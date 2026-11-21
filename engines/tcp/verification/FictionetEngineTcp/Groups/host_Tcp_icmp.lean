@@ -3,10 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.endpoints_Ip
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.PathNotice
-public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.Hold
@@ -18,8 +16,6 @@ public import FictionetEngineTcp.Groups.host_Tcp_drop
 public import FictionetEngineTcp.Groups.wire_Reading
 public import FictionetEngineTcp.Groups.TcpConnection_step_read
 public import FictionetEngineTcp.Groups.PROTOCOL
-public import FictionetEngineTcp.Groups.host_Tcp_indexed_on
-public import FictionetEngineTcp.Groups.host_Tcp_on_entry
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,31 +33,29 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::icmp]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_Ip, Clause0_Clause0_User, Clause0_Clause0_Deferred>}::icmp]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.icmp
-  {P : Type _} {M : Type _} {Clause1_Handle : Type _} {Clause1_Rows : Type _}
-  {Clause1_Buckets : Type _} {Clause1_Spare : Type _} {Clause1_Clause0_Packet :
-  Type _} {Clause1_Clause0_Packets : Type _} {Clause1_Clause0_Buffer : Type _}
-  {Clause1_Clause0_Bitmap : Type _} {Clause1_Clause0_Sent : Type _}
-  {Clause1_Clause0_Ip : Type _} {Clause1_Clause0_User : Type _}
-  {Clause1_Clause0_Deferred : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (MemoryInst : host.Memory M Clause1_Handle
-  Clause1_Rows Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
-  Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
-  Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
-  Clause1_Clause0_Deferred)
-  (self : host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
-  Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
-  Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
-  Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
-  (now : fictionet_core.Time)
-  (error : fictionet_interface_datagrams.Errored Clause1_Clause0_Packet
+  {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
+  {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
+  Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
+  {Clause0_Clause0_Ip : Type _} {Clause0_Clause0_User : Type _}
+  {Clause0_Clause0_Deferred : Type _} (MemoryInst : host.Memory M
+  Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
+  Clause0_Clause0_User Clause0_Clause0_Deferred)
+  (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
+  Clause0_Clause0_User Clause0_Clause0_Deferred) (now : fictionet_core.Time)
+  (error : fictionet_interface_datagrams.Errored Clause0_Clause0_Packet
   fictionet_codec.parse.Span) :
-  Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
-    Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
-    Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
-    Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
+  Result (host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+    Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+    Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
+    Clause0_Clause0_User Clause0_Clause0_Deferred)
   := do
   let all ←
     MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
@@ -82,62 +76,15 @@ def host.Tcp.icmp
           self.index self.rows pair
       ok (self, found1)
   match found with
-  | none =>
-    host.Tcp.drop fictionet_coreendpointsIpInst MemoryInst self1
-      host.DropReason.NoConnection
+  | none => host.Tcp.drop MemoryInst self1 host.DropReason.NoConnection
   | some id =>
     let (b, self2) ←
-      host.Tcp.below fictionet_coreendpointsIpInst MemoryInst self1 id now
+      host.Tcp.below MemoryInst self1 id now
         (fictionet_interface_datagrams.Up.Upward
         (fictionet_interface_datagrams.Upward.Error PROTOCOL error))
         wire.Reading.Other
     if b
     then ok self2
-    else
-      host.Tcp.drop fictionet_coreendpointsIpInst MemoryInst self2
-        host.DropReason.Full
-
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::ip_input]:
-    Source: 'engines/tcp/src/host/mod.rs' -/
-def host.Tcp.ip_input
-  {P : Type _} {M : Type _} {Clause1_Handle : Type _} {Clause1_Rows : Type _}
-  {Clause1_Buckets : Type _} {Clause1_Spare : Type _} {Clause1_Clause0_Packet :
-  Type _} {Clause1_Clause0_Packets : Type _} {Clause1_Clause0_Buffer : Type _}
-  {Clause1_Clause0_Bitmap : Type _} {Clause1_Clause0_Sent : Type _}
-  {Clause1_Clause0_Ip : Type _} {Clause1_Clause0_User : Type _}
-  {Clause1_Clause0_Deferred : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (MemoryInst : host.Memory M Clause1_Handle
-  Clause1_Rows Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
-  Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
-  Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
-  Clause1_Clause0_Deferred)
-  (self : host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
-  Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
-  Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
-  Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
-  (now : fictionet_core.Time)
-  (input : fictionet_interface_datagrams.Up
-  (fictionet_interface_datagrams.Datagram Clause1_Clause0_Packet)
-  (fictionet_interface_datagrams.Errored Clause1_Clause0_Packet
-  fictionet_codec.parse.Span)) :
-  Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
-    Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
-    Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
-    Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
-  := do
-  match input with
-  | fictionet_interface_datagrams.Up.Upward upward =>
-    match upward with
-    | fictionet_interface_datagrams.Upward.Transport _ d =>
-      host.Tcp.receive fictionet_coreendpointsIpInst MemoryInst self now d
-    | fictionet_interface_datagrams.Upward.Error _ e =>
-      host.Tcp.icmp fictionet_coreendpointsIpInst MemoryInst self now e
-    | fictionet_interface_datagrams.Upward.None => ok self
-  | fictionet_interface_datagrams.Up.Done _ _ => ok self
-  | fictionet_interface_datagrams.Up.Answer _ _ => ok self
-  | fictionet_interface_datagrams.Up.PathMtu _ notice =>
-    host.Tcp.path_mtu fictionet_coreendpointsIpInst MemoryInst self now notice
-  | fictionet_interface_datagrams.Up.ProbeDue _ _ => ok self
-  | fictionet_interface_datagrams.Up.RefusedSetting _ _ => ok self
+    else host.Tcp.drop MemoryInst self2 host.DropReason.Full
 
 end fictionet_engine_tcp

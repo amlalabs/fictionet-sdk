@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Ring
+public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineTcp.Groups.control_Choice
 public import FictionetEngineTcp.Groups.types_RouteKind
@@ -59,13 +60,14 @@ def rules.TcpConnection.finish_effects_loop0
   (o : Option (types.Segment Clause0_Packet)) (h : Hold)
   (o1 : Option control.Saved) (o2 : Option Std.U64) (t2 : Clause0_Packets)
   (c : control.Choice) (i4 : Std.Usize) (i5 : Std.Usize) (b : Bool)
-  (o3 : Option Std.U64) (b1 : Bool) (b2 : Bool) (piggyback : Bool)
-  (i6 : Std.Usize) :
+  (o3 : Option Std.U64) (b1 : Bool) (b2 : Bool)
+  (o4 : Option (fictionet_interface_datagrams.Datagram Clause0_Packet))
+  (b3 : Bool) (piggyback : Bool) (i6 : Std.Usize) :
   Result Bool
   := do
   if i6 < i1
   then
-    let b3 ←
+    let b4 ←
       rules.TcpConnection.carries_more memoryMemoryInst
         {
           tcb := t,
@@ -92,11 +94,14 @@ def rules.TcpConnection.finish_effects_loop0
           owed := b,
           tick_at := o3,
           logged := b1,
-          told := b2
+          told := b2,
+          syn := o4,
+          sizes_wait := b3
         } i6
     let i7 ← i6 + 1#usize
     rules.TcpConnection.finish_effects_loop0 memoryMemoryInst t i sr sb w s r
-      r1 a i1 t1 i2 i3 o h o1 o2 t2 c i4 i5 b o3 b1 b2 (piggyback || b3) i7
+      r1 a i1 t1 i2 i3 o h o1 o2 t2 c i4 i5 b o3 b1 b2 o4 b3 (piggyback || b4)
+      i7
   else ok piggyback
 partial_fixpoint
 
@@ -123,7 +128,8 @@ def rules.TcpConnection.finish_effects_loop1
     Std.Usize × Clause0_Deferred × Std.Usize × Std.Usize × (Option
     (types.Segment Clause0_Packet)) × Hold × (Option control.Saved) ×
     (Option Std.U64) × Clause0_Packets × control.Choice × Std.Usize ×
-    Std.Usize × Bool × (Option Std.U64) × Bool × Bool × Bool)
+    Std.Usize × Bool × (Option Std.U64) × Bool × Bool × (Option
+    (fictionet_interface_datagrams.Datagram Clause0_Packet)) × Bool × Bool)
   := do
   if k < self.releasing
   then
@@ -155,7 +161,7 @@ def rules.TcpConnection.finish_effects_loop1
       self.deferred_len, self.releasing, self.retained_syn, self.holding,
       self.previous_time_wait, self.pinned, self.packets, self.choice,
       self.ip_work_limit, self.ip_room_limit, self.owed, self.tick_at,
-      self.logged, self.told, acked)
+      self.logged, self.told, self.syn, self.sizes_wait, acked)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::finish_effects]: loop 2:
@@ -181,7 +187,8 @@ def rules.TcpConnection.finish_effects_loop2
     Clause0_Deferred × Std.Usize × Std.Usize × (Option (types.Segment
     Clause0_Packet)) × Hold × (Option control.Saved) × (Option Std.U64) ×
     Clause0_Packets × control.Choice × Std.Usize × Std.Usize × Bool ×
-    (Option Std.U64) × Bool × Bool × Bool)
+    (Option Std.U64) × Bool × Bool × (Option
+    (fictionet_interface_datagrams.Datagram Clause0_Packet)) × Bool × Bool)
   := do
   if j < self.fx_len
   then
@@ -224,7 +231,7 @@ def rules.TcpConnection.finish_effects_loop2
       self.releasing, self.retained_syn, self.holding, self.previous_time_wait,
       self.pinned, self.packets, self.choice, self.ip_work_limit,
       self.ip_room_limit, self.owed, self.tick_at, self.logged, self.told,
-      acked)
+      self.syn, self.sizes_wait, acked)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::finish_effects]:
@@ -249,17 +256,17 @@ def rules.TcpConnection.finish_effects
       self.user self.fx self.fx_len self.deferred self.deferred_len
       self.releasing self.retained_syn self.holding self.previous_time_wait
       self.pinned self.packets self.choice self.ip_work_limit
-      self.ip_room_limit self.owed self.tick_at self.logged self.told
-      (self.releasing > 0#usize) 0#usize
+      self.ip_room_limit self.owed self.tick_at self.logged self.told 
+      self.syn self.sizes_wait (self.releasing > 0#usize) 0#usize
   let (t, i, sr, sb, w, s, r, r1, a, i1, t1, i2, i3, o, h, o1, o2, t2, c, i4,
-    i5, b, o3, b1, b2, acked) ←
+    i5, b, o3, b1, b2, o4, b3, acked) ←
     rules.TcpConnection.finish_effects_loop1 memoryMemoryInst self before false
       0#usize
   let (i6, i7) ← if i3 > 0#usize
                    then ok (0#usize, 0#usize)
                    else ok (i2, i3)
-  let (t3, i8, sr1, sb1, w1, s1, r2, r3, a1, t4, i9, i10, o4, h1, o5, o6, t5,
-    c1, i11, i12, b3, o7, b4, b5, acked1) ←
+  let (t3, i8, sr1, sb1, w1, s1, r2, r3, a1, t4, i9, i10, o5, h1, o6, o7, t5,
+    c1, i11, i12, b4, o8, b5, b6, o9, b7, acked1) ←
     rules.TcpConnection.finish_effects_loop2 memoryMemoryInst
       {
         tcb := t,
@@ -286,7 +293,9 @@ def rules.TcpConnection.finish_effects
         owed := b,
         tick_at := o3,
         logged := b1,
-        told := b2
+        told := b2,
+        syn := o4,
+        sizes_wait := b3
       } before piggyback acked 0#usize
   ok (acked1,
     {
@@ -303,18 +312,20 @@ def rules.TcpConnection.finish_effects
       deferred := t4,
       deferred_len := i9,
       releasing := i10,
-      retained_syn := o4,
+      retained_syn := o5,
       holding := h1,
-      previous_time_wait := o5,
-      pinned := o6,
+      previous_time_wait := o6,
+      pinned := o7,
       packets := t5,
       choice := c1,
       ip_work_limit := i11,
       ip_room_limit := i12,
-      owed := b3,
-      tick_at := o7,
-      logged := b4,
-      told := b5
+      owed := b4,
+      tick_at := o8,
+      logged := b5,
+      told := b6,
+      syn := o9,
+      sizes_wait := b7
     })
 
 end fictionet_engine_tcp

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Ring
+public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineTcp.Groups.control_Choice
 public import FictionetEngineTcp.Groups.types_RouteKind
@@ -57,7 +58,8 @@ def rules.TcpConnection.clear_deferred_loop
     Std.Usize × Clause0_Deferred × Std.Usize × (Option (types.Segment
     Clause0_Packet)) × Hold × (Option control.Saved) × (Option Std.U64) ×
     Clause0_Packets × control.Choice × Std.Usize × Std.Usize × Bool ×
-    (Option Std.U64) × Bool × Bool)
+    (Option Std.U64) × Bool × Bool × (Option
+    (fictionet_interface_datagrams.Datagram Clause0_Packet)) × Bool)
   := do
   let s ←
     memoryMemoryInst.coreconvertAsRefSelf_DeferredSliceOptionRawInst.as_ref
@@ -80,7 +82,8 @@ def rules.TcpConnection.clear_deferred_loop
       self.peer, self.ip, self.user, self.fx, self.fx_len, self.deferred,
       self.releasing, self.retained_syn, self.holding, self.previous_time_wait,
       self.pinned, self.packets, self.choice, self.ip_work_limit,
-      self.ip_room_limit, self.owed, self.tick_at, self.logged, self.told)
+      self.ip_room_limit, self.owed, self.tick_at, self.logged, self.told,
+      self.syn, self.sizes_wait)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::clear_deferred]:
@@ -98,7 +101,7 @@ def rules.TcpConnection.clear_deferred
     Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
   := do
   let (t, i, sr, sb, w, s, r, r1, a, i1, t1, i2, o, h, o1, o2, t2, c, i3, i4,
-    b, o3, b1, b2) ←
+    b, o3, b1, b2, o4, b3) ←
     rules.TcpConnection.clear_deferred_loop memoryMemoryInst self 0#usize
   ok
     {
@@ -126,7 +129,9 @@ def rules.TcpConnection.clear_deferred
       owed := b,
       tick_at := o3,
       logged := b1,
-      told := b2
+      told := b2,
+      syn := o4,
+      sizes_wait := b3
     }
 
 end fictionet_engine_tcp

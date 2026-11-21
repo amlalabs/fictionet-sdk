@@ -11,9 +11,9 @@ public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.receive_Window_impl_ready
+public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_TcpConnection_rcv_lift
 public import FictionetEngineTcp.Groups.rules_text_length
 public import FictionetEngineTcp.Groups.rules_TcpConnection_enter_time_wait

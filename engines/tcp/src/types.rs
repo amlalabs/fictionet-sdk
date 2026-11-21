@@ -736,6 +736,9 @@ pub struct Endpoint {
     /// invalid remote IP address (e.g., a broadcast or multicast
     /// address)").
     pub remote_broadcast: bool,
+    /// IP's verdict that the named local address is not one of the host's
+    /// addresses (RFC 1122 3.2.1.3): an OPEN from it is refused.
+    pub local_foreign: bool,
     /// The other parameters.
     pub options: OpenOptions,
 }

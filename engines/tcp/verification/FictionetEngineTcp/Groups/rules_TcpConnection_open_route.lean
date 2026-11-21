@@ -140,11 +140,16 @@ def rules.TcpConnection.active_open
             let t ← rules.syn_state self1.tcb false
             ok (false, { self1 with tcb := { t with source_wait := true } })
           else
-            let (iss, self2) ←
-              rules.TcpConnection.draw_iss memoryMemoryInst self1
-            let self3 ←
-              rules.TcpConnection.start_syn memoryMemoryInst self2 iss false
-            ok (false, self3)
+            if self1.sizes_wait
+            then
+              let t ← rules.syn_state self1.tcb false
+              ok (false, { self1 with tcb := t })
+            else
+              let (iss, self2) ←
+                rules.TcpConnection.draw_iss memoryMemoryInst self1
+              let self3 ←
+                rules.TcpConnection.start_syn memoryMemoryInst self2 iss false
+              ok (false, self3)
         else
           let self1 ←
             rules.TcpConnection.refuse memoryMemoryInst self

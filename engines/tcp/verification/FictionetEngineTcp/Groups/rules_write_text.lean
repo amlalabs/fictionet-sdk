@@ -5,6 +5,7 @@ public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.queue_Ring
 public import FictionetCore.Groups.queue_Ring_at
 public import FictionetCore.Groups.queue_Ring_impl_len
+public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineTcp.Groups.control_Choice
 public import FictionetEngineTcp.Groups.types_RouteKind
@@ -84,7 +85,8 @@ def rules.TcpConnection.own_sent_loop0
     Std.Usize × Clause0_Deferred × Std.Usize × Std.Usize × (Option
     (types.Segment Clause0_Packet)) × Hold × (Option control.Saved) ×
     (Option Std.U64) × Clause0_Packets × control.Choice × Std.Usize ×
-    Std.Usize × Bool × (Option Std.U64) × Bool × Bool)
+    Std.Usize × Bool × (Option Std.U64) × Bool × Bool × (Option
+    (fictionet_interface_datagrams.Datagram Clause0_Packet)) × Bool)
   := do
   let i1 ←
     fictionet_core.queue.Ring.impl.len
@@ -119,7 +121,7 @@ def rules.TcpConnection.own_sent_loop0
       self.deferred_len, self.releasing, self.retained_syn, self.holding,
       self.previous_time_wait, self.pinned, self.packets, self.choice,
       self.ip_work_limit, self.ip_room_limit, self.owed, self.tick_at,
-      self.logged, self.told)
+      self.logged, self.told, self.syn, self.sizes_wait)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::own_sent]: loop 1:
@@ -237,7 +239,7 @@ def rules.TcpConnection.own_sent
     Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
   := do
   let (t, i, sr, sb, w, s, r, r1, a, i1, t1, i2, i3, o, h, o1, o2, t2, c, i4,
-    i5, b, o3, b1, b2) ←
+    i5, b, o3, b1, b2, o4, b3) ←
     rules.TcpConnection.own_sent_loop0 memoryMemoryInst self 0#usize
   let room ←
     rules.TcpConnection.header_room memoryMemoryInst
@@ -266,7 +268,9 @@ def rules.TcpConnection.own_sent
         owed := b,
         tick_at := o3,
         logged := b1,
-        told := b2
+        told := b2,
+        syn := o4,
+        sizes_wait := b3
       }
   let (t3, t4) ←
     rules.TcpConnection.own_sent_loop1 memoryMemoryInst sb t1 i2 t2 room
@@ -299,7 +303,9 @@ def rules.TcpConnection.own_sent
       owed := b,
       tick_at := o3,
       logged := b1,
-      told := b2
+      told := b2,
+      syn := o4,
+      sizes_wait := b3
     }
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::own_pinned]:

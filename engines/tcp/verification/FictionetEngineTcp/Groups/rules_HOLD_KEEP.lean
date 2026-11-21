@@ -6,6 +6,7 @@ public import FictionetCore.Groups.queue_Ring
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetCore.Groups.timers_TimerTable
+public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceStreams.Groups.Event
 public import FictionetProtoTcp.Groups.tcp_flags_ACK
 public import FictionetProtoTcp.Groups.tcp_flags_RST
@@ -139,8 +140,9 @@ def rules.TcpConnection.hold_acks_loop
   (o19 : Option (types.Segment Clause0_Packet)) (h : Hold)
   (o20 : Option control.Saved) (o21 : Option Std.U64) (t2 : Clause0_Packets)
   (c1 : control.Choice) (i53 : Std.Usize) (i54 : Std.Usize) (b26 : Bool)
-  (o22 : Option Std.U64) (b27 : Bool) (b28 : Bool) (bare : Bool)
-  (kept : Std.Usize) (i55 : Std.Usize) :
+  (o22 : Option Std.U64) (b27 : Bool) (b28 : Bool)
+  (o23 : Option (fictionet_interface_datagrams.Datagram Clause0_Packet))
+  (b29 : Bool) (bare : Bool) (kept : Std.Usize) (i55 : Std.Usize) :
   Result ((Array (Option (rules.Effect Clause0_Packet)) 25#usize) ×
     Clause0_Deferred × Std.Usize × Bool × Std.Usize)
   := do
@@ -278,37 +280,39 @@ def rules.TcpConnection.hold_acks_loop
           owed := b26,
           tick_at := o22,
           logged := b27,
-          told := b28
+          told := b28,
+          syn := o23,
+          sizes_wait := b29
         } i55
-    let (o23, index_mut_back) ← Array.index_mut_usize a1 i55
-    let (item, o24) := core.option.Option.take o23
+    let (o24, index_mut_back) ← Array.index_mut_usize a1 i55
+    let (item, o25) := core.option.Option.take o24
     massert ((¬ («class» = rules.HOLD_KEEP)) || (kept < 25#usize))
     let (a2, t3, i56, bare1, kept1) ←
       if «class» = rules.HOLD_KEEP
       then
         do
-        let a3 := index_mut_back o24
-        let (o25, index_mut_back1) ← Array.index_mut_usize a3 kept
-        let a4 := index_mut_back1 o25
+        let a3 := index_mut_back o25
+        let (o26, index_mut_back1) ← Array.index_mut_usize a3 kept
+        let a4 := index_mut_back1 o26
         let a5 ← Array.update a4 kept item
         let kept2 ← kept + 1#usize
         ok (a5, t1, i51, bare, kept2)
       else
         do
-        let (t4, i57, b29, o25) ←
+        let (t4, i57, b30, o26) ←
           if «class» = rules.HOLD_BARE
-          then ok (t1, i51, true, o24)
+          then ok (t1, i51, true, o25)
           else
             do
             let s2 ←
               memoryMemoryInst.coreconvertAsRefSelf_DeferredSliceOptionRawInst.as_ref
                 t1
             let i58 := Slice.len s2
-            let (t5, i59, o26) ←
+            let (t5, i59, o27) ←
               if i51 < i58
               then
                 match item with
-                | none => ok (t1, i51, o24)
+                | none => ok (t1, i51, o25)
                 | some e =>
                   do
                   let (t6, i60) ←
@@ -318,19 +322,19 @@ def rules.TcpConnection.hold_acks_loop
                       let (s4, as_mut_back) ←
                         memoryMemoryInst.coreconvertAsMutSelf_DeferredSliceOptionRawInst.as_mut
                           t1
-                      let (o27, index_mut_back1) ←
+                      let (o28, index_mut_back1) ←
                         Slice.index_mut_usize s4 i51
-                      let s5 := index_mut_back1 o27
+                      let s5 := index_mut_back1 o28
                       let s6 ← Slice.update s5 i51 (some s3)
                       let i61 ← i51 + 1#usize
                       let t7 := as_mut_back s6
                       ok (t7, i61)
                     | rules.Effect.NegativeAdvice => ok (t1, i51)
-                  ok (t6, i60, o24)
-              else ok (t1, i51, o24)
-            ok (t5, i59, bare, o26)
-        let a3 := index_mut_back o25
-        ok (a3, t4, i57, b29, kept)
+                  ok (t6, i60, o25)
+              else ok (t1, i51, o25)
+            ok (t5, i59, bare, o27)
+        let a3 := index_mut_back o26
+        ok (a3, t4, i57, b30, kept)
     let i57 ← i55 + 1#usize
     rules.TcpConnection.hold_acks_loop memoryMemoryInst i i1 i2 i3 i4 i5 i6 i7
       i8 i9 c s b b1 b2 b3 b4 o b5 b6 b7 b8 b9 b10 i10 i11 i12 i13 i14 o1 o2 o3
@@ -338,7 +342,8 @@ def rules.TcpConnection.hold_acks_loop
       i24 o11 o12 a i25 i26 i27 o13 o14 b13 b14 b15 b16 b17 o15 o16 i28 i29 b18
       b19 b20 b21 b22 b23 b24 b25 i30 i31 i32 i33 i34 o17 o18 i35 i36 i37 i38
       i39 i40 p p1 i41 i42 i43 i44 i45 i46 i47 i48 i49 sr sb w s1 r r1 a2 i50
-      t3 i56 i52 o19 h o20 o21 t2 c1 i53 i54 b26 o22 b27 b28 bare1 kept1 i57
+      t3 i56 i52 o19 h o20 o21 t2 c1 i53 i54 b26 o22 b27 b28 o23 b29 bare1
+      kept1 i57
   else ok (a1, t1, i51, bare, kept)
 partial_fixpoint
 
@@ -399,7 +404,7 @@ def rules.TcpConnection.hold_acks
         self.deferred_len self.releasing self.retained_syn self.holding
         self.previous_time_wait self.pinned self.packets self.choice
         self.ip_work_limit self.ip_room_limit self.owed self.tick_at
-        self.logged self.told false 0#usize 0#usize
+        self.logged self.told self.syn self.sizes_wait false 0#usize 0#usize
     if bare
     then
       let t1 ←

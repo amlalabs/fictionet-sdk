@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.endpoints_Ip
 public import FictionetInterfaceStreams.Groups.Command
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_SendParams
@@ -31,75 +30,70 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::slot_waits]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_Ip, Clause0_Clause0_User, Clause0_Clause0_Deferred>}::slot_waits]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.slot_waits
-  {P : Type _} {M : Type _} {Clause1_Handle : Type _} {Clause1_Rows : Type _}
-  {Clause1_Buckets : Type _} {Clause1_Spare : Type _} {Clause1_Clause0_Packet :
-  Type _} {Clause1_Clause0_Packets : Type _} {Clause1_Clause0_Buffer : Type _}
-  {Clause1_Clause0_Bitmap : Type _} {Clause1_Clause0_Sent : Type _}
-  {Clause1_Clause0_Ip : Type _} {Clause1_Clause0_User : Type _}
-  {Clause1_Clause0_Deferred : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (MemoryInst : host.Memory M Clause1_Handle
-  Clause1_Rows Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
-  Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
-  Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
-  Clause1_Clause0_Deferred)
-  (self : host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
-  Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
-  Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
-  Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
-  (slot : Clause1_Handle)
+  {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
+  {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
+  Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
+  {Clause0_Clause0_Ip : Type _} {Clause0_Clause0_User : Type _}
+  {Clause0_Clause0_Deferred : Type _} (MemoryInst : host.Memory M
+  Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
+  Clause0_Clause0_User Clause0_Clause0_Deferred)
+  (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
+  Clause0_Clause0_User Clause0_Clause0_Deferred) (slot : Clause0_Handle)
   (command : fictionet_interface_streams.Command Unit types.Endpoint
-  Clause1_Clause0_Buffer Clause1_Clause0_Packet types.SendParams types.Changes)
+  Clause0_Clause0_Buffer Clause0_Clause0_Packet types.SendParams types.Changes)
   :
   Result Bool
   := do
   match command with
   | fictionet_interface_streams.Command.Open _ _ _ =>
-    host.Tcp.no_room fictionet_coreendpointsIpInst MemoryInst self slot
+    host.Tcp.no_room MemoryInst self slot
   | fictionet_interface_streams.Command.Listen _ _ _ =>
-    host.Tcp.no_room fictionet_coreendpointsIpInst MemoryInst self slot
+    host.Tcp.no_room MemoryInst self slot
   | fictionet_interface_streams.Command.Stream _ call =>
-    host.Tcp.waits fictionet_coreendpointsIpInst MemoryInst self slot call
+    host.Tcp.waits MemoryInst self slot call
   | fictionet_interface_streams.Command.Status _ =>
-    host.Tcp.no_room fictionet_coreendpointsIpInst MemoryInst self slot
+    host.Tcp.no_room MemoryInst self slot
   | fictionet_interface_streams.Command.Set _ _ =>
-    host.Tcp.no_room fictionet_coreendpointsIpInst MemoryInst self slot
+    host.Tcp.no_room MemoryInst self slot
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::on_slot]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_Ip, Clause0_Clause0_User, Clause0_Clause0_Deferred>}::on_slot]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.on_slot
-  {P : Type _} {M : Type _} {Clause1_Handle : Type _} {Clause1_Rows : Type _}
-  {Clause1_Buckets : Type _} {Clause1_Spare : Type _} {Clause1_Clause0_Packet :
-  Type _} {Clause1_Clause0_Packets : Type _} {Clause1_Clause0_Buffer : Type _}
-  {Clause1_Clause0_Bitmap : Type _} {Clause1_Clause0_Sent : Type _}
-  {Clause1_Clause0_Ip : Type _} {Clause1_Clause0_User : Type _}
-  {Clause1_Clause0_Deferred : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (MemoryInst : host.Memory M Clause1_Handle
-  Clause1_Rows Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
-  Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
-  Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
-  Clause1_Clause0_Deferred)
-  (self : host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
-  Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
-  Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
-  Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
-  (now : fictionet_core.Time) (slot : Clause1_Handle)
+  {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
+  {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
+  Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
+  {Clause0_Clause0_Ip : Type _} {Clause0_Clause0_User : Type _}
+  {Clause0_Clause0_Deferred : Type _} (MemoryInst : host.Memory M
+  Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
+  Clause0_Clause0_User Clause0_Clause0_Deferred)
+  (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
+  Clause0_Clause0_User Clause0_Clause0_Deferred) (now : fictionet_core.Time)
+  (slot : Clause0_Handle)
   (command : fictionet_interface_streams.Command Unit types.Endpoint
-  Clause1_Clause0_Buffer Clause1_Clause0_Packet types.SendParams types.Changes)
+  Clause0_Clause0_Buffer Clause0_Clause0_Packet types.SendParams types.Changes)
   :
-  Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
-    Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
-    Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
-    Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
+  Result (host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+    Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+    Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
+    Clause0_Clause0_User Clause0_Clause0_Deferred)
   := do
-  let b ← host.Tcp.live fictionet_coreendpointsIpInst MemoryInst self slot
+  let b ← host.Tcp.live MemoryInst self slot
   if b
   then
-    let b1 ←
-      host.Tcp.slot_waits fictionet_coreendpointsIpInst MemoryInst self slot
-        command
+    let b1 ← host.Tcp.slot_waits MemoryInst self slot command
     if b1
     then ok { self with parked := (some (slot, command)) }
     else
@@ -108,20 +102,17 @@ def host.Tcp.on_slot
         | fictionet_interface_streams.Command.Open _ _ _ =>
           do
           let (back1, self2) ←
-            host.Tcp.above fictionet_coreendpointsIpInst MemoryInst self slot
-              now command
+            host.Tcp.above MemoryInst self slot now command
           ok (self2, back1)
         | fictionet_interface_streams.Command.Listen _ _ _ =>
           do
           let (back1, self2) ←
-            host.Tcp.above fictionet_coreendpointsIpInst MemoryInst self slot
-              now command
+            host.Tcp.above MemoryInst self slot now command
           ok (self2, back1)
         | fictionet_interface_streams.Command.Stream _ call =>
           do
           let (o, self2) ←
-            host.Tcp.above_stream fictionet_coreendpointsIpInst MemoryInst self
-              slot now call
+            host.Tcp.above_stream MemoryInst self slot now call
           let o1 ←
             match o with
             | none => ok none
@@ -131,18 +122,18 @@ def host.Tcp.on_slot
         | fictionet_interface_streams.Command.Status _ =>
           do
           let (back1, self2) ←
-            host.Tcp.above fictionet_coreendpointsIpInst MemoryInst self slot
-              now (fictionet_interface_streams.Command.Status ())
+            host.Tcp.above MemoryInst self slot now
+              (fictionet_interface_streams.Command.Status ())
           ok (self2, back1)
         | fictionet_interface_streams.Command.Set _ c =>
           do
           let (back1, self2) ←
-            host.Tcp.above fictionet_coreendpointsIpInst MemoryInst self slot
-              now (fictionet_interface_streams.Command.Set () c)
+            host.Tcp.above MemoryInst self slot now
+              (fictionet_interface_streams.Command.Set () c)
           ok (self2, back1)
       match back with
       | none => ok self1
       | some back1 => ok { self1 with parked := (some (slot, back1)) }
-  else host.Tcp.gone fictionet_coreendpointsIpInst MemoryInst self slot
+  else host.Tcp.gone MemoryInst self slot
 
 end fictionet_engine_tcp

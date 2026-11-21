@@ -19,7 +19,7 @@ use fictionet_core::{Address, Down, FromIter, SM, Source, Stream, Time, Up};
 use fictionet_engine_sockets::{
     Command, Event, HeldOf, Link, Memory as LayerMemory, RecordOf, Sockets, sockets, streams,
 };
-use fictionet_engine_tcp::host::{Arenas, Bucket, Fact, HostConfig, Ip, Row, Tcp};
+use fictionet_engine_tcp::host::{Arenas, Bucket, Fact, HostConfig, Row, Tcp};
 use fictionet_engine_tcp::{
     CallError, Changes, Endpoint, Event as TcpConnectionEvent, IpRequest, IpUp, OpenOptions,
     PROTOCOL, Parts, Report, SendParams, Socket, SocketPair, State, Status, TcpConnection, Upward,
@@ -62,24 +62,6 @@ impl fictionet_core::pool::Packets for Heap {
     }
 }
 
-/// IP's view of a host with one address.
-struct Net(Address);
-
-impl Ip for Net {
-    fn directed_broadcast(&self, _: &Address) -> bool {
-        false
-    }
-    fn is_local(&self, address: &Address) -> bool {
-        address.same(&self.0)
-    }
-    fn source(&self, _: &Address, _: u8) -> Option<Address> {
-        Some(self.0)
-    }
-    fn max_sizes(&self, _: &Address, _: &Address, _: u8) -> (usize, usize) {
-        (1480, 1480)
-    }
-}
-
 /// A connection's receive and send buffers.
 type Bytes = Vec<u8>;
 /// TCP's memory: vectors and a boxed pool of records.
@@ -105,7 +87,7 @@ impl fictionet_engine_tcp::host::Memory for Mem {
     type Spare = Vec<Option<Parts<Self>>>;
 }
 
-type TcpHost = Tcp<Net, Mem>;
+type TcpHost = Tcp<Mem>;
 
 /// One connection's memory.
 fn parts() -> Parts<Mem> {
@@ -172,7 +154,10 @@ impl<T> Source<T> for Moving<T> {
 /// A host: a socket layer over a `Tcp`, the items in flight between them,
 /// and what the layer told its user.
 struct Host {
+    address: Address,
     tcp: Box<TcpHost>,
+    /// IP's answers to the queries `Tcp` asked, as IP hands them up.
+    answers: Vec<Up<IpUp<Mem>>>,
     layer: Box<Layer>,
     down: Moving<Down<TcpCommand>>,
     up: Moving<Up<TcpEvent>>,
@@ -197,7 +182,7 @@ impl Host {
             spare: (0..RECORDS).map(|_| Some(parts())).collect(),
             packets: Heap,
         };
-        let tcp = Tcp::new(config, Net(address), settings, memory, &mut entropy).expect("a host");
+        let tcp = Tcp::new(config, settings, memory, &mut entropy).expect("a host");
         let records: Vec<Slot<RecordOf<LayerMem>>> = (0..RECORDS).map(|_| Slot::empty()).collect();
         let held: Vec<Slot<HeldOf<LayerMem>>> = (0..RECORDS).map(|_| Slot::empty()).collect();
         let layer = Sockets::new(
@@ -206,7 +191,9 @@ impl Host {
             std::vec![Link::EMPTY; 2 * RECORDS].into_boxed_slice(),
         );
         Self {
+            address,
             tcp: Box::new(tcp),
+            answers: Vec::new(),
             layer: Box::new(layer),
             down: Moving(None),
             up: Moving(None),
@@ -257,8 +244,13 @@ impl Host {
     fn sent(&mut self) -> Vec<Up<IpUp<Mem>>> {
         let mut out = Vec::new();
         while let Some(Down(output)) = Source::<Down<IpRequest<Mem>>>::next(&mut *self.tcp) {
-            let datagrams::Request::Send(send) = output else {
-                continue;
+            let send = match output {
+                datagrams::Request::Send(send) => send,
+                datagrams::Request::Query(query) => {
+                    self.answer(query);
+                    continue;
+                }
+                _ => continue,
             };
             let segment = send.payload.as_ref();
             let (Address::V4(source), Address::V4(destination)) = (send.source, send.destination)
@@ -292,8 +284,38 @@ impl Host {
         out
     }
 
+    /// IP's answer to `query`, for a host with one address and a path
+    /// whose datagrams carry 1500 octets each way.
+    fn answer(&mut self, query: datagrams::Query<Address>) {
+        let reply = match query {
+            datagrams::Query::SrcAddr { .. } => datagrams::Reply::SrcAddr {
+                local_address: Some(self.address),
+            },
+            datagrams::Query::MaxSizes { .. } => datagrams::Reply::MaxSizes {
+                receive: 1480,
+                send: 1480,
+            },
+            datagrams::Query::Advise {
+                positive,
+                local_address,
+                remote,
+                tos,
+            } => datagrams::Reply::Advise {
+                positive,
+                local_address,
+                remote,
+                tos,
+            },
+        };
+        self.answers.push(Up(datagrams::Up::Answer {
+            protocol: PROTOCOL,
+            reply,
+        }));
+    }
+
     fn deliver(&mut self, now: u64, segments: Vec<Up<IpUp<Mem>>>) {
-        let mut feed = FromIter(segments.into_iter());
+        let answers = std::mem::take(&mut self.answers);
+        let mut feed = FromIter(answers.into_iter().chain(segments));
         let _ = SM::<Up<IpUp<Mem>>>::step(&mut *self.tcp, Time(now), &mut feed);
         self.settle(now);
     }
@@ -327,7 +349,7 @@ fn exchange(a: &mut Host, b: &mut Host, now: u64) {
     for _ in 0..100 {
         let to_b = a.sent();
         let to_a = b.sent();
-        if to_a.is_empty() && to_b.is_empty() {
+        if to_a.is_empty() && to_b.is_empty() && a.answers.is_empty() && b.answers.is_empty() {
             return;
         }
         b.deliver(now, to_b);
@@ -343,6 +365,7 @@ fn buffers() -> (Bytes, Bytes) {
 const fn endpoint(port: u16, remote: Option<Socket>) -> Endpoint {
     Endpoint {
         remote_broadcast: false,
+        local_foreign: false,
         address: None,
         port,
         remote,
