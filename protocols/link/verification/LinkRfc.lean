@@ -3,6 +3,7 @@ import LinkArpEncode
 import LinkEthDecode
 import LinkEthEncode
 import LinkNdPrefix
+import LinkNdEmitRfc
 
 /-! # The link codecs against `LinkProtoSpec`
 
@@ -282,5 +283,46 @@ theorem nd_received_prefix_rfc (header : ndp.Header) (info : ndp.PrefixInformati
           info.prefix_len.val := by
   obtain ⟨value, h, hv⟩ := LinkNdPrefix.received_prefix_refines header info valid
   exact ⟨value, h, by rw [ip6At_beBytes, ip6At_beBytes]; exact hv⟩
+
+/-- The fixed part of a message, as `fixed::emit` writes it into a room
+that holds it: the type octet of the header's kind, Code zero, the
+checksum it is given, every reserved field zero
+(`Link.Nd.fixedReservedZero`, RFC 4861 sections 4.1 to 4.5), and the
+octets read back as the header's fields (`Link.Nd.bodyOf`). The rest of
+the room is kept. -/
+theorem nd_fixed_emit_rfc (header : ndp.Header) (checksum : Std.U16) (room : Slice U8)
+    (k : Link.Nd.Kind)
+    (hk : (match header with
+      | .RouterSolicitation => .routerSolicitation
+      | .RouterAdvertisement .. => .routerAdvertisement
+      | .NeighborSolicitation .. => .neighborSolicitation
+      | .NeighborAdvertisement .. => .neighborAdvertisement
+      | .Redirect .. => .redirect : Link.Nd.Kind) = k)
+    (hroom : k.fixedLen ≤ room.val.length) :
+    ∃ (n : Usize) (room' : Slice U8), ndp.fixed.emit header checksum room = ok (.Ok n, room') ∧
+      n.val = k.fixedLen ∧ room'.val.drop n.val = room.val.drop n.val ∧
+      let b := (room'.val.take n.val).map Link.ofWire
+      Link.Nd.kindOf (Link.byteAt b 0) = some k ∧ Link.byteAt b 1 = 0 ∧
+      Link.be16At b 2 = checksum.val ∧ Link.Nd.fixedReservedZero k b ∧
+      Link.Nd.bodyOf k b = (match header with
+        | .RouterSolicitation => .rs
+        | .RouterAdvertisement hop managed other lifetime reachable retrans =>
+          .ra (if hop.val = 0 then none else some hop.val) managed other lifetime.val
+            (if reachable.val = 0 then none else some reachable.val)
+            (if retrans.val = 0 then none else some retrans.val)
+        | .NeighborSolicitation target =>
+          .ns (Link.Nd.ip6At ((Wire.beBytes 16 target.val).map Link.ofWire) 0)
+        | .NeighborAdvertisement router solicited overrides target =>
+          .na router solicited overrides
+            (Link.Nd.ip6At ((Wire.beBytes 16 target.val).map Link.ofWire) 0)
+        | .Redirect target destination =>
+          .redirect (Link.Nd.ip6At ((Wire.beBytes 16 target.val).map Link.ofWire) 0)
+            (Link.Nd.ip6At ((Wire.beBytes 16 destination.val).map Link.ofWire) 0)) := by
+  subst hk
+  obtain ⟨n, room', he, hn, hd, hr⟩ :=
+    LinkNdEmitRfc.emit_reads header checksum room (by cases header <;> exact hroom)
+  refine ⟨n, room', he, ?_, hd, ?_⟩
+  · cases header <;> exact hn
+  · cases header <;> exact ⟨hr.kind, hr.code, hr.checksum, hr.reserved, hr.body⟩
 
 end LinkRfc
