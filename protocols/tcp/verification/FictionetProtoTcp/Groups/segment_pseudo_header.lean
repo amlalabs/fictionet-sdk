@@ -35,29 +35,27 @@ def segment.pseudo_header
   match network with
   | segment.Network.V4 source destination =>
     let a ← lift (core.num.U32.to_be_bytes source)
-    let s ← lift (Array.to_slice a)
+    let s0 ← Array.index_usize a 0#usize
+    let s1 ← Array.index_usize a 1#usize
+    let s2 ← Array.index_usize a 2#usize
+    let s3 ← Array.index_usize a 3#usize
+    let a1 ← lift (core.num.U32.to_be_bytes destination)
+    let d0 ← Array.index_usize a1 0#usize
+    let d1 ← Array.index_usize a1 1#usize
+    let d2 ← Array.index_usize a1 2#usize
+    let d3 ← Array.index_usize a1 3#usize
+    let i ← length >>> 8#i32
+    let i1 ← lift (UScalar.cast .U8 i)
+    let i2 ← lift (UScalar.cast .U8 length)
+    let s ←
+      lift (Array.to_slice
+        (Array.make 12#usize [
+          s0, s1, s2, s3, d0, d1, d2, d3, 0#u8, segment.PROTOCOL, i1, i2
+          ]))
     let (_, sum1) ←
       fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
         sum s
-    let a1 ← lift (core.num.U32.to_be_bytes destination)
-    let s1 ← lift (Array.to_slice a1)
-    let (_, sum2) ←
-      fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
-        sum1 s1
-    let sum3 ←
-      fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
-        sum2 0#u8
-    let sum4 ←
-      fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
-        sum3 segment.PROTOCOL
-    let i ← length >>> 8#i32
-    let i1 ← lift (UScalar.cast .U8 i)
-    let sum5 ←
-      fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
-        sum4 i1
-    let i2 ← lift (UScalar.cast .U8 length)
-    fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
-      sum5 i2
+    ok sum1
   | segment.Network.V6 source destination =>
     let a ← lift (core.num.U128.to_be_bytes source)
     let s ← lift (Array.to_slice a)
@@ -71,34 +69,20 @@ def segment.pseudo_header
         sum1 s1
     let i ← length >>> 24#i32
     let i1 ← lift (UScalar.cast .U8 i)
-    let sum3 ←
-      fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
-        sum2 i1
     let i2 ← length >>> 16#i32
     let i3 ← lift (UScalar.cast .U8 i2)
-    let sum4 ←
-      fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
-        sum3 i3
     let i4 ← length >>> 8#i32
     let i5 ← lift (UScalar.cast .U8 i4)
-    let sum5 ←
-      fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
-        sum4 i5
     let i6 ← lift (UScalar.cast .U8 length)
-    let sum6 ←
-      fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
-        sum5 i6
-    let sum7 ←
-      fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
-        sum6 0#u8
-    let sum8 ←
-      fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
-        sum7 0#u8
-    let sum9 ←
-      fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
-        sum8 0#u8
-    fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
-      sum9 segment.PROTOCOL
+    let s2 ←
+      lift (Array.to_slice
+        (Array.make 8#usize [
+          i1, i3, i5, i6, 0#u8, 0#u8, 0#u8, segment.PROTOCOL
+          ]))
+    let (_, sum3) ←
+      fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
+        sum2 s2
+    ok sum3
 
 /-- [fictionet_proto_tcp::segment::computed]:
     Source: 'protocols/tcp/src/segment.rs' -/
@@ -113,19 +97,13 @@ def segment.computed
   let (_, sum2) ←
     fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
       sum1 s
-  let sum3 ←
-    fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
-      sum2 0#u8
-  let sum4 ←
-    fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
-      sum3 0#u8
   let s1 ←
     core.slice.index.Slice.index
       (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) bytes
       { start := 18#usize }
-  let (_, sum5) ←
+  let (_, sum3) ←
     fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
-      sum4 s1
-  fictionet_codec.checksum.Internet.value sum5
+      sum2 s1
+  fictionet_codec.checksum.Internet.value sum3
 
 end fictionet_proto_tcp
