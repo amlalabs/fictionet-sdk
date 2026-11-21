@@ -37,10 +37,12 @@ def stack.Stack.Insts.Fictionet_coreRoomUp.room
 /-- Trait implementation: [fictionet_core::stack::{impl fictionet_core::Room<fictionet_core::stack::Up<I>> for fictionet_core::stack::Stack<L, U, A>}]
     Source: 'core/src/stack.rs' -/
 @[reducible]
-def stack.Stack.Insts.Fictionet_coreRoomUp {I : Type _} {L : Type _} (U :
+impl_def stack.Stack.Insts.Fictionet_coreRoomUp {I : Type _} {L : Type _} (U :
   Type _) (A : Type _) (RoomLUpInst : Room L (stack.Up I)) : Room (stack.Stack
   L U A) (stack.Up I) := {
   room := stack.Stack.Insts.Fictionet_coreRoomUp.room RoomLUpInst
+  room_for := Room.room_for.default (stack.Stack.Insts.Fictionet_coreRoomUp U A
+    RoomLUpInst)
 }
 
 end fictionet_core

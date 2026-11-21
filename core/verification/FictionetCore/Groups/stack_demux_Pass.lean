@@ -74,5 +74,6 @@ structure stack.demux.Ascend (Self : Type _) (P : Type _) where
   offer : forall {S : Type} (SourcePUpInst : Source S (stack.Up P)), Self →
     Time → Option Std.U8 → S → Result (stack.demux.Pass × Self × S)
   room : Self → Result Bool
+  room_for : Self → Std.U8 → stack.Up P → Result (Option Bool)
 
 end fictionet_core

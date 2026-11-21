@@ -5,6 +5,7 @@ public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.stack_Up
 public import FictionetCore.Groups.stack_demux_Pass
+public import FictionetCore.Groups.TupleABC_Insts_Fictionet_coreStackDemuxAscend_room_for
 public import FictionetCore.Groups.TupleABC_Insts_Fictionet_coreStackDemuxAscend_room
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -58,6 +59,8 @@ def TupleABC.Insts.Fictionet_coreStackDemuxAscend {P : Type _} {A : Type _} {B
     TupleABC.Insts.Fictionet_coreStackDemuxAscend.offer AscendInst AscendInst1
     AscendInst2 SourcePUpInst
   room := TupleABC.Insts.Fictionet_coreStackDemuxAscend.room AscendInst
+    AscendInst1 AscendInst2
+  room_for := TupleABC.Insts.Fictionet_coreStackDemuxAscend.room_for AscendInst
     AscendInst1 AscendInst2
 }
 

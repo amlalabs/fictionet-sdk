@@ -97,12 +97,26 @@ def stack.demux.Demux.Insts.Fictionet_coreSMUp {P : Type _} {R : Type _}
     WakeInst SourcePUpInst
 }
 
+/-- [fictionet_core::stack::demux::{impl fictionet_core::Room<fictionet_core::stack::Up<P>> for fictionet_core::stack::demux::Demux<R>}::room_for]:
+    Source: 'core/src/stack/demux.rs'
+    Visibility: public -/
+def stack.demux.Demux.Insts.Fictionet_coreRoomUp.room_for
+  {P : Type _} {R : Type _} (RoutedInst : stack.demux.Routed P) (AscendInst :
+  stack.demux.Ascend R P) (self : stack.demux.Demux R) (item : stack.Up P) :
+  Result Bool
+  := do
+  let i ← RoutedInst.protocol item
+  let o ← AscendInst.room_for self.routes i item
+  match o with
+  | none => ok (core.option.Option.is_none self.notice)
+  | some room => ok room
+
 /-- [fictionet_core::stack::demux::{impl fictionet_core::Room<fictionet_core::stack::Up<P>> for fictionet_core::stack::demux::Demux<R>}::room]:
     Source: 'core/src/stack/demux.rs'
     Visibility: public -/
 def stack.demux.Demux.Insts.Fictionet_coreRoomUp.room
-  {P : Type _} {R : Type _} (AscendInst : stack.demux.Ascend R P)
-  (self : stack.demux.Demux R) :
+  {P : Type _} {R : Type _} (RoutedInst : stack.demux.Routed P) (AscendInst :
+  stack.demux.Ascend R P) (self : stack.demux.Demux R) :
   Result Bool
   := do
   let b ← AscendInst.room self.routes
@@ -113,9 +127,12 @@ def stack.demux.Demux.Insts.Fictionet_coreRoomUp.room
     Source: 'core/src/stack/demux.rs' -/
 @[reducible]
 def stack.demux.Demux.Insts.Fictionet_coreRoomUp {P : Type _} {R : Type _}
-  (AscendInst : stack.demux.Ascend R P) : Room (stack.demux.Demux R) (stack.Up
-  P) := {
-  room := stack.demux.Demux.Insts.Fictionet_coreRoomUp.room AscendInst
+  (RoutedInst : stack.demux.Routed P) (AscendInst : stack.demux.Ascend R P) :
+  Room (stack.demux.Demux R) (stack.Up P) := {
+  room := stack.demux.Demux.Insts.Fictionet_coreRoomUp.room RoutedInst
+    AscendInst
+  room_for := stack.demux.Demux.Insts.Fictionet_coreRoomUp.room_for RoutedInst
+    AscendInst
 }
 
 /-- [fictionet_core::stack::demux::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_core::stack::demux::Outgoing<T>>> for fictionet_core::stack::demux::Demux<R>}::next]: loop body 0:

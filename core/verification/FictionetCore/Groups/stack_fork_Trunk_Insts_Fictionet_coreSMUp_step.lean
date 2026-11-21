@@ -11,7 +11,7 @@ public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Holds
 public import FictionetCore.Groups.stack_Adapter
-public import FictionetCore.Groups.stack_SourceSideUp_next_closure
+public import FictionetCore.Groups.stack_moves
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

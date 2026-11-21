@@ -14,9 +14,9 @@ public import FictionetCore.Groups.Holds
 public import FictionetCore.Groups.stack_Adapter
 public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreHoldsDown_holds
 public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreHoldsUp_holds
-public import FictionetCore.Groups.stack_moves
 public import FictionetCore.Groups.stack_SourceSideDown_next_closure
 public import FictionetCore.Groups.stack_SourceSideUp_next_closure
+public import FictionetCore.Groups.stack_moves
 public import FictionetCore.Groups.stack_fork_Trunk_Insts_Fictionet_coreHoldsUp_holds
 public import FictionetCore.Groups.stack_fork_Fork_step_first
 public import FictionetCore.Groups.stack_fork_Fork_step_second
@@ -121,9 +121,10 @@ def stack.fork.StackForkRD.step_first
       SMQUpInst RoomQUpInst SourceQDownInst HoldsQDownInst WakeInst2)
       (stack.fork.Fork.Insts.Fictionet_coreRoomDown P Q A C RoomLDownInst2)
       (stack.fork.Fork.Insts.Fictionet_coreWake AdapterInst AdapterInst1
-      HoldsLUpInst RoomLDownInst HoldsLUpInst1 RoomLDownInst1 WakeInst
-      RoomPUpInst HoldsPDownInst WakeInst1 RoomQUpInst HoldsQDownInst
-      WakeInst2) (stack.Side.Insts.Fictionet_coreSourceUp AdapterInst2
+      HoldsLUpInst SourceLUpInst RoomLDownInst HoldsLUpInst1 SourceLUpInst1
+      RoomLDownInst1 WakeInst RoomPUpInst HoldsPDownInst SourcePDownInst
+      WakeInst1 RoomQUpInst HoldsQDownInst SourceQDownInst WakeInst2)
+      (stack.Side.Insts.Fictionet_coreSourceUp AdapterInst2
       (stack.fork.Fork.Insts.Fictionet_coreSourceUp P Q A C SourceLUpInst2))
       (stack.Side.Insts.Fictionet_coreHoldsUp AdapterInst2
       (stack.fork.Fork.Insts.Fictionet_coreHoldsUp P Q A C HoldsLUpInst2))
@@ -190,9 +191,10 @@ def stack.fork.StackForkRD.step_second
       SMQUpInst RoomQUpInst SourceQDownInst HoldsQDownInst WakeInst2)
       (stack.fork.Fork.Insts.Fictionet_coreRoomDown P Q A C RoomLDownInst2)
       (stack.fork.Fork.Insts.Fictionet_coreWake AdapterInst AdapterInst1
-      HoldsLUpInst RoomLDownInst HoldsLUpInst1 RoomLDownInst1 WakeInst
-      RoomPUpInst HoldsPDownInst WakeInst1 RoomQUpInst HoldsQDownInst
-      WakeInst2) (stack.Side.Insts.Fictionet_coreSourceUp AdapterInst2
+      HoldsLUpInst SourceLUpInst RoomLDownInst HoldsLUpInst1 SourceLUpInst1
+      RoomLDownInst1 WakeInst RoomPUpInst HoldsPDownInst SourcePDownInst
+      WakeInst1 RoomQUpInst HoldsQDownInst SourceQDownInst WakeInst2)
+      (stack.Side.Insts.Fictionet_coreSourceUp AdapterInst2
       (stack.fork.Fork.Insts.Fictionet_coreSourceUp P Q A C SourceLUpInst2))
       (stack.Side.Insts.Fictionet_coreHoldsUp AdapterInst2
       (stack.fork.Fork.Insts.Fictionet_coreHoldsUp P Q A C HoldsLUpInst2))

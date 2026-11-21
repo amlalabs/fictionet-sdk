@@ -190,9 +190,11 @@ def stack.example.Evens.Insts.Fictionet_coreRoomUpU8.room
 /-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Room<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Evens}]
     Source: 'core/src/stack/example.rs' -/
 @[reducible]
-def stack.example.Evens.Insts.Fictionet_coreRoomUpU8 : Room stack.example.Evens
-  (stack.Up Std.U8) := {
+impl_def stack.example.Evens.Insts.Fictionet_coreRoomUpU8 : Room
+  stack.example.Evens (stack.Up Std.U8) := {
   room := stack.example.Evens.Insts.Fictionet_coreRoomUpU8.room
+  room_for := Room.room_for.default
+    stack.example.Evens.Insts.Fictionet_coreRoomUpU8
 }
 
 /-- [fictionet_core::stack::example::{impl fictionet_core::Room<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Evens}::room]:
@@ -205,9 +207,11 @@ def stack.example.Evens.Insts.Fictionet_coreRoomDownU8.room
 /-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Room<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Evens}]
     Source: 'core/src/stack/example.rs' -/
 @[reducible]
-def stack.example.Evens.Insts.Fictionet_coreRoomDownU8 : Room
+impl_def stack.example.Evens.Insts.Fictionet_coreRoomDownU8 : Room
   stack.example.Evens (stack.Down Std.U8) := {
   room := stack.example.Evens.Insts.Fictionet_coreRoomDownU8.room
+  room_for := Room.room_for.default
+    stack.example.Evens.Insts.Fictionet_coreRoomDownU8
 }
 
 /-- [fictionet_core::stack::example::{impl fictionet_core::Holds<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Evens}::holds]:

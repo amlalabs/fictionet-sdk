@@ -11,7 +11,7 @@ public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Holds
 public import FictionetCore.Groups.stack_Adapter
-public import FictionetCore.Groups.stack_SourceSideUp_next_closure
+public import FictionetCore.Groups.stack_moves
 public import FictionetCore.Groups.stack_fork_Trunk_Insts_Fictionet_coreSMUp_step
 public import FictionetCore.Groups.stack_fork_Trunk_Insts_Fictionet_coreSMDown_step
 public import FictionetCore.Groups.stack_fork_Trunk_Insts_Fictionet_coreRoomDown_room
@@ -80,9 +80,9 @@ def stack.fork.Fork.Insts.Fictionet_coreSMUp.step
       RoomPUpInst SourcePDownInst HoldsPDownInst WakeInst1)
       (stack.fork.Trunk.Insts.Fictionet_coreRoomDown P A RoomLDownInst1)
       (stack.fork.Trunk.Insts.Fictionet_coreWake AdapterInst HoldsLUpInst
-      RoomLDownInst WakeInst RoomPUpInst HoldsPDownInst WakeInst1) SMQUpInst
-      RoomQUpInst SourceQDownInst HoldsQDownInst WakeInst2 SourceSUpInst self
-      now inputs
+      SourceLUpInst RoomLDownInst WakeInst RoomPUpInst HoldsPDownInst
+      SourcePDownInst WakeInst1) SMQUpInst RoomQUpInst SourceQDownInst
+      HoldsQDownInst WakeInst2 SourceSUpInst self now inputs
   ok (o, s, inputs1)
 
 /-- Trait implementation: [fictionet_core::stack::fork::{impl fictionet_core::SM<fictionet_core::stack::Up<I>> for fictionet_core::stack::fork::Fork<L, P, Q, A, C>}]

@@ -3,14 +3,16 @@ module
 public import Aeneas
 public import FictionetCore.Groups.stack_fork_Trunk
 public import FictionetCore.Groups.stack_Down
+public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.stack_Up
 public import FictionetCore.Groups.Wake
 public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.Holds
 public import FictionetCore.Groups.stack_Adapter
-public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreHoldsUp_holds
+public import FictionetCore.Groups.stack_SourceSideUp_next_closure
 public import FictionetCore.Groups.stack_fork_Trunk_Insts_Fictionet_coreRoomDown_room
+public import FictionetCore.Groups.stack_fork_Trunk_Insts_Fictionet_coreSourceUp_next
 public import FictionetCore.Groups.stack_fork_Trunk_Insts_Fictionet_coreHoldsUp_holds
 public import FictionetCore.Groups.stack_fork_Trunk_Insts_Fictionet_coreWake_wake
 @[expose] public section
@@ -45,22 +47,28 @@ def stack.fork.Fork.Insts.Fictionet_coreWake.wake
   stack.Adapter A Clause0_LowerGives Clause0_UpperTakes Clause0_UpperGives
   Clause0_LowerTakes) (AdapterInst1 : stack.Adapter C Clause1_LowerGives
   Clause1_UpperTakes Clause1_UpperGives Clause1_LowerTakes) (HoldsLUpInst :
-  Holds L (stack.Up Clause0_LowerGives)) (RoomLDownInst : Room L (stack.Down
-  Clause0_LowerTakes)) (HoldsLUpInst1 : Holds L (stack.Up Clause1_LowerGives))
-  (RoomLDownInst1 : Room L (stack.Down Clause1_LowerTakes)) (WakeInst : Wake L)
-  (RoomPUpInst : Room P (stack.Up Clause0_UpperTakes)) (HoldsPDownInst : Holds
-  P (stack.Down Clause0_UpperGives)) (WakeInst1 : Wake P) (RoomQUpInst : Room Q
-  (stack.Up Clause1_UpperTakes)) (HoldsQDownInst : Holds Q (stack.Down
+  Holds L (stack.Up Clause0_LowerGives)) (SourceLUpInst : Source L (stack.Up
+  Clause0_LowerGives)) (RoomLDownInst : Room L (stack.Down Clause0_LowerTakes))
+  (HoldsLUpInst1 : Holds L (stack.Up Clause1_LowerGives)) (SourceLUpInst1 :
+  Source L (stack.Up Clause1_LowerGives)) (RoomLDownInst1 : Room L (stack.Down
+  Clause1_LowerTakes)) (WakeInst : Wake L) (RoomPUpInst : Room P (stack.Up
+  Clause0_UpperTakes)) (HoldsPDownInst : Holds P (stack.Down
+  Clause0_UpperGives)) (SourcePDownInst : Source P (stack.Down
+  Clause0_UpperGives)) (WakeInst1 : Wake P) (RoomQUpInst : Room Q (stack.Up
+  Clause1_UpperTakes)) (HoldsQDownInst : Holds Q (stack.Down
+  Clause1_UpperGives)) (SourceQDownInst : Source Q (stack.Down
   Clause1_UpperGives)) (WakeInst2 : Wake Q) (self : stack.fork.Fork L P Q A C)
   :
   Result (Option Time)
   := do
   stack.Stack.Insts.Fictionet_coreWake.wake AdapterInst1
     (stack.fork.Trunk.Insts.Fictionet_coreHoldsUp P A HoldsLUpInst1)
+    (stack.fork.Trunk.Insts.Fictionet_coreSourceUp P A SourceLUpInst1)
     (stack.fork.Trunk.Insts.Fictionet_coreRoomDown P A RoomLDownInst1)
     (stack.fork.Trunk.Insts.Fictionet_coreWake AdapterInst HoldsLUpInst
-    RoomLDownInst WakeInst RoomPUpInst HoldsPDownInst WakeInst1) RoomQUpInst
-    HoldsQDownInst WakeInst2 self
+    SourceLUpInst RoomLDownInst WakeInst RoomPUpInst HoldsPDownInst
+    SourcePDownInst WakeInst1) RoomQUpInst HoldsQDownInst SourceQDownInst
+    WakeInst2 self
 
 /-- Trait implementation: [fictionet_core::stack::fork::{impl fictionet_core::Wake for fictionet_core::stack::fork::Fork<L, P, Q, A, C>}]
     Source: 'core/src/stack/fork.rs' -/
@@ -74,17 +82,22 @@ def stack.fork.Fork.Insts.Fictionet_coreWake {L : Type _} {P : Type _} {Q :
   Clause0_LowerGives Clause0_UpperTakes Clause0_UpperGives Clause0_LowerTakes)
   (AdapterInst1 : stack.Adapter C Clause1_LowerGives Clause1_UpperTakes
   Clause1_UpperGives Clause1_LowerTakes) (HoldsLUpInst : Holds L (stack.Up
-  Clause0_LowerGives)) (RoomLDownInst : Room L (stack.Down Clause0_LowerTakes))
-  (HoldsLUpInst1 : Holds L (stack.Up Clause1_LowerGives)) (RoomLDownInst1 :
-  Room L (stack.Down Clause1_LowerTakes)) (WakeInst : Wake L) (RoomPUpInst :
-  Room P (stack.Up Clause0_UpperTakes)) (HoldsPDownInst : Holds P (stack.Down
+  Clause0_LowerGives)) (SourceLUpInst : Source L (stack.Up Clause0_LowerGives))
+  (RoomLDownInst : Room L (stack.Down Clause0_LowerTakes)) (HoldsLUpInst1 :
+  Holds L (stack.Up Clause1_LowerGives)) (SourceLUpInst1 : Source L (stack.Up
+  Clause1_LowerGives)) (RoomLDownInst1 : Room L (stack.Down
+  Clause1_LowerTakes)) (WakeInst : Wake L) (RoomPUpInst : Room P (stack.Up
+  Clause0_UpperTakes)) (HoldsPDownInst : Holds P (stack.Down
+  Clause0_UpperGives)) (SourcePDownInst : Source P (stack.Down
   Clause0_UpperGives)) (WakeInst1 : Wake P) (RoomQUpInst : Room Q (stack.Up
   Clause1_UpperTakes)) (HoldsQDownInst : Holds Q (stack.Down
+  Clause1_UpperGives)) (SourceQDownInst : Source Q (stack.Down
   Clause1_UpperGives)) (WakeInst2 : Wake Q) : Wake (stack.fork.Fork L P Q A C)
   := {
   wake := stack.fork.Fork.Insts.Fictionet_coreWake.wake AdapterInst
-    AdapterInst1 HoldsLUpInst RoomLDownInst HoldsLUpInst1 RoomLDownInst1
-    WakeInst RoomPUpInst HoldsPDownInst WakeInst1 RoomQUpInst HoldsQDownInst
+    AdapterInst1 HoldsLUpInst SourceLUpInst RoomLDownInst HoldsLUpInst1
+    SourceLUpInst1 RoomLDownInst1 WakeInst RoomPUpInst HoldsPDownInst
+    SourcePDownInst WakeInst1 RoomQUpInst HoldsQDownInst SourceQDownInst
     WakeInst2
 }
 

@@ -26,5 +26,17 @@ namespace fictionet_core
     Visibility: public -/
 structure Room (Self : Type _) (T : Type _) where
   room : Self → Result Bool
+  room_for : Self → T → Result Bool
+
+/-- [fictionet_core::Room::room_for]:
+    Source: 'core/src/lib.rs'
+    Visibility: public -/
+@[trait_default]
+def Room.room_for.default
+  {Self : Type _} {T : Type _} (RoomInst : Room Self T) (self : Self)
+  (item : T) :
+  Result Bool
+  := do
+  RoomInst.room self
 
 end fictionet_core

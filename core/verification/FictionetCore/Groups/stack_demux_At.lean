@@ -42,6 +42,20 @@ structure stack.demux.At (M : Type _) where
   number : Std.U8
   machine : M
 
+/-- [fictionet_core::stack::demux::{impl fictionet_core::stack::demux::Ascend<P> for fictionet_core::stack::demux::At<M>}::room_for]:
+    Source: 'core/src/stack/demux.rs'
+    Visibility: public -/
+def stack.demux.At.Insts.Fictionet_coreStackDemuxAscend.room_for
+  {P : Type _} {M : Type _} (RoutedInst : stack.demux.Routed P) (SMMUpInst : SM
+  M (stack.Up P)) (RoomMUpInst : Room M (stack.Up P)) (WakeInst : Wake M)
+  (self : stack.demux.At M) (number : Std.U8) (item : stack.Up P) :
+  Result (Option Bool)
+  := do
+  if number = self.number
+  then let b ← RoomMUpInst.room_for self.machine item
+       ok (some b)
+  else ok none
+
 /-- [fictionet_core::stack::demux::{impl fictionet_core::stack::demux::Ascend<P> for fictionet_core::stack::demux::At<M>}::room]:
     Source: 'core/src/stack/demux.rs'
     Visibility: public -/
@@ -80,6 +94,8 @@ def stack.demux.At.Insts.Fictionet_coreStackDemuxAscend {P : Type _} {M :
     SMMUpInst RoomMUpInst WakeInst SourcePUpInst
   room := stack.demux.At.Insts.Fictionet_coreStackDemuxAscend.room RoutedInst
     SMMUpInst RoomMUpInst WakeInst
+  room_for := stack.demux.At.Insts.Fictionet_coreStackDemuxAscend.room_for
+    RoutedInst SMMUpInst RoomMUpInst WakeInst
 }
 
 /-- [fictionet_core::stack::demux::{impl fictionet_core::stack::demux::Descend<T> for fictionet_core::stack::demux::At<M>}::pull]:

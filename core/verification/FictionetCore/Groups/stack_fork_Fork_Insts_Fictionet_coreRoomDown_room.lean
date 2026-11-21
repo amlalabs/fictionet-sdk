@@ -39,10 +39,12 @@ def stack.fork.Fork.Insts.Fictionet_coreRoomDown.room
 /-- Trait implementation: [fictionet_core::stack::fork::{impl fictionet_core::Room<fictionet_core::stack::Down<I>> for fictionet_core::stack::fork::Fork<L, P, Q, A, C>}]
     Source: 'core/src/stack/fork.rs' -/
 @[reducible]
-def stack.fork.Fork.Insts.Fictionet_coreRoomDown {I : Type _} {L : Type _} (P :
-  Type _) (Q : Type _) (A : Type _) (C : Type _) (RoomLDownInst : Room L
+impl_def stack.fork.Fork.Insts.Fictionet_coreRoomDown {I : Type _} {L : Type _}
+  (P : Type _) (Q : Type _) (A : Type _) (C : Type _) (RoomLDownInst : Room L
   (stack.Down I)) : Room (stack.fork.Fork L P Q A C) (stack.Down I) := {
   room := stack.fork.Fork.Insts.Fictionet_coreRoomDown.room RoomLDownInst
+  room_for := Room.room_for.default
+    (stack.fork.Fork.Insts.Fictionet_coreRoomDown P Q A C RoomLDownInst)
 }
 
 end fictionet_core

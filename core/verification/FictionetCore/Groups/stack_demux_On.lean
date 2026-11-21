@@ -41,6 +41,20 @@ namespace fictionet_core
 @[reducible]
 def stack.demux.On (M : Type _) (N : Std.U8) := M
 
+/-- [fictionet_core::stack::demux::{impl fictionet_core::stack::demux::Ascend<P> for fictionet_core::stack::demux::On<M, N>}::room_for]:
+    Source: 'core/src/stack/demux.rs'
+    Visibility: public -/
+def stack.demux.On.Insts.Fictionet_coreStackDemuxAscend.room_for
+  {P : Type _} {M : Type _} {N : Std.U8} (RoutedInst : stack.demux.Routed P)
+  (SMMUpInst : SM M (stack.Up P)) (RoomMUpInst : Room M (stack.Up P)) (WakeInst
+  : Wake M) (self : stack.demux.On M N) (number : Std.U8) (item : stack.Up P) :
+  Result (Option Bool)
+  := do
+  if number = N
+  then let b ← RoomMUpInst.room_for self item
+       ok (some b)
+  else ok none
+
 /-- [fictionet_core::stack::demux::{impl fictionet_core::stack::demux::Ascend<P> for fictionet_core::stack::demux::On<M, N>}::room]:
     Source: 'core/src/stack/demux.rs'
     Visibility: public -/
@@ -80,6 +94,8 @@ def stack.demux.On.Insts.Fictionet_coreStackDemuxAscend {P : Type _} {M :
     SMMUpInst RoomMUpInst WakeInst SourcePUpInst
   room := stack.demux.On.Insts.Fictionet_coreStackDemuxAscend.room RoutedInst
     SMMUpInst RoomMUpInst WakeInst
+  room_for := stack.demux.On.Insts.Fictionet_coreStackDemuxAscend.room_for
+    RoutedInst SMMUpInst RoomMUpInst WakeInst
 }
 
 /-- [fictionet_core::stack::demux::{impl fictionet_core::stack::demux::Descend<T> for fictionet_core::stack::demux::On<M, N>}::pull]:
