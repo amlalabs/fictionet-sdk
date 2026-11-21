@@ -3,8 +3,6 @@
 //! `h` is a received header of `ihl` octets whose options area is
 //! `h[20..ihl]`. The checks read the header in place.
 
-use fictionet_interface_datagrams::Options4;
-
 use crate::wire::byte_at;
 
 /// The first rule of a Record Route or Source Route option at `at` of
@@ -387,33 +385,4 @@ pub(crate) fn put_options4(out: &mut [u8; 72], asked: &[u8], now: u64, me: u32) 
         at = option_end(&out[..], end, at);
     }
     end
-}
-
-/// The options IP passes up with a received datagram whose options area
-/// is `h[20..ihl]` (`passedOptions4`): every option except No Operation and
-/// End of Option List, in order, each as received (RFC 1122 3.2.1.8: "All
-/// IP options (except NOP or END-OF-LIST) received in datagrams MUST be
-/// passed to the transport layer"). The area is sound (`options_fault4`
-/// found nothing).
-pub(crate) fn passed_options4(h: &[u8], ihl: usize) -> Options4 {
-    let mut out = Options4::NONE;
-    let mut len = 0usize;
-    let mut at = 20;
-    while at < ihl {
-        let kind = byte_at(h, at);
-        let next = option_end(h, ihl, at);
-        if (kind != 0) & (kind != 1) {
-            let mut k = at;
-            while k < next {
-                if len < 40 {
-                    out.octets[len] = byte_at(h, k);
-                    len += 1;
-                }
-                k += 1;
-            }
-        }
-        at = next;
-    }
-    out.len = len as u8;
-    out
 }

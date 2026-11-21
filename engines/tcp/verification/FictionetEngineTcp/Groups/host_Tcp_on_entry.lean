@@ -6,15 +6,12 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.endpoints_Address_is_v4
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.queue_Ring
-public import FictionetInterfaceDatagrams.Groups.Arrival
-public import FictionetInterfaceDatagrams.Groups.Incoming
-public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Reply
 public import FictionetInterfaceDatagrams.Groups.Request
+public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceStreams.Groups.Command
 public import FictionetInterfaceStreams.Groups.Event
-public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.types_Socket
 public import FictionetEngineTcp.Groups.host_index_Index
 public import FictionetEngineTcp.Groups.host_index_Index_path_head
@@ -29,7 +26,6 @@ public import FictionetEngineTcp.Groups.types_SendParams
 public import FictionetEngineTcp.Groups.host_DropReason
 public import FictionetEngineTcp.Groups.host_HostConfig
 public import FictionetEngineTcp.Groups.types_KeepAlive
-public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.host_upper_Fact
 public import FictionetEngineTcp.Groups.host_timers_Wheel
 public import FictionetEngineTcp.Groups.host_rows_All
@@ -122,15 +118,11 @@ def host.Tcp.path_mtu_loop
   types.Endpoint Clause1_Clause0_Buffer Clause1_Clause0_Packet types.SendParams
   types.Changes)))
   (o3 : Option (fictionet_interface_datagrams.Request
-  (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-  (fictionet_interface_datagrams.Arrival Clause1_Clause0_Packet types.Route)
-  fictionet_interface_datagrams.Options4) (types.Outgoing
-  Clause1_Clause0_Packet))) (b : Bool)
+  (fictionet_interface_datagrams.Datagram Clause1_Clause0_Packet)
+  Clause1_Clause0_Packet)) (b : Bool)
   (o4 : Option (fictionet_interface_datagrams.Request
-  (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-  (fictionet_interface_datagrams.Arrival Clause1_Clause0_Packet types.Route)
-  fictionet_interface_datagrams.Options4) (types.Outgoing
-  Clause1_Clause0_Packet))) (o5 : Option Clause1_Handle) (o6 : Option Std.U64)
+  (fictionet_interface_datagrams.Datagram Clause1_Clause0_Packet)
+  Clause1_Clause0_Packet)) (o5 : Option Clause1_Handle) (o6 : Option Std.U64)
   (i2 : Std.U64) (a3 : Array Std.U64 8#usize) (a4 : Array Std.U64 10#usize)
   (now : fictionet_core.Time) («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) (i3 : Std.U8) (i4 : Std.U32)
@@ -153,15 +145,11 @@ def host.Tcp.path_mtu_loop
     (fictionet_interface_streams.Command Unit types.Endpoint
     Clause1_Clause0_Buffer Clause1_Clause0_Packet types.SendParams
     types.Changes))) × (Option (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-    (fictionet_interface_datagrams.Arrival Clause1_Clause0_Packet types.Route)
-    fictionet_interface_datagrams.Options4) (types.Outgoing
-    Clause1_Clause0_Packet))) × Bool × (Option
+    (fictionet_interface_datagrams.Datagram Clause1_Clause0_Packet)
+    Clause1_Clause0_Packet)) × Bool × (Option
     (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-    (fictionet_interface_datagrams.Arrival Clause1_Clause0_Packet types.Route)
-    fictionet_interface_datagrams.Options4) (types.Outgoing
-    Clause1_Clause0_Packet))) × (Option Clause1_Handle) × (Option Std.U64) ×
+    (fictionet_interface_datagrams.Datagram Clause1_Clause0_Packet)
+    Clause1_Clause0_Packet)) × (Option Clause1_Handle) × (Option Std.U64) ×
     Std.U64 × (Array Std.U64 8#usize) × (Array Std.U64 10#usize) × Bool)
   := do
   match «at» with

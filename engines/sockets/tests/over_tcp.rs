@@ -252,27 +252,40 @@ impl Host {
         }
     }
 
-    /// The segments `Tcp` has for IP, as the other host's IP hands them up.
+    /// The segments `Tcp` has for IP, as the other host's IP hands them up:
+    /// each in an IPv4 packet of its own (RFC 791 3.1), the item IP gives.
     fn sent(&mut self) -> Vec<Up<IpUp<Mem>>> {
         let mut out = Vec::new();
         while let Some(Down(output)) = Source::<Down<IpRequest<Mem>>>::next(&mut *self.tcp) {
             let datagrams::Request::Send(send) = output else {
                 continue;
             };
+            let segment = send.payload.as_ref();
+            let (Address::V4(source), Address::V4(destination)) = (send.source, send.destination)
+            else {
+                continue;
+            };
+            let mut packet = std::vec![0u8; 20 + segment.len()];
+            packet[0] = 0x45;
+            packet[2..4].copy_from_slice(&((20 + segment.len()) as u16).to_be_bytes());
+            packet[8] = 64;
+            packet[9] = PROTOCOL;
+            packet[12..16].copy_from_slice(&source.to_be_bytes());
+            packet[16..20].copy_from_slice(&destination.to_be_bytes());
+            packet[20..].copy_from_slice(segment);
             out.push(Up(datagrams::Up::Upward(Upward::Transport {
                 protocol: PROTOCOL,
-                d: datagrams::Incoming {
-                    options: fictionet_engine_tcp::Options4::NONE,
-                    source: send.source,
-                    destination: send.destination,
-                    arrival: datagrams::Arrival {
-                        segment: send.payload.segment,
-                        broadcast_destination: false,
-                        source_valid: true,
-                        more: false,
-                        ce: false,
-                        return_route: None,
-                    },
+                d: datagrams::Datagram {
+                    packet: Buf(Rc::from(packet)),
+                    start: 20,
+                    end: (20 + segment.len()) as u32,
+                    specific: datagrams::Specific::Destination,
+                    link: datagrams::LinkCast::Unicast,
+                    reply_allowed: true,
+                    directed_broadcast: false,
+                    source_directed_broadcast: false,
+                    from_outside: true,
+                    source_anycast: false,
                 },
             })));
         }

@@ -90,15 +90,17 @@ def wire.options_of
     Visibility: public -/
 def wire.segment_of
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (bytes : B) (decoded : fictionet_proto_tcp.segment.Decoded) :
+  Std.U8)) (packet : B) (start : Std.U32) («end» : Std.U32)
+  (decoded : fictionet_proto_tcp.segment.Decoded) :
   Result (types.Segment B)
   := do
   let i ← lift (UScalar.cast .Usize decoded.fields.data_offset)
   let header_len ← 4#usize * i
-  let s ← coreconvertAsRefBSliceU8Inst.as_ref bytes
-  let length := Slice.len s
+  let «at» ← lift (UScalar.cast .Usize start)
   let o ← wire.options_of decoded.options
-  let p ← types.piece_of coreconvertAsRefBSliceU8Inst bytes header_len length
+  let i1 ← «at» + header_len
+  let i2 ← lift (UScalar.cast .Usize «end»)
+  let p ← types.piece_of coreconvertAsRefBSliceU8Inst packet i1 i2
   let p1 ← types.Payload.one coreconvertAsRefBSliceU8Inst p
   ok
     {

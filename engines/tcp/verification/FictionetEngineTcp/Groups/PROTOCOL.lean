@@ -6,9 +6,9 @@ public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.send_Text_octets
 public import FictionetEngineTcp.Groups.wire_summary_of_loop
-public import FictionetEngineTcp.Groups.types_Outgoing
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

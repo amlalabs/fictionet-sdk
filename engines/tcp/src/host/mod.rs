@@ -18,7 +18,8 @@
 //! a loss of the host's memory a call of its own (`Tcp::recover`).
 //!
 //! Below are the records of the datagrams interface, as the connections
-//! have them (`crate::IpUp`, `crate::IpRequest`): a segment goes to the connection on its socket pair, else to a
+//! have them (`crate::IpUp`, `crate::IpRequest`): a segment goes to the
+//! connection on its socket pair, else to a
 //! record in LISTEN that takes it, else it is processed in CLOSED and
 //! answered with a reset (RFC 9293 section 3.10.7). A record in LISTEN
 //! becomes the connection a SYN makes of it (section 3.10.7.2: "the
@@ -47,15 +48,16 @@ use fictionet_core::{
 use fictionet_interface_datagrams as datagrams;
 use fictionet_interface_streams as streams;
 
+use fictionet_codec::parse::Span;
 use fictionet_proto_tcp::segment::Decoded;
 
 use crate::rules::{receiver_limit, reset_reply, valid_envelope};
 use crate::send::Text;
 use crate::wire::{self, Reading};
 use crate::{
-    CallError, Endpoint, Incoming, IpRequest, IpSend, IpUp, Leading, Mptcp, Outgoing, PROTOCOL,
-    Parts, PathNotice, SendParams, Socket, SocketPair, State, Status, TcpConnection,
-    TransportError, Upward, flags,
+    CallError, Datagram, Endpoint, IpRequest, IpUp, Leading, Mptcp, Outgoing, PROTOCOL, Parts,
+    PathNotice, SendParams, Socket, SocketPair, State, Status, TcpConnection, TransportError,
+    Upward, flags,
 };
 
 pub use index::{Bucket, Index};
@@ -113,16 +115,83 @@ const fn on_path(config: &crate::Config, path: &Path) -> Option<crate::Config> {
 
 /// The pair a segment from IP names, seen from this host: the addresses
 /// of its IP header and the ports of its TCP header, `decoded`.
-pub const fn pair_of<M: crate::Memory>(incoming: &Incoming<M>, decoded: &Decoded) -> SocketPair {
+pub fn pair_of<M: crate::Memory>(d: &Datagram<M>, decoded: &Decoded) -> SocketPair {
     SocketPair {
         local: Socket {
-            address: incoming.destination,
+            address: d.destination(),
             port: decoded.fields.destination_port,
         },
         remote: Socket {
-            address: incoming.source,
+            address: d.source(),
             port: decoded.fields.source_port,
         },
+    }
+}
+
+/// A connection's request for IP as IP takes it: a SEND of the segment's
+/// packet; RCV.BUFF and RCV.USER, which the connection records with each
+/// segment it sends (`Outgoing`), stay with TCP.
+fn for_ip<M: crate::Memory>(request: crate::Request<M>) -> IpRequest<M> {
+    match request {
+        datagrams::Request::Send(send) => datagrams::Request::Send(send_for_ip(send)),
+        datagrams::Request::Probe { send, mtu } => datagrams::Request::Probe {
+            send: send_for_ip(send),
+            mtu,
+        },
+        datagrams::Request::ProbeSucceeded {
+            source,
+            destination,
+            tos,
+            mtu,
+        } => datagrams::Request::ProbeSucceeded {
+            source,
+            destination,
+            tos,
+            mtu,
+        },
+        datagrams::Request::PortUnreachable(p) => datagrams::Request::PortUnreachable(p),
+        datagrams::Request::Query(query) => datagrams::Request::Query(query),
+        datagrams::Request::SetTtl(ttl) => datagrams::Request::SetTtl(ttl),
+        datagrams::Request::SetHopLimit(limit) => datagrams::Request::SetHopLimit(limit),
+        datagrams::Request::Redirect {
+            sender,
+            destination,
+            tos,
+            gateway,
+        } => datagrams::Request::Redirect {
+            sender,
+            destination,
+            tos,
+            gateway,
+        },
+        datagrams::Request::Install {
+            address,
+            anycast,
+            preferred_lifetime,
+            valid_lifetime,
+        } => datagrams::Request::Install {
+            address,
+            anycast,
+            preferred_lifetime,
+            valid_lifetime,
+        },
+        datagrams::Request::Withdraw(address) => datagrams::Request::Withdraw(address),
+    }
+}
+
+/// A connection's SEND as IP takes it: the segment's packet (`for_ip`).
+fn send_for_ip<P>(send: datagrams::IpSend<Outgoing<P>, Leading>) -> datagrams::IpSend<P, Leading> {
+    datagrams::IpSend {
+        source: send.source,
+        destination: send.destination,
+        protocol: send.protocol,
+        tos: send.tos,
+        hop_limit: send.hop_limit,
+        dont_fragment: send.dont_fragment,
+        options: send.options,
+        payload: send.payload.segment,
+        receiver_limit: send.receiver_limit,
+        initializing: send.initializing,
     }
 }
 
@@ -189,6 +258,15 @@ fn quoted_pair(header: &[u8], quoted: &[u8]) -> Option<SocketPair> {
             port: big_endian(quoted, 2, 2) as u16,
         },
     })
+}
+
+/// The octets of `all` that `span` names; none when they are not all
+/// inside it.
+fn span_of(all: &[u8], span: Span) -> &[u8] {
+    if (span.start > span.end) | (span.end > all.len()) {
+        return &all[..0];
+    }
+    &all[span.start..span.end]
 }
 
 /// The reset `reset` from `source` to `destination` in a packet of
@@ -929,7 +1007,7 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
                     };
                     (
                         state,
-                        Holds::<Down<IpRequest<M>>>::holds(&row.engine),
+                        Holds::<Down<crate::Request<M>>>::holds(&row.engine),
                         Holds::<Up<crate::Event<M>>>::holds(&row.engine) | owed,
                         wake,
                         row.retired,
@@ -977,7 +1055,7 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
                 let state = row.engine.state();
                 let owed = owes(row, state);
                 (
-                    Holds::<Down<IpRequest<M>>>::holds(&row.engine),
+                    Holds::<Down<crate::Request<M>>>::holds(&row.engine),
                     Holds::<Up<crate::Event<M>>>::holds(&row.engine) | owed,
                     row.retired,
                 )
@@ -1208,7 +1286,7 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
                         if carried {
                             spend(row);
                         }
-                        *out = Some(request);
+                        *out = Some(for_ip::<M>(request));
                         true
                     }
                     None => false,
@@ -1286,7 +1364,7 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
                     // for IP either.
                     let gone = matches!(origin, Origin::Nothing)
                         & row.retired
-                        & !Holds::<Down<IpRequest<M>>>::holds(&row.engine);
+                        & !Holds::<Down<crate::Request<M>>>::holds(&row.engine);
                     (origin, gone)
                 }
                 None => (Origin::Nothing, false),
@@ -1309,40 +1387,37 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
     /// connection and no record in LISTEN, processed in CLOSED, in a packet
     /// of the host's pool, after the IP option of the arrival's return
     /// route (RFC 9293 section 3.9.2.1).
-    fn closed(&mut self, incoming: Incoming<M>, decoded: &Decoded) {
+    fn closed(&mut self, d: Datagram<M>, decoded: &Decoded) {
         if !self.config.reset_closed {
             return;
         }
-        let read = wire::segment_of(incoming.arrival.segment, decoded);
+        let source = d.source();
+        let destination = d.destination();
+        let read = wire::segment_of(d.packet, d.start, d.end, decoded);
         let Some(reset) = reset_reply(&read) else {
             return;
         };
         if self.report.is_some() {
             return self.drop(DropReason::ReportWaiting);
         }
-        let route = incoming.arrival.return_route;
-        let Some((segment, leading)) = written_reset::<M>(
-            &mut self.packets,
-            (&incoming.destination, &incoming.source),
-            &reset,
-            &route,
-        ) else {
+        // IP hands up the options in place (`Datagram::options`); the return
+        // route of a completed source route is not read from them.
+        let route = None;
+        let Some((segment, leading)) =
+            written_reset::<M>(&mut self.packets, (&destination, &source), &reset, &route)
+        else {
             return;
         };
-        let ipv6 = !incoming.destination.is_v4();
-        let datagram: IpSend<M> = datagrams::IpSend {
-            source: incoming.destination,
-            destination: incoming.source,
+        let ipv6 = !destination.is_v4();
+        let datagram = datagrams::IpSend {
+            source: destination,
+            destination: source,
             protocol: PROTOCOL,
             tos: 0,
             hop_limit: Some(self.config.ttl),
             dont_fragment: true,
             options: leading,
-            payload: Outgoing {
-                segment,
-                rcv_buff: 0,
-                rcv_user: 0,
-            },
+            payload: segment,
             receiver_limit: Some(receiver_limit(ipv6, None)),
             initializing: false,
         };
@@ -1355,18 +1430,18 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
     /// record the connection on the segment's pair, its unspecified fields
     /// filled in from the segment and its path's facts from the pair's
     /// path, and the record processes it; anything else is dropped.
-    fn listening(&mut self, now: Time, id: M::Handle, incoming: Incoming<M>, decoded: &Decoded) {
+    fn listening(&mut self, now: Time, id: M::Handle, d: Datagram<M>, decoded: &Decoded) {
         let bits = decoded.fields.flags;
         if bits & flags::RST != 0 {
             return self.drop(DropReason::Ignored);
         }
         if bits & flags::ACK != 0 {
-            return self.closed(incoming, decoded);
+            return self.closed(d, decoded);
         }
         if bits & flags::SYN == 0 {
             return self.drop(DropReason::Ignored);
         }
-        let pair = pair_of::<M>(&incoming, decoded);
+        let pair = pair_of::<M>(&d, decoded);
         let path = self.path(&pair);
         let offset = self.iss_offset(&pair);
         let taken = match self.rows.get_mut(&id) {
@@ -1390,7 +1465,7 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
             row.key = Key::Pair(pair);
         }
         self.index.link(&mut self.rows, id);
-        self.segment_to(id, now, incoming, decoded);
+        self.segment_to(id, now, d, decoded);
     }
 
     /// Steps the record `id` with a segment from IP. Its MPTCP options, if
@@ -1399,8 +1474,8 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
     /// told is dropped, as one with no room is: to TCP it is a segment lost
     /// on the way.
     #[inline(always)]
-    fn segment_to(&mut self, id: M::Handle, now: Time, incoming: Incoming<M>, decoded: &Decoded) {
-        let mptcp = mptcp_of(incoming.arrival.segment.as_ref(), decoded);
+    fn segment_to(&mut self, id: M::Handle, now: Time, d: Datagram<M>, decoded: &Decoded) {
+        let mptcp = mptcp_of(d.bytes(), decoded);
         let options = if mptcp.is_empty() {
             None
         } else {
@@ -1411,7 +1486,7 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
         };
         let input = datagrams::Up::Upward(Upward::Transport {
             protocol: PROTOCOL,
-            d: incoming,
+            d,
         });
         if !self.below(id, now, input, &Reading::Segment(*decoded)) {
             return self.drop(DropReason::Full);
@@ -1489,39 +1564,30 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
     /// connection with the segment's pair, else a record in LISTEN, else
     /// CLOSED.
     #[inline(always)]
-    fn receive(&mut self, now: Time, mut incoming: Incoming<M>) {
+    fn receive(&mut self, now: Time, d: Datagram<M>) {
         if self.quiet(now) {
             return;
         }
-        if !self.ip.is_local(&incoming.destination) {
+        if !self.ip.is_local(&d.destination()) {
             return self.drop(DropReason::NotLocal);
-        }
-        // Written only when it changes: a store here, just before the
-        // arrival is moved on, would stall the move's reads.
-        if incoming.destination.is_group() {
-            incoming.arrival.broadcast_destination = true;
         }
         // The octets are read in place: a segment that does not decode is
         // dropped (rfc/tcp's `Received`), one with an illegal option
         // length too, which carries nothing for any connection (MUST-7).
-        let decoding = wire::decode(
-            &incoming.source,
-            &incoming.destination,
-            incoming.arrival.segment.as_ref(),
-        );
-        let Ok(decoded) = decoding else {
+        let Ok(decoded) = wire::decode(&d.source(), &d.destination(), d.bytes()) else {
             return self.drop(DropReason::Malformed);
         };
-        if !valid_envelope(decoded.fields.flags, &incoming.arrival) {
+        let (broadcast, source_valid) = wire::verdicts::<M>(&d);
+        if !valid_envelope(decoded.fields.flags, broadcast, source_valid) {
             return self.drop(DropReason::Invalid);
         }
-        match self.route(&pair_of::<M>(&incoming, &decoded)) {
+        match self.route(&pair_of::<M>(&d, &decoded)) {
             Reaches::Tcb(id) => {
                 self.located = Some(id);
-                self.segment_to(id, now, incoming, &decoded);
+                self.segment_to(id, now, d, &decoded);
             }
-            Reaches::Listen(id) => self.listening(now, id, incoming, &decoded),
-            Reaches::Closed => self.closed(incoming, &decoded),
+            Reaches::Listen(id) => self.listening(now, id, d, &decoded),
+            Reaches::Closed => self.closed(d, &decoded),
         }
     }
 
@@ -1615,7 +1681,10 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
     /// RFC 9293 section 3.9.2.2: an ICMP error IP passed up goes to the
     /// connection on the pair its quote names (`quoted_pair`).
     fn icmp(&mut self, now: Time, error: TransportError<M>) {
-        let found = match quoted_pair(error.original_header.as_ref(), error.quoted.as_ref()) {
+        let all = error.packet.as_ref();
+        let header = span_of(all, error.error.original_header);
+        let quoted = span_of(all, error.error.quoted);
+        let found = match quoted_pair(header, quoted) {
             Some(pair) => self.index.find_pair(&self.rows, &pair),
             None => None,
         };

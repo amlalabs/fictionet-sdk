@@ -2,13 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.addresses_Address
-public import FictionetCore.Groups.endpoints_Address_is_group
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetInterfaceDatagrams.Groups.Arrival
-public import FictionetInterfaceDatagrams.Groups.Incoming
-public import FictionetInterfaceDatagrams.Groups.Options4
-public import FictionetEngineTcp.Groups.types_RouteKind
+public import FictionetInterfaceDatagrams.Groups.Datagram_bytes
+public import FictionetInterfaceDatagrams.Groups.Datagram_ipv6
+public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetEngineTcp.Groups.types_Socket
 public import FictionetEngineTcp.Groups.types_Socket_same
 public import FictionetEngineTcp.Groups.host_rows_Key
@@ -20,6 +17,7 @@ public import FictionetEngineTcp.Groups.host_DropReason
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_Tcp_drop
 public import FictionetEngineTcp.Groups.wire_decode
+public import FictionetEngineTcp.Groups.wire_verdicts
 public import FictionetEngineTcp.Groups.rules_valid_envelope
 public import FictionetEngineTcp.Groups.rules_Raw_segment
 public import FictionetEngineTcp.Groups.host_Tcp_fact_room
@@ -154,9 +152,7 @@ def host.Tcp.receive
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (now : fictionet_core.Time)
-  (incoming : fictionet_interface_datagrams.Incoming
-  fictionet_core.addresses.Address (fictionet_interface_datagrams.Arrival
-  Clause1_Clause0_Packet types.Route) fictionet_interface_datagrams.Options4) :
+  (d : fictionet_interface_datagrams.Datagram Clause1_Clause0_Packet) :
   Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
     Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
@@ -166,40 +162,43 @@ def host.Tcp.receive
   if b
   then ok self
   else
-    let b1 ←
-      fictionet_coreendpointsIpInst.is_local self.ip incoming.destination
+    let a ←
+      fictionet_interface_datagrams.Datagram.destination
+        MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+        d
+    let b1 ← fictionet_coreendpointsIpInst.is_local self.ip a
     if b1
     then
-      let b2 ← fictionet_core.endpoints.Address.is_group incoming.destination
-      let a ←
-        if b2
-        then ok { incoming.arrival with broadcast_destination := true }
-        else ok incoming.arrival
+      let a1 ←
+        fictionet_interface_datagrams.Datagram.source
+          MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+          d
       let s ←
-        MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
-          a.segment
-      let decoding ← wire.decode incoming.source incoming.destination s
-      match decoding with
+        fictionet_interface_datagrams.Datagram.bytes
+          MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+          d
+      let r ← wire.decode a1 a s
+      match r with
       | core.result.Result.Ok decoded =>
-        let b3 ← rules.valid_envelope decoded.fields.flags a
-        if b3
+        let (broadcast, source_valid) ←
+          wire.verdicts MemoryInst.memoryMemoryInst d
+        let b2 ←
+          rules.valid_envelope decoded.fields.flags broadcast source_valid
+        if b2
         then
-          let sp ←
-            host.pair_of MemoryInst.memoryMemoryInst
-              { incoming with arrival := a } decoded
-          let r ←
+          let sp ← host.pair_of MemoryInst.memoryMemoryInst d decoded
+          let r1 ←
             host.Tcp.route fictionet_coreendpointsIpInst MemoryInst self sp
-          match r with
+          match r1 with
           | host.Reaches.Tcb id =>
             host.Tcp.segment_to fictionet_coreendpointsIpInst MemoryInst
-              { self with located := (some id) } id now
-              { incoming with arrival := a } decoded
+              { self with located := (some id) } id now d decoded
           | host.Reaches.Listen id =>
             host.Tcp.listening fictionet_coreendpointsIpInst MemoryInst self
-              now id { incoming with arrival := a } decoded
+              now id d decoded
           | host.Reaches.Closed =>
-            host.Tcp.closed fictionet_coreendpointsIpInst MemoryInst self
-              { incoming with arrival := a } decoded
+            host.Tcp.closed fictionet_coreendpointsIpInst MemoryInst self d
+              decoded
         else
           host.Tcp.drop fictionet_coreendpointsIpInst MemoryInst self
             host.DropReason.Invalid

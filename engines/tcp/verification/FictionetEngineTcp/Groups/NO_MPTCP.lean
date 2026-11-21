@@ -4,19 +4,15 @@ public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.Source_front_default
-public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.stack_Down
-public import FictionetInterfaceDatagrams.Groups.Arrival
-public import FictionetInterfaceDatagrams.Groups.Incoming
-public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetInterfaceDatagrams.Groups.Request
-public import FictionetEngineTcp.Groups.types_RouteKind
+public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetEngineTcp.Groups.types_Mptcp
 public import FictionetEngineTcp.Groups.host_rows_Cover
 public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.types_Mptcp_empty
 public import FictionetEngineTcp.Groups.types_Outgoing
+public import FictionetEngineTcp.Groups.types_Mptcp_empty
 public import FictionetEngineTcp.Groups.TcpConnection_unpin
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -40,11 +36,10 @@ namespace fictionet_engine_tcp
 @[global_simps, irreducible]
 def NO_MPTCP : Result types.Mptcp := types.Mptcp.empty
 
-/-- [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Incoming<fictionet_core::addresses::Address, fictionet_interface_datagrams::Arrival<Clause0_Packet, fictionet_engine_tcp::types::Route>, fictionet_interface_datagrams::Options4>, fictionet_engine_tcp::types::Outgoing<Clause0_Packet>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::next]:
+/-- [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Datagram<Clause0_Packet>, fictionet_engine_tcp::types::Outgoing<Clause0_Packet>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::next]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
-def
-  TcpConnection.Insts.Fictionet_coreSourceDownRequestIncomingAddressArrivalClause0_PacketRouteOptions4Outgoing.next
+def TcpConnection.Insts.Fictionet_coreSourceDownRequestDatagramOutgoing.next
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
   {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
@@ -55,11 +50,10 @@ def
   Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
   Result ((Option (fictionet_core.stack.Down
     (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-    (fictionet_interface_datagrams.Arrival Clause0_Packet types.Route)
-    fictionet_interface_datagrams.Options4) (types.Outgoing Clause0_Packet))))
-    × (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred))
+    (fictionet_interface_datagrams.Datagram Clause0_Packet) (types.Outgoing
+    Clause0_Packet)))) × (TcpConnection M Clause0_Packet Clause0_Packets
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+    Clause0_Deferred))
   := do
   let m ← NO_MPTCP
   let (o, self1) ←
@@ -69,52 +63,44 @@ def
   | some p => let (request, _) := p
               ok (some request, self1)
 
-/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Incoming<fictionet_core::addresses::Address, fictionet_interface_datagrams::Arrival<Clause0_Packet, fictionet_engine_tcp::types::Route>, fictionet_interface_datagrams::Options4>, fictionet_engine_tcp::types::Outgoing<Clause0_Packet>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}]
+/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Datagram<Clause0_Packet>, fictionet_engine_tcp::types::Outgoing<Clause0_Packet>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}]
     Source: 'engines/tcp/src/lib.rs' -/
 @[reducible]
-def
-  TcpConnection.Insts.Fictionet_coreSourceDownRequestIncomingAddressArrivalClause0_PacketRouteOptions4Outgoing
-  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+def TcpConnection.Insts.Fictionet_coreSourceDownRequestDatagramOutgoing {M :
+  Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _} {Clause0_Buffer
+  : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _} {Clause0_Ip :
+  Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _} (memoryMemoryInst
+  : memory.Memory M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  fictionet_core.Source (TcpConnection M Clause0_Packet Clause0_Packets
   Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred) : fictionet_core.Source (TcpConnection M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip
-  Clause0_User Clause0_Deferred) (fictionet_core.stack.Down
+  Clause0_Deferred) (fictionet_core.stack.Down
   (fictionet_interface_datagrams.Request
-  (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-  (fictionet_interface_datagrams.Arrival Clause0_Packet types.Route)
-  fictionet_interface_datagrams.Options4) (types.Outgoing Clause0_Packet)))
-  := {
+  (fictionet_interface_datagrams.Datagram Clause0_Packet) (types.Outgoing
+  Clause0_Packet))) := {
   next :=
-    TcpConnection.Insts.Fictionet_coreSourceDownRequestIncomingAddressArrivalClause0_PacketRouteOptions4Outgoing.next
+    TcpConnection.Insts.Fictionet_coreSourceDownRequestDatagramOutgoing.next
     memoryMemoryInst
   ready := fictionet_core.Source.ready.default (fictionet_core.stack.Down
     (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-    (fictionet_interface_datagrams.Arrival Clause0_Packet types.Route)
-    fictionet_interface_datagrams.Options4) (types.Outgoing Clause0_Packet)))
+    (fictionet_interface_datagrams.Datagram Clause0_Packet) (types.Outgoing
+    Clause0_Packet)))
   skip := fictionet_core.Source.skip.default (fictionet_core.stack.Down
     (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-    (fictionet_interface_datagrams.Arrival Clause0_Packet types.Route)
-    fictionet_interface_datagrams.Options4) (types.Outgoing Clause0_Packet)))
+    (fictionet_interface_datagrams.Datagram Clause0_Packet) (types.Outgoing
+    Clause0_Packet)))
   front := fictionet_core.Source.front.default (fictionet_core.stack.Down
     (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-    (fictionet_interface_datagrams.Arrival Clause0_Packet types.Route)
-    fictionet_interface_datagrams.Options4) (types.Outgoing Clause0_Packet)))
+    (fictionet_interface_datagrams.Datagram Clause0_Packet) (types.Outgoing
+    Clause0_Packet)))
   discard := fictionet_core.Source.discard.default (fictionet_core.stack.Down
     (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-    (fictionet_interface_datagrams.Arrival Clause0_Packet types.Route)
-    fictionet_interface_datagrams.Options4) (types.Outgoing Clause0_Packet)))
+    (fictionet_interface_datagrams.Datagram Clause0_Packet) (types.Outgoing
+    Clause0_Packet)))
   octets := fictionet_core.Source.octets.default (fictionet_core.stack.Down
     (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-    (fictionet_interface_datagrams.Arrival Clause0_Packet types.Route)
-    fictionet_interface_datagrams.Options4) (types.Outgoing Clause0_Packet)))
+    (fictionet_interface_datagrams.Datagram Clause0_Packet) (types.Outgoing
+    Clause0_Packet)))
 }
 
 end fictionet_engine_tcp

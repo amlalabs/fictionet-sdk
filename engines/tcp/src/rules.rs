@@ -31,7 +31,7 @@ use crate::types::{
 };
 use crate::wire::{Reading, segment_of};
 use crate::{
-    Call, Command, Event, IcmpMessage, Incoming, IpUp, Reply, TcpConnection, TransportError, Upward,
+    Call, Command, Datagram, Event, IcmpMessage, IpUp, Reply, TcpConnection, TransportError, Upward,
 };
 use fictionet_proto_tcp::segment::Decoded;
 
@@ -320,10 +320,12 @@ fn text_of<P: AsRef<[u8]>>(text: &Text<P>) -> bool {
 }
 
 /// RFC 9293 section 3.9.2.3 (`TcpSpec.validEnvelope`) of an arrival whose
-/// segment has the control bits `bits`.
-pub const fn valid_envelope<S, R>(bits: u8, a: &datagrams::Arrival<S, R>) -> bool {
+/// segment has the control bits `bits`, with IP's verdicts on its addresses
+/// (`wire::verdicts`): a broadcast or multicast destination, a valid
+/// source.
+pub const fn valid_envelope(bits: u8, broadcast: bool, source_valid: bool) -> bool {
     let syn = bits & flags::SYN != 0;
-    !(syn & a.broadcast_destination) & !(syn & !a.source_valid)
+    !(syn & broadcast) & !(syn & !source_valid)
 }
 
 /// RFC 9293 section 3.2: MSS has meaning only on a SYN (`Segment.mss`).
@@ -3262,7 +3264,7 @@ impl<M: Memory> TcpConnection<M> {
     /// A segment or an ICMP error.
     fn upward(
         &mut self,
-        upward: Upward<Incoming<M>, TransportError<M>>,
+        upward: Upward<Datagram<M>, TransportError<M>>,
         reading: &Reading,
     ) -> bool {
         match upward {
@@ -3271,7 +3273,7 @@ impl<M: Memory> TcpConnection<M> {
                 _ => false,
             },
             Upward::Error { e, .. } => {
-                self.receive_icmp(icmp_reading(&e.control.source, &e.message));
+                self.receive_icmp(icmp_reading(&e.error.control.source, &e.error.message));
                 false
             }
             Upward::None => false,
@@ -3283,19 +3285,23 @@ impl<M: Memory> TcpConnection<M> {
     /// connection's while it has no other (`met`).
     /// Its header is the decoding `decoded` of its octets, its text the
     /// octets after the header, read in place (`segment_of`).
-    fn arrived(&mut self, incoming: Incoming<M>, decoded: &Decoded) -> bool {
-        let arrival = incoming.arrival;
-        let envelope = valid_envelope(decoded.fields.flags, &arrival);
+    fn arrived(&mut self, d: Datagram<M>, decoded: &Decoded) -> bool {
+        let (broadcast, source_valid) = crate::wire::verdicts::<M>(&d);
+        let envelope = valid_envelope(decoded.fields.flags, broadcast, source_valid);
         let facts = Facts {
             envelope,
-            more: arrival.more,
-            ce: arrival.ce,
+            more: false,
+            ce: crate::wire::ce::<M>(&d),
         };
-        let mut segment = segment_of(arrival.segment, decoded);
+        let source = d.source();
+        let destination = d.destination();
+        let mut segment = segment_of(d.packet, d.start, d.end, decoded);
         segment.payload.normalize_bounds();
-        self.addressed(incoming.destination);
-        self.met(&incoming.source, &segment);
-        let refresh = self.segment(&mut segment, facts, &arrival.return_route);
+        self.addressed(destination);
+        self.met(&source, &segment);
+        // IP hands up the options in place (`Datagram::options`); the return
+        // route of a completed source route is not read from them.
+        let refresh = self.segment(&mut segment, facts, &None);
         let holding = self.holding;
         if matches!(holding, Hold::Syn) {
             self.holding = Hold::Nothing;
