@@ -7,6 +7,7 @@ public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.send_Scoreboard
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.send_Scoreboard_walk_loop
+public import FictionetEngineTcp.Groups.send_Scoreboard_add
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,23 +40,25 @@ def send.Scoreboard.covers
   send.Scoreboard.walk coreconvertAsRefVSliceU64Inst
     coreconvertAsMutVSliceU64Inst self left right 0#u8
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::sack_blocks]: loop 0:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::add_sack_blocks]: loop 0:
     Source: 'engines/tcp/src/rules.rs' -/
 @[rust_loop]
-def rules.TcpConnection.sack_blocks_loop
-  {B : Type _} {V : Type _} (coreconvertAsRefVSliceU64Inst : core.convert.AsRef
-  V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V
-  (Slice Std.U64)) (s : send.Scoreboard V) (p : types.Segment B)
+def rules.TcpConnection.add_sack_blocks_loop0
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (p : types.Segment B)
   (una : Std.U64) (next : Std.U64)
   (blocks : Array (Std.U64 × Std.U64) 4#usize) (count : Std.Usize)
   (fresh : Bool) (i : Std.Usize) :
-  Result ((send.Scoreboard V) × (Array (Std.U64 × Std.U64) 4#usize) ×
-    Std.Usize × Bool)
+  Result ((TcpConnection B S R V SENT IPQ USERQ DEFER) × (Array (Std.U64 ×
+    Std.U64) 4#usize) × Std.Usize × Bool)
   := do
   let i1 ← lift (UScalar.cast .Usize p.options.sack_len)
   if i < i1
   then
-    let (s1, blocks1, count1, fresh1) ←
+    let (self1, blocks1, count1, fresh1) ←
       if i < 4#usize
       then
         do
@@ -64,26 +67,51 @@ def rules.TcpConnection.sack_blocks_loop
         let right ← control.lift_seq una b.right
         if ((una <= left) && (left < right)) && (right <= next)
         then
-          let (b1, s2) ←
+          let (b1, s) ←
             send.Scoreboard.covers coreconvertAsRefVSliceU64Inst
-              coreconvertAsMutVSliceU64Inst s left right
+              coreconvertAsMutVSliceU64Inst self.peer left right
           let fresh2 ← if b1
                          then ok fresh
                          else ok true
           let a ← Array.update blocks count (left, right)
           let count2 ← count + 1#usize
-          ok (s2, a, count2, fresh2)
-        else ok (s, blocks, count, fresh)
-      else ok (s, blocks, count, fresh)
+          ok ({ self with peer := s }, a, count2, fresh2)
+        else ok (self, blocks, count, fresh)
+      else ok (self, blocks, count, fresh)
     let i2 ← i + 1#usize
-    rules.TcpConnection.sack_blocks_loop coreconvertAsRefVSliceU64Inst
-      coreconvertAsMutVSliceU64Inst s1 p una next blocks1 count1 fresh1 i2
-  else ok (s, blocks, count, fresh)
+    rules.TcpConnection.add_sack_blocks_loop0 coreconvertAsRefVSliceU64Inst
+      coreconvertAsMutVSliceU64Inst self1 p una next blocks1 count1 fresh1 i2
+  else ok (self, blocks, count, fresh)
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::sack_blocks]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::add_sack_blocks]: loop 1:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.sack_blocks
+@[rust_loop]
+def rules.TcpConnection.add_sack_blocks_loop1
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER)
+  (blocks : Array (Std.U64 × Std.U64) 4#usize) (count : Std.Usize)
+  (j : Std.Usize) :
+  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
+  := do
+  if j < count
+  then
+    let (i, i1) ← Array.index_usize blocks j
+    let s ←
+      send.Scoreboard.add coreconvertAsRefVSliceU64Inst
+        coreconvertAsMutVSliceU64Inst self.peer i i1
+    let j1 ← j + 1#usize
+    rules.TcpConnection.add_sack_blocks_loop1 coreconvertAsRefVSliceU64Inst
+      coreconvertAsMutVSliceU64Inst { self with peer := s } blocks count j1
+  else ok self
+partial_fixpoint
+
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::add_sack_blocks]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.TcpConnection.add_sack_blocks
   {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
   Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
@@ -95,17 +123,16 @@ def rules.TcpConnection.sack_blocks
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (p : types.Segment B)
   (una : Std.U64) (next : Std.U64) :
-  Result (((Array (Std.U64 × Std.U64) 4#usize) × Std.Usize × Bool) ×
-    (TcpConnection B S R V SENT IPQ USERQ DEFER))
+  Result (Bool × (TcpConnection B S R V SENT IPQ USERQ DEFER))
   := do
   let blocks := Array.repeat 4#usize (0#u64, 0#u64)
-  if self.tcb.sack_enabled
-  then
-    let (s, blocks1, count, fresh) ←
-      rules.TcpConnection.sack_blocks_loop coreconvertAsRefVSliceU64Inst
-        coreconvertAsMutVSliceU64Inst self.peer p una next blocks 0#usize false
-        0#usize
-    ok ((blocks1, count, fresh), { self with peer := s })
-  else ok ((blocks, 0#usize, false), self)
+  let (self1, blocks1, count, fresh) ←
+    rules.TcpConnection.add_sack_blocks_loop0 coreconvertAsRefVSliceU64Inst
+      coreconvertAsMutVSliceU64Inst self p una next blocks 0#usize false
+      0#usize
+  let self2 ←
+    rules.TcpConnection.add_sack_blocks_loop1 coreconvertAsRefVSliceU64Inst
+      coreconvertAsMutVSliceU64Inst self1 blocks1 count 0#usize
+  ok (fresh, self2)
 
 end fictionet_engine_tcp

@@ -254,3 +254,56 @@ fn refuses_what_has_no_encoding() {
     );
     assert!(encode(&network(), &outgoing(Summary::absent()), &vec![0; 65495]).is_some());
 }
+
+/// Over IPv6 the checksum covers RFC 8200 section 8.1's pseudo-header: what
+/// etherparse writes decodes, and what `encode` writes carries
+/// etherparse's checksum.
+#[test]
+fn ipv6_checksums_match_etherparse() {
+    let source: [u8; 16] = [0x20, 1, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+    let destination: [u8; 16] = [0xfe, 0x80, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0xff, 0xfe, 0, 0, 2];
+    let net = Network::V6 {
+        source: u128::from_be_bytes(source),
+        destination: u128::from_be_bytes(destination),
+    };
+    for payload in [&b""[..], b"x", b"hello, world"] {
+        let mut header = TcpHeader::new(4000, 80, 0x0102_0304, 4096);
+        header.ack = true;
+        header
+            .set_options(&[TcpOptionElement::Timestamp(11, 22)])
+            .unwrap();
+        header.checksum = header
+            .calc_checksum_ipv6_raw(source, destination, payload)
+            .unwrap();
+        let mut bytes = header.to_bytes().to_vec();
+        bytes.extend_from_slice(payload);
+        let decoded = decode(&net, &bytes).unwrap();
+        assert_eq!(decoded.fields.checksum, header.checksum);
+        let mut wrong = bytes.clone();
+        wrong[0] ^= 1;
+        assert!(matches!(
+            decode(&net, &wrong),
+            Err(DecodeError::BadChecksum)
+        ));
+
+        let ours = encode(
+            &net,
+            &outgoing(Summary {
+                timestamps: Some(Timestamps { value: 1, echo: 2 }),
+                ..Summary::absent()
+            }),
+            payload,
+        )
+        .unwrap();
+        let theirs = TcpHeader::from_slice(&ours.bytes[..usize::from(ours.len)])
+            .unwrap()
+            .0;
+        let field = u16::from_be_bytes([ours.bytes[16], ours.bytes[17]]);
+        assert_eq!(
+            field,
+            theirs
+                .calc_checksum_ipv6_raw(source, destination, payload)
+                .unwrap()
+        );
+    }
+}
