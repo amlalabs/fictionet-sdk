@@ -9,12 +9,37 @@ Discovery also sits on IPv6, through the binding `Nd.Ipv6PacketMatches`;
 
 | Layer on layer | What is proved | Theorem |
 | --- | --- | --- |
+| A frame on Ethernet and its station (IEEE 802.3 4.2.4.1.1) | A frame sent to a station's address, broadcast or an active group is delivered and recognized; one sent to another station's individual address is delivered and not recognized, so nothing goes to IP | `Link.Eth.Recognition.recognizes_sent`, `Link.Eth.Recognition.ignores_sent` |
 | ARP on Ethernet (RFC 826, RFC 894) | A packet sent in a frame is the packet ARP reads from the frame Ethernet decodes, from the sender, broadcast or to the asker | `Link.Arp.ofFrame_of_ethFrameFor`, `Link.Arp.EthRequestEncodes.delivers`, `Link.Arp.EthReplyEncodes.delivers` |
 | IPv4 on Ethernet (RFC 894) | A datagram sent in a frame is delivered as type 0x0800 with zero pad after it | `Link.Eth.Ipv4Encodes.delivers` |
 | ND on IPv6 on Ethernet (RFC 4861, RFC 2464, RFC 8200) | A message sent in a frame is received from that frame by every receiver it is addressed to, and may be acted on | `Link.Nd.EncodesInEthernet.receives`, witness `Link.rs_in_ethernet` |
 -/
 
 namespace Link
+
+/-! ## A frame and the station it is for (IEEE 802.3 clause 4.2.4.1.1) -/
+
+/-- A frame a sender sends to a station's individual address, to broadcast,
+or to a group address the station has activated is delivered by Ethernet
+(`Eth.decode`) with that destination, and the station recognizes it. -/
+theorem Eth.Recognition.recognizes_sent {rq : Eth.Request} {wire : Bytes} (r : Eth.Recognition)
+    (he : Eth.Encodes rq wire)
+    (hd : rq.dst = r.station ∨ rq.dst = Eth.broadcast ∨ r.active rq.dst = true) :
+    ∃ f, Eth.decode wire = .ok f ∧ f.dst = rq.dst ∧ r.Recognizes f.dst := by
+  obtain ⟨pad, -, dec⟩ := Eth.decode_of_encodes he
+  exact ⟨_, dec, rfl, .inr hd⟩
+
+/-- A frame a sender sends to another station's individual address is
+delivered with that destination; a station out of promiscuous mode does not
+recognize it, and hands IP nothing for it. -/
+theorem Eth.Recognition.ignores_sent {rq : Eth.Request} {wire : Bytes} (r : Eth.Recognition)
+    (he : Eth.Encodes rq wire) (hp : r.promiscuous = false) (hi : Eth.isGroup rq.dst = false)
+    (hne : rq.dst ≠ r.station) :
+    ∃ f, Eth.decode wire = .ok f ∧ f.dst = rq.dst ∧ ¬ r.Recognizes f.dst
+      ∧ ∀ out, Eth.HandsUp r f out → out = none := by
+  obtain ⟨pad, -, dec⟩ := Eth.decode_of_encodes he
+  have no : ¬ r.Recognizes rq.dst := fun h => hne ((r.recognizes_individual hp hi).1 h)
+  exact ⟨_, dec, rfl, no, fun _ h => h.unrecognized no⟩
 
 /-! ## ARP on Ethernet -/
 

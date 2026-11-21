@@ -42,11 +42,16 @@ run: source selection, default router selection and rotation, group
 changes, variables, routes on receipt, Redirect, router removal, its own
 looped-back DAD solicitation, address refresh and resolvable next hops.
 
+`HostModel.xRecognition` is X's address recognition (IEEE 802.3 clause
+4.2.4.1.1): it takes frames to X, to broadcast and to all-nodes, and not
+frames to Y (`HostModel.x_recognizes`, `HostModel.frame_to_other`).
+
 The do-nothing station fails each duty: `HostModel.arp_must_answer` (RFC
 826 reply), `HostModel.nd_must_answer` (RFC 4861 7.2.4),
 `HostModel.must_resolve` (7.2.2), `HostModel.must_solicit` (RFC 4862
 5.4.2), `HostModel.must_join` (7.2.1), `HostModel.must_flush` (RFC 1122
-2.3.2.1), `HostModel.must_queue` (7.2.2).
+2.3.2.1), `HostModel.must_queue` (7.2.2), `HostModel.must_recognize` (IEEE 802.3
+4.2.4.1.1 a)), `HostModel.must_hand_up` (RFC 1122 2.3.3).
 -/
 
 namespace Link.Model
@@ -565,5 +570,48 @@ theorem must_flush : ¬ Arp.FlushOk [] := fun h => h.1 rfl
 
 /-- RFC 4861 section 7.2.2: a queue that keeps no packet. -/
 theorem must_queue : ¬ QueueCapacity 0 := by simp [QueueCapacity]
+
+/-! ## Address recognition (IEEE 802.3 clause 4.2.4.1.1) -/
+
+/-- The all-nodes group's Ethernet address (RFC 2464 section 7). -/
+def allNodesMac : Eth.Mac := multicastMac allNodes
+
+/-- X's MAC, out of promiscuous mode, with the all-nodes group active. -/
+def xRecognition : Eth.Recognition where
+  station := xMac
+  station_individual := by decide
+  active m := decide (m = allNodesMac)
+  active_group m h := by
+    rw [decide_eq_true_eq] at h
+    subst h
+    decide
+  promiscuous := false
+
+/-- X recognizes frames to itself, to broadcast and to all-nodes, and not
+frames to Y. -/
+theorem x_recognizes :
+    xRecognition.Recognizes xMac ∧ xRecognition.Recognizes Eth.broadcast
+      ∧ xRecognition.Recognizes allNodesMac ∧ ¬ xRecognition.Recognizes yMac := by
+  decide
+
+/-- IEEE 802.3 clause 4.2.4.1.1 a): every station recognizes some frame,
+its own, so a station that takes no frame meets no recognition. -/
+theorem must_recognize (r : Eth.Recognition) : ¬ ∀ dst, ¬ r.Recognizes dst :=
+  fun h => h r.station r.recognizes_station
+
+/-- RFC 1122 section 2.3.3: an IPv4 frame to X goes to IP; handing IP
+nothing does not meet the rule. -/
+theorem must_hand_up (data : Bytes) :
+    ¬ Eth.HandsUp xRecognition ⟨xMac, yMac, none, .typed Eth.etherTypeIPv4 data⟩ none := by
+  intro h
+  have own : xRecognition.Recognizes xMac := xRecognition.recognizes_station
+  simp only [Eth.HandsUp, own, ↓reduceIte, Eth.HandsUpClient] at h
+  cases h
+
+/-- IEEE 802.3 clause 4.2.4.1.1: a frame to Y is not X's, and goes nowhere. -/
+theorem frame_to_other (data : Bytes) (out : Option (StackBoundary.IpInput Bytes))
+    (h : Eth.HandsUp xRecognition ⟨yMac, zMac, none, .typed Eth.etherTypeIPv4 data⟩ out) :
+    out = none :=
+  h.unrecognized x_recognizes.2.2.2
 
 end Link.HostModel

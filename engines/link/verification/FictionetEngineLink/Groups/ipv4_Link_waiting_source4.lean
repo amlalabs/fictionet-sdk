@@ -6,7 +6,7 @@ public import FictionetEngineLink.Groups.rows_Resolution
 public import FictionetEngineLink.Groups.rows_Waiting
 public import FictionetEngineLink.Groups.rows_Nud
 public import FictionetEngineLink.Groups.table_Timer
-public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.ipv4_source4
 public import FictionetEngineLink.Groups.ipv4_Link_arp_entry
 public import FictionetEngineLink.Groups.ipv4_Link_request4
