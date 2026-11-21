@@ -2437,6 +2437,35 @@ impl<
         }
     }
 
+    /// The end of a batch: each deferred segment takes the current
+    /// acknowledgment and window, and is cut to the state now
+    /// (`cut_released`).
+    #[inline(never)]
+    fn release_deferred(&mut self) {
+        let t = &self.tcb;
+        let ack = wire(t.rcv_next);
+        let syn_window = min64(65535, t.rcv_window);
+        let window = t.advertised();
+        let una = t.snd_una;
+        let right = t.snd_una + t.snd_window;
+        let next = t.snd_next;
+        let mut i = 0usize;
+        while i < self.deferred_len {
+            if let Some(s) = &mut self.deferred[i] {
+                s.ack = ack;
+                s.window = if has(s.flags, flags::SYN) {
+                    syn_window as u16
+                } else {
+                    window as u16
+                };
+                if !cut_released(s, una, right, next) {
+                    self.deferred[i] = None;
+                }
+            }
+            i += 1;
+        }
+    }
+
     /// `TcpSpec.holdAcks`.
     fn hold_acks(&mut self, more: bool) {
         if more {
@@ -2469,21 +2498,8 @@ impl<
                 self.tcb.set_deadline(ACK_DUE, Some(now));
             }
         } else {
-            let t = &self.tcb;
-            let ack = wire(t.rcv_next);
-            let syn_window = min64(65535, t.rcv_window);
-            let window = t.advertised();
-            let mut i = 0usize;
-            while i < self.deferred_len {
-                if let Some(s) = &mut self.deferred[i] {
-                    s.ack = ack;
-                    s.window = if has(s.flags, flags::SYN) {
-                        syn_window as u16
-                    } else {
-                        window as u16
-                    };
-                }
-                i += 1;
+            if self.deferred_len > 0 {
+                self.release_deferred();
             }
             self.releasing = self.deferred_len;
             self.tcb.batch_pending = false;
@@ -3731,6 +3747,57 @@ pub fn sack_extend(cover: Option<(u32, u64)>, left: u32, length: u64) -> Option<
 
 /// Adds `block` to the first `len` of `out` unless it is there or `out`
 /// holds `count`. Returns the new length.
+/// rfc/tcp `DataWindowOk` and `SendSequenceOk` (RFC 9293 sections
+/// 3.8.6.2.1 and 3.10.7.4): a segment deferred during a batch of arrivals
+/// goes out when the batch ends, cut to the state then. Its text keeps only
+/// the octets not yet acknowledged (from SND.UNA, `una`) that the peer's
+/// window takes (below `right`, SND.UNA + SND.WND); its FIN stays only when
+/// every octet before it stays and the FIN is not yet acknowledged. A
+/// segment left with neither is dropped (answers false): the batch's
+/// acknowledgment is then owed to the ACK timer the batch armed. A SYN
+/// segment is released as it is. Positions are lifted from SND.NXT, `next`.
+fn cut_released<B: AsRef<[u8]>>(s: &mut Segment<B>, una: u64, right: u64, next: u64) -> bool {
+    if has(s.flags, flags::SYN) {
+        return true;
+    }
+    let first = lift_seq(next, s.seq);
+    let len = s.payload.len() as u64;
+    let end = first + len;
+    let low = max64(first, una);
+    let high = min64(end, right);
+    let kept = if low < high { high - low } else { 0 };
+    let fin = has(s.flags, flags::FIN) & (high == end) & (una <= end);
+    if (kept == 0) & !fin {
+        return false;
+    }
+    if (low != first) | (kept != len) {
+        cut_payload(&mut s.payload, low - first, kept);
+        s.seq = wire(low);
+    }
+    if !fin {
+        s.flags &= !flags::FIN;
+    }
+    true
+}
+
+/// The `kept` octets of `payload` from `skip` on.
+fn cut_payload<B: AsRef<[u8]>>(payload: &mut Payload<B>, skip: u64, kept: u64) {
+    match payload {
+        Payload::Sent { start, len } => {
+            *start += skip;
+            *len = kept;
+        }
+        Payload::Range(range) => {
+            fictionet_core::Source::<u8>::skip(range, skip as usize);
+            range.truncate(kept as usize);
+        }
+        Payload::Empty => {}
+    }
+    if kept == 0 {
+        *payload = Payload::Empty;
+    }
+}
+
 fn add_block(out: &mut [(u64, u64); 4], len: usize, count: usize, block: (u64, u64)) -> usize {
     if len >= count {
         return len;

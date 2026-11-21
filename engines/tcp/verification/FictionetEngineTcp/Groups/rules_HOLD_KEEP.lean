@@ -8,11 +8,8 @@ public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetCore.Groups.timers_TimerTable
 public import FictionetProtoTcp.Groups.tcp_flags_ACK
 public import FictionetProtoTcp.Groups.tcp_flags_RST
-public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.control_min64
-public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.control_ACK_DUE
 public import FictionetEngineTcp.Groups.control_Congestion
 public import FictionetEngineTcp.Groups.control_Timed
@@ -29,6 +26,7 @@ public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.TcpConnection_spent
 public import FictionetEngineTcp.Groups.rules_TcpConnection_before
+public import FictionetEngineTcp.Groups.rules_cut_payload
 public import FictionetEngineTcp.Groups.rules_HOLD_DEFER
 public import FictionetEngineTcp.Groups.rules_HOLD_BARE
 @[expose] public section
@@ -91,7 +89,7 @@ def rules.TcpConnection.held_class
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::hold_acks]: loop 0:
     Source: 'engines/tcp/src/rules.rs' -/
 @[rust_loop]
-def rules.TcpConnection.hold_acks_loop0
+def rules.TcpConnection.hold_acks_loop
   {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
   Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
@@ -319,7 +317,7 @@ def rules.TcpConnection.hold_acks_loop0
         let a6 := index_mut_back o24
         ok (a6, a5, i54, b28, kept)
     let i54 ← i52 + 1#usize
-    rules.TcpConnection.hold_acks_loop0 coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.hold_acks_loop coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst i i1 i2 i3 i4
@@ -330,35 +328,6 @@ def rules.TcpConnection.hold_acks_loop0
       i37 i38 p p1 i39 i40 i41 i42 i43 i44 i45 i46 sr sb w s1 q q1 a3 i47 a4
       i53 i49 o18 o19 o20 t1 c1 i50 i51 b26 o21 b27 bare1 kept1 i54
   else ok (a1, a2, i48, bare, kept)
-partial_fixpoint
-
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::hold_acks]: loop 1:
-    Source: 'engines/tcp/src/rules.rs' -/
-@[rust_loop]
-def rules.TcpConnection.hold_acks_loop1
-  {B : Type _} {DEFER : Std.Usize} (a : Array (Option (types.Segment B)) DEFER)
-  (i : Std.Usize) (ack : Std.U32) (syn_window : Std.U64) (window : Std.U64)
-  (i1 : Std.Usize) :
-  Result (Array (Option (types.Segment B)) DEFER)
-  := do
-  if i1 < i
-  then
-    let (o, index_mut_back) ← Array.index_mut_usize a i1
-    let o1 ←
-      match o with
-      | none => ok none
-      | some s =>
-        do
-        let b ← rules.has s.flags fictionet_proto_tcp.tcp.flags.SYN
-        let i2 ←
-          if b
-          then ok (UScalar.cast .U16 syn_window)
-          else ok (UScalar.cast .U16 window)
-        ok (some { s with ack, window := i2 })
-    let i2 ← i1 + 1#usize
-    let a1 := index_mut_back o1
-    rules.TcpConnection.hold_acks_loop1 a1 i ack syn_window window i2
-  else ok a
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::hold_acks]:
@@ -379,7 +348,7 @@ def rules.TcpConnection.hold_acks
   if more
   then
     let (a, a1, i, bare, kept) ←
-      rules.TcpConnection.hold_acks_loop0 coreconvertAsRefBSliceU8Inst
+      rules.TcpConnection.hold_acks_loop coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
@@ -448,20 +417,28 @@ def rules.TcpConnection.hold_acks
             deferred_len := i
         }
   else
-    let ack ← control.wire self.tcb.rcv_next
-    let syn_window ← control.min64 65535#u64 self.tcb.rcv_window
-    let window ← control.Tcb.advertised self.tcb
-    let a ←
-      rules.TcpConnection.hold_acks_loop1 self.deferred self.deferred_len ack
-        syn_window window 0#usize
-    ok
-      {
-        self
-          with
-          tcb := { self.tcb with batch_pending := false },
-          deferred := a,
-          releasing := self.deferred_len
-      }
+    if self.deferred_len > 0#usize
+    then
+      let self1 ←
+        rules.TcpConnection.release_deferred coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+      ok
+        {
+          self1
+            with
+            tcb := { self1.tcb with batch_pending := false },
+            releasing := self1.deferred_len
+        }
+    else
+      ok
+        {
+          self
+            with
+            tcb := { self.tcb with batch_pending := false },
+            releasing := self.deferred_len
+        }
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::finish_batch]:
     Source: 'engines/tcp/src/rules.rs' -/
