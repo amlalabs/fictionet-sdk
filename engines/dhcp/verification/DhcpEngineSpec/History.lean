@@ -1,4 +1,4 @@
-import DhcpEngineSpec.Behavior
+import DhcpBehavior
 
 namespace DhcpEngineSpec.History
 
