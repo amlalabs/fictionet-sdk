@@ -4,6 +4,8 @@ members = [
     "bench-support",
     "checksum-bench",
     "core",
+    "packets",
+    "heap",
     "codec",
     "pz",
     "pz/derive",
