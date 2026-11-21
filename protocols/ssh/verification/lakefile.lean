@@ -6,7 +6,7 @@ require coreProofs from "../../../core/verification"
 require codecProofs from "../../../codec/verification"
 require protoModbus from "../../modbus/verification"
 require pzProofs from "../../../pz/verification"
-require protoSshSpec from "spec"
+require protoSshSpec from "../../../rfc/ssh"
 
 package protoSsh where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
