@@ -1119,6 +1119,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-interface-sockets"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+ "fictionet-interface-byte-stream",
+]
+
+[[package]]
 name = "fictionet-interface-streams"
 version = "0.1.0"
 dependencies = [
