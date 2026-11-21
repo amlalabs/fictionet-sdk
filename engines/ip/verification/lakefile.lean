@@ -9,6 +9,8 @@ require protoIpSpec from "../../../rfc/ip"
 require addressesRoutesSpec from "../../../core/verification/address-spec"
 require routesProofs from "../../../core/verification/routes"
 require admissionSpec from "../../../core/verification/admission-spec"
+require interfacePackets from "../../../interfaces/packets/verification"
+require interfaceDatagrams from "../../../interfaces/datagrams/verification"
 
 package ipSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"

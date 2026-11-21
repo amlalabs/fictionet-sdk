@@ -293,3 +293,37 @@ impl Clone for AddressRequest {
         *self
     }
 }
+
+/// What the link gives IP.
+#[derive(Debug)]
+pub enum ToIp<P> {
+    /// A received IP packet, with how its frame was addressed (RFC 1122
+    /// 2.4).
+    Packet(IpInput<P>),
+    /// What became of one of the interface's addresses (RFC 4862 5.4,
+    /// 5.5.4).
+    Address(AddressReport),
+    /// A packet whose next hop's address could not be resolved (RFC 4861
+    /// 7.2.2).
+    Unreachable(AddressUnreachable<P>),
+    /// The link MTU and `CurHopLimit`, whenever either changes (RFC 4861
+    /// 6.3.2, 6.3.4).
+    Parameters(LinkParameters),
+}
+
+/// What IP gives the link.
+#[derive(Debug)]
+pub enum FromIp<P> {
+    /// A datagram to send to the next hop IP chose, with its TOS (RFC 1122
+    /// 2.4).
+    Send(Frame<P>),
+    /// Upper-layer advice that a neighbor is reachable (RFC 4861 7.3.1).
+    Confirm(Confirm),
+    /// An IPv6 address to put on the interface or take off it (RFC 4862
+    /// 5.4).
+    Address(AddressRequest),
+    /// Advice that delivery to a neighbor fails (RFC 1122 2.3.2.1 (4)).
+    Problem(DeliveryProblem),
+    /// A multicast group to deliver, or to stop delivering (RFC 1112 7.3).
+    Membership(Membership),
+}

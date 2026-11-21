@@ -3,17 +3,15 @@ module
 public import Aeneas
 public import FictionetProtoTcp.Groups.tcp_flags_ACK
 public import FictionetProtoTcp.Groups.tcp_flags_RST
-public import FictionetProtoTcp.Groups.tcp_flags_URG
 public import FictionetEngineTcp.Groups.types_Payload
-public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.types_Services
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.rules_FX
-public import FictionetEngineTcp.Groups.types_Options_absent
+public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
@@ -43,9 +41,8 @@ namespace fictionet_engine_tcp
 def rules.message
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (seq : Std.U32) (ack : Option Std.U32) (controls : Std.U8)
-  (urgent : Option Std.U64) (window : Std.U64) (options : types.Options)
-  (payload : types.Payload B) :
-  Result (types.Segment B)
+  (window : Std.U64) (payload : types.Payload B) :
+  Result (rules.Raw B)
   := do
   let (bits, ack_field) ←
     match ack with
@@ -54,25 +51,17 @@ def rules.message
       do
       let bits1 ← lift (controls ||| fictionet_proto_tcp.tcp.flags.ACK)
       ok (bits1, a)
-  let (bits1, urgent_field) ←
-    match urgent with
-    | none => ok (bits, 0#u16)
-    | some u =>
-      do
-      let bits2 ← lift (bits ||| fictionet_proto_tcp.tcp.flags.URG)
-      let i ← lift (u &&& 65535#u64)
-      let urgent_field1 ← lift (UScalar.cast .U16 i)
-      ok (bits2, urgent_field1)
   let i ← lift (window &&& 65535#u64)
   let i1 ← lift (UScalar.cast .U16 i)
   ok
     {
       seq,
       ack := ack_field,
-      flags := bits1,
+      flags := bits,
       window := i1,
-      urgent := urgent_field,
-      options,
+      mss := none,
+      window_scale := none,
+      timestamps := none,
       payload
     }
 
@@ -115,11 +104,10 @@ def rules.TcpConnection.abort_spent
     then
       do
       let i ← control.wire self1.tcb.snd_next
-      let o ← types.Options.absent
       let p ← types.Payload.empty coreconvertAsRefBSliceU8Inst
       let rst ←
         rules.message coreconvertAsRefBSliceU8Inst i none
-          fictionet_proto_tcp.tcp.flags.RST none 0#u64 o p
+          fictionet_proto_tcp.tcp.flags.RST 0#u64 p
       rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst

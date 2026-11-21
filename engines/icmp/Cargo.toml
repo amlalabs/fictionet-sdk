@@ -1,0 +1,21 @@
+[package]
+name = "fictionet-engine-icmp"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "The host's ICMP part for Fictionet: Echo and Timestamp answered, replies and errors about them handed to the user, with no I/O."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fictionet-codec = { path = "../../codec" }
+fictionet-core = { path = "../../core" }
+fictionet-interface-datagrams = { path = "../../interfaces/datagrams" }
+
+[dev-dependencies]
+etherparse = "0.21"
+fictionet-engine-ip = { path = "../ip" }
+fictionet-interface-packets = { path = "../../interfaces/packets" }

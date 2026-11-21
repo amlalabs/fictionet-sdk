@@ -11,7 +11,7 @@ public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.USER_WORK
 public import FictionetEngineTcp.Groups.USER_RESERVE
 public import FictionetEngineTcp.Groups.TcpConnection_settle_loop0
-public import FictionetEngineTcp.Groups.rules_TcpConnection_acknowledgment
+public import FictionetEngineTcp.Groups.rules_TcpConnection_emit_acknowledgment
 public import FictionetEngineTcp.Groups.TcpConnection_end
 public import FictionetEngineTcp.Groups.TcpConnection_begin
 public import FictionetEngineTcp.Groups.receive_Window_impl_start

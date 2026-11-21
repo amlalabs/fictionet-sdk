@@ -15,7 +15,7 @@ public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.send_Scoreboard
 public import FictionetEngineTcp.Groups.send_SendBuffer
-public import FictionetEngineTcp.Groups.rules_Fx
+public import FictionetEngineTcp.Groups.rules_Raw
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -63,9 +63,9 @@ structure TcpConnection (B : Type _) (S : Type _) (R : Type _) (V : Type _)
   peer : send.Scoreboard V
   ip : fictionet_core.queue.Queue (types.ToIp B) IPQ
   user : fictionet_core.queue.Queue (types.ToUser R) USERQ
-  fx : Array (Option (rules.Fx B R)) 25#usize
+  fx : Array (Option (rules.Effect B)) 25#usize
   fx_len : Std.Usize
-  deferred : Array (Option (types.Segment B)) DEFER
+  deferred : Array (Option (rules.Raw B)) DEFER
   deferred_len : Std.Usize
   releasing : Std.Usize
   retained_syn : Option (types.Segment B)
@@ -78,6 +78,7 @@ structure TcpConnection (B : Type _) (S : Type _) (R : Type _) (V : Type _)
   owed : Bool
   tick_at : Option Std.U64
   logged : Bool
+  told : Bool
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::failure_ready]:
     Source: 'engines/tcp/src/rules.rs' -/

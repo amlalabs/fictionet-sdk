@@ -6,13 +6,12 @@ public import FictionetCore.Groups.piece_Piece_truncate
 public import FictionetProtoTcp.Groups.tcp_flags_FIN
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetEngineTcp.Groups.types_Payload
-public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_max64
 public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.control_lift_seq
-public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
@@ -69,9 +68,9 @@ def rules.cut_payload
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.cut_released
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (s : types.Segment B) (una : Std.U64) (right : Std.U64)
-  (next : Std.U64) :
-  Result (Bool × (types.Segment B))
+  Std.U8)) (s : rules.Raw B) (una : Std.U64) (right : Std.U64) (next : Std.U64)
+  :
+  Result (Bool × (rules.Raw B))
   := do
   let b ← rules.has s.flags fictionet_proto_tcp.tcp.flags.SYN
   if b
@@ -112,11 +111,10 @@ def rules.cut_released
 @[rust_loop]
 def rules.TcpConnection.release_deferred_loop
   {B : Type _} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8))
-  (a : Array (Option (types.Segment B)) DEFER) (i : Std.Usize) (ack : Std.U32)
-  (syn_window : Std.U64) (window : Std.U64) (una : Std.U64) (right : Std.U64)
-  (next : Std.U64) (i1 : Std.Usize) :
-  Result (Array (Option (types.Segment B)) DEFER)
+  core.convert.AsRef B (Slice Std.U8)) (a : Array (Option (rules.Raw B)) DEFER)
+  (i : Std.Usize) (una : Std.U64) (right : Std.U64) (next : Std.U64)
+  (i1 : Std.Usize) :
+  Result (Array (Option (rules.Raw B)) DEFER)
   := do
   if i1 < i
   then
@@ -126,15 +124,9 @@ def rules.TcpConnection.release_deferred_loop
       | none => ok (false, none)
       | some s =>
         do
-        let b ← rules.has s.flags fictionet_proto_tcp.tcp.flags.SYN
-        let i2 ←
-          if b
-          then ok (UScalar.cast .U16 syn_window)
-          else ok (UScalar.cast .U16 window)
-        let (b1, s1) ←
-          rules.cut_released coreconvertAsRefBSliceU8Inst
-            { s with ack, window := i2 } una right next
-        ok (¬ b1, some s1)
+        let (b, s1) ←
+          rules.cut_released coreconvertAsRefBSliceU8Inst s una right next
+        ok (¬ b, some s1)
     let a1 ←
       if emptied
       then
@@ -146,7 +138,7 @@ def rules.TcpConnection.release_deferred_loop
       else ok (index_mut_back o1)
     let i2 ← i1 + 1#usize
     rules.TcpConnection.release_deferred_loop coreconvertAsRefBSliceU8Inst a1 i
-      ack syn_window window una right next i2
+      una right next i2
   else ok a
 partial_fixpoint
 
@@ -165,14 +157,11 @@ def rules.TcpConnection.release_deferred
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
   Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
-  let ack ← control.wire self.tcb.rcv_next
-  let syn_window ← control.min64 65535#u64 self.tcb.rcv_window
-  let window ← control.Tcb.advertised self.tcb
   let right ← self.tcb.snd_una + self.tcb.snd_window
   let a ←
     rules.TcpConnection.release_deferred_loop coreconvertAsRefBSliceU8Inst
-      self.deferred self.deferred_len ack syn_window window self.tcb.snd_una
-      right self.tcb.snd_next 0#usize
+      self.deferred self.deferred_len self.tcb.snd_una right self.tcb.snd_next
+      0#usize
   ok { self with deferred := a }
 
 end fictionet_engine_tcp
