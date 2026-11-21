@@ -2515,16 +2515,22 @@ impl<
         let next = t.snd_next;
         let mut i = 0usize;
         while i < self.deferred_len {
-            if let Some(s) = &mut self.deferred[i] {
-                s.ack = ack;
-                s.window = if has(s.flags, flags::SYN) {
-                    syn_window as u16
-                } else {
-                    window as u16
-                };
-                if !cut_released(s, una, right, next) {
-                    self.deferred[i] = None;
+            // An emptied place is cleared with `take`: assigning `None` over
+            // the segment does not translate.
+            let emptied = match &mut self.deferred[i] {
+                Some(s) => {
+                    s.ack = ack;
+                    s.window = if has(s.flags, flags::SYN) {
+                        syn_window as u16
+                    } else {
+                        window as u16
+                    };
+                    !cut_released(s, una, right, next)
                 }
+                None => false,
+            };
+            if emptied {
+                let _ = self.deferred[i].take();
             }
             i += 1;
         }
