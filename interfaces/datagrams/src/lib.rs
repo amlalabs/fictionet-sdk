@@ -282,7 +282,9 @@ pub enum Query<A> {
         tos: u8,
     },
     /// `advise`: `ADVISE_DELIVPROB(sense, local, remote, TOS)` (RFC 1122
-    /// 3.4).
+    /// 3.4). Positive advice from a transport is the upper-layer hint RFC
+    /// 4861 7.3.1 asks for: "In TCP, for example, receipt of a (new)
+    /// acknowledgment indicates that previously sent data reached the peer."
     Advise {
         /// `positive`: "the parameter sense is a 1-bit flag indicating
         /// whether positive or negative advice is being given" (RFC 1122
