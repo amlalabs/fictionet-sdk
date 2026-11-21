@@ -11,6 +11,7 @@ public import FictionetEngineIp.Groups.config_Config_first_local4
 public import FictionetEngineIp.Groups.config_Config_broadcast_to4
 public import FictionetEngineIp.Groups.engine_multicast4
 public import FictionetEngineIp.Groups.wire_byte_at
+public import FictionetEngineIp.Groups.wire_field
 public import FictionetEngineIp.Groups.receive_Ip_spec_dest6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -56,6 +57,57 @@ def receive.Ip.spec_dest4
     | some a => ok (some (fictionet_core.net.header.Address.V4 a))
   else ok (some (fictionet_core.net.header.Address.V4 destination))
 
+/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<M, Clause0_Packet, Clause0_Packets, Clause0_Up, Clause0_Down, Clause0_Reassemblies, Clause0_Fragments, Clause0_Routes, Clause0_Paths, Clause0_Failed, Clause0_Ids, Clause0_Sent, Clause0_Buckets>}::error_from]:
+    Source: 'engines/ip/src/receive.rs' -/
+def receive.Ip.error_from
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _} {Clause0_Up
+  : Type _} {Clause0_Down : Type _} {Clause0_Reassemblies : Type _}
+  {Clause0_Fragments : Type _} {Clause0_Routes : Type _} {Clause0_Paths :
+  Type _} {Clause0_Failed : Type _} {Clause0_Ids : Type _} {Clause0_Sent :
+  Type _} {Clause0_Buckets : Type _} (engineMemoryInst : engine.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down Clause0_Reassemblies
+  Clause0_Fragments Clause0_Routes Clause0_Paths Clause0_Failed Clause0_Ids
+  Clause0_Sent Clause0_Buckets)
+  (self : engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
+  Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
+  Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets) (p : Slice Std.U8)
+  (made : Bool) (ipv6 : Bool) :
+  Result (fictionet_core.net.header.Address ×
+    fictionet_core.net.header.Address × Std.U8 × (Option
+    fictionet_core.net.header.Address))
+  := do
+  if made
+  then
+    let own ←
+      if ipv6
+      then
+        do
+        let i ← wire.be128 p 16#usize
+        ok (fictionet_core.net.header.Address.V6 i)
+      else
+        do
+        let i ← wire.be32 p 20#usize
+        ok (fictionet_core.net.header.Address.V4 i)
+    if ipv6
+    then ok (own, own, self.hop_limit, some own)
+    else ok (own, own, self.ttl, some own)
+  else
+    if ipv6
+    then
+      let destination ← wire.be128 p 24#usize
+      let i ← wire.be128 p 8#usize
+      let i1 ← wire.byte_at p 7#usize
+      let o ← receive.Ip.spec_dest6 engineMemoryInst destination
+      ok (fictionet_core.net.header.Address.V6 i,
+        fictionet_core.net.header.Address.V6 destination, i1, o)
+    else
+      let destination ← wire.be32 p 16#usize
+      let i ← wire.be32 p 12#usize
+      let i1 ← wire.byte_at p 8#usize
+      let o ← receive.Ip.spec_dest4 engineMemoryInst self destination
+      ok (fictionet_core.net.header.Address.V4 i,
+        fictionet_core.net.header.Address.V4 destination, i1, o)
+
 /-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<M, Clause0_Packet, Clause0_Packets, Clause0_Up, Clause0_Down, Clause0_Reassemblies, Clause0_Fragments, Clause0_Routes, Clause0_Paths, Clause0_Failed, Clause0_Ids, Clause0_Sent, Clause0_Buckets>}::errored]:
     Source: 'engines/ip/src/receive.rs' -/
 def receive.Ip.errored
@@ -85,41 +137,7 @@ def receive.Ip.errored
   let i ← wire.byte_at p version_at
   let i1 ← i >>> 4#i32
   let (source, destination, hop_limit, spec_dest) ←
-    if start = 0#usize
-    then
-      do
-      let own ←
-        if i1 = 6#u8
-        then
-          do
-          let i2 ← wire.be128 p 16#usize
-          ok (fictionet_core.net.header.Address.V6 i2)
-        else
-          do
-          let i2 ← wire.be32 p 20#usize
-          ok (fictionet_core.net.header.Address.V4 i2)
-      let i2 ← if i1 = 6#u8
-                 then ok self.hop_limit
-                 else ok self.ttl
-      ok (own, own, i2, some own)
-    else
-      if i1 = 6#u8
-      then
-        do
-        let destination1 ← wire.be128 p 24#usize
-        let i2 ← wire.be128 p 8#usize
-        let i3 ← wire.byte_at p 7#usize
-        let o ← receive.Ip.spec_dest6 engineMemoryInst destination1
-        ok (fictionet_core.net.header.Address.V6 i2,
-          fictionet_core.net.header.Address.V6 destination1, i3, o)
-      else
-        do
-        let destination1 ← wire.be32 p 16#usize
-        let i2 ← wire.be32 p 12#usize
-        let i3 ← wire.byte_at p 8#usize
-        let o ← receive.Ip.spec_dest4 engineMemoryInst self destination1
-        ok (fictionet_core.net.header.Address.V4 i2,
-          fictionet_core.net.header.Address.V4 destination1, i3, o)
+    receive.Ip.error_from engineMemoryInst self p (start = 0#usize) (i1 = 6#u8)
   let i2 ← wire.byte_at p start
   let i3 ← start + 1#usize
   let i4 ← wire.byte_at p i3

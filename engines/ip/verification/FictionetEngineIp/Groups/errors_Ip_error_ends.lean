@@ -8,7 +8,7 @@ public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.config_Config_first_local4
 public import FictionetEngineIp.Groups.engine_loopback4
-public import FictionetEngineIp.Groups.wire_byte_at
+public import FictionetEngineIp.Groups.wire_field
 public import FictionetEngineIp.Groups.errors_Report
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

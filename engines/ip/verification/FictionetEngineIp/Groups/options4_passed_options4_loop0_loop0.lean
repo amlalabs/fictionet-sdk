@@ -17,6 +17,7 @@ public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.config_ListU32_has_loop
 public import FictionetEngineIp.Groups.table_Ring_pop
 public import FictionetEngineIp.Groups.wire_byte_at
+public import FictionetEngineIp.Groups.wire_field
 public import FictionetEngineIp.Groups.receive_Ip_spec_dest6
 public import FictionetEngineIp.Groups.receive_Ip_spec_dest4
 public import FictionetEngineIp.Groups.options4_option_end

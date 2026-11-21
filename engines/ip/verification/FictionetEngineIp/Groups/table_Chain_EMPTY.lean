@@ -9,6 +9,7 @@ public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.table_Ring_capacity
 public import FictionetEngineIp.Groups.config_MAX_TIMEOUT4
 public import FictionetEngineIp.Groups.engine_Tables
+public import FictionetEngineIp.Groups.engine_power_of_two
 public import FictionetEngineIp.Groups.table_Ring_new
 public import FictionetEngineIp.Groups.table_END
 public import FictionetEngineIp.Groups.table_Table_capacity
@@ -56,6 +57,7 @@ def engine.Ip.new
     Clause0_Down Clause0_Reassemblies Clause0_Fragments Clause0_Routes
     Clause0_Paths Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets))
   := do
+  let history ← engine.histories_hold MemoryInst tables
   let up ←
     table.Ring.new
       MemoryInst.coreconvertAsRefSelf_UpSliceOptionUpArrivedArrivedInst
@@ -74,34 +76,6 @@ def engine.Ip.new
       MemoryInst.coreconvertAsRefSelf_FragmentsSliceRowFragmentInst
       MemoryInst.coreconvertAsMutSelf_FragmentsSliceRowFragmentInst
       tables.fragments
-  let sent ←
-    MemoryInst.coreconvertAsRefSelf_SentSliceU64Inst.as_ref tables.sent
-  let s := Slice.len sent
-  let routes ←
-    MemoryInst.coreconvertAsRefSelf_RoutesSliceRowRouteInst.as_ref
-      tables.routes
-  let path_rows ←
-    MemoryInst.coreconvertAsRefSelf_PathsSliceRowPathMtuInst.as_ref
-      tables.paths
-  let failed ←
-    MemoryInst.coreconvertAsRefSelf_FailedSliceRowAddressInst.as_ref
-      tables.failed
-  let id_rows ←
-    MemoryInst.coreconvertAsRefSelf_IdsSliceIdsInst.as_ref tables.ids
-  let n := Slice.len id_rows
-  let powers ←
-    if (s != 0#usize) && (n != 0#usize)
-    then
-      do
-      let i ← s - 1#usize
-      let i1 ← lift (s &&& i)
-      let i2 ← n - 1#usize
-      let i3 ← lift (n &&& i2)
-      ok ((i1 = 0#usize) && (i3 = 0#usize))
-    else ok false
-  let b ← core.slice.Slice.is_empty routes
-  let b1 ← core.slice.Slice.is_empty path_rows
-  let b2 ← core.slice.Slice.is_empty failed
   let i ←
     table.Table.capacity
       MemoryInst.coreconvertAsRefSelf_ReassembliesSliceRowReassemblyInst
@@ -121,12 +95,11 @@ def engine.Ip.new
     table.Table.capacity
       MemoryInst.coreconvertAsRefSelf_FragmentsSliceRowFragmentInst
       MemoryInst.coreconvertAsMutSelf_FragmentsSliceRowFragmentInst fragments
-  let i5 ←
-    if ((powers && (¬ b)) && (¬ b1)) && (¬ b2)
-    then ok 1#usize
-    else ok 0#usize
-  let b3 ← config.valid host i i3 i4 i5
-  if b3
+  let i5 ← if history
+             then ok 1#usize
+             else ok 0#usize
+  let b ← config.valid host i i3 i4 i5
+  if b
   then
     let o ←
       table.Buckets.new MemoryInst.coreconvertAsRefSelf_BucketsSliceUsizeInst
@@ -152,7 +125,7 @@ def engine.Ip.new
         | some path_index =>
           let i6 ← lift (UScalar.cast .U64 host.error_burst)
           let credit ← i6 * 1000#u64
-          let s1 ← fictionet_core.entropy.StreamChaCha20.new host.id_seed
+          let s ← fictionet_core.entropy.StreamChaCha20.new host.id_seed
           let t ←
             table.Table.new
               MemoryInst.coreconvertAsRefSelf_RoutesSliceRowRouteInst
@@ -176,7 +149,7 @@ def engine.Ip.new
                 now,
                 ttl := host.default_ttl,
                 hop_limit := host.default_hop_limit,
-                ids_stream := s1,
+                ids_stream := s,
                 error_credit := credit,
                 up,
                 down,

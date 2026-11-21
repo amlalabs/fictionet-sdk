@@ -369,6 +369,30 @@ pub struct Ip<M: Memory> {
     pub(crate) key: u64,
 }
 
+/// Whether the history tables of `tables` have rows, and the
+/// Identification buckets and sent stamps, found by masking a hash, are a
+/// power of two of them.
+fn histories_hold<M: Memory>(tables: &Tables<M>) -> bool {
+    let sent: &[u64] = tables.sent.as_ref();
+    let routes: &[Row<Route>] = tables.routes.as_ref();
+    let path_rows: &[Row<PathMtu>] = tables.paths.as_ref();
+    let failed: &[Row<Address>] = tables.failed.as_ref();
+    let id_rows: &[Ids] = tables.ids.as_ref();
+    power_of_two(sent.len())
+        & power_of_two(id_rows.len())
+        & !routes.is_empty()
+        & !path_rows.is_empty()
+        & !failed.is_empty()
+}
+
+/// Whether `n` is a power of two (one is).
+pub(crate) const fn power_of_two(n: usize) -> bool {
+    if n == 0 {
+        return false;
+    }
+    n & (n - 1) == 0
+}
+
 /// Whether `life` has passed since `at` by the clock `now`, without adding
 /// to a time.
 pub(crate) const fn passed(at: u64, life: u64, now: u64) -> bool {
@@ -438,23 +462,11 @@ impl<M: Memory> Ip<M> {
     /// two. The first items of the link queue ask the link to deliver the
     /// configured groups and install each of the host's IPv6 addresses.
     pub fn new(host: Config, now: u64, tables: Tables<M>) -> Option<Self> {
+        let history = histories_hold(&tables);
         let up = Ring::new(tables.up);
         let down = Ring::new(tables.down);
         let slots = Table::new(tables.reassemblies);
         let fragments = Table::new(tables.fragments);
-        let history = {
-            let sent: &[u64] = tables.sent.as_ref();
-            let s = sent.len();
-            let routes: &[Row<Route>] = tables.routes.as_ref();
-            let path_rows: &[Row<PathMtu>] = tables.paths.as_ref();
-            let failed: &[Row<Address>] = tables.failed.as_ref();
-            let id_rows: &[Ids] = tables.ids.as_ref();
-            // Identification buckets and sent stamps are found by masking a
-            // hash.
-            let n = id_rows.len();
-            let powers = (s != 0) & (n != 0) && (s & (s - 1) == 0) & (n & (n - 1) == 0);
-            powers & !routes.is_empty() & !path_rows.is_empty() & !failed.is_empty()
-        };
         if !config::valid(
             &host,
             slots.capacity(),

@@ -8,6 +8,7 @@ public import FictionetEngineIp.Groups.config_Config_broadcast_to4
 public import FictionetEngineIp.Groups.engine_multicast4
 public import FictionetEngineIp.Groups.engine_class_e4
 public import FictionetEngineIp.Groups.wire_byte_at
+public import FictionetEngineIp.Groups.wire_field
 public import FictionetEngineIp.Groups.wire_be16
 public import FictionetEngineIp.Groups.paths_Ip_emtu_s6
 @[expose] public section

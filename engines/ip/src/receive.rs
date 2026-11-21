@@ -560,6 +560,42 @@ impl<M: Memory> Ip<M> {
         }
     }
 
+    /// The source, destination, TTL or Hop Limit and specific destination
+    /// of the ICMP message in `p`: from its IP header, or for a message IP
+    /// made itself (`made`), the quoted source and IP's own limit.
+    fn error_from(
+        &self,
+        p: &[u8],
+        made: bool,
+        ipv6: bool,
+    ) -> (Address, Address, u8, Option<Address>) {
+        if made {
+            let own = if ipv6 {
+                Address::V6(be128(p, 16))
+            } else {
+                Address::V4(be32(p, 20))
+            };
+            let hop = if ipv6 { self.hop_limit } else { self.ttl };
+            return (own, own, hop, Some(own));
+        }
+        if ipv6 {
+            let destination = be128(p, 24);
+            return (
+                Address::V6(be128(p, 8)),
+                Address::V6(destination),
+                byte_at(p, 7),
+                Self::spec_dest6(destination),
+            );
+        }
+        let destination = be32(p, 16);
+        (
+            Address::V4(be32(p, 12)),
+            Address::V4(destination),
+            byte_at(p, 8),
+            self.spec_dest4(destination),
+        )
+    }
+
     /// The record of an ICMP error owed to the transport `protocol` its
     /// quote names (`IpTransport.error4`, `IpTransport.error6`).
     fn errored(&self, protocol: u8, a: Arrived<M::Packet>) -> crate::Error<M> {
@@ -572,31 +608,7 @@ impl<M: Memory> Ip<M> {
         let made = start == 0;
         let version_at = if made { 8 } else { 0 };
         let ipv6 = byte_at(p, version_at) >> 4 == 6;
-        let (source, destination, hop_limit, spec_dest) = if made {
-            let own = if ipv6 {
-                Address::V6(be128(p, 16))
-            } else {
-                Address::V4(be32(p, 20))
-            };
-            let hop = if ipv6 { self.hop_limit } else { self.ttl };
-            (own, own, hop, Some(own))
-        } else if ipv6 {
-            let destination = be128(p, 24);
-            (
-                Address::V6(be128(p, 8)),
-                Address::V6(destination),
-                byte_at(p, 7),
-                Self::spec_dest6(destination),
-            )
-        } else {
-            let destination = be32(p, 16);
-            (
-                Address::V4(be32(p, 12)),
-                Address::V4(destination),
-                byte_at(p, 8),
-                self.spec_dest4(destination),
-            )
-        };
+        let (source, destination, hop_limit, spec_dest) = self.error_from(p, made, ipv6);
         let message = IcmpMessage {
             kind: byte_at(p, start),
             code: byte_at(p, start + 1),
