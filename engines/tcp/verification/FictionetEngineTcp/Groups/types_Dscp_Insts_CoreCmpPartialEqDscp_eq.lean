@@ -32,9 +32,11 @@ def types.Dscp.Insts.CoreCmpPartialEqDscp.eq
 /-- Trait implementation: [fictionet_engine_tcp::types::{impl core::cmp::PartialEq<fictionet_engine_tcp::types::Dscp> for fictionet_engine_tcp::types::Dscp}]
     Source: 'engines/tcp/src/types.rs' -/
 @[reducible]
-def types.Dscp.Insts.CoreCmpPartialEqDscp : core.cmp.PartialEq types.Dscp
+impl_def types.Dscp.Insts.CoreCmpPartialEqDscp : core.cmp.PartialEq types.Dscp
   types.Dscp := {
   eq := types.Dscp.Insts.CoreCmpPartialEqDscp.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    types.Dscp.Insts.CoreCmpPartialEqDscp
 }
 
 end fictionet_engine_tcp

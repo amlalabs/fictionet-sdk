@@ -53,7 +53,8 @@ def rules.TcpConnection.own_sent_loop0
     (fictionet_core.queue.Queue (types.ToUser R) USERQ) × (Array (Option
     (rules.Fx B R)) 25#usize) × Std.Usize × (Array (Option (types.Segment B))
     DEFER) × Std.Usize × Std.Usize × (Option (types.Segment B)) × (Option
-    control.Saved) × S × control.Choice × Std.Usize × Bool × Bool)
+    control.Saved) × S × control.Choice × Std.Usize × Bool × (Option
+    Std.U64) × Bool)
   := do
   let i1 ← fictionet_core.queue.Queue.impl.len self.ip
   if i < i1
@@ -88,7 +89,7 @@ def rules.TcpConnection.own_sent_loop0
       self.peer, self.ip, self.user, self.fx, self.fx_len, self.deferred,
       self.deferred_len, self.releasing, self.retained_syn,
       self.previous_time_wait, self.services, self.choice, self.batch_reserve,
-      self.owed, self.spent_cached)
+      self.owed, self.tick_at, self.spent_cached)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::own_sent]: loop 1:
@@ -182,8 +183,8 @@ def rules.TcpConnection.own_sent
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
   Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
-  let (t, i, sr, sb, w, s, q, q1, a, i1, a1, i2, i3, o, o1, t1, c, i4, b, b1)
-    ←
+  let (t, i, sr, sb, w, s, q, q1, a, i1, a1, i2, i3, o, o1, t1, c, i4, b, o2,
+    b1) ←
     rules.TcpConnection.own_sent_loop0 coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst self 0#usize
@@ -219,6 +220,7 @@ def rules.TcpConnection.own_sent
       choice := c,
       batch_reserve := i4,
       owed := b,
+      tick_at := o2,
       spent_cached := b1
     }
 

@@ -490,12 +490,23 @@ pub struct Tcb {
     pub sack_peer: bool,
     /// The peer has sent a SACK option on this connection (`Tcb.sackReported`).
     pub sack_reported: bool,
+    /// One modular block, left edge and length, that holds every SACK block
+    /// the peer has sent on this connection, or none before the first; a
+    /// length of `CYCLE` holds every block. A block not within it is new
+    /// SACK information (`TcpProtoSpec.newSackInfo`).
+    pub sack_cover: Option<(u32, u64)>,
+    /// The segment under way carried new SACK information.
+    pub sack_new: bool,
     pub ecn_active: bool,
     pub batch_pending: bool,
     pub peer_fin: bool,
     pub end_sent: bool,
     pub close_queued: bool,
     pub syn_retransmitted: bool,
+    /// How many segments with SYN the peer has sent this incarnation, up to
+    /// two: with two, its SYN or our SYN-ACK was lost (RFC 5681 section
+    /// 3.1, `TcpProtoSpec.synLost`).
+    pub peer_syns: u64,
     pub send_scale: u8,
     pub receive_scale: u8,
     pub iss: u64,

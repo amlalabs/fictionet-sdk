@@ -35,9 +35,11 @@ def host.rows.SocketPair.Insts.CoreCmpPartialEqSocketPair.eq
 /-- Trait implementation: [fictionet_engine_tcp::host::rows::{impl core::cmp::PartialEq<fictionet_engine_tcp::host::rows::SocketPair> for fictionet_engine_tcp::host::rows::SocketPair}]
     Source: 'engines/tcp/src/host/rows.rs' -/
 @[reducible]
-def host.rows.SocketPair.Insts.CoreCmpPartialEqSocketPair : core.cmp.PartialEq
-  host.rows.SocketPair host.rows.SocketPair := {
+impl_def host.rows.SocketPair.Insts.CoreCmpPartialEqSocketPair :
+  core.cmp.PartialEq host.rows.SocketPair host.rows.SocketPair := {
   eq := host.rows.SocketPair.Insts.CoreCmpPartialEqSocketPair.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    host.rows.SocketPair.Insts.CoreCmpPartialEqSocketPair
 }
 
 /-- Trait implementation: [fictionet_engine_tcp::host::rows::{impl core::cmp::Eq for fictionet_engine_tcp::host::rows::SocketPair}]

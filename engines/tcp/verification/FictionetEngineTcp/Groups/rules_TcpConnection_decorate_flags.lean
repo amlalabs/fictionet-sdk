@@ -66,10 +66,9 @@ def rules.TcpConnection.decorate_flags
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
           before p
       else ok false
-  let up ←
-    if syn || rst
-    then ok none
-    else control.Tcb.urgent_at self.tcb p.seq
+  let up ← if rst
+             then ok none
+             else control.Tcb.urgent_at self.tcb p.seq
   let i ←
     lift (fictionet_proto_tcp.tcp.flags.ECE |||
       fictionet_proto_tcp.tcp.flags.CWR)

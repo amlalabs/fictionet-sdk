@@ -34,9 +34,11 @@ def types.Timestamps.Insts.CoreCmpPartialEqTimestamps.eq
 /-- Trait implementation: [fictionet_engine_tcp::types::{impl core::cmp::PartialEq<fictionet_engine_tcp::types::Timestamps> for fictionet_engine_tcp::types::Timestamps}]
     Source: 'engines/tcp/src/types.rs' -/
 @[reducible]
-def types.Timestamps.Insts.CoreCmpPartialEqTimestamps : core.cmp.PartialEq
+impl_def types.Timestamps.Insts.CoreCmpPartialEqTimestamps : core.cmp.PartialEq
   types.Timestamps types.Timestamps := {
   eq := types.Timestamps.Insts.CoreCmpPartialEqTimestamps.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    types.Timestamps.Insts.CoreCmpPartialEqTimestamps
 }
 
 end fictionet_engine_tcp

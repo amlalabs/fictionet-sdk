@@ -15,7 +15,7 @@ public import FictionetEngineTcp.Groups.rules_TcpConnection_draw_iss
 public import FictionetEngineTcp.Groups.rules_syn_sequence
 public import FictionetEngineTcp.Groups.types_Payload_normalize_bounds
 public import FictionetEngineTcp.Groups.rules_TcpConnection_update_path
-public import FictionetEngineTcp.Groups.rules_valid_envelope
+public import FictionetEngineTcp.Groups.rules_sack_within
 public import FictionetEngineTcp.Groups.types_MAX_MTUS
 public import FictionetEngineTcp.Groups.rules_TcpConnection_path_of
 public import FictionetEngineTcp.Groups.rules_TcpConnection_addressed

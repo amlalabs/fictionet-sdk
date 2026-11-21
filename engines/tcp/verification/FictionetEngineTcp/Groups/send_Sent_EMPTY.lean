@@ -51,6 +51,7 @@ def send.Sent.EMPTY : send.Sent :=
     psh := false,
     first_sent_at := 0#u64,
     sent_at := 0#u64,
+    rto := 0#u64,
     transmissions := 1#u64,
     timeout_sent := false,
     probe := false,

@@ -36,9 +36,11 @@ def types.IcmpError.Insts.CoreCmpPartialEqIcmpError.eq
 /-- Trait implementation: [fictionet_engine_tcp::types::{impl core::cmp::PartialEq<fictionet_engine_tcp::types::IcmpError> for fictionet_engine_tcp::types::IcmpError}]
     Source: 'engines/tcp/src/types.rs' -/
 @[reducible]
-def types.IcmpError.Insts.CoreCmpPartialEqIcmpError : core.cmp.PartialEq
+impl_def types.IcmpError.Insts.CoreCmpPartialEqIcmpError : core.cmp.PartialEq
   types.IcmpError types.IcmpError := {
   eq := types.IcmpError.Insts.CoreCmpPartialEqIcmpError.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    types.IcmpError.Insts.CoreCmpPartialEqIcmpError
 }
 
 end fictionet_engine_tcp
