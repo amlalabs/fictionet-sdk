@@ -41,19 +41,20 @@ inductive types.Error where
     Source: 'engines/tcp/src/types.rs'
     Visibility: public -/
 @[discriminant isize]
-inductive types.Notice (B : Type _) where
-| Request : types.Notice B
-| Established : types.Notice B
-| Data : fictionet_core.byte_stream.octets.Octets B → types.Notice B
-| Urgent : Std.U64 → types.Notice B
-| EndOfStream : types.Notice B
-| Reset : types.Notice B
-| Closed : types.Notice B
-| Error : types.Error → types.Notice B
-| Ok : types.Notice B
-| DeliveryProblem : types.Notice B
-| IcmpReport : types.IcmpError → types.Notice B
-| Status : types.State → Std.U64 → Std.U64 → types.Notice B
-| ScaleClamped : Std.U8 → types.Notice B
+inductive types.Notice (B : Type _) (R : Type _) where
+| Request : types.Notice B R
+| Established : types.Notice B R
+| Data : fictionet_core.byte_stream.octets.Octets B → types.Notice B R
+| Urgent : Std.U64 → types.Notice B R
+| EndOfStream : types.Notice B R
+| Reset : types.Notice B R
+| Closed : types.Notice B R
+| Error : types.Error → types.Notice B R
+| Ok : types.Notice B R
+| DeliveryProblem : types.Notice B R
+| IcmpReport : types.IcmpError → types.Notice B R
+| Status : types.State → Std.U64 → Std.U64 → types.Notice B R
+| ScaleClamped : Std.U8 → types.Notice B R
+| Released : R → R → types.Notice B R
 
 end fictionet_engine_tcp

@@ -144,3 +144,5 @@ package coreProofs where
 @[default_target] lean_lib Kept
 
 @[default_target] lean_lib Pool
+
+@[default_target] lean_lib RfcRefines

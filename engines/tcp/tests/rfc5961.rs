@@ -13,10 +13,7 @@ use support::*;
 
 fn fin_wait_two() -> Connected {
     let mut c = active(
-        Config {
-            receive_capacity: 64,
-            ..plain()
-        },
+        with_receive(Config { ..plain() }, 64),
         1000,
         5000,
         Options::absent(),
@@ -101,10 +98,7 @@ fn syn_in_synchronized_states_is_challenged() {
                 fin_wait_two()
             } else {
                 active(
-                    Config {
-                        receive_capacity: 64,
-                        ..plain()
-                    },
+                    with_receive(Config { ..plain() }, 64),
                     1000,
                     5000,
                     Options::absent(),

@@ -84,6 +84,17 @@ impl PartialEq for SocketPair {
 
 impl Eq for SocketPair {}
 
+/// The memory of each connection the host makes: its receive and send
+/// buffers, handed over with its open, and its bitmap words, given when it
+/// is made (`TcpConnection::new`).
+pub trait Memory<R, V> {
+    /// The receive and send buffers for a connection's open.
+    fn buffers(&mut self) -> (R, R);
+    /// A connection's bitmap words: its held octets', then its SACK
+    /// scoreboard's.
+    fn bitmaps(&mut self) -> (V, V);
+}
+
 /// What the world gives each connection besides its inputs: buffers for
 /// delivered text, and what IP options cost.
 pub trait World<B>: Clone {
@@ -189,7 +200,7 @@ pub enum IpInput<B> {
 }
 
 /// One application request to the host (UDP's `Command`).
-pub enum Command<B> {
+pub enum Command<B, R> {
     /// RFC 9293 section 3.9.1.1, passive OPEN: listen on an endpoint, with
     /// at most `backlog` connections in SYN-RECEIVED. Port 0 asks for an
     /// ephemeral port.
@@ -218,7 +229,7 @@ pub enum Command<B> {
         /// The connection.
         pair: SocketPair,
         /// The call.
-        call: Call<B>,
+        call: Call<B, R>,
     },
     /// `GET_SRCADDR(remote, TOS)`.
     SourceAddress {
@@ -497,15 +508,13 @@ struct Row<E, C> {
 pub struct Tcp<
     P,
     B,
+    R,
+    V,
     const N: usize,
     const M: usize,
     W,
     const H: usize,
-    const SLOTS: usize,
     const SENT: usize,
-    const SACK_WORDS: usize,
-    const RECV: usize,
-    const RECV_WORDS: usize,
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
@@ -516,21 +525,7 @@ pub struct Tcp<
     listeners: Endpoints<Listener, N>,
     connections: Table<
         SocketPair,
-        Row<
-            TcpConnection<
-                B,
-                Keyed<W>,
-                SLOTS,
-                SENT,
-                SACK_WORDS,
-                RECV,
-                RECV_WORDS,
-                IPQ,
-                USERQ,
-                DEFER,
-            >,
-            Call<B>,
-        >,
+        Row<TcpConnection<B, Keyed<W>, R, V, SENT, IPQ, USERQ, DEFER>, Call<B, R>>,
         M,
     >,
     index: Hashed<H>,
@@ -630,9 +625,12 @@ const fn receiver_limit(ipv6: bool, mss: Option<u16>) -> u32 {
 
 /// Whether an application may make `call` on a connection: OPEN, a SYN
 /// request and a recovery are the host's own (`TcpSpec.commandEvent`).
-const fn connection_call<B>(call: &Call<B>) -> bool {
+const fn connection_call<B, R>(call: &Call<B, R>) -> bool {
     match call {
-        Call::ActiveOpen { .. } | Call::PassiveOpen | Call::Request { .. } | Call::Recover => false,
+        Call::ActiveOpen { .. }
+        | Call::PassiveOpen { .. }
+        | Call::Request { .. }
+        | Call::Recover => false,
         _ => true,
     }
 }
@@ -664,19 +662,17 @@ struct Path {
 impl<
     P: Ip,
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
+    R: AsRef<[u8]> + AsMut<[u8]>,
+    V: AsRef<[u64]> + AsMut<[u64]>,
     const N: usize,
     const M: usize,
-    W: World<B>,
+    W: World<B> + Memory<R, V>,
     const H: usize,
-    const SLOTS: usize,
     const SENT: usize,
-    const SACK_WORDS: usize,
-    const RECV: usize,
-    const RECV_WORDS: usize,
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> Tcp<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> Tcp<P, B, R, V, N, M, W, H, SENT, IPQ, USERQ, DEFER>
 {
     /// A host with no listeners or connections, its secret keys drawn from
     /// `entropy` (RFC 6528 section 3, RFC 6056 section 3.3.3), or `None`
@@ -692,19 +688,7 @@ impl<
         if config.ephemeral_low > config.ephemeral_high {
             return None;
         }
-        if !TcpConnection::<
-            B,
-            Keyed<W>,
-            SLOTS,
-            SENT,
-            SACK_WORDS,
-            RECV,
-            RECV_WORDS,
-            IPQ,
-            USERQ,
-            DEFER,
-        >::admits(&settings.config)
-        {
+        if !TcpConnection::<B, Keyed<W>, R, V, SENT, IPQ, USERQ, DEFER>::admits(&settings.config) {
             return None;
         }
         if !entropy.can_draw(KEY_OCTETS) {
@@ -800,12 +784,12 @@ impl<
     /// The next notice of the connection with `pair`, in its order (UDP's
     /// `read` of a binding). A closed connection is collected once its
     /// application has read all it held.
-    pub fn read(&mut self, pair: &SocketPair) -> Option<Notice<B>> {
+    pub fn read(&mut self, pair: &SocketPair) -> Option<Notice<B, R>> {
         let Some(at) = self.locate(pair) else {
             return None;
         };
         let notice = match self.connections.get_mut(at) {
-            Some(row) => match Source::<Up<Notice<B>>>::next(&mut row.engine) {
+            Some(row) => match Source::<Up<Notice<B, R>>>::next(&mut row.engine) {
                 Some(Up(notice)) => Some(notice),
                 None => None,
             },
@@ -939,12 +923,10 @@ impl<
     /// (`TcpSpec.Host.configured`), or `None` when its settings are
     /// refused.
     fn open(
-        &self,
+        &mut self,
         path: &Path,
         iss_offset: u32,
-    ) -> Option<
-        TcpConnection<B, Keyed<W>, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>,
-    > {
+    ) -> Option<TcpConnection<B, Keyed<W>, R, V, SENT, IPQ, USERQ, DEFER>> {
         let mut config = self.settings.config;
         if path.mms_r < 21 {
             return None;
@@ -959,7 +941,8 @@ impl<
             world: self.settings.world.clone(),
             offset: iss_offset,
         };
-        TcpConnection::new(config, services)
+        let (held, board) = self.settings.world.bitmaps();
+        TcpConnection::new(config, services, held, board)
     }
 
     // ---- After a connection moved.
@@ -975,7 +958,7 @@ impl<
             Some(row) => {
                 let state = row.engine.state();
                 let sends = Holds::<Down<Request<B>>>::holds(&row.engine);
-                let tells = Holds::<Up<Notice<B>>>::holds(&row.engine);
+                let tells = Holds::<Up<Notice<B, R>>>::holds(&row.engine);
                 let calls = row.held.is_some();
                 let wake = row.engine.wake();
                 row.wake = wake;
@@ -1263,11 +1246,11 @@ impl<
     /// Steps the connection in row `at` from above with `call`, its timers
     /// serviced first (`serve`); gives the call back when the connection
     /// did not take it.
-    fn above(&mut self, at: usize, now: Time, call: Call<B>) -> Option<Call<B>> {
+    fn above(&mut self, at: usize, now: Time, call: Call<B, R>) -> Option<Call<B, R>> {
         self.serve(at, now);
         let mut one = One(Some(Down(call)));
         if let Some(row) = self.connections.get_mut(at) {
-            let _ = SM::<Down<Call<B>>>::step(&mut row.engine, now, &mut one);
+            let _ = SM::<Down<Call<B, R>>>::step(&mut row.engine, now, &mut one);
         }
         self.after(at);
         match one.0 {
@@ -1388,9 +1371,10 @@ impl<
         // Passive OPEN, then the SYN. LISTEN's "ok" was the bind request's
         // answer, so it is not told again.
         if let Some(row) = self.connections.get_mut(made) {
-            let mut open = One(Some(Down(Call::PassiveOpen)));
-            let _ = SM::<Down<Call<B>>>::step(&mut row.engine, now, &mut open);
-            let _ = Source::<Up<Notice<B>>>::next(&mut row.engine);
+            let (receive, send) = self.settings.world.buffers();
+            let mut open = One(Some(Down(Call::PassiveOpen { receive, send })));
+            let _ = SM::<Down<Call<B, R>>>::step(&mut row.engine, now, &mut open);
+            let _ = Source::<Up<Notice<B, R>>>::next(&mut row.engine);
         }
         if !self.below(made, now, Below::Segment(incoming.arrival)) {
             self.drop(DropReason::Full);
@@ -1689,11 +1673,14 @@ impl<
             return Err(ConnectError::Bind(BindError::NoRoom));
         }
         // A new connection has room for its first call.
+        let (receive, send) = self.settings.world.buffers();
         let _ = self.above(
             at,
             now,
             Call::ActiveOpen {
                 broadcast_remote: false,
+                receive,
+                send,
             },
         );
         Ok(pair)
@@ -1704,7 +1691,7 @@ impl<
     /// caller's last call takes only an abort, which drops the held call
     /// (the connection's data goes with the abort); anything else is
     /// answered busy.
-    fn call(&mut self, now: Time, pair: SocketPair, call: Call<B>) {
+    fn call(&mut self, now: Time, pair: SocketPair, call: Call<B, R>) {
         if !connection_call(&call) {
             return self.called(pair, Err(CallError::NotACall));
         }
@@ -1729,7 +1716,7 @@ impl<
     /// connection takes it, else held in the row (`Row::held`). A write
     /// the connection would refuse for send-buffer room alone is held
     /// without stepping it.
-    fn offer(&mut self, at: usize, now: Time, pair: SocketPair, call: Call<B>) {
+    fn offer(&mut self, at: usize, now: Time, pair: SocketPair, call: Call<B, R>) {
         if self.write_waits(at, &call) {
             return self.hold(at, call);
         }
@@ -1742,7 +1729,7 @@ impl<
     /// Whether `call` is a write the connection in row `at` refuses now for
     /// send-buffer room alone, and takes once acknowledgments free it
     /// (`TcpConnection::write_waits`).
-    fn write_waits(&self, at: usize, call: &Call<B>) -> bool {
+    fn write_waits(&self, at: usize, call: &Call<B, R>) -> bool {
         match call {
             Call::Write { data, .. } => match self.connections.get(at) {
                 Some(row) => row.engine.write_waits(data.len() as u64),
@@ -1761,7 +1748,7 @@ impl<
     }
 
     /// Keeps `call` in row `at` until a later step offers it again.
-    fn hold(&mut self, at: usize, call: Call<B>) {
+    fn hold(&mut self, at: usize, call: Call<B, R>) {
         let fresh = match self.connections.get_mut(at) {
             Some(row) => {
                 let fresh = row.held.is_none();
@@ -1776,7 +1763,7 @@ impl<
     }
 
     /// The call row `at` holds, taken from it.
-    fn take_held(&mut self, at: usize) -> Option<Call<B>> {
+    fn take_held(&mut self, at: usize) -> Option<Call<B, R>> {
         let taken = match self.connections.get_mut(at) {
             Some(row) => row.held.take(),
             None => None,
@@ -1814,7 +1801,7 @@ impl<
 
     /// A held call offered again. A connection that has ended answers it
     /// does not exist, and its row can then be collected.
-    fn again(&mut self, at: usize, now: Time, call: Call<B>) {
+    fn again(&mut self, at: usize, now: Time, call: Call<B, R>) {
         let Some(pair) = self.pair_at(at) else {
             return;
         };
@@ -1837,7 +1824,7 @@ impl<
         });
     }
 
-    fn command(&mut self, now: Time, command: Command<B>) {
+    fn command(&mut self, now: Time, command: Command<B, R>) {
         match command {
             Command::Bind {
                 address,
@@ -1882,20 +1869,17 @@ impl<
 impl<
     P: Ip,
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
+    R: AsRef<[u8]> + AsMut<[u8]>,
+    V: AsRef<[u64]> + AsMut<[u64]>,
     const N: usize,
     const M: usize,
-    W: World<B>,
+    W: World<B> + Memory<R, V>,
     const H: usize,
-    const SLOTS: usize,
     const SENT: usize,
-    const SACK_WORDS: usize,
-    const RECV: usize,
-    const RECV_WORDS: usize,
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> Suitable<Outbound>
-    for Tcp<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> Suitable<Outbound> for Tcp<P, B, R, V, N, M, W, H, SENT, IPQ, USERQ, DEFER>
 {
     fn suitable(&self, key: &Outbound, port: u16) -> bool {
         let pair = SocketPair {
@@ -1918,20 +1902,17 @@ impl<
 impl<
     P: Ip,
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
+    R: AsRef<[u8]> + AsMut<[u8]>,
+    V: AsRef<[u64]> + AsMut<[u64]>,
     const N: usize,
     const M: usize,
-    W: World<B>,
+    W: World<B> + Memory<R, V>,
     const H: usize,
-    const SLOTS: usize,
     const SENT: usize,
-    const SACK_WORDS: usize,
-    const RECV: usize,
-    const RECV_WORDS: usize,
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> SM<IpInput<B>>
-    for Tcp<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> SM<IpInput<B>> for Tcp<P, B, R, V, N, M, W, H, SENT, IPQ, USERQ, DEFER>
 {
     fn step<I: Source<IpInput<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let now = self.advance(now);
@@ -1960,22 +1941,19 @@ impl<
 impl<
     P: Ip,
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
+    R: AsRef<[u8]> + AsMut<[u8]>,
+    V: AsRef<[u64]> + AsMut<[u64]>,
     const N: usize,
     const M: usize,
-    W: World<B>,
+    W: World<B> + Memory<R, V>,
     const H: usize,
-    const SLOTS: usize,
     const SENT: usize,
-    const SACK_WORDS: usize,
-    const RECV: usize,
-    const RECV_WORDS: usize,
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> SM<Command<B>>
-    for Tcp<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> SM<Command<B, R>> for Tcp<P, B, R, V, N, M, W, H, SENT, IPQ, USERQ, DEFER>
 {
-    fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+    fn step<I: Source<Command<B, R>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let now = self.advance(now);
         let serviced = self.service(now) | self.retry(now);
         if self.answer.is_some() | self.pending.is_some() | self.unbinding.is_some() {
@@ -2001,20 +1979,17 @@ impl<
 impl<
     P,
     B,
+    R,
+    V,
     const N: usize,
     const M: usize,
     W,
     const H: usize,
-    const SLOTS: usize,
     const SENT: usize,
-    const SACK_WORDS: usize,
-    const RECV: usize,
-    const RECV_WORDS: usize,
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> Source<Answer>
-    for Tcp<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> Source<Answer> for Tcp<P, B, R, V, N, M, W, H, SENT, IPQ, USERQ, DEFER>
 {
     fn next(&mut self) -> Option<Answer> {
         self.answer.take()
@@ -2028,20 +2003,17 @@ impl<
 impl<
     P: Ip,
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
+    R: AsRef<[u8]> + AsMut<[u8]>,
+    V: AsRef<[u64]> + AsMut<[u64]>,
     const N: usize,
     const M: usize,
-    W: World<B>,
+    W: World<B> + Memory<R, V>,
     const H: usize,
-    const SLOTS: usize,
     const SENT: usize,
-    const SACK_WORDS: usize,
-    const RECV: usize,
-    const RECV_WORDS: usize,
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> Source<IpOutput<B>>
-    for Tcp<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> Source<IpOutput<B>> for Tcp<P, B, R, V, N, M, W, H, SENT, IPQ, USERQ, DEFER>
 {
     fn next(&mut self) -> Option<IpOutput<B>> {
         let mut out = None;
@@ -2054,19 +2026,17 @@ impl<
 impl<
     P,
     B,
+    R,
+    V,
     const N: usize,
     const M: usize,
     W,
     const H: usize,
-    const SLOTS: usize,
     const SENT: usize,
-    const SACK_WORDS: usize,
-    const RECV: usize,
-    const RECV_WORDS: usize,
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> Wake for Tcp<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> Wake for Tcp<P, B, R, V, N, M, W, H, SENT, IPQ, USERQ, DEFER>
 {
     fn wake(&self) -> Option<Time> {
         self.earliest

@@ -36,13 +36,15 @@
 //! (`finishBatch`), sending (`dispatch`) and delivering (`deliver`). Work
 //! left for lack of room is owed, and the wake says so once room returns.
 //!
-//! Every queue has a fixed size chosen by the caller; nothing is allocated
-//! per segment except what the world's `Services::buffer` gives for
-//! delivered text and for a segment whose text spans more than two writes.
-//! Written octets stay in the application's own ranges until acknowledged,
-//! and segments share them.
-
-extern crate alloc;
+//! The receive and send buffers come from whoever opens the connection:
+//! an open, a listen and a request bring them, and `Notice::Released` gives
+//! them back when the connection closes. Arriving text is copied into the
+//! receive buffer, and a write into the send buffer, where it stays until
+//! acknowledged; each segment sent copies its text into one buffer the
+//! world's `Services::buffer` gives, and so does each delivery. The held
+//! bitmap and the SACK scoreboard are the connection's own, given once
+//! when it is made. Every queue has a fixed size chosen by the caller;
+//! nothing is allocated.
 
 pub mod control;
 pub mod host;
@@ -62,7 +64,7 @@ use fictionet_core::{Down, Holds, Queue, Room, SM, Source, Time, TimerTable, Up,
 use control::{Choice, Congestion, RECEIVE_BASE, Tcb, max64, retry_below};
 use receive::Window;
 use rules::{FX, Fx};
-use send::{Ranges, Scoreboard, SentRing};
+use send::{Scoreboard, SendBuffer, SentRing};
 pub use types::{
     Arrival, Below, Command, Error, IcmpError, IpOutput, MAX_ROUTE, MAX_SACK, Notice, Options,
     Outgoing, Payload, Route, SackBlock, Segment, Services, State, Timestamps, flags, piece_of,
@@ -71,13 +73,15 @@ pub use types::{
 /// The most outputs to IP one input or timer can cause, besides the
 /// deferred segments a batch already holds.
 pub const IP_RESERVE: usize = 8;
-/// The most notices to the application one input or timer can cause.
-pub const USER_RESERVE: usize = 8;
+/// The most notices to the application one input or timer can cause, the
+/// buffers given back included.
+pub const USER_RESERVE: usize = 9;
 /// The most outputs to IP one of the engine's own events (a poll, a send
 /// or a delivery) can cause.
 pub const IP_WORK: usize = 4;
-/// The most notices one of the engine's own events can cause.
-pub const USER_WORK: usize = 4;
+/// The most notices one of the engine's own events can cause, the buffers
+/// given back included.
+pub const USER_WORK: usize = 5;
 /// The most timer polls one step runs before it takes input.
 pub const POLLS: usize = 4;
 /// Places an input is admitted with toward IP: room for a step's polls,
@@ -99,8 +103,6 @@ pub struct Config {
     pub challenge_limit: u64,
     pub challenge_interval: u64,
     pub offered_scale: u8,
-    pub send_capacity: u64,
-    pub receive_capacity: u64,
     pub delivery_limit: u64,
     pub local_mss: u64,
     pub mms_r: u64,
@@ -154,8 +156,6 @@ impl Default for Config {
             challenge_limit: 10,
             challenge_interval: 5000,
             offered_scale: 7,
-            send_capacity: 65535,
-            receive_capacity: 65535,
             delivery_limit: 16384,
             local_mss: 1460,
             mms_r: 1480,
@@ -193,19 +193,19 @@ impl Default for Config {
 
 /// One TCP connection.
 ///
-/// `SLOTS` write ranges, `SENT` retransmission-queue entries, `SACK_WORDS`
-/// words of peer SACK coverage (64 positions each), a receive window of
-/// `RECV` octets with `RECV_WORDS = RECV / 64` bitmap words, `IPQ` queued
-/// outputs to IP, `USERQ` queued notices and `DEFER` segments deferred
-/// during a reception batch.
+/// `B` is the world's buffer for packets and delivered text, `S` the
+/// world's services, `R` the receive and send buffers an open hands over,
+/// and `V` the bitmap words the connection is made with: one bit for each
+/// octet of the receive buffer it can hold above a gap, and one for each
+/// octet of the send buffer the peer's SACK blocks can cover. `SENT`
+/// retransmission-queue entries, `IPQ` queued outputs to IP, `USERQ`
+/// queued notices and `DEFER` segments deferred during a reception batch.
 pub struct TcpConnection<
     B,
     S,
-    const SLOTS: usize,
+    R,
+    V,
     const SENT: usize,
-    const SACK_WORDS: usize,
-    const RECV: usize,
-    const RECV_WORDS: usize,
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
@@ -213,12 +213,12 @@ pub struct TcpConnection<
     tcb: Tcb,
     unsent: u64,
     sent: SentRing<SENT>,
-    ranges: Ranges<B, SLOTS>,
-    window: Window<RECV, RECV_WORDS>,
-    peer: Scoreboard<SACK_WORDS>,
+    send_buffer: SendBuffer<R>,
+    window: Window<R, V>,
+    peer: Scoreboard<V>,
     ip: Queue<IpOutput<B>, IPQ>,
-    user: Queue<Notice<B>, USERQ>,
-    fx: [Option<Fx<B>>; FX],
+    user: Queue<Notice<B, R>, USERQ>,
+    fx: [Option<Fx<B, R>>; FX],
     fx_len: usize,
     deferred: [Option<Segment<B>>; DEFER],
     deferred_len: usize,
@@ -236,22 +236,18 @@ pub struct TcpConnection<
     spent_cached: bool,
 }
 
-/// The engine's storage, as its const parameters give it, and the octets
-/// the configured route's IP options take.
+/// The engine's queue sizes, as its const parameters give them, and the
+/// octets the configured route's IP options take.
 struct Storage {
     option_octets: u64,
-    slots: usize,
     sent: usize,
-    sack_words: usize,
-    recv: usize,
-    recv_words: usize,
     ipq: usize,
     userq: usize,
     defer: usize,
 }
 
 /// Whether `config` is one the spec allows (`TcpSpec.ValidConfig` and
-/// `Allowed`) and the engine's storage holds.
+/// `Allowed`) and the engine's queues hold.
 fn valid(config: &Config, storage: &Storage) -> bool {
     valid_retries(config)
         & valid_settings(config)
@@ -346,34 +342,11 @@ fn valid_segments(c: &Config, option_octets: u64) -> bool {
     true
 }
 
-/// The engine's storage holds the configuration (`Sized`), with room in
-/// the IP queue for the batch reserve and the room for input.
+/// The engine's queues hold the configuration (`Sized`), with room in
+/// the IP queue for the batch reserve and the room for input. The
+/// buffers' sizes are checked when they are handed over.
 fn valid_storage(c: &Config, s: &Storage) -> bool {
-    if (s.slots < 2) | (s.sent == 0) | (s.recv_words == 0) {
-        return false;
-    }
-    if !s.recv.is_multiple_of(64) | (s.recv / 64 != s.recv_words) {
-        return false;
-    }
-    // The window's positions, and one window past them, fit in a word.
-    if s.recv as u64 >= 4_294_967_296 {
-        return false;
-    }
-    if c.send_capacity >= (1 << 40) {
-        return false;
-    }
-    // The gather ring holds the whole send buffer (`Ranges::new`), so its
-    // length must not truncate where `usize` is narrower than 40 bits.
-    if c.send_capacity > usize::MAX as u64 {
-        return false;
-    }
-    // Every position in flight has its own scoreboard bit. Counted in
-    // words, so a large `SACK_WORDS` cannot overflow.
-    if (c.send_capacity + 2).div_ceil(64) > s.sack_words as u64 {
-        return false;
-    }
-    // A delivery moves `delivered` by less than a cycle (`Tcb::spent`).
-    if (c.receive_capacity > s.recv as u64) | (c.receive_capacity >= control::CYCLE) {
+    if s.sent == 0 {
         return false;
     }
     if c.batch_reserve >= s.ipq {
@@ -395,13 +368,7 @@ fn initial_tcb(c: &Config, rtt_config: TcpConfig) -> Tcb {
         rcv_next: RECEIVE_BASE,
         now: 0,
         snd_window: 0,
-        rcv_window: if c.hold_window {
-            0
-        } else if c.receive_capacity < 65535 {
-            c.receive_capacity
-        } else {
-            65535
-        },
+        rcv_window: 0,
         max_rcv_right: RECEIVE_BASE,
         last_ack_sent: RECEIVE_BASE,
         snd_wl1: RECEIVE_BASE,
@@ -478,8 +445,8 @@ fn initial_tcb(c: &Config, rtt_config: TcpConfig) -> Tcb {
         r2_syn: c.r2_syn,
         challenge_limit: c.challenge_limit,
         challenge_interval: c.challenge_interval,
-        send_capacity: c.send_capacity,
-        receive_capacity: c.receive_capacity,
+        send_capacity: 0,
+        receive_capacity: 0,
         delivery_limit: c.delivery_limit,
         local_mss: c.local_mss,
         mms_r: c.mms_r,
@@ -498,27 +465,25 @@ fn initial_tcb(c: &Config, rtt_config: TcpConfig) -> Tcb {
 impl<
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
     S: Services<B>,
-    const SLOTS: usize,
+    R: AsRef<[u8]> + AsMut<[u8]>,
+    V: AsRef<[u64]> + AsMut<[u64]>,
     const SENT: usize,
-    const SACK_WORDS: usize,
-    const RECV: usize,
-    const RECV_WORDS: usize,
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
 {
-    /// A closed connection with `config` (`TcpSpec.initial`), or `None`
-    /// when the settings are outside the spec's ranges or do not fit the
-    /// engine's storage.
-    pub fn new(config: Config, services: S) -> Option<Self> {
+    /// A closed connection with `config` (`TcpSpec.initial`), with no
+    /// buffers yet: `held` is its bitmap of the receive buffer's held
+    /// octets and `board` its bitmap of the send buffer's octets the peer's
+    /// SACK blocks cover. A word of `held` covers 64 octets of a receive
+    /// buffer, and a word of `board` 64 octets of a send buffer, less two.
+    /// `None` when the settings are outside the spec's ranges or do not
+    /// fit the engine's queues.
+    pub fn new(config: Config, services: S, held: V, board: V) -> Option<Self> {
         let storage = Storage {
             option_octets: services.option_octets(&config.source_route) as u64,
-            slots: SLOTS,
             sent: SENT,
-            sack_words: SACK_WORDS,
-            recv: RECV,
-            recv_words: RECV_WORDS,
             ipq: IPQ,
             userq: USERQ,
             defer: DEFER,
@@ -535,15 +500,15 @@ impl<
         let tcb = initial_tcb(c, rtt_config);
         // The retransmission queue starts empty, so `spent()` is the TCB's.
         let spent_cached = tcb.spent();
-        let mut window = Window::new();
+        let mut window = Window::new(held);
         window.reset(RECEIVE_BASE);
         Some(Self {
             tcb,
             unsent: 0,
             sent: SentRing::new(),
-            ranges: Ranges::new(c.send_capacity as usize),
+            send_buffer: SendBuffer::new(),
             window,
-            peer: Scoreboard::new(),
+            peer: Scoreboard::new(board),
             ip: Queue::new(),
             user: Queue::new(),
             fx: core::array::from_fn(|_| None),
@@ -609,11 +574,7 @@ impl<
     pub fn admits(config: &Config) -> bool {
         let storage = Storage {
             option_octets: 0,
-            slots: SLOTS,
             sent: SENT,
-            sack_words: SACK_WORDS,
-            recv: RECV,
-            recv_words: RECV_WORDS,
             ipq: IPQ,
             userq: USERQ,
             defer: DEFER,
@@ -624,6 +585,22 @@ impl<
             & valid_settings(config)
             & valid_storage(config, &storage)
             & estimator.is_some()
+    }
+
+    /// Whether the connection holds the buffers an open handed over.
+    pub const fn has_buffers(&self) -> bool {
+        self.tcb.send_capacity > 0
+    }
+
+    /// RFC 9293 section 3.9.1.2: the send buffer's capacity in octets, zero
+    /// without buffers.
+    pub const fn send_capacity(&self) -> u64 {
+        self.tcb.send_capacity
+    }
+
+    /// The receive buffer's capacity in octets, zero without buffers.
+    pub const fn receive_capacity(&self) -> u64 {
+        self.tcb.receive_capacity
     }
 
     /// The connection's clock, in milliseconds.
@@ -759,7 +736,7 @@ impl<
     // ---- One `EngineStep` each.
 
     /// A command at the connection's clock.
-    fn command_event(&mut self, command: Command<B>) {
+    fn command_event(&mut self, command: Command<B, R>) {
         let before = self.before();
         let refresh = self.command_core(command);
         self.finalize(&before, refresh);
@@ -980,16 +957,13 @@ impl<
 impl<
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
     S: Services<B>,
-    const SLOTS: usize,
+    R: AsRef<[u8]> + AsMut<[u8]>,
+    V: AsRef<[u64]> + AsMut<[u64]>,
     const SENT: usize,
-    const SACK_WORDS: usize,
-    const RECV: usize,
-    const RECV_WORDS: usize,
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> SM<Up<Below<B>>>
-    for TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> SM<Up<Below<B>>> for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
 {
     /// The room for the first input is read before the clock moves: the
     /// polls keep it (`IP_ROOM`), so an input offered with room is taken.
@@ -1018,20 +992,17 @@ impl<
 impl<
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
     S: Services<B>,
-    const SLOTS: usize,
+    R: AsRef<[u8]> + AsMut<[u8]>,
+    V: AsRef<[u64]> + AsMut<[u64]>,
     const SENT: usize,
-    const SACK_WORDS: usize,
-    const RECV: usize,
-    const RECV_WORDS: usize,
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> SM<Down<Command<B>>>
-    for TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> SM<Down<Command<B, R>>> for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
 {
     /// The same order as from below: room, then the clock, then the
     /// commands, then the settle.
-    fn step<I: Source<Down<Command<B>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+    fn step<I: Source<Down<Command<B, R>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let mut going = self.room_above();
         let mut did = self.time(now.0);
         while going {
@@ -1056,18 +1027,15 @@ impl<
 impl<
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
     S: Services<B>,
-    const SLOTS: usize,
+    R: AsRef<[u8]> + AsMut<[u8]>,
+    V: AsRef<[u64]> + AsMut<[u64]>,
     const SENT: usize,
-    const SACK_WORDS: usize,
-    const RECV: usize,
-    const RECV_WORDS: usize,
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> Source<Up<Notice<B>>>
-    for TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> Source<Up<Notice<B, R>>> for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
 {
-    fn next(&mut self) -> Option<Up<Notice<B>>> {
+    fn next(&mut self) -> Option<Up<Notice<B, R>>> {
         match self.user.pop() {
             Some(notice) => Some(Up(notice)),
             None => None,
@@ -1079,16 +1047,13 @@ impl<
 impl<
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
     S: Services<B>,
-    const SLOTS: usize,
+    R: AsRef<[u8]> + AsMut<[u8]>,
+    V: AsRef<[u64]> + AsMut<[u64]>,
     const SENT: usize,
-    const SACK_WORDS: usize,
-    const RECV: usize,
-    const RECV_WORDS: usize,
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> Source<Down<IpOutput<B>>>
-    for TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> Source<Down<IpOutput<B>>> for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
 {
     fn next(&mut self) -> Option<Down<IpOutput<B>>> {
         match self.ip.pop() {
@@ -1101,16 +1066,13 @@ impl<
 impl<
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
     S: Services<B>,
-    const SLOTS: usize,
+    R: AsRef<[u8]> + AsMut<[u8]>,
+    V: AsRef<[u64]> + AsMut<[u64]>,
     const SENT: usize,
-    const SACK_WORDS: usize,
-    const RECV: usize,
-    const RECV_WORDS: usize,
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> Holds<Up<Notice<B>>>
-    for TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> Holds<Up<Notice<B, R>>> for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
 {
     fn holds(&self) -> bool {
         !self.user.is_empty()
@@ -1120,16 +1082,13 @@ impl<
 impl<
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
     S: Services<B>,
-    const SLOTS: usize,
+    R: AsRef<[u8]> + AsMut<[u8]>,
+    V: AsRef<[u64]> + AsMut<[u64]>,
     const SENT: usize,
-    const SACK_WORDS: usize,
-    const RECV: usize,
-    const RECV_WORDS: usize,
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> Holds<Down<IpOutput<B>>>
-    for TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> Holds<Down<IpOutput<B>>> for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
 {
     fn holds(&self) -> bool {
         !self.ip.is_empty()
@@ -1139,16 +1098,13 @@ impl<
 impl<
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
     S: Services<B>,
-    const SLOTS: usize,
+    R: AsRef<[u8]> + AsMut<[u8]>,
+    V: AsRef<[u64]> + AsMut<[u64]>,
     const SENT: usize,
-    const SACK_WORDS: usize,
-    const RECV: usize,
-    const RECV_WORDS: usize,
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> Room<Up<Below<B>>>
-    for TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> Room<Up<Below<B>>> for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
 {
     fn room(&self) -> bool {
         self.room_below()
@@ -1158,16 +1114,13 @@ impl<
 impl<
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
     S: Services<B>,
-    const SLOTS: usize,
+    R: AsRef<[u8]> + AsMut<[u8]>,
+    V: AsRef<[u64]> + AsMut<[u64]>,
     const SENT: usize,
-    const SACK_WORDS: usize,
-    const RECV: usize,
-    const RECV_WORDS: usize,
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> Room<Down<Command<B>>>
-    for TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> Room<Down<Command<B, R>>> for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
 {
     fn room(&self) -> bool {
         self.room_above()
@@ -1177,15 +1130,13 @@ impl<
 impl<
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
     S: Services<B>,
-    const SLOTS: usize,
+    R: AsRef<[u8]> + AsMut<[u8]>,
+    V: AsRef<[u64]> + AsMut<[u64]>,
     const SENT: usize,
-    const SACK_WORDS: usize,
-    const RECV: usize,
-    const RECV_WORDS: usize,
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> Wake for TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> Wake for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
 {
     fn wake(&self) -> Option<Time> {
         self.wake_at()
