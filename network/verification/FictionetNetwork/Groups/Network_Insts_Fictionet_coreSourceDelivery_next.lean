@@ -4,8 +4,9 @@ public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.Source_front_default
+public import FictionetNetwork.Groups.Due
 public import FictionetNetwork.Groups.Delivery
-public import FictionetNetwork.Groups.lookup_Node
+public import FictionetNetwork.Groups.lookup_Routing
 public import FictionetNetwork.Groups.Network_deliver
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,26 +25,45 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_network
-/-- [fictionet_network::{impl fictionet_core::Source<fictionet_network::Delivery<P>> for fictionet_network::Network<P>}::next]:
+/-- [fictionet_network::{impl fictionet_core::Source<fictionet_network::Delivery<Clause0_Packet>> for fictionet_network::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::next]:
     Source: 'network/src/lib.rs'
     Visibility: public -/
 def Network.Insts.Fictionet_coreSourceDelivery.next
-  {P : Type _} (self : Network P) :
-  Result ((Option (Delivery P)) × (Network P))
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Links : Type _}
+  {Clause0_Gateways : Type _} {Clause0_Routes : Type _} {Clause0_Nodes :
+  Type _} {Clause0_Rows : Type _} {Clause0_Lanes : Type _} {Clause0_Order :
+  Type _} {Clause0_Places : Type _} {Clause0_Times : Type _} (MemoryInst :
+  Memory M Clause0_Packet Clause0_Links Clause0_Gateways Clause0_Routes
+  Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order Clause0_Places
+  Clause0_Times)
+  (self : Network M Clause0_Packet Clause0_Links Clause0_Gateways
+  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
+  Clause0_Places Clause0_Times) :
+  Result ((Option (Delivery Clause0_Packet)) × (Network M Clause0_Packet
+    Clause0_Links Clause0_Gateways Clause0_Routes Clause0_Nodes Clause0_Rows
+    Clause0_Lanes Clause0_Order Clause0_Places Clause0_Times))
   := do
-  Network.deliver self self.at
+  Network.deliver MemoryInst self self.at
 
-/-- Trait implementation: [fictionet_network::{impl fictionet_core::Source<fictionet_network::Delivery<P>> for fictionet_network::Network<P>}]
+/-- Trait implementation: [fictionet_network::{impl fictionet_core::Source<fictionet_network::Delivery<Clause0_Packet>> for fictionet_network::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}]
     Source: 'network/src/lib.rs' -/
 @[reducible]
-def Network.Insts.Fictionet_coreSourceDelivery (P : Type _) :
-  fictionet_core.Source (Network P) (Delivery P) := {
-  next := Network.Insts.Fictionet_coreSourceDelivery.next
-  ready := fictionet_core.Source.ready.default (Delivery P)
-  skip := fictionet_core.Source.skip.default (Delivery P)
-  front := fictionet_core.Source.front.default (Delivery P)
-  discard := fictionet_core.Source.discard.default (Delivery P)
-  octets := fictionet_core.Source.octets.default (Delivery P)
+def Network.Insts.Fictionet_coreSourceDelivery {M : Type _} {Clause0_Packet :
+  Type _} {Clause0_Links : Type _} {Clause0_Gateways : Type _} {Clause0_Routes
+  : Type _} {Clause0_Nodes : Type _} {Clause0_Rows : Type _} {Clause0_Lanes :
+  Type _} {Clause0_Order : Type _} {Clause0_Places : Type _} {Clause0_Times :
+  Type _} (MemoryInst : Memory M Clause0_Packet Clause0_Links Clause0_Gateways
+  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
+  Clause0_Places Clause0_Times) : fictionet_core.Source (Network M
+  Clause0_Packet Clause0_Links Clause0_Gateways Clause0_Routes Clause0_Nodes
+  Clause0_Rows Clause0_Lanes Clause0_Order Clause0_Places Clause0_Times)
+  (Delivery Clause0_Packet) := {
+  next := Network.Insts.Fictionet_coreSourceDelivery.next MemoryInst
+  ready := fictionet_core.Source.ready.default (Delivery Clause0_Packet)
+  skip := fictionet_core.Source.skip.default (Delivery Clause0_Packet)
+  front := fictionet_core.Source.front.default (Delivery Clause0_Packet)
+  discard := fictionet_core.Source.discard.default (Delivery Clause0_Packet)
+  octets := fictionet_core.Source.octets.default (Delivery Clause0_Packet)
 }
 
 end fictionet_network

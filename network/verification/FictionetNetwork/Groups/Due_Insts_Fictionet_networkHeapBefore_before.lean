@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetNetwork.Groups.heap_Before
+public import FictionetNetwork.Groups.Due
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,18 +20,24 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_network
-/-- [fictionet_network::heap::{impl fictionet_network::heap::Before for u128}::before]:
-    Source: 'network/src/heap.rs'
+/-- [fictionet_network::{impl fictionet_network::heap::Before for fictionet_network::Due<P>}::before]:
+    Source: 'network/src/lib.rs'
     Visibility: public -/
-def U128.Insts.Fictionet_networkHeapBefore.before
-  (self : Std.U128) (other : Std.U128) : Result Bool := do
-  ok (self < other)
+def Due.Insts.Fictionet_networkHeapBefore.before
+  {P : Type _} (self : Due P) (other : Due P) : Result Bool := do
+  if self.deadline < other.deadline
+  then ok true
+  else
+    if other.deadline < self.deadline
+    then ok false
+    else ok (self.ordinal < other.ordinal)
 
-/-- Trait implementation: [fictionet_network::heap::{impl fictionet_network::heap::Before for u128}]
-    Source: 'network/src/heap.rs' -/
+/-- Trait implementation: [fictionet_network::{impl fictionet_network::heap::Before for fictionet_network::Due<P>}]
+    Source: 'network/src/lib.rs' -/
 @[reducible]
-def U128.Insts.Fictionet_networkHeapBefore : heap.Before Std.U128 := {
-  before := U128.Insts.Fictionet_networkHeapBefore.before
+def Due.Insts.Fictionet_networkHeapBefore (P : Type _) : heap.Before (Due P)
+  := {
+  before := Due.Insts.Fictionet_networkHeapBefore.before
 }
 
 end fictionet_network
