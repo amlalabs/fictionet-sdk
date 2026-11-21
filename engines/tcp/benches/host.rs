@@ -47,8 +47,7 @@ use fictionet_engine_tcp::host::{
     Socket, SocketPair, Tcp, World,
 };
 use fictionet_engine_tcp::{
-    Arrival, Command as Call, IpOutput, Notice, Options, Payload, Route, SackBlock, Segment,
-    piece_of,
+    Arrival, Command as Call, IpOutput, Options, Payload, Route, SackBlock, Segment, piece_of,
 };
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
 use fictionet_proto_tcp::tcp::Header;
@@ -463,13 +462,23 @@ impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
         };
         let mut delivered = 0;
         loop {
+            // The server's application takes the ready text where it lies
+            // (it only counts it) and consumes it.
+            let (first, second) = self.server.readable(&theirs);
+            let ready = first.len() + second.len();
+            if ready > 0 {
+                let call = Call::Consumed(ready as u64);
+                let answer = command(
+                    &mut self.server,
+                    self.now,
+                    Command::Call { pair: theirs, call },
+                );
+                assert!(matches!(answer, Answer::Called { result: Ok(()), .. }));
+                delivered += ready;
+            }
             W::drain(&mut *self.client, &mut self.to_server);
             W::drain(&mut *self.server, &mut self.to_client);
-            while let Some(n) = self.server.read(&theirs) {
-                if let Notice::Data(d) = n {
-                    delivered += d.len();
-                }
-            }
+            while self.server.read(&theirs).is_some() {}
             while self.client.read(&p).is_some() {}
             if self.to_server.is_empty() && self.to_client.is_empty() {
                 return delivered;

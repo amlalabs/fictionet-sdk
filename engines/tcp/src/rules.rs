@@ -25,7 +25,7 @@ use crate::types::{
 /// One effect of a step (`TcpSpec.Effect`), before it is queued.
 pub enum Fx<B, R> {
     Segment(Segment<B>),
-    Notice(Notice<B, R>),
+    Notice(Notice<R>),
     NegativeAdvice,
     PathDiscovery,
     PathAck(u32),
@@ -249,7 +249,7 @@ impl<
     }
 
     #[inline(always)]
-    fn tell(&mut self, notice: Notice<B, R>) {
+    fn tell(&mut self, notice: Notice<R>) {
         self.push_fx(Fx::Notice(notice));
     }
 
@@ -2083,34 +2083,32 @@ impl<
         }
     }
 
-    /// RFC 9293 sections 3.8.6.2.2, 3.8.5 and 3.10.3 (`TcpSpec.deliver`).
-    pub(crate) fn deliver(&mut self) {
+    /// RFC 9293 sections 3.8.6.2.2, 3.8.5 and 3.9.1.3 (`TcpSpec.consume`):
+    /// the taker read the first `count` ready octets where they lie
+    /// (`TcpConnection::readable`) and took them. They leave the receive
+    /// buffer, RCV.USER shrinks by as many, and the receiver SWS rule
+    /// decides whether the right edge moves. The taker is told when urgent
+    /// data lies beyond what it took. RFC 5681 section 4.2: "A TCP receiver
+    /// MUST NOT generate more than one ACK for every incoming segment,
+    /// other than to update the offered window as the receiving
+    /// application consumes new data": the ACK goes out only when the
+    /// window field it carries grows. A count past the ready octets takes
+    /// them all.
+    fn consume(&mut self, count: u64) {
         let ready = self.window.ready();
-        let count = min64(self.tcb.delivery_limit, ready);
-        if count == 0 {
-            if self.tcb.peer_fin & (ready == 0) & !self.tcb.end_sent {
-                self.tcb.end_sent = true;
-                self.tell(Notice::EndOfStream);
-            }
+        let taken = min64(count, ready);
+        if taken == 0 {
             return;
         }
-        let mut buffer = self.services.buffer(count as usize);
-        {
-            let (first, second) = self.window.readable(count);
-            let out = buffer.as_mut();
-            let wrote = crate::send::copy_into(out, 0, first, 0, first.len());
-            let _ = crate::send::copy_into(out, wrote, second, 0, second.len());
-        }
-        self.window.skip(count);
-        let rest = ready - count;
+        self.window.skip(taken);
+        let rest = ready - taken;
         let window = self.receive_window(rest);
-        let old_window = self.tcb.rcv_window;
+        let old_advertised = self.tcb.advertised();
         let fin = if self.tcb.peer_fin { 1 } else { 0 };
         let passed = self.tcb.rcv_next - fin - rest;
         let before = self.tcb.rcv_next - fin - ready;
-        self.tcb.delivered += count;
+        self.tcb.delivered += taken;
         self.tcb.rcv_window = window;
-        self.tell(Notice::Data(Octets::new(buffer)));
         if let Some(up) = self.tcb.rcv_up {
             if self.tcb.report_errors {
                 if passed < up {
@@ -2120,8 +2118,18 @@ impl<
                 }
             }
         }
-        if window > old_window {
+        if self.tcb.advertised() > old_advertised {
             self.emit_acknowledgment();
+        }
+    }
+
+    /// RFC 9293 section 3.10.3 (`TcpSpec.deliver`): once the peer's FIN is
+    /// taken and the taker has consumed every octet before it, the end of
+    /// the stream is told, once.
+    pub(crate) fn deliver(&mut self) {
+        if self.tcb.peer_fin & (self.window.ready() == 0) & !self.tcb.end_sent {
+            self.tcb.end_sent = true;
+            self.tell(Notice::EndOfStream);
         }
     }
 
@@ -2378,6 +2386,10 @@ impl<
             Command::Status => self.status(),
             Command::UrgentStatus => self.urgent_status(),
             Command::Recover => self.recover(),
+            Command::Consumed(count) => {
+                self.consume(count);
+                false
+            }
         }
     }
 

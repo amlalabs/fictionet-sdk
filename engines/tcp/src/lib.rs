@@ -39,9 +39,10 @@
 //! The receive and send buffers come from whoever opens the connection:
 //! an open, a listen and a request bring them, and `Notice::Released` gives
 //! them back when the connection closes. Arriving text is copied into the
-//! receive buffer, and a write into the send buffer, where it stays until
-//! acknowledged; each segment sent copies its text into one buffer the
-//! world's `Services::buffer` gives, and so does each delivery. The held
+//! receive buffer, where the taker reads it in place (`readable`) until it
+//! says how much it took (`Command::Consumed`). A write is copied into the
+//! send buffer, where it stays until acknowledged; each segment sent
+//! copies its text into one buffer the world's `Services::buffer` gives. The held
 //! bitmap and the SACK scoreboard are the connection's own, given once
 //! when it is made. Every queue has a fixed size chosen by the caller;
 //! nothing is allocated.
@@ -103,7 +104,6 @@ pub struct Config {
     pub challenge_limit: u64,
     pub challenge_interval: u64,
     pub offered_scale: u8,
-    pub delivery_limit: u64,
     pub local_mss: u64,
     pub mms_r: u64,
     pub byte_counting: bool,
@@ -156,7 +156,6 @@ impl Default for Config {
             challenge_limit: 10,
             challenge_interval: 5000,
             offered_scale: 7,
-            delivery_limit: 16384,
             local_mss: 1460,
             mms_r: 1480,
             byte_counting: false,
@@ -217,7 +216,7 @@ pub struct TcpConnection<
     window: Window<R, V>,
     peer: Scoreboard<V>,
     ip: Queue<IpOutput<B>, IPQ>,
-    user: Queue<Notice<B, R>, USERQ>,
+    user: Queue<Notice<R>, USERQ>,
     fx: [Option<Fx<B, R>>; FX],
     fx_len: usize,
     deferred: [Option<Segment<B>>; DEFER],
@@ -304,7 +303,7 @@ fn valid_settings(c: &Config) -> bool {
     if (c.offered_scale > 14) | (c.diffserv >= 64) {
         return false;
     }
-    if (c.timer_slack >= 500) | (c.delivery_limit == 0) {
+    if c.timer_slack >= 500 {
         return false;
     }
     if (c.keep_idle == 0) | (c.keep_interval == 0) | (c.keep_limit < 2) {
@@ -450,7 +449,6 @@ fn initial_tcb(c: &Config, rtt_config: TcpConfig) -> Tcb {
         challenge_interval: c.challenge_interval,
         send_capacity: 0,
         receive_capacity: 0,
-        delivery_limit: c.delivery_limit,
         local_mss: c.local_mss,
         mms_r: c.mms_r,
         send_fraction: c.send_fraction,
@@ -622,12 +620,20 @@ impl<
         self.tcb.snd_next - self.tcb.snd_una
     }
 
-    /// Octets received in order and not yet delivered.
+    /// Octets received in order and not yet consumed.
     pub fn ready(&self) -> u64 {
         self.window.ready()
     }
 
-    /// Octets delivered to the application so far.
+    /// RFC 9293 section 3.9.1.3: the ready octets, in order, where they
+    /// lie in the receive buffer: the part up to the buffer's end, then the
+    /// part from its start. The taker says how many it took with
+    /// `Command::Consumed`.
+    pub fn readable(&self) -> (&[u8], &[u8]) {
+        self.window.readable(self.window.ready())
+    }
+
+    /// Octets the application consumed so far.
     pub fn delivered(&self) -> u64 {
         self.tcb.delivered
     }
@@ -889,11 +895,10 @@ impl<
         count
     }
 
-    /// RFC 9293 sections 3.10.3 and 3.10.7.4 (`TcpSpec.Deliverable`).
+    /// RFC 9293 section 3.10.3 (`TcpSpec.Deliverable`): the end of the
+    /// stream is due.
     fn deliverable(&self) -> bool {
-        let ready = self.window.ready();
-        ((ready > 0) & (self.tcb.delivery_limit > 0))
-            | (self.tcb.peer_fin & (ready == 0) & !self.tcb.end_sent)
+        self.tcb.peer_fin & (self.window.ready() == 0) & !self.tcb.end_sent
     }
 
     /// Ends a pending batch, then sends what may be sent and delivers what
@@ -1051,9 +1056,9 @@ impl<
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> Source<Up<Notice<B, R>>> for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
+> Source<Up<Notice<R>>> for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
 {
-    fn next(&mut self) -> Option<Up<Notice<B, R>>> {
+    fn next(&mut self) -> Option<Up<Notice<R>>> {
         match self.user.pop() {
             Some(notice) => Some(Up(notice)),
             None => None,
@@ -1090,7 +1095,7 @@ impl<
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> Holds<Up<Notice<B, R>>> for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
+> Holds<Up<Notice<R>>> for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
 {
     fn holds(&self) -> bool {
         !self.user.is_empty()

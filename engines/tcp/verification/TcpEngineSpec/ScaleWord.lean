@@ -238,10 +238,15 @@ theorem abort_scaleWord (t : Tcb) (h : t.ScaleWord) :
   unfold abort
   split <;> first | exact h | exact reject_scaleWord t
 
+theorem consume_scaleWord (t : Tcb) (count : Nat) (h : t.ScaleWord) :
+    (consume t count).1.ScaleWord := by
+  unfold consume
+  dsimp only
+  repeat' (first | exact h | split)
+
 theorem deliver_scaleWord (t : Tcb) (h : t.ScaleWord) :
     (deliver t).1.ScaleWord := by
   unfold deliver
-  dsimp only
   repeat' (first | exact h | split)
 
 theorem zeroWindowProbe_scaleWord (t : Tcb) (h : t.ScaleWord) :
@@ -336,6 +341,7 @@ theorem stepCore_scaleWord (t : Tcb) (c : Choice) (e : Event) (h : t.ScaleWord) 
       | with_reducible apply receiveSegment_scaleWord
       | with_reducible apply sendFin_scaleWord
       | with_reducible apply abort_scaleWord
+      | with_reducible apply consume_scaleWord
       | with_reducible apply deliver_scaleWord
       | with_reducible apply dispatch_scaleWord
       | with_reducible apply poll_scaleWord

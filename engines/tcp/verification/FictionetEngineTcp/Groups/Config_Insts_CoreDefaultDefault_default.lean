@@ -34,7 +34,6 @@ def Config.Insts.CoreDefaultDefault.default : Result Config := do
       challenge_limit := 10#u64,
       challenge_interval := 5000#u64,
       offered_scale := 7#u8,
-      delivery_limit := 16384#u64,
       local_mss := 1460#u64,
       mms_r := 1480#u64,
       byte_counting := false,

@@ -53,6 +53,7 @@ inductive types.Command (B : Type _) (R : Type _) where
 | Status : types.Command B R
 | UrgentStatus : types.Command B R
 | Recover : types.Command B R
+| Consumed : Std.U64 → types.Command B R
 
 /-- [fictionet_engine_tcp::host::Command]
     Source: 'engines/tcp/src/host/mod.rs'

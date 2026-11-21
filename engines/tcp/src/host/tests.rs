@@ -215,7 +215,7 @@ fn sent(h: &mut Host) -> Vec<Sent> {
 }
 
 /// Everything the connection on `pair` has for its application, in order.
-fn read_all(h: &mut Host, pair: &SocketPair) -> Vec<Notice<Buf, Bytes>> {
+fn read_all(h: &mut Host, pair: &SocketPair) -> Vec<Notice<Bytes>> {
     let mut out = Vec::new();
     while let Some(n) = h.read(pair) {
         out.push(n);
@@ -223,13 +223,18 @@ fn read_all(h: &mut Host, pair: &SocketPair) -> Vec<Notice<Buf, Bytes>> {
     out
 }
 
-/// The text the connection on `pair` delivered.
-fn data(h: &mut Host, pair: &SocketPair) -> Vec<u8> {
-    let mut out = Vec::new();
-    for n in read_all(h, pair) {
-        if let Notice::Data(d) = n {
-            out.extend_from_slice(d.bytes());
-        }
+/// The text ready on the connection on `pair`, read where it lies and
+/// consumed at `now`, after its notices are read.
+fn data(h: &mut Host, now: u64, pair: &SocketPair) -> Vec<u8> {
+    let _ = read_all(h, pair);
+    let (first, second) = h.readable(pair);
+    let mut out = first.to_vec();
+    out.extend_from_slice(second);
+    if !out.is_empty() {
+        assert_eq!(
+            call(h, now, *pair, Call::Consumed(out.len() as u64)),
+            Ok(())
+        );
     }
     out
 }
@@ -345,7 +350,7 @@ fn many_connections_carry_their_own_bytes() {
         exchange(&mut a, &mut b, 1);
         for (i, p) in pairs.iter().enumerate() {
             let text = std::format!("connection {i} says hello");
-            assert_eq!(data(&mut b, &mirror(p)), text.as_bytes());
+            assert_eq!(data(&mut b, 1, &mirror(p)), text.as_bytes());
         }
     });
 }
@@ -862,23 +867,31 @@ fn a_call_without_room_stays_with_the_host_until_taken() {
         exchange(&mut a, &mut b, 0);
         let theirs = mirror(&pair);
         let _ = read_all(&mut b, &theirs);
-        // The client writes until the server's application, which reads
-        // nothing, has a full queue of notices.
-        for now in 1..40u64 {
-            assert_eq!(
-                call(
-                    &mut a,
-                    now,
-                    pair,
-                    Call::Write {
-                        data: octets(&[7; 10]),
-                        urgent: false,
-                    }
-                ),
-                Ok(())
-            );
-            exchange(&mut a, &mut b, now);
+        // The server's application asks for its status, reading none of
+        // the answers, until a call finds its queue of notices full: that
+        // call is held, not answered.
+        let mut held = false;
+        for now in 1..200u64 {
+            let mut one = One(Some(Command::Call {
+                pair: theirs,
+                call: Call::Status,
+            }));
+            let _ = SM::<Command<Buf, Bytes>>::step(&mut *b, Time(now), &mut one);
+            assert!(one.0.is_none(), "the host took the command");
+            if Source::<Answer>::next(&mut *b).is_none() {
+                held = true;
+                break;
+            }
         }
+        assert!(held, "the queue of notices filled");
+        // Reading one notice makes room for the held call alone.
+        assert!(b.read(&theirs).is_some());
+        let mut none: One<Command<Buf, Bytes>> = One(None);
+        let _ = SM::<Command<Buf, Bytes>>::step(&mut *b, Time(49), &mut none);
+        assert!(matches!(
+            Source::<Answer>::next(&mut *b),
+            Some(Answer::Called { result: Ok(()), .. })
+        ));
         let mut one = One(Some(Command::Call {
             pair: theirs,
             call: Call::Write {
@@ -901,7 +914,7 @@ fn a_call_without_room_stays_with_the_host_until_taken() {
             Some(Answer::Called { result: Ok(()), .. })
         ));
         exchange(&mut a, &mut b, 52);
-        assert!(data(&mut a, &pair).ends_with(b"kept"));
+        assert!(data(&mut a, 52, &pair).ends_with(b"kept"));
     });
 }
 
@@ -1538,7 +1551,7 @@ fn reading_in_place_hands_off_what_a_pull_does() {
                     from_b.into_iter().filter_map(arriving).collect(),
                 );
             }
-            let texts: Vec<Vec<u8>> = pairs.iter().map(|p| data(&mut b, &mirror(p))).collect();
+            let texts: Vec<Vec<u8>> = pairs.iter().map(|p| data(&mut b, 40, &mirror(p))).collect();
             (log, texts)
         };
         let (moved, moved_texts) = script(pulled);

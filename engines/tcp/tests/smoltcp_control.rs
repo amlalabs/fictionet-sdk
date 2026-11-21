@@ -1237,17 +1237,7 @@ fn fin_delivery(mut h: Host, ack: u32, state: State) {
     };
     packet(&mut h, flags::ACK, local_next, PEER + 5);
     assert_eq!(h.read(), b"abc");
-    let data = h
-        .notices
-        .iter()
-        .position(|n| matches!(n, Notice::Data(_)))
-        .expect("data delivered");
-    let end = h
-        .notices
-        .iter()
-        .position(|n| matches!(n, Notice::EndOfStream))
-        .expect("end delivered");
-    assert!(data < end, "FIN follows all preceding text");
+    assert_eq!(h.end_after, Some(3), "FIN follows all preceding text");
 }
 
 /// smoltcp `test_rx_close_fin`; RFC 9293 sections 3.6 and 3.10.7.4.
