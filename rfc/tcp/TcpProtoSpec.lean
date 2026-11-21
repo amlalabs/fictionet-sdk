@@ -2973,8 +2973,21 @@ def Rx.taken (r : Rx) : Bool := r.d.verdict == .accept && r.d.action == .process
         enter the CLOSED state, and return.
 -/
 
-/-- Why this side deleted the connection (RFC 9293 §3.10.5, §3.10.7.4,
-§3.10.8). -/
+/- RFC 9293 §3.10.4, CLOSE Call, verbatim:
+
+   LISTEN STATE
+
+   *  Any outstanding RECEIVEs are returned with "error: closing"
+      responses.  Delete TCB, enter CLOSED state, and return.
+
+   SYN-SENT STATE
+
+   *  Delete the TCB and return "error: closing" responses to any queued
+      SENDs, or RECEIVEs.
+-/
+
+/-- Why this side deleted the connection (RFC 9293 §3.10.4, §3.10.5,
+§3.10.7.4, §3.10.8). -/
 inductive CloseCause where
   /-- The user's ABORT (§3.10.5), or the stack resetting the connection
   itself (MUST-7, SHLD-3), in the manner of ABORT. -/
@@ -2986,6 +2999,9 @@ inductive CloseCause where
   | finished
   /-- The time-wait timeout (§3.10.8, MUST-13). -/
   | timeWaitDone
+  /-- The user's CLOSE in LISTEN ("Delete TCB, enter CLOSED state, and
+  return") or SYN-SENT ("Delete the TCB") (§3.10.4). -/
+  | userClose
 deriving DecidableEq, Repr
 
 /-- One entry of the log. -/
@@ -5748,7 +5764,19 @@ def rstEchoAccepted (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) :
   4.2), so out of the window too its ACK is a challenge ACK, which the
   throttle of section 7 may withhold (`ChallengeOk`).
   In TIME-WAIT a new <SYN> may reopen the
-  connection (MAY-2).
+  connection (MAY-2). A <SYN> with a Timestamps option in TIME-WAIT may
+  instead be handled by RFC 6191's algorithm, whatever PAWS and the
+  acceptability test say of it: RFC 9293 §3.10.7.4 "When the improved
+  algorithm is implemented, the logic above is not applicable for incoming
+  SYN segments with Timestamp Options, received on a connection in the
+  TIME-WAIT state", and RFC 6191 §2 either honors it ("creating a
+  connection in the SYN-RECEIVED state") or says "Otherwise, silently drop
+  the incoming SYN segment, thus leaving the previous incarnation of the
+  connection in the TIME-WAIT state"; its §3 names the PAWS case: when the
+  SYN's timestamp "is smaller than the last timestamp seen on the previous
+  incarnation of the connection, the heuristics fail, and the result is no
+  worse than the current state of affairs.  That is, the SYN segment is
+  ignored". Which of the two RFC 6191 decides is `TimeWaitReuseOk`.
 
 An RST rejected by the optional TSecr acceptance policy is silently dropped
 (RFC 7323 §5.2), before the ordinary reset rules.
@@ -5774,7 +5802,8 @@ def ActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :
       else x.d.action = .dropSilent
     | .synReceived | .synchronized =>
       (timeWait a p = true ∧ s.isInitialSyn = true ∧ f.rst = false ∧
-        x.d.verdict ≠ .rejectSendAck ∧ x.d.verdict ≠ .dropMissingTs ∧ x.d.action = .reopen) ∨
+        ((x.d.verdict ≠ .rejectSendAck ∧ x.d.verdict ≠ .dropMissingTs ∧ x.d.action = .reopen) ∨
+         (s.tsValues ≠ [] ∧ (x.d.action = .reopen ∨ x.d.action = .dropSilent)))) ∨
       (if x.d.verdict = .rejectSendAck then x.d.action = .replyAck
        else if x.d.verdict = .dropMissingTs then x.d.action = .dropSilent
        else if f.rst = true ∧ cfg.rfc5961Rst = true then SyncedActionOk cfg a p x x.d.action
@@ -6679,12 +6708,16 @@ def SendOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x 
 * LAST-ACK: once this side's FIN is acknowledged.
 * TIME-WAIT: "When a connection is closed actively, it MUST linger in the
   TIME-WAIT state for a time 2xMSL" (MUST-13), from the last start of the
-  timer. -/
+  timer.
+* The user's CLOSE: in LISTEN or SYN-SENT (§3.10.4), the phases before
+  this side processed any segment (`phase` `.start` or `.synSent`); the
+  endpoint log ties it to the CLOSE call (`CloseCallOk`). -/
 def CloseOk (a : Agreed) (p : List Event) (t : Nat) : CloseCause → Prop
   | .abort => abortMayRst a p = true → pendingAbort a p = true
   | .timeout => timeWait a p = false
   | .finished => lastAck a p = true ∧ ourFinAcked a p = true
   | .timeWaitDone => timeWait a p = true ∧ twAnchor a p + 2 * mslMs ≤ t
+  | .userClose => phase a p = .start ∨ phase a p = .synSent
 
 /- RFC 9293 §3.10.7.4, verbatim:
 
