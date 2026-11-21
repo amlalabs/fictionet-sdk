@@ -11,8 +11,8 @@ public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
+public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.rules_TcpConnection_syn_awaited
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit_acknowledgment

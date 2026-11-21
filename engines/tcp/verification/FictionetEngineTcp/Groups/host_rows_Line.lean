@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.queue_Ring
+public import FictionetInterfaceDatagrams.Groups.Query
 public import FictionetInterfaceDatagrams.Groups.Reply
 public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetInterfaceDatagrams.Groups.Specific
@@ -15,6 +16,7 @@ public import FictionetEngineTcp.Groups.types_Status
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.types_Dscp
 public import FictionetEngineTcp.Groups.types_SendParams
+public import FictionetEngineTcp.Groups.host_Asker
 public import FictionetEngineTcp.Groups.host_HostConfig
 public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.host_upper_Fact
@@ -44,6 +46,7 @@ namespace fictionet_engine_tcp
 inductive host.rows.Line where
 | Sending : host.rows.Line
 | Telling : host.rows.Line
+| Asking : host.rows.Line
 
 /-- [fictionet_engine_tcp::host::rows::Fifo]
     Source: 'engines/tcp/src/host/rows.rs'
@@ -56,13 +59,12 @@ structure host.rows.Fifo (H : Type _) where
 /-- [fictionet_engine_tcp::host::Tcp]
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
-structure host.Tcp (P : Type _) (M : Type _) (Clause0_Handle : Type _)
-  (Clause0_Rows : Type _) (Clause0_Buckets : Type _) (Clause0_Spare : Type _)
+structure host.Tcp (M : Type _) (Clause0_Handle : Type _) (Clause0_Rows :
+  Type _) (Clause0_Buckets : Type _) (Clause0_Spare : Type _)
   (Clause0_Clause0_Packet : Type _) (Clause0_Clause0_Packets : Type _)
   (Clause0_Clause0_Buffer : Type _) (Clause0_Clause0_Bitmap : Type _)
   (Clause0_Clause0_Sent : Type _) (Clause0_Clause0_Ip : Type _)
   (Clause0_Clause0_User : Type _) (Clause0_Clause0_Deferred : Type _) where
-  ip : P
   config : host.HostConfig
   packets : Clause0_Clause0_Packets
   settings : Config
@@ -75,6 +77,11 @@ structure host.Tcp (P : Type _) (M : Type _) (Clause0_Handle : Type _)
   timers : host.timers.Wheel Clause0_Handle
   sending : host.rows.Fifo Clause0_Handle
   telling : host.rows.Fifo Clause0_Handle
+  asking : host.rows.Fifo Clause0_Handle
+  asked : Option (host.Asker Clause0_Handle)
+  opening : Option Clause0_Handle
+  question : Option (fictionet_interface_datagrams.Query
+    fictionet_core.addresses.Address)
   all : host.rows.All Clause0_Handle
   isn_key : Array Std.U8 32#usize
   port_key : Array Std.U8 32#usize

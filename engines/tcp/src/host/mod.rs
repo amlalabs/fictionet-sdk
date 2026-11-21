@@ -17,14 +17,19 @@
 //! IP's calls that pass through TCP are a separate input (`Query`), and
 //! a loss of the host's memory a call of its own (`Tcp::recover`).
 //!
-//! Below are the records of the datagrams interface, as the connections
-//! have them (`crate::IpUp`, `crate::IpRequest`): a segment goes to the
-//! connection on its socket pair, else to a
-//! record in LISTEN that takes it, else it is processed in CLOSED and
-//! answered with a reset (RFC 9293 section 3.10.7). A record in LISTEN
-//! becomes the connection a SYN makes of it (section 3.10.7.2: "the
-//! unspecified fields should be filled in now"); listening again is a new
-//! passive OPEN. Nothing here costs more as the number of connections
+//! Below are the records of the datagrams interface, as IP has them
+//! (`crate::IpUp`, `crate::IpRequest`): a segment goes to the connection
+//! on its socket pair, else to a record in LISTEN that takes it, else it
+//! is processed in CLOSED and answered with a reset (RFC 9293 section
+//! 3.10.7). A record in LISTEN becomes the connection a SYN makes of it
+//! (section 3.10.7.2: "the unspecified fields should be filled in now");
+//! listening again is a new passive OPEN. What TCP knows of IP it learns
+//! from IP: the facts of each datagram ride on it (`Datagram`), and the
+//! sizes of a connection's pair, and the local address of an active OPEN
+//! that names none, are IP's answers to `GET_MAXSIZES` and `GET_SRCADDR`
+//! (RFC 1122 section 3.4), asked one at a time when a SYN reaches a record
+//! in LISTEN and at an active OPEN (`ask`, `answered`); the SYN waits for
+//! them. Nothing here costs more as the number of connections
 //! grows: finding a record is a keyed hash (`index`); deadlines come from a
 //! timer table (`timers`); the records with something for IP or for the
 //! application wait in lists threaded through them (`rows::Fifo`), so a
@@ -38,7 +43,6 @@ pub mod rows;
 pub mod timers;
 pub mod upper;
 
-pub use fictionet_core::endpoints::Ip;
 use fictionet_core::endpoints::{PortRange, Suitable, isn_hash, port_hash, select_port};
 use fictionet_core::pool::Pool;
 use fictionet_core::{
@@ -362,6 +366,21 @@ enum Reaches<H> {
     Closed,
 }
 
+/// Who a `GET_SRCADDR` or `GET_MAXSIZES` handed to IP is for (RFC 1122
+/// section 3.4), so IP's answer reaches it.
+#[derive(Clone, Copy)]
+enum Asker<H> {
+    /// The record whose pair's sizes were asked.
+    Row(H),
+    /// The record waiting for a local address (`Tcp::opening`).
+    Open,
+    /// An application's question (`Tcp::question`).
+    User,
+    /// One the host forgot when it lost its memory (`Tcp::recover`): the
+    /// answer is dropped.
+    Gone,
+}
+
 /// How `Tcp::read_after` reads what a record owes the application.
 #[derive(Clone, Copy)]
 enum Look {
@@ -444,10 +463,8 @@ pub struct Arenas<M: Memory> {
 }
 
 /// The TCP host on the memory `M`: its records in the pool of rows, each
-/// holding one connection, found through the buckets; `P` is IP's view of
-/// the host.
-pub struct Tcp<P, M: Memory> {
-    ip: P,
+/// holding one connection, found through the buckets.
+pub struct Tcp<M: Memory> {
     config: HostConfig,
     /// The host's own packets (`Arenas::packets`).
     packets: M::Packets,
@@ -464,6 +481,20 @@ pub struct Tcp<P, M: Memory> {
     sending: Fifo<M::Handle>,
     /// Records with events for the application, each once, in turn.
     telling: Fifo<M::Handle>,
+    /// Records that wait for IP's sizes of their pair (`GET_MAXSIZES`),
+    /// each once, in turn.
+    asking: Fifo<M::Handle>,
+    /// Who the one `GET_SRCADDR` or `GET_MAXSIZES` handed to IP and not
+    /// yet answered is for. IP answers its queries in order, one answer
+    /// for each, so one at a time is asked and the answer goes to it.
+    asked: Option<Asker<M::Handle>>,
+    /// The record whose active OPEN named no local address, waiting for
+    /// IP's `GET_SRCADDR` (RFC 9293 section 3.9.1.1, MUST-44). No command
+    /// is taken while it waits.
+    opening: Option<M::Handle>,
+    /// An application's `GET_SRCADDR` or `GET_MAXSIZES`, waiting to be
+    /// asked of IP.
+    question: Option<Query>,
     /// Every record.
     all: All<M::Handle>,
     isn_key: [u8; 32],
@@ -689,14 +720,39 @@ fn status_of<M: crate::Memory, H>(row: &Row<TcpConnection<M>, H>) -> Option<Stat
     Some(row.engine.status_info())
 }
 
+/// The pair of the record `row`, when it is keyed on one.
+fn pair_key<C, H>(row: &Row<C, H>) -> Option<SocketPair> {
+    let key = row.key;
+    match key {
+        Key::Pair(pair) => Some(pair),
+        Key::Listen(_) => None,
+    }
+}
+
+/// The pair of the record `row`, when its connection waits for IP's
+/// answer to a query about it (`TcpConnection::needs_sizes`).
+fn waiting_pair<M: crate::Memory, H>(row: &Row<TcpConnection<M>, H>) -> Option<SocketPair> {
+    if !row.engine.needs_sizes() {
+        return None;
+    }
+    pair_key(row)
+}
+
 /// RFC 9293 section 3.10.7.4: what a connection with `key`, made by a
-/// passive OPEN on `origin`, listens on again once it is back in LISTEN.
-const fn relisten_on(key: &Key, origin: &Option<Listening>, state: State) -> Option<Listening> {
+/// passive OPEN on `origin`, listens on again once it is back in LISTEN;
+/// nothing while it holds the SYN that made it (`parked`), which it takes
+/// once IP's sizes for its pair come.
+const fn relisten_on(
+    key: &Key,
+    origin: &Option<Listening>,
+    state: State,
+    parked: bool,
+) -> Option<Listening> {
     let connection = match key {
         Key::Pair(_) => true,
         Key::Listen(_) => false,
     };
-    if connection & matches!(state, State::Listen) {
+    if connection & matches!(state, State::Listen) & !parked {
         *origin
     } else {
         None
@@ -748,7 +804,7 @@ pub struct Outbound {
     remote: Socket,
 }
 
-impl<P: Ip, M: Memory> Tcp<P, M> {
+impl<M: Memory> Tcp<M> {
     /// A host with no records, on the caller's memory, its secret keys
     /// drawn from `entropy` (RFC 6528 section 3, RFC 6056 section 3.3.3),
     /// or `None` when the settings are not valid: the ephemeral range must
@@ -758,7 +814,6 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
     /// Nothing is drawn from `entropy` unless all of it can be.
     pub fn new(
         config: HostConfig,
-        ip: P,
         settings: crate::Config,
         memory: Arenas<M>,
         entropy: &mut Stream,
@@ -789,7 +844,6 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
         };
         let next_ephemeral = entropy.random_u32();
         Some(Self {
-            ip,
             config,
             settings,
             rows: memory.rows,
@@ -799,6 +853,10 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
             timers: Wheel::new(),
             sending: Fifo::new(Line::Sending),
             telling: Fifo::new(Line::Telling),
+            asking: Fifo::new(Line::Asking),
+            asked: None,
+            opening: None,
+            question: None,
             all: All::new(),
             isn_key,
             port_key,
@@ -825,14 +883,6 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
             self.now = now.0;
         }
         Time(self.now)
-    }
-
-    /// The host's IP view, replaced when IP's addresses, routes or path
-    /// MTUs change. Connections made after it are configured from it
-    /// (`TcpSpec.Host.configured`); connections already made learn of a
-    /// change through their own inputs.
-    pub fn set_ip(&mut self, ip: P) {
-        self.ip = ip;
     }
 
     /// How many discards were counted under `reason`, modulo 2^64.
@@ -928,17 +978,27 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
         }
     }
 
-    /// The path facts for a pair.
-    fn path(&self, pair: &SocketPair) -> Path {
-        let (receive, send) = self
-            .ip
-            .max_sizes(&pair.local.address, &pair.remote.address, 0);
+    /// The path facts for a pair from IP's `GET_MAXSIZES` answer `MMS_R`
+    /// and `MMS_S` (RFC 1122 section 3.4): the path MTU is `MMS_S` with the
+    /// IP header (RFC 1122 section 3.3.3).
+    const fn path(pair: &SocketPair, receive: usize, send: usize) -> Path {
         let ipv6 = !pair.local.address.is_v4();
         let header: u64 = if ipv6 { 40 } else { 20 };
         Path {
             ipv6,
             mms_r: receive as u64,
             path_mtu: (send as u64).saturating_add(header),
+        }
+    }
+
+    /// The path facts a connection on `pair` starts with, before IP's
+    /// sizes for it come: its family, and the host's settings' `MMS_R` and
+    /// path MTU.
+    const fn configured(&self, pair: &SocketPair) -> Path {
+        Path {
+            ipv6: !pair.local.address.is_v4(),
+            mms_r: self.settings.mms_r,
+            path_mtu: self.settings.path_mtu,
         }
     }
 
@@ -995,7 +1055,7 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
             match self.rows.get_mut(&id) {
                 Some(row) => {
                     let state = row.engine.state();
-                    let relisten = relisten_on(&row.key, &row.origin, state);
+                    let relisten = relisten_on(&row.key, &row.origin, state, row.engine.parked());
                     let wake = deadline(row.engine.wake());
                     // The deadline the table holds is already this one: the
                     // usual case, after a step that moved no timer.
@@ -1007,7 +1067,7 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
                     };
                     (
                         state,
-                        Holds::<Down<crate::Request<M>>>::holds(&row.engine),
+                        Holds::<Down<crate::Request<M>>>::holds(&row.engine) | row.asking,
                         Holds::<Up<crate::Event<M>>>::holds(&row.engine) | owed,
                         wake,
                         row.retired,
@@ -1317,6 +1377,12 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
             *out = Some(advice);
             return;
         }
+        if self.asked.is_none() {
+            if let Some(query) = self.ask() {
+                *out = Some(datagrams::Request::Query(query));
+                return;
+            }
+        }
         let report_first = self.report_turn | self.sending.is_empty();
         if report_first & self.report.is_some() {
             return self.hand_report(out);
@@ -1430,7 +1496,7 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
     /// record the connection on the segment's pair, its unspecified fields
     /// filled in from the segment and its path's facts from the pair's
     /// path, and the record processes it; anything else is dropped.
-    fn listening(&mut self, now: Time, id: M::Handle, d: Datagram<M>, decoded: &Decoded) {
+    fn listening(&mut self, id: M::Handle, d: Datagram<M>, decoded: &Decoded) {
         let bits = decoded.fields.flags;
         if bits & flags::RST != 0 {
             return self.drop(DropReason::Ignored);
@@ -1442,21 +1508,15 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
             return self.drop(DropReason::Ignored);
         }
         let pair = pair_of::<M>(&d, decoded);
-        let path = self.path(&pair);
-        let offset = self.iss_offset(&pair);
-        let taken = match self.rows.get_mut(&id) {
-            Some(row) => match on_path(&self.settings, &path) {
-                Some(mut config) => {
-                    config.iss_offset = offset;
-                    row.engine.take_path(&config)
-                }
-                None => false,
-            },
+        let parked = match self.rows.get_mut(&id) {
+            Some(row) => row.engine.park(d),
             None => false,
         };
-        if !taken {
-            return self.drop(DropReason::Refused);
+        if !parked {
+            return self.drop(DropReason::Full);
         }
+        // The record is the connection on the SYN's pair from now on; it
+        // takes the SYN once IP's sizes for the pair have come (`sized`).
         self.index.unlink(&mut self.rows, id);
         if let Some(row) = self.rows.get_mut(&id) {
             if let Key::Listen(l) = row.key {
@@ -1465,7 +1525,71 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
             row.key = Key::Pair(pair);
         }
         self.index.link(&mut self.rows, id);
-        self.segment_to(id, now, d, decoded);
+        self.asking.push(&mut self.rows, id);
+    }
+
+    /// IP's sizes for the pair of the record `id` (`GET_MAXSIZES`'s `MMS_R`
+    /// and `MMS_S`, RFC 1122 section 3.4), which it waited for: a record
+    /// that a SYN reached in LISTEN takes the path's facts (RFC 9293 section
+    /// 3.10.7.2, `TcpSpec.Host.configured`) and the SYN, or drops it and
+    /// listens again when the settings are refused on the path; an active
+    /// OPEN's connection takes them and sends its SYN.
+    fn sized(&mut self, now: Time, id: M::Handle, receive: usize, send: usize) {
+        let Some(pair) = self.keyed_on(&id) else {
+            return;
+        };
+        let path = Self::path(&pair, receive, send);
+        let offset = self.iss_offset(&pair);
+        let config = match on_path(&self.settings, &path) {
+            Some(mut config) => {
+                config.iss_offset = offset;
+                Some(config)
+            }
+            None => None,
+        };
+        let syn = match self.rows.get_mut(&id) {
+            Some(row) => row.engine.unpark(),
+            None => None,
+        };
+        match syn {
+            Some(d) => self.take_parked(now, id, d, config),
+            None => {
+                if let Some(row) = self.rows.get_mut(&id) {
+                    row.engine.sized(now, config, pair.local);
+                }
+                self.after(id);
+            }
+        }
+    }
+
+    /// The SYN `d` that reached the record `id` in LISTEN, taken on the
+    /// path's settings `config`, or dropped when they are refused.
+    fn take_parked(
+        &mut self,
+        now: Time,
+        id: M::Handle,
+        d: Datagram<M>,
+        config: Option<crate::Config>,
+    ) {
+        let taken = match (self.rows.get_mut(&id), config) {
+            (Some(row), Some(config)) => row.engine.take_path(&config),
+            _ => false,
+        };
+        let decoded = if taken {
+            match wire::decode(&d.source(), &d.destination(), d.bytes()) {
+                Ok(decoded) => Some(decoded),
+                Err(_) => None,
+            }
+        } else {
+            None
+        };
+        match decoded {
+            Some(decoded) => self.segment_to(id, now, d, &decoded),
+            None => {
+                self.drop(DropReason::Refused);
+                self.after(id);
+            }
+        }
     }
 
     /// Steps the record `id` with a segment from IP. Its MPTCP options, if
@@ -1493,6 +1617,32 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
         }
         if let Some(options) = options {
             self.hold_fact(id, options);
+        }
+    }
+
+    /// The pair the record `id` is keyed on, when it is a connection's.
+    fn keyed_on(&self, id: &M::Handle) -> Option<SocketPair> {
+        match self.rows.get(id) {
+            Some(row) => pair_key(row),
+            None => None,
+        }
+    }
+
+    /// The pair of the record `id`, when its connection waits for IP's
+    /// answer to a query about it.
+    fn waiting_on(&self, id: &M::Handle) -> Option<SocketPair> {
+        match self.rows.get(id) {
+            Some(row) => waiting_pair(row),
+            None => None,
+        }
+    }
+
+    /// Whether the record `id` holds the SYN that reached it in LISTEN,
+    /// waiting for IP's sizes of its pair.
+    fn parked(&self, id: &M::Handle) -> bool {
+        match self.rows.get(id) {
+            Some(row) => row.engine.parked(),
+            None => false,
         }
     }
 
@@ -1568,7 +1718,9 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
         if self.quiet(now) {
             return;
         }
-        if !self.ip.is_local(&d.destination()) {
+        // IP's facts say whether the destination is one of the host's
+        // unicast addresses (`Datagram::to_host`).
+        if !d.to_host() {
             return self.drop(DropReason::NotLocal);
         }
         // The octets are read in place: a segment that does not decode is
@@ -1584,9 +1736,14 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
         match self.route(&pair_of::<M>(&d, &decoded)) {
             Reaches::Tcb(id) => {
                 self.located = Some(id);
+                // A record that holds the SYN that made it takes nothing
+                // else before it: to TCP the segment is lost on the way.
+                if self.parked(&id) {
+                    return self.drop(DropReason::Full);
+                }
                 self.segment_to(id, now, d, &decoded);
             }
-            Reaches::Listen(id) => self.listening(now, id, d, &decoded),
+            Reaches::Listen(id) => self.listening(id, d, &decoded),
             Reaches::Closed => self.closed(d, &decoded),
         }
     }
@@ -1702,10 +1859,10 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
         }
     }
 
-    /// What IP hands up: a segment, an ICMP error, or a path's new MTU.
-    /// The host makes no calls of IP's below (it asks its view of IP,
-    /// `Ip`), so the results and answers of such calls, a probe IP asks
-    /// for, and a refused setting have nothing to reach.
+    /// What IP hands up: a segment, an ICMP error, a path's new MTU, or
+    /// the answer to a query (`answered`). The host asks for no probe and
+    /// makes no setting, and reads nothing of a SEND's result, so those
+    /// have nothing to reach.
     #[inline(always)]
     fn ip_input(&mut self, now: Time, input: IpUp<M>) {
         match input {
@@ -1715,8 +1872,8 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
                 Upward::None => {}
             },
             datagrams::Up::PathMtu { notice, .. } => self.path_mtu(now, notice),
+            datagrams::Up::Answer { reply, .. } => self.answered(now, reply),
             datagrams::Up::Done { .. }
-            | datagrams::Up::Answer { .. }
             | datagrams::Up::ProbeDue { .. }
             | datagrams::Up::RefusedSetting { .. } => {}
         }
@@ -1744,6 +1901,12 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
         self.timers.clear();
         self.sending.clear();
         self.telling.clear();
+        self.asking.clear();
+        // An answer IP still owes is for no one now.
+        if self.asked.is_some() {
+            self.asked = Some(Asker::Gone);
+        }
+        self.opening = None;
         self.report = None;
         self.pending = None;
         self.parked = None;
@@ -1767,11 +1930,11 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
             Some(OpenError::NoPort)
         } else {
             match listening.address {
-                Some(a) => {
-                    if self.ip.is_local(&a) {
-                        None
-                    } else {
+                Some(_) => {
+                    if endpoint.local_foreign {
                         Some(OpenError::AddressNotLocal)
+                    } else {
+                        None
                     }
                 }
                 None => None,
@@ -1816,30 +1979,14 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
         .is_some()
     }
 
-    /// The local socket an active OPEN gets: the named address or IP's
-    /// source for the remote, and the named port or RFC 6056 Algorithm 3's.
+    /// The local socket an active OPEN from the local address `local` gets:
+    /// the named port, or RFC 6056 Algorithm 3's.
     fn local_for(
         &mut self,
-        address: Option<Address>,
+        local: Address,
         port: u16,
         remote: Socket,
     ) -> Result<Socket, OpenError> {
-        if remote.address.is_group() | self.ip.directed_broadcast(&remote.address) {
-            return Err(OpenError::BadRemote);
-        }
-        let local = match address {
-            Some(a) => a,
-            None => match self.ip.source(&remote.address, 0) {
-                Some(a) => a,
-                None => return Err(OpenError::NoSource),
-            },
-        };
-        if local.is_v4() != remote.address.is_v4() {
-            return Err(OpenError::NoSource);
-        }
-        if !self.ip.is_local(&local) {
-            return Err(OpenError::AddressNotLocal);
-        }
         let key = Outbound { local, remote };
         if port != 0 {
             if !self.suitable(&key, port) {
@@ -1869,42 +2016,61 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
         }
     }
 
-    /// RFC 9293 section 3.9.1.1, active OPEN on the opener's buffers, or
-    /// the buffers back.
+    /// RFC 9293 section 3.9.1.1, active OPEN on the opener's buffers: the
+    /// slot named, or the buffers back. The connection is in SYN-SENT; its
+    /// SYN goes once IP's sizes for its pair have come (`GET_MAXSIZES`,
+    /// `sized`), and, for an OPEN that named no local address, after IP
+    /// selected one (`GET_SRCADDR`, MUST-44, `sourced`).
     fn open(
         &mut self,
         now: Time,
         endpoint: Endpoint,
         receive: M::Buffer,
         send: M::Buffer,
-    ) -> Result<M::Handle, (M::Buffer, M::Buffer)> {
+    ) -> Event<M> {
         let Some(remote) = endpoint.remote else {
-            self.refuse(OpenError::NoRemote);
-            return Err((receive, send));
+            return self.refused(OpenError::NoRemote, receive, send);
         };
-        let made = self.make_active(now, endpoint.address, endpoint.port, remote);
+        if self.quiet(now) {
+            return self.refused(OpenError::Resources, receive, send);
+        }
+        // RFC 9293 section 3.9.1.1 (MUST-46): no OPEN to a group, or to a
+        // directed broadcast, which the OPEN brings IP's verdict on.
+        if remote.address.is_group() | endpoint.remote_broadcast {
+            return self.refused(OpenError::BadRemote, receive, send);
+        }
+        let made = match endpoint.address {
+            Some(local) => self.make_active(local, endpoint.local_foreign, endpoint.port, remote),
+            None => self.make_unbound(remote),
+        };
         let (engine, pair) = match made {
             Ok(made) => made,
-            Err(error) => {
-                self.refuse(error);
-                return Err((receive, send));
-            }
+            Err(error) => return self.refused(error, receive, send),
         };
         let Some(id) = self.insert(engine, Key::Pair(pair), None) else {
-            self.refuse(OpenError::NoRoom);
-            return Err((receive, send));
+            return self.refused(OpenError::NoRoom, receive, send);
         };
-        // The connection opens on the pair the host chose. A new record
-        // has room for its OPEN.
+        let bound = endpoint.address.is_some();
+        if !bound {
+            // No segment reaches it before it has its local socket.
+            self.index.unlink(&mut self.rows, id);
+            self.opening = Some(id);
+        }
+        // The connection opens on the pair the host chose, or with no local
+        // socket yet. A new record has room for its OPEN.
         let opened = Endpoint {
-            address: Some(pair.local.address),
+            address: endpoint.address,
             port: pair.local.port,
             remote: Some(pair.remote),
             route: endpoint.route,
-            remote_broadcast: false,
+            remote_broadcast: endpoint.remote_broadcast,
+            local_foreign: endpoint.local_foreign,
             options: endpoint.options,
         };
         self.syn_options(id, &endpoint.options);
+        if let Some(row) = self.rows.get_mut(&id) {
+            row.engine.await_sizes();
+        }
         let _ = self.above(
             id,
             now,
@@ -1914,7 +2080,63 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
                 send,
             },
         );
-        Ok(id)
+        if bound {
+            self.asking.push(&mut self.rows, id);
+        }
+        streams::Event::Named { slot: id }
+    }
+
+    /// OPEN `endpoint` refused for `error`: counted, its buffers back.
+    fn refused(&mut self, error: OpenError, receive: M::Buffer, send: M::Buffer) -> Event<M> {
+        self.refuse(error);
+        streams::Event::Refused { receive, send }
+    }
+
+    /// IP's answer to the `GET_SRCADDR` of the record `id`, whose OPEN
+    /// named no local address (MUST-44): the record gets its local socket,
+    /// the address IP selected and a port (`local_for`), and waits for IP's
+    /// sizes for the pair; when IP has no address of the remote's family,
+    /// or no port is free, the connection is aborted (RFC 9293 section
+    /// 3.10.5), which gives its buffers back.
+    fn sourced(&mut self, now: Time, local: Option<Address>) {
+        let Some(id) = self.opening.take() else {
+            return;
+        };
+        let Some(unbound) = self.keyed_on(&id) else {
+            return;
+        };
+        let remote = unbound.remote;
+        let found = match local {
+            Some(address) => {
+                if address.is_v4() == remote.address.is_v4() {
+                    self.local_for(address, 0, remote)
+                } else {
+                    Err(OpenError::NoSource)
+                }
+            }
+            None => Err(OpenError::NoSource),
+        };
+        match found {
+            Ok(local) => {
+                let pair = SocketPair { local, remote };
+                let offset = self.iss_offset(&pair);
+                if let Some(row) = self.rows.get_mut(&id) {
+                    row.key = Key::Pair(pair);
+                    row.engine.set_iss_offset(offset);
+                }
+                self.index.link(&mut self.rows, id);
+                self.asking.push(&mut self.rows, id);
+                self.after(id);
+            }
+            Err(error) => {
+                self.refuse(error);
+                let abort = streams::Command::Stream {
+                    slot: (),
+                    call: streams::Call::Abort,
+                };
+                let _ = self.above(id, now, abort);
+            }
+        }
     }
 
     /// OPEN's MPTCP options, held for the record `id`'s segments with SYN,
@@ -1929,19 +2151,25 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
         }
     }
 
-    /// The pair and the closed connection an active OPEN makes, or why it
-    /// makes none.
+    /// The pair and the closed connection an active OPEN from `local`
+    /// makes, or why it makes none: `local` is of the remote's family and,
+    /// by the OPEN's verdict, one of the host's (`foreign` not). The
+    /// connection starts with its family and the host's sizes
+    /// (`configured`).
     fn make_active(
         &mut self,
-        now: Time,
-        address: Option<Address>,
+        local: Address,
+        foreign: bool,
         port: u16,
         remote: Socket,
     ) -> Result<(TcpConnection<M>, SocketPair), OpenError> {
-        if self.quiet(now) {
-            return Err(OpenError::Resources);
+        if local.is_v4() != remote.address.is_v4() {
+            return Err(OpenError::NoSource);
         }
-        let local = match self.local_for(address, port, remote) {
+        if foreign {
+            return Err(OpenError::AddressNotLocal);
+        }
+        let local = match self.local_for(local, port, remote) {
             Ok(local) => local,
             Err(e) => return Err(e),
         };
@@ -1949,9 +2177,39 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
         if !self.rows.room() {
             return Err(OpenError::NoRoom);
         }
-        let path = self.path(&pair);
+        let path = self.configured(&pair);
         let offset = self.iss_offset(&pair);
         match self.make(Some(&path), offset) {
+            Ok(engine) => Ok((engine, pair)),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// The closed connection an active OPEN that named no local address
+    /// makes, before IP selects one, on the pair of `remote` with the
+    /// unspecified local socket of its family; or why it makes none. It
+    /// starts with its family and the host's sizes (`configured`).
+    fn make_unbound(
+        &mut self,
+        remote: Socket,
+    ) -> Result<(TcpConnection<M>, SocketPair), OpenError> {
+        let unspecified = if remote.address.is_v4() {
+            Address::V4(0)
+        } else {
+            Address::V6(0)
+        };
+        let pair = SocketPair {
+            local: Socket {
+                address: unspecified,
+                port: 0,
+            },
+            remote,
+        };
+        if !self.rows.room() {
+            return Err(OpenError::NoRoom);
+        }
+        let path = self.configured(&pair);
+        match self.make(Some(&path), 0) {
             Ok(engine) => Ok((engine, pair)),
             Err(error) => Err(error),
         }
@@ -2170,10 +2428,7 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
                 receive,
                 send,
             } => {
-                let answer = match self.open(now, endpoint, receive, send) {
-                    Ok(slot) => streams::Event::Named { slot },
-                    Err((receive, send)) => streams::Event::Refused { receive, send },
-                };
+                let answer = self.open(now, endpoint, receive, send);
                 self.answer = Some(answer);
             }
             streams::Command::Stream { slot, call } => {
@@ -2187,23 +2442,11 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
     }
 
     /// IP's calls that pass through TCP (RFC 1122 section 3.4):
-    /// `GET_SRCADDR` and `GET_MAXSIZES` answered from the host's view of
-    /// IP, `ADVISE_DELIVPROB` passed down to IP and answered with the
-    /// advice given.
+    /// `GET_SRCADDR` and `GET_MAXSIZES` asked of IP, and answered with IP's
+    /// answer when it comes (`answered`); `ADVISE_DELIVPROB` passed down to
+    /// IP and answered with the advice given.
     fn query(&mut self, query: Query) {
         match query {
-            datagrams::Query::SrcAddr { remote, tos } => {
-                let local_address = self.ip.source(&remote, tos);
-                self.reply = Some(datagrams::Reply::SrcAddr { local_address });
-            }
-            datagrams::Query::MaxSizes {
-                local_address,
-                remote,
-                tos,
-            } => {
-                let (receive, send) = self.ip.max_sizes(&local_address, &remote, tos);
-                self.reply = Some(datagrams::Reply::MaxSizes { receive, send });
-            }
             datagrams::Query::Advise {
                 positive,
                 local_address,
@@ -2218,6 +2461,82 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
                     tos,
                 });
             }
+            _ => self.question = Some(query),
+        }
+    }
+
+    /// The next `GET_SRCADDR` or `GET_MAXSIZES` to ask of IP, with who it
+    /// is for: the waiting OPEN's, the application's, else the sizes of the
+    /// pair of the next record that waits for them. A record that no longer
+    /// waits is passed over.
+    fn ask(&mut self) -> Option<Query> {
+        if let Some(id) = self.opening {
+            let waiting = self.waiting_on(&id);
+            match waiting {
+                Some(pair) => {
+                    self.asked = Some(Asker::Open);
+                    return Some(datagrams::Query::SrcAddr {
+                        remote: pair.remote.address,
+                        tos: 0,
+                    });
+                }
+                // Its connection went before IP was asked.
+                None => self.opening = None,
+            }
+        }
+        if let Some(question) = self.question.take() {
+            self.asked = Some(Asker::User);
+            return Some(question);
+        }
+        while let Some(id) = self.asking.pop(&mut self.rows) {
+            let pair = self.waiting_on(&id);
+            match pair {
+                Some(pair) => {
+                    self.asked = Some(Asker::Row(id));
+                    return Some(datagrams::Query::MaxSizes {
+                        local_address: pair.local.address,
+                        remote: pair.remote.address,
+                        tos: 0,
+                    });
+                }
+                None => self.after(id),
+            }
+        }
+        None
+    }
+
+    /// Whether a `GET_SRCADDR` or `GET_MAXSIZES` waits to be asked of IP:
+    /// none is asked and not yet answered, and one waits.
+    fn asks(&self) -> bool {
+        if self.asked.is_some() {
+            return false;
+        }
+        self.opening.is_some() | self.question.is_some() | !self.asking.is_empty()
+    }
+
+    /// IP's answer to the one `GET_SRCADDR` or `GET_MAXSIZES` it was asked
+    /// (RFC 1122 section 3.4), for whoever asked. IP answers advice with
+    /// the advice given (`Reply::Advise`), which TCP has no use for.
+    fn answered(&mut self, now: Time, reply: datagrams::Reply<Address>) {
+        if let datagrams::Reply::Advise { .. } = reply {
+            return;
+        }
+        let Some(asker) = self.asked.take() else {
+            return;
+        };
+        match asker {
+            Asker::Row(id) => {
+                if let datagrams::Reply::MaxSizes { receive, send } = reply {
+                    self.sized(now, id, receive, send);
+                }
+            }
+            Asker::Open => {
+                if let datagrams::Reply::SrcAddr { local_address } = reply {
+                    self.sourced(now, local_address);
+                }
+            }
+            Asker::User => self.reply = Some(reply),
+            Asker::Gone => {}
         }
     }
 
@@ -2243,7 +2562,7 @@ impl<T> Source<T> for One<T> {
 /// RFC 6056 section 2.2: a port is suitable for an active OPEN when the
 /// pair it makes has no connection and no record in LISTEN would take a
 /// segment on it.
-impl<P: Ip, M: Memory> Suitable<Outbound> for Tcp<P, M> {
+impl<M: Memory> Suitable<Outbound> for Tcp<M> {
     fn suitable(&self, key: &Outbound, port: u16) -> bool {
         let local = Socket {
             address: key.local,
@@ -2264,7 +2583,7 @@ impl<P: Ip, M: Memory> Suitable<Outbound> for Tcp<P, M> {
 /// have it). The host takes every input: what it cannot keep it drops and
 /// counts, as a segment lost on the way. Timers whose time has come are
 /// serviced first.
-impl<P: Ip, M: Memory> SM<Up<IpUp<M>>> for Tcp<P, M> {
+impl<M: Memory> SM<Up<IpUp<M>>> for Tcp<M> {
     fn step<I: Source<Up<IpUp<M>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let now = self.advance(now);
         let mut did = self.service(now);
@@ -2290,14 +2609,14 @@ impl<P: Ip, M: Memory> SM<Up<IpUp<M>>> for Tcp<P, M> {
 /// taken only when no answer waits. A call its record cannot take now stays with its
 /// source when the source shows it in place (`Source::front`), and is
 /// parked here otherwise.
-impl<P: Ip, M: Memory> SM<Down<Command<M>>> for Tcp<P, M> {
+impl<M: Memory> SM<Down<Command<M>>> for Tcp<M> {
     fn step<I: Source<Down<Command<M>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let now = self.advance(now);
         let mut serviced = self.service(now);
         if self.parked.is_some() & self.answer.is_none() {
             serviced |= self.retry(now);
         }
-        if self.answer.is_some() | self.parked.is_some() {
+        if self.answer.is_some() | self.parked.is_some() | self.opening.is_some() {
             return if serviced {
                 Some(now)
             } else {
@@ -2331,11 +2650,13 @@ impl<P: Ip, M: Memory> SM<Down<Command<M>>> for Tcp<P, M> {
 
 /// IP's calls, one at a time: a query is taken only when its answer has
 /// been taken and no advice waits for IP.
-impl<P: Ip, M: Memory> SM<Query> for Tcp<P, M> {
+impl<M: Memory> SM<Query> for Tcp<M> {
     fn step<I: Source<Query>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let now = self.advance(now);
         let serviced = self.service(now);
-        if self.reply.is_some() | self.pending.is_some() {
+        let asked = self.asked;
+        let asking = self.question.is_some() | matches!(asked, Some(Asker::User));
+        if self.reply.is_some() | self.pending.is_some() | asking {
             return if serviced {
                 Some(now)
             } else {
@@ -2359,7 +2680,7 @@ impl<P: Ip, M: Memory> SM<Query> for Tcp<P, M> {
 }
 
 /// The answer to the last query.
-impl<P, M: Memory> Source<Reply> for Tcp<P, M> {
+impl<M: Memory> Source<Reply> for Tcp<M> {
     fn next(&mut self) -> Option<Reply> {
         self.reply.take()
     }
@@ -2367,7 +2688,7 @@ impl<P, M: Memory> Source<Reply> for Tcp<P, M> {
 
 /// What goes to IP (the datagrams interface's `Request`, as the
 /// connections have it), built when it is pulled.
-impl<P: Ip, M: Memory> Source<Down<IpRequest<M>>> for Tcp<P, M> {
+impl<M: Memory> Source<Down<IpRequest<M>>> for Tcp<M> {
     fn next(&mut self) -> Option<Down<IpRequest<M>>> {
         let mut out = None;
         self.hand(&mut out);
@@ -2380,7 +2701,7 @@ impl<P: Ip, M: Memory> Source<Down<IpRequest<M>>> for Tcp<P, M> {
 
 /// The events for applications: the answer to the last command first,
 /// then each record's, the records in turn.
-impl<P: Ip, M: Memory> Source<Up<Event<M>>> for Tcp<P, M> {
+impl<M: Memory> Source<Up<Event<M>>> for Tcp<M> {
     fn next(&mut self) -> Option<Up<Event<M>>> {
         let mut out = None;
         self.tell(&mut out);
@@ -2392,7 +2713,7 @@ impl<P: Ip, M: Memory> Source<Up<Event<M>>> for Tcp<P, M> {
 }
 
 /// From below: every input is taken (`SM<Up<IpUp>>`).
-impl<P: Ip, M: Memory> Room<Up<IpUp<M>>> for Tcp<P, M> {
+impl<M: Memory> Room<Up<IpUp<M>>> for Tcp<M> {
     fn room(&self) -> bool {
         true
     }
@@ -2400,30 +2721,30 @@ impl<P: Ip, M: Memory> Room<Up<IpUp<M>>> for Tcp<P, M> {
 
 /// From above: a command is taken when no answer and no parked call wait,
 /// and a call only when its record can take it now (`command_waits`).
-impl<P: Ip, M: Memory> Room<Down<Command<M>>> for Tcp<P, M> {
+impl<M: Memory> Room<Down<Command<M>>> for Tcp<M> {
     fn room(&self) -> bool {
-        self.answer.is_none() & self.parked.is_none()
+        self.answer.is_none() & self.parked.is_none() & self.opening.is_none()
     }
 
     fn room_for(&self, item: &Down<Command<M>>) -> bool {
-        if self.answer.is_some() | self.parked.is_some() {
+        if self.answer.is_some() | self.parked.is_some() | self.opening.is_some() {
             return false;
         }
         !self.command_waits(&item.0)
     }
 }
 
-/// Whether a request for IP waits: advice, the reset for a closed port, or
-/// a record in the list of records with requests.
-impl<P: Ip, M: Memory> Holds<Down<IpRequest<M>>> for Tcp<P, M> {
+/// Whether a request for IP waits: advice, a query to ask, the reset for a
+/// closed port, or a record in the list of records with requests.
+impl<M: Memory> Holds<Down<IpRequest<M>>> for Tcp<M> {
     fn holds(&self) -> bool {
-        self.pending.is_some() | self.report.is_some() | !self.sending.is_empty()
+        self.pending.is_some() | self.asks() | self.report.is_some() | !self.sending.is_empty()
     }
 }
 
 /// Whether an event for the application waits: the answer to the last
 /// command, or a record in the list of records to tell.
-impl<P: Ip, M: Memory> Holds<Up<Event<M>>> for Tcp<P, M> {
+impl<M: Memory> Holds<Up<Event<M>>> for Tcp<M> {
     fn holds(&self) -> bool {
         self.answer.is_some() | !self.telling.is_empty()
     }
@@ -2431,7 +2752,7 @@ impl<P: Ip, M: Memory> Holds<Up<Event<M>>> for Tcp<P, M> {
 
 /// A moment at or before the earliest time a connection has work with no
 /// new input.
-impl<P: Ip, M: Memory> Wake for Tcp<P, M> {
+impl<M: Memory> Wake for Tcp<M> {
     fn wake(&self) -> Option<Time> {
         self.next_wake()
     }

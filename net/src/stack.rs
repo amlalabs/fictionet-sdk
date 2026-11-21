@@ -41,7 +41,7 @@ pub type IpRequest = fictionet_engine_ip::Request<IpMemory>;
 /// TCP's memory: on the heap, the sockets' buffers its connections'.
 pub type TcpMemory<'a> = fictionet_heap::tcp::Heap<Packets, SocketBuffer<'a>>;
 /// TCP's host.
-pub type TcpHost<'a> = Tcp<TcpView, TcpMemory<'a>>;
+pub type TcpHost<'a> = Tcp<TcpMemory<'a>>;
 
 /// UDP's memory: on the heap, over the thread's buffers.
 pub type UdpMemory = fictionet_heap::udp::Heap<UdpView, Buf, Packets>;
@@ -83,8 +83,9 @@ type Routes<'a> = Demux<(On<6, TcpHost<'a>>, On<17, UdpEngine>)>;
 /// The most IPv4 addresses the views hold, as an interface does.
 const ADDRESSES: usize = crate::iface::IFACE_MAX_ADDR_COUNT;
 
-/// The interface's addresses and MTU, as the transports ask IP of them
-/// (`GET_SRCADDR`, `GET_MAXSIZES`, RFC 1122 3.4).
+/// The interface's addresses and MTU, as UDP asks IP of them
+/// (`GET_SRCADDR`, `GET_MAXSIZES`, RFC 1122 3.4), and as an OPEN brings
+/// IP's verdicts on its addresses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Addresses {
     /// The IPv4 addresses with their masks, first to last.
@@ -128,27 +129,6 @@ impl Addresses {
                 .any(|(own, mask)| *mask != u32::MAX && (own | !mask) == *a),
             Address::V6(_) => false,
         }
-    }
-}
-
-/// IP's view for TCP: a segment's largest size each way is the MTU less
-/// the IPv4 header (RFC 1122 3.3.2, 3.3.3).
-#[derive(Clone, Copy, Debug)]
-pub struct TcpView(pub Addresses);
-
-impl View for TcpView {
-    fn is_local(&self, address: &Address) -> bool {
-        self.0.is_local(address)
-    }
-    fn source(&self, remote: &Address, _: u8) -> Option<Address> {
-        self.0.source(remote)
-    }
-    fn max_sizes(&self, _: &Address, _: &Address, _: u8) -> (usize, usize) {
-        let size = self.0.mtu.saturating_sub(20);
-        (size, size)
-    }
-    fn directed_broadcast(&self, address: &Address) -> bool {
-        self.0.directed_broadcast(address)
     }
 }
 
@@ -284,15 +264,18 @@ impl<'a> Net<'a> {
             return;
         }
         self.addresses = addresses;
-        let routes = self.routes.routes_mut();
-        routes.0.0.set_ip(TcpView(addresses));
-        routes.1.0.set_ip(UdpView(addresses));
+        self.routes.routes_mut().1.0.set_ip(UdpView(addresses));
     }
 
     /// IP's verdict that `address` is a directed broadcast of one of the
     /// interface's networks (RFC 1122 3.2.1.3).
     pub fn directed_broadcast(&self, address: &Address) -> bool {
         self.addresses.directed_broadcast(address)
+    }
+
+    /// IP's verdict that `address` is not one of the interface's addresses.
+    pub fn foreign(&self, address: &Address) -> bool {
+        !self.addresses.is_local(address)
     }
 
     /// The settings `changes` for the layer's connection `connection`,
@@ -637,8 +620,7 @@ fn tcp_route<'a>(records: usize, entropy: &mut Stream) -> TcpHost<'a> {
         },
         &Packets,
     );
-    Tcp::new(config, TcpView(Addresses::NONE), settings, memory, entropy)
-        .expect("the TCP settings are valid")
+    Tcp::new(config, settings, memory, entropy).expect("the TCP settings are valid")
 }
 
 /// UDP on the heap, a row for each of `records` ports.

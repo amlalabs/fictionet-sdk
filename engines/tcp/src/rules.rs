@@ -737,7 +737,7 @@ impl<M: Memory> TcpConnection<M> {
     }
 
     /// RFC 9293 sections 3.10.1 and 3.10.7.2 (`TcpSpec.startSyn`).
-    fn start_syn(&mut self, iss: u64, passive: bool) {
+    pub(crate) fn start_syn(&mut self, iss: u64, passive: bool) {
         let now = self.tcb.now;
         syn_state(&mut self.tcb, passive);
         syn_sequence(&mut self.tcb, iss, now);
@@ -2753,7 +2753,7 @@ impl<M: Memory> TcpConnection<M> {
     /// section 3, ISN = M + `F()`, M the clock in four-microsecond steps
     /// (`TcpSpec.IssSource.at`: 250 per millisecond), `F()` the keyed hash
     /// of the socket pair the connection's settings carry.
-    fn draw_iss(&mut self) -> u64 {
+    pub(crate) fn draw_iss(&mut self) -> u64 {
         let now = self.tcb.now;
         let clock = now.wrapping_mul(250) as u32;
         CYCLE + clock.wrapping_add(self.tcb.iss_offset) as u64
@@ -2996,6 +2996,11 @@ impl<M: Memory> TcpConnection<M> {
                 // (`Reply::SrcAddr`).
                 syn_state(&mut self.tcb, false);
                 self.tcb.source_wait = true;
+            } else if self.sizes_wait {
+                // RFC 1122 section 3.4: the SYN goes when IP's sizes for the
+                // pair come (`GET_MAXSIZES`, `sized`), which set the MSS it
+                // offers.
+                syn_state(&mut self.tcb, false);
             } else {
                 let iss = self.draw_iss();
                 self.start_syn(iss, false);

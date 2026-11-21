@@ -363,6 +363,13 @@ pub struct TcpConnection<M: Memory> {
     logged: bool,
     /// The event under way has told the application something.
     told: bool,
+    /// The SYN that reached the connection in LISTEN, kept until IP's
+    /// sizes for its pair come (`GET_MAXSIZES`, RFC 1122 section 3.4); the
+    /// host then gives the connection the path's facts and the SYN.
+    syn: Option<Datagram<M>>,
+    /// An active OPEN waits for IP's sizes for its pair before its SYN
+    /// (`sized`).
+    sizes_wait: bool,
 }
 
 /// The engine's queue sizes, as its const parameters give them, and the
@@ -752,6 +759,8 @@ impl<M: Memory> TcpConnection<M> {
             tick_at: None,
             logged: false,
             told: false,
+            syn: None,
+            sizes_wait: false,
         })
     }
 
@@ -793,6 +802,13 @@ impl<M: Memory> TcpConnection<M> {
         if !matches!(self.tcb.state, State::Listen) {
             return false;
         }
+        self.path_of(config)
+    }
+
+    /// The family, `MMS_R`, the local MSS, the path MTU and the keyed part
+    /// of the ISS of `config` taken, when `config` is valid on the
+    /// connection's queues; whether it was.
+    fn path_of(&mut self, config: &Config) -> bool {
         let storage = self.storage();
         if !valid(config, &storage) {
             return false;
@@ -803,6 +819,74 @@ impl<M: Memory> TcpConnection<M> {
         self.tcb.path_mtu = config.path_mtu;
         self.tcb.iss_offset = config.iss_offset;
         true
+    }
+
+    /// Keeps the SYN `d` that reached the connection in LISTEN until IP's
+    /// sizes for its pair come; `false`, and `d` dropped, when the
+    /// connection is not in LISTEN or keeps one already.
+    pub fn park(&mut self, d: Datagram<M>) -> bool {
+        if !matches!(self.tcb.state, State::Listen) | self.syn.is_some() {
+            return false;
+        }
+        self.syn = Some(d);
+        true
+    }
+
+    /// The SYN kept by `park`, taken out.
+    pub fn unpark(&mut self) -> Option<Datagram<M>> {
+        self.syn.take()
+    }
+
+    /// Whether the connection keeps a SYN that reached it in LISTEN.
+    pub const fn parked(&self) -> bool {
+        self.syn.is_some()
+    }
+
+    /// The next active OPEN sends its SYN only once IP's sizes for its
+    /// pair come (`sized`), as an OPEN that names no local address waits
+    /// for IP's selection (MUST-44).
+    pub const fn await_sizes(&mut self) {
+        self.sizes_wait = true;
+    }
+
+    /// Whether the connection waits for IP's sizes for its pair: it keeps
+    /// a SYN that reached it in LISTEN, or its active OPEN waits for them.
+    pub fn needs_sizes(&self) -> bool {
+        self.syn.is_some() | (self.sizes_wait & (self.tcb.state == State::SynSent))
+    }
+
+    /// IP's sizes for the pair of the active OPEN waiting for them, as the
+    /// settings on that path `config` (`TcpSpec.Host.configured`), at
+    /// `now`, with the local socket the host gave it, `local`: the
+    /// connection takes them, when they are valid on its queues, and sends
+    /// its SYN (RFC 9293 section 3.10.1). An OPEN that named no local
+    /// address takes `local` as IP's selection (MUST-44: "the TCP
+    /// implementation MUST ask the IP layer to select a local IP address
+    /// before sending the (first) SYN") and the port the host chose. An
+    /// event like an input from IP. Nothing when no OPEN waits.
+    pub fn sized(&mut self, now: Time, config: Option<Config>, local: Socket) {
+        let waiting = self.sizes_wait & (self.tcb.state == State::SynSent);
+        self.sizes_wait = false;
+        if !waiting {
+            return;
+        }
+        let start = self.begin(now.0);
+        let _ = self.time();
+        self.logged = true;
+        if let Some(config) = config {
+            let _ = self.path_of(&config);
+        }
+        let before = self.before();
+        if self.tcb.source_wait {
+            self.tcb.source_wait = false;
+            self.tcb.local_address = Some(local.address);
+            self.tcb.local_port = local.port;
+        }
+        let iss = self.draw_iss();
+        self.start_syn(iss, false);
+        self.finalize(&before, false);
+        let _ = self.finish_step(true);
+        self.end(start);
     }
 
     /// RFC 6528 section 3: `F()`, the keyed part of the connection's ISS,

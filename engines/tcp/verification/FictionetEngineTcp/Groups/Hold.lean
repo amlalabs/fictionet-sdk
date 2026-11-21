@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.queue_Ring
+public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineTcp.Groups.control_Choice
 public import FictionetEngineTcp.Groups.types_RouteKind
@@ -78,6 +79,8 @@ structure TcpConnection (M : Type _) (Clause0_Packet : Type _) (Clause0_Packets
   tick_at : Option Std.U64
   logged : Bool
   told : Bool
+  syn : Option (fictionet_interface_datagrams.Datagram Clause0_Packet)
+  sizes_wait : Bool
 
 /-- Trait declaration: [fictionet_engine_tcp::host::Memory]
     Source: 'engines/tcp/src/host/mod.rs'
