@@ -153,6 +153,7 @@ def rules.TcpConnection.retransmit_head
           ok (sr2, none)
         else ok (sr, s.ts)
       let i9 ← s.transmissions + 1#u64
+      let i10 ← control.Tcb.rto self.tcb
       let (_, sr2) ←
         send.SentRing.push_front sr1
           {
@@ -162,6 +163,7 @@ def rules.TcpConnection.retransmit_head
               fin := b,
               psh := b1,
               sent_at := self.tcb.now,
+              rto := i10,
               transmissions := i9,
               ts := o1
           }
