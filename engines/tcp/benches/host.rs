@@ -43,14 +43,14 @@ use fictionet_core::net::Address;
 use fictionet_core::pool::{FreeList, Id, Pool, Slot};
 use fictionet_core::{Matches, Piece, SM, Source, Stream, Table, Time};
 use fictionet_engine_tcp::host::{
-    Answer, Bitmaps, Bucket, Command, Config, Event, Front, Incoming, Index, Ip, IpInput,
-    IpOutput as Output, Key, Keyed, Listening, Memory, Row, Settings, Socket, SocketPair, Tcp,
-    World,
+    Bitmaps, Bucket, Command, Config, Endpoint, Event, Front, Incoming, Index, Ip, IpInput,
+    IpOutput as Output, Key, Keyed, Memory, OpenOptions, Row, SendParams, Settings, Socket,
+    SocketPair, Tcp, World,
 };
 use fictionet_engine_tcp::{
-    Arrival, Options, Payload, Route, SackBlock, Segment, SegmentIn, TcpConnection, ToIp,
-    UserCall as Call, piece_of,
+    Arrival, Options, Payload, Route, SackBlock, Segment, SegmentIn, TcpConnection, ToIp, piece_of,
 };
+use fictionet_interface_streams::{Call, Command as Many, Event as Told, Notice};
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
 use fictionet_proto_tcp::tcp::Header;
 use smoltcp::iface::{Config as InterfaceConfig, Interface, SocketHandle, SocketSet};
@@ -414,10 +414,30 @@ fn host<const M: usize, const H: usize>(address: Address, seed: u8) -> Box<Host>
     Box::new(Tcp::new(config, Net(address), settings, memory, &mut entropy).expect("valid"))
 }
 
-fn command(h: &mut Host, now: u64, c: Command<Id, Buf, Bytes>) -> Answer<Id, Bytes> {
+/// Gives `h` the command `c` and takes its first event: the answer to an
+/// OPEN, or for a call whatever `h` tells first, which is not a refusal.
+fn command(h: &mut Host, now: u64, c: Command<Id, Buf, Bytes>) -> Option<Event<Id, Bytes>> {
     let mut one = One(Some(c));
     let _ = SM::<Command<Id, Buf, Bytes>>::step(h, Time(now), &mut one);
-    Source::<Answer<Id, Bytes>>::next(h).expect("an answer")
+    let event = Source::<Event<Id, Bytes>>::next(h);
+    assert!(!matches!(
+        event,
+        Some(Told::Stream {
+            notice: Notice::Refused(_),
+            ..
+        })
+    ));
+    event
+}
+
+/// What an OPEN names, the host choosing the rest.
+const fn endpoint(port: u16, remote: Option<Socket>) -> Endpoint {
+    Endpoint {
+        address: None,
+        port,
+        remote,
+        options: OpenOptions::kept(),
+    }
 }
 
 fn wire(sent: Output<Buf>) -> Option<IpInput<Buf>> {
@@ -454,17 +474,13 @@ impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
         for _ in 0..M {
             let listening = command(&mut server, 0, {
                 let (receive, send) = buffers();
-                Command::Listen {
-                    listening: Listening {
-                        address: None,
-                        port: 80,
-                        remote: None,
-                    },
+                Many::Listen {
+                    endpoint: endpoint(80, None),
                     receive,
                     send,
                 }
             });
-            assert!(matches!(listening, Answer::Listening { result: Ok(_), .. }));
+            assert!(matches!(listening, Some(Told::Named { .. })));
         }
         let mut opened = Vec::new();
         for _ in 0..M {
@@ -474,15 +490,15 @@ impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
             };
             match command(&mut client, 0, {
                 let (receive, send) = buffers();
-                Command::Open {
-                    address: None,
-                    port: 0,
-                    remote,
+                Many::Open {
+                    endpoint: endpoint(0, Some(remote)),
                     receive,
                     send,
                 }
             }) {
-                Answer::Opened(Ok(o)) => opened.push(o),
+                Some(Told::Named { slot }) => {
+                    opened.push((slot, client.pair(&slot).expect("a pair")));
+                }
                 _ => panic!("open"),
             }
         }
@@ -520,13 +536,14 @@ impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
                 let (first, second) = self.server.readable(&there);
                 let ready = first.len() + second.len();
                 if ready > 0 {
-                    let call = Call::Receive(ready as u64);
-                    let answer = command(
+                    let call = Call::Receive {
+                        count: ready as u64,
+                    };
+                    let _ = command(
                         &mut self.server,
                         self.now,
-                        Command::Call { slot: there, call },
+                        Many::Stream { slot: there, call },
                     );
-                    assert!(matches!(answer, Answer::Called { result: Ok(()), .. }));
                     delivered += ready;
                 }
             }
@@ -558,11 +575,9 @@ impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
         self.now += 1;
         let call = Call::Send {
             data: Octets::new(self.text.clone()),
-            urgent: false,
-            push: true,
+            params: SendParams::flags(false, true),
         };
-        let answer = command(&mut self.client, self.now, Command::Call { slot, call });
-        assert!(matches!(answer, Answer::Called { result: Ok(()), .. }));
+        let _ = command(&mut self.client, self.now, Many::Stream { slot, call });
         self.settle(Some(there))
     }
 }

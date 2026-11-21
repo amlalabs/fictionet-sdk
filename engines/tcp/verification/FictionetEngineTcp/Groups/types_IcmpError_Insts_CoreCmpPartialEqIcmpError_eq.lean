@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_IcmpError
+public import FictionetEngineTcp.Groups.types_Report
+public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
+public import FictionetEngineTcp.Groups.host_upper_Fact
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,6 +44,85 @@ impl_def types.IcmpError.Insts.CoreCmpPartialEqIcmpError : core.cmp.PartialEq
   eq := types.IcmpError.Insts.CoreCmpPartialEqIcmpError.eq
   ne := core.cmp.PartialEq.ne.trait_default
     types.IcmpError.Insts.CoreCmpPartialEqIcmpError
+}
+
+/-- [fictionet_engine_tcp::types::{impl core::cmp::PartialEq<fictionet_engine_tcp::types::Report> for fictionet_engine_tcp::types::Report}::eq]:
+    Source: 'engines/tcp/src/types.rs'
+    Visibility: public -/
+def types.Report.Insts.CoreCmpPartialEqReport.eq
+  (self : types.Report) (other : types.Report) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | types.Report.ClosedNormally => ok true
+    | types.Report.Aborted => ok true
+    | types.Report.Closing => ok true
+    | types.Report.Icmp __self_0 =>
+      match other with
+      | types.Report.ClosedNormally => ok true
+      | types.Report.Aborted => ok true
+      | types.Report.Closing => ok true
+      | types.Report.Icmp __arg1_0 =>
+        types.IcmpError.Insts.CoreCmpPartialEqIcmpError.eq __self_0 __arg1_0
+      | types.Report.ExcessiveRetransmission => ok true
+      | types.Report.Urgent _ => ok true
+      | types.Report.Status _ => ok true
+      | types.Report.ConnectionClosing => ok true
+    | types.Report.ExcessiveRetransmission => ok true
+    | types.Report.Urgent __self_0 =>
+      match other with
+      | types.Report.ClosedNormally => ok true
+      | types.Report.Aborted => ok true
+      | types.Report.Closing => ok true
+      | types.Report.Icmp _ => ok true
+      | types.Report.ExcessiveRetransmission => ok true
+      | types.Report.Urgent __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
+      | types.Report.Status _ => ok true
+      | types.Report.ConnectionClosing => ok true
+    | types.Report.Status __self_0 =>
+      match other with
+      | types.Report.ClosedNormally => ok true
+      | types.Report.Aborted => ok true
+      | types.Report.Closing => ok true
+      | types.Report.Icmp _ => ok true
+      | types.Report.ExcessiveRetransmission => ok true
+      | types.Report.Urgent _ => ok true
+      | types.Report.Status __arg1_0 =>
+        types.State.Insts.CoreCmpPartialEqState.eq __self_0 __arg1_0
+      | types.Report.ConnectionClosing => ok true
+    | types.Report.ConnectionClosing => ok true
+  else ok false
+
+/-- Trait implementation: [fictionet_engine_tcp::types::{impl core::cmp::PartialEq<fictionet_engine_tcp::types::Report> for fictionet_engine_tcp::types::Report}]
+    Source: 'engines/tcp/src/types.rs' -/
+@[reducible]
+impl_def types.Report.Insts.CoreCmpPartialEqReport : core.cmp.PartialEq
+  types.Report types.Report := {
+  eq := types.Report.Insts.CoreCmpPartialEqReport.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    types.Report.Insts.CoreCmpPartialEqReport
+}
+
+/-- [fictionet_engine_tcp::host::upper::{impl core::cmp::PartialEq<fictionet_engine_tcp::host::upper::Fact> for fictionet_engine_tcp::host::upper::Fact}::eq]:
+    Source: 'engines/tcp/src/host/upper.rs'
+    Visibility: public -/
+def host.upper.Fact.Insts.CoreCmpPartialEqFact.eq
+  (self : host.upper.Fact) (other : host.upper.Fact) : Result Bool := do
+  let ⟨ __self_0 ⟩ := self
+  let ⟨ __arg1_0 ⟩ := other
+  types.Report.Insts.CoreCmpPartialEqReport.eq __self_0 __arg1_0
+
+/-- Trait implementation: [fictionet_engine_tcp::host::upper::{impl core::cmp::PartialEq<fictionet_engine_tcp::host::upper::Fact> for fictionet_engine_tcp::host::upper::Fact}]
+    Source: 'engines/tcp/src/host/upper.rs' -/
+@[reducible]
+impl_def host.upper.Fact.Insts.CoreCmpPartialEqFact : core.cmp.PartialEq
+  host.upper.Fact host.upper.Fact := {
+  eq := host.upper.Fact.Insts.CoreCmpPartialEqFact.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    host.upper.Fact.Insts.CoreCmpPartialEqFact
 }
 
 end fictionet_engine_tcp

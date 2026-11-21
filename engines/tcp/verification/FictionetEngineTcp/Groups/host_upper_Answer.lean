@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Advice
 public import FictionetCore.Groups.net_header_Address
-public import FictionetEngineTcp.Groups.host_rows_Socket
-public import FictionetEngineTcp.Groups.types_Dscp
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,30 +23,23 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::Command]
-    Source: 'engines/tcp/src/host/mod.rs'
+/-- [fictionet_engine_tcp::host::upper::Answer]
+    Source: 'engines/tcp/src/host/upper.rs'
     Visibility: public -/
 @[discriminant isize]
-inductive host.Command (H : Type _) (B : Type _) (F : Type _) where
-| Listen : host.rows.Listening → F → F → host.Command H B F
-| Open :
-  Option fictionet_core.net.header.Address →
-  Std.U16 →
-  host.rows.Socket →
-  F →
-  F →
-  host.Command H B F
-| Call : H → types.UserCall B F → host.Command H B F
-| SourceAddress :
+inductive host.upper.Answer where
+| Source :
   fictionet_core.net.header.Address →
   Std.U8 →
-  host.Command H B F
+  Option fictionet_core.net.header.Address →
+  host.upper.Answer
 | MaxSizes :
   fictionet_core.net.header.Address →
   fictionet_core.net.header.Address →
   Std.U8 →
-  host.Command H B F
-| Advise : fictionet_core.endpoints.Advice → host.Command H B F
-| Recover : host.Command H B F
+  Std.Usize →
+  Std.Usize →
+  host.upper.Answer
+| Advised : fictionet_core.endpoints.Advice → host.upper.Answer
 
 end fictionet_engine_tcp

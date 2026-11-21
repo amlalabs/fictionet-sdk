@@ -45,14 +45,15 @@ use fictionet_core::net::Address;
 use fictionet_core::pool::{FreeList, Id, Slot};
 use fictionet_core::{Down, Piece, SM, Source, Stream, Time, Up};
 use fictionet_engine_tcp::host::{
-    Answer, Bitmaps, Bucket, Command as HostCommand, Config as HostConfig, Event, Front, Incoming,
-    Ip, IpInput, Keyed, Listening, Memory, Row, Settings, Socket, SocketPair, Tcp,
+    Bitmaps, Bucket, Command as HostCommand, Config as HostConfig, Endpoint, Event, Front,
+    Incoming, Ip, IpInput, Keyed, Memory, OpenOptions, Row, Settings, Socket, SocketPair, Tcp,
     World as HostWorld,
 };
 use fictionet_engine_tcp::{
     Arrival, Config, FromIp, Options, Payload, RecvMore, Report, Route, SackBlock, Segment,
     SegmentIn, Services, State, TcpConnection, ToIp, ToUser, UserCall, flags, piece_of,
 };
+use fictionet_interface_streams::{Call as StreamCall, Command as Many, Event as Told, Notice};
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
 use fictionet_proto_tcp::tcp::Header;
 use smoltcp::iface::{Config as InterfaceConfig, Interface, PollResult, SocketHandle, SocketSet};
@@ -1227,10 +1228,24 @@ fn host<const M: usize, const H: usize>(address: [u8; 4], seed: u8) -> Box<Host>
     )
 }
 
-fn host_command(h: &mut Host, c: HostCommand<Id, Buf, Bytes>) -> Answer<Id, Bytes> {
+/// Gives `h` an OPEN and takes its answer: the slot it made.
+fn host_open(h: &mut Host, c: HostCommand<Id, Buf, Bytes>) -> Id {
     let mut one = One(Some(c));
     let _ = SM::<HostCommand<Id, Buf, Bytes>>::step(h, Time(0), &mut one);
-    Source::<Answer<Id, Bytes>>::next(h).expect("an answer")
+    match Source::<Event<Id, Bytes>>::next(h) {
+        Some(Told::Named { slot }) => slot,
+        _ => panic!("an OPEN refused"),
+    }
+}
+
+/// What an OPEN names, the host choosing the rest.
+const fn endpoint(port: u16, remote: Option<Socket>) -> Endpoint {
+    Endpoint {
+        address: None,
+        port,
+        remote,
+        options: OpenOptions::kept(),
+    }
 }
 
 /// The wire into a host: each packet read as IP hands it over.
@@ -1328,17 +1343,12 @@ impl<const M: usize, const H: usize> OurMany<M, H> {
         // One record in LISTEN per connection to come.
         for _ in 0..M {
             let (receive, send) = buffers();
-            let listen = HostCommand::Listen {
-                listening: Listening {
-                    address: None,
-                    port: SERVER.port,
-                    remote: None,
-                },
+            let listen = Many::Listen {
+                endpoint: endpoint(SERVER.port, None),
                 receive,
                 send,
             };
-            let listening = host_command(&mut server, listen);
-            assert!(matches!(listening, Answer::Listening { result: Ok(_), .. }));
+            let _ = host_open(&mut server, listen);
         }
         let mut ports = Vec::new();
         for _ in 0..M {
@@ -1347,16 +1357,13 @@ impl<const M: usize, const H: usize> OurMany<M, H> {
                 port: SERVER.port,
             };
             let (receive, send) = buffers();
-            let open = HostCommand::Open {
-                address: None,
-                port: 0,
-                remote,
+            let open = Many::Open {
+                endpoint: endpoint(0, Some(remote)),
                 receive,
                 send,
             };
-            let Answer::Opened(Ok((_, p))) = host_command(&mut client, open) else {
-                panic!("open");
-            };
+            let slot = host_open(&mut client, open);
+            let p = client.pair(&slot).expect("a pair");
             ports.push(p.local.port);
         }
         let mut to_server = VecDeque::new();
@@ -1418,21 +1425,25 @@ impl<const M: usize, const H: usize> OurMany<M, H> {
         if ready > 0 {
             copy_in(&mut self.app, &mut self.delivered, first);
             copy_in(&mut self.app, &mut self.delivered, second);
-            let consumed = HostCommand::Call {
+            let consumed = Many::Stream {
                 slot,
-                call: UserCall::Receive(ready as u64),
+                call: StreamCall::Receive {
+                    count: ready as u64,
+                },
             };
             let mut one = One(Some(consumed));
             let _ = SM::<HostCommand<Id, Buf, Bytes>>::step(&mut *self.server, Time(now), &mut one);
-            assert!(matches!(
-                Source::<Answer<Id, Bytes>>::next(&mut *self.server),
-                Some(Answer::Called { result: Ok(()), .. })
-            ));
         }
         host_drain(&mut self.server, &mut self.sent);
-        // Only connection `at` has notices: the event is its.
+        // Only connection `at` has events, and none is a refused call.
         while let Some(event) = Source::<Event<Id, Bytes>>::next(&mut *self.server) {
-            debug_assert!(event.slot == slot);
+            debug_assert!(!matches!(
+                event,
+                Told::Stream {
+                    notice: Notice::Refused(_),
+                    ..
+                }
+            ));
         }
         self.delivered - before
     }

@@ -13,10 +13,11 @@ public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Key
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.types_Dscp
-public import FictionetEngineTcp.Groups.types_Report
+public import FictionetEngineTcp.Groups.host_upper_Info
 public import FictionetEngineTcp.Groups.host_OpenError
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_Outbound
+public import FictionetEngineTcp.Groups.host_Tcp_refuse
 public import FictionetEngineTcp.Groups.host_Tcp_ephemeral_ports
 public import FictionetEngineTcp.Groups.host_Tcp_path
 public import FictionetEngineTcp.Groups.host_Tcp_iss_offset
@@ -24,6 +25,8 @@ public import FictionetEngineTcp.Groups.host_rows_Row_new
 public import FictionetEngineTcp.Groups.host_One
 public import FictionetEngineTcp.Groups.host_Tcp_listener_for_loop
 public import FictionetEngineTcp.Groups.host_Tcp_quiet
+public import FictionetEngineTcp.Groups.host_Tcp_time_out
+public import FictionetEngineTcp.Groups.host_upper_OpenOptions
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -339,43 +342,77 @@ def host.Tcp.open
   core.convert.AsRef X (Slice (host.index.Bucket H)))
   (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
   (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
-  (now : fictionet_core.Time)
-  (address : Option fictionet_core.net.header.Address) (port : Std.U16)
-  (remote : host.rows.Socket) (receive : F) (send : F) :
-  Result ((core.result.Result (H × host.rows.SocketPair) (host.Refused F)) ×
-    (host.Tcp P R X H C B F Clause3_Settings))
+  (now : fictionet_core.Time) (endpoint : host.upper.Endpoint) (receive : F)
+  (send : F) :
+  Result ((core.result.Result H (F × F)) × (host.Tcp P R X H C B F
+    Clause3_Settings))
   := do
-  let (made, self1) ←
-    host.Tcp.make_active fictionet_coreendpointsIpInst
-      fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst coreconvertAsRefXSliceBucketInst
-      coreconvertAsMutXSliceBucketInst self now address port remote
-  match made with
-  | core.result.Result.Ok made1 =>
-    let (engine, pair) := made1
-    let (r, self2) ←
-      host.Tcp.insert fictionet_coreendpointsIpInst
+  match endpoint.remote with
+  | none =>
+    let self1 ←
+      host.Tcp.refuse fictionet_coreendpointsIpInst
         fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
         coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         corecloneCloneInst coreconvertAsRefXSliceBucketInst
-        coreconvertAsMutXSliceBucketInst self1 engine (host.rows.Key.Pair pair)
-        none
-    match r with
-    | core.result.Result.Ok id =>
-      let (_, self3) ←
-        host.Tcp.above fictionet_coreendpointsIpInst
+        coreconvertAsMutXSliceBucketInst self host.OpenError.NoRemote
+    ok (core.result.Result.Err (receive, send), self1)
+  | some remote =>
+    let (made, self1) ←
+      host.Tcp.make_active fictionet_coreendpointsIpInst
+        fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        corecloneCloneInst coreconvertAsRefXSliceBucketInst
+        coreconvertAsMutXSliceBucketInst self now endpoint.address
+        endpoint.port remote
+    match made with
+    | core.result.Result.Ok made1 =>
+      let (engine, pair) := made1
+      let (r, self2) ←
+        host.Tcp.insert fictionet_coreendpointsIpInst
           fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
           corecloneCloneInst coreconvertAsRefXSliceBucketInst
-          coreconvertAsMutXSliceBucketInst self2 id now
-          (types.UserCall.OpenActive (some pair.local.address) false none
-          receive send)
-      ok (core.result.Result.Ok (id, pair), self3)
-    | core.result.Result.Err _ =>
-      ok (core.result.Result.Err
-        { error := host.OpenError.NoRoom, receive, send }, self2)
-  | core.result.Result.Err error =>
-    ok (core.result.Result.Err { error, receive, send }, self1)
+          coreconvertAsMutXSliceBucketInst self1 engine (host.rows.Key.Pair
+          pair) none
+      match r with
+      | core.result.Result.Ok id =>
+        let self3 ←
+          host.Tcp.choose fictionet_coreendpointsIpInst
+            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            corecloneCloneInst coreconvertAsRefXSliceBucketInst
+            coreconvertAsMutXSliceBucketInst self2 id now endpoint.options
+        let (_, self4) ←
+          host.Tcp.above fictionet_coreendpointsIpInst
+            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            corecloneCloneInst coreconvertAsRefXSliceBucketInst
+            coreconvertAsMutXSliceBucketInst self3 id now
+            (types.UserCall.OpenActive (some pair.local.address) false none
+            receive send)
+        let (_, self5) ←
+          host.Tcp.time_out fictionet_coreendpointsIpInst
+            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            corecloneCloneInst coreconvertAsRefXSliceBucketInst
+            coreconvertAsMutXSliceBucketInst self4 id now
+            endpoint.options.changes.timeout_ms
+        ok (core.result.Result.Ok id, self5)
+      | core.result.Result.Err _ =>
+        let self3 ←
+          host.Tcp.refuse fictionet_coreendpointsIpInst
+            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            corecloneCloneInst coreconvertAsRefXSliceBucketInst
+            coreconvertAsMutXSliceBucketInst self2 host.OpenError.NoRoom
+        ok (core.result.Result.Err (receive, send), self3)
+    | core.result.Result.Err error =>
+      let self2 ←
+        host.Tcp.refuse fictionet_coreendpointsIpInst
+          fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst coreconvertAsRefXSliceBucketInst
+          coreconvertAsMutXSliceBucketInst self1 error
+      ok (core.result.Result.Err (receive, send), self2)
 
 end fictionet_engine_tcp

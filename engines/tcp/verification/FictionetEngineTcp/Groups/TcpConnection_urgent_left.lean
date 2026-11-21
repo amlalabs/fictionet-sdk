@@ -27,6 +27,36 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::urgent_left]:
+    Source: 'engines/tcp/src/lib.rs'
+    Visibility: public -/
+def TcpConnection.urgent_left
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
+  Result Std.U64
+  := do
+  match self.tcb.rcv_up with
+  | none => ok 0#u64
+  | some up =>
+    let fin ← if self.tcb.peer_fin
+                then ok 1#u64
+                else ok 0#u64
+    let i ← self.tcb.rcv_next - fin
+    let i1 ←
+      receive.Window.impl.ready coreconvertAsRefRSliceU8Inst
+        coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+        coreconvertAsMutVSliceU64Inst self.window
+    let i2 ← i - i1
+    control.sub0 up i2
+
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::urgent_query]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.urgent_query
@@ -42,27 +72,15 @@ def rules.TcpConnection.urgent_query
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
   Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
-  let (o, left) ←
-    match self.tcb.rcv_up with
-    | none => ok (none, 0#u64)
-    | some up =>
-      do
-      let fin ← if self.tcb.peer_fin
-                  then ok 1#u64
-                  else ok 0#u64
-      let i ← self.tcb.rcv_next - fin
-      let i1 ←
-        receive.Window.impl.ready coreconvertAsRefRSliceU8Inst
-          coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-          coreconvertAsMutVSliceU64Inst self.window
-      let i2 ← i - i1
-      let left1 ← control.sub0 up i2
-      ok (self.tcb.rcv_up, left1)
+  let left ←
+    TcpConnection.urgent_left coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
   rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
     coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-    { self with tcb := { self.tcb with rcv_up := o } } (types.Report.Urgent
-    left)
+    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+    (types.Report.Urgent left)
 
 end fictionet_engine_tcp
