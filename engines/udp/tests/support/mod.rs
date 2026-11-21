@@ -11,7 +11,7 @@ use fictionet_core::{Down, FromIter, SM, Source, Stream, Time, Up};
 use fictionet_engine_udp::{
     Address, BindOutcome, BindRefusal, BindRequest, Command, Config, Entry, FromIp, FromUdp,
     HostUp, IcmpError, Ip, IpSend, Memory, Received, Row, SendOutcome, SendRefusal, SendRequest,
-    ToIp, Udp, Upward,
+    ToIp, Udp, Upward, Waiting,
 };
 use fictionet_interface_datagrams::{AddressFacts, LinkCast};
 
@@ -130,11 +130,13 @@ impl Packets for Pkts {
     }
 }
 
-type Rows = FreeList<Row, Box<[Slot<Row>]>>;
+type Rows = FreeList<Row<Buf>, Box<[Slot<Row<Buf>>]>>;
 type Entries = FreeList<Entry<Buf>, Box<[Slot<Entry<Buf>>]>>;
+type Reports = FreeList<IcmpError<Buf>, Box<[Slot<IcmpError<Buf>>]>>;
+type Sends = Box<[Waiting]>;
 
 /// Sixteen receive ports and sixty-four queue entries.
-pub type Engine = Udp<Host, Buf, (), Rows, Entries, Box<[Option<Id>]>, Pkts>;
+pub type Engine = Udp<Host, Buf, (), Rows, Entries, Reports, Sends, Box<[Option<Id>]>, Pkts>;
 
 pub const fn config() -> Config {
     Config {
@@ -155,6 +157,8 @@ pub fn try_engine(host: Host, config: Config) -> Option<Engine> {
     let memory = Memory {
         rows: FreeList::new((0..16).map(|_| Slot::empty()).collect()),
         entries: FreeList::new((0..64).map(|_| Slot::empty()).collect()),
+        reports: FreeList::new((0..8).map(|_| Slot::empty()).collect()),
+        sends: (0..64).map(|_| Waiting::EMPTY).collect(),
         buckets: vec![None; 13].into_boxed_slice(),
         packets: Pkts,
     };

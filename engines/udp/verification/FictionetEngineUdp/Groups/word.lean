@@ -7,14 +7,12 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.pool_Pool
 public import FictionetInterfaceDatagrams.Groups.TransportError
-public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
+public import FictionetEngineUdp.Groups.kept_Owed
+public import FictionetEngineUdp.Groups.kept_Waiting
 public import FictionetEngineUdp.Groups.IcmpMessage
-public import FictionetEngineUdp.Groups.rows_Entry
-public import FictionetEngineUdp.Groups.rows_Row
 public import FictionetEngineUdp.Groups.Config
-public import FictionetEngineUdp.Groups.Udp_make_ready
-public import FictionetEngineUdp.Groups.from_remote
 public import FictionetEngineUdp.Groups.DropReason
+public import FictionetEngineUdp.Groups.from_remote
 public import FictionetEngineUdp.Groups.ipv4_at_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,28 +39,36 @@ def word (high : Std.U8) (low : Std.U8) : Result Std.U16 := do
   let i2 ← lift (core.convert.num.FromU16U8.from low)
   i1 + i2
 
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::receive_icmp]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, E, S, X, K>}::receive_icmp]:
     Source: 'engines/udp/src/lib.rs' -/
 def Udp.receive_icmp
-  {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {X : Type _}
-  {K : Type _} (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
-  (fictionet_corepoolPoolRRowIdInst : fictionet_core.pool.Pool R rows.Row
-  fictionet_core.pool.Id) (fictionet_corepoolPoolDEntryIdInst :
-  fictionet_core.pool.Pool D (rows.Entry B) fictionet_core.pool.Id)
+  {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {E : Type _}
+  {S : Type _} {X : Type _} {K : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (fictionet_corepoolPacketInst :
+  fictionet_core.pool.Packet B) (fictionet_corepoolPoolRRowIdInst :
+  fictionet_core.pool.Pool R (kept.Row B) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolDEntryIdInst : fictionet_core.pool.Pool D (kept.Entry
+  B) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst :
+  fictionet_core.pool.Pool E (fictionet_interface_datagrams.TransportError B
+  IcmpMessage) fictionet_core.pool.Id) (coreconvertAsRefSSliceWaitingInst :
+  core.convert.AsRef S (Slice kept.Waiting)) (coreconvertAsMutSSliceWaitingInst
+  : core.convert.AsMut S (Slice kept.Waiting))
   (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
   fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
   core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
   (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B)
-  (self : Udp P B L R D X K)
+  (self : Udp P B L R D E S X K)
   (e : fictionet_interface_datagrams.TransportError B IcmpMessage) :
-  Result (Udp P B L R D X K)
+  Result (Udp P B L R D E S X K)
   := do
   let v4 ← fictionet_core.endpoints.Address.is_v4 e.control.source
   if v4 && (e.message.kind = 4#u8)
   then
     Udp.drop fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
       fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+      fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst
+      coreconvertAsRefSSliceWaitingInst coreconvertAsMutSSliceWaitingInst
       coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
       fictionet_corepoolPacketsInst self DropReason.SourceQuench
   else
@@ -74,6 +80,8 @@ def Udp.receive_icmp
     then
       Udp.drop fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
         fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+        fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst
+        coreconvertAsRefSSliceWaitingInst coreconvertAsMutSSliceWaitingInst
         coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
         fictionet_corepoolPacketsInst self DropReason.IcmpShort
     else
@@ -91,6 +99,8 @@ def Udp.receive_icmp
       | none =>
         Udp.drop fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
           fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+          fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst
+          coreconvertAsRefSSliceWaitingInst coreconvertAsMutSSliceWaitingInst
           coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
           fictionet_corepoolPacketsInst self DropReason.IcmpShort
       | some p =>
@@ -98,6 +108,8 @@ def Udp.receive_icmp
         let o1 ←
           Udp.lookup fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
             fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+            fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst
+            coreconvertAsRefSSliceWaitingInst coreconvertAsMutSSliceWaitingInst
             coreconvertAsRefXSliceOptionIdInst
             coreconvertAsMutXSliceOptionIdInst fictionet_corepoolPacketsInst
             self (some «local») local_port remote remote_port
@@ -105,55 +117,47 @@ def Udp.receive_icmp
         | none =>
           Udp.drop fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
             fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+            fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst
+            coreconvertAsRefSSliceWaitingInst coreconvertAsMutSSliceWaitingInst
             coreconvertAsRefXSliceOptionIdInst
             coreconvertAsMutXSliceOptionIdInst fictionet_corepoolPacketsInst
             self DropReason.IcmpNoPort
         | some «at» =>
-          let o2 ← fictionet_corepoolPoolRRowIdInst.get self.rows «at»
-          match o2 with
-          | none => ok self
-          | some row =>
-            if row.reports >= self.config.report_capacity
-            then
-              Udp.drop fictionet_coreendpointsIpInst
+          let (r, t) ←
+            fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst.take
+              self.reports e
+          match r with
+          | core.result.Result.Ok report =>
+            let (o2, self1) ←
+              Udp.push fictionet_coreendpointsIpInst
                 fictionet_corepoolPacketInst fictionet_corepoolPoolRRowIdInst
                 fictionet_corepoolPoolDEntryIdInst
+                fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst
+                coreconvertAsRefSSliceWaitingInst
+                coreconvertAsMutSSliceWaitingInst
                 coreconvertAsRefXSliceOptionIdInst
                 coreconvertAsMutXSliceOptionIdInst
-                fictionet_corepoolPacketsInst self DropReason.Full
-            else
-              match o2 with
-              | none => ok self
-              | some row1 =>
-                let (b, self1) ←
-                  Udp.push fictionet_coreendpointsIpInst
-                    fictionet_corepoolPacketInst
-                    fictionet_corepoolPoolRRowIdInst
-                    fictionet_corepoolPoolDEntryIdInst
-                    coreconvertAsRefXSliceOptionIdInst
-                    coreconvertAsMutXSliceOptionIdInst
-                    fictionet_corepoolPacketsInst self «at»
-                    (fictionet_interface_datagrams_with_ports.FromUdp.Icmp
-                    «at» row1.port e)
-                if b
-                then
-                  let (o3, get_mut_back) ←
-                    fictionet_corepoolPoolRRowIdInst.get_mut self1.rows «at»
-                  match o3 with
-                  | none =>
-                    let t := get_mut_back none
-                    ok { self1 with rows := t }
-                  | some row2 =>
-                    let i5 ← row2.reports + 1#usize
-                    let t := get_mut_back (some { row2 with reports := i5 })
-                    ok { self1 with rows := t }
-                else
-                  Udp.drop fictionet_coreendpointsIpInst
-                    fictionet_corepoolPacketInst
-                    fictionet_corepoolPoolRRowIdInst
-                    fictionet_corepoolPoolDEntryIdInst
-                    coreconvertAsRefXSliceOptionIdInst
-                    coreconvertAsMutXSliceOptionIdInst
-                    fictionet_corepoolPacketsInst self1 DropReason.Full
+                fictionet_corepoolPacketsInst { self with reports := t } «at»
+                (kept.Owed.Icmp report) 0#usize
+            match o2 with
+            | none => ok self1
+            | some o3 =>
+              match o3 with
+              | kept.Owed.Datagram _ _ _ _ _ _ _ _ _ => ok self1
+              | kept.Owed.Icmp report1 =>
+                let (_, t1) ←
+                  fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst.give
+                    self1.reports report1
+                ok { self1 with reports := t1 }
+          | core.result.Result.Err _ =>
+            Udp.drop fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
+              fictionet_corepoolPoolRRowIdInst
+              fictionet_corepoolPoolDEntryIdInst
+              fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst
+              coreconvertAsRefSSliceWaitingInst
+              coreconvertAsMutSSliceWaitingInst
+              coreconvertAsRefXSliceOptionIdInst
+              coreconvertAsMutXSliceOptionIdInst fictionet_corepoolPacketsInst
+              { self with reports := t } DropReason.Full
 
 end fictionet_engine_udp
