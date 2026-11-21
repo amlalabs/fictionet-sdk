@@ -1055,7 +1055,7 @@ impl<
         match p.options.timestamps {
             None => self.take_sample(ack),
             Some(ts) => {
-                if self.sent.echoed(ts.echo, self.tcb.now) {
+                if self.sent.echoed(ts.echo, self.tcb.now, ack) {
                     let now = self.tcb.timestamp() as u64;
                     let sample = (now + CYCLE - ts.echo as u64) & 0xffff_ffff;
                     self.sample_rtt(sample);

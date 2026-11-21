@@ -2354,3 +2354,44 @@ fn a_zero_window_with_only_the_fin_left_is_probed_with_the_fin() {
             .any(|s| s.flags & flags::FIN != 0 && s.seq == control::wire(next))
     );
 }
+
+/// RFC 6298 section 3 and RFC 7323 (`TcpProtoSpec.RttSamplesOk`): an RTT
+/// sample is the time from a transmission of a segment the ACK newly
+/// acknowledges. An ACK of the first segment that echoes the timestamp of
+/// a later one, still outstanding, gives no sample from that later one;
+/// the first segment's own timing gives it.
+#[test]
+fn a_timestamp_sample_needs_the_echoed_segment_acknowledged() {
+    let config = Config {
+        nagle: false,
+        ..Config::default()
+    };
+    let mut run = Run::<160>::new(config, config, CLEAN, 7);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let _ = run.a.outputs();
+    let t0 = run.now;
+    let rtt_config = run.a.tcp.tcb.rtt_config;
+    run.a.tcp.tcb.rtt = control_estimator(&rtt_config);
+    let una = run.a.tcp.tcb.snd_una;
+    run.a.to_write = data(&mut Rng(3), 100);
+    run.a.write_some(t0, 100);
+    let text = |out: Vec<Segment<Buf>>| -> Vec<Segment<Buf>> {
+        out.into_iter().filter(|s| !s.payload.is_empty()).collect()
+    };
+    assert_eq!(text(run.a.outputs()).len(), 1);
+    step_below(&mut run.a.tcp, t0 + 50, vec![]);
+    run.a.to_write = data(&mut Rng(4), 100);
+    run.a.write_some(t0 + 50, 100);
+    let second = text(run.a.outputs());
+    assert_eq!(second.len(), 1);
+    let later_stamp = second[0].options.timestamps.expect("TSopt").value;
+    let recent = run.a.tcp.tcb.ts_recent.expect("TS.Recent").0;
+    let mut ack = ack_to_a(&run, una + 100);
+    ack.options.timestamps = Some(Timestamps {
+        value: recent.wrapping_add(1),
+        echo: later_stamp,
+    });
+    step_below(&mut run.a.tcp, t0 + 100, vec![arrival(ack, false)]);
+    assert_eq!(run.a.tcp.tcb.rtt.smoothed_rtt(), Some(100));
+}

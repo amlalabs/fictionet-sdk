@@ -129,7 +129,7 @@ def rules.TcpConnection.take_timestamp_sample
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self ack
       | some ts =>
-        let b ← send.SentRing.echoed self.sent ts.echo self.tcb.now
+        let b ← send.SentRing.echoed self.sent ts.echo self.tcb.now ack
         if b
         then
           let i ← control.Tcb.timestamp self.tcb
