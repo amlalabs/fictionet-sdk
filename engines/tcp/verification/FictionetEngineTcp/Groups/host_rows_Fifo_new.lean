@@ -12,6 +12,7 @@ public import FictionetEngineTcp.Groups.types_Dscp
 public import FictionetEngineTcp.Groups.host_HostConfig
 public import FictionetEngineTcp.Groups.host_Arenas
 public import FictionetEngineTcp.Groups.host_rows_Line
+public import FictionetEngineTcp.Groups.host_Answer
 public import FictionetEngineTcp.Groups.host_QUIET
 public import FictionetEngineTcp.Groups.host_KEY_OCTETS
 public import FictionetEngineTcp.Groups.r2_beyond
@@ -44,29 +45,26 @@ def host.rows.Fifo.new
   := do
   ok { line, head := none, tail := none }
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}::new]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}::new]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def host.Tcp.new
   {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
-  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
-  {Clause0_Clause0_User : Type _} (MemoryInst : host.Memory M Clause0_Handle
-  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
-  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
-  Clause0_Clause0_Sent Clause0_Clause0_User) (config : host.HostConfig)
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _} (MemoryInst
+  : host.Memory M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent) (config : host.HostConfig)
   (settings : Config)
   (memory : host.Arenas M Clause0_Handle Clause0_Rows Clause0_Buckets
   Clause0_Spare Clause0_Clause0_Packet Clause0_Clause0_Packets
-  Clause0_Clause0_Buffer Clause0_Clause0_Bitmap Clause0_Clause0_Sent
-  Clause0_Clause0_User)
+  Clause0_Clause0_Buffer Clause0_Clause0_Bitmap Clause0_Clause0_Sent)
   (entropy : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) :
   Result ((Option (host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets
     Clause0_Spare Clause0_Clause0_Packet Clause0_Clause0_Packets
-    Clause0_Clause0_Buffer Clause0_Clause0_Bitmap Clause0_Clause0_Sent
-    Clause0_Clause0_User)) × (fictionet_core.entropy.Stream
-    fictionet_core.entropy.ChaCha20))
+    Clause0_Clause0_Buffer Clause0_Clause0_Bitmap Clause0_Clause0_Sent)) ×
+    (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
   := do
   if config.ephemeral_low < 1024#u16
   then ok (none, entropy)

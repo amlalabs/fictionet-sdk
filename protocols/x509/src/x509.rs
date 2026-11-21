@@ -1133,6 +1133,16 @@ mod tests {
                 }
             }
         }
+        // RFC 7468 3: base64finl ends with eol even when it holds no characters.
+        let emitter = PemBlock {
+            label: b"CERTIFICATE",
+            data: &[],
+        }
+        .emitter()?;
+        assert_eq!(
+            same_in_any_room(|| emitter.clone()),
+            b"-----BEGIN CERTIFICATE-----\n\n-----END CERTIFICATE-----\n"
+        );
         let plain = b"text\r\n-----BEGIN CERTIFICATE-----\rYQ==\r\n-----END CERTIFICATE-----";
         let whole = pem(plain, &[plain])?;
         for cut in 0..=plain.len() {
@@ -1464,7 +1474,7 @@ mod tests {
         }
     }
     #[test]
-    fn x509_general_names_have_the_required_forms_and_contents() {
+    fn x509_general_names_have_the_required_forms_and_contents() -> Result<(), Error> {
         for bytes in [
             tlv(0x81, b""),
             tlv(0x82, b""),
@@ -1501,6 +1511,18 @@ mod tests {
                 &tlv(0xa2, &[directory.clone(), directory].concat()),
             ]),
         );
+        // RFC 5280 4.2.1.13: reasons is [1] IMPLICIT ReasonFlags, a primitive BIT STRING.
+        let full_name = tlv(0xa0, &tlv(0xa0, &tlv(0x86, b"http://example.com/ca.crl")));
+        let reasons = [6, 64];
+        cuts(
+            Kind::DistributionPoint,
+            &sequence(&[&full_name, &tlv(0x81, &reasons)]),
+        )?;
+        refused(
+            Kind::DistributionPoint,
+            &sequence(&[&full_name, &tlv(0xa1, &tlv(3, &reasons))]),
+        );
+        Ok(())
     }
     #[test]
     fn x509_profile_times_require_seconds_utc_and_the_years_matching_their_choice() {
@@ -1517,6 +1539,8 @@ mod tests {
 }
 
 /// Canonical PEM output: 64 base64 characters per line, with LF endings.
+/// The base64 text always ends with a line end (RFC 7468 `base64finl`), so
+/// empty data leaves an empty line between the boundaries.
 #[derive(Clone, Debug)]
 pub struct PutPem<'a> {
     label: &'a [u8],
@@ -1524,7 +1548,6 @@ pub struct PutPem<'a> {
     state: u8,
     offset: usize,
     column: u8,
-    empty: bool,
 }
 
 impl PutPem<'_> {
@@ -1556,7 +1579,7 @@ impl Emit for PutPem<'_> {
                             used = used.saturating_add(1);
                         }
                         if done {
-                            self.state = if self.empty { 4 } else { 8 };
+                            self.state = 8;
                         }
                         stopped = n == 0 && !done;
                     }
@@ -2673,8 +2696,9 @@ fn valid_label(label: &[u8]) -> bool {
     let mut index = 0usize;
     let mut separator = true;
     while let Some(&byte) = label.get(index) {
-        let character = (33..=126).contains(&byte) && byte != b'-';
-        if !character && (!matches!(byte, b' ' | b'-') || separator) {
+        let character = (byte >= 33) & (byte <= 126) & (byte != b'-');
+        let joins = (byte == b' ') | (byte == b'-');
+        if !character && (!joins || separator) {
             return false;
         }
         separator = !character;
@@ -2715,7 +2739,6 @@ impl<'a> PemBlock<'a> {
             state: 0,
             offset: 0,
             column: 0,
-            empty: self.data.is_empty(),
         })
     }
 }
@@ -3347,7 +3370,7 @@ impl Frame {
             (AuthorityKeyIdentifier, 1) => (GeneralNames, 1, true),
             (AuthorityKeyIdentifier, 2) => (Integer, 2, false),
             (DistributionPoint, 0) => (DistributionPointName, 0, true),
-            (DistributionPoint, 1) => (ReasonFlags, 1, true),
+            (DistributionPoint, 1) => (ReasonFlags, 1, false),
             (DistributionPoint, 2) => (GeneralNames, 2, true),
             _ => return Err(Error::Shape),
         };

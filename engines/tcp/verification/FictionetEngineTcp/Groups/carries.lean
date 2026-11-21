@@ -72,20 +72,20 @@ def carries
       let i4 ← lift (core.convert.num.FromU64U32.from offset)
       ok (i4 < length)
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::built]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::built]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.built
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) (r : rules.Raw Clause0_Packet)
-  (new : Bool) (held : types.Mptcp) (cover : host.rows.Cover) :
+  Clause0_Bitmap Clause0_Sent) (r : rules.Raw Clause0_Packet) (new : Bool)
+  (held : types.Mptcp) (cover : host.rows.Cover) :
   Result ((Option ((fictionet_interface_datagrams.IpSend (types.Outgoing
     Clause0_Packet) fictionet_interface_datagrams.Leading) × Bool)) ×
     (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_User))
+    Clause0_Bitmap Clause0_Sent))
   := do
   let stamps ← rules.TcpConnection.stamps memoryMemoryInst self
   let h ← rules.TcpConnection.decorated memoryMemoryInst self r stamps new
