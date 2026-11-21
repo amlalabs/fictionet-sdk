@@ -549,13 +549,17 @@ fn close_from_both_sides_ends_in_closed() {
         }));
         assert!(run.b.told(|n| matches!(n, Notice::Closed)));
         if run.a.tcp.state() == State::TimeWait {
-            // TIME-WAIT holds for twice the MSL, then the connection closes.
+            // TIME-WAIT holds for twice the MSL, then the connection closes
+            // normally.
             let entered = run.now;
             assert!(run.until(10, 100_000, |r| r.a.tcp.state() == State::Closed));
             assert!(run.now >= entered + 240_000 - 100_000);
+            assert!(run.a.told(|n| matches!(n, Notice::Closed)));
+        } else {
+            // A reset ended it: an abort (RFC 9293 section 3.6, MUST-12).
+            assert!(run.a.told(|n| matches!(n, Notice::Reset)));
         }
         assert_eq!(run.a.tcp.state(), State::Closed);
-        assert!(run.a.told(|n| matches!(n, Notice::Closed)));
     }
 }
 
@@ -1694,11 +1698,15 @@ fn time_wait_syn(a: &Side<160>, ahead: u32) -> Segment<Buf> {
 /// RFC 9293 section 3.6 and RFC 6191 section 2: a SYN in TIME-WAIT past the
 /// old connection's sequence numbers reopens it, and a reset of the new
 /// incarnation in SYN-RECEIVED shows the SYN was an old duplicate: the
-/// TIME-WAIT connection comes back, its linger restarted.
+/// TIME-WAIT connection comes back as if the SYN had not arrived, its
+/// time-wait timer running from its last start (`TcpProtoSpec.ReopenOk`
+/// (2)).
 #[test]
 fn time_wait_reuse_and_return() {
     let (mut run, now) = a_in_time_wait();
     let old_next = run.a.tcp.tcb.rcv_next;
+    let old_deadline = run.a.tcp.tcb.deadline(control::TIME_WAIT);
+    assert!(old_deadline.is_some());
     let syn = time_wait_syn(&run.a, 1000);
     let later = now + 5_000;
     step_below(&mut run.a.tcp, later, vec![arrival(syn.clone(), false)]);
@@ -1718,10 +1726,7 @@ fn time_wait_reuse_and_return() {
     step_below(&mut run.a.tcp, later + 10, vec![arrival(reset, false)]);
     assert_eq!(run.a.tcp.state(), State::TimeWait);
     assert_eq!(run.a.tcp.tcb.rcv_next, old_next);
-    assert_eq!(
-        run.a.tcp.tcb.deadline(control::TIME_WAIT),
-        Some(later + 10 + 240_000)
-    );
+    assert_eq!(run.a.tcp.tcb.deadline(control::TIME_WAIT), old_deadline);
     assert!(run.a.tcp.previous_time_wait.is_none());
 }
 
@@ -1797,4 +1802,116 @@ fn a_queued_segment_keeps_its_text_when_the_buffer_moves_on() {
     let mut text = one.to_vec();
     text.extend_from_slice(two);
     assert_eq!(text, first);
+}
+
+/// Sets A's ISS service so the ISS drawn at `now` is `iss`.
+fn draw_next(a: &mut Side<160>, now: u64, iss: u32) {
+    a.tcp.services.iss = iss.wrapping_sub((now as u32).wrapping_mul(250));
+}
+
+/// RFC 9293 section 3.6, MAY-2 condition (1) (`TcpProtoSpec.ReopenIsnOk`):
+/// the new ISS must be larger than SND.NXT - 1 in the modular order. Half a
+/// cycle past it is not larger, so that SYN reopens nothing; one less is.
+#[test]
+fn time_wait_reuse_needs_an_iss_less_than_half_a_cycle_past() {
+    for (past, reopens) in [(1u32 << 31, false), ((1u32 << 31) - 1, true)] {
+        let (mut run, now) = a_in_time_wait();
+        let last = control::wire(run.a.tcp.tcb.snd_next - 1);
+        let later = now + 5_000;
+        draw_next(&mut run.a, later, last.wrapping_add(past));
+        let syn = time_wait_syn(&run.a, 1000);
+        step_below(&mut run.a.tcp, later, vec![arrival(syn, false)]);
+        let state = run.a.tcp.state();
+        if reopens {
+            assert_eq!(state, State::SynReceived);
+        } else {
+            assert_eq!(state, State::TimeWait);
+        }
+    }
+}
+
+/// RFC 9293 section 3.6 (MUST-12) and `TcpProtoSpec.CloseReportOk`: a
+/// reset by the peer in TIME-WAIT ends the connection as an abort, so the
+/// application is told of the reset, not of a normal close.
+#[test]
+fn a_reset_in_time_wait_is_reported_as_an_abort() {
+    let (mut run, now) = a_in_time_wait();
+    run.a.notices.clear();
+    let reset = Segment {
+        flags: flags::RST,
+        ..time_wait_syn(&run.a, 0)
+    };
+    step_below(&mut run.a.tcp, now + 5, vec![arrival(reset, false)]);
+    run.a.drain_notices();
+    assert_eq!(run.a.tcp.state(), State::Closed);
+    assert!(run.a.told(|n| matches!(n, Notice::Reset)));
+    assert!(!run.a.told(|n| matches!(n, Notice::Closed)));
+}
+
+/// `TcpProtoSpec.CloseOk`: in TIME-WAIT only the time-wait timer deletes
+/// the connection, never the application's timeout, whether it was set
+/// before TIME-WAIT or in it.
+#[test]
+fn the_user_timeout_does_not_end_time_wait() {
+    for set_in_time_wait in [false, true] {
+        let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+        run.open();
+        assert!(run.until(10, 10, established));
+        let now = run.now;
+        if !set_in_time_wait {
+            run.a.command(now, Command::SetUserTimeout(60_000));
+        }
+        run.a.command(now, Command::Close);
+        assert!(run.until(10, 10, |r| r.b.tcp.state() == State::CloseWait));
+        let now = run.now;
+        run.b.command(now, Command::Close);
+        assert!(run.until(10, 10, |r| r.a.tcp.state() == State::TimeWait));
+        let entered = run.now;
+        if set_in_time_wait {
+            run.a.command(entered, Command::SetUserTimeout(1_000));
+        }
+        run.a.notices.clear();
+        step_below(&mut run.a.tcp, entered + 100_000, vec![]);
+        run.a.drain_notices();
+        assert_eq!(run.a.tcp.state(), State::TimeWait);
+        assert!(!run.a.told(|n| matches!(n, Notice::Error(Error::Timeout))));
+    }
+}
+
+/// `TcpProtoSpec.EventOk`: a TIME-WAIT connection whose timer has run out
+/// is deleted before it takes another input. Here it comes back with its
+/// old timer (the reused SYN was an old duplicate) after the timer ran out,
+/// and the next segment of the same step finds it closed.
+#[test]
+fn an_expired_time_wait_is_deleted_before_the_next_input() {
+    let (mut run, now) = a_in_time_wait();
+    let deadline = run.a.tcp.tcb.deadline(control::TIME_WAIT).expect("timer");
+    let syn = time_wait_syn(&run.a, 1000);
+    step_below(
+        &mut run.a.tcp,
+        now + 5_000,
+        vec![arrival(syn.clone(), false)],
+    );
+    assert_eq!(run.a.tcp.state(), State::SynReceived);
+    let _ = run.a.outputs();
+    run.a.notices.clear();
+    let reset = Segment {
+        seq: syn.seq.wrapping_add(1),
+        ack: 0,
+        flags: flags::RST,
+        ..time_wait_syn(&run.a, 0)
+    };
+    let ack = Segment {
+        ack: control::wire(run.a.tcp.tcb.snd_next),
+        flags: flags::ACK,
+        ..time_wait_syn(&run.a, 0)
+    };
+    step_below(
+        &mut run.a.tcp,
+        deadline + 10,
+        vec![arrival(reset, true), arrival(ack, false)],
+    );
+    run.a.drain_notices();
+    assert_eq!(run.a.tcp.state(), State::Closed);
+    assert!(run.a.told(|n| matches!(n, Notice::Closed)));
 }

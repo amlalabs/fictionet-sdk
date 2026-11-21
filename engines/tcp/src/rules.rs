@@ -572,13 +572,17 @@ impl<
         self.clear_deferred();
     }
 
-    /// RFC 9293 sections 3.6 and 3.10.8 (`TcpSpec.enterTimeWait`).
+    /// RFC 9293 sections 3.6 and 3.10.8 (`TcpSpec.enterTimeWait`). The
+    /// other timers stop, the application's timeout included: in TIME-WAIT
+    /// only the time-wait timer deletes the connection
+    /// (`TcpProtoSpec.CloseOk`).
     fn enter_time_wait(&mut self) {
         let t = &mut self.tcb;
         t.state = State::TimeWait;
         let until = later(t.now, 240000);
         t.set_deadline(TIME_WAIT, Some(until));
         t.set_deadline(RETRANSMIT, None);
+        t.set_deadline(APPLICATION, None);
         t.user_deadline = None;
         t.set_deadline(PROBE, None);
         t.set_deadline(OVERRIDE, None);
@@ -1439,13 +1443,13 @@ impl<
                     self.tell(Notice::Reset);
                 }
             }
-            State::Closing | State::LastAck => {
+            // RFC 9293 section 3.6 (MUST-12): the application is told
+            // whether the connection closed normally or was aborted; a reset
+            // by the peer is an abort in TIME-WAIT too
+            // (`TcpProtoSpec.CloseReportOk`).
+            State::Closing | State::LastAck | State::TimeWait => {
                 self.flush(State::Closed);
                 self.tell(Notice::Reset);
-            }
-            State::TimeWait => {
-                self.flush(State::Closed);
-                self.tell(Notice::Closed);
             }
             _ => {
                 self.flush(State::Closed);
@@ -1620,14 +1624,16 @@ impl<
     /// RFC 9293 section 3.6 (MAY-2) and RFC 6191 section 2
     /// (`TcpSpec.canReopen`): a SYN in TIME-WAIT reopens the connection when
     /// it is new from the peer (a later timestamp, or with timestamps off a
-    /// sequence number past the old connection's) and the new ISS lies past
-    /// the old SND.NXT.
+    /// sequence number past the old connection's) and the new ISS is larger
+    /// than the largest sequence number the old connection used, SND.NXT -
+    /// 1, in the modular order (MAY-2 condition (1),
+    /// `TcpProtoSpec.ReopenIsnOk`): half a cycle away is not larger.
     fn can_reopen(&self, p: &Segment<B>, iss: u64) -> bool {
         let t = &self.tcb;
         if !self.peer_is_new(p) {
             return false;
         }
-        t.snd_next - 1 < lift_seq(t.snd_next, wire(iss))
+        lt32(wire(t.snd_next - 1), wire(iss))
     }
 
     /// `canReopen`'s `peerNew`: the SYN is new from the peer.
@@ -1651,16 +1657,16 @@ impl<
 
     /// RFC 9293 section 3.6 (`TcpSpec.enqueue`): a reused connection that
     /// goes back from SYN-RECEIVED to LISTEN was an old duplicate SYN, so
-    /// the TIME-WAIT connection it replaced comes back, its two-MSL linger
-    /// restarted. Outside SYN-RECEIVED nothing is kept. In TIME-WAIT nothing
-    /// was queued to send and nothing was outstanding.
+    /// the TIME-WAIT connection it replaced comes back as if the SYN had not
+    /// arrived (`TcpProtoSpec.ReopenOk` (2)): its time-wait timer still runs
+    /// from its last start (MUST-13). Outside SYN-RECEIVED nothing is kept.
+    /// In TIME-WAIT nothing was queued to send and nothing was outstanding.
     fn keep_time_wait(&mut self, before: &Before) {
         if (before.state == State::SynReceived) & (self.tcb.state == State::Listen) {
             if let Some(old) = self.previous_time_wait {
                 let now = self.tcb.now;
                 self.tcb = old.tcb;
                 self.tcb.now = now;
-                self.enter_time_wait();
                 self.unsent = 0;
                 self.sent.clear();
                 self.peer.clear();
@@ -2042,6 +2048,19 @@ impl<
         }
     }
 
+    /// RFC 9293 section 3.10.8: the connection is in TIME-WAIT and its
+    /// timer has run out.
+    pub(crate) fn time_wait_over(&self) -> bool {
+        (self.tcb.state == State::TimeWait) & self.due(TIME_WAIT)
+    }
+
+    /// RFC 9293 section 3.10.8, TIME-WAIT TIMEOUT: "delete the TCB, enter
+    /// the CLOSED state, and return"; the close was normal.
+    pub(crate) fn end_time_wait(&mut self) {
+        self.flush(State::Closed);
+        self.tell(Notice::Closed);
+    }
+
     fn due(&self, row: usize) -> bool {
         match self.tcb.deadline(row) {
             Some(at) => at <= self.tcb.now,
@@ -2068,9 +2087,8 @@ impl<
             self.flush(State::Closed);
             self.fail(Error::Timeout);
             self.tell(Notice::Reset);
-        } else if (self.tcb.state == State::TimeWait) & self.due(TIME_WAIT) {
-            self.flush(State::Closed);
-            self.tell(Notice::Closed);
+        } else if self.time_wait_over() {
+            self.end_time_wait();
         } else if self.due(RETRANSMIT) & (self.tcb.snd_una < self.tcb.snd_next) {
             self.timeout();
         } else if self.due(ACK_DUE) {
@@ -2649,9 +2667,15 @@ impl<
         retry_below(self.tcb.rtt.rto(), self.tcb.ceiling, count, bound)
     }
 
+    /// In TIME-WAIT only the time-wait timer runs (`enter_time_wait`), so
+    /// the timeout is taken and not started.
     fn set_user_timeout(&mut self, duration: u64) -> bool {
-        let at = later(self.tcb.now, duration);
-        self.tcb.set_deadline(APPLICATION, Some(at));
+        let at = if self.tcb.state == State::TimeWait {
+            None
+        } else {
+            Some(later(self.tcb.now, duration))
+        };
+        self.tcb.set_deadline(APPLICATION, at);
         self.tell(Notice::Ok);
         false
     }

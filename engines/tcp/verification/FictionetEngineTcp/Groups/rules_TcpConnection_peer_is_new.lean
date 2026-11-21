@@ -7,6 +7,7 @@ public import FictionetEngineTcp.Groups.control_lift_seq
 public import FictionetEngineTcp.Groups.control_older_timestamp
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.rules_lt32
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -81,9 +82,9 @@ def rules.TcpConnection.can_reopen
   if b
   then
     let i ← self.tcb.snd_next - 1#u64
-    let i1 ← control.wire iss
-    let i2 ← control.lift_seq self.tcb.snd_next i1
-    ok (i < i2)
+    let i1 ← control.wire i
+    let i2 ← control.wire iss
+    rules.lt32 i1 i2
   else ok false
 
 end fictionet_engine_tcp

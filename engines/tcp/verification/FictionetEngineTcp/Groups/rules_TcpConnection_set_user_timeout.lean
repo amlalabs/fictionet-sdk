@@ -3,11 +3,13 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_FAR
 public import FictionetEngineTcp.Groups.control_APPLICATION
+public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.control_Tcb
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_FX
+public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,8 +42,16 @@ def rules.TcpConnection.set_user_timeout
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (duration : Std.U64) :
   Result (Bool × (TcpConnection B S R V SENT IPQ USERQ DEFER))
   := do
-  let «at» ← control.later self.tcb.now duration
-  let t ← control.Tcb.set_deadline self.tcb control.APPLICATION (some «at»)
+  let b ←
+    types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
+      types.State.TimeWait
+  let «at» ←
+    if b
+    then ok none
+    else do
+         let i ← control.later self.tcb.now duration
+         ok (some i)
+  let t ← control.Tcb.set_deadline self.tcb control.APPLICATION «at»
   let self1 ←
     rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst

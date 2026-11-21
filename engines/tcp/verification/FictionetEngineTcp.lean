@@ -211,7 +211,6 @@ public import FictionetEngineTcp.Groups.TcpConnection_has_buffers
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState
 public import FictionetEngineTcp.Groups.send_SentRing_clear
 public import FictionetEngineTcp.Groups.send_SendBuffer_reset
-public import FictionetEngineTcp.Groups.rules_TcpConnection_enter_time_wait
 public import FictionetEngineTcp.Groups.rules_TcpConnection_clear_deferred_loop
 public import FictionetEngineTcp.Groups.receive_Window_resume
 public import FictionetEngineTcp.Groups.TcpConnection_spent
@@ -232,6 +231,7 @@ public import FictionetEngineTcp.Groups.send_SentRing_push_front
 public import FictionetEngineTcp.Groups.send_Sent_after
 public import FictionetEngineTcp.Groups.rules_TcpConnection_due
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
+public import FictionetEngineTcp.Groups.rules_TcpConnection_time_wait_over
 public import FictionetEngineTcp.Groups.rules_TcpConnection_fail
 public import FictionetEngineTcp.Groups.rules_TcpConnection_zero_window_probe
 public import FictionetEngineTcp.Groups.rules_TcpConnection_acknowledgment
@@ -248,7 +248,7 @@ public import FictionetEngineTcp.Groups.rules_TcpConnection_rcv_lift
 public import FictionetEngineTcp.Groups.send_ones
 public import FictionetEngineTcp.Groups.receive_Window_affected
 public import FictionetEngineTcp.Groups.receive_Window_bit_before
-public import FictionetEngineTcp.Groups.rules_TcpConnection_take_fin
+public import FictionetEngineTcp.Groups.rules_TcpConnection_enter_time_wait
 public import FictionetEngineTcp.Groups.rules_AckNeed
 public import FictionetEngineTcp.Groups.receive_lowest_loop
 public import FictionetEngineTcp.Groups.receive_Window_set_bits_loop0_loop0
@@ -261,10 +261,11 @@ public import FictionetEngineTcp.Groups.types_Options_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.rules_syn_scale
 public import FictionetEngineTcp.Groups.rules_syn_mss
 public import FictionetEngineTcp.Groups.rules_reset_reply
+public import FictionetEngineTcp.Groups.rules_lt32
 public import FictionetEngineTcp.Groups.rules_TcpConnection_peer_is_new
 public import FictionetEngineTcp.Groups.rules_TcpConnection_return_to_listen
 public import FictionetEngineTcp.Groups.rules_TcpConnection_acceptable
-public import FictionetEngineTcp.Groups.rules_lt32
+public import FictionetEngineTcp.Groups.rules_le32
 public import FictionetEngineTcp.Groups.rules_AckAction
 public import FictionetEngineTcp.Groups.rules_TcpConnection_syn_awaited
 public import FictionetEngineTcp.Groups.rules_AckBefore
@@ -290,6 +291,7 @@ public import FictionetEngineTcp.Groups.rules_TcpConnection_mtu_valid
 public import FictionetEngineTcp.Groups.rules_TcpConnection_probe_path_loop
 public import FictionetEngineTcp.Groups.rules_TcpConnection_receive_icmp
 public import FictionetEngineTcp.Groups.receive_Window_impl_start
+public import FictionetEngineTcp.Groups.TcpConnection_time_wait_event
 public import FictionetEngineTcp.Groups.TcpConnection_output_room
 public import FictionetEngineTcp.Groups.rules_TcpConnection_reject
 public import FictionetEngineTcp.Groups.send_copy_in
