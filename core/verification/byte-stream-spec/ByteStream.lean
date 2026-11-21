@@ -9,6 +9,7 @@ public import ByteStream.Runs
 public import ByteStream.Ownership
 public import ByteStream.Transfer
 public import ByteStream.Slicing
+public import ByteStream.Many
 
 @[expose] public section
 
@@ -26,7 +27,11 @@ section 4.1), HTTP/2 (RFC 9113 section 6.9), TCP and MPTCP (RFC 9293 section
 The **service** (`ByteStream.Service`) is the duplex byte stream a provider
 such as TCP or TLS over TCP offers the protocol above it, HTTP/1 first: its
 owned commands and events, storage accounting, closing and progress laws,
-with `Service.Obligations` for an implementation.
+with `Service.Obligations` for an implementation. **Many streams**
+(`ByteStream.Many`) is what crosses between a provider of many streams, TCP's
+connections or QUIC's streams, and the layer above it: open and listen with
+the stream's buffers, each stream's service commands and events, and the
+buffers handed back when a stream closes. It is types only.
 
 ## Rules
 

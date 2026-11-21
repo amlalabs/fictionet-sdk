@@ -32,51 +32,58 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_engine_tcp::types::Notice<B>>> for fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::next]:
+/-- [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_engine_tcp::types::Notice<B, R>>> for fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::next]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 def TcpConnection.Insts.Fictionet_coreSourceUpNotice.next
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B)
-  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) :
-  Result ((Option (fictionet_core.stack.Up (types.Notice B))) × (TcpConnection
-    B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER))
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
+  Result ((Option (fictionet_core.stack.Up (types.Notice B R))) ×
+    (TcpConnection B S R V SENT IPQ USERQ DEFER))
   := do
   let (o, q) ← fictionet_core.queue.Queue.pop self.user
   match o with
   | none => ok (none, { self with user := q })
   | some notice => ok (some notice, { self with user := q })
 
-/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_engine_tcp::types::Notice<B>>> for fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}]
+/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_engine_tcp::types::Notice<B, R>>> for fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}]
     Source: 'engines/tcp/src/lib.rs' -/
 @[reducible]
 def TcpConnection.Insts.Fictionet_coreSourceUpNotice {B : Type _} {S : Type _}
-  (SLOTS : Std.Usize) (SENT : Std.Usize) (SACK_WORDS : Std.Usize) (RECV :
-  Std.Usize) (RECV_WORDS : Std.Usize) (IPQ : Std.Usize) (USERQ : Std.Usize)
-  (DEFER : Std.Usize) (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B
-  (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (corecloneCloneInst : core.clone.Clone B) (typesServicesInst :
-  types.Services S B) : fictionet_core.Source (TcpConnection B S SLOTS SENT
-  SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (fictionet_core.stack.Up
-  (types.Notice B)) := {
+  {R : Type _} {V : Type _} (SENT : Std.Usize) (IPQ : Std.Usize) (USERQ :
+  Std.Usize) (DEFER : Std.Usize) (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (typesServicesInst : types.Services S B) (coreconvertAsRefRSliceU8Inst :
+  core.convert.AsRef R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst :
+  core.convert.AsMut R (Slice Std.U8)) (coreconvertAsRefVSliceU64Inst :
+  core.convert.AsRef V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst :
+  core.convert.AsMut V (Slice Std.U64)) : fictionet_core.Source (TcpConnection
+  B S R V SENT IPQ USERQ DEFER) (fictionet_core.stack.Up (types.Notice B R))
+  := {
   next := TcpConnection.Insts.Fictionet_coreSourceUpNotice.next
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst typesServicesInst
+    corecloneCloneInst typesServicesInst coreconvertAsRefRSliceU8Inst
+    coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst
   ready := fictionet_core.Source.ready.default (fictionet_core.stack.Up
-    (types.Notice B))
+    (types.Notice B R))
   skip := fictionet_core.Source.skip.default (fictionet_core.stack.Up
-    (types.Notice B))
+    (types.Notice B R))
   front := fictionet_core.Source.front.default (fictionet_core.stack.Up
-    (types.Notice B))
+    (types.Notice B R))
   discard := fictionet_core.Source.discard.default (fictionet_core.stack.Up
-    (types.Notice B))
+    (types.Notice B R))
   octets := fictionet_core.Source.octets.default (fictionet_core.stack.Up
-    (types.Notice B))
+    (types.Notice B R))
 }
 
 end fictionet_engine_tcp

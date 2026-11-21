@@ -25,34 +25,34 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<W>}::walk]: loop 0:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<V>}::walk]: loop 0:
     Source: 'engines/tcp/src/send.rs' -/
 @[rust_loop]
 def send.Scoreboard.walk_loop
-  (v : alloc.vec.Vec Std.U64) (i : Std.U64) (right : Std.U64) (op : Std.U8)
-  (words : Std.U64) (all : Bool) («at» : Std.U64) :
-  Result (Bool × (alloc.vec.Vec Std.U64) × Std.U64)
+  {V : Type _} (as_mut_back : Slice Std.U64 → V) (i : Std.U64)
+  (right : Std.U64) (op : Std.U8) (used : Std.U64) (words : Slice Std.U64)
+  (all : Bool) («at» : Std.U64) :
+  Result (Bool × V × Std.U64)
   := do
   if «at» < right
   then
     let i1 ← «at» / 64#u64
-    let i2 ← i1 % words
+    let i2 ← i1 % used
     let word ← lift (UScalar.cast .Usize i2)
     let offset ← «at» % 64#u64
     let room ← 64#u64 - offset
     let i3 ← right - «at»
     let n ← control.min64 room i3
     let m ← send.mask offset n
-    let old ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U64) v
-        word
+    let old ← Slice.index_usize words word
     let i4 ← lift (old &&& m)
     if i4 != m
     then
       if op = 0#u8
-      then ok (false, v, i)
+      then let t := as_mut_back words
+           ok (false, t, i)
       else
-        let (v1, i5) ←
+        let (i5, words1) ←
           if op = 1#u8
           then
             do
@@ -60,12 +60,9 @@ def send.Scoreboard.walk_loop
             let i7 ← send.ones i6
             let i8 ← n - i7
             let i9 ← i + i8
-            let (_, index_mut_back) ←
-              alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-                Std.U64) v word
             let i10 ← lift (old ||| m)
-            let v2 := index_mut_back i10
-            ok (v2, i9)
+            let s ← Slice.update words word i10
+            ok (i9, s)
           else
             if op = 2#u8
             then
@@ -74,17 +71,14 @@ def send.Scoreboard.walk_loop
               let i7 ← send.ones i6
               let i8 ← i - i7
               let i9 ← lift (~~~ m)
-              let (_, index_mut_back) ←
-                alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-                  Std.U64) v word
               let i10 ← lift (old &&& i9)
-              let v2 := index_mut_back i10
-              ok (v2, i8)
-            else ok (v, i)
+              let s ← Slice.update words word i10
+              ok (i8, s)
+            else ok (i, words)
         let at1 ← «at» + n
-        send.Scoreboard.walk_loop v1 i5 right op words false at1
+        send.Scoreboard.walk_loop as_mut_back i5 right op used words1 false at1
     else
-      let (v1, i5) ←
+      let (i5, words1) ←
         if op = 1#u8
         then
           do
@@ -92,12 +86,9 @@ def send.Scoreboard.walk_loop
           let i7 ← send.ones i6
           let i8 ← n - i7
           let i9 ← i + i8
-          let (_, index_mut_back) ←
-            alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-              Std.U64) v word
           let i10 ← lift (old ||| m)
-          let v2 := index_mut_back i10
-          ok (v2, i9)
+          let s ← Slice.update words word i10
+          ok (i9, s)
         else
           if op = 2#u8
           then
@@ -106,53 +97,62 @@ def send.Scoreboard.walk_loop
             let i7 ← send.ones i6
             let i8 ← i - i7
             let i9 ← lift (~~~ m)
-            let (_, index_mut_back) ←
-              alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-                Std.U64) v word
             let i10 ← lift (old &&& i9)
-            let v2 := index_mut_back i10
-            ok (v2, i8)
-          else ok (v, i)
+            let s ← Slice.update words word i10
+            ok (i8, s)
+          else ok (i, words)
       let at1 ← «at» + n
-      send.Scoreboard.walk_loop v1 i5 right op words all at1
-  else ok (all, v, i)
+      send.Scoreboard.walk_loop as_mut_back i5 right op used words1 all at1
+  else let t := as_mut_back words
+       ok (all, t, i)
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<W>}::walk]:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<V>}::walk]:
     Source: 'engines/tcp/src/send.rs' -/
 def send.Scoreboard.walk
-  {W : Std.Usize} (self : send.Scoreboard W) (left : Std.U64) (right : Std.U64)
+  {V : Type _} (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
+  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
+  Std.U64)) (self : send.Scoreboard V) (left : Std.U64) (right : Std.U64)
   (op : Std.U8) :
-  Result (Bool × (send.Scoreboard W))
+  Result (Bool × (send.Scoreboard V))
   := do
-  if (self.count = 0#u64) && (op != 1#u8)
+  if ((self.count = 0#u64) && (op != 1#u8)) || (self.used = 0#usize)
   then ok (left >= right, self)
   else
-    let words ← lift (UScalar.cast .U64 W)
-    let (b, v, i) ←
-      send.Scoreboard.walk_loop self.words self.count right op words true left
-    ok (b, { words := v, count := i })
+    let used ← lift (UScalar.cast .U64 self.used)
+    let (words, as_mut_back) ←
+      coreconvertAsMutVSliceU64Inst.as_mut self.words
+    let (b, t, i) ←
+      send.Scoreboard.walk_loop as_mut_back self.count right op used words true
+        left
+    ok (b, { self with words := t, count := i })
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<W>}::add]:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<V>}::add]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 def send.Scoreboard.add
-  {W : Std.Usize} (self : send.Scoreboard W) (left : Std.U64) (right : Std.U64)
-  :
-  Result (send.Scoreboard W)
+  {V : Type _} (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
+  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
+  Std.U64)) (self : send.Scoreboard V) (left : Std.U64) (right : Std.U64) :
+  Result (send.Scoreboard V)
   := do
-  let (_, self1) ← send.Scoreboard.walk self left right 1#u8
+  let (_, self1) ←
+    send.Scoreboard.walk coreconvertAsRefVSliceU64Inst
+      coreconvertAsMutVSliceU64Inst self left right 1#u8
   ok self1
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<W>}::remove]:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<V>}::remove]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 def send.Scoreboard.remove
-  {W : Std.Usize} (self : send.Scoreboard W) (left : Std.U64) (right : Std.U64)
-  :
-  Result (send.Scoreboard W)
+  {V : Type _} (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
+  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
+  Std.U64)) (self : send.Scoreboard V) (left : Std.U64) (right : Std.U64) :
+  Result (send.Scoreboard V)
   := do
-  let (_, self1) ← send.Scoreboard.walk self left right 2#u8
+  let (_, self1) ←
+    send.Scoreboard.walk coreconvertAsRefVSliceU64Inst
+      coreconvertAsMutVSliceU64Inst self left right 2#u8
   ok self1
 
 end fictionet_engine_tcp

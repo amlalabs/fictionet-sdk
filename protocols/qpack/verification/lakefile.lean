@@ -8,7 +8,7 @@ require protoHpack from "../../hpack/verification"
 require protoHuffman from "../../huffman/verification"
 require protoPrefixInt from "../../prefix-int/verification"
 require protoHttp3 from "../../http3/verification"
-require protoQpackSpec from "spec"
+require protoQpackSpec from "../../../rfc/qpack"
 
 package protoQpack where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"

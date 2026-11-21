@@ -24,54 +24,78 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::holds]:
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::holds]:
     Source: 'engines/tcp/src/receive.rs'
     Visibility: public -/
 def receive.Window.holds
-  {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
-  («at» : Std.U64) :
+  {R : Type _} {V : Type _} (coreconvertAsRefRSliceU8Inst : core.convert.AsRef
+  R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice
+  Std.U8)) (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
+  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
+  Std.U64)) (self : receive.Window R V) («at» : Std.U64) :
   Result Bool
   := do
-  let i ← lift (UScalar.cast .U64 N)
-  let slot ← «at» % i
-  let i1 ← slot / 64#u64
-  let i2 ← lift (UScalar.cast .Usize i1)
-  let i3 ←
-    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U64)
-      self.held i2
-  let i4 ← slot % 64#u64
-  let i5 ← i3 >>> i4
-  let i6 ← lift (i5 &&& 1#u64)
-  ok (i6 = 1#u64)
+  if self.size = 0#u64
+  then ok false
+  else
+    let slot ← «at» % self.size
+    let s ← coreconvertAsRefVSliceU64Inst.as_ref self.held
+    let i ← slot / 64#u64
+    let i1 ← lift (UScalar.cast .Usize i)
+    let i2 ← Slice.index_usize s i1
+    let i3 ← slot % 64#u64
+    let i4 ← i2 >>> i3
+    let i5 ← lift (i4 &&& 1#u64)
+    ok (i5 = 1#u64)
 
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::run_at]:
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::run_at]:
     Source: 'engines/tcp/src/receive.rs'
     Visibility: public -/
 def receive.Window.run_at
-  {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
-  («at» : Std.U64) (floor : Std.U64) (limit : Std.U64) :
+  {R : Type _} {V : Type _} (coreconvertAsRefRSliceU8Inst : core.convert.AsRef
+  R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice
+  Std.U8)) (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
+  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
+  Std.U64)) (self : receive.Window R V) («at» : Std.U64) (floor : Std.U64)
+  (limit : Std.U64) :
   Result (Option (Std.U64 × Std.U64))
   := do
   if («at» < floor) || («at» >= limit)
   then ok none
   else
-    let b ← receive.Window.holds self «at»
+    let b ←
+      receive.Window.holds coreconvertAsRefRSliceU8Inst
+        coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+        coreconvertAsMutVSliceU64Inst self «at»
     if b
     then
-      let i ← receive.Window.run_start self «at» floor
-      let i1 ← receive.Window.run_end self «at» limit
+      let i ←
+        receive.Window.run_start coreconvertAsRefRSliceU8Inst
+          coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+          coreconvertAsMutVSliceU64Inst self «at» floor
+      let i1 ←
+        receive.Window.run_end coreconvertAsRefRSliceU8Inst
+          coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+          coreconvertAsMutVSliceU64Inst self «at» limit
       ok (some (i, i1))
     else ok none
 
 /-- [fictionet_engine_tcp::rules::history_block]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.history_block
-  {N : Std.Usize} {WORDS : Std.Usize} (window : receive.Window N WORDS)
-  (old : (Std.U64 × Std.U64)) (floor : Std.U64) (limit : Std.U64) :
+  {R : Type _} {V : Type _} (coreconvertAsRefRSliceU8Inst : core.convert.AsRef
+  R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice
+  Std.U8)) (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
+  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
+  Std.U64)) (window : receive.Window R V) (old : (Std.U64 × Std.U64))
+  (floor : Std.U64) (limit : Std.U64) :
   Result (Option (Std.U64 × Std.U64))
   := do
   let (left, right) := old
-  let o ← receive.Window.run_at window left floor limit
+  let o ←
+    receive.Window.run_at coreconvertAsRefRSliceU8Inst
+      coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+      coreconvertAsMutVSliceU64Inst window left floor limit
   match o with
   | none => ok none
   | some block => let (_, i) := block

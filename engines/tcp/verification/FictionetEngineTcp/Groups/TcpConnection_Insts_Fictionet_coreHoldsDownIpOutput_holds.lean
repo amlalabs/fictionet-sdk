@@ -27,38 +27,45 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::{impl fictionet_core::Holds<fictionet_core::stack::Down<fictionet_engine_tcp::types::IpOutput<B>>> for fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::holds]:
+/-- [fictionet_engine_tcp::{impl fictionet_core::Holds<fictionet_core::stack::Down<fictionet_engine_tcp::types::IpOutput<B>>> for fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::holds]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 def TcpConnection.Insts.Fictionet_coreHoldsDownIpOutput.holds
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B)
-  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) :
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
   Result Bool
   := do
   let b ← fictionet_core.queue.Queue.is_empty self.ip
   ok (¬ b)
 
-/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Holds<fictionet_core::stack::Down<fictionet_engine_tcp::types::IpOutput<B>>> for fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}]
+/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Holds<fictionet_core::stack::Down<fictionet_engine_tcp::types::IpOutput<B>>> for fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}]
     Source: 'engines/tcp/src/lib.rs' -/
 @[reducible]
 def TcpConnection.Insts.Fictionet_coreHoldsDownIpOutput {B : Type _} {S :
-  Type _} (SLOTS : Std.Usize) (SENT : Std.Usize) (SACK_WORDS : Std.Usize) (RECV
-  : Std.Usize) (RECV_WORDS : Std.Usize) (IPQ : Std.Usize) (USERQ : Std.Usize)
-  (DEFER : Std.Usize) (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B
-  (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (corecloneCloneInst : core.clone.Clone B) (typesServicesInst :
-  types.Services S B) : fictionet_core.Holds (TcpConnection B S SLOTS SENT
-  SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (fictionet_core.stack.Down
-  (types.IpOutput B)) := {
+  Type _} {R : Type _} {V : Type _} (SENT : Std.Usize) (IPQ : Std.Usize) (USERQ
+  : Std.Usize) (DEFER : Std.Usize) (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (typesServicesInst : types.Services S B) (coreconvertAsRefRSliceU8Inst :
+  core.convert.AsRef R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst :
+  core.convert.AsMut R (Slice Std.U8)) (coreconvertAsRefVSliceU64Inst :
+  core.convert.AsRef V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst :
+  core.convert.AsMut V (Slice Std.U64)) : fictionet_core.Holds (TcpConnection B
+  S R V SENT IPQ USERQ DEFER) (fictionet_core.stack.Down (types.IpOutput B))
+  := {
   holds := TcpConnection.Insts.Fictionet_coreHoldsDownIpOutput.holds
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst typesServicesInst
+    corecloneCloneInst typesServicesInst coreconvertAsRefRSliceU8Inst
+    coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst
 }
 
 end fictionet_engine_tcp

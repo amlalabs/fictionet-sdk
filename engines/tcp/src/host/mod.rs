@@ -62,14 +62,14 @@ pub struct Path {
 /// The connection engine `Tcp` keeps in each record: one connection,
 /// stepped from below with what IP gives it and from above with the
 /// application's calls.
-pub trait Connection<B>:
+pub trait Connection<B, F>:
     SM<Up<Below<B>>>
-    + SM<Down<Call<B>>>
-    + Room<Down<Call<B>>>
+    + SM<Down<Call<B, F>>>
+    + Room<Down<Call<B, F>>>
     + Source<Down<Request<B>>>
-    + Source<Up<Notice<B>>>
+    + Source<Up<Notice<B, F>>>
     + Holds<Down<Request<B>>>
-    + Holds<Up<Notice<B>>>
+    + Holds<Up<Notice<B, F>>>
     + Wake
     + Sized
 {
@@ -81,7 +81,12 @@ pub trait Connection<B>:
     /// A closed connection for `path`, with `iss_offset` as the keyed part
     /// of its ISS (RFC 6528 section 3), or `None` when the settings are
     /// refused on that path. With no path, the settings' own.
-    fn make(settings: &Self::Settings, path: Option<&Path>, iss_offset: u32) -> Option<Self>;
+    fn make(settings: &mut Self::Settings, path: Option<&Path>, iss_offset: u32) -> Option<Self>;
+    /// RFC 9293 section 3.10.7.2: a record in LISTEN takes the path of the
+    /// SYN that reached it, with `iss_offset` the keyed part of its ISS, and
+    /// keeps everything else it was given (`TcpSpec.Host.receive`). `false`,
+    /// and nothing changes, when the settings are refused on that path.
+    fn take_path(&mut self, settings: &Self::Settings, path: &Path, iss_offset: u32) -> bool;
     /// Its state.
     fn state(&self) -> State;
     /// Its current DSCP.
@@ -134,6 +139,13 @@ impl<B, W: World<B>> Services<B> for Keyed<W> {
     }
 }
 
+/// Each connection's own bitmap words, given when it is made
+/// (`TcpConnection::new`): its held octets', then its SACK scoreboard's.
+pub trait Bitmaps<V> {
+    /// A connection's two bitmaps.
+    fn bitmaps(&mut self) -> (V, V);
+}
+
 /// The settings every connection of the host is made from.
 #[derive(Clone)]
 pub struct Settings<W> {
@@ -144,19 +156,33 @@ pub struct Settings<W> {
     pub world: W,
 }
 
+/// `config` with a path's facts in place of its own
+/// (`TcpSpec.Host.configured`), or `None` when the path cannot carry a
+/// segment.
+const fn on_path(config: &crate::Config, path: &Path) -> Option<crate::Config> {
+    if path.mms_r < 21 {
+        return None;
+    }
+    let mut config = *config;
+    config.ipv6 = path.ipv6;
+    config.mms_r = path.mms_r;
+    if config.local_mss > path.mms_r - 20 {
+        config.local_mss = path.mms_r - 20;
+    }
+    config.path_mtu = path.path_mtu;
+    Some(config)
+}
+
 impl<
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    W: World<B>,
-    const SLOTS: usize,
+    W: World<B> + Bitmaps<V>,
+    F: AsRef<[u8]> + AsMut<[u8]>,
+    V: AsRef<[u64]> + AsMut<[u64]>,
     const SENT: usize,
-    const SACK_WORDS: usize,
-    const RECV: usize,
-    const RECV_WORDS: usize,
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> Connection<B>
-    for TcpConnection<B, Keyed<W>, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> Connection<B, F> for TcpConnection<B, Keyed<W>, F, V, SENT, IPQ, USERQ, DEFER>
 {
     type Settings = Settings<W>;
 
@@ -164,24 +190,31 @@ impl<
         Self::admits(&settings.config)
     }
 
-    fn make(settings: &Settings<W>, path: Option<&Path>, iss_offset: u32) -> Option<Self> {
-        let mut config = settings.config;
-        if let Some(path) = path {
-            if path.mms_r < 21 {
-                return None;
-            }
-            config.ipv6 = path.ipv6;
-            config.mms_r = path.mms_r;
-            if config.local_mss > path.mms_r - 20 {
-                config.local_mss = path.mms_r - 20;
-            }
-            config.path_mtu = path.path_mtu;
-        }
+    fn make(settings: &mut Settings<W>, path: Option<&Path>, iss_offset: u32) -> Option<Self> {
+        let config = match path {
+            Some(path) => match on_path(&settings.config, path) {
+                Some(config) => config,
+                None => return None,
+            },
+            None => settings.config,
+        };
+        let (held, board) = settings.world.bitmaps();
         let services = Keyed {
             world: settings.world.clone(),
             offset: iss_offset,
         };
-        Self::new(config, services)
+        Self::new(config, services, held, board)
+    }
+
+    fn take_path(&mut self, settings: &Settings<W>, path: &Path, iss_offset: u32) -> bool {
+        let Some(config) = on_path(&settings.config, path) else {
+            return false;
+        };
+        let services = Keyed {
+            world: settings.world.clone(),
+            offset: iss_offset,
+        };
+        Self::take_path(self, &config, services)
     }
 
     fn state(&self) -> State {
@@ -273,11 +306,20 @@ pub enum IpInput<B> {
 }
 
 /// One request from above (many streams): open a record, or call on one.
-pub enum Command<H, B> {
-    /// RFC 9293 section 3.9.1.1, passive OPEN: a new record in LISTEN.
-    Listen(Listening),
-    /// RFC 9293 section 3.9.1.1, active OPEN to `remote`. Port 0 asks for an
-    /// ephemeral port (RFC 6056 section 3.3.3).
+pub enum Command<H, B, F> {
+    /// RFC 9293 section 3.9.1.1, passive OPEN: a new record in LISTEN, on
+    /// the receive and send buffers its opener hands over.
+    Listen {
+        /// What it listens on.
+        listening: Listening,
+        /// The buffer for octets received.
+        receive: F,
+        /// The buffer for octets to send.
+        send: F,
+    },
+    /// RFC 9293 section 3.9.1.1, active OPEN to `remote`, on the receive
+    /// and send buffers its opener hands over. Port 0 asks for an ephemeral
+    /// port (RFC 6056 section 3.3.3).
     Open {
         /// Local address, or none for IP's choice of source.
         address: Option<Address>,
@@ -285,13 +327,17 @@ pub enum Command<H, B> {
         port: u16,
         /// The peer.
         remote: Socket,
+        /// The buffer for octets received.
+        receive: F,
+        /// The buffer for octets to send.
+        send: F,
     },
     /// A call on one record (SEND, CLOSE, ABORT, STATUS, options).
     Call {
         /// The record.
         slot: H,
         /// The call.
-        call: Call<B>,
+        call: Call<B, F>,
     },
     /// `GET_SRCADDR(remote, TOS)`.
     SourceAddress {
@@ -345,6 +391,18 @@ pub enum OpenError {
     Resources,
 }
 
+/// An OPEN that made no record: why, and the buffers it handed over,
+/// given back.
+#[derive(Debug)]
+pub struct Refused<F> {
+    /// Why.
+    pub error: OpenError,
+    /// The buffer for octets received.
+    pub receive: F,
+    /// The buffer for octets to send.
+    pub send: F,
+}
+
 /// Why a call on a record was not taken.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CallError {
@@ -358,16 +416,16 @@ pub enum CallError {
 
 /// The answer to a command.
 #[derive(Debug)]
-pub enum Answer<H> {
+pub enum Answer<H, F> {
     /// The record a passive OPEN made.
     Listening {
         /// What it listens on.
         listening: Listening,
         /// The record, or why there is none.
-        result: Result<H, OpenError>,
+        result: Result<H, Refused<F>>,
     },
     /// The record an active OPEN made, and its pair.
-    Opened(Result<(H, SocketPair), OpenError>),
+    Opened(Result<(H, SocketPair), Refused<F>>),
     /// Result of a call: taken, or why not.
     Called {
         /// The record.
@@ -401,22 +459,12 @@ pub enum Answer<H> {
     Advised(Advice),
 }
 
-// Written as a copy: a derived clone would call `Option`'s clone, which
-// Aeneas's library does not define (as `crate::types` does).
-impl<H: Copy> Clone for Answer<H> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<H: Copy> Copy for Answer<H> {}
-
 /// A notice for the application, with the record it is about.
-pub struct Event<H, B> {
+pub struct Event<H, B, F> {
     /// The record.
     pub slot: H,
     /// The notice.
-    pub notice: Notice<B>,
+    pub notice: Notice<B, F>,
 }
 
 /// What goes to IP: a connection's request with its pair. The reset for a
@@ -554,7 +602,7 @@ pub struct Memory<R, X> {
 /// The TCP host: its records in the caller's pool `R` of rows holding
 /// connections `C`, named by handles `H`, found through the caller's
 /// buckets `X`; `P` is IP's view of the host.
-pub struct Tcp<P, R, X, H, C: Connection<B>, B: AsRef<[u8]> + AsMut<[u8]> + Clone> {
+pub struct Tcp<P, R, X, H, C: Connection<B, F>, B: AsRef<[u8]> + AsMut<[u8]> + Clone, F> {
     ip: P,
     config: Config,
     settings: C::Settings,
@@ -571,11 +619,11 @@ pub struct Tcp<P, R, X, H, C: Connection<B>, B: AsRef<[u8]> + AsMut<[u8]> + Clon
     port_key: [u8; 32],
     /// RFC 6056 section 3.3.3: `next_ephemeral`.
     next_ephemeral: u32,
-    answer: Option<Answer<H>>,
+    answer: Option<Answer<H, F>>,
     /// A call taken from a source that cannot show its items in place,
     /// which its record could not take yet. No command is taken until it
     /// is.
-    parked: Option<(H, Call<B>)>,
+    parked: Option<(H, Call<B, F>)>,
     /// The reset for a closed port, waiting for IP.
     report: Option<IpOutput<B>>,
     /// The reset goes before a connection's request.
@@ -631,9 +679,12 @@ const fn receiver_limit(ipv6: bool, mss: Option<u16>) -> u32 {
 
 /// Whether an application may make `call` on a record: OPEN, a SYN
 /// request and a recovery are the host's own (`TcpSpec.commandEvent`).
-const fn record_call<B>(call: &Call<B>) -> bool {
+const fn record_call<B, F>(call: &Call<B, F>) -> bool {
     match call {
-        Call::ActiveOpen { .. } | Call::PassiveOpen | Call::Request { .. } | Call::Recover => false,
+        Call::ActiveOpen { .. }
+        | Call::PassiveOpen { .. }
+        | Call::Request { .. }
+        | Call::Recover => false,
         _ => true,
     }
 }
@@ -685,9 +736,10 @@ impl<
     R: Pool<Row<C, H>, Handle = H>,
     X,
     H: Copy,
-    C: Connection<B>,
+    C: Connection<B, F>,
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-> Tcp<P, R, X, H, C, B>
+    F,
+> Tcp<P, R, X, H, C, B, F>
 where
     X: AsRef<[Bucket<H>]> + AsMut<[Bucket<H>]>,
 {
@@ -893,7 +945,7 @@ where
                 (
                     state,
                     Holds::<Down<Request<B>>>::holds(&row.engine),
-                    Holds::<Up<Notice<B>>>::holds(&row.engine),
+                    Holds::<Up<Notice<B, F>>>::holds(&row.engine),
                     wake,
                     row.retired,
                     relisten,
@@ -1014,11 +1066,11 @@ where
 
     /// Steps the record `id` from above with `call`, its timers serviced
     /// first; gives the call back when the record did not take it.
-    fn above(&mut self, id: H, now: Time, call: Call<B>) -> Option<Call<B>> {
+    fn above(&mut self, id: H, now: Time, call: Call<B, F>) -> Option<Call<B, F>> {
         self.serve(id, now);
         let mut one = One(Some(Down(call)));
         if let Some(row) = self.rows.get_mut(&id) {
-            let _ = SM::<Down<Call<B>>>::step(&mut row.engine, now, &mut one);
+            let _ = SM::<Down<Call<B, F>>>::step(&mut row.engine, now, &mut one);
         }
         self.after(id);
         match one.0 {
@@ -1190,13 +1242,13 @@ where
     // ---- To the application.
 
     /// The next notice of the records in turn, one notice each.
-    fn tell(&mut self) -> Option<Event<H, B>> {
+    fn tell(&mut self) -> Option<Event<H, B, F>> {
         loop {
             let Some(id) = self.telling.pop(&mut self.rows) else {
                 return None;
             };
             let notice = match self.rows.get_mut(&id) {
-                Some(row) => match Source::<Up<Notice<B>>>::next(&mut row.engine) {
+                Some(row) => match Source::<Up<Notice<B, F>>>::next(&mut row.engine) {
                     Some(Up(notice)) => Some(notice),
                     None => None,
                 },
@@ -1249,8 +1301,8 @@ where
     /// A reset is ignored; an acknowledgment is answered with
     /// `<SEQ=SEG.ACK><CTL=RST>`, the reset CLOSED gives it; a SYN makes the
     /// record the connection on the segment's pair, its unspecified fields
-    /// filled in from the segment and its settings from the pair's path;
-    /// anything else is dropped.
+    /// filled in from the segment and its path's facts from the pair's
+    /// path, and the record processes it; anything else is dropped.
     fn listening(&mut self, now: Time, id: H, incoming: Incoming<B>) {
         let bits = incoming.arrival.segment.flags;
         if bits & flags::RST != 0 {
@@ -1265,23 +1317,19 @@ where
         let pair = incoming.pair();
         let path = self.path(&pair);
         let offset = self.iss_offset(&pair);
-        let Some(engine) = C::make(&self.settings, Some(&path), offset) else {
-            return self.drop(DropReason::Refused);
+        let taken = match self.rows.get_mut(&id) {
+            Some(row) => row.engine.take_path(&self.settings, &path, offset),
+            None => false,
         };
-        // Passive OPEN, then the SYN. LISTEN's "ok" was the passive OPEN's
-        // answer, so it is not told again.
+        if !taken {
+            return self.drop(DropReason::Refused);
+        }
         self.index.unlink(&mut self.rows, id);
         if let Some(row) = self.rows.get_mut(&id) {
-            let origin = match row.key {
-                Key::Listen(l) => Some(l),
-                Key::Pair(_) => row.origin,
-            };
-            row.engine = engine;
+            if let Key::Listen(l) = row.key {
+                row.origin = Some(l);
+            }
             row.key = Key::Pair(pair);
-            row.origin = origin;
-            let mut open = One(Some(Down(Call::PassiveOpen)));
-            let _ = SM::<Down<Call<B>>>::step(&mut row.engine, now, &mut open);
-            let _ = Source::<Up<Notice<B>>>::next(&mut row.engine);
         }
         self.index.link(&mut self.rows, id);
         if !self.below(id, now, Below::Segment(incoming.arrival)) {
@@ -1447,25 +1495,52 @@ where
 
     // ---- From applications.
 
-    /// RFC 9293 section 3.9.1.1, passive OPEN: a new record in LISTEN.
-    fn listen(&mut self, now: Time, listening: Listening) -> Result<H, OpenError> {
-        if listening.port == 0 {
-            return Err(OpenError::NoPort);
-        }
-        if let Some(a) = listening.address {
-            if !self.ip.is_local(&a) {
-                return Err(OpenError::AddressNotLocal);
+    /// RFC 9293 section 3.9.1.1, passive OPEN: a new record in LISTEN on
+    /// the opener's buffers.
+    fn listen(
+        &mut self,
+        now: Time,
+        listening: Listening,
+        receive: F,
+        send: F,
+    ) -> Result<H, Refused<F>> {
+        let error = if listening.port == 0 {
+            Some(OpenError::NoPort)
+        } else {
+            match listening.address {
+                Some(a) => {
+                    if self.ip.is_local(&a) {
+                        None
+                    } else {
+                        Some(OpenError::AddressNotLocal)
+                    }
+                }
+                None => None,
             }
-        }
-        let Some(engine) = C::make(&self.settings, None, 0) else {
-            return Err(OpenError::Refused);
         };
-        let id = match self.insert(engine, Key::Listen(listening), Some(listening)) {
-            Ok(id) => id,
-            Err(_) => return Err(OpenError::NoRoom),
+        if let Some(error) = error {
+            return Err(Refused {
+                error,
+                receive,
+                send,
+            });
+        }
+        let Some(engine) = C::make(&mut self.settings, None, 0) else {
+            return Err(Refused {
+                error: OpenError::Refused,
+                receive,
+                send,
+            });
+        };
+        let Ok(id) = self.insert(engine, Key::Listen(listening), Some(listening)) else {
+            return Err(Refused {
+                error: OpenError::NoRoom,
+                receive,
+                send,
+            });
         };
         // A new record has room for its first call.
-        let _ = self.above(id, now, Call::PassiveOpen);
+        let _ = self.above(id, now, Call::PassiveOpen { receive, send });
         Ok(id)
     }
 
@@ -1532,14 +1607,56 @@ where
         }
     }
 
-    /// RFC 9293 section 3.9.1.1, active OPEN.
+    /// RFC 9293 section 3.9.1.1, active OPEN on the opener's buffers.
     fn open(
         &mut self,
         now: Time,
         address: Option<Address>,
         port: u16,
         remote: Socket,
-    ) -> Result<(H, SocketPair), OpenError> {
+        receive: F,
+        send: F,
+    ) -> Result<(H, SocketPair), Refused<F>> {
+        let made = self.make_active(now, address, port, remote);
+        let (engine, pair) = match made {
+            Ok(made) => made,
+            Err(error) => {
+                return Err(Refused {
+                    error,
+                    receive,
+                    send,
+                });
+            }
+        };
+        let Ok(id) = self.insert(engine, Key::Pair(pair), None) else {
+            return Err(Refused {
+                error: OpenError::NoRoom,
+                receive,
+                send,
+            });
+        };
+        // A new record has room for its first call.
+        let _ = self.above(
+            id,
+            now,
+            Call::ActiveOpen {
+                broadcast_remote: false,
+                receive,
+                send,
+            },
+        );
+        Ok((id, pair))
+    }
+
+    /// The pair and the closed connection an active OPEN makes, or why it
+    /// makes none.
+    fn make_active(
+        &mut self,
+        now: Time,
+        address: Option<Address>,
+        port: u16,
+        remote: Socket,
+    ) -> Result<(C, SocketPair), OpenError> {
         if self.quiet(now) {
             return Err(OpenError::Resources);
         }
@@ -1548,30 +1665,21 @@ where
             Err(e) => return Err(e),
         };
         let pair = SocketPair { local, remote };
+        if !self.rows.room() {
+            return Err(OpenError::NoRoom);
+        }
         let path = self.path(&pair);
         let offset = self.iss_offset(&pair);
-        let Some(engine) = C::make(&self.settings, Some(&path), offset) else {
-            return Err(OpenError::Refused);
-        };
-        let id = match self.insert(engine, Key::Pair(pair), None) {
-            Ok(id) => id,
-            Err(_) => return Err(OpenError::NoRoom),
-        };
-        // A new record has room for its first call.
-        let _ = self.above(
-            id,
-            now,
-            Call::ActiveOpen {
-                broadcast_remote: false,
-            },
-        );
-        Ok((id, pair))
+        match C::make(&mut self.settings, Some(&path), offset) {
+            Some(engine) => Ok((engine, pair)),
+            None => Err(OpenError::Refused),
+        }
     }
 
     /// Whether the record `slot` holds a live connection or a record in
     /// LISTEN that cannot take `call` now: its engine has no room for it,
     /// or it is a write that waits for room in the send buffer alone.
-    fn waits(&self, slot: &H, call: &Call<B>) -> bool {
+    fn waits(&self, slot: &H, call: &Call<B, F>) -> bool {
         match self.rows.get(slot) {
             Some(row) => {
                 if row.retired {
@@ -1581,7 +1689,7 @@ where
                     Call::Write { data, .. } => row.engine.write_waits(data.len() as u64),
                     _ => false,
                 };
-                write | !Room::<Down<Call<B>>>::room(&row.engine)
+                write | !Room::<Down<Call<B, F>>>::room(&row.engine)
             }
             None => false,
         }
@@ -1589,7 +1697,7 @@ where
 
     /// Whether a command must wait before it is taken: a call its record
     /// cannot take now (`waits`).
-    fn command_waits(&self, command: &Command<H, B>) -> bool {
+    fn command_waits(&self, command: &Command<H, B, F>) -> bool {
         match command {
             Command::Call { slot, call } => record_call(call) & self.waits(slot, call),
             _ => false,
@@ -1599,7 +1707,7 @@ where
     /// A call on a record. OPEN, a SYN request and a recovery are not calls
     /// (`record_call`); a record that is gone or retired answers that it
     /// does not exist.
-    fn call(&mut self, now: Time, slot: H, call: Call<B>) {
+    fn call(&mut self, now: Time, slot: H, call: Call<B, F>) {
         if !record_call(&call) {
             return self.called(slot, Err(CallError::NotACall));
         }
@@ -1634,22 +1742,28 @@ where
     }
 
     /// The answer to a call on `slot`.
-    const fn called(&mut self, slot: H, result: Result<(), CallError>) {
+    fn called(&mut self, slot: H, result: Result<(), CallError>) {
         self.answer = Some(Answer::Called { slot, result });
     }
 
-    fn command(&mut self, now: Time, command: Command<H, B>) {
+    fn command(&mut self, now: Time, command: Command<H, B, F>) {
         match command {
-            Command::Listen(listening) => {
-                let result = self.listen(now, listening);
+            Command::Listen {
+                listening,
+                receive,
+                send,
+            } => {
+                let result = self.listen(now, listening, receive, send);
                 self.answer = Some(Answer::Listening { listening, result });
             }
             Command::Open {
                 address,
                 port,
                 remote,
+                receive,
+                send,
             } => {
-                let result = self.open(now, address, port, remote);
+                let result = self.open(now, address, port, remote, receive, send);
                 self.answer = Some(Answer::Opened(result));
             }
             Command::Call { slot, call } => self.call(now, slot, call),
@@ -1710,9 +1824,10 @@ impl<
     R: Pool<Row<C, H>, Handle = H>,
     X,
     H: Copy,
-    C: Connection<B>,
+    C: Connection<B, F>,
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-> Suitable<Outbound> for Tcp<P, R, X, H, C, B>
+    F,
+> Suitable<Outbound> for Tcp<P, R, X, H, C, B, F>
 where
     X: AsRef<[Bucket<H>]> + AsMut<[Bucket<H>]>,
 {
@@ -1740,9 +1855,10 @@ impl<
     R: Pool<Row<C, H>, Handle = H>,
     X,
     H: Copy,
-    C: Connection<B>,
+    C: Connection<B, F>,
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-> SM<IpInput<B>> for Tcp<P, R, X, H, C, B>
+    F,
+> SM<IpInput<B>> for Tcp<P, R, X, H, C, B, F>
 where
     X: AsRef<[Bucket<H>]> + AsMut<[Bucket<H>]>,
 {
@@ -1776,13 +1892,14 @@ impl<
     R: Pool<Row<C, H>, Handle = H>,
     X,
     H: Copy,
-    C: Connection<B>,
+    C: Connection<B, F>,
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-> SM<Command<H, B>> for Tcp<P, R, X, H, C, B>
+    F,
+> SM<Command<H, B, F>> for Tcp<P, R, X, H, C, B, F>
 where
     X: AsRef<[Bucket<H>]> + AsMut<[Bucket<H>]>,
 {
-    fn step<I: Source<Command<H, B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+    fn step<I: Source<Command<H, B, F>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let now = self.advance(now);
         let mut serviced = self.service(now);
         if self.parked.is_some() & self.answer.is_none() {
@@ -1821,10 +1938,10 @@ where
 }
 
 /// The answer to the last command.
-impl<P, R, X, H: Copy, C: Connection<B>, B: AsRef<[u8]> + AsMut<[u8]> + Clone> Source<Answer<H>>
-    for Tcp<P, R, X, H, C, B>
+impl<P, R, X, H: Copy, C: Connection<B, F>, B: AsRef<[u8]> + AsMut<[u8]> + Clone, F>
+    Source<Answer<H, F>> for Tcp<P, R, X, H, C, B, F>
 {
-    fn next(&mut self) -> Option<Answer<H>> {
+    fn next(&mut self) -> Option<Answer<H, F>> {
         self.answer.take()
     }
 }
@@ -1835,9 +1952,10 @@ impl<
     R: Pool<Row<C, H>, Handle = H>,
     X,
     H: Copy,
-    C: Connection<B>,
+    C: Connection<B, F>,
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-> Source<IpOutput<B>> for Tcp<P, R, X, H, C, B>
+    F,
+> Source<IpOutput<B>> for Tcp<P, R, X, H, C, B, F>
 where
     X: AsRef<[Bucket<H>]> + AsMut<[Bucket<H>]>,
 {
@@ -1855,13 +1973,14 @@ impl<
     R: Pool<Row<C, H>, Handle = H>,
     X,
     H: Copy,
-    C: Connection<B>,
+    C: Connection<B, F>,
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-> Source<Event<H, B>> for Tcp<P, R, X, H, C, B>
+    F,
+> Source<Event<H, B, F>> for Tcp<P, R, X, H, C, B, F>
 where
     X: AsRef<[Bucket<H>]> + AsMut<[Bucket<H>]>,
 {
-    fn next(&mut self) -> Option<Event<H, B>> {
+    fn next(&mut self) -> Option<Event<H, B, F>> {
         self.tell()
     }
 }
@@ -1873,9 +1992,10 @@ impl<
     R: Pool<Row<C, H>, Handle = H>,
     X,
     H: Copy,
-    C: Connection<B>,
+    C: Connection<B, F>,
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-> Wake for Tcp<P, R, X, H, C, B>
+    F,
+> Wake for Tcp<P, R, X, H, C, B, F>
 where
     X: AsRef<[Bucket<H>]> + AsMut<[Bucket<H>]>,
 {

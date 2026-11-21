@@ -24,92 +24,111 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::new::{closure#1}]
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{closure#1}]
     Source: 'engines/tcp/src/lib.rs' -/
 @[reducible]
-def TcpConnection.new.closure_1 (B : Type _) (S : Type _) (SLOTS : Std.Usize)
-  (SENT : Std.Usize) (SACK_WORDS : Std.Usize) (RECV : Std.Usize) (RECV_WORDS :
-  Std.Usize) (IPQ : Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize) :=
+def TcpConnection.new.closure_1 (B : Type _) (S : Type _) (R : Type _) (V :
+  Type _) (SENT : Std.Usize) (IPQ : Std.Usize) (USERQ : Std.Usize) (DEFER :
+  Std.Usize) :=
 Unit
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<fictionet_engine_tcp::types::Segment<B>>> for fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::new::{closure#1}<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::call_mut]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<fictionet_engine_tcp::types::Segment<B>>> for fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{closure#1}<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::call_mut]:
     Source: 'engines/tcp/src/lib.rs' -/
 def
   TcpConnection.new.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionSegment.call_mut
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B)
-  (c : TcpConnection.new.closure_1 B S SLOTS SENT SACK_WORDS RECV RECV_WORDS
-  IPQ USERQ DEFER) (tupled_args : Std.Usize) :
-  Result ((Option (types.Segment B)) × (TcpConnection.new.closure_1 B S SLOTS
-    SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER))
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (c : TcpConnection.new.closure_1 B S R V SENT IPQ USERQ DEFER)
+  (tupled_args : Std.Usize) :
+  Result ((Option (types.Segment B)) × (TcpConnection.new.closure_1 B S R V
+    SENT IPQ USERQ DEFER))
   := do
   ok (none, c)
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<fictionet_engine_tcp::types::Segment<B>>> for fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::new::{closure#1}<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::call_once]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<fictionet_engine_tcp::types::Segment<B>>> for fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{closure#1}<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::call_once]:
     Source: 'engines/tcp/src/lib.rs' -/
 def
   TcpConnection.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionSegment.call_once
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B)
-  (c : TcpConnection.new.closure_1 B S SLOTS SENT SACK_WORDS RECV RECV_WORDS
-  IPQ USERQ DEFER) (i : Std.Usize) :
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (c : TcpConnection.new.closure_1 B S R V SENT IPQ USERQ DEFER)
+  (i : Std.Usize) :
   Result (Option (types.Segment B))
   := do
   let (o, _) ←
     TcpConnection.new.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionSegment.call_mut
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst typesServicesInst c i
+      corecloneCloneInst typesServicesInst coreconvertAsRefRSliceU8Inst
+      coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+      coreconvertAsMutVSliceU64Inst c i
   ok o
 
-/-- Trait implementation: [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<fictionet_engine_tcp::types::Segment<B>>> for fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::new::{closure#1}<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}]
+/-- Trait implementation: [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<fictionet_engine_tcp::types::Segment<B>>> for fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{closure#1}<B, S, R, V, SENT, IPQ, USERQ, DEFER>}]
     Source: 'engines/tcp/src/lib.rs' -/
 @[reducible]
 def
   TcpConnection.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionSegment
-  {B : Type _} {S : Type _} (SLOTS : Std.Usize) (SENT : Std.Usize) (SACK_WORDS
-  : Std.Usize) (RECV : Std.Usize) (RECV_WORDS : Std.Usize) (IPQ : Std.Usize)
-  (USERQ : Std.Usize) (DEFER : Std.Usize) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B) : core.ops.function.FnOnce
-  (TcpConnection.new.closure_1 B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
-  USERQ DEFER) Std.Usize (Option (types.Segment B)) := {
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} (SENT : Std.Usize) (IPQ :
+  Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64)) :
+  core.ops.function.FnOnce (TcpConnection.new.closure_1 B S R V SENT IPQ USERQ
+  DEFER) Std.Usize (Option (types.Segment B)) := {
   call_once :=
     TcpConnection.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionSegment.call_once
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst typesServicesInst
+    corecloneCloneInst typesServicesInst coreconvertAsRefRSliceU8Inst
+    coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst
 }
 
-/-- Trait implementation: [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<fictionet_engine_tcp::types::Segment<B>>> for fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::new::{closure#1}<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}]
+/-- Trait implementation: [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<fictionet_engine_tcp::types::Segment<B>>> for fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{closure#1}<B, S, R, V, SENT, IPQ, USERQ, DEFER>}]
     Source: 'engines/tcp/src/lib.rs' -/
 @[reducible]
 def
   TcpConnection.new.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionSegment
-  {B : Type _} {S : Type _} (SLOTS : Std.Usize) (SENT : Std.Usize) (SACK_WORDS
-  : Std.Usize) (RECV : Std.Usize) (RECV_WORDS : Std.Usize) (IPQ : Std.Usize)
-  (USERQ : Std.Usize) (DEFER : Std.Usize) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B) : core.ops.function.FnMut
-  (TcpConnection.new.closure_1 B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
-  USERQ DEFER) Std.Usize (Option (types.Segment B)) := {
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} (SENT : Std.Usize) (IPQ :
+  Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64)) :
+  core.ops.function.FnMut (TcpConnection.new.closure_1 B S R V SENT IPQ USERQ
+  DEFER) Std.Usize (Option (types.Segment B)) := {
   FnOnceInst :=
     TcpConnection.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionSegment
-    SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
-    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst typesServicesInst
+    SENT IPQ USERQ DEFER coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+    coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
   call_mut :=
     TcpConnection.new.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionSegment.call_mut
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst typesServicesInst
+    corecloneCloneInst typesServicesInst coreconvertAsRefRSliceU8Inst
+    coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst
 }
 
 end fictionet_engine_tcp

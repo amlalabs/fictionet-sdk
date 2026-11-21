@@ -35,53 +35,54 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::Event<H, B>> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, Clause3_Settings>}::next]:
+/-- [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::Event<H, B, F>> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::next]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def host.Tcp.Insts.Fictionet_coreSourceEvent.next
   {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
+  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
   fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
   fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B Clause3_Settings)
+  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
   core.convert.AsRef X (Slice (host.index.Bucket H)))
   (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (self : host.Tcp P R X H C B Clause3_Settings) :
-  Result ((Option (host.Event H B)) × (host.Tcp P R X H C B Clause3_Settings))
+  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings) :
+  Result ((Option (host.Event H B F)) × (host.Tcp P R X H C B F
+    Clause3_Settings))
   := do
   host.Tcp.tell fictionet_coreendpointsIpInst fictionet_corepoolPoolRRowHInst
     coremarkerCopyInst ConnectionInst coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst corecloneCloneInst
     coreconvertAsRefXSliceBucketInst coreconvertAsMutXSliceBucketInst self
 
-/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::Event<H, B>> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, Clause3_Settings>}]
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::Event<H, B, F>> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}]
     Source: 'engines/tcp/src/host/mod.rs' -/
 @[reducible]
 def host.Tcp.Insts.Fictionet_coreSourceEvent {P : Type _} {R : Type _} {X :
-  Type _} {H : Type _} {C : Type _} {B : Type _} {Clause3_Settings : Type _}
-  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  Type _} {H : Type _} {C : Type _} {B : Type _} {F : Type _} {Clause3_Settings
+  : Type _} (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
   (fictionet_corepoolPoolRRowHInst : fictionet_core.pool.Pool R (host.rows.Row
   C H) H) (coremarkerCopyInst : core.marker.Copy H) (ConnectionInst :
-  host.Connection C B Clause3_Settings) (coreconvertAsRefBSliceU8Inst :
+  host.Connection C B F Clause3_Settings) (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (coreconvertAsRefXSliceBucketInst : core.convert.AsRef X (Slice
   (host.index.Bucket H))) (coreconvertAsMutXSliceBucketInst :
   core.convert.AsMut X (Slice (host.index.Bucket H))) : fictionet_core.Source
-  (host.Tcp P R X H C B Clause3_Settings) (host.Event H B) := {
+  (host.Tcp P R X H C B F Clause3_Settings) (host.Event H B F) := {
   next := host.Tcp.Insts.Fictionet_coreSourceEvent.next
     fictionet_coreendpointsIpInst fictionet_corepoolPoolRRowHInst
     coremarkerCopyInst ConnectionInst coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst corecloneCloneInst
     coreconvertAsRefXSliceBucketInst coreconvertAsMutXSliceBucketInst
-  ready := fictionet_core.Source.ready.default (host.Event H B)
-  skip := fictionet_core.Source.skip.default (host.Event H B)
-  front := fictionet_core.Source.front.default (host.Event H B)
-  discard := fictionet_core.Source.discard.default (host.Event H B)
-  octets := fictionet_core.Source.octets.default (host.Event H B)
+  ready := fictionet_core.Source.ready.default (host.Event H B F)
+  skip := fictionet_core.Source.skip.default (host.Event H B F)
+  front := fictionet_core.Source.front.default (host.Event H B F)
+  discard := fictionet_core.Source.discard.default (host.Event H B F)
+  octets := fictionet_core.Source.octets.default (host.Event H B F)
 }
 
 end fictionet_engine_tcp

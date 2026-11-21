@@ -9,6 +9,7 @@
 //! the whole network. Engines see it through [`Packets`] and the handles it
 //! gives through [`Packet`]; the pool itself is outside the translated code.
 
+pub mod example;
 
 /// Gives objects of type `T`, each named by a handle.
 pub trait Pool<T> {

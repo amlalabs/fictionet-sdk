@@ -35,18 +35,16 @@ def send.mask («at» : Std.U64) (n : Std.U64) : Result Std.U64 := do
     else ok core.num.U64.MAX
   ones <<< «at»
 
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::run_start]: loop 0:
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::run_start]: loop 0:
     Source: 'engines/tcp/src/receive.rs' -/
 @[rust_loop]
 def receive.Window.run_start_loop
-  {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
-  (floor : Std.U64) (left : Std.U64) :
+  (i : Std.U64) (floor : Std.U64) (held : Slice Std.U64) (left : Std.U64) :
   Result Std.U64
   := do
   if left > floor
   then
     let last ← left - 1#u64
-    let i ← lift (UScalar.cast .U64 N)
     let slot ← last % i
     let i1 ← slot / 64#u64
     let word ← lift (UScalar.cast .Usize i1)
@@ -54,9 +52,7 @@ def receive.Window.run_start_loop
     let i2 ← offset + 1#u64
     let i3 ← left - floor
     let n ← control.min64 i2 i3
-    let i4 ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U64)
-        self.held word
+    let i4 ← Slice.index_usize held word
     let i5 ← lift (~~~ i4)
     let i6 ← i2 - n
     let i7 ← send.mask i6 n
@@ -68,19 +64,23 @@ def receive.Window.run_start_loop
       let high ← 63#u64 - i9
       let i10 ← offset - high
       left - i10
-    else let left1 ← left - n
-         receive.Window.run_start_loop self floor left1
+    else
+      let left1 ← left - n
+      receive.Window.run_start_loop i floor held left1
   else ok left
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::run_start]:
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::run_start]:
     Source: 'engines/tcp/src/receive.rs' -/
-@[reducible]
 def receive.Window.run_start
-  {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
-  («at» : Std.U64) (floor : Std.U64) :
+  {R : Type _} {V : Type _} (coreconvertAsRefRSliceU8Inst : core.convert.AsRef
+  R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice
+  Std.U8)) (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
+  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
+  Std.U64)) (self : receive.Window R V) («at» : Std.U64) (floor : Std.U64) :
   Result Std.U64
   := do
-  receive.Window.run_start_loop self floor «at»
+  let held ← coreconvertAsRefVSliceU64Inst.as_ref self.held
+  receive.Window.run_start_loop self.size floor held «at»
 
 end fictionet_engine_tcp

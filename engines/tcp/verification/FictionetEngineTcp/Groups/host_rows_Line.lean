@@ -49,7 +49,7 @@ structure host.rows.Fifo (H : Type _) where
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 structure host.Tcp (P : Type _) (R : Type _) (X : Type _) (H : Type _) (C :
-  Type _) (B : Type _) (Clause0_Settings : Type _) where
+  Type _) (B : Type _) (F : Type _) (Clause0_Settings : Type _) where
   ip : P
   config : host.Config
   settings : Clause0_Settings
@@ -62,8 +62,8 @@ structure host.Tcp (P : Type _) (R : Type _) (X : Type _) (H : Type _) (C :
   isn_key : Array Std.U8 32#usize
   port_key : Array Std.U8 32#usize
   next_ephemeral : Std.U32
-  answer : Option (host.Answer H)
-  parked : Option (H × (types.Command B))
+  answer : Option (host.Answer H F)
+  parked : Option (H × (types.Command B F))
   report : Option (host.IpOutput B)
   report_turn : Bool
   pending : Option fictionet_core.endpoints.Advice

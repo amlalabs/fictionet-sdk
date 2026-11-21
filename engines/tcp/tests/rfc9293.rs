@@ -27,7 +27,7 @@ fn closed_ack_and_reset_before_open_and_after_close() {
     for closed_again in [false, true] {
         let mut h = Host::new(plain(), ISS);
         if closed_again {
-            assert!(h.command(Command::PassiveOpen));
+            assert!(h.command(h.passive_open()));
             assert!(h.command(Command::Close));
         }
         for bits in [flags::ACK, flags::SYN | flags::ACK, flags::FIN | flags::ACK] {
@@ -55,7 +55,7 @@ fn closed_reset_length_includes_text_syn_and_fin() {
         for bits in [0, flags::SYN, flags::FIN, flags::SYN | flags::FIN] {
             let mut h = Host::new(plain(), ISS);
             if closed_again {
-                assert!(h.command(Command::PassiveOpen));
+                assert!(h.command(h.passive_open()));
                 assert!(h.command(Command::Close));
             }
             assert!(h.arrive(segment(u32::MAX - 1, 0, bits, 32, b"abc")));
@@ -77,7 +77,7 @@ fn closed_reset_length_includes_text_syn_and_fin() {
 #[test]
 fn listen_bare_ack_and_other_control() {
     let mut h = Host::new(plain(), ISS);
-    assert!(h.command(Command::PassiveOpen));
+    assert!(h.command(h.passive_open()));
     for bits in [flags::ACK, flags::FIN | flags::ACK] {
         assert!(h.arrive(segment(PEER, 8123, bits, 32, b"text")));
         assert!(
@@ -103,7 +103,7 @@ fn listen_bare_ack_and_other_control() {
 #[test]
 fn listen_syn_text_is_not_acknowledged_and_lost() {
     let mut h = Host::new(plain(), ISS);
-    assert!(h.command(Command::PassiveOpen));
+    assert!(h.command(h.passive_open()));
     assert!(h.arrive(segment(PEER, 0, flags::SYN, 65535, b"abc")));
     assert_eq!(h.tcp.state(), State::SynReceived);
     assert!(h.read().is_empty(), "SYN text waits for establishment");
@@ -133,9 +133,7 @@ fn listen_syn_text_is_not_acknowledged_and_lost() {
 #[test]
 fn syn_ack_text_is_delivered() {
     let mut h = Host::new(plain(), ISS);
-    assert!(h.command(Command::ActiveOpen {
-        broadcast_remote: false
-    }));
+    assert!(h.command(h.active_open()));
     h.sent();
     assert!(h.arrive(segment(
         PEER,
@@ -156,9 +154,7 @@ fn syn_ack_text_is_delivered() {
 #[test]
 fn simultaneous_open_completed_by_syn_ack() {
     let mut h = Host::new(plain(), ISS);
-    assert!(h.command(Command::ActiveOpen {
-        broadcast_remote: false
-    }));
+    assert!(h.command(h.active_open()));
     h.sent();
     assert!(h.arrive(segment(PEER, 0, flags::SYN, 65535, &[])));
     assert_eq!(h.tcp.state(), State::SynReceived);
@@ -183,10 +179,7 @@ fn simultaneous_open_completed_by_syn_ack() {
 
 fn receiving(fin_wait: bool, zero_window: bool) -> Connected {
     let mut c = active(
-        Config {
-            receive_capacity: 8,
-            ..plain()
-        },
+        with_receive(Config { ..plain() }, 8),
         ISS,
         PEER,
         Options::absent(),
@@ -500,9 +493,7 @@ fn default_data_retries_survive_one_hundred_seconds() {
 #[test]
 fn default_syn_retries_survive_three_minutes() {
     let mut h = Host::new(Config::default(), ISS);
-    assert!(h.command(Command::ActiveOpen {
-        broadcast_remote: false
-    }));
+    assert!(h.command(h.active_open()));
     h.sent();
     let mut retransmitted = false;
     while h.now < 179999 {
@@ -559,12 +550,10 @@ fn default_active_and_passive_syn_advertise_mss() {
     for passive_open in [false, true] {
         let mut h = Host::new(Config::default(), ISS);
         if passive_open {
-            assert!(h.command(Command::PassiveOpen));
+            assert!(h.command(h.passive_open()));
             assert!(h.arrive(segment(PEER, 0, flags::SYN, 65535, &[])));
         } else {
-            assert!(h.command(Command::ActiveOpen {
-                broadcast_remote: false
-            }));
+            assert!(h.command(h.active_open()));
         }
         let out = h.sent();
         assert!(out.iter().any(|p| has(p, flags::SYN)));

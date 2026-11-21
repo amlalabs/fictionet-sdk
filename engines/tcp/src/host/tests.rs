@@ -72,9 +72,23 @@ impl Ip for Net {
     }
 }
 
-type Conn = TcpConnection<Buf, Keyed<Heap>, 8, 32, 129, 8192, 128, 48, 32, 48>;
+/// The receive and send buffers an open hands over.
+type Bytes = Vec<u8>;
+
+impl Bitmaps<Vec<u64>> for Heap {
+    fn bitmaps(&mut self) -> (Vec<u64>, Vec<u64>) {
+        (std::vec![0; 128], std::vec![0; 129])
+    }
+}
+
+/// A receive and a send buffer for one open.
+fn buffers() -> (Bytes, Bytes) {
+    (std::vec![0; 8192], std::vec![0; 8192])
+}
+
+type Conn = TcpConnection<Buf, Keyed<Heap>, Bytes, Vec<u64>, 32, 48, 32, 48>;
 type Rows = FreeList<Row<Conn, Id>, Box<[Slot<Row<Conn, Id>>]>>;
-type Host = Tcp<Net, Rows, Box<[Bucket<Id>]>, Id, Conn, Buf>;
+type Host = Tcp<Net, Rows, Box<[Bucket<Id>]>, Id, Conn, Buf, Bytes>;
 
 const A: Address = Address::V4(0x0a00_0001);
 const B: Address = Address::V4(0x0a00_0002);
@@ -92,11 +106,7 @@ fn config() -> Config {
 
 fn settings() -> Settings<Heap> {
     Settings {
-        config: crate::Config {
-            send_capacity: 8192,
-            receive_capacity: 8192,
-            ..crate::Config::default()
-        },
+        config: crate::Config::default(),
         world: Heap,
     }
 }
@@ -113,7 +123,7 @@ fn memory(records: usize) -> Memory<Rows, Box<[Bucket<Id>]>> {
 /// A host and the notices it gave, kept by record.
 struct Side {
     host: Box<Host>,
-    seen: Vec<(Id, Notice<Buf>)>,
+    seen: Vec<(Id, Notice<Buf, Bytes>)>,
 }
 
 impl Side {
@@ -136,13 +146,13 @@ impl Side {
 
     /// Pulls every notice the host holds.
     fn pull(&mut self) {
-        while let Some(event) = Source::<Event<Id, Buf>>::next(&mut *self.host) {
+        while let Some(event) = Source::<Event<Id, Buf, Bytes>>::next(&mut *self.host) {
             self.seen.push((event.slot, event.notice));
         }
     }
 
     /// Every notice record `slot` gave, in order, taken from the log.
-    fn notices(&mut self, slot: Id) -> Vec<Notice<Buf>> {
+    fn notices(&mut self, slot: Id) -> Vec<Notice<Buf, Bytes>> {
         self.pull();
         let mut mine = Vec::new();
         let mut rest = Vec::new();
@@ -168,42 +178,51 @@ impl Side {
         out
     }
 
-    fn command(&mut self, now: u64, c: Command<Id, Buf>) -> Answer<Id> {
+    fn command(&mut self, now: u64, c: Command<Id, Buf, Bytes>) -> Answer<Id, Bytes> {
         let mut feed = Feed(VecDeque::from([c]));
-        let _ = SM::<Command<Id, Buf>>::step(&mut *self.host, Time(now), &mut feed);
+        let _ = SM::<Command<Id, Buf, Bytes>>::step(&mut *self.host, Time(now), &mut feed);
         assert!(feed.0.is_empty(), "the command was taken");
-        Source::<Answer<Id>>::next(&mut *self.host).expect("an answer")
+        Source::<Answer<Id, Bytes>>::next(&mut *self.host).expect("an answer")
     }
 
     fn listen(&mut self, address: Option<Address>, port: u16) -> Id {
-        match self.command(
-            0,
-            Command::Listen(Listening {
-                address,
-                port,
-                remote: None,
-            }),
-        ) {
+        match self.command(0, {
+            let (receive, send) = buffers();
+            Command::Listen {
+                listening: Listening {
+                    address,
+                    port,
+                    remote: None,
+                },
+                receive,
+                send,
+            }
+        }) {
             Answer::Listening { result, .. } => result.expect("listening"),
             _ => panic!("not a listen answer"),
         }
     }
 
     fn open(&mut self, now: u64, port: u16, remote: Socket) -> Result<(Id, SocketPair), OpenError> {
-        match self.command(
-            now,
+        match self.command(now, {
+            let (receive, send) = buffers();
             Command::Open {
                 address: None,
                 port,
                 remote,
+                receive,
+                send,
+            }
+        }) {
+            Answer::Opened(result) => match result {
+                Ok(opened) => Ok(opened),
+                Err(refused) => Err(refused.error),
             },
-        ) {
-            Answer::Opened(result) => result,
             _ => panic!("not an open answer"),
         }
     }
 
-    fn call(&mut self, now: u64, slot: Id, call: Call<Buf>) -> Result<(), CallError> {
+    fn call(&mut self, now: u64, slot: Id, call: Call<Buf, Bytes>) -> Result<(), CallError> {
         match self.command(now, Command::Call { slot, call }) {
             Answer::Called { result, .. } => result,
             _ => panic!("not a call answer"),
@@ -424,23 +443,30 @@ fn listening_on_an_address_and_on_any() {
     assert_eq!(b.host.pair(&any).map(|p| p.local.address), Some(B));
     // A record in LISTEN on an address that is not the host's is refused.
     assert_eq!(
-        b.command(
-            0,
-            Command::Listen(Listening {
-                address: Some(A),
-                port: 81,
-                remote: None,
-            })
-        )
+        b.command(0, {
+            let (receive, send) = buffers();
+            Command::Listen {
+                listening: Listening {
+                    address: Some(A),
+                    port: 81,
+                    remote: None,
+                },
+                receive,
+                send,
+            }
+        })
         .clone_result(),
         Err(OpenError::AddressNotLocal)
     );
 }
 
-impl Answer<Id> {
+impl Answer<Id, Bytes> {
     fn clone_result(&self) -> Result<Id, OpenError> {
         match self {
-            Answer::Listening { result, .. } => *result,
+            Answer::Listening { result, .. } => match result {
+                Ok(id) => Ok(*id),
+                Err(refused) => Err(refused.error),
+            },
             _ => panic!("not a listen answer"),
         }
     }
@@ -584,14 +610,18 @@ fn a_syn_without_a_free_slot_finds_no_record_in_listen() {
     b.listen(None, 80);
     // The pool is full: no second record.
     assert_eq!(
-        b.command(
-            0,
-            Command::Listen(Listening {
-                address: None,
-                port: 81,
-                remote: None,
-            })
-        )
+        b.command(0, {
+            let (receive, send) = buffers();
+            Command::Listen {
+                listening: Listening {
+                    address: None,
+                    port: 81,
+                    remote: None,
+                },
+                receive,
+                send,
+            }
+        })
         .clone_result(),
         Err(OpenError::NoRoom)
     );
@@ -625,7 +655,12 @@ fn the_slot_names_one_record_for_its_whole_life() {
     // Collected once what it holds for IP and for the application is taken.
     assert_eq!(a.state(slot), Some(State::Closed));
     let _ = a.sent();
-    a.pull();
+    // The buffers its open handed over come back.
+    assert!(
+        a.notices(slot)
+            .iter()
+            .any(|n| matches!(n, Notice::Released { receive, send } if receive.len() == 8192 && send.len() == 8192))
+    );
     assert_eq!(a.state(slot), None);
     // The slot's memory serves a new record; the old handle names nothing.
     let (next, _) = a
@@ -741,15 +776,15 @@ fn a_call_its_record_cannot_take_stays_with_a_source_that_shows_it() {
         slot,
         call: write(100),
     }]));
-    let _ = SM::<Command<Id, Buf>>::step(&mut *a.host, Time(1), &mut feed);
+    let _ = SM::<Command<Id, Buf, Bytes>>::step(&mut *a.host, Time(1), &mut feed);
     assert_eq!(feed.0.len(), 1, "the write waits with its source");
-    assert!(Source::<Answer<Id>>::next(&mut *a.host).is_none());
+    assert!(Source::<Answer<Id, Bytes>>::next(&mut *a.host).is_none());
     // Once the peer acknowledges, it is taken.
     exchange(&mut a, &mut b, 2);
-    let _ = SM::<Command<Id, Buf>>::step(&mut *a.host, Time(2), &mut feed);
+    let _ = SM::<Command<Id, Buf, Bytes>>::step(&mut *a.host, Time(2), &mut feed);
     assert!(feed.0.is_empty());
     assert!(matches!(
-        Source::<Answer<Id>>::next(&mut *a.host),
+        Source::<Answer<Id, Bytes>>::next(&mut *a.host),
         Some(Answer::Called { result: Ok(()), .. })
     ));
 }
@@ -763,7 +798,7 @@ fn recover_forgets_everything_and_keeps_quiet() {
     a.open(0, 0, SERVER).expect("an open");
     exchange(&mut a, &mut b, 0);
     let mut feed = Feed(VecDeque::from([Command::Recover]));
-    let _ = SM::<Command<Id, Buf>>::step(&mut *b.host, Time(5), &mut feed);
+    let _ = SM::<Command<Id, Buf, Bytes>>::step(&mut *b.host, Time(5), &mut feed);
     assert_eq!(b.host.records(), 0);
     assert_eq!(b.host.wake(), None);
     // Quiet for one MSL: segments are not taken, opens are refused.

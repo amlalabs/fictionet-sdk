@@ -133,27 +133,27 @@ def host.timers.Wheel.due
   host.timers.Wheel.due_loop coremarkerCopyInst fictionet_corepoolPoolPRowHInst
     self rows now
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, Clause3_Settings>}::service]: loop 0:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::service]: loop 0:
     Source: 'engines/tcp/src/host/mod.rs' -/
 @[rust_loop]
 def host.Tcp.service_loop
   {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
+  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
   fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
   fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B Clause3_Settings)
+  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
   core.convert.AsRef X (Slice (host.index.Bucket H)))
   (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
   (host.index.Bucket H))) (now : fictionet_core.Time)
-  (self : host.Tcp P R X H C B Clause3_Settings) (did : Bool) :
+  (self : host.Tcp P R X H C B F Clause3_Settings) (did : Bool) :
   Result (P × host.Config × Clause3_Settings × (host.index.Index H X) ×
     (host.timers.Wheel H) × (host.rows.Fifo H) × (host.rows.Fifo H) ×
     (host.rows.All H) × (Array Std.U8 32#usize) × (Array Std.U8 32#usize) ×
-    Std.U32 × (Option (host.Answer H)) × (Option (H × (types.Command B))) ×
-    (Option (host.IpOutput B)) × Bool × (Option
+    Std.U32 × (Option (host.Answer H F)) × (Option (H × (types.Command B
+    F))) × (Option (host.IpOutput B)) × Bool × (Option
     fictionet_core.endpoints.Advice) × (Option Std.U64) × Std.U64 × (Array
     Std.U64 7#usize) × Bool × R)
   := do
@@ -181,22 +181,22 @@ def host.Tcp.service_loop
       coreconvertAsMutXSliceBucketInst now self1 true
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, Clause3_Settings>}::service]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::service]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.service
   {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
+  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
   fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
   fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B Clause3_Settings)
+  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
   core.convert.AsRef X (Slice (host.index.Bucket H)))
   (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (self : host.Tcp P R X H C B Clause3_Settings)
+  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
   (now : fictionet_core.Time) :
-  Result (Bool × (host.Tcp P R X H C B Clause3_Settings))
+  Result (Bool × (host.Tcp P R X H C B F Clause3_Settings))
   := do
   let (t, c, t1, i, w, f, f1, a, a1, a2, i1, o, o1, o2, b, o3, o4, i2, a3, did,
     t2) ←

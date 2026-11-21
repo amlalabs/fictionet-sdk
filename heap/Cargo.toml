@@ -1,0 +1,17 @@
+# Pools on the system heap, for sizes known only at run time. Its own crate,
+# so core and the engines never link `alloc`: a user opts in by naming it.
+[package]
+name = "fictionet-heap"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Pools and packet pools whose memory comes from the system heap."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fictionet-core = { path = "../core" }
+fictionet-packets = { path = "../packets" }

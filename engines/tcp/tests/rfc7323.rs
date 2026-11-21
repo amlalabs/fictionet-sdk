@@ -56,11 +56,9 @@ fn received_scale_above_fourteen_is_clamped() {
                 1000,
             );
             if passive_open {
-                assert!(h.command(Command::PassiveOpen));
+                assert!(h.command(h.passive_open()));
             } else {
-                assert!(h.command(Command::ActiveOpen {
-                    broadcast_remote: false
-                }));
+                assert!(h.command(h.active_open()));
                 h.sent();
             }
             let mut syn = segment(
@@ -113,17 +111,17 @@ fn unsolicited_scale_does_not_enable_scaling() {
 #[test]
 fn advertised_window_truncates_after_scaling() {
     let mut h = Host::new(
-        Config {
-            scale_enabled: true,
-            offered_scale: 3,
-            receive_capacity: 65,
-            ..plain()
-        },
+        with_receive(
+            Config {
+                scale_enabled: true,
+                offered_scale: 3,
+                ..plain()
+            },
+            65,
+        ),
         1000,
     );
-    assert!(h.command(Command::ActiveOpen {
-        broadcast_remote: false
-    }));
+    assert!(h.command(h.active_open()));
     let syns = h.sent();
     let syn = syns.iter().find(|p| has(p, flags::SYN)).expect("SYN");
     let shift = syn.options.window_scale.expect("offered scaling");

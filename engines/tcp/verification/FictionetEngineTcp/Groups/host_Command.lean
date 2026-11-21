@@ -29,24 +29,26 @@ namespace fictionet_engine_tcp
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 @[discriminant isize]
-inductive host.Command (H : Type _) (B : Type _) where
-| Listen : host.rows.Listening → host.Command H B
+inductive host.Command (H : Type _) (B : Type _) (F : Type _) where
+| Listen : host.rows.Listening → F → F → host.Command H B F
 | Open :
   Option fictionet_core.net.header.Address →
   Std.U16 →
   host.rows.Socket →
-  host.Command H B
-| Call : H → types.Command B → host.Command H B
+  F →
+  F →
+  host.Command H B F
+| Call : H → types.Command B F → host.Command H B F
 | SourceAddress :
   fictionet_core.net.header.Address →
   Std.U8 →
-  host.Command H B
+  host.Command H B F
 | MaxSizes :
   fictionet_core.net.header.Address →
   fictionet_core.net.header.Address →
   Std.U8 →
-  host.Command H B
-| Advise : fictionet_core.endpoints.Advice → host.Command H B
-| Recover : host.Command H B
+  host.Command H B F
+| Advise : fictionet_core.endpoints.Advice → host.Command H B F
+| Recover : host.Command H B F
 
 end fictionet_engine_tcp

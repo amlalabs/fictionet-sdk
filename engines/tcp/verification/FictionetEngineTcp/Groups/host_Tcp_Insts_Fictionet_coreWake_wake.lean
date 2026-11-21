@@ -30,21 +30,21 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{impl fictionet_core::Wake for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, Clause3_Settings>}::wake]:
+/-- [fictionet_engine_tcp::host::{impl fictionet_core::Wake for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::wake]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def host.Tcp.Insts.Fictionet_coreWake.wake
   {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
+  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
   fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
   fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B Clause3_Settings)
+  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
   core.convert.AsRef X (Slice (host.index.Bucket H)))
   (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (self : host.Tcp P R X H C B Clause3_Settings) :
+  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings) :
   Result (Option fictionet_core.Time)
   := do
   host.Tcp.next_wake fictionet_coreendpointsIpInst
@@ -53,21 +53,21 @@ def host.Tcp.Insts.Fictionet_coreWake.wake
     corecloneCloneInst coreconvertAsRefXSliceBucketInst
     coreconvertAsMutXSliceBucketInst self
 
-/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Wake for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, Clause3_Settings>}]
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Wake for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}]
     Source: 'engines/tcp/src/host/mod.rs' -/
 @[reducible]
 def host.Tcp.Insts.Fictionet_coreWake {P : Type _} {R : Type _} {X : Type _} {H
-  : Type _} {C : Type _} {B : Type _} {Clause3_Settings : Type _}
+  : Type _} {C : Type _} {B : Type _} {F : Type _} {Clause3_Settings : Type _}
   (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
   (fictionet_corepoolPoolRRowHInst : fictionet_core.pool.Pool R (host.rows.Row
   C H) H) (coremarkerCopyInst : core.marker.Copy H) (ConnectionInst :
-  host.Connection C B Clause3_Settings) (coreconvertAsRefBSliceU8Inst :
+  host.Connection C B F Clause3_Settings) (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (coreconvertAsRefXSliceBucketInst : core.convert.AsRef X (Slice
   (host.index.Bucket H))) (coreconvertAsMutXSliceBucketInst :
   core.convert.AsMut X (Slice (host.index.Bucket H))) : fictionet_core.Wake
-  (host.Tcp P R X H C B Clause3_Settings) := {
+  (host.Tcp P R X H C B F Clause3_Settings) := {
   wake := host.Tcp.Insts.Fictionet_coreWake.wake fictionet_coreendpointsIpInst
     fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst

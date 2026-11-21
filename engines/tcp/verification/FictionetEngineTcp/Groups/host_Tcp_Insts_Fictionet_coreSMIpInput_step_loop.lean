@@ -36,26 +36,26 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{impl fictionet_core::SM<fictionet_engine_tcp::host::IpInput<B>> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, Clause3_Settings>}::step]: loop 0:
+/-- [fictionet_engine_tcp::host::{impl fictionet_core::SM<fictionet_engine_tcp::host::IpInput<B>> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::step]: loop 0:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 @[rust_loop]
 def host.Tcp.Insts.Fictionet_coreSMIpInput.step_loop
   {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {I : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
-  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B Clause3_Settings)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
-  core.convert.AsRef X (Slice (host.index.Bucket H)))
-  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (fictionet_coreSourceIIpInputInst :
-  fictionet_core.Source I (host.IpInput B))
-  (self : host.Tcp P R X H C B Clause3_Settings) (inputs : I)
+  {F : Type _} {I : Type _} {Clause3_Settings : Type _}
+  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  (fictionet_corepoolPoolRRowHInst : fictionet_core.pool.Pool R (host.rows.Row
+  C H) H) (coremarkerCopyInst : core.marker.Copy H) (ConnectionInst :
+  host.Connection C B F Clause3_Settings) (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (coreconvertAsRefXSliceBucketInst : core.convert.AsRef X (Slice
+  (host.index.Bucket H))) (coreconvertAsMutXSliceBucketInst :
+  core.convert.AsMut X (Slice (host.index.Bucket H)))
+  (fictionet_coreSourceIIpInputInst : fictionet_core.Source I (host.IpInput B))
+  (self : host.Tcp P R X H C B F Clause3_Settings) (inputs : I)
   (now : fictionet_core.Time) (did : Bool) (going : Bool) :
-  Result ((host.Tcp P R X H C B Clause3_Settings) × I × Bool)
+  Result ((host.Tcp P R X H C B F Clause3_Settings) × I × Bool)
   := do
   if going
   then
@@ -84,25 +84,25 @@ def host.Tcp.Insts.Fictionet_coreSMIpInput.step_loop
   else ok (self, inputs, did)
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::host::{impl fictionet_core::SM<fictionet_engine_tcp::host::IpInput<B>> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, Clause3_Settings>}::step]:
+/-- [fictionet_engine_tcp::host::{impl fictionet_core::SM<fictionet_engine_tcp::host::IpInput<B>> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::step]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def host.Tcp.Insts.Fictionet_coreSMIpInput.step
   {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {I : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
-  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B Clause3_Settings)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
-  core.convert.AsRef X (Slice (host.index.Bucket H)))
-  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (fictionet_coreSourceIIpInputInst :
-  fictionet_core.Source I (host.IpInput B))
-  (self : host.Tcp P R X H C B Clause3_Settings) (now : fictionet_core.Time)
+  {F : Type _} {I : Type _} {Clause3_Settings : Type _}
+  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  (fictionet_corepoolPoolRRowHInst : fictionet_core.pool.Pool R (host.rows.Row
+  C H) H) (coremarkerCopyInst : core.marker.Copy H) (ConnectionInst :
+  host.Connection C B F Clause3_Settings) (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (coreconvertAsRefXSliceBucketInst : core.convert.AsRef X (Slice
+  (host.index.Bucket H))) (coreconvertAsMutXSliceBucketInst :
+  core.convert.AsMut X (Slice (host.index.Bucket H)))
+  (fictionet_coreSourceIIpInputInst : fictionet_core.Source I (host.IpInput B))
+  (self : host.Tcp P R X H C B F Clause3_Settings) (now : fictionet_core.Time)
   (inputs : I) :
-  Result ((Option fictionet_core.Time) × (host.Tcp P R X H C B
+  Result ((Option fictionet_core.Time) × (host.Tcp P R X H C B F
     Clause3_Settings) × I)
   := do
   let (now1, self1) ←
@@ -149,21 +149,21 @@ def host.Tcp.Insts.Fictionet_coreSMIpInput.step
         coreconvertAsMutXSliceBucketInst self4
     ok (o, self4, inputs1)
 
-/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::SM<fictionet_engine_tcp::host::IpInput<B>> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, Clause3_Settings>}]
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::SM<fictionet_engine_tcp::host::IpInput<B>> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}]
     Source: 'engines/tcp/src/host/mod.rs' -/
 @[reducible]
 def host.Tcp.Insts.Fictionet_coreSMIpInput {P : Type _} {R : Type _} {X :
-  Type _} {H : Type _} {C : Type _} {B : Type _} {Clause3_Settings : Type _}
-  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  Type _} {H : Type _} {C : Type _} {B : Type _} {F : Type _} {Clause3_Settings
+  : Type _} (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
   (fictionet_corepoolPoolRRowHInst : fictionet_core.pool.Pool R (host.rows.Row
   C H) H) (coremarkerCopyInst : core.marker.Copy H) (ConnectionInst :
-  host.Connection C B Clause3_Settings) (coreconvertAsRefBSliceU8Inst :
+  host.Connection C B F Clause3_Settings) (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (coreconvertAsRefXSliceBucketInst : core.convert.AsRef X (Slice
   (host.index.Bucket H))) (coreconvertAsMutXSliceBucketInst :
   core.convert.AsMut X (Slice (host.index.Bucket H))) : fictionet_core.SM
-  (host.Tcp P R X H C B Clause3_Settings) (host.IpInput B) := {
+  (host.Tcp P R X H C B F Clause3_Settings) (host.IpInput B) := {
   step := fun {I : Type} (fictionet_coreSourcePIpInputInst :
     fictionet_core.Source I (host.IpInput B)) =>
     host.Tcp.Insts.Fictionet_coreSMIpInput.step fictionet_coreendpointsIpInst

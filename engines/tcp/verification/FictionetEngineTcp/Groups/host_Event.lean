@@ -25,8 +25,8 @@ namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::host::Event]
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
-structure host.Event (H : Type _) (B : Type _) where
+structure host.Event (H : Type _) (B : Type _) (F : Type _) where
   slot : H
-  notice : types.Notice B
+  notice : types.Notice B F
 
 end fictionet_engine_tcp

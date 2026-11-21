@@ -30,40 +30,42 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::Answer<H>> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, Clause1_Settings>}::next]:
+/-- [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::Answer<H, F>> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause1_Settings>}::next]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def host.Tcp.Insts.Fictionet_coreSourceAnswer.next
   {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {Clause1_Settings : Type _} (coremarkerCopyInst : core.marker.Copy H)
-  (ConnectionInst : host.Connection C B Clause1_Settings)
+  {F : Type _} {Clause1_Settings : Type _} (coremarkerCopyInst :
+  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause1_Settings)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B)
-  (self : host.Tcp P R X H C B Clause1_Settings) :
-  Result ((Option (host.Answer H)) × (host.Tcp P R X H C B Clause1_Settings))
+  (self : host.Tcp P R X H C B F Clause1_Settings) :
+  Result ((Option (host.Answer H F)) × (host.Tcp P R X H C B F
+    Clause1_Settings))
   := do
   let (o, o1) := core.option.Option.take self.answer
   ok (o, { self with answer := o1 })
 
-/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::Answer<H>> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, Clause1_Settings>}]
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::Answer<H, F>> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause1_Settings>}]
     Source: 'engines/tcp/src/host/mod.rs' -/
 @[reducible]
 def host.Tcp.Insts.Fictionet_coreSourceAnswer (P : Type _) (R : Type _) (X :
-  Type _) {H : Type _} {C : Type _} {B : Type _} {Clause1_Settings : Type _}
-  (coremarkerCopyInst : core.marker.Copy H) (ConnectionInst : host.Connection C
-  B Clause1_Settings) (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B
-  (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (corecloneCloneInst : core.clone.Clone B) : fictionet_core.Source
-  (host.Tcp P R X H C B Clause1_Settings) (host.Answer H) := {
+  Type _) {H : Type _} {C : Type _} {B : Type _} {F : Type _} {Clause1_Settings
+  : Type _} (coremarkerCopyInst : core.marker.Copy H) (ConnectionInst :
+  host.Connection C B F Clause1_Settings) (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) : fictionet_core.Source (host.Tcp P R X H C B F Clause1_Settings)
+  (host.Answer H F) := {
   next := host.Tcp.Insts.Fictionet_coreSourceAnswer.next coremarkerCopyInst
     ConnectionInst coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst
-  ready := fictionet_core.Source.ready.default (host.Answer H)
-  skip := fictionet_core.Source.skip.default (host.Answer H)
-  front := fictionet_core.Source.front.default (host.Answer H)
-  discard := fictionet_core.Source.discard.default (host.Answer H)
-  octets := fictionet_core.Source.octets.default (host.Answer H)
+  ready := fictionet_core.Source.ready.default (host.Answer H F)
+  skip := fictionet_core.Source.skip.default (host.Answer H F)
+  front := fictionet_core.Source.front.default (host.Answer H F)
+  discard := fictionet_core.Source.discard.default (host.Answer H F)
+  octets := fictionet_core.Source.octets.default (host.Answer H F)
 }
 
 end fictionet_engine_tcp

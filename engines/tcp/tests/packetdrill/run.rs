@@ -25,7 +25,7 @@ use fictionet_engine_tcp::{
 };
 
 use super::parse::{Call, Dir, Ecn, Kind, Opt, Packet, Stmt, When, parse};
-use crate::support::{Buf, Host, octets, piece};
+use crate::support::{Buf, Bytes, Host, Setup, octets, piece};
 
 /// The engine's ISS in every run, and the peer's ISN the scripts' zero
 /// stands for. Both far from zero, so a missed offset shows.
@@ -209,7 +209,7 @@ enum Pending {
 }
 
 struct Run {
-    config: Config,
+    config: Setup,
     host: Option<Host>,
     listen_fd: Option<i64>,
     conn_fd: Option<i64>,
@@ -311,6 +311,7 @@ fn synchronized(s: State) -> bool {
 
 impl Run {
     fn new(config: Config) -> Self {
+        let config = Setup::from(config);
         Run {
             config,
             host: None,
@@ -478,7 +479,7 @@ impl Run {
         Ok(true)
     }
 
-    fn command(&mut self, c: Command<Buf>) -> Step {
+    fn command(&mut self, c: Command<Buf, Bytes>) -> Step {
         self.commands += 1;
         let h = self.host()?;
         let taken = h.command(c);
@@ -532,9 +533,9 @@ impl Run {
         }
         let n = n.clamp(1, 65535);
         if receive {
-            self.config.receive_capacity = n;
+            self.config.receive = n as usize;
         } else {
-            self.config.send_capacity = n;
+            self.config.send = n as usize;
         }
         let now = self.now();
         let mut h = Host::new(self.config, ISS);
@@ -561,9 +562,9 @@ impl Run {
             State::FinWaitOne | State::Closing | State::LastAck
         ));
         let flight = h.tcp.in_flight().saturating_sub(syn + fin);
-        let room = self
-            .config
-            .send_capacity
+        let room = h
+            .tcp
+            .send_capacity()
             .saturating_sub(h.tcp.unsent() + flight);
         let n = room.min(self.unwritten);
         if n == 0 {
@@ -1410,7 +1411,8 @@ impl Run {
                 self.listen_fd = fd;
                 self.conn_fd = None;
                 self.passive = true;
-                self.command(Command::PassiveOpen)?;
+                let open = self.host()?.passive_open();
+                self.command(open)?;
                 if self.host.as_ref().map(|h| h.tcp.state()) != Some(State::Listen) {
                     return diverged("listen did not reach LISTEN");
                 }
@@ -1439,9 +1441,8 @@ impl Run {
                 Ok(())
             }
             "connect" => {
-                self.command(Command::ActiveOpen {
-                    broadcast_remote: false,
-                })?;
+                let open = self.host()?.active_open();
+                self.command(open)?;
                 match (c.ret, c.errno.as_deref()) {
                     (0, _) => self.pending.push(Pending::Connect {
                         line: self.line,
@@ -1734,15 +1735,15 @@ impl Run {
         let v = v.trim().trim_matches('"');
         let on = v != "0";
         match k {
-            "tcp_timestamps" => self.config.timestamps_enabled = on,
-            "tcp_sack" => self.config.sack_enabled = on,
-            "tcp_window_scaling" => self.config.scale_enabled = on,
+            "tcp_timestamps" => self.config.config.timestamps_enabled = on,
+            "tcp_sack" => self.config.config.sack_enabled = on,
+            "tcp_window_scaling" => self.config.config.scale_enabled = on,
             // 1 requests and accepts RFC 3168 ECN; 2 and 3 accept it on a
             // passive open (3 adds AccECN, which the engine does not have).
-            "tcp_ecn" => self.config.ecn_enabled = v != "0",
+            "tcp_ecn" => self.config.config.ecn_enabled = v != "0",
             // Linux's rate limit on challenge and out-of-window ACKs;
             // 0 lifts it (RFC 5961 section 7 leaves the limit to us).
-            "tcp_invalid_ratelimit" if v == "0" => self.config.challenge_limit = 1000,
+            "tcp_invalid_ratelimit" if v == "0" => self.config.config.challenge_limit = 1000,
             // Packetization, pacing, buffer autotuning, TFO keys and SYN
             // cookies: choices no RFC sentence fixes, or features the
             // scripts reach only through calls stopped elsewhere.
