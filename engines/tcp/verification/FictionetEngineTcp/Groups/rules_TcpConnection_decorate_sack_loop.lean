@@ -10,7 +10,7 @@ public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.rules_TcpConnection_report_blocks_loop
+public import FictionetEngineTcp.Groups.receive_Window_run_from_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

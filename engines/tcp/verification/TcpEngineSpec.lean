@@ -2892,7 +2892,61 @@ abbrev Engine.Fits (e : Engine) : Prop :=
       (if e.tcb.batchPending then e.batchReserve else 0) ≤ e.ipCapacity ∧
     e.userQueue.length ≤ e.userCapacity
 
-/-- RFC 9293 sections 3.9 and 3.10: enqueue every result exactly once.
+/-- A bare ACK and nothing else: the ACK control alone, no text, no SACK
+    block. -/
+def aloneAck (p : Segment) : Bool :=
+  let f := p.header.flags
+  f.ack && !f.cwr && !f.ece && !f.urg && !f.psh && !f.rst && !f.syn && !f.fin &&
+    p.data.isEmpty && !sackOption p
+
+/-- RFC 9293 section 3.10.7.4 (MUST-58): "the processing of received
+    segments MUST be implemented to aggregate ACK segments whenever
+    possible". A bare ACK `p` replaces the newest IP request, not yet
+    drained, when that is a bare ACK with the same sequence and
+    acknowledgment numbers: `p` carries the newer window and timestamps and
+    acknowledges everything the replaced one did. Only while no text is held
+    above a gap (`t.held`, the TCB after the event) and neither carries a
+    SACK block, so RFC 5681 section 4.2's immediate duplicate ACK for text
+    above a gap is never one of the two. -/
+def replacesQueuedAck (t : Tcb) (queue : List IpOutput) (p : Segment) : Bool :=
+  let queued : Bool := match queue.getLast? with
+    | some (.send q) =>
+      aloneAck q.segment && q.segment.header.seq == p.header.seq &&
+        q.segment.header.ack == p.header.ack
+    | _ => false
+  aloneAck p && t.held.isEmpty && queued
+
+/-- The request `enqueue` makes of a segment `p` the TCB `t` sends: the
+    connection's ports and IP settings, never fragmented, at the probe size of
+    the outstanding entry it starts or else the path MTU (RFC 1191, RFC 8201),
+    ECN-capable when it carries new data (RFC 3168 section 6.1.5). -/
+def outgoingOf (before : Engine) (t : Tcb) (p : Segment) : Outgoing :=
+  let p := { p with header := { p.header with
+    srcPort := before.pair.localSocket.port, dstPort := before.pair.remoteSocket.port } }
+  { pair := before.pair, segment := p,
+    diffserv := t.diffserv, ttl := t.ttl, sourceRoute := t.sourceRoute,
+    dontFragment := true,
+    pathMtuLimit := ((t.outstanding.find? (fun s => wireSeq s.start == p.seq)).bind
+      (fun s => s.probeMtu)).getD t.pathMtu,
+    ecn := if t.ecnActive && newData before.tcb t p then 2 else 0 }
+
+/-- `enqueue`'s step for one effect of a result whose TCB is `t`: a segment,
+    advice or path request to the IP queue, a bare ACK in place of a queued
+    one it replaces (`replacesQueuedAck`), anything else to the application. -/
+def enqueueEffect (before : Engine) (t : Tcb) (out : Engine) (effect : Effect) : Engine :=
+  match effect with
+  | .segment p =>
+    let packet := outgoingOf before t p
+    { out with ipQueue :=
+        if replacesQueuedAck t out.ipQueue packet.segment then out.ipQueue.dropLast ++ [.send packet]
+        else out.ipQueue ++ [.send packet] }
+  | .negativeAdvice => { out with ipQueue := out.ipQueue ++ [.negativeAdvice before.pair] }
+  | .pathDiscovery => { out with ipQueue := out.ipQueue ++ [.discoverPath before.pair] }
+  | .pathAck ack => { out with ipQueue := out.ipQueue ++ [.pathAck before.pair ack] }
+  | other => { out with userQueue := out.userQueue ++ [other] }
+
+/-- RFC 9293 sections 3.9 and 3.10: enqueue every result exactly once,
+    a bare ACK in place of a queued one it replaces (`replacesQueuedAck`).
     Congestion control and timestamps were processed before queueing.
     Draining is observation of an already-issued transmission request.
     Section 3.6 requires returning to TIME-WAIT when a reused SYN proves an
@@ -2908,22 +2962,7 @@ def enqueue (before : Engine) (result : Tcb × List Effect) : Engine :=
     | none => result
     else result
   let saved := if result.1.state = .synReceived then saved else none
-  result.2.foldl (fun out effect => match effect with
-    | .segment p =>
-      let p := { p with header := { p.header with
-        srcPort := before.pair.localSocket.port, dstPort := before.pair.remoteSocket.port } }
-      let packet : Outgoing := {
-        pair := before.pair, segment := p,
-        diffserv := result.1.diffserv, ttl := result.1.ttl, sourceRoute := result.1.sourceRoute,
-        dontFragment := true,
-        pathMtuLimit := ((result.1.outstanding.find? (fun s => wireSeq s.start == p.seq)).bind
-          (fun s => s.probeMtu)).getD result.1.pathMtu,
-        ecn := if result.1.ecnActive && newData before.tcb result.1 p then 2 else 0 }
-      { out with ipQueue := out.ipQueue ++ [.send packet] }
-    | .negativeAdvice => { out with ipQueue := out.ipQueue ++ [.negativeAdvice before.pair] }
-    | .pathDiscovery => { out with ipQueue := out.ipQueue ++ [.discoverPath before.pair] }
-    | .pathAck ack => { out with ipQueue := out.ipQueue ++ [.pathAck before.pair ack] }
-    | other => { out with userQueue := out.userQueue ++ [other] })
+  result.2.foldl (enqueueEffect before result.1)
       { before with tcb := result.1, previousTimeWait := saved }
 
 /-- The earliest armed deadline, before accounting for output capacity. -/

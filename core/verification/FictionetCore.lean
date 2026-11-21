@@ -301,6 +301,7 @@ public import FictionetCore.Groups.pool_FreeList
 public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.queue_Queue_Insts_CoreDefaultDefault_default
 public import FictionetCore.Groups.queue_Queue_get
+public import FictionetCore.Groups.queue_Queue_get_mut
 public import FictionetCore.Groups.queue_Queue_back
 public import FictionetCore.Groups.queue_Queue_commit
 public import FictionetCore.Groups.queue_Queue_front_mut

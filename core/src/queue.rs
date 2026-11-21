@@ -56,6 +56,27 @@ impl<T, const N: usize> Queue<T, N> {
         }
     }
 
+    /// The item `index` places after the oldest, in place, for the caller
+    /// to change where it lies; `None` past the newest.
+    #[must_use]
+    pub const fn get_mut(&mut self, index: usize) -> Option<&mut T> {
+        if index >= self.len {
+            return None;
+        }
+        // The same wrap as `get`.
+        let room = N - self.head;
+        let at = if index < room {
+            self.head + index
+        } else {
+            index - room
+        };
+        // `Option::as_mut` has no model in Aeneas's library.
+        match &mut self.slots[at] {
+            Some(item) => Some(item),
+            None => None,
+        }
+    }
+
     /// Puts `item` after the newest, or hands it back when the queue is full.
     ///
     /// # Errors

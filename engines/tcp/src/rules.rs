@@ -3041,14 +3041,56 @@ impl<
         } else {
             0
         };
-        let _ = self.ip.push(IpOutput::Send(Outgoing {
+        let out = Outgoing {
             segment,
             diffserv: self.tcb.diffserv,
             ttl: self.tcb.ttl,
             source_route: self.tcb.source_route,
             ecn,
             path_mtu_limit: limit as u32,
-        }));
+        };
+        if self.replaces_queued_ack(&out.segment) {
+            let newest = self.ip.len() - 1;
+            match self.ip.get_mut(newest) {
+                Some(queued) => *queued = IpOutput::Send(out),
+                None => {}
+            }
+            return;
+        }
+        let _ = self.ip.push(IpOutput::Send(out));
+    }
+
+    /// RFC 9293 section 3.10.7.4 (MUST-58): "the processing of received
+    /// segments MUST be implemented to aggregate ACK segments whenever
+    /// possible". A bare ACK replaces the newest request for IP, not yet
+    /// taken, when that is a bare ACK with the same sequence and
+    /// acknowledgment numbers: the replacement carries the newer window
+    /// and timestamps, and acknowledges everything the replaced one did.
+    /// Only with no text held above a gap and no SACK block on either, so
+    /// RFC 5681 section 4.2's immediate duplicate ACK for text above a gap
+    /// is never one of the two (`TcpSpec.replacesQueuedAck`).
+    fn replaces_queued_ack(&self, p: &Segment<B>) -> bool {
+        let alone = (p.flags == flags::ACK)
+            & p.payload.is_empty()
+            & (p.options.sack_len == 0)
+            & (self.window.held() == 0);
+        if !alone {
+            return false;
+        }
+        let len = self.ip.len();
+        if len == 0 {
+            return false;
+        }
+        match self.ip.get(len - 1) {
+            Some(IpOutput::Send(q)) => {
+                (q.segment.flags == flags::ACK)
+                    & q.segment.payload.is_empty()
+                    & (q.segment.options.sack_len == 0)
+                    & (q.segment.seq == p.seq)
+                    & (q.segment.ack == p.ack)
+            }
+            _ => false,
+        }
     }
 
     /// RFC 1191 and RFC 8201 (`TcpSpec.enqueue`'s path MTU limit): the

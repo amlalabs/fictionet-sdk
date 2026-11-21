@@ -400,6 +400,7 @@ theorem work_fits (e : Engine) (c : Choice) (time : Tick) (ev : Event)
     (room : e.WorkRoom engineReserve) : (enqueue e (step e.tcb c time ev)).Fits := by
   have bound := work_bound e.tcb c time ev own
   have lengths := enqueue_lengths e (step e.tcb c time ev)
+  have ipLe := enqueue_ip_le e (step e.tcb c time ev)
   have caps := enqueue_capacity e (step e.tcb c time ev)
   have tcb := enqueue_tcb_clear e (step e.tcb c time ev) clear
   obtain ⟨d, b⟩ := step_own_calm e.tcb c time ev own
@@ -407,7 +408,7 @@ theorem work_fits (e : Engine) (c : Choice) (time : Tick) (ev : Event)
   unfold Engine.Free at free
   simp only [engineReserve] at bound free
   unfold Engine.Fits
-  rw [tcb, lengths.1, lengths.2, caps.1, caps.2.1, caps.2.2]
+  rw [tcb, lengths.2, caps.1, caps.2.1, caps.2.2]
   constructor
   · split <;> omega
   · omega
