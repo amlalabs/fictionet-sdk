@@ -37,6 +37,10 @@ harness = false
 name = "host"
 harness = false
 
+[[bench]]
+name = "smoltcp"
+harness = false
+
 [lints.clippy]
 # Lints whose fix Aeneas cannot translate (axioms or failures): the list and reasons are in [workspace.lints.clippy] and CONTRIBUTING.md, "Lints".
 question_mark = "allow"

@@ -11,6 +11,7 @@ members = [
     "pz/check",
     "simd",
     "protocols/*",
+    "interfaces/*",
     "crypto",
     "fictionet",
     "engines",
