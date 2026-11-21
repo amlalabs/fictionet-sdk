@@ -392,6 +392,8 @@ fn initial_tcb(c: &Config, rtt_config: TcpConfig) -> Tcb {
         timestamps_active: false,
         sack_peer: false,
         sack_reported: false,
+        sack_cover: None,
+        sack_new: false,
         ecn_active: false,
         batch_pending: false,
         peer_fin: false,

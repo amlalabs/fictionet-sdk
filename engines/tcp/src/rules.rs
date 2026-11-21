@@ -18,8 +18,8 @@ use crate::control::{
 use crate::receive::Window;
 use crate::send::Sent;
 use crate::types::{
-    Arrival, Below, Command, Error, IcmpError, IpOutput, Notice, Options, Outgoing, Payload, Route,
-    SackBlock, Segment, Services, State, Timestamps, flags,
+    Arrival, Below, Command, Error, IcmpError, IpOutput, MAX_SACK, Notice, Options, Outgoing,
+    Payload, Route, SackBlock, Segment, Services, State, Timestamps, flags,
 };
 
 /// One effect of a step (`TcpSpec.Effect`), before it is queued.
@@ -511,6 +511,7 @@ impl<
         t.sack_history_len = 0;
         t.sack_peer = false;
         t.sack_reported = false;
+        t.sack_cover = None;
         t.echo_ce = false;
         t.cwr_pending = false;
         t.ecn_active = false;
@@ -565,6 +566,7 @@ impl<
         t.sack_history_len = 0;
         t.sack_peer = false;
         t.sack_reported = false;
+        t.sack_cover = None;
         t.echo_ce = false;
         t.cwr_pending = false;
         t.ecn_active = false;
@@ -1106,13 +1108,14 @@ impl<
         let advanced = (una < ack) & (ack <= next);
         let (blocks, count, fresh) = self.sack_blocks(p, una, next);
         // RFC 5681 section 3.2 step 1: a sender using SACK sends new data on
-        // a duplicate ACK only with new SACK information. A peer without
-        // SACK-permitted may still report blocks (RFC 2018 section 4: our
-        // SYN offers it whenever SACK is enabled); it is treated as a peer
-        // without SACK only while it has sent no SACK option, this one
-        // included.
-        let reported = self.tcb.sack_reported | (p.options.sack_len != 0);
-        let allow_limited = !self.tcb.sack_enabled | fresh | (!self.tcb.sack_peer & !reported);
+        // a duplicate ACK only with new SACK information
+        // (`TcpProtoSpec.CwndBoundOk`). A peer that has sent a SACK option
+        // on this connection, this segment's included (`note_sack`), uses
+        // SACK; so does one that agreed to it. New information is a block
+        // within no block the peer sent before (`sack_new`) that covers
+        // octets of the flight not yet covered (`fresh`).
+        let new_information = self.tcb.sack_new & fresh;
+        let allow_limited = new_information | (!self.tcb.sack_reported & !self.tcb.sack_peer);
         let duplicate = self.is_duplicate_ack(p, ack);
         let c = if advanced {
             new_ack(
@@ -1142,7 +1145,40 @@ impl<
             self.take_ack(p, una, ack);
         }
         self.tcb.congestion = c;
-        self.tcb.sack_reported = reported;
+    }
+
+    /// RFC 2018 and RFC 5681 section 3.2 step 1, for every arriving
+    /// segment: whether its SACK blocks hold new information against every
+    /// block the peer sent before (`TcpProtoSpec.newSackInfo`), then those
+    /// blocks are added to `sack_cover`. Once the peer uses SACK, limited
+    /// transmit is allowed only by the latest segment that arrived, so the
+    /// allowance an earlier duplicate ACK granted ends here.
+    fn note_sack(&mut self, p: &Segment<B>) {
+        let mut cover = self.tcb.sack_cover;
+        let mut new_information = false;
+        let mut i = 0usize;
+        while (i < p.options.sack_len as usize) & (i < MAX_SACK) {
+            let b = p.options.sack[i];
+            let length = ((b.right as u64) + CYCLE - (b.left as u64)) & 0xffff_ffff;
+            if !sack_within(cover, b.left, length) {
+                new_information = true;
+            }
+            i += 1;
+        }
+        let mut j = 0usize;
+        while (j < p.options.sack_len as usize) & (j < MAX_SACK) {
+            let b = p.options.sack[j];
+            let length = ((b.right as u64) + CYCLE - (b.left as u64)) & 0xffff_ffff;
+            cover = sack_extend(cover, b.left, length);
+            j += 1;
+        }
+        let t = &mut self.tcb;
+        t.sack_cover = cover;
+        t.sack_new = new_information;
+        t.sack_reported |= p.options.sack_len != 0;
+        if t.sack_reported {
+            t.congestion.limited_allowance = 0;
+        }
     }
 
     /// RFC 2018: the SACK blocks of `p` inside the flight [una, next), how
@@ -2956,6 +2992,7 @@ impl<
     /// a TIME-WAIT connection is the first of the new incarnation.
     fn segment(&mut self, arrival: &Arrival<B>) -> bool {
         let syn = has(arrival.segment.flags, flags::SYN);
+        self.note_sack(&arrival.segment);
         let refresh = self.take_segment(arrival);
         if syn & (self.tcb.state != State::Closed) & (self.tcb.peer_syns < 2) {
             self.tcb.peer_syns += 1;
@@ -3643,6 +3680,48 @@ pub fn ack_action(
     AckAction::Process
 }
 
+/// `TcpProtoSpec.SackBlock.within`: the block from wire position `left`,
+/// `length` octets long, lies within `cover`, which holds every block with
+/// a length of `CYCLE`; nothing lies within no cover.
+pub fn sack_within(cover: Option<(u32, u64)>, left: u32, length: u64) -> bool {
+    match cover {
+        None => false,
+        Some((start, size)) => {
+            if size >= CYCLE {
+                return true;
+            }
+            let offset = ((left as u64) + CYCLE - (start as u64)) & 0xffff_ffff;
+            offset + length <= size
+        }
+    }
+}
+
+/// The smaller of the two modular blocks, from `cover`'s left edge or from
+/// the block's, that hold both `cover` and the block from `left`, `length`
+/// octets long; one of half a cycle or more becomes one that holds every
+/// block.
+pub fn sack_extend(cover: Option<(u32, u64)>, left: u32, length: u64) -> Option<(u32, u64)> {
+    let (start, size) = match cover {
+        None => (left, length),
+        Some((start, size)) => {
+            let after = ((left as u64) + CYCLE - (start as u64)) & 0xffff_ffff;
+            let from_cover = max64(size, after + length);
+            let before = ((start as u64) + CYCLE - (left as u64)) & 0xffff_ffff;
+            let from_block = max64(length, before + size);
+            if from_cover <= from_block {
+                (start, from_cover)
+            } else {
+                (left, from_block)
+            }
+        }
+    };
+    if size >= HALF {
+        Some((start, CYCLE))
+    } else {
+        Some((start, size))
+    }
+}
+
 /// Adds `block` to the first `len` of `out` unless it is there or `out`
 /// holds `count`. Returns the new length.
 fn add_block(out: &mut [(u64, u64); 4], len: usize, count: usize, block: (u64, u64)) -> usize {
@@ -3754,6 +3833,7 @@ fn syn_state(t: &mut Tcb, passive: bool) {
     t.cwr_pending = false;
     t.sack_peer &= passive;
     t.sack_reported = false;
+    t.sack_cover = None;
     t.sack_history_len = 0;
     t.sack_trigger = None;
 }

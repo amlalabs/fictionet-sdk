@@ -102,24 +102,24 @@ def rules.TcpConnection.hold_acks_loop0
   (i : Std.U64) (i1 : Std.U64) (i2 : Std.U64) (i3 : Std.U64) (i4 : Std.U64)
   (i5 : Std.U64) (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64) (i9 : Std.U64)
   (c : control.Congestion) (s : types.State) (b : Bool) (b1 : Bool) (b2 : Bool)
-  (b3 : Bool) (b4 : Bool) (b5 : Bool) (b6 : Bool) (b7 : Bool) (b8 : Bool)
-  (b9 : Bool) (i10 : Std.U64) (i11 : Std.U8) (i12 : Std.U8) (i13 : Std.U64)
-  (i14 : Std.U64) (o : Option Std.U16) (o1 : Option Std.U64)
-  (o2 : Option Std.U64) (o3 : Option Std.U64) (o4 : Option Std.U64)
-  (i15 : Std.U64) (i16 : Std.U64) (o5 : Option Std.U64)
-  (tt : fictionet_core.timers.TimerTable 8#usize 8#usize) (i17 : Std.U64)
-  (i18 : Std.U64) (i19 : Std.U64) (o6 : Option control.Timed) (i20 : Std.U64)
-  (i21 : Std.U64) (t : fictionet_core.rtt.Tcp)
-  (tc : fictionet_core.rtt.TcpConfig) (o7 : Option Std.U64)
-  (o8 : Option (Std.U32 × Std.U64)) (o9 : Option Std.U32) (i22 : Std.U32)
-  (i23 : Std.I128) (b10 : Bool) (b11 : Bool) (i24 : Std.U64)
-  (o10 : Option Std.U64) (o11 : Option Std.U64)
+  (b3 : Bool) (b4 : Bool) (o : Option (Std.U32 × Std.U64)) (b5 : Bool)
+  (b6 : Bool) (b7 : Bool) (b8 : Bool) (b9 : Bool) (b10 : Bool) (i10 : Std.U64)
+  (i11 : Std.U8) (i12 : Std.U8) (i13 : Std.U64) (i14 : Std.U64)
+  (o1 : Option Std.U16) (o2 : Option Std.U64) (o3 : Option Std.U64)
+  (o4 : Option Std.U64) (o5 : Option Std.U64) (i15 : Std.U64) (i16 : Std.U64)
+  (o6 : Option Std.U64) (tt : fictionet_core.timers.TimerTable 8#usize 8#usize)
+  (i17 : Std.U64) (i18 : Std.U64) (i19 : Std.U64) (o7 : Option control.Timed)
+  (i20 : Std.U64) (i21 : Std.U64) (t : fictionet_core.rtt.Tcp)
+  (tc : fictionet_core.rtt.TcpConfig) (o8 : Option Std.U64)
+  (o9 : Option (Std.U32 × Std.U64)) (o10 : Option Std.U32) (i22 : Std.U32)
+  (i23 : Std.I128) (b11 : Bool) (b12 : Bool) (i24 : Std.U64)
+  (o11 : Option Std.U64) (o12 : Option Std.U64)
   (a : Array (Std.U64 × Std.U64) 4#usize) (i25 : Std.Usize) (i26 : Std.U64)
-  (i27 : Std.U64) (o12 : Option Std.U64) (o13 : Option types.Route)
-  (b12 : Bool) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool) (b17 : Bool)
-  (b18 : Bool) (b19 : Bool) (b20 : Bool) (b21 : Bool) (b22 : Bool) (b23 : Bool)
-  (b24 : Bool) (i28 : Std.U8) (i29 : Std.U8) (i30 : Std.U8) (i31 : Std.U64)
-  (i32 : Std.U64) (o14 : Option Std.U64) (i33 : Std.U64) (i34 : Std.U64)
+  (i27 : Std.U64) (o13 : Option Std.U64) (o14 : Option types.Route)
+  (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool) (b17 : Bool) (b18 : Bool)
+  (b19 : Bool) (b20 : Bool) (b21 : Bool) (b22 : Bool) (b23 : Bool) (b24 : Bool)
+  (b25 : Bool) (i28 : Std.U8) (i29 : Std.U8) (i30 : Std.U8) (i31 : Std.U64)
+  (i32 : Std.U64) (o15 : Option Std.U64) (i33 : Std.U64) (i34 : Std.U64)
   (i35 : Std.U64) (i36 : Std.U64) (i37 : Std.U64) (i38 : Std.U64)
   (i39 : Std.U64) (p : (Std.U64 × Std.U64)) (p1 : (Std.U64 × Std.U64))
   (i40 : Std.U64) (i41 : Std.U64) (i42 : Std.U64) (i43 : Std.U32)
@@ -130,10 +130,10 @@ def rules.TcpConnection.hold_acks_loop0
   (q1 : fictionet_core.queue.Queue (types.Notice R) USERQ)
   (a1 : Array (Option (rules.Fx B R)) 25#usize) (i48 : Std.Usize)
   (a2 : Array (Option (types.Segment B)) DEFER) (i49 : Std.Usize)
-  (i50 : Std.Usize) (o15 : Option (types.Segment B))
-  (o16 : Option control.Saved) (o17 : Option Std.U64) (t1 : S)
-  (c1 : control.Choice) (i51 : Std.Usize) (b25 : Bool) (o18 : Option Std.U64)
-  (b26 : Bool) (bare : Bool) (kept : Std.Usize) (i52 : Std.Usize) :
+  (i50 : Std.Usize) (o16 : Option (types.Segment B))
+  (o17 : Option control.Saved) (o18 : Option Std.U64) (t1 : S)
+  (c1 : control.Choice) (i51 : Std.Usize) (b26 : Bool) (o19 : Option Std.U64)
+  (b27 : Bool) (bare : Bool) (kept : Std.Usize) (i52 : Std.Usize) :
   Result ((Array (Option (rules.Fx B R)) 25#usize) × (Array (Option
     (types.Segment B)) DEFER) × Std.Usize × Bool × Std.Usize)
   := do
@@ -164,69 +164,71 @@ def rules.TcpConnection.hold_acks_loop0
               timestamps_active := b2,
               sack_peer := b3,
               sack_reported := b4,
-              ecn_active := b5,
+              sack_cover := o,
+              sack_new := b5,
+              ecn_active := b6,
               batch_pending := true,
-              peer_fin := b6,
-              end_sent := b7,
-              close_queued := b8,
-              syn_retransmitted := b9,
+              peer_fin := b7,
+              end_sent := b8,
+              close_queued := b9,
+              syn_retransmitted := b10,
               peer_syns := i10,
               send_scale := i11,
               receive_scale := i12,
               iss := i13,
               max_window := i14,
-              peer_mss := o,
-              snd_up := o1,
-              rcv_up := o2,
-              held_fin := o3,
-              fin_seq := o4,
+              peer_mss := o1,
+              snd_up := o2,
+              rcv_up := o3,
+              held_fin := o4,
+              fin_seq := o5,
               delivered := i15,
               last_sent_at := i16,
-              user_deadline := o5,
+              user_deadline := o6,
               timers := tt,
               probe_interval := i17,
               unacked_bytes := i18,
               unacked_segments := i19,
-              timing := o6,
+              timing := o7,
               challenge_start := i20,
               challenge_count := i21,
               rtt := t,
               rtt_config := tc,
-              ceiling := o7,
-              ts_recent := o8,
-              last_peer_timestamp := o9,
+              ceiling := o8,
+              ts_recent := o9,
+              last_peer_timestamp := o10,
               ts_last_sent := i22,
               ts_clock_start := i23,
-              echo_ce := b10,
-              cwr_pending := b11,
+              echo_ce := b11,
+              cwr_pending := b12,
               congestion_end := i24,
-              ecn_blocked_until := o10,
-              sack_trigger := o11,
+              ecn_blocked_until := o11,
+              sack_trigger := o12,
               sack_history := a,
               sack_history_len := i25,
               keep_probes := i26,
               last_received := i27,
-              quiet_until := o12,
-              source_route := o13,
-              nagle := b12,
-              hold_window := b13,
-              keep_alive := b14,
-              report_errors := b15,
-              report_delivery := b16,
-              route_from_user := b17,
-              byte_counting := b18,
-              ipv6 := b19,
-              scale_enabled := b20,
-              timestamps_enabled := b21,
-              ecn_enabled := b22,
-              sack_enabled := b23,
-              ack_mitigation := b24,
+              quiet_until := o13,
+              source_route := o14,
+              nagle := b13,
+              hold_window := b14,
+              keep_alive := b15,
+              report_errors := b16,
+              report_delivery := b17,
+              route_from_user := b18,
+              byte_counting := b19,
+              ipv6 := b20,
+              scale_enabled := b21,
+              timestamps_enabled := b22,
+              ecn_enabled := b23,
+              sack_enabled := b24,
+              ack_mitigation := b25,
               diffserv := i28,
               ttl := i29,
               offered_scale := i30,
               override_timeout := i31,
               r1 := i32,
-              r2 := o14,
+              r2 := o15,
               r2_syn := i33,
               challenge_limit := i34,
               challenge_interval := i35,
@@ -256,41 +258,41 @@ def rules.TcpConnection.hold_acks_loop0
           deferred := a2,
           deferred_len := i49,
           releasing := i50,
-          retained_syn := o15,
-          previous_time_wait := o16,
-          pinned := o17,
+          retained_syn := o16,
+          previous_time_wait := o17,
+          pinned := o18,
           services := t1,
           choice := c1,
           batch_reserve := i51,
-          owed := b25,
-          tick_at := o18,
-          spent_cached := b26
+          owed := b26,
+          tick_at := o19,
+          spent_cached := b27
         } i52
-    let (o19, index_mut_back) ← Array.index_mut_usize a1 i52
-    let (item, o20) := core.option.Option.take o19
+    let (o20, index_mut_back) ← Array.index_mut_usize a1 i52
+    let (item, o21) := core.option.Option.take o20
     massert ((¬ («class» = rules.HOLD_KEEP)) || (kept < 25#usize))
     let (a3, a4, i53, bare1, kept1) ←
       if «class» = rules.HOLD_KEEP
       then
         do
-        let a5 := index_mut_back o20
-        let (o21, index_mut_back1) ← Array.index_mut_usize a5 kept
-        let a6 := index_mut_back1 o21
+        let a5 := index_mut_back o21
+        let (o22, index_mut_back1) ← Array.index_mut_usize a5 kept
+        let a6 := index_mut_back1 o22
         let a7 ← Array.update a6 kept item
         let kept2 ← kept + 1#usize
         ok (a7, a2, i49, bare, kept2)
       else
         do
-        let (a5, i54, b27, o21) ←
+        let (a5, i54, b28, o22) ←
           if «class» = rules.HOLD_BARE
-          then ok (a2, i49, true, o20)
+          then ok (a2, i49, true, o21)
           else
             do
-            let (a6, i55, o22) ←
+            let (a6, i55, o23) ←
               if i49 < DEFER
               then
                 match item with
-                | none => ok (a2, i49, o20)
+                | none => ok (a2, i49, o21)
                 | some f =>
                   do
                   let (a7, i56) ←
@@ -298,9 +300,9 @@ def rules.TcpConnection.hold_acks_loop0
                     | rules.Fx.Segment s2 =>
                       do
                       massert (i49 < DEFER)
-                      let (o23, index_mut_back1) ←
+                      let (o24, index_mut_back1) ←
                         Array.index_mut_usize a2 i49
-                      let a8 := index_mut_back1 o23
+                      let a8 := index_mut_back1 o24
                       let a9 ← Array.update a8 i49 (some s2)
                       let i57 ← i49 + 1#usize
                       ok (a9, i57)
@@ -308,22 +310,22 @@ def rules.TcpConnection.hold_acks_loop0
                     | rules.Fx.NegativeAdvice => ok (a2, i49)
                     | rules.Fx.PathDiscovery => ok (a2, i49)
                     | rules.Fx.PathAck _ => ok (a2, i49)
-                  ok (a7, i56, o20)
-              else ok (a2, i49, o20)
-            ok (a6, i55, bare, o22)
-        let a6 := index_mut_back o21
-        ok (a6, a5, i54, b27, kept)
+                  ok (a7, i56, o21)
+              else ok (a2, i49, o21)
+            ok (a6, i55, bare, o23)
+        let a6 := index_mut_back o22
+        ok (a6, a5, i54, b28, kept)
     let i54 ← i52 + 1#usize
     rules.TcpConnection.hold_acks_loop0 coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst i i1 i2 i3 i4
-      i5 i6 i7 i8 i9 c s b b1 b2 b3 b4 b5 b6 b7 b8 b9 i10 i11 i12 i13 i14 o o1
-      o2 o3 o4 i15 i16 o5 tt i17 i18 i19 o6 i20 i21 t tc o7 o8 o9 i22 i23 b10
-      b11 i24 o10 o11 a i25 i26 i27 o12 o13 b12 b13 b14 b15 b16 b17 b18 b19 b20
-      b21 b22 b23 b24 i28 i29 i30 i31 i32 o14 i33 i34 i35 i36 i37 i38 i39 p p1
-      i40 i41 i42 i43 i44 i45 i46 i47 sr sb w s1 q q1 a3 i48 a4 i53 i50 o15 o16
-      o17 t1 c1 i51 b25 o18 b26 bare1 kept1 i54
+      i5 i6 i7 i8 i9 c s b b1 b2 b3 b4 o b5 b6 b7 b8 b9 b10 i10 i11 i12 i13 i14
+      o1 o2 o3 o4 o5 i15 i16 o6 tt i17 i18 i19 o7 i20 i21 t tc o8 o9 o10 i22
+      i23 b11 b12 i24 o11 o12 a i25 i26 i27 o13 o14 b13 b14 b15 b16 b17 b18 b19
+      b20 b21 b22 b23 b24 b25 i28 i29 i30 i31 i32 o15 i33 i34 i35 i36 i37 i38
+      i39 p p1 i40 i41 i42 i43 i44 i45 i46 i47 sr sb w s1 q q1 a3 i48 a4 i53
+      i50 o16 o17 o18 t1 c1 i51 b26 o19 b27 bare1 kept1 i54
   else ok (a1, a2, i49, bare, kept)
 partial_fixpoint
 
@@ -383,18 +385,19 @@ def rules.TcpConnection.hold_acks
         self.tcb.last_ack_sent self.tcb.snd_wl1 self.tcb.snd_wl2
         self.tcb.congestion self.tcb.state self.tcb.passive self.tcb.scaling
         self.tcb.timestamps_active self.tcb.sack_peer self.tcb.sack_reported
-        self.tcb.ecn_active self.tcb.peer_fin self.tcb.end_sent
-        self.tcb.close_queued self.tcb.syn_retransmitted self.tcb.peer_syns
-        self.tcb.send_scale self.tcb.receive_scale self.tcb.iss
-        self.tcb.max_window self.tcb.peer_mss self.tcb.snd_up self.tcb.rcv_up
-        self.tcb.held_fin self.tcb.fin_seq self.tcb.delivered
-        self.tcb.last_sent_at self.tcb.user_deadline self.tcb.timers
-        self.tcb.probe_interval self.tcb.unacked_bytes
-        self.tcb.unacked_segments self.tcb.timing self.tcb.challenge_start
-        self.tcb.challenge_count self.tcb.rtt self.tcb.rtt_config
-        self.tcb.ceiling self.tcb.ts_recent self.tcb.last_peer_timestamp
-        self.tcb.ts_last_sent self.tcb.ts_clock_start self.tcb.echo_ce
-        self.tcb.cwr_pending self.tcb.congestion_end self.tcb.ecn_blocked_until
+        self.tcb.sack_cover self.tcb.sack_new self.tcb.ecn_active
+        self.tcb.peer_fin self.tcb.end_sent self.tcb.close_queued
+        self.tcb.syn_retransmitted self.tcb.peer_syns self.tcb.send_scale
+        self.tcb.receive_scale self.tcb.iss self.tcb.max_window
+        self.tcb.peer_mss self.tcb.snd_up self.tcb.rcv_up self.tcb.held_fin
+        self.tcb.fin_seq self.tcb.delivered self.tcb.last_sent_at
+        self.tcb.user_deadline self.tcb.timers self.tcb.probe_interval
+        self.tcb.unacked_bytes self.tcb.unacked_segments self.tcb.timing
+        self.tcb.challenge_start self.tcb.challenge_count self.tcb.rtt
+        self.tcb.rtt_config self.tcb.ceiling self.tcb.ts_recent
+        self.tcb.last_peer_timestamp self.tcb.ts_last_sent
+        self.tcb.ts_clock_start self.tcb.echo_ce self.tcb.cwr_pending
+        self.tcb.congestion_end self.tcb.ecn_blocked_until
         self.tcb.sack_trigger self.tcb.sack_history self.tcb.sack_history_len
         self.tcb.keep_probes self.tcb.last_received self.tcb.quiet_until
         self.tcb.source_route self.tcb.nagle self.tcb.hold_window

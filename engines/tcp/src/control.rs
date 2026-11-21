@@ -489,6 +489,13 @@ pub struct Tcb {
     pub sack_peer: bool,
     /// The peer has sent a SACK option on this connection (`Tcb.sackReported`).
     pub sack_reported: bool,
+    /// One modular block, left edge and length, that holds every SACK block
+    /// the peer has sent on this connection, or none before the first; a
+    /// length of `CYCLE` holds every block. A block not within it is new
+    /// SACK information (`TcpProtoSpec.newSackInfo`).
+    pub sack_cover: Option<(u32, u64)>,
+    /// The segment under way carried new SACK information.
+    pub sack_new: bool,
     pub ecn_active: bool,
     pub batch_pending: bool,
     pub peer_fin: bool,

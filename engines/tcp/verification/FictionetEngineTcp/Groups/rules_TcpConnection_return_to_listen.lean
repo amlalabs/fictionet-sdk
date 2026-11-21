@@ -95,6 +95,7 @@ def rules.TcpConnection.return_to_listen
               timestamps_active := false,
               sack_peer := false,
               sack_reported := false,
+              sack_cover := none,
               ecn_active := false,
               send_scale := 0#u8,
               receive_scale := 0#u8,
