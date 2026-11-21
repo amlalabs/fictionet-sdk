@@ -237,14 +237,19 @@ pub fn preferred_name(bytes: &[u8]) -> bool {
 /// Check a hostname with one optional final root dot.
 #[must_use]
 pub fn absolute_host_name(bytes: &[u8]) -> bool {
+    host_name(&bytes[..root_dot_start(bytes)])
+}
+
+// Where the name before one final root dot ends: the length without that dot.
+const fn root_dot_start(bytes: &[u8]) -> usize {
     if bytes.is_empty() {
-        return false;
+        return 0;
     }
     let last = bytes.len() - 1;
     if bytes[last] == b'.' {
-        return host_name(&bytes[..last]);
+        return last;
     }
-    host_name(bytes)
+    bytes.len()
 }
 
 fn decimal_label(bytes: &[u8]) -> bool {
@@ -267,26 +272,51 @@ fn decimal_label(bytes: &[u8]) -> bool {
     true
 }
 
-// A URI dec-octet has at most three digits and no leading zero; the SNI
-// address exclusion accepts any decimal spelling whose value is at most 255.
-fn quad_part(bytes: &[u8], uri: bool) -> bool {
-    if uri {
-        if bytes.len() > 3 {
-            return false;
-        }
-        if bytes.len() > 1 && bytes[0] == b'0' {
-            return false;
-        }
+/// How the four parts of a dotted quad are read.
+#[derive(Clone, Copy)]
+enum Quad {
+    /// The dotted-decimal form "#.#.#.#" of RFC 1123 section 2.1: any
+    /// nonempty run of digits, whatever its value.
+    Form,
+    /// A decimal spelling whose value is at most 255, leading zeros allowed:
+    /// the address exclusion of RFC 6066 section 3.
+    Address,
+    /// A URI dec-octet (RFC 3986 section 3.2.2): at most three digits, no
+    /// leading zero, at most 255.
+    UriOctet,
+}
+
+const fn digits(bytes: &[u8]) -> bool {
+    if bytes.is_empty() {
+        return false;
+    }
+    all_in(bytes, Class::Digit)
+}
+
+fn dec_octet(bytes: &[u8]) -> bool {
+    if bytes.len() > 3 {
+        return false;
+    }
+    if bytes.len() > 1 && bytes[0] == b'0' {
+        return false;
     }
     decimal_label(bytes)
 }
 
-fn dotted_quad(bytes: &[u8], uri: bool) -> bool {
+fn quad_part(bytes: &[u8], quad: Quad) -> bool {
+    match quad {
+        Quad::Form => digits(bytes),
+        Quad::Address => decimal_label(bytes),
+        Quad::UriOctet => dec_octet(bytes),
+    }
+}
+
+fn dotted_quad(bytes: &[u8], quad: Quad) -> bool {
     let mut start = 0;
     let mut groups = 0usize;
     loop {
         let end = boundary(bytes, start, b'.');
-        if !quad_part(&bytes[start..end], uri) {
+        if !quad_part(&bytes[start..end], quad) {
             return false;
         }
         if end == bytes.len() {
@@ -306,7 +336,41 @@ pub fn sni_host_name(bytes: &[u8]) -> bool {
     if !host_name(bytes) {
         return false;
     }
-    !dotted_quad(bytes, false)
+    !dotted_quad(bytes, Quad::Address)
+}
+
+/// What a host string a user entered stands for (RFC 1123 section 2.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HostIdentity {
+    /// An IP address in dotted-decimal form, each number at most 255.
+    Address,
+    /// A host domain name, to look up in the DNS.
+    Name,
+    /// Neither an address nor a host name.
+    Neither,
+}
+
+/// Classify a host string a user entered (RFC 1123 section 2.1).
+///
+/// The dotted-decimal form "#.#.#.#" is checked first, so a string of that
+/// form is never looked up as a name. Any other string is a name when it is
+/// a host name, with or without the final dot of an absolute name.
+#[must_use]
+pub fn host_identity(bytes: &[u8]) -> HostIdentity {
+    if dotted_quad(bytes, Quad::Form) {
+        if dotted_quad(bytes, Quad::Address) {
+            return HostIdentity::Address;
+        }
+        return HostIdentity::Neither;
+    }
+    let host = &bytes[..root_dot_start(bytes)];
+    if !host_name(host) {
+        return HostIdentity::Neither;
+    }
+    if dotted_quad(host, Quad::Form) {
+        return HostIdentity::Neither;
+    }
+    HostIdentity::Name
 }
 
 /// An SNI entry borrowed before validation, including unknown name types.
@@ -492,7 +556,7 @@ fn group_pieces(bytes: &[u8], start: usize, end: usize, allow_v4: bool) -> usize
     if h16(group) {
         return 1;
     }
-    if allow_v4 && dotted_quad(group, true) {
+    if allow_v4 && dotted_quad(group, Quad::UriOctet) {
         return 2;
     }
     0
@@ -778,11 +842,11 @@ pub fn common_name_match(
 #[cfg(test)]
 mod tests {
     use super::{
-        DnsIdentity, Label, Presence, PresentedIdentifiers, SanEncoding, ServerName,
+        DnsIdentity, HostIdentity, Label, Presence, PresentedIdentifiers, SanEncoding, ServerName,
         absolute_host_name, case_equal, certificate_dns_name, common_name_match, dns_id_match,
-        fold_case, host_label, host_name, http_host, http_uri_host, label_valid, name_valid,
-        preferred_label, preferred_name, reg_name, same_name, same_reg_name, sni_host_name,
-        sni_list_valid, uncompressed, uri_host,
+        fold_case, host_identity, host_label, host_name, http_host, http_uri_host, label_valid,
+        name_valid, preferred_label, preferred_name, reg_name, same_name, same_reg_name,
+        sni_host_name, sni_list_valid, uncompressed, uri_host,
     };
 
     #[test]
@@ -1238,6 +1302,41 @@ mod tests {
             b"::1",
         ] {
             assert!(!sni_host_name(name));
+        }
+    }
+
+    #[test]
+    fn host_identity_checks_the_dotted_decimal_form_before_any_lookup() {
+        for address in [
+            b"192.0.2.1".as_slice(),
+            b"0.0.0.0",
+            b"255.255.255.255",
+            b"010.0.0.1",
+        ] {
+            assert_eq!(host_identity(address), HostIdentity::Address);
+        }
+        for name in [
+            b"example.com".as_slice(),
+            b"example.com.",
+            b"3com.example",
+            b"1.2.3",
+            b"1.2.3.4.5",
+            b"1e3.0.0.1",
+        ] {
+            assert_eq!(host_identity(name), HostIdentity::Name);
+        }
+        for neither in [
+            b"".as_slice(),
+            b".",
+            b"256.0.0.1",
+            b"1.2.3.4.",
+            b"999.999.999.999.",
+            b"a..b",
+            b"-a.example",
+            b"[2001:db8::1]",
+            b"example.com..",
+        ] {
+            assert_eq!(host_identity(neither), HostIdentity::Neither);
         }
     }
 
