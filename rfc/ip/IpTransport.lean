@@ -522,28 +522,23 @@ open Classical in
 /-- A specific destination `SpecDest` allows exists for every destination. -/
 theorem specDest_exists (cfg : HostConfig) (ipv6 : Bool) (destination : List UInt8) :
     ∃ spec, SpecDest cfg ipv6 destination spec := by
-  by_cases g : (if ipv6 then multicast6 destination
-      else broadcastTo4 cfg destination || multicast4 destination) = true
-  · by_cases h : ∃ a, (if ipv6 then cfg.own6 a else cfg.local4 a) = true
-    · obtain ⟨a, ha⟩ := h
-      refine ⟨some a, ?_⟩
-      unfold SpecDest
-      dsimp only
-      simp only [g, ↓reduceIte]
-      exact ⟨fun b hb => by cases hb; exact ha, fun hn => nomatch hn⟩
-    · refine ⟨none, ?_⟩
-      unfold SpecDest
-      dsimp only
-      simp only [g, ↓reduceIte]
-      simp only [reduceCtorEq, false_imp_iff, implies_true, true_and, forall_const]
-      intro a
-      cases e : (if ipv6 then cfg.own6 a else cfg.local4 a)
-      · rfl
-      · exact absurd ⟨a, e⟩ h
-  · refine ⟨some destination, ?_⟩
-    unfold SpecDest
-    dsimp only
-    simp only [g, ↓reduceIte, Bool.false_eq_true]
+  cases ipv6
+  · by_cases g : (broadcastTo4 cfg destination || multicast4 destination) = true
+    · by_cases h : ∃ a, cfg.local4 a = true
+      · obtain ⟨a, ha⟩ := h
+        refine ⟨some a, ?_⟩
+        simp only [SpecDest, Bool.false_eq_true, ↓reduceIte, g]
+        exact ⟨fun b hb => by cases hb; exact ha, fun hn => nomatch hn⟩
+      · refine ⟨none, ?_⟩
+        simp only [SpecDest, Bool.false_eq_true, ↓reduceIte, g, reduceCtorEq, false_imp_iff,
+          implies_true, true_and, forall_const]
+        intro a
+        cases e : cfg.local4 a
+        · rfl
+        · exact absurd ⟨a, e⟩ h
+    · refine ⟨some destination, ?_⟩
+      simp only [SpecDest, Bool.false_eq_true, ↓reduceIte, g]
+  · exact ⟨some destination, by simp only [SpecDest, ↓reduceIte]⟩
 
 open Classical in
 /-- RECV is never stuck: under a valid configuration every whole IPv4 datagram
