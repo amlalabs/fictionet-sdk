@@ -10,8 +10,8 @@ use std::rc::Rc;
 use std::vec::Vec;
 
 use crate::{
-    Arrival, Options, Payload, Report, Route, Segment, State, TcpConnection, ToIp as Request,
-    ToUser, UserCall as Call, flags,
+    Arrival, CallError, Dscp, Mptcp, Options, Payload, Report, Route, Segment, State,
+    TcpConnection, ToIp as Request, flags,
 };
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::pool::{FreeList, Id, Slot};
@@ -120,10 +120,54 @@ fn memory(records: usize) -> Memory<Rows, Box<[Bucket<Id>]>> {
     }
 }
 
-/// A host and the notices it gave, kept by record.
+/// What a host told of one slot, as the tests read it.
+#[derive(Debug)]
+enum Seen {
+    Opened(SocketPair),
+    Readable(u64),
+    Writable(usize),
+    Report(Report),
+    Mptcp(Vec<u8>),
+    Refused(CallError),
+    Closed { receive: Bytes, send: Bytes },
+}
+
+/// Every reason an OPEN is refused for.
+const OPEN_ERRORS: [OpenError; 10] = [
+    OpenError::AddressNotLocal,
+    OpenError::NoPort,
+    OpenError::InUse,
+    OpenError::NoEphemeral,
+    OpenError::NoRoom,
+    OpenError::BadRemote,
+    OpenError::NoSource,
+    OpenError::Refused,
+    OpenError::Resources,
+    OpenError::NoRemote,
+];
+
+/// A SEND of `bytes` with PUSH.
+fn send(bytes: &[u8]) -> StreamCall<Buf> {
+    streams::Call::Send {
+        data: octets(bytes),
+        params: SendParams::flags(false, true),
+    }
+}
+
+/// An endpoint with OPEN's other parameters left to the host.
+const fn endpoint(address: Option<Address>, port: u16, remote: Option<Socket>) -> Endpoint {
+    Endpoint {
+        address,
+        port,
+        remote,
+        options: OpenOptions::kept(),
+    }
+}
+
+/// A host and the events it gave, kept by record.
 struct Side {
     host: Box<Host>,
-    seen: Vec<(Id, ToUser<Bytes>)>,
+    seen: Vec<(Id, Seen)>,
 }
 
 impl Side {
@@ -144,15 +188,33 @@ impl Side {
         }
     }
 
-    /// Pulls every notice the host holds.
+    /// Pulls every event the host holds.
     fn pull(&mut self) {
         while let Some(event) = Source::<Event<Id, Bytes>>::next(&mut *self.host) {
-            self.seen.push((event.slot, event.notice));
+            let (slot, seen) = match event {
+                streams::Event::Opened { slot, peer } => (slot, Seen::Opened(peer)),
+                streams::Event::Writable { slot, room } => (slot, Seen::Writable(room)),
+                streams::Event::Closed {
+                    slot,
+                    receive,
+                    send,
+                } => (slot, Seen::Closed { receive, send }),
+                streams::Event::Stream { slot, notice } => match notice {
+                    streams::Notice::Readable { ready } => (slot, Seen::Readable(ready)),
+                    streams::Notice::Report(Fact::Report(r)) => (slot, Seen::Report(r)),
+                    streams::Notice::Report(Fact::Mptcp(m)) => {
+                        (slot, Seen::Mptcp(m.octets().to_vec()))
+                    }
+                    streams::Notice::Refused(e) => (slot, Seen::Refused(e)),
+                },
+                _ => panic!("an answer no command waited for"),
+            };
+            self.seen.push((slot, seen));
         }
     }
 
-    /// Every notice record `slot` gave, in order, taken from the log.
-    fn notices(&mut self, slot: Id) -> Vec<ToUser<Bytes>> {
+    /// Every event record `slot` gave, in order, taken from the log.
+    fn notices(&mut self, slot: Id) -> Vec<Seen> {
         self.pull();
         let mut mine = Vec::new();
         let mut rest = Vec::new();
@@ -174,60 +236,85 @@ impl Side {
         let mut out = first.to_vec();
         out.extend_from_slice(second);
         if !out.is_empty() {
-            let taken = self.call(0, slot, Call::Receive(out.len() as u64));
+            let count = out.len() as u64;
+            let taken = self.call(0, slot, streams::Call::Receive { count });
             assert_eq!(taken, Ok(()));
         }
         out
     }
 
-    fn command(&mut self, now: u64, c: Command<Id, Buf, Bytes>) -> Answer<Id, Bytes> {
+    /// Gives the host `c`, which it takes.
+    fn command(&mut self, now: u64, c: Command<Id, Buf, Bytes>) {
+        self.pull();
         let mut feed = Feed(VecDeque::from([c]));
         let _ = SM::<Command<Id, Buf, Bytes>>::step(&mut *self.host, Time(now), &mut feed);
         assert!(feed.0.is_empty(), "the command was taken");
-        Source::<Answer<Id, Bytes>>::next(&mut *self.host).expect("an answer")
+    }
+
+    /// The answer to an OPEN: the slot it made, or why none, read from the
+    /// host's counts of refusals.
+    fn named(&mut self, now: u64, c: Command<Id, Buf, Bytes>) -> Result<Id, OpenError> {
+        let before = self.host.refusals;
+        self.command(now, c);
+        match self.host.answer.take() {
+            Some(streams::Event::Named { slot }) => Ok(slot),
+            Some(streams::Event::Refused { receive, send }) => {
+                assert_eq!(
+                    (receive.len(), send.len()),
+                    (8192, 8192),
+                    "the buffers back"
+                );
+                let why: Vec<OpenError> = OPEN_ERRORS
+                    .into_iter()
+                    .filter(|e| self.host.refusals(*e) != before[e.index()])
+                    .collect();
+                assert_eq!(why.len(), 1, "one refusal counted");
+                Err(why[0])
+            }
+            _ => panic!("not an answer to an OPEN"),
+        }
+    }
+
+    fn try_listen(&mut self, address: Option<Address>, port: u16) -> Result<Id, OpenError> {
+        let (receive, send) = buffers();
+        self.named(
+            0,
+            streams::Command::Listen {
+                endpoint: endpoint(address, port, None),
+                receive,
+                send,
+            },
+        )
     }
 
     fn listen(&mut self, address: Option<Address>, port: u16) -> Id {
-        match self.command(0, {
-            let (receive, send) = buffers();
-            Command::Listen {
-                listening: Listening {
-                    address,
-                    port,
-                    remote: None,
-                },
-                receive,
-                send,
-            }
-        }) {
-            Answer::Listening { result, .. } => result.expect("listening"),
-            _ => panic!("not a listen answer"),
-        }
+        self.try_listen(address, port).expect("listening")
     }
 
     fn open(&mut self, now: u64, port: u16, remote: Socket) -> Result<(Id, SocketPair), OpenError> {
-        match self.command(now, {
-            let (receive, send) = buffers();
-            Command::Open {
-                address: None,
-                port,
-                remote,
+        let (receive, send) = buffers();
+        let slot = self.named(
+            now,
+            streams::Command::Open {
+                endpoint: endpoint(None, port, Some(remote)),
                 receive,
                 send,
-            }
-        }) {
-            Answer::Opened(result) => match result {
-                Ok(opened) => Ok(opened),
-                Err(refused) => Err(refused.error),
             },
-            _ => panic!("not an open answer"),
-        }
+        )?;
+        Ok((slot, self.host.pair(&slot).expect("a pair")))
     }
 
-    fn call(&mut self, now: u64, slot: Id, call: Call<Buf, Bytes>) -> Result<(), CallError> {
-        match self.command(now, Command::Call { slot, call }) {
-            Answer::Called { result, .. } => result,
-            _ => panic!("not a call answer"),
+    /// A call on `slot`: taken, or refused because no record has the slot.
+    fn call(&mut self, now: u64, slot: Id, call: StreamCall<Buf>) -> Result<(), CallError> {
+        self.command(now, streams::Command::Stream { slot, call });
+        assert!(self.host.parked.is_none(), "the call was carried out");
+        match self.host.answer.take() {
+            None => Ok(()),
+            Some(streams::Event::Stream {
+                notice: streams::Notice::Refused(e),
+                ..
+            }) => Err(e),
+            _ => panic!("not an answer to a call"),
         }
     }
 
@@ -239,12 +326,17 @@ impl Side {
 
     fn sent(&mut self) -> Vec<Sent> {
         let mut out = Vec::new();
-        while let Some(IpOutput::Send { pair, request, .. }) =
-            Source::<IpOutput<Buf>>::next(&mut *self.host)
+        while let Some(IpOutput::Send {
+            pair,
+            request,
+            mptcp,
+            ..
+        }) = Source::<IpOutput<Buf>>::next(&mut *self.host)
         {
             out.push(Sent {
                 pair,
                 output: request,
+                mptcp,
             });
         }
         out
@@ -305,10 +397,12 @@ impl<T> Source<T> for Shown<T> {
     }
 }
 
-/// A request for IP, with its connection's pair.
+/// A request for IP, with its connection's pair and the MPTCP options it
+/// carries.
 struct Sent {
     pair: SocketPair,
     output: Request<Buf>,
+    mptcp: Mptcp,
 }
 
 fn arriving(sent: Sent) -> Option<IpInput<Buf>> {
@@ -328,6 +422,7 @@ fn arriving(sent: Sent) -> Option<IpInput<Buf>> {
                     return_route: None,
                 },
                 ip_options: Payload::empty(),
+                mptcp: sent.mptcp,
             },
         })),
         _ => None,
@@ -384,6 +479,7 @@ fn from(source: Address, port: u16, to: Address, to_port: u16, s: Segment<Buf>) 
                 return_route: None,
             },
             ip_options: Payload::empty(),
+            mptcp: Mptcp::empty(),
         },
     })
 }
@@ -427,12 +523,7 @@ fn many_connections_carry_their_own_bytes() {
     assert_eq!(ports.len(), 50);
     for (i, (slot, _)) in opened.iter().enumerate() {
         let text = std::format!("connection {i} says hello");
-        let write = Call::Send {
-            data: octets(text.as_bytes()),
-            urgent: false,
-            push: true,
-        };
-        assert_eq!(a.call(1, *slot, write), Ok(()));
+        assert_eq!(a.call(1, *slot, send(text.as_bytes())), Ok(()));
     }
     exchange(&mut a, &mut b, 1);
     for (i, (_, p)) in opened.iter().enumerate() {
@@ -456,7 +547,7 @@ fn a_syn_with_no_record_in_listen_is_reset() {
     assert!(
         a.notices(second)
             .iter()
-            .any(|n| matches!(n, ToUser::Report(Report::Aborted)))
+            .any(|n| matches!(n, Seen::Report(Report::Aborted)))
     );
     assert_eq!(b.host.records(), 1);
 }
@@ -478,34 +569,7 @@ fn listening_on_an_address_and_on_any() {
     assert_eq!(b.host.pair(&specific).map(|p| p.local.address), Some(C));
     assert_eq!(b.host.pair(&any).map(|p| p.local.address), Some(B));
     // A record in LISTEN on an address that is not the host's is refused.
-    assert_eq!(
-        b.command(0, {
-            let (receive, send) = buffers();
-            Command::Listen {
-                listening: Listening {
-                    address: Some(A),
-                    port: 81,
-                    remote: None,
-                },
-                receive,
-                send,
-            }
-        })
-        .clone_result(),
-        Err(OpenError::AddressNotLocal)
-    );
-}
-
-impl Answer<Id, Bytes> {
-    fn clone_result(&self) -> Result<Id, OpenError> {
-        match self {
-            Answer::Listening { result, .. } => match result {
-                Ok(id) => Ok(*id),
-                Err(refused) => Err(refused.error),
-            },
-            _ => panic!("not a listen answer"),
-        }
-    }
+    assert_eq!(b.try_listen(Some(A), 81), Err(OpenError::AddressNotLocal));
 }
 
 #[test]
@@ -617,19 +681,22 @@ fn time_wait_holds_the_pair_then_frees_it() {
     b.listen(None, 80);
     let (slot, pair) = a.open(0, 50000, SERVER).expect("connection");
     exchange(&mut a, &mut b, 0);
-    assert_eq!(a.call(1, slot, Call::Close), Ok(()));
+    assert_eq!(a.call(1, slot, streams::Call::Close), Ok(()));
     exchange(&mut a, &mut b, 1);
     let there = b.slot(&mirror(&pair));
-    assert_eq!(b.call(2, there, Call::Close), Ok(()));
+    assert_eq!(b.call(2, there, streams::Call::Close), Ok(()));
     exchange(&mut a, &mut b, 2);
     assert_eq!(a.state(slot), Some(State::TimeWait));
     assert!(
         b.notices(there)
             .iter()
-            .any(|n| matches!(n, ToUser::Report(Report::ClosedNormally)))
+            .any(|n| matches!(n, Seen::Report(Report::ClosedNormally)))
     );
     assert_eq!(b.host.records(), 0);
-    assert_eq!(b.call(2, there, Call::Close), Err(CallError::Nonexistent));
+    assert_eq!(
+        b.call(2, there, streams::Call::Close),
+        Err(CallError::ConnectionDoesNotExist)
+    );
     // The pair is taken while it waits.
     assert_eq!(a.open(3, 50000, SERVER), Err(OpenError::InUse));
     // After 2 MSL the connection closes and the port can be used again.
@@ -639,7 +706,7 @@ fn time_wait_holds_the_pair_then_frees_it() {
     assert!(
         a.notices(slot)
             .iter()
-            .any(|n| matches!(n, ToUser::Report(Report::ClosedNormally)))
+            .any(|n| matches!(n, Seen::Report(Report::ClosedNormally)))
     );
     assert_eq!(a.state(slot), None);
     b.listen(None, 80);
@@ -653,22 +720,7 @@ fn a_syn_without_a_free_slot_finds_no_record_in_listen() {
     let mut b = Side::new(&[B], 13, 1);
     b.listen(None, 80);
     // The pool is full: no second record.
-    assert_eq!(
-        b.command(0, {
-            let (receive, send) = buffers();
-            Command::Listen {
-                listening: Listening {
-                    address: None,
-                    port: 81,
-                    remote: None,
-                },
-                receive,
-                send,
-            }
-        })
-        .clone_result(),
-        Err(OpenError::NoRoom)
-    );
+    assert_eq!(b.try_listen(None, 81), Err(OpenError::NoRoom));
     assert_eq!(
         b.open(
             0,
@@ -695,7 +747,7 @@ fn the_slot_names_one_record_for_its_whole_life() {
             },
         )
         .expect("an open");
-    assert_eq!(a.call(0, slot, Call::Abort), Ok(()));
+    assert_eq!(a.call(0, slot, streams::Call::Abort), Ok(()));
     // Collected once what it holds for IP and for the application is taken.
     assert_eq!(a.state(slot), Some(State::Closed));
     let _ = a.sent();
@@ -703,7 +755,7 @@ fn the_slot_names_one_record_for_its_whole_life() {
     assert!(
         a.notices(slot)
             .iter()
-            .any(|n| matches!(n, ToUser::Released { receive, send } if receive.len() == 8192 && send.len() == 8192))
+            .any(|n| matches!(n, Seen::Closed { receive, send } if receive.len() == 8192 && send.len() == 8192))
     );
     assert_eq!(a.state(slot), None);
     // The slot's memory serves a new record; the old handle names nothing.
@@ -718,7 +770,10 @@ fn the_slot_names_one_record_for_its_whole_life() {
         )
         .expect("an open");
     assert_ne!(next, slot);
-    assert_eq!(a.call(0, slot, Call::Abort), Err(CallError::Nonexistent));
+    assert_eq!(
+        a.call(0, slot, streams::Call::Abort),
+        Err(CallError::ConnectionDoesNotExist)
+    );
 }
 
 /// An ICMP error from IP quoting a segment from `local` to `remote`, as
@@ -773,7 +828,7 @@ fn an_icmp_error_reaches_the_connection_its_quote_names() {
     a.deliver(1, std::vec![icmp_about(pair.local, pair.remote, 3, 1)]);
     assert!(a.notices(slot).iter().any(|n| matches!(
         n,
-        ToUser::Report(Report::Icmp(e)) if !e.ipv6 && e.kind == 3 && e.code == 1
+        Seen::Report(Report::Icmp(e)) if !e.ipv6 && e.kind == 3 && e.code == 1
     )));
     assert_eq!(a.host.drops(DropReason::NoConnection), 0);
     let other = Socket {
@@ -840,12 +895,7 @@ fn a_path_mtu_reaches_every_connection_on_the_path_and_no_other() {
     // Each connection to B sends its next segment within the new MTU; the
     // connections to C do not hear of it.
     for slot in &on_b {
-        let write = Call::Send {
-            data: octets(&[7u8; 2000]),
-            urgent: false,
-            push: true,
-        };
-        assert_eq!(a.call(2, *slot, write), Ok(()));
+        assert_eq!(a.call(2, *slot, send(&[7u8; 2000])), Ok(()));
     }
     // Every connection to B sent text, and each segment, with the IPv4 and
     // TCP headers and its options, fits in 600 octets.
@@ -883,27 +933,27 @@ fn a_call_its_record_cannot_take_stays_with_a_source_that_shows_it() {
     let (slot, _) = a.open(0, 0, SERVER).expect("an open");
     exchange(&mut a, &mut b, 0);
     // Fill the send buffer without letting acknowledgments back.
-    let write = |n: usize| Call::Send {
-        data: octets(&std::vec![1u8; n]),
-        urgent: false,
-        push: true,
-    };
+    let write = |n: usize| send(&std::vec![1u8; n]);
     assert_eq!(a.call(1, slot, write(8192)), Ok(()));
-    let mut feed = Shown(VecDeque::from([Command::Call {
+    let mut feed = Shown(VecDeque::from([streams::Command::Stream {
         slot,
         call: write(100),
     }]));
     let _ = SM::<Command<Id, Buf, Bytes>>::step(&mut *a.host, Time(1), &mut feed);
     assert_eq!(feed.0.len(), 1, "the write waits with its source");
-    assert!(Source::<Answer<Id, Bytes>>::next(&mut *a.host).is_none());
+    assert!(a.host.parked.is_none() & a.host.answer.is_none());
     // Once the peer acknowledges, it is taken.
     exchange(&mut a, &mut b, 2);
+    let held = |a: &Side| a.host.rows.get(&slot).map(|r| r.engine.unacknowledged());
+    let before = held(&a).expect("the connection");
     let _ = SM::<Command<Id, Buf, Bytes>>::step(&mut *a.host, Time(2), &mut feed);
     assert!(feed.0.is_empty());
-    assert!(matches!(
-        Source::<Answer<Id, Bytes>>::next(&mut *a.host),
-        Some(Answer::Called { result: Ok(()), .. })
-    ));
+    assert!(a.host.parked.is_none() & a.host.answer.is_none());
+    assert_eq!(
+        held(&a),
+        Some(before + 100),
+        "the write is in the send buffer"
+    );
 }
 
 #[test]
@@ -914,8 +964,8 @@ fn recover_forgets_everything_and_keeps_quiet() {
     b.listen(None, 81);
     a.open(0, 0, SERVER).expect("an open");
     exchange(&mut a, &mut b, 0);
-    let mut feed = Feed(VecDeque::from([Command::Recover]));
-    let _ = SM::<Command<Id, Buf, Bytes>>::step(&mut *b.host, Time(5), &mut feed);
+    let mut feed = Feed(VecDeque::from([Query::Recover]));
+    let _ = SM::<Query>::step(&mut *b.host, Time(5), &mut feed);
     assert_eq!(b.host.records(), 0);
     assert_eq!(b.host.wake(), None);
     // Quiet for one MSL: segments are not taken, opens are refused.
@@ -1123,4 +1173,370 @@ fn the_timer_table_gives_each_deadline_once_it_has_come() {
             f.len()
         });
     }
+}
+
+/// The many-streams events of a connection: `Opened` once synchronized,
+/// `Readable` when octets ready rise, `Writable` when room grows, and
+/// `Closed` with the buffers last of all.
+#[test]
+fn a_slot_tells_opened_readable_writable_and_closed_in_order() {
+    let mut a = Side::new(&[A], 40, 8);
+    let mut b = Side::new(&[B], 41, 8);
+    let listening = b.listen(None, 80);
+    let (slot, pair) = a.open(0, 0, SERVER).expect("an open");
+    // Nothing is told before the handshake finishes.
+    assert!(a.notices(slot).is_empty());
+    exchange(&mut a, &mut b, 0);
+    assert!(matches!(a.notices(slot).as_slice(), [Seen::Opened(p)] if *p == pair));
+    assert!(matches!(b.notices(listening).as_slice(), [Seen::Opened(p)] if *p == mirror(&pair)));
+    // Octets ready rise: told with the count; RECEIVE lowers it.
+    assert_eq!(a.call(1, slot, send(b"hello")), Ok(()));
+    exchange(&mut a, &mut b, 1);
+    assert!(matches!(
+        b.notices(listening).as_slice(),
+        [Seen::Readable(5)]
+    ));
+    assert_eq!(b.data(listening), b"hello");
+    assert_eq!(a.call(2, slot, send(b"again")), Ok(()));
+    exchange(&mut a, &mut b, 2);
+    assert!(matches!(
+        b.notices(listening).as_slice(),
+        [Seen::Readable(5)]
+    ));
+    // The writer's room was told back as each write was acknowledged.
+    let told: Vec<usize> = a
+        .notices(slot)
+        .iter()
+        .map(|n| match n {
+            Seen::Writable(room) => *room,
+            other => panic!("only room to write: {other:?}"),
+        })
+        .collect();
+    assert_eq!(told.last(), Some(&8192));
+    // ABORT: the report, then the buffers, and nothing after.
+    assert_eq!(a.call(3, slot, streams::Call::Abort), Ok(()));
+    let seen = a.notices(slot);
+    assert!(matches!(seen.last(), Some(Seen::Closed { .. })));
+    assert_eq!(
+        seen.iter()
+            .filter(|n| matches!(n, Seen::Closed { .. }))
+            .count(),
+        1
+    );
+}
+
+/// RFC 9293 section 3.9.1.5: STATUS is answered from the connection's
+/// state and windows; a slot with no record is answered "error: connection
+/// does not exist".
+#[test]
+fn status_is_answered_from_the_connection() {
+    let mut a = Side::new(&[A], 42, 8);
+    let mut b = Side::new(&[B], 43, 8);
+    let listening = b.listen(None, 80);
+    let (slot, pair) = a.open(0, 0, SERVER).expect("an open");
+    exchange(&mut a, &mut b, 0);
+    assert_eq!(a.call(1, slot, send(b"four")), Ok(()));
+    exchange(&mut a, &mut b, 1);
+    b.command(2, streams::Command::Status { slot: listening });
+    let Some(streams::Event::Status { slot: named, info }) = b.host.answer.take() else {
+        panic!("a STATUS answer");
+    };
+    assert_eq!(named, listening);
+    assert_eq!(b.host.pair(&listening), Some(mirror(&pair)));
+    assert_eq!(info.state, State::Established);
+    assert_eq!(info.ready, 4);
+    assert_eq!(info.unacknowledged, 0);
+    assert!(info.send_window > 0);
+    assert_eq!(info.receive_window, 8192 - 4);
+    assert_eq!(info.urgent, 0);
+    assert_eq!(info.timeout_at, None);
+    // A slot with no record.
+    assert_eq!(a.call(3, slot, streams::Call::Abort), Ok(()));
+    let _ = a.sent();
+    let _ = a.notices(slot);
+    a.command(4, streams::Command::Status { slot });
+    assert!(matches!(
+        a.host.answer.take(),
+        Some(streams::Event::Stream {
+            notice: streams::Notice::Refused(CallError::ConnectionDoesNotExist),
+            ..
+        })
+    ));
+}
+
+/// RFC 9293 sections 3.9.1.1 and 3.9.1.9: OPEN's Diffserv field and TTL
+/// hold for the SYN, and a SEND that changes the Diffserv field holds for
+/// its octets; an active OPEN with no remote socket is refused.
+#[test]
+fn open_and_send_carry_the_connection_settings() {
+    let mut a = Side::new(&[A], 44, 8);
+    let mut b = Side::new(&[B], 45, 8);
+    b.listen(None, 80);
+    let (receive, send_buffer) = buffers();
+    let mut options = OpenOptions::kept();
+    options.ttl = Some(9);
+    options.changes.diffserv = Dscp::new(10);
+    options.changes.nagle = Some(false);
+    let slot = a
+        .named(
+            0,
+            streams::Command::Open {
+                endpoint: Endpoint {
+                    address: None,
+                    port: 0,
+                    remote: Some(SERVER),
+                    options,
+                },
+                receive,
+                send: send_buffer,
+            },
+        )
+        .expect("an open");
+    let syn = a.sent();
+    let [
+        Sent {
+            output: Request::Segment { more, .. },
+            ..
+        },
+    ] = syn.as_slice()
+    else {
+        panic!(
+            "one SYN, not {}: {:?} {:?}",
+            syn.len(),
+            a.state(slot),
+            a.notices(slot)
+        );
+    };
+    assert_eq!((more.ttl, more.diffserv), (9, 10));
+    for s in syn.into_iter().filter_map(arriving) {
+        b.deliver(0, std::vec![s]);
+    }
+    exchange(&mut a, &mut b, 0);
+    let mut params = SendParams::flags(false, true);
+    params.changes.diffserv = Dscp::new(20);
+    let write = streams::Call::Send {
+        data: octets(b"marked"),
+        params,
+    };
+    assert_eq!(a.call(1, slot, write), Ok(()));
+    let out = a.sent();
+    assert!(!out.is_empty());
+    for s in &out {
+        let Request::Segment { more, segment, .. } = &s.output else {
+            panic!("a segment");
+        };
+        assert!(segment.payload.len() == 6);
+        assert_eq!((more.ttl, more.diffserv), (9, 20));
+    }
+    // An active OPEN names a remote socket.
+    let (receive, send_buffer) = buffers();
+    assert_eq!(
+        a.named(
+            2,
+            streams::Command::Open {
+                endpoint: endpoint(None, 0, None),
+                receive,
+                send: send_buffer,
+            },
+        ),
+        Err(OpenError::NoRemote)
+    );
+}
+
+/// RFC 9293 section 3.10.4: a SEND after CLOSE is refused on its slot,
+/// "error: connection closing".
+#[test]
+fn a_call_the_connection_refuses_comes_up_on_its_slot() {
+    let mut a = Side::new(&[A], 46, 8);
+    let mut b = Side::new(&[B], 47, 8);
+    b.listen(None, 80);
+    let (slot, _) = a.open(0, 0, SERVER).expect("an open");
+    exchange(&mut a, &mut b, 0);
+    let _ = a.notices(slot);
+    assert_eq!(a.call(1, slot, streams::Call::Close), Ok(()));
+    assert_eq!(a.call(1, slot, send(b"late")), Ok(()));
+    assert!(
+        a.notices(slot)
+            .iter()
+            .any(|n| matches!(n, Seen::Refused(CallError::ConnectionClosing)))
+    );
+}
+
+/// MPTCP option octets: one option of kind 30 (RFC 8684 section 3) with
+/// `data` after its kind and length.
+fn mptcp(data: &[u8]) -> Mptcp {
+    let mut octets = std::vec![30, u8::try_from(data.len() + 2).unwrap()];
+    octets.extend_from_slice(data);
+    Mptcp::new(&octets).expect("one whole option of kind 30")
+}
+
+/// Only whole options of kind 30, forty octets at most, are MPTCP
+/// options; the options of kind 30 in an option area are found among the
+/// others.
+#[test]
+fn mptcp_options_are_whole_options_of_kind_30() {
+    assert!(Mptcp::new(&[30, 3, 1, 30, 2]).is_some());
+    assert!(Mptcp::new(&[]).is_some_and(|m| m.is_empty()));
+    assert!(Mptcp::new(&[2, 4, 5, 180]).is_none(), "an MSS option");
+    assert!(
+        Mptcp::new(&[30, 4, 1]).is_none(),
+        "a length past the octets"
+    );
+    assert!(Mptcp::new(&[30, 1]).is_none(), "a length under two");
+    assert!(Mptcp::new(&[30]).is_none(), "no length");
+    assert!(Mptcp::new(&[30, 41]).is_none());
+    let mut long = std::vec![30, 40];
+    long.resize(40, 0);
+    assert!(Mptcp::new(&long).is_some());
+    long.push(0);
+    assert!(Mptcp::new(&long).is_none(), "over forty octets");
+    // MSS, NOP, kind 30, Timestamps, kind 30, End of Option List.
+    let area = [
+        2, 4, 5, 180, 1, 30, 4, 7, 8, 8, 10, 0, 0, 0, 1, 0, 0, 0, 2, 30, 3, 9, 0, 0,
+    ];
+    assert_eq!(Mptcp::of_area(&area).octets(), &[30, 4, 7, 8, 30, 3, 9]);
+    assert!(Mptcp::of_area(&[2, 4, 5, 180]).is_empty());
+}
+
+/// RFC 8684 section 3 on ordinary connections: OPEN's options ride on the
+/// SYN and the SYN,ACK; a SEND's on the segments that carry its first
+/// octet, until it is acknowledged; each segment's come up on its slot
+/// before what its octets make ready.
+#[test]
+fn mptcp_options_go_down_with_open_and_send_and_up_with_their_segment() {
+    let mut a = Side::new(&[A], 48, 8);
+    let mut b = Side::new(&[B], 49, 8);
+    let (receive, send_buffer) = buffers();
+    let mut options = OpenOptions::kept();
+    options.mptcp = mptcp(&[0x01, 0x81]);
+    let listening = b
+        .named(
+            0,
+            streams::Command::Listen {
+                endpoint: Endpoint {
+                    address: None,
+                    port: 80,
+                    remote: None,
+                    options,
+                },
+                receive,
+                send: send_buffer,
+            },
+        )
+        .expect("listening");
+    let (receive, send_buffer) = buffers();
+    let mut options = OpenOptions::kept();
+    options.mptcp = mptcp(&[0x00, 0x81]);
+    let slot = a
+        .named(
+            0,
+            streams::Command::Open {
+                endpoint: Endpoint {
+                    address: None,
+                    port: 0,
+                    remote: Some(SERVER),
+                    options,
+                },
+                receive,
+                send: send_buffer,
+            },
+        )
+        .expect("an open");
+    // The SYN carries the opener's options; they come up on the listener's
+    // slot.
+    let syn = a.sent();
+    assert_eq!(syn.len(), 1);
+    assert_eq!(syn[0].mptcp.octets(), &[30, 4, 0x00, 0x81]);
+    b.deliver(0, syn.into_iter().filter_map(arriving).collect());
+    assert!(
+        matches!(b.notices(listening).as_slice(), [Seen::Mptcp(m)] if m == &[30, 4, 0x00, 0x81])
+    );
+    // The SYN,ACK carries the listener's.
+    let syn_ack = b.sent();
+    assert_eq!(syn_ack.len(), 1);
+    assert_eq!(syn_ack[0].mptcp.octets(), &[30, 4, 0x01, 0x81]);
+    a.deliver(0, syn_ack.into_iter().filter_map(arriving).collect());
+    let seen = a.notices(slot);
+    assert!(
+        matches!(seen.as_slice(), [Seen::Opened(_), Seen::Mptcp(m)] if m == &[30, 4, 0x01, 0x81])
+    );
+    exchange(&mut a, &mut b, 0);
+    let _ = b.notices(listening);
+    // A SEND's options ride on the segment with its first octet, and come
+    // up before the octets they came with are ready.
+    let mut params = SendParams::flags(false, true);
+    params.mptcp = mptcp(&[0x20, 0x01, 0x02]);
+    let write = streams::Call::Send {
+        data: octets(b"mapped"),
+        params,
+    };
+    assert_eq!(a.call(1, slot, write), Ok(()));
+    let out = a.sent();
+    let with: Vec<&Sent> = out.iter().filter(|s| !s.mptcp.is_empty()).collect();
+    assert_eq!(with.len(), 1);
+    assert_eq!(with[0].mptcp.octets(), &[30, 5, 0x20, 0x01, 0x02]);
+    // Lost: the segment sent again carries them again.
+    drop(out);
+    a.deliver(2_000, Vec::new());
+    let again = a.sent();
+    assert!(!again.is_empty(), "a retransmission");
+    assert!(
+        again
+            .iter()
+            .all(|s| s.mptcp.octets() == [30, 5, 0x20, 0x01, 0x02])
+    );
+    b.deliver(2_000, again.into_iter().filter_map(arriving).collect());
+    assert!(matches!(
+        b.notices(listening).as_slice(),
+        [Seen::Mptcp(m), Seen::Readable(6)] if m == &[30, 5, 0x20, 0x01, 0x02]
+    ));
+    // Acknowledged: no segment carries them any more, and a SEND with
+    // options of its own is taken.
+    exchange(&mut a, &mut b, 2_000);
+    assert_eq!(a.call(2_001, slot, send(b"plain")), Ok(()));
+    assert!(a.sent().iter().all(|s| s.mptcp.is_empty()));
+    // A SEND of no octets: its options ride on the next segment.
+    let mut params = SendParams::flags(false, false);
+    params.mptcp = mptcp(&[0x30]);
+    let signal = streams::Call::Send {
+        data: octets(b""),
+        params,
+    };
+    exchange(&mut a, &mut b, 2_001);
+    assert_eq!(a.call(2_002, slot, signal), Ok(()));
+    assert_eq!(b.call(2_002, listening, send(b"reply")), Ok(()));
+    exchange(&mut a, &mut b, 2_002);
+    let seen = b.notices(listening);
+    assert_eq!(
+        seen.iter()
+            .filter(|n| matches!(n, Seen::Mptcp(m) if m == &[30, 3, 0x30]))
+            .count(),
+        1
+    );
+}
+
+/// A segment whose MPTCP options find its record still holding others not
+/// yet told is dropped, as a segment lost on the way.
+#[test]
+fn mptcp_options_not_yet_told_hold_back_the_next_segment_with_options() {
+    let mut b = Side::new(&[B], 50, 4);
+    let listening = b.listen(None, 80);
+    let syn = || {
+        let mut s = from(A, 3000, B, 80, peer(1000, None, flags::SYN, &[]));
+        if let IpInput::Segment(incoming) = &mut s {
+            incoming.arrival.mptcp = mptcp(&[0x00, 0x81]);
+        }
+        s
+    };
+    b.deliver(0, std::vec![syn()]);
+    assert_eq!(syn_acks(b.sent()), 1);
+    // The SYN again, before its options were told: dropped.
+    b.deliver(0, std::vec![syn()]);
+    assert_eq!(b.host.drops(DropReason::Full), 1);
+    assert!(b.sent().is_empty());
+    assert!(matches!(b.notices(listening).as_slice(), [Seen::Mptcp(_)]));
+    // Told: the next one is taken, and its options held.
+    b.deliver(0, std::vec![syn()]);
+    assert_eq!(b.host.drops(DropReason::Full), 1);
+    assert!(matches!(b.notices(listening).as_slice(), [Seen::Mptcp(_)]));
 }

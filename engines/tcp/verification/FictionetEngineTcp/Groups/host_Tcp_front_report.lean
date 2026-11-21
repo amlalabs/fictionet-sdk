@@ -5,9 +5,9 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.types_Report
+public import FictionetEngineTcp.Groups.host_upper_Status
 public import FictionetEngineTcp.Groups.host_Front
-public import FictionetEngineTcp.Groups.host_request_text
+public import FictionetEngineTcp.Groups.types_Mptcp_impl_octets
 public import FictionetEngineTcp.Groups.host_rows_Line
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

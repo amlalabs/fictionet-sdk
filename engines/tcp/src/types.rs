@@ -233,15 +233,132 @@ impl Dscp {
     }
 }
 
+/// RFC 8684 section 3: the MPTCP option's kind.
+pub const MPTCP: u8 = 30;
+
+/// The octets of a segment's MPTCP options (RFC 8684 section 3, option
+/// kind 30), one after another, each a whole option: kind, length, data.
+/// TCP checks nothing in them beyond that framing; it carries them up with
+/// the segment that carried them and down with a SEND or an OPEN, so MPTCP
+/// sits on ordinary TCP connections. At most forty octets, an option
+/// area's.
+#[derive(Debug)]
+pub struct Mptcp {
+    octets: [u8; 40],
+    len: u8,
+}
+
+impl Clone for Mptcp {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl Copy for Mptcp {}
+
+impl Mptcp {
+    /// No options.
+    #[must_use]
+    pub const fn empty() -> Self {
+        Self {
+            octets: [0; 40],
+            len: 0,
+        }
+    }
+
+    /// `octets` as MPTCP options, or `None` when they are not whole options
+    /// of kind 30 (each a kind, a length of at least two that the octets
+    /// hold, and its data), or are over forty octets.
+    #[must_use]
+    pub fn new(octets: &[u8]) -> Option<Self> {
+        if octets.len() > 40 {
+            return None;
+        }
+        let mut at = 0;
+        while at < octets.len() {
+            if (octets[at] != MPTCP) | (octets.len() - at < 2) {
+                return None;
+            }
+            let length = octets[at + 1] as usize;
+            if (length < 2) | (octets.len() - at < length) {
+                return None;
+            }
+            at += length;
+        }
+        let mut options = Self::empty();
+        let mut i = 0;
+        while i < octets.len() {
+            options.octets[i] = octets[i];
+            i += 1;
+        }
+        options.len = octets.len() as u8;
+        Some(options)
+    }
+
+    /// The MPTCP options of a segment's option area, which its decoding
+    /// found well framed (`fictionet_proto_tcp::segment::options`): every
+    /// option of kind 30, in order, up to End of Option List. Nothing after
+    /// a framing it cannot read, or past forty octets of them, is taken.
+    #[must_use]
+    pub fn of_area(area: &[u8]) -> Self {
+        let mut options = Self::empty();
+        let mut at = 0;
+        while at < area.len() {
+            let kind = area[at];
+            if kind == 0 {
+                return options;
+            }
+            if kind == 1 {
+                at += 1;
+            } else {
+                if area.len() - at < 2 {
+                    return options;
+                }
+                let length = area[at + 1] as usize;
+                if (length < 2) | (area.len() - at < length) {
+                    return options;
+                }
+                if kind == MPTCP {
+                    let from = options.len as usize;
+                    if 40 - from < length {
+                        return options;
+                    }
+                    let mut i = 0;
+                    while i < length {
+                        options.octets[from + i] = area[at + i];
+                        i += 1;
+                    }
+                    options.len = (from + length) as u8;
+                }
+                at += length;
+            }
+        }
+        options
+    }
+
+    /// The octets.
+    #[must_use]
+    pub fn octets(&self) -> &[u8] {
+        &self.octets[..self.len as usize]
+    }
+
+    /// Whether there are none.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+}
+
 /// A segment IP hands TCP, `rfc/tcp`'s `SegmentIn` as the codec reads it:
 /// the ports of its header, the decoded segment with IP's facts
-/// (`Arrival`), and the IP options IP passed up with it, as their octets
-/// (RFC 9293 section 3.9.2, MUST-50).
+/// (`Arrival`), the IP options IP passed up with it, as their octets
+/// (RFC 9293 section 3.9.2, MUST-50), and its MPTCP options.
 pub struct SegmentIn<B> {
     pub source_port: u16,
     pub destination_port: u16,
     pub arrival: Arrival<B>,
     pub ip_options: Payload<B>,
+    pub mptcp: Mptcp,
 }
 
 /// The most interface MTUs one report carries.
