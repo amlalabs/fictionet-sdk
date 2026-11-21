@@ -32,7 +32,6 @@
 //! Binding a port with a backlog, and deciding which connection an
 //! application gets, are the socket layer's, above this one.
 
-
 pub mod index;
 pub mod rows;
 pub mod timers;
