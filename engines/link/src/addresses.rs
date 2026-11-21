@@ -331,14 +331,17 @@ where
             return;
         };
         self.remove_address(id);
-        self.report(AddressReport::Duplicate(a.address));
-        if is_link_local(a.address)
+        let disable = is_link_local(a.address)
             && matches!(a.origin, Origin::Formed)
-            && matches!(self.config.identifier, Identifier::Hardware)
-        {
+            && matches!(self.config.identifier, Identifier::Hardware);
+        if disable {
             self.ipv6 = Ipv6::Disabled;
             self.solicit_at = None;
         }
+        self.report(AddressReport::Duplicate {
+            address: a.address,
+            ipv6_disabled: disable,
+        });
     }
 
     /// A DAD solicitation for the tentative `target` from `source` (RFC
@@ -368,16 +371,18 @@ where
     /// "not assigned to any interface" (RFC 4862 2).
     pub(crate) fn change_address(&mut self, change: AddressRequest) {
         match change {
-            AddressRequest::Install { address, anycast } => {
+            AddressRequest::Install {
+                address,
+                anycast,
+                preferred_lifetime,
+                valid_lifetime,
+            } => {
                 if matches!(self.ipv6, Ipv6::Enabled) {
-                    self.install(
-                        address,
-                        anycast,
-                        Origin::Installed,
-                        128,
-                        (None, None),
-                        false,
+                    let lifetimes = (
+                        self.lifetime_end(valid_lifetime),
+                        self.lifetime_end(preferred_lifetime),
                     );
+                    self.install(address, anycast, Origin::Installed, 128, lifetimes, false);
                 }
             }
             AddressRequest::Withdraw(address) => {
@@ -386,6 +391,15 @@ where
                     self.report(AddressReport::Invalid(address));
                 }
             }
+        }
+    }
+
+    /// The end of a lifetime of `seconds` from now; `None`, infinity, never
+    /// ends.
+    const fn lifetime_end(&self, seconds: Option<u32>) -> Option<u64> {
+        match seconds {
+            Some(s) => Some(self.now.saturating_add(1000 * s as u64)),
+            None => None,
         }
     }
 

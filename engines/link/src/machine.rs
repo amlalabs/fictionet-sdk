@@ -312,7 +312,7 @@ where
     /// Hands IP an item. A report may use the reserve.
     pub(crate) fn give_up(&mut self, item: ToIp<P>) {
         let reserved = match &item {
-            ToIp::Address(_) => 0,
+            ToIp::Address(_) | ToIp::Parameters(_) => 0,
             ToIp::Packet(_) | ToIp::Unreachable(_) => self.reserve(),
         };
         if self.table.free() > reserved {
@@ -521,6 +521,7 @@ where
             FromIp::Confirm(advice) => self.confirm(advice.neighbor),
             FromIp::Address(change) => self.change_address(change),
             FromIp::Problem(advice) => self.delivery_problem(advice.neighbor),
+            FromIp::Membership(change) => self.membership(change),
         }
     }
 

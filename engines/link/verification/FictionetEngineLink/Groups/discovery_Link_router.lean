@@ -67,6 +67,8 @@ def discovery.Link.router
     | rows.Body.Address _ => ok none
     | rows.Body.Router r => ok (some r)
     | rows.Body.Prefix _ => ok none
+    | rows.Body.Member _ => ok none
+    | rows.Body.Group _ _ => ok none
     | rows.Body.Waiting _ => ok none
     | rows.Body.Delayed _ => ok none
     | rows.Body.Down _ => ok none

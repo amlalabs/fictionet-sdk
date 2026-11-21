@@ -13,7 +13,7 @@ public import FictionetEngineLink.Groups.setup_ArpAging
 public import FictionetEngineLink.Groups.rows_Queue
 public import FictionetEngineLink.Groups.machine_Heard
 public import FictionetEngineLink.Groups.machine_Ipv6
-public import FictionetEngineLink.Groups.table_Key
+public import FictionetEngineLink.Groups.table_Key_Insts_CoreCmpPartialEqKey_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -11,7 +11,7 @@ public import FictionetEngineLink.Groups.ToIp
 public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.machine_Ipv6
-public import FictionetEngineLink.Groups.table_Key
+public import FictionetEngineLink.Groups.table_Key_Insts_CoreCmpPartialEqKey_eq
 public import FictionetEngineLink.Groups.discovery_alive
 public import FictionetEngineLink.Groups.table_Table_add
 public import FictionetEngineLink.Groups.machine_Link_draw

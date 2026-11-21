@@ -5,10 +5,12 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.pool_State
 public import FictionetProtoLink.Groups.ndp_Header
+public import FictionetEngineLink.Groups.ToIp
 public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.machine_Heard
 public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.machine_Link_reserve
 public import FictionetEngineLink.Groups.is_multicast
 public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.neighbors_Link_neighbor
@@ -114,104 +116,71 @@ def discovery.Link.advertisement
         coreconvertAsMutXSliceOptionIdInst
         coreconvertAsRefTSliceOptionTimerInst
         coreconvertAsMutTSliceOptionTimerInst self source router_lifetime
-    let self2 ←
+    let i ←
       if cur_hop_limit != 0#u8
-      then ok { self1 with hop_limit := cur_hop_limit }
-      else ok self1
+      then ok cur_hop_limit
+      else ok self1.hop_limit
     let reachable ← lift (core.convert.num.FromU64U32.from reachable_time)
-    let self3 ←
+    let (c, i1, t, t1, s, o, i2, q, q1, o1, i3, i4, o2, i5, o3, i6, i7, i8, i9,
+      i10, i11, i12, i13, o4) ←
       if reachable != 0#u64
       then
-        do
-        let (c, i, t, t1, s, o, i1, q, q1, o1, i2, i3, o2, i4, o3, i5, i6, i7,
-          i8, i9, i10, i11, i12, o4, h, b, b1) ←
-          if reachable != self2.base_reachable_ms
-          then
-            do
-            let (i13, self4) ←
-              machine.Link.draw_reachable fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst
-                { self2 with base_reachable_ms := reachable } reachable
-            let i14 ←
-              lift (core.num.U64.saturating_add self4.now 7200000#u64)
-            ok (self4.config, self4.now, self4.table, self4.packets,
-              self4.random, self4.ipv4, self4.ipv6, self4.down, self4.up,
-              self4.addresses, self4.address_count, self4.formed,
-              self4.routers, self4.router_count, self4.prefixes,
-              self4.prefix_count, self4.mtu, self4.hop_limit,
-              self4.base_reachable_ms, i13, i14, self4.retrans_ms,
-              self4.solicitations, self4.solicit_at, self4.heard,
-              self4.managed, self4.other)
-          else
-            ok (self2.config, self2.now, self2.table, self2.packets,
-              self2.random, self2.ipv4, self2.ipv6, self2.down, self2.up,
-              self2.addresses, self2.address_count, self2.formed,
-              self2.routers, self2.router_count, self2.prefixes,
-              self2.prefix_count, self2.mtu, self2.hop_limit,
-              self2.base_reachable_ms, self2.reachable_ms, self2.redraw_at,
-              self2.retrans_ms, self2.solicitations, self2.solicit_at,
-              self2.heard, self2.managed, self2.other)
-        ok
-          ({
-             config := c,
-             now := i,
-             table := t,
-             packets := t1,
-             random := s,
-             ipv4 := o,
-             ipv6 := i1,
-             down := q,
-             up := q1,
-             addresses := o1,
-             address_count := i2,
-             formed := i3,
-             routers := o2,
-             router_count := i4,
-             prefixes := o3,
-             prefix_count := i5,
-             mtu := i6,
-             hop_limit := i7,
-             base_reachable_ms := i8,
-             reachable_ms := i9,
-             redraw_at := i10,
-             retrans_ms := i11,
-             solicitations := i12,
-             solicit_at := o4,
-             heard := h,
-             managed := b,
-             other := b1
-           } : machine.Link P K R X T)
-      else ok self2
-    let self4 ←
+        if reachable != self1.base_reachable_ms
+        then
+          do
+          let (i14, self2) ←
+            machine.Link.draw_reachable fictionet_corepoolPacketInst
+              fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
+              coreconvertAsMutRSliceSlotRowInst
+              coreconvertAsRefXSliceOptionIdInst
+              coreconvertAsMutXSliceOptionIdInst
+              coreconvertAsRefTSliceOptionTimerInst
+              coreconvertAsMutTSliceOptionTimerInst
+              { self1 with hop_limit := i, base_reachable_ms := reachable }
+              reachable
+          let i15 ← lift (core.num.U64.saturating_add self2.now 7200000#u64)
+          ok (self2.config, self2.now, self2.table, self2.packets,
+            self2.random, self2.ipv4, self2.ipv6, self2.down, self2.up,
+            self2.addresses, self2.address_count, self2.formed, self2.routers,
+            self2.router_count, self2.prefixes, self2.prefix_count, self2.mtu,
+            self2.hop_limit, self2.base_reachable_ms, i14, i15,
+            self2.retrans_ms, self2.solicitations, self2.solicit_at)
+        else
+          ok (self1.config, self1.now, self1.table, self1.packets,
+            self1.random, self1.ipv4, self1.ipv6, self1.down, self1.up,
+            self1.addresses, self1.address_count, self1.formed, self1.routers,
+            self1.router_count, self1.prefixes, self1.prefix_count, self1.mtu,
+            i, self1.base_reachable_ms, self1.reachable_ms, self1.redraw_at,
+            self1.retrans_ms, self1.solicitations, self1.solicit_at)
+      else
+        ok (self1.config, self1.now, self1.table, self1.packets, self1.random,
+          self1.ipv4, self1.ipv6, self1.down, self1.up, self1.addresses,
+          self1.address_count, self1.formed, self1.routers, self1.router_count,
+          self1.prefixes, self1.prefix_count, self1.mtu, i,
+          self1.base_reachable_ms, self1.reachable_ms, self1.redraw_at,
+          self1.retrans_ms, self1.solicitations, self1.solicit_at)
+    let i14 ←
       if retrans_timer != 0#u32
-      then
-        do
-        let i ← lift (core.convert.num.FromU64U32.from retrans_timer)
-        ok { self3 with retrans_ms := i }
-      else ok self3
-    let o ←
-      if self4.solicitations > 0#u8
+      then ok (core.convert.num.FromU64U32.from retrans_timer)
+      else ok i12
+    let o5 ←
+      if i13 > 0#u8
       then if router_lifetime > 0#u16
            then ok none
-           else ok self4.solicit_at
-      else ok self4.solicit_at
-    let o1 ←
+           else ok o4
+      else ok o4
+    let o6 ←
       discovery.Link.link_option fictionet_corepoolPacketInst
         fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
         coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
         coreconvertAsMutXSliceOptionIdInst
         coreconvertAsRefTSliceOptionTimerInst
         coreconvertAsMutTSliceOptionTimerInst bytes message true
-    let self5 ←
-      match o1 with
+    let self2 ←
+      match o6 with
       | none =>
         do
-        let o2 ←
+        let o7 ←
           neighbors.Link.find_neighbor fictionet_corepoolPacketInst
             fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
             coreconvertAsMutRSliceSlotRowInst
@@ -220,24 +189,66 @@ def discovery.Link.advertisement
             coreconvertAsRefTSliceOptionTimerInst
             coreconvertAsMutTSliceOptionTimerInst
             {
-              self4
-                with
-                solicit_at := o,
-                heard := machine.Heard.Advertisement,
-                managed,
-                other
+              config := c,
+              now := i1,
+              table := t,
+              packets := t1,
+              random := s,
+              ipv4 := o,
+              ipv6 := i2,
+              down := q,
+              up := q1,
+              addresses := o1,
+              address_count := i3,
+              formed := i4,
+              routers := o2,
+              router_count := i5,
+              prefixes := o3,
+              prefix_count := i6,
+              mtu := i7,
+              hop_limit := i8,
+              base_reachable_ms := i9,
+              reachable_ms := i10,
+              redraw_at := i11,
+              retrans_ms := i14,
+              solicitations := i13,
+              solicit_at := o5,
+              heard := machine.Heard.Advertisement,
+              managed,
+              other
             } source
-        match o2 with
+        match o7 with
         | none =>
           ok
-            {
-              self4
-                with
-                solicit_at := o,
-                heard := machine.Heard.Advertisement,
-                managed,
-                other
-            }
+            ({
+               config := c,
+               now := i1,
+               table := t,
+               packets := t1,
+               random := s,
+               ipv4 := o,
+               ipv6 := i2,
+               down := q,
+               up := q1,
+               addresses := o1,
+               address_count := i3,
+               formed := i4,
+               routers := o2,
+               router_count := i5,
+               prefixes := o3,
+               prefix_count := i6,
+               mtu := i7,
+               hop_limit := i8,
+               base_reachable_ms := i9,
+               reachable_ms := i10,
+               redraw_at := i11,
+               retrans_ms := i14,
+               solicitations := i13,
+               solicit_at := o5,
+               heard := machine.Heard.Advertisement,
+               managed,
+               other
+             } : machine.Link P K R X T)
         | some p =>
           let (id, n) := p
           neighbors.Link.set_neighbor fictionet_corepoolPacketInst
@@ -248,12 +259,33 @@ def discovery.Link.advertisement
             coreconvertAsRefTSliceOptionTimerInst
             coreconvertAsMutTSliceOptionTimerInst
             {
-              self4
-                with
-                solicit_at := o,
-                heard := machine.Heard.Advertisement,
-                managed,
-                other
+              config := c,
+              now := i1,
+              table := t,
+              packets := t1,
+              random := s,
+              ipv4 := o,
+              ipv6 := i2,
+              down := q,
+              up := q1,
+              addresses := o1,
+              address_count := i3,
+              formed := i4,
+              routers := o2,
+              router_count := i5,
+              prefixes := o3,
+              prefix_count := i6,
+              mtu := i7,
+              hop_limit := i8,
+              base_reachable_ms := i9,
+              reachable_ms := i10,
+              redraw_at := i11,
+              retrans_ms := i14,
+              solicitations := i13,
+              solicit_at := o5,
+              heard := machine.Heard.Advertisement,
+              managed,
+              other
             } id { n with router := true }
       | some mac =>
         neighbors.Link.learn6 fictionet_corepoolPacketInst
@@ -263,19 +295,64 @@ def discovery.Link.advertisement
           coreconvertAsRefTSliceOptionTimerInst
           coreconvertAsMutTSliceOptionTimerInst
           {
-            self4
-              with
-              solicit_at := o,
-              heard := machine.Heard.Advertisement,
-              managed,
-              other
+            config := c,
+            now := i1,
+            table := t,
+            packets := t1,
+            random := s,
+            ipv4 := o,
+            ipv6 := i2,
+            down := q,
+            up := q1,
+            addresses := o1,
+            address_count := i3,
+            formed := i4,
+            routers := o2,
+            router_count := i5,
+            prefixes := o3,
+            prefix_count := i6,
+            mtu := i7,
+            hop_limit := i8,
+            base_reachable_ms := i9,
+            reachable_ms := i10,
+            redraw_at := i11,
+            retrans_ms := i14,
+            solicitations := i13,
+            solicit_at := o5,
+            heard := machine.Heard.Advertisement,
+            managed,
+            other
           } source mac (some true)
     let b ← is_multicast destination
-    discovery.Link.advertised_options fictionet_corepoolPacketInst
-      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self5 bytes message b
+    let self3 ←
+      discovery.Link.advertised_options fictionet_corepoolPacketInst
+        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
+        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
+        coreconvertAsMutXSliceOptionIdInst
+        coreconvertAsRefTSliceOptionTimerInst
+        coreconvertAsMutTSliceOptionTimerInst self2 bytes message b
+    if self3.mtu != self1.mtu
+    then
+      let i15 ← lift (core.convert.num.FromU32U16.from self3.mtu)
+      machine.Link.give_up fictionet_corepoolPacketInst
+        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
+        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
+        coreconvertAsMutXSliceOptionIdInst
+        coreconvertAsRefTSliceOptionTimerInst
+        coreconvertAsMutTSliceOptionTimerInst self3 (ToIp.Parameters
+        { link_mtu := i15, cur_hop_limit := self3.hop_limit })
+    else
+      if self3.hop_limit != self1.hop_limit
+      then
+        let i15 ← lift (core.convert.num.FromU32U16.from self3.mtu)
+        machine.Link.give_up fictionet_corepoolPacketInst
+          fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
+          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
+          coreconvertAsMutXSliceOptionIdInst
+          coreconvertAsRefTSliceOptionTimerInst
+          coreconvertAsMutTSliceOptionTimerInst self3 (ToIp.Parameters
+          { link_mtu := i15, cur_hop_limit := self3.hop_limit })
+      else ok self3
   | fictionet_proto_link.ndp.Header.NeighborSolicitation _ => ok self
   | fictionet_proto_link.ndp.Header.NeighborAdvertisement _ _ _ _ => ok self
   | fictionet_proto_link.ndp.Header.Redirect _ _ => ok self

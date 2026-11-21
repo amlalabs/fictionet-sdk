@@ -84,6 +84,7 @@ def machine.Link.give_up
         coreconvertAsMutXSliceOptionIdInst
         coreconvertAsRefTSliceOptionTimerInst
         coreconvertAsMutTSliceOptionTimerInst self
+    | ToIp.Parameters _ => ok 0#usize
   let i ←
     table.Table.impl.free coreconvertAsRefRSliceSlotRowInst
       coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst

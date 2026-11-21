@@ -312,6 +312,12 @@ def discovery.Link.advertising_router
         | rows.Body.Prefix _ =>
           let t := get_mut_back o2
           ok { self2 with table := t }
+        | rows.Body.Member _ =>
+          let t := get_mut_back o2
+          ok { self2 with table := t }
+        | rows.Body.Group _ _ =>
+          let t := get_mut_back o2
+          ok { self2 with table := t }
         | rows.Body.Waiting _ =>
           let t := get_mut_back o2
           ok { self2 with table := t }

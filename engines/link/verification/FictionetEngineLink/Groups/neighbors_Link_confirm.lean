@@ -12,10 +12,11 @@ public import FictionetEngineLink.Groups.rows_Nud
 public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.machine_Ipv6
-public import FictionetEngineLink.Groups.addresses_Link_remove_address_loop
+public import FictionetEngineLink.Groups.addresses_Link_lifetime_end
 public import FictionetEngineLink.Groups.neighbors_Link_neighbor
 public import FictionetEngineLink.Groups.neighbors_Link_arm_idle
 public import FictionetEngineLink.Groups.neighbors_Link_set_neighbor
+public import FictionetEngineLink.Groups.groups_Link_join
 public import FictionetEngineLink.Groups.ipv4_Link_translation
 public import FictionetEngineLink.Groups.machine_Link_give_row
 public import FictionetEngineLink.Groups.FromIp
@@ -151,6 +152,12 @@ def machine.Link.request
       coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
       coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
       coreconvertAsMutTSliceOptionTimerInst self advice.neighbor
+  | FromIp.Membership change =>
+    groups.Link.membership fictionet_corepoolPacketInst
+      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
+      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
+      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
+      coreconvertAsMutTSliceOptionTimerInst self change
 
 /-- [fictionet_engine_link::machine::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_engine_link::FromIp<P>>> for fictionet_engine_link::machine::Link<P, K, R, X, T>}::step]: loop 0:
     Source: 'engines/link/src/machine.rs'

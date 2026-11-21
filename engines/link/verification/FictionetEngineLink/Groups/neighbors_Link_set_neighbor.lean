@@ -73,6 +73,11 @@ def neighbors.Link.set_neighbor
                             ok { self with table := t }
     | rows.Body.Prefix _ => let t := get_mut_back o
                             ok { self with table := t }
+    | rows.Body.Member _ => let t := get_mut_back o
+                            ok { self with table := t }
+    | rows.Body.Group _ _ =>
+      let t := get_mut_back o
+      ok { self with table := t }
     | rows.Body.Waiting _ =>
       let t := get_mut_back o
       ok { self with table := t }

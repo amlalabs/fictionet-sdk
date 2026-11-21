@@ -17,6 +17,9 @@ pub enum Key {
     Own4(u32),
     Destination(u128),
     Address(u128),
+    Member4(u32),
+    Member6(u128),
+    Group(u64),
 }
 
 impl Key {
@@ -28,6 +31,9 @@ impl Key {
             Self::Own4(a) => (3, a as u128),
             Self::Destination(a) => (4, a),
             Self::Address(a) => (5, a),
+            Self::Member4(a) => (6, a as u128),
+            Self::Member6(a) => (7, a),
+            Self::Group(a) => (8, a as u128),
         }
     }
 
@@ -39,6 +45,9 @@ impl Key {
             Body::Own4(a) => Some(Self::Own4(*a)),
             Body::Destination(d) => Some(Self::Destination(d.address)),
             Body::Address(a) => Some(Self::Address(a.address)),
+            Body::Member(fictionet_core::net::Address::V4(a)) => Some(Self::Member4(*a)),
+            Body::Member(fictionet_core::net::Address::V6(a)) => Some(Self::Member6(*a)),
+            Body::Group(mac, _) => Some(Self::Group(crate::groups::mac_number(*mac))),
             _ => None,
         }
     }

@@ -9,7 +9,7 @@ public import FictionetEngineLink.Groups.rows_Nud
 public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.machine_Ipv6
-public import FictionetEngineLink.Groups.table_Key
+public import FictionetEngineLink.Groups.table_Key_Insts_CoreCmpPartialEqKey_eq
 public import FictionetEngineLink.Groups.wire_IPV6
 public import FictionetEngineLink.Groups.addresses_Link_remove_address_loop
 public import FictionetEngineLink.Groups.wire_Message

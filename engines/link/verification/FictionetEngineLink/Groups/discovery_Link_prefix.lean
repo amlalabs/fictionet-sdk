@@ -15,6 +15,7 @@ public import FictionetEngineLink.Groups.rows_Queue
 public import FictionetEngineLink.Groups.machine_Heard
 public import FictionetEngineLink.Groups.machine_Ipv6
 public import FictionetEngineLink.Groups.table_Key
+public import FictionetEngineLink.Groups.table_Key_Insts_CoreCmpPartialEqKey_eq
 public import FictionetEngineLink.Groups.discovery_alive
 public import FictionetEngineLink.Groups.is_link_local
 public import FictionetEngineLink.Groups.is_multicast
@@ -72,6 +73,8 @@ def discovery.Link.prefix
     | rows.Body.Address _ => ok none
     | rows.Body.Router _ => ok none
     | rows.Body.Prefix p => ok (some p)
+    | rows.Body.Member _ => ok none
+    | rows.Body.Group _ _ => ok none
     | rows.Body.Waiting _ => ok none
     | rows.Body.Delayed _ => ok none
     | rows.Body.Down _ => ok none
@@ -430,6 +433,60 @@ def neighbors.Link.first_hop
                 coreconvertAsRefTSliceOptionTimerInst
                 coreconvertAsMutTSliceOptionTimerInst self
       | rows.Body.Prefix _ =>
+        let b ← is_multicast destination
+        if b
+        then ok (some destination)
+        else
+          let b1 ← is_link_local destination
+          if b1
+          then ok (some destination)
+          else
+            let b2 ←
+              discovery.Link.on_link fictionet_corepoolPacketInst
+                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
+                coreconvertAsMutRSliceSlotRowInst
+                coreconvertAsRefXSliceOptionIdInst
+                coreconvertAsMutXSliceOptionIdInst
+                coreconvertAsRefTSliceOptionTimerInst
+                coreconvertAsMutTSliceOptionTimerInst self destination
+            if b2
+            then ok (some destination)
+            else
+              neighbors.Link.select_router fictionet_corepoolPacketInst
+                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
+                coreconvertAsMutRSliceSlotRowInst
+                coreconvertAsRefXSliceOptionIdInst
+                coreconvertAsMutXSliceOptionIdInst
+                coreconvertAsRefTSliceOptionTimerInst
+                coreconvertAsMutTSliceOptionTimerInst self
+      | rows.Body.Member _ =>
+        let b ← is_multicast destination
+        if b
+        then ok (some destination)
+        else
+          let b1 ← is_link_local destination
+          if b1
+          then ok (some destination)
+          else
+            let b2 ←
+              discovery.Link.on_link fictionet_corepoolPacketInst
+                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
+                coreconvertAsMutRSliceSlotRowInst
+                coreconvertAsRefXSliceOptionIdInst
+                coreconvertAsMutXSliceOptionIdInst
+                coreconvertAsRefTSliceOptionTimerInst
+                coreconvertAsMutTSliceOptionTimerInst self destination
+            if b2
+            then ok (some destination)
+            else
+              neighbors.Link.select_router fictionet_corepoolPacketInst
+                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
+                coreconvertAsMutRSliceSlotRowInst
+                coreconvertAsRefXSliceOptionIdInst
+                coreconvertAsMutXSliceOptionIdInst
+                coreconvertAsRefTSliceOptionTimerInst
+                coreconvertAsMutTSliceOptionTimerInst self
+      | rows.Body.Group _ _ =>
         let b ← is_multicast destination
         if b
         then ok (some destination)

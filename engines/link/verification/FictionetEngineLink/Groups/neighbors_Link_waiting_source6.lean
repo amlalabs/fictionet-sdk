@@ -65,6 +65,8 @@ def neighbors.Link.waiting_source6
       | rows.Body.Address _ => ok 0#u128
       | rows.Body.Router _ => ok 0#u128
       | rows.Body.Prefix _ => ok 0#u128
+      | rows.Body.Member _ => ok 0#u128
+      | rows.Body.Group _ _ => ok 0#u128
       | rows.Body.Waiting packet =>
         let s ←
           fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref

@@ -10,6 +10,7 @@ public import FictionetEngineLink.Groups.machine_Ipv6
 public import FictionetEngineLink.Groups.addresses_Link_listens_loop
 public import FictionetEngineLink.Groups.multicast_mac
 public import FictionetEngineLink.Groups.ALL_NODES
+public import FictionetEngineLink.Groups.groups_Link_delivers
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -70,33 +71,72 @@ def ipv4.Link.addressed
       then ok true
       else
         let i ← Array.index_usize dst 0#usize
-        if i != 51#u8
+        let i1 ← lift (i &&& 1#u8)
+        if i1 = 0#u8
         then ok false
         else
-          let i1 ← Array.index_usize dst 1#usize
-          if i1 != 51#u8
-          then ok false
-          else
-            let i2 ← Array.index_usize dst 2#usize
-            if i2 != 255#u8
-            then ok false
+          if i = 51#u8
+          then
+            let i2 ← Array.index_usize dst 1#usize
+            if i2 = 51#u8
+            then
+              let i3 ← Array.index_usize dst 2#usize
+              if i3 = 255#u8
+              then
+                let i4 ← Array.index_usize dst 3#usize
+                let i5 ← lift (core.convert.num.FromU128U8.from i4)
+                let i6 ← i5 <<< 16#i32
+                let i7 ← Array.index_usize dst 4#usize
+                let i8 ← lift (core.convert.num.FromU128U8.from i7)
+                let i9 ← i8 <<< 8#i32
+                let i10 ← lift (i6 ||| i9)
+                let i11 ← Array.index_usize dst 5#usize
+                let i12 ← lift (core.convert.num.FromU128U8.from i11)
+                let low ← lift (i10 ||| i12)
+                let b3 ←
+                  addresses.Link.listens fictionet_corepoolPacketInst
+                    fictionet_corepoolPacketsInst
+                    coreconvertAsRefRSliceSlotRowInst
+                    coreconvertAsMutRSliceSlotRowInst
+                    coreconvertAsRefXSliceOptionIdInst
+                    coreconvertAsMutXSliceOptionIdInst
+                    coreconvertAsRefTSliceOptionTimerInst
+                    coreconvertAsMutTSliceOptionTimerInst self low
+                if b3
+                then ok true
+                else
+                  groups.Link.delivers fictionet_corepoolPacketInst
+                    fictionet_corepoolPacketsInst
+                    coreconvertAsRefRSliceSlotRowInst
+                    coreconvertAsMutRSliceSlotRowInst
+                    coreconvertAsRefXSliceOptionIdInst
+                    coreconvertAsMutXSliceOptionIdInst
+                    coreconvertAsRefTSliceOptionTimerInst
+                    coreconvertAsMutTSliceOptionTimerInst self dst
+              else
+                groups.Link.delivers fictionet_corepoolPacketInst
+                  fictionet_corepoolPacketsInst
+                  coreconvertAsRefRSliceSlotRowInst
+                  coreconvertAsMutRSliceSlotRowInst
+                  coreconvertAsRefXSliceOptionIdInst
+                  coreconvertAsMutXSliceOptionIdInst
+                  coreconvertAsRefTSliceOptionTimerInst
+                  coreconvertAsMutTSliceOptionTimerInst self dst
             else
-              let i3 ← Array.index_usize dst 3#usize
-              let i4 ← lift (core.convert.num.FromU128U8.from i3)
-              let i5 ← i4 <<< 16#i32
-              let i6 ← Array.index_usize dst 4#usize
-              let i7 ← lift (core.convert.num.FromU128U8.from i6)
-              let i8 ← i7 <<< 8#i32
-              let i9 ← lift (i5 ||| i8)
-              let i10 ← Array.index_usize dst 5#usize
-              let i11 ← lift (core.convert.num.FromU128U8.from i10)
-              let low ← lift (i9 ||| i11)
-              addresses.Link.listens fictionet_corepoolPacketInst
+              groups.Link.delivers fictionet_corepoolPacketInst
                 fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
                 coreconvertAsMutRSliceSlotRowInst
                 coreconvertAsRefXSliceOptionIdInst
                 coreconvertAsMutXSliceOptionIdInst
                 coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self low
+                coreconvertAsMutTSliceOptionTimerInst self dst
+          else
+            groups.Link.delivers fictionet_corepoolPacketInst
+              fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
+              coreconvertAsMutRSliceSlotRowInst
+              coreconvertAsRefXSliceOptionIdInst
+              coreconvertAsMutXSliceOptionIdInst
+              coreconvertAsRefTSliceOptionTimerInst
+              coreconvertAsMutTSliceOptionTimerInst self dst
 
 end fictionet_engine_link

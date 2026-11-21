@@ -13,7 +13,7 @@ use fictionet_core::pool::{Id, Slot};
 use fictionet_core::{Down, FromIter, Holds, Room, SM, Source, Time, Up, Wake};
 use fictionet_interface_frames::{Frame, Payload};
 use fictionet_interface_packets::{
-    AddressReport, AddressRequest, Confirm, DeliveryProblem, IpInput, LinkCast,
+    AddressReport, AddressRequest, Confirm, DeliveryProblem, IpInput, LinkCast, Membership,
 };
 use fictionet_packets::{Handle, Pool};
 use fictionet_proto_link::{arp, ndp};
@@ -673,7 +673,10 @@ fn a_duplicate_hardware_derived_link_local_disables_ipv6() {
     );
     assert_eq!(
         reports(&ups(&mut link)),
-        vec![AddressReport::Duplicate(local)]
+        vec![AddressReport::Duplicate {
+            address: local,
+            ipv6_disabled: true
+        }]
     );
     // RFC 4862 5.4.5: IP operation disabled; nothing received goes up.
     assert!(!link.ipv6_enabled());
@@ -700,16 +703,7 @@ fn installed_addresses_are_tested_except_anycast_and_withdrawn_ones_are_invalid(
     request(
         &mut link,
         3000,
-        vec![
-            FromIp::Address(AddressRequest::Install {
-                address: unicast,
-                anycast: false,
-            }),
-            FromIp::Address(AddressRequest::Install {
-                address: anycast,
-                anycast: true,
-            }),
-        ],
+        vec![install(unicast, false), install(anycast, true)],
     );
     assert_eq!(
         reports(&ups(&mut link)),
@@ -724,14 +718,7 @@ fn installed_addresses_are_tested_except_anycast_and_withdrawn_ones_are_invalid(
         let mut tested = link_with(config(), 128, packets);
         run(&mut tested, 3000);
         let _ = (ups(&mut tested), downs(&mut tested));
-        request(
-            &mut tested,
-            3000,
-            vec![FromIp::Address(AddressRequest::Install {
-                address: unicast,
-                anycast: false,
-            })],
-        );
+        request(&mut tested, 3000, vec![install(unicast, false)]);
         run(&mut tested, 3999);
         assert_eq!(reports(&ups(&mut tested)), Vec::new());
         let ns: Vec<_> = downs(&mut tested).iter().map(nd_fields).collect();
@@ -752,6 +739,88 @@ fn installed_addresses_are_tested_except_anycast_and_withdrawn_ones_are_invalid(
         reports(&ups(&mut link)),
         vec![AddressReport::Invalid(unicast)]
     );
+}
+
+fn install(address: u128, anycast: bool) -> FromIp<Pkt> {
+    FromIp::Address(AddressRequest::Install {
+        address,
+        anycast,
+        preferred_lifetime: None,
+        valid_lifetime: None,
+    })
+}
+
+#[test]
+fn an_installed_address_keeps_the_lifetimes_ip_gave() {
+    let packets = pool(32);
+    let mut link = quiet(packets);
+    let address = PREFIX | 7;
+    request(
+        &mut link,
+        3000,
+        vec![FromIp::Address(AddressRequest::Install {
+            address,
+            anycast: false,
+            preferred_lifetime: Some(10),
+            valid_lifetime: Some(20),
+        })],
+    );
+    assert_eq!(
+        reports(&ups(&mut link)),
+        vec![AddressReport::Assigned(address)]
+    );
+    // RFC 4862 5.5.4: deprecated when the preferred lifetime ends, invalid
+    // when the valid lifetime does (RFC 4862 2).
+    run(&mut link, 12_999);
+    assert_eq!(reports(&ups(&mut link)), Vec::new());
+    run(&mut link, 13_000);
+    assert_eq!(
+        reports(&ups(&mut link)),
+        vec![AddressReport::Deprecated(address)]
+    );
+    run(&mut link, 23_000);
+    assert_eq!(
+        reports(&ups(&mut link)),
+        vec![AddressReport::Invalid(address)]
+    );
+}
+
+#[test]
+fn the_groups_ip_joins_are_delivered_until_it_leaves_them() {
+    let packets = pool(32);
+    let mut link = quiet(packets);
+    let group = 0xe000_00fb_u32;
+    // RFC 1112 6.4: 01-00-5E and the group's low 23 bits.
+    let mac = [0x01, 0x00, 0x5e, 0x00, 0x00, 0xfb];
+    let datagram = ipv4(PEER4, group, 40, 1);
+    receive(
+        &mut link,
+        3000,
+        vec![frame(packets, mac, PEER_MAC, 0x0800, &datagram)],
+    );
+    assert!(ups(&mut link).is_empty(), "not joined: not delivered");
+    let join = FromIp::Membership(Membership::Join(Address::V4(group)));
+    request(&mut link, 3001, vec![join]);
+    receive(
+        &mut link,
+        3002,
+        vec![frame(packets, mac, PEER_MAC, 0x0800, &datagram)],
+    );
+    assert!(matches!(
+        &ups(&mut link)[..],
+        [ToIp::Packet(IpInput::Ipv4 {
+            link: LinkCast::Multicast,
+            ..
+        })]
+    ));
+    let leave = FromIp::Membership(Membership::Leave(Address::V4(group)));
+    request(&mut link, 3003, vec![leave]);
+    receive(
+        &mut link,
+        3004,
+        vec![frame(packets, mac, PEER_MAC, 0x0800, &datagram)],
+    );
+    assert!(ups(&mut link).is_empty(), "left: no longer delivered");
 }
 
 fn solicitations(out: &[Frame<Pkt>]) -> Vec<(u8, u128, u128, u128)> {
@@ -1000,7 +1069,15 @@ fn a_router_advertisement_sets_the_host_variables_and_forms_an_address() {
         3000,
         vec![router_advertisement(packets, &options, 1800)],
     );
-    // RFC 4861 6.3.4.
+    // RFC 4861 6.3.4; both changed, so they go up to IP.
+    let parameters: Vec<_> = ups(&mut link)
+        .into_iter()
+        .filter_map(|item| match item {
+            ToIp::Parameters(p) => Some((p.link_mtu, p.cur_hop_limit)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(parameters, vec![(1300, 32)]);
     assert_eq!(link.hop_limit(), 32);
     assert_eq!(link.mtu(), 1300);
     let (reachable, retrans) = link.neighbor_timers();

@@ -76,6 +76,8 @@ def machine.Link.next_up
           | rows.Body.Address _ => ok none
           | rows.Body.Router _ => ok none
           | rows.Body.Prefix _ => ok none
+          | rows.Body.Member _ => ok none
+          | rows.Body.Group _ _ => ok none
           | rows.Body.Waiting _ => ok none
           | rows.Body.Delayed _ => ok none
           | rows.Body.Down _ => ok none

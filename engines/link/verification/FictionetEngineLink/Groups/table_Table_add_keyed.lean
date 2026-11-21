@@ -8,6 +8,7 @@ public import FictionetEngineLink.Groups.ToIp
 public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.table_Key
+public import FictionetEngineLink.Groups.groups_mac_number_loop
 public import FictionetEngineLink.Groups.table_Table_add
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

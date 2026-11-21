@@ -25,6 +25,8 @@ public import FictionetEngineLink.Groups.machine_Ipv6
 public import FictionetEngineLink.Groups.table_Table_get_mut
 public import FictionetEngineLink.Groups.table_bucket
 public import FictionetEngineLink.Groups.table_Key
+public import FictionetEngineLink.Groups.groups_mac_number_loop
+public import FictionetEngineLink.Groups.table_Key_Insts_CoreCmpPartialEqKey_eq
 public import FictionetEngineLink.Groups.discovery_alive
 public import FictionetEngineLink.Groups.addresses_Link_listens_loop
 public import FictionetEngineLink.Groups.table_Table_impl_free
@@ -54,6 +56,7 @@ public import FictionetEngineLink.Groups.solicited_node
 public import FictionetEngineLink.Groups.table_Table_remove
 public import FictionetEngineLink.Groups.table_Table_remove_keyed_loop
 public import FictionetEngineLink.Groups.addresses_Link_remove_address_loop
+public import FictionetEngineLink.Groups.addresses_Link_lifetime_end
 public import FictionetEngineLink.Groups.wire_PrefixOption
 public import FictionetEngineLink.Groups.discovery_covers
 public import FictionetEngineLink.Groups.discovery_expiry
@@ -104,6 +107,11 @@ public import FictionetEngineLink.Groups.neighbors_Path
 public import FictionetEngineLink.Groups.ALL_NODES
 public import FictionetEngineLink.Groups.discovery_Link_delayed_timer
 public import FictionetEngineLink.Groups.ALL_ROUTERS
+public import FictionetEngineLink.Groups.groups_group_mac
+public import FictionetEngineLink.Groups.groups_member_key
+public import FictionetEngineLink.Groups.groups_Link_delivers
+public import FictionetEngineLink.Groups.groups_Link_leave
+public import FictionetEngineLink.Groups.groups_Link_join
 public import FictionetEngineLink.Groups.ipv4_cast
 public import FictionetEngineLink.Groups.ipv4_source4
 public import FictionetEngineLink.Groups.wire_BROADCAST
