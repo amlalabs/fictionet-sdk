@@ -183,4 +183,24 @@ structure HostView (Address Services : Type) where
   addresses : List Address
   services : Services
 
+/-- A call of the IP/transport interface that asks or advises IP: RFC 1122
+3.4's "GET_SRCADDR(remote, TOS)  -> local", "GET_MAXSIZES(local, remote,
+TOS) -> MMS_R, MMS_S" and "ADVISE_DELIVPROB(sense, local, remote, TOS)",
+where "the parameter sense is a 1-bit flag indicating whether positive or
+negative advice is being given". A UDP application has the same calls: "The
+application interface to UDP MUST provide the full services of the
+IP/transport interface described in Section 3.4 of this document" (RFC 1122
+4.1.4). -/
+inductive Query (Address : Type) where
+  | srcAddr (remote : Address) (tos : UInt8)
+  | maxSizes (localAddress remote : Address) (tos : UInt8)
+  | advise (positive : Bool) (localAddress remote : Address) (tos : UInt8)
+
+/-- The answer to a `Query`: GET_SRCADDR's local address (none when there is
+none), GET_MAXSIZES's MMS_R and MMS_S, and the advice as it is passed on. -/
+inductive Reply (Address : Type) where
+  | srcAddr (localAddress : Option Address)
+  | maxSizes (receive send : Nat)
+  | advise (positive : Bool) (localAddress remote : Address) (tos : UInt8)
+
 end StackBoundary

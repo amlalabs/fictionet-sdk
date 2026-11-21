@@ -20,7 +20,7 @@ The IP discovery services still require separate implementations.
 | --- | --- | --- |
 | 9293 §3.4 | Process reset and urgent controls at zero window, for a segment that begins at RCV.NXT | `receiveSynchronized`, `receiveUrgent` |
 | 9293 §3.4.1 | Use a clock-driven ISN generator (MUST-8) | `IssSource.at`, `IssSource.forPair`, `Event.freshIss` |
-| 9293 §3.4.1; 6528 §3 | F() is not computable from outside (MUST-9) | `IssSource.Keyed`, required by `Conforms` and `HostConforms`: for every seed, F() is `EntropySpec.isnHash` of `SocketPair.isnInput` over `TcpProtoSpec.isnGenerator` (ChaCha20), keyed by `TcpProtoSpec.IsnKeyDrawn`. `IssSource.at` fixes the public timer. `EntropySpec.Separate` constrains draws only in the supplied model `E`. OPEN: no predicate binds `E` to an implementation's entropy stream, so separation from its actual other draws is not enforced. Secrecy also assumes ChaCha20 is a PRF and the world keeps the seed secret |
+| 9293 §3.4.1; 6528 §3 | F() is not computable from outside (MUST-9) | `IssSource.Keyed`, required by `Conforms` and `HostConforms`: for every seed, F() is `EntropySpec.isnHash` of `SocketPair.isnInput` over `isnGenerator` (ChaCha20), keyed by `IsnKeyDrawn`. `IssSource.at` fixes the public timer. `EntropySpec.Separate` constrains draws only in the supplied model `E`. OPEN: no predicate binds `E` to an implementation's entropy stream, so separation from its actual other draws is not enforced. Secrecy also assumes ChaCha20 is a PRF and the world keeps the seed secret |
 | 9293 §3.5 | Support simultaneous open (MUST-10) | `receiveSegment` starts the crossed handshake; `receiveSynchronized` challenges the crossed SYN-ACK (§3.10.7.4 fourth step) and `receiveAccepted` completes the handshake on the peer's challenge ACK |
 | 9293 §3.5 | Remember whether opening was active or passive | `Tcb.passive`, `startSyn`, `receiveReset` |
 | 9293 §3.6 | Report normal versus aborted termination | `takeFin`, `ackFin`, `abort`, `receiveReset`, `poll` |
@@ -193,7 +193,7 @@ a secret keyed pseudorandom function of the socket pair (section 3.4.1).
 `IssSource.Keyed` names that function: for every seed the world may create
 the engine from, the shared entropy spec's `EntropySpec.isnHash` (`prf`
 over ChaCha20 under a 32-byte key) of the socket pair, under the key
-`TcpProtoSpec.IsnKeyDrawn` names: the bytes of that seed's keystream at the
+`IsnKeyDrawn` names: the bytes of that seed's keystream at the
 supplied entropy model `E`'s `Secret.isnKey` window, a window no other draw
 in `E` uses (the key clauses of `EntropySpec.IsnObligations`). `Conforms` and `HostConforms`
 require it. Secrecy itself rests on ChaCha20 being a pseudorandom function
@@ -2710,13 +2710,104 @@ def SocketPair.isnInput (p : SocketPair) : EntropySpec.SocketPair :=
   { localAddress := p.localSocket.address.octets, localPort := p.localSocket.port.toNat,
     remoteAddress := p.remoteSocket.address.octets, remotePort := p.remoteSocket.port.toNat }
 
+/-- RFC 6528 section 3: F() is a pseudorandom function. The shared entropy
+    spec's `prf` is one when its generator is, so the engine fixes the
+    generator to ChaCha20 (`EntropySpec.Generator.chacha20`, the entropy
+    spec's default and core's stream). -/
+abbrev isnGenerator : EntropySpec.Generator := EntropySpec.Generator.chacha20
+
+/-- The ISN key drawn from the creation seed: `E` is a supplied entropy
+    model. In every state `E` reaches from `seed`, `key` is the 32 bytes of
+    `seed`'s ChaCha20 keystream at the `Secret.isnKey` window, and that
+    window shares no byte with any other draw (`EntropySpec.Separate`). These
+    are the key clauses of `EntropySpec.IsnObligations` (`separate`,
+    `iss_spec`) for `isnGenerator`. -/
+def IsnKeyDrawn (E : EntropySpec.Engine) (seed key : EntropySpec.Seed) : Prop :=
+  EntropySpec.Separate isnGenerator E ∧
+    ∀ e, E.Reachable seed e → ∃ q, E.window e (.secret .isnKey) = some q ∧
+      key = EntropySpec.keyAt isnGenerator seed q
+
+/-- The smallest engine that draws an ISN key: its state is the seed it was
+    created with, it never moves, its stream stands after the 32 bytes it
+    drew at creation, and its only window is `Secret.isnKey` at position 0. -/
+private def exIsnEngine : EntropySpec.Engine where
+  State := EntropySpec.Seed
+  Key := Unit
+  create := id
+  Next _ _ := False
+  stream s := ⟨s, 32⟩
+  row _ _ := none
+  window _ u := match u with
+    | .secret .isnKey => some 0
+    | _ => none
+
+private theorem exIsnEngine_separate (G : EntropySpec.Generator) :
+    EntropySpec.Separate G exIsnEngine where
+  create_stream _ := rfl
+  stream_bounded _ _ _ := by
+    show 32 ≤ EntropySpec.keystreamLength
+    unfold EntropySpec.keystreamLength
+    omega
+  row_bounded _ _ _ _ _ h := by simp [exIsnEngine] at h
+  stream_forward _ _ _ _ hn := (hn : False).elim
+  row_fork _ _ _ _ _ h := by simp [exIsnEngine] at h
+  window_none_of_row_none _ _ _ _ _ := rfl
+  behind _ _ u p _ h := by
+    rcases u with _ | (_ | _ | _ | _ | _ | _) <;> simp [exIsnEngine] at h
+    subst h
+    show 0 + 32 ≤ 32
+    omega
+  apart _ _ u v p q _ huv hu hv := by
+    exfalso
+    apply huv
+    rcases u with _ | (_ | _ | _ | _ | _ | _) <;> simp [exIsnEngine] at hu
+    rcases v with _ | (_ | _ | _ | _ | _ | _) <;> simp [exIsnEngine] at hv
+    rfl
+  window_fresh _ _ _ _ _ _ hn _ := (hn : False).elim
+  row_forward _ _ _ _ _ _ _ hn _ _ _ := (hn : False).elim
+
+/-- The ISN key of the engine created from any
+    seed is that seed's keystream at the engine's `Secret.isnKey` window. -/
+private theorem exIsnKeyDrawn (seed : EntropySpec.Seed) :
+    IsnKeyDrawn exIsnEngine seed (EntropySpec.keyAt isnGenerator seed 0) :=
+  ⟨exIsnEngine_separate _, fun _ _ => ⟨0, rfl, rfl⟩⟩
+
+/-- The only key `exIsnEngine` draws from a seed. -/
+private theorem exIsnKey_eq {seed key : EntropySpec.Seed} (h : IsnKeyDrawn exIsnEngine seed key) :
+    key = EntropySpec.keyAt isnGenerator seed 0 := by
+  obtain ⟨q, hq, hkey⟩ := h.2 _ .create
+  have hq0 : q = 0 := by simpa [exIsnEngine] using hq.symm
+  subst hq0
+  exact hkey
+
+/-- A key fixed in advance is not the engine's draw.
+    The public zero seed is not the key drawn from it: the drawn key starts
+    with byte 0x76, the first byte of RFC 8439 A.1 test vector 1. -/
+example : ¬IsnKeyDrawn exIsnEngine EntropySpec.Examples.zeroSeed EntropySpec.Examples.zeroSeed := by
+  intro h
+  have hkey := exIsnKey_eq h
+  have first : ((EntropySpec.keyAt isnGenerator
+      EntropySpec.Examples.zeroSeed 0).bytes.take 1).map (·.val) = [0x76] := by
+    decide +kernel
+  rw [← hkey] at first
+  exact absurd first (by decide)
+
+/-- An engine that never draws the ISN key meets
+    `IsnKeyDrawn` for no key at all. -/
+example (key : EntropySpec.Seed) :
+    ¬IsnKeyDrawn { exIsnEngine with window := fun _ _ => none }
+      EntropySpec.Examples.zeroSeed key := by
+  intro ⟨_, h⟩
+  obtain ⟨q, hq, _⟩ := h _ .create
+  cases hq
+
 /-- RFC 9293 section 3.4.1 (MUST-9: "F() MUST NOT be computable from the
     outside") and RFC 6528 section 3: `srcOf seed` is the ISS source of the
     engine the world created from the secret seed `seed`, and `E` is a
     supplied entropy model, not bound to its implementation. For every
     seed, F() is the entropy spec's keyed PRF of the socket pair over ChaCha20
-    (`EntropySpec.isnHash` over `TcpProtoSpec.isnGenerator`), under the key
-    `E` drew from that seed (`TcpProtoSpec.IsnKeyDrawn`): the seed's
+    (`EntropySpec.isnHash` over `isnGenerator`), under the key
+    `E` drew from that seed (`IsnKeyDrawn`): the seed's
     keystream at `E`'s `Secret.isnKey` window, which no other draw in `E`
     uses. This is the form of `EntropySpec.IsnObligations.iss_spec` for
     every seed. An F() fixed in advance fails it. The source may represent
@@ -2725,9 +2816,9 @@ def SocketPair.isnInput (p : SocketPair) : EntropySpec.SocketPair :=
     keeping the seed from the observer; neither is proved here. OPEN:
     separation from the implementation's actual other draws is not enforced. -/
 def IssSource.Keyed (E : EntropySpec.Engine) (srcOf : EntropySpec.Seed → IssSource) : Prop :=
-  ∀ seed, ∃ key : EntropySpec.Seed, TcpProtoSpec.IsnKeyDrawn E seed key ∧ ∀ pair : SocketPair,
+  ∀ seed, ∃ key : EntropySpec.Seed, IsnKeyDrawn E seed key ∧ ∀ pair : SocketPair,
     (srcOf seed).keyed (srcOf seed).key pair.key =
-      EntropySpec.isnHash TcpProtoSpec.isnGenerator key pair.isnInput
+      EntropySpec.isnHash isnGenerator key pair.isnInput
 
 /-- RFC 9293 section 3.9.2, RFC 7323 section 5.7 and RFC 3168 section 6.1:
     the codec receives a semantic Segment and the ultimate socket pair for
@@ -3819,7 +3910,7 @@ theorem resetGap_agreement (cfg : TcpProtoSpec.LocalConfig) :
           seq := 1295, flags := TcpProtoSpec.Flags.ofNat 4 },
         options := [], data := [] }
     let rx : TcpProtoSpec.Rx :=
-      { t := 0, bytes := [], seg := seg, ce := false,
+      { t := 0, bytes := [], arrival := { segment := seg, ce := false },
         d := {
           rcvNxt := 1045, rcvWnd := 128, inWindow := true,
           tsVal := none, invalidate := false, verdict := .accept,
@@ -3828,8 +3919,8 @@ theorem resetGap_agreement (cfg : TcpProtoSpec.LocalConfig) :
       { sendMss := 1460, rcvShift := 0, sndShift := 0, tsOk := false }
     let prior : List TcpProtoSpec.Event :=
       [.received { rx with
-        seg := { seg with header := { seg.header with
-          seq := 1039, flags := TcpProtoSpec.Flags.ofNat 2 } },
+        arrival := { rx.arrival with segment := { seg with header := { seg.header with
+          seq := 1039, flags := TcpProtoSpec.Flags.ofNat 2 } } },
         d := { rx.d with rcvNxt := 0, action := .process } },
        .sent {
          t := 0, bytes := [], ect := false,
@@ -3839,8 +3930,8 @@ theorem resetGap_agreement (cfg : TcpProtoSpec.LocalConfig) :
            rcvWnd := 256, mmsS := 1500, ipOptionSize := 0,
            sndUp := none, held := fun _ => false } },
        .received { rx with
-         seg := { seg with header := { seg.header with
-           seq := 1040, ack := 1001, flags := TcpProtoSpec.Flags.ofNat 16 }, data := [1, 2, 3, 4, 5] },
+         arrival := { rx.arrival with segment := { seg with header := { seg.header with
+           seq := 1040, ack := 1001, flags := TcpProtoSpec.Flags.ofNat 16 }, data := [1, 2, 3, 4, 5] } },
          d := { rx.d with rcvNxt := 1040, action := .process } }]
     let rw : TcpProtoSpec.RcvWindow :=
       { rcvNxt := 1045, rcvWnd := 128, sentAcks := TcpProtoSpec.sentAcks agreed prior }
