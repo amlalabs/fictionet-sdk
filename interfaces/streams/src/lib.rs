@@ -25,8 +25,8 @@
 //! The type parameters are the provider's own: `S` the slot a command or
 //! event names, `E` what an open or listen names (for TCP, RFC 9293
 //! 3.9.1.1's local and foreign sockets), `P` what an opened stream is (for
-//! TCP, its socket pair), `F` a buffer, and `B` the owner of a span of
-//! octets in a byte-stream command or event.
+//! TCP, its socket pair), `F` a buffer, `B` the owner of a span of
+//! octets in a byte-stream command or event, and `I` the answer to STATUS.
 
 pub use fictionet_interface_byte_stream as byte_stream;
 
@@ -70,10 +70,16 @@ pub enum Command<S, E, F, B> {
         /// `command`: the command.
         command: byte_stream::Command<B>,
     },
+    /// `status`: STATUS on `slot`: "This command returns a data block
+    /// containing" the connection's information (RFC 9293 3.9.1.5).
+    Status {
+        /// `slot`: the stream's slot.
+        slot: S,
+    },
 }
 
 /// An event from the provider, `ByteStream.Many.Event`.
-pub enum Event<S, P, F, B> {
+pub enum Event<S, P, F, B, I> {
     /// `opened`: the stream on `slot` is open: a listening slot got its
     /// stream, or an open finished.
     Opened {
@@ -104,5 +110,27 @@ pub enum Event<S, P, F, B> {
         receive: F,
         /// `send`: the buffer it was given for octets to send.
         send: F,
+    },
+    /// `status`: the answer to STATUS on `slot`, in the provider's facts.
+    ///
+    /// For TCP, RFC 9293 3.9.1.5: "local socket, remote socket, local
+    /// connection name, receive window, send window, connection state,
+    /// number of buffers awaiting acknowledgment, number of buffers pending
+    /// receipt, urgent state, Diffserv field value, security/compartment,
+    /// and transmission timeout".
+    Status {
+        /// `slot`: the stream's slot.
+        slot: S,
+        /// `info`: the answer.
+        info: I,
+    },
+    /// `writable`: the stream on `slot` has room for `room` more octets in
+    /// its send buffer. RFC 9293 3.9.1.2: "a SEND later elicits some kind
+    /// of SIGNAL or pseudo-interrupt from the serving TCP endpoint".
+    Writable {
+        /// `slot`: the stream's slot.
+        slot: S,
+        /// `room`: the octets its send buffer has room for.
+        room: usize,
     },
 }

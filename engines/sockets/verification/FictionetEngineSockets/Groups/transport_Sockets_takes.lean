@@ -64,25 +64,25 @@ def transport.Sockets.takes
           coremarkerCopyInst1 self
       else ok true
     | fictionet_interface_streams.Event.Closed _ _ _ => ok true
-  | FromTransport.TcpStatus _ _ => ok true
-  | FromTransport.TcpWritable slot _ =>
-    let k ←
-      transport.Sockets.kind fictionet_corepoolPoolRRecordIdInst
-        fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
-        coremarkerCopyInst1 self slot
-    let b ←
-      match k with
-      | transport.Kind.Listening _ => ok false
-      | transport.Kind.Waiting _ => ok true
-      | transport.Kind.Connection => ok false
-      | transport.Kind.Releasing _ => ok false
-      | transport.Kind.Other => ok false
-    if b
-    then
-      holding.Sockets.hold_room fictionet_corepoolPoolRRecordIdInst
-        fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
-        coremarkerCopyInst1 self
-    else ok true
+    | fictionet_interface_streams.Event.Status _ _ => ok true
+    | fictionet_interface_streams.Event.Writable slot _ =>
+      let k ←
+        transport.Sockets.kind fictionet_corepoolPoolRRecordIdInst
+          fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+          coremarkerCopyInst1 self slot
+      let b ←
+        match k with
+        | transport.Kind.Listening _ => ok false
+        | transport.Kind.Waiting _ => ok true
+        | transport.Kind.Connection => ok false
+        | transport.Kind.Releasing _ => ok false
+        | transport.Kind.Other => ok false
+      if b
+      then
+        holding.Sockets.hold_room fictionet_corepoolPoolRRecordIdInst
+          fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+          coremarkerCopyInst1 self
+      else ok true
   | FromTransport.Udp _ => ok true
 
 end fictionet_engine_sockets

@@ -73,35 +73,18 @@ pub enum UdpDown<D> {
 
 /// What the socket layer gives TCP and UDP.
 pub enum ToTransport<E, F, B, D> {
-    /// A many-streams command for TCP; the slot is the record's name.
+    /// A many-streams command for TCP, STATUS among them; the slot is the
+    /// record's name.
     Tcp(streams::Command<Id, E, F, B>),
-    /// STATUS on a slot (RFC 9293 3.9.1.5).
-    TcpStatus {
-        /// The slot.
-        slot: Id,
-    },
     /// An application call for UDP.
     Udp(UdpDown<D>),
 }
 
 /// What TCP and UDP give the socket layer.
 pub enum FromTransport<P, F, B, D, M, I> {
-    /// A many-streams event from TCP.
-    Tcp(streams::Event<Id, P, F, B>),
-    /// TCP's answer to STATUS on a slot.
-    TcpStatus {
-        /// The slot.
-        slot: Id,
-        /// TCP's answer.
-        info: I,
-    },
-    /// TCP has room to write again on a slot.
-    TcpWritable {
-        /// The slot.
-        slot: Id,
-        /// How many octets it has room for.
-        room: usize,
-    },
+    /// A many-streams event from TCP, among them its answer to STATUS on
+    /// a slot and its report that a slot has room to write again.
+    Tcp(streams::Event<Id, P, F, B, I>),
     /// A result of UDP's (`Udp.Result`).
     Udp(udp::StepResult<D, M>),
 }
