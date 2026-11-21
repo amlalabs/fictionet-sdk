@@ -1328,20 +1328,28 @@ impl Parse for FieldSection {
 /// whether it is Huffman-coded, then its bytes.
 type PutText<'a> = Seq<PutInteger, huffman::Body<'a>>;
 
+/// The Huffman flag H of a string literal whose length has a `prefix`-bit
+/// prefix: the bit just above the prefix (RFC 9204 section 4.1.2). A
+/// prefix of eight bits leaves no bit for it in the octet.
+fn huffman_bit(prefix: u8) -> Result<u8, Error> {
+    if prefix > 7 {
+        return Err(Error::Integer);
+    }
+    Ok(1 << prefix)
+}
+
 /// A string literal with a length prefix of `prefix` bits, under the
 /// higher bits `flags`.
 fn put_text(prefix: u8, flags: u8, bytes: &[u8], coded: bool) -> Result<PutText<'_>, Error> {
-    let flag = match 1u8.checked_shl(u32::from(prefix)) {
-        Some(flag) if coded => flag,
-        _ => 0,
-    };
-    let (length, body) = if coded {
+    let bit = huffman_bit(prefix)?;
+    let (flag, length, body) = if coded {
         (
+            bit,
             huffman::encoded_len(bytes),
             huffman::Body::Huffman(Encode::new(bytes)),
         )
     } else {
-        (bytes.len(), huffman::Body::Plain(PutBytes::new(bytes)))
+        (0, bytes.len(), huffman::Body::Plain(PutBytes::new(bytes)))
     };
     let length = PutInteger::new(prefix, flags | flag, length as u64)?;
     Ok(Seq::new(length, body))
@@ -1518,13 +1526,9 @@ fn put_literal(
 ) -> Result<PutText<'_>, Error> {
     let text = text_in(literal, bytes)?;
     if literal.huffman {
-        let flag = 1u8.checked_shl(u32::from(prefix)).ok_or(Error::Integer)?;
+        let flag = huffman_bit(prefix)?;
         Ok(Seq::new(
-            PutInteger::new(
-                prefix,
-                flags | flag,
-                u64::try_from(text.len()).map_err(|_| Error::TooLong)?,
-            )?,
+            PutInteger::new(prefix, flags | flag, text.len() as u64)?,
             huffman::Body::Plain(PutBytes::new(text)),
         ))
     } else {

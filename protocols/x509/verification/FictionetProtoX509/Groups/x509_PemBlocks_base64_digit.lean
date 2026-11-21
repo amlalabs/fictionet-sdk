@@ -7,6 +7,7 @@ public import FictionetProtoX509.Groups.core_option_Option_and_then
 public import FictionetProtoX509.Groups.x509_MAX_PEM_DATA
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_PemEvent
+public import FictionetProtoX509.Groups.x509_pem_blank
 public import FictionetProtoX509.Groups.x509_PemBlocks_data_byte_closure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -65,13 +66,7 @@ def x509.PemBlocks.data_byte
   Result ((core.result.Result (Option (fictionet_codec.parse.Fed
     x509.PemEvent)) x509.Error) × x509.PemBlocks)
   := do
-  let b ←
-    match byte with
-    | 32#uscalar => ok true
-    | 9#uscalar => ok true
-    | 11#uscalar => ok true
-    | 12#uscalar => ok true
-    | _ => ok false
+  let b ← x509.pem_blank byte
   if b
   then ok (core.result.Result.Ok none, self)
   else
