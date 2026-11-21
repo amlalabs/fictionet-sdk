@@ -1593,16 +1593,16 @@ impl<
 
     /// RFC 9293 section 3.6 (`TcpSpec.enqueue`): a reused connection that
     /// goes back from SYN-RECEIVED to LISTEN was an old duplicate SYN, so
-    /// the TIME-WAIT connection it replaced comes back, its two-MSL linger
-    /// restarted. Outside SYN-RECEIVED nothing is kept. In TIME-WAIT nothing
-    /// was queued to send and nothing was outstanding.
+    /// the TIME-WAIT connection it replaced comes back as if the SYN had not
+    /// arrived (`TcpProtoSpec.ReopenOk` (2)): its time-wait timer still runs
+    /// from its last start (MUST-13). Outside SYN-RECEIVED nothing is kept.
+    /// In TIME-WAIT nothing was queued to send and nothing was outstanding.
     fn keep_time_wait(&mut self, before: &Before) {
         if (before.state == State::SynReceived) & (self.tcb.state == State::Listen) {
             if let Some(old) = self.previous_time_wait {
                 let now = self.tcb.now;
                 self.tcb = old.tcb;
                 self.tcb.now = now;
-                self.enter_time_wait();
                 self.unsent = 0;
                 self.sent.clear();
                 self.peer.clear();

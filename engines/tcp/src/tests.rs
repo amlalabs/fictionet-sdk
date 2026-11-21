@@ -1688,11 +1688,15 @@ fn time_wait_syn(a: &Side<160>, ahead: u32) -> Segment<Buf> {
 /// RFC 9293 section 3.6 and RFC 6191 section 2: a SYN in TIME-WAIT past the
 /// old connection's sequence numbers reopens it, and a reset of the new
 /// incarnation in SYN-RECEIVED shows the SYN was an old duplicate: the
-/// TIME-WAIT connection comes back, its linger restarted.
+/// TIME-WAIT connection comes back as if the SYN had not arrived, its
+/// time-wait timer running from its last start (`TcpProtoSpec.ReopenOk`
+/// (2)).
 #[test]
 fn time_wait_reuse_and_return() {
     let (mut run, now) = a_in_time_wait();
     let old_next = run.a.tcp.tcb.rcv_next;
+    let old_deadline = run.a.tcp.tcb.deadline(control::TIME_WAIT);
+    assert!(old_deadline.is_some());
     let syn = time_wait_syn(&run.a, 1000);
     let later = now + 5_000;
     step_below(&mut run.a.tcp, later, vec![arrival(syn.clone(), false)]);
@@ -1712,10 +1716,7 @@ fn time_wait_reuse_and_return() {
     step_below(&mut run.a.tcp, later + 10, vec![arrival(reset, false)]);
     assert_eq!(run.a.tcp.state(), State::TimeWait);
     assert_eq!(run.a.tcp.tcb.rcv_next, old_next);
-    assert_eq!(
-        run.a.tcp.tcb.deadline(control::TIME_WAIT),
-        Some(later + 10 + 240_000)
-    );
+    assert_eq!(run.a.tcp.tcb.deadline(control::TIME_WAIT), old_deadline);
     assert!(run.a.tcp.previous_time_wait.is_none());
 }
 

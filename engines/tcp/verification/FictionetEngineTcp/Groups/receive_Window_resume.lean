@@ -11,7 +11,6 @@ public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState
 public import FictionetEngineTcp.Groups.send_SentRing_clear
 public import FictionetEngineTcp.Groups.send_SendBuffer_reset
-public import FictionetEngineTcp.Groups.rules_TcpConnection_enter_time_wait
 public import FictionetEngineTcp.Groups.rules_TcpConnection_clear_deferred_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -75,30 +74,25 @@ def rules.TcpConnection.keep_time_wait
       | none => ok self
       | some old =>
         do
-        let self2 ←
-          rules.TcpConnection.enter_time_wait coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-            { self with tcb := { old.tcb with now := self.tcb.now } }
-        let sr ← send.SentRing.clear self2.sent
+        let sr ← send.SentRing.clear self.sent
         let s ←
           send.Scoreboard.clear coreconvertAsRefVSliceU64Inst
-            coreconvertAsMutVSliceU64Inst self2.peer
+            coreconvertAsMutVSliceU64Inst self.peer
         let sb ←
           send.SendBuffer.reset coreconvertAsRefRSliceU8Inst
-            coreconvertAsMutRSliceU8Inst self2.send_buffer old.tcb.snd_next
+            coreconvertAsMutRSliceU8Inst self.send_buffer old.tcb.snd_next
         let w ←
           receive.Window.resume coreconvertAsRefRSliceU8Inst
             coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-            coreconvertAsMutVSliceU64Inst self2.window old.start old.ready
+            coreconvertAsMutVSliceU64Inst self.window old.start old.ready
         rules.TcpConnection.clear_deferred coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
           {
-            self2
+            self
               with
+              tcb := { old.tcb with now := self.tcb.now },
               unsent := 0#u64,
               sent := sr,
               send_buffer := sb,
