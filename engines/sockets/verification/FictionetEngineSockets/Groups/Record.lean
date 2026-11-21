@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
+public import FictionetEngineSockets.Groups.Port
 public import FictionetEngineSockets.Groups.Binding
 public import FictionetEngineSockets.Groups.Writing
 @[expose] public section
@@ -35,9 +36,11 @@ inductive Record (E : Type _) (P : Type _) where
   fictionet_core.pool.Id →
   P →
   Option fictionet_core.pool.Id →
+  Option fictionet_core.pool.Id →
+  Option fictionet_core.pool.Id →
   Record E P
-| Connection : Writing → Record E P
+| Connection : Writing → Option fictionet_core.pool.Id → Record E P
 | Releasing : fictionet_core.pool.Id → Record E P
-| Port : Bool → Record E P
+| Port : Port → Record E P
 
 end fictionet_engine_sockets

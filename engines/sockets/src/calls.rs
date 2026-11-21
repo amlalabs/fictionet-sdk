@@ -3,18 +3,19 @@
 use fictionet_core::pool::{Id, Pool};
 
 use crate::{
-    Binding, CallError, Command, Endpoint, Event, Record, Sockets, ToTransport, UdpCall, Writing,
+    Binding, CallError, Command, Endpoint, Event, Held, Record, Sockets, ToTransport, Writing,
     after_command, byte_stream, streams,
 };
 
-impl<R, E, P, F, B, Q, U, X> Sockets<R, E, P, F, B, Q, U, X>
+impl<R, H, E, P, F, B, D, M, I> Sockets<R, H, E, P, F, B, D, M, I>
 where
     R: Pool<Record<E, P>, Handle = Id>,
+    H: Pool<Held<B>, Handle = Id>,
     E: Endpoint + Copy,
     P: Copy,
 {
     /// Carries out one call of the user.
-    pub(crate) fn call(&mut self, command: Command<E, F, B, Q, U>) {
+    pub(crate) fn call(&mut self, command: Command<E, F, B, D>) {
         match command {
             Command::Bind {
                 endpoint,
@@ -38,6 +39,7 @@ where
                 connection,
                 command,
             } => self.stream(connection, command),
+            Command::Status { connection } => self.status(connection),
             Command::UdpBind { request } => self.udp_bind(request),
             Command::Udp { port, call } => self.udp(port, call),
             Command::UdpClose { port } => self.udp_close(port),
@@ -182,27 +184,41 @@ where
         if let Some(found) = self.binding_mut(binding) {
             found.records -= 1;
         }
-        let peer = match self.records.get_mut(&connection) {
-            Some(record) => {
-                let was = core::mem::replace(
-                    record,
-                    Record::Connection {
-                        writing: Writing::Open,
-                    },
-                );
-                match was {
-                    Record::Waiting { peer, .. } => Some(peer),
-                    _ => None,
-                }
-            }
-            None => None,
+        let Some((peer, held)) = self.make_connection(connection) else {
+            return;
         };
-        if let Some(peer) = peer {
-            self.say(Event::Accepted {
-                binding,
-                connection,
-                peer,
-            });
+        self.say(Event::Accepted {
+            binding,
+            connection,
+            peer,
+        });
+        if held.is_some() {
+            self.draining = Some(connection);
+        }
+    }
+
+    /// The waiting record `slot` becomes a connection the user holds, with
+    /// what was held for it; its socket pair and the first thing held.
+    fn make_connection(&mut self, slot: Id) -> Option<(P, Option<Id>)> {
+        let Some((peer, held)) = self.waiting_parts(slot) else {
+            return None;
+        };
+        self.set_record(
+            slot,
+            Record::Connection {
+                writing: Writing::Open,
+                held,
+            },
+        );
+        Some((peer, held))
+    }
+
+    /// The socket pair of the waiting record `slot`, and the first thing
+    /// held for it.
+    fn waiting_parts(&self, slot: Id) -> Option<(P, Option<Id>)> {
+        match self.records.get(&slot) {
+            Some(Record::Waiting { peer, held, .. }) => Some((*peer, *held)),
+            _ => None,
         }
     }
 
@@ -233,6 +249,7 @@ where
         }
         let record = Record::Connection {
             writing: Writing::Open,
+            held: None,
         };
         let Ok(slot) = self.records.take(record) else {
             let refused = Command::Open {
@@ -272,7 +289,7 @@ where
             self.refuse(refused, CallError::ConnectionClosing);
             return;
         };
-        if let Some(Record::Connection { writing }) = self.records.get_mut(&connection) {
+        if let Some(Record::Connection { writing, .. }) = self.records.get_mut(&connection) {
             *writing = after;
         }
         self.tell(ToTransport::Tcp(streams::Command::Stream {
@@ -281,54 +298,16 @@ where
         }));
     }
 
-    /// `udpBind`: a new port (`Step.udpBindOk`, `Step.udpBindFull`).
-    fn udp_bind(&mut self, request: Q) {
-        let Ok(port) = self.records.take(Record::Port { closing: false }) else {
+    /// STATUS on a connection the user holds and has not aborted, asked of
+    /// its slot (`Step.statusOk`, `Step.statusGone`).
+    fn status(&mut self, connection: Id) {
+        if matches!(self.writing_of(connection), Writing::Aborted) {
             self.refuse(
-                Command::UdpBind { request },
-                CallError::InsufficientResources,
-            );
-            return;
-        };
-        self.say(Event::UdpBound { port });
-        self.tell(ToTransport::Udp(UdpCall::Bind {
-            slot: port,
-            request,
-        }));
-    }
-
-    /// Whether `port` names a port the user has not closed.
-    fn port_open(&self, port: Id) -> bool {
-        matches!(
-            self.records.get(&port),
-            Some(Record::Port { closing: false })
-        )
-    }
-
-    /// A UDP call on a port, unchanged (`Step.udpOk`, `Step.udpGone`).
-    fn udp(&mut self, port: Id, call: U) {
-        if !self.port_open(port) {
-            self.refuse(
-                Command::Udp { port, call },
+                Command::Status { connection },
                 CallError::ConnectionDoesNotExist,
             );
             return;
         }
-        self.tell(ToTransport::Udp(UdpCall::Call { slot: port, call }));
-    }
-
-    /// `udpClose` (`Step.udpCloseOk`, `Step.udpCloseGone`).
-    fn udp_close(&mut self, port: Id) {
-        if !self.port_open(port) {
-            self.refuse(
-                Command::UdpClose { port },
-                CallError::ConnectionDoesNotExist,
-            );
-            return;
-        }
-        if let Some(Record::Port { closing }) = self.records.get_mut(&port) {
-            *closing = true;
-        }
-        self.tell(ToTransport::Udp(UdpCall::Close { slot: port }));
+        self.tell(ToTransport::TcpStatus { slot: connection });
     }
 }

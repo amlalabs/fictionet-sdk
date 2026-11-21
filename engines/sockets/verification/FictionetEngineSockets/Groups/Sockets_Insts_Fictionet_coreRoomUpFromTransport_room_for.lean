@@ -5,6 +5,7 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.stack_Up
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Record
 public import FictionetEngineSockets.Groups.Endpoint
 public import FictionetEngineSockets.Groups.FromTransport
@@ -27,25 +28,29 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_engine_sockets::FromTransport<P, F, B, X>>> for fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::room_for]:
+/-- [fictionet_engine_sockets::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_engine_sockets::FromTransport<P, F, B, D, M, I>>> for fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::room_for]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 def Sockets.Insts.Fictionet_coreRoomUpFromTransport.room_for
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (self : Sockets R E P F B Q U X)
-  (item : fictionet_core.stack.Up (FromTransport P F B X)) :
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
+  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
+  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H E P F B D M I)
+  (item : fictionet_core.stack.Up (FromTransport P F B D M I)) :
   Result Bool
   := do
   let b ←
-    Sockets.output_room fictionet_corepoolPoolRRecordIdInst EndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 self
+    Sockets.output_room fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self
   if b
   then
-    transport.Sockets.takes fictionet_corepoolPoolRRecordIdInst EndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 self item
+    transport.Sockets.takes fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self item
   else ok false
 
 end fictionet_engine_sockets

@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Writing
 public import FictionetEngineSockets.Groups.Record
 public import FictionetEngineSockets.Groups.Endpoint
@@ -24,15 +25,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::writing_of]:
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::writing_of]:
     Source: 'engines/sockets/src/lib.rs' -/
 def Sockets.writing_of
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (self : Sockets R E P F B Q U X)
-  (connection : fictionet_core.pool.Id) :
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
+  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
+  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H E P F B D M I) (connection : fictionet_core.pool.Id) :
   Result Writing
   := do
   let o ← fictionet_corepoolPoolRRecordIdInst.get self.records connection
@@ -42,8 +44,8 @@ def Sockets.writing_of
     match r with
     | Record.Binding _ => ok Writing.Aborted
     | Record.Listening _ _ => ok Writing.Aborted
-    | Record.Waiting _ _ _ => ok Writing.Aborted
-    | Record.Connection writing => ok writing
+    | Record.Waiting _ _ _ _ _ => ok Writing.Aborted
+    | Record.Connection writing _ => ok writing
     | Record.Releasing _ => ok Writing.Aborted
     | Record.Port _ => ok Writing.Aborted
 

@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Record
 public import FictionetEngineSockets.Groups.Endpoint
 @[expose] public section
@@ -23,16 +24,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::set_next]:
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::set_next]:
     Source: 'engines/sockets/src/lib.rs' -/
 def Sockets.set_next
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (self : Sockets R E P F B Q U X)
-  (record : fictionet_core.pool.Id) (link : Option fictionet_core.pool.Id) :
-  Result (Sockets R E P F B Q U X)
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
+  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
+  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H E P F B D M I) (record : fictionet_core.pool.Id)
+  (link : Option fictionet_core.pool.Id) :
+  Result (Sockets R H E P F B D M I)
   := do
   let (o, get_mut_back) ←
     fictionet_corepoolPoolRRecordIdInst.get_mut self.records record
@@ -46,10 +49,10 @@ def Sockets.set_next
     | Record.Listening i _ =>
       let t := get_mut_back (some (Record.Listening i link))
       ok { self with records := t }
-    | Record.Waiting i t _ =>
-      let t1 := get_mut_back (some (Record.Waiting i t link))
+    | Record.Waiting i t _ o1 o2 =>
+      let t1 := get_mut_back (some (Record.Waiting i t link o1 o2))
       ok { self with records := t1 }
-    | Record.Connection _ =>
+    | Record.Connection _ _ =>
       let t := get_mut_back o
       ok { self with records := t }
     | Record.Releasing _ =>

@@ -7,12 +7,15 @@ public import FictionetCore.Groups.pool_Pool
 public import FictionetInterfaceSockets.Groups.CallError
 public import FictionetInterfaceSockets.Groups.Command
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Record
 public import FictionetEngineSockets.Groups.Endpoint
 public import FictionetEngineSockets.Groups.Sockets_refuse
 public import FictionetEngineSockets.Groups.Sockets_next_of
 public import FictionetEngineSockets.Groups.Sockets_pop_waiting
-public import FictionetEngineSockets.Groups.transport_Sockets_release
+public import FictionetEngineSockets.Groups.holding_Sockets_drop_held_loop
+public import FictionetEngineSockets.Groups.unbind_Sockets_release
+public import FictionetEngineSockets.Groups.unbind_Sockets_held_of_waiting
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,16 +33,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::unbind::{fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::unbind_one]:
+/-- [fictionet_engine_sockets::unbind::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::unbind_one]:
     Source: 'engines/sockets/src/unbind.rs' -/
 def unbind.Sockets.unbind_one
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (self : Sockets R E P F B Q U X)
-  (binding : fictionet_core.pool.Id) :
-  Result (Sockets R E P F B Q U X)
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
+  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
+  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H E P F B D M I) (binding : fictionet_core.pool.Id) :
+  Result (Sockets R H E P F B D M I)
   := do
   let (o, get_mut_back) ←
     fictionet_corepoolPoolRRecordIdInst.get_mut self.records binding
@@ -58,8 +62,9 @@ def unbind.Sockets.unbind_one
       then
         let t :=
           get_mut_back (some (Record.Binding { found with accepts := i }))
-        Sockets.refuse fictionet_corepoolPoolRRecordIdInst EndpointInst
-          coremarkerCopyInst coremarkerCopyInst1 { self with records := t }
+        Sockets.refuse fictionet_corepoolPoolRRecordIdInst
+          fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+          coremarkerCopyInst1 { self with records := t }
           (fictionet_interface_sockets.Command.Accept binding)
           fictionet_interface_sockets.CallError.Closing
       else
@@ -69,24 +74,34 @@ def unbind.Sockets.unbind_one
             get_mut_back (some (Record.Binding { found with accepts := i }))
           let (o1, self1) ←
             Sockets.pop_waiting fictionet_corepoolPoolRRecordIdInst
-              EndpointInst coremarkerCopyInst coremarkerCopyInst1
-              { self with records := t } binding
+              fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+              coremarkerCopyInst1 { self with records := t } binding
           match o1 with
           | none =>
             let (_, t1) ←
               fictionet_corepoolPoolRRecordIdInst.give self1.records binding
             ok { self1 with records := t1, unbinding := none }
           | some slot =>
-            transport.Sockets.release fictionet_corepoolPoolRRecordIdInst
-              EndpointInst coremarkerCopyInst coremarkerCopyInst1 self1 slot
-              binding fictionet_core.byte_stream.service.Command.Abort
+            let held ←
+              unbind.Sockets.held_of_waiting
+                fictionet_corepoolPoolRRecordIdInst
+                fictionet_corepoolPoolHHeldIdInst EndpointInst
+                coremarkerCopyInst coremarkerCopyInst1 self1 slot
+            let self2 ←
+              holding.Sockets.drop_held fictionet_corepoolPoolRRecordIdInst
+                fictionet_corepoolPoolHHeldIdInst EndpointInst
+                coremarkerCopyInst coremarkerCopyInst1 self1 held
+            unbind.Sockets.release fictionet_corepoolPoolRRecordIdInst
+              fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+              coremarkerCopyInst1 self2 slot binding
+              fictionet_core.byte_stream.service.Command.Abort
         | some slot =>
           let t :=
             get_mut_back (some (Record.Binding { found with accepts := i }))
           let after ←
-            Sockets.next_of fictionet_corepoolPoolRRecordIdInst EndpointInst
-              coremarkerCopyInst coremarkerCopyInst1 { self with records := t }
-              slot
+            Sockets.next_of fictionet_corepoolPoolRRecordIdInst
+              fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+              coremarkerCopyInst1 { self with records := t } slot
           let (o1, get_mut_back1) ←
             fictionet_corepoolPoolRRecordIdInst.get_mut t binding
           let t1 ←
@@ -98,21 +113,21 @@ def unbind.Sockets.unbind_one
                 ok (get_mut_back1 (some (Record.Binding
                   { found1 with listening := after })))
               | Record.Listening _ _ => ok (get_mut_back1 o1)
-              | Record.Waiting _ _ _ => ok (get_mut_back1 o1)
-              | Record.Connection _ => ok (get_mut_back1 o1)
+              | Record.Waiting _ _ _ _ _ => ok (get_mut_back1 o1)
+              | Record.Connection _ _ => ok (get_mut_back1 o1)
               | Record.Releasing _ => ok (get_mut_back1 o1)
               | Record.Port _ => ok (get_mut_back1 o1)
-          transport.Sockets.release fictionet_corepoolPoolRRecordIdInst
-            EndpointInst coremarkerCopyInst coremarkerCopyInst1
-            { self with records := t1 } slot binding
+          unbind.Sockets.release fictionet_corepoolPoolRRecordIdInst
+            fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+            coremarkerCopyInst1 { self with records := t1 } slot binding
             fictionet_core.byte_stream.service.Command.Close
     | Record.Listening _ _ =>
       let t := get_mut_back o
       ok { self with records := t, unbinding := none }
-    | Record.Waiting _ _ _ =>
+    | Record.Waiting _ _ _ _ _ =>
       let t := get_mut_back o
       ok { self with records := t, unbinding := none }
-    | Record.Connection _ =>
+    | Record.Connection _ _ =>
       let t := get_mut_back o
       ok { self with records := t, unbinding := none }
     | Record.Releasing _ =>

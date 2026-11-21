@@ -7,11 +7,12 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.stack_Up
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Record
 public import FictionetEngineSockets.Groups.Endpoint
 public import FictionetEngineSockets.Groups.FromTransport
 public import FictionetEngineSockets.Groups.Sockets_output_room
-public import FictionetEngineSockets.Groups.unbind_Sockets_unbind_work_loop
+public import FictionetEngineSockets.Groups.Sockets_work
 public import FictionetEngineSockets.Groups.Sockets_Insts_Fictionet_coreWake_wake
 public import FictionetEngineSockets.Groups.transport_Sockets_below
 public import FictionetEngineSockets.Groups.transport_Sockets_takes
@@ -32,83 +33,119 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_engine_sockets::FromTransport<P, F, B, X>>> for fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::step]: loop 0:
+/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_engine_sockets::FromTransport<P, F, B, D, M, I>>> for fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::step]: loop 0:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Sockets.Insts.Fictionet_coreSMUpFromTransport.step_loop
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (fictionet_coreSourceIUpFromTransportInst :
-  fictionet_core.Source I (fictionet_core.stack.Up (FromTransport P F B X)))
-  (self : Sockets R E P F B Q U X) (inputs : I) (did : Bool) :
-  Result ((Sockets R E P F B Q U X) × I × Bool)
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} {S : Type _}
+  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
+  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id) (EndpointInst :
+  Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1 :
+  core.marker.Copy P) (fictionet_coreSourceSUpFromTransportInst :
+  fictionet_core.Source S (fictionet_core.stack.Up (FromTransport P F B D M
+  I))) (self : Sockets R H E P F B D M I) (inputs : S) (did : Bool) :
+  Result ((Sockets R H E P F B D M I) × S × Bool)
   := do
   let b ←
-    Sockets.output_room fictionet_corepoolPoolRRecordIdInst EndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 self
+    Sockets.output_room fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self
   if b
   then
-    let o ← fictionet_coreSourceIUpFromTransportInst.front inputs
+    let o ← fictionet_coreSourceSUpFromTransportInst.front inputs
     match o with
     | none =>
       let (o1, inputs1) ←
-        fictionet_coreSourceIUpFromTransportInst.next inputs
+        fictionet_coreSourceSUpFromTransportInst.next inputs
       match o1 with
       | none => ok (self, inputs1, did)
       | some u =>
         let self1 ←
           transport.Sockets.below fictionet_corepoolPoolRRecordIdInst
-            EndpointInst coremarkerCopyInst coremarkerCopyInst1 self u
-        Sockets.Insts.Fictionet_coreSMUpFromTransport.step_loop
-          fictionet_corepoolPoolRRecordIdInst EndpointInst coremarkerCopyInst
-          coremarkerCopyInst1 fictionet_coreSourceIUpFromTransportInst self1
-          inputs1 true
+            fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+            coremarkerCopyInst1 self u
+        let (b1, self2) ←
+          Sockets.work fictionet_corepoolPoolRRecordIdInst
+            fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+            coremarkerCopyInst1 self1
+        if b1
+        then
+          Sockets.Insts.Fictionet_coreSMUpFromTransport.step_loop
+            fictionet_corepoolPoolRRecordIdInst
+            fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+            coremarkerCopyInst1 fictionet_coreSourceSUpFromTransportInst self2
+            inputs1 true
+        else
+          Sockets.Insts.Fictionet_coreSMUpFromTransport.step_loop
+            fictionet_corepoolPoolRRecordIdInst
+            fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+            coremarkerCopyInst1 fictionet_coreSourceSUpFromTransportInst self2
+            inputs1 true
     | some u =>
       let b1 ←
         transport.Sockets.takes fictionet_corepoolPoolRRecordIdInst
-          EndpointInst coremarkerCopyInst coremarkerCopyInst1 self u
+          fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+          coremarkerCopyInst1 self u
       if b1
       then
         let (o1, inputs1) ←
-          fictionet_coreSourceIUpFromTransportInst.next inputs
+          fictionet_coreSourceSUpFromTransportInst.next inputs
         match o1 with
         | none => ok (self, inputs1, did)
         | some u1 =>
           let self1 ←
             transport.Sockets.below fictionet_corepoolPoolRRecordIdInst
-              EndpointInst coremarkerCopyInst coremarkerCopyInst1 self u1
-          Sockets.Insts.Fictionet_coreSMUpFromTransport.step_loop
-            fictionet_corepoolPoolRRecordIdInst EndpointInst coremarkerCopyInst
-            coremarkerCopyInst1 fictionet_coreSourceIUpFromTransportInst self1
-            inputs1 true
+              fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+              coremarkerCopyInst1 self u1
+          let (b2, self2) ←
+            Sockets.work fictionet_corepoolPoolRRecordIdInst
+              fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+              coremarkerCopyInst1 self1
+          if b2
+          then
+            Sockets.Insts.Fictionet_coreSMUpFromTransport.step_loop
+              fictionet_corepoolPoolRRecordIdInst
+              fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+              coremarkerCopyInst1 fictionet_coreSourceSUpFromTransportInst
+              self2 inputs1 true
+          else
+            Sockets.Insts.Fictionet_coreSMUpFromTransport.step_loop
+              fictionet_corepoolPoolRRecordIdInst
+              fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+              coremarkerCopyInst1 fictionet_coreSourceSUpFromTransportInst
+              self2 inputs1 true
       else ok (self, inputs, did)
   else ok (self, inputs, did)
 partial_fixpoint
 
-/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_engine_sockets::FromTransport<P, F, B, X>>> for fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::step]:
+/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_engine_sockets::FromTransport<P, F, B, D, M, I>>> for fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::step]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 def Sockets.Insts.Fictionet_coreSMUpFromTransport.step
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (fictionet_coreSourceIUpFromTransportInst :
-  fictionet_core.Source I (fictionet_core.stack.Up (FromTransport P F B X)))
-  (self : Sockets R E P F B Q U X) (now : fictionet_core.Time) (inputs : I) :
-  Result ((Option fictionet_core.Time) × (Sockets R E P F B Q U X) × I)
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} {S : Type _}
+  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
+  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id) (EndpointInst :
+  Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1 :
+  core.marker.Copy P) (fictionet_coreSourceSUpFromTransportInst :
+  fictionet_core.Source S (fictionet_core.stack.Up (FromTransport P F B D M
+  I))) (self : Sockets R H E P F B D M I) (now : fictionet_core.Time)
+  (inputs : S) :
+  Result ((Option fictionet_core.Time) × (Sockets R H E P F B D M I) × S)
   := do
   let (did, self1) ←
-    unbind.Sockets.unbind_work fictionet_corepoolPoolRRecordIdInst EndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 self
+    Sockets.work fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self
   let (self2, inputs1, did1) ←
     Sockets.Insts.Fictionet_coreSMUpFromTransport.step_loop
-      fictionet_corepoolPoolRRecordIdInst EndpointInst coremarkerCopyInst
-      coremarkerCopyInst1 fictionet_coreSourceIUpFromTransportInst self1 inputs
-      did
+      fictionet_corepoolPoolRRecordIdInst fictionet_corepoolPoolHHeldIdInst
+      EndpointInst coremarkerCopyInst coremarkerCopyInst1
+      fictionet_coreSourceSUpFromTransportInst self1 inputs did
   if did1
   then ok (some now, self2, inputs1)
   else

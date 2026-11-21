@@ -5,6 +5,7 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
 public import FictionetInterfaceSockets.Groups.Event
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Record
 public import FictionetEngineSockets.Groups.Endpoint
 public import FictionetEngineSockets.Groups.Sockets_say
@@ -28,25 +29,29 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::closed]:
+/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::closed]:
     Source: 'engines/sockets/src/transport.rs' -/
 def transport.Sockets.closed
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (self : Sockets R E P F B Q U X)
-  (slot : fictionet_core.pool.Id) (receive : F) (send : F) :
-  Result (Sockets R E P F B Q U X)
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
+  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
+  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H E P F B D M I) (slot : fictionet_core.pool.Id)
+  (receive : F) (send : F) :
+  Result (Sockets R H E P F B D M I)
   := do
   let k ←
-    transport.Sockets.kind fictionet_corepoolPoolRRecordIdInst EndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 self slot
+    transport.Sockets.kind fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self slot
   match k with
   | transport.Kind.Listening binding =>
     let self1 ←
-      Sockets.unlink_listening fictionet_corepoolPoolRRecordIdInst EndpointInst
-        coremarkerCopyInst coremarkerCopyInst1 self binding slot
+      Sockets.unlink_listening fictionet_corepoolPoolRRecordIdInst
+        fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+        coremarkerCopyInst1 self binding slot
     let (o, get_mut_back) ←
       fictionet_corepoolPoolRRecordIdInst.get_mut self1.records binding
     let t ←
@@ -59,30 +64,33 @@ def transport.Sockets.closed
           let i ← found.records - 1#u32
           ok (get_mut_back (some (Record.Binding { found with records := i })))
         | Record.Listening _ _ => ok (get_mut_back o)
-        | Record.Waiting _ _ _ => ok (get_mut_back o)
-        | Record.Connection _ => ok (get_mut_back o)
+        | Record.Waiting _ _ _ _ _ => ok (get_mut_back o)
+        | Record.Connection _ _ => ok (get_mut_back o)
         | Record.Releasing _ => ok (get_mut_back o)
         | Record.Port _ => ok (get_mut_back o)
     let (_, t1) ← fictionet_corepoolPoolRRecordIdInst.give t slot
-    Sockets.say fictionet_corepoolPoolRRecordIdInst EndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 { self1 with records := t1 }
+    Sockets.say fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 { self1 with records := t1 }
       (fictionet_interface_sockets.Event.Released binding receive send)
   | transport.Kind.Waiting binding =>
     let (_, t) ← fictionet_corepoolPoolRRecordIdInst.give self.records slot
-    Sockets.say fictionet_corepoolPoolRRecordIdInst EndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 { self with records := t }
+    Sockets.say fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 { self with records := t }
       (fictionet_interface_sockets.Event.Released binding receive send)
   | transport.Kind.Connection =>
     let (_, t) ← fictionet_corepoolPoolRRecordIdInst.give self.records slot
-    Sockets.say fictionet_corepoolPoolRRecordIdInst EndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 { self with records := t }
+    Sockets.say fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 { self with records := t }
       (fictionet_interface_sockets.Event.Closed slot receive send)
   | transport.Kind.Releasing binding =>
     let (_, t) ← fictionet_corepoolPoolRRecordIdInst.give self.records slot
-    Sockets.say fictionet_corepoolPoolRRecordIdInst EndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 { self with records := t }
+    Sockets.say fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 { self with records := t }
       (fictionet_interface_sockets.Event.Released binding receive send)
-  | transport.Kind.Port => ok self
   | transport.Kind.Other => ok self
 
 end fictionet_engine_sockets

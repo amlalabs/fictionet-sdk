@@ -5,8 +5,10 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
 public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Record
 public import FictionetEngineSockets.Groups.Endpoint
+public import FictionetEngineSockets.Groups.holding_Sockets_hold_room
 public import FictionetEngineSockets.Groups.FromTransport
 public import FictionetEngineSockets.Groups.transport_Kind
 public import FictionetEngineSockets.Groups.transport_Sockets_kind
@@ -27,15 +29,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::takes]:
+/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::takes]:
     Source: 'engines/sockets/src/transport.rs' -/
 def transport.Sockets.takes
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (self : Sockets R E P F B Q U X)
-  (item : FromTransport P F B X) :
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
+  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
+  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H E P F B D M I) (item : FromTransport P F B D M I) :
   Result Bool
   := do
   match item with
@@ -44,18 +47,42 @@ def transport.Sockets.takes
     | fictionet_interface_streams.Event.Opened _ _ => ok true
     | fictionet_interface_streams.Event.Stream slot _ =>
       let k ←
-        transport.Sockets.kind fictionet_corepoolPoolRRecordIdInst EndpointInst
-          coremarkerCopyInst coremarkerCopyInst1 self slot
+        transport.Sockets.kind fictionet_corepoolPoolRRecordIdInst
+          fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+          coremarkerCopyInst1 self slot
       let b ←
         match k with
         | transport.Kind.Listening _ => ok false
         | transport.Kind.Waiting _ => ok true
         | transport.Kind.Connection => ok false
         | transport.Kind.Releasing _ => ok false
-        | transport.Kind.Port => ok false
         | transport.Kind.Other => ok false
-      ok (¬ b)
+      if b
+      then
+        holding.Sockets.hold_room fictionet_corepoolPoolRRecordIdInst
+          fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+          coremarkerCopyInst1 self
+      else ok true
     | fictionet_interface_streams.Event.Closed _ _ _ => ok true
+  | FromTransport.TcpStatus _ _ => ok true
+  | FromTransport.TcpWritable slot _ =>
+    let k ←
+      transport.Sockets.kind fictionet_corepoolPoolRRecordIdInst
+        fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+        coremarkerCopyInst1 self slot
+    let b ←
+      match k with
+      | transport.Kind.Listening _ => ok false
+      | transport.Kind.Waiting _ => ok true
+      | transport.Kind.Connection => ok false
+      | transport.Kind.Releasing _ => ok false
+      | transport.Kind.Other => ok false
+    if b
+    then
+      holding.Sockets.hold_room fictionet_corepoolPoolRRecordIdInst
+        fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+        coremarkerCopyInst1 self
+    else ok true
   | FromTransport.Udp _ => ok true
 
 end fictionet_engine_sockets

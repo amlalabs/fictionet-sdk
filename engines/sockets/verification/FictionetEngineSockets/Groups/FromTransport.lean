@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
+public import FictionetInterfaceDatagramsWithPorts.Groups.StepResult
 public import FictionetInterfaceStreams.Groups.Event
-public import FictionetEngineSockets.Groups.UdpGives
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,11 +25,18 @@ namespace fictionet_engine_sockets
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
-inductive FromTransport (P : Type _) (F : Type _) (B : Type _) (X : Type _)
-  where
+inductive FromTransport (P : Type _) (F : Type _) (B : Type _) (D : Type _) (M
+  : Type _) (I : Type _) where
 | Tcp :
   fictionet_interface_streams.Event fictionet_core.pool.Id P F B →
-  FromTransport P F B X
-| Udp : UdpGives X → FromTransport P F B X
+  FromTransport P F B D M I
+| TcpStatus : fictionet_core.pool.Id → I → FromTransport P F B D M I
+| TcpWritable :
+  fictionet_core.pool.Id →
+  Std.Usize →
+  FromTransport P F B D M I
+| Udp :
+  fictionet_interface_datagrams_with_ports.StepResult D M →
+  FromTransport P F B D M I
 
 end fictionet_engine_sockets

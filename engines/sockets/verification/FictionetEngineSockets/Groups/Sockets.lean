@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.queue_Queue
 public import FictionetInterfaceSockets.Groups.Event
-public import FictionetEngineSockets.Groups.core_marker_PhantomData
 public import FictionetEngineSockets.Groups.ToTransport
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -26,13 +25,16 @@ namespace fictionet_engine_sockets
 /-- [fictionet_engine_sockets::Sockets]
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
-structure Sockets (R : Type _) (E : Type _) (P : Type _) (F : Type _) (B :
-  Type _) (Q : Type _) (U : Type _) (X : Type _) where
+structure Sockets (R : Type _) (H : Type _) (E : Type _) (P : Type _) (F :
+  Type _) (B : Type _) (D : Type _) (M : Type _) (I : Type _) where
   records : R
-  up : fictionet_core.queue.Queue (fictionet_interface_sockets.Event E P F B Q
-    U X) 4#usize
-  down : fictionet_core.queue.Queue (ToTransport E F B Q U) 4#usize
+  held : H
+  up : fictionet_core.queue.Queue (fictionet_interface_sockets.Event E P F B D
+    M I) 4#usize
+  down : fictionet_core.queue.Queue (ToTransport E F B D) 4#usize
+  pending : fictionet_core.queue.Queue fictionet_core.pool.Id 8#usize
+  ports : Option fictionet_core.pool.Id
   unbinding : Option fictionet_core.pool.Id
-  marker : core.marker.PhantomData P
+  draining : Option fictionet_core.pool.Id
 
 end fictionet_engine_sockets

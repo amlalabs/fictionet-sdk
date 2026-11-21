@@ -27,7 +27,6 @@ inductive transport.Kind where
 | Waiting : fictionet_core.pool.Id → transport.Kind
 | Connection : transport.Kind
 | Releasing : fictionet_core.pool.Id → transport.Kind
-| Port : transport.Kind
 | Other : transport.Kind
 
 end fictionet_engine_sockets
