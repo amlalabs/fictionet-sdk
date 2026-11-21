@@ -7,7 +7,9 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.stack_Up
-public import FictionetEngineUdp.Groups.Answer
+public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
+public import FictionetEngineUdp.Groups.IcmpMessage
+public import FictionetEngineUdp.Groups.rows_Entry
 public import FictionetEngineUdp.Groups.rows_Row
 public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.ready_entry
@@ -28,10 +30,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::layer::{impl fictionet_core::Holds<fictionet_core::stack::Up<fictionet_engine_udp::layer::HostUp<B>>> for fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::holds]:
+/-- [fictionet_engine_udp::layer::{impl fictionet_core::Holds<fictionet_core::stack::Up<fictionet_interface_datagrams_with_ports::FromUdp<fictionet_core::pool::Id, B, fictionet_engine_udp::IcmpMessage>>> for fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::holds]:
     Source: 'engines/udp/src/layer.rs'
     Visibility: public -/
-def Udp.Insts.Fictionet_coreHoldsUpHostUp.holds
+def Udp.Insts.Fictionet_coreHoldsUpFromUdpIdBIcmpMessage.holds
   {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {X : Type _}
   {K : Type _} (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
   (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
@@ -52,11 +54,11 @@ def Udp.Insts.Fictionet_coreHoldsUpHostUp.holds
       fictionet_corepoolPacketsInst self
   ok (core.option.Option.is_some o)
 
-/-- Trait implementation: [fictionet_engine_udp::layer::{impl fictionet_core::Holds<fictionet_core::stack::Up<fictionet_engine_udp::layer::HostUp<B>>> for fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}]
+/-- Trait implementation: [fictionet_engine_udp::layer::{impl fictionet_core::Holds<fictionet_core::stack::Up<fictionet_interface_datagrams_with_ports::FromUdp<fictionet_core::pool::Id, B, fictionet_engine_udp::IcmpMessage>>> for fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}]
     Source: 'engines/udp/src/layer.rs' -/
 @[reducible]
-def Udp.Insts.Fictionet_coreHoldsUpHostUp {P : Type _} {B : Type _} (L :
-  Type _) {R : Type _} {D : Type _} {X : Type _} {K : Type _}
+def Udp.Insts.Fictionet_coreHoldsUpFromUdpIdBIcmpMessage {P : Type _} {B :
+  Type _} (L : Type _) {R : Type _} {D : Type _} {X : Type _} {K : Type _}
   (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
   (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
   (fictionet_corepoolPoolRRowIdInst : fictionet_core.pool.Pool R rows.Row
@@ -67,8 +69,9 @@ def Udp.Insts.Fictionet_coreHoldsUpHostUp {P : Type _} {B : Type _} (L :
   core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
   (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B) :
   fictionet_core.Holds (Udp P B L R D X K) (fictionet_core.stack.Up
-  (layer.HostUp B)) := {
-  holds := Udp.Insts.Fictionet_coreHoldsUpHostUp.holds
+  (fictionet_interface_datagrams_with_ports.FromUdp fictionet_core.pool.Id B
+  IcmpMessage)) := {
+  holds := Udp.Insts.Fictionet_coreHoldsUpFromUdpIdBIcmpMessage.holds
     fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
     fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
     coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst

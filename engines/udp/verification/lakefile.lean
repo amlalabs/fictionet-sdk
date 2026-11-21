@@ -8,6 +8,7 @@ require protoUdp from "../../../protocols/udp/verification"
 require protoUdpSpec from "../../../rfc/udp"
 require addressesRoutesSpec from "../../../core/verification/address-spec"
 require ipSpec from "../../ip/verification"
+require interfaceDatagramsWithPorts from "../../../interfaces/datagrams-with-ports/verification"
 
 package udpProofs where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"

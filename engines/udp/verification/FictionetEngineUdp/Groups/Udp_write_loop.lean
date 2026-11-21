@@ -10,7 +10,7 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.SendRequest
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetProtoUdp.Groups.udp_Header_new
 public import FictionetProtoUdp.Groups.udp_Header_pz_write
-public import FictionetEngineUdp.Groups.Answer
+public import FictionetEngineUdp.Groups.rows_Entry
 public import FictionetEngineUdp.Groups.rows_Row
 public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.add_word

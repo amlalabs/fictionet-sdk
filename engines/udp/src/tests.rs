@@ -112,12 +112,12 @@ fn engine() -> Engine {
     engine_with(4, 8, 8)
 }
 
-fn command(udp: &mut Engine, c: Command<Buf>) -> Answer {
+fn command(udp: &mut Engine, c: Command<Buf>) -> HostUp<Buf> {
     let mut one = FromIter(std::iter::once(Down(c)));
     assert!(SM::<Down<Command<Buf>>>::step(udp, Time(0), &mut one).is_some());
     match Source::<Up<HostUp<Buf>>>::next(udp) {
-        Some(Up(HostUp::Answer(a))) => a,
-        _ => panic!("a request is answered first"),
+        Some(Up(a)) => a,
+        None => panic!("a request is answered first"),
     }
 }
 
@@ -129,7 +129,7 @@ fn to_ip(udp: &mut Engine) -> Option<ToIp<Buf, ()>> {
     Source::<Down<ToIp<Buf, ()>>>::next(udp).map(|Down(o)| o)
 }
 
-fn bind(udp: &mut Engine, port: u16, remote: Option<(Address, u16)>) -> ReceivePort {
+fn bind(udp: &mut Engine, port: u16, remote: Option<(Address, u16)>) -> (ReceivePort, Id) {
     match command(
         udp,
         Command::Bind(BindRequest {
@@ -138,7 +138,10 @@ fn bind(udp: &mut Engine, port: u16, remote: Option<(Address, u16)>) -> ReceiveP
             remote,
         }),
     ) {
-        Answer::Bound(BindOutcome::Bound(p)) => p,
+        FromUdp::Bound {
+            outcome: BindOutcome::Bound(p),
+            handle: Some(h),
+        } => (p, h),
         _ => panic!("the bind is granted"),
     }
 }
@@ -160,7 +163,7 @@ fn request(from_port: u16, to: Address, port: u16, data: &[u8]) -> SendRequest<B
 /// Sends `data` and gives the SEND that went to IP.
 fn sent(udp: &mut Engine, from_port: u16, port: u16, data: &[u8]) -> IpSend<Buf> {
     match command(udp, Command::Send(request(from_port, THERE, port, data))) {
-        Answer::Sent(SendOutcome::Sent { .. }) => {}
+        FromUdp::Sent(SendOutcome::Sent { .. }) => {}
         _ => panic!("the send is taken"),
     }
     match to_ip(udp) {
@@ -217,7 +220,7 @@ fn wire_to_here(from: u16, to: u16, data: &[u8]) -> Vec<u8> {
 fn a_send_carries_a_checksummed_datagram_and_its_result_comes_back_in_order() {
     let mut udp = engine();
     let port = bind(&mut udp, 7, None);
-    assert_eq!(port.port, 7);
+    assert_eq!(port.0.port, 7);
     let o = sent(&mut udp, 7, 9, b"abc");
     assert_eq!(o.protocol, 17);
     assert!(o.source.same(&HERE));
@@ -229,18 +232,24 @@ fn a_send_carries_a_checksummed_datagram_and_its_result_comes_back_in_order() {
     // A second SEND, then both results, in order.
     let _ = sent(&mut udp, 7, 9, b"d");
     assert!(up(&mut udp).is_none());
-    from_ip(&mut udp, FromIp::Result(SendResult::Sent));
+    from_ip(&mut udp, FromIp::Done(SendResult::Sent));
     from_ip(
         &mut udp,
-        FromIp::Result(SendResult::Refused(IpSendRefusal::NoRoute)),
+        FromIp::Done(SendResult::Refused(IpSendRefusal::NoRoute)),
     );
     assert!(matches!(
         up(&mut udp),
-        Some(HostUp::Result(SendResult::Sent))
+        Some(HostUp::IpResult {
+            result: SendResult::Sent,
+            ..
+        })
     ));
     assert!(matches!(
         up(&mut udp),
-        Some(HostUp::Result(SendResult::Refused(IpSendRefusal::NoRoute)))
+        Some(HostUp::IpResult {
+            result: SendResult::Refused(IpSendRefusal::NoRoute),
+            ..
+        })
     ));
     assert!(up(&mut udp).is_none());
 }
@@ -255,7 +264,7 @@ fn a_datagram_is_held_for_its_port_and_its_data_is_the_part_after_the_header() {
     );
     assert!(Holds::<Up<HostUp<Buf>>>::holds(&udp));
     match up(&mut udp) {
-        Some(HostUp::Held(h)) => {
+        Some(HostUp::Held { held: h, .. }) => {
             assert_eq!(h.port.port, 9);
             assert_eq!(h.datagram.data.as_ref(), b"hello");
             assert_eq!(h.datagram.src_port, Some(5));
@@ -306,7 +315,7 @@ fn a_port_naming_a_remote_takes_only_what_comes_from_it() {
     assert!(up(&mut udp).is_none());
     assert!(matches!(to_ip(&mut udp), Some(ToIp::PortUnreachable(_))));
     arrive(&mut udp, received(THERE, HERE, &wire_to_here(6, 9, b"y")));
-    assert!(matches!(up(&mut udp), Some(HostUp::Held(_))));
+    assert!(matches!(up(&mut udp), Some(HostUp::Held { .. })));
 }
 
 #[test]
@@ -352,8 +361,9 @@ fn an_icmp_error_goes_to_the_port_that_sent_and_source_quench_is_dropped() {
         }),
     );
     match up(&mut udp) {
-        Some(HostUp::Icmp { port: p, e }) => {
-            assert!(same_port(&p, &port));
+        Some(HostUp::Icmp { handle, port: p, e }) => {
+            assert_eq!(handle, port.1);
+            assert_eq!(p.port, port.0.port);
             assert_eq!(e.message.kind, 3);
         }
         _ => panic!("the error goes up"),
@@ -373,7 +383,10 @@ fn binding_refusals_and_ephemeral_ports() {
                 remote: None
             })
         ),
-        Answer::Bound(BindOutcome::Refused(BindRefusal::InUse))
+        FromUdp::Bound {
+            outcome: BindOutcome::Refused(BindRefusal::InUse),
+            handle: None
+        }
     ));
     assert!(matches!(
         command(
@@ -384,10 +397,13 @@ fn binding_refusals_and_ephemeral_ports() {
                 remote: None
             })
         ),
-        Answer::Bound(BindOutcome::Refused(BindRefusal::NotLocal))
+        FromUdp::Bound {
+            outcome: BindOutcome::Refused(BindRefusal::NotLocal),
+            handle: None
+        }
     ));
     let e = bind(&mut udp, 0, None);
-    assert!(e.port >= 49152);
+    assert!(e.0.port >= 49152);
 }
 
 #[test]
@@ -395,16 +411,16 @@ fn sends_are_refused_for_a_port_not_the_senders_and_for_size() {
     let mut udp = engine();
     assert!(matches!(
         command(&mut udp, Command::Send(request(7, THERE, 9, b"x"))),
-        Answer::Sent(SendOutcome::Refused(SendRefusal::PortNotSenders))
+        FromUdp::Sent(SendOutcome::Refused(SendRefusal::PortNotSenders))
     ));
     let _ = bind(&mut udp, 7, None);
     assert!(matches!(
         command(&mut udp, Command::Send(request(7, THERE, 9, &[0; 1500]))),
-        Answer::Sent(SendOutcome::Refused(SendRefusal::DoesNotFit))
+        FromUdp::Sent(SendOutcome::Refused(SendRefusal::DoesNotFit))
     ));
     assert!(matches!(
         command(&mut udp, Command::Send(request(7, Address::V6(1), 9, b"x"))),
-        Answer::Sent(SendOutcome::Refused(SendRefusal::NoSourceAddress))
+        FromUdp::Sent(SendOutcome::Refused(SendRefusal::NoSourceAddress))
     ));
 }
 
@@ -420,7 +436,7 @@ fn queries_give_ips_answers_and_advice_goes_to_ip() {
                 tos: 0
             })
         ),
-        Answer::Reply(Reply::MaxSizes {
+        FromUdp::Reply(Reply::MaxSizes {
             receive: 65535,
             send: 1500
         })
@@ -452,14 +468,14 @@ fn ports_take_turns_and_close_discards_what_a_port_holds() {
         arrive(&mut udp, received(THERE, HERE, &wire_to_here(5, to, data)));
     }
     let mut order = Vec::new();
-    while let Some(HostUp::Held(h)) = up(&mut udp) {
+    while let Some(HostUp::Held { held: h, .. }) = up(&mut udp) {
         order.push(h.datagram.data.as_ref().to_vec());
     }
     assert_eq!(order, [b"a1".to_vec(), b"b1".to_vec(), b"a2".to_vec()]);
     arrive(&mut udp, received(THERE, HERE, &wire_to_here(5, 9, b"c")));
     assert!(matches!(
-        command(&mut udp, Command::Close(a)),
-        Answer::Closed
+        command(&mut udp, Command::Close(a.1)),
+        FromUdp::Closed(_)
     ));
     assert!(up(&mut udp).is_none());
     arrive(&mut udp, received(THERE, HERE, &wire_to_here(5, 9, b"d")));

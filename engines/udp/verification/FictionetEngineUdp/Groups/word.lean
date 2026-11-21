@@ -7,8 +7,9 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.pool_Pool
 public import FictionetInterfaceDatagrams.Groups.TransportError
+public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetEngineUdp.Groups.IcmpMessage
-public import FictionetEngineUdp.Groups.Answer
+public import FictionetEngineUdp.Groups.rows_Entry
 public import FictionetEngineUdp.Groups.rows_Row
 public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.Udp_make_ready
@@ -132,7 +133,8 @@ def Udp.receive_icmp
                     coreconvertAsRefXSliceOptionIdInst
                     coreconvertAsMutXSliceOptionIdInst
                     fictionet_corepoolPacketsInst self «at»
-                    (layer.HostUp.Icmp row1.port e)
+                    (fictionet_interface_datagrams_with_ports.FromUdp.Icmp
+                    «at» row1.port e)
                 if b
                 then
                   let (o3, get_mut_back) ←

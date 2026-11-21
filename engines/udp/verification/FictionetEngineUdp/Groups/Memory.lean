@@ -9,7 +9,7 @@ public import FictionetCore.Groups.entropy_Stream_position
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.pool_Pool
-public import FictionetEngineUdp.Groups.Answer
+public import FictionetEngineUdp.Groups.rows_Entry
 public import FictionetEngineUdp.Groups.rows_Row
 public import FictionetEngineUdp.Groups.Config
 @[expose] public section

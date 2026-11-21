@@ -6,7 +6,9 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.stack_Up
-public import FictionetEngineUdp.Groups.Answer
+public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
+public import FictionetEngineUdp.Groups.IcmpMessage
+public import FictionetEngineUdp.Groups.rows_Entry
 public import FictionetEngineUdp.Groups.rows_Row
 public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.set_queue_tail
@@ -83,7 +85,9 @@ def Udp.push
   core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
   (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B)
   (self : Udp P B L R D X K) («at» : fictionet_core.pool.Id)
-  (item : fictionet_core.stack.Up (layer.HostUp B)) :
+  (item : fictionet_core.stack.Up
+  (fictionet_interface_datagrams_with_ports.FromUdp fictionet_core.pool.Id B
+  IcmpMessage)) :
   Result (Bool × (Udp P B L R D X K))
   := do
   let o ← queue_end fictionet_corepoolPoolRRowIdInst self.rows «at»

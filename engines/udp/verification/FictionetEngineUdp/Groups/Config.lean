@@ -9,8 +9,10 @@ public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.stack_Up
 public import FictionetInterfaceDatagrams.Groups.Received
 public import FictionetInterfaceDatagrams.Groups.SendResult
+public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
+public import FictionetEngineUdp.Groups.IcmpMessage
 public import FictionetEngineUdp.Groups.layer_ToIp
-public import FictionetEngineUdp.Groups.Answer
+public import FictionetEngineUdp.Groups.rows_Entry
 public import FictionetEngineUdp.Groups.rows_Row
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -58,7 +60,9 @@ structure Udp (P : Type _) (B : Type _) (L : Type _) (R : Type _) (D : Type _)
   results_head : Option fictionet_core.pool.Id
   results_tail : Option fictionet_core.pool.Id
   awaiting : Option fictionet_core.pool.Id
-  answer : Option (fictionet_core.stack.Up (layer.HostUp B))
+  answer : Option (fictionet_core.stack.Up
+    (fictionet_interface_datagrams_with_ports.FromUdp fictionet_core.pool.Id B
+    IcmpMessage))
   pending : Option (layer.ToIp B L)
   unreachable : Option (fictionet_interface_datagrams.Received
     fictionet_core.net.header.Address B (Option
@@ -92,9 +96,38 @@ def Udp.result
       let t := get_mut_back none
       ok { self with entries := t, awaiting := none }
     | some e =>
-      let t :=
-        get_mut_back (some
-          { e with item := (layer.HostUp.Result r), awaiting := false })
-      ok { self with entries := t, awaiting := e.next }
+      let fu := e.item
+      match fu with
+      | fictionet_interface_datagrams_with_ports.FromUdp.Bound _ _ =>
+        let t := get_mut_back (some { e with awaiting := false })
+        ok { self with entries := t, awaiting := e.next }
+      | fictionet_interface_datagrams_with_ports.FromUdp.Closed _ =>
+        let t := get_mut_back (some { e with awaiting := false })
+        ok { self with entries := t, awaiting := e.next }
+      | fictionet_interface_datagrams_with_ports.FromUdp.Sent _ =>
+        let t := get_mut_back (some { e with awaiting := false })
+        ok { self with entries := t, awaiting := e.next }
+      | fictionet_interface_datagrams_with_ports.FromUdp.Reply _ =>
+        let t := get_mut_back (some { e with awaiting := false })
+        ok { self with entries := t, awaiting := e.next }
+      | fictionet_interface_datagrams_with_ports.FromUdp.Held _ _ =>
+        let t := get_mut_back (some { e with awaiting := false })
+        ok { self with entries := t, awaiting := e.next }
+      | fictionet_interface_datagrams_with_ports.FromUdp.Icmp _ _ _ =>
+        let t := get_mut_back (some { e with awaiting := false })
+        ok { self with entries := t, awaiting := e.next }
+      | fictionet_interface_datagrams_with_ports.FromUdp.IpResult o1 _ =>
+        let t :=
+          get_mut_back (some
+            {
+              e
+                with
+                item :=
+                  (fictionet_interface_datagrams_with_ports.FromUdp.IpResult
+                    o1
+                    r),
+                awaiting := false
+            })
+        ok { self with entries := t, awaiting := e.next }
 
 end fictionet_engine_udp

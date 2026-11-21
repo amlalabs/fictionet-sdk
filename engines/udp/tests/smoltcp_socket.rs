@@ -8,7 +8,7 @@ mod support;
 
 use fictionet_core::{Down, FromIter, SM, Source, Time, Up};
 use fictionet_engine_udp::{
-    Address, Answer, BindRefusal, Command, DropReason, HostUp, SendOutcome, SendRefusal, ToIp,
+    Address, BindRefusal, Command, DropReason, FromUdp, HostUp, SendOutcome, SendRefusal, ToIp,
 };
 use support::*;
 
@@ -84,7 +84,9 @@ fn a_send_needs_a_bound_endpoint() {
         let unbound = Binding {
             address: None,
             port: LOCAL_PORT,
-            remote: None,
+            handle: bind(&mut engine(Host::new(&[f.local])), None, 1)
+                .expect("a port")
+                .handle,
         };
         assert_eq!(
             send(&mut udp, request(unbound, f.remote, REMOTE_PORT, PAYLOAD)),
@@ -156,7 +158,7 @@ fn send_dispatch() {
         assert!(SM::<Down<Command<Buf>>>::step(&mut udp, Time(0), &mut second).is_some());
         assert!(matches!(
             Source::<Up<HostUp<Buf>>>::next(&mut udp),
-            Some(Up(HostUp::Answer(Answer::Sent(SendOutcome::Sent { .. }))))
+            Some(Up(FromUdp::Sent(SendOutcome::Sent { .. })))
         ));
         assert_eq!(&wire(&outgoing(&mut udp))[8..], b"123456");
     }

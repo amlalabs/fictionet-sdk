@@ -3,9 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
 public import FictionetInterfaceDatagrams.Groups.Query
-public import FictionetInterfaceDatagramsWithPorts.Groups.BindRequest
-public import FictionetInterfaceDatagramsWithPorts.Groups.ReceivePort
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRequest
+public import FictionetInterfaceDatagramsWithPorts.Groups.BindRequest
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,23 +21,17 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::layer::Command]
-    Source: 'engines/udp/src/layer.rs'
+namespace fictionet_interface_datagrams_with_ports
+/-- [fictionet_interface_datagrams_with_ports::ToUdp]
+    Source: 'interfaces/datagrams-with-ports/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
-inductive layer.Command (B : Type _) where
-| Bind :
-  fictionet_interface_datagrams_with_ports.BindRequest →
-  layer.Command B
-| Close :
-  fictionet_interface_datagrams_with_ports.ReceivePort →
-  layer.Command B
-| Send :
-  fictionet_interface_datagrams_with_ports.SendRequest B →
-  layer.Command B
+inductive ToUdp (H : Type _) (B : Type _) where
+| Bind : BindRequest → ToUdp H B
+| Close : H → ToUdp H B
+| Send : SendRequest B → ToUdp H B
 | Query :
   fictionet_interface_datagrams.Query fictionet_core.net.header.Address →
-  layer.Command B
+  ToUdp H B
 
-end fictionet_engine_udp
+end fictionet_interface_datagrams_with_ports

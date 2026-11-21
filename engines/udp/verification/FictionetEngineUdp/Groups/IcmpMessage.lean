@@ -43,6 +43,6 @@ inductive layer.FromIp (B : Type _) (L : Type _) where
     fictionet_core.net.header.Address) L)
     (fictionet_interface_datagrams.TransportError B IcmpMessage) →
   layer.FromIp B L
-| Result : fictionet_interface_datagrams.SendResult → layer.FromIp B L
+| Done : fictionet_interface_datagrams.SendResult → layer.FromIp B L
 
 end fictionet_engine_udp

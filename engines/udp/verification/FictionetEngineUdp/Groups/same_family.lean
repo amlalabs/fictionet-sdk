@@ -12,11 +12,12 @@ public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.stack_Up
 public import FictionetInterfaceDatagrams.Groups.Received
 public import FictionetInterfaceDatagrams.Groups.Upward
+public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetProtoUdp.Groups.udp_Header
 public import FictionetPz.Groups.byteorder_U16_get
 public import FictionetEngineUdp.Groups.IcmpMessage
-public import FictionetEngineUdp.Groups.Answer
+public import FictionetEngineUdp.Groups.rows_Entry
 public import FictionetEngineUdp.Groups.rows_Row
 public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.Udp_make_ready
@@ -204,7 +205,8 @@ def Udp.receive
                   fictionet_corepoolPoolDEntryIdInst
                   coreconvertAsRefXSliceOptionIdInst
                   coreconvertAsMutXSliceOptionIdInst
-                  fictionet_corepoolPacketsInst self «at» (layer.HostUp.Held
+                  fictionet_corepoolPacketsInst self «at»
+                  (fictionet_interface_datagrams_with_ports.FromUdp.Held «at»
                   {
                     port := row.port,
                     datagram :=
@@ -285,7 +287,7 @@ def Udp.take_from_ip
         fictionet_corepoolPoolDEntryIdInst coreconvertAsRefXSliceOptionIdInst
         coreconvertAsMutXSliceOptionIdInst fictionet_corepoolPacketsInst self e
     | fictionet_interface_datagrams.Upward.None => ok self
-  | layer.FromIp.Result r =>
+  | layer.FromIp.Done r =>
     Udp.result fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
       fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
       coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
