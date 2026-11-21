@@ -6,10 +6,9 @@ public import FictionetProtoTcp.Groups.tcp_flags_FIN
 public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetEngineTcp.Groups.types_Payload
-public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.rules_Effect
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.types_Payload_is_empty
+public import FictionetEngineTcp.Groups.types_Payload_len
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

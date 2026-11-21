@@ -4,10 +4,10 @@ public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetCore.Groups.timers_TimerTable
-public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.control_RECEIVE_BASE
 public import FictionetEngineTcp.Groups.control_Congestion
-public import FictionetEngineTcp.Groups.types_Threshold
+public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.types_Dscp
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

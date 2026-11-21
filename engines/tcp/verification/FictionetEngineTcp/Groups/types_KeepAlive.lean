@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetEngineTcp.Groups.types_RouteKind
-public import FictionetEngineTcp.Groups.types_Mptcp
-public import FictionetEngineTcp.Groups.types_Socket
 public import FictionetEngineTcp.Groups.types_Threshold
+public import FictionetEngineTcp.Groups.types_RouteKind
+public import FictionetEngineTcp.Groups.types_Socket
+public import FictionetEngineTcp.Groups.types_Mptcp
 public import FictionetEngineTcp.Groups.types_Dscp
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

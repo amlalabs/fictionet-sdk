@@ -27,4 +27,41 @@ structure Incoming (A : Type _) (R : Type _) (O : Type _) where
   arrival : R
   options : O
 
+/-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Incoming<A, R, O>}::clone]:
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+def Incoming.Insts.CoreCloneClone.clone
+  {A : Type _} {R : Type _} {O : Type _} (corecloneCloneInst : core.clone.Clone
+  A) (corecloneCloneInst1 : core.clone.Clone R) (corecloneCloneInst2 :
+  core.clone.Clone O) (self : Incoming A R O) :
+  Result (Incoming A R O)
+  := do
+  let t ← corecloneCloneInst.clone self.source
+  let t1 ← corecloneCloneInst.clone self.destination
+  let t2 ← corecloneCloneInst1.clone self.arrival
+  let t3 ← corecloneCloneInst2.clone self.options
+  ok { source := t, destination := t1, arrival := t2, options := t3 }
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Incoming<A, R, O>}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def Incoming.Insts.CoreCloneClone {A : Type _} {R : Type _} {O : Type _}
+  (corecloneCloneInst : core.clone.Clone A) (corecloneCloneInst1 :
+  core.clone.Clone R) (corecloneCloneInst2 : core.clone.Clone O) :
+  core.clone.Clone (Incoming A R O) := {
+  clone := Incoming.Insts.CoreCloneClone.clone corecloneCloneInst
+    corecloneCloneInst1 corecloneCloneInst2
+}
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::Incoming<A, R, O>}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def Incoming.Insts.CoreMarkerCopy {A : Type _} {R : Type _} {O : Type _}
+  (coremarkerCopyInst : core.marker.Copy A) (coremarkerCopyInst1 :
+  core.marker.Copy R) (coremarkerCopyInst2 : core.marker.Copy O) :
+  core.marker.Copy (Incoming A R O) := {
+  cloneInst := Incoming.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
+    coremarkerCopyInst1.cloneInst coremarkerCopyInst2.cloneInst
+}
+
 end fictionet_interface_datagrams

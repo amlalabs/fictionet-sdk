@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.stack_Down
 public import FictionetCore.Groups.stack_demux_Outgoing
-public import FictionetInterfaceDatagrams.Groups.Delivery
+public import FictionetInterfaceDatagrams.Groups.HostAddresses
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetEngineIp.Groups.config_Local4

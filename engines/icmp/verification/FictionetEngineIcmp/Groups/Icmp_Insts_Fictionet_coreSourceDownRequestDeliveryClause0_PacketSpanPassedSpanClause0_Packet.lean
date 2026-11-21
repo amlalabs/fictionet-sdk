@@ -6,7 +6,7 @@ public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.Source_front_default
 public import FictionetCore.Groups.stack_Down
-public import FictionetInterfaceDatagrams.Groups.Delivery
+public import FictionetInterfaceDatagrams.Groups.HostAddresses
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetEngineIcmp.Groups.Memory

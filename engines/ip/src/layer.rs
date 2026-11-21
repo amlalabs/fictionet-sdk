@@ -67,6 +67,12 @@ impl<M: Memory> Ip<M> {
     /// fragmented IPv6 packet takes one too (RFC 8200 4.5).
     fn send_frames(&self, s: &crate::engine::Send<M::Packet>) -> usize {
         let length = s.payload.as_ref().len();
+        let options = s.options.len as usize;
+        let length = if options < length {
+            length - options
+        } else {
+            0
+        };
         let ipv6 = s.destination.is_v6();
         let fragment6 = ipv6 & (length + 40 > 1280);
         let atomic = s.dont_fragment | (ipv6 & !fragment6);

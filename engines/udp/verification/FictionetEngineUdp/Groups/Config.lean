@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.pool_Id
-public import FictionetInterfaceDatagrams.Groups.Received
-public import FictionetInterfaceDatagrams.Groups.SendResult
+public import FictionetInterfaceDatagrams.Groups.AddressFacts
+public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetEngineUdp.Groups.kept_Waiting
 public import FictionetEngineUdp.Groups.OwedIp
 public import FictionetEngineUdp.Groups.SourceFrom

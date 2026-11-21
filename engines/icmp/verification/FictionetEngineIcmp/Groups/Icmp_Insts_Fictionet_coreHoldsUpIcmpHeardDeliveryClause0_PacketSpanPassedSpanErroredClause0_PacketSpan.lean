@@ -4,9 +4,9 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.Holds
 public import FictionetCore.Groups.stack_Up
-public import FictionetInterfaceDatagrams.Groups.Delivery
-public import FictionetInterfaceDatagrams.Groups.Errored
+public import FictionetInterfaceDatagrams.Groups.HostAddresses
 public import FictionetInterfaceDatagrams.Groups.IcmpHeard
+public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetEngineIcmp.Groups.Memory
 public import FictionetEngineIcmp.Groups.Icmp

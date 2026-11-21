@@ -4,11 +4,11 @@ public import Aeneas
 public import FictionetCore.Groups.queue_Ring_at
 public import FictionetInterfaceStreams.Groups.Event
 public import FictionetInterfaceStreams.Groups.Notice
-public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Socket
+public import FictionetEngineTcp.Groups.types_Status
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.types_IcmpError
-public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.Hold
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

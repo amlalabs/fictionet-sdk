@@ -154,14 +154,15 @@ impl Buf {
 /// A packet the engines read and narrow: `part` keeps the storage and
 /// shows the octets from `start` to `end`.
 impl fictionet_core::pool::Packet for Buf {
-    fn part(self, start: usize, end: usize) -> Option<Self> {
+    fn part(mut self, start: usize, end: usize) -> Option<Self> {
         if start > end || end > self.len() {
             return None;
         }
+        // The storage moves to the narrowed handle: no second owner.
         Some(Self {
             start: self.start + start,
             end: self.start + end,
-            data: self.data.clone(),
+            data: self.data.take(),
         })
     }
 }

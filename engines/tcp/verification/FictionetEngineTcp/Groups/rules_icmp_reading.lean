@@ -4,17 +4,17 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.endpoints_Address_is_v4
 public import FictionetInterfaceDatagrams.Groups.Arrival
+public import FictionetInterfaceDatagrams.Groups.Control
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.Incoming
 public import FictionetInterfaceDatagrams.Groups.Options4
-public import FictionetInterfaceDatagrams.Groups.TransportError
 public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetEngineTcp.Groups.types_RouteKind
-public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_IcmpError
-public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.rules_TcpConnection_met
+public import FictionetEngineTcp.Groups.wire_Reading
+public import FictionetEngineTcp.Groups.rules_valid_envelope
 public import FictionetEngineTcp.Groups.rules_TcpConnection_receive_icmp
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -57,17 +57,22 @@ def rules.TcpConnection.upward
   Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
   (upward : fictionet_interface_datagrams.Upward
   (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-  (fictionet_interface_datagrams.Arrival (types.Segment Clause0_Packet)
-  types.Route) fictionet_interface_datagrams.Options4)
+  (fictionet_interface_datagrams.Arrival Clause0_Packet types.Route)
+  fictionet_interface_datagrams.Options4)
   (fictionet_interface_datagrams.TransportError Clause0_Packet
-  fictionet_interface_datagrams.IcmpMessage)) :
+  fictionet_interface_datagrams.IcmpMessage)) (reading : wire.Reading) :
   Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
     Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
     Clause0_Deferred))
   := do
   match upward with
   | fictionet_interface_datagrams.Upward.Transport _ d =>
-    rules.TcpConnection.arrived memoryMemoryInst self d
+    match reading with
+    | wire.Reading.Segment decoded =>
+      rules.TcpConnection.arrived memoryMemoryInst self d decoded
+    | wire.Reading.Nothing => ok (false, self)
+    | wire.Reading.Other => ok (false, self)
+    | wire.Reading.Dropped => ok (false, self)
   | fictionet_interface_datagrams.Upward.Error _ e =>
     let ie ← rules.icmp_reading e.control.source e.message
     let self1 ← rules.TcpConnection.receive_icmp memoryMemoryInst self ie

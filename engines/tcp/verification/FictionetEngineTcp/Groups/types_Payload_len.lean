@@ -2,13 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
-public import FictionetProtoTcp.Groups.tcp_flags_FIN
-public import FictionetProtoTcp.Groups.tcp_flags_SYN
-public import FictionetEngineTcp.Groups.types_Mptcp
 public import FictionetEngineTcp.Groups.types_Payload
-public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.host_rows_Cover
-public import FictionetEngineTcp.Groups.types_Mptcp_is_empty
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,35 +34,15 @@ def types.Payload.len
     fictionet_core.piece.Piece.len coreconvertAsRefBSliceU8Inst range
   | types.Payload.Sent _ len => ok (UScalar.cast .Usize len)
 
-/-- [fictionet_engine_tcp::host::carries]:
-    Source: 'engines/tcp/src/host/mod.rs' -/
-def host.carries
+/-- [fictionet_engine_tcp::types::{fictionet_engine_tcp::types::Payload<B>}::is_empty]:
+    Source: 'engines/tcp/src/types.rs'
+    Visibility: public -/
+def types.Payload.is_empty
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (held : types.Mptcp) (cover : host.rows.Cover)
-  (segment : types.Segment B) :
+  Std.U8)) (self : types.Payload B) :
   Result Bool
   := do
-  let b ← types.Mptcp.is_empty held
-  if b
-  then ok false
-  else
-    match cover with
-    | host.rows.Cover.Next => ok true
-    | host.rows.Cover.Syn =>
-      let i ← lift (segment.flags &&& fictionet_proto_tcp.tcp.flags.SYN)
-      ok (i != 0#u8)
-    | host.rows.Cover.Octet «at» =>
-      let i ← lift (segment.flags &&& fictionet_proto_tcp.tcp.flags.SYN)
-      let syn ← lift (core.convert.num.FromU64Bool.from (i != 0#u8))
-      let i1 ← lift (segment.flags &&& fictionet_proto_tcp.tcp.flags.FIN)
-      let fin ← lift (core.convert.num.FromU64Bool.from (i1 != 0#u8))
-      let i2 ← types.Payload.len coreconvertAsRefBSliceU8Inst segment.payload
-      let i3 ← lift (UScalar.cast .U64 i2)
-      let i4 ← i3 + syn
-      let length ← i4 + fin
-      let i5 ← lift (UScalar.cast .U32 «at»)
-      let offset ← lift (core.num.U32.wrapping_sub i5 segment.seq)
-      let i6 ← lift (core.convert.num.FromU64U32.from offset)
-      ok (i6 < length)
+  let i ← types.Payload.len coreconvertAsRefBSliceU8Inst self
+  ok (i = 0#usize)
 
 end fictionet_engine_tcp

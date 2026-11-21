@@ -14,7 +14,10 @@ use fictionet_interface_datagrams::{Options4, SendRefusal, SendResult, Up};
 use fictionet_interface_packets::{Frame, FromIp};
 
 use crate::config::LOOPBACK6;
-use crate::engine::{Ip, Memory, Route, loopback4, multicast4, multicast6, route_tos};
+use crate::engine::{
+    Ip, Memory, Route, body_of, datagram_of, loopback4, multicast4, multicast6, options_of,
+    options4_of, route_tos,
+};
 use crate::options4::{pad_options4, put_options4, sendable_options4, strict_route4};
 use crate::send6::{jumbo_inserted, send_payload_length6, supplied_jumbo_ok, write_head6};
 use crate::wire::{byte_at, put16, put32, put128};
@@ -378,7 +381,12 @@ impl<M: Memory> Ip<M> {
         destination: u32,
         emtu: u64,
     ) -> Result<(), SendRefusal> {
-        let payload = r.payload.as_ref();
+        // RFC 791 3.1: at most forty octets of options, all in the payload.
+        let n = r.options.len as usize;
+        if (n > 40) | (n > r.payload.as_ref().len()) {
+            return Err(SendRefusal::Arguments);
+        }
+        let payload = datagram_of(r);
         let local = self.config.local4(source) | (r.initializing & (source >> 24 == 0));
         let kind = byte_at(payload, 0);
         let icmp_error = (r.protocol == 1)
@@ -396,7 +404,7 @@ impl<M: Memory> Ip<M> {
         if !allowed {
             return Err(SendRefusal::Arguments);
         }
-        let Some(end) = self.header_end4(r.options.bytes(), source, destination) else {
+        let Some(end) = self.header_end4(options_of(r), source, destination) else {
             return Err(SendRefusal::Arguments);
         };
         let length = payload.len() as u64;
@@ -483,7 +491,7 @@ impl<M: Memory> Ip<M> {
             },
             dont_fragment: ipv6 | r.dont_fragment,
             id,
-            options: r.options,
+            options: options4_of(options_of(r)),
             ext6: Ext6::None,
         }
     }
@@ -524,7 +532,10 @@ impl<M: Memory> Ip<M> {
                     }
                 };
                 let head = self.head_of(&r, id);
-                self.transmit(&head, r.payload, hop)
+                let Some(body) = body_of(r.payload, r.options.len) else {
+                    return Err(SendRefusal::Arguments);
+                };
+                self.transmit(&head, body, hop)
             }
             Err(SendRefusal::TooLarge) => {
                 if r.dont_fragment {
@@ -533,7 +544,10 @@ impl<M: Memory> Ip<M> {
                 match self.sendable4(&r, s, d, 65535) {
                     Ok(()) => {
                         let head = self.head_of(&r, 0);
-                        self.fragments4(&head, r.payload, hop)
+                        let Some(body) = body_of(r.payload, r.options.len) else {
+                            return Err(SendRefusal::Arguments);
+                        };
+                        self.fragments4(&head, body, hop)
                     }
                     Err(refusal) => Err(refusal),
                 }
@@ -724,7 +738,10 @@ impl<M: Memory> Ip<M> {
                     let source = request.source;
                     let destination = request.destination;
                     let tos = request.tos;
-                    let sent = self.transmit(&head, request.payload, hop);
+                    let sent = match body_of(request.payload, request.options.len) {
+                        Some(body) => self.transmit(&head, body, hop),
+                        None => Err(SendRefusal::Arguments),
+                    };
                     if matches!(sent, Ok(())) {
                         self.probe_path(&source, &destination, tos, mtu);
                     }
@@ -766,7 +783,7 @@ impl<M: Memory> Ip<M> {
             return Err(SendRefusal::Arguments);
         }
         let size = mtu as u64;
-        let payload = r.payload.as_ref().len() as u64;
+        let payload = datagram_of(r).len() as u64;
         match (r.source, r.destination) {
             (Address::V4(s), Address::V4(d)) => {
                 if !r.dont_fragment {

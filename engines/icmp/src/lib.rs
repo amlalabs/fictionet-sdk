@@ -37,7 +37,7 @@ use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_core::pool::Packet;
 use fictionet_core::{Address, Down, Holds, Room, SM, Source, Time, Up, Wake};
 use fictionet_interface_datagrams::{
-    Delivery, Errored, IcmpAsk, IcmpHeard, IpSend, Options4, Passed, Query, Reply, Request,
+    Delivery, Errored, IcmpAsk, IcmpHeard, IpSend, Leading, Passed, Query, Reply, Request,
     Up as FromIp, Upward,
 };
 
@@ -205,7 +205,7 @@ impl<M: Memory> Icmp<M> {
     }
 
     /// The SEND of a reply: from `source` to `destination`, the message the
-    /// packet narrowed to it, with IPv4 options `options`. The receiver sent
+    /// packet narrowed to it, its IPv4 options `options` in front of it. The receiver sent
     /// the request at this size, so the reply may be as large (RFC 1122
     /// 3.2.2.6: "the data received in the ICMP Echo Request MUST be entirely
     /// included in the resulting Echo Reply").
@@ -214,7 +214,7 @@ impl<M: Memory> Icmp<M> {
         source: Address,
         destination: Address,
         protocol: u8,
-        options: Options4,
+        options: Leading,
         message: M::Packet,
     ) {
         self.down = Some(Request::Send(IpSend {
@@ -293,13 +293,21 @@ impl<M: Memory> Icmp<M> {
             Passed::Ipv4(o) => echo_options4(o.bytes(), sender, me, self.now),
             Passed::Ipv6(_) => return,
         };
-        let Some(mut message) = d.packet.part(r.bytes.start, r.bytes.end) else {
-            return;
-        };
-        let m: &mut [u8] = message.as_mut();
-        if m.len() < 8 {
+        // The reflected options go just before the message, where the
+        // request's header and options were: no longer than the request's.
+        let n = options.len as usize;
+        if (n > 40) | (n > r.bytes.start) {
             return;
         }
+        let Some(mut message) = d.packet.part(r.bytes.start - n, r.bytes.end) else {
+            return;
+        };
+        let all: &mut [u8] = message.as_mut();
+        if all.len() < n + 8 {
+            return;
+        }
+        all[..n].copy_from_slice(&options.octets[..n]);
+        let m = &mut all[n..];
         m[0] = kind;
         m[1] = 0;
         if kind == 14 {
@@ -315,7 +323,7 @@ impl<M: Memory> Icmp<M> {
             Address::V4(me),
             Address::V4(destination),
             1,
-            options,
+            Leading { len: n as u8 },
             message,
         );
     }
@@ -374,7 +382,7 @@ impl<M: Memory> Icmp<M> {
             Address::V6(source),
             Address::V6(sender),
             58,
-            Options4::NONE,
+            Leading::NONE,
             message,
         );
     }
@@ -410,7 +418,7 @@ impl<M: Memory> Icmp<M> {
                     tos: 0,
                     hop_limit: None,
                     dont_fragment: false,
-                    options: Options4::NONE,
+                    options: Leading::NONE,
                     payload: packet,
                     receiver_limit: None,
                     initializing: false,

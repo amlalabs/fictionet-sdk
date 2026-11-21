@@ -4,11 +4,11 @@ public import Aeneas
 public import FictionetCore.Groups.Holds
 public import FictionetCore.Groups.stack_Up
 public import FictionetInterfaceStreams.Groups.Event
-public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Socket
+public import FictionetEngineTcp.Groups.types_Status
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.types_IcmpError
-public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsUpEventTupleSocketPairClause0_BufferStatusReportCallError_holds
 @[expose] public section

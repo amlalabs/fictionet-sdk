@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.Errored
+public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetEngineIp.Groups.engine_Arrived
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids

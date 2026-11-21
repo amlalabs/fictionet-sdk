@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Ring_at
 public import FictionetInterfaceDatagrams.Groups.Query
-public import FictionetEngineTcp.Groups.rules_Header
-public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.Hold
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

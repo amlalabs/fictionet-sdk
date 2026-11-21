@@ -102,10 +102,9 @@ def types.Mptcp.of_area (area : Slice Std.U8) : Result types.Mptcp := do
   let options ← types.Mptcp.empty
   types.Mptcp.of_area_loop0 area options 0#usize
 
-/-- [fictionet_engine_tcp::codec::mptcp_of]:
-    Source: 'engines/tcp/src/codec.rs'
-    Visibility: public -/
-def codec.mptcp_of
+/-- [fictionet_engine_tcp::host::mptcp_of]:
+    Source: 'engines/tcp/src/host/mod.rs' -/
+def host.mptcp_of
   (bytes : Slice Std.U8) (decoded : fictionet_proto_tcp.segment.Decoded) :
   Result types.Mptcp
   := do

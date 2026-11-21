@@ -4,16 +4,14 @@ public import Aeneas
 public import FictionetCore.Groups.queue_Ring_at
 public import FictionetCore.Groups.queue_Ring_commit
 public import FictionetCore.Groups.queue_Ring_impl_len
+public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Payload
-public import FictionetEngineTcp.Groups.rules_Header
-public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.receive_Window_impl_ready
 public import FictionetEngineTcp.Groups.rules_Before
-public import FictionetEngineTcp.Groups.types_Payload_is_empty
-public import FictionetEngineTcp.Groups.types_route_options_loop
+public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.receive_Window_impl_held
-public import FictionetEngineTcp.Groups.types_options_octets
+public import FictionetEngineTcp.Groups.rules_TcpConnection_header_room
 public import FictionetEngineTcp.Groups.send_Sent_EMPTY
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -84,7 +82,6 @@ def rules.TcpConnection.queue_segment
       let i ← self.tcb.diffserv <<< 2#i32
       let tos ← lift (i ||| ecn)
       let limit ← rules.receiver_limit self.tcb.ipv6 self.tcb.peer_mss
-      let options ← types.route_options self.tcb.source_route
       let rcv_buff ← lift (UScalar.cast .U32 self.tcb.receive_capacity)
       let i1 ←
         receive.Window.impl.ready
@@ -129,7 +126,6 @@ def rules.TcpConnection.queue_segment
                     tos,
                     ttl := self.tcb.ttl,
                     receiver_limit := limit,
-                    options,
                     rcv_buff,
                     rcv_user
                 }))
@@ -140,7 +136,7 @@ def rules.TcpConnection.queue_segment
       else
         let (o, self1) ←
           rules.TcpConnection.owed_text memoryMemoryInst
-            { self with logged := true } payload h.options
+            { self with logged := true } payload
         match o with
         | none => ok self1
         | some text =>
@@ -165,7 +161,6 @@ def rules.TcpConnection.queue_segment
                   tos,
                   ttl := self.tcb.ttl,
                   receiver_limit := limit,
-                  options,
                   rcv_buff,
                   rcv_user
                 })))

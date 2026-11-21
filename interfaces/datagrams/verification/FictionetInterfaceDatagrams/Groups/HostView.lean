@@ -25,4 +25,36 @@ structure HostView (L : Type _) (V : Type _) where
   addresses : L
   services : V
 
+/-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::HostView<L, V>}::clone]:
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+def HostView.Insts.CoreCloneClone.clone
+  {L : Type _} {V : Type _} (corecloneCloneInst : core.clone.Clone L)
+  (corecloneCloneInst1 : core.clone.Clone V) (self : HostView L V) :
+  Result (HostView L V)
+  := do
+  let t ← corecloneCloneInst.clone self.addresses
+  let t1 ← corecloneCloneInst1.clone self.services
+  ok { addresses := t, services := t1 }
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::HostView<L, V>}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def HostView.Insts.CoreCloneClone {L : Type _} {V : Type _} (corecloneCloneInst
+  : core.clone.Clone L) (corecloneCloneInst1 : core.clone.Clone V) :
+  core.clone.Clone (HostView L V) := {
+  clone := HostView.Insts.CoreCloneClone.clone corecloneCloneInst
+    corecloneCloneInst1
+}
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::HostView<L, V>}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def HostView.Insts.CoreMarkerCopy {L : Type _} {V : Type _} (coremarkerCopyInst
+  : core.marker.Copy L) (coremarkerCopyInst1 : core.marker.Copy V) :
+  core.marker.Copy (HostView L V) := {
+  cloneInst := HostView.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
+    coremarkerCopyInst1.cloneInst
+}
+
 end fictionet_interface_datagrams

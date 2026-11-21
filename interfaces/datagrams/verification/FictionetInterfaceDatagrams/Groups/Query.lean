@@ -27,4 +27,44 @@ inductive Query (A : Type _) where
 | MaxSizes : A → A → Std.U8 → Query A
 | Advise : Bool → A → A → Std.U8 → Query A
 
+/-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Query<A>}::clone]:
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+def Query.Insts.CoreCloneClone.clone
+  {A : Type _} (corecloneCloneInst : core.clone.Clone A) (self : Query A) :
+  Result (Query A)
+  := do
+  match self with
+  | Query.SrcAddr __self_0 __self_1 =>
+    let t ← corecloneCloneInst.clone __self_0
+    let i ← lift (core.clone.impls.CloneU8.clone __self_1)
+    ok (Query.SrcAddr t i)
+  | Query.MaxSizes __self_0 __self_1 __self_2 =>
+    let t ← corecloneCloneInst.clone __self_0
+    let t1 ← corecloneCloneInst.clone __self_1
+    let i ← lift (core.clone.impls.CloneU8.clone __self_2)
+    ok (Query.MaxSizes t t1 i)
+  | Query.Advise __self_0 __self_1 __self_2 __self_3 =>
+    let b ← lift (core.clone.impls.CloneBool.clone __self_0)
+    let t ← corecloneCloneInst.clone __self_1
+    let t1 ← corecloneCloneInst.clone __self_2
+    let i ← lift (core.clone.impls.CloneU8.clone __self_3)
+    ok (Query.Advise b t t1 i)
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Query<A>}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def Query.Insts.CoreCloneClone {A : Type _} (corecloneCloneInst :
+  core.clone.Clone A) : core.clone.Clone (Query A) := {
+  clone := Query.Insts.CoreCloneClone.clone corecloneCloneInst
+}
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::Query<A>}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def Query.Insts.CoreMarkerCopy {A : Type _} (coremarkerCopyInst :
+  core.marker.Copy A) : core.marker.Copy (Query A) := {
+  cloneInst := Query.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
+}
+
 end fictionet_interface_datagrams

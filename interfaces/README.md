@@ -35,11 +35,10 @@ spells the parameters again.
    `TcpCommand<M>`, `TcpEvent<M>`, `Call<M>`, `ToUdp<M>` and
    `FromUdp<M>`. The link has `Frame<M>`, `FromIp<M>`, `ToIp<M>` and
    `IpFrame<M>`. TCP has `Arrival<M>`, `Incoming<M>`,
-   `TransportError<M>`, `IpUp<M>`, `IpSend<M>`, `IpRequest<M>`,
-   `Command<M>`, `Call<M>` and `Event<M>` for one connection, the host's
-   `host::Command<M>`, `host::Call<M>` and `host::Event<M>`, and the
-   codec's octets below (`codec::Arrival<M>`, `codec::Incoming<M>`,
-   `codec::IpUp<M>`, `codec::IpSend<M>`, `codec::IpRequest<M>`).
+   `TransportError<M>`, `IpUp<M>`, `IpSend<M>`, `IpRequest<M>` (a
+   segment as its octets, read and written in place), `Command<M>`,
+   `Call<M>` and `Event<M>` for one connection, and the host's
+   `host::Command<M>`, `host::Call<M>` and `host::Event<M>`.
 
 3. Everything uses the aliases: the engine's own code, its memory trait
    and its memories (`Pool<IcmpError<Self>, Handle = Id>`), its

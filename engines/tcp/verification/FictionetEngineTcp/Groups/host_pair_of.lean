@@ -5,10 +5,10 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetInterfaceDatagrams.Groups.Incoming
 public import FictionetInterfaceDatagrams.Groups.Options4
+public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetEngineTcp.Groups.types_RouteKind
-public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Socket
-public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.types_Payload
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,8 +38,8 @@ def host.pair_of
   Clause0_Deferred)
   (incoming : fictionet_interface_datagrams.Incoming
   fictionet_core.addresses.Address (fictionet_interface_datagrams.Arrival
-  (types.Segment Clause0_Packet) types.Route)
-  fictionet_interface_datagrams.Options4) :
+  Clause0_Packet types.Route) fictionet_interface_datagrams.Options4)
+  (decoded : fictionet_proto_tcp.segment.Decoded) :
   Result types.SocketPair
   := do
   ok
@@ -47,13 +47,10 @@ def host.pair_of
       «local» :=
         {
           address := incoming.destination,
-          port := incoming.arrival.segment.destination_port
+          port := decoded.fields.destination_port
         },
       remote :=
-        {
-          address := incoming.source,
-          port := incoming.arrival.segment.source_port
-        }
+        { address := incoming.source, port := decoded.fields.source_port }
     }
 
 end fictionet_engine_tcp

@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_Packet
 public import FictionetInterfaceStreams.Groups.Event
-public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Socket
+public import FictionetEngineTcp.Groups.types_Status
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineTcp.Groups.memory_Fixed

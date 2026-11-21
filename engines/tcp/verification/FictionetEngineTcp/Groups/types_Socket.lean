@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetEngineTcp.Groups.host_index_words
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,5 +33,62 @@ structure types.Socket where
 structure types.SocketPair where
   «local» : types.Socket
   remote : types.Socket
+
+/-- [fictionet_engine_tcp::host::index::pair_words]:
+    Source: 'engines/tcp/src/host/index.rs' -/
+def host.index.pair_words
+  (pair : types.SocketPair) : Result (Array Std.U64 5#usize) := do
+  let (lh, ll, lf) ← host.index.words pair.local.address
+  let (rh, rl, rf) ← host.index.words pair.remote.address
+  let i ← lift (core.convert.num.FromU64U16.from pair.local.port)
+  let i1 ← lift (core.convert.num.FromU64U16.from pair.remote.port)
+  let i2 ← i1 <<< 16#i32
+  let i3 ← lift (i ||| i2)
+  let i4 ← lf <<< 32#i32
+  let i5 ← lift (i3 ||| i4)
+  let i6 ← rf <<< 33#i32
+  let first ← lift (i5 ||| i6)
+  ok (Array.make 5#usize [ first, lh, ll, rh, rl ])
+
+/-- [fictionet_engine_tcp::host::rows::Listening]
+    Source: 'engines/tcp/src/host/rows.rs'
+    Visibility: public -/
+structure host.rows.Listening where
+  address : Option fictionet_core.addresses.Address
+  port : Std.U16
+  remote : Option types.Socket
+
+/-- [fictionet_engine_tcp::host::index::listening_words]:
+    Source: 'engines/tcp/src/host/index.rs' -/
+def host.index.listening_words
+  (listening : host.rows.Listening) : Result (Array Std.U64 5#usize) := do
+  let (lh, ll, lf, «local») ←
+    match listening.address with
+    | none => ok (0#u64, 0#u64, 0#u64, 0#u64)
+    | some a => do
+                let (h, l, f) ← host.index.words a
+                ok (h, l, f, 1#u64)
+  let (rh, rl, rf, rp, remote) ←
+    match listening.remote with
+    | none => ok (0#u64, 0#u64, 0#u64, 0#u64, 0#u64)
+    | some s =>
+      do
+      let (h, l, f) ← host.index.words s.address
+      let i ← lift (core.convert.num.FromU64U16.from s.port)
+      ok (h, l, f, i, 1#u64)
+  let i ← lift (core.convert.num.FromU64U16.from listening.port)
+  let i1 ← rp <<< 16#i32
+  let i2 ← lift (i ||| i1)
+  let i3 ← lf <<< 32#i32
+  let i4 ← lift (i2 ||| i3)
+  let i5 ← rf <<< 33#i32
+  let i6 ← lift (i4 ||| i5)
+  let i7 ← «local» <<< 34#i32
+  let i8 ← lift (i6 ||| i7)
+  let i9 ← remote <<< 35#i32
+  let i10 ← lift (i8 ||| i9)
+  let i11 ← 1#u64 <<< 36#i32
+  let first ← lift (i10 ||| i11)
+  ok (Array.make 5#usize [ first, lh, ll, rh, rl ])
 
 end fictionet_engine_tcp

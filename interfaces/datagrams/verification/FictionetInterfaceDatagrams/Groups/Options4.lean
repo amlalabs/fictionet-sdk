@@ -25,4 +25,86 @@ structure Options4 where
   octets : Array Std.U8 40#usize
   len : Std.U8
 
+/-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Options4}::clone]:
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+def Options4.Insts.CoreCloneClone.clone
+  (self : Options4) : Result Options4 := do
+  ok self
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Options4}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def Options4.Insts.CoreCloneClone : core.clone.Clone Options4 := {
+  clone := Options4.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::Options4}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def Options4.Insts.CoreMarkerCopy : core.marker.Copy Options4 := {
+  cloneInst := Options4.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::StructuralPartialEq for fictionet_interface_datagrams::Options4}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def Options4.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq Options4 := {
+}
+
+/-- [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::Options4> for fictionet_interface_datagrams::Options4}::eq]:
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+def Options4.Insts.CoreCmpPartialEqOptions4.eq
+  (self : Options4) (other : Options4) : Result Bool := do
+  if self.len = other.len
+  then
+    core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 self.octets
+      other.octets
+  else ok false
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::Options4> for fictionet_interface_datagrams::Options4}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def Options4.Insts.CoreCmpPartialEqOptions4 : core.cmp.PartialEq Options4
+  Options4 := {
+  eq := Options4.Insts.CoreCmpPartialEqOptions4.eq
+}
+
+/-- [fictionet_interface_datagrams::{impl core::cmp::Eq for fictionet_interface_datagrams::Options4}::assert_fields_are_eq]:
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+def Options4.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : Options4) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::Eq for fictionet_interface_datagrams::Options4}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def Options4.Insts.CoreCmpEq : core.cmp.Eq Options4 := {
+  partialEqInst := Options4.Insts.CoreCmpPartialEqOptions4
+  assert_fields_are_eq := Options4.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_interface_datagrams::{fictionet_interface_datagrams::Options4}::NONE]
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def Options4.NONE : Options4 :=
+  let a := Array.repeat 40#usize 0#u8
+  { octets := a, len := 0#u8 }
+
+/-- [fictionet_interface_datagrams::{fictionet_interface_datagrams::Options4}::bytes]:
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+def Options4.bytes (self : Options4) : Result (Slice Std.U8) := do
+  let len ← lift (UScalar.cast .Usize self.len)
+  if len <= 40#usize
+  then
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) self.octets
+      { «end» := len }
+  else ok (Array.to_slice self.octets)
+
 end fictionet_interface_datagrams

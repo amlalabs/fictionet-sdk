@@ -6,21 +6,20 @@ public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.stack_Up
 public import FictionetInterfaceDatagrams.Groups.Arrival
+public import FictionetInterfaceDatagrams.Groups.Control
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.Incoming
 public import FictionetInterfaceDatagrams.Groups.Options4
-public import FictionetInterfaceDatagrams.Groups.TransportError
-public import FictionetInterfaceDatagrams.Groups.Up
+public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetEngineTcp.Groups.types_RouteKind
-public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.TcpConnection_free
-public import FictionetEngineTcp.Groups.USER_WORK
 public import FictionetEngineTcp.Groups.USER_RESERVE
-public import FictionetEngineTcp.Groups.TcpConnection_tick_due
-public import FictionetEngineTcp.Groups.rules_TcpConnection_emit_acknowledgment
+public import FictionetEngineTcp.Groups.wire_Reading
+public import FictionetEngineTcp.Groups.wire_decode
 public import FictionetEngineTcp.Groups.TcpConnection_end
+public import FictionetEngineTcp.Groups.rules_TcpConnection_emit_acknowledgment
 public import FictionetEngineTcp.Groups.TcpConnection_begin
 public import FictionetEngineTcp.Groups.TcpConnection_time_wait_event
 @[expose] public section
@@ -71,24 +70,23 @@ def TcpConnection.room_below
   := do
   TcpConnection.output_room memoryMemoryInst self
 
-/-- [fictionet_engine_tcp::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Incoming<fictionet_core::addresses::Address, fictionet_interface_datagrams::Arrival<fictionet_engine_tcp::types::Segment<Clause0_Packet>, fictionet_engine_tcp::types::Route>, fictionet_interface_datagrams::Options4>, fictionet_interface_datagrams::TransportError<Clause0_Packet, fictionet_interface_datagrams::IcmpMessage>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::step]: loop 0:
+/-- [fictionet_engine_tcp::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Incoming<fictionet_core::addresses::Address, fictionet_interface_datagrams::Arrival<Clause0_Packet, fictionet_engine_tcp::types::Route>, fictionet_interface_datagrams::Options4>, fictionet_interface_datagrams::TransportError<Clause0_Packet, fictionet_interface_datagrams::IcmpMessage>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::step]: loop 0:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def
-  TcpConnection.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalSegmentRouteOptions4TransportErrorClause0_PacketIcmpMessage.step_loop
+  TcpConnection.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalClause0_PacketRouteOptions4TransportErrorClause0_PacketIcmpMessage.step_loop
   {M : Type _} {I : Type _} {Clause0_Packet : Type _} {Clause0_Packets :
   Type _} {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent :
   Type _} {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred :
   Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
   Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
   Clause0_Deferred)
-  (fictionet_coreSourceIUpUpIncomingAddressArrivalSegmentRouteOptions4TransportErrorClause0_PacketIcmpMessageInst
+  (fictionet_coreSourceIUpUpIncomingAddressArrivalClause0_PacketRouteOptions4TransportErrorClause0_PacketIcmpMessageInst
   : fictionet_core.Source I (fictionet_core.stack.Up
   (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Incoming
   fictionet_core.addresses.Address (fictionet_interface_datagrams.Arrival
-  (types.Segment Clause0_Packet) types.Route)
-  fictionet_interface_datagrams.Options4)
+  Clause0_Packet types.Route) fictionet_interface_datagrams.Options4)
   (fictionet_interface_datagrams.TransportError Clause0_Packet
   fictionet_interface_datagrams.IcmpMessage))))
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
@@ -101,41 +99,54 @@ def
   if going
   then
     let (o, inputs1) ←
-      fictionet_coreSourceIUpUpIncomingAddressArrivalSegmentRouteOptions4TransportErrorClause0_PacketIcmpMessageInst.next
+      fictionet_coreSourceIUpUpIncomingAddressArrivalClause0_PacketRouteOptions4TransportErrorClause0_PacketIcmpMessageInst.next
         inputs
     match o with
     | none =>
-      TcpConnection.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalSegmentRouteOptions4TransportErrorClause0_PacketIcmpMessage.step_loop
+      TcpConnection.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalClause0_PacketRouteOptions4TransportErrorClause0_PacketIcmpMessage.step_loop
         memoryMemoryInst
-        fictionet_coreSourceIUpUpIncomingAddressArrivalSegmentRouteOptions4TransportErrorClause0_PacketIcmpMessageInst
+        fictionet_coreSourceIUpUpIncomingAddressArrivalClause0_PacketRouteOptions4TransportErrorClause0_PacketIcmpMessageInst
         self inputs1 false did
     | some u =>
-      let self1 ← TcpConnection.below_event memoryMemoryInst self u
-      let going1 ← TcpConnection.room_below memoryMemoryInst self1
-      TcpConnection.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalSegmentRouteOptions4TransportErrorClause0_PacketIcmpMessage.step_loop
-        memoryMemoryInst
-        fictionet_coreSourceIUpUpIncomingAddressArrivalSegmentRouteOptions4TransportErrorClause0_PacketIcmpMessageInst
-        self1 inputs1 going1 true
+      let reading ← wire.reading memoryMemoryInst u
+      let b ←
+        match reading with
+        | wire.Reading.Segment _ => ok false
+        | wire.Reading.Nothing => ok false
+        | wire.Reading.Other => ok false
+        | wire.Reading.Dropped => ok true
+      if b
+      then
+        TcpConnection.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalClause0_PacketRouteOptions4TransportErrorClause0_PacketIcmpMessage.step_loop
+          memoryMemoryInst
+          fictionet_coreSourceIUpUpIncomingAddressArrivalClause0_PacketRouteOptions4TransportErrorClause0_PacketIcmpMessageInst
+          self inputs1 going did
+      else
+        let self1 ← TcpConnection.below_event memoryMemoryInst self u reading
+        let going1 ← TcpConnection.room_below memoryMemoryInst self1
+        TcpConnection.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalClause0_PacketRouteOptions4TransportErrorClause0_PacketIcmpMessage.step_loop
+          memoryMemoryInst
+          fictionet_coreSourceIUpUpIncomingAddressArrivalClause0_PacketRouteOptions4TransportErrorClause0_PacketIcmpMessageInst
+          self1 inputs1 going1 true
   else ok (self, inputs, did)
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Incoming<fictionet_core::addresses::Address, fictionet_interface_datagrams::Arrival<fictionet_engine_tcp::types::Segment<Clause0_Packet>, fictionet_engine_tcp::types::Route>, fictionet_interface_datagrams::Options4>, fictionet_interface_datagrams::TransportError<Clause0_Packet, fictionet_interface_datagrams::IcmpMessage>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::step]:
+/-- [fictionet_engine_tcp::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Incoming<fictionet_core::addresses::Address, fictionet_interface_datagrams::Arrival<Clause0_Packet, fictionet_engine_tcp::types::Route>, fictionet_interface_datagrams::Options4>, fictionet_interface_datagrams::TransportError<Clause0_Packet, fictionet_interface_datagrams::IcmpMessage>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::step]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 def
-  TcpConnection.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalSegmentRouteOptions4TransportErrorClause0_PacketIcmpMessage.step
+  TcpConnection.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalClause0_PacketRouteOptions4TransportErrorClause0_PacketIcmpMessage.step
   {M : Type _} {I : Type _} {Clause0_Packet : Type _} {Clause0_Packets :
   Type _} {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent :
   Type _} {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred :
   Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
   Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
   Clause0_Deferred)
-  (fictionet_coreSourceIUpUpIncomingAddressArrivalSegmentRouteOptions4TransportErrorClause0_PacketIcmpMessageInst
+  (fictionet_coreSourceIUpUpIncomingAddressArrivalClause0_PacketRouteOptions4TransportErrorClause0_PacketIcmpMessageInst
   : fictionet_core.Source I (fictionet_core.stack.Up
   (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Incoming
   fictionet_core.addresses.Address (fictionet_interface_datagrams.Arrival
-  (types.Segment Clause0_Packet) types.Route)
-  fictionet_interface_datagrams.Options4)
+  Clause0_Packet types.Route) fictionet_interface_datagrams.Options4)
   (fictionet_interface_datagrams.TransportError Clause0_Packet
   fictionet_interface_datagrams.IcmpMessage))))
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
@@ -149,16 +160,12 @@ def
   let (start, self1) ← TcpConnection.begin memoryMemoryInst self now
   let (did, self2) ← TcpConnection.time memoryMemoryInst self1
   let (self3, inputs1, did1) ←
-    TcpConnection.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalSegmentRouteOptions4TransportErrorClause0_PacketIcmpMessage.step_loop
+    TcpConnection.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalClause0_PacketRouteOptions4TransportErrorClause0_PacketIcmpMessage.step_loop
       memoryMemoryInst
-      fictionet_coreSourceIUpUpIncomingAddressArrivalSegmentRouteOptions4TransportErrorClause0_PacketIcmpMessageInst
+      fictionet_coreSourceIUpUpIncomingAddressArrivalClause0_PacketRouteOptions4TransportErrorClause0_PacketIcmpMessageInst
       self2 inputs going did
-  let (worked, self4) ← TcpConnection.finish_step memoryMemoryInst self3 did1
-  let self5 ← TcpConnection.end memoryMemoryInst self4 start
-  if worked
-  then ok (some now, self5, inputs1)
-  else
-    let o ← TcpConnection.wake_at memoryMemoryInst self5
-    ok (o, self5, inputs1)
+  let (o, self4) ←
+    TcpConnection.step_end memoryMemoryInst self3 start did1 now
+  ok (o, self4, inputs1)
 
 end fictionet_engine_tcp

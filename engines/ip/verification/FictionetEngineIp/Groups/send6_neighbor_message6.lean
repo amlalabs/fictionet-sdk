@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IpSend
-public import FictionetInterfaceDatagrams.Groups.Options4
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
@@ -66,7 +66,7 @@ def send6.Ip.fragmentable6
   Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
   Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)
   (r : fictionet_interface_datagrams.IpSend Clause0_Packet
-  fictionet_interface_datagrams.Options4) (source : Std.U128)
+  fictionet_interface_datagrams.Leading) (source : Std.U128)
   (destination : Std.U128) :
   Result Bool
   := do
@@ -164,7 +164,7 @@ def send6.Ip.send6
   Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
   Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)
   (r : fictionet_interface_datagrams.IpSend Clause0_Packet
-  fictionet_interface_datagrams.Options4) (source : Std.U128)
+  fictionet_interface_datagrams.Leading) (source : Std.U128)
   (destination : Std.U128) :
   Result ((core.result.Result Unit fictionet_interface_datagrams.SendRefusal)
     × (engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down

@@ -1,5 +1,6 @@
 //! The stack a socket set's sockets run on: Fictionet's transports, TCP's
-//! host (`fictionet_engine_tcp::host::Tcp`, its codec stacked under it) and
+//! host (`fictionet_engine_tcp::host::Tcp`, which reads and writes its
+//! segments' octets in place) and
 //! UDP (`fictionet_engine_udp::Udp`), routed by core's demux
 //! (`fictionet_core::Demux`), and the socket layer
 //! (`fictionet_engine_sockets::Sockets`) above both. The interface's IP
@@ -10,7 +11,7 @@
 //! machine reads it in place until that machine takes it, as the socket
 //! layer's own tests join it over TCP. The one change on the way is of a
 //! record's shape: IP hands a transport its packet with the ranges of the
-//! datagram's parts (`Delivery`), and TCP's codec and UDP take the parts
+//! datagram's parts (`Delivery`), and TCP and UDP take the parts
 //! as packets (`Incoming`, `Received`), so a route cuts the packet into
 //! them, which copies no octet ([`Buf::part`]).
 
@@ -46,12 +47,10 @@ type Delivery = fictionet_engine_ip::Datagram<IpMemory>;
 pub type TcpMemory<'a> = fictionet_heap::tcp::Heap<Packets, SocketBuffer<'a>>;
 /// TCP's host.
 pub type TcpHost<'a> = Tcp<TcpView, TcpMemory<'a>>;
-/// TCP as one part: its codec stacked under its host.
-type TcpPart<'a> = fictionet_engine_tcp::codec::Connection<TcpMemory<'a>, TcpHost<'a>>;
-/// What TCP's codec takes from IP.
-type TcpUp<'a> = fictionet_engine_tcp::codec::IpUp<TcpMemory<'a>>;
-/// What TCP's codec asks of IP.
-type TcpRequest<'a> = fictionet_engine_tcp::codec::IpRequest<TcpMemory<'a>>;
+/// What TCP takes from IP.
+type TcpUp<'a> = fictionet_engine_tcp::IpUp<TcpMemory<'a>>;
+/// What TCP asks of IP.
+type TcpRequest<'a> = fictionet_engine_tcp::IpRequest<TcpMemory<'a>>;
 
 /// UDP's memory: on the heap, over the thread's buffers.
 pub type UdpMemory = fictionet_heap::udp::Heap<UdpView, (), Buf, Packets>;
@@ -255,11 +254,11 @@ const fn other_up<D, E>(item: &IpUp) -> Option<datagrams::Up<D, E>> {
     }
 }
 
-/// A datagram IP hands TCP, as TCP's codec takes it: its octets cut from
+/// A datagram IP hands TCP, as TCP takes it: its octets cut from
 /// the packet, with IP's verdicts on its addresses (RFC 9293 3.9.2.3: a
 /// broadcast or multicast destination, an invalid source) and the CE
 /// codepoint of its header (RFC 3168 5).
-fn tcp_arrival<'a>(d: Delivery) -> fictionet_engine_tcp::codec::Incoming<TcpMemory<'a>> {
+fn tcp_arrival<'a>(d: Delivery) -> fictionet_engine_tcp::Incoming<TcpMemory<'a>> {
     let r = d.received;
     let datagram = r.datagram;
     let broadcast = !matches!(r.facts.link, LinkCast::Unicast)
@@ -291,7 +290,7 @@ fn tcp_arrival<'a>(d: Delivery) -> fictionet_engine_tcp::codec::Incoming<TcpMemo
     }
 }
 
-/// What IP hands up, as TCP's codec takes it.
+/// What IP hands up, as TCP takes it.
 fn tcp_up<'a>(item: IpUp) -> Option<TcpUp<'a>> {
     match item {
         datagrams::Up::Upward(datagrams::Upward::Transport { protocol, d }) => {
@@ -422,18 +421,88 @@ impl<T, U, S: Source<Up<T>>, F: FnMut(T) -> Option<U>> Source<Up<U>> for Shaped<
 
 // ---- The routes.
 
-/// TCP's route: TCP's part, taking IP's records in the codec's shape.
-pub struct TcpRoute<'a>(TcpPart<'a>);
+/// TCP's route: TCP's host, taking IP's records in TCP's shape (the
+/// segment's octets cut from the packet).
+pub struct TcpRoute<'a>(TcpHost<'a>);
 
 impl<'a> TcpRoute<'a> {
     /// TCP's host.
     pub const fn host(&self) -> &TcpHost<'a> {
-        self.0.upper()
+        &self.0
     }
 
     /// TCP's host, to change.
     pub const fn host_mut(&mut self) -> &mut TcpHost<'a> {
-        self.0.upper_mut()
+        &mut self.0
+    }
+}
+
+/// A SEND of TCP's, as IP takes it: the segment's octets, after its IP
+/// options (`Leading`). RCV.BUFF and RCV.USER stay with TCP.
+fn tcp_send(
+    send: fictionet_engine_tcp::IpSend<TcpMemory<'_>>,
+) -> datagrams::IpSend<Buf, datagrams::Leading> {
+    datagrams::IpSend {
+        source: send.source,
+        destination: send.destination,
+        protocol: send.protocol,
+        tos: send.tos,
+        hop_limit: send.hop_limit,
+        dont_fragment: send.dont_fragment,
+        options: send.options,
+        payload: send.payload.segment,
+        receiver_limit: send.receiver_limit,
+        initializing: send.initializing,
+    }
+}
+
+/// What TCP asks of IP, as IP takes it; TCP hands back no datagram for a
+/// Port Unreachable.
+fn tcp_request(item: TcpRequest<'_>) -> Option<IpRequest> {
+    match item {
+        datagrams::Request::Send(send) => Some(datagrams::Request::Send(tcp_send(send))),
+        datagrams::Request::Probe { send, mtu } => Some(datagrams::Request::Probe {
+            send: tcp_send(send),
+            mtu,
+        }),
+        datagrams::Request::PortUnreachable(_) => None,
+        datagrams::Request::ProbeSucceeded {
+            source,
+            destination,
+            tos,
+            mtu,
+        } => Some(datagrams::Request::ProbeSucceeded {
+            source,
+            destination,
+            tos,
+            mtu,
+        }),
+        datagrams::Request::Query(query) => Some(datagrams::Request::Query(query)),
+        datagrams::Request::SetTtl(ttl) => Some(datagrams::Request::SetTtl(ttl)),
+        datagrams::Request::SetHopLimit(limit) => Some(datagrams::Request::SetHopLimit(limit)),
+        datagrams::Request::Redirect {
+            sender,
+            destination,
+            tos,
+            gateway,
+        } => Some(datagrams::Request::Redirect {
+            sender,
+            destination,
+            tos,
+            gateway,
+        }),
+        datagrams::Request::Install {
+            address,
+            anycast,
+            preferred_lifetime,
+            valid_lifetime,
+        } => Some(datagrams::Request::Install {
+            address,
+            anycast,
+            preferred_lifetime,
+            valid_lifetime,
+        }),
+        datagrams::Request::Withdraw(address) => Some(datagrams::Request::Withdraw(address)),
     }
 }
 
@@ -457,8 +526,7 @@ impl Source<Down<IpRequest>> for TcpRoute<'_> {
     fn next(&mut self) -> Option<Down<IpRequest>> {
         loop {
             let Down(item) = Source::<Down<TcpRequest<'_>>>::next(&mut self.0)?;
-            // TCP hands back no datagram for a Port Unreachable.
-            if let Some(request) = request_of(item, |_| None) {
+            if let Some(request) = tcp_request(item) {
                 return Some(Down(request));
             }
         }
@@ -997,8 +1065,7 @@ impl<'a> Net<'a> {
     }
 }
 
-/// TCP's route: its host on the heap, `records` records, with the codec
-/// under it.
+/// TCP's route: its host on the heap, `records` records.
 fn tcp_route<'a>(records: usize, entropy: &mut Stream) -> TcpRoute<'a> {
     let config = HostConfig {
         ephemeral_low: 49152,
@@ -1029,8 +1096,7 @@ fn tcp_route<'a>(records: usize, entropy: &mut Stream) -> TcpRoute<'a> {
     );
     let tcp = Tcp::new(config, TcpView(Addresses::NONE), settings, memory, entropy)
         .expect("the TCP settings are valid");
-    let codec = fictionet_engine_tcp::codec::Codec::new(Packets);
-    TcpRoute(fictionet_core::Stack::new(codec, tcp))
+    TcpRoute(tcp)
 }
 
 /// UDP's route: UDP on the heap, a row for each of `records` ports.

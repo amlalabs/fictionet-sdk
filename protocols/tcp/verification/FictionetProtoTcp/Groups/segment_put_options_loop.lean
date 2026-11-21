@@ -32,9 +32,9 @@ namespace fictionet_proto_tcp
     Source: 'protocols/tcp/src/segment.rs' -/
 @[rust_loop]
 def segment.put_options_loop
-  (bytes : Array Std.U8 60#usize) (a : Array segment.SackBlock 4#usize)
+  (bytes : Slice Std.U8) (a : Array segment.SackBlock 4#usize)
   («at» : Std.Usize) (count : Std.Usize) (block : Std.Usize) :
-  Result (Std.Usize × (Array Std.U8 60#usize))
+  Result (Std.Usize × (Slice Std.U8))
   := do
   if block < count
   then
@@ -51,17 +51,17 @@ partial_fixpoint
 /-- [fictionet_proto_tcp::segment::put_options]:
     Source: 'protocols/tcp/src/segment.rs' -/
 def segment.put_options
-  (bytes : Array Std.U8 60#usize) (options : segment.Summary) :
-  Result (Std.Usize × (Array Std.U8 60#usize))
+  (bytes : Slice Std.U8) (options : segment.Summary) :
+  Result (Std.Usize × (Slice Std.U8))
   := do
   let (bytes1, «at») ←
     match options.mss with
     | none => ok (bytes, segment.FIXED_LEN)
     | some mss =>
       do
-      let bytes2 ← Array.update bytes segment.FIXED_LEN segment.MSS
+      let bytes2 ← Slice.update bytes segment.FIXED_LEN segment.MSS
       let i ← segment.FIXED_LEN + 1#usize
-      let bytes3 ← Array.update bytes2 i 4#u8
+      let bytes3 ← Slice.update bytes2 i 4#u8
       let i1 ← segment.FIXED_LEN + 2#usize
       let bytes4 ← segment.put16 bytes3 i1 mss
       let at1 ← segment.FIXED_LEN + 4#usize
@@ -71,21 +71,21 @@ def segment.put_options
     | none => ok (bytes1, «at»)
     | some shift =>
       do
-      let bytes3 ← Array.update bytes1 «at» segment.WINDOW_SCALE
+      let bytes3 ← Slice.update bytes1 «at» segment.WINDOW_SCALE
       let i ← «at» + 1#usize
-      let bytes4 ← Array.update bytes3 i 3#u8
+      let bytes4 ← Slice.update bytes3 i 3#u8
       let i1 ← «at» + 2#usize
-      let a ← Array.update bytes4 i1 shift
+      let s ← Slice.update bytes4 i1 shift
       let at2 ← «at» + 3#usize
-      ok (a, at2)
+      ok (s, at2)
   let (bytes3, at2) ←
     match options.timestamps with
     | none => ok (bytes2, at1)
     | some stamps =>
       do
-      let bytes4 ← Array.update bytes2 at1 segment.TIMESTAMPS
+      let bytes4 ← Slice.update bytes2 at1 segment.TIMESTAMPS
       let i ← at1 + 1#usize
-      let bytes5 ← Array.update bytes4 i 10#u8
+      let bytes5 ← Slice.update bytes4 i 10#u8
       let i1 ← at1 + 2#usize
       let bytes6 ← segment.put32 bytes5 i1 stamps.value
       let i2 ← at1 + 6#usize
@@ -100,23 +100,23 @@ def segment.put_options
     if b
     then
       do
-      let bytes5 ← Array.update bytes3 at2 segment.SACK_PERMITTED
+      let bytes5 ← Slice.update bytes3 at2 segment.SACK_PERMITTED
       let i ← at2 + 1#usize
-      let a ← Array.update bytes5 i 2#u8
+      let s ← Slice.update bytes5 i 2#u8
       let at4 ← at2 + 2#usize
-      ok (a, at4)
+      ok (s, at4)
     else ok (bytes3, at2)
   if options.sack_len > 0#u8
   then
     let count ← lift (UScalar.cast .Usize options.sack_len)
-    let bytes5 ← Array.update bytes4 at3 segment.SACK
+    let bytes5 ← Slice.update bytes4 at3 segment.SACK
     let i ← 8#usize * count
     let i1 ← 2#usize + i
     let i2 ← at3 + 1#usize
     let i3 ← lift (UScalar.cast .U8 i1)
-    let a ← Array.update bytes5 i2 i3
+    let s ← Slice.update bytes5 i2 i3
     let at4 ← at3 + 2#usize
-    segment.put_options_loop a options.sack at4 count 0#usize
+    segment.put_options_loop s options.sack at4 count 0#usize
   else ok (at3, bytes4)
 
 end fictionet_proto_tcp

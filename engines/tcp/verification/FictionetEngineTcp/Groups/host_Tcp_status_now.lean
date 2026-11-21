@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetInterfaceStreams.Groups.Event
-public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.types_Status
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.TcpConnection_state

@@ -2,12 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
-public import FictionetProtoTcp.Groups.segment_Permitted
-public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.codec_options_of_loop
-public import FictionetEngineTcp.Groups.types_Mptcp_empty
-public import FictionetEngineTcp.Groups.types_Payload_one
-public import FictionetEngineTcp.Groups.types_Payload_empty
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -43,41 +37,5 @@ def types.piece_of
                  else ok 0#usize
   fictionet_core.piece.Piece.truncate coreconvertAsRefBSliceU8Inst range1
     length
-
-/-- [fictionet_engine_tcp::codec::segment_of]:
-    Source: 'engines/tcp/src/codec.rs'
-    Visibility: public -/
-def codec.segment_of
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (bytes : B) (decoded : fictionet_proto_tcp.segment.Decoded) :
-  Result (types.Segment B)
-  := do
-  let i ← lift (UScalar.cast .Usize decoded.fields.data_offset)
-  let header_len ← 4#usize * i
-  let s ← coreconvertAsRefBSliceU8Inst.as_ref bytes
-  let length := Slice.len s
-  let payload ←
-    if header_len < length
-    then
-      do
-      let p ←
-        types.piece_of coreconvertAsRefBSliceU8Inst bytes header_len length
-      types.Payload.one coreconvertAsRefBSliceU8Inst p
-    else types.Payload.empty coreconvertAsRefBSliceU8Inst
-  let o ← codec.options_of decoded.options
-  let m ← types.Mptcp.empty
-  ok
-    {
-      source_port := decoded.fields.source_port,
-      destination_port := decoded.fields.destination_port,
-      seq := decoded.fields.sequence,
-      ack := decoded.fields.acknowledgment,
-      flags := decoded.fields.flags,
-      window := decoded.fields.window,
-      urgent := decoded.fields.urgent,
-      options := o,
-      mptcp := m,
-      payload
-    }
 
 end fictionet_engine_tcp

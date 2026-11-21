@@ -2,18 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetCore.Groups.stack_Down
-public import FictionetCore.Groups.stack_Up
-public import FictionetInterfaceDatagrams.Groups.Arrival
-public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-public import FictionetInterfaceDatagrams.Groups.Incoming
-public import FictionetInterfaceDatagrams.Groups.Options4
-public import FictionetInterfaceDatagrams.Groups.Request
-public import FictionetInterfaceDatagrams.Groups.TransportError
-public import FictionetInterfaceDatagrams.Groups.Up
-public import FictionetEngineTcp.Groups.types_RouteKind
-public import FictionetEngineTcp.Groups.types_Mptcp
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetInterfaceDatagrams.Groups.Query
+public import FictionetEngineTcp.Groups.send_Text
 public import FictionetEngineTcp.Groups.types_Timestamps
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -50,39 +40,41 @@ structure types.Options where
   sack : Array types.SackBlock 4#usize
   sack_len : Std.U8
 
-/-- [fictionet_engine_tcp::types::Segment]
-    Source: 'engines/tcp/src/types.rs'
+/-- [fictionet_engine_tcp::rules::Header]
+    Source: 'engines/tcp/src/rules.rs'
     Visibility: public -/
-structure types.Segment (B : Type _) where
-  source_port : Std.U16
-  destination_port : Std.U16
+structure rules.Header where
   seq : Std.U32
   ack : Std.U32
   flags : Std.U8
   window : Std.U16
   urgent : Std.U16
   options : types.Options
-  mptcp : types.Mptcp
-  payload : types.Payload B
 
-/-- [fictionet_engine_tcp::codec::Codec]
-    Source: 'engines/tcp/src/codec.rs'
+/-- [fictionet_engine_tcp::send::Owing]
+    Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
-structure codec.Codec (M : Type _) (Clause0_Packet : Type _) (Clause0_Packets :
-  Type _) (Clause0_Buffer : Type _) (Clause0_Bitmap : Type _) (Clause0_Sent :
-  Type _) (Clause0_Ip : Type _) (Clause0_User : Type _) (Clause0_Deferred :
-  Type _) where
-  packets : Clause0_Packets
-  up : Option (fictionet_core.stack.Up (fictionet_interface_datagrams.Up
-    (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-    (fictionet_interface_datagrams.Arrival (types.Segment Clause0_Packet)
-    types.Route) fictionet_interface_datagrams.Options4)
-    (fictionet_interface_datagrams.TransportError Clause0_Packet
-    fictionet_interface_datagrams.IcmpMessage)))
-  down : Option (fictionet_core.stack.Down
-    (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-    (fictionet_interface_datagrams.Arrival Clause0_Packet types.Route)
-    fictionet_interface_datagrams.Options4) Clause0_Packet))
+structure send.Owing (P : Type _) where
+  header : rules.Header
+  text : send.Text P
+  source : fictionet_core.addresses.Address
+  destination : fictionet_core.addresses.Address
+  source_port : Std.U16
+  destination_port : Std.U16
+  tos : Std.U8
+  ttl : Std.U8
+  receiver_limit : Std.U32
+  rcv_buff : Std.U32
+  rcv_user : Std.U32
+
+/-- [fictionet_engine_tcp::send::Owed]
+    Source: 'engines/tcp/src/send.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive send.Owed (P : Type _) where
+| Segment : send.Owing P → send.Owed P
+| Query :
+  fictionet_interface_datagrams.Query fictionet_core.addresses.Address →
+  send.Owed P
 
 end fictionet_engine_tcp

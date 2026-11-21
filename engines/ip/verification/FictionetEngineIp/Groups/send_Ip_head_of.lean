@@ -3,9 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Address_is_v6
 public import FictionetInterfaceDatagrams.Groups.IpSend
-public import FictionetInterfaceDatagrams.Groups.Options4
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
+public import FictionetEngineIp.Groups.engine_options_of
+public import FictionetEngineIp.Groups.engine_options4_of
 public import FictionetEngineIp.Groups.send_Ext6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -39,16 +41,24 @@ def send.Ip.head_of
   Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
   Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)
   (r : fictionet_interface_datagrams.IpSend Clause0_Packet
-  fictionet_interface_datagrams.Options4) (id : Std.U16) :
+  fictionet_interface_datagrams.Leading) (id : Std.U16) :
   Result send.Head
   := do
   let ipv6 ← fictionet_core.endpoints.Address.is_v6 r.destination
-  let i ←
+  let (o, i) ←
     match r.hop_limit with
-    | none => if ipv6
-              then ok self.hop_limit
-              else ok self.ttl
-    | some v => ok v
+    | none =>
+      do
+      let i1 ← if ipv6
+                 then ok self.hop_limit
+                 else ok self.ttl
+      ok (none, i1)
+    | some v => ok (r.hop_limit, v)
+  let s ←
+    engine.options_of
+      engineMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+      { r with hop_limit := o }
+  let o1 ← engine.options4_of s
   ok
     {
       source := r.source,
@@ -58,7 +68,7 @@ def send.Ip.head_of
       hop_limit := i,
       dont_fragment := (ipv6 || r.dont_fragment),
       id,
-      options := r.options,
+      options := o1,
       ext6 := send.Ext6.None
     }
 

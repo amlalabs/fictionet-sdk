@@ -2,32 +2,14 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
+public import FictionetCore.Groups.piece_Piece_impl_start
+public import FictionetCore.Groups.piece_Piece_into_buffer
 public import FictionetCore.Groups.pool_Packet
-public import FictionetCore.Groups.queue_Ring
-public import FictionetCore.Groups.queue_Ring_at
-public import FictionetCore.Groups.queue_Ring_impl_len
-public import FictionetInterfaceStreams.Groups.Event
-public import FictionetEngineTcp.Groups.types_Payload
-public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.types_Socket
-public import FictionetEngineTcp.Groups.types_CallError
-public import FictionetEngineTcp.Groups.types_IcmpError
-public import FictionetEngineTcp.Groups.send_Text
-public import FictionetEngineTcp.Groups.rules_Header
-public import FictionetEngineTcp.Groups.rules_Raw
-public import FictionetEngineTcp.Groups.types_Payload_one
-public import FictionetEngineTcp.Groups.types_Payload_empty
-public import FictionetEngineTcp.Groups.types_piece_of
 public import FictionetEngineTcp.Groups.control_min64
-public import FictionetEngineTcp.Groups.control_Choice
-public import FictionetEngineTcp.Groups.types_Threshold
-public import FictionetEngineTcp.Groups.send_Scoreboard
-public import FictionetEngineTcp.Groups.send_SentRing
+public import FictionetEngineTcp.Groups.send_Text
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.send_SendBuffer
-public import FictionetEngineTcp.Groups.rules_Effect
-public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.types_piece_of
 public import FictionetEngineTcp.Groups.send_ring_index
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -82,97 +64,6 @@ def send.copy_out
     let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
     ok (index_mut_back1 s5)
   else ok (index_mut_back s2)
-
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SendBuffer<R>}::span]:
-    Source: 'engines/tcp/src/send.rs'
-    Visibility: public -/
-def send.SendBuffer.span
-  {R : Type _} {K : Type _} {Clause2_Packet : Type _}
-  (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K
-  Clause2_Packet) (self : send.SendBuffer R) (position : Std.U64)
-  (count : Std.U64) (packets : K) :
-  Result ((Option (types.Payload Clause2_Packet)) × K)
-  := do
-  if count = 0#u64
-  then
-    let p ←
-      types.Payload.empty
-        fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst
-    ok (some p, packets)
-  else
-    let i ← lift (UScalar.cast .U64 self.len)
-    if (position < self.base) || (count > i)
-    then
-      let p ←
-        types.Payload.empty
-          fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst
-      ok (some p, packets)
-    else
-      let i1 ← position - self.base
-      let i2 ← lift (UScalar.cast .U64 self.len)
-      let i3 ← i2 - count
-      if i1 > i3
-      then
-        let p ←
-          types.Payload.empty
-            fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst
-        ok (some p, packets)
-      else
-        match self.bytes with
-        | none =>
-          let p ←
-            types.Payload.empty
-              fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst
-          ok (some p, packets)
-        | some buffer =>
-          let i4 ← lift (UScalar.cast .Usize i1)
-          let start ← send.ring_index self.head i4 self.size
-          let i5 ← lift (UScalar.cast .Usize count)
-          let (o, packets1) ← fictionet_corepoolPacketsInst.take packets i5
-          match o with
-          | none => ok (none, packets1)
-          | some packet =>
-            let (s, as_mut_back) ←
-              fictionet_corepoolPacketsInst.PacketInst.coreconvertAsMutSelfSliceU8Inst.as_mut
-                packet
-            let s1 ← coreconvertAsRefRSliceU8Inst.as_ref buffer
-            let s2 ← send.copy_out s s1 start self.size
-            let packet1 := as_mut_back s2
-            let p ←
-              fictionet_core.piece.Piece.new
-                fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst
-                packet1
-            let p1 ←
-              types.Payload.one
-                fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst
-                p
-            ok (some p1, packets1)
-
-/-- [fictionet_engine_tcp::send::own]:
-    Source: 'engines/tcp/src/send.rs'
-    Visibility: public -/
-def send.own
-  {K : Type _} {R : Type _} {Clause0_Packet : Type _}
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K
-  Clause0_Packet) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice
-  Std.U8)) (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (buffer : send.SendBuffer R) (packets : K)
-  (payload : types.Payload Clause0_Packet) :
-  Result (Bool × K × (types.Payload Clause0_Packet))
-  := do
-  match payload with
-  | types.Payload.Empty => ok (true, packets, types.Payload.Empty)
-  | types.Payload.Range _ => ok (true, packets, payload)
-  | types.Payload.Sent start len =>
-    let (o, packets1) ←
-      send.SendBuffer.span coreconvertAsRefRSliceU8Inst
-        coreconvertAsMutRSliceU8Inst fictionet_corepoolPacketsInst buffer start
-        len packets
-    match o with
-    | none => ok (false, packets1, payload)
-    | some owned => ok (true, packets1, owned)
 
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SendBuffer<R>}::fill]:
     Source: 'engines/tcp/src/send.rs'
@@ -240,253 +131,59 @@ def rules.written
   types.piece_of fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
     packet1 room «end»
 
-/-- [fictionet_engine_tcp::rules::write_text]:
-    Source: 'engines/tcp/src/rules.rs' -/
-def rules.write_text
-  {P : Type _} {R : Type _} (fictionet_corepoolPacketInst :
-  fictionet_core.pool.Packet P) (coreconvertAsRefRSliceU8Inst :
-  core.convert.AsRef R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst :
-  core.convert.AsMut R (Slice Std.U8)) (buffer : send.SendBuffer R)
-  (text : send.Text P) :
-  Result (send.Text P)
-  := do
-  let (taken, _) := core.mem.replace text send.Text.Empty
-  match taken with
-  | send.Text.Empty => ok send.Text.Empty
-  | send.Text.Sent start len room packet =>
-    let p ←
-      rules.written fictionet_corepoolPacketInst coreconvertAsRefRSliceU8Inst
-        coreconvertAsMutRSliceU8Inst buffer start len room packet
-    ok (send.Text.Owned p)
-  | send.Text.Owned _ => ok taken
-
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::own_sent]: loop 0:
-    Source: 'engines/tcp/src/rules.rs' -/
-@[rust_loop]
-def rules.TcpConnection.own_sent_loop0
+/-- [fictionet_engine_tcp::wire::placed]:
+    Source: 'engines/tcp/src/wire.rs' -/
+def wire.placed
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
   {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
   (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
   Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
-  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (i : Std.Usize) :
-  Result (control.Tcb × Std.U64 × (send.SentRing Clause0_Sent) ×
-    (send.SendBuffer Clause0_Buffer) × (receive.Window Clause0_Buffer
-    Clause0_Bitmap) × (send.Scoreboard Clause0_Bitmap) ×
-    (fictionet_core.queue.Ring (send.Owed Clause0_Packet) Clause0_Ip) ×
-    (fictionet_core.queue.Ring (fictionet_interface_streams.Event Unit
-    types.SocketPair Clause0_Buffer types.Status types.Report types.CallError)
-    Clause0_User) × (Array (Option (rules.Effect Clause0_Packet)) 25#usize) ×
-    Std.Usize × Clause0_Deferred × Std.Usize × Std.Usize × (Option
-    (types.Segment Clause0_Packet)) × Hold × (Option control.Saved) ×
-    Clause0_Packets × control.Choice × Std.Usize × Std.Usize × Bool ×
-    (Option Std.U64) × Bool × Bool)
-  := do
-  let i1 ←
-    fictionet_core.queue.Ring.impl.len
-      memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionOwedInst
-      memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionOwedInst self.ip
-  if i < i1
-  then
-    let (o, get_mut_back) ←
-      fictionet_core.queue.Ring.get_mut
-        memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionOwedInst
-        memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionOwedInst self.ip i
-    let r ←
-      match o with
-      | none => ok (get_mut_back none)
-      | some o1 =>
-        match o1 with
-        | send.Owed.Segment owing =>
-          do
-          let t ←
-            rules.write_text memoryMemoryInst.fictionet_corepoolPacketInst
-              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-              self.send_buffer owing.text
-          ok (get_mut_back (some (send.Owed.Segment { owing with text := t })))
-        | send.Owed.Query _ => ok (get_mut_back o)
-    let i2 ← i + 1#usize
-    rules.TcpConnection.own_sent_loop0 memoryMemoryInst { self with ip := r }
-      i2
-  else
-    ok (self.tcb, self.unsent, self.sent, self.send_buffer, self.window,
-      self.peer, self.ip, self.user, self.fx, self.fx_len, self.deferred,
-      self.deferred_len, self.releasing, self.retained_syn, self.holding,
-      self.previous_time_wait, self.packets, self.choice, self.ip_work_limit,
-      self.ip_room_limit, self.owed, self.tick_at, self.logged, self.told)
-partial_fixpoint
-
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::own_sent]: loop 1:
-    Source: 'engines/tcp/src/rules.rs' -/
-@[rust_loop]
-def rules.TcpConnection.own_sent_loop1
-  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred) (sb : send.SendBuffer Clause0_Buffer)
-  (t : Clause0_Deferred) (i : Std.Usize) (t1 : Clause0_Packets) (k : Std.Usize)
-  :
-  Result (Clause0_Deferred × Clause0_Packets)
-  := do
-  if k < i
-  then
-    let (s, as_mut_back) ←
-      memoryMemoryInst.coreconvertAsMutSelf_DeferredSliceOptionRawInst.as_mut t
-    let (o, index_mut_back) ← Slice.index_mut_usize s k
-    let (t2, kept, o1) ←
-      match o with
-      | none => ok (t1, true, none)
-      | some p =>
-        do
-        let (kept1, t3, p1) ←
-          send.own memoryMemoryInst.fictionet_corepoolPacketsInst
-            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst sb t1
-            p.payload
-        ok (t3, kept1, some { p with payload := p1 })
-    let t3 ←
-      if kept
-      then let s1 := index_mut_back o1
-           ok (as_mut_back s1)
-      else
-        do
-        let s1 := index_mut_back o1
-        let t4 := as_mut_back s1
-        let (s2, as_mut_back1) ←
-          memoryMemoryInst.coreconvertAsMutSelf_DeferredSliceOptionRawInst.as_mut
-            t4
-        let (o2, index_mut_back1) ← Slice.index_mut_usize s2 k
-        let (_, o3) := core.option.Option.take o2
-        let s3 := index_mut_back1 o3
-        ok (as_mut_back1 s3)
-    let k1 ← k + 1#usize
-    rules.TcpConnection.own_sent_loop1 memoryMemoryInst sb t3 i t2 k1
-  else ok (t, t1)
-partial_fixpoint
-
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::own_sent]: loop 2:
-    Source: 'engines/tcp/src/rules.rs' -/
-@[rust_loop]
-def rules.TcpConnection.own_sent_loop2
-  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred) (sb : send.SendBuffer Clause0_Buffer)
-  (a : Array (Option (rules.Effect Clause0_Packet)) 25#usize) (i : Std.Usize)
-  (t : Clause0_Packets) (j : Std.Usize) :
-  Result ((Array (Option (rules.Effect Clause0_Packet)) 25#usize) ×
+  Clause0_Deferred) (buffer : send.SendBuffer Clause0_Buffer)
+  (packets : Clause0_Packets) (text : send.Text Clause0_Packet)
+  (header_len : Std.Usize) :
+  Result ((Option (Clause0_Packet × Std.Usize × Std.Usize)) ×
     Clause0_Packets)
   := do
-  if j < i
-  then
-    let (o, index_mut_back) ← Array.index_mut_usize a j
-    let (t1, kept, o1) ←
-      match o with
-      | none => ok (t, true, none)
-      | some e =>
-        do
-        let (t2, b, e1) ←
-          match e with
-          | rules.Effect.Segment p =>
-            do
-            let (kept1, t3, p1) ←
-              send.own memoryMemoryInst.fictionet_corepoolPacketsInst
-                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst sb t
-                p.payload
-            ok (t3, kept1, rules.Effect.Segment { p with payload := p1 })
-          | rules.Effect.NegativeAdvice =>
-            ok (t, true, rules.Effect.NegativeAdvice)
-        ok (t2, b, some e1)
-    let a1 ←
-      if kept
-      then ok (index_mut_back o1)
-      else
-        do
-        let a2 := index_mut_back o1
-        let (o2, index_mut_back1) ← Array.index_mut_usize a2 j
-        let (_, o3) := core.option.Option.take o2
-        ok (index_mut_back1 o3)
-    let j1 ← j + 1#usize
-    rules.TcpConnection.own_sent_loop2 memoryMemoryInst sb a1 i t1 j1
-  else ok (a, t)
-partial_fixpoint
-
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::own_sent]:
-    Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.own_sent
-  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
-  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
-  Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  := do
-  let (t, i, sr, sb, w, s, r, r1, a, i1, t1, i2, i3, o, h, o1, t2, c, i4, i5,
-    b, o2, b1, b2) ←
-    rules.TcpConnection.own_sent_loop0 memoryMemoryInst self 0#usize
-  let (t3, t4) ←
-    rules.TcpConnection.own_sent_loop1 memoryMemoryInst sb t1 i2 t2 0#usize
-  let (a1, t5) ←
-    rules.TcpConnection.own_sent_loop2 memoryMemoryInst sb a i1 t4 0#usize
-  ok
-    {
-      tcb := t,
-      unsent := i,
-      sent := sr,
-      send_buffer := sb,
-      window := w,
-      peer := s,
-      ip := r,
-      user := r1,
-      fx := a1,
-      fx_len := i1,
-      deferred := t3,
-      deferred_len := i2,
-      releasing := i3,
-      retained_syn := o,
-      holding := h,
-      previous_time_wait := o1,
-      pinned := none,
-      packets := t5,
-      choice := c,
-      ip_work_limit := i4,
-      ip_room_limit := i5,
-      owed := b,
-      tick_at := o2,
-      logged := b1,
-      told := b2
-    }
-
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::own_pinned]:
-    Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.own_pinned
-  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
-  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
-  Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  := do
-  let b := core.option.Option.is_some self.pinned
-  if b
-  then rules.TcpConnection.own_sent memoryMemoryInst self
-  else ok self
+  match text with
+  | send.Text.Empty =>
+    let (o, packets1) ←
+      memoryMemoryInst.fictionet_corepoolPacketsInst.take packets header_len
+    match o with
+    | none => ok (none, packets1)
+    | some packet => ok (some (packet, header_len, 0#usize), packets1)
+  | send.Text.Sent start len room packet =>
+    let piece ←
+      rules.written memoryMemoryInst.fictionet_corepoolPacketInst
+        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst buffer start
+        len room packet
+    let «at» ←
+      fictionet_core.piece.Piece.impl.start
+        memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+        piece
+    let length ←
+      fictionet_core.piece.Piece.len
+        memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+        piece
+    let t ←
+      fictionet_core.piece.Piece.into_buffer
+        memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+        piece
+    ok (some (t, «at», length), packets)
+  | send.Text.Owned piece =>
+    let «at» ←
+      fictionet_core.piece.Piece.impl.start
+        memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+        piece
+    let length ←
+      fictionet_core.piece.Piece.len
+        memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+        piece
+    let t ←
+      fictionet_core.piece.Piece.into_buffer
+        memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+        piece
+    ok (some (t, «at», length), packets)
 
 end fictionet_engine_tcp

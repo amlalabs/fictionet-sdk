@@ -2,9 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Pool
-public import FictionetEngineTcp.Groups.types_Mptcp
 public import FictionetEngineTcp.Groups.types_Socket
-public import FictionetEngineTcp.Groups.host_rows_Listening
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_index_Chain
 public import FictionetEngineTcp.Groups.host_index_Index
@@ -12,6 +10,7 @@ public import FictionetEngineTcp.Groups.host_rows_Key
 public import FictionetEngineTcp.Groups.host_rows_same_address
 public import FictionetEngineTcp.Groups.host_index_Index_bucket
 public import FictionetEngineTcp.Groups.host_index_Index_head
+public import FictionetEngineTcp.Groups.types_Mptcp
 public import FictionetEngineTcp.Groups.host_rows_Cover
 public import FictionetEngineTcp.Groups.host_rows_Told
 @[expose] public section

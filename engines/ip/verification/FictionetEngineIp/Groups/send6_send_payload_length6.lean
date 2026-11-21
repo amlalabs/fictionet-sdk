@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IpSend
-public import FictionetInterfaceDatagrams.Groups.Options4
+public import FictionetInterfaceDatagrams.Groups.Leading
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,7 +26,7 @@ def send6.send_payload_length6
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8))
   (r : fictionet_interface_datagrams.IpSend B
-  fictionet_interface_datagrams.Options4) :
+  fictionet_interface_datagrams.Leading) :
   Result Std.U64
   := do
   let s ← coreconvertAsRefBSliceU8Inst.as_ref r.payload

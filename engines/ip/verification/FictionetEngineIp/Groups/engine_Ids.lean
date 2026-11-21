@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.pool_Packet
-public import FictionetInterfaceDatagrams.Groups.Up
+public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfacePackets.Groups.FromIp
 public import FictionetEngineIp.Groups.engine_Key
 public import FictionetEngineIp.Groups.engine_Held

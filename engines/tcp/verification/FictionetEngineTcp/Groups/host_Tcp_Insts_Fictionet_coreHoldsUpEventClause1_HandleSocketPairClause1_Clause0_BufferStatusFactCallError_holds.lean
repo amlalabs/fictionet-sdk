@@ -5,8 +5,8 @@ public import FictionetCore.Groups.Holds
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.stack_Up
 public import FictionetInterfaceStreams.Groups.Event
-public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Socket
+public import FictionetEngineTcp.Groups.types_Status
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_upper_Fact

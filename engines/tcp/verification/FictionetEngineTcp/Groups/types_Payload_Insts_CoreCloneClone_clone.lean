@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
 public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.types_Options_Insts_CoreCloneClone_clone
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,5 +37,44 @@ def types.Payload.Insts.CoreCloneClone.clone
         range
     ok (types.Payload.Range p)
   | types.Payload.Sent _ _ => ok self
+
+/-- [fictionet_engine_tcp::types::{impl core::clone::Clone for fictionet_engine_tcp::types::Segment<B>}::clone]:
+    Source: 'engines/tcp/src/types.rs'
+    Visibility: public -/
+def types.Segment.Insts.CoreCloneClone.clone
+  {B : Type _} (corecloneCloneInst : core.clone.Clone B)
+  (self : types.Segment B) :
+  Result (types.Segment B)
+  := do
+  let i ← lift (core.clone.impls.CloneU16.clone self.source_port)
+  let i1 ← lift (core.clone.impls.CloneU16.clone self.destination_port)
+  let i2 ← lift (core.clone.impls.CloneU32.clone self.seq)
+  let i3 ← lift (core.clone.impls.CloneU32.clone self.ack)
+  let i4 ← lift (core.clone.impls.CloneU8.clone self.flags)
+  let i5 ← lift (core.clone.impls.CloneU16.clone self.window)
+  let i6 ← lift (core.clone.impls.CloneU16.clone self.urgent)
+  let o ← types.Options.Insts.CoreCloneClone.clone self.options
+  let p ←
+    types.Payload.Insts.CoreCloneClone.clone corecloneCloneInst self.payload
+  ok
+    {
+      source_port := i,
+      destination_port := i1,
+      seq := i2,
+      ack := i3,
+      flags := i4,
+      window := i5,
+      urgent := i6,
+      options := o,
+      payload := p
+    }
+
+/-- Trait implementation: [fictionet_engine_tcp::types::{impl core::clone::Clone for fictionet_engine_tcp::types::Segment<B>}]
+    Source: 'engines/tcp/src/types.rs' -/
+@[reducible]
+def types.Segment.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
+  core.clone.Clone B) : core.clone.Clone (types.Segment B) := {
+  clone := types.Segment.Insts.CoreCloneClone.clone corecloneCloneInst
+}
 
 end fictionet_engine_tcp

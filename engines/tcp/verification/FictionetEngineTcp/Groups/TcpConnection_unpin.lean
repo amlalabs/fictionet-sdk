@@ -5,22 +5,26 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.queue_Ring_is_empty
 public import FictionetCore.Groups.queue_Ring_pop
-public import FictionetCore.Groups.stack_Down
 public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetInterfaceDatagrams.Groups.Incoming
 public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetEngineTcp.Groups.types_RouteKind
-public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.rules_Raw
-public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.host_rows_Key
+public import FictionetEngineTcp.Groups.types_Mptcp
+public import FictionetEngineTcp.Groups.host_rows_Cover
+public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.send_Text_octets
 public import FictionetEngineTcp.Groups.host_Look
+public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_spend
 public import FictionetEngineTcp.Groups.host_Tcp_retire
-public import FictionetEngineTcp.Groups.sent_segment
+public import FictionetEngineTcp.Groups.types_Mptcp_impl_octets
+public import FictionetEngineTcp.Groups.PROTOCOL
+public import FictionetEngineTcp.Groups.carries
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -60,11 +64,10 @@ def TcpConnection.unpin
   then ok { self with pinned := none }
   else ok self
 
-/-- [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Incoming<fictionet_core::addresses::Address, fictionet_interface_datagrams::Arrival<fictionet_engine_tcp::types::Segment<Clause0_Packet>, fictionet_engine_tcp::types::Route>, fictionet_interface_datagrams::Options4>, fictionet_engine_tcp::types::Outgoing<Clause0_Packet>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::next]:
-    Source: 'engines/tcp/src/lib.rs'
-    Visibility: public -/
-def
-  TcpConnection.Insts.Fictionet_coreSourceDownRequestIncomingAddressArrivalSegmentRouteOptions4Outgoing.next
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::pull]: loop 0:
+    Source: 'engines/tcp/src/lib.rs' -/
+@[rust_loop]
+def TcpConnection.pull_loop
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
   {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
@@ -72,15 +75,14 @@ def
   Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
   Clause0_Deferred)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
-  Result ((Option (fictionet_core.stack.Down
-    (fictionet_interface_datagrams.Request
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (held : types.Mptcp) (cover : host.rows.Cover) :
+  Result ((Option ((fictionet_interface_datagrams.Request
     (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-    (fictionet_interface_datagrams.Arrival (types.Segment Clause0_Packet)
-    types.Route) fictionet_interface_datagrams.Options4) (types.Outgoing
-    Clause0_Packet)))) × (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-    Clause0_Deferred))
+    (fictionet_interface_datagrams.Arrival Clause0_Packet types.Route)
+    fictionet_interface_datagrams.Options4) (types.Outgoing Clause0_Packet)) ×
+    Bool)) × (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred))
   := do
   let (o, r) ←
     fictionet_core.queue.Ring.pop
@@ -90,8 +92,51 @@ def
   | none => ok (none, { self with ip := r })
   | some owed =>
     let self1 ← TcpConnection.unpin memoryMemoryInst { self with ip := r }
-    let r1 ← built memoryMemoryInst self1.send_buffer owed
-    ok (some r1, self1)
+    match owed with
+    | send.Owed.Segment owing =>
+      let text ←
+        send.Text.octets
+          memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+          owing.text
+      let carried ←
+        carries held cover owing.header.flags owing.header.seq text
+      let extra ←
+        if carried
+        then types.Mptcp.impl.octets held
+        else ok (Array.to_slice (Std.Array.empty Std.U8))
+      let (o1, self2) ←
+        TcpConnection.sent_segment memoryMemoryInst self1 owing extra
+      match o1 with
+      | none => TcpConnection.pull_loop memoryMemoryInst self2 held cover
+      | some send =>
+        ok (some (fictionet_interface_datagrams.Request.Send send, carried),
+          self2)
+    | send.Owed.Query query =>
+      ok (some (fictionet_interface_datagrams.Request.Query query, false),
+        self1)
+partial_fixpoint
+
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::pull]:
+    Source: 'engines/tcp/src/lib.rs' -/
+@[reducible]
+def TcpConnection.pull
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (held : types.Mptcp) (cover : host.rows.Cover) :
+  Result ((Option ((fictionet_interface_datagrams.Request
+    (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
+    (fictionet_interface_datagrams.Arrival Clause0_Packet types.Route)
+    fictionet_interface_datagrams.Options4) (types.Outgoing Clause0_Packet)) ×
+    Bool)) × (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred))
+  := do
+  TcpConnection.pull_loop memoryMemoryInst self held cover
 
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::hand_request]:
     Source: 'engines/tcp/src/host/mod.rs' -/
@@ -114,8 +159,8 @@ def host.Tcp.hand_request
   (id : Clause1_Handle)
   (out : Option (fictionet_interface_datagrams.Request
   (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-  (fictionet_interface_datagrams.Arrival (types.Segment Clause1_Clause0_Packet)
-  types.Route) fictionet_interface_datagrams.Options4) (types.Outgoing
+  (fictionet_interface_datagrams.Arrival Clause1_Clause0_Packet types.Route)
+  fictionet_interface_datagrams.Options4) (types.Outgoing
   Clause1_Clause0_Packet))) :
   Result (Bool × (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
@@ -123,8 +168,7 @@ def host.Tcp.hand_request
     Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred) ×
     (Option (fictionet_interface_datagrams.Request
     (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-    (fictionet_interface_datagrams.Arrival (types.Segment
-    Clause1_Clause0_Packet) types.Route)
+    (fictionet_interface_datagrams.Arrival Clause1_Clause0_Packet types.Route)
     fictionet_interface_datagrams.Options4) (types.Outgoing
     Clause1_Clause0_Packet))))
   := do
@@ -138,18 +182,23 @@ def host.Tcp.hand_request
     match row.key with
     | host.rows.Key.Pair _ =>
       let (o1, tc) ←
-        TcpConnection.Insts.Fictionet_coreSourceDownRequestIncomingAddressArrivalSegmentRouteOptions4Outgoing.next
-          MemoryInst.memoryMemoryInst row.engine
+        TcpConnection.pull MemoryInst.memoryMemoryInst row.engine
+          row.mptcp_down row.cover
       let (t, out1, handed) ←
         match o1 with
         | none =>
           let t1 := get_mut_back (some { row with engine := tc })
           ok (t1, out, false)
-        | some d =>
+        | some p =>
           do
-          let (row1, request) ←
-            host.stamp MemoryInst.memoryMemoryInst { row with engine := tc } d
-          let t1 := get_mut_back (some row1)
+          let (request, carried) := p
+          let t1 ←
+            if carried
+            then
+              do
+              let row1 ← host.spend { row with engine := tc }
+              ok (get_mut_back (some row1))
+            else ok (get_mut_back (some { row with engine := tc }))
           ok (t1, some request, true)
       if handed
       then

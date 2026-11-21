@@ -2,14 +2,15 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IpSend
-public import FictionetInterfaceDatagrams.Groups.Options4
-public import FictionetInterfaceDatagrams.Groups.Options4_bytes
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.config_Config_impl_local4_loop
 public import FictionetEngineIp.Groups.engine_loopback4
 public import FictionetEngineIp.Groups.engine_class_e4
+public import FictionetEngineIp.Groups.engine_options_of
+public import FictionetEngineIp.Groups.engine_datagram_of
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.options4_once_bit
 @[expose] public section
@@ -53,55 +54,70 @@ def send.Ip.sendable4
   Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
   Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)
   (r : fictionet_interface_datagrams.IpSend Clause0_Packet
-  fictionet_interface_datagrams.Options4) (source : Std.U32)
+  fictionet_interface_datagrams.Leading) (source : Std.U32)
   (destination : Std.U32) (emtu : Std.U64) :
   Result (core.result.Result Unit fictionet_interface_datagrams.SendRefusal)
   := do
-  let payload ←
+  let n ← lift (UScalar.cast .Usize r.options.len)
+  let s ←
     engineMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
       r.payload
-  let b ← config.Config.impl.local4 self.config source
-  let i ← source >>> 24#i32
-  let kind ← wire.byte_at payload 0#usize
-  let ttl_zero ←
-    match r.hop_limit with
-    | none => ok false
-    | some v => ok (v = 0#u8)
-  let b1 ← config.Config.valid_source4 self.config source
-  let i1 ← destination >>> 24#i32
-  let b2 ← engine.loopback4 destination
-  if (((((b || (r.initializing && (i = 0#u32))) && b1) && (¬ ((r.protocol =
-    1#u8) && (((((kind = 3#u8) || (kind = 4#u8)) || (kind = 5#u8)) || (kind =
-    11#u8)) || (kind = 12#u8))))) && (i1 != 0#u32)) && (¬ b2)) && (¬
-    ttl_zero)
+  let i := Slice.len s
+  if (n > 40#usize) || (n > i)
   then
-    let s ← fictionet_interface_datagrams.Options4.bytes r.options
-    let o ← send.Ip.header_end4 engineMemoryInst self s source destination
-    match o with
-    | none =>
-      ok (core.result.Result.Err
-        fictionet_interface_datagrams.SendRefusal.Arguments)
-    | some «end» =>
-      let i2 := Slice.len payload
-      let length ← lift (UScalar.cast .U64 i2)
-      let cap ← if emtu < 65535#u64
-                  then ok emtu
-                  else ok 65535#u64
-      let assured ←
-        match r.receiver_limit with
-        | none => ok 576#u64
-        | some v => ok (UScalar.cast .U64 v)
-      let i3 ← lift (UScalar.cast .U64 «end»)
-      let b3 ← send.beyond i3 length cap
-      let i4 ← lift (UScalar.cast .U64 «end»)
-      let b4 ← send.beyond i4 length assured
-      if b3 || (self.config.discover4 && b4)
-      then
-        ok (core.result.Result.Err
-          fictionet_interface_datagrams.SendRefusal.TooLarge)
-      else ok (core.result.Result.Ok ())
-  else
     ok (core.result.Result.Err
       fictionet_interface_datagrams.SendRefusal.Arguments)
+  else
+    let payload ←
+      engine.datagram_of
+        engineMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+        r
+    let b ← config.Config.impl.local4 self.config source
+    let i1 ← source >>> 24#i32
+    let kind ← wire.byte_at payload 0#usize
+    let (o, ttl_zero) ←
+      match r.hop_limit with
+      | none => ok (none, false)
+      | some v => ok (r.hop_limit, v = 0#u8)
+    let b1 ← config.Config.valid_source4 self.config source
+    let i2 ← destination >>> 24#i32
+    let b2 ← engine.loopback4 destination
+    if (((((b || (r.initializing && (i1 = 0#u32))) && b1) && (¬ ((r.protocol =
+      1#u8) && (((((kind = 3#u8) || (kind = 4#u8)) || (kind = 5#u8)) || (kind =
+      11#u8)) || (kind = 12#u8))))) && (i2 != 0#u32)) && (¬ b2)) && (¬
+      ttl_zero)
+    then
+      let s1 ←
+        engine.options_of
+          engineMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+          { r with hop_limit := o }
+      let o1 ←
+        send.Ip.header_end4 engineMemoryInst self s1 source destination
+      match o1 with
+      | none =>
+        ok (core.result.Result.Err
+          fictionet_interface_datagrams.SendRefusal.Arguments)
+      | some «end» =>
+        let i3 := Slice.len payload
+        let length ← lift (UScalar.cast .U64 i3)
+        let cap ← if emtu < 65535#u64
+                    then ok emtu
+                    else ok 65535#u64
+        let assured ←
+          match r.receiver_limit with
+          | none => ok 576#u64
+          | some v => ok (UScalar.cast .U64 v)
+        let i4 ← lift (UScalar.cast .U64 «end»)
+        let b3 ← send.beyond i4 length cap
+        let i5 ← lift (UScalar.cast .U64 «end»)
+        let b4 ← send.beyond i5 length assured
+        if b3 || (self.config.discover4 && b4)
+        then
+          ok (core.result.Result.Err
+            fictionet_interface_datagrams.SendRefusal.TooLarge)
+        else ok (core.result.Result.Ok ())
+    else
+      ok (core.result.Result.Err
+        fictionet_interface_datagrams.SendRefusal.Arguments)
 
 end fictionet_engine_ip

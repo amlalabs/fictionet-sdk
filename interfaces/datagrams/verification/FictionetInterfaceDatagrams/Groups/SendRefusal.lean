@@ -28,4 +28,135 @@ inductive SendRefusal where
 | TooLarge : SendRefusal
 | LocalNetwork : SendRefusal
 
+/-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::SendRefusal}::clone]:
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+def SendRefusal.Insts.CoreCloneClone.clone
+  (self : SendRefusal) : Result SendRefusal := do
+  ok self
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::SendRefusal}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def SendRefusal.Insts.CoreCloneClone : core.clone.Clone SendRefusal := {
+  clone := SendRefusal.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::SendRefusal}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def SendRefusal.Insts.CoreMarkerCopy : core.marker.Copy SendRefusal := {
+  cloneInst := SendRefusal.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::StructuralPartialEq for fictionet_interface_datagrams::SendRefusal}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def SendRefusal.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq SendRefusal := {
+}
+
+/-- [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::SendRefusal> for fictionet_interface_datagrams::SendRefusal}::eq]:
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+def SendRefusal.Insts.CoreCmpPartialEqSendRefusal.eq
+  (self : SendRefusal) (other : SendRefusal) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::SendRefusal> for fictionet_interface_datagrams::SendRefusal}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def SendRefusal.Insts.CoreCmpPartialEqSendRefusal : core.cmp.PartialEq
+  SendRefusal SendRefusal := {
+  eq := SendRefusal.Insts.CoreCmpPartialEqSendRefusal.eq
+}
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::Eq for fictionet_interface_datagrams::SendRefusal}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+impl_def SendRefusal.Insts.CoreCmpEq : core.cmp.Eq SendRefusal := {
+  partialEqInst := SendRefusal.Insts.CoreCmpPartialEqSendRefusal
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    SendRefusal.Insts.CoreCmpEq
+}
+
+/-- [fictionet_interface_datagrams::SendResult]
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive SendResult where
+| Sent : SendResult
+| Refused : SendRefusal → SendResult
+
+/-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::SendResult}::clone]:
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+def SendResult.Insts.CoreCloneClone.clone
+  (self : SendResult) : Result SendResult := do
+  ok self
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::SendResult}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def SendResult.Insts.CoreCloneClone : core.clone.Clone SendResult := {
+  clone := SendResult.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::SendResult}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def SendResult.Insts.CoreMarkerCopy : core.marker.Copy SendResult := {
+  cloneInst := SendResult.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::StructuralPartialEq for fictionet_interface_datagrams::SendResult}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def SendResult.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq SendResult := {
+}
+
+/-- [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::SendResult> for fictionet_interface_datagrams::SendResult}::eq]:
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+def SendResult.Insts.CoreCmpPartialEqSendResult.eq
+  (self : SendResult) (other : SendResult) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | SendResult.Sent => ok true
+    | SendResult.Refused __self_0 =>
+      match other with
+      | SendResult.Sent => ok true
+      | SendResult.Refused __arg1_0 =>
+        SendRefusal.Insts.CoreCmpPartialEqSendRefusal.eq __self_0 __arg1_0
+  else ok false
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::SendResult> for fictionet_interface_datagrams::SendResult}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def SendResult.Insts.CoreCmpPartialEqSendResult : core.cmp.PartialEq SendResult
+  SendResult := {
+  eq := SendResult.Insts.CoreCmpPartialEqSendResult.eq
+}
+
+/-- [fictionet_interface_datagrams::{impl core::cmp::Eq for fictionet_interface_datagrams::SendResult}::assert_fields_are_eq]:
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+def SendResult.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : SendResult) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::Eq for fictionet_interface_datagrams::SendResult}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def SendResult.Insts.CoreCmpEq : core.cmp.Eq SendResult := {
+  partialEqInst := SendResult.Insts.CoreCmpPartialEqSendResult
+  assert_fields_are_eq := SendResult.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
 end fictionet_interface_datagrams

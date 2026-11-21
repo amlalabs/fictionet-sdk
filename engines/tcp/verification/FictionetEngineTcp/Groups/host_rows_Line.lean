@@ -11,17 +11,16 @@ public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetInterfaceStreams.Groups.Command
 public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineTcp.Groups.types_RouteKind
-public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Socket
-public import FictionetEngineTcp.Groups.types_CallError
-public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.host_index_Index
 public import FictionetEngineTcp.Groups.memory_Parts
+public import FictionetEngineTcp.Groups.types_Status
+public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.types_Dscp
 public import FictionetEngineTcp.Groups.types_SendParams
 public import FictionetEngineTcp.Groups.host_HostConfig
 public import FictionetEngineTcp.Groups.types_KeepAlive
+public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.host_upper_Fact
 public import FictionetEngineTcp.Groups.host_timers_Wheel
 public import FictionetEngineTcp.Groups.host_rows_All
@@ -69,6 +68,7 @@ structure host.Tcp (P : Type _) (M : Type _) (Clause0_Handle : Type _)
   (Clause0_Clause0_User : Type _) (Clause0_Clause0_Deferred : Type _) where
   ip : P
   config : host.HostConfig
+  packets : Clause0_Clause0_Packets
   settings : Config
   rows : Clause0_Rows
   index : host.index.Index Clause0_Handle Clause0_Buckets
@@ -93,21 +93,19 @@ structure host.Tcp (P : Type _) (M : Type _) (Clause0_Handle : Type _)
     types.SendParams types.Changes))
   report : Option (fictionet_interface_datagrams.Request
     (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-    (fictionet_interface_datagrams.Arrival (types.Segment
-    Clause0_Clause0_Packet) types.Route)
+    (fictionet_interface_datagrams.Arrival Clause0_Clause0_Packet types.Route)
     fictionet_interface_datagrams.Options4) (types.Outgoing
     Clause0_Clause0_Packet))
   report_turn : Bool
   pending : Option (fictionet_interface_datagrams.Request
     (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-    (fictionet_interface_datagrams.Arrival (types.Segment
-    Clause0_Clause0_Packet) types.Route)
+    (fictionet_interface_datagrams.Arrival Clause0_Clause0_Packet types.Route)
     fictionet_interface_datagrams.Options4) (types.Outgoing
     Clause0_Clause0_Packet))
   located : Option Clause0_Handle
   quiet_until : Option Std.U64
   now : Std.U64
-  drops : Array Std.U64 7#usize
+  drops : Array Std.U64 8#usize
   refusals : Array Std.U64 10#usize
 
 end fictionet_engine_tcp

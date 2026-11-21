@@ -53,7 +53,6 @@
 //! caller's memory (`memory::Memory`), given once when the connection is
 //! made; nothing is allocated.
 
-pub mod codec;
 pub mod control;
 pub mod host;
 pub mod memory;
@@ -61,39 +60,46 @@ pub mod receive;
 pub mod rules;
 pub mod send;
 pub mod types;
+pub mod wire;
 
 use fictionet_core::Address;
 use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
 use fictionet_core::{Down, Holds, Ring, Room, SM, Source, Time, TimerTable, Up, Wake};
 use fictionet_interface_datagrams as datagrams;
-pub use fictionet_interface_datagrams::{IcmpMessage, Options4, PathNotice, Reply, Upward};
+pub use fictionet_interface_datagrams::{
+    IcmpMessage, Leading, Options4, PathNotice, Reply, Upward,
+};
 use fictionet_interface_streams as streams;
 
 use control::{Choice, Congestion, RECEIVE_BASE, Saved, Tcb, retry_below};
+use host::rows::Cover;
 pub use memory::{Fixed, Memory, Parts};
 use receive::Window;
 use rules::{Effect, FX};
-use send::{Owed, Owing, Scoreboard, SendBuffer, SentRing, Text};
+use send::{Owed, Owing, Scoreboard, SendBuffer, SentRing};
 pub use types::{
     CallError, Changes, Dscp, Endpoint, IcmpError, KeepAlive, MAX_ROUTE, MAX_SACK, MPTCP, Mptcp,
     OpenOptions, Options, Outgoing, Payload, Report, Route, RouteKind, SackBlock, Segment,
     SendParams, Socket, SocketPair, State, Status, Threshold, Timestamps, flags, options_octets,
-    piece_of, route_octets, route_options,
+    piece_of, put_route, route_len, route_octets,
 };
+use wire::Reading;
 
 // The shared records of TCP's sides, in the types of a memory `M`, so a
 // user names them by the memory alone (interfaces/README.md, "Records in
 // an engine's types"). Below is "datagrams with network facts"
-// (`fictionet-interface-datagrams`), the segment decoded (the codec,
-// `codec`, reads and writes its octets); above is "many streams"
+// (`fictionet-interface-datagrams`), a segment as its octets: the
+// connection reads them in place and writes a segment it sends into its
+// own packet (`wire`); above is "many streams"
 // (`fictionet-interface-streams`). The host (`host::Tcp`) has the same
 // records below and its own slots above (`host::Command`, `host::Event`).
 
-/// A decoded segment with what IP knows of it (`StackBoundary.Arrival`).
-pub type Arrival<M> = datagrams::Arrival<Segment<<M as Memory>::Packet>, Route>;
+/// A segment's octets with what IP knows of them (`StackBoundary.Arrival`).
+pub type Arrival<M> = datagrams::Arrival<<M as Memory>::Packet, Route>;
 
-/// An addressed decoded segment (`StackBoundary.Incoming`): the addresses
-/// of its IP header and the segment with IP's facts.
+/// An addressed segment's octets (`StackBoundary.Incoming`): the addresses
+/// of its IP header, the octets with IP's facts, and the IP options
+/// received.
 pub type Incoming<M> = datagrams::Incoming<Address, Arrival<M>, Options4>;
 
 /// An ICMP error IP passes up for TCP (`StackBoundary.TransportError`):
@@ -105,8 +111,11 @@ pub type TransportError<M> = datagrams::TransportError<<M as Memory>::Packet, Ic
 /// error, a path's MTU, the answers to its calls.
 pub type IpUp<M> = datagrams::Up<Incoming<M>, TransportError<M>>;
 
-/// A SEND TCP gives IP (`StackBoundary.IpSend`), the segment decoded.
-pub type IpSend<M> = datagrams::IpSend<Outgoing<<M as Memory>::Packet>, Options4>;
+/// A SEND TCP gives IP (`StackBoundary.IpSend`): the segment's octets in
+/// their packet, after the IP options (`Leading`: the connection's source
+/// route, RFC 9293 section 3.9.2.1), with RCV.BUFF and RCV.USER
+/// (`Outgoing`).
+pub type IpSend<M> = datagrams::IpSend<Outgoing<<M as Memory>::Packet>, Leading>;
 
 /// What TCP asks of IP (the datagrams interface's `Request`): a SEND, or
 /// `ADVISE_DELIVPROB`.
@@ -1146,13 +1155,12 @@ impl<M: Memory> TcpConnection<M> {
     /// An input from IP at the connection's clock. A TIME-WAIT connection
     /// whose timer has run out is deleted first, and anything but a segment
     /// first ends a pending reception batch.
-    fn below_event(&mut self, below: IpUp<M>) {
+    fn below_event(&mut self, below: IpUp<M>, reading: &Reading) {
         self.logged = true;
         self.time_wait_event();
-        let segment = match &below {
-            datagrams::Up::Upward(Upward::Transport { .. }) => true,
-            _ => false,
-        };
+        // A segment that carries nothing for the connection ends the batch
+        // as IP's `Upward::None` does.
+        let segment = matches!(reading, Reading::Segment(_));
         if self.tcb.batch_pending & !segment {
             self.finish_batch_event();
         }
@@ -1166,7 +1174,7 @@ impl<M: Memory> TcpConnection<M> {
         } else {
             None
         };
-        let refresh = self.below_core(below);
+        let refresh = self.below_core(below, reading);
         if self.tcb.state == State::SynReceived {
             if let Some(saved) = time_wait {
                 self.previous_time_wait = Some(saved);
@@ -1539,7 +1547,9 @@ impl<M: Memory> TcpConnection<M> {
 }
 
 /// From below: IP's segments and reports. Each is taken only while every
-/// result it can cause has room.
+/// result it can cause has room; a segment is read from its octets in
+/// place (`wire::reading`), and octets that do not decode are dropped, as if
+/// they never came.
 impl<M: Memory> SM<Up<IpUp<M>>> for TcpConnection<M> {
     /// The room for the first input is read before the polls run: the
     /// polls keep it (`IP_ROOM`), so an input offered with room is taken.
@@ -1550,16 +1560,49 @@ impl<M: Memory> SM<Up<IpUp<M>>> for TcpConnection<M> {
         while going {
             match inputs.next() {
                 Some(Up(below)) => {
-                    self.below_event(below);
-                    did = true;
-                    going = self.room_below();
+                    let reading = wire::reading::<M>(&below);
+                    if !matches!(reading, Reading::Dropped) {
+                        self.below_event(below, &reading);
+                        did = true;
+                        going = self.room_below();
+                    }
                 }
                 None => going = false,
             }
         }
+        self.step_end(start, did, now)
+    }
+}
+
+impl<M: Memory> TcpConnection<M> {
+    /// The end of a step from below or above: the settle, the clock, and
+    /// the wake.
+    fn step_end(&mut self, start: u64, did: bool, now: Time) -> Option<Time> {
         let worked = self.finish_step(did);
         self.end(start);
         if worked { Some(now) } else { self.wake_at() }
+    }
+
+    /// A step from below with the one input `input`, already read as
+    /// `reading` (the host reads a segment's octets to route it): as
+    /// `SM::step`, the input taken out of `input` when there is room for
+    /// it.
+    pub(crate) fn step_read(
+        &mut self,
+        now: Time,
+        input: &mut Option<IpUp<M>>,
+        reading: &Reading,
+    ) -> Option<Time> {
+        let going = self.room_below();
+        let start = self.begin(now.0);
+        let mut did = self.time();
+        if going {
+            if let Some(below) = input.take() {
+                self.below_event(below, reading);
+                did = true;
+            }
+        }
+        self.step_end(start, did, now)
     }
 }
 
@@ -1581,9 +1624,7 @@ impl<M: Memory> SM<Down<Command<M>>> for TcpConnection<M> {
                 None => going = false,
             }
         }
-        let worked = self.finish_step(did);
-        self.end(start);
-        if worked { Some(now) } else { self.wake_at() }
+        self.step_end(start, did, now)
     }
 }
 
@@ -1597,68 +1638,103 @@ impl<M: Memory> Source<Up<Event<M>>> for TcpConnection<M> {
     }
 }
 
-/// The request for IP `owed` becomes (`Source<Down<IpRequest>>`).
-fn built<M: Memory>(buffer: &SendBuffer<M::Buffer>, owed: Owed<M::Packet>) -> IpRequest<M> {
-    match owed {
-        Owed::Segment(owing) => datagrams::Request::Send(sent_segment::<M>(buffer, owing)),
-        Owed::Query(query) => datagrams::Request::Query(query),
+/// No MPTCP options: what a segment pulled on its own carries.
+const NO_MPTCP: Mptcp = Mptcp::empty();
+
+/// Whether a segment with `flags` at `seq` carrying `text` octets carries
+/// the MPTCP options `held`, given for the segments `cover` names: the
+/// next segment; a segment with SYN; or a segment whose sequence space,
+/// SYN and FIN counted, holds the octet at that sequence number (RFC 9293
+/// section 3.4).
+fn carries(held: &Mptcp, cover: Cover, flags: u8, seq: u32, text: u64) -> bool {
+    if held.is_empty() {
+        return false;
+    }
+    match cover {
+        Cover::Next => true,
+        Cover::Syn => flags & flags::SYN != 0,
+        Cover::Octet(at) => {
+            let syn = u64::from(flags & flags::SYN != 0);
+            let fin = u64::from(flags & flags::FIN != 0);
+            let length = text + syn + fin;
+            let offset = (at as u32).wrapping_sub(seq);
+            u64::from(offset) < length
+        }
     }
 }
 
-/// The SEND of the owed segment `owing`, its text written into its packet
-/// if it is still in the send buffer `buffer`.
-fn sent_segment<M: Memory>(buffer: &SendBuffer<M::Buffer>, owing: Owing<M::Packet>) -> IpSend<M> {
-    let payload = match owing.text {
-        Text::Empty => Payload::Empty,
-        Text::Sent {
-            start,
-            len,
-            room,
-            packet,
-        } => Payload::Range(rules::written(buffer, start, len, room, packet)),
-        Text::Owned(piece) => Payload::Range(piece),
-    };
-    let h = owing.header;
-    datagrams::IpSend {
-        source: owing.source,
-        destination: owing.destination,
-        protocol: PROTOCOL,
-        tos: owing.tos,
-        hop_limit: Some(owing.ttl),
-        dont_fragment: true,
-        options: owing.options,
-        payload: Outgoing {
-            segment: Segment {
-                source_port: owing.source_port,
-                destination_port: owing.destination_port,
-                seq: h.seq,
-                ack: h.ack,
-                flags: h.flags,
-                window: h.window,
-                urgent: h.urgent,
-                options: h.options,
-                mptcp: Mptcp::empty(),
-                payload,
+impl<M: Memory> TcpConnection<M> {
+    /// The next request for IP, oldest first (`drainIp`), built from what
+    /// is owed when it is pulled: a segment's header is written into the
+    /// packet taken for it when it became owed, in front of its text
+    /// (`wire::sent`), with the MPTCP options `held` when it carries them
+    /// (`carries`); and whether it did. A segment with no encoding is
+    /// dropped, and the next one pulled.
+    pub(crate) fn pull(&mut self, held: &Mptcp, cover: Cover) -> Option<(IpRequest<M>, bool)> {
+        loop {
+            let owed = match self.ip.pop() {
+                Some(owed) => owed,
+                None => return None,
+            };
+            self.unpin();
+            match owed {
+                Owed::Segment(owing) => {
+                    let h = owing.header;
+                    let text = owing.text.octets();
+                    let carried = carries(held, cover, h.flags, h.seq, text);
+                    let extra: &[u8] = if carried { held.octets() } else { &[] };
+                    if let Some(send) = self.sent_segment(owing, extra) {
+                        return Some((datagrams::Request::Send(send), carried));
+                    }
+                }
+                Owed::Query(query) => return Some((datagrams::Request::Query(query), false)),
+            }
+        }
+    }
+
+    /// The SEND of the owed segment `owing`, `extra` after its options, or
+    /// `None` when it has no encoding (`wire::sent`).
+    fn sent_segment(&mut self, owing: Owing<M::Packet>, extra: &[u8]) -> Option<IpSend<M>> {
+        let fields = wire::wire_of(owing.source_port, owing.destination_port, &owing.header);
+        let route = self.tcb.source_route;
+        let Some((segment, leading)) = wire::sent::<M>(
+            &self.send_buffer,
+            &mut self.packets,
+            (&owing.source, &owing.destination),
+            &fields,
+            owing.text,
+            extra,
+            &route,
+        ) else {
+            return None;
+        };
+        Some(datagrams::IpSend {
+            source: owing.source,
+            destination: owing.destination,
+            protocol: PROTOCOL,
+            tos: owing.tos,
+            hop_limit: Some(owing.ttl),
+            dont_fragment: true,
+            options: leading,
+            payload: Outgoing {
+                segment,
+                rcv_buff: owing.rcv_buff,
+                rcv_user: owing.rcv_user,
             },
-            rcv_buff: owing.rcv_buff,
-            rcv_user: owing.rcv_user,
-        },
-        receiver_limit: Some(owing.receiver_limit),
-        initializing: false,
+            receiver_limit: Some(owing.receiver_limit),
+            initializing: false,
+        })
     }
 }
 
-/// Downward: requests for IP, oldest first (`drainIp`), each built from
-/// what is owed when it is pulled: a segment's text is written into the
-/// packet taken for it when it became owed, so whatever is held is given.
+/// Downward: requests for IP, oldest first (`pull`), with no MPTCP
+/// options.
 impl<M: Memory> Source<Down<IpRequest<M>>> for TcpConnection<M> {
     fn next(&mut self) -> Option<Down<IpRequest<M>>> {
-        let owed = match self.ip.pop() {
-            Some(owed) => owed,
-            None => return None,
-        };
-        self.unpin();
-        Some(Down(built::<M>(&self.send_buffer, owed)))
+        match self.pull(&NO_MPTCP, Cover::Next) {
+            Some((request, _)) => Some(Down(request)),
+            None => None,
+        }
     }
 }
 

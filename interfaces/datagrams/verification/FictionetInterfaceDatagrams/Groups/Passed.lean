@@ -27,4 +27,35 @@ inductive Passed (B : Type _) where
 | Ipv4 : Options4 → Passed B
 | Ipv6 : B → Passed B
 
+/-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Passed<B>}::clone]:
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+def Passed.Insts.CoreCloneClone.clone
+  {B : Type _} (corecloneCloneInst : core.clone.Clone B) (self : Passed B) :
+  Result (Passed B)
+  := do
+  match self with
+  | Passed.Ipv4 __self_0 =>
+    let o ← Options4.Insts.CoreCloneClone.clone __self_0
+    ok (Passed.Ipv4 o)
+  | Passed.Ipv6 __self_0 =>
+    let t ← corecloneCloneInst.clone __self_0
+    ok (Passed.Ipv6 t)
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Passed<B>}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def Passed.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
+  core.clone.Clone B) : core.clone.Clone (Passed B) := {
+  clone := Passed.Insts.CoreCloneClone.clone corecloneCloneInst
+}
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::Passed<B>}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def Passed.Insts.CoreMarkerCopy {B : Type _} (coremarkerCopyInst :
+  core.marker.Copy B) : core.marker.Copy (Passed B) := {
+  cloneInst := Passed.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
+}
+
 end fictionet_interface_datagrams

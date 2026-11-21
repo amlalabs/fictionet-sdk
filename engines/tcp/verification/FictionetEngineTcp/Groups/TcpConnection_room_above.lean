@@ -6,17 +6,15 @@ public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.stack_Down
 public import FictionetInterfaceStreams.Groups.Command
-public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_SendParams
 public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_due_at
-public import FictionetEngineTcp.Groups.USER_WORK
 public import FictionetEngineTcp.Groups.host_Tcp_retire
-public import FictionetEngineTcp.Groups.TcpConnection_tick_due
-public import FictionetEngineTcp.Groups.rules_TcpConnection_emit_acknowledgment
 public import FictionetEngineTcp.Groups.TcpConnection_end
+public import FictionetEngineTcp.Groups.rules_TcpConnection_emit_acknowledgment
 public import FictionetEngineTcp.Groups.TcpConnection_begin
 public import FictionetEngineTcp.Groups.TcpConnection_output_room
 public import FictionetEngineTcp.Groups.host_One
@@ -128,13 +126,9 @@ def
       memoryMemoryInst
       fictionet_coreSourceIDownCommandTupleEndpointClause0_BufferClause0_PacketSendParamsChangesInst
       self2 inputs going did
-  let (worked, self4) ← TcpConnection.finish_step memoryMemoryInst self3 did1
-  let self5 ← TcpConnection.end memoryMemoryInst self4 start
-  if worked
-  then ok (some now, self5, inputs1)
-  else
-    let o ← TcpConnection.wake_at memoryMemoryInst self5
-    ok (o, self5, inputs1)
+  let (o, self4) ←
+    TcpConnection.step_end memoryMemoryInst self3 start did1 now
+  ok (o, self4, inputs1)
 
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::above]:
     Source: 'engines/tcp/src/host/mod.rs' -/
@@ -191,8 +185,8 @@ def host.Tcp.above
           let t2 := get_mut_back (some { row with engine := tc })
           ok (t2, one1)
       ok (t1, o1, waiting1)
-  let (t1, hc, c, t2, i, r, w, f, f1, a, a1, a2, i1, o1, o2, o3, o4, b, o5, o6,
-    o7, i2, a3, a4, one1) ←
+  let (t1, hc, t2, c, t3, i, r, w, f, f1, a, a1, a2, i1, o1, o2, o3, o4, b, o5,
+    o6, o7, i2, a3, a4, one1) ←
     if waiting
     then
       do
@@ -202,10 +196,10 @@ def host.Tcp.above
       let (o8, get_mut_back1) ←
         MemoryInst.fictionet_corepoolPoolSelf_RowsRowTcpConnectionSelf_HandleSelf_HandleInst.get_mut
           self1.rows id
-      let (t3, o9) ←
+      let (t4, o9) ←
         match o8 with
-        | none => let t4 := get_mut_back1 none
-                  ok (t4, one)
+        | none => let t5 := get_mut_back1 none
+                  ok (t5, one)
         | some row =>
           do
           let (_, tc, one2) ←
@@ -214,27 +208,29 @@ def host.Tcp.above
               (fictionet_core.stack.Down (fictionet_interface_streams.Command
               Unit types.Endpoint Clause1_Clause0_Buffer Clause1_Clause0_Packet
               types.SendParams types.Changes))) row.engine now one
-          let t4 := get_mut_back1 (some { row with engine := tc })
-          ok (t4, one2)
-      ok (self1.ip, self1.config, self1.settings, t3, self1.index, self1.spare,
-        self1.timers, self1.sending, self1.telling, self1.all, self1.isn_key,
-        self1.port_key, self1.next_ephemeral, self1.answer, self1.reply,
-        self1.parked, self1.report, self1.report_turn, self1.pending,
-        self1.located, self1.quiet_until, self1.now, self1.drops,
-        self1.refusals, o9)
+          let t5 := get_mut_back1 (some { row with engine := tc })
+          ok (t5, one2)
+      ok (self1.ip, self1.config, self1.packets, self1.settings, t4,
+        self1.index, self1.spare, self1.timers, self1.sending, self1.telling,
+        self1.all, self1.isn_key, self1.port_key, self1.next_ephemeral,
+        self1.answer, self1.reply, self1.parked, self1.report,
+        self1.report_turn, self1.pending, self1.located, self1.quiet_until,
+        self1.now, self1.drops, self1.refusals, o9)
     else
-      ok (self.ip, self.config, self.settings, t, self.index, self.spare,
-        self.timers, self.sending, self.telling, self.all, self.isn_key,
-        self.port_key, self.next_ephemeral, self.answer, self.reply,
-        self.parked, self.report, self.report_turn, self.pending, self.located,
-        self.quiet_until, self.now, self.drops, self.refusals, one)
+      ok (self.ip, self.config, self.packets, self.settings, t, self.index,
+        self.spare, self.timers, self.sending, self.telling, self.all,
+        self.isn_key, self.port_key, self.next_ephemeral, self.answer,
+        self.reply, self.parked, self.report, self.report_turn, self.pending,
+        self.located, self.quiet_until, self.now, self.drops, self.refusals,
+        one)
   let self1 ←
     host.Tcp.after fictionet_coreendpointsIpInst MemoryInst
       {
         ip := t1,
         config := hc,
+        packets := t2,
         settings := c,
-        rows := t2,
+        rows := t3,
         index := i,
         spare := r,
         timers := w,

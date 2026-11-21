@@ -29,4 +29,37 @@ structure Arrival (S : Type _) (R : Type _) where
   ce : Bool
   return_route : Option R
 
+/-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Arrival<S, R>}::clone]:
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+def Arrival.Insts.CoreCloneClone.clone
+  {S : Type _} {R : Type _} (corecloneCloneInst : core.clone.Clone S)
+  (coremarkerCopyInst : core.marker.Copy R) (self : Arrival S R) :
+  Result (Arrival S R)
+  := do
+  let t ← corecloneCloneInst.clone self.segment
+  match self.return_route with
+  | none => ok { self with segment := t }
+  | some _ => ok { self with segment := t }
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Arrival<S, R>}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def Arrival.Insts.CoreCloneClone {S : Type _} {R : Type _} (corecloneCloneInst
+  : core.clone.Clone S) (coremarkerCopyInst : core.marker.Copy R) :
+  core.clone.Clone (Arrival S R) := {
+  clone := Arrival.Insts.CoreCloneClone.clone corecloneCloneInst
+    coremarkerCopyInst
+}
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::Arrival<S, R>}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def Arrival.Insts.CoreMarkerCopy {S : Type _} {R : Type _} (coremarkerCopyInst
+  : core.marker.Copy S) (coremarkerCopyInst1 : core.marker.Copy R) :
+  core.marker.Copy (Arrival S R) := {
+  cloneInst := Arrival.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
+    coremarkerCopyInst1
+}
+
 end fictionet_interface_datagrams

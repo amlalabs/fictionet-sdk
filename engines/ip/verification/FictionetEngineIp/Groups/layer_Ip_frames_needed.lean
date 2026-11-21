@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.endpoints_Address_is_v6
-public import FictionetInterfaceDatagrams.Groups.Delivery
+public import FictionetInterfaceDatagrams.Groups.HostAddresses
 public import FictionetInterfaceDatagrams.Groups.IpSend
-public import FictionetInterfaceDatagrams.Groups.Options4
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetEngineIp.Groups.config_Local4
@@ -93,15 +93,19 @@ def layer.Ip.send_frames
   Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
   Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)
   (s : fictionet_interface_datagrams.IpSend Clause0_Packet
-  fictionet_interface_datagrams.Options4) :
+  fictionet_interface_datagrams.Leading) :
   Result Std.Usize
   := do
   let s1 ←
     engineMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
       s.payload
   let length := Slice.len s1
+  let options ← lift (UScalar.cast .Usize s.options.len)
+  let length1 ← if options < length
+                  then length - options
+                  else ok 0#usize
   let ipv6 ← fictionet_core.endpoints.Address.is_v6 s.destination
-  let i ← length + 40#usize
+  let i ← length1 + 40#usize
   let protocol ← if ipv6
                    then ok 44#u8
                    else ok s.protocol
@@ -110,7 +114,7 @@ def layer.Ip.send_frames
   if (¬ (s.dont_fragment || (ipv6 && (¬ (ipv6 && (i > 1280#usize)))))) && (¬
     b)
   then ok core.num.Usize.MAX
-  else layer.Ip.frames_needed engineMemoryInst self length ipv6
+  else layer.Ip.frames_needed engineMemoryInst self length1 ipv6
 
 /-- [fictionet_engine_ip::layer::{fictionet_engine_ip::engine::Ip<M, Clause0_Packet, Clause0_Packets, Clause0_Up, Clause0_Down, Clause0_Reassemblies, Clause0_Fragments, Clause0_Routes, Clause0_Paths, Clause0_Failed, Clause0_Ids, Clause0_Sent, Clause0_Buckets>}::room_for_request]:
     Source: 'engines/ip/src/layer.rs'

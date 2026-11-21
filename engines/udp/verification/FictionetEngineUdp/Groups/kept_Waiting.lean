@@ -5,7 +5,7 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.pool_Pool
-public import FictionetInterfaceDatagrams.Groups.SendResult
+public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetEngineUdp.Groups.kept_Facts
 public import FictionetEngineUdp.Groups.kept_Report
 @[expose] public section

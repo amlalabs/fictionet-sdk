@@ -195,6 +195,7 @@ impl Host {
             rows: FreeList::new(rows.into_boxed_slice()),
             buckets: std::vec![Bucket::empty(); 2 * RECORDS].into_boxed_slice(),
             spare: (0..RECORDS).map(|_| Some(parts())).collect(),
+            packets: Heap,
         };
         let tcp = Tcp::new(config, Net(address), settings, memory, &mut entropy).expect("a host");
         let records: Vec<Slot<RecordOf<LayerMem>>> = (0..RECORDS).map(|_| Slot::empty()).collect();

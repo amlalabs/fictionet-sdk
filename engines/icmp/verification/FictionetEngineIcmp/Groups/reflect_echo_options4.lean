@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.Options4
-public import FictionetInterfaceDatagrams.Groups.Options4_NONE
 public import FictionetEngineIcmp.Groups.reflect_byte_at
 public import FictionetEngineIcmp.Groups.reflect_Reflected
 public import FictionetEngineIcmp.Groups.reflect_Reflected_set

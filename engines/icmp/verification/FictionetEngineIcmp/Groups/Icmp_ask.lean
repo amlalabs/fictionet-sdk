@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.IcmpAsk
-public import FictionetInterfaceDatagrams.Groups.Options4_NONE
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetEngineIcmp.Groups.Memory
 public import FictionetEngineIcmp.Groups.Icmp
@@ -69,7 +69,7 @@ def Icmp.ask
                     tos := 0#u8,
                     hop_limit := none,
                     dont_fragment := false,
-                    options := fictionet_interface_datagrams.Options4.NONE,
+                    options := fictionet_interface_datagrams.Leading.NONE,
                     payload := packet1,
                     receiver_limit := none,
                     initializing := false
@@ -103,7 +103,7 @@ def Icmp.ask
                     tos := 0#u8,
                     hop_limit := none,
                     dont_fragment := false,
-                    options := fictionet_interface_datagrams.Options4.NONE,
+                    options := fictionet_interface_datagrams.Leading.NONE,
                     payload := packet1,
                     receiver_limit := none,
                     initializing := false

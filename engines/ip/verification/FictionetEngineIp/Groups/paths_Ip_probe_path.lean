@@ -4,12 +4,12 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.endpoints_Address_is_v6
 public import FictionetInterfaceDatagrams.Groups.IpSend
-public import FictionetInterfaceDatagrams.Groups.Options4
+public import FictionetInterfaceDatagrams.Groups.Leading
+public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
-public import FictionetInterfaceDatagrams.Groups.SendResult
-public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
+public import FictionetEngineIp.Groups.engine_body_of
 public import FictionetEngineIp.Groups.engine_Ip_hand_up
 public import FictionetEngineIp.Groups.send_Ext6
 public import FictionetEngineIp.Groups.table_Table_get
@@ -79,7 +79,7 @@ def send.Ip.probe
   Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
   Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets) (protocol : Std.U8)
   (request : fictionet_interface_datagrams.IpSend Clause0_Packet
-  fictionet_interface_datagrams.Options4) (mtu : Std.U32) :
+  fictionet_interface_datagrams.Leading) (mtu : Std.U32) :
   Result (engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
     Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
     Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)
@@ -107,8 +107,19 @@ def send.Ip.probe
           if b && b1
           then ok { head with ext6 := send.Ext6.Jumbo }
           else ok head
-        let (sent, self2) ←
-          send.Ip.transmit engineMemoryInst self head1 request.payload hop1
+        let o ←
+          engine.body_of engineMemoryInst.fictionet_corepoolPacketInst
+            request.payload request.options.len
+        let (self2, sent) ←
+          match o with
+          | none =>
+            ok (self, core.result.Result.Err
+              fictionet_interface_datagrams.SendRefusal.Arguments)
+          | some body =>
+            do
+            let (sent1, self3) ←
+              send.Ip.transmit engineMemoryInst self head1 body hop1
+            ok (self3, sent1)
         let (outcome1, b2) ←
           match sent with
           | core.result.Result.Ok _ => ok (core.result.Result.Ok (), true)

@@ -35,17 +35,72 @@ inductive types.State where
 | LastAck : types.State
 | TimeWait : types.State
 
-/-- [fictionet_engine_tcp::types::Status]
-    Source: 'engines/tcp/src/types.rs'
+/-- [fictionet_engine_tcp::control::synchronized]:
+    Source: 'engines/tcp/src/control.rs'
     Visibility: public -/
-structure types.Status where
-  state : types.State
-  receive_window : Std.U64
-  send_window : Std.U64
-  unacknowledged : Std.U64
-  ready : Std.U64
-  urgent : Std.U64
-  diffserv : Std.U8
-  timeout_at : Option Std.U64
+def control.synchronized (s : types.State) : Result Bool := do
+  match s with
+  | types.State.Closed => ok false
+  | types.State.Listen => ok false
+  | types.State.SynSent => ok false
+  | types.State.SynReceived => ok true
+  | types.State.Established => ok true
+  | types.State.FinWaitOne => ok true
+  | types.State.FinWaitTwo => ok true
+  | types.State.CloseWait => ok true
+  | types.State.Closing => ok true
+  | types.State.LastAck => ok true
+  | types.State.TimeWait => ok true
+
+/-- [fictionet_engine_tcp::control::writable]:
+    Source: 'engines/tcp/src/control.rs'
+    Visibility: public -/
+def control.writable (s : types.State) : Result Bool := do
+  match s with
+  | types.State.Closed => ok false
+  | types.State.Listen => ok false
+  | types.State.SynSent => ok true
+  | types.State.SynReceived => ok true
+  | types.State.Established => ok true
+  | types.State.FinWaitOne => ok false
+  | types.State.FinWaitTwo => ok false
+  | types.State.CloseWait => ok true
+  | types.State.Closing => ok false
+  | types.State.LastAck => ok false
+  | types.State.TimeWait => ok false
+
+/-- [fictionet_engine_tcp::control::readable]:
+    Source: 'engines/tcp/src/control.rs'
+    Visibility: public -/
+def control.readable (s : types.State) : Result Bool := do
+  match s with
+  | types.State.Closed => ok false
+  | types.State.Listen => ok false
+  | types.State.SynSent => ok false
+  | types.State.SynReceived => ok false
+  | types.State.Established => ok true
+  | types.State.FinWaitOne => ok true
+  | types.State.FinWaitTwo => ok true
+  | types.State.CloseWait => ok false
+  | types.State.Closing => ok false
+  | types.State.LastAck => ok false
+  | types.State.TimeWait => ok false
+
+/-- [fictionet_engine_tcp::control::holds_sequence]:
+    Source: 'engines/tcp/src/control.rs'
+    Visibility: public -/
+def control.holds_sequence (s : types.State) : Result Bool := do
+  match s with
+  | types.State.Closed => ok false
+  | types.State.Listen => ok false
+  | types.State.SynSent => ok true
+  | types.State.SynReceived => ok true
+  | types.State.Established => ok true
+  | types.State.FinWaitOne => ok true
+  | types.State.FinWaitTwo => ok true
+  | types.State.CloseWait => ok true
+  | types.State.Closing => ok true
+  | types.State.LastAck => ok true
+  | types.State.TimeWait => ok true
 
 end fictionet_engine_tcp
