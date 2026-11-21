@@ -29,6 +29,7 @@ a disabled interface does. Names are relative to `Link`.
 | RFC 4862 5.4.5 | An interface whose IP operation is disabled sends no IP packet and silently drops every IP packet received | `Nd.IpDisabled` |
 | RFC 1122 2.3.3, 2.4; RFC 894; RFC 2464 3 | A received RFC 894 frame of type 0800 goes to IP as IPv4, and one of type 86DD as IPv6, with its data whole; the receive interface to IP carries whether the frame was addressed to a link-layer broadcast address | `Eth.cast`, `Eth.HandsUp` (`StackBoundary.IpInput`) |
 | RFC 826, Packet Generation; RFC 894; RFC 1122 2.3.3, 2.4 | An IPv4 datagram IP sends goes out in an RFC 894 frame to the hardware address the table gives its next hop, or the station broadcasts the ARP request for the next hop; no unreachable report | `Eth.SendsIpv4` |
+| RFC 1122 2.4 | The send interface from IP includes the TOS field | `Eth.SendsIpv4` (`StackBoundary.Frame.tos`) |
 
 | Standard section | SHOULD | Definition |
 | --- | --- | --- |
@@ -359,8 +360,19 @@ theorem handsUpRecommended_unique {f : Frame} {a b : Option (StackBoundary.IpInp
 
 /-! ## What the link does with what IP sends (RFC 826, RFC 894; RFC 1122 2.3.2, 2.4)
 
-What crosses from IP to the link is an IPv4 datagram and the next hop IP
-chose for it (`StackBoundary.Frame`).
+What crosses from IP to the link is the shared boundary record
+`StackBoundary.Frame`: an IPv4 datagram, the next hop IP chose for it, and the
+datagram's TOS.
+
+RFC 1122 section 2.4, verbatim:
+
+      The packet send interface between the IP and link layers MUST
+      include the 5-bit TOS field (see Section 3.2.1.6).
+
+RFC 1122 section 3.2.1.6, verbatim:
+
+            The particular link-layer mappings of TOS contained in RFC-
+            795 SHOULD NOT be implemented.
 
 RFC 826, Packet Generation (quoted in full at `Arp`), verbatim:
 
@@ -412,8 +424,12 @@ inductive Ipv4Sent where
   | request (wire : Bytes)
 deriving DecidableEq, Repr
 
-/-- The outcomes RFC 826 and RFC 894 allow an Ethernet station for an IPv4
-datagram `datagram` IP sends to the next hop `nextHop`.
+/-- The outcomes RFC 826 and RFC 894 allow an Ethernet station for the frame
+`f` IP sends: the IPv4 datagram `f.bytes` to the next hop `f.nextHop`, with
+its TOS `f.tos`. The TOS is taken, as RFC 1122 section 2.4 requires of the
+interface, and changes nothing on Ethernet: RFC 894 frames have no field for
+it, and RFC 1122 section 3.2.1.6 says RFC 795's link-layer mappings of TOS
+"SHOULD NOT be implemented".
 * A frame: an RFC 894 frame of the datagram (`Ipv4Encodes`, type 0800, zero
   pad), from the station's own address, to the Ethernet address the
   translation table gives the pair <0800, next hop> ("If it finds the pair,
@@ -423,12 +439,12 @@ datagram `datagram` IP sends to the next hop `nextHop`.
   mask, to the broadcast Ethernet address (RFC 894: "should be mapped").
 * A request: the pair is not in the table, and the station broadcasts the
   ARP request for it (`Arp.EthRequestEncodes`). -/
-def SendsIpv4 (st : Arp.Station) (tbl : Arp.Table) (nextHop datagram : Bytes) : Ipv4Sent → Prop
+def SendsIpv4 (st : Arp.Station) (tbl : Arp.Table) (f : StackBoundary.Frame) : Ipv4Sent → Prop
   | .frame wire => st.hrd = Arp.hrdEthernet ∧ ∃ dst src : Mac, src.toList = st.hw ∧
-      (Arp.Resolves st tbl etherTypeIPv4 nextHop (.inl dst.toList) ∨
-        (nextHop = [255, 255, 255, 255] ∧ dst = broadcast)) ∧
-      Ipv4Encodes dst src none datagram wire
-  | .request wire => ∃ p r, Arp.EthRequestEncodes st tbl etherTypeIPv4 nextHop p r wire
+      (Arp.Resolves st tbl etherTypeIPv4 f.nextHop (.inl dst.toList) ∨
+        (f.nextHop = [255, 255, 255, 255] ∧ dst = broadcast)) ∧
+      Ipv4Encodes dst src none f.bytes wire
+  | .request wire => ∃ p r, Arp.EthRequestEncodes st tbl etherTypeIPv4 f.nextHop p r wire
 
 end Eth
 

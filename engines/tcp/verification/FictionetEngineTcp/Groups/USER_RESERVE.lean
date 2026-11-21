@@ -23,7 +23,7 @@ namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::USER_RESERVE]
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
-@[global_simps, irreducible] def USER_RESERVE : Std.Usize := 8#usize
+@[global_simps, irreducible] def USER_RESERVE : Std.Usize := 9#usize
 
 /-- [fictionet_engine_tcp::USER_ROOM]
     Source: 'engines/tcp/src/lib.rs'

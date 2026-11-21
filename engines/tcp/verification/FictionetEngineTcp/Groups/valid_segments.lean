@@ -6,6 +6,7 @@ public import FictionetCore.Groups.queue_Queue_new_closure
 public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetEngineTcp.Groups.control_RECEIVE_BASE
 public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.host_Memory
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Keyed
 public import FictionetEngineTcp.Groups.types_Services
@@ -19,11 +20,11 @@ public import FictionetEngineTcp.Groups.Storage
 public import FictionetEngineTcp.Groups.IP_RESERVE
 public import FictionetEngineTcp.Groups.valid_settings
 public import FictionetEngineTcp.Groups.valid_retries
-public import FictionetEngineTcp.Groups.send_Scoreboard_new
+public import FictionetEngineTcp.Groups.send_Scoreboard_new_loop
 public import FictionetEngineTcp.Groups.send_SentRing_new
-public import FictionetEngineTcp.Groups.send_Ranges_new_closure
+public import FictionetEngineTcp.Groups.send_SendBuffer_new
 public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
-public import FictionetEngineTcp.Groups.receive_Window_new
+public import FictionetEngineTcp.Groups.receive_Window_new_loop
 public import FictionetEngineTcp.Groups.TcpConnection_new_closure_1
 public import FictionetEngineTcp.Groups.TcpConnection_new_closure
 public import FictionetEngineTcp.Groups.initial_tcb
@@ -75,19 +76,21 @@ def valid (config : Config) (storage : Storage) : Result Bool := do
   let b3 ← valid_storage config storage
   ok (((b && b1) && b2) && b3)
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::new]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 def TcpConnection.new
-  {B : Type _} {S : Type _} (SLOTS : Std.Usize) (SENT : Std.Usize) (SACK_WORDS
-  : Std.Usize) (RECV : Std.Usize) (RECV_WORDS : Std.Usize) (IPQ : Std.Usize)
-  (USERQ : Std.Usize) (DEFER : Std.Usize) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B) (config : Config) (services : S)
-  :
-  Result (Option (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
-    USERQ DEFER))
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} (SENT : Std.Usize) (IPQ :
+  Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (config : Config) (services : S) (held : V) (board : V) :
+  Result (Option (TcpConnection B S R V SENT IPQ USERQ DEFER))
   := do
   let i ← typesServicesInst.option_octets services config.source_route
   let i1 ← lift (UScalar.cast .U64 i)
@@ -95,11 +98,7 @@ def TcpConnection.new
     valid config
       {
         option_octets := i1,
-        slots := SLOTS,
         sent := SENT,
-        sack_words := SACK_WORDS,
-        recv := RECV,
-        recv_words := RECV_WORDS,
         ipq := IPQ,
         userq := USERQ,
         defer := DEFER
@@ -114,35 +113,44 @@ def TcpConnection.new
     | some rtt_config =>
       let tcb ← initial_tcb config rtt_config
       let spent_cached ← control.Tcb.spent tcb
-      let window ← receive.Window.new RECV RECV_WORDS
+      let window ←
+        receive.Window.new coreconvertAsRefRSliceU8Inst
+          coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+          coreconvertAsMutVSliceU64Inst held
       let i2 ← control.RECEIVE_BASE
-      let window1 ← receive.Window.reset window i2
+      let window1 ←
+        receive.Window.reset coreconvertAsRefRSliceU8Inst
+          coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+          coreconvertAsMutVSliceU64Inst window i2
       let sr ← send.SentRing.new SENT
-      let i3 ← lift (UScalar.cast .Usize config.send_capacity)
-      let r ←
-        send.Ranges.new SLOTS coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst i3
-      let s ← send.Scoreboard.new SACK_WORDS
+      let sb ←
+        send.SendBuffer.new coreconvertAsRefRSliceU8Inst
+          coreconvertAsMutRSliceU8Inst
+      let s ←
+        send.Scoreboard.new coreconvertAsRefVSliceU64Inst
+          coreconvertAsMutVSliceU64Inst board
       let q ← fictionet_core.queue.Queue.new (types.IpOutput B) IPQ
-      let q1 ← fictionet_core.queue.Queue.new (types.Notice B) USERQ
+      let q1 ← fictionet_core.queue.Queue.new (types.Notice B R) USERQ
       let a ←
-        core.array.from_fn 24#usize
+        core.array.from_fn 25#usize
           (TcpConnection.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionFx
-          SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst typesServicesInst) ()
+          SENT IPQ USERQ DEFER coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst) ()
       let a1 ←
         core.array.from_fn DEFER
           (TcpConnection.new.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionSegment
-          SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst typesServicesInst) ()
+          SENT IPQ USERQ DEFER coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst) ()
       ok (some
         {
           tcb,
           unsent := 0#u64,
           sent := sr,
-          ranges := r,
+          send_buffer := sb,
           window := window1,
           peer := s,
           ip := q,
@@ -171,24 +179,28 @@ def TcpConnection.new
         })
   else ok none
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::open]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, R, V, W, N, M, H, SENT, IPQ, USERQ, DEFER>}::open]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.open
-  {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
-  Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
-  {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (WorldInst : host.World W B)
-  (self : host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (path : host.Path) (iss_offset : Std.U32) :
-  Result (Option (TcpConnection B (host.Keyed W) SLOTS SENT SACK_WORDS RECV
-    RECV_WORDS IPQ USERQ DEFER))
+  {P : Type _} {B : Type _} {R : Type _} {V : Type _} {W : Type _} {N :
+  Std.Usize} {M : Std.Usize} {H : Std.Usize} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefRSliceU8Inst :
+  core.convert.AsRef R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst :
+  core.convert.AsMut R (Slice Std.U8)) (coreconvertAsRefVSliceU64Inst :
+  core.convert.AsRef V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst :
+  core.convert.AsMut V (Slice Std.U64)) (WorldInst : host.World W B)
+  (MemoryInst : host.Memory W R V)
+  (self : host.Tcp P B R V W N M H SENT IPQ USERQ DEFER) (path : host.Path)
+  (iss_offset : Std.U32) :
+  Result ((Option (TcpConnection B (host.Keyed W) R V SENT IPQ USERQ DEFER)) ×
+    (host.Tcp P B R V W N M H SENT IPQ USERQ DEFER))
   := do
   if path.mms_r < 21#u64
-  then ok none
+  then ok (none, self)
   else
     let i ← path.mms_r - 20#u64
     let i1 ←
@@ -196,17 +208,21 @@ def host.Tcp.open
       then ok i
       else ok self.settings.config.local_mss
     let t ← WorldInst.corecloneCloneInst.clone self.settings.world
-    TcpConnection.new SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
-      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst (host.Keyed.Insts.Fictionet_engine_tcpTypesServices
-      WorldInst)
-      {
-        self.settings.config
-          with
-          local_mss := i1,
-          mms_r := path.mms_r,
-          ipv6 := path.ipv6,
-          path_mtu := path.path_mtu
-      } { world := t, offset := iss_offset }
+    let ((held, board), t1) ← MemoryInst.bitmaps self.settings.world
+    let o ←
+      TcpConnection.new SENT IPQ USERQ DEFER coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst
+        (host.Keyed.Insts.Fictionet_engine_tcpTypesServices WorldInst)
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+        {
+          self.settings.config
+            with
+            local_mss := i1,
+            mms_r := path.mms_r,
+            ipv6 := path.ipv6,
+            path_mtu := path.path_mtu
+        } { world := t, offset := iss_offset } held board
+    ok (o, { self with settings := { self.settings with world := t1 } })
 
 end fictionet_engine_tcp

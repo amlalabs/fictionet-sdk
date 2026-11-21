@@ -22,11 +22,11 @@ namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::host::connection_call]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.connection_call
-  {B : Type _} (call : types.Command B) : Result Bool := do
+  {B : Type _} {R : Type _} (call : types.Command B R) : Result Bool := do
   match call with
-  | types.Command.ActiveOpen _ => ok false
-  | types.Command.PassiveOpen => ok false
-  | types.Command.Request _ _ => ok false
+  | types.Command.ActiveOpen _ _ _ => ok false
+  | types.Command.PassiveOpen _ _ => ok false
+  | types.Command.Request _ _ _ _ => ok false
   | types.Command.Accept => ok true
   | types.Command.Reject => ok true
   | types.Command.Write _ _ => ok true
