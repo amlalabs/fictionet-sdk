@@ -13,7 +13,7 @@ use fictionet_interface_datagrams::{
     Options4, Passed, Received, TransportError, Up, Upward as Recv,
 };
 
-use crate::engine::{Arrived, Ip, Memory, Owed, Upward, multicast4, multicast6};
+use crate::engine::{Arrived, Ip, Memory, Owed, multicast4, multicast6};
 use crate::errors::Report;
 use crate::options4::{options_fault4, passed_options4, route_open4};
 use crate::walk6::payload_length6;
@@ -474,7 +474,7 @@ impl<M: Memory> Ip<M> {
     }
 
     /// The record of an item owed upward, built as it is taken.
-    pub(crate) fn built(&self, owed: Owed<M::Packet>) -> Upward<M::Packet> {
+    pub(crate) fn built(&self, owed: Owed<M::Packet>) -> crate::Up<M> {
         match owed {
             Up::Upward(Recv::Transport { protocol, d }) => Up::Upward(Recv::Transport {
                 protocol,
@@ -495,7 +495,7 @@ impl<M: Memory> Ip<M> {
 
     /// The RECV record of a datagram owed to a transport
     /// (`IpTransport.received4`, `IpTransport.received6`).
-    fn delivery(&self, a: Arrived<M::Packet>) -> crate::engine::Delivery<M::Packet> {
+    fn delivery(&self, a: Arrived<M::Packet>) -> crate::Datagram<M> {
         let start = a.start as usize;
         let end = a.end as usize;
         let p = a.packet.as_ref();
@@ -562,7 +562,7 @@ impl<M: Memory> Ip<M> {
 
     /// The record of an ICMP error owed to the transport `protocol` its
     /// quote names (`IpTransport.error4`, `IpTransport.error6`).
-    fn errored(&self, protocol: u8, a: Arrived<M::Packet>) -> Errored<M::Packet, Span> {
+    fn errored(&self, protocol: u8, a: Arrived<M::Packet>) -> crate::Error<M> {
         let start = a.start as usize;
         let end = a.end as usize;
         let p = a.packet.as_ref();
@@ -700,7 +700,7 @@ impl<M: Memory> Ip<M> {
     /// 4.1.3.1; `IpHostRules.portUnreachableReport`): Destination
     /// Unreachable, code 3 (RFC 792) or 4 (RFC 4443 3.1), quoting the packet,
     /// when IP judged an error may be sent about it (`replyAllowed`).
-    pub(crate) fn unreachable(&mut self, d: Delivery<M::Packet, Span, Passed<Span>>) {
+    pub(crate) fn unreachable(&mut self, d: crate::Datagram<M>) {
         if !d.received.datagram.reply_allowed {
             return;
         }

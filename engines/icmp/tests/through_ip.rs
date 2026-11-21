@@ -9,7 +9,7 @@ use fictionet_core::net::Address;
 use fictionet_core::pool::{Packet, Packets};
 use fictionet_core::{Down, FromIter, Outgoing, SM, Source, Time, Up};
 use fictionet_engine_icmp::{Ask, Config as IcmpConfig, Fixed, Heard, Icmp};
-use fictionet_engine_ip::{Config, Ip, List, Local4, Prefix6, Request, Set256, Upward};
+use fictionet_engine_ip::{Config, Ip, List, Local4, Prefix6, Request, Set256, Up as IpUp};
 use fictionet_interface_datagrams::LinkCast;
 use fictionet_interface_packets::{AddressReport, AddressRequest, FromIp, IpInput, ToIp};
 
@@ -138,14 +138,14 @@ fn run(
     let mut frames = Vec::new();
     let mut heard = Vec::new();
     for _ in 0..8 {
-        let ups: Vec<_> = core::iter::from_fn(|| Source::<Up<Upward<Buf>>>::next(ip)).collect();
+        let ups: Vec<_> = core::iter::from_fn(|| Source::<Up<IpUp<Mem>>>::next(ip)).collect();
         let mut source = FromIter(ups.into_iter());
         let _ = SM::<Up<_>>::step(part, Time(0), &mut source);
-        let down: Vec<_> = core::iter::from_fn(|| Source::<Down<Request<Buf>>>::next(part))
+        let down: Vec<_> = core::iter::from_fn(|| Source::<Down<Request<Mem>>>::next(part))
             .map(|Down(r)| Down(Outgoing::Stamped(number, r)))
             .collect();
         let mut source = FromIter(down.into_iter());
-        let _ = SM::<Down<Outgoing<Request<Buf>>>>::step(ip, Time(0), &mut source);
+        let _ = SM::<Down<Outgoing<Request<Mem>>>>::step(ip, Time(0), &mut source);
         while let Some(Up(h)) = Source::<Up<Heard<Buf>>>::next(part) {
             heard.push(h);
         }

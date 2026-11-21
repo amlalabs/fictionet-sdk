@@ -23,7 +23,7 @@ use fictionet_bench_support::Bench;
 use fictionet_core::net::Address;
 use fictionet_core::{Down, FromIter, SM, Source, Time, Up};
 use fictionet_engine_icmp::{Ask, Config as IcmpConfig, Fixed, Icmp};
-use fictionet_engine_ip::Request;
+use fictionet_engine_ip::{Heap, Request};
 use fictionet_interface_datagrams::LinkCast;
 use fictionet_interface_packets::{IpInput, ToIp};
 
@@ -101,7 +101,7 @@ fn parts_of(counter: &fictionet_bench_support::Counter, ipv6: bool, calls: u64) 
         });
         let mut r = None;
         count(3, &mut || {
-            r = Source::<Down<Request<Packet<'static>>>>::next(&mut part);
+            r = Source::<Down<Request<Heap<Packets>>>>::next(&mut part);
         });
         count(4, &mut || {
             if let Some(Down(r)) = r.take() {
@@ -145,7 +145,7 @@ fn icmp_turn(ip: &mut Engine, part: &mut Part, number: u8) {
         let mut one = FromIter(core::iter::once(Up(item)));
         let _ = SM::<Up<_>>::step(part, Time(0), &mut one);
     }
-    while let Some(Down(r)) = Source::<Down<Request<Packet<'static>>>>::next(part) {
+    while let Some(Down(r)) = Source::<Down<Request<Heap<Packets>>>>::next(part) {
         if ip.room_for_request(&r) {
             ip.request(number, r);
         }

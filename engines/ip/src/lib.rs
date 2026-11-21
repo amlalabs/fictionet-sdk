@@ -4,9 +4,9 @@
 //! ICMP errors IP itself sends and reads (RFC 792, RFC 4443). No I/O.
 //!
 //! Its sides are the shared interfaces: packets with link facts below
-//! (`fictionet-interface-packets`: [`Incoming`] up from the link,
-//! [`Downward`] down to it) and datagrams with network facts above
-//! (`fictionet-interface-datagrams`: [`Upward`] items, each naming the
+//! (`fictionet-interface-packets`: [`ToIp`] up from the link,
+//! [`FromIp`] down to it) and datagrams with network facts above
+//! (`fictionet-interface-datagrams`: [`Up`] items, each naming the
 //! protocol it is for, so a demux takes it there, and [`Request`]s, each
 //! stamped by the demux with the number of the protocol that sent it).
 //! Echo and Timestamp are answered by the host's ICMP part, a machine of its
@@ -56,6 +56,7 @@ mod reassembly;
 mod reassembly6;
 mod receive;
 mod receive6;
+mod records;
 mod send;
 mod send6;
 mod sent;
@@ -66,12 +67,12 @@ mod wire;
 pub use addresses::{Addresses, Own, Standing};
 pub use config::{ADDRESSES, Config, List, Local4, Prefix6, Set256, valid};
 pub use engine::{
-    Arrived, Delivery, Downward, Errored, Fragment, Held, Ids, Incoming, Ip, Key, Memory, Owed,
-    PathMtu, Reassembly, Request, Route, Send, Tables, Upward, Zero,
+    Arrived, Fragment, Held, Ids, Ip, Key, Memory, Owed, PathMtu, Reassembly, Route, Tables, Zero,
 };
 pub use memory::Fixed;
 #[cfg(not(fictionet_model))]
 pub use memory::Heap;
+pub use records::{Datagram, Error, FromIp, Packet, Request, Send, ToIp, Up};
 pub use table::{END, Row};
 
 #[cfg(test)]

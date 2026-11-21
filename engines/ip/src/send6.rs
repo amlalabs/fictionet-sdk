@@ -222,7 +222,7 @@ impl<M: Memory> Ip<M> {
     /// may be fragmented, else refused.
     pub(crate) fn send6(
         &mut self,
-        r: Send<M::Packet>,
+        r: crate::Send<M>,
         source: u128,
         destination: u128,
     ) -> Result<(), SendRefusal> {
@@ -264,7 +264,7 @@ impl<M: Memory> Ip<M> {
     /// when the receiver said it takes it (RFC 8200 5), it brings no Jumbo
     /// option or Fragment header, it is too large for EMTU_S, and its plan
     /// of fragments fits the link queue.
-    fn fragmentable6(&self, r: &Send<M::Packet>, source: u128, destination: u128) -> bool {
+    fn fragmentable6(&self, r: &crate::Send<M>, source: u128, destination: u128) -> bool {
         // `Result::is_err` is an axiom in Aeneas's library: a match is not.
         if let Err(_) = self.sendable6(r, source, destination, 65575) {
             return false;

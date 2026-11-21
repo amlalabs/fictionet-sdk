@@ -22,7 +22,7 @@ use fictionet_interface_packets::{
 };
 
 use crate::config::{Config, List, Local4, Prefix6, Set256};
-use crate::engine::{Downward, Ids, Ip, Memory, Owed, Request, Tables, Upward};
+use crate::engine::{Downward, Ids, Ip, Memory, Owed, Tables};
 use crate::table::Row;
 
 const HOST4: u32 = u32::from_be_bytes([192, 0, 2, 1]);
@@ -291,7 +291,7 @@ fn frames(e: &mut Engine) -> Vec<(Address, Vec<u8>, u8)> {
     out
 }
 
-fn ups(e: &mut Engine) -> Vec<Upward<Buf>> {
+fn ups(e: &mut Engine) -> Vec<crate::Up<Mem>> {
     let mut out = Vec::new();
     while let Some(item) = e.take_up() {
         out.push(item);
@@ -299,7 +299,7 @@ fn ups(e: &mut Engine) -> Vec<Upward<Buf>> {
     out
 }
 
-fn send4(pool: &Pool, destination: u32, payload: &[u8], df: bool) -> Request<Buf> {
+fn send4(pool: &Pool, destination: u32, payload: &[u8], df: bool) -> crate::Request<Mem> {
     Asked::Send(IpSend {
         source: Address::V4(HOST4),
         destination: Address::V4(destination),
@@ -314,7 +314,7 @@ fn send4(pool: &Pool, destination: u32, payload: &[u8], df: bool) -> Request<Buf
     })
 }
 
-fn send6(pool: &Pool, destination: u128, payload: &[u8]) -> Request<Buf> {
+fn send6(pool: &Pool, destination: u128, payload: &[u8]) -> crate::Request<Mem> {
     Asked::Send(IpSend {
         source: Address::V6(HOST6),
         destination: Address::V6(destination),
@@ -1091,8 +1091,8 @@ fn the_machine_takes_only_what_its_queues_hold() {
         send4(&pool, PEER4, &data(10), true),
     ))];
     let mut source = FromIter(requests.into_iter());
-    let _ = SM::<Down<Outgoing<Request<Buf>>>>::step(&mut e, Time(1000), &mut source);
-    let up: Vec<_> = core::iter::from_fn(|| Source::<Up<Upward<Buf>>>::next(&mut e)).collect();
+    let _ = SM::<Down<Outgoing<crate::Request<Mem>>>>::step(&mut e, Time(1000), &mut source);
+    let up: Vec<_> = core::iter::from_fn(|| Source::<Up<crate::Up<Mem>>>::next(&mut e)).collect();
     // The three datagrams and the send's result: a request needs one row.
     assert_eq!(up.len(), 4);
 }
@@ -1245,7 +1245,7 @@ fn a_datagram_the_pool_has_no_slot_for_is_a_local_network_error() {
     assert_eq!(frames(&mut e).len(), 3);
 }
 
-fn send6_fragmentable(pool: &Pool, destination: u128, payload: &[u8]) -> Request<Buf> {
+fn send6_fragmentable(pool: &Pool, destination: u128, payload: &[u8]) -> crate::Request<Mem> {
     match send6(pool, destination, payload) {
         Asked::Send(s) => Asked::Send(IpSend {
             dont_fragment: false,
