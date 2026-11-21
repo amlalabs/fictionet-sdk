@@ -26,4 +26,18 @@ def PortBind.Insts.CoreCloneClone.clone
   (self : PortBind) : Result PortBind := do
   ok self
 
+/-- Trait implementation: [fictionet_engine_sockets::{impl core::clone::Clone for fictionet_engine_sockets::PortBind}]
+    Source: 'engines/sockets/src/lib.rs' -/
+@[reducible]
+def PortBind.Insts.CoreCloneClone : core.clone.Clone PortBind := {
+  clone := PortBind.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_sockets::{impl core::marker::Copy for fictionet_engine_sockets::PortBind}]
+    Source: 'engines/sockets/src/lib.rs' -/
+@[reducible]
+def PortBind.Insts.CoreMarkerCopy : core.marker.Copy PortBind := {
+  cloneInst := PortBind.Insts.CoreCloneClone
+}
+
 end fictionet_engine_sockets

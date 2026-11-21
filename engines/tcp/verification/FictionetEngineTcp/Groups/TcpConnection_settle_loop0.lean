@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.IP_WORK
+public import FictionetEngineTcp.Groups.USER_WORK
 public import FictionetEngineTcp.Groups.TcpConnection_tick_due
 public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs
@@ -51,41 +51,54 @@ def TcpConnection.settle_loop0
   if going
   then
     let b ←
-      TcpConnection.work_room coreconvertAsRefBSliceU8Inst
+      rules.TcpConnection.fin_ready coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-    if b
+    if (self.unsent > 0#u64) || b
     then
-      let (count, self1) ←
-        TcpConnection.dispatch_count coreconvertAsRefBSliceU8Inst
+      let b1 ←
+        TcpConnection.work_room coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-      let (b1, self2) ←
-        TcpConnection.dispatch_would coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
-          count
       if b1
       then
-        let self3 ←
-          TcpConnection.dispatch_event coreconvertAsRefBSliceU8Inst
+        let (count, self1) ←
+          TcpConnection.dispatch_count coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+        let (b2, self2) ←
+          TcpConnection.dispatch_would coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+            count
+        if b2
+        then
+          let self3 ←
+            TcpConnection.dispatch_event coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+              coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+              coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
+              count
+          TcpConnection.settle_loop0 coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3
+            (self3.tcb.snd_next > self2.tcb.snd_next)
+        else
+          TcpConnection.settle_loop0 coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
             coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
-            count
-        TcpConnection.settle_loop0 coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3
-          (self3.tcb.snd_next > self2.tcb.snd_next)
+            false
       else
         TcpConnection.settle_loop0 coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
           false
     else
       TcpConnection.settle_loop0 coreconvertAsRefBSliceU8Inst
@@ -118,12 +131,15 @@ def TcpConnection.settle_loop1
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-    let b1 ←
-      TcpConnection.work_room coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-    if b && b1
+    let delivering1 ←
+      if b
+      then
+        TcpConnection.work_room coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+      else ok false
+    if delivering1
     then
       let self1 ←
         TcpConnection.deliver_event coreconvertAsRefBSliceU8Inst
@@ -133,14 +149,14 @@ def TcpConnection.settle_loop1
       TcpConnection.settle_loop1 coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 (b &&
-        b1)
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+        delivering1
     else
       TcpConnection.settle_loop1 coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self (b &&
-        b1)
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+        delivering1
   else ok self
 partial_fixpoint
 
@@ -183,36 +199,36 @@ def TcpConnection.settle
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2 true
   let b ←
-    TcpConnection.work_room coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.fin_ready coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3
-  let (self4, b1) ←
-    if b
-    then ok (self3, false)
-    else
+  let b1 ←
+    TcpConnection.deliverable coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3
+  let b2 ←
+    if ((self3.unsent > 0#u64) || b) || b1
+    then
       do
-      let b2 ←
-        rules.TcpConnection.fin_ready coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3
       let b3 ←
-        TcpConnection.deliverable coreconvertAsRefBSliceU8Inst
+        TcpConnection.work_room coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3
-      ok (self3, ((self3.unsent > 0#u64) || b2) || b3)
+      ok (¬ b3)
+    else ok false
   if quiet
-  then ok { self4 with owed := b1, tick_at := none }
+  then ok { self3 with owed := b2, tick_at := none }
   else
-    let (o1, self5) ←
+    let (o1, self4) ←
       TcpConnection.next_tick coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-        { self4 with owed := b1 }
-    ok { self5 with tick_at := o1 }
+        { self3 with owed := b2 }
+    ok { self4 with tick_at := o1 }
 
 /-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::finish_step]:
     Source: 'engines/tcp/src/lib.rs' -/

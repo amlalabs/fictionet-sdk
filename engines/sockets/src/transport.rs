@@ -2,9 +2,10 @@
 
 use fictionet_core::pool::{Id, Pool};
 
+use crate::Link;
 use crate::{
-    Endpoint, Event, FromTransport, Held, Hold, Record, Sockets, ToTransport, Writing, byte_stream,
-    streams,
+    CallError, Command, Endpoint, Event, FromTransport, Held, Hold, Record, Sockets, ToTransport,
+    Writing, byte_stream, streams,
 };
 
 /// What a record is, read before it changes.
@@ -17,10 +18,11 @@ enum Kind {
     Other,
 }
 
-impl<R, H, E, P, F, B, D, M, I> Sockets<R, H, E, P, F, B, D, M, I>
+impl<R, H, L, E, P, F, B, D, M, I> Sockets<R, H, L, E, P, F, B, D, M, I>
 where
     R: Pool<Record<E, P>, Handle = Id>,
     H: Pool<Held<B>, Handle = Id>,
+    L: AsRef<[Link]> + AsMut<[Link]>,
     E: Endpoint + Copy,
     P: Copy,
 {
@@ -31,7 +33,9 @@ where
             Some(Record::Waiting { binding, .. }) => Kind::Waiting(*binding),
             Some(Record::Connection { .. }) => Kind::Connection,
             Some(Record::Releasing { binding }) => Kind::Releasing(*binding),
-            Some(Record::Binding(_) | Record::Port(_)) | None => Kind::Other,
+            Some(Record::Binding(_) | Record::Port(_) | Record::Opening { .. }) | None => {
+                Kind::Other
+            }
         }
     }
 
@@ -44,34 +48,145 @@ where
             ) => *slot,
             _ => return true,
         };
-        !matches!(self.kind(slot), Kind::Waiting(_)) || self.hold_room()
+        let Some(record) = self.record_of(slot) else {
+            return true;
+        };
+        !matches!(self.kind(record), Kind::Waiting(_)) || self.hold_room()
     }
 
-    /// Takes one item from below.
+    /// Takes one item from below. What TCP tells of a slot goes to the
+    /// record on that slot; a slot that maps to no record is no record's.
     pub(crate) fn below(&mut self, item: FromTransport<P, F, B, D, M, I>) {
         match item {
-            FromTransport::Tcp(streams::Event::Opened { slot, peer }) => self.opened(slot, peer),
+            FromTransport::Tcp(streams::Event::Named { slot }) => self.named(slot),
+            FromTransport::Tcp(streams::Event::Refused { receive, send }) => {
+                self.refused(receive, send);
+            }
+            FromTransport::Tcp(streams::Event::Opened { slot, peer }) => {
+                if let Some(record) = self.record_of(slot) {
+                    self.opened(record, peer);
+                }
+            }
             FromTransport::Tcp(streams::Event::Stream { slot, event }) => {
-                self.tcp_report(slot, Hold::Event(event));
+                if let Some(record) = self.record_of(slot) {
+                    self.tcp_report(record, Hold::Event(event));
+                }
             }
             FromTransport::Tcp(streams::Event::Closed {
                 slot,
                 receive,
                 send,
-            }) => self.closed(slot, receive, send),
+            }) => {
+                if let Some(record) = self.record_of(slot) {
+                    self.closed(record, receive, send);
+                }
+            }
             FromTransport::Tcp(streams::Event::Status { slot, info }) => {
-                if matches!(self.kind(slot), Kind::Connection) {
+                if let Some(record) = self.record_of(slot)
+                    && matches!(self.kind(record), Kind::Connection)
+                {
                     self.say(Event::Status {
-                        connection: slot,
+                        connection: record,
                         info,
                     });
                 }
             }
             FromTransport::Tcp(streams::Event::Writable { slot, room }) => {
-                self.tcp_report(slot, Hold::Writable(room));
+                if let Some(record) = self.record_of(slot) {
+                    self.tcp_report(record, Hold::Writable(room));
+                }
             }
             FromTransport::Udp(result) => self.udp_result(result),
         }
+    }
+
+    /// TCP named the slot of the oldest OPEN it had not answered
+    /// (`Step.namedListen`, `Step.namedReleasing`, `Step.namedOpen`): the
+    /// record is on that slot. A LISTEN record goes first in its binding's
+    /// list; one whose binding was unbound since is closed; an active OPEN's
+    /// record is the user's connection, and the user is told its name.
+    fn named(&mut self, slot: Id) {
+        let Some(record) = self.next_awaiting() else {
+            return;
+        };
+        if !self.link(record, slot) {
+            // The table is shorter than TCP's pool of slots (`Link`): the
+            // slot cannot be mapped, so TCP is told to end it.
+            let _ = self.records.give(record);
+            self.tell(ToTransport::Tcp(streams::Command::Stream {
+                slot,
+                command: byte_stream::Command::Abort,
+            }));
+            return;
+        }
+        match self.records.get(&record) {
+            Some(Record::Listening { binding, .. }) => {
+                let binding = *binding;
+                if self.binding_live(binding) {
+                    let first = self.first_listening(binding);
+                    self.set_record(
+                        record,
+                        Record::Listening {
+                            binding,
+                            next: first,
+                        },
+                    );
+                    if let Some(Record::Binding(found)) = self.records.get_mut(&binding) {
+                        found.listening = Some(record);
+                    }
+                } else {
+                    self.release(record, binding, byte_stream::Command::Close);
+                }
+            }
+            Some(Record::Opening { .. }) => {
+                self.set_record(
+                    record,
+                    Record::Connection {
+                        writing: Writing::Open,
+                        held: None,
+                    },
+                );
+                self.say(Event::Opening { connection: record });
+            }
+            _ => {}
+        }
+    }
+
+    /// TCP had no room for the oldest OPEN it had not answered
+    /// (`Step.refusedListen`, `Step.refusedReleasing`, `Step.refusedOpen`):
+    /// the record goes, a LISTEN record's binding holds one fewer and the
+    /// buffers come back to the user, an active OPEN is refused with
+    /// "error: insufficient resources" and its buffers come back in it.
+    fn refused(&mut self, receive: F, send: F) {
+        let Some(record) = self.next_awaiting() else {
+            return;
+        };
+        match self.records.give(record) {
+            Some(Record::Listening { binding, .. }) => {
+                if let Some(Record::Binding(found)) = self.records.get_mut(&binding) {
+                    found.records -= 1;
+                }
+                self.say(Event::Released {
+                    binding,
+                    receive,
+                    send,
+                });
+            }
+            Some(Record::Opening { endpoint }) => {
+                let command = Command::Open {
+                    endpoint,
+                    receive,
+                    send,
+                };
+                self.refuse(command, CallError::InsufficientResources);
+            }
+            _ => {}
+        }
+    }
+
+    /// Whether `binding` names a binding, being unbound or not.
+    fn binding_live(&self, binding: Id) -> bool {
+        matches!(self.records.get(&binding), Some(Record::Binding(_)))
     }
 
     /// What TCP tells of `slot`: up at once for a connection the user holds,
@@ -104,10 +219,14 @@ where
                 connection: slot,
                 peer,
             }),
-            Kind::Releasing(_) => self.tell(ToTransport::Tcp(streams::Command::Stream {
-                slot,
-                command: byte_stream::Command::Abort,
-            })),
+            Kind::Releasing(_) => {
+                if let Some(tcp) = self.slot_of(slot) {
+                    self.tell(ToTransport::Tcp(streams::Command::Stream {
+                        slot: tcp,
+                        command: byte_stream::Command::Abort,
+                    }));
+                }
+            }
             Kind::Waiting(_) | Kind::Other => {}
         }
     }
@@ -161,6 +280,7 @@ where
     fn closed(&mut self, slot: Id, receive: F, send: F) {
         match self.kind(slot) {
             Kind::Connection => {
+                self.unlink(slot);
                 let _ = self.records.give(slot);
                 self.say(Event::Closed {
                     connection: slot,
@@ -173,6 +293,7 @@ where
                 if let Some(Record::Binding(found)) = self.records.get_mut(&binding) {
                     found.records -= 1;
                 }
+                self.unlink(slot);
                 let _ = self.records.give(slot);
                 self.say(Event::Released {
                     binding,
@@ -181,6 +302,7 @@ where
                 });
             }
             Kind::Releasing(binding) | Kind::Waiting(binding) => {
+                self.unlink(slot);
                 let _ = self.records.give(slot);
                 self.say(Event::Released {
                     binding,

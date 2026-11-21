@@ -4,14 +4,16 @@
 //!
 //! Underneath is one connection engine (`fictionet_engine_tcp::TcpConnection`),
 //! the one-connection machine proved against its spec. The socket's two
-//! buffers are handed to it with the open or listen (its `ActiveOpen` and
-//! `PassiveOpen`), it keeps the received and unacknowledged octets in them,
-//! and it hands them back when the connection closes (`Notice::Released`).
+//! buffers are handed to it with the open or listen (its `OpenActive` and
+//! `OpenPassive`), it keeps the received and unacknowledged octets in them,
+//! and it hands them back when the connection closes (`ToUser::Released`).
+//! Received octets are read where they lie in the receive buffer
+//! (`TcpConnection::readable`), as smoltcp's ring is, and taken with a
+//! RECEIVE (`UserCall::Receive`), which opens the window.
 //!
 //! What differs from smoltcp:
-//! - Received octets reach `recv` in the buffers the engine delivers them
-//!   in (its `Notice::Data`), one delivery at a time, not as one ring: a
-//!   `recv` call sees the octets of one delivery.
+//! - A keep-alive interval sets the idle time before the first probe; the
+//!   time between probes is the engine's setting.
 //! - The engine's settings are fixed when the socket is made: an MSS of
 //!   1460 (an IPv4 path MTU of 1500) whatever the device's MTU, with
 //!   timestamps, window scaling, SACK and ECN offered.
@@ -25,8 +27,8 @@ use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::endpoints::{One, isn_hash};
 use fictionet_core::{ChaCha20, Down, Holds, Queue, Room, SM, Source, Time, Up, Wake};
 use fictionet_engine_tcp::{
-    Arrival, Below, Command, Config, IpOutput, Notice, Route, Segment, Services, State as Engine,
-    TcpConnection, flags,
+    Arrival, Config, FromIp, Payload, RecvMore, Report, Route, Segment, Services, State as Engine,
+    TcpConnection, ToIp, ToUser, UserCall, flags,
 };
 
 use crate::buf::{Buf, HEAD};
@@ -86,7 +88,7 @@ const fn state_of(state: Engine) -> State {
         Engine::Closed => State::Closed,
         Engine::Listen => State::Listen,
         Engine::SynSent => State::SynSent,
-        Engine::Pending | Engine::SynReceived => State::SynReceived,
+        Engine::SynReceived => State::SynReceived,
         Engine::Established => State::Established,
         Engine::FinWaitOne => State::FinWait1,
         Engine::FinWaitTwo => State::FinWait2,
@@ -233,10 +235,6 @@ type Connection<'a> =
 /// How many writes a socket keeps between polls.
 const WRITES: usize = 16;
 
-/// How many deliveries a socket keeps for `recv` before the engine keeps
-/// the rest and its window closes.
-const DELIVERIES: usize = 32;
-
 /// The engine's settings for a socket whose receive buffer holds
 /// `rx_capacity` octets: the window scale offered is the least that lets the
 /// window cover the buffer (RFC 7323 2.3), as smoltcp chooses it.
@@ -247,7 +245,6 @@ fn config(rx_capacity: usize) -> Config {
         local_mss: 1460,
         mms_r: 1480,
         path_mtu: 1500,
-        delivery_limit: 16384,
         ..Config::default()
     }
 }
@@ -274,10 +271,8 @@ pub struct Socket<'a> {
     listen: Option<IpListenEndpoint>,
     local: Option<IpEndpoint>,
     remote: Option<IpEndpoint>,
-    /// Delivered octets not yet read, oldest first.
-    received: Queue<Buf, DELIVERIES>,
-    received_len: usize,
-    /// The peer's FIN came, after the octets in `received`.
+    /// The peer's FIN came, after the octets ready to read
+    /// (`Report::ConnectionClosing`).
     fin: bool,
     now: Time,
     timeout: Option<Duration>,
@@ -342,8 +337,6 @@ impl<'a> Socket<'a> {
             listen: None,
             local: None,
             remote: None,
-            received: Queue::new(),
-            received_len: 0,
             fin: false,
             now: Time(0),
             timeout: None,
@@ -393,7 +386,7 @@ impl<'a> Socket<'a> {
     pub fn may_recv(&self) -> bool {
         match self.state() {
             State::Established | State::FinWait1 | State::FinWait2 => true,
-            _ => !self.received.is_empty(),
+            _ => self.connection.ready() > 0,
         }
     }
 
@@ -405,14 +398,14 @@ impl<'a> Socket<'a> {
 
     /// Whether `recv` would give at least one octet.
     #[must_use]
-    pub const fn can_recv(&self) -> bool {
-        !self.received.is_empty()
+    pub fn can_recv(&self) -> bool {
+        self.connection.ready() > 0
     }
 
     /// The octets waiting to be read.
     #[must_use]
-    pub const fn recv_queue(&self) -> usize {
-        self.received_len
+    pub fn recv_queue(&self) -> usize {
+        self.connection.ready() as usize
     }
 
     /// The octets written and not yet acknowledged.
@@ -461,9 +454,7 @@ impl<'a> Socket<'a> {
     /// Sets the user timeout. `None` leaves the engine's own limits.
     pub fn set_timeout(&mut self, duration: Option<Duration>) {
         self.timeout = duration;
-        if let Some(d) = duration {
-            self.command(Command::SetUserTimeout(d.total_millis()));
-        }
+        self.command(UserCall::SetUserTimeout(duration.map(|d| d.total_millis())));
     }
 
     /// The keep-alive interval.
@@ -472,16 +463,14 @@ impl<'a> Socket<'a> {
         self.keep_alive
     }
 
-    /// Sends keep-alives after `interval` of quiet, and every `interval`
-    /// after, as smoltcp does (RFC 1122 4.2.3.6).
+    /// Sends a keep-alive after `interval` of quiet (RFC 1122 4.2.3.6,
+    /// RFC 9293 3.8.4); further probes follow at the engine's interval.
     pub fn set_keep_alive(&mut self, interval: Option<Duration>) {
         self.keep_alive = interval;
         let ms = interval.map_or(7_200_000, |d| d.total_millis().max(1));
-        self.command(Command::SetKeepAlive {
+        self.command(UserCall::SetKeepAlive {
             on: interval.is_some(),
             idle: ms,
-            interval: ms,
-            limit: 9,
         });
     }
 
@@ -507,7 +496,7 @@ impl<'a> Socket<'a> {
     /// Turns Nagle's algorithm on or off.
     pub fn set_nagle_enabled(&mut self, enabled: bool) {
         self.nagle = enabled;
-        self.command(Command::SetNagle(enabled));
+        self.command(UserCall::SetNagle(enabled));
     }
 
     /// Waits for a connection on `local_endpoint`: a passive OPEN, the
@@ -533,7 +522,11 @@ impl<'a> Socket<'a> {
             return Err(ListenError::InvalidState);
         };
         self.listen = Some(local);
-        self.command(Command::PassiveOpen { receive, send });
+        self.command(UserCall::OpenPassive {
+            local_address: local.addr.map(|a| a.to_engine()),
+            receive,
+            send,
+        });
         Ok(())
     }
 
@@ -579,8 +572,10 @@ impl<'a> Socket<'a> {
         self.remote = Some(remote);
         self.now = Time(cx.now_ms());
         self.offset.set(cx.isn_offset(local, remote));
-        self.command(Command::ActiveOpen {
-            broadcast_remote: false,
+        self.command(UserCall::OpenActive {
+            local_address: Some(address.to_engine()),
+            remote_broadcast: false,
+            route: None,
             receive,
             send,
         });
@@ -592,13 +587,13 @@ impl<'a> Socket<'a> {
     pub fn close(&mut self) {
         self.closed = true;
         self.write_out();
-        self.command(Command::Close);
+        self.command(UserCall::Close);
     }
 
     /// Drops the connection at once, with a reset to the peer if it was
     /// synchronized.
     pub fn abort(&mut self) {
-        self.command(Command::Abort);
+        self.command(UserCall::Abort);
     }
 
     /// Room in the send buffer now.
@@ -647,8 +642,9 @@ impl<'a> Socket<'a> {
         Ok(result)
     }
 
-    /// Calls `f` with the oldest unread octets; `f` gives how many it read
-    /// and a result.
+    /// Calls `f` with the oldest unread octets, where they lie in the
+    /// receive buffer (the part up to the buffer's end, as smoltcp's ring
+    /// gives it); `f` gives how many it read and a result.
     ///
     /// # Errors
     ///
@@ -659,13 +655,15 @@ impl<'a> Socket<'a> {
         F: FnOnce(&mut [u8]) -> (usize, R),
     {
         self.check_recv()?;
-        let Some(front) = self.received.front_mut() else {
-            let (_, result) = f(&mut []);
-            return Ok(result);
+        let (n, len, result) = if let Some(first) = self.connection.readable_front_mut() {
+            let len = first.len();
+            let (n, result) = f(first);
+            (n, len, result)
+        } else {
+            let (n, result) = f(&mut []);
+            (n, 0, result)
         };
-        let (n, result) = f(front.as_mut());
-        let n = n.min(front.len());
-        self.consume(n);
+        self.consume(n.min(len));
         Ok(result)
     }
 
@@ -675,17 +673,8 @@ impl<'a> Socket<'a> {
     ///
     /// As `recv`.
     pub fn recv_slice(&mut self, data: &mut [u8]) -> Result<usize, RecvError> {
-        self.check_recv()?;
-        let mut read = 0;
-        while read < data.len() {
-            let Some(front) = self.received.front() else {
-                break;
-            };
-            let n = front.len().min(data.len() - read);
-            data[read..read + n].copy_from_slice(&front.as_ref()[..n]);
-            read += n;
-            self.consume(n);
-        }
+        let read = self.peek_slice(data)?;
+        self.consume(read);
         Ok(read)
     }
 
@@ -696,10 +685,8 @@ impl<'a> Socket<'a> {
     /// As `recv`.
     pub fn peek(&mut self, size: usize) -> Result<&[u8], RecvError> {
         self.check_recv()?;
-        match self.received.front() {
-            Some(front) => Ok(&front.as_ref()[..size.min(front.len())]),
-            None => Ok(&[]),
-        }
+        let (first, _) = self.connection.readable();
+        Ok(&first[..size.min(first.len())])
     }
 
     /// Copies unread octets into `data`, leaving them unread.
@@ -709,22 +696,16 @@ impl<'a> Socket<'a> {
     /// As `recv`.
     pub fn peek_slice(&mut self, data: &mut [u8]) -> Result<usize, RecvError> {
         self.check_recv()?;
-        let mut read = 0;
-        let mut at = 0;
-        while read < data.len() {
-            let Some(item) = self.received.get(at) else {
-                break;
-            };
-            let n = item.len().min(data.len() - read);
-            data[read..read + n].copy_from_slice(&item.as_ref()[..n]);
-            read += n;
-            at += 1;
-        }
-        Ok(read)
+        let (first, second) = self.connection.readable();
+        let a = first.len().min(data.len());
+        data[..a].copy_from_slice(&first[..a]);
+        let b = second.len().min(data.len() - a);
+        data[a..a + b].copy_from_slice(&second[..b]);
+        Ok(a + b)
     }
 
     fn check_recv(&self) -> Result<(), RecvError> {
-        if !self.received.is_empty() {
+        if self.connection.ready() > 0 {
             return Ok(());
         }
         if self.fin {
@@ -737,29 +718,22 @@ impl<'a> Socket<'a> {
         }
     }
 
-    /// Marks `n` octets of the oldest delivery read, and pulls the next
-    /// notices in now that there is room.
+    /// RFC 9293 3.9.1.3: takes the first `n` ready octets (a RECEIVE),
+    /// which frees their room and may open the window.
     fn consume(&mut self, n: usize) {
-        if let Some(front) = self.received.front_mut() {
-            *front = front.part(n, front.len());
-            self.received_len -= n;
-            if front.is_empty() {
-                let _ = self.received.pop();
-            }
+        if n > 0 {
+            self.command(UserCall::Receive(n as u64));
         }
-        self.collect();
     }
 
     /// Back to the start: what a closed socket held is dropped, and a
     /// connection still in TIME-WAIT is aborted so its buffers come back.
     fn reset(&mut self) {
         if self.buffers.is_none() {
-            self.command(Command::Abort);
+            self.command(UserCall::Abort);
         }
-        while self.received.pop().is_some() {}
         while self.writes.pop().is_some() {}
         self.written = 0;
-        self.received_len = 0;
         self.fin = false;
         self.closed = false;
         self.listen = None;
@@ -769,41 +743,25 @@ impl<'a> Socket<'a> {
 
     /// Steps the connection on one command at the socket's clock, then
     /// takes in what it tells.
-    fn command(&mut self, command: Command<Buf, SocketBuffer<'a>>) {
+    fn command(&mut self, command: UserCall<Buf, SocketBuffer<'a>>) {
         let connection = &mut *self.connection;
-        if Room::<Down<Command<Buf, SocketBuffer<'a>>>>::room(connection) {
+        if Room::<Down<UserCall<Buf, SocketBuffer<'a>>>>::room(connection) {
             let mut one = One(Some(Down(command)));
             let _ =
-                SM::<Down<Command<Buf, SocketBuffer<'a>>>>::step(connection, self.now, &mut one);
+                SM::<Down<UserCall<Buf, SocketBuffer<'a>>>>::step(connection, self.now, &mut one);
         }
         self.collect();
     }
 
-    /// Takes in what the connection tells, while there is room to keep
-    /// deliveries.
+    /// Takes in what the connection tells: the peer's FIN after the ready
+    /// octets, and the buffers back once it is closed.
     fn collect(&mut self) {
-        while self.received.len() < DELIVERIES {
-            let Some(Up(notice)) =
-                Source::<Up<Notice<Buf, SocketBuffer<'a>>>>::next(&mut *self.connection)
-            else {
-                break;
-            };
-            match notice {
-                Notice::Data(data) => {
-                    let buf = match data {
-                        Octets::Range(piece) => {
-                            let start = piece.start();
-                            piece.buffer().part(start, start + piece.len())
-                        }
-                        Octets::Short(short) => Buf::copy_of(short.bytes(), 0),
-                    };
-                    if !buf.is_empty() {
-                        self.received_len += buf.len();
-                        let _ = self.received.push(buf);
-                    }
-                }
-                Notice::EndOfStream => self.fin = true,
-                Notice::Released { receive, send } => self.buffers = Some((receive, send)),
+        while let Some(Up(told)) =
+            Source::<Up<ToUser<SocketBuffer<'a>>>>::next(&mut *self.connection)
+        {
+            match told {
+                ToUser::Report(Report::ConnectionClosing) => self.fin = true,
+                ToUser::Released { receive, send } => self.buffers = Some((receive, send)),
                 _ => {}
             }
         }
@@ -856,34 +814,40 @@ impl<'a> Socket<'a> {
             ce,
             return_route: None,
         };
+        let more = RecvMore {
+            local_address: local.addr.to_engine(),
+            ip_options: Payload::empty(),
+        };
         let connection = &mut *self.connection;
-        if Room::<Up<Below<Buf>>>::room(connection) {
-            let mut one = One(Some(Up(Below::Segment(arrival))));
-            let _ = SM::<Up<Below<Buf>>>::step(connection, now, &mut one);
+        if Room::<Up<FromIp<Buf>>>::room(connection) {
+            let mut one = One(Some(Up(FromIp::Segment { arrival, more })));
+            let _ = SM::<Up<FromIp<Buf>>>::step(connection, now, &mut one);
         }
         self.collect();
     }
 
-    /// A new MTU for the connection's path.
+    /// A new MTU for the connection's path, heard as the transport limit
+    /// after the fixed IPv4 header (RFC 7323 5.7).
     pub(crate) fn path_mtu(&mut self, now: Time, mtu: u32) {
         let connection = &mut *self.connection;
-        if Room::<Up<Below<Buf>>>::room(connection) {
-            let mut one = One(Some(Up(Below::PathMtu(mtu))));
-            let _ = SM::<Up<Below<Buf>>>::step(connection, now, &mut one);
+        if Room::<Up<FromIp<Buf>>>::room(connection) {
+            let mut one = One(Some(Up(FromIp::PathMtuReduced(mtu.saturating_sub(20)))));
+            let _ = SM::<Up<FromIp<Buf>>>::step(connection, now, &mut one);
         }
         self.collect();
     }
 
     /// Hands the writes made since the last poll to the connection.
     fn write_out(&mut self) {
-        while Room::<Down<Command<Buf, SocketBuffer<'a>>>>::room(&*self.connection) {
+        while Room::<Down<UserCall<Buf, SocketBuffer<'a>>>>::room(&*self.connection) {
             let Some(data) = self.writes.pop() else {
                 break;
             };
             self.written -= data.len();
-            self.command(Command::Write {
+            self.command(UserCall::Send {
                 data: Octets::new(data),
                 urgent: false,
+                push: true,
             });
         }
     }
@@ -895,23 +859,25 @@ impl<'a> Socket<'a> {
         self.write_out();
         if Time::due(Wake::wake(&*self.connection), now) {
             let mut none = One(None);
-            let _ = SM::<Up<Below<Buf>>>::step(&mut *self.connection, now, &mut none);
+            let _ = SM::<Up<FromIp<Buf>>>::step(&mut *self.connection, now, &mut none);
         }
         self.collect();
     }
 
     /// Whether a segment waits for IP.
     pub(crate) fn holds_output(&self) -> bool {
-        Holds::<Down<IpOutput<Buf>>>::holds(&*self.connection)
+        Holds::<Down<ToIp<Buf>>>::holds(&*self.connection)
     }
 
-    /// The next segment for IP, encoded, or `None`. Requests that are not
-    /// segments (path discovery, negative advice) are dropped here: the
-    /// interface does no path MTU discovery.
+    /// The next segment for IP, encoded, or `None`. Negative advice is
+    /// dropped here: the interface keeps no routes to advise.
     pub(crate) fn dispatch(&mut self) -> Option<Outgoing> {
         loop {
-            let Down(output) = Source::<Down<IpOutput<Buf>>>::next(&mut *self.connection)?;
-            let IpOutput::Send(out) = output else {
+            let Down(output) = Source::<Down<ToIp<Buf>>>::next(&mut *self.connection)?;
+            let ToIp::Segment {
+                segment, ect, more, ..
+            } = output
+            else {
                 continue;
             };
             let (Some(local), Some(remote)) = (self.local, self.remote) else {
@@ -923,7 +889,7 @@ impl<'a> Socket<'a> {
             let bytes = crate::segment::encode(
                 (l.to_bits(), local.port),
                 (r.to_bits(), remote.port),
-                out.segment,
+                segment,
             );
             let receiver_limit = match self.connection.peer_mss() {
                 Some(mss) => 40 + u32::from(mss),
@@ -933,8 +899,10 @@ impl<'a> Socket<'a> {
                 source: local.addr,
                 destination: remote.addr,
                 bytes,
-                tos: (out.diffserv << 2) | (out.ecn & 3),
-                ttl: out.ttl,
+                // RFC 3168 5: ECT(0) is the codepoint 10 in the low two
+                // bits, beside the DSCP.
+                tos: (more.diffserv << 2) | if ect { 2 } else { 0 },
+                ttl: more.ttl,
                 receiver_limit,
             });
         }

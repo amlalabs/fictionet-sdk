@@ -13,6 +13,7 @@ public import FictionetEngineTcp.Groups.host_Bitmaps
 public import FictionetEngineTcp.Groups.Config
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.Storage
+public import FictionetEngineTcp.Groups.IP_RESERVE
 public import FictionetEngineTcp.Groups.valid_segments
 public import FictionetEngineTcp.Groups.valid_settings
 @[expose] public section

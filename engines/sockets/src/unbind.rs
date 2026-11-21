@@ -2,14 +2,16 @@
 
 use fictionet_core::pool::{Id, Pool};
 
+use crate::Link;
 use crate::{
     CallError, Command, Endpoint, Held, QUEUE, Record, Sockets, ToTransport, byte_stream, streams,
 };
 
-impl<R, H, E, P, F, B, D, M, I> Sockets<R, H, E, P, F, B, D, M, I>
+impl<R, H, L, E, P, F, B, D, M, I> Sockets<R, H, L, E, P, F, B, D, M, I>
 where
     R: Pool<Record<E, P>, Handle = Id>,
     H: Pool<Held<B>, Handle = Id>,
+    L: AsRef<[Link]> + AsMut<[Link]>,
     E: Endpoint + Copy,
     P: Copy,
 {
@@ -71,10 +73,12 @@ where
         }
     }
 
-    /// The record `slot` of `binding` is released: TCP is told to end it
-    /// with `command`, and its buffers come back when TCP closes it.
-    pub(crate) fn release(&mut self, slot: Id, binding: Id, command: byte_stream::Command<B>) {
-        self.set_record(slot, Record::Releasing { binding });
-        self.tell(ToTransport::Tcp(streams::Command::Stream { slot, command }));
+    /// The record `record` of `binding` is released: TCP is told to end its
+    /// slot with `command`, and its buffers come back when TCP closes it.
+    pub(crate) fn release(&mut self, record: Id, binding: Id, command: byte_stream::Command<B>) {
+        self.set_record(record, Record::Releasing { binding });
+        if let Some(slot) = self.slot_of(record) {
+            self.tell(ToTransport::Tcp(streams::Command::Stream { slot, command }));
+        }
     }
 }
