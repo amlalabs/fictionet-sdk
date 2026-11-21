@@ -84,14 +84,14 @@ def table.Table.sink_loop
   (Slice (Option table.Timer))) (self : table.Table P R X T)
   («at» : Std.Usize) :
   Result ((fictionet_core.pool.FreeList (rows.Row P) R) × Std.Usize × X ×
-    Std.U32 × (Array Std.U64 4#usize) × T × Std.Usize × Std.U64)
+    Std.U32 × (Array Std.U64 4#usize) × T × Std.Usize × Std.U64 × Bool)
   := do
   let i ← 2#usize * «at»
   let left ← i + 1#usize
   if left >= self.timed
   then
     ok (self.rows, self.free, self.buckets, self.shift, self.keys, self.timers,
-      self.timed, self.stamp)
+      self.timed, self.stamp, self.unsettled)
   else
     let right ← left + 1#usize
     let child ←
@@ -130,7 +130,7 @@ def table.Table.sink_loop
         coreconvertAsMutTSliceOptionTimerInst self1 child
     else
       ok (self.rows, self.free, self.buckets, self.shift, self.keys,
-        self.timers, self.timed, self.stamp)
+        self.timers, self.timed, self.stamp, self.unsettled)
 partial_fixpoint
 
 /-- [fictionet_engine_link::table::{fictionet_engine_link::table::Table<P, R, X, T>}::sink]:
@@ -149,7 +149,7 @@ def table.Table.sink
   («from» : Std.Usize) :
   Result (table.Table P R X T)
   := do
-  let (fl, i, t, i1, a, t1, i2, i3) ←
+  let (fl, i, t, i1, a, t1, i2, i3, b) ←
     table.Table.sink_loop coreconvertAsRefRSliceSlotRowInst
       coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
       coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
@@ -163,7 +163,8 @@ def table.Table.sink
       keys := a,
       timers := t1,
       timed := i2,
-      stamp := i3
+      stamp := i3,
+      unsettled := b
     }
 
 end fictionet_engine_link

@@ -71,7 +71,5 @@ def table.Key.of
     ok (some (table.Key.Group i))
   | rows.Body.Waiting _ => ok none
   | rows.Body.Delayed _ => ok none
-  | rows.Body.Down _ => ok none
-  | rows.Body.Up _ => ok none
 
 end fictionet_engine_link

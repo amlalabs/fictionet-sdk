@@ -2,10 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Packet
-public import FictionetCore.Groups.pool_State
 public import FictionetEngineLink.Groups.rows_Waiting
-public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.machine_Ipv6
 @[expose] public section
@@ -25,20 +22,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_link
-/-- [fictionet_engine_link::ipv4::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::last_waiting]: loop 0:
+/-- [fictionet_engine_link::ipv4::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::last_waiting]: loop 0:
     Source: 'engines/link/src/ipv4.rs' -/
 @[rust_loop]
 def ipv4.Link.last_waiting_loop
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T) (i : Std.U16)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up) (i : Std.U16)
   («at» : Option fictionet_core.pool.Id) (steps : Std.U16) :
   Result (Option fictionet_core.pool.Id)
   := do
@@ -50,46 +44,37 @@ def ipv4.Link.last_waiting_loop
       | some id =>
         do
         let o ←
-          table.Table.get coreconvertAsRefRSliceSlotRowInst
-            coreconvertAsMutRSliceSlotRowInst
-            coreconvertAsRefXSliceOptionIdInst
-            coreconvertAsMutXSliceOptionIdInst
-            coreconvertAsRefTSliceOptionTimerInst
-            coreconvertAsMutTSliceOptionTimerInst self.table id
+          table.Table.get
+            memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+            memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+            memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+            memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+            memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+            memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+            self.table id
         let o1 ← match o with
                    | none => ok none
                    | some row => ok row.chain
         ok (self, o1)
     let steps1 ← steps + 1#u16
-    ipv4.Link.last_waiting_loop coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self1 i at1 steps1
+    ipv4.Link.last_waiting_loop memoryMemoryInst self1 i at1 steps1
   else ok «at»
 partial_fixpoint
 
-/-- [fictionet_engine_link::ipv4::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::last_waiting]:
+/-- [fictionet_engine_link::ipv4::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::last_waiting]:
     Source: 'engines/link/src/ipv4.rs' -/
 @[reducible]
 def ipv4.Link.last_waiting
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   (queue : rows.Waiting) :
   Result (Option fictionet_core.pool.Id)
   := do
-  ipv4.Link.last_waiting_loop coreconvertAsRefRSliceSlotRowInst
-    coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-    coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-    coreconvertAsMutTSliceOptionTimerInst self queue.len queue.head 1#u16
+  ipv4.Link.last_waiting_loop memoryMemoryInst self queue.len queue.head 1#u16
 
 end fictionet_engine_link

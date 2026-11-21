@@ -87,6 +87,9 @@ pub struct Table<P, R, X, T> {
     timed: usize,
     /// The number of the next arming.
     stamp: u64,
+    /// A timer was armed, stopped or freed since the last `settle`, so the
+    /// heap's top may be an entry no row waits for.
+    unsettled: bool,
 }
 
 /// The bits of a power of two less one: its base-2 logarithm.
@@ -147,6 +150,7 @@ where
             timers,
             timed: 0,
             stamp: 0,
+            unsettled: false,
         })
     }
 
@@ -185,6 +189,7 @@ where
         match self.rows.give(id) {
             Some(row) => {
                 self.free += 1;
+                self.unsettled = true;
                 Some(row.body)
             }
             None => None,
@@ -286,6 +291,7 @@ where
         }
         row.timer = Some(Armed { due, stamp });
         self.stamp += 1;
+        self.unsettled = true;
         if self.timed == self.timers.as_ref().len() {
             self.compact();
         }
@@ -301,6 +307,7 @@ where
         if let Some(row) = self.rows.get_mut(&id) {
             row.timer = None;
         }
+        self.unsettled = true;
     }
 
     /// Whether `entry` is the arming its row waits for.
@@ -336,6 +343,10 @@ where
     /// Drops heap entries no row waits for from the top, so the top is the
     /// next timer to fire.
     pub fn settle(&mut self) {
+        if !self.unsettled {
+            return;
+        }
+        self.unsettled = false;
         while self.timed > 0 {
             let Some(top) = self.entry(0) else {
                 return;
