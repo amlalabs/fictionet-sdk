@@ -13,51 +13,7 @@
 use fictionet_core::Address;
 use fictionet_core::pool::Pool;
 
-use crate::Mptcp;
-
-/// RFC 9293 section 3.9.1.1: an address and a port, one end of a
-/// connection.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Socket {
-    /// The address.
-    pub address: Address,
-    /// The port.
-    pub port: u16,
-}
-
-impl Socket {
-    /// The same socket.
-    #[must_use]
-    pub const fn same(&self, other: &Self) -> bool {
-        (self.port == other.port) & self.address.same(&other.address)
-    }
-}
-
-/// RFC 9293 sections 3.3.1 and 3.9.1.1: a connection's two sockets.
-#[derive(Clone, Copy, Debug)]
-pub struct SocketPair {
-    /// This host's socket.
-    pub local: Socket,
-    /// The peer's socket.
-    pub remote: Socket,
-}
-
-impl SocketPair {
-    /// The same pair.
-    #[must_use]
-    pub const fn same(&self, other: &Self) -> bool {
-        self.local.same(&other.local) & self.remote.same(&other.remote)
-    }
-}
-
-/// Written out, as `Binding`'s is.
-impl PartialEq for SocketPair {
-    fn eq(&self, other: &Self) -> bool {
-        self.same(other)
-    }
-}
-
-impl Eq for SocketPair {}
+use crate::{Mptcp, Socket, SocketPair};
 
 /// RFC 9293 section 3.9.1.1: what a passive OPEN listens on. The local
 /// address may be left open (any of this host's addresses), and so may the

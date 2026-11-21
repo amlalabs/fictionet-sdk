@@ -4,12 +4,14 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.tcp_flags_FIN
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.types_IcmpError
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_in_window
-public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.control_synchronized
+public import FictionetEngineTcp.Groups.control_readable
 public import FictionetEngineTcp.Groups.types_Threshold
-public import FictionetEngineTcp.Groups.types_Report
-public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.receive_Window_impl_ready
 public import FictionetEngineTcp.Groups.rules_TcpConnection_tell

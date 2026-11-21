@@ -18,13 +18,12 @@ use fictionet_core::{Address, Down, FromIter, SM, Source, Stream, Time, Up};
 use fictionet_engine_sockets::{
     Command, Event, HeldOf, Link, Memory as LayerMemory, RecordOf, Sockets, sockets, streams,
 };
-use fictionet_engine_tcp::host::{
-    Arenas, Bucket, Endpoint, Fact, HostConfig, Incoming, Ip, IpInput, IpOutput, OpenOptions, Row,
-    SendParams, Socket, SocketPair, Status, Tcp,
-};
+use fictionet_engine_tcp::host::{Arenas, Bucket, Fact, HostConfig, Ip, Row, Tcp};
 use fictionet_engine_tcp::{
-    Arrival, CallError, Parts, Payload, Report, SegmentIn, State, TcpConnection, ToIp, ToUser,
+    CallError, Endpoint, Event as TcpConnectionEvent, IpRequest, IpUp, OpenOptions, PROTOCOL,
+    Parts, Report, SendParams, Socket, SocketPair, State, Status, TcpConnection, Upward,
 };
+use fictionet_interface_datagrams as datagrams;
 
 /// Octets TCP and the test share.
 #[derive(Clone)]
@@ -91,8 +90,8 @@ impl fictionet_engine_tcp::Memory for Mem {
     type Buffer = Bytes;
     type Bitmap = Vec<u64>;
     type Sent = Vec<fictionet_engine_tcp::send::Sent>;
-    type Ip = Vec<Option<ToIp<Buf>>>;
-    type User = Vec<Option<ToUser<Bytes>>>;
+    type Ip = Vec<Option<IpRequest<Self>>>;
+    type User = Vec<Option<TcpConnectionEvent<Self>>>;
     type Deferred = Vec<Option<fictionet_engine_tcp::rules::Raw<Buf>>>;
 }
 
@@ -145,8 +144,8 @@ impl LayerMemory for LayerMem {
 type Layer = Sockets<LayerMem>;
 type UserCommand = Command<LayerMem>;
 type UserEvent = Event<LayerMem>;
-type TcpCommand = fictionet_engine_tcp::host::Command<Id, Buf, Bytes>;
-type TcpEvent = fictionet_engine_tcp::host::Event<Id, Bytes>;
+type TcpCommand = fictionet_engine_tcp::host::Command<Mem>;
+type TcpEvent = fictionet_engine_tcp::host::Event<Mem>;
 
 const A: Address = Address::V4(0x0a00_0001);
 const B: Address = Address::V4(0x0a00_0002);
@@ -251,43 +250,34 @@ impl Host {
     }
 
     /// The segments `Tcp` has for IP, as the other host's IP hands them up.
-    fn sent(&mut self) -> Vec<IpInput<Buf>> {
+    fn sent(&mut self) -> Vec<IpUp<Mem>> {
         let mut out = Vec::new();
-        while let Some(output) = Source::<IpOutput<Buf>>::next(&mut *self.tcp) {
-            let IpOutput::Send {
-                pair,
-                request: ToIp::Segment { segment, .. },
-                mptcp,
-                ..
-            } = output
-            else {
+        while let Some(output) = Source::<IpRequest<Mem>>::next(&mut *self.tcp) {
+            let datagrams::Request::Send(send) = output else {
                 continue;
             };
-            out.push(IpInput::Segment(Incoming {
-                source: pair.local.address,
-                destination: pair.remote.address,
-                arrival: SegmentIn {
-                    source_port: pair.local.port,
-                    destination_port: pair.remote.port,
-                    arrival: Arrival {
-                        segment,
+            out.push(datagrams::Up::Upward(Upward::Transport {
+                protocol: PROTOCOL,
+                d: datagrams::Incoming {
+                    source: send.source,
+                    destination: send.destination,
+                    arrival: datagrams::Arrival {
+                        segment: send.payload,
                         broadcast_destination: false,
                         source_valid: true,
                         more: false,
                         ce: false,
                         return_route: None,
                     },
-                    ip_options: Payload::empty(),
-                    mptcp,
                 },
             }));
         }
         out
     }
 
-    fn deliver(&mut self, now: u64, segments: Vec<IpInput<Buf>>) {
+    fn deliver(&mut self, now: u64, segments: Vec<IpUp<Mem>>) {
         let mut feed = FromIter(segments.into_iter());
-        let _ = SM::<IpInput<Buf>>::step(&mut *self.tcp, Time(now), &mut feed);
+        let _ = SM::<IpUp<Mem>>::step(&mut *self.tcp, Time(now), &mut feed);
         self.settle(now);
     }
 
@@ -338,6 +328,7 @@ const fn endpoint(port: u16, remote: Option<Socket>) -> Endpoint {
         address: None,
         port,
         remote,
+        route: None,
         options: OpenOptions::kept(),
     }
 }

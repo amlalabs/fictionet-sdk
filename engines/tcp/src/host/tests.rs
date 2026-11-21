@@ -10,8 +10,8 @@ use std::rc::Rc;
 use std::vec::Vec;
 
 use crate::{
-    Arrival, CallError, Dscp, Mptcp, Options, Payload, Report, Segment, State, TcpConnection,
-    ToIp as Request, flags,
+    CallError, Dscp, IcmpMessage, Mptcp, OpenOptions, Options, Payload, Report, Segment, State,
+    TcpConnection, flags,
 };
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::pool::{FreeList, Id, Slot};
@@ -97,8 +97,8 @@ impl crate::Memory for Mem {
     type Buffer = Bytes;
     type Bitmap = Vec<u64>;
     type Sent = Vec<crate::send::Sent>;
-    type Ip = Vec<Option<Request<Buf>>>;
-    type User = Vec<Option<crate::ToUser<Bytes>>>;
+    type Ip = Vec<Option<IpRequest<Self>>>;
+    type User = Vec<Option<crate::Event<Self>>>;
     type Deferred = Vec<Option<crate::rules::Raw<Buf>>>;
 }
 
@@ -182,7 +182,7 @@ const OPEN_ERRORS: [OpenError; 10] = [
 ];
 
 /// A SEND of `bytes` with PUSH.
-fn send(bytes: &[u8]) -> StreamCall<Buf> {
+fn send(bytes: &[u8]) -> Call<Mem> {
     streams::Call::Send {
         data: octets(bytes),
         params: SendParams::flags(false, true),
@@ -195,6 +195,7 @@ const fn endpoint(address: Option<Address>, port: u16, remote: Option<Socket>) -
         address,
         port,
         remote,
+        route: None,
         options: OpenOptions::kept(),
     }
 }
@@ -225,7 +226,7 @@ impl Side {
 
     /// Pulls every event the host holds.
     fn pull(&mut self) {
-        while let Some(event) = Source::<Event<Id, Bytes>>::next(&mut *self.host) {
+        while let Some(event) = Source::<Event<Mem>>::next(&mut *self.host) {
             let (slot, seen) = match event {
                 streams::Event::Opened { slot, peer } => (slot, Seen::Opened(peer)),
                 streams::Event::Writable { slot, room } => (slot, Seen::Writable(room)),
@@ -279,16 +280,16 @@ impl Side {
     }
 
     /// Gives the host `c`, which it takes.
-    fn command(&mut self, now: u64, c: Command<Id, Buf, Bytes>) {
+    fn command(&mut self, now: u64, c: Command<Mem>) {
         self.pull();
         let mut feed = Feed(VecDeque::from([c]));
-        let _ = SM::<Command<Id, Buf, Bytes>>::step(&mut *self.host, Time(now), &mut feed);
+        let _ = SM::<Command<Mem>>::step(&mut *self.host, Time(now), &mut feed);
         assert!(feed.0.is_empty(), "the command was taken");
     }
 
     /// The answer to an OPEN: the slot it made, or why none, read from the
     /// host's counts of refusals.
-    fn named(&mut self, now: u64, c: Command<Id, Buf, Bytes>) -> Result<Id, OpenError> {
+    fn named(&mut self, now: u64, c: Command<Mem>) -> Result<Id, OpenError> {
         let before = self.host.refusals;
         self.command(now, c);
         match self.host.answer.take() {
@@ -340,7 +341,7 @@ impl Side {
     }
 
     /// A call on `slot`: taken, or refused because no record has the slot.
-    fn call(&mut self, now: u64, slot: Id, call: StreamCall<Buf>) -> Result<(), CallError> {
+    fn call(&mut self, now: u64, slot: Id, call: Call<Mem>) -> Result<(), CallError> {
         self.command(now, streams::Command::Stream { slot, call });
         assert!(self.host.parked.is_none(), "the call was carried out");
         match self.host.answer.take() {
@@ -353,26 +354,17 @@ impl Side {
         }
     }
 
-    fn deliver(&mut self, now: u64, inputs: Vec<IpInput<Buf>>) {
+    fn deliver(&mut self, now: u64, inputs: Vec<IpUp<Mem>>) {
         let mut feed = Feed(VecDeque::from(inputs));
-        let _ = SM::<IpInput<Buf>>::step(&mut *self.host, Time(now), &mut feed);
+        let _ = SM::<IpUp<Mem>>::step(&mut *self.host, Time(now), &mut feed);
         assert!(feed.0.is_empty());
     }
 
+    /// Every request the host has for IP, pulled by value.
     fn sent(&mut self) -> Vec<Sent> {
         let mut out = Vec::new();
-        while let Some(IpOutput::Send {
-            pair,
-            request,
-            mptcp,
-            ..
-        }) = Source::<IpOutput<Buf>>::next(&mut *self.host)
-        {
-            out.push(Sent {
-                pair,
-                output: request,
-                mptcp,
-            });
+        while let Some(output) = Source::<IpRequest<Mem>>::next(&mut *self.host) {
+            out.push(Sent { output });
         }
         out
     }
@@ -432,32 +424,71 @@ impl<T> Source<T> for Shown<T> {
     }
 }
 
-/// A request for IP, with its connection's pair and the MPTCP options it
-/// carries.
+/// A request for IP.
 struct Sent {
-    pair: SocketPair,
-    output: Request<Buf>,
-    mptcp: Mptcp,
+    output: IpRequest<Mem>,
 }
 
-fn arriving(sent: Sent) -> Option<IpInput<Buf>> {
+impl Sent {
+    /// The segment a SEND carries.
+    fn segment(&self) -> Option<&Segment<Buf>> {
+        match &self.output {
+            datagrams::Request::Send(send) => Some(&send.payload),
+            _ => None,
+        }
+    }
+
+    /// The SEND, if the request is one.
+    fn send(&self) -> Option<&IpSend<Mem>> {
+        match &self.output {
+            datagrams::Request::Send(send) => Some(send),
+            _ => None,
+        }
+    }
+
+    /// The socket pair of a SEND's segment, seen from its sender: the
+    /// addresses of the SEND and the ports of the segment.
+    fn pair(&self) -> Option<SocketPair> {
+        match &self.output {
+            datagrams::Request::Send(send) => Some(SocketPair {
+                local: Socket {
+                    address: send.source,
+                    port: send.payload.source_port,
+                },
+                remote: Socket {
+                    address: send.destination,
+                    port: send.payload.destination_port,
+                },
+            }),
+            _ => None,
+        }
+    }
+
+    /// The MPTCP options a SEND's segment carries.
+    fn mptcp(&self) -> Mptcp {
+        match self.segment() {
+            Some(segment) => segment.mptcp,
+            None => Mptcp::empty(),
+        }
+    }
+}
+
+/// A SEND's segment as it arrives at its destination.
+fn arriving(sent: Sent) -> Option<IpUp<Mem>> {
     match sent.output {
-        Request::Segment { segment, .. } => Some(IpInput::Segment(Incoming {
-            source: sent.pair.local.address,
-            destination: sent.pair.remote.address,
-            arrival: SegmentIn {
-                source_port: sent.pair.local.port,
-                destination_port: sent.pair.remote.port,
-                arrival: Arrival {
-                    segment,
+        datagrams::Request::Send(send) => Some(datagrams::Up::Upward(Upward::Transport {
+            protocol: PROTOCOL,
+            d: Incoming::<Mem> {
+                source: send.source,
+                destination: send.destination,
+                arrival: datagrams::Arrival {
+                    segment: send.payload,
                     broadcast_destination: false,
                     source_valid: true,
                     more: false,
                     ce: false,
                     return_route: None,
                 },
-                ip_options: Payload::empty(),
-                mptcp: sent.mptcp,
             },
         })),
         _ => None,
@@ -482,14 +513,18 @@ fn octets(bytes: &[u8]) -> Octets<Buf> {
     Octets::new(Buf(Rc::from(bytes)))
 }
 
+/// A segment from the peer the tests play; `from` puts its ports.
 fn peer(seq: u32, ack: Option<u32>, bits: u8, payload: &[u8]) -> Segment<Buf> {
     Segment {
+        source_port: 0,
+        destination_port: 0,
         seq,
         ack: ack.unwrap_or(0),
         flags: bits | if ack.is_some() { flags::ACK } else { 0 },
         window: 65535,
         urgent: 0,
         options: Options::absent(),
+        mptcp: Mptcp::empty(),
         payload: if payload.is_empty() {
             Payload::empty()
         } else {
@@ -498,23 +533,26 @@ fn peer(seq: u32, ack: Option<u32>, bits: u8, payload: &[u8]) -> Segment<Buf> {
     }
 }
 
-fn from(source: Address, port: u16, to: Address, to_port: u16, s: Segment<Buf>) -> IpInput<Buf> {
-    IpInput::Segment(Incoming {
-        source,
-        destination: to,
-        arrival: SegmentIn {
-            source_port: port,
-            destination_port: to_port,
-            arrival: Arrival {
-                segment: s,
+/// The segment `s` from `source`'s `port` to `to`'s `to_port`.
+fn from(source: Address, port: u16, to: Address, to_port: u16, s: Segment<Buf>) -> IpUp<Mem> {
+    let segment = Segment {
+        source_port: port,
+        destination_port: to_port,
+        ..s
+    };
+    datagrams::Up::Upward(Upward::Transport {
+        protocol: PROTOCOL,
+        d: Incoming::<Mem> {
+            source,
+            destination: to,
+            arrival: datagrams::Arrival {
+                segment,
                 broadcast_destination: false,
                 source_valid: true,
                 more: false,
                 ce: false,
                 return_route: None,
             },
-            ip_options: Payload::empty(),
-            mptcp: Mptcp::empty(),
         },
     })
 }
@@ -617,19 +655,19 @@ fn closed_port_answers_with_reset() {
     );
     let out = b.sent();
     assert_eq!(out.len(), 1);
-    let Request::Segment { segment: o, .. } = &out[0].output else {
+    let Some(o) = out[0].segment() else {
         panic!("a reset")
     };
     assert!(o.flags & flags::RST != 0);
     assert_eq!(o.ack, 501);
-    assert_eq!(out[0].pair.remote.port, 3000);
+    assert_eq!(out[0].pair().map(|p| p.remote.port), Some(3000));
     // With ACK: <SEQ=SEG.ACK><CTL=RST>.
     b.deliver(
         0,
         std::vec![from(A, 3000, B, 99, peer(7, Some(4242), 0, b"x"))],
     );
     let out = b.sent();
-    let Request::Segment { segment: o, .. } = &out[0].output else {
+    let Some(o) = out[0].segment() else {
         panic!("a reset")
     };
     assert_eq!(o.seq, 4242);
@@ -658,7 +696,7 @@ fn a_record_in_listen_ignores_resets_and_resets_acks() {
     );
     let out = b.sent();
     assert_eq!(out.len(), 1);
-    let Request::Segment { segment: o, .. } = &out[0].output else {
+    let Some(o) = out[0].segment() else {
         panic!("a reset")
     };
     assert_eq!(o.seq, 99);
@@ -700,11 +738,9 @@ fn a_reset_in_syn_received_returns_the_record_to_listen() {
 /// How many SYN,ACK segments `out` holds.
 fn syn_acks(out: Vec<Sent>) -> usize {
     out.iter()
-        .filter(|s| match &s.output {
-            Request::Segment { segment: o, .. } => {
-                o.flags & (flags::SYN | flags::ACK) == flags::SYN | flags::ACK
-            }
-            _ => false,
+        .filter(|s| match s.segment() {
+            Some(o) => o.flags & (flags::SYN | flags::ACK) == flags::SYN | flags::ACK,
+            None => false,
         })
         .count()
 }
@@ -814,7 +850,7 @@ fn the_slot_names_one_record_for_its_whole_life() {
 /// An ICMP error from IP quoting a segment from `local` to `remote`, as
 /// the shared `TransportError` record: an IPv4 header and the ports that
 /// begin the quoted TCP header.
-fn icmp_about(local: Socket, remote: Socket, kind: u8, code: u8) -> IpInput<Buf> {
+fn icmp_about(local: Socket, remote: Socket, kind: u8, code: u8) -> IpUp<Mem> {
     let v4 = |a: Address| match a {
         Address::V4(x) => x.to_be_bytes(),
         Address::V6(_) => panic!("an IPv4 address"),
@@ -828,23 +864,26 @@ fn icmp_about(local: Socket, remote: Socket, kind: u8, code: u8) -> IpInput<Buf>
     quoted[0..2].copy_from_slice(&local.port.to_be_bytes());
     quoted[2..4].copy_from_slice(&remote.port.to_be_bytes());
     let empty = Buf(Rc::from(std::vec![]));
-    IpInput::Icmp(fictionet_interface_datagrams::TransportError {
-        control: fictionet_interface_datagrams::Control {
-            source: remote.address,
-            destination: local.address,
-            hop_limit: 64,
-            fragment_header: false,
-            header: empty.clone(),
-            spec_dest: Some(local.address),
-            bytes: empty,
-        },
-        protocol: 6,
-        original_header: Buf(Rc::from(header)),
-        quoted: Buf(Rc::from(quoted)),
-        message: crate::IcmpError {
-            ipv6: false,
-            kind,
-            code,
+    datagrams::Up::Upward(Upward::Error {
+        protocol: PROTOCOL,
+        e: datagrams::TransportError {
+            control: datagrams::Control {
+                source: remote.address,
+                destination: local.address,
+                hop_limit: 64,
+                fragment_header: false,
+                header: empty.clone(),
+                spec_dest: Some(local.address),
+                bytes: empty,
+            },
+            protocol: 6,
+            original_header: Buf(Rc::from(header)),
+            quoted: Buf(Rc::from(quoted)),
+            message: IcmpMessage {
+                kind,
+                code,
+                rest: [0; 4],
+            },
         },
     })
 }
@@ -899,7 +938,7 @@ fn a_path_mtu_reaches_every_connection_on_the_path_and_no_other() {
             .sent()
             .into_iter()
             .filter_map(|s| {
-                let to = s.pair.remote.address;
+                let to = s.pair()?.remote.address;
                 arriving(s).map(|i| (to, i))
             })
             .collect();
@@ -920,11 +959,14 @@ fn a_path_mtu_reaches_every_connection_on_the_path_and_no_other() {
     let _ = a.sent();
     a.deliver(
         1,
-        std::vec![IpInput::PathMtu {
-            source: A,
-            destination: B,
-            dscp: None,
-            mtu: 600,
+        std::vec![datagrams::Up::PathMtu {
+            protocol: PROTOCOL,
+            notice: PathNotice {
+                source: A,
+                destination: B,
+                tos: 0,
+                mtu: 600,
+            },
         }],
     );
     // Each connection to B sends its next segment within the new MTU; the
@@ -936,13 +978,13 @@ fn a_path_mtu_reaches_every_connection_on_the_path_and_no_other() {
     // TCP headers and its options, fits in 600 octets.
     let mut heard = BTreeMap::new();
     for s in a.sent() {
-        if let Request::Segment { segment: o, .. } = &s.output {
+        if let (Some(o), Some(pair)) = (s.segment(), s.pair()) {
             assert!(
                 40 + option_octets(&o.options) + o.payload.len() <= 600,
                 "every connection on the path heard"
             );
-            if !o.payload.is_empty() & s.pair.remote.address.same(&B) {
-                heard.insert(s.pair.local.port, ());
+            if !o.payload.is_empty() & pair.remote.address.same(&B) {
+                heard.insert(pair.local.port, ());
             }
         }
     }
@@ -950,11 +992,14 @@ fn a_path_mtu_reaches_every_connection_on_the_path_and_no_other() {
     assert_eq!(a.host.drops(DropReason::NoConnection), 0);
     a.deliver(
         3,
-        std::vec![IpInput::PathMtu {
-            source: A,
-            destination: Address::V4(0x0a00_0009),
-            dscp: None,
-            mtu: 600,
+        std::vec![datagrams::Up::PathMtu {
+            protocol: PROTOCOL,
+            notice: PathNotice {
+                source: A,
+                destination: Address::V4(0x0a00_0009),
+                tos: 0,
+                mtu: 600,
+            },
         }],
     );
     assert_eq!(a.host.drops(DropReason::NoConnection), 1);
@@ -974,14 +1019,14 @@ fn a_call_its_record_cannot_take_stays_with_a_source_that_shows_it() {
         slot,
         call: write(100),
     }]));
-    let _ = SM::<Command<Id, Buf, Bytes>>::step(&mut *a.host, Time(1), &mut feed);
+    let _ = SM::<Command<Mem>>::step(&mut *a.host, Time(1), &mut feed);
     assert_eq!(feed.0.len(), 1, "the write waits with its source");
     assert!(a.host.parked.is_none() & a.host.answer.is_none());
     // Once the peer acknowledges, it is taken.
     exchange(&mut a, &mut b, 2);
     let held = |a: &Side| a.host.rows.get(&slot).map(|r| r.engine.unacknowledged());
     let before = held(&a).expect("the connection");
-    let _ = SM::<Command<Id, Buf, Bytes>>::step(&mut *a.host, Time(2), &mut feed);
+    let _ = SM::<Command<Mem>>::step(&mut *a.host, Time(2), &mut feed);
     assert!(feed.0.is_empty());
     assert!(a.host.parked.is_none() & a.host.answer.is_none());
     assert_eq!(
@@ -999,8 +1044,7 @@ fn recover_forgets_everything_and_keeps_quiet() {
     b.listen(None, 81);
     a.open(0, 0, SERVER).expect("an open");
     exchange(&mut a, &mut b, 0);
-    let mut feed = Feed(VecDeque::from([Query::Recover]));
-    let _ = SM::<Query>::step(&mut *b.host, Time(5), &mut feed);
+    b.host.recover(Time(5));
     assert_eq!(b.host.records(), 0);
     assert_eq!(b.host.wake(), None);
     // Quiet for one MSL: segments are not taken, opens are refused.
@@ -1320,6 +1364,7 @@ fn open_and_send_carry_the_connection_settings() {
                     address: None,
                     port: 0,
                     remote: Some(SERVER),
+                    route: None,
                     options,
                 },
                 receive,
@@ -1330,8 +1375,7 @@ fn open_and_send_carry_the_connection_settings() {
     let syn = a.sent();
     let [
         Sent {
-            output: Request::Segment { more, .. },
-            ..
+            output: datagrams::Request::Send(more),
         },
     ] = syn.as_slice()
     else {
@@ -1342,7 +1386,7 @@ fn open_and_send_carry_the_connection_settings() {
             a.notices(slot)
         );
     };
-    assert_eq!((more.ttl, more.diffserv), (9, 10));
+    assert_eq!((more.hop_limit, more.tos >> 2), (Some(9), 10));
     for s in syn.into_iter().filter_map(arriving) {
         b.deliver(0, std::vec![s]);
     }
@@ -1357,11 +1401,11 @@ fn open_and_send_carry_the_connection_settings() {
     let out = a.sent();
     assert!(!out.is_empty());
     for s in &out {
-        let Request::Segment { more, segment, .. } = &s.output else {
+        let Some(more) = s.send() else {
             panic!("a segment");
         };
-        assert!(segment.payload.len() == 6);
-        assert_eq!((more.ttl, more.diffserv), (9, 20));
+        assert!(more.payload.payload.len() == 6);
+        assert_eq!((more.hop_limit, more.tos >> 2), (Some(9), 20));
     }
     // An active OPEN names a remote socket.
     let (receive, send_buffer) = buffers();
@@ -1452,6 +1496,7 @@ fn mptcp_options_go_down_with_open_and_send_and_up_with_their_segment() {
                     address: None,
                     port: 80,
                     remote: None,
+                    route: None,
                     options,
                 },
                 receive,
@@ -1470,6 +1515,7 @@ fn mptcp_options_go_down_with_open_and_send_and_up_with_their_segment() {
                     address: None,
                     port: 0,
                     remote: Some(SERVER),
+                    route: None,
                     options,
                 },
                 receive,
@@ -1481,7 +1527,7 @@ fn mptcp_options_go_down_with_open_and_send_and_up_with_their_segment() {
     // slot.
     let syn = a.sent();
     assert_eq!(syn.len(), 1);
-    assert_eq!(syn[0].mptcp.octets(), &[30, 4, 0x00, 0x81]);
+    assert_eq!(syn[0].mptcp().octets(), &[30, 4, 0x00, 0x81]);
     b.deliver(0, syn.into_iter().filter_map(arriving).collect());
     assert!(
         matches!(b.notices(listening).as_slice(), [Seen::Mptcp(m)] if m == &[30, 4, 0x00, 0x81])
@@ -1489,7 +1535,7 @@ fn mptcp_options_go_down_with_open_and_send_and_up_with_their_segment() {
     // The SYN,ACK carries the listener's.
     let syn_ack = b.sent();
     assert_eq!(syn_ack.len(), 1);
-    assert_eq!(syn_ack[0].mptcp.octets(), &[30, 4, 0x01, 0x81]);
+    assert_eq!(syn_ack[0].mptcp().octets(), &[30, 4, 0x01, 0x81]);
     a.deliver(0, syn_ack.into_iter().filter_map(arriving).collect());
     let seen = a.notices(slot);
     assert!(
@@ -1507,9 +1553,9 @@ fn mptcp_options_go_down_with_open_and_send_and_up_with_their_segment() {
     };
     assert_eq!(a.call(1, slot, write), Ok(()));
     let out = a.sent();
-    let with: Vec<&Sent> = out.iter().filter(|s| !s.mptcp.is_empty()).collect();
+    let with: Vec<&Sent> = out.iter().filter(|s| !s.mptcp().is_empty()).collect();
     assert_eq!(with.len(), 1);
-    assert_eq!(with[0].mptcp.octets(), &[30, 5, 0x20, 0x01, 0x02]);
+    assert_eq!(with[0].mptcp().octets(), &[30, 5, 0x20, 0x01, 0x02]);
     // Lost: the segment sent again carries them again.
     drop(out);
     a.deliver(2_000, Vec::new());
@@ -1518,7 +1564,7 @@ fn mptcp_options_go_down_with_open_and_send_and_up_with_their_segment() {
     assert!(
         again
             .iter()
-            .all(|s| s.mptcp.octets() == [30, 5, 0x20, 0x01, 0x02])
+            .all(|s| s.mptcp().octets() == [30, 5, 0x20, 0x01, 0x02])
     );
     b.deliver(2_000, again.into_iter().filter_map(arriving).collect());
     assert!(matches!(
@@ -1529,7 +1575,7 @@ fn mptcp_options_go_down_with_open_and_send_and_up_with_their_segment() {
     // options of its own is taken.
     exchange(&mut a, &mut b, 2_000);
     assert_eq!(a.call(2_001, slot, send(b"plain")), Ok(()));
-    assert!(a.sent().iter().all(|s| s.mptcp.is_empty()));
+    assert!(a.sent().iter().all(|s| s.mptcp().is_empty()));
     // A SEND of no octets: its options ride on the next segment.
     let mut params = SendParams::flags(false, false);
     params.mptcp = mptcp(&[0x30]);
@@ -1558,8 +1604,8 @@ fn mptcp_options_not_yet_told_hold_back_the_next_segment_with_options() {
     let listening = b.listen(None, 80);
     let syn = || {
         let mut s = from(A, 3000, B, 80, peer(1000, None, flags::SYN, &[]));
-        if let IpInput::Segment(incoming) = &mut s {
-            incoming.arrival.mptcp = mptcp(&[0x00, 0x81]);
+        if let datagrams::Up::Upward(Upward::Transport { d, .. }) = &mut s {
+            d.arrival.segment.mptcp = mptcp(&[0x00, 0x81]);
         }
         s
     };

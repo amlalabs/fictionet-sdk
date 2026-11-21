@@ -2,7 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Ring_at
-public import FictionetEngineTcp.Groups.types_Report
+public import FictionetInterfaceStreams.Groups.Event
+public import FictionetInterfaceStreams.Groups.Notice
+public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.types_Socket
+public import FictionetEngineTcp.Groups.types_CallError
+public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.Hold
 @[expose] public section
@@ -33,15 +38,16 @@ def rules.TcpConnection.tell
   Clause0_Deferred)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
   Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (notice : types.ToUser Clause0_Buffer) :
+  (event : fictionet_interface_streams.Event Unit types.SocketPair
+  Clause0_Buffer types.Status types.Report types.CallError) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
     Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
   := do
   let (_, r) ←
     fictionet_core.queue.Ring.push
-      memoryMemoryInst.coreconvertAsRefSelf_UserSliceOptionToUserInst
-      memoryMemoryInst.coreconvertAsMutSelf_UserSliceOptionToUserInst 
-      self.user notice
+      memoryMemoryInst.coreconvertAsRefSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
+      memoryMemoryInst.coreconvertAsMutSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
+      self.user event
   ok { self with user := r, logged := true, told := true }
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::report]:
@@ -59,6 +65,8 @@ def rules.TcpConnection.report
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
     Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
   := do
-  rules.TcpConnection.tell memoryMemoryInst self (types.ToUser.Report report)
+  rules.TcpConnection.tell memoryMemoryInst self
+    (fictionet_interface_streams.Event.Stream ()
+    (fictionet_interface_streams.Notice.Report report))
 
 end fictionet_engine_tcp

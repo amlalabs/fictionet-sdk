@@ -9,12 +9,12 @@ use fictionet_proto_tcp::segment::{self, Network, Outgoing};
 
 use crate::buf::{Buf, HEAD};
 
-/// The ports of a segment and the segment as the engine takes it, from the
-/// TCP octets `bytes` sent from `source` to `destination`. `None` when the
-/// octets do not decode (`segment::decode`): a wrong checksum, a bad Data
-/// Offset or an illegal option length, which the connection would ignore.
-/// The text is a range of `bytes`, not a copy.
-pub fn decode(source: u32, destination: u32, bytes: &Buf) -> Option<(u16, u16, Segment<Buf>)> {
+/// The segment as the engine takes it, its ports read from its header,
+/// from the TCP octets `bytes` sent from `source` to `destination`. `None`
+/// when the octets do not decode (`segment::decode`): a wrong checksum, a
+/// bad Data Offset or an illegal option length, which the connection would
+/// ignore. The text is a range of `bytes`, not a copy.
+pub fn decode(source: u32, destination: u32, bytes: &Buf) -> Option<Segment<Buf>> {
     let network = Network::V4 {
         source,
         destination,
@@ -22,12 +22,7 @@ pub fn decode(source: u32, destination: u32, bytes: &Buf) -> Option<(u16, u16, S
     let Ok(decoded) = segment::decode(&network, bytes.as_ref()) else {
         return None;
     };
-    let fields = decoded.fields;
-    Some((
-        fields.source_port,
-        fields.destination_port,
-        segment_of(bytes.clone(), &decoded),
-    ))
+    Some(segment_of(bytes.clone(), &decoded))
 }
 
 /// The text of `s` in a buffer of its own: the engine's range itself, or
@@ -46,24 +41,20 @@ fn text(s: Segment<Buf>) -> Buf {
     }
 }
 
-/// The TCP octets of `s` from `source:source_port` to
-/// `destination:destination_port`, checksum written, or `None` when the
-/// segment has no encoding (`segment::encode`: options over forty octets,
-/// or too long for IPv4), which is dropped as the engine's codec drops it.
-/// The header goes in front of the text, in the room the engine's buffer
-/// leaves for it, so the text is not copied.
-pub fn encode(
-    (source, source_port): (u32, u16),
-    (destination, destination_port): (u32, u16),
-    s: Segment<Buf>,
-) -> Option<Buf> {
+/// The TCP octets of `s` from `source` to `destination`, its ports its
+/// own, checksum written, or `None` when the segment has no encoding
+/// (`segment::encode`: options over forty octets, or too long for IPv4),
+/// which is dropped as the engine's codec drops it. The header goes in
+/// front of the text, in the room the engine's buffer leaves for it, so
+/// the text is not copied.
+pub fn encode(source: u32, destination: u32, s: Segment<Buf>) -> Option<Buf> {
     let network = Network::V4 {
         source,
         destination,
     };
     let outgoing = Outgoing {
-        source_port,
-        destination_port,
+        source_port: s.source_port,
+        destination_port: s.destination_port,
         sequence: s.seq,
         acknowledgment: s.ack,
         flags: s.flags,

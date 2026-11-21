@@ -8,7 +8,7 @@ public import FictionetInterfaceStreams.Groups.Event
 public import FictionetInterfaceStreams.Groups.Notice
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.host_upper_KeepAlive
+public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.TcpConnection_write_waits
 public import FictionetEngineTcp.Groups.host_Tcp_send_end
@@ -86,7 +86,7 @@ def host.Tcp.call
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (now : fictionet_core.Time) (slot : Clause1_Handle)
   (call : fictionet_interface_streams.Call Clause1_Clause0_Packet
-  host.upper.SendParams) :
+  types.SendParams) :
   Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
     Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent

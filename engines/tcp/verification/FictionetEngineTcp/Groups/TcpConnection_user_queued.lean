@@ -36,7 +36,8 @@ def TcpConnection.user_queued
   Result Std.Usize
   := do
   fictionet_core.queue.Ring.impl.len
-    memoryMemoryInst.coreconvertAsRefSelf_UserSliceOptionToUserInst
-    memoryMemoryInst.coreconvertAsMutSelf_UserSliceOptionToUserInst self.user
+    memoryMemoryInst.coreconvertAsRefSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
+    memoryMemoryInst.coreconvertAsMutSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
+    self.user
 
 end fictionet_engine_tcp

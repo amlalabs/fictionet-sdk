@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.Wake
 public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.rules_Raw
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,21 +22,34 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::codec::{impl fictionet_core::Wake for fictionet_engine_tcp::codec::Codec<B>}::wake]:
+/-- [fictionet_engine_tcp::codec::{impl fictionet_core::Wake for fictionet_engine_tcp::codec::Codec<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::wake]:
     Source: 'engines/tcp/src/codec.rs'
     Visibility: public -/
 def codec.Codec.Insts.Fictionet_coreWake.wake
-  {B : Type _} (self : codec.Codec B) :
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : codec.Codec M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
   Result (Option fictionet_core.Time)
   := do
   ok none
 
-/-- Trait implementation: [fictionet_engine_tcp::codec::{impl fictionet_core::Wake for fictionet_engine_tcp::codec::Codec<B>}]
+/-- Trait implementation: [fictionet_engine_tcp::codec::{impl fictionet_core::Wake for fictionet_engine_tcp::codec::Codec<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}]
     Source: 'engines/tcp/src/codec.rs' -/
 @[reducible]
-def codec.Codec.Insts.Fictionet_coreWake (B : Type _) : fictionet_core.Wake
-  (codec.Codec B) := {
-  wake := codec.Codec.Insts.Fictionet_coreWake.wake
+def codec.Codec.Insts.Fictionet_coreWake {M : Type _} {Clause0_Packet : Type _}
+  {Clause0_Packets : Type _} {Clause0_Buffer : Type _} {Clause0_Bitmap :
+  Type _} {Clause0_Sent : Type _} {Clause0_Ip : Type _} {Clause0_User : Type _}
+  {Clause0_Deferred : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent
+  Clause0_Ip Clause0_User Clause0_Deferred) : fictionet_core.Wake (codec.Codec
+  M Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent
+  Clause0_Ip Clause0_User Clause0_Deferred) := {
+  wake := codec.Codec.Insts.Fictionet_coreWake.wake memoryMemoryInst
 }
 
 end fictionet_engine_tcp

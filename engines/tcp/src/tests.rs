@@ -11,9 +11,12 @@ use std::vec;
 use std::vec::Vec;
 
 use fictionet_core::byte_stream::octets::Octets;
-use fictionet_core::{Address, Down, SM, Source, Time, Up, Wake};
+use fictionet_core::Address;
+use fictionet_core::{Down, SM, Source, Time, Up, Wake};
 
 use crate::*;
+use fictionet_interface_datagrams as datagrams;
+use fictionet_interface_streams as streams;
 
 #[derive(Clone)]
 struct Buf(Rc<[u8]>);
@@ -55,26 +58,33 @@ impl fictionet_core::pool::Packets for Heap {
 
 /// The receive and send buffers an open hands over.
 type Bytes = Vec<u8>;
-type Told = ToUser<Bytes>;
 
-/// The tests' memory: vectors, `N` retransmission entries.
-struct Mem<const N: usize>;
+/// The tests' memories: vectors, `N` retransmission entries.
+struct Vectors<const N: usize>;
 
-impl<const N: usize> Memory for Mem<N> {
+impl<const N: usize> Memory for Vectors<N> {
     type Packet = Buf;
     type Packets = Heap;
     type Buffer = Bytes;
     type Bitmap = Vec<u64>;
     type Sent = Vec<send::Sent>;
-    type Ip = Vec<Option<ToIp<Buf>>>;
-    type User = Vec<Option<Told>>;
+    type Ip = Vec<Option<IpRequest<Self>>>;
+    type User = Vec<Option<Event<Self>>>;
     type Deferred = Vec<Option<rules::Raw<Buf>>>;
 }
+
+/// The memory the tests name the records of the connection's sides by.
+/// The records read only its packet and its buffers, which every
+/// `Vectors<N>` shares, so they are the records of every engine here.
+type Mem = Vectors<160>;
+
+/// What a connection told its application.
+type Told = Event<Mem>;
 
 /// A connection's memory: `N` retransmission entries, 64 requests for IP,
 /// `userq` notices, 64 deferred segments, and the bitmaps of `HELD_WORDS`
 /// and `BOARD_WORDS` words.
-fn parts<const N: usize>(userq: usize, held: usize, board: usize) -> Parts<Mem<N>> {
+fn parts<const N: usize>(userq: usize, held: usize, board: usize) -> Parts<Vectors<N>> {
     Parts {
         packets: Heap,
         held: vec![0; held],
@@ -86,7 +96,7 @@ fn parts<const N: usize>(userq: usize, held: usize, board: usize) -> Parts<Mem<N
     }
 }
 
-type EngineOf<const N: usize> = TcpConnection<Mem<N>>;
+type EngineOf<const N: usize> = TcpConnection<Vectors<N>>;
 type Engine = EngineOf<160>;
 
 /// The held bitmap's words: a 65536-octet receive buffer.
@@ -142,10 +152,114 @@ const CLEAN: Link = Link {
     reorder: 0,
 };
 
-/// One side of a run: its engine, what its application wrote and read,
-/// and what it was told.
+/// The address of side A (the active opener), which the tests' segments
+/// to A come to.
+const LOCAL: Address = Address::V4(0x0a00_0001);
+/// The address of side B (the passive opener).
+const PEER: Address = Address::V4(0x0a00_0002);
+/// Side A's socket.
+const A_SOCKET: Socket = Socket {
+    address: LOCAL,
+    port: 40_000,
+};
+/// Side B's socket.
+const B_SOCKET: Socket = Socket {
+    address: PEER,
+    port: 80,
+};
+
+/// A call on the connection's one stream.
+fn call(call: Call<Mem>) -> Command<Mem> {
+    streams::Command::Stream { slot: (), call }
+}
+
+/// SEND of `data` with the URGENT and PUSH flags given, changing no
+/// setting.
+fn write(data: Octets<Buf>, urgent: bool, push: bool) -> Command<Mem> {
+    call(streams::Call::Send {
+        data,
+        params: SendParams::flags(urgent, push),
+    })
+}
+
+/// SEND of no octets whose parameters change the settings `changes`
+/// (RFC 9293 section 3.9.1.2, the settings with it as section 3.9.1
+/// allows).
+fn change(changes: Changes) -> Command<Mem> {
+    let mut params = SendParams::flags(false, false);
+    params.changes = changes;
+    call(streams::Call::Send {
+        data: Octets::new(Buf(Rc::from(Vec::<u8>::new()))),
+        params,
+    })
+}
+
+/// The report a notice carries, if it is one.
+fn report(n: &Told) -> Option<Report> {
+    match n {
+        streams::Event::Stream {
+            notice: streams::Notice::Report(r),
+            ..
+        } => Some(*r),
+        _ => None,
+    }
+}
+
+/// The error a refused call is answered with, if the notice is one.
+fn refusal(n: &Told) -> Option<CallError> {
+    match n {
+        streams::Event::Stream {
+            notice: streams::Notice::Refused(e),
+            ..
+        } => Some(*e),
+        _ => None,
+    }
+}
+
+/// An addressed segment from `from` to `here`, with IP's facts of a
+/// unicast arrival from a valid source.
+fn arrival_at(here: Address, from: Address, segment: Segment<Buf>, more: bool) -> IpUp<Mem> {
+    datagrams::Up::Upward(Upward::Transport {
+        protocol: PROTOCOL,
+        d: datagrams::Incoming {
+            source: from,
+            destination: here,
+            arrival: datagrams::Arrival {
+                segment,
+                broadcast_destination: false,
+                source_valid: true,
+                more,
+                ce: false,
+                return_route: None,
+            },
+        },
+    })
+}
+
+/// A segment from B to A.
+fn arrival(segment: Segment<Buf>, more: bool) -> IpUp<Mem> {
+    arrival_at(A_SOCKET.address, B_SOCKET.address, segment, more)
+}
+
+/// IP's notice that the path from A to B now has the MTU `mtu`.
+fn path_mtu(mtu: u32) -> IpUp<Mem> {
+    datagrams::Up::PathMtu {
+        protocol: PROTOCOL,
+        notice: PathNotice {
+            source: A_SOCKET.address,
+            destination: B_SOCKET.address,
+            tos: 0,
+            mtu,
+        },
+    }
+}
+
+/// One side of a run: its engine, its socket and its peer's, what its
+/// application wrote and read, and what it was told.
 struct Side<const N: usize = 160> {
     tcp: Box<EngineOf<N>>,
+    here: Socket,
+    peer: Socket,
     written: Vec<u8>,
     to_write: VecDeque<u8>,
     read: Vec<u8>,
@@ -163,9 +277,21 @@ struct Side<const N: usize = 160> {
 }
 
 impl<const N: usize> Side<N> {
+    /// Side A: at `A_SOCKET`, its peer at `B_SOCKET`.
     fn new(tcp: Box<EngineOf<N>>) -> Self {
+        Self::at(tcp, A_SOCKET, B_SOCKET)
+    }
+
+    /// Side B: at `B_SOCKET`, its peer at `A_SOCKET`.
+    fn b(tcp: Box<EngineOf<N>>) -> Self {
+        Self::at(tcp, B_SOCKET, A_SOCKET)
+    }
+
+    fn at(tcp: Box<EngineOf<N>>, here: Socket, peer: Socket) -> Self {
         Side {
             tcp,
+            here,
+            peer,
             written: Vec::new(),
             to_write: VecDeque::new(),
             read: Vec::new(),
@@ -180,29 +306,44 @@ impl<const N: usize> Side<N> {
         }
     }
 
-    /// An active OPEN with fresh buffers of the side's sizes.
-    fn active_open(&self) -> UserCall<Buf, Bytes> {
-        UserCall::OpenActive {
-            local_address: Some(LOCAL),
-            remote_broadcast: false,
+    /// The endpoint of an OPEN on the side's port: its local address when
+    /// `address`, and the peer's socket when `remote`.
+    fn endpoint(&self, address: bool, remote: bool) -> Endpoint {
+        Endpoint {
+            address: if address {
+                Some(self.here.address)
+            } else {
+                None
+            },
+            port: self.here.port,
+            remote: if remote { Some(self.peer) } else { None },
             route: None,
+            options: OpenOptions::kept(),
+        }
+    }
+
+    /// An active OPEN with fresh buffers of the side's sizes, from its
+    /// socket to its peer's.
+    fn active_open(&self) -> Command<Mem> {
+        streams::Command::Open {
+            endpoint: self.endpoint(true, true),
             receive: vec![0; self.receive],
             send: vec![0; self.send],
         }
     }
 
-    /// A passive OPEN with fresh buffers of the side's sizes.
-    fn passive_open(&self) -> UserCall<Buf, Bytes> {
-        UserCall::OpenPassive {
-            local_address: None,
+    /// A passive OPEN with fresh buffers of the side's sizes, on its port.
+    fn passive_open(&self) -> Command<Mem> {
+        streams::Command::Listen {
+            endpoint: self.endpoint(false, false),
             receive: vec![0; self.receive],
             send: vec![0; self.send],
         }
     }
 
-    fn command(&mut self, now: u64, command: UserCall<Buf, Bytes>) {
+    fn command(&mut self, now: u64, command: Command<Mem>) {
         let mut feed = Feed(VecDeque::from([Down(command)]));
-        SM::<Down<UserCall<Buf, Bytes>>>::step(&mut *self.tcp, Time(now), &mut feed);
+        SM::<Down<Command<Mem>>>::step(&mut *self.tcp, Time(now), &mut feed);
         assert!(feed.0.is_empty(), "the engine took the command");
         self.drain_notices();
     }
@@ -213,14 +354,13 @@ impl<const N: usize> Side<N> {
     fn drain_notices(&mut self) {
         loop {
             while let Some(Up(notice)) = Source::<Up<Told>>::next(&mut *self.tcp) {
-                if let ToUser::Report(Report::ConnectionClosing) = &notice {
+                if report(&notice) == Some(Report::ConnectionClosing) {
                     self.eof = true;
                 }
                 self.notices.push(notice);
             }
             let ready = self.tcp.ready().min(self.read_piece);
-            if (ready == 0) || !fictionet_core::Room::<Down<UserCall<Buf, Bytes>>>::room(&*self.tcp)
-            {
+            if (ready == 0) || !fictionet_core::Room::<Down<Command<Mem>>>::room(&*self.tcp) {
                 return;
             }
             let (first, second) = self.tcp.readable();
@@ -230,8 +370,9 @@ impl<const N: usize> Side<N> {
             self.read.extend_from_slice(&second[..take - from_first]);
             self.reads += 1;
             let now = self.tcp.now();
-            let mut feed = Feed(VecDeque::from([Down(UserCall::Receive(ready))]));
-            SM::<Down<UserCall<Buf, Bytes>>>::step(&mut *self.tcp, Time(now), &mut feed);
+            let receive = call(streams::Call::Receive { count: ready });
+            let mut feed = Feed(VecDeque::from([Down(receive)]));
+            SM::<Down<Command<Mem>>>::step(&mut *self.tcp, Time(now), &mut feed);
             assert!(feed.0.is_empty(), "the engine took the command");
         }
     }
@@ -240,7 +381,7 @@ impl<const N: usize> Side<N> {
     /// the engine accepts them.
     fn write_some(&mut self, now: u64, piece: usize) {
         while !self.to_write.is_empty() {
-            if !fictionet_core::Room::<Down<UserCall<Buf, Bytes>>>::room(&*self.tcp) {
+            if !fictionet_core::Room::<Down<Command<Mem>>>::room(&*self.tcp) {
                 return;
             }
             let n = piece.min(self.to_write.len());
@@ -251,14 +392,7 @@ impl<const N: usize> Side<N> {
             let bytes: Vec<u8> = self.to_write.drain(..n).collect();
             self.written.extend_from_slice(&bytes);
             let data = Octets::new(Buf(Rc::from(bytes)));
-            self.command(
-                now,
-                UserCall::Send {
-                    data,
-                    urgent: false,
-                    push: true,
-                },
-            );
+            self.command(now, write(data, false, true));
         }
     }
 
@@ -269,8 +403,9 @@ impl<const N: usize> Side<N> {
     /// Takes every request for IP; segments are returned in order.
     fn outputs(&mut self) -> Vec<Segment<Buf>> {
         let mut out = Vec::new();
-        while let Some(Down(output)) = Source::<Down<ToIp<Buf>>>::next(&mut *self.tcp) {
-            if let ToIp::Segment { segment, .. } = output {
+        while let Some(Down(output)) = Source::<Down<IpRequest<Mem>>>::next(&mut *self.tcp) {
+            if let datagrams::Request::Send(send) = output {
+                let segment = send.payload;
                 if segment.flags & flags::SYN != 0 {
                     if let Some(mss) = segment.options.mss {
                         self.peer_mss = mss as u64;
@@ -282,25 +417,10 @@ impl<const N: usize> Side<N> {
         }
         out
     }
-}
 
-/// The local address the tests' segments come to.
-const LOCAL: fictionet_core::Address = fictionet_core::Address::V4(0x0a00_0001);
-
-fn arrival(segment: Segment<Buf>, more: bool) -> FromIp<Buf> {
-    FromIp::Segment {
-        arrival: Arrival {
-            segment,
-            broadcast_destination: false,
-            source_valid: true,
-            more,
-            ce: false,
-            return_route: None,
-        },
-        more: RecvMore {
-            local_address: LOCAL,
-            ip_options: Payload::empty(),
-        },
+    /// A segment from the side's peer to it.
+    fn arriving(&self, segment: Segment<Buf>, more: bool) -> IpUp<Mem> {
+        arrival_at(self.here.address, self.peer.address, segment, more)
     }
 }
 
@@ -335,19 +455,19 @@ fn deliver_to<const N: usize>(side: &mut Side<N>, now: u64, segments: Vec<Segmen
         segments
             .into_iter()
             .enumerate()
-            .map(|(i, s)| Up(arrival(s, i + 1 < count)))
+            .map(|(i, s)| Up(side.arriving(s, i + 1 < count)))
             .collect(),
     );
     while !feed.0.is_empty() {
-        SM::<Up<FromIp<Buf>>>::step(&mut *side.tcp, Time(now), &mut feed);
+        SM::<Up<IpUp<Mem>>>::step(&mut *side.tcp, Time(now), &mut feed);
         side.drain_notices();
         // Keep the IP queue moving while the batch is fed.
         if !feed.0.is_empty() {
             let _ = side.outputs();
         }
     }
-    let empty: &mut Feed<Up<FromIp<Buf>>> = &mut Feed(VecDeque::new());
-    SM::<Up<FromIp<Buf>>>::step(&mut *side.tcp, Time(now), empty);
+    let empty: &mut Feed<Up<IpUp<Mem>>> = &mut Feed(VecDeque::new());
+    SM::<Up<IpUp<Mem>>>::step(&mut *side.tcp, Time(now), empty);
     side.drain_notices();
 }
 
@@ -378,7 +498,7 @@ impl<const N: usize> Run<N> {
     fn new(a: Config, b: Config, link: Link, seed: u64) -> Self {
         Run {
             a: Side::new(engine(a, 1_000_000)),
-            b: Side::new(engine(b, 3_000_000_000)),
+            b: Side::b(engine(b, 3_000_000_000)),
             now: 0,
             rng: Rng(seed | 1),
             link,
@@ -402,8 +522,8 @@ impl<const N: usize> Run<N> {
         deliver_to(&mut self.a, self.now, ba);
         self.now += advance;
         for side in [&mut self.a, &mut self.b] {
-            let mut empty: Feed<Up<FromIp<Buf>>> = Feed(VecDeque::new());
-            SM::<Up<FromIp<Buf>>>::step(&mut *side.tcp, Time(self.now), &mut empty);
+            let mut empty: Feed<Up<IpUp<Mem>>> = Feed(VecDeque::new());
+            SM::<Up<IpUp<Mem>>>::step(&mut *side.tcp, Time(self.now), &mut empty);
             side.drain_notices();
         }
     }
@@ -489,7 +609,7 @@ fn written_octets_arrive_in_order_over_lossy_links() {
                 if !run.until(20_000, 50, established) {
                     // RFC 9293 section 3.8.3: the SYN's R2 passed.
                     assert!(link.loss > 0, "a lossless handshake completes");
-                    assert!(run.a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+                    assert!(run.a.told(|n| report(n) == Some(Report::Aborted)));
                     failures += 1;
                     continue;
                 }
@@ -527,8 +647,7 @@ fn written_octets_arrive_in_order_over_lossy_links() {
                 if ended {
                     // RFC 9293 section 3.8.3: retransmission gave up, and
                     // the application was told so.
-                    let failed =
-                        |side: &Side| side.told(|n| matches!(n, ToUser::Report(Report::Aborted)));
+                    let failed = |side: &Side| side.told(|n| report(n) == Some(Report::Aborted));
                     assert!(link.loss > 0, "a lossless run does not fail");
                     assert!(failed(&run.a) || failed(&run.b), "a failure is reported");
                     failures += 1;
@@ -566,7 +685,7 @@ fn close_from_both_sides_ends_in_closed() {
         let now = run.now;
         run.a.write_some(now, 1000);
         let now = run.now;
-        run.a.command(now, UserCall::Close);
+        run.a.command(now, call(streams::Call::Close));
         assert_eq!(run.a.tcp.state(), State::FinWaitOne);
         assert!(
             run.until(100_000, 50, |r| r.b.eof),
@@ -575,7 +694,7 @@ fn close_from_both_sides_ends_in_closed() {
         assert_eq!(run.b.read, run.a.written);
         assert_eq!(run.b.tcp.state(), State::CloseWait);
         let now = run.now;
-        run.b.command(now, UserCall::Close);
+        run.b.command(now, call(streams::Call::Close));
         // B closes once its FIN is acknowledged. A waits in TIME-WAIT, unless
         // a reset ends it: a late duplicate reaching the closed B is
         // answered with one (RFC 9293 section 3.10.7.4).
@@ -583,23 +702,17 @@ fn close_from_both_sides_ends_in_closed() {
             r.b.tcp.state() == State::Closed
                 && matches!(r.a.tcp.state(), State::TimeWait | State::Closed)
         }));
-        assert!(
-            run.b
-                .told(|n| matches!(n, ToUser::Report(Report::ClosedNormally)))
-        );
+        assert!(run.b.told(|n| report(n) == Some(Report::ClosedNormally)));
         if run.a.tcp.state() == State::TimeWait {
             // TIME-WAIT holds for twice the MSL, then the connection closes
             // normally.
             let entered = run.now;
             assert!(run.until(10, 100_000, |r| r.a.tcp.state() == State::Closed));
             assert!(run.now >= entered + 240_000 - 100_000);
-            assert!(
-                run.a
-                    .told(|n| matches!(n, ToUser::Report(Report::ClosedNormally)))
-            );
+            assert!(run.a.told(|n| report(n) == Some(Report::ClosedNormally)));
         } else {
             // A reset ended it: an abort (RFC 9293 section 3.6, MUST-12).
-            assert!(run.a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+            assert!(run.a.told(|n| report(n) == Some(Report::Aborted)));
         }
         assert_eq!(run.a.tcp.state(), State::Closed);
     }
@@ -618,16 +731,16 @@ fn urgent_status_after_an_ordinary_fin_reports_none() {
     let now = run.now;
     run.a.write_some(now, 300);
     let now = run.now;
-    run.a.command(now, UserCall::Close);
+    run.a.command(now, call(streams::Call::Close));
     assert!(run.until(100, 10, |r| r.b.eof));
     assert_eq!(run.b.read, run.a.written);
     let first = run.b.notices.len();
     let now = run.now;
-    run.b.command(now, UserCall::UrgentQuery);
+    run.b.command(now, streams::Command::Status { slot: () });
     let told: Vec<Option<u64>> = run.b.notices[first..]
         .iter()
         .map(|n| match n {
-            ToUser::Report(Report::Urgent(left)) => Some(*left),
+            streams::Event::Status { info, .. } => Some(info.urgent),
             _ => None,
         })
         .collect();
@@ -641,14 +754,14 @@ fn abort_resets_the_peer() {
     run.open();
     assert!(run.until(10, 10, established));
     let now = run.now;
-    run.a.command(now, UserCall::Abort);
+    run.a.command(now, call(streams::Call::Abort));
     assert_eq!(run.a.tcp.state(), State::Closed);
-    assert!(run.a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    assert!(run.a.told(|n| report(n) == Some(Report::Aborted)));
     let rst = run.a.outputs();
     assert!(rst.iter().any(|s| s.flags & flags::RST != 0));
     deliver_to(&mut run.b, run.now, rst);
     assert_eq!(run.b.tcp.state(), State::Closed);
-    assert!(run.b.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    assert!(run.b.told(|n| report(n) == Some(Report::Aborted)));
 }
 
 /// A FIN after text, consumed in pieces of 100 octets, then an abort: the flushed receive window starts at RCV.NXT, which counts the
@@ -664,7 +777,7 @@ fn a_flush_after_the_peer_fin_starts_the_window_at_rcv_next() {
     run.b.to_write = data(&mut rng, 300);
     let now = run.now;
     run.b.write_some(now, 300);
-    run.b.command(now, UserCall::Close);
+    run.b.command(now, call(streams::Call::Close));
     assert!(run.until(100, 10, |r| r.a.eof), "A sees the end");
     assert_eq!(run.a.read, run.b.written);
     assert!(run.a.reads >= 3, "the application took the text in pieces");
@@ -672,13 +785,13 @@ fn a_flush_after_the_peer_fin_starts_the_window_at_rcv_next() {
         .a
         .notices
         .iter()
-        .filter(|n| matches!(n, ToUser::Report(Report::ConnectionClosing)))
+        .filter(|n| report(n) == Some(Report::ConnectionClosing))
         .count();
     assert_eq!(ends, 1);
     assert_eq!(run.a.tcp.state(), State::CloseWait);
     assert_eq!(run.a.tcp.window.next() + 1, run.a.tcp.tcb.rcv_next);
     let now = run.now;
-    run.a.command(now, UserCall::Abort);
+    run.a.command(now, call(streams::Call::Abort));
     assert_eq!(run.a.tcp.state(), State::Closed);
     assert_eq!(run.a.tcp.window.next(), run.a.tcp.tcb.rcv_next);
 }
@@ -694,17 +807,10 @@ fn writes_beyond_the_send_buffer_are_refused() {
     let now = run.now;
     let before = run.a.tcp.unsent() + run.a.tcp.in_flight();
     let data = Octets::new(Buf(Rc::from(vec![1u8; 5000])));
-    run.a.command(
-        now,
-        UserCall::Send {
-            data,
-            urgent: false,
-            push: true,
-        },
-    );
+    run.a.command(now, write(data, false, true));
     assert!(
         run.a
-            .told(|n| matches!(n, ToUser::Refused(CallError::InsufficientResources)))
+            .told(|n| refusal(n) == Some(CallError::InsufficientResources))
     );
     assert_eq!(run.a.tcp.unsent() + run.a.tcp.in_flight(), before);
 }
@@ -764,7 +870,7 @@ fn closed_engine_resets_a_syn() {
     a.command(0, a.active_open());
     let syn = a.outputs();
     assert_eq!(syn.len(), 1);
-    let mut closed = Side::<160>::new(engine(plain(), 9));
+    let mut closed = Side::<160>::b(engine(plain(), 9));
     deliver_to(&mut closed, 0, syn.clone());
     let reply = closed.outputs();
     assert_eq!(reply.len(), 1);
@@ -773,7 +879,7 @@ fn closed_engine_resets_a_syn() {
     assert_eq!(reply[0].ack, syn[0].seq.wrapping_add(1));
     deliver_to(&mut a, 0, reply);
     assert_eq!(a.tcp.state(), State::Closed);
-    assert!(a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    assert!(a.told(|n| report(n) == Some(Report::Aborted)));
 }
 
 /// Astra 19:07 must-fix 1: a reset from CLOSED to an ACK of `u32::MAX`
@@ -785,6 +891,8 @@ fn closed_engine_resets_a_syn() {
 fn a_closed_reset_below_zero_starts_the_timestamp_clock_at_minus_one() {
     let mut closed = Side::<160>::new(engine(Config::default(), 9));
     let probe = Segment {
+        source_port: B_SOCKET.port,
+        destination_port: A_SOCKET.port,
         seq: 77,
         ack: u32::MAX,
         flags: flags::ACK,
@@ -797,6 +905,7 @@ fn a_closed_reset_below_zero_starts_the_timestamp_clock_at_minus_one() {
             }),
             ..Options::absent()
         },
+        mptcp: Mptcp::empty(),
         payload: Payload::empty(),
     };
     deliver_to(&mut closed, 1, vec![probe]);
@@ -820,13 +929,13 @@ fn a_closed_reset_below_zero_starts_the_timestamp_clock_at_minus_one() {
 #[test]
 fn receive_when_closed_sends_nothing() {
     let mut a = Side::<160>::new(engine(plain(), 5));
-    a.command(0, UserCall::Receive(0));
+    a.command(0, call(streams::Call::Receive { count: 0 }));
     assert!(a.outputs().is_empty());
     let mut b = Side::<160>::new(engine(plain(), 5));
-    step_below(&mut b.tcp, 0, vec![FromIp::MemoryLost]);
+    assert!(b.tcp.lose_memory(Time(0)), "the loss is taken");
     b.drain_notices();
     b.outputs();
-    b.command(1, UserCall::Receive(0));
+    b.command(1, call(streams::Call::Receive { count: 0 }));
     assert!(b.outputs().is_empty());
     assert_eq!(b.tcp.state(), State::Closed);
 }
@@ -845,12 +954,12 @@ fn unanswered_syn_backs_off_then_times_out() {
             times.push(now);
         }
         now += 100;
-        let mut empty: Feed<Up<FromIp<Buf>>> = Feed(VecDeque::new());
-        SM::<Up<FromIp<Buf>>>::step(&mut *a.tcp, Time(now), &mut empty);
+        let mut empty: Feed<Up<IpUp<Mem>>> = Feed(VecDeque::new());
+        SM::<Up<IpUp<Mem>>>::step(&mut *a.tcp, Time(now), &mut empty);
         a.drain_notices();
     }
     assert_eq!(a.tcp.state(), State::Closed);
-    assert!(a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    assert!(a.told(|n| report(n) == Some(Report::Aborted)));
     assert!(times.len() >= 4);
     for pair in times.windows(3) {
         assert!(
@@ -872,11 +981,11 @@ fn wake_is_when_timer_work_comes() {
         .expect("the SYN's retransmission timer")
         .0;
     assert!(wake > 0);
-    let mut empty: Feed<Up<FromIp<Buf>>> = Feed(VecDeque::new());
-    let answer = SM::<Up<FromIp<Buf>>>::step(&mut *a.tcp, Time(wake - 1), &mut empty);
+    let mut empty: Feed<Up<IpUp<Mem>>> = Feed(VecDeque::new());
+    let answer = SM::<Up<IpUp<Mem>>>::step(&mut *a.tcp, Time(wake - 1), &mut empty);
     assert_eq!(answer, Some(Time(wake)));
     assert!(a.outputs().is_empty());
-    let answer = SM::<Up<FromIp<Buf>>>::step(&mut *a.tcp, Time(wake), &mut empty);
+    let answer = SM::<Up<IpUp<Mem>>>::step(&mut *a.tcp, Time(wake), &mut empty);
     assert_eq!(answer, Some(Time(wake)));
     assert!(!a.outputs().is_empty(), "the SYN is sent again");
 }
@@ -993,8 +1102,8 @@ fn the_open_buffers_set_the_capacities() {
         let a = open(receive, send);
         assert_eq!(a.tcp.state(), State::Closed);
         assert!(!a.tcp.has_buffers());
-        assert!(a.told(|n| matches!(n, ToUser::Refused(CallError::InsufficientResources))));
-        assert!(a.told(|n| matches!(n, ToUser::Released { .. })));
+        assert!(a.told(|n| refusal(n) == Some(CallError::InsufficientResources)));
+        assert!(a.told(|n| matches!(n, streams::Event::Refused { .. })));
     }
 }
 
@@ -1012,18 +1121,19 @@ fn the_buffers_come_back_on_close() {
     let back = a
         .notices
         .iter()
-        .filter(|n| matches!(n, ToUser::Released { .. }))
+        .filter(|n| matches!(n, streams::Event::Refused { .. }))
         .count();
     assert_eq!(back, 1, "the second open's buffers");
     assert!(a.tcp.has_buffers());
-    a.command(0, UserCall::Abort);
+    a.command(0, call(streams::Call::Abort));
     assert_eq!(a.tcp.state(), State::Closed);
     assert!(!a.tcp.has_buffers());
     let sizes: Vec<(usize, usize)> = a
         .notices
         .iter()
         .filter_map(|n| match n {
-            ToUser::Released { receive, send } => Some((receive.len(), send.len())),
+            streams::Event::Refused { receive, send } => Some((receive.len(), send.len())),
+            streams::Event::Closed { receive, send, .. } => Some((receive.len(), send.len())),
             _ => None,
         })
         .collect();
@@ -1032,13 +1142,13 @@ fn the_buffers_come_back_on_close() {
     run.open();
     assert!(run.until(10, 10, established));
     let now = run.now;
-    run.a.command(now, UserCall::Close);
-    run.b.command(now, UserCall::Close);
+    run.a.command(now, call(streams::Call::Close));
+    run.b.command(now, call(streams::Call::Close));
     assert!(run.until(400, 1000, |run| {
         run.a.tcp.state() == State::Closed && run.b.tcp.state() == State::Closed
     }));
-    assert!(run.a.told(|n| matches!(n, ToUser::Released { .. })));
-    assert!(run.b.told(|n| matches!(n, ToUser::Released { .. })));
+    assert!(run.a.told(|n| matches!(n, streams::Event::Closed { .. })));
+    assert!(run.b.told(|n| matches!(n, streams::Event::Closed { .. })));
 }
 
 /// Out-of-order arrivals are held and reported in SACK blocks that lie
@@ -1148,7 +1258,7 @@ fn a_full_retransmission_queue_still_takes_acks() {
     // the engine still has room for what IP brings.
     assert_eq!(run.a.tcp.sent.len(), 4);
     assert!(run.a.tcp.unsent() > 0);
-    assert!(fictionet_core::Room::<Up<FromIp<Buf>>>::room(&*run.a.tcp));
+    assert!(fictionet_core::Room::<Up<IpUp<Mem>>>::room(&*run.a.tcp));
     for _ in 0..2_000 {
         let now = run.now;
         run.a.write_some(now, 1);
@@ -1248,14 +1358,14 @@ fn an_unsplit_retransmission_keeps_its_timestamp() {
     assert_eq!(first.len(), 1);
     assert_eq!(first[0].payload.len(), 100);
     // The path shrinks, so the retransmission carries less than the entry.
-    let mut feed = Feed(VecDeque::from([Up(FromIp::PathMtuReduced(80))]));
-    SM::<Up<FromIp<Buf>>>::step(&mut *run.a.tcp, Time(run.now), &mut feed);
+    let mut feed = Feed(VecDeque::from([Up(path_mtu(100))]));
+    SM::<Up<IpUp<Mem>>>::step(&mut *run.a.tcp, Time(run.now), &mut feed);
     assert!(feed.0.is_empty());
     let mut resent = Vec::new();
     for _ in 0..100 {
         run.now += 100;
-        let mut empty: Feed<Up<FromIp<Buf>>> = Feed(VecDeque::new());
-        SM::<Up<FromIp<Buf>>>::step(&mut *run.a.tcp, Time(run.now), &mut empty);
+        let mut empty: Feed<Up<IpUp<Mem>>> = Feed(VecDeque::new());
+        SM::<Up<IpUp<Mem>>>::step(&mut *run.a.tcp, Time(run.now), &mut empty);
         resent = run.a.outputs();
         if !resent.is_empty() {
             break;
@@ -1274,8 +1384,8 @@ fn an_unsplit_retransmission_keeps_its_timestamp() {
             break;
         }
         run.now += 10;
-        let mut empty: Feed<Up<FromIp<Buf>>> = Feed(VecDeque::new());
-        SM::<Up<FromIp<Buf>>>::step(&mut *run.b.tcp, Time(run.now), &mut empty);
+        let mut empty: Feed<Up<IpUp<Mem>>> = Feed(VecDeque::new());
+        SM::<Up<IpUp<Mem>>>::step(&mut *run.b.tcp, Time(run.now), &mut empty);
     }
     assert!(!acks.is_empty(), "the peer acknowledges the part");
     let before = run.a.tcp.tcb.rtt.smoothed_rtt();
@@ -1312,8 +1422,8 @@ fn a_split_retransmission_leaves_the_old_stamp_on_the_tail_only() {
     let old = run.a.tcp.sent.front().expect("the entry");
     let stamp = old.ts.expect("the entry is stamped");
     // The path shrinks, so the retransmission carries less than the entry.
-    let mut feed = Feed(VecDeque::from([Up(FromIp::PathMtuReduced(80))]));
-    SM::<Up<FromIp<Buf>>>::step(&mut *run.a.tcp, Time(run.now), &mut feed);
+    let mut feed = Feed(VecDeque::from([Up(path_mtu(100))]));
+    SM::<Up<IpUp<Mem>>>::step(&mut *run.a.tcp, Time(run.now), &mut feed);
     assert!(feed.0.is_empty());
     let due = run.a.tcp.tcb.deadline(control::RETRANSMIT).expect("armed");
     run.a.tcp.tcb.advance(due);
@@ -1364,16 +1474,16 @@ fn urgent_field_counts_from_a_start_below_zero() {
 // the last clause of `StepRefines`).
 
 fn room_below<const N: usize>(tcp: &EngineOf<N>) -> bool {
-    fictionet_core::Room::<Up<FromIp<Buf>>>::room(tcp)
+    fictionet_core::Room::<Up<IpUp<Mem>>>::room(tcp)
 }
 
 fn step_below<const N: usize>(
     tcp: &mut EngineOf<N>,
     now: u64,
-    inputs: Vec<FromIp<Buf>>,
+    inputs: Vec<IpUp<Mem>>,
 ) -> Option<Time> {
     let mut feed = Feed(inputs.into_iter().map(Up).collect());
-    SM::<Up<FromIp<Buf>>>::step(tcp, Time(now), &mut feed)
+    SM::<Up<IpUp<Mem>>>::step(tcp, Time(now), &mut feed)
 }
 
 /// Fills the queues with placeholders until one more would take the room
@@ -1383,9 +1493,18 @@ fn fill_to_the_edge<const N: usize>(tcp: &mut EngineOf<N>, ip: bool) {
     assert!(room_below(tcp));
     while room_below(tcp) {
         if ip {
-            assert!(tcp.ip.push(ToIp::NegativeAdvice).is_ok());
+            let advice: IpRequest<Mem> = datagrams::Request::Query(datagrams::Query::Advise {
+                positive: false,
+                local_address: A_SOCKET.address,
+                remote: B_SOCKET.address,
+                tos: 0,
+            });
+            assert!(tcp.ip.push(advice).is_ok());
         } else {
-            let placeholder = ToUser::Report(Report::ClosedNormally);
+            let placeholder: Told = streams::Event::Stream {
+                slot: (),
+                notice: streams::Notice::Report(Report::ClosedNormally),
+            };
             assert!(tcp.user.push(placeholder).is_ok());
         }
     }
@@ -1426,12 +1545,12 @@ fn a_pull_makes_an_owed_send_due() {
     let bytes: Vec<u8> = data(&mut rng, 40 * 1460).into();
     run.a.written.extend_from_slice(&bytes);
     let now = run.now;
-    let mut feed = Feed(VecDeque::from([Down(UserCall::Send {
-        data: Octets::new(Buf(Rc::from(bytes))),
-        urgent: false,
-        push: true,
-    })]));
-    let answer = SM::<Down<UserCall<Buf, Bytes>>>::step(&mut *run.a.tcp, Time(now), &mut feed);
+    let mut feed = Feed(VecDeque::from([Down(write(
+        Octets::new(Buf(Rc::from(bytes))),
+        false,
+        true,
+    ))]));
+    let answer = SM::<Down<Command<Mem>>>::step(&mut *run.a.tcp, Time(now), &mut feed);
     assert!(feed.0.is_empty(), "the engine took the write");
     assert_eq!(answer, Some(Time(now)));
     let waiting = run.a.tcp.unsent();
@@ -1467,14 +1586,20 @@ fn a_pull_makes_an_owed_send_due() {
 #[test]
 fn an_overdue_deadline_wakes_at_once() {
     let mut a = Side::<160>::new(engine(plain(), 5));
-    a.command(1_000, UserCall::SetUserTimeout(Some(0)));
+    a.command(
+        1_000,
+        change(Changes {
+            timeout_ms: Some(Some(0)),
+            ..Changes::kept()
+        }),
+    );
     assert_eq!(a.tcp.now(), 1_000);
     let wake = Wake::wake(&*a.tcp);
     let answer = step_below(&mut a.tcp, 999, Vec::new());
     assert_eq!(answer, Some(Time(999)), "the user timeout is polled");
     assert!(wake_had_come(wake, 999), "the wake had come: {wake:?}");
     a.drain_notices();
-    assert!(a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    assert!(a.told(|n| report(n) == Some(Report::Aborted)));
 }
 
 /// S3: with exactly the room the engine admits input with and a timer due,
@@ -1488,8 +1613,8 @@ fn a_due_timer_leaves_room_for_the_offered_input() {
     let due = Wake::wake(&*a.tcp).expect("the SYN's retransmission").0;
     fill_to_the_edge(&mut a.tcp, true);
     let queued = a.tcp.ip_queued();
-    let mut feed = Feed(VecDeque::from([Up(FromIp::PathMtuReduced(1380))]));
-    let answer = SM::<Up<FromIp<Buf>>>::step(&mut *a.tcp, Time(due), &mut feed);
+    let mut feed = Feed(VecDeque::from([Up(path_mtu(1400))]));
+    let answer = SM::<Up<IpUp<Mem>>>::step(&mut *a.tcp, Time(due), &mut feed);
     assert_eq!(answer, Some(Time(due)));
     assert!(feed.0.is_empty(), "the offered input is taken");
     assert!(a.tcp.ip_queued() > queued, "the SYN is sent again");
@@ -1602,13 +1727,19 @@ fn a_clock_near_the_end_of_time() {
 #[test]
 fn a_deadline_at_the_end_never_comes() {
     let mut a = Side::<160>::new(engine(plain(), 5));
-    a.command(1_000, UserCall::SetUserTimeout(Some(u64::MAX)));
+    a.command(
+        1_000,
+        change(Changes {
+            timeout_ms: Some(Some(u64::MAX)),
+            ..Changes::kept()
+        }),
+    );
     let stored = a.tcp.tcb.deadline(control::APPLICATION).expect("armed");
     assert_eq!(stored, u64::MAX);
     assert_eq!(Wake::wake(&*a.tcp), None, "the deadline never comes");
     step_below(&mut a.tcp, u64::MAX, Vec::new());
     a.drain_notices();
-    assert!(!a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    assert!(!a.told(|n| report(n) == Some(Report::Aborted)));
     assert_eq!(a.tcp.tcb.deadline(control::APPLICATION), Some(u64::MAX));
 }
 
@@ -1623,14 +1754,20 @@ fn set_diffserv_takes_six_bits_only() {
     assert_eq!(Dscp::new(255), None);
     let mut a = Side::<160>::new(engine(plain(), 5));
     let top = Dscp::new(63).expect("six bits");
-    a.command(0, UserCall::SetDiffserv(top));
+    let mut endpoint = a.endpoint(true, true);
+    endpoint.options.changes.diffserv = Some(top);
+    let open = streams::Command::Open {
+        endpoint,
+        receive: vec![0; a.receive],
+        send: vec![0; a.send],
+    };
+    a.command(2, open);
     assert_eq!(a.tcp.diffserv(), 63);
     assert!(a.notices.is_empty());
-    a.command(2, a.active_open());
     let sent = a.tcp.ip_front();
     assert!(matches!(
         sent,
-        Some(ToIp::Segment { more, .. }) if more.diffserv == 63
+        Some(datagrams::Request::Send(send)) if send.tos >> 2 == 63
     ));
 }
 
@@ -1658,8 +1795,8 @@ fn a_connection_driven_to_its_limit_aborts_itself() {
     deliver_to(&mut run.a, run.now, text);
     assert_eq!(run.a.read.len(), 10, "the reads up to the limit");
     assert_eq!(run.a.tcp.state(), State::Closed);
-    assert!(run.a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
-    assert!(run.a.told(|n| matches!(n, ToUser::Released { .. })));
+    assert!(run.a.told(|n| report(n) == Some(Report::Aborted)));
+    assert!(run.a.told(|n| matches!(n, streams::Event::Closed { .. })));
     let sent = run.a.outputs();
     let reset = sent.last().expect("the reset");
     assert_eq!(reset.flags, flags::RST);
@@ -1673,7 +1810,7 @@ fn a_connection_driven_to_its_limit_aborts_itself() {
     assert!(!run.a.tcp.has_buffers());
     deliver_to(&mut run.b, run.now, sent);
     assert_eq!(run.b.tcp.state(), State::Closed);
-    assert!(run.b.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    assert!(run.b.told(|n| report(n) == Some(Report::Aborted)));
     // Closed: a segment is answered with a reset, and an OPEN opens.
     assert!(room_below(&run.a.tcp));
     let mut syn = time_wait_syn(&run.a, 0);
@@ -1704,8 +1841,8 @@ fn a_head_sent_to_its_limit_aborts_the_connection() {
     let answer = step_below(&mut a.tcp, due, Vec::new());
     assert_eq!(answer, Some(Time(due)));
     a.drain_notices();
-    assert!(a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
-    assert!(a.told(|n| matches!(n, ToUser::Released { .. })));
+    assert!(a.told(|n| report(n) == Some(Report::Aborted)));
+    assert!(a.told(|n| matches!(n, streams::Event::Closed { .. })));
     assert_eq!(a.tcp.state(), State::Closed);
     assert!(a.tcp.sent.front().is_none());
     let sent = a.outputs();
@@ -1736,29 +1873,30 @@ fn a_spent_abort_always_has_room() {
     fill_to_the_edge(&mut run.a.tcp, false);
     let ip_before = run.a.tcp.ip_queued();
     let user_before = run.a.tcp.user_queued();
-    let mut feed = Feed(VecDeque::from([Down(UserCall::Receive(100))]));
-    SM::<Down<UserCall<Buf, Bytes>>>::step(&mut *run.a.tcp, Time(run.now), &mut feed);
+    let receive = call(streams::Call::Receive { count: 100 });
+    let mut feed = Feed(VecDeque::from([Down(receive)]));
+    SM::<Down<Command<Mem>>>::step(&mut *run.a.tcp, Time(run.now), &mut feed);
     assert!(feed.0.is_empty(), "the command is taken");
     assert_eq!(run.a.tcp.state(), State::Closed);
     let mut requests = Vec::new();
-    while let Some(Down(r)) = Source::<Down<ToIp<Buf>>>::next(&mut *run.a.tcp) {
+    while let Some(Down(r)) = Source::<Down<IpRequest<Mem>>>::next(&mut *run.a.tcp) {
         requests.push(r);
     }
     assert!(requests.len() > ip_before);
     assert!(matches!(
         requests.last(),
-        Some(ToIp::Segment { segment, .. }) if segment.flags == flags::RST
+        Some(datagrams::Request::Send(send)) if send.payload.flags == flags::RST
     ));
     let mut notices = Vec::new();
     while let Some(Up(n)) = Source::<Up<Told>>::next(&mut *run.a.tcp) {
         notices.push(n);
     }
     assert_eq!(notices.len(), user_before + 2);
+    assert_eq!(report(&notices[user_before]), Some(Report::Aborted));
     assert!(matches!(
-        notices[user_before],
-        ToUser::Report(Report::Aborted)
+        notices[user_before + 1],
+        streams::Event::Closed { .. }
     ));
-    assert!(matches!(notices[user_before + 1], ToUser::Released { .. }));
 }
 
 /// The window's count of held runs is the number of runs a scan finds, and
@@ -1840,21 +1978,22 @@ fn trailing_zeros_counts_low_clear_bits() {
     }
 }
 
-/// The items that move through the queues stay small. A request for IP
-/// carries rfc/tcp's `SendMore`, whose local address (RFC 9293 section
-/// 3.9.1.1, MUST-44 and MUST-45) is core's `Address`: 32 octets, aligned
-/// to 16 for an IPv6 address, which brings the request to 112 octets past
-/// its segment.
+/// The items that move through the queues stay small. A request for IP is
+/// the shared `IpSend` around its segment, which carries the source and
+/// destination (RFC 1122 section 3.4, `SEND(src, dst, ...)`), each core's
+/// `Address`: 32 octets, aligned to 16 for an IPv6 address, and IP's
+/// options (`Options4`, 41 octets), which brings the request to 144 octets
+/// past its segment.
 #[test]
 fn engine_and_items_are_small() {
     use core::mem::size_of;
     let engine = size_of::<Engine>();
     let segment = size_of::<Segment<Buf>>();
-    let output = size_of::<ToIp<Buf>>();
+    let output = size_of::<IpRequest<Mem>>();
     let fx = size_of::<rules::Effect<Buf>>();
-    std::println!("TcpConnection {engine}, Segment {segment}, ToIp {output}, Fx {fx}");
+    std::println!("TcpConnection {engine}, Segment {segment}, IpRequest {output}, Fx {fx}");
     assert!(segment <= 256);
-    assert!(output <= segment + 112);
+    assert!(output <= segment + 144);
     assert!(fx <= segment + 64);
 }
 
@@ -1870,10 +2009,10 @@ fn in_time_wait(config: Config) -> (Run<160>, u64) {
     run.open();
     assert!(run.until(10, 10, established));
     let now = run.now;
-    run.a.command(now, UserCall::Close);
+    run.a.command(now, call(streams::Call::Close));
     assert!(run.until(10, 10, |r| r.b.tcp.state() == State::CloseWait));
     let now = run.now;
-    run.b.command(now, UserCall::Close);
+    run.b.command(now, call(streams::Call::Close));
     assert!(run.until(10, 10, |r| r.a.tcp.state() == State::TimeWait
         && r.b.tcp.state() == State::Closed));
     let _ = run.a.outputs();
@@ -1884,12 +2023,15 @@ fn in_time_wait(config: Config) -> (Run<160>, u64) {
 /// A SYN with no ACK or RST to A in TIME-WAIT, `ahead` past RCV.NXT.
 fn time_wait_syn(a: &Side<160>, ahead: u32) -> Segment<Buf> {
     Segment {
+        source_port: B_SOCKET.port,
+        destination_port: A_SOCKET.port,
         seq: control::wire(a.tcp.tcb.rcv_next).wrapping_add(ahead),
         ack: 0,
         flags: flags::SYN,
         window: 65535,
         urgent: 0,
         options: Options::absent(),
+        mptcp: Mptcp::empty(),
         payload: Payload::empty(),
     }
 }
@@ -1982,11 +2124,7 @@ fn a_queued_segment_keeps_its_text_when_the_buffer_moves_on() {
     let now = run.now;
     run.a.command(
         now,
-        UserCall::Send {
-            data: Octets::new(Buf(Rc::from(first.clone()))),
-            urgent: false,
-            push: true,
-        },
+        write(Octets::new(Buf(Rc::from(first.clone()))), false, true),
     );
     let sent = run.a.outputs();
     assert_eq!(sent.len(), 1);
@@ -1997,7 +2135,7 @@ fn a_queued_segment_keeps_its_text_when_the_buffer_moves_on() {
     let later = now + run.a.tcp.rto() + 1;
     step_below(&mut run.a.tcp, later, Vec::new());
     let resent = match run.a.tcp.ip_front() {
-        Some(ToIp::Segment { segment, .. }) => segment.seq,
+        Some(datagrams::Request::Send(send)) => send.payload.seq,
         _ => panic!("a retransmission is queued"),
     };
     assert_eq!(
@@ -2011,15 +2149,15 @@ fn a_queued_segment_keeps_its_text_when_the_buffer_moves_on() {
         acks.into_iter().map(|s| arrival(s, false)).collect(),
     );
     let second: Vec<u8> = data(&mut rng, 1500).into();
-    let mut feed = Feed(VecDeque::from([Down(UserCall::Send {
-        data: Octets::new(Buf(Rc::from(second))),
-        urgent: false,
-        push: true,
-    })]));
-    SM::<Down<UserCall<Buf, Bytes>>>::step(&mut *run.a.tcp, Time(later), &mut feed);
+    let mut feed = Feed(VecDeque::from([Down(write(
+        Octets::new(Buf(Rc::from(second))),
+        false,
+        true,
+    ))]));
+    SM::<Down<Command<Mem>>>::step(&mut *run.a.tcp, Time(later), &mut feed);
     assert!(feed.0.is_empty());
     match run.a.tcp.ip_front() {
-        Some(ToIp::Segment { segment, .. }) => assert_eq!(segment.seq, resent),
+        Some(datagrams::Request::Send(send)) => assert_eq!(send.payload.seq, resent),
         _ => panic!("the retransmission is still first"),
     }
     let (one, two) = run.a.tcp.ip_octets();
@@ -2069,11 +2207,8 @@ fn a_reset_in_time_wait_is_reported_as_an_abort() {
     step_below(&mut run.a.tcp, now + 5, vec![arrival(reset, false)]);
     run.a.drain_notices();
     assert_eq!(run.a.tcp.state(), State::Closed);
-    assert!(run.a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
-    assert!(
-        !run.a
-            .told(|n| matches!(n, ToUser::Report(Report::ClosedNormally)))
-    );
+    assert!(run.a.told(|n| report(n) == Some(Report::Aborted)));
+    assert!(!run.a.told(|n| report(n) == Some(Report::ClosedNormally)));
 }
 
 /// `TcpProtoSpec.CloseOk`: in TIME-WAIT only the time-wait timer deletes
@@ -2087,23 +2222,34 @@ fn the_user_timeout_does_not_end_time_wait() {
         assert!(run.until(10, 10, established));
         let now = run.now;
         if !set_in_time_wait {
-            run.a.command(now, UserCall::SetUserTimeout(Some(60_000)));
+            run.a.command(
+                now,
+                change(Changes {
+                    timeout_ms: Some(Some(60_000)),
+                    ..Changes::kept()
+                }),
+            );
         }
-        run.a.command(now, UserCall::Close);
+        run.a.command(now, call(streams::Call::Close));
         assert!(run.until(10, 10, |r| r.b.tcp.state() == State::CloseWait));
         let now = run.now;
-        run.b.command(now, UserCall::Close);
+        run.b.command(now, call(streams::Call::Close));
         assert!(run.until(10, 10, |r| r.a.tcp.state() == State::TimeWait));
         let entered = run.now;
         if set_in_time_wait {
-            run.a
-                .command(entered, UserCall::SetUserTimeout(Some(1_000)));
+            run.a.command(
+                entered,
+                change(Changes {
+                    timeout_ms: Some(Some(1_000)),
+                    ..Changes::kept()
+                }),
+            );
         }
         run.a.notices.clear();
         step_below(&mut run.a.tcp, entered + 100_000, vec![]);
         run.a.drain_notices();
         assert_eq!(run.a.tcp.state(), State::TimeWait);
-        assert!(!run.a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+        assert!(!run.a.told(|n| report(n) == Some(Report::Aborted)));
     }
 }
 
@@ -2142,10 +2288,7 @@ fn an_expired_time_wait_is_deleted_before_the_next_input() {
     );
     run.a.drain_notices();
     assert_eq!(run.a.tcp.state(), State::Closed);
-    assert!(
-        run.a
-            .told(|n| matches!(n, ToUser::Report(Report::ClosedNormally)))
-    );
+    assert!(run.a.told(|n| report(n) == Some(Report::ClosedNormally)));
 }
 
 /// RFC 7323 section 5.3 R3 (`TcpProtoSpec.pawsRecords`): TS.Recent is
@@ -2170,12 +2313,15 @@ fn the_zero_window_allowance_records_no_timestamp() {
     });
     let bytes: Vec<u8> = vec![7; 10];
     let text = Segment {
+        source_port: B_SOCKET.port,
+        destination_port: A_SOCKET.port,
         seq: control::wire(a.tcb.rcv_next),
         ack: control::wire(a.tcb.snd_next),
         flags: flags::ACK,
         window: 65535,
         urgent: 0,
         options,
+        mptcp: Mptcp::empty(),
         payload: Payload::one(piece_of(Buf(Rc::from(bytes)), 0, 10)),
     };
     let now = run.now;
@@ -2193,10 +2339,10 @@ fn a_retransmitted_fin_in_time_wait_records_no_timestamp() {
     run.open();
     assert!(run.until(10, 10, established));
     let now = run.now;
-    run.a.command(now, UserCall::Close);
+    run.a.command(now, call(streams::Call::Close));
     assert!(run.until(10, 10, |r| r.b.tcp.state() == State::CloseWait));
     let now = run.now;
-    run.b.command(now, UserCall::Close);
+    run.b.command(now, call(streams::Call::Close));
     assert!(run.until(10, 10, |r| r.a.tcp.state() == State::TimeWait));
     let _ = run.a.outputs();
     let a = &mut run.a.tcp;
@@ -2207,12 +2353,15 @@ fn a_retransmitted_fin_in_time_wait_records_no_timestamp() {
         echo: 0,
     });
     let fin = Segment {
+        source_port: B_SOCKET.port,
+        destination_port: A_SOCKET.port,
         seq: control::wire(a.tcb.rcv_next - 1),
         ack: control::wire(a.tcb.snd_next),
         flags: flags::ACK | flags::FIN,
         window: 65535,
         urgent: 0,
         options,
+        mptcp: Mptcp::empty(),
         payload: Payload::empty(),
     };
     let now = run.now;
@@ -2231,7 +2380,7 @@ fn b_closed_before_its_syn_is_acknowledged() -> Run<160> {
     let now = run.now;
     deliver_to(&mut run.b, now, syn);
     assert_eq!(run.b.tcp.state(), State::SynReceived);
-    run.b.command(now, UserCall::Close);
+    run.b.command(now, call(streams::Call::Close));
     assert_eq!(run.b.tcp.state(), State::FinWaitOne);
     let _ = run.b.outputs();
     run
@@ -2245,16 +2394,20 @@ fn a_reset_before_our_syn_is_acknowledged_returns_to_listen() {
     let mut run = b_closed_before_its_syn_is_acknowledged();
     let b = &mut run.b.tcp;
     let reset = Segment {
+        source_port: A_SOCKET.port,
+        destination_port: B_SOCKET.port,
         seq: control::wire(b.tcb.rcv_next),
         ack: 0,
         flags: flags::RST,
         window: 0,
         urgent: 0,
         options: Options::absent(),
+        mptcp: Mptcp::empty(),
         payload: Payload::empty(),
     };
     let now = run.now;
-    step_below(b, now, vec![arrival(reset, false)]);
+    let from_a = arrival_at(B_SOCKET.address, A_SOCKET.address, reset, false);
+    step_below(b, now, vec![from_a]);
     assert_eq!(b.state(), State::Listen);
 }
 
@@ -2268,16 +2421,20 @@ fn an_ack_short_of_our_syn_is_reset_before_it_is_acknowledged() {
     let b = &mut run.b.tcp;
     let una = control::wire(b.tcb.snd_una);
     let ack = Segment {
+        source_port: A_SOCKET.port,
+        destination_port: B_SOCKET.port,
         seq: control::wire(b.tcb.rcv_next),
         ack: una,
         flags: flags::ACK,
         window: 65535,
         urgent: 0,
         options: Options::absent(),
+        mptcp: Mptcp::empty(),
         payload: Payload::empty(),
     };
     let now = run.now;
-    step_below(b, now, vec![arrival(ack, false)]);
+    let from_a = arrival_at(B_SOCKET.address, A_SOCKET.address, ack, false);
+    step_below(b, now, vec![from_a]);
     assert!(
         run.b
             .outputs()
@@ -2291,12 +2448,15 @@ fn an_ack_short_of_our_syn_is_reset_before_it_is_acknowledged() {
 fn ack_to_a(run: &Run<160>, ack: u64) -> Segment<Buf> {
     let a = &run.a.tcp.tcb;
     Segment {
+        source_port: B_SOCKET.port,
+        destination_port: A_SOCKET.port,
         seq: control::wire(a.rcv_next),
         ack: control::wire(ack),
         flags: flags::ACK,
         window: a.snd_window as u16,
         urgent: 0,
         options: Options::absent(),
+        mptcp: Mptcp::empty(),
         payload: Payload::empty(),
     }
 }
@@ -2353,12 +2513,22 @@ fn the_third_duplicate_ack_and_a_timeout_never_raise_cwnd() {
 }
 
 /// Every request for IP the side holds, pulled by value.
-fn requests(side: &mut Side<160>) -> Vec<ToIp<Buf>> {
+fn requests(side: &mut Side<160>) -> Vec<IpRequest<Mem>> {
     let mut out = Vec::new();
-    while let Some(Down(output)) = Source::<Down<ToIp<Buf>>>::next(&mut *side.tcp) {
+    while let Some(Down(output)) = Source::<Down<IpRequest<Mem>>>::next(&mut *side.tcp) {
         out.push(output);
     }
     out
+}
+
+/// IP's answer to `GET_SRCADDR`: the local address `address`.
+fn selected(address: Address) -> IpUp<Mem> {
+    datagrams::Up::Answer {
+        protocol: PROTOCOL,
+        reply: Reply::SrcAddr {
+            local_address: Some(address),
+        },
+    }
 }
 
 /// RFC 9293 section 3.9.1.1 (MUST-44): an active OPEN that names no local
@@ -2368,10 +2538,8 @@ fn requests(side: &mut Side<160>) -> Vec<ToIp<Buf>> {
 #[test]
 fn the_first_syn_waits_for_the_local_address() {
     let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
-    let open = UserCall::OpenActive {
-        local_address: None,
-        remote_broadcast: false,
-        route: None,
+    let open = streams::Command::Open {
+        endpoint: run.a.endpoint(false, true),
         receive: vec![0; run.a.receive],
         send: vec![0; run.a.send],
     };
@@ -2379,19 +2547,15 @@ fn the_first_syn_waits_for_the_local_address() {
     assert_eq!(run.a.tcp.state(), State::SynSent);
     assert!(requests(&mut run.a).is_empty(), "no SYN before the source");
     let chosen = Address::V4(0x0a00_0042);
-    step_below(&mut run.a.tcp, 1, vec![FromIp::SourceSelected(chosen)]);
+    step_below(&mut run.a.tcp, 1, vec![selected(chosen)]);
     let sent = requests(&mut run.a);
     assert_eq!(sent.len(), 1);
-    let ToIp::Segment { segment, more, .. } = &sent[0] else {
+    let datagrams::Request::Send(send) = &sent[0] else {
         panic!("a SYN")
     };
-    assert_eq!(segment.flags, flags::SYN);
-    assert_eq!(more.local_address, chosen);
-    step_below(
-        &mut run.a.tcp,
-        2,
-        vec![FromIp::SourceSelected(Address::V4(0x0a00_0043))],
-    );
+    assert_eq!(send.payload.flags, flags::SYN);
+    assert_eq!(send.source, chosen);
+    step_below(&mut run.a.tcp, 2, vec![selected(Address::V4(0x0a00_0043))]);
     assert_eq!(run.a.tcp.local_address(), Some(chosen));
 }
 
@@ -2463,7 +2627,7 @@ fn a_smaller_mss_never_raises_cwnd() {
     a.tcb.peer_mss = Some(0);
     a.tcb.congestion.cwnd = 0;
     let now = run.now;
-    step_below(a, now, vec![FromIp::PathMtuReduced(1480)]);
+    step_below(a, now, vec![path_mtu(1500)]);
     assert_eq!(a.tcb.congestion.mss, 0);
     assert_eq!(a.tcb.congestion.cwnd, 0);
 }
@@ -2615,7 +2779,7 @@ fn a_zero_window_with_only_the_fin_left_is_probed_with_the_fin() {
     let now = run.now;
     step_below(&mut run.a.tcp, now, vec![arrival(shut, false)]);
     assert_eq!(run.a.tcp.snd_wnd(), 0);
-    run.a.command(now, UserCall::Close);
+    run.a.command(now, call(streams::Call::Close));
     assert!(run.a.outputs().iter().all(|s| s.flags & flags::FIN == 0));
     let mut sent = Vec::new();
     for step in 1..=10u64 {
@@ -2684,14 +2848,7 @@ fn a_syn_sent_again_after_urgent_data_carries_the_pointer() {
     assert_eq!(syn.len(), 1);
     let iss = syn[0].seq;
     let bytes: Vec<u8> = vec![1; 10];
-    a.command(
-        0,
-        UserCall::Send {
-            data: Octets::new(Buf(Rc::from(bytes))),
-            urgent: true,
-            push: false,
-        },
-    );
+    a.command(0, write(Octets::new(Buf(Rc::from(bytes))), true, false));
     let rto = a.tcp.rto();
     step_below(&mut a.tcp, rto + 1, vec![]);
     let again: Vec<Segment<Buf>> = a
@@ -2718,12 +2875,15 @@ fn a_crossing_syn_ack_can_turn_on_scaling_and_timestamps() {
     let iss = ours[0].seq;
     let peer = 7_000u32;
     let syn = Segment {
+        source_port: B_SOCKET.port,
+        destination_port: A_SOCKET.port,
         seq: peer,
         ack: 0,
         flags: flags::SYN,
         window: 65535,
         urgent: 0,
         options: Options::absent(),
+        mptcp: Mptcp::empty(),
         payload: Payload::empty(),
     };
     step_below(&mut a.tcp, 1, vec![arrival(syn, false)]);
@@ -2737,12 +2897,15 @@ fn a_crossing_syn_ack_can_turn_on_scaling_and_timestamps() {
         echo: 0,
     });
     let syn_ack = Segment {
+        source_port: B_SOCKET.port,
+        destination_port: A_SOCKET.port,
         seq: peer,
         ack: iss.wrapping_add(1),
         flags: flags::SYN | flags::ACK,
         window: 65535,
         urgent: 0,
         options,
+        mptcp: Mptcp::empty(),
         payload: Payload::empty(),
     };
     step_below(&mut a.tcp, 2, vec![arrival(syn_ack, false)]);
@@ -2765,10 +2928,10 @@ fn a_close_in_listen_or_syn_sent_is_not_an_error() {
         };
         a.command(0, open);
         a.notices.clear();
-        a.command(1, UserCall::Close);
+        a.command(1, call(streams::Call::Close));
         assert_eq!(a.tcp.state(), State::Closed);
-        assert!(!a.told(|n| matches!(n, ToUser::Refused(_))));
-        assert!(a.told(|n| matches!(n, ToUser::Report(Report::ClosedNormally))));
+        assert!(!a.told(|n| refusal(n).is_some()));
+        assert!(a.told(|n| report(n) == Some(Report::ClosedNormally)));
     }
 }
 
@@ -2788,20 +2951,13 @@ fn a_close_in_syn_sent_answers_queued_sends() {
         let _ = a.outputs();
         a.command(
             1,
-            UserCall::Send {
-                data: Octets::new(Buf(Rc::from(vec![1u8; 10]))),
-                urgent: false,
-                push: true,
-            },
+            write(Octets::new(Buf(Rc::from(vec![1u8; 10]))), false, true),
         );
         a.notices.clear();
-        a.command(2, UserCall::Close);
+        a.command(2, call(streams::Call::Close));
         assert_eq!(a.tcp.state(), State::Closed);
         assert!(a.outputs().is_empty());
-        assert_eq!(
-            a.told(|n| matches!(n, ToUser::Report(Report::Closing))),
-            active
-        );
+        assert_eq!(a.told(|n| report(n) == Some(Report::Closing)), active);
     }
 }
 
@@ -2817,18 +2973,14 @@ fn refusals_in_listen_and_after() {
     a.notices.clear();
     let again = a.passive_open();
     a.command(1, again);
-    assert!(a.told(|n| matches!(n, ToUser::Refused(CallError::RemoteSocketUnspecified))));
+    assert!(a.told(|n| refusal(n) == Some(CallError::RemoteSocketUnspecified)));
     assert_eq!(a.tcp.state(), State::Listen);
     a.notices.clear();
     a.command(
         2,
-        UserCall::Send {
-            data: Octets::new(Buf(Rc::from(vec![1u8; 10]))),
-            urgent: false,
-            push: true,
-        },
+        write(Octets::new(Buf(Rc::from(vec![1u8; 10]))), false, true),
     );
-    assert!(a.told(|n| matches!(n, ToUser::Refused(CallError::RemoteSocketUnspecified))));
+    assert!(a.told(|n| refusal(n) == Some(CallError::RemoteSocketUnspecified)));
     assert_eq!(a.tcp.state(), State::Listen);
     let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
     run.open();
@@ -2844,7 +2996,7 @@ fn refusals_in_listen_and_after() {
         run.a.command(now, open);
         assert!(
             run.a
-                .told(|n| matches!(n, ToUser::Refused(CallError::ConnectionAlreadyExists)))
+                .told(|n| refusal(n) == Some(CallError::ConnectionAlreadyExists))
         );
         assert_eq!(run.a.tcp.state(), State::Established);
     }
@@ -2858,16 +3010,19 @@ fn refusals_in_listen_and_after() {
 #[test]
 fn an_open_for_a_broadcast_remote_is_refused() {
     let mut a = Side::<160>::new(engine(plain(), 1_000_000));
-    let open = UserCall::OpenActive {
-        local_address: Some(LOCAL),
-        remote_broadcast: true,
-        route: None,
+    let mut endpoint = a.endpoint(true, true);
+    endpoint.remote = Some(Socket {
+        address: Address::V4(0xffff_ffff),
+        port: B_SOCKET.port,
+    });
+    let open = streams::Command::Open {
+        endpoint,
         receive: vec![0; a.receive],
         send: vec![0; a.send],
     };
     a.command(0, open);
-    assert!(a.told(|n| matches!(n, ToUser::Refused(CallError::InvalidRemote))));
-    assert!(a.told(|n| matches!(n, ToUser::Released { .. })));
+    assert!(a.told(|n| refusal(n) == Some(CallError::InvalidRemote)));
+    assert!(a.told(|n| matches!(n, streams::Event::Closed { .. })));
     assert_eq!(a.tcp.state(), State::Closed);
     assert!(a.outputs().is_empty());
 }
@@ -2884,14 +3039,40 @@ fn an_empty_urgent_send_is_not_an_error() {
     let now = run.now;
     run.a.command(
         now,
-        UserCall::Send {
-            data: Octets::new(Buf(Rc::from(Vec::<u8>::new()))),
-            urgent: true,
-            push: true,
-        },
+        write(Octets::new(Buf(Rc::from(Vec::<u8>::new()))), true, true),
     );
-    assert!(!run.a.told(|n| matches!(n, ToUser::Refused(_))));
+    assert!(!run.a.told(|n| refusal(n).is_some()));
     assert_eq!(run.a.tcp.tcb.snd_up, None);
+}
+
+/// An ICMPv6 error of Type `kind` and Code `code` IP passed up for the
+/// connection: the control message's addresses are IPv6 (RFC 4443 section
+/// 2.1), so the connection reads it as ICMPv6. The quote is not read by the
+/// connection (the host demultiplexed it already).
+fn icmpv6_error(kind: u8, code: u8) -> IpUp<Mem> {
+    let empty = || Buf(Rc::from(Vec::<u8>::new()));
+    datagrams::Up::Upward(Upward::Error {
+        protocol: PROTOCOL,
+        e: datagrams::TransportError {
+            control: datagrams::Control {
+                source: Address::V6(0x2001_0db8 << 96 | 2),
+                destination: Address::V6(0x2001_0db8 << 96 | 1),
+                hop_limit: 64,
+                fragment_header: false,
+                header: empty(),
+                spec_dest: None,
+                bytes: empty(),
+            },
+            protocol: PROTOCOL,
+            original_header: empty(),
+            quoted: empty(),
+            message: IcmpMessage {
+                kind,
+                code,
+                rest: [0; 4],
+            },
+        },
+    })
 }
 
 /// RFC 9293 section 3.9.2.2 (`TcpProtoSpec.AbortCloseOk`): hard errors are
@@ -2905,15 +3086,11 @@ fn icmpv6_unreachable_codes_one_and_four_abort_nothing() {
         assert!(run.until(10, 10, established));
         run.a.notices.clear();
         let now = run.now;
-        let error = IcmpError {
-            ipv6: true,
-            kind: 1,
-            code,
-        };
-        step_below(&mut run.a.tcp, now, vec![FromIp::Icmp(error)]);
+        let error = icmpv6_error(1, code);
+        step_below(&mut run.a.tcp, now, vec![error]);
         run.a.drain_notices();
         assert_eq!(run.a.tcp.state(), State::Established);
-        assert!(run.a.told(|n| matches!(n, ToUser::Report(Report::Icmp(_)))));
+        assert!(run.a.told(|n| matches!(report(n), Some(Report::Icmp(_)))));
     }
 }
 
@@ -2929,14 +3106,8 @@ fn a_deferred_segment_is_cut_to_the_state_at_the_batch_end() {
     assert!(run.until(10, 10, established));
     let now = run.now;
     let bytes: Vec<u8> = (0..3 * 1460).map(|i| i as u8).collect();
-    run.a.command(
-        now,
-        UserCall::Send {
-            data: Octets::new(Buf(Rc::from(bytes))),
-            urgent: false,
-            push: true,
-        },
-    );
+    run.a
+        .command(now, write(Octets::new(Buf(Rc::from(bytes))), false, true));
     let sent = run.a.outputs();
     assert!(sent.len() >= 2, "the data goes out in several segments");
     let a = &mut run.a.tcp;
@@ -2944,12 +3115,15 @@ fn a_deferred_segment_is_cut_to_the_state_at_the_batch_end() {
     let next = a.tcb.snd_next;
     let peer = run.b.tcp.tcb.snd_next;
     let ack_of = |ack: u64| Segment {
+        source_port: B_SOCKET.port,
+        destination_port: A_SOCKET.port,
         seq: control::wire(peer),
         ack: control::wire(ack),
         flags: flags::ACK,
         window: 65535,
         urgent: 0,
         options: Options::absent(),
+        mptcp: Mptcp::empty(),
         payload: Payload::empty(),
     };
     let batch = vec![
@@ -2968,20 +3142,46 @@ fn a_deferred_segment_is_cut_to_the_state_at_the_batch_end() {
     }
 }
 
+/// A memory of boxed slices sized when it is made, as
+/// `fictionet_heap::tcp::Heap` is: that crate builds on this one, so its
+/// memory names this crate's types from a separate build of it, which a
+/// test of this crate cannot run a connection of its own on.
+struct Boxed;
+
+impl Memory for Boxed {
+    type Packet = Buf;
+    type Packets = Heap;
+    type Buffer = Bytes;
+    type Bitmap = Box<[u64]>;
+    type Sent = Box<[send::Sent]>;
+    type Ip = Box<[Option<IpRequest<Self>>]>;
+    type User = Box<[Option<Event<Self>>]>;
+    type Deferred = Box<[Option<rules::Raw<Buf>>]>;
+}
+
+/// `n` places, each `f()`.
+fn places<T>(n: usize, f: impl Fn() -> T) -> Box<[T]> {
+    (0..n).map(|_| f()).collect()
+}
+
 /// The ready-made memories carry a connection: an OPEN on each is taken,
 /// sends its SYN, and the memory comes back whole.
 #[test]
 fn the_ready_made_memories_carry_a_connection() {
     fn open<M: Memory<Packet = Buf, Buffer = Bytes>>(engine: &mut TcpConnection<M>) {
-        let open = UserCall::OpenActive {
-            local_address: Some(Address::V4(0x0a00_0001)),
-            remote_broadcast: false,
-            route: None,
+        let open: Command<M> = streams::Command::Open {
+            endpoint: Endpoint {
+                address: Some(A_SOCKET.address),
+                port: A_SOCKET.port,
+                remote: Some(B_SOCKET),
+                route: None,
+                options: OpenOptions::kept(),
+            },
             receive: vec![0; 4096],
             send: vec![0; 4096],
         };
         let mut feed = Feed(VecDeque::from([Down(open)]));
-        let _ = SM::<Down<UserCall<Buf, Bytes>>>::step(engine, Time(0), &mut feed);
+        let _ = SM::<Down<Command<M>>>::step(engine, Time(0), &mut feed);
         assert!(feed.0.is_empty());
         assert_eq!(engine.state(), State::SynSent);
         assert_eq!(engine.ip_queued(), 1);
@@ -2999,7 +3199,15 @@ fn the_ready_made_memories_carry_a_connection() {
         (16, 48, 65)
     );
 
-    let parts = memory::Heap::<Heap, Bytes>::parts(Heap, 16, 48, 32, 48, 65);
+    let parts: Parts<Boxed> = Parts {
+        packets: Heap,
+        held: places(65, || 0),
+        board: places(65, || 0),
+        sent: places(16, || send::Sent::EMPTY),
+        ip: places(48, || None),
+        user: places(32, || None),
+        deferred: places(48, || None),
+    };
     let mut boxed = Box::new(TcpConnection::new(plain(), parts).ok().expect("valid"));
     open(&mut boxed);
     assert_eq!(boxed.into_parts().ip.len(), 48);

@@ -2,15 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
-public import FictionetInterfaceDatagrams.Groups.Arrival
-public import FictionetProtoTcp.Groups.segment_DecodeError
-public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_Permitted
-public import FictionetProtoTcp.Groups.segment_zeros_loop
-public import FictionetEngineTcp.Groups.types_Payload
-public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.codec_options_of_loop
+public import FictionetEngineTcp.Groups.types_Mptcp_empty
 public import FictionetEngineTcp.Groups.types_Payload_one
 public import FictionetEngineTcp.Groups.types_Payload_empty
 @[expose] public section
@@ -70,51 +65,19 @@ def codec.segment_of
       types.Payload.one coreconvertAsRefBSliceU8Inst p
     else types.Payload.empty coreconvertAsRefBSliceU8Inst
   let o ← codec.options_of decoded.options
+  let m ← types.Mptcp.empty
   ok
     {
+      source_port := decoded.fields.source_port,
+      destination_port := decoded.fields.destination_port,
       seq := decoded.fields.sequence,
       ack := decoded.fields.acknowledgment,
       flags := decoded.fields.flags,
       window := decoded.fields.window,
       urgent := decoded.fields.urgent,
       options := o,
+      mptcp := m,
       payload
     }
-
-/-- [fictionet_engine_tcp::codec::arrived]:
-    Source: 'engines/tcp/src/codec.rs' -/
-def codec.arrived
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (network : fictionet_proto_tcp.segment.Network)
-  (arrival : fictionet_interface_datagrams.Arrival B types.Route)
-  (more : types.RecvMore B) :
-  Result (Option (types.FromIp B))
-  := do
-  let s ← coreconvertAsRefBSliceU8Inst.as_ref arrival.segment
-  let r ← fictionet_proto_tcp.segment.decode network s
-  match r with
-  | core.result.Result.Ok decoded =>
-    let s1 ←
-      codec.segment_of coreconvertAsRefBSliceU8Inst arrival.segment decoded
-    ok (some (types.FromIp.Segment
-      {
-        segment := s1,
-        broadcast_destination := arrival.broadcast_destination,
-        source_valid := arrival.source_valid,
-        more := arrival.more,
-        ce := arrival.ce,
-        return_route := arrival.return_route
-      } more))
-  | core.result.Result.Err de =>
-    match de with
-    | fictionet_proto_tcp.segment.DecodeError.TooShort => ok none
-    | fictionet_proto_tcp.segment.DecodeError.TooLong => ok none
-    | fictionet_proto_tcp.segment.DecodeError.DataOffsetTooSmall => ok none
-    | fictionet_proto_tcp.segment.DecodeError.DataOffsetBeyondSegment =>
-      ok none
-    | fictionet_proto_tcp.segment.DecodeError.BadChecksum => ok none
-    | fictionet_proto_tcp.segment.DecodeError.IllegalOptionLength _ =>
-      ok (some types.FromIp.IllegalOptions)
-    | fictionet_proto_tcp.segment.DecodeError.NonZeroPadding => ok none
 
 end fictionet_engine_tcp

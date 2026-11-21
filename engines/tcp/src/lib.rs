@@ -39,10 +39,10 @@
 //! where it was.
 //!
 //! The receive and send buffers come from whoever opens the connection:
-//! an open, a listen and a request bring them, and `ToUser::Released` gives
+//! an open, a listen and a request bring them, and `Event::Closed` gives
 //! them back when the connection closes. Arriving text is copied into the
 //! receive buffer, where the taker reads it in place (`readable`) until it
-//! says how much it took (`UserCall::Receive`). A write is copied into the
+//! says how much it took (`Call::Receive`). A write is copied into the
 //! send buffer, where it stays until acknowledged; a segment sent names its
 //! text there, read in place, and takes one packet of the network's pool
 //! only when it leaves by value or must outlive its octets' place. The
@@ -58,28 +58,77 @@ pub mod rules;
 pub mod send;
 pub mod types;
 
-#[cfg(not(fictionet_model))]
-extern crate alloc;
 #[cfg(test)]
 extern crate std;
 #[cfg(test)]
 mod tests;
 
+use fictionet_core::Address;
 use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
 use fictionet_core::{Down, Holds, Ring, Room, SM, Source, Time, TimerTable, Up, Wake};
+use fictionet_interface_datagrams as datagrams;
+pub use fictionet_interface_datagrams::{IcmpMessage, Options4, PathNotice, Reply, Upward};
+use fictionet_interface_streams as streams;
 
 use control::{Choice, Congestion, RECEIVE_BASE, Saved, Tcb, retry_below};
-#[cfg(not(fictionet_model))]
-pub use memory::Heap;
 pub use memory::{Fixed, Memory, Parts};
 use receive::Window;
 use rules::{Effect, FX};
 use send::{Scoreboard, SendBuffer, SentRing};
 pub use types::{
-    Arrival, CallError, Dscp, FromIp, IcmpError, MAX_MTUS, MAX_ROUTE, MAX_SACK, MPTCP, Mptcp,
-    Options, Payload, RecvMore, Report, Route, SackBlock, Segment, SegmentIn, SendMore, State,
-    Threshold, Timestamps, ToIp, ToUser, UserCall, flags, piece_of, route_octets,
+    CallError, Changes, Dscp, Endpoint, IcmpError, KeepAlive, MAX_ROUTE, MAX_SACK, MPTCP, Mptcp,
+    OpenOptions, Options, Payload, Report, Route, SackBlock, Segment, SendParams, Socket,
+    SocketPair, State, Status, Threshold, Timestamps, flags, piece_of, route_octets,
 };
+
+// The shared records of TCP's sides, in the types of a memory `M`, so a
+// user names them by the memory alone (interfaces/README.md, "Records in
+// an engine's types"). Below is "datagrams with network facts"
+// (`fictionet-interface-datagrams`), the segment decoded (the codec,
+// `codec`, reads and writes its octets); above is "many streams"
+// (`fictionet-interface-streams`). The host (`host::Tcp`) has the same
+// records below and its own slots above (`host::Command`, `host::Event`).
+
+/// A decoded segment with what IP knows of it (`StackBoundary.Arrival`).
+pub type Arrival<M> = datagrams::Arrival<Segment<<M as Memory>::Packet>, Route>;
+
+/// An addressed decoded segment (`StackBoundary.Incoming`): the addresses
+/// of its IP header and the segment with IP's facts.
+pub type Incoming<M> = datagrams::Incoming<Address, Arrival<M>>;
+
+/// An ICMP error IP passes up for TCP (`StackBoundary.TransportError`):
+/// the message as received, the quoted packet's header and the octets
+/// after it.
+pub type TransportError<M> = datagrams::TransportError<<M as Memory>::Packet, IcmpMessage>;
+
+/// What IP hands TCP (the datagrams interface's `Up`): a segment, an ICMP
+/// error, a path's MTU, the answers to its calls.
+pub type IpUp<M> = datagrams::Up<Incoming<M>, TransportError<M>>;
+
+/// A SEND TCP gives IP (`StackBoundary.IpSend`), the segment decoded.
+pub type IpSend<M> = datagrams::IpSend<Segment<<M as Memory>::Packet>, Options4>;
+
+/// What TCP asks of IP (the datagrams interface's `Request`): a SEND, or
+/// `ADVISE_DELIVPROB`.
+pub type IpRequest<M> = datagrams::Request<Incoming<M>, Segment<<M as Memory>::Packet>>;
+
+/// A command to the connection (`ByteStream.Many.Command`), its one
+/// stream named `()`.
+pub type Command<M> =
+    streams::Command<(), Endpoint, <M as Memory>::Buffer, <M as Memory>::Packet, SendParams>;
+
+/// A call on the connection's stream (`ByteStream.Many.Call`).
+pub type Call<M> = streams::Call<<M as Memory>::Packet, SendParams>;
+
+/// What the connection tells the application (`ByteStream.Many.Event`).
+pub type Event<M> =
+    streams::Event<(), SocketPair, <M as Memory>::Buffer, Status, Report, CallError>;
+
+/// What the connection tells of its stream (`ByteStream.Many.Notice`).
+pub type Notice = streams::Notice<Report, CallError>;
+
+/// TCP's protocol number (RFC 9293 section 3.1; RFC 790).
+pub const PROTOCOL: u8 = 6;
 
 /// The most outputs to IP one input or timer can cause, besides the
 /// deferred segments a batch already holds.
@@ -256,8 +305,8 @@ pub struct TcpConnection<M: Memory> {
     send_buffer: SendBuffer<M::Buffer>,
     window: Window<M::Buffer, M::Bitmap>,
     peer: Scoreboard<M::Bitmap>,
-    ip: Ring<ToIp<M::Packet>, M::Ip>,
-    user: Ring<ToUser<M::Buffer>, M::User>,
+    ip: Ring<IpRequest<M>, M::Ip>,
+    user: Ring<Event<M>, M::User>,
     /// The effects toward IP of the event under way, as it made them.
     fx: [Option<Effect<M::Packet>>; FX],
     fx_len: usize,
@@ -510,6 +559,9 @@ fn initial_tcb(c: &Config, rtt_config: TcpConfig) -> Tcb {
         report_delivery: c.report_delivery,
         route_from_user: false,
         local_address: None,
+        remote_address: None,
+        local_port: 0,
+        remote_port: 0,
         source_wait: false,
         byte_counting: c.byte_counting,
         ipv6: c.ipv6,
@@ -549,7 +601,7 @@ fn initial_tcb(c: &Config, rtt_config: TcpConfig) -> Tcb {
 /// connection as `initial_tcb` starts it, with `old`'s clock, its settings
 /// (`initial_tcb`'s from `nagle` on, as the commands left them, and the
 /// estimator's), and its quiet time after a loss of memory (RFC 9293
-/// section 3.4.3). The source route, the local address and the buffers'
+/// section 3.4.3). The source route, the socket pair and the buffers'
 /// capacities belonged to the connection and go with it.
 fn fresh_tcb(old: &Tcb) -> Tcb {
     Tcb {
@@ -615,6 +667,9 @@ fn fresh_tcb(old: &Tcb) -> Tcb {
         source_route: None,
         route_from_user: false,
         local_address: None,
+        remote_address: None,
+        local_port: 0,
+        remote_port: 0,
         source_wait: false,
         send_capacity: 0,
         receive_capacity: 0,
@@ -690,7 +745,7 @@ impl<M: Memory> TcpConnection<M> {
     /// The connection's memory back, its queues emptied: what `new` was
     /// given. The buffers an open brought, if it still holds them, are
     /// dropped with it; a connection gives them back when it closes
-    /// (`ToUser::Released`).
+    /// (`Event::Closed`).
     pub fn into_parts(self) -> Parts<M> {
         Parts {
             packets: self.packets,
@@ -760,7 +815,7 @@ impl<M: Memory> TcpConnection<M> {
 
     /// RFC 9293 section 3.9.1.1: the local address of every segment the
     /// connection sends (MUST-45): the one its OPEN named, IP selected
-    /// (`FromIp::SourceSelected`, MUST-44) or the peer's first segment came
+    /// (`Reply::SrcAddr`, MUST-44) or the peer's first segment came
     /// to; `None` before any of these.
     pub fn local_address(&self) -> Option<fictionet_core::Address> {
         self.tcb.local_address
@@ -833,7 +888,7 @@ impl<M: Memory> TcpConnection<M> {
     /// RFC 9293 section 3.9.1.3: the ready octets, in order, where they
     /// lie in the receive buffer: the part up to the buffer's end, then the
     /// part from its start. The taker says how many it took with
-    /// `UserCall::Receive`.
+    /// `Call::Receive`.
     pub fn readable(&self) -> (&[u8], &[u8]) {
         self.window.readable(self.window.ready())
     }
@@ -939,9 +994,53 @@ impl<M: Memory> TcpConnection<M> {
     }
 
     /// The oldest output for IP, where it lies: the one the next pull of
-    /// `Source<Down<ToIp>>` gives (`drainIp`).
-    pub fn ip_front(&self) -> Option<&ToIp<M::Packet>> {
+    /// `Source<Down<IpRequest>>` gives (`drainIp`).
+    pub fn ip_front(&self) -> Option<&IpRequest<M>> {
         self.ip.front()
+    }
+
+    /// The oldest output for IP, to change where it lies. The connection
+    /// reads none of a queued request but its segment's sequence numbers,
+    /// flags, SACK blocks and payload; the host writes the MPTCP options a
+    /// segment carries here (`Options::mptcp`).
+    pub fn ip_front_mut(&mut self) -> Option<&mut IpRequest<M>> {
+        self.ip.front_mut()
+    }
+
+    /// RFC 9293 section 3.9.1.5: STATUS's answer from the TCB: of "local
+    /// socket, remote socket, local connection name, receive window, send
+    /// window, connection state, number of buffers awaiting acknowledgment,
+    /// number of buffers pending receipt, urgent state, Diffserv field
+    /// value, security/compartment, and transmission timeout", the ones the
+    /// TCB holds (`Status`).
+    pub fn status_info(&self) -> Status {
+        Status {
+            state: self.state(),
+            receive_window: self.rcv_wnd(),
+            send_window: self.snd_wnd(),
+            unacknowledged: self.unacknowledged(),
+            ready: self.ready(),
+            urgent: self.urgent_left(),
+            diffserv: self.diffserv(),
+            timeout_at: self.user_timeout_at(),
+        }
+    }
+
+    /// RFC 9293 section 3.4.3: the host lost its memory of the sequence
+    /// numbers it used, at `now`: the connection goes, its application is
+    /// told it was aborted, and it sends no segment for one MSL. An event
+    /// like an input from IP, taken only when every result it can cause
+    /// has room (`Room<Up<IpUp>>`); whether it was taken.
+    pub fn lose_memory(&mut self, now: Time) -> bool {
+        if !self.room_below() {
+            return false;
+        }
+        let start = self.begin(now.0);
+        let _ = self.time();
+        self.lost_event();
+        let _ = self.finish_step(true);
+        self.end(start);
+        true
     }
 
     /// The text of the oldest output for IP (`ip_front`), read where it
@@ -949,7 +1048,7 @@ impl<M: Memory> TcpConnection<M> {
     /// when they wrap, or an owned range as the first piece.
     pub fn ip_octets(&self) -> (&[u8], &[u8]) {
         match self.ip.front() {
-            Some(ToIp::Segment { segment, .. }) => match &segment.payload {
+            Some(datagrams::Request::Send(datagram)) => match &datagram.payload.payload {
                 Payload::Sent { start, len } => self.send_buffer.read(*start, *len),
                 Payload::Range(range) => (range.as_ref(), &[]),
                 Payload::Empty => (&[], &[]),
@@ -959,7 +1058,7 @@ impl<M: Memory> TcpConnection<M> {
     }
 
     /// Drops the oldest output for IP where it lies, leaving the engine as
-    /// a pull of `Source<Down<ToIp>>` leaves it.
+    /// a pull of `Source<Down<IpRequest>>` leaves it.
     pub fn ip_discard(&mut self) {
         self.ip.discard();
         self.unpin();
@@ -1034,11 +1133,14 @@ impl<M: Memory> TcpConnection<M> {
 
     /// A command at the connection's clock, after the deletion of a
     /// TIME-WAIT connection whose timer has run out.
-    fn command_event(&mut self, command: UserCall<M::Packet, M::Buffer>) {
+    fn command_event(&mut self, command: Command<M>) {
         self.logged = true;
         self.time_wait_event();
         match command {
-            UserCall::Receive(count) => self.receive_event(count),
+            streams::Command::Stream {
+                call: streams::Call::Receive { count },
+                ..
+            } => self.receive_event(count),
             other => {
                 let before = self.before();
                 let refresh = self.command_core(other);
@@ -1047,7 +1149,7 @@ impl<M: Memory> TcpConnection<M> {
         }
     }
 
-    /// RECEIVE (`UserCall::Receive`): the taker read `count` ready octets
+    /// RECEIVE (`Call::Receive`): the taker read `count` ready octets
     /// where they lie (`consume`). When that changes nothing but the
     /// receive side and has no effect (no window update, no urgent report)
     /// in a state other than CLOSED, `finalize` would leave everything as
@@ -1073,11 +1175,11 @@ impl<M: Memory> TcpConnection<M> {
     /// An input from IP at the connection's clock. A TIME-WAIT connection
     /// whose timer has run out is deleted first, and anything but a segment
     /// first ends a pending reception batch.
-    fn below_event(&mut self, below: FromIp<M::Packet>) {
+    fn below_event(&mut self, below: IpUp<M>) {
         self.logged = true;
         self.time_wait_event();
         let segment = match &below {
-            FromIp::Segment { .. } => true,
+            datagrams::Up::Upward(Upward::Transport { .. }) => true,
             _ => false,
         };
         if self.tcb.batch_pending & !segment {
@@ -1100,6 +1202,21 @@ impl<M: Memory> TcpConnection<M> {
             }
         }
         self.finalize(&before, refresh);
+    }
+
+    /// The loss of memory (`lose_memory`) at the connection's clock, as an
+    /// input from IP other than a segment: a TIME-WAIT connection whose
+    /// timer has run out is deleted first, and a pending reception batch
+    /// ends.
+    fn lost_event(&mut self) {
+        self.logged = true;
+        self.time_wait_event();
+        if self.tcb.batch_pending {
+            self.finish_batch_event();
+        }
+        let before = self.before();
+        self.memory_lost();
+        self.finalize(&before, false);
     }
 
     /// `TcpProtoSpec.EventOk`: in TIME-WAIT, an event at or after the
@@ -1452,14 +1569,10 @@ impl<M: Memory> TcpConnection<M> {
 
 /// From below: IP's segments and reports. Each is taken only while every
 /// result it can cause has room.
-impl<M: Memory> SM<Up<FromIp<M::Packet>>> for TcpConnection<M> {
+impl<M: Memory> SM<Up<IpUp<M>>> for TcpConnection<M> {
     /// The room for the first input is read before the polls run: the
     /// polls keep it (`IP_ROOM`), so an input offered with room is taken.
-    fn step<I: Source<Up<FromIp<M::Packet>>>>(
-        &mut self,
-        now: Time,
-        inputs: &mut I,
-    ) -> Option<Time> {
+    fn step<I: Source<Up<IpUp<M>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let mut going = self.room_below();
         let start = self.begin(now.0);
         let mut did = self.time();
@@ -1480,14 +1593,10 @@ impl<M: Memory> SM<Up<FromIp<M::Packet>>> for TcpConnection<M> {
 }
 
 /// From above: the application's commands.
-impl<M: Memory> SM<Down<UserCall<M::Packet, M::Buffer>>> for TcpConnection<M> {
+impl<M: Memory> SM<Down<Command<M>>> for TcpConnection<M> {
     /// The same order as from below: room, then the clock, then the
     /// commands, then the settle.
-    fn step<I: Source<Down<UserCall<M::Packet, M::Buffer>>>>(
-        &mut self,
-        now: Time,
-        inputs: &mut I,
-    ) -> Option<Time> {
+    fn step<I: Source<Down<Command<M>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let mut going = self.room_above();
         let start = self.begin(now.0);
         let mut did = self.time();
@@ -1508,8 +1617,8 @@ impl<M: Memory> SM<Down<UserCall<M::Packet, M::Buffer>>> for TcpConnection<M> {
 }
 
 /// Upward: notices for the application, oldest first (`drainUser`).
-impl<M: Memory> Source<Up<ToUser<M::Buffer>>> for TcpConnection<M> {
-    fn next(&mut self) -> Option<Up<ToUser<M::Buffer>>> {
+impl<M: Memory> Source<Up<Event<M>>> for TcpConnection<M> {
+    fn next(&mut self) -> Option<Up<Event<M>>> {
         match self.user.pop() {
             Some(notice) => Some(Up(notice)),
             None => None,
@@ -1518,17 +1627,19 @@ impl<M: Memory> Source<Up<ToUser<M::Buffer>>> for TcpConnection<M> {
 }
 
 /// Downward: requests for IP, oldest first (`drainIp`).
-impl<M: Memory> Source<Down<ToIp<M::Packet>>> for TcpConnection<M> {
+impl<M: Memory> Source<Down<IpRequest<M>>> for TcpConnection<M> {
     /// A sent segment taken out by value owns its octets: they are copied
     /// out of the send buffer into one packet of the pool here. While the
     /// pool has no packet for them, the request stays first in the queue
     /// and none is given.
-    fn next(&mut self) -> Option<Down<ToIp<M::Packet>>> {
+    fn next(&mut self) -> Option<Down<IpRequest<M>>> {
         let owned = match self.ip.front_mut() {
-            Some(ToIp::Segment { segment, .. }) => {
-                send::own(&self.send_buffer, &mut self.packets, &mut segment.payload)
-            }
-            Some(ToIp::NegativeAdvice) => true,
+            Some(datagrams::Request::Send(datagram)) => send::own(
+                &self.send_buffer,
+                &mut self.packets,
+                &mut datagram.payload.payload,
+            ),
+            Some(_) => true,
             None => return None,
         };
         if !owned {
@@ -1544,25 +1655,25 @@ impl<M: Memory> Source<Down<ToIp<M::Packet>>> for TcpConnection<M> {
     }
 }
 
-impl<M: Memory> Holds<Up<ToUser<M::Buffer>>> for TcpConnection<M> {
+impl<M: Memory> Holds<Up<Event<M>>> for TcpConnection<M> {
     fn holds(&self) -> bool {
         !self.user.is_empty()
     }
 }
 
-impl<M: Memory> Holds<Down<ToIp<M::Packet>>> for TcpConnection<M> {
+impl<M: Memory> Holds<Down<IpRequest<M>>> for TcpConnection<M> {
     fn holds(&self) -> bool {
         !self.ip.is_empty()
     }
 }
 
-impl<M: Memory> Room<Up<FromIp<M::Packet>>> for TcpConnection<M> {
+impl<M: Memory> Room<Up<IpUp<M>>> for TcpConnection<M> {
     fn room(&self) -> bool {
         self.room_below()
     }
 }
 
-impl<M: Memory> Room<Down<UserCall<M::Packet, M::Buffer>>> for TcpConnection<M> {
+impl<M: Memory> Room<Down<Command<M>>> for TcpConnection<M> {
     fn room(&self) -> bool {
         self.room_above()
     }

@@ -3,15 +3,15 @@ module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetInterfaceStreams.Groups.Event
-public import FictionetEngineTcp.Groups.host_rows_Socket
+public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.types_Socket
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.host_upper_Status
 public import FictionetEngineTcp.Groups.host_upper_Fact
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_Origin
-public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreSourceUpToUser_next
-public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsDownToIp_holds
+public import FictionetEngineTcp.Groups.host_connection_event
+public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsDownRequestIncomingAddressArrivalSegmentRouteSegment_holds
 public import FictionetEngineTcp.Groups.host_Tcp_give_back
 public import FictionetEngineTcp.Groups.host_Tcp_retire
 public import FictionetEngineTcp.Groups.host_Tcp_retell
@@ -53,15 +53,14 @@ def host.Tcp.tell_loop
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (out : Option (fictionet_interface_streams.Event Clause1_Handle
-  host.rows.SocketPair Clause1_Clause0_Buffer host.upper.Status host.upper.Fact
+  types.SocketPair Clause1_Clause0_Buffer types.Status host.upper.Fact
   types.CallError)) :
   Result ((host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
     Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
     Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred) ×
-    (Option (fictionet_interface_streams.Event Clause1_Handle
-    host.rows.SocketPair Clause1_Clause0_Buffer host.upper.Status
-    host.upper.Fact types.CallError)))
+    (Option (fictionet_interface_streams.Event Clause1_Handle types.SocketPair
+    Clause1_Clause0_Buffer types.Status host.upper.Fact types.CallError)))
   := do
   let b := core.option.Option.is_none out
   if b
@@ -92,7 +91,7 @@ def host.Tcp.tell_loop
             | host.Origin.Connection => ok false
             | host.Origin.Nothing => ok true
           let b2 ←
-            TcpConnection.Insts.Fictionet_coreHoldsDownToIp.holds
+            TcpConnection.Insts.Fictionet_coreHoldsDownRequestIncomingAddressArrivalSegmentRouteSegment.holds
               MemoryInst.memoryMemoryInst row1.engine
           let t2 := get_mut_back (some row1)
           ok (t2, f, out2, origin1, (b1 && row1.retired) && (¬ b2))
@@ -140,15 +139,14 @@ def host.Tcp.tell
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (out : Option (fictionet_interface_streams.Event Clause1_Handle
-  host.rows.SocketPair Clause1_Clause0_Buffer host.upper.Status host.upper.Fact
+  types.SocketPair Clause1_Clause0_Buffer types.Status host.upper.Fact
   types.CallError)) :
   Result ((host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
     Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
     Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred) ×
-    (Option (fictionet_interface_streams.Event Clause1_Handle
-    host.rows.SocketPair Clause1_Clause0_Buffer host.upper.Status
-    host.upper.Fact types.CallError)))
+    (Option (fictionet_interface_streams.Event Clause1_Handle types.SocketPair
+    Clause1_Clause0_Buffer types.Status host.upper.Fact types.CallError)))
   := do
   let b := core.option.Option.is_some self.answer
   if b
