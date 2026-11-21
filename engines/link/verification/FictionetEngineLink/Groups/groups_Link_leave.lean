@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetEngineLink.Groups.rows_Nud
 public import FictionetEngineLink.Groups.table_Timer
-public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.table_Table_get_mut
 public import FictionetEngineLink.Groups.table_Key
 public import FictionetEngineLink.Groups.groups_mac_number_loop

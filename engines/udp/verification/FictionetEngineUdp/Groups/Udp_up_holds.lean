@@ -45,7 +45,7 @@ def Udp.up_holds
   else
     if self.sends_come > 0#usize
     then ok true
-    else ok (core.option.Option.is_some self.ready_head)
+    else ok (core.option.Option.is_some self.reports_head)
 
 /-- [fictionet_engine_udp::layer::{impl fictionet_core::Holds<fictionet_core::stack::Up<fictionet_interface_datagrams_with_ports::FromUdp<fictionet_core::pool::Id, Clause0_Packet, fictionet_interface_datagrams::IcmpMessage>>> for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::holds]:
     Source: 'engines/udp/src/layer.rs'

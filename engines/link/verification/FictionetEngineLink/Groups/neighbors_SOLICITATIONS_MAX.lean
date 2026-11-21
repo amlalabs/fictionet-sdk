@@ -4,20 +4,13 @@ public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetEngineLink.Groups.rows_Nud
 public import FictionetEngineLink.Groups.table_Timer
-public import FictionetEngineLink.Groups.machine_Ipv6
-public import FictionetEngineLink.Groups.table_Table_push_loop
-public import FictionetEngineLink.Groups.table_Table_remove_keyed_loop
-public import FictionetEngineLink.Groups.addresses_Link_remove_address_loop
+public import FictionetEngineLink.Groups.machine_Need
+public import FictionetEngineLink.Groups.wire_Message
+public import FictionetEngineLink.Groups.machine_Need_FRAME
+public import FictionetEngineLink.Groups.machine_Need_NOTHING
 public import FictionetEngineLink.Groups.neighbors_Link_neighbor
-public import FictionetEngineLink.Groups.neighbors_Link_set_neighbor
-public import FictionetEngineLink.Groups.neighbors_Link_solicitation_source
-public import FictionetEngineLink.Groups.discovery_Link_delayed_timer
-public import FictionetEngineLink.Groups.ipv4_Link_waiting_source4
-public import FictionetEngineLink.Groups.neighbors_Link_delete_neighbor
-public import FictionetEngineLink.Groups.neighbors_Link_fail_neighbor_loop
 public import FictionetEngineLink.Groups.machine_Kind
 public import FictionetEngineLink.Groups.machine_Link_kind
-public import FictionetEngineLink.Groups.neighbors_Link_destination_timer
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,9 +32,9 @@ namespace fictionet_engine_link
     Source: 'engines/link/src/neighbors.rs' -/
 @[global_simps, irreducible] def neighbors.SOLICITATIONS_MAX : Std.U8 := 3#u8
 
-/-- [fictionet_engine_link::neighbors::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::neighbor_timer]:
+/-- [fictionet_engine_link::neighbors::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::neighbor_need]:
     Source: 'engines/link/src/neighbors.rs' -/
-def neighbors.Link.neighbor_timer
+def neighbors.Link.neighbor_need
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
   {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
@@ -50,74 +43,33 @@ def neighbors.Link.neighbor_timer
   (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
   Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   (id : fictionet_core.pool.Id) :
-  Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
-    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
+  Result machine.Need
   := do
   let o ← neighbors.Link.neighbor memoryMemoryInst self id
   match o with
-  | none => ok self
+  | none => ok machine.Need.NOTHING
   | some n =>
     match n.state with
     | rows.Nud.Incomplete =>
       if n.probes >= neighbors.SOLICITATIONS_MAX
-      then neighbors.Link.fail_neighbor memoryMemoryInst self id
-      else neighbors.Link.solicit memoryMemoryInst self id
-    | rows.Nud.Reachable =>
-      let idle ←
-        lift (core.num.U64.saturating_add n.used self.config.idle_retention_ms)
-      if idle <= self.now
-      then neighbors.Link.delete_neighbor memoryMemoryInst self id
-      else
-        let t ←
-          table.Table.arm
-            memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
-            memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
-            memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
-            memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
-            memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
-            memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
-            self.table id idle
-        ok { self with table := t }
-    | rows.Nud.Stale =>
-      let idle ←
-        lift (core.num.U64.saturating_add n.used self.config.idle_retention_ms)
-      if idle <= self.now
-      then neighbors.Link.delete_neighbor memoryMemoryInst self id
-      else
-        let t ←
-          table.Table.arm
-            memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
-            memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
-            memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
-            memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
-            memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
-            memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
-            self.table id idle
-        ok { self with table := t }
-    | rows.Nud.Delay =>
-      let self1 ←
-        neighbors.Link.set_neighbor memoryMemoryInst self id
-          { n with state := rows.Nud.Probe, probes := 0#u8 }
-      neighbors.Link.solicit memoryMemoryInst self1 id
+      then
+        let i ← lift (core.convert.num.FromUsizeU16.from n.queue.len)
+        ok { down := 0#usize, up := i }
+      else ok machine.Need.FRAME
+    | rows.Nud.Reachable => ok machine.Need.NOTHING
+    | rows.Nud.Stale => ok machine.Need.NOTHING
+    | rows.Nud.Delay => ok machine.Need.FRAME
     | rows.Nud.Probe =>
       if n.probes >= neighbors.SOLICITATIONS_MAX
-      then neighbors.Link.fail_neighbor memoryMemoryInst self id
-      else neighbors.Link.solicit memoryMemoryInst self id
-    | rows.Nud.Gone =>
-      let (_, t) ←
-        table.Table.remove_keyed
-          memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
-          memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
-          memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
-          memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
-          memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
-          memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
-          self.table id
-      ok { self with table := t }
+      then
+        let i ← lift (core.convert.num.FromUsizeU16.from n.queue.len)
+        ok { down := 0#usize, up := i }
+      else ok machine.Need.FRAME
+    | rows.Nud.Gone => ok machine.Need.NOTHING
 
-/-- [fictionet_engine_link::machine::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::fire]:
+/-- [fictionet_engine_link::machine::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::timer_need]:
     Source: 'engines/link/src/machine.rs' -/
-def machine.Link.fire
+def machine.Link.timer_need
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
   {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
@@ -126,20 +78,17 @@ def machine.Link.fire
   (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
   Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   (id : fictionet_core.pool.Id) :
-  Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
-    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
+  Result machine.Need
   := do
   let k ← machine.Link.kind memoryMemoryInst self id
   match k with
   | machine.Kind.Neighbor =>
-    neighbors.Link.neighbor_timer memoryMemoryInst self id
-  | machine.Kind.Arp => ipv4.Link.arp_timer memoryMemoryInst self id
-  | machine.Kind.Destination =>
-    neighbors.Link.destination_timer memoryMemoryInst self id
+    neighbors.Link.neighbor_need memoryMemoryInst self id
+  | machine.Kind.Arp => ok machine.Need.FRAME
+  | machine.Kind.Destination => ok machine.Need.NOTHING
   | machine.Kind.Address =>
-    addresses.Link.address_timer memoryMemoryInst self id
-  | machine.Kind.Delayed =>
-    discovery.Link.delayed_timer memoryMemoryInst self id
-  | machine.Kind.Other => ok self
+    addresses.Link.address_need memoryMemoryInst self id
+  | machine.Kind.Delayed => ok machine.Need.FRAME
+  | machine.Kind.Other => ok machine.Need.NOTHING
 
 end fictionet_engine_link

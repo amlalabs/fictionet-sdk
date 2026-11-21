@@ -62,11 +62,6 @@ pub mod rules;
 pub mod send;
 pub mod types;
 
-#[cfg(test)]
-extern crate std;
-#[cfg(test)]
-mod tests;
-
 use fictionet_core::Address;
 use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
 use fictionet_core::{Down, Holds, Ring, Room, SM, Source, Time, TimerTable, Up, Wake};

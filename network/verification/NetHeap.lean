@@ -9,10 +9,10 @@ public import NetBasic
 /-! # Heaps
 
 Theorems about the Aeneas translation of the plain heap in
-`network/src/heap.rs` (`place`, `swap`, `earlier`, `push`, `smaller`, `pop`),
+`network/src/heap.rs` (`swap`, `earlier`, `push`, `smaller`, `pop`),
 one per translated function, for every input.
 
-A heap is the first `len` rows of a store: those rows hold items, the rows
+A heap is the first `len` rows of its memory: those rows hold items, the rows
 from `len` on are vacant, and no item comes out before its parent
 (`Heap lt rows len`). The order is `Before`, which the translated test
 computes as `lt` on every pair (`PureB`); `lt` is a strict weak order
@@ -153,33 +153,6 @@ theorem earlier_spec (inst : fictionet_network.heap.Before T) (lt : T → T → 
   rw [hp]
   simp
 
-theorem place_spec (rows : alloc.vec.Vec (Option T)) (at' : Usize) (item : T)
-    (hat : at'.val ≤ rows.val.length) (hroom : at'.val < Usize.max) :
-    fictionet_network.heap.place rows at' item ⦃ r => r.val.length = max rows.val.length (at'.val + 1) ∧
-      ∀ i, get r.val i = if i = at'.val then some item else get rows.val i ⦄ := by
-  unfold fictionet_network.heap.place
-  simp only
-  split
-  · rename_i hlt
-    have hlt' : at'.val < rows.val.length := by scalar_tac
-    step as ⟨o, back, ho, hback⟩
-    subst hback
-    simp only [alloc.vec.Vec.set_val_eq, List.length_set]
-    refine ⟨by omega, fun i => ?_⟩
-    rw [get_set _ _ _ _ hlt']
-  · rename_i hge
-    have he : at'.val = rows.val.length := by scalar_tac
-    step as ⟨r, hr⟩
-    rw [hr]
-    refine ⟨by simp; omega, fun i => ?_⟩
-    simp only [get, List.getElem?_append, List.getElem?_singleton]
-    by_cases h : i = at'.val
-    · subst h; simp [he]
-    · by_cases h2 : i < rows.val.length
-      · simp [h, h2]
-      · have h3 : i - rows.val.length ≠ 0 := by omega
-        simp [h, h2, h3]
-
 /-! ## Moving an item up -/
 
 /-- One optional item does not come out before another. -/
@@ -278,7 +251,7 @@ theorem up_done {lt : T → T → Bool} {rows : List (Option T)} {len a : Nat}
     · exact h
   · exact inv.order i hi hi0 hia
 
-theorem push_loop_unfold (inst : fictionet_network.heap.Before T) (rows : alloc.vec.Vec (Option T)) (at' : Usize) :
+theorem push_loop_unfold (inst : fictionet_network.heap.Before T) (rows : Slice (Option T)) (at' : Usize) :
     fictionet_network.heap.push_loop inst rows at' = Std.bind (fictionet_network.heap.push_loop.body inst rows at') (fun r =>
       match r with
       | cont x => fictionet_network.heap.push_loop inst x.1 x.2
@@ -291,7 +264,7 @@ theorem push_loop_unfold (inst : fictionet_network.heap.Before T) (rows : alloc.
 
 theorem push_loop_spec (inst : fictionet_network.heap.Before T) (lt : T → T → Bool) (o : Order lt) (hp : PureB inst lt)
     (len : Nat) :
-    ∀ (n : Nat) (rows : alloc.vec.Vec (Option T)) (at' : Usize), at'.val = n →
+    ∀ (n : Nat) (rows : Slice (Option T)) (at' : Usize), at'.val = n →
       UpInv lt rows.val len at'.val →
       fictionet_network.heap.push_loop inst rows at' ⦃ r => Heap lt r.val len ∧
         (contents r.val len).Perm (contents rows.val len) ∧ r.val.length = rows.val.length ⦄ := by
@@ -312,21 +285,16 @@ theorem push_loop_spec (inst : fictionet_network.heap.Before T) (lt : T → T �
       have hplt := par_lt at'.val hpos'
       obtain ⟨x, hx⟩ := some_of_full inv.full hal
       obtain ⟨y, hy⟩ := some_of_full inv.full (show par at'.val < len by omega)
-      step with earlier_spec inst lt hp (alloc.vec.Vec.deref rows) at' parent
-        (by simp [alloc.vec.Vec.deref]; omega) (by simp [alloc.vec.Vec.deref]; omega) x y
-        (by simpa [alloc.vec.Vec.deref] using hx) (by simpa [alloc.vec.Vec.deref, hpv] using hy) as ⟨b, hb⟩
+      step with earlier_spec inst lt hp rows at' parent (by omega) (by omega) x y hx
+        (by simpa [hpv] using hy) as ⟨b, hb⟩
       split
       · rename_i hbt
         have hlt : lt x y = true := by rw [← hb]; exact hbt
-        simp only [lift, alloc.vec.Vec.deref_mut, bind_ok]
-        step with swap_spec rows.slice at' parent (by show at'.val < rows.val.length; omega)
-          (by show parent.val < rows.val.length; omega) as ⟨s2, hs2⟩
-        have hval : rows.slice.val = rows.val := rfl
-        rw [hval, hpv] at hs2
+        step with swap_spec rows at' parent (by omega) (by omega) as ⟨s2, hs2⟩
+        rw [hpv] at hs2
         have inv' := up_step o inv hpos' x y hx hy hlt
         rw [← hs2] at inv'
-        apply WP.spec_mono (ih parent.val (by omega) ({ slice := s2 } : alloc.vec.Vec (Option T)) parent rfl
-          (by rw [hpv]; exact inv'))
+        apply WP.spec_mono (ih parent.val (by omega) s2 parent rfl (by rw [hpv]; exact inv'))
         intro r ⟨h1, h2, h3⟩
         refine ⟨h1, h2.trans ?_, h3.trans ?_⟩
         · show (contents s2.val len).Perm _
@@ -345,8 +313,8 @@ theorem push_loop_spec (inst : fictionet_network.heap.Before T) (lt : T → T �
       simp only [bind_ok, spec_ok]
       exact ⟨up_done inv (Or.inl hz'), List.Perm.refl _, trivial⟩
 
-theorem contents_place (rows rows' : List (Option T)) (len : Nat) (item : T) (hle : len ≤ rows.length)
-    (hlen : rows'.length = max rows.length (len + 1))
+theorem contents_place (rows rows' : List (Option T)) (len : Nat) (item : T) (hle : len < rows.length)
+    (hlen : rows'.length = rows.length)
     (hget : ∀ i, get rows' i = if i = len then some item else get rows i) :
     (contents rows' (len + 1)).Perm (contents rows len ++ [item]) := by
   have ht : rows'.take (len + 1) = rows.take len ++ [some item] := by
@@ -361,29 +329,40 @@ theorem contents_place (rows rows' : List (Option T)) (len : Nat) (item : T) (hl
       have hi' : i < rows'.length := by omega
       have hi : i < rows.length := by omega
       simp only [List.getElem?_eq_getElem hi', List.getElem?_eq_getElem hi, Option.getD_some] at this
-      simp [h1, show i < len + 1 by omega, Nat.min_eq_left hle, List.getElem?_eq_getElem hi',
-        List.getElem?_eq_getElem hi, this]
+      simp [h1, show i < len + 1 by omega, Nat.min_eq_left (Nat.le_of_lt hle),
+        List.getElem?_eq_getElem hi', List.getElem?_eq_getElem hi, this]
     · by_cases h2 : i = len
       · subst h2
         rw [iteT rfl] at this
         have hi' : i < rows'.length := by omega
         simp only [List.getElem?_eq_getElem hi', Option.getD_some] at this
-        simp [Nat.min_eq_left hle, List.getElem?_eq_getElem hi', this]
-      · simp [h1, show ¬ i < len + 1 by omega, Nat.min_eq_left hle]
+        simp [Nat.min_eq_left (Nat.le_of_lt hle), List.getElem?_eq_getElem hi', this]
+      · simp [h1, show ¬ i < len + 1 by omega, Nat.min_eq_left (Nat.le_of_lt hle)]
         omega
   unfold contents
   rw [ht, List.filterMap_append]
   simp
 
-/-- `push` adds an item to the fictionet_network.heap. -/
+/-- `push` adds an item to the heap, in the row after its last. -/
 theorem push_spec (inst : fictionet_network.heap.Before T) (lt : T → T → Bool) (o : Order lt) (hp : PureB inst lt)
-    (rows : alloc.vec.Vec (Option T)) (len : Usize) (item : T) (h : Heap lt rows.val len.val)
-    (hroom : len.val < Usize.max) :
+    (rows : Slice (Option T)) (len : Usize) (item : T) (h : Heap lt rows.val len.val)
+    (hroom : len.val < rows.val.length) :
     fictionet_network.heap.push inst rows len item ⦃ r => Heap lt r.val (len.val + 1) ∧
       (contents r.val (len.val + 1)).Perm (contents rows.val len.val ++ [item]) ∧
-      r.val.length = max rows.val.length (len.val + 1) ⦄ := by
+      r.val.length = rows.val.length ⦄ := by
   unfold fictionet_network.heap.push
-  step with place_spec rows len item h.le hroom as ⟨rows1, hlen1, hget1⟩
+  step as ⟨o', back, ho, hback⟩
+  step as ⟨rows1, hrows1⟩
+  · subst hback; simp [Slice.set_val_eq]; exact hroom
+  have hlen1 : rows1.val.length = rows.val.length := by
+    subst hrows1 hback; simp [Slice.set_val_eq]
+  have hget1 : ∀ i, get rows1.val i = if i = len.val then some item else get rows.val i := by
+    intro i
+    subst hrows1 hback ho
+    simp only [Slice.set_val_eq, get, List.getElem?_set]
+    by_cases hi : len.val = i
+    · subst hi; simp [hroom]
+    · simp [hi, Ne.symm hi]
   have inv : UpInv lt rows1.val (len.val + 1) len.val := by
     refine ⟨by rw [hlen1]; omega, ?_, ?_, ?_, ?_, by omega⟩
     · intro i hi
@@ -402,7 +381,7 @@ theorem push_spec (inst : fictionet_network.heap.Before T) (lt : T → T → Boo
       omega
   apply WP.spec_mono (push_loop_spec inst lt o hp (len.val + 1) _ rows1 len rfl inv)
   intro r ⟨h1, h2, h3⟩
-  exact ⟨h1, h2.trans (contents_place _ _ _ _ h.le hlen1 hget1), h3.trans hlen1⟩
+  exact ⟨h1, h2.trans (contents_place _ _ _ _ hroom hlen1 hget1), h3.trans hlen1⟩
 
 /-! ## Moving an item down -/
 
@@ -717,7 +696,6 @@ theorem pop_spec (inst : fictionet_network.heap.Before T) (lt : T → T → Bool
 
 #print axioms swap_spec
 #print axioms earlier_spec
-#print axioms place_spec
 #print axioms push_spec
 #print axioms smaller_spec
 #print axioms pop_spec

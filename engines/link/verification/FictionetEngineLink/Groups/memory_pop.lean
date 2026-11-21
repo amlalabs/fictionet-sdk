@@ -10,7 +10,7 @@ public import FictionetInterfaceFrames.Groups.Frame
 public import FictionetInterfacePackets.Groups.ToIp
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.memory_Ring
-public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

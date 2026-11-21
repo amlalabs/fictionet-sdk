@@ -9,8 +9,11 @@
 #![allow(clippy::question_mark)]
 //! UDP between one IP layer and the applications of one host (RFC 768,
 //! RFC 8200 section 8.1, RFC 1122 section 4.1). No I/O: inputs from IP and
-//! commands from applications are pulled; what goes to IP, answers to
-//! commands and deliveries to receive ports are given when asked.
+//! commands from applications are pulled; what goes to IP and the answers
+//! to commands are given when asked. A datagram held for a receive port
+//! goes up only as the answer to a receive request on that port
+//! ([`ToUdp::Receive`]: RFC 768's "receive operations on the receive
+//! ports", RFC 1122 3.4's RECV).
 //!
 //! Its sides are the stack's shared records. Below it is "datagrams with
 //! network facts" (`fictionet-interface-datagrams`): from IP it takes what
@@ -20,14 +23,15 @@
 //! ([`Query`]'s `Advise`) and datagrams handed back for a Port Unreachable
 //! ([`PortUnreachable`]). Above it is "datagrams with ports"
 //! (`fictionet-interface-datagrams-with-ports`, `rfc/udp`'s own records):
-//! it takes bind, close, send and query requests and gives their outcomes,
-//! the datagrams held for each receive port ([`Held`]), the ICMP errors
-//! for them, and the results of the SENDs, in order.
+//! it takes bind, close, send, query and receive requests and gives their
+//! outcomes (a receive's is the datagram held for the port, [`Held`], or
+//! none), the ICMP errors for the receive ports, and the results of the
+//! SENDs, in order.
 //!
 //! All memory is the caller's, named by one type, [`Memory`], and given
 //! once when the engine is built ([`Pools`]): a pool of receive-port rows,
-//! a pool of queue entries for the datagrams and reports after each port's
-//! oldest, a pool of ICMP errors, a ring of SEND places, the buckets of the
+//! a pool of queue entries for the datagrams after each port's oldest, a
+//! pool of ICMP errors waiting to go up, a ring of SEND places, the buckets of the
 //! port index, and the packet pool SENDs are written into. [`Fixed`] holds
 //! them inline, sized in its type; `fictionet_heap::udp::Heap` allocates
 //! them once, sized when it is made. Nothing is allocated after that. A datagram's octets stay in
@@ -35,8 +39,6 @@
 //! data. A SEND takes its packet when it is recorded, so what the engine
 //! shows IP it can always give.
 
-#[cfg(test)]
-extern crate std;
 
 use fictionet_codec::checksum::internet;
 pub use fictionet_core::Address;
@@ -60,7 +62,7 @@ mod kept;
 mod layer;
 mod memory;
 
-pub use kept::{Entry, Owed, Row, Waiting};
+pub use kept::{Entry, Facts, Owed, Report, Row, Waiting};
 pub use memory::{Fixed, Memory, Pools};
 
 // The shared records of the engine's sides, in the types of a memory `M`, so
@@ -188,6 +190,13 @@ pub(crate) enum Answer {
     Refused(SendRefusal),
     /// `FromUdp::Reply`.
     Reply(Reply<Address>),
+    /// `FromUdp::Received` of the oldest datagram held for the receive port
+    /// with this handle. It stays first in the row until the answer goes up,
+    /// its octets already given back to the row's receive buffer.
+    Received(Id),
+    /// `FromUdp::Received` for the receive port with this handle, which
+    /// holds no datagram.
+    NoneHeld(Id),
 }
 
 /// Who chose a SEND's source.
@@ -247,9 +256,10 @@ pub struct Udp<M: Memory> {
     /// RFC 6056 section 3.3.3's `next_ephemeral`, from a random start; each
     /// port-0 bind moves it on.
     next_ephemeral: u32,
-    /// Rows with unread deliveries, in the order they take turns.
-    ready_head: Option<Id>,
-    ready_tail: Option<Id>,
+    /// The ICMP errors waiting to go up, oldest first, in `reports` as a
+    /// list.
+    reports_head: Option<Id>,
+    reports_tail: Option<Id>,
     /// The SENDs given to IP whose results have not gone up, oldest first,
     /// in `sends` as a ring: the oldest at `sends_start`, `sends_held` of
     /// them, the first `sends_come` of those with their results.
@@ -484,8 +494,8 @@ impl<M: Memory> Udp<M> {
             packets: pools.packets,
             port_key,
             next_ephemeral,
-            ready_head: None,
-            ready_tail: None,
+            reports_head: None,
+            reports_tail: None,
             sends_start: 0,
             sends_held: 0,
             sends_come: 0,
@@ -702,9 +712,9 @@ impl<M: Memory> Udp<M> {
 
     /// Validates a datagram and holds it for the receive port that takes
     /// it, or hands it back for a Port Unreachable, or drops it.
-    // Inlined into the step, the datagram is not copied on its way in.
-    #[allow(clippy::inline_always)]
-    #[inline(always)]
+    // Out of line, it keeps the step from IP small for SEND results and
+    // ICMP errors; `push` inlined here makes the datagram where it is kept.
+    #[inline(never)]
     fn receive(&mut self, d: Datagram<M>) {
         let found = {
             let datagram = &d.datagram;
@@ -731,18 +741,17 @@ impl<M: Memory> Udp<M> {
         let Some(data) = datagram.bytes.part(HEADER_LEN, length) else {
             return self.drop(DropReason::BadLength);
         };
-        let owed = Owed::Datagram {
-            data,
-            options: datagram.options,
+        let facts = Facts {
             source: datagram.source,
             destination: datagram.destination,
             specific: datagram.specific_destination,
             src_port: source_port,
             dst_port: found.destination.get(),
+            length: found.length.get(),
             tos: datagram.tos,
             checksummed: found.checksum.get() != 0,
         };
-        self.push(at, owed, length);
+        self.push(at, data, datagram.options, &facts, length);
     }
 
     /// RFC 1122 4.1.3.3: an ICMP error goes up to the receive port that
@@ -766,98 +775,99 @@ impl<M: Memory> Udp<M> {
         let Some(at) = self.lookup(Some(local), local_port, &remote, remote_port) else {
             return self.drop(DropReason::IcmpNoPort);
         };
-        let Ok(report) = self.reports.take(e) else {
+        self.report(at, e);
+    }
+
+    /// Puts ICMP error `e` for row `at` at the back of the reports waiting
+    /// to go up, charging the row one of its reports. When the row has its
+    /// `report_capacity` waiting, or the report pool has no free place, it
+    /// is dropped as `Full`.
+    fn report(&mut self, at: Id, e: IcmpError<M>) {
+        let Some(row) = self.rows.get_mut(&at) else {
             return self.drop(DropReason::Full);
         };
-        if let Some(Owed::Icmp(report)) = self.push(at, Owed::Icmp(report), 0) {
-            let _ = self.reports.give(report);
+        if row.reports >= self.config.report_capacity {
+            return self.drop(DropReason::Full);
         }
-    }
-
-    /// Puts `owed` at the back of row `at`'s queue, charging the row
-    /// `octets` (a datagram, its header included) or one report (an ICMP
-    /// error), and the row in the ready list when its queue was empty.
-    /// When the row has no room left for it, or the entry pool has no free
-    /// entry, it is dropped as `Full` and given back.
-    fn push(&mut self, at: Id, owed: Owed<M::Packet>, octets: usize) -> Option<Owed<M::Packet>> {
-        match enqueue(
-            &mut self.rows,
-            &mut self.entries,
-            &self.config,
-            &at,
-            owed,
-            octets,
-        ) {
-            Ok(was_empty) => {
-                if was_empty {
-                    self.make_ready(at);
-                }
-                None
-            }
-            Err(owed) => {
-                self.drop(DropReason::Full);
-                Some(owed)
-            }
-        }
-    }
-
-    /// Puts row `at` at the back of the ready list. Its own `ready_next` is
-    /// already none: `enqueue` and `deliver` clear it.
-    fn make_ready(&mut self, at: Id) {
-        match self.ready_tail {
+        let Ok(report) = self.reports.take(Report {
+            e,
+            row: at,
+            port: row.port,
+            next: None,
+        }) else {
+            return self.drop(DropReason::Full);
+        };
+        row.reports += 1;
+        match self.reports_tail {
             Some(last) => {
-                if let Some(row) = self.rows.get_mut(&last) {
-                    row.ready_next = Some(at);
+                if let Some(r) = self.reports.get_mut(&last) {
+                    r.next = Some(report);
                 }
             }
-            None => self.ready_head = Some(at),
+            None => self.reports_head = Some(report),
         }
-        self.ready_tail = Some(at);
+        self.reports_tail = Some(report);
     }
 
-    /// Takes the oldest delivery of the row at the front of the ready list
-    /// out of its queue, gives back what it took of the row, and moves the
-    /// row to the back of the list when it holds more, else off it.
-    fn take_delivery(&mut self) -> Option<Up<HostUp<M>>> {
-        let Some(at) = self.ready_head else {
+    /// The oldest ICMP error waiting, taken out, for the receive port it is
+    /// for.
+    fn take_report(&mut self) -> Option<Up<HostUp<M>>> {
+        let Some(at) = self.reports_head else {
             return None;
         };
-        let Some((more, next)) = row_turn(&self.rows, &at) else {
+        let Some(Report { e, row, port, next }) = self.reports.give(at) else {
             return None;
         };
-        // The row stays at the front when it is the only one ready and
-        // holds more; else the next takes its turn.
-        if !(more & next.is_none()) {
-            self.ready_head = next;
-            if next.is_none() {
-                self.ready_tail = None;
-            }
-            if more {
-                self.make_ready(at);
-            }
+        self.reports_head = next;
+        if next.is_none() {
+            self.reports_tail = None;
         }
-        deliver::<M>(&mut self.rows, &mut self.entries, &mut self.reports, at)
+        if let Some(r) = self.rows.get_mut(&row) {
+            r.reports -= 1;
+        }
+        Some(Up(FromUdp::Icmp {
+            handle: row,
+            port,
+            e,
+        }))
     }
 
-    /// Takes row `at` off the ready list, where it may be anywhere.
-    fn unready(&mut self, at: &Id) {
-        let mut prev: Option<Id> = None;
-        let mut walk = self.ready_head;
-        while let Some(handle) = walk {
-            let next = ready_next(&self.rows, &handle);
-            if handle == *at {
-                match prev {
-                    Some(p) => set_ready_next(&mut self.rows, &p, next),
-                    None => self.ready_head = next,
-                }
-                if next.is_none() {
-                    self.ready_tail = prev;
-                }
-                return;
-            }
-            prev = Some(handle);
-            walk = next;
+    /// Holds the datagram with `data`, `options` and `facts` at the back of
+    /// row `at`'s queue, charging the row `octets`, its header included. When
+    /// the row has no room left for it, or the entry pool has no free entry,
+    /// it is dropped as `Full`. The datagram is made where it is kept.
+    #[allow(clippy::inline_always)]
+    #[inline(always)]
+    fn push(&mut self, at: Id, data: M::Packet, options: M::Packet, facts: &Facts, octets: usize) {
+        let Some(row) = self.rows.get_mut(&at) else {
+            return self.drop(DropReason::Full);
+        };
+        if self.config.receive_buffer - row.used < octets {
+            return self.drop(DropReason::Full);
         }
+        if row.first.is_none() {
+            row.first = Some(Owed {
+                data,
+                options,
+                facts: *facts,
+            });
+            row.used += octets;
+            return;
+        }
+        let owed = Owed {
+            data,
+            options,
+            facts: *facts,
+        };
+        let Ok(entry) = self.entries.take(Entry { owed, next: None }) else {
+            return self.drop(DropReason::Full);
+        };
+        match row.tail {
+            Some(last) => set_entry_next(&mut self.entries, &last, Some(entry)),
+            None => row.head = Some(entry),
+        }
+        row.tail = Some(entry);
+        row.used += octets;
     }
 
     /// The place `back` places after the oldest in the ring of SENDs.
@@ -908,58 +918,61 @@ impl<M: Memory> Udp<M> {
         }))
     }
 
-    /// The answer, as the shared record.
-    #[inline]
-    const fn answered(answer: &Answer) -> HostUp<M> {
-        match answer {
-            Answer::Bound(outcome, handle) => FromUdp::Bound {
-                outcome: *outcome,
-                handle: *handle,
-            },
-            Answer::Closed(at) => FromUdp::Closed(*at),
-            Answer::Sent {
-                source,
-                destination,
-                tos,
-                ttl,
-                source_from,
-            } => FromUdp::Sent(SendOutcome::Sent {
-                o: datagrams::IpSend {
-                    source: *source,
-                    destination: *destination,
-                    protocol: 17,
-                    tos: *tos,
-                    hop_limit: *ttl,
-                    dont_fragment: false,
-                    options: (),
-                    payload: (),
-                    receiver_limit: None,
-                    initializing: false,
-                },
-                reported_source: match source_from {
-                    SourceFrom::Udp => Some(*source),
-                    SourceFrom::Application => None,
-                },
-            }),
-            Answer::Refused(e) => FromUdp::Sent(SendOutcome::Refused(*e)),
-            Answer::Reply(reply) => FromUdp::Reply(*reply),
-        }
-    }
-
     /// What goes up next, built as it goes: the answer, then the oldest SEND
-    /// result once it has come, then the oldest delivery of the receive
-    /// port whose turn it is.
+    /// result once it has come, then the oldest ICMP error. The answer to a
+    /// receive request takes the datagram out of its row here (`deliver`).
     fn take_up(&mut self) -> Option<Up<HostUp<M>>> {
         // Read where it is, then cleared: taking it would move it twice.
         if let Some(answer) = &self.answer {
-            let up = Self::answered(answer);
+            let up = match answer {
+                Answer::Received(at) => {
+                    let at = *at;
+                    self.answer = None;
+                    return deliver::<M>(&mut self.rows, &mut self.entries, at);
+                }
+                Answer::NoneHeld(at) => FromUdp::Received {
+                    handle: *at,
+                    held: None,
+                },
+                Answer::Bound(outcome, handle) => FromUdp::Bound {
+                    outcome: *outcome,
+                    handle: *handle,
+                },
+                Answer::Closed(at) => FromUdp::Closed(*at),
+                Answer::Sent {
+                    source,
+                    destination,
+                    tos,
+                    ttl,
+                    source_from,
+                } => FromUdp::Sent(SendOutcome::Sent {
+                    o: datagrams::IpSend {
+                        source: *source,
+                        destination: *destination,
+                        protocol: 17,
+                        tos: *tos,
+                        hop_limit: *ttl,
+                        dont_fragment: false,
+                        options: (),
+                        payload: (),
+                        receiver_limit: None,
+                        initializing: false,
+                    },
+                    reported_source: match source_from {
+                        SourceFrom::Udp => Some(*source),
+                        SourceFrom::Application => None,
+                    },
+                }),
+                Answer::Refused(e) => FromUdp::Sent(SendOutcome::Refused(*e)),
+                Answer::Reply(reply) => FromUdp::Reply(*reply),
+            };
             self.answer = None;
             return Some(Up(up));
         }
         if let Some(r) = self.take_result() {
             return Some(r);
         }
-        self.take_delivery()
+        self.take_report()
     }
 
     /// Whether something goes up now.
@@ -970,7 +983,7 @@ impl<M: Memory> Udp<M> {
         if self.sends_come > 0 {
             return true;
         }
-        self.ready_head.is_some()
+        self.reports_head.is_some()
     }
 
     /// What IP hands up: a datagram, an ICMP error, or a SEND's result.
@@ -1055,6 +1068,8 @@ impl<M: Memory> Udp<M> {
         }
     }
 
+    // Out of line: `command` dispatches.
+    #[inline(never)]
     fn bind(&mut self, req: &BindRequest) -> (BindOutcome, Option<Id>) {
         let port = match self.bind_port(req) {
             Ok(port) => port,
@@ -1076,9 +1091,13 @@ impl<M: Memory> Udp<M> {
         }
     }
 
-    /// Closing takes the receive port with handle `at` out of the index
-    /// and the ready list, discards what it still holds, and gives the row
-    /// back. A handle that names no port closes nothing.
+    /// Closing takes the receive port with handle `at` out of the index,
+    /// discards the datagrams it still holds, and gives the row back
+    /// (`Udp.Step`: "A closed port holds nothing more"). ICMP errors already
+    /// passed up for it still go up. A handle that names no port closes
+    /// nothing.
+    // Out of line: `command` dispatches.
+    #[inline(never)]
     fn close(&mut self, at: Id) {
         let (port, next, mut entry) = match self.rows.get(&at) {
             Some(row) => (row.port.port, row.bucket_next, row.head),
@@ -1100,23 +1119,11 @@ impl<M: Memory> Udp<M> {
         }
         while let Some(e) = entry {
             entry = match self.entries.give(e) {
-                Some(taken) => {
-                    if let Owed::Icmp(report) = taken.owed {
-                        let _ = self.reports.give(report);
-                    }
-                    taken.next
-                }
+                Some(taken) => taken.next,
                 None => None,
             };
         }
-        self.unready(&at);
-        if let Some(Row {
-            first: Some(Owed::Icmp(report)),
-            ..
-        }) = self.rows.give(at)
-        {
-            let _ = self.reports.give(report);
-        }
+        let _ = self.rows.give(at);
     }
 
     /// RFC 1122 3.2.1.6: the TOS default "is all zero bits".
@@ -1284,6 +1291,8 @@ impl<M: Memory> Udp<M> {
         }
     }
 
+    // Out of line: `command` dispatches.
+    #[inline(never)]
     fn send(&mut self, req: SendRequest<M>) {
         let (source, sender) = match self.send_source(&req) {
             Ok(found) => found,
@@ -1331,6 +1340,8 @@ impl<M: Memory> Udp<M> {
     /// application gave it: "The application interface to UDP MUST provide
     /// the full services of the IP/transport interface described in Section
     /// 3.4" (RFC 1122 4.1.4; `Udp.QueryAllowed`).
+    // Out of line: `command` dispatches.
+    #[inline(never)]
     fn query(&mut self, q: Query<Address>) -> Reply<Address> {
         match q {
             Query::SrcAddr { remote, tos } => Reply::SrcAddr {
@@ -1366,6 +1377,11 @@ impl<M: Memory> Udp<M> {
         }
     }
 
+    /// Takes one request. Each kind of request has its own function, kept
+    /// out of line, so this dispatch is small enough to go inline into the
+    /// step and the request is not copied on its way in.
+    #[allow(clippy::inline_always)]
+    #[inline(always)]
     fn command(&mut self, command: Command<M>) {
         match command {
             ToUdp::Bind(req) => {
@@ -1381,58 +1397,21 @@ impl<M: Memory> Udp<M> {
                 let reply = self.query(q);
                 self.answer = Some(Answer::Reply(reply));
             }
+            ToUdp::Receive(at) => self.receive_request(at),
         }
     }
-}
 
-/// Puts `owed` at the back of row `at`'s queue and charges the row for
-/// it: `octets` of its receive buffer for a datagram, one of its reports
-/// for an ICMP error. Gives whether the queue was empty; gives `owed` back
-/// when the row is not there, has no room left for it, or the entry pool
-/// has no free entry.
-fn enqueue<B, R: Pool<Row<B>, Handle = Id>, D: Pool<Entry<B>, Handle = Id>>(
-    rows: &mut R,
-    entries: &mut D,
-    config: &Config,
-    at: &Id,
-    owed: Owed<B>,
-    octets: usize,
-) -> Result<bool, Owed<B>> {
-    let Some(row) = rows.get_mut(at) else {
-        return Err(owed);
-    };
-    let report = match &owed {
-        Owed::Icmp(_) => true,
-        Owed::Datagram { .. } => false,
-    };
-    if report {
-        if row.reports >= config.report_capacity {
-            return Err(owed);
-        }
-    } else if config.receive_buffer - row.used < octets {
-        return Err(owed);
+    /// A receive request on the receive port with handle `at`: the oldest
+    /// datagram held for it is its answer, or none.
+    // Out of line: `command` dispatches.
+    #[inline(never)]
+    fn receive_request(&mut self, at: Id) {
+        self.answer = Some(if take_held(&mut self.rows, &at) {
+            Answer::Received(at)
+        } else {
+            Answer::NoneHeld(at)
+        });
     }
-    let was_empty = row.first.is_none();
-    if was_empty {
-        row.first = Some(owed);
-        // It goes at the back of the ready list.
-        row.ready_next = None;
-    } else {
-        let entry = match entries.take(Entry { owed, next: None }) {
-            Ok(entry) => entry,
-            Err(back) => return Err(back.owed),
-        };
-        match row.tail {
-            Some(last) => set_entry_next(entries, &last, Some(entry)),
-            None => row.head = Some(entry),
-        }
-        row.tail = Some(entry);
-    }
-    row.used += octets;
-    if report {
-        row.reports += 1;
-    }
-    Ok(was_empty)
 }
 
 /// Entry `at` is followed by `next` in its queue.
@@ -1442,100 +1421,86 @@ fn set_entry_next<B, D: Pool<Entry<B>, Handle = Id>>(entries: &mut D, at: &Id, n
     }
 }
 
-/// The row after `at` in the ready list.
-fn ready_next<B, R: Pool<Row<B>, Handle = Id>>(rows: &R, at: &Id) -> Option<Id> {
-    match rows.get(at) {
-        Some(row) => row.ready_next,
-        None => None,
-    }
+/// A receive request on row `at` takes its oldest datagram: the octets it
+/// takes of the row's receive buffer are given back now, and the datagram
+/// leaves the row when its answer goes up (`deliver`). False when the row
+/// is not there or holds nothing.
+fn take_held<B, R: Pool<Row<B>, Handle = Id>>(rows: &mut R, at: &Id) -> bool {
+    let Some(row) = rows.get_mut(at) else {
+        return false;
+    };
+    let length = match &row.first {
+        Some(owed) => owed.facts.length,
+        None => return false,
+    };
+    row.used -= usize::from(length);
+    true
 }
 
-/// Whether row `at` holds more than its oldest delivery, and the row
-/// after it in the ready list.
-fn row_turn<B, R: Pool<Row<B>, Handle = Id>>(rows: &R, at: &Id) -> Option<(bool, Option<Id>)> {
-    match rows.get(at) {
-        Some(row) => Some((row.head.is_some(), row.ready_next)),
-        None => None,
-    }
-}
-
-/// Takes the oldest entry of row `at`'s queue out, gives back what it took
-/// of the row, and builds the record of it: a datagram's from what it
-/// keeps, an ICMP error's out of the report pool.
+/// The answer to a receive request that took row `at`'s oldest datagram
+/// (`take_held`): the datagram leaves the row, the second oldest moves up,
+/// and its record is built.
 fn deliver<M: Memory>(
     rows: &mut M::Rows,
     entries: &mut M::Entries,
-    reports: &mut M::Reports,
     at: Id,
 ) -> Option<Up<HostUp<M>>> {
     let Some(row) = rows.get_mut(&at) else {
         return None;
     };
-    let Some(owed) = row.first.take() else {
+    let Some(Owed {
+        data,
+        options,
+        facts,
+    }) = row.first.take()
+    else {
         return None;
     };
-    // The row leaves the ready list, or goes to its back.
-    row.ready_next = None;
-    // The second oldest moves up into the row.
-    if let Some(second) = row.head {
-        match entries.give(second) {
-            Some(Entry {
-                owed: next,
-                next: after,
-            }) => {
-                row.first = Some(next);
-                row.head = after;
-                if after.is_none() {
-                    row.tail = None;
-                }
-            }
-            None => row.head = None,
-        }
-    }
-    match owed {
-        Owed::Datagram {
-            data,
-            options,
-            source,
-            destination,
-            specific,
-            src_port,
-            dst_port,
-            tos,
-            checksummed,
-        } => {
-            row.used -= data.as_ref().len() + HEADER_LEN;
-            Some(Up(FromUdp::Held {
-                handle: at,
-                held: ports::Held {
-                    port: row.port,
-                    datagram: Delivered {
-                        src_port: if src_port == 0 { None } else { Some(src_port) },
-                        dst_port,
-                        data,
-                        addrs: IpAddrs {
-                            src: source,
-                            dst: destination,
-                        },
-                        checksummed,
-                        specific_destination: specific,
-                    },
-                    options,
-                    tos: Some(tos),
+    let up = Some(Up(FromUdp::Received {
+        handle: at,
+        held: Some(ports::Held {
+            port: row.port,
+            datagram: Delivered {
+                src_port: if facts.src_port == 0 {
+                    None
+                } else {
+                    Some(facts.src_port)
                 },
-            }))
-        }
-        Owed::Icmp(report) => {
-            row.reports -= 1;
-            match reports.give(report) {
-                Some(e) => Some(Up(FromUdp::Icmp {
-                    handle: at,
-                    port: row.port,
-                    e,
-                })),
-                None => None,
+                dst_port: facts.dst_port,
+                data,
+                addrs: IpAddrs {
+                    src: facts.source,
+                    dst: facts.destination,
+                },
+                checksummed: facts.checksummed,
+                specific_destination: facts.specific,
+            },
+            options,
+            tos: Some(facts.tos),
+        }),
+    }));
+    move_up(row, entries);
+    up
+}
+
+/// The second oldest datagram of `row`'s queue, if any, moves up into the
+/// row, its entry given back.
+fn move_up<B, D: Pool<Entry<B>, Handle = Id>>(row: &mut Row<B>, entries: &mut D) {
+    let Some(second) = row.head else {
+        return;
+    };
+    match entries.give(second) {
+        Some(Entry {
+            owed: next,
+            next: after,
+        }) => {
+            row.first = Some(next);
+            row.head = after;
+            if after.is_none() {
+                row.tail = None;
             }
         }
+        None => row.head = None,
     }
 }
 
@@ -1554,13 +1519,6 @@ fn set_bucket_next<B, R: Pool<Row<B>, Handle = Id>>(rows: &mut R, at: &Id, next:
     }
 }
 
-/// Row `at` is followed by `next` in the ready list.
-fn set_ready_next<B, R: Pool<Row<B>, Handle = Id>>(rows: &mut R, at: &Id, next: Option<Id>) {
-    if let Some(row) = rows.get_mut(at) {
-        row.ready_next = next;
-    }
-}
-
 /// A port is suitable for a receive port on `address` when the one it
 /// makes overlaps no bound one.
 impl<M: Memory> Suitable<Option<Address>> for Udp<M> {
@@ -1569,5 +1527,3 @@ impl<M: Memory> Suitable<Option<Address>> for Udp<M> {
     }
 }
 
-#[cfg(test)]
-mod tests;

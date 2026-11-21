@@ -10,7 +10,9 @@ public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.setup_ArpAging
 public import FictionetEngineLink.Groups.memory_Ring
 public import FictionetEngineLink.Groups.machine_Heard
+public import FictionetEngineLink.Groups.machine_Need
 public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.table_Table_get_mut
 public import FictionetEngineLink.Groups.discovery_alive
 public import FictionetEngineLink.Groups.table_Table_add
@@ -19,12 +21,7 @@ public import FictionetEngineLink.Groups.is_link_local
 public import FictionetEngineLink.Groups.table_Table_remove
 public import FictionetEngineLink.Groups.wire_PrefixOption
 public import FictionetEngineLink.Groups.discovery_expiry
-public import FictionetEngineLink.Groups.addresses_Link_identifier_bits_loop
-public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.discovery_Link_prefix
-public import FictionetEngineLink.Groups.wire_NdOption
-public import FictionetEngineLink.Groups.wire_option_used
-public import FictionetEngineLink.Groups.setup_Config_mtu
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -62,15 +59,16 @@ def discovery.Link.remove_prefix_loop
   (at1 : Option fictionet_core.pool.Id) (i5 : Std.U16) (i6 : Std.U16)
   (i7 : Std.U8) (i8 : Std.U64) (i9 : Std.U64) (i10 : Std.U64) (i11 : Std.U64)
   (i12 : Std.U8) (o3 : Option Std.U64) (h : machine.Heard) (b : Bool)
-  (b1 : Bool) (address : Std.U128) (length : Std.U8) (oldest : Bool)
-  (before : Option fictionet_core.pool.Id) :
+  (b1 : Bool) (n : machine.Need)
+  (o4 : Option (discovery.Advert Clause0_Packet)) (address : Std.U128)
+  (length : Std.U8) (oldest : Bool) (before : Option fictionet_core.pool.Id) :
   Result ((table.Table Clause0_Packet Clause0_Rows Clause0_Buckets
     Clause0_Timers) × (Option fictionet_core.pool.Id) × Std.U16)
   := do
   match «at» with
   | none => ok (t, at1, i5)
   | some id =>
-    let o4 ←
+    let o5 ←
       discovery.Link.prefix memoryMemoryInst
         {
           config := c,
@@ -101,9 +99,11 @@ def discovery.Link.remove_prefix_loop
           solicit_at := o3,
           heard := h,
           managed := b,
-          other := b1
+          other := b1,
+          stall := n,
+          advert := o4
         } id
-    match o4 with
+    match o5 with
     | none => ok (t, at1, i5)
     | some «prefix» =>
       let same ←
@@ -116,12 +116,12 @@ def discovery.Link.remove_prefix_loop
         else ok false
       if same
       then
-        let (t4, o5) ←
+        let (t4, o6) ←
           match before with
           | none => ok (t, «prefix».next)
           | some previous =>
             do
-            let (o6, get_mut_back) ←
+            let (o7, get_mut_back) ←
               table.Table.get_mut
                 memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
                 memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
@@ -131,16 +131,16 @@ def discovery.Link.remove_prefix_loop
                 memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
                 t previous
             let t5 ←
-              match o6 with
+              match o7 with
               | none => ok (get_mut_back none)
               | some row =>
                 match row.body with
-                | rows.Body.Neighbor _ => ok (get_mut_back o6)
-                | rows.Body.Arp _ => ok (get_mut_back o6)
-                | rows.Body.Own4 _ => ok (get_mut_back o6)
-                | rows.Body.Destination _ => ok (get_mut_back o6)
-                | rows.Body.Address _ => ok (get_mut_back o6)
-                | rows.Body.Router _ => ok (get_mut_back o6)
+                | rows.Body.Neighbor _ => ok (get_mut_back o7)
+                | rows.Body.Arp _ => ok (get_mut_back o7)
+                | rows.Body.Own4 _ => ok (get_mut_back o7)
+                | rows.Body.Destination _ => ok (get_mut_back o7)
+                | rows.Body.Address _ => ok (get_mut_back o7)
+                | rows.Body.Router _ => ok (get_mut_back o7)
                 | rows.Body.Prefix p =>
                   ok (get_mut_back (some
                     {
@@ -149,10 +149,10 @@ def discovery.Link.remove_prefix_loop
                         body :=
                           (rows.Body.Prefix { p with next := «prefix».next })
                     }))
-                | rows.Body.Member _ => ok (get_mut_back o6)
-                | rows.Body.Group _ _ => ok (get_mut_back o6)
-                | rows.Body.Waiting _ => ok (get_mut_back o6)
-                | rows.Body.Delayed _ => ok (get_mut_back o6)
+                | rows.Body.Member _ => ok (get_mut_back o7)
+                | rows.Body.Group _ _ => ok (get_mut_back o7)
+                | rows.Body.Waiting _ => ok (get_mut_back o7)
+                | rows.Body.Delayed _ => ok (get_mut_back o7)
             ok (t5, at1)
         let (_, t5) ←
           table.Table.remove
@@ -165,17 +165,17 @@ def discovery.Link.remove_prefix_loop
             id
         let i13 ← i5 - 1#u16
         discovery.Link.remove_prefix_loop memoryMemoryInst «prefix».next c i
-          t5 t1 s o i1 t2 r t3 r1 o1 i2 i3 o2 i4 o5 i13 i6 i7 i8 i9 i10 i11 i12
-          o3 h b b1 address length oldest before
+          t5 t1 s o i1 t2 r t3 r1 o1 i2 i3 o2 i4 o6 i13 i6 i7 i8 i9 i10 i11 i12
+          o3 h b b1 n o4 address length oldest before
       else
         if last
         then
-          let (t4, o5) ←
+          let (t4, o6) ←
             match before with
             | none => ok (t, «prefix».next)
             | some previous =>
               do
-              let (o6, get_mut_back) ←
+              let (o7, get_mut_back) ←
                 table.Table.get_mut
                   memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
                   memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
@@ -185,16 +185,16 @@ def discovery.Link.remove_prefix_loop
                   memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
                   t previous
               let t5 ←
-                match o6 with
+                match o7 with
                 | none => ok (get_mut_back none)
                 | some row =>
                   match row.body with
-                  | rows.Body.Neighbor _ => ok (get_mut_back o6)
-                  | rows.Body.Arp _ => ok (get_mut_back o6)
-                  | rows.Body.Own4 _ => ok (get_mut_back o6)
-                  | rows.Body.Destination _ => ok (get_mut_back o6)
-                  | rows.Body.Address _ => ok (get_mut_back o6)
-                  | rows.Body.Router _ => ok (get_mut_back o6)
+                  | rows.Body.Neighbor _ => ok (get_mut_back o7)
+                  | rows.Body.Arp _ => ok (get_mut_back o7)
+                  | rows.Body.Own4 _ => ok (get_mut_back o7)
+                  | rows.Body.Destination _ => ok (get_mut_back o7)
+                  | rows.Body.Address _ => ok (get_mut_back o7)
+                  | rows.Body.Router _ => ok (get_mut_back o7)
                   | rows.Body.Prefix p =>
                     ok (get_mut_back (some
                       {
@@ -204,10 +204,10 @@ def discovery.Link.remove_prefix_loop
                             (rows.Body.Prefix
                               { p with next := «prefix».next })
                       }))
-                  | rows.Body.Member _ => ok (get_mut_back o6)
-                  | rows.Body.Group _ _ => ok (get_mut_back o6)
-                  | rows.Body.Waiting _ => ok (get_mut_back o6)
-                  | rows.Body.Delayed _ => ok (get_mut_back o6)
+                  | rows.Body.Member _ => ok (get_mut_back o7)
+                  | rows.Body.Group _ _ => ok (get_mut_back o7)
+                  | rows.Body.Waiting _ => ok (get_mut_back o7)
+                  | rows.Body.Delayed _ => ok (get_mut_back o7)
               ok (t5, at1)
           let (_, t5) ←
             table.Table.remove
@@ -220,22 +220,22 @@ def discovery.Link.remove_prefix_loop
               t4 id
           let i13 ← i5 - 1#u16
           discovery.Link.remove_prefix_loop memoryMemoryInst «prefix».next c
-            i t5 t1 s o i1 t2 r t3 r1 o1 i2 i3 o2 i4 o5 i13 i6 i7 i8 i9 i10 i11
-            i12 o3 h b b1 address length oldest before
+            i t5 t1 s o i1 t2 r t3 r1 o1 i2 i3 o2 i4 o6 i13 i6 i7 i8 i9 i10 i11
+            i12 o3 h b b1 n o4 address length oldest before
         else
           let b2 ← discovery.alive i «prefix».expires
           if b2
           then
             discovery.Link.remove_prefix_loop memoryMemoryInst «prefix».next
               c i t t1 s o i1 t2 r t3 r1 o1 i2 i3 o2 i4 at1 i5 i6 i7 i8 i9 i10
-              i11 i12 o3 h b b1 address length oldest «at»
+              i11 i12 o3 h b b1 n o4 address length oldest «at»
           else
-            let (t4, o5) ←
+            let (t4, o6) ←
               match before with
               | none => ok (t, «prefix».next)
               | some previous =>
                 do
-                let (o6, get_mut_back) ←
+                let (o7, get_mut_back) ←
                   table.Table.get_mut
                     memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
                     memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
@@ -245,16 +245,16 @@ def discovery.Link.remove_prefix_loop
                     memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
                     t previous
                 let t5 ←
-                  match o6 with
+                  match o7 with
                   | none => ok (get_mut_back none)
                   | some row =>
                     match row.body with
-                    | rows.Body.Neighbor _ => ok (get_mut_back o6)
-                    | rows.Body.Arp _ => ok (get_mut_back o6)
-                    | rows.Body.Own4 _ => ok (get_mut_back o6)
-                    | rows.Body.Destination _ => ok (get_mut_back o6)
-                    | rows.Body.Address _ => ok (get_mut_back o6)
-                    | rows.Body.Router _ => ok (get_mut_back o6)
+                    | rows.Body.Neighbor _ => ok (get_mut_back o7)
+                    | rows.Body.Arp _ => ok (get_mut_back o7)
+                    | rows.Body.Own4 _ => ok (get_mut_back o7)
+                    | rows.Body.Destination _ => ok (get_mut_back o7)
+                    | rows.Body.Address _ => ok (get_mut_back o7)
+                    | rows.Body.Router _ => ok (get_mut_back o7)
                     | rows.Body.Prefix p =>
                       ok (get_mut_back (some
                         {
@@ -264,10 +264,10 @@ def discovery.Link.remove_prefix_loop
                               (rows.Body.Prefix
                                 { p with next := «prefix».next })
                         }))
-                    | rows.Body.Member _ => ok (get_mut_back o6)
-                    | rows.Body.Group _ _ => ok (get_mut_back o6)
-                    | rows.Body.Waiting _ => ok (get_mut_back o6)
-                    | rows.Body.Delayed _ => ok (get_mut_back o6)
+                    | rows.Body.Member _ => ok (get_mut_back o7)
+                    | rows.Body.Group _ _ => ok (get_mut_back o7)
+                    | rows.Body.Waiting _ => ok (get_mut_back o7)
+                    | rows.Body.Delayed _ => ok (get_mut_back o7)
                 ok (t5, at1)
             let (_, t5) ←
               table.Table.remove
@@ -280,8 +280,8 @@ def discovery.Link.remove_prefix_loop
                 t4 id
             let i13 ← i5 - 1#u16
             discovery.Link.remove_prefix_loop memoryMemoryInst «prefix».next
-              c i t5 t1 s o i1 t2 r t3 r1 o1 i2 i3 o2 i4 o5 i13 i6 i7 i8 i9 i10
-              i11 i12 o3 h b b1 address length oldest before
+              c i t5 t1 s o i1 t2 r t3 r1 o1 i2 i3 o2 i4 o6 i13 i6 i7 i8 i9 i10
+              i11 i12 o3 h b b1 n o4 address length oldest before
 partial_fixpoint
 
 /-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::remove_prefix]:
@@ -306,7 +306,7 @@ def discovery.Link.remove_prefix
       self.router_count self.prefixes self.prefix_count self.mtu self.hop_limit
       self.base_reachable_ms self.reachable_ms self.redraw_at self.retrans_ms
       self.solicitations self.solicit_at self.heard self.managed self.other
-      address length oldest none
+      self.stall self.advert address length oldest none
   ok { self with table := t, prefixes := o, prefix_count := i }
 
 /-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::on_link_prefix]:
@@ -428,75 +428,5 @@ def discovery.Link.on_link_prefix
               ok { self2 with table := t, prefixes := o, prefix_count := i1 }
         else ok self1
   else ok self
-
-/-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::advertised_options]: loop 0:
-    Source: 'engines/link/src/discovery.rs' -/
-@[rust_loop]
-def discovery.Link.advertised_options_loop
-  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
-  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
-  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
-  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
-  Clause0_Timers Clause0_Down Clause0_Up) (cursor : Std.Usize)
-  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
-  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
-  (bytes : Slice Std.U8) (message : wire.Message) (multicast : Bool) :
-  Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
-    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
-  := do
-  let (o, cursor1) ← wire.next_option bytes message cursor
-  match o with
-  | none => ok self
-  | some option =>
-    match option with
-    | wire.NdOption.Source _ =>
-      discovery.Link.advertised_options_loop memoryMemoryInst cursor1 self
-        bytes message multicast
-    | wire.NdOption.Target _ =>
-      discovery.Link.advertised_options_loop memoryMemoryInst cursor1 self
-        bytes message multicast
-    | wire.NdOption.Prefix «prefix» =>
-      let self1 ←
-        discovery.Link.on_link_prefix memoryMemoryInst self «prefix»
-      let self2 ←
-        addresses.Link.autonomous_prefix memoryMemoryInst self1 «prefix»
-          multicast
-      discovery.Link.advertised_options_loop memoryMemoryInst cursor1 self2
-        bytes message multicast
-    | wire.NdOption.Mtu mtu =>
-      let i ← setup.Config.mtu self.config
-      let most ← lift (core.convert.num.FromU32U16.from i)
-      if mtu >= 1280#u32
-      then
-        if mtu <= most
-        then
-          let i1 ← lift (UScalar.cast .U16 mtu)
-          discovery.Link.advertised_options_loop memoryMemoryInst cursor1
-            { self with mtu := i1 } bytes message multicast
-        else
-          discovery.Link.advertised_options_loop memoryMemoryInst cursor1 self
-            bytes message multicast
-      else
-        discovery.Link.advertised_options_loop memoryMemoryInst cursor1 self
-          bytes message multicast
-partial_fixpoint
-
-/-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::advertised_options]:
-    Source: 'engines/link/src/discovery.rs' -/
-@[reducible]
-def discovery.Link.advertised_options
-  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
-  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
-  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
-  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
-  Clause0_Timers Clause0_Down Clause0_Up)
-  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
-  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
-  (bytes : Slice Std.U8) (message : wire.Message) (multicast : Bool) :
-  Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
-    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
-  := do
-  discovery.Link.advertised_options_loop memoryMemoryInst 0#usize self bytes
-    message multicast
 
 end fictionet_engine_link

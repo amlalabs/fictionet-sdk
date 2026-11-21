@@ -6,7 +6,7 @@ public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetEngineLink.Groups.rows_Status
 public import FictionetEngineLink.Groups.rows_Nud
 public import FictionetEngineLink.Groups.table_Timer
-public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.table_Key_Insts_CoreCmpPartialEqKey_eq
 public import FictionetEngineLink.Groups.discovery_alive
 public import FictionetEngineLink.Groups.table_Table_add
@@ -15,10 +15,10 @@ public import FictionetEngineLink.Groups.is_multicast
 public import FictionetEngineLink.Groups.table_Table_push_loop
 public import FictionetEngineLink.Groups.wire_nd_length
 public import FictionetEngineLink.Groups.wire_write_nd_loop
-public import FictionetEngineLink.Groups.machine_Link_down_size
+public import FictionetEngineLink.Groups.machine_Link_packet
 public import FictionetEngineLink.Groups.addresses_Link_remove_address_loop
 public import FictionetEngineLink.Groups.discovery_ANYCAST_DELAY_MS
-public import FictionetEngineLink.Groups.wire_Message
+public import FictionetEngineLink.Groups.discovery_Nd
 public import FictionetEngineLink.Groups.wire_Envelope
 public import FictionetEngineLink.Groups.wire_read_nd_loop
 public import FictionetEngineLink.Groups.machine_View_Insts_Fictionet_proto_linkNdpReceiverView_role
@@ -162,47 +162,46 @@ def discovery.Link.receive_nd
   (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
   Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   (bytes : Slice Std.U8) (envelope : wire.Envelope) :
-  Result (Bool × (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
-    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up))
+  Result (discovery.Nd × (machine.Link M Clause0_Packet Clause0_Packets
+    Clause0_Rows Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up))
   := do
   let v ← machine.Link.view memoryMemoryInst self
   let o ←
     wire.read_nd (machine.View.Insts.Fictionet_proto_linkNdpReceiverView
       memoryMemoryInst) bytes envelope v
   match o with
-  | none => ok (false, self)
+  | none => ok (discovery.Nd.Ip, self)
   | some message =>
     let b ←
       addresses.Link.tentative memoryMemoryInst self envelope.destination
     if b
-    then ok (true, self)
+    then ok (discovery.Nd.Taken, self)
     else
       let b1 ← is_multicast envelope.destination
       if b1
       then
         match message.header with
-        | fictionet_proto_link.ndp.Header.RouterSolicitation => ok (true, self)
+        | fictionet_proto_link.ndp.Header.RouterSolicitation =>
+          ok (discovery.Nd.Taken, self)
         | fictionet_proto_link.ndp.Header.RouterAdvertisement _ _ _ _ _ _ =>
-          let self1 ←
-            discovery.Link.advertisement memoryMemoryInst self bytes
-              envelope.source envelope.destination message
-          ok (true, self1)
+          discovery.Link.advertisement memoryMemoryInst self bytes
+            envelope.source envelope.destination message
         | fictionet_proto_link.ndp.Header.NeighborSolicitation target =>
           let self1 ←
             discovery.Link.solicitation memoryMemoryInst self bytes
               envelope.source target message
-          ok (true, self1)
+          ok (discovery.Nd.Taken, self1)
         | fictionet_proto_link.ndp.Header.NeighborAdvertisement router
           solicited overrides target =>
           let self1 ←
             discovery.Link.neighbor_advertisement memoryMemoryInst self bytes
               target (router, solicited, overrides) message
-          ok (true, self1)
+          ok (discovery.Nd.Taken, self1)
         | fictionet_proto_link.ndp.Header.Redirect target redirected =>
           let self1 ←
             discovery.Link.redirect memoryMemoryInst self bytes envelope.source
               target redirected message
-          ok (true, self1)
+          ok (discovery.Nd.Taken, self1)
       else
         let b2 ←
           addresses.Link.assigned memoryMemoryInst self envelope.destination
@@ -210,28 +209,26 @@ def discovery.Link.receive_nd
         then
           match message.header with
           | fictionet_proto_link.ndp.Header.RouterSolicitation =>
-            ok (true, self)
+            ok (discovery.Nd.Taken, self)
           | fictionet_proto_link.ndp.Header.RouterAdvertisement _ _ _ _ _ _ =>
-            let self1 ←
-              discovery.Link.advertisement memoryMemoryInst self bytes
-                envelope.source envelope.destination message
-            ok (true, self1)
+            discovery.Link.advertisement memoryMemoryInst self bytes
+              envelope.source envelope.destination message
           | fictionet_proto_link.ndp.Header.NeighborSolicitation target =>
             let self1 ←
               discovery.Link.solicitation memoryMemoryInst self bytes
                 envelope.source target message
-            ok (true, self1)
+            ok (discovery.Nd.Taken, self1)
           | fictionet_proto_link.ndp.Header.NeighborAdvertisement router
             solicited overrides target =>
             let self1 ←
               discovery.Link.neighbor_advertisement memoryMemoryInst self bytes
                 target (router, solicited, overrides) message
-            ok (true, self1)
+            ok (discovery.Nd.Taken, self1)
           | fictionet_proto_link.ndp.Header.Redirect target redirected =>
             let self1 ←
               discovery.Link.redirect memoryMemoryInst self bytes
                 envelope.source target redirected message
-            ok (true, self1)
-        else ok (true, self)
+            ok (discovery.Nd.Taken, self1)
+        else ok (discovery.Nd.Taken, self)
 
 end fictionet_engine_link

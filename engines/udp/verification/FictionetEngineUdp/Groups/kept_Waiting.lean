@@ -5,10 +5,9 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.pool_Pool
-public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.SendResult
-public import FictionetInterfaceDatagrams.Groups.TransportError
-public import FictionetEngineUdp.Groups.kept_Owed
+public import FictionetEngineUdp.Groups.kept_Facts
+public import FictionetEngineUdp.Groups.kept_Report
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -74,10 +73,8 @@ structure memory.Memory (Self : Type _) (Self_Ip : Type _) (Self_Link : Type _)
     (kept.Row Self_Packet) fictionet_core.pool.Id
   fictionet_corepoolPoolSelf_EntriesEntryIdInst : fictionet_core.pool.Pool
     Self_Entries (kept.Entry Self_Packet) fictionet_core.pool.Id
-  fictionet_corepoolPoolSelf_ReportsTransportErrorSelf_PacketIcmpMessageIdInst
-    : fictionet_core.pool.Pool Self_Reports
-    (fictionet_interface_datagrams.TransportError Self_Packet
-    fictionet_interface_datagrams.IcmpMessage) fictionet_core.pool.Id
+  fictionet_corepoolPoolSelf_ReportsReportIdInst : fictionet_core.pool.Pool
+    Self_Reports (kept.Report Self_Packet) fictionet_core.pool.Id
   coreconvertAsRefSelf_SendsSliceWaitingInst : core.convert.AsRef Self_Sends
     (Slice kept.Waiting)
   coreconvertAsMutSelf_SendsSliceWaitingInst : core.convert.AsMut Self_Sends
