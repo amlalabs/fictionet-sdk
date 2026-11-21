@@ -90,17 +90,9 @@ pub(crate) fn build_error<P: Packets>(
     let mut sum = checksum::Internet::new();
     if let (Address::V6(s), Address::V6(d)) = (source, destination) {
         let mut pseudo = [0u8; 40];
-        let mut i = 0;
-        while i < 16 {
-            pseudo[i] = (*s >> (120 - 8 * i)) as u8;
-            pseudo[16 + i] = (*d >> (120 - 8 * i)) as u8;
-            i += 1;
-        }
-        let length = size as u32;
-        pseudo[32] = (length >> 24) as u8;
-        pseudo[33] = (length >> 16) as u8;
-        pseudo[34] = (length >> 8) as u8;
-        pseudo[35] = length as u8;
+        pseudo[..16].copy_from_slice(&s.to_be_bytes());
+        pseudo[16..32].copy_from_slice(&d.to_be_bytes());
+        pseudo[32..36].copy_from_slice(&(size as u32).to_be_bytes());
         pseudo[39] = 58;
         sum.run(&pseudo);
     }

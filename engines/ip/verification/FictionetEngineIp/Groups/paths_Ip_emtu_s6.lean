@@ -7,13 +7,14 @@ public import FictionetInterfaceDatagrams.Groups.Options4_NONE
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.errors_Report
-public import FictionetEngineIp.Groups.errors_build_error_loop0
+public import FictionetEngineIp.Groups.errors_quote_length
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.send_Ext6
-public import FictionetEngineIp.Groups.paths_Ip_path_row_loop
+public import FictionetEngineIp.Groups.table_Table_get
 public import FictionetEngineIp.Groups.ids_Ip_id_bucket
 public import FictionetEngineIp.Groups.send_Ip_fragments4_loop
 public import FictionetEngineIp.Groups.send_Ip_transmit
+public import FictionetEngineIp.Groups.paths_Ip_route_row_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -118,49 +119,55 @@ def errors.Ip.send_error
         let i4 ← if ipv6
                    then ok self1.hop_limit
                    else ok self1.ttl
-        let (self2, sent) ←
-          if i1 <= i2
+        let o ←
+          send.Ip.next_hop fictionet_corepoolPacketsInst engineMemoryInst self1
+            source destination 0#u8
+        match o with
+        | none => ok self1
+        | some hop =>
+          let (self2, sent) ←
+            if i1 <= i2
+            then
+              do
+              let (r, self3) ←
+                send.Ip.transmit fictionet_corepoolPacketsInst engineMemoryInst
+                  self1
+                  {
+                    source,
+                    destination,
+                    protocol := i3,
+                    tos := 0#u8,
+                    hop_limit := i4,
+                    dont_fragment := ipv6,
+                    id := id1,
+                    options := fictionet_interface_datagrams.Options4.NONE,
+                    ext6 := send.Ext6.None
+                  } message hop
+              let sent1 ← core.result.Result.is_ok r
+              ok (self3, sent1)
+            else
+              do
+              let (r, self3) ←
+                send.Ip.fragments4 fictionet_corepoolPacketsInst
+                  engineMemoryInst self1
+                  {
+                    source,
+                    destination,
+                    protocol := i3,
+                    tos := 0#u8,
+                    hop_limit := i4,
+                    dont_fragment := ipv6,
+                    id := id1,
+                    options := fictionet_interface_datagrams.Options4.NONE,
+                    ext6 := send.Ext6.None
+                  } message hop
+              let sent1 ← core.result.Result.is_ok r
+              ok (self3, sent1)
+          if sent && ipv6
           then
-            do
-            let (r, self3) ←
-              send.Ip.transmit fictionet_corepoolPacketsInst engineMemoryInst
-                self1
-                {
-                  source,
-                  destination,
-                  protocol := i3,
-                  tos := 0#u8,
-                  hop_limit := i4,
-                  dont_fragment := ipv6,
-                  id := id1,
-                  options := fictionet_interface_datagrams.Options4.NONE,
-                  ext6 := send.Ext6.None
-                } message
-            let sent1 ← core.result.Result.is_ok r
-            ok (self3, sent1)
-          else
-            do
-            let (r, self3) ←
-              send.Ip.fragments4 fictionet_corepoolPacketsInst engineMemoryInst
-                self1
-                {
-                  source,
-                  destination,
-                  protocol := i3,
-                  tos := 0#u8,
-                  hop_limit := i4,
-                  dont_fragment := ipv6,
-                  id := id1,
-                  options := fictionet_interface_datagrams.Options4.NONE,
-                  ext6 := send.Ext6.None
-                } message
-            let sent1 ← core.result.Result.is_ok r
-            ok (self3, sent1)
-        if sent && ipv6
-        then
-          let i5 ← self2.error_credit - 1000#u64
-          ok { self2 with error_credit := i5 }
-        else ok self2
+            let i5 ← self2.error_credit - 1000#u64
+            ok { self2 with error_credit := i5 }
+          else ok self2
     | fictionet_core.net.header.Address.V6 _ => ok self
   | fictionet_core.net.header.Address.V6 s1 =>
     match destination with
@@ -195,49 +202,55 @@ def errors.Ip.send_error
         let i4 ← if ipv6
                    then ok self1.hop_limit
                    else ok self1.ttl
-        let (self2, sent) ←
-          if i1 <= i2
+        let o ←
+          send.Ip.next_hop fictionet_corepoolPacketsInst engineMemoryInst self1
+            source destination 0#u8
+        match o with
+        | none => ok self1
+        | some hop =>
+          let (self2, sent) ←
+            if i1 <= i2
+            then
+              do
+              let (r, self3) ←
+                send.Ip.transmit fictionet_corepoolPacketsInst engineMemoryInst
+                  self1
+                  {
+                    source,
+                    destination,
+                    protocol := i3,
+                    tos := 0#u8,
+                    hop_limit := i4,
+                    dont_fragment := ipv6,
+                    id := id1,
+                    options := fictionet_interface_datagrams.Options4.NONE,
+                    ext6 := send.Ext6.None
+                  } message hop
+              let sent1 ← core.result.Result.is_ok r
+              ok (self3, sent1)
+            else
+              do
+              let (r, self3) ←
+                send.Ip.fragments4 fictionet_corepoolPacketsInst
+                  engineMemoryInst self1
+                  {
+                    source,
+                    destination,
+                    protocol := i3,
+                    tos := 0#u8,
+                    hop_limit := i4,
+                    dont_fragment := ipv6,
+                    id := id1,
+                    options := fictionet_interface_datagrams.Options4.NONE,
+                    ext6 := send.Ext6.None
+                  } message hop
+              let sent1 ← core.result.Result.is_ok r
+              ok (self3, sent1)
+          if sent && ipv6
           then
-            do
-            let (r, self3) ←
-              send.Ip.transmit fictionet_corepoolPacketsInst engineMemoryInst
-                self1
-                {
-                  source,
-                  destination,
-                  protocol := i3,
-                  tos := 0#u8,
-                  hop_limit := i4,
-                  dont_fragment := ipv6,
-                  id := id1,
-                  options := fictionet_interface_datagrams.Options4.NONE,
-                  ext6 := send.Ext6.None
-                } message
-            let sent1 ← core.result.Result.is_ok r
-            ok (self3, sent1)
-          else
-            do
-            let (r, self3) ←
-              send.Ip.fragments4 fictionet_corepoolPacketsInst engineMemoryInst
-                self1
-                {
-                  source,
-                  destination,
-                  protocol := i3,
-                  tos := 0#u8,
-                  hop_limit := i4,
-                  dont_fragment := ipv6,
-                  id := id1,
-                  options := fictionet_interface_datagrams.Options4.NONE,
-                  ext6 := send.Ext6.None
-                } message
-            let sent1 ← core.result.Result.is_ok r
-            ok (self3, sent1)
-        if sent && ipv6
-        then
-          let i5 ← self2.error_credit - 1000#u64
-          ok { self2 with error_credit := i5 }
-        else ok self2
+            let i5 ← self2.error_credit - 1000#u64
+            ok { self2 with error_credit := i5 }
+          else ok self2
 
 /-- [fictionet_engine_ip::errors::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::report]:
     Source: 'engines/ip/src/errors.rs' -/

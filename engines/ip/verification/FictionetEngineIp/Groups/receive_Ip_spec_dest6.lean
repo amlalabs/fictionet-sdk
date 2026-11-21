@@ -14,7 +14,7 @@ public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.walk6_error_limit6
 public import FictionetEngineIp.Groups.paths_Ip_path_entry
 public import FictionetEngineIp.Groups.receive6_Walking
-public import FictionetEngineIp.Groups.receive_Ip_may_report6
+public import FictionetEngineIp.Groups.receive_icmp_error6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -91,19 +91,24 @@ def receive6.Ip.dispatch6
         bytes := { start := position, «end» := «at».limit }
       } source destination
   else
-    let i ← walk6.error_limit6 p «at».limit
+    let limit ← walk6.error_limit6 p «at».limit
     let reportable ←
-      receive.Ip.may_report6 fictionet_corepoolPacketsInst engineMemoryInst
-        self p i «at».group false
+      if limit = «at».limit
+      then
+        receive.Ip.may_report6_at fictionet_corepoolPacketsInst
+          engineMemoryInst self p protocol position limit «at».group
+      else
+        receive.Ip.may_report6 fictionet_corepoolPacketsInst engineMemoryInst
+          self p limit «at».group false
     let o ←
       receive.Ip.spec_dest6 fictionet_corepoolPacketsInst engineMemoryInst
         destination
-    let i1 ← Slice.index_usize p 0#usize
-    let i2 ← lift (i1 &&& 15#u8)
-    let i3 ← i2 <<< 4#i32
-    let i4 ← Slice.index_usize p 1#usize
-    let i5 ← i4 >>> 4#i32
-    let i6 ← lift (i3 ||| i5)
+    let i ← Slice.index_usize p 0#usize
+    let i1 ← lift (i &&& 15#u8)
+    let i2 ← i1 <<< 4#i32
+    let i3 ← Slice.index_usize p 1#usize
+    let i4 ← i3 >>> 4#i32
+    let i5 ← lift (i2 ||| i4)
     let lc ←
       if «at».group
       then ok fictionet_interface_packets.LinkCast.Multicast
@@ -126,7 +131,7 @@ def receive6.Ip.dispatch6
                 options :=
                   (fictionet_interface_datagrams.Passed.Ipv6
                     { start := 40#usize, «end» := position }),
-                tos := i6,
+                tos := i5,
                 reply_allowed := reportable,
                 directed_broadcast := false
               },

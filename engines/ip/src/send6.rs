@@ -289,7 +289,12 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// RFC 8200 4.5: the packet of `head` and `body` goes out in fragments,
     /// each but the last carrying the largest multiple of eight octets that
     /// fits EMTU_S, under one fresh Identification.
-    pub(crate) fn fragments6(&mut self, head: &Head, body: P::Packet, hop: Hop) -> Result<(), Refusal> {
+    pub(crate) fn fragments6(
+        &mut self,
+        head: &Head,
+        body: P::Packet,
+        hop: Hop,
+    ) -> Result<(), Refusal> {
         let (source, destination) = match (head.source, head.destination) {
             (Address::V6(s), Address::V6(d)) => (s, d),
             _ => return Err(Refusal::NotSendable),

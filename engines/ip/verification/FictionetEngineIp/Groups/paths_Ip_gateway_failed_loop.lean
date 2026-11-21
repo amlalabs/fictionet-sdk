@@ -7,13 +7,13 @@ public import FictionetInterfacePackets.Groups.LinkFailure
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.engine_Route_Insts_CoreCloneClone_clone
-public import FictionetEngineIp.Groups.table_Table_next
-public import FictionetEngineIp.Groups.table_Table_get
 public import FictionetEngineIp.Groups.table_Table_copied
-public import FictionetEngineIp.Groups.paths_Ip_route_row_loop
+public import FictionetEngineIp.Groups.table_Table_next
 public import FictionetEngineIp.Groups.table_Table_set_next
 public import FictionetEngineIp.Groups.table_Table_is_full
 public import FictionetEngineIp.Groups.table_Table_prev
+public import FictionetEngineIp.Groups.paths_Ip_failed_row_loop
+public import FictionetEngineIp.Groups.paths_Ip_route_row_loop
 public import FictionetEngineIp.Groups.paths_Ip_clear_probes_in_loop
 public import FictionetEngineIp.Groups.paths_Ip_other_gateway_loop
 @[expose] public section

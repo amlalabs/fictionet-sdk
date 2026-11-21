@@ -14,10 +14,10 @@ public import FictionetEngineIp.Groups.engine_route_tos
 public import FictionetEngineIp.Groups.engine_Ip_hand_up
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.table_Table_copied
-public import FictionetEngineIp.Groups.paths_Ip_path_row_loop
+public import FictionetEngineIp.Groups.table_Table_get
 public import FictionetEngineIp.Groups.receive6_known_icmp6
 public import FictionetEngineIp.Groups.paths_quoted_header4
-public import FictionetEngineIp.Groups.receive_icmp_checksum_ok_loop
+public import FictionetEngineIp.Groups.receive_icmp_checksum_ok
 public import FictionetEngineIp.Groups.paths_quoted_protocol6
 public import FictionetEngineIp.Groups.paths_quote_matches6_loop
 public import FictionetEngineIp.Groups.table_Table_relink

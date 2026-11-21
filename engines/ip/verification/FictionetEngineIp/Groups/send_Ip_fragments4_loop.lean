@@ -9,15 +9,15 @@ public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.table_Ring_capacity
 public import FictionetEngineIp.Groups.wire_put16
 public import FictionetEngineIp.Groups.send_frame_tos
-public import FictionetEngineIp.Groups.paths_Ip_route_row_loop
-public import FictionetEngineIp.Groups.send_copied_loop
+public import FictionetEngineIp.Groups.send_copied
 public import FictionetEngineIp.Groups.send_Plan
 public import FictionetEngineIp.Groups.send_copied_options_loop0_loop0
 public import FictionetEngineIp.Groups.send_room_after
 public import FictionetEngineIp.Groups.send_Ext6
-public import FictionetEngineIp.Groups.options_option_end
-public import FictionetEngineIp.Groups.paths_Ip_path_row_loop
-public import FictionetEngineIp.Groups.table_Table_prev
+public import FictionetEngineIp.Groups.options4_option_end
+public import FictionetEngineIp.Groups.send_Hop
+public import FictionetEngineIp.Groups.table_Table_get
+public import FictionetEngineIp.Groups.paths_destination_words
 public import FictionetEngineIp.Groups.ids_Ip_id_bucket
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -109,7 +109,7 @@ def send.Ip.fragments4
   (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
   Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
   Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets) (head : send.Head)
-  (body : Clause0_Packet) :
+  (body : Clause0_Packet) (hop : send.Hop) :
   Result ((core.result.Result Unit fictionet_interface_datagrams.Refusal) ×
     (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down Clause1_Reassemblies
     Clause1_Fragments Clause1_Routes Clause1_Paths Clause1_Failed Clause1_Ids
@@ -119,125 +119,116 @@ def send.Ip.fragments4
   | fictionet_core.net.header.Address.V4 s =>
     match head.destination with
     | fictionet_core.net.header.Address.V4 d =>
-      let o ←
-        send.Ip.next_hop fictionet_corepoolPacketsInst engineMemoryInst self
-          head.source head.destination head.tos
-      match o with
-      | none =>
+      let s1 ←
+        fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
+          body
+      let i := Slice.len s1
+      let length ← lift (UScalar.cast .U64 i)
+      if length = 0#u64
+      then
         ok (core.result.Result.Err
           fictionet_interface_datagrams.Refusal.NotSendable, self)
-      | some hop =>
-        let s1 ←
-          fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
-            body
-        let i := Slice.len s1
-        let length ← lift (UScalar.cast .U64 i)
-        if length = 0#u64
+      else
+        let first := Array.repeat 72#usize 0#u8
+        let (first_end, first1) ←
+          send.write_head first
+            {
+              head
+                with
+                dont_fragment := false, id := 0#u16, ext6 := send.Ext6.None
+            } 0#usize self.now
+        let o ← send.copied_options first1 first_end
+        let later := Array.repeat 72#usize 0#u8
+        let (later_end, later1) ←
+          send.write_head later
+            {
+              head
+                with
+                dont_fragment := false,
+                id := 0#u16,
+                options := o,
+                ext6 := send.Ext6.None
+            } 0#usize self.now
+        let emtu ←
+          paths.Ip.emtu_s4 fictionet_corepoolPacketsInst engineMemoryInst self
+            s d head.tos
+        let first_room ← send.fragment_room emtu first_end
+        let later_room ← send.fragment_room emtu later_end
+        if (first_room < 8#u64) || (later_room < 8#u64)
         then
           ok (core.result.Result.Err
             fictionet_interface_datagrams.Refusal.NotSendable, self)
         else
-          let first := Array.repeat 72#usize 0#u8
-          let (first_end, first1) ←
-            send.write_head first
-              {
-                head
-                  with
-                  dont_fragment := false, id := 0#u16, ext6 := send.Ext6.None
-              } 0#usize self.now
-          let o1 ← send.copied_options first1 first_end
-          let later := Array.repeat 72#usize 0#u8
-          let (later_end, later1) ←
-            send.write_head later
-              {
-                head
-                  with
-                  dont_fragment := false,
-                  id := 0#u16,
-                  options := o1,
-                  ext6 := send.Ext6.None
-              } 0#usize self.now
-          let emtu ←
-            paths.Ip.emtu_s4 fictionet_corepoolPacketsInst engineMemoryInst
-              self s d head.tos
-          let first_room ← send.fragment_room emtu first_end
-          let later_room ← send.fragment_room emtu later_end
-          if (first_room < 8#u64) || (later_room < 8#u64)
+          let i1 ← send.room_after emtu first_end
+          let i2 ← send.room_after emtu later_end
+          let plan ← send.Plan.new length i1 first_room later_room i2
+          let i3 ←
+            table.Ring.capacity
+              engineMemoryInst.coreconvertAsRefSelf_DownSliceOptionToLinkWireInst
+              engineMemoryInst.coreconvertAsMutSelf_DownSliceOptionToLinkWireInst
+              self.down
+          let i4 ← lift (UScalar.cast .U64 i3)
+          if plan.count > i4
           then
             ok (core.result.Result.Err
               fictionet_interface_datagrams.Refusal.NotSendable, self)
           else
-            let i1 ← send.room_after emtu first_end
-            let i2 ← send.room_after emtu later_end
-            let plan ← send.Plan.new length i1 first_room later_room i2
-            let i3 ←
-              table.Ring.capacity
+            let i5 ←
+              table.Ring.free
                 engineMemoryInst.coreconvertAsRefSelf_DownSliceOptionToLinkWireInst
                 engineMemoryInst.coreconvertAsMutSelf_DownSliceOptionToLinkWireInst
                 self.down
-            let i4 ← lift (UScalar.cast .U64 i3)
-            if plan.count > i4
+            let i6 ← lift (UScalar.cast .U64 i5)
+            if plan.count > i6
             then
               ok (core.result.Result.Err
-                fictionet_interface_datagrams.Refusal.NotSendable, self)
+                fictionet_interface_datagrams.Refusal.Busy, self)
             else
-              let i5 ←
-                table.Ring.free
-                  engineMemoryInst.coreconvertAsRefSelf_DownSliceOptionToLinkWireInst
-                  engineMemoryInst.coreconvertAsMutSelf_DownSliceOptionToLinkWireInst
-                  self.down
-              let i6 ← lift (UScalar.cast .U64 i5)
-              if plan.count > i6
-              then
+              let (o1, self1) ←
+                ids.Ip.draw_id fictionet_corepoolPacketsInst engineMemoryInst
+                  self head.source head.destination head.protocol
+              match o1 with
+              | none =>
                 ok (core.result.Result.Err
-                  fictionet_interface_datagrams.Refusal.Busy, self)
-              else
-                let (o2, self1) ←
-                  ids.Ip.draw_id fictionet_corepoolPacketsInst engineMemoryInst
-                    self head.source head.destination head.protocol
-                match o2 with
-                | none =>
-                  ok (core.result.Result.Err
-                    fictionet_interface_datagrams.Refusal.Busy, self1)
-                | some id =>
-                  let i7 ← lift (UScalar.cast .U16 id)
-                  let first2 ← wire.put16 first1 4#usize i7
-                  let i8 ← lift (UScalar.cast .U16 id)
-                  let later2 ← wire.put16 later1 4#usize i8
-                  let self2 ←
-                    paths.Ip.add_route fictionet_corepoolPacketsInst
-                      engineMemoryInst self1 hop.added
-                  let (self3, k, copies) ←
-                    send.Ip.fragments4_loop fictionet_corepoolPacketsInst
-                      engineMemoryInst self2 body hop.next first2 first_end
-                      later2 later_end plan.length plan.first plan.later
-                      plan.count 0#u64 true
-                  if copies
-                  then
-                    let start ← send.Plan.start plan k
-                    let «end» ← send.Plan.end plan k
-                    let i9 ← lift (UScalar.cast .Usize start)
-                    let i10 ← lift (UScalar.cast .Usize «end»)
-                    let o3 ←
-                      fictionet_corepoolPacketsInst.PacketInst.part body i9 i10
-                    match o3 with
-                    | none =>
-                      ok (core.result.Result.Err
-                        fictionet_interface_datagrams.Refusal.NotSendable,
-                        self3)
-                    | some data =>
-                      let (out, header) ←
-                        if k = 0#u64
-                        then ok (first2, first_end)
-                        else ok (later2, later_end)
-                      let self4 ←
-                        send.Ip.fragment_out fictionet_corepoolPacketsInst
-                          engineMemoryInst self3 hop.next out header data false
-                          start
-                      ok (core.result.Result.Ok (), self4)
-                  else
+                  fictionet_interface_datagrams.Refusal.Busy, self1)
+              | some id =>
+                let i7 ← lift (UScalar.cast .U16 id)
+                let first2 ← wire.put16 first1 4#usize i7
+                let i8 ← lift (UScalar.cast .U16 id)
+                let later2 ← wire.put16 later1 4#usize i8
+                let self2 ←
+                  paths.Ip.add_route fictionet_corepoolPacketsInst
+                    engineMemoryInst self1 hop.added
+                let (self3, k, copies) ←
+                  send.Ip.fragments4_loop fictionet_corepoolPacketsInst
+                    engineMemoryInst self2 body hop.next first2 first_end
+                    later2 later_end plan.length plan.first plan.later
+                    plan.count 0#u64 true
+                if copies
+                then
+                  let start ← send.Plan.start plan k
+                  let «end» ← send.Plan.end plan k
+                  let i9 ← lift (UScalar.cast .Usize start)
+                  let i10 ← lift (UScalar.cast .Usize «end»)
+                  let o2 ←
+                    fictionet_corepoolPacketsInst.PacketInst.part body i9 i10
+                  match o2 with
+                  | none =>
                     ok (core.result.Result.Err
-                      fictionet_interface_datagrams.Refusal.Busy, self3)
+                      fictionet_interface_datagrams.Refusal.NotSendable, self3)
+                  | some data =>
+                    let (out, header) ←
+                      if k = 0#u64
+                      then ok (first2, first_end)
+                      else ok (later2, later_end)
+                    let self4 ←
+                      send.Ip.fragment_out fictionet_corepoolPacketsInst
+                        engineMemoryInst self3 hop.next out header data false
+                        start
+                    ok (core.result.Result.Ok (), self4)
+                else
+                  ok (core.result.Result.Err
+                    fictionet_interface_datagrams.Refusal.Busy, self3)
     | fictionet_core.net.header.Address.V6 _ =>
       ok (core.result.Result.Err
         fictionet_interface_datagrams.Refusal.NotSendable, self)

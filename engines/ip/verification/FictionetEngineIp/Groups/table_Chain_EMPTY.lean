@@ -89,11 +89,18 @@ def engine.Ip.new
     MemoryInst.coreconvertAsRefSelf_FailedSliceRowAddressInst.as_ref
       tables.failed
   let ids ← MemoryInst.coreconvertAsRefSelf_IdsSliceIdsInst.as_ref tables.ids
+  let n := Slice.len ids
   let b ← core.slice.Slice.is_empty sent
   let b1 ← core.slice.Slice.is_empty routes
   let b2 ← core.slice.Slice.is_empty paths
   let b3 ← core.slice.Slice.is_empty failed
-  let b4 ← core.slice.Slice.is_empty ids
+  let history ←
+    if ((((¬ b) && (¬ b1)) && (¬ b2)) && (¬ b3)) && (n != 0#usize)
+    then do
+         let i ← n - 1#usize
+         let i1 ← lift (n &&& i)
+         ok (i1 = 0#usize)
+    else ok false
   let i ←
     table.Table.capacity
       MemoryInst.coreconvertAsRefSelf_ReassembliesSliceRowReassemblyInst
@@ -114,12 +121,11 @@ def engine.Ip.new
     table.Table.capacity
       MemoryInst.coreconvertAsRefSelf_FragmentsSliceRowFragmentInst
       MemoryInst.coreconvertAsMutSelf_FragmentsSliceRowFragmentInst fragments
-  let i5 ←
-    if ((((¬ b) && (¬ b1)) && (¬ b2)) && (¬ b3)) && (¬ b4)
-    then ok 1#usize
-    else ok 0#usize
-  let b5 ← config.valid host i i3 i4 i5
-  if b5
+  let i5 ← if history
+             then ok 1#usize
+             else ok 0#usize
+  let b4 ← config.valid host i i3 i4 i5
+  if b4
   then
     let o ←
       table.Buckets.new MemoryInst.coreconvertAsRefSelf_BucketsSliceUsizeInst

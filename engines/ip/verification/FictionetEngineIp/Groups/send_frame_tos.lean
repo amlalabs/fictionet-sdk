@@ -7,7 +7,7 @@ public import FictionetInterfacePackets.Groups.ToLink
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.table_Ring_capacity
-public import FictionetEngineIp.Groups.send_Ip_keep_sent_loop
+public import FictionetEngineIp.Groups.send_Ip_keep_sent
 public import FictionetEngineIp.Groups.send_place_fragment
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

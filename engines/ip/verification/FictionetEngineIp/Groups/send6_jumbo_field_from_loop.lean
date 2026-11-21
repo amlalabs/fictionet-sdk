@@ -10,7 +10,6 @@ public import FictionetEngineIp.Groups.config_LOOPBACK6
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.wire_byte_at
-public import FictionetEngineIp.Groups.paths_Ip_route_row_loop
 public import FictionetEngineIp.Groups.send6_send_payload_length6
 public import FictionetEngineIp.Groups.send6_chain_has_fragment_loop
 public import FictionetEngineIp.Groups.send6_supplied_options6_loop
@@ -181,16 +180,8 @@ def send.Ip.sendable6
                     fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst
                     r
                 if b3
-                then
-                  let i3 ← 40#u64 + length
-                  if i3 > emtu
-                  then ok false
-                  else
-                    let o ←
-                      send.Ip.next_hop fictionet_corepoolPacketsInst
-                        engineMemoryInst self r.source r.destination 
-                        r.tos
-                    ok (core.option.Option.is_some o)
+                then let i3 ← 40#u64 + length
+                     ok (i3 <= emtu)
                 else ok false
   else ok false
 

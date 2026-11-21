@@ -9,9 +9,9 @@ public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.engine_Key_same
 public import FictionetEngineIp.Groups.table_END
 public import FictionetEngineIp.Groups.table_Table_impl_len
-public import FictionetEngineIp.Groups.table_Table_get
 public import FictionetEngineIp.Groups.table_Buckets_first
 public import FictionetEngineIp.Groups.table_Table_bucket_next
+public import FictionetEngineIp.Groups.table_Table_get
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -30,7 +30,7 @@
 // Aeneas (CONTRIBUTING.md, "Lints").
 #![allow(clippy::question_mark, clippy::manual_map)]
 
-mod options;
+mod reflect;
 
 use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::{Bytewise, Span};
@@ -41,7 +41,7 @@ use fictionet_interface_datagrams::{
     Control, IpSend, Options4, Passed, Query, Reply, Request, Up as FromIp,
 };
 
-use crate::options::{be32, byte_at, echo_options4, stamp};
+use crate::reflect::{be32, byte_at, echo_options4, stamp};
 
 /// What IP hands the part: only its own family's ICMP messages, and the
 /// answers and results of what it asked, reach it through a demux.
@@ -168,17 +168,9 @@ fn sign(m: &mut [u8], pseudo: Option<(u128, u128)>) {
     let mut sum = Internet::new();
     if let Some((s, d)) = pseudo {
         let mut head = [0u8; 40];
-        let mut i = 0;
-        while i < 16 {
-            head[i] = (s >> (120 - 8 * i)) as u8;
-            head[16 + i] = (d >> (120 - 8 * i)) as u8;
-            i += 1;
-        }
-        let length = m.len() as u32;
-        head[32] = (length >> 24) as u8;
-        head[33] = (length >> 16) as u8;
-        head[34] = (length >> 8) as u8;
-        head[35] = length as u8;
+        head[..16].copy_from_slice(&s.to_be_bytes());
+        head[16..32].copy_from_slice(&d.to_be_bytes());
+        head[32..36].copy_from_slice(&(m.len() as u32).to_be_bytes());
         head[39] = 58;
         sum.run(&head);
     }

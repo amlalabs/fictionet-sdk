@@ -16,7 +16,7 @@ use fictionet_interface_datagrams::{
 
 use crate::engine::{Ip, Memory, multicast4, multicast6};
 use crate::errors::Report;
-use crate::options::{options_fault4, passed_options4, route_open4};
+use crate::options4::{options_fault4, passed_options4, route_open4};
 use crate::walk6::payload_length6;
 use crate::wire::{be16, be32, be128, byte_at};
 
@@ -56,17 +56,9 @@ pub(crate) fn icmp_checksum_ok(bytes: &[u8], pseudo: Option<(u128, u128)>) -> bo
         None => checksum::internet(bytes) == 0,
         Some((source, destination)) => {
             let mut head = [0u8; 40];
-            let mut i = 0;
-            while i < 16 {
-                head[i] = (source >> (120 - 8 * i)) as u8;
-                head[16 + i] = (destination >> (120 - 8 * i)) as u8;
-                i += 1;
-            }
-            let length = bytes.len() as u32;
-            head[32] = (length >> 24) as u8;
-            head[33] = (length >> 16) as u8;
-            head[34] = (length >> 8) as u8;
-            head[35] = length as u8;
+            head[..16].copy_from_slice(&source.to_be_bytes());
+            head[16..32].copy_from_slice(&destination.to_be_bytes());
+            head[32..36].copy_from_slice(&(bytes.len() as u32).to_be_bytes());
             head[39] = 58;
             let mut sum = checksum::Internet::new();
             sum.run(&head);

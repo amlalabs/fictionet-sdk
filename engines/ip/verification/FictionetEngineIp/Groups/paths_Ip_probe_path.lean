@@ -11,8 +11,9 @@ public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.engine_Ip_hand_up
 public import FictionetEngineIp.Groups.send_Ext6
-public import FictionetEngineIp.Groups.paths_Ip_path_row_loop
+public import FictionetEngineIp.Groups.table_Table_get
 public import FictionetEngineIp.Groups.send_Ip_transmit
+public import FictionetEngineIp.Groups.paths_Ip_route_row_loop
 public import FictionetEngineIp.Groups.table_Table_relink
 public import FictionetEngineIp.Groups.paths_Ip_path_entry
 public import FictionetEngineIp.Groups.send6_jumbo_inserted
@@ -85,38 +86,46 @@ def send.Ip.probe
     Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
     Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
   := do
-  let b ←
-    send.Ip.probe_sendable fictionet_corepoolPacketsInst engineMemoryInst self
-      request mtu
+  let hop ←
+    send.Ip.next_hop fictionet_corepoolPacketsInst engineMemoryInst self
+      request.source request.destination request.tos
   let (self1, result) ←
-    if b
-    then
-      do
-      let head ←
-        send.Ip.head_of fictionet_corepoolPacketsInst engineMemoryInst self
-          request 0#u16
-      let b1 ← fictionet_core.endpoints.Address.is_v6 request.destination
-      let b2 ←
-        send6.jumbo_inserted
-          fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst
-          request
-      let head1 ←
-        if b1 && b2
-        then ok { head with ext6 := send.Ext6.Jumbo }
-        else ok head
-      let (r, self2) ←
-        send.Ip.transmit fictionet_corepoolPacketsInst engineMemoryInst self
-          head1 request.payload
-      match r with
-      | core.result.Result.Ok _ =>
-        let self3 ←
-          paths.Ip.probe_path fictionet_corepoolPacketsInst engineMemoryInst
-            self2 request.source request.destination request.tos mtu
-        ok (self3, core.result.Result.Ok ())
-      | core.result.Result.Err _ => ok (self2, r)
-    else
+    match hop with
+    | none =>
       ok (self, core.result.Result.Err
         fictionet_interface_datagrams.Refusal.NotSendable)
+    | some hop1 =>
+      do
+      let b ←
+        send.Ip.probe_sendable fictionet_corepoolPacketsInst engineMemoryInst
+          self request mtu
+      if b
+      then
+        let head ←
+          send.Ip.head_of fictionet_corepoolPacketsInst engineMemoryInst self
+            request 0#u16
+        let b1 ← fictionet_core.endpoints.Address.is_v6 request.destination
+        let b2 ←
+          send6.jumbo_inserted
+            fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst
+            request
+        let head1 ←
+          if b1 && b2
+          then ok { head with ext6 := send.Ext6.Jumbo }
+          else ok head
+        let (r, self2) ←
+          send.Ip.transmit fictionet_corepoolPacketsInst engineMemoryInst self
+            head1 request.payload hop1
+        match r with
+        | core.result.Result.Ok _ =>
+          let self3 ←
+            paths.Ip.probe_path fictionet_corepoolPacketsInst engineMemoryInst
+              self2 request.source request.destination request.tos mtu
+          ok (self3, core.result.Result.Ok ())
+        | core.result.Result.Err _ => ok (self2, r)
+      else
+        ok (self, core.result.Result.Err
+          fictionet_interface_datagrams.Refusal.NotSendable)
   match result with
   | core.result.Result.Ok _ =>
     engine.Ip.hand_up fictionet_corepoolPacketsInst engineMemoryInst self1

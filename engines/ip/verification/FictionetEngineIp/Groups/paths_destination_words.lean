@@ -2,7 +2,19 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
+public import FictionetCore.Groups.pool_Packet
+public import FictionetEngineIp.Groups.engine_Route
+public import FictionetEngineIp.Groups.config_Local4
+public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.engine_address_words
+public import FictionetEngineIp.Groups.engine_Route_Insts_CoreCloneClone_clone
+public import FictionetEngineIp.Groups.table_mix
+public import FictionetEngineIp.Groups.table_Table_copied
+public import FictionetEngineIp.Groups.table_Table_set_bucket
+public import FictionetEngineIp.Groups.table_Table_set_next
+public import FictionetEngineIp.Groups.table_Table_is_full
+public import FictionetEngineIp.Groups.table_Buckets_drop_row_loop
+public import FictionetEngineIp.Groups.table_Table_prev
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,5 +40,102 @@ def paths.destination_words
   := do
   let (a, b) ← engine.address_words destination
   ok (Array.make 4#usize [ a, b, 82#u64, 0#u64 ])
+
+/-- [fictionet_engine_ip::paths::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::drop_route]:
+    Source: 'engines/ip/src/paths.rs' -/
+def paths.Ip.drop_route
+  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
+  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
+  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
+  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
+  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
+  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
+  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
+  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
+  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
+  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets) (row : Std.Usize) :
+  Result (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
+    Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
+    Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  := do
+  let o ←
+    table.Table.copied
+      engineMemoryInst.coreconvertAsRefSelf_RoutesSliceRowRouteInst
+      engineMemoryInst.coreconvertAsMutSelf_RoutesSliceRowRouteInst
+      engine.Route.Insts.CoreMarkerCopy self.routes row
+  match o with
+  | none => ok self
+  | some r =>
+    let a ← paths.destination_words r.destination
+    let hash ←
+      engine.Ip.hash fictionet_corepoolPacketsInst engineMemoryInst self a
+    let (b, t) ←
+      table.Buckets.drop_row
+        engineMemoryInst.coreconvertAsRefSelf_BucketsSliceUsizeInst
+        engineMemoryInst.coreconvertAsMutSelf_BucketsSliceUsizeInst
+        engineMemoryInst.coreconvertAsRefSelf_RoutesSliceRowRouteInst
+        engineMemoryInst.coreconvertAsMutSelf_RoutesSliceRowRouteInst
+        self.route_index self.routes hash row
+    let (_, t1, chain) ←
+      table.Table.remove
+        engineMemoryInst.coreconvertAsRefSelf_RoutesSliceRowRouteInst
+        engineMemoryInst.coreconvertAsMutSelf_RoutesSliceRowRouteInst t
+        self.route_chain row
+    ok { self with routes := t1, route_chain := chain, route_index := b }
+
+/-- [fictionet_engine_ip::paths::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::add_route]:
+    Source: 'engines/ip/src/paths.rs' -/
+def paths.Ip.add_route
+  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
+  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
+  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
+  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
+  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
+  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
+  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
+  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
+  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
+  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  (added : Option engine.Route) :
+  Result (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
+    Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
+    Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  := do
+  match added with
+  | none => ok self
+  | some r =>
+    let b ←
+      table.Table.is_full
+        engineMemoryInst.coreconvertAsRefSelf_RoutesSliceRowRouteInst
+        engineMemoryInst.coreconvertAsMutSelf_RoutesSliceRowRouteInst
+        self.routes
+    let self1 ←
+      if b
+      then
+        paths.Ip.drop_route fictionet_corepoolPacketsInst engineMemoryInst self
+          self.route_chain.head
+      else ok self
+    let a ← paths.destination_words r.destination
+    let hash ←
+      engine.Ip.hash fictionet_corepoolPacketsInst engineMemoryInst self1 a
+    let (pushed, t, chain) ←
+      table.Table.push_back
+        engineMemoryInst.coreconvertAsRefSelf_RoutesSliceRowRouteInst
+        engineMemoryInst.coreconvertAsMutSelf_RoutesSliceRowRouteInst
+        self1.routes self1.route_chain r
+    match pushed with
+    | core.result.Result.Ok row =>
+      let (b1, t1) ←
+        table.Buckets.add
+          engineMemoryInst.coreconvertAsRefSelf_BucketsSliceUsizeInst
+          engineMemoryInst.coreconvertAsMutSelf_BucketsSliceUsizeInst
+          engineMemoryInst.coreconvertAsRefSelf_RoutesSliceRowRouteInst
+          engineMemoryInst.coreconvertAsMutSelf_RoutesSliceRowRouteInst
+          self1.route_index t hash row
+      ok { self1 with routes := t1, route_chain := chain, route_index := b1 }
+    | core.result.Result.Err _ =>
+      ok { self1 with routes := t, route_chain := chain }
 
 end fictionet_engine_ip

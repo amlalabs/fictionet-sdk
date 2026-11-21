@@ -31,11 +31,10 @@ def addresses.Addresses.row_of_loop
   (self : addresses.Addresses) (a : Std.U128) (i : Std.Usize) :
   Result Std.Usize
   := do
-  if i < config.ADDRESSES
+  if (i < self.len) && (i < config.ADDRESSES)
   then
-    let b ← Array.index_usize self.used i
     let o ← Array.index_usize self.rows i
-    if b && (o.address = a)
+    if o.address = a
     then ok i
     else let i1 ← i + 1#usize
          addresses.Addresses.row_of_loop self a i1
@@ -101,13 +100,12 @@ def addresses.Addresses.solicited_loop
   (self : addresses.Addresses) (a : Std.U128) (i : Std.Usize) :
   Result Bool
   := do
-  if i < config.ADDRESSES
+  if (i < self.len) && (i < config.ADDRESSES)
   then
-    let b ← Array.index_usize self.used i
     let o ← Array.index_usize self.rows i
     let i1 ← lift (o.address &&& 16777215#u128)
     let i2 ← lift (a &&& 16777215#u128)
-    if b && (i1 = i2)
+    if i1 = i2
     then ok true
     else let i3 ← i + 1#usize
          addresses.Addresses.solicited_loop self a i3

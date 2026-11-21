@@ -6,7 +6,7 @@ public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.pool_Packet
 public import FictionetInterfaceDatagrams.Groups.Control
 public import FictionetEngineIcmp.Groups.Icmp
-public import FictionetEngineIcmp.Groups.options_byte_at
+public import FictionetEngineIcmp.Groups.reflect_byte_at
 public import FictionetEngineIcmp.Groups.Icmp_echo6
 public import FictionetEngineIcmp.Groups.Icmp_echo4
 @[expose] public section
@@ -37,7 +37,7 @@ def Icmp.message
   := do
   let all ←
     fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref packet
-  let kind ← options.byte_at all control.bytes.start
+  let kind ← reflect.byte_at all control.bytes.start
   match control.source with
   | fictionet_core.net.header.Address.V4 sender =>
     match control.destination with
