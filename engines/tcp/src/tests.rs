@@ -2258,3 +2258,28 @@ fn a_repeated_peer_syn_leaves_one_segment_of_cwnd() {
     let c = run.b.tcp.tcb.congestion;
     assert!(c.cwnd <= c.mss, "cwnd {} with SMSS {}", c.cwnd, c.mss);
 }
+
+/// RFC 7323 section 5.4: text the timestamp clock holds back (one tick
+/// already covers a window cap of sequence space) waits only for the next
+/// tick, so the wake names that tick, one millisecond on, and a step then
+/// sends it.
+#[test]
+fn text_held_for_the_timestamp_clock_wakes_at_the_next_tick() {
+    let config = Config::default();
+    let mut run = Run::<160>::new(config, config, CLEAN, 7);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let _ = run.a.outputs();
+    let now = run.now;
+    let a = &mut run.a.tcp;
+    assert!(a.tcb.timestamps_active);
+    a.tcb.ts_last_sent = a.tcb.timestamp();
+    a.tcb.ts_clock_start = a.tcb.snd_next as i128 - a.tcb.window_cap() as i128;
+    run.a.to_write = data(&mut Rng(3), 100);
+    run.a.write_some(now, 100);
+    assert!(run.a.outputs().is_empty());
+    assert_eq!(run.a.tcp.wake_at(), Some(Time(now + 1)));
+    step_below(&mut run.a.tcp, now + 1, vec![]);
+    let sent = run.a.outputs();
+    assert_eq!(sent.iter().map(|s| s.payload.len()).sum::<usize>(), 100);
+}

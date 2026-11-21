@@ -12,7 +12,7 @@ public import FictionetEngineTcp.Groups.rules_Fx
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.send_Sent_EMPTY
 public import FictionetEngineTcp.Groups.send_SentRing_impl_len
-public import FictionetEngineTcp.Groups.receive_Window_impl_runs
+public import FictionetEngineTcp.Groups.rules_TcpConnection_may_dispatch
 public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.TcpConnection_spent
 public import FictionetEngineTcp.Groups.rules_TcpConnection_before

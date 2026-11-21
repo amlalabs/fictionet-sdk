@@ -1790,11 +1790,8 @@ impl<
                 return false;
             }
         }
-        if t.timestamps_active & (t.timestamp() == t.ts_last_sent) {
-            let cap = max64(1, t.window_cap());
-            if (t.snd_next + count) as i128 - t.ts_clock_start > cap as i128 {
-                return false;
-            }
+        if self.tick_holds(count) {
+            return false;
         }
         let right = t.usable_right();
         if t.snd_next + count > right {
@@ -1818,6 +1815,18 @@ impl<
             Some(at) => at <= t.now,
             None => false,
         }
+    }
+
+    /// RFC 7323 section 5.4: `count` more octets at the timestamp clock's
+    /// current tick would take the sequence space one tick covers past the
+    /// window cap, so they wait for the next tick.
+    pub(crate) fn tick_holds(&self, count: u64) -> bool {
+        let t = &self.tcb;
+        if !(t.timestamps_active & (t.timestamp() == t.ts_last_sent)) {
+            return false;
+        }
+        let cap = max64(1, t.window_cap());
+        (t.snd_next + count) as i128 - t.ts_clock_start > cap as i128
     }
 
     /// Whether the retransmission queue has a place for one more entry

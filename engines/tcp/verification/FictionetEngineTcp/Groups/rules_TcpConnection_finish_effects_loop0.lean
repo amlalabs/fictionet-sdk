@@ -57,7 +57,8 @@ def rules.TcpConnection.finish_effects_loop0
   (a1 : Array (Option (types.Segment B)) DEFER) (i2 : Std.Usize)
   (i3 : Std.Usize) (o : Option (types.Segment B)) (o1 : Option control.Saved)
   (o2 : Option Std.U64) (t1 : S) (c : control.Choice) (i4 : Std.Usize)
-  (b : Bool) (b1 : Bool) (piggyback : Bool) (i5 : Std.Usize) :
+  (b : Bool) (o3 : Option Std.U64) (b1 : Bool) (piggyback : Bool)
+  (i5 : Std.Usize) :
   Result Bool
   := do
   if i5 < i1
@@ -88,6 +89,7 @@ def rules.TcpConnection.finish_effects_loop0
           choice := c,
           batch_reserve := i4,
           owed := b,
+          tick_at := o3,
           spent_cached := b1
         } i5
     let i6 ← i5 + 1#usize
@@ -95,7 +97,7 @@ def rules.TcpConnection.finish_effects_loop0
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst t i sr sb w s
-      q q1 a i1 a1 i2 i3 o o1 o2 t1 c i4 b b1 (piggyback || b2) i6
+      q q1 a i1 a1 i2 i3 o o1 o2 t1 c i4 b o3 b1 (piggyback || b2) i6
   else ok piggyback
 partial_fixpoint
 
@@ -121,7 +123,7 @@ def rules.TcpConnection.finish_effects_loop1
     (rules.Fx B R)) 25#usize) × Std.Usize × (Array (Option (types.Segment B))
     DEFER) × Std.Usize × Std.Usize × (Option (types.Segment B)) × (Option
     control.Saved) × (Option Std.U64) × S × control.Choice × Std.Usize ×
-    Bool × Bool × Bool)
+    Bool × (Option Std.U64) × Bool × Bool)
   := do
   if k < self.releasing
   then
@@ -164,7 +166,7 @@ def rules.TcpConnection.finish_effects_loop1
       self.peer, self.ip, self.user, self.fx, self.fx_len, self.deferred,
       self.deferred_len, self.releasing, self.retained_syn,
       self.previous_time_wait, self.pinned, self.services, self.choice,
-      self.batch_reserve, self.owed, self.spent_cached, acked)
+      self.batch_reserve, self.owed, self.tick_at, self.spent_cached, acked)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::finish_effects]: loop 2:
@@ -189,7 +191,7 @@ def rules.TcpConnection.finish_effects_loop2
     (rules.Fx B R)) 25#usize) × (Array (Option (types.Segment B)) DEFER) ×
     Std.Usize × Std.Usize × (Option (types.Segment B)) × (Option
     control.Saved) × (Option Std.U64) × S × control.Choice × Std.Usize ×
-    Bool × Bool × Bool)
+    Bool × (Option Std.U64) × Bool × Bool)
   := do
   if j < self.fx_len
   then
@@ -262,7 +264,7 @@ def rules.TcpConnection.finish_effects_loop2
     ok (self.tcb, self.unsent, self.sent, self.send_buffer, self.window,
       self.peer, self.ip, self.user, self.fx, self.deferred, self.deferred_len,
       self.releasing, self.retained_syn, self.previous_time_wait, self.pinned,
-      self.services, self.choice, self.batch_reserve, self.owed,
+      self.services, self.choice, self.batch_reserve, self.owed, self.tick_at,
       self.spent_cached, acked)
 partial_fixpoint
 
@@ -289,10 +291,10 @@ def rules.TcpConnection.finish_effects
       self.unsent self.sent self.send_buffer self.window self.peer self.ip
       self.user self.fx self.fx_len self.deferred self.deferred_len
       self.releasing self.retained_syn self.previous_time_wait self.pinned
-      self.services self.choice self.batch_reserve self.owed self.spent_cached
-      (self.releasing > 0#usize) 0#usize
+      self.services self.choice self.batch_reserve self.owed self.tick_at
+      self.spent_cached (self.releasing > 0#usize) 0#usize
   let (t, i, sr, sb, w, s, q, q1, a, i1, a1, i2, i3, o, o1, o2, t1, c, i4, b,
-    b1, acked) ←
+    o3, b1, acked) ←
     rules.TcpConnection.finish_effects_loop1 coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
@@ -301,8 +303,8 @@ def rules.TcpConnection.finish_effects
   let (i5, i6) ← if i3 > 0#usize
                    then ok (0#usize, 0#usize)
                    else ok (i2, i3)
-  let (t2, i7, sr1, sb1, w1, s1, q2, q3, a2, a3, i8, i9, o3, o4, o5, t3, c1,
-    i10, b2, b3, acked1) ←
+  let (t2, i7, sr1, sb1, w1, s1, q2, q3, a2, a3, i8, i9, o4, o5, o6, t3, c1,
+    i10, b2, o7, b3, acked1) ←
     rules.TcpConnection.finish_effects_loop2 coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
@@ -328,6 +330,7 @@ def rules.TcpConnection.finish_effects
         choice := c,
         batch_reserve := i4,
         owed := b,
+        tick_at := o3,
         spent_cached := b1
       } before piggyback acked 0#usize
   ok (acked1,
@@ -345,13 +348,14 @@ def rules.TcpConnection.finish_effects
       deferred := a3,
       deferred_len := i8,
       releasing := i9,
-      retained_syn := o3,
-      previous_time_wait := o4,
-      pinned := o5,
+      retained_syn := o4,
+      previous_time_wait := o5,
+      pinned := o6,
       services := t3,
       choice := c1,
       batch_reserve := i10,
       owed := b2,
+      tick_at := o7,
       spent_cached := b3
     })
 
