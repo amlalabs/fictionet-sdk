@@ -23,3 +23,7 @@ package protoSsh where
 @[default_target] lean_lib SshIdentFacts
 
 @[default_target] lean_lib SshIdent
+
+@[default_target] lean_lib SshRfc
+
+@[default_target] lean_lib SshRfcCheck

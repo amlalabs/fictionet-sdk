@@ -71,8 +71,8 @@ def x509.Frame.select_item
       x509.MAX_RDN_ATTRIBUTES
   | x509.Kind.Attribute => ok (core.result.Result.Err x509.Error.Shape)
   | x509.Kind.Value =>
-    let i ← fictionet_proto_asn1.asn1.MAX_INPUT
-    x509.Frame.item self tag x509.Kind.Raw none i
+    x509.Frame.item self tag x509.Kind.Raw none
+      fictionet_proto_asn1.asn1.MAX_INPUT
   | x509.Kind.Time => ok (core.result.Result.Err x509.Error.Shape)
   | x509.Kind.Validity => ok (core.result.Result.Err x509.Error.Shape)
   | x509.Kind.Extension => ok (core.result.Result.Err x509.Error.Shape)
@@ -92,8 +92,8 @@ def x509.Frame.select_item
       | _ => ok false
     if b
     then
-      let i ← fictionet_proto_asn1.asn1.MAX_INPUT
-      x509.Frame.item self tag x509.Kind.Raw none i
+      x509.Frame.item self tag x509.Kind.Raw none
+        fictionet_proto_asn1.asn1.MAX_INPUT
     else ok (core.result.Result.Err x509.Error.Shape)
   | x509.Kind.SubjectAltName =>
     x509.Frame.item self tag x509.Kind.GeneralName none x509.MAX_GENERAL_NAMES
@@ -135,7 +135,7 @@ def x509.Frame.select_item
       x509.MAX_RDN_ATTRIBUTES
   | x509.Kind.OtherValue => ok (core.result.Result.Err x509.Error.Shape)
   | x509.Kind.Raw =>
-    let i ← fictionet_proto_asn1.asn1.MAX_INPUT
-    x509.Frame.item self tag x509.Kind.Raw none i
+    x509.Frame.item self tag x509.Kind.Raw none
+      fictionet_proto_asn1.asn1.MAX_INPUT
 
 end fictionet_proto_x509
