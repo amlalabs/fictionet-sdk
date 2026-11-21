@@ -1011,7 +1011,11 @@ dependencies = [
  "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
+ "fictionet-interface-frames",
+ "fictionet-interface-packets",
+ "fictionet-packets",
  "fictionet-proto-link",
+ "smoltcp",
 ]
 
 [[package]]
