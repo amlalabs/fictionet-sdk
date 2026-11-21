@@ -202,7 +202,7 @@ theorem parse_of_requestLineM {s : Http1Spec.Bytes} {noCr : Bool}
       · rw [← hren]
         exact all_ne_of_not_mem (target_render_avoids (Or.inl rfl) tg htv)
       · rw [← hren]
-        exact target_render_avoids (Or.inr rfl) tg htv
+        exact target_render_avoids (Or.inr (Or.inl rfl)) tg htv
       · rw [hvr]
         conv_lhs => rw [hsW, hWs]
         simp

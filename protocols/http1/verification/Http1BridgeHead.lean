@@ -27,7 +27,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_proto_http1 fictionet_codec
 open Http1ChunkLine (specByte specBytes specBytes_inj)
 open Http1Spec Http1Spec.Ref
-open Http1Spec.Interface (DecoderConfig)
 
 set_option autoImplicit false
 
@@ -352,7 +351,7 @@ structure FramedAgrees (most : Nat) (understood : TransferCoding → Bool)
     framed.unknown = (codingsOf k').any (fun tc => !understood tc)
 
 /-- `exact_error`: the Host rules (RFC 9112 3.2), then the framing errors of
-RFC 9112 6.3 items 4 and 5, as `judgeHead` orders them (`framingExact`). -/
+RFC 9112 6.3 items 4 and 5, as `headVerdict` orders them (`framingExact`). -/
 theorem exact_error_spec (most : Nat) (understood : TransferCoding → Bool)
     (framed : http1.head.Framed) (fs : List Field) (fr : Except FramingError BodyKind)
     (hf : FramedAgrees most understood framed fs fr) (host : Bool) :
@@ -375,7 +374,7 @@ theorem exact_error_spec (most : Nat) (understood : TransferCoding → Bool)
 
 /-- The lines read so far settle an error with an exact status
 (`settled`): an overlong target (414), whitespace before a colon, an obs-fold
-on a whole head (400), in `judgeHead`'s order. The hypotheses are what the
+on a whole head (400), in `headVerdict`'s order. The hypotheses are what the
 request-line and the field section were read as: `named` is that the
 start-line is not empty, `long` that the target is over the limit
 (`targetLongB`), and the section's flags are `wsColonLine` and `hasFoldB` over
@@ -421,17 +420,18 @@ structure LineAgrees (line : http1.start.RequestLine) (rl : RequestLine) : Prop 
 theorem dnot (x : Bool) : decide (¬ x = true) = !x := by cases x <;> rfl
 
 /-- `other_error`: the errors of a head that decodes after the exact ones
-and the size limits, as `judgeHead` gives them: a framing error, then the
+and the size limits, as `headVerdict` gives them: a framing error, then the
 CONNECT port, an http target without a host, the version, the method length,
 userinfo, the coding parameters, an unknown coding, and the content over the
 limit. `read.version` is the request-line's version, as `request_head`
 writes it. -/
-theorem other_error_spec (cfg : DecoderConfig) (read : http1.head.RequestHead)
+theorem other_error_spec (maxContent maxMethod : Nat) (understood : TransferCoding → Bool)
+    (read : http1.head.RequestHead)
     (line : http1.start.RequestLine) (framed : http1.head.Framed) (limits : http1.head.Limits)
     (rl : RequestLine) (fs : List Field) (fr : Except FramingError BodyKind)
     (hl : LineAgrees line rl) (hread : read.version = line.version)
-    (hf : FramedAgrees cfg.choices.maxContent cfg.understood framed fs fr)
-    (hmethod : limits.max_method.val = cfg.limits.maxMethod) :
+    (hf : FramedAgrees maxContent understood framed fs fr)
+    (hmethod : limits.max_method.val = maxMethod) :
     ∃ r, http1.head.other_error read line framed limits = ok r ∧
       r.map requestErr =
         (match fr with
@@ -440,12 +440,12 @@ theorem other_error_spec (cfg : DecoderConfig) (read : http1.head.RequestHead)
           if connectPortBad rl.target then some .connectPort
           else if httpHostBad rl.target then some .httpEmptyHost
           else if rl.version.major != 1 then some .versionNotSupported
-          else if decide (rl.method.length > cfg.limits.maxMethod) then some .methodTooLong
+          else if decide (rl.method.length > maxMethod) then some .methodTooLong
           else if targetUserinfoB rl.target then some .userinfo
           else if chunkedHasParamsB fs then some .chunkedParams
           else if compressionHasParamsB fs then some .compressionParams
-          else if (codingsOf kind).any (fun tc => !cfg.understood tc) then some .unknownCoding
-          else if lengthOver cfg.choices.maxContent kind then some .contentTooLarge
+          else if (codingsOf kind).any (fun tc => !understood tc) then some .unknownCoding
+          else if lengthOver maxContent kind then some .contentTooLarge
           else none) := by
   have hk := hf.kind
   unfold http1.head.other_error
@@ -467,12 +467,12 @@ theorem other_error_spec (cfg : DecoderConfig) (read : http1.head.RequestHead)
       simp only [bne_iff_ne, ne_eq]
       constructor <;> intro h1 h2 <;> apply h1 <;> scalar_tac
     have hm : (line.method_end > limits.max_method) ↔
-        (rl.method.length > cfg.limits.maxMethod) := by
+        (rl.method.length > maxMethod) := by
       simp only [GT.gt, UScalar.lt_equiv, hl.method, hmethod]
     dsimp only
     rw [← hp, ← hh, ← hui, ← hcp, ← hco, ← hx, ← hv]
     simp only [decide_eq_true_eq, dnot, hm]
-    generalize (codingsOf k').any (fun tc => !cfg.understood tc) = UN at hu ⊢
+    generalize (codingsOf k').any (fun tc => !understood tc) = UN at hu ⊢
     have hok : ∀ (c : Prop) [Decidable c] (a b : Option http1.head.RequestError),
         (if c then (ok a : Result (Option http1.head.RequestError)) else ok b) =
           ok (if c then a else b) := by
