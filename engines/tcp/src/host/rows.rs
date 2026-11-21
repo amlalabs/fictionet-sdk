@@ -13,6 +13,8 @@
 use fictionet_core::net::Address;
 use fictionet_core::pool::Pool;
 
+use crate::Mptcp;
+
 /// RFC 9293 section 3.9.1.1: an address and a port, one end of a
 /// connection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -197,6 +199,21 @@ pub enum Told {
     Closed,
 }
 
+/// Which segments carry the MPTCP options given from above
+/// (`Row::mptcp_down`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cover {
+    /// The next segment the connection sends: a SEND with no octets gave
+    /// them.
+    Next,
+    /// Every segment with SYN, until the handshake is over: an OPEN gave
+    /// them ("[, options]", RFC 9293 section 3.9.1.1).
+    Syn,
+    /// Every segment that carries the octet at this sequence number, the
+    /// first of the SEND that gave them, until it is acknowledged.
+    Octet(u64),
+}
+
 /// One connection record: the connection engine `C`, the key that finds
 /// it, and its place in each of the host's lists. `H` is the pool's
 /// handle, which names a record for its whole life and nothing after.
@@ -245,6 +262,13 @@ pub struct Row<C, H> {
     /// The room to write it last told, lowered as SEND fills it:
     /// `Writable` is told when the room grows above it.
     pub(super) room_told: u64,
+    /// The MPTCP options of a segment it took, not yet told above.
+    pub(super) mptcp_up: Mptcp,
+    /// The MPTCP options an OPEN or a SEND gave, for the segments `cover`
+    /// names.
+    pub(super) mptcp_down: Mptcp,
+    /// Which segments carry `mptcp_down`.
+    pub(super) cover: Cover,
 }
 
 impl<C, H> Row<C, H> {
@@ -269,6 +293,9 @@ impl<C, H> Row<C, H> {
             told: Told::Waiting,
             ready_told: 0,
             room_told: 0,
+            mptcp_up: Mptcp::empty(),
+            mptcp_down: Mptcp::empty(),
+            cover: Cover::Next,
         }
     }
 }

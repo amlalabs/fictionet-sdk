@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.host_upper_Info
+public import FictionetEngineTcp.Groups.host_upper_Status
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Keyed
 public import FictionetEngineTcp.Groups.types_Services
@@ -54,11 +54,11 @@ def TcpConnection.state
   := do
   ok self.tcb.state
 
-/-- [fictionet_engine_tcp::host::{impl fictionet_engine_tcp::host::Connection<B, F, fictionet_engine_tcp::host::Settings<W>> for fictionet_engine_tcp::TcpConnection<B, fictionet_engine_tcp::host::Keyed<W>, F, V, SENT, IPQ, USERQ, DEFER>}::info]:
+/-- [fictionet_engine_tcp::host::{impl fictionet_engine_tcp::host::Connection<B, F, fictionet_engine_tcp::host::Settings<W>> for fictionet_engine_tcp::TcpConnection<B, fictionet_engine_tcp::host::Keyed<W>, F, V, SENT, IPQ, USERQ, DEFER>}::status]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def
-  TcpConnectionBKeyedFVSENTIPQUSERQDEFER.Insts.Fictionet_engine_tcpHostConnectionBFSettings.info
+  TcpConnectionBKeyedFVSENTIPQUSERQDEFER.Insts.Fictionet_engine_tcpHostConnectionBFSettings.status
   {B : Type _} {W : Type _} {F : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
   Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
@@ -70,7 +70,7 @@ def
   core.convert.AsRef V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst :
   core.convert.AsMut V (Slice Std.U64))
   (self : TcpConnection B (host.Keyed W) F V SENT IPQ USERQ DEFER) :
-  Result host.upper.Info
+  Result host.upper.Status
   := do
   let s ←
     TcpConnection.state coreconvertAsRefBSliceU8Inst

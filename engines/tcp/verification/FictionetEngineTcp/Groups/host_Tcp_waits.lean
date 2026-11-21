@@ -8,7 +8,8 @@ public import FictionetInterfaceStreams.Groups.Call
 public import FictionetInterfaceStreams.Groups.Command
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.host_upper_Info
+public import FictionetEngineTcp.Groups.host_upper_Status
+public import FictionetEngineTcp.Groups.types_Mptcp_is_empty
 public import FictionetEngineTcp.Groups.host_upper_KeepAlive
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_upper_OpenOptions
@@ -59,13 +60,16 @@ def host.Tcp.waits
     else
       let write ←
         match call with
-        | fictionet_interface_streams.Call.Send data _ =>
+        | fictionet_interface_streams.Call.Send data params =>
           do
           let i ←
             fictionet_core.byte_stream.octets.Octets.len
               coreconvertAsRefBSliceU8Inst data
           let i1 ← lift (UScalar.cast .U64 i)
-          ConnectionInst.write_waits row.engine i1
+          let b ← ConnectionInst.write_waits row.engine i1
+          let b1 ← types.Mptcp.is_empty params.mptcp
+          let b2 ← types.Mptcp.is_empty row.mptcp_down
+          ok (b || ((¬ b1) && (¬ b2)))
         | fictionet_interface_streams.Call.Receive _ => ok false
         | fictionet_interface_streams.Call.Close => ok false
         | fictionet_interface_streams.Call.Abort => ok false

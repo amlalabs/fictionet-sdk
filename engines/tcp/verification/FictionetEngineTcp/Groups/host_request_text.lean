@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Payload_bytes
-public import FictionetEngineTcp.Groups.host_IpOutput
-public import FictionetEngineTcp.Groups.host_Front
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,18 +39,5 @@ def host.request_text
     let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
     let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
     ok (s, s1)
-
-/-- [fictionet_engine_tcp::host::front_of]:
-    Source: 'engines/tcp/src/host/mod.rs' -/
-def host.front_of
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (output : host.IpOutput B) :
-  Result (host.Front B)
-  := do
-  match output with
-  | host.IpOutput.Send pair request diffserv receiver_limit =>
-    let (s, s1) ← host.request_text coreconvertAsRefBSliceU8Inst request
-    ok (host.Front.Send pair request diffserv receiver_limit (s, s1))
-  | host.IpOutput.Advise advice => ok (host.Front.Advise advice)
 
 end fictionet_engine_tcp

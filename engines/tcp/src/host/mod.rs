@@ -49,16 +49,16 @@ use fictionet_interface_streams as streams;
 
 use crate::rules::{reset_reply, valid_envelope};
 use crate::{
-    CallError, FromIp, IcmpError, RecvMore, Route, SegmentIn, SendMore, Services, State,
+    CallError, FromIp, IcmpError, Mptcp, RecvMore, Route, SegmentIn, SendMore, Services, State,
     TcpConnection, ToIp as Request, ToUser, UserCall as Call, flags,
 };
 
 pub use index::{Bucket, Index};
-use rows::{All, Fifo, Line, Told};
+use rows::{All, Cover, Fifo, Line, Told};
 pub use rows::{Key, Listening, Row, Socket, SocketPair};
 use timers::Wheel;
 pub use upper::{
-    Answer, Changes, Command, Endpoint, Event, Fact, Info, KeepAlive, Notice, OpenOptions, Query,
+    Answer, Changes, Command, Endpoint, Event, Fact, KeepAlive, Notice, OpenOptions, Query,
     SendParams, Status, StreamCall, opened,
 };
 
@@ -128,8 +128,14 @@ pub trait Connection<B, F>:
     /// RFC 9293 section 3.9.1.2: the octets a SEND can give now; zero when
     /// it takes no SEND.
     fn send_room(&self) -> u64;
-    /// RFC 9293 section 3.9.1.5: what its TCB holds for STATUS.
-    fn info(&self) -> Info;
+    /// RFC 9293 section 3.9.1.5: STATUS's answer from its TCB.
+    fn status(&self) -> Status;
+    /// Whether it takes a SEND now.
+    fn takes_send(&self) -> bool;
+    /// SND.UNA, in its sequence space.
+    fn snd_una(&self) -> u64;
+    /// The sequence number the next octet a SEND gives takes.
+    fn send_end(&self) -> u64;
     /// Drops its next request for IP where it lies.
     fn ip_discard(&mut self);
 }
@@ -287,8 +293,8 @@ impl<
         Self::send_room(self)
     }
 
-    fn info(&self) -> Info {
-        Info {
+    fn status(&self) -> Status {
+        Status {
             state: Self::state(self),
             receive_window: self.rcv_wnd(),
             send_window: self.snd_wnd(),
@@ -298,6 +304,18 @@ impl<
             diffserv: Self::diffserv(self),
             timeout_at: self.user_timeout_at(),
         }
+    }
+
+    fn takes_send(&self) -> bool {
+        Self::takes_send(self)
+    }
+
+    fn snd_una(&self) -> u64 {
+        Self::snd_una(self)
+    }
+
+    fn send_end(&self) -> u64 {
+        Self::send_end(self)
     }
 
     fn ip_discard(&mut self) {
@@ -475,6 +493,10 @@ pub enum IpOutput<B> {
         /// 60 for IPv6) plus the MSS its SYN offered, or the family's default
         /// MSS when it offered none (536 or 1220, RFC 9293 section 3.7.1).
         receiver_limit: u32,
+        /// The MPTCP options the segment carries besides its own
+        /// (RFC 8684 section 3), for the encoder to write after them
+        /// (`fictionet_proto_tcp::segment::encode_with`).
+        mptcp: Mptcp,
     },
     /// Update IP with an application's delivery problem indication.
     Advise(Advice),
@@ -497,6 +519,8 @@ pub enum Front<'a, B> {
         /// send buffer, in two pieces when it wraps (`ip_octets`), or the
         /// request's own range.
         text: (&'a [u8], &'a [u8]),
+        /// As `IpOutput::Send`'s `mptcp`, read where it lies.
+        mptcp: &'a [u8],
     },
     /// As `IpOutput::Advise`.
     Advise(Advice),
@@ -518,14 +542,40 @@ fn front_of<B: AsRef<[u8]>>(output: &IpOutput<B>) -> Front<'_, B> {
             request,
             diffserv,
             receiver_limit,
+            mptcp,
         } => Front::Send {
             pair: *pair,
             request,
             diffserv: *diffserv,
             receiver_limit: *receiver_limit,
             text: request_text(request),
+            mptcp: mptcp.octets(),
         },
         IpOutput::Advise(advice) => Front::Advise(*advice),
+    }
+}
+
+/// Whether `request` carries the MPTCP options `held`, given for the
+/// segments `cover` names: the next segment; a segment with SYN; or a
+/// segment whose sequence space, SYN and FIN counted, holds the octet at
+/// that sequence number (RFC 9293 section 3.4).
+fn carries<B: AsRef<[u8]>>(held: &Mptcp, cover: Cover, request: &Request<B>) -> bool {
+    if held.is_empty() {
+        return false;
+    }
+    let Request::Segment { segment, .. } = request else {
+        return false;
+    };
+    match cover {
+        Cover::Next => true,
+        Cover::Syn => segment.flags & flags::SYN != 0,
+        Cover::Octet(at) => {
+            let syn = u64::from(segment.flags & flags::SYN != 0);
+            let fin = u64::from(segment.flags & flags::FIN != 0);
+            let length = segment.payload.len() as u64 + syn + fin;
+            let offset = (at as u32).wrapping_sub(segment.seq);
+            u64::from(offset) < length
+        }
     }
 }
 
@@ -538,6 +588,15 @@ enum Reaches<H> {
     Listen(H),
     /// None: it is processed in CLOSED.
     Closed,
+}
+
+/// How `Tcp::read_after` reads what a record owes the application.
+#[derive(Clone, Copy)]
+enum Look {
+    /// Anew (`owes`).
+    Owed,
+    /// As the list of records to tell holds it.
+    Queued,
 }
 
 /// Whether a record is read after a step (`Tcp::after`).
@@ -733,14 +792,54 @@ const fn path_mtu<B>(local: &Address, mtu: u32) -> FromIp<B> {
     FromIp::PathMtuReduced(limit)
 }
 
+/// Whether the next request for IP of the record `row` carries its MPTCP
+/// options from above.
+fn front_carries<B: AsRef<[u8]>, F, C: Connection<B, F>, H>(row: &Row<C, H>) -> bool {
+    let cover = row.cover;
+    match row.engine.ip_front() {
+        Some(request) => carries(&row.mptcp_down, cover, request),
+        None => false,
+    }
+}
+
+/// The MPTCP options from above were carried by a segment handed to IP:
+/// options for the next segment are spent; others stay for the segments
+/// they cover (`release`).
+fn spend<C, H>(row: &mut Row<C, H>) {
+    let cover = row.cover;
+    if matches!(cover, Cover::Next) {
+        row.mptcp_down = Mptcp::empty();
+    }
+}
+
+/// Lets go of the MPTCP options from above once no segment can carry them
+/// again: OPEN's once the connection is past its handshake (no longer in
+/// LISTEN, SYN-SENT or SYN-RECEIVED), a SEND's once its first octet is
+/// acknowledged (SND.UNA past it, RFC 9293 section 3.3.1).
+fn release<B, F, C: Connection<B, F>, H>(row: &mut Row<C, H>, state: State) {
+    if row.mptcp_down.is_empty() {
+        return;
+    }
+    let done = match row.cover {
+        Cover::Next => false,
+        Cover::Syn => !matches!(state, State::Listen | State::SynSent | State::SynReceived),
+        Cover::Octet(at) => row.engine.snd_una() > at,
+    };
+    if done {
+        row.mptcp_down = Mptcp::empty();
+    }
+}
+
 /// Whether the record `row`, whose connection is in `state`, owes the
 /// application an event of the host's own: `Opened` once its connection
 /// has finished its handshake, then `Readable` when its octets ready to
 /// read rise and `Writable` when its room to write grows. What RECEIVE took
 /// and SEND filled lowers the counts last told, so the next rise is told.
 fn owes<B, F, C: Connection<B, F>, H>(row: &mut Row<C, H>, state: State) -> bool {
+    release(row, state);
     let told = row.told;
-    match told {
+    let fact = !row.mptcp_up.is_empty() & !matches!(told, Told::Closed);
+    fact | match told {
         Told::Waiting => {
             if opened(state) {
                 row.told = Told::Due;
@@ -766,11 +865,13 @@ fn owes<B, F, C: Connection<B, F>, H>(row: &mut Row<C, H>, state: State) -> bool
 }
 
 /// Who an event a record gives comes from (`event_of`): the host, which
-/// leaves the connection as it was, or the connection's own notices.
+/// leaves the connection as it was, or the connection's own notices; or
+/// that the record had none to give.
 #[derive(Clone, Copy)]
 enum Origin {
     Host,
     Connection,
+    Nothing,
 }
 
 /// The next event of the record `row` on `slot`, written into `out`: the
@@ -793,6 +894,13 @@ fn event_of<B, F, C: Connection<B, F>, H: Copy>(
         }
     }
     let told = row.told;
+    if !row.mptcp_up.is_empty() & !matches!(told, Told::Closed) {
+        let options = row.mptcp_up;
+        row.mptcp_up = Mptcp::empty();
+        let notice = streams::Notice::Report(Fact::Mptcp(options));
+        *out = Some(streams::Event::Stream { slot, notice });
+        return Origin::Host;
+    }
     if matches!(told, Told::Open) {
         let ready = row.engine.ready_octets();
         if ready > row.ready_told {
@@ -830,18 +938,9 @@ fn event_of<B, F, C: Connection<B, F>, H: Copy>(
                 send,
             });
         }
-        None => return Origin::Host,
+        None => return Origin::Nothing,
     }
     Origin::Connection
-}
-
-/// RFC 9293 section 3.9.1.5: the local and remote sockets STATUS gives
-/// for a record found by `key`.
-const fn sockets_of(key: Key) -> (Option<Address>, u16, Option<Socket>) {
-    match key {
-        Key::Pair(pair) => (Some(pair.local.address), pair.local.port, Some(pair.remote)),
-        Key::Listen(l) => (l.address, l.port, l.remote),
-    }
 }
 
 /// RFC 9293 section 3.9.1.5: STATUS's answer for the record `row`, or
@@ -850,13 +949,7 @@ fn status_of<B, F, C: Connection<B, F>, H>(row: &Row<C, H>) -> Option<Status> {
     if row.retired {
         return None;
     }
-    let (local_address, local_port, remote) = sockets_of(row.key);
-    Some(Status {
-        local_address,
-        local_port,
-        remote,
-        info: row.engine.info(),
-    })
+    Some(row.engine.status())
 }
 
 /// RFC 9293 section 3.10.7.4: what a connection with `key`, made by a
@@ -1146,6 +1239,15 @@ where
     /// section 3.10.7.4), retires it once it is closed, and gives its slot
     /// back once it is retired and holds nothing (`TcpSpec.Host.collect`).
     fn after(&mut self, id: H) {
+        self.read_after(id, Look::Owed);
+    }
+
+    /// `after`, reading what the record owes the application (`owes`) as
+    /// `look` says: anew, or as the list of records to tell holds it,
+    /// after a step that changes nothing `owes` reads (a hand-off to IP).
+    /// Every step that can change it reads it anew, and a record that owes
+    /// anything is in that list.
+    fn read_after(&mut self, id: H, look: Look) {
         let (state, sends, tells, wake, retired, relisten, queued, timed) =
             match self.rows.get_mut(&id) {
                 Some(row) => {
@@ -1156,7 +1258,10 @@ where
                     // usual case, after a step that moved no timer.
                     let timed = keeps(&row.timer, wake);
                     row.deadline = wake;
-                    let owed = owes(row, state);
+                    let owed = match look {
+                        Look::Owed => owes(row, state),
+                        Look::Queued => row.telling,
+                    };
                     (
                         state,
                         Holds::<Down<Request<B>>>::holds(&row.engine),
@@ -1400,17 +1505,28 @@ where
             Some(row) => match how {
                 Hand::Move => match Source::<Down<Request<B>>>::next(&mut row.engine) {
                     Some(Down(request)) => {
+                        let mptcp = if carries(&row.mptcp_down, row.cover, &request) {
+                            let given = row.mptcp_down;
+                            spend(row);
+                            given
+                        } else {
+                            Mptcp::empty()
+                        };
                         *out = Some(IpOutput::Send {
                             pair,
                             request,
                             diffserv,
                             receiver_limit,
+                            mptcp,
                         });
                         true
                     }
                     None => false,
                 },
                 Hand::Drop => {
+                    if front_carries(row) {
+                        spend(row);
+                    }
                     let held = Holds::<Down<Request<B>>>::holds(&row.engine);
                     if held {
                         row.engine.ip_discard();
@@ -1421,7 +1537,7 @@ where
             None => false,
         };
         if handed {
-            self.after(id);
+            self.read_after(id, Look::Queued);
         }
         handed
     }
@@ -1465,7 +1581,7 @@ where
                 return;
             }
             // It held nothing: it may now be collectable.
-            self.after(id);
+            self.read_after(id, Look::Queued);
         }
         if self.report.is_some() {
             self.hand_report(how, out);
@@ -1495,12 +1611,18 @@ where
                 Some(row) => {
                     if let (Key::Pair(pair), Some(request)) = (row.key, row.engine.ip_front()) {
                         let (diffserv, receiver_limit) = self.leaving(&id);
+                        let mptcp: &[u8] = if carries(&row.mptcp_down, row.cover, request) {
+                            row.mptcp_down.octets()
+                        } else {
+                            &[]
+                        };
                         return Some(Front::Send {
                             pair,
                             request,
                             diffserv,
                             receiver_limit,
                             text: row.engine.ip_octets(),
+                            mptcp,
                         });
                     }
                     at = row.next_sending;
@@ -1539,13 +1661,29 @@ where
             let Some(id) = self.telling.pop(&mut self.rows) else {
                 return;
             };
-            let origin = match self.rows.get_mut(&id) {
-                Some(row) => event_of(row, id, out),
-                None => Origin::Host,
+            let (origin, gone) = match self.rows.get_mut(&id) {
+                Some(row) => {
+                    let origin = event_of(row, id, out);
+                    // A record with nothing to tell waits for no telling:
+                    // nothing was owed (`event_of` looked at each event
+                    // `owes` counts) and its connection held no notice. Its
+                    // slot goes back once it is retired and holds nothing
+                    // for IP either.
+                    let gone = matches!(origin, Origin::Nothing)
+                        & row.retired
+                        & !Holds::<Down<Request<B>>>::holds(&row.engine);
+                    (origin, gone)
+                }
+                None => (Origin::Nothing, false),
             };
             match origin {
                 Origin::Connection => self.after(id),
                 Origin::Host => self.retell(id),
+                Origin::Nothing => {
+                    if gone {
+                        self.collect(id);
+                    }
+                }
             }
         }
     }
@@ -1583,6 +1721,7 @@ where
             },
             diffserv: 0,
             receiver_limit: receiver_default(path.ipv6),
+            mptcp: Mptcp::empty(),
         });
     }
 
@@ -1621,8 +1760,56 @@ where
             row.key = Key::Pair(pair);
         }
         self.index.link(&mut self.rows, id);
+        self.segment_to(id, now, incoming);
+    }
+
+    /// Steps the record `id` with a segment from IP. Its MPTCP options, if
+    /// it carries any, are held to be told above with it (`Fact::Mptcp`); a
+    /// segment whose options find the record still holding others not yet
+    /// told is dropped, as one with no room is: to TCP it is a segment lost
+    /// on the way.
+    #[inline(always)]
+    fn segment_to(&mut self, id: H, now: Time, incoming: Incoming<B>) {
+        let options = if incoming.arrival.mptcp.is_empty() {
+            None
+        } else {
+            if !self.fact_room(&id) {
+                return self.drop(DropReason::Full);
+            }
+            Some(incoming.arrival.mptcp)
+        };
         if !self.below(id, now, segment_of(incoming)) {
-            self.drop(DropReason::Full);
+            return self.drop(DropReason::Full);
+        }
+        if let Some(options) = options {
+            self.hold_fact(id, options);
+        }
+    }
+
+    /// Whether the record `id` can hold a segment's MPTCP options.
+    fn fact_room(&self, id: &H) -> bool {
+        match self.rows.get(id) {
+            Some(row) => row.mptcp_up.is_empty(),
+            None => false,
+        }
+    }
+
+    /// The record `id` holds `options` to tell above.
+    fn hold_fact(&mut self, id: H, options: Mptcp) {
+        let held = match self.rows.get_mut(&id) {
+            Some(row) => {
+                let told = row.told;
+                if matches!(told, Told::Closed) {
+                    false
+                } else {
+                    row.mptcp_up = options;
+                    true
+                }
+            }
+            None => false,
+        };
+        if held {
+            self.telling.push(&mut self.rows, id);
         }
     }
 
@@ -1685,9 +1872,7 @@ where
         match self.route(&pair_of(&incoming)) {
             Reaches::Tcb(id) => {
                 self.located = Some(id);
-                if !self.below(id, now, segment_of(incoming)) {
-                    self.drop(DropReason::Full);
-                }
+                self.segment_to(id, now, incoming);
             }
             Reaches::Listen(id) => self.listening(now, id, incoming),
             Reaches::Closed => self.closed(incoming),
@@ -1948,6 +2133,7 @@ where
             },
         );
         let _ = self.time_out(id, now, endpoint.options.changes.timeout_ms);
+        self.syn_options(id, &endpoint.options);
         Ok(id)
     }
 
@@ -2046,7 +2232,20 @@ where
             },
         );
         let _ = self.time_out(id, now, endpoint.options.changes.timeout_ms);
+        self.syn_options(id, &endpoint.options);
         Ok(id)
+    }
+
+    /// OPEN's MPTCP options, held for the record `id`'s segments with SYN.
+    /// An active OPEN's SYN waits for IP to take it, so it is still to come.
+    fn syn_options(&mut self, id: H, options: &OpenOptions) {
+        if options.mptcp.is_empty() {
+            return;
+        }
+        if let Some(row) = self.rows.get_mut(&id) {
+            row.mptcp_down = options.mptcp;
+            row.cover = Cover::Syn;
+        }
     }
 
     /// The pair and the closed connection an active OPEN makes, or why it
@@ -2087,7 +2286,10 @@ where
                     return false;
                 }
                 let write = match call {
-                    streams::Call::Send { data, .. } => row.engine.write_waits(data.len() as u64),
+                    streams::Call::Send { data, params } => {
+                        row.engine.write_waits(data.len() as u64)
+                            | (!params.mptcp.is_empty() & !row.mptcp_down.is_empty())
+                    }
                     _ => false,
                 };
                 write | !Room::<Down<Call<B, F>>>::room(&row.engine)
@@ -2120,19 +2322,30 @@ where
                 if !self.adjust(id, now, &mut params.changes, Read::After) {
                     return Some(streams::Call::Send { data, params });
                 }
+                let length = data.len() as u64;
+                let start = if params.mptcp.is_empty() {
+                    None
+                } else {
+                    self.send_end(&id)
+                };
                 let send = Call::Send {
                     data,
                     urgent: params.urgent,
                     push: params.push,
                 };
                 // The connection gives back only the call it was given.
-                match self.above(id, now, send) {
-                    Some(Call::Send { data, urgent, push }) => Some(streams::Call::Send {
-                        data,
-                        params: SendParams::flags(urgent, push),
-                    }),
+                let back = match self.above(id, now, send) {
+                    Some(Call::Send { data, urgent, push }) => {
+                        let mut kept = SendParams::flags(urgent, push);
+                        kept.mptcp = params.mptcp;
+                        return Some(streams::Call::Send { data, params: kept });
+                    }
                     _ => None,
+                };
+                if !params.mptcp.is_empty() {
+                    self.give_options(id, params.mptcp, start, length);
                 }
+                back
             }
             streams::Call::Receive { count } => match self.above(id, now, Call::Receive(count)) {
                 Some(_) => Some(streams::Call::Receive { count }),
@@ -2146,6 +2359,51 @@ where
                 Some(_) => Some(streams::Call::Abort),
                 None => None,
             },
+        }
+    }
+
+    /// Where the next octet a SEND on the record `id` gives goes.
+    fn send_end(&self, id: &H) -> Option<u64> {
+        match self.rows.get(id) {
+            Some(row) => Some(row.engine.send_end()),
+            None => None,
+        }
+    }
+
+    /// The MPTCP options of a SEND of `length` octets on the record `id`,
+    /// whose first octet was to take the sequence number `start`, held for
+    /// the segments that carry that octet, if the SEND put its octets in
+    /// the send buffer; with no octets, for the next segment, if the
+    /// connection takes SENDs.
+    fn give_options(&mut self, id: H, options: Mptcp, start: Option<u64>, length: u64) {
+        let Some(start) = start else {
+            return;
+        };
+        let given = match self.rows.get_mut(&id) {
+            Some(row) => {
+                let cover = if length == 0 {
+                    if row.engine.takes_send() {
+                        Some(Cover::Next)
+                    } else {
+                        None
+                    }
+                } else if row.engine.send_end() == start + length {
+                    Some(Cover::Octet(start))
+                } else {
+                    None
+                };
+                if let Some(cover) = cover {
+                    row.mptcp_down = options;
+                    row.cover = cover;
+                    true
+                } else {
+                    false
+                }
+            }
+            None => false,
+        };
+        if given {
+            self.after(id);
         }
     }
 
@@ -2174,7 +2432,7 @@ where
     }
 
     /// RFC 9293 section 3.9.1.5: STATUS on `slot`, answered from its
-    /// record's sockets and its connection's state and windows once its
+    /// connection's state and windows once its
     /// timers are serviced up to `now`; "error: connection does not exist"
     /// for a slot with no record.
     fn status(&mut self, now: Time, slot: H) {

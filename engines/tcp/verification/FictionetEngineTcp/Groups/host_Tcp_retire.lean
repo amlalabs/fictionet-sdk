@@ -7,7 +7,8 @@ public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.host_index_Index_unlink_path
-public import FictionetEngineTcp.Groups.host_upper_Info
+public import FictionetEngineTcp.Groups.host_upper_Status
+public import FictionetEngineTcp.Groups.host_Look
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_upper_opened
 public import FictionetEngineTcp.Groups.host_relisten_on
@@ -71,9 +72,9 @@ def host.Tcp.retire
     let t2 := get_mut_back (some { row with retired := true })
     ok { self with rows := t2, index := i, timers := w }
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::after]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::read_after]:
     Source: 'engines/tcp/src/host/mod.rs' -/
-def host.Tcp.after
+def host.Tcp.read_after
   {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
   {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
   fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
@@ -85,7 +86,7 @@ def host.Tcp.after
   core.convert.AsRef X (Slice (host.index.Bucket H)))
   (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
   (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
-  (id : H) :
+  (id : H) (look : host.Look) :
   Result (host.Tcp P R X H C B F Clause3_Settings)
   := do
   let (o, get_mut_back) ←
@@ -99,8 +100,14 @@ def host.Tcp.after
     let o1 ← ConnectionInst.fictionet_coreWakeInst.wake row.engine
     let wake ← host.deadline o1
     let timed ← host.keeps row.timer wake
-    let (owed, row1) ←
-      host.owes ConnectionInst { row with deadline := wake } state
+    let (row1, owed) ←
+      match look with
+      | host.Look.Owed =>
+        do
+        let (owed1, row2) ←
+          host.owes ConnectionInst { row with deadline := wake } state
+        ok (row2, owed1)
+      | host.Look.Queued => ok ({ row with deadline := wake }, row.telling)
     let sends ←
       ConnectionInst.fictionet_coreHoldsSelfDownToIpInst.holds row1.engine
     let b ←
@@ -185,5 +192,28 @@ def host.Tcp.after
             host.timers.Wheel.arm coremarkerCopyInst
               fictionet_corepoolPoolRRowHInst self1.timers self1.rows id wake
           ok { self1 with rows := t2, timers := w }
+
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::after]:
+    Source: 'engines/tcp/src/host/mod.rs' -/
+def host.Tcp.after
+  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
+  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
+  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
+  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
+  core.convert.AsRef X (Slice (host.index.Bucket H)))
+  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
+  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
+  (id : H) :
+  Result (host.Tcp P R X H C B F Clause3_Settings)
+  := do
+  host.Tcp.read_after fictionet_coreendpointsIpInst
+    fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    corecloneCloneInst coreconvertAsRefXSliceBucketInst
+    coreconvertAsMutXSliceBucketInst self id host.Look.Owed
 
 end fictionet_engine_tcp

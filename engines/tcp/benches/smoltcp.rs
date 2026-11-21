@@ -50,7 +50,7 @@ use fictionet_engine_tcp::host::{
     World as HostWorld,
 };
 use fictionet_engine_tcp::{
-    Arrival, Config, FromIp, Options, Payload, RecvMore, Report, Route, SackBlock, Segment,
+    Arrival, Config, FromIp, Mptcp, Options, Payload, RecvMore, Report, Route, SackBlock, Segment,
     SegmentIn, Services, State, TcpConnection, ToIp, ToUser, UserCall, flags, piece_of,
 };
 use fictionet_interface_streams::{Call as StreamCall, Command as Many, Event as Told, Notice};
@@ -1269,6 +1269,7 @@ impl Source<IpInput<Buf>> for Decoding<'_> {
                     return_route: None,
                 },
                 ip_options: Payload::empty(),
+                mptcp: Mptcp::empty(),
             },
         }))
     }

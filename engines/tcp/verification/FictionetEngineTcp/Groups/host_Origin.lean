@@ -9,9 +9,10 @@ public import FictionetEngineTcp.Groups.host_rows_Told
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.types_Report
-public import FictionetEngineTcp.Groups.host_upper_Info
 public import FictionetEngineTcp.Groups.host_upper_Status
+public import FictionetEngineTcp.Groups.types_Mptcp_is_empty
 public import FictionetEngineTcp.Groups.host_upper_Fact
+public import FictionetEngineTcp.Groups.types_Mptcp_empty
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,6 +39,7 @@ namespace fictionet_engine_tcp
 inductive host.Origin where
 | Host : host.Origin
 | Connection : host.Origin
+| Nothing : host.Origin
 
 /-- [fictionet_engine_tcp::host::{impl core::clone::Clone for fictionet_engine_tcp::host::Origin}::clone]:
     Source: 'engines/tcp/src/host/mod.rs'
@@ -88,122 +90,153 @@ def host.event_of
         { row with told := host.rows.Told.Open, room_told := i }, some
         (fictionet_interface_streams.Event.Opened slot peer))
     | host.rows.Key.Listen _ =>
-      let ready ← ConnectionInst.ready_octets row.engine
-      if ready > row.ready_told
+      let b1 ← types.Mptcp.is_empty row.mptcp_up
+      if (¬ b1) && (¬ false)
       then
+        let m ← types.Mptcp.empty
         ok (host.Origin.Host,
-          {
-            row
-              with
-              told := host.rows.Told.Open, ready_told := ready, room_told := i
+          { row with told := host.rows.Told.Open, room_told := i, mptcp_up := m
           }, some (fictionet_interface_streams.Event.Stream slot
-          (fictionet_interface_streams.Notice.Readable ready)))
+          (fictionet_interface_streams.Notice.Report (host.upper.Fact.Mptcp
+          row.mptcp_up))))
       else
-        if i > i
+        let ready ← ConnectionInst.ready_octets row.engine
+        if ready > row.ready_told
         then
-          let room ← lift (UScalar.cast .Usize i)
           ok (host.Origin.Host,
-            { row with told := host.rows.Told.Open, room_told := i }, some
-            (fictionet_interface_streams.Event.Writable slot room))
+            {
+              row
+                with
+                told := host.rows.Told.Open,
+                ready_told := ready,
+                room_told := i
+            }, some (fictionet_interface_streams.Event.Stream slot
+            (fictionet_interface_streams.Notice.Readable ready)))
         else
-          let (o, t) ←
-            ConnectionInst.fictionet_coreSourceSelfUpToUserInst.next row.engine
-          match o with
-          | none =>
+          if i > i
+          then
+            let room ← lift (UScalar.cast .Usize i)
             ok (host.Origin.Host,
-              {
-                row
-                  with
-                  engine := t, told := host.rows.Told.Open, room_told := i
-              }, out)
-          | some u =>
-            match u with
-            | types.ToUser.Report report =>
-              ok (host.Origin.Connection,
+              { row with told := host.rows.Told.Open, room_told := i }, some
+              (fictionet_interface_streams.Event.Writable slot room))
+          else
+            let (o, t) ←
+              ConnectionInst.fictionet_coreSourceSelfUpToUserInst.next
+                row.engine
+            match o with
+            | none =>
+              ok (host.Origin.Nothing,
                 {
                   row
                     with
                     engine := t, told := host.rows.Told.Open, room_told := i
-                }, some (fictionet_interface_streams.Event.Stream slot
-                (fictionet_interface_streams.Notice.Report
-                (host.upper.Fact.Report report))))
-            | types.ToUser.Refused error =>
-              ok (host.Origin.Connection,
-                {
-                  row
-                    with
-                    engine := t, told := host.rows.Told.Open, room_told := i
-                }, some (fictionet_interface_streams.Event.Stream slot
-                (fictionet_interface_streams.Notice.Refused error)))
-            | types.ToUser.Released receive send =>
-              ok (host.Origin.Connection,
-                {
-                  row
-                    with
-                    engine := t, told := host.rows.Told.Closed, room_told := i
-                }, some (fictionet_interface_streams.Event.Closed slot receive
-                send))
+                }, out)
+            | some u =>
+              match u with
+              | types.ToUser.Report report =>
+                ok (host.Origin.Connection,
+                  {
+                    row
+                      with
+                      engine := t, told := host.rows.Told.Open, room_told := i
+                  }, some (fictionet_interface_streams.Event.Stream slot
+                  (fictionet_interface_streams.Notice.Report
+                  (host.upper.Fact.Report report))))
+              | types.ToUser.Refused error =>
+                ok (host.Origin.Connection,
+                  {
+                    row
+                      with
+                      engine := t, told := host.rows.Told.Open, room_told := i
+                  }, some (fictionet_interface_streams.Event.Stream slot
+                  (fictionet_interface_streams.Notice.Refused error)))
+              | types.ToUser.Released receive send =>
+                ok (host.Origin.Connection,
+                  {
+                    row
+                      with
+                      engine := t,
+                      told := host.rows.Told.Closed,
+                      room_told := i
+                  }, some (fictionet_interface_streams.Event.Closed slot
+                  receive send))
   else
-    let b1 ←
+    let b1 ← types.Mptcp.is_empty row.mptcp_up
+    let (told, b2) ←
       match row.told with
-      | host.rows.Told.Waiting => ok false
-      | host.rows.Told.Due => ok false
-      | host.rows.Told.Open => ok true
-      | host.rows.Told.Closed => ok false
-    if b1
+      | host.rows.Told.Waiting => ok (host.rows.Told.Waiting, false)
+      | host.rows.Told.Due => ok (host.rows.Told.Due, false)
+      | host.rows.Told.Open => ok (host.rows.Told.Open, false)
+      | host.rows.Told.Closed => ok (host.rows.Told.Closed, true)
+    if (¬ b1) && (¬ b2)
     then
-      let ready ← ConnectionInst.ready_octets row.engine
-      if ready > row.ready_told
-      then
-        ok (host.Origin.Host, { row with ready_told := ready }, some
-          (fictionet_interface_streams.Event.Stream slot
-          (fictionet_interface_streams.Notice.Readable ready)))
-      else
-        let room ← ConnectionInst.send_room row.engine
-        if room > row.room_told
-        then
-          let room1 ← lift (UScalar.cast .Usize room)
-          ok (host.Origin.Host, { row with room_told := room }, some
-            (fictionet_interface_streams.Event.Writable slot room1))
-        else
-          let (o, t) ←
-            ConnectionInst.fictionet_coreSourceSelfUpToUserInst.next row.engine
-          match o with
-          | none => ok (host.Origin.Host, { row with engine := t }, out)
-          | some u =>
-            match u with
-            | types.ToUser.Report report =>
-              ok (host.Origin.Connection, { row with engine := t }, some
-                (fictionet_interface_streams.Event.Stream slot
-                (fictionet_interface_streams.Notice.Report
-                (host.upper.Fact.Report report))))
-            | types.ToUser.Refused error =>
-              ok (host.Origin.Connection, { row with engine := t }, some
-                (fictionet_interface_streams.Event.Stream slot
-                (fictionet_interface_streams.Notice.Refused error)))
-            | types.ToUser.Released receive send =>
-              ok (host.Origin.Connection,
-                { row with engine := t, told := host.rows.Told.Closed }, some
-                (fictionet_interface_streams.Event.Closed slot receive send))
+      let m ← types.Mptcp.empty
+      ok (host.Origin.Host, { row with mptcp_up := m }, some
+        (fictionet_interface_streams.Event.Stream slot
+        (fictionet_interface_streams.Notice.Report (host.upper.Fact.Mptcp
+        row.mptcp_up))))
     else
-      let (o, t) ←
-        ConnectionInst.fictionet_coreSourceSelfUpToUserInst.next row.engine
-      match o with
-      | none => ok (host.Origin.Host, { row with engine := t }, out)
-      | some u =>
-        match u with
-        | types.ToUser.Report report =>
-          ok (host.Origin.Connection, { row with engine := t }, some
+      let b3 ←
+        match told with
+        | host.rows.Told.Waiting => ok false
+        | host.rows.Told.Due => ok false
+        | host.rows.Told.Open => ok true
+        | host.rows.Told.Closed => ok false
+      if b3
+      then
+        let ready ← ConnectionInst.ready_octets row.engine
+        if ready > row.ready_told
+        then
+          ok (host.Origin.Host, { row with ready_told := ready }, some
             (fictionet_interface_streams.Event.Stream slot
-            (fictionet_interface_streams.Notice.Report (host.upper.Fact.Report
-            report))))
-        | types.ToUser.Refused error =>
-          ok (host.Origin.Connection, { row with engine := t }, some
-            (fictionet_interface_streams.Event.Stream slot
-            (fictionet_interface_streams.Notice.Refused error)))
-        | types.ToUser.Released receive send =>
-          ok (host.Origin.Connection,
-            { row with engine := t, told := host.rows.Told.Closed }, some
-            (fictionet_interface_streams.Event.Closed slot receive send))
+            (fictionet_interface_streams.Notice.Readable ready)))
+        else
+          let room ← ConnectionInst.send_room row.engine
+          if room > row.room_told
+          then
+            let room1 ← lift (UScalar.cast .Usize room)
+            ok (host.Origin.Host, { row with room_told := room }, some
+              (fictionet_interface_streams.Event.Writable slot room1))
+          else
+            let (o, t) ←
+              ConnectionInst.fictionet_coreSourceSelfUpToUserInst.next
+                row.engine
+            match o with
+            | none => ok (host.Origin.Nothing, { row with engine := t }, out)
+            | some u =>
+              match u with
+              | types.ToUser.Report report =>
+                ok (host.Origin.Connection, { row with engine := t }, some
+                  (fictionet_interface_streams.Event.Stream slot
+                  (fictionet_interface_streams.Notice.Report
+                  (host.upper.Fact.Report report))))
+              | types.ToUser.Refused error =>
+                ok (host.Origin.Connection, { row with engine := t }, some
+                  (fictionet_interface_streams.Event.Stream slot
+                  (fictionet_interface_streams.Notice.Refused error)))
+              | types.ToUser.Released receive send =>
+                ok (host.Origin.Connection,
+                  { row with engine := t, told := host.rows.Told.Closed }, some
+                  (fictionet_interface_streams.Event.Closed slot receive send))
+      else
+        let (o, t) ←
+          ConnectionInst.fictionet_coreSourceSelfUpToUserInst.next row.engine
+        match o with
+        | none => ok (host.Origin.Nothing, { row with engine := t }, out)
+        | some u =>
+          match u with
+          | types.ToUser.Report report =>
+            ok (host.Origin.Connection, { row with engine := t }, some
+              (fictionet_interface_streams.Event.Stream slot
+              (fictionet_interface_streams.Notice.Report
+              (host.upper.Fact.Report report))))
+          | types.ToUser.Refused error =>
+            ok (host.Origin.Connection, { row with engine := t }, some
+              (fictionet_interface_streams.Event.Stream slot
+              (fictionet_interface_streams.Notice.Refused error)))
+          | types.ToUser.Released receive send =>
+            ok (host.Origin.Connection,
+              { row with engine := t, told := host.rows.Told.Closed }, some
+              (fictionet_interface_streams.Event.Closed slot receive send))
 
 end fictionet_engine_tcp

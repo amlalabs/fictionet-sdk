@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_Report
-public import FictionetEngineTcp.Groups.types_IcmpError_Insts_CoreCmpPartialEqIcmpError_eq
+public import FictionetEngineTcp.Groups.types_Report_Insts_CoreCmpPartialEqReport_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
