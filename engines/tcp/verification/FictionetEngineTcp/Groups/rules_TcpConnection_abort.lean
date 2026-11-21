@@ -19,6 +19,7 @@ public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
 public import FictionetEngineTcp.Groups.rules_TcpConnection_fail
 public import FictionetEngineTcp.Groups.types_Payload_normalize_bounds
+public import FictionetEngineTcp.Groups.TcpConnection_time_wait_event
 public import FictionetEngineTcp.Groups.rules_TcpConnection_reject
 public import FictionetEngineTcp.Groups.send_copy_in
 public import FictionetEngineTcp.Groups.rules_TcpConnection_recover
@@ -501,20 +502,25 @@ def TcpConnection.command_event
   (command : types.Command B R) :
   Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
+  let self1 ←
+    TcpConnection.time_wait_event coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
   let before ←
     rules.TcpConnection.before coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-  let (refresh, self1) ←
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+  let (refresh, self2) ←
     rules.TcpConnection.command_core coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self command
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 command
   rules.TcpConnection.finalize coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
     coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 before
+    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2 before
     refresh
 
 end fictionet_engine_tcp

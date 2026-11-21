@@ -208,6 +208,7 @@ public import FictionetEngineTcp.Groups.send_SentRing_push_front
 public import FictionetEngineTcp.Groups.send_Sent_after
 public import FictionetEngineTcp.Groups.rules_TcpConnection_due
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
+public import FictionetEngineTcp.Groups.rules_TcpConnection_time_wait_over
 public import FictionetEngineTcp.Groups.rules_TcpConnection_fail
 public import FictionetEngineTcp.Groups.rules_TcpConnection_zero_window_probe
 public import FictionetEngineTcp.Groups.types_Payload_normalize_bounds
@@ -266,6 +267,7 @@ public import FictionetEngineTcp.Groups.rules_TcpConnection_mtu_valid
 public import FictionetEngineTcp.Groups.rules_TcpConnection_probe_path_loop
 public import FictionetEngineTcp.Groups.rules_TcpConnection_receive_icmp
 public import FictionetEngineTcp.Groups.receive_Window_impl_start
+public import FictionetEngineTcp.Groups.TcpConnection_time_wait_event
 public import FictionetEngineTcp.Groups.TcpConnection_output_room
 public import FictionetEngineTcp.Groups.rules_TcpConnection_reject
 public import FictionetEngineTcp.Groups.send_copy_in
