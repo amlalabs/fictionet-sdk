@@ -113,6 +113,19 @@ theorem encode_refuted
   have := congrArg List.length he
   simp [CRLF] at this
 
+/-- `chunk_size_line_last` with a writer that writes nothing and says it
+wrote nothing: the empty octets would be a last-chunk line and CRLF. -/
+theorem last_refuted
+    (claim : ∀ (out : Slice U8) (len : Usize) (out' : Slice U8),
+      (fun (out : Slice U8) (_ : U64) =>
+        (ok (some 0#usize, out) : Result (Option Usize × Slice U8))) out 0#u64 =
+          ok (some len, out') →
+      ∃ line, (out'.val.take len.val).map (fun b : U8 => UInt8.ofNat b.val) = line ++ CRLF ∧
+        LastChunkLine (lit []) line []) : False := by
+  obtain ⟨line, he, -⟩ := claim room 0#usize room rfl
+  have := congrArg List.length he
+  simp [CRLF] at this
+
 /-- `chunk_size_line_bytes_round_trip` with `next` never giving anything: what
 `chunk_size_line` wrote would give no line. -/
 theorem round_trip_refuted
