@@ -6,9 +6,6 @@ public import FictionetCore.Groups.queue_Ring
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetCore.Groups.timers_TimerTable
-public import FictionetInterfaceDatagrams.Groups.Arrival
-public import FictionetInterfaceDatagrams.Groups.Incoming
-public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetInterfaceStreams.Groups.Event
 public import FictionetProtoTcp.Groups.tcp_flags_ACK
 public import FictionetProtoTcp.Groups.tcp_flags_RST
@@ -18,6 +15,7 @@ public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Socket
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.types_IcmpError
+public import FictionetEngineTcp.Groups.rules_Header
 public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.control_ACK_DUE
 public import FictionetEngineTcp.Groups.control_Congestion
@@ -133,10 +131,7 @@ def rules.TcpConnection.hold_acks_loop
   (sb : send.SendBuffer Clause0_Buffer)
   (w : receive.Window Clause0_Buffer Clause0_Bitmap)
   (s1 : send.Scoreboard Clause0_Bitmap)
-  (r : fictionet_core.queue.Ring (fictionet_interface_datagrams.Request
-  (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-  (fictionet_interface_datagrams.Arrival (types.Segment Clause0_Packet)
-  types.Route)) (types.Segment Clause0_Packet)) Clause0_Ip)
+  (r : fictionet_core.queue.Ring (send.Owed Clause0_Packet) Clause0_Ip)
   (r1 : fictionet_core.queue.Ring (fictionet_interface_streams.Event Unit
   types.SocketPair Clause0_Buffer types.Status types.Report types.CallError)
   Clause0_User) (a1 : Array (Option (rules.Effect Clause0_Packet)) 25#usize)

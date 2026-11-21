@@ -11,6 +11,8 @@ public import FictionetEngineTcp.Groups.types_Socket
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.send_Text
+public import FictionetEngineTcp.Groups.rules_Header
 public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.codec_network_of
 public import FictionetEngineTcp.Groups.types_MAX_SACK
@@ -126,7 +128,6 @@ public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.host_Reaches
 public import FictionetEngineTcp.Groups.host_Look
-public import FictionetEngineTcp.Groups.host_Hand
 public import FictionetEngineTcp.Groups.host_DropReason
 public import FictionetEngineTcp.Groups.host_HostConfig
 public import FictionetEngineTcp.Groups.host_Arenas
@@ -136,9 +137,6 @@ public import FictionetEngineTcp.Groups.host_rows_All
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_QUIET
 public import FictionetEngineTcp.Groups.host_KEY_OCTETS
-public import FictionetEngineTcp.Groups.TcpConnection_ip_front_mut
-public import FictionetEngineTcp.Groups.host_carrying
-public import FictionetEngineTcp.Groups.TcpConnection_ip_front
 public import FictionetEngineTcp.Groups.host_spend
 public import FictionetEngineTcp.Groups.TcpConnection_snd_una
 public import FictionetEngineTcp.Groups.TcpConnection_send_room
@@ -237,8 +235,9 @@ public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_TcpConnection_queue_advice
 public import FictionetEngineTcp.Groups.types_Payload_is_empty
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.rules_Header
+public import FictionetEngineTcp.Groups.rules_text_of
 public import FictionetEngineTcp.Groups.receive_Window_impl_held
+public import FictionetEngineTcp.Groups.types_options_octets
 public import FictionetEngineTcp.Groups.send_SentRing_slot
 public import FictionetEngineTcp.Groups.send_Sent_EMPTY
 public import FictionetEngineTcp.Groups.rules_receiver_limit
@@ -267,8 +266,6 @@ public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
 public import FictionetEngineTcp.Groups.send_SendBuffer_detach
 public import FictionetEngineTcp.Groups.send_ring_index
 public import FictionetEngineTcp.Groups.send_copy_out
-public import FictionetEngineTcp.Groups.rules_names_send_buffer
-public import FictionetEngineTcp.Groups.rules_TcpConnection_own_sent_loop0
 public import FictionetEngineTcp.Groups.receive_Window_detach
 public import FictionetEngineTcp.Groups.TcpConnection_has_buffers
 public import FictionetEngineTcp.Groups.send_SentRing_clear
@@ -391,13 +388,11 @@ public import FictionetEngineTcp.Groups.host_timers_Wheel_take_head
 public import FictionetEngineTcp.Groups.host_timers_Wheel_cascade_loop
 public import FictionetEngineTcp.Groups.host_timers_above
 public import FictionetEngineTcp.Groups.host_timers_LEVELS
+public import FictionetEngineTcp.Groups.sent_segment
 public import FictionetEngineTcp.Groups.TcpConnection_unpin
 public import FictionetEngineTcp.Groups.host_Tcp_hand_report
 public import FictionetEngineTcp.Groups.host_rows_Fifo_is_empty
 public import FictionetEngineTcp.Groups.host_rows_Fifo_pop
-public import FictionetEngineTcp.Groups.host_rows_Fifo_impl_head
-public import FictionetEngineTcp.Groups.host_Tcp_front_row_loop
-public import FictionetEngineTcp.Groups.host_Tcp_tell_loop
 public import FictionetEngineTcp.Groups.rules_Raw_segment
 public import FictionetEngineTcp.Groups.TcpConnection_storage
 public import FictionetEngineTcp.Groups.host_Tcp_hold_fact
@@ -430,9 +425,6 @@ public import FictionetEngineTcp.Groups.host_Tcp_Insts_Fictionet_coreSMUpIncomin
 public import FictionetEngineTcp.Groups.host_Tcp_Insts_Fictionet_coreSMCommandClause1_HandleEndpointClause1_Clause0_BufferClause1_Clause0_PacketSendParams_step
 public import FictionetEngineTcp.Groups.host_Tcp_Insts_Fictionet_coreSMQueryAddress_step
 public import FictionetEngineTcp.Groups.host_Tcp_Insts_Fictionet_coreSourceReplyAddress_next
-public import FictionetEngineTcp.Groups.send_SendBuffer_read
-public import FictionetEngineTcp.Groups.host_Tcp_Insts_Fictionet_coreSourceRequestIncomingAddressArrivalSegmentRouteSegment_discard
-public import FictionetEngineTcp.Groups.host_Tcp_Insts_Fictionet_coreSourceRequestIncomingAddressArrivalSegmentRouteSegment_front
 public import FictionetEngineTcp.Groups.host_Tcp_Insts_Fictionet_coreSourceRequestIncomingAddressArrivalSegmentRouteSegment_next
 public import FictionetEngineTcp.Groups.host_Tcp_Insts_Fictionet_coreSourceEventClause1_HandleSocketPairClause1_Clause0_BufferStatusFactCallError_next
 public import FictionetEngineTcp.Groups.host_Tcp_Insts_Fictionet_coreWake_wake
@@ -450,6 +442,7 @@ public import FictionetEngineTcp.Groups.host_rows_Cover_Insts_CoreCmpPartialEqCo
 public import FictionetEngineTcp.Groups.host_rows_Cover_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetEngineTcp.Groups.host_rows_Line_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.host_rows_Fifo_Insts_CoreCloneClone_clone
+public import FictionetEngineTcp.Groups.host_rows_Fifo_impl_head
 public import FictionetEngineTcp.Groups.host_rows_All_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.host_rows_All_Insts_CoreDefaultDefault_default
 public import FictionetEngineTcp.Groups.host_timers_LISTS

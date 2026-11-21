@@ -20,14 +20,13 @@
 //! both checksums, and reads and checks them on arrival. smoltcp's device
 //! has checksums on and MTU 1500.
 //!
-//! `wire_in_place`: as `wire`, with Fictionet's packets written from each
-//! request where it lies in its connection's queue (`Source::front` and
-//! `octets`, then `discard`), as smoltcp's are written from its socket
-//! buffers. `wire` pulls each request out by value first.
+//! Fictionet's requests for IP are built when they are pulled, each
+//! segment's text written into its own packet then.
 //!
 //! In every row each side's packets come from the world's pool, as do
 //! Fictionet's buffers.
 
+use fictionet_engine_tcp::send::Owed;
 use std::collections::VecDeque;
 use std::fmt;
 use std::hint::black_box;
@@ -37,9 +36,9 @@ use fictionet_bench_support::{Bench, Pooled};
 use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::{Emit, Parse};
+use fictionet_core::Address;
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::endpoints::One;
-use fictionet_core::Address;
 use fictionet_core::pool::{FreeList, Id, Pool, Slot};
 use fictionet_core::{Matches, Piece, SM, Source, Stream, Table, Time};
 use fictionet_engine_tcp::host::{self, Arenas, Bucket, HostConfig, Index, Ip, Key, Row, Tcp};
@@ -256,7 +255,7 @@ impl Memory for Mem {
     type Buffer = Bytes;
     type Bitmap = Words;
     type Sent = [fictionet_engine_tcp::send::Sent; 16];
-    type Ip = [Option<IpRequest<Mem>>; 48];
+    type Ip = [Option<Owed<Self::Packet>>; 48];
     type User = [Option<fictionet_engine_tcp::Event<Mem>>; 32];
     type Deferred = [Option<fictionet_engine_tcp::rules::Raw<Buf>>; 48];
 }
@@ -316,16 +315,6 @@ impl Wire for Decoded {
     fn arrive(item: IpUp<Mem>) -> IpUp<Mem> {
         item
     }
-    /// Each request read where it lies in its connection's queue
-    /// (`Source::front` and `octets`, then `discard`), not pulled out by
-    /// value.
-    fn drain(host: &mut Host, wire: &mut VecDeque<IpUp<Mem>>) {
-        while let Some(s) = Source::<IpRequest<Mem>>::front(&*host) {
-            let text = Source::<IpRequest<Mem>>::octets(&*host);
-            wire.extend(wire_in_place(s, text));
-            Source::<IpRequest<Mem>>::discard(host);
-        }
-    }
 }
 
 /// A segment as IP hands it up, from `source` to `destination`.
@@ -347,22 +336,6 @@ fn arrived(source: Address, destination: Address, segment: Segment<Buf>) -> IpUp
     })
 }
 
-/// What the other host is given for a request read in place, its text
-/// `text`: its segment, decoded.
-fn wire_in_place(sent: &IpRequest<Mem>, text: (&[u8], &[u8])) -> Option<IpUp<Mem>> {
-    let datagrams::Request::Send(send) = sent else {
-        return None;
-    };
-    // What crosses owns the text read in place.
-    let mut segment = send.payload.clone();
-    if !segment.payload.is_empty() {
-        let mut bytes = text.0.to_vec();
-        bytes.extend_from_slice(text.1);
-        segment.payload = Payload::one(Piece::new(Buf(Pooled::copy_of(&bytes))));
-    }
-    Some(arrived(send.source, send.destination, segment))
-}
-
 /// Segments written as IPv4 packets and read back, checksums included.
 struct Encoded;
 
@@ -374,29 +347,6 @@ impl Wire for Encoded {
     }
     fn arrive(packet: Packet) -> IpUp<Mem> {
         decode(packet)
-    }
-}
-
-/// As `Encoded`, with each packet written from the request where it lies
-/// in its connection's queue (`Source::front` and `octets`, then
-/// `discard`), as a reader that only writes the packet takes it.
-struct EncodedInPlace;
-
-impl Wire for EncodedInPlace {
-    const NAME: &'static str = "fictionet wire in place";
-    type Item = Packet;
-    fn send(sent: IpRequest<Mem>) -> Option<Packet> {
-        encode(sent)
-    }
-    fn arrive(packet: Packet) -> IpUp<Mem> {
-        decode(packet)
-    }
-    fn drain(host: &mut Host, wire: &mut VecDeque<Packet>) {
-        while let Some(s) = Source::<IpRequest<Mem>>::front(&*host) {
-            let text = Source::<IpRequest<Mem>>::octets(&*host);
-            wire.extend(encode_in_place(s, text));
-            Source::<IpRequest<Mem>>::discard(host);
-        }
     }
 }
 
@@ -640,21 +590,6 @@ fn encode(sent: IpRequest<Mem>) -> Option<Packet> {
         send.destination,
         out,
         (out.payload.bytes(), &[]),
-    ))
-}
-
-/// As `encode`, from the request where it lies, its text `text`: nothing
-/// is moved.
-#[inline(never)]
-fn encode_in_place(sent: &IpRequest<Mem>, text: (&[u8], &[u8])) -> Option<Packet> {
-    let datagrams::Request::Send(send) = sent else {
-        return None;
-    };
-    Some(write_packet(
-        send.source,
-        send.destination,
-        &send.payload,
-        text,
     ))
 }
 
@@ -1062,21 +997,6 @@ fn wire_ours_64(bencher: Bencher<'_, '_>) {
 #[divan::bench]
 fn wire_ours_512(bencher: Bencher<'_, '_>) {
     ours::<512, 1024, Encoded>(bencher);
-}
-
-#[divan::bench]
-fn wire_in_place_1(bencher: Bencher<'_, '_>) {
-    ours::<1, 2, EncodedInPlace>(bencher);
-}
-
-#[divan::bench]
-fn wire_in_place_64(bencher: Bencher<'_, '_>) {
-    ours::<64, 128, EncodedInPlace>(bencher);
-}
-
-#[divan::bench]
-fn wire_in_place_512(bencher: Bencher<'_, '_>) {
-    ours::<512, 1024, EncodedInPlace>(bencher);
 }
 
 #[divan::bench(args = [1, 64, 512])]
