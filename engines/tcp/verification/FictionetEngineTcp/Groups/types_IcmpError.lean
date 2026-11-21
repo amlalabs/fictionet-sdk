@@ -26,17 +26,4 @@ structure types.IcmpError where
   kind : Std.U8
   code : Std.U8
 
-/-- [fictionet_engine_tcp::types::Report]
-    Source: 'engines/tcp/src/types.rs'
-    Visibility: public -/
-@[discriminant isize]
-inductive types.Report where
-| ClosedNormally : types.Report
-| Aborted : types.Report
-| Closing : types.Report
-| Icmp : types.IcmpError → types.Report
-| ExcessiveRetransmission : types.Report
-| Urgent : Std.U64 → types.Report
-| ConnectionClosing : types.Report
-
 end fictionet_engine_tcp

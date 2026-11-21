@@ -1,5 +1,6 @@
 use fictionet_proto_json::{Document, Error as JsonError, Kind as JsonKind, Limits, Node, base64};
 
+use crate::json::ParseObject;
 use crate::{Base64Url, Error, JsonObject, Kind, Span, Value};
 
 /// The shared JSON crate's canonical unpadded base64url codec.
@@ -90,6 +91,17 @@ pub fn object<const VALUES: usize>(
     match root.kind() {
         JsonKind::Object => snapshot(parsed, root),
         _ => Err(Error::Json),
+    }
+}
+
+/// The indexed JSON parser with room for `VALUES` values.
+pub struct IndexedParser<const VALUES: usize>;
+
+impl<const VALUES: usize> ParseObject for IndexedParser<VALUES> {
+    type Object = IndexedObject<VALUES>;
+
+    fn object(input: &[u8], limits: Limits) -> Result<IndexedObject<VALUES>, Error> {
+        object::<VALUES>(input, limits)
     }
 }
 
