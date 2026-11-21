@@ -2,11 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Packet
-public import FictionetInterfaceStreams.Groups.Event
-public import FictionetEngineTcp.Groups.types_Socket
-public import FictionetEngineTcp.Groups.types_Status
-public import FictionetEngineTcp.Groups.types_CallError
-public import FictionetEngineTcp.Groups.types_IcmpError
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,7 +41,7 @@ structure send.Sent where
     Visibility: public -/
 structure memory.Memory (Self : Type _) (Self_Packet : Type _) (Self_Packets :
   Type _) (Self_Buffer : Type _) (Self_Bitmap : Type _) (Self_Sent : Type _)
-  (Self_User : Type _) where
+  where
   fictionet_corepoolPacketInst : fictionet_core.pool.Packet Self_Packet
   fictionet_corepoolPacketsInst : fictionet_core.pool.Packets Self_Packets
     Self_Packet
@@ -62,13 +57,5 @@ structure memory.Memory (Self : Type _) (Self_Packet : Type _) (Self_Packets :
     send.Sent)
   coreconvertAsMutSelf_SentSliceSentInst : core.convert.AsMut Self_Sent (Slice
     send.Sent)
-  coreconvertAsRefSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
-    : core.convert.AsRef Self_User (Slice (Option
-    (fictionet_interface_streams.Event Unit types.SocketPair Self_Buffer
-    types.Status types.Report types.CallError)))
-  coreconvertAsMutSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
-    : core.convert.AsMut Self_User (Slice (Option
-    (fictionet_interface_streams.Event Unit types.SocketPair Self_Buffer
-    types.Status types.Report types.CallError)))
 
 end fictionet_engine_tcp

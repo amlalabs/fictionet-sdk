@@ -28,14 +28,11 @@
 //! 5961), built from `engines/tcp/verification/TcpEngineSpec.lean`.
 //!
 //! Each input is one `TcpSpec.EngineStep`: the spec's `step` at the
-//! connection's clock. A machine step reads whether it has room for input,
-//! runs at the later of its time and the clock, polling each due timer once
-//! while the engine's own work has room, then takes inputs while every
-//! result they can cause has room, then serves the engine's own events:
-//! sending (`dispatch`) and delivering (`deliver`). Work left for lack of
-//! room is owed, and the wake says so once room returns. The clock is the
-//! time of the last event the RFC log records: a step that records none
-//! leaves it where it was.
+//! connection's clock. A machine step runs at the later of its time and the
+//! clock, polling each due timer once, then takes inputs while it has room
+//! for them, then serves the engine's own events: sending (`dispatch`) and
+//! delivering (`deliver`). The clock is the time of the last event the RFC
+//! log records: a step that records none leaves it where it was.
 //!
 //! An event only changes the connection's state. What it sends is recorded
 //! as owed to IP (`send::Owes`): the retransmission queue's entries it
@@ -43,7 +40,9 @@
 //! acknowledgment owed in reply, a reset to answer, a keep-alive, negative
 //! advice. When IP pulls, the connection builds one segment from that state
 //! at that moment (`pull`): several arrivals before a pull are answered by
-//! one ACK. The segment's text is copied once, from the send buffer into a
+//! one ACK. What it tells the application is recorded the same way
+//! (`tells::Tells`): the answer to a call, its reports and its buffers
+//! back, each event built when the application pulls it. The segment's text is copied once, from the send buffer into a
 //! packet of the network's pool with room in front for the headers, and its
 //! header written just before it.
 //!
@@ -62,12 +61,13 @@ pub mod memory;
 pub mod receive;
 pub mod rules;
 pub mod send;
+pub mod tells;
 pub mod types;
 pub mod wire;
 
 use fictionet_codec::parse::Span;
 use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
-use fictionet_core::{Down, Holds, Ring, Room, SM, Source, Time, TimerTable, Up, Wake};
+use fictionet_core::{Down, Holds, Room, SM, Source, Time, TimerTable, Up, Wake};
 use fictionet_interface_datagrams as datagrams;
 pub use fictionet_interface_datagrams::{IcmpMessage, Leading, PathNotice, Reply, Upward};
 use fictionet_interface_streams as streams;
@@ -78,6 +78,7 @@ pub use memory::{Fixed, Memory, Parts};
 use receive::Window;
 use rules::{Marks, Raw};
 use send::{Owes, Scoreboard, SendBuffer, SentRing};
+use tells::Tells;
 pub use types::{
     CallError, Changes, Dscp, Endpoint, IcmpError, KeepAlive, MAX_ROUTE, MAX_SACK, MPTCP, Mptcp,
     OpenOptions, Options, Outgoing, Payload, Report, Route, RouteKind, SackBlock, Segment,
@@ -146,23 +147,8 @@ pub type Notice = streams::Notice<Report, CallError>;
 /// TCP's protocol number (RFC 9293 section 3.1; RFC 790).
 pub const PROTOCOL: u8 = 6;
 
-/// The most notices to the application one input or timer can cause, the
-/// buffers given back included.
-pub const USER_RESERVE: usize = 9;
-/// The most notices one of the engine's own events (a poll, a send or a
-/// delivery) can cause, the buffers given back included.
-pub const USER_WORK: usize = 5;
 /// The most timer polls one step runs before it takes input.
 pub const POLLS: usize = 4;
-/// The notices of a spent connection's abort: the report of the reset and
-/// the buffers given back.
-pub const SPENT_USER: usize = 2;
-/// Places an input is admitted with toward the application: room for a
-/// step's polls, then for the input's own result, and for one abort of a
-/// spent connection (`TcpSpec.Engine.Room`). A step aborts at most once: an
-/// abort leaves a fresh closed TCB, whose words no later event of the step
-/// brings near a limit.
-pub const USER_ROOM: usize = USER_RESERVE + POLLS * USER_WORK + SPENT_USER;
 
 /// Whether the segment under way is kept once the event is done with it
 /// (`TcpConnection::holding`).
@@ -301,7 +287,9 @@ pub struct TcpConnection<M: Memory> {
     owes: Owes,
     /// What the event under way did that its end reads (`finalize`).
     marks: Marks,
-    user: Ring<Event<M>, M::User>,
+    /// What the connection owes the application, built when it pulls it
+    /// (`tells::Tells`).
+    tells: Tells<M::Buffer>,
     retained_syn: Option<Segment<M::Packet>>,
     /// The segment under way is a SYN the connection keeps
     /// (`retainedSyn`): it moves into `retained_syn` once the event is
@@ -314,9 +302,6 @@ pub struct TcpConnection<M: Memory> {
     /// packet from.
     packets: M::Packets,
     choice: Choice,
-    /// The last settle stopped for room with work left: a send or a
-    /// delivery is waiting for the notices to be pulled.
-    owed: bool,
     /// The last settle left text that only the timestamp clock held back
     /// (`tick_holds`): the clock's next tick, when it may go.
     tick_at: Option<u64>,
@@ -334,12 +319,11 @@ pub struct TcpConnection<M: Memory> {
     sizes_wait: bool,
 }
 
-/// The engine's queue sizes, as its memory gives them, and the octets the
-/// configured route's IP options take.
+/// The retransmission queue's size, as the memory gives it, and the octets
+/// the configured route's IP options take.
 struct Storage {
     option_octets: u64,
     sent: usize,
-    userq: usize,
 }
 
 /// Whether `config` is one the spec allows (`TcpSpec.ValidConfig` and
@@ -449,14 +433,10 @@ fn valid_segments(c: &Config, option_octets: u64) -> bool {
     true
 }
 
-/// The engine's queues hold the configuration (`Sized`), with room in
-/// the application's queue for the room for input. The buffers' sizes are
+/// The retransmission queue has a place (`Sized`). The buffers' sizes are
 /// checked when they are handed over.
 const fn valid_storage(s: &Storage) -> bool {
-    if s.sent == 0 {
-        return false;
-    }
-    USER_ROOM <= s.userq
+    s.sent > 0
 }
 
 /// A closed connection's TCB with `c`'s settings (`TcpSpec.initial`): one
@@ -657,7 +637,6 @@ impl<M: Memory> TcpConnection<M> {
         let storage = Storage {
             option_octets: route_octets(&None) as u64,
             sent: parts.sent.as_ref().len(),
-            userq: parts.user.as_ref().len(),
         };
         if !valid(&config, &storage) {
             return Err(parts);
@@ -680,7 +659,7 @@ impl<M: Memory> TcpConnection<M> {
             peer: Scoreboard::new(parts.board),
             owes: Owes::idle(0),
             marks: Marks::NONE,
-            user: Ring::new(parts.user),
+            tells: Tells::nothing(),
             retained_syn: None,
             holding: Hold::Nothing,
             previous_time_wait: None,
@@ -694,7 +673,6 @@ impl<M: Memory> TcpConnection<M> {
                 growth: None,
                 close_ok: false,
             },
-            owed: false,
             tick_at: None,
             logged: false,
             told: false,
@@ -713,7 +691,6 @@ impl<M: Memory> TcpConnection<M> {
             held: self.window.into_held(),
             board: self.peer.into_words(),
             sent: self.sent.into_entries(),
-            user: self.user.into_slots(),
         }
     }
 
@@ -722,7 +699,6 @@ impl<M: Memory> TcpConnection<M> {
         Storage {
             option_octets: route_octets(&None) as u64,
             sent: self.sent.capacity(),
-            userq: self.user.capacity(),
         }
     }
 
@@ -1037,10 +1013,10 @@ impl<M: Memory> TcpConnection<M> {
     /// RFC 9293 section 3.4.3: the host lost its memory of the sequence
     /// numbers it used, at `now`: the connection goes, its application is
     /// told it was aborted, and it sends no segment for one MSL. An event
-    /// like an input from IP, taken only when every result it can cause
-    /// has room (`Room<Up<IpUp>>`); whether it was taken.
+    /// like an input from IP, taken only while no reset is owed; whether it
+    /// was taken.
     pub fn lose_memory(&mut self, now: Time) -> bool {
-        if !self.room_below() {
+        if self.owes.reset.is_some() {
             return false;
         }
         let start = self.begin(now.0);
@@ -1051,23 +1027,13 @@ impl<M: Memory> TcpConnection<M> {
         true
     }
 
-    /// Notices queued for the application.
-    pub fn user_queued(&self) -> usize {
-        self.user.len()
-    }
-
-    // ---- Room (`TcpSpec.Engine.Free`, reserved for the largest result).
-    // What is owed to IP takes no place: it is built when IP pulls it. The
-    // retransmission queue is not among the queues counted: a send waits for
-    // a place in it (`TcpSpec.mayDispatch`, `finReady`), so an
-    // acknowledgment that frees places is always taken.
-
-    /// Whether `user` places are free toward the application. The count is
-    /// at most the queue's size, so the sum does not overflow.
-    #[inline(always)]
-    fn free(&self, user: usize) -> bool {
-        self.user.len() + user <= self.user.capacity()
-    }
+    // ---- Room. What is owed to IP takes no place: it is built when IP
+    // pulls it. The retransmission queue is not counted: a send waits for a
+    // place in it (`TcpSpec.mayDispatch`, `finReady`), so an acknowledgment
+    // that frees places is always taken. What is owed the application is a
+    // field for each kind of event (`tells::Tells`); an input is taken while
+    // what it can owe has its field, and the engine's own work always has
+    // its. The room is read after the step's polls.
 
     /// Whether the connection is spent (`TcpSpec.Engine.Spent`): a word of
     /// the TCB is near its limit (`Tcb::spent`), or the oldest unacknowledged
@@ -1083,29 +1049,51 @@ impl<M: Memory> TcpConnection<M> {
         self.tcb.spent() | head
     }
 
-    /// Whether the engine's own work (a poll, a send or a delivery) may run:
-    /// room for its one result and for the abort that follows it if it
-    /// spends the connection (`TcpSpec.Engine.WorkRoom`).
-    fn work_room(&self) -> bool {
-        self.free(USER_WORK + SPENT_USER)
-    }
-
-    /// Whether an input is admitted: room for a step's polls, then for the
-    /// input's own result (`TcpSpec.Engine.Room`).
-    fn output_room(&self) -> bool {
-        self.free(USER_ROOM)
-    }
-
-    /// An input from IP is admitted with room for its results, and while no
-    /// reset is owed: the reset an earlier segment owes goes before
-    /// anything a later one could owe (rfc/tcp's `SendRules`), so a
-    /// segment that comes meanwhile is not taken, a segment lost on the way.
+    /// An input from IP is taken while no reset is owed: the reset an
+    /// earlier segment owes goes before anything a later one could owe
+    /// (rfc/tcp's `SendRules`), so a segment that comes meanwhile is not
+    /// taken, a segment lost on the way. Nor, while an ICMP error's report
+    /// or a report of urgent data is owed, is an input that can owe another
+    /// (`room_for`): any input, when it is not known.
     fn room_below(&self) -> bool {
-        self.owes.reset.is_none() & self.output_room()
+        self.owes.reset.is_none() & !self.tells.below_owed()
     }
 
+    /// `room_below` for the input `input`, read as `reading`: an ICMP error
+    /// owes its report, and a segment with URG whose pointer advances may
+    /// owe a report of urgent data (RFC 9293 section 3.10.7.4, sixth check,
+    /// `urgent_advances`).
+    fn room_for(&self, input: &IpUp<M>, reading: &Reading) -> bool {
+        if self.owes.reset.is_some() {
+            return false;
+        }
+        match reading {
+            Reading::Segment(decoded) => {
+                let f = &decoded.fields;
+                if (f.flags & flags::URG == 0) | !self.tells.urgent_owed() {
+                    return true;
+                }
+                !self.urgent_advances(f.sequence, f.urgent)
+            }
+            _ => match input {
+                datagrams::Up::Upward(Upward::Error { .. }) => !self.tells.icmp_owed(),
+                _ => true,
+            },
+        }
+    }
+
+    /// A command is taken while what it can owe the application has its
+    /// field: no answer to a call is owed, nor a report of urgent data (a
+    /// RECEIVE can owe another), nor the buffers given back (an OPEN on a
+    /// closed connection brings others). Nor by a TIME-WAIT connection whose
+    /// timer has run out and that the step's polls did not delete, whose
+    /// deletion gives its buffers back before the command
+    /// (`time_wait_event`).
     fn room_above(&self) -> bool {
-        self.output_room()
+        if !self.tells.command_room() {
+            return false;
+        }
+        !self.time_wait_over()
     }
 
     // ---- One `EngineStep` each.
@@ -1274,8 +1262,8 @@ impl<M: Memory> TcpConnection<M> {
     }
 
     /// Polls each timer due by the clock, which `begin` brought to the
-    /// step's time: once each while the engine's own work has room, at
-    /// most `POLLS` times. A deadline at `FAR` never comes.
+    /// step's time: once each, at most `POLLS` times. A deadline at `FAR`
+    /// never comes.
     fn time(&mut self) -> bool {
         let mut did = false;
         let mut polls = 0;
@@ -1284,9 +1272,6 @@ impl<M: Memory> TcpConnection<M> {
             match self.next_deadline() {
                 Some(deadline) => {
                     if !control::reached(deadline, self.tcb.now) {
-                        return did;
-                    }
-                    if !self.work_room() {
                         return did;
                     }
                     self.poll_event();
@@ -1339,45 +1324,16 @@ impl<M: Memory> TcpConnection<M> {
         self.may_dispatch(count)
     }
 
-    /// Whether something may be sent (text unsent, or the FIN ready) and the
-    /// engine's own work has room. The room is read only when something may
-    /// be sent.
-    fn send_has_room(&self) -> bool {
-        if !((self.unsent > 0) | self.fin_ready()) {
-            return false;
-        }
-        self.work_room()
+    /// Whether something may be sent: text unsent, or the FIN ready.
+    fn may_send(&self) -> bool {
+        (self.unsent > 0) | self.fin_ready()
     }
 
-    /// Whether the end of the stream is due and the engine's own work has
-    /// room.
-    fn delivery_has_room(&self) -> bool {
-        if !self.deliverable() {
-            return false;
-        }
-        self.work_room()
-    }
-
-    /// Whether work is left (text unsent, the FIN ready, or the end of the
-    /// stream due) that has no room. The room is read only when work is
-    /// left.
-    fn work_waits(&self) -> bool {
-        if !((self.unsent > 0) | self.fin_ready() | self.deliverable()) {
-            return false;
-        }
-        !self.work_room()
-    }
-
-    /// Whether a step settles: it polled a timer or took an input, a settle
-    /// is owed and has room, or the tick text waits for has come.
+    /// Whether a step settles: it polled a timer or took an input, or the
+    /// tick text waits for has come.
     fn settles(&self, did: bool) -> bool {
         if did {
             return true;
-        }
-        if self.owed {
-            if self.work_room() {
-                return true;
-            }
         }
         self.tick_due()
     }
@@ -1405,9 +1361,8 @@ impl<M: Memory> TcpConnection<M> {
         self.tcb.peer_fin & (self.window.ready() == 0) & !self.tcb.end_sent
     }
 
-    /// Sends what may be sent and delivers what is ready while the engine's
-    /// own work has room (`TcpSpec.Settle`). Records whether it stopped for
-    /// room with work left (`owed`).
+    /// Sends what may be sent and delivers what is ready
+    /// (`TcpSpec.Settle`).
     fn settle(&mut self) {
         let quiet = match self.tcb.quiet_until {
             Some(d) => self.tcb.now < d,
@@ -1417,9 +1372,8 @@ impl<M: Memory> TcpConnection<M> {
         while going {
             going = false;
             // With nothing unsent and no FIN ready, `dispatch_plan` finds
-            // nothing whatever the room, so the room is read only when
-            // something may be sent.
-            if self.send_has_room() {
+            // nothing.
+            if self.may_send() {
                 let plan = self.dispatch_plan();
                 if !matches!(plan, Dispatch::Nothing) {
                     let before = self.tcb.snd_next;
@@ -1428,28 +1382,21 @@ impl<M: Memory> TcpConnection<M> {
                 }
             }
         }
-        let mut delivering = true;
-        while delivering {
-            delivering = self.delivery_has_room();
-            if delivering {
-                self.deliver_event();
-            }
+        if self.deliverable() {
+            self.deliver_event();
         }
-        // The room is read only when work is left.
-        self.owed = self.work_waits();
         self.tick_at = if quiet { None } else { self.next_tick() };
     }
 
     /// The timestamp clock's next tick (one millisecond on), when text is
     /// left that only the clock holds back (RFC 7323 section 5.4); none
-    /// otherwise, and none without room, where the owed work decides the
-    /// wake.
+    /// otherwise.
     fn next_tick(&mut self) -> Option<u64> {
         // With nothing unsent nothing else is read.
         if self.unsent == 0 {
             return None;
         }
-        if !self.work_room() | !self.tcb.sending() {
+        if !self.tcb.sending() {
             return None;
         }
         let count = self.dispatch_count();
@@ -1469,10 +1416,9 @@ impl<M: Memory> TcpConnection<M> {
     }
 
     /// The end of a step that may have done something: a step that polled
-    /// a timer or took an input settles, and so does one with a settle
-    /// owed and room for it. Answers whether the step did something.
+    /// a timer or took an input settles, and so does one whose tick has
+    /// come. Answers whether the step did something.
     fn finish_step(&mut self, did: bool) -> bool {
-        // The room is read only when it decides.
         if self.settles(did) {
             self.settle();
             return true;
@@ -1480,31 +1426,10 @@ impl<M: Memory> TcpConnection<M> {
         false
     }
 
-    /// The earliest moment a step has work with no new input. `Time(0)`
-    /// for work waiting now: a settle owed, or a deadline at or before the
-    /// clock. A deadline at `FAR` never comes: its wake is none. None
-    /// while the engine's own work has no room.
+    /// The earliest moment a step has work with no new input: a timer's
+    /// deadline or the tick's, `Time(0)` for one at or before the clock. A
+    /// deadline at `FAR` never comes: its wake is none.
     pub fn wake_at(&self) -> Option<Time> {
-        let wake = self.wake_wanted();
-        // With no wake wanted the room cannot change the answer, so it is
-        // read only when there is one.
-        match wake {
-            Some(_) => {
-                if self.work_room() {
-                    wake
-                } else {
-                    None
-                }
-            }
-            None => None,
-        }
-    }
-
-    /// `wake_at` as if the engine's own work had room.
-    fn wake_wanted(&self) -> Option<Time> {
-        if self.owed {
-            return Some(Time(0));
-        }
         let deadline = match (self.next_deadline(), self.tick_at) {
             (Some(a), Some(b)) => Some(if a < b { a } else { b }),
             (Some(a), None) => Some(a),
@@ -1525,17 +1450,16 @@ impl<M: Memory> TcpConnection<M> {
     }
 }
 
-/// From below: IP's segments and reports. Each is taken only while every
-/// result it can cause has room; a segment is read from its octets in
+/// From below: IP's segments and reports. Each is taken only while what it
+/// can owe has room (`room_below`); a segment is read from its octets in
 /// place (`wire::reading`), and octets that do not decode are dropped, as if
 /// they never came.
 impl<M: Memory> SM<Up<IpUp<M>>> for TcpConnection<M> {
-    /// The room for the first input is read before the polls run: the
-    /// polls keep it (`IP_ROOM`), so an input offered with room is taken.
+    /// The room is read after the polls run: what they tell goes first.
     fn step<I: Source<Up<IpUp<M>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut going = self.room_below();
         let start = self.begin(now.0);
         let mut did = self.time();
+        let mut going = self.room_below();
         while going {
             match inputs.next() {
                 Some(Up(below)) => {
@@ -1565,16 +1489,19 @@ impl<M: Memory> TcpConnection<M> {
     /// A step from below with the one input `input`, already read as
     /// `reading` (the host reads a segment's octets to route it): as
     /// `SM::step`, the input taken out of `input` when there is room for
-    /// it.
+    /// it (`room_for`).
     pub(crate) fn step_read(
         &mut self,
         now: Time,
         input: &mut Option<IpUp<M>>,
         reading: &Reading,
     ) -> Option<Time> {
-        let going = self.room_below();
         let start = self.begin(now.0);
         let mut did = self.time();
+        let going = match input {
+            Some(below) => self.room_for(below, reading),
+            None => false,
+        };
         if going {
             if let Some(below) = input.take() {
                 self.below_event(below, reading);
@@ -1587,12 +1514,12 @@ impl<M: Memory> TcpConnection<M> {
 
 /// From above: the application's commands.
 impl<M: Memory> SM<Down<Command<M>>> for TcpConnection<M> {
-    /// The same order as from below: room, then the clock, then the
+    /// The same order as from below: the clock, then the room, then the
     /// commands, then the settle.
     fn step<I: Source<Down<Command<M>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut going = self.room_above();
         let start = self.begin(now.0);
         let mut did = self.time();
+        let mut going = self.room_above();
         while going {
             match inputs.next() {
                 Some(Down(command)) => {
@@ -1607,11 +1534,12 @@ impl<M: Memory> SM<Down<Command<M>>> for TcpConnection<M> {
     }
 }
 
-/// Upward: notices for the application, oldest first (`drainUser`).
+/// Upward: what the connection owes the application, each event built
+/// when it is pulled, in the order it was told (`tells::Tells`).
 impl<M: Memory> Source<Up<Event<M>>> for TcpConnection<M> {
     fn next(&mut self) -> Option<Up<Event<M>>> {
-        match self.user.pop() {
-            Some(notice) => Some(Up(notice)),
+        match self.tells.pull() {
+            Some(event) => Some(Up(event)),
             None => None,
         }
     }
@@ -1831,7 +1759,7 @@ impl<M: Memory> Source<Down<Request<M>>> for TcpConnection<M> {
 
 impl<M: Memory> Holds<Up<Event<M>>> for TcpConnection<M> {
     fn holds(&self) -> bool {
-        !self.user.is_empty()
+        self.tells.holds()
     }
 }
 

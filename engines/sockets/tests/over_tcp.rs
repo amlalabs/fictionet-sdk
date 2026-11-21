@@ -20,8 +20,8 @@ use fictionet_engine_sockets::{
 };
 use fictionet_engine_tcp::host::{Arenas, Bucket, Fact, HostConfig, Row, Tcp};
 use fictionet_engine_tcp::{
-    CallError, Changes, Endpoint, Event as TcpConnectionEvent, IpRequest, IpUp, OpenOptions,
-    PROTOCOL, Parts, Report, SendParams, Socket, SocketPair, State, Status, TcpConnection, Upward,
+    CallError, Changes, Endpoint, IpRequest, IpUp, OpenOptions, PROTOCOL, Parts, Report,
+    SendParams, Socket, SocketPair, State, Status, TcpConnection, Upward,
 };
 use fictionet_interface_datagrams as datagrams;
 
@@ -72,7 +72,6 @@ impl fictionet_engine_tcp::Memory for Mem {
     type Buffer = Bytes;
     type Bitmap = Vec<u64>;
     type Sent = Vec<fictionet_engine_tcp::send::Sent>;
-    type User = Vec<Option<TcpConnectionEvent<Self>>>;
 }
 
 type Conn = TcpConnection<Mem>;
@@ -93,7 +92,6 @@ fn parts() -> Parts<Mem> {
         held: std::vec![0; 128],
         board: std::vec![0; 129],
         sent: std::vec![fictionet_engine_tcp::send::Sent::EMPTY; 32],
-        user: (0..32).map(|_| None).collect(),
     }
 }
 

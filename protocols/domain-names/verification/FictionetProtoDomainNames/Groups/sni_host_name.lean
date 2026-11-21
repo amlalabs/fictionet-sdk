@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDomainNames.Groups.host_name
+public import FictionetProtoDomainNames.Groups.Quad
 public import FictionetProtoDomainNames.Groups.dotted_quad_loop_body
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -26,7 +27,7 @@ namespace fictionet_proto_domain_names
 def sni_host_name (bytes : Slice Std.U8) : Result Bool := do
   let b ← host_name bytes
   if b
-  then let b1 ← dotted_quad bytes false
+  then let b1 ← dotted_quad bytes Quad.Address
        ok (¬ b1)
   else ok false
 

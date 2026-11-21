@@ -9,7 +9,7 @@ public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.TcpConnection_output_room
+public import FictionetEngineTcp.Groups.tells_Tells_below_owed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,33 +27,32 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<Clause0_Packet>, fictionet_interface_datagrams::Errored<Clause0_Packet, fictionet_codec::parse::Span>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::room]:
+/-- [fictionet_engine_tcp::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<Clause0_Packet>, fictionet_interface_datagrams::Errored<Clause0_Packet, fictionet_codec::parse::Span>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::room]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 def
   TcpConnection.Insts.Fictionet_coreRoomUpUpDatagramErroredClause0_PacketSpan.room
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) :
+  Clause0_Bitmap Clause0_Sent) :
   Result Bool
   := do
   TcpConnection.room_below memoryMemoryInst self
 
-/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<Clause0_Packet>, fictionet_interface_datagrams::Errored<Clause0_Packet, fictionet_codec::parse::Span>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}]
+/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<Clause0_Packet>, fictionet_interface_datagrams::Errored<Clause0_Packet, fictionet_codec::parse::Span>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}]
     Source: 'engines/tcp/src/lib.rs' -/
 @[reducible]
 impl_def
   TcpConnection.Insts.Fictionet_coreRoomUpUpDatagramErroredClause0_PacketSpan
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User) :
-  fictionet_core.Room (TcpConnection M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
-  (fictionet_core.stack.Up (fictionet_interface_datagrams.Up
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent) : fictionet_core.Room
+  (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap
+  Clause0_Sent) (fictionet_core.stack.Up (fictionet_interface_datagrams.Up
   (fictionet_interface_datagrams.Datagram Clause0_Packet)
   (fictionet_interface_datagrams.Errored Clause0_Packet
   fictionet_codec.parse.Span))) := {
