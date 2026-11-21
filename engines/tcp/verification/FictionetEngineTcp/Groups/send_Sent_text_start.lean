@@ -39,15 +39,15 @@ def send.Sent.text_start (self : send.Sent) : Result Std.U64 := do
   then self.start + 1#u64
   else ok self.start
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::render]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::render]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.render
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) (s : send.Sent) :
+  Clause0_Bitmap Clause0_Sent) (s : send.Sent) :
   Result (rules.Raw Clause0_Packet)
   := do
   let synchronizing ←

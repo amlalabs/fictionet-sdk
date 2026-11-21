@@ -297,7 +297,7 @@ fn written_reset<M: crate::Memory>(
     let Some(packet) = fictionet_core::pool::Packets::take(packets, room) else {
         return None;
     };
-    wire::sent(packet, (room, 0), ends, &fields, &[], route)
+    wire::sent(packet, room, ends, &fields, route)
 }
 
 /// Why an OPEN made no record (`Event::Refused`), counted
@@ -505,10 +505,10 @@ pub struct Tcp<M: Memory> {
     port_key: [u8; 32],
     /// RFC 6056 section 3.3.3: `next_ephemeral`.
     next_ephemeral: u32,
-    /// The answer to the last command (`Named`, `Refused`, `Status`, or a
-    /// call refused for a slot with no record), given before any other
-    /// event. No command is taken while it waits.
-    answer: Option<Event<M>>,
+    /// The answer owed for the last command, built when it is pulled
+    /// (`tell`), before any other event. No command is taken while it is
+    /// owed.
+    answer: Option<Answer<M::Handle, M::Buffer>>,
     /// The answer to the last query. No query is taken while it waits.
     reply: Option<Reply>,
     /// A call or a settings call on a slot, taken from a source that
@@ -604,6 +604,36 @@ fn owes<M: crate::Memory, H>(row: &mut Row<TcpConnection<M>, H>, state: State) -
             (ready > row.ready_told) | (room > row.room_told)
         }
         Told::Closed => false,
+    }
+}
+
+/// The answer the host owes for its last command (`Tcp::answer`), built
+/// when it is pulled (`answered`).
+enum Answer<H, B> {
+    /// The slot an OPEN or a LISTEN made (`Event::Named`).
+    Named(H),
+    /// An OPEN or a LISTEN that made no slot, its buffers back
+    /// (`Event::Refused`).
+    Refused(B, B),
+    /// A call on a slot that names no record: "error: connection does not
+    /// exist".
+    Gone(H),
+    /// STATUS's answer for the slot.
+    Status(H, Status),
+}
+
+/// The event the answer `answer` is.
+fn answered<H, B>(
+    answer: Answer<H, B>,
+) -> streams::Event<H, SocketPair, B, Status, Fact, CallError> {
+    match answer {
+        Answer::Named(slot) => streams::Event::Named { slot },
+        Answer::Refused(receive, send) => streams::Event::Refused { receive, send },
+        Answer::Gone(slot) => streams::Event::Stream {
+            slot,
+            notice: streams::Notice::Refused(CallError::ConnectionDoesNotExist),
+        },
+        Answer::Status(slot, info) => streams::Event::Status { slot, info },
     }
 }
 
@@ -1416,8 +1446,8 @@ impl<M: Memory> Tcp<M> {
     /// The answer to the last command, else the next event of the records
     /// in turn, one event each.
     fn tell(&mut self, out: &mut Option<Event<M>>) {
-        if self.answer.is_some() {
-            *out = self.answer.take();
+        if let Some(answer) = self.answer.take() {
+            *out = Some(answered(answer));
             return;
         }
         while out.is_none() {
@@ -2033,7 +2063,7 @@ impl<M: Memory> Tcp<M> {
         endpoint: Endpoint,
         receive: M::Buffer,
         send: M::Buffer,
-    ) -> Event<M> {
+    ) -> Answer<M::Handle, M::Buffer> {
         let Some(remote) = endpoint.remote else {
             return self.refused(OpenError::NoRemote, receive, send);
         };
@@ -2089,13 +2119,18 @@ impl<M: Memory> Tcp<M> {
         if bound {
             self.asking.push(&mut self.rows, id);
         }
-        streams::Event::Named { slot: id }
+        Answer::Named(id)
     }
 
     /// OPEN `endpoint` refused for `error`: counted, its buffers back.
-    fn refused(&mut self, error: OpenError, receive: M::Buffer, send: M::Buffer) -> Event<M> {
+    fn refused(
+        &mut self,
+        error: OpenError,
+        receive: M::Buffer,
+        send: M::Buffer,
+    ) -> Answer<M::Handle, M::Buffer> {
         self.refuse(error);
-        streams::Event::Refused { receive, send }
+        Answer::Refused(receive, send)
     }
 
     /// IP's answer to the `GET_SRCADDR` of the record `id`, whose OPEN
@@ -2370,10 +2405,7 @@ impl<M: Memory> Tcp<M> {
 
     /// The answer for a call on `slot`, which names no record.
     fn gone(&mut self, slot: M::Handle) {
-        self.answer = Some(streams::Event::Stream {
-            slot,
-            notice: streams::Notice::Refused(CallError::ConnectionDoesNotExist),
-        });
+        self.answer = Some(Answer::Gone(slot));
     }
 
     /// RFC 9293 section 3.9.1.5: STATUS on `slot`, answered from its
@@ -2386,7 +2418,7 @@ impl<M: Memory> Tcp<M> {
         }
         self.serve(slot, now);
         match self.status_now(&slot) {
-            Some(info) => self.answer = Some(streams::Event::Status { slot, info }),
+            Some(info) => self.answer = Some(Answer::Status(slot, info)),
             None => self.gone(slot),
         }
     }
@@ -2424,8 +2456,8 @@ impl<M: Memory> Tcp<M> {
                 send,
             } => {
                 let answer = match self.listen(now, endpoint, receive, send) {
-                    Ok(slot) => streams::Event::Named { slot },
-                    Err((receive, send)) => streams::Event::Refused { receive, send },
+                    Ok(slot) => Answer::Named(slot),
+                    Err((receive, send)) => Answer::Refused(receive, send),
                 };
                 self.answer = Some(answer);
             }

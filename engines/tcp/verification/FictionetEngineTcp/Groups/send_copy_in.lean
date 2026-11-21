@@ -5,13 +5,13 @@ public import FictionetCore.Groups.piece_Piece
 public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.send_SendBuffer
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.send_ring_index
-public import FictionetEngineTcp.Groups.rules_TcpConnection_refuse
+public import FictionetEngineTcp.Groups.tells_Tells_impl_refused
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -90,19 +90,19 @@ def send.SendBuffer.push
       let buffer1 := as_mut_back s1
       ok (true, { self with bytes := (some buffer1), len := i1 })
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::write]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::write]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.write
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User)
+  Clause0_Bitmap Clause0_Sent)
   (data : fictionet_core.byte_stream.octets.Octets Clause0_Packet)
   (urgent : Bool) (push : Bool) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_User)
+    Clause0_Bitmap Clause0_Sent)
   := do
   let b ←
     types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
