@@ -10,6 +10,7 @@
 
 use crate::control::{min64, sub0};
 use crate::rules::Header;
+use fictionet_codec::checksum::Internet;
 use fictionet_core::Address;
 
 /// A segment's IP fields and sockets, as the connection had them when the
@@ -185,9 +186,10 @@ impl<R: AsRef<[u8]> + AsMut<[u8]>> SendBuffer<R> {
     }
 
     /// Writes the octets at `[position, position + count)` into `out`, as
-    /// many as it holds (`count`, its length). Nothing when the buffer
-    /// does not hold them all.
-    pub fn fill(&self, position: u64, count: u64, out: &mut [u8]) {
+    /// many as it holds (`count`, its length), taking each into `sum` as it
+    /// is copied (`Internet::copy`). Nothing when the buffer does not hold
+    /// them all.
+    pub fn fill(&self, position: u64, count: u64, out: &mut [u8], sum: &mut Internet) {
         if (count == 0) | (position < self.base) | (count > self.len as u64) {
             return;
         }
@@ -201,18 +203,19 @@ impl<R: AsRef<[u8]> + AsMut<[u8]>> SendBuffer<R> {
             return;
         };
         let start = ring_index(self.head, (position - self.base) as usize, self.size);
-        copy_out(out, buffer.as_ref(), start, self.size);
+        copy_out(out, buffer.as_ref(), start, self.size, sum);
     }
 }
 
 /// Fills `out` from the ring of `size` octets `ring`, from index `start`
-/// on and around the end: at most two copies.
-fn copy_out(out: &mut [u8], ring: &[u8], start: usize, size: usize) {
+/// on and around the end, taking each octet into `sum` as it is copied: at
+/// most two copies.
+fn copy_out(out: &mut [u8], ring: &[u8], start: usize, size: usize, sum: &mut Internet) {
     let total = out.len();
     let first = min64(total as u64, (size - start) as u64) as usize;
-    out[0..first].copy_from_slice(&ring[start..start + first]);
+    let _ = sum.copy(&ring[start..start + first], &mut out[0..first]);
     if first < total {
-        out[first..total].copy_from_slice(&ring[0..total - first]);
+        let _ = sum.copy(&ring[0..total - first], &mut out[first..total]);
     }
 }
 

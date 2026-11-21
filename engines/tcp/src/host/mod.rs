@@ -297,7 +297,7 @@ fn written_reset<M: crate::Memory>(
     let Some(packet) = fictionet_core::pool::Packets::take(packets, room) else {
         return None;
     };
-    wire::sent(packet, (room, 0), ends, &fields, &[], route)
+    wire::sent(packet, room, ends, &fields, route)
 }
 
 /// Why an OPEN made no record (`Event::Refused`), counted
