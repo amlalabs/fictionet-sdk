@@ -177,6 +177,33 @@ impl Buf {
     }
 }
 
+/// A packet the UDP engine reads and narrows: `part` keeps the storage and
+/// shows the octets from `start` to `end`.
+impl fictionet_core::pool::Packet for Buf {
+    fn part(self, start: usize, end: usize) -> Option<Self> {
+        if start > end || end > self.len() {
+            return None;
+        }
+        Some(Self {
+            start: self.start + start,
+            end: self.start + end,
+            data: self.data.clone(),
+        })
+    }
+}
+
+/// The packets a UDP engine writes its sends into, with room in front for
+/// the IP header.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Packets;
+
+impl fictionet_core::pool::Packets for Packets {
+    type Packet = Buf;
+    fn take(&mut self, len: usize) -> Option<Buf> {
+        Some(Buf::take(len, HEAD))
+    }
+}
+
 impl Clone for Buf {
     /// A second handle to the same octets.
     fn clone(&self) -> Self {
