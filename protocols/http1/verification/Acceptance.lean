@@ -240,6 +240,22 @@ open Http1Spec Http1Rfc
     exact absurd (hiff.mpr ⟨_, _, Witness.up_combined, Witness.up_value, by simp⟩) (by simp))
   (pin := 1488788085863626413)
 
+#rfc_acceptance expect_recv
+  (witness := ⟨Witness.abSec, Witness.abRows, 1#usize, strictChoices, Witness.strict_lines, true,
+    [Witness.spec Witness.abL], Witness.oneRows_length _, by decide, rfl,
+    Witness.one_rows Witness.abL Witness.abL_len 3#u32 (by simp [Witness.abL]), trivial⟩)
+  (mutant http1.field.expect := fun _ _ _ _ =>
+    ok { valid := false, continue_100 := false, other := false })
+  (refutes := fun claim => by
+    obtain ⟨out, rows', fi, -, -, hall⟩ := claim Witness.abSec Witness.abRows 1#usize strictChoices
+      Witness.strict_lines true [Witness.spec Witness.abL] (Witness.oneRows_length _) (by decide)
+      rfl (Witness.one_rows Witness.abL Witness.abL_len 3#u32 (by simp [Witness.abL]))
+    obtain ⟨ex, hex, hv, -⟩ := hall _ Witness.ab_section
+    simp only [ok.injEq] at hex
+    subst hex
+    exact absurd (hv.mpr (Or.inl Witness.ab_no_expect)) (by simp))
+  (pin := 15165789454029706817)
+
 /-! ## Coverage of `Http1ProtoSpec`
 
 The rules the codec is responsible for: what a recipient reads (the grammar
@@ -284,6 +300,8 @@ refuse, and what a sender generates. -/
   Http1Spec.ConnectionValue => connection_recv
   Http1Spec.hasConnectionOption => connection_recv
   Http1Spec.UpgradeValue => upgrade_recv
+  Http1Spec.expectation => expect_recv
+  Http1Spec.hasExpect100 => expect_recv
   Http1Spec.Framing => not covered
   Http1Spec.HostOk => host_ok_recv
   Http1Spec.ReadBody => not covered

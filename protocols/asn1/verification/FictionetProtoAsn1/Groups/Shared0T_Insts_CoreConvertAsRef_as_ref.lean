@@ -21,6 +21,7 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_asn1
+
 /-- [core::convert::{impl core::convert::AsRef<U> for &'_0 T}::as_ref]:
     Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref]
