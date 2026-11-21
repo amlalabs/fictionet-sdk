@@ -20,7 +20,7 @@ public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.IP_WORK
+public import FictionetEngineTcp.Groups.USER_WORK
 public import FictionetEngineTcp.Groups.POLLS
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 public import FictionetEngineTcp.Groups.rules_TcpConnection_keep_alive_eligible

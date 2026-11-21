@@ -4,6 +4,7 @@ use fictionet_core::pool::{Id, Pool};
 
 use fictionet_core::Source;
 
+use crate::Link;
 use crate::{
     Address, CallError, Command, Endpoint, Event, Held, Port, PortBind, Record, Sockets,
     ToTransport, UdpCall, UdpDown, udp,
@@ -73,10 +74,11 @@ const fn same_port(a: &udp::ReceivePort, b: &udp::ReceivePort) -> bool {
     a.port == b.port && same_local(a.address, b.address) && same_remote(a.remote, b.remote)
 }
 
-impl<R, H, E, P, F, B, D, M, I> Sockets<R, H, E, P, F, B, D, M, I>
+impl<R, H, L, E, P, F, B, D, M, I> Sockets<R, H, L, E, P, F, B, D, M, I>
 where
     R: Pool<Record<E, P>, Handle = Id>,
     H: Pool<Held<B>, Handle = Id>,
+    L: AsRef<[Link]> + AsMut<[Link]>,
     E: Endpoint + Copy,
     P: Copy,
 {

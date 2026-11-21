@@ -1544,14 +1544,16 @@ fn a_connection_driven_to_its_limit_aborts_itself() {
     run.open();
     assert!(run.until(10, 10, established));
     // 2^62 octets cannot cross a test's link: the count starts short of
-    // the limit, and the application's reads take it there.
+    // the limit, and the application's reads take it there, one octet at
+    // a time, so the read that crosses it moves no window edge.
     run.a.tcp.tcb.delivered = near - 10;
+    run.a.read_piece = 1;
     let snd_next = run.a.tcp.tcb.snd_next;
     run.b.to_write = (0..100u8).collect();
     run.b.write_some(run.now, 100);
     let text = run.b.outputs();
     deliver_to(&mut run.a, run.now, text);
-    assert_eq!(run.a.read.len(), 100, "the application read the text");
+    assert_eq!(run.a.read.len(), 10, "the reads up to the limit");
     assert_eq!(run.a.tcp.state(), State::Closed);
     assert!(run.a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
     assert!(run.a.told(|n| matches!(n, ToUser::Released { .. })));
@@ -2678,5 +2680,56 @@ fn icmpv6_unreachable_codes_one_and_four_abort_nothing() {
         run.a.drain_notices();
         assert_eq!(run.a.tcp.state(), State::Established);
         assert!(run.a.told(|n| matches!(n, ToUser::Report(Report::Icmp(_)))));
+    }
+}
+
+/// rfc/tcp `DataWindowOk` and `SendSequenceOk` (RFC 9293 sections 3.8.6.2.1
+/// and 3.10.7.4): a segment deferred during a batch of arrivals goes out
+/// when the batch ends, cut to the state then. Here the third duplicate ACK
+/// defers a fast retransmission of the first segment, and the batch's last
+/// arrival acknowledges every octet: nothing already acknowledged is sent.
+#[test]
+fn a_deferred_segment_is_cut_to_the_state_at_the_batch_end() {
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let now = run.now;
+    let bytes: Vec<u8> = (0..3 * 1460).map(|i| i as u8).collect();
+    run.a.command(
+        now,
+        UserCall::Send {
+            data: Octets::new(Buf(Rc::from(bytes))),
+            urgent: false,
+            push: true,
+        },
+    );
+    let sent = run.a.outputs();
+    assert!(sent.len() >= 2, "the data goes out in several segments");
+    let a = &mut run.a.tcp;
+    let una = a.tcb.snd_una;
+    let next = a.tcb.snd_next;
+    let peer = run.b.tcp.tcb.snd_next;
+    let ack_of = |ack: u64| Segment {
+        seq: control::wire(peer),
+        ack: control::wire(ack),
+        flags: flags::ACK,
+        window: 65535,
+        urgent: 0,
+        options: Options::absent(),
+        payload: Payload::empty(),
+    };
+    let batch = vec![
+        arrival(ack_of(una), true),
+        arrival(ack_of(una), true),
+        arrival(ack_of(una), true),
+        arrival(ack_of(next), false),
+    ];
+    step_below(a, now + 1, batch);
+    assert_eq!(a.tcb.snd_una, next, "everything is acknowledged");
+    for segment in run.a.outputs() {
+        if !segment.payload.is_empty() {
+            let start = control::lift_seq(next, segment.seq);
+            assert!(start >= next, "an acknowledged octet was sent again");
+        }
     }
 }
