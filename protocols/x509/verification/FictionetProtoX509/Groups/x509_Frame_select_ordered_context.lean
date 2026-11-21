@@ -103,7 +103,7 @@ def x509.Frame.select_ordered_context
             ok (core.result.Result.Ok (x509.Kind.DistributionPointName,
               0#usize))
       | 1#uscalar =>
-        if tag.constructed != true
+        if tag.constructed != false
         then ok (core.result.Result.Err x509.Error.Shape)
         else
           if 1#usize < self.next
