@@ -1,0 +1,15 @@
+[package]
+name = "fictionet-interface-sockets"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Sockets for Fictionet: what the socket layer and the user's code give each other."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fictionet-core = { path = "../../core" }
+fictionet-interface-byte-stream = { path = "../byte-stream" }
