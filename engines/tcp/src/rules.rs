@@ -2340,11 +2340,14 @@ impl<
         } else {
             (e.kind == 3) & (e.code == 4)
         };
-        let hard = if e.ipv6 {
-            (e.kind == 1) & ((e.code == 1) | (e.code == 4))
-        } else {
-            (e.kind == 3) & ((e.code == 2) | (e.code == 3))
-        };
+        // RFC 9293 section 3.9.2.2 lists hard errors for ICMP (v4) only:
+        // Destination Unreachable codes 2 to 4, code 4 here being the path
+        // MTU report above. rfc/tcp's AbortCloseOk aborts for a hard error
+        // only, so an ICMPv6 Destination Unreachable that is not a soft
+        // error (codes 1 and 4, which aborted before) is reported and
+        // aborts nothing.
+        let hard = !e.ipv6 & (e.kind == 3) & ((e.code == 2) | (e.code == 3));
+        let reported = e.ipv6 & (e.kind == 1) & ((e.code == 1) | (e.code == 4));
         if (self.tcb.state == State::Closed) | (!e.ipv6 & (e.kind == 4)) {
             return;
         }
@@ -2356,7 +2359,7 @@ impl<
             if report {
                 self.report(Report::Icmp(e));
             }
-        } else if soft {
+        } else if soft | reported {
             if report {
                 self.report(Report::Icmp(e));
             }
@@ -2833,6 +2836,9 @@ impl<
             return;
         }
         let length = data.len() as u64;
+        // A SEND of no octets is carried out with nothing to queue, URGENT
+        // or not: RFC 9293 section 3.10.2 has no error for it
+        // (`TcpProtoSpec.RefusedOk`).
         if length == 0 {
             return;
         }
@@ -2860,6 +2866,10 @@ impl<
     fn close(&mut self) {
         match self.tcb.state {
             State::Closed => self.refuse(CallError::ConnectionDoesNotExist),
+            // RFC 9293 section 3.10.4: the CLOSE is carried out (the TCB is
+            // deleted); "error: closing" is for RECEIVEs or SENDs still
+            // queued, so the call itself is not refused
+            // (`TcpProtoSpec.RefusedOk`).
             State::Listen | State::SynSent => {
                 self.flush(State::Closed);
                 self.report(Report::ClosedNormally);

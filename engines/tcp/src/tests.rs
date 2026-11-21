@@ -2547,3 +2547,69 @@ fn a_crossing_syn_ack_can_turn_on_scaling_and_timestamps() {
     assert_eq!(a.tcp.tcb.send_scale, 3);
     assert!(a.tcp.tcb.timestamps_active);
 }
+
+/// RFC 9293 section 3.10.4 (`TcpProtoSpec.RefusedOk`): a CLOSE in LISTEN
+/// or SYN-SENT is carried out, so it is not answered with an error, which
+/// would say it was not serviced.
+#[test]
+fn a_close_in_listen_or_syn_sent_is_not_an_error() {
+    for active in [false, true] {
+        let mut a = Side::<160>::new(engine(plain(), 1_000_000));
+        let open = if active {
+            a.active_open()
+        } else {
+            a.passive_open()
+        };
+        a.command(0, open);
+        a.notices.clear();
+        a.command(1, UserCall::Close);
+        assert_eq!(a.tcp.state(), State::Closed);
+        assert!(!a.told(|n| matches!(n, ToUser::Refused(_))));
+        assert!(a.told(|n| matches!(n, ToUser::Report(Report::ClosedNormally))));
+    }
+}
+
+/// RFC 9293 section 3.10.2 (`TcpProtoSpec.RefusedOk`): a SEND of no octets
+/// with URGENT set is no error; it queues nothing and sets no urgent
+/// pointer.
+#[test]
+fn an_empty_urgent_send_is_not_an_error() {
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+    run.open();
+    assert!(run.until(10, 10, established));
+    run.a.notices.clear();
+    let now = run.now;
+    run.a.command(
+        now,
+        UserCall::Send {
+            data: Octets::new(Buf(Rc::from(Vec::<u8>::new()))),
+            urgent: true,
+            push: true,
+        },
+    );
+    assert!(!run.a.told(|n| matches!(n, ToUser::Refused(_))));
+    assert_eq!(run.a.tcp.tcb.snd_up, None);
+}
+
+/// RFC 9293 section 3.9.2.2 (`TcpProtoSpec.AbortCloseOk`): hard errors are
+/// ICMP (v4) Destination Unreachable codes 2 to 4; an ICMPv6 Destination
+/// Unreachable that is not a soft error aborts nothing and is reported.
+#[test]
+fn icmpv6_unreachable_codes_one_and_four_abort_nothing() {
+    for code in [1u8, 4] {
+        let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+        run.open();
+        assert!(run.until(10, 10, established));
+        run.a.notices.clear();
+        let now = run.now;
+        let error = IcmpError {
+            ipv6: true,
+            kind: 1,
+            code,
+        };
+        step_below(&mut run.a.tcp, now, vec![FromIp::Icmp(error)]);
+        run.a.drain_notices();
+        assert_eq!(run.a.tcp.state(), State::Established);
+        assert!(run.a.told(|n| matches!(n, ToUser::Report(Report::Icmp(_)))));
+    }
+}
