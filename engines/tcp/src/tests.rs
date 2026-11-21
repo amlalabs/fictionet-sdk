@@ -1649,3 +1649,79 @@ fn engine_and_items_are_small() {
     assert!(output <= segment + 64);
     assert!(fx <= segment + 64);
 }
+
+/// Two engines closed with A closing first, so A is in TIME-WAIT, and the
+/// clock then.
+fn a_in_time_wait() -> (Run<160>, u64) {
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let now = run.now;
+    run.a.command(now, Command::Close);
+    assert!(run.until(10, 10, |r| r.b.tcp.state() == State::CloseWait));
+    let now = run.now;
+    run.b.command(now, Command::Close);
+    assert!(run.until(10, 10, |r| r.a.tcp.state() == State::TimeWait
+        && r.b.tcp.state() == State::Closed));
+    let _ = run.a.outputs();
+    let now = run.now;
+    (run, now)
+}
+
+/// A SYN with no ACK or RST to A in TIME-WAIT, `ahead` past RCV.NXT.
+fn time_wait_syn(a: &Side<160>, ahead: u32) -> Segment<Buf> {
+    Segment {
+        seq: control::wire(a.tcp.tcb.rcv_next).wrapping_add(ahead),
+        ack: 0,
+        flags: flags::SYN,
+        window: 65535,
+        urgent: 0,
+        options: Options::absent(),
+        payload: Payload::empty(),
+    }
+}
+
+/// RFC 9293 section 3.6 and RFC 6191 section 2: a SYN in TIME-WAIT past the
+/// old connection's sequence numbers reopens it, and a reset of the new
+/// incarnation in SYN-RECEIVED shows the SYN was an old duplicate: the
+/// TIME-WAIT connection comes back, its linger restarted.
+#[test]
+fn time_wait_reuse_and_return() {
+    let (mut run, now) = a_in_time_wait();
+    let old_next = run.a.tcp.tcb.rcv_next;
+    let syn = time_wait_syn(&run.a, 1000);
+    let later = now + 5_000;
+    step_below(&mut run.a.tcp, later, vec![arrival(syn.clone(), false)]);
+    assert_eq!(run.a.tcp.state(), State::SynReceived);
+    let reply = run.a.outputs();
+    assert!(reply.iter().any(
+        |s| s.flags & (flags::SYN | flags::ACK) == flags::SYN | flags::ACK
+            && s.ack == syn.seq.wrapping_add(1)
+    ));
+    assert!(run.a.tcp.previous_time_wait.is_some());
+    let reset = Segment {
+        seq: syn.seq.wrapping_add(1),
+        ack: 0,
+        flags: flags::RST,
+        ..time_wait_syn(&run.a, 0)
+    };
+    step_below(&mut run.a.tcp, later + 10, vec![arrival(reset, false)]);
+    assert_eq!(run.a.tcp.state(), State::TimeWait);
+    assert_eq!(run.a.tcp.tcb.rcv_next, old_next);
+    assert_eq!(
+        run.a.tcp.tcb.deadline(control::TIME_WAIT),
+        Some(later + 10 + 240_000)
+    );
+    assert!(run.a.tcp.previous_time_wait.is_none());
+}
+
+/// A SYN in TIME-WAIT at or before the old connection's sequence numbers
+/// reopens nothing.
+#[test]
+fn time_wait_old_syn_reopens_nothing() {
+    let (mut run, now) = a_in_time_wait();
+    let syn = time_wait_syn(&run.a, u32::MAX);
+    step_below(&mut run.a.tcp, now + 5, vec![arrival(syn, false)]);
+    assert_eq!(run.a.tcp.state(), State::TimeWait);
+    assert!(run.a.tcp.previous_time_wait.is_none());
+}

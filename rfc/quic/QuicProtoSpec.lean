@@ -74,7 +74,7 @@ rows that rely on it say "assumed external contract" and name the source.
 | 9000 14, 14.1 | Do not close solely for datagram size; discard server Initial below twelve hundred bytes, with the explicit optional close | `RecvOutcomeExact`, `SmallInitialCloseAllowed` |
 | 9000 14.1 | Pad client Initial and ack-eliciting server Initial datagrams; enforce amplification | `DatagramSendOk` |
 | 9000 14, 14.2 | Cease sending on a path whose PMTU cannot carry a 1200-byte datagram, except PMTU probes and packets with CONNECTION_CLOSE | `DatagramSendOk`, `DatagramSendCtx.pmtuTooSmall`, `DatagramSendCtx.maxDatagramSize` |
-| 9000 14 | No fragmentation at the IP layer; Don't Fragment set in IPv4 | `QuicSpec.OnUdp.IpSendOk`, `QuicSpec.OnUdp.Ipv6PacketOk` (udp/QuicUdp.lean, over rfc/ip) |
+| 9000 14 | No fragmentation at the IP layer; Don't Fragment set in IPv4 | `IpSendOk` (QuicNoFragment.lean, on the shared SEND request `StackBoundary.IpSend`) |
 | 9000 14.2.1 | Ignore ICMP claims below 1200 bytes; never increase the PMTU on ICMP; validation includes addresses, ports and, when possible, connection IDs | `MaxDatagramAfterIcmpOk`, `IcmpValidationOk` (QuicPmtu.lean) |
 | 9000 17.1 | Full number before ACK; afterward encode a range strictly above twice the unacknowledged gap | `PnLenOk`, `pnTruncate` |
 | 9000 17.2, 17.3.1 | Fixed bit one except VN; discard zero fixed bit | `PacketImage`, `MustDiscardHeader` |

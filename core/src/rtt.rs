@@ -19,11 +19,13 @@ const fn subtract(a: u128, b: u128) -> u128 {
     a.saturating_sub(b)
 }
 
+#[derive(Clone, Copy)]
 struct Interval {
     lower: u128,
     upper: u128,
 }
 
+#[derive(Clone, Copy)]
 struct Estimate {
     smoothed: Interval,
     variation: Interval,
@@ -66,6 +68,7 @@ fn next(before: &Estimate, sample: u64) -> Estimate {
 }
 
 /// Checked RFC 6298 timer settings, in milliseconds.
+#[derive(Clone, Copy)]
 pub struct TcpConfig {
     granularity: u64,
     initial_rto: u64,
@@ -207,6 +210,7 @@ pub enum TcpTimerEvent {
 }
 
 /// Fixed TCP estimator state. Endpoint uncertainty cannot grow with history.
+#[derive(Clone, Copy)]
 pub struct Tcp {
     estimate: Option<Estimate>,
     rto: u128,
