@@ -99,6 +99,9 @@ impl<M: Memory> Ip<M> {
         let slot = self.sent_slot(words);
         let stamps: &[u64] = self.sent.as_ref();
         let stamp = stamps[slot];
-        (stamp != 0) && !passed(stamp - 1, self.config.sent_life(), self.now)
+        if stamp == 0 {
+            return false;
+        }
+        !passed(stamp - 1, self.config.sent_life(), self.now)
     }
 }

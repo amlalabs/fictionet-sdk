@@ -10,6 +10,7 @@ public import FictionetEngineIp.Groups.config_LOOPBACK6
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.wire_byte_at
+public import FictionetEngineIp.Groups.wire_field
 public import FictionetEngineIp.Groups.send6_send_payload_length6
 public import FictionetEngineIp.Groups.send6_chain_has_fragment_loop
 public import FictionetEngineIp.Groups.send6_supplied_options6_loop

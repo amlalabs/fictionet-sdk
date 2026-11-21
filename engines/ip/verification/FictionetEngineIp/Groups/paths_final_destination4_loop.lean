@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.wire_byte_at
+public import FictionetEngineIp.Groups.wire_field
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

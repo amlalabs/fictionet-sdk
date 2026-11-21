@@ -5,6 +5,7 @@ public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.wire_byte_at
+public import FictionetEngineIp.Groups.wire_field
 public import FictionetEngineIp.Groups.table_Table_get
 public import FictionetEngineIp.Groups.wire_be16
 public import FictionetEngineIp.Groups.receive6_Walking

@@ -10,6 +10,7 @@ public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.addresses_Ip_address_report
 public import FictionetEngineIp.Groups.addresses_Ip_link_parameters
 public import FictionetEngineIp.Groups.wire_byte_at
+public import FictionetEngineIp.Groups.wire_field
 public import FictionetEngineIp.Groups.errors_quote_length
 public import FictionetEngineIp.Groups.paths_quoted_header4
 public import FictionetEngineIp.Groups.receive6_Ip_packet6_loop

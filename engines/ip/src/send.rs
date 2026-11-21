@@ -37,6 +37,17 @@ pub(crate) enum Ext6 {
     Fragment(u32),
 }
 
+/// The headers of an IPv4 datagram's fragments (RFC 791 3.2): the first
+/// one's, with every option, and the later ones', with the copied options,
+/// each with where it ends.
+#[derive(Clone, Copy)]
+struct Heads4 {
+    first: [u8; 72],
+    first_end: usize,
+    later: [u8; 72],
+    later_end: usize,
+}
+
 /// A datagram's headers, before they are written.
 #[derive(Clone, Copy)]
 pub(crate) struct Head {
@@ -626,26 +637,13 @@ impl<M: Memory> Ip<M> {
         put16(&mut first, 4, id as u16);
         put16(&mut later, 4, id as u16);
         let before = self.down.len();
-        let mut handed = true;
-        let mut k = 0;
-        while (k < plan.count) & handed {
-            let start = plan.start(k) as usize;
-            let end = plan.end(k) as usize;
-            let (out, header) = if k == 0 {
-                (first, first_end)
-            } else {
-                (later, later_end)
-            };
-            handed = self.fragment_out(
-                hop.next,
-                out,
-                header,
-                &body.as_ref()[start..end],
-                k + 1 < plan.count,
-                start as u64,
-            );
-            k += 1;
-        }
+        let heads = Heads4 {
+            first,
+            first_end,
+            later,
+            later_end,
+        };
+        let handed = self.fragments4_out(hop.next, &heads, body.as_ref(), plan);
         // A fragment the pool has no slot for is a local network error (RFC
         // 791 3.3): the fragments made go back and nothing is sent.
         if !handed {
@@ -654,6 +652,34 @@ impl<M: Memory> Ip<M> {
         }
         self.add_route(hop.added);
         Ok(())
+    }
+
+    /// The fragments of `plan` to the link, the first with the first header
+    /// and the rest with the later one, until one does not go. Returns
+    /// whether all went.
+    fn fragments4_out(&mut self, next: Address, heads: &Heads4, body: &[u8], plan: Plan) -> bool {
+        let mut handed = true;
+        let mut k = 0;
+        while (k < plan.count) & handed {
+            let start = plan.start(k) as usize;
+            let end = plan.end(k) as usize;
+            let out = if k == 0 { heads.first } else { heads.later };
+            let header = if k == 0 {
+                heads.first_end
+            } else {
+                heads.later_end
+            };
+            handed = self.fragment_out(
+                next,
+                out,
+                header,
+                &body[start..end],
+                k + 1 < plan.count,
+                start as u64,
+            );
+            k += 1;
+        }
+        handed
     }
 
     /// One IPv4 fragment to the link: the header `out` of `header` octets

@@ -11,7 +11,7 @@ public import FictionetEngineIp.Groups.config_Config_limit4
 public import FictionetEngineIp.Groups.engine_Held_bytes
 public import FictionetEngineIp.Groups.engine_Key_words
 public import FictionetEngineIp.Groups.table_END
-public import FictionetEngineIp.Groups.wire_byte_at
+public import FictionetEngineIp.Groups.wire_field
 public import FictionetEngineIp.Groups.table_mix
 public import FictionetEngineIp.Groups.table_Table_get
 public import FictionetEngineIp.Groups.wire_be16

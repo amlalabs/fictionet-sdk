@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
-public import FictionetEngineIp.Groups.wire_byte_at
+public import FictionetEngineIp.Groups.wire_field
 public import FictionetEngineIp.Groups.walk6_be32_before_loop
 public import FictionetEngineIp.Groups.walk6_Order
 public import FictionetEngineIp.Groups.receive6_Walking

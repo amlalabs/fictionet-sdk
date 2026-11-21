@@ -48,12 +48,12 @@ def sent.Ip.sent_named6
     let stamps ←
       engineMemoryInst.coreconvertAsRefSelf_SentSliceU64Inst.as_ref self.sent
     let stamp ← Slice.index_usize stamps slot
-    if stamp != 0#u64
-    then
+    if stamp = 0#u64
+    then ok false
+    else
       let i ← stamp - 1#u64
       let i1 ← config.Config.sent_life self.config
       let b ← engine.passed i i1 self.now
       ok (¬ b)
-    else ok false
 
 end fictionet_engine_ip
