@@ -1828,7 +1828,7 @@ fn engine_and_items_are_small() {
     let engine = size_of::<Engine>();
     let segment = size_of::<Segment<Buf>>();
     let output = size_of::<ToIp<Buf>>();
-    let fx = size_of::<rules::Fx<Buf, Bytes>>();
+    let fx = size_of::<rules::Effect<Buf>>();
     std::println!("TcpConnection {engine}, Segment {segment}, ToIp {output}, Fx {fx}");
     assert!(segment <= 256);
     assert!(output <= segment + 112);

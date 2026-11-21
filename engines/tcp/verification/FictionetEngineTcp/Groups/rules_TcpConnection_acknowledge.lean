@@ -16,12 +16,12 @@ public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_TcpConnection_syn_awaited
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
-public import FictionetEngineTcp.Groups.rules_TcpConnection_acknowledgment
+public import FictionetEngineTcp.Groups.rules_TcpConnection_emit_acknowledgment
 public import FictionetEngineTcp.Groups.rules_TcpConnection_finish_handshake
 public import FictionetEngineTcp.Groups.rules_TcpConnection_rcv_lift
 public import FictionetEngineTcp.Groups.rules_AckNeed
 public import FictionetEngineTcp.Groups.rules_join
-public import FictionetEngineTcp.Groups.rules_reset_reply
+public import FictionetEngineTcp.Groups.rules_segment_length
 public import FictionetEngineTcp.Groups.rules_AckAction
 public import FictionetEngineTcp.Groups.rules_TcpConnection_offered_window
 public import FictionetEngineTcp.Groups.send_SentRing_any_text
@@ -229,7 +229,7 @@ def rules.TcpConnection.receive_accepted
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
       ok (false, self1)
     | rules.AckAction.ReplyRst =>
-      let o ← rules.reset_reply coreconvertAsRefBSliceU8Inst p
+      let o ← rules.reset_raw coreconvertAsRefBSliceU8Inst p
       match o with
       | none => ok (false, self)
       | some reply =>

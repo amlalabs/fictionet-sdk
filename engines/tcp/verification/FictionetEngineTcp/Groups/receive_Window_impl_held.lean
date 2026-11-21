@@ -8,6 +8,7 @@ public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Payload_len
+public import FictionetEngineTcp.Groups.rules_Header
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -53,15 +54,15 @@ def rules.TcpConnection.replaces_queued_ack
   (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (p : types.Segment B) :
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (p : rules.Header)
+  (text : Bool) :
   Result Bool
   := do
-  let b ← types.Payload.is_empty coreconvertAsRefBSliceU8Inst p.payload
   let i ←
     receive.Window.impl.held coreconvertAsRefRSliceU8Inst
       coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
       coreconvertAsMutVSliceU64Inst self.window
-  if (((p.flags = fictionet_proto_tcp.tcp.flags.ACK) && b) &&
+  if (((p.flags = fictionet_proto_tcp.tcp.flags.ACK) && (¬ text)) &&
     (p.options.sack_len = 0#u8)) && (i = 0#u64)
   then
     let len ← fictionet_core.queue.Queue.impl.len self.ip
@@ -75,9 +76,9 @@ def rules.TcpConnection.replaces_queued_ack
       | some ti =>
         match ti with
         | types.ToIp.Segment q _ _ _ =>
-          let b1 ←
+          let b ←
             types.Payload.is_empty coreconvertAsRefBSliceU8Inst q.payload
-          ok (((((q.flags = fictionet_proto_tcp.tcp.flags.ACK) && b1) &&
+          ok (((((q.flags = fictionet_proto_tcp.tcp.flags.ACK) && b) &&
             (q.options.sack_len = 0#u8)) && (q.seq = p.seq)) && (q.ack =
             p.ack))
         | types.ToIp.NegativeAdvice => ok false

@@ -6,8 +6,8 @@ public import FictionetEngineTcp.Groups.control_in_window
 public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.rules_LONG
 public import FictionetEngineTcp.Groups.rules_TcpConnection_rcv_lift
+public import FictionetEngineTcp.Groups.rules_segment_length
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

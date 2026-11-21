@@ -67,7 +67,7 @@ use fictionet_core::{Down, Holds, Queue, Room, SM, Source, Time, TimerTable, Up,
 
 use control::{Choice, Congestion, RECEIVE_BASE, Saved, Tcb, retry_below};
 use receive::Window;
-use rules::{FX, Fx};
+use rules::{Effect, FX, Raw};
 use send::{Scoreboard, SendBuffer, SentRing};
 pub use types::{
     Arrival, CallError, Dscp, FromIp, IcmpError, MAX_MTUS, MAX_ROUTE, MAX_SACK, Options, Payload,
@@ -242,9 +242,11 @@ pub struct TcpConnection<
     peer: Scoreboard<V>,
     ip: Queue<ToIp<B>, IPQ>,
     user: Queue<ToUser<R>, USERQ>,
-    fx: [Option<Fx<B, R>>; FX],
+    /// The effects toward IP of the event under way, as it made them.
+    fx: [Option<Effect<B>>; FX],
     fx_len: usize,
-    deferred: [Option<Segment<B>>; DEFER],
+    /// The segments a reception batch defers, as their events made them.
+    deferred: [Option<Raw<B>>; DEFER],
     deferred_len: usize,
     releasing: usize,
     retained_syn: Option<Segment<B>>,
@@ -276,6 +278,8 @@ pub struct TcpConnection<
     /// input, or queued an output (`finish_effects`). Read at the step's
     /// end (`end`).
     logged: bool,
+    /// The event under way has told the application something.
+    told: bool,
 }
 
 /// The engine's queue sizes, as its const parameters give them, and the
@@ -668,6 +672,7 @@ impl<
             owed: false,
             tick_at: None,
             logged: false,
+            told: false,
         })
     }
 
@@ -969,8 +974,9 @@ impl<
     /// changes none of what `before` reads, so `before` is read after it.
     fn receive_event(&mut self, count: u64) {
         let effects = self.fx_len;
+        self.told = false;
         self.consume(count);
-        if (self.fx_len == effects) & (self.tcb.state != State::Closed) {
+        if (self.fx_len == effects) & !self.told & (self.tcb.state != State::Closed) {
             self.abort_if_spent();
         } else {
             let before = self.before();

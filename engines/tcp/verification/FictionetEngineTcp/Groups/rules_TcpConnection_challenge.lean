@@ -17,19 +17,18 @@ public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.rules_LONG
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_TcpConnection_syn_awaited
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
-public import FictionetEngineTcp.Groups.rules_TcpConnection_acknowledgment
+public import FictionetEngineTcp.Groups.rules_TcpConnection_emit_acknowledgment
 public import FictionetEngineTcp.Groups.rules_TcpConnection_draw_iss
 public import FictionetEngineTcp.Groups.rules_syn_sequence
 public import FictionetEngineTcp.Groups.rules_TcpConnection_rcv_lift
 public import FictionetEngineTcp.Groups.rules_TcpConnection_enter_time_wait
 public import FictionetEngineTcp.Groups.types_Options_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.rules_syn_mss
-public import FictionetEngineTcp.Groups.rules_reset_reply
+public import FictionetEngineTcp.Groups.rules_segment_length
 public import FictionetEngineTcp.Groups.rules_TcpConnection_peer_is_new
 public import FictionetEngineTcp.Groups.rules_TcpConnection_crossing_syn_ack
 public import FictionetEngineTcp.Groups.rules_TcpConnection_return_to_listen
@@ -394,7 +393,7 @@ def rules.TcpConnection.receive_segment
   else
     match self.tcb.state with
     | types.State.Closed =>
-      let o ← rules.reset_reply coreconvertAsRefBSliceU8Inst p
+      let o ← rules.reset_raw coreconvertAsRefBSliceU8Inst p
       match o with
       | none => ok (false, self)
       | some reply =>
@@ -411,7 +410,7 @@ def rules.TcpConnection.receive_segment
       else
         if b3
         then
-          let o ← rules.reset_reply coreconvertAsRefBSliceU8Inst p
+          let o ← rules.reset_raw coreconvertAsRefBSliceU8Inst p
           match o with
           | none => ok (false, self)
           | some reply =>

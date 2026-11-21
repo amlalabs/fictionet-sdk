@@ -225,14 +225,14 @@ def TcpConnection.new
       let q1 ← fictionet_core.queue.Queue.new (types.ToUser R) USERQ
       let a ←
         core.array.from_fn 25#usize
-          (TcpConnection.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionFx
+          (TcpConnection.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionEffect
           SENT IPQ USERQ DEFER coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst) ()
       let a1 ←
         core.array.from_fn DEFER
-          (TcpConnection.new.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionSegment
+          (TcpConnection.new.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionRaw
           SENT IPQ USERQ DEFER coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
@@ -275,7 +275,8 @@ def TcpConnection.new
           ip_room_limit := i7,
           owed := false,
           tick_at := none,
-          logged := false
+          logged := false,
+          told := false
         })
   else ok none
 

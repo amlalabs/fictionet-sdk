@@ -12,7 +12,7 @@ public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.send_Scoreboard
 public import FictionetEngineTcp.Groups.send_SendBuffer
-public import FictionetEngineTcp.Groups.rules_Fx
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.send_copy_out
 @[expose] public section
@@ -51,10 +51,10 @@ def rules.TcpConnection.own_sent_loop0
     × (receive.Window R V) × (send.Scoreboard V) ×
     (fictionet_core.queue.Queue (types.ToIp B) IPQ) ×
     (fictionet_core.queue.Queue (types.ToUser R) USERQ) × (Array (Option
-    (rules.Fx B R)) 25#usize) × Std.Usize × (Array (Option (types.Segment B))
+    (rules.Effect B)) 25#usize) × Std.Usize × (Array (Option (rules.Raw B))
     DEFER) × Std.Usize × Std.Usize × (Option (types.Segment B)) × (Option
     control.Saved) × S × control.Choice × Std.Usize × Std.Usize × Bool ×
-    (Option Std.U64) × Bool)
+    (Option Std.U64) × Bool × Bool)
   := do
   let i1 ← fictionet_core.queue.Queue.impl.len self.ip
   if i < i1
@@ -89,7 +89,7 @@ def rules.TcpConnection.own_sent_loop0
       self.peer, self.ip, self.user, self.fx, self.fx_len, self.deferred,
       self.deferred_len, self.releasing, self.retained_syn,
       self.previous_time_wait, self.services, self.choice, self.ip_work_limit,
-      self.ip_room_limit, self.owed, self.tick_at, self.logged)
+      self.ip_room_limit, self.owed, self.tick_at, self.logged, self.told)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::own_sent]: loop 1:
@@ -102,9 +102,9 @@ def rules.TcpConnection.own_sent_loop1
   (typesServicesInst : types.Services S B) (coreconvertAsRefRSliceU8Inst :
   core.convert.AsRef R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst :
   core.convert.AsMut R (Slice Std.U8)) (sb : send.SendBuffer R)
-  (a : Array (Option (types.Segment B)) DEFER) (i : Std.Usize) (t : S)
+  (a : Array (Option (rules.Raw B)) DEFER) (i : Std.Usize) (t : S)
   (k : Std.Usize) :
-  Result ((Array (Option (types.Segment B)) DEFER) × S)
+  Result ((Array (Option (rules.Raw B)) DEFER) × S)
   := do
   if k < i
   then
@@ -136,9 +136,9 @@ def rules.TcpConnection.own_sent_loop2
   core.convert.AsMut B (Slice Std.U8)) (typesServicesInst : types.Services S B)
   (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
   (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (sb : send.SendBuffer R) (a : Array (Option (rules.Fx B R)) 25#usize)
+  (sb : send.SendBuffer R) (a : Array (Option (rules.Effect B)) 25#usize)
   (i : Std.Usize) (t : S) (j : Std.Usize) :
-  Result ((Array (Option (rules.Fx B R)) 25#usize) × S)
+  Result ((Array (Option (rules.Effect B)) 25#usize) × S)
   := do
   if j < i
   then
@@ -146,20 +146,19 @@ def rules.TcpConnection.own_sent_loop2
     let (t1, o1) ←
       match o with
       | none => ok (t, none)
-      | some f =>
+      | some e =>
         do
-        let (t2, f1) ←
-          match f with
-          | rules.Fx.Segment p =>
+        let (t2, e1) ←
+          match e with
+          | rules.Effect.Segment p =>
             do
             let (t3, p1) ←
               send.own coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefRSliceU8Inst
                 coreconvertAsMutRSliceU8Inst typesServicesInst sb t p.payload
-            ok (t3, rules.Fx.Segment { p with payload := p1 })
-          | rules.Fx.ToUser _ => ok (t, f)
-          | rules.Fx.NegativeAdvice => ok (t, rules.Fx.NegativeAdvice)
-        ok (t2, some f1)
+            ok (t3, rules.Effect.Segment { p with payload := p1 })
+          | rules.Effect.NegativeAdvice => ok (t, rules.Effect.NegativeAdvice)
+        ok (t2, some e1)
     let j1 ← j + 1#usize
     let a1 := index_mut_back o1
     rules.TcpConnection.own_sent_loop2 coreconvertAsRefBSliceU8Inst
@@ -184,7 +183,7 @@ def rules.TcpConnection.own_sent
   Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
   let (t, i, sr, sb, w, s, q, q1, a, i1, a1, i2, i3, o, o1, t1, c, i4, i5, b,
-    o2, b1) ←
+    o2, b1, b2) ←
     rules.TcpConnection.own_sent_loop0 coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst self 0#usize
@@ -222,7 +221,8 @@ def rules.TcpConnection.own_sent
       ip_room_limit := i5,
       owed := b,
       tick_at := o2,
-      logged := b1
+      logged := b1,
+      told := b2
     }
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::own_pinned]:

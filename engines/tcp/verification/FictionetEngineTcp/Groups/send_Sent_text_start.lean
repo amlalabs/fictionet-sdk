@@ -5,7 +5,6 @@ public import FictionetProtoTcp.Groups.tcp_flags_FIN
 public import FictionetProtoTcp.Groups.tcp_flags_PSH
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetEngineTcp.Groups.types_Payload
-public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_sub0
@@ -16,13 +15,13 @@ public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 public import FictionetEngineTcp.Groups.Dispatch
 public import FictionetEngineTcp.Groups.send_Sent_EMPTY
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_TcpConnection_before
-public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.rules_message
 public import FictionetEngineTcp.Groups.TcpConnection_spent
@@ -68,65 +67,65 @@ def rules.TcpConnection.render
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (s : send.Sent) :
-  Result ((types.Segment B) × (TcpConnection B S R V SENT IPQ USERQ DEFER))
+  Result ((rules.Raw B) × (TcpConnection B S R V SENT IPQ USERQ DEFER))
   := do
-  let b ←
+  let synchronizing ←
     types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
       types.State.SynSent
-  let ack ←
-    if b
-    then ok none
-    else do
-         let i ← control.wire self.tcb.rcv_next
-         ok (some i)
-  let window ←
-    if s.syn
-    then control.min64 65535#u64 self.tcb.rcv_window
-    else control.Tcb.advertised self.tcb
-  let urgent ← control.Tcb.urgent_field self.tcb s.start
-  let options ← types.Options.absent
-  let options1 ←
-    if s.syn
+  let ack ← if synchronizing
+              then ok none
+              else ok (some 0#u32)
+  let (s1, window) ←
+    if synchronizing
+    then
+      do
+      let i ←
+        if s.syn
+        then control.min64 65535#u64 self.tcb.rcv_window
+        else control.Tcb.advertised self.tcb
+      ok (s, i)
+    else ok (s, 0#u64)
+  let (mss, window_scale) ←
+    if s1.syn
     then
       do
       let i ← lift (UScalar.cast .U16 self.tcb.local_mss)
       let o ←
-        if self.tcb.scale_enabled && (b || self.tcb.scaling)
+        if self.tcb.scale_enabled && (synchronizing || self.tcb.scaling)
         then ok (some self.tcb.offered_scale)
-        else ok options.window_scale
-      ok { options with mss := (some i), window_scale := o }
-    else ok options
+        else ok none
+      ok (some i, o)
+    else ok (none, none)
   let bits ←
-    if s.syn
+    if s1.syn
     then ok (0#u8 ||| fictionet_proto_tcp.tcp.flags.SYN)
     else ok 0#u8
   let bits1 ←
-    if s.fin
+    if s1.fin
     then ok (bits ||| fictionet_proto_tcp.tcp.flags.FIN)
     else ok bits
   let bits2 ←
-    if s.psh
+    if s1.psh
     then ok (bits1 ||| fictionet_proto_tcp.tcp.flags.PSH)
     else ok bits1
-  let seq ← control.wire s.start
+  let seq ← control.wire s1.start
   let (o, payload) ←
-    if s.len = 0#u64
+    if s1.len = 0#u64
     then
       do
       let payload1 ← types.Payload.empty coreconvertAsRefBSliceU8Inst
       ok (self.pinned, payload1)
     else
       do
-      let start ← send.Sent.text_start s
+      let start ← send.Sent.text_start s1
       let i ←
         match self.pinned with
         | none => ok start
         | some low => control.min64 low start
-      ok (some i, types.Payload.Sent start s.len)
-  let s1 ←
-    rules.message coreconvertAsRefBSliceU8Inst seq ack bits2 urgent window
-      options1 payload
-  ok (s1, { self with pinned := o })
+      ok (some i, types.Payload.Sent start s1.len)
+  let raw ←
+    rules.message coreconvertAsRefBSliceU8Inst seq ack bits2 window payload
+  ok ({ raw with mss, window_scale }, { self with pinned := o })
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::put_fin]:
     Source: 'engines/tcp/src/rules.rs' -/

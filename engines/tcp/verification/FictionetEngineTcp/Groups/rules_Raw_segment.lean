@@ -16,7 +16,9 @@ public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.host_index_Index_link_path
 public import FictionetEngineTcp.Groups.host_index_Index_unlink_path
 public import FictionetEngineTcp.Groups.types_Report
-public import FictionetEngineTcp.Groups.rules_reset_reply
+public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.types_Options_absent
+public import FictionetEngineTcp.Groups.rules_segment_length
 public import FictionetEngineTcp.Groups.types_SegmentIn
 public import FictionetEngineTcp.Groups.host_IpOutput
 public import FictionetEngineTcp.Groups.host_DropReason
@@ -47,6 +49,44 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::rules::Raw<B>}::segment]:
+    Source: 'engines/tcp/src/rules.rs'
+    Visibility: public -/
+def rules.Raw.segment
+  {B : Type _} (self : rules.Raw B) : Result (types.Segment B) := do
+  let options ← types.Options.absent
+  ok
+    {
+      seq := self.seq,
+      ack := self.ack,
+      flags := self.flags,
+      window := self.window,
+      urgent := 0#u16,
+      options :=
+        {
+          options
+            with
+            mss := self.mss,
+            window_scale := self.window_scale,
+            timestamps := self.timestamps
+        },
+      payload := self.payload
+    }
+
+/-- [fictionet_engine_tcp::rules::reset_reply]:
+    Source: 'engines/tcp/src/rules.rs'
+    Visibility: public -/
+def rules.reset_reply
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (p : types.Segment B) :
+  Result (Option (types.Segment B))
+  := do
+  let o ← rules.reset_raw coreconvertAsRefBSliceU8Inst p
+  match o with
+  | none => ok none
+  | some r => let s ← rules.Raw.segment r
+              ok (some s)
+
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::closed]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.closed
