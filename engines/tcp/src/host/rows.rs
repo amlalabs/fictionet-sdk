@@ -204,8 +204,12 @@ pub struct Row<C, H> {
     pub(super) path: Links<H>,
     /// Its neighbours in the list of all records.
     pub(super) all: Links<H>,
-    /// Its place in the timer table, while it has a deadline there.
+    /// Its place in the timer table. The place may be earlier than the
+    /// connection's deadline, never later: a deadline that moves later
+    /// leaves the place as it is, and is checked when the place comes.
     pub(super) timer: Option<Timer<H>>,
+    /// The connection's deadline, as last read.
+    pub(super) deadline: Option<u64>,
     /// Whether it is in the list of records with requests for IP.
     pub(super) sending: bool,
     /// The record after it in that list.
@@ -233,6 +237,7 @@ impl<C, H> Row<C, H> {
             path: Links::unlinked(),
             all: Links::unlinked(),
             timer: None,
+            deadline: None,
             sending: false,
             next_sending: None,
             telling: false,
