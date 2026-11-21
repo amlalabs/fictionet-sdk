@@ -441,4 +441,459 @@ theorem keyUpdate_complete :
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
   exact ⟨_, rfl, hm, by show x.toNat = b.val; rw [← hbx]; rfl⟩
 
+/-! ## Two-field structures -/
+
+theorem certificateVerify_sound :
+    Sound tls.CertificateVerify.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.certificateVerifyG
+      (fun _ => True)
+      (fun b v x => x.algorithm.toNat = v.algorithm.val ∧ spanIs b v.signature x.signature) := by
+  intro r hw
+  unfold tls.CertificateVerify.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  step with u16_sound r hw as ⟨out, r1, h⟩
+  obtain ⟨k1, hk1, hm1, hv1⟩ := h
+  cases out with
+  | Err e => err_simp; exact ⟨k1, hk1, hm1, fun v hv => by cases hv⟩
+  | Ok a =>
+    obtain ⟨x1, hx1, -, hr1⟩ := hv1 a rfl
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    have hw1 := wf_moved hw hm1 hk1
+    have hl1 := length_moved hw hm1 hk1
+    have h0 := vector2_sound r1 hw1
+    beta_reduce at h0
+    step with h0 as ⟨out2, r2, h2⟩
+    obtain ⟨k2, hk2, hm2, hv2⟩ := h2
+    cases out2 with
+    | Err e => err_simp; exact ⟨k1 + k2, by omega, moved_trans hm1 hm2, fun v hv => by cases hv⟩
+    | Ok s =>
+      obtain ⟨x2, hx2, -, hr2⟩ := hv2 s rfl
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+      refine ⟨k1 + k2, by omega, moved_trans hm1 hm2, fun v hv => ?_⟩
+      cases hv
+      refine ⟨⟨x1, x2⟩, ⟨hx2.1, ?_⟩, trivial, hr1, by rw [← hm1.1]; exact hr2⟩
+      rw [take_moved hm1 hk1, octs_append, ← hx1.2, ← hx2.2]; rfl
+
+theorem certificateVerify_complete :
+    Complete tls.CertificateVerify.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      Tls.certificateVerifyG (fun _ => True)
+      (fun b v x => x.algorithm.toNat = v.algorithm.val ∧ spanIs b v.signature x.signature) := by
+  intro r hw pre tail x hwin hx _
+  obtain ⟨hsyn, henc⟩ := hx
+  obtain ⟨p1, p2, hp, h1, h2⟩ := octs_split pre (Tls.u16 x.algorithm)
+    (Tls.vec ⟨0, 2 ^ 16 - 1⟩ x.signature) henc.symm
+  subst hp
+  unfold tls.CertificateVerify.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  step with u16_complete r hw p1 (p2 ++ tail) x.algorithm (by rw [hwin, List.append_assoc])
+    ⟨trivial, h1.symm⟩ trivial as ⟨out, r1, h⟩
+  obtain ⟨a, ha, hm1, hr1⟩ := h
+  subst ha
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  have hk1 : p1.length ≤ (win r).length := by rw [hwin]; simp
+  have hw1 := wf_moved hw hm1 hk1
+  have hwin1 : win r1 = p2 ++ tail := by
+    rw [win_moved hm1, hwin, List.append_assoc, List.drop_left]
+  have h0 := vector2_complete r1 hw1 p2 tail x.signature hwin1 ⟨hsyn, h2.symm⟩ trivial
+  beta_reduce at h0
+  step with h0 as ⟨out2, r2, h2'⟩
+  obtain ⟨s, hs, hm2, hr2⟩ := h2'
+  subst hs
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+  exact ⟨_, rfl, by have := moved_trans hm1 hm2; rwa [List.length_append], hr1,
+    by rw [← hm1.1]; exact hr2⟩
+
+theorem extension_sound :
+    Sound tls.Extension.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.extensionG
+      (fun _ => True) (fun b v x => x.etype.toNat = v.kind.val ∧ spanIs b v.data x.data) := by
+  intro r hw
+  unfold tls.Extension.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  step with u16_sound r hw as ⟨out, r1, h⟩
+  obtain ⟨k1, hk1, hm1, hv1⟩ := h
+  cases out with
+  | Err e => err_simp; exact ⟨k1, hk1, hm1, fun v hv => by cases hv⟩
+  | Ok a =>
+    obtain ⟨x1, hx1, -, hr1⟩ := hv1 a rfl
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    have hw1 := wf_moved hw hm1 hk1
+    have hl1 := length_moved hw hm1 hk1
+    have h0 := vector2_sound r1 hw1
+    beta_reduce at h0
+    step with h0 as ⟨out2, r2, h2⟩
+    obtain ⟨k2, hk2, hm2, hv2⟩ := h2
+    cases out2 with
+    | Err e => err_simp; exact ⟨k1 + k2, by omega, moved_trans hm1 hm2, fun v hv => by cases hv⟩
+    | Ok s =>
+      obtain ⟨x2, hx2, -, hr2⟩ := hv2 s rfl
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+      refine ⟨k1 + k2, by omega, moved_trans hm1 hm2, fun v hv => ?_⟩
+      cases hv
+      refine ⟨⟨x1, x2⟩, ⟨hx2.1, ?_⟩, trivial, hr1, by rw [← hm1.1]; exact hr2⟩
+      rw [take_moved hm1 hk1, octs_append, ← hx1.2, ← hx2.2]; rfl
+
+theorem extension_complete :
+    Complete tls.Extension.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.extensionG
+      (fun _ => True) (fun b v x => x.etype.toNat = v.kind.val ∧ spanIs b v.data x.data) := by
+  intro r hw pre tail x hwin hx _
+  obtain ⟨hsyn, henc⟩ := hx
+  obtain ⟨p1, p2, hp, h1, h2⟩ := octs_split pre (Tls.u16 x.etype)
+    (Tls.vec ⟨0, 2 ^ 16 - 1⟩ x.data) henc.symm
+  subst hp
+  unfold tls.Extension.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  step with u16_complete r hw p1 (p2 ++ tail) x.etype (by rw [hwin, List.append_assoc])
+    ⟨trivial, h1.symm⟩ trivial as ⟨out, r1, h⟩
+  obtain ⟨a, ha, hm1, hr1⟩ := h
+  subst ha
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  have hk1 : p1.length ≤ (win r).length := by rw [hwin]; simp
+  have hw1 := wf_moved hw hm1 hk1
+  have hwin1 : win r1 = p2 ++ tail := by
+    rw [win_moved hm1, hwin, List.append_assoc, List.drop_left]
+  have h0 := vector2_complete r1 hw1 p2 tail x.data hwin1 ⟨hsyn, h2.symm⟩ trivial
+  beta_reduce at h0
+  step with h0 as ⟨out2, r2, h2'⟩
+  obtain ⟨s, hs, hm2, hr2⟩ := h2'
+  subst hs
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+  exact ⟨_, rfl, by have := moved_trans hm1 hm2; rwa [List.length_append], hr1,
+    by rw [← hm1.1]; exact hr2⟩
+
+theorem keyShare_sound :
+    Sound tls.KeyShare.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.keyShareEntryG
+      (fun _ => True)
+      (fun b v x => x.group.toNat = v.group.val ∧ spanIs b v.key_exchange x.keyExchange) := by
+  intro r hw
+  unfold tls.KeyShare.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  step with u16_sound r hw as ⟨out, r1, h⟩
+  obtain ⟨k1, hk1, hm1, hv1⟩ := h
+  cases out with
+  | Err e => err_simp; exact ⟨k1, hk1, hm1, fun v hv => by cases hv⟩
+  | Ok a =>
+    obtain ⟨x1, hx1, -, hr1⟩ := hv1 a rfl
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    have hw1 := wf_moved hw hm1 hk1
+    have hl1 := length_moved hw hm1 hk1
+    have h0 := nonempty2_sound r1 hw1
+    beta_reduce at h0
+    step with h0 as ⟨out2, r2, h2⟩
+    obtain ⟨k2, hk2, hm2, hv2⟩ := h2
+    cases out2 with
+    | Err e => err_simp; exact ⟨k1 + k2, by omega, moved_trans hm1 hm2, fun v hv => by cases hv⟩
+    | Ok s =>
+      obtain ⟨x2, hx2, -, hr2⟩ := hv2 s rfl
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+      refine ⟨k1 + k2, by omega, moved_trans hm1 hm2, fun v hv => ?_⟩
+      cases hv
+      refine ⟨⟨x1, x2⟩, ⟨hx2.1, ?_⟩, trivial, hr1, by rw [← hm1.1]; exact hr2⟩
+      rw [take_moved hm1 hk1, octs_append, ← hx1.2, ← hx2.2]; rfl
+
+theorem keyShare_complete :
+    Complete tls.KeyShare.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.keyShareEntryG
+      (fun _ => True)
+      (fun b v x => x.group.toNat = v.group.val ∧ spanIs b v.key_exchange x.keyExchange) := by
+  intro r hw pre tail x hwin hx _
+  obtain ⟨hsyn, henc⟩ := hx
+  obtain ⟨p1, p2, hp, h1, h2⟩ := octs_split pre (Tls.u16 x.group)
+    (Tls.vec ⟨1, 2 ^ 16 - 1⟩ x.keyExchange) henc.symm
+  subst hp
+  unfold tls.KeyShare.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  step with u16_complete r hw p1 (p2 ++ tail) x.group (by rw [hwin, List.append_assoc])
+    ⟨trivial, h1.symm⟩ trivial as ⟨out, r1, h⟩
+  obtain ⟨a, ha, hm1, hr1⟩ := h
+  subst ha
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  have hk1 : p1.length ≤ (win r).length := by rw [hwin]; simp
+  have hw1 := wf_moved hw hm1 hk1
+  have hwin1 : win r1 = p2 ++ tail := by
+    rw [win_moved hm1, hwin, List.append_assoc, List.drop_left]
+  have h0 := nonempty2_complete r1 hw1 p2 tail x.keyExchange hwin1 ⟨hsyn, h2.symm⟩ trivial
+  beta_reduce at h0
+  step with h0 as ⟨out2, r2, h2'⟩
+  obtain ⟨s, hs, hm2, hr2⟩ := h2'
+  subst hs
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+  exact ⟨_, rfl, by have := moved_trans hm1 hm2; rwa [List.length_append], hr1,
+    by rw [← hm1.1]; exact hr2⟩
+
+theorem oidFilter_sound :
+    Sound tls.OidFilter.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.oidFilterG
+      (fun _ => True) (fun b v x => spanIs b v.oid x.oid ∧ spanIs b v.values x.values) := by
+  intro r hw
+  unfold tls.OidFilter.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  have h00 := nonempty1_sound r hw
+  beta_reduce at h00
+  step with h00 as ⟨out, r1, h⟩
+  obtain ⟨k1, hk1, hm1, hv1⟩ := h
+  cases out with
+  | Err e => err_simp; exact ⟨k1, hk1, hm1, fun v hv => by cases hv⟩
+  | Ok a =>
+    obtain ⟨x1, hx1, -, hr1⟩ := hv1 a rfl
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    have hw1 := wf_moved hw hm1 hk1
+    have hl1 := length_moved hw hm1 hk1
+    have h0 := vector2_sound r1 hw1
+    beta_reduce at h0
+    step with h0 as ⟨out2, r2, h2⟩
+    obtain ⟨k2, hk2, hm2, hv2⟩ := h2
+    cases out2 with
+    | Err e => err_simp; exact ⟨k1 + k2, by omega, moved_trans hm1 hm2, fun v hv => by cases hv⟩
+    | Ok s =>
+      obtain ⟨x2, hx2, -, hr2⟩ := hv2 s rfl
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+      refine ⟨k1 + k2, by omega, moved_trans hm1 hm2, fun v hv => ?_⟩
+      cases hv
+      refine ⟨⟨x1, x2⟩, ⟨⟨hx1.1, hx2.1⟩, ?_⟩, trivial, hr1, by rw [← hm1.1]; exact hr2⟩
+      rw [take_moved hm1 hk1, octs_append, ← hx1.2, ← hx2.2]; rfl
+
+theorem oidFilter_complete :
+    Complete tls.OidFilter.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.oidFilterG
+      (fun _ => True) (fun b v x => spanIs b v.oid x.oid ∧ spanIs b v.values x.values) := by
+  intro r hw pre tail x hwin hx _
+  obtain ⟨⟨hsyn1, hsyn2⟩, henc⟩ := hx
+  obtain ⟨p1, p2, hp, h1, h2⟩ := octs_split pre (Tls.vec ⟨1, 2 ^ 8 - 1⟩ x.oid)
+    (Tls.vec ⟨0, 2 ^ 16 - 1⟩ x.values) henc.symm
+  subst hp
+  unfold tls.OidFilter.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  have h00 := nonempty1_complete r hw p1 (p2 ++ tail) x.oid (by rw [hwin, List.append_assoc])
+    ⟨hsyn1, h1.symm⟩ trivial
+  beta_reduce at h00
+  step with h00 as ⟨out, r1, h⟩
+  obtain ⟨a, ha, hm1, hr1⟩ := h
+  subst ha
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  have hk1 : p1.length ≤ (win r).length := by rw [hwin]; simp
+  have hw1 := wf_moved hw hm1 hk1
+  have hwin1 : win r1 = p2 ++ tail := by
+    rw [win_moved hm1, hwin, List.append_assoc, List.drop_left]
+  have h0 := vector2_complete r1 hw1 p2 tail x.values hwin1 ⟨hsyn2, h2.symm⟩ trivial
+  beta_reduce at h0
+  step with h0 as ⟨out2, r2, h2'⟩
+  obtain ⟨s, hs, hm2, hr2⟩ := h2'
+  subst hs
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+  exact ⟨_, rfl, by have := moved_trans hm1 hm2; rwa [List.length_append], hr1,
+    by rw [← hm1.1]; exact hr2⟩
+
+theorem pskIdentity_sound :
+    Sound tls.PskIdentity.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.pskIdentityG
+      (fun _ => True)
+      (fun b v x => spanIs b v.identity x.identity ∧
+        x.obfuscatedTicketAge.toNat = v.obfuscated_ticket_age.val) := by
+  intro r hw
+  unfold tls.PskIdentity.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  have h00 := nonempty2_sound r hw
+  beta_reduce at h00
+  step with h00 as ⟨out, r1, h⟩
+  obtain ⟨k1, hk1, hm1, hv1⟩ := h
+  cases out with
+  | Err e => err_simp; exact ⟨k1, hk1, hm1, fun v hv => by cases hv⟩
+  | Ok a =>
+    obtain ⟨x1, hx1, -, hr1⟩ := hv1 a rfl
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    have hw1 := wf_moved hw hm1 hk1
+    have hl1 := length_moved hw hm1 hk1
+    step with u32_sound r1 hw1 as ⟨out2, r2, h2⟩
+    obtain ⟨k2, hk2, hm2, hv2⟩ := h2
+    cases out2 with
+    | Err e => err_simp; exact ⟨k1 + k2, by omega, moved_trans hm1 hm2, fun v hv => by cases hv⟩
+    | Ok s =>
+      obtain ⟨x2, hx2, -, hr2⟩ := hv2 s rfl
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+      refine ⟨k1 + k2, by omega, moved_trans hm1 hm2, fun v hv => ?_⟩
+      cases hv
+      refine ⟨⟨x1, x2⟩, ⟨hx1.1, ?_⟩, trivial, hr1, hr2⟩
+      rw [take_moved hm1 hk1, octs_append, ← hx1.2, ← hx2.2]; rfl
+
+theorem pskIdentity_complete :
+    Complete tls.PskIdentity.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.pskIdentityG
+      (fun _ => True)
+      (fun b v x => spanIs b v.identity x.identity ∧
+        x.obfuscatedTicketAge.toNat = v.obfuscated_ticket_age.val) := by
+  intro r hw pre tail x hwin hx _
+  obtain ⟨hsyn, henc⟩ := hx
+  obtain ⟨p1, p2, hp, h1, h2⟩ := octs_split pre (Tls.vec ⟨1, 2 ^ 16 - 1⟩ x.identity)
+    (Tls.u32 x.obfuscatedTicketAge) henc.symm
+  subst hp
+  unfold tls.PskIdentity.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  have h00 := nonempty2_complete r hw p1 (p2 ++ tail) x.identity (by rw [hwin, List.append_assoc])
+    ⟨hsyn, h1.symm⟩ trivial
+  beta_reduce at h00
+  step with h00 as ⟨out, r1, h⟩
+  obtain ⟨a, ha, hm1, hr1⟩ := h
+  subst ha
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  have hk1 : p1.length ≤ (win r).length := by rw [hwin]; simp
+  have hw1 := wf_moved hw hm1 hk1
+  have hwin1 : win r1 = p2 ++ tail := by
+    rw [win_moved hm1, hwin, List.append_assoc, List.drop_left]
+  step with u32_complete r1 hw1 p2 tail x.obfuscatedTicketAge hwin1 ⟨trivial, h2.symm⟩ trivial
+    as ⟨out2, r2, h2'⟩
+  obtain ⟨s, hs, hm2, hr2⟩ := h2'
+  subst hs
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+  exact ⟨_, rfl, by have := moved_trans hm1 hm2; rwa [List.length_append], hr1, hr2⟩
+
+/-! ## Lists of structures -/
+
+theorem vec_ne (r : Tls.Bound) (b : Tls.Bytes) (h : 0 < Tls.lenWidth r.ceiling) : Tls.vec r b ≠ [] := by
+  intro e; have := congrArg List.length e
+  simp [Tls.vec, be_length] at this; omega
+
+theorem lenWidth_pos (c : Nat) : 0 < Tls.lenWidth c := by
+  unfold Tls.lenWidth; split_ifs <;> omega
+
+theorem keyShareEntry_ne (x : Tls.KeyShareEntry) (_ : Tls.keyShareEntryG.syn x) :
+    Tls.keyShareEntryG.enc x ≠ [] := by
+  intro e; have := congrArg List.length e
+  simp [Tls.keyShareEntryG, Tls.u16, be_length] at this
+
+theorem oidFilter_ne (x : Tls.OidFilter) (_ : Tls.oidFilterG.syn x) : Tls.oidFilterG.enc x ≠ [] := by
+  intro e
+  have e' : Tls.vec ⟨1, 2 ^ 8 - 1⟩ x.oid ++ Tls.vec ⟨0, 2 ^ 16 - 1⟩ x.values = [] := e
+  exact vec_ne _ _ (lenWidth_pos _) (List.append_eq_nil_iff.mp e').1
+
+theorem opaque_ne (lo hi : Nat) (x : Tls.Bytes) (_ : (Tls.opaqueVec ⟨lo, hi⟩).syn x) :
+    (Tls.opaqueVec ⟨lo, hi⟩).enc x ≠ [] :=
+  vec_ne _ _ (lenWidth_pos _)
+
+theorem keyShares_sound :
+    Sound tls.KeyShares.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.keyShareCH
+      (fun _ => True) (fun b v xs => listIs Tls.keyShareEntryG b v.shares xs) := by
+  intro r hw
+  unfold tls.KeyShares.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  have h0 := list_sound tls.KeyShare.Insts.Fictionet_proto_tlsTlsWireWire _ _ _ keyShare_sound
+    2#usize (by rw [v2]; omega) (2 ^ 16 - 1) (by rw [v2]; decide) (by rw [v2]; decide) r hw
+  beta_reduce at h0
+  step with h0 as ⟨out, r1, h⟩
+  obtain ⟨k, hk, hm, hv⟩ := h
+  cases out with
+  | Err e => err_simp; exact ⟨k, hk, hm, fun v hv => by cases hv⟩
+  | Ok s =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+    obtain ⟨x, hx, -, hr⟩ := hv s rfl
+    exact ⟨k, hk, hm, fun v hv => by cases hv; exact ⟨x, hx, trivial, hr⟩⟩
+
+theorem keyShares_complete :
+    Complete tls.KeyShares.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.keyShareCH
+      (fun _ => True) (fun b v xs => listIs Tls.keyShareEntryG b v.shares xs) := by
+  intro r hw pre tail x hwin hx hq
+  unfold tls.KeyShares.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_complete list_complete tls.KeyShare.Insts.Fictionet_proto_tlsTlsWireWire _ _ _
+    keyShare_complete keyShareEntry_ne 2#usize (by rw [v2]; omega) (2 ^ 16 - 1) (by rw [v2]; decide)
+    (by rw [v2]; decide) r hw pre tail x hwin hx (fun _ _ => trivial)
+
+theorem oidFilters_sound :
+    Sound tls.OidFilters.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.oidFiltersG
+      (fun _ => True) (fun b v xs => listIs Tls.oidFilterG b v.filters xs) := by
+  intro r hw
+  unfold tls.OidFilters.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  have h0 := list_sound tls.OidFilter.Insts.Fictionet_proto_tlsTlsWireWire _ _ _ oidFilter_sound
+    2#usize (by rw [v2]; omega) (2 ^ 16 - 1) (by rw [v2]; decide) (by rw [v2]; decide) r hw
+  beta_reduce at h0
+  step with h0 as ⟨out, r1, h⟩
+  obtain ⟨k, hk, hm, hv⟩ := h
+  cases out with
+  | Err e => err_simp; exact ⟨k, hk, hm, fun v hv => by cases hv⟩
+  | Ok s =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+    obtain ⟨x, hx, -, hr⟩ := hv s rfl
+    exact ⟨k, hk, hm, fun v hv => by cases hv; exact ⟨x, hx, trivial, hr⟩⟩
+
+theorem oidFilters_complete :
+    Complete tls.OidFilters.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.oidFiltersG
+      (fun _ => True) (fun b v xs => listIs Tls.oidFilterG b v.filters xs) := by
+  intro r hw pre tail x hwin hx hq
+  unfold tls.OidFilters.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_complete list_complete tls.OidFilter.Insts.Fictionet_proto_tlsTlsWireWire _ _ _
+    oidFilter_complete oidFilter_ne 2#usize (by rw [v2]; omega) (2 ^ 16 - 1) (by rw [v2]; decide)
+    (by rw [v2]; decide) r hw pre tail x hwin hx (fun _ _ => trivial)
+
+theorem certificateAuthorities_sound :
+    Sound tls.CertificateAuthorities.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      Tls.certificateAuthoritiesG (fun _ => True)
+      (fun b v xs => listIs (Tls.opaqueVec ⟨1, 2 ^ 16 - 1⟩) b v.authorities xs) := by
+  intro r hw
+  unfold tls.CertificateAuthorities.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  have h0 := read_list_sound tls.DistinguishedName.Insts.Fictionet_proto_tlsTlsWireWire _ _ _
+    dn_sound 2#usize (by rw [v2]; omega) 3#usize 65535#usize 3 (2 ^ 16 - 1) v3 (by simp)
+    (by rw [v2]; decide) r hw
+  beta_reduce at h0
+  step with h0 as ⟨out, r1, h⟩
+  obtain ⟨k, hk, hm, hv⟩ := h
+  cases out with
+  | Err e => err_simp; exact ⟨k, hk, hm, fun v hv => by cases hv⟩
+  | Ok s =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+    obtain ⟨x, hx, -, hr⟩ := hv s rfl
+    exact ⟨k, hk, hm, fun v hv => by cases hv; exact ⟨x, hx, trivial, hr⟩⟩
+
+theorem certificateAuthorities_complete :
+    Complete tls.CertificateAuthorities.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      Tls.certificateAuthoritiesG (fun _ => True)
+      (fun b v xs => listIs (Tls.opaqueVec ⟨1, 2 ^ 16 - 1⟩) b v.authorities xs) := by
+  intro r hw pre tail x hwin hx hq
+  unfold tls.CertificateAuthorities.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_complete read_list_complete tls.DistinguishedName.Insts.Fictionet_proto_tlsTlsWireWire _ _ _
+    dn_complete (opaque_ne 1 (2 ^ 16 - 1)) 2#usize (by rw [v2]; omega) 3#usize 65535#usize 3
+    (2 ^ 16 - 1) v3 (by simp) (by rw [v2]; decide) (by rw [v2]; decide) r hw pre tail x hwin hx
+    (fun _ _ => trivial)
+
+theorem protocolNames_sound :
+    Sound tls.ProtocolNames.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      Tls.protocolNameListG (fun _ => True)
+      (fun b v xs => listIs (Tls.opaqueVec ⟨1, 2 ^ 8 - 1⟩) b v.protocols xs) := by
+  intro r hw
+  unfold tls.ProtocolNames.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  have h0 := read_list_sound tls.ProtocolName.Insts.Fictionet_proto_tlsTlsWireWire _ _ _
+    pn_sound 2#usize (by rw [v2]; omega) 2#usize 65535#usize 2 (2 ^ 16 - 1) v2 (by simp)
+    (by rw [v2]; decide) r hw
+  beta_reduce at h0
+  step with h0 as ⟨out, r1, h⟩
+  obtain ⟨k, hk, hm, hv⟩ := h
+  cases out with
+  | Err e => err_simp; exact ⟨k, hk, hm, fun v hv => by cases hv⟩
+  | Ok s =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+    obtain ⟨x, hx, -, hr⟩ := hv s rfl
+    exact ⟨k, hk, hm, fun v hv => by cases hv; exact ⟨x, hx, trivial, hr⟩⟩
+
+theorem protocolNames_complete :
+    Complete tls.ProtocolNames.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      Tls.protocolNameListG (fun _ => True)
+      (fun b v xs => listIs (Tls.opaqueVec ⟨1, 2 ^ 8 - 1⟩) b v.protocols xs) := by
+  intro r hw pre tail x hwin hx hq
+  unfold tls.ProtocolNames.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_complete read_list_complete tls.ProtocolName.Insts.Fictionet_proto_tlsTlsWireWire _ _ _
+    pn_complete (opaque_ne 1 (2 ^ 8 - 1)) 2#usize (by rw [v2]; omega) 2#usize 65535#usize 2
+    (2 ^ 16 - 1) v2 (by simp) (by rw [v2]; decide) (by rw [v2]; decide) r hw pre tail x hwin hx
+    (fun _ _ => trivial)
+
+theorem scts_sound :
+    Sound tls.SignedCertificateTimestamps.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      Tls.sctListG (fun _ => True)
+      (fun b v xs => listIs (Tls.opaqueVec ⟨1, 2 ^ 16 - 1⟩) b v.timestamps xs) := by
+  intro r hw
+  unfold tls.SignedCertificateTimestamps.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  have h0 := read_list_sound tls.EncodedTimestamp.Insts.Fictionet_proto_tlsTlsWireWire _ _ _
+    et_sound 2#usize (by rw [v2]; omega) 1#usize 65535#usize 1 (2 ^ 16 - 1) v1 (by simp)
+    (by rw [v2]; decide) r hw
+  beta_reduce at h0
+  step with h0 as ⟨out, r1, h⟩
+  obtain ⟨k, hk, hm, hv⟩ := h
+  cases out with
+  | Err e => err_simp; exact ⟨k, hk, hm, fun v hv => by cases hv⟩
+  | Ok s =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+    obtain ⟨x, hx, -, hr⟩ := hv s rfl
+    exact ⟨k, hk, hm, fun v hv => by cases hv; exact ⟨x, hx, trivial, hr⟩⟩
+
+theorem scts_complete :
+    Complete tls.SignedCertificateTimestamps.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      Tls.sctListG (fun _ => True)
+      (fun b v xs => listIs (Tls.opaqueVec ⟨1, 2 ^ 16 - 1⟩) b v.timestamps xs) := by
+  intro r hw pre tail x hwin hx hq
+  unfold tls.SignedCertificateTimestamps.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_complete read_list_complete tls.EncodedTimestamp.Insts.Fictionet_proto_tlsTlsWireWire _ _ _
+    et_complete (opaque_ne 1 (2 ^ 16 - 1)) 2#usize (by rw [v2]; omega) 1#usize 65535#usize 1
+    (2 ^ 16 - 1) v1 (by simp) (by rw [v2]; decide) (by rw [v2]; decide) r hw pre tail x hwin hx
+    (fun _ _ => trivial)
+
+
 end TlsBodies
