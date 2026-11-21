@@ -15,26 +15,31 @@ open fictionet_proto_ssh
   (witness := SshRfcCheck.seal_witness)
   (mutant packet.seal := @SshRfcCheck.sealNever)
   (refutes := SshRfcCheck.seal_refuted)
+  (pin := 16746769755758522472)
 
 #rfc_acceptance SshRfc.open_rfc
   (witness := SshRfcCheck.open_witness)
   (mutant packet.open := @SshRfcCheck.openNever)
   (refutes := SshRfcCheck.open_refuted)
+  (pin := 5093550071239657056)
 
 #rfc_acceptance SshRfc.recv_client_ident_rfc
   (witness := SshRfcCheck.client_ident_witness)
   (mutant ident.recv_client_ident := SshRfcCheck.clientNever)
   (refutes := SshRfcCheck.client_ident_refuted)
+  (pin := 11878688559846340362)
 
 #rfc_acceptance SshRfc.recv_server_ident_rfc
   (witness := SshRfcCheck.server_ident_witness)
   (mutant ident.recv_server_ident := SshRfcCheck.serverNever)
   (refutes := SshRfcCheck.server_ident_refuted)
+  (pin := 7678640279195020025)
 
 #rfc_acceptance SshRfc.ident_line_rfc
   (witness := SshRfcCheck.ident_line_witness)
   (mutant ident.ident_line := SshRfcCheck.lineNever)
   (refutes := SshRfcCheck.ident_line_refuted)
+  (pin := 17604468707339112257)
 
 #rfc_coverage (spec := SshProtoSpec)
   Ssh.SendPacket => SshRfc.seal_rfc
