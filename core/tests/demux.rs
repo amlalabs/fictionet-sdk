@@ -383,3 +383,24 @@ fn shorter_names_for_the_same_type() {
     assert_eq!(in_full.step(Time(5), &mut inputs), Some(Time(5)));
     assert_eq!(in_full.upper().routes().1.0.octets(), [20]);
 }
+
+/// The spin: the item at the front is for a route with no room, and another
+/// route has room. The stack must not say it has work now, since a step
+/// moves nothing.
+#[test]
+fn a_full_route_at_the_front_is_not_work_to_do_now() {
+    let mut stack = Stack::new(
+        Ip::default(),
+        Demux::new((
+            On::<6, _>(Proto::new(1, &[])),
+            On::<17, _>(Proto::new(8, &[])),
+            On::<1, _>(Proto::new(8, &[])),
+        )),
+    );
+    let mut inputs = feed(&[packet(6, 10), packet(6, 11), packet(17, 20)]);
+    assert_eq!(stack.step(Time(5), &mut inputs), Some(Time(5)));
+    // Route 6 is full, its second item is at the front, route 17 has room.
+    assert_eq!(Wake::wake(&stack), None);
+    // A step now does nothing.
+    assert_eq!(stack.step(Time(6), &mut feed(&[])), None);
+}
