@@ -229,10 +229,15 @@ theorem abort_segments (t : Tcb) (h : t.unackedSegments ≤ 2) :
   unfold abort
   split <;> first | exact h | exact reject_segments t
 
+theorem consume_segments (t : Tcb) (count : Nat) (h : t.unackedSegments ≤ 2) :
+    (consume t count).1.unackedSegments ≤ 2 := by
+  unfold consume
+  dsimp only
+  repeat' (first | exact h | split)
+
 theorem deliver_segments (t : Tcb) (h : t.unackedSegments ≤ 2) :
     (deliver t).1.unackedSegments ≤ 2 := by
   unfold deliver
-  dsimp only
   repeat' (first | exact h | split)
 
 theorem zeroWindowProbe_segments (t : Tcb) (h : t.unackedSegments ≤ 2) :
@@ -310,6 +315,7 @@ theorem stepCore_segments (t : Tcb) (c : Choice) (e : Event) (h : t.unackedSegme
     | with_reducible apply receiveSegment_segments
     | with_reducible apply sendFin_segments
     | with_reducible apply abort_segments
+    | with_reducible apply consume_segments
     | with_reducible apply deliver_segments
     | with_reducible apply dispatch_segments
     | with_reducible apply poll_segments

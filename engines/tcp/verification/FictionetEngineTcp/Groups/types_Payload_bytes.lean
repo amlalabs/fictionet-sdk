@@ -32,11 +32,12 @@ def types.Payload.bytes
   Std.U8)) (self : types.Payload B) :
   Result (Slice Std.U8)
   := do
-  match self.range with
-  | none => ok (Array.to_slice (Std.Array.empty Std.U8))
-  | some range =>
+  match self with
+  | types.Payload.Empty => ok (Array.to_slice (Std.Array.empty Std.U8))
+  | types.Payload.Range range =>
     fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
       coreconvertAsRefBSliceU8Inst range
+  | types.Payload.Sent _ _ => ok (Array.to_slice (Std.Array.empty Std.U8))
 
 /-- [fictionet_engine_tcp::codec::sent]:
     Source: 'engines/tcp/src/codec.rs' -/

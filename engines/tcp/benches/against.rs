@@ -676,8 +676,8 @@ thread_local! {
     static BUFFERS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// Whether smoltcp's calls are being counted.
     static SMOL_SCOPE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// `Notice::Data` deliveries Fictionet's receiver made.
-    static DATA_NOTICES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// `Command::Consumed` reads Fictionet's receiving application made.
+    static READS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// Runs `call` and adds the allocations it made to `STACK_ALLOCS`.
@@ -748,7 +748,25 @@ impl<const E: bool> Ours<E> {
         }
         panic!("the engine kept asking for a step now");
     }
+    /// The ready text, read where it lies and consumed, then every request
+    /// for IP onto the link, then the notices.
     fn outputs(engine: &mut Engine, client: bool, link: &mut Link, received: &mut Vec<u8>) {
+        let ready = in_engine::<E, _>(|| engine.ready());
+        if ready > 0 {
+            assert!(!client);
+            READS.set(READS.get() + 1);
+            {
+                let (first, second) = engine.readable();
+                received.extend_from_slice(first);
+                received.extend_from_slice(second);
+            }
+            let now = engine.now();
+            let mut feed = Feed(Some(Down(Command::Consumed(ready))));
+            in_engine::<E, _>(|| {
+                SM::<Down<Command<Buf, Bytes>>>::step(&mut *engine, Time(now), &mut feed)
+            });
+            assert!(feed.0.is_none(), "the engine took the command");
+        }
         while let Some(Down(output)) =
             in_engine::<E, _>(|| Source::<Down<IpOutput<Buf>>>::next(engine))
         {
@@ -756,17 +774,10 @@ impl<const E: bool> Ours<E> {
                 link.push(encode(p.segment, client));
             }
         }
-        while let Some(Up(notice)) =
-            in_engine::<E, _>(|| Source::<Up<Notice<Buf, Bytes>>>::next(engine))
+        while let Some(Up(notice)) = in_engine::<E, _>(|| Source::<Up<Notice<Bytes>>>::next(engine))
         {
-            match notice {
-                Notice::Data(bytes) => {
-                    assert!(!client);
-                    DATA_NOTICES.set(DATA_NOTICES.get() + 1);
-                    received.extend_from_slice(bytes.bytes());
-                }
-                Notice::Error(error) => panic!("TCP error: {error:?}"),
-                _ => {}
+            if let Notice::Error(error) = notice {
+                panic!("TCP error: {error:?}");
             }
         }
     }
@@ -1360,7 +1371,7 @@ fn prepare_control(case: Control) -> ControlInput {
                 packets += 1;
             }
         }
-        while let Some(Up(notice)) = Source::<Up<Notice<Buf, Bytes>>>::next(&mut *p.a) {
+        while let Some(Up(notice)) = Source::<Up<Notice<Bytes>>>::next(&mut *p.a) {
             assert!(!matches!(notice, Notice::Error(_)));
         }
     }
@@ -1374,7 +1385,7 @@ fn prepare_control(case: Control) -> ControlInput {
     }
     assert_eq!(p.a.unsent(), u64::from(case.data));
     while let Some(Down(_)) = Source::<Down<IpOutput<Buf>>>::next(&mut *p.a) {}
-    while let Some(Up(notice)) = Source::<Up<Notice<Buf, Bytes>>>::next(&mut *p.a) {
+    while let Some(Up(notice)) = Source::<Up<Notice<Bytes>>>::next(&mut *p.a) {
         assert!(!matches!(notice, Notice::Error(_)));
     }
     ControlInput {
@@ -1394,7 +1405,7 @@ fn exercise_control(input: &mut ControlInput, case: Control) {
             packets += 1;
         }
     }
-    while let Some(Up(notice)) = Source::<Up<Notice<Buf, Bytes>>>::next(&mut *input.engine) {
+    while let Some(Up(notice)) = Source::<Up<Notice<Bytes>>>::next(&mut *input.engine) {
         assert!(!matches!(notice, Notice::Error(_)));
     }
     assert_eq!(packets, usize::from(case.data));
@@ -1547,7 +1558,7 @@ fn record_allocs<P: Pair>(name: &str, case: Case, smol: bool) {
     STACK_ALLOCS.set(0);
     HARNESS_ALLOCS.set(0);
     BUFFERS.set(0);
-    DATA_NOTICES.set(0);
+    READS.set(0);
     SMOL_SCOPE.set(smol);
     let before = fictionet_bench_support::allocations_made();
     exercise(&mut input, case);
@@ -1565,11 +1576,11 @@ fn record_allocs<P: Pair>(name: &str, case: Case, smol: bool) {
         }
     };
     ROWS.lock().unwrap().push(format!(
-        "allocs {name} {case}: packets {packets}; data segments {data}; total {total} ({} per packet); stack {stack} ({} per data segment); Services::buffer {}; data notices {}",
+        "allocs {name} {case}: packets {packets}; data segments {data}; total {total} ({} per packet); stack {stack} ({} per data segment); Services::buffer {}; reads {}",
         per(total, packets),
         per(stack, data),
         BUFFERS.get(),
-        DATA_NOTICES.get(),
+        READS.get(),
     ));
 }
 

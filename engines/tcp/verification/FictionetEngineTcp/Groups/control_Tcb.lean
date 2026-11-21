@@ -122,7 +122,6 @@ structure control.Tcb where
   challenge_interval : Std.U64
   send_capacity : Std.U64
   receive_capacity : Std.U64
-  delivery_limit : Std.U64
   local_mss : Std.U64
   mms_r : Std.U64
   send_fraction : (Std.U64 × Std.U64)

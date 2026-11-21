@@ -46,10 +46,16 @@ theorem enqueue_plain (before : Engine) (result : Tcb × List Effect) (plain : P
   all_goals
     exact ⟨foldl_appends (fun out : Engine => out.ipQueue) (plainIp before.pair)
         (fun e => ∀ p, e ≠ .segment p) _
-        (fun b a h => by cases a <;> simp_all [plainIp]) _ _ plain,
+        (fun b a h => by
+          cases a with
+          | segment p => exact absurd rfl (h p)
+          | _ => simp [enqueueEffect, plainIp]) _ _ plain,
       foldl_appends (fun out : Engine => out.userQueue) plainUser
         (fun e => ∀ p, e ≠ .segment p) _
-        (fun b a h => by cases a <;> simp_all [plainUser]) _ _ plain⟩
+        (fun b a h => by
+          cases a with
+          | segment p => exact absurd rfl (h p)
+          | _ => simp [enqueueEffect, plainUser]) _ _ plain⟩
 
 #print axioms enqueue_plain
 

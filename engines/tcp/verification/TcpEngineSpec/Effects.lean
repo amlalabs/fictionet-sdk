@@ -22,10 +22,10 @@ theorem Tcb.Calm.refl (t : Tcb) : Tcb.Calm t t := Tcb.Calm.same rfl rfl
 
 theorem Tcb.Calm.trans {t u v : Tcb} (h₁ : Tcb.Calm t u) (h₂ : Tcb.Calm u v) : Tcb.Calm t v :=
   ⟨h₂.1.trans h₁.1, fun b => h₁.2.1 (h₂.2.1 b), h₂.2.2.1.trans h₁.2.2.1,
-    h₂.2.2.2.1.trans h₁.2.2.2.1, h₂.2.2.2.2.trans h₁.2.2.2.2⟩
+    h₂.2.2.2.trans h₁.2.2.2⟩
 
 theorem returnToListen_calm (t : Tcb) : Tcb.Calm t (returnToListen t) :=
-  ⟨by simp [returnToListen], fun b => b, rfl, rfl, rfl⟩
+  ⟨by simp [returnToListen], fun b => b, rfl, rfl⟩
 
 theorem enterTimeWait_calm (t : Tcb) : Tcb.Calm t (enterTimeWait t) := Tcb.Calm.refl t
 
@@ -477,7 +477,12 @@ theorem receiveIcmp_fx (t : Tcb) (e : IcmpError) : Fx 1 3 (receiveIcmp t e).2 :=
   · exact (Fx.append report (show Fx 0 2 [Effect.error .refused, .reset] by fx_list)).mono
       (by decide) (by decide)
 
-theorem deliver_fx (t : Tcb) : Fx 1 2 (deliver t).2 := deliver_counts t
+theorem consume_fx (t : Tcb) (count : Nat) : Fx 1 1 (consume t count).2 := consume_counts t count
+
+theorem consume_fx7 (t : Tcb) (count : Nat) : Fx 7 7 (consume t count).2 :=
+  (consume_fx t count).mono (by decide) (by decide)
+
+theorem deliver_fx (t : Tcb) : Fx 0 1 (deliver t).2 := ⟨(deliver_counts t).1.le, (deliver_counts t).2⟩
 
 theorem poll_fx (t : Tcb) (c : Choice) : Fx 2 2 (poll t c).2 := Fx.ofLength (poll_effects t c)
 
@@ -503,6 +508,7 @@ macro "fx_tree" : tactic =>
     | with_reducible exact startSyn_fx7 _ _ _
     | with_reducible exact reject_fx7 _
     | with_reducible exact abort_fx7 _
+    | with_reducible exact consume_fx7 _ _
     | with_reducible exact deliver_fx7 _
     | with_reducible exact sendFin_fx7 _
     | with_reducible exact dispatch_fx7 _ _ _
@@ -520,6 +526,7 @@ macro "calm_tree" : tactic =>
     | with_reducible exact startSyn_calm _ _ _
     | with_reducible exact reject_calm _
     | with_reducible exact abort_calm _
+    | with_reducible exact consume_calm _ _
     | with_reducible exact deliver_calm _
     | with_reducible exact sendFin_calm _
     | with_reducible exact dispatch_calm _ _ _
@@ -571,6 +578,7 @@ theorem stepCore_other (t : Tcb) (c : Choice) (e : Event) (batch : e ≠ .finish
     exact ⟨by fx_list, flush_calm t .closed⟩
   | poll => exact ⟨poll_fx7 t c, poll_calm t c⟩
   | dispatch n => exact ⟨dispatch_fx7 t c n, dispatch_calm t c n⟩
+  | consumed count => exact ⟨consume_fx7 t count, consume_calm t count⟩
   | deliver => exact ⟨deliver_fx7 t, deliver_calm t⟩
   | reset => exact ⟨abort_fx7 t, abort_calm t⟩
   | icmp e => exact ⟨receiveIcmp_fx7 t e, receiveIcmp_calm t e⟩
@@ -761,12 +769,13 @@ theorem room_fits (e : Engine) (c : Choice) (ev : Event)
     (enqueue e (step e.tcb c e.tcb.now ev)).Fits := by
   have bound := effects_bound e.tcb c e.tcb.now ev
   have lengths := enqueue_lengths e (step e.tcb c e.tcb.now ev)
+  have ipLe := enqueue_ip_le e (step e.tcb c e.tcb.now ev)
   have caps := enqueue_capacity e (step e.tcb c e.tcb.now ev)
   have d := (enqueue_tcb_batch e (step e.tcb c e.tcb.now ev)).1
   unfold Engine.Free at room
   simp only [engineReserve] at bound room
   unfold Engine.Fits
-  rw [lengths.1, lengths.2, caps.1, caps.2.1, caps.2.2]
+  rw [lengths.2, caps.1, caps.2.1, caps.2.2]
   constructor
   · split <;> omega
   · omega
@@ -821,10 +830,11 @@ theorem finishBatch_free {n m : Nat} (e : Engine) (c : Choice)
     (free : e.Free n m) : (enqueue e (step e.tcb c e.tcb.now .finishBatch)).Free n m := by
   have bound := finishBatch_bound e.tcb c e.tcb.now
   have lengths := enqueue_lengths e (step e.tcb c e.tcb.now .finishBatch)
+  have ipLe := enqueue_ip_le e (step e.tcb c e.tcb.now .finishBatch)
   have caps := enqueue_capacity e (step e.tcb c e.tcb.now .finishBatch)
   have d := (enqueue_tcb_batch e (step e.tcb c e.tcb.now .finishBatch)).1
   unfold Engine.Free at free ⊢
-  rw [lengths.1, lengths.2, caps.1, caps.2.1, caps.2.2]
+  rw [lengths.2, caps.1, caps.2.1, caps.2.2]
   omega
 
 /-- Sound for an input from IP as the machine takes it (`TakeBelow`, the
@@ -843,18 +853,18 @@ theorem takeBelow_fits (src : IssSource) (c : Choice) (a a' : Engine) (x : Below
 /-- The fields every step keeps but the clock, which it sets to the step's
 time. -/
 def Tcb.Framed (t u : Tcb) : Prop :=
-  u.now = t.now ∧ u.timerSlack = t.timerSlack ∧ u.deliveryLimit = t.deliveryLimit
+  u.now = t.now ∧ u.timerSlack = t.timerSlack
 
 theorem Tcb.Calm.framed {t u : Tcb} (h : Tcb.Calm t u) : Tcb.Framed t u := h.2.2
 
 theorem Tcb.Framed.trans {t u v : Tcb} (h₁ : Tcb.Framed t u) (h₂ : Tcb.Framed u v) :
     Tcb.Framed t v :=
-  ⟨h₂.1.trans h₁.1, h₂.2.1.trans h₁.2.1, h₂.2.2.trans h₁.2.2⟩
+  ⟨h₂.1.trans h₁.1, h₂.2.trans h₁.2⟩
 
 theorem holdAcks_framed (more : Bool) (r : Tcb × List Effect × Bool) :
     Tcb.Framed r.1 (holdAcks more r).1 := by
   unfold holdAcks
-  split <;> exact ⟨rfl, rfl, rfl⟩
+  split <;> exact ⟨rfl, rfl⟩
 
 theorem finishEffects_framed (before t : Tcb) (effects : List Effect) :
     Tcb.Framed t (finishEffects before t effects).1 := by
@@ -863,7 +873,7 @@ theorem finishEffects_framed (before t : Tcb) (effects : List Effect) :
   apply foldl_keeps (fun acc : Tcb × List Effect => Tcb.Framed t acc.1)
   · intro acc effect kept
     cases effect <;> exact kept
-  · exact ⟨rfl, rfl, rfl⟩
+  · exact ⟨rfl, rfl⟩
 
 theorem finalize_framed (before : Tcb) (c : Choice) (refresh : Bool) (after : Tcb)
     (effects : List Effect) : Tcb.Framed after (finalize before c refresh after effects).1 := by
@@ -879,7 +889,7 @@ theorem stepCore_framed (t : Tcb) (c : Choice) (e : Event) : Tcb.Framed t (stepC
     split
     · refine Tcb.Framed.trans ?_ (holdAcks_framed _ _)
       dsimp only
-      refine Tcb.Framed.trans (u := (receiveSegment _ c a.segment iss a.ce).1) ?_ ⟨rfl, rfl, rfl⟩
+      refine Tcb.Framed.trans (u := (receiveSegment _ c a.segment iss a.ce).1) ?_ ⟨rfl, rfl⟩
       refine Tcb.Calm.framed (Tcb.Calm.trans ?_ (receiveSegment_calm _ c _ iss a.ce))
       refine Tcb.Calm.trans ?_ (updatePath_calm _ _)
       exact calm_ite' (Tcb.Calm.same rfl rfl) (Tcb.Calm.refl t)
@@ -890,15 +900,14 @@ theorem stepCore_framed (t : Tcb) (c : Choice) (e : Event) : Tcb.Framed t (stepC
     · exact (stepCore_other t c e batch (fun a iss h => arrival ⟨a, iss, h⟩)).2.framed
 
 /-- A step sets the clock to its time (never back) and keeps the timer
-slack and the delivery limit (RFC 9293 section 3.10.8). -/
+slack (RFC 9293 section 3.10.8). -/
 theorem step_framed (t : Tcb) (c : Choice) (time : Tick) (e : Event) :
     (step t c time e).1.now = max t.now time ∧
-      (step t c time e).1.timerSlack = t.timerSlack ∧
-      (step t c time e).1.deliveryLimit = t.deliveryLimit := by
+      (step t c time e).1.timerSlack = t.timerSlack := by
   have core : Tcb.Framed (advance t time) (if quietBlocked (advance t time) e
       then (advance t time, [], false) else stepCore (advance t time) c e).1 := by
     split
-    · exact ⟨rfl, rfl, rfl⟩
+    · exact ⟨rfl, rfl⟩
     · exact stepCore_framed _ c e
   exact core.trans (finalize_framed (advance t time) c _ _ _)
 

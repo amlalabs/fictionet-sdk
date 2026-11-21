@@ -67,8 +67,8 @@ def rules.TcpConnection.tell
   (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER)
-  (notice : types.Notice B R) :
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (notice : types.Notice R)
+  :
   Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
   rules.TcpConnection.push_fx coreconvertAsRefBSliceU8Inst

@@ -120,23 +120,23 @@ def rules.TcpConnection.hold_acks_loop0
   (b24 : Bool) (i27 : Std.U8) (i28 : Std.U8) (i29 : Std.U8) (i30 : Std.U64)
   (i31 : Std.U64) (o14 : Option Std.U64) (i32 : Std.U64) (i33 : Std.U64)
   (i34 : Std.U64) (i35 : Std.U64) (i36 : Std.U64) (i37 : Std.U64)
-  (i38 : Std.U64) (i39 : Std.U64) (p : (Std.U64 × Std.U64))
-  (p1 : (Std.U64 × Std.U64)) (i40 : Std.U64) (i41 : Std.U64) (i42 : Std.U64)
-  (i43 : Std.U32) (i44 : Std.U64) (i45 : Std.U64) (i46 : Std.U64)
-  (i47 : Std.U64) (sr : send.SentRing SENT) (sb : send.SendBuffer R)
-  (w : receive.Window R V) (s1 : send.Scoreboard V)
+  (i38 : Std.U64) (p : (Std.U64 × Std.U64)) (p1 : (Std.U64 × Std.U64))
+  (i39 : Std.U64) (i40 : Std.U64) (i41 : Std.U64) (i42 : Std.U32)
+  (i43 : Std.U64) (i44 : Std.U64) (i45 : Std.U64) (i46 : Std.U64)
+  (sr : send.SentRing SENT) (sb : send.SendBuffer R) (w : receive.Window R V)
+  (s1 : send.Scoreboard V)
   (q : fictionet_core.queue.Queue (types.IpOutput B) IPQ)
-  (q1 : fictionet_core.queue.Queue (types.Notice B R) USERQ)
-  (a1 : Array (Option (rules.Fx B R)) 25#usize) (i48 : Std.Usize)
-  (a2 : Array (Option (types.Segment B)) DEFER) (i49 : Std.Usize)
-  (i50 : Std.Usize) (o15 : Option (types.Segment B))
-  (o16 : Option control.Saved) (t1 : S) (c1 : control.Choice) (i51 : Std.Usize)
-  (b25 : Bool) (b26 : Bool) (bare : Bool) (kept : Std.Usize) (i52 : Std.Usize)
-  :
+  (q1 : fictionet_core.queue.Queue (types.Notice R) USERQ)
+  (a1 : Array (Option (rules.Fx B R)) 25#usize) (i47 : Std.Usize)
+  (a2 : Array (Option (types.Segment B)) DEFER) (i48 : Std.Usize)
+  (i49 : Std.Usize) (o15 : Option (types.Segment B))
+  (o16 : Option control.Saved) (o17 : Option Std.U64) (t1 : S)
+  (c1 : control.Choice) (i50 : Std.Usize) (b25 : Bool) (b26 : Bool)
+  (bare : Bool) (kept : Std.Usize) (i51 : Std.Usize) :
   Result ((Array (Option (rules.Fx B R)) 25#usize) × (Array (Option
     (types.Segment B)) DEFER) × Std.Usize × Bool × Std.Usize)
   := do
-  if i52 < i48
+  if i51 < i47
   then
     let «class» ←
       rules.TcpConnection.held_class coreconvertAsRefBSliceU8Inst
@@ -230,20 +230,19 @@ def rules.TcpConnection.hold_acks_loop0
               challenge_interval := i34,
               send_capacity := i35,
               receive_capacity := i36,
-              delivery_limit := i37,
-              local_mss := i38,
-              mms_r := i39,
+              local_mss := i37,
+              mms_r := i38,
               send_fraction := p,
               receive_fraction := p1,
-              timer_slack := i40,
-              initial_rto := i41,
-              path_mtu := i42,
-              ts_offset := i43,
-              keep_idle := i44,
-              keep_interval := i45,
-              keep_limit := i46
+              timer_slack := i39,
+              initial_rto := i40,
+              path_mtu := i41,
+              ts_offset := i42,
+              keep_idle := i43,
+              keep_interval := i44,
+              keep_limit := i45
             },
-          unsent := i47,
+          unsent := i46,
           sent := sr,
           send_buffer := sb,
           window := w,
@@ -251,66 +250,67 @@ def rules.TcpConnection.hold_acks_loop0
           ip := q,
           user := q1,
           fx := a1,
-          fx_len := i48,
+          fx_len := i47,
           deferred := a2,
-          deferred_len := i49,
-          releasing := i50,
+          deferred_len := i48,
+          releasing := i49,
           retained_syn := o15,
           previous_time_wait := o16,
+          pinned := o17,
           services := t1,
           choice := c1,
-          batch_reserve := i51,
+          batch_reserve := i50,
           owed := b25,
           spent_cached := b26
-        } i52
-    let (o17, index_mut_back) ← Array.index_mut_usize a1 i52
-    let (item, o18) := core.option.Option.take o17
+        } i51
+    let (o18, index_mut_back) ← Array.index_mut_usize a1 i51
+    let (item, o19) := core.option.Option.take o18
     massert ((¬ («class» = rules.HOLD_KEEP)) || (kept < 25#usize))
-    let (a3, a4, i53, bare1, kept1) ←
+    let (a3, a4, i52, bare1, kept1) ←
       if «class» = rules.HOLD_KEEP
       then
         do
-        let a5 := index_mut_back o18
-        let (o19, index_mut_back1) ← Array.index_mut_usize a5 kept
-        let a6 := index_mut_back1 o19
+        let a5 := index_mut_back o19
+        let (o20, index_mut_back1) ← Array.index_mut_usize a5 kept
+        let a6 := index_mut_back1 o20
         let a7 ← Array.update a6 kept item
         let kept2 ← kept + 1#usize
-        ok (a7, a2, i49, bare, kept2)
+        ok (a7, a2, i48, bare, kept2)
       else
         do
-        let (a5, i54, b27, o19) ←
+        let (a5, i53, b27, o20) ←
           if «class» = rules.HOLD_BARE
-          then ok (a2, i49, true, o18)
+          then ok (a2, i48, true, o19)
           else
             do
-            let (a6, i55, o20) ←
-              if i49 < DEFER
+            let (a6, i54, o21) ←
+              if i48 < DEFER
               then
                 match item with
-                | none => ok (a2, i49, o18)
+                | none => ok (a2, i48, o19)
                 | some f =>
                   do
-                  let (a7, i56) ←
+                  let (a7, i55) ←
                     match f with
                     | rules.Fx.Segment s2 =>
                       do
-                      massert (i49 < DEFER)
-                      let (o21, index_mut_back1) ←
-                        Array.index_mut_usize a2 i49
-                      let a8 := index_mut_back1 o21
-                      let a9 ← Array.update a8 i49 (some s2)
-                      let i57 ← i49 + 1#usize
-                      ok (a9, i57)
-                    | rules.Fx.Notice _ => ok (a2, i49)
-                    | rules.Fx.NegativeAdvice => ok (a2, i49)
-                    | rules.Fx.PathDiscovery => ok (a2, i49)
-                    | rules.Fx.PathAck _ => ok (a2, i49)
-                  ok (a7, i56, o18)
-              else ok (a2, i49, o18)
-            ok (a6, i55, bare, o20)
-        let a6 := index_mut_back o19
-        ok (a6, a5, i54, b27, kept)
-    let i54 ← i52 + 1#usize
+                      massert (i48 < DEFER)
+                      let (o22, index_mut_back1) ←
+                        Array.index_mut_usize a2 i48
+                      let a8 := index_mut_back1 o22
+                      let a9 ← Array.update a8 i48 (some s2)
+                      let i56 ← i48 + 1#usize
+                      ok (a9, i56)
+                    | rules.Fx.Notice _ => ok (a2, i48)
+                    | rules.Fx.NegativeAdvice => ok (a2, i48)
+                    | rules.Fx.PathDiscovery => ok (a2, i48)
+                    | rules.Fx.PathAck _ => ok (a2, i48)
+                  ok (a7, i55, o19)
+              else ok (a2, i48, o19)
+            ok (a6, i54, bare, o21)
+        let a6 := index_mut_back o20
+        ok (a6, a5, i53, b27, kept)
+    let i53 ← i51 + 1#usize
     rules.TcpConnection.hold_acks_loop0 coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
@@ -318,10 +318,10 @@ def rules.TcpConnection.hold_acks_loop0
       i5 i6 i7 i8 i9 c s b b1 b2 b3 b4 b5 b6 b7 b8 b9 i10 i11 i12 i13 o o1 o2
       o3 o4 i14 i15 o5 tt i16 i17 i18 o6 i19 i20 t tc o7 o8 o9 i21 i22 b10 b11
       i23 o10 o11 a i24 i25 i26 o12 o13 b12 b13 b14 b15 b16 b17 b18 b19 b20 b21
-      b22 b23 b24 i27 i28 i29 i30 i31 o14 i32 i33 i34 i35 i36 i37 i38 i39 p p1
-      i40 i41 i42 i43 i44 i45 i46 i47 sr sb w s1 q q1 a3 i48 a4 i53 i50 o15 o16
-      t1 c1 i51 b25 b26 bare1 kept1 i54
-  else ok (a1, a2, i49, bare, kept)
+      b22 b23 b24 i27 i28 i29 i30 i31 o14 i32 i33 i34 i35 i36 i37 i38 p p1 i39
+      i40 i41 i42 i43 i44 i45 i46 sr sb w s1 q q1 a3 i47 a4 i52 i49 o15 o16 o17
+      t1 c1 i50 b25 b26 bare1 kept1 i53
+  else ok (a1, a2, i48, bare, kept)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::hold_acks]: loop 1:
@@ -402,15 +402,15 @@ def rules.TcpConnection.hold_acks
         self.tcb.ttl self.tcb.offered_scale self.tcb.override_timeout
         self.tcb.r1 self.tcb.r2 self.tcb.r2_syn self.tcb.challenge_limit
         self.tcb.challenge_interval self.tcb.send_capacity
-        self.tcb.receive_capacity self.tcb.delivery_limit self.tcb.local_mss
-        self.tcb.mms_r self.tcb.send_fraction self.tcb.receive_fraction
-        self.tcb.timer_slack self.tcb.initial_rto self.tcb.path_mtu
-        self.tcb.ts_offset self.tcb.keep_idle self.tcb.keep_interval
-        self.tcb.keep_limit self.unsent self.sent self.send_buffer self.window
-        self.peer self.ip self.user self.fx self.fx_len self.deferred
-        self.deferred_len self.releasing self.retained_syn
-        self.previous_time_wait self.services self.choice self.batch_reserve
-        self.owed self.spent_cached false 0#usize 0#usize
+        self.tcb.receive_capacity self.tcb.local_mss self.tcb.mms_r
+        self.tcb.send_fraction self.tcb.receive_fraction self.tcb.timer_slack
+        self.tcb.initial_rto self.tcb.path_mtu self.tcb.ts_offset
+        self.tcb.keep_idle self.tcb.keep_interval self.tcb.keep_limit
+        self.unsent self.sent self.send_buffer self.window self.peer 
+        self.ip self.user self.fx self.fx_len self.deferred self.deferred_len
+        self.releasing self.retained_syn self.previous_time_wait self.pinned
+        self.services self.choice self.batch_reserve self.owed
+        self.spent_cached false 0#usize 0#usize
     if bare
     then
       let t ←
