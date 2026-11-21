@@ -25,8 +25,9 @@ use crate::memory::Memory;
 use crate::receive::Window;
 use crate::send::{Owed, Owing, SendBuffer, Sent, Text};
 use crate::types::{
-    CallError, Changes, Endpoint, IcmpError, MAX_SACK, Mptcp, Options, Payload, Report, SackBlock,
-    Segment, State, Threshold, Timestamps, flags, options_octets, piece_of, route_options,
+    CallError, Changes, Endpoint, IcmpError, MAX_SACK, Mptcp, Options, Payload, Report, Route,
+    SackBlock, Segment, State, Threshold, Timestamps, flags, options_octets, piece_of,
+    route_options,
 };
 use crate::{
     Arrival, Call, Command, Event, IcmpMessage, Incoming, IpUp, Reply, TcpConnection,
@@ -658,10 +659,14 @@ impl<M: Memory> TcpConnection<M> {
         self.deferred_len = 0;
     }
 
-    /// RFC 9293 section 3.10.7.4 (`TcpSpec.returnToListen`).
+    /// RFC 9293 section 3.10.7.4 (`TcpSpec.returnToListen`). The
+    /// connection that went back ended (`TcpProtoSpec.ended`), and the
+    /// return route it saved was for its segments (MUST-53): the next one
+    /// starts with none. A passive connection has no route of the user's.
     fn return_to_listen(&mut self) {
         let t = &mut self.tcb;
         t.state = State::Listen;
+        t.source_route = None;
         t.peer_syns = 0;
         t.held_fin = None;
         t.keep_probes = 0;
@@ -1853,24 +1858,42 @@ impl<M: Memory> TcpConnection<M> {
         self.previous_time_wait = None;
     }
 
-    /// RFC 9293 sections 3.10.7.1 to 3.10.7.4 (`TcpSpec.receiveSegment`),
-    /// without TIME-WAIT reuse, which this engine does not choose. The ISS
-    /// is drawn only where it is used: a SYN in LISTEN.
+    /// RFC 9293 sections 3.10.7.1 to 3.10.7.4 (`TcpSpec.receiveSegment`).
+    /// The ISS is drawn only where it is used: a SYN in LISTEN, or a SYN
+    /// that may reopen a connection in TIME-WAIT.
+    ///
+    /// A SYN in TIME-WAIT that does not reopen it: RFC 9293 section
+    /// 3.10.7.4, "When the improved algorithm is implemented, the logic
+    /// above is not applicable for incoming SYN segments with Timestamp
+    /// Options, received on a connection in the TIME-WAIT state", so one
+    /// with a Timestamps option follows RFC 6191 section 2, "Otherwise,
+    /// silently drop the incoming SYN segment"; one without goes through
+    /// the synchronized-state checks like any other segment (a challenge
+    /// ACK, RFC 5961 section 4.2; `TcpProtoSpec.ActionOk`).
     fn receive_segment(&mut self, p: &mut Segment<M::Packet>, ce: bool) -> bool {
-        let f = p.flags;
-        if (self.tcb.state == State::TimeWait)
-            & has(f, flags::SYN)
-            & !has(f, flags::RST)
-            & !has(f, flags::ACK)
-        {
-            let iss = self.draw_iss();
-            if self.can_reopen(p, iss) {
-                self.flush(State::Listen);
-                self.take_syn(p);
-                self.start_syn(iss, true);
-            }
+        if self.time_wait_syn(p) {
+            return self.receive_time_wait_syn(p, ce);
+        }
+        self.receive_in_state(p, ce)
+    }
+
+    /// `receive_segment` for a SYN in TIME-WAIT (`time_wait_syn`).
+    fn receive_time_wait_syn(&mut self, p: &mut Segment<M::Packet>, ce: bool) -> bool {
+        let iss = self.draw_iss();
+        if self.can_reopen(p, iss) {
+            self.flush(State::Listen);
+            self.take_syn(p);
+            self.start_syn(iss, true);
             return false;
         }
+        if p.options.timestamps.is_some() {
+            return false;
+        }
+        self.receive_synchronized(p, ce)
+    }
+
+    /// `receive_segment` by state, TIME-WAIT reuse aside.
+    fn receive_in_state(&mut self, p: &mut Segment<M::Packet>, ce: bool) -> bool {
         match self.tcb.state {
             State::Closed => {
                 if let Some(reply) = reset_raw(p) {
@@ -1898,6 +1921,16 @@ impl<M: Memory> TcpConnection<M> {
             State::SynSent => self.receive_syn_sent(p),
             _ => self.receive_synchronized(p, ce),
         }
+    }
+
+    /// A segment with SYN and neither RST nor ACK, in TIME-WAIT: one that
+    /// may reopen the connection (RFC 9293 section 3.6, MAY-2).
+    fn time_wait_syn(&self, p: &Segment<M::Packet>) -> bool {
+        let f = p.flags;
+        if self.tcb.state != State::TimeWait {
+            return false;
+        }
+        has(f, flags::SYN) & !has(f, flags::RST) & !has(f, flags::ACK)
     }
 
     /// RFC 9293 section 3.6 (MAY-2) and RFC 6191 section 2
@@ -2938,10 +2971,7 @@ impl<M: Memory> TcpConnection<M> {
             self.tcb.local_port = endpoint.port;
             self.tcb.remote_address = Some(remote.address);
             self.tcb.remote_port = remote.port;
-            if let Some(r) = endpoint.route {
-                self.tcb.source_route = Some(r);
-                self.tcb.route_from_user = true;
-            }
+            self.open_route(endpoint.route);
             if self.tcb.local_address.is_none() {
                 // RFC 9293 section 3.9.1.1 (MUST-44): "the TCP
                 // implementation MUST ask the IP layer to select a local IP
@@ -2960,6 +2990,28 @@ impl<M: Memory> TcpConnection<M> {
         false
     }
 
+    /// RFC 9293 section 3.9.2.1: "An application MUST be able to specify a
+    /// source route when it actively opens a TCP connection (MUST-51), and
+    /// this MUST take precedence over a source route received in a datagram
+    /// (MUST-52)." From CLOSED the connection is new and has only the
+    /// OPEN's route; from LISTEN an OPEN without one keeps the return
+    /// route the connection saved (MUST-53).
+    fn open_route(&mut self, route: Option<Route>) {
+        let t = &mut self.tcb;
+        match route {
+            Some(r) => {
+                t.source_route = Some(r);
+                t.route_from_user = true;
+            }
+            None => {
+                if t.state == State::Closed {
+                    t.source_route = None;
+                    t.route_from_user = false;
+                }
+            }
+        }
+    }
+
     /// OPEN with the passive flag. RFC 9293 section 3.10.1: in LISTEN, "If
     /// the remote socket was not specified, then return 'error: remote
     /// socket unspecified'", and a passive OPEN specifies none; in SYN-SENT
@@ -2970,6 +3022,10 @@ impl<M: Memory> TcpConnection<M> {
                 self.tcb.state = State::Listen;
                 self.tcb.passive = true;
                 self.tcb.peer_syns = 0;
+                // A new connection: no route of an earlier one's
+                // (MUST-53).
+                self.tcb.source_route = None;
+                self.tcb.route_from_user = false;
                 if let Some(address) = endpoint.address {
                     self.tcb.local_address = Some(address);
                 }
@@ -3303,9 +3359,15 @@ impl<M: Memory> TcpConnection<M> {
             self.hold_acks(more);
             return false;
         }
+        // RFC 9293 section 3.9.2.1: "TCP implementations MUST save the
+        // return route and use it for all segments sent on this connection
+        // (MUST-53). If a different source route arrives in a later
+        // segment, the later definition SHOULD override the earlier one
+        // (SHLD-24)"; a segment without one leaves the saved route
+        // (`TcpProtoSpec.IpFieldsOk`). The user's route takes precedence
+        // (MUST-52).
         let t = &mut self.tcb;
-        let take_route = arrival.return_route.is_some() | (t.state == State::Listen);
-        if !t.route_from_user & take_route {
+        if !t.route_from_user & arrival.return_route.is_some() {
             t.source_route = arrival.return_route;
         }
         let mtu = self.tcb.path_mtu;
