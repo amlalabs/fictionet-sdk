@@ -5,6 +5,7 @@ require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS
 require coreProofs from "../../../core/verification"
 require tcpSpec from "../verification"
 require protoTcpSpec from "../../../rfc/tcp"
+require interfaceDatagrams from "../../../interfaces/datagrams/verification"
 
 -- The TCP host's index and its lookup (engines/tcp/src/host), proved over the
 -- translation in ../verification, apart from the per-connection proofs so the
