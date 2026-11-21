@@ -2889,13 +2889,17 @@ abbrev Engine.Fits (e : Engine) : Prop :=
     Section 3.6 requires returning to TIME-WAIT when a reused SYN proves an
     old duplicate. Retain the complete old TCB while the new SYN-RECEIVED
     handshake is pending; a reset or duplicate SYN that returns it to LISTEN
-    restores that TCB and conservatively restarts its two-MSL linger. -/
+    restores that TCB and conservatively restarts its two-MSL linger. The
+    segments the old TCB had deferred to the end of a batch (section
+    3.10.7.4) were dropped with it when the SYN reused the connection
+    (`flush`), so the restored TCB defers none. -/
 def enqueue (before : Engine) (result : Tcb × List Effect) : Engine :=
   let saved := if before.tcb.state = .timeWait ∧ result.1.state = .synReceived then
     some before.tcb else before.previousTimeWait
   let result := if before.tcb.state = .synReceived ∧ result.1.state = .listen then
     match saved with
-    | some old => (enterTimeWait { old with now := result.1.now }, result.2)
+    | some old =>
+      (enterTimeWait { old with now := result.1.now, deferredSegments := [] }, result.2)
     | none => result
     else result
   let saved := if result.1.state = .synReceived then saved else none
