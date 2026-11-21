@@ -74,7 +74,6 @@ structure TcpConnection (B : Type _) (S : Type _) (R : Type _) (V : Type _)
   batch_reserve : Std.Usize
   owed : Bool
   tick_at : Option Std.U64
-  spent_cached : Bool
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::failure_ready]:
     Source: 'engines/tcp/src/rules.rs' -/

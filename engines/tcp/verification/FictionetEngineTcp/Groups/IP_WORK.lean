@@ -6,6 +6,8 @@ public import FictionetCore.Groups.Wake
 public import FictionetEngineTcp.Groups.control_LIMIT
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.SPENT_USER
+public import FictionetEngineTcp.Groups.SPENT_IP
 public import FictionetEngineTcp.Groups.USER_WORK
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -47,13 +49,12 @@ def TcpConnection.work_room
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
   Result Bool
   := do
-  let b ←
-    TcpConnection.free coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self 
-      IP_WORK USER_WORK
-  ok ((¬ self.spent_cached) && b)
+  let i ← IP_WORK + SPENT_IP
+  let i1 ← USER_WORK + SPENT_USER
+  TcpConnection.free coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    corecloneCloneInst typesServicesInst coreconvertAsRefRSliceU8Inst
+    coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst self i i1
 
 /-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::wake_at]:
     Source: 'engines/tcp/src/lib.rs'

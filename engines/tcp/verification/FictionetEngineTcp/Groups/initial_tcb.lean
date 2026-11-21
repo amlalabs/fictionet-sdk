@@ -202,7 +202,6 @@ def TcpConnection.new
     | none => ok none
     | some rtt_config =>
       let tcb ← initial_tcb config rtt_config
-      let spent_cached ← control.Tcb.spent tcb
       let window ←
         receive.Window.new coreconvertAsRefRSliceU8Inst
           coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
@@ -266,8 +265,7 @@ def TcpConnection.new
             },
           batch_reserve := config.batch_reserve,
           owed := false,
-          tick_at := none,
-          spent_cached
+          tick_at := none
         })
   else ok none
 

@@ -6,6 +6,7 @@ public import FictionetCore.Groups.stack_Down
 public import FictionetEngineTcp.Groups.types_Dscp
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.SPENT_IP
 public import FictionetEngineTcp.Groups.IP_WORK
 public import FictionetEngineTcp.Groups.POLLS
 public import FictionetEngineTcp.Groups.USER_RESERVE
@@ -38,8 +39,10 @@ namespace fictionet_engine_tcp
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible]
-def IP_ROOM : Result Std.Usize := do let i ← POLLS * IP_WORK
-                                     IP_RESERVE + i
+def IP_ROOM : Result Std.Usize := do
+  let i ← POLLS * IP_WORK
+  let i1 ← IP_RESERVE + i
+  i1 + SPENT_IP
 
 /-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::output_room]:
     Source: 'engines/tcp/src/lib.rs' -/
@@ -83,7 +86,7 @@ def TcpConnection.room_above
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-  ok (((¬ self.spent_cached) && (¬ self.tcb.batch_pending)) && b)
+  ok ((¬ self.tcb.batch_pending) && b)
 
 /-- [fictionet_engine_tcp::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_engine_tcp::types::UserCall<B, R>>> for fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::room]:
     Source: 'engines/tcp/src/lib.rs'

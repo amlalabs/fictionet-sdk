@@ -48,12 +48,10 @@ def TcpConnection.room_below
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
   Result Bool
   := do
-  let b ←
-    TcpConnection.output_room coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-  ok ((¬ self.spent_cached) && b)
+  TcpConnection.output_room coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+    coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
 
 /-- [fictionet_engine_tcp::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_engine_tcp::types::FromIp<B>>> for fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::step]: loop 0:
     Source: 'engines/tcp/src/lib.rs'

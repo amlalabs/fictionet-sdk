@@ -87,11 +87,20 @@ pub const IP_WORK: usize = 4;
 pub const USER_WORK: usize = 5;
 /// The most timer polls one step runs before it takes input.
 pub const POLLS: usize = 4;
+/// The outputs to IP of a spent connection's abort (`abort_spent`): its
+/// reset.
+pub const SPENT_IP: usize = 1;
+/// The notices of a spent connection's abort: the report of the reset and
+/// the buffers given back.
+pub const SPENT_USER: usize = 2;
 /// Places an input is admitted with toward IP: room for a step's polls,
-/// then for the input's own result (`TcpSpec.Engine.Room`).
-pub const IP_ROOM: usize = IP_RESERVE + POLLS * IP_WORK;
+/// then for the input's own result, and for one abort of a spent
+/// connection (`TcpSpec.Engine.Room`). A step aborts at most once: an
+/// abort leaves a fresh closed TCB, whose words no later event of the step
+/// brings near a limit.
+pub const IP_ROOM: usize = IP_RESERVE + POLLS * IP_WORK + SPENT_IP;
 /// The same toward the application.
-pub const USER_ROOM: usize = USER_RESERVE + POLLS * USER_WORK;
+pub const USER_ROOM: usize = USER_RESERVE + POLLS * USER_WORK + SPENT_USER;
 
 /// The connection's settings (the spec's `ValidConfig` fields and what
 /// `initial` copies), with the engine's capacities and choices.
@@ -244,10 +253,6 @@ pub struct TcpConnection<
     /// The last settle left text that only the timestamp clock held back
     /// (`tick_holds`): the clock's next tick, when it may go.
     tick_at: Option<u64>,
-    /// `spent()` as of the end of the last event (`refresh_cached`). Only
-    /// an event moves the words and the head entry `spent` reads, so
-    /// between events this is `spent()`, and the room checks read it here.
-    spent_cached: bool,
 }
 
 /// The engine's queue sizes, as its const parameters give them, and the
@@ -490,6 +495,84 @@ fn initial_tcb(c: &Config, rtt_config: TcpConfig) -> Tcb {
     }
 }
 
+/// A fresh closed TCB after `old` (`TcpSpec.initial`), for a connection
+/// that aborts itself when spent (`abort_spent`): every word of the
+/// connection as `initial_tcb` starts it, with `old`'s clock, its settings
+/// (`initial_tcb`'s from `nagle` on, as the commands left them, and the
+/// estimator's), and its quiet time after a loss of memory (RFC 9293
+/// section 3.4.3). The source route, the local address and the buffers'
+/// capacities belonged to the connection and go with it.
+fn fresh_tcb(old: &Tcb) -> Tcb {
+    Tcb {
+        snd_una: 0,
+        snd_next: 0,
+        rcv_next: RECEIVE_BASE,
+        now: old.now,
+        snd_window: 0,
+        rcv_window: 0,
+        max_rcv_right: RECEIVE_BASE,
+        last_ack_sent: RECEIVE_BASE,
+        snd_wl1: RECEIVE_BASE,
+        snd_wl2: 0,
+        congestion: Congestion::new(),
+        state: State::Closed,
+        passive: false,
+        scaling: false,
+        timestamps_active: false,
+        sack_peer: false,
+        sack_reported: false,
+        sack_cover: None,
+        sack_new: false,
+        ecn_active: false,
+        batch_pending: false,
+        peer_fin: false,
+        end_sent: false,
+        close_queued: false,
+        syn_retransmitted: false,
+        peer_syns: 0,
+        send_scale: 0,
+        receive_scale: 0,
+        iss: 0,
+        max_window: 0,
+        peer_mss: None,
+        snd_up: None,
+        rcv_up: None,
+        held_fin: None,
+        fin_seq: None,
+        delivered: 0,
+        last_sent_at: 0,
+        user_deadline: None,
+        timers: TimerTable::new(),
+        probe_interval: 1000,
+        unacked_bytes: 0,
+        unacked_segments: 0,
+        timing: None,
+        challenge_start: 0,
+        challenge_count: 0,
+        rtt: Estimator::new(&old.rtt_config),
+        ts_recent: None,
+        last_peer_timestamp: None,
+        ts_last_sent: 0,
+        ts_clock_start: 0,
+        echo_ce: false,
+        cwr_pending: false,
+        congestion_end: 0,
+        ecn_blocked_until: None,
+        sack_trigger: None,
+        sack_history: [(0, 0); 4],
+        sack_history_len: 0,
+        keep_probes: 0,
+        last_received: 0,
+        source_route: None,
+        route_from_user: false,
+        local_address: None,
+        source_wait: false,
+        send_capacity: 0,
+        receive_capacity: 0,
+        ..*old
+    }
+}
+
 impl<
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
     S: Services<B>,
@@ -526,8 +609,6 @@ impl<
             };
         let c = &config;
         let tcb = initial_tcb(c, rtt_config);
-        // The retransmission queue starts empty, so `spent()` is the TCB's.
-        let spent_cached = tcb.spent();
         let mut window = Window::new(held);
         window.reset(RECEIVE_BASE);
         Some(Self {
@@ -560,7 +641,6 @@ impl<
             batch_reserve: c.batch_reserve,
             owed: false,
             tick_at: None,
-            spent_cached,
         })
     }
 
@@ -795,8 +875,9 @@ impl<
     /// Whether the connection is spent (`TcpSpec.Engine.Spent`): a word of
     /// the TCB is near its limit (`Tcb::spent`), or the oldest unacknowledged
     /// segment's transmission count is within a `CYCLE` of `HORIZON`. A
-    /// retransmission needs no time, so no clock bounds that count; the
-    /// connection stops here instead, as for the other words.
+    /// retransmission needs no time, so no clock bounds that count. Every
+    /// event that leaves the connection spent is followed by its abort
+    /// (`finalize`, `abort_spent`), so between events it is never spent.
     fn spent(&self) -> bool {
         let head = match self.sent.front() {
             Some(entry) => entry.transmissions >= control::HORIZON - control::CYCLE,
@@ -805,17 +886,11 @@ impl<
         self.tcb.spent() | head
     }
 
-    /// The end of an event: `spent()` read once into `spent_cached`, where
-    /// the room checks between events find it.
-    pub(crate) fn refresh_cached(&mut self) {
-        self.spent_cached = self.spent();
-    }
-
     /// Whether the engine's own work (a poll, a send or a delivery) may run:
-    /// room for its one result, and the connection not spent
-    /// (`TcpSpec.Engine.WorkRoom`).
+    /// room for its one result and for the abort that follows it if it
+    /// spends the connection (`TcpSpec.Engine.WorkRoom`).
     fn work_room(&self) -> bool {
-        !self.spent_cached & self.free(IP_WORK, USER_WORK)
+        self.free(IP_WORK + SPENT_IP, USER_WORK + SPENT_USER)
     }
 
     /// Whether an input is admitted: room for a step's polls, then for the
@@ -825,11 +900,11 @@ impl<
     }
 
     fn room_below(&self) -> bool {
-        !self.spent_cached & self.output_room()
+        self.output_room()
     }
 
     fn room_above(&self) -> bool {
-        !self.spent_cached & !self.tcb.batch_pending & self.output_room()
+        !self.tcb.batch_pending & self.output_room()
     }
 
     // ---- One `EngineStep` each.
@@ -1081,8 +1156,7 @@ impl<
     /// The earliest moment a step has work with no new input. `Time(0)`
     /// for work waiting now: a settle owed, or a deadline at or before the
     /// clock. A deadline past the clock's last value never comes. None
-    /// while the engine's own work has no room, which includes once it is
-    /// spent.
+    /// while the engine's own work has no room.
     pub fn wake_at(&self) -> Option<Time> {
         if !self.work_room() {
             return None;
