@@ -16,6 +16,37 @@ pub enum Socket<'a> {
     Udp(udp::Socket<'a>),
 }
 
+impl<'a> Socket<'a> {
+    /// Joins the socket to its set's stack, as the set's `handle`.
+    pub(crate) fn attach(
+        &mut self,
+        link: crate::iface::Link<'a>,
+        handle: crate::iface::SocketHandle,
+    ) {
+        match self {
+            Self::Tcp(s) => s.attach(link, handle),
+            Self::Udp(s) => s.attach(link, handle),
+        }
+    }
+
+    /// Ends what the socket has open on the stack and leaves it.
+    pub(crate) fn detach(&mut self) {
+        match self {
+            Self::Tcp(s) => s.detach(),
+            Self::Udp(s) => s.detach(),
+        }
+    }
+
+    /// Carries out the calls that waited for the stack. Whether some still
+    /// wait.
+    pub(crate) fn start(&mut self, net: &mut crate::stack::Net<'a>) -> bool {
+        match self {
+            Self::Tcp(s) => s.start(net),
+            Self::Udp(s) => s.start(net),
+        }
+    }
+}
+
 /// A socket type a [`Socket`] can be made from and read back as.
 pub trait AnySocket<'a> {
     /// The socket as a [`Socket`].

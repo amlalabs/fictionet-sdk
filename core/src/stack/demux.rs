@@ -460,6 +460,12 @@ impl<R> Demux<R> {
     pub const fn routes(&self) -> &R {
         &self.routes
     }
+
+    /// The routes, to step or change on their own: a route's other sides
+    /// (its commands from above, what it gives up) are not the demux's.
+    pub const fn routes_mut(&mut self) -> &mut R {
+        &mut self.routes
+    }
 }
 
 /// From below. An item whose number a route claims goes to that route, when
