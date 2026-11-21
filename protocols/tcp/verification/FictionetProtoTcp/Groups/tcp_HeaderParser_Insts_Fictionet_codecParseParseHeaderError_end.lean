@@ -7,7 +7,7 @@ public import FictionetProtoTcp.Groups.tcp_Header
 public import FictionetProtoTcp.Groups.tcp_TcpOption
 public import FictionetProtoTcp.Groups.tcp_HeaderParser_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoTcp.Groups.tcp_HeaderParser_Insts_Fictionet_coreSourceResultFedHeaderError_next
-public import FictionetProtoTcp.Groups.tcp_HeaderParser_Insts_Fictionet_codecParseParseHeaderError_show_loop
+public import FictionetProtoTcp.Groups.tcp_HeaderParser_Insts_Fictionet_codecParseParseHeaderError_show
 public import FictionetProtoTcp.Groups.tcp_HeaderParser_Insts_Fictionet_codecParseParseHeaderError_reset
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,9 +24,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::Header, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::HeaderParser}::end]:
