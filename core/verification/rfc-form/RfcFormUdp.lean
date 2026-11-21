@@ -56,7 +56,10 @@ inductive FromIp (Message : Type) where
   | arrival (a : Arrival)
   | icmp (e : IcmpError Message)
 
-/-- What the application asks of UDP. -/
+/-- What the application asks of UDP: the requests of the shared `ToUdp`
+(`interfaces/datagrams-with-ports`), each receive port named by its record.
+`receive` is the receive operation (RFC 768 User Interface; RFC 1122 4.1.4
+and 3.4 RECV), `ToUdp::Receive`: a datagram goes up only as its result. -/
 inductive Call where
   | send (req : SendRequest)
   | query (q : Query)

@@ -26,7 +26,6 @@ inductive Reason where
 | Malformed : Reason
 | Unrouted : Reason
 | Full : Reason
-| Condition : Reason
 
 /-- [fictionet_network::{impl core::clone::Clone for fictionet_network::Reason}::clone]:
     Source: 'network/src/lib.rs'

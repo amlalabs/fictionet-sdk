@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetNetwork.Groups.lookup_Node
+public import FictionetNetwork.Groups.Due
+public import FictionetNetwork.Groups.lookup_Routing
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,11 +21,22 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_network
-/-- [fictionet_network::{fictionet_network::Network<P>}::now]:
+/-- [fictionet_network::{fictionet_network::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::now]:
     Source: 'network/src/lib.rs'
     Visibility: public -/
 def Network.impl.now
-  {P : Type _} (self : Network P) : Result fictionet_core.Time := do
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Links : Type _}
+  {Clause0_Gateways : Type _} {Clause0_Routes : Type _} {Clause0_Nodes :
+  Type _} {Clause0_Rows : Type _} {Clause0_Lanes : Type _} {Clause0_Order :
+  Type _} {Clause0_Places : Type _} {Clause0_Times : Type _} (MemoryInst :
+  Memory M Clause0_Packet Clause0_Links Clause0_Gateways Clause0_Routes
+  Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order Clause0_Places
+  Clause0_Times)
+  (self : Network M Clause0_Packet Clause0_Links Clause0_Gateways
+  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
+  Clause0_Places Clause0_Times) :
+  Result fictionet_core.Time
+  := do
   ok self.now
 
 end fictionet_network

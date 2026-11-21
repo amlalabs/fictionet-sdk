@@ -221,11 +221,13 @@ fn ipv4_and_ipv6_endpoints_on_one_port_each_get_their_own() {
         );
     }
     let mut each = [0, 0];
-    while let Some(r) = up_datagram(&mut udp) {
-        let to = r.port.address.expect("named");
-        assert_eq!(r.source.is_v4(), to.is_v4(), "each family to its own port");
-        assert!(to.same(&four.address.expect("named")) || to.same(&six.address.expect("named")));
-        each[usize::from(!to.is_v4())] += 1;
+    for b in [&four, &six] {
+        while let Some(r) = received(&mut udp, b) {
+            let to = r.port.address.expect("named");
+            assert_eq!(r.source.is_v4(), to.is_v4(), "each family to its own port");
+            assert!(to.same(&b.address.expect("named")));
+            each[usize::from(!to.is_v4())] += 1;
+        }
     }
     assert_eq!(each, [2, 2]);
 }

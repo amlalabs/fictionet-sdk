@@ -96,7 +96,7 @@ impl Memory for Mem {
     type Packet = Buf;
     type Rows = FreeList<Row<Buf>, Vec<Slot<Row<Buf>>>>;
     type Entries = FreeList<Entry<Buf>, Vec<Slot<Entry<Buf>>>>;
-    type Reports = FreeList<IcmpError<Self>, Vec<Slot<IcmpError<Self>>>>;
+    type Reports = FreeList<Report<Buf>, Vec<Slot<Report<Buf>>>>;
     type Sends = Vec<Waiting>;
     type Index = Vec<Option<Id>>;
     type Packets = Pkts;
@@ -152,6 +152,18 @@ fn command(udp: &mut Engine, c: Command<Mem>) -> HostUp<Mem> {
 
 fn up(udp: &mut Engine) -> Option<HostUp<Mem>> {
     Source::<Up<HostUp<Mem>>>::next(udp).map(|Up(u)| u)
+}
+
+/// A receive request on the receive port with handle `at`: the data of the
+/// datagram held for it, if one is.
+fn receive(udp: &mut Engine, at: Id) -> Option<Vec<u8>> {
+    match command(udp, Command::<Mem>::Receive(at)) {
+        FromUdp::Received { handle, held } => {
+            assert_eq!(handle, at);
+            held.map(|h| h.datagram.data.as_ref().to_vec())
+        }
+        _ => panic!("a receive request is answered with what is held"),
+    }
 }
 
 fn to_ip(udp: &mut Engine) -> Option<IpRequest<Mem>> {
@@ -335,23 +347,29 @@ fn a_withdrawn_source_discards_the_waiting_send_and_its_place() {
 #[test]
 fn a_datagram_is_held_for_its_port_and_its_data_is_the_part_after_the_header() {
     let mut udp = engine();
-    let _ = bind(&mut udp, 9, None);
+    let (_, at) = bind(&mut udp, 9, None);
     arrive(
         &mut udp,
         received(THERE, HERE, &wire_to_here(5, 9, b"hello")),
     );
-    assert!(Holds::<Up<HostUp<Mem>>>::holds(&udp));
-    match up(&mut udp) {
-        Some(HostUp::<Mem>::Held { held: h, .. }) => {
+    // Held for the port: nothing goes up until a receive request asks.
+    assert!(!Holds::<Up<HostUp<Mem>>>::holds(&udp));
+    match command(&mut udp, Command::<Mem>::Receive(at)) {
+        FromUdp::Received {
+            handle,
+            held: Some(h),
+        } => {
+            assert_eq!(handle, at);
             assert_eq!(h.port.port, 9);
             assert_eq!(h.datagram.data.as_ref(), b"hello");
             assert_eq!(h.datagram.src_port, Some(5));
             assert_eq!(h.datagram.dst_port, 9);
             assert!(h.datagram.checksummed);
         }
-        _ => panic!("the datagram goes up"),
+        _ => panic!("the receive request gets the datagram"),
     }
     assert!(!Holds::<Up<HostUp<Mem>>>::holds(&udp));
+    assert_eq!(receive(&mut udp, at), None);
 }
 
 #[test]
@@ -388,15 +406,16 @@ fn a_datagram_for_no_port_is_handed_back_for_port_unreachable() {
 #[test]
 fn a_port_naming_a_remote_takes_only_what_comes_from_it() {
     let mut udp = engine();
-    let _ = bind(&mut udp, 9, Some((THERE, 6)));
+    let (_, at) = bind(&mut udp, 9, Some((THERE, 6)));
     arrive(&mut udp, received(THERE, HERE, &wire_to_here(5, 9, b"x")));
     assert!(up(&mut udp).is_none());
+    assert_eq!(receive(&mut udp, at), None);
     assert!(matches!(
         to_ip(&mut udp),
         Some(IpRequest::<Mem>::PortUnreachable(_))
     ));
     arrive(&mut udp, received(THERE, HERE, &wire_to_here(6, 9, b"y")));
-    assert!(matches!(up(&mut udp), Some(HostUp::<Mem>::Held { .. })));
+    assert_eq!(receive(&mut udp, at), Some(b"y".to_vec()));
 }
 
 #[test]
@@ -593,24 +612,26 @@ fn queries_give_ips_answers_and_advice_goes_to_ip() {
 }
 
 #[test]
-fn ports_take_turns_and_close_discards_what_a_port_holds() {
+fn each_port_holds_its_own_and_close_discards_what_a_port_holds() {
     let mut udp = engine();
     let a = bind(&mut udp, 9, None);
-    let _ = bind(&mut udp, 10, None);
+    let b = bind(&mut udp, 10, None);
     for (to, data) in [(9, b"a1"), (9, b"a2"), (10, b"b1")] {
         arrive(&mut udp, received(THERE, HERE, &wire_to_here(5, to, data)));
     }
-    let mut order = Vec::new();
-    while let Some(HostUp::<Mem>::Held { held: h, .. }) = up(&mut udp) {
-        order.push(h.datagram.data.as_ref().to_vec());
-    }
-    assert_eq!(order, [b"a1".to_vec(), b"b1".to_vec(), b"a2".to_vec()]);
+    assert!(up(&mut udp).is_none());
+    assert_eq!(receive(&mut udp, b.1), Some(b"b1".to_vec()));
+    assert_eq!(receive(&mut udp, a.1), Some(b"a1".to_vec()));
+    assert_eq!(receive(&mut udp, b.1), None);
+    assert_eq!(receive(&mut udp, a.1), Some(b"a2".to_vec()));
+    assert_eq!(receive(&mut udp, a.1), None);
     arrive(&mut udp, received(THERE, HERE, &wire_to_here(5, 9, b"c")));
     assert!(matches!(
         command(&mut udp, Command::<Mem>::Close(a.1)),
         FromUdp::Closed(_)
     ));
     assert!(up(&mut udp).is_none());
+    assert_eq!(receive(&mut udp, a.1), None);
     arrive(&mut udp, received(THERE, HERE, &wire_to_here(5, 9, b"d")));
     assert!(matches!(
         to_ip(&mut udp),

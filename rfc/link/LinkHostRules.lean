@@ -294,12 +294,12 @@ operates in the promiscuous receive mode the MAC "may also provide". -/
 structure Recognition where
   /-- "the individual address of the station". -/
   station : Mac
-  /-- An individual address: its I/G bit is clear (clause 3.2.3 a)). -/
+  /-- An individual address: its I/G bit is clear (clause 3.2.3 b)). -/
   station_individual : isGroup station = false
   /-- The active group addresses: higher layers activate them, and one "may
   be deactivated". -/
   active : Mac → Bool
-  /-- Each is a group address (clause 3.2.3 a)). -/
+  /-- Each is a group address (clause 3.2.3 b)). -/
   active_group : ∀ m, active m = true → isGroup m = true
   /-- Whether promiscuous receive mode is enabled. -/
   promiscuous : Bool

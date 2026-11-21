@@ -3,13 +3,14 @@ module
 public import FictionetCore
 public import FictionetNetwork
 public import NetworkSpec
+public import NetBasic
 
 @[expose] public section
 
 /-! # The route lookup
 
 Theorems about the Aeneas translation of `network/src/lookup.rs`, one per
-translated function. A tree is the list of its nodes; `walk nodes x d` is
+translated function. A tree is the first `len` nodes of its memory; `walk nodes x d` is
 the node reached from the root by the first `d` bits of the 128-bit value
 `x`, or `none` where the path leaves the tree. `find` returns the port of
 the deepest node with one on the path (`best`).
@@ -52,12 +53,13 @@ def best (nodes : List Node) (x : Nat) : Nat → Option Nat
       | none => best nodes x d
     | none => best nodes x d
 
-/-- Every child is a node of the tree, and there is a root. -/
-def WellFormed (nodes : List Node) : Prop :=
-  0 < nodes.length ∧ ∀ n b, n < nodes.length → child nodes n b < nodes.length
+/-- The tree is the first `len` nodes: there is a root, they are in the
+memory, and every child of one of them is one of them. -/
+def WellFormed (nodes : List Node) (len : Nat) : Prop :=
+  0 < len ∧ len ≤ nodes.length ∧ ∀ n b, n < len → child nodes n b < len
 
-theorem walk_lt (nodes : List Node) (x : Nat) (hw : WellFormed nodes) :
-    ∀ d n, walk nodes x d = some n → n < nodes.length := by
+theorem walk_lt {nodes : List Node} {len : Nat} (x : Nat) (hw : WellFormed nodes len) :
+    ∀ d n, walk nodes x d = some n → n < len := by
   intro d
   induction d with
   | zero => intro n h; simp [walk] at h; subst h; exact hw.1
@@ -67,7 +69,7 @@ theorem walk_lt (nodes : List Node) (x : Nat) (hw : WellFormed nodes) :
     obtain ⟨m, hm, h⟩ := h
     split at h
     · simp at h
-    · simp at h; subst h; exact hw.2 m _ (ih m hm)
+    · simp at h; subst h; exact hw.2.2 m _ (ih m hm)
 
 theorem best_of_none (nodes : List Node) (x : Nat) :
     ∀ k d, walk nodes x d = none → best nodes x (d + k) = best nodes x d := by
@@ -113,7 +115,8 @@ theorem deeper_spec (b p : Option Usize) :
     fictionet_network.lookup.deeper b p = ok (match p with | some _ => p | none => b) := by
   unfold fictionet_network.lookup.deeper; cases p <;> rfl
 
-theorem find_loop_spec (nodes : Slice Node) (aligned : U128) (width : U32) (hw : WellFormed nodes.val)
+theorem find_loop_spec (nodes : Slice Node) {len : Nat} (aligned : U128) (width : U32)
+    (hw : WellFormed nodes.val len)
     (hwidth : width.val ≤ 128) :
     ∀ (k : Nat) (node : Usize) (b : Option Usize) (at' : U32), width.val - at'.val = k →
       at'.val ≤ width.val → walk nodes.val aligned.val at'.val = some node.val →
@@ -135,7 +138,7 @@ theorem find_loop_spec (nodes : Slice Node) (aligned : U128) (width : U32) (hw :
     have hc : at' < width := by scalar_tac
     rw [fictionet_network.lookup.find_loop, loop]
     simp only [fictionet_network.lookup.find_loop.body, hc, ↓reduceIte]
-    have hnode := walk_lt nodes.val aligned.val hw _ _ hwalk
+    have hnode := Nat.lt_of_lt_of_le (walk_lt aligned.val hw _ _ hwalk) hw.2.1
     step with bit_spec aligned at' (by scalar_tac) as ⟨i, hi, hi2⟩
     step as ⟨n, hn⟩
     have hlen2 : n.next.val.length = 2 := by simp
@@ -158,7 +161,8 @@ theorem find_loop_spec (nodes : Slice Node) (aligned : U128) (width : U32) (hw :
     · have hz : c.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq (by rw [e]; rfl))
       simp only [h0, ↓reduceIte]
       have hclt : c.val < nodes.val.length := by
-        rw [hchild]; exact hw.2 _ _ hnode
+        rw [hchild]
+        exact Nat.lt_of_lt_of_le (hw.2.2 _ _ (walk_lt aligned.val hw _ _ hwalk)) hw.2.1
       step as ⟨n1, hn1⟩
       rw [deeper_spec]
       simp only [bind_ok]
@@ -172,19 +176,14 @@ theorem find_loop_spec (nodes : Slice Node) (aligned : U128) (width : U32) (hw :
           Option.bind_some, ← hn1]
         cases hp : n1.port <;> simp [hb]
 
-theorem find_spec (nodes : Slice Node) (aligned : U128) (width : U32) (hw : WellFormed nodes.val)
+theorem find_spec (nodes : Slice Node) {len : Nat} (aligned : U128) (width : U32)
+    (hw : WellFormed nodes.val len)
     (hwidth : width.val ≤ 128) :
     fictionet_network.lookup.find nodes aligned width ⦃ r => r.map (·.val) = best nodes.val aligned.val width.val ⦄ := by
   unfold fictionet_network.lookup.find
   step as ⟨n, hn⟩
   apply find_loop_spec nodes aligned width hw hwidth _ 0#usize n.port 0#u32 rfl (by simp) (by simp [walk])
-  simp [best, portAt, List.getElem?_eq_getElem hw.1, ← hn]
-
-theorem deref_val {α : Type} (v : alloc.vec.Vec α) : (alloc.vec.Vec.deref v).val = v.val := by
-  unfold alloc.vec.Vec.deref; exact Slice.from_val _ _
-
-/-- `u128::from` on a `u32` is the zero-extending cast `as u128`. -/
-theorem from_u32 (x : U32) : core.convert.num.FromU128U32.from x = UScalar.cast .U128 x := rfl
+  simp [best, portAt, List.getElem?_eq_getElem (Nat.lt_of_lt_of_le hw.1 hw.2.1), ← hn]
 
 /-- `u32::from` on a `u8` is the zero-extending cast `as u32`. -/
 theorem from_u8 (x : U8) : core.convert.num.FromU32U8.from x = UScalar.cast .U32 x := rfl
@@ -195,49 +194,57 @@ def aligned : fictionet_core.addresses.Address → Nat
   | .V4 v => v.val * 2 ^ 96
   | .V6 v => v.val
 
-theorem port_for_spec (r : fictionet_network.lookup.Routing) (wanted : fictionet_core.addresses.Address)
-    (h4 : WellFormed r.v4.val) (h6 : WellFormed r.v6.val) :
-    fictionet_network.lookup.Routing.port_for r wanted ⦃ p => p.map (·.val) =
-      match wanted with
-      | .V4 _ => best r.v4.val (aligned wanted) 32
-      | .V6 _ => best r.v6.val (aligned wanted) 128 ⦄ := by
+theorem aligned_spec (a : fictionet_core.addresses.Address) :
+    fictionet_network.lookup.aligned a ⦃ x => x.val = aligned a ⦄ := by
+  unfold fictionet_network.lookup.aligned
+  cases a with
+  | V4 v =>
+    step as ⟨i, hi⟩
+    step as ⟨i1, hi1, _⟩
+    rw [hi1, hi]
+    simp only [U32.cast_U128_val_eq, Nat.shiftLeft_eq, aligned]
+    have := v.hBounds
+    apply Nat.mod_eq_of_lt
+    simp only [U128.size] at *
+    scalar_tac
+  | V6 v => simp [aligned]
+
+/-- The bits of an address of each family. -/
+def widthOf : fictionet_core.addresses.Address → Nat
+  | .V4 _ => 32
+  | .V6 _ => 128
+
+abbrev Routing := fictionet_network.lookup.Routing
+  (Slice (fictionet_core.addresses.Prefix × Usize)) (Slice Node)
+
+/-- The tree of an address's family. -/
+def treeOf (r : Routing) : fictionet_core.addresses.Address → List Node
+  | .V4 _ => r.v4.val
+  | .V6 _ => r.v6.val
+
+theorem port_for_spec (r : Routing) (wanted : fictionet_core.addresses.Address)
+    (h4 : WellFormed r.v4.val r.v4_len.val) (h6 : WellFormed r.v6.val r.v6_len.val) :
+    fictionet_network.lookup.Routing.port_for (NetBasic.asRef _) (NetBasic.asMut _)
+      (NetBasic.asRef _) (NetBasic.asMut _) r wanted ⦃ p => p.map (·.val) =
+      best (treeOf r wanted) (aligned wanted) (widthOf wanted) ⦄ := by
   unfold fictionet_network.lookup.Routing.port_for
   cases wanted with
   | V4 v =>
-    simp only [from_u32]
-    step as ⟨i, hi⟩
-    step as ⟨i1, hi1, _⟩
-    have hv : i1.val = v.val * 2 ^ 96 := by
-      rw [hi1, hi]
-      simp only [U32.cast_U128_val_eq, Nat.shiftLeft_eq]
-      have := v.hBounds
-      apply Nat.mod_eq_of_lt
-      simp only [U128.size] at *
-      scalar_tac
-    step with find_spec (alloc.vec.Vec.deref r.v4) i1 32#u32 (by rw [deref_val]; exact h4) (by simp) as ⟨p, hp⟩
-    rw [deref_val] at hp
-    rw [hp, hv]; rfl
+    simp only [NetBasic.asRef_ok, bind_ok, fictionet_network.lookup.width, lift]
+    step with aligned_spec as ⟨x, hx⟩
+    step with find_spec r.v4 x (core.convert.num.FromU32U8.from 32#u8) h4
+      (by simp [core.convert.num.FromU32U8.from]; decide) as ⟨p, hp⟩
+    rw [hp, hx]
+    rfl
   | V6 v =>
-    simp only
-    step with find_spec (alloc.vec.Vec.deref r.v6) v 128#u32 (by rw [deref_val]; exact h6) (by simp) as ⟨p, hp⟩
-    rw [deref_val] at hp
-    rw [hp]; rfl
-
-theorem leaf_wellFormed : WellFormed [fictionet_network.lookup.LEAF] := by
-  refine ⟨by simp, fun n b hn => ?_⟩
-  simp only [List.length_singleton] at hn
-  simp [child, show n = 0 by omega, fictionet_network.lookup.LEAF, Array.repeat]
-  rcases b with _ | _ | b <;> simp
-
-theorem new_spec :
-    fictionet_network.lookup.Routing.new ⦃ r => r.added.val = [] ∧ r.v4.val = [fictionet_network.lookup.LEAF] ∧
-      r.v6.val = [fictionet_network.lookup.LEAF] ⦄ := by
-  unfold fictionet_network.lookup.Routing.new
-  step as ⟨v4, hv4⟩
-  simp [hv4]
+    simp only [NetBasic.asRef_ok, bind_ok, fictionet_network.lookup.width, lift]
+    step with aligned_spec as ⟨x, hx⟩
+    step with find_spec r.v6 x (core.convert.num.FromU32U8.from 128#u8) h6
+      (by simp [core.convert.num.FromU32U8.from]; decide) as ⟨p, hp⟩
+    rw [hp, hx]
+    rfl
 
 #print axioms find_spec
 #print axioms port_for_spec
-#print axioms new_spec
 
 end NetLookup

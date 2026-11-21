@@ -8,10 +8,9 @@ set_option autoImplicit false
 
 /-! List-cell/scalar-operation work of the network evaluator. Packet bytes
 are shared, not copied when a state record changes. Destination inspection,
-route/link/window scans, occupancy and insertion scans are all charged.
-`advance` still uses append; its quadratic row work is included explicitly.
-The sum of configured link capacities bounds retained rows. Configuration
-has no additional restriction.
+route and link scans, occupancy and insertion scans are all charged. The sum
+of configured link capacities bounds retained rows. Configuration has no
+additional restriction.
 -/
 
 namespace NetworkSpec.Work
@@ -73,6 +72,7 @@ theorem assigned_rows_bound (links : List Link) (rows : List Held) (base : Nat)
 
 theorem rows_capacity {c : Config} {s : State} (good : Good c s) :
     s.held.length ≤ rowCapacity c := by
+  unfold rowCapacity
   apply assigned_rows_bound c.links s.held 0
   · intro h member
     have assigned := good.bounded.1 h member
@@ -84,11 +84,11 @@ theorem rows_capacity {c : Config} {s : State} (good : Good c s) :
     simpa [occupancy] using bounded index link configured
 
 def budget (c : Config) : Nat :=
-  100 * (c.routes.length + c.links.length + c.windows.length + rowCapacity c + 1)
+  100 * (c.routes.length + c.links.length + rowCapacity c + 1)
 
 def arrival (s : State) (packet : Bytes) : Nat :=
   (packet.length + 1) *
-    (100 * (s.config.routes.length + s.config.links.length + s.config.windows.length + s.held.length + 1))
+    (100 * (s.config.routes.length + s.config.links.length + s.held.length + 1))
 
 def loop (s : State) (source : Port) : List Bytes → Nat
   | [] => 0
@@ -144,34 +144,24 @@ theorem take_bound {c : Config} (s : State) (good : Good c s)
   unfold take
   omega
 
-/-- Advance's row appends and the final wake scan are bounded independently
-of packet history. Windows and row storage are charged even on empty input. -/
-def overhead (c : Config) : Nat :=
-  10 * rowCapacity c * (rowCapacity c + c.windows.length + 1) +
-    rowCapacity c * (4 * c.windows.length + 10) + c.links.length + 2 * rowCapacity c + 10
+/-- Advancing the clock is one record update; the final wake scan is bounded
+independently of packet history. Row storage is charged even on empty input. -/
+def overhead (c : Config) : Nat := 10 * rowCapacity c + 20
 
-def advance (s : State) : Nat :=
-  10 * s.held.length * (s.held.length + s.config.windows.length + 1) +
-    s.config.links.length + 2 * s.held.length + 10
+def advance : Nat := 10
 
-def wake (s : State) : Nat := s.held.length * (4 * s.config.windows.length + 10)
+def wake (s : State) : Nat := 10 * s.held.length
 
 def cost (s : State) : Action → Nat
   | .next _ => 10 * s.held.length + s.config.links.length + 10
   | .step now source packets =>
-      advance s + wake (NetworkSpec.step s now source packets).1 +
-        loop (NetworkSpec.advance s now).1 source packets + 4 * packets.length + 2
+      advance + wake (NetworkSpec.step s now source packets).1 +
+        loop (NetworkSpec.advance s now) source packets + 4 * packets.length + 2
 
-theorem maintenance_bound {c : Config} {s final : State} (good : Good c s)
-    (finalGood : Good c final) :
-    advance s + wake final ≤ overhead c := by
-  have rows := rows_capacity good
+theorem maintenance_bound {c : Config} {final : State} (finalGood : Good c final) :
+    advance + wake final ≤ overhead c := by
   have finalRows := rows_capacity finalGood
-  have appendWork : 10 * s.held.length * (s.held.length + c.windows.length + 1) ≤
-      10 * rowCapacity c * (rowCapacity c + c.windows.length + 1) :=
-    Nat.mul_le_mul (Nat.mul_le_mul_left 10 rows) (by omega)
-  have wakeWork := Nat.mul_le_mul_right (4 * c.windows.length + 10) finalRows
-  simp only [advance, wake, overhead, good.config, finalGood.config]
+  simp only [advance, wake, overhead]
   omega
 
 def bound (c : Config) : Action → Nat
@@ -181,7 +171,7 @@ def bound (c : Config) : Action → Nat
 
 /-- Every reachable transition, including malformed input, refusal and
 empty ticks, has input-linear work with constants from configured route,
-link, window and row capacities. This is a model bound, not translated Rust. -/
+link and row capacities. This is a model bound, not translated Rust. -/
 theorem reachable_transition_bound {c : Config} {history : List Entry} {s : State}
     (reachable : Run c (initial c) history s) (action : Action) :
     cost s action ≤ bound c action := by
@@ -194,8 +184,8 @@ theorem reachable_transition_bound {c : Config} {history : List Entry} {s : Stat
   | step now source packets =>
     have moved := advance_good good now
     have finalGood := evaluate_good good (.step now source packets)
-    have maintenance := maintenance_bound good finalGood
-    change advance s + wake (NetworkSpec.step s now source packets).1 ≤ overhead c at maintenance
+    have maintenance := maintenance_bound finalGood
+    change advance + wake (NetworkSpec.step s now source packets).1 ≤ overhead c at maintenance
     have work := loop_bound _ moved source packets
     simp only [cost, bound]
     omega

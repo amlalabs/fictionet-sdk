@@ -360,8 +360,8 @@ theorem RequiredRefinement.of_simulation {i : Implementation} (sim : Simulation 
 
 /-! ## What the hosts cannot move
 
-The network's trusted state is its configuration (links, routes, gateways,
-windows) and its clock. The configuration comes from the world's code at
+The network's trusted state is its configuration (links, routes and gateways)
+and its clock. The configuration comes from the world's code at
 creation and the clock from the times the world's driver steps with. The
 hosts are the untrusted side: they choose the bytes of every packet and how
 many to send. Nothing they choose moves either one. -/
@@ -387,8 +387,8 @@ theorem times_erase (mh : List Entry) :
 
 /-- Two configurations that are each the same as a third are the same. -/
 theorem Config.Same.of_both {a b c : Config} (ac : a.Same c) (bc : b.Same c) : a.Same b :=
-  ⟨ac.1.trans bc.1.symm, ac.2.1.trans bc.2.1.symm, ac.2.2.1.trans bc.2.2.1.symm,
-    fun p => (ac.2.2.2 p).trans (bc.2.2.2 p).symm⟩
+  ⟨ac.1.trans bc.1.symm, ac.2.1.trans bc.2.1.symm,
+    fun p => (ac.2.2 p).trans (bc.2.2 p).symm⟩
 
 /-- After any execution the machine shows the configuration it was created
 with, and its clock is the latest time a step was called with: both are fixed
@@ -565,7 +565,7 @@ theorem gateway_follows : Follows exampleConfig gatewayStates gatewayCalls := by
 /-- Fairness is possible with real traffic and a bounded clock. -/
 theorem gateway_fair : Fair gatewayStates gatewayCalls := by
   have rows : ∀ n, (gatewayStates n).held =
-      if n = 1 ∨ n = 2 then [⟨⟨0, 0, 0, outbound⟩, 2, 5, some 5⟩] else [] := by
+      if n = 1 ∨ n = 2 then [⟨⟨0, 0, 0, outbound⟩, 2, 5⟩] else [] := by
     intro n
     by_cases h0 : n = 0
     · subst n; decide
@@ -575,14 +575,12 @@ theorem gateway_fair : Fair gatewayStates gatewayCalls := by
     · subst n; decide
     simp only [gatewayStates, h0, h1, h2, false_or, ↓reduceIte]
     decide
-  refine ⟨?_, ?_, ?_⟩
-  · intro i h held due hd
+  refine ⟨?_, ?_⟩
+  · intro i h held
     rw [rows] at held
     split at held
     · have same := List.mem_singleton.1 held
       subst h
-      have hd' : 5 = due := Option.some.inj hd
-      subst due
       refine ⟨max i 3, Nat.le_max_left _ _, ?_⟩
       have m0 : max i 3 ≠ 0 := by omega
       have m1 : max i 3 ≠ 1 := by omega
@@ -596,13 +594,6 @@ theorem gateway_fair : Fair gatewayStates gatewayCalls := by
     have j1 : j ≠ 1 := by dsimp [j]; omega
     refine ⟨j, by dsimp [j]; omega, ?_⟩
     simp [gatewayCalls, j1, j, Nat.add_mod, Nat.mod_eq_of_lt hp]
-  · intro i h held waiting
-    rw [rows] at held
-    split at held
-    · have same := List.mem_singleton.1 held
-      subst h
-      cases waiting
-    · cases held
 
 theorem gateway_states_trail : ∀ n, gatewayStates n = trail exampleConfig gatewayCalls n := by
   intro n
@@ -636,7 +627,7 @@ def referenceSimulation : Simulation reference where
   represents := by
     intro c s model _ _ same
     subst same
-    exact ⟨⟨rfl, rfl, rfl, fun _ => Iff.rfl⟩, rfl, List.Perm.refl _, rfl, rfl, rfl⟩
+    exact ⟨⟨rfl, rfl, fun _ => Iff.rfl⟩, rfl, List.Perm.refl _, rfl, rfl, rfl⟩
   step_answers := fun _ _ _ _ _ _ _ _ _ _ => ⟨_, rfl⟩
   step_follows := by
     intro c s model now source packets after output _ _ same stepped
