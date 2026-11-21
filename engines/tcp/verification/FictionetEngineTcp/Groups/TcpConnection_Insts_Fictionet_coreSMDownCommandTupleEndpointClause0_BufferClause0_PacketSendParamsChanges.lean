@@ -5,7 +5,7 @@ public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.stack_Down
 public import FictionetInterfaceStreams.Groups.Command
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_SendParams
 public import FictionetEngineTcp.Groups.types_KeepAlive
@@ -27,21 +27,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_streams::Command<(), fictionet_engine_tcp::types::Endpoint, Clause0_Buffer, Clause0_Packet, fictionet_engine_tcp::types::SendParams, fictionet_engine_tcp::types::Changes>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}]
+/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_streams::Command<(), fictionet_engine_tcp::types::Endpoint, Clause0_Buffer, Clause0_Packet, fictionet_engine_tcp::types::SendParams, fictionet_engine_tcp::types::Changes>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}]
     Source: 'engines/tcp/src/lib.rs' -/
 @[reducible]
 def
   TcpConnection.Insts.Fictionet_coreSMDownCommandTupleEndpointClause0_BufferClause0_PacketSendParamsChanges
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred) : fictionet_core.SM (TcpConnection M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip
-  Clause0_User Clause0_Deferred) (fictionet_core.stack.Down
-  (fictionet_interface_streams.Command Unit types.Endpoint Clause0_Buffer
-  Clause0_Packet types.SendParams types.Changes)) := {
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User) :
+  fictionet_core.SM (TcpConnection M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (fictionet_core.stack.Down (fictionet_interface_streams.Command Unit
+  types.Endpoint Clause0_Buffer Clause0_Packet types.SendParams types.Changes))
+  := {
   step := fun {I : Type}
     (fictionet_coreSourcePDownCommandTupleEndpointPPSendParamsChangesInst :
     fictionet_core.Source I (fictionet_core.stack.Down

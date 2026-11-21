@@ -38,18 +38,17 @@ def bucket_next
   | none => ok none
   | some row => ok row.bucket_next
 
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::close]: loop 0:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::close]: loop 0:
     Source: 'engines/udp/src/lib.rs' -/
 @[rust_loop]
 def Udp.close_loop0
-  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
-  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
-  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
-  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-  Clause0_Index Clause0_Packets) (walk : Option fictionet_core.pool.Id)
-  (t : Clause0_Rows) («at» : fictionet_core.pool.Id)
-  (prev : Option fictionet_core.pool.Id) :
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Packet : Type _} {Clause0_Rows :
+  Type _} {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends
+  : Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Packet Clause0_Rows
+  Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  (walk : Option fictionet_core.pool.Id) (t : Clause0_Rows)
+  («at» : fictionet_core.pool.Id) (prev : Option fictionet_core.pool.Id) :
   Result (Option fictionet_core.pool.Id)
   := do
   match walk with
@@ -65,17 +64,16 @@ def Udp.close_loop0
       Udp.close_loop0 memoryMemoryInst walk1 t «at» walk
 partial_fixpoint
 
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::close]: loop 1:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::close]: loop 1:
     Source: 'engines/udp/src/lib.rs' -/
 @[rust_loop]
 def Udp.close_loop1
-  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
-  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
-  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
-  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-  Clause0_Index Clause0_Packets) (entry : Option fictionet_core.pool.Id)
-  (t : Clause0_Entries) :
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Packet : Type _} {Clause0_Rows :
+  Type _} {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends
+  : Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Packet Clause0_Rows
+  Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  (entry : Option fictionet_core.pool.Id) (t : Clause0_Entries) :
   Result Clause0_Entries
   := do
   match entry with
@@ -88,17 +86,16 @@ def Udp.close_loop1
     | some taken => Udp.close_loop1 memoryMemoryInst taken.next t1
 partial_fixpoint
 
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::close]: loop 2:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::close]: loop 2:
     Source: 'engines/udp/src/lib.rs' -/
 @[rust_loop]
 def Udp.close_loop2
-  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
-  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
-  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
-  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-  Clause0_Index Clause0_Packets) (entry : Option fictionet_core.pool.Id)
-  (t : Clause0_Entries) :
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Packet : Type _} {Clause0_Rows :
+  Type _} {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends
+  : Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Packet Clause0_Rows
+  Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  (entry : Option fictionet_core.pool.Id) (t : Clause0_Entries) :
   Result Clause0_Entries
   := do
   match entry with
@@ -111,21 +108,19 @@ def Udp.close_loop2
     | some taken => Udp.close_loop2 memoryMemoryInst taken.next t1
 partial_fixpoint
 
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::close]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::close]:
     Source: 'engines/udp/src/lib.rs' -/
 def Udp.close
-  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
-  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
-  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
-  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-  Clause0_Index Clause0_Packets)
-  (self : Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Packet : Type _} {Clause0_Rows :
+  Type _} {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends
+  : Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Packet Clause0_Rows
   Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  (self : Udp M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+  Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
   («at» : fictionet_core.pool.Id) :
-  Result (Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
-    Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index
-    Clause0_Packets)
+  Result (Udp M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+    Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
   := do
   let o ←
     memoryMemoryInst.fictionet_corepoolPoolSelf_RowsRowIdInst.get self.rows

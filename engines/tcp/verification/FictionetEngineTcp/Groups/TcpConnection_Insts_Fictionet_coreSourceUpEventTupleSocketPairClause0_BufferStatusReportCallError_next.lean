@@ -8,7 +8,7 @@ public import FictionetEngineTcp.Groups.types_Socket
 public import FictionetEngineTcp.Groups.types_Status
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.types_IcmpError
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,24 +27,21 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_interface_streams::Event<(), fictionet_engine_tcp::types::SocketPair, Clause0_Buffer, fictionet_engine_tcp::types::Status, fictionet_engine_tcp::types::Report, fictionet_engine_tcp::types::CallError>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::next]:
+/-- [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_interface_streams::Event<(), fictionet_engine_tcp::types::SocketPair, Clause0_Buffer, fictionet_engine_tcp::types::Status, fictionet_engine_tcp::types::Report, fictionet_engine_tcp::types::CallError>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::next]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 def
   TcpConnection.Insts.Fictionet_coreSourceUpEventTupleSocketPairClause0_BufferStatusReportCallError.next
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) :
   Result ((Option (fictionet_core.stack.Up (fictionet_interface_streams.Event
     Unit types.SocketPair Clause0_Buffer types.Status types.Report
     types.CallError))) × (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-    Clause0_Deferred))
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User))
   := do
   let (o, r) ←
     fictionet_core.queue.Ring.pop

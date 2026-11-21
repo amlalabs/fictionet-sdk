@@ -10,7 +10,7 @@ public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.types_Status
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.types_IcmpError
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_Mptcp_empty
 public import FictionetEngineTcp.Groups.host_upper_Fact
@@ -41,22 +41,19 @@ namespace fictionet_engine_tcp
 def host.connection_event
   {M : Type _} {H : Type _} {Clause0_Packet : Type _} {Clause0_Packets :
   Type _} {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent :
-  Type _} {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred) (coremarkerCopyInst : core.marker.Copy H)
+  Type _} {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent
+  Clause0_User) (coremarkerCopyInst : core.marker.Copy H)
   (row : host.rows.Row (TcpConnection M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred) H) (slot : H)
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User) H) (slot : H)
   (event : fictionet_interface_streams.Event Unit types.SocketPair
   Clause0_Buffer types.Status types.Report types.CallError)
   (out : Option (fictionet_interface_streams.Event H types.SocketPair
   Clause0_Buffer types.Status host.upper.Fact types.CallError)) :
   Result ((host.rows.Row (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-    Clause0_Deferred) H) × (Option (fictionet_interface_streams.Event H
-    types.SocketPair Clause0_Buffer types.Status host.upper.Fact
-    types.CallError)))
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User) H) × (Option
+    (fictionet_interface_streams.Event H types.SocketPair Clause0_Buffer
+    types.Status host.upper.Fact types.CallError)))
   := do
   match event with
   | fictionet_interface_streams.Event.Named _ => ok (row, out)
@@ -90,20 +87,17 @@ def host.connection_event
 def host.event_of
   {M : Type _} {H : Type _} {Clause0_Packet : Type _} {Clause0_Packets :
   Type _} {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent :
-  Type _} {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred) (coremarkerCopyInst : core.marker.Copy H)
+  Type _} {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent
+  Clause0_User) (coremarkerCopyInst : core.marker.Copy H)
   (row : host.rows.Row (TcpConnection M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred) H) (slot : H)
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User) H) (slot : H)
   (out : Option (fictionet_interface_streams.Event H types.SocketPair
   Clause0_Buffer types.Status host.upper.Fact types.CallError)) :
   Result (host.Origin × (host.rows.Row (TcpConnection M Clause0_Packet
-    Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip
-    Clause0_User Clause0_Deferred) H) × (Option
-    (fictionet_interface_streams.Event H types.SocketPair Clause0_Buffer
-    types.Status host.upper.Fact types.CallError)))
+    Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User) H)
+    × (Option (fictionet_interface_streams.Event H types.SocketPair
+    Clause0_Buffer types.Status host.upper.Fact types.CallError)))
   := do
   let b ←
     match row.told with
