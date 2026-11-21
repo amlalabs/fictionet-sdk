@@ -41,6 +41,12 @@ impl<B: AsRef<[u8]>> Piece<B> {
         &self.bytes
     }
 
+    /// The whole buffer, the range let go: for a layer that writes in the
+    /// buffer around the range (a header in front of it).
+    pub fn into_buffer(self) -> B {
+        self.bytes
+    }
+
     /// Keeps at most the first `len` bytes of the range.
     pub const fn truncate(&mut self, len: usize) {
         if len < self.len() {

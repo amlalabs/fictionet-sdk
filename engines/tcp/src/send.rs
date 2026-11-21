@@ -5,12 +5,65 @@
 //! `Sent.data`. Here a write is copied into the send buffer, a ring that
 //! holds every octet from `base` that is sent and not acknowledged or not
 //! yet sent, until it is acknowledged; a descriptor names positions, and
-//! a segment sent names its positions, read in place (`read`).
+//! a segment owed to IP names its positions until its text is written into
+//! its packet (`Owed`, `fill`).
 
 use crate::control::{min64, sub0};
+use crate::rules::Header;
 use crate::types::Payload;
+use fictionet_core::Address;
 use fictionet_core::Piece;
 use fictionet_core::pool::Packets;
+use fictionet_interface_datagrams as datagrams;
+
+/// The text of a segment owed to IP (`Owing`), in the packet of the
+/// network's pool taken for the segment when it became owed: room for the
+/// segment's TCP header and the IP header in front of it, then the text,
+/// so the layers below write their headers where they go. Octets of the
+/// send buffer are written into the packet when the segment is pulled, or
+/// before they leave the buffer (`TcpConnection::own_sent`); from then on
+/// the segment owns its range, as it does the empty range of a segment
+/// with no text, or a range it owned before it became owed. A segment with
+/// no text whose packet the pool did not have has none.
+pub enum Text<P> {
+    /// No octets and no packet.
+    Empty,
+    /// The octets at `[start, start + len)` of the send buffer, for
+    /// `packet` from `room` on.
+    Sent {
+        start: u64,
+        len: u64,
+        room: usize,
+        packet: P,
+    },
+    /// A range the segment owns.
+    Owned(Piece<P>),
+}
+
+/// A segment a step owes IP (`TcpSpec.enqueue`): its header as `decorate`
+/// made it, its text, and the IP fields it goes with, as they were when it
+/// became owed. The shared SEND record (`IpSend`) is built from it when IP
+/// pulls it (`Source<Down<IpRequest>>::next`).
+pub struct Owing<P> {
+    pub header: Header,
+    pub text: Text<P>,
+    pub source: Address,
+    pub destination: Address,
+    pub source_port: u16,
+    pub destination_port: u16,
+    /// The Differentiated Services field and the ECN codepoint.
+    pub tos: u8,
+    pub ttl: u8,
+    /// The receiver's permission (`rules::receiver_limit`).
+    pub receiver_limit: u32,
+}
+
+/// What a step owes IP: a segment, or a call of IP's (negative advice,
+/// `ADVISE_DELIVPROB`).
+pub enum Owed<P> {
+    Segment(Owing<P>),
+    Query(datagrams::Query<Address>),
+}
 
 /// The send buffer: `len` octets from position `base`, the first at index
 /// `head` of the ring of `size` octets. Without a buffer `size` is zero and
@@ -105,33 +158,29 @@ impl<R: AsRef<[u8]> + AsMut<[u8]>> SendBuffer<R> {
         }
     }
 
-    /// The octets at `[position, position + count)`, where they lie: the
-    /// part up to the ring's end, then the part from its start. None when
-    /// the buffer does not hold them all.
-    pub fn read(&self, position: u64, count: u64) -> (&[u8], &[u8]) {
+    /// Writes the octets at `[position, position + count)` into `out`, as
+    /// many as it holds (`count`, its length). Nothing when the buffer
+    /// does not hold them all.
+    pub fn fill(&self, position: u64, count: u64, out: &mut [u8]) {
         if (count == 0) | (position < self.base) | (count > self.len as u64) {
-            return (&[], &[]);
+            return;
         }
         if position - self.base > self.len as u64 - count {
-            return (&[], &[]);
+            return;
+        }
+        if out.len() as u64 != count {
+            return;
         }
         let Some(buffer) = &self.bytes else {
-            return (&[], &[]);
+            return;
         };
-        let ring = buffer.as_ref();
         let start = ring_index(self.head, (position - self.base) as usize, self.size);
-        let total = count as usize;
-        let room = self.size - start;
-        if total <= room {
-            return (&ring[start..start + total], &ring[0..0]);
-        }
-        (&ring[start..self.size], &ring[0..total - room])
+        copy_out(out, buffer.as_ref(), start, self.size);
     }
 
     /// The octets at `[position, position + count)`, copied into one
-    /// packet of the network's packet pool: a segment's own packet, for a
-    /// request that leaves the queue by value or must outlive the octets'
-    /// place. No octets when the buffer does not hold them all; `None`
+    /// packet of the network's packet pool: the own packet of a segment
+    /// not yet owed to IP that must outlive the octets' place. No octets when the buffer does not hold them all; `None`
     /// when the pool has no packet that big free.
     pub fn span<K: Packets>(
         &self,

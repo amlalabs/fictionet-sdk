@@ -43,11 +43,15 @@
 //! them back when the connection closes. Arriving text is copied into the
 //! receive buffer, where the taker reads it in place (`readable`) until it
 //! says how much it took (`Call::Receive`). A write is copied into the
-//! send buffer, where it stays until acknowledged; a segment sent names its
-//! text there, read in place, and takes one packet of the network's pool
-//! only when it leaves by value or must outlive its octets' place. The
-//! bitmaps and the queues are the caller's memory (`memory::Memory`), given
-//! once when the connection is made; nothing is allocated.
+//! send buffer, where it stays until acknowledged. A step records what it
+//! owes IP (`send::Owed`): a segment's header as `decorate` made it, the
+//! positions of its text, and one packet of the network's pool taken for
+//! it then, with room in front of the text for the headers below; the
+//! segment is built into the shared SEND record when IP pulls it, its text
+//! written into that packet then (or before its octets leave the buffer),
+//! so whatever is owed can be given. The bitmaps and the queues are the
+//! caller's memory (`memory::Memory`), given once when the connection is
+//! made; nothing is allocated.
 
 pub mod codec;
 pub mod control;
@@ -74,11 +78,12 @@ use control::{Choice, Congestion, RECEIVE_BASE, Saved, Tcb, retry_below};
 pub use memory::{Fixed, Memory, Parts};
 use receive::Window;
 use rules::{Effect, FX};
-use send::{Scoreboard, SendBuffer, SentRing};
+use send::{Owed, Owing, Scoreboard, SendBuffer, SentRing, Text};
 pub use types::{
     CallError, Changes, Dscp, Endpoint, IcmpError, KeepAlive, MAX_ROUTE, MAX_SACK, MPTCP, Mptcp,
     OpenOptions, Options, Payload, Report, Route, SackBlock, Segment, SendParams, Socket,
-    SocketPair, State, Status, Threshold, Timestamps, flags, piece_of, route_octets,
+    SocketPair, State, Status, Threshold, Timestamps, flags, options_octets, piece_of,
+    route_octets,
 };
 
 // The shared records of TCP's sides, in the types of a memory `M`, so a
@@ -305,7 +310,7 @@ pub struct TcpConnection<M: Memory> {
     send_buffer: SendBuffer<M::Buffer>,
     window: Window<M::Buffer, M::Bitmap>,
     peer: Scoreboard<M::Bitmap>,
-    ip: Ring<IpRequest<M>, M::Ip>,
+    ip: Ring<Owed<M::Packet>, M::Ip>,
     user: Ring<Event<M>, M::User>,
     /// The effects toward IP of the event under way, as it made them.
     fx: [Option<Effect<M::Packet>>; FX],
@@ -988,23 +993,9 @@ impl<M: Memory> TcpConnection<M> {
         self.tcb.batch_pending
     }
 
-    /// Outputs queued for IP.
+    /// Requests owed to IP.
     pub fn ip_queued(&self) -> usize {
         self.ip.len()
-    }
-
-    /// The oldest output for IP, where it lies: the one the next pull of
-    /// `Source<Down<IpRequest>>` gives (`drainIp`).
-    pub fn ip_front(&self) -> Option<&IpRequest<M>> {
-        self.ip.front()
-    }
-
-    /// The oldest output for IP, to change where it lies. The connection
-    /// reads none of a queued request but its segment's sequence numbers,
-    /// flags, SACK blocks and payload; the host writes the MPTCP options a
-    /// segment carries here (`Options::mptcp`).
-    pub fn ip_front_mut(&mut self) -> Option<&mut IpRequest<M>> {
-        self.ip.front_mut()
     }
 
     /// RFC 9293 section 3.9.1.5: STATUS's answer from the TCB: of "local
@@ -1043,30 +1034,9 @@ impl<M: Memory> TcpConnection<M> {
         true
     }
 
-    /// The text of the oldest output for IP (`ip_front`), read where it
-    /// lies: a sent segment's octets in the send buffer, in two pieces
-    /// when they wrap, or an owned range as the first piece.
-    pub fn ip_octets(&self) -> (&[u8], &[u8]) {
-        match self.ip.front() {
-            Some(datagrams::Request::Send(datagram)) => match &datagram.payload.payload {
-                Payload::Sent { start, len } => self.send_buffer.read(*start, *len),
-                Payload::Range(range) => (range.as_ref(), &[]),
-                Payload::Empty => (&[], &[]),
-            },
-            _ => (&[], &[]),
-        }
-    }
-
-    /// Drops the oldest output for IP where it lies, leaving the engine as
-    /// a pull of `Source<Down<IpRequest>>` leaves it.
-    pub fn ip_discard(&mut self) {
-        self.ip.discard();
-        self.unpin();
-    }
-
-    /// Forgets the pinned position once no sent segment's payload can
-    /// name the send buffer: the IP queue and the deferred segments are
-    /// empty (between events there are no effects).
+    /// Forgets the pinned position once no segment's text can name the
+    /// send buffer: nothing is owed to IP and no segment is deferred
+    /// (between events there are no effects).
     fn unpin(&mut self) {
         if self.ip.is_empty() & (self.deferred_len == 0) {
             self.pinned = None;
@@ -1626,32 +1596,64 @@ impl<M: Memory> Source<Up<Event<M>>> for TcpConnection<M> {
     }
 }
 
-/// Downward: requests for IP, oldest first (`drainIp`).
+/// The request for IP `owed` becomes (`Source<Down<IpRequest>>`).
+fn built<M: Memory>(buffer: &SendBuffer<M::Buffer>, owed: Owed<M::Packet>) -> IpRequest<M> {
+    match owed {
+        Owed::Segment(owing) => datagrams::Request::Send(sent_segment::<M>(buffer, owing)),
+        Owed::Query(query) => datagrams::Request::Query(query),
+    }
+}
+
+/// The SEND of the owed segment `owing`, its text written into its packet
+/// if it is still in the send buffer `buffer`.
+fn sent_segment<M: Memory>(buffer: &SendBuffer<M::Buffer>, owing: Owing<M::Packet>) -> IpSend<M> {
+    let payload = match owing.text {
+        Text::Empty => Payload::Empty,
+        Text::Sent {
+            start,
+            len,
+            room,
+            packet,
+        } => Payload::Range(rules::written(buffer, start, len, room, packet)),
+        Text::Owned(piece) => Payload::Range(piece),
+    };
+    let h = owing.header;
+    datagrams::IpSend {
+        source: owing.source,
+        destination: owing.destination,
+        protocol: PROTOCOL,
+        tos: owing.tos,
+        hop_limit: Some(owing.ttl),
+        dont_fragment: true,
+        options: Options4::NONE,
+        payload: Segment {
+            source_port: owing.source_port,
+            destination_port: owing.destination_port,
+            seq: h.seq,
+            ack: h.ack,
+            flags: h.flags,
+            window: h.window,
+            urgent: h.urgent,
+            options: h.options,
+            mptcp: Mptcp::empty(),
+            payload,
+        },
+        receiver_limit: Some(owing.receiver_limit),
+        initializing: false,
+    }
+}
+
+/// Downward: requests for IP, oldest first (`drainIp`), each built from
+/// what is owed when it is pulled: a segment's text is written into the
+/// packet taken for it when it became owed, so whatever is held is given.
 impl<M: Memory> Source<Down<IpRequest<M>>> for TcpConnection<M> {
-    /// A sent segment taken out by value owns its octets: they are copied
-    /// out of the send buffer into one packet of the pool here. While the
-    /// pool has no packet for them, the request stays first in the queue
-    /// and none is given.
     fn next(&mut self) -> Option<Down<IpRequest<M>>> {
-        let owned = match self.ip.front_mut() {
-            Some(datagrams::Request::Send(datagram)) => send::own(
-                &self.send_buffer,
-                &mut self.packets,
-                &mut datagram.payload.payload,
-            ),
-            Some(_) => true,
+        let owed = match self.ip.pop() {
+            Some(owed) => owed,
             None => return None,
         };
-        if !owned {
-            return None;
-        }
-        match self.ip.pop() {
-            Some(output) => {
-                self.unpin();
-                Some(Down(output))
-            }
-            None => None,
-        }
+        self.unpin();
+        Some(Down(built::<M>(&self.send_buffer, owed)))
     }
 }
 

@@ -4,17 +4,14 @@ public import Aeneas
 public import FictionetCore.Groups.queue_Ring_at
 public import FictionetCore.Groups.queue_Ring_commit
 public import FictionetCore.Groups.queue_Ring_impl_len
-public import FictionetInterfaceDatagrams.Groups.Options4_NONE
-public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.rules_Header
 public import FictionetEngineTcp.Groups.rules_Raw
-public import FictionetEngineTcp.Groups.types_Mptcp_empty
-public import FictionetEngineTcp.Groups.PROTOCOL
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.rules_Before
 public import FictionetEngineTcp.Groups.types_Payload_is_empty
-public import FictionetEngineTcp.Groups.rules_Header
 public import FictionetEngineTcp.Groups.receive_Window_impl_held
+public import FictionetEngineTcp.Groups.types_options_octets
 public import FictionetEngineTcp.Groups.send_Sent_EMPTY
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -82,100 +79,83 @@ def rules.TcpConnection.queue_segment
       let ecn ← if ect
                   then ok 2#u8
                   else ok 0#u8
-      let m ← types.Mptcp.empty
       let i ← self.tcb.diffserv <<< 2#i32
-      let i1 ← lift (i ||| ecn)
-      let i2 ← rules.receiver_limit self.tcb.ipv6 self.tcb.peer_mss
+      let tos ← lift (i ||| ecn)
+      let limit ← rules.receiver_limit self.tcb.ipv6 self.tcb.peer_mss
       let b1 ←
         rules.TcpConnection.replaces_queued_ack memoryMemoryInst
           { self with logged := true } h (¬ b)
       if b1
       then
-        let i3 ←
+        let i1 ←
           fictionet_core.queue.Ring.impl.len
-            memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-            memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
+            memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionOwedInst
+            memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionOwedInst 
             self.ip
-        let newest ← i3 - 1#usize
+        let newest ← i1 - 1#usize
         let (o, get_mut_back) ←
           fictionet_core.queue.Ring.get_mut
-            memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-            memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
+            memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionOwedInst
+            memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionOwedInst 
             self.ip newest
         match o with
         | none =>
           let r := get_mut_back none
           ok { self with ip := r, logged := true }
-        | some _ =>
-          let r :=
-            get_mut_back (some (fictionet_interface_datagrams.Request.Send
-              {
-                source,
-                destination,
-                protocol := PROTOCOL,
-                tos := i1,
-                hop_limit := (some self.tcb.ttl),
-                dont_fragment := true,
-                options := fictionet_interface_datagrams.Options4.NONE,
-                payload :=
-                  {
+        | some o1 =>
+          match o1 with
+          | send.Owed.Segment queued =>
+            let r :=
+              get_mut_back (some (send.Owed.Segment
+                {
+                  queued
+                    with
+                    header := h,
+                    source,
+                    destination,
                     source_port := self.tcb.local_port,
                     destination_port := self.tcb.remote_port,
-                    seq := h.seq,
-                    ack := h.ack,
-                    flags := h.flags,
-                    window := h.window,
-                    urgent := h.urgent,
-                    options := h.options,
-                    mptcp := m,
-                    payload
-                  },
-                receiver_limit := (some i2),
-                initializing := false
-              }))
-          ok { self with ip := r, logged := true }
+                    tos,
+                    ttl := self.tcb.ttl,
+                    receiver_limit := limit
+                }))
+            ok { self with ip := r, logged := true }
+          | send.Owed.Query _ =>
+            let r := get_mut_back o
+            ok { self with ip := r, logged := true }
       else
-        let (o, back_back) ←
-          fictionet_core.queue.Ring.back
-            memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-            memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-            self.ip
+        let (o, self1) ←
+          rules.TcpConnection.owed_text memoryMemoryInst
+            { self with logged := true } payload h.options
         match o with
-        | none =>
-          let r := back_back none
-          ok { self with ip := r, logged := true }
-        | some _ =>
-          let r :=
-            back_back (some (some (fictionet_interface_datagrams.Request.Send
-              {
-                source,
-                destination,
-                protocol := PROTOCOL,
-                tos := i1,
-                hop_limit := (some self.tcb.ttl),
-                dont_fragment := true,
-                options := fictionet_interface_datagrams.Options4.NONE,
-                payload :=
-                  {
-                    source_port := self.tcb.local_port,
-                    destination_port := self.tcb.remote_port,
-                    seq := h.seq,
-                    ack := h.ack,
-                    flags := h.flags,
-                    window := h.window,
-                    urgent := h.urgent,
-                    options := h.options,
-                    mptcp := m,
-                    payload
-                  },
-                receiver_limit := (some i2),
-                initializing := false
-              })))
-          let r1 ←
-            fictionet_core.queue.Ring.commit
-              memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-              memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-              r
-          ok { self with ip := r1, logged := true }
+        | none => ok self1
+        | some text =>
+          let (o1, back_back) ←
+            fictionet_core.queue.Ring.back
+              memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionOwedInst
+              memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionOwedInst
+              self1.ip
+          match o1 with
+          | none => let r := back_back none
+                    ok { self1 with ip := r }
+          | some _ =>
+            let r :=
+              back_back (some (some (send.Owed.Segment
+                {
+                  header := h,
+                  text,
+                  source,
+                  destination,
+                  source_port := self1.tcb.local_port,
+                  destination_port := self1.tcb.remote_port,
+                  tos,
+                  ttl := self.tcb.ttl,
+                  receiver_limit := limit
+                })))
+            let r1 ←
+              fictionet_core.queue.Ring.commit
+                memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionOwedInst
+                memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionOwedInst r
+            ok { self1 with ip := r1 }
 
 end fictionet_engine_tcp

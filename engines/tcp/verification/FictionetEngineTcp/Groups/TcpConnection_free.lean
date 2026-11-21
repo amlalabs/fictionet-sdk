@@ -38,9 +38,8 @@ def TcpConnection.free
   := do
   let i ←
     fictionet_core.queue.Ring.impl.len
-      memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-      memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-      self.ip
+      memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionOwedInst
+      memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionOwedInst self.ip
   let i1 ← i + self.deferred_len
   let i2 ←
     fictionet_core.queue.Ring.impl.len

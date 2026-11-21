@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.tcp_flags_ACK
 public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
+public import FictionetEngineTcp.Groups.rules_Header
 public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_wire
@@ -13,7 +14,6 @@ public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.rules_Before
 public import FictionetEngineTcp.Groups.types_Payload_is_empty
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.rules_Header
 public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.rules_TcpConnection_decorate_flags
 public import FictionetEngineTcp.Groups.rules_TcpConnection_decorate_sack_loop

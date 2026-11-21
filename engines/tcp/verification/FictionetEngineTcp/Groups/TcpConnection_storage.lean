@@ -48,9 +48,8 @@ def TcpConnection.storage
       memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self.sent
   let i3 ←
     fictionet_core.queue.Ring.capacity
-      memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-      memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-      self.ip
+      memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionOwedInst
+      memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionOwedInst self.ip
   let i4 ←
     fictionet_core.queue.Ring.capacity
       memoryMemoryInst.coreconvertAsRefSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
