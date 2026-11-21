@@ -27,6 +27,6 @@ def types.Payload.empty
   Std.U8)) :
   Result (types.Payload B)
   := do
-  ok { range := none }
+  ok types.Payload.Empty
 
 end fictionet_engine_tcp

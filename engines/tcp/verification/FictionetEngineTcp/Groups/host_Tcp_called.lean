@@ -192,6 +192,7 @@ def host.Tcp.call
           | types.Command.Status => ok false
           | types.Command.UrgentStatus => ok false
           | types.Command.Recover => ok false
+          | types.Command.Consumed _ => ok false
         if b2
         then
           let (_, self2) ←

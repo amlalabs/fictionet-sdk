@@ -281,9 +281,13 @@ theorem abort_more (t : Tcb) (h : t.More) : (abort t).1.More := by
   unfold abort
   repeat' (first | exact h | exact reject_more t h.2.1 | split)
 
+theorem consume_more (t : Tcb) (count : Nat) (h : t.More) : (consume t count).1.More := by
+  unfold consume
+  dsimp only
+  repeat' (first | exact h | split)
+
 theorem deliver_more (t : Tcb) (h : t.More) : (deliver t).1.More := by
   unfold deliver
-  dsimp only
   repeat' (first | exact h | split)
 
 theorem zeroWindowProbe_more (t : Tcb) (h : t.More) : (zeroWindowProbe t).1.More := by
@@ -441,6 +445,7 @@ theorem stepCore_more (t : Tcb) (c : Choice) (ev : Event) (h : t.More) :
       | exact h
       | exact flush_more t .closed h.2.1
       | exact abort_more t h
+      | exact consume_more t _ h
       | exact deliver_more t h
       | exact poll_more t c h
       | exact receiveIcmp_more t _ h
@@ -705,9 +710,13 @@ theorem abort_deferredMore (t : Tcb) (h : t.DeferredMore) : (abort t).1.Deferred
     | exact reject_deferredMore t
     | split)
 
+theorem consume_deferredMore (t : Tcb) (count : Nat) (h : t.DeferredMore) : (consume t count).1.DeferredMore := by
+  unfold consume
+  dsimp only
+  repeat' (first | exact h | split)
+
 theorem deliver_deferredMore (t : Tcb) (h : t.DeferredMore) : (deliver t).1.DeferredMore := by
   unfold deliver
-  dsimp only
   repeat' (first | exact h | split)
 
 theorem zeroWindowProbe_deferredMore (t : Tcb) (h : t.DeferredMore) :
@@ -816,6 +825,7 @@ theorem stepCore_deferredMore (t : Tcb) (c : Choice) (ev : Event) (h : t.Deferre
       | exact h
       | exact flush_deferredMore t .closed
       | exact abort_deferredMore t h
+      | exact consume_deferredMore t _ h
       | exact deliver_deferredMore t h
       | exact poll_deferredMore t c h
       | exact receiveIcmp_deferredMore t _ h

@@ -2,35 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece_new
-public import FictionetProtoTcp.Groups.tcp_flags_FIN
-public import FictionetProtoTcp.Groups.tcp_flags_PSH
-public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetEngineTcp.Groups.types_Payload
-public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Payload_one
 public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.control_min64
-public import FictionetEngineTcp.Groups.control_sub0
-public import FictionetEngineTcp.Groups.control_wire
-public import FictionetEngineTcp.Groups.control_Timed
-public import FictionetEngineTcp.Groups.control_idle_restart
-public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.control_Tcb
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.send_SendBuffer
-public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.send_Sent_EMPTY
-public import FictionetEngineTcp.Groups.send_SentRing_impl_len
-public import FictionetEngineTcp.Groups.receive_Window_impl_runs
-public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
-public import FictionetEngineTcp.Groups.TcpConnection_spent
-public import FictionetEngineTcp.Groups.rules_TcpConnection_before
-public import FictionetEngineTcp.Groups.types_Options_absent
-public import FictionetEngineTcp.Groups.rules_message
-public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
-public import FictionetEngineTcp.Groups.send_texts
-public import FictionetEngineTcp.Groups.send_Sent_text_start
 public import FictionetEngineTcp.Groups.send_ring_index
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -136,280 +113,27 @@ def send.SendBuffer.span
           let p1 ← types.Payload.one coreconvertAsRefBSliceU8Inst p
           ok (p1, services1)
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::render]:
-    Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.render
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (s : send.Sent) :
-  Result ((types.Segment B) × (TcpConnection B S R V SENT IPQ USERQ DEFER))
+/-- [fictionet_engine_tcp::send::own]:
+    Source: 'engines/tcp/src/send.rs'
+    Visibility: public -/
+def send.own
+  {B : Type _} {R : Type _} {S : Type _} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefRSliceU8Inst :
+  core.convert.AsRef R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst :
+  core.convert.AsMut R (Slice Std.U8)) (typesServicesInst : types.Services S B)
+  (buffer : send.SendBuffer R) (services : S) (payload : types.Payload B) :
+  Result (S × (types.Payload B))
   := do
-  let b ←
-    types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
-      types.State.SynSent
-  let ack ←
-    if b
-    then ok none
-    else do
-         let i ← control.wire self.tcb.rcv_next
-         ok (some i)
-  let window ←
-    if s.syn
-    then control.min64 65535#u64 self.tcb.rcv_window
-    else control.Tcb.advertised self.tcb
-  let urgent ←
-    if s.syn
-    then ok none
-    else control.Tcb.urgent_field self.tcb s.start
-  let options ← types.Options.absent
-  let options1 ←
-    if s.syn
-    then
-      do
-      let i ← lift (UScalar.cast .U16 self.tcb.local_mss)
-      let o ←
-        if self.tcb.scale_enabled && (b || self.tcb.scaling)
-        then ok (some self.tcb.offered_scale)
-        else ok options.window_scale
-      ok { options with mss := (some i), window_scale := o }
-    else ok options
-  let bits ←
-    if s.syn
-    then ok (0#u8 ||| fictionet_proto_tcp.tcp.flags.SYN)
-    else ok 0#u8
-  let bits1 ←
-    if s.fin
-    then ok (bits ||| fictionet_proto_tcp.tcp.flags.FIN)
-    else ok bits
-  let bits2 ←
-    if s.psh
-    then ok (bits1 ||| fictionet_proto_tcp.tcp.flags.PSH)
-    else ok bits1
-  let seq ← control.wire s.start
-  let i ← send.Sent.text_start s
-  let (payload, t) ←
-    send.SendBuffer.span coreconvertAsRefRSliceU8Inst
-      coreconvertAsMutRSliceU8Inst coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst typesServicesInst self.send_buffer i 
-      s.len self.services
-  let s1 ←
-    rules.message coreconvertAsRefBSliceU8Inst seq ack bits2 urgent window
-      options1 payload
-  ok (s1, { self with services := t })
-
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::send_fin]:
-    Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.send_fin
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
-  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
-  := do
-  let b ←
-    rules.TcpConnection.fin_ready coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-  if b
-  then
-    let i ← self.tcb.snd_next + 1#u64
-    let s ←
-      match self.tcb.state with
-      | types.State.Closed => ok types.State.FinWaitOne
-      | types.State.Pending => ok types.State.FinWaitOne
-      | types.State.Listen => ok types.State.FinWaitOne
-      | types.State.SynSent => ok types.State.FinWaitOne
-      | types.State.SynReceived => ok types.State.FinWaitOne
-      | types.State.Established => ok types.State.FinWaitOne
-      | types.State.FinWaitOne => ok types.State.FinWaitOne
-      | types.State.FinWaitTwo => ok types.State.FinWaitOne
-      | types.State.CloseWait => ok types.State.LastAck
-      | types.State.Closing => ok types.State.Closing
-      | types.State.LastAck => ok types.State.LastAck
-      | types.State.TimeWait => ok types.State.FinWaitOne
-    let (_, sr) ←
-      send.SentRing.push_back self.sent
-        {
-          send.Sent.EMPTY
-            with
-            start := self.tcb.snd_next,
-            fin := true,
-            first_sent_at := self.tcb.now,
-            sent_at := self.tcb.now
-        }
-    let (segment, self1) ←
-      rules.TcpConnection.render coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-        {
-          self
-            with
-            tcb :=
-              {
-                self.tcb
-                  with
-                  snd_next := i,
-                  state := s,
-                  fin_seq := (some self.tcb.snd_next),
-                  last_sent_at := self.tcb.now
-              },
-            sent := sr
-        }
-        {
-          send.Sent.EMPTY
-            with
-            start := self.tcb.snd_next,
-            fin := true,
-            first_sent_at := self.tcb.now,
-            sent_at := self.tcb.now
-        }
-    rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 segment
-  else ok self
-
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::dispatch]:
-    Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.dispatch
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (count : Std.U64) :
-  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
-  := do
-  let idle ← control.sub0 self.tcb.now self.tcb.last_sent_at
-  let rto ← control.Tcb.rto self.tcb
-  let c ← control.idle_restart self.tcb.congestion self.choice idle rto
-  let b ← control.Tcb.sending { self.tcb with congestion := c }
-  let b1 ←
-    rules.TcpConnection.may_dispatch coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-      { self with tcb := { self.tcb with congestion := c } } count
-  if b && b1
-  then
-    let i ← self.tcb.snd_una + c.cwnd
-    let i1 ← control.sub0 i self.tcb.snd_next
-    let beyond ← control.sub0 count i1
-    let i2 ← self.tcb.snd_next + count
-    let i3 ← c.limited_sent + beyond
-    let b2 := core.option.Option.is_none self.tcb.timing
-    let o ←
-      if b2
-      then
-        ok (some
-          ({ start := self.tcb.snd_next, stop := i2, sent_at := self.tcb.now }
-          : control.Timed))
-      else ok self.tcb.timing
-    let i4 ← self.unsent - count
-    let (_, sr) ←
-      send.SentRing.push_back self.sent
-        {
-          send.Sent.EMPTY
-            with
-            start := self.tcb.snd_next,
-            len := count,
-            psh := (count = self.unsent),
-            first_sent_at := self.tcb.now,
-            sent_at := self.tcb.now
-        }
-    let (segment, self1) ←
-      rules.TcpConnection.render coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-        {
-          self
-            with
-            tcb :=
-              {
-                self.tcb
-                  with
-                  snd_next := i2,
-                  congestion := { c with limited_sent := i3 },
-                  last_sent_at := self.tcb.now,
-                  timing := o
-              },
-            unsent := i4,
-            sent := sr
-        }
-        {
-          send.Sent.EMPTY
-            with
-            start := self.tcb.snd_next,
-            len := count,
-            psh := (count = self.unsent),
-            first_sent_at := self.tcb.now,
-            sent_at := self.tcb.now
-        }
-    let self2 ←
-      rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
-        segment
-    rules.TcpConnection.send_fin coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
-  else
-    rules.TcpConnection.send_fin coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::dispatch_event]:
-    Source: 'engines/tcp/src/lib.rs' -/
-def TcpConnection.dispatch_event
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (count : Std.U64) :
-  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
-  := do
-  let before ←
-    rules.TcpConnection.before coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-  let self1 ←
-    rules.TcpConnection.dispatch coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self count
-  rules.TcpConnection.finalize coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-    coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 before
-    false
+  match payload with
+  | types.Payload.Empty => ok (services, types.Payload.Empty)
+  | types.Payload.Range _ => ok (services, payload)
+  | types.Payload.Sent start len =>
+    let (payload1, services1) ←
+      send.SendBuffer.span coreconvertAsRefRSliceU8Inst
+        coreconvertAsMutRSliceU8Inst coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst typesServicesInst buffer start len
+        services
+    ok (services1, payload1)
 
 end fictionet_engine_tcp

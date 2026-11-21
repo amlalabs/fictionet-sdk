@@ -23,7 +23,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_engine_tcp::types::Notice<B, R>>> for fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::next]:
+/-- [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_engine_tcp::types::Notice<R>>> for fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::next]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 def TcpConnection.Insts.Fictionet_coreSourceUpNotice.next
@@ -37,8 +37,8 @@ def TcpConnection.Insts.Fictionet_coreSourceUpNotice.next
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
-  Result ((Option (fictionet_core.stack.Up (types.Notice B R))) ×
-    (TcpConnection B S R V SENT IPQ USERQ DEFER))
+  Result ((Option (fictionet_core.stack.Up (types.Notice R))) × (TcpConnection
+    B S R V SENT IPQ USERQ DEFER))
   := do
   let (o, q) ← fictionet_core.queue.Queue.pop self.user
   match o with

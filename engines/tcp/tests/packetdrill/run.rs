@@ -397,19 +397,17 @@ impl Run {
             });
         }
         h.other.clear();
+        for b in h.read() {
+            let k = self.rx.len() as u32 + 1;
+            if b != peer_octet(k) {
+                return diverged(format!(
+                    "delivered octet at relative sequence {k} is not the peer's"
+                ));
+            }
+            self.rx.push(b);
+        }
         for n in h.told() {
             match n {
-                Notice::Data(o) => {
-                    for &b in o.bytes() {
-                        let k = self.rx.len() as u32 + 1;
-                        if b != peer_octet(k) {
-                            return diverged(format!(
-                                "delivered octet at relative sequence {k} is not the peer's"
-                            ));
-                        }
-                        self.rx.push(b);
-                    }
-                }
                 Notice::EndOfStream => self.eof = true,
                 Notice::Reset => self.reset = true,
                 Notice::Error(e) => self.errors.push(e),

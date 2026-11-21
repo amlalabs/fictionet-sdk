@@ -27,22 +27,7 @@ set_option pp.structureInstances false
 
 /-- `enqueue`'s step for one effect, with the TCB settings of `q`. -/
 def queueStep (before : Engine) (q : Tcb) (out : Engine) (effect : Effect) : Engine :=
-  match effect with
-  | .segment p =>
-    let p := { p with header := { p.header with
-      srcPort := before.pair.localSocket.port, dstPort := before.pair.remoteSocket.port } }
-    let packet : Outgoing := {
-      pair := before.pair, segment := p,
-      diffserv := q.diffserv, ttl := q.ttl, sourceRoute := q.sourceRoute,
-      dontFragment := true,
-      pathMtuLimit := ((q.outstanding.find? (fun s => wireSeq s.start == p.seq)).bind
-        (fun s => s.probeMtu)).getD q.pathMtu,
-      ecn := if q.ecnActive && newData before.tcb q p then 2 else 0 }
-    { out with ipQueue := out.ipQueue ++ [.send packet] }
-  | .negativeAdvice => { out with ipQueue := out.ipQueue ++ [.negativeAdvice before.pair] }
-  | .pathDiscovery => { out with ipQueue := out.ipQueue ++ [.discoverPath before.pair] }
-  | .pathAck ack => { out with ipQueue := out.ipQueue ++ [.pathAck before.pair ack] }
-  | other => { out with userQueue := out.userQueue ++ [other] }
+  enqueueEffect before q out effect
 
 /-- The effects `finishEffects` folds over: every bare ACK dropped when a
 segment carries an ACK with text, SYN or FIN (RFC 9293 section 3.10.7.4). -/
@@ -106,27 +91,31 @@ def fuseStep (before : Tcb) (E : Engine) (acc : Tcb × Engine) (effect : Effect)
   ((finishOne before acc.1 effect).1,
     queueStep E acc.1 acc.2 (finishOne before acc.1 effect).2)
 
-/-- The settings `queueStep` reads of the TCB. -/
+/-- The fields `queueStep` reads of the TCB: the IP settings, and the held
+text a replacement of a queued bare ACK reads (`replacesQueuedAck`). -/
 def Tcb.QueueSame (t u : Tcb) : Prop :=
   u.diffserv = t.diffserv ∧ u.ttl = t.ttl ∧ u.sourceRoute = t.sourceRoute ∧
-    u.outstanding = t.outstanding ∧ u.pathMtu = t.pathMtu ∧ u.ecnActive = t.ecnActive
+    u.outstanding = t.outstanding ∧ u.pathMtu = t.pathMtu ∧ u.ecnActive = t.ecnActive ∧
+    u.held = t.held
 
-theorem Tcb.QueueSame.refl (t : Tcb) : t.QueueSame t := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+theorem Tcb.QueueSame.refl (t : Tcb) : t.QueueSame t := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem Tcb.QueueSame.trans {t u v : Tcb} (a : t.QueueSame u) (b : u.QueueSame v) :
     t.QueueSame v :=
   ⟨b.1.trans a.1, b.2.1.trans a.2.1, b.2.2.1.trans a.2.2.1, b.2.2.2.1.trans a.2.2.2.1,
-    b.2.2.2.2.1.trans a.2.2.2.2.1, b.2.2.2.2.2.trans a.2.2.2.2.2⟩
+    b.2.2.2.2.1.trans a.2.2.2.2.1, b.2.2.2.2.2.1.trans a.2.2.2.2.2.1,
+    b.2.2.2.2.2.2.trans a.2.2.2.2.2.2⟩
 
 theorem Tcb.QueueSame.symm {t u : Tcb} (a : t.QueueSame u) : u.QueueSame t :=
-  ⟨a.1.symm, a.2.1.symm, a.2.2.1.symm, a.2.2.2.1.symm, a.2.2.2.2.1.symm, a.2.2.2.2.2.symm⟩
+  ⟨a.1.symm, a.2.1.symm, a.2.2.1.symm, a.2.2.2.1.symm, a.2.2.2.2.1.symm, a.2.2.2.2.2.1.symm,
+    a.2.2.2.2.2.2.symm⟩
 
-/-- `queueStep` reads only the settings in `Tcb.QueueSame`. -/
+/-- `queueStep` reads only the fields in `Tcb.QueueSame`. -/
 theorem queueStep_congr (E : Engine) {q q' : Tcb} (h : q.QueueSame q') (out : Engine)
     (effect : Effect) : queueStep E q' out effect = queueStep E q out effect := by
-  obtain ⟨d, l, r, o, m, n⟩ := h
-  unfold queueStep newData
-  rw [d, l, r, o, m, n]
+  obtain ⟨d, l, r, o, m, n, k⟩ := h
+  unfold queueStep enqueueEffect outgoingOf replacesQueuedAck newData
+  rw [d, l, r, o, m, n, k]
 
 /-- Decorating and recording an effect changes none of those settings. -/
 theorem finishStep_queueSame (before : Tcb) (acc : Tcb × List Effect) (effect : Effect) :
@@ -204,9 +193,9 @@ theorem queueStep_queues (E : Engine) (q : Tcb) :
   | a :: rest, e, e', hi, hu => by
     simp only [List.foldl_cons]
     apply queueStep_queues E q rest
-    · unfold queueStep
+    · unfold queueStep enqueueEffect
       split <;> simp [hi]
-    · unfold queueStep
+    · unfold queueStep enqueueEffect
       split <;> simp [hu]
 
 /-- With no TIME-WAIT TCB saved, `enqueue` queues as the queue fold from
@@ -280,9 +269,9 @@ theorem finalize_shape (before : Tcb) (c : Choice) (refresh : Bool) (after : Tcb
     (effects : List Effect) :
     after.QueueSame (finalizeStart before after) ∧
       (finalizeStart before after).QueueSame (finalize before c refresh after effects).1 :=
-  ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩,
+  ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
     (finishEffects_queueSame before (finalizeStart before after)
-      (finalizeInput before after effects)).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+      (finalizeInput before after effects)).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
 
 /-- `enqueue` after `finalize`, with no TIME-WAIT TCB saved, as one fold
 over the effects `finishEffects` takes, from the TCB it starts from: the

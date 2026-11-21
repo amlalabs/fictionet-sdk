@@ -29,7 +29,7 @@ public import FictionetEngineTcp.Groups.rules_TcpConnection_set_ttl
 public import FictionetEngineTcp.Groups.rules_TcpConnection_set_diffserv
 public import FictionetEngineTcp.Groups.rules_TcpConnection_set_reports
 public import FictionetEngineTcp.Groups.rules_TcpConnection_set_keep_alive
-public import FictionetEngineTcp.Groups.rules_TcpConnection_hold_window
+public import FictionetEngineTcp.Groups.rules_TcpConnection_receive_window
 public import FictionetEngineTcp.Groups.rules_TcpConnection_set_user_timeout
 public import FictionetEngineTcp.Groups.rules_TcpConnection_retries_below
 public import FictionetEngineTcp.Groups.rules_TcpConnection_set_nagle
@@ -39,6 +39,7 @@ public import FictionetEngineTcp.Groups.rules_TcpConnection_request
 public import FictionetEngineTcp.Groups.rules_TcpConnection_passive_open
 public import FictionetEngineTcp.Groups.rules_TcpConnection_active_open
 public import FictionetEngineTcp.Groups.receive_Window_fits
+public import FictionetEngineTcp.Groups.receive_Window_skip
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -484,6 +485,13 @@ def rules.TcpConnection.command_core
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+  | types.Command.Consumed count =>
+    let self1 ←
+      rules.TcpConnection.consume coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self count
+    ok (false, self1)
 
 /-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::command_event]:
     Source: 'engines/tcp/src/lib.rs' -/

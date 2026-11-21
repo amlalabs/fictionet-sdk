@@ -20,7 +20,7 @@ public import FictionetEngineTcp.Groups.TcpConnection_free
 public import FictionetEngineTcp.Groups.host_Tcp_release
 public import FictionetEngineTcp.Groups.host_Tcp_wake_of
 public import FictionetEngineTcp.Groups.TcpConnection_settle_loop0
-public import FictionetEngineTcp.Groups.rules_TcpConnection_zero_window_probe
+public import FictionetEngineTcp.Groups.rules_TcpConnection_acknowledgment
 public import FictionetEngineTcp.Groups.receive_Window_impl_start
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

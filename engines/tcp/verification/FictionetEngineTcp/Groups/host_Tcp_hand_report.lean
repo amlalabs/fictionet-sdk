@@ -13,7 +13,7 @@ public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.host_Tcp_release
 public import FictionetEngineTcp.Groups.TcpConnection_peer_mss
 public import FictionetEngineTcp.Groups.host_Tcp_pair_at
-public import FictionetEngineTcp.Groups.TcpConnection_ip_discard
+public import FictionetEngineTcp.Groups.TcpConnection_unpin
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

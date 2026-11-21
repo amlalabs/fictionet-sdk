@@ -53,7 +53,6 @@ theorem abort_kept (t : Tcb) : Kept t (abort t).1 := by
 
 theorem deliver_kept (t : Tcb) : Kept t (deliver t).1 := by
   unfold deliver
-  dsimp only
   split
   · split <;> exact Kept.refl t
   · exact Kept.refl t

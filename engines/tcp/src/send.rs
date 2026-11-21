@@ -5,7 +5,7 @@
 //! `Sent.data`. Here a write is copied into the send buffer, a ring that
 //! holds every octet from `base` that is sent and not acknowledged or not
 //! yet sent, until it is acknowledged; a descriptor names positions, and
-//! each segment sent copies its text into one buffer the world gives.
+//! a segment sent names its positions, read in place (`read`).
 
 use crate::control::{min64, sub0};
 use crate::types::{Payload, Services};
@@ -104,8 +104,32 @@ impl<R: AsRef<[u8]> + AsMut<[u8]>> SendBuffer<R> {
         }
     }
 
+    /// The octets at `[position, position + count)`, where they lie: the
+    /// part up to the ring's end, then the part from its start. None when
+    /// the buffer does not hold them all.
+    pub fn read(&self, position: u64, count: u64) -> (&[u8], &[u8]) {
+        if (count == 0) | (position < self.base) | (count > self.len as u64) {
+            return (&[], &[]);
+        }
+        if position - self.base > self.len as u64 - count {
+            return (&[], &[]);
+        }
+        let Some(buffer) = &self.bytes else {
+            return (&[], &[]);
+        };
+        let ring = buffer.as_ref();
+        let start = ring_index(self.head, (position - self.base) as usize, self.size);
+        let total = count as usize;
+        let room = self.size - start;
+        if total <= room {
+            return (&ring[start..start + total], &ring[0..0]);
+        }
+        (&ring[start..self.size], &ring[0..total - room])
+    }
+
     /// The octets at `[position, position + count)`, copied into one
-    /// buffer the world gives: a segment's own packet.
+    /// buffer the world gives: a segment's own packet, for a request that
+    /// leaves the queue by value or must outlive the octets' place.
     pub fn span<B: AsRef<[u8]> + AsMut<[u8]>, S: Services<B>>(
         &self,
         position: u64,
@@ -134,6 +158,20 @@ impl<R: AsRef<[u8]> + AsMut<[u8]>> SendBuffer<R> {
 impl<R: AsRef<[u8]> + AsMut<[u8]>> Default for SendBuffer<R> {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// Gives a payload of send-buffer positions its own copy of the octets, in
+/// one buffer the world gives (`SendBuffer::span`); other payloads stay.
+pub fn own<B: AsRef<[u8]> + AsMut<[u8]>, R: AsRef<[u8]> + AsMut<[u8]>, S: Services<B>>(
+    buffer: &SendBuffer<R>,
+    services: &mut S,
+    payload: &mut Payload<B>,
+) {
+    if let Payload::Sent { start, len } = payload {
+        let start = *start;
+        let len = *len;
+        *payload = buffer.span(start, len, services);
     }
 }
 
