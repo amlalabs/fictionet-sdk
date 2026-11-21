@@ -212,6 +212,9 @@ fails the package.
    flips one bit of one field), and `r` proves the statement false with `m`
    in place of `f`. The goal is `¬ statement[m/f]`; `r` usually applies the
    claim to one RFC example on which `m` is wrong.
+   A function with universe parameters (a generic `K : Type _` of the
+   Rust) is taken at the universes the statement uses it at; the statement
+   must use it at one instantiation, and `m` has its type there.
 5. **It is proved honestly.** `t`, `w` and `r` rest only on `propext`,
    `Classical.choice` and `Quot.sound` (no `sorry`, `admit`, `axiom`,
    `native_decide` or `bv_decide`), and no hand-written module they depend
