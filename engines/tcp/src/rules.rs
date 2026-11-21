@@ -1920,14 +1920,17 @@ impl<
         let right = t.snd_una + t.snd_window;
         let room = sub0(right, s.start);
         let ordinary = (s.transmissions == 1) | (sub0(s.end(), right) < (1u64 << t.send_scale));
+        // RFC 5681 section 2 (`TcpProtoSpec.CwndBoundOk`): no octet at or
+        // past SND.UNA + min(cwnd, rwnd), retransmissions included.
+        let allowed = sub0(t.snd_una + min64(t.snd_window, t.congestion.cwnd), s.start);
         let budget = if s.syn {
             s.length()
         } else if t.snd_window == 0 {
             1
         } else if ordinary {
-            self.payload_limit()
+            min64(allowed, self.payload_limit())
         } else {
-            min64(room, self.payload_limit())
+            min64(allowed, min64(room, self.payload_limit()))
         };
         let mut part = s;
         part.len = min64(budget, s.len);
