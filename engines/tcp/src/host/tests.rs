@@ -11,8 +11,8 @@ use std::rc::Rc;
 use std::vec::Vec;
 
 use crate::{
-    CallError, Dscp, IcmpMessage, Mptcp, OpenOptions, Options, Payload, Report, Segment, State,
-    TcpConnection, flags,
+    CallError, Changes, Dscp, IcmpMessage, Mptcp, OpenOptions, Options, Options4, Payload, Report,
+    Segment, State, TcpConnection, flags,
 };
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::pool::{FreeList, Id, Slot};
@@ -193,6 +193,7 @@ fn send(bytes: &[u8]) -> Call<Mem> {
 /// An endpoint with OPEN's other parameters left to the host.
 const fn endpoint(address: Option<Address>, port: u16, remote: Option<Socket>) -> Endpoint {
     Endpoint {
+        remote_broadcast: false,
         address,
         port,
         remote,
@@ -434,7 +435,7 @@ impl Sent {
     /// The segment a SEND carries.
     fn segment(&self) -> Option<&Segment<Buf>> {
         match &self.output {
-            datagrams::Request::Send(send) => Some(&send.payload),
+            datagrams::Request::Send(send) => Some(&send.payload.segment),
             _ => None,
         }
     }
@@ -454,11 +455,11 @@ impl Sent {
             datagrams::Request::Send(send) => Some(SocketPair {
                 local: Socket {
                     address: send.source,
-                    port: send.payload.source_port,
+                    port: send.payload.segment.source_port,
                 },
                 remote: Socket {
                     address: send.destination,
-                    port: send.payload.destination_port,
+                    port: send.payload.segment.destination_port,
                 },
             }),
             _ => None,
@@ -480,10 +481,11 @@ fn arriving(sent: Sent) -> Option<IpUp<Mem>> {
         datagrams::Request::Send(send) => Some(datagrams::Up::Upward(Upward::Transport {
             protocol: PROTOCOL,
             d: Incoming::<Mem> {
+                options: Options4::NONE,
                 source: send.source,
                 destination: send.destination,
                 arrival: datagrams::Arrival {
-                    segment: send.payload,
+                    segment: send.payload.segment,
                     broadcast_destination: false,
                     source_valid: true,
                     more: false,
@@ -544,6 +546,7 @@ fn from(source: Address, port: u16, to: Address, to_port: u16, s: Segment<Buf>) 
     datagrams::Up::Upward(Upward::Transport {
         protocol: PROTOCOL,
         d: Incoming::<Mem> {
+            options: Options4::NONE,
             source,
             destination: to,
             arrival: datagrams::Arrival {
@@ -1345,8 +1348,9 @@ fn status_is_answered_from_the_connection() {
 }
 
 /// RFC 9293 sections 3.9.1.1 and 3.9.1.9: OPEN's Diffserv field and TTL
-/// hold for the SYN, and a SEND that changes the Diffserv field holds for
-/// its octets; an active OPEN with no remote socket is refused.
+/// hold for the SYN, and a settings call that changes the Diffserv field
+/// holds for the octets sent after it; an active OPEN with no remote
+/// socket is refused.
 #[test]
 fn open_and_send_carry_the_connection_settings() {
     let mut a = Side::new(&[A], 44, 8);
@@ -1354,7 +1358,7 @@ fn open_and_send_carry_the_connection_settings() {
     b.listen(None, 80);
     let (receive, send_buffer) = buffers();
     let mut options = OpenOptions::kept();
-    options.ttl = Some(9);
+    options.changes.ttl = Some(9);
     options.changes.diffserv = Dscp::new(10);
     options.changes.nagle = Some(false);
     let slot = a
@@ -1362,6 +1366,7 @@ fn open_and_send_carry_the_connection_settings() {
             0,
             streams::Command::Open {
                 endpoint: Endpoint {
+                    remote_broadcast: false,
                     address: None,
                     port: 0,
                     remote: Some(SERVER),
@@ -1392,11 +1397,20 @@ fn open_and_send_carry_the_connection_settings() {
         b.deliver(0, std::vec![s]);
     }
     exchange(&mut a, &mut b, 0);
-    let mut params = SendParams::flags(false, true);
-    params.changes.diffserv = Dscp::new(20);
+    let mark = Changes {
+        diffserv: Dscp::new(20),
+        ..Changes::kept()
+    };
+    a.command(
+        1,
+        streams::Command::Set {
+            slot,
+            settings: mark,
+        },
+    );
     let write = streams::Call::Send {
         data: octets(b"marked"),
-        params,
+        params: SendParams::flags(false, true),
     };
     assert_eq!(a.call(1, slot, write), Ok(()));
     let out = a.sent();
@@ -1405,7 +1419,7 @@ fn open_and_send_carry_the_connection_settings() {
         let Some(more) = s.send() else {
             panic!("a segment");
         };
-        assert!(more.payload.payload.len() == 6);
+        assert!(more.payload.segment.payload.len() == 6);
         assert_eq!((more.hop_limit, more.tos >> 2), (Some(9), 20));
     }
     // An active OPEN names a remote socket.
@@ -1494,6 +1508,7 @@ fn mptcp_options_go_down_with_open_and_send_and_up_with_their_segment() {
             0,
             streams::Command::Listen {
                 endpoint: Endpoint {
+                    remote_broadcast: false,
                     address: None,
                     port: 80,
                     remote: None,
@@ -1513,6 +1528,7 @@ fn mptcp_options_go_down_with_open_and_send_and_up_with_their_segment() {
             0,
             streams::Command::Open {
                 endpoint: Endpoint {
+                    remote_broadcast: false,
                     address: None,
                     port: 0,
                     remote: Some(SERVER),

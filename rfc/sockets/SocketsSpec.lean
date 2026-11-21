@@ -99,6 +99,7 @@ structure Types where
   Slot : Type
   Info : Type
   Params : Type
+  Settings : Type
   Report : Type
   Error : Type
   UdpCall : Type
@@ -217,7 +218,7 @@ inductive Event where
 application calls of `rfc/udp` (bind, a send or query, close), which UDP
 answers in order. -/
 inductive Down where
-  | tcp (command : Many.Command T.Slot T.Endpoint T.Buffer T.Params)
+  | tcp (command : Many.Command T.Slot T.Endpoint T.Buffer T.Params T.Settings)
   | udp (call : T.UdpCall)
 
 /-- What TCP and UDP give the socket layer: TCP's many-streams events

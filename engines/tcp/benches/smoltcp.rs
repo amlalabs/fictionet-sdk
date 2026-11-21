@@ -73,6 +73,7 @@ fn received<M: Memory<Packet = Buf>>(
     IpUp::<M>::Upward(Upward::Transport {
         protocol: PROTOCOL,
         d: Incoming::<M> {
+            options: fictionet_engine_tcp::Options4::NONE,
             source: v4(from.address),
             destination: v4(to.address),
             arrival: Arrival::<M> {
@@ -695,7 +696,7 @@ impl OurEnd {
         }
         while let Some(Down(output)) = Source::<Down<IpRequest<ConnMem>>>::next(&mut *self.engine) {
             if let datagrams::Request::Send(send) = output {
-                wire.push_back(frame(send.payload, self.me, self.peer));
+                wire.push_back(frame(send.payload.segment, self.me, self.peer));
             }
         }
         while let Some(Up(event)) = Source::<Up<Event<ConnMem>>>::next(&mut *self.engine) {
@@ -897,6 +898,7 @@ impl Pair for Ours {
         };
         let passive = Command::<ConnMem>::Listen {
             endpoint: Endpoint {
+                remote_broadcast: false,
                 address: None,
                 port: SERVER.port,
                 remote: None,
@@ -909,6 +911,7 @@ impl Pair for Ours {
         p.server.command(0, passive, &mut p.server_sent);
         let active = Command::<ConnMem>::Open {
             endpoint: Endpoint {
+                remote_broadcast: false,
                 address: Some(v4(CLIENT.address)),
                 port: CLIENT.port,
                 remote: Some(Socket {
@@ -1355,6 +1358,7 @@ fn host_open(h: &mut Host, c: host::Command<HostMem>) -> Id {
 /// What an OPEN names, the host choosing the rest.
 const fn endpoint(port: u16, remote: Option<Socket>) -> Endpoint {
     Endpoint {
+        remote_broadcast: false,
         address: None,
         port,
         remote,
@@ -1378,9 +1382,9 @@ impl Source<IpUp<HostMem>> for Decoding<'_> {
 fn host_drain(h: &mut Host, wire: &mut VecDeque<Packet>) {
     while let Some(sent) = Source::<IpRequest<HostMem>>::next(h) {
         if let datagrams::Request::Send(send) = sent {
-            let from = end_of(send.source, send.payload.source_port);
-            let to = end_of(send.destination, send.payload.destination_port);
-            wire.push_back(frame(send.payload, from, to));
+            let from = end_of(send.source, send.payload.segment.source_port);
+            let to = end_of(send.destination, send.payload.segment.destination_port);
+            wire.push_back(frame(send.payload.segment, from, to));
         }
     }
 }

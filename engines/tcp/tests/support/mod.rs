@@ -37,6 +37,7 @@ pub fn received(arrival: Arrival<Mem>) -> IpUp<Mem> {
     IpUp::<Mem>::Upward(Upward::Transport {
         protocol: PROTOCOL,
         d: Incoming::<Mem> {
+            options: fictionet_engine_tcp::Options4::NONE,
             source: PEER,
             destination: LOCAL,
             arrival,
@@ -124,15 +125,12 @@ pub fn send(data: Octets<Buf>, urgent: bool, push: bool) -> Command<Mem> {
     })
 }
 
-/// A SEND of no octets that changes the settings `changes`.
+/// The connection's settings call, with the settings `changes`.
 pub fn set(changes: Changes) -> Command<Mem> {
-    call(streams::Call::Send {
-        data: octets(&[]),
-        params: SendParams {
-            changes,
-            ..SendParams::flags(false, false)
-        },
-    })
+    streams::Command::Set {
+        slot: (),
+        settings: changes,
+    }
 }
 
 /// RECEIVE: the application took `count` octets.
@@ -359,6 +357,7 @@ impl Host {
     pub fn active_open_with(&self, options: OpenOptions) -> Command<Mem> {
         Command::<Mem>::Open {
             endpoint: Endpoint {
+                remote_broadcast: false,
                 address: Some(LOCAL),
                 port: LOCAL_PORT,
                 remote: Some(Socket {
@@ -382,6 +381,7 @@ impl Host {
     pub fn passive_open_with(&self, options: OpenOptions) -> Command<Mem> {
         Command::<Mem>::Listen {
             endpoint: Endpoint {
+                remote_broadcast: false,
                 address: None,
                 port: LOCAL_PORT,
                 remote: None,
@@ -480,7 +480,7 @@ impl Host {
                     dont_fragment: send.dont_fragment,
                     source: send.source,
                     destination: send.destination,
-                    segment: send.payload,
+                    segment: send.payload.segment,
                 }),
                 other => self.other.push(other),
             }

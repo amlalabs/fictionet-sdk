@@ -30,7 +30,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_streams::Event<fictionet_core::pool::Id, Clause0_Peer, Clause0_Buffer, Clause0_Info, Clause0_Report, Clause0_Error>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::step]: loop 0:
+/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_streams::Event<fictionet_core::pool::Id, Clause0_Peer, Clause0_Buffer, Clause0_Info, Clause0_Report, Clause0_Error>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::step]: loop 0:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
@@ -38,23 +38,24 @@ def
   Sockets.Insts.Fictionet_coreSMUpEventIdClause0_PeerClause0_BufferClause0_InfoClause0_ReportClause0_Error.step_loop
   {M : Type _} {S : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
   {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
-  {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error : Type _}
-  {Clause0_Datagram : Type _} {Clause0_Message : Type _} {Clause0_Records :
-  Type _} {Clause0_Held : Type _} {Clause0_Links : Type _} (MemoryInst : Memory
-  M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params
-  Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
-  Clause0_Records Clause0_Held Clause0_Links)
+  {Clause0_Settings : Type _} {Clause0_Info : Type _} {Clause0_Report : Type _}
+  {Clause0_Error : Type _} {Clause0_Datagram : Type _} {Clause0_Message :
+  Type _} {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links :
+  Type _} (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Octets Clause0_Params Clause0_Settings Clause0_Info Clause0_Report
+  Clause0_Error Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
+  Clause0_Links)
   (fictionet_coreSourceSUpEventIdClause0_PeerClause0_BufferClause0_InfoClause0_ReportClause0_ErrorInst
   : fictionet_core.Source S (fictionet_core.stack.Up
   (fictionet_interface_streams.Event fictionet_core.pool.Id Clause0_Peer
   Clause0_Buffer Clause0_Info Clause0_Report Clause0_Error)))
   (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
-  Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
-  Clause0_Message Clause0_Records Clause0_Held Clause0_Links) (inputs : S)
-  (did : Bool) :
+  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (inputs : S) (did : Bool) :
   Result ((Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer
-    Clause0_Octets Clause0_Params Clause0_Info Clause0_Report Clause0_Error
-    Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
+    Clause0_Octets Clause0_Params Clause0_Settings Clause0_Info Clause0_Report
+    Clause0_Error Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
     Clause0_Links) × S × Bool)
   := do
   let b ← Sockets.output_room MemoryInst self
@@ -111,30 +112,31 @@ def
   else ok (self, inputs, did)
 partial_fixpoint
 
-/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_streams::Event<fictionet_core::pool::Id, Clause0_Peer, Clause0_Buffer, Clause0_Info, Clause0_Report, Clause0_Error>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::step]:
+/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_streams::Event<fictionet_core::pool::Id, Clause0_Peer, Clause0_Buffer, Clause0_Info, Clause0_Report, Clause0_Error>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::step]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 def
   Sockets.Insts.Fictionet_coreSMUpEventIdClause0_PeerClause0_BufferClause0_InfoClause0_ReportClause0_Error.step
   {M : Type _} {S : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
   {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
-  {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error : Type _}
-  {Clause0_Datagram : Type _} {Clause0_Message : Type _} {Clause0_Records :
-  Type _} {Clause0_Held : Type _} {Clause0_Links : Type _} (MemoryInst : Memory
-  M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params
-  Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
-  Clause0_Records Clause0_Held Clause0_Links)
+  {Clause0_Settings : Type _} {Clause0_Info : Type _} {Clause0_Report : Type _}
+  {Clause0_Error : Type _} {Clause0_Datagram : Type _} {Clause0_Message :
+  Type _} {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links :
+  Type _} (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Octets Clause0_Params Clause0_Settings Clause0_Info Clause0_Report
+  Clause0_Error Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
+  Clause0_Links)
   (fictionet_coreSourceSUpEventIdClause0_PeerClause0_BufferClause0_InfoClause0_ReportClause0_ErrorInst
   : fictionet_core.Source S (fictionet_core.stack.Up
   (fictionet_interface_streams.Event fictionet_core.pool.Id Clause0_Peer
   Clause0_Buffer Clause0_Info Clause0_Report Clause0_Error)))
   (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
-  Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
-  Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   (now : fictionet_core.Time) (inputs : S) :
   Result ((Option fictionet_core.Time) × (Sockets M Clause0_Endpoint
-    Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params Clause0_Info
-    Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
+    Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params Clause0_Settings
+    Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
     Clause0_Records Clause0_Held Clause0_Links) × S)
   := do
   let (did, self1) ← Sockets.work MemoryInst self

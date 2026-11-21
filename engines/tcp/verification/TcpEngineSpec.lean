@@ -3352,7 +3352,7 @@ def Host.open (h : Host) («name» : Nat) (binding : Binding) (active : Bool)
 /-- RFC 9293 sections 3.1 and 3.10.7: IP supplies addresses; the endpoint
     obtains ports from the decoded header, rather than trusting a free
     boolean claiming that the socket pair matches. -/
-abbrev Incoming := StackBoundary.Incoming Address Arrival
+abbrev Incoming := StackBoundary.Incoming Address Arrival (List UInt8)
 
 namespace Incoming
 export StackBoundary.Incoming (mk)

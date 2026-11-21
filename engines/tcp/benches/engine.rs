@@ -53,6 +53,7 @@ fn received(source: Address, destination: Address, arrival: Arrival<Mem>) -> IpU
     IpUp::<Mem>::Upward(Upward::Transport {
         protocol: PROTOCOL,
         d: Incoming::<Mem> {
+            options: fictionet_engine_tcp::Options4::NONE,
             source,
             destination,
             arrival,
@@ -289,6 +290,7 @@ impl Pair {
         };
         pair.command_b(Command::<Mem>::Listen {
             endpoint: Endpoint {
+                remote_broadcast: false,
                 address: None,
                 port: B.port,
                 remote: None,
@@ -300,6 +302,7 @@ impl Pair {
         });
         pair.command_a(Command::<Mem>::Open {
             endpoint: Endpoint {
+                remote_broadcast: false,
                 address: Some(A.address),
                 port: A.port,
                 remote: Some(B),
@@ -354,7 +357,7 @@ impl Pair {
                 to.0.push_back(Up(received(
                     send.source,
                     send.destination,
-                    arrival(send.payload),
+                    arrival(send.payload.segment),
                 )));
                 moved += 1;
             }

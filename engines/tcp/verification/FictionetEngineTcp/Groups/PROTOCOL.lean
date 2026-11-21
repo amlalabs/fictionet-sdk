@@ -5,12 +5,13 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.Incoming
+public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetInterfaceDatagrams.Groups.TransportError
 public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetProtoTcp.Groups.segment_DecodeError
 public import FictionetProtoTcp.Groups.segment_zeros_loop
-public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.codec_network_of
@@ -49,11 +50,12 @@ def codec.arrived
   Clause0_Deferred)
   (incoming : fictionet_interface_datagrams.Incoming
   fictionet_core.addresses.Address (fictionet_interface_datagrams.Arrival
-  Clause0_Packet types.Route)) :
+  Clause0_Packet types.Route) fictionet_interface_datagrams.Options4) :
   Result (Option (fictionet_interface_datagrams.Upward
     (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
     (fictionet_interface_datagrams.Arrival (types.Segment Clause0_Packet)
-    types.Route)) (fictionet_interface_datagrams.TransportError Clause0_Packet
+    types.Route) fictionet_interface_datagrams.Options4)
+    (fictionet_interface_datagrams.TransportError Clause0_Packet
     fictionet_interface_datagrams.IcmpMessage)))
   := do
   let o ← codec.network_of incoming.source incoming.destination
@@ -83,7 +85,8 @@ def codec.arrived
               more := incoming.arrival.more,
               ce := incoming.arrival.ce,
               return_route := incoming.arrival.return_route
-            }
+            },
+          options := incoming.options
         }))
     | core.result.Result.Err de =>
       match de with
@@ -108,13 +111,15 @@ def codec.decoded
   Clause0_Deferred)
   (item : fictionet_interface_datagrams.Up
   (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-  (fictionet_interface_datagrams.Arrival Clause0_Packet types.Route))
+  (fictionet_interface_datagrams.Arrival Clause0_Packet types.Route)
+  fictionet_interface_datagrams.Options4)
   (fictionet_interface_datagrams.TransportError Clause0_Packet
   fictionet_interface_datagrams.IcmpMessage)) :
   Result (Option (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
     (fictionet_interface_datagrams.Arrival (types.Segment Clause0_Packet)
-    types.Route)) (fictionet_interface_datagrams.TransportError Clause0_Packet
+    types.Route) fictionet_interface_datagrams.Options4)
+    (fictionet_interface_datagrams.TransportError Clause0_Packet
     fictionet_interface_datagrams.IcmpMessage)))
   := do
   match item with

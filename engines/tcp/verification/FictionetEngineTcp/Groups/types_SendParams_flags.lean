@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_Mptcp_empty
-public import FictionetEngineTcp.Groups.types_KeepAlive
-public import FictionetEngineTcp.Groups.types_Changes_kept
+public import FictionetEngineTcp.Groups.types_SendParams
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,8 +25,7 @@ namespace fictionet_engine_tcp
     Visibility: public -/
 def types.SendParams.flags
   (urgent : Bool) (push : Bool) : Result types.SendParams := do
-  let c ← types.Changes.kept
   let m ← types.Mptcp.empty
-  ok { urgent, push, changes := c, mptcp := m }
+  ok { urgent, push, timeout_ms := none, mptcp := m }
 
 end fictionet_engine_tcp

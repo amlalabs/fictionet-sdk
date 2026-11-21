@@ -22,26 +22,28 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::say]:
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::say]:
     Source: 'engines/sockets/src/lib.rs' -/
 def Sockets.say
   {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
   {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
-  {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error : Type _}
-  {Clause0_Datagram : Type _} {Clause0_Message : Type _} {Clause0_Records :
-  Type _} {Clause0_Held : Type _} {Clause0_Links : Type _} (MemoryInst : Memory
-  M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params
-  Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
-  Clause0_Records Clause0_Held Clause0_Links)
+  {Clause0_Settings : Type _} {Clause0_Info : Type _} {Clause0_Report : Type _}
+  {Clause0_Error : Type _} {Clause0_Datagram : Type _} {Clause0_Message :
+  Type _} {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links :
+  Type _} (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Octets Clause0_Params Clause0_Settings Clause0_Info Clause0_Report
+  Clause0_Error Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
+  Clause0_Links)
   (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
-  Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
-  Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   (event : fictionet_interface_sockets.Event Clause0_Endpoint Clause0_Peer
   Clause0_Buffer Clause0_Octets Clause0_Datagram Clause0_Message Clause0_Info
   Clause0_Params Clause0_Report Clause0_Error) :
   Result (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
-    Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
-    Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+    Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+    Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
+    Clause0_Links)
   := do
   let (_, q) ← fictionet_core.queue.Queue.push self.up event
   ok { self with up := q }

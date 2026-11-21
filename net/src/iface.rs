@@ -32,7 +32,7 @@ use fictionet_engine_ip::{
 };
 use fictionet_engine_tcp::rules::reset_reply;
 use fictionet_interface_datagrams::{
-    IpSend, Options4, PortUnreachable, Up as FromIp, Upward as Transport,
+    IpSend, Options4, Passed, PortUnreachable, Up as FromIp, Upward as Transport,
 };
 use fictionet_interface_packets::{FromIp as ToLink, IpInput, LinkCast, ToIp};
 
@@ -244,6 +244,24 @@ impl Context {
             .find(|c| c.contains_addr(destination))
             .or_else(|| self.addrs.iter().find(same))
             .map(IpCidr::address)
+    }
+
+    /// Whether `address` is the directed broadcast address of one of the
+    /// interface's IPv4 networks (RFC 1122 3.2.1.3: { <Network-number>, -1
+    /// }), which no connection may name as its remote (RFC 9293 3.9.1.1,
+    /// MUST-46).
+    pub(crate) fn directed_broadcast(&self, address: &IpAddress) -> bool {
+        let IpAddress::Ipv4(a) = address else {
+            return false;
+        };
+        self.addrs.iter().any(|c| match c.address() {
+            IpAddress::Ipv4(own) if c.prefix_len() < 31 => {
+                let host = u32::MAX >> c.prefix_len();
+                let net = !host;
+                (a.to_bits() & net) == (own.to_bits() & net) && (a.to_bits() & host) == host
+            }
+            _ => false,
+        })
     }
 
     pub(crate) fn isn_offset(&self, local: IpEndpoint, remote: IpEndpoint) -> u32 {
@@ -627,7 +645,14 @@ impl Interface {
                     let verdict = match protocol {
                         6 => {
                             let ce = d.received.datagram.tos & 3 == 3;
-                            self.tcp_input(now, sockets, (source, destination), &payload, ce);
+                            // RFC 1122 3.4: the options IP received, passed
+                            // up with the segment.
+                            let options = match d.received.datagram.options {
+                                Passed::Ipv4(options) => options,
+                                Passed::Ipv6(_) => Options4::NONE,
+                            };
+                            let ip = (ce, options);
+                            self.tcp_input(now, sockets, (source, destination), &payload, ip);
                             Verdict::Release
                         }
                         17 => udp_input(now, sockets, &d, payload),
@@ -664,7 +689,7 @@ impl Interface {
         sockets: &mut SocketSet<'_>,
         (source, destination): (IpAddress, IpAddress),
         payload: &Buf,
-        ce: bool,
+        ip: (bool, Options4),
     ) {
         let (IpAddress::Ipv4(s), IpAddress::Ipv4(d)) = (source, destination) else {
             return;
@@ -691,7 +716,7 @@ impl Interface {
         if let Some(at) = found
             && let Some(Socket::Tcp(socket)) = sockets.item_mut(at)
         {
-            socket.input(now, local, remote, segment, ce, &self.inner.key);
+            socket.input(now, local, remote, segment, ip, &self.inner.key);
             while self.room() && socket.holds_output() {
                 let Some(out) = socket.dispatch() else {
                     break;

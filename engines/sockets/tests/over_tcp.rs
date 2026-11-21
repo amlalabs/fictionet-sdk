@@ -21,8 +21,8 @@ use fictionet_engine_sockets::{
 };
 use fictionet_engine_tcp::host::{Arenas, Bucket, Fact, HostConfig, Ip, Row, Tcp};
 use fictionet_engine_tcp::{
-    CallError, Endpoint, Event as TcpConnectionEvent, IpRequest, IpUp, OpenOptions, PROTOCOL,
-    Parts, Report, SendParams, Socket, SocketPair, State, Status, TcpConnection, Upward,
+    CallError, Changes, Endpoint, Event as TcpConnectionEvent, IpRequest, IpUp, OpenOptions,
+    PROTOCOL, Parts, Report, SendParams, Socket, SocketPair, State, Status, TcpConnection, Upward,
 };
 use fictionet_interface_datagrams as datagrams;
 
@@ -132,6 +132,7 @@ impl LayerMemory for LayerMem {
     type Buffer = Bytes;
     type Octets = Buf;
     type Params = SendParams;
+    type Settings = Changes;
     type Info = Status;
     type Report = Fact;
     type Error = CallError;
@@ -260,10 +261,11 @@ impl Host {
             out.push(datagrams::Up::Upward(Upward::Transport {
                 protocol: PROTOCOL,
                 d: datagrams::Incoming {
+                    options: fictionet_engine_tcp::Options4::NONE,
                     source: send.source,
                     destination: send.destination,
                     arrival: datagrams::Arrival {
-                        segment: send.payload,
+                        segment: send.payload.segment,
                         broadcast_destination: false,
                         source_valid: true,
                         more: false,
@@ -326,6 +328,7 @@ fn buffers() -> (Bytes, Bytes) {
 
 const fn endpoint(port: u16, remote: Option<Socket>) -> Endpoint {
     Endpoint {
+        remote_broadcast: false,
         address: None,
         port,
         remote,

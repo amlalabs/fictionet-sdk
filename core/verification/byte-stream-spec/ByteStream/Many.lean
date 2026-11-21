@@ -96,12 +96,24 @@ inductive Notice (Report Error : Type) where
   buffers; for TCP the passive OPEN, a record in the LISTEN state. Answered
   as `open` is.
 * `stream`: a call on the stream on the slot (`Call`).
-* `status`: STATUS on the slot (RFC 9293 §3.9.1.5). -/
-inductive Command (Slot Endpoint Buffer Params : Type) where
+* `status`: STATUS on the slot (RFC 9293 §3.9.1.5).
+* `set`: the settings of the stream on the slot, in the provider's terms.
+  For TCP, the per-connection settings RFC 9293 requires a way to set:
+  "there MUST be a way for an application to disable the Nagle algorithm
+  on an individual connection (MUST-17)" (§3.7.4), "An application MUST
+  (MUST-21) be able to set the value for R2 for a particular connection"
+  (§3.8.3), keep-alives "on or off for each TCP connection (MUST-24)" and
+  their interval, which "MUST be configurable (MUST-27)" (§3.8.4), "The
+  application layer MUST be able to specify the Differentiated Services
+  field for segments that are sent on a connection (MUST-48)" (§3.9.1.9),
+  "The TTL value used to send TCP segments MUST be configurable (MUST-49)"
+  (§3.9.2), and disabling ERROR_REPORT calls (SHLD-20, §3.9.1.8). -/
+inductive Command (Slot Endpoint Buffer Params Settings : Type) where
   | «open» (endpoint : Endpoint) (receive send : Buffer)
   | listen (endpoint : Endpoint) (receive send : Buffer)
   | stream (slot : Slot) (call : Call Params)
   | status (slot : Slot)
+  | set (slot : Slot) (settings : Settings)
 
 /-- An event from the provider.
 * `named`: the answer to an `open` or `listen`: the slot the provider made

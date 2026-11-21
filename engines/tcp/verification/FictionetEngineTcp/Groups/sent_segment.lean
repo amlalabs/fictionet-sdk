@@ -6,14 +6,14 @@ public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetInterfaceDatagrams.Groups.Incoming
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.Options4
-public import FictionetInterfaceDatagrams.Groups.Options4_NONE
 public import FictionetInterfaceDatagrams.Groups.Request
-public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.send_Text
 public import FictionetEngineTcp.Groups.rules_Header
 public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.types_Mptcp_empty
 public import FictionetEngineTcp.Groups.PROTOCOL
 public import FictionetEngineTcp.Groups.send_SendBuffer
@@ -45,7 +45,7 @@ def sent_segment
   Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
   Clause0_Deferred) (buffer : send.SendBuffer Clause0_Buffer)
   (owing : send.Owing Clause0_Packet) :
-  Result (fictionet_interface_datagrams.IpSend (types.Segment Clause0_Packet)
+  Result (fictionet_interface_datagrams.IpSend (types.Outgoing Clause0_Packet)
     fictionet_interface_datagrams.Options4)
   := do
   let payload ←
@@ -69,19 +69,24 @@ def sent_segment
       tos := owing.tos,
       hop_limit := (some owing.ttl),
       dont_fragment := true,
-      options := fictionet_interface_datagrams.Options4.NONE,
+      options := owing.options,
       payload :=
         {
-          source_port := owing.source_port,
-          destination_port := owing.destination_port,
-          seq := owing.header.seq,
-          ack := owing.header.ack,
-          flags := owing.header.flags,
-          window := owing.header.window,
-          urgent := owing.header.urgent,
-          options := owing.header.options,
-          mptcp := m,
-          payload
+          segment :=
+            {
+              source_port := owing.source_port,
+              destination_port := owing.destination_port,
+              seq := owing.header.seq,
+              ack := owing.header.ack,
+              flags := owing.header.flags,
+              window := owing.header.window,
+              urgent := owing.header.urgent,
+              options := owing.header.options,
+              mptcp := m,
+              payload
+            },
+          rcv_buff := owing.rcv_buff,
+          rcv_user := owing.rcv_user
         },
       receiver_limit := (some owing.receiver_limit),
       initializing := false
@@ -100,7 +105,8 @@ def built
   Result (fictionet_interface_datagrams.Request
     (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
     (fictionet_interface_datagrams.Arrival (types.Segment Clause0_Packet)
-    types.Route)) (types.Segment Clause0_Packet))
+    types.Route) fictionet_interface_datagrams.Options4) (types.Outgoing
+    Clause0_Packet))
   := do
   match owed with
   | send.Owed.Segment owing =>
