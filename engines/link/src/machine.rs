@@ -1,21 +1,28 @@
 //! The link as a machine: what it holds, how it is built, its timers, and
 //! its four sides.
+//!
+//! What the link owes goes in two rings of the caller's memory: the frames
+//! for the wire and the items for IP, each the shared record itself. A
+//! frame's packet is in the pool from the moment the frame is owed (a
+//! datagram IP gave, or a message the link wrote into the slot it took), so
+//! `holds` says exactly what `next` gives. Nothing owed moves through the
+//! rows.
 
-use fictionet_core::pool::{Id, Packet, Packets, Slot};
+use fictionet_core::pool::{Id, Packets};
 use fictionet_core::{Down, Holds, Room, SM, Source, Stream, Time, Up, Wake};
 use fictionet_interface_frames::{Frame, Payload};
 use fictionet_proto_link::ndp;
 
-use crate::rows::{Body, Queue, Row};
+use crate::memory::{Memory, Pools, Ring, pop, push};
+use crate::rows::Body;
 use crate::setup::{Config, Mac};
-use crate::table::{Table, Timer};
+use crate::table::Table;
 use crate::{FromIp, ToIp};
 
-/// Rows a received frame may need beyond the reserve: a table entry and a
-/// frame in answer.
+/// Rows a received frame may need: a table entry and one more.
 const FRAME_ROWS: usize = 2;
-/// Rows a request from IP may need beyond the reserve: a table entry, the
-/// packet waiting in it, and a solicitation; or an address and its report.
+/// Rows a request from IP may need: a table entry, the packet waiting in
+/// it, and an address.
 const REQUEST_ROWS: usize = 4;
 
 /// Whether IPv6 runs on the interface (RFC 4862 5.4.5: "IP operation on
@@ -34,28 +41,23 @@ pub enum Heard {
     Advertisement,
 }
 
-/// The Ethernet link of one host interface.
-///
-/// - `P`: a packet, a handle into the network's packet pool.
-/// - `K`: the packet pool, as the link takes the packets it makes from it.
-/// - `R`: the rows: the slots of the caller's memory, `[Row::slot(); n]`
-///   or a slice of them. Neighbors, ARP entries, the station's addresses,
-///   routers, prefixes, waiting packets and the items waiting to go up or
-///   down each take one.
-/// - `X`: the index's buckets, `[None; m]`, a power of two of them and at
-///   least one per row.
-/// - `T`: the timer heap, `[None; t]`, at least two per row.
-pub struct Link<P, K, R, X, T> {
+/// The Ethernet link of one host interface, on the memory `M` names
+/// ([`Memory`]).
+pub struct Link<M: Memory> {
     pub(crate) config: Config,
     pub(crate) now: u64,
-    pub(crate) table: Table<P, R, X, T>,
-    pub(crate) packets: K,
+    pub(crate) table: Table<M::Packet, M::Rows, M::Buckets, M::Timers>,
+    pub(crate) packets: M::Packets,
     pub(crate) random: Stream,
     /// The station's first IPv4 address, the sender of its polls.
     pub(crate) ipv4: Option<u32>,
     pub(crate) ipv6: Ipv6,
-    pub(crate) down: Queue,
-    pub(crate) up: Queue,
+    /// The frames owed to the wire and the items owed to IP: the shared
+    /// records, each made when it became owed, in their rings.
+    pub(crate) down_places: M::Down,
+    pub(crate) down: Ring,
+    pub(crate) up_places: M::Up,
+    pub(crate) up: Ring,
     /// The interface's IPv6 addresses, newest first, and their count.
     pub(crate) addresses: Option<Id>,
     pub(crate) address_count: u16,
@@ -96,21 +98,17 @@ pub enum Kind {
     Other,
 }
 
-impl<P, K, R, X, T> Link<P, K, R, X, T>
-where
-    P: Packet,
-    K: Packets<Packet = P>,
-    R: AsRef<[Slot<Row<P>>]> + AsMut<[Slot<Row<P>>]>,
-    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
-    T: AsRef<[Option<Timer>]> + AsMut<[Option<Timer>]>,
-{
-    /// A link on the caller's memory, with its packets from `packets`, at
-    /// moment zero, starting its link-local address (RFC 4862 5.3) and its
-    /// Router Solicitations (RFC 4861 6.3.7). `None` when the configuration
-    /// is not [valid](Config::valid) or the memory is not as [`Link`]
-    /// describes.
-    pub fn new(config: Config, slots: R, buckets: X, timers: T, packets: K) -> Option<Self> {
+impl<M: Memory> Link<M> {
+    /// A link on the caller's memory, at moment zero, starting its
+    /// link-local address (RFC 4862 5.3) and its Router Solicitations (RFC
+    /// 4861 6.3.7). `None` when the configuration is not
+    /// [valid](Config::valid) or the memory is not as [`Memory`] says.
+    pub fn new(config: Config, pools: Pools<M>) -> Option<Self> {
         if !config.valid() {
+            return None;
+        }
+        let down_size = pools.down.as_ref().len();
+        if down_size <= usize::from(config.queue_packets_max) || pools.up.as_ref().len() < 4 {
             return None;
         }
         let mut random = Stream::new(config.seed);
@@ -120,19 +118,21 @@ where
             random.random_u64(),
             random.random_u64(),
         ];
-        let Some(store) = Table::new(slots, buckets, timers, keys) else {
+        let Some(store) = Table::new(pools.rows, pools.buckets, pools.timers, keys) else {
             return None;
         };
         let mut link = Self {
             config,
             now: 0,
             table: store,
-            packets,
+            packets: pools.packets,
             random,
             ipv4: None,
             ipv6: Ipv6::Enabled,
-            down: Queue::EMPTY,
-            up: Queue::EMPTY,
+            down_places: pools.down,
+            down: Ring::EMPTY,
+            up_places: pools.up,
+            up: Ring::EMPTY,
             addresses: None,
             address_count: 0,
             formed: 0,
@@ -225,121 +225,78 @@ where
         low + self.draw(high - low)
     }
 
-    /// Rows kept for reports to IP: two for each address, and two more.
+    /// Places of the up ring kept for address reports and link
+    /// parameters: two for each address, and two more.
     pub(crate) const fn reserve(&self) -> usize {
         2 * self.address_count as usize + 2
     }
 
-    /// Whether the link has room for a received frame.
+    fn down_free(&self) -> usize {
+        self.down_size() - self.down.len
+    }
+
+    fn down_size(&self) -> usize {
+        self.down_places.as_ref().len()
+    }
+
+    fn up_free(&self) -> usize {
+        self.up_places.as_ref().len() - self.up.len
+    }
+
+    /// Whether the link has room for a received frame: rows for a table
+    /// entry, places for its answer and the packets it may release, and a
+    /// place for IP beyond the reports' reserve.
     #[must_use]
-    pub const fn frame_room(&self) -> bool {
-        self.table.free() > self.reserve() + FRAME_ROWS
+    pub fn frame_room(&self) -> bool {
+        self.table.free() > FRAME_ROWS
+            && self.down_free() > usize::from(self.config.queue_packets_max)
+            && self.up_free() > self.reserve()
     }
 
     /// Whether the link has room for a request from IP.
     #[must_use]
-    pub const fn request_room(&self) -> bool {
-        self.table.free() > self.reserve() + REQUEST_ROWS
+    pub fn request_room(&self) -> bool {
+        self.table.free() > REQUEST_ROWS
+            && self.down_free() > usize::from(self.config.queue_packets_max)
+            && self.up_free() > self.reserve() + 2
     }
 
-    /// A frame from the station to `dst` carrying `data` of `ether_type`.
-    pub(crate) const fn frame(&self, dst: Mac, ether_type: u16, data: P) -> Frame<P> {
-        Frame {
-            dst,
-            src: self.config.mac,
-            tag: None,
-            payload: Payload::Typed { ether_type, data },
-        }
-    }
-
-    /// A packet of `len` octets from the pool, when there is a row to send
-    /// it in.
-    pub(crate) fn packet(&mut self, len: usize) -> Option<P> {
-        if self.table.free() <= self.reserve() {
+    /// A packet of `len` octets from the pool for a frame the link makes,
+    /// when there is a place to owe the frame in.
+    pub(crate) fn packet(&mut self, len: usize) -> Option<M::Packet> {
+        if self.down_free() == 0 {
             return None;
         }
         self.packets.take(len)
     }
 
-    fn push(&mut self, queue: Queue, body: Body<P>) -> Queue {
-        let Some(id) = self.table.add(body) else {
-            return queue;
+    /// Owes the wire a frame from the station to `dst` carrying `data` of
+    /// `ether_type`. With no place for it, the frame is dropped, as a full
+    /// interface queue drops it.
+    pub(crate) fn send(&mut self, dst: Mac, ether_type: u16, data: M::Packet) {
+        let frame = Frame {
+            dst,
+            src: self.config.mac,
+            tag: None,
+            payload: Payload::Typed { ether_type, data },
         };
-        self.append(queue, id)
+        let _ = push(self.down_places.as_mut(), &mut self.down, frame);
     }
 
-    /// Puts row `id` at the tail of `queue`.
-    pub(crate) fn append(&mut self, mut queue: Queue, id: Id) -> Queue {
-        if let Some(row) = self.table.get_mut(id) {
-            row.chain = None;
-        }
-        match queue.tail {
-            Some(tail) => {
-                if let Some(row) = self.table.get_mut(tail) {
-                    row.chain = Some(id);
-                }
-            }
-            None => queue.head = Some(id),
-        }
-        queue.tail = Some(id);
-        queue.len += 1;
-        queue
-    }
-
-    /// Takes the head row of `queue` out of it.
-    pub(crate) fn shift(&self, mut queue: Queue) -> (Queue, Option<Id>) {
-        let Some(head) = queue.head else {
-            return (queue, None);
-        };
-        queue.head = match self.table.get(head) {
-            Some(row) => row.chain,
-            None => None,
-        };
-        if queue.head.is_none() {
-            queue.tail = None;
-        }
-        queue.len -= 1;
-        (queue, Some(head))
-    }
-
-    /// Sends a frame, when there is a row for it.
-    pub(crate) fn send(&mut self, frame: Frame<P>) {
-        if self.table.free() > self.reserve() {
-            self.down = self.push(self.down, Body::Down(Down(frame)));
-        }
-    }
-
-    /// Hands IP an item. A report may use the reserve.
-    pub(crate) fn give_up(&mut self, item: ToIp<P>) {
+    /// Owes IP an item. An address report or new link parameters may use
+    /// the reserve; a packet may not.
+    pub(crate) fn give_up(&mut self, item: ToIp<M::Packet>) {
         let reserved = match &item {
             ToIp::Address(_) | ToIp::Parameters(_) => 0,
             ToIp::Packet(_) | ToIp::Unreachable(_) => self.reserve(),
         };
-        if self.table.free() > reserved {
-            self.up = self.push(self.up, Body::Up(Up(item)));
+        if self.up_free() > reserved {
+            let _ = push(self.up_places.as_mut(), &mut self.up, item);
         }
-    }
-
-    /// Turns the row `id` into `body` and puts it at the tail of the
-    /// queue going down.
-    pub(crate) fn send_row(&mut self, id: Id, body: Body<P>) {
-        if let Some(row) = self.table.get_mut(id) {
-            row.body = body;
-        }
-        self.down = self.append(self.down, id);
-    }
-
-    /// Turns the row `id` into `body` and puts it at the tail of the
-    /// queue going up.
-    pub(crate) fn give_row(&mut self, id: Id, body: Body<P>) {
-        if let Some(row) = self.table.get_mut(id) {
-            row.body = body;
-        }
-        self.up = self.append(self.up, id);
     }
 
     /// Takes the body out of the row `id`, leaving a placeholder.
-    pub(crate) fn take_body(&mut self, id: Id) -> Option<Body<P>> {
+    pub(crate) fn take_body(&mut self, id: Id) -> Option<Body<M::Packet>> {
         match self.table.get_mut(id) {
             Some(row) => Some(core::mem::replace(&mut row.body, Body::Own4(0))),
             None => None,
@@ -379,9 +336,27 @@ where
         }
     }
 
+    /// Whether no timer is due by `now` and `ReachableTime` need not be
+    /// drawn again: the clock alone moves.
+    fn idle_until(&self, now: u64) -> bool {
+        let timer = match self.table.next() {
+            Some(due) => due > now,
+            None => true,
+        };
+        let solicit = match self.solicit_at {
+            Some(due) => due > now,
+            None => true,
+        };
+        timer && solicit && now < self.redraw_at
+    }
+
     /// Brings the link to `now`: every timer due by then runs at its own
     /// moment, in order. Whether one ran.
     fn advance(&mut self, now: u64) -> bool {
+        if self.idle_until(now) {
+            self.reach(now);
+            return false;
+        }
         let mut ran = false;
         loop {
             let pending = self.table.next();
@@ -421,24 +396,28 @@ where
 
     /// The interface's view of an address, for checking received Neighbor
     /// Discovery (RFC 4861 7.1.1, 8.1).
-    pub(crate) const fn view(&self) -> View<'_, P, K, R, X, T> {
+    pub(crate) const fn view(&self) -> View<'_, M> {
         View { link: self }
+    }
+
+    /// What IP asked for.
+    fn request(&mut self, request: FromIp<M::Packet>) {
+        match request {
+            FromIp::Send(frame) => self.send_ip(frame),
+            FromIp::Confirm(advice) => self.confirm(advice.neighbor),
+            FromIp::Address(change) => self.change_address(change),
+            FromIp::Problem(advice) => self.delivery_problem(advice.neighbor),
+            FromIp::Membership(change) => self.membership(change),
+        }
     }
 }
 
 /// The interface as the Neighbor Discovery codec asks about it.
-pub struct View<'a, P, K, R, X, T> {
-    link: &'a Link<P, K, R, X, T>,
+pub struct View<'a, M: Memory> {
+    link: &'a Link<M>,
 }
 
-impl<P, K, R, X, T> ndp::ReceiverView for View<'_, P, K, R, X, T>
-where
-    P: Packet,
-    K: Packets<Packet = P>,
-    R: AsRef<[Slot<Row<P>>]> + AsMut<[Slot<Row<P>>]>,
-    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
-    T: AsRef<[Option<Timer>]> + AsMut<[Option<Timer>]>,
-{
+impl<M: Memory> ndp::ReceiverView for View<'_, M> {
     fn role(&self) -> ndp::Role {
         ndp::Role::Host
     }
@@ -462,15 +441,8 @@ where
     }
 }
 
-impl<P, K, R, X, T> SM<Up<Frame<P>>> for Link<P, K, R, X, T>
-where
-    P: Packet,
-    K: Packets<Packet = P>,
-    R: AsRef<[Slot<Row<P>>]> + AsMut<[Slot<Row<P>>]>,
-    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
-    T: AsRef<[Option<Timer>]> + AsMut<[Option<Timer>]>,
-{
-    fn step<I: Source<Up<Frame<P>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+impl<M: Memory> SM<Up<Frame<M::Packet>>> for Link<M> {
+    fn step<I: Source<Up<Frame<M::Packet>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let mut did = self.advance(now.0);
         while self.frame_room() {
             let Some(Up(frame)) = inputs.next() else {
@@ -484,15 +456,12 @@ where
     }
 }
 
-impl<P, K, R, X, T> SM<Down<FromIp<P>>> for Link<P, K, R, X, T>
-where
-    P: Packet,
-    K: Packets<Packet = P>,
-    R: AsRef<[Slot<Row<P>>]> + AsMut<[Slot<Row<P>>]>,
-    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
-    T: AsRef<[Option<Timer>]> + AsMut<[Option<Timer>]>,
-{
-    fn step<I: Source<Down<FromIp<P>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+impl<M: Memory> SM<Down<FromIp<M::Packet>>> for Link<M> {
+    fn step<I: Source<Down<FromIp<M::Packet>>>>(
+        &mut self,
+        now: Time,
+        inputs: &mut I,
+    ) -> Option<Time> {
         let mut did = self.advance(now.0);
         while self.request_room() {
             let Some(Down(request)) = inputs.next() else {
@@ -506,159 +475,51 @@ where
     }
 }
 
-impl<P, K, R, X, T> Link<P, K, R, X, T>
-where
-    P: Packet,
-    K: Packets<Packet = P>,
-    R: AsRef<[Slot<Row<P>>]> + AsMut<[Slot<Row<P>>]>,
-    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
-    T: AsRef<[Option<Timer>]> + AsMut<[Option<Timer>]>,
-{
-    /// What IP asked for.
-    fn request(&mut self, request: FromIp<P>) {
-        match request {
-            FromIp::Send(frame) => self.send_ip(frame),
-            FromIp::Confirm(advice) => self.confirm(advice.neighbor),
-            FromIp::Address(change) => self.change_address(change),
-            FromIp::Problem(advice) => self.delivery_problem(advice.neighbor),
-            FromIp::Membership(change) => self.membership(change),
-        }
-    }
-
-    /// The row at the head of `queue`, read in place.
-    fn head(&self, queue: Queue) -> Option<&Body<P>> {
-        let Some(head) = queue.head else {
-            return None;
-        };
-        match self.table.get(head) {
-            Some(row) => Some(&row.body),
+/// Downward: the oldest frame owed, as the wire pulls it.
+impl<M: Memory> Source<Down<Frame<M::Packet>>> for Link<M> {
+    fn next(&mut self) -> Option<Down<Frame<M::Packet>>> {
+        match pop(self.down_places.as_mut(), &mut self.down) {
+            Some(frame) => Some(Down(frame)),
             None => None,
         }
     }
-
-    fn next_down(&mut self) -> Option<Down<Frame<P>>> {
-        let (queue, head) = self.shift(self.down);
-        self.down = queue;
-        let Some(id) = head else {
-            return None;
-        };
-        let taken = match self.table.remove(id) {
-            Some(Body::Down(frame)) => Some(frame),
-            _ => None,
-        };
-        self.table.settle();
-        taken
-    }
-
-    fn next_up(&mut self) -> Option<Up<ToIp<P>>> {
-        let (queue, head) = self.shift(self.up);
-        self.up = queue;
-        let Some(id) = head else {
-            return None;
-        };
-        let taken = match self.table.remove(id) {
-            Some(Body::Up(item)) => Some(item),
-            _ => None,
-        };
-        self.table.settle();
-        taken
-    }
 }
 
-impl<P, K, R, X, T> Source<Down<Frame<P>>> for Link<P, K, R, X, T>
-where
-    P: Packet,
-    K: Packets<Packet = P>,
-    R: AsRef<[Slot<Row<P>>]> + AsMut<[Slot<Row<P>>]>,
-    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
-    T: AsRef<[Option<Timer>]> + AsMut<[Option<Timer>]>,
-{
-    fn next(&mut self) -> Option<Down<Frame<P>>> {
-        self.next_down()
-    }
-
-    fn front(&self) -> Option<&Down<Frame<P>>> {
-        match self.head(self.down) {
-            Some(Body::Down(frame)) => Some(frame),
-            _ => None,
+/// Upward: the oldest item owed to IP, as IP pulls it.
+impl<M: Memory> Source<Up<ToIp<M::Packet>>> for Link<M> {
+    fn next(&mut self) -> Option<Up<ToIp<M::Packet>>> {
+        match pop(self.up_places.as_mut(), &mut self.up) {
+            Some(item) => Some(Up(item)),
+            None => None,
         }
     }
-
-    fn discard(&mut self) {
-        let _ = self.next_down();
-    }
 }
 
-impl<P, K, R, X, T> Source<Up<ToIp<P>>> for Link<P, K, R, X, T>
-where
-    P: Packet,
-    K: Packets<Packet = P>,
-    R: AsRef<[Slot<Row<P>>]> + AsMut<[Slot<Row<P>>]>,
-    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
-    T: AsRef<[Option<Timer>]> + AsMut<[Option<Timer>]>,
-{
-    fn next(&mut self) -> Option<Up<ToIp<P>>> {
-        self.next_up()
-    }
-
-    fn front(&self) -> Option<&Up<ToIp<P>>> {
-        match self.head(self.up) {
-            Some(Body::Up(item)) => Some(item),
-            _ => None,
-        }
-    }
-
-    fn discard(&mut self) {
-        let _ = self.next_up();
-    }
-}
-
-impl<P, K, R, X, T> Holds<Down<Frame<P>>> for Link<P, K, R, X, T> {
+impl<M: Memory> Holds<Down<Frame<M::Packet>>> for Link<M> {
     fn holds(&self) -> bool {
         self.down.len > 0
     }
 }
 
-impl<P, K, R, X, T> Holds<Up<ToIp<P>>> for Link<P, K, R, X, T> {
+impl<M: Memory> Holds<Up<ToIp<M::Packet>>> for Link<M> {
     fn holds(&self) -> bool {
         self.up.len > 0
     }
 }
 
-impl<P, K, R, X, T> Room<Up<Frame<P>>> for Link<P, K, R, X, T>
-where
-    P: Packet,
-    K: Packets<Packet = P>,
-    R: AsRef<[Slot<Row<P>>]> + AsMut<[Slot<Row<P>>]>,
-    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
-    T: AsRef<[Option<Timer>]> + AsMut<[Option<Timer>]>,
-{
+impl<M: Memory> Room<Up<Frame<M::Packet>>> for Link<M> {
     fn room(&self) -> bool {
         self.frame_room()
     }
 }
 
-impl<P, K, R, X, T> Room<Down<FromIp<P>>> for Link<P, K, R, X, T>
-where
-    P: Packet,
-    K: Packets<Packet = P>,
-    R: AsRef<[Slot<Row<P>>]> + AsMut<[Slot<Row<P>>]>,
-    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
-    T: AsRef<[Option<Timer>]> + AsMut<[Option<Timer>]>,
-{
+impl<M: Memory> Room<Down<FromIp<M::Packet>>> for Link<M> {
     fn room(&self) -> bool {
         self.request_room()
     }
 }
 
-impl<P, K, R, X, T> Wake for Link<P, K, R, X, T>
-where
-    P: Packet,
-    K: Packets<Packet = P>,
-    R: AsRef<[Slot<Row<P>>]> + AsMut<[Slot<Row<P>>]>,
-    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
-    T: AsRef<[Option<Timer>]> + AsMut<[Option<Timer>]>,
-{
+impl<M: Memory> Wake for Link<M> {
     fn wake(&self) -> Option<Time> {
         let pending = match self.table.next() {
             Some(due) => Some(Time(due)),

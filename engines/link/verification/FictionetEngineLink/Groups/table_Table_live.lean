@@ -71,7 +71,7 @@ def table.Table.compact_loop0
   (Slice (Option table.Timer))) (self : table.Table P R X T) (kept : Std.Usize)
   («at» : Std.Usize) :
   Result ((fictionet_core.pool.FreeList (rows.Row P) R) × Std.Usize × X ×
-    Std.U32 × (Array Std.U64 4#usize) × T × Std.Usize × Std.U64 ×
+    Std.U32 × (Array Std.U64 4#usize) × T × Std.Usize × Std.U64 × Bool ×
     Std.Usize)
   := do
   if «at» < self.timed
@@ -110,7 +110,7 @@ def table.Table.compact_loop0
       coreconvertAsMutTSliceOptionTimerInst { self with timers := t } kept1 at1
   else
     ok (self.rows, self.free, self.buckets, self.shift, self.keys, self.timers,
-      self.timed, self.stamp, kept)
+      self.timed, self.stamp, self.unsettled, kept)
 partial_fixpoint
 
 /-- [fictionet_engine_link::table::{fictionet_engine_link::table::Table<P, R, X, T>}::compact]: loop 1:
@@ -181,7 +181,7 @@ def table.Table.compact
   (Slice (Option table.Timer))) (self : table.Table P R X T) :
   Result (table.Table P R X T)
   := do
-  let (fl, i, t, i1, a, t1, i2, i3, kept) ←
+  let (fl, i, t, i1, a, t1, i2, i3, b, kept) ←
     table.Table.compact_loop0 coreconvertAsRefRSliceSlotRowInst
       coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
       coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
@@ -201,7 +201,8 @@ def table.Table.compact
       keys := a,
       timers := t2,
       timed := kept,
-      stamp := i3
+      stamp := i3,
+      unsettled := b
     } «at»
 
 end fictionet_engine_link

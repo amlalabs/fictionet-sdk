@@ -3,15 +3,17 @@
 //! 5.5.3, 5.5.4), the addresses IP installs and withdraws, and what the
 //! link reports to IP about each.
 
-use fictionet_core::pool::{Id, Packet, Packets, Slot};
+use fictionet_core::pool::Id;
+
+use crate::memory::Memory;
 use fictionet_interface_packets::{AddressReport, AddressRequest};
 use fictionet_proto_link::ndp;
 
 use crate::discovery::{alive, covers, expiry};
 use crate::machine::{Ipv6, Link};
-use crate::rows::{Body, Local, Origin, Row, Status};
+use crate::rows::{Body, Local, Origin, Status};
 use crate::setup::{Autoconfigure, Identifier, Loopback};
-use crate::table::{Key, Timer};
+use crate::table::Key;
 use crate::wire::PrefixOption;
 use crate::{ToIp, is_link_local, is_multicast, link_local_address, multicast_mac, solicited_node};
 
@@ -49,14 +51,7 @@ pub const fn updated_valid(now: u64, old: Option<u64>, valid: u32) -> Option<u64
     }
 }
 
-impl<P, K, R, X, T> Link<P, K, R, X, T>
-where
-    P: Packet,
-    K: Packets<Packet = P>,
-    R: AsRef<[Slot<Row<P>>]> + AsMut<[Slot<Row<P>>]>,
-    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
-    T: AsRef<[Option<Timer>]> + AsMut<[Option<Timer>]>,
-{
+impl<M: Memory> Link<M> {
     fn address(&self, id: Id) -> Option<Local> {
         match self.table.get(id) {
             Some(row) => match &row.body {
@@ -169,7 +164,7 @@ where
             || is_multicast(address)
             || address == 0
             || !alive(self.now, valid_until)
-            || self.table.free() <= self.reserve() + 2
+            || self.table.free() <= 2
         {
             return;
         }

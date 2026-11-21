@@ -3,16 +3,17 @@
 //! Destination Cache (5.2), and packets sent to the next hop IP chose
 //! (RFC 2464 section 3).
 
-use fictionet_core::Up;
 use fictionet_core::net::Address;
-use fictionet_core::pool::{Id, Packet, Packets, Slot};
+use fictionet_core::pool::Id;
+
+use crate::memory::Memory;
 use fictionet_interface_packets::AddressUnreachable;
 use fictionet_proto_link::ndp;
 
 use crate::machine::{Ipv6, Link};
-use crate::rows::{Body, Destination, Neighbor, Nud, Row, Waiting};
+use crate::rows::{Body, Destination, Neighbor, Nud, Waiting};
 use crate::setup::Mac;
-use crate::table::{Key, Timer};
+use crate::table::Key;
 use crate::wire::{self, IPV6};
 use crate::{ToIp, is_multicast, multicast_mac, solicited_node};
 
@@ -31,14 +32,7 @@ enum Path {
 /// `DELAY_FIRST_PROBE_TIME` (RFC 4861 10).
 const DELAY_FIRST_PROBE_MS: u64 = 5000;
 
-impl<P, K, R, X, T> Link<P, K, R, X, T>
-where
-    P: Packet,
-    K: Packets<Packet = P>,
-    R: AsRef<[Slot<Row<P>>]> + AsMut<[Slot<Row<P>>]>,
-    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
-    T: AsRef<[Option<Timer>]> + AsMut<[Option<Timer>]>,
-{
+impl<M: Memory> Link<M> {
     pub(crate) fn neighbor(&self, id: Id) -> Option<Neighbor> {
         match self.table.get(id) {
             Some(row) => match &row.body {
@@ -84,7 +78,7 @@ where
     /// An IPv6 packet IP sends to the next hop `hop` (RFC 4861 5.2: "the
     /// sender ... uses the Neighbor Cache"). One larger than the link MTU
     /// is not sent (RFC 2464 2).
-    pub(crate) fn send6(&mut self, hop: u128, packet: P) {
+    pub(crate) fn send6(&mut self, hop: u128, packet: M::Packet) {
         if matches!(self.ipv6, Ipv6::Disabled) {
             return;
         }
@@ -101,11 +95,10 @@ where
     /// when needed. A multicast destination maps to its group address (RFC
     /// 2464 section 7); "address resolution is never performed on multicast
     /// addresses" (RFC 4861 7.2).
-    pub(crate) fn deliver(&mut self, hop: u128, packet: P) {
+    pub(crate) fn deliver(&mut self, hop: u128, packet: M::Packet) {
         let destination = wire::destination6(packet.as_ref());
         if is_multicast(destination) {
-            let frame = self.frame(multicast_mac(destination), IPV6, packet);
-            self.send(frame);
+            self.send(multicast_mac(destination), IPV6, packet);
             return;
         }
         if hop == 0 || is_multicast(hop) {
@@ -120,8 +113,7 @@ where
                 if let Some(due) = delay {
                     self.table.arm(id, due);
                 }
-                let frame = self.frame(mac, IPV6, packet);
-                self.send(frame);
+                self.send(mac, IPV6, packet);
             }
             Path::Wait(queue) => {
                 let queue = self.enqueue(queue, packet);
@@ -180,7 +172,7 @@ where
     /// A new INCOMPLETE entry for `hop`, `packet` waiting in it, and its
     /// first solicitation (RFC 4861 7.2.2). `IsRouter` starts true when the
     /// hop is a router or carries a packet for another destination.
-    fn resolve6(&mut self, hop: u128, destination: u128, packet: P) {
+    fn resolve6(&mut self, hop: u128, destination: u128, packet: M::Packet) {
         let router = hop != destination || self.is_router(hop);
         let fresh = Neighbor {
             address: hop,
@@ -205,7 +197,7 @@ where
                 None => return,
             }
         } else {
-            if self.table.free() <= self.reserve() + 1 {
+            if self.table.free() <= 1 {
                 return;
             }
             match self.table.add_keyed(Body::Neighbor(fresh)) {
@@ -295,8 +287,7 @@ where
             return;
         };
         if wire::write_nd(source, destination, header, link, packet.as_mut()).is_some() {
-            let frame = self.frame(mac, IPV6, packet);
-            self.send(frame);
+            self.send(mac, IPV6, packet);
         }
     }
 
@@ -368,7 +359,8 @@ where
             };
             let next_hop = Address::V6(n.address);
             let item = ToIp::Unreachable(AddressUnreachable { next_hop, packet });
-            self.give_row(row, Body::Up(Up(item)));
+            let _ = self.table.remove(row);
+            self.give_up(item);
         }
         self.delete_neighbor(id);
     }
@@ -553,7 +545,7 @@ where
             }
             return;
         }
-        if self.table.free() <= self.reserve() + 1 {
+        if self.table.free() <= 1 {
             return;
         }
         let entry = Destination {

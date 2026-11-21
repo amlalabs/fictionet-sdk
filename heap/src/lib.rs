@@ -10,7 +10,10 @@ extern crate alloc;
 use alloc::boxed::Box;
 use alloc::vec;
 
-use fictionet_core::pool::{FreeList, Slot};
+use fictionet_core::pool::{FreeList, Id, Packets, Slot};
+use fictionet_engine_link::{Memory, Pools, Row, Timer};
+use fictionet_interface_frames::Frame;
+use fictionet_interface_packets::ToIp;
 
 /// `count` free slots for a [`FreeList`].
 #[must_use]
@@ -37,6 +40,38 @@ pub fn packet_slots<'b>(count: usize) -> Box<[fictionet_packets::Slot<'b>]> {
     (0..count)
         .map(|_| fictionet_packets::Slot::empty())
         .collect()
+}
+
+/// A link's memory from the heap, sized when it is made: the link
+/// (`fictionet_engine_link::Link<Link<K>>`) takes its packets from `K`.
+pub struct Link<K> {
+    marker: core::marker::PhantomData<K>,
+}
+
+impl<K: Packets> Memory for Link<K> {
+    type Packet = K::Packet;
+    type Packets = K;
+    type Rows = Box<[Slot<Row<K::Packet>>]>;
+    type Buckets = Box<[Option<Id>]>;
+    type Timers = Box<[Option<Timer>]>;
+    type Down = Box<[Option<Frame<K::Packet>>]>;
+    type Up = Box<[Option<ToIp<K::Packet>>]>;
+}
+
+impl<K: Packets> Link<K> {
+    /// Memory for `rows` rows: the next power of two of buckets, two timer
+    /// places a row, `down` places for frames and `up` for items to IP.
+    #[must_use]
+    pub fn pools(rows: usize, down: usize, up: usize, packets: K) -> Pools<Self> {
+        Pools {
+            rows: slots(rows),
+            buckets: vec![None; rows.next_power_of_two()].into_boxed_slice(),
+            timers: vec![None; 2 * rows].into_boxed_slice(),
+            down: (0..down).map(|_| None).collect(),
+            up: (0..up).map(|_| None).collect(),
+            packets,
+        }
+    }
 }
 
 pub mod sockets;

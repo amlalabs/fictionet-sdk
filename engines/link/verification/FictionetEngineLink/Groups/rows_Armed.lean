@@ -48,5 +48,6 @@ structure table.Table (P : Type _) (R : Type _) (X : Type _) (T : Type _) where
   timers : T
   timed : Std.Usize
   stamp : Std.U64
+  unsettled : Bool
 
 end fictionet_engine_link

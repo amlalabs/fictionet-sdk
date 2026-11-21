@@ -4,14 +4,12 @@ public import Aeneas
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Packet
-public import FictionetCore.Groups.pool_State
 public import FictionetEngineLink.Groups.rows_Prefix
 public import FictionetEngineLink.Groups.rows_Nud
 public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.setup_ArpAging
-public import FictionetEngineLink.Groups.rows_Queue
+public import FictionetEngineLink.Groups.memory_Ring
 public import FictionetEngineLink.Groups.machine_Heard
 public import FictionetEngineLink.Groups.machine_Ipv6
 public import FictionetEngineLink.Groups.table_Key
@@ -39,29 +37,27 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_link
-/-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::prefix]:
+/-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::prefix]:
     Source: 'engines/link/src/discovery.rs' -/
 def discovery.Link.prefix
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   (id : fictionet_core.pool.Id) :
   Result (Option rows.Prefix)
   := do
   let o ←
-    table.Table.get coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self.table id
+    table.Table.get memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+      memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+      memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+      memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+      memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+      memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+      self.table id
   match o with
   | none => ok none
   | some row =>
@@ -77,28 +73,22 @@ def discovery.Link.prefix
     | rows.Body.Group _ _ => ok none
     | rows.Body.Waiting _ => ok none
     | rows.Body.Delayed _ => ok none
-    | rows.Body.Down _ => ok none
-    | rows.Body.Up _ => ok none
 
-/-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::on_link]: loop 0:
+/-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::on_link]: loop 0:
     Source: 'engines/link/src/discovery.rs' -/
 @[rust_loop]
 def discovery.Link.on_link_loop
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) («at» : Option fictionet_core.pool.Id)
-  (c : setup.Config) (i : Std.U64) (t : table.Table P R X T) (t1 : K)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  («at» : Option fictionet_core.pool.Id) (c : setup.Config) (i : Std.U64)
+  (t : table.Table Clause0_Packet Clause0_Rows Clause0_Buckets Clause0_Timers)
+  (t1 : Clause0_Packets)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
-  (o : Option Std.U32) (i1 : machine.Ipv6) (q : rows.Queue) (q1 : rows.Queue)
+  (o : Option Std.U32) (i1 : machine.Ipv6) (t2 : Clause0_Down)
+  (r : memory.Ring) (t3 : Clause0_Up) (r1 : memory.Ring)
   (o1 : Option fictionet_core.pool.Id) (i2 : Std.U16) (i3 : Std.U16)
   (o2 : Option fictionet_core.pool.Id) (i4 : Std.U16)
   (at1 : Option fictionet_core.pool.Id) (i5 : Std.U16) (i6 : Std.U16)
@@ -111,12 +101,7 @@ def discovery.Link.on_link_loop
   | none => ok false
   | some id =>
     let o4 ←
-      discovery.Link.prefix fictionet_corepoolPacketInst
-        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst
+      discovery.Link.prefix memoryMemoryInst
         {
           config := c,
           now := i,
@@ -125,8 +110,10 @@ def discovery.Link.on_link_loop
           random := s,
           ipv4 := o,
           ipv6 := i1,
-          down := q,
-          up := q1,
+          down_places := t2,
+          down := r,
+          up_places := t3,
+          up := r1,
           addresses := o1,
           address_count := i2,
           formed := i3,
@@ -157,80 +144,58 @@ def discovery.Link.on_link_loop
         if b3
         then ok true
         else
-          discovery.Link.on_link_loop fictionet_corepoolPacketInst
-            fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-            coreconvertAsMutRSliceSlotRowInst
-            coreconvertAsRefXSliceOptionIdInst
-            coreconvertAsMutXSliceOptionIdInst
-            coreconvertAsRefTSliceOptionTimerInst
-            coreconvertAsMutTSliceOptionTimerInst «prefix».next c i t t1 s o
-            i1 q q1 o1 i2 i3 o2 i4 at1 i5 i6 i7 i8 i9 i10 i11 i12 o3 h b b1
-            address
+          discovery.Link.on_link_loop memoryMemoryInst «prefix».next c i t t1
+            s o i1 t2 r t3 r1 o1 i2 i3 o2 i4 at1 i5 i6 i7 i8 i9 i10 i11 i12 o3
+            h b b1 address
       else
-        discovery.Link.on_link_loop fictionet_corepoolPacketInst
-          fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst «prefix».next c i t t1 s o i1
-          q q1 o1 i2 i3 o2 i4 at1 i5 i6 i7 i8 i9 i10 i11 i12 o3 h b b1 address
+        discovery.Link.on_link_loop memoryMemoryInst «prefix».next c i t t1 s
+          o i1 t2 r t3 r1 o1 i2 i3 o2 i4 at1 i5 i6 i7 i8 i9 i10 i11 i12 o3 h b
+          b1 address
 partial_fixpoint
 
-/-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::on_link]:
+/-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::on_link]:
     Source: 'engines/link/src/discovery.rs' -/
 @[reducible]
 def discovery.Link.on_link
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T)
-  (address : Std.U128) :
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up) (address : Std.U128)
+  :
   Result Bool
   := do
-  discovery.Link.on_link_loop fictionet_corepoolPacketInst
-    fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-    coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-    coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-    coreconvertAsMutTSliceOptionTimerInst self.prefixes self.config self.now
-    self.table self.packets self.random self.ipv4 self.ipv6 self.down 
-    self.up self.addresses self.address_count self.formed self.routers
-    self.router_count self.prefixes self.prefix_count self.mtu self.hop_limit
-    self.base_reachable_ms self.reachable_ms self.redraw_at self.retrans_ms
-    self.solicitations self.solicit_at self.heard self.managed self.other
-    address
+  discovery.Link.on_link_loop memoryMemoryInst self.prefixes self.config
+    self.now self.table self.packets self.random self.ipv4 self.ipv6
+    self.down_places self.down self.up_places self.up self.addresses
+    self.address_count self.formed self.routers self.router_count self.prefixes
+    self.prefix_count self.mtu self.hop_limit self.base_reachable_ms
+    self.reachable_ms self.redraw_at self.retrans_ms self.solicitations
+    self.solicit_at self.heard self.managed self.other address
 
-/-- [fictionet_engine_link::neighbors::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::first_hop]:
+/-- [fictionet_engine_link::neighbors::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::first_hop]:
     Source: 'engines/link/src/neighbors.rs' -/
 def neighbors.Link.first_hop
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   (destination : Std.U128) :
   Result (Option Std.U128)
   := do
   let o ←
-    table.Table.find coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self.table (table.Key.Destination
-      destination)
+    table.Table.find memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+      memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+      memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+      memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+      memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+      memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+      self.table (table.Key.Destination destination)
   match o with
   | none =>
     let b ← is_multicast destination
@@ -241,31 +206,20 @@ def neighbors.Link.first_hop
       if b1
       then ok (some destination)
       else
-        let b2 ←
-          discovery.Link.on_link fictionet_corepoolPacketInst
-            fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-            coreconvertAsMutRSliceSlotRowInst
-            coreconvertAsRefXSliceOptionIdInst
-            coreconvertAsMutXSliceOptionIdInst
-            coreconvertAsRefTSliceOptionTimerInst
-            coreconvertAsMutTSliceOptionTimerInst self destination
+        let b2 ← discovery.Link.on_link memoryMemoryInst self destination
         if b2
         then ok (some destination)
-        else
-          neighbors.Link.select_router fictionet_corepoolPacketInst
-            fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-            coreconvertAsMutRSliceSlotRowInst
-            coreconvertAsRefXSliceOptionIdInst
-            coreconvertAsMutXSliceOptionIdInst
-            coreconvertAsRefTSliceOptionTimerInst
-            coreconvertAsMutTSliceOptionTimerInst self
+        else neighbors.Link.select_router memoryMemoryInst self
   | some id =>
     let o1 ←
-      table.Table.get coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst self.table id
+      table.Table.get
+        memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+        memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+        memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+        memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+        memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+        memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+        self.table id
     match o1 with
     | none =>
       let b ← is_multicast destination
@@ -276,24 +230,10 @@ def neighbors.Link.first_hop
         if b1
         then ok (some destination)
         else
-          let b2 ←
-            discovery.Link.on_link fictionet_corepoolPacketInst
-              fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-              coreconvertAsMutRSliceSlotRowInst
-              coreconvertAsRefXSliceOptionIdInst
-              coreconvertAsMutXSliceOptionIdInst
-              coreconvertAsRefTSliceOptionTimerInst
-              coreconvertAsMutTSliceOptionTimerInst self destination
+          let b2 ← discovery.Link.on_link memoryMemoryInst self destination
           if b2
           then ok (some destination)
-          else
-            neighbors.Link.select_router fictionet_corepoolPacketInst
-              fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-              coreconvertAsMutRSliceSlotRowInst
-              coreconvertAsRefXSliceOptionIdInst
-              coreconvertAsMutXSliceOptionIdInst
-              coreconvertAsRefTSliceOptionTimerInst
-              coreconvertAsMutTSliceOptionTimerInst self
+          else neighbors.Link.select_router memoryMemoryInst self
     | some row =>
       match row.body with
       | rows.Body.Neighbor _ =>
@@ -305,24 +245,10 @@ def neighbors.Link.first_hop
           if b1
           then ok (some destination)
           else
-            let b2 ←
-              discovery.Link.on_link fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self destination
+            let b2 ← discovery.Link.on_link memoryMemoryInst self destination
             if b2
             then ok (some destination)
-            else
-              neighbors.Link.select_router fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self
+            else neighbors.Link.select_router memoryMemoryInst self
       | rows.Body.Arp _ =>
         let b ← is_multicast destination
         if b
@@ -332,24 +258,10 @@ def neighbors.Link.first_hop
           if b1
           then ok (some destination)
           else
-            let b2 ←
-              discovery.Link.on_link fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self destination
+            let b2 ← discovery.Link.on_link memoryMemoryInst self destination
             if b2
             then ok (some destination)
-            else
-              neighbors.Link.select_router fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self
+            else neighbors.Link.select_router memoryMemoryInst self
       | rows.Body.Own4 _ =>
         let b ← is_multicast destination
         if b
@@ -359,24 +271,10 @@ def neighbors.Link.first_hop
           if b1
           then ok (some destination)
           else
-            let b2 ←
-              discovery.Link.on_link fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self destination
+            let b2 ← discovery.Link.on_link memoryMemoryInst self destination
             if b2
             then ok (some destination)
-            else
-              neighbors.Link.select_router fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self
+            else neighbors.Link.select_router memoryMemoryInst self
       | rows.Body.Destination d => ok (some d.hop)
       | rows.Body.Address _ =>
         let b ← is_multicast destination
@@ -387,24 +285,10 @@ def neighbors.Link.first_hop
           if b1
           then ok (some destination)
           else
-            let b2 ←
-              discovery.Link.on_link fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self destination
+            let b2 ← discovery.Link.on_link memoryMemoryInst self destination
             if b2
             then ok (some destination)
-            else
-              neighbors.Link.select_router fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self
+            else neighbors.Link.select_router memoryMemoryInst self
       | rows.Body.Router _ =>
         let b ← is_multicast destination
         if b
@@ -414,24 +298,10 @@ def neighbors.Link.first_hop
           if b1
           then ok (some destination)
           else
-            let b2 ←
-              discovery.Link.on_link fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self destination
+            let b2 ← discovery.Link.on_link memoryMemoryInst self destination
             if b2
             then ok (some destination)
-            else
-              neighbors.Link.select_router fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self
+            else neighbors.Link.select_router memoryMemoryInst self
       | rows.Body.Prefix _ =>
         let b ← is_multicast destination
         if b
@@ -441,24 +311,10 @@ def neighbors.Link.first_hop
           if b1
           then ok (some destination)
           else
-            let b2 ←
-              discovery.Link.on_link fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self destination
+            let b2 ← discovery.Link.on_link memoryMemoryInst self destination
             if b2
             then ok (some destination)
-            else
-              neighbors.Link.select_router fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self
+            else neighbors.Link.select_router memoryMemoryInst self
       | rows.Body.Member _ =>
         let b ← is_multicast destination
         if b
@@ -468,24 +324,10 @@ def neighbors.Link.first_hop
           if b1
           then ok (some destination)
           else
-            let b2 ←
-              discovery.Link.on_link fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self destination
+            let b2 ← discovery.Link.on_link memoryMemoryInst self destination
             if b2
             then ok (some destination)
-            else
-              neighbors.Link.select_router fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self
+            else neighbors.Link.select_router memoryMemoryInst self
       | rows.Body.Group _ _ =>
         let b ← is_multicast destination
         if b
@@ -495,24 +337,10 @@ def neighbors.Link.first_hop
           if b1
           then ok (some destination)
           else
-            let b2 ←
-              discovery.Link.on_link fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self destination
+            let b2 ← discovery.Link.on_link memoryMemoryInst self destination
             if b2
             then ok (some destination)
-            else
-              neighbors.Link.select_router fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self
+            else neighbors.Link.select_router memoryMemoryInst self
       | rows.Body.Waiting _ =>
         let b ← is_multicast destination
         if b
@@ -522,24 +350,10 @@ def neighbors.Link.first_hop
           if b1
           then ok (some destination)
           else
-            let b2 ←
-              discovery.Link.on_link fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self destination
+            let b2 ← discovery.Link.on_link memoryMemoryInst self destination
             if b2
             then ok (some destination)
-            else
-              neighbors.Link.select_router fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self
+            else neighbors.Link.select_router memoryMemoryInst self
       | rows.Body.Delayed _ =>
         let b ← is_multicast destination
         if b
@@ -549,102 +363,25 @@ def neighbors.Link.first_hop
           if b1
           then ok (some destination)
           else
-            let b2 ←
-              discovery.Link.on_link fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self destination
+            let b2 ← discovery.Link.on_link memoryMemoryInst self destination
             if b2
             then ok (some destination)
-            else
-              neighbors.Link.select_router fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self
-      | rows.Body.Down _ =>
-        let b ← is_multicast destination
-        if b
-        then ok (some destination)
-        else
-          let b1 ← is_link_local destination
-          if b1
-          then ok (some destination)
-          else
-            let b2 ←
-              discovery.Link.on_link fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self destination
-            if b2
-            then ok (some destination)
-            else
-              neighbors.Link.select_router fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self
-      | rows.Body.Up _ =>
-        let b ← is_multicast destination
-        if b
-        then ok (some destination)
-        else
-          let b1 ← is_link_local destination
-          if b1
-          then ok (some destination)
-          else
-            let b2 ←
-              discovery.Link.on_link fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self destination
-            if b2
-            then ok (some destination)
-            else
-              neighbors.Link.select_router fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self
+            else neighbors.Link.select_router memoryMemoryInst self
 
-/-- [fictionet_engine_link::machine::{impl fictionet_proto_link::ndp::ReceiverView for fictionet_engine_link::machine::View<'_0, P, K, R, X, T>}::first_hop]:
+/-- [fictionet_engine_link::machine::{impl fictionet_proto_link::ndp::ReceiverView for fictionet_engine_link::machine::View<'_0, M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::first_hop]:
     Source: 'engines/link/src/machine.rs'
     Visibility: public -/
 def machine.View.Insts.Fictionet_proto_linkNdpReceiverView.first_hop
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.View P K R X T)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.View M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   (destination : Std.U128) :
   Result (Option Std.U128)
   := do
-  neighbors.Link.first_hop fictionet_corepoolPacketInst
-    fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-    coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-    coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-    coreconvertAsMutTSliceOptionTimerInst self.link destination
+  neighbors.Link.first_hop memoryMemoryInst self.link destination
 
 end fictionet_engine_link

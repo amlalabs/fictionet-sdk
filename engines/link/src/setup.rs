@@ -2,8 +2,7 @@
 //! the limits on its tables (RFC 1122 2.3.2.1, RFC 4861 6.3.2 and 10, RFC
 //! 4862 5.1).
 
-/// An Ethernet address, six octets in the order they are sent.
-pub type Mac = [u8; 6];
+pub use fictionet_interface_frames::Mac;
 
 /// How the ARP cache flushes out-of-date entries.
 ///

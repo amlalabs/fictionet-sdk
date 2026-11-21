@@ -1,4 +1,8 @@
 #![no_std]
+#![allow(
+    clippy::expl_impl_clone_on_copy,
+    reason = "A derived clone of a type with an Option field calls Option's clone, which Aeneas leaves as an axiom."
+)]
 //! The Ethernet link of one host interface: RFC 894 and RFC 2464 framing,
 //! RFC 826 address resolution with RFC 1122 2.3's rules, and a host's IPv6
 //! Neighbor Discovery (RFC 4861) and address autoconfiguration (RFC 4862).
@@ -25,6 +29,7 @@ mod discovery;
 mod groups;
 mod ipv4;
 mod machine;
+mod memory;
 mod neighbors;
 mod rows;
 mod setup;
@@ -37,6 +42,7 @@ extern crate std;
 mod tests;
 
 pub use machine::Link;
+pub use memory::{Fixed, Memory, Pools};
 pub use rows::Row;
 pub use setup::{ArpAging, Autoconfigure, Config, Identifier, Loopback, Mac};
 pub use table::Timer;
