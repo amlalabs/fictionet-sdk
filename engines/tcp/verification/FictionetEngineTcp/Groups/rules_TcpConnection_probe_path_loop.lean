@@ -53,7 +53,7 @@ def rules.TcpConnection.probe_path_loop
     (rules.Fx B R)) 25#usize) × Std.Usize × (Array (Option (types.Segment B))
     DEFER) × Std.Usize × Std.Usize × (Option (types.Segment B)) × (Option
     control.Saved) × (Option Std.U64) × S × control.Choice × Std.Usize ×
-    Bool × Bool)
+    Bool × (Option Std.U64) × Bool)
   := do
   let i ← send.SentRing.impl.len self.sent
   if j < i
@@ -70,7 +70,7 @@ def rules.TcpConnection.probe_path_loop
       self.peer, self.ip, self.user, self.fx, self.fx_len, self.deferred,
       self.deferred_len, self.releasing, self.retained_syn,
       self.previous_time_wait, self.pinned, self.services, self.choice,
-      self.batch_reserve, self.owed, self.spent_cached)
+      self.batch_reserve, self.owed, self.tick_at, self.spent_cached)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::probe_path]:
@@ -111,7 +111,7 @@ def rules.TcpConnection.probe_path
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 limit
     let (t, i, sr, sb, w, s, q, q1, a, i1, a1, i2, i3, o, o1, o2, t1, c, i4,
-      b1, b2) ←
+      b1, o3, b2) ←
       rules.TcpConnection.probe_path_loop self2 mtu self.tcb.snd_next 0#usize
     let i5 ← control.min64 self.tcb.congestion.cwnd t.congestion.cwnd
     ok
@@ -144,6 +144,7 @@ def rules.TcpConnection.probe_path
         choice := c,
         batch_reserve := i4,
         owed := b1,
+        tick_at := o3,
         spent_cached := b2
       }
   else

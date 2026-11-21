@@ -176,6 +176,7 @@ def TcpConnection.new
             },
           batch_reserve := config.batch_reserve,
           owed := false,
+          tick_at := none,
           spent_cached
         })
   else ok none

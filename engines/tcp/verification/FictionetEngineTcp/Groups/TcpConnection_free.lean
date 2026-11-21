@@ -112,15 +112,27 @@ def TcpConnection.wake_at
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-      match o with
+      let deadline ←
+        match o with
+        | none => ok self.tick_at
+        | some a =>
+          do
+          let i ←
+            match self.tick_at with
+            | none => ok a
+            | some b1 => if a < b1
+                         then ok a
+                         else ok b1
+          ok (some i)
+      match deadline with
       | none => ok none
-      | some deadline =>
-        if deadline <= self.tcb.now
+      | some deadline1 =>
+        if deadline1 <= self.tcb.now
         then ok (some 0#u64)
         else
           let i ← control.HORIZON
-          if deadline < i
-          then ok (some deadline)
+          if deadline1 < i
+          then ok (some deadline1)
           else ok none
   else ok none
 
