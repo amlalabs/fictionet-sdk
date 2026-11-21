@@ -1,14 +1,14 @@
 import FictionetProtoHttp1
 import Http1BridgeClass
 import Library
-import Http1Reference.Encoder
+import Http1Reference
 
 /-! # Bridge: `encoder.rs`, the octets
 
 One theorem per translated helper of `protocols/http1/src/http1/encoder.rs`
 that writes or classifies octets: the function returns `ok` on every input,
-and its result is the reference encoder's (`Http1Spec.Ref`) rendering of the
-same thing.
+and its result is the spec's rendering of the same thing (`Http1Spec`,
+and the decision functions of `Http1Spec.Ref`).
 
 * `write` copies a slice into the room when it fits and leaves the room as
   it was otherwise (`overwrite`, the same as `class::keep`).
