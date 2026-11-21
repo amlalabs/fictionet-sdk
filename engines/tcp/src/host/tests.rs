@@ -4,6 +4,7 @@
 //! (the index, the timer table) against plain models. Only what RFC 9293
 //! requires is checked, never exact bytes the RFCs leave open.
 
+use crate::send::Owed;
 use std::boxed::Box;
 use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
@@ -97,7 +98,7 @@ impl crate::Memory for Mem {
     type Buffer = Bytes;
     type Bitmap = Vec<u64>;
     type Sent = Vec<crate::send::Sent>;
-    type Ip = Vec<Option<IpRequest<Self>>>;
+    type Ip = Vec<Option<Owed<Self::Packet>>>;
     type User = Vec<Option<crate::Event<Self>>>;
     type Deferred = Vec<Option<crate::rules::Raw<Buf>>>;
 }

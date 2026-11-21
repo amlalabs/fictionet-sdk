@@ -66,9 +66,8 @@ def TcpConnection.into_parts
   let t2 ← send.SentRing.into_entries self.sent
   let t3 ←
     fictionet_core.queue.Ring.into_slots
-      memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-      memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-      self.ip
+      memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionOwedInst
+      memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionOwedInst self.ip
   let t4 ←
     fictionet_core.queue.Ring.into_slots
       memoryMemoryInst.coreconvertAsRefSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst

@@ -48,33 +48,33 @@ open TableProofs (ok_of_spec)
 
 /-! ## Keys compared as the Rust compares them -/
 
-deriving instance DecidableEq for host.rows.Socket
-deriving instance DecidableEq for host.rows.SocketPair
+deriving instance DecidableEq for types.Socket
+deriving instance DecidableEq for types.SocketPair
 deriving instance DecidableEq for host.rows.Listening
 deriving instance DecidableEq for host.rows.Key
 
-theorem socket_same_spec (a b : host.rows.Socket) :
-    host.rows.Socket.same a b = ok (decide (a = b)) := by
+theorem socket_same_spec (a b : types.Socket) :
+    types.Socket.same a b = ok (decide (a = b)) := by
   obtain ⟨aa, ap⟩ := a
   obtain ⟨ba, bp⟩ := b
-  simp only [host.rows.Socket.same, EndpointsProofs.same_spec, bind_ok, ok.injEq]
+  simp only [types.Socket.same, EndpointsProofs.same_spec, bind_ok, ok.injEq]
   rw [Bool.eq_iff_iff]
-  simp only [Bool.and_eq_true, decide_eq_true_eq, host.rows.Socket.mk.injEq]
+  simp only [Bool.and_eq_true, decide_eq_true_eq, types.Socket.mk.injEq]
   tauto
 
-theorem pair_same_spec (a b : host.rows.SocketPair) :
-    host.rows.SocketPair.same a b = ok (decide (a = b)) := by
+theorem pair_same_spec (a b : types.SocketPair) :
+    types.SocketPair.same a b = ok (decide (a = b)) := by
   obtain ⟨al, ar⟩ := a
   obtain ⟨bl, br⟩ := b
-  simp only [host.rows.SocketPair.same, socket_same_spec, bind_ok, ok.injEq]
+  simp only [types.SocketPair.same, socket_same_spec, bind_ok, ok.injEq]
   rw [Bool.eq_iff_iff]
-  simp only [Bool.and_eq_true, decide_eq_true_eq, host.rows.SocketPair.mk.injEq]
+  simp only [Bool.and_eq_true, decide_eq_true_eq, types.SocketPair.mk.injEq]
 
 theorem same_address_spec (a b : Option fictionet_core.addresses.Address) :
     host.rows.same_address a b = ok (decide (a = b)) := by
   cases a <;> cases b <;> simp [host.rows.same_address, EndpointsProofs.same_spec]
 
-theorem same_socket_spec (a b : Option host.rows.Socket) :
+theorem same_socket_spec (a b : Option types.Socket) :
     host.rows.same_socket a b = ok (decide (a = b)) := by
   cases a <;> cases b <;> simp [host.rows.same_socket, socket_same_spec]
 
@@ -87,7 +87,7 @@ theorem listening_same_spec (a b : host.rows.Listening) :
   simp only [Bool.and_eq_true, decide_eq_true_eq, host.rows.Listening.mk.injEq]
   tauto
 
-theorem is_pair_spec (key : host.rows.Key) (pair : host.rows.SocketPair) :
+theorem is_pair_spec (key : host.rows.Key) (pair : types.SocketPair) :
     host.index.is_pair key pair = ok (decide (key = .Pair pair)) := by
   cases key <;> simp [host.index.is_pair, pair_same_spec]
 
@@ -148,7 +148,7 @@ theorem words_spec (a : fictionet_core.addresses.Address) : host.index.words a �
   cases a <;> simp only [host.index.words, lift, bind_ok] <;> step*
 
 @[step]
-theorem pair_words_spec (p : host.rows.SocketPair) : host.index.pair_words p ⦃ _ => True ⦄ := by
+theorem pair_words_spec (p : types.SocketPair) : host.index.pair_words p ⦃ _ => True ⦄ := by
   unfold host.index.pair_words
   simp only [lift]
   step*

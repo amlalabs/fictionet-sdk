@@ -14,7 +14,7 @@ public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
-public import FictionetEngineTcp.Groups.rules_TcpConnection_own_sent_loop0
+public import FictionetEngineTcp.Groups.send_copy_out
 public import FictionetEngineTcp.Groups.send_SentRing_clear
 public import FictionetEngineTcp.Groups.send_SendBuffer_reset
 public import FictionetEngineTcp.Groups.rules_TcpConnection_clear_deferred_loop

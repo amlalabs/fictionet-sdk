@@ -145,7 +145,7 @@ def keyOf (rows : H → Option (host.rows.Row C H)) (h : H) : Option host.rows.K
   (rows h).map (·.key)
 
 theorem find_pair_loop_spec (hl : PoolProofs.Laws pl inv model issued) {p : P} (hp : inv p)
-    (pair : host.rows.SocketPair) :
+    (pair : types.SocketPair) :
     ∀ (L : List H) (prev : Option H), Linked (chainOf (model p)) prev L →
       host.index.Index.find_pair_loop pl L.head? p pair =
         ok (L.find? (fun h => decide (keyOf (model p) h = some (.Pair pair))))
@@ -215,7 +215,7 @@ theorem key_chain (lw : PoolProofs.Lawful ar am) {ix : host.index.Index H X}
 `none` when there is none. -/
 theorem find_pair_spec (hl : PoolProofs.Laws pl inv model issued)
     (lw : PoolProofs.Lawful ar am) (ix : host.index.Index H X) (p : P) (hp : inv p)
-    (hI : Inv lw model ix p) (pair : host.rows.SocketPair) :
+    (hI : Inv lw model ix p) (pair : types.SocketPair) :
     ∃ o, host.index.Index.find_pair cp ar am pl ix p pair = ok o ∧
       ∀ h, o = some h ↔ IndexedAs (model p) h (.Pair pair) := by
   obtain ⟨s, hH⟩ := hI
@@ -327,7 +327,7 @@ theorem path_slot (lw : PoolProofs.Lawful ar am) {ix : host.index.Index H X}
 open Classical in
 theorem link_path_spec (hl : PoolProofs.Laws pl inv model issued)
     (lw : PoolProofs.Lawful ar am) (ix : host.index.Index H X) (p : P) (hp : inv p) {id : H}
-    {r1 : host.rows.Row C H} (hr1 : model p id = some r1) (pair : host.rows.SocketPair)
+    {r1 : host.rows.Row C H} (hr1 : model p id = some r1) (pair : types.SocketPair)
     {cb : Usize}
     (hcb : PB ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) pair.«local».address
       pair.remote.address = ok cb)
@@ -672,7 +672,7 @@ holds two records with that pair. -/
 theorem link_needs_unique (hl : PoolProofs.Laws pl inv model issued)
     (lw : PoolProofs.Lawful ar am) (ix : host.index.Index H X) (p : P) (hp : inv p)
     (hI : Inv lw model ix p) {id : H} {r : host.rows.Row C H} (hr : model p id = some r)
-    (hu : r.indexed = false) {q : host.rows.SocketPair} (hq : r.key = .Pair q) {h : H}
+    (hu : r.indexed = false) {q : types.SocketPair} (hq : r.key = .Pair q) {h : H}
     (hh : IndexedAs (model p) h (.Pair q)) :
     ∃ ix' p', host.index.Index.link cp ar am pl ix p id = ok (ix', p') ∧
       ¬ Inv lw model ix' p' := by
@@ -704,7 +704,7 @@ theorem link_noop (hl : PoolProofs.Laws pl inv model issued) (ix : host.index.In
 open Classical in
 theorem unlink_path_spec (hl : PoolProofs.Laws pl inv model issued)
     (lw : PoolProofs.Lawful ar am) (ix : host.index.Index H X) (p : P) (hp : inv p)
-    (pair : host.rows.SocketPair) (links : host.rows.Links H) {cb : Usize}
+    (pair : types.SocketPair) (links : host.rows.Links H) {cb : Usize}
     (hcb : PB ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) pair.«local».address
       pair.remote.address = ok cb)
     {bk : host.index.Bucket H} (hbk : (lw.view ix.buckets).val[cb.val]? = some bk)

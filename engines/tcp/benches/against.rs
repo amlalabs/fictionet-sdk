@@ -41,6 +41,7 @@
 //! implementation; Fictionet runs its RFC 5681 controller. These are costs
 //! of the specified builds, not evidence of equal congestion algorithms.
 
+use fictionet_engine_tcp::send::Owed;
 use std::collections::VecDeque;
 use std::fmt;
 use std::sync::Mutex;
@@ -50,8 +51,8 @@ use fictionet_bench_support::{Counter, Counts, Pooled};
 use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::{Emit, Parse};
-use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::Address;
+use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::{Down, Piece, SM, Source, Time, Up};
 use fictionet_engine_tcp::{
     Arrival, Call, Command, Config, Endpoint, Event, Incoming, IpRequest, IpUp, Memory, Mptcp,
@@ -327,7 +328,7 @@ impl Memory for Mem {
     type Buffer = Bytes;
     type Bitmap = Words;
     type Sent = [fictionet_engine_tcp::send::Sent; 256];
-    type Ip = [Option<IpRequest<Mem>>; 128];
+    type Ip = [Option<Owed<Self::Packet>>; 128];
     type User = [Option<Event<Mem>>; 64];
     type Deferred = [Option<fictionet_engine_tcp::rules::Raw<Buf>>; 128];
 }
