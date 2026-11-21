@@ -57,44 +57,33 @@ namespace fictionet_engine_tcp
     Source: 'engines/tcp/src/host/timers.rs' -/
 @[global_simps, irreducible] def host.timers.LEVELS : Std.Usize := 11#usize
 
-/-- [fictionet_engine_tcp::host::timers::{fictionet_engine_tcp::host::timers::Wheel<H>}::first]: loop 0:
-    Source: 'engines/tcp/src/host/timers.rs' -/
-@[rust_loop]
-def host.timers.Wheel.first_loop
-  {H : Type _} (self : host.timers.Wheel H) (level : Std.Usize) :
-  Result (Option (Std.Usize × Std.U64))
-  := do
-  if level < host.timers.LEVELS
-  then
-    let bits ← Array.index_usize self.occupied level
-    if bits != 0#u64
-    then
-      let slot ← receive.trailing_zeros bits
-      let i ← lift (UScalar.cast .U64 level)
-      let i1 ← host.timers.above self.cursor i
-      let i2 ← lift (UScalar.cast .U64 level)
-      let i3 ← i2 * host.timers.BITS
-      let i4 ← slot <<< i3
-      let start ← lift (i1 ||| i4)
-      let i5 ← level * host.timers.WIDTH
-      let i6 ← lift (UScalar.cast .Usize slot)
-      let i7 ← i5 + i6
-      ok (some (i7, start))
-    else
-      let level1 ← level + 1#usize
-      host.timers.Wheel.first_loop self level1
-  else ok none
-partial_fixpoint
-
 /-- [fictionet_engine_tcp::host::timers::{fictionet_engine_tcp::host::timers::Wheel<H>}::first]:
     Source: 'engines/tcp/src/host/timers.rs' -/
-@[reducible]
 def host.timers.Wheel.first
   {H : Type _} (coremarkerCopyInst : core.marker.Copy H)
   (self : host.timers.Wheel H) :
   Result (Option (Std.Usize × Std.U64))
   := do
-  host.timers.Wheel.first_loop self 0#usize
+  if self.levels = 0#u64
+  then ok none
+  else
+    let i ← receive.trailing_zeros self.levels
+    let level ← lift (UScalar.cast .Usize i)
+    if level >= host.timers.LEVELS
+    then ok none
+    else
+      let i1 ← Array.index_usize self.occupied level
+      let slot ← receive.trailing_zeros i1
+      let i2 ← lift (UScalar.cast .U64 level)
+      let i3 ← host.timers.above self.cursor i2
+      let i4 ← lift (UScalar.cast .U64 level)
+      let i5 ← i4 * host.timers.BITS
+      let i6 ← slot <<< i5
+      let start ← lift (i3 ||| i6)
+      let i7 ← level * host.timers.WIDTH
+      let i8 ← lift (UScalar.cast .Usize slot)
+      let i9 ← i7 + i8
+      ok (some (i9, start))
 
 /-- [fictionet_engine_tcp::host::timers::{fictionet_engine_tcp::host::timers::Wheel<H>}::due]: loop 0:
     Source: 'engines/tcp/src/host/timers.rs'

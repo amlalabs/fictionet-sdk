@@ -8,7 +8,6 @@ public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_rows_Fifo_is_empty
-public import FictionetEngineTcp.Groups.host_Tcp_asks
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

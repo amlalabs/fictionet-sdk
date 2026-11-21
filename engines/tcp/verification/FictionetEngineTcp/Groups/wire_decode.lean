@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Datagram_bytes
-public import FictionetInterfaceDatagrams.Groups.Datagram_ipv6
+public import FictionetInterfaceDatagrams.Groups.Datagram_ends
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
@@ -66,19 +66,15 @@ def wire.reading
   | fictionet_interface_datagrams.Up.Upward u =>
     match u with
     | fictionet_interface_datagrams.Upward.Transport _ d =>
-      let a ←
-        fictionet_interface_datagrams.Datagram.source
-          memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
-          d
-      let a1 ←
-        fictionet_interface_datagrams.Datagram.destination
+      let (source, destination) ←
+        fictionet_interface_datagrams.Datagram.ends
           memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
           d
       let s ←
         fictionet_interface_datagrams.Datagram.bytes
           memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
           d
-      let r ← wire.decode a a1 s
+      let r ← wire.decode source destination s
       match r with
       | core.result.Result.Ok decoded => ok (wire.Reading.Segment decoded)
       | core.result.Result.Err de =>

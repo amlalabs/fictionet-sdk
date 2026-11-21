@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.Datagram_ipv6
 public import FictionetInterfaceDatagrams.Groups.Datagram_options
+public import FictionetInterfaceDatagrams.Groups.Datagram_specific_destination
 public import FictionetInterfaceDatagrams.Groups.Options4_bytes
 public import FictionetInterfaceDatagrams.Groups.Options4_passed_loop0_loop0
 public import FictionetInterfaceDatagrams.Groups.Specific

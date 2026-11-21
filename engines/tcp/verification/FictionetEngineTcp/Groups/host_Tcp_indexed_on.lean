@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetInterfaceDatagrams.Groups.Datagram_bytes
-public import FictionetInterfaceDatagrams.Groups.Datagram_ipv6
-public import FictionetInterfaceDatagrams.Groups.Datagram_to_host
+public import FictionetInterfaceDatagrams.Groups.Datagram_ends
+public import FictionetInterfaceDatagrams.Groups.Datagram_to_host_at
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetEngineTcp.Groups.types_Socket
 public import FictionetEngineTcp.Groups.types_Socket_same
@@ -146,34 +146,30 @@ def host.Tcp.receive
   if b
   then ok self
   else
-    let b1 ←
-      fictionet_interface_datagrams.Datagram.to_host
+    let (source, destination) ←
+      fictionet_interface_datagrams.Datagram.ends
         MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
         d
+    let b1 ←
+      fictionet_interface_datagrams.Datagram.to_host_at
+        MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+        d destination
     if b1
     then
-      let a ←
-        fictionet_interface_datagrams.Datagram.source
-          MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
-          d
-      let a1 ←
-        fictionet_interface_datagrams.Datagram.destination
-          MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
-          d
       let s ←
         fictionet_interface_datagrams.Datagram.bytes
           MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
           d
-      let r ← wire.decode a a1 s
+      let r ← wire.decode source destination s
       match r with
       | core.result.Result.Ok decoded =>
         let (broadcast, source_valid) ←
-          wire.verdicts MemoryInst.memoryMemoryInst d
+          wire.verdicts MemoryInst.memoryMemoryInst d (source, destination)
         let b2 ←
           rules.valid_envelope decoded.fields.flags broadcast source_valid
         if b2
         then
-          let sp ← host.pair_of MemoryInst.memoryMemoryInst d decoded
+          let sp ← host.pair_of (source, destination) decoded
           let r1 ← host.Tcp.route MemoryInst self sp
           match r1 with
           | host.Reaches.Tcb id =>

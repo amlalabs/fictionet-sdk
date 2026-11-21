@@ -2,12 +2,16 @@
 module
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.octet
+public import FictionetInterfaceDatagrams.Groups.word
 public import FictionetInterfaceDatagrams.Groups.within
 public import FictionetInterfaceDatagrams.Groups.Datagram_ipv6
+public import FictionetInterfaceDatagrams.Groups.Datagram_ends
+public import FictionetInterfaceDatagrams.Groups.Datagram_specific_destination
+public import FictionetInterfaceDatagrams.Groups.Datagram_tos
 public import FictionetInterfaceDatagrams.Groups.Datagram_bytes
 public import FictionetInterfaceDatagrams.Groups.Datagram_options
 public import FictionetInterfaceDatagrams.Groups.Datagram_invoking
-public import FictionetInterfaceDatagrams.Groups.Datagram_to_host
+public import FictionetInterfaceDatagrams.Groups.Datagram_to_host_at
 public import FictionetInterfaceDatagrams.Groups.IpDelivery
 public import FictionetInterfaceDatagrams.Groups.Control
 public import FictionetInterfaceDatagrams.Groups.IpSend

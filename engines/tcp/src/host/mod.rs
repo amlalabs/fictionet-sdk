@@ -117,15 +117,16 @@ const fn on_path(config: &crate::Config, path: &Path) -> Option<crate::Config> {
 }
 
 /// The pair a segment from IP names, seen from this host: the addresses
-/// of its IP header and the ports of its TCP header, `decoded`.
-pub fn pair_of<M: crate::Memory>(d: &Datagram<M>, decoded: &Decoded) -> SocketPair {
+/// of its IP header, `source` and `destination`, and the ports of its TCP
+/// header, `decoded`.
+pub const fn pair_of((source, destination): (&Address, &Address), decoded: &Decoded) -> SocketPair {
     SocketPair {
         local: Socket {
-            address: d.destination(),
+            address: *destination,
             port: decoded.fields.destination_port,
         },
         remote: Socket {
-            address: d.source(),
+            address: *source,
             port: decoded.fields.source_port,
         },
     }
@@ -1380,7 +1381,7 @@ impl<M: Memory> Tcp<M> {
             *out = Some(advice);
             return;
         }
-        if self.asked.is_none() {
+        if self.asks() {
             if let Some(query) = self.ask() {
                 *out = Some(datagrams::Request::Query(query));
                 return;
@@ -1460,8 +1461,7 @@ impl<M: Memory> Tcp<M> {
         if !self.config.reset_closed {
             return;
         }
-        let source = d.source();
-        let destination = d.destination();
+        let (source, destination) = d.ends();
         let read = wire::segment_of(d.packet, d.start, d.end, decoded);
         let Some(reset) = reset_reply(&read) else {
             return;
@@ -1510,7 +1510,8 @@ impl<M: Memory> Tcp<M> {
         if bits & flags::SYN == 0 {
             return self.drop(DropReason::Ignored);
         }
-        let pair = pair_of::<M>(&d, decoded);
+        let (source, destination) = d.ends();
+        let pair = pair_of((&source, &destination), decoded);
         let parked = match self.rows.get_mut(&id) {
             Some(row) => row.engine.park(d),
             None => false,
@@ -1579,7 +1580,8 @@ impl<M: Memory> Tcp<M> {
             _ => false,
         };
         let decoded = if taken {
-            match wire::decode(&d.source(), &d.destination(), d.bytes()) {
+            let (source, destination) = d.ends();
+            match wire::decode(&source, &destination, d.bytes()) {
                 Ok(decoded) => Some(decoded),
                 Err(_) => None,
             }
@@ -1723,20 +1725,21 @@ impl<M: Memory> Tcp<M> {
         }
         // IP's facts say whether the destination is one of the host's
         // unicast addresses (`Datagram::to_host`).
-        if !d.to_host() {
+        let (source, destination) = d.ends();
+        if !d.to_host_at(&destination) {
             return self.drop(DropReason::NotLocal);
         }
         // The octets are read in place: a segment that does not decode is
         // dropped (rfc/tcp's `Received`), one with an illegal option
         // length too, which carries nothing for any connection (MUST-7).
-        let Ok(decoded) = wire::decode(&d.source(), &d.destination(), d.bytes()) else {
+        let Ok(decoded) = wire::decode(&source, &destination, d.bytes()) else {
             return self.drop(DropReason::Malformed);
         };
-        let (broadcast, source_valid) = wire::verdicts::<M>(&d);
+        let (broadcast, source_valid) = wire::verdicts::<M>(&d, (&source, &destination));
         if !valid_envelope(decoded.fields.flags, broadcast, source_valid) {
             return self.drop(DropReason::Invalid);
         }
-        match self.route(&pair_of::<M>(&d, &decoded)) {
+        match self.route(&pair_of((&source, &destination), &decoded)) {
             Reaches::Tcb(id) => {
                 self.located = Some(id);
                 // A record that holds the SYN that made it takes nothing

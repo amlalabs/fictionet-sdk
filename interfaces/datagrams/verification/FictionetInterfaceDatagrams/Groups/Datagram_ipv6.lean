@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.octet
+public import FictionetInterfaceDatagrams.Groups.word
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -65,40 +66,5 @@ def Datagram.destination
        ok (fictionet_core.addresses.Address.V6 i)
   else let i ← word p 16#usize
        ok (fictionet_core.addresses.Address.V4 i)
-
-/-- [fictionet_interface_datagrams::{fictionet_interface_datagrams::Datagram<P>}::specific_destination]:
-    Source: 'interfaces/datagrams/src/lib.rs'
-    Visibility: public -/
-def Datagram.specific_destination
-  {P : Type _} (coreconvertAsRefPSliceU8Inst : core.convert.AsRef P (Slice
-  Std.U8)) (self : Datagram P) :
-  Result (Option fictionet_core.addresses.Address)
-  := do
-  match self.specific with
-  | Specific.Destination =>
-    let a ← Datagram.destination coreconvertAsRefPSliceU8Inst self
-    ok (some a)
-  | Specific.Own4 a => ok (some (fictionet_core.addresses.Address.V4 a))
-  | Specific.Unknown => ok none
-
-/-- [fictionet_interface_datagrams::{fictionet_interface_datagrams::Datagram<P>}::tos]:
-    Source: 'interfaces/datagrams/src/lib.rs'
-    Visibility: public -/
-def Datagram.tos
-  {P : Type _} (coreconvertAsRefPSliceU8Inst : core.convert.AsRef P (Slice
-  Std.U8)) (self : Datagram P) :
-  Result Std.U8
-  := do
-  let p ← coreconvertAsRefPSliceU8Inst.as_ref self.packet
-  let b ← Datagram.ipv6 coreconvertAsRefPSliceU8Inst self
-  if b
-  then
-    let i ← octet p 0#usize
-    let i1 ← lift (i &&& 15#u8)
-    let i2 ← i1 <<< 4#i32
-    let i3 ← octet p 1#usize
-    let i4 ← i3 >>> 4#i32
-    ok (i2 ||| i4)
-  else octet p 1#usize
 
 end fictionet_interface_datagrams
