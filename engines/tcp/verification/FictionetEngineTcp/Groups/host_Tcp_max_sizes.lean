@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.net_header_Address
+public import FictionetEngineTcp.Groups.host_Memory
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.types_Command
 public import FictionetEngineTcp.Groups.host_CallError
@@ -30,22 +31,25 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::max_sizes]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, R, V, W, N, M, H, SENT, IPQ, USERQ, DEFER>}::max_sizes]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.max_sizes
-  {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
-  Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
-  {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (WorldInst : host.World W B)
-  (self : host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (local_address : fictionet_core.net.header.Address)
+  {P : Type _} {B : Type _} {R : Type _} {V : Type _} {W : Type _} {N :
+  Std.Usize} {M : Std.Usize} {H : Std.Usize} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefRSliceU8Inst :
+  core.convert.AsRef R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst :
+  core.convert.AsMut R (Slice Std.U8)) (coreconvertAsRefVSliceU64Inst :
+  core.convert.AsRef V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst :
+  core.convert.AsMut V (Slice Std.U64)) (WorldInst : host.World W B)
+  (MemoryInst : host.Memory W R V)
+  (self : host.Tcp P B R V W N M H SENT IPQ USERQ DEFER)
+  (local_address : fictionet_core.net.header.Address)
   (remote : fictionet_core.net.header.Address) (tos : Std.U8) :
-  Result (host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-    DEFER)
+  Result (host.Tcp P B R V W N M H SENT IPQ USERQ DEFER)
   := do
   let (receive, send) ←
     fictionet_coreendpointsIpInst.max_sizes self.ip local_address remote tos
@@ -57,56 +61,73 @@ def host.Tcp.max_sizes
           (some (host.Answer.MaxSizes local_address remote tos receive send))
     }
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::command]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, R, V, W, N, M, H, SENT, IPQ, USERQ, DEFER>}::command]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.command
-  {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
-  Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
-  {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (WorldInst : host.World W B)
-  (self : host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (now : fictionet_core.Time) (command : host.Command B) :
-  Result (host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-    DEFER)
+  {P : Type _} {B : Type _} {R : Type _} {V : Type _} {W : Type _} {N :
+  Std.Usize} {M : Std.Usize} {H : Std.Usize} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefRSliceU8Inst :
+  core.convert.AsRef R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst :
+  core.convert.AsMut R (Slice Std.U8)) (coreconvertAsRefVSliceU64Inst :
+  core.convert.AsRef V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst :
+  core.convert.AsMut V (Slice Std.U64)) (WorldInst : host.World W B)
+  (MemoryInst : host.Memory W R V)
+  (self : host.Tcp P B R V W N M H SENT IPQ USERQ DEFER)
+  (now : fictionet_core.Time) (command : host.Command B R) :
+  Result (host.Tcp P B R V W N M H SENT IPQ USERQ DEFER)
   := do
   match command with
   | host.Command.Bind address port backlog =>
     host.Tcp.bind fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self address
-      port backlog
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst WorldInst
+      MemoryInst self address port backlog
   | host.Command.Unbind b =>
     let (b1, self1) ←
       host.Tcp.unbind fictionet_coreendpointsIpInst
         coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst WorldInst self now b
+        corecloneCloneInst coreconvertAsRefRSliceU8Inst
+        coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+        coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self now b
     if b1
     then ok self1
     else ok { self1 with unbinding := (some b) }
   | host.Command.Connect address port remote =>
     host.Tcp.connect fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self now
-      address port remote
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst WorldInst
+      MemoryInst self now address port remote
   | host.Command.Call pair call =>
     host.Tcp.call fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self now pair
-      call
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst WorldInst
+      MemoryInst self now pair call
   | host.Command.SourceAddress remote tos =>
     let result ← fictionet_coreendpointsIpInst.source self.ip remote tos
     ok { self with answer := (some (host.Answer.Source remote tos result)) }
   | host.Command.MaxSizes local_address remote tos =>
     host.Tcp.max_sizes fictionet_coreendpointsIpInst
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst WorldInst self local_address remote tos
+      corecloneCloneInst coreconvertAsRefRSliceU8Inst
+      coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+      coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self local_address
+      remote tos
   | host.Command.Advise a =>
     ok
       { self with answer := (some (host.Answer.Advised a)), pending := (some a)
       }
   | host.Command.Recover =>
     host.Tcp.recover fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self now
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst WorldInst
+      MemoryInst self now
 
 end fictionet_engine_tcp

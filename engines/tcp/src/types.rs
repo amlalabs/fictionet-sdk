@@ -92,9 +92,8 @@ impl Default for Options {
 }
 
 /// The octets of a segment: one range of a buffer the world made, or none.
-/// No octet is copied to build it from one application write; text that
-/// crosses from one write to the next is copied into one buffer the world
-/// gives (`Ranges::span`). One range and no octets held in place keep a
+/// A segment the engine sends has its text copied out of the send buffer
+/// into one buffer the world gives (`SendBuffer::span`). One range keeps a
 /// segment small, so the engine moves it with a few register stores
 /// rather than a call to `memmove`.
 pub struct Payload<B> {
@@ -209,8 +208,7 @@ pub struct IcmpError {
 }
 
 /// What the application is told (`TcpSpec.Effect`, less what goes to IP).
-#[derive(Clone)]
-pub enum Notice<B> {
+pub enum Notice<B, R> {
     Request,
     Established,
     /// Delivered octets in a buffer of their own.
@@ -229,6 +227,13 @@ pub enum Notice<B> {
         receive_queued: u64,
     },
     ScaleClamped(u8),
+    /// The receive and send buffers an open or listen handed over, given
+    /// back: the connection closed, or the command that brought them was
+    /// refused.
+    Released {
+        receive: R,
+        send: R,
+    },
 }
 
 /// RFC 9293 section 3.9.2: one segment for IP to send on the connection's
@@ -263,15 +268,24 @@ pub enum Below<B> {
 }
 
 /// What the application, or the connection manager on its behalf, asks
-/// (`TcpSpec.Event`, less the engine's own services).
-pub enum Command<B> {
+/// (`TcpSpec.Event`, less the engine's own services). An open, a listen and
+/// a request bring the connection's receive and send buffers; they come
+/// back in `Notice::Released`.
+pub enum Command<B, R> {
     ActiveOpen {
         broadcast_remote: bool,
+        receive: R,
+        send: R,
     },
-    PassiveOpen,
+    PassiveOpen {
+        receive: R,
+        send: R,
+    },
     Request {
         syn: Arrival<B>,
         wait: u64,
+        receive: R,
+        send: R,
     },
     Accept,
     Reject,
@@ -311,8 +325,8 @@ pub trait Services<B> {
     /// the secret keyed function of the socket pair.
     fn iss(&mut self, now: u64) -> u32;
     /// A buffer of its own, `len` octets long, for the engine to write: for
-    /// delivered text and for a segment whose text spans more than two
-    /// writes. Its `AsMut` view must be exactly `len` octets.
+    /// delivered text and for each segment's text. Its `AsMut` view must be
+    /// exactly `len` octets.
     fn buffer(&mut self, len: usize) -> B;
     /// RFC 9293 sections 3.7.1 and 3.9.2.1: the IP option octets the route
     /// costs on this connection's path.

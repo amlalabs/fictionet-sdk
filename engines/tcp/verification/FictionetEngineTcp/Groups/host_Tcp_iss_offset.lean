@@ -14,6 +14,7 @@ public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetEngineTcp.Groups.host_Socket
 public import FictionetEngineTcp.Groups.host_index_Hashed_find
 public import FictionetEngineTcp.Groups.host_index_Hashed_insert_loop
+public import FictionetEngineTcp.Groups.host_Memory
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Keyed
 public import FictionetEngineTcp.Groups.host_Keyed_Insts_Fictionet_engine_tcpTypesServices_iss
@@ -47,19 +48,23 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::iss_offset]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, R, V, W, N, M, H, SENT, IPQ, USERQ, DEFER>}::iss_offset]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.iss_offset
-  {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
-  Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
-  {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (WorldInst : host.World W B)
-  (self : host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (pair : host.SocketPair) :
+  {P : Type _} {B : Type _} {R : Type _} {V : Type _} {W : Type _} {N :
+  Std.Usize} {M : Std.Usize} {H : Std.Usize} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefRSliceU8Inst :
+  core.convert.AsRef R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst :
+  core.convert.AsMut R (Slice Std.U8)) (coreconvertAsRefVSliceU64Inst :
+  core.convert.AsRef V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst :
+  core.convert.AsMut V (Slice Std.U64)) (WorldInst : host.World W B)
+  (MemoryInst : host.Memory W R V)
+  (self : host.Tcp P B R V W N M H SENT IPQ USERQ DEFER)
+  (pair : host.SocketPair) :
   Result Std.U32
   := do
   fictionet_core.endpoints.isn_hash
@@ -67,30 +72,35 @@ def host.Tcp.iss_offset
     self.isn_key pair.local.address pair.local.port pair.remote.address
     pair.remote.port
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::listen_segment]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, R, V, W, N, M, H, SENT, IPQ, USERQ, DEFER>}::listen_segment]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.listen_segment
-  {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
-  Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
-  {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (WorldInst : host.World W B)
-  (self : host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (now : fictionet_core.Time) («at» : Std.Usize)
-  (incoming : host.Incoming B) :
-  Result (host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-    DEFER)
+  {P : Type _} {B : Type _} {R : Type _} {V : Type _} {W : Type _} {N :
+  Std.Usize} {M : Std.Usize} {H : Std.Usize} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefRSliceU8Inst :
+  core.convert.AsRef R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst :
+  core.convert.AsMut R (Slice Std.U8)) (coreconvertAsRefVSliceU64Inst :
+  core.convert.AsRef V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst :
+  core.convert.AsMut V (Slice Std.U64)) (WorldInst : host.World W B)
+  (MemoryInst : host.Memory W R V)
+  (self : host.Tcp P B R V W N M H SENT IPQ USERQ DEFER)
+  (now : fictionet_core.Time) («at» : Std.Usize) (incoming : host.Incoming B)
+  :
+  Result (host.Tcp P B R V W N M H SENT IPQ USERQ DEFER)
   := do
   let i ←
     lift (incoming.arrival.segment.flags &&& fictionet_proto_tcp.tcp.flags.RST)
   if i != 0#u8
   then
     host.Tcp.drop fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self
-      host.DropReason.Ignored
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst WorldInst
+      MemoryInst self host.DropReason.Ignored
   else
     let i1 ←
       lift (incoming.arrival.segment.flags &&&
@@ -99,7 +109,9 @@ def host.Tcp.listen_segment
     then
       host.Tcp.closed fictionet_coreendpointsIpInst
         coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst WorldInst self incoming
+        corecloneCloneInst coreconvertAsRefRSliceU8Inst
+        coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+        coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self incoming
     else
       let i2 ←
         lift (incoming.arrival.segment.flags &&&
@@ -108,7 +120,10 @@ def host.Tcp.listen_segment
       then
         host.Tcp.drop fictionet_coreendpointsIpInst
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst WorldInst self host.DropReason.Ignored
+          corecloneCloneInst coreconvertAsRefRSliceU8Inst
+          coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+          coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self
+          host.DropReason.Ignored
       else
         let o ←
           fictionet_core.endpoints.Endpoints.binding self.listeners «at»
@@ -122,28 +137,41 @@ def host.Tcp.listen_segment
           then
             host.Tcp.drop fictionet_coreendpointsIpInst
               coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst WorldInst self host.DropReason.Retained
+              corecloneCloneInst coreconvertAsRefRSliceU8Inst
+              coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+              coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self
+              host.DropReason.Retained
           else
             let path ←
               host.Tcp.path fictionet_coreendpointsIpInst
                 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                corecloneCloneInst WorldInst self pair
+                corecloneCloneInst coreconvertAsRefRSliceU8Inst
+                coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+                coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self pair
             let offset ←
               host.Tcp.iss_offset fictionet_coreendpointsIpInst
                 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                corecloneCloneInst WorldInst self pair
-            let o2 ←
+                corecloneCloneInst coreconvertAsRefRSliceU8Inst
+                coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+                coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self pair
+            let (o2, self1) ←
               host.Tcp.open fictionet_coreendpointsIpInst
                 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                corecloneCloneInst WorldInst self path offset
+                corecloneCloneInst coreconvertAsRefRSliceU8Inst
+                coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+                coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self path
+                offset
             match o2 with
             | none =>
               host.Tcp.drop fictionet_coreendpointsIpInst
                 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                corecloneCloneInst WorldInst self host.DropReason.Refused
+                corecloneCloneInst coreconvertAsRefRSliceU8Inst
+                coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+                coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self1
+                host.DropReason.Refused
             | some engine =>
               let (r, t) ←
-                fictionet_core.table.Table.insert self.connections pair
+                fictionet_core.table.Table.insert self1.connections pair
                   ({
                      engine,
                      held := none,
@@ -152,16 +180,15 @@ def host.Tcp.listen_segment
                      sending := false,
                      retired := false,
                      wake := none
-                   } : host.Row (TcpConnection B (host.Keyed W) SLOTS SENT
-                  SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (types.Command
-                  B))
+                   } : host.Row (TcpConnection B (host.Keyed W) R V SENT IPQ
+                  USERQ DEFER) (types.Command B R))
               match r with
               | core.result.Result.Ok made =>
-                let (b1, h) ← host.index.Hashed.insert self.index pair made
+                let (b1, h) ← host.index.Hashed.insert self1.index pair made
                 if b1
                 then
                   let (o3, get_mut_back) ←
-                    fictionet_core.endpoints.Endpoints.get_mut self.listeners
+                    fictionet_core.endpoints.Endpoints.get_mut self1.listeners
                       «at»
                   let e ←
                     match o3 with
@@ -173,50 +200,79 @@ def host.Tcp.listen_segment
                         { listener with half_open := i3 }))
                   let (o4, get_mut_back1) ←
                     fictionet_core.table.Table.get_mut t made
-                  let t1 ←
+                  let (s, t1) ←
                     match o4 with
-                    | none => ok (get_mut_back1 none)
+                    | none =>
+                      let t2 := get_mut_back1 none
+                      ok (self1.settings, t2)
                     | some row =>
                       do
+                      let ((receive, send), t2) ←
+                        MemoryInst.buffers self1.settings.world
                       let (_, tc, _) ←
                         TcpConnection.Insts.Fictionet_coreSMDownCommand.step
                           coreconvertAsRefBSliceU8Inst
                           coreconvertAsMutBSliceU8Inst corecloneCloneInst
                           (host.Keyed.Insts.Fictionet_engine_tcpTypesServices
-                          WorldInst)
+                          WorldInst) coreconvertAsRefRSliceU8Inst
+                          coreconvertAsMutRSliceU8Inst
+                          coreconvertAsRefVSliceU64Inst
+                          coreconvertAsMutVSliceU64Inst
                           (fictionet_core.endpoints.One.Insts.Fictionet_coreSource
-                          (fictionet_core.stack.Down (types.Command B)))
-                          row.engine now (some types.Command.PassiveOpen)
+                          (fictionet_core.stack.Down (types.Command B R)))
+                          row.engine now (some (types.Command.PassiveOpen
+                          receive send))
                       let (_, tc1) ←
                         TcpConnection.Insts.Fictionet_coreSourceUpNotice.next
                           coreconvertAsRefBSliceU8Inst
                           coreconvertAsMutBSliceU8Inst corecloneCloneInst
                           (host.Keyed.Insts.Fictionet_engine_tcpTypesServices
-                          WorldInst) tc
-                      ok (get_mut_back1 (some { row with engine := tc1 }))
-                  let (b2, self1) ←
+                          WorldInst) coreconvertAsRefRSliceU8Inst
+                          coreconvertAsMutRSliceU8Inst
+                          coreconvertAsRefVSliceU64Inst
+                          coreconvertAsMutVSliceU64Inst tc
+                      let t3 := get_mut_back1 (some { row with engine := tc1 })
+                      ok ({ self1.settings with world := t2 }, t3)
+                  let (b2, self2) ←
                     host.Tcp.below fictionet_coreendpointsIpInst
                       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                      corecloneCloneInst WorldInst
-                      { self with listeners := e, connections := t1, index := h
+                      corecloneCloneInst coreconvertAsRefRSliceU8Inst
+                      coreconvertAsMutRSliceU8Inst
+                      coreconvertAsRefVSliceU64Inst
+                      coreconvertAsMutVSliceU64Inst WorldInst MemoryInst
+                      {
+                        self1
+                          with
+                          settings := s,
+                          listeners := e,
+                          connections := t1,
+                          index := h
                       } made now (types.Below.Segment incoming.arrival)
                   if b2
-                  then ok self1
+                  then ok self2
                   else
                     host.Tcp.drop fictionet_coreendpointsIpInst
                       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                      corecloneCloneInst WorldInst self1 host.DropReason.Full
+                      corecloneCloneInst coreconvertAsRefRSliceU8Inst
+                      coreconvertAsMutRSliceU8Inst
+                      coreconvertAsRefVSliceU64Inst
+                      coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self2
+                      host.DropReason.Full
                 else
                   let (_, t1) ← fictionet_core.table.Table.remove t made
                   host.Tcp.drop fictionet_coreendpointsIpInst
                     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                    corecloneCloneInst WorldInst
-                    { self with connections := t1, index := h }
+                    corecloneCloneInst coreconvertAsRefRSliceU8Inst
+                    coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+                    coreconvertAsMutVSliceU64Inst WorldInst MemoryInst
+                    { self1 with connections := t1, index := h }
                     host.DropReason.Full
               | core.result.Result.Err _ =>
                 host.Tcp.drop fictionet_coreendpointsIpInst
                   coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                  corecloneCloneInst WorldInst { self with connections := t }
-                  host.DropReason.Full
+                  corecloneCloneInst coreconvertAsRefRSliceU8Inst
+                  coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+                  coreconvertAsMutVSliceU64Inst WorldInst MemoryInst
+                  { self1 with connections := t } host.DropReason.Full
 
 end fictionet_engine_tcp

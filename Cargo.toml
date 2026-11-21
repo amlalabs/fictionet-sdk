@@ -69,6 +69,7 @@ redundant_closure = "allow"        # a function item as FnOnce: unimplemented
 redundant_closure_for_method_calls = "allow" # same
 manual_map = "allow"               # Option::map returning a borrow, copied, clone: fails or axioms
 needless_bitwise_bool = "allow"    # && and || before an early return: the rest of the function is copied per operand
+mem_replace_option_with_some = "allow" # Option::replace: an axiom
 
 [workspace.package]
 version = "0.1.0"

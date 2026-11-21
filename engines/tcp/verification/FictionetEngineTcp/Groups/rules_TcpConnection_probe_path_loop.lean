@@ -11,13 +11,13 @@ public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.send_Scoreboard
 public import FictionetEngineTcp.Groups.send_Sent
-public import FictionetEngineTcp.Groups.send_Ranges
+public import FictionetEngineTcp.Groups.send_SendBuffer
 public import FictionetEngineTcp.Groups.rules_Fx
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 public import FictionetEngineTcp.Groups.send_SentRing_slot
-public import FictionetEngineTcp.Groups.send_Ranges_locate_loop
+public import FictionetEngineTcp.Groups.send_copy_out
 public import FictionetEngineTcp.Groups.send_SentRing_set
 public import FictionetEngineTcp.Groups.rules_TcpConnection_fail
 public import FictionetEngineTcp.Groups.rules_TcpConnection_update_path
@@ -39,20 +39,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::probe_path]: loop 0:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::probe_path]: loop 0:
     Source: 'engines/tcp/src/rules.rs' -/
 @[rust_loop]
 def rules.TcpConnection.probe_path_loop
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (mtu : Std.U64) (next : Std.U64) (j : Std.Usize) :
-  Result (control.Tcb × Std.U64 × (send.SentRing SENT) × (send.Ranges B
-    SLOTS) × (receive.Window RECV RECV_WORDS) × (send.Scoreboard SACK_WORDS)
-    × (fictionet_core.queue.Queue (types.IpOutput B) IPQ) ×
-    (fictionet_core.queue.Queue (types.Notice B) USERQ) × (Array (Option
-    (rules.Fx B)) 24#usize) × Std.Usize × (Array (Option (types.Segment B))
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (mtu : Std.U64)
+  (next : Std.U64) (j : Std.Usize) :
+  Result (control.Tcb × Std.U64 × (send.SentRing SENT) × (send.SendBuffer R)
+    × (receive.Window R V) × (send.Scoreboard V) ×
+    (fictionet_core.queue.Queue (types.IpOutput B) IPQ) ×
+    (fictionet_core.queue.Queue (types.Notice B R) USERQ) × (Array (Option
+    (rules.Fx B R)) 25#usize) × Std.Usize × (Array (Option (types.Segment B))
     DEFER) × Std.Usize × Std.Usize × (Option (types.Segment B)) × S ×
     control.Choice × Std.Usize × Bool × Bool)
   := do
@@ -67,44 +66,51 @@ def rules.TcpConnection.probe_path_loop
     let j1 ← j + 1#usize
     rules.TcpConnection.probe_path_loop { self with sent := sr } mtu next j1
   else
-    ok (self.tcb, self.unsent, self.sent, self.ranges, self.window, self.peer,
-      self.ip, self.user, self.fx, self.fx_len, self.deferred,
+    ok (self.tcb, self.unsent, self.sent, self.send_buffer, self.window,
+      self.peer, self.ip, self.user, self.fx, self.fx_len, self.deferred,
       self.deferred_len, self.releasing, self.retained_syn, self.services,
       self.choice, self.batch_reserve, self.owed, self.spent_cached)
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::probe_path]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::probe_path]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.probe_path
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B)
-  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (mtu : Std.U64) :
-  Result (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-    DEFER)
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (mtu : Std.U64) :
+  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
   let b ←
     rules.TcpConnection.mtu_valid coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
-      mtu
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self mtu
   if b
   then
     let self1 ←
       rules.TcpConnection.update_path coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
-        mtu
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self mtu
     let limit ←
       rules.TcpConnection.payload_limit coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self1
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
     let self2 ←
       rules.TcpConnection.dispatch coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self1
-        limit
-    let (t, i, sr, r, w, s, q, q1, a, i1, a1, i2, i3, o, t1, c, i4, b1, b2) ←
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 limit
+    let (t, i, sr, sb, w, s, q, q1, a, i1, a1, i2, i3, o, t1, c, i4, b1, b2)
+      ←
       rules.TcpConnection.probe_path_loop self2 mtu self.tcb.snd_next 0#usize
     let i5 ← control.min64 self.tcb.congestion.cwnd t.congestion.cwnd
     ok
@@ -120,7 +126,7 @@ def rules.TcpConnection.probe_path
           },
         unsent := i,
         sent := sr,
-        ranges := r,
+        send_buffer := sb,
         window := w,
         peer := s,
         ip := q,
@@ -139,7 +145,9 @@ def rules.TcpConnection.probe_path
       }
   else
     rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
       types.Error.Invalid
 
 end fictionet_engine_tcp

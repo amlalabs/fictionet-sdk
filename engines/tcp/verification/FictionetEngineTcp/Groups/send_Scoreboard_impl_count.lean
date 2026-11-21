@@ -19,11 +19,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<W>}::count]:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<V>}::count]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 def send.Scoreboard.impl.count
-  {W : Std.Usize} (self : send.Scoreboard W) : Result Std.U64 := do
+  {V : Type _} (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
+  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
+  Std.U64)) (self : send.Scoreboard V) :
+  Result Std.U64
+  := do
   ok self.count
 
 end fictionet_engine_tcp
