@@ -8,10 +8,12 @@ public import FictionetCore.Groups.queue_Ring_pop
 public import FictionetCore.Groups.stack_Down
 public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetInterfaceDatagrams.Groups.Incoming
+public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetInterfaceDatagrams.Groups.Request
-public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.host_rows_Key
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_Look
@@ -58,11 +60,11 @@ def TcpConnection.unpin
   then ok { self with pinned := none }
   else ok self
 
-/-- [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Incoming<fictionet_core::addresses::Address, fictionet_interface_datagrams::Arrival<fictionet_engine_tcp::types::Segment<Clause0_Packet>, fictionet_engine_tcp::types::Route>>, fictionet_engine_tcp::types::Segment<Clause0_Packet>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::next]:
+/-- [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Incoming<fictionet_core::addresses::Address, fictionet_interface_datagrams::Arrival<fictionet_engine_tcp::types::Segment<Clause0_Packet>, fictionet_engine_tcp::types::Route>, fictionet_interface_datagrams::Options4>, fictionet_engine_tcp::types::Outgoing<Clause0_Packet>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::next]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 def
-  TcpConnection.Insts.Fictionet_coreSourceDownRequestIncomingAddressArrivalSegmentRouteSegment.next
+  TcpConnection.Insts.Fictionet_coreSourceDownRequestIncomingAddressArrivalSegmentRouteOptions4Outgoing.next
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
   {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
@@ -75,9 +77,10 @@ def
     (fictionet_interface_datagrams.Request
     (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
     (fictionet_interface_datagrams.Arrival (types.Segment Clause0_Packet)
-    types.Route)) (types.Segment Clause0_Packet)))) × (TcpConnection M
-    Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent
-    Clause0_Ip Clause0_User Clause0_Deferred))
+    types.Route) fictionet_interface_datagrams.Options4) (types.Outgoing
+    Clause0_Packet)))) × (TcpConnection M Clause0_Packet Clause0_Packets
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+    Clause0_Deferred))
   := do
   let (o, r) ←
     fictionet_core.queue.Ring.pop
@@ -112,7 +115,8 @@ def host.Tcp.hand_request
   (out : Option (fictionet_interface_datagrams.Request
   (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
   (fictionet_interface_datagrams.Arrival (types.Segment Clause1_Clause0_Packet)
-  types.Route)) (types.Segment Clause1_Clause0_Packet))) :
+  types.Route) fictionet_interface_datagrams.Options4) (types.Outgoing
+  Clause1_Clause0_Packet))) :
   Result (Bool × (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
     Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
@@ -120,7 +124,8 @@ def host.Tcp.hand_request
     (Option (fictionet_interface_datagrams.Request
     (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
     (fictionet_interface_datagrams.Arrival (types.Segment
-    Clause1_Clause0_Packet) types.Route)) (types.Segment
+    Clause1_Clause0_Packet) types.Route)
+    fictionet_interface_datagrams.Options4) (types.Outgoing
     Clause1_Clause0_Packet))))
   := do
   let (o, get_mut_back) ←
@@ -133,7 +138,7 @@ def host.Tcp.hand_request
     match row.key with
     | host.rows.Key.Pair _ =>
       let (o1, tc) ←
-        TcpConnection.Insts.Fictionet_coreSourceDownRequestIncomingAddressArrivalSegmentRouteSegment.next
+        TcpConnection.Insts.Fictionet_coreSourceDownRequestIncomingAddressArrivalSegmentRouteOptions4Outgoing.next
           MemoryInst.memoryMemoryInst row.engine
       let (t, out1, handed) ←
         match o1 with

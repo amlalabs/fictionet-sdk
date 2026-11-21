@@ -25,6 +25,7 @@ abbrev T : Types where
   Slot := Nat
   Info := Unit
   Params := Unit
+  Settings := Unit
   Report := Nat
   Error := Nat
   UdpCall := Nat

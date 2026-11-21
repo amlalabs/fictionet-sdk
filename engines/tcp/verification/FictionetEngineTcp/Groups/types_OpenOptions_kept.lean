@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_Mptcp_empty
-public import FictionetEngineTcp.Groups.types_OpenOptions
+public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.types_Changes_kept
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,6 +27,6 @@ namespace fictionet_engine_tcp
 def types.OpenOptions.kept : Result types.OpenOptions := do
   let c ← types.Changes.kept
   let m ← types.Mptcp.empty
-  ok { changes := c, r2_syn := none, ttl := none, mptcp := m }
+  ok { changes := c, mptcp := m }
 
 end fictionet_engine_tcp

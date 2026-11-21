@@ -8,6 +8,7 @@
 
 use fictionet_core::Address;
 use fictionet_core::{Piece, Source};
+use fictionet_interface_datagrams::Options4;
 use fictionet_interface_streams as streams;
 
 /// RFC 9293 section 3.3.2: the connection states (`TcpSpec.State`).
@@ -206,15 +207,76 @@ pub struct Segment<B> {
     pub payload: Payload<B>,
 }
 
+/// A segment TCP sends, the payload of its SEND (`IpSend`): the segment,
+/// and the receive buffer's values when it was sent, `rfc/tcp`'s
+/// `SendMore.rcvBuff` and `rcvUser`: RCV.BUFF and RCV.USER, which RFC 9293
+/// section 3.8.6.2.2's receiver-side silly window syndrome avoidance reads
+/// ("the total receive buffer space is RCV.BUFF. At any given moment,
+/// RCV.USER octets of this total may be tied up with data that has been
+/// received and acknowledged but that the user process has not yet
+/// consumed"). The receive buffer is below `2^32` octets
+/// (`TcpConnection::new`).
+pub struct Outgoing<B> {
+    pub segment: Segment<B>,
+    pub rcv_buff: u32,
+    pub rcv_user: u32,
+}
+
 /// The most hops in a source route: forty option octets, three for the
 /// option's kind, length and pointer, four per address.
 pub const MAX_ROUTE: usize = 9;
 
-/// RFC 9293 section 3.9.2.1: an IP source route as IP interpreted it.
+/// RFC 791 section 3.1: the two source route options, "Loose Source and
+/// Record Route" (type 131) and "Strict Source and Record Route" (type
+/// 137).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RouteKind {
+    Loose,
+    Strict,
+}
+
+/// RFC 9293 section 3.9.2.1: an IP source route as IP interpreted it (a
+/// return route) or as the application gave it (MUST-51): its kind, and
+/// the addresses in the order the option lists them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Route {
+    pub kind: RouteKind,
     pub hops: [u32; MAX_ROUTE],
     pub len: u8,
+}
+
+/// RFC 9293 section 3.9.2.1 (MUST-51, MUST-53): the IP option that sends a
+/// segment along `route`, as RFC 791 section 3.1 lays it out: the type
+/// (131 loose, 137 strict), the length (three octets and four for each
+/// address), the pointer to the first address (4), then the addresses;
+/// none without a route.
+#[must_use]
+pub const fn route_options(route: &Option<Route>) -> Options4 {
+    let mut options = Options4::NONE;
+    let Some(r) = route else {
+        return options;
+    };
+    let mut len = r.len as usize;
+    if len > MAX_ROUTE {
+        len = MAX_ROUTE;
+    }
+    options.octets[0] = match r.kind {
+        RouteKind::Loose => 131,
+        RouteKind::Strict => 137,
+    };
+    options.octets[1] = (3 + 4 * len) as u8;
+    options.octets[2] = 4;
+    let mut i = 0;
+    while i < len {
+        let hop = r.hops[i].to_be_bytes();
+        options.octets[3 + 4 * i] = hop[0];
+        options.octets[4 + 4 * i] = hop[1];
+        options.octets[5 + 4 * i] = hop[2];
+        options.octets[6 + 4 * i] = hop[3];
+        i += 1;
+    }
+    options.len = (3 + 4 * len) as u8;
+    options
 }
 
 /// RFC 9293 section 3.9.2.2: an ICMP or ICMPv6 error IP passed up for this
@@ -526,19 +588,18 @@ impl Clone for KeepAlive {
 impl Copy for KeepAlive {}
 
 /// The settings RFC 9293 lets the application choose for one connection,
-/// each `None` when the call leaves it as it is. They come with OPEN and,
-/// for those the RFC lets the application change later, with SEND:
+/// each `None` when the call leaves it as it is. They come with OPEN, so
+/// they hold for its SYN, and with the many-streams interface's `Set`
+/// (the connection's settings call) at any time after:
 ///
-/// - `timeout`: OPEN's and SEND's "[, timeout]" (section 3.9.1.1: "The
-///   timeout, if present, permits the caller to set up a timeout for all
-///   data submitted to TCP"; section 3.9.1.2: "If a timeout is specified,
-///   the current user timeout for this connection is changed to the new
-///   one"), in milliseconds.
+/// - `timeout`: OPEN's "[, timeout]" (section 3.9.1.1: "The timeout, if
+///   present, permits the caller to set up a timeout for all data
+///   submitted to TCP"), in milliseconds; SEND has its own
+///   (`SendParams::timeout_ms`).
 /// - `diffserv`: OPEN's "[, Diffserv field]" (section 3.9.1.1, MUST-48);
 ///   section 3.9.1.9: "the application SHOULD be able to change the
 ///   Differentiated Services field during the connection lifetime
-///   (SHLD-21)". RFC 9293 names that change as a call of its own; it comes
-///   with SEND here, since the many-streams interface has no such call.
+///   (SHLD-21)".
 /// - `nagle`: section 3.7.4: "there MUST be a way for an application to
 ///   disable the Nagle algorithm on an individual connection (MUST-17)".
 /// - `r2`: section 3.8.3 (d): "An application MUST (MUST-21) be able to set
@@ -551,9 +612,11 @@ impl Copy for KeepAlive {}
 ///   to receive such ERROR_REPORT calls SHOULD be able to effectively
 ///   disable these calls (SHLD-20)".
 ///
-/// Section 3.9.1 names no call for the last four, and section 3.9.1
-/// allows "combinations or subsets of the basic functions in single
-/// calls": they come with OPEN and SEND.
+/// - `ttl`: section 3.9.2: "The TTL value used to send TCP segments MUST
+///   be configurable (MUST-49)".
+/// - `r2_syn`: section 3.8.3: R2 for a SYN, "set large enough to provide
+///   retransmission of the segment for at least 3 minutes (MUST-23)";
+///   `Some(None)` is infinity.
 #[derive(Debug)]
 pub struct Changes {
     /// The user timeout, in milliseconds; `Some(None)` takes it away
@@ -569,6 +632,10 @@ pub struct Changes {
     pub keep_alive: Option<KeepAlive>,
     /// Whether asynchronous reports (ERROR_REPORT) are given.
     pub reports: Option<bool>,
+    /// The TTL of the segments sent.
+    pub ttl: Option<u8>,
+    /// R2 for a SYN; `Some(None)` is infinity.
+    pub r2_syn: Option<Option<Threshold>>,
 }
 
 impl Clone for Changes {
@@ -590,6 +657,8 @@ impl Changes {
             r2: None,
             keep_alive: None,
             reports: None,
+            ttl: None,
+            r2_syn: None,
         }
     }
 }
@@ -597,21 +666,14 @@ impl Changes {
 /// OPEN's parameters besides the sockets (RFC 9293 section 3.9.1.1:
 /// "OPEN (local port, remote socket, active/passive [, timeout] [,
 /// Diffserv field] [, security/compartment] [, local IP address] [,
-/// options])"): the settings it chooses for the connection, and two that
-/// only an OPEN sets.
+/// options])"): the settings it chooses for the connection, and its MPTCP
+/// options.
 ///
 /// No security/compartment is carried: `rfc/tcp`'s calls have none.
 #[derive(Debug)]
 pub struct OpenOptions {
     /// The timeout, the Diffserv field and the other settings.
     pub changes: Changes,
-    /// Section 3.8.3: R2 for the SYN, "set large enough to provide
-    /// retransmission of the segment for at least 3 minutes (MUST-23)";
-    /// `Some(None)` is infinity.
-    pub r2_syn: Option<Option<Threshold>>,
-    /// Section 3.9.2: "The TTL value used to send TCP segments MUST be
-    /// configurable (MUST-49)".
-    pub ttl: Option<u8>,
     /// "[, options]": MPTCP options (RFC 8684 section 3) for the SYN, and
     /// every SYN sent again, until the handshake is over.
     pub mptcp: Mptcp,
@@ -631,8 +693,6 @@ impl OpenOptions {
     pub const fn kept() -> Self {
         Self {
             changes: Changes::kept(),
-            r2_syn: None,
-            ttl: None,
             mptcp: Mptcp::empty(),
         }
     }
@@ -660,6 +720,13 @@ pub struct Endpoint {
     /// 3.9.2.1, MUST-51: an application "MUST be able to specify a source
     /// route"), which takes precedence over one received (MUST-52).
     pub route: Option<Route>,
+    /// IP's verdict that the remote address is a directed broadcast, which
+    /// the address alone cannot show (RFC 1122 3.2.1.3): an active OPEN to
+    /// it is refused (RFC 9293 section 3.9.1.1, MUST-46: "A TCP
+    /// implementation MUST reject as an error a local OPEN call for an
+    /// invalid remote IP address (e.g., a broadcast or multicast
+    /// address)").
+    pub remote_broadcast: bool,
     /// The other parameters.
     pub options: OpenOptions,
 }
@@ -681,16 +748,17 @@ impl streams::Endpoint for Endpoint {
 
 /// SEND's parameters besides the octets (RFC 9293 section 3.9.1.2: "SEND
 /// (local connection name, buffer address, byte count, URGENT flag [,
-/// PUSH flag] [, timeout])"), with the settings SEND may change
-/// ([`Changes`]; its timeout is SEND's).
+/// PUSH flag] [, timeout])"), and its MPTCP options.
 #[derive(Debug)]
 pub struct SendParams {
     /// "URGENT flag".
     pub urgent: bool,
     /// "PUSH flag".
     pub push: bool,
-    /// The timeout and the settings it changes.
-    pub changes: Changes,
+    /// "[, timeout]": "If a timeout is specified, the current user timeout
+    /// for this connection is changed to the new one", in milliseconds;
+    /// `Some(None)` takes it away.
+    pub timeout_ms: Option<Option<u64>>,
     /// MPTCP options (RFC 8684 section 3) for the segments that carry the
     /// SEND's first octet, sent and sent again, until it is acknowledged;
     /// with no octets, for the next segment the connection sends. A SEND
@@ -713,7 +781,7 @@ impl SendParams {
         Self {
             urgent,
             push,
-            changes: Changes::kept(),
+            timeout_ms: None,
             mptcp: Mptcp::empty(),
         }
     }

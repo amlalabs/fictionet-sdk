@@ -21,7 +21,7 @@ use fictionet_core::{Address, Demux, Down, Holds, On, Room, SM, Source, Stream, 
 use fictionet_engine_sockets::{Sockets, sockets, streams};
 use fictionet_engine_tcp::host::{Fact, HostConfig, Tcp};
 use fictionet_engine_tcp::{
-    CallError, Config as TcpConfig, Endpoint, SendParams, SocketPair, Status,
+    CallError, Changes, Config as TcpConfig, Endpoint, SendParams, SocketPair, Status,
 };
 use fictionet_engine_udp::{Config as UdpConfig, IcmpMessage, Udp};
 use fictionet_interface_datagrams as datagrams;
@@ -69,6 +69,7 @@ pub type LayerMemory<'a> = fictionet_heap::sockets::Heap<
     SocketBuffer<'a>,
     Buf,
     SendParams,
+    Changes,
     Status,
     Fact,
     CallError,
@@ -265,6 +266,11 @@ fn tcp_arrival<'a>(d: Delivery) -> fictionet_engine_tcp::codec::Incoming<TcpMemo
         | datagram.directed_broadcast
         | datagram.destination.is_group();
     let source_valid = !r.facts.source_directed_broadcast & !datagram.source.is_group();
+    // RFC 1122 3.4: the options IP received, passed to the transport.
+    let options = match datagram.options {
+        Passed::Ipv4(options) => options,
+        Passed::Ipv6(_) => datagrams::Options4::NONE,
+    };
     datagrams::Incoming {
         source: datagram.source,
         destination: datagram.destination,
@@ -281,6 +287,7 @@ fn tcp_arrival<'a>(d: Delivery) -> fictionet_engine_tcp::codec::Incoming<TcpMemo
             ce: datagram.tos & 3 == 3,
             return_route: None,
         },
+        options,
     }
 }
 
@@ -669,6 +676,29 @@ impl<'a> Net<'a> {
         let routes = self.routes.routes_mut();
         routes.0.0.host_mut().set_ip(TcpView(addresses));
         routes.1.0.udp_mut().set_ip(UdpView(addresses));
+    }
+
+    /// IP's verdict that `address` is a directed broadcast of one of the
+    /// interface's networks (RFC 1122 3.2.1.3).
+    pub fn directed_broadcast(&self, address: &Address) -> bool {
+        self.addresses.directed_broadcast(address)
+    }
+
+    /// The settings `changes` for the layer's connection `connection`,
+    /// given to TCP as its settings call on the connection's slot
+    /// (`Command::Set`): the socket layer has no call of its own for them.
+    pub fn set(&mut self, connection: Id, changes: Changes) {
+        let Some(slot) = self.slot_of(connection) else {
+            return;
+        };
+        let now = self.now;
+        let part = &mut self.routes.routes_mut().0.0.0;
+        let mut set = Moving(Some(Down(streams::Command::Set {
+            slot,
+            settings: changes,
+        })));
+        let _ = SM::<Down<TcpCommand<'a>>>::step(part, now, &mut set);
+        self.settle();
     }
 
     /// TCP's host.

@@ -11,9 +11,10 @@ public import FictionetCore.Groups.stack_Up
 public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.Incoming
+public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetInterfaceDatagrams.Groups.TransportError
 public import FictionetInterfaceDatagrams.Groups.Up
-public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_rows_Line
@@ -98,13 +99,14 @@ def host.Tcp.tick
     | some row =>
       do
       let (_, tc, _) ←
-        TcpConnection.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalSegmentRouteTransportErrorClause0_PacketIcmpMessage.step
+        TcpConnection.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalSegmentRouteOptions4TransportErrorClause0_PacketIcmpMessage.step
           MemoryInst.memoryMemoryInst (host.One.Insts.Fictionet_coreSource
           (fictionet_core.stack.Up (fictionet_interface_datagrams.Up
           (fictionet_interface_datagrams.Incoming
           fictionet_core.addresses.Address
           (fictionet_interface_datagrams.Arrival (types.Segment
-          Clause1_Clause0_Packet) types.Route))
+          Clause1_Clause0_Packet) types.Route)
+          fictionet_interface_datagrams.Options4)
           (fictionet_interface_datagrams.TransportError Clause1_Clause0_Packet
           fictionet_interface_datagrams.IcmpMessage)))) row.engine now none
       ok (get_mut_back (some { row with engine := tc }))
@@ -199,8 +201,9 @@ def host.Tcp.below
   (input : fictionet_interface_datagrams.Up
   (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
   (fictionet_interface_datagrams.Arrival (types.Segment Clause1_Clause0_Packet)
-  types.Route)) (fictionet_interface_datagrams.TransportError
-  Clause1_Clause0_Packet fictionet_interface_datagrams.IcmpMessage)) :
+  types.Route) fictionet_interface_datagrams.Options4)
+  (fictionet_interface_datagrams.TransportError Clause1_Clause0_Packet
+  fictionet_interface_datagrams.IcmpMessage)) :
   Result (Bool × (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
     Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
@@ -223,13 +226,14 @@ def host.Tcp.below
         else
           do
           let (_, tc, one1) ←
-            TcpConnection.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalSegmentRouteTransportErrorClause0_PacketIcmpMessage.step
+            TcpConnection.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalSegmentRouteOptions4TransportErrorClause0_PacketIcmpMessage.step
               MemoryInst.memoryMemoryInst (host.One.Insts.Fictionet_coreSource
               (fictionet_core.stack.Up (fictionet_interface_datagrams.Up
               (fictionet_interface_datagrams.Incoming
               fictionet_core.addresses.Address
               (fictionet_interface_datagrams.Arrival (types.Segment
-              Clause1_Clause0_Packet) types.Route))
+              Clause1_Clause0_Packet) types.Route)
+              fictionet_interface_datagrams.Options4)
               (fictionet_interface_datagrams.TransportError
               Clause1_Clause0_Packet
               fictionet_interface_datagrams.IcmpMessage)))) row.engine now
@@ -255,13 +259,14 @@ def host.Tcp.below
         | some row =>
           do
           let (_, tc, one2) ←
-            TcpConnection.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalSegmentRouteTransportErrorClause0_PacketIcmpMessage.step
+            TcpConnection.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalSegmentRouteOptions4TransportErrorClause0_PacketIcmpMessage.step
               MemoryInst.memoryMemoryInst (host.One.Insts.Fictionet_coreSource
               (fictionet_core.stack.Up (fictionet_interface_datagrams.Up
               (fictionet_interface_datagrams.Incoming
               fictionet_core.addresses.Address
               (fictionet_interface_datagrams.Arrival (types.Segment
-              Clause1_Clause0_Packet) types.Route))
+              Clause1_Clause0_Packet) types.Route)
+              fictionet_interface_datagrams.Options4)
               (fictionet_interface_datagrams.TransportError
               Clause1_Clause0_Packet
               fictionet_interface_datagrams.IcmpMessage)))) row.engine now one

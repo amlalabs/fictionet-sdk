@@ -322,6 +322,7 @@ impl<'a> Socket<'a> {
             if let Some(connection) = net.accepted(binding) {
                 self.connection = Some(connection);
                 self.binding = None;
+                net.set(connection, self.changes());
                 // The binding has no record left: its backlog was one.
                 let _ = net.call(sockets::Command::Unbind { binding });
                 if let Some(pair) = net.slot_of(connection).and_then(|s| net.tcp().pair(&s)) {
@@ -437,6 +438,7 @@ impl<'a> Socket<'a> {
             remote: None,
             route: None,
             options: self.options(),
+            remote_broadcast: false,
         };
         let command = sockets::Command::Bind {
             endpoint,
@@ -478,6 +480,7 @@ impl<'a> Socket<'a> {
             }),
             route: None,
             options: self.options(),
+            remote_broadcast: net.directed_broadcast(&remote.addr.to_engine()),
         };
         let command = sockets::Command::Open {
             endpoint,
@@ -523,14 +526,14 @@ impl<'a> Socket<'a> {
         .unwrap_or(false)
     }
 
-    /// The settings `changes`, with a SEND of no octets, once a connection
-    /// is open; else kept for its OPEN.
+    /// The settings chosen so far, to the connection once it is open; else
+    /// kept for its OPEN, or for the connection a listen accepts.
     fn change(&mut self) {
-        let mut params = SendParams::flags(false, false);
-        params.changes = self.changes();
-        let _ = self.stream(streams::Call::Send {
-            data: fictionet_core::byte_stream::octets::Octets::new(Buf::empty()),
-            params,
+        let changes = self.changes();
+        let _ = self.with_net_mut(|socket, net| {
+            if let Some(connection) = socket.connection {
+                net.set(connection, changes);
+            }
         });
     }
 

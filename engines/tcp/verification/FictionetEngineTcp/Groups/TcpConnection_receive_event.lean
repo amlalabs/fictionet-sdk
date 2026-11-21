@@ -6,12 +6,12 @@ public import FictionetInterfaceStreams.Groups.Command
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.types_SendParams
 public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.rules_TcpConnection_before
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState
 public import FictionetEngineTcp.Groups.TcpConnection_spent
 public import FictionetEngineTcp.Groups.TcpConnection_time_wait_event
-public import FictionetEngineTcp.Groups.types_OpenOptions
 public import FictionetEngineTcp.Groups.receive_Window_skip
 public import FictionetEngineTcp.Groups.rules_TcpConnection_abort
 @[expose] public section
@@ -70,7 +70,7 @@ def TcpConnection.command_event
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
   Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
   (command : fictionet_interface_streams.Command Unit types.Endpoint
-  Clause0_Buffer Clause0_Packet types.SendParams) :
+  Clause0_Buffer Clause0_Packet types.SendParams types.Changes) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
     Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
   := do
@@ -116,6 +116,12 @@ def TcpConnection.command_event
     let (refresh, self2) ←
       rules.TcpConnection.command_core memoryMemoryInst self1
         (fictionet_interface_streams.Command.Status ())
+    rules.TcpConnection.finalize memoryMemoryInst self2 before refresh
+  | fictionet_interface_streams.Command.Set _ c =>
+    let before ← rules.TcpConnection.before memoryMemoryInst self1
+    let (refresh, self2) ←
+      rules.TcpConnection.command_core memoryMemoryInst self1
+        (fictionet_interface_streams.Command.Set () c)
     rules.TcpConnection.finalize memoryMemoryInst self2 before refresh
 
 end fictionet_engine_tcp

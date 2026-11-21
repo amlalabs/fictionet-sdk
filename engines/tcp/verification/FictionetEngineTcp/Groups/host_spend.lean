@@ -4,10 +4,12 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetInterfaceDatagrams.Groups.Incoming
+public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetInterfaceDatagrams.Groups.Request
-public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.types_Mptcp_empty
 public import FictionetEngineTcp.Groups.host_rows_Cover
 public import FictionetEngineTcp.Groups.host_rows_Links
@@ -61,13 +63,15 @@ def host.stamp
   (request : fictionet_interface_datagrams.Request
   (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
   (fictionet_interface_datagrams.Arrival (types.Segment Clause0_Packet)
-  types.Route)) (types.Segment Clause0_Packet)) :
+  types.Route) fictionet_interface_datagrams.Options4) (types.Outgoing
+  Clause0_Packet)) :
   Result ((host.rows.Row (TcpConnection M Clause0_Packet Clause0_Packets
     Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
     Clause0_Deferred) H) × (fictionet_interface_datagrams.Request
     (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
     (fictionet_interface_datagrams.Arrival (types.Segment Clause0_Packet)
-    types.Route)) (types.Segment Clause0_Packet)))
+    types.Route) fictionet_interface_datagrams.Options4) (types.Outgoing
+    Clause0_Packet)))
   := do
   let (request1, carried) ←
     match request with
@@ -76,13 +80,13 @@ def host.stamp
       let b ←
         host.carries
           memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
-          row.mptcp_down row.cover datagram.payload
+          row.mptcp_down row.cover datagram.payload.segment
       let s ←
         if b
-        then ok { datagram.payload with mptcp := row.mptcp_down }
-        else ok datagram.payload
+        then ok { datagram.payload.segment with mptcp := row.mptcp_down }
+        else ok datagram.payload.segment
       ok (fictionet_interface_datagrams.Request.Send
-        { datagram with payload := s }, b)
+        { datagram with payload := { datagram.payload with segment := s } }, b)
     | fictionet_interface_datagrams.Request.Probe _ _ => ok (request, false)
     | fictionet_interface_datagrams.Request.ProbeSucceeded _ _ _ _ =>
       ok (request, false)

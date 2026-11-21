@@ -155,13 +155,25 @@ mod tests {
         use fictionet_core::{Down, FromIter, SM, Source, Time};
         use fictionet_engine_sockets::{Command, TcpCommand, sockets, streams};
 
-        type Mem =
-            super::sockets::Heap<Remote, u32, u8, &'static [u8], (), u8, u8, u8, &'static [u8], u8>;
+        type Mem = super::sockets::Heap<
+            Remote,
+            u32,
+            u8,
+            &'static [u8],
+            (),
+            (),
+            u8,
+            u8,
+            u8,
+            &'static [u8],
+            u8,
+        >;
         let mut layer = super::sockets::sockets::<
             Remote,
             u32,
             u8,
             &'static [u8],
+            (),
             (),
             u8,
             u8,
