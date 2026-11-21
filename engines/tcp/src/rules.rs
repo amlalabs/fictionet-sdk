@@ -482,6 +482,7 @@ impl<
         let t = &mut self.tcb;
         t.state = state;
         t.close_queued = false;
+        t.peer_syns = 0;
         t.fin_seq = None;
         t.peer_fin = false;
         t.end_sent = false;
@@ -540,6 +541,7 @@ impl<
     fn return_to_listen(&mut self) {
         let t = &mut self.tcb;
         t.state = State::Listen;
+        t.peer_syns = 0;
         t.held_fin = None;
         t.keep_probes = 0;
         t.fin_seq = None;
@@ -598,6 +600,7 @@ impl<
         syn_sequence(&mut self.tcb, iss, now);
         if !passive {
             self.window.reset(RECEIVE_BASE);
+            self.tcb.peer_syns = 0;
         }
         self.peer.clear();
         self.own_pinned();
@@ -1317,14 +1320,21 @@ impl<
 
     /// RFC 6298 rule 5.7 and RFC 5681 section 3.1
     /// (`TcpSpec.finishHandshake`).
+    /// "if the SYN or SYN/ACK is lost, the initial window ... MUST be one
+    /// segment": this side sent its SYN more than once, or the peer's SYN
+    /// arrived more than once (`TcpProtoSpec.synLost`).
     fn finish_handshake(&mut self) {
+        let lost = self.tcb.syn_retransmitted | (2 <= self.tcb.peer_syns);
         if self.tcb.syn_retransmitted {
             let t = &mut self.tcb;
             let old = core::mem::replace(&mut t.rtt, Estimator::new(&t.rtt_config));
             t.rtt = Estimator::begin_data(old);
-            t.congestion.cwnd = pick(self.choice.one_segment, 1, t.congestion.mss);
             // Rule 5.7 applies once, when data transmission begins.
             t.syn_retransmitted = false;
+        }
+        if lost {
+            let t = &mut self.tcb;
+            t.congestion.cwnd = pick(self.choice.one_segment, 1, t.congestion.mss);
         }
     }
 
@@ -2595,6 +2605,7 @@ impl<
         if self.tcb.state == State::Closed {
             self.tcb.state = State::Listen;
             self.tcb.passive = true;
+            self.tcb.peer_syns = 0;
             self.tell(Notice::Ok);
         } else {
             self.fail(Error::Exists);
@@ -2614,6 +2625,7 @@ impl<
             & !has(f, flags::ACK);
         if ok {
             self.tcb.state = State::Pending;
+            self.tcb.peer_syns = 1;
             self.retained_syn = Some(syn.segment);
             let at = later(self.tcb.now, wait);
             self.tcb.set_deadline(PENDING, Some(at));
@@ -2929,8 +2941,20 @@ impl<
         }
     }
 
-    /// `stepCore`'s `.segment`.
+    /// `stepCore`'s `.segment`, counting the peer's SYNs (`peer_syns`):
+    /// every arriving segment with SYN, whatever is done with it, as
+    /// `TcpProtoSpec.synLost` counts every one received. A SYN that reopens
+    /// a TIME-WAIT connection is the first of the new incarnation.
     fn segment(&mut self, arrival: &Arrival<B>) -> bool {
+        let syn = has(arrival.segment.flags, flags::SYN);
+        let refresh = self.take_segment(arrival);
+        if syn & (self.tcb.state != State::Closed) & (self.tcb.peer_syns < 2) {
+            self.tcb.peer_syns += 1;
+        }
+        refresh
+    }
+
+    fn take_segment(&mut self, arrival: &Arrival<B>) -> bool {
         let more = arrival.more;
         if self.quiet() {
             return false;

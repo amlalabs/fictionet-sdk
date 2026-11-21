@@ -62,6 +62,7 @@ def rules.TcpConnection.flush
           peer_fin := false,
           end_sent := false,
           close_queued := false,
+          peer_syns := 0#u64,
           snd_up := none,
           rcv_up := none,
           held_fin := none,

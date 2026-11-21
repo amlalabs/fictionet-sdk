@@ -2235,3 +2235,26 @@ fn a_retransmission_stays_within_cwnd() {
         assert!(s.payload.len() <= 100, "{} octets resent", s.payload.len());
     }
 }
+
+/// RFC 5681 section 3.1 (`TcpProtoSpec.synLost`): "if the SYN or SYN/ACK is
+/// lost, the initial window used by a sender after a correctly transmitted
+/// SYN MUST be one segment"; the peer's SYN arriving twice means our
+/// SYN-ACK was lost, so the passive side starts with one segment.
+#[test]
+fn a_repeated_peer_syn_leaves_one_segment_of_cwnd() {
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+    run.open();
+    let syn = run.a.outputs();
+    let now = run.now;
+    deliver_to(&mut run.b, now, syn.clone());
+    let syn_ack = run.b.outputs();
+    deliver_to(&mut run.b, now + 1, syn);
+    let _ = run.b.outputs();
+    assert!(!run.b.tcp.tcb.syn_retransmitted);
+    deliver_to(&mut run.a, now + 2, syn_ack);
+    run.now = now + 2;
+    assert!(run.until(10, 10, established));
+    assert!(!run.b.tcp.tcb.syn_retransmitted);
+    let c = run.b.tcp.tcb.congestion;
+    assert!(c.cwnd <= c.mss, "cwnd {} with SMSS {}", c.cwnd, c.mss);
+}
