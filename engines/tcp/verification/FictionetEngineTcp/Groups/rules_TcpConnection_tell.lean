@@ -4,12 +4,15 @@ public import Aeneas
 public import FictionetCore.Groups.queue_Ring_at
 public import FictionetInterfaceStreams.Groups.Event
 public import FictionetInterfaceStreams.Groups.Notice
+public import FictionetEngineTcp.Groups.control_max64
+public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.types_Socket
 public import FictionetEngineTcp.Groups.types_Status
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.types_IcmpError
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.send_SentRing_front
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,21 +30,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::tell]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::tell]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.tell
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  Clause0_Bitmap Clause0_Sent Clause0_User)
   (event : fictionet_interface_streams.Event Unit types.SocketPair
   Clause0_Buffer types.Status types.Report types.CallError) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   let (_, r) ←
     fictionet_core.queue.Ring.push
@@ -50,23 +51,67 @@ def rules.TcpConnection.tell
       self.user event
   ok { self with user := r, logged := true, told := true }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::report]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::report]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.report
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (report : types.Report) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (report : types.Report) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   rules.TcpConnection.tell memoryMemoryInst self
     (fictionet_interface_streams.Event.Stream ()
     (fictionet_interface_streams.Notice.Report report))
+
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::advise]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.TcpConnection.advise
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_User) :
+  Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User))
+  := do
+  let o ←
+    send.SentRing.front memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst
+      memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self.sent
+  let count ←
+    match o with
+    | none => ok 0#u64
+    | some s => control.sub0 s.transmissions 1#u64
+  let (resent, old_count) ←
+    match self.marks.resent with
+    | none => ok (false, 0#u64)
+    | some old => ok (true, old)
+  let self1 ←
+    if resent && (self.tcb.r1 <= count)
+    then
+      if (old_count < self.tcb.r1) && self.tcb.report_delivery
+      then
+        rules.TcpConnection.report memoryMemoryInst
+          { self with owes := { self.owes with advice := true }, logged := true
+          } types.Report.ExcessiveRetransmission
+      else
+        ok
+          { self with owes := { self.owes with advice := true }, logged := true
+          }
+    else ok self
+  if self1.tcb.ecn_active && self1.marks.reduced
+  then
+    let i ← control.max64 self1.tcb.snd_next self1.tcb.congestion_end
+    ok (resent,
+      {
+        self1
+          with
+          tcb := { self1.tcb with cwr_pending := true, congestion_end := i }
+      })
+  else ok (resent, self1)
 
 end fictionet_engine_tcp

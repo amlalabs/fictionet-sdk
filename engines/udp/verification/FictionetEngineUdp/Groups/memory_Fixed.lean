@@ -31,22 +31,22 @@ namespace fictionet_engine_udp
     Source: 'engines/udp/src/memory.rs'
     Visibility: public -/
 @[reducible]
-def memory.Fixed (I : Type _) (L : Type _) (B : Type _) (K : Type _) (ROWS :
-  Std.Usize) (ENTRIES : Std.Usize) (REPORTS : Std.Usize) (SENDS : Std.Usize)
-  (BUCKETS : Std.Usize) :=
-  core.marker.PhantomData (I × L × B × K)
+def memory.Fixed (I : Type _) (B : Type _) (K : Type _) (ROWS : Std.Usize)
+  (ENTRIES : Std.Usize) (REPORTS : Std.Usize) (SENDS : Std.Usize) (BUCKETS :
+  Std.Usize) :=
+  core.marker.PhantomData (I × B × K)
 
-/-- Trait implementation: [fictionet_engine_udp::memory::{impl fictionet_engine_udp::memory::Memory<I, L, B, fictionet_core::pool::FreeList<fictionet_engine_udp::kept::Row<B>, [fictionet_core::pool::Slot<fictionet_engine_udp::kept::Row<B>>; ROWS]>, fictionet_core::pool::FreeList<fictionet_engine_udp::kept::Entry<B>, [fictionet_core::pool::Slot<fictionet_engine_udp::kept::Entry<B>>; ENTRIES]>, fictionet_core::pool::FreeList<fictionet_engine_udp::kept::Report<B>, [fictionet_core::pool::Slot<fictionet_engine_udp::kept::Report<B>>; REPORTS]>, [fictionet_engine_udp::kept::Waiting; SENDS], [core::option::Option<fictionet_core::pool::Id>; BUCKETS], K> for fictionet_engine_udp::memory::Fixed<I, L, B, K, ROWS, ENTRIES, REPORTS, SENDS, BUCKETS>}]
+/-- Trait implementation: [fictionet_engine_udp::memory::{impl fictionet_engine_udp::memory::Memory<I, B, fictionet_core::pool::FreeList<fictionet_engine_udp::kept::Row<B>, [fictionet_core::pool::Slot<fictionet_engine_udp::kept::Row<B>>; ROWS]>, fictionet_core::pool::FreeList<fictionet_engine_udp::kept::Entry<B>, [fictionet_core::pool::Slot<fictionet_engine_udp::kept::Entry<B>>; ENTRIES]>, fictionet_core::pool::FreeList<fictionet_engine_udp::kept::Report<B>, [fictionet_core::pool::Slot<fictionet_engine_udp::kept::Report<B>>; REPORTS]>, [fictionet_engine_udp::kept::Waiting; SENDS], [core::option::Option<fictionet_core::pool::Id>; BUCKETS], K> for fictionet_engine_udp::memory::Fixed<I, B, K, ROWS, ENTRIES, REPORTS, SENDS, BUCKETS>}]
     Source: 'engines/udp/src/memory.rs' -/
 @[reducible]
 def
-  memory.Fixed.Insts.Fictionet_engine_udpMemoryMemoryILBFreeListRowArraySlotRowROWSFreeListEntryArraySlotEntryENTRIESFreeListReportArraySlotReportREPORTSArrayWaitingSENDSArrayOptionIdBUCKETSK
-  {I : Type _} (L : Type _) {B : Type _} {K : Type _} (ROWS : Std.Usize)
-  (ENTRIES : Std.Usize) (REPORTS : Std.Usize) (SENDS : Std.Usize) (BUCKETS :
-  Std.Usize) (fictionet_coreendpointsIpInst1 : fictionet_core.endpoints.Ip I)
+  memory.Fixed.Insts.Fictionet_engine_udpMemoryMemoryIBFreeListRowArraySlotRowROWSFreeListEntryArraySlotEntryENTRIESFreeListReportArraySlotReportREPORTSArrayWaitingSENDSArrayOptionIdBUCKETSK
+  {I : Type _} {B : Type _} {K : Type _} (ROWS : Std.Usize) (ENTRIES :
+  Std.Usize) (REPORTS : Std.Usize) (SENDS : Std.Usize) (BUCKETS : Std.Usize)
+  (fictionet_coreendpointsIpInst1 : fictionet_core.endpoints.Ip I)
   (fictionet_corepoolPacketInst1 : fictionet_core.pool.Packet B)
   (fictionet_corepoolPacketsInst1 : fictionet_core.pool.Packets K B) :
-  memory.Memory (memory.Fixed I L B K ROWS ENTRIES REPORTS SENDS BUCKETS) I L B
+  memory.Memory (memory.Fixed I B K ROWS ENTRIES REPORTS SENDS BUCKETS) I B
   (fictionet_core.pool.FreeList (kept.Row B) (Array (fictionet_core.pool.Slot
   (kept.Row B)) ROWS)) (fictionet_core.pool.FreeList (kept.Entry B) (Array
   (fictionet_core.pool.Slot (kept.Entry B)) ENTRIES))

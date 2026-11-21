@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.SPENT_USER
 public import FictionetEngineTcp.Groups.USER_WORK
+public import FictionetEngineTcp.Groups.Storage
 public import FictionetEngineTcp.Groups.POLLS
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,5 +35,13 @@ def USER_ROOM : Result Std.Usize := do
   let i ← POLLS * USER_WORK
   let i1 ← USER_RESERVE + i
   i1 + SPENT_USER
+
+/-- [fictionet_engine_tcp::valid_storage]:
+    Source: 'engines/tcp/src/lib.rs' -/
+def valid_storage (s : Storage) : Result Bool := do
+  if s.sent = 0#usize
+  then ok false
+  else let i ← USER_ROOM
+       ok (i <= s.userq)
 
 end fictionet_engine_tcp

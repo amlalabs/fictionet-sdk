@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetInterfaceDatagrams.Groups.Datagram_ipv6
 public import FictionetEngineIcmp.Groups.Memory
 public import FictionetEngineIcmp.Groups.Icmp
 public import FictionetEngineIcmp.Groups.Icmp_answer6
@@ -34,13 +35,17 @@ def Icmp.sourced
   match o with
   | none => ok { self with pending := o1 }
   | some d =>
-    match d.received.datagram.source with
+    let a ←
+      fictionet_interface_datagrams.Datagram.source
+        MemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+        d
+    match a with
     | fictionet_core.addresses.Address.V4 _ => ok { self with pending := o1 }
     | fictionet_core.addresses.Address.V6 sender =>
       match «local» with
       | none => ok { self with pending := o1 }
-      | some a =>
-        match a with
+      | some a1 =>
+        match a1 with
         | fictionet_core.addresses.Address.V4 _ =>
           ok { self with pending := o1 }
         | fictionet_core.addresses.Address.V6 source =>

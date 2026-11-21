@@ -8,9 +8,11 @@ public import FictionetEngineTcp.Groups.control_max64
 public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.control_RETRANSMIT
 public import FictionetEngineTcp.Groups.types_RouteKind
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.rules_has
+public import FictionetEngineTcp.Groups.rules_TcpConnection_set_congestion
 public import FictionetEngineTcp.Groups.rules_AckBefore
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -29,20 +31,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::ecn_wait]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::ecn_wait]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.ecn_wait
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (before : rules.AckBefore) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (before : rules.AckBefore) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   let «at» ← control.later before.now before.rto
   let t ←
@@ -51,72 +50,55 @@ def rules.TcpConnection.ecn_wait
       (some «at»)
   ok { self with tcb := t }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::react_ecn]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::react_ecn]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.react_ecn
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (p : types.Segment Clause0_Packet) (before : rules.AckBefore) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (p : types.Segment Clause0_Packet)
+  (before : rules.AckBefore) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.ECE
   if (¬ before.ecn_active) || (¬ b)
   then ok self
   else
     let i ← control.min64 before.cwnd self.tcb.congestion.cwnd
-    let (i1, i2, b1, i3) ←
+    let self1 ←
       if before.snd_una < before.congestion_end
       then
-        ok (i, self.tcb.congestion.ssthresh, self.tcb.cwr_pending,
-          self.tcb.congestion_end)
+        rules.TcpConnection.set_congestion memoryMemoryInst self
+          { self.tcb.congestion with cwnd := i }
       else
         do
-        let i4 ← 2#u64 * self.tcb.congestion.mss
-        let i5 ← control.sub0 before.snd_next before.snd_una
-        let i6 ← i5 / 2#u64
-        let threshold ← control.max64 i4 i6
-        let i7 ← i / 2#u64
-        let i8 ← control.max64 self.tcb.congestion.mss i7
-        let i9 ← control.min64 i i8
-        let i10 ← control.min64 self.tcb.congestion.ssthresh threshold
-        ok (i9, i10, true, before.snd_next)
+        let i1 ← 2#u64 * self.tcb.congestion.mss
+        let i2 ← control.sub0 before.snd_next before.snd_una
+        let i3 ← i2 / 2#u64
+        let threshold ← control.max64 i1 i3
+        let i4 ← i / 2#u64
+        let i5 ← control.max64 self.tcb.congestion.mss i4
+        let i6 ← control.min64 i i5
+        let i7 ← control.min64 self.tcb.congestion.ssthresh threshold
+        let self2 ←
+          rules.TcpConnection.set_congestion memoryMemoryInst self
+            { self.tcb.congestion with cwnd := i6, ssthresh := i7 }
+        ok
+          {
+            self2
+              with
+              tcb :=
+                {
+                  self2.tcb
+                    with
+                    cwr_pending := true, congestion_end := before.snd_next
+                }
+          }
     if i <= self.tcb.congestion.mss
-    then
-      rules.TcpConnection.ecn_wait memoryMemoryInst
-        {
-          self
-            with
-            tcb :=
-              {
-                self.tcb
-                  with
-                  congestion :=
-                    { self.tcb.congestion with cwnd := i1, ssthresh := i2 },
-                  cwr_pending := b1,
-                  congestion_end := i3
-              }
-        } before
-    else
-      ok
-        {
-          self
-            with
-            tcb :=
-              {
-                self.tcb
-                  with
-                  congestion :=
-                    { self.tcb.congestion with cwnd := i1, ssthresh := i2 },
-                  cwr_pending := b1,
-                  congestion_end := i3
-              }
-        }
+    then rules.TcpConnection.ecn_wait memoryMemoryInst self1 before
+    else ok self1
 
 end fictionet_engine_tcp

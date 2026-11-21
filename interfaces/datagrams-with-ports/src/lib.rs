@@ -30,7 +30,7 @@
 
 pub use fictionet_core::Address;
 use fictionet_interface_datagrams::{
-    HostView, IpSend, Query, Received, Reply, SendResult, TransportError,
+    Datagram, HostView, IpSend, Query, Reply, SendResult, TransportError,
 };
 
 /// A receive port, `Udp.ReceivePort`: a port within one local address or
@@ -322,8 +322,9 @@ pub enum Event<B, M, L, R, T, V> {
     Arrival {
         /// `s`: the receive settings.
         s: ReceiveSettings<T>,
-        /// `a`: the datagram (`StackBoundary.Received`).
-        a: Received<Address, B, Option<Address>, L>,
+        /// `a`: the datagram (`StackBoundary.Received`), in the packet it
+        /// came in.
+        a: Datagram<B>,
     },
     /// `icmp`: an ICMP error IP hands up.
     Icmp {

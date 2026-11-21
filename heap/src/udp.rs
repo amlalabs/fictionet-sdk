@@ -9,13 +9,12 @@ use fictionet_core::endpoints::Ip;
 use fictionet_core::pool::{FreeList, Id, Packet, Packets, Slot};
 use fictionet_engine_udp::{Entry, Memory, Pools, Report, Row, Waiting};
 
-/// The UDP engine's [`Memory`] on the heap, over IP's view `I`, link facts
-/// `L`, and packets `B` from the pool `K`.
-pub struct Heap<I, L, B, K>(PhantomData<(I, L, B, K)>);
+/// The UDP engine's [`Memory`] on the heap, over IP's view `I` and packets
+/// `B` from the pool `K`.
+pub struct Heap<I, B, K>(PhantomData<(I, B, K)>);
 
-impl<I: Ip, L, B: Packet, K: Packets<Packet = B>> Memory for Heap<I, L, B, K> {
+impl<I: Ip, B: Packet, K: Packets<Packet = B>> Memory for Heap<I, B, K> {
     type Ip = I;
-    type Link = L;
     type Packet = B;
     type Rows = FreeList<Row<B>, Box<[Slot<Row<B>>]>>;
     type Entries = FreeList<Entry<B>, Box<[Slot<Entry<B>>]>>;
@@ -40,7 +39,7 @@ pub struct Sizes {
     pub buckets: usize,
 }
 
-impl<I: Ip, L, B: Packet, K: Packets<Packet = B>> Heap<I, L, B, K> {
+impl<I: Ip, B: Packet, K: Packets<Packet = B>> Heap<I, B, K> {
     /// Every pool empty, of the `sizes` given, over the packet pool
     /// `packets`.
     #[must_use]

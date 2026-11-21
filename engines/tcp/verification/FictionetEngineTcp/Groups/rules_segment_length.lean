@@ -8,22 +8,22 @@ public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.control_lift_seq
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_IcmpError
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.types_Timestamps
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
-public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.rules_flags_length
-public import FictionetEngineTcp.Groups.rules_LONG
 public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
-public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
-public import FictionetEngineTcp.Groups.rules_message
+public import FictionetEngineTcp.Groups.rules_TcpConnection_stamps
+public import FictionetEngineTcp.Groups.rules_has
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.send_Sent_after
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit_acknowledgment
 public import FictionetEngineTcp.Groups.send_SentRing_acknowledge_loop
 public import FictionetEngineTcp.Groups.rules_TcpConnection_finish_handshake
 public import FictionetEngineTcp.Groups.rules_TcpConnection_sample_rtt
+public import FictionetEngineTcp.Groups.rules_LONG
 public import FictionetEngineTcp.Groups.rules_join
 public import FictionetEngineTcp.Groups.rules_syn_mss
 @[expose] public section
@@ -93,21 +93,18 @@ def rules.reset_raw
           fictionet_proto_tcp.tcp.flags.RST 0#u64 p1
       ok (some { reply with timestamps := stamps })
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::receive_syn_sent]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::receive_syn_sent]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.receive_syn_sent
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (p : types.Segment Clause0_Packet) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (p : types.Segment Clause0_Packet)
+  :
   Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-    Clause0_Deferred))
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User))
   := do
   let has_ack ← rules.has p.flags fictionet_proto_tcp.tcp.flags.ACK
   let ack ← control.lift_seq self.tcb.snd_una p.ack
@@ -120,7 +117,9 @@ def rules.TcpConnection.receive_syn_sent
     match o with
     | none => ok (false, self)
     | some reply =>
-      let self1 ← rules.TcpConnection.emit memoryMemoryInst self reply
+      let stamps ← rules.TcpConnection.stamps memoryMemoryInst self
+      let self1 ←
+        rules.TcpConnection.owe_reset memoryMemoryInst self reply stamps
       ok (false, self1)
   else
     let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
@@ -168,7 +167,8 @@ def rules.TcpConnection.receive_syn_sent
                           with
                           snd_una := ack, snd_wl2 := ack, state := s
                       },
-                    sent := sr
+                    sent := sr,
+                    marks := { self2.marks with restart := true }
                 }
             let (_, self4) ←
               rules.TcpConnection.receive_data memoryMemoryInst self3 p

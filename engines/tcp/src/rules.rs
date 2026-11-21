@@ -1,13 +1,16 @@
-//! The spec's transitions (`TcpSpec.stepCore`, `finalize`, `finishEffects`,
-//! `decorate`, `enqueue`), one Rust function for each spec function and in
-//! the same order of evaluation. A spec function's result `(Tcb, List
-//! Effect)` is the engine changed in place plus the effects pushed, in
-//! order, onto the step's effect list.
+//! The spec's transitions (`TcpSpec.stepCore`, `finalize`, `decorate`),
+//! one Rust function for each spec function and in the same order of
+//! evaluation. A spec function's result `(Tcb, List Effect)` is the engine
+//! changed in place, with each segment it sends recorded as owed
+//! (`send::Owes`): the retransmission queue's new entries, the
+//! retransmission point, an acknowledgment, a reset to answer, a
+//! keep-alive and negative advice. A segment is built from what is owed
+//! when IP pulls it (`build`), decorated with the state of that moment.
 
 use fictionet_core::Address;
-use fictionet_core::Piece;
+
 use fictionet_core::byte_stream::octets::Octets;
-use fictionet_core::pool::{Packet, Packets};
+use fictionet_core::pool::Packets;
 use fictionet_core::rtt::{Tcp as Estimator, TcpSample};
 
 use fictionet_interface_datagrams as datagrams;
@@ -17,21 +20,22 @@ use fictionet_proto_tcp::segment;
 use crate::Hold;
 use crate::control::{
     ACK_DUE, APPLICATION, CYCLE, HALF, KEEP, LARGEST_WINDOW, OVERRIDE, PROBE, RECEIVE_BASE,
-    RETRANSMIT, TIME_WAIT, Tcb, at_or_after, chosen_threshold, congestion_timeout, duplicate_ack,
-    effective_mss, holds_sequence, idle_restart, in_window, initial_window, later, lift_seq,
-    lift_signed, max64, min64, new_ack, older_timestamp, pick, reached, readable, retry_below,
-    sub0, synchronized, wire, writable,
+    RETRANSMIT, TIME_WAIT, Tcb, chosen_threshold, congestion_timeout, duplicate_ack, effective_mss,
+    idle_restart, in_window, initial_window, later, lift_seq, lift_signed, max64, min64, new_ack,
+    older_timestamp, pick, reached, readable, retry_below, sub0, synchronized, wire, writable,
 };
+use crate::host::rows::Cover;
 use crate::memory::Memory;
 use crate::receive::Window;
-use crate::send::{Owed, Owing, SendBuffer, Sent, Text};
+use crate::send::{Ends, Owes, Reset, Sent};
 use crate::types::{
     CallError, Changes, Endpoint, IcmpError, MAX_SACK, Options, Payload, Report, Route, SackBlock,
-    Segment, State, Threshold, Timestamps, flags, piece_of,
+    Segment, State, Threshold, Timestamps, flags,
 };
 use crate::wire::{Reading, segment_of};
 use crate::{
-    Call, Command, Event, IcmpMessage, Incoming, IpUp, Reply, TcpConnection, TransportError, Upward,
+    Call, Command, Datagram, Event, IcmpMessage, IpSend, IpUp, Mptcp, Reply, TcpConnection,
+    TransportError, Upward, carries, send_of,
 };
 use fictionet_proto_tcp::segment::Decoded;
 
@@ -55,18 +59,6 @@ pub struct Raw<B> {
     pub payload: Payload<B>,
 }
 
-/// One effect toward IP of the event under way (`TcpSpec.Effect`), in
-/// the order the event made it. Notices go to the application's queue as
-/// they are made: nothing reorders them.
-pub enum Effect<B> {
-    Segment(Raw<B>),
-    NegativeAdvice,
-}
-
-/// The most effects toward IP one transition makes, besides released
-/// deferred segments.
-pub const FX: usize = 25;
-
 /// A decorated segment's header (`TcpSpec.decorate`): everything of the
 /// segment but its payload.
 #[derive(Clone, Copy)]
@@ -78,11 +70,6 @@ pub struct Header {
     pub urgent: u16,
     pub options: Options,
 }
-
-/// `holdAcks`'s three cases for an effect while a batch continues.
-const HOLD_KEEP: u8 = 0;
-const HOLD_BARE: u8 = 1;
-const HOLD_DEFER: u8 = 2;
 
 /// RFC 9293 section 3.8.6.3 (`TcpSpec.AckNeed`).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -105,42 +92,44 @@ pub fn join(a: AckNeed, b: AckNeed) -> AckNeed {
 }
 
 /// What IP knows of an arriving segment, as the connection takes it: its
-/// envelope valid (`valid_envelope`), more arrivals held for the
-/// connection, and the CE codepoint (`StackBoundary.Arrival`).
+/// envelope valid (`valid_envelope`) and the CE codepoint
+/// (`StackBoundary.Arrival`).
 #[derive(Clone, Copy)]
 pub struct Facts {
     pub envelope: bool,
-    pub more: bool,
     pub ce: bool,
 }
 
-/// What `finalize` and `enqueue` read of the state before a transition.
+/// What the event under way did that `finalize`'s timer and advice rules
+/// read (RFC 6298 section 5, RFC 9293 sections 3.8.3 and 3.8.6.2.1, RFC
+/// 3168 section 6.1.2): each is set by the rule function that does it, as
+/// it does it, and cleared when an event begins (`Marks::NONE`).
 #[derive(Clone, Copy)]
-pub struct Before {
-    pub state: State,
-    pub snd_una: u64,
-    pub snd_next: u64,
-    pub snd_window: u64,
-    pub user_deadline: Option<u64>,
-    pub probe_at: Option<u64>,
-    pub cwnd: u64,
-    pub head: Option<Sent>,
-    pub timestamps_active: bool,
-    pub ts_recent: Option<(u32, u64)>,
-    /// The phase was SYN-RECEIVED (`syn_awaited`).
-    pub syn_awaited: bool,
+pub struct Marks {
+    /// SND.UNA moved, or a SYN was sent from a state that held no
+    /// sequence: the retransmission timer restarts.
+    pub restart: bool,
+    /// The head of the retransmission queue was sent again, after this
+    /// many retransmissions (`TcpSpec.resent` and the R1 counts).
+    pub resent: Option<u64>,
+    /// SND.NXT moved: the override timer restarts.
+    pub sent: bool,
+    /// cwnd was lowered.
+    pub reduced: bool,
+    /// The connection went back to LISTEN from the phase SYN-RECEIVED
+    /// (`keep_time_wait`).
+    pub relistened: bool,
 }
 
-/// What `finalize` reads of the head of the retransmission queue
-/// (`TcpSpec.resent` and the R1 counts).
-#[derive(Clone, Copy)]
-pub struct HeadCounts {
-    /// The event sent the head entry again.
-    pub resent: bool,
-    /// Retransmissions of the head entry after the event.
-    pub count: u64,
-    /// Retransmissions of the head entry before the event.
-    pub old_count: u64,
+impl Marks {
+    /// Nothing done yet.
+    pub const NONE: Self = Self {
+        restart: false,
+        resent: None,
+        sent: false,
+        reduced: false,
+        relistened: false,
+    };
 }
 
 fn has(flags: u8, bit: u8) -> bool {
@@ -310,20 +299,13 @@ pub const fn receiver_limit(ipv6: bool, mss: Option<u16>) -> u32 {
     }
 }
 
-/// Whether an owed segment's text has octets.
-fn text_of<P: AsRef<[u8]>>(text: &Text<P>) -> bool {
-    match text {
-        Text::Empty => false,
-        Text::Sent { len, .. } => *len > 0,
-        Text::Owned(piece) => !piece.is_empty(),
-    }
-}
-
 /// RFC 9293 section 3.9.2.3 (`TcpSpec.validEnvelope`) of an arrival whose
-/// segment has the control bits `bits`.
-pub const fn valid_envelope<S, R>(bits: u8, a: &datagrams::Arrival<S, R>) -> bool {
+/// segment has the control bits `bits`, with IP's verdicts on its addresses
+/// (`wire::verdicts`): a broadcast or multicast destination, a valid
+/// source.
+pub const fn valid_envelope(bits: u8, broadcast: bool, source_valid: bool) -> bool {
     let syn = bits & flags::SYN != 0;
-    !(syn & a.broadcast_destination) & !(syn & !a.source_valid)
+    !(syn & broadcast) & !(syn & !source_valid)
 }
 
 /// RFC 9293 section 3.2: MSS has meaning only on a SYN (`Segment.mss`).
@@ -345,19 +327,34 @@ fn syn_scale<B>(p: &Segment<B>) -> Option<u8> {
 }
 
 impl<M: Memory> TcpConnection<M> {
-    // ---- Effects of the transition under way.
+    // ---- What the transition under way owes.
 
-    #[inline(always)]
-    pub(crate) fn push_fx(&mut self, fx: Effect<M::Packet>) {
-        if self.fx_len < FX {
-            self.fx[self.fx_len] = Some(fx);
-            self.fx_len += 1;
-        }
+    /// A reset owed (`reset_raw`, or the connection's own), decorated now
+    /// with the timestamp state `stamps` (`decorated`) and recorded as sent
+    /// (`record_segment`), with the IP fields and sockets of now: the
+    /// connection may be gone by the time IP pulls it. A reset owed before
+    /// it that IP has not pulled is replaced; while one is owed the
+    /// connection takes no segment (`room_below`).
+    fn owe_reset(&mut self, r: Raw<M::Packet>, stamps: (bool, Option<(u32, u64)>)) {
+        let Some(ends) = self.ends(false) else {
+            return;
+        };
+        self.logged = true;
+        let h = self.decorated(&r, stamps, false);
+        self.record_segment(&h, 0);
+        let first = self.owes.reply & self.owes.reset.is_none();
+        self.owes.reply_first = first;
+        self.owes.reset = Some(Reset {
+            header: h,
+            ends,
+            route: self.tcb.source_route,
+        });
     }
 
-    #[inline(always)]
-    fn emit(&mut self, segment: Raw<M::Packet>) {
-        self.push_fx(Effect::Segment(segment));
+    /// The timestamp state a segment is decorated with now
+    /// (`finishEffects`'s `wireState`).
+    pub(crate) const fn stamps(&self) -> (bool, Option<(u32, u64)>) {
+        (self.tcb.timestamps_active, self.tcb.ts_recent)
     }
 
     /// A notice goes to the application's queue at once: `finishEffects`
@@ -385,10 +382,30 @@ impl<M: Memory> TcpConnection<M> {
     }
 
     /// RFC 9293 section 3.10.7.4 (`TcpSpec.acknowledgment`): an ACK at
-    /// SND.NXT. `decorate` gives it RCV.NXT and the window.
+    /// SND.NXT is owed; the next segment with ACK carries it.
+    /// `decorate` gives it RCV.NXT and the window when it is built.
     fn emit_acknowledgment(&mut self) {
-        let seq = wire(self.tcb.snd_next);
-        self.emit(message(seq, Some(0), 0, 0, Payload::empty()));
+        self.logged = true;
+        self.owes.ack = true;
+    }
+
+    /// An ACK at SND.NXT owed in reply (rfc/tcp's `Reply.ack`): it goes as
+    /// a bare ACK before any segment with text.
+    fn reply_acknowledgment(&mut self) {
+        self.logged = true;
+        if !self.owes.reply & self.owes.reset.is_some() {
+            self.owes.reply_first = false;
+        }
+        self.owes.reply = true;
+    }
+
+    /// The congestion state `c` taken, marking a lowered cwnd (RFC 3168
+    /// section 6.1.2: CWR follows a reduction of the window).
+    pub(crate) fn set_congestion(&mut self, c: crate::control::Congestion) {
+        if c.cwnd < self.tcb.congestion.cwnd {
+            self.marks.reduced = true;
+        }
+        self.tcb.congestion = c;
     }
 
     // ---- Lifted positions.
@@ -494,7 +511,7 @@ impl<M: Memory> TcpConnection<M> {
     /// RFC 9293 section 3.8.5: a SYN sent again after urgent data was
     /// written carries the urgent pointer too (`TcpProtoSpec.SendRules`),
     /// which `decorate` writes for every segment but a reset.
-    fn render(&mut self, s: &Sent) -> Raw<M::Packet> {
+    pub(crate) fn render(&self, s: &Sent) -> Raw<M::Packet> {
         let t = &self.tcb;
         let synchronizing = t.state == State::SynSent;
         let ack = if synchronizing { None } else { Some(0) };
@@ -531,82 +548,15 @@ impl<M: Memory> TcpConnection<M> {
         let payload = if s.len == 0 {
             Payload::empty()
         } else {
-            let start = s.text_start();
-            self.pinned = match self.pinned {
-                Some(low) => Some(min64(low, start)),
-                None => Some(start),
-            };
-            Payload::Sent { start, len: s.len }
+            Payload::Sent {
+                start: s.text_start(),
+                len: s.len,
+            }
         };
         let mut raw = message(seq, ack, bits, window, payload);
         raw.mss = mss;
         raw.window_scale = window_scale;
         raw
-    }
-
-    // ---- Sent segments' text in the send buffer.
-
-    /// Every sent segment's text that names the send buffer, owed to IP,
-    /// deferred or among the effects under way, gets its own copy of its
-    /// octets, and nothing is pinned. Run before octets a text may name
-    /// leave the buffer or its positions move. A segment owed to IP has its
-    /// packet already (`queue_segment`), so its octets are written there; a
-    /// deferred segment or an effect takes one of the pool, and one the
-    /// pool has none for is dropped, as a segment lost on the way.
-    pub(crate) fn own_sent(&mut self) {
-        let mut i = 0;
-        while i < self.ip.len() {
-            if let Some(Owed::Segment(owing)) = self.ip.get_mut(i) {
-                write_text(&self.send_buffer, &mut owing.text);
-            }
-            i += 1;
-        }
-        let room = self.header_room();
-        let mut k = 0;
-        while k < self.deferred_len {
-            let kept = match &mut self.deferred.as_mut()[k] {
-                Some(p) => {
-                    crate::send::own(&self.send_buffer, &mut self.packets, &mut p.payload, room)
-                }
-                None => true,
-            };
-            if !kept {
-                let _ = self.deferred.as_mut()[k].take();
-            }
-            k += 1;
-        }
-        let mut j = 0;
-        while j < self.fx_len {
-            let kept = match &mut self.fx[j] {
-                Some(Effect::Segment(p)) => {
-                    crate::send::own(&self.send_buffer, &mut self.packets, &mut p.payload, room)
-                }
-                _ => true,
-            };
-            if !kept {
-                let _ = self.fx[j].take();
-            }
-            j += 1;
-        }
-        self.pinned = None;
-    }
-
-    /// `own_sent` when a payload may name a position below `position`,
-    /// before the octets below it leave the buffer.
-    fn own_below(&mut self, position: u64) {
-        if let Some(low) = self.pinned {
-            if low < position {
-                self.own_sent();
-            }
-        }
-    }
-
-    /// `own_sent` when anything is pinned, before the buffer's positions
-    /// move or it goes back.
-    fn own_pinned(&mut self) {
-        if self.pinned.is_some() {
-            self.own_sent();
-        }
     }
 
     // ---- Whole-connection changes.
@@ -635,7 +585,6 @@ impl<M: Memory> TcpConnection<M> {
         t.unacked_bytes = 0;
         t.unacked_segments = 0;
         t.timing = None;
-        t.batch_pending = false;
         t.keep_probes = 0;
         t.scaling = false;
         t.send_scale = 0;
@@ -651,7 +600,6 @@ impl<M: Memory> TcpConnection<M> {
         t.ecn_active = false;
         t.ecn_blocked_until = None;
         self.unsent = 0;
-        self.own_pinned();
         self.send_buffer.reset(0);
         self.sent.clear();
         self.peer.clear();
@@ -661,16 +609,18 @@ impl<M: Memory> TcpConnection<M> {
         self.window.reset(next);
         self.retained_syn = None;
         self.holding = Hold::Nothing;
-        self.clear_deferred();
+        self.flush_owed();
     }
 
-    fn clear_deferred(&mut self) {
-        let mut i = 0;
-        while i < self.deferred.as_ref().len() {
-            let _ = self.deferred.as_mut()[i].take();
-            i += 1;
-        }
-        self.deferred_len = 0;
+    /// RFC 9293 section 3.10.5: "all segments queued for transmission ...
+    /// or retransmission should be flushed": nothing the connection owed
+    /// IP is built but a reset to answer and negative advice.
+    pub(crate) fn flush_owed(&mut self) {
+        let reset = self.owes.reset;
+        let advice = self.owes.advice;
+        self.owes = Owes::idle(self.tcb.snd_next);
+        self.owes.reset = reset;
+        self.owes.advice = advice;
     }
 
     /// RFC 9293 section 3.10.7.4 (`TcpSpec.returnToListen`). The
@@ -678,6 +628,7 @@ impl<M: Memory> TcpConnection<M> {
     /// return route it saved was for its segments (MUST-53): the next one
     /// starts with none. A passive connection has no route of the user's.
     fn return_to_listen(&mut self) {
+        self.marks.relistened |= self.syn_awaited();
         let t = &mut self.tcb;
         t.state = State::Listen;
         t.source_route = None;
@@ -714,7 +665,7 @@ impl<M: Memory> TcpConnection<M> {
         self.window.clear_held();
         self.retained_syn = None;
         self.holding = Hold::Nothing;
-        self.clear_deferred();
+        self.flush_owed();
     }
 
     /// RFC 9293 sections 3.6 and 3.10.8 (`TcpSpec.enterTimeWait`). The
@@ -735,7 +686,7 @@ impl<M: Memory> TcpConnection<M> {
     }
 
     /// RFC 9293 sections 3.10.1 and 3.10.7.2 (`TcpSpec.startSyn`).
-    fn start_syn(&mut self, iss: u64, passive: bool) {
+    pub(crate) fn start_syn(&mut self, iss: u64, passive: bool) {
         let now = self.tcb.now;
         syn_state(&mut self.tcb, passive);
         syn_sequence(&mut self.tcb, iss, now);
@@ -744,7 +695,6 @@ impl<M: Memory> TcpConnection<M> {
             self.tcb.peer_syns = 0;
         }
         self.peer.clear();
-        self.own_pinned();
         self.send_buffer.rebase(iss + 1);
         let s = Sent {
             start: iss,
@@ -756,8 +706,12 @@ impl<M: Memory> TcpConnection<M> {
         };
         self.sent.clear();
         let _ = self.sent.push_back(s);
-        let segment = self.render(&s);
-        self.emit(segment);
+        // The SYN is owed: the queue's entries from the ISS on.
+        self.logged = true;
+        self.owes.resend = None;
+        self.owes.next = iss;
+        self.marks.restart = true;
+        self.marks.sent = true;
     }
 
     /// RFC 9293 sections 3.2 and 3.7.1, RFC 7323 section 2.3
@@ -812,9 +766,11 @@ impl<M: Memory> TcpConnection<M> {
             0
         };
         t.rcv_window = min64(t.receive_capacity, 65535u64 << receive_scale);
+        let lowered = iw < t.congestion.cwnd;
         t.congestion.mss = mss;
         t.congestion.cwnd = iw;
         t.congestion.initial = iw;
+        self.marks.reduced |= lowered;
     }
 
     /// The fields a received SYN sets (`receiveSegment`'s LISTEN and
@@ -1107,7 +1063,7 @@ impl<M: Memory> TcpConnection<M> {
         t.challenge_start = start;
         if count < t.challenge_limit {
             t.challenge_count = count + 1;
-            self.emit_acknowledgment();
+            self.reply_acknowledgment();
         } else {
             t.challenge_count = count;
         }
@@ -1282,16 +1238,17 @@ impl<M: Memory> TcpConnection<M> {
                 next,
             );
             self.take_ack(p, una, ack);
-            self.tcb.congestion = c;
+            self.set_congestion(c);
         } else if duplicate {
             let new_information = self.tcb.sack_new & fresh;
             let allow_limited = new_information | (!self.tcb.sack_reported & !self.tcb.sack_peer);
-            self.tcb.congestion = duplicate_ack(
+            let c = duplicate_ack(
                 self.tcb.congestion,
                 &self.choice,
                 sub0(next, una),
                 allow_limited,
             );
+            self.set_congestion(c);
         }
     }
 
@@ -1365,9 +1322,9 @@ impl<M: Memory> TcpConnection<M> {
     fn take_ack(&mut self, p: &Segment<M::Packet>, una: u64, ack: u64) {
         self.take_timestamp_sample(p, ack);
         self.tcb.snd_una = ack;
+        self.marks.restart = true;
         self.peer.remove(una, ack);
         self.sent.acknowledge(ack);
-        self.own_below(ack);
         self.send_buffer.release(ack);
         self.tcb.snd_up = match self.tcb.snd_up {
             Some(up) => {
@@ -1391,7 +1348,7 @@ impl<M: Memory> TcpConnection<M> {
         c.cwnd = min64(before.cwnd, c.cwnd);
         let small = c.cwnd <= c.mss;
         if before.snd_una < before.congestion_end {
-            self.tcb.congestion = c;
+            self.set_congestion(c);
         } else {
             // An ECN-Echo only lowers cwnd and ssthresh
             // (`TcpProtoSpec.CongestionStepOk`): the halved values are
@@ -1400,7 +1357,7 @@ impl<M: Memory> TcpConnection<M> {
             let mut reduced = c;
             reduced.cwnd = min64(c.cwnd, max64(c.mss, c.cwnd / 2));
             reduced.ssthresh = min64(c.ssthresh, threshold);
-            self.tcb.congestion = reduced;
+            self.set_congestion(reduced);
             self.tcb.congestion_end = before.snd_next;
             self.tcb.cwr_pending = true;
         }
@@ -1515,8 +1472,9 @@ impl<M: Memory> TcpConnection<M> {
             t.syn_retransmitted = false;
         }
         if lost {
-            let t = &mut self.tcb;
-            t.congestion.cwnd = pick(self.choice.one_segment, 1, t.congestion.mss);
+            let mut c = self.tcb.congestion;
+            c.cwnd = pick(self.choice.one_segment, 1, c.mss);
+            self.set_congestion(c);
         }
     }
 
@@ -1594,12 +1552,13 @@ impl<M: Memory> TcpConnection<M> {
         );
         match action {
             AckAction::ReplyAck => {
-                self.emit_acknowledgment();
+                self.reply_acknowledgment();
                 false
             }
             AckAction::ReplyRst => {
                 if let Some(reply) = reset_raw(p) {
-                    self.emit(reply);
+                    let stamps = self.stamps();
+                    self.owe_reset(reply, stamps);
                 }
                 false
             }
@@ -1669,7 +1628,7 @@ impl<M: Memory> TcpConnection<M> {
             return false;
         }
         if self.paws_reject(p) {
-            self.emit_acknowledgment();
+            self.reply_acknowledgment();
             return false;
         }
         let t = &self.tcb;
@@ -1698,7 +1657,7 @@ impl<M: Memory> TcpConnection<M> {
                 self.update_recent(p);
             }
             self.enter_time_wait();
-            self.emit_acknowledgment();
+            self.reply_acknowledgment();
             return false;
         }
         let acceptable = self.acceptable(p);
@@ -1709,7 +1668,7 @@ impl<M: Memory> TcpConnection<M> {
             & !syn
             & (has(p.flags, flags::ACK) | has(p.flags, flags::URG));
         if !acceptable & !allowance {
-            self.emit_acknowledgment();
+            self.reply_acknowledgment();
             return false;
         }
         if syn & in_window(t.rcv_next, t.honored_window(), position) {
@@ -1803,8 +1762,11 @@ impl<M: Memory> TcpConnection<M> {
                     0,
                     Payload::empty(),
                 );
+                // A reset from CLOSED is decorated with the timestamp state
+                // of the connection it ends (`finishEffects`'s `wireState`).
+                let stamps = self.stamps();
                 self.flush(State::Closed);
-                self.emit(rst);
+                self.owe_reset(rst, stamps);
                 self.report(Report::Aborted);
             }
         }
@@ -1845,7 +1807,9 @@ impl<M: Memory> TcpConnection<M> {
             | State::CloseWait => true,
             _ => false,
         };
-        // The flush keeps SND.NXT.
+        // The flush keeps SND.NXT. The reset is decorated with the
+        // timestamp state of the connection it ends.
+        let stamps = self.stamps();
         self.flush(State::Closed);
         if reset {
             let rst = message(
@@ -1855,7 +1819,7 @@ impl<M: Memory> TcpConnection<M> {
                 0,
                 Payload::empty(),
             );
-            self.emit(rst);
+            self.owe_reset(rst, stamps);
         }
         if state != State::Closed {
             self.report(Report::Aborted);
@@ -1870,6 +1834,10 @@ impl<M: Memory> TcpConnection<M> {
         self.tcb = crate::fresh_tcb(&self.tcb);
         self.window.reset(RECEIVE_BASE);
         self.previous_time_wait = None;
+        // What the spent connection owes (its reset) stays owed; the fresh
+        // one has sent nothing.
+        self.owes.next = self.tcb.snd_next;
+        self.owes.resend = None;
     }
 
     /// RFC 9293 sections 3.10.7.1 to 3.10.7.4 (`TcpSpec.receiveSegment`).
@@ -1911,7 +1879,8 @@ impl<M: Memory> TcpConnection<M> {
         match self.tcb.state {
             State::Closed => {
                 if let Some(reply) = reset_raw(p) {
-                    self.emit(reply);
+                    let stamps = self.stamps();
+                    self.owe_reset(reply, stamps);
                 }
                 false
             }
@@ -1921,7 +1890,8 @@ impl<M: Memory> TcpConnection<M> {
                 }
                 if has(p.flags, flags::ACK) {
                     if let Some(reply) = reset_raw(p) {
-                        self.emit(reply);
+                        let stamps = self.stamps();
+                        self.owe_reset(reply, stamps);
                     }
                     return false;
                 }
@@ -1988,8 +1958,8 @@ impl<M: Memory> TcpConnection<M> {
     /// from its last start (MUST-13). Outside the phase SYN-RECEIVED
     /// (`syn_awaited`) nothing is kept.
     /// In TIME-WAIT nothing was queued to send and nothing was outstanding.
-    fn keep_time_wait(&mut self, before: &Before) {
-        if before.syn_awaited & (self.tcb.state == State::Listen) {
+    fn keep_time_wait(&mut self) {
+        if self.marks.relistened & (self.tcb.state == State::Listen) {
             if let Some(old) = self.previous_time_wait {
                 let now = self.tcb.now;
                 self.tcb = old.tcb;
@@ -1997,12 +1967,11 @@ impl<M: Memory> TcpConnection<M> {
                 self.unsent = 0;
                 self.sent.clear();
                 self.peer.clear();
-                self.own_pinned();
                 self.send_buffer.reset(old.tcb.snd_next);
                 self.window.resume(old.start, old.ready);
                 self.retained_syn = None;
                 self.holding = Hold::Nothing;
-                self.clear_deferred();
+                self.flush_owed();
             }
         }
         if !self.syn_awaited() {
@@ -2017,7 +1986,8 @@ impl<M: Memory> TcpConnection<M> {
         let ack = lift_seq(t.snd_una, p.ack);
         if has_ack & ((ack <= t.iss) | (t.snd_next < ack)) {
             if let Some(reply) = reset_raw(p) {
-                self.emit(reply);
+                let stamps = self.stamps();
+                self.owe_reset(reply, stamps);
             }
             return false;
         }
@@ -2052,6 +2022,7 @@ impl<M: Memory> TcpConnection<M> {
             State::Established
         };
         self.tcb.snd_una = ack;
+        self.marks.restart = true;
         self.tcb.snd_wl2 = ack;
         self.sent.acknowledge(ack);
         self.finish_handshake();
@@ -2178,8 +2149,9 @@ impl<M: Memory> TcpConnection<M> {
             _ => State::FinWaitOne,
         };
         let _ = self.sent.push_back(s);
-        let segment = self.render(&s);
-        self.emit(segment);
+        // The FIN is owed: a new entry of the queue.
+        self.logged = true;
+        self.marks.sent = true;
     }
 
     /// RFC 9293 sections 3.8.6.2.1 and 3.9.1.2, RFC 5681 sections 3.1, 3.2
@@ -2193,6 +2165,9 @@ impl<M: Memory> TcpConnection<M> {
             self.tcb.congestion = saved;
             self.send_fin();
             return;
+        }
+        if self.tcb.congestion.cwnd < saved.cwnd {
+            self.marks.reduced = true;
         }
         self.send_text(count);
     }
@@ -2226,8 +2201,9 @@ impl<M: Memory> TcpConnection<M> {
         }
         self.unsent -= count;
         let _ = self.sent.push_back(s);
-        let segment = self.render(&s);
-        self.emit(segment);
+        // The text is owed: a new entry of the queue.
+        self.logged = true;
+        self.marks.sent = true;
         self.send_fin();
     }
 
@@ -2294,8 +2270,10 @@ impl<M: Memory> TcpConnection<M> {
             None => None,
         };
         self.tcb.last_sent_at = now;
-        let segment = self.render(&part);
-        self.emit(segment);
+        // The part is owed again: the retransmission point.
+        self.logged = true;
+        self.owes.resend = Some(part);
+        self.marks.resent = Some(sub0(s.transmissions, 1));
     }
 
     /// RFC 9293 section 3.8.6.1 (`TcpSpec.zeroWindowProbe`).
@@ -2337,8 +2315,9 @@ impl<M: Memory> TcpConnection<M> {
         self.tcb.last_sent_at = now;
         self.tcb.set_deadline(PROBE, None);
         let _ = self.sent.push_back(s);
-        let segment = self.render(&s);
-        self.emit(segment);
+        // The probe is owed: a new entry of the queue.
+        self.logged = true;
+        self.marks.sent = true;
     }
 
     /// RFC 9293 section 3.8.6.1 (`TcpSpec.persisting`). An open send
@@ -2378,15 +2357,9 @@ impl<M: Memory> TcpConnection<M> {
         t.keep_probes += 1;
         let at = later(t.now, t.keep_interval);
         t.set_deadline(KEEP, Some(at));
-        // `decorate` gives it RCV.NXT and the window.
-        let probe = message(
-            wire(t.snd_next.wrapping_sub(1)),
-            Some(0),
-            0,
-            0,
-            Payload::empty(),
-        );
-        self.emit(probe);
+        // `decorate` gives it RCV.NXT and the window when it is built.
+        self.logged = true;
+        self.owes.keep_alive = true;
     }
 
     /// RFC 9293 section 3.8.3 (`TcpSpec.failureReady`).
@@ -2450,7 +2423,8 @@ impl<M: Memory> TcpConnection<M> {
         } else if self.due(OVERRIDE) {
             let idle = sub0(self.tcb.now, self.tcb.last_sent_at);
             let rto = self.tcb.rto();
-            self.tcb.congestion = idle_restart(self.tcb.congestion, &self.choice, idle, rto);
+            let c = idle_restart(self.tcb.congestion, &self.choice, idle, rto);
+            self.set_congestion(c);
             let room = sub0(self.tcb.usable_right(), self.tcb.snd_next);
             let count = min64(room, min64(self.unsent, self.payload_limit()));
             self.dispatch(count);
@@ -2483,7 +2457,7 @@ impl<M: Memory> TcpConnection<M> {
         } else {
             chosen_threshold(&self.choice, flight, old.mss)
         };
-        self.tcb.congestion = c;
+        self.set_congestion(c);
         self.peer.clear();
         self.retransmit_head();
         if let Some(mut first) = self.sent.front() {
@@ -2623,6 +2597,7 @@ impl<M: Memory> TcpConnection<M> {
         let mss = effective_mss(t.peer_mss, t.ipv6, mtu, ip_options, stamps);
         t.path_mtu = mtu;
         let old = t.congestion.mss;
+        let cwnd = t.congestion.cwnd;
         if mss < old {
             // RFC 5681 section 3.1: reduced "by the ratio of the old segment
             // size to the new", at least one octet, and never raised
@@ -2631,6 +2606,9 @@ impl<M: Memory> TcpConnection<M> {
             t.congestion.cwnd = min64(t.congestion.cwnd, max64(1, scaled as u64));
         }
         t.congestion.mss = mss;
+        if self.tcb.congestion.cwnd < cwnd {
+            self.marks.reduced = true;
+        }
     }
 
     /// Whether `mtu` is a path size the IP family allows.
@@ -2659,89 +2637,8 @@ impl<M: Memory> TcpConnection<M> {
         self.tcb.path_mtu = path;
         self.tcb.congestion.mss = mss;
         self.tcb.congestion.cwnd = min64(cwnd, self.tcb.congestion.cwnd);
-    }
-
-    // ---- Reception batches (RFC 9293 section 3.10.7.4).
-
-    /// What `holdAcks` does with effect `i` while a batch continues: keep
-    /// it, drop it as a bare ACK, or defer it to the end of the batch.
-    fn held_class(&self, i: usize) -> u8 {
-        match &self.fx[i] {
-            Some(Effect::Segment(s)) => {
-                if !has(s.flags, flags::ACK) | has(s.flags, flags::RST) {
-                    HOLD_KEEP
-                } else if bare(s.flags, &s.payload) {
-                    HOLD_BARE
-                } else {
-                    HOLD_DEFER
-                }
-            }
-            _ => HOLD_KEEP,
-        }
-    }
-
-    /// The end of a batch: each deferred segment is cut to the state now
-    /// (`cut_released`). Every deferred segment has ACK and no RST, so
-    /// `decorate` gives it the acknowledgment and window when it is
-    /// queued.
-    #[inline(never)]
-    fn release_deferred(&mut self) {
-        let t = &self.tcb;
-        let una = t.snd_una;
-        let right = t.snd_una + t.snd_window;
-        let next = t.snd_next;
-        let mut i = 0usize;
-        while i < self.deferred_len {
-            // An emptied place is cleared with `take`: assigning `None` over
-            // the segment does not translate.
-            let emptied = match &mut self.deferred.as_mut()[i] {
-                Some(s) => !cut_released(s, una, right, next),
-                None => false,
-            };
-            if emptied {
-                let _ = self.deferred.as_mut()[i].take();
-            }
-            i += 1;
-        }
-    }
-
-    /// `TcpSpec.holdAcks`.
-    fn hold_acks(&mut self, more: bool) {
-        if more {
-            self.tcb.batch_pending = true;
-            let mut bare = false;
-            let mut kept = 0usize;
-            let mut i = 0usize;
-            while i < self.fx_len {
-                let class = self.held_class(i);
-                let item = self.fx[i].take();
-                if class == HOLD_KEEP {
-                    self.fx[kept] = item;
-                    kept += 1;
-                } else if class == HOLD_BARE {
-                    bare = true;
-                } else if self.deferred_len < self.deferred.as_ref().len() {
-                    match item {
-                        Some(Effect::Segment(s)) => {
-                            self.deferred.as_mut()[self.deferred_len] = Some(s);
-                            self.deferred_len += 1;
-                        }
-                        _ => {}
-                    }
-                }
-                i += 1;
-            }
-            self.fx_len = kept;
-            if bare {
-                let now = self.tcb.now;
-                self.tcb.set_deadline(ACK_DUE, Some(now));
-            }
-        } else {
-            if self.deferred_len > 0 {
-                self.release_deferred();
-            }
-            self.releasing = self.deferred_len;
-            self.tcb.batch_pending = false;
+        if self.tcb.congestion.cwnd < cwnd {
+            self.marks.reduced = true;
         }
     }
 
@@ -2751,7 +2648,7 @@ impl<M: Memory> TcpConnection<M> {
     /// section 3, ISN = M + `F()`, M the clock in four-microsecond steps
     /// (`TcpSpec.IssSource.at`: 250 per millisecond), `F()` the keyed hash
     /// of the socket pair the connection's settings carry.
-    fn draw_iss(&mut self) -> u64 {
+    pub(crate) fn draw_iss(&mut self) -> u64 {
         let now = self.tcb.now;
         let clock = now.wrapping_mul(250) as u32;
         CYCLE + clock.wrapping_add(self.tcb.iss_offset) as u64
@@ -2940,7 +2837,6 @@ impl<M: Memory> TcpConnection<M> {
     /// its open brought go back to whoever handed them over.
     fn release_closed(&mut self) {
         if (self.tcb.state == State::Closed) & self.has_buffers() {
-            self.own_pinned();
             let incoming = self.window.detach();
             let outgoing = self.send_buffer.detach();
             self.peer.resize(0);
@@ -2994,6 +2890,11 @@ impl<M: Memory> TcpConnection<M> {
                 // (`Reply::SrcAddr`).
                 syn_state(&mut self.tcb, false);
                 self.tcb.source_wait = true;
+            } else if self.sizes_wait {
+                // RFC 1122 section 3.4: the SYN goes when IP's sizes for the
+                // pair come (`GET_MAXSIZES`, `sized`), which set the MSS it
+                // offers.
+                syn_state(&mut self.tcb, false);
             } else {
                 let iss = self.draw_iss();
                 self.start_syn(iss, false);
@@ -3262,7 +3163,7 @@ impl<M: Memory> TcpConnection<M> {
     /// A segment or an ICMP error.
     fn upward(
         &mut self,
-        upward: Upward<Incoming<M>, TransportError<M>>,
+        upward: Upward<Datagram<M>, TransportError<M>>,
         reading: &Reading,
     ) -> bool {
         match upward {
@@ -3271,7 +3172,7 @@ impl<M: Memory> TcpConnection<M> {
                 _ => false,
             },
             Upward::Error { e, .. } => {
-                self.receive_icmp(icmp_reading(&e.control.source, &e.message));
+                self.receive_icmp(icmp_reading(&e.error.control.source, &e.error.message));
                 false
             }
             Upward::None => false,
@@ -3283,19 +3184,21 @@ impl<M: Memory> TcpConnection<M> {
     /// connection's while it has no other (`met`).
     /// Its header is the decoding `decoded` of its octets, its text the
     /// octets after the header, read in place (`segment_of`).
-    fn arrived(&mut self, incoming: Incoming<M>, decoded: &Decoded) -> bool {
-        let arrival = incoming.arrival;
-        let envelope = valid_envelope(decoded.fields.flags, &arrival);
+    fn arrived(&mut self, d: Datagram<M>, decoded: &Decoded) -> bool {
+        let (source, destination) = d.ends();
+        let (broadcast, source_valid) = crate::wire::verdicts::<M>(&d, (&source, &destination));
+        let envelope = valid_envelope(decoded.fields.flags, broadcast, source_valid);
         let facts = Facts {
             envelope,
-            more: arrival.more,
-            ce: arrival.ce,
+            ce: crate::wire::ce::<M>(&d),
         };
-        let mut segment = segment_of(arrival.segment, decoded);
+        let mut segment = segment_of(d.packet, d.start, d.end, decoded);
         segment.payload.normalize_bounds();
-        self.addressed(incoming.destination);
-        self.met(&incoming.source, &segment);
-        let refresh = self.segment(&mut segment, facts, &arrival.return_route);
+        self.addressed(destination);
+        self.met(&source, &segment);
+        // IP hands up the options in place (`Datagram::options`); the return
+        // route of a completed source route is not read from them.
+        let refresh = self.segment(&mut segment, facts, &None);
         let holding = self.holding;
         if matches!(holding, Hold::Syn) {
             self.holding = Hold::Nothing;
@@ -3388,12 +3291,10 @@ impl<M: Memory> TcpConnection<M> {
         facts: Facts,
         route: &Option<Route>,
     ) -> bool {
-        let more = facts.more;
         if self.quiet() {
             return false;
         }
         if !facts.envelope {
-            self.hold_acks(more);
             return false;
         }
         // RFC 9293 section 3.9.2.1: "TCP implementations MUST save the
@@ -3415,64 +3316,42 @@ impl<M: Memory> TcpConnection<M> {
         self.tcb.last_received = now;
         self.tcb.keep_probes = 0;
         self.tcb.set_deadline(KEEP, None);
-        self.hold_acks(more);
         refresh
     }
 
-    /// `stepCore`'s `.finishBatch`.
-    pub(crate) fn finish_batch(&mut self) {
-        self.hold_acks(false);
+    // ---- After the event (`TcpSpec.finalize`).
+
+    /// The start of an event: nothing it did is marked yet (`Marks`).
+    pub(crate) const fn begin_event(&mut self) {
+        self.marks = Marks::NONE;
     }
 
-    // ---- After the event (`TcpSpec.finalize`, `finishEffects`, `enqueue`).
-
-    pub(crate) fn before(&self) -> Before {
-        let t = &self.tcb;
-        Before {
-            state: t.state,
-            snd_una: t.snd_una,
-            snd_next: t.snd_next,
-            snd_window: t.snd_window,
-            user_deadline: t.user_deadline,
-            probe_at: t.deadline(PROBE),
-            cwnd: t.congestion.cwnd,
-            head: self.sent.front(),
-            timestamps_active: t.timestamps_active,
-            ts_recent: t.ts_recent,
-            syn_awaited: self.syn_awaited(),
-        }
-    }
-
-    /// RFC 3168 section 6.1 (`TcpSpec.newData`), for a segment with
-    /// `flags` at `seq`, with text when `text` holds.
-    fn new_data(&self, before: &Before, bits: u8, seq: u32, text: bool) -> bool {
-        !has(bits, flags::SYN)
-            & !has(bits, flags::RST)
-            & text
-            & (before.snd_window > 0)
-            & at_or_after(before.snd_next, seq)
-            & !self.sent.probe_at(seq)
+    /// RFC 3168 section 6.1 (`TcpSpec.newData`), for a segment with `flags`
+    /// at `seq`, with text when `text` holds: a new entry of the
+    /// retransmission queue (`new`), sent for the first time, and not a
+    /// window probe.
+    fn new_data(&self, bits: u8, seq: u32, text: bool, new: bool) -> bool {
+        !has(bits, flags::SYN) & !has(bits, flags::RST) & text & new & !self.sent.probe_at(seq)
     }
 
     /// `new_data` when `on` holds, else `false` without reading the
     /// retransmission queue.
-    fn new_data_when(&self, on: bool, before: &Before, bits: u8, seq: u32, text: bool) -> bool {
+    fn new_data_when(&self, on: bool, bits: u8, seq: u32, text: bool, new: bool) -> bool {
         if !on {
             return false;
         }
-        self.new_data(before, bits, seq, text)
+        self.new_data(bits, seq, text, new)
     }
 
     /// RFC 7323, RFC 2018 and RFC 3168 (`TcpSpec.decorate`) of `r`, with
-    /// the timestamp state of `finishEffects`'s `wireState`: a reset sent
-    /// from a state that holds no sequence has the state before the event.
-    fn decorated(&self, before: &Before, r: &Raw<M::Packet>) -> Header {
-        let rst = has(r.flags, flags::RST);
-        let (stamps, recent) = if rst & !holds_sequence(self.tcb.state) {
-            (before.timestamps_active, before.ts_recent)
-        } else {
-            (self.tcb.timestamps_active, self.tcb.ts_recent)
-        };
+    /// the timestamp state `stamps` (`finishEffects`'s `wireState`); `new`:
+    /// `r` is a new entry of the retransmission queue.
+    fn decorated(
+        &self,
+        r: &Raw<M::Packet>,
+        (stamps, recent): (bool, Option<(u32, u64)>),
+        new: bool,
+    ) -> Header {
         let text = !r.payload.is_empty();
         let mut options = Options::absent();
         options.mss = r.mss;
@@ -3488,7 +3367,7 @@ impl<M: Memory> TcpConnection<M> {
         };
         self.decorate_ack(stamps, recent, &mut h);
         self.decorate_sack(text, &mut h);
-        self.decorate_flags(before, text, &mut h);
+        self.decorate_flags(new, text, &mut h);
         h
     }
 
@@ -3549,7 +3428,7 @@ impl<M: Memory> TcpConnection<M> {
 
     /// RFC 3168 and RFC 9293 section 3.8.5: the ECE, CWR and URG flags and
     /// the urgent pointer of `decorate`.
-    fn decorate_flags(&self, before: &Before, text: bool, p: &mut Header) {
+    fn decorate_flags(&self, new: bool, text: bool, p: &mut Header) {
         let syn = has(p.flags, flags::SYN);
         let rst = has(p.flags, flags::RST);
         let ack = has(p.flags, flags::ACK);
@@ -3562,7 +3441,7 @@ impl<M: Memory> TcpConnection<M> {
             // `new_data` reads the retransmission queue: read only when ECN
             // is active.
             let on = self.tcb.ecn_active & self.tcb.cwr_pending;
-            self.new_data_when(on, before, p.flags, p.seq, text)
+            self.new_data_when(on, p.flags, p.seq, text, new)
         };
         // RFC 9293 section 3.8.5 (`TcpProtoSpec.SendRules`): every segment
         // but a reset that starts before SND.UP carries URG and the
@@ -3582,17 +3461,6 @@ impl<M: Memory> TcpConnection<M> {
             }
             None => p.urgent = 0,
         }
-    }
-
-    /// One segment of `finishEffects`'s fold: decorate it, record what it
-    /// announces, and queue it. Answers whether it carried the current
-    /// acknowledgment.
-    fn finish_raw(&mut self, before: &Before, r: Raw<M::Packet>) -> bool {
-        let h = self.decorated(before, &r);
-        self.record_segment(&h, payload_length(&r.payload));
-        let acked = has(h.flags, flags::ACK) & !has(h.flags, flags::RST);
-        self.queue_segment(before, &h, r.payload);
-        acked
     }
 
     /// The second half of one `finishEffects` step: what the decorated
@@ -3636,116 +3504,152 @@ impl<M: Memory> TcpConnection<M> {
         }
     }
 
-    /// `TcpSpec.enqueue` for one segment, with the settings now in force:
-    /// what is owed to IP, from which the SEND (`StackBoundary.IpSend`) is
-    /// built when IP pulls it: the header as `decorate` made it; the text,
-    /// with one packet of the pool taken for it now, so the SEND that is
-    /// owed can always be given; the connection's local and remote sockets;
-    /// its Differentiated Services field and ECN codepoint as the TOS (RFC
-    /// 2474 section 3, RFC 3168 section 5: ECT(0) is 10 in the low two
-    /// bits), its TTL, and the receiver's limit. It is written once, where
-    /// it sits. A segment with text for which the pool has no packet is not
-    /// owed: to TCP it is a segment lost on the way.
-    fn queue_segment(&mut self, before: &Before, h: &Header, payload: Payload<M::Packet>) {
+    // ---- Building what is owed (`TcpSpec.enqueue`), when IP pulls it.
+
+    /// The IP fields and sockets of a segment sent now, with the settings
+    /// now in force: the connection's local and remote sockets, its
+    /// Differentiated Services field and ECN codepoint as the TOS (RFC 2474
+    /// section 3, RFC 3168 section 5: ECT(0) is 10 in the low two bits,
+    /// when `ect`), its TTL, the receiver's limit, and RCV.BUFF and
+    /// RCV.USER. None before the connection has its local address: RFC 9293
+    /// section 3.9.1.1 (MUST-44, MUST-45), no segment leaves before it. An
+    /// active OPEN with none waits for IP's selection (`source_wait`);
+    /// every other connection has one before it sends: the OPEN named it,
+    /// or the segment it answers was addressed to it. The remote address is
+    /// the OPEN's, or the sender's of the segment it answers.
+    fn ends(&self, ect: bool) -> Option<Ends> {
         // No borrow of the TCB is kept across the branches: Aeneas would
         // copy every TCB field through each join.
-        // RFC 9293 section 3.9.1.1 (MUST-44, MUST-45): no segment leaves
-        // before the connection has its local address. An active OPEN with
-        // none waits for IP's selection (`source_wait`); every other
-        // connection has one before it sends: the OPEN named it, or the
-        // segment it answers was addressed to it. The remote address is the
-        // OPEN's, or the sender's of the segment it answers.
         let Some(source) = self.tcb.local_address else {
-            return;
+            return None;
         };
         let Some(destination) = self.tcb.remote_address else {
-            return;
+            return None;
         };
-        // A segment sent is an event of the RFC log (`end`).
-        self.logged = true;
-        let text = !payload.is_empty();
-        // `new_data` reads the retransmission queue: read only when ECN is
-        // active.
-        let ect = self.new_data_when(self.tcb.ecn_active, before, h.flags, h.seq, text);
         let ecn: u8 = if ect { 2 } else { 0 };
-        let tos = (self.tcb.diffserv << 2) | ecn;
-        let ttl = self.tcb.ttl;
-        let limit = receiver_limit(self.tcb.ipv6, self.tcb.peer_mss);
-        let rcv_buff = self.tcb.receive_capacity as u32;
-        let rcv_user = self.window.ready() as u32;
-        if self.replaces_queued_ack(h, text) {
-            // The bare ACK it replaces has no text: its packet stays.
-            let newest = self.ip.len() - 1;
-            let source_port = self.tcb.local_port;
-            let destination_port = self.tcb.remote_port;
-            if let Some(Owed::Segment(queued)) = self.ip.get_mut(newest) {
-                queued.header = *h;
-                queued.source = source;
-                queued.destination = destination;
-                queued.source_port = source_port;
-                queued.destination_port = destination_port;
-                queued.tos = tos;
-                queued.rcv_buff = rcv_buff;
-                queued.rcv_user = rcv_user;
-                queued.ttl = ttl;
-                queued.receiver_limit = limit;
-            }
-            return;
-        }
-        let Some(text) = self.owed_text(payload) else {
-            return;
-        };
-        let owing = Owing {
-            header: *h,
-            text,
+        Some(Ends {
             source,
             destination,
             source_port: self.tcb.local_port,
             destination_port: self.tcb.remote_port,
-            tos,
-            ttl,
-            receiver_limit: limit,
-            rcv_buff,
-            rcv_user,
-        };
-        match self.ip.back() {
-            Some(slot) => {
-                *slot = Some(Owed::Segment(owing));
-                self.ip.commit();
-            }
-            None => {}
-        }
+            tos: (self.tcb.diffserv << 2) | ecn,
+            ttl: self.tcb.ttl,
+            receiver_limit: receiver_limit(self.tcb.ipv6, self.tcb.peer_mss),
+            rcv_buff: self.tcb.receive_capacity as u32,
+            rcv_user: self.window.ready() as u32,
+        })
     }
 
-    /// The text of a segment that becomes owed, in one packet of the pool
-    /// with room in front of it for the segment's headers (`header_room`):
-    /// positions of the send buffer, or `None` when the pool has no packet
-    /// for them; for a segment with no text, the packet's empty range after
-    /// the room, or none when the pool has no packet; a range the segment
-    /// owns, which has the room in front of it too (`SendBuffer::span`).
-    fn owed_text(&mut self, payload: Payload<M::Packet>) -> Option<Text<M::Packet>> {
-        match payload {
-            Payload::Empty => {
-                let room = self.header_room();
-                match self.packets.take(room) {
-                    Some(packet) => Some(Text::Owned(piece_of(packet, room, room))),
-                    None => Some(Text::Empty),
-                }
-            }
-            Payload::Sent { start, len } => {
-                let room = self.header_room();
-                match self.packets.take(room + len as usize) {
-                    Some(packet) => Some(Text::Sent {
-                        start,
-                        len,
-                        room,
-                        packet,
-                    }),
-                    None => None,
-                }
-            }
-            Payload::Range(piece) => Some(Text::Owned(piece)),
+    /// The segment `r` built now: decorated with the state of now (`new`:
+    /// a new entry of the retransmission queue), what it announces recorded
+    /// (`record_segment`), and its SEND: the text copied from the send
+    /// buffer into one packet of the pool, with room in front for the
+    /// headers (`header_room`), the header written in front of it, after
+    /// the MPTCP options `held` when it carries them (`carries`). A segment
+    /// with ACK carries the acknowledgment owed. `None`, the segment lost on
+    /// the way, when the connection has no local address yet, the pool no
+    /// packet, or the segment no encoding.
+    pub(crate) fn built(
+        &mut self,
+        r: &Raw<M::Packet>,
+        new: bool,
+        held: &Mptcp,
+        cover: Cover,
+    ) -> Option<(IpSend<M>, bool)> {
+        let stamps = self.stamps();
+        let h = self.decorated(r, stamps, new);
+        let length = payload_length(&r.payload);
+        let text = length > 0;
+        // `new_data` reads the retransmission queue: read only when ECN is
+        // active.
+        let ect = self.new_data_when(self.tcb.ecn_active, h.flags, h.seq, text, new);
+        let Some(ends) = self.ends(ect) else {
+            return None;
+        };
+        self.record_segment(&h, length);
+        if has(h.flags, flags::ACK) & !has(h.flags, flags::RST) {
+            self.acknowledged();
         }
+        let carried = carries(held, cover, h.flags, h.seq, length);
+        let extra: &[u8] = if carried { held.octets() } else { &[] };
+        let room = self.header_room();
+        let Some(mut packet) = self.packets.take(room + length as usize) else {
+            return None;
+        };
+        if let Payload::Sent { start, len } = r.payload {
+            let octets = packet.as_mut();
+            if octets.len() < room + len as usize {
+                return None;
+            }
+            self.send_buffer
+                .fill(start, len, &mut octets[room..room + len as usize]);
+        }
+        let fields = crate::wire::wire_of(ends.source_port, ends.destination_port, &h);
+        let route = self.tcb.source_route;
+        let Some((segment, leading)) = crate::wire::sent(
+            packet,
+            (room, length as usize),
+            (&ends.source, &ends.destination),
+            &fields,
+            extra,
+            &route,
+        ) else {
+            return None;
+        };
+        Some((send_of(&ends, segment, leading), carried))
+    }
+
+    /// The reset `reset`, owed with its header and IP fields fixed when it
+    /// became owed, built now into one packet of the pool; `None`, a
+    /// segment lost on the way, when the pool has no packet or it has no
+    /// encoding.
+    pub(crate) fn built_reset(&mut self, reset: &Reset) -> Option<IpSend<M>> {
+        let ends = reset.ends;
+        let fields = crate::wire::wire_of(ends.source_port, ends.destination_port, &reset.header);
+        let room = self.header_room();
+        let Some(packet) = self.packets.take(room) else {
+            return None;
+        };
+        let Some((segment, leading)) = crate::wire::sent(
+            packet,
+            (room, 0),
+            (&ends.source, &ends.destination),
+            &fields,
+            &[],
+            &reset.route,
+        ) else {
+            return None;
+        };
+        Some(send_of(&ends, segment, leading))
+    }
+
+    /// A segment with the current acknowledgment was built: the
+    /// acknowledgment owed is sent, the delayed-ACK timer stops, and the
+    /// octets and segments received since the last ACK start again from
+    /// none (RFC 9293 section 3.8.6.3).
+    fn acknowledged(&mut self) {
+        self.owes.ack = false;
+        self.tcb.set_deadline(ACK_DUE, None);
+        self.tcb.unacked_bytes = 0;
+        self.tcb.unacked_segments = 0;
+    }
+
+    /// RFC 9293 section 3.8.3 (b) and RFC 1122 section 3.4: negative
+    /// advice, `ADVISE_DELIVPROB` with the connection's addresses and TOS;
+    /// none before the connection has both.
+    pub(crate) fn advice(&self) -> Option<datagrams::Query<Address>> {
+        let Some(local_address) = self.tcb.local_address else {
+            return None;
+        };
+        let Some(remote) = self.tcb.remote_address else {
+            return None;
+        };
+        Some(datagrams::Query::Advise {
+            positive: false,
+            local_address,
+            remote,
+            tos: self.tcb.diffserv << 2,
+        })
     }
 
     /// The octets in front of a segment's text on its path: the longest TCP
@@ -3760,113 +3664,6 @@ impl<M: Memory> TcpConnection<M> {
             20 + crate::types::route_octets(&self.tcb.source_route) as usize
         };
         ip + segment::HEADER_MAX
-    }
-
-    /// RFC 9293 section 3.10.7.4 (MUST-58): "the processing of received
-    /// segments MUST be implemented to aggregate ACK segments whenever
-    /// possible". A bare ACK replaces the newest request for IP, not yet
-    /// taken, when that is a bare ACK with the same sequence and
-    /// acknowledgment numbers: the replacement carries the newer window
-    /// and timestamps, and acknowledges everything the replaced one did.
-    /// Only with no text held above a gap and no SACK block on either, so
-    /// RFC 5681 section 4.2's immediate duplicate ACK for text above a gap
-    /// is never one of the two (`TcpSpec.replacesQueuedAck`). `text`: `p`
-    /// carries text.
-    fn replaces_queued_ack(&self, p: &Header, text: bool) -> bool {
-        let alone =
-            (p.flags == flags::ACK) & !text & (p.options.sack_len == 0) & (self.window.held() == 0);
-        if !alone {
-            return false;
-        }
-        let len = self.ip.len();
-        if len == 0 {
-            return false;
-        }
-        match self.ip.get(len - 1) {
-            Some(Owed::Segment(owing)) => {
-                let q = &owing.header;
-                (q.flags == flags::ACK)
-                    & !text_of(&owing.text)
-                    & (q.options.sack_len == 0)
-                    & (q.seq == p.seq)
-                    & (q.ack == p.ack)
-            }
-            _ => false,
-        }
-    }
-
-    /// Whether effect `i` is a segment with an ACK and text, SYN or FIN.
-    fn carries_more(&self, i: usize) -> bool {
-        match &self.fx[i] {
-            Some(Effect::Segment(s)) => {
-                has(s.flags, flags::ACK) & !has(s.flags, flags::RST) & !bare(s.flags, &s.payload)
-            }
-            _ => false,
-        }
-    }
-
-    /// `finishEffects` and `enqueue`: every effect of the transition, in
-    /// order, decorated and queued. Returns whether a segment carried the
-    /// current acknowledgment.
-    fn finish_effects(&mut self, before: &Before) -> bool {
-        // A segment that carries an ACK with text, SYN or FIN makes every
-        // bare ACK of the batch redundant.
-        let mut piggyback = self.releasing > 0;
-        let mut i = 0usize;
-        while i < self.fx_len {
-            piggyback |= self.carries_more(i);
-            i += 1;
-        }
-        let mut acked = false;
-        let mut k = 0usize;
-        while k < self.releasing {
-            let item = self.deferred.as_mut()[k].take();
-            if let Some(r) = item {
-                acked |= self.finish_raw(before, r);
-            }
-            k += 1;
-        }
-        if self.releasing > 0 {
-            self.deferred_len = 0;
-            self.releasing = 0;
-        }
-        let mut j = 0usize;
-        while j < self.fx_len {
-            let item = self.fx[j].take();
-            match item {
-                Some(Effect::Segment(r)) => {
-                    if !(piggyback & bare(r.flags, &r.payload)) {
-                        acked |= self.finish_raw(before, r);
-                    }
-                }
-                Some(Effect::NegativeAdvice) => {
-                    self.logged = true;
-                    self.queue_advice();
-                }
-                None => {}
-            }
-            j += 1;
-        }
-        self.fx_len = 0;
-        acked
-    }
-
-    /// RFC 9293 section 3.8.3 (b) and RFC 1122 section 3.4: negative
-    /// advice, `ADVISE_DELIVPROB` with the connection's addresses and TOS.
-    fn queue_advice(&mut self) {
-        let Some(local_address) = self.tcb.local_address else {
-            return;
-        };
-        let Some(remote) = self.tcb.remote_address else {
-            return;
-        };
-        let advice = datagrams::Query::Advise {
-            positive: false,
-            local_address,
-            remote,
-            tos: self.tcb.diffserv << 2,
-        };
-        let _ = self.ip.push(Owed::Query(advice));
     }
 
     /// RFC 9293 section 3.8.3 (`TcpSpec.r2For`): the R2 that applies to
@@ -3904,83 +3701,71 @@ impl<M: Memory> TcpConnection<M> {
     }
 
     /// RFC 6298 section 5 and RFC 9293 sections 3.8.3, 3.8.4 and 3.8.6
-    /// (`TcpSpec.finalize`), then `enqueue`. An event that leaves the
+    /// (`TcpSpec.finalize`). An event that leaves the
     /// connection spent is followed by its abort (`abort_spent`), so no
     /// word passes its limit.
-    pub(crate) fn finalize(&mut self, before: &Before, refresh: bool) {
-        self.finish_event(before, refresh);
+    pub(crate) fn finalize(&mut self, refresh: bool) {
+        self.finish_event(refresh);
         self.abort_if_spent();
     }
 
     /// The end of every event: a connection the event left spent aborts
-    /// itself (`abort_spent`), its reset and notices queued like any
-    /// event's, and starts a fresh TCB (`renew`).
+    /// itself (`abort_spent`), its reset owed and its notices queued like
+    /// any event's, and starts a fresh TCB (`renew`).
     pub(crate) fn abort_if_spent(&mut self) {
         if self.spent() {
-            let before = self.before();
+            self.begin_event();
             self.abort_spent();
-            self.finish_event(&before, false);
+            self.finish_event(false);
             self.renew();
         }
     }
 
-    fn finish_event(&mut self, before: &Before, refresh: bool) {
+    fn finish_event(&mut self, refresh: bool) {
         self.release_closed();
-        let resent = self.advise(before);
-        let acked = self.finish_effects(before);
-        self.timers(before, refresh, resent, acked);
-        self.keep_time_wait(before);
-    }
-
-    /// RFC 6298 section 5 and RFC 9293 section 3.8.3 (`TcpSpec.resent`):
-    /// whether the event sent the head entry again, and how many times the
-    /// head has been retransmitted, now and before the event.
-    fn head_counts(&self, before: &Before) -> HeadCounts {
-        let head = self.sent.front();
-        let count = match head {
-            Some(s) => sub0(s.transmissions, 1),
-            None => 0,
-        };
-        let old_count = match before.head {
-            Some(s) => sub0(s.transmissions, 1),
-            None => 0,
-        };
-        let resent = match (before.head, head) {
-            (Some(s), Some(s2)) => (s.start == s2.start) & (s.transmissions < s2.transmissions),
-            _ => false,
-        };
-        HeadCounts {
-            resent,
-            count,
-            old_count,
-        }
+        let resent = self.advise();
+        self.timers(refresh, resent);
+        self.keep_time_wait();
     }
 
     /// The first part of `finalize`: RFC 9293 section 3.8.3's R1 advice
-    /// after a retransmission of the head entry, and RFC 3168 section 6.1.2's
+    /// after a retransmission of the head entry (`TcpSpec.resent`: the
+    /// event sent it again, `Marks::resent`), and RFC 3168 section 6.1.2's
     /// CWR after a window reduction. Returns whether the head was resent.
-    fn advise(&mut self, before: &Before) -> bool {
-        let h = self.head_counts(before);
-        let advice = h.resent & (self.tcb.r1 <= h.count);
+    fn advise(&mut self) -> bool {
+        let count = match self.sent.front() {
+            Some(s) => sub0(s.transmissions, 1),
+            None => 0,
+        };
+        let marked = self.marks.resent;
+        let (resent, old_count) = match marked {
+            Some(old) => (true, old),
+            None => (false, 0),
+        };
+        let advice = resent & (self.tcb.r1 <= count);
         if advice {
-            self.push_fx(Effect::NegativeAdvice);
-            if (h.old_count < self.tcb.r1) & self.tcb.report_delivery {
+            self.logged = true;
+            self.owes.advice = true;
+            if (old_count < self.tcb.r1) & self.tcb.report_delivery {
                 self.report(Report::ExcessiveRetransmission);
             }
         }
-        let reduced = self.tcb.ecn_active & (self.tcb.congestion.cwnd < before.cwnd);
+        let reduced = self.tcb.ecn_active & self.marks.reduced;
         if reduced {
             self.tcb.cwr_pending = true;
             self.tcb.congestion_end = max64(self.tcb.snd_next, self.tcb.congestion_end);
         }
-        h.resent
+        resent
     }
 
     /// The timer bookkeeping of `finalize`: each row is computed by its own
-    /// function from the connection after the event, then stored.
-    fn timers(&mut self, before: &Before, refresh: bool, resent: bool, acked: bool) {
+    /// function from the connection after the event, then stored. The
+    /// retransmission timer restarts when SND.UNA moved or a SYN was sent
+    /// from a state that held no sequence (`Marks::restart`), or the head
+    /// was resent.
+    fn timers(&mut self, refresh: bool, resent: bool) {
         let running = self.tcb.live();
-        let advanced = !holds_sequence(before.state) | (before.snd_una < self.tcb.snd_una);
+        let advanced = self.marks.restart;
         let retransmit = if !running {
             None
         } else {
@@ -3990,28 +3775,24 @@ impl<M: Memory> TcpConnection<M> {
         self.tcb.user_deadline = if !running {
             None
         } else {
-            self.user_deadline_at(before, refresh, advanced, retransmit)
+            self.user_deadline_at(refresh, advanced, retransmit)
         };
-        self.other_timers(before, acked);
+        self.other_timers();
     }
 
-    /// The persist, keep-alive, override and delayed-ACK rows of `timers`
-    /// (RFC 9293 sections 3.8.6.1, 3.8.4, 3.8.6.2.1 and 3.8.6.3).
-    fn other_timers(&mut self, before: &Before, acked: bool) {
+    /// The persist, keep-alive and override rows of `timers` (RFC 9293
+    /// sections 3.8.6.1, 3.8.4 and 3.8.6.2.1). The delayed-ACK row stops
+    /// when a segment with the acknowledgment is built (`acknowledged`).
+    fn other_timers(&mut self) {
         let rto = self.tcb.rto();
         let probe = self.persist_deadline(rto);
-        let interval = self.persist_interval(before, rto);
+        let interval = self.persist_interval(rto);
         self.tcb.set_deadline(PROBE, probe);
         self.tcb.probe_interval = interval;
         let keep = self.keep_deadline();
         self.tcb.set_deadline(KEEP, keep);
-        let override_at = self.override_deadline(before);
+        let override_at = self.override_deadline();
         self.tcb.set_deadline(OVERRIDE, override_at);
-        if acked {
-            self.tcb.set_deadline(ACK_DUE, None);
-            self.tcb.unacked_bytes = 0;
-            self.tcb.unacked_segments = 0;
-        }
     }
 
     /// RFC 6298 section 5: the retransmission deadline of a live
@@ -4039,7 +3820,6 @@ impl<M: Memory> TcpConnection<M> {
     /// RFC 9293 section 3.8.3: the R2 deadline of a live connection.
     fn user_deadline_at(
         &self,
-        before: &Before,
         refresh: bool,
         advanced: bool,
         retransmit: Option<u64>,
@@ -4057,7 +3837,7 @@ impl<M: Memory> TcpConnection<M> {
                 }
                 None => None,
             }
-        } else if advanced | before.user_deadline.is_none() {
+        } else if advanced | self.tcb.user_deadline.is_none() {
             match r2 {
                 Some(d) => {
                     let first = match self.sent.front() {
@@ -4069,7 +3849,7 @@ impl<M: Memory> TcpConnection<M> {
                 None => None,
             }
         } else {
-            before.user_deadline
+            self.tcb.user_deadline
         }
     }
 
@@ -4087,9 +3867,9 @@ impl<M: Memory> TcpConnection<M> {
     }
 
     /// RFC 9293 section 3.8.6.1: the persist interval, restarted at the RTO
-    /// when the persist timer was not running before the event.
-    fn persist_interval(&self, before: &Before, rto: u64) -> u64 {
-        if before.probe_at.is_none() {
+    /// when the persist timer is not running.
+    fn persist_interval(&self, rto: u64) -> u64 {
+        if self.tcb.deadline(PROBE).is_none() {
             rto
         } else {
             self.tcb.probe_interval
@@ -4110,9 +3890,9 @@ impl<M: Memory> TcpConnection<M> {
     }
 
     /// RFC 9293 section 3.8.6.2.1: the override deadline, armed while text
-    /// waits and the window is open, restarted when SND.NXT moved. With no
-    /// text waiting nothing else is read.
-    fn override_deadline(&self, before: &Before) -> Option<u64> {
+    /// waits and the window is open, restarted when SND.NXT moved
+    /// (`Marks::sent`). With no text waiting nothing else is read.
+    fn override_deadline(&self) -> Option<u64> {
         if self.unsent == 0 {
             return None;
         }
@@ -4123,7 +3903,7 @@ impl<M: Memory> TcpConnection<M> {
             None
         } else {
             let current = self.tcb.deadline(OVERRIDE);
-            if current.is_none() | (before.snd_next < self.tcb.snd_next) {
+            if current.is_none() | self.marks.sent {
                 Some(later(self.tcb.now, self.tcb.override_timeout))
             } else {
                 current
@@ -4238,89 +4018,6 @@ pub fn sack_extend(cover: Option<(u32, u64)>, left: u32, length: u64) -> Option<
     } else {
         Some((start, size))
     }
-}
-
-/// rfc/tcp `DataWindowOk` and `SendSequenceOk` (RFC 9293 sections
-/// 3.8.6.2.1 and 3.10.7.4): a segment deferred during a batch of arrivals
-/// goes out when the batch ends, cut to the state then. Its text keeps only
-/// the octets not yet acknowledged (from SND.UNA, `una`) that the peer's
-/// window takes (below `right`, SND.UNA + SND.WND); its FIN stays only when
-/// every octet before it stays and the FIN is not yet acknowledged. A
-/// segment left with neither is dropped (answers false): the batch's
-/// acknowledgment is then owed to the ACK timer the batch armed. A SYN
-/// segment is released as it is. Positions are lifted from SND.NXT, `next`.
-fn cut_released<B: AsRef<[u8]>>(s: &mut Raw<B>, una: u64, right: u64, next: u64) -> bool {
-    if has(s.flags, flags::SYN) {
-        return true;
-    }
-    let first = lift_seq(next, s.seq);
-    let len = s.payload.len() as u64;
-    let end = first + len;
-    let low = max64(first, una);
-    let high = min64(end, right);
-    let kept = if low < high { high - low } else { 0 };
-    let fin = has(s.flags, flags::FIN) & (high == end) & (una <= end);
-    if (kept == 0) & !fin {
-        return false;
-    }
-    if (low != first) | (kept != len) {
-        cut_payload(&mut s.payload, low - first, kept);
-        s.seq = wire(low);
-    }
-    if !fin {
-        s.flags &= !flags::FIN;
-    }
-    true
-}
-
-/// The `kept` octets of `payload` from `skip` on.
-fn cut_payload<B: AsRef<[u8]>>(payload: &mut Payload<B>, skip: u64, kept: u64) {
-    match payload {
-        Payload::Sent { start, len } => {
-            *start += skip;
-            *len = kept;
-        }
-        Payload::Range(range) => {
-            fictionet_core::Source::<u8>::skip(range, skip as usize);
-            range.truncate(kept as usize);
-        }
-        Payload::Empty => {}
-    }
-    if kept == 0 {
-        *payload = Payload::Empty;
-    }
-}
-
-/// The octets `text` names in the send buffer `buffer`, written into its
-/// packet after the room for the headers: it owns them from then on.
-fn write_text<P: Packet, R: AsRef<[u8]> + AsMut<[u8]>>(buffer: &SendBuffer<R>, text: &mut Text<P>) {
-    let taken = core::mem::replace(text, Text::Empty);
-    *text = match taken {
-        Text::Sent {
-            start,
-            len,
-            room,
-            packet,
-        } => Text::Owned(written(buffer, start, len, room, packet)),
-        other => other,
-    };
-}
-
-/// The range of `packet` from `room` on, the `len` octets at `start` of the
-/// send buffer `buffer` written there.
-pub fn written<P: Packet, R: AsRef<[u8]> + AsMut<[u8]>>(
-    buffer: &SendBuffer<R>,
-    start: u64,
-    len: u64,
-    room: usize,
-    mut packet: P,
-) -> Piece<P> {
-    let end = room + len as usize;
-    let octets = packet.as_mut();
-    if end <= octets.len() {
-        buffer.fill(start, len, &mut octets[room..end]);
-    }
-    piece_of(packet, room, end)
 }
 
 /// Adds `block` to the first `len` of `out` unless it is there or `out`

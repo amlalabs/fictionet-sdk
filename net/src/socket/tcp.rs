@@ -432,13 +432,15 @@ impl<'a> Socket<'a> {
         let (Some(local), Some((receive, send))) = (self.listen, self.buffers.take()) else {
             return;
         };
+        let address = local.addr.map(IpAddress::to_engine);
         let endpoint = Endpoint {
-            address: local.addr.map(IpAddress::to_engine),
+            address,
             port: local.port,
             remote: None,
             route: None,
             options: self.options(),
             remote_broadcast: false,
+            local_foreign: address.is_some_and(|a| net.foreign(&a)),
         };
         let command = sockets::Command::Bind {
             endpoint,
@@ -481,6 +483,7 @@ impl<'a> Socket<'a> {
             route: None,
             options: self.options(),
             remote_broadcast: net.directed_broadcast(&remote.addr.to_engine()),
+            local_foreign: net.foreign(&local.addr.to_engine()),
         };
         let command = sockets::Command::Open {
             endpoint,

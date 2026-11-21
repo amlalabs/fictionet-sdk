@@ -235,6 +235,7 @@ theorem plaintext_decode : ∀ (s : Slice U8) (r : tls.PlaintextRecord) (rest : 
     obtain ⟨n, -, -, hd, -⟩ := claim none0 _ none0 rfl
     have := (TlsRecord.defined_iff 99#u8).mp hd
     revert this; decide)
+  (pin := 2674105221380092416)
 
 /-- Decode, the other way (`Tls.ReceiveRecord`): every valid encoding of a
 record a receiver outside early-data skipping may take, one with no MUST
@@ -253,6 +254,7 @@ theorem plaintext_complete : ∀ (ctx : Tls.RecordCtx), ctx.skippingEarlyCiphert
     obtain ⟨r', rest, h, -⟩ :=
       claim quiet rfl hsRecordSpec hsRecord_no_fault hsRecordS [] hsRecord_enc
     simp at h)
+  (pin := 15312320551458288925)
 
 /-- Rejection (sections 5 and 5.1): the encoding of a record with a fault of
 `Tls.PlainRecordFault` that holds in every state (an undefined type, more
@@ -273,6 +275,7 @@ theorem plaintext_refuses : ∀ (r : Tls.TLSPlaintext), Tls.tlsPlaintextG.syn r 
     obtain ⟨e, h⟩ := claim badRecordSpec (by simp [Tls.tlsPlaintextG, badRecordSpec]) badRecordS []
       badRecord_enc (Or.inl undefined25)
     simp [anyRecord] at h)
+  (pin := 9779203781611722845)
 
 /-- Rejection of what does not parse (section 6, `decode_error`): octets
 no front of which is a valid `tlsPlaintextG` encoding are refused. -/
@@ -287,6 +290,7 @@ theorem plaintext_unparsed : ∀ (s : Slice U8),
   (refutes := fun claim => by
     obtain ⟨e, h⟩ := claim none0 none0_not_plain
     simp [anyRecord] at h)
+  (pin := 6707502789000758907)
 
 /-- Encode (`Tls.PlainRecordOk`): for a record a sender may put on the wire
 unprotected, `header` writes five octets that, then the fragment, are the
@@ -303,6 +307,7 @@ theorem plaintext_encode : ∀ (initialClientHello : Bool) (r : tls.PlaintextRec
   (refutes := fun claim => by
     obtain ⟨h, hh, -⟩ := claim false hsRecordT hsRecordT_ok
     simp at hh)
+  (pin := 3543024380310637917)
 
 /-- Encoding refused: `header` refuses a record with an undefined type, more
 than 2^14 octets, or an empty handshake fragment. -/
@@ -318,6 +323,7 @@ theorem plaintext_encode_refuses : ∀ (r : tls.PlaintextRecord),
   (refutes := fun claim => by
     obtain ⟨e, h⟩ := claim badRecordT (Or.inl undefined25)
     simp at h)
+  (pin := 13142681559984513704)
 
 /-- Round trip: for a record a sender may put on the wire unprotected, the
 octets `header` writes, then the fragment, then anything, are read back as
@@ -336,6 +342,7 @@ theorem plaintext_roundtrip : ∀ (initialClientHello : Bool) (r : tls.Plaintext
   (refutes := fun claim => by
     obtain ⟨h, hh, -⟩ := claim false hsRecordT hsRecordT_ok
     simp at hh)
+  (pin := 18046864001490189491)
 
 /-! ## Handshake messages (RFC 8446 section 4) -/
 
@@ -355,6 +362,7 @@ theorem handshake_decode : ∀ (s : Slice U8) (m : tls.Handshake) (rest : Slice 
     obtain ⟨n, ⟨-, h⟩, -⟩ := claim none0 _ none0 rfl
     have := congrArg List.length h
     simp [none0, Tls.handshakeG, Tls.u8, Tls.be] at this)
+  (pin := 18154114470994426649)
 
 /-- Decode, the other way: every valid `handshakeG` encoding, followed by
 anything, is read back. -/
@@ -370,6 +378,7 @@ theorem handshake_complete : ∀ (m : Tls.Handshake), Tls.handshakeG.syn m →
   (refutes := fun claim => by
     obtain ⟨m, rest, h, -⟩ := claim hsMsgSpec hsMsg_syn hsMsgS [] hsMsg_enc
     simp at h)
+  (pin := 17969312865295050075)
 
 /-- Rejection of what does not parse (section 6, `decode_error`). -/
 theorem handshake_unparsed : ∀ (s : Slice U8),
@@ -383,6 +392,7 @@ theorem handshake_unparsed : ∀ (s : Slice U8),
   (refutes := fun claim => by
     obtain ⟨e, h⟩ := claim none0 none0_not_msg
     simp [anyMsg] at h)
+  (pin := 17833850891151131315)
 
 /-- Encode: for a message `handshakeG` can encode, `header` writes four
 octets that, then the body, are its encoding. -/
@@ -397,6 +407,7 @@ theorem handshake_encode : ∀ (m : tls.Handshake), Tls.handshakeG.syn msg(m) �
   (refutes := fun claim => by
     obtain ⟨h, hh, -⟩ := claim hsMsgT hsMsgT_syn
     simp at hh)
+  (pin := 518275520828883931)
 
 /-- Encoding refused: `header` refuses a body `handshakeG` cannot encode
 (2^24 octets or more). -/
@@ -410,6 +421,7 @@ theorem handshake_encode_refuses : ∀ (m : tls.Handshake), ¬ Tls.handshakeG.sy
   (refutes := fun claim => by
     have h := claim bigMsgT bigMsgT_not_syn
     simp at h)
+  (pin := 13376692671923225213)
 
 /-- Round trip: for a message `handshakeG` can encode, the octets `header`
 writes, then the body, then anything, are read back as the same message. -/
@@ -426,6 +438,7 @@ theorem handshake_roundtrip : ∀ (m : tls.Handshake), Tls.handshakeG.syn msg(m)
   (refutes := fun claim => by
     obtain ⟨h, hh, -⟩ := claim hsMsgT hsMsgT_syn
     simp at hh)
+  (pin := 6895619233303924807)
 
 /-! ## A certificate entry's status (RFC 8446 section 4.4.2.1, RFC 6066 section 8) -/
 
@@ -448,6 +461,7 @@ theorem status_decode : ∀ (s : Slice U8) (o : tls.StapledOcsp) (rest : Slice U
   (refutes := fun claim => by
     obtain ⟨n, hb, -⟩ := claim none0 _ none0 rfl
     simp [Tls.Bound.Holds, none0] at hb)
+  (pin := 14504696558160037666)
 
 /-- Decode, the other way: the `certificateStatusG` encoding of every OCSP
 response of `<1..2^24-1>` octets, followed by anything, is read back. -/
@@ -466,6 +480,7 @@ theorem status_complete : ∀ (r : Tls.Bytes), (Tls.Bound.mk 1 (2 ^ 24 - 1)).Hol
   (refutes := fun claim => by
     obtain ⟨o, rest, h, -⟩ := claim ocspBody ocspBody_holds ocspS [] ocsp_enc
     simp at h)
+  (pin := 10936324235511722343)
 
 /-- Rejection: a status type other than `Tls.statusTypeOcsp` is refused
 with `Error.Value`. -/
@@ -480,6 +495,7 @@ theorem status_refuses : ∀ (s : Slice U8), s.val ≠ [] →
   (refutes := fun claim => by
     have h := claim badStatusS (by simp [badStatusS]) (by simp only [badStatusS, sl_val]; decide)
     simp [anyStatus] at h)
+  (pin := 13161251397678687641)
 
 /-- Rejection of what does not parse: octets no front of which is the
 `certificateStatusG` encoding of a response of `<1..2^24-1>` octets are
@@ -496,6 +512,7 @@ theorem status_unparsed : ∀ (s : Slice U8),
   (refutes := fun claim => by
     obtain ⟨e, h⟩ := claim none0 none0_not_status
     simp [anyStatus] at h)
+  (pin := 759119697339003612)
 
 /-! ## Protected records (RFC 8446 section 5.2) -/
 
@@ -520,6 +537,7 @@ theorem ciphertext_decode : ∀ (b : Slice U8),
     simp only [anyCipher, WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨-, ho, -⟩ := h _ rfl
     revert ho; decide)
+  (pin := 937483479353420941)
 
 /-- Decode, the other way: the `tlsCiphertextG` encoding of every protected
 record of opaque type application_data, legacy version 0x0303 and at most
@@ -542,6 +560,7 @@ theorem ciphertext_complete : ∀ (c : Tls.TLSCiphertext),
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     simp at hv)
+  (pin := 13739094312348591446)
 
 /-- Rejection: the encoding of a protected record whose opaque type is not
 application_data, whose legacy version is not 0x0303, or whose encrypted
@@ -565,6 +584,7 @@ theorem ciphertext_refuses : ∀ (c : Tls.TLSCiphertext), Tls.tlsCiphertextG.syn
     simp only [anyCipher, WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     simp at he)
+  (pin := 12180997753129882049)
 
 /-- Rejection of what does not parse (section 6, `decode_error`). -/
 theorem ciphertext_unparsed : ∀ (b : Slice U8),
@@ -582,6 +602,7 @@ theorem ciphertext_unparsed : ∀ (b : Slice U8),
     simp only [anyCipher, WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     simp at he)
+  (pin := 4464640379401569263)
 
 /-! ## Coverage of the RFC spec's codec rules -/
 
