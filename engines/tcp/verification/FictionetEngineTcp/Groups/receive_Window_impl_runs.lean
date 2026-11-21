@@ -150,28 +150,32 @@ def TcpConnection.next_tick
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
   Result ((Option Std.U64) × (TcpConnection B S R V SENT IPQ USERQ DEFER))
   := do
-  let b ←
-    TcpConnection.work_room coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-  let b1 ← control.Tcb.sending self.tcb
-  if ((self.unsent = 0#u64) || (¬ b)) || (¬ b1)
+  if self.unsent = 0#u64
   then ok (none, self)
   else
-    let (count, self1) ←
-      TcpConnection.dispatch_count coreconvertAsRefBSliceU8Inst
+    let b ←
+      TcpConnection.work_room coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-    let b2 ←
-      rules.TcpConnection.tick_holds coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 count
-    if (count > 0#u64) && b2
-    then let i ← control.later self1.tcb.now 1#u64
-         ok (some i, self1)
-    else ok (none, self1)
+    let b1 ← control.Tcb.sending self.tcb
+    if (¬ b) || (¬ b1)
+    then ok (none, self)
+    else
+      let (count, self1) ←
+        TcpConnection.dispatch_count coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+      let b2 ←
+        rules.TcpConnection.tick_holds coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+          count
+      if (count > 0#u64) && b2
+      then let i ← control.later self1.tcb.now 1#u64
+           ok (some i, self1)
+      else ok (none, self1)
 
 end fictionet_engine_tcp

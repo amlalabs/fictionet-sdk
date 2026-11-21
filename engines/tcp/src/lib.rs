@@ -1052,7 +1052,10 @@ impl<
         let mut going = !quiet;
         while going {
             going = false;
-            if self.work_room() {
+            // With nothing unsent and no FIN ready, the count is zero and
+            // `dispatch_would` is false whatever the room, so the room is
+            // read only when something may be sent.
+            if ((self.unsent > 0) | self.fin_ready()) && self.work_room() {
                 let count = self.dispatch_count();
                 if self.dispatch_would(count) {
                     let before = self.tcb.snd_next;
@@ -1063,14 +1066,14 @@ impl<
         }
         let mut delivering = true;
         while delivering {
-            delivering = self.deliverable() & self.work_room();
+            delivering = self.deliverable() && self.work_room();
             if delivering {
                 self.deliver_event();
             }
         }
-        // What is left is read only without room.
+        // The room is read only when work is left.
         self.owed =
-            !self.work_room() && ((self.unsent > 0) | self.fin_ready() | self.deliverable());
+            ((self.unsent > 0) | self.fin_ready() | self.deliverable()) && !self.work_room();
         self.tick_at = if quiet { None } else { self.next_tick() };
     }
 
@@ -1079,7 +1082,11 @@ impl<
     /// otherwise, and none without room, where the owed work decides the
     /// wake.
     fn next_tick(&mut self) -> Option<u64> {
-        if (self.unsent == 0) | !self.work_room() | !self.tcb.sending() {
+        // With nothing unsent nothing else is read.
+        if self.unsent == 0 {
+            return None;
+        }
+        if !self.work_room() | !self.tcb.sending() {
             return None;
         }
         let count = self.dispatch_count();
