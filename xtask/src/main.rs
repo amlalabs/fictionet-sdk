@@ -337,9 +337,9 @@ const USAGE: &str = "cargo xtask ci-server\n\
         cargo xtask ci-release <request> | ci-cancel <request>\n\
         See xtask/README.md for the persistent merge queue.\n\
         \n\
-        cargo xtask aeneas [--check] [--force] [core] [codec] [simd] [proto-<name>] [engine-<name>]...\n\
-        Translate core, codec, simd, and every crate under protocols/ and engines/,\n\
-        or only the crates named. A crate's Lean imports the modules of the\n\
+        cargo xtask aeneas [--check] [--force] [core] [codec] [simd] [interface-<name>] [proto-<name>] [engine-<name>]...\n\
+        Translate core, codec, simd, and every crate under interfaces/, protocols/ and\n\
+        engines/, or only the crates named. A crate's Lean imports the modules of the\n\
         crates it uses; nothing is copied. Four crates translate at a time.\n\
         Each translation is an umbrella over <Module>.Groups.<first-declaration>.\n\
         Existing umbrella imports keep working; proofs can import individual groups.\n\
@@ -679,15 +679,19 @@ fn dependencies(manifest: &str) -> Vec<String> {
 }
 
 /// Core, codec, SIMD, fictionet-pz and its check crate, and every crate under
-/// `protocols/` and `engines/`, each with the crates it uses, read from the
-/// manifests. A fixed folder with no manifest (a test fixture) is skipped.
+/// `interfaces/`, `protocols/` and `engines/`, each with the crates it uses,
+/// read from the manifests. A fixed folder with no manifest (a test fixture) is skipped.
 fn translations(root: &Path) -> io::Result<Vec<Translation>> {
     let mut folders: Vec<PathBuf> = ["core", "codec", "simd", "pz", "pz/check"]
         .map(PathBuf::from)
         .into_iter()
         .filter(|folder| root.join(folder).join("Cargo.toml").is_file())
         .collect();
-    for parent in ["protocols", "engines"] {
+    for parent in ["interfaces", "protocols", "engines"] {
+        // A tree without the folder has no crates there.
+        if !root.join(parent).is_dir() {
+            continue;
+        }
         let mut children = Vec::new();
         for entry in fs::read_dir(root.join(parent))? {
             let child = Path::new(parent).join(entry?.file_name());
