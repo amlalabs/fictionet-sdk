@@ -174,6 +174,7 @@ public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.send_Sent_text_start
 public import FictionetEngineTcp.Groups.rules_message
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
+public import FictionetEngineTcp.Groups.rules_cut_payload
 public import FictionetEngineTcp.Groups.rules_HOLD_DEFER
 public import FictionetEngineTcp.Groups.rules_HOLD_BARE
 public import FictionetEngineTcp.Groups.rules_HOLD_KEEP
