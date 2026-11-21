@@ -5,9 +5,8 @@
 
 use etherparse::{IpNumber, Ipv4Slice, Ipv6Slice, PacketBuilder};
 use fictionet_codec::parse::Span;
-use fictionet_core::net::Address;
 use fictionet_core::pool::{Packet, Packets};
-use fictionet_core::{Down, FromIter, Outgoing, SM, Source, Time, Up};
+use fictionet_core::{Address, Down, FromIter, Outgoing, SM, Source, Time, Up};
 use fictionet_engine_icmp::{Ask, Config as IcmpConfig, Fixed, Heard, Icmp};
 use fictionet_engine_ip::{Config, Ip, List, Local4, Prefix6, Request, Set256, Up as IpUp};
 use fictionet_interface_datagrams::LinkCast;

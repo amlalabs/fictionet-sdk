@@ -1,20 +1,20 @@
 //! This crate's primitives against ring, and the key schedule constructions
-//! core took over against the code here, each checked to agree first.
+//! fictionet-kdf holds, against the code here, each checked to agree first.
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
-use fictionet_core::crypto::{self as core_crypto, IncrementalHash};
 use fictionet_crypto::{
     Aead, Aes128Gcm, Aes256Gcm, ChaCha20Poly1305, EcdsaP256Sha256, Ed25519, Hash, KeyExchange,
     P256, P384, RsaPssSha256, Sha256, Sha384, Sign, Signature, X25519, X25519MlKem768, tls13,
 };
+use fictionet_kdf::{self as kdf, IncrementalHash};
 use ring::{aead, agreement, digest, hkdf, rand, signature};
 use signature::KeyPair;
 use std::hint::black_box;
 
-struct CoreSha256;
+struct KdfSha256;
 
-impl IncrementalHash for CoreSha256 {
+impl IncrementalHash for KdfSha256 {
     const OUT: usize = 32;
     const BLOCK: usize = 64;
     type State = sha2::Sha256;
@@ -43,11 +43,11 @@ enum Operation {
     Nonce,
 }
 
-/// One construction, built by this crate's code (`old`) or core's, on
+/// One construction, built by this crate's code (`old`) or fictionet-kdf's, on
 /// normal sizes or the largest ones.
 #[derive(Clone, Copy)]
 struct Construction {
-    core: bool,
+    kdf: bool,
     operation: Operation,
     hostile: bool,
 }
@@ -57,7 +57,7 @@ impl std::fmt::Display for Construction {
         write!(
             f,
             "{} {:?} {}",
-            if self.core { "core" } else { "old" },
+            if self.kdf { "kdf" } else { "old" },
             self.operation,
             if self.hostile { "hostile" } else { "normal" }
         )
@@ -75,9 +75,9 @@ fn constructions() -> Vec<Construction> {
         Operation::Nonce,
     ] {
         for hostile in [false, true] {
-            for core in [false, true] {
+            for kdf in [false, true] {
                 all.push(Construction {
-                    core,
+                    kdf,
                     operation,
                     hostile,
                 });
@@ -115,23 +115,23 @@ impl Work {
         }
     }
 
-    /// Runs `operation` once, by core's code or the old code, into this
+    /// Runs `operation` once, by fictionet-kdf's code or the old code, into this
     /// work's outputs.
-    fn run(&mut self, core: bool, operation: Operation) {
+    fn run(&mut self, kdf: bool, operation: Operation) {
         match operation {
-            Operation::Hmac => self.hmac(core),
-            Operation::Extract => self.extract(core),
-            Operation::Expand => self.expand(core),
-            Operation::Label => self.label(core),
-            Operation::Schedule => self.schedule(core),
-            Operation::Nonce => self.nonce(core),
+            Operation::Hmac => self.hmac(kdf),
+            Operation::Extract => self.extract(kdf),
+            Operation::Expand => self.expand(kdf),
+            Operation::Label => self.label(kdf),
+            Operation::Schedule => self.schedule(kdf),
+            Operation::Nonce => self.nonce(kdf),
         }
     }
 
     /// HMAC of the text under the key, into the digest.
-    fn hmac(&mut self, core: bool) {
-        if core {
-            core_crypto::hmac::<CoreSha256>(
+    fn hmac(&mut self, kdf: bool) {
+        if kdf {
+            kdf::hmac::<KdfSha256>(
                 black_box(&self.key),
                 black_box(&self.text),
                 &mut self.digest,
@@ -143,9 +143,9 @@ impl Work {
     }
 
     /// HKDF-Extract of the text with the key as salt, into the digest.
-    fn extract(&mut self, core: bool) {
-        if core {
-            core_crypto::hkdf_extract::<CoreSha256>(
+    fn extract(&mut self, kdf: bool) {
+        if kdf {
+            kdf::hkdf_extract::<KdfSha256>(
                 Some(black_box(&self.key)),
                 black_box(&self.text),
                 &mut self.digest,
@@ -157,9 +157,9 @@ impl Work {
     }
 
     /// HKDF-Expand of the key with the info, into the expanded output.
-    fn expand(&mut self, core: bool) {
-        if core {
-            core_crypto::hkdf_expand::<CoreSha256>(
+    fn expand(&mut self, kdf: bool) {
+        if kdf {
+            kdf::hkdf_expand::<KdfSha256>(
                 black_box(&self.key),
                 black_box(&self.info),
                 &mut self.expanded,
@@ -178,9 +178,9 @@ impl Work {
 
     /// HKDF-Expand-Label of the key with the label and context, into the
     /// expanded output.
-    fn label(&mut self, core: bool) {
-        if core {
-            core_crypto::expand_label::<CoreSha256>(
+    fn label(&mut self, kdf: bool) {
+        if kdf {
+            kdf::expand_label::<KdfSha256>(
                 black_box(&self.key),
                 black_box(&self.label),
                 black_box(&self.context),
@@ -201,9 +201,9 @@ impl Work {
 
     /// The key schedule from the key as shared secret and the digest as
     /// transcript, into the schedule output.
-    fn schedule(&mut self, core: bool) {
-        self.schedule = if core {
-            core_schedule(black_box(&self.key), black_box(&self.digest))
+    fn schedule(&mut self, kdf: bool) {
+        self.schedule = if kdf {
+            kdf_schedule(black_box(&self.key), black_box(&self.digest))
         } else {
             old_schedule(black_box(&self.key), black_box(&self.digest))
         };
@@ -211,9 +211,9 @@ impl Work {
     }
 
     /// The record nonce for the largest sequence number, into the nonce.
-    fn nonce(&mut self, core: bool) {
-        if core {
-            core_crypto::xor_nonce(black_box(&[3; 12]), black_box(u64::MAX), &mut self.nonce);
+    fn nonce(&mut self, kdf: bool) {
+        if kdf {
+            kdf::xor_nonce(black_box(&[3; 12]), black_box(u64::MAX), &mut self.nonce);
         } else {
             self.nonce = tls13::nonce(black_box(&[3; 12]), black_box(u64::MAX));
         }
@@ -231,7 +231,7 @@ impl Work {
     }
 }
 
-/// The constructions core took over from this crate, by both codes. One
+/// The constructions fictionet-kdf holds, from this crate, by both codes. One
 /// call is one construction.
 #[divan::bench(args = constructions())]
 fn construction(bencher: Bencher<'_, '_>, case: Construction) {
@@ -241,12 +241,12 @@ fn construction(bencher: Bencher<'_, '_>, case: Construction) {
     new.run(true, case.operation);
     assert!(
         old.outputs() == new.outputs(),
-        "core and the old code agree on {case}"
+        "fictionet-kdf and the old code agree on {case}"
     );
     let mut work = Work::new(case.hostile);
     Bench::new(bencher)
         .case(case)
-        .run(|| work.run(case.core, case.operation));
+        .run(|| work.run(case.kdf, case.operation));
 }
 
 type ScheduleOutput = ([u8; 32], [u8; 32], [u8; 16], [u8; 12], [u8; 32]);
@@ -261,8 +261,8 @@ fn old_schedule(shared: &[u8], transcript: &[u8; 32]) -> ScheduleOutput {
     (traffic, application, key, iv, verify)
 }
 
-fn core_schedule(shared: &[u8], transcript: &[u8; 32]) -> ScheduleOutput {
-    use core_crypto::tls13 as schedule;
+fn kdf_schedule(shared: &[u8], transcript: &[u8; 32]) -> ScheduleOutput {
+    use kdf::tls13 as schedule;
     let mut early = [0; 32];
     let mut handshake = [0; 32];
     let mut traffic = [0; 32];
@@ -271,26 +271,26 @@ fn core_schedule(shared: &[u8], transcript: &[u8; 32]) -> ScheduleOutput {
     let mut key = [0; 16];
     let mut iv = [0; 12];
     let mut verify = [0; 32];
-    schedule::early_secret::<CoreSha256>(None, &mut early);
-    schedule::handshake_secret::<CoreSha256>(&early, Some(shared), &mut handshake).unwrap();
-    schedule::schedule_secret::<CoreSha256>(
+    schedule::early_secret::<KdfSha256>(None, &mut early);
+    schedule::handshake_secret::<KdfSha256>(&early, Some(shared), &mut handshake).unwrap();
+    schedule::schedule_secret::<KdfSha256>(
         &handshake,
         schedule::ScheduleLabel::ClientHandshakeTraffic,
         transcript,
         &mut traffic,
     )
     .unwrap();
-    schedule::master_secret::<CoreSha256>(&handshake, &mut master).unwrap();
-    schedule::schedule_secret::<CoreSha256>(
+    schedule::master_secret::<KdfSha256>(&handshake, &mut master).unwrap();
+    schedule::schedule_secret::<KdfSha256>(
         &master,
         schedule::ScheduleLabel::ClientApplicationTraffic,
         transcript,
         &mut application,
     )
     .unwrap();
-    schedule::traffic_key::<CoreSha256>(&application, &mut key).unwrap();
-    schedule::traffic_iv::<CoreSha256>(&application, &mut iv).unwrap();
-    schedule::verify_data::<CoreSha256>(&traffic, transcript, &mut verify).unwrap();
+    schedule::traffic_key::<KdfSha256>(&application, &mut key).unwrap();
+    schedule::traffic_iv::<KdfSha256>(&application, &mut iv).unwrap();
+    schedule::verify_data::<KdfSha256>(&traffic, transcript, &mut verify).unwrap();
     (traffic, application, key, iv, verify)
 }
 

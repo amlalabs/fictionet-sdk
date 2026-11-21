@@ -905,6 +905,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-core-examples"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+]
+
+[[package]]
 name = "fictionet-crypto"
 version = "0.1.0"
 dependencies = [
@@ -915,7 +922,7 @@ dependencies = [
  "divan",
  "ed25519-dalek",
  "fictionet-bench-support",
- "fictionet-core",
+ "fictionet-kdf",
  "hkdf",
  "hmac",
  "libcrux-ml-kem",
@@ -948,6 +955,7 @@ dependencies = [
  "fictionet-codec",
  "fictionet-core",
  "fictionet-proto-dns",
+ "fictionet-proto-domain-names",
  "hickory-proto",
  "rand 0.10.3",
 ]
@@ -960,6 +968,7 @@ dependencies = [
  "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
+ "fictionet-interface-byte-stream",
  "fictionet-proto-http1",
 ]
 
@@ -1069,6 +1078,7 @@ dependencies = [
  "fictionet-core",
  "fictionet-engine-tcp",
  "fictionet-interface-byte-stream",
+ "fictionet-interface-datagrams",
  "fictionet-interface-datagrams-with-ports",
  "fictionet-interface-sockets",
  "fictionet-interface-streams",
@@ -1132,8 +1142,10 @@ name = "fictionet-heap"
 version = "0.1.0"
 dependencies = [
  "fictionet-core",
+ "fictionet-core-examples",
  "fictionet-engine-link",
  "fictionet-engine-sockets",
+ "fictionet-engine-tcp",
  "fictionet-engine-udp",
  "fictionet-interface-frames",
  "fictionet-interface-packets",
@@ -1192,6 +1204,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-kdf"
+version = "0.1.0"
+
+[[package]]
 name = "fictionet-net"
 version = "0.1.0"
 dependencies = [
@@ -1205,8 +1221,16 @@ dependencies = [
  "fictionet-heap",
  "fictionet-interface-datagrams",
  "fictionet-interface-packets",
+ "fictionet-interface-streams",
  "fictionet-proto-tcp",
  "smoltcp",
+]
+
+[[package]]
+name = "fictionet-network"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
 ]
 
 [[package]]
@@ -1254,6 +1278,14 @@ dependencies = [
  "fictionet-pz",
  "hickory-proto",
  "octets",
+]
+
+[[package]]
+name = "fictionet-proto-domain-names"
+version = "0.1.0"
+dependencies = [
+ "divan",
+ "fictionet-bench-support",
 ]
 
 [[package]]
@@ -1438,6 +1470,8 @@ dependencies = [
 name = "fictionet-proto-quic"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
  "fictionet-pz",

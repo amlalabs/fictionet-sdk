@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
 public import FictionetCodec.Groups.checksum_Internet_new
-public import FictionetCore.Groups.net_header_Address
+public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.pool_Packet
 public import FictionetEngineIp.Groups.errors_Report
 @[expose] public section
@@ -39,8 +39,8 @@ def errors.quote_length
 def errors.build_error
   {P : Type _} {Clause0_Packet : Type _} (fictionet_corepoolPacketsInst :
   fictionet_core.pool.Packets P Clause0_Packet) (packets : P)
-  (r : errors.Report) (source : fictionet_core.net.header.Address)
-  (destination : fictionet_core.net.header.Address) (invoking : Slice Std.U8) :
+  (r : errors.Report) (source : fictionet_core.addresses.Address)
+  (destination : fictionet_core.addresses.Address) (invoking : Slice Std.U8) :
   Result ((Option Clause0_Packet) × P)
   := do
   let i := Slice.len invoking
@@ -85,17 +85,17 @@ def errors.build_error
       let sum ← fictionet_codec.checksum.Internet.new
       let (packets2, out9, sum1) ←
         match source with
-        | fictionet_core.net.header.Address.V4 _ =>
+        | fictionet_core.addresses.Address.V4 _ =>
           let out10 := index_mut_back s2
           ok (packets1, out10, sum)
-        | fictionet_core.net.header.Address.V6 s3 =>
+        | fictionet_core.addresses.Address.V6 s3 =>
           do
           let (s4, i9) ←
             match destination with
-            | fictionet_core.net.header.Address.V4 _ =>
+            | fictionet_core.addresses.Address.V4 _ =>
               let out10 := index_mut_back s2
               ok (out10, sum)
-            | fictionet_core.net.header.Address.V6 d =>
+            | fictionet_core.addresses.Address.V6 d =>
               do
               let pseudo := Array.repeat 40#usize 0#u8
               let (s5, index_mut_back1) ←

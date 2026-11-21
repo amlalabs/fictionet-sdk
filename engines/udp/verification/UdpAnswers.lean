@@ -147,7 +147,7 @@ namespace UdpLayerRefines
 
 open Machines Aeneas Aeneas.Std Result
 open fictionet_engine_udp UdpRefines UdpEngine
-open fictionet_core.net.header fictionet_core.endpoints
+open fictionet_core.addresses fictionet_core.endpoints
 
 /-- A rank of `A`, read on the first part of `A × T`. -/
 @[reducible] def tiersOnFst {A T : Type} (t : Tiers A) : Tiers (A × T) where

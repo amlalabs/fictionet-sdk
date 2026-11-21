@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.queue_Queue_Insts_Fictionet_coreSource_next
+public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.stack_Down
 public import FictionetInterfaceStreams.Groups.Command
 public import FictionetEngineSockets.Groups.Sockets

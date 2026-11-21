@@ -65,11 +65,11 @@ theorem held_bytes {Draft : Type} {draft : Draft → List U8} {inst : buffer.Buf
   · rw [hslv.1]
     simp [held, List.slice, hv]
 
-theorem octets_addr (a : fictionet_core.net.header.Address) :
+theorem octets_addr (a : fictionet_core.addresses.Address) :
     ∃ n, fictionet_core.endpoints.Address.octets a = ok n ∧ n.val = (addr a).length := by
   cases a <;> simp [fictionet_core.endpoints.Address.octets, addr, length_a4, length_a16]
 
-theorem spec_storage_addr (a : Option fictionet_core.net.header.Address) :
+theorem spec_storage_addr (a : Option fictionet_core.addresses.Address) :
     ∃ n, engine.spec_storage a = ok n ∧ n.val = IpSpec.storageAddress (optAddr a) := by
   cases a with
   | none => simp [engine.spec_storage, optAddr, IpSpec.storageAddress]
@@ -201,7 +201,7 @@ theorem message_charge {Draft : Type} {draft : Draft → List U8} {inst : buffer
     UScalar.eq_equiv, hkv]
   all_goals split_ifs <;> simp_all
 
-theorem address_pair (a b : fictionet_core.net.header.Address) (small : (addr a).length + (addr b).length < 2 ^ 64) :
+theorem address_pair (a b : fictionet_core.addresses.Address) (small : (addr a).length + (addr b).length < 2 ^ 64) :
     ∃ n, (do let i ← fictionet_core.endpoints.Address.octets a; let i1 ← fictionet_core.endpoints.Address.octets b; i + i1) = ok n ∧
       n.val = (addr a).length + (addr b).length := by
   obtain ⟨x, hx, hxv⟩ := octets_addr a

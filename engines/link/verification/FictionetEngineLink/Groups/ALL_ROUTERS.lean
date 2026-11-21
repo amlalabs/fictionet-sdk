@@ -5,8 +5,9 @@ public import FictionetProtoLink.Groups.ndp_ALL_ROUTERS
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.discovery_alive
-public import FictionetEngineLink.Groups.machine_Link_down_size
+public import FictionetEngineLink.Groups.machine_Link_packet
 public import FictionetEngineLink.Groups.multicast_mac
 public import FictionetEngineLink.Groups.discovery_SOLICITATION_INTERVAL_MS
 @[expose] public section

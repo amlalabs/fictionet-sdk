@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Room
-public import FictionetCore.Groups.net_header_Address
+public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.stack_Up
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.Received
@@ -27,7 +27,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::layer::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Received<fictionet_core::net::header::Address, Clause0_Packet, core::option::Option<fictionet_core::net::header::Address>, Clause0_Link, Clause0_Packet>, fictionet_interface_datagrams::TransportError<Clause0_Packet, fictionet_interface_datagrams::IcmpMessage>>>> for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::room]:
+/-- [fictionet_engine_udp::layer::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Received<fictionet_core::addresses::Address, Clause0_Packet, core::option::Option<fictionet_core::addresses::Address>, Clause0_Link, Clause0_Packet>, fictionet_interface_datagrams::TransportError<Clause0_Packet, fictionet_interface_datagrams::IcmpMessage>>>> for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::room]:
     Source: 'engines/udp/src/layer.rs'
     Visibility: public -/
 def
@@ -45,7 +45,7 @@ def
   := do
   ok true
 
-/-- Trait implementation: [fictionet_engine_udp::layer::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Received<fictionet_core::net::header::Address, Clause0_Packet, core::option::Option<fictionet_core::net::header::Address>, Clause0_Link, Clause0_Packet>, fictionet_interface_datagrams::TransportError<Clause0_Packet, fictionet_interface_datagrams::IcmpMessage>>>> for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}]
+/-- Trait implementation: [fictionet_engine_udp::layer::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Received<fictionet_core::addresses::Address, Clause0_Packet, core::option::Option<fictionet_core::addresses::Address>, Clause0_Link, Clause0_Packet>, fictionet_interface_datagrams::TransportError<Clause0_Packet, fictionet_interface_datagrams::IcmpMessage>>>> for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}]
     Source: 'engines/udp/src/layer.rs' -/
 @[reducible]
 impl_def
@@ -59,8 +59,8 @@ impl_def
   Clause0_Link Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports
   Clause0_Sends Clause0_Index Clause0_Packets) (fictionet_core.stack.Up
   (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Received
-  fictionet_core.net.header.Address Clause0_Packet (Option
-  fictionet_core.net.header.Address) Clause0_Link Clause0_Packet)
+  fictionet_core.addresses.Address Clause0_Packet (Option
+  fictionet_core.addresses.Address) Clause0_Link Clause0_Packet)
   (fictionet_interface_datagrams.TransportError Clause0_Packet
   fictionet_interface_datagrams.IcmpMessage))) := {
   room :=

@@ -243,7 +243,7 @@ Fragment header (the octet at `f`, a zero octet, the offset word, the
 Identification), then the body's octets from `k + start` to `k + end`. -/
 theorem prefixed_frame6_spec {Draft : Type} (inst : buffer.Buffer B Draft)
     {draft : Draft → List U8} (laws : BufferLaws bytes inst draft) (first : send.Head)
-    (src dst : U128) (next : fictionet_core.net.header.Address) (body : types.Held B) (hb : HeldIn bytes body)
+    (src dst : U128) (next : fictionet_core.addresses.Address) (body : types.Held B) (hb : HeldIn bytes body)
     (plan : send6.Plan6) (start en : U64) (offset : U16) (id : U32)
     (hext : first.ext6 = .Fragment id) (k f : Nat) (pk : plan.«prefix».val = k)
     (pf : plan.field.val = f) (kf : f + 8 ≤ k) (le : start.val ≤ en.val)
@@ -429,7 +429,7 @@ offset and M flag, the Identification of the Fragment header in `first`,
 and the piece from `j * chunk` to its end. -/
 theorem fragment_frame6_spec {Draft : Type} (inst : buffer.Buffer B Draft)
     {draft : Draft → List U8} (laws : BufferLaws bytes inst draft) (first : send.Head)
-    (next : fictionet_core.net.header.Address) (body : types.Held B) (hb : HeldIn bytes body) (plan : send6.Plan6)
+    (next : fictionet_core.addresses.Address) (body : types.Held B) (hb : HeldIn bytes body) (plan : send6.Plan6)
     (j : U64) (src dst : U128) (id : U32) (hs : first.source = .V6 src)
     (hd : first.destination = .V6 dst) (hext : first.ext6 = .Fragment id)
     (req : IpSpec.Send) (rs : req.source = a16 src) (rd : req.destination = a16 dst)

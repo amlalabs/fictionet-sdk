@@ -11,7 +11,7 @@ use fictionet_interface_packets::{AddressReport, AddressRequest};
 use fictionet_proto_link::ndp;
 
 use crate::discovery::{alive, covers, expiry};
-use crate::machine::{Ipv6, Link};
+use crate::machine::{Ipv6, Link, Need};
 use crate::rows::{Body, Local, Origin, Status};
 use crate::setup::{Autoconfigure, Identifier, Loopback};
 use crate::table::Key;
@@ -244,6 +244,37 @@ impl<M: Memory> Link<M> {
         match due {
             Some(at) => self.table.arm(id, at),
             None => self.table.disarm(id),
+        }
+    }
+
+    /// The places address `id`'s timer may fill now: the report that it is
+    /// invalid, its DAD solicitation, the reports of its assignment, or the
+    /// report that it is deprecated.
+    pub(crate) fn address_need(&self, id: Id) -> Need {
+        let Some(a) = self.address(id) else {
+            return Need::NOTHING;
+        };
+        if !alive(self.now, a.valid_until) {
+            return Need::REPORT;
+        }
+        match a.status {
+            Status::Tentative => {
+                if a.dad_due > self.now {
+                    Need::NOTHING
+                } else if a.dad_sent >= self.config.dad_transmits {
+                    Need::ASSIGNED
+                } else {
+                    Need::FRAME
+                }
+            }
+            Status::Preferred => {
+                if alive(self.now, a.preferred_until) {
+                    Need::NOTHING
+                } else {
+                    Need::REPORT
+                }
+            }
+            Status::Deprecated => Need::NOTHING,
         }
     }
 

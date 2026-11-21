@@ -337,8 +337,8 @@ const USAGE: &str = "cargo xtask ci-server\n\
         cargo xtask ci-release <request> | ci-cancel <request>\n\
         See xtask/README.md for the persistent merge queue.\n\
         \n\
-        cargo xtask aeneas [--check] [--force] [core] [codec] [simd] [interface-<name>] [proto-<name>] [engine-<name>]...\n\
-        Translate core, codec, simd, and every crate under interfaces/, protocols/ and\n\
+        cargo xtask aeneas [--check] [--force] [core] [codec] [simd] [network] [kdf] [core-examples] [interface-<name>] [proto-<name>] [engine-<name>]...\n\
+        Translate core, codec, simd, network, crypto/kdf, core-examples, and every crate under interfaces/, protocols/ and\n\
         engines/, or only the crates named. A crate's Lean imports the modules of the\n\
         crates it uses; nothing is copied. Four crates translate at a time.\n\
         Each translation is an umbrella over <Module>.Groups.<first-declaration>.\n\
@@ -678,15 +678,25 @@ fn dependencies(manifest: &str) -> Vec<String> {
         .collect()
 }
 
-/// Core, codec, SIMD, fictionet-pz and its check crate, and every crate under
+/// Core, codec, SIMD, fictionet-pz and its check crate, the network, the key
+/// derivations, core's examples, and every crate under
 /// `interfaces/`, `protocols/` and `engines/`, each with the crates it uses,
 /// read from the manifests. A fixed folder with no manifest (a test fixture) is skipped.
 fn translations(root: &Path) -> io::Result<Vec<Translation>> {
-    let mut folders: Vec<PathBuf> = ["core", "codec", "simd", "pz", "pz/check"]
-        .map(PathBuf::from)
-        .into_iter()
-        .filter(|folder| root.join(folder).join("Cargo.toml").is_file())
-        .collect();
+    let mut folders: Vec<PathBuf> = [
+        "core",
+        "codec",
+        "simd",
+        "pz",
+        "pz/check",
+        "network",
+        "crypto/kdf",
+        "core-examples",
+    ]
+    .map(PathBuf::from)
+    .into_iter()
+    .filter(|folder| root.join(folder).join("Cargo.toml").is_file())
+    .collect();
     for parent in ["interfaces", "protocols", "engines"] {
         // A tree without the folder has no crates there.
         if !root.join(parent).is_dir() {
@@ -1319,7 +1329,7 @@ fn charon_command(run: &Run<'_>, output: &Path, translation: &Translation, llbc:
             "--dest-file",
         ])
         .arg(llbc);
-    if name != "core" {
+    if !TRANSLATED_AS_CORE.contains(&name.as_str()) {
         extract.args(["--opaque", "core::cmp"]);
     }
     for item in left_out(name) {
@@ -1355,14 +1365,27 @@ const AENEAS_OPTIONS: [&str; 8] = [
     "8192",
 ];
 
+/// The crates translated as core is: `core::cmp` not opaque, and loops kept
+/// as Aeneas's `loop` instead of recursion. Their proofs are written against
+/// that form.
+const TRANSLATED_AS_CORE: [&str; 6] = [
+    "core",
+    "network",
+    "kdf",
+    "core-examples",
+    "proto-domain-names",
+    "interface-byte-stream",
+];
+
 /// The Aeneas arguments that depend on the crate: the crates it uses, whose
-/// signatures only are kept, and loops as recursion outside core.
+/// signatures only are kept, and loops as recursion outside the crates
+/// translated as core is.
 fn aeneas_crates(translation: &Translation) -> Vec<String> {
     let mut crates = Vec::new();
     for used in &translation.uses {
         crates.extend(["-external-crate".to_owned(), identifier(used)]);
     }
-    if translation.name != "core" {
+    if !TRANSLATED_AS_CORE.contains(&translation.name.as_str()) {
         crates.push("-loops-to-rec".to_owned());
     }
     crates

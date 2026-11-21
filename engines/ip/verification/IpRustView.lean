@@ -38,15 +38,15 @@ def a4 (x : U32) : List UInt8 := FictionetSpec.Ip.natBytes 4 x.val
 
 def a16 (x : U128) : List UInt8 := FictionetSpec.Ip.natBytes 16 x.val
 
-def addr : fictionet_core.net.header.Address → List UInt8
+def addr : fictionet_core.addresses.Address → List UInt8
   | .V4 x => a4 x
   | .V6 x => a16 x
 
-def isV6 : fictionet_core.net.header.Address → Bool
+def isV6 : fictionet_core.addresses.Address → Bool
   | .V4 _ => false
   | .V6 _ => true
 
-def optAddr : Option fictionet_core.net.header.Address → Option (List UInt8)
+def optAddr : Option fictionet_core.addresses.Address → Option (List UInt8)
   | some a => some (addr a)
   | none => none
 

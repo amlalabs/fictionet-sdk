@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.stack_Up
 public import FictionetCore.Groups.stack_demux_Pass
+public import FictionetCore.Groups.stack_Up
 public import FictionetCore.Groups.Pair_Insts_Fictionet_coreStackDemuxAscend_room_for
 public import FictionetCore.Groups.Pair_Insts_Fictionet_coreStackDemuxAscend_room
 @[expose] public section

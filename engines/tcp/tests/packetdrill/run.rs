@@ -20,23 +20,16 @@ use std::vec::Vec;
 
 use fictionet_core::Time as Tick;
 use fictionet_engine_tcp::{
-    Arrival, CallError, Config, FromIp, Options, Payload, RecvMore, Report, SackBlock, Segment,
-    State, Timestamps, ToUser, UserCall, flags,
+    Arrival, CallError, Changes, Command, Config, KeepAlive, Mptcp, Notice, Options, Payload,
+    Report, SackBlock, Segment, State, Timestamps, flags,
 };
+use fictionet_interface_streams as streams;
 
 use super::parse::{Call, Dir, Ecn, Kind, Opt, Packet, Stmt, When, parse};
-use crate::support::{Buf, Bytes, Host, Outgoing, Setup, octets, piece};
-
-/// A segment as IP hands it up, to this host's address, with no IP options.
-fn received(arrival: Arrival<Buf>) -> FromIp<Buf> {
-    FromIp::Segment {
-        arrival,
-        more: RecvMore {
-            local_address: fictionet_core::net::Address::V4(0x0a00_0001),
-            ip_options: Payload::empty(),
-        },
-    }
-}
+use crate::support::{
+    Buf, Host, LOCAL_PORT, Mem, Outgoing, PEER_PORT, Setup, abort, close, octets, piece, received,
+    send, set,
+};
 
 /// The engine's ISS in every run, and the peer's ISN the scripts' zero
 /// stands for. Both far from zero, so a missed offset shows.
@@ -419,9 +412,18 @@ impl Run {
         }
         for n in h.told() {
             match n {
-                ToUser::Report(Report::ConnectionClosing) => self.eof = true,
-                ToUser::Report(Report::Aborted) => self.reset = true,
-                ToUser::Refused(e) => self.errors.push(e),
+                streams::Event::Stream {
+                    notice: Notice::Report(Report::ConnectionClosing),
+                    ..
+                } => self.eof = true,
+                streams::Event::Stream {
+                    notice: Notice::Report(Report::Aborted),
+                    ..
+                } => self.reset = true,
+                streams::Event::Stream {
+                    notice: Notice::Refused(e),
+                    ..
+                } => self.errors.push(e),
                 _ => {}
             }
         }
@@ -488,7 +490,7 @@ impl Run {
         Ok(true)
     }
 
-    fn command(&mut self, c: UserCall<Buf, Bytes>) -> Step {
+    fn command(&mut self, c: Command<Mem>) -> Step {
         self.commands += 1;
         let h = self.host()?;
         let taken = h.command(c);
@@ -515,11 +517,7 @@ impl Run {
             .map(|i| our_octet(start.wrapping_add(i)))
             .collect();
         let before = self.errors.len();
-        self.command(UserCall::Send {
-            data: octets(&data),
-            urgent: true,
-            push: true,
-        })?;
+        self.command(send(octets(&data), true, true))?;
         if self.errors.len() > before {
             return diverged(format!(
                 "urgent write of {n} octets refused: {:?}",
@@ -586,11 +584,7 @@ impl Run {
             .collect();
         let before = self.errors.len();
         let h = self.host.as_mut().expect("host");
-        h.command(UserCall::Send {
-            data: octets(&data),
-            urgent: false,
-            push: true,
-        });
+        h.command(send(octets(&data), false, true));
         self.collect(&Cause::Other)?;
         if self.errors.len() > before {
             return diverged(format!(
@@ -788,6 +782,8 @@ impl Run {
             .map(|i| peer_octet(p.start.wrapping_add(i)))
             .collect();
         let segment = Segment {
+            source_port: PEER_PORT,
+            destination_port: LOCAL_PORT,
             seq: PEER_ISN.wrapping_add(p.start),
             // packetdrill's ACK numbers are relative to our ISS; one left out
             // is relative 0.
@@ -800,6 +796,7 @@ impl Run {
             window,
             urgent,
             options,
+            mptcp: Mptcp::empty(),
             payload: if data.is_empty() {
                 Payload::empty()
             } else {
@@ -822,7 +819,7 @@ impl Run {
             }
         }
         self.queue = kept;
-        let arrival = Arrival {
+        let arrival = Arrival::<Mem> {
             segment,
             broadcast_destination: false,
             source_valid: true,
@@ -1512,7 +1509,7 @@ impl Run {
             "shutdown" => {
                 let how = c.args.get(1).map(|s| s.trim()).unwrap_or("");
                 match how {
-                    "SHUT_WR" | "SHUT_RDWR" => self.command(UserCall::Close),
+                    "SHUT_WR" | "SHUT_RDWR" => self.command(close()),
                     _ => unsupported(format!("shutdown {how}")),
                 }
             }
@@ -1563,11 +1560,7 @@ impl Run {
         let n = 1;
         let data: Vec<u8> = (0..n).map(|i| our_octet(self.written + 1 + i)).collect();
         let h = self.host()?;
-        h.command(UserCall::Send {
-            data: octets(&data),
-            urgent: false,
-            push: true,
-        });
+        h.command(send(octets(&data), false, true));
         self.collect(&Cause::Other)?;
         let refused = self.errors.len() > before;
         match e {
@@ -1645,7 +1638,7 @@ impl Run {
                 return Ok(());
             }
             return match state {
-                State::Listen => self.command(UserCall::Close),
+                State::Listen => self.command(close()),
                 State::Closed => Ok(()),
                 _ => unsupported("listener closed with a connection never accepted"),
             };
@@ -1656,12 +1649,12 @@ impl Run {
             );
         }
         if self.linger_zero {
-            return self.command(UserCall::Abort);
+            return self.command(abort());
         }
         if state == State::Closed {
             return Ok(());
         }
-        self.command(UserCall::Close)
+        self.command(close())
     }
 
     fn unread(&self) -> usize {
@@ -1679,12 +1672,20 @@ impl Run {
             ("SO_REUSEADDR" | "SO_REUSEPORT", _) => Ok(()),
             ("SO_RCVBUF", Some(n)) => self.set_capacity(true, n),
             ("SO_SNDBUF", Some(n)) => self.set_capacity(false, n),
-            ("TCP_NODELAY", Some(n)) => self.command(UserCall::SetNagle(n == 0)),
+            // The settings come with a SEND of no octets, which CLOSED and
+            // LISTEN refuse; the settings hold all the same.
+            ("TCP_NODELAY", Some(n)) => self.command(set(Changes {
+                nagle: Some(n == 0),
+                ..Changes::kept()
+            })),
             ("TCP_USER_TIMEOUT", Some(ms)) => {
                 if ms == 0 {
                     return unsupported("TCP_USER_TIMEOUT 0 (back to Linux's default)");
                 }
-                self.command(UserCall::SetUserTimeout(Some(ms)))
+                self.command(set(Changes {
+                    timeout_ms: Some(Some(ms)),
+                    ..Changes::kept()
+                }))
             }
             ("SO_KEEPALIVE", Some(n)) => {
                 self.keep.0 = n != 0;
@@ -1710,7 +1711,10 @@ impl Run {
 
     fn keep_alive(&mut self) -> Step {
         let (on, idle) = self.keep;
-        self.command(UserCall::SetKeepAlive { on, idle })
+        self.command(set(Changes {
+            keep_alive: Some(KeepAlive { on, idle_ms: idle }),
+            ..Changes::kept()
+        }))
     }
 
     /// TCP_KEEPINTVL and TCP_KEEPCNT: the time between unanswered

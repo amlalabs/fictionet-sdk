@@ -12,7 +12,7 @@ spec's `userOutput` gives, and is left in the state the spec is left in.
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_udp UdpRefines UdpEngine
-open fictionet_core.net.header fictionet_core.endpoints
+open fictionet_core.addresses fictionet_core.endpoints
 
 namespace UdpReadWith
 

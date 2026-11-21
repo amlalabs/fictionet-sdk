@@ -28,7 +28,7 @@
 //! Routing header addresses, and `V` the IP calls of a host view
 //! (`Udp.IpCalls`). Types only; the rules are `rfc/udp`'s.
 
-pub use fictionet_core::net::Address;
+pub use fictionet_core::Address;
 use fictionet_interface_datagrams::{
     HostView, IpSend, Query, Received, Reply, SendResult, TransportError,
 };

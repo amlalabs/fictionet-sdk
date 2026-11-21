@@ -12,7 +12,7 @@
 //! order they began, so the first of each is the first to time out.
 
 use fictionet_codec::parse::Span;
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 use fictionet_core::pool::Packets;
 use fictionet_interface_datagrams::LinkCast;
 

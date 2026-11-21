@@ -89,7 +89,7 @@ theorem control6_valid {Draft : Type} {Q S F H : Usize}
 
 /-- A bounded IPv6 packet leaves room for a control and two copies of its payload. -/
 theorem control6_storage_bound (packet : B) (at_ : receive6.Walking) (position : Usize)
-    (src dst : U128) (hop : U8) (spec : Option fictionet_core.net.header.Address)
+    (src dst : U128) (hop : U8) (spec : Option fictionet_core.addresses.Address)
     (hin : ControlIn bytes (builtControl6 packet at_ position src dst hop spec))
     (bounded : at_.limit.val ≤ 2 ^ 32 + 39) :
     (control bytes (builtControl6 packet at_ position src dst hop spec)).storage +

@@ -43,9 +43,9 @@
 extern crate std;
 
 use fictionet_codec::checksum::internet;
+pub use fictionet_core::Address;
 pub use fictionet_core::endpoints::Ip;
 use fictionet_core::endpoints::{PortRange, Suitable, port_hash, select_port};
-pub use fictionet_core::net::Address;
 use fictionet_core::pool::{Id, Packet, Packets, Pool};
 use fictionet_core::{ChaCha20, Down, Stream, Up};
 use fictionet_interface_datagrams as datagrams;

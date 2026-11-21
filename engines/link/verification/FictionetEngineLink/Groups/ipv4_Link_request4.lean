@@ -5,7 +5,7 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetEngineLink.Groups.rows_Resolution
 public import FictionetEngineLink.Groups.rows_Nud
 public import FictionetEngineLink.Groups.table_Timer
-public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.table_Table_add
 public import FictionetEngineLink.Groups.table_Table_impl_free
 public import FictionetEngineLink.Groups.table_Table_push_loop

@@ -11,9 +11,7 @@
 
 mod support;
 
-use fictionet_engine_tcp::{
-    Config, Options, Report, Segment, State, Timestamps, ToUser, UserCall, flags,
-};
+use fictionet_engine_tcp::{Config, Options, Report, Segment, State, Timestamps, flags};
 use support::*;
 
 fn stamped(seq: u32, ack: u32, bits: u8, value: u32, bytes: &[u8]) -> Segment<Buf> {
@@ -161,7 +159,7 @@ fn timestamps_remain_on_ack_fin_and_fin_retransmission() {
     let ack = c.host.sent();
     acknowledges(&ack, 1001, c.peer_next + 1);
     out.extend(ack);
-    assert!(c.host.command(UserCall::Close));
+    assert!(c.host.command(close()));
     let fin = c.host.sent();
     assert!(fin.iter().any(|p| has(p, flags::FIN)));
     out.extend(fin);
@@ -197,8 +195,8 @@ fn missing_timestamp_text_and_fin_are_silently_dropped() {
     assert!(c.host.sent().is_empty());
     assert_eq!(c.host.tcp.state(), State::Established);
     assert!(!c.host.was_told(|n| matches!(
-        n,
-        ToUser::Report(Report::ConnectionClosing) | ToUser::Report(Report::Aborted)
+        report_of(n),
+        Some(Report::ConnectionClosing | Report::Aborted)
     )));
     assert!(
         c.host
@@ -300,7 +298,7 @@ fn paws_does_not_reject_reset_with_old_timestamp() {
     assert_eq!(c.host.tcp.state(), State::Closed);
     assert!(
         c.host
-            .was_told(|n| matches!(n, ToUser::Report(Report::Aborted)))
+            .was_told(|n| matches!(report_of(n), Some(Report::Aborted)))
     );
     assert!(c.host.sent().is_empty());
 }

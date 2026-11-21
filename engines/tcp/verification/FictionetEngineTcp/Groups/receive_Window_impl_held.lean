@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Ring_at
 public import FictionetCore.Groups.queue_Ring_impl_len
+public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetProtoTcp.Groups.tcp_flags_ACK
-public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.Hold
@@ -65,30 +65,41 @@ def rules.TcpConnection.replaces_queued_ack
   then
     let len ←
       fictionet_core.queue.Ring.impl.len
-        memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionToIpInst
-        memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionToIpInst self.ip
+        memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
+        memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
+        self.ip
     if len = 0#usize
     then ok false
     else
       let i1 ← len - 1#usize
       let o ←
         fictionet_core.queue.Ring.get
-          memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionToIpInst
-          memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionToIpInst 
+          memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
+          memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
           self.ip i1
       match o with
       | none => ok false
-      | some ti =>
-        match ti with
-        | types.ToIp.Segment q _ _ _ =>
+      | some r =>
+        match r with
+        | fictionet_interface_datagrams.Request.Send datagram =>
           let b ←
             types.Payload.is_empty
               memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
-              q.payload
-          ok (((((q.flags = fictionet_proto_tcp.tcp.flags.ACK) && b) &&
-            (q.options.sack_len = 0#u8)) && (q.seq = p.seq)) && (q.ack =
+              datagram.payload.payload
+          ok (((((datagram.payload.flags = fictionet_proto_tcp.tcp.flags.ACK)
+            && b) && (datagram.payload.options.sack_len = 0#u8)) &&
+            (datagram.payload.seq = p.seq)) && (datagram.payload.ack = 
             p.ack))
-        | types.ToIp.NegativeAdvice => ok false
+        | fictionet_interface_datagrams.Request.Probe _ _ => ok false
+        | fictionet_interface_datagrams.Request.ProbeSucceeded _ _ _ _ =>
+          ok false
+        | fictionet_interface_datagrams.Request.PortUnreachable _ => ok false
+        | fictionet_interface_datagrams.Request.Query _ => ok false
+        | fictionet_interface_datagrams.Request.SetTtl _ => ok false
+        | fictionet_interface_datagrams.Request.SetHopLimit _ => ok false
+        | fictionet_interface_datagrams.Request.Redirect _ _ _ _ => ok false
+        | fictionet_interface_datagrams.Request.Install _ _ _ _ => ok false
+        | fictionet_interface_datagrams.Request.Withdraw _ => ok false
   else ok false
 
 end fictionet_engine_tcp

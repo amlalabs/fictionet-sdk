@@ -9,7 +9,7 @@ use crate::memory::Memory;
 use fictionet_interface_packets::LinkParameters;
 use fictionet_proto_link::ndp;
 
-use crate::machine::{Heard, Ipv6, Link};
+use crate::machine::{Heard, Ipv6, Link, Need};
 use crate::rows::{Body, Prefix, Router, Status};
 use crate::setup::Mac;
 use crate::wire::{self, Envelope, Message, NdOption, PrefixOption};
@@ -19,6 +19,53 @@ use crate::{ALL_NODES, ALL_ROUTERS, is_link_local, is_multicast, multicast_mac};
 const SOLICITATION_INTERVAL_MS: u64 = 4000;
 /// `MAX_ANYCAST_DELAY_TIME` (RFC 4861 10).
 const ANYCAST_DELAY_MS: u64 = 1000;
+
+/// What became of a packet that holds a Neighbor Discovery message.
+pub enum Nd {
+    /// It goes on to IP.
+    Ip,
+    /// The link took it.
+    Taken,
+    /// The link took a Router Advertisement whose remaining options wait
+    /// for room, from here.
+    Paused(Rest),
+}
+
+/// Where a Router Advertisement's processing stands: the options from
+/// `cursor` on are still to be read, and then the report of new link
+/// parameters is owed when `LinkMTU` or `CurHopLimit` differ from the
+/// values before it.
+#[derive(Clone, Copy, Debug)]
+pub struct Rest {
+    message: Message,
+    cursor: usize,
+    multicast: bool,
+    mtu: u16,
+    hop_limit: u8,
+    /// The room the next step needs.
+    need: Need,
+}
+
+impl Rest {
+    /// The same advertisement, waiting for `need` from `cursor` on.
+    const fn at(self, cursor: usize, need: Need) -> Self {
+        Self {
+            message: self.message,
+            cursor,
+            multicast: self.multicast,
+            mtu: self.mtu,
+            hop_limit: self.hop_limit,
+            need,
+        }
+    }
+}
+
+/// A Router Advertisement whose options wait for room: its packet, kept
+/// until they are read, and where it stands.
+pub struct Advert<P> {
+    packet: P,
+    rest: Rest,
+}
 
 /// The end of a lifetime of `seconds` from `now`; all ones is infinity
 /// (RFC 4861 4.6.2), `None`.
@@ -51,25 +98,25 @@ pub const fn covers(prefix: u128, length: u8, address: u128) -> bool {
 }
 
 impl<M: Memory> Link<M> {
-    /// A packet that holds a Neighbor Discovery message: `true` when the
-    /// message passed the codec's checks (RFC 4861 6.1, 7.1, 8.1) and was
-    /// taken here; `false` sends the packet on to IP.
-    pub(crate) fn receive_nd(&mut self, bytes: &[u8], envelope: &Envelope) -> bool {
+    /// A packet that holds a Neighbor Discovery message: taken here when
+    /// the message passed the codec's checks (RFC 4861 6.1, 7.1, 8.1),
+    /// else sent on to IP.
+    pub(crate) fn receive_nd(&mut self, bytes: &[u8], envelope: &Envelope) -> Nd {
         let Some(message) = wire::read_nd(bytes, envelope, self.view()) else {
-            return false;
+            return Nd::Ip;
         };
         let source = envelope.source;
         let destination = envelope.destination;
         if self.tentative(destination) {
-            return true;
+            return Nd::Taken;
         }
         if !is_multicast(destination) && !self.assigned(destination) {
-            return true;
+            return Nd::Taken;
         }
         match message.header {
             ndp::Header::RouterSolicitation => {}
             ndp::Header::RouterAdvertisement { .. } => {
-                self.advertisement(bytes, source, destination, &message);
+                return self.advertisement(bytes, source, destination, &message);
             }
             ndp::Header::NeighborSolicitation { target } => {
                 self.solicitation(bytes, source, target, &message);
@@ -88,7 +135,7 @@ impl<M: Memory> Link<M> {
                 destination: redirected,
             } => self.redirect(bytes, source, target, redirected, &message),
         }
-        true
+        Nd::Taken
     }
 
     /// The first link-layer address option of `message` of the kind
@@ -226,8 +273,16 @@ impl<M: Memory> Link<M> {
         }
     }
 
-    /// A Router Advertisement (RFC 4861 6.3.4).
-    fn advertisement(&mut self, bytes: &[u8], source: u128, destination: u128, message: &Message) {
+    /// A Router Advertisement (RFC 4861 6.3.4). Its options are read as
+    /// the up ring has room for what they report; those it has no room for
+    /// wait (`Nd::Paused`).
+    fn advertisement(
+        &mut self,
+        bytes: &[u8],
+        source: u128,
+        destination: u128,
+        message: &Message,
+    ) -> Nd {
         let ndp::Header::RouterAdvertisement {
             cur_hop_limit,
             managed,
@@ -237,7 +292,7 @@ impl<M: Memory> Link<M> {
             retrans_timer,
         } = message.header
         else {
-            return;
+            return Nd::Taken;
         };
         self.advertising_router(source, router_lifetime);
         let (mtu, hop_limit) = (self.mtu, self.hop_limit);
@@ -268,33 +323,82 @@ impl<M: Memory> Link<M> {
                 }
             }
         }
-        self.advertised_options(bytes, message, is_multicast(destination));
-        if self.mtu != mtu || self.hop_limit != hop_limit {
-            self.give_up(packets::ToIp::Parameters(LinkParameters {
-                link_mtu: u32::from(self.mtu),
-                cur_hop_limit: self.hop_limit,
-            }));
+        let rest = Rest {
+            message: *message,
+            cursor: 0,
+            multicast: is_multicast(destination),
+            mtu,
+            hop_limit,
+            need: Need::NOTHING,
+        };
+        match self.advertised_options(bytes, rest) {
+            Some(paused) => Nd::Paused(paused),
+            None => Nd::Taken,
         }
     }
 
-    /// The Prefix Information and MTU options, each in turn (RFC 4861 9).
-    fn advertised_options(&mut self, bytes: &[u8], message: &Message, multicast: bool) {
-        let mut cursor = 0;
-        while let Some(option) = wire::next_option(bytes, message, &mut cursor) {
+    /// The Prefix Information and MTU options from `rest`'s cursor on,
+    /// each in turn (RFC 4861 9), then the report of new link parameters.
+    /// Where the up ring has no room for what comes next, where it stands.
+    fn advertised_options(&mut self, bytes: &[u8], rest: Rest) -> Option<Rest> {
+        let mut cursor = rest.cursor;
+        loop {
+            let at = cursor;
+            let Some(option) = wire::next_option(bytes, &rest.message, &mut cursor) else {
+                break;
+            };
             match option {
                 NdOption::Prefix(prefix) => {
-                    self.on_link_prefix(&prefix);
-                    self.autonomous_prefix(&prefix, multicast);
-                }
-                NdOption::Mtu(mtu) => {
-                    let most = u32::from(self.config.mtu());
-                    if mtu >= 1280 && mtu <= most {
-                        self.mtu = mtu as u16;
+                    if !self.fits(Need::PREFIX) {
+                        return Some(rest.at(at, Need::PREFIX));
                     }
+                    self.on_link_prefix(&prefix);
+                    self.autonomous_prefix(&prefix, rest.multicast);
                 }
+                NdOption::Mtu(mtu) => self.advertised_mtu(mtu),
                 NdOption::Source(_) | NdOption::Target(_) => {}
             }
         }
+        if self.mtu == rest.mtu && self.hop_limit == rest.hop_limit {
+            return None;
+        }
+        if !self.fits(Need::REPORT) {
+            return Some(rest.at(cursor, Need::REPORT));
+        }
+        self.give_up(packets::ToIp::Parameters(LinkParameters {
+            link_mtu: u32::from(self.mtu),
+            cur_hop_limit: self.hop_limit,
+        }));
+        None
+    }
+
+    /// An MTU option (RFC 4861 4.6.4, 6.3.4): a valid value no larger than
+    /// the link's own is the new `LinkMTU`.
+    fn advertised_mtu(&mut self, mtu: u32) {
+        let most = u32::from(self.config.mtu());
+        if mtu >= 1280 && mtu <= most {
+            self.mtu = mtu as u16;
+        }
+    }
+
+    /// Keeps a Router Advertisement whose options wait for room, its
+    /// packet with it, and stalls the link until there is room.
+    pub(crate) fn park(&mut self, packet: M::Packet, rest: Rest) {
+        self.stall = rest.need;
+        self.advert = Some(Advert { packet, rest });
+    }
+
+    /// Reads on in the Router Advertisement that waited for room, if one
+    /// did. Whether one did.
+    pub(crate) fn resume_advert(&mut self) -> bool {
+        let Some(advert) = self.advert.take() else {
+            return false;
+        };
+        let paused = self.advertised_options(advert.packet.as_ref(), advert.rest);
+        if let Some(rest) = paused {
+            self.park(advert.packet, rest);
+        }
+        true
     }
 
     pub(crate) fn router(&self, id: Id) -> Option<Router> {

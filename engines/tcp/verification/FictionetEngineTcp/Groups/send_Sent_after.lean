@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
+public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.control_later
 public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_sub0
@@ -9,8 +11,6 @@ public import FictionetEngineTcp.Groups.control_RETRANSMIT
 public import FictionetEngineTcp.Groups.control_Choice
 public import FictionetEngineTcp.Groups.control_congestion_timeout
 public import FictionetEngineTcp.Groups.types_Threshold
-public import FictionetEngineTcp.Groups.send_Sent
-public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.send_SentRing_front
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs

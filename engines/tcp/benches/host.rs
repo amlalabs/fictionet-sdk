@@ -21,9 +21,9 @@
 //! has checksums on and MTU 1500.
 //!
 //! `wire_in_place`: as `wire`, with Fictionet's packets written from each
-//! request where it lies in its connection's queue (`Tcp::front`, then
-//! `discard`), as smoltcp's are written from its socket buffers. `wire`
-//! pulls each request out by value first.
+//! request where it lies in its connection's queue (`Source::front` and
+//! `octets`, then `discard`), as smoltcp's are written from its socket
+//! buffers. `wire` pulls each request out by value first.
 //!
 //! In every row each side's packets come from the world's pool, as do
 //! Fictionet's buffers.
@@ -39,18 +39,17 @@ use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::{Emit, Parse};
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::endpoints::One;
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 use fictionet_core::pool::{FreeList, Id, Pool, Slot};
 use fictionet_core::{Matches, Piece, SM, Source, Stream, Table, Time};
-use fictionet_engine_tcp::host::{
-    Arenas, Bucket, Command, Endpoint, Event, Front, HostConfig, Incoming, Index, Ip, IpInput,
-    IpOutput as Output, Key, OpenOptions, Row, SendParams, Socket, SocketPair, Tcp,
-};
+use fictionet_engine_tcp::host::{self, Arenas, Bucket, HostConfig, Index, Ip, Key, Row, Tcp};
 use fictionet_engine_tcp::{
-    Arrival, Memory, Mptcp, Options, Parts, Payload, SackBlock, Segment, SegmentIn, TcpConnection,
-    ToIp, ToUser, piece_of,
+    Arrival, Endpoint, Incoming, IpRequest, IpUp, Memory, Mptcp, OpenOptions, Options, PROTOCOL,
+    Parts, Payload, SackBlock, Segment, SendParams, Socket, SocketPair, TcpConnection, Upward,
+    piece_of,
 };
-use fictionet_interface_streams::{Call, Command as Many, Event as Told, Notice};
+use fictionet_interface_datagrams as datagrams;
+use fictionet_interface_streams::{Command as Many, Event as Told, Notice};
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
 use fictionet_proto_tcp::tcp::Header;
 use smoltcp::iface::{Config as InterfaceConfig, Interface, SocketHandle, SocketSet};
@@ -257,8 +256,8 @@ impl Memory for Mem {
     type Buffer = Bytes;
     type Bitmap = Words;
     type Sent = [fictionet_engine_tcp::send::Sent; 16];
-    type Ip = [Option<ToIp<Buf>>; 48];
-    type User = [Option<ToUser<Bytes>>; 32];
+    type Ip = [Option<IpRequest<Mem>>; 48];
+    type User = [Option<fictionet_engine_tcp::Event<Mem>>; 32];
     type Deferred = [Option<fictionet_engine_tcp::rules::Raw<Buf>>; 48];
 }
 
@@ -294,12 +293,12 @@ trait Wire {
     /// What waits on the wire.
     type Item;
     /// What a host's output puts on the wire, if anything.
-    fn send(sent: Output<Buf>) -> Option<Self::Item>;
+    fn send(sent: IpRequest<Mem>) -> Option<Self::Item>;
     /// What the other host is given.
-    fn arrive(item: Self::Item) -> IpInput<Buf>;
+    fn arrive(item: Self::Item) -> IpUp<Mem>;
     /// Everything `host` has for IP, onto the wire: pulled by value.
     fn drain(host: &mut Host, wire: &mut VecDeque<Self::Item>) {
-        while let Some(s) = Source::<Output<Buf>>::next(host) {
+        while let Some(s) = Source::<IpRequest<Mem>>::next(host) {
             wire.extend(Self::send(s));
         }
     }
@@ -310,48 +309,33 @@ struct Decoded;
 
 impl Wire for Decoded {
     const NAME: &'static str = "fictionet";
-    type Item = IpInput<Buf>;
-    fn send(sent: Output<Buf>) -> Option<IpInput<Buf>> {
+    type Item = IpUp<Mem>;
+    fn send(sent: IpRequest<Mem>) -> Option<IpUp<Mem>> {
         wire(sent)
     }
-    fn arrive(item: IpInput<Buf>) -> IpInput<Buf> {
+    fn arrive(item: IpUp<Mem>) -> IpUp<Mem> {
         item
     }
     /// Each request read where it lies in its connection's queue
-    /// (`Tcp::front`, then `discard`), not pulled out by value.
-    fn drain(host: &mut Host, wire: &mut VecDeque<IpInput<Buf>>) {
-        while let Some(s) = host.front() {
-            wire.extend(wire_in_place(s));
-            host.discard();
+    /// (`Source::front` and `octets`, then `discard`), not pulled out by
+    /// value.
+    fn drain(host: &mut Host, wire: &mut VecDeque<IpUp<Mem>>) {
+        while let Some(s) = Source::<IpRequest<Mem>>::front(&*host) {
+            let text = Source::<IpRequest<Mem>>::octets(&*host);
+            wire.extend(wire_in_place(s, text));
+            Source::<IpRequest<Mem>>::discard(host);
         }
     }
 }
 
-/// What the other host is given for a request read in place: its segment, decoded.
-fn wire_in_place(sent: Front<'_, Buf>) -> Option<IpInput<Buf>> {
-    let Front::Send {
-        pair,
-        request: ToIp::Segment { segment: out, .. },
-        text,
-        ..
-    } = sent
-    else {
-        return None;
-    };
-    // What crosses owns the text read in place.
-    let mut segment = out.clone();
-    if !segment.payload.is_empty() {
-        let mut bytes = text.0.to_vec();
-        bytes.extend_from_slice(text.1);
-        segment.payload = Payload::one(Piece::new(Buf(Pooled::copy_of(&bytes))));
-    }
-    Some(IpInput::Segment(Incoming {
-        source: pair.local.address,
-        destination: pair.remote.address,
-        arrival: SegmentIn {
-            source_port: pair.local.port,
-            destination_port: pair.remote.port,
-            arrival: Arrival {
+/// A segment as IP hands it up, from `source` to `destination`.
+fn arrived(source: Address, destination: Address, segment: Segment<Buf>) -> IpUp<Mem> {
+    IpUp::<Mem>::Upward(Upward::Transport {
+        protocol: PROTOCOL,
+        d: Incoming::<Mem> {
+            source,
+            destination,
+            arrival: Arrival::<Mem> {
                 segment,
                 broadcast_destination: false,
                 source_valid: true,
@@ -359,10 +343,24 @@ fn wire_in_place(sent: Front<'_, Buf>) -> Option<IpInput<Buf>> {
                 ce: false,
                 return_route: None,
             },
-            ip_options: Payload::empty(),
-            mptcp: Mptcp::empty(),
         },
-    }))
+    })
+}
+
+/// What the other host is given for a request read in place, its text
+/// `text`: its segment, decoded.
+fn wire_in_place(sent: &IpRequest<Mem>, text: (&[u8], &[u8])) -> Option<IpUp<Mem>> {
+    let datagrams::Request::Send(send) = sent else {
+        return None;
+    };
+    // What crosses owns the text read in place.
+    let mut segment = send.payload.clone();
+    if !segment.payload.is_empty() {
+        let mut bytes = text.0.to_vec();
+        bytes.extend_from_slice(text.1);
+        segment.payload = Payload::one(Piece::new(Buf(Pooled::copy_of(&bytes))));
+    }
+    Some(arrived(send.source, send.destination, segment))
 }
 
 /// Segments written as IPv4 packets and read back, checksums included.
@@ -371,32 +369,33 @@ struct Encoded;
 impl Wire for Encoded {
     const NAME: &'static str = "fictionet wire";
     type Item = Packet;
-    fn send(sent: Output<Buf>) -> Option<Packet> {
+    fn send(sent: IpRequest<Mem>) -> Option<Packet> {
         encode(sent)
     }
-    fn arrive(packet: Packet) -> IpInput<Buf> {
+    fn arrive(packet: Packet) -> IpUp<Mem> {
         decode(packet)
     }
 }
 
 /// As `Encoded`, with each packet written from the request where it lies
-/// in its connection's queue (`Tcp::front`, then `discard`), as a
-/// reader that only writes the packet takes it.
+/// in its connection's queue (`Source::front` and `octets`, then
+/// `discard`), as a reader that only writes the packet takes it.
 struct EncodedInPlace;
 
 impl Wire for EncodedInPlace {
     const NAME: &'static str = "fictionet wire in place";
     type Item = Packet;
-    fn send(sent: Output<Buf>) -> Option<Packet> {
+    fn send(sent: IpRequest<Mem>) -> Option<Packet> {
         encode(sent)
     }
-    fn arrive(packet: Packet) -> IpInput<Buf> {
+    fn arrive(packet: Packet) -> IpUp<Mem> {
         decode(packet)
     }
     fn drain(host: &mut Host, wire: &mut VecDeque<Packet>) {
-        while let Some(s) = host.front() {
-            wire.extend(encode_in_place(s));
-            host.discard();
+        while let Some(s) = Source::<IpRequest<Mem>>::front(&*host) {
+            let text = Source::<IpRequest<Mem>>::octets(&*host);
+            wire.extend(encode_in_place(s, text));
+            Source::<IpRequest<Mem>>::discard(host);
         }
     }
 }
@@ -405,8 +404,8 @@ impl Wire for EncodedInPlace {
 /// Kept across calls.
 struct Feed<'a, W: Wire>(&'a mut VecDeque<W::Item>);
 
-impl<W: Wire> Source<IpInput<Buf>> for Feed<'_, W> {
-    fn next(&mut self) -> Option<IpInput<Buf>> {
+impl<W: Wire> Source<IpUp<Mem>> for Feed<'_, W> {
+    fn next(&mut self) -> Option<IpUp<Mem>> {
         self.0.pop_front().map(W::arrive)
     }
 }
@@ -450,10 +449,10 @@ fn host<const M: usize, const H: usize>(address: Address, seed: u8) -> Box<Host>
 
 /// Gives `h` the command `c` and takes its first event: the answer to an
 /// OPEN, or for a call whatever `h` tells first, which is not a refusal.
-fn command(h: &mut Host, now: u64, c: Command<Id, Buf, Bytes>) -> Option<Event<Id, Bytes>> {
+fn command(h: &mut Host, now: u64, c: host::Command<Mem>) -> Option<host::Event<Mem>> {
     let mut one = One(Some(c));
-    let _ = SM::<Command<Id, Buf, Bytes>>::step(h, Time(now), &mut one);
-    let event = Source::<Event<Id, Bytes>>::next(h);
+    let _ = SM::<host::Command<Mem>>::step(h, Time(now), &mut one);
+    let event = Source::<host::Event<Mem>>::next(h);
     assert!(!matches!(
         event,
         Some(Told::Stream {
@@ -470,35 +469,16 @@ const fn endpoint(port: u16, remote: Option<Socket>) -> Endpoint {
         address: None,
         port,
         remote,
+        route: None,
         options: OpenOptions::kept(),
     }
 }
 
-fn wire(sent: Output<Buf>) -> Option<IpInput<Buf>> {
-    let Output::Send { pair, request, .. } = sent else {
+fn wire(sent: IpRequest<Mem>) -> Option<IpUp<Mem>> {
+    let datagrams::Request::Send(send) = sent else {
         return None;
     };
-    match request {
-        ToIp::Segment { segment: out, .. } => Some(IpInput::Segment(Incoming {
-            source: pair.local.address,
-            destination: pair.remote.address,
-            arrival: SegmentIn {
-                source_port: pair.local.port,
-                destination_port: pair.remote.port,
-                arrival: Arrival {
-                    segment: out,
-                    broadcast_destination: false,
-                    source_valid: true,
-                    more: false,
-                    ce: false,
-                    return_route: None,
-                },
-                ip_options: Payload::empty(),
-                mptcp: Mptcp::empty(),
-            },
-        })),
-        _ => None,
-    }
+    Some(arrived(send.source, send.destination, send.payload))
 }
 
 impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
@@ -571,7 +551,7 @@ impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
                 let (first, second) = self.server.readable(&there);
                 let ready = first.len() + second.len();
                 if ready > 0 {
-                    let call = Call::Receive {
+                    let call = host::Call::<Mem>::Receive {
                         count: ready as u64,
                     };
                     let _ = command(
@@ -584,22 +564,16 @@ impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
             }
             W::drain(&mut self.client, &mut self.to_server);
             W::drain(&mut self.server, &mut self.to_client);
-            while Source::<Event<Id, Bytes>>::next(&mut *self.server).is_some() {}
-            while Source::<Event<Id, Bytes>>::next(&mut *self.client).is_some() {}
+            while Source::<host::Event<Mem>>::next(&mut *self.server).is_some() {}
+            while Source::<host::Event<Mem>>::next(&mut *self.client).is_some() {}
             if self.to_server.is_empty() && self.to_client.is_empty() {
                 return delivered;
             }
             let now = Time(self.now);
-            let _ = SM::<IpInput<Buf>>::step(
-                &mut *self.server,
-                now,
-                &mut Feed::<W>(&mut self.to_server),
-            );
-            let _ = SM::<IpInput<Buf>>::step(
-                &mut *self.client,
-                now,
-                &mut Feed::<W>(&mut self.to_client),
-            );
+            let _ =
+                SM::<IpUp<Mem>>::step(&mut *self.server, now, &mut Feed::<W>(&mut self.to_server));
+            let _ =
+                SM::<IpUp<Mem>>::step(&mut *self.client, now, &mut Feed::<W>(&mut self.to_client));
         }
     }
 
@@ -608,7 +582,7 @@ impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
         let (slot, there) = self.slots[self.next];
         self.next = (self.next + 1) % self.slots.len();
         self.now += 1;
-        let call = Call::Send {
+        let call = host::Call::<Mem>::Send {
             data: Octets::new(self.text.clone()),
             params: SendParams::flags(false, true),
         };
@@ -656,37 +630,43 @@ fn checksum(source: [u8; 4], destination: [u8; 4], tcp: &[u8]) -> u16 {
 /// A host's segment written as an IPv4 packet, both checksums set. Options
 /// are written in place, as smoltcp does: no allocation.
 #[inline(never)]
-fn encode(sent: Output<Buf>) -> Option<Packet> {
-    let Output::Send {
-        pair,
-        request: ToIp::Segment { segment: out, .. },
-        ..
-    } = sent
-    else {
+fn encode(sent: IpRequest<Mem>) -> Option<Packet> {
+    let datagrams::Request::Send(send) = sent else {
         return None;
     };
-    Some(write_packet(pair, &out, (out.payload.bytes(), &[])))
+    let out = &send.payload;
+    Some(write_packet(
+        send.source,
+        send.destination,
+        out,
+        (out.payload.bytes(), &[]),
+    ))
 }
 
-/// As `encode`, from the request where it lies: nothing is moved.
+/// As `encode`, from the request where it lies, its text `text`: nothing
+/// is moved.
 #[inline(never)]
-fn encode_in_place(sent: Front<'_, Buf>) -> Option<Packet> {
-    let Front::Send {
-        pair,
-        request: ToIp::Segment { segment: out, .. },
-        text,
-        ..
-    } = sent
-    else {
+fn encode_in_place(sent: &IpRequest<Mem>, text: (&[u8], &[u8])) -> Option<Packet> {
+    let datagrams::Request::Send(send) = sent else {
         return None;
     };
-    Some(write_packet(pair, out, text))
+    Some(write_packet(
+        send.source,
+        send.destination,
+        &send.payload,
+        text,
+    ))
 }
 
-/// The packet for segment `p` of the connection on `pair`, with text
+/// The packet for segment `p` from `source` to `destination`, with text
 /// `text` (two pieces when it wraps in the sender's buffer).
 #[inline(always)]
-fn write_packet(pair: SocketPair, p: &Segment<Buf>, text: (&[u8], &[u8])) -> Packet {
+fn write_packet(
+    source: Address,
+    destination: Address,
+    p: &Segment<Buf>,
+    text: (&[u8], &[u8]),
+) -> Packet {
     let mut space = [0u8; 40];
     let mut len = 0;
     let mut put = |bytes: &[u8]| {
@@ -712,7 +692,7 @@ fn write_packet(pair: SocketPair, p: &Segment<Buf>, text: (&[u8], &[u8])) -> Pac
     }
     let options = &space[..len.next_multiple_of(4)];
     let tcp_len = 20 + options.len() + p.payload.len();
-    let (source, destination) = (v4(pair.local.address), v4(pair.remote.address));
+    let (source, destination) = (v4(source), v4(destination));
     let mut packet = Pooled::take(20 + tcp_len);
     let bytes = packet.as_mut();
     let ip = Ipv4 {
@@ -735,8 +715,8 @@ fn write_packet(pair: SocketPair, p: &Segment<Buf>, text: (&[u8], &[u8])) -> Pac
         (20, true)
     );
     let h = Header {
-        source: pair.local.port,
-        destination: pair.remote.port,
+        source: p.source_port,
+        destination: p.destination_port,
         sequence: p.seq,
         acknowledgment: p.ack,
         flags: p.flags,
@@ -773,7 +753,7 @@ where
 /// An IPv4 packet read and checked, as the host is given it. The text is
 /// a view of the packet, not a copy.
 #[inline(never)]
-fn decode(packet: Packet) -> IpInput<Buf> {
+fn decode(packet: Packet) -> IpUp<Mem> {
     let ip = parsed(ReadIpv4::new(), &packet);
     assert_eq!(ip.protocol, 6);
     assert_eq!(
@@ -820,12 +800,15 @@ fn decode(packet: Packet) -> IpInput<Buf> {
     }
     let total = usize::from(ip.payload_length) + 20;
     let segment = |payload| Segment {
+        source_port: h.source,
+        destination_port: h.destination,
         seq: h.sequence,
         ack: h.acknowledgment,
         flags: h.flags,
         window: h.window,
         urgent: h.urgent_pointer,
         options,
+        mptcp: Mptcp::empty(),
         payload,
     };
     let segment = if end == packet.len() {
@@ -833,24 +816,11 @@ fn decode(packet: Packet) -> IpInput<Buf> {
     } else {
         segment(Payload::one(piece_of(Buf(packet), end, total)))
     };
-    IpInput::Segment(Incoming {
-        source: Address::V4(u32::from_be_bytes(ip.source)),
-        destination: Address::V4(u32::from_be_bytes(ip.destination)),
-        arrival: SegmentIn {
-            source_port: h.source,
-            destination_port: h.destination,
-            arrival: Arrival {
-                segment,
-                broadcast_destination: false,
-                source_valid: true,
-                more: false,
-                ce: false,
-                return_route: None,
-            },
-            ip_options: Payload::empty(),
-            mptcp: Mptcp::empty(),
-        },
-    })
+    arrived(
+        Address::V4(u32::from_be_bytes(ip.source)),
+        Address::V4(u32::from_be_bytes(ip.destination)),
+        segment,
+    )
 }
 
 /// smoltcp's device: its loopback with the packets taken from the world's

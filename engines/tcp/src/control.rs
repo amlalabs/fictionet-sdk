@@ -14,7 +14,7 @@ use fictionet_core::TimerTable;
 use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
 use fictionet_core::serial;
 
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 
 use crate::types::{Route, State, Threshold};
 
@@ -550,6 +550,15 @@ pub struct Tcb {
     /// The local address the OPEN named, IP selected or the peer's
     /// segments were addressed to (RFC 9293 section 3.9.1.1, MUST-45).
     pub local_address: Option<Address>,
+    /// The remote address the OPEN named or the peer's segments came from,
+    /// the destination of the connection's segments (RFC 9293 section
+    /// 3.9.1.1).
+    pub remote_address: Option<Address>,
+    /// The local and remote ports of the connection's socket pair (RFC
+    /// 9293 section 3.9.1.1): the OPEN's, or those of the segment a
+    /// connection in LISTEN took.
+    pub local_port: u16,
+    pub remote_port: u16,
     /// An active OPEN named no local address and IP has selected none:
     /// the first SYN waits for IP's selection (RFC 9293 section 3.9.1.1,
     /// MUST-44).

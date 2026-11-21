@@ -333,7 +333,7 @@ theorem settled_of (settle : Contract.Settle W X PENDING USER WIRE) (ck : Contra
 /-! ## The two steps around their loops -/
 
 theorem below_step_eq {I : Type}
-    (src : fictionet_core.Source I (fictionet_core.byte_stream.service.Event B))
+    (src : fictionet_core.Source I (fictionet_interface_byte_stream.Event B))
     {s s₁ s₂ s₃ : Engine B H K C HEAD LINES PENDING USER WIRE} {now : fictionet_core.Time}
     {i i' : I} {f d : Bool} {w : Option fictionet_core.Time}
     (htime : rules.Http1.time W.asRef W.asMut W.clone W.head W.knowledge W.clock s now = ok s₁)
@@ -375,8 +375,8 @@ theorem above_step_eq {I : Type}
 theorem below_loop_of (roomBelow : Contract.RoomBelow W X PENDING USER WIRE)
     (takeBelow : Contract.TakeBelow W X PENDING USER WIRE)
     (settle : Contract.Settle W X PENDING USER WIRE) (ck : Contract.Clock ε) (now : U64)
-    {I Bo : Type} (src : fictionet_core.Source I (fictionet_core.byte_stream.service.Event B))
-    (O : Outlet Bo (fictionet_core.byte_stream.service.Event B)) (Rs : I → Bo → Prop)
+    {I Bo : Type} (src : fictionet_core.Source I (fictionet_interface_byte_stream.Event B))
+    (O : Outlet Bo (fictionet_interface_byte_stream.Event B)) (Rs : I → Bo → Prop)
     (hs : SourceRefines src O Rs) :
     ∀ (b : Bo) (i : I) (s : Engine B H K C HEAD LINES PENDING USER WIRE) (a : Conn ε)
       (did : Bool), Rel W X s a → Fits a.setup a → now.val ≤ a.core.now → Rs i b →

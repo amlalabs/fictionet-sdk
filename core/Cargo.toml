@@ -17,10 +17,6 @@ divan = "0.1"
 fictionet-bench-support = { path = "../bench-support" }
 
 [[bench]]
-name = "domain_names"
-harness = false
-
-[[bench]]
 name = "entropy"
 harness = false
 
@@ -38,8 +34,4 @@ harness = false
 
 [[bench]]
 name = "timers"
-harness = false
-
-[[bench]]
-name = "routes"
 harness = false

@@ -4,16 +4,13 @@ public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.Source_front_default
-public import FictionetCore.Groups.Source_octets_default
-public import FictionetCore.Groups.Source_ready_default
-public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.stack_Down
 public import FictionetCore.Groups.stack_Up
 public import FictionetInterfaceFrames.Groups.Frame
 public import FictionetInterfacePackets.Groups.ToIp
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.memory_Ring
-public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
