@@ -69,6 +69,19 @@ open Http1Spec Http1Rfc
     ok { r with valid := !r.valid })
   (refutes := fun claim => Witness.request_line_refuted claim)
 
+#rfc_acceptance request_line_recv
+  (witness := ⟨Witness.getLine, false, strictChoices, by decide, by decide, trivial⟩)
+  (mutant http1.start.request_line := fun l c => do
+    let r ← http1.start.request_line l c
+    ok { r with valid := !r.valid })
+  (refutes := fun claim => Witness.request_line_recv_refuted claim)
+
+#rfc_acceptance status_line_recv
+  (witness := ⟨Witness.okLine, true, Witness.okLine_clean, strictChoices, by decide, by decide,
+    trivial⟩)
+  (mutant http1.start.status_line := fun _ _ => ok none)
+  (refutes := fun claim => Witness.status_line_recv_refuted claim)
+
 #rfc_acceptance status_line_rfc
   (witness := ⟨Witness.okLine, true, Witness.okLine_clean, trivial⟩)
   (mutant http1.start.status_line := fun _ _ => ok none)
@@ -137,8 +150,8 @@ refuse, and what a sender generates. -/
   Http1Spec.RecvChunked => not covered
   Http1Spec.ChunkedBroken => not covered
   Http1Spec.ChunkExtReceived => not covered
-  Http1Spec.RecvRequestLine => not covered
-  Http1Spec.RecvStatusLine => not covered
+  Http1Spec.RecvRequestLine => request_line_recv
+  Http1Spec.RecvStatusLine => status_line_recv
   Http1Spec.RecvFieldLine => not covered
   Http1Spec.RecvFieldValue => not covered
   Http1Spec.RecvFieldSection => not covered
