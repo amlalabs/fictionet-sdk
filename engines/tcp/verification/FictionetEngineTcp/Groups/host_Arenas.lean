@@ -25,8 +25,7 @@ structure host.Arenas (M : Type _) (Clause0_Handle : Type _) (Clause0_Rows :
   Type _) (Clause0_Buckets : Type _) (Clause0_Spare : Type _)
   (Clause0_Clause0_Packet : Type _) (Clause0_Clause0_Packets : Type _)
   (Clause0_Clause0_Buffer : Type _) (Clause0_Clause0_Bitmap : Type _)
-  (Clause0_Clause0_Sent : Type _) (Clause0_Clause0_Ip : Type _)
-  (Clause0_Clause0_User : Type _) (Clause0_Clause0_Deferred : Type _) where
+  (Clause0_Clause0_Sent : Type _) (Clause0_Clause0_User : Type _) where
   rows : Clause0_Rows
   buckets : Clause0_Buckets
   spare : Clause0_Spare

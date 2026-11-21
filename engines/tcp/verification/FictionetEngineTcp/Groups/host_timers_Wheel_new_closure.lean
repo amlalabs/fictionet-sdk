@@ -85,6 +85,6 @@ def host.timers.Wheel.new
       (host.timers.Wheel.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption
       coremarkerCopyInst) ()
   let a1 := Array.repeat 11#usize 0#u64
-  ok { cursor := 0#u64, heads := a, occupied := a1 }
+  ok { cursor := 0#u64, heads := a, occupied := a1, levels := 0#u64 }
 
 end fictionet_engine_tcp

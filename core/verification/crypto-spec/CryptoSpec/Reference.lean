@@ -172,7 +172,6 @@ def CryptoImpl.reference : CryptoImpl where
   x25519MlKem768Finish := X25519MlKem768.finish (MlKem.kemUpTo MlKem.mlKem768 280)
 
 set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
 /-- The complete obligation structure has a concrete inhabitant, with no
 assumptions. The rejection examples are checked by kernel reduction. -/
 theorem CryptoImpl.reference_obligations : CryptoImpl.reference.Obligations where

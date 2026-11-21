@@ -10,7 +10,6 @@ public import FictionetProtoTls.Groups.tls_Error
 public import FictionetProtoTls.Groups.tls_wire_Reader_left
 public import FictionetProtoTls.Groups.tls_wire_Reader_read
 public import FictionetProtoTls.Groups.tls_wire_Writer
-public import FictionetProtoTls.Groups.tls_within
 public import FictionetProtoTls.Groups.tls_vector_size
 public import FictionetProtoTls.Groups.tls_RecordHeader
 @[expose] public section
@@ -116,7 +115,10 @@ def tls.Ciphertext13.check
   else
     if legacy_version != 771#u16
     then ok (core.result.Result.Err tls.Error.Version)
-    else tls.within length 1#usize 16640#usize
+    else
+      if length > 16640#usize
+      then ok (core.result.Result.Err tls.Error.Length)
+      else ok (core.result.Result.Ok ())
 
 /-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::Ciphertext13}::size]:
     Source: 'protocols/tls/src/tls.rs'

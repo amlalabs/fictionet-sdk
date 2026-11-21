@@ -2,17 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_min64
-public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.receive_Window_impl_runs
-public import FictionetEngineTcp.Groups.receive_Window_impl_held
 public import FictionetEngineTcp.Groups.send_mask
 public import FictionetEngineTcp.Groups.receive_trailing_zeros
-public import FictionetEngineTcp.Groups.receive_Window_holds
-public import FictionetEngineTcp.Groups.rules_add_block_loop
-public import FictionetEngineTcp.Groups.receive_Window_next
-public import FictionetEngineTcp.Groups.receive_Window_impl_size
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -106,104 +98,5 @@ def receive.Window.run_from
       coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
       coreconvertAsMutVSliceU64Inst self.bytes self.held self.size self.words
       self.held_count self.runs self.start self.ready limit held «from»
-
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::report_blocks]: loop 0:
-    Source: 'engines/tcp/src/rules.rs' -/
-@[rust_loop]
-def rules.TcpConnection.report_blocks_loop
-  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred) (w : receive.Window Clause0_Buffer Clause0_Bitmap)
-  (out : Array (Std.U64 × Std.U64) 4#usize) (len : Std.Usize)
-  (count : Std.Usize) (limit : Std.U64) («at» : Std.U64) :
-  Result ((Array (Std.U64 × Std.U64) 4#usize) × Std.Usize)
-  := do
-  if len < count
-  then
-    let o ←
-      receive.Window.run_from
-        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-        memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
-        memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst w «at» limit
-    match o with
-    | none => ok (out, len)
-    | some block =>
-      let (len1, out1) ← rules.add_block out len count block
-      let (_, at1) := block
-      rules.TcpConnection.report_blocks_loop memoryMemoryInst w out1 len1 count
-        limit at1
-  else ok (out, len)
-partial_fixpoint
-
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::report_blocks]:
-    Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.report_blocks
-  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
-  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (with_data : Bool) :
-  Result ((Array (Std.U64 × Std.U64) 4#usize) × Std.Usize)
-  := do
-  let out := Array.repeat 4#usize (0#u64, 0#u64)
-  if self.tcb.sack_peer
-  then
-    let i ←
-      receive.Window.impl.held
-        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-        memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
-        memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self.window
-    if i = 0#u64
-    then ok (out, 0#usize)
-    else
-      let i1 ←
-        rules.TcpConnection.report_count memoryMemoryInst self with_data
-      let count ← lift (UScalar.cast .Usize i1)
-      let floor ←
-        receive.Window.next
-          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-          memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
-          memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self.window
-      let limit ← rules.TcpConnection.held_limit memoryMemoryInst self
-      let (o, out1, len) ←
-        match self.tcb.sack_trigger with
-        | none => ok (none, out, 0#usize)
-        | some position =>
-          do
-          let o1 ←
-            receive.Window.run_at
-              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-              memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
-              memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst
-              self.window position floor limit
-          let (a, i2) ←
-            match o1 with
-            | none => ok (out, 0#usize)
-            | some block =>
-              do
-              let (len1, out2) ← rules.add_block out 0#usize count block
-              ok (out2, len1)
-          ok (self.tcb.sack_trigger, a, i2)
-      let (len1, out2) ←
-        rules.add_history
-          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-          memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
-          memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self.window
-          { self.tcb with sack_trigger := o } floor limit count out1 len
-      rules.TcpConnection.report_blocks_loop memoryMemoryInst self.window out2
-        len1 count limit floor
-  else ok (out, 0#usize)
 
 end fictionet_engine_tcp

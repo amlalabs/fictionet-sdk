@@ -4,14 +4,12 @@ public import Aeneas
 public import FictionetEngineTcp.Groups.control_later
 public import FictionetEngineTcp.Groups.control_PROBE
 public import FictionetEngineTcp.Groups.types_RouteKind
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 public import FictionetEngineTcp.Groups.send_Sent_EMPTY
-public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.send_texts
-public import FictionetEngineTcp.Groups.send_Sent_text_start
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,19 +27,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::zero_window_probe]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::zero_window_probe]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.zero_window_probe
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   let i ← rules.TcpConnection.payload_limit memoryMemoryInst self
   let b ← rules.TcpConnection.sent_spare memoryMemoryInst self
@@ -82,20 +78,15 @@ def rules.TcpConnection.zero_window_probe
             rto := i1,
             probe := true
         }
-    let (segment, self1) ←
-      rules.TcpConnection.render memoryMemoryInst
-        { self with tcb := t, unsent := i3, sent := sr }
-        {
-          send.Sent.EMPTY
-            with
-            start := self.tcb.snd_next,
-            len := 1#u64,
-            psh := (self.unsent <= 1#u64),
-            first_sent_at := self.tcb.now,
-            sent_at := self.tcb.now,
-            rto := i1,
-            probe := true
-        }
-    rules.TcpConnection.emit memoryMemoryInst self1 segment
+    ok
+      {
+        self
+          with
+          tcb := t,
+          unsent := i3,
+          sent := sr,
+          marks := { self.marks with sent := true },
+          logged := true
+      }
 
 end fictionet_engine_tcp

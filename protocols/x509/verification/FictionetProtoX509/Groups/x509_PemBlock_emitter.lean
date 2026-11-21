@@ -38,8 +38,7 @@ def x509.PemBlock.emitter
   if b
   then
     let i := Slice.len self.data
-    let i1 ← x509.MAX_PEM_DATA
-    if i > i1
+    if i > x509.MAX_PEM_DATA
     then ok (core.result.Result.Err x509.Error.Limit)
     else
       let e ← fictionet_codec.base64.Encode.new self.data

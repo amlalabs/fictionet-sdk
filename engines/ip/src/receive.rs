@@ -9,13 +9,12 @@ use fictionet_codec::checksum;
 use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_core::Address;
 use fictionet_interface_datagrams::{
-    AddressFacts, Control, Datagram, Delivery, Errored, HostAddresses, IcmpMessage, LinkCast,
-    Options4, Passed, Received, TransportError, Up, Upward as Recv,
+    Control, Datagram, Errored, IcmpMessage, LinkCast, Specific, TransportError, Up, Upward as Recv,
 };
 
 use crate::engine::{Arrived, Ip, Memory, Owed, multicast4, multicast6};
 use crate::errors::Report;
-use crate::options4::{options_fault4, passed_options4, route_open4};
+use crate::options4::{options_fault4, route_open4};
 use crate::walk6::payload_length6;
 use crate::wire::{be16, be32, be128, byte_at};
 
@@ -177,14 +176,24 @@ impl<M: Memory> Ip<M> {
     /// destination itself, or for a broadcast or multicast destination an
     /// address of the arrival interface, the host's first.
     fn spec_dest4(&self, destination: u32) -> Option<Address> {
+        match self.specific4(destination) {
+            Specific::Destination => Some(Address::V4(destination)),
+            Specific::Own4(a) => Some(Address::V4(a)),
+            Specific::Unknown => None,
+        }
+    }
+
+    /// The specific destination of an IPv4 datagram to `destination`, as a
+    /// datagram carries it (`Specific`).
+    fn specific4(&self, destination: u32) -> Specific {
         let group = self.config.broadcast_to4(destination) | multicast4(destination);
         if group {
             match self.config.first_local4() {
-                Some(a) => Some(Address::V4(a)),
-                None => None,
+                Some(a) => Specific::Own4(a),
+                None => Specific::Unknown,
             }
         } else {
-            Some(Address::V4(destination))
+            Specific::Destination
         }
     }
 
@@ -494,69 +503,39 @@ impl<M: Memory> Ip<M> {
     }
 
     /// The RECV record of a datagram owed to a transport
-    /// (`IpTransport.received4`, `IpTransport.received6`).
+    /// (`IpTransport.received4`, `IpTransport.received6`): the packet, where
+    /// the datagram lies in it, and IP's facts; the fields the header holds
+    /// are read there (`Datagram`).
     fn delivery(&self, a: Arrived<M::Packet>) -> crate::Datagram<M> {
-        let start = a.start as usize;
-        let end = a.end as usize;
         let p = a.packet.as_ref();
-        let received = if byte_at(p, 0) >> 4 == 6 {
-            let source = be128(p, 8);
-            let destination = be128(p, 24);
-            Received {
-                datagram: Datagram {
-                    source: Address::V6(source),
-                    destination: Address::V6(destination),
-                    specific_destination: Self::spec_dest6(destination),
-                    bytes: Span { start, end },
-                    options: Passed::Ipv6(Span {
-                        start: 40,
-                        end: start,
-                    }),
-                    tos: ((byte_at(p, 0) & 15) << 4) | (byte_at(p, 1) >> 4),
-                    reply_allowed: a.reportable,
-                    directed_broadcast: false,
-                },
-                facts: AddressFacts {
-                    interface_addresses: HostAddresses,
-                    link: a.link,
-                    source_directed_broadcast: false,
-                    from_outside: true,
-                    source_anycast: self.config.anycast6.has(source),
-                },
-            }
+        let ipv6 = byte_at(p, 0) >> 4 == 6;
+        let (specific, directed, source_directed, anycast) = if ipv6 {
+            (
+                Specific::Destination,
+                false,
+                false,
+                self.config.anycast6.has(be128(p, 8)),
+            )
         } else {
-            let source = be32(p, 12);
             let destination = be32(p, 16);
-            let options = if start == 20 {
-                Options4::NONE
-            } else {
-                passed_options4(p, start)
-            };
-            Received {
-                datagram: Datagram {
-                    source: Address::V4(source),
-                    destination: Address::V4(destination),
-                    specific_destination: self.spec_dest4(destination),
-                    bytes: Span { start, end },
-                    options: Passed::Ipv4(options),
-                    tos: byte_at(p, 1),
-                    reply_allowed: a.reportable,
-                    directed_broadcast: self.config.broadcast4.has(destination)
-                        | (destination == 0),
-                },
-                facts: AddressFacts {
-                    interface_addresses: HostAddresses,
-                    link: a.link,
-                    source_directed_broadcast: self.config.broadcast4.has(source),
-                    from_outside: true,
-                    source_anycast: false,
-                },
-            }
+            (
+                self.specific4(destination),
+                self.config.broadcast4.has(destination) | (destination == 0),
+                self.config.broadcast4.has(be32(p, 12)),
+                false,
+            )
         };
-        Delivery {
+        Datagram {
             packet: a.packet,
-            received,
-            invoking: Span { start: 0, end },
+            start: a.start,
+            end: a.end,
+            specific,
+            link: a.link,
+            reply_allowed: a.reportable,
+            directed_broadcast: directed,
+            source_directed_broadcast: source_directed,
+            from_outside: true,
+            source_anycast: anycast,
         }
     }
 
@@ -713,15 +692,11 @@ impl<M: Memory> Ip<M> {
     /// Unreachable, code 3 (RFC 792) or 4 (RFC 4443 3.1), quoting the packet,
     /// when IP judged an error may be sent about it (`replyAllowed`).
     pub(crate) fn unreachable(&mut self, d: crate::Datagram<M>) {
-        if !d.received.datagram.reply_allowed {
+        if !d.reply_allowed {
             return;
         }
-        let ipv6 = d.received.datagram.source.is_v6();
-        let all = d.packet.as_ref();
-        if (d.invoking.start > d.invoking.end) | (d.invoking.end > all.len()) {
-            return;
-        }
-        let invoking = &all[d.invoking.start..d.invoking.end];
+        let ipv6 = d.ipv6();
+        let invoking = d.invoking();
         let whole = if ipv6 {
             (invoking.len() >= 40) && (payload_length6(invoking) == invoking.len() - 40)
         } else {

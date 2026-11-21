@@ -5,6 +5,8 @@ public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.send_SentRing
 public import FictionetEngineTcp.Groups.send_SentRing_slot
+public import FictionetEngineTcp.Groups.send_SentRing_find_distinct_loop
+public import FictionetEngineTcp.Groups.send_SentRing_starts_distinct
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

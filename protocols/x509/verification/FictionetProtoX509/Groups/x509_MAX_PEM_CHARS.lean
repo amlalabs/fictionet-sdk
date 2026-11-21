@@ -27,9 +27,8 @@ namespace fictionet_proto_x509
     Source: 'protocols/x509/src/x509.rs' -/
 @[global_simps, irreducible]
 def x509.MAX_PEM_CHARS : Result Std.Usize := do
-  let i ← x509.MAX_PEM_DATA
-  let i1 ← core.num.Usize.div_ceil i 3#usize
-  i1 * 4#usize
+  let i ← core.num.Usize.div_ceil x509.MAX_PEM_DATA 3#usize
+  i * 4#usize
 
 /-- [fictionet_proto_x509::x509::MAX_PEM_FRAME]
     Source: 'protocols/x509/src/x509.rs'

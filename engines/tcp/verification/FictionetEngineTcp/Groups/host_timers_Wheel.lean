@@ -25,5 +25,6 @@ structure host.timers.Wheel (H : Type _) where
   cursor : Std.U64
   heads : Array (Option H) 704#usize
   occupied : Array Std.U64 11#usize
+  levels : Std.U64
 
 end fictionet_engine_tcp

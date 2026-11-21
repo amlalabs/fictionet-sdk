@@ -24,57 +24,44 @@ pub use fictionet_core::Address;
 use fictionet_core::Routed;
 pub use fictionet_interface_packets::LinkCast;
 
-/// The RECV parameters, `StackBoundary.Datagram`. RFC 1122 3.4: `RECV(BufPTR,
-/// prot => result, src, dst, SpecDest, TOS, len, opt)`.
+/// A datagram IP hands a transport, `StackBoundary.Received`.
 ///
-/// The octets of `bytes` are a `B`, those of `options` an `O`: the same
-/// list of octets in the Lean record, two types here so that the options
-/// IP passes (a filtered copy for IPv4, a range of the packet for IPv6) can
-/// differ from the payload's range.
-#[derive(Clone, Copy, Debug)]
-pub struct Datagram<A, B, S, O = B> {
-    /// `source`: src, the source in the IP header.
-    pub source: A,
-    /// `destination`: dst. "The result parameter dst contains the
-    /// datagram's destination address" (RFC 1122 3.4).
-    pub destination: A,
-    /// `specificDestination`: `SpecDest`.
-    ///
-    /// "Since this may be a broadcast or multicast address, the `SpecDest`
-    /// parameter (not shown in RFC-791) MUST be passed" (RFC 1122 3.4).
-    /// `rfc/ip` hands up `Option<Address>`: none when the arrival interface has
-    /// no address yet.
-    pub specific_destination: S,
-    /// `bytes`: the transport's datagram, the IP payload after any IPv6
-    /// extension headers.
-    pub bytes: B,
-    /// `options`: opt.
-    ///
-    /// "The parameter opt contains all the IP options received in the datagram;
-    /// these MUST also be passed to the transport layer" (RFC 1122 3.4).
-    pub options: O,
-    /// `tos`: the received TOS, or the IPv6 Traffic Class (RFC 1122
-    /// 3.2.1.6, RFC 8200 7).
-    pub tos: u8,
+/// It is the one item that crosses between IP and TCP, UDP and ICMP, up as
+/// RECV and back down with a Port Unreachable verdict
+/// ([`Request::PortUnreachable`]): the packet the datagram came in, where its parts lie, and IP's
+/// facts about it. The packet holds the IP header with its options or
+/// extension headers (`..start`), then the transport's datagram
+/// (`start..end`). Each field of the RECV record that the header holds is
+/// read there, in place: the source and destination, the TOS and the
+/// options (RFC 1122 3.4: `RECV(BufPTR, prot => result, src, dst, SpecDest,
+/// TOS, len, opt)`). The rest are IP's facts, which the header does not
+/// hold. A fact is true because IP, which fills it in, is proved against
+/// its RFC spec; the type alone holds no rule.
+#[derive(Copy, Debug)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "Field for field with StackBoundary.Received: independent verdicts of IP."
+)]
+pub struct Datagram<P> {
+    /// The packet: the IP header, then the transport's datagram.
+    pub packet: P,
+    /// Where the IP headers end: the first octet of `bytes`.
+    pub start: u32,
+    /// Where the transport's datagram ends.
+    pub end: u32,
+    /// `specificDestination`: `SpecDest`. "Since this may be a broadcast or
+    /// multicast address, the `SpecDest` parameter (not shown in RFC-791)
+    /// MUST be passed" (RFC 1122 3.4).
+    pub specific: Specific,
+    /// `link`: how the link frame carrying it was addressed (RFC 1122 2.4,
+    /// 3.2.2; RFC 4443 2.4 (e.4), (e.5)).
+    pub link: LinkCast,
     /// `replyAllowed`: IP's verdict that an ICMP error may answer this
     /// datagram (RFC 1122 3.2.2, RFC 4443 2.4 (e)).
     pub reply_allowed: bool,
     /// `directedBroadcast`: IP's verdict that the destination is a directed
     /// broadcast, which needs the host's masks (RFC 1122 3.2.1.3).
     pub directed_broadcast: bool,
-}
-
-/// What IP knows of a datagram it hands up beyond its header, from the
-/// host's address masks and the interface it arrived on,
-/// `StackBoundary.AddressFacts`.
-#[derive(Clone, Copy, Debug)]
-pub struct AddressFacts<L> {
-    /// `interfaceAddresses`: each "IP address assigned to the physical
-    /// interface on which the datagram arrived" (RFC 1122 3.2.1.3).
-    pub interface_addresses: L,
-    /// `link`: how the link frame carrying it was addressed (RFC 1122 2.4,
-    /// 3.2.2; RFC 4443 2.4 (e.4), (e.5)).
-    pub link: LinkCast,
     /// `sourceDirectedBroadcast`: the IPv4 source is a directed broadcast
     /// address, forms (d), (e) and (f) of RFC 1122 3.2.1.3: "It MUST NOT be
     /// used as a source address."
@@ -88,17 +75,151 @@ pub struct AddressFacts<L> {
     pub source_anycast: bool,
 }
 
-/// A datagram IP hands a transport, `StackBoundary.Received`: the RECV
-/// parameters and what IP knows of their addresses.
+/// The specific destination IP hands up with a datagram
+/// (`specificDestination`).
 ///
-/// IP's receive rules give it and a transport's rules take it, so both are
-/// stated over this one record.
-#[derive(Clone, Copy, Debug)]
-pub struct Received<A, B, S, L, O = B> {
-    /// `toDatagram`: the RECV parameters.
-    pub datagram: Datagram<A, B, S, O>,
-    /// `toAddressFacts`: what IP knows of the addresses.
-    pub facts: AddressFacts<L>,
+/// It is the destination in its header, or, for an IPv4 datagram to a
+/// broadcast or multicast address, the host's own address on the arrival
+/// interface (RFC 1122 3.2.1.3), or none when that interface has no address
+/// yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Specific {
+    /// The destination in the IP header.
+    Destination,
+    /// This IPv4 address of the host's.
+    Own4(u32),
+    /// None: the arrival interface has no address.
+    Unknown,
+}
+
+/// Octet `at` of `p`, zero past its end.
+const fn octet(p: &[u8], at: usize) -> u8 {
+    if at < p.len() { p[at] } else { 0 }
+}
+
+/// Octets `at .. at + 4` of `p`, most significant first; zero when they
+/// are not all inside it.
+const fn word(p: &[u8], at: usize) -> u32 {
+    if at + 4 > p.len() {
+        return 0;
+    }
+    u32::from_be_bytes([p[at], p[at + 1], p[at + 2], p[at + 3]])
+}
+
+/// Octets `at .. at + 16` of `p`, most significant first; zero when they
+/// are not all inside it.
+const fn wide(p: &[u8], at: usize) -> u128 {
+    ((word(p, at) as u128) << 96)
+        | ((word(p, at + 4) as u128) << 64)
+        | ((word(p, at + 8) as u128) << 32)
+        | (word(p, at + 12) as u128)
+}
+
+/// The octets `start..end` of `p`; none when they are not all inside it.
+fn within(p: &[u8], start: usize, end: usize) -> &[u8] {
+    if (start > end) | (end > p.len()) {
+        return &p[..0];
+    }
+    &p[start..end]
+}
+
+impl<P: AsRef<[u8]>> Datagram<P> {
+    /// Whether it came in an IPv6 packet (RFC 8200 3: version 6), else
+    /// IPv4: the family of its addresses.
+    pub fn ipv6(&self) -> bool {
+        octet(self.packet.as_ref(), 0) >> 4 == 6
+    }
+
+    /// `source`: src, the source in the IP header (RFC 791 3.1, RFC 8200
+    /// 3).
+    pub fn source(&self) -> Address {
+        let p = self.packet.as_ref();
+        if self.ipv6() {
+            Address::V6(wide(p, 8))
+        } else {
+            Address::V4(word(p, 12))
+        }
+    }
+
+    /// `destination`: dst. "The result parameter dst contains the
+    /// datagram's destination address" (RFC 1122 3.4).
+    pub fn destination(&self) -> Address {
+        let p = self.packet.as_ref();
+        if self.ipv6() {
+            Address::V6(wide(p, 24))
+        } else {
+            Address::V4(word(p, 16))
+        }
+    }
+
+    /// `source` and `destination`, read once: the addresses of the IP
+    /// header.
+    pub fn ends(&self) -> (Address, Address) {
+        let p = self.packet.as_ref();
+        if octet(p, 0) >> 4 == 6 {
+            (Address::V6(wide(p, 8)), Address::V6(wide(p, 24)))
+        } else {
+            (Address::V4(word(p, 12)), Address::V4(word(p, 16)))
+        }
+    }
+
+    /// `specificDestination`: `SpecDest` (RFC 1122 3.4).
+    pub fn specific_destination(&self) -> Option<Address> {
+        match self.specific {
+            Specific::Destination => Some(self.destination()),
+            Specific::Own4(a) => Some(Address::V4(a)),
+            Specific::Unknown => None,
+        }
+    }
+
+    /// `tos`: the received TOS, or the IPv6 Traffic Class (RFC 1122
+    /// 3.2.1.6, RFC 8200 7).
+    pub fn tos(&self) -> u8 {
+        let p = self.packet.as_ref();
+        if self.ipv6() {
+            ((octet(p, 0) & 15) << 4) | (octet(p, 1) >> 4)
+        } else {
+            octet(p, 1)
+        }
+    }
+
+    /// `bytes`: the transport's datagram, the IP payload after any IPv6
+    /// extension headers, read in place.
+    pub fn bytes(&self) -> &[u8] {
+        within(self.packet.as_ref(), self.start as usize, self.end as usize)
+    }
+
+    /// `options`: opt, read in place: the IPv4 options area of the header,
+    /// or the IPv6 extension headers before the upper-layer header (RFC
+    /// 8200 4). "The parameter opt contains all the IP options received in
+    /// the datagram; these MUST also be passed to the transport layer" (RFC
+    /// 1122 3.4). [`Options4::passed`] reads the IPv4 options as IP passes
+    /// them: every one but No Operation and End of Option List.
+    pub fn options(&self) -> &[u8] {
+        let fixed = if self.ipv6() { 40 } else { 20 };
+        within(self.packet.as_ref(), fixed, self.start as usize)
+    }
+
+    /// `invoking`: the packet an ICMP error about the datagram quotes, its
+    /// IP header and the datagram (RFC 792; RFC 1122 3.2.2; RFC 4443 2.4
+    /// (c)).
+    pub fn invoking(&self) -> &[u8] {
+        within(self.packet.as_ref(), 0, self.end as usize)
+    }
+
+    /// Whether the destination is one of the host's own unicast addresses.
+    /// IP hands up only a datagram for the host (RFC 1122 3.2.1.3: one of
+    /// its addresses, a broadcast address, or a multicast group it joined;
+    /// RFC 4291 2.7), so it is one whose destination is neither a group nor
+    /// a directed broadcast.
+    pub fn to_host(&self) -> bool {
+        self.to_host_at(&self.destination())
+    }
+
+    /// `to_host`, with the destination already read (`ends`).
+    pub const fn to_host_at(&self, destination: &Address) -> bool {
+        !destination.is_group() & !self.directed_broadcast
+    }
 }
 
 /// IP's delivery of a datagram, with the context an error report or a release
@@ -210,49 +331,6 @@ pub struct IpSend<B, O = B> {
     /// alone may use an unspecified source (RFC 1122 3.2.1.3 (a); RFC 4862
     /// 5.4).
     pub initializing: bool,
-}
-
-/// A decoded segment with what IP knows of it, `StackBoundary.Arrival`. The
-/// segment's codec owns its validity; the transport owns its connections.
-#[derive(Copy, Debug)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "Field for field with StackBoundary.Arrival: four independent verdicts of IP."
-)]
-pub struct Arrival<S, R> {
-    /// `segment`: the decoded segment.
-    pub segment: S,
-    /// `broadcastDestination`: IP's verdict that it was addressed to a
-    /// broadcast or multicast address (RFC 9293 3.9.2.3; RFC 1122 3.2.1.3).
-    pub broadcast_destination: bool,
-    /// `sourceValid`: IP's verdict that its source address is valid (RFC
-    /// 9293 3.9.2.3: "An incoming SYN with an invalid source address MUST
-    /// be ignored").
-    pub source_valid: bool,
-    /// `more`: IP holds further arrivals for the same connection now.
-    pub more: bool,
-    /// `ce`: its IP header carried the CE codepoint (RFC 3168 5).
-    pub ce: bool,
-    /// `returnRoute`: the return route of a completed IP Source Route
-    /// option (RFC 9293 3.9.2.1).
-    pub return_route: Option<R>,
-}
-
-/// An addressed, decoded transport input, `StackBoundary.Incoming`. Which
-/// socket takes it is the transport's choice; IP supplies the addresses and
-/// the options it received.
-#[derive(Clone, Copy, Debug)]
-pub struct Incoming<A, R, O> {
-    /// `source`: the source in the IP header.
-    pub source: A,
-    /// `destination`: the destination in the IP header.
-    pub destination: A,
-    /// `arrival`: the decoded segment and what IP knows of it.
-    pub arrival: R,
-    /// `options`: opt. "The parameter opt contains all the IP options
-    /// received in the datagram; these MUST also be passed to the transport
-    /// layer" (RFC 1122 3.4).
-    pub options: O,
 }
 
 /// The host's current unicast addresses and the IP services that answer for
@@ -423,6 +501,12 @@ impl<B: Copy> Clone for IpDelivery<B> {
     }
 }
 
+impl<P: Copy> Clone for Datagram<P> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
 impl<B: Copy> Clone for Control<B> {
     fn clone(&self) -> Self {
         *self
@@ -432,25 +516,6 @@ impl<B: Copy> Clone for Control<B> {
 impl<B: Copy, O: Copy> Clone for IpSend<B, O> {
     fn clone(&self) -> Self {
         *self
-    }
-}
-
-impl<S: Clone, R: Copy> Clone for Arrival<S, R> {
-    /// A clone of the segment with the same verdicts; the return route is
-    /// copied by a match, as `Option`'s clone is an axiom in Aeneas's
-    /// library.
-    fn clone(&self) -> Self {
-        Self {
-            segment: self.segment.clone(),
-            broadcast_destination: self.broadcast_destination,
-            source_valid: self.source_valid,
-            more: self.more,
-            ce: self.ce,
-            return_route: match &self.return_route {
-                Some(route) => Some(*route),
-                None => None,
-            },
-        }
     }
 }
 
@@ -485,6 +550,36 @@ impl Options4 {
         len: 0,
     };
 
+    /// The IPv4 options of the options area `area` of a header as IP passes
+    /// them up: every option but No Operation and End of Option List, in
+    /// order, each as received (RFC 1122 3.2.1.8: "All IP options (except
+    /// NOP or END-OF-LIST) received in datagrams MUST be passed to the
+    /// transport layer"), the first forty octets of them.
+    #[must_use]
+    pub const fn passed(area: &[u8]) -> Self {
+        let mut out = Self::NONE;
+        let mut len = 0usize;
+        let end = area.len();
+        let mut at = 0;
+        while at < end {
+            let kind = octet(area, at);
+            let next = option_end(area, at);
+            if (kind != 0) & (kind != 1) {
+                let mut k = at;
+                while k < next {
+                    if len < 40 {
+                        out.octets[len] = octet(area, k);
+                        len += 1;
+                    }
+                    k += 1;
+                }
+            }
+            at = next;
+        }
+        out.len = len as u8;
+        out
+    }
+
     /// The octets there are.
     #[must_use]
     pub fn bytes(&self) -> &[u8] {
@@ -495,6 +590,24 @@ impl Options4 {
             &self.octets
         }
     }
+}
+
+/// Where the option after the one at `at` starts in the options area
+/// `area`: End of Option List ends the area, No Operation is one octet, any
+/// other option its length, at least two (RFC 791 3.1).
+const fn option_end(area: &[u8], at: usize) -> usize {
+    let kind = octet(area, at);
+    if kind == 0 {
+        return area.len();
+    }
+    if kind == 1 {
+        return at + 1;
+    }
+    let len = octet(area, at + 1) as usize;
+    if len < 2 {
+        return area.len();
+    }
+    at + len
 }
 
 /// The IPv4 options of a SEND, carried in its own packet (RFC 1122 3.4,
@@ -512,47 +625,6 @@ pub struct Leading {
 impl Leading {
     /// No options.
     pub const NONE: Self = Self { len: 0 };
-}
-
-/// The options IP passes up with a datagram (RFC 1122 3.4, opt).
-///
-/// For IPv4 every received option except No Operation and End of Option List, in
-/// order, each as received (RFC 1122 3.2.1.8); for IPv6 the extension
-/// headers before the upper-layer header, as received (RFC 8200 4), a range
-/// `B` of the packet.
-#[derive(Clone, Copy, Debug)]
-pub enum Passed<B> {
-    /// IPv4 options.
-    Ipv4(Options4),
-    /// IPv6 extension headers.
-    Ipv6(B),
-}
-
-/// What is known of the arrival interface's addresses
-/// (`AddressFacts.interfaceAddresses`).
-///
-/// Every address of the datagram's
-/// family the host holds when IP hands the datagram up. IP holds the list
-/// (`StackBoundary.HostView`); a transport asks for an address through
-/// `GET_SRCADDR`, so the list is not copied into each datagram.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct HostAddresses;
-
-/// A datagram IP hands a transport, with the packet `P` its record's ranges
-/// `B` lie in, and the range of that packet an ICMP error about the
-/// datagram would quote (`StackBoundary.IpDelivery.invoking`).
-///
-/// The transport keeps the packet, or hands the whole delivery back with a
-/// Port Unreachable verdict ([`Request::PortUnreachable`]).
-#[derive(Debug)]
-pub struct Delivery<P, B, O> {
-    /// The packet.
-    pub packet: P,
-    /// The RECV parameters and what IP knows of the addresses.
-    pub received: Received<Address, B, Option<Address>, HostAddresses, O>,
-    /// `invoking`: the datagram an ICMP error about it quotes (RFC 792; RFC
-    /// 1122 3.2.2; RFC 4443 2.4 (c)).
-    pub invoking: B,
 }
 
 /// An ICMP error IP hands a transport, with the packet `P` its record's

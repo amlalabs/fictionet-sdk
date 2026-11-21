@@ -23,8 +23,6 @@ namespace fictionet_engine_tcp
 structure Storage where
   option_octets : Std.U64
   sent : Std.Usize
-  ipq : Std.Usize
   userq : Std.Usize
-  defer : Std.Usize
 
 end fictionet_engine_tcp
