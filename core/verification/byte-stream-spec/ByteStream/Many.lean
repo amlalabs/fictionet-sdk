@@ -28,7 +28,7 @@ buffer pool of its own.
 Type parameters are the provider's own: `Slot` the slot a command or event
 names, `Endpoint` what an open or listen names (for TCP, RFC 9293 3.9.1.1's
 local and foreign sockets), `Peer` what an opened stream is (for TCP, its
-socket pair), and `Buffer` a buffer.
+socket pair), `Buffer` a buffer, and `Info` the answer to STATUS.
 
 The Rust is the crate `fictionet-interface-streams`, constructor for
 constructor.
@@ -48,11 +48,13 @@ namespace ByteStream.Many
   send buffers; for TCP the active OPEN.
 * `listen`: wait on the slot for a stream to the endpoint, with its receive
   and send buffers; for TCP the passive OPEN, a record in the LISTEN state.
-* `stream`: a byte-stream command for the stream on the slot. -/
+* `stream`: a byte-stream command for the stream on the slot.
+* `status`: STATUS on the slot (RFC 9293 §3.9.1.5). -/
 inductive Command (Slot Endpoint Buffer : Type) where
   | «open» (slot : Slot) (endpoint : Endpoint) (receive send : Buffer)
   | listen (slot : Slot) (endpoint : Endpoint) (receive send : Buffer)
   | stream (slot : Slot) (command : Service.Command)
+  | status (slot : Slot)
 
 /-- An event from the provider.
 * `opened`: the stream on the slot is open, a listening slot got its stream
@@ -61,10 +63,19 @@ inductive Command (Slot Endpoint Buffer : Type) where
   `readFailed` or `failed`, its stop-sending `writeFailed`, its end `ended`.
   Its `closed` comes up as the event `closed` below, never here.
 * `closed`: the stream on the slot is disposed of after `close` or `abort`,
-  and its two buffers are handed back. -/
-inductive Event (Slot Peer Buffer : Type) where
+  and its two buffers are handed back.
+* `status`: the provider's answer to STATUS on the slot, `info` in its own
+  facts (for TCP, RFC 9293 §3.9.1.5's "send window", "number of buffers
+  awaiting acknowledgment", "number of buffers pending receipt" and the
+  rest).
+* `writable`: the stream on the slot has room for `room` more octets in
+  its send buffer: "a SEND later elicits some kind of SIGNAL or
+  pseudo-interrupt from the serving TCP endpoint" (RFC 9293 §3.9.1.2). -/
+inductive Event (Slot Peer Buffer Info : Type) where
   | opened (slot : Slot) (peer : Peer)
   | stream (slot : Slot) (event : Service.Event)
   | closed (slot : Slot) (receive send : Buffer)
+  | status (slot : Slot) (info : Info)
+  | writable (slot : Slot) (room : Nat)
 
 end ByteStream.Many

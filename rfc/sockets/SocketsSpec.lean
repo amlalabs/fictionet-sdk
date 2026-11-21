@@ -214,22 +214,21 @@ inductive Event where
   | udpClosed (port : T.Name)
 
 /-- What the socket layer gives TCP and UDP: TCP's many-streams commands
-(`ByteStream.Many.Command`) and STATUS on a slot, and the application calls
-of `rfc/udp` (bind, a send or query, close), which UDP answers in order. -/
+(`ByteStream.Many.Command`, STATUS on a slot among them), and the
+application calls of `rfc/udp` (bind, a send or query, close), which UDP
+answers in order. -/
 inductive Down where
   | tcp (command : Many.Command T.Slot T.Endpoint T.Buffer)
-  | tcpStatus (slot : T.Slot)
   | udpBind (request : T.UdpBind)
   | udpCall (call : T.UdpCall)
   | udpClose (port : T.UdpPort)
 
 /-- What TCP and UDP give the socket layer: TCP's many-streams events
-(`ByteStream.Many.Event`), its answer to STATUS and its report that a slot
-has room to write again, and what UDP gives back (`Udp.Result`). -/
+(`ByteStream.Many.Event`, among them its answer to STATUS and its report
+that a slot has room to write again), and what UDP gives back
+(`Udp.Result`). -/
 inductive Below where
-  | tcp (event : Many.Event T.Slot T.Peer T.Buffer)
-  | tcpStatus (slot : T.Slot) (info : T.Info)
-  | tcpWritable (slot : T.Slot) (room : Nat)
+  | tcp (event : Many.Event T.Slot T.Peer T.Buffer T.Info)
   | udp (result : T.UdpResult)
 
 /-- How far the user has closed its side of a connection.
@@ -721,7 +720,7 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
   /-- STATUS on a connection the user holds: asked of its own slot. -/
   | statusOk {st : State T} {c : T.Name} {s : T.Slot} {w : Writing} {held : List (Pending T)} :
       st.Conn c s w held → w ≠ .aborted →
-      Step cfg st (.call (.status c) [] [.tcpStatus s]) st
+      Step cfg st (.call (.status c) [] [.tcp (.status s)]) st
   /- RFC 9293 §3.10.6, STATUS Call, CLOSED STATE, verbatim:
 
      *  Otherwise, return "error: connection does not exist".
@@ -834,12 +833,12 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
   | statusAnswer {st : State T} {s : T.Slot} {i : T.Info} {c : T.Name} {w : Writing}
       {held : List (Pending T)} :
       st.records s = some ⟨.connection c w, held⟩ →
-      Step cfg st (.below (.tcpStatus s i) [.status c i] []) st
+      Step cfg st (.below (.tcp (.status s i)) [.status c i] []) st
   /-- TCP's answer to STATUS for a slot the user no longer holds goes to no
   one. -/
   | statusNone {st : State T} {s : T.Slot} {i : T.Info} :
       (∀ c w held, st.records s ≠ some ⟨.connection c w, held⟩) →
-      Step cfg st (.below (.tcpStatus s i) [] []) st
+      Step cfg st (.below (.tcp (.status s i)) [] []) st
   /- RFC 9293 §3.9.1.2, verbatim:
 
      We have implicitly assumed an asynchronous user interface in which a
@@ -851,19 +850,19 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
   | tcpWritable {st : State T} {s : T.Slot} {n : Nat} {c : T.Name} {w : Writing}
       {held : List (Pending T)} :
       st.records s = some ⟨.connection c w, held⟩ →
-      Step cfg st (.below (.tcpWritable s n) [] [])
+      Step cfg st (.below (.tcp (.writable s n)) [] [])
         { st with records := upd st.records s (some ⟨.connection c w, held ++ [.writable n]⟩) }
   /-- The same for a record TCP opened that the user has not accepted, until
   `accept`. -/
   | tcpWritableWaiting {st : State T} {s : T.Slot} {n : Nat} {b : T.Name} {peer : T.Peer}
       {held : List (Pending T)} :
       st.records s = some ⟨.waiting b peer, held⟩ →
-      Step cfg st (.below (.tcpWritable s n) [] [])
+      Step cfg st (.below (.tcp (.writable s n)) [] [])
         { st with records := upd st.records s (some ⟨.waiting b peer, held ++ [.writable n]⟩) }
   /-- The same for a record of a binding that was unbound goes to no one. -/
   | tcpWritableReleasing {st : State T} {s : T.Slot} {n : Nat} {b : T.Name} :
       st.records s = some ⟨.releasing b, []⟩ →
-      Step cfg st (.below (.tcpWritable s n) [] []) st
+      Step cfg st (.below (.tcp (.writable s n)) [] []) st
   /- RFC 768, User Interface, verbatim:
 
        receive  operations  on the receive  ports that return the data octets

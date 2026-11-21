@@ -5,6 +5,7 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
 public import FictionetInterfaceSockets.Groups.CallError
 public import FictionetInterfaceSockets.Groups.Command
+public import FictionetInterfaceStreams.Groups.Command
 public import FictionetEngineSockets.Groups.ToTransport
 public import FictionetEngineSockets.Groups.Sockets
 public import FictionetEngineSockets.Groups.Held
@@ -62,6 +63,7 @@ def calls.Sockets.status
   else
     Sockets.tell fictionet_corepoolPoolRRecordIdInst
       fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
-      coremarkerCopyInst1 self (ToTransport.TcpStatus connection)
+      coremarkerCopyInst1 self (ToTransport.Tcp
+      (fictionet_interface_streams.Command.Status connection))
 
 end fictionet_engine_sockets

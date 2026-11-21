@@ -28,12 +28,7 @@ namespace fictionet_engine_sockets
 inductive FromTransport (P : Type _) (F : Type _) (B : Type _) (D : Type _) (M
   : Type _) (I : Type _) where
 | Tcp :
-  fictionet_interface_streams.Event fictionet_core.pool.Id P F B →
-  FromTransport P F B D M I
-| TcpStatus : fictionet_core.pool.Id → I → FromTransport P F B D M I
-| TcpWritable :
-  fictionet_core.pool.Id →
-  Std.Usize →
+  fictionet_interface_streams.Event fictionet_core.pool.Id P F B I →
   FromTransport P F B D M I
 | Udp :
   fictionet_interface_datagrams_with_ports.StepResult D M →
