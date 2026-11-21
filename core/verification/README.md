@@ -14,7 +14,10 @@ Run `lake build` in this directory after regeneration. Before a merge, run
 and every Lean package that requires it.
 
 - `Machine.lean`: what a two-way machine's spec is (`Spec`, its `Laws`, and
-  its room, wake and `Progress` laws) and the spec of a lower and an upper
+  its room, wake and `Progress` laws; the room question carries the item,
+  `roomBelow a x`, and an outlet fits a taker, `Outlet.fits`, when it holds
+  an item and the taker has room for whichever item it gives next) and the
+  spec of a lower and an upper
   machine as one machine (`Spec.stack`), which is again a two-way machine's
   spec. A step of the pair is one `Talk.settle`: the first machine takes the
   inputs, then each machine steps only for a reason (its work is waiting, or
@@ -31,7 +34,12 @@ and every Lean package that requires it.
 - `Stack.lean`: what it means for a translated machine to refine its spec
   (`Layer`, `Refines`), one theorem per translated function of
   `core/src/stack.rs`, and `stack_refines`: a `Stack` of two machines that
-  refine their specs refines the pair's spec. `stack_starts`: two machines
+  refine their specs refines the pair's spec. The Rust stack asks the taker
+  about the item the giver shows (`Room::room_for`), so the theorem takes
+  `Spec.Even`: the taker answers alike for every item the giver may give
+  next, which every pair of givers that give one item at a time has
+  (`Spec.Even.of_determined`), and every pair of rooms that do not look at
+  the item (`Spec.Even.of_rooms`). `stack_starts`: two machines
   that start in their specs start, stacked, in the pair's. `Refines.reach`:
   every state a world can bring a refining machine to is one its spec
   reaches.
@@ -62,6 +70,22 @@ and every Lean package that requires it.
   `three_progress_room` are its calm and no deadlock forms.
   `three_step_first` and the theorems after it: the stack's `step_first`,
   `step_second`, `next_first` and `next_second` are the layers' functions.
+- `Demux.lean`: the demux of `core/src/stack/demux.rs`, several upper
+  machines on one lower machine, chosen by the number each item carries.
+  Its spec: an item numbered `N` goes to the machine registered under `N`
+  and to no other. `Lawful` states what a set of routes does with an
+  offer; `lawful_on`, `lawful_pair` and `lawful_triple` give it for every
+  form of routes, so for every nesting. `step_spec`: the whole step from
+  below; the first route registered under the item's number, with room for
+  it, is stepped on a source holding that item alone (`endpoints::One`, a
+  lawful source, `one_refines`), no other route is given it (`gift_once`),
+  and an item no route claims is dropped with its number held as a notice.
+  `room_for_spec`: the room question is answered by the claiming route
+  alone. The rule the standard stack relies on, decided by the owner: a
+  transport never refuses a datagram from IP. TCP, UDP and ICMP always have
+  room for the item they claim, and each drops by its own RFC's rule what it
+  cannot keep, so no transport route is full from the demux's side and one
+  busy transport never holds back another.
 - `ExampleSpec.lean`, `Example.lean`: `stack_refines` applied twice, to a
   stack of three layers of small machines translated from
   `core/src/stack/example.rs`. `three_layers_hold_evens` and
