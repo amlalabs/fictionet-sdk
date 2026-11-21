@@ -7,7 +7,6 @@ public import FictionetProtoTcp.Groups.codec_Segment
 public import FictionetProtoTcp.Groups.segment_Header
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_SACK_MAX
-public import FictionetProtoTcp.Groups.segment_EOL
 public import FictionetProtoTcp.Groups.segment_PROTOCOL
 public import FictionetProtoTcp.Groups.segment_max_segment_len
 public import FictionetProtoTcp.Groups.segment_FIXED_LEN
@@ -45,15 +44,15 @@ namespace fictionet_proto_tcp
     Source: 'protocols/tcp/src/segment.rs'
     Visibility: public -/
 def segment.encode
-  (network : segment.Network) (segment : segment.Outgoing)
+  (network : segment.Network) (outgoing : segment.Outgoing)
   (payload : Slice Std.U8) :
   Result (Option segment.Header)
   := do
-  let i ← lift (UScalar.cast .Usize segment.options.sack_len)
+  let i ← lift (UScalar.cast .Usize outgoing.options.sack_len)
   if i > segment.SACK_MAX
   then ok none
   else
-    let options ← segment.options_len segment.options
+    let options ← segment.options_len outgoing.options
     if options > segment.AREA_MAX
     then ok none
     else
@@ -67,18 +66,18 @@ def segment.encode
       then ok none
       else
         let bytes := Array.repeat 60#usize 0#u8
-        let bytes1 ← segment.put16 bytes 0#usize segment.source_port
-        let bytes2 ← segment.put16 bytes1 2#usize segment.destination_port
-        let bytes3 ← segment.put32 bytes2 4#usize segment.sequence
-        let bytes4 ← segment.put32 bytes3 8#usize segment.acknowledgment
+        let bytes1 ← segment.put16 bytes 0#usize outgoing.source_port
+        let bytes2 ← segment.put16 bytes1 2#usize outgoing.destination_port
+        let bytes3 ← segment.put32 bytes2 4#usize outgoing.sequence
+        let bytes4 ← segment.put32 bytes3 8#usize outgoing.acknowledgment
         let i6 ← header_len / 4#usize
         let i7 ← lift (UScalar.cast .U8 i6)
         let i8 ← i7 <<< 4#i32
         let bytes5 ← Array.update bytes4 12#usize i8
-        let bytes6 ← Array.update bytes5 13#usize segment.flags
-        let bytes7 ← segment.put16 bytes6 14#usize segment.window
-        let bytes8 ← segment.put16 bytes7 18#usize segment.urgent
-        let (_, bytes9) ← segment.put_options bytes8 segment.options
+        let bytes6 ← Array.update bytes5 13#usize outgoing.flags
+        let bytes7 ← segment.put16 bytes6 14#usize outgoing.window
+        let bytes8 ← segment.put16 bytes7 18#usize outgoing.urgent
+        let (_, bytes9) ← segment.put_options bytes8 outgoing.options
         let sum ← fictionet_codec.checksum.Internet.new
         let i9 := Slice.len payload
         let i10 ← header_len + i9
@@ -103,7 +102,7 @@ def segment.encode
 def codec.sent
   {P : Type _} {M : Type _} (O : Type _) (coreconvertAsRefPSliceU8Inst :
   core.convert.AsRef P (Slice Std.U8)) (pair : codec.Pair)
-  (segment : codec.Segment) (payload : P) (more : M) :
+  (fields : codec.Segment) (payload : P) (more : M) :
   Result (Option (codec.Sent P M O))
   := do
   let s ← coreconvertAsRefPSliceU8Inst.as_ref payload
@@ -112,12 +111,12 @@ def codec.sent
       {
         source_port := pair.local_port,
         destination_port := pair.remote_port,
-        sequence := segment.sequence,
-        acknowledgment := segment.acknowledgment,
-        flags := segment.flags,
-        window := segment.window,
-        urgent := segment.urgent,
-        options := segment.options
+        sequence := fields.sequence,
+        acknowledgment := fields.acknowledgment,
+        flags := fields.flags,
+        window := fields.window,
+        urgent := fields.urgent,
+        options := fields.options
       } s
   match o with
   | none => ok none
