@@ -1065,6 +1065,8 @@ dependencies = [
  "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
+ "fictionet-interface-datagrams",
+ "fictionet-interface-datagrams-with-ports",
  "fictionet-proto-ip",
  "fictionet-proto-udp",
  "smoltcp",
