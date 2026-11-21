@@ -11,8 +11,8 @@ namespace ModbusFileRequest
 The projection performs no protocol validation. -/
 def view (data : Bytes) : core.result.Result parse.Span modbus.FileReadError →
     Except Modbus.RequestError Modbus.Request
-  | .Ok span => .ok (.readFileRecord (ModbusFileSpec.records
-      ((data.drop span.start.val).take (span.end.val - span.start.val))))
+  | .Ok span => .ok (.readFileRecord ((Modbus.parseReadSubs
+      ((data.drop span.start.val).take (span.end.val - span.start.val))).getD []))
   | .Err .PduTooLong => .error .pduTooLong
   | .Err .LengthMismatch => .error .lengthMismatch
   | .Err .ByteCountOutOfRange => .error .byteCountOutOfRange
@@ -108,9 +108,9 @@ theorem read_file_request_spec (sl : Slice U8) :
           congr 2
           have hspan : ((bc :: body).drop 1).take (total.val - 1) = body := by
             simp [htotal, ← hbody]
-          change ModbusFileSpec.records (((bc :: body).drop 1).take (total.val - 1)) = subs
-          rw [hspan]
-          exact ModbusFileSpec.records_parse body subs hparse
+          change (Modbus.parseReadSubs (((bc :: body).drop 1).take (total.val - 1))).getD [] = subs
+          rw [hspan, hparse]
+          rfl
         · exact ⟨.Err .AddressOutOfRange, by simp [haddr], by simp [view, haddr]⟩
       · have hz : rem ≠ 0#u8 := by
           intro he

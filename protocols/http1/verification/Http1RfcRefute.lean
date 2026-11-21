@@ -113,6 +113,19 @@ theorem encode_refuted
   have := congrArg List.length he
   simp [CRLF] at this
 
+/-- `chunk_size_line_last` with a writer that writes nothing and says it
+wrote nothing: the empty octets would be a last-chunk line and CRLF. -/
+theorem last_refuted
+    (claim : ∀ (out : Slice U8) (len : Usize) (out' : Slice U8),
+      (fun (out : Slice U8) (_ : U64) =>
+        (ok (some 0#usize, out) : Result (Option Usize × Slice U8))) out 0#u64 =
+          ok (some len, out') →
+      ∃ line, (out'.val.take len.val).map (fun b : U8 => UInt8.ofNat b.val) = line ++ CRLF ∧
+        LastChunkLine (lit []) line []) : False := by
+  obtain ⟨line, he, -⟩ := claim room 0#usize room rfl
+  have := congrArg List.length he
+  simp [CRLF] at this
+
 /-- `chunk_size_line_bytes_round_trip` with `next` never giving anything: what
 `chunk_size_line` wrote would give no line. -/
 theorem round_trip_refuted
@@ -189,5 +202,48 @@ theorem protocol_matches_refuted
   simp only [ok.injEq] at hm
   subst hm
   exact absurd (hv.mpr h2_matches) (by decide)
+
+/-- `request_line_recv` with the verdict flipped: `GET / HTTP/1.1`, which a
+strict recipient reads, would not be valid. -/
+theorem request_line_recv_refuted
+    (claim : ∀ (line : Slice U8) (no_cr : Bool) (ch : Choices), ch.bareCR = .reject →
+      ch.lenientStartLine = false →
+      ∃ r, (do let r ← http1.start.request_line line no_cr; ok { r with valid := !r.valid }) = ok r ∧
+        (r.valid = true ↔ ∃ rl : RequestLine,
+          RecvRequestLine ch (line.val.map (fun b : U8 => UInt8.ofNat b.val)) rl)) : False := by
+  obtain ⟨r0, h0, hv0⟩ := request_line_recv getLine false strictChoices (by decide) (by decide)
+  obtain ⟨r, hr, hv⟩ := claim getLine false strictChoices (by decide) (by decide)
+  rw [h0] at hr
+  simp only [bind_ok, ok.injEq] at hr
+  subst hr
+  obtain ⟨rl, h1, h2⟩ := getLine_valid
+  have hrecv : ∃ rl : RequestLine,
+      RecvRequestLine strictChoices (getLine.val.map (fun b : U8 => UInt8.ofNat b.val)) rl :=
+    ⟨rl, (Ref.recvRequestLine_iff _ (by decide) (by decide) _ _).mpr
+      ((Ref.parseRequestLine_iff _ _).mpr ⟨h1, h2⟩)⟩
+  have h3 : r0.valid = true := hv0.mpr hrecv
+  have h4 := hv.mpr hrecv
+  simp [h3] at h4
+
+/-- `status_line_recv` with a reader that never reads a status-line:
+`HTTP/1.1 200 OK`, which a strict recipient reads, would give nothing. -/
+theorem status_line_recv_refuted
+    (claim : ∀ (line : Slice U8) (clean : Bool),
+      clean = (line.val.map (fun b : U8 => UInt8.ofNat b.val)).all
+        (fun x => isWsp x || isVchar x || isObsText x) →
+      ∀ (ch : Choices), ch.bareCR = .reject → ch.lenientStartLine = false →
+      ∃ r, (fun (_ : Slice U8) (_ : Bool) =>
+          (ok none : Result (Option http1.start.StatusLine))) line clean = ok r ∧
+        (∀ s : http1.start.StatusLine, r = some s →
+          RecvStatusLine ch (line.val.map (fun b : U8 => UInt8.ofNat b.val))
+            ⟨⟨s.version.major.val, s.version.minor.val⟩, s.code.val,
+              (line.val.drop s.reason.val).map (fun b : U8 => UInt8.ofNat b.val)⟩) ∧
+        (r = none → ¬ ∃ sl : StatusLine,
+          RecvStatusLine ch (line.val.map (fun b : U8 => UInt8.ofNat b.val)) sl)) : False := by
+  obtain ⟨r, hr, -, hn⟩ := claim okLine true okLine_clean strictChoices (by decide) (by decide)
+  simp only [ok.injEq] at hr
+  obtain ⟨sl, h1, h2⟩ := okLine_valid
+  exact hn hr.symm ⟨sl, (Ref.recvStatusLine_iff _ (by decide) (by decide) _ _).mpr
+    ((Ref.parseStatusLine_iff _ _).mpr ⟨h1, h2⟩)⟩
 
 end Http1Rfc.Witness

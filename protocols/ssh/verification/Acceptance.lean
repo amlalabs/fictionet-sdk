@@ -1,0 +1,92 @@
+import RfcAcceptance
+import SshRfc
+import SshRfcCheck
+
+/-! # RFC acceptance: the SSH codec
+
+The top theorems of `protocols/ssh` (`SshRfc`), each checked against the
+SSH spec (`rfc/ssh`, `SshProtoSpec`), with the inputs that meet its
+hypotheses and the broken function it rules out (`SshRfcCheck`). -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_proto_ssh
+
+#rfc_acceptance SshRfc.seal_rfc
+  (witness := SshRfcCheck.seal_witness)
+  (mutant packet.seal := @SshRfcCheck.sealNever)
+  (refutes := SshRfcCheck.seal_refuted)
+
+#rfc_acceptance SshRfc.open_rfc
+  (witness := SshRfcCheck.open_witness)
+  (mutant packet.open := @SshRfcCheck.openNever)
+  (refutes := SshRfcCheck.open_refuted)
+
+#rfc_acceptance SshRfc.recv_client_ident_rfc
+  (witness := SshRfcCheck.client_ident_witness)
+  (mutant ident.recv_client_ident := SshRfcCheck.clientNever)
+  (refutes := SshRfcCheck.client_ident_refuted)
+
+#rfc_acceptance SshRfc.recv_server_ident_rfc
+  (witness := SshRfcCheck.server_ident_witness)
+  (mutant ident.recv_server_ident := SshRfcCheck.serverNever)
+  (refutes := SshRfcCheck.server_ident_refuted)
+
+#rfc_acceptance SshRfc.ident_line_rfc
+  (witness := SshRfcCheck.ident_line_witness)
+  (mutant ident.ident_line := SshRfcCheck.lineNever)
+  (refutes := SshRfcCheck.ident_line_refuted)
+
+#rfc_coverage (spec := SshProtoSpec)
+  Ssh.SendPacket => SshRfc.seal_rfc
+  Ssh.RecvPacketForm => SshRfc.open_rfc
+  Ssh.recvClientIdent => SshRfc.recv_client_ident_rfc
+  Ssh.recvServerIdent => SshRfc.recv_server_ident_rfc
+  Ssh.identLine => SshRfc.ident_line_rfc
+  Ssh.Ident.SendValid => SshRfc.ident_line_rfc
+  Ssh.decodeMsg => not covered
+  Ssh.encodeMsg => not covered
+  Ssh.RecvAllowed => not covered
+  Ssh.Msg.SendValid => not covered
+  Ssh.decodeHostKey => not covered
+  Ssh.decodeSignature => not covered
+  Ssh.encSignature => not covered
+  Ssh.decodeModes => not covered
+  Ssh.encModes => not covered
+  Ssh.AuthSigSendOk => not covered
+  Ssh.AuthSigVerifies => not covered
+  Ssh.ClientAcceptsEcdhReply => not covered
+  Ssh.ClientAcceptsGexReply => not covered
+  Ssh.ClientAcceptsReply => not covered
+  Ssh.ClientDhOk => not covered
+  Ssh.ClientEcdhOk => not covered
+  Ssh.ClientGexOk => not covered
+  Ssh.ClientGreetingSendValid => not covered
+  Ssh.FitsU32 => not covered
+  Ssh.GreetingSendValid => not covered
+  Ssh.MaySend => not covered
+  Ssh.MaySendIn => not covered
+  Ssh.ModesSendValid => not covered
+  Ssh.MpintRep => not covered
+  Ssh.NatPrime => not covered
+  Ssh.PeerIdentOk => not covered
+  Ssh.PublicKeyBlobOk => not covered
+  Ssh.RecvLimits => not covered
+  Ssh.RsaVerifies => not covered
+  Ssh.SafePrime => not covered
+  Ssh.ServerDhOk => not covered
+  Ssh.ServerEcdhReplyOk => not covered
+  Ssh.ServerGexGroupOk => not covered
+  Ssh.ServerGexReplyOk => not covered
+  Ssh.ServerGreetingSendValid => not covered
+  Ssh.ServerKexdhReplyOk => not covered
+  Ssh.SignatureSendOk => not covered
+  Ssh.SignatureSendValid => not covered
+  Ssh.SignatureVerifies => not covered
+  Ssh.ecdhPrivateOk => not covered
+  Ssh.signatureFormatMatches => not covered
+  Ssh.AuthMethod.SendValid => not covered
+  Ssh.ChanReq.SendValid => not covered
+  Ssh.ChanType.SendValid => not covered
+  Ssh.GlobalReq.SendValid => not covered
+  Ssh.KexInit.SendValid => not covered
+  Ssh.Prims.zlibOk => not covered

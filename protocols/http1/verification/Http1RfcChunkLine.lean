@@ -346,6 +346,30 @@ theorem chunk_size_line_encode (out : Slice U8) (size : U64) (len : Usize) (out'
       · have := List.all_eq_true.mp hall _ hm; exact absurd this (by decide)
   · simp at hlen
 
+/-- RFC 9112 7.1: `chunk_size_line` of size zero, as the encoder ends a
+chunked body, writes a `last-chunk` line, `1*("0")` with no extension, then
+CRLF. -/
+theorem chunk_size_line_last (out : Slice U8) (len : Usize) (out' : Slice U8)
+    (h : http1.encoder.chunk_size_line out 0#u64 = ok (some len, out')) :
+    ∃ line, (out'.val.take len.val).map (fun b : U8 => UInt8.ofNat b.val) = line ++ CRLF ∧
+      LastChunkLine (lit []) line [] := by
+  obtain ⟨w, r, hr, hw, hov, hlen⟩ := Http1Bridge.Encoder.chunk_size_line_spec out 0#u64
+  rw [h] at hr
+  simp only [ok.injEq] at hr
+  subst hr
+  simp only at hov hlen
+  split at hlen
+  · rename_i hfit
+    simp only [Option.map_some, Option.some.injEq] at hlen
+    have htake : out'.val.take len.val = w := by
+      rw [hov, hlen]
+      unfold Http1Bridge.overwrite
+      simp only [Nat.zero_add, hfit, ↓reduceIte, List.take_zero, List.nil_append]
+      simp
+    refine ⟨Http1Spec.Ref.renderChunkSize 0, ?_, Http1Spec.Ref.renderChunkSize_last⟩
+    rw [htake]; exact hw
+  · simp at hlen
+
 /-! ## Round trip -/
 
 /-- RFC 9112 7.1: what `chunk_size_line` writes, a fresh translated reader
@@ -408,6 +432,7 @@ theorem chunk_size_line_round_trip (out : Slice U8) (size : U64) (len : Usize) (
 #print axioms chunk_line_refuse
 #print axioms chunk_line_complete
 #print axioms chunk_size_line_encode
+#print axioms chunk_size_line_last
 #print axioms chunk_size_line_round_trip
 
 end Http1Rfc

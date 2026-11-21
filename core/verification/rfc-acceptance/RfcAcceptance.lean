@@ -43,6 +43,17 @@ spec such theorems cover. Each package keeps them in its `Acceptance.lean`;
    Modules of the generated translation are not scanned: Aeneas writes
    `set_option maxHeartbeats 1000000` into its own output.
 
+Then **the pin** (`(pin := n)`, after the four arguments above): `n` must be
+the hash of the statement and of the meaning of everything it depends on
+outside the generated translation, Aeneas's library and Lean's core (the
+RFC specs, core's forms): a definition by its type and value, an inductive
+type by its type and its constructors' types, a theorem by its statement
+alone, since a proof changes no meaning. An RFC spec, a core form or the
+statement changing under an accepted theorem fails it until the pin is set
+again, in a commit that says why. The refusal and the report print the
+current hash. The translation is left out: `cargo xtask aeneas --check`
+ties it to the Rust.
+
 `#rfc_coverage (spec := M₁, M₂) rule => t ... rule => not covered` checks
 that each listed rule is a constant of an RFC spec, that each covering
 theorem passed `#rfc_acceptance` above it, and that the theorem's statement
@@ -467,13 +478,55 @@ def statementOf (thm : Name) : CoreM Expr := do
   | some _ => throwError "#rfc_acceptance: {thm} is not a theorem"
   | none => throwError "#rfc_acceptance: unknown constant {thm}"
 
+/-- What a constant means, for the pin: a definition's type and value, an
+inductive type's type and its constructors' types, a theorem's statement
+(not its proof), any other constant's type. -/
+def meaning (env : Environment) (c : Name) : List Expr :=
+  match env.find? c with
+  | some (.defnInfo d) => [d.type, d.value]
+  | some (.thmInfo t) => [t.type]
+  | some (.opaqueInfo o) => [o.type, o.value]
+  | some (.inductInfo i) => i.type :: i.ctors.filterMap fun k => (env.find? k).map (·.type)
+  | some info => [info.type]
+  | none => []
+
+/-- Every constant the statement reaches through meanings, stopping at the
+generated translation (`cargo xtask aeneas --check` ties it to the Rust),
+Aeneas's library and Lean's core (the toolchain pins them). -/
+partial def pinClosure (ctx : Context) (todo : List Name) (seen : NameSet) : CoreM NameSet := do
+  match todo with
+  | [] => return seen
+  | c :: rest =>
+    if seen.contains c then return ← pinClosure ctx rest seen
+    match ← constSource ctx c with
+    | .leanCore | .library | .translation .. => pinClosure ctx rest seen
+    | _ =>
+      let env ← getEnv
+      let mut used := (meaning env c).foldl (fun acc e => acc ++ e.getUsedConstants.toList) []
+      match env.find? c with
+      | some (.inductInfo i) => used := used ++ i.ctors
+      | some (.ctorInfo k) => used := used ++ [k.induct]
+      | _ => pure ()
+      pinClosure ctx (used ++ rest) (seen.insert c)
+
+/-- The pin of a statement: a hash of the statement and of the meaning of
+everything it depends on outside the translation and the libraries (the RFC
+specs, core's forms), by name. -/
+def pinOf (ctx : Context) (type : Expr) : CoreM UInt64 := do
+  let names := (← pinClosure ctx type.getUsedConstants.toList {}).toList.toArray.qsort Name.lt
+  let env ← getEnv
+  return names.foldl (fun h c =>
+    (meaning env c).foldl (fun h e => mixHash h e.hash) (mixHash h (hash c.toString)))
+    (mixHash 7 type.hash)
+
 syntax (name := rfcAcceptance) "#rfc_acceptance " ident
   ppIndent(ppLine "(" &"witness" " := " term ")")
   ppIndent(ppLine "(" &"mutant " ident " := " term ")")
-  ppIndent(ppLine "(" &"refutes" " := " term ")") : command
+  ppIndent(ppLine "(" &"refutes" " := " term ")")
+  ppIndent(ppLine "(" &"pin" " := " num ")") : command
 
 @[command_elab rfcAcceptance] def elabRfcAcceptance : CommandElab := fun stx => do
-  let `(#rfc_acceptance $thmId (witness := $witness) (mutant $fId := $mutant) (refutes := $refutes)) := stx
+  let `(#rfc_acceptance $thmId (witness := $witness) (mutant $fId := $mutant) (refutes := $refutes) (pin := $pinned)) := stx
     | throwUnsupportedSyntax
   let ctx ← context
   let thm ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo thmId
@@ -539,6 +592,12 @@ syntax (name := rfcAcceptance) "#rfc_acceptance " ident
   dishonest := dishonest ++ (← liftCoreM <| scanSources ctx #[thm, witnessName, refutedName])
   unless dishonest.isEmpty do
     fail "5 (proved honestly)" ("\n".intercalate dishonest.toList)
+  -- The pin: the statement and what it depends on mean what they meant when
+  -- the test was set.
+  let pin ← liftCoreM <| pinOf ctx type
+  unless pin.toNat == pinned.getNat do
+    fail "pin (the statement and the RFC spec it names are unchanged)"
+      s!"the statement, an RFC spec or a core form it depends on changed: pin {pin}, pinned {pinned.getNat}. If the change is meant, set (pin := {pin}) in a commit that says why."
   acceptedRef.modify (·.insert thm)
   let names (xs : Array Name) : String :=
     if xs.isEmpty then "none" else ", ".intercalate (xs.toList.map toString)
@@ -546,7 +605,8 @@ syntax (name := rfcAcceptance) "#rfc_acceptance " ident
     translated functions: {names functions}\n\
     RFC spec constants: {names w.rfc}\n\
     core/verification definitions unfolded: {names w.unfolded}\n\
-    mutant: {f}"
+    mutant: {f}\n\
+    pin: {pin}"
 
 /-- The constants a statement reaches through RFC spec definitions. -/
 partial def rfcReach (ctx : Context) (e : Expr) : StateT NameSet CoreM Unit := do
