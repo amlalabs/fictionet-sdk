@@ -1689,7 +1689,12 @@ fn engine_and_items_are_small() {
 /// Two engines closed with A closing first, so A is in TIME-WAIT, and the
 /// clock then.
 fn a_in_time_wait() -> (Run<160>, u64) {
-    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+    in_time_wait(plain())
+}
+
+/// `a_in_time_wait` with both sides on `config`.
+fn in_time_wait(config: Config) -> (Run<160>, u64) {
+    let mut run = Run::<160>::new(config, config, CLEAN, 7);
     run.open();
     assert!(run.until(10, 10, established));
     let now = run.now;
@@ -1761,6 +1766,29 @@ fn time_wait_old_syn_reopens_nothing() {
     step_below(&mut run.a.tcp, now + 5, vec![arrival(syn, false)]);
     assert_eq!(run.a.tcp.state(), State::TimeWait);
     assert!(run.a.tcp.previous_time_wait.is_none());
+}
+
+/// RFC 9293 section 3.10.7.4: "When the improved algorithm is implemented,
+/// the logic above is not applicable for incoming SYN segments with
+/// Timestamp Options, received on a connection in the TIME-WAIT state";
+/// RFC 6191 sections 2 and 3: a SYN whose timestamp is older than the last
+/// one seen is "ignored" ("silently drop the incoming SYN segment, thus
+/// leaving the previous incarnation of the connection in the TIME-WAIT
+/// state"), so PAWS sends no ACK for it (`TcpProtoSpec.ActionOk`,
+/// `TcpProtoSpec.TimeWaitReuseOk`).
+#[test]
+fn a_paws_rejected_syn_in_time_wait_is_dropped_silently() {
+    let (mut run, now) = in_time_wait(Config::default());
+    let a = &mut run.a.tcp;
+    let recent = a.tcb.ts_recent.expect("TS.Recent").0;
+    let mut syn = time_wait_syn(&run.a, 1000);
+    syn.options.timestamps = Some(Timestamps {
+        value: recent.wrapping_sub(1),
+        echo: 0,
+    });
+    step_below(&mut run.a.tcp, now + 5, vec![arrival(syn, false)]);
+    assert_eq!(run.a.tcp.state(), State::TimeWait);
+    assert!(run.a.outputs().is_empty());
 }
 
 /// A retransmission waits in the IP queue, read in place, while the ACK for
@@ -2567,6 +2595,106 @@ fn a_close_in_listen_or_syn_sent_is_not_an_error() {
         assert!(!a.told(|n| matches!(n, ToUser::Refused(_))));
         assert!(a.told(|n| matches!(n, ToUser::Report(Report::ClosedNormally))));
     }
+}
+
+/// RFC 9293 section 3.10.4, SYN-SENT: "Delete the TCB and return 'error:
+/// closing' responses to any queued SENDs" (`TcpProtoSpec.CloseCallOk`).
+/// A CLOSE in LISTEN, where no SEND is queued, answers nothing so.
+#[test]
+fn a_close_in_syn_sent_answers_queued_sends() {
+    for active in [false, true] {
+        let mut a = Side::<160>::new(engine(plain(), 1_000_000));
+        let open = if active {
+            a.active_open()
+        } else {
+            a.passive_open()
+        };
+        a.command(0, open);
+        let _ = a.outputs();
+        a.command(
+            1,
+            UserCall::Send {
+                data: Octets::new(Buf(Rc::from(vec![1u8; 10]))),
+                urgent: false,
+                push: true,
+            },
+        );
+        a.notices.clear();
+        a.command(2, UserCall::Close);
+        assert_eq!(a.tcp.state(), State::Closed);
+        assert!(a.outputs().is_empty());
+        assert_eq!(
+            a.told(|n| matches!(n, ToUser::Report(Report::Closing))),
+            active
+        );
+    }
+}
+
+/// RFC 9293 sections 3.10.1 and 3.10.2, LISTEN STATE: "If the remote
+/// socket was not specified, then return 'error: remote socket
+/// unspecified'", for a passive OPEN and a SEND; in SYN-SENT to TIME-WAIT
+/// an OPEN gets "error: connection already exists" (`TcpProtoSpec.RefusedOk`).
+#[test]
+fn refusals_in_listen_and_after() {
+    let mut a = Side::<160>::new(engine(plain(), 1_000_000));
+    let open = a.passive_open();
+    a.command(0, open);
+    a.notices.clear();
+    let again = a.passive_open();
+    a.command(1, again);
+    assert!(a.told(|n| matches!(n, ToUser::Refused(CallError::RemoteSocketUnspecified))));
+    assert_eq!(a.tcp.state(), State::Listen);
+    a.notices.clear();
+    a.command(
+        2,
+        UserCall::Send {
+            data: Octets::new(Buf(Rc::from(vec![1u8; 10]))),
+            urgent: false,
+            push: true,
+        },
+    );
+    assert!(a.told(|n| matches!(n, ToUser::Refused(CallError::RemoteSocketUnspecified))));
+    assert_eq!(a.tcp.state(), State::Listen);
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+    run.open();
+    assert!(run.until(10, 10, established));
+    for active in [false, true] {
+        run.a.notices.clear();
+        let open = if active {
+            run.a.active_open()
+        } else {
+            run.a.passive_open()
+        };
+        let now = run.now;
+        run.a.command(now, open);
+        assert!(
+            run.a
+                .told(|n| matches!(n, ToUser::Refused(CallError::ConnectionAlreadyExists)))
+        );
+        assert_eq!(run.a.tcp.state(), State::Established);
+    }
+}
+
+/// RFC 9293 section 3.9.1.1: "A TCP implementation MUST reject as an error
+/// a local OPEN call for an invalid remote IP address (e.g., a broadcast or
+/// multicast address) (MUST-46)": the OPEN is refused, nothing is sent, the
+/// connection stays CLOSED and its buffers come back
+/// (`TcpProtoSpec.RefusedOk`, `TcpProtoSpec.OpenOk`).
+#[test]
+fn an_open_for_a_broadcast_remote_is_refused() {
+    let mut a = Side::<160>::new(engine(plain(), 1_000_000));
+    let open = UserCall::OpenActive {
+        local_address: Some(LOCAL),
+        remote_broadcast: true,
+        route: None,
+        receive: vec![0; a.receive],
+        send: vec![0; a.send],
+    };
+    a.command(0, open);
+    assert!(a.told(|n| matches!(n, ToUser::Refused(CallError::InvalidRemote))));
+    assert!(a.told(|n| matches!(n, ToUser::Released { .. })));
+    assert_eq!(a.tcp.state(), State::Closed);
+    assert!(a.outputs().is_empty());
 }
 
 /// RFC 9293 section 3.10.2 (`TcpProtoSpec.RefusedOk`): a SEND of no octets
