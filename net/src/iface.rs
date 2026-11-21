@@ -778,15 +778,24 @@ fn udp_input(
         if let Socket::Udp(socket) = item
             && socket.accepts(destination, port)
         {
-            let datagram = fictionet_engine_udp::Datagram {
-                source: d.source,
-                destination: d.destination,
-                specific_destination: d.spec_dest.unwrap_or(d.destination),
-                bytes: payload,
-                options: Buf::empty(),
-                tos: d.header.bytes().get(1).copied().unwrap_or(0),
-                reply_allowed: d.reportable,
-                directed_broadcast: false,
+            let datagram = fictionet_engine_udp::Received {
+                datagram: fictionet_engine_udp::IpDatagram {
+                    source: d.source,
+                    destination: d.destination,
+                    specific_destination: Some(d.spec_dest.unwrap_or(d.destination)),
+                    bytes: payload,
+                    options: Buf::empty(),
+                    tos: d.header.bytes().get(1).copied().unwrap_or(0),
+                    reply_allowed: d.reportable,
+                    directed_broadcast: false,
+                },
+                facts: fictionet_engine_udp::AddressFacts {
+                    interface_addresses: (),
+                    link: fictionet_engine_udp::LinkCast::Unicast,
+                    source_directed_broadcast: false,
+                    from_outside: true,
+                    source_anycast: false,
+                },
             };
             return socket.input(now, datagram);
         }

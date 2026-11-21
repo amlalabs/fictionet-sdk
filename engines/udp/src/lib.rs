@@ -43,8 +43,8 @@ pub use fictionet_core::net::Address;
 use fictionet_core::pool::{Id, Packet, Packets, Pool};
 use fictionet_core::{ChaCha20, Stream, Up};
 pub use fictionet_interface_datagrams::{
-    IpSend, PortUnreachable, Query, Received, Reply, SendRefusal as IpRefusal, SendResult,
-    TransportError, Upward,
+    AddressFacts, Datagram as IpDatagram, IpSend, LinkCast, PortUnreachable, Query, Received,
+    Reply, SendRefusal as IpRefusal, SendResult, TransportError, Upward,
 };
 pub use fictionet_interface_datagrams_with_ports::{
     BindOutcome, BindRefusal, BindRequest, Delivered, FromUdp, Held, IpAddrs, ReceivePort,
