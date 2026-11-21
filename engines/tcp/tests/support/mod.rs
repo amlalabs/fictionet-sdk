@@ -12,21 +12,35 @@ use std::vec;
 use std::vec::Vec;
 
 use fictionet_core::byte_stream::octets::Octets;
+use fictionet_core::Address;
 use fictionet_core::{Down, Piece, SM, Source, Time, Up};
 use fictionet_engine_tcp::{
-    Arrival, Config, FromIp, Memory, Options, Parts, Payload, RecvMore, Report, Segment, SendMore,
-    State, TcpConnection, ToIp, ToUser, UserCall, flags,
+    Arrival, CallError, Changes, Command, Config, Endpoint, Event, Incoming, IpRequest, IpUp,
+    Memory, Mptcp, Notice, OpenOptions, Options, PROTOCOL, Parts, Payload, Report, Segment,
+    SendParams, Socket, State, TcpConnection, Upward, flags,
 };
+use fictionet_interface_datagrams as datagrams;
+use fictionet_interface_streams as streams;
 
-/// A segment as IP hands it up, to this host's address, with no IP options.
-pub fn received(arrival: Arrival<Buf>) -> FromIp<Buf> {
-    FromIp::Segment {
-        arrival,
-        more: RecvMore {
-            local_address: fictionet_core::Address::V4(0x0a00_0001),
-            ip_options: Payload::empty(),
+/// This host's address.
+pub const LOCAL: Address = Address::V4(0x0a00_0001);
+/// The peer's address.
+pub const PEER: Address = Address::V4(0x0a00_0002);
+/// This host's port.
+pub const LOCAL_PORT: u16 = 4000;
+/// The peer's port.
+pub const PEER_PORT: u16 = 80;
+
+/// A segment as IP hands it up, from the peer to this host's address.
+pub fn received(arrival: Arrival<Mem>) -> IpUp<Mem> {
+    IpUp::<Mem>::Upward(Upward::Transport {
+        protocol: PROTOCOL,
+        d: Incoming::<Mem> {
+            source: PEER,
+            destination: LOCAL,
+            arrival,
         },
-    }
+    })
 }
 
 /// Octets the engine and the test share.
@@ -72,7 +86,73 @@ impl fictionet_core::pool::Packets for Heap {
 pub type Bytes = Vec<u8>;
 
 /// What the application is told.
-pub type Told = ToUser<Bytes>;
+pub type Told = Event<Mem>;
+
+/// The report a notice gives, if it is one.
+pub fn report_of(n: &Told) -> Option<&Report> {
+    match n {
+        streams::Event::Stream {
+            notice: Notice::Report(r),
+            ..
+        } => Some(r),
+        _ => None,
+    }
+}
+
+/// The error a notice refuses a call with, if it is one.
+pub fn refusal_of(n: &Told) -> Option<&CallError> {
+    match n {
+        streams::Event::Stream {
+            notice: Notice::Refused(e),
+            ..
+        } => Some(e),
+        _ => None,
+    }
+}
+
+/// A call on the connection's stream.
+pub fn call(call: streams::Call<Buf, SendParams>) -> Command<Mem> {
+    Command::<Mem>::Stream { slot: (), call }
+}
+
+/// SEND of `data` with the URGENT and PUSH flags.
+pub fn send(data: Octets<Buf>, urgent: bool, push: bool) -> Command<Mem> {
+    call(streams::Call::Send {
+        data,
+        params: SendParams::flags(urgent, push),
+    })
+}
+
+/// A SEND of no octets that changes the settings `changes`.
+pub fn set(changes: Changes) -> Command<Mem> {
+    call(streams::Call::Send {
+        data: octets(&[]),
+        params: SendParams {
+            changes,
+            ..SendParams::flags(false, false)
+        },
+    })
+}
+
+/// RECEIVE: the application took `count` octets.
+pub fn receive(count: u64) -> Command<Mem> {
+    call(streams::Call::Receive { count })
+}
+
+/// CLOSE.
+pub fn close() -> Command<Mem> {
+    call(streams::Call::Close)
+}
+
+/// ABORT.
+pub fn abort() -> Command<Mem> {
+    call(streams::Call::Abort)
+}
+
+/// STATUS.
+pub fn status() -> Command<Mem> {
+    Command::<Mem>::Status { slot: () }
+}
 
 /// The tests' memory: vectors.
 pub struct Mem;
@@ -83,8 +163,8 @@ impl Memory for Mem {
     type Buffer = Bytes;
     type Bitmap = Vec<u64>;
     type Sent = Vec<fictionet_engine_tcp::send::Sent>;
-    type Ip = Vec<Option<ToIp<Buf>>>;
-    type User = Vec<Option<Told>>;
+    type Ip = Vec<Option<IpRequest<Self>>>;
+    type User = Vec<Option<Event<Self>>>;
     type Deferred = Vec<Option<fictionet_engine_tcp::rules::Raw<Buf>>>;
 }
 
@@ -176,12 +256,15 @@ pub fn text(payload: &Payload<Buf>) -> Vec<u8> {
 /// A peer segment with no options.
 pub fn segment(seq: u32, ack: u32, bits: u8, window: u16, payload: &[u8]) -> Segment<Buf> {
     Segment {
+        source_port: PEER_PORT,
+        destination_port: LOCAL_PORT,
         seq,
         ack,
         flags: bits,
         window,
         urgent: 0,
         options: Options::absent(),
+        mptcp: Mptcp::empty(),
         payload: if payload.is_empty() {
             Payload::empty()
         } else {
@@ -196,8 +279,8 @@ pub fn has(s: &Segment<Buf>, bits: u8) -> bool {
 }
 
 /// An arrival from a valid unicast source.
-pub fn arrival(segment: Segment<Buf>, more: bool) -> Arrival<Buf> {
-    Arrival {
+pub fn arrival(segment: Segment<Buf>, more: bool) -> Arrival<Mem> {
+    Arrival::<Mem> {
         segment,
         broadcast_destination: false,
         source_valid: true,
@@ -229,7 +312,7 @@ pub struct Host {
     /// How much of `delivered` was read when the end of the stream was
     /// told.
     pub end_after: Option<usize>,
-    pub other: Vec<ToIp<Buf>>,
+    pub other: Vec<IpRequest<Mem>>,
     /// Whether the application reads the ready text as it comes. An
     /// application that does not leaves it in the receive buffer, which
     /// closes the window as it fills (RFC 9293 section 3.8.6.2.2).
@@ -264,41 +347,66 @@ impl Host {
         self.tcp.set_iss_offset(self.iss.wrapping_sub(clock));
     }
 
-    /// An active OPEN with fresh buffers of the host's sizes.
-    pub fn active_open(&self) -> UserCall<Buf, Bytes> {
-        UserCall::OpenActive {
-            local_address: Some(fictionet_core::Address::V4(0x0a00_0001)),
-            remote_broadcast: false,
-            route: None,
+    /// An active OPEN to the peer's socket with fresh buffers of the
+    /// host's sizes.
+    pub fn active_open(&self) -> Command<Mem> {
+        self.active_open_with(OpenOptions::kept())
+    }
+
+    /// An active OPEN to the peer's socket with OPEN's other parameters
+    /// `options`.
+    pub fn active_open_with(&self, options: OpenOptions) -> Command<Mem> {
+        Command::<Mem>::Open {
+            endpoint: Endpoint {
+                address: Some(LOCAL),
+                port: LOCAL_PORT,
+                remote: Some(Socket {
+                    address: PEER,
+                    port: PEER_PORT,
+                }),
+                route: None,
+                options,
+            },
             receive: vec![0; self.receive],
             send: vec![0; self.send],
         }
     }
 
     /// A passive OPEN with fresh buffers of the host's sizes.
-    pub fn passive_open(&self) -> UserCall<Buf, Bytes> {
-        UserCall::OpenPassive {
-            local_address: None,
+    pub fn passive_open(&self) -> Command<Mem> {
+        self.passive_open_with(OpenOptions::kept())
+    }
+
+    /// A passive OPEN with OPEN's other parameters `options`.
+    pub fn passive_open_with(&self, options: OpenOptions) -> Command<Mem> {
+        Command::<Mem>::Listen {
+            endpoint: Endpoint {
+                address: None,
+                port: LOCAL_PORT,
+                remote: None,
+                route: None,
+                options,
+            },
             receive: vec![0; self.receive],
             send: vec![0; self.send],
         }
     }
 
     /// Gives one command at the clock. Answers whether the engine took it.
-    pub fn command(&mut self, command: UserCall<Buf, Bytes>) -> bool {
+    pub fn command(&mut self, command: Command<Mem>) -> bool {
         let mut feed = Feed(VecDeque::from([Down(command)]));
         self.key_iss();
-        SM::<Down<UserCall<Buf, Bytes>>>::step(&mut *self.tcp, Time(self.now), &mut feed);
+        SM::<Down<Command<Mem>>>::step(&mut *self.tcp, Time(self.now), &mut feed);
         self.drain_notices();
         feed.0.is_empty()
     }
 
     /// Gives one input from IP at the clock. Answers whether the engine
     /// took it.
-    pub fn below(&mut self, below: FromIp<Buf>) -> bool {
+    pub fn below(&mut self, below: IpUp<Mem>) -> bool {
         let mut feed = Feed(VecDeque::from([Up(below)]));
         self.key_iss();
-        SM::<Up<FromIp<Buf>>>::step(&mut *self.tcp, Time(self.now), &mut feed);
+        SM::<Up<IpUp<Mem>>>::step(&mut *self.tcp, Time(self.now), &mut feed);
         self.drain_notices();
         feed.0.is_empty()
     }
@@ -319,9 +427,9 @@ impl Host {
     /// timers fire.
     pub fn advance(&mut self, ms: u64) {
         self.now += ms;
-        let mut feed: Feed<Up<FromIp<Buf>>> = Feed(VecDeque::new());
+        let mut feed: Feed<Up<IpUp<Mem>>> = Feed(VecDeque::new());
         self.key_iss();
-        SM::<Up<FromIp<Buf>>>::step(&mut *self.tcp, Time(self.now), &mut feed);
+        SM::<Up<IpUp<Mem>>>::step(&mut *self.tcp, Time(self.now), &mut feed);
         self.drain_notices();
     }
 
@@ -331,7 +439,7 @@ impl Host {
     fn drain_notices(&mut self) {
         loop {
             while let Some(Up(notice)) = Source::<Up<Told>>::next(&mut *self.tcp) {
-                if let ToUser::Report(Report::ConnectionClosing) = &notice {
+                if let Some(Report::ConnectionClosing) = report_of(&notice) {
                     self.end_after = Some(self.delivered.len());
                 }
                 self.notices.push(notice);
@@ -339,16 +447,16 @@ impl Host {
             let ready = self.tcp.ready();
             if (ready == 0)
                 || !self.reading
-                || !fictionet_core::Room::<Down<UserCall<Buf, Bytes>>>::room(&*self.tcp)
+                || !fictionet_core::Room::<Down<Command<Mem>>>::room(&*self.tcp)
             {
                 return;
             }
             let (first, second) = self.tcp.readable();
             self.delivered.extend_from_slice(first);
             self.delivered.extend_from_slice(second);
-            let mut feed = Feed(VecDeque::from([Down(UserCall::Receive(ready))]));
+            let mut feed = Feed(VecDeque::from([Down(receive(ready))]));
             self.key_iss();
-            SM::<Down<UserCall<Buf, Bytes>>>::step(&mut *self.tcp, Time(self.now), &mut feed);
+            SM::<Down<Command<Mem>>>::step(&mut *self.tcp, Time(self.now), &mut feed);
             assert!(feed.0.is_empty(), "the engine took the command");
         }
     }
@@ -362,18 +470,16 @@ impl Host {
     /// Takes outgoing packets including the IP settings requested by TCP.
     pub fn outgoing(&mut self) -> Vec<Outgoing> {
         let mut out = Vec::new();
-        while let Some(Down(output)) = Source::<Down<ToIp<Buf>>>::next(&mut *self.tcp) {
+        while let Some(Down(output)) = Source::<Down<IpRequest<Mem>>>::next(&mut *self.tcp) {
             match output {
-                ToIp::Segment {
-                    segment,
-                    ect,
-                    dont_fragment,
-                    more,
-                } => out.push(Outgoing {
-                    segment,
-                    ect,
-                    dont_fragment,
-                    more,
+                datagrams::Request::Send(send) => out.push(Outgoing {
+                    ect: send.tos & 3 == 2,
+                    diffserv: send.tos >> 2,
+                    ttl: send.hop_limit,
+                    dont_fragment: send.dont_fragment,
+                    source: send.source,
+                    destination: send.destination,
+                    segment: send.payload,
                 }),
                 other => self.other.push(other),
             }
@@ -399,12 +505,17 @@ impl Host {
     }
 }
 
-/// One segment for IP with what TCP asks of IP for it (`ToIp::Segment`).
+/// One segment for IP with what TCP asks of IP for it (`Request::Send`):
+/// the ECT codepoint and the DSCP of its TOS, its TTL, Don't Fragment and
+/// its addresses.
 pub struct Outgoing {
     pub segment: Segment<Buf>,
     pub ect: bool,
+    pub diffserv: u8,
+    pub ttl: Option<u8>,
     pub dont_fragment: bool,
-    pub more: SendMore,
+    pub source: Address,
+    pub destination: Address,
 }
 
 /// An engine after a three-way handshake and the peer's sequence numbers:

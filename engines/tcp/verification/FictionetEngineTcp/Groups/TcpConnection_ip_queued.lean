@@ -36,7 +36,8 @@ def TcpConnection.ip_queued
   Result Std.Usize
   := do
   fictionet_core.queue.Ring.impl.len
-    memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionToIpInst
-    memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionToIpInst self.ip
+    memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
+    memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
+    self.ip
 
 end fictionet_engine_tcp

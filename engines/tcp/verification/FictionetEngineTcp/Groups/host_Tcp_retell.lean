@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.TcpConnection_state
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_upper_opened
-public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsDownToIp_holds
-public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsUpToUser_holds
+public import FictionetEngineTcp.Groups.TcpConnection_state
+public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsDownRequestIncomingAddressArrivalSegmentRouteSegment_holds
+public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsUpEventTupleSocketPairClause0_BufferStatusReportCallError_holds
 public import FictionetEngineTcp.Groups.host_rows_Fifo_push
 public import FictionetEngineTcp.Groups.host_Tcp_give_back
 @[expose] public section
@@ -61,10 +61,10 @@ def host.Tcp.retell
     let state ← TcpConnection.state MemoryInst.memoryMemoryInst row.engine
     let (owed, row1) ← host.owes MemoryInst.memoryMemoryInst row state
     let sends ←
-      TcpConnection.Insts.Fictionet_coreHoldsDownToIp.holds
+      TcpConnection.Insts.Fictionet_coreHoldsDownRequestIncomingAddressArrivalSegmentRouteSegment.holds
         MemoryInst.memoryMemoryInst row1.engine
     let b ←
-      TcpConnection.Insts.Fictionet_coreHoldsUpToUser.holds
+      TcpConnection.Insts.Fictionet_coreHoldsUpEventTupleSocketPairClause0_BufferStatusReportCallError.holds
         MemoryInst.memoryMemoryInst row1.engine
     let (t, f) ←
       if b || owed

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetEngineTcp.Groups.host_rows_Socket
+public import FictionetEngineTcp.Groups.types_Socket
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_rows_Line
@@ -42,7 +42,7 @@ def host.Tcp.find
   Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
-  (pair : host.rows.SocketPair) :
+  (pair : types.SocketPair) :
   Result (Option Clause1_Handle)
   := do
   host.index.Index.find_pair MemoryInst.coremarkerCopyInst

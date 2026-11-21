@@ -5,15 +5,15 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.piece_Piece
 public import FictionetInterfaceStreams.Groups.Call
 public import FictionetInterfaceStreams.Groups.Command
-public import FictionetEngineTcp.Groups.control_sub0
-public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.control_sub0
+public import FictionetEngineTcp.Groups.control_writable
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_Mptcp_is_empty
-public import FictionetEngineTcp.Groups.host_upper_KeepAlive
+public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.host_rows_Line
-public import FictionetEngineTcp.Groups.host_upper_OpenOptions
-public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreRoomDownUserCall_room
+public import FictionetEngineTcp.Groups.types_OpenOptions
+public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreRoomDownCommandTupleEndpointClause0_BufferClause0_PacketSendParams_room
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -73,7 +73,7 @@ def host.Tcp.waits
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (slot : Clause1_Handle)
   (call : fictionet_interface_streams.Call Clause1_Clause0_Packet
-  host.upper.SendParams) :
+  types.SendParams) :
   Result Bool
   := do
   let o ←
@@ -103,7 +103,7 @@ def host.Tcp.waits
         | fictionet_interface_streams.Call.Close => ok false
         | fictionet_interface_streams.Call.Abort => ok false
       let b ←
-        TcpConnection.Insts.Fictionet_coreRoomDownUserCall.room
+        TcpConnection.Insts.Fictionet_coreRoomDownCommandTupleEndpointClause0_BufferClause0_PacketSendParams.room
           MemoryInst.memoryMemoryInst row.engine
       ok (write || (¬ b))
 
@@ -125,9 +125,8 @@ def host.Tcp.command_waits
   Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
-  (command : fictionet_interface_streams.Command Clause1_Handle
-  host.upper.Endpoint Clause1_Clause0_Buffer Clause1_Clause0_Packet
-  host.upper.SendParams) :
+  (command : fictionet_interface_streams.Command Clause1_Handle types.Endpoint
+  Clause1_Clause0_Buffer Clause1_Clause0_Packet types.SendParams) :
   Result Bool
   := do
   match command with

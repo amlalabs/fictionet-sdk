@@ -19,3 +19,4 @@ fictionet-interface-streams = { path = "../../interfaces/streams" }
 
 [dev-dependencies]
 fictionet-engine-tcp = { path = "../tcp" }
+fictionet-interface-datagrams = { path = "../../interfaces/datagrams" }

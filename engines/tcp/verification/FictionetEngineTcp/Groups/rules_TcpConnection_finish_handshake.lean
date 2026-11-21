@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
-public import FictionetEngineTcp.Groups.control_pick
 public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.control_pick
 public import FictionetEngineTcp.Groups.Hold
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

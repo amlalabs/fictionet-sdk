@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetEngineTcp.Groups.host_rows_Socket
+public import FictionetEngineTcp.Groups.types_Socket
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,7 +25,7 @@ namespace fictionet_engine_tcp
     Visibility: public -/
 structure host.Outbound where
   «local» : fictionet_core.addresses.Address
-  remote : host.rows.Socket
+  remote : types.Socket
 
 /-- [fictionet_engine_tcp::host::{impl core::clone::Clone for fictionet_engine_tcp::host::Outbound}::clone]:
     Source: 'engines/tcp/src/host/mod.rs'

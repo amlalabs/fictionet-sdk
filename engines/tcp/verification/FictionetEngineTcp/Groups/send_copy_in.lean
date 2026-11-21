@@ -2,11 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
-public import FictionetEngineTcp.Groups.control_min64
-public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.control_min64
+public import FictionetEngineTcp.Groups.control_sub0
+public import FictionetEngineTcp.Groups.control_writable
 public import FictionetEngineTcp.Groups.send_SendBuffer
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq

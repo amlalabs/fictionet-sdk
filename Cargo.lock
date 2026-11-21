@@ -1078,6 +1078,7 @@ dependencies = [
  "fictionet-core",
  "fictionet-engine-tcp",
  "fictionet-interface-byte-stream",
+ "fictionet-interface-datagrams",
  "fictionet-interface-datagrams-with-ports",
  "fictionet-interface-sockets",
  "fictionet-interface-streams",
@@ -1144,6 +1145,7 @@ dependencies = [
  "fictionet-core-examples",
  "fictionet-engine-link",
  "fictionet-engine-sockets",
+ "fictionet-engine-tcp",
  "fictionet-engine-udp",
  "fictionet-interface-frames",
  "fictionet-interface-packets",
@@ -1219,6 +1221,7 @@ dependencies = [
  "fictionet-heap",
  "fictionet-interface-datagrams",
  "fictionet-interface-packets",
+ "fictionet-interface-streams",
  "fictionet-proto-tcp",
  "smoltcp",
 ]

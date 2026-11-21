@@ -2,7 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Packet
-public import FictionetEngineTcp.Groups.types_Report
+public import FictionetInterfaceStreams.Groups.Event
+public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.types_Socket
+public import FictionetEngineTcp.Groups.types_CallError
+public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineTcp.Groups.memory_Fixed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -29,10 +33,10 @@ def memory.Fixed.parts.closure_1 (K : Type _) (F : Type _) (Clause0_Packet :
   Std.Usize) (WORDS : Std.Usize) :=
 Unit
 
-/-- [fictionet_engine_tcp::memory::{fictionet_engine_tcp::memory::Fixed<K, F, SENT, IPQ, USERQ, DEFER, WORDS>}::parts::{impl core::ops::function::FnMut<(usize,), core::option::Option<fictionet_engine_tcp::types::ToUser<F>>> for fictionet_engine_tcp::memory::{fictionet_engine_tcp::memory::Fixed<K, F, SENT, IPQ, USERQ, DEFER, WORDS>}::parts::{closure#1}<K, F, Clause0_Packet, SENT, IPQ, USERQ, DEFER, WORDS>}::call_mut]:
+/-- [fictionet_engine_tcp::memory::{fictionet_engine_tcp::memory::Fixed<K, F, SENT, IPQ, USERQ, DEFER, WORDS>}::parts::{impl core::ops::function::FnMut<(usize,), core::option::Option<fictionet_interface_streams::Event<(), fictionet_engine_tcp::types::SocketPair, F, fictionet_engine_tcp::types::Status, fictionet_engine_tcp::types::Report, fictionet_engine_tcp::types::CallError>>> for fictionet_engine_tcp::memory::{fictionet_engine_tcp::memory::Fixed<K, F, SENT, IPQ, USERQ, DEFER, WORDS>}::parts::{closure#1}<K, F, Clause0_Packet, SENT, IPQ, USERQ, DEFER, WORDS>}::call_mut]:
     Source: 'engines/tcp/src/memory.rs' -/
 def
-  memory.Fixed.parts.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionToUser.call_mut
+  memory.Fixed.parts.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionEventTupleSocketPairFStatusReportCallError.call_mut
   {K : Type _} {F : Type _} {Clause0_Packet : Type _} {SENT : Std.Usize} {IPQ :
   Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize} {WORDS : Std.Usize}
   (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K
@@ -40,15 +44,17 @@ def
   Std.U8)) (coreconvertAsMutFSliceU8Inst : core.convert.AsMut F (Slice Std.U8))
   (c : memory.Fixed.parts.closure_1 K F Clause0_Packet SENT IPQ USERQ DEFER
   WORDS) (tupled_args : Std.Usize) :
-  Result ((Option (types.ToUser F)) × (memory.Fixed.parts.closure_1 K F
-    Clause0_Packet SENT IPQ USERQ DEFER WORDS))
+  Result ((Option (fictionet_interface_streams.Event Unit types.SocketPair F
+    types.Status types.Report types.CallError)) ×
+    (memory.Fixed.parts.closure_1 K F Clause0_Packet SENT IPQ USERQ DEFER
+    WORDS))
   := do
   ok (none, c)
 
-/-- [fictionet_engine_tcp::memory::{fictionet_engine_tcp::memory::Fixed<K, F, SENT, IPQ, USERQ, DEFER, WORDS>}::parts::{impl core::ops::function::FnOnce<(usize,), core::option::Option<fictionet_engine_tcp::types::ToUser<F>>> for fictionet_engine_tcp::memory::{fictionet_engine_tcp::memory::Fixed<K, F, SENT, IPQ, USERQ, DEFER, WORDS>}::parts::{closure#1}<K, F, Clause0_Packet, SENT, IPQ, USERQ, DEFER, WORDS>}::call_once]:
+/-- [fictionet_engine_tcp::memory::{fictionet_engine_tcp::memory::Fixed<K, F, SENT, IPQ, USERQ, DEFER, WORDS>}::parts::{impl core::ops::function::FnOnce<(usize,), core::option::Option<fictionet_interface_streams::Event<(), fictionet_engine_tcp::types::SocketPair, F, fictionet_engine_tcp::types::Status, fictionet_engine_tcp::types::Report, fictionet_engine_tcp::types::CallError>>> for fictionet_engine_tcp::memory::{fictionet_engine_tcp::memory::Fixed<K, F, SENT, IPQ, USERQ, DEFER, WORDS>}::parts::{closure#1}<K, F, Clause0_Packet, SENT, IPQ, USERQ, DEFER, WORDS>}::call_once]:
     Source: 'engines/tcp/src/memory.rs' -/
 def
-  memory.Fixed.parts.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionToUser.call_once
+  memory.Fixed.parts.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionEventTupleSocketPairFStatusReportCallError.call_once
   {K : Type _} {F : Type _} {Clause0_Packet : Type _} {SENT : Std.Usize} {IPQ :
   Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize} {WORDS : Std.Usize}
   (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K
@@ -56,50 +62,55 @@ def
   Std.U8)) (coreconvertAsMutFSliceU8Inst : core.convert.AsMut F (Slice Std.U8))
   (c : memory.Fixed.parts.closure_1 K F Clause0_Packet SENT IPQ USERQ DEFER
   WORDS) (i : Std.Usize) :
-  Result (Option (types.ToUser F))
+  Result (Option (fictionet_interface_streams.Event Unit types.SocketPair F
+    types.Status types.Report types.CallError))
   := do
   let (o, _) ←
-    memory.Fixed.parts.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionToUser.call_mut
+    memory.Fixed.parts.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionEventTupleSocketPairFStatusReportCallError.call_mut
       fictionet_corepoolPacketsInst coreconvertAsRefFSliceU8Inst
       coreconvertAsMutFSliceU8Inst c i
   ok o
 
-/-- Trait implementation: [fictionet_engine_tcp::memory::{fictionet_engine_tcp::memory::Fixed<K, F, SENT, IPQ, USERQ, DEFER, WORDS>}::parts::{impl core::ops::function::FnOnce<(usize,), core::option::Option<fictionet_engine_tcp::types::ToUser<F>>> for fictionet_engine_tcp::memory::{fictionet_engine_tcp::memory::Fixed<K, F, SENT, IPQ, USERQ, DEFER, WORDS>}::parts::{closure#1}<K, F, Clause0_Packet, SENT, IPQ, USERQ, DEFER, WORDS>}]
+/-- Trait implementation: [fictionet_engine_tcp::memory::{fictionet_engine_tcp::memory::Fixed<K, F, SENT, IPQ, USERQ, DEFER, WORDS>}::parts::{impl core::ops::function::FnOnce<(usize,), core::option::Option<fictionet_interface_streams::Event<(), fictionet_engine_tcp::types::SocketPair, F, fictionet_engine_tcp::types::Status, fictionet_engine_tcp::types::Report, fictionet_engine_tcp::types::CallError>>> for fictionet_engine_tcp::memory::{fictionet_engine_tcp::memory::Fixed<K, F, SENT, IPQ, USERQ, DEFER, WORDS>}::parts::{closure#1}<K, F, Clause0_Packet, SENT, IPQ, USERQ, DEFER, WORDS>}]
     Source: 'engines/tcp/src/memory.rs' -/
 @[reducible]
 def
-  memory.Fixed.parts.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionToUser
+  memory.Fixed.parts.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionEventTupleSocketPairFStatusReportCallError
   {K : Type _} {F : Type _} {Clause0_Packet : Type _} (SENT : Std.Usize) (IPQ :
   Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize) (WORDS : Std.Usize)
   (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K
   Clause0_Packet) (coreconvertAsRefFSliceU8Inst : core.convert.AsRef F (Slice
   Std.U8)) (coreconvertAsMutFSliceU8Inst : core.convert.AsMut F (Slice Std.U8))
   : core.ops.function.FnOnce (memory.Fixed.parts.closure_1 K F Clause0_Packet
-  SENT IPQ USERQ DEFER WORDS) Std.Usize (Option (types.ToUser F)) := {
+  SENT IPQ USERQ DEFER WORDS) Std.Usize (Option
+  (fictionet_interface_streams.Event Unit types.SocketPair F types.Status
+  types.Report types.CallError)) := {
   call_once :=
-    memory.Fixed.parts.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionToUser.call_once
+    memory.Fixed.parts.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionEventTupleSocketPairFStatusReportCallError.call_once
     fictionet_corepoolPacketsInst coreconvertAsRefFSliceU8Inst
     coreconvertAsMutFSliceU8Inst
 }
 
-/-- Trait implementation: [fictionet_engine_tcp::memory::{fictionet_engine_tcp::memory::Fixed<K, F, SENT, IPQ, USERQ, DEFER, WORDS>}::parts::{impl core::ops::function::FnMut<(usize,), core::option::Option<fictionet_engine_tcp::types::ToUser<F>>> for fictionet_engine_tcp::memory::{fictionet_engine_tcp::memory::Fixed<K, F, SENT, IPQ, USERQ, DEFER, WORDS>}::parts::{closure#1}<K, F, Clause0_Packet, SENT, IPQ, USERQ, DEFER, WORDS>}]
+/-- Trait implementation: [fictionet_engine_tcp::memory::{fictionet_engine_tcp::memory::Fixed<K, F, SENT, IPQ, USERQ, DEFER, WORDS>}::parts::{impl core::ops::function::FnMut<(usize,), core::option::Option<fictionet_interface_streams::Event<(), fictionet_engine_tcp::types::SocketPair, F, fictionet_engine_tcp::types::Status, fictionet_engine_tcp::types::Report, fictionet_engine_tcp::types::CallError>>> for fictionet_engine_tcp::memory::{fictionet_engine_tcp::memory::Fixed<K, F, SENT, IPQ, USERQ, DEFER, WORDS>}::parts::{closure#1}<K, F, Clause0_Packet, SENT, IPQ, USERQ, DEFER, WORDS>}]
     Source: 'engines/tcp/src/memory.rs' -/
 @[reducible]
 def
-  memory.Fixed.parts.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionToUser
+  memory.Fixed.parts.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionEventTupleSocketPairFStatusReportCallError
   {K : Type _} {F : Type _} {Clause0_Packet : Type _} (SENT : Std.Usize) (IPQ :
   Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize) (WORDS : Std.Usize)
   (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K
   Clause0_Packet) (coreconvertAsRefFSliceU8Inst : core.convert.AsRef F (Slice
   Std.U8)) (coreconvertAsMutFSliceU8Inst : core.convert.AsMut F (Slice Std.U8))
   : core.ops.function.FnMut (memory.Fixed.parts.closure_1 K F Clause0_Packet
-  SENT IPQ USERQ DEFER WORDS) Std.Usize (Option (types.ToUser F)) := {
+  SENT IPQ USERQ DEFER WORDS) Std.Usize (Option
+  (fictionet_interface_streams.Event Unit types.SocketPair F types.Status
+  types.Report types.CallError)) := {
   FnOnceInst :=
-    memory.Fixed.parts.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionToUser
+    memory.Fixed.parts.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionEventTupleSocketPairFStatusReportCallError
     SENT IPQ USERQ DEFER WORDS fictionet_corepoolPacketsInst
     coreconvertAsRefFSliceU8Inst coreconvertAsMutFSliceU8Inst
   call_mut :=
-    memory.Fixed.parts.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionToUser.call_mut
+    memory.Fixed.parts.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionEventTupleSocketPairFStatusReportCallError.call_mut
     fictionet_corepoolPacketsInst coreconvertAsRefFSliceU8Inst
     coreconvertAsMutFSliceU8Inst
 }
