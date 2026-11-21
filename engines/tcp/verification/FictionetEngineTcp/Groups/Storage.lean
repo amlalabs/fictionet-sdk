@@ -23,6 +23,10 @@ namespace fictionet_engine_tcp
 structure Storage where
   option_octets : Std.U64
   sent : Std.Usize
-  userq : Std.Usize
+
+/-- [fictionet_engine_tcp::valid_storage]:
+    Source: 'engines/tcp/src/lib.rs' -/
+def valid_storage (s : Storage) : Result Bool := do
+  ok (s.sent > 0#usize)
 
 end fictionet_engine_tcp

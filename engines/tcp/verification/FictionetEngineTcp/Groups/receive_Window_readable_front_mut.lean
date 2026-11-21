@@ -5,7 +5,7 @@ public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.host_rows_Line
+public import FictionetEngineTcp.Groups.host_Answer
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -66,19 +66,18 @@ def receive.Window.readable_front_mut
         { self with bytes := (some buffer1) }
     ok (some s1, back)
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::readable_front_mut]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::readable_front_mut]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 def TcpConnection.readable_front_mut
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) :
+  Clause0_Bitmap Clause0_Sent) :
   Result ((Option (Slice Std.U8)) × (Option (Slice Std.U8) → TcpConnection M
-    Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent
-    Clause0_User))
+    Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent))
   := do
   let (o, readable_front_mut_back) ←
     receive.Window.readable_front_mut
@@ -91,26 +90,24 @@ def TcpConnection.readable_front_mut
               { self with window := w }
   ok (o, back)
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}::readable_front_mut]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}::readable_front_mut]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def host.Tcp.readable_front_mut
   {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
-  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
-  {Clause0_Clause0_User : Type _} (MemoryInst : host.Memory M Clause0_Handle
-  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
-  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
-  Clause0_Clause0_Sent Clause0_Clause0_User)
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _} (MemoryInst
+  : host.Memory M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent)
   (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User)
-  (slot : Clause0_Handle) :
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent) (slot : Clause0_Handle) :
   Result ((Option (Slice Std.U8)) × (Option (Slice Std.U8) → host.Tcp M
     Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
     Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-    Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User))
+    Clause0_Clause0_Bitmap Clause0_Clause0_Sent))
   := do
   let (o, get_mut_back) ←
     MemoryInst.fictionet_corepoolPoolSelf_RowsRowTcpConnectionSelf_HandleSelf_HandleInst.get_mut

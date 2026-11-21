@@ -218,8 +218,7 @@ pub struct Net<'a> {
     returned: Vec<(Id, SocketBuffer<'a>, SocketBuffer<'a>)>,
 }
 
-/// The places of each TCP connection's queues: retransmission entries
-/// and notices.
+/// The places of each TCP connection's retransmission queue.
 const QUEUE: usize = 64;
 
 /// The bitmaps' words: a receive or send buffer of up to 65536 octets is
@@ -608,7 +607,6 @@ fn tcp_route<'a>(records: usize, entropy: &mut Stream) -> TcpHost<'a> {
     };
     let connection = fictionet_heap::tcp::Sizes {
         sent: QUEUE,
-        user: QUEUE,
         words: WORDS,
     };
     let memory = TcpMemory::host(

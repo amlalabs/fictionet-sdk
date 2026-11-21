@@ -150,3 +150,7 @@ package protoHttp1 where
 @[default_target] lean_lib Http1RfcEncode
 
 @[default_target] lean_lib Http1RfcEncodeWitness
+
+@[default_target] lean_lib Http1RfcField
+
+@[default_target] lean_lib Http1RfcFieldWitness

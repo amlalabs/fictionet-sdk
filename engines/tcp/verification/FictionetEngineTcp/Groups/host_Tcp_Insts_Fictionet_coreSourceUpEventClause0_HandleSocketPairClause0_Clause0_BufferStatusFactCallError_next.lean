@@ -10,8 +10,8 @@ public import FictionetEngineTcp.Groups.types_Socket
 public import FictionetEngineTcp.Groups.types_Status
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.host_upper_Fact
-public import FictionetEngineTcp.Groups.host_rows_Line
+public import FictionetEngineTcp.Groups.host_Answer
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.host_Tcp_tell_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -30,7 +30,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_interface_streams::Event<Clause0_Handle, fictionet_engine_tcp::types::SocketPair, Clause0_Clause0_Buffer, fictionet_engine_tcp::types::Status, fictionet_engine_tcp::host::upper::Fact, fictionet_engine_tcp::types::CallError>>> for fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}::next]:
+/-- [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_interface_streams::Event<Clause0_Handle, fictionet_engine_tcp::types::SocketPair, Clause0_Clause0_Buffer, fictionet_engine_tcp::types::Status, fictionet_engine_tcp::host::upper::Fact, fictionet_engine_tcp::types::CallError>>> for fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}::next]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def
@@ -38,27 +38,26 @@ def
   {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
-  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
-  {Clause0_Clause0_User : Type _} (MemoryInst : host.Memory M Clause0_Handle
-  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
-  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
-  Clause0_Clause0_Sent Clause0_Clause0_User)
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _} (MemoryInst
+  : host.Memory M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent)
   (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User) :
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent) :
   Result ((Option (fictionet_core.stack.Up (fictionet_interface_streams.Event
     Clause0_Handle types.SocketPair Clause0_Clause0_Buffer types.Status
     host.upper.Fact types.CallError))) × (host.Tcp M Clause0_Handle
     Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
     Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
-    Clause0_Clause0_Sent Clause0_Clause0_User))
+    Clause0_Clause0_Sent))
   := do
   let (self1, out) ← host.Tcp.tell MemoryInst self none
   match out with
   | none => ok (none, self1)
   | some event => ok (some event, self1)
 
-/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_interface_streams::Event<Clause0_Handle, fictionet_engine_tcp::types::SocketPair, Clause0_Clause0_Buffer, fictionet_engine_tcp::types::Status, fictionet_engine_tcp::host::upper::Fact, fictionet_engine_tcp::types::CallError>>> for fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}]
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_interface_streams::Event<Clause0_Handle, fictionet_engine_tcp::types::SocketPair, Clause0_Clause0_Buffer, fictionet_engine_tcp::types::Status, fictionet_engine_tcp::host::upper::Fact, fictionet_engine_tcp::types::CallError>>> for fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}]
     Source: 'engines/tcp/src/host/mod.rs' -/
 @[reducible]
 def
@@ -66,17 +65,15 @@ def
   {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
-  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
-  {Clause0_Clause0_User : Type _} (MemoryInst : host.Memory M Clause0_Handle
-  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
-  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
-  Clause0_Clause0_Sent Clause0_Clause0_User) : fictionet_core.Source (host.Tcp
-  M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _} (MemoryInst
+  : host.Memory M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User)
-  (fictionet_core.stack.Up (fictionet_interface_streams.Event Clause0_Handle
-  types.SocketPair Clause0_Clause0_Buffer types.Status host.upper.Fact
-  types.CallError)) := {
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent) : fictionet_core.Source
+  (host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent) (fictionet_core.stack.Up
+  (fictionet_interface_streams.Event Clause0_Handle types.SocketPair
+  Clause0_Clause0_Buffer types.Status host.upper.Fact types.CallError)) := {
   next :=
     host.Tcp.Insts.Fictionet_coreSourceUpEventClause0_HandleSocketPairClause0_Clause0_BufferStatusFactCallError.next
     MemoryInst
