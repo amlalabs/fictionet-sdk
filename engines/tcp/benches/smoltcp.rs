@@ -42,10 +42,12 @@ use fictionet_codec::{Emit, Parse};
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::endpoints::One;
 use fictionet_core::net::Address;
+use fictionet_core::pool::{FreeList, Id, Slot};
 use fictionet_core::{Down, Piece, SM, Source, Stream, Time, Up};
 use fictionet_engine_tcp::host::{
-    Answer, Command as HostCommand, Config as HostConfig, Front, Incoming, Ip, IpInput, Memory,
-    Settings, Socket, SocketPair, Tcp, World as HostWorld,
+    Answer, Bitmaps, Bucket, Command as HostCommand, Config as HostConfig, Event, Front, Incoming,
+    Ip, IpInput, Keyed, Listening, Memory, Row, Settings, Socket, SocketPair, Tcp,
+    World as HostWorld,
 };
 use fictionet_engine_tcp::{
     Arrival, Below, Command, Config, IpOutput, Notice, Options, Payload, Route, SackBlock, Segment,
@@ -1117,11 +1119,13 @@ impl Ip for Net {
 #[derive(Clone)]
 struct Recycling;
 
-impl Memory<Bytes, Words> for Recycling {
-    fn buffers(&mut self) -> (Bytes, Bytes) {
-        let one = || vec![0u8; MANY_CAPACITY].into_boxed_slice();
-        (one(), one())
-    }
+/// A receive and a send buffer for one open.
+fn buffers() -> (Bytes, Bytes) {
+    let one = || vec![0u8; MANY_CAPACITY].into_boxed_slice();
+    (one(), one())
+}
+
+impl Bitmaps<Words> for Recycling {
     fn bitmaps(&mut self) -> (Words, Words) {
         let words = MANY_CAPACITY.div_ceil(64);
         let held = vec![0u64; words].into_boxed_slice();
@@ -1139,8 +1143,10 @@ impl HostWorld<Buf> for Recycling {
     }
 }
 
-type Host<const M: usize, const H: usize> =
-    Tcp<Net, Buf, Bytes, Words, 1, M, Recycling, H, 16, 48, 32, 48>;
+type HostConn = TcpConnection<Buf, Keyed<Recycling>, Bytes, Words, 16, 48, 32, 48>;
+type HostRows = FreeList<Row<HostConn, Id>, Box<[Slot<Row<HostConn, Id>>]>>;
+/// A host; its records' room is set where its memory is made (`host`).
+type Host = Tcp<Net, HostRows, Box<[Bucket<Id>]>, Id, HostConn, Buf, Bytes>;
 
 fn end_of(socket: Socket) -> End {
     let Address::V4(a) = socket.address else {
@@ -1152,7 +1158,7 @@ fn end_of(socket: Socket) -> End {
     }
 }
 
-fn host<const M: usize, const H: usize>(address: [u8; 4], seed: u8) -> Box<Host<M, H>> {
+fn host<const M: usize, const H: usize>(address: [u8; 4], seed: u8) -> Box<Host> {
     let settings = Settings {
         config: Config {
             nagle: false,
@@ -1174,16 +1180,20 @@ fn host<const M: usize, const H: usize>(address: [u8; 4], seed: u8) -> Box<Host<
         ttl: 64,
     };
     let mut entropy = Stream::new([seed; 32]);
-    Box::new(Tcp::new(config, Net(v4(address)), settings, &mut entropy).expect("a valid host"))
+    let slots: Vec<Slot<Row<HostConn, Id>>> = (0..M).map(|_| Slot::empty()).collect();
+    let memory = Memory {
+        rows: FreeList::new(slots.into_boxed_slice()),
+        buckets: vec![Bucket::empty(); H].into_boxed_slice(),
+    };
+    Box::new(
+        Tcp::new(config, Net(v4(address)), settings, memory, &mut entropy).expect("a valid host"),
+    )
 }
 
-fn host_command<const M: usize, const H: usize>(
-    h: &mut Host<M, H>,
-    c: HostCommand<Buf, Bytes>,
-) -> Answer {
+fn host_command(h: &mut Host, c: HostCommand<Id, Buf, Bytes>) -> Answer<Id, Bytes> {
     let mut one = One(Some(c));
-    let _ = SM::<HostCommand<Buf, Bytes>>::step(h, Time(0), &mut one);
-    Source::<Answer>::next(h).expect("an answer")
+    let _ = SM::<HostCommand<Id, Buf, Bytes>>::step(h, Time(0), &mut one);
+    Source::<Answer<Id, Bytes>>::next(h).expect("an answer")
 }
 
 /// The wire into a host: each packet read as IP hands it over.
@@ -1211,7 +1221,7 @@ impl Source<IpInput<Buf>> for Decoding<'_> {
 
 /// Everything `h` has for IP, as packets onto `wire`, each request read
 /// where it lies in its connection's queue (`Tcp::front`, then `discard`).
-fn host_drain<const M: usize, const H: usize>(h: &mut Host<M, H>, wire: &mut VecDeque<Packet>) {
+fn host_drain(h: &mut Host, wire: &mut VecDeque<Packet>) {
     while let Some(sent) = h.front() {
         if let Front::Send {
             pair,
@@ -1264,8 +1274,9 @@ fn conns(ports: &[u16], packets: &[Packet]) -> Vec<Conn> {
 
 /// A server host with `M` established connections, its client gone.
 struct OurMany<const M: usize, const H: usize> {
-    server: Box<Host<M, H>>,
-    pairs: Vec<SocketPair>,
+    server: Box<Host>,
+    /// The server's record of each connection.
+    slots: Vec<Id>,
     conns: Vec<Conn>,
     inbox: VecDeque<Packet>,
     sent: VecDeque<Packet>,
@@ -1277,28 +1288,37 @@ impl<const M: usize, const H: usize> OurMany<M, H> {
     fn new() -> Self {
         let mut client = host::<M, H>(CLIENT.address, 1);
         let mut server = host::<M, H>(SERVER.address, 2);
-        let bound = host_command(
-            &mut server,
-            HostCommand::Bind {
-                address: None,
-                port: SERVER.port,
-                backlog: u16::try_from(M).unwrap_or(u16::MAX),
-            },
-        );
-        assert!(matches!(bound, Answer::Bound { result: Ok(_), .. }));
+        // One record in LISTEN per connection to come.
+        for _ in 0..M {
+            let (receive, send) = buffers();
+            let listen = HostCommand::Listen {
+                listening: Listening {
+                    address: None,
+                    port: SERVER.port,
+                    remote: None,
+                },
+                receive,
+                send,
+            };
+            let listening = host_command(&mut server, listen);
+            assert!(matches!(listening, Answer::Listening { result: Ok(_), .. }));
+        }
         let mut ports = Vec::new();
         for _ in 0..M {
             let remote = Socket {
                 address: v4(SERVER.address),
                 port: SERVER.port,
             };
-            let connect = HostCommand::Connect {
+            let (receive, send) = buffers();
+            let open = HostCommand::Open {
                 address: None,
                 port: 0,
                 remote,
+                receive,
+                send,
             };
-            let Answer::Connected(Ok(p)) = host_command(&mut client, connect) else {
-                panic!("connect");
+            let Answer::Opened(Ok((_, p))) = host_command(&mut client, open) else {
+                panic!("open");
             };
             ports.push(p.local.port);
         }
@@ -1331,12 +1351,14 @@ impl<const M: usize, const H: usize> OurMany<M, H> {
             })
             .collect();
         // Every application reads its connection's handshake notices.
-        for p in &pairs {
-            while server.read(p).is_some() {}
-        }
+        while Source::<Event<Id, Buf, Bytes>>::next(&mut *server).is_some() {}
+        let slots = pairs
+            .iter()
+            .map(|p| server.find(p).expect("the server's end"))
+            .collect();
         Self {
             server,
-            pairs,
+            slots,
             conns,
             inbox: VecDeque::with_capacity(16),
             sent: VecDeque::with_capacity(16),
@@ -1354,8 +1376,10 @@ impl<const M: usize, const H: usize> OurMany<M, H> {
             SM::<IpInput<Buf>>::step(&mut *self.server, Time(now), &mut Decoding(&mut self.inbox));
         host_drain(&mut self.server, &mut self.sent);
         let before = self.delivered;
-        while let Some(notice) = self.server.read(&self.pairs[at]) {
-            if let Notice::Data(d) = notice {
+        // Only connection `at` has notices: the event is its.
+        while let Some(event) = Source::<Event<Id, Buf, Bytes>>::next(&mut *self.server) {
+            debug_assert!(event.slot == self.slots[at]);
+            if let Notice::Data(d) = event.notice {
                 copy_in(&mut self.app, &mut self.delivered, d.bytes());
             }
         }
@@ -1518,8 +1542,10 @@ fn many<S: Server>(bencher: Bencher<'_, '_>, mut s: S) {
     };
     let mut now = 0;
     let mut sent = 0;
-    // One round over every connection before counting.
-    for _ in 0..n {
+    // One round over every connection before counting, and at least as many
+    // calls as the steady-state check counts, so the packet pool holds every
+    // buffer a call can need at once (two packets can be alive together).
+    for _ in 0..n.max(64) {
         assert_eq!(many_one(&mut s, &mut now, &mut sent, input()), SMALL);
     }
     assert!(sent >= n as u64, "an ACK for each packet");

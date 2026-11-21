@@ -1,0 +1,18 @@
+[package]
+name = "fictionet-engine-sockets"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "The socket layer for Fictionet: a state machine between TCP and UDP and the user's code, with no I/O."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fictionet-core = { path = "../../core" }
+fictionet-interface-byte-stream = { path = "../../interfaces/byte-stream" }
+fictionet-interface-datagrams-with-ports = { path = "../../interfaces/datagrams-with-ports" }
+fictionet-interface-sockets = { path = "../../interfaces/sockets" }
+fictionet-interface-streams = { path = "../../interfaces/streams" }
