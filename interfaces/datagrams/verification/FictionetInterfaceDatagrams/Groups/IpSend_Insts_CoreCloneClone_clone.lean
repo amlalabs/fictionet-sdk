@@ -19,12 +19,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
-/-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::IpSend<B>}::clone]:
+/-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::IpSend<B, O>}::clone]:
     Source: 'interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def IpSend.Insts.CoreCloneClone.clone
-  {B : Type _} (coremarkerCopyInst : core.marker.Copy B) (self : IpSend B) :
-  Result (IpSend B)
+  {B : Type _} {O : Type _} (coremarkerCopyInst : core.marker.Copy B)
+  (coremarkerCopyInst1 : core.marker.Copy O) (self : IpSend B O) :
+  Result (IpSend B O)
   := do
   ok self
 

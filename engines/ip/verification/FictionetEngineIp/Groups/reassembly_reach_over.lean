@@ -24,10 +24,8 @@ def reassembly.reach_over
   (reach : Std.U64) (start : Std.U64) («end» : Std.U64) :
   Result Std.U64
   := do
-  if start <= reach
-  then if «end» > reach
-       then ok «end»
-       else ok reach
+  if (start <= reach) && («end» > reach)
+  then ok «end»
   else ok reach
 
 end fictionet_engine_ip

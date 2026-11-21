@@ -20,12 +20,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
-/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::IpSend<B>}]
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::IpSend<B, O>}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
 @[reducible]
-def IpSend.Insts.CoreMarkerCopy {B : Type _} (coremarkerCopyInst :
-  core.marker.Copy B) : core.marker.Copy (IpSend B) := {
+def IpSend.Insts.CoreMarkerCopy {B : Type _} {O : Type _} (coremarkerCopyInst :
+  core.marker.Copy B) (coremarkerCopyInst1 : core.marker.Copy O) :
+  core.marker.Copy (IpSend B O) := {
   cloneInst := IpSend.Insts.CoreCloneClone coremarkerCopyInst
+    coremarkerCopyInst1
 }
 
 end fictionet_interface_datagrams

@@ -37,7 +37,7 @@ inductive Event (B : Type _) (M : Type _) (L : Type _) (R : Type _) (T :
 | Arrival :
   ReceiveSettings T →
   fictionet_interface_datagrams.Received fictionet_core.net.header.Address B
-    (Option fictionet_core.net.header.Address) L →
+    (Option fictionet_core.net.header.Address) L B →
   Event B M L R T V
 | Icmp :
   L →

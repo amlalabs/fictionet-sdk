@@ -20,15 +20,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
-/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::Datagram<A, B, S>}]
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::Datagram<A, B, S, O>}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
 @[reducible]
-def Datagram.Insts.CoreMarkerCopy {A : Type _} {B : Type _} {S : Type _}
-  (coremarkerCopyInst : core.marker.Copy A) (coremarkerCopyInst1 :
-  core.marker.Copy B) (coremarkerCopyInst2 : core.marker.Copy S) :
-  core.marker.Copy (Datagram A B S) := {
+def Datagram.Insts.CoreMarkerCopy {A : Type _} {B : Type _} {S : Type _} {O :
+  Type _} (coremarkerCopyInst : core.marker.Copy A) (coremarkerCopyInst1 :
+  core.marker.Copy B) (coremarkerCopyInst2 : core.marker.Copy S)
+  (coremarkerCopyInst3 : core.marker.Copy O) : core.marker.Copy (Datagram A B S
+  O) := {
   cloneInst := Datagram.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
     coremarkerCopyInst1.cloneInst coremarkerCopyInst2.cloneInst
+    coremarkerCopyInst3.cloneInst
 }
 
 end fictionet_interface_datagrams

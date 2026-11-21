@@ -27,7 +27,7 @@ namespace fictionet_interface_datagrams_with_ports
 @[discriminant isize]
 inductive SendOutcome (B : Type _) where
 | Sent :
-  fictionet_interface_datagrams.IpSend B →
+  fictionet_interface_datagrams.IpSend B B →
   Option fictionet_core.net.header.Address →
   SendOutcome B
 | Refused : SendRefusal → SendOutcome B

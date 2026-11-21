@@ -20,17 +20,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
-/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::Received<A, B, S, L>}]
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::Received<A, B, S, L, O>}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
 @[reducible]
 def Received.Insts.CoreMarkerCopy {A : Type _} {B : Type _} {S : Type _} {L :
-  Type _} (coremarkerCopyInst : core.marker.Copy A) (coremarkerCopyInst1 :
-  core.marker.Copy B) (coremarkerCopyInst2 : core.marker.Copy S)
-  (coremarkerCopyInst3 : core.marker.Copy L) : core.marker.Copy (Received A B S
-  L) := {
+  Type _} {O : Type _} (coremarkerCopyInst : core.marker.Copy A)
+  (coremarkerCopyInst1 : core.marker.Copy B) (coremarkerCopyInst2 :
+  core.marker.Copy S) (coremarkerCopyInst3 : core.marker.Copy L)
+  (coremarkerCopyInst4 : core.marker.Copy O) : core.marker.Copy (Received A B S
+  L O) := {
   cloneInst := Received.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
     coremarkerCopyInst1.cloneInst coremarkerCopyInst2.cloneInst
-    coremarkerCopyInst3.cloneInst
+    coremarkerCopyInst3.cloneInst coremarkerCopyInst4.cloneInst
 }
 
 end fictionet_interface_datagrams

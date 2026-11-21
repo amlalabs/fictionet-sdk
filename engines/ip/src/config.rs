@@ -1,5 +1,6 @@
-//! The host's configuration (`IpSpec.Config`) and its validity check
-//! (`IpSpec.Config.Valid`).
+//! The host's configuration and its validity check.
+
+use fictionet_core::net::Address;
 
 /// How many addresses of one kind a configuration lists.
 pub const ADDRESSES: usize = 8;
@@ -120,7 +121,11 @@ pub struct Config {
     /// Directed and subnet broadcast addresses of the connected networks.
     pub broadcast4: List<u32>,
     pub groups4: List<u32>,
+    /// The IPv6 addresses IP installs on the link when it starts (RFC 4862
+    /// 5.4): each is the host's once the link reports it assigned.
     pub own6: List<u128>,
+    /// Which of `own6` are anycast addresses (RFC 4862 5.4: the link skips
+    /// their test).
     pub anycast6: List<u128>,
     /// Joined IPv6 groups besides all-nodes and the solicited-node groups of
     /// the host's own addresses, which every host joins (RFC 4291 2.8).
@@ -142,9 +147,6 @@ pub struct Config {
     /// The IPv4 reassembly timeout in milliseconds, from 60000 to 120000
     /// (RFC 1122 3.3.2).
     pub timeout4: u32,
-    /// How many datagrams may be in reassembly at once; the engine holds
-    /// at most its own capacity.
-    pub slots: u32,
     /// The maximum datagram lifetime in milliseconds beyond one minute: the
     /// MDL is `60000 + mdl_beyond_minute` (RFC 6864 1, 4.3).
     pub mdl_beyond_minute: u32,
@@ -159,8 +161,10 @@ pub struct Config {
     pub discover6: bool,
     /// Path MTU aging in milliseconds; none is never.
     pub pmtu_age: Option<u32>,
-    /// Engine storage budget, counting retained records and octets.
-    pub state_budget: u64,
+    /// The secret key the engine's hash indexes mix their keys with, so a
+    /// peer cannot choose reassembly keys that share a bucket. The stack
+    /// draws it from its own entropy source.
+    pub table_key: u64,
     /// The seed of the stream the engine draws the Identification of each
     /// non-atomic IPv4 datagram from, so that it is unpredictable (RFC 7739
     /// 5; RFC 6864 4.3 asks only that it not repeat). The stack draws it
@@ -289,17 +293,9 @@ pub const MAX_TIMEOUT4: u32 = 120000;
 /// fragments, ceil(556 / 8) of them (`IpSpec.Config.Valid.fragments`).
 pub const MIN_FRAGMENT_ROWS: usize = 70;
 
-/// RFC 791 3.2 and RFC 1122 3.3.2: the state budget holds one 576-octet
-/// datagram from its first fragment to its delivery, which is kept twice
-/// (handed up and outstanding): 2 * (1 + 4 + 4 + 4 + 576 + 576), for the
-/// row, the two addresses, the specific destination, header and payload,
-/// and the invoking datagram (`IpSpec.datagramBudget`).
-pub const MIN_STATE_BUDGET: u64 = 2330;
-
-/// `IpSpec.Config.Valid` for the configuration this value describes, with
-/// `capacity` reassemblies at most (the engine holds `min(slots, capacity)`),
-/// queues of `rows` rows, `fragments` fragment rows and `history` rows in
-/// each of the history tables. Every check is made, and they are joined with
+/// Whether the configuration keeps the RFCs' limits, with `capacity`
+/// reassembly rows, queues of `rows` rows, `fragments` fragment rows and
+/// `history` rows in each of the history tables. Every check is made, and they are joined with
 /// `&`: one test with no early return.
 pub fn valid(
     host: &Config,
@@ -316,18 +312,192 @@ pub fn valid(
         & (host.emtu6 >= host.mtu6);
     let times = (host.timeout4 >= MIN_TIMEOUT4)
         & (host.timeout4 <= MAX_TIMEOUT4)
-        & (host.slots != 0)
         & (capacity != 0)
         & (host.timeout4 as u64 <= host.mdl())
         & (host.default_ttl != 0)
         & (host.error_rate != 0)
         & (host.error_burst != 0)
-        & (host.probe_interval >= 60000)
-        & (host.state_budget >= MIN_STATE_BUDGET);
+        & (host.probe_interval >= 60000);
     let age = age_valid(host.pmtu_age);
     let locals = locals4_valid(host);
     let owns = own6_valid(host);
     let source = first_source6(host).is_some();
     let tables = tables_valid(rows, fragments, history);
     sizes & times & age & locals & owns & source & tables
+}
+
+impl Config {
+    pub(crate) fn local4(&self, a: u32) -> bool {
+        let n = self.local4.count();
+        let mut i = 0;
+        while i < n {
+            if self.local4.items[i].address == a {
+                return true;
+            }
+            i += 1;
+        }
+        false
+    }
+
+    /// The mask of the host address `a`, or zero for an address the host
+    /// does not have.
+    pub(crate) fn mask4(&self, a: u32) -> u32 {
+        let n = self.local4.count();
+        let mut i = 0;
+        while i < n {
+            let local = self.local4.items[i];
+            if local.address == a {
+                return local.mask;
+            }
+            i += 1;
+        }
+        0
+    }
+
+    /// The first host address: the specific destination of a group
+    /// datagram and the source this host gives.
+    pub(crate) fn first_local4(&self) -> Option<u32> {
+        if self.local4.count() == 0 {
+            return None;
+        }
+        Some(self.local4.items[0].address)
+    }
+
+    pub(crate) fn broadcast_to4(&self, a: u32) -> bool {
+        if a == u32::MAX {
+            return true;
+        }
+        if a == 0 {
+            return true;
+        }
+        self.broadcast4.has(a)
+    }
+
+    pub(crate) fn destined4(&self, a: u32) -> bool {
+        if crate::engine::loopback4(a) {
+            return false;
+        }
+        if self.local4(a) {
+            return true;
+        }
+        if self.broadcast_to4(a) {
+            return true;
+        }
+        crate::engine::multicast4(a) & self.groups4.has(a)
+    }
+
+    pub(crate) fn valid_source4(&self, a: u32) -> bool {
+        if a == u32::MAX {
+            return false;
+        }
+        if self.broadcast4.has(a) {
+            return false;
+        }
+        !(crate::engine::multicast4(a) | crate::engine::loopback4(a) | crate::engine::class_e4(a))
+    }
+
+    pub(crate) fn single_host4(&self, a: u32) -> bool {
+        if a >> 24 == 0 {
+            return false;
+        }
+        self.valid_source4(a)
+    }
+
+    pub(crate) fn same_net4(&self, a: u32, b: u32) -> bool {
+        let mask = self.mask4(a);
+        (b & mask) == (a & mask)
+    }
+
+    pub(crate) fn connected4(&self, source: u32, destination: u32) -> bool {
+        if self.local4(source) {
+            if self.same_net4(source, destination) {
+                return true;
+            }
+        }
+        self.broadcast_to4(destination)
+    }
+
+    /// Whether `sender` and `g` are both on the network of one of the
+    /// host's addresses, the same one.
+    pub(crate) fn shares_local_net4(&self, sender: u32, g: u32) -> bool {
+        let n = self.local4.count();
+        let mut i = 0;
+        while i < n {
+            let a = self.local4.items[i].address;
+            if self.same_net4(a, sender) & self.same_net4(a, g) {
+                return true;
+            }
+            i += 1;
+        }
+        false
+    }
+
+    /// An IPv4 Redirect's new gateway is on the connected network the
+    /// Redirect arrived through, which is the network its sender is on (RFC
+    /// 1122 3.2.2.2); the link checks an IPv6 target (RFC 4861 8.1).
+    pub(crate) fn redirect_on_net(&self, sender: &Address, gateway: &Address) -> bool {
+        match gateway {
+            Address::V4(g) => match sender {
+                Address::V4(s) => self.shares_local_net4(*s, *g),
+                Address::V6(_) => false,
+            },
+            Address::V6(_) => true,
+        }
+    }
+
+    pub(crate) fn on_link6(&self, a: u128) -> bool {
+        let n = self.on_link6.count();
+        let mut i = 0;
+        while i < n {
+            let p = self.on_link6.items[i];
+            if p.bits == 0 {
+                return true;
+            }
+            if p.bits <= 128 {
+                let shift = 128 - p.bits as u32;
+                if (a >> shift) == (p.prefix >> shift) {
+                    return true;
+                }
+            }
+            i += 1;
+        }
+        false
+    }
+
+    pub(crate) fn on_link_to6(&self, a: u128) -> bool {
+        if self.on_link6(a) {
+            return true;
+        }
+        // fe80::/10.
+        if a >> 118 == 0x3fa {
+            return true;
+        }
+        crate::engine::multicast6(a) & ((a >> 112) & 0xf <= 2)
+    }
+
+    /// EMTU_R bounded by the 16-bit Total Length.
+    pub(crate) fn limit4(&self) -> u64 {
+        if self.emtu4 < 65535 {
+            self.emtu4 as u64
+        } else {
+            65535
+        }
+    }
+
+    pub(crate) fn gateway_count(&self, ipv6: bool) -> usize {
+        if ipv6 {
+            self.gateways6.count()
+        } else {
+            self.gateways4.count()
+        }
+    }
+
+    /// The default gateway at `at` of a family; `at` is below its count.
+    pub(crate) fn gateway(&self, ipv6: bool, at: usize) -> Address {
+        if ipv6 {
+            Address::V6(self.gateways6.items[at])
+        } else {
+            Address::V4(self.gateways4.items[at])
+        }
+    }
 }

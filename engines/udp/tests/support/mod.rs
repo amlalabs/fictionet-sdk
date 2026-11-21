@@ -6,11 +6,14 @@
 
 use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::Bytewise;
-use fictionet_core::{Down, FromIter, Room, SM, Source, Stream, Time, Up};
+use fictionet_core::pool::{FreeList, Id, Packet, Packets, Slot};
+use fictionet_core::{Down, FromIter, SM, Source, Stream, Time, Up};
 use fictionet_engine_udp::{
-    Address, Answer, BindError, Binding, Command, Config, Datagram, Delivery, IcmpError, Ip,
-    IpInput, IpOutput, Outgoing, Received, Send, SendError, Udp,
+    Address, BindOutcome, BindRefusal, BindRequest, Command, Config, Entry, FromIp, FromUdp,
+    HostUp, IcmpError, Ip, IpSend, Memory, Received, Row, SendOutcome, SendRefusal, SendRequest,
+    ToIp, Udp, Upward, Waiting,
 };
+use fictionet_interface_datagrams::{AddressFacts, LinkCast};
 
 /// A host: its unicast addresses, and the `MMS_R` and `MMS_S` IP reports for
 /// every path (RFC 1122 3.3.3: transport-layer message sizes, the UDP
@@ -74,7 +77,66 @@ pub fn octets(a: &Address) -> Vec<u8> {
     }
 }
 
-pub type Engine = Udp<Host, Vec<u8>, 16, 64>;
+/// A packet: octets and the range of them it shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Buf {
+    bytes: Vec<u8>,
+    start: usize,
+    end: usize,
+}
+
+impl Buf {
+    pub fn of(bytes: &[u8]) -> Self {
+        Self {
+            bytes: bytes.to_vec(),
+            start: 0,
+            end: bytes.len(),
+        }
+    }
+}
+
+impl AsRef<[u8]> for Buf {
+    fn as_ref(&self) -> &[u8] {
+        &self.bytes[self.start..self.end]
+    }
+}
+
+impl AsMut<[u8]> for Buf {
+    fn as_mut(&mut self) -> &mut [u8] {
+        &mut self.bytes[self.start..self.end]
+    }
+}
+
+impl Packet for Buf {
+    fn part(self, start: usize, end: usize) -> Option<Self> {
+        if start > end || self.start + end > self.end {
+            return None;
+        }
+        Some(Self {
+            start: self.start + start,
+            end: self.start + end,
+            bytes: self.bytes,
+        })
+    }
+}
+
+/// A packet pool that always has a packet.
+pub struct Pkts;
+
+impl Packets for Pkts {
+    type Packet = Buf;
+    fn take(&mut self, len: usize) -> Option<Buf> {
+        Some(Buf::of(&vec![0; len]))
+    }
+}
+
+type Rows = FreeList<Row<Buf>, Box<[Slot<Row<Buf>>]>>;
+type Entries = FreeList<Entry<Buf>, Box<[Slot<Entry<Buf>>]>>;
+type Reports = FreeList<IcmpError<Buf>, Box<[Slot<IcmpError<Buf>>]>>;
+type Sends = Box<[Waiting]>;
+
+/// Sixteen receive ports and sixty-four queue entries.
+pub type Engine = Udp<Host, Buf, (), Rows, Entries, Reports, Sends, Box<[Option<Id>]>, Pkts>;
 
 pub const fn config() -> Config {
     Config {
@@ -91,125 +153,152 @@ pub fn engine(host: Host) -> Engine {
     engine_with(host, config())
 }
 
+pub fn try_engine(host: Host, config: Config) -> Option<Engine> {
+    let memory = Memory {
+        rows: FreeList::new((0..16).map(|_| Slot::empty()).collect()),
+        entries: FreeList::new((0..64).map(|_| Slot::empty()).collect()),
+        reports: FreeList::new((0..8).map(|_| Slot::empty()).collect()),
+        sends: (0..64).map(|_| Waiting::EMPTY).collect(),
+        buckets: vec![None; 13].into_boxed_slice(),
+        packets: Pkts,
+    };
+    Udp::new(config, host, memory, &mut Stream::new([7; 32]))
+}
+
 pub fn engine_with(host: Host, config: Config) -> Engine {
-    Udp::new(config, host, &mut Stream::new([7; 32])).expect("valid settings")
+    try_engine(host, config).expect("valid settings")
 }
 
-/// Gives one command and takes its answer, if it has one.
-pub fn command<P: Ip, const N: usize, const M: usize>(
-    udp: &mut Udp<P, Vec<u8>, N, M>,
-    c: Command<Vec<u8>>,
-) -> Option<Answer> {
+/// A receive port as the tests name it: its record's fields and the handle
+/// the engine gave it.
+#[derive(Clone, Copy, Debug)]
+pub struct Binding {
+    pub address: Option<Address>,
+    pub port: u16,
+    pub handle: Id,
+}
+
+/// Gives one request and takes its answer.
+pub fn command(udp: &mut Engine, c: Command<Buf>) -> HostUp<Buf> {
     let mut one = FromIter(std::iter::once(Down(c)));
-    let took = SM::<Down<Command<Vec<u8>>>>::step(udp, Time(0), &mut one);
-    assert!(took.is_some(), "the engine takes a command when none waits");
-    udp.answer()
+    let took = SM::<Down<Command<Buf>>>::step(udp, Time(0), &mut one);
+    assert!(took.is_some(), "the engine takes a request when none waits");
+    match Source::<Up<HostUp<Buf>>>::next(udp) {
+        Some(Up(a)) => a,
+        None => panic!("the answer goes up first"),
+    }
 }
 
-pub fn bind<P: Ip, const N: usize, const M: usize>(
-    udp: &mut Udp<P, Vec<u8>, N, M>,
-    address: Option<Address>,
-    port: u16,
-) -> Result<Binding, BindError> {
-    match command(udp, Command::Bind { address, port }) {
-        Some(Answer::Bound {
-            address: asked,
-            port: wanted,
-            result,
-        }) => {
-            assert_eq!(wanted, port, "the answer names the port asked for");
+/// Whether two receive ports on one port overlap.
+pub const fn overlap(a: &Binding, b: &Binding) -> bool {
+    if a.port != b.port {
+        return false;
+    }
+    match (&a.address, &b.address) {
+        (Some(x), Some(y)) => x.same(y),
+        _ => true,
+    }
+}
+
+pub fn bind(udp: &mut Engine, address: Option<Address>, port: u16) -> Result<Binding, BindRefusal> {
+    match command(
+        udp,
+        Command::Bind(BindRequest {
+            address,
+            port,
+            remote: None,
+        }),
+    ) {
+        FromUdp::Bound {
+            outcome: BindOutcome::Bound(b),
+            handle: Some(handle),
+        } => {
             assert_eq!(
-                asked.is_some(),
+                b.address.is_some(),
                 address.is_some(),
-                "the answer names the address asked for"
+                "the port has the address asked for"
             );
-            if let Ok(b) = &result {
-                assert_eq!(b.address, address, "the binding has the address asked for");
-                if port != 0 {
-                    assert_eq!(b.port, port);
-                }
+            if port != 0 {
+                assert_eq!(b.port, port);
             }
-            result
+            Ok(Binding {
+                address: b.address,
+                port: b.port,
+                handle,
+            })
         }
+        FromUdp::Bound {
+            outcome: BindOutcome::Refused(e),
+            handle: None,
+        } => Err(e),
         _ => panic!("a bind is answered"),
     }
 }
 
-pub fn request(from: Binding, to: Address, port: u16, data: &[u8]) -> Send<Vec<u8>> {
-    Send {
-        binding: from,
-        source: None,
+/// Closes a receive port.
+pub fn unbind(udp: &mut Engine, b: Binding) {
+    assert!(matches!(command(udp, Command::Close(b.handle)), FromUdp::Closed(h) if h == b.handle));
+}
+
+pub fn request(from: Binding, to: Address, port: u16, data: &[u8]) -> SendRequest<Buf> {
+    SendRequest {
+        src_port: from.port,
+        source: from.address,
         destination: to,
-        destination_port: port,
-        payload: data.to_vec(),
-        options: Vec::new(),
+        dst_port: port,
+        data: Buf::of(data),
+        options: Buf::of(&[]),
         ttl: None,
         tos: None,
-        dont_fragment: false,
-        checksum: true,
+        checksum_off: false,
     }
 }
 
-pub fn send<P: Ip, const N: usize, const M: usize>(
-    udp: &mut Udp<P, Vec<u8>, N, M>,
-    s: Send<Vec<u8>>,
-) -> Result<Address, SendError> {
+/// Gives a send and takes its answer: the source of the SEND that went
+/// to IP, or why it was refused.
+pub fn send(udp: &mut Engine, s: SendRequest<Buf>) -> Result<Address, SendRefusal> {
     match command(udp, Command::Send(s)) {
-        Some(Answer::Sent(result)) => result,
+        FromUdp::Sent(SendOutcome::Sent { o, .. }) => Ok(o.source),
+        FromUdp::Sent(SendOutcome::Refused(e)) => Err(e),
         _ => panic!("a send is answered"),
     }
 }
 
-/// The next thing the engine gives IP other than a release, if any. A
-/// release only tells IP that the engine is done with a datagram's
-/// buffer, and IP takes it at once.
-pub fn next_out<P: Ip, const N: usize, const M: usize>(
-    udp: &mut Udp<P, Vec<u8>, N, M>,
-) -> Option<IpOutput<Vec<u8>>> {
-    loop {
-        match Source::<Down<IpOutput<Vec<u8>>>>::next(udp) {
-            Some(Down(IpOutput::Release)) => {}
-            other => return other.map(|Down(o)| o),
-        }
-    }
+/// The next thing the engine gives IP, if any.
+pub fn next_out(udp: &mut Engine) -> Option<ToIp<Buf, ()>> {
+    Source::<Down<ToIp<Buf, ()>>>::next(udp).map(|Down(o)| o)
 }
 
-/// IP takes a waiting verdict before it gives the next datagram, as the
-/// engine asks (a step takes no datagram while a verdict waits). Only a
-/// release may wait here: a test that leaves a report or a send for IP
-/// takes it before the next arrival.
-fn take_release<P: Ip, const N: usize, const M: usize>(udp: &mut Udp<P, Vec<u8>, N, M>) {
-    if Room::<Up<IpInput<Vec<u8>>>>::room(udp) {
-        return;
-    }
-    match Source::<Down<IpOutput<Vec<u8>>>>::next(udp) {
-        Some(Down(IpOutput::Release)) => {}
-        Some(_) => panic!("a report or send waits for IP before the next arrival"),
-        None => panic!("no room, yet nothing waits for IP"),
-    }
-}
-
-/// The next request for IP, which must be a send.
-pub fn outgoing<P: Ip, const N: usize, const M: usize>(
-    udp: &mut Udp<P, Vec<u8>, N, M>,
-) -> Outgoing<Vec<u8>> {
+/// The next request for IP, which must be a SEND.
+pub fn outgoing(udp: &mut Engine) -> IpSend<Buf> {
     match next_out(udp) {
-        Some(IpOutput::Send(o)) => o,
-        Some(IpOutput::PortUnreachable(_)) => panic!("expected a send, got a report"),
-        Some(IpOutput::Advise(_)) => panic!("expected a send, got advice"),
-        Some(IpOutput::Release) => panic!("expected a send, got a release"),
+        Some(ToIp::Send(o)) => o,
+        Some(ToIp::PortUnreachable(_)) => panic!("expected a send, got a report"),
+        Some(ToIp::Advise(_)) => panic!("expected a send, got advice"),
         None => panic!("expected a send, got nothing"),
     }
 }
 
-/// The UDP datagram an outgoing send puts on the wire: header and data.
-pub fn wire(o: &Outgoing<Vec<u8>>) -> Vec<u8> {
-    let mut bytes = o.header.to_vec();
-    bytes.extend_from_slice(&o.payload);
-    bytes
+/// The UDP datagram a SEND puts on the wire: header and data.
+pub fn wire(o: &IpSend<Buf>) -> Vec<u8> {
+    o.payload.as_ref().to_vec()
 }
 
-pub const fn datagram(source: Address, destination: Address, bytes: Vec<u8>) -> Datagram<Vec<u8>> {
+/// What IP passes up with a datagram, as the test builds it; `arrive`
+/// makes the shared record of it.
+#[derive(Clone)]
+pub struct Datagram {
+    pub source: Address,
+    pub destination: Address,
+    pub specific_destination: Address,
+    pub bytes: Vec<u8>,
+    pub options: Vec<u8>,
+    pub tos: u8,
+    pub reply_allowed: bool,
+    pub directed_broadcast: bool,
+}
+
+pub const fn datagram(source: Address, destination: Address, bytes: Vec<u8>) -> Datagram {
     Datagram {
         source,
         destination,
@@ -222,39 +311,154 @@ pub const fn datagram(source: Address, destination: Address, bytes: Vec<u8>) -> 
     }
 }
 
-pub fn arrive<P: Ip, const N: usize, const M: usize>(
-    udp: &mut Udp<P, Vec<u8>, N, M>,
-    d: Datagram<Vec<u8>>,
-) {
-    take_release(udp);
-    let mut one = FromIter(std::iter::once(Up(IpInput::Datagram(d))));
-    let took = SM::<Up<IpInput<Vec<u8>>>>::step(udp, Time(0), &mut one);
+/// The shared record IP passes up for `d`.
+pub fn record(d: &Datagram) -> Received<Address, Buf, Option<Address>, ()> {
+    Received {
+        datagram: fictionet_interface_datagrams::Datagram {
+            source: d.source,
+            destination: d.destination,
+            specific_destination: Some(d.specific_destination),
+            bytes: Buf::of(&d.bytes),
+            options: Buf::of(&d.options),
+            tos: d.tos,
+            reply_allowed: d.reply_allowed,
+            directed_broadcast: d.directed_broadcast,
+        },
+        facts: AddressFacts {
+            interface_addresses: (),
+            link: LinkCast::Unicast,
+            source_directed_broadcast: false,
+            from_outside: true,
+            source_anycast: false,
+        },
+    }
+}
+
+fn from_ip(udp: &mut Engine, input: FromIp<Buf, ()>) {
+    let mut one = FromIter(std::iter::once(Up(input)));
+    let took = SM::<Up<FromIp<Buf, ()>>>::step(udp, Time(0), &mut one);
     assert!(took.is_some(), "a datagram engine takes every input");
 }
 
-pub fn arrive_icmp<P: Ip, const N: usize, const M: usize>(
-    udp: &mut Udp<P, Vec<u8>, N, M>,
-    e: IcmpError<Vec<u8>>,
-) {
-    take_release(udp);
-    let mut one = FromIter(std::iter::once(Up(IpInput::Icmp(e))));
-    let took = SM::<Up<IpInput<Vec<u8>>>>::step(udp, Time(0), &mut one);
-    assert!(took.is_some(), "a datagram engine takes every input");
+pub fn arrive(udp: &mut Engine, d: &Datagram) {
+    from_ip(
+        udp,
+        FromIp::Up(Upward::Transport {
+            protocol: 17,
+            d: record(d),
+        }),
+    );
 }
 
-pub fn received<P: Ip, const N: usize, const M: usize>(
-    udp: &mut Udp<P, Vec<u8>, N, M>,
-    b: &Binding,
-) -> Option<Received<Vec<u8>>> {
-    match udp.read(b) {
-        Some(Delivery::Datagram(r)) => Some(r),
-        Some(Delivery::IcmpError(_)) => panic!("expected a datagram, got an ICMP report"),
+pub fn arrive_icmp(udp: &mut Engine, e: IcmpError<Buf>) {
+    from_ip(udp, FromIp::Up(Upward::Error { protocol: 17, e }));
+}
+
+/// A datagram as the application gets it, flattened for the tests.
+pub struct Delivered {
+    pub handle: Id,
+    pub port: fictionet_engine_udp::ReceivePort,
+    pub source: Address,
+    pub source_port: u16,
+    pub destination: Address,
+    pub specific_destination: Address,
+    pub destination_port: u16,
+    pub data: Vec<u8>,
+    pub options: Vec<u8>,
+    pub tos: Option<u8>,
+    pub checksummed: bool,
+}
+
+/// What goes up next, flattened: a datagram, or `None` when nothing does.
+/// Anything else going up is a fault here.
+pub fn up_datagram(udp: &mut Engine) -> Option<Delivered> {
+    match Source::<Up<HostUp<Buf>>>::next(udp) {
+        Some(Up(HostUp::Held { handle, held: h })) => Some(Delivered {
+            handle,
+            port: h.port,
+            source: h.datagram.addrs.src,
+            source_port: h.datagram.src_port.unwrap_or(0),
+            destination: h.datagram.addrs.dst,
+            specific_destination: h
+                .datagram
+                .specific_destination
+                .expect("a specific destination"),
+            destination_port: h.datagram.dst_port,
+            data: h.datagram.data.as_ref().to_vec(),
+            options: h.options.as_ref().to_vec(),
+            tos: h.tos,
+            checksummed: h.datagram.checksummed,
+        }),
+        Some(Up(HostUp::Icmp { .. })) => panic!("expected a datagram, got an ICMP error"),
+        Some(Up(HostUp::IpResult { .. })) => panic!("expected a datagram, got a SEND result"),
+        Some(Up(_)) => panic!("expected a datagram, got an answer"),
         None => None,
     }
 }
 
-pub fn data(r: &Received<Vec<u8>>) -> &[u8] {
-    &r.bytes[r.data.start..r.data.end]
+/// The next datagram going up, which must be for `b`.
+pub fn received(udp: &mut Engine, b: &Binding) -> Option<Delivered> {
+    let d = up_datagram(udp)?;
+    assert_eq!(
+        d.handle, b.handle,
+        "the datagram is for the port asked about"
+    );
+    Some(d)
+}
+
+/// What goes up next, as it is.
+pub fn up(udp: &mut Engine) -> Option<HostUp<Buf>> {
+    Source::<Up<HostUp<Buf>>>::next(udp).map(|Up(u)| u)
+}
+
+/// An ICMP error from `there` to `here` of type `kind` and code `code`,
+/// about a datagram `here` sent `there`, quoting `quoted` after the
+/// original IP header.
+pub fn icmp_error(
+    kind: u8,
+    code: u8,
+    here: Address,
+    there: Address,
+    quoted: &[u8],
+) -> IcmpError<Buf> {
+    let original = if here.is_v4() {
+        let mut h = vec![0u8; 20];
+        h[0] = 0x45;
+        h[9] = 17;
+        h[12..16].copy_from_slice(&octets(&here));
+        h[16..20].copy_from_slice(&octets(&there));
+        h
+    } else {
+        let mut h = vec![0u8; 40];
+        h[0] = 0x60;
+        h[6] = 17;
+        h[8..24].copy_from_slice(&octets(&here));
+        h[24..40].copy_from_slice(&octets(&there));
+        h
+    };
+    IcmpError {
+        control: fictionet_interface_datagrams::Control {
+            source: there,
+            destination: here,
+            hop_limit: 64,
+            fragment_header: false,
+            header: Buf::of(&[]),
+            spec_dest: Some(here),
+            bytes: Buf::of(&[]),
+        },
+        protocol: 17,
+        original_header: Buf::of(&original),
+        quoted: Buf::of(quoted),
+        message: fictionet_engine_udp::IcmpMessage {
+            kind,
+            code,
+            rest: [0; 4],
+        },
+    }
+}
+
+pub fn data(r: &Delivered) -> &[u8] {
+    &r.data
 }
 
 /// The UDP checksum RFC 768 and RFC 8200 8.1 define, computed here word by

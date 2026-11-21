@@ -2,14 +2,15 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
+public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.routes_must_send_direct4
-public import FictionetEngineIp.Groups.buffer_Buffer
-public import FictionetEngineIp.Groups.engine_IdStamps
-public import FictionetEngineIp.Groups.engine_multicast4
 public import FictionetEngineIp.Groups.engine_multicast6
-public import FictionetEngineIp.Groups.engine_Config_broadcast_to4
-public import FictionetEngineIp.Groups.engine_Config_same_net4
-public import FictionetEngineIp.Groups.engine_Config_on_link6_loop
+public import FictionetEngineIp.Groups.config_Local4
+public import FictionetEngineIp.Groups.engine_Ids
+public import FictionetEngineIp.Groups.config_Config_broadcast_to4
+public import FictionetEngineIp.Groups.engine_multicast4
+public import FictionetEngineIp.Groups.config_Config_same_net4
+public import FictionetEngineIp.Groups.config_Config_impl_on_link6_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,12 +28,21 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
-/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::direct]:
+/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::direct]:
     Source: 'engines/ip/src/send.rs' -/
 def send.Ip.direct
-  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
-  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (source : fictionet_core.net.header.Address)
+  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
+  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
+  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
+  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
+  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
+  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
+  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
+  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
+  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
+  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  (source : fictionet_core.net.header.Address)
   (destination : fictionet_core.net.header.Address) :
   Result Bool
   := do
@@ -42,21 +52,21 @@ def send.Ip.direct
     | fictionet_core.net.header.Address.V4 d =>
       let b ← fictionet_core.routes.must_send_direct4 s d
       let b1 ← engine.multicast4 d
-      let b2 ← engine.Config.connected4 self.config s d
+      let b2 ← config.Config.connected4 self.config s d
       ok (((b || (d = core.num.U32.MAX)) || b1) || b2)
     | fictionet_core.net.header.Address.V6 d =>
       let b ← engine.multicast6 d
-      let b1 ← engine.Config.on_link_to6 self.config d
+      let b1 ← config.Config.on_link_to6 self.config d
       ok (b || b1)
   | fictionet_core.net.header.Address.V6 _ =>
     match destination with
     | fictionet_core.net.header.Address.V4 d =>
       let b ← engine.multicast4 d
-      let b1 ← engine.Config.broadcast_to4 self.config d
+      let b1 ← config.Config.broadcast_to4 self.config d
       ok (((d = core.num.U32.MAX) || b) || b1)
     | fictionet_core.net.header.Address.V6 d =>
       let b ← engine.multicast6 d
-      let b1 ← engine.Config.on_link_to6 self.config d
+      let b1 ← config.Config.on_link_to6 self.config d
       ok (b || b1)
 
 end fictionet_engine_ip
