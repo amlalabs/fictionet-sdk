@@ -121,9 +121,9 @@ def rules.TcpConnection.release_deferred_loop
   if i1 < i
   then
     let (o, index_mut_back) ← Array.index_mut_usize a i1
-    let a1 ←
+    let (emptied, o1) ←
       match o with
-      | none => ok (index_mut_back ())
+      | none => ok (false, none)
       | some s =>
         do
         let b ← rules.has s.flags fictionet_proto_tcp.tcp.flags.SYN
@@ -134,14 +134,16 @@ def rules.TcpConnection.release_deferred_loop
         let (b1, s1) ←
           rules.cut_released coreconvertAsRefBSliceU8Inst
             { s with ack, window := i2 } una right next
-        massert (b1 || (i1 < DEFER))
-        if b1
-        then ok (index_mut_back (some s1))
-        else
-          let a2 := index_mut_back (some s1)
-          let (o1, index_mut_back1) ← Array.index_mut_usize a2 i1
-          let a3 := index_mut_back1 o1
-          Array.update a3 i1 ()
+        ok (¬ b1, some s1)
+    let a1 ←
+      if emptied
+      then
+        do
+        let a2 := index_mut_back o1
+        let (o2, index_mut_back1) ← Array.index_mut_usize a2 i1
+        let (_, o3) := core.option.Option.take o2
+        ok (index_mut_back1 o3)
+      else ok (index_mut_back o1)
     let i2 ← i1 + 1#usize
     rules.TcpConnection.release_deferred_loop coreconvertAsRefBSliceU8Inst a1 i
       ack syn_window window una right next i2

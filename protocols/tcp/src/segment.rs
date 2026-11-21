@@ -218,19 +218,31 @@ const fn fields(bytes: &[u8]) -> Fields {
 }
 
 /// Adds the pseudo-header of a segment of `length` octets over `network`
-/// to `sum` (RFC 9293 section 3.1, Figure 2; RFC 8200 section 8.1).
+/// to `sum` (RFC 9293 section 3.1, Figure 2; RFC 8200 section 8.1): for
+/// IPv4 its twelve octets in one run, for IPv6 the addresses and then the
+/// length and next header.
 fn pseudo_header(sum: &mut Internet, network: &Network, length: usize) {
     match network {
         Network::V4 {
             source,
             destination,
         } => {
-            sum.run(&source.to_be_bytes());
-            sum.run(&destination.to_be_bytes());
-            sum.byte(0);
-            sum.byte(PROTOCOL);
-            sum.byte((length >> 8) as u8);
-            sum.byte(length as u8);
+            let [s0, s1, s2, s3] = source.to_be_bytes();
+            let [d0, d1, d2, d3] = destination.to_be_bytes();
+            sum.run(&[
+                s0,
+                s1,
+                s2,
+                s3,
+                d0,
+                d1,
+                d2,
+                d3,
+                0,
+                PROTOCOL,
+                (length >> 8) as u8,
+                length as u8,
+            ]);
         }
         Network::V6 {
             source,
@@ -238,27 +250,29 @@ fn pseudo_header(sum: &mut Internet, network: &Network, length: usize) {
         } => {
             sum.run(&source.to_be_bytes());
             sum.run(&destination.to_be_bytes());
-            sum.byte((length >> 24) as u8);
-            sum.byte((length >> 16) as u8);
-            sum.byte((length >> 8) as u8);
-            sum.byte(length as u8);
-            sum.byte(0);
-            sum.byte(0);
-            sum.byte(0);
-            sum.byte(PROTOCOL);
+            sum.run(&[
+                (length >> 24) as u8,
+                (length >> 16) as u8,
+                (length >> 8) as u8,
+                length as u8,
+                0,
+                0,
+                0,
+                PROTOCOL,
+            ]);
         }
     }
 }
 
 /// The checksum `bytes` must carry over `network`
 /// (`TcpProtoSpec.computedChecksum`): pseudo-header, then the segment with its
-/// checksum field taken as zero. `bytes` has at least 20 octets.
+/// checksum field taken as zero. `bytes` has at least 20 octets. A zero
+/// word adds nothing to a ones' complement sum, and the field starts on a
+/// word, so the octets around it are summed and it is passed over.
 fn computed(network: &Network, bytes: &[u8]) -> u16 {
     let mut sum = Internet::new();
     pseudo_header(&mut sum, network, bytes.len());
     sum.run(&bytes[..16]);
-    sum.byte(0);
-    sum.byte(0);
     sum.run(&bytes[18..]);
     sum.value()
 }

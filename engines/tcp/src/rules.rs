@@ -1097,12 +1097,19 @@ impl<
         sub0(top, max64(t.snd_una, t.iss + 1))
     }
 
-    /// `TcpSpec.ackAdvance`.
-    fn ack_advance(&mut self, p: &Segment<B>, ack: u64) {
+    /// `TcpSpec.ackAdvance`. `duplicate` is `is_duplicate_ack(p, ack)`,
+    /// which the caller has read in this state.
+    fn ack_advance(&mut self, p: &Segment<B>, ack: u64, duplicate: bool) {
         let una = self.tcb.snd_una;
         let next = self.tcb.snd_next;
         let advanced = (una < ack) & (ack <= next);
-        let (blocks, count, fresh) = self.sack_blocks(p, una, next);
+        // The SACK blocks go on the scoreboard first: nothing below reads
+        // it before `take_ack`.
+        let fresh = if self.tcb.sack_enabled {
+            self.add_sack_blocks(p, una, next)
+        } else {
+            false
+        };
         // RFC 5681 section 3.2 step 1: a sender using SACK sends new data on
         // a duplicate ACK only with new SACK information
         // (`TcpProtoSpec.CwndBoundOk`). A peer that has sent a SACK option
@@ -1110,37 +1117,27 @@ impl<
         // SACK; so does one that agreed to it. New information is a block
         // within no block the peer sent before (`sack_new`) that covers
         // octets of the flight not yet covered (`fresh`).
-        let new_information = self.tcb.sack_new & fresh;
-        let allow_limited = new_information | (!self.tcb.sack_reported & !self.tcb.sack_peer);
-        let duplicate = self.is_duplicate_ack(p, ack);
-        let c = if advanced {
-            new_ack(
+        if advanced {
+            let c = new_ack(
                 self.tcb.congestion,
                 &self.choice,
                 self.tcb.byte_counting,
                 self.acked_text(ack),
                 una,
                 next,
-            )
+            );
+            self.take_ack(p, una, ack);
+            self.tcb.congestion = c;
         } else if duplicate {
-            duplicate_ack(
+            let new_information = self.tcb.sack_new & fresh;
+            let allow_limited = new_information | (!self.tcb.sack_reported & !self.tcb.sack_peer);
+            self.tcb.congestion = duplicate_ack(
                 self.tcb.congestion,
                 &self.choice,
                 sub0(next, una),
                 allow_limited,
-            )
-        } else {
-            self.tcb.congestion
-        };
-        let mut i = 0usize;
-        while i < count {
-            self.peer.add(blocks[i].0, blocks[i].1);
-            i += 1;
+            );
         }
-        if advanced {
-            self.take_ack(p, una, ack);
-        }
-        self.tcb.congestion = c;
     }
 
     /// RFC 2018 and RFC 5681 section 3.2 step 1, for every arriving
@@ -1177,36 +1174,35 @@ impl<
         }
     }
 
-    /// RFC 2018: the SACK blocks of `p` inside the flight [una, next), how
-    /// many there are, and whether one covers octets not yet covered.
-    fn sack_blocks(
-        &mut self,
-        p: &Segment<B>,
-        una: u64,
-        next: u64,
-    ) -> ([(u64, u64); 4], usize, bool) {
+    /// RFC 2018: the SACK blocks of `p` inside the flight [una, next) go
+    /// on the scoreboard, after all of them are read against it. Answers
+    /// whether one covers octets not yet covered.
+    fn add_sack_blocks(&mut self, p: &Segment<B>, una: u64, next: u64) -> bool {
         let mut blocks = [(0u64, 0u64); 4];
         let mut count = 0usize;
         let mut fresh = false;
-        if self.tcb.sack_enabled {
-            let mut i = 0usize;
-            while i < p.options.sack_len as usize {
-                if i < 4 {
-                    let b = p.options.sack[i];
-                    let left = lift_seq(una, b.left);
-                    let right = lift_seq(una, b.right);
-                    if (una <= left) & (left < right) & (right <= next) {
-                        if !self.peer.covers(left, right) {
-                            fresh = true;
-                        }
-                        blocks[count] = (left, right);
-                        count += 1;
+        let mut i = 0usize;
+        while i < p.options.sack_len as usize {
+            if i < 4 {
+                let b = p.options.sack[i];
+                let left = lift_seq(una, b.left);
+                let right = lift_seq(una, b.right);
+                if (una <= left) & (left < right) & (right <= next) {
+                    if !self.peer.covers(left, right) {
+                        fresh = true;
                     }
+                    blocks[count] = (left, right);
+                    count += 1;
                 }
-                i += 1;
             }
+            i += 1;
         }
-        (blocks, count, fresh)
+        let mut j = 0usize;
+        while j < count {
+            self.peer.add(blocks[j].0, blocks[j].1);
+            j += 1;
+        }
+        fresh
     }
 
     /// An acknowledgment that advances SND.UNA from `una` to `ack`: its
@@ -1329,7 +1325,7 @@ impl<
     fn receive_ack(&mut self, p: &Segment<B>, ack: u64) {
         let before = self.ack_before();
         let duplicate = self.is_duplicate_ack(p, ack);
-        self.ack_advance(p, ack);
+        self.ack_advance(p, ack, duplicate);
         self.react_ecn(p, &before);
         let advanced = self.tcb.congestion;
         self.ack_window(p, ack, &before);
@@ -1976,7 +1972,7 @@ impl<
     }
 
     /// RFC 9293 sections 3.6 and 3.10.4 (`TcpSpec.sendFin`).
-    fn send_fin(&mut self) {
+    pub(crate) fn send_fin(&mut self) {
         if !self.fin_ready() {
             return;
         }
@@ -2021,6 +2017,13 @@ impl<
             self.send_fin();
             return;
         }
+        self.send_text(count);
+    }
+
+    /// The rest of `dispatch` once `may_dispatch` allowed `count` octets
+    /// with the congestion state after the idle restart in force: they go
+    /// out as one segment, then the FIN if it is ready.
+    pub(crate) fn send_text(&mut self, count: u64) {
         let now = self.tcb.now;
         let start = self.tcb.snd_next;
         let s = Sent {
@@ -2515,16 +2518,22 @@ impl<
         let next = t.snd_next;
         let mut i = 0usize;
         while i < self.deferred_len {
-            if let Some(s) = &mut self.deferred[i] {
-                s.ack = ack;
-                s.window = if has(s.flags, flags::SYN) {
-                    syn_window as u16
-                } else {
-                    window as u16
-                };
-                if !cut_released(s, una, right, next) {
-                    self.deferred[i] = None;
+            // An emptied place is cleared with `take`: assigning `None` over
+            // the segment does not translate.
+            let emptied = match &mut self.deferred[i] {
+                Some(s) => {
+                    s.ack = ack;
+                    s.window = if has(s.flags, flags::SYN) {
+                        syn_window as u16
+                    } else {
+                        window as u16
+                    };
+                    !cut_released(s, una, right, next)
                 }
+                None => false,
+            };
+            if emptied {
+                let _ = self.deferred[i].take();
             }
             i += 1;
         }

@@ -104,6 +104,17 @@ pub const IP_ROOM: usize = IP_RESERVE + POLLS * IP_WORK + SPENT_IP;
 /// The same toward the application.
 pub const USER_ROOM: usize = USER_RESERVE + POLLS * USER_WORK + SPENT_USER;
 
+/// What one dispatch of the settle sends (`dispatch_plan`).
+#[derive(Clone, Copy)]
+enum Dispatch {
+    /// Nothing.
+    Nothing,
+    /// The FIN.
+    Fin,
+    /// This many octets of text.
+    Text(u64),
+}
+
 /// The connection's settings (the spec's `ValidConfig` fields and what
 /// `initial` copies), with the engine's capacities and choices.
 #[derive(Clone, Copy)]
@@ -1056,9 +1067,23 @@ impl<
         self.finalize(&before, false);
     }
 
-    fn dispatch_event(&mut self, count: u64) {
+    /// `dispatch` of what `dispatch_plan` found: the FIN, or `count`
+    /// octets of text, which `may_dispatch` allowed with the congestion
+    /// state after the idle restart. `dispatch` would find the same, as
+    /// nothing changed since the plan, so it is not asked again.
+    fn dispatch_event(&mut self, plan: Dispatch) {
         let before = self.before();
-        self.dispatch(count);
+        match plan {
+            Dispatch::Text(count) => {
+                let idle = control::sub0(self.tcb.now, self.tcb.last_sent_at);
+                let rto = self.tcb.rto();
+                self.tcb.congestion =
+                    control::idle_restart(self.tcb.congestion, &self.choice, idle, rto);
+                self.send_text(count);
+            }
+            Dispatch::Fin => self.send_fin(),
+            Dispatch::Nothing => {}
+        }
         self.finalize(&before, false);
     }
 
@@ -1142,22 +1167,33 @@ impl<
         did
     }
 
-    /// Whether a dispatch of `count` would send text or the FIN.
-    fn dispatch_would(&mut self, count: u64) -> bool {
+    /// What a dispatch of `dispatch_count`'s count would send: the FIN
+    /// when it is ready (there is then nothing unsent), else that count of
+    /// text when `may_dispatch` allows it with the congestion state after
+    /// the idle restart, else nothing. Both read that state, so it is
+    /// worked out once.
+    fn dispatch_plan(&mut self) -> Dispatch {
         if self.fin_ready() {
-            return true;
+            return Dispatch::Fin;
         }
-        // `may_dispatch` refuses a count of zero, so nothing else is read.
-        if count == 0 {
-            return false;
+        // `may_dispatch` refuses a count of zero, and with nothing unsent
+        // the count is zero whatever the windows allow.
+        if self.unsent == 0 {
+            return Dispatch::Nothing;
         }
         let saved = self.tcb.congestion;
         let idle = control::sub0(self.tcb.now, self.tcb.last_sent_at);
         let rto = self.tcb.rto();
         self.tcb.congestion = control::idle_restart(saved, &self.choice, idle, rto);
-        let would = self.tcb.sending() & self.may_dispatch(count);
+        let room = control::sub0(self.tcb.usable_right(), self.tcb.snd_next);
+        let count = control::min64(room, control::min64(self.unsent, self.payload_limit()));
+        let text = (count != 0) && (self.tcb.sending() && self.may_dispatch(count));
         self.tcb.congestion = saved;
-        would
+        if text {
+            Dispatch::Text(count)
+        } else {
+            Dispatch::Nothing
+        }
     }
 
     /// The count the engine dispatches: as much as both windows and one
@@ -1197,14 +1233,14 @@ impl<
         let mut going = !quiet;
         while going {
             going = false;
-            // With nothing unsent and no FIN ready, the count is zero and
-            // `dispatch_would` is false whatever the room, so the room is
-            // read only when something may be sent.
+            // With nothing unsent and no FIN ready, `dispatch_plan` finds
+            // nothing whatever the room, so the room is read only when
+            // something may be sent.
             if ((self.unsent > 0) | self.fin_ready()) && self.work_room() {
-                let count = self.dispatch_count();
-                if self.dispatch_would(count) {
+                let plan = self.dispatch_plan();
+                if !matches!(plan, Dispatch::Nothing) {
                     let before = self.tcb.snd_next;
-                    self.dispatch_event(count);
+                    self.dispatch_event(plan);
                     going = self.tcb.snd_next > before;
                 }
             }

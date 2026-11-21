@@ -24,7 +24,7 @@ public import FictionetEngineTcp.Groups.rules_join
 public import FictionetEngineTcp.Groups.rules_reset_reply
 public import FictionetEngineTcp.Groups.rules_AckAction
 public import FictionetEngineTcp.Groups.rules_TcpConnection_offered_window
-public import FictionetEngineTcp.Groups.rules_TcpConnection_ack_advance_loop
+public import FictionetEngineTcp.Groups.send_SentRing_any_text
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
