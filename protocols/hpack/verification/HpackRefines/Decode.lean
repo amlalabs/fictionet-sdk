@@ -14,7 +14,7 @@ block decodes (`Hpack.Decodes`, strict) to the arena's fields and the new
 context, the decoder invariant holds again, and the fields fit the arena's
 budget (the HPACK-bomb bound); a decoding error happens only for a block that
 does not decode; a full arena only for a block that does not decode or whose
-fields exceed the budget (`Hpack.Exceeds`). `decode_complete` is the
+fields exceed the budget. `decode_complete` is the
 converse: every block that decodes, to fields within the budget, decodes. -/
 
 open Aeneas Aeneas.Std Result
@@ -34,7 +34,7 @@ def LoopResult (L : Hpack.Limits) (budget : Nat) (c₀ : Hpack.Ctx) (bs : Hpack.
       some (fieldsOf out', ctxOf d') ∧ DecoderHolds d' ∧ charge (fieldsOf out') ≤ budget
   | .Err .Compression => interleave L bs.length true false c₀.pendingMin.isNone c₀ bs = none
   | .Err .TooLarge => interleave L bs.length true false c₀.pendingMin.isNone c₀ bs = none ∨
-      Hpack.Exceeds L budget c₀ bs
+      Exceeds L budget c₀ bs
 
 theorem octs_drop_ne (block : Slice U8) (pos : Nat) (h : pos < block.length) :
     octs (block.val.drop pos) ≠ [] := by
@@ -138,46 +138,19 @@ theorem decode_spec (d : decoder.Decoder) (hd : DecoderHolds d) (block : Slice U
     (fun hm => hd.settled (by simpa using hm)) ha1 (by rw [hb1]) hp'
   exact ⟨r, d', out', hl, hh, hb'.trans hb1, hres, hlim⟩
 
-/-- The decode law: what the HTTP/2 engine cites (see the module comment). -/
-theorem decode_law (d : decoder.Decoder) (hd : DecoderHolds d) (block : Slice U8)
-    (out : decoder.Fields) (ho : FieldsHolds out) :
-    ∃ r d' out', decoder.Decoder.decode d block out = ok (r, d', out') ∧
-      FieldsHolds out' ∧ out'.budget = out.budget ∧
-      match r with
-      | .Ok () => Hpack.Decodes (limitsOf d.limits) true (ctxOf d) (octs block.val)
-            (fieldsOf out') (ctxOf d') ∧ DecoderHolds d' ∧ charge (fieldsOf out') ≤ out.budget.val
-      | .Err .Compression => Hpack.DecoderAllowed (limitsOf d.limits) (ctxOf d) (octs block.val) .decodingError
-      | .Err .TooLarge =>
-          Hpack.DecoderAllowed (limitsOf d.limits) (ctxOf d) (octs block.val) .decodingError ∨
-          Hpack.Exceeds (limitsOf d.limits) out.budget.val (ctxOf d) (octs block.val) := by
-  obtain ⟨r, d', out', hl, hh, hb, hres, -⟩ := decode_spec d hd block out ho
-  have one : 1 ≤ (limitsOf d.limits).maxOctets .nameIndex := hd.one
-  refine ⟨r, d', out', hl, hh, hb, ?_⟩
-  rcases r with ⟨⟩ | e
-  · obtain ⟨hi, hd', hc⟩ := hres
-    exact ⟨(interleave_iff _ one _ _ _ _).mp hi, hd', hc⟩
-  · cases e with
-    | Compression => exact (interleave_none_iff _ one _ _).mp hres
-    | TooLarge =>
-      rcases hres with hn | hx
-      · exact Or.inl ((interleave_none_iff _ one _ _).mp hn)
-      · exact Or.inr hx
-
-/-! ## Completeness -/
-
 /-- A block has at most one first representation. -/
-theorem repWire_unique (L : Hpack.Limits) (one : 1 ≤ L.maxOctets .nameIndex) {r r' : Hpack.Rep}
+theorem repWire_unique (L : Hpack.Limits) {r r' : Hpack.Rep}
     {a a' rest rest' : Hpack.Bytes} (h : Hpack.RepWire L.policy r a)
     (h' : Hpack.RepWire L.policy r' a') (e : a ++ rest = a' ++ rest') : r = r' ∧ rest = rest' := by
-  have h1 := Hpack.Reference.readRep_complete L false h (fun h => absurd h (by simp)) one rest
-  have h2 := Hpack.Reference.readRep_complete L false h' (fun h => absurd h (by simp)) one rest'
+  have h1 := Hpack.Reference.readRep_complete L false h (fun h => absurd h (by simp)) rest
+  have h2 := Hpack.Reference.readRep_complete L false h' (fun h => absurd h (by simp)) rest'
   rw [e, h2] at h1
   simp only [Option.some.injEq, Prod.mk.injEq] at h1
   exact ⟨h1.1.symm, h1.2.symm⟩
 
 /-- A block that decodes and exceeds the budget decodes to fields over it. -/
-theorem exceeds_charge (L : Hpack.Limits) (one : 1 ≤ L.maxOctets .nameIndex) {B : Nat}
-    {c : Hpack.Ctx} {bs : Hpack.Bytes} (hx : Hpack.Exceeds L B c bs) :
+theorem exceeds_charge (L : Hpack.Limits) {B : Nat}
+    {c : Hpack.Ctx} {bs : Hpack.Bytes} (hx : Exceeds L B c bs) :
     ∀ (rs : List Hpack.Rep) (hs : List Hpack.Decoded) (c₁ : Hpack.Ctx),
       Hpack.BlockWire L.policy rs bs → Hpack.run c rs = some (hs, c₁) → B < charge hs := by
   induction hx with
@@ -192,7 +165,7 @@ theorem exceeds_charge (L : Hpack.Limits) (one : 1 ≤ L.maxOctets .nameIndex) {
       | cons _ _ => simp at hb
     | cons r rs =>
       obtain ⟨a, b, he, hwr, -⟩ := hb
-      obtain ⟨rfl, rfl⟩ := repWire_unique L one hw hwr he
+      obtain ⟨rfl, rfl⟩ := repWire_unique L hw hwr he
       simp only [Hpack.run, hs, Option.bind_eq_bind, Option.bind_some] at hr
       cases ht : Hpack.run next rs with
       | none => rw [ht] at hr; simp at hr
@@ -214,7 +187,7 @@ theorem exceeds_charge (L : Hpack.Limits) (one : 1 ≤ L.maxOctets .nameIndex) {
       | cons _ _ => simp at hb
     | cons r rs =>
       obtain ⟨a, b, he, hwr, hwb⟩ := hb
-      obtain ⟨rfl, rfl⟩ := repWire_unique L one hw hwr he
+      obtain ⟨rfl, rfl⟩ := repWire_unique L hw hwr he
       simp only [Hpack.run, hs, Option.bind_eq_bind, Option.bind_some] at hr
       cases ht : Hpack.run next rs with
       | none => rw [ht] at hr; simp at hr
@@ -227,6 +200,33 @@ theorem exceeds_charge (L : Hpack.Limits) (one : 1 ≤ L.maxOctets .nameIndex) {
           cases o <;> simp [charge_singleton, charge_nil]
         omega
 
+/-- The decode law: what the HTTP/2 engine cites (see the module comment). -/
+theorem decode_law (d : decoder.Decoder) (hd : DecoderHolds d) (block : Slice U8)
+    (out : decoder.Fields) (ho : FieldsHolds out) :
+    ∃ r d' out', decoder.Decoder.decode d block out = ok (r, d', out') ∧
+      FieldsHolds out' ∧ out'.budget = out.budget ∧
+      match r with
+      | .Ok () => Hpack.Decodes (limitsOf d.limits) true (ctxOf d) (octs block.val)
+            (fieldsOf out') (ctxOf d') ∧ DecoderHolds d' ∧ charge (fieldsOf out') ≤ out.budget.val
+      | .Err .Compression => Hpack.DecoderAllowed (limitsOf d.limits) (ctxOf d) (octs block.val) .decodingError
+      | .Err .TooLarge => ∀ hs c', Hpack.Decodes (limitsOf d.limits) true (ctxOf d) (octs block.val) hs c' →
+          out.budget.val < charge hs := by
+  obtain ⟨r, d', out', hl, hh, hb, hres, -⟩ := decode_spec d hd block out ho
+  refine ⟨r, d', out', hl, hh, hb, ?_⟩
+  rcases r with ⟨⟩ | e
+  · obtain ⟨hi, hd', hc⟩ := hres
+    exact ⟨(interleave_iff _ _ _ _ _).mp hi, hd', hc⟩
+  · cases e with
+    | Compression => exact (interleave_none_iff _ _ _).mp hres
+    | TooLarge =>
+      intro hs c' hdec
+      rcases hres with hn | hx
+      · exact absurd ⟨hs, c', hdec⟩ ((interleave_none_iff _ _ _).mp hn)
+      · obtain ⟨rs, hw, -, c₁, hr, -⟩ := hdec
+        exact exceeds_charge _ hx rs hs c₁ hw hr
+
+/-! ## Completeness -/
+
 /-- Every block that decodes (strict), to fields within the budget, is
 decoded: the decoder gives exactly those fields and that context. -/
 theorem decode_complete (d : decoder.Decoder) (hd : DecoderHolds d) (block : Slice U8)
@@ -235,19 +235,14 @@ theorem decode_complete (d : decoder.Decoder) (hd : DecoderHolds d) (block : Sli
     (fits : charge hs ≤ out.budget.val) :
     ∃ d' out', decoder.Decoder.decode d block out = ok (.Ok (), d', out') ∧
       fieldsOf out' = hs ∧ ctxOf d' = c' ∧ DecoderHolds d' := by
-  have one : 1 ≤ (limitsOf d.limits).maxOctets .nameIndex := hd.one
   obtain ⟨r, d', out', hl, hh, hb, hres⟩ := decode_law d hd block out ho
   rcases r with ⟨⟩ | e
   · obtain ⟨hdec, hd', -⟩ := hres
-    obtain ⟨e1, e2⟩ := Hpack.Reference.decodes_unique _ one hdec h
+    obtain ⟨e1, e2⟩ := Hpack.Reference.decodes_unique _ hdec h
     exact ⟨d', out', hl, e1, e2, hd'⟩
   · cases e with
     | Compression => exact absurd ⟨hs, c', h⟩ hres
-    | TooLarge =>
-      rcases hres with hn | hx
-      · exact absurd ⟨hs, c', h⟩ hn
-      · obtain ⟨rs, hw, -, -, c₁, hr, -⟩ := h
-        exact absurd (exceeds_charge _ one hx rs hs c₁ hw hr) (by omega)
+    | TooLarge => exact absurd (hres hs c' h) (by omega)
 
 /-! ## Against the reference decoder -/
 
@@ -260,7 +255,6 @@ theorem decode_block (d : decoder.Decoder) (hd : DecoderHolds d) (block : Slice 
     ∃ d' out', decoder.Decoder.decode d block out = ok (.Ok (), d', out') ∧
       fieldsOf out' = hs ∧ ctxOf d' = c' ∧ DecoderHolds d' ∧ d'.limits = d.limits ∧
       FieldsHolds out' ∧ out'.budget = out.budget := by
-  have one : 1 ≤ (limitsOf d.limits).maxOctets .nameIndex := hd.one
   have hi : interleave (limitsOf d.limits) (octs block.val).length true false
       (ctxOf d).pendingMin.isNone (ctxOf d) (octs block.val) = some (hs, c') := by
     rw [interleave_eq_decode, hdec]
@@ -275,18 +269,17 @@ theorem decode_block (d : decoder.Decoder) (hd : DecoderHolds d) (block : Slice 
     | TooLarge =>
       rcases hres with hn | hx
       · simp [hi] at hn
-      · obtain ⟨rs, hw, -, -, c₁, hr, -⟩ := (interleave_iff _ one _ _ _ _).mp hi
-        exact absurd (exceeds_charge _ one hx rs hs c₁ hw hr) (by omega)
+      · obtain ⟨rs, hw, -, c₁, hr, -⟩ := (interleave_iff _ _ _ _ _).mp hi
+        exact absurd (exceeds_charge _ hx rs hs c₁ hw hr) (by omega)
 
 /-- A block the reference decoder rejects is rejected. -/
 theorem decode_rejects (d : decoder.Decoder) (hd : DecoderHolds d) (block : Slice U8)
     (out : decoder.Fields) (ho : FieldsHolds out)
     (hdec : Hpack.Reference.decode (limitsOf d.limits) (ctxOf d) (octs block.val) = none) :
     ∃ e d' out', decoder.Decoder.decode d block out = ok (.Err e, d', out') := by
-  have one : 1 ≤ (limitsOf d.limits).maxOctets .nameIndex := hd.one
   obtain ⟨r, d', out', hl, -, -, hres⟩ := decode_law d hd block out ho
   rcases r with ⟨⟩ | e
-  · have := (Hpack.Reference.decode_iff _ one _ _ _ _).mpr hres.1
+  · have := (Hpack.Reference.decode_iff _ _ _ _ _).mpr hres.1
     rw [hdec] at this; cases this
   · exact ⟨e, d', out', hl⟩
 

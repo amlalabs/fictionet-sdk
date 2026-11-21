@@ -1,8 +1,9 @@
-//! A dynamic table of name-value entries, oldest evicted first, as HPACK
-//! (RFC 7541 sections 2.3.2, 4.1, 4.3 and 4.4) and QPACK (RFC 9204
-//! sections 3.2.1 and 3.2.2) keep it. It is core's weighted FIFO
-//! (`Admission.keepNewest`) with an entry's size as its weight: its name
-//! and value octets plus 32.
+//! A dynamic table of name-value entries, oldest evicted first.
+//!
+//! HPACK (RFC 7541 sections 2.3.2, 4.1, 4.3 and 4.4) and QPACK (RFC 9204
+//! sections 3.2.1 and 3.2.2) keep it this way: entries are evicted from the
+//! end until the table's size fits, an entry's size being its name and
+//! value octets plus 32.
 //!
 //! The storage is two rings allocated once, in `new`, for the largest size
 //! the table may ever have: the entries' octets in one, each entry's place

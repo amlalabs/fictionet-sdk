@@ -429,12 +429,13 @@ theorem run_loop_feed (r : Slice U8) :
       r.val.length - taken.val = k →
       ∃ n s1, prefix_int.Integer.Insts.Fictionet_codecParseBytewise.run_loop s r taken =
           ok (n, s1) ∧ taken.val ≤ n.val ∧ n.val ≤ r.val.length ∧
-        feed fullF byteF s ((r.val.drop taken.val).take (n.val - taken.val)) = (s1, []) := by
+        feed fullF byteF s ((r.val.drop taken.val).take (n.val - taken.val)) = (s1, []) ∧
+        (n.val = r.val.length ∨ fullF s1 = true) := by
   intro k
   induction k with
   | zero =>
     intro s taken hle hk
-    refine ⟨taken, s, ?_, Nat.le_refl _, hle, by simp [feed]⟩
+    refine ⟨taken, s, ?_, Nat.le_refl _, hle, by simp [feed], Or.inl (by omega)⟩
     rw [prefix_int.Integer.Insts.Fictionet_codecParseBytewise.run_loop]
     have : ¬ taken < Slice.len r := by
       intro h
@@ -451,7 +452,7 @@ theorem run_loop_feed (r : Slice U8) :
     simp only [hlt', ↓reduceIte, full_eq', bind_ok]
     by_cases hf : fullF s = true
     · simp only [hf, ↓reduceIte]
-      exact ⟨taken, s, rfl, Nat.le_refl _, hle, by simp [feed]⟩
+      exact ⟨taken, s, rfl, Nat.le_refl _, hle, by simp [feed], Or.inr hf⟩
     · have hf' : fullF s = false := by simpa using hf
       simp only [hf', Bool.false_eq_true, ↓reduceIte]
       obtain ⟨x, hx, hxv⟩ := ok_of_spec (Slice.index_usize_spec r taken (by simpa using hlt))
@@ -460,8 +461,8 @@ theorem run_loop_feed (r : Slice U8) :
       have h1 : (1#usize).val = 1 := rfl
       rw [h1] at ht1v
       simp only [hx, bind_ok, byte_eq' s x, ht1]
-      obtain ⟨n, s1, hloop, hn1, hn2, hfeed⟩ := ih (byteF s x) t1 (by omega) (by omega)
-      refine ⟨n, s1, hloop, by omega, hn2, ?_⟩
+      obtain ⟨n, s1, hloop, hn1, hn2, hfeed, hstop⟩ := ih (byteF s x) t1 (by omega) (by omega)
+      refine ⟨n, s1, hloop, by omega, hn2, ?_, hstop⟩
       have hsplit : (r.val.drop taken.val).take (n.val - taken.val) =
           x :: (r.val.drop t1.val).take (n.val - t1.val) := by
         rw [List.drop_eq_getElem_cons hlt, ht1v, hxv]
@@ -475,7 +476,7 @@ theorem integer_lawful : Lawful BI fullF byteF where
   full_eq := full_eq
   byte_eq := byteMeaning_spec BI byte_total
   run_eq s r _ := by
-    obtain ⟨n, s1, h, _, hn, hf⟩ := run_loop_feed r _ s 0#usize (by simp) rfl
+    obtain ⟨n, s1, h, _, hn, hf, -⟩ := run_loop_feed r _ s 0#usize (by simp) rfl
     refine ⟨n, s1, h, hn, ?_⟩
     simpa using hf
 

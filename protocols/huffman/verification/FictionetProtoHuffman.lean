@@ -22,6 +22,7 @@ public import FictionetProtoHuffman.Groups.huffman_DECODE
 public import FictionetProtoHuffman.Groups.huffman_row
 public import FictionetProtoHuffman.Groups.huffman_emits
 public import FictionetProtoHuffman.Groups.huffman_padded
+public import FictionetProtoHuffman.Groups.huffman_padding
 public import FictionetProtoHuffman.Groups.huffman_LENGTHS
 public import FictionetProtoHuffman.Groups.huffman_short_len_loop
 public import FictionetProtoHuffman.Groups.huffman_long_len_loop

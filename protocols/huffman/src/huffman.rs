@@ -20,8 +20,11 @@ use fictionet_core::{SM, Source, Time};
 pub enum Error {
     /// The data holds the EOS symbol.
     Code,
-    /// The padding is longer than seven bits or is not ones.
-    Padding,
+    /// The padding is longer than seven bits.
+    PaddingTooLong,
+    /// The padding is at most seven bits but not the most significant bits
+    /// of the EOS code (not all ones).
+    PaddingNotEos,
 }
 
 /// What stops [`decode_into`].
@@ -59,6 +62,19 @@ fn padded(state: u8) -> bool {
         return false;
     }
     state < 19
+}
+
+/// The padding a state's bits make at the end of the data (RFC 7541 section
+/// 5.2): valid, longer than seven bits (the states from 75 on), or at most
+/// seven bits that are not all ones.
+fn padding(state: u8) -> Result<(), Error> {
+    if padded(state) {
+        return Ok(());
+    }
+    if state < 75 {
+        return Err(Error::PaddingNotEos);
+    }
+    Err(Error::PaddingTooLong)
 }
 
 #[inline(always)]
@@ -126,17 +142,16 @@ impl Decode {
         }
     }
 
-    /// Ends the coded string: `Code` after EOS, `Padding` for symbols not yet
-    /// taken or padding that is not at most seven one bits.
+    /// Ends the coded string: `Code` after EOS, `PaddingTooLong` or
+    /// `PaddingNotEos` for padding that is not at most seven one bits.
+    /// Symbols not yet taken stay for [`Source::next`].
     pub fn end(&mut self) -> Result<(), Error> {
         if self.failed {
             return Err(Error::Code);
         }
-        if self.count != 0 {
-            return Err(Error::Padding);
-        }
-        if !padded(self.state) {
-            return Err(Error::Padding);
+        match padding(self.state) {
+            Ok(()) => {}
+            Err(error) => return Err(error),
         }
         self.ended = true;
         Ok(())
@@ -238,17 +253,17 @@ pub fn decode_into(coded: &[u8], to: &mut [u8]) -> Result<usize, Refusal> {
         };
         at += 1;
     }
-    if !padded(state) {
-        return Err(Refusal::Coding(Error::Padding));
+    match padding(state) {
+        Ok(()) => Ok(put),
+        Err(error) => Err(Refusal::Coding(error)),
     }
-    Ok(put)
 }
 
 /// The count of symbols the Huffman-coded octets `coded` decode to, with the
 /// table steps of [`decode_into`] and nothing written: what [`Decode`] counts
-/// on the octets, then its end. `Code` when the octets hold EOS, `Padding`
-/// when they end in more than seven bits or in bits that are not ones (RFC
-/// 7541 section 5.2).
+/// on the octets, then its end. `Code` when the octets hold EOS,
+/// `PaddingTooLong` when they end in more than seven bits, `PaddingNotEos`
+/// when they end in bits that are not ones (RFC 7541 section 5.2).
 pub fn decoded_len(coded: &[u8]) -> Result<usize, Error> {
     let mut state = 0u8;
     let mut count = 0usize;
@@ -267,10 +282,10 @@ pub fn decoded_len(coded: &[u8]) -> Result<usize, Error> {
         state = low as u8;
         at += 1;
     }
-    if !padded(state) {
-        return Err(Error::Padding);
+    match padding(state) {
+        Ok(()) => Ok(count),
+        Err(error) => Err(error),
     }
-    Ok(count)
 }
 
 /// One nibble of [`decode_into`] from `state`, with `put` symbols written:
@@ -764,8 +779,8 @@ mod tests {
     }
 
     /// Section 5.2 read bit by bit against Appendix B: whole codes, then at
-    /// most seven one bits.
-    fn reference(coded: &[u8]) -> Option<Vec<u8>> {
+    /// most seven one bits; the error the section names otherwise.
+    fn reference(coded: &[u8]) -> Result<Vec<u8>, Error> {
         let mut out = Vec::new();
         let (mut code, mut length) = (0u32, 0u32);
         for &byte in coded {
@@ -773,7 +788,7 @@ mod tests {
                 code = code << 1 | u32::from(byte >> shift & 1);
                 length += 1;
                 if code == 0x3fff_ffff && length == 30 {
-                    return None;
+                    return Err(Error::Code);
                 }
                 if let Some(symbol) =
                     (0..256).find(|&s| CODES[s] == code && u32::from(LENGTHS[s]) == length)
@@ -783,7 +798,13 @@ mod tests {
                 }
             }
         }
-        (length <= 7 && code == (1 << length) - 1).then_some(out)
+        if length > 7 {
+            return Err(Error::PaddingTooLong);
+        }
+        if code != (1 << length) - 1 {
+            return Err(Error::PaddingNotEos);
+        }
+        Ok(out)
     }
 
     fn encode(plain: &[u8], room: usize) -> Vec<u8> {
@@ -867,7 +888,7 @@ mod tests {
             for cut in 1..=2 {
                 let coded = &coded[..cut];
                 let expected = reference(coded);
-                assert!(bytewise(coded).ok() == expected);
+                assert!(bytewise(coded) == expected, "{coded:?}");
             }
         }
     }
@@ -875,8 +896,8 @@ mod tests {
     #[test]
     fn eos_and_bad_padding_are_refused() {
         assert!(bytewise(&[255; 4]) == Err(Error::Code));
-        assert!(bytewise(&[255]) == Err(Error::Padding));
-        assert!(bytewise(&[0]) == Err(Error::Padding));
+        assert!(bytewise(&[255]) == Err(Error::PaddingTooLong));
+        assert!(bytewise(&[0]) == Err(Error::PaddingNotEos));
         assert!(bytewise(&[]) == Ok(Vec::new()));
     }
 

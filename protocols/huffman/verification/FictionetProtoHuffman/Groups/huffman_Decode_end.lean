@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHuffman.Groups.huffman_Error
-public import FictionetProtoHuffman.Groups.huffman_padded
+public import FictionetProtoHuffman.Groups.huffman_padding
 public import FictionetProtoHuffman.Groups.huffman_Decode
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -31,12 +31,10 @@ def huffman.Decode.end
   if self.failed
   then ok (core.result.Result.Err huffman.Error.Code, self)
   else
-    if self.count != 0#u8
-    then ok (core.result.Result.Err huffman.Error.Padding, self)
-    else
-      let b ← huffman.padded self.state
-      if b
-      then ok (core.result.Result.Ok (), { self with ended := true })
-      else ok (core.result.Result.Err huffman.Error.Padding, self)
+    let r ← huffman.padding self.state
+    match r with
+    | core.result.Result.Ok _ =>
+      ok (core.result.Result.Ok (), { self with ended := true })
+    | core.result.Result.Err _ => ok (r, self)
 
 end fictionet_proto_huffman

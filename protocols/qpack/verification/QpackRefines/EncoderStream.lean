@@ -199,9 +199,9 @@ theorem insert_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : Decode
           · show (⟨octs s1.val, octs s3.val⟩ : Hpack.Field) = _
             rw [hs1v, hs3v]; rfl
         rw [hentry, hcap, ← insert_ring _ _ fits] at htv
-        have hc2 : (st.table.insert e).capacity = st.table.capacity := by rw [insert_eq _ _ fits]
+        have hc2 : (st.table.insert e).capacity = st.table.capacity := by rw [insert_eq _ _]
         have hi2 : (st.table.insert e).insertCount = st.table.insertCount + 1 := by
-          rw [insert_eq _ _ fits]
+          rw [insert_eq _ _]
         exact {
           table := htv
           room := by rw [htl]; exact hroom
@@ -216,7 +216,7 @@ theorem insert_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : Decode
           inserted_lt := by simp only [withTable]; rw [hi2]; exact hlt
           live := by
             simp only [withTable]; rw [hi2]
-            have := length_insert _ _ fits; have := hd.live; omega
+            have := length_insert st.table e; have := hd.live; omega
           blocked := hd.blocked
           held := hd.held
           rows := hd.rows
@@ -227,14 +227,14 @@ theorem insert_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : Decode
 
 theorem ring_get (t : Qpack.DynTable) (r : Nat) (e : Hpack.Field) (h : (ringOf t)[r]? = some e) :
     ∃ e0, t.getRel r = some e0 ∧ e = entryField e0 := by
-  rw [Qpack.DynTable.getRel_eq_entry]
+  unfold Qpack.DynTable.getRel
   simp only [ringOf, List.getElem?_map] at h
   cases h0 : t.entries[r]? with
   | none => rw [h0] at h; cases h
   | some e0 => rw [h0] at h; cases h; exact ⟨e0, rfl, rfl⟩
 
 theorem ring_none (t : Qpack.DynTable) (r : Nat) (h : (ringOf t).length ≤ r) : t.getRel r = none := by
-  rw [Qpack.DynTable.getRel_eq_entry]
+  unfold Qpack.DynTable.getRel
   apply List.getElem?_eq_none
   rw [length_ring] at h; exact h
 
@@ -251,15 +251,7 @@ theorem apply_read_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : De
           DecoderHolds d' (withTable st t')
       | .Err _ => Qpack.applyEncoderInstr st.maxTableCapacity st.table spec = none ∧ d' = d := by
   unfold decoder.Decoder.apply_read
-  by_cases h0 : d.max_capacity = 0#usize
-  · simp only [h0, ↓reduceIte]
-    refine ⟨_, _, rfl, ⟨rfl, rfl⟩, ?_⟩
-    have : st.maxTableCapacity = 0 := by rw [← hd.max, h0]; rfl
-    simp [Qpack.applyEncoderInstr, this]
-  · simp only [h0, ↓reduceIte]
-    have hmax0 : st.maxTableCapacity ≠ 0 := by
-      rw [← hd.max]; intro x; exact h0 (UScalar.val_eq_imp _ _ (by rw [x]; rfl))
-    have hsome : ∀ (r : core.result.Result Unit decoder.EncoderStreamError) (d' : decoder.Decoder)
+  · have hsome : ∀ (r : core.result.Result Unit decoder.EncoderStreamError) (d' : decoder.Decoder)
         (e : Qpack.Entry), Qpack.insertedEntry st.table spec = some e →
         (match r with
          | .Ok () => e.size ≤ st.table.capacity ∧ DecoderHolds d' (withTable st (st.table.insert e))
@@ -273,7 +265,7 @@ theorem apply_read_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : De
         intro c hc; rw [hc] at hent; simp [Qpack.insertedEntry] at hent
       have happ : Qpack.applyEncoderInstr st.maxTableCapacity st.table spec =
           if e.size ≤ st.table.capacity then some (st.table.insert e) else none := by
-        simp only [Qpack.applyEncoderInstr, hmax0, ↓reduceIte]
+        simp only [Qpack.applyEncoderInstr]
         cases spec with
         | setCapacity c => exact absurd rfl (hnotcap c)
         | _ => simp only [hent]
@@ -288,11 +280,11 @@ theorem apply_read_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : De
       cases r with
       | Ok u =>
         obtain ⟨hle, hh⟩ := hv
-        exact ⟨_, by simp only [Qpack.applyEncoderInstr, hmax0, ↓reduceIte, hle], hh⟩
+        exact ⟨_, by simp only [Qpack.applyEncoderInstr, ↓reduceIte, hle], hh⟩
       | Err x =>
         obtain ⟨_, rfl⟩ := hv
         refine ⟨?_, rfl⟩
-        simp only [Qpack.applyEncoderInstr, hmax0, ↓reduceIte]
+        simp only [Qpack.applyEncoderInstr]
         rw [ite_eq_right (by omega)]
     | InsertNameRef nm value =>
       obtain ⟨v, hvt, rfl⟩ := hi
@@ -303,7 +295,7 @@ theorem apply_read_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : De
         cases r with
         | none =>
           refine ⟨_, _, rfl, ⟨rfl, rfl⟩, ?_⟩
-          simp [Qpack.applyEncoderInstr, hmax0, Qpack.insertedEntry, insRefOf, hrv]
+          simp [Qpack.applyEncoderInstr, Qpack.insertedEntry, insRefOf, hrv]
         | some pr =>
           obtain ⟨e0, he, ns, nl, vs, vl, rfl, h1, h2, h3, h4⟩ := hrv
           obtain ⟨r, d', hins, hl, hv⟩ := insert_spec d st hd bytes ⟨.Fixed ns nl, .Wire value⟩
@@ -316,7 +308,7 @@ theorem apply_read_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : De
         cases r with
         | none =>
           refine ⟨_, _, rfl, ⟨rfl, rfl⟩, ?_⟩
-          simp [Qpack.applyEncoderInstr, hmax0, Qpack.insertedEntry, insRefOf,
+          simp [Qpack.applyEncoderInstr, Qpack.insertedEntry, insRefOf,
             ring_none _ _ hrv]
         | some pr =>
           obtain ⟨e, he, hn, _⟩ := hrv
@@ -338,7 +330,7 @@ theorem apply_read_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : De
       cases r with
       | none =>
         refine ⟨_, _, rfl, ⟨rfl, rfl⟩, ?_⟩
-        simp [Qpack.applyEncoderInstr, hmax0, Qpack.insertedEntry, ring_none _ _ hrv]
+        simp [Qpack.applyEncoderInstr, Qpack.insertedEntry, ring_none _ _ hrv]
       | some pr =>
         obtain ⟨e, he, hn, hv0⟩ := hrv
         obtain ⟨e0, hg, rfl⟩ := ring_get _ _ _ he
@@ -410,16 +402,14 @@ theorem apply_count {M : Nat} {t t' : Qpack.DynTable} {i : Qpack.EncoderInstr}
     (h : Qpack.applyEncoderInstr M t i = some t') : t'.insertCount ≤ t.insertCount + 1 := by
   simp only [Qpack.applyEncoderInstr] at h
   split at h
-  · cases h
   · split at h
+    · cases h; rw [setCapacity_eq]; exact Nat.le_succ _
+    · cases h
+  · split at h
+    · cases h
     · split at h
-      · cases h; rw [setCapacity_eq]; exact Nat.le_succ _
+      · cases h; rw [insert_eq _ _]
       · cases h
-    · split at h
-      · cases h
-      · split at h
-        · rename_i e _ hfit; cases h; rw [insert_eq _ _ hfit]
-        · cases h
 
 theorem encoder_stream_loop_spec (st0 : Qpack.DecoderState) (L : decoder.Limits) (X : decoder.Excess)
     (bytes : Slice U8) (hb : 2 * bytes.val.length ≤ Usize.max) :

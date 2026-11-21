@@ -420,8 +420,15 @@ fn rejects_a_capacity_above_the_maximum() {
         decoder.encoder_stream(&hex("3fbd01")),
         Err(EncoderStreamError)
     );
+    // RFC 9204 section 4.3.1: under a maximum of zero, a capacity of zero
+    // does not exceed it; one does.
     let mut zero = decoder_zero();
-    assert_eq!(zero.encoder_stream(&hex("20")), Err(EncoderStreamError));
+    assert_eq!(zero.encoder_stream(&hex("20")), Ok(1));
+    let mut zero = decoder_zero();
+    assert_eq!(zero.encoder_stream(&hex("21")), Err(EncoderStreamError));
+    // Section 3.2.2: the capacity stays zero, so no entry fits.
+    let mut zero = decoder_zero();
+    assert_eq!(zero.encoder_stream(&hex("c000")), Err(EncoderStreamError));
 }
 
 fn decoder_zero() -> Decoder {
