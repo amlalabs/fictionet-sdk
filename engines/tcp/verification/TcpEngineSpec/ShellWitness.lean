@@ -29,7 +29,7 @@ def leastStart (pair : SocketPair) : Shell where
 
 theorem leastStart_init (src : IssSource) (pair : SocketPair) :
     (shell src engineReserve (leastStart pair)).init (leastStart pair) := by
-  refine ⟨rfl, ⟨{}, false, rfl⟩, initial_default_valid, ?_, rfl, ?_, rfl, rfl, rfl, rfl, rfl,
+  refine ⟨rfl, ⟨{}, false, rfl⟩, initial_default_valid, ?_, ?_, rfl, rfl, rfl, rfl, rfl,
     by norm_num [leastStart, initial], by norm_num [leastStart, initial]⟩
   · intro d h
     cases h
@@ -51,7 +51,7 @@ theorem start_room (src : IssSource) (start : Shell)
     (shell src engineReserve start).roomBelow start ∧
       (shell src engineReserve start).roomAbove start := by
   have live := (shell_progress src engineReserve start (by decide)).live init
-  obtain ⟨_, ⟨cfg, recovery, tcb⟩, _, _, _, sized, ip, user, _⟩ := init
+  obtain ⟨_, ⟨cfg, recovery, tcb⟩, _, _, sized, ip, user, _⟩ := init
   have deferred : start.engine.tcb.deferredSegments = [] := by rw [tcb]; rfl
   have batch : start.engine.tcb.batchPending = false := by rw [tcb]; rfl
   have room : start.engine.Room engineReserve := by
