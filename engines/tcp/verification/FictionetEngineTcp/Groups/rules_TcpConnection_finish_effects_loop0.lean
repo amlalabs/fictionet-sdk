@@ -53,7 +53,7 @@ def rules.TcpConnection.finish_effects_loop0
   (t : control.Tcb) (i : Std.U64) (sr : send.SentRing SENT)
   (sb : send.SendBuffer R) (w : receive.Window R V) (s : send.Scoreboard V)
   (q : fictionet_core.queue.Queue (types.IpOutput B) IPQ)
-  (q1 : fictionet_core.queue.Queue (types.Notice B R) USERQ)
+  (q1 : fictionet_core.queue.Queue (types.Notice R) USERQ)
   (a : Array (Option (rules.Fx B R)) 25#usize) (i1 : Std.Usize)
   (a1 : Array (Option (types.Segment B)) DEFER) (i2 : Std.Usize)
   (i3 : Std.Usize) (o : Option (types.Segment B)) (o1 : Option control.Saved)
@@ -117,7 +117,7 @@ def rules.TcpConnection.finish_effects_loop1
   Result (control.Tcb × Std.U64 × (send.SentRing SENT) × (send.SendBuffer R)
     × (receive.Window R V) × (send.Scoreboard V) ×
     (fictionet_core.queue.Queue (types.IpOutput B) IPQ) ×
-    (fictionet_core.queue.Queue (types.Notice B R) USERQ) × (Array (Option
+    (fictionet_core.queue.Queue (types.Notice R) USERQ) × (Array (Option
     (rules.Fx B R)) 25#usize) × Std.Usize × (Array (Option (types.Segment B))
     DEFER) × Std.Usize × Std.Usize × (Option (types.Segment B)) × (Option
     control.Saved) × S × control.Choice × Std.Usize × Bool × Bool × Bool)
@@ -184,7 +184,7 @@ def rules.TcpConnection.finish_effects_loop2
   Result (control.Tcb × Std.U64 × (send.SentRing SENT) × (send.SendBuffer R)
     × (receive.Window R V) × (send.Scoreboard V) ×
     (fictionet_core.queue.Queue (types.IpOutput B) IPQ) ×
-    (fictionet_core.queue.Queue (types.Notice B R) USERQ) × (Array (Option
+    (fictionet_core.queue.Queue (types.Notice R) USERQ) × (Array (Option
     (rules.Fx B R)) 25#usize) × (Array (Option (types.Segment B)) DEFER) ×
     Std.Usize × Std.Usize × (Option (types.Segment B)) × (Option
     control.Saved) × S × control.Choice × Std.Usize × Bool × Bool × Bool)

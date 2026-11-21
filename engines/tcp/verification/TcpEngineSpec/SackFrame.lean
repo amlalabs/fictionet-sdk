@@ -234,9 +234,13 @@ theorem abort_sackSafe (t : Tcb) (h : t.SackSafe) : (abort t).1.SackSafe := by
   unfold abort
   repeat' (first | exact h | exact reject_sackSafe t | split)
 
+theorem consume_sackSafe (t : Tcb) (count : Nat) (h : t.SackSafe) : (consume t count).1.SackSafe := by
+  unfold consume
+  dsimp only
+  repeat' (first | exact h | split)
+
 theorem deliver_sackSafe (t : Tcb) (h : t.SackSafe) : (deliver t).1.SackSafe := by
   unfold deliver
-  dsimp only
   repeat' (first | exact h | split)
 
 theorem zeroWindowProbe_sackSafe (t : Tcb) (h : t.SackSafe) :
@@ -440,9 +444,13 @@ theorem poll_noSack (t : Tcb) (c : Choice) : SackPlain (poll t c).2 := by
   · dsimp only
     exact dispatch_noSack _ _ _
 
+theorem consume_noSack (t : Tcb) (count : Nat) : SackPlain (consume t count).2 := by
+  unfold consume
+  dsimp only
+  sack_base
+
 theorem deliver_noSack (t : Tcb) : SackPlain (deliver t).2 := by
   unfold deliver
-  dsimp only
   sack_base
 
 macro "sack_tree" : tactic =>
@@ -576,6 +584,7 @@ theorem stepCore_sackSafe (t : Tcb) (c : Choice) (e : Event) (h : t.SackSafe) :
       | exact h
       | exact flush_sackSafe t .closed
       | exact abort_sackSafe t h
+      | exact consume_sackSafe t _ h
       | exact deliver_sackSafe t h
       | exact poll_sackSafe t c h
       | exact receiveIcmp_sackSafe t _ h
@@ -593,6 +602,7 @@ theorem stepCore_noSack (t : Tcb) (c : Choice) (e : Event) (h : t.SackSafe) :
   cases e with
   | segment a iss => exact (segment_sack t c a iss h).2
   | finishBatch => exact (holdAcks_sack _ _ h SackPlain.nil).2
+  | consumed count => exact consume_noSack t count
   | deliver => exact deliver_noSack t
   | accept iss =>
     dsimp only [stepCore]

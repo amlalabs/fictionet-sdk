@@ -821,6 +821,7 @@ theorem receiveText_kv : kv (receiveText t p).1 = kv t := by unfold receiveText;
 theorem challenge_kv : kv (challenge t).1 = kv t := by unfold challenge; kb
 theorem acknowledge_kv (need : AckNeed) : kv (acknowledge t c need).1 = kv t := by
   unfold acknowledge; kb
+theorem consume_kv (count : Nat) : kv (consume t count).1 = kv t := by unfold consume; kb
 theorem deliver_kv : kv (deliver t).1 = kv t := by unfold deliver; kb
 end
 
@@ -1340,6 +1341,9 @@ theorem stepCore_pending {S Y D : Nat} (t : Tcb) (c : Choice) (e : Event) (side 
     simp only [stepCore]
     repeat' split
     all_goals exact (h.of_kv (by rfl)).pending _
+  | consumed count =>
+    simp only [stepCore, quiet]
+    exact (h.of_kv (consume_kv t count)).pending _
   | deliver =>
     simp only [stepCore, quiet]
     exact (h.of_kv (deliver_kv t)).pending _

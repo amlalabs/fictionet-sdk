@@ -208,11 +208,9 @@ pub struct IcmpError {
 }
 
 /// What the application is told (`TcpSpec.Effect`, less what goes to IP).
-pub enum Notice<B, R> {
+pub enum Notice<R> {
     Request,
     Established,
-    /// Delivered octets in a buffer of their own.
-    Data(Octets<B>),
     Urgent(u64),
     EndOfStream,
     Reset,
@@ -316,6 +314,9 @@ pub enum Command<B, R> {
     Status,
     UrgentStatus,
     Recover,
+    /// RFC 9293 section 3.9.1.3: the taker read this many of the ready
+    /// octets where they lie (`TcpConnection::readable`) and took them.
+    Consumed(u64),
 }
 
 /// What the world gives the engine besides its inputs.
@@ -324,9 +325,8 @@ pub trait Services<B> {
     /// connection at `now` milliseconds: the four-microsecond clock plus
     /// the secret keyed function of the socket pair.
     fn iss(&mut self, now: u64) -> u32;
-    /// A buffer of its own, `len` octets long, for the engine to write: for
-    /// delivered text and for each segment's text. Its `AsMut` view must be
-    /// exactly `len` octets.
+    /// A buffer of its own, `len` octets long, for the engine to write each
+    /// segment's text. Its `AsMut` view must be exactly `len` octets.
     fn buffer(&mut self, len: usize) -> B;
     /// RFC 9293 sections 3.7.1 and 3.9.2.1: the IP option octets the route
     /// costs on this connection's path.

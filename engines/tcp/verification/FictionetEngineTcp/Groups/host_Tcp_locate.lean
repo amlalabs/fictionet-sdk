@@ -92,8 +92,8 @@ def host.Tcp.read
   (MemoryInst : host.Memory W R V)
   (self : host.Tcp P B R V W N M H SENT IPQ USERQ DEFER)
   (pair : host.SocketPair) :
-  Result ((Option (types.Notice B R)) × (host.Tcp P B R V W N M H SENT IPQ
-    USERQ DEFER))
+  Result ((Option (types.Notice R)) × (host.Tcp P B R V W N M H SENT IPQ USERQ
+    DEFER))
   := do
   let (o, self1) ←
     host.Tcp.locate fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst

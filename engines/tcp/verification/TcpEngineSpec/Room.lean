@@ -232,13 +232,21 @@ theorem finalize_counts (before : Tcb) (c : Choice) (refresh : Bool) (after : Tc
   rw [userCount_append, userCount_append] at total' user
   omega
 
-/-- A delivery queues one range of text, perhaps an urgent report, and
-perhaps a window update (RFC 9293 sections 3.8.6.2.2 and 3.10.3). -/
-theorem deliver_counts (t : Tcb) : ipCount (deliver t).2 ≤ 1 ∧ userCount (deliver t).2 ≤ 2 := by
-  unfold deliver
+/-- Consuming queues perhaps an urgent report and perhaps a window update
+(RFC 9293 sections 3.8.5 and 3.8.6.2.2). -/
+theorem consume_counts (t : Tcb) (count : Nat) :
+    ipCount (consume t count).2 ≤ 1 ∧ userCount (consume t count).2 ≤ 1 := by
+  unfold consume
   dsimp only
   repeat' split
   all_goals simp [ipCount, userCount, Effect.toIp, acknowledgment]
+
+/-- A delivery queues at most the end of the stream (RFC 9293 section
+3.10.3). -/
+theorem deliver_counts (t : Tcb) : ipCount (deliver t).2 = 0 ∧ userCount (deliver t).2 ≤ 1 := by
+  unfold deliver
+  split
+  all_goals simp [ipCount, userCount, Effect.toIp]
 
 /-- The effects of a step are its event's, with what `finalize` adds. -/
 theorem step_counts (t : Tcb) (c : Choice) (time : Tick) (e : Event) :
@@ -285,21 +293,19 @@ theorem work_bound (t : Tcb) (c : Choice) (time : Tick) (e : Event)
 `u` was pending in `t`: the engine's own work never defers a segment or
 starts a batch (RFC 9293 section 3.10.7.4 defers only for arrivals).
 Also the frame every event's core keeps: the clock (only `step`'s
-`advance` moves it), the timer slack that `Allowed` reads, and the
-delivery limit the machine promises its application. -/
+`advance` moves it) and the timer slack that `Allowed` reads. -/
 def Tcb.Calm (t u : Tcb) : Prop :=
   u.deferredSegments.length ≤ t.deferredSegments.length ∧
     (u.batchPending = true → t.batchPending = true) ∧
-    u.now = t.now ∧ u.timerSlack = t.timerSlack ∧ u.deliveryLimit = t.deliveryLimit
+    u.now = t.now ∧ u.timerSlack = t.timerSlack
 
 theorem Tcb.Calm.same {t u : Tcb} (d : u.deferredSegments = t.deferredSegments)
     (b : u.batchPending = t.batchPending) (n : u.now = t.now := by rfl)
-    (s : u.timerSlack = t.timerSlack := by rfl)
-    (l : u.deliveryLimit = t.deliveryLimit := by rfl) : Tcb.Calm t u :=
-  ⟨by rw [d], by rw [b]; exact id, n, s, l⟩
+    (s : u.timerSlack = t.timerSlack := by rfl) : Tcb.Calm t u :=
+  ⟨by rw [d], by rw [b]; exact id, n, s⟩
 
 theorem flush_calm (t : Tcb) (s : State) : Tcb.Calm t (flush t s) :=
-  ⟨by simp [flush], by simp [flush], rfl, rfl, rfl⟩
+  ⟨by simp [flush], by simp [flush], rfl, rfl⟩
 
 theorem sendFin_calm (t : Tcb) : Tcb.Calm t (sendFin t).1 := by
   unfold sendFin
@@ -317,9 +323,13 @@ theorem retransmitHead_calm (t : Tcb) : Tcb.Calm t (retransmitHead t).1 := by
   · dsimp only
     repeat' first | exact Tcb.Calm.same rfl rfl | split
 
+theorem consume_calm (t : Tcb) (count : Nat) : Tcb.Calm t (consume t count).1 := by
+  unfold consume
+  dsimp only
+  repeat' first | exact Tcb.Calm.same rfl rfl | split
+
 theorem deliver_calm (t : Tcb) : Tcb.Calm t (deliver t).1 := by
   unfold deliver
-  dsimp only
   repeat' first | exact Tcb.Calm.same rfl rfl | split
 
 theorem calm_ite {t : Tcb} {p : Prop} [Decidable p] {a b : Tcb × List Effect}

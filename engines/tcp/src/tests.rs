@@ -54,7 +54,7 @@ impl Services<Buf> for World {
 
 /// The receive and send buffers an open hands over.
 type Bytes = Vec<u8>;
-type Told = Notice<Buf, Bytes>;
+type Told = Notice<Bytes>;
 type EngineOf<const N: usize> = TcpConnection<Buf, World, Bytes, Vec<u64>, N, 64, 64, 64>;
 type Engine = EngineOf<160>;
 
@@ -118,6 +118,10 @@ struct Side<const N: usize = 160> {
     written: Vec<u8>,
     to_write: VecDeque<u8>,
     read: Vec<u8>,
+    /// The most octets the application takes in one `Consumed`.
+    read_piece: u64,
+    /// How many `Consumed` commands it gave.
+    reads: usize,
     notices: Vec<Told>,
     sent: Vec<Segment<Buf>>,
     eof: bool,
@@ -134,6 +138,8 @@ impl<const N: usize> Side<N> {
             written: Vec::new(),
             to_write: VecDeque::new(),
             read: Vec::new(),
+            read_piece: u64::MAX,
+            reads: 0,
             notices: Vec::new(),
             sent: Vec::new(),
             eof: false,
@@ -167,14 +173,32 @@ impl<const N: usize> Side<N> {
         self.drain_notices();
     }
 
+    /// Takes every notice, and reads the ready text where it lies and
+    /// consumes it, in pieces of at most `read_piece`, while the engine
+    /// takes commands.
     fn drain_notices(&mut self) {
-        while let Some(Up(notice)) = Source::<Up<Told>>::next(&mut *self.tcp) {
-            match &notice {
-                Notice::Data(octets) => self.read.extend_from_slice(octets.bytes()),
-                Notice::EndOfStream => self.eof = true,
-                _ => {}
+        loop {
+            while let Some(Up(notice)) = Source::<Up<Told>>::next(&mut *self.tcp) {
+                if let Notice::EndOfStream = &notice {
+                    self.eof = true;
+                }
+                self.notices.push(notice);
             }
-            self.notices.push(notice);
+            let ready = self.tcp.ready().min(self.read_piece);
+            if (ready == 0) || !fictionet_core::Room::<Down<Command<Buf, Bytes>>>::room(&*self.tcp)
+            {
+                return;
+            }
+            let (first, second) = self.tcp.readable();
+            let take = ready as usize;
+            let from_first = take.min(first.len());
+            self.read.extend_from_slice(&first[..from_first]);
+            self.read.extend_from_slice(&second[..take - from_first]);
+            self.reads += 1;
+            let now = self.tcp.now();
+            let mut feed = Feed(VecDeque::from([Down(Command::Consumed(ready))]));
+            SM::<Down<Command<Buf, Bytes>>>::step(&mut *self.tcp, Time(now), &mut feed);
+            assert!(feed.0.is_empty(), "the engine took the command");
         }
     }
 
@@ -581,17 +605,13 @@ fn abort_resets_the_peer() {
     assert!(run.b.told(|n| matches!(n, Notice::Error(Error::Reset))));
 }
 
-/// A FIN after text, delivered in pieces under a small delivery limit, then
-/// an abort: the flushed receive window starts at RCV.NXT, which counts the
+/// A FIN after text, consumed in pieces of 100 octets, then an abort: the flushed receive window starts at RCV.NXT, which counts the
 /// FIN (RFC 9293 sections 3.4 and 3.10.7.4; `TcpSpec.flush` keeps the
 /// receive sequence).
 #[test]
 fn a_flush_after_the_peer_fin_starts_the_window_at_rcv_next() {
-    let a_config = Config {
-        delivery_limit: 100,
-        ..plain()
-    };
-    let mut run = Run::<160>::new(a_config, plain(), CLEAN, 41);
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 41);
+    run.a.read_piece = 100;
     run.open();
     assert!(run.until(10, 10, established));
     let mut rng = Rng(43);
@@ -601,13 +621,7 @@ fn a_flush_after_the_peer_fin_starts_the_window_at_rcv_next() {
     run.b.command(now, Command::Close);
     assert!(run.until(100, 10, |r| r.a.eof), "A sees the end");
     assert_eq!(run.a.read, run.b.written);
-    let pieces = run
-        .a
-        .notices
-        .iter()
-        .filter(|n| matches!(n, Notice::Data(_)))
-        .count();
-    assert!(pieces >= 3, "the limit splits the delivery");
+    assert!(run.a.reads >= 3, "the application took the text in pieces");
     let ends = run
         .a
         .notices
@@ -882,10 +896,6 @@ fn invalid_settings_are_refused() {
         },
         Config {
             ack_delay: Some(450),
-            ..plain()
-        },
-        Config {
-            delivery_limit: 0,
             ..plain()
         },
         // The guards that protect arithmetic refuse rather than overflow.
@@ -1362,57 +1372,57 @@ fn wake_had_come(wake: Option<Time>, now: u64) -> bool {
     }
 }
 
-/// S1, first form: deliveries stopped for room are owed. Once the
-/// application pulls its notices the wake says the work is waiting, and the
-/// next step delivers.
+/// S1, first form: sends stopped for room are owed. Once the driver pulls
+/// the requests for IP the wake says the work is waiting, and the next step
+/// sends.
 #[test]
-fn a_pull_makes_an_owed_delivery_due() {
+fn a_pull_makes_an_owed_send_due() {
     let a_config = Config {
         nagle: false,
         ..plain()
     };
-    let b_config = Config {
-        delivery_limit: 1,
-        ..plain()
-    };
-    let mut run = Run::<160>::new(a_config, b_config, CLEAN, 3);
+    let mut run = Run::<160>::new(a_config, plain(), CLEAN, 3);
     run.open();
     assert!(run.until(10, 10, established));
+    // Only the queue's room stops the sends.
+    run.a.tcp.tcb.congestion.cwnd = 1 << 20;
+    let _ = run.a.outputs();
+    fill_to_the_edge(&mut run.a.tcp, true);
     let mut rng = Rng(5);
-    run.a.to_write = data(&mut rng, 400);
+    let bytes: Vec<u8> = data(&mut rng, 40 * 1460).into();
+    run.a.written.extend_from_slice(&bytes);
     let now = run.now;
-    run.a.write_some(now, 400);
-    let segments = run.a.outputs();
-    assert_eq!(segments.len(), 1);
-    fill_to_the_edge(&mut run.b.tcp, false);
-    let answer = step_below(
-        &mut run.b.tcp,
-        now,
-        segments.into_iter().map(|s| arrival(s, false)).collect(),
-    );
+    let mut feed = Feed(VecDeque::from([Down(Command::Write {
+        data: Octets::new(Buf(Rc::from(bytes))),
+        urgent: false,
+    })]));
+    let answer = SM::<Down<Command<Buf, Bytes>>>::step(&mut *run.a.tcp, Time(now), &mut feed);
+    assert!(feed.0.is_empty(), "the engine took the write");
     assert_eq!(answer, Some(Time(now)));
-    let waiting = run.b.tcp.ready();
-    assert!(waiting > 0, "the deliveries stopped for room");
-    run.b.drain_notices();
-    let wake = Wake::wake(&*run.b.tcp);
+    let waiting = run.a.tcp.unsent();
+    assert!(waiting > 0, "the sends stopped for room");
+    let pulled = run.a.outputs();
+    assert!(!pulled.is_empty());
+    let wake = Wake::wake(&*run.a.tcp);
     let later = now + 1;
-    let answer = step_below(&mut run.b.tcp, later, Vec::new());
-    assert!(run.b.tcp.ready() < waiting, "the next step delivers");
+    let answer = step_below(&mut run.a.tcp, later, Vec::new());
+    assert!(run.a.tcp.unsent() < waiting, "the next step sends");
     assert_eq!(answer, Some(Time(later)));
     assert!(
         wake_had_come(wake, later),
-        "the wake announced the delivery: {wake:?}"
+        "the wake announced the send: {wake:?}"
     );
-    // Everything arrives once the application keeps pulling.
+    let mut segments = pulled;
+    // Everything goes out once the driver keeps pulling.
     for _ in 0..1_000 {
-        run.b.drain_notices();
-        if run.b.tcp.ready() == 0 {
+        segments.extend(run.a.outputs());
+        if run.a.tcp.unsent() == 0 {
             break;
         }
-        assert!(wake_had_come(Wake::wake(&*run.b.tcp), later));
-        step_below(&mut run.b.tcp, later, Vec::new());
+        assert!(wake_had_come(Wake::wake(&*run.a.tcp), later));
+        step_below(&mut run.a.tcp, later, Vec::new());
     }
-    run.b.drain_notices();
+    deliver_to(&mut run.b, later, segments);
     assert_eq!(run.b.read, run.a.written);
 }
 

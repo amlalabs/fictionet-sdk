@@ -65,10 +65,14 @@ fn no_end(c: &Connected) {
 fn ended(c: &Connected, bytes: &[u8], state: State) {
     assert_eq!(c.host.read(), bytes);
     assert_eq!(c.host.tcp.state(), state);
+    assert_eq!(
+        c.host.end_after,
+        Some(bytes.len()),
+        "text must precede end of stream"
+    );
     let mut end = false;
     for notice in &c.host.notices {
         match notice {
-            Notice::Data(_) => assert!(!end, "text must precede end of stream"),
             Notice::EndOfStream => {
                 assert!(!end, "end of stream is delivered once");
                 end = true;

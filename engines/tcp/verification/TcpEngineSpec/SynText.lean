@@ -286,10 +286,15 @@ theorem abort_synText (t : Tcb) (h : t.SynText) :
   unfold abort
   split <;> first | exact h | exact reject_synText t
 
+theorem consume_synText (t : Tcb) (count : Nat) (h : t.SynText) :
+    (consume t count).1.SynText := by
+  unfold consume
+  dsimp only
+  repeat' (first | exact h | split)
+
 theorem deliver_synText (t : Tcb) (h : t.SynText) :
     (deliver t).1.SynText := by
   unfold deliver
-  dsimp only
   repeat' (first | exact h | split)
 
 theorem zeroWindowProbe_synText (t : Tcb) (h : t.SynText) (active : sending t = true) :
@@ -419,6 +424,7 @@ theorem stepCore_synText (t : Tcb) (c : Choice) (e : Event) (h : t.SynText) :
       | with_reducible apply receiveSegment_synText
       | with_reducible apply sendFin_synText
       | with_reducible apply abort_synText
+      | with_reducible apply consume_synText
       | with_reducible apply deliver_synText
       | with_reducible apply dispatch_synText
       | with_reducible apply poll_synText
