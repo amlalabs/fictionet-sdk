@@ -1,0 +1,343 @@
+import RfcAcceptance
+import DnsFraming
+
+/-! # DNS: the RFC acceptance test
+
+The top theorems of `protocols/dns/verification`, each checked by
+`#rfc_acceptance` against `rfc/dns` (`DnsProtoSpec`): a witness that meets
+its hypotheses, and a refutation with one translated function broken, on
+one concrete input the RFC spec decides. The coverage list at the end names
+every rule of `DnsProtoSpec`: first the codec's (framing, the header, EDNS
+options, then the message decoder and encoder), each with the theorem that
+covers it or "not covered", then the rules of the engines, resolvers,
+caches, zones and transports that use the codec, which no codec theorem
+covers. -/
+
+open Aeneas Aeneas.Std Result fictionet_proto_dns
+
+namespace DnsAcceptance
+
+/-! ## Values for the witnesses and the refutations -/
+
+/-- A slice of the given octets. -/
+def sl (l : List U8) (h : l.length ≤ Usize.max) : Slice U8 :=
+  ⟨_, Aeneas.Data.ListN.ListN.fromList l, h⟩
+
+@[simp] theorem sl_val (l : List U8) (h : l.length ≤ Usize.max) : (sl l h).val = l := by
+  simp only [sl, Slice.val, Aeneas.Data.ListN.ListN.from_to_inverse]
+
+/-- The empty slice. -/
+def none0 : Slice U8 := sl [] (by simp)
+
+/-- Two zero octets: a frame holding the empty message, or room for one. -/
+def zero2 : Slice U8 := sl [0#u8, 0#u8] (by simp; scalar_tac)
+
+/-- Four zero octets: an EDNS option with code 0 and no data. -/
+def zero4 : Slice U8 := sl [0#u8, 0#u8, 0#u8, 0#u8] (by simp; scalar_tac)
+
+/-- Twelve zero octets: a header. -/
+def zero12 : Slice U8 :=
+  sl [0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8]
+    (by simp; scalar_tac)
+
+/-- The empty message. -/
+def empty : dns_framing.StreamMessage := { message := none0 }
+
+/-! ## TCP framing (RFC 1035 4.2.2, RFC 7766 8) -/
+
+#rfc_acceptance DnsFraming.parse_deframe
+  (witness := ⟨none0, trivial⟩)
+  (mutant dns_framing.StreamMessage.parse := fun _ => ok none)
+  (refutes := by
+    intro h
+    obtain ⟨r, hr, hv, -⟩ := h zero2
+    rw [ok.injEq] at hr
+    subst hr
+    simp [zero2, Dns.readFrame, Dns.be16, Dns.slice, Dns.beNat] at hv)
+  (pin := 9127743453778573011)
+
+#rfc_acceptance DnsFraming.write_tcpFrame
+  (witness := ⟨empty, zero2, trivial⟩)
+  (mutant dns_framing.StreamMessage.write_to_prefix := fun _ out => ok (.Err .Cut, out))
+  (refutes := by
+    intro h
+    obtain ⟨r, out', hw, hok, -, -⟩ := h empty zero2
+    simp only [ok.injEq, Prod.mk.injEq] at hw
+    obtain ⟨rfl, rfl⟩ := hw
+    obtain ⟨n, hn, -⟩ := hok (by simp [empty, none0, Slice.length])
+      (by simp [empty, none0, zero2, Slice.length])
+    cases hn)
+  (pin := 12313039440236095327)
+
+#rfc_acceptance DnsFraming.write_frameOf
+  (witness := ⟨empty, zero2, trivial⟩)
+  (mutant dns_framing.StreamMessage.write_to_prefix := fun _ out => ok (.Err .Size, out))
+  (refutes := by
+    intro h
+    obtain ⟨r, out', hw, hm⟩ := h empty zero2
+    simp only [ok.injEq, Prod.mk.injEq] at hw
+    obtain ⟨rfl, rfl⟩ := hw
+    simp only [empty, none0, sl_val, List.map_nil, Dns.frameOf, List.length_nil] at hm
+    obtain ⟨hok, -⟩ := hm
+    obtain ⟨n, hn, -⟩ := hok (by simp [Dns.tcpFrame, zero2, Slice.length])
+    cases hn)
+  (pin := 11706994678824498236)
+
+#rfc_acceptance DnsFraming.write_parse
+  (witness := ⟨empty, zero2, by simp [empty, none0, Slice.length],
+    by simp [empty, none0, zero2, Slice.length], trivial⟩)
+  (mutant dns_framing.StreamMessage.write_to_prefix := fun _ out => ok (.Err .Cut, out))
+  (refutes := by
+    intro h
+    obtain ⟨n, out', hw, -⟩ := h empty zero2 (by simp [empty, none0, Slice.length])
+      (by simp [empty, none0, zero2, Slice.length])
+    simp at hw)
+  (pin := 7513126750310248204)
+
+/-! ## EDNS options (RFC 6891 6.1.2) -/
+
+#rfc_acceptance DnsFraming.options_step
+  (witness := trivial)
+  (mutant dns_options.EdnsOption.Insts.Fictionet_pzReadAError.read :=
+    fun _ => ok (.Err .Length))
+  (refutes := by
+    intro h
+    obtain ⟨r, it', hn, hd⟩ := h.2 [] [] { rest := zero4, item := () }
+    unfold fictionet_pz.Items.Insts.CoreIterTraitsIteratorIteratorResult.next at hn
+    simp [zero4, core.slice.Slice.is_empty, Slice.length, core.slice.Slice.split_at,
+      Slice.len] at hn
+    obtain ⟨rfl, -⟩ := hn
+    rw [Dns.decodeOptions] at hd
+    simp [zero4, Dns.be16, Dns.slice, Dns.beNat] at hd
+    rw [Dns.decodeOptions] at hd
+    simp at hd)
+  (pin := 8092755954482415747)
+
+#rfc_acceptance DnsFraming.option_header_decodes
+  (witness := ⟨{ code := 0#u16, data := none0 }, [], [], [], trivial⟩)
+  (mutant dns_options.EdnsOption.header := fun _ => ok (.Err .Length))
+  (refutes := by
+    intro h
+    obtain ⟨r, hr, hok, -⟩ := h { code := 0#u16, data := none0 } [] [] []
+    rw [ok.injEq] at hr
+    subst hr
+    obtain ⟨_, hh, -⟩ := hok (by simp [none0, Slice.length])
+    cases hh)
+  (pin := 13695954383534917980)
+
+/-! ## The header (RFC 1035 4.1.1) -/
+
+#rfc_acceptance DnsFraming.header_read
+  (witness := ⟨none0, trivial⟩)
+  (mutant dns_message.Header.Insts.Fictionet_pzFromBytes.read_from_prefix :=
+    fun _ => ok (.Err ()))
+  (refutes := by
+    intro h
+    obtain ⟨r, hr, -, hok⟩ := h zero12
+    rw [ok.injEq] at hr
+    subst hr
+    obtain ⟨_, _, hh, -⟩ := hok (by simp [zero12, Slice.length])
+    cases hh)
+  (pin := 5310321436927404437)
+
+/-! ## Coverage -/
+
+#rfc_coverage (spec := DnsProtoSpec)
+  -- The codec: framing, the header, EDNS options.
+  Dns.deframe => DnsFraming.parse_deframe
+  Dns.readFrame => DnsFraming.parse_deframe
+  Dns.tcpFrame => DnsFraming.write_tcpFrame
+  Dns.frameOf => DnsFraming.write_frameOf
+  Dns.decodeOptions => DnsFraming.options_step
+  Dns.decodeHeader => DnsFraming.header_read
+  -- The codec: the message decoder and encoder, names, RDATA.
+  Dns.decodeWith => not covered
+  Dns.decode => not covered
+  Dns.decodeLenient => not covered
+  Dns.decodeQuestion => not covered
+  Dns.decodeQuestions => not covered
+  Dns.decodeName => not covered
+  Dns.readLabels => not covered
+  Dns.suffixEntries => not covered
+  Dns.decodeCharString => not covered
+  Dns.decodeCharStrings => not covered
+  Dns.expectEnd => not covered
+  Dns.rdataFormat => not covered
+  Dns.RDataFormat.legacy => not covered
+  Dns.extensionLayout => not covered
+  Dns.decodeRDataNames => not covered
+  Dns.typeBitmaps => not covered
+  Dns.svcParams => not covered
+  Dns.decodeExtension => not covered
+  Dns.decodeRData => not covered
+  Dns.decodeRecord => not covered
+  Dns.decodeRecords => not covered
+  Dns.plainRRs => not covered
+  Dns.optCount => not covered
+  Dns.Name.wireLength => not covered
+  Dns.optScan => not covered
+  Dns.scanSection => not covered
+  Dns.receivedQuestions => not covered
+  Dns.recoveredOpt => not covered
+  Dns.recoverAdditionalOpt => not covered
+  Dns.Message.literalSpelling => not covered
+  Dns.Name.literalSpelling => not covered
+  Dns.RData.literalSpelling => not covered
+  Dns.Valid => not covered
+  Dns.ReceiverDecodes => not covered
+  Dns.Encodes => not covered
+  Dns.TcpEncodes => not covered
+  Dns.FullEncoding => not covered
+  Dns.CountsFit => not covered
+  Dns.Label.Valid => not covered
+  Dns.Name.Valid => not covered
+  Dns.RR.WireValid => not covered
+  Dns.RR.RDataValid => not covered
+  -- Rules of the engines, resolvers, caches, zones and transports that use the codec.
+  Dns.A6PadsOnLoad => not covered
+  Dns.AaCovers => not covered
+  Dns.AaOnlyForServedZones => not covered
+  Dns.AdCdDisregarded => not covered
+  Dns.AdResponseRule => not covered
+  Dns.AdditionalAddresses => not covered
+  Dns.AnswerRRSetsComplete => not covered
+  Dns.AuthenticByPolicy => not covered
+  Dns.AuthoritativeSource => not covered
+  Dns.AuthorityRequired => not covered
+  Dns.AxfrQueryTransportOk => not covered
+  Dns.AxfrTransportOk => not covered
+  Dns.BinaryLabelLoadPolicy => not covered
+  Dns.CacheAnswerComplete => not covered
+  Dns.CacheBelowAuthorityRecommended => not covered
+  Dns.CacheCurrent => not covered
+  Dns.CacheServes => not covered
+  Dns.CacheSkipRecommended => not covered
+  Dns.CacheUpdate => not covered
+  Dns.CdCopied => not covered
+  Dns.ClientIdleCloseRecommended => not covered
+  Dns.ClientSessionIdle => not covered
+  Dns.CnameChainFrom => not covered
+  Dns.CnameExclusive => not covered
+  Dns.CnameLoopIn => not covered
+  Dns.CnameLoopSignalledRecommended => not covered
+  Dns.CnameSynthesizable => not covered
+  Dns.ConcurrentConnectionsRecommended => not covered
+  Dns.ConflictingZoneLoad => not covered
+  Dns.ConnectionReuseRecommended => not covered
+  Dns.CutDataUsable => not covered
+  Dns.DeadServerCache => not covered
+  Dns.DeadServerIndication => not covered
+  Dns.DeniedName => not covered
+  Dns.Denies => not covered
+  Dns.EdnsFallbackRecommended => not covered
+  Dns.Exceeds => not covered
+  Dns.ExternalTargetsValid => not covered
+  Dns.FormErrReply => not covered
+  Dns.ForwarderNoBinaryLabels => not covered
+  Dns.ForwarderTransactions => not covered
+  Dns.IdleTimerResetRecommended => not covered
+  Dns.InDomainGlue => not covered
+  Dns.LowestTtlFrom => not covered
+  Dns.MatchOnConnection => not covered
+  Dns.MayIssueOnConnection => not covered
+  Dns.MiddleboxUdpLimit => not covered
+  Dns.MustReplyFormErr => not covered
+  Dns.NeededInResponse => not covered
+  Dns.NegativeCacheAdmit => not covered
+  Dns.NegativeCacheServes => not covered
+  Dns.NegativeCacheServesRecommended => not covered
+  Dns.NegativeCacheUpdate => not covered
+  Dns.NegativeSoaTtl => not covered
+  Dns.NegativeTruncation => not covered
+  Dns.NonEdnsResponse => not covered
+  Dns.NotImpResponse => not covered
+  Dns.NsMxTargetsHaveAddresses => not covered
+  Dns.NxDomainCutRecommended => not covered
+  Dns.OptNotForwarded => not covered
+  Dns.OptProcessing => not covered
+  Dns.OutstandingPortsDiffer => not covered
+  Dns.Pairwise₂ => not covered
+  Dns.PayloadAdvertisementRecommended => not covered
+  Dns.PipelinedQueriesAnsweredRecommended => not covered
+  Dns.PipelinedQueriesHandled => not covered
+  Dns.PipeliningRecommended => not covered
+  Dns.PortExclusionsUnavailable => not covered
+  Dns.PureForwarder => not covered
+  Dns.QueryAddressing => not covered
+  Dns.QueryPortRange => not covered
+  Dns.QuerySenderRules => not covered
+  Dns.QuestionMatches => not covered
+  Dns.QuestionSelectsType => not covered
+  Dns.RDataOnLoad => not covered
+  Dns.RDataTransparent => not covered
+  Dns.RRSetTtl => not covered
+  Dns.ReacquireRejectedRRSet => not covered
+  Dns.ReceiverDecompressionRecommended => not covered
+  Dns.RecursionResponseRules => not covered
+  Dns.ReferralTruncation => not covered
+  Dns.RequestorPayloadState => not covered
+  Dns.ResolverResponseMatches => not covered
+  Dns.ResolverResponseValid => not covered
+  Dns.ResponseMatches => not covered
+  Dns.ResponseQuestions => not covered
+  Dns.ResponseRRSetRules => not covered
+  Dns.ResponseTo => not covered
+  Dns.ResponseTransportOk => not covered
+  Dns.RetryAfterCloseRecommended => not covered
+  Dns.SameData => not covered
+  Dns.SameOwnerType => not covered
+  Dns.SameRR => not covered
+  Dns.SameRRSet => not covered
+  Dns.SelectGlue => not covered
+  Dns.SenderRules => not covered
+  Dns.ServerFailureCache => not covered
+  Dns.ServerResponseRules => not covered
+  Dns.SoaMnameRule => not covered
+  Dns.SourceAddressUnpredictableRecommended => not covered
+  Dns.SrvTargetsValid => not covered
+  Dns.StandardQuestionError => not covered
+  Dns.StandardQuestionOverflow => not covered
+  Dns.SupportsBothTransports => not covered
+  Dns.TargetRules => not covered
+  Dns.TargetsNotAliases => not covered
+  Dns.TcReplyHandling => not covered
+  Dns.TcpCloseAllowed => not covered
+  Dns.TcpCloseRecommended => not covered
+  Dns.TcpResponseStep => not covered
+  Dns.TcpServerSchedulingRecommended => not covered
+  Dns.TcpTruncation => not covered
+  Dns.TcpWritesRecommended => not covered
+  Dns.TerminalAnswer => not covered
+  Dns.Truncates => not covered
+  Dns.Truncation => not covered
+  Dns.UdpReplyAddressing => not covered
+  Dns.UdpRequestFits => not covered
+  Dns.UdpResponseFits => not covered
+  Dns.UdpTruncation => not covered
+  Dns.UnpredictableQueryIdentity => not covered
+  Dns.UnsupportedQuestionError => not covered
+  Dns.WildcardSource => not covered
+  Dns.ZoneAnswerComplete => not covered
+  Dns.ZoneAvailableOnTwoServers => not covered
+  Dns.ZoneCutDataIgnored => not covered
+  Dns.ZoneNxtUnique => not covered
+  Dns.ZoneResponseTtl => not covered
+  Dns.ZoneStructure => not covered
+  Dns.ZoneTtlsUniform => not covered
+  Dns.ZoneWildcardRules => not covered
+  Dns.hasAddress => not covered
+  Dns.isAlias => not covered
+  Dns.serialLt => not covered
+  Dns.Endpoint.SameFamily => not covered
+  Dns.Endpoint.Valid => not covered
+  Dns.FailureEntry.Applies => not covered
+  Dns.Name.AtOrBelow => not covered
+  Dns.Name.Equiv => not covered
+  Dns.NegativeEntry.Covers => not covered
+  Dns.Opt.SameMeaning => not covered
+  Dns.RR.Recased => not covered
+  Dns.RR.TtlReadingAllowed => not covered
+  Dns.Zone.Contains => not covered
+  Dns.Zone.NameExists => not covered
+
+end DnsAcceptance

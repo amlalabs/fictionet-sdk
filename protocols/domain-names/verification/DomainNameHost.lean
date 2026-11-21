@@ -139,7 +139,8 @@ theorem group_pieces_spec (s : Slice U8) (a b : Usize) (allow : Bool)
   obtain ⟨part, hp, hpv⟩ := range_index s a b h1 h2
   unfold fictionet_proto_domain_names.group_pieces
   simp only [Slice.index_SliceIndexRangeUsizeSliceInst, hp, bind_ok, h16_spec,
-    DomainNameSyntax.dotted_quad_spec, ← DomainNameSyntaxFacts.quad_ipv4, hpv,
+    DomainNameSyntax.dotted_quad_spec .UriOctet _ DomainNameSyntax.quad_uri_spec,
+    ← DomainNameSyntaxFacts.quad_ipv4, hpv,
     DomainNameHostFacts.groupPieces]
   by_cases hh : DomainNames.h16 ((s.val.drop a.val).take (b.val - a.val)) = true
   · exact ⟨1#usize, by simp only [hh, ↓reduceIte], by simp [hh]⟩
