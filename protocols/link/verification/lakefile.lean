@@ -73,3 +73,5 @@ package protoLink where
 @[default_target] lean_lib LinkNdSender
 
 @[default_target] lean_lib LinkNdRun
+
+@[default_target] lean_lib LinkRfc
