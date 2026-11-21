@@ -1,912 +1,1276 @@
-use crate::Link;
-use crate::draw::{Draw, Draws, Keyed};
-use crate::types::*;
-use alloc::{vec, vec::Vec};
+//! Scenarios on the link's four sides. Frames and messages are made and
+//! read with the workspace's codecs, never with the link's own code, and
+//! every expectation is a rule of RFC 826, RFC 894, RFC 1122, RFC 2464,
+//! RFC 4861 or RFC 4862, named beside it.
 
-pub(crate) type TestLink = Link<Vec<u8>, 65, 65, 65, 130, 3, 65, 16, 32, 8257, 65, 65, 125000>;
-const LOCAL_MAC: Mac = [2, 0, 0, 0, 0, 1];
-const PEER_MAC: Mac = [2, 0, 0, 0, 0, 2];
-const LOCAL4: Ip4 = [192, 0, 2, 1];
-const PEER4: Ip4 = [192, 0, 2, 2];
-const PEER: Ip6 = [0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2];
-const ROUTER: Ip6 = [0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9];
+use std::boxed::Box;
+use std::vec;
+use std::vec::Vec;
 
-pub(crate) struct Zero;
-impl Draws for Zero {
-    fn sample(&mut self, _draw: Draw, _bound: u64) -> u64 {
-        0
-    }
+use fictionet_codec::Emit;
+use fictionet_core::net::Address;
+use fictionet_core::pool::{Id, Slot};
+use fictionet_core::{Down, FromIter, Holds, Room, SM, Source, Time, Up, Wake};
+use fictionet_interface_frames::{Frame, Payload};
+use fictionet_interface_packets::{
+    AddressReport, AddressRequest, Confirm, DeliveryProblem, IpInput, LinkCast,
+};
+use fictionet_packets::{Handle, Pool};
+use fictionet_proto_link::{arp, ndp};
+
+use crate::{
+    ALL_NODES, ALL_ROUTERS, ArpAging, Config, FromIp, Link, Row, Timer, ToIp, interface_identifier,
+    link_local_address, multicast_mac, solicited_node,
+};
+
+type Pkt = Handle<'static, 'static>;
+type Packets = &'static Pool<'static, &'static [fictionet_packets::Slot<'static>]>;
+type TestLink = Link<Pkt, Packets, Vec<Slot<Row<Pkt>>>, Vec<Option<Id>>, Vec<Option<Timer>>>;
+
+const MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
+const PEER_MAC: [u8; 6] = [2, 0, 0, 0, 0, 2];
+const OTHER_MAC: [u8; 6] = [2, 0, 0, 0, 0, 3];
+const LOCAL4: u32 = 0xc000_0201;
+const PEER4: u32 = 0xc000_0202;
+const PEER6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0002;
+const ROUTER6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0009;
+const PREFIX: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0000;
+
+/// A packet pool of its own for each test, for the life of the test.
+fn pool(slots: usize) -> Packets {
+    let memory: &'static mut [u8] = Box::leak(vec![0u8; slots * 1600].into_boxed_slice());
+    let cells: &'static [fictionet_packets::Slot<'static>] = Box::leak(
+        (0..slots)
+            .map(|_| fictionet_packets::Slot::empty())
+            .collect::<Vec<_>>()
+            .into_boxed_slice(),
+    );
+    Box::leak(Box::new(Pool::new(cells, memory, 1600)))
 }
 
-pub(crate) fn config() -> Config {
+fn config() -> Config {
     Config {
-        ipv4: vec![LOCAL4],
-        interface_id: crate::interface_identifier(LOCAL_MAC),
-        work_capacity: 64,
-        output_capacity: 40000,
+        mac: MAC,
+        interface_id: interface_identifier(MAC),
         ..Config::default()
     }
 }
 
-pub(crate) fn run(f: fn()) {
-    // Inline output Rows and whole-state admission clones exceed the default test stack.
-    std::thread::Builder::new()
-        .stack_size(512 * 1024 * 1024)
-        .spawn(f)
-        .expect("start test thread")
-        .join()
-        .expect("test thread succeeded");
+fn link_with(config: Config, rows: usize, packets: Packets) -> TestLink {
+    let buckets = rows.next_power_of_two();
+    let mut link = Link::new(
+        config,
+        (0..rows).map(|_| Row::slot()).collect(),
+        vec![None; buckets],
+        vec![None; 2 * rows],
+        packets,
+    )
+    .expect("valid configuration and memory");
+    assert!(link.add_ipv4(LOCAL4));
+    link
 }
 
-#[test]
-fn whole_frames() {
-    run(crate::layer::whole_frame_examples);
+/// A host whose link-local address is assigned at once (no DAD) and whose
+/// start-up items have been taken.
+fn quiet(packets: Packets) -> TestLink {
+    let mut link = link_with(
+        Config {
+            dad_transmits: 0,
+            router_solicitations_max: 1,
+            ..config()
+        },
+        256,
+        packets,
+    );
+    let _ = ups(&mut link);
+    run(&mut link, 2000);
+    let _ = downs(&mut link);
+    link
 }
 
-fn start() -> TestLink {
-    TestLink::new_with(config(), &mut Zero).expect("configured storage fits")
+fn bytes(packets: Packets, octets: &[u8]) -> Pkt {
+    let mut packet = packets.take(octets.len()).expect("a free packet");
+    packet.as_mut().copy_from_slice(octets);
+    packet
 }
-fn assigned() -> TestLink {
-    let mut c = config();
-    c.dup_addr_detect_transmits = 0;
-    let mut s = TestLink::new_with(c, &mut Zero).expect("configured storage fits");
-    s.out.clear();
-    s
-}
-fn datagram(body: Vec<u8>) -> Datagram<Vec<u8>> {
-    Datagram {
-        head: [0; 72],
-        head_len: 0,
-        body,
+
+fn frame(packets: Packets, dst: [u8; 6], src: [u8; 6], ether_type: u16, data: &[u8]) -> Frame<Pkt> {
+    Frame {
+        dst,
+        src,
+        tag: None,
+        payload: Payload::Typed {
+            ether_type,
+            data: bytes(packets, data),
+        },
     }
 }
-fn data6(s: &TestLink) -> Packet6<Vec<u8>> {
-    Packet6 {
-        source: s.own_link_local(),
-        destination: PEER,
-        content: Content::Data(datagram(vec![1, 2, 3])),
-        next_hop: None,
-    }
+
+fn arp_packet(operation: u16, sha: [u8; 6], spa: u32, tha: [u8; 6], tpa: u32) -> Vec<u8> {
+    let request = arp::Request {
+        hardware: 1,
+        protocol: 0x0800,
+        operation,
+        sender_hardware: &sha,
+        sender_protocol: &spa.to_be_bytes(),
+        target_hardware: &tha,
+        target_protocol: &tpa.to_be_bytes(),
+    };
+    let mut out = vec![0; 28];
+    assert_eq!(
+        arp::encode(&request).expect("ARP").emit(&mut out),
+        (28, true)
+    );
+    out
 }
-fn advertisement(router: bool, solicited: bool, override_: bool, mac: Option<Mac>) -> NdMessage {
-    let mut m = NdMessage::new(NdBody::Na {
-        router,
-        solicited,
-        override_,
-        target: PEER,
-    });
-    if let Some(mac) = mac {
-        assert!(m.options.push(NdOption::TargetLinkAddr(mac)).is_ok());
-    }
-    m
+
+/// An IPv4 datagram of `len` octets, `source` to `destination`.
+fn ipv4(source: u32, destination: u32, len: usize, tag: u8) -> Vec<u8> {
+    let mut d = vec![tag; len];
+    d[0] = 0x45;
+    d[2..4].copy_from_slice(&(len as u16).to_be_bytes());
+    d[12..16].copy_from_slice(&source.to_be_bytes());
+    d[16..20].copy_from_slice(&destination.to_be_bytes());
+    d
 }
-fn prefix() -> PrefixInfo {
-    PrefixInfo {
-        prefix_length: 64,
-        on_link: true,
-        autonomous: false,
-        valid_lifetime: Lifetime::Seconds(60),
-        preferred_lifetime: Lifetime::Seconds(30),
-        prefix_addr: [0x20, 1, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-    }
+
+/// An IPv6 packet carrying `payload_len` octets of UDP, marked `tag`.
+fn ipv6(source: u128, destination: u128, payload_len: usize, tag: u8) -> Vec<u8> {
+    let mut d = vec![tag; 40 + payload_len];
+    d[..8].copy_from_slice(&[0x60, 0, 0, 0, 0, payload_len as u8, 17, 64]);
+    d[8..24].copy_from_slice(&source.to_be_bytes());
+    d[24..40].copy_from_slice(&destination.to_be_bytes());
+    d
 }
-fn ra() -> NdMessage {
-    NdMessage::new(NdBody::Ra {
-        hop: None,
-        managed: false,
-        other: false,
-        lifetime: 0,
-        reachable: None,
-        retrans: None,
+
+/// An IPv6 packet holding the ND message `header` with `options`, as the
+/// codec writes it (RFC 4861 4).
+fn nd(source: u128, destination: u128, header: ndp::Header, options: &[u8]) -> Vec<u8> {
+    let envelope = ndp::Envelope {
+        source,
+        destination,
+        hop_limit: 255,
+        extension_length: 0,
+        security_overhead: 0,
+        checksum_destination: None,
+    };
+    let mut out = vec![0; 2000];
+    let (len, done) = ndp::PutMessage::new(envelope, header, options)
+        .expect("a valid message")
+        .emit(&mut out[40..]);
+    assert!(done);
+    out.truncate(40 + len);
+    out[..8].copy_from_slice(&[0x60, 0, 0, 0, (len >> 8) as u8, len as u8, 58, 255]);
+    out[8..24].copy_from_slice(&source.to_be_bytes());
+    out[24..40].copy_from_slice(&destination.to_be_bytes());
+    out
+}
+
+fn link_option(kind: u8, mac: [u8; 6]) -> Vec<u8> {
+    let mut o = vec![kind, 1];
+    o.extend_from_slice(&mac);
+    o
+}
+
+fn prefix_option(prefix: u128, valid: u32, preferred: u32) -> Vec<u8> {
+    let mut o = vec![3, 4, 64, 0xc0];
+    o.extend_from_slice(&valid.to_be_bytes());
+    o.extend_from_slice(&preferred.to_be_bytes());
+    o.extend_from_slice(&[0; 4]);
+    o.extend_from_slice(&prefix.to_be_bytes());
+    o
+}
+
+fn receive(link: &mut TestLink, now: u64, frames: Vec<Frame<Pkt>>) {
+    let mut input = FromIter(frames.into_iter().map(Up));
+    let _ = SM::<Up<Frame<Pkt>>>::step(link, Time(now), &mut input);
+    assert!(input.next().is_none(), "every frame was taken");
+}
+
+fn request(link: &mut TestLink, now: u64, items: Vec<FromIp<Pkt>>) {
+    let mut input = FromIter(items.into_iter().map(Down));
+    let _ = SM::<Down<FromIp<Pkt>>>::step(link, Time(now), &mut input);
+    assert!(input.next().is_none(), "every request was taken");
+}
+
+fn send(next_hop: Address, datagram: Pkt) -> FromIp<Pkt> {
+    FromIp::Send(fictionet_interface_packets::Frame {
+        next_hop,
+        bytes: datagram,
+        tos: 0,
     })
 }
-fn multicast_ip() -> IpFields {
-    IpFields {
-        src: ROUTER,
-        dst: all_nodes(),
-        hop_limit: 255,
-    }
-}
 
-#[test]
-fn initial_membership_and_dad_match_the_host_start() {
-    run(initial_membership);
-}
-fn initial_membership() {
-    let s = start();
-    assert_eq!(s.now(), 0);
-    assert_eq!(s.reachable_time, 15000);
-    assert_eq!(s.rs_due, 0);
-    assert_eq!(
-        s.own_link_local(),
-        [
-            0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xfe, 0, 0, 1
-        ]
-    );
-    assert!(!s.assigned(s.own_link_local()));
-    assert_eq!(s.out.len(), 3);
-    assert!(matches!(s.out.get(0),Some(Output::Listen(g)) if *g==all_nodes()));
-    assert!(matches!(s.out.get(1),Some(Output::Join(g)) if *g==all_nodes()));
-    assert!(
-        matches!(s.out.get(2),Some(Output::Listen(g)) if *g==crate::solicited_node(s.own_link_local()))
-    );
-}
-
-#[test]
-fn arp_resolution_preserves_fields_and_releases_queued_data_before_reply() {
-    run(arp_resolution);
-}
-fn arp_resolution() {
-    let mut s = start();
-    s.out.clear();
-    let p = Packet4 {
-        source: LOCAL4,
-        destination: PEER4,
-        datagram: datagram(vec![0x45, 0, 0, 20]),
-    };
-    assert!(s.step_with(Action::Send4(p), &mut Zero).is_none());
-    assert_eq!(s.arp_pending.len(), 1);
-    assert!(
-        matches!(s.out.get(0),Some(Output::Arp(dst,p)) if *dst==[255;6] && p.op==1 && p.sha==LOCAL_MAC && p.spa==LOCAL4 && p.tpa==PEER4 && p.tha==[0;6])
-    );
-    let reply = ArpPacket {
-        hrd: 1,
-        pro: 0x0800,
-        op: 2,
-        sha: PEER_MAC,
-        spa: PEER4,
-        tha: LOCAL_MAC,
-        tpa: LOCAL4,
-    };
-    assert!(s.step_with(Action::Arp(reply), &mut Zero).is_none());
-    assert!(s.arp_pending.is_empty());
-    assert_eq!(s.arp.len(), 1);
-    assert!(
-        matches!(s.out.get(1),Some(Output::Ipv4(mac,p)) if *mac==PEER_MAC && p.datagram.body==[0x45,0,0,20])
-    );
-    let request = ArpPacket { op: 1, ..reply };
-    assert!(s.step_with(Action::Arp(request), &mut Zero).is_none());
-    assert!(
-        matches!(s.out.get(2),Some(Output::Arp(mac,p)) if *mac==PEER_MAC && p.op==2 && p.sha==LOCAL_MAC && p.spa==LOCAL4 && p.tha==PEER_MAC && p.tpa==PEER4)
-    );
-}
-
-#[test]
-fn arp_invalid_spaces_and_failure_preserve_cooldown() {
-    run(arp_validation);
-}
-fn arp_validation() {
-    let mut s = start();
-    s.out.clear();
-    let p = Packet4 {
-        source: LOCAL4,
-        destination: PEER4,
-        datagram: datagram(vec![0x45]),
-    };
-    s.send4(p, &[LOCAL4]);
-    assert_eq!(s.last_arp.len(), 1);
-    let invalid = ArpPacket {
-        hrd: 2,
-        pro: 0x0800,
-        op: 2,
-        sha: PEER_MAC,
-        spa: PEER4,
-        tha: LOCAL_MAC,
-        tpa: LOCAL4,
-    };
-    s.receive_arp(&invalid, &[LOCAL4]);
-    assert!(s.arp.is_empty());
-    assert_eq!(s.arp_pending.len(), 1);
-    s.fail_arp(PEER4);
-    assert!(s.arp_pending.is_empty());
-    assert_eq!(s.last_arp.len(), 1);
-    assert!(matches!(s.out.get(1), Some(Output::Unresolved4(_))));
-    s.now = 999;
-    assert!(!s.arp_allowed(PEER4));
-    s.now = 1000;
-    assert!(s.arp_allowed(PEER4));
-    let mut c = config();
-    c.ipv4.clear();
-    let mut silent = TestLink::new_with(c, &mut Zero).expect("storage fits");
-    silent.receive_arp(&ArpPacket { hrd: 1, ..invalid }, &[]);
-    assert!(silent.arp.is_empty());
-}
-
-#[test]
-fn neighbor_resolution_and_advertisement_flags_follow_nud() {
-    run(neighbor_resolution);
-}
-fn neighbor_resolution() {
-    let mut s = assigned();
-    let p = data6(&s);
-    s.send_to_hop(p, PEER);
-    assert_eq!(s.neighbor(PEER).expect("pending").nud, Nud::Incomplete);
-    s.confirm(PEER);
-    assert_eq!(s.neighbor(PEER).expect("pending").nud, Nud::Incomplete);
-    s.receive_na(&advertisement(false, true, true, Some(PEER_MAC)), &mut Zero);
-    let n = s.neighbor(PEER).expect("resolved");
-    assert_eq!(n.nud, Nud::Reachable);
-    assert_eq!(n.due, 15000);
-    assert!(n.queue.is_empty());
-    assert!(matches!(s.out.get(1),Some(Output::Ipv6(mac,_)) if *mac==PEER_MAC));
-    s.receive_na(
-        &advertisement(false, false, true, Some(PEER_MAC)),
-        &mut Zero,
-    );
-    assert_eq!(s.neighbor(PEER).expect("resolved").nud, Nud::Reachable);
-    s.receive_na(
-        &advertisement(false, true, false, Some(LOCAL_MAC)),
-        &mut Zero,
-    );
-    let n = s.neighbor(PEER).expect("resolved");
-    assert_eq!(n.nud, Nud::Stale);
-    assert_eq!(n.mac, Some(PEER_MAC));
-    s.now = 1000;
-    s.receive_na(&advertisement(false, true, false, None), &mut Zero);
-    let n = s.neighbor(PEER).expect("resolved");
-    assert_eq!(n.nud, Nud::Reachable);
-    assert_eq!(n.mac, Some(PEER_MAC));
-    assert_eq!(n.due, 16000);
-    assert_eq!(n.confirmed_at, 1000);
-}
-
-#[test]
-fn stale_neighbors_probe_and_failed_resolution_returns_every_packet() {
-    run(neighbor_timers);
-}
-fn neighbor_timers() {
-    let mut s = assigned();
-    s.learn(PEER, PEER_MAC, None);
-    let p = data6(&s);
-    s.send_to_hop(p, PEER);
-    assert_eq!(s.neighbor(PEER).expect("neighbor").nud, Nud::Delay);
-    s.now = 5000;
-    s.service_neighbor(PEER);
-    let n = s.neighbor(PEER).expect("neighbor");
-    assert_eq!(n.nud, Nud::Probe);
-    assert_eq!(n.probes, 1);
-    assert_eq!(n.due, 6000);
-    let mut failed = assigned();
-    let first = data6(&failed);
-    let mut second = first.clone();
-    second.content = Content::Data(datagram(vec![4]));
-    failed.send_to_hop(first, PEER);
-    failed.send_to_hop(second, PEER);
-    failed.now = 1000;
-    failed.service_neighbor(PEER);
-    failed.now = 2000;
-    failed.service_neighbor(PEER);
-    assert_eq!(failed.neighbor(PEER).expect("pending").probes, 3);
-    failed.now = 2999;
-    failed.service_neighbor(PEER);
-    assert!(failed.neighbor(PEER).is_some());
-    failed.now = 3000;
-    failed.service_neighbor(PEER);
-    assert!(failed.neighbor(PEER).is_none());
-    assert!(matches!(
-        failed.out.get(3),
-        Some(Output::AddressUnreachable(_, 3))
-    ));
-    assert!(matches!(
-        failed.out.get(4),
-        Some(Output::AddressUnreachable(_, 3))
-    ));
-    assert_eq!(failed.last_ns.len(), 1);
-}
-
-#[test]
-fn redirects_preserve_router_flags_and_require_the_current_first_hop() {
-    run(redirects);
-}
-fn redirects() {
-    let mut flag = false;
-    loop {
-        let mut s = assigned();
-        s.learn(PEER, PEER_MAC, Some(flag));
-        s.put_destination(Destination {
-            address: PEER,
-            next_hop: ROUTER,
-            last_used: 0,
-        });
-        let ip = IpFields {
-            src: ROUTER,
-            dst: s.own_link_local(),
-            hop_limit: 255,
-        };
-        let m = NdMessage::new(NdBody::Redirect {
-            target: PEER,
-            destination: PEER,
-        });
-        s.receive_redirect(&ip, &m, PEER, PEER, &mut Zero);
-        assert_eq!(s.neighbor(PEER).expect("neighbor").is_router, flag);
-        assert_eq!(s.current_hop(PEER), Some(PEER));
-        let mut changed = m;
-        assert!(
-            changed
-                .options
-                .push(NdOption::TargetLinkAddr(LOCAL_MAC))
-                .is_ok()
-        );
-        s.put_destination(Destination {
-            address: PEER,
-            next_hop: ROUTER,
-            last_used: 0,
-        });
-        s.receive_redirect(&ip, &changed, PEER, PEER, &mut Zero);
-        let n = s.neighbor(PEER).expect("neighbor");
-        assert_eq!(n.is_router, flag);
-        assert_eq!(n.mac, Some(LOCAL_MAC));
-        assert_eq!(n.nud, Nud::Stale);
-        s.receive_redirect(&ip, &changed, ROUTER, PEER, &mut Zero);
-        assert_eq!(s.current_hop(PEER), Some(PEER));
-        if flag {
+/// Steps the link at every wake up to `until`.
+fn run(link: &mut TestLink, until: u64) {
+    let mut none = FromIter(core::iter::empty::<Up<Frame<Pkt>>>());
+    let _ = SM::step(link, Time(link.now()), &mut none);
+    while let Some(Time(at)) = Wake::wake(link) {
+        if at > until {
             break;
         }
-        flag = true;
+        let _ = SM::step(link, Time(at), &mut none);
+    }
+    let _ = SM::step(link, Time(until), &mut none);
+}
+
+fn downs(link: &mut TestLink) -> Vec<Frame<Pkt>> {
+    let mut out = Vec::new();
+    while let Some(Down(frame)) = Source::<Down<Frame<Pkt>>>::next(link) {
+        out.push(frame);
+    }
+    out
+}
+
+fn ups(link: &mut TestLink) -> Vec<ToIp<Pkt>> {
+    let mut out = Vec::new();
+    while let Some(Up(item)) = Source::<Up<ToIp<Pkt>>>::next(link) {
+        out.push(item);
+    }
+    out
+}
+
+fn data(frame: &Frame<Pkt>) -> (u16, &[u8]) {
+    match &frame.payload {
+        Payload::Typed { ether_type, data } => (*ether_type, data.as_ref()),
+        Payload::Llc { data } => (0, data.as_ref()),
     }
 }
 
-#[test]
-fn expired_destinations_drop_nd_while_deprecated_addresses_receive() {
-    run(address_reception);
-}
-fn address_reception() {
-    let mut s = assigned();
-    let local = s.make_address(prefix().prefix_addr);
-    let mut a = LocalAddress::new(local);
-    a.valid_until = Some(5);
-    s.install_address(a, &mut Zero, false, false);
-    s.now = 5;
-    s.put_destination(Destination {
-        address: PEER,
-        next_hop: ROUTER,
-        last_used: 0,
-    });
-    let ip = IpFields {
-        src: ROUTER,
-        dst: local,
-        hop_limit: 255,
+fn arp_fields(frame: &Frame<Pkt>) -> (u16, [u8; 6], u32, [u8; 6], u32) {
+    let (kind, octets) = data(frame);
+    assert_eq!(kind, 0x0806);
+    let d = arp::decode(octets).expect("an ARP packet");
+    let mac = |s: &fictionet_codec::parse::Span| {
+        let mut m = [0; 6];
+        m.copy_from_slice(&octets[s.start..s.end]);
+        m
     };
-    let m = NdMessage::new(NdBody::Redirect {
-        target: PEER,
-        destination: PEER,
-    });
-    s.receive_nd(&ip, &m, false, &mut Zero);
-    assert_eq!(s.current_hop(PEER), Some(ROUTER));
-    s.expire_address(local);
-    assert!(s.local_address(local).is_none());
-    s.receive_nd(&ip, &m, false, &mut Zero);
-    assert_eq!(s.current_hop(PEER), Some(ROUTER));
-    let mut s = assigned();
-    let mut a = LocalAddress::new(local);
-    a.preferred_until = Some(0);
-    s.install_address(a, &mut Zero, false, false);
-    assert_eq!(
-        s.local_address(local).expect("local").status,
-        AddressStatus::Deprecated
-    );
-    s.put_destination(Destination {
-        address: PEER,
-        next_hop: ROUTER,
-        last_used: 0,
-    });
-    s.receive_nd(&ip, &m, false, &mut Zero);
-    assert_eq!(s.current_hop(PEER), Some(PEER));
-}
-
-#[test]
-fn dad_collision_never_assigns_and_disables_a_hardware_derived_link_local() {
-    run(dad_collision);
-}
-fn dad_collision() {
-    let mut s = start();
-    let local = s.own_link_local();
-    let ip = IpFields {
-        src: unspecified(),
-        dst: crate::solicited_node(local),
-        hop_limit: 255,
+    let ip = |s: &fictionet_codec::parse::Span| {
+        u32::from_be_bytes(octets[s.start..s.end].try_into().expect("four octets"))
     };
-    let m = NdMessage::new(NdBody::Ns(local));
-    s.receive_nd(&ip, &m, false, &mut Zero);
-    assert!(s.addresses.is_empty());
-    assert!(!s.ipv6_enabled);
-    assert_eq!(s.out.len(), 6);
-    assert!(matches!(s.out.get(3),Some(Output::Leave(g)) if *g==crate::solicited_node(local)));
-    assert!(matches!(s.out.get(4),Some(Output::Duplicate(a)) if *a==local));
-    assert!(matches!(s.out.get(5), Some(Output::Ipv6Disabled)));
-    let mut s = start();
-    let ip = IpFields {
-        src: PEER,
-        dst: local,
-        hop_limit: 255,
-    };
-    s.receive_nd(
-        &ip,
-        &NdMessage::new(NdBody::Na {
-            router: false,
-            solicited: false,
-            override_: true,
-            target: local,
-        }),
-        false,
-        &mut Zero,
+    (
+        d.header.operation.get(),
+        mac(&d.sender_hardware),
+        ip(&d.sender_protocol),
+        mac(&d.target_hardware),
+        ip(&d.target_protocol),
+    )
+}
+
+/// The `ICMPv6` type, source, destination and target of an ND frame.
+fn nd_fields(frame: &Frame<Pkt>) -> (u8, u128, u128, u128) {
+    let (kind, octets) = data(frame);
+    assert_eq!(kind, 0x86dd);
+    assert_eq!(octets[6], 58);
+    assert_eq!(octets[7], 255, "RFC 4861 4: Hop Limit 255");
+    let at = |i: usize| u128::from_be_bytes(octets[i..i + 16].try_into().expect("16 octets"));
+    let target = if octets.len() >= 64 { at(48) } else { 0 };
+    (octets[40], at(8), at(24), target)
+}
+
+fn reports(items: &[ToIp<Pkt>]) -> Vec<AddressReport> {
+    items
+        .iter()
+        .filter_map(|item| match item {
+            ToIp::Address(report) => Some(*report),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn an_arp_request_for_the_station_is_learned_and_answered() {
+    let packets = pool(32);
+    let mut link = quiet(packets);
+    let ask = arp_packet(1, PEER_MAC, PEER4, [0; 6], LOCAL4);
+    receive(
+        &mut link,
+        2000,
+        vec![frame(packets, [0xff; 6], PEER_MAC, 0x0806, &ask)],
     );
-    assert!(s.ipv6_enabled);
-    assert_eq!(s.addresses.len(), 1);
+    let out = downs(&mut link);
+    assert_eq!(out.len(), 1);
+    // RFC 826 Packet Reception: swap fields, put the local addresses in
+    // the sender fields, set the opcode to reply, send to the requester.
+    assert_eq!(out[0].dst, PEER_MAC);
+    assert_eq!(out[0].src, MAC);
+    assert_eq!(arp_fields(&out[0]), (2, MAC, LOCAL4, PEER_MAC, PEER4));
+    // The sender's pair was added: a datagram to it goes out at once.
+    let datagram = bytes(packets, &ipv4(LOCAL4, PEER4, 100, 7));
+    request(&mut link, 2001, vec![send(Address::V4(PEER4), datagram)]);
+    let out = downs(&mut link);
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].dst, PEER_MAC);
+    assert_eq!(data(&out[0]), (0x0800, &ipv4(LOCAL4, PEER4, 100, 7)[..]));
+    assert!(ups(&mut link).is_empty());
 }
 
 #[test]
-fn dad_waits_for_the_complete_final_interval_and_membership_is_shared() {
-    run(dad_and_membership);
-}
-fn dad_and_membership() {
-    let mut s = start();
-    let local = s.own_link_local();
-    s.service_dad(local);
-    assert_eq!(s.local_address(local).expect("tentative").dad_sent, 1);
-    assert!(!s.assigned(local));
-    s.now = 999;
-    s.service_dad(local);
-    assert!(!s.assigned(local));
-    s.now = 1000;
-    s.service_dad(local);
-    assert!(s.assigned(local));
-    let mut other = local;
-    other[0] = 0x20;
-    other[1] = 1;
-    let mut a = LocalAddress::new(other);
-    a.anycast = true;
-    s.install_address(a, &mut Zero, false, false);
-    let before = s.out.len();
-    s.remove_address(local);
-    assert_eq!(s.out.len(), before);
-    assert!(s.local_address(other).expect("shared").joined);
-    s.remove_address(other);
-    assert_eq!(s.out.len(), before + 1);
-    assert!(matches!(s.out.get(before), Some(Output::Leave(_))));
-}
-
-#[test]
-fn on_link_lifetimes_are_independent_of_slaac_protection() {
-    run(prefix_lifetimes);
-}
-fn prefix_lifetimes() {
-    let mut s = assigned();
-    let mut p = prefix();
-    p.valid_lifetime = Lifetime::Seconds(61 * 86400);
-    s.on_link_prefix(&p);
-    p.valid_lifetime = Lifetime::Seconds(7 * 86400);
-    s.on_link_prefix(&p);
-    assert_eq!(
-        s.prefixes.get(0).expect("prefix").expires,
-        Some(7 * 86400 * 1000)
+fn an_arp_packet_for_another_station_adds_nothing_but_merges_a_known_sender() {
+    let packets = pool(32);
+    let mut link = quiet(packets);
+    let other = arp_packet(1, PEER_MAC, PEER4, [0; 6], 0xc000_0263);
+    receive(
+        &mut link,
+        2000,
+        vec![frame(packets, [0xff; 6], PEER_MAC, 0x0806, &other)],
     );
-    p.on_link = false;
-    p.valid_lifetime = Lifetime::Seconds(0);
-    s.on_link_prefix(&p);
-    assert_eq!(s.prefixes.len(), 1);
-    p.on_link = true;
-    s.on_link_prefix(&p);
-    assert!(s.prefixes.is_empty());
-    p = prefix();
-    p.autonomous = true;
-    p.valid_lifetime = Lifetime::Seconds(10000);
-    s.autonomous_prefix(&p, false, false, &mut Zero, false);
-    let address = s.make_address(p.prefix_addr);
-    p.valid_lifetime = Lifetime::Seconds(0);
-    p.preferred_lifetime = Lifetime::Seconds(0);
-    s.on_link_prefix(&p);
-    s.autonomous_prefix(&p, false, false, &mut Zero, false);
-    let a = s.local_address(address).expect("autoconfigured");
-    assert_eq!(a.valid_until, Some(7200000));
-    assert_eq!(a.status, AddressStatus::Deprecated);
-    assert!(s.prefixes.is_empty());
-}
-
-#[test]
-fn ra_duplicate_options_preserve_event_order_and_existing_slaac_updates() {
-    run(ra_options);
-}
-fn ra_options() {
-    let mut c = config();
-    c.dup_addr_detect_transmits = 0;
-    c.slaac_capacity = 1;
-    let mut s = TestLink::new_with(c, &mut Zero).expect("storage fits");
-    let link_local = s.own_link_local();
-    s.remove_address(link_local);
-    let mut manual = link_local;
-    manual[15] = 7;
-    s.install_address(LocalAddress::new(manual), &mut Zero, false, false);
-    s.out.clear();
-    let mut p = prefix();
-    p.autonomous = true;
-    p.preferred_lifetime = Lifetime::Seconds(0);
-    let mut m = ra();
-    assert!(m.options.push(NdOption::PrefixInfo(p)).is_ok());
-    p.preferred_lifetime = Lifetime::Seconds(30);
-    assert!(m.options.push(NdOption::PrefixInfo(p)).is_ok());
     assert!(
-        s.step_with(Action::Nd(multicast_ip(), m, false), &mut Zero)
-            .is_none()
+        downs(&mut link).is_empty(),
+        "not for this station: no reply"
     );
-    let address = s.make_address(p.prefix_addr);
+    // RFC 826: the pair is not added, so a datagram to it needs a request.
+    let datagram = bytes(packets, &ipv4(LOCAL4, PEER4, 60, 1));
+    request(&mut link, 2001, vec![send(Address::V4(PEER4), datagram)]);
+    let out = downs(&mut link);
+    assert_eq!(out.len(), 1);
+    assert_eq!(arp_fields(&out[0]).0, 1);
+    // Now known (resolving), a packet about another station merges it.
+    receive(
+        &mut link,
+        2002,
+        vec![frame(
+            packets,
+            [0xff; 6],
+            OTHER_MAC,
+            0x0806,
+            &arp_packet(1, OTHER_MAC, PEER4, [0; 6], 0xc000_0263),
+        )],
+    );
+    let out = downs(&mut link);
     assert_eq!(
-        s.local_address(address).expect("slaac").status,
-        AddressStatus::Preferred
+        out.len(),
+        1,
+        "the waiting datagram goes to the merged address"
     );
-    assert_eq!(s.out.len(), 7);
-    assert!(matches!(s.out.get(0), Some(Output::Listen(_))));
-    assert!(matches!(s.out.get(1), Some(Output::Join(_))));
-    assert!(matches!(s.out.get(2),Some(Output::Assigned(a)) if *a==address));
-    assert!(matches!(s.out.get(3),Some(Output::Deprecated(a)) if *a==address));
-    assert!(matches!(s.out.get(4),Some(Output::Preferred(a)) if *a==address));
-    assert!(matches!(
-        s.out.get(5),
-        Some(Output::ConfigurationFlags(false, false))
-    ));
-    assert!(matches!(s.out.get(6), Some(Output::Parameters(..))));
-    p.prefix_addr[7] = 1;
-    s.autonomous_prefix(&p, false, false, &mut Zero, false);
-    assert_eq!(s.addresses.len(), 2);
+    assert_eq!(out[0].dst, OTHER_MAC);
 }
 
 #[test]
-fn refused_actions_leave_the_complete_state_unchanged() {
-    run(capacity_refusal);
-}
-fn capacity_refusal() {
-    let mut c = config();
-    c.work_capacity = 11;
-    let mut s = TestLink::new_with(c, &mut Zero).expect("storage fits");
-    let local = s.own_link_local();
-    let before = s.out.len();
-    assert!(matches!(
-        s.step_with(Action::Install(LocalAddress::new(PEER)), &mut Zero),
-        Some(Output::Busy)
-    ));
-    assert_eq!(s.addresses.len(), 1);
-    assert_eq!(s.out.len(), before);
-    assert_eq!(s.now(), 0);
-    assert!(!s.assigned(local));
-    assert_eq!(s.work_reserve(), 11);
-    let m = NdMessage::new(NdBody::Ns(local));
-    let ip = IpFields {
-        src: PEER,
-        dst: local,
-        hop_limit: 255,
-    };
-    assert!(s.step_with(Action::Nd(ip, m, false), &mut Zero).is_none());
-    assert_eq!(s.out.len(), before);
-    assert_eq!(s.addresses.len(), 1);
-}
-
-struct Counting {
-    calls: u64,
-}
-impl Draws for Counting {
-    fn sample(&mut self, _draw: Draw, bound: u64) -> u64 {
-        self.calls += 1;
-        self.calls.min(bound)
-    }
-}
-#[test]
-fn keyed_choices_answer_each_draw_number_and_bound_the_same_way() {
-    let mut draws = Keyed::new([7; 32]);
-    let fixed = draws.sample(Draw::Fixed(2), 1000);
-    assert!(fixed <= 1000);
-    assert_eq!(draws.sample(Draw::Fixed(2), 1000), fixed);
-    assert_eq!(draws.sample(Draw::Address([0; 16], 2), 1000), fixed);
-    assert!(draws.sample(Draw::Fixed(2), 3) <= 3);
-    let mut high = [0; 16];
-    high[0] = 255;
-    let addressed = draws.sample(Draw::Address(high, 2), 1000);
-    assert_eq!(draws.sample(Draw::Address(high, 2), 1000), addressed);
-    assert_eq!(draws.sample(Draw::Fixed(0), 0), 0);
+fn an_unresolved_next_hop_is_requested_once_per_interval_and_keeps_the_latest_packets() {
+    let packets = pool(64);
+    let mut link = quiet(packets);
+    let sends = (0..5)
+        .map(|i| {
+            send(
+                Address::V4(PEER4),
+                bytes(packets, &ipv4(LOCAL4, PEER4, 40, i)),
+            )
+        })
+        .collect();
+    request(&mut link, 2000, sends);
+    let out = downs(&mut link);
+    // RFC 826 Packet Generation: one broadcast request for the next hop.
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].dst, [0xff; 6]);
+    assert_eq!(arp_fields(&out[0]), (1, MAC, LOCAL4, [0; 6], PEER4));
+    // RFC 1122 2.4: no report to IP for want of an entry.
+    assert!(ups(&mut link).is_empty());
+    // RFC 1122 2.3.2.1: at most one request a second per destination.
+    run(&mut link, 2999);
+    assert!(downs(&mut link).is_empty());
+    run(&mut link, 3000);
+    let out = downs(&mut link);
+    assert_eq!(out.len(), 1);
+    assert_eq!(arp_fields(&out[0]).0, 1);
+    // The answer releases the three latest packets (RFC 1122 2.3.2.2), in
+    // order.
+    let answer = arp_packet(2, PEER_MAC, PEER4, MAC, LOCAL4);
+    receive(
+        &mut link,
+        3001,
+        vec![frame(packets, MAC, PEER_MAC, 0x0806, &answer)],
+    );
+    let out = downs(&mut link);
+    let tags: Vec<u8> = out.iter().map(|f| data(f).1[20]).collect();
+    assert_eq!(tags, vec![2, 3, 4]);
+    assert!(out.iter().all(|f| f.dst == PEER_MAC));
 }
 
 #[test]
-fn router_cursor_preserves_every_supported_router_count_across_wrap() {
-    assert_eq!(router_modulus(16), Some(720720));
-    assert!(router_modulus(128).is_none());
-    let mut small = RouterCursor::<3>::new();
-    assert!(RouterCursor::<46>::fits());
-    assert!(!RouterCursor::<47>::fits());
-    assert!(!RouterCursor::<128>::fits());
-    let mut large = RouterCursor::<46>::new();
-    for step in 0..1000 {
-        for count in 1..=3 {
-            assert_eq!(small.remainder(count), step % count);
-        }
-        for count in 1..=46 {
-            assert_eq!(large.remainder(count), step % count);
-        }
-        small.advance();
-        large.advance();
-    }
+fn arp_entries_time_out_and_advice_flushes_them() {
+    let packets = pool(32);
+    let mut link = quiet(packets);
+    let answer = arp_packet(1, PEER_MAC, PEER4, [0; 6], LOCAL4);
+    receive(
+        &mut link,
+        2000,
+        vec![frame(packets, [0xff; 6], PEER_MAC, 0x0806, &answer)],
+    );
+    let _ = downs(&mut link);
+    // RFC 1122 2.3.2.1 (1): the entry times out after arp_timeout_ms.
+    run(&mut link, 2000 + 60_000);
+    request(
+        &mut link,
+        62_000,
+        vec![send(
+            Address::V4(PEER4),
+            bytes(packets, &ipv4(LOCAL4, PEER4, 40, 0)),
+        )],
+    );
+    let out = downs(&mut link);
+    assert_eq!(out.len(), 1);
+    assert_eq!(arp_fields(&out[0]).0, 1, "timed out: requested again");
+    // (4) Higher-layer advice invalidates the entry.
+    receive(
+        &mut link,
+        62_001,
+        vec![frame(
+            packets,
+            MAC,
+            PEER_MAC,
+            0x0806,
+            &arp_packet(2, PEER_MAC, PEER4, MAC, LOCAL4),
+        )],
+    );
+    let _ = downs(&mut link);
+    request(
+        &mut link,
+        64_000,
+        vec![FromIp::Problem(DeliveryProblem {
+            neighbor: Address::V4(PEER4),
+        })],
+    );
+    request(
+        &mut link,
+        64_001,
+        vec![send(
+            Address::V4(PEER4),
+            bytes(packets, &ipv4(LOCAL4, PEER4, 40, 0)),
+        )],
+    );
+    let out = downs(&mut link);
+    assert_eq!(out.len(), 1);
+    assert_eq!(arp_fields(&out[0]).0, 1, "flushed: requested again");
 }
 
 #[test]
-fn constructors_reject_unrepresentable_cursors_and_action_storage_before_drawing() {
-    run(reject_unrepresentable_storage);
+fn polled_entries_are_deleted_when_no_poll_is_answered() {
+    let packets = pool(32);
+    let mut link = link_with(
+        Config {
+            arp_aging: ArpAging::Poll(2),
+            dad_transmits: 0,
+            ..config()
+        },
+        128,
+        packets,
+    );
+    receive(
+        &mut link,
+        0,
+        vec![frame(
+            packets,
+            [0xff; 6],
+            PEER_MAC,
+            0x0806,
+            &arp_packet(1, PEER_MAC, PEER4, [0; 6], LOCAL4),
+        )],
+    );
+    let _ = downs(&mut link);
+    run(&mut link, 60_000);
+    let polls: Vec<_> = downs(&mut link)
+        .into_iter()
+        .filter(|f| data(f).0 == 0x0806)
+        .collect();
+    // RFC 1122 2.3.2.1 (3): a point-to-point request to the cached address.
+    assert_eq!(polls.len(), 1);
+    assert_eq!(polls[0].dst, PEER_MAC);
+    run(&mut link, 62_000);
+    let polls = downs(&mut link)
+        .into_iter()
+        .filter(|f| data(f).0 == 0x0806)
+        .count();
+    assert_eq!(polls, 1, "the second poll");
+    run(&mut link, 63_000);
+    request(
+        &mut link,
+        63_000,
+        vec![send(
+            Address::V4(PEER4),
+            bytes(packets, &ipv4(LOCAL4, PEER4, 40, 0)),
+        )],
+    );
+    let out = downs(&mut link);
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].dst, [0xff; 6], "deleted after N unanswered polls");
 }
 
-fn reject_unrepresentable_storage() {
-    type WideRouters = Link<Vec<u8>, 65, 65, 65, 130, 3, 65, 47, 32, 8257, 65, 65, 125000>;
-    assert!(TestLink::fits(&config()));
-    assert!(!WideRouters::fits(&config()));
-    let mut draws = Counting { calls: 0 };
-    assert!(WideRouters::new_with(config(), &mut draws).is_none());
-    assert!(WideRouters::new(config()).is_none());
-    assert_eq!(draws.calls, 0);
-}
-
-/// RFC 2464 section 4: the identifier of the RFC's example address, and
-/// a configuration that claims a hardware-derived identifier with another
-/// value is refused.
 #[test]
-fn hardware_derived_identifier_is_the_eui64_of_the_address() {
-    run(derived_identifier);
-}
-
-fn derived_identifier() {
+fn received_ip_goes_up_with_how_its_frame_was_addressed() {
+    let packets = pool(32);
+    let mut link = quiet(packets);
+    let datagram = ipv4(PEER4, LOCAL4, 46, 3);
+    receive(
+        &mut link,
+        2000,
+        vec![
+            frame(packets, MAC, PEER_MAC, 0x0800, &datagram),
+            frame(packets, [0xff; 6], PEER_MAC, 0x0800, &datagram),
+            frame(packets, OTHER_MAC, PEER_MAC, 0x0800, &datagram),
+            frame(
+                packets,
+                MAC,
+                PEER_MAC,
+                0x86dd,
+                &ipv6(PEER6, link_local_address(interface_identifier(MAC)), 8, 1),
+            ),
+        ],
+    );
+    let items = ups(&mut link);
     assert_eq!(
-        crate::interface_identifier([0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde]),
-        [0x36, 0x56, 0x78, 0xff, 0xfe, 0x9a, 0xbc, 0xde]
+        items.len(),
+        3,
+        "a frame to another station is not this one's"
     );
-    let mut other = config();
-    other.interface_id = [0x36, 0x56, 0x78, 0xff, 0xfe, 0x9a, 0xbc, 0xde];
-    assert!(!TestLink::fits(&other));
-    assert!(TestLink::new_with(other, &mut Zero).is_none());
-    let mut supplied = config();
-    supplied.interface_id = [0x36, 0x56, 0x78, 0xff, 0xfe, 0x9a, 0xbc, 0xde];
-    supplied.hardware_derived_id = false;
-    assert!(TestLink::fits(&supplied));
-}
-
-/// RFC 894 and RFC 2464 section 2: a datagram of the MTU is taken and a
-/// longer one refused; an MTU option lowers the IPv6 limit.
-#[test]
-fn packets_longer_than_the_mtu_are_refused() {
-    run(mtu_limits);
-}
-
-fn mtu_limits() {
-    let mut s = assigned();
-    let send4 = |s: &mut TestLink, length: usize| {
-        s.out.clear();
-        let packet = Packet4 {
-            source: LOCAL4,
-            destination: [255; 4],
-            datagram: datagram(vec![0x45; length]),
-        };
-        assert!(s.step_with(Action::Send4(packet), &mut Zero).is_none());
-    };
-    send4(&mut s, 1500);
-    assert!(matches!(s.out.get(0), Some(Output::Ipv4(..))));
-    send4(&mut s, 1501);
-    assert!(matches!(
-        s.out.get(0),
-        Some(Output::PacketTooLarge(false, 1501, 1500))
-    ));
-    let local = s.own_link_local();
-    let send6 = |s: &mut TestLink, length: usize| {
-        s.out.clear();
-        let mut group = [0; 16];
-        group[0] = 0xff;
-        group[1] = 0x02;
-        group[15] = 1;
-        let packet = Packet6 {
-            source: local,
-            destination: group,
-            content: Content::Data(datagram(vec![0x60; length])),
-            next_hop: None,
-        };
-        assert!(s.step_with(Action::Send6(packet), &mut Zero).is_none());
-    };
-    send6(&mut s, 1500);
-    assert!(matches!(s.out.get(0), Some(Output::Ipv6(..))));
-    send6(&mut s, 1501);
-    assert!(matches!(
-        s.out.get(0),
-        Some(Output::PacketTooLarge(true, 1501, 1500))
-    ));
-    s.link_mtu = 1280;
-    send6(&mut s, 1280);
-    assert!(matches!(s.out.get(0), Some(Output::Ipv6(..))));
-    send6(&mut s, 1281);
-    assert!(matches!(
-        s.out.get(0),
-        Some(Output::PacketTooLarge(true, 1281, 1280))
-    ));
-}
-
-#[test]
-fn admission_preserves_owned_ipv4_configuration_and_its_storage() {
-    run(preserve_owned_ipv4_configuration);
-}
-
-fn preserve_owned_ipv4_configuration() {
-    let mut c = config();
-    c.work_capacity = 11;
-    c.ipv4.push([198, 51, 100, 1]);
-    let expected = c.ipv4.clone();
-    let storage = c.ipv4.as_ptr();
-    let mut link = TestLink::new_with(c, &mut Zero).expect("storage fits");
-    let action = Action::Install(LocalAddress::new(PEER));
-    assert_eq!(link.config.ipv4, expected);
-    assert_eq!(link.config.ipv4.as_ptr(), storage);
-    assert!(matches!(
-        link.step_with(action, &mut Zero),
-        Some(Output::Busy)
-    ));
-    assert_eq!(link.config.ipv4, expected);
-    assert_eq!(link.config.ipv4.as_ptr(), storage);
-    assert!(link.step_with(Action::Drain, &mut Zero).is_some());
-    assert_eq!(link.config.ipv4, expected);
-    assert_eq!(link.config.ipv4.as_ptr(), storage);
-    assert!(link.step(Action::Drain).is_some());
-    assert_eq!(link.config.ipv4, expected);
-    assert_eq!(link.config.ipv4.as_ptr(), storage);
-}
-
-#[test]
-fn output_pressure_refuses_ticks_without_moving_the_machine_clock() {
-    run(output_pressure);
-}
-
-fn output_pressure() {
-    use crate::{Command, Host, IpAddress, Next};
-    use fictionet_core::{Down, FromIter, Room, SM, Time, Up};
-    let mut s = assigned();
-    for _ in 0..s.config.output_capacity {
-        assert!(s.out.push(Output::Join(all_nodes())).is_ok());
+    // RFC 1122 2.4: the flag says whether the frame was a broadcast.
+    match &items[0] {
+        ToIp::Packet(IpInput::Ipv4 { bytes, link }) => {
+            assert!(matches!(link, LinkCast::Unicast));
+            assert_eq!(bytes.as_ref(), &datagram[..]);
+        }
+        _ => panic!("IPv4"),
     }
     assert!(matches!(
-        s.step_with(Action::Tick, &mut Zero),
-        Some(Output::Blocked)
+        &items[1],
+        ToIp::Packet(IpInput::Ipv4 {
+            link: LinkCast::Broadcast,
+            ..
+        })
     ));
-    assert_eq!(s.now(), 0);
-    assert_eq!(s.rs_sent, 0);
-    assert_eq!(s.out.len(), 40000);
-    let mut host = Host::new(s);
-    assert!(!Room::<Up<Vec<u8>>>::room(&host));
-    let request = Command::Send(Next {
-        datagram: datagram(vec![0x45; 20]),
-        next_hop: IpAddress::V4(PEER4),
-    });
-    let mut input = FromIter([Down(request)].into_iter());
-    assert_eq!(SM::step(&mut host, Time(1), &mut input), Some(Time(1)));
-    assert_eq!(host.link.now(), 0);
-    assert!(fictionet_core::Source::next(&mut input).is_some());
+    assert!(matches!(
+        &items[2],
+        ToIp::Packet(IpInput::Ipv6 {
+            multicast: false,
+            ..
+        })
+    ));
 }
 
 #[test]
-fn router_advertisements_preserve_unspecified_parameters_and_stop_soliciting() {
-    run(ra_parameters);
+fn an_rfc_1042_ipv4_packet_goes_up() {
+    let packets = pool(16);
+    let mut link = quiet(packets);
+    let mut llc = vec![170, 170, 3, 0, 0, 0, 8, 0];
+    llc.extend_from_slice(&ipv4(PEER4, LOCAL4, 40, 9));
+    let f = Frame {
+        dst: MAC,
+        src: PEER_MAC,
+        tag: None,
+        payload: Payload::Llc {
+            data: bytes(packets, &llc),
+        },
+    };
+    receive(&mut link, 2000, vec![f]);
+    match &ups(&mut link)[..] {
+        [ToIp::Packet(IpInput::Ipv4 { bytes, .. })] => assert_eq!(bytes.as_ref(), &llc[8..]),
+        _ => panic!("RFC 1122 2.3.3: an RFC 1042 packet holding IPv4 goes to IP"),
+    }
 }
-fn ra_parameters() {
-    let mut s = assigned();
-    s.service_rs();
-    assert_eq!(s.rs_sent, 1);
-    s.out.clear();
-    let mut message = NdMessage::new(NdBody::Ra {
-        hop: Some(72),
-        managed: true,
-        other: false,
-        lifetime: 100,
-        reachable: Some(40000),
-        retrans: Some(2000),
-    });
+
+#[test]
+fn the_tos_changes_nothing_on_ethernet() {
+    let packets = pool(32);
+    let mut link = quiet(packets);
+    receive(
+        &mut link,
+        2000,
+        vec![frame(
+            packets,
+            [0xff; 6],
+            PEER_MAC,
+            0x0806,
+            &arp_packet(1, PEER_MAC, PEER4, [0; 6], LOCAL4),
+        )],
+    );
+    let _ = downs(&mut link);
+    let mut seen = Vec::new();
+    for tos in [0u8, 0xb8] {
+        let bytes = bytes(packets, &ipv4(LOCAL4, PEER4, 64, 5));
+        request(
+            &mut link,
+            2001,
+            vec![FromIp::Send(fictionet_interface_packets::Frame {
+                next_hop: Address::V4(PEER4),
+                bytes,
+                tos,
+            })],
+        );
+        let out = downs(&mut link);
+        assert_eq!(out.len(), 1);
+        seen.push((out[0].dst, data(&out[0]).0, data(&out[0]).1.to_vec()));
+    }
+    assert_eq!(
+        seen[0], seen[1],
+        "RFC 1122 3.2.1.6: no link-layer TOS mapping"
+    );
+}
+
+#[test]
+fn the_link_local_address_is_tested_then_assigned_and_solicits_routers() {
+    let packets = pool(32);
+    let mut link = link_with(config(), 128, packets);
+    let local = link_local_address(interface_identifier(MAC));
     assert!(
-        message
-            .options
-            .push(NdOption::SourceLinkAddr(PEER_MAC))
-            .is_ok()
+        ups(&mut link).is_empty(),
+        "tentative: not yet assigned (RFC 4862 5.4)"
     );
-    s.receive_ra(&multicast_ip(), &message, false, &mut Zero);
-    assert!(s.rs_stopped);
-    assert_eq!(s.routers.len(), 1);
-    assert_eq!(s.reachable_time, 20000);
-    let neighbor = s.neighbor(ROUTER).expect("router");
-    assert!(neighbor.is_router);
-    assert_eq!(neighbor.nud, Nud::Stale);
-    let zero = NdMessage::new(NdBody::Ra {
-        hop: Some(0),
+    run(&mut link, 1001);
+    let out = downs(&mut link);
+    // RFC 4862 5.4.2: an NS from the unspecified address to the
+    // solicited-node group, target the tentative address; RFC 4861 6.3.7: an
+    // RS within MAX_RTR_SOLICITATION_DELAY.
+    let nd: Vec<_> = out.iter().map(nd_fields).collect();
+    assert!(nd.contains(&(135, 0, solicited_node(local), local)));
+    assert!(nd.iter().any(|m| m.0 == 133 && m.2 == ALL_ROUTERS));
+    for f in &out {
+        let (_, _, dst, _) = nd_fields(f);
+        assert_eq!(f.dst, multicast_mac(dst), "RFC 2464 7");
+    }
+    run(&mut link, 3000);
+    assert_eq!(
+        reports(&ups(&mut link)),
+        vec![AddressReport::Assigned(local)]
+    );
+    // The next solicitation comes from the assigned address (RFC 4861
+    // 6.3.7), RTR_SOLICITATION_INTERVAL after the first.
+    run(&mut link, 6000);
+    let rs: Vec<_> = downs(&mut link)
+        .iter()
+        .map(nd_fields)
+        .filter(|m| m.0 == 133)
+        .collect();
+    assert_eq!(rs.len(), 1);
+    assert_eq!(rs[0].1, local);
+}
+
+#[test]
+fn a_duplicate_hardware_derived_link_local_disables_ipv6() {
+    let packets = pool(32);
+    let mut link = link_with(config(), 128, packets);
+    let local = link_local_address(interface_identifier(MAC));
+    run(&mut link, 1001);
+    let _ = downs(&mut link);
+    // RFC 4862 5.4.4: an NA for the tentative address.
+    let header = ndp::Header::NeighborAdvertisement {
+        router: false,
+        solicited: false,
+        overrides: true,
+        target: local,
+    };
+    let na = nd(PEER6, ALL_NODES, header, &link_option(2, PEER_MAC));
+    receive(
+        &mut link,
+        1002,
+        vec![frame(
+            packets,
+            multicast_mac(ALL_NODES),
+            PEER_MAC,
+            0x86dd,
+            &na,
+        )],
+    );
+    assert_eq!(
+        reports(&ups(&mut link)),
+        vec![AddressReport::Duplicate(local)]
+    );
+    // RFC 4862 5.4.5: IP operation disabled; nothing received goes up.
+    assert!(!link.ipv6_enabled());
+    receive(
+        &mut link,
+        1003,
+        vec![frame(
+            packets,
+            MAC,
+            PEER_MAC,
+            0x86dd,
+            &ipv6(PEER6, local, 8, 0),
+        )],
+    );
+    assert!(ups(&mut link).is_empty());
+}
+
+#[test]
+fn installed_addresses_are_tested_except_anycast_and_withdrawn_ones_are_invalid() {
+    let packets = pool(32);
+    let mut link = quiet(packets);
+    let unicast = PREFIX | 5;
+    let anycast = PREFIX | 6;
+    request(
+        &mut link,
+        3000,
+        vec![
+            FromIp::Address(AddressRequest::Install {
+                address: unicast,
+                anycast: false,
+            }),
+            FromIp::Address(AddressRequest::Install {
+                address: anycast,
+                anycast: true,
+            }),
+        ],
+    );
+    assert_eq!(
+        reports(&ups(&mut link)),
+        vec![
+            AddressReport::Assigned(unicast),
+            AddressReport::Assigned(anycast)
+        ],
+        "DupAddrDetectTransmits zero: no test (RFC 4862 5.4)"
+    );
+    let mut link = {
+        // With DAD on, the unicast address is tested first.
+        let mut tested = link_with(config(), 128, packets);
+        run(&mut tested, 3000);
+        let _ = (ups(&mut tested), downs(&mut tested));
+        request(
+            &mut tested,
+            3000,
+            vec![FromIp::Address(AddressRequest::Install {
+                address: unicast,
+                anycast: false,
+            })],
+        );
+        run(&mut tested, 3999);
+        assert_eq!(reports(&ups(&mut tested)), Vec::new());
+        let ns: Vec<_> = downs(&mut tested).iter().map(nd_fields).collect();
+        assert_eq!(ns, vec![(135, 0, solicited_node(unicast), unicast)]);
+        run(&mut tested, 5000);
+        assert_eq!(
+            reports(&ups(&mut tested)),
+            vec![AddressReport::Assigned(unicast)]
+        );
+        tested
+    };
+    request(
+        &mut link,
+        5001,
+        vec![FromIp::Address(AddressRequest::Withdraw(unicast))],
+    );
+    assert_eq!(
+        reports(&ups(&mut link)),
+        vec![AddressReport::Invalid(unicast)]
+    );
+}
+
+fn solicitations(out: &[Frame<Pkt>]) -> Vec<(u8, u128, u128, u128)> {
+    out.iter()
+        .filter(|f| data(f).0 == 0x86dd && data(f).1.get(40) == Some(&135))
+        .map(nd_fields)
+        .collect()
+}
+
+#[test]
+fn failed_resolution_returns_every_waiting_packet_as_unreachable() {
+    let packets = pool(64);
+    let mut link = quiet(packets);
+    let local = link_local_address(interface_identifier(MAC));
+    let sends = (0..4)
+        .map(|i| {
+            send(
+                Address::V6(PEER6),
+                bytes(packets, &ipv6(local, PEER6, 8, i)),
+            )
+        })
+        .collect();
+    request(&mut link, 3000, sends);
+    // RFC 4861 7.2.2: a multicast NS to the target's solicited-node group,
+    // with the Source Link-Layer Address option.
+    let out = downs(&mut link);
+    assert_eq!(
+        solicitations(&out),
+        vec![(135, local, solicited_node(PEER6), PEER6)]
+    );
+    assert_eq!(&data(&out[0]).1[64..72], &link_option(1, MAC)[..]);
+    // Retransmitted every RetransTimer, MAX_MULTICAST_SOLICIT in all.
+    run(&mut link, 3999);
+    assert!(downs(&mut link).is_empty());
+    run(&mut link, 5000);
+    assert_eq!(solicitations(&downs(&mut link)).len(), 2);
+    assert!(ups(&mut link).is_empty());
+    run(&mut link, 6000);
+    // "MUST return ICMP destination unreachable indications with code 3
+    // ... for each packet queued": the three kept (the latest).
+    let items = ups(&mut link);
+    let tags: Vec<u8> = items
+        .iter()
+        .map(|item| match item {
+            ToIp::Unreachable(u) => {
+                assert_eq!(u.next_hop, Address::V6(PEER6));
+                u.packet.as_ref()[40]
+            }
+            _ => panic!("only unreachable reports"),
+        })
+        .collect();
+    assert_eq!(tags, vec![1, 2, 3]);
+}
+
+fn advertise(link: &mut TestLink, packets: Packets, now: u64, solicited: bool) {
+    let header = ndp::Header::NeighborAdvertisement {
+        router: false,
+        solicited,
+        overrides: true,
+        target: PEER6,
+    };
+    let local = link_local_address(interface_identifier(MAC));
+    let na = nd(PEER6, local, header, &link_option(2, PEER_MAC));
+    receive(link, now, vec![frame(packets, MAC, PEER_MAC, 0x86dd, &na)]);
+}
+
+#[test]
+fn reachability_lapses_to_delay_then_probes_then_deletion() {
+    let packets = pool(64);
+    let mut link = quiet(packets);
+    let local = link_local_address(interface_identifier(MAC));
+    request(
+        &mut link,
+        3000,
+        vec![send(
+            Address::V6(PEER6),
+            bytes(packets, &ipv6(local, PEER6, 8, 1)),
+        )],
+    );
+    let _ = downs(&mut link);
+    // A solicited NA: REACHABLE, and the waiting packet goes (7.2.5).
+    advertise(&mut link, packets, 3001, true);
+    let out = downs(&mut link);
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].dst, PEER_MAC);
+    // Within ReachableTime, sends trigger nothing.
+    let (reachable, _) = link.neighbor_timers();
+    request(
+        &mut link,
+        3002,
+        vec![send(
+            Address::V6(PEER6),
+            bytes(packets, &ipv6(local, PEER6, 8, 2)),
+        )],
+    );
+    assert_eq!(downs(&mut link).len(), 1);
+    // After it, the first send moves the entry to DELAY; DELAY_FIRST_PROBE_TIME
+    // later a unicast probe goes (7.3.3).
+    let late = 3001 + reachable;
+    request(
+        &mut link,
+        late,
+        vec![send(
+            Address::V6(PEER6),
+            bytes(packets, &ipv6(local, PEER6, 8, 3)),
+        )],
+    );
+    assert_eq!(downs(&mut link).len(), 1);
+    run(&mut link, late + 4999);
+    assert!(downs(&mut link).is_empty());
+    run(&mut link, late + 5000);
+    let out = downs(&mut link);
+    assert_eq!(solicitations(&out), vec![(135, local, PEER6, PEER6)]);
+    assert_eq!(out[0].dst, PEER_MAC, "unicast to the cached address");
+    // MAX_UNICAST_SOLICIT probes, then the entry is deleted: the next
+    // packet resolves again, by multicast.
+    run(&mut link, late + 8000);
+    assert_eq!(solicitations(&downs(&mut link)).len(), 2);
+    request(
+        &mut link,
+        late + 8001,
+        vec![send(
+            Address::V6(PEER6),
+            bytes(packets, &ipv6(local, PEER6, 8, 4)),
+        )],
+    );
+    assert_eq!(
+        solicitations(&downs(&mut link)),
+        vec![(135, local, solicited_node(PEER6), PEER6)]
+    );
+}
+
+#[test]
+fn upper_layer_advice_keeps_a_neighbor_reachable() {
+    let packets = pool(64);
+    let mut link = quiet(packets);
+    let local = link_local_address(interface_identifier(MAC));
+    request(
+        &mut link,
+        3000,
+        vec![send(
+            Address::V6(PEER6),
+            bytes(packets, &ipv6(local, PEER6, 8, 1)),
+        )],
+    );
+    advertise(&mut link, packets, 3001, true);
+    let _ = downs(&mut link);
+    let (reachable, _) = link.neighbor_timers();
+    // RFC 4861 7.3.1: forward progress confirms reachability.
+    request(
+        &mut link,
+        3000 + reachable,
+        vec![FromIp::Confirm(Confirm { neighbor: PEER6 })],
+    );
+    request(
+        &mut link,
+        3001 + reachable,
+        vec![send(
+            Address::V6(PEER6),
+            bytes(packets, &ipv6(local, PEER6, 8, 2)),
+        )],
+    );
+    run(&mut link, 3001 + reachable + 6000);
+    let out = downs(&mut link);
+    assert_eq!(out.len(), 1, "no probe while reachable");
+}
+
+#[test]
+fn a_solicitation_for_the_station_is_answered_and_its_source_learned() {
+    let packets = pool(32);
+    let mut link = quiet(packets);
+    let local = link_local_address(interface_identifier(MAC));
+    let header = ndp::Header::NeighborSolicitation { target: local };
+    let ns = nd(
+        PEER6,
+        solicited_node(local),
+        header,
+        &link_option(1, PEER_MAC),
+    );
+    receive(
+        &mut link,
+        3000,
+        vec![frame(
+            packets,
+            multicast_mac(solicited_node(local)),
+            PEER_MAC,
+            0x86dd,
+            &ns,
+        )],
+    );
+    let out = downs(&mut link);
+    assert_eq!(out.len(), 1);
+    // RFC 4861 7.2.4: a solicited NA to the solicitation's source, override
+    // set, with the Target Link-Layer Address option.
+    assert_eq!(out[0].dst, PEER_MAC);
+    let (kind, octets) = data(&out[0]);
+    assert_eq!(kind, 0x86dd);
+    assert_eq!(nd_fields(&out[0]), (136, local, PEER6, local));
+    assert_eq!(octets[44] & 0x60, 0x60, "S and O flags");
+    assert_eq!(&octets[64..72], &link_option(2, MAC)[..]);
+    // RFC 4861 7.2.3: the source was learned, so no resolution is needed.
+    request(
+        &mut link,
+        3001,
+        vec![send(
+            Address::V6(PEER6),
+            bytes(packets, &ipv6(local, PEER6, 8, 1)),
+        )],
+    );
+    let out = downs(&mut link);
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].dst, PEER_MAC);
+}
+
+fn router_advertisement(packets: Packets, options: &[u8], lifetime: u16) -> Frame<Pkt> {
+    let header = ndp::Header::RouterAdvertisement {
+        cur_hop_limit: 32,
         managed: false,
         other: true,
-        lifetime: 0,
-        reachable: Some(0),
-        retrans: Some(0),
-    });
-    s.receive_ra(&multicast_ip(), &zero, false, &mut Zero);
-    assert!(s.routers.is_empty());
-    assert!(s.neighbor(ROUTER).expect("retained neighbor").is_router);
-    assert_eq!(s.cur_hop_limit, 72);
-    assert_eq!(s.base_reachable_time, 40000);
-    assert_eq!(s.retrans_timer, 2000);
-    let before = s.out.len();
-    s.service_rs();
-    assert_eq!(s.out.len(), before);
+        router_lifetime: lifetime,
+        reachable_time: 20_000,
+        retrans_timer: 500,
+    };
+    let ra = nd(ROUTER6, ALL_NODES, header, options);
+    frame(packets, multicast_mac(ALL_NODES), OTHER_MAC, 0x86dd, &ra)
 }
 
-struct Announce;
-impl Draws for Announce {
-    fn sample(&mut self, draw: Draw, _bound: u64) -> u64 {
-        match draw {
-            Draw::Address(_, 4) => 1,
-            Draw::Address(_, 5) => 3,
-            _ => 0,
+#[test]
+fn a_router_advertisement_sets_the_host_variables_and_forms_an_address() {
+    let packets = pool(32);
+    let mut link = link_with(
+        Config {
+            router_solicitations_max: 1,
+            ..config()
+        },
+        128,
+        packets,
+    );
+    run(&mut link, 3000);
+    let _ = (ups(&mut link), downs(&mut link));
+    let mut options = link_option(1, OTHER_MAC);
+    options.extend_from_slice(&prefix_option(PREFIX, 10_000, 60));
+    options.extend_from_slice(&[5, 1, 0, 0, 0, 0, 0x05, 0x14]);
+    receive(
+        &mut link,
+        3000,
+        vec![router_advertisement(packets, &options, 1800)],
+    );
+    // RFC 4861 6.3.4.
+    assert_eq!(link.hop_limit(), 32);
+    assert_eq!(link.mtu(), 1300);
+    let (reachable, retrans) = link.neighbor_timers();
+    assert!((10_000..=30_000).contains(&reachable));
+    assert_eq!(retrans, 500);
+    assert_eq!(link.configuration_flags(), (false, true));
+    // RFC 4862 5.5.3: an address from the prefix and the identifier, tested
+    // first.
+    let formed = PREFIX | u128::from(u64::from_be_bytes(interface_identifier(MAC)));
+    // The router's link-layer address was learned: a packet to it needs no
+    // resolution.
+    let local = link_local_address(interface_identifier(MAC));
+    let _ = downs(&mut link);
+    request(
+        &mut link,
+        3001,
+        vec![send(
+            Address::V6(ROUTER6),
+            bytes(packets, &ipv6(local, ROUTER6, 8, 0)),
+        )],
+    );
+    let out = downs(&mut link);
+    assert_eq!(
+        out.iter().map(|f| f.dst).collect::<Vec<_>>(),
+        vec![OTHER_MAC]
+    );
+    run(&mut link, 5000);
+    assert_eq!(
+        reports(&ups(&mut link)),
+        vec![AddressReport::Assigned(formed)]
+    );
+    // RFC 4862 5.5.4: deprecated when its preferred lifetime ends, invalid
+    // when its valid lifetime does.
+    run(&mut link, 3000 + 60_000);
+    assert_eq!(
+        reports(&ups(&mut link)),
+        vec![AddressReport::Deprecated(formed)]
+    );
+    run(&mut link, 3000 + 10_000_000);
+    assert_eq!(
+        reports(&ups(&mut link)),
+        vec![AddressReport::Invalid(formed)]
+    );
+}
+
+#[test]
+fn a_redirect_from_the_first_hop_teaches_the_better_hop() {
+    let packets = pool(64);
+    let mut link = redirected(packets);
+    let local = link_local_address(interface_identifier(MAC));
+    let remote = PREFIX | 0x99;
+    request(
+        &mut link,
+        3003,
+        vec![send(
+            Address::V6(PEER6),
+            bytes(packets, &ipv6(local, remote, 8, 1)),
+        )],
+    );
+    let out = downs(&mut link);
+    assert_eq!(out.len(), 1);
+    assert_eq!(
+        out[0].dst, PEER_MAC,
+        "the target was learned from the redirect"
+    );
+}
+
+#[test]
+fn a_redirect_from_another_node_is_not_taken() {
+    let packets = pool(64);
+    let mut link = redirected(packets);
+    let local = link_local_address(interface_identifier(MAC));
+    let remote = PREFIX | 0x99;
+    // A Redirect from a node that is not the first hop is not taken (RFC
+    // 4861 8.1).
+    let stranger = nd(
+        0xfe80_0000_0000_0000_0000_0000_0000_0055,
+        local,
+        ndp::Header::Redirect {
+            target: 0xfe80_0000_0000_0000_0000_0000_0000_0077,
+            destination: remote,
+        },
+        &link_option(2, [2, 0, 0, 0, 0, 0x77]),
+    );
+    receive(
+        &mut link,
+        3004,
+        vec![frame(packets, MAC, PEER_MAC, 0x86dd, &stranger)],
+    );
+    request(
+        &mut link,
+        3005,
+        vec![send(
+            Address::V6(0xfe80_0000_0000_0000_0000_0000_0000_0077),
+            bytes(packets, &ipv6(local, remote, 8, 2)),
+        )],
+    );
+    assert_eq!(
+        solicitations(&downs(&mut link)).len(),
+        1,
+        "not learned: resolved by NS"
+    );
+}
+
+/// A host that sent `remote` through the router, which then redirected it
+/// to `PEER6` with the peer's link-layer address (RFC 4861 8.3).
+fn redirected(packets: Packets) -> TestLink {
+    let mut link = quiet(packets);
+    let local = link_local_address(interface_identifier(MAC));
+    let remote = PREFIX | 0x99;
+    // IP sends `remote` through the router; the router is resolved.
+    let header = ndp::Header::NeighborAdvertisement {
+        router: true,
+        solicited: true,
+        overrides: true,
+        target: ROUTER6,
+    };
+    request(
+        &mut link,
+        3000,
+        vec![send(
+            Address::V6(ROUTER6),
+            bytes(packets, &ipv6(local, remote, 8, 0)),
+        )],
+    );
+    receive(
+        &mut link,
+        3001,
+        vec![frame(
+            packets,
+            MAC,
+            OTHER_MAC,
+            0x86dd,
+            &nd(ROUTER6, local, header, &link_option(2, OTHER_MAC)),
+        )],
+    );
+    let _ = downs(&mut link);
+    // RFC 4861 8.3: a Redirect from the current first hop, with the
+    // target's link-layer address.
+    let redirect = ndp::Header::Redirect {
+        target: PEER6,
+        destination: remote,
+    };
+    let message = nd(ROUTER6, local, redirect, &link_option(2, PEER_MAC));
+    receive(
+        &mut link,
+        3002,
+        vec![frame(packets, MAC, OTHER_MAC, 0x86dd, &message)],
+    );
+    link
+}
+
+#[test]
+fn a_full_link_says_so_and_leaves_its_inputs_with_the_feeder() {
+    let packets = pool(64);
+    let mut link = link_with(
+        Config {
+            dad_transmits: 0,
+            ..config()
+        },
+        16,
+        packets,
+    );
+    let _ = ups(&mut link);
+    let datagram = ipv4(PEER4, LOCAL4, 40, 0);
+    let frames: Vec<_> = (0..20)
+        .map(|_| Up(frame(packets, MAC, PEER_MAC, 0x0800, &datagram)))
+        .collect();
+    let mut input = FromIter(frames.into_iter());
+    let _ = SM::<Up<Frame<Pkt>>>::step(&mut link, Time(0), &mut input);
+    assert!(!Room::<Up<Frame<Pkt>>>::room(&link));
+    assert!(Holds::<Up<ToIp<Pkt>>>::holds(&link));
+    let left = input.0.count();
+    assert!(
+        left > 0,
+        "the frames it had no room for stay with the feeder"
+    );
+    let taken = ups(&mut link).len();
+    assert_eq!(taken + left, 20);
+    assert!(Room::<Up<Frame<Pkt>>>::room(&link));
+}
+
+#[test]
+fn packets_go_back_to_the_pool() {
+    let packets = pool(32);
+    let before = packets.free();
+    {
+        let mut link = quiet(packets);
+        for i in 0..10_u8 {
+            receive(
+                &mut link,
+                3000,
+                vec![frame(
+                    packets,
+                    [0xff; 6],
+                    PEER_MAC,
+                    0x0806,
+                    &arp_packet(1, PEER_MAC, PEER4, [0; 6], LOCAL4),
+                )],
+            );
+            request(
+                &mut link,
+                3000,
+                vec![send(
+                    Address::V4(PEER4),
+                    bytes(packets, &ipv4(LOCAL4, PEER4, 40, i)),
+                )],
+            );
+            drop(downs(&mut link));
         }
     }
-}
-#[test]
-fn unsolicited_announcements_keep_flags_clear_and_share_a_persistent_cooldown() {
-    run(announcements);
-}
-fn announcements() {
-    let mut s = assigned();
-    let local = s.own_link_local();
-    s.link_address_changed([2, 0, 0, 0, 0, 3], &mut Announce);
-    s.service_announcement(local);
-    assert_eq!(s.out.len(), 1);
-    s.now = 999999;
-    s.service_announcement(local);
-    assert_eq!(s.out.len(), 1);
-    s.now = 1000000;
-    s.service_announcement(local);
-    assert_eq!(s.out.len(), 2);
-    s.link_address_changed([2, 0, 0, 0, 0, 4], &mut Announce);
-    s.service_announcement(local);
-    assert_eq!(s.out.len(), 2);
-    s.now = 2000000;
-    s.service_announcement(local);
-    assert_eq!(s.out.len(), 3);
-    let Some(Output::Ipv6(mac, packet)) = s.out.get(2) else {
-        panic!("announcement");
-    };
-    assert_eq!(*mac, multicast_mac(all_nodes()));
-    assert_eq!(packet.source, local);
-    assert_eq!(packet.destination, all_nodes());
-    let Content::Nd(message) = &packet.content else {
-        panic!("discovery message");
-    };
-    assert!(
-        matches!(message.body,NdBody::Na {router:false,solicited:false,override_:true,target} if target==local)
-    );
-    assert!(
-        matches!(message.options.get(0),Some(NdOption::TargetLinkAddr(mac)) if mac==[2,0,0,0,0,4])
-    );
+    assert_eq!(packets.free(), before);
 }
 
 #[test]
-fn slaac_reuses_link_local_membership_without_repeating_group_events() {
-    run(shared_ra_options);
+fn many_neighbors_each_have_their_entry() {
+    let packets = pool(64);
+    let mut link = link_with(
+        Config {
+            dad_transmits: 0,
+            ..config()
+        },
+        4096,
+        packets,
+    );
+    let _ = ups(&mut link);
+    for i in 0..1000_u32 {
+        let address = LOCAL4 & 0xffff_0000 | (i + 10);
+        let mac = [2, 0, 0, (i >> 8) as u8, i as u8, 9];
+        receive(
+            &mut link,
+            1,
+            vec![frame(
+                packets,
+                [0xff; 6],
+                mac,
+                0x0806,
+                &arp_packet(1, mac, address, [0; 6], LOCAL4),
+            )],
+        );
+        drop(downs(&mut link));
+    }
+    for i in (0..1000_u32).rev() {
+        let address = LOCAL4 & 0xffff_0000 | (i + 10);
+        request(
+            &mut link,
+            2,
+            vec![send(
+                Address::V4(address),
+                bytes(packets, &ipv4(LOCAL4, address, 40, 0)),
+            )],
+        );
+        let out = downs(&mut link);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].dst, [2, 0, 0, (i >> 8) as u8, i as u8, 9]);
+    }
 }
-fn shared_ra_options() {
-    let mut s = assigned();
-    let mut p = prefix();
-    p.autonomous = true;
-    p.preferred_lifetime = Lifetime::Seconds(0);
-    let mut message = ra();
-    assert!(message.options.push(NdOption::PrefixInfo(p)).is_ok());
-    p.preferred_lifetime = Lifetime::Seconds(30);
-    assert!(message.options.push(NdOption::PrefixInfo(p)).is_ok());
-    let address = s.make_address(p.prefix_addr);
-    assert_eq!(
-        crate::solicited_node(address),
-        crate::solicited_node(s.own_link_local())
+
+#[test]
+fn the_wake_is_the_next_timer() {
+    let packets = pool(16);
+    let mut link = quiet(packets);
+    request(
+        &mut link,
+        3000,
+        vec![send(
+            Address::V4(PEER4),
+            bytes(packets, &ipv4(LOCAL4, PEER4, 40, 0)),
+        )],
     );
-    assert!(
-        s.step_with(Action::Nd(multicast_ip(), message, false), &mut Zero)
-            .is_none()
-    );
-    assert_eq!(s.out.len(), 5);
-    assert!(matches!(s.out.get(0),Some(Output::Assigned(a)) if *a==address));
-    assert!(matches!(s.out.get(1),Some(Output::Deprecated(a)) if *a==address));
-    assert!(matches!(s.out.get(2),Some(Output::Preferred(a)) if *a==address));
-    assert!(matches!(
-        s.out.get(3),
-        Some(Output::ConfigurationFlags(false, false))
-    ));
-    assert!(matches!(s.out.get(4), Some(Output::Parameters(..))));
+    let _ = downs(&mut link);
+    assert_eq!(Wake::wake(&link), Some(Time(4000)), "the request's retry");
 }

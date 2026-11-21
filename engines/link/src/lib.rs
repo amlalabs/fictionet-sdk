@@ -1,179 +1,107 @@
 #![no_std]
-//! Ethernet address resolution for one host interface.
-// Aeneas translation limits (CONTRIBUTING.md, Lints).
-#![allow(
-    clippy::question_mark,
-    reason = "Option's Try implementation translates to axioms"
-)]
-#![allow(
-    clippy::manual_map,
-    reason = "the port uses named steps instead of closure adapters"
-)]
-#![allow(
-    clippy::manual_range_contains,
-    reason = "RangeInclusive::contains translates to an axiom"
-)]
-#![allow(
-    clippy::redundant_pattern_matching,
-    reason = "Result::is_err translates to an axiom"
-)]
+//! The Ethernet link of one host interface: RFC 894 and RFC 2464 framing,
+//! RFC 826 address resolution with RFC 1122 2.3's rules, and a host's IPv6
+//! Neighbor Discovery (RFC 4861) and address autoconfiguration (RFC 4862).
+//!
+//! Below, the link takes and gives frames ([`fictionet_interface_frames`]).
+//! Above, it takes what IP sends and gives IP what arrived, as the records
+//! of [`fictionet_interface_packets`]: IP hands down each datagram with the
+//! next hop it chose and its TOS, reachability advice, addresses to install
+//! or withdraw, and advice that delivery to a neighbor fails; the link hands
+//! up each IP packet with how its frame was addressed, what became of each
+//! address, and each packet whose next hop could not be resolved.
+//!
+//! The caller provides all memory when the link is built: its rows, the
+//! buckets of its index and its timer heap, and the network's packet pool,
+//! from which the link takes the packets it makes. Nothing is allocated
+//! after that, and packets move by handle, never copied. No step costs more
+//! as the neighbors grow: a neighbor is found by one hash, and each timer is
+//! one heap entry.
+//!
+//! See [`Link`].
 
-extern crate alloc;
+mod addresses;
+mod discovery;
+mod ipv4;
+mod machine;
+mod neighbors;
+mod rows;
+mod setup;
+mod table;
+mod wire;
+
 #[cfg(test)]
 extern crate std;
 #[cfg(test)]
 mod tests;
 
-use alloc::vec::Vec;
-use fictionet_core::Queue;
+pub use machine::Link;
+pub use rows::Row;
+pub use setup::{ArpAging, Autoconfigure, Config, Identifier, Loopback, Mac};
+pub use table::Timer;
+pub use wire::{ARP, BROADCAST, IPV4, IPV6, decode, encode};
 
-mod arp;
-mod autoconf;
-pub mod draw;
-pub mod engine;
-pub mod layer;
-pub mod neighbor;
-pub mod ordered;
-mod routing;
-pub mod types;
+use fictionet_interface_packets::{
+    AddressReport, AddressRequest, AddressUnreachable, Confirm, DeliveryProblem, Frame, IpInput,
+};
 
-pub use engine::Link;
-pub use layer::{Command, Host, IpAddress, IpInput, LinkCast, Next, UpItem, Wire, WireContent};
-pub use types::{Action, Config, Content, Datagram, Output, Packet4, Packet6};
-
-/// ARP cache aging policy.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ArpAging {
-    Timeout,
-    Poll(u64),
-    Advice,
+/// What the link gives IP.
+#[derive(Debug)]
+pub enum ToIp<P> {
+    /// A received IP packet, with how its frame was addressed (RFC 1122
+    /// 2.4).
+    Packet(IpInput<P>),
+    /// What became of one of the interface's addresses (RFC 4862 5.4,
+    /// 5.5.4).
+    Address(AddressReport),
+    /// A packet whose next hop's address could not be resolved (RFC 4861
+    /// 7.2.2).
+    Unreachable(AddressUnreachable<P>),
 }
 
-/// Configuration for the link host.
-pub struct InitialConfig {
-    pub mac: [u8; 6],
-    pub ipv4: Vec<[u8; 4]>,
-    pub arp_timeout: u64,
-    pub arp_aging: ArpAging,
-    pub arp_request_interval: u64,
-    pub arp_poll_interval: u64,
-    pub arp_queue_capacity: usize,
-    pub arp_request_hardware: [u8; 6],
-    pub interface_id: [u8; 8],
-    pub hardware_derived_id: bool,
-    pub dad_transmits: u32,
-    pub multicast_loopback: bool,
-    pub autoconfigure: bool,
-    pub default_hop_limit: u8,
-    pub queue_capacity: usize,
-    pub rs_limit: u8,
-    pub router_capacity: usize,
-    pub prefix_capacity: usize,
-    pub slaac_capacity: usize,
-    pub work_capacity: usize,
-    pub output_capacity: usize,
-    pub manual_mtu: Option<u16>,
-    pub idle_retention: u64,
+/// What IP gives the link.
+#[derive(Debug)]
+pub enum FromIp<P> {
+    /// A datagram to send to the next hop IP chose, with its TOS (RFC 1122
+    /// 2.4).
+    Send(Frame<P>),
+    /// Upper-layer advice that a neighbor is reachable (RFC 4861 7.3.1).
+    Confirm(Confirm),
+    /// An IPv6 address to put on the interface or take off it (RFC 4862
+    /// 5.4).
+    Address(AddressRequest),
+    /// Advice that delivery to a neighbor fails (RFC 1122 2.3.2.1 (4)).
+    Problem(DeliveryProblem),
 }
 
-/// Bounded draws supplied by the host's random source.
-pub struct InitialDraws {
-    pub reachable: u16,
-    pub router_solicitation: u16,
-    pub dad: u16,
+/// The all-nodes multicast address (RFC 4291 2.7.1).
+pub const ALL_NODES: u128 = fictionet_proto_link::ndp::ALL_NODES;
+/// The all-routers multicast address (RFC 4291 2.7.1).
+pub const ALL_ROUTERS: u128 = fictionet_proto_link::ndp::ALL_ROUTERS;
+
+/// An address's solicited-node multicast group: `FF02:0:0:0:0:1:FF00::/104`
+/// and the address's low 24 bits (RFC 4291 2.7.1).
+#[must_use]
+pub const fn solicited_node(address: u128) -> u128 {
+    0xff02_0000_0000_0000_0000_0001_ff00_0000 | (address & 0x00ff_ffff)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum InitialEvent {
-    Listen([u8; 16]),
-    Join([u8; 16]),
-    Assigned([u8; 16]),
+/// The Ethernet address of an IPv6 multicast address: 33-33 and its last
+/// four octets (RFC 2464 section 7).
+#[must_use]
+pub const fn multicast_mac(address: u128) -> Mac {
+    let octets = address.to_be_bytes();
+    [0x33, 0x33, octets[12], octets[13], octets[14], octets[15]]
 }
 
-/// The address, timing, and membership portion of the initial host state.
-pub struct Initial {
-    pub config: InitialConfig,
-    pub link_local: [u8; 16],
-    pub dad_pending: bool,
-    pub dad_due: u16,
-    pub reachable_time: u32,
-    pub rs_due: u16,
-    pub hop_limit: u8,
-    pub link_mtu: u16,
-    pub events: Queue<InitialEvent, 5>,
-}
-
-/// Build initial address lifecycle and membership requests. Every initial
-/// event fits in five slots, including the case with DAD disabled.
-pub fn initial(config: InitialConfig, draws: InitialDraws) -> Initial {
-    let link_local = link_local_address(config.interface_id);
-    let group = solicited_node(link_local);
-    let all_nodes = [0xff, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-    let mut events = Queue::new();
-    let _ = events.push(InitialEvent::Listen(all_nodes));
-    let _ = events.push(InitialEvent::Join(all_nodes));
-    let _ = events.push(InitialEvent::Listen(group));
-    let dad_pending = config.dad_transmits != 0;
-    if !dad_pending {
-        let _ = events.push(InitialEvent::Join(group));
-        let _ = events.push(InitialEvent::Assigned(link_local));
-    }
-    let reachable_draw = if draws.reachable <= 30000 {
-        draws.reachable
-    } else {
-        30000
-    };
-    let rs_due = if draws.router_solicitation <= 1000 {
-        draws.router_solicitation
-    } else {
-        1000
-    };
-    let dad_due = if dad_pending {
-        if draws.dad <= 1000 { draws.dad } else { 1000 }
-    } else {
-        0
-    };
-    let link_mtu = config.manual_mtu.unwrap_or(1500);
-    Initial {
-        link_local,
-        dad_pending,
-        dad_due,
-        reachable_time: 15000 + reachable_draw as u32,
-        rs_due,
-        hop_limit: config.default_hop_limit,
-        link_mtu,
-        events,
-        config,
-    }
-}
-
-/// Form an address's solicited-node group (RFC 4291 section 2.7.1).
-pub fn solicited_node(address: [u8; 16]) -> [u8; 16] {
-    [
-        0xff,
-        0x02,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0xff,
-        address[13],
-        address[14],
-        address[15],
-    ]
-}
-
-/// `Link.Nd.interfaceIdentifier`: the Interface Identifier of an Ethernet
-/// interface from its built-in address (RFC 2464 section 4). The first
-/// three octets, then FFFE, then the last three, with the Universal/Local
-/// bit, the next-to-lowest bit of the first octet, complemented.
-pub const fn interface_identifier(mac: [u8; 6]) -> [u8; 8] {
+/// The Interface Identifier of an Ethernet interface from its built-in
+/// address (RFC 2464 section 4).
+///
+/// It is the first three octets, then FFFE, then
+/// the last three, with the Universal/Local bit, the next-to-lowest bit of
+/// the first octet, complemented.
+#[must_use]
+pub const fn interface_identifier(mac: Mac) -> [u8; 8] {
     [
         mac[0] ^ 2,
         mac[1],
@@ -186,25 +114,28 @@ pub const fn interface_identifier(mac: [u8; 6]) -> [u8; 8] {
     ]
 }
 
-/// Form the IPv6 link-local address by appending the interface identifier
-/// to FE80::/64 (RFC 2464 section 5).
-pub fn link_local_address(interface_id: [u8; 8]) -> [u8; 16] {
-    [
-        0xfe,
-        0x80,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        interface_id[0],
-        interface_id[1],
-        interface_id[2],
-        interface_id[3],
-        interface_id[4],
-        interface_id[5],
-        interface_id[6],
-        interface_id[7],
-    ]
+/// The link-local address of an interface identifier: `FE80::/64` and the
+/// identifier (RFC 4862 5.3; RFC 2464 section 5).
+#[must_use]
+pub const fn link_local_address(interface_id: [u8; 8]) -> u128 {
+    let mut address = 0xfe80_u128 << 112;
+    let mut at = 0;
+    while at < 8 {
+        address |= (interface_id[at] as u128) << (56 - 8 * at);
+        at += 1;
+    }
+    address
+}
+
+/// Whether an IPv6 address is multicast (RFC 4291 2.7).
+#[must_use]
+pub const fn is_multicast(address: u128) -> bool {
+    address >> 120 == 0xff
+}
+
+/// Whether an IPv6 address is link-local unicast, `FE80::/10` (RFC 4291
+/// 2.5.6).
+#[must_use]
+pub const fn is_link_local(address: u128) -> bool {
+    address >> 118 == 0x3fa
 }
