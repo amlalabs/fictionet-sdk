@@ -5,7 +5,7 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.table_Table
 public import FictionetEngineTcp.Groups.host_Memory
 public import FictionetEngineTcp.Groups.host_World
-public import FictionetEngineTcp.Groups.types_Command
+public import FictionetEngineTcp.Groups.types_UserCall
 public import FictionetEngineTcp.Groups.receive_Window
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -40,7 +40,7 @@ def host.Tcp.hold
   core.convert.AsMut V (Slice Std.U64)) (WorldInst : host.World W B)
   (MemoryInst : host.Memory W R V)
   (self : host.Tcp P B R V W N M H SENT IPQ USERQ DEFER) («at» : Std.Usize)
-  (call : types.Command B R) :
+  (call : types.UserCall B R) :
   Result (host.Tcp P B R V W N M H SENT IPQ USERQ DEFER)
   := do
   let (o, get_mut_back) ←

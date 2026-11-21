@@ -8,7 +8,7 @@ public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_max64
 public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.control_RETRANSMIT
-public import FictionetEngineTcp.Groups.control_Tcb
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_has

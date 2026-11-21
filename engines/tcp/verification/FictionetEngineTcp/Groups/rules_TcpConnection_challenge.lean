@@ -12,7 +12,7 @@ public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.control_in_window
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.control_Tcb
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Payload_len

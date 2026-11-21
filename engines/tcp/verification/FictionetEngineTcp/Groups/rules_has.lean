@@ -73,9 +73,7 @@ def rules.TcpConnection.carries_more
       let b1 ← rules.has s.flags fictionet_proto_tcp.tcp.flags.RST
       let b2 ← rules.bare_ack coreconvertAsRefBSliceU8Inst s
       ok ((b && (¬ b1)) && (¬ b2))
-    | rules.Fx.Notice _ => ok false
+    | rules.Fx.ToUser _ => ok false
     | rules.Fx.NegativeAdvice => ok false
-    | rules.Fx.PathDiscovery => ok false
-    | rules.Fx.PathAck _ => ok false
 
 end fictionet_engine_tcp

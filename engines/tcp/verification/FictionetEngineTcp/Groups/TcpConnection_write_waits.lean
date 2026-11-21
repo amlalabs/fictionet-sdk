@@ -10,7 +10,7 @@ public import FictionetEngineTcp.Groups.host_Memory
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.host_Keyed_Insts_Fictionet_engine_tcpTypesServices_iss
-public import FictionetEngineTcp.Groups.types_Command
+public import FictionetEngineTcp.Groups.types_UserCall
 public import FictionetEngineTcp.Groups.receive_Window
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -68,16 +68,13 @@ def host.Tcp.write_waits
   core.convert.AsMut V (Slice Std.U64)) (WorldInst : host.World W B)
   (MemoryInst : host.Memory W R V)
   (self : host.Tcp P B R V W N M H SENT IPQ USERQ DEFER) («at» : Std.Usize)
-  (call : types.Command B R) :
+  (call : types.UserCall B R) :
   Result Bool
   := do
   match call with
-  | types.Command.ActiveOpen _ _ _ => ok false
-  | types.Command.PassiveOpen _ _ => ok false
-  | types.Command.Request _ _ _ _ => ok false
-  | types.Command.Accept => ok false
-  | types.Command.Reject => ok false
-  | types.Command.Write data _ =>
+  | types.UserCall.OpenActive _ _ _ _ _ => ok false
+  | types.UserCall.OpenPassive _ _ _ => ok false
+  | types.UserCall.Send data _ _ =>
     let o ← fictionet_core.table.Table.get self.connections «at»
     match o with
     | none => ok false
@@ -92,21 +89,18 @@ def host.Tcp.write_waits
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst row.engine
         i1
-  | types.Command.Close => ok false
-  | types.Command.Abort => ok false
-  | types.Command.SetNagle _ => ok false
-  | types.Command.SetThresholds _ _ => ok false
-  | types.Command.SetSynTimeout _ => ok false
-  | types.Command.SetUserTimeout _ => ok false
-  | types.Command.HoldWindow _ => ok false
-  | types.Command.SetKeepAlive _ _ _ _ => ok false
-  | types.Command.SetReports _ => ok false
-  | types.Command.SetDiffserv _ => ok false
-  | types.Command.SetTtl _ => ok false
-  | types.Command.SetSourceRoute _ => ok false
-  | types.Command.Status => ok false
-  | types.Command.UrgentStatus => ok false
-  | types.Command.Recover => ok false
-  | types.Command.Consumed _ => ok false
+  | types.UserCall.Receive _ => ok false
+  | types.UserCall.Close => ok false
+  | types.UserCall.Abort => ok false
+  | types.UserCall.SetNagle _ => ok false
+  | types.UserCall.SetR2 _ => ok false
+  | types.UserCall.SetR2Syn _ => ok false
+  | types.UserCall.SetUserTimeout _ => ok false
+  | types.UserCall.SetKeepAlive _ _ => ok false
+  | types.UserCall.SetReports _ => ok false
+  | types.UserCall.SetDiffserv _ => ok false
+  | types.UserCall.SetTtl _ => ok false
+  | types.UserCall.Status => ok false
+  | types.UserCall.UrgentQuery => ok false
 
 end fictionet_engine_tcp

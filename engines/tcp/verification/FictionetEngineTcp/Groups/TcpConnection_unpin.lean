@@ -17,7 +17,7 @@ public import FictionetEngineTcp.Groups.host_Keyed_Insts_Fictionet_engine_tcpTyp
 public import FictionetEngineTcp.Groups.host_IpOutput
 public import FictionetEngineTcp.Groups.host_Hand
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsDownIpOutput_holds
+public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsDownToIp_holds
 public import FictionetEngineTcp.Groups.send_copy_out
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -56,10 +56,10 @@ def TcpConnection.unpin
   then ok { self with pinned := none }
   else ok self
 
-/-- [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_engine_tcp::types::IpOutput<B>>> for fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::next]:
+/-- [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_engine_tcp::types::ToIp<B>>> for fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::next]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
-def TcpConnection.Insts.Fictionet_coreSourceDownIpOutput.next
+def TcpConnection.Insts.Fictionet_coreSourceDownToIp.next
   {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
   Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
@@ -70,8 +70,8 @@ def TcpConnection.Insts.Fictionet_coreSourceDownIpOutput.next
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
-  Result ((Option (fictionet_core.stack.Down (types.IpOutput B))) ×
-    (TcpConnection B S R V SENT IPQ USERQ DEFER))
+  Result ((Option (fictionet_core.stack.Down (types.ToIp B))) × (TcpConnection
+    B S R V SENT IPQ USERQ DEFER))
   := do
   let (o, q) ← fictionet_core.queue.Queue.pop self.ip
   match o with
@@ -79,20 +79,15 @@ def TcpConnection.Insts.Fictionet_coreSourceDownIpOutput.next
   | some output =>
     let (t, output1) ←
       match output with
-      | types.IpOutput.Send out =>
+      | types.ToIp.Segment segment b b1 sm =>
         do
         let (t1, p) ←
           send.own coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
             coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-            typesServicesInst self.send_buffer self.services
-            out.segment.payload
-        ok (t1, types.IpOutput.Send
-          { out with segment := { out.segment with payload := p } })
-      | types.IpOutput.NegativeAdvice =>
-        ok (self.services, types.IpOutput.NegativeAdvice)
-      | types.IpOutput.DiscoverPath =>
-        ok (self.services, types.IpOutput.DiscoverPath)
-      | types.IpOutput.PathAck _ => ok (self.services, output)
+            typesServicesInst self.send_buffer self.services segment.payload
+        ok (t1, types.ToIp.Segment { segment with payload := p } b b1 sm)
+      | types.ToIp.NegativeAdvice =>
+        ok (self.services, types.ToIp.NegativeAdvice)
     let self1 ←
       TcpConnection.unpin coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
@@ -157,7 +152,7 @@ def host.Tcp.hand_request
         | host.Hand.Move =>
           do
           let (o1, tc1) ←
-            TcpConnection.Insts.Fictionet_coreSourceDownIpOutput.next
+            TcpConnection.Insts.Fictionet_coreSourceDownToIp.next
               coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
               corecloneCloneInst
               (host.Keyed.Insts.Fictionet_engine_tcpTypesServices WorldInst)
@@ -174,7 +169,7 @@ def host.Tcp.hand_request
         | host.Hand.Drop =>
           do
           let held ←
-            TcpConnection.Insts.Fictionet_coreHoldsDownIpOutput.holds
+            TcpConnection.Insts.Fictionet_coreHoldsDownToIp.holds
               coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
               corecloneCloneInst
               (host.Keyed.Insts.Fictionet_engine_tcpTypesServices WorldInst)
@@ -193,7 +188,7 @@ def host.Tcp.hand_request
             else ok row.engine
           ok (out, tc1, held)
       let more1 ←
-        TcpConnection.Insts.Fictionet_coreHoldsDownIpOutput.holds
+        TcpConnection.Insts.Fictionet_coreHoldsDownToIp.holds
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
           corecloneCloneInst
           (host.Keyed.Insts.Fictionet_engine_tcpTypesServices WorldInst)

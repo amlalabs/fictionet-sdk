@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineTcp.Groups.control_FAR
 public import FictionetEngineTcp.Groups.control_KEEP
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.control_Tcb
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 @[expose] public section
@@ -44,7 +44,6 @@ def rules.TcpConnection.keep_alive_eligible
     let state_ok ←
       match self.tcb.state with
       | types.State.Closed => ok false
-      | types.State.Pending => ok false
       | types.State.Listen => ok false
       | types.State.SynSent => ok false
       | types.State.SynReceived => ok false

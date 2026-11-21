@@ -106,57 +106,30 @@ def rules.TcpConnection.negotiate
       then ok shift1
       else ok 14#u8
     else ok 0#u8
-  if self.tcb.hold_window
-  then
-    ok
-      {
-        self
-          with
-          tcb :=
-            {
-              self.tcb
-                with
-                rcv_window := 0#u64,
-                congestion :=
-                  { self.tcb.congestion with cwnd := iw, mss, initial := iw },
-                scaling := (self.tcb.scale_enabled && b1),
-                timestamps_active := (self.tcb.timestamps_enabled && b),
-                sack_peer :=
-                  (self.tcb.sack_enabled && p.options.sack_permitted),
-                ecn_active := ((self.tcb.ecn_enabled && ece) && echoed),
-                send_scale := shift,
-                receive_scale,
-                peer_mss := o,
-                ts_recent := o2,
-                last_peer_timestamp := o3
-            }
-      }
-  else
-    let i2 ← 65535#u64 <<< receive_scale
-    let i3 ← control.min64 self.tcb.receive_capacity i2
-    ok
-      {
-        self
-          with
-          tcb :=
-            {
-              self.tcb
-                with
-                rcv_window := i3,
-                congestion :=
-                  { self.tcb.congestion with cwnd := iw, mss, initial := iw },
-                scaling := (self.tcb.scale_enabled && b1),
-                timestamps_active := (self.tcb.timestamps_enabled && b),
-                sack_peer :=
-                  (self.tcb.sack_enabled && p.options.sack_permitted),
-                ecn_active := ((self.tcb.ecn_enabled && ece) && echoed),
-                send_scale := shift,
-                receive_scale,
-                peer_mss := o,
-                ts_recent := o2,
-                last_peer_timestamp := o3
-            }
-      }
+  let i2 ← 65535#u64 <<< receive_scale
+  let i3 ← control.min64 self.tcb.receive_capacity i2
+  ok
+    {
+      self
+        with
+        tcb :=
+          {
+            self.tcb
+              with
+              rcv_window := i3,
+              congestion :=
+                { self.tcb.congestion with cwnd := iw, mss, initial := iw },
+              scaling := (self.tcb.scale_enabled && b1),
+              timestamps_active := (self.tcb.timestamps_enabled && b),
+              sack_peer := (self.tcb.sack_enabled && p.options.sack_permitted),
+              ecn_active := ((self.tcb.ecn_enabled && ece) && echoed),
+              send_scale := shift,
+              receive_scale,
+              peer_mss := o,
+              ts_recent := o2,
+              last_peer_timestamp := o3
+          }
+    }
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::take_syn]:
     Source: 'engines/tcp/src/rules.rs' -/

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.control_Tcb
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.receive_Window_impl_ready
@@ -83,7 +83,8 @@ def TcpConnection.below_event
   (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (below : types.Below B) :
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (below : types.FromIp B)
+  :
   Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
   let self1 ←
@@ -93,11 +94,15 @@ def TcpConnection.below_event
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
   let segment ←
     match below with
-    | types.Below.Segment _ => ok true
-    | types.Below.Icmp _ => ok false
-    | types.Below.PathMtu _ => ok false
-    | types.Below.ProbePath _ => ok false
-    | types.Below.IllegalOptions => ok false
+    | types.FromIp.Segment _ _ => ok true
+    | types.FromIp.IllegalOptions => ok false
+    | types.FromIp.Icmp _ => ok false
+    | types.FromIp.PathMtuReduced _ => ok false
+    | types.FromIp.PathMtuConfirmed _ => ok false
+    | types.FromIp.PathProbeRequested _ _ => ok false
+    | types.FromIp.InterfaceMtus _ _ => ok false
+    | types.FromIp.SourceSelected _ => ok false
+    | types.FromIp.MemoryLost => ok false
   let self2 ←
     if self1.tcb.batch_pending && (¬ segment)
     then

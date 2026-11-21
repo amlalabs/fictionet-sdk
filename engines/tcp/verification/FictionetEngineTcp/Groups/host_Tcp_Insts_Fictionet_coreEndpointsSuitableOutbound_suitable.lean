@@ -15,7 +15,7 @@ public import FictionetEngineTcp.Groups.host_index_Hashed_insert_loop
 public import FictionetEngineTcp.Groups.host_Memory
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Keyed
-public import FictionetEngineTcp.Groups.types_Command
+public import FictionetEngineTcp.Groups.types_UserCall
 public import FictionetEngineTcp.Groups.host_ConnectError
 public import FictionetEngineTcp.Groups.host_CallError
 public import FictionetEngineTcp.Groups.host_Row
@@ -320,7 +320,7 @@ def host.Tcp.open_active
                retired := false,
                wake := none
              } : host.Row (TcpConnection B (host.Keyed W) R V SENT IPQ USERQ
-            DEFER) (types.Command B R))
+            DEFER) (types.UserCall B R))
         match r1 with
         | core.result.Result.Ok «at» =>
           let (b1, h) ←
@@ -341,7 +341,8 @@ def host.Tcp.open_active
                     settings := { self2.settings with world := t1 },
                     connections := t,
                     index := h
-                } «at» now (types.Command.ActiveOpen false receive send)
+                } «at» now (types.UserCall.OpenActive (some
+                «local».address) false none receive send)
             ok (core.result.Result.Ok { «local», remote }, self3)
           else
             let (_, t1) ← fictionet_core.table.Table.remove t «at»

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.receive_Window_impl_ready
 public import FictionetEngineTcp.Groups.rules_FX
@@ -46,12 +46,12 @@ def rules.TcpConnection.deliver
       coreconvertAsMutVSliceU64Inst self.window
   if (self.tcb.peer_fin && (i = 0#u64)) && (¬ self.tcb.end_sent)
   then
-    rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
       { self with tcb := { self.tcb with end_sent := true } }
-      types.Notice.EndOfStream
+      types.Report.ConnectionClosing
   else ok self
 
 /-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::deliver_event]:

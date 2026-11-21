@@ -20,12 +20,13 @@ public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Keyed
 public import FictionetEngineTcp.Groups.host_Keyed_Insts_Fictionet_engine_tcpTypesServices_iss
 public import FictionetEngineTcp.Groups.host_Incoming
-public import FictionetEngineTcp.Groups.types_Command
+public import FictionetEngineTcp.Groups.types_UserCall
 public import FictionetEngineTcp.Groups.host_DropReason
 public import FictionetEngineTcp.Groups.host_Row
 public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.host_received
 public import FictionetEngineTcp.Groups.host_Tcp_drop
-public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreSourceUpNotice_next
+public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreSourceUpToUser_next
 public import FictionetEngineTcp.Groups.host_Tcp_path
 public import FictionetEngineTcp.Groups.valid_segments
 public import FictionetEngineTcp.Groups.TcpConnection_output_room
@@ -181,7 +182,7 @@ def host.Tcp.listen_segment
                      retired := false,
                      wake := none
                    } : host.Row (TcpConnection B (host.Keyed W) R V SENT IPQ
-                  USERQ DEFER) (types.Command B R))
+                  USERQ DEFER) (types.UserCall B R))
               match r with
               | core.result.Result.Ok made =>
                 let (b1, h) ← host.index.Hashed.insert self1.index pair made
@@ -210,7 +211,7 @@ def host.Tcp.listen_segment
                       let ((receive, send), t2) ←
                         MemoryInst.buffers self1.settings.world
                       let (_, tc, _) ←
-                        TcpConnection.Insts.Fictionet_coreSMDownCommand.step
+                        TcpConnection.Insts.Fictionet_coreSMDownUserCall.step
                           coreconvertAsRefBSliceU8Inst
                           coreconvertAsMutBSliceU8Inst corecloneCloneInst
                           (host.Keyed.Insts.Fictionet_engine_tcpTypesServices
@@ -219,11 +220,11 @@ def host.Tcp.listen_segment
                           coreconvertAsRefVSliceU64Inst
                           coreconvertAsMutVSliceU64Inst
                           (fictionet_core.endpoints.One.Insts.Fictionet_coreSource
-                          (fictionet_core.stack.Down (types.Command B R)))
-                          row.engine now (some (types.Command.PassiveOpen
-                          receive send))
+                          (fictionet_core.stack.Down (types.UserCall B R)))
+                          row.engine now (some (types.UserCall.OpenPassive
+                          (some incoming.destination) receive send))
                       let (_, tc1) ←
-                        TcpConnection.Insts.Fictionet_coreSourceUpNotice.next
+                        TcpConnection.Insts.Fictionet_coreSourceUpToUser.next
                           coreconvertAsRefBSliceU8Inst
                           coreconvertAsMutBSliceU8Inst corecloneCloneInst
                           (host.Keyed.Insts.Fictionet_engine_tcpTypesServices
@@ -233,6 +234,9 @@ def host.Tcp.listen_segment
                           coreconvertAsMutVSliceU64Inst tc
                       let t3 := get_mut_back1 (some { row with engine := tc1 })
                       ok ({ self1.settings with world := t2 }, t3)
+                  let rm ←
+                    host.received coreconvertAsRefBSliceU8Inst
+                      incoming.destination
                   let (b2, self2) ←
                     host.Tcp.below fictionet_coreendpointsIpInst
                       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
@@ -247,7 +251,7 @@ def host.Tcp.listen_segment
                           listeners := e,
                           connections := t1,
                           index := h
-                      } made now (types.Below.Segment incoming.arrival)
+                      } made now (types.FromIp.Segment incoming.arrival rm)
                   if b2
                   then ok self2
                   else

@@ -10,7 +10,7 @@ public import FictionetEngineTcp.Groups.control_ACK_DUE
 public import FictionetEngineTcp.Groups.control_PROBE
 public import FictionetEngineTcp.Groups.control_OVERRIDE
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.control_Tcb
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
@@ -79,7 +79,6 @@ def rules.TcpConnection.take_fin
   let s ←
     match self.tcb.state with
     | types.State.Closed => ok types.State.Closed
-    | types.State.Pending => ok types.State.Pending
     | types.State.Listen => ok types.State.Listen
     | types.State.SynSent => ok types.State.SynSent
     | types.State.SynReceived => ok types.State.SynReceived

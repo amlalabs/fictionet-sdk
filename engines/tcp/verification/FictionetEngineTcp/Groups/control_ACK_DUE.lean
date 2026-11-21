@@ -21,6 +21,6 @@ namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::control::ACK_DUE]
     Source: 'engines/tcp/src/control.rs'
     Visibility: public -/
-@[global_simps, irreducible] def control.ACK_DUE : Std.Usize := 4#usize
+@[global_simps, irreducible] def control.ACK_DUE : Std.Usize := 3#usize
 
 end fictionet_engine_tcp

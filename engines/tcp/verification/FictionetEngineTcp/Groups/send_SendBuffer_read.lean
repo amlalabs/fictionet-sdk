@@ -108,10 +108,10 @@ def TcpConnection.ip_octets
     let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
     let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
     ok (s, s1)
-  | some io =>
-    match io with
-    | types.IpOutput.Send out =>
-      match out.segment.payload with
+  | some ti =>
+    match ti with
+    | types.ToIp.Segment segment _ _ _ =>
+      match segment.payload with
       | types.Payload.Empty =>
         let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
         let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
@@ -125,15 +125,7 @@ def TcpConnection.ip_octets
       | types.Payload.Sent start len =>
         send.SendBuffer.read coreconvertAsRefRSliceU8Inst
           coreconvertAsMutRSliceU8Inst self.send_buffer start len
-    | types.IpOutput.NegativeAdvice =>
-      let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
-      let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
-      ok (s, s1)
-    | types.IpOutput.DiscoverPath =>
-      let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
-      let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
-      ok (s, s1)
-    | types.IpOutput.PathAck _ =>
+    | types.ToIp.NegativeAdvice =>
       let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
       let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
       ok (s, s1)

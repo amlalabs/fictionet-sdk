@@ -21,6 +21,6 @@ namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::control::TIME_WAIT]
     Source: 'engines/tcp/src/control.rs'
     Visibility: public -/
-@[global_simps, irreducible] def control.TIME_WAIT : Std.Usize := 2#usize
+@[global_simps, irreducible] def control.TIME_WAIT : Std.Usize := 1#usize
 
 end fictionet_engine_tcp

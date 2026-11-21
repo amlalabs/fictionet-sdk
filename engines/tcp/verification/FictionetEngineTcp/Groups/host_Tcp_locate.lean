@@ -9,9 +9,9 @@ public import FictionetEngineTcp.Groups.host_index_Hashed_find
 public import FictionetEngineTcp.Groups.host_Memory
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Keyed_Insts_Fictionet_engine_tcpTypesServices_iss
-public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreSourceUpNotice_next
+public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreSourceUpToUser_next
 public import FictionetEngineTcp.Groups.host_Tcp_release
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -92,7 +92,7 @@ def host.Tcp.read
   (MemoryInst : host.Memory W R V)
   (self : host.Tcp P B R V W N M H SENT IPQ USERQ DEFER)
   (pair : host.SocketPair) :
-  Result ((Option (types.Notice R)) × (host.Tcp P B R V W N M H SENT IPQ USERQ
+  Result ((Option (types.ToUser R)) × (host.Tcp P B R V W N M H SENT IPQ USERQ
     DEFER))
   := do
   let (o, self1) ←
@@ -113,7 +113,7 @@ def host.Tcp.read
       | some row =>
         do
         let (o2, tc) ←
-          TcpConnection.Insts.Fictionet_coreSourceUpNotice.next
+          TcpConnection.Insts.Fictionet_coreSourceUpToUser.next
             coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
             corecloneCloneInst
             (host.Keyed.Insts.Fictionet_engine_tcpTypesServices WorldInst)

@@ -47,7 +47,7 @@ use fictionet_engine_tcp::host::{
     Socket, SocketPair, Tcp, World,
 };
 use fictionet_engine_tcp::{
-    Arrival, Command as Call, IpOutput, Options, Payload, Route, SackBlock, Segment, piece_of,
+    Arrival, Options, Payload, Route, SackBlock, Segment, ToIp, UserCall as Call, piece_of,
 };
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
 use fictionet_proto_tcp::tcp::Header;
@@ -266,7 +266,7 @@ impl Wire for Decoded {
 fn wire_in_place(sent: Front<'_, Buf>) -> Option<IpInput<Buf>> {
     let Front::Send {
         pair,
-        request: IpOutput::Send(out),
+        request: ToIp::Segment { segment: out, .. },
         text,
         ..
     } = sent
@@ -274,7 +274,7 @@ fn wire_in_place(sent: Front<'_, Buf>) -> Option<IpInput<Buf>> {
         return None;
     };
     // What crosses owns the text read in place.
-    let mut segment = out.segment.clone();
+    let mut segment = out.clone();
     if !segment.payload.is_empty() {
         let mut bytes = text.0.to_vec();
         bytes.extend_from_slice(text.1);
@@ -391,13 +391,13 @@ fn wire(sent: Output<Buf>) -> Option<IpInput<Buf>> {
         return None;
     };
     match request {
-        IpOutput::Send(out) => Some(IpInput::Segment(Incoming {
+        ToIp::Segment { segment: out, .. } => Some(IpInput::Segment(Incoming {
             source: pair.local.address,
             destination: pair.remote.address,
             source_port: pair.local.port,
             destination_port: pair.remote.port,
             arrival: Arrival {
-                segment: out.segment,
+                segment: out,
                 broadcast_destination: false,
                 source_valid: true,
                 more: false,
@@ -475,7 +475,7 @@ impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
             let (first, second) = self.server.readable(&theirs);
             let ready = first.len() + second.len();
             if ready > 0 {
-                let call = Call::Consumed(ready as u64);
+                let call = Call::Receive(ready as u64);
                 let answer = command(
                     &mut self.server,
                     self.now,
@@ -510,9 +510,10 @@ impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
         let p = self.pairs[self.next];
         self.next = (self.next + 1) % self.pairs.len();
         self.now += 1;
-        let call = Call::Write {
+        let call = Call::Send {
             data: Octets::new(self.text.clone()),
             urgent: false,
+            push: true,
         };
         let answer = command(&mut self.client, self.now, Command::Call { pair: p, call });
         assert!(matches!(answer, Answer::Called { result: Ok(()), .. }));
@@ -562,14 +563,13 @@ fn checksum(source: [u8; 4], destination: [u8; 4], tcp: &[u8]) -> u16 {
 fn encode(sent: Output<Buf>) -> Option<Packet> {
     let Output::Send {
         pair,
-        request: IpOutput::Send(out),
+        request: ToIp::Segment { segment: out, .. },
         ..
     } = sent
     else {
         return None;
     };
-    let p = out.segment;
-    Some(write_packet(pair, &p, (p.payload.bytes(), &[])))
+    Some(write_packet(pair, &out, (out.payload.bytes(), &[])))
 }
 
 /// As `encode`, from the request where it lies: nothing is moved.
@@ -577,14 +577,14 @@ fn encode(sent: Output<Buf>) -> Option<Packet> {
 fn encode_in_place(sent: Front<'_, Buf>) -> Option<Packet> {
     let Front::Send {
         pair,
-        request: IpOutput::Send(out),
+        request: ToIp::Segment { segment: out, .. },
         text,
         ..
     } = sent
     else {
         return None;
     };
-    Some(write_packet(pair, &out.segment, text))
+    Some(write_packet(pair, out, text))
 }
 
 /// The packet for segment `p` of the connection on `pair`, with text

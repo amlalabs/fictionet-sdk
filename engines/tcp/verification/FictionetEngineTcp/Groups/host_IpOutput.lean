@@ -28,7 +28,7 @@ namespace fictionet_engine_tcp
 inductive host.IpOutput (B : Type _) where
 | Send :
   host.SocketPair →
-  types.IpOutput B →
+  types.ToIp B →
   Std.U8 →
   Std.U32 →
   host.IpOutput B

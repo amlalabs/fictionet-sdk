@@ -21,6 +21,6 @@ namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::control::APPLICATION]
     Source: 'engines/tcp/src/control.rs'
     Visibility: public -/
-@[global_simps, irreducible] def control.APPLICATION : Std.Usize := 1#usize
+@[global_simps, irreducible] def control.APPLICATION : Std.Usize := 0#usize
 
 end fictionet_engine_tcp

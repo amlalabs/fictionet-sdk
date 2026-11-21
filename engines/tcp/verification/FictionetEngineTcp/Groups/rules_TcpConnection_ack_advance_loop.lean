@@ -4,14 +4,12 @@ public import Aeneas
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_sub0
-public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.control_Choice
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.control_Tcb
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.send_Scoreboard
-public import FictionetEngineTcp.Groups.rules_Fx
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 public import FictionetEngineTcp.Groups.rules_FX
@@ -202,51 +200,44 @@ def rules.TcpConnection.receive_ack
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3 ack
       before
-  let i ← control.wire ack
-  let self5 ←
-    rules.TcpConnection.push_fx coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self4
-      (rules.Fx.PathAck i)
   let b ←
-    types.State.Insts.CoreCmpPartialEqState.eq self5.tcb.state
+    types.State.Insts.CoreCmpPartialEqState.eq self4.tcb.state
       types.State.Closed
-  let self6 ←
+  let self5 ←
     if b
     then
-      rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+      rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self5
-        types.Notice.Closed
-    else ok self5
-  let self7 ←
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self4
+        types.Report.ClosedNormally
+    else ok self4
+  let self6 ←
     if (duplicate && (self2.tcb.congestion.duplicate_acks = 3#u64)) && (¬
       before.fast_recovery)
     then
       rules.TcpConnection.retransmit_head coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self6
-    else ok self6
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self5
+    else ok self5
   if (duplicate && ((3#u64 <= self2.tcb.congestion.duplicate_acks) ||
     (before.limited_allowance < self2.tcb.congestion.limited_allowance))) ||
     before.fast_recovery
   then
-    let i1 ← control.Tcb.usable_right self7.tcb
-    let room ← control.sub0 i1 self7.tcb.snd_next
-    let i2 ←
+    let i ← control.Tcb.usable_right self6.tcb
+    let room ← control.sub0 i self6.tcb.snd_next
+    let i1 ←
       rules.TcpConnection.payload_limit coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self7
-    let i3 ← control.min64 self7.unsent i2
-    let count ← control.min64 room i3
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self6
+    let i2 ← control.min64 self6.unsent i1
+    let count ← control.min64 room i2
     rules.TcpConnection.dispatch coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self7 count
-  else ok self7
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self6 count
+  else ok self6
 
 end fictionet_engine_tcp

@@ -35,7 +35,6 @@ def send.Sent.EMPTY : send.Sent :=
     transmissions := 1#u64,
     timeout_sent := false,
     probe := false,
-    probe_mtu := none,
     ts := none
   }
 

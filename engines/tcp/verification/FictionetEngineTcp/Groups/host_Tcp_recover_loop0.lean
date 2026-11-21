@@ -14,7 +14,7 @@ public import FictionetEngineTcp.Groups.host_Memory
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Keyed
 public import FictionetEngineTcp.Groups.Config
-public import FictionetEngineTcp.Groups.types_Command
+public import FictionetEngineTcp.Groups.types_UserCall
 public import FictionetEngineTcp.Groups.host_CallError
 public import FictionetEngineTcp.Groups.host_Config
 public import FictionetEngineTcp.Groups.host_Listener
@@ -90,7 +90,7 @@ def host.Tcp.recover_loop2
   Result (P × host.Config × (host.Settings W) ×
     (fictionet_core.endpoints.Endpoints host.Listener N) ×
     (fictionet_core.table.Table host.SocketPair (host.Row (TcpConnection B
-    (host.Keyed W) R V SENT IPQ USERQ DEFER) (types.Command B R)) M) ×
+    (host.Keyed W) R V SENT IPQ USERQ DEFER) (types.UserCall B R)) M) ×
     (host.index.Hashed H) × (Array Std.U8 32#usize) × (Array Std.U8 32#usize)
     × Std.U32 × (Option host.Answer) × Bool × (Option
     fictionet_core.endpoints.Binding) × (fictionet_core.queue.Queue Std.Usize

@@ -8,13 +8,11 @@ public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.control_RECEIVE_BASE
 public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.control_Tcb
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.rules_Fx
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.send_Sent_EMPTY
 public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
-public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
@@ -57,21 +55,18 @@ def rules.syn_state
     then ok types.State.SynReceived
     else ok types.State.SynSent
   let i ←
-    if t.hold_window
-    then ok 0#u64
+    if passive
+    then ok t.rcv_window
     else
-      if passive
-      then ok t.rcv_window
-      else
-        do
-        let shift ←
-          if t.scale_enabled
-          then if t.offered_scale < 14#u8
-               then ok t.offered_scale
-               else ok 14#u8
-          else ok 0#u8
-        let i1 ← 65535#u64 <<< shift
-        control.min64 t.receive_capacity i1
+      do
+      let shift ←
+        if t.scale_enabled
+        then if t.offered_scale < 14#u8
+             then ok t.offered_scale
+             else ok 14#u8
+        else ok 0#u8
+      let i1 ← 65535#u64 <<< shift
+      control.min64 t.receive_capacity i1
   let (i1, i2, i3, i4, i5, i6, i7, i8, i9, o, o1) ←
     if passive
     then
@@ -162,17 +157,12 @@ def rules.TcpConnection.start_syn
           first_sent_at := self.tcb.now,
           sent_at := self.tcb.now
       }
-  let self2 ←
-    rules.TcpConnection.push_fx coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-      { self1 with sent := sr1, send_buffer := sb } rules.Fx.PathDiscovery
-  let (segment, self3) ←
+  let (segment, self2) ←
     rules.TcpConnection.render coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+      { self1 with sent := sr1, send_buffer := sb }
       {
         send.Sent.EMPTY
           with
@@ -184,7 +174,7 @@ def rules.TcpConnection.start_syn
   rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
     coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3 segment
+    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2 segment
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::receive_segment]:
     Source: 'engines/tcp/src/rules.rs' -/
@@ -255,7 +245,6 @@ def rules.TcpConnection.receive_segment
             coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
             reply
         ok (false, self1)
-    | types.State.Pending => ok (false, self)
     | types.State.Listen =>
       if b2
       then ok (false, self)

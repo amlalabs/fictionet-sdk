@@ -6,20 +6,20 @@ public import FictionetCore.Groups.queue_Queue_new_closure
 public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.control_RECEIVE_BASE
-public import FictionetEngineTcp.Groups.control_Tcb
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.host_Memory
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Keyed
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.host_Keyed_Insts_Fictionet_engine_tcpTypesServices_iss
 public import FictionetEngineTcp.Groups.Config
-public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.host_Path
 public import FictionetEngineTcp.Groups.Storage
 public import FictionetEngineTcp.Groups.IP_RESERVE
 public import FictionetEngineTcp.Groups.valid_settings
-public import FictionetEngineTcp.Groups.valid_retries
+public import FictionetEngineTcp.Groups.r2_beyond
 public import FictionetEngineTcp.Groups.send_Scoreboard_new_loop
 public import FictionetEngineTcp.Groups.send_SentRing_new
 public import FictionetEngineTcp.Groups.send_SendBuffer_new
@@ -92,7 +92,7 @@ def TcpConnection.new
   (config : Config) (services : S) (held : V) (board : V) :
   Result (Option (TcpConnection B S R V SENT IPQ USERQ DEFER))
   := do
-  let i ← typesServicesInst.option_octets services config.source_route
+  let i ← typesServicesInst.option_octets services none
   let i1 ← lift (UScalar.cast .U64 i)
   let b ←
     valid config
@@ -129,8 +129,8 @@ def TcpConnection.new
       let s ←
         send.Scoreboard.new coreconvertAsRefVSliceU64Inst
           coreconvertAsMutVSliceU64Inst board
-      let q ← fictionet_core.queue.Queue.new (types.IpOutput B) IPQ
-      let q1 ← fictionet_core.queue.Queue.new (types.Notice R) USERQ
+      let q ← fictionet_core.queue.Queue.new (types.ToIp B) IPQ
+      let q1 ← fictionet_core.queue.Queue.new (types.ToUser R) USERQ
       let a ←
         core.array.from_fn 25#usize
           (TcpConnection.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionFx

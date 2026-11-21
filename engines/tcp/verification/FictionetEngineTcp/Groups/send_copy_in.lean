@@ -8,13 +8,12 @@ public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.send_SendBuffer
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.send_ring_index
-public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
-public import FictionetEngineTcp.Groups.rules_TcpConnection_fail
+public import FictionetEngineTcp.Groups.rules_TcpConnection_refuse
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -106,64 +105,49 @@ def rules.TcpConnection.write
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER)
-  (data : fictionet_core.byte_stream.octets.Octets B) (urgent : Bool) :
+  (data : fictionet_core.byte_stream.octets.Octets B) (urgent : Bool)
+  (push : Bool) :
   Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
   let b ←
     types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
       types.State.Listen
-  let b1 ←
-    types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
-      types.State.Pending
-  if b || b1
+  if b
   then
-    rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.refuse coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-      types.Error.Unspecified
+      types.CallError.ForeignSocketUnspecified
   else
-    let b2 ← control.writable self.tcb.state
-    if b2 && (¬ self.tcb.close_queued)
+    let b1 ← control.writable self.tcb.state
+    if b1 && (¬ self.tcb.close_queued)
     then
       let i ←
         fictionet_core.byte_stream.octets.Octets.len
           coreconvertAsRefBSliceU8Inst data
       let length ← lift (UScalar.cast .U64 i)
       if length = 0#u64
-      then
-        if urgent
-        then
-          rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-            types.Error.Invalid
-        else
-          rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-            types.Notice.Ok
+      then ok self
       else
         let flight ← control.sub0 self.tcb.snd_next self.tcb.snd_una
         let i1 ← self.unsent + flight
         let i2 ← control.sub0 self.tcb.send_capacity i1
         if length > i2
         then
-          rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
+          rules.TcpConnection.refuse coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
             coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-            types.Error.Resources
+            types.CallError.InsufficientResources
         else
           let s ←
             fictionet_core.byte_stream.octets.Octets.bytes
               coreconvertAsRefBSliceU8Inst data
-          let (b3, sb) ←
+          let (b2, sb) ←
             send.SendBuffer.push coreconvertAsRefRSliceU8Inst
               coreconvertAsMutRSliceU8Inst self.send_buffer s
-          if b3
+          if b2
           then
             let o ←
               if urgent
@@ -183,20 +167,21 @@ def rules.TcpConnection.write
                   send_buffer := sb
               }
           else
-            rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
+            rules.TcpConnection.refuse coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
               coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
               coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-              { self with send_buffer := sb } types.Error.Resources
+              { self with send_buffer := sb }
+              types.CallError.InsufficientResources
     else
-      let b3 ←
+      let b2 ←
         types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
           types.State.Closed
       let error ←
-        if b3
-        then ok types.Error.Nonexistent
-        else ok types.Error.Closing
-      rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
+        if b2
+        then ok types.CallError.ConnectionDoesNotExist
+        else ok types.CallError.ConnectionClosing
+      rules.TcpConnection.refuse coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self error
