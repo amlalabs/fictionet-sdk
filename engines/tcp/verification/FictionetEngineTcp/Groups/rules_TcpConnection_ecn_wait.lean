@@ -87,7 +87,9 @@ def rules.TcpConnection.react_ecn
         let threshold ← control.max64 i4 i6
         let i7 ← i / 2#u64
         let i8 ← control.max64 self.tcb.congestion.mss i7
-        ok (i8, threshold, true, before.snd_next)
+        let i9 ← control.min64 i i8
+        let i10 ← control.min64 self.tcb.congestion.ssthresh threshold
+        ok (i9, i10, true, before.snd_next)
     if i <= self.tcb.congestion.mss
     then
       rules.TcpConnection.ecn_wait coreconvertAsRefBSliceU8Inst

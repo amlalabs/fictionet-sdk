@@ -2046,3 +2046,33 @@ fn the_third_duplicate_ack_and_a_timeout_never_raise_cwnd() {
     let timeout = control::congestion_timeout(c, &choice, 100_000);
     assert!(timeout.cwnd <= c.cwnd);
 }
+
+/// RFC 3168 section 6.1.2 with RFC 5681 (`TcpProtoSpec.CongestionStepOk`):
+/// an ECN-Echo only lowers cwnd and ssthresh, also when they are already
+/// below one segment and the halved values would be higher.
+#[test]
+fn an_ecn_echo_never_raises_cwnd_or_ssthresh() {
+    let config = Config {
+        ecn_enabled: true,
+        ..plain()
+    };
+    let mut run = Run::<160>::new(config, config, CLEAN, 7);
+    run.open();
+    assert!(run.until(10, 10, established));
+    assert!(run.a.tcp.tcb.ecn_active);
+    let mss = run.a.tcp.tcb.congestion.mss as usize;
+    let mut rng = Rng(3);
+    run.a.to_write = data(&mut rng, 4 * mss);
+    let now = run.now;
+    run.a.write_some(now, 4 * mss);
+    let _ = run.a.outputs();
+    let una = run.a.tcp.tcb.snd_una;
+    run.a.tcp.tcb.congestion.cwnd = 100;
+    run.a.tcp.tcb.congestion.ssthresh = 100;
+    let mut ack = ack_to_a(&run, una + 10);
+    ack.flags |= flags::ECE;
+    step_below(&mut run.a.tcp, now, vec![arrival(ack, false)]);
+    let c = run.a.tcp.tcb.congestion;
+    assert!(c.cwnd <= 100, "cwnd {}", c.cwnd);
+    assert!(c.ssthresh <= 100, "ssthresh {}", c.ssthresh);
+}
