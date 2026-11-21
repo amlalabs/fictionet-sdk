@@ -2,7 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetEngineUdp.Groups.Udp
+public import FictionetCore.Groups.pool_Id
+public import FictionetCore.Groups.pool_Packet
+public import FictionetCore.Groups.pool_Pool
+public import FictionetEngineUdp.Groups.rows_Entry
+public import FictionetEngineUdp.Groups.rows_Row
+public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.DropReason
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -21,14 +26,21 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::drops]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::drops]:
     Source: 'engines/udp/src/lib.rs'
     Visibility: public -/
 def Udp.impl.drops
-  {P : Type _} {B : Type _} {N : Std.Usize} {M : Std.Usize}
-  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (self : Udp P B N M) (reason : DropReason) :
+  {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {X : Type _}
+  {K : Type _} (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
+  (fictionet_corepoolPoolRRowIdInst : fictionet_core.pool.Pool R rows.Row
+  fictionet_core.pool.Id) (fictionet_corepoolPoolDEntryIdInst :
+  fictionet_core.pool.Pool D (rows.Entry B) fictionet_core.pool.Id)
+  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
+  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
+  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
+  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B)
+  (self : Udp P B L R D X K) (reason : DropReason) :
   Result Std.U64
   := do
   let reason1 := read_discriminant reason

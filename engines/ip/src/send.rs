@@ -4,20 +4,17 @@
 //! 6.5; RFC 8201 5.4) and the sent history Path MTU reports are checked
 //! against (RFC 8201 4).
 //!
-//! A transport's payload stays in its packet: the frame is the headers IP
-//! writes and that packet. Only fragments other than the last are copied,
-//! each into a packet of its own.
+//! Each datagram goes to the link whole in one packet of the pool: the
+//! headers IP writes, then the payload, copied once.
 
 use fictionet_codec::checksum;
 use fictionet_core::net::Address;
-use fictionet_core::pool::{Packet, Packets};
-use fictionet_interface_datagrams::{Options4, Refusal, Up};
-use fictionet_interface_packets::{Frame, ToLink};
+use fictionet_core::pool::Packets;
+use fictionet_interface_datagrams::{Options4, SendRefusal, SendResult, Up};
+use fictionet_interface_packets::{Frame, FromIp};
 
 use crate::config::LOOPBACK6;
-use crate::engine::{
-    Ip, Memory, Route, Send, Sent, Wire, loopback4, multicast4, multicast6, route_tos,
-};
+use crate::engine::{Ip, Memory, Route, Send, Sent, loopback4, multicast4, multicast6, route_tos};
 use crate::options4::{pad_options4, put_options4, sendable_options4, strict_route4};
 use crate::send6::{jumbo_inserted, send_payload_length6, supplied_jumbo_ok, write_head6};
 use crate::wire::{byte_at, put16, put32, put128};
@@ -249,17 +246,19 @@ impl Plan {
     }
 }
 
-/// Copies `from` into a packet of the pool `packets`; none when it has no
-/// slot that big.
-pub(crate) fn copied<P: Packets>(packets: &mut P, from: &[u8]) -> Option<P::Packet> {
-    let Some(mut packet) = packets.take(from.len()) else {
+/// The datagram of the headers `head` and the octets `body`, written into a
+/// packet of the pool `packets`; none when it has no slot that big.
+pub(crate) fn datagram<P: Packets>(packets: &mut P, head: &[u8], body: &[u8]) -> Option<P::Packet> {
+    let total = head.len() + body.len();
+    let Some(mut packet) = packets.take(total) else {
         return None;
     };
     let to: &mut [u8] = packet.as_mut();
-    if to.len() != from.len() {
+    if to.len() != total {
         return None;
     }
-    to.copy_from_slice(from);
+    to[..head.len()].copy_from_slice(head);
+    to[head.len()..].copy_from_slice(body);
     Some(packet)
 }
 
@@ -355,13 +354,19 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     }
 
     /// Whether an IPv4 SEND `r` may go as one datagram within `emtu`
-    /// octets: its source is the host's, valid (RFC 1122 3.2.1.3), its
+    /// octets, and if not why (`IpHostPaths.SendResultUp4`): its source is the host's, valid (RFC 1122 3.2.1.3), its
     /// destination not {0, ..} or loopback, not an ICMP error (only IP sends
     /// those, RFC 1122 3.2.2), a TTL other than zero (RFC 1122 3.2.1.7), its
     /// options sendable, and its size within `emtu` and, with Path MTU
     /// Discovery on, within the receiver's assurance (RFC 1122 3.3.3). The
     /// caller finds its next hop.
-    fn sendable4(&self, r: &Send<P::Packet>, source: u32, destination: u32, emtu: u64) -> bool {
+    fn sendable4(
+        &self,
+        r: &Send<P::Packet>,
+        source: u32,
+        destination: u32,
+        emtu: u64,
+    ) -> Result<(), SendRefusal> {
         let payload = r.payload.as_ref();
         let local = self.config.local4(source) | (r.initializing & (source >> 24 == 0));
         let kind = byte_at(payload, 0);
@@ -371,17 +376,17 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
             Some(v) => v == 0,
             None => false,
         };
-        let addresses = local
+        let allowed = local
             & self.config.valid_source4(source)
             & !icmp_error
             & (destination >> 24 != 0)
             & !loopback4(destination)
             & !ttl_zero;
-        if !addresses {
-            return false;
+        if !allowed {
+            return Err(SendRefusal::Arguments);
         }
         let Some(end) = self.header_end4(r.options.bytes(), source, destination) else {
-            return false;
+            return Err(SendRefusal::Arguments);
         };
         let length = payload.len() as u64;
         let cap = if emtu < 65535 { emtu } else { 65535 };
@@ -392,52 +397,56 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         if beyond(end as u64, length, cap)
             | (self.config.discover4 & beyond(end as u64, length, assured))
         {
-            return false;
+            return Err(SendRefusal::TooLarge);
         }
-        true
+        Ok(())
     }
 
     /// Whether an IPv6 SEND `r` may go as one packet within `emtu` octets
-    /// (RFC 8200 3, 5; RFC 4291 2.5.2, 2.5.3, 2.7; RFC 4443 2.1; RFC 2675).
-    /// The caller finds its next hop.
+    /// (RFC 8200 3, 5; RFC 4291 2.5.2, 2.5.3, 2.7; RFC 4443 2.1; RFC 2675),
+    /// and if not why. The caller finds its next hop.
     pub(crate) fn sendable6(
         &self,
         r: &Send<P::Packet>,
         source: u128,
         destination: u128,
         emtu: u64,
-    ) -> bool {
+    ) -> Result<(), SendRefusal> {
         let first = byte_at(r.payload.as_ref(), 0);
         // RFC 4291 2.5.2: the unspecified address is the source "of any
         // IPv6 packets sent by an initializing host before it has learned
         // its own address".
         let unspecified = r.initializing & (source == 0);
         if !(self.addresses.own(source) | unspecified) {
-            return false;
+            return Err(SendRefusal::Arguments);
         }
         if multicast6(source) | (source == LOOPBACK6) | (destination == LOOPBACK6) {
-            return false;
+            return Err(SendRefusal::Arguments);
         }
         if (r.protocol == 58) & (first < 128) {
-            return false;
+            return Err(SendRefusal::Arguments);
         }
         if destination == 0 {
-            return false;
+            return Err(SendRefusal::Arguments);
         }
         if multicast6(destination) & ((destination >> 112) & 0xf == 0) {
-            return false;
+            return Err(SendRefusal::Arguments);
         }
         if r.options.len != 0 {
-            return false;
+            return Err(SendRefusal::Arguments);
         }
         let length = send_payload_length6(r);
         if length >= 1 << 32 {
-            return false;
+            return Err(SendRefusal::TooLarge);
         }
         if !supplied_jumbo_ok(r) {
-            return false;
+            return Err(SendRefusal::Arguments);
         }
-        40 + length <= emtu
+        if 40 + length <= emtu {
+            Ok(())
+        } else {
+            Err(SendRefusal::TooLarge)
+        }
     }
 
     /// The headers of the datagram `r` sends with Identification `id`: TOS
@@ -473,77 +482,82 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// fragmented, refused otherwise. The protocol learns which (RFC 1122
     /// 3.4: SEND "=> result").
     pub(crate) fn send(&mut self, protocol: u8, r: Send<P::Packet>) {
-        let destination = r.destination;
-        let result = match (r.source, r.destination) {
+        let outcome = match (r.source, r.destination) {
             (Address::V4(s), Address::V4(d)) => self.send4(r, s, d),
             (Address::V6(s), Address::V6(d)) => self.send6(r, s, d),
-            _ => Err(Refusal::NotSendable),
+            _ => Err(SendRefusal::Arguments),
         };
-        match result {
-            Ok(()) => self.hand_up(Up::Sent {
-                protocol,
-                destination,
-            }),
-            Err(refusal) => self.hand_up(Up::Refused {
-                protocol,
-                destination,
-                refusal,
-            }),
-        }
+        let result = match outcome {
+            Ok(()) => SendResult::Sent,
+            Err(refusal) => SendResult::Refused(refusal),
+        };
+        self.hand_up(Up::Done { protocol, result });
     }
 
     /// An IPv4 SEND.
-    fn send4(&mut self, r: Send<P::Packet>, s: u32, d: u32) -> Result<(), Refusal> {
+    fn send4(&mut self, r: Send<P::Packet>, s: u32, d: u32) -> Result<(), SendRefusal> {
         let Some(hop) = self.next_hop(&r.source, &r.destination, r.tos) else {
-            return Err(Refusal::NotSendable);
+            return Err(SendRefusal::NoRoute);
         };
         let emtu = self.emtu_s4(s, d, r.tos);
-        if self.sendable4(&r, s, d, emtu) {
-            // An atomic datagram's Identification may be any value (RFC
-            // 6864 4.1): zero.
-            let id = if r.dont_fragment {
-                0
-            } else {
-                match self.draw_id(&r.source, &r.destination, r.protocol) {
-                    Some(id) => id as u16,
-                    None => return Err(Refusal::Busy),
+        match self.sendable4(&r, s, d, emtu) {
+            Ok(()) => {
+                // An atomic datagram's Identification may be any value (RFC
+                // 6864 4.1): zero.
+                let id = if r.dont_fragment {
+                    0
+                } else {
+                    match self.draw_id(&r.source, &r.destination, r.protocol) {
+                        Some(id) => id as u16,
+                        None => return Err(SendRefusal::Arguments),
+                    }
+                };
+                let head = self.head_of(&r, id);
+                self.transmit(&head, r.payload, hop)
+            }
+            Err(SendRefusal::TooLarge) => {
+                if r.dont_fragment {
+                    return Err(SendRefusal::TooLarge);
                 }
-            };
-            let head = self.head_of(&r, id);
-            return self.transmit(&head, r.payload, hop);
+                match self.sendable4(&r, s, d, 65535) {
+                    Ok(()) => {
+                        let head = self.head_of(&r, 0);
+                        self.fragments4(&head, r.payload, hop)
+                    }
+                    Err(refusal) => Err(refusal),
+                }
+            }
+            Err(refusal) => Err(refusal),
         }
-        if !r.dont_fragment & self.sendable4(&r, s, d, 65535) {
-            let head = self.head_of(&r, 0);
-            return self.fragments4(&head, r.payload, hop);
-        }
-        Err(Refusal::NotSendable)
     }
 
-    /// Writes the headers for `body` and gives the frame to the link for
-    /// its next hop; the route the next hop chose goes into the cache.
+    /// Writes the headers for `body` and gives the datagram to the link for
+    /// its next hop; the route the next hop chose goes into the cache. A
+    /// datagram the pool has no slot for is lost on its way to the link, as
+    /// a congested link loses one.
     pub(crate) fn transmit(
         &mut self,
         head: &Head,
         body: P::Packet,
         hop: Hop,
-    ) -> Result<(), Refusal> {
+    ) -> Result<(), SendRefusal> {
+        // Only a request taken without the room `room_for_request` asks finds
+        // no row; it is refused as breaking IP's rules.
         if self.down.free() == 0 {
-            return Err(Refusal::Busy);
+            return Err(SendRefusal::Arguments);
         }
         let mut out = [0u8; 72];
         let length = write_head(&mut out, head, body.as_ref().len(), self.now);
         self.add_route(hop.added);
         self.keep_sent(&out, length, body.as_ref());
         let tos = frame_tos(&out);
-        self.hand_down(ToLink::Frame(Frame {
-            next_hop: hop.next,
-            bytes: Wire {
-                head: out,
-                head_len: length as u8,
-                body,
-            },
-            tos,
-        }));
+        if let Some(packet) = datagram(&mut self.packets, &out[..length], body.as_ref()) {
+            self.hand_down(FromIp::Send(Frame {
+                next_hop: hop.next,
+                bytes: packet,
+                tos,
+            }));
+        }
         Ok(())
     }
 
@@ -557,15 +571,15 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         head: &Head,
         body: P::Packet,
         hop: Hop,
-    ) -> Result<(), Refusal> {
+    ) -> Result<(), SendRefusal> {
         let (source, destination) = match (head.source, head.destination) {
             (Address::V4(s), Address::V4(d)) => (s, d),
-            _ => return Err(Refusal::NotSendable),
+            _ => return Err(SendRefusal::Arguments),
         };
         let length = body.as_ref().len() as u64;
         // Every fragment carries data, so an empty datagram has none.
         if length == 0 {
-            return Err(Refusal::NotSendable);
+            return Err(SendRefusal::Arguments);
         }
         let plain = Head {
             dont_fragment: false,
@@ -585,7 +599,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         let first_room = fragment_room(emtu, first_end);
         let later_room = fragment_room(emtu, later_end);
         if (first_room < 8) | (later_room < 8) {
-            return Err(Refusal::NotSendable);
+            return Err(SendRefusal::TooLarge);
         }
         let plan = Plan::new(
             length,
@@ -595,76 +609,63 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
             room_after(emtu, later_end),
         );
         if plan.count > self.down.capacity() as u64 {
-            return Err(Refusal::NotSendable);
+            return Err(SendRefusal::TooLarge);
         }
+        // Only a request taken without the room `room_for_request` asks finds
+        // none here; it is refused as breaking IP's rules.
         if plan.count > self.down.free() as u64 {
-            return Err(Refusal::Busy);
+            return Err(SendRefusal::Arguments);
         }
         let Some(id) = self.draw_id(&head.source, &head.destination, head.protocol) else {
-            return Err(Refusal::Busy);
+            return Err(SendRefusal::Arguments);
         };
         put16(&mut first, 4, id as u16);
         put16(&mut later, 4, id as u16);
         self.add_route(hop.added);
         let mut k = 0;
-        let mut copies = true;
-        while copies & (k + 1 < plan.count) {
+        while k < plan.count {
             let start = plan.start(k) as usize;
             let end = plan.end(k) as usize;
-            match copied(&mut self.packets, &body.as_ref()[start..end]) {
-                Some(data) => {
-                    let (out, header) = if k == 0 {
-                        (first, first_end)
-                    } else {
-                        (later, later_end)
-                    };
-                    self.fragment_out(hop.next, out, header, data, true, start as u64);
-                    k += 1;
-                }
-                None => copies = false,
-            }
+            let (out, header) = if k == 0 {
+                (first, first_end)
+            } else {
+                (later, later_end)
+            };
+            self.fragment_out(
+                hop.next,
+                out,
+                header,
+                &body.as_ref()[start..end],
+                k + 1 < plan.count,
+                start as u64,
+            );
+            k += 1;
         }
-        if !copies {
-            return Err(Refusal::Busy);
-        }
-        let start = plan.start(k);
-        let end = plan.end(k);
-        let Some(data) = body.part(start as usize, end as usize) else {
-            return Err(Refusal::NotSendable);
-        };
-        let (out, header) = if k == 0 {
-            (first, first_end)
-        } else {
-            (later, later_end)
-        };
-        self.fragment_out(hop.next, out, header, data, false, start);
         Ok(())
     }
 
     /// One IPv4 fragment to the link: the header `out` of `header` octets
-    /// placed for `data` at `offset`.
+    /// placed for `data` at `offset`, then `data`, in a packet of its own.
     fn fragment_out(
         &mut self,
         next: Address,
         out: [u8; 72],
         header: usize,
-        data: P::Packet,
+        data: &[u8],
         more: bool,
         offset: u64,
     ) {
         let mut head = out;
-        place_fragment(&mut head, header, data.as_ref().len() as u64, more, offset);
-        self.keep_sent(&head, header, data.as_ref());
+        place_fragment(&mut head, header, data.len() as u64, more, offset);
+        self.keep_sent(&head, header, data);
         let tos = frame_tos(&head);
-        self.hand_down(ToLink::Frame(Frame {
-            next_hop: next,
-            bytes: Wire {
-                head,
-                head_len: header as u8,
-                body: data,
-            },
-            tos,
-        }));
+        if let Some(packet) = datagram(&mut self.packets, &head[..header], data) {
+            self.hand_down(FromIp::Send(Frame {
+                next_hop: next,
+                bytes: packet,
+                tos,
+            }));
+        }
     }
 
     /// With Path MTU Discovery on for the family, keeps the first octets of
@@ -728,38 +729,32 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// may go it is sent whole and the path records it; otherwise it is
     /// refused. The protocol learns which.
     pub(crate) fn probe(&mut self, protocol: u8, request: Send<P::Packet>, mtu: u32) {
-        let destination = request.destination;
         let hop = self.next_hop(&request.source, &request.destination, request.tos);
-        let result = if let Some(hop) = hop
-            && self.probe_sendable(&request, mtu)
-        {
-            let mut head = self.head_of(&request, 0);
-            if request.destination.is_v6() & jumbo_inserted(&request) {
-                head.ext6 = Ext6::Jumbo;
-            }
-            let source = request.source;
-            let tos = request.tos;
-            match self.transmit(&head, request.payload, hop) {
+        let outcome = match hop {
+            None => Err(SendRefusal::NoRoute),
+            Some(hop) => match self.probe_sendable(&request, mtu) {
                 Ok(()) => {
-                    self.probe_path(&source, &destination, tos, mtu);
-                    Ok(())
+                    let mut head = self.head_of(&request, 0);
+                    if request.destination.is_v6() & jumbo_inserted(&request) {
+                        head.ext6 = Ext6::Jumbo;
+                    }
+                    let source = request.source;
+                    let destination = request.destination;
+                    let tos = request.tos;
+                    let sent = self.transmit(&head, request.payload, hop);
+                    if matches!(sent, Ok(())) {
+                        self.probe_path(&source, &destination, tos, mtu);
+                    }
+                    sent
                 }
                 Err(refusal) => Err(refusal),
-            }
-        } else {
-            Err(Refusal::NotSendable)
+            },
         };
-        match result {
-            Ok(()) => self.hand_up(Up::Sent {
-                protocol,
-                destination,
-            }),
-            Err(refusal) => self.hand_up(Up::Refused {
-                protocol,
-                destination,
-                refusal,
-            }),
-        }
+        let result = match outcome {
+            Ok(()) => SendResult::Sent,
+            Err(refusal) => SendResult::Refused(refusal),
+        };
+        self.hand_up(Up::Done { protocol, result });
     }
 
     /// Whether a probe of size `mtu` may go: probes are allowed on the
@@ -767,7 +762,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// estimate, and the request is sendable with that size as the estimate
     /// and makes a packet of exactly that size. An IPv4 probe sets Don't
     /// Fragment (RFC 1191 3), so it is atomic.
-    fn probe_sendable(&self, r: &Send<P::Packet>, mtu: u32) -> bool {
+    fn probe_sendable(&self, r: &Send<P::Packet>, mtu: u32) -> Result<(), SendRefusal> {
         let ipv6 = r.destination.is_v6();
         let first = if ipv6 {
             self.config.mtu6
@@ -775,39 +770,39 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
             self.config.mtu4
         };
         if mtu > first {
-            return false;
+            return Err(SendRefusal::TooLarge);
         }
         let estimate = match self.known_mtu(&r.source, &r.destination, r.tos) {
             Some(e) => e,
             None => first,
         };
         if estimate >= mtu {
-            return false;
+            return Err(SendRefusal::Arguments);
         }
         if !self.probe_allowed(&r.source, &r.destination, r.tos, false) {
-            return false;
+            return Err(SendRefusal::Arguments);
         }
         let size = mtu as u64;
         let payload = r.payload.as_ref().len() as u64;
         match (r.source, r.destination) {
             (Address::V4(s), Address::V4(d)) => {
                 if !r.dont_fragment {
-                    return false;
+                    return Err(SendRefusal::Arguments);
                 }
                 let asked = r.options.len as u64;
                 let header = 20 + 4 * asked.div_ceil(4);
                 if (size < header) || (payload != size - header) {
-                    return false;
+                    return Err(SendRefusal::Arguments);
                 }
                 self.sendable4(r, s, d, size)
             }
             (Address::V6(s), Address::V6(d)) => {
                 if (size < 40) || (send_payload_length6(r) != size - 40) {
-                    return false;
+                    return Err(SendRefusal::Arguments);
                 }
                 self.sendable6(r, s, d, size)
             }
-            _ => false,
+            _ => Err(SendRefusal::Arguments),
         }
     }
 }

@@ -52,7 +52,7 @@ def table.Buckets.add
   core.convert.AsMut S (Slice Std.Usize)) (coreconvertAsRefRSliceRowInst :
   core.convert.AsRef R (Slice (table.Row T))) (coreconvertAsMutRSliceRowInst :
   core.convert.AsMut R (Slice (table.Row T))) (self : table.Buckets S)
-  (table : table.Table T R) (hash : Std.U64) (row : Std.Usize) :
+  (owner : table.Table T R) (hash : Std.U64) (row : Std.Usize) :
   Result ((table.Buckets S) × (table.Table T R))
   := do
   let (heads, as_mut_back) ←
@@ -66,13 +66,13 @@ def table.Buckets.add
   | none =>
     let heads1 := get_mut_back none
     let t := as_mut_back heads1
-    ok ({ self with heads := t }, table)
+    ok ({ self with heads := t }, owner)
   | some head =>
-    let table1 ←
+    let owner1 ←
       table.Table.set_bucket coreconvertAsRefRSliceRowInst
-        coreconvertAsMutRSliceRowInst table row head
+        coreconvertAsMutRSliceRowInst owner row head
     let heads1 := get_mut_back (some row)
     let t := as_mut_back heads1
-    ok ({ self with heads := t }, table1)
+    ok ({ self with heads := t }, owner1)
 
 end fictionet_engine_ip

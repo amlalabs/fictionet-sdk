@@ -3,14 +3,14 @@ module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.pool_Packet
-public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
+public import FictionetEngineIp.Groups.config_Set256_has
 public import FictionetEngineIp.Groups.config_Config_broadcast_to4
 public import FictionetEngineIp.Groups.engine_multicast4
-public import FictionetEngineIp.Groups.engine_Ip_hand_up
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.table_Table_get
+public import FictionetEngineIp.Groups.paths_Ip_emtu_s6
 public import FictionetEngineIp.Groups.wire_be16
 public import FictionetEngineIp.Groups.paths_quoted_header4
 public import FictionetEngineIp.Groups.table_Table_relink
@@ -18,6 +18,7 @@ public import FictionetEngineIp.Groups.paths_Ip_path_entry
 public import FictionetEngineIp.Groups.paths_Ip_clear_probes_in_loop
 public import FictionetEngineIp.Groups.receive_Ip_spec_dest4
 public import FictionetEngineIp.Groups.receive_Whole4
+public import FictionetEngineIp.Groups.options4_passed_options4_loop0_loop0
 public import FictionetEngineIp.Groups.receive_valid_icmp4
 public import FictionetEngineIp.Groups.paths_quote_matches4_loop0
 @[expose] public section
@@ -181,124 +182,144 @@ def receive.Ip.icmp4
   if b2
   then
     let kind ← Slice.index_usize bytes 0#usize
-    let i ← wire.be32 p 12#usize
-    let i1 ← Slice.index_usize p 8#usize
-    let o ←
-      receive.Ip.spec_dest4 fictionet_corepoolPacketsInst engineMemoryInst self
-        destination
     match kind with
     | 8#uscalar =>
       if b || b1
       then ok self
       else
-        engine.Ip.hand_up fictionet_corepoolPacketsInst engineMemoryInst self
-          (fictionet_interface_datagrams.Up.Icmp packet
-          {
-            source := (fictionet_core.net.header.Address.V4 i),
-            destination := (fictionet_core.net.header.Address.V4 destination),
-            hop_limit := i1,
-            fragment_header := w.fragmented,
-            header := { start := 0#usize, «end» := w.ihl },
-            spec_dest := o,
-            bytes := { start := w.ihl, «end» := w.total }
-          })
+        receive.Ip.deliver4 fictionet_corepoolPacketsInst engineMemoryInst self
+          packet w 1#u8
     | 0#uscalar =>
-      engine.Ip.hand_up fictionet_corepoolPacketsInst engineMemoryInst self
-        (fictionet_interface_datagrams.Up.Icmp packet
-        {
-          source := (fictionet_core.net.header.Address.V4 i),
-          destination := (fictionet_core.net.header.Address.V4 destination),
-          hop_limit := i1,
-          fragment_header := w.fragmented,
-          header := { start := 0#usize, «end» := w.ihl },
-          spec_dest := o,
-          bytes := { start := w.ihl, «end» := w.total }
-        })
+      receive.Ip.deliver4 fictionet_corepoolPacketsInst engineMemoryInst self
+        packet w 1#u8
     | 13#uscalar =>
-      engine.Ip.hand_up fictionet_corepoolPacketsInst engineMemoryInst self
-        (fictionet_interface_datagrams.Up.Icmp packet
-        {
-          source := (fictionet_core.net.header.Address.V4 i),
-          destination := (fictionet_core.net.header.Address.V4 destination),
-          hop_limit := i1,
-          fragment_header := w.fragmented,
-          header := { start := 0#usize, «end» := w.ihl },
-          spec_dest := o,
-          bytes := { start := w.ihl, «end» := w.total }
-        })
+      receive.Ip.deliver4 fictionet_corepoolPacketsInst engineMemoryInst self
+        packet w 1#u8
     | 14#uscalar =>
-      engine.Ip.hand_up fictionet_corepoolPacketsInst engineMemoryInst self
-        (fictionet_interface_datagrams.Up.Icmp packet
-        {
-          source := (fictionet_core.net.header.Address.V4 i),
-          destination := (fictionet_core.net.header.Address.V4 destination),
-          hop_limit := i1,
-          fragment_header := w.fragmented,
-          header := { start := 0#usize, «end» := w.ihl },
-          spec_dest := o,
-          bytes := { start := w.ihl, «end» := w.total }
-        })
+      receive.Ip.deliver4 fictionet_corepoolPacketsInst engineMemoryInst self
+        packet w 1#u8
     | 3#uscalar =>
-      let i2 ← Slice.index_usize bytes 1#usize
+      let i ← Slice.index_usize bytes 1#usize
       let self1 ←
-        if ((kind = 3#u8) && (i2 = 4#u8)) && self.config.discover4
+        if ((kind = 3#u8) && (i = 4#u8)) && self.config.discover4
         then
           paths.Ip.too_big4 fictionet_corepoolPacketsInst engineMemoryInst self
             bytes
         else ok self
+      let i1 ← wire.be32 p 12#usize
+      let i2 ← Slice.index_usize p 8#usize
+      let o ←
+        receive.Ip.spec_dest4 fictionet_corepoolPacketsInst engineMemoryInst
+          self1 destination
       receive.Ip.transport_error fictionet_corepoolPacketsInst engineMemoryInst
         self1 packet
         {
-          source := (fictionet_core.net.header.Address.V4 i),
+          source := (fictionet_core.net.header.Address.V4 i1),
           destination := (fictionet_core.net.header.Address.V4 destination),
-          hop_limit := i1,
+          hop_limit := i2,
           fragment_header := w.fragmented,
           header := { start := 0#usize, «end» := w.ihl },
           spec_dest := o,
           bytes := { start := w.ihl, «end» := w.total }
         } false
     | 11#uscalar =>
-      let i2 ← Slice.index_usize bytes 1#usize
+      let i ← Slice.index_usize bytes 1#usize
       let self1 ←
-        if ((kind = 3#u8) && (i2 = 4#u8)) && self.config.discover4
+        if ((kind = 3#u8) && (i = 4#u8)) && self.config.discover4
         then
           paths.Ip.too_big4 fictionet_corepoolPacketsInst engineMemoryInst self
             bytes
         else ok self
+      let i1 ← wire.be32 p 12#usize
+      let i2 ← Slice.index_usize p 8#usize
+      let o ←
+        receive.Ip.spec_dest4 fictionet_corepoolPacketsInst engineMemoryInst
+          self1 destination
       receive.Ip.transport_error fictionet_corepoolPacketsInst engineMemoryInst
         self1 packet
         {
-          source := (fictionet_core.net.header.Address.V4 i),
+          source := (fictionet_core.net.header.Address.V4 i1),
           destination := (fictionet_core.net.header.Address.V4 destination),
-          hop_limit := i1,
+          hop_limit := i2,
           fragment_header := w.fragmented,
           header := { start := 0#usize, «end» := w.ihl },
           spec_dest := o,
           bytes := { start := w.ihl, «end» := w.total }
         } false
     | 12#uscalar =>
-      let i2 ← Slice.index_usize bytes 1#usize
+      let i ← Slice.index_usize bytes 1#usize
       let self1 ←
-        if ((kind = 3#u8) && (i2 = 4#u8)) && self.config.discover4
+        if ((kind = 3#u8) && (i = 4#u8)) && self.config.discover4
         then
           paths.Ip.too_big4 fictionet_corepoolPacketsInst engineMemoryInst self
             bytes
         else ok self
+      let i1 ← wire.be32 p 12#usize
+      let i2 ← Slice.index_usize p 8#usize
+      let o ←
+        receive.Ip.spec_dest4 fictionet_corepoolPacketsInst engineMemoryInst
+          self1 destination
       receive.Ip.transport_error fictionet_corepoolPacketsInst engineMemoryInst
         self1 packet
         {
-          source := (fictionet_core.net.header.Address.V4 i),
+          source := (fictionet_core.net.header.Address.V4 i1),
           destination := (fictionet_core.net.header.Address.V4 destination),
-          hop_limit := i1,
+          hop_limit := i2,
           fragment_header := w.fragmented,
           header := { start := 0#usize, «end» := w.ihl },
           spec_dest := o,
           bytes := { start := w.ihl, «end» := w.total }
         } false
     | 5#uscalar =>
+      let i ← wire.be32 p 12#usize
       receive.Ip.redirect4 fictionet_corepoolPacketsInst engineMemoryInst self
         bytes (fictionet_core.net.header.Address.V4 i)
     | _ => ok self
   else ok self
+
+/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::dispatch4]:
+    Source: 'engines/ip/src/receive.rs' -/
+def receive.Ip.dispatch4
+  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
+  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
+  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
+  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
+  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
+  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
+  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
+  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
+  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
+  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  (packet : Clause0_Packet) (w : receive.Whole4) :
+  Result (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
+    Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
+    Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  := do
+  let p ←
+    fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
+      packet
+  let protocol ← Slice.index_usize p 9#usize
+  if protocol = 1#u8
+  then
+    receive.Ip.icmp4 fictionet_corepoolPacketsInst engineMemoryInst self packet
+      w
+  else
+    let b ← config.Set256.has self.config.upper4 protocol
+    if ((protocol = 50#u8) || (protocol = 51#u8)) || b
+    then
+      receive.Ip.deliver4 fictionet_corepoolPacketsInst engineMemoryInst self
+        packet w protocol
+    else
+      if w.reportable
+      then
+        let invoking ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
+            { «end» := w.total }
+        errors.Ip.report fictionet_corepoolPacketsInst engineMemoryInst self
+          { ipv6 := false, kind := 3#u8, code := 2#u8, pointer := 0#u32 }
+          invoking
+      else ok self
 
 end fictionet_engine_ip

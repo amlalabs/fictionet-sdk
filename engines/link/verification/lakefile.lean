@@ -9,6 +9,8 @@ require protoLink from "../../../protocols/link/verification"
 require linkSpec from "../../../rfc/link"
 require addressesRoutesSpec from "../../../core/verification/address-spec"
 require admissionSpec from "../../../core/verification/admission-spec"
+require interfaceFrames from "../../../interfaces/frames/verification"
+require interfacePackets from "../../../interfaces/packets/verification"
 
 package linkEngineSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -28,22 +30,6 @@ package linkEngineSpec where
 @[default_target] lean_lib NdRefinement
 
 @[default_target] lean_lib FictionetEngineLink
-
-@[default_target] lean_lib LinkAddress
-
-@[default_target] lean_lib LinkInitial
-
-@[default_target] lean_lib LinkDerived
-
-@[default_target] lean_lib LinkNeighbor
-
-@[default_target] lean_lib LinkNeighborIsolation
-
-@[default_target] lean_lib LinkNeighborConfirm
-
-@[default_target] lean_lib LinkNeighborLearn
-
-@[default_target] lean_lib LinkNeighborPackets
 
 @[default_target] lean_lib TimerCapacity
 
@@ -73,6 +59,3 @@ package linkEngineSpec where
 @[default_target] lean_lib LinkTimerEquivalence
 
 @[default_target] lean_lib LinkMachine
-
--- The ordered tables of the Rust engine.
-@[default_target] lean_lib LinkRows

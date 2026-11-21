@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.pool_Packet
-public import FictionetInterfaceDatagrams.Groups.Control
+public import FictionetInterfaceDatagrams.Groups.Delivery
+public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetInterfaceDatagrams.Groups.Query
 public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetEngineIcmp.Groups.Config_impl_anycast6_loop
@@ -31,8 +32,9 @@ namespace fictionet_engine_icmp
     Source: 'engines/icmp/src/lib.rs' -/
 def Icmp.echo6
   {B : Type _} (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
-  (self : Icmp B) (packet : B)
-  (control : fictionet_interface_datagrams.Control fictionet_codec.parse.Span)
+  (self : Icmp B)
+  (d : fictionet_interface_datagrams.Delivery B fictionet_codec.parse.Span
+  (fictionet_interface_datagrams.Passed fictionet_codec.parse.Span))
   (sender : Std.U128) («to» : Std.U128) :
   Result (Icmp B)
   := do
@@ -58,10 +60,8 @@ def Icmp.echo6
                   (fictionet_core.net.header.Address.V6
                   sender)
                   0#u8))),
-              pending := (some { packet, control })
+              pending := (some d)
           }
-    else
-      Icmp.answer6 fictionet_corepoolPacketInst self packet control sender
-        «to»
+    else Icmp.answer6 fictionet_corepoolPacketInst self d sender «to»
 
 end fictionet_engine_icmp

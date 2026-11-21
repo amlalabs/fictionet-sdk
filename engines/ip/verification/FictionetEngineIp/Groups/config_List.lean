@@ -69,8 +69,7 @@ def config.ListU128.has
 /-- [fictionet_engine_ip::addresses::joined6]:
     Source: 'engines/ip/src/addresses.rs' -/
 def addresses.joined6
-  (addresses : addresses.Addresses) (groups : config.List Std.U128)
-  (a : Std.U128) :
+  (held : addresses.Addresses) (groups : config.List Std.U128) (a : Std.U128) :
   Result Bool
   := do
   if a = 338958331222012082418099330867817086977#u128
@@ -82,7 +81,7 @@ def addresses.joined6
       let i ← a >>> 24#i32
       if i = 20203800411157048776491156898303#u128
       then
-        let b ← addresses.Addresses.solicited addresses a
+        let b ← addresses.Addresses.solicited held a
         if b
         then ok true
         else config.ListU128.has groups a

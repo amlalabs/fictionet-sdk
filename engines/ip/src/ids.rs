@@ -35,6 +35,25 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         (hash as usize) & (buckets.len().wrapping_sub(1))
     }
 
+    /// Whether the tuple's bucket gives an Identification now: it does
+    /// unless it would enter a chunk it ended less than one MDL ago.
+    pub(crate) fn id_ready(&self, source: &Address, destination: &Address, protocol: u8) -> bool {
+        let at = self.id_bucket(source, destination, protocol);
+        let buckets: &[Ids] = self.ids.as_ref();
+        let Some(bucket) = buckets.get(at) else {
+            return false;
+        };
+        if !bucket.started {
+            return true;
+        }
+        let id = bucket.next;
+        if id & 0x0fff != 0 {
+            return true;
+        }
+        let end = bucket.ends[(id >> 12) as usize];
+        (end == NEVER) | passed(end, self.config.mdl(), self.now)
+    }
+
     /// An Identification for a non-atomic datagram of the tuple: 16 bits
     /// for IPv4, 32 for an IPv6 Fragment header. None when the tuple's
     /// bucket would enter a chunk it ended less than one MDL ago.

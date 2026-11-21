@@ -60,13 +60,12 @@ def engine.Ip.new
   := do
   let up ←
     table.Ring.new
-      MemoryInst.coreconvertAsRefSelf_UpSliceOptionUpSelf_PacketSpanPassedSpanInst
-      MemoryInst.coreconvertAsMutSelf_UpSliceOptionUpSelf_PacketSpanPassedSpanInst
+      MemoryInst.coreconvertAsRefSelf_UpSliceOptionUpDeliverySelf_PacketSpanPassedSpanErroredSelf_PacketSpanInst
+      MemoryInst.coreconvertAsMutSelf_UpSliceOptionUpDeliverySelf_PacketSpanPassedSpanErroredSelf_PacketSpanInst
       tables.up
   let down ←
-    table.Ring.new
-      MemoryInst.coreconvertAsRefSelf_DownSliceOptionToLinkWireInst
-      MemoryInst.coreconvertAsMutSelf_DownSliceOptionToLinkWireInst tables.down
+    table.Ring.new MemoryInst.coreconvertAsRefSelf_DownSliceOptionFromIpInst
+      MemoryInst.coreconvertAsMutSelf_DownSliceOptionFromIpInst tables.down
   let slots ←
     table.Table.new
       MemoryInst.coreconvertAsRefSelf_ReassembliesSliceRowReassemblyInst
@@ -82,17 +81,18 @@ def engine.Ip.new
   let routes ←
     MemoryInst.coreconvertAsRefSelf_RoutesSliceRowRouteInst.as_ref
       tables.routes
-  let paths ←
+  let path_rows ←
     MemoryInst.coreconvertAsRefSelf_PathsSliceRowPathMtuInst.as_ref
       tables.paths
   let failed ←
     MemoryInst.coreconvertAsRefSelf_FailedSliceRowAddressInst.as_ref
       tables.failed
-  let ids ← MemoryInst.coreconvertAsRefSelf_IdsSliceIdsInst.as_ref tables.ids
-  let n := Slice.len ids
+  let id_rows ←
+    MemoryInst.coreconvertAsRefSelf_IdsSliceIdsInst.as_ref tables.ids
+  let n := Slice.len id_rows
   let b ← core.slice.Slice.is_empty sent
   let b1 ← core.slice.Slice.is_empty routes
-  let b2 ← core.slice.Slice.is_empty paths
+  let b2 ← core.slice.Slice.is_empty path_rows
   let b3 ← core.slice.Slice.is_empty failed
   let history ←
     if ((((¬ b) && (¬ b1)) && (¬ b2)) && (¬ b3)) && (n != 0#usize)
@@ -107,13 +107,13 @@ def engine.Ip.new
       MemoryInst.coreconvertAsMutSelf_ReassembliesSliceRowReassemblyInst slots
   let i1 ←
     table.Ring.capacity
-      MemoryInst.coreconvertAsRefSelf_UpSliceOptionUpSelf_PacketSpanPassedSpanInst
-      MemoryInst.coreconvertAsMutSelf_UpSliceOptionUpSelf_PacketSpanPassedSpanInst
+      MemoryInst.coreconvertAsRefSelf_UpSliceOptionUpDeliverySelf_PacketSpanPassedSpanErroredSelf_PacketSpanInst
+      MemoryInst.coreconvertAsMutSelf_UpSliceOptionUpDeliverySelf_PacketSpanPassedSpanErroredSelf_PacketSpanInst
       up
   let i2 ←
     table.Ring.capacity
-      MemoryInst.coreconvertAsRefSelf_DownSliceOptionToLinkWireInst
-      MemoryInst.coreconvertAsMutSelf_DownSliceOptionToLinkWireInst down
+      MemoryInst.coreconvertAsRefSelf_DownSliceOptionFromIpInst
+      MemoryInst.coreconvertAsMutSelf_DownSliceOptionFromIpInst down
   let i3 ← if i1 < i2
              then ok i1
              else ok i2
@@ -173,7 +173,7 @@ def engine.Ip.new
               MemoryInst.coreconvertAsMutSelf_SentSliceOptionSentInst
               tables.sent
           let ip ←
-            addresses.Ip.install_configured fictionet_corepoolPacketsInst
+            addresses.Ip.join_configured fictionet_corepoolPacketsInst
               MemoryInst
               {
                 packets,
@@ -202,9 +202,13 @@ def engine.Ip.new
                 ids := tables.ids,
                 sent := r,
                 addresses := addresses.Addresses.EMPTY,
+                ipv6_disabled := false,
                 key := host.table_key
               }
-          ok (some ip)
+          let ip1 ←
+            addresses.Ip.install_configured fictionet_corepoolPacketsInst
+              MemoryInst ip
+          ok (some ip1)
   else ok none
 
 end fictionet_engine_ip

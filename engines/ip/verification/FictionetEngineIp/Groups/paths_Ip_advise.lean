@@ -6,7 +6,7 @@ public import FictionetCore.Groups.pool_Packet
 public import FictionetInterfaceDatagrams.Groups.Query
 public import FictionetInterfaceDatagrams.Groups.Reply
 public import FictionetInterfaceDatagrams.Groups.Up
-public import FictionetInterfacePackets.Groups.ToLink
+public import FictionetInterfacePackets.Groups.FromIp
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.table_Ring_capacity
@@ -72,11 +72,11 @@ def paths.Ip.advise
       | fictionet_core.net.header.Address.V4 _ => ok self1
       | fictionet_core.net.header.Address.V6 n =>
         engine.Ip.hand_down fictionet_corepoolPacketsInst engineMemoryInst
-          self1 (fictionet_interface_packets.ToLink.Confirm { neighbor := n })
+          self1 (fictionet_interface_packets.FromIp.Confirm { neighbor := n })
     else
       let self1 ←
         engine.Ip.hand_down fictionet_corepoolPacketsInst engineMemoryInst self
-          (fictionet_interface_packets.ToLink.Problem { neighbor := hop.next })
+          (fictionet_interface_packets.FromIp.Problem { neighbor := hop.next })
       match routed with
       | none => ok self1
       | some g =>

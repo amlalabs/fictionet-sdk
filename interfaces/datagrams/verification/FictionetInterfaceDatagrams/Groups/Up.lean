@@ -2,14 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
-public import FictionetInterfaceDatagrams.Groups.Datagram
-public import FictionetInterfaceDatagrams.Groups.Control
-public import FictionetInterfaceDatagrams.Groups.TransportError
 public import FictionetInterfaceDatagrams.Groups.Reply
-public import FictionetInterfaceDatagrams.Groups.Delivery
-public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetInterfaceDatagrams.Groups.SendResult
+public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetInterfaceDatagrams.Groups.PathNotice
-public import FictionetInterfaceDatagrams.Groups.Refusal
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,19 +27,12 @@ namespace fictionet_interface_datagrams
     Source: 'interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
-inductive Up (P : Type _) (B : Type _) (O : Type _) where
-| Datagram : Delivery P B O → Up P B O
-| Error : P → TransportError B IcmpMessage → Up P B O
-| Icmp : P → Control B → Up P B O
-| Answer : Std.U8 → Reply fictionet_core.net.header.Address → Up P B O
-| Sent : Std.U8 → fictionet_core.net.header.Address → Up P B O
-| Refused :
-  Std.U8 →
-  fictionet_core.net.header.Address →
-  Refusal →
-  Up P B O
-| PathMtu : Std.U8 → PathNotice → Up P B O
-| ProbeDue : Std.U8 → PathNotice → Up P B O
-| RefusedSetting : Std.U8 → Std.U32 → Up P B O
+inductive Up (D : Type _) (E : Type _) where
+| Upward : Upward D E → Up D E
+| Done : Std.U8 → SendResult → Up D E
+| Answer : Std.U8 → Reply fictionet_core.net.header.Address → Up D E
+| PathMtu : Std.U8 → PathNotice → Up D E
+| ProbeDue : Std.U8 → PathNotice → Up D E
+| RefusedSetting : Std.U8 → Std.U32 → Up D E
 
 end fictionet_interface_datagrams

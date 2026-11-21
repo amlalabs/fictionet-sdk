@@ -14,14 +14,15 @@ use fictionet_core::net::Address;
 use fictionet_core::pool::{Packet, Packets};
 use fictionet_core::{Down, FromIter, Outgoing, SM, Source, Time, Up};
 use fictionet_interface_datagrams::{
-    IpSend, LinkCast, Options4, Passed, Query, Refusal, Reply, Request as Asked, Up as Item,
+    Errored, IpSend, LinkCast, Options4, Passed, PortUnreachable, Query, Reply, Request as Asked,
+    SendRefusal, SendResult, Up as Item, Upward as Up_,
 };
 use fictionet_interface_packets::{
-    AddressReport, AddressRequest, AddressUnreachable, FromLink, IpInput, LinkFailure, ToLink,
+    AddressReport, AddressRequest, AddressUnreachable, FromIp, IpInput, LinkFailure, ToIp,
 };
 
 use crate::config::{Config, List, Local4, Prefix6, Set256};
-use crate::engine::{Downward, Ids, Ip, Memory, Request, Tables, Upward, Wire};
+use crate::engine::{Downward, Ids, Ip, Memory, Request, Tables, Upward};
 use crate::table::Row;
 
 const HOST4: u32 = u32::from_be_bytes([192, 0, 2, 1]);
@@ -227,10 +228,11 @@ fn engine_with(c: Config, pool: &Pool, queue: usize) -> Engine {
     };
     while let Some(item) = e.take_down() {
         match item {
-            ToLink::Address(AddressRequest::Install { address, .. }) => {
-                e.from_link(FromLink::Address(AddressReport::Assigned(address)));
+            FromIp::Address(AddressRequest::Install { address, .. }) => {
+                e.from_link(ToIp::Address(AddressReport::Assigned(address)));
             }
-            _ => panic!("only installs come first"),
+            FromIp::Membership(_) => {}
+            _ => panic!("only joins and installs come first"),
         }
     }
     e
@@ -262,15 +264,15 @@ fn data(n: usize) -> Vec<u8> {
     (0..n).map(|k| (k * 7 + 3) as u8).collect()
 }
 
-fn in4(pool: &Pool, bytes: Vec<u8>) -> FromLink<Buf, Wire<Buf>> {
-    FromLink::Input(IpInput::Ipv4 {
+fn in4(pool: &Pool, bytes: Vec<u8>) -> ToIp<Buf> {
+    ToIp::Packet(IpInput::Ipv4 {
         bytes: pool.packet(bytes),
         link: LinkCast::Unicast,
     })
 }
 
-fn in6(pool: &Pool, bytes: Vec<u8>) -> FromLink<Buf, Wire<Buf>> {
-    FromLink::Input(IpInput::Ipv6 {
+fn in6(pool: &Pool, bytes: Vec<u8>) -> ToIp<Buf> {
+    ToIp::Packet(IpInput::Ipv6 {
         bytes: pool.packet(bytes),
         multicast: false,
     })
@@ -280,10 +282,8 @@ fn in6(pool: &Pool, bytes: Vec<u8>) -> FromLink<Buf, Wire<Buf>> {
 fn frames(e: &mut Engine) -> Vec<(Address, Vec<u8>, u8)> {
     let mut out = Vec::new();
     while let Some(item) = e.take_down() {
-        if let ToLink::Frame(f) = item {
-            let mut bytes = f.bytes.head().to_vec();
-            bytes.extend_from_slice(f.bytes.body.as_ref());
-            out.push((f.next_hop, bytes, f.tos));
+        if let FromIp::Send(f) = item {
+            out.push((f.next_hop, f.bytes.as_ref().to_vec(), f.tos));
         }
     }
     out
@@ -387,10 +387,10 @@ fn a_datagram_goes_up_with_its_record_and_stays_in_its_packet() {
     e.from_link(in4(&pool, packet.clone()));
     let up = ups(&mut e);
     assert_eq!(up.len(), 1);
-    let Item::Datagram(d) = &up[0] else {
+    let Item::Upward(Up_::Transport { protocol, d }) = &up[0] else {
         panic!("a delivery")
     };
-    assert_eq!(d.protocol, 17);
+    assert_eq!(*protocol, 17);
     let r = &d.received.datagram;
     assert_eq!(r.source, Address::V4(PEER4));
     assert_eq!(r.destination, Address::V4(HOST4));
@@ -428,7 +428,7 @@ fn received_options_are_passed_without_no_operation_or_end() {
     p[10..12].copy_from_slice(&sum.to_be_bytes());
     e.from_link(in4(&pool, p));
     let up = ups(&mut e);
-    let Item::Datagram(d) = &up[0] else {
+    let Item::Upward(Up_::Transport { d, .. }) = &up[0] else {
         panic!("a delivery")
     };
     let Passed::Ipv4(o) = d.received.datagram.options else {
@@ -468,10 +468,10 @@ fn a_port_unreachable_verdict_sends_the_error_quoting_the_datagram() {
     let mut e = engine(&pool);
     let p = udp4(PEER4, HOST4, &data(600));
     e.from_link(in4(&pool, p.clone()));
-    let Some(Item::Datagram(d)) = e.take_up() else {
+    let Some(Item::Upward(Up_::Transport { d, .. })) = e.take_up() else {
         panic!("a delivery")
     };
-    e.request(17, Asked::Unreachable(d));
+    e.request(17, Asked::PortUnreachable(PortUnreachable { datagram: d }));
     let out = frames(&mut e);
     assert_eq!(out.len(), 1);
     let ip = Ipv4Slice::from_slice(&out[0].1).unwrap();
@@ -490,7 +490,7 @@ fn no_error_is_sent_about_a_broadcast() {
     let mut e = engine(&pool);
     let p = udp4(PEER4, BROADCAST4, &data(30));
     e.from_link(in4(&pool, p));
-    let Some(Item::Datagram(d)) = e.take_up() else {
+    let Some(Item::Upward(Up_::Transport { d, .. })) = e.take_up() else {
         panic!("a delivery")
     };
     assert!(d.received.datagram.directed_broadcast);
@@ -499,7 +499,7 @@ fn no_error_is_sent_about_a_broadcast() {
         d.received.datagram.specific_destination,
         Some(Address::V4(HOST4))
     );
-    e.request(17, Asked::Unreachable(d));
+    e.request(17, Asked::PortUnreachable(PortUnreachable { datagram: d }));
     assert!(frames(&mut e).is_empty());
 }
 
@@ -523,7 +523,7 @@ fn fragments_in_any_order_make_the_datagram_once() {
         }
         let up = ups(&mut e);
         assert_eq!(up.len(), 1);
-        let Item::Datagram(d) = &up[0] else {
+        let Item::Upward(Up_::Transport { d, .. }) = &up[0] else {
             panic!("a delivery")
         };
         let r = &d.received.datagram;
@@ -577,7 +577,7 @@ fn ipv6_fragments_reassemble_and_an_overlap_gives_the_packet_up() {
     }
     let up = ups(&mut e);
     assert_eq!(up.len(), 1);
-    let Item::Datagram(d) = &up[0] else {
+    let Item::Upward(Up_::Transport { d, .. }) = &up[0] else {
         panic!("a delivery")
     };
     let r = &d.received.datagram;
@@ -623,9 +623,9 @@ fn a_send_goes_out_whole_with_its_tos_on_the_frame_and_its_result_up() {
     let up = ups(&mut e);
     assert!(matches!(
         up[..],
-        [Item::Sent {
+        [Item::Done {
             protocol: 17,
-            destination: Address::V4(PEER4)
+            result: SendResult::Sent
         }]
     ));
     // Off-link: through the first default gateway, which the route cache
@@ -692,27 +692,37 @@ fn non_atomic_sends_never_run_out_of_identifications() {
 }
 
 #[test]
-fn a_tuple_sending_past_the_rfc_6864_rate_is_refused_until_an_mdl_passes() {
+fn a_tuple_sending_past_the_rfc_6864_rate_waits_until_an_mdl_passes() {
     let pool = Pool::new();
     let mut e = engine(&pool);
-    let mut refused_at = None;
+    let mut waited_at = None;
     for k in 0..70_000u32 {
-        e.request(17, send4(&pool, PEER4, &data(8), false));
-        frames(&mut e);
-        for item in ups(&mut e) {
-            if let Item::Refused { refusal, .. } = item {
-                assert_eq!(refusal, Refusal::Busy);
-                refused_at.get_or_insert(k);
-            }
+        let r = send4(&pool, PEER4, &data(8), false);
+        if !e.room_for_request(&r) {
+            waited_at = Some(k);
+            break;
         }
+        e.request(17, r);
+        assert_eq!(frames(&mut e).len(), 1);
+        assert!(matches!(
+            ups(&mut e)[..],
+            [Item::Done {
+                result: SendResult::Sent,
+                ..
+            }]
+        ));
     }
-    let first = refused_at.expect("a refusal within one MDL");
+    let first = waited_at.expect("no room within one MDL past the rate");
     assert!(
         first >= 61440,
         "at least 15 chunks of 4096 go first: {first}"
     );
+    // An atomic datagram needs no Identification and goes meanwhile.
+    assert!(e.room_for_request(&send4(&pool, PEER4, &data(8), true)));
     e.advance(1000 + 120_000);
-    e.request(17, send4(&pool, PEER4, &data(8), false));
+    let r = send4(&pool, PEER4, &data(8), false);
+    assert!(e.room_for_request(&r));
+    e.request(17, r);
     assert_eq!(frames(&mut e).len(), 1);
 }
 
@@ -726,9 +736,30 @@ fn ipv6_sends_whole_and_in_fragments() {
     assert_eq!(out[0].2, 0xb8, "the Traffic Class crosses to the link");
     let ip = Ipv6Slice::from_slice(&out[0].1).unwrap();
     assert_eq!(ip.header().traffic_class(), 0xb8);
-    // Without discovery the limit is 1280 (RFC 8201 1).
+    // Without discovery the limit is 1280 (RFC 8201 1). With Don't
+    // Fragment the packet is refused as too large (RFC 3542 11.2), without
+    // it goes in fragments.
     let payload = data(3000);
     e.request(17, send6(&pool, PEER6, &payload));
+    assert!(frames(&mut e).is_empty());
+    assert!(matches!(
+        ups(&mut e)[..],
+        [
+            Item::Done {
+                result: SendResult::Sent,
+                ..
+            },
+            Item::Done {
+                result: SendResult::Refused(SendRefusal::TooLarge),
+                ..
+            }
+        ]
+    ));
+    let mut r = send6(&pool, PEER6, &payload);
+    if let Asked::Send(s) = &mut r {
+        s.dont_fragment = false;
+    }
+    e.request(17, r);
     let out = frames(&mut e);
     assert!(out.len() > 1);
     let mut rebuilt = vec![0u8; payload.len()];
@@ -748,9 +779,11 @@ fn an_ipv6_address_is_the_hosts_only_once_the_link_assigns_it() {
     let mut e = Engine::new(config(), 1000, pool.clone(), tables(64, 32)).unwrap();
     // IP installs its address on the link first.
     match e.take_down() {
-        Some(ToLink::Address(AddressRequest::Install {
+        Some(FromIp::Address(AddressRequest::Install {
             address,
             anycast: false,
+            preferred_lifetime: None,
+            valid_lifetime: None,
         })) => assert_eq!(address, HOST6),
         _ => panic!("the install"),
     }
@@ -758,28 +791,42 @@ fn an_ipv6_address_is_the_hosts_only_once_the_link_assigns_it() {
     e.from_link(in6(&pool, udp6(PEER6, HOST6, &data(10))));
     assert!(ups(&mut e).is_empty());
     e.request(17, send6(&pool, PEER6, &data(10)));
-    assert!(matches!(ups(&mut e)[..], [Item::Refused { .. }]));
-    e.from_link(FromLink::Address(AddressReport::Assigned(HOST6)));
+    assert!(matches!(
+        ups(&mut e)[..],
+        [Item::Done {
+            result: SendResult::Refused(SendRefusal::Arguments),
+            ..
+        }]
+    ));
+    e.from_link(ToIp::Address(AddressReport::Assigned(HOST6)));
     e.from_link(in6(&pool, udp6(PEER6, HOST6, &data(10))));
-    assert!(matches!(ups(&mut e)[..], [Item::Datagram(_)]));
+    assert!(matches!(
+        ups(&mut e)[..],
+        [Item::Upward(Up_::Transport { .. })]
+    ));
     // A new address through IP: installed, then a duplicate.
     e.request(
         0,
         Asked::Install {
             address: HOST6 + 5,
             anycast: false,
+            preferred_lifetime: None,
+            valid_lifetime: Some(3600),
         },
     );
     assert!(matches!(
         e.take_down(),
-        Some(ToLink::Address(AddressRequest::Install { address, .. })) if address == HOST6 + 5
+        Some(FromIp::Address(AddressRequest::Install { address, .. })) if address == HOST6 + 5
     ));
-    e.from_link(FromLink::Address(AddressReport::Duplicate(HOST6 + 5)));
+    e.from_link(ToIp::Address(AddressReport::Duplicate {
+        address: HOST6 + 5,
+        ipv6_disabled: false,
+    }));
     assert!(e.addresses().get(HOST6 + 5).is_none());
     e.request(0, Asked::Withdraw(HOST6));
     assert!(matches!(
         e.take_down(),
-        Some(ToLink::Address(AddressRequest::Withdraw(a))) if a == HOST6
+        Some(FromIp::Address(AddressRequest::Withdraw(a))) if a == HOST6
     ));
     e.from_link(in6(&pool, udp6(PEER6, HOST6, &data(10))));
     assert!(ups(&mut e).is_empty());
@@ -790,7 +837,7 @@ fn the_specific_destination_of_ipv6_multicast_is_the_group() {
     let pool = Pool::new();
     let mut e = engine(&pool);
     e.from_link(in6(&pool, udp6(PEER6, ALL6, &data(10))));
-    let Some(Item::Datagram(d)) = e.take_up() else {
+    let Some(Item::Upward(Up_::Transport { d, .. })) = e.take_up() else {
         panic!("a delivery")
     };
     assert_eq!(
@@ -821,7 +868,11 @@ fn an_icmp_error_goes_to_the_transport_its_quote_names() {
     let sent = udp4(HOST4, FAR4, &data(20));
     e.from_link(in4(&pool, icmp4_error(GATEWAY4, 3, 1, 0, &sent[..28])));
     let up = ups(&mut e);
-    let Item::Error { packet, error } = &up[0] else {
+    let Item::Upward(Up_::Error {
+        protocol: 17,
+        e: Errored { packet, error },
+    }) = &up[0]
+    else {
         panic!("an error")
     };
     assert_eq!(error.protocol, 17);
@@ -837,7 +888,10 @@ fn an_icmp_error_goes_to_the_transport_its_quote_names() {
         .write(&mut echo, &[0; 8])
         .unwrap();
     e.from_link(in4(&pool, icmp4_error(GATEWAY4, 11, 0, 0, &echo[..28])));
-    assert!(matches!(ups(&mut e)[..], [Item::Icmp { .. }]));
+    assert!(matches!(
+        ups(&mut e)[..],
+        [Item::Upward(Up_::Error { protocol: 1, .. })]
+    ));
 }
 
 #[test]
@@ -856,7 +910,10 @@ fn fragmentation_needed_lowers_the_paths_estimate_with_discovery_on() {
         up[0],
         Item::PathMtu { protocol: 17, notice } if notice.mtu == 1000
     ));
-    assert!(matches!(up[1], Item::Error { .. }));
+    assert!(matches!(
+        up[1],
+        Item::Upward(Up_::Error { protocol: 17, .. })
+    ));
     assert_eq!(
         e.max_sizes(&Address::V4(HOST4), &Address::V4(FAR4), 0x28).1,
         980
@@ -864,8 +921,8 @@ fn fragmentation_needed_lowers_the_paths_estimate_with_discovery_on() {
     e.request(17, send4(&pool, FAR4, &data(1400), true));
     assert!(matches!(
         ups(&mut e)[..],
-        [Item::Refused {
-            refusal: Refusal::NotSendable,
+        [Item::Done {
+            result: SendResult::Refused(SendRefusal::TooLarge),
             ..
         }]
     ));
@@ -930,7 +987,7 @@ fn negative_advice_moves_routes_to_another_gateway_and_tells_the_link() {
     );
     assert!(matches!(
         e.take_down(),
-        Some(ToLink::Problem(p)) if p.neighbor == Address::V4(GATEWAY4)
+        Some(FromIp::Problem(p)) if p.neighbor == Address::V4(GATEWAY4)
     ));
     assert_eq!(
         e.route(&Address::V4(FAR4), 0x28),
@@ -946,7 +1003,7 @@ fn negative_advice_moves_routes_to_another_gateway_and_tells_the_link() {
             tos: 0,
         }),
     );
-    assert!(matches!(e.take_down(), Some(ToLink::Confirm(c)) if c.neighbor == PEER6));
+    assert!(matches!(e.take_down(), Some(FromIp::Confirm(c)) if c.neighbor == PEER6));
 }
 
 #[test]
@@ -955,7 +1012,7 @@ fn a_link_failure_through_the_current_gateway_reroutes() {
     let mut e = engine(&pool);
     e.request(17, send4(&pool, FAR4, &data(10), true));
     frames(&mut e);
-    e.from_link(FromLink::Input(IpInput::Failure(LinkFailure {
+    e.from_link(ToIp::Packet(IpInput::Failure(LinkFailure {
         source: Address::V4(HOST4),
         destination: Address::V4(FAR4),
         tos: 0x28,
@@ -973,19 +1030,19 @@ fn an_unresolved_next_hop_tells_the_sending_transport() {
     let mut e = engine(&pool);
     e.request(17, send6(&pool, PEER6, &data(10)));
     ups(&mut e);
-    let Some(ToLink::Frame(f)) = e.take_down() else {
+    let Some(FromIp::Send(f)) = e.take_down() else {
         panic!("the frame")
     };
-    e.from_link(FromLink::Unreachable(AddressUnreachable {
+    e.from_link(ToIp::Unreachable(AddressUnreachable {
         next_hop: f.next_hop,
         packet: f.bytes,
     }));
     let up = ups(&mut e);
-    let Item::Error { error, .. } = &up[0] else {
+    let Item::Upward(Up_::Error { e, .. }) = &up[0] else {
         panic!("an error")
     };
-    assert_eq!(error.protocol, 17);
-    assert_eq!((error.message.kind, error.message.code), (1, 3));
+    assert_eq!(e.error.protocol, 17);
+    assert_eq!((e.error.message.kind, e.error.message.code), (1, 3));
 }
 
 #[test]
@@ -1017,7 +1074,7 @@ fn the_machine_takes_only_what_its_queues_hold() {
         .map(|_| Up(in4(&pool, udp4(PEER4, HOST4, &data(10)))))
         .collect();
     let mut source = FromIter(inputs.into_iter());
-    let woke = SM::<Up<FromLink<Buf, Wire<Buf>>>>::step(&mut e, Time(1000), &mut source);
+    let woke = SM::<Up<ToIp<Buf>>>::step(&mut e, Time(1000), &mut source);
     assert_eq!(woke, Some(Time(1000)));
     // Each packet from the link needs two free rows up (a Path MTU notice
     // and its error at most): of four rows, three packets fit.
@@ -1072,7 +1129,7 @@ fn spans_never_leave_their_packet() {
         p[at] ^= (x >> 40) as u8;
         e.from_link(in4(&pool, p));
         for item in ups(&mut e) {
-            if let Item::Datagram(d) = item {
+            if let Item::Upward(Up_::Transport { d, .. }) = item {
                 let len = d.packet.as_ref().len();
                 assert!(d.received.datagram.bytes.end <= len);
                 assert!(d.invoking.end <= len);
@@ -1084,4 +1141,59 @@ fn spans_never_leave_their_packet() {
     frames(&mut e);
     assert_eq!(pool.out.get(), 0);
     let _ = Span { start: 0, end: 0 };
+}
+
+#[test]
+fn ip_joins_its_groups_and_takes_the_links_parameters() {
+    let pool = Pool::new();
+    let mut c = config();
+    c.groups4.items[0] = u32::from_be_bytes([224, 0, 0, 9]);
+    c.groups4.len = 1;
+    c.discover6 = true;
+    let mut e = Engine::new(c, 1000, pool.clone(), tables(64, 32)).unwrap();
+    assert!(matches!(
+        e.take_down(),
+        Some(FromIp::Membership(fictionet_interface_packets::Membership::Join(Address::V4(g))))
+            if g == u32::from_be_bytes([224, 0, 0, 9])
+    ));
+    assert!(matches!(e.take_down(), Some(FromIp::Address(_))));
+    e.from_link(ToIp::Address(AddressReport::Assigned(HOST6)));
+    // RFC 4861 6.3.4: the link MTU and CurHopLimit an advertisement brought.
+    e.from_link(ToIp::Parameters(
+        fictionet_interface_packets::LinkParameters {
+            link_mtu: 1400,
+            cur_hop_limit: 17,
+        },
+    ));
+    let mut r = send6(&pool, PEER6, &data(1352));
+    if let Asked::Send(s) = &mut r {
+        s.dont_fragment = false;
+    }
+    e.request(17, r);
+    let out = frames(&mut e);
+    assert_eq!(out.len(), 1, "1392 octets fit the new link MTU");
+    assert_eq!(out[0].1[7], 17, "the new default Hop Limit");
+    let mut r = send6(&pool, PEER6, &data(1400));
+    if let Asked::Send(s) = &mut r {
+        s.dont_fragment = false;
+    }
+    e.request(17, r);
+    assert!(frames(&mut e).iter().all(|f| f.1.len() <= 1400));
+}
+
+#[test]
+fn a_duplicate_that_disables_ipv6_stops_it() {
+    let pool = Pool::new();
+    let mut e = engine(&pool);
+    e.from_link(ToIp::Address(AddressReport::Duplicate {
+        address: HOST6,
+        ipv6_disabled: true,
+    }));
+    e.from_link(in6(&pool, udp6(PEER6, HOST6, &data(10))));
+    assert!(ups(&mut e).is_empty());
+    e.request(17, send6(&pool, PEER6, &data(10)));
+    assert!(frames(&mut e).is_empty());
+    // IPv4 goes on.
+    e.request(17, send4(&pool, PEER4, &data(10), true));
+    assert_eq!(frames(&mut e).len(), 1);
 }

@@ -78,44 +78,47 @@ def receive6.Ip.packet6
     Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
     Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
   := do
-  let p ←
-    fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
-      packet
-  let i := Slice.len p
-  if i < 40#usize
+  if self.ipv6_disabled
   then ok self
   else
-    let i1 ← Slice.index_usize p 0#usize
-    let i2 ← i1 >>> 4#i32
-    if i2 != 6#u8
+    let p ←
+      fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
+        packet
+    let i := Slice.len p
+    if i < 40#usize
     then ok self
     else
-      let length ← walk6.payload_length6 p
-      let i3 := Slice.len p
-      let i4 ← i3 - 40#usize
-      if length > i4
+      let i1 ← Slice.index_usize p 0#usize
+      let i2 ← i1 >>> 4#i32
+      if i2 != 6#u8
       then ok self
       else
-        let limit ← 40#usize + length
-        let i5 ← wire.be128 p 8#usize
-        let i6 ← wire.be128 p 24#usize
-        let b ←
-          receive.Ip.addressed6 fictionet_corepoolPacketsInst engineMemoryInst
-            self i5 i6
-        if b
-        then
-          let i7 ← Slice.index_usize p 6#usize
-          receive6.Ip.packet6_loop fictionet_corepoolPacketsInst
-            engineMemoryInst
-            {
-              limit,
-              nh := i7,
-              position := 40#usize,
-              field := 6#usize,
-              order := walk6.Order.First,
-              group,
-              fragmented := false
-            } self packet
-        else ok self
+        let length ← walk6.payload_length6 p
+        let i3 := Slice.len p
+        let i4 ← i3 - 40#usize
+        if length > i4
+        then ok self
+        else
+          let limit ← 40#usize + length
+          let i5 ← wire.be128 p 8#usize
+          let i6 ← wire.be128 p 24#usize
+          let b ←
+            receive.Ip.addressed6 fictionet_corepoolPacketsInst
+              engineMemoryInst self i5 i6
+          if b
+          then
+            let i7 ← Slice.index_usize p 6#usize
+            receive6.Ip.packet6_loop fictionet_corepoolPacketsInst
+              engineMemoryInst
+              {
+                limit,
+                nh := i7,
+                position := 40#usize,
+                field := 6#usize,
+                order := walk6.Order.First,
+                group,
+                fragmented := false
+              } self packet
+          else ok self
 
 end fictionet_engine_ip

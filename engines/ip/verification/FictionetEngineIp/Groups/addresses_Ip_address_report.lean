@@ -49,9 +49,12 @@ def addresses.Ip.address_report
   | fictionet_interface_packets.AddressReport.Assigned a =>
     let a1 ← addresses.Addresses.assigned self.addresses a
     ok { self with addresses := a1 }
-  | fictionet_interface_packets.AddressReport.Duplicate a =>
-    let a1 ← addresses.Addresses.remove self.addresses a
-    ok { self with addresses := a1 }
+  | fictionet_interface_packets.AddressReport.Duplicate address ipv6_disabled
+    =>
+    let a ← addresses.Addresses.remove self.addresses address
+    if ipv6_disabled
+    then ok { self with addresses := a, ipv6_disabled := true }
+    else ok { self with addresses := a }
   | fictionet_interface_packets.AddressReport.Deprecated a =>
     let a1 ←
       addresses.Addresses.restand self.addresses a

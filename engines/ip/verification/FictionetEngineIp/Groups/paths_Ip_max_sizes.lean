@@ -53,16 +53,16 @@ def paths.Ip.max_sizes
       let emtu ←
         paths.Ip.emtu_s4 fictionet_corepoolPacketsInst engineMemoryInst self l
           r tos
-      let send ← if emtu < 65535#u64
-                   then ok emtu
-                   else ok 65535#u64
-      let receive ← if limit > 20#u64
-                      then limit - 20#u64
-                      else ok 0#u64
-      if send > 20#u64
-      then let send1 ← send - 20#u64
-           ok (receive, send1)
-      else ok (receive, 0#u64)
+      let capped ← if emtu < 65535#u64
+                     then ok emtu
+                     else ok 65535#u64
+      let mms_r ← if limit > 20#u64
+                    then limit - 20#u64
+                    else ok 0#u64
+      if capped > 20#u64
+      then let mms_s ← capped - 20#u64
+           ok (mms_r, mms_s)
+      else ok (mms_r, 0#u64)
     | fictionet_core.net.header.Address.V6 _ => ok (0#u64, 0#u64)
   | fictionet_core.net.header.Address.V6 l =>
     match remote with

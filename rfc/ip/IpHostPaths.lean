@@ -1017,18 +1017,56 @@ def Ipv4Send (cfg : HostConfig) (st : HostPaths) (now clockMs : Nat) (req : Send
 RFC 1122 2.4:
   The packet send interface between the IP and link layers MUST
   include the 5-bit TOS field (see Section 3.2.1.6).
+
+RFC 791 3.2:
+  The maximum sized datagram that can be transmitted through the
+  next network is called the maximum transmission unit (MTU).
+
+  If the total length is less than or equal the maximum transmission
+  unit then submit this datagram to the next step in datagram
+  processing; otherwise cut the datagram into two fragments, the
+  first fragment being the maximum size, and the second fragment
+  being the rest of the datagram.
 -/
 /-- The frames IP hands the link for the result of a SEND: the shared boundary
 record `StackBoundary.Frame`, one for each datagram on the wire and in its
-order, each to the chosen first hop, with the datagram's octets, and with
-`tos` the Type of Service octet of the datagram's own header, which holds RFC
-1122's 5-bit TOS field (RFC 1122 2.4, 3.2.1.6). A refusal hands the link
-nothing. -/
-def HandsLink4 : Ipv4SendResult → List StackBoundary.Frame → Prop
+order, each to the chosen first hop, with the datagram's octets, no longer
+than the link MTU (RFC 791 3.2), and with `tos` the Type of Service octet of
+the datagram's own header, which holds RFC 1122's 5-bit TOS field (RFC 1122
+2.4, 3.2.1.6). A refusal hands the link nothing. -/
+def HandsLink4 (cfg : HostConfig) : Ipv4SendResult → List StackBoundary.Frame → Prop
   | .sent hop wire, frames => frames.length = wire.length ∧
       ∀ p ∈ wire.zip frames, p.2.nextHop = hop ∧ Ipv4Encodes p.1 p.2.bytes ∧
-        p.2.tos = p.1.header.tos.toNat
+        p.2.bytes.length ≤ cfg.mtu4 ∧ p.2.tos = p.1.header.tos.toNat
   | .refused, frames => frames = []
+
+/- RFC text (verbatim):
+RFC 791 3.3:
+  SEND (src, dst, prot, TOS, TTL, BufPTR, len, Id, DF, opt => result)
+
+    where:
+
+      result = response
+        OK = datagram sent ok
+        Error = error in arguments or local network error
+-/
+/-- The result IP hands back to the transport for an IPv4 SEND whose outcome is
+`r` (the shared boundary record `StackBoundary.SendResult`): `sent` for datagrams
+on the wire, and for a refusal one of its reasons, each true of the request.
+* `arguments`: no datagram for the request meets the send rules (`Ipv4Built`).
+* `noRoute`: its path has no first hop (`FirstHop`).
+* `tooLarge`: a datagram meets the send rules and the path has a first hop, so
+  the refusal is the size: larger than EMTU_S, with DF set or at a host that
+  does not fragment, or over 576 octets without the receiver's permission
+  (`Ipv4Sendable`). -/
+def SendResultUp4 (cfg : HostConfig) (st : HostPaths) (clockMs : Nat) (req : Send) :
+    Ipv4SendResult → StackBoundary.SendResult → Prop
+  | .sent .., u => u = .sent
+  | .refused, u =>
+    (u = .refused .arguments ∧ ¬ ∃ d, Ipv4Built cfg clockMs req d) ∨
+    (u = .refused .noRoute ∧ ¬ ∃ hop, FirstHop cfg st (sendKey req) hop) ∨
+    (u = .refused .tooLarge ∧ (∃ d, Ipv4Built cfg clockMs req d) ∧
+      ∃ hop, FirstHop cfg st (sendKey req) hop)
 
 /- RFC text (verbatim):
 RFC 8201 1:
@@ -1088,7 +1126,54 @@ def HandsLink6 (cfg : HostConfig) (st : HostPaths) (now : Nat) (f : StackBoundar
     (st' : HostPaths) : Prop :=
   let k : PathKey := ⟨true, source6 f.bytes, destination6 f.bytes, trafficClass6 f.bytes⟩
   FirstHop cfg st k f.nextHop ∧ CacheAfterSend cfg st k f.nextHop st' ∧
-    Ipv6PacketSizeAllowed cfg st now k f.bytes.length ∧ f.tos = trafficClass6 f.bytes
+    Ipv6PacketSizeAllowed cfg st now k f.bytes.length ∧ f.bytes.length ≤ cfg.mtu6 ∧
+    f.tos = trafficClass6 f.bytes
+
+/- RFC text (verbatim):
+RFC 8200 4.5:
+  The Fragment header is used by an IPv6 source to send a packet larger
+  than would fit in the path MTU to its destination.  (Note: unlike
+  IPv4, fragmentation in IPv6 is performed only by source nodes, not by
+  routers along a packet's delivery path -- see Section 5.)
+
+RFC 3542 11.2:
+  In order to provide for easy porting of existing UDP and raw socket
+  applications IPv6 implementations will, when originating packets,
+  automatically insert a fragment header in the packet if the packet is
+  too big for the path MTU.
+
+RFC 3542 11.2:
+  This specification defines a mechanism to turn off the automatic
+  inserting of a fragment header for UDP and raw sockets.
+
+RFC 3542 11.2:
+  When the data size is larger than the MTU of the outgoing interface,
+  the packet will be discarded.
+-/
+/-- An IPv6 SEND `req` that asks IP not to fragment (`Send.dontFragment`, the DF
+of RFC 1122 3.4's SEND) is sent as packets with no Fragment header, or, when its
+packet is too large to send whole, refused as too large with nothing handed to
+the link. Only the source fragments in IPv6 (RFC 8200 4.5), so the request is to
+IP itself. `frames` are the frames IP hands the link for it and `u` the result
+it hands back. -/
+def Ipv6DontFragmentHonored (req : Send) (frames : List StackBoundary.Frame)
+    (u : StackBoundary.SendResult) : Prop :=
+  req.ipv6 = true → req.dontFragment = true →
+    (u = .sent ∧ frames ≠ [] ∧ ∀ f ∈ frames,
+      FictionetSpec.Ip.chainHasFragment (FictionetSpec.Ip.v6NextHeader f.bytes)
+        (FictionetSpec.Ip.v6Payload f.bytes) = false) ∨
+    (u = .refused .tooLarge ∧ frames = [])
+
+/-- The result IP hands back to the transport for an IPv6 SEND `req` for which
+it handed the link `frames` (the shared boundary record
+`StackBoundary.SendResult`, one per SEND, RFC 791 3.3): `sent` exactly when a
+packet went to the link, and otherwise a refusal, `noRoute` only when the
+path has no first hop. -/
+def SendResultUp6 (cfg : HostConfig) (st : HostPaths) (req : Send)
+    (frames : List StackBoundary.Frame) (u : StackBoundary.SendResult) : Prop :=
+  (frames ≠ [] ∧ u = .sent) ∨
+  (frames = [] ∧ ∃ r, u = .refused r ∧
+    (r = .noRoute → ¬ ∃ hop, FirstHop cfg st (sendKey req) hop))
 
 /- RFC text (verbatim):
 RFC 1122 3.3.2:

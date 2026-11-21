@@ -33,7 +33,7 @@ def table.Buckets.drop_row_loop
   core.convert.AsMut R (Slice (table.Row T)))
   (as_mut_back : Slice Std.Usize → S)
   (get_mut_back : Option Std.Usize → Slice Std.Usize)
-  (table : table.Table T R) (row : Std.Usize) (head : Std.Usize)
+  (owner : table.Table T R) (row : Std.Usize) (head : Std.Usize)
   (after : Std.Usize) («at» : Std.Usize) :
   Result (S × (table.Table T R))
   := do
@@ -41,26 +41,26 @@ def table.Buckets.drop_row_loop
   then
     let next ←
       table.Table.bucket_next coreconvertAsRefRSliceRowInst
-        coreconvertAsMutRSliceRowInst table «at»
+        coreconvertAsMutRSliceRowInst owner «at»
     if next = row
     then
-      let table1 ←
+      let owner1 ←
         table.Table.set_bucket coreconvertAsRefRSliceRowInst
-          coreconvertAsMutRSliceRowInst table «at» after
-      let table2 ←
+          coreconvertAsMutRSliceRowInst owner «at» after
+      let owner2 ←
         table.Table.set_bucket coreconvertAsRefRSliceRowInst
-          coreconvertAsMutRSliceRowInst table1 row table.END
+          coreconvertAsMutRSliceRowInst owner1 row table.END
       let heads := get_mut_back (some head)
       let t := as_mut_back heads
-      ok (t, table2)
+      ok (t, owner2)
     else
       table.Buckets.drop_row_loop coreconvertAsRefRSliceRowInst
-        coreconvertAsMutRSliceRowInst as_mut_back get_mut_back table row head
+        coreconvertAsMutRSliceRowInst as_mut_back get_mut_back owner row head
         after next
   else
     let heads := get_mut_back (some head)
     let t := as_mut_back heads
-    ok (t, table)
+    ok (t, owner)
 partial_fixpoint
 
 /-- [fictionet_engine_ip::table::{fictionet_engine_ip::table::Buckets<S>}::drop_row]:
@@ -71,7 +71,7 @@ def table.Buckets.drop_row
   core.convert.AsMut S (Slice Std.Usize)) (coreconvertAsRefRSliceRowInst :
   core.convert.AsRef R (Slice (table.Row T))) (coreconvertAsMutRSliceRowInst :
   core.convert.AsMut R (Slice (table.Row T))) (self : table.Buckets S)
-  (table : table.Table T R) (hash : Std.U64) (row : Std.Usize) :
+  (owner : table.Table T R) (hash : Std.U64) (row : Std.Usize) :
   Result ((table.Buckets S) × (table.Table T R))
   := do
   let (heads, as_mut_back) ←
@@ -85,24 +85,24 @@ def table.Buckets.drop_row
   | none =>
     let heads1 := get_mut_back none
     let t := as_mut_back heads1
-    ok ({ self with heads := t }, table)
+    ok ({ self with heads := t }, owner)
   | some head =>
     let after ←
       table.Table.bucket_next coreconvertAsRefRSliceRowInst
-        coreconvertAsMutRSliceRowInst table row
+        coreconvertAsMutRSliceRowInst owner row
     if head = row
     then
-      let table1 ←
+      let owner1 ←
         table.Table.set_bucket coreconvertAsRefRSliceRowInst
-          coreconvertAsMutRSliceRowInst table row table.END
+          coreconvertAsMutRSliceRowInst owner row table.END
       let heads1 := get_mut_back (some after)
       let t := as_mut_back heads1
-      ok ({ self with heads := t }, table1)
+      ok ({ self with heads := t }, owner1)
     else
-      let (t, table1) ←
+      let (t, owner1) ←
         table.Buckets.drop_row_loop coreconvertAsRefRSliceRowInst
-          coreconvertAsMutRSliceRowInst as_mut_back get_mut_back table row head
+          coreconvertAsMutRSliceRowInst as_mut_back get_mut_back owner row head
           after head
-      ok ({ self with heads := t }, table1)
+      ok ({ self with heads := t }, owner1)
 
 end fictionet_engine_ip

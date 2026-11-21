@@ -16,6 +16,7 @@ members = [
     "interfaces/*",
     "crypto",
     "fictionet",
+    "net",
     "engines",
     "engines/udp",
     "engines/link",
@@ -30,6 +31,7 @@ members = [
     "engines/dns",
     "engines/ssh",
     "engines/dhcp",
+    "engines/sockets",
 ]
 resolver = "3"
 

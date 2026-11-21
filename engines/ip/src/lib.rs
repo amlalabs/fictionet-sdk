@@ -33,7 +33,8 @@
     clippy::manual_range_contains,
     clippy::manual_unwrap_or,
     clippy::manual_unwrap_or_default,
-    clippy::question_mark
+    clippy::question_mark,
+    clippy::redundant_pattern_matching
 )]
 
 #[cfg(test)]
@@ -60,8 +61,8 @@ mod wire;
 pub use addresses::{Addresses, Own, Standing};
 pub use config::{ADDRESSES, Config, List, Local4, Prefix6, Set256, valid};
 pub use engine::{
-    Delivery, Downward, Fragment, Held, Ids, Incoming, Ip, Key, Memory, PathMtu, Reassembly,
-    Request, Route, Send, Sent, Tables, Upward, Wire, Zero,
+    Delivery, Downward, Errored, Fragment, Held, Ids, Incoming, Ip, Key, Memory, PathMtu,
+    Reassembly, Request, Route, Send, Sent, Tables, Upward, Zero,
 };
 pub use table::{END, Row};
 

@@ -3,11 +3,12 @@ module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.pool_Packet
-public import FictionetInterfacePackets.Groups.ToLink
+public import FictionetInterfacePackets.Groups.FromIp
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.table_Ring_capacity
 public import FictionetEngineIp.Groups.send_Ip_keep_sent
+public import FictionetEngineIp.Groups.send_datagram
 public import FictionetEngineIp.Groups.send_place_fragment
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -54,29 +55,29 @@ def send.Ip.fragment_out
   Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
   Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
   (next : fictionet_core.net.header.Address) (out : Array Std.U8 72#usize)
-  (header : Std.Usize) (data : Clause0_Packet) (more : Bool) (offset : Std.U64)
-  :
+  (header : Std.Usize) (data : Slice Std.U8) (more : Bool) (offset : Std.U64) :
   Result (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
     Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
     Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
   := do
-  let s ←
-    fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
-      data
-  let i := Slice.len s
+  let i := Slice.len data
   let i1 ← lift (UScalar.cast .U64 i)
   let out1 ← send.place_fragment out header i1 more offset
   let self1 ←
     send.Ip.keep_sent fictionet_corepoolPacketsInst engineMemoryInst self out1
-      header s
+      header data
   let tos ← send.frame_tos out1
-  let i2 ← lift (UScalar.cast .U8 header)
-  engine.Ip.hand_down fictionet_corepoolPacketsInst engineMemoryInst self1
-    (fictionet_interface_packets.ToLink.Frame
-    {
-      next_hop := next,
-      bytes := { head := out1, head_len := i2, body := data },
-      tos
-    })
+  let s ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) out1
+      { «end» := header }
+  let (o, t) ←
+    send.datagram fictionet_corepoolPacketsInst self1.packets s data
+  match o with
+  | none => ok { self1 with packets := t }
+  | some packet =>
+    engine.Ip.hand_down fictionet_corepoolPacketsInst engineMemoryInst
+      { self1 with packets := t } (fictionet_interface_packets.FromIp.Send
+      { next_hop := next, bytes := packet, tos })
 
 end fictionet_engine_ip

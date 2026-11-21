@@ -5,9 +5,11 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetCore.Groups.net_header_Address
+public import FictionetInterfaceDatagrams.Groups.Delivery
+public import FictionetInterfaceDatagrams.Groups.Errored
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetInterfaceDatagrams.Groups.Up
-public import FictionetInterfacePackets.Groups.ToLink
+public import FictionetInterfacePackets.Groups.FromIp
 public import FictionetEngineIp.Groups.addresses_Standing
 public import FictionetEngineIp.Groups.config_List
 public import FictionetEngineIp.Groups.table_Ring
@@ -19,7 +21,6 @@ public import FictionetEngineIp.Groups.engine_Key
 public import FictionetEngineIp.Groups.engine_Held
 public import FictionetEngineIp.Groups.engine_Route
 public import FictionetEngineIp.Groups.engine_PathMtu
-public import FictionetEngineIp.Groups.engine_Wire
 public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.config_Prefix6
 @[expose] public section
@@ -95,11 +96,13 @@ structure engine.Ip (P : Type _) (M : Type _) (Clause0_Packet : Type _)
   hop_limit : Std.U8
   ids_stream : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20
   error_credit : Std.U64
-  up : table.Ring (fictionet_interface_datagrams.Up Clause0_Packet
+  up : table.Ring (fictionet_interface_datagrams.Up
+    (fictionet_interface_datagrams.Delivery Clause0_Packet
     fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
-    fictionet_codec.parse.Span)) Clause1_Up
-  down : table.Ring (fictionet_interface_packets.ToLink (engine.Wire
-    Clause0_Packet)) Clause1_Down
+    fictionet_codec.parse.Span)) (fictionet_interface_datagrams.Errored
+    Clause0_Packet fictionet_codec.parse.Span)) Clause1_Up
+  down : table.Ring (fictionet_interface_packets.FromIp Clause0_Packet)
+    Clause1_Down
   slots : table.Table engine.Reassembly Clause1_Reassemblies
   slots4 : table.Chain
   slots6 : table.Chain
@@ -117,6 +120,7 @@ structure engine.Ip (P : Type _) (M : Type _) (Clause0_Packet : Type _)
   ids : Clause1_Ids
   sent : table.Ring (engine.Sent Clause0_Packet) Clause1_Sent
   addresses : addresses.Addresses
+  ipv6_disabled : Bool
   key : Std.U64
 
 end fictionet_engine_ip

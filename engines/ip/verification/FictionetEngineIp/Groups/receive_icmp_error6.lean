@@ -5,7 +5,6 @@ public import FictionetCore.Groups.pool_Packet
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.wire_byte_at
-public import FictionetEngineIp.Groups.receive_quoted_upper_loop
 public import FictionetEngineIp.Groups.receive_Ip_may_report6_addresses
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -65,39 +64,5 @@ def receive.Ip.may_report6_at
   else
     receive.Ip.may_report6_addresses fictionet_corepoolPacketsInst
       engineMemoryInst self p group false
-
-/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::may_report6]:
-    Source: 'engines/ip/src/receive.rs' -/
-def receive.Ip.may_report6
-  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
-  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
-  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
-  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
-  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
-  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
-  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
-  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets) (p : Slice Std.U8)
-  (limit : Std.Usize) (group : Bool) (exempt : Bool) :
-  Result Bool
-  := do
-  let i := Slice.len p
-  let quoted ←
-    if limit <= i
-    then
-      core.slice.index.Slice.index
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
-        { «end» := limit }
-    else ok p
-  let i1 ← wire.byte_at p 6#usize
-  let o ← receive.quoted_upper quoted i1 40#usize
-  let b ← receive.icmp_error6 p o limit
-  if b
-  then ok false
-  else
-    receive.Ip.may_report6_addresses fictionet_corepoolPacketsInst
-      engineMemoryInst self p group exempt
 
 end fictionet_engine_ip

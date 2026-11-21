@@ -5,7 +5,8 @@ public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.pool_Packet
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.Options4
-public import FictionetInterfaceDatagrams.Groups.Refusal
+public import FictionetInterfaceDatagrams.Groups.SendRefusal
+public import FictionetInterfaceDatagrams.Groups.SendResult
 public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
@@ -51,10 +52,10 @@ def send.Ip.send4
   Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
   (r : fictionet_interface_datagrams.IpSend Clause0_Packet
   fictionet_interface_datagrams.Options4) (s : Std.U32) (d : Std.U32) :
-  Result ((core.result.Result Unit fictionet_interface_datagrams.Refusal) ×
-    (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down Clause1_Reassemblies
-    Clause1_Fragments Clause1_Routes Clause1_Paths Clause1_Failed Clause1_Ids
-    Clause1_Sent Clause1_Buckets))
+  Result ((core.result.Result Unit fictionet_interface_datagrams.SendRefusal)
+    × (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
+    Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
+    Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets))
   := do
   let o ←
     send.Ip.next_hop fictionet_corepoolPacketsInst engineMemoryInst self
@@ -62,16 +63,16 @@ def send.Ip.send4
   match o with
   | none =>
     ok (core.result.Result.Err
-      fictionet_interface_datagrams.Refusal.NotSendable, self)
+      fictionet_interface_datagrams.SendRefusal.NoRoute, self)
   | some hop =>
     let emtu ←
       paths.Ip.emtu_s4 fictionet_corepoolPacketsInst engineMemoryInst self s d
         r.tos
-    let b ←
+    let r1 ←
       send.Ip.sendable4 fictionet_corepoolPacketsInst engineMemoryInst self r s
         d emtu
-    if b
-    then
+    match r1 with
+    | core.result.Result.Ok _ =>
       if r.dont_fragment
       then
         let head ←
@@ -86,7 +87,7 @@ def send.Ip.send4
         match o1 with
         | none =>
           ok (core.result.Result.Err
-            fictionet_interface_datagrams.Refusal.Busy, self1)
+            fictionet_interface_datagrams.SendRefusal.Arguments, self1)
         | some id =>
           let id1 ← lift (UScalar.cast .U16 id)
           let head ←
@@ -94,20 +95,25 @@ def send.Ip.send4
               self1 r id1
           send.Ip.transmit fictionet_corepoolPacketsInst engineMemoryInst self1
             head r.payload hop
-    else
-      let b1 ←
-        send.Ip.sendable4 fictionet_corepoolPacketsInst engineMemoryInst self r
-          s d 65535#u64
-      if (¬ r.dont_fragment) && b1
-      then
-        let head ←
-          send.Ip.head_of fictionet_corepoolPacketsInst engineMemoryInst self r
-            0#u16
-        send.Ip.fragments4 fictionet_corepoolPacketsInst engineMemoryInst self
-          head r.payload hop
-      else
-        ok (core.result.Result.Err
-          fictionet_interface_datagrams.Refusal.NotSendable, self)
+    | core.result.Result.Err sr =>
+      match sr with
+      | fictionet_interface_datagrams.SendRefusal.Arguments => ok (r1, self)
+      | fictionet_interface_datagrams.SendRefusal.NoRoute => ok (r1, self)
+      | fictionet_interface_datagrams.SendRefusal.TooLarge =>
+        if r.dont_fragment
+        then ok (r1, self)
+        else
+          let r2 ←
+            send.Ip.sendable4 fictionet_corepoolPacketsInst engineMemoryInst
+              self r s d 65535#u64
+          match r2 with
+          | core.result.Result.Ok _ =>
+            let head ←
+              send.Ip.head_of fictionet_corepoolPacketsInst engineMemoryInst
+                self r 0#u16
+            send.Ip.fragments4 fictionet_corepoolPacketsInst engineMemoryInst
+              self head r.payload hop
+          | core.result.Result.Err _ => ok (r2, self)
 
 /-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::send]:
     Source: 'engines/ip/src/send.rs' -/
@@ -129,36 +135,37 @@ def send.Ip.send
     Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
     Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
   := do
-  let (self1, result) ←
+  let (self1, outcome) ←
     match r.source with
     | fictionet_core.net.header.Address.V4 s =>
       match r.destination with
       | fictionet_core.net.header.Address.V4 d =>
         do
-        let (result1, self2) ←
+        let (outcome1, self2) ←
           send.Ip.send4 fictionet_corepoolPacketsInst engineMemoryInst self r s
             d
-        ok (self2, result1)
+        ok (self2, outcome1)
       | fictionet_core.net.header.Address.V6 _ =>
         ok (self, core.result.Result.Err
-          fictionet_interface_datagrams.Refusal.NotSendable)
+          fictionet_interface_datagrams.SendRefusal.Arguments)
     | fictionet_core.net.header.Address.V6 s =>
       match r.destination with
       | fictionet_core.net.header.Address.V4 _ =>
         ok (self, core.result.Result.Err
-          fictionet_interface_datagrams.Refusal.NotSendable)
+          fictionet_interface_datagrams.SendRefusal.Arguments)
       | fictionet_core.net.header.Address.V6 d =>
         do
-        let (result1, self2) ←
+        let (outcome1, self2) ←
           send6.Ip.send6 fictionet_corepoolPacketsInst engineMemoryInst self r
             s d
-        ok (self2, result1)
-  match result with
-  | core.result.Result.Ok _ =>
-    engine.Ip.hand_up fictionet_corepoolPacketsInst engineMemoryInst self1
-      (fictionet_interface_datagrams.Up.Sent protocol r.destination)
-  | core.result.Result.Err refusal =>
-    engine.Ip.hand_up fictionet_corepoolPacketsInst engineMemoryInst self1
-      (fictionet_interface_datagrams.Up.Refused protocol r.destination refusal)
+        ok (self2, outcome1)
+  let result ←
+    match outcome with
+    | core.result.Result.Ok _ =>
+      ok fictionet_interface_datagrams.SendResult.Sent
+    | core.result.Result.Err refusal =>
+      ok (fictionet_interface_datagrams.SendResult.Refused refusal)
+  engine.Ip.hand_up fictionet_corepoolPacketsInst engineMemoryInst self1
+    (fictionet_interface_datagrams.Up.Done protocol result)
 
 end fictionet_engine_ip

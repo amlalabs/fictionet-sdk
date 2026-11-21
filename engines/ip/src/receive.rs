@@ -10,8 +10,8 @@ use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_core::net::Address;
 use fictionet_core::pool::Packets;
 use fictionet_interface_datagrams::{
-    AddressFacts, Control, Datagram, Delivery, HostAddresses, IcmpMessage, LinkCast, Options4,
-    Passed, Received, TransportError, Up,
+    AddressFacts, Control, Datagram, Delivery, Errored, HostAddresses, IcmpMessage, LinkCast,
+    Options4, Passed, Received, TransportError, Up, Upward,
 };
 
 use crate::engine::{Ip, Memory, multicast4, multicast6};
@@ -431,65 +431,67 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
                 source_anycast: false,
             },
         };
-        self.hand_up(Up::Datagram(Delivery {
+        self.hand_up(Up::Upward(Upward::Transport {
             protocol,
-            packet,
-            received,
-            invoking: Span {
-                start: 0,
-                end: w.total,
+            d: Delivery {
+                packet,
+                received,
+                invoking: Span {
+                    start: 0,
+                    end: w.total,
+                },
             },
         }));
     }
 
     /// A received ICMP message (RFC 792; RFC 1122 3.2.2): Echo, Echo Reply,
-    /// Timestamp and Timestamp Reply go to the host's ICMP part; Destination
-    /// Unreachable, Time Exceeded and Parameter Problem to the transport
-    /// their quote names, a Fragmentation Needed lowering the path's
-    /// estimate first (RFC 1191 3); a Redirect updates the route cache (RFC
-    /// 1122 3.2.2.2). Every other type is dropped: Source Quench (RFC 6633
-    /// 8), and Information and Address Mask, which this host does not offer
-    /// (RFC 1122 3.2.2.7, 3.2.2.9).
+    /// Timestamp and Timestamp Reply go to the host's ICMP part (protocol 1)
+    /// as a datagram; Destination Unreachable, Time Exceeded and Parameter
+    /// Problem to the transport their quote names, a Fragmentation Needed
+    /// lowering the path's estimate first (RFC 1191 3); a Redirect updates the
+    /// route cache (RFC 1122 3.2.2.2). Every other type is dropped: Source
+    /// Quench (RFC 6633 8), and Information and Address Mask, which this host
+    /// does not offer (RFC 1122 3.2.2.7, 3.2.2.9). An Echo Request to a
+    /// broadcast or multicast address may be silently discarded (RFC 1122
+    /// 3.2.2.6), and is.
     fn icmp4(&mut self, packet: P::Packet, w: Whole4) {
         let p = packet.as_ref();
         let bytes = &p[w.ihl..w.total];
-        // An Echo Request to a broadcast or multicast address may be
-        // silently discarded (RFC 1122 3.2.2.6), and is.
         let destination = be32(p, 16);
         let group = self.config.broadcast_to4(destination) | multicast4(destination);
         if !valid_icmp4(bytes) {
             return;
         }
         let kind = bytes[0];
-        let control = Control {
-            source: Address::V4(be32(p, 12)),
-            destination: Address::V4(destination),
-            hop_limit: p[8],
-            fragment_header: w.fragmented,
-            header: Span {
-                start: 0,
-                end: w.ihl,
-            },
-            spec_dest: self.spec_dest4(destination),
-            bytes: Span {
-                start: w.ihl,
-                end: w.total,
-            },
-        };
         match kind {
             8 => {
                 if !group {
-                    self.hand_up(Up::Icmp { packet, control });
+                    self.deliver4(packet, w, 1);
                 }
             }
-            0 | 13 | 14 => self.hand_up(Up::Icmp { packet, control }),
+            0 | 13 | 14 => self.deliver4(packet, w, 1),
             3 | 11 | 12 => {
                 if (kind == 3) & (bytes[1] == 4) & self.config.discover4 {
                     self.too_big4(bytes);
                 }
+                let control = Control {
+                    source: Address::V4(be32(p, 12)),
+                    destination: Address::V4(destination),
+                    hop_limit: p[8],
+                    fragment_header: w.fragmented,
+                    header: Span {
+                        start: 0,
+                        end: w.ihl,
+                    },
+                    spec_dest: self.spec_dest4(destination),
+                    bytes: Span {
+                        start: w.ihl,
+                        end: w.total,
+                    },
+                };
                 self.transport_error(packet, control, false);
             }
-            5 => self.redirect4(bytes, control.source),
+            5 => self.redirect4(bytes, Address::V4(be32(p, 12))),
             _ => {}
         }
     }
@@ -519,7 +521,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// names, when the host has it ("the IP protocol number MUST be
     /// extracted from the original header and used to select the
     /// appropriate transport protocol entity"); one about an ICMP message
-    /// goes to the host's ICMP part. A quote that names no protocol is
+    /// goes to the host's ICMP part (protocol 1 or 58). A quote that names no protocol is
     /// dropped: "In cases where it is not possible to retrieve the
     /// upper-layer protocol" (RFC 4443 2.4(b)).
     pub(crate) fn transport_error(
@@ -553,11 +555,9 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
             return;
         };
         let own_icmp = if ipv6 { 58 } else { 1 };
-        if protocol == own_icmp {
-            self.hand_up(Up::Icmp { packet, control });
-            return;
-        }
-        let known = if ipv6 {
+        let known = if protocol == own_icmp {
+            true
+        } else if ipv6 {
             self.config.upper6.has(protocol)
         } else {
             self.config.upper4.has(protocol)
@@ -568,29 +568,33 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         let message = IcmpMessage {
             kind: bytes[0],
             code: bytes[1],
-            rest: be32(bytes, 4),
+            rest: [bytes[4], bytes[5], bytes[6], bytes[7]],
         };
-        self.hand_up(Up::Error {
-            packet,
-            error: TransportError {
-                control,
-                protocol,
-                original_header: Span {
-                    start: quote_start,
-                    end: quote_start + position,
+        self.hand_up(Up::Upward(Upward::Error {
+            protocol,
+            e: Errored {
+                packet,
+                error: TransportError {
+                    control,
+                    protocol,
+                    original_header: Span {
+                        start: quote_start,
+                        end: quote_start + position,
+                    },
+                    quoted: Span {
+                        start: quote_start + position,
+                        end,
+                    },
+                    message,
                 },
-                quoted: Span {
-                    start: quote_start + position,
-                    end,
-                },
-                message,
             },
-        });
+        }));
     }
 
-    /// The Port Unreachable verdict on a delivery handed back (RFC 1122
-    /// 4.1.3.1; RFC 4443 3.1 code 4): the error goes when IP judged one may
-    /// be sent about the datagram (`replyAllowed`).
+    /// A delivery handed back with the Port Unreachable verdict (RFC 1122
+    /// 4.1.3.1; `IpHostRules.portUnreachableReport`): Destination
+    /// Unreachable, code 3 (RFC 792) or 4 (RFC 4443 3.1), quoting the packet,
+    /// when IP judged an error may be sent about it (`replyAllowed`).
     pub(crate) fn unreachable(&mut self, d: Delivery<P::Packet, Span, Passed<Span>>) {
         if !d.received.datagram.reply_allowed {
             return;

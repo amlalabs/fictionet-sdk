@@ -13,73 +13,28 @@ use crate::addresses::Addresses;
 use crate::config::{self, Config};
 use crate::table::{Buckets, Chain, Ring, Row, Table, mix};
 
+/// A datagram IP hands a transport, and takes back with a Port Unreachable
+/// verdict: the packet, its RECV record over ranges of it, and the range an
+/// error about it quotes.
+pub type Delivery<B> = datagrams::Delivery<B, Span, Passed<Span>>;
+
+/// An ICMP error IP hands a transport, in the packet it came in.
+pub type Errored<B> = datagrams::Errored<B, Span>;
+
 /// What IP hands up: each item names the protocol it is for.
-pub type Upward<B> = datagrams::Up<B, Span, Passed<Span>>;
+pub type Upward<B> = datagrams::Up<Delivery<B>, Errored<B>>;
 
 /// What a transport or the host's ICMP part asks of IP.
-pub type Request<B> = datagrams::Request<B, Span, Passed<Span>>;
-
-/// A datagram IP hands a transport, and hands back with a Port Unreachable
-/// verdict.
-pub type Delivery<B> = datagrams::Delivery<B, Span, Passed<Span>>;
+pub type Request<B> = datagrams::Request<Delivery<B>, B>;
 
 /// A SEND: the transport's datagram in a packet, IPv4 options inline.
 pub type Send<B> = datagrams::IpSend<B, Options4>;
 
 /// What IP gives the link.
-pub type Downward<B> = packets::ToLink<Wire<B>>;
+pub type Downward<B> = packets::FromIp<B>;
 
 /// What the link gives IP.
-pub type Incoming<B> = packets::FromLink<B, Wire<B>>;
-
-/// A datagram on its way to the link: the headers IP wrote, then the octets
-/// of a packet (`StackBoundary.Frame.bytes` is the two, one after the
-/// other). The payload a transport sent stays in its packet; whoever puts
-/// the datagram on a wire copies the two once.
-#[derive(Debug)]
-pub struct Wire<B> {
-    /// The headers.
-    pub head: [u8; 72],
-    /// How many octets of `head` are the datagram's.
-    pub head_len: u8,
-    /// The rest of the datagram.
-    pub body: B,
-}
-
-impl<B: AsRef<[u8]>> Wire<B> {
-    /// The headers IP wrote.
-    #[must_use]
-    pub fn head(&self) -> &[u8] {
-        let n = self.head_len as usize;
-        if n <= 72 { &self.head[..n] } else { &self.head }
-    }
-
-    /// The datagram's length.
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.head().len() + self.body.as_ref().len()
-    }
-
-    /// Whether the datagram has no octets.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
-
-    /// Octet `at` of the datagram, zero past its end.
-    #[must_use]
-    pub fn octet(&self, at: usize) -> u8 {
-        let head = self.head();
-        if at < head.len() {
-            return head[at];
-        }
-        let body = self.body.as_ref();
-        match body.get(at - head.len()) {
-            Some(b) => *b,
-            None => 0,
-        }
-    }
-}
+pub type Incoming<B> = packets::ToIp<B>;
 
 /// A range `span` of a packet the engine holds.
 #[derive(Debug)]
@@ -387,6 +342,9 @@ pub struct Ip<P: Packets, M: Memory<Packet = P::Packet>> {
     pub(crate) ids: M::Ids,
     pub(crate) sent: Ring<Sent<P::Packet>, M::Sent>,
     pub(crate) addresses: Addresses,
+    /// The link disabled IPv6 on the interface (RFC 4862 5.4.5): no IPv6
+    /// packet is taken or sent.
+    pub(crate) ipv6_disabled: bool,
     pub(crate) key: u64,
 }
 
@@ -456,8 +414,8 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// An engine for `host` at time `now`, over the packet pool `packets`
     /// and the caller's memory `tables`. None when the configuration breaks
     /// a limit of the RFCs, or a hash index's buckets are not a power of
-    /// two. The engine installs each of the host's IPv6 addresses on the
-    /// link: the first items of its link queue.
+    /// two. The first items of the link queue ask the link to deliver the
+    /// configured groups and install each of the host's IPv6 addresses.
     pub fn new(host: Config, now: u64, packets: P, tables: Tables<M>) -> Option<Self> {
         let up = Ring::new(tables.up);
         let down = Ring::new(tables.down);
@@ -466,14 +424,14 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         let history = {
             let sent: &[Option<Sent<P::Packet>>] = tables.sent.as_ref();
             let routes: &[Row<Route>] = tables.routes.as_ref();
-            let paths: &[Row<PathMtu>] = tables.paths.as_ref();
+            let path_rows: &[Row<PathMtu>] = tables.paths.as_ref();
             let failed: &[Row<Address>] = tables.failed.as_ref();
-            let ids: &[Ids] = tables.ids.as_ref();
+            let id_rows: &[Ids] = tables.ids.as_ref();
             // Identification buckets are found by masking a hash.
-            let n = ids.len();
+            let n = id_rows.len();
             !sent.is_empty()
                 & !routes.is_empty()
-                & !paths.is_empty()
+                & !path_rows.is_empty()
                 & !failed.is_empty()
                 & (n != 0)
                 && (n & (n - 1) == 0)
@@ -528,8 +486,10 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
             ids: tables.ids,
             sent: Ring::new(tables.sent),
             addresses: Addresses::EMPTY,
+            ipv6_disabled: false,
             key: host.table_key,
         };
+        ip.join_configured();
         ip.install_configured();
         Some(ip)
     }

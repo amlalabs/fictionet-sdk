@@ -24,6 +24,6 @@ namespace fictionet_interface_datagrams
 structure IcmpMessage where
   kind : Std.U8
   code : Std.U8
-  rest : Std.U32
+  rest : Array Std.U8 4#usize
 
 end fictionet_interface_datagrams

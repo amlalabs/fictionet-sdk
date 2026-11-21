@@ -38,17 +38,21 @@ use fictionet_core::net::Address;
 use fictionet_core::pool::Packet;
 use fictionet_core::{Down, Holds, Room, SM, Source, Time, Up, Wake};
 use fictionet_interface_datagrams::{
-    Control, IpSend, Options4, Passed, Query, Reply, Request, Up as FromIp,
+    Delivery, Errored, IpSend, Options4, Passed, Query, Reply, Request, Up as FromIp, Upward,
 };
 
 use crate::reflect::{be32, byte_at, echo_options4, stamp};
 
-/// What IP hands the part: only its own family's ICMP messages, and the
-/// answers and results of what it asked, reach it through a demux.
-pub type Above<B> = FromIp<B, Span, Passed<Span>>;
+/// An ICMP message IP hands the part, as a datagram of protocol 1 or 58.
+pub type Message<B> = Delivery<B, Span, Passed<Span>>;
+
+/// What IP hands the part: only its own family's ICMP messages, errors
+/// about ICMP messages, and the answers and results of what it asked reach
+/// it through a demux.
+pub type Above<B> = FromIp<Message<B>, Errored<B, Span>>;
 
 /// What the part asks of IP.
-pub type Below<B> = Request<B, Span, Passed<Span>>;
+pub type Below<B> = Request<Message<B>, B>;
 
 /// How many addresses of one kind the configuration lists.
 pub const ADDRESSES: usize = 8;
@@ -104,15 +108,13 @@ impl Config {
     }
 }
 
-/// What the part hands the user: an Echo Reply (type 0 or 129), a Timestamp
-/// Reply (type 14), or an ICMP error about an ICMP message the host sent, in
-/// the packet it came in, with its IP envelope.
+/// What the part hands the user, in the packet it came in.
 #[derive(Debug)]
-pub struct Heard<B> {
-    /// The packet the ranges lie in.
-    pub packet: B,
-    /// The message and its envelope.
-    pub control: Control<Span>,
+pub enum Heard<B> {
+    /// An Echo Reply (type 0 or 129) or a Timestamp Reply (type 14).
+    Reply(Message<B>),
+    /// An ICMP error about an ICMP message the host sent.
+    Error(Errored<B, Span>),
 }
 
 /// What the user asks of the part.
@@ -146,7 +148,7 @@ pub struct Icmp<B> {
     up: Option<Heard<B>>,
     /// An `ICMPv6` Echo Request to a multicast or anycast address, waiting for
     /// a unicast source.
-    pending: Option<Heard<B>>,
+    pending: Option<Message<B>>,
 }
 
 /// Whether `a` may be the destination of a reply: an IPv4 address that
@@ -237,46 +239,45 @@ impl<B: Packet> Icmp<B> {
     }
 
     /// One item from IP.
+    #[allow(
+        clippy::match_same_arms,
+        reason = "One arm per variant: an or-pattern binds in several variants at once."
+    )]
     fn take(&mut self, item: Above<B>) {
         if !self.ready() {
             return;
         }
-        #[allow(
-            clippy::match_same_arms,
-            reason = "One arm per variant: an or-pattern binds in several variants at once."
-        )]
         match item {
-            FromIp::Icmp { packet, control } => self.message(packet, control),
+            FromIp::Upward(Upward::Transport { d, .. }) => self.message(d),
+            FromIp::Upward(Upward::Error { e, .. }) => self.up = Some(Heard::Error(e)),
+            FromIp::Upward(Upward::None) => {}
             FromIp::Answer {
                 reply: Reply::SrcAddr { local_address },
                 ..
             } => self.sourced(local_address),
             FromIp::Answer { .. } => {}
-            FromIp::Datagram(_) => {}
-            FromIp::Error { .. } => {}
-            FromIp::Sent { .. } => {}
-            FromIp::Refused { .. } => {}
+            FromIp::Done { .. } => {}
             FromIp::PathMtu { .. } => {}
             FromIp::ProbeDue { .. } => {}
             FromIp::RefusedSetting { .. } => {}
         }
     }
 
-    /// A message IP read and passed on.
-    fn message(&mut self, packet: B, control: Control<Span>) {
-        let all = packet.as_ref();
-        let kind = byte_at(all, control.bytes.start);
-        match (control.source, control.destination) {
+    /// An ICMP message IP passed on.
+    fn message(&mut self, d: Message<B>) {
+        let r = d.received.datagram;
+        let kind = byte_at(d.packet.as_ref(), r.bytes.start);
+        match (r.source, r.destination) {
             (Address::V4(sender), Address::V4(_)) => match kind {
-                8 => self.echo4(packet, control, sender, 0),
-                13 => self.echo4(packet, control, sender, 14),
-                _ => self.up = Some(Heard { packet, control }),
+                8 => self.echo4(d, sender, 0),
+                13 => self.echo4(d, sender, 14),
+                _ => self.up = Some(Heard::Reply(d)),
             },
             (Address::V6(sender), Address::V6(to)) => match kind {
-                128 => self.echo6(packet, control, sender, to),
+                128 => self.echo6(d, sender, to),
                 // Multicast Listener Discovery is not this part's.
                 130 | 131 | 132 | 143 => {}
-                _ => self.up = Some(Heard { packet, control }),
+                _ => self.up = Some(Heard::Reply(d)),
             },
             _ => {}
         }
@@ -287,21 +288,19 @@ impl<B: Packet> Icmp<B> {
     /// request went to, its options reflected (RFC 1122 3.2.2.6, 3.2.2.8),
     /// for a Timestamp with the receive and transmit timestamps now (RFC
     /// 792).
-    fn echo4(&mut self, packet: B, control: Control<Span>, sender: u32, kind: u8) {
+    fn echo4(&mut self, d: Message<B>, sender: u32, kind: u8) {
         if !single_host4(sender) | self.config.broadcast4(sender) {
             return;
         }
-        let Some(Address::V4(me)) = control.spec_dest else {
+        let r = d.received.datagram;
+        let Some(Address::V4(me)) = r.specific_destination else {
             return;
         };
-        let all = packet.as_ref();
-        let header_end = control.header.end;
-        if (control.header.start > header_end) | (header_end > all.len()) {
-            return;
-        }
-        let (options, destination) =
-            echo_options4(&all[control.header.start..header_end], sender, me, self.now);
-        let Some(mut message) = packet.part(control.bytes.start, control.bytes.end) else {
+        let (options, destination) = match r.options {
+            Passed::Ipv4(o) => echo_options4(o.bytes(), sender, me, self.now),
+            Passed::Ipv6(_) => return,
+        };
+        let Some(mut message) = d.packet.part(r.bytes.start, r.bytes.end) else {
             return;
         };
         let m: &mut [u8] = message.as_mut();
@@ -331,19 +330,19 @@ impl<B: Packet> Icmp<B> {
     /// An `ICMPv6` Echo Request from `sender` to `to` (RFC 4443 4.2): none to
     /// an unspecified or loopback sender; from `to` when it is unicast, else
     /// from the unicast source IP gives.
-    fn echo6(&mut self, packet: B, control: Control<Span>, sender: u128, to: u128) {
+    fn echo6(&mut self, d: Message<B>, sender: u128, to: u128) {
         if (sender == 0) | (sender == 1) {
             return;
         }
         let group = (to >> 120 == 0xff) | self.config.anycast6(to);
         if !group {
-            self.answer6(packet, control, sender, to);
+            self.answer6(d, sender, to);
             return;
         }
         if self.pending.is_some() {
             return;
         }
-        self.pending = Some(Heard { packet, control });
+        self.pending = Some(d);
         self.down = Some(Request::Query(Query::SrcAddr {
             remote: Address::V6(sender),
             tos: 0,
@@ -353,21 +352,22 @@ impl<B: Packet> Icmp<B> {
     /// IP's answer to the part's `GET_SRCADDR`: the waiting request is
     /// answered from it, or not answered when IP has none.
     fn sourced(&mut self, local: Option<Address>) {
-        let Some(Heard { packet, control }) = self.pending.take() else {
+        let Some(d) = self.pending.take() else {
             return;
         };
-        let Address::V6(sender) = control.source else {
+        let Address::V6(sender) = d.received.datagram.source else {
             return;
         };
         if let Some(Address::V6(source)) = local {
-            self.answer6(packet, control, sender, source);
+            self.answer6(d, sender, source);
         }
     }
 
     /// The Echo Reply to `sender` from `source`, written in the request's
     /// packet.
-    fn answer6(&mut self, packet: B, control: Control<Span>, sender: u128, source: u128) {
-        let Some(mut message) = packet.part(control.bytes.start, control.bytes.end) else {
+    fn answer6(&mut self, d: Message<B>, sender: u128, source: u128) {
+        let bytes = d.received.datagram.bytes;
+        let Some(mut message) = d.packet.part(bytes.start, bytes.end) else {
             return;
         };
         let m: &mut [u8] = message.as_mut();

@@ -25,4 +25,18 @@ namespace fictionet_engine_udp
 def Config.Insts.CoreCloneClone.clone (self : Config) : Result Config := do
   ok self
 
+/-- Trait implementation: [fictionet_engine_udp::{impl core::clone::Clone for fictionet_engine_udp::Config}]
+    Source: 'engines/udp/src/lib.rs' -/
+@[reducible]
+def Config.Insts.CoreCloneClone : core.clone.Clone Config := {
+  clone := Config.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_udp::{impl core::marker::Copy for fictionet_engine_udp::Config}]
+    Source: 'engines/udp/src/lib.rs' -/
+@[reducible]
+def Config.Insts.CoreMarkerCopy : core.marker.Copy Config := {
+  cloneInst := Config.Insts.CoreCloneClone
+}
+
 end fictionet_engine_udp

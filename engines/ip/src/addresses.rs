@@ -9,8 +9,9 @@
 //! "assigned to an interface" in the traditional sense" (RFC 4862 5.4), and
 //! a duplicate "MUST NOT be assigned to an interface" (RFC 4862 5.4.5).
 
+use fictionet_core::net::Address;
 use fictionet_core::pool::Packets;
-use fictionet_interface_packets::{AddressReport, AddressRequest, ToLink};
+use fictionet_interface_packets::{AddressReport, AddressRequest, FromIp, Membership};
 
 use crate::config::{ADDRESSES, LOOPBACK6};
 use crate::engine::{Ip, Memory, multicast6};
@@ -207,7 +208,7 @@ impl Addresses {
 /// The joined groups: all-nodes (ff01::1, ff02::1), the solicited-node
 /// group of each listed address (ff02::1:ffXX:XXXX), and the configured
 /// groups (RFC 4291 2.8).
-pub(crate) fn joined6(addresses: &Addresses, groups: &crate::config::List<u128>, a: u128) -> bool {
+pub(crate) fn joined6(held: &Addresses, groups: &crate::config::List<u128>, a: u128) -> bool {
     if a == 0xff01_0000_0000_0000_0000_0000_0000_0001 {
         return true;
     }
@@ -215,7 +216,7 @@ pub(crate) fn joined6(addresses: &Addresses, groups: &crate::config::List<u128>,
         return true;
     }
     if a >> 24 == 0x00ff_0200_0000_0000_0000_0000_01ff {
-        if addresses.solicited(a) {
+        if held.solicited(a) {
             return true;
         }
     }
@@ -230,15 +231,42 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         while i < n {
             let a = self.config.own6.items[i];
             let anycast = self.config.anycast6.has(a);
-            self.install(a, anycast);
+            self.install(a, anycast, None, None);
+            i += 1;
+        }
+    }
+
+    /// Asks the link to deliver each configured group (RFC 1112 7.3
+    /// `JoinLocalGroup`; RFC 4291 2.8). The link joins Neighbor Discovery's
+    /// own groups itself (RFC 4861 7.2.1).
+    pub(crate) fn join_configured(&mut self) {
+        let n = self.config.groups4.count();
+        let mut i = 0;
+        while i < n {
+            let g = self.config.groups4.items[i];
+            self.hand_down(FromIp::Membership(Membership::Join(Address::V4(g))));
+            i += 1;
+        }
+        let n = self.config.groups6.count();
+        let mut i = 0;
+        while i < n {
+            let g = self.config.groups6.items[i];
+            self.hand_down(FromIp::Membership(Membership::Join(Address::V6(g))));
             i += 1;
         }
     }
 
     /// Gives the host `a`: tentative until the link reports it assigned,
-    /// and installed on the link. An address the list holds already, or one
+    /// and installed on the link with its lifetimes, in seconds, `None` for
+    /// infinity (RFC 4862 5.5.4). An address the list holds already, or one
     /// with no room, changes nothing.
-    pub(crate) fn install(&mut self, a: u128, anycast: bool) {
+    pub(crate) fn install(
+        &mut self,
+        a: u128,
+        anycast: bool,
+        preferred_lifetime: Option<u32>,
+        valid_lifetime: Option<u32>,
+    ) {
         if self.addresses.get(a).is_some() {
             return;
         }
@@ -246,9 +274,11 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
             return;
         }
         if self.addresses.add(a, anycast, Standing::Tentative) {
-            self.hand_down(ToLink::Address(AddressRequest::Install {
+            self.hand_down(FromIp::Address(AddressRequest::Install {
                 address: a,
                 anycast,
+                preferred_lifetime,
+                valid_lifetime,
             }));
         }
     }
@@ -262,7 +292,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
             return;
         }
         self.addresses.remove(a);
-        self.hand_down(ToLink::Address(AddressRequest::Withdraw(a)));
+        self.hand_down(FromIp::Address(AddressRequest::Withdraw(a)));
     }
 
     /// What the link reports about an address IP installed.
@@ -271,11 +301,29 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
             AddressReport::Assigned(a) => self.addresses.assigned(a),
             // RFC 4862 5.4.5: a duplicate is never assigned; RFC 4862 2: an
             // invalid address is not assigned to any interface.
-            AddressReport::Duplicate(a) => self.addresses.remove(a),
+            AddressReport::Duplicate {
+                address,
+                ipv6_disabled,
+            } => {
+                self.addresses.remove(address);
+                // RFC 4862 5.4.5: "IP operation on the interface SHOULD be
+                // disabled" for a duplicate link-local address formed from
+                // the hardware address; the link says when it did.
+                if ipv6_disabled {
+                    self.ipv6_disabled = true;
+                }
+            }
             AddressReport::Invalid(a) => self.addresses.remove(a),
             AddressReport::Deprecated(a) => self.addresses.restand(a, Standing::Deprecated),
             AddressReport::Preferred(a) => self.addresses.restand(a, Standing::Preferred),
         }
+    }
+
+    /// The link's IPv6 link MTU and `CurHopLimit` (RFC 4861 6.3.2, 6.3.4):
+    /// IP takes them as its current values (`IpHostRules.LinkParametersReceived`).
+    pub(crate) fn link_parameters(&mut self, l: fictionet_interface_packets::LinkParameters) {
+        self.config.mtu6 = l.link_mtu;
+        self.hop_limit = l.cur_hop_limit;
     }
 
     /// The host's IPv6 addresses.

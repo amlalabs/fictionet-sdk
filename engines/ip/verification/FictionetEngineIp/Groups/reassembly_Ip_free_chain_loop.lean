@@ -6,9 +6,11 @@ public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.pool_Packet
+public import FictionetInterfaceDatagrams.Groups.Delivery
+public import FictionetInterfaceDatagrams.Groups.Errored
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetInterfaceDatagrams.Groups.Up
-public import FictionetInterfacePackets.Groups.ToLink
+public import FictionetInterfacePackets.Groups.FromIp
 public import FictionetEngineIp.Groups.addresses_Standing
 public import FictionetEngineIp.Groups.table_Ring
 public import FictionetEngineIp.Groups.table_Buckets
@@ -19,7 +21,6 @@ public import FictionetEngineIp.Groups.engine_Key
 public import FictionetEngineIp.Groups.engine_Held
 public import FictionetEngineIp.Groups.engine_Route
 public import FictionetEngineIp.Groups.engine_PathMtu
-public import FictionetEngineIp.Groups.engine_Wire
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.engine_Reassembly_Insts_CoreCloneClone_clone
@@ -170,19 +171,21 @@ def reassembly.Ip.expire_slots_loop0_loop0
   (ipv6 : Bool) (timeout : Std.U64) :
   Result (P × config.Config × Std.U64 × Std.U8 × Std.U8 ×
     (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) × Std.U64
-    × (table.Ring (fictionet_interface_datagrams.Up Clause0_Packet
+    × (table.Ring (fictionet_interface_datagrams.Up
+    (fictionet_interface_datagrams.Delivery Clause0_Packet
     fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
-    fictionet_codec.parse.Span)) Clause1_Up) × (table.Ring
-    (fictionet_interface_packets.ToLink (engine.Wire Clause0_Packet))
-    Clause1_Down) × (table.Table engine.Reassembly Clause1_Reassemblies) ×
-    table.Chain × table.Chain × (table.Buckets Clause1_Buckets) ×
-    (table.Table (engine.Fragment Clause0_Packet) Clause1_Fragments) ×
-    (table.Table engine.Route Clause1_Routes) × table.Chain × (table.Buckets
+    fictionet_codec.parse.Span)) (fictionet_interface_datagrams.Errored
+    Clause0_Packet fictionet_codec.parse.Span)) Clause1_Up) × (table.Ring
+    (fictionet_interface_packets.FromIp Clause0_Packet) Clause1_Down) ×
+    (table.Table engine.Reassembly Clause1_Reassemblies) × table.Chain ×
+    table.Chain × (table.Buckets Clause1_Buckets) × (table.Table
+    (engine.Fragment Clause0_Packet) Clause1_Fragments) × (table.Table
+    engine.Route Clause1_Routes) × table.Chain × (table.Buckets
     Clause1_Buckets) × (table.Table engine.PathMtu Clause1_Paths) ×
     table.Chain × table.Chain × (table.Buckets Clause1_Buckets) ×
     (table.Table fictionet_core.net.header.Address Clause1_Failed) ×
     table.Chain × Clause1_Ids × (table.Ring (engine.Sent Clause0_Packet)
-    Clause1_Sent) × addresses.Addresses × Std.U64)
+    Clause1_Sent) × addresses.Addresses × Bool × Std.U64)
   := do
   if ipv6
   then
@@ -211,7 +214,7 @@ def reassembly.Ip.expire_slots_loop0_loop0
         self.slots4, self.slots6, self.slot_index, self.fragments, self.routes,
         self.route_chain, self.route_index, self.paths, self.path_chain,
         self.still_chain, self.path_index, self.failed, self.failed_chain,
-        self.ids, self.sent, self.addresses, self.key)
+        self.ids, self.sent, self.addresses, self.ipv6_disabled, self.key)
   else
     let o ←
       table.Table.copied
@@ -238,7 +241,7 @@ def reassembly.Ip.expire_slots_loop0_loop0
         self.slots4, self.slots6, self.slot_index, self.fragments, self.routes,
         self.route_chain, self.route_index, self.paths, self.path_chain,
         self.still_chain, self.path_index, self.failed, self.failed_chain,
-        self.ids, self.sent, self.addresses, self.key)
+        self.ids, self.sent, self.addresses, self.ipv6_disabled, self.key)
 partial_fixpoint
 
 /-- [fictionet_engine_ip::reassembly::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::expire_slots]: loop 0:
@@ -271,7 +274,7 @@ def reassembly.Ip.expire_slots_loop0
         let timeout1 ← lift (UScalar.cast .U64 self.config.timeout4)
         ok (self, timeout1)
     let (t, c, i, i1, i2, s, i3, r, r1, t1, c1, c2, b, t2, t3, c3, b1, t4, c4,
-      c5, b2, t5, c6, t6, r2, a, i4) ←
+      c5, b2, t5, c6, t6, r2, a, b3, i4) ←
       reassembly.Ip.expire_slots_loop0_loop0 fictionet_corepoolPacketsInst
         engineMemoryInst self1 now (family = 1#i32) timeout
     let family1 ← family + 1#i32
@@ -304,6 +307,7 @@ def reassembly.Ip.expire_slots_loop0
         ids := t6,
         sent := r2,
         addresses := a,
+        ipv6_disabled := b3,
         key := i4
       } now family1
   else ok self

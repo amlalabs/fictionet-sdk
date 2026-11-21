@@ -5,6 +5,7 @@ public import FictionetCore.Groups.pool_Packet
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetInterfaceDatagrams.Groups.Options4_bytes
+public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.config_Config_impl_local4_loop
@@ -55,7 +56,7 @@ def send.Ip.sendable4
   (r : fictionet_interface_datagrams.IpSend Clause0_Packet
   fictionet_interface_datagrams.Options4) (source : Std.U32)
   (destination : Std.U32) (emtu : Std.U64) :
-  Result Bool
+  Result (core.result.Result Unit fictionet_interface_datagrams.SendRefusal)
   := do
   let payload ←
     fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
@@ -80,7 +81,9 @@ def send.Ip.sendable4
       send.Ip.header_end4 fictionet_corepoolPacketsInst engineMemoryInst self s
         source destination
     match o with
-    | none => ok false
+    | none =>
+      ok (core.result.Result.Err
+        fictionet_interface_datagrams.SendRefusal.Arguments)
     | some «end» =>
       let i2 := Slice.len payload
       let length ← lift (UScalar.cast .U64 i2)
@@ -96,8 +99,12 @@ def send.Ip.sendable4
       let i4 ← lift (UScalar.cast .U64 «end»)
       let b4 ← send.beyond i4 length assured
       if b3 || (self.config.discover4 && b4)
-      then ok false
-      else ok true
-  else ok false
+      then
+        ok (core.result.Result.Err
+          fictionet_interface_datagrams.SendRefusal.TooLarge)
+      else ok (core.result.Result.Ok ())
+  else
+    ok (core.result.Result.Err
+      fictionet_interface_datagrams.SendRefusal.Arguments)
 
 end fictionet_engine_ip

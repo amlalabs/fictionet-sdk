@@ -14,11 +14,12 @@ use fictionet_codec::parse::Span;
 use fictionet_core::net::Address;
 use fictionet_core::pool::Packets;
 use fictionet_core::{Down, Holds, Outgoing, Room, SM, Source, Time, Up, Wake};
-use fictionet_interface_datagrams::{Control, Request as Asked};
-use fictionet_interface_packets::{AddressUnreachable, FromLink, IpInput};
+use fictionet_interface_datagrams::{Control, PortUnreachable, Request as Asked};
+use fictionet_interface_packets::{AddressUnreachable, IpInput, ToIp};
 
-use crate::engine::{Downward, Incoming, Ip, Memory, Request, Upward as Item, Wire};
+use crate::engine::{Downward, Incoming, Ip, Memory, Request, Upward as Item};
 use crate::errors::{Report, build_error, quote_length};
+use crate::wire::byte_at;
 
 impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// Moves the clock to `now` when it is behind: the error tokens refill,
@@ -51,9 +52,9 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
             return false;
         }
         let frames = match r {
-            Asked::Send(s) => self.frames_needed(s.payload.as_ref().len(), s.destination.is_v6()),
+            Asked::Send(s) => self.send_frames(s),
             Asked::Probe { .. } => 1,
-            Asked::Unreachable(_) => 1,
+            Asked::PortUnreachable(_) => 1,
             Asked::Query(_) => 1,
             Asked::Install { .. } => 1,
             Asked::Withdraw(_) => 1,
@@ -63,6 +64,22 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
             Asked::Redirect { .. } => 0,
         };
         self.down.free() >= frames
+    }
+
+    /// The frames a SEND may make; more than the link queue holds when it
+    /// must wait: RFC 6864 4.3, a non-atomic datagram waits while its
+    /// tuple's Identifications are spent for this MDL (`ids.rs`). A
+    /// fragmented IPv6 packet takes one too (RFC 8200 4.5).
+    fn send_frames(&self, s: &crate::engine::Send<P::Packet>) -> usize {
+        let length = s.payload.as_ref().len();
+        let ipv6 = s.destination.is_v6();
+        let fragment6 = ipv6 & (length + 40 > 1280);
+        let atomic = s.dont_fragment | (ipv6 & !fragment6);
+        let protocol = if ipv6 { 44 } else { s.protocol };
+        if !atomic & !self.id_ready(&s.source, &s.destination, protocol) {
+            return usize::MAX;
+        }
+        self.frames_needed(length, ipv6)
     }
 
     /// Whether the queues have room for any request: one item up and the
@@ -106,11 +123,12 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     #[inline(always)]
     pub fn from_link(&mut self, item: Incoming<P::Packet>) {
         match item {
-            FromLink::Input(IpInput::Ipv4 { bytes, link }) => self.packet4(bytes, link),
-            FromLink::Input(IpInput::Ipv6 { bytes, multicast }) => self.packet6(bytes, multicast),
-            FromLink::Input(IpInput::Failure(failure)) => self.link_failure(&failure),
-            FromLink::Address(report) => self.address_report(report),
-            FromLink::Unreachable(u) => self.address_unreachable(u),
+            ToIp::Packet(IpInput::Ipv4 { bytes, link }) => self.packet4(bytes, link),
+            ToIp::Packet(IpInput::Ipv6 { bytes, multicast }) => self.packet6(bytes, multicast),
+            ToIp::Packet(IpInput::Failure(failure)) => self.link_failure(&failure),
+            ToIp::Address(report) => self.address_report(report),
+            ToIp::Unreachable(u) => self.address_unreachable(u),
+            ToIp::Parameters(l) => self.link_parameters(l),
         }
     }
 
@@ -120,14 +138,14 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     pub fn request(&mut self, protocol: u8, r: Request<P::Packet>) {
         match r {
             Asked::Send(s) => self.send(protocol, s),
-            Asked::Probe { send, mtu } => self.probe(protocol, send, mtu),
+            Asked::Probe { send: asked, mtu } => self.probe(protocol, asked, mtu),
             Asked::ProbeSucceeded {
                 source,
                 destination,
                 tos,
                 mtu,
             } => self.probe_succeeded(protocol, source, destination, tos, mtu),
-            Asked::Unreachable(d) => self.unreachable(d),
+            Asked::PortUnreachable(PortUnreachable { datagram }) => self.unreachable(datagram),
             Asked::Query(q) => self.query(protocol, q),
             Asked::SetTtl(v) => self.set_ttl(protocol, v),
             Asked::SetHopLimit(v) => self.set_hop_limit(protocol, v),
@@ -137,7 +155,12 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
                 tos,
                 gateway,
             } => self.redirect(sender, destination, tos, gateway),
-            Asked::Install { address, anycast } => self.install(address, anycast),
+            Asked::Install {
+                address,
+                anycast,
+                preferred_lifetime,
+                valid_lifetime,
+            } => self.install(address, anycast, preferred_lifetime, valid_lifetime),
             Asked::Withdraw(address) => self.withdraw(address),
         }
     }
@@ -150,17 +173,11 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// actually create and send an ICMP error packet to the source, as long
     /// as the upper-layer sender is notified through an appropriate
     /// mechanism" (RFC 4861 2.1).
-    fn address_unreachable(&mut self, u: AddressUnreachable<Wire<P::Packet>>) {
-        let w = u.packet;
-        let ipv6 = w.octet(0) >> 4 == 6;
-        let mut quote = [0u8; 1232];
+    fn address_unreachable(&mut self, u: AddressUnreachable<P::Packet>) {
+        let w = u.packet.as_ref();
+        let ipv6 = byte_at(w, 0) >> 4 == 6;
         let length = quote_length(ipv6, w.len());
-        let mut k = 0;
-        while k < length {
-            quote[k] = w.octet(k);
-            k += 1;
-        }
-        let invoking = &quote[..length];
+        let invoking = &w[..length];
         let (source, destination) = if ipv6 {
             (
                 Address::V6(crate::wire::be128(invoking, 8)),

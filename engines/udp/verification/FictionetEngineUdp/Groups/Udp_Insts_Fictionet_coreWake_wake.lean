@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.endpoints_Ip
-public import FictionetEngineUdp.Groups.Udp
+public import FictionetCore.Groups.Wake
+public import FictionetEngineUdp.Groups.Config
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,16 +21,23 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::layer::{impl fictionet_core::Wake for fictionet_engine_udp::Udp<P, B, N, M>}::wake]:
+/-- [fictionet_engine_udp::layer::{impl fictionet_core::Wake for fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::wake]:
     Source: 'engines/udp/src/layer.rs'
     Visibility: public -/
 def Udp.Insts.Fictionet_coreWake.wake
-  {P : Type _} {B : Type _} {N : Std.Usize} {M : Std.Usize}
-  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (self : Udp P B N M) :
+  {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {X : Type _}
+  {K : Type _} (self : Udp P B L R D X K) :
   Result (Option fictionet_core.Time)
   := do
   ok none
+
+/-- Trait implementation: [fictionet_engine_udp::layer::{impl fictionet_core::Wake for fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}]
+    Source: 'engines/udp/src/layer.rs' -/
+@[reducible]
+def Udp.Insts.Fictionet_coreWake (P : Type _) (B : Type _) (L : Type _) (R :
+  Type _) (D : Type _) (X : Type _) (K : Type _) : fictionet_core.Wake (Udp P B
+  L R D X K) := {
+  wake := Udp.Insts.Fictionet_coreWake.wake
+}
 
 end fictionet_engine_udp

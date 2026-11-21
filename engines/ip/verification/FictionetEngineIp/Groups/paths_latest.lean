@@ -6,9 +6,11 @@ public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.pool_Packet
+public import FictionetInterfaceDatagrams.Groups.Delivery
+public import FictionetInterfaceDatagrams.Groups.Errored
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetInterfaceDatagrams.Groups.Up
-public import FictionetInterfacePackets.Groups.ToLink
+public import FictionetInterfacePackets.Groups.FromIp
 public import FictionetEngineIp.Groups.addresses_Standing
 public import FictionetEngineIp.Groups.table_Ring
 public import FictionetEngineIp.Groups.table_Buckets
@@ -19,7 +21,6 @@ public import FictionetEngineIp.Groups.engine_Key
 public import FictionetEngineIp.Groups.engine_Held
 public import FictionetEngineIp.Groups.engine_Route
 public import FictionetEngineIp.Groups.engine_PathMtu
-public import FictionetEngineIp.Groups.engine_Wire
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.engine_PathMtu_Insts_CoreCloneClone_clone
@@ -143,13 +144,14 @@ def paths.Ip.announce_aging_loop
   (t : P) (c : config.Config) (i : Std.U64) (i1 : Std.U8) (i2 : Std.U8)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (i3 : Std.U64)
-  (r : table.Ring (fictionet_interface_datagrams.Up Clause0_Packet
+  (r : table.Ring (fictionet_interface_datagrams.Up
+  (fictionet_interface_datagrams.Delivery Clause0_Packet
   fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
-  fictionet_codec.parse.Span)) Clause1_Up)
-  (r1 : table.Ring (fictionet_interface_packets.ToLink (engine.Wire
-  Clause0_Packet)) Clause1_Down)
-  (t1 : table.Table engine.Reassembly Clause1_Reassemblies) (c1 : table.Chain)
-  (c2 : table.Chain) (b : table.Buckets Clause1_Buckets)
+  fictionet_codec.parse.Span)) (fictionet_interface_datagrams.Errored
+  Clause0_Packet fictionet_codec.parse.Span)) Clause1_Up)
+  (r1 : table.Ring (fictionet_interface_packets.FromIp Clause0_Packet)
+  Clause1_Down) (t1 : table.Table engine.Reassembly Clause1_Reassemblies)
+  (c1 : table.Chain) (c2 : table.Chain) (b : table.Buckets Clause1_Buckets)
   (t2 : table.Table (engine.Fragment Clause0_Packet) Clause1_Fragments)
   (t3 : table.Table engine.Route Clause1_Routes) (c3 : table.Chain)
   (b1 : table.Buckets Clause1_Buckets)
@@ -158,22 +160,25 @@ def paths.Ip.announce_aging_loop
   (t5 : table.Table fictionet_core.net.header.Address Clause1_Failed)
   (c6 : table.Chain) (t6 : Clause1_Ids)
   (r2 : table.Ring (engine.Sent Clause0_Packet) Clause1_Sent)
-  (a : addresses.Addresses) (i4 : Std.U64) (now : Std.U64) (left : Std.Usize) :
+  (a : addresses.Addresses) (b3 : Bool) (i4 : Std.U64) (now : Std.U64)
+  (left : Std.Usize) :
   Result (P × config.Config × Std.U64 × Std.U8 × Std.U8 ×
     (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) × Std.U64
-    × (table.Ring (fictionet_interface_datagrams.Up Clause0_Packet
+    × (table.Ring (fictionet_interface_datagrams.Up
+    (fictionet_interface_datagrams.Delivery Clause0_Packet
     fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
-    fictionet_codec.parse.Span)) Clause1_Up) × (table.Ring
-    (fictionet_interface_packets.ToLink (engine.Wire Clause0_Packet))
-    Clause1_Down) × (table.Table engine.Reassembly Clause1_Reassemblies) ×
-    table.Chain × table.Chain × (table.Buckets Clause1_Buckets) ×
-    (table.Table (engine.Fragment Clause0_Packet) Clause1_Fragments) ×
-    (table.Table engine.Route Clause1_Routes) × table.Chain × (table.Buckets
+    fictionet_codec.parse.Span)) (fictionet_interface_datagrams.Errored
+    Clause0_Packet fictionet_codec.parse.Span)) Clause1_Up) × (table.Ring
+    (fictionet_interface_packets.FromIp Clause0_Packet) Clause1_Down) ×
+    (table.Table engine.Reassembly Clause1_Reassemblies) × table.Chain ×
+    table.Chain × (table.Buckets Clause1_Buckets) × (table.Table
+    (engine.Fragment Clause0_Packet) Clause1_Fragments) × (table.Table
+    engine.Route Clause1_Routes) × table.Chain × (table.Buckets
     Clause1_Buckets) × (table.Table engine.PathMtu Clause1_Paths) ×
     table.Chain × table.Chain × (table.Buckets Clause1_Buckets) ×
     (table.Table fictionet_core.net.header.Address Clause1_Failed) ×
     table.Chain × Clause1_Ids × (table.Ring (engine.Sent Clause0_Packet)
-    Clause1_Sent) × addresses.Addresses × Std.U64)
+    Clause1_Sent) × addresses.Addresses × Bool × Std.U64)
   := do
   if left > 0#usize
   then
@@ -186,7 +191,7 @@ def paths.Ip.announce_aging_loop
     match o with
     | none =>
       ok (t, c, i, i1, i2, s, i3, r, r1, t1, c1, c2, b, t2, t3, c3, b1, t4, c4,
-        c5, b2, t5, c6, t6, r2, a, i4)
+        c5, b2, t5, c6, t6, r2, a, b3, i4)
     | some e =>
       let (o1, due) ←
         match e.ages_at with
@@ -223,6 +228,7 @@ def paths.Ip.announce_aging_loop
               ids := t6,
               sent := r2,
               addresses := a,
+              ipv6_disabled := b3,
               key := i4
             } (fictionet_interface_datagrams.Up.ProbeDue e.protocol
             {
@@ -254,13 +260,14 @@ def paths.Ip.announce_aging_loop
           self.slots self.slots4 self.slots6 self.slot_index self.fragments
           self.routes self.route_chain self.route_index t8 chain
           self.still_chain self.path_index self.failed self.failed_chain
-          self.ids self.sent self.addresses self.key now left1
+          self.ids self.sent self.addresses self.ipv6_disabled self.key now
+          left1
       else
         ok (t, c, i, i1, i2, s, i3, r, r1, t1, c1, c2, b, t2, t3, c3, b1, t4,
-          c4, c5, b2, t5, c6, t6, r2, a, i4)
+          c4, c5, b2, t5, c6, t6, r2, a, b3, i4)
   else
     ok (t, c, i, i1, i2, s, i3, r, r1, t1, c1, c2, b, t2, t3, c3, b1, t4, c4,
-      c5, b2, t5, c6, t6, r2, a, i4)
+      c5, b2, t5, c6, t6, r2, a, b3, i4)
 partial_fixpoint
 
 /-- [fictionet_engine_ip::paths::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::announce_aging]:
@@ -282,14 +289,14 @@ def paths.Ip.announce_aging
     Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
   := do
   let (t, c, i, i1, i2, s, i3, r, r1, t1, c1, c2, b, t2, t3, c3, b1, t4, c4,
-    c5, b2, t5, c6, t6, r2, a, i4) ←
+    c5, b2, t5, c6, t6, r2, a, b3, i4) ←
     paths.Ip.announce_aging_loop fictionet_corepoolPacketsInst engineMemoryInst
       self.packets self.config self.now self.ttl self.hop_limit self.ids_stream
       self.error_credit self.up self.down self.slots self.slots4 self.slots6
       self.slot_index self.fragments self.routes self.route_chain
       self.route_index self.paths self.path_chain self.still_chain
       self.path_index self.failed self.failed_chain self.ids self.sent
-      self.addresses self.key now self.path_chain.len
+      self.addresses self.ipv6_disabled self.key now self.path_chain.len
   ok
     {
       packets := t,
@@ -318,6 +325,7 @@ def paths.Ip.announce_aging
       ids := t6,
       sent := r2,
       addresses := a,
+      ipv6_disabled := b3,
       key := i4
     }
 

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineUdp.Groups.Config
+public import FictionetEngineUdp.Groups.Config_Insts_CoreCmpPartialEqConfig_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,5 +26,13 @@ namespace fictionet_engine_udp
 def Config.Insts.CoreCmpEq.assert_fields_are_eq
   (self : Config) : Result Unit := do
   ok ()
+
+/-- Trait implementation: [fictionet_engine_udp::{impl core::cmp::Eq for fictionet_engine_udp::Config}]
+    Source: 'engines/udp/src/lib.rs' -/
+@[reducible]
+def Config.Insts.CoreCmpEq : core.cmp.Eq Config := {
+  partialEqInst := Config.Insts.CoreCmpPartialEqConfig
+  assert_fields_are_eq := Config.Insts.CoreCmpEq.assert_fields_are_eq
+}
 
 end fictionet_engine_udp

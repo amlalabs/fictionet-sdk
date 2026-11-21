@@ -3,11 +3,12 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.pool_Packet
+public import FictionetInterfaceDatagrams.Groups.Delivery
+public import FictionetInterfaceDatagrams.Groups.Errored
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetInterfaceDatagrams.Groups.Up
-public import FictionetInterfacePackets.Groups.ToLink
+public import FictionetInterfacePackets.Groups.FromIp
 public import FictionetEngineIp.Groups.table_Ring
-public import FictionetEngineIp.Groups.engine_Wire
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.table_Ring_capacity
@@ -79,13 +80,15 @@ def engine.Ip.peek_up
   (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
   Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
   Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets) :
-  Result (Option (fictionet_interface_datagrams.Up Clause0_Packet
+  Result (Option (fictionet_interface_datagrams.Up
+    (fictionet_interface_datagrams.Delivery Clause0_Packet
     fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
-    fictionet_codec.parse.Span)))
+    fictionet_codec.parse.Span)) (fictionet_interface_datagrams.Errored
+    Clause0_Packet fictionet_codec.parse.Span)))
   := do
   table.Ring.front
-    MemoryInst.coreconvertAsRefSelf_UpSliceOptionUpSelf_PacketSpanPassedSpanInst
-    MemoryInst.coreconvertAsMutSelf_UpSliceOptionUpSelf_PacketSpanPassedSpanInst
+    MemoryInst.coreconvertAsRefSelf_UpSliceOptionUpDeliverySelf_PacketSpanPassedSpanErroredSelf_PacketSpanInst
+    MemoryInst.coreconvertAsMutSelf_UpSliceOptionUpDeliverySelf_PacketSpanPassedSpanErroredSelf_PacketSpanInst
     self.up
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::peek_down]:
@@ -103,11 +106,9 @@ def engine.Ip.peek_down
   (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
   Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
   Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets) :
-  Result (Option (fictionet_interface_packets.ToLink (engine.Wire
-    Clause0_Packet)))
+  Result (Option (fictionet_interface_packets.FromIp Clause0_Packet))
   := do
-  table.Ring.front
-    MemoryInst.coreconvertAsRefSelf_DownSliceOptionToLinkWireInst
-    MemoryInst.coreconvertAsMutSelf_DownSliceOptionToLinkWireInst self.down
+  table.Ring.front MemoryInst.coreconvertAsRefSelf_DownSliceOptionFromIpInst
+    MemoryInst.coreconvertAsMutSelf_DownSliceOptionFromIpInst self.down
 
 end fictionet_engine_ip

@@ -4,11 +4,15 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.pool_Packet
+public import FictionetInterfaceDatagrams.Groups.Delivery
+public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.table_Ring_capacity
+public import FictionetEngineIp.Groups.ids_Ip_id_ready
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -68,12 +72,49 @@ def layer.Ip.frames_needed
     let count ← i1 + 1#usize
     let i2 ←
       table.Ring.capacity
-        engineMemoryInst.coreconvertAsRefSelf_DownSliceOptionToLinkWireInst
-        engineMemoryInst.coreconvertAsMutSelf_DownSliceOptionToLinkWireInst
+        engineMemoryInst.coreconvertAsRefSelf_DownSliceOptionFromIpInst
+        engineMemoryInst.coreconvertAsMutSelf_DownSliceOptionFromIpInst
         self.down
     if count < i2
     then ok count
     else ok i2
+
+/-- [fictionet_engine_ip::layer::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::send_frames]:
+    Source: 'engines/ip/src/layer.rs' -/
+def layer.Ip.send_frames
+  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
+  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
+  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
+  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
+  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
+  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
+  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
+  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
+  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
+  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  (s : fictionet_interface_datagrams.IpSend Clause0_Packet
+  fictionet_interface_datagrams.Options4) :
+  Result Std.Usize
+  := do
+  let s1 ←
+    fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
+      s.payload
+  let length := Slice.len s1
+  let ipv6 ← fictionet_core.endpoints.Address.is_v6 s.destination
+  let i ← length + 40#usize
+  let protocol ← if ipv6
+                   then ok 44#u8
+                   else ok s.protocol
+  let b ←
+    ids.Ip.id_ready fictionet_corepoolPacketsInst engineMemoryInst self
+      s.source s.destination protocol
+  if (¬ (s.dont_fragment || (ipv6 && (¬ (ipv6 && (i > 1280#usize)))))) && (¬
+    b)
+  then ok core.num.Usize.MAX
+  else
+    layer.Ip.frames_needed fictionet_corepoolPacketsInst engineMemoryInst self
+      length ipv6
 
 /-- [fictionet_engine_ip::layer::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::room_for_request]:
     Source: 'engines/ip/src/layer.rs'
@@ -90,15 +131,16 @@ def layer.Ip.room_for_request
   (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
   Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
   Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  (r : fictionet_interface_datagrams.Request Clause0_Packet
+  (r : fictionet_interface_datagrams.Request
+  (fictionet_interface_datagrams.Delivery Clause0_Packet
   fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
-  fictionet_codec.parse.Span)) :
+  fictionet_codec.parse.Span)) Clause0_Packet) :
   Result Bool
   := do
   let i ←
     table.Ring.free
-      engineMemoryInst.coreconvertAsRefSelf_UpSliceOptionUpSelf_PacketSpanPassedSpanInst
-      engineMemoryInst.coreconvertAsMutSelf_UpSliceOptionUpSelf_PacketSpanPassedSpanInst
+      engineMemoryInst.coreconvertAsRefSelf_UpSliceOptionUpDeliverySelf_PacketSpanPassedSpanErroredSelf_PacketSpanInst
+      engineMemoryInst.coreconvertAsMutSelf_UpSliceOptionUpDeliverySelf_PacketSpanPassedSpanErroredSelf_PacketSpanInst
       self.up
   if i < 1#usize
   then ok false
@@ -106,28 +148,22 @@ def layer.Ip.room_for_request
     let frames ←
       match r with
       | fictionet_interface_datagrams.Request.Send s =>
-        do
-        let s1 ←
-          fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
-            s.payload
-        let i1 := Slice.len s1
-        let b ← fictionet_core.endpoints.Address.is_v6 s.destination
-        layer.Ip.frames_needed fictionet_corepoolPacketsInst engineMemoryInst
-          self i1 b
+        layer.Ip.send_frames fictionet_corepoolPacketsInst engineMemoryInst
+          self s
       | fictionet_interface_datagrams.Request.Probe _ _ => ok 1#usize
       | fictionet_interface_datagrams.Request.ProbeSucceeded _ _ _ _ =>
         ok 0#usize
-      | fictionet_interface_datagrams.Request.Unreachable _ => ok 1#usize
+      | fictionet_interface_datagrams.Request.PortUnreachable _ => ok 1#usize
       | fictionet_interface_datagrams.Request.Query _ => ok 1#usize
       | fictionet_interface_datagrams.Request.SetTtl _ => ok 0#usize
       | fictionet_interface_datagrams.Request.SetHopLimit _ => ok 0#usize
       | fictionet_interface_datagrams.Request.Redirect _ _ _ _ => ok 0#usize
-      | fictionet_interface_datagrams.Request.Install _ _ => ok 1#usize
+      | fictionet_interface_datagrams.Request.Install _ _ _ _ => ok 1#usize
       | fictionet_interface_datagrams.Request.Withdraw _ => ok 1#usize
     let i1 ←
       table.Ring.free
-        engineMemoryInst.coreconvertAsRefSelf_DownSliceOptionToLinkWireInst
-        engineMemoryInst.coreconvertAsMutSelf_DownSliceOptionToLinkWireInst
+        engineMemoryInst.coreconvertAsRefSelf_DownSliceOptionFromIpInst
+        engineMemoryInst.coreconvertAsMutSelf_DownSliceOptionFromIpInst
         self.down
     ok (i1 >= frames)
 
@@ -159,13 +195,13 @@ def layer.Ip.room_above
                else ok six
   let i ←
     table.Ring.free
-      engineMemoryInst.coreconvertAsRefSelf_UpSliceOptionUpSelf_PacketSpanPassedSpanInst
-      engineMemoryInst.coreconvertAsMutSelf_UpSliceOptionUpSelf_PacketSpanPassedSpanInst
+      engineMemoryInst.coreconvertAsRefSelf_UpSliceOptionUpDeliverySelf_PacketSpanPassedSpanErroredSelf_PacketSpanInst
+      engineMemoryInst.coreconvertAsMutSelf_UpSliceOptionUpDeliverySelf_PacketSpanPassedSpanErroredSelf_PacketSpanInst
       self.up
   let i1 ←
     table.Ring.free
-      engineMemoryInst.coreconvertAsRefSelf_DownSliceOptionToLinkWireInst
-      engineMemoryInst.coreconvertAsMutSelf_DownSliceOptionToLinkWireInst
+      engineMemoryInst.coreconvertAsRefSelf_DownSliceOptionFromIpInst
+      engineMemoryInst.coreconvertAsMutSelf_DownSliceOptionFromIpInst 
       self.down
   ok ((i >= 1#usize) && (i1 >= most))
 

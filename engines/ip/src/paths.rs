@@ -12,7 +12,7 @@
 use fictionet_core::net::Address;
 use fictionet_core::pool::Packets;
 use fictionet_interface_datagrams::{PathNotice, Reply, Up};
-use fictionet_interface_packets::{Confirm, DeliveryProblem, LinkFailure, ToLink};
+use fictionet_interface_packets::{Confirm, DeliveryProblem, FromIp, LinkFailure};
 
 use crate::engine::{
     Ip, Memory, PathMtu, Route, address_words, max_message6, passed, path_on, path_words, route_on,
@@ -430,11 +430,11 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
                 self.unfail(&g);
             }
             if let Address::V6(n) = hop {
-                self.hand_down(ToLink::Confirm(Confirm { neighbor: n }));
+                self.hand_down(FromIp::Confirm(Confirm { neighbor: n }));
             }
             return;
         }
-        self.hand_down(ToLink::Problem(DeliveryProblem { neighbor: hop }));
+        self.hand_down(FromIp::Problem(DeliveryProblem { neighbor: hop }));
         if let Some(g) = routed {
             self.gateway_failed(g);
         }
@@ -1091,10 +1091,10 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
             (Address::V4(l), Address::V4(r)) => {
                 let limit = self.config.limit4();
                 let emtu = self.emtu_s4(*l, *r, tos);
-                let send = if emtu < 65535 { emtu } else { 65535 };
-                let receive = if limit > 20 { limit - 20 } else { 0 };
-                let send = if send > 20 { send - 20 } else { 0 };
-                (receive, send)
+                let capped = if emtu < 65535 { emtu } else { 65535 };
+                let mms_r = if limit > 20 { limit - 20 } else { 0 };
+                let mms_s = if capped > 20 { capped - 20 } else { 0 };
+                (mms_r, mms_s)
             }
             (Address::V6(l), Address::V6(r)) => (
                 max_message6(self.config.emtu6 as u64),

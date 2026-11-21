@@ -6,6 +6,7 @@ public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.stack_Down
 public import FictionetCore.Groups.stack_demux_Outgoing
+public import FictionetInterfaceDatagrams.Groups.Delivery
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetEngineIp.Groups.config_Local4
@@ -40,18 +41,19 @@ def layer.Ip.fits_front
   engine.Memory M Clause0_Packet Clause1_Up Clause1_Down Clause1_Reassemblies
   Clause1_Fragments Clause1_Routes Clause1_Paths Clause1_Failed Clause1_Ids
   Clause1_Sent Clause1_Buckets)
-  (fictionet_coreSourceIDownOutgoingRequestClause0_PacketSpanPassedSpanInst :
-  fictionet_core.Source I (fictionet_core.stack.Down
+  (fictionet_coreSourceIDownOutgoingRequestDeliveryClause0_PacketSpanPassedSpanClause0_PacketInst
+  : fictionet_core.Source I (fictionet_core.stack.Down
   (fictionet_core.stack.demux.Outgoing (fictionet_interface_datagrams.Request
-  Clause0_Packet fictionet_codec.parse.Span
-  (fictionet_interface_datagrams.Passed fictionet_codec.parse.Span)))))
+  (fictionet_interface_datagrams.Delivery Clause0_Packet
+  fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
+  fictionet_codec.parse.Span)) Clause0_Packet))))
   (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
   Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
   Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets) (inputs : I) :
   Result Bool
   := do
   let o ←
-    fictionet_coreSourceIDownOutgoingRequestClause0_PacketSpanPassedSpanInst.front
+    fictionet_coreSourceIDownOutgoingRequestDeliveryClause0_PacketSpanPassedSpanClause0_PacketInst.front
       inputs
   match o with
   | none =>

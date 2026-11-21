@@ -41,13 +41,13 @@ def layer.Ip.room_below
   := do
   let i ←
     table.Ring.free
-      engineMemoryInst.coreconvertAsRefSelf_UpSliceOptionUpSelf_PacketSpanPassedSpanInst
-      engineMemoryInst.coreconvertAsMutSelf_UpSliceOptionUpSelf_PacketSpanPassedSpanInst
+      engineMemoryInst.coreconvertAsRefSelf_UpSliceOptionUpDeliverySelf_PacketSpanPassedSpanErroredSelf_PacketSpanInst
+      engineMemoryInst.coreconvertAsMutSelf_UpSliceOptionUpDeliverySelf_PacketSpanPassedSpanErroredSelf_PacketSpanInst
       self.up
   let i1 ←
     table.Ring.free
-      engineMemoryInst.coreconvertAsRefSelf_DownSliceOptionToLinkWireInst
-      engineMemoryInst.coreconvertAsMutSelf_DownSliceOptionToLinkWireInst
+      engineMemoryInst.coreconvertAsRefSelf_DownSliceOptionFromIpInst
+      engineMemoryInst.coreconvertAsMutSelf_DownSliceOptionFromIpInst 
       self.down
   ok ((i >= 2#usize) && (i1 >= 1#usize))
 

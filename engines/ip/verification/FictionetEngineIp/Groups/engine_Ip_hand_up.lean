@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.pool_Packet
+public import FictionetInterfaceDatagrams.Groups.Delivery
+public import FictionetInterfaceDatagrams.Groups.Errored
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetEngineIp.Groups.config_Local4
@@ -39,17 +41,19 @@ def engine.Ip.hand_up
   (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
   Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
   Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  (item : fictionet_interface_datagrams.Up Clause0_Packet
+  (item : fictionet_interface_datagrams.Up
+  (fictionet_interface_datagrams.Delivery Clause0_Packet
   fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
-  fictionet_codec.parse.Span)) :
+  fictionet_codec.parse.Span)) (fictionet_interface_datagrams.Errored
+  Clause0_Packet fictionet_codec.parse.Span)) :
   Result (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
     Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
     Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
   := do
   let (_, r) ←
     table.Ring.push
-      MemoryInst.coreconvertAsRefSelf_UpSliceOptionUpSelf_PacketSpanPassedSpanInst
-      MemoryInst.coreconvertAsMutSelf_UpSliceOptionUpSelf_PacketSpanPassedSpanInst
+      MemoryInst.coreconvertAsRefSelf_UpSliceOptionUpDeliverySelf_PacketSpanPassedSpanErroredSelf_PacketSpanInst
+      MemoryInst.coreconvertAsMutSelf_UpSliceOptionUpDeliverySelf_PacketSpanPassedSpanErroredSelf_PacketSpanInst
       self.up item
   ok { self with up := r }
 

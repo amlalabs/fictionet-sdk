@@ -51,8 +51,8 @@ def engine.Ip.holds_up
   := do
   let b ←
     table.Ring.is_empty
-      MemoryInst.coreconvertAsRefSelf_UpSliceOptionUpSelf_PacketSpanPassedSpanInst
-      MemoryInst.coreconvertAsMutSelf_UpSliceOptionUpSelf_PacketSpanPassedSpanInst
+      MemoryInst.coreconvertAsRefSelf_UpSliceOptionUpDeliverySelf_PacketSpanPassedSpanErroredSelf_PacketSpanInst
+      MemoryInst.coreconvertAsMutSelf_UpSliceOptionUpDeliverySelf_PacketSpanPassedSpanErroredSelf_PacketSpanInst
       self.up
   ok (¬ b)
 
@@ -75,8 +75,8 @@ def engine.Ip.holds_down
   := do
   let b ←
     table.Ring.is_empty
-      MemoryInst.coreconvertAsRefSelf_DownSliceOptionToLinkWireInst
-      MemoryInst.coreconvertAsMutSelf_DownSliceOptionToLinkWireInst self.down
+      MemoryInst.coreconvertAsRefSelf_DownSliceOptionFromIpInst
+      MemoryInst.coreconvertAsMutSelf_DownSliceOptionFromIpInst self.down
   ok (¬ b)
 
 end fictionet_engine_ip

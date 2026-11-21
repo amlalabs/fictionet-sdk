@@ -32,8 +32,8 @@ def Icmp.sourced
   let (o, o1) := core.option.Option.take self.pending
   match o with
   | none => ok { self with pending := o1 }
-  | some h =>
-    match h.control.source with
+  | some d =>
+    match d.received.datagram.source with
     | fictionet_core.net.header.Address.V4 _ => ok { self with pending := o1 }
     | fictionet_core.net.header.Address.V6 sender =>
       match «local» with
@@ -44,6 +44,6 @@ def Icmp.sourced
           ok { self with pending := o1 }
         | fictionet_core.net.header.Address.V6 source =>
           Icmp.answer6 fictionet_corepoolPacketInst { self with pending := o1 }
-            h.packet h.control sender source
+            d sender source
 
 end fictionet_engine_icmp

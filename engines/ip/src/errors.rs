@@ -187,11 +187,12 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         let Some(hop) = self.next_hop(&source, &destination, 0) else {
             return;
         };
-        let sent = if whole {
-            self.transmit(&head, message, hop).is_ok()
+        let outcome = if whole {
+            self.transmit(&head, message, hop)
         } else {
-            self.fragments4(&head, message, hop).is_ok()
+            self.fragments4(&head, message, hop)
         };
+        let sent = matches!(outcome, Ok(()));
         if sent & ipv6 {
             self.error_credit -= 1000;
         }

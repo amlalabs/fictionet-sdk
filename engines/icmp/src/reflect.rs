@@ -41,7 +41,7 @@ pub const fn stamp(now: u64) -> u32 {
     0x8000_0000 | (now % 0x8000_0000) as u32
 }
 
-/// Where the option after the one at `at` starts in the area `h[20..end]`:
+/// Where the option after the one at `at` starts in the options `h[..end]`:
 /// End of Option List ends the area, No Operation is one octet, any other
 /// option its length (at least two).
 fn option_end(h: &[u8], end: usize, at: usize) -> usize {
@@ -59,11 +59,11 @@ fn option_end(h: &[u8], end: usize, at: usize) -> usize {
     at + len
 }
 
-/// The first option of kind `kind` in the header `h`, as its offset and
+/// The first option of kind `kind` in the options `h`, as its offset and
 /// length.
 fn find(h: &[u8], kind: u8) -> Option<(usize, usize)> {
     let end = h.len();
-    let mut at = 20;
+    let mut at = 0;
     while at < end {
         if byte_at(h, at) == kind {
             return Some((at, byte_at(h, at + 1) as usize));
@@ -120,7 +120,7 @@ impl Reflected {
     }
 }
 
-/// The first source route, Loose or Strict, of the header `h`.
+/// The first source route, Loose or Strict, of the options `h`.
 fn first_route(h: &[u8]) -> Option<(usize, usize)> {
     let loose = find(h, 131);
     let strict = find(h, 137);
@@ -210,8 +210,10 @@ fn stamped_timestamp(h: &[u8], at: usize, len: usize, now: u64, me: u32, out: &m
     }
 }
 
-/// The options of an Echo Reply to the request whose header is `h`, from
-/// `sender`, answered by `me` at `now`, and the reply's destination: the
+/// The options of an Echo Reply to the request whose options IP passed up
+/// are `h` (every option but No Operation and End of Option List, RFC 1122
+/// 3.2.1.8), from `sender`, answered by `me` at `now`, and the reply's
+/// destination: the
 /// return route of the first source route, the first Record Route with `me`
 /// recorded, and the first Timestamp stamped by this host.
 pub fn echo_options4(h: &[u8], sender: u32, me: u32, now: u64) -> (Options4, u32) {

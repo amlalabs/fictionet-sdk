@@ -6,9 +6,11 @@ public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.pool_Packet
+public import FictionetInterfaceDatagrams.Groups.Delivery
+public import FictionetInterfaceDatagrams.Groups.Errored
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetInterfaceDatagrams.Groups.Up
-public import FictionetInterfacePackets.Groups.ToLink
+public import FictionetInterfacePackets.Groups.FromIp
 public import FictionetEngineIp.Groups.addresses_Standing
 public import FictionetEngineIp.Groups.table_Ring
 public import FictionetEngineIp.Groups.table_Buckets
@@ -19,7 +21,6 @@ public import FictionetEngineIp.Groups.engine_Key
 public import FictionetEngineIp.Groups.engine_Held
 public import FictionetEngineIp.Groups.engine_Route
 public import FictionetEngineIp.Groups.engine_PathMtu
-public import FictionetEngineIp.Groups.engine_Wire
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.config_Config_gateway_count
@@ -57,13 +58,14 @@ def paths.Ip.others_failed_loop
   (t : P) (c : config.Config) (i : Std.U64) (i1 : Std.U8) (i2 : Std.U8)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (i3 : Std.U64)
-  (r : table.Ring (fictionet_interface_datagrams.Up Clause0_Packet
+  (r : table.Ring (fictionet_interface_datagrams.Up
+  (fictionet_interface_datagrams.Delivery Clause0_Packet
   fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
-  fictionet_codec.parse.Span)) Clause1_Up)
-  (r1 : table.Ring (fictionet_interface_packets.ToLink (engine.Wire
-  Clause0_Packet)) Clause1_Down)
-  (t1 : table.Table engine.Reassembly Clause1_Reassemblies) (c1 : table.Chain)
-  (c2 : table.Chain) (b : table.Buckets Clause1_Buckets)
+  fictionet_codec.parse.Span)) (fictionet_interface_datagrams.Errored
+  Clause0_Packet fictionet_codec.parse.Span)) Clause1_Up)
+  (r1 : table.Ring (fictionet_interface_packets.FromIp Clause0_Packet)
+  Clause1_Down) (t1 : table.Table engine.Reassembly Clause1_Reassemblies)
+  (c1 : table.Chain) (c2 : table.Chain) (b : table.Buckets Clause1_Buckets)
   (t2 : table.Table (engine.Fragment Clause0_Packet) Clause1_Fragments)
   (t3 : table.Table engine.Route Clause1_Routes) (c3 : table.Chain)
   (b1 : table.Buckets Clause1_Buckets)
@@ -72,15 +74,15 @@ def paths.Ip.others_failed_loop
   (t5 : table.Table fictionet_core.net.header.Address Clause1_Failed)
   (c6 : table.Chain) (t6 : Clause1_Ids)
   (r2 : table.Ring (engine.Sent Clause0_Packet) Clause1_Sent)
-  (a : addresses.Addresses) (i4 : Std.U64) (ipv6 : Bool)
+  (a : addresses.Addresses) (b3 : Bool) (i4 : Std.U64) (ipv6 : Bool)
   (g : fictionet_core.net.header.Address) (n : Std.Usize) (i5 : Std.Usize) :
   Result Bool
   := do
   if i5 < n
   then
     let c7 ← config.Config.gateway c ipv6 i5
-    let b3 ← fictionet_core.endpoints.Address.same c7 g
-    let b4 ←
+    let b4 ← fictionet_core.endpoints.Address.same c7 g
+    let b5 ←
       paths.Ip.failed_gateway fictionet_corepoolPacketsInst engineMemoryInst
         {
           packets := t,
@@ -109,15 +111,16 @@ def paths.Ip.others_failed_loop
           ids := t6,
           sent := r2,
           addresses := a,
+          ipv6_disabled := b3,
           key := i4
         } c7
-    if (¬ b3) && (¬ b4)
+    if (¬ b4) && (¬ b5)
     then ok false
     else
       let i6 ← i5 + 1#usize
       paths.Ip.others_failed_loop fictionet_corepoolPacketsInst
         engineMemoryInst t c i i1 i2 s i3 r r1 t1 c1 c2 b t2 t3 c3 b1 t4 c4 c5
-        b2 t5 c6 t6 r2 a i4 ipv6 g n i6
+        b2 t5 c6 t6 r2 a b3 i4 ipv6 g n i6
   else ok true
 partial_fixpoint
 
@@ -145,6 +148,6 @@ def paths.Ip.others_failed
     self.slot_index self.fragments self.routes self.route_chain
     self.route_index self.paths self.path_chain self.still_chain
     self.path_index self.failed self.failed_chain self.ids self.sent
-    self.addresses self.key ipv6 g n 0#usize
+    self.addresses self.ipv6_disabled self.key ipv6 g n 0#usize
 
 end fictionet_engine_ip

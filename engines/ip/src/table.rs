@@ -372,13 +372,13 @@ impl<S: AsRef<[usize]> + AsMut<[usize]>> Buckets<S> {
     /// Puts row `row` of `table` first in the bucket of `hash`.
     pub(crate) fn add<T, R: AsRef<[Row<T>]> + AsMut<[Row<T>]>>(
         &mut self,
-        table: &mut Table<T, R>,
+        owner: &mut Table<T, R>,
         hash: u64,
         row: usize,
     ) {
         let heads: &mut [usize] = self.heads.as_mut();
         if let Some(head) = heads.get_mut(hash as usize & self.mask) {
-            table.set_bucket(row, *head);
+            owner.set_bucket(row, *head);
             *head = row;
         }
     }
@@ -386,7 +386,7 @@ impl<S: AsRef<[usize]> + AsMut<[usize]>> Buckets<S> {
     /// Takes row `row` of `table` out of the bucket of `hash`.
     pub(crate) fn drop_row<T, R: AsRef<[Row<T>]> + AsMut<[Row<T>]>>(
         &mut self,
-        table: &mut Table<T, R>,
+        owner: &mut Table<T, R>,
         hash: u64,
         row: usize,
     ) {
@@ -394,18 +394,18 @@ impl<S: AsRef<[usize]> + AsMut<[usize]>> Buckets<S> {
         let Some(head) = heads.get_mut(hash as usize & self.mask) else {
             return;
         };
-        let after = table.bucket_next(row);
+        let after = owner.bucket_next(row);
         if *head == row {
             *head = after;
-            table.set_bucket(row, END);
+            owner.set_bucket(row, END);
             return;
         }
         let mut at = *head;
         while at != END {
-            let next = table.bucket_next(at);
+            let next = owner.bucket_next(at);
             if next == row {
-                table.set_bucket(at, after);
-                table.set_bucket(row, END);
+                owner.set_bucket(at, after);
+                owner.set_bucket(row, END);
                 return;
             }
             at = next;

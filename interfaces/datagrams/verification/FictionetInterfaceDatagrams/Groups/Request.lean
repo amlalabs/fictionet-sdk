@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.net_header_Address
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.Query
+public import FictionetInterfaceDatagrams.Groups.PortUnreachable
 public import FictionetInterfaceDatagrams.Groups.Options4
-public import FictionetInterfaceDatagrams.Groups.Delivery
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,26 +27,31 @@ namespace fictionet_interface_datagrams
     Source: 'interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
-inductive Request (P : Type _) (B : Type _) (O : Type _) where
-| Send : IpSend P Options4 → Request P B O
-| Probe : IpSend P Options4 → Std.U32 → Request P B O
+inductive Request (D : Type _) (B : Type _) where
+| Send : IpSend B Options4 → Request D B
+| Probe : IpSend B Options4 → Std.U32 → Request D B
 | ProbeSucceeded :
   fictionet_core.net.header.Address →
   fictionet_core.net.header.Address →
   Std.U8 →
   Std.U32 →
-  Request P B O
-| Unreachable : Delivery P B O → Request P B O
-| Query : Query fictionet_core.net.header.Address → Request P B O
-| SetTtl : Std.U32 → Request P B O
-| SetHopLimit : Std.U32 → Request P B O
+  Request D B
+| PortUnreachable : PortUnreachable D → Request D B
+| Query : Query fictionet_core.net.header.Address → Request D B
+| SetTtl : Std.U32 → Request D B
+| SetHopLimit : Std.U32 → Request D B
 | Redirect :
   fictionet_core.net.header.Address →
   fictionet_core.net.header.Address →
   Option Std.U8 →
   fictionet_core.net.header.Address →
-  Request P B O
-| Install : Std.U128 → Bool → Request P B O
-| Withdraw : Std.U128 → Request P B O
+  Request D B
+| Install :
+  Std.U128 →
+  Bool →
+  Option Std.U32 →
+  Option Std.U32 →
+  Request D B
+| Withdraw : Std.U128 → Request D B
 
 end fictionet_interface_datagrams

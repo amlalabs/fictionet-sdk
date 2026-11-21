@@ -24,6 +24,12 @@
 //! - `reassemble4`: a datagram of 2800 data octets arrives in two
 //!   fragments and is handed up whole.
 //!
+//! Each send and echo call moves both stacks' clocks on by 2 ms: a
+//! datagram sent without Don't Fragment takes an Identification, and RFC
+//! 6864 4.3 lets a source give no more than 65536 to one tuple within an MDL,
+//! which Fictionet keeps by waiting (`ids.rs`). At 2 ms a call the rows stay
+//! below that rate.
+//!
 //! The instruction table after divan's is the number to compare.
 
 use std::hint::black_box;
@@ -38,8 +44,8 @@ use fictionet_engine_icmp::{Ask, Config as IcmpConfig, Icmp};
 use fictionet_engine_ip::{
     Config, Downward, Ids, Ip, List, Local4, Memory, Prefix6, Request, Row, Set256, Tables, Upward,
 };
-use fictionet_interface_datagrams::{LinkCast, Up as Item};
-use fictionet_interface_packets::{AddressReport, AddressRequest, FromLink, IpInput, ToLink};
+use fictionet_interface_datagrams::{LinkCast, Up as Item, Upward as Up_};
+use fictionet_interface_packets::{AddressReport, AddressRequest, FromIp, IpInput, ToIp};
 use fictionet_packets::{Handle, Pool, Slot};
 use smoltcp::iface::{Config as InterfaceConfig, Interface, SocketHandle, SocketSet};
 use smoltcp::phy::{ChecksumCapabilities, Device, DeviceCapabilities, Medium, RxToken, TxToken};
@@ -81,7 +87,7 @@ fn parts_of(counter: &fictionet_bench_support::Counter, ipv6: bool, calls: u64) 
     let mut ip = engine(packets);
     let mut part = Icmp::new(IcmpConfig::NONE, 0);
     let mut out = vec![0u8; 4096];
-    let mut stages = [0u64; 6];
+    let mut stages = [0u64; 7];
     for _ in 0..calls {
         let p = std::cell::Cell::new(Some(packet(packets, request)));
         let mut count = |k: usize, f: &mut dyn FnMut()| {
@@ -91,9 +97,13 @@ fn parts_of(counter: &fictionet_bench_support::Counter, ipv6: bool, calls: u64) 
             counter.disable();
             stages[k] += counter.read().instructions;
         };
+        count(6, &mut || {
+            let now = ip.now() + 2;
+            ip.advance(now);
+        });
         count(0, &mut || {
             let bytes = packet_take(&p);
-            ip.from_link(FromLink::Input(if ipv6 {
+            ip.from_link(ToIp::Packet(if ipv6 {
                 IpInput::Ipv6 {
                     bytes,
                     multicast: false,
@@ -135,6 +145,7 @@ fn parts_of(counter: &fictionet_bench_support::Counter, ipv6: bool, calls: u64) 
         "icmp next",
         "request",
         "transmit+result",
+        "advance",
     ];
     let family = if ipv6 { "echo6" } else { "echo4" };
     for (name, total) in names.iter().zip(stages) {
@@ -266,8 +277,8 @@ fn engine(packets: Packets) -> Engine {
     };
     let mut ip = Engine::new(config, 0, packets, tables).expect("a valid configuration");
     while let Some(item) = ip.take_down() {
-        if let ToLink::Address(AddressRequest::Install { address, .. }) = item {
-            ip.from_link(FromLink::Address(AddressReport::Assigned(address)));
+        if let FromIp::Address(AddressRequest::Install { address, .. }) = item {
+            ip.from_link(ToIp::Address(AddressReport::Assigned(address)));
         }
     }
     ip
@@ -280,18 +291,16 @@ fn packet(packets: Packets, octets: &[u8]) -> Packet<'static> {
     p
 }
 
-/// The frame IP gave the link, assembled into `out` as a device writes
-/// it; its length.
+/// The datagram IP gave the link, copied into `out` as a device writes it;
+/// its length.
 #[inline(never)]
 fn transmit(ip: &mut Engine, out: &mut [u8]) -> usize {
     let mut len = 0;
     while let Some(item) = ip.take_down() {
-        if let ToLink::Frame(f) = item {
-            let head = f.bytes.head();
-            let body = f.bytes.body.as_ref();
-            out[..head.len()].copy_from_slice(head);
-            out[head.len()..head.len() + body.len()].copy_from_slice(body);
-            len = head.len() + body.len();
+        if let FromIp::Send(f) = item {
+            let bytes = f.bytes.as_ref();
+            out[..bytes.len()].copy_from_slice(bytes);
+            len = bytes.len();
         }
     }
     len
@@ -310,9 +319,9 @@ fn ours_receive(ip: &mut Engine, arriving: Packet<'static>, ipv6: bool) -> (usiz
             link: LinkCast::Unicast,
         }
     };
-    ip.from_link(FromLink::Input(input));
+    ip.from_link(ToIp::Packet(input));
     match ip.take_up() {
-        Some(Item::Datagram(d)) => {
+        Some(Item::Upward(Up_::Transport { d, .. })) => {
             let bytes = d.received.datagram.bytes;
             let payload = &d.packet.as_ref()[bytes.start..bytes.end];
             (payload.len(), payload[0])
@@ -360,9 +369,13 @@ fn ours_echo(
             link: LinkCast::Unicast,
         }
     };
-    ip.from_link(FromLink::Input(input));
+    let now = ip.now() + 2;
+    ip.advance(now);
+    ip.from_link(ToIp::Packet(input));
     icmp_turn(ip, part, if ipv6 { 58 } else { 1 });
-    transmit(ip, out)
+    let len = transmit(ip, out);
+    assert!(len > 0, "the reply went");
+    len
 }
 
 #[inline(never)]
@@ -394,23 +407,29 @@ fn ours_send(
         sequence: 2,
         packet: p,
     })));
-    let _ = SM::<Down<Ask<Packet<'static>>>>::step(part, Time(0), &mut ask);
+    let now = ip.now() + 2;
+    ip.advance(now);
+    let _ = SM::<Down<Ask<Packet<'static>>>>::step(part, Time(now), &mut ask);
     icmp_turn(ip, part, if ipv6 { 58 } else { 1 });
-    transmit(ip, out)
+    let len = transmit(ip, out);
+    assert!(len > 0, "the request went");
+    len
 }
 
 #[inline(never)]
 fn ours_reassemble(ip: &mut Engine, first: Packet<'static>, second: Packet<'static>) -> usize {
-    ip.from_link(FromLink::Input(IpInput::Ipv4 {
+    ip.from_link(ToIp::Packet(IpInput::Ipv4 {
         bytes: first,
         link: LinkCast::Unicast,
     }));
-    ip.from_link(FromLink::Input(IpInput::Ipv4 {
+    ip.from_link(ToIp::Packet(IpInput::Ipv4 {
         bytes: second,
         link: LinkCast::Unicast,
     }));
     match ip.take_up() {
-        Some(Item::Datagram(d)) => d.received.datagram.bytes.end - d.received.datagram.bytes.start,
+        Some(Item::Upward(Up_::Transport { d, .. })) => {
+            d.received.datagram.bytes.end - d.received.datagram.bytes.start
+        }
         _ => panic!("delivered"),
     }
 }
@@ -462,6 +481,8 @@ impl Device for Wire {
 }
 
 struct Smol {
+    /// The clock, in milliseconds.
+    now: i64,
     iface: Interface,
     sockets: SocketSet<'static>,
     raw4: SocketHandle,
@@ -503,6 +524,7 @@ fn smol() -> Smol {
     let raw6 = sockets.add(raw(IpVersion::Ipv6));
     let icmp = sockets.add(socket);
     Smol {
+        now: 0,
         iface,
         sockets,
         raw4,
@@ -526,9 +548,10 @@ fn smol_receive(s: &mut Smol, packet: &'static [u8], ipv6: bool) -> (usize, u8) 
 
 #[inline(never)]
 fn smol_echo(s: &mut Smol, packet: &'static [u8]) -> usize {
+    s.now += 2;
     s.wire.arriving = Some(packet);
     s.iface
-        .poll(Instant::from_millis(0), &mut s.wire, &mut s.sockets);
+        .poll(Instant::from_millis(s.now), &mut s.wire, &mut s.sockets);
     s.wire.sent.len()
 }
 
@@ -539,10 +562,11 @@ fn smol_send(s: &mut Smol, message: &[u8], ipv6: bool) -> usize {
     } else {
         IpAddress::Ipv4(PEER4.into())
     };
+    s.now += 2;
     let socket = s.sockets.get_mut::<icmp::Socket<'_>>(s.icmp);
     socket.send_slice(message, to).expect("room to send");
     s.iface
-        .poll(Instant::from_millis(0), &mut s.wire, &mut s.sockets);
+        .poll(Instant::from_millis(s.now), &mut s.wire, &mut s.sockets);
     s.wire.sent.len()
 }
 
