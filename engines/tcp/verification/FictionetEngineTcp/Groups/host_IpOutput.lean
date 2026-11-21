@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Advice
 public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.host_Socket
+public import FictionetEngineTcp.Groups.host_rows_Socket
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,6 +20,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::host::IpOutput]
     Source: 'engines/tcp/src/host/mod.rs'
@@ -27,8 +30,8 @@ namespace fictionet_engine_tcp
 @[discriminant isize]
 inductive host.IpOutput (B : Type _) where
 | Send :
-  host.SocketPair →
-  types.IpOutput B →
+  host.rows.SocketPair →
+  types.ToIp B →
   Std.U8 →
   Std.U32 →
   host.IpOutput B

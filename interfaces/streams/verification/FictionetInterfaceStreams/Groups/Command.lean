@@ -31,5 +31,6 @@ inductive Command (S : Type _) (E : Type _) (F : Type _) (B : Type _) where
   S →
   fictionet_core.byte_stream.service.Command B →
   Command S E F B
+| Status : S → Command S E F B
 
 end fictionet_interface_streams

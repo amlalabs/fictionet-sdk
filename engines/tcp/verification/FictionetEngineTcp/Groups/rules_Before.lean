@@ -7,8 +7,7 @@ public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.send_SentRing_front
-public import FictionetEngineTcp.Groups.rules_TcpConnection_r2_for
+public import FictionetEngineTcp.Groups.rules_TcpConnection_r2_threshold
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,6 +23,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::Before]

@@ -2,15 +2,15 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
 public import FictionetEngineTcp.Groups.send_SendBuffer_detach
 public import FictionetEngineTcp.Groups.rules_TcpConnection_own_sent_loop0
-public import FictionetEngineTcp.Groups.receive_Window_detach
+public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,6 +26,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::has_buffers]:
@@ -136,7 +139,7 @@ def rules.TcpConnection.release_closed
               send_buffer := sb,
               window := w,
               peer := s
-          } (types.Notice.Released receive send)
+          } (types.ToUser.Released receive send)
   else ok self
 
 end fictionet_engine_tcp

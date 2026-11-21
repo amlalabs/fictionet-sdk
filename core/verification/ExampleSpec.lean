@@ -124,8 +124,8 @@ def evensSpec : Spec Held U8 U8 U8 U8 where
   Inv a := (∀ x ∈ a.trace.up, even x) ∧ ∀ x, a.up = some x → even x
   takeBelow a _ := takeUp (fun x => decide (even x)) a
   takeAbove a _ := takeDown a
-  roomBelow a := a.up = none
-  roomAbove a := a.down = none
+  roomBelow a _ := a.up = none
+  roomAbove a _ := a.down = none
   wake _ := none
   spent _ := False
   up := upOut
@@ -142,8 +142,8 @@ def slotSpec : Spec Held U8 U8 U8 U8 where
   Inv a := (∀ x, a.up = some x → x ∈ a.trace.below) ∧ ∀ x, a.down = some x → x ∈ a.trace.above
   takeBelow a _ := takeUp (fun _ => true) a
   takeAbove a _ := takeDown a
-  roomBelow a := a.up = none
-  roomAbove a := a.down = none
+  roomBelow a _ := a.up = none
+  roomAbove a _ := a.down = none
   wake _ := none
   spent _ := False
   up := upOut
@@ -162,8 +162,8 @@ def clearSpec : Spec Held U8 U8 U8 U8 where
     (∀ x, a.up = some x → even x) ∧ ∀ x, a.down = some x → even x
   takeBelow a _ := takeUpAs (fun x => some (clear x)) a
   takeAbove a _ := takeDownAs clear a
-  roomBelow a := a.up = none
-  roomAbove a := a.down = none
+  roomBelow a _ := a.up = none
+  roomAbove a _ := a.down = none
   wake _ := none
   spent _ := False
   up := upOut
@@ -371,7 +371,7 @@ theorem heldProgress (Sp : Spec Held U8 U8 U8 U8) (keep : U8 → Option U8)
     (hb : ∀ a now, Sp.takeBelow a now = takeUpAs keep a)
     (ha : ∀ a now, Sp.takeAbove a now = takeDownAs keepDown a)
     (hu : Sp.up = upOut) (hd : Sp.down = downOut)
-    (rb : ∀ a, Sp.roomBelow a ↔ a.up = none) (ra : ∀ a, Sp.roomAbove a ↔ a.down = none)
+    (rb : ∀ a x, Sp.roomBelow a x ↔ a.up = none) (ra : ∀ a x, Sp.roomAbove a x ↔ a.down = none)
     (hw : ∀ a, Sp.wake a = none) (hs : ∀ a, ¬ Sp.spent a) : Sp.Progress where
   quietBelow := by
     intro a now xs a' h
@@ -403,36 +403,38 @@ theorem heldProgress (Sp : Spec Held U8 U8 U8 U8) (keep : U8 → Option U8)
     rcases h with ⟨-, e, -⟩ | ⟨x, e, -⟩ <;> cases e
   blocked := by
     intro a _ full
-    rcases full with full | full
-    · exact Or.inl (by rw [hu]; exact fun e => full ((rb a).mpr e))
-    · exact Or.inr (Or.inl (by rw [hd]; exact fun e => full ((ra a).mpr e)))
+    rcases full with ⟨x, full⟩ | ⟨x, full⟩
+    · exact Or.inl (by rw [hu]; exact fun e => full ((rb a x).mpr e))
+    · exact Or.inr (Or.inl (by rw [hd]; exact fun e => full ((ra a x).mpr e)))
   live _ := hs _
 
 theorem evens_progress : evensSpec.Progress :=
-  heldProgress evensSpec _ _ (fun _ _ => rfl) (fun _ _ => rfl) rfl rfl (fun _ => Iff.rfl)
-    (fun _ => Iff.rfl) (fun _ => rfl) (fun _ h => h)
+  heldProgress evensSpec _ _ (fun _ _ => rfl) (fun _ _ => rfl) rfl rfl (fun _ _ => Iff.rfl)
+    (fun _ _ => Iff.rfl) (fun _ => rfl) (fun _ h => h)
 
 theorem slot_progress : slotSpec.Progress :=
-  heldProgress slotSpec _ _ (fun _ _ => rfl) (fun _ _ => rfl) rfl rfl (fun _ => Iff.rfl)
-    (fun _ => Iff.rfl) (fun _ => rfl) (fun _ h => h)
+  heldProgress slotSpec _ _ (fun _ _ => rfl) (fun _ _ => rfl) rfl rfl (fun _ _ => Iff.rfl)
+    (fun _ _ => Iff.rfl) (fun _ => rfl) (fun _ h => h)
 
 theorem clear_progress : clearSpec.Progress :=
-  heldProgress clearSpec _ _ (fun _ _ => rfl) (fun _ _ => rfl) rfl rfl (fun _ => Iff.rfl)
-    (fun _ => Iff.rfl) (fun _ => rfl) (fun _ h => h)
+  heldProgress clearSpec _ _ (fun _ _ => rfl) (fun _ _ => rfl) rfl rfl (fun _ _ => Iff.rfl)
+    (fun _ _ => Iff.rfl) (fun _ => rfl) (fun _ h => h)
 
 /-- A `Slot` on top never leaves the pair waiting on itself: when it has no
 room below, its upward place is full, and that is an output of the pair. -/
 theorem slot_free {A X : Type} (Sp : Spec A U8 X U8 U8) (f : X → U8) (g : U8 → U8) :
     Sp.Free slotSpec f g := by
-  intro a _ _ full _ _
-  exact Or.inl full
+  intro a _ hb full _ _
+  obtain ⟨_, _, -, r⟩ := Outlet.not_fits (O := Sp.up.map f) hb full
+  exact Or.inl r
 
 /-- A `Clear` on top never leaves the pair waiting on itself, for the same
 reason. -/
 theorem clear_free {A X : Type} (Sp : Spec A U8 X U8 U8) (f : X → U8) (g : U8 → U8) :
     Sp.Free clearSpec f g := by
-  intro a _ _ full _ _
-  exact Or.inl full
+  intro a _ hb full _ _
+  obtain ⟨_, _, -, r⟩ := Outlet.not_fits (O := Sp.up.map f) hb full
+  exact Or.inl r
 
 /-! ## The stack of three layers -/
 
@@ -571,7 +573,7 @@ def echoTransition (a : Held) (input : Sum U8 U8) (out : List U8) (a' : Held) : 
 def echoSpec : Spec Held U8 U8 U8 U8 :=
   Spec.ofTransitions echoTransition (fun _ => Sum.inl) (fun _ => Sum.inr) echoTick
     (fun a => a = ⟨⟨[], [], [], []⟩, none, none⟩) (fun _ => True)
-    (fun a => a.up = none) (fun a => a.down = none)
+    (fun a _ => a.up = none) (fun a _ => a.down = none)
     (fun a => if a.up.isSome && a.down.isNone then some 1#u64 else none)
     (fun _ => False) upOut downOut Held.trace
     (fun _ => True) (fun _ => True) (fun _ => True) (fun _ => True)
@@ -654,7 +656,7 @@ theorem echo_progress : echoSpec.Progress where
   idleAbove _ h := echo_works (Spec.Takes.idle h)
   blocked := by
     intro a _ full
-    rcases full with up | down
+    rcases full with ⟨_, up⟩ | ⟨_, down⟩
     · exact Or.inl up
     · exact Or.inr (Or.inl down)
   live _ h := h
@@ -740,13 +742,13 @@ theorem waiting_inv : twoSpec.Inv waiting := by
   have four : even 4#u8 := by decide
   simpa [twoSpec, Spec.stack, Spec.stackInv, evensSpec, slotSpec, waiting] using four
 
-theorem waiting_crosses : evensSpec.crossing slotSpec waiting :=
-  Or.inl ⟨by simp [evensSpec, upOut, waiting], rfl⟩
+theorem waiting_crosses : evensSpec.crossing slotSpec id id waiting :=
+  Or.inl ⟨by simp [Outlet.map, evensSpec, upOut, waiting], fun _ _ _ => rfl⟩
 
 /-- The waiting byte is work for any moment: the stack's wake is the first
 moment there is. -/
 theorem waiting_wake : twoSpec.wake waiting = some 0#u64 := by
-  show evensSpec.stackWake slotSpec waiting = _
+  show evensSpec.stackWake slotSpec id id waiting = _
   simp [Spec.stackWake, waiting_crosses]
 
 /-- No step from the waiting state says it did nothing, at any moment and
@@ -762,7 +764,8 @@ it did something, and ends at rest. -/
 theorem waiting_step_crosses : twoSpec.takeBelow waiting 0#u64 [] true crossed := by
   refine ⟨waiting.1, false, true, Or.inl ⟨rfl, rfl, rfl⟩, ?_, rfl⟩
   refine Talk.Passes.across (ts := [4#u8]) (f := crossed.1) (g := crossed.2) (e := false)
-    (Or.inr ⟨by simp [Spec.talkUp, Outlet.map, evensSpec, upOut, waiting], rfl⟩)
+    (Or.inr ⟨by simp [Spec.talkUp, Outlet.map, evensSpec, upOut, waiting],
+      fun _ _ _ => rfl⟩)
     (Gives.some ⟨some 4#u8, ⟨rfl, rfl⟩, rfl⟩ (Gives.nil _))
     (Or.inr ⟨4#u8, rfl, rfl, rfl, rfl⟩) ?_
   refine Talk.Passes.rest ?_ ?_
@@ -830,8 +833,8 @@ def oneShotSpec : Spec (Bool × Bool) Unit Unit Unit Unit where
   Inv _ := True
   takeBelow a _ xs did a' := xs = [] ∧ oneShotStep a did a'
   takeAbove a _ ws did a' := ws = [] ∧ oneShotStep a did a'
-  roomBelow _ := True
-  roomAbove _ := True
+  roomBelow _ _ := True
+  roomAbove _ _ := True
   wake _ := none
   spent _ := False
   up := flagOut
@@ -851,9 +854,9 @@ theorem oneShot_meets_the_rest :
     (∀ {a now ws a'}, oneShotSpec.takeAbove a now ws false a' →
       ws = [] ∧ oneShotSpec.Same a a') ∧
     (∀ {a now}, ¬ Due (oneShotSpec.wake a) now) ∧
-    (∀ a, oneShotSpec.roomBelow a ∧ oneShotSpec.roomAbove a) ∧
+    (∀ a x w, oneShotSpec.roomBelow a x ∧ oneShotSpec.roomAbove a w) ∧
     (∀ {a}, oneShotSpec.init a → ¬ oneShotSpec.spent a) := by
-  refine ⟨?_, ?_, fun h => h, fun _ => ⟨trivial, trivial⟩, fun _ h => h⟩ <;>
+  refine ⟨?_, ?_, fun h => h, fun _ _ _ => ⟨trivial, trivial⟩, fun _ h => h⟩ <;>
   · rintro a now xs a' ⟨rfl, ⟨-, e, -⟩ | ⟨-, -, rfl⟩⟩
     · cases e
     · exact ⟨rfl, Spec.Same.refl _ _⟩
@@ -877,8 +880,8 @@ def stuckSpec : Spec Unit Unit Unit Unit Unit where
   Inv _ := True
   takeBelow _ _ xs did _ := xs = [] ∧ did = false
   takeAbove _ _ ws did _ := ws = [] ∧ did = false
-  roomBelow _ := False
-  roomAbove _ := False
+  roomBelow _ _ := False
+  roomAbove _ _ := False
   wake _ := none
   spent _ := True
   up := emptyOut _
@@ -898,7 +901,8 @@ theorem stuck_meets_the_rest :
     (∀ {a now ws did a'}, stuckSpec.takeAbove a now ws did a' →
       ws = [] ∧ did = false ∧ stuckSpec.Same a a') ∧
     (∀ {a now}, ¬ Due (stuckSpec.wake a) now) ∧
-    (∀ {a}, stuckSpec.Inv a → (¬ stuckSpec.roomBelow a ∨ ¬ stuckSpec.roomAbove a) →
+    (∀ {a}, stuckSpec.Inv a →
+      ((∃ x, ¬ stuckSpec.roomBelow a x) ∨ (∃ w, ¬ stuckSpec.roomAbove a w)) →
       stuckSpec.up.holds a ∨ stuckSpec.down.holds a ∨ stuckSpec.wake a ≠ none ∨
         stuckSpec.spent a) ∧
     (∃ a, stuckSpec.init a) := by

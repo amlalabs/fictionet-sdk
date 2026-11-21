@@ -2,7 +2,13 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_min64
+public import FictionetEngineTcp.Groups.host_World
+public import FictionetEngineTcp.Groups.host_Keyed
+public import FictionetEngineTcp.Groups.types_Services
+public import FictionetEngineTcp.Groups.host_Keyed_Insts_Fictionet_engine_tcpTypesServices_iss
+public import FictionetEngineTcp.Groups.host_Bitmaps
 public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.receive_Window_impl_ready
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -18,6 +24,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::readable]:
@@ -73,5 +82,53 @@ def receive.Window.readable
             (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes
             { start := 0#usize, «end» := i2 }
         ok (s, s1)
+
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::readable]:
+    Source: 'engines/tcp/src/lib.rs'
+    Visibility: public -/
+def TcpConnection.readable
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
+  Result ((Slice Std.U8) × (Slice Std.U8))
+  := do
+  let i ←
+    receive.Window.impl.ready coreconvertAsRefRSliceU8Inst
+      coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+      coreconvertAsMutVSliceU64Inst self.window
+  receive.Window.readable coreconvertAsRefRSliceU8Inst
+    coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst self.window i
+
+/-- [fictionet_engine_tcp::host::{impl fictionet_engine_tcp::host::Connection<B, F, fictionet_engine_tcp::host::Settings<W>> for fictionet_engine_tcp::TcpConnection<B, fictionet_engine_tcp::host::Keyed<W>, F, V, SENT, IPQ, USERQ, DEFER>}::readable]:
+    Source: 'engines/tcp/src/host/mod.rs'
+    Visibility: public -/
+def
+  TcpConnectionBKeyedFVSENTIPQUSERQDEFER.Insts.Fictionet_engine_tcpHostConnectionBFSettings.readable
+  {B : Type _} {W : Type _} {F : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (WorldInst : host.World W B)
+  (BitmapsInst : host.Bitmaps W V) (coreconvertAsRefFSliceU8Inst :
+  core.convert.AsRef F (Slice Std.U8)) (coreconvertAsMutFSliceU8Inst :
+  core.convert.AsMut F (Slice Std.U8)) (coreconvertAsRefVSliceU64Inst :
+  core.convert.AsRef V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst :
+  core.convert.AsMut V (Slice Std.U64))
+  (self : TcpConnection B (host.Keyed W) F V SENT IPQ USERQ DEFER) :
+  Result ((Slice Std.U8) × (Slice Std.U8))
+  := do
+  TcpConnection.readable coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst corecloneCloneInst
+    (host.Keyed.Insts.Fictionet_engine_tcpTypesServices WorldInst)
+    coreconvertAsRefFSliceU8Inst coreconvertAsMutFSliceU8Inst
+    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
 
 end fictionet_engine_tcp

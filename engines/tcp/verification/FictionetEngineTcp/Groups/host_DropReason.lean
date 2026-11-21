@@ -17,6 +17,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::host::DropReason]
     Source: 'engines/tcp/src/host/mod.rs'
@@ -29,7 +32,6 @@ inductive host.DropReason where
 | ReportWaiting : host.DropReason
 | NoConnection : host.DropReason
 | Ignored : host.DropReason
-| Retained : host.DropReason
 | Refused : host.DropReason
 
 /-- [fictionet_engine_tcp::host::{impl core::clone::Clone for fictionet_engine_tcp::host::DropReason}::clone]:
@@ -100,7 +102,6 @@ def host.DropReason.index (self : host.DropReason) : Result Std.Usize := do
   | host.DropReason.ReportWaiting => ok 3#usize
   | host.DropReason.NoConnection => ok 4#usize
   | host.DropReason.Ignored => ok 5#usize
-  | host.DropReason.Retained => ok 6#usize
-  | host.DropReason.Refused => ok 7#usize
+  | host.DropReason.Refused => ok 6#usize
 
 end fictionet_engine_tcp

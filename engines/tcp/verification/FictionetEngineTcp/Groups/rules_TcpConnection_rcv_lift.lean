@@ -6,8 +6,8 @@ public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.control_max64
 public import FictionetEngineTcp.Groups.control_lift_seq
 public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.receive_Window_impl_ready
 public import FictionetEngineTcp.Groups.rules_FX
@@ -27,6 +27,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::rcv_lift]:
@@ -89,12 +92,12 @@ def rules.TcpConnection.receive_urgent
         if self.tcb.report_errors
         then
           let i3 ← pointer - consumed
-          rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+          rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
             coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
             { self with tcb := { self.tcb with rcv_up := (some pointer) } }
-            (types.Notice.Urgent i3)
+            (types.Report.Urgent i3)
         else ok { self with tcb := { self.tcb with rcv_up := (some pointer) } }
       else
         match o with

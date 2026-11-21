@@ -17,6 +17,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::types::State]
     Source: 'engines/tcp/src/types.rs'
@@ -24,7 +27,6 @@ namespace fictionet_engine_tcp
 @[discriminant isize]
 inductive types.State where
 | Closed : types.State
-| Pending : types.State
 | Listen : types.State
 | SynSent : types.State
 | SynReceived : types.State
@@ -42,7 +44,6 @@ inductive types.State where
 def control.synchronized (s : types.State) : Result Bool := do
   match s with
   | types.State.Closed => ok false
-  | types.State.Pending => ok false
   | types.State.Listen => ok false
   | types.State.SynSent => ok false
   | types.State.SynReceived => ok true
@@ -60,7 +61,6 @@ def control.synchronized (s : types.State) : Result Bool := do
 def control.writable (s : types.State) : Result Bool := do
   match s with
   | types.State.Closed => ok false
-  | types.State.Pending => ok false
   | types.State.Listen => ok false
   | types.State.SynSent => ok true
   | types.State.SynReceived => ok true
@@ -78,7 +78,6 @@ def control.writable (s : types.State) : Result Bool := do
 def control.readable (s : types.State) : Result Bool := do
   match s with
   | types.State.Closed => ok false
-  | types.State.Pending => ok false
   | types.State.Listen => ok false
   | types.State.SynSent => ok false
   | types.State.SynReceived => ok false
@@ -96,7 +95,6 @@ def control.readable (s : types.State) : Result Bool := do
 def control.holds_sequence (s : types.State) : Result Bool := do
   match s with
   | types.State.Closed => ok false
-  | types.State.Pending => ok false
   | types.State.Listen => ok false
   | types.State.SynSent => ok true
   | types.State.SynReceived => ok true

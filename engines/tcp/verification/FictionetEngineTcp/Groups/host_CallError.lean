@@ -2,10 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Advice
-public import FictionetCore.Groups.endpoints_BindError
 public import FictionetCore.Groups.net_header_Address
-public import FictionetEngineTcp.Groups.host_Socket
-public import FictionetEngineTcp.Groups.host_ConnectError
+public import FictionetEngineTcp.Groups.host_rows_Socket
+public import FictionetEngineTcp.Groups.host_OpenError
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,6 +21,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::host::CallError]
     Source: 'engines/tcp/src/host/mod.rs'
@@ -30,7 +32,6 @@ namespace fictionet_engine_tcp
 inductive host.CallError where
 | Nonexistent : host.CallError
 | NotACall : host.CallError
-| Busy : host.CallError
 
 /-- [fictionet_engine_tcp::host::{impl core::clone::Clone for fictionet_engine_tcp::host::CallError}::clone]:
     Source: 'engines/tcp/src/host/mod.rs'
@@ -92,53 +93,27 @@ impl_def host.CallError.Insts.CoreCmpEq : core.cmp.Eq host.CallError := {
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 @[discriminant isize]
-inductive host.Answer where
-| Bound :
-  Option fictionet_core.net.header.Address →
-  Std.U16 →
-  core.result.Result fictionet_core.endpoints.Binding
-    fictionet_core.endpoints.BindError →
-  host.Answer
-| Connected :
-  core.result.Result host.SocketPair host.ConnectError →
-  host.Answer
-| Called :
-  host.SocketPair →
-  core.result.Result Unit host.CallError →
-  host.Answer
+inductive host.Answer (H : Type _) (F : Type _) where
+| Listening :
+  host.rows.Listening →
+  core.result.Result H (host.Refused F) →
+  host.Answer H F
+| Opened :
+  core.result.Result (H × host.rows.SocketPair) (host.Refused F) →
+  host.Answer H F
+| Called : H → core.result.Result Unit host.CallError → host.Answer H F
 | Source :
   fictionet_core.net.header.Address →
   Std.U8 →
   Option fictionet_core.net.header.Address →
-  host.Answer
+  host.Answer H F
 | MaxSizes :
   fictionet_core.net.header.Address →
   fictionet_core.net.header.Address →
   Std.U8 →
   Std.Usize →
   Std.Usize →
-  host.Answer
-| Advised : fictionet_core.endpoints.Advice → host.Answer
-
-/-- [fictionet_engine_tcp::host::{impl core::clone::Clone for fictionet_engine_tcp::host::Answer}::clone]:
-    Source: 'engines/tcp/src/host/mod.rs'
-    Visibility: public -/
-def host.Answer.Insts.CoreCloneClone.clone
-  (self : host.Answer) : Result host.Answer := do
-  ok self
-
-/-- Trait implementation: [fictionet_engine_tcp::host::{impl core::clone::Clone for fictionet_engine_tcp::host::Answer}]
-    Source: 'engines/tcp/src/host/mod.rs' -/
-@[reducible]
-def host.Answer.Insts.CoreCloneClone : core.clone.Clone host.Answer := {
-  clone := host.Answer.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_tcp::host::{impl core::marker::Copy for fictionet_engine_tcp::host::Answer}]
-    Source: 'engines/tcp/src/host/mod.rs' -/
-@[reducible]
-def host.Answer.Insts.CoreMarkerCopy : core.marker.Copy host.Answer := {
-  cloneInst := host.Answer.Insts.CoreCloneClone
-}
+  host.Answer H F
+| Advised : fictionet_core.endpoints.Advice → host.Answer H F
 
 end fictionet_engine_tcp

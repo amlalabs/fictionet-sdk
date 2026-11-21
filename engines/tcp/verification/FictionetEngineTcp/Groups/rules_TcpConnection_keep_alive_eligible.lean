@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineTcp.Groups.control_FAR
 public import FictionetEngineTcp.Groups.control_KEEP
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.control_Tcb
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 @[expose] public section
@@ -22,6 +22,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::keep_alive_eligible]:
@@ -44,7 +47,6 @@ def rules.TcpConnection.keep_alive_eligible
     let state_ok ←
       match self.tcb.state with
       | types.State.Closed => ok false
-      | types.State.Pending => ok false
       | types.State.Listen => ok false
       | types.State.SynSent => ok false
       | types.State.SynReceived => ok false

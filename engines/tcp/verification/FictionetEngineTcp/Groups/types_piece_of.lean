@@ -10,6 +10,7 @@ public import FictionetProtoTcp.Groups.segment_DecodeError
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.segment_zeros_loop
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.codec_options_of_loop
@@ -30,6 +31,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::types::piece_of]:
@@ -87,8 +91,9 @@ def codec.segment_of
 def codec.arrived
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (network : fictionet_proto_tcp.segment.Network)
-  (arrival : fictionet_interface_datagrams.Arrival B types.Route) :
-  Result (Option (types.Below B))
+  (arrival : fictionet_interface_datagrams.Arrival B types.Route)
+  (more : types.RecvMore B) :
+  Result (Option (types.FromIp B))
   := do
   let s ← coreconvertAsRefBSliceU8Inst.as_ref arrival.segment
   let r ← fictionet_proto_tcp.segment.decode network s
@@ -96,7 +101,7 @@ def codec.arrived
   | core.result.Result.Ok decoded =>
     let s1 ←
       codec.segment_of coreconvertAsRefBSliceU8Inst arrival.segment decoded
-    ok (some (types.Below.Segment
+    ok (some (types.FromIp.Segment
       {
         segment := s1,
         broadcast_destination := arrival.broadcast_destination,
@@ -104,7 +109,7 @@ def codec.arrived
         more := arrival.more,
         ce := arrival.ce,
         return_route := arrival.return_route
-      }))
+      } more))
   | core.result.Result.Err de =>
     match de with
     | fictionet_proto_tcp.segment.DecodeError.TooShort => ok none
@@ -114,7 +119,7 @@ def codec.arrived
       ok none
     | fictionet_proto_tcp.segment.DecodeError.BadChecksum => ok none
     | fictionet_proto_tcp.segment.DecodeError.IllegalOptionLength _ =>
-      ok (some types.Below.IllegalOptions)
+      ok (some types.FromIp.IllegalOptions)
     | fictionet_proto_tcp.segment.DecodeError.NonZeroPadding => ok none
 
 end fictionet_engine_tcp

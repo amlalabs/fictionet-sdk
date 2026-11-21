@@ -543,16 +543,16 @@ the replies and the measure `news` then `calls`, it is `below_reply`. -/
 
 /-- A step on no input is the timer work alone. -/
 theorem Spec.Takes.ticks {A In Out B : Type} {T : A → In → List Out → A → Prop}
-    {input : U64 → B → In} {room : A → Prop} {tick : A → U64 → Bool → A → Prop} {now : U64}
+    {input : U64 → B → In} {room : A → B → Prop} {tick : A → U64 → Bool → A → Prop} {now : U64}
     {a a' : A} {did : Bool} (h : Spec.Takes T input room tick now a [] did a') :
     tick a now did a' := by
   cases h with
   | done t => exact t
 
 theorem Spec.Takes.le {A In Out B K : Type} {T : A → In → List Out → A → Prop}
-    {input : U64 → B → In} {room : A → Prop} {tick : A → U64 → Bool → A → Prop} {now : U64}
+    {input : U64 → B → In} {room : A → B → Prop} {tick : A → U64 → Bool → A → Prop} {now : U64}
     {r : Rank K} {μ : A → K} (P : B → Prop)
-    (step : ∀ {a x a₁}, room a → P x → T a (input now x) [] a₁ → r.le (μ a₁) (μ a))
+    (step : ∀ {a x a₁}, room a x → P x → T a (input now x) [] a₁ → r.le (μ a₁) (μ a))
     (rest : ∀ {a did a'}, tick a now did a' → r.le (μ a') (μ a))
     {a a' : A} {xs : List B} {did : Bool} (h : Spec.Takes T input room tick now a xs did a')
     (all : ∀ x ∈ xs, P x) : r.le (μ a') (μ a) := by

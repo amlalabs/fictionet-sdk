@@ -6,11 +6,11 @@ public import FictionetCore.Groups.queue_Queue_get_mut
 public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.control_Choice
-public import FictionetEngineTcp.Groups.control_Tcb
+public import FictionetEngineTcp.Groups.types_Threshold
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Error
-public import FictionetEngineTcp.Groups.send_Scoreboard
 public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.send_Scoreboard
 public import FictionetEngineTcp.Groups.send_SendBuffer
 public import FictionetEngineTcp.Groups.rules_Fx
 public import FictionetEngineTcp.Groups.receive_Window
@@ -31,6 +31,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::own_sent]: loop 0:
     Source: 'engines/tcp/src/rules.rs' -/
@@ -46,8 +49,8 @@ def rules.TcpConnection.own_sent_loop0
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (i : Std.Usize) :
   Result (control.Tcb × Std.U64 × (send.SentRing SENT) × (send.SendBuffer R)
     × (receive.Window R V) × (send.Scoreboard V) ×
-    (fictionet_core.queue.Queue (types.IpOutput B) IPQ) ×
-    (fictionet_core.queue.Queue (types.Notice R) USERQ) × (Array (Option
+    (fictionet_core.queue.Queue (types.ToIp B) IPQ) ×
+    (fictionet_core.queue.Queue (types.ToUser R) USERQ) × (Array (Option
     (rules.Fx B R)) 25#usize) × Std.Usize × (Array (Option (types.Segment B))
     DEFER) × Std.Usize × Std.Usize × (Option (types.Segment B)) × (Option
     control.Saved) × S × control.Choice × Std.Usize × Bool × (Option
@@ -61,26 +64,19 @@ def rules.TcpConnection.own_sent_loop0
       match o with
       | none => let q1 := get_mut_back none
                 ok (q1, self.services)
-      | some io =>
-        match io with
-        | types.IpOutput.Send out =>
+      | some ti =>
+        match ti with
+        | types.ToIp.Segment segment b b1 sm =>
           do
           let (t1, p) ←
             send.own coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
               coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-              typesServicesInst self.send_buffer self.services
-              out.segment.payload
+              typesServicesInst self.send_buffer self.services segment.payload
           let q1 :=
-            get_mut_back (some (types.IpOutput.Send
-              { out with segment := { out.segment with payload := p } }))
+            get_mut_back (some (types.ToIp.Segment
+              { segment with payload := p } b b1 sm))
           ok (q1, t1)
-        | types.IpOutput.NegativeAdvice =>
-          let q1 := get_mut_back o
-          ok (q1, self.services)
-        | types.IpOutput.DiscoverPath =>
-          let q1 := get_mut_back o
-          ok (q1, self.services)
-        | types.IpOutput.PathAck _ =>
+        | types.ToIp.NegativeAdvice =>
           let q1 := get_mut_back o
           ok (q1, self.services)
     let i2 ← i + 1#usize
@@ -161,10 +157,8 @@ def rules.TcpConnection.own_sent_loop2
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefRSliceU8Inst
                 coreconvertAsMutRSliceU8Inst typesServicesInst sb t p.payload
             ok (t3, rules.Fx.Segment { p with payload := p1 })
-          | rules.Fx.Notice _ => ok (t, f)
+          | rules.Fx.ToUser _ => ok (t, f)
           | rules.Fx.NegativeAdvice => ok (t, rules.Fx.NegativeAdvice)
-          | rules.Fx.PathDiscovery => ok (t, rules.Fx.PathDiscovery)
-          | rules.Fx.PathAck _ => ok (t, f)
         ok (t2, some f1)
     let j1 ← j + 1#usize
     let a1 := index_mut_back o1
