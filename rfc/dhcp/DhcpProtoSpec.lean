@@ -11,7 +11,7 @@ import all Batteries.Data.Except
 ## MUST and MUST NOT coverage
 
 The table covers the RFCs named below, including the Part 4 behavior
-predicates in `DhcpEngineSpec.Behavior`. Repeated requirements share a
+predicates in `DhcpBehavior`. Repeated requirements share a
 row only when the same definition states them. The RFC 6842 reply rule
 replaces the old client-identifier row of RFC 2131 Table 3. RFC 3396
 replaces the old ban on repeated options. Sender deviations remain distinct from unreadable input.
@@ -136,7 +136,7 @@ comes from. Where an update changes RFC 2131, the update wins.
 * Part 3, where messages go: IP and UDP destinations of client and server
   messages (§4.1, §4.3.2, §4.3.5, §4.4.4), actual IP header sizes, and
   the conditional broadcast fallback when direct unicast is impossible.
-* Part 4, behavior, in the engine package (`DhcpEngineSpec.Behavior`, still
+* Part 4, behavior, in `DhcpBehavior` (still
   namespace `Dhcp`), as it relates messages over time: the server's
   response and binding updates per request (§3.1, §3.2, §4.3), with
   leases that expire, the §4.3.1 selection of parameters from the
@@ -885,7 +885,8 @@ inductive Reject
   | overloadOutsideOptions
   /-- No option 53: §3, it "must be included in every DHCP message". -/
   | noMessageType
-  /-- Option 53 is not one octet of value 1 to 8 (RFC 2132 §9.6). -/
+  /-- Option 53 is not one octet of value 1 to 8: RFC 2132 §9.6 "Legal
+  values for this option are:" 1 (DHCPDISCOVER) to 8 (DHCPINFORM). -/
   | badMessageType
   deriving DecidableEq, Repr
 
@@ -1510,6 +1511,9 @@ def ServerSendMust (self : IPv4 → Prop) (s : ServerSend) (m : Message) : Prop 
    -- with the selected network address": the address the request names.
    | .ackRequest _ => req.requestAddr = some m.yiaddr
    | _ => True) ∧
+  -- Table 3 copies the whole field: "'flags' from client DHCPDISCOVER
+  -- message" (DHCPOFFER), "'flags' from client DHCPREQUEST message"
+  -- (DHCPACK, DHCPNAK). §2 "ignored by servers" is `effectiveRequest`.
   m.reservedFlags = req.reservedFlags ∧
   (if (match s with | .nak _ => true | _ => false) && req.giaddr != 0 && req.isInitRebootRequest
    then m.broadcast = true                               -- §4.3.2
@@ -1790,6 +1794,12 @@ def ReplyDestOk (canUnicast : IPv4 → Bytes → Bool)
   -- sent, except as a source address" (RFC 1122 §3.2.1.3 (a)), so no
   -- destination is allowed and the server stays silent (`ServerStep`).
   | .ackInform _ => req.ciaddr ≠ 0 ∧ toCiaddr
+  -- §4.1, with no SHOULD: "If 'giaddr' is zero and 'ciaddr' is zero, and
+  -- the broadcast bit is set, then the server broadcasts DHCPOFFER and
+  -- DHCPACK messages to 0xffffffff. If the broadcast bit is not set and
+  -- 'giaddr' is zero and 'ciaddr' is zero, then the server unicasts
+  -- DHCPOFFER and DHCPACK messages to the client's hardware address and
+  -- 'yiaddr' address."
   | _ =>
     if req.giaddr ≠ 0 then toRelay
     else if req.ciaddr ≠ 0 then toCiaddr
