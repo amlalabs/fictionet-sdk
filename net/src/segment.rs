@@ -19,7 +19,9 @@ pub fn decode(source: u32, destination: u32, bytes: &Buf) -> Option<(u16, u16, S
         source,
         destination,
     };
-    let decoded = segment::decode(&network, bytes.as_ref()).ok()?;
+    let Ok(decoded) = segment::decode(&network, bytes.as_ref()) else {
+        return None;
+    };
     let fields = decoded.fields;
     Some((
         fields.source_port,
@@ -70,7 +72,9 @@ pub fn encode(
         options: summary_of(&s.options),
     };
     let mut buf = text(s);
-    let header = segment::encode(&network, &outgoing, buf.as_ref())?;
+    let Some(header) = segment::encode(&network, &outgoing, buf.as_ref()) else {
+        return None;
+    };
     let header_len = usize::from(header.len);
     if !buf.grow_front(header_len) {
         let mut copy = Buf::take(header_len + buf.len(), 0);
