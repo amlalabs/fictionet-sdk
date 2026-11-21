@@ -2,23 +2,15 @@
 
 use fictionet_core::pool::{Id, Pool};
 
-use crate::{
-    CallError, Command, Endpoint, Held, QUEUE, Record, Sockets, ToTransport, byte_stream, streams,
-};
+use crate::{CallError, Memory, QUEUE, Record, Sockets, sockets, streams};
 
-impl<R, H, E, P, F, B, D, M, I> Sockets<R, H, E, P, F, B, D, M, I>
-where
-    R: Pool<Record<E, P>, Handle = Id>,
-    H: Pool<Held<B>, Handle = Id>,
-    E: Endpoint + Copy,
-    P: Copy,
-{
+impl<M: Memory> Sockets<M> {
     /// Carries the unbind on while the outputs have room. Whether it did
     /// anything.
     pub(crate) fn unbind_work(&mut self) -> bool {
         let mut did = false;
         while let Some(binding) = self.unbinding {
-            if self.up.len() >= QUEUE || self.down.len() >= QUEUE {
+            if self.up.len() >= QUEUE || self.tcp.len() >= QUEUE {
                 break;
             }
             self.unbind_one(binding);
@@ -42,7 +34,7 @@ where
         }
         let listening = found.listening;
         if accepts > 0 {
-            self.refuse(Command::Accept { binding }, CallError::Closing);
+            self.refuse(sockets::Command::Accept { binding }, CallError::Closing);
             return;
         }
         if let Some(slot) = listening {
@@ -50,13 +42,13 @@ where
             if let Some(Record::Binding(found)) = self.records.get_mut(&binding) {
                 found.listening = after;
             }
-            self.release(slot, binding, byte_stream::Command::Close);
+            self.release(slot, binding, streams::Call::Close);
             return;
         }
         if let Some(slot) = self.pop_waiting(binding) {
             let held = self.held_of_waiting(slot);
             self.drop_held(held);
-            self.release(slot, binding, byte_stream::Command::Abort);
+            self.release(slot, binding, streams::Call::Abort);
             return;
         }
         let _ = self.records.give(binding);
@@ -71,10 +63,17 @@ where
         }
     }
 
-    /// The record `slot` of `binding` is released: TCP is told to end it
-    /// with `command`, and its buffers come back when TCP closes it.
-    pub(crate) fn release(&mut self, slot: Id, binding: Id, command: byte_stream::Command<B>) {
-        self.set_record(slot, Record::Releasing { binding });
-        self.tell(ToTransport::Tcp(streams::Command::Stream { slot, command }));
+    /// The record `record` of `binding` is released: TCP is told to end its
+    /// slot with `command`, and its buffers come back when TCP closes it.
+    pub(crate) fn release(
+        &mut self,
+        record: Id,
+        binding: Id,
+        call: streams::Call<M::Octets, M::Params>,
+    ) {
+        self.set_record(record, Record::Releasing { binding });
+        if let Some(slot) = self.slot_of(record) {
+            self.tell(streams::Command::Stream { slot, call });
+        }
     }
 }

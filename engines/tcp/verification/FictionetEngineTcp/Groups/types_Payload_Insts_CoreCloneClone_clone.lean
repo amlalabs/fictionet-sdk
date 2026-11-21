@@ -31,12 +31,13 @@ def types.Payload.Insts.CoreCloneClone.clone
   (self : types.Payload B) :
   Result (types.Payload B)
   := do
-  match self.range with
-  | none => ok { range := none }
-  | some range =>
+  match self with
+  | types.Payload.Empty => ok types.Payload.Empty
+  | types.Payload.Range range =>
     let p ←
       fictionet_core.piece.Piece.Insts.CoreCloneClone.clone corecloneCloneInst
         range
-    ok { range := (some p) }
+    ok (types.Payload.Range p)
+  | types.Payload.Sent _ _ => ok self
 
 end fictionet_engine_tcp

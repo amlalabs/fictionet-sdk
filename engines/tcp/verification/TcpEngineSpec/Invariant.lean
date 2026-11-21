@@ -805,13 +805,44 @@ theorem receiveIcmp_wf (t : Tcb) (e : IcmpError) (wf : t.Wf) : (receiveIcmp t e)
   dsimp only
   repeat' (first | exact wf | exact flush_wf t .closed wf (by simp) | split)
 
+theorem consume_wf (t : Tcb) (count : Nat) (wf : t.Wf) : (consume t count).1.Wf := by
+  have window := consume_windowWf t count wf.2.2.1
+  have send : (consume t count).1.outstanding = t.outstanding ∧
+      (consume t count).1.sentCapacity = t.sentCapacity ∧
+      (consume t count).1.sndUna = t.sndUna ∧ (consume t count).1.sndNext = t.sndNext := by
+    unfold consume
+    dsimp only
+    repeat' (first | exact ⟨rfl, rfl, rfl, rfl⟩ | split)
+  have shorter := window.2.2.2.2.2
+  obtain ⟨⟨cap, len⟩, ⟨una, ends, live⟩, _, phase⟩ := wf
+  refine ⟨⟨?_, ?_⟩, ⟨?_, ?_, ?_⟩, window.1, ?_, ?_⟩
+  · rw [send.2.1]; exact cap
+  · rw [send.1, send.2.1]; exact len
+  · rw [send.2.2.1, send.2.2.2]; exact una
+  · rw [send.1, send.2.2.2]; exact ends
+  · rw [send.1, send.2.2.1, send.2.2.2]; exact live
+  · intro h
+    rw [window.2.2.2.2.1] at h
+    have empty := phase.1 h
+    refine ⟨?_, by rw [window.2.2.1]; exact empty.2⟩
+    rw [empty.1] at shorter
+    exact List.eq_nil_of_length_eq_zero (Nat.le_zero.mp shorter)
+  · intro h
+    rw [window.2.2.2.2.1] at h
+    rw [window.2.2.2.1]
+    exact phase.2 h
+
+/-! ## Output decoration and the timer bookkeeping -/
+
+/-- RFC 9293 section 3.10.7.4 and RFC 7323 section 2.3: an outgoing ACK
+    carries the current RCV.NXT and a window no larger than RCV.WND. -/
+
 theorem deliver_wf (t : Tcb) (wf : t.Wf) : (deliver t).1.Wf := by
   have window := deliver_windowWf t wf.2.2.1
   have send : (deliver t).1.outstanding = t.outstanding ∧
       (deliver t).1.sentCapacity = t.sentCapacity ∧
       (deliver t).1.sndUna = t.sndUna ∧ (deliver t).1.sndNext = t.sndNext := by
     unfold deliver
-    dsimp only
     repeat' (first | exact ⟨rfl, rfl, rfl, rfl⟩ | split)
   have shorter := window.2.2.2.2.2
   obtain ⟨⟨cap, len⟩, ⟨una, ends, live⟩, _, phase⟩ := wf
@@ -1060,6 +1091,7 @@ theorem stepCore_wf (t : Tcb) (c : Choice) (e : Event) (wf : t.Wf) :
     repeat' (first
       | exact wf
       | split)
+  | consumed count => exact consume_wf t count wf
   | deliver => exact deliver_wf t wf
   | close =>
     dsimp only [stepCore]
@@ -1141,7 +1173,7 @@ theorem step_wf (t : Tcb) (c : Choice) (time : Tick) (e : Event) (wf : t.Wf) :
 theorem initial_wf (config : Tcb) (recovery : Bool) (valid : ValidConfig (initial config recovery)) :
     (initial config recovery).Wf := by
   have positive : 0 < (initial config recovery).sentCapacity :=
-    valid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    valid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have honored : honoredWindow (initial config recovery) = (initial config recovery).rcvWindow := by
     simp [honoredWindow, initial]
   have window : (initial config recovery).rcvWindow ≤ 65535 ∧

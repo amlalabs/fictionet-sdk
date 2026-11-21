@@ -303,6 +303,7 @@ public import FictionetCore.Groups.pool_FreeList
 public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.queue_Queue_Insts_CoreDefaultDefault_default
 public import FictionetCore.Groups.queue_Queue_get
+public import FictionetCore.Groups.queue_Queue_get_mut
 public import FictionetCore.Groups.queue_Queue_back
 public import FictionetCore.Groups.queue_Queue_commit
 public import FictionetCore.Groups.queue_Queue_front_mut
@@ -387,6 +388,8 @@ public import FictionetCore.Groups.rtt_quic_decode_ack_delay
 public import FictionetCore.Groups.rtt_SCALE
 public import FictionetCore.Groups.rtt_HORIZON
 public import FictionetCore.Groups.rtt_subtract
+public import FictionetCore.Groups.rtt_times
+public import FictionetCore.Groups.rtt_plus
 public import FictionetCore.Groups.rtt_Interval
 public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetCore.Groups.rtt_TcpSample

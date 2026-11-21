@@ -2,11 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineSockets.Groups.Sockets
-public import FictionetEngineSockets.Groups.Held
-public import FictionetEngineSockets.Groups.Record
-public import FictionetEngineSockets.Groups.Endpoint
+public import FictionetEngineSockets.Groups.Memory
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,42 +21,59 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::holding::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::drop_held]: loop 0:
+/-- [fictionet_engine_sockets::holding::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::drop_held]: loop 0:
     Source: 'engines/sockets/src/holding.rs' -/
 @[rust_loop]
 def holding.Sockets.drop_held_loop
-  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
-  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id)
-  («at» : Option fictionet_core.pool.Id) (self : Sockets R H E P F B D M I) :
-  Result (Sockets R H E P F B D M I)
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
+  {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error : Type _}
+  {Clause0_Datagram : Type _} {Clause0_Message : Type _} {Clause0_Records :
+  Type _} {Clause0_Held : Type _} {Clause0_Links : Type _} (MemoryInst : Memory
+  M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params
+  Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
+  Clause0_Records Clause0_Held Clause0_Links)
+  («at» : Option fictionet_core.pool.Id)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+  Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links) :
+  Result (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+    Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+    Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   := do
   match «at» with
   | none => ok self
   | some node =>
-    let (o, t) ← fictionet_corepoolPoolHHeldIdInst.give self.held node
+    let (o, t) ←
+      MemoryInst.fictionet_corepoolPoolSelf_HeldHeldIdInst.give self.held node
     match o with
     | none =>
-      holding.Sockets.drop_held_loop fictionet_corepoolPoolHHeldIdInst none
-        { self with held := t }
+      holding.Sockets.drop_held_loop MemoryInst none { self with held := t }
     | some found =>
-      holding.Sockets.drop_held_loop fictionet_corepoolPoolHHeldIdInst
-        found.next { self with held := t }
+      holding.Sockets.drop_held_loop MemoryInst found.next
+        { self with held := t }
 partial_fixpoint
 
-/-- [fictionet_engine_sockets::holding::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::drop_held]:
+/-- [fictionet_engine_sockets::holding::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::drop_held]:
     Source: 'engines/sockets/src/holding.rs' -/
 @[reducible]
 def holding.Sockets.drop_held
-  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
-  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
-  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
-  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
-  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H E P F B D M I) (first : Option fictionet_core.pool.Id) :
-  Result (Sockets R H E P F B D M I)
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
+  {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error : Type _}
+  {Clause0_Datagram : Type _} {Clause0_Message : Type _} {Clause0_Records :
+  Type _} {Clause0_Held : Type _} {Clause0_Links : Type _} (MemoryInst : Memory
+  M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params
+  Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
+  Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+  Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (first : Option fictionet_core.pool.Id) :
+  Result (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+    Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+    Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   := do
-  holding.Sockets.drop_held_loop fictionet_corepoolPoolHHeldIdInst first self
+  holding.Sockets.drop_held_loop MemoryInst first self
 
 end fictionet_engine_sockets

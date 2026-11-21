@@ -135,7 +135,8 @@ def table.Table.new
               keys := (Array.make 4#usize [ i4, i6, i7, i9 ]),
               timers := timers1,
               timed := 0#usize,
-              stamp := 0#u64
+              stamp := 0#u64,
+              unsettled := false
             })
     else ok none
 

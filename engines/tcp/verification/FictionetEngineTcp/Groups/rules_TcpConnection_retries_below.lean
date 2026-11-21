@@ -2,12 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
+public import FictionetEngineTcp.Groups.control_max64
 public import FictionetEngineTcp.Groups.control_bound_rto_wide
-public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.rules_FX
-public import FictionetEngineTcp.Groups.rules_TcpConnection_fail
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -47,9 +46,9 @@ def rules.TcpConnection.retries_below
   let i ← fictionet_core.rtt.Tcp.impl.rto self.tcb.rtt
   control.retry_below i self.tcb.ceiling count bound
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::set_syn_timeout]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::set_r2_syn]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.set_syn_timeout
+def rules.TcpConnection.set_r2_syn
   {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
   Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
@@ -59,77 +58,43 @@ def rules.TcpConnection.set_syn_timeout
   (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (duration : Std.U64) :
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER)
+  (r2 : Option types.Threshold) :
   Result (Bool × (TcpConnection B S R V SENT IPQ USERQ DEFER))
   := do
-  let b ←
-    rules.TcpConnection.retries_below coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-      self.tcb.r1 duration
-  if (180000#u64 <= duration) && b
-  then
-    let self1 ←
-      rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-        { self with tcb := { self.tcb with r2_syn := duration } }
-        types.Notice.Ok
-    ok (true, self1)
-  else
-    let self1 ←
-      rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-        types.Error.Invalid
-    ok (false, self1)
-
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::set_thresholds]:
-    Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.set_thresholds
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (r1 : Std.U64)
-  (r2 : Option Std.U64) :
-  Result (Bool × (TcpConnection B S R V SENT IPQ USERQ DEFER))
-  := do
-  let r2_ok ←
-    match r2 with
-    | none => ok true
-    | some x =>
-      do
+  match r2 with
+  | none => ok (true, { self with tcb := { self.tcb with r2_syn := none } })
+  | some t =>
+    match t with
+    | types.Threshold.Count n =>
       let b ←
         rules.TcpConnection.retries_below coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self r1 x
-      ok ((100000#u64 <= x) && b)
-  if (3#u64 <= r1) && r2_ok
-  then
-    let self1 ←
-      rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-        { self with tcb := { self.tcb with r1, r2 } } types.Notice.Ok
-    ok (true, self1)
-  else
-    let self1 ←
-      rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-        types.Error.Invalid
-    ok (false, self1)
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self n
+          180000#u64
+      if b
+      then
+        ok (true,
+          {
+            self
+              with
+              tcb :=
+                {
+                  self.tcb
+                    with
+                    r2_syn := (some (types.Threshold.Elapsed 180000#u64))
+                }
+          })
+      else ok (true, { self with tcb := { self.tcb with r2_syn := r2 } })
+    | types.Threshold.Elapsed ms =>
+      let i ← control.max64 ms 180000#u64
+      ok (true,
+        {
+          self
+            with
+            tcb :=
+              { self.tcb with r2_syn := (some (types.Threshold.Elapsed i)) }
+        })
 
 end fictionet_engine_tcp

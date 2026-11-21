@@ -305,10 +305,15 @@ theorem abort_allowanceWord (t : Tcb) (h : t.AllowanceWord) :
   unfold abort
   split <;> exact h
 
+theorem consume_allowanceWord (t : Tcb) (count : Nat) (h : t.AllowanceWord) :
+    (consume t count).1.AllowanceWord := by
+  unfold consume
+  dsimp only
+  repeat' (first | exact h | split)
+
 theorem deliver_allowanceWord (t : Tcb) (h : t.AllowanceWord) :
     (deliver t).1.AllowanceWord := by
   unfold deliver
-  dsimp only
   repeat' (first | exact h | split)
 
 theorem zeroWindowProbe_allowanceWord (t : Tcb) (h : t.AllowanceWord) :
@@ -411,6 +416,7 @@ theorem stepCore_allowanceWord (t : Tcb) (c : Choice) (e : Event) (h : t.Allowan
       | with_reducible apply receiveSegment_allowanceWord
       | with_reducible apply sendFin_allowanceWord
       | with_reducible apply abort_allowanceWord
+      | with_reducible apply consume_allowanceWord
       | with_reducible apply deliver_allowanceWord
       | with_reducible apply dispatch_allowanceWord
       | with_reducible apply poll_allowanceWord

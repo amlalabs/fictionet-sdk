@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.queue_Queue
+public import FictionetInterfaceDatagramsWithPorts.Groups.ToUdp
 public import FictionetInterfaceSockets.Groups.Event
-public import FictionetEngineSockets.Groups.ToTransport
+public import FictionetInterfaceStreams.Groups.Command
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,15 +26,27 @@ namespace fictionet_engine_sockets
 /-- [fictionet_engine_sockets::Sockets]
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
-structure Sockets (R : Type _) (H : Type _) (E : Type _) (P : Type _) (F :
-  Type _) (B : Type _) (D : Type _) (M : Type _) (I : Type _) where
-  records : R
-  held : H
-  up : fictionet_core.queue.Queue (fictionet_interface_sockets.Event E P F B D
-    M I) 4#usize
-  down : fictionet_core.queue.Queue (ToTransport E F B D) 4#usize
-  pending : fictionet_core.queue.Queue fictionet_core.pool.Id 8#usize
-  ports : Option fictionet_core.pool.Id
+structure Sockets (M : Type _) (Clause0_Endpoint : Type _) (Clause0_Peer :
+  Type _) (Clause0_Buffer : Type _) (Clause0_Octets : Type _) (Clause0_Params :
+  Type _) (Clause0_Info : Type _) (Clause0_Report : Type _) (Clause0_Error :
+  Type _) (Clause0_Datagram : Type _) (Clause0_Message : Type _)
+  (Clause0_Records : Type _) (Clause0_Held : Type _) (Clause0_Links : Type _)
+  where
+  records : Clause0_Records
+  held : Clause0_Held
+  links : Clause0_Links
+  awaiting : Option fictionet_core.pool.Id
+  awaiting_last : Option fictionet_core.pool.Id
+  up : fictionet_core.queue.Queue (fictionet_interface_sockets.Event
+    Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+    Clause0_Datagram Clause0_Message Clause0_Info Clause0_Params Clause0_Report
+    Clause0_Error) 4#usize
+  tcp : fictionet_core.queue.Queue (fictionet_interface_streams.Command
+    fictionet_core.pool.Id Clause0_Endpoint Clause0_Buffer Clause0_Octets
+    Clause0_Params) 4#usize
+  udp : fictionet_core.queue.Queue
+    (fictionet_interface_datagrams_with_ports.ToUdp fictionet_core.pool.Id
+    Clause0_Datagram) 4#usize
   unbinding : Option fictionet_core.pool.Id
   draining : Option fictionet_core.pool.Id
 

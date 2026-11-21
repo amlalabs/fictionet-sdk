@@ -393,9 +393,14 @@ theorem receiveData_peerSacks (t : Tcb) (p : Segment) :
   rw [receiveFin_peerSacks, receiveTextW_result, receiveText_peerSacks, primeFin_peerSacks,
     receiveUrgent_peerSacks]
 
+theorem consume_peerSacks (t : Tcb) (count : Nat) : (consume t count).1.peerSacks = t.peerSacks := by
+  unfold consume
+  dsimp only
+  repeat' split
+  all_goals rfl
+
 theorem deliver_peerSacks (t : Tcb) : (deliver t).1.peerSacks = t.peerSacks := by
   unfold deliver
-  dsimp only
   repeat' split
   all_goals rfl
 

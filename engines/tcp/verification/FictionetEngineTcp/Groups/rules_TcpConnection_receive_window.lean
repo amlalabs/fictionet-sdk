@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_sub0
-public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs
@@ -51,34 +51,31 @@ def rules.TcpConnection.receive_window
   let i2 ← control.sub0 i i1
   let i3 ← control.Tcb.window_cap self.tcb
   let free ← control.min64 i2 i3
-  if self.tcb.hold_window
-  then ok self.tcb.rcv_window
-  else
-    let (num, den) := self.tcb.receive_fraction
-    let den1 ← lift (UScalar.cast .U128 den)
-    let i4 ← lift (UScalar.cast .U128 num)
-    let i5 ← lift (UScalar.cast .U128 self.tcb.receive_capacity)
-    let share ← i4 * i5
-    let i6 ←
-      rules.TcpConnection.payload_limit coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-    let i7 ← lift (UScalar.cast .U128 i6)
-    let limit ← i7 * den1
-    let step ← if share < limit
-                 then ok share
-                 else ok limit
-    let step1 ← if step < den1
-                  then ok den1
-                  else ok step
-    let i8 ← lift (UScalar.cast .U128 free)
-    let i9 ← i8 * den1
-    let i10 ← lift (UScalar.cast .U128 self.tcb.rcv_window)
-    let i11 ← i10 * den1
-    let i12 ← i11 + step1
-    if i9 >= i12
-    then ok free
-    else ok self.tcb.rcv_window
+  let (num, den) := self.tcb.receive_fraction
+  let den1 ← lift (UScalar.cast .U128 den)
+  let i4 ← lift (UScalar.cast .U128 num)
+  let i5 ← lift (UScalar.cast .U128 self.tcb.receive_capacity)
+  let share ← i4 * i5
+  let i6 ←
+    rules.TcpConnection.payload_limit coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+  let i7 ← lift (UScalar.cast .U128 i6)
+  let limit ← i7 * den1
+  let step ← if share < limit
+               then ok share
+               else ok limit
+  let step1 ← if step < den1
+                then ok den1
+                else ok step
+  let i8 ← lift (UScalar.cast .U128 free)
+  let i9 ← i8 * den1
+  let i10 ← lift (UScalar.cast .U128 self.tcb.rcv_window)
+  let i11 ← i10 * den1
+  let i12 ← i11 + step1
+  if i9 >= i12
+  then ok free
+  else ok self.tcb.rcv_window
 
 end fictionet_engine_tcp

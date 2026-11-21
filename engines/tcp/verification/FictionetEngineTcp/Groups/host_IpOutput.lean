@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Advice
+public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.host_rows_Socket
-public import FictionetEngineTcp.Groups.types_Outgoing
+public import FictionetEngineTcp.Groups.types_Mptcp
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,9 +32,10 @@ namespace fictionet_engine_tcp
 inductive host.IpOutput (B : Type _) where
 | Send :
   host.rows.SocketPair →
-  types.IpOutput B →
+  types.ToIp B →
   Std.U8 →
   Std.U32 →
+  types.Mptcp →
   host.IpOutput B
 | Advise : fictionet_core.endpoints.Advice → host.IpOutput B
 

@@ -249,10 +249,15 @@ theorem abort_pendingSyn (t : Tcb) (h : t.PendingSyn) :
   unfold abort
   split <;> first | exact h | exact reject_pendingSyn t
 
+theorem consume_pendingSyn (t : Tcb) (count : Nat) (h : t.PendingSyn) :
+    (consume t count).1.PendingSyn := by
+  unfold consume
+  dsimp only
+  repeat' (first | exact h | split)
+
 theorem deliver_pendingSyn (t : Tcb) (h : t.PendingSyn) :
     (deliver t).1.PendingSyn := by
   unfold deliver
-  dsimp only
   repeat' (first | exact h | split)
 
 theorem zeroWindowProbe_pendingSyn (t : Tcb) (h : t.PendingSyn) :
@@ -349,6 +354,7 @@ theorem stepCore_pendingSyn (t : Tcb) (c : Choice) (e : Event) (h : t.PendingSyn
       | with_reducible apply receiveSegment_pendingSyn
       | with_reducible apply sendFin_pendingSyn
       | with_reducible apply abort_pendingSyn
+      | with_reducible apply consume_pendingSyn
       | with_reducible apply deliver_pendingSyn
       | with_reducible apply dispatch_pendingSyn
       | with_reducible apply poll_pendingSyn

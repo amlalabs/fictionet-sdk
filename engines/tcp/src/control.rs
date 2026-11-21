@@ -6,14 +6,17 @@
 //! and puts it at `2^32 + ISS`. The receiving side's are the spec's plus
 //! `2^32`, so a position lifted up to half a cycle below the peer's first
 //! sequence number is still positive. Either way the wire value is the low
-//! 32 bits. The connection stops taking input before any position, the
-//! clock or a counter reaches `2^62` (`Tcb::spent`).
+//! 32 bits. A connection whose position or counter comes near `2^62` aborts
+//! itself (`Tcb::spent`). The clock runs to `u64::MAX`, and a deadline that
+//! would come after it is stored at `FAR`, which never comes.
 
 use fictionet_core::TimerTable;
 use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
 use fictionet_core::serial;
 
-use crate::types::{Route, State};
+use fictionet_core::net::Address;
+
+use crate::types::{Route, State, Threshold};
 
 /// Where the receiving side's positions start: the spec's positions plus
 /// this.
@@ -22,28 +25,24 @@ pub const RECEIVE_BASE: u64 = 1 << 32;
 pub const CYCLE: u64 = 1 << 32;
 /// Half a cycle (RFC 9293 section 3.4).
 pub const HALF: u64 = 1 << 31;
-/// No position, time or counter of a live connection reaches this.
+/// No position or counter of a live connection reaches this.
 pub const LIMIT: u64 = 1 << 62;
 /// The machine's horizon (`TcpSpec.horizon`): a position or counter here
-/// spends the connection, and the clock stays below it.
+/// spends the connection.
 pub const HORIZON: u64 = LIMIT - 4 * CYCLE;
-/// The clock's last value inside the domain. A step at a later time stops
-/// the clock here (decision 1: fail closed past the machine limits).
-pub const LAST: u64 = HORIZON - 1;
-/// Deadlines stop here. The clock never reaches `LIMIT`, so a deadline this
-/// late never comes, like the later one the spec computes.
-pub const FAR: u64 = 1 << 63;
+/// Deadlines stop here, and a deadline here never comes, like the later
+/// one the spec computes: the clock may reach it, but no time is after it.
+pub const FAR: u64 = u64::MAX;
 
 /// `at + duration`, or `FAR` when that is later.
 pub fn later(at: u64, duration: u64) -> u64 {
-    if at >= FAR {
-        return FAR;
-    }
-    if duration >= FAR - at {
-        FAR
-    } else {
-        at + duration
-    }
+    at.saturating_add(duration)
+}
+
+/// Whether a deadline `at` has come by `now`: it is at or before `now`, and
+/// it is not `FAR`, which never comes.
+pub fn reached(at: u64, now: u64) -> bool {
+    (at <= now) & (at < FAR)
 }
 /// RFC 7323 section 2.3: the largest window a peer can advertise.
 pub const LARGEST_WINDOW: u64 = 65535 << 14;
@@ -79,7 +78,7 @@ pub fn lift_seq(base: u64, s: u32) -> u64 {
 
 /// RFC 9293 section 3.4 (`TcpSpec.liftSeq`, exactly): the position of `s`
 /// nearest `base`, signed, from core's serial displacement (RFC 1982); half
-/// a cycle away (no displacement) counts as below. Below 0 only for a
+/// a cycle away (no displacement) counts as below. FromIp 0 only for a
 /// `base` within half a cycle of 0, where `lift_seq` stops at 0.
 pub fn lift_signed(base: u64, s: u32) -> i128 {
     let d = match serial::signed_distance::<32>(wire(base) as u64, s as u64) {
@@ -105,15 +104,14 @@ pub fn in_window(next: u64, window: u64, position: u64) -> bool {
 
 /// Rows of the timer table: every deadline the spec services by polling
 /// except R2, whose service depends on R1 (`TcpSpec.deadlines`).
-pub const PENDING: usize = 0;
-pub const APPLICATION: usize = 1;
-pub const TIME_WAIT: usize = 2;
-pub const RETRANSMIT: usize = 3;
-pub const ACK_DUE: usize = 4;
-pub const PROBE: usize = 5;
-pub const OVERRIDE: usize = 6;
-pub const KEEP: usize = 7;
-pub const TIMERS: usize = 8;
+pub const APPLICATION: usize = 0;
+pub const TIME_WAIT: usize = 1;
+pub const RETRANSMIT: usize = 2;
+pub const ACK_DUE: usize = 3;
+pub const PROBE: usize = 4;
+pub const OVERRIDE: usize = 5;
+pub const KEEP: usize = 6;
+pub const TIMERS: usize = 7;
 
 /// RFC 5681 sections 2 and 3 (`TcpSpec.Congestion`), in octets.
 #[derive(Clone, Copy)]
@@ -128,6 +126,12 @@ pub struct Congestion {
     pub limited_sent: u64,
     pub limited_allowance: u64,
     pub bytes_acked: u64,
+    /// SND.NXT when congestion avoidance last raised cwnd. The next raise
+    /// waits for an ACK from SND.UNA at or past it: every octet it
+    /// acknowledges was sent after the last raise, so cwnd grows at most
+    /// once between a segment's transmission and its ACK (RFC 5681 section
+    /// 3.1, `TcpProtoSpec.CaPerRttOk`).
+    pub round_end: u64,
 }
 
 impl Congestion {
@@ -143,6 +147,7 @@ impl Congestion {
             limited_sent: 0,
             limited_allowance: 0,
             bytes_acked: 0,
+            round_end: 0,
         }
     }
 }
@@ -197,7 +202,6 @@ pub struct Choice {
     pub one_segment: Option<u64>,
     pub restart_window: Option<u64>,
     pub growth: Option<u64>,
-    pub slow_start_at_threshold: bool,
     pub close_ok: bool,
 }
 
@@ -206,11 +210,22 @@ pub fn chosen_threshold(choice: &Choice, flight: u64, mss: u64) -> u64 {
     pick(choice.loss_threshold, 1, loss_threshold(flight, mss))
 }
 
-/// RFC 5681 sections 3.1 and 3.2 (`TcpSpec.newAck`).
-pub fn new_ack(c: Congestion, choice: &Choice, byte_counting: bool, bytes: u64) -> Congestion {
-    if bytes == 0 {
-        return c;
-    }
+/// RFC 5681 sections 3.1 and 3.2 (`TcpSpec.newAck`): an ACK that moves
+/// SND.UNA from `una`, acknowledging `bytes` octets of text, with SND.NXT at
+/// `next`. Slow start runs while cwnd is below ssthresh; at or above it,
+/// congestion avoidance, where "cwnd MUST NOT be increased by more than SMSS
+/// bytes per RTT" (`round_end`). An ACK that acknowledges only the FIN
+/// (`bytes` zero) still ends fast recovery: it "acknowledges previously
+/// unacknowledged data" in rfc/tcp's sense (`acksNew`), so cwnd deflates to
+/// ssthresh (section 3.2 step 6); it grows nothing.
+pub fn new_ack(
+    c: Congestion,
+    choice: &Choice,
+    byte_counting: bool,
+    bytes: u64,
+    una: u64,
+    next: u64,
+) -> Congestion {
     let mut reset = c;
     reset.duplicate_acks = 0;
     reset.timeout_recovery = false;
@@ -222,19 +237,26 @@ pub fn new_ack(c: Congestion, choice: &Choice, byte_counting: bool, bytes: u64) 
         reset.bytes_acked = 0;
         return reset;
     }
-    let slow = (c.cwnd < c.ssthresh) | ((c.cwnd == c.ssthresh) & choice.slow_start_at_threshold);
-    if slow {
+    if bytes == 0 {
+        return reset;
+    }
+    if c.cwnd < c.ssthresh {
         reset.cwnd = c.cwnd + pick(choice.growth, 0, min64(bytes, c.mss));
         reset.bytes_acked = 0;
         return reset;
     }
+    let fresh = c.round_end <= una;
     if byte_counting {
-        if c.cwnd <= c.bytes_acked + bytes {
+        if fresh & (c.cwnd <= c.bytes_acked + bytes) {
             reset.cwnd = c.cwnd + pick(choice.growth, 0, c.mss);
             reset.bytes_acked = c.bytes_acked + bytes - c.cwnd;
+            reset.round_end = next;
         } else {
             reset.bytes_acked = c.bytes_acked + bytes;
         }
+        return reset;
+    }
+    if !fresh {
         return reset;
     }
     // Equation (3). A peer's zero MSS can leave cwnd at zero; the spec's
@@ -245,6 +267,7 @@ pub fn new_ack(c: Congestion, choice: &Choice, byte_counting: bool, bytes: u64) 
         c.mss * c.mss / c.cwnd
     };
     reset.cwnd = c.cwnd + min64(c.mss, max64(1, quotient));
+    reset.round_end = next;
     reset
 }
 
@@ -267,13 +290,25 @@ pub fn duplicate_ack(
         next.fast_recovery = true;
         next.bytes_acked = 0;
         next.ssthresh = threshold;
-        next.cwnd = threshold + 3 * c.mss;
+        next.cwnd = no_raise_in_avoidance(c, threshold + 3 * c.mss);
         return next;
     }
     if allow_limited & (count <= 2) {
         next.limited_allowance = c.limited_allowance + c.mss;
     }
     next
+}
+
+/// The cwnd the third duplicate ACK (RFC 5681 section 3.2 step 3) or a
+/// timeout (section 3.1) sets, `value`, kept at most cwnd in congestion
+/// avoidance: `TcpProtoSpec.CaPerRttOk` counts those records there, and RFC
+/// 5681 bounds both from above ("no more than").
+pub fn no_raise_in_avoidance(c: Congestion, value: u64) -> u64 {
+    if c.ssthresh <= c.cwnd {
+        min64(c.cwnd, value)
+    } else {
+        value
+    }
 }
 
 /// RFC 5681 section 3.2 step 1 (`TcpSpec.limitedTransmit`).
@@ -288,7 +323,7 @@ pub fn limited_transmit(c: &Congestion) -> u64 {
 /// RFC 5681 section 3.1 (`TcpSpec.congestionTimeout`).
 pub fn congestion_timeout(c: Congestion, choice: &Choice, flight: u64) -> Congestion {
     let mut next = c;
-    next.cwnd = pick(choice.one_segment, 1, c.mss);
+    next.cwnd = no_raise_in_avoidance(c, pick(choice.one_segment, 1, c.mss));
     next.fast_recovery = false;
     next.duplicate_acks = 0;
     next.timeout_recovery = true;
@@ -301,11 +336,14 @@ pub fn congestion_timeout(c: Congestion, choice: &Choice, flight: u64) -> Conges
     next
 }
 
-/// RFC 5681 section 4.1 (`TcpSpec.idleRestart`).
+/// RFC 5681 section 4.1 (`TcpSpec.idleRestart`): RW = min(IW, cwnd), with
+/// IW at most the initial window of the SMSS now (`TcpProtoSpec.IdleRestartOk`),
+/// which a smaller path MSS lowers below the one chosen at the handshake.
 pub fn idle_restart(c: Congestion, choice: &Choice, idle_for: u64, rto: u64) -> Congestion {
     let mut next = c;
     if idle_for > rto {
-        next.cwnd = pick(choice.restart_window, 1, min64(c.initial, c.cwnd));
+        let iw = min64(c.initial, initial_window(c.mss));
+        next.cwnd = pick(choice.restart_window, 1, min64(iw, c.cwnd));
     }
     next
 }
@@ -321,7 +359,7 @@ pub fn synchronized(s: State) -> bool {
         | State::Closing
         | State::LastAck
         | State::TimeWait => true,
-        State::Closed | State::Pending | State::Listen | State::SynSent => false,
+        State::Closed | State::Listen | State::SynSent => false,
     }
 }
 
@@ -344,7 +382,7 @@ pub fn readable(s: State) -> bool {
 /// RFC 9293 section 3.3.2 (`TcpSpec.holdsSequence`).
 pub fn holds_sequence(s: State) -> bool {
     match s {
-        State::Closed | State::Pending | State::Listen => false,
+        State::Closed | State::Listen => false,
         _ => true,
     }
 }
@@ -449,12 +487,23 @@ pub struct Tcb {
     pub sack_peer: bool,
     /// The peer has sent a SACK option on this connection (`Tcb.sackReported`).
     pub sack_reported: bool,
+    /// One modular block, left edge and length, that holds every SACK block
+    /// the peer has sent on this connection, or none before the first; a
+    /// length of `CYCLE` holds every block. A block not within it is new
+    /// SACK information (`TcpProtoSpec.newSackInfo`).
+    pub sack_cover: Option<(u32, u64)>,
+    /// The segment under way carried new SACK information.
+    pub sack_new: bool,
     pub ecn_active: bool,
     pub batch_pending: bool,
     pub peer_fin: bool,
     pub end_sent: bool,
     pub close_queued: bool,
     pub syn_retransmitted: bool,
+    /// How many segments with SYN the peer has sent this incarnation, up to
+    /// two: with two, its SYN or our SYN-ACK was lost (RFC 5681 section
+    /// 3.1, `TcpProtoSpec.synLost`).
+    pub peer_syns: u64,
     pub send_scale: u8,
     pub receive_scale: u8,
     pub iss: u64,
@@ -494,11 +543,17 @@ pub struct Tcb {
     pub source_route: Option<Route>,
     // Settings (`TcpSpec.ValidConfig`), and the ones commands change.
     pub nagle: bool,
-    pub hold_window: bool,
     pub keep_alive: bool,
     pub report_errors: bool,
     pub report_delivery: bool,
     pub route_from_user: bool,
+    /// The local address the OPEN named, IP selected or the peer's
+    /// segments were addressed to (RFC 9293 section 3.9.1.1, MUST-45).
+    pub local_address: Option<Address>,
+    /// An active OPEN named no local address and IP has selected none:
+    /// the first SYN waits for IP's selection (RFC 9293 section 3.9.1.1,
+    /// MUST-44).
+    pub source_wait: bool,
     pub byte_counting: bool,
     pub ipv6: bool,
     pub scale_enabled: bool,
@@ -511,13 +566,12 @@ pub struct Tcb {
     pub offered_scale: u8,
     pub override_timeout: u64,
     pub r1: u64,
-    pub r2: Option<u64>,
-    pub r2_syn: u64,
+    pub r2: Option<Threshold>,
+    pub r2_syn: Option<Threshold>,
     pub challenge_limit: u64,
     pub challenge_interval: u64,
     pub send_capacity: u64,
     pub receive_capacity: u64,
-    pub delivery_limit: u64,
     pub local_mss: u64,
     pub mms_r: u64,
     pub send_fraction: (u64, u64),
@@ -584,9 +638,11 @@ impl Tcb {
         65535u64 << self.receive_scale
     }
 
-    /// RFC 7323 sections 4.1 and 5.4 (`TcpSpec.timestamp`).
+    /// RFC 7323 sections 4.1 and 5.4 (`TcpSpec.timestamp`): the low 32 bits
+    /// of the clock plus the offset, taken from the clock's own low 32 bits
+    /// so the sum cannot overflow at any time.
     pub fn timestamp(&self) -> u32 {
-        wire(self.now + self.ts_offset as u64)
+        wire((self.now & 0xffff_ffff) + self.ts_offset as u64)
     }
 
     /// RFC 7323 sections 5.2 and 5.5 (`TcpSpec.recentValid`).
@@ -685,16 +741,16 @@ impl Tcb {
     }
 
     /// Whether a position or a counter has come within a `CYCLE` of
-    /// `HORIZON`, or `probe_interval` within a factor of two: the
-    /// connection then takes no more input and does no more work of its own
-    /// (`TcpSpec.Engine.Spent`). One limit for both, so a connection that
-    /// stops working also stops taking input and reports it.
+    /// `HORIZON`, or `probe_interval` within a factor of two: the event
+    /// that brought it there is followed by the connection's abort, which
+    /// leaves a fresh closed TCB (`TcpSpec.Engine.Spent`,
+    /// `TcpConnection::abort_spent`).
     ///
-    /// The margin is room for the step that crosses the limit: its polls,
-    /// its first input and its settle each move a position or counter by
-    /// less than a `CYCLE` and at most double `probe_interval`, and each
-    /// later one runs only while this is false. The clock is not here: it
-    /// stops at `LAST`.
+    /// The margin is room for the event that crosses the limit: one event
+    /// moves a position or counter by less than a `CYCLE` and at most
+    /// doubles `probe_interval`, and every event is followed by this test.
+    /// The clock is not here: it is no position or counter, and every
+    /// deadline computed from it stops at `FAR`.
     pub fn spent(&self) -> bool {
         let near = HORIZON - CYCLE;
         (self.snd_next >= near)

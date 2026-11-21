@@ -2,11 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineSockets.Groups.Sockets
-public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Record
-public import FictionetEngineSockets.Groups.Endpoint
+public import FictionetEngineSockets.Groups.Memory
+public import FictionetEngineSockets.Groups.names_Sockets_linkable
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,21 +23,29 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::take_binding]:
+/-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::take_binding]:
     Source: 'engines/sockets/src/calls.rs' -/
 def calls.Sockets.take_binding
-  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
-  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
-  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
-  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
-  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H E P F B D M I) (endpoint : E) (backlog : Std.U32) :
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
+  {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error : Type _}
+  {Clause0_Datagram : Type _} {Clause0_Message : Type _} {Clause0_Records :
+  Type _} {Clause0_Held : Type _} {Clause0_Links : Type _} (MemoryInst : Memory
+  M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params
+  Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
+  Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+  Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (endpoint : Clause0_Endpoint) (backlog : Std.U32) :
   Result ((Option (fictionet_core.pool.Id × fictionet_core.pool.Id)) ×
-    (Sockets R H E P F B D M I))
+    (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+    Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+    Clause0_Message Clause0_Records Clause0_Held Clause0_Links))
   := do
   let (r, t) ←
-    fictionet_corepoolPoolRRecordIdInst.take self.records (Record.Binding
+    MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.take self.records
+      (Record.Binding
       {
         endpoint,
         backlog,
@@ -51,40 +58,26 @@ def calls.Sockets.take_binding
   match r with
   | core.result.Result.Ok binding =>
     let (r1, t1) ←
-      fictionet_corepoolPoolRRecordIdInst.take t (Record.Listening binding
-        none)
+      MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.take t
+        (Record.Listening binding none)
     match r1 with
     | core.result.Result.Ok slot =>
-      let (o, get_mut_back) ←
-        fictionet_corepoolPoolRRecordIdInst.get_mut t1 binding
-      match o with
-      | none =>
-        let t2 := get_mut_back none
-        ok (some (binding, slot), { self with records := t2 })
-      | some r2 =>
-        match r2 with
-        | Record.Binding made =>
-          let t2 :=
-            get_mut_back (some (Record.Binding
-              { made with listening := (some slot) }))
-          ok (some (binding, slot), { self with records := t2 })
-        | Record.Listening _ _ =>
-          let t2 := get_mut_back o
-          ok (some (binding, slot), { self with records := t2 })
-        | Record.Waiting _ _ _ _ _ =>
-          let t2 := get_mut_back o
-          ok (some (binding, slot), { self with records := t2 })
-        | Record.Connection _ _ =>
-          let t2 := get_mut_back o
-          ok (some (binding, slot), { self with records := t2 })
-        | Record.Releasing _ =>
-          let t2 := get_mut_back o
-          ok (some (binding, slot), { self with records := t2 })
-        | Record.Port _ =>
-          let t2 := get_mut_back o
-          ok (some (binding, slot), { self with records := t2 })
+      let b ←
+        names.Sockets.linkable MemoryInst { self with records := t1 } slot
+      if b
+      then ok (some (binding, slot), { self with records := t1 })
+      else
+        let (_, t2) ←
+          MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.give t1
+            slot
+        let (_, t3) ←
+          MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.give t2
+            binding
+        ok (none, { self with records := t3 })
     | core.result.Result.Err _ =>
-      let (_, t2) ← fictionet_corepoolPoolRRecordIdInst.give t1 binding
+      let (_, t2) ←
+        MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.give t1
+          binding
       ok (none, { self with records := t2 })
   | core.result.Result.Err _ => ok (none, { self with records := t })
 

@@ -2,9 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Advice
+public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.host_rows_Socket
-public import FictionetEngineTcp.Groups.types_Outgoing
-public import FictionetEngineTcp.Groups.host_IpOutput
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,19 +31,12 @@ namespace fictionet_engine_tcp
 inductive host.Front (B : Type _) where
 | Send :
   host.rows.SocketPair →
-  types.IpOutput B →
+  types.ToIp B →
   Std.U8 →
   Std.U32 →
+  ((Slice Std.U8) × (Slice Std.U8)) →
+  Slice Std.U8 →
   host.Front B
 | Advise : fictionet_core.endpoints.Advice → host.Front B
-
-/-- [fictionet_engine_tcp::host::front_of]:
-    Source: 'engines/tcp/src/host/mod.rs' -/
-def host.front_of
-  {B : Type _} (output : host.IpOutput B) : Result (host.Front B) := do
-  match output with
-  | host.IpOutput.Send pair request diffserv receiver_limit =>
-    ok (host.Front.Send pair request diffserv receiver_limit)
-  | host.IpOutput.Advise advice => ok (host.Front.Advise advice)
 
 end fictionet_engine_tcp

@@ -25,6 +25,7 @@ namespace fictionet_engine_udp
 @[discriminant isize]
 inductive OwedIp (B : Type _) where
 | Send :
+  B →
   fictionet_core.net.header.Address →
   fictionet_core.net.header.Address →
   Std.U16 →

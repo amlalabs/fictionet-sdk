@@ -16,3 +16,6 @@ fictionet-interface-byte-stream = { path = "../../interfaces/byte-stream" }
 fictionet-interface-datagrams-with-ports = { path = "../../interfaces/datagrams-with-ports" }
 fictionet-interface-sockets = { path = "../../interfaces/sockets" }
 fictionet-interface-streams = { path = "../../interfaces/streams" }
+
+[dev-dependencies]
+fictionet-engine-tcp = { path = "../tcp" }

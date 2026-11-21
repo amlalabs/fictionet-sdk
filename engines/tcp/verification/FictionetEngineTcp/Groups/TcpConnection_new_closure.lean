@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.rules_Fx
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.receive_Window
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -32,10 +32,10 @@ def TcpConnection.new.closure (B : Type _) (S : Type _) (R : Type _) (V :
   Std.Usize) :=
 Unit
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<fictionet_engine_tcp::rules::Fx<B, R>>> for fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{closure}<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::call_mut]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<fictionet_engine_tcp::rules::Effect<B>>> for fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{closure}<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::call_mut]:
     Source: 'engines/tcp/src/lib.rs' -/
 def
-  TcpConnection.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionFx.call_mut
+  TcpConnection.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionEffect.call_mut
   {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
   Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
@@ -47,15 +47,15 @@ def
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
   (c : TcpConnection.new.closure B S R V SENT IPQ USERQ DEFER)
   (tupled_args : Std.Usize) :
-  Result ((Option (rules.Fx B R)) × (TcpConnection.new.closure B S R V SENT
+  Result ((Option (rules.Effect B)) × (TcpConnection.new.closure B S R V SENT
     IPQ USERQ DEFER))
   := do
   ok (none, c)
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<fictionet_engine_tcp::rules::Fx<B, R>>> for fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{closure}<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::call_once]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<fictionet_engine_tcp::rules::Effect<B>>> for fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{closure}<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::call_once]:
     Source: 'engines/tcp/src/lib.rs' -/
 def
-  TcpConnection.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionFx.call_once
+  TcpConnection.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionEffect.call_once
   {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
   Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
@@ -67,21 +67,21 @@ def
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
   (c : TcpConnection.new.closure B S R V SENT IPQ USERQ DEFER) (i : Std.Usize)
   :
-  Result (Option (rules.Fx B R))
+  Result (Option (rules.Effect B))
   := do
   let (o, _) ←
-    TcpConnection.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionFx.call_mut
+    TcpConnection.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionEffect.call_mut
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst typesServicesInst coreconvertAsRefRSliceU8Inst
       coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
       coreconvertAsMutVSliceU64Inst c i
   ok o
 
-/-- Trait implementation: [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<fictionet_engine_tcp::rules::Fx<B, R>>> for fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{closure}<B, S, R, V, SENT, IPQ, USERQ, DEFER>}]
+/-- Trait implementation: [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<fictionet_engine_tcp::rules::Effect<B>>> for fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{closure}<B, S, R, V, SENT, IPQ, USERQ, DEFER>}]
     Source: 'engines/tcp/src/lib.rs' -/
 @[reducible]
-def TcpConnection.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionFx {B
-  : Type _} {S : Type _} {R : Type _} {V : Type _} (SENT : Std.Usize) (IPQ :
+def TcpConnection.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionEffect
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} (SENT : Std.Usize) (IPQ :
   Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
@@ -91,20 +91,20 @@ def TcpConnection.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionFx {B
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64)) :
   core.ops.function.FnOnce (TcpConnection.new.closure B S R V SENT IPQ USERQ
-  DEFER) Std.Usize (Option (rules.Fx B R)) := {
+  DEFER) Std.Usize (Option (rules.Effect B)) := {
   call_once :=
-    TcpConnection.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionFx.call_once
+    TcpConnection.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionEffect.call_once
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst typesServicesInst coreconvertAsRefRSliceU8Inst
     coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
     coreconvertAsMutVSliceU64Inst
 }
 
-/-- Trait implementation: [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<fictionet_engine_tcp::rules::Fx<B, R>>> for fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{closure}<B, S, R, V, SENT, IPQ, USERQ, DEFER>}]
+/-- Trait implementation: [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<fictionet_engine_tcp::rules::Effect<B>>> for fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new::{closure}<B, S, R, V, SENT, IPQ, USERQ, DEFER>}]
     Source: 'engines/tcp/src/lib.rs' -/
 @[reducible]
-def TcpConnection.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionFx {B :
-  Type _} {S : Type _} {R : Type _} {V : Type _} (SENT : Std.Usize) (IPQ :
+def TcpConnection.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionEffect
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} (SENT : Std.Usize) (IPQ :
   Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
@@ -114,15 +114,15 @@ def TcpConnection.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionFx {B :
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64)) :
   core.ops.function.FnMut (TcpConnection.new.closure B S R V SENT IPQ USERQ
-  DEFER) Std.Usize (Option (rules.Fx B R)) := {
+  DEFER) Std.Usize (Option (rules.Effect B)) := {
   FnOnceInst :=
-    TcpConnection.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionFx
+    TcpConnection.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionEffect
     SENT IPQ USERQ DEFER coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
     coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
     coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
   call_mut :=
-    TcpConnection.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionFx.call_mut
+    TcpConnection.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionEffect.call_mut
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst typesServicesInst coreconvertAsRefRSliceU8Inst
     coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst

@@ -4,20 +4,17 @@ public import Aeneas
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Packet
-public import FictionetCore.Groups.pool_State
 public import FictionetEngineLink.Groups.rows_Nud
 public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.setup_ArpAging
-public import FictionetEngineLink.Groups.rows_Queue
+public import FictionetEngineLink.Groups.memory_Ring
 public import FictionetEngineLink.Groups.machine_Heard
 public import FictionetEngineLink.Groups.machine_Ipv6
 public import FictionetEngineLink.Groups.table_Table_get_mut
 public import FictionetEngineLink.Groups.discovery_alive
-public import FictionetEngineLink.Groups.table_Table_impl_free
 public import FictionetEngineLink.Groups.table_Table_add
-public import FictionetEngineLink.Groups.machine_Link_reserve
+public import FictionetEngineLink.Groups.table_Table_impl_free
 public import FictionetEngineLink.Groups.is_link_local
 public import FictionetEngineLink.Groups.table_Table_remove
 public import FictionetEngineLink.Groups.wire_PrefixOption
@@ -45,25 +42,21 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_link
-/-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::remove_prefix]: loop 0:
+/-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::remove_prefix]: loop 0:
     Source: 'engines/link/src/discovery.rs' -/
 @[rust_loop]
 def discovery.Link.remove_prefix_loop
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) («at» : Option fictionet_core.pool.Id)
-  (c : setup.Config) (i : Std.U64) (t : table.Table P R X T) (t1 : K)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  («at» : Option fictionet_core.pool.Id) (c : setup.Config) (i : Std.U64)
+  (t : table.Table Clause0_Packet Clause0_Rows Clause0_Buckets Clause0_Timers)
+  (t1 : Clause0_Packets)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
-  (o : Option Std.U32) (i1 : machine.Ipv6) (q : rows.Queue) (q1 : rows.Queue)
+  (o : Option Std.U32) (i1 : machine.Ipv6) (t2 : Clause0_Down)
+  (r : memory.Ring) (t3 : Clause0_Up) (r1 : memory.Ring)
   (o1 : Option fictionet_core.pool.Id) (i2 : Std.U16) (i3 : Std.U16)
   (o2 : Option fictionet_core.pool.Id) (i4 : Std.U16)
   (at1 : Option fictionet_core.pool.Id) (i5 : Std.U16) (i6 : Std.U16)
@@ -71,18 +64,14 @@ def discovery.Link.remove_prefix_loop
   (i12 : Std.U8) (o3 : Option Std.U64) (h : machine.Heard) (b : Bool)
   (b1 : Bool) (address : Std.U128) (length : Std.U8) (oldest : Bool)
   (before : Option fictionet_core.pool.Id) :
-  Result ((table.Table P R X T) × (Option fictionet_core.pool.Id) × Std.U16)
+  Result ((table.Table Clause0_Packet Clause0_Rows Clause0_Buckets
+    Clause0_Timers) × (Option fictionet_core.pool.Id) × Std.U16)
   := do
   match «at» with
   | none => ok (t, at1, i5)
   | some id =>
     let o4 ←
-      discovery.Link.prefix fictionet_corepoolPacketInst
-        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst
+      discovery.Link.prefix memoryMemoryInst
         {
           config := c,
           now := i,
@@ -91,8 +80,10 @@ def discovery.Link.remove_prefix_loop
           random := s,
           ipv4 := o,
           ipv6 := i1,
-          down := q,
-          up := q1,
+          down_places := t2,
+          down := r,
+          up_places := t3,
+          up := r1,
           addresses := o1,
           address_count := i2,
           formed := i3,
@@ -125,19 +116,21 @@ def discovery.Link.remove_prefix_loop
         else ok false
       if same
       then
-        let (t2, o5) ←
+        let (t4, o5) ←
           match before with
           | none => ok (t, «prefix».next)
           | some previous =>
             do
             let (o6, get_mut_back) ←
-              table.Table.get_mut coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst t previous
-            let t3 ←
+              table.Table.get_mut
+                memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+                memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+                memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+                memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+                memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+                memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+                t previous
+            let t5 ←
               match o6 with
               | none => ok (get_mut_back none)
               | some row =>
@@ -160,41 +153,38 @@ def discovery.Link.remove_prefix_loop
                 | rows.Body.Group _ _ => ok (get_mut_back o6)
                 | rows.Body.Waiting _ => ok (get_mut_back o6)
                 | rows.Body.Delayed _ => ok (get_mut_back o6)
-                | rows.Body.Down _ => ok (get_mut_back o6)
-                | rows.Body.Up _ => ok (get_mut_back o6)
-            ok (t3, at1)
-        let (_, t3) ←
-          table.Table.remove coreconvertAsRefRSliceSlotRowInst
-            coreconvertAsMutRSliceSlotRowInst
-            coreconvertAsRefXSliceOptionIdInst
-            coreconvertAsMutXSliceOptionIdInst
-            coreconvertAsRefTSliceOptionTimerInst
-            coreconvertAsMutTSliceOptionTimerInst t2 id
+            ok (t5, at1)
+        let (_, t5) ←
+          table.Table.remove
+            memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+            memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+            memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+            memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+            memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+            memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst t4
+            id
         let i13 ← i5 - 1#u16
-        discovery.Link.remove_prefix_loop fictionet_corepoolPacketInst
-          fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst «prefix».next c i t3 t1 s o
-          i1 q q1 o1 i2 i3 o2 i4 o5 i13 i6 i7 i8 i9 i10 i11 i12 o3 h b b1
-          address length oldest before
+        discovery.Link.remove_prefix_loop memoryMemoryInst «prefix».next c i
+          t5 t1 s o i1 t2 r t3 r1 o1 i2 i3 o2 i4 o5 i13 i6 i7 i8 i9 i10 i11 i12
+          o3 h b b1 address length oldest before
       else
         if last
         then
-          let (t2, o5) ←
+          let (t4, o5) ←
             match before with
             | none => ok (t, «prefix».next)
             | some previous =>
               do
               let (o6, get_mut_back) ←
-                table.Table.get_mut coreconvertAsRefRSliceSlotRowInst
-                  coreconvertAsMutRSliceSlotRowInst
-                  coreconvertAsRefXSliceOptionIdInst
-                  coreconvertAsMutXSliceOptionIdInst
-                  coreconvertAsRefTSliceOptionTimerInst
-                  coreconvertAsMutTSliceOptionTimerInst t previous
-              let t3 ←
+                table.Table.get_mut
+                  memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+                  memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+                  memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+                  memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+                  memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+                  memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+                  t previous
+              let t5 ←
                 match o6 with
                 | none => ok (get_mut_back none)
                 | some row =>
@@ -218,53 +208,43 @@ def discovery.Link.remove_prefix_loop
                   | rows.Body.Group _ _ => ok (get_mut_back o6)
                   | rows.Body.Waiting _ => ok (get_mut_back o6)
                   | rows.Body.Delayed _ => ok (get_mut_back o6)
-                  | rows.Body.Down _ => ok (get_mut_back o6)
-                  | rows.Body.Up _ => ok (get_mut_back o6)
-              ok (t3, at1)
-          let (_, t3) ←
-            table.Table.remove coreconvertAsRefRSliceSlotRowInst
-              coreconvertAsMutRSliceSlotRowInst
-              coreconvertAsRefXSliceOptionIdInst
-              coreconvertAsMutXSliceOptionIdInst
-              coreconvertAsRefTSliceOptionTimerInst
-              coreconvertAsMutTSliceOptionTimerInst t2 id
+              ok (t5, at1)
+          let (_, t5) ←
+            table.Table.remove
+              memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+              memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+              memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+              memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+              memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+              memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+              t4 id
           let i13 ← i5 - 1#u16
-          discovery.Link.remove_prefix_loop fictionet_corepoolPacketInst
-            fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-            coreconvertAsMutRSliceSlotRowInst
-            coreconvertAsRefXSliceOptionIdInst
-            coreconvertAsMutXSliceOptionIdInst
-            coreconvertAsRefTSliceOptionTimerInst
-            coreconvertAsMutTSliceOptionTimerInst «prefix».next c i t3 t1 s o
-            i1 q q1 o1 i2 i3 o2 i4 o5 i13 i6 i7 i8 i9 i10 i11 i12 o3 h b b1
-            address length oldest before
+          discovery.Link.remove_prefix_loop memoryMemoryInst «prefix».next c
+            i t5 t1 s o i1 t2 r t3 r1 o1 i2 i3 o2 i4 o5 i13 i6 i7 i8 i9 i10 i11
+            i12 o3 h b b1 address length oldest before
         else
           let b2 ← discovery.alive i «prefix».expires
           if b2
           then
-            discovery.Link.remove_prefix_loop fictionet_corepoolPacketInst
-              fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-              coreconvertAsMutRSliceSlotRowInst
-              coreconvertAsRefXSliceOptionIdInst
-              coreconvertAsMutXSliceOptionIdInst
-              coreconvertAsRefTSliceOptionTimerInst
-              coreconvertAsMutTSliceOptionTimerInst «prefix».next c i t t1 s
-              o i1 q q1 o1 i2 i3 o2 i4 at1 i5 i6 i7 i8 i9 i10 i11 i12 o3 h b b1
-              address length oldest «at»
+            discovery.Link.remove_prefix_loop memoryMemoryInst «prefix».next
+              c i t t1 s o i1 t2 r t3 r1 o1 i2 i3 o2 i4 at1 i5 i6 i7 i8 i9 i10
+              i11 i12 o3 h b b1 address length oldest «at»
           else
-            let (t2, o5) ←
+            let (t4, o5) ←
               match before with
               | none => ok (t, «prefix».next)
               | some previous =>
                 do
                 let (o6, get_mut_back) ←
-                  table.Table.get_mut coreconvertAsRefRSliceSlotRowInst
-                    coreconvertAsMutRSliceSlotRowInst
-                    coreconvertAsRefXSliceOptionIdInst
-                    coreconvertAsMutXSliceOptionIdInst
-                    coreconvertAsRefTSliceOptionTimerInst
-                    coreconvertAsMutTSliceOptionTimerInst t previous
-                let t3 ←
+                  table.Table.get_mut
+                    memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+                    memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+                    memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+                    memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+                    memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+                    memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+                    t previous
+                let t5 ←
                   match o6 with
                   | none => ok (get_mut_back none)
                   | some row =>
@@ -288,77 +268,60 @@ def discovery.Link.remove_prefix_loop
                     | rows.Body.Group _ _ => ok (get_mut_back o6)
                     | rows.Body.Waiting _ => ok (get_mut_back o6)
                     | rows.Body.Delayed _ => ok (get_mut_back o6)
-                    | rows.Body.Down _ => ok (get_mut_back o6)
-                    | rows.Body.Up _ => ok (get_mut_back o6)
-                ok (t3, at1)
-            let (_, t3) ←
-              table.Table.remove coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst t2 id
+                ok (t5, at1)
+            let (_, t5) ←
+              table.Table.remove
+                memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+                memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+                memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+                memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+                memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+                memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+                t4 id
             let i13 ← i5 - 1#u16
-            discovery.Link.remove_prefix_loop fictionet_corepoolPacketInst
-              fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-              coreconvertAsMutRSliceSlotRowInst
-              coreconvertAsRefXSliceOptionIdInst
-              coreconvertAsMutXSliceOptionIdInst
-              coreconvertAsRefTSliceOptionTimerInst
-              coreconvertAsMutTSliceOptionTimerInst «prefix».next c i t3 t1 s
-              o i1 q q1 o1 i2 i3 o2 i4 o5 i13 i6 i7 i8 i9 i10 i11 i12 o3 h b b1
-              address length oldest before
+            discovery.Link.remove_prefix_loop memoryMemoryInst «prefix».next
+              c i t5 t1 s o i1 t2 r t3 r1 o1 i2 i3 o2 i4 o5 i13 i6 i7 i8 i9 i10
+              i11 i12 o3 h b b1 address length oldest before
 partial_fixpoint
 
-/-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::remove_prefix]:
+/-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::remove_prefix]:
     Source: 'engines/link/src/discovery.rs' -/
 def discovery.Link.remove_prefix
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T)
-  (address : Std.U128) (length : Std.U8) (oldest : Bool) :
-  Result (machine.Link P K R X T)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up) (address : Std.U128)
+  (length : Std.U8) (oldest : Bool) :
+  Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   := do
   let (t, o, i) ←
-    discovery.Link.remove_prefix_loop fictionet_corepoolPacketInst
-      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self.prefixes self.config 
-      self.now self.table self.packets self.random self.ipv4 self.ipv6
-      self.down self.up self.addresses self.address_count self.formed
-      self.routers self.router_count self.prefixes self.prefix_count 
-      self.mtu self.hop_limit self.base_reachable_ms self.reachable_ms
-      self.redraw_at self.retrans_ms self.solicitations self.solicit_at
-      self.heard self.managed self.other address length oldest none
+    discovery.Link.remove_prefix_loop memoryMemoryInst self.prefixes
+      self.config self.now self.table self.packets self.random self.ipv4
+      self.ipv6 self.down_places self.down self.up_places self.up
+      self.addresses self.address_count self.formed self.routers
+      self.router_count self.prefixes self.prefix_count self.mtu self.hop_limit
+      self.base_reachable_ms self.reachable_ms self.redraw_at self.retrans_ms
+      self.solicitations self.solicit_at self.heard self.managed self.other
+      address length oldest none
   ok { self with table := t, prefixes := o, prefix_count := i }
 
-/-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::on_link_prefix]:
+/-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::on_link_prefix]:
     Source: 'engines/link/src/discovery.rs' -/
 def discovery.Link.on_link_prefix
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   (option : wire.PrefixOption) :
-  Result (machine.Link P K R X T)
+  Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   := do
   if option.on_link
   then
@@ -372,13 +335,7 @@ def discovery.Link.on_link_prefix
         then ok self
         else
           let self1 ←
-            discovery.Link.remove_prefix fictionet_corepoolPacketInst
-              fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-              coreconvertAsMutRSliceSlotRowInst
-              coreconvertAsRefXSliceOptionIdInst
-              coreconvertAsMutXSliceOptionIdInst
-              coreconvertAsRefTSliceOptionTimerInst
-              coreconvertAsMutTSliceOptionTimerInst self option.prefix
+            discovery.Link.remove_prefix memoryMemoryInst self option.prefix
               option.length false
           let expires ← discovery.expiry self1.now option.valid
           let b1 ← discovery.alive self1.now expires
@@ -387,43 +344,30 @@ def discovery.Link.on_link_prefix
             let self2 ←
               if self1.prefix_count >= self1.config.prefixes_max
               then
-                discovery.Link.remove_prefix fictionet_corepoolPacketInst
-                  fictionet_corepoolPacketsInst
-                  coreconvertAsRefRSliceSlotRowInst
-                  coreconvertAsMutRSliceSlotRowInst
-                  coreconvertAsRefXSliceOptionIdInst
-                  coreconvertAsMutXSliceOptionIdInst
-                  coreconvertAsRefTSliceOptionTimerInst
-                  coreconvertAsMutTSliceOptionTimerInst self1 option.prefix
-                  option.length true
+                discovery.Link.remove_prefix memoryMemoryInst self1
+                  option.prefix option.length true
               else ok self1
             let i ←
-              table.Table.impl.free coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self2.table
-            let i1 ←
-              machine.Link.reserve fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self2
-            let i2 ← i1 + 2#usize
-            if i <= i2
+              table.Table.impl.free
+                memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+                memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+                memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+                memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+                memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+                memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+                self2.table
+            if i <= 2#usize
             then ok self2
             else
               let (o, t) ←
-                table.Table.add coreconvertAsRefRSliceSlotRowInst
-                  coreconvertAsMutRSliceSlotRowInst
-                  coreconvertAsRefXSliceOptionIdInst
-                  coreconvertAsMutXSliceOptionIdInst
-                  coreconvertAsRefTSliceOptionTimerInst
-                  coreconvertAsMutTSliceOptionTimerInst self2.table
-                  (rows.Body.Prefix
+                table.Table.add
+                  memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+                  memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+                  memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+                  memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+                  memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+                  memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+                  self2.table (rows.Body.Prefix
                   {
                     address := option.prefix,
                     length := option.length,
@@ -433,18 +377,12 @@ def discovery.Link.on_link_prefix
               match o with
               | none => ok { self2 with table := t }
               | some _ =>
-                let i3 ← self2.prefix_count + 1#u16
-                ok { self2 with table := t, prefixes := o, prefix_count := i3 }
+                let i1 ← self2.prefix_count + 1#u16
+                ok { self2 with table := t, prefixes := o, prefix_count := i1 }
           else ok self1
       else
         let self1 ←
-          discovery.Link.remove_prefix fictionet_corepoolPacketInst
-            fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-            coreconvertAsMutRSliceSlotRowInst
-            coreconvertAsRefXSliceOptionIdInst
-            coreconvertAsMutXSliceOptionIdInst
-            coreconvertAsRefTSliceOptionTimerInst
-            coreconvertAsMutTSliceOptionTimerInst self option.prefix
+          discovery.Link.remove_prefix memoryMemoryInst self option.prefix
             option.length false
         let expires ← discovery.expiry self1.now option.valid
         let b ← discovery.alive self1.now expires
@@ -453,42 +391,30 @@ def discovery.Link.on_link_prefix
           let self2 ←
             if self1.prefix_count >= self1.config.prefixes_max
             then
-              discovery.Link.remove_prefix fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self1 option.prefix
+              discovery.Link.remove_prefix memoryMemoryInst self1 option.prefix
                 option.length true
             else ok self1
           let i ←
-            table.Table.impl.free coreconvertAsRefRSliceSlotRowInst
-              coreconvertAsMutRSliceSlotRowInst
-              coreconvertAsRefXSliceOptionIdInst
-              coreconvertAsMutXSliceOptionIdInst
-              coreconvertAsRefTSliceOptionTimerInst
-              coreconvertAsMutTSliceOptionTimerInst self2.table
-          let i1 ←
-            machine.Link.reserve fictionet_corepoolPacketInst
-              fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-              coreconvertAsMutRSliceSlotRowInst
-              coreconvertAsRefXSliceOptionIdInst
-              coreconvertAsMutXSliceOptionIdInst
-              coreconvertAsRefTSliceOptionTimerInst
-              coreconvertAsMutTSliceOptionTimerInst self2
-          let i2 ← i1 + 2#usize
-          if i <= i2
+            table.Table.impl.free
+              memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+              memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+              memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+              memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+              memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+              memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+              self2.table
+          if i <= 2#usize
           then ok self2
           else
             let (o, t) ←
-              table.Table.add coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self2.table
-                (rows.Body.Prefix
+              table.Table.add
+                memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+                memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+                memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+                memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+                memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+                memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+                self2.table (rows.Body.Prefix
                 {
                   address := option.prefix,
                   length := option.length,
@@ -498,30 +424,25 @@ def discovery.Link.on_link_prefix
             match o with
             | none => ok { self2 with table := t }
             | some _ =>
-              let i3 ← self2.prefix_count + 1#u16
-              ok { self2 with table := t, prefixes := o, prefix_count := i3 }
+              let i1 ← self2.prefix_count + 1#u16
+              ok { self2 with table := t, prefixes := o, prefix_count := i1 }
         else ok self1
   else ok self
 
-/-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::advertised_options]: loop 0:
+/-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::advertised_options]: loop 0:
     Source: 'engines/link/src/discovery.rs' -/
 @[rust_loop]
 def discovery.Link.advertised_options_loop
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (cursor : Std.Usize)
-  (self : machine.Link P K R X T) (bytes : Slice Std.U8)
-  (message : wire.Message) (multicast : Bool) :
-  Result (machine.Link P K R X T)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up) (cursor : Std.Usize)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
+  (bytes : Slice Std.U8) (message : wire.Message) (multicast : Bool) :
+  Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   := do
   let (o, cursor1) ← wire.next_option bytes message cursor
   match o with
@@ -529,43 +450,19 @@ def discovery.Link.advertised_options_loop
   | some option =>
     match option with
     | wire.NdOption.Source _ =>
-      discovery.Link.advertised_options_loop fictionet_corepoolPacketInst
-        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst cursor1 self bytes message
-        multicast
+      discovery.Link.advertised_options_loop memoryMemoryInst cursor1 self
+        bytes message multicast
     | wire.NdOption.Target _ =>
-      discovery.Link.advertised_options_loop fictionet_corepoolPacketInst
-        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst cursor1 self bytes message
-        multicast
+      discovery.Link.advertised_options_loop memoryMemoryInst cursor1 self
+        bytes message multicast
     | wire.NdOption.Prefix «prefix» =>
       let self1 ←
-        discovery.Link.on_link_prefix fictionet_corepoolPacketInst
-          fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst self «prefix»
+        discovery.Link.on_link_prefix memoryMemoryInst self «prefix»
       let self2 ←
-        addresses.Link.autonomous_prefix fictionet_corepoolPacketInst
-          fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst self1 «prefix» multicast
-      discovery.Link.advertised_options_loop fictionet_corepoolPacketInst
-        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst cursor1 self2 bytes message
-        multicast
+        addresses.Link.autonomous_prefix memoryMemoryInst self1 «prefix»
+          multicast
+      discovery.Link.advertised_options_loop memoryMemoryInst cursor1 self2
+        bytes message multicast
     | wire.NdOption.Mtu mtu =>
       let i ← setup.Config.mtu self.config
       let most ← lift (core.convert.num.FromU32U16.from i)
@@ -574,56 +471,32 @@ def discovery.Link.advertised_options_loop
         if mtu <= most
         then
           let i1 ← lift (UScalar.cast .U16 mtu)
-          discovery.Link.advertised_options_loop fictionet_corepoolPacketInst
-            fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-            coreconvertAsMutRSliceSlotRowInst
-            coreconvertAsRefXSliceOptionIdInst
-            coreconvertAsMutXSliceOptionIdInst
-            coreconvertAsRefTSliceOptionTimerInst
-            coreconvertAsMutTSliceOptionTimerInst cursor1
+          discovery.Link.advertised_options_loop memoryMemoryInst cursor1
             { self with mtu := i1 } bytes message multicast
         else
-          discovery.Link.advertised_options_loop fictionet_corepoolPacketInst
-            fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-            coreconvertAsMutRSliceSlotRowInst
-            coreconvertAsRefXSliceOptionIdInst
-            coreconvertAsMutXSliceOptionIdInst
-            coreconvertAsRefTSliceOptionTimerInst
-            coreconvertAsMutTSliceOptionTimerInst cursor1 self bytes message
-            multicast
+          discovery.Link.advertised_options_loop memoryMemoryInst cursor1 self
+            bytes message multicast
       else
-        discovery.Link.advertised_options_loop fictionet_corepoolPacketInst
-          fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst cursor1 self bytes message
-          multicast
+        discovery.Link.advertised_options_loop memoryMemoryInst cursor1 self
+          bytes message multicast
 partial_fixpoint
 
-/-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::advertised_options]:
+/-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::advertised_options]:
     Source: 'engines/link/src/discovery.rs' -/
 @[reducible]
 def discovery.Link.advertised_options
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   (bytes : Slice Std.U8) (message : wire.Message) (multicast : Bool) :
-  Result (machine.Link P K R X T)
+  Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   := do
-  discovery.Link.advertised_options_loop fictionet_corepoolPacketInst
-    fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-    coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-    coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-    coreconvertAsMutTSliceOptionTimerInst 0#usize self bytes message multicast
+  discovery.Link.advertised_options_loop memoryMemoryInst 0#usize self bytes
+    message multicast
 
 end fictionet_engine_link

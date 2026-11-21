@@ -8,6 +8,7 @@ public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.host_Keyed_Insts_Fictionet_engine_tcpTypesServices_iss
 public import FictionetEngineTcp.Groups.host_Bitmaps
 public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.TcpConnection_unpin
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -45,7 +46,10 @@ def TcpConnection.ip_discard
   Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
   let q ← fictionet_core.queue.Queue.discard self.ip
-  ok { self with ip := q }
+  TcpConnection.unpin coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    corecloneCloneInst typesServicesInst coreconvertAsRefRSliceU8Inst
+    coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst { self with ip := q }
 
 /-- [fictionet_engine_tcp::host::{impl fictionet_engine_tcp::host::Connection<B, F, fictionet_engine_tcp::host::Settings<W>> for fictionet_engine_tcp::TcpConnection<B, fictionet_engine_tcp::host::Keyed<W>, F, V, SENT, IPQ, USERQ, DEFER>}::ip_discard]:
     Source: 'engines/tcp/src/host/mod.rs'

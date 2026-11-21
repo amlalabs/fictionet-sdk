@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.rtt_TcpConfig
-public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.host_upper_Status
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Keyed
 public import FictionetEngineTcp.Groups.types_Services
@@ -10,24 +10,32 @@ public import FictionetEngineTcp.Groups.host_Keyed_Insts_Fictionet_engine_tcpTyp
 public import FictionetEngineTcp.Groups.host_Bitmaps
 public import FictionetEngineTcp.Groups.Config
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.IP_WORK
-public import FictionetEngineTcp.Groups.IP_RESERVE
-public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsDownIpOutput_holds
-public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsUpNotice_holds
-public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreSourceDownIpOutput_next
-public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreSourceUpNotice_next
-public import FictionetEngineTcp.Groups.rules_TcpConnection_abort
+public import FictionetEngineTcp.Groups.USER_WORK
+public import FictionetEngineTcp.Groups.USER_RESERVE
+public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsDownToIp_holds
+public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsUpToUser_holds
+public import FictionetEngineTcp.Groups.TcpConnection_unpin
+public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreSourceUpToUser_next
+public import FictionetEngineTcp.Groups.TcpConnection_receive_event
 public import FictionetEngineTcp.Groups.TcpConnection_room_below
 public import FictionetEngineTcp.Groups.TcpConnection_ip_discard
+public import FictionetEngineTcp.Groups.TcpConnection_send_end
+public import FictionetEngineTcp.Groups.TcpConnection_snd_una
+public import FictionetEngineTcp.Groups.TcpConnection_takes_send
+public import FictionetEngineTcp.Groups.TcpConnection_state
+public import FictionetEngineTcp.Groups.TcpConnection_send_room
+public import FictionetEngineTcp.Groups.TcpConnectionBKeyedFVSENTIPQUSERQDEFER_Insts_Fictionet_engine_tcpHostConnectionBFSettings_ready_octets
+public import FictionetEngineTcp.Groups.receive_Window_readable
+public import FictionetEngineTcp.Groups.send_SendBuffer_read
 public import FictionetEngineTcp.Groups.TcpConnection_ip_front
 public import FictionetEngineTcp.Groups.TcpConnection_write_waits
 public import FictionetEngineTcp.Groups.TcpConnection_peer_mss
 public import FictionetEngineTcp.Groups.TcpConnection_ipv6
-public import FictionetEngineTcp.Groups.TcpConnection_diffserv
-public import FictionetEngineTcp.Groups.TcpConnection_state
-public import FictionetEngineTcp.Groups.Storage
+public import FictionetEngineTcp.Groups.TcpConnectionBKeyedFVSENTIPQUSERQDEFER_Insts_Fictionet_engine_tcpHostConnectionBFSettings_diffserv
+public import FictionetEngineTcp.Groups.TcpConnectionBKeyedFVSENTIPQUSERQDEFER_Insts_Fictionet_engine_tcpHostConnectionBFSettings_state
+public import FictionetEngineTcp.Groups.IP_RESERVE
 public import FictionetEngineTcp.Groups.valid_settings
-public import FictionetEngineTcp.Groups.valid_retries
+public import FictionetEngineTcp.Groups.r2_beyond
 public import FictionetEngineTcp.Groups.initial_tcb
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -121,44 +129,44 @@ def
   core.convert.AsRef V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst :
   core.convert.AsMut V (Slice Std.U64)) : host.Connection (TcpConnection B
   (host.Keyed W) F V SENT IPQ USERQ DEFER) B F (host.Settings W) := {
-  fictionet_coreSMSelfUpBelowInst :=
-    TcpConnection.Insts.Fictionet_coreSMUpBelow SENT IPQ USERQ DEFER
+  fictionet_coreSMSelfUpFromIpInst :=
+    TcpConnection.Insts.Fictionet_coreSMUpFromIp SENT IPQ USERQ DEFER
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst (host.Keyed.Insts.Fictionet_engine_tcpTypesServices
     WorldInst) coreconvertAsRefFSliceU8Inst coreconvertAsMutFSliceU8Inst
     coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-  fictionet_coreSMSelfDownCommandInst :=
-    TcpConnection.Insts.Fictionet_coreSMDownCommand SENT IPQ USERQ DEFER
+  fictionet_coreSMSelfDownUserCallInst :=
+    TcpConnection.Insts.Fictionet_coreSMDownUserCall SENT IPQ USERQ DEFER
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst (host.Keyed.Insts.Fictionet_engine_tcpTypesServices
     WorldInst) coreconvertAsRefFSliceU8Inst coreconvertAsMutFSliceU8Inst
     coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-  fictionet_coreRoomSelfDownCommandInst :=
-    TcpConnection.Insts.Fictionet_coreRoomDownCommand SENT IPQ USERQ DEFER
+  fictionet_coreRoomSelfDownUserCallInst :=
+    TcpConnection.Insts.Fictionet_coreRoomDownUserCall SENT IPQ USERQ DEFER
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst (host.Keyed.Insts.Fictionet_engine_tcpTypesServices
     WorldInst) coreconvertAsRefFSliceU8Inst coreconvertAsMutFSliceU8Inst
     coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-  fictionet_coreSourceSelfDownIpOutputInst :=
-    TcpConnection.Insts.Fictionet_coreSourceDownIpOutput SENT IPQ USERQ DEFER
+  fictionet_coreSourceSelfDownToIpInst :=
+    TcpConnection.Insts.Fictionet_coreSourceDownToIp SENT IPQ USERQ DEFER
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst (host.Keyed.Insts.Fictionet_engine_tcpTypesServices
     WorldInst) coreconvertAsRefFSliceU8Inst coreconvertAsMutFSliceU8Inst
     coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-  fictionet_coreSourceSelfUpNoticeInst :=
-    TcpConnection.Insts.Fictionet_coreSourceUpNotice SENT IPQ USERQ DEFER
+  fictionet_coreSourceSelfUpToUserInst :=
+    TcpConnection.Insts.Fictionet_coreSourceUpToUser SENT IPQ USERQ DEFER
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst (host.Keyed.Insts.Fictionet_engine_tcpTypesServices
     WorldInst) coreconvertAsRefFSliceU8Inst coreconvertAsMutFSliceU8Inst
     coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-  fictionet_coreHoldsSelfDownIpOutputInst :=
-    TcpConnection.Insts.Fictionet_coreHoldsDownIpOutput SENT IPQ USERQ DEFER
+  fictionet_coreHoldsSelfDownToIpInst :=
+    TcpConnection.Insts.Fictionet_coreHoldsDownToIp SENT IPQ USERQ DEFER
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst (host.Keyed.Insts.Fictionet_engine_tcpTypesServices
     WorldInst) coreconvertAsRefFSliceU8Inst coreconvertAsMutFSliceU8Inst
     coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-  fictionet_coreHoldsSelfUpNoticeInst :=
-    TcpConnection.Insts.Fictionet_coreHoldsUpNotice SENT IPQ USERQ DEFER
+  fictionet_coreHoldsSelfUpToUserInst :=
+    TcpConnection.Insts.Fictionet_coreHoldsUpToUser SENT IPQ USERQ DEFER
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst (host.Keyed.Insts.Fictionet_engine_tcpTypesServices
     WorldInst) coreconvertAsRefFSliceU8Inst coreconvertAsMutFSliceU8Inst
@@ -218,6 +226,54 @@ def
     coreconvertAsMutVSliceU64Inst
   ip_front :=
     TcpConnectionBKeyedFVSENTIPQUSERQDEFER.Insts.Fictionet_engine_tcpHostConnectionBFSettings.ip_front
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    corecloneCloneInst WorldInst BitmapsInst coreconvertAsRefFSliceU8Inst
+    coreconvertAsMutFSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst
+  ip_octets :=
+    TcpConnectionBKeyedFVSENTIPQUSERQDEFER.Insts.Fictionet_engine_tcpHostConnectionBFSettings.ip_octets
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    corecloneCloneInst WorldInst BitmapsInst coreconvertAsRefFSliceU8Inst
+    coreconvertAsMutFSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst
+  readable :=
+    TcpConnectionBKeyedFVSENTIPQUSERQDEFER.Insts.Fictionet_engine_tcpHostConnectionBFSettings.readable
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    corecloneCloneInst WorldInst BitmapsInst coreconvertAsRefFSliceU8Inst
+    coreconvertAsMutFSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst
+  ready_octets :=
+    TcpConnectionBKeyedFVSENTIPQUSERQDEFER.Insts.Fictionet_engine_tcpHostConnectionBFSettings.ready_octets
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    corecloneCloneInst WorldInst BitmapsInst coreconvertAsRefFSliceU8Inst
+    coreconvertAsMutFSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst
+  send_room :=
+    TcpConnectionBKeyedFVSENTIPQUSERQDEFER.Insts.Fictionet_engine_tcpHostConnectionBFSettings.send_room
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    corecloneCloneInst WorldInst BitmapsInst coreconvertAsRefFSliceU8Inst
+    coreconvertAsMutFSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst
+  status :=
+    TcpConnectionBKeyedFVSENTIPQUSERQDEFER.Insts.Fictionet_engine_tcpHostConnectionBFSettings.status
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    corecloneCloneInst WorldInst BitmapsInst coreconvertAsRefFSliceU8Inst
+    coreconvertAsMutFSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst
+  takes_send :=
+    TcpConnectionBKeyedFVSENTIPQUSERQDEFER.Insts.Fictionet_engine_tcpHostConnectionBFSettings.takes_send
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    corecloneCloneInst WorldInst BitmapsInst coreconvertAsRefFSliceU8Inst
+    coreconvertAsMutFSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst
+  snd_una :=
+    TcpConnectionBKeyedFVSENTIPQUSERQDEFER.Insts.Fictionet_engine_tcpHostConnectionBFSettings.snd_una
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    corecloneCloneInst WorldInst BitmapsInst coreconvertAsRefFSliceU8Inst
+    coreconvertAsMutFSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst
+  send_end :=
+    TcpConnectionBKeyedFVSENTIPQUSERQDEFER.Insts.Fictionet_engine_tcpHostConnectionBFSettings.send_end
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst WorldInst BitmapsInst coreconvertAsRefFSliceU8Inst
     coreconvertAsMutFSliceU8Inst coreconvertAsRefVSliceU64Inst

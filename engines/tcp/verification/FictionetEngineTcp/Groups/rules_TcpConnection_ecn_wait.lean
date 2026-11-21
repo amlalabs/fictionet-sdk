@@ -2,13 +2,13 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.tcp_flags_ECE
-public import FictionetEngineTcp.Groups.control_FAR
+public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.control_later
 public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_max64
 public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.control_RETRANSMIT
-public import FictionetEngineTcp.Groups.types_Route
-public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_has
@@ -90,7 +90,9 @@ def rules.TcpConnection.react_ecn
         let threshold ← control.max64 i4 i6
         let i7 ← i / 2#u64
         let i8 ← control.max64 self.tcb.congestion.mss i7
-        ok (i8, threshold, true, before.snd_next)
+        let i9 ← control.min64 i i8
+        let i10 ← control.min64 self.tcb.congestion.ssthresh threshold
+        ok (i9, i10, true, before.snd_next)
     if i <= self.tcb.congestion.mss
     then
       rules.TcpConnection.ecn_wait coreconvertAsRefBSliceU8Inst

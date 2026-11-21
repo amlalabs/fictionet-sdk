@@ -4,22 +4,17 @@
 
 use fictionet_core::pool::{Id, Pool};
 
-use crate::{Endpoint, Event, Held, Hold, QUEUE, Record, Sockets};
+use crate::transport::user_event;
+use crate::{Held, Memory, QUEUE, Record, Sockets, TcpEventOf};
 
-impl<R, H, E, P, F, B, D, M, I> Sockets<R, H, E, P, F, B, D, M, I>
-where
-    R: Pool<Record<E, P>, Handle = Id>,
-    H: Pool<Held<B>, Handle = Id>,
-    E: Endpoint + Copy,
-    P: Copy,
-{
+impl<M: Memory> Sockets<M> {
     /// Whether there is room to hold one more thing.
     pub(crate) fn hold_room(&self) -> bool {
         self.held.room()
     }
 
     /// Holds `item` for the waiting record `slot`, after what it holds.
-    pub(crate) fn hold(&mut self, slot: Id, item: Hold<B>) {
+    pub(crate) fn hold(&mut self, slot: Id, item: TcpEventOf<M>) {
         let Ok(node) = self.held.take(Held { item, next: None }) else {
             return;
         };
@@ -75,9 +70,8 @@ where
             if let Some(Record::Connection { held, .. }) = self.records.get_mut(&connection) {
                 *held = node.next;
             }
-            match node.item {
-                Hold::Event(event) => self.say(Event::Stream { connection, event }),
-                Hold::Writable(room) => self.say(Event::Writable { connection, room }),
+            if let Some(up) = user_event::<M>(connection, node.item) {
+                self.say(up);
             }
             did = true;
         }

@@ -2,15 +2,13 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.queue_Queue_impl_len
+public import FictionetInterfaceDatagramsWithPorts.Groups.ToUdp
 public import FictionetInterfaceSockets.Groups.Event
-public import FictionetEngineSockets.Groups.ToTransport
+public import FictionetInterfaceStreams.Groups.Command
 public import FictionetEngineSockets.Groups.Sockets
-public import FictionetEngineSockets.Groups.Held
-public import FictionetEngineSockets.Groups.Record
-public import FictionetEngineSockets.Groups.Endpoint
+public import FictionetEngineSockets.Groups.Memory
 public import FictionetEngineSockets.Groups.QUEUE
 public import FictionetEngineSockets.Groups.unbind_Sockets_unbind_one
 @[expose] public section
@@ -30,76 +28,89 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::unbind::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::unbind_work]: loop 0:
+/-- [fictionet_engine_sockets::unbind::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::unbind_work]: loop 0:
     Source: 'engines/sockets/src/unbind.rs' -/
 @[rust_loop]
 def unbind.Sockets.unbind_work_loop
-  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
-  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
-  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
-  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
-  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H E P F B D M I) (did : Bool) :
-  Result (R × H × (fictionet_core.queue.Queue
-    (fictionet_interface_sockets.Event E P F B D M I) 4#usize) ×
-    (fictionet_core.queue.Queue (ToTransport E F B D) 4#usize) ×
-    (fictionet_core.queue.Queue fictionet_core.pool.Id 8#usize) × (Option
-    fictionet_core.pool.Id) × (Option fictionet_core.pool.Id) × (Option
-    fictionet_core.pool.Id) × Bool)
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
+  {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error : Type _}
+  {Clause0_Datagram : Type _} {Clause0_Message : Type _} {Clause0_Records :
+  Type _} {Clause0_Held : Type _} {Clause0_Links : Type _} (MemoryInst : Memory
+  M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params
+  Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
+  Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+  Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links) (did : Bool) :
+  Result (Clause0_Records × Clause0_Held × Clause0_Links × (Option
+    fictionet_core.pool.Id) × (Option fictionet_core.pool.Id) ×
+    (fictionet_core.queue.Queue (fictionet_interface_sockets.Event
+    Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+    Clause0_Datagram Clause0_Message Clause0_Info Clause0_Params Clause0_Report
+    Clause0_Error) 4#usize) × (fictionet_core.queue.Queue
+    (fictionet_interface_streams.Command fictionet_core.pool.Id
+    Clause0_Endpoint Clause0_Buffer Clause0_Octets Clause0_Params) 4#usize) ×
+    (fictionet_core.queue.Queue (fictionet_interface_datagrams_with_ports.ToUdp
+    fictionet_core.pool.Id Clause0_Datagram) 4#usize) × (Option
+    fictionet_core.pool.Id) × (Option fictionet_core.pool.Id) × Bool)
   := do
   match self.unbinding with
   | none =>
-    ok (self.records, self.held, self.up, self.down, self.pending, self.ports,
-      none, self.draining, did)
+    ok (self.records, self.held, self.links, self.awaiting, self.awaiting_last,
+      self.up, self.tcp, self.udp, none, self.draining, did)
   | some binding =>
     let i ← fictionet_core.queue.Queue.impl.len self.up
     if i >= QUEUE
     then
-      ok (self.records, self.held, self.up, self.down, self.pending,
-        self.ports, self.unbinding, self.draining, did)
+      ok (self.records, self.held, self.links, self.awaiting,
+        self.awaiting_last, self.up, self.tcp, self.udp, self.unbinding,
+        self.draining, did)
     else
-      let i1 ← fictionet_core.queue.Queue.impl.len self.down
+      let i1 ← fictionet_core.queue.Queue.impl.len self.tcp
       if i1 >= QUEUE
       then
-        ok (self.records, self.held, self.up, self.down, self.pending,
-          self.ports, self.unbinding, self.draining, did)
+        ok (self.records, self.held, self.links, self.awaiting,
+          self.awaiting_last, self.up, self.tcp, self.udp, self.unbinding,
+          self.draining, did)
       else
-        let self1 ←
-          unbind.Sockets.unbind_one fictionet_corepoolPoolRRecordIdInst
-            fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
-            coremarkerCopyInst1 self binding
-        unbind.Sockets.unbind_work_loop fictionet_corepoolPoolRRecordIdInst
-          fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
-          coremarkerCopyInst1 self1 true
+        let self1 ← unbind.Sockets.unbind_one MemoryInst self binding
+        unbind.Sockets.unbind_work_loop MemoryInst self1 true
 partial_fixpoint
 
-/-- [fictionet_engine_sockets::unbind::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::unbind_work]:
+/-- [fictionet_engine_sockets::unbind::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::unbind_work]:
     Source: 'engines/sockets/src/unbind.rs' -/
 def unbind.Sockets.unbind_work
-  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
-  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
-  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
-  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
-  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H E P F B D M I) :
-  Result (Bool × (Sockets R H E P F B D M I))
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
+  {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error : Type _}
+  {Clause0_Datagram : Type _} {Clause0_Message : Type _} {Clause0_Records :
+  Type _} {Clause0_Held : Type _} {Clause0_Links : Type _} (MemoryInst : Memory
+  M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params
+  Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
+  Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+  Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links) :
+  Result (Bool × (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+    Clause0_Octets Clause0_Params Clause0_Info Clause0_Report Clause0_Error
+    Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
+    Clause0_Links))
   := do
-  let (t, t1, q, q1, q2, o, o1, o2, did) ←
-    unbind.Sockets.unbind_work_loop fictionet_corepoolPoolRRecordIdInst
-      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
-      coremarkerCopyInst1 self false
+  let (t, t1, t2, o, o1, q, q1, q2, o2, o3, did) ←
+    unbind.Sockets.unbind_work_loop MemoryInst self false
   ok (did,
     {
       records := t,
       held := t1,
+      links := t2,
+      awaiting := o,
+      awaiting_last := o1,
       up := q,
-      down := q1,
-      pending := q2,
-      ports := o,
-      unbinding := o1,
-      draining := o2
+      tcp := q1,
+      udp := q2,
+      unbinding := o2,
+      draining := o3
     })
 
 end fictionet_engine_sockets

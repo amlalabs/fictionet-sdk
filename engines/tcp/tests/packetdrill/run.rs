@@ -20,12 +20,23 @@ use std::vec::Vec;
 
 use fictionet_core::Time as Tick;
 use fictionet_engine_tcp::{
-    Arrival, Below, Command, Config, Error, Notice, Options, Outgoing, Payload, SackBlock, Segment,
-    State, Timestamps, flags,
+    Arrival, CallError, Config, FromIp, Options, Payload, RecvMore, Report, SackBlock, Segment,
+    State, Timestamps, ToUser, UserCall, flags,
 };
 
 use super::parse::{Call, Dir, Ecn, Kind, Opt, Packet, Stmt, When, parse};
-use crate::support::{Buf, Bytes, Host, Setup, octets, piece};
+use crate::support::{Buf, Bytes, Host, Outgoing, Setup, octets, piece};
+
+/// A segment as IP hands it up, to this host's address, with no IP options.
+fn received(arrival: Arrival<Buf>) -> FromIp<Buf> {
+    FromIp::Segment {
+        arrival,
+        more: RecvMore {
+            local_address: fictionet_core::net::Address::V4(0x0a00_0001),
+            ip_options: Payload::empty(),
+        },
+    }
+}
 
 /// The engine's ISS in every run, and the peer's ISN the scripts' zero
 /// stands for. Both far from zero, so a missed offset shows.
@@ -177,7 +188,7 @@ enum Cause {
 
 struct Sent {
     at: u64,
-    out: Outgoing<Buf>,
+    out: Outgoing,
     cause: Cause,
 }
 
@@ -226,7 +237,7 @@ struct Run {
     consumed: usize,
     eof: bool,
     reset: bool,
-    errors: Vec<Error>,
+    errors: Vec<CallError>,
     /// Octets the application wrote; octets a blocking write still holds.
     written: u32,
     unwritten: u64,
@@ -236,7 +247,7 @@ struct Run {
     last_tsval: Option<u32>,
     /// Options of the peer's SYN, for the SYN-ACK checks.
     peer_syn: Option<Options>,
-    keep: (bool, u64, u64, u64),
+    keep: (bool, u64),
     /// Commands given to the current engine; buffer sizes can change only
     /// before the first.
     commands: usize,
@@ -305,7 +316,7 @@ fn payload_bytes(p: &Payload<Buf>) -> Vec<u8> {
 fn synchronized(s: State) -> bool {
     !matches!(
         s,
-        State::Closed | State::Pending | State::Listen | State::SynSent | State::SynReceived
+        State::Closed | State::Listen | State::SynSent | State::SynReceived
     )
 }
 
@@ -335,7 +346,7 @@ impl Run {
             ts_shift: None,
             last_tsval: None,
             peer_syn: None,
-            keep: (false, 7_200_000, 75_000, 9),
+            keep: (false, 7_200_000),
             commands: 0,
             slack: None,
             notes: Vec::new(),
@@ -397,22 +408,20 @@ impl Run {
             });
         }
         h.other.clear();
+        for b in h.read() {
+            let k = self.rx.len() as u32 + 1;
+            if b != peer_octet(k) {
+                return diverged(format!(
+                    "delivered octet at relative sequence {k} is not the peer's"
+                ));
+            }
+            self.rx.push(b);
+        }
         for n in h.told() {
             match n {
-                Notice::Data(o) => {
-                    for &b in o.bytes() {
-                        let k = self.rx.len() as u32 + 1;
-                        if b != peer_octet(k) {
-                            return diverged(format!(
-                                "delivered octet at relative sequence {k} is not the peer's"
-                            ));
-                        }
-                        self.rx.push(b);
-                    }
-                }
-                Notice::EndOfStream => self.eof = true,
-                Notice::Reset => self.reset = true,
-                Notice::Error(e) => self.errors.push(e),
+                ToUser::Report(Report::ConnectionClosing) => self.eof = true,
+                ToUser::Report(Report::Aborted) => self.reset = true,
+                ToUser::Refused(e) => self.errors.push(e),
                 _ => {}
             }
         }
@@ -479,7 +488,7 @@ impl Run {
         Ok(true)
     }
 
-    fn command(&mut self, c: Command<Buf, Bytes>) -> Step {
+    fn command(&mut self, c: UserCall<Buf, Bytes>) -> Step {
         self.commands += 1;
         let h = self.host()?;
         let taken = h.command(c);
@@ -506,9 +515,10 @@ impl Run {
             .map(|i| our_octet(start.wrapping_add(i)))
             .collect();
         let before = self.errors.len();
-        self.command(Command::Write {
+        self.command(UserCall::Send {
             data: octets(&data),
             urgent: true,
+            push: true,
         })?;
         if self.errors.len() > before {
             return diverged(format!(
@@ -576,9 +586,10 @@ impl Run {
             .collect();
         let before = self.errors.len();
         let h = self.host.as_mut().expect("host");
-        h.command(Command::Write {
+        h.command(UserCall::Send {
             data: octets(&data),
             urgent: false,
+            push: true,
         });
         self.collect(&Cause::Other)?;
         if self.errors.len() > before {
@@ -829,7 +840,7 @@ impl Run {
         let (l, r) = (PEER_ISN.wrapping_add(p.start), PEER_ISN.wrapping_add(p.end));
         let r = if before(edge, r) { edge } else { r };
         let range = (p.len > 0 && before(l, r)).then_some((l, r));
-        h.below(Below::Segment(arrival));
+        h.below(received(arrival));
         self.collect(&Cause::Inbound {
             line: self.line,
             text,
@@ -1177,21 +1188,23 @@ impl Run {
         }
     }
 
-    fn check_ecn(&mut self, p: &Packet, out: &Outgoing<Buf>) -> Step {
+    fn check_ecn(&mut self, p: &Packet, out: &Outgoing) -> Step {
+        // The engine asks for ECT(0) (RFC 3168 section 6.1.1) or for none.
+        let ecn = if out.ect { 2 } else { 0 };
         let ok = match p.ecn {
             None => true,
-            Some(Ecn::NotEct) => out.ecn == 0,
-            Some(Ecn::Ect0) => out.ecn == 2,
-            Some(Ecn::Ect1) => out.ecn == 1,
-            Some(Ecn::Either) => out.ecn == 1 || out.ecn == 2,
-            Some(Ecn::Ce) => out.ecn == 3,
+            Some(Ecn::NotEct) => ecn == 0,
+            Some(Ecn::Ect0) => ecn == 2,
+            Some(Ecn::Ect1) => ecn == 1,
+            Some(Ecn::Either) => ecn == 1 || ecn == 2,
+            Some(Ecn::Ce) => ecn == 3,
         };
         if ok {
             Ok(())
         } else {
             diverged(format!(
                 "expected IP ECN {:?}, the engine asked for codepoint {}",
-                p.ecn, out.ecn
+                p.ecn, ecn
             ))
         }
     }
@@ -1499,7 +1512,7 @@ impl Run {
             "shutdown" => {
                 let how = c.args.get(1).map(|s| s.trim()).unwrap_or("");
                 match how {
-                    "SHUT_WR" | "SHUT_RDWR" => self.command(Command::Close),
+                    "SHUT_WR" | "SHUT_RDWR" => self.command(UserCall::Close),
                     _ => unsupported(format!("shutdown {how}")),
                 }
             }
@@ -1550,9 +1563,10 @@ impl Run {
         let n = 1;
         let data: Vec<u8> = (0..n).map(|i| our_octet(self.written + 1 + i)).collect();
         let h = self.host()?;
-        h.command(Command::Write {
+        h.command(UserCall::Send {
             data: octets(&data),
             urgent: false,
+            push: true,
         });
         self.collect(&Cause::Other)?;
         let refused = self.errors.len() > before;
@@ -1631,7 +1645,7 @@ impl Run {
                 return Ok(());
             }
             return match state {
-                State::Listen => self.command(Command::Close),
+                State::Listen => self.command(UserCall::Close),
                 State::Closed => Ok(()),
                 _ => unsupported("listener closed with a connection never accepted"),
             };
@@ -1642,12 +1656,12 @@ impl Run {
             );
         }
         if self.linger_zero {
-            return self.command(Command::Abort);
+            return self.command(UserCall::Abort);
         }
         if state == State::Closed {
             return Ok(());
         }
-        self.command(Command::Close)
+        self.command(UserCall::Close)
     }
 
     fn unread(&self) -> usize {
@@ -1665,12 +1679,12 @@ impl Run {
             ("SO_REUSEADDR" | "SO_REUSEPORT", _) => Ok(()),
             ("SO_RCVBUF", Some(n)) => self.set_capacity(true, n),
             ("SO_SNDBUF", Some(n)) => self.set_capacity(false, n),
-            ("TCP_NODELAY", Some(n)) => self.command(Command::SetNagle(n == 0)),
+            ("TCP_NODELAY", Some(n)) => self.command(UserCall::SetNagle(n == 0)),
             ("TCP_USER_TIMEOUT", Some(ms)) => {
                 if ms == 0 {
                     return unsupported("TCP_USER_TIMEOUT 0 (back to Linux's default)");
                 }
-                self.command(Command::SetUserTimeout(ms))
+                self.command(UserCall::SetUserTimeout(Some(ms)))
             }
             ("SO_KEEPALIVE", Some(n)) => {
                 self.keep.0 = n != 0;
@@ -1680,14 +1694,8 @@ impl Run {
                 self.keep.1 = s * 1000;
                 self.keep_alive()
             }
-            ("TCP_KEEPINTVL", Some(s)) => {
-                self.keep.2 = s * 1000;
-                self.keep_alive()
-            }
-            ("TCP_KEEPCNT", Some(n)) => {
-                self.keep.3 = n;
-                self.keep_alive()
-            }
+            ("TCP_KEEPINTVL", Some(s)) => self.set_keep(Some(s * 1000), None),
+            ("TCP_KEEPCNT", Some(n)) => self.set_keep(None, Some(n)),
             ("SO_LINGER", _) => {
                 if v.contains("l_onoff=1") && v.contains("l_linger=0") {
                     self.linger_zero = true;
@@ -1701,13 +1709,33 @@ impl Run {
     }
 
     fn keep_alive(&mut self) -> Step {
-        let (on, idle, interval, limit) = self.keep;
-        self.command(Command::SetKeepAlive {
-            on,
-            idle,
-            interval,
-            limit,
-        })
+        let (on, idle) = self.keep;
+        self.command(UserCall::SetKeepAlive { on, idle })
+    }
+
+    /// TCP_KEEPINTVL and TCP_KEEPCNT: the time between unanswered
+    /// keep-alives and how many make the connection dead, which the engine
+    /// takes only when it is made (`Config`).
+    fn set_keep(&mut self, interval: Option<u64>, limit: Option<u64>) -> Step {
+        let fresh = self
+            .host
+            .as_ref()
+            .is_some_and(|h| h.tcp.state() == State::Closed)
+            && self.commands == 0;
+        if !fresh {
+            return unsupported("a keep-alive interval or count set after a call");
+        }
+        if let Some(i) = interval {
+            self.config.config.keep_interval = i;
+        }
+        if let Some(n) = limit {
+            self.config.config.keep_limit = n;
+        }
+        let now = self.now();
+        let mut h = Host::new(self.config, ISS);
+        h.now = now;
+        self.host = Some(h);
+        Ok(())
     }
 
     fn shell(&mut self, cmd: &str) -> Step {

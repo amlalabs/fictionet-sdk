@@ -43,14 +43,15 @@ use fictionet_core::net::Address;
 use fictionet_core::pool::{FreeList, Id, Pool, Slot};
 use fictionet_core::{Matches, Piece, SM, Source, Stream, Table, Time};
 use fictionet_engine_tcp::host::{
-    Answer, Bitmaps, Bucket, Command, Config, Event, Front, Incoming, Index, Ip, IpInput,
-    IpOutput as Output, Key, Keyed, Listening, Memory, Row, Settings, Socket, SocketPair, Tcp,
-    World,
+    Bitmaps, Bucket, Command, Config, Endpoint, Event, Front, Incoming, Index, Ip, IpInput,
+    IpOutput as Output, Key, Keyed, Memory, OpenOptions, Row, SendParams, Settings, Socket,
+    SocketPair, Tcp, World,
 };
 use fictionet_engine_tcp::{
-    Arrival, Command as Call, IpOutput, Notice, Options, Payload, Route, SackBlock, Segment,
-    TcpConnection, piece_of,
+    Arrival, Mptcp, Options, Payload, Route, SackBlock, Segment, SegmentIn, TcpConnection, ToIp,
+    piece_of,
 };
+use fictionet_interface_streams::{Call, Command as Many, Event as Told, Notice};
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
 use fictionet_proto_tcp::tcp::Header;
 use smoltcp::iface::{Config as InterfaceConfig, Interface, SocketHandle, SocketSet};
@@ -296,24 +297,36 @@ impl Wire for Decoded {
 fn wire_in_place(sent: Front<'_, Buf>) -> Option<IpInput<Buf>> {
     let Front::Send {
         pair,
-        request: IpOutput::Send(out),
+        request: ToIp::Segment { segment: out, .. },
+        text,
         ..
     } = sent
     else {
         return None;
     };
+    // What crosses owns the text read in place.
+    let mut segment = out.clone();
+    if !segment.payload.is_empty() {
+        let mut bytes = text.0.to_vec();
+        bytes.extend_from_slice(text.1);
+        segment.payload = Payload::one(Piece::new(Buf(Pooled::copy_of(&bytes))));
+    }
     Some(IpInput::Segment(Incoming {
         source: pair.local.address,
         destination: pair.remote.address,
-        source_port: pair.local.port,
-        destination_port: pair.remote.port,
-        arrival: Arrival {
-            segment: out.segment.clone(),
-            broadcast_destination: false,
-            source_valid: true,
-            more: false,
-            ce: false,
-            return_route: None,
+        arrival: SegmentIn {
+            source_port: pair.local.port,
+            destination_port: pair.remote.port,
+            arrival: Arrival {
+                segment,
+                broadcast_destination: false,
+                source_valid: true,
+                more: false,
+                ce: false,
+                return_route: None,
+            },
+            ip_options: Payload::empty(),
+            mptcp: Mptcp::empty(),
         },
     }))
 }
@@ -403,10 +416,30 @@ fn host<const M: usize, const H: usize>(address: Address, seed: u8) -> Box<Host>
     Box::new(Tcp::new(config, Net(address), settings, memory, &mut entropy).expect("valid"))
 }
 
-fn command(h: &mut Host, now: u64, c: Command<Id, Buf, Bytes>) -> Answer<Id, Bytes> {
+/// Gives `h` the command `c` and takes its first event: the answer to an
+/// OPEN, or for a call whatever `h` tells first, which is not a refusal.
+fn command(h: &mut Host, now: u64, c: Command<Id, Buf, Bytes>) -> Option<Event<Id, Bytes>> {
     let mut one = One(Some(c));
     let _ = SM::<Command<Id, Buf, Bytes>>::step(h, Time(now), &mut one);
-    Source::<Answer<Id, Bytes>>::next(h).expect("an answer")
+    let event = Source::<Event<Id, Bytes>>::next(h);
+    assert!(!matches!(
+        event,
+        Some(Told::Stream {
+            notice: Notice::Refused(_),
+            ..
+        })
+    ));
+    event
+}
+
+/// What an OPEN names, the host choosing the rest.
+const fn endpoint(port: u16, remote: Option<Socket>) -> Endpoint {
+    Endpoint {
+        address: None,
+        port,
+        remote,
+        options: OpenOptions::kept(),
+    }
 }
 
 fn wire(sent: Output<Buf>) -> Option<IpInput<Buf>> {
@@ -414,18 +447,22 @@ fn wire(sent: Output<Buf>) -> Option<IpInput<Buf>> {
         return None;
     };
     match request {
-        IpOutput::Send(out) => Some(IpInput::Segment(Incoming {
+        ToIp::Segment { segment: out, .. } => Some(IpInput::Segment(Incoming {
             source: pair.local.address,
             destination: pair.remote.address,
-            source_port: pair.local.port,
-            destination_port: pair.remote.port,
-            arrival: Arrival {
-                segment: out.segment,
-                broadcast_destination: false,
-                source_valid: true,
-                more: false,
-                ce: false,
-                return_route: None,
+            arrival: SegmentIn {
+                source_port: pair.local.port,
+                destination_port: pair.remote.port,
+                arrival: Arrival {
+                    segment: out,
+                    broadcast_destination: false,
+                    source_valid: true,
+                    more: false,
+                    ce: false,
+                    return_route: None,
+                },
+                ip_options: Payload::empty(),
+                mptcp: Mptcp::empty(),
             },
         })),
         _ => None,
@@ -440,17 +477,13 @@ impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
         for _ in 0..M {
             let listening = command(&mut server, 0, {
                 let (receive, send) = buffers();
-                Command::Listen {
-                    listening: Listening {
-                        address: None,
-                        port: 80,
-                        remote: None,
-                    },
+                Many::Listen {
+                    endpoint: endpoint(80, None),
                     receive,
                     send,
                 }
             });
-            assert!(matches!(listening, Answer::Listening { result: Ok(_), .. }));
+            assert!(matches!(listening, Some(Told::Named { .. })));
         }
         let mut opened = Vec::new();
         for _ in 0..M {
@@ -460,15 +493,15 @@ impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
             };
             match command(&mut client, 0, {
                 let (receive, send) = buffers();
-                Command::Open {
-                    address: None,
-                    port: 0,
-                    remote,
+                Many::Open {
+                    endpoint: endpoint(0, Some(remote)),
                     receive,
                     send,
                 }
             }) {
-                Answer::Opened(Ok(o)) => opened.push(o),
+                Some(Told::Named { slot }) => {
+                    opened.push((slot, client.pair(&slot).expect("a pair")));
+                }
                 _ => panic!("open"),
             }
         }
@@ -483,7 +516,7 @@ impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
             to_client: VecDeque::with_capacity(64),
         };
         // Every application reads its connection's handshake notices.
-        assert_eq!(this.settle(), 0);
+        assert_eq!(this.settle(None), 0);
         for (mine, p) in opened {
             let theirs = SocketPair {
                 local: p.remote,
@@ -497,17 +530,30 @@ impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
 
     /// Moves segments both ways until neither host sends; gives the octets
     /// the server's applications were given.
-    fn settle(&mut self) -> usize {
+    /// The server's application on `reader` takes its ready text where it
+    /// lies (it only counts it) and consumes it with a RECEIVE.
+    fn settle(&mut self, reader: Option<Id>) -> usize {
         let mut delivered = 0;
         loop {
-            W::drain(&mut self.client, &mut self.to_server);
-            W::drain(&mut self.server, &mut self.to_client);
-            while let Some(e) = Source::<Event<Id, Buf, Bytes>>::next(&mut *self.server) {
-                if let Notice::Data(d) = e.notice {
-                    delivered += d.len();
+            if let Some(there) = reader {
+                let (first, second) = self.server.readable(&there);
+                let ready = first.len() + second.len();
+                if ready > 0 {
+                    let call = Call::Receive {
+                        count: ready as u64,
+                    };
+                    let _ = command(
+                        &mut self.server,
+                        self.now,
+                        Many::Stream { slot: there, call },
+                    );
+                    delivered += ready;
                 }
             }
-            while Source::<Event<Id, Buf, Bytes>>::next(&mut *self.client).is_some() {}
+            W::drain(&mut self.client, &mut self.to_server);
+            W::drain(&mut self.server, &mut self.to_client);
+            while Source::<Event<Id, Bytes>>::next(&mut *self.server).is_some() {}
+            while Source::<Event<Id, Bytes>>::next(&mut *self.client).is_some() {}
             if self.to_server.is_empty() && self.to_client.is_empty() {
                 return delivered;
             }
@@ -527,16 +573,15 @@ impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
 
     /// One 64-octet write on the next connection, carried to the end.
     fn segment(&mut self) -> usize {
-        let (slot, _) = self.slots[self.next];
+        let (slot, there) = self.slots[self.next];
         self.next = (self.next + 1) % self.slots.len();
         self.now += 1;
-        let call = Call::Write {
+        let call = Call::Send {
             data: Octets::new(self.text.clone()),
-            urgent: false,
+            params: SendParams::flags(false, true),
         };
-        let answer = command(&mut self.client, self.now, Command::Call { slot, call });
-        assert!(matches!(answer, Answer::Called { result: Ok(()), .. }));
-        self.settle()
+        let _ = command(&mut self.client, self.now, Many::Stream { slot, call });
+        self.settle(Some(there))
     }
 }
 
@@ -582,14 +627,13 @@ fn checksum(source: [u8; 4], destination: [u8; 4], tcp: &[u8]) -> u16 {
 fn encode(sent: Output<Buf>) -> Option<Packet> {
     let Output::Send {
         pair,
-        request: IpOutput::Send(out),
+        request: ToIp::Segment { segment: out, .. },
         ..
     } = sent
     else {
         return None;
     };
-    let p = out.segment;
-    Some(write_packet(pair, &p))
+    Some(write_packet(pair, &out, (out.payload.bytes(), &[])))
 }
 
 /// As `encode`, from the request where it lies: nothing is moved.
@@ -597,18 +641,20 @@ fn encode(sent: Output<Buf>) -> Option<Packet> {
 fn encode_in_place(sent: Front<'_, Buf>) -> Option<Packet> {
     let Front::Send {
         pair,
-        request: IpOutput::Send(out),
+        request: ToIp::Segment { segment: out, .. },
+        text,
         ..
     } = sent
     else {
         return None;
     };
-    Some(write_packet(pair, &out.segment))
+    Some(write_packet(pair, out, text))
 }
 
-/// The packet for segment `p` of the connection on `pair`.
+/// The packet for segment `p` of the connection on `pair`, with text
+/// `text` (two pieces when it wraps in the sender's buffer).
 #[inline(always)]
-fn write_packet(pair: SocketPair, p: &Segment<Buf>) -> Packet {
+fn write_packet(pair: SocketPair, p: &Segment<Buf>, text: (&[u8], &[u8])) -> Packet {
     let mut space = [0u8; 40];
     let mut len = 0;
     let mut put = |bytes: &[u8]| {
@@ -673,7 +719,8 @@ fn write_packet(pair: SocketPair, p: &Segment<Buf>) -> Packet {
     let (header_len, done) = h.emitter(options).expect("a header").emit(&mut bytes[20..]);
     assert!(done);
     let at = 20 + header_len;
-    bytes[at..].copy_from_slice(p.payload.bytes());
+    bytes[at..at + text.0.len()].copy_from_slice(text.0);
+    bytes[at + text.0.len()..].copy_from_slice(text.1);
     let check = checksum(source, destination, &bytes[20..]);
     bytes[36..38].copy_from_slice(&check.to_be_bytes());
     packet
@@ -757,15 +804,19 @@ fn decode(packet: Packet) -> IpInput<Buf> {
     IpInput::Segment(Incoming {
         source: Address::V4(u32::from_be_bytes(ip.source)),
         destination: Address::V4(u32::from_be_bytes(ip.destination)),
-        source_port: h.source,
-        destination_port: h.destination,
-        arrival: Arrival {
-            segment,
-            broadcast_destination: false,
-            source_valid: true,
-            more: false,
-            ce: false,
-            return_route: None,
+        arrival: SegmentIn {
+            source_port: h.source,
+            destination_port: h.destination,
+            arrival: Arrival {
+                segment,
+                broadcast_destination: false,
+                source_valid: true,
+                more: false,
+                ce: false,
+                return_route: None,
+            },
+            ip_options: Payload::empty(),
+            mptcp: Mptcp::empty(),
         },
     })
 }

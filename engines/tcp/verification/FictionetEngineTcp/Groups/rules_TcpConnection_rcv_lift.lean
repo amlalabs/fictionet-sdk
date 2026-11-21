@@ -2,15 +2,15 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.tcp_flags_URG
+public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.control_max64
 public import FictionetEngineTcp.Groups.control_lift_seq
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.receive_Window_impl_ready
-public import FictionetEngineTcp.Groups.rules_FX
+public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
 public import FictionetEngineTcp.Groups.rules_has
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -92,12 +92,12 @@ def rules.TcpConnection.receive_urgent
         if self.tcb.report_errors
         then
           let i3 ← pointer - consumed
-          rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+          rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
             coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
             { self with tcb := { self.tcb with rcv_up := (some pointer) } }
-            (types.Notice.Urgent i3)
+            (types.Report.Urgent i3)
         else ok { self with tcb := { self.tcb with rcv_up := (some pointer) } }
       else
         match o with

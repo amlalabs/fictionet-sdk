@@ -24,6 +24,6 @@ namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::control::PROBE]
     Source: 'engines/tcp/src/control.rs'
     Visibility: public -/
-@[global_simps, irreducible] def control.PROBE : Std.Usize := 5#usize
+@[global_simps, irreducible] def control.PROBE : Std.Usize := 4#usize
 
 end fictionet_engine_tcp

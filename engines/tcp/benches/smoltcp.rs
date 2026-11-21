@@ -45,14 +45,15 @@ use fictionet_core::net::Address;
 use fictionet_core::pool::{FreeList, Id, Slot};
 use fictionet_core::{Down, Piece, SM, Source, Stream, Time, Up};
 use fictionet_engine_tcp::host::{
-    Answer, Bitmaps, Bucket, Command as HostCommand, Config as HostConfig, Event, Front, Incoming,
-    Ip, IpInput, Keyed, Listening, Memory, Row, Settings, Socket, SocketPair, Tcp,
+    Bitmaps, Bucket, Command as HostCommand, Config as HostConfig, Endpoint, Event, Front,
+    Incoming, Ip, IpInput, Keyed, Memory, OpenOptions, Row, Settings, Socket, SocketPair, Tcp,
     World as HostWorld,
 };
 use fictionet_engine_tcp::{
-    Arrival, Below, Command, Config, IpOutput, Notice, Options, Payload, Route, SackBlock, Segment,
-    Services, State, TcpConnection, flags, piece_of,
+    Arrival, Config, FromIp, Mptcp, Options, Payload, RecvMore, Report, Route, SackBlock, Segment,
+    SegmentIn, Services, State, TcpConnection, ToIp, ToUser, UserCall, flags, piece_of,
 };
+use fictionet_interface_streams::{Call as StreamCall, Command as Many, Event as Told, Notice};
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
 use fictionet_proto_tcp::tcp::Header;
 use smoltcp::iface::{Config as InterfaceConfig, Interface, PollResult, SocketHandle, SocketSet};
@@ -60,6 +61,17 @@ use smoltcp::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use smoltcp::socket::tcp;
 use smoltcp::time::Instant;
 use smoltcp::wire::{HardwareAddress, IpAddress, IpCidr};
+
+/// A segment as IP hands it up, to this host's address, with no IP options.
+fn received(arrival: Arrival<Buf>) -> FromIp<Buf> {
+    FromIp::Segment {
+        arrival,
+        more: RecvMore {
+            local_address: fictionet_core::net::Address::V4(0x0a00_0001),
+            ip_options: Payload::empty(),
+        },
+    }
+}
 
 fn main() {
     // The `many` rows build hosts of up to 1024 connections in place.
@@ -167,7 +179,9 @@ fn checksum(source: [u8; 4], destination: [u8; 4], tcp: &[u8]) -> u16 {
 /// Segment `p` from `from` to `to` as an IPv4 packet, both checksums set,
 /// with the workspace codecs. Options are written in place: no allocation.
 #[inline(never)]
-fn encode(p: &Segment<Buf>, from: End, to: End) -> Packet {
+/// The packet for segment `p` with text `text` (read where it lies: two
+/// pieces when it wraps in the sender's buffer).
+fn encode(p: &Segment<Buf>, text: (&[u8], &[u8]), from: End, to: End) -> Packet {
     let mut space = [0u8; 40];
     let mut len = 0;
     let mut put = |bytes: &[u8]| {
@@ -231,7 +245,9 @@ fn encode(p: &Segment<Buf>, from: End, to: End) -> Packet {
     let (header_len, done) = h.emitter(options).expect("a header").emit(&mut bytes[20..]);
     assert!(done);
     let at = 20 + header_len;
-    bytes[at..].copy_from_slice(p.payload.bytes());
+    let (first, second) = text;
+    bytes[at..at + first.len()].copy_from_slice(first);
+    bytes[at + first.len()..].copy_from_slice(second);
     let check = checksum(from.address, to.address, &bytes[20..]);
     bytes[36..38].copy_from_slice(&check.to_be_bytes());
     packet
@@ -369,7 +385,8 @@ fn craft(from: End, to: End, seq: u32, ack: u32, text: &[u8]) -> Packet {
         options: Options::absent(),
         payload,
     };
-    encode(&segment, from, to)
+    let text = (segment.payload.bytes(), &[][..]);
+    encode(&segment, text, from, to)
 }
 
 /// The sequence numbers each end sends next, from the handshake's SYNs.
@@ -462,7 +479,7 @@ struct OurEnd {
     /// Packets for this end, not yet taken.
     inbox: VecDeque<Packet>,
     /// The arrivals of one step (allocated in setup).
-    batch: VecDeque<Up<Below<Buf>>>,
+    batch: VecDeque<Up<FromIp<Buf>>>,
     app: Box<[u8]>,
     /// Octets the application has been given since it last looked.
     delivered: usize,
@@ -498,9 +515,9 @@ impl OurEnd {
         }
     }
 
-    fn command(&mut self, now: u64, command: Command<Buf, Bytes>, wire: &mut VecDeque<Packet>) {
+    fn command(&mut self, now: u64, command: UserCall<Buf, Bytes>, wire: &mut VecDeque<Packet>) {
         let mut feed = Feed(Some(Down(command)));
-        SM::<Down<Command<Buf, Bytes>>>::step(&mut *self.engine, Time(now), &mut feed);
+        SM::<Down<UserCall<Buf, Bytes>>>::step(&mut *self.engine, Time(now), &mut feed);
         assert!(feed.0.is_none(), "the engine took the command");
         self.outputs(wire);
     }
@@ -508,7 +525,15 @@ impl OurEnd {
     fn write(&mut self, now: u64, bytes: &[u8], wire: &mut VecDeque<Packet>) {
         let data = Octets::new(Buf(Pooled::copy_of(bytes)));
         let urgent = false;
-        self.command(now, Command::Write { data, urgent }, wire);
+        self.command(
+            now,
+            UserCall::Send {
+                data,
+                urgent,
+                push: true,
+            },
+            wire,
+        );
     }
 
     /// Takes every packet in the inbox in one step, each but the last
@@ -519,7 +544,7 @@ impl OurEnd {
             let (segment, from, to) = decode(packet);
             debug_assert_eq!((from, to), (self.peer, self.me));
             let more = !self.inbox.is_empty();
-            self.batch.push_back(Up(Below::Segment(Arrival {
+            self.batch.push_back(Up(received(Arrival {
                 segment,
                 broadcast_destination: false,
                 source_valid: true,
@@ -530,37 +555,47 @@ impl OurEnd {
         }
         if !self.batch.is_empty() {
             let mut feed = Drain(&mut self.batch);
-            SM::<Up<Below<Buf>>>::step(&mut *self.engine, Time(now), &mut feed);
+            SM::<Up<FromIp<Buf>>>::step(&mut *self.engine, Time(now), &mut feed);
             assert!(self.batch.is_empty(), "the engine took every arrival");
             self.outputs(wire);
         }
-        let mut empty = Feed(None::<Up<Below<Buf>>>);
+        let mut empty = Feed(None::<Up<FromIp<Buf>>>);
         for _ in 0..64 {
             if self.engine.wake_at() != Some(Time(0)) {
                 return;
             }
-            SM::<Up<Below<Buf>>>::step(&mut *self.engine, Time(now), &mut empty);
+            SM::<Up<FromIp<Buf>>>::step(&mut *self.engine, Time(now), &mut empty);
             self.outputs(wire);
         }
         panic!("the engine kept asking for a step now");
     }
 
-    /// Everything the engine has: packets onto `wire`, each written from
-    /// the request where it lies (`ip_front`, then `ip_discard`), and text
-    /// into the application's buffer.
+    /// Everything the engine has: the ready text, read where it lies into
+    /// the application's buffer and consumed (`readable`, then
+    /// `UserCall::Consumed`), then packets onto `wire`, each written from
+    /// the request where it lies (`ip_front`, then `ip_discard`).
     fn outputs(&mut self, wire: &mut VecDeque<Packet>) {
+        let ready = self.engine.ready();
+        if ready > 0 {
+            let (first, second) = self.engine.readable();
+            copy_in(&mut self.app, &mut self.delivered, first);
+            copy_in(&mut self.app, &mut self.delivered, second);
+            let now = self.engine.now();
+            let mut feed = Feed(Some(Down(UserCall::Receive(ready))));
+            SM::<Down<UserCall<Buf, Bytes>>>::step(&mut *self.engine, Time(now), &mut feed);
+            assert!(feed.0.is_none(), "the engine took the command");
+        }
         while let Some(output) = self.engine.ip_front() {
-            if let IpOutput::Send(p) = output {
-                wire.push_back(encode(&p.segment, self.me, self.peer));
+            if let ToIp::Segment { segment: p, .. } = output {
+                let text = self.engine.ip_octets();
+                wire.push_back(encode(p, text, self.me, self.peer));
             }
             self.engine.ip_discard();
         }
-        while let Some(Up(notice)) = Source::<Up<Notice<Buf, Bytes>>>::next(&mut *self.engine) {
+        while let Some(Up(notice)) = Source::<Up<ToUser<Bytes>>>::next(&mut *self.engine) {
             match notice {
-                Notice::Data(bytes) => {
-                    copy_in(&mut self.app, &mut self.delivered, bytes.bytes());
-                }
-                Notice::Error(error) => panic!("TCP error: {error:?}"),
+                ToUser::Refused(error) => panic!("TCP error: {error:?}"),
+                ToUser::Report(Report::Aborted) => panic!("TCP error: aborted"),
                 _ => {}
             }
         }
@@ -748,13 +783,16 @@ impl Pair for Ours {
             client_sent: VecDeque::with_capacity(128),
             server_sent: VecDeque::with_capacity(128),
         };
-        let passive = Command::PassiveOpen {
+        let passive = UserCall::OpenPassive {
+            local_address: None,
             receive: buffer(),
             send: buffer(),
         };
         p.server.command(0, passive, &mut p.server_sent);
-        let active = Command::ActiveOpen {
-            broadcast_remote: false,
+        let active = UserCall::OpenActive {
+            local_address: Some(fictionet_core::net::Address::V4(0x0a00_0001)),
+            remote_broadcast: false,
+            route: None,
             receive: buffer(),
             send: buffer(),
         };
@@ -1190,10 +1228,24 @@ fn host<const M: usize, const H: usize>(address: [u8; 4], seed: u8) -> Box<Host>
     )
 }
 
-fn host_command(h: &mut Host, c: HostCommand<Id, Buf, Bytes>) -> Answer<Id, Bytes> {
+/// Gives `h` an OPEN and takes its answer: the slot it made.
+fn host_open(h: &mut Host, c: HostCommand<Id, Buf, Bytes>) -> Id {
     let mut one = One(Some(c));
     let _ = SM::<HostCommand<Id, Buf, Bytes>>::step(h, Time(0), &mut one);
-    Source::<Answer<Id, Bytes>>::next(h).expect("an answer")
+    match Source::<Event<Id, Bytes>>::next(h) {
+        Some(Told::Named { slot }) => slot,
+        _ => panic!("an OPEN refused"),
+    }
+}
+
+/// What an OPEN names, the host choosing the rest.
+const fn endpoint(port: u16, remote: Option<Socket>) -> Endpoint {
+    Endpoint {
+        address: None,
+        port,
+        remote,
+        options: OpenOptions::kept(),
+    }
 }
 
 /// The wire into a host: each packet read as IP hands it over.
@@ -1205,15 +1257,19 @@ impl Source<IpInput<Buf>> for Decoding<'_> {
         Some(IpInput::Segment(Incoming {
             source: v4(from.address),
             destination: v4(to.address),
-            source_port: from.port,
-            destination_port: to.port,
-            arrival: Arrival {
-                segment,
-                broadcast_destination: false,
-                source_valid: true,
-                more: false,
-                ce: false,
-                return_route: None,
+            arrival: SegmentIn {
+                source_port: from.port,
+                destination_port: to.port,
+                arrival: Arrival {
+                    segment,
+                    broadcast_destination: false,
+                    source_valid: true,
+                    more: false,
+                    ce: false,
+                    return_route: None,
+                },
+                ip_options: Payload::empty(),
+                mptcp: Mptcp::empty(),
             },
         }))
     }
@@ -1225,15 +1281,12 @@ fn host_drain(h: &mut Host, wire: &mut VecDeque<Packet>) {
     while let Some(sent) = h.front() {
         if let Front::Send {
             pair,
-            request: IpOutput::Send(out),
+            request: ToIp::Segment { segment: out, .. },
+            text,
             ..
         } = sent
         {
-            wire.push_back(encode(
-                &out.segment,
-                end_of(pair.local),
-                end_of(pair.remote),
-            ));
+            wire.push_back(encode(out, text, end_of(pair.local), end_of(pair.remote)));
         }
         h.discard();
     }
@@ -1291,17 +1344,12 @@ impl<const M: usize, const H: usize> OurMany<M, H> {
         // One record in LISTEN per connection to come.
         for _ in 0..M {
             let (receive, send) = buffers();
-            let listen = HostCommand::Listen {
-                listening: Listening {
-                    address: None,
-                    port: SERVER.port,
-                    remote: None,
-                },
+            let listen = Many::Listen {
+                endpoint: endpoint(SERVER.port, None),
                 receive,
                 send,
             };
-            let listening = host_command(&mut server, listen);
-            assert!(matches!(listening, Answer::Listening { result: Ok(_), .. }));
+            let _ = host_open(&mut server, listen);
         }
         let mut ports = Vec::new();
         for _ in 0..M {
@@ -1310,16 +1358,13 @@ impl<const M: usize, const H: usize> OurMany<M, H> {
                 port: SERVER.port,
             };
             let (receive, send) = buffers();
-            let open = HostCommand::Open {
-                address: None,
-                port: 0,
-                remote,
+            let open = Many::Open {
+                endpoint: endpoint(0, Some(remote)),
                 receive,
                 send,
             };
-            let Answer::Opened(Ok((_, p))) = host_command(&mut client, open) else {
-                panic!("open");
-            };
+            let slot = host_open(&mut client, open);
+            let p = client.pair(&slot).expect("a pair");
             ports.push(p.local.port);
         }
         let mut to_server = VecDeque::new();
@@ -1351,7 +1396,7 @@ impl<const M: usize, const H: usize> OurMany<M, H> {
             })
             .collect();
         // Every application reads its connection's handshake notices.
-        while Source::<Event<Id, Buf, Bytes>>::next(&mut *server).is_some() {}
+        while Source::<Event<Id, Bytes>>::next(&mut *server).is_some() {}
         let slots = pairs
             .iter()
             .map(|p| server.find(p).expect("the server's end"))
@@ -1374,14 +1419,32 @@ impl<const M: usize, const H: usize> OurMany<M, H> {
         self.inbox.push_back(packet);
         let _ =
             SM::<IpInput<Buf>>::step(&mut *self.server, Time(now), &mut Decoding(&mut self.inbox));
-        host_drain(&mut self.server, &mut self.sent);
         let before = self.delivered;
-        // Only connection `at` has notices: the event is its.
-        while let Some(event) = Source::<Event<Id, Buf, Bytes>>::next(&mut *self.server) {
-            debug_assert!(event.slot == self.slots[at]);
-            if let Notice::Data(d) = event.notice {
-                copy_in(&mut self.app, &mut self.delivered, d.bytes());
-            }
+        let slot = self.slots[at];
+        let (first, second) = self.server.readable(&slot);
+        let ready = first.len() + second.len();
+        if ready > 0 {
+            copy_in(&mut self.app, &mut self.delivered, first);
+            copy_in(&mut self.app, &mut self.delivered, second);
+            let consumed = Many::Stream {
+                slot,
+                call: StreamCall::Receive {
+                    count: ready as u64,
+                },
+            };
+            let mut one = One(Some(consumed));
+            let _ = SM::<HostCommand<Id, Buf, Bytes>>::step(&mut *self.server, Time(now), &mut one);
+        }
+        host_drain(&mut self.server, &mut self.sent);
+        // Only connection `at` has events, and none is a refused call.
+        while let Some(event) = Source::<Event<Id, Bytes>>::next(&mut *self.server) {
+            debug_assert!(!matches!(
+                event,
+                Told::Stream {
+                    notice: Notice::Refused(_),
+                    ..
+                }
+            ));
         }
         self.delivered - before
     }

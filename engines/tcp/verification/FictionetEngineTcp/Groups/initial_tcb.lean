@@ -5,13 +5,13 @@ public import FictionetCore.Groups.queue_Queue_new_closure
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetCore.Groups.timers_TimerTable
+public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.control_RECEIVE_BASE
 public import FictionetEngineTcp.Groups.control_Congestion
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.host_Path
-public import FictionetEngineTcp.Groups.types_Outgoing
-public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Keyed
 public import FictionetEngineTcp.Groups.types_Services
@@ -20,7 +20,11 @@ public import FictionetEngineTcp.Groups.host_Bitmaps
 public import FictionetEngineTcp.Groups.Config
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.receive_Window_reset
-public import FictionetEngineTcp.Groups.valid_retries
+public import FictionetEngineTcp.Groups.types_Dscp_value
+public import FictionetEngineTcp.Groups.SPENT_IP
+public import FictionetEngineTcp.Groups.IP_WORK
+public import FictionetEngineTcp.Groups.IP_RESERVE
+public import FictionetEngineTcp.Groups.r2_beyond
 public import FictionetEngineTcp.Groups.send_Scoreboard_new_loop
 public import FictionetEngineTcp.Groups.send_SentRing_new
 public import FictionetEngineTcp.Groups.send_SendBuffer_new
@@ -55,211 +59,115 @@ def initial_tcb
   := do
   let rtt ← fictionet_core.rtt.Tcp.new rtt_config
   let c1 ← control.Congestion.new
-  let tt ← fictionet_core.timers.TimerTable.new 8#usize 8#usize
+  let tt ← fictionet_core.timers.TimerTable.new 7#usize 7#usize
   let a := Array.repeat 4#usize (0#u64, 0#u64)
-  if c.recovery
-  then
-    let i ← control.RECEIVE_BASE
-    ok
-      {
-        snd_una := 0#u64,
-        snd_next := 0#u64,
-        rcv_next := i,
-        now := 0#u64,
-        snd_window := 0#u64,
-        rcv_window := 0#u64,
-        max_rcv_right := i,
-        last_ack_sent := i,
-        snd_wl1 := i,
-        snd_wl2 := 0#u64,
-        congestion := c1,
-        state := types.State.Closed,
-        passive := false,
-        scaling := false,
-        timestamps_active := false,
-        sack_peer := false,
-        sack_reported := false,
-        ecn_active := false,
-        batch_pending := false,
-        peer_fin := false,
-        end_sent := false,
-        close_queued := false,
-        syn_retransmitted := false,
-        send_scale := 0#u8,
-        receive_scale := 0#u8,
-        iss := 0#u64,
-        max_window := 0#u64,
-        peer_mss := none,
-        snd_up := none,
-        rcv_up := none,
-        held_fin := none,
-        fin_seq := none,
-        delivered := 0#u64,
-        last_sent_at := 0#u64,
-        user_deadline := none,
-        timers := tt,
-        probe_interval := 1000#u64,
-        unacked_bytes := 0#u64,
-        unacked_segments := 0#u64,
-        timing := none,
-        challenge_start := 0#u64,
-        challenge_count := 0#u64,
-        rtt,
-        rtt_config,
-        ceiling := c.ceiling,
-        ts_recent := none,
-        last_peer_timestamp := none,
-        ts_last_sent := 0#u32,
-        ts_clock_start := 0#i128,
-        echo_ce := false,
-        cwr_pending := false,
-        congestion_end := 0#u64,
-        ecn_blocked_until := none,
-        sack_trigger := none,
-        sack_history := a,
-        sack_history_len := 0#usize,
-        keep_probes := 0#u64,
-        last_received := 0#u64,
-        quiet_until := (some 120000#u64),
-        source_route := c.source_route,
-        nagle := c.nagle,
-        hold_window := c.hold_window,
-        keep_alive := c.keep_alive,
-        report_errors := c.report_errors,
-        report_delivery := c.report_delivery,
-        route_from_user := c.route_from_user,
-        byte_counting := c.byte_counting,
-        ipv6 := c.ipv6,
-        scale_enabled := c.scale_enabled,
-        timestamps_enabled := c.timestamps_enabled,
-        ecn_enabled := c.ecn_enabled,
-        sack_enabled := c.sack_enabled,
-        ack_mitigation := c.ack_mitigation,
-        diffserv := c.diffserv,
-        ttl := c.ttl,
-        offered_scale := c.offered_scale,
-        override_timeout := c.override_timeout,
-        r1 := c.r1,
-        r2 := c.r2,
-        r2_syn := c.r2_syn,
-        challenge_limit := c.challenge_limit,
-        challenge_interval := c.challenge_interval,
-        send_capacity := 0#u64,
-        receive_capacity := 0#u64,
-        delivery_limit := c.delivery_limit,
-        local_mss := c.local_mss,
-        mms_r := c.mms_r,
-        send_fraction := c.send_fraction,
-        receive_fraction := c.receive_fraction,
-        timer_slack := c.timer_slack,
-        initial_rto := c.initial_rto,
-        path_mtu := c.path_mtu,
-        ts_offset := c.ts_offset,
-        keep_idle := c.keep_idle,
-        keep_interval := c.keep_interval,
-        keep_limit := c.keep_limit
-      }
-  else
-    let i ← control.RECEIVE_BASE
-    ok
-      {
-        snd_una := 0#u64,
-        snd_next := 0#u64,
-        rcv_next := i,
-        now := 0#u64,
-        snd_window := 0#u64,
-        rcv_window := 0#u64,
-        max_rcv_right := i,
-        last_ack_sent := i,
-        snd_wl1 := i,
-        snd_wl2 := 0#u64,
-        congestion := c1,
-        state := types.State.Closed,
-        passive := false,
-        scaling := false,
-        timestamps_active := false,
-        sack_peer := false,
-        sack_reported := false,
-        ecn_active := false,
-        batch_pending := false,
-        peer_fin := false,
-        end_sent := false,
-        close_queued := false,
-        syn_retransmitted := false,
-        send_scale := 0#u8,
-        receive_scale := 0#u8,
-        iss := 0#u64,
-        max_window := 0#u64,
-        peer_mss := none,
-        snd_up := none,
-        rcv_up := none,
-        held_fin := none,
-        fin_seq := none,
-        delivered := 0#u64,
-        last_sent_at := 0#u64,
-        user_deadline := none,
-        timers := tt,
-        probe_interval := 1000#u64,
-        unacked_bytes := 0#u64,
-        unacked_segments := 0#u64,
-        timing := none,
-        challenge_start := 0#u64,
-        challenge_count := 0#u64,
-        rtt,
-        rtt_config,
-        ceiling := c.ceiling,
-        ts_recent := none,
-        last_peer_timestamp := none,
-        ts_last_sent := 0#u32,
-        ts_clock_start := 0#i128,
-        echo_ce := false,
-        cwr_pending := false,
-        congestion_end := 0#u64,
-        ecn_blocked_until := none,
-        sack_trigger := none,
-        sack_history := a,
-        sack_history_len := 0#usize,
-        keep_probes := 0#u64,
-        last_received := 0#u64,
-        quiet_until := none,
-        source_route := c.source_route,
-        nagle := c.nagle,
-        hold_window := c.hold_window,
-        keep_alive := c.keep_alive,
-        report_errors := c.report_errors,
-        report_delivery := c.report_delivery,
-        route_from_user := c.route_from_user,
-        byte_counting := c.byte_counting,
-        ipv6 := c.ipv6,
-        scale_enabled := c.scale_enabled,
-        timestamps_enabled := c.timestamps_enabled,
-        ecn_enabled := c.ecn_enabled,
-        sack_enabled := c.sack_enabled,
-        ack_mitigation := c.ack_mitigation,
-        diffserv := c.diffserv,
-        ttl := c.ttl,
-        offered_scale := c.offered_scale,
-        override_timeout := c.override_timeout,
-        r1 := c.r1,
-        r2 := c.r2,
-        r2_syn := c.r2_syn,
-        challenge_limit := c.challenge_limit,
-        challenge_interval := c.challenge_interval,
-        send_capacity := 0#u64,
-        receive_capacity := 0#u64,
-        delivery_limit := c.delivery_limit,
-        local_mss := c.local_mss,
-        mms_r := c.mms_r,
-        send_fraction := c.send_fraction,
-        receive_fraction := c.receive_fraction,
-        timer_slack := c.timer_slack,
-        initial_rto := c.initial_rto,
-        path_mtu := c.path_mtu,
-        ts_offset := c.ts_offset,
-        keep_idle := c.keep_idle,
-        keep_interval := c.keep_interval,
-        keep_limit := c.keep_limit
-      }
+  let o ← if c.recovery
+            then ok (some 120000#u64)
+            else ok none
+  let i ← types.Dscp.value c.diffserv
+  let i1 ← control.RECEIVE_BASE
+  ok
+    {
+      snd_una := 0#u64,
+      snd_next := 0#u64,
+      rcv_next := i1,
+      now := 0#u64,
+      snd_window := 0#u64,
+      rcv_window := 0#u64,
+      max_rcv_right := i1,
+      last_ack_sent := i1,
+      snd_wl1 := i1,
+      snd_wl2 := 0#u64,
+      congestion := c1,
+      state := types.State.Closed,
+      passive := false,
+      scaling := false,
+      timestamps_active := false,
+      sack_peer := false,
+      sack_reported := false,
+      sack_cover := none,
+      sack_new := false,
+      ecn_active := false,
+      batch_pending := false,
+      peer_fin := false,
+      end_sent := false,
+      close_queued := false,
+      syn_retransmitted := false,
+      peer_syns := 0#u64,
+      send_scale := 0#u8,
+      receive_scale := 0#u8,
+      iss := 0#u64,
+      max_window := 0#u64,
+      peer_mss := none,
+      snd_up := none,
+      rcv_up := none,
+      held_fin := none,
+      fin_seq := none,
+      delivered := 0#u64,
+      last_sent_at := 0#u64,
+      user_deadline := none,
+      timers := tt,
+      probe_interval := 1000#u64,
+      unacked_bytes := 0#u64,
+      unacked_segments := 0#u64,
+      timing := none,
+      challenge_start := 0#u64,
+      challenge_count := 0#u64,
+      rtt,
+      rtt_config,
+      ceiling := c.ceiling,
+      ts_recent := none,
+      last_peer_timestamp := none,
+      ts_last_sent := 0#u32,
+      ts_clock_start := 0#i128,
+      echo_ce := false,
+      cwr_pending := false,
+      congestion_end := 0#u64,
+      ecn_blocked_until := none,
+      sack_trigger := none,
+      sack_history := a,
+      sack_history_len := 0#usize,
+      keep_probes := 0#u64,
+      last_received := 0#u64,
+      quiet_until := o,
+      source_route := none,
+      nagle := c.nagle,
+      keep_alive := c.keep_alive,
+      report_errors := c.report_errors,
+      report_delivery := c.report_delivery,
+      route_from_user := false,
+      local_address := none,
+      source_wait := false,
+      byte_counting := c.byte_counting,
+      ipv6 := c.ipv6,
+      scale_enabled := c.scale_enabled,
+      timestamps_enabled := c.timestamps_enabled,
+      ecn_enabled := c.ecn_enabled,
+      sack_enabled := c.sack_enabled,
+      ack_mitigation := c.ack_mitigation,
+      diffserv := i,
+      ttl := c.ttl,
+      offered_scale := c.offered_scale,
+      override_timeout := c.override_timeout,
+      r1 := c.r1,
+      r2 := c.r2,
+      r2_syn := c.r2_syn,
+      challenge_limit := c.challenge_limit,
+      challenge_interval := c.challenge_interval,
+      send_capacity := 0#u64,
+      receive_capacity := 0#u64,
+      local_mss := c.local_mss,
+      mms_r := c.mms_r,
+      send_fraction := c.send_fraction,
+      receive_fraction := c.receive_fraction,
+      timer_slack := c.timer_slack,
+      initial_rto := c.initial_rto,
+      path_mtu := c.path_mtu,
+      ts_offset := c.ts_offset,
+      keep_idle := c.keep_idle,
+      keep_interval := c.keep_interval,
+      keep_limit := c.keep_limit
+    }
 
 /-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::new]:
     Source: 'engines/tcp/src/lib.rs'
@@ -277,7 +185,7 @@ def TcpConnection.new
   (config : Config) (services : S) (held : V) (board : V) :
   Result (Option (TcpConnection B S R V SENT IPQ USERQ DEFER))
   := do
-  let i ← typesServicesInst.option_octets services config.source_route
+  let i ← typesServicesInst.option_octets services none
   let i1 ← lift (UScalar.cast .U64 i)
   let b ←
     valid config
@@ -297,7 +205,6 @@ def TcpConnection.new
     | none => ok none
     | some rtt_config =>
       let tcb ← initial_tcb config rtt_config
-      let spent_cached ← control.Tcb.spent tcb
       let window ←
         receive.Window.new coreconvertAsRefRSliceU8Inst
           coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
@@ -314,22 +221,27 @@ def TcpConnection.new
       let s ←
         send.Scoreboard.new coreconvertAsRefVSliceU64Inst
           coreconvertAsMutVSliceU64Inst board
-      let q ← fictionet_core.queue.Queue.new (types.IpOutput B) IPQ
-      let q1 ← fictionet_core.queue.Queue.new (types.Notice B R) USERQ
+      let q ← fictionet_core.queue.Queue.new (types.ToIp B) IPQ
+      let q1 ← fictionet_core.queue.Queue.new (types.ToUser R) USERQ
       let a ←
         core.array.from_fn 25#usize
-          (TcpConnection.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionFx
+          (TcpConnection.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionEffect
           SENT IPQ USERQ DEFER coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst) ()
       let a1 ←
         core.array.from_fn DEFER
-          (TcpConnection.new.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionSegment
+          (TcpConnection.new.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionRaw
           SENT IPQ USERQ DEFER coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst) ()
+      let i3 ← IPQ - config.batch_reserve
+      let i4 ← IP_WORK + SPENT_IP
+      let i5 ← i3 - i4
+      let i6 ← IP_ROOM
+      let i7 ← i3 - i6
       ok (some
         {
           tcb,
@@ -347,6 +259,7 @@ def TcpConnection.new
           releasing := 0#usize,
           retained_syn := none,
           previous_time_wait := none,
+          pinned := none,
           services,
           choice :=
             {
@@ -356,12 +269,14 @@ def TcpConnection.new
               one_segment := none,
               restart_window := none,
               growth := none,
-              slow_start_at_threshold := false,
               close_ok := false
             },
-          batch_reserve := config.batch_reserve,
+          ip_work_limit := i5,
+          ip_room_limit := i7,
           owed := false,
-          spent_cached
+          tick_at := none,
+          logged := false,
+          told := false
         })
   else ok none
 

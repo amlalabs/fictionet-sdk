@@ -7,13 +7,13 @@ public import FictionetProtoTcp.Groups.tcp_flags_ECE
 public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetProtoTcp.Groups.tcp_flags_URG
-public import FictionetEngineTcp.Groups.types_Route
-public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_Before
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.send_SentRing_scan_probe_loop
+public import FictionetEngineTcp.Groups.rules_Header
+public import FictionetEngineTcp.Groups.send_Sent_EMPTY
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -47,8 +47,8 @@ def rules.TcpConnection.decorate_flags
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (before : rules.Before)
-  (p : types.Segment B) :
-  Result (types.Segment B)
+  (text : Bool) (p : rules.Header) :
+  Result rules.Header
   := do
   let syn ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
   let rst ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
@@ -64,12 +64,11 @@ def rules.TcpConnection.decorate_flags
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-          before p
+          before p.flags p.seq text
       else ok false
-  let up ←
-    if syn || rst
-    then ok none
-    else control.Tcb.urgent_at self.tcb p.seq
+  let up ← if rst
+             then ok none
+             else control.Tcb.urgent_at self.tcb p.seq
   let i ←
     lift (fictionet_proto_tcp.tcp.flags.ECE |||
       fictionet_proto_tcp.tcp.flags.CWR)

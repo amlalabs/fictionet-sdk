@@ -6,7 +6,7 @@
 mod support;
 
 use fictionet_engine_udp::{
-    Address, Command, DropReason, FromUdp, HostUp, Query, Reply, SendRefusal, ToIp,
+    Address, Command, DropReason, FromUdp, HostUp, IpRequest, Query, Reply, SendRefusal,
 };
 use support::*;
 
@@ -21,7 +21,7 @@ const fn pairs() -> [(Address, Address); 2] {
 
 fn reported(udp: &mut Engine) -> bool {
     match next_out(udp) {
-        Some(ToIp::PortUnreachable(_)) => true,
+        Some(IpRequest::PortUnreachable(_)) => true,
         None => false,
         Some(_) => panic!("only a report could wait"),
     }
@@ -38,7 +38,7 @@ fn a_datagram_to_no_port_asks_for_port_unreachable_with_the_datagram() {
         let bytes = build(&there, &here, (4000, 4001), b"nobody listens");
         arrive(&mut udp, &datagram(there, here, bytes.clone()));
         match next_out(&mut udp) {
-            Some(ToIp::PortUnreachable(p)) => {
+            Some(IpRequest::PortUnreachable(p)) => {
                 let d = p.datagram.datagram;
                 assert_eq!(d.bytes.as_ref(), &bytes[..]);
                 assert!(d.source.same(&there) && d.destination.same(&here));
@@ -338,7 +338,7 @@ fn advice_goes_to_ip() {
     ));
     assert!(matches!(
         next_out(&mut udp),
-        Some(ToIp::Advise(Query::Advise {
+        Some(IpRequest::Query(Query::Advise {
             positive: false,
             local_address,
             remote,
@@ -369,8 +369,8 @@ fn reports_and_sends_take_turns() {
         let first = next_out(&mut udp);
         let second = next_out(&mut udp);
         let kinds = [first, second].map(|o| match o {
-            Some(ToIp::Send(_)) => 's',
-            Some(ToIp::PortUnreachable(_)) => 'r',
+            Some(IpRequest::Send(_)) => 's',
+            Some(IpRequest::PortUnreachable(_)) => 'r',
             _ => '-',
         });
         assert!(kinds == ['s', 'r'] || kinds == ['r', 's'], "{kinds:?}");
