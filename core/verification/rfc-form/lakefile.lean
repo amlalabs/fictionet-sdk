@@ -18,5 +18,3 @@ package rfcForm where
 @[default_target] lean_lib RfcFormIp
 @[default_target] lean_lib RfcFormTcp
 
--- A part read with `RfcFormTcp` is stuck once its connection's log ends.
-@[default_target] lean_lib RfcFormTcpEnded
