@@ -2119,3 +2119,18 @@ fn a_smaller_mss_never_raises_cwnd() {
     assert_eq!(a.tcb.congestion.mss, 0);
     assert_eq!(a.tcb.congestion.cwnd, 0);
 }
+
+/// RFC 5681 section 4.1 (`TcpProtoSpec.IdleRestartOk`): after an idle
+/// period longer than the RTO, cwnd is at most the initial window of the
+/// SMSS now, which a smaller path MSS has lowered since the handshake.
+#[test]
+fn an_idle_restart_uses_the_initial_window_of_the_current_mss() {
+    let engine = engine::<160>(plain(), 1);
+    let choice = engine.choice;
+    let mut c = control::Congestion::new();
+    c.initial = control::initial_window(1460);
+    c.mss = 536;
+    c.cwnd = 10_000;
+    let after = control::idle_restart(c, &choice, 5_000, 1_000);
+    assert!(after.cwnd <= control::initial_window(536));
+}
