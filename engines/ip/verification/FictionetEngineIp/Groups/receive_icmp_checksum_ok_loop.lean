@@ -4,17 +4,6 @@ public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
 public import FictionetCodec.Groups.checksum_Internet_new
 public import FictionetCodec.Groups.checksum_complement
-public import FictionetEngineIp.Groups.buffer_Buffer
-public import FictionetEngineIp.Groups.types_Held
-public import FictionetEngineIp.Groups.engine_Handle
-public import FictionetEngineIp.Groups.engine_IdStamps
-public import FictionetEngineIp.Groups.types_Held_len
-public import FictionetEngineIp.Groups.wire_byte_at
-public import FictionetEngineIp.Groups.types_Held_bytes
-public import FictionetEngineIp.Groups.receive6_Released
-public import FictionetEngineIp.Groups.receive6_Released_alone
-public import FictionetEngineIp.Groups.pmtu_Ip_path_entry
-public import FictionetEngineIp.Groups.receive6_known_icmp6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -94,42 +83,5 @@ def receive.icmp_checksum_ok
         sum1 bytes
     let i8 ← fictionet_codec.checksum.Internet.value sum2
     ok (i8 = 0#u16)
-
-/-- [fictionet_engine_ip::receive6::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::control6]:
-    Source: 'engines/ip/src/receive6.rs' -/
-def receive6.Ip.control6
-  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
-  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (c : engine.Control B) (source : Std.U128)
-  (destination : Std.U128) (released : receive6.Released S) :
-  Result (Bool × (engine.Ip B Q S F H))
-  := do
-  let s ←
-    types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst c.bytes
-  let kind ← wire.byte_at s 0#usize
-  if (kind >= 133#u8) && (kind <= 137#u8)
-  then
-    if c.fragment_header
-    then
-      let self1 ← receive6.Ip.free_released bufferBufferInst self released
-      ok (true, self1)
-    else
-      receive6.Ip.emit_released bufferBufferInst self (engine.Output.Neighbor
-        c) released
-  else
-    let i ←
-      types.Held.len bufferBufferInst.coreconvertAsRefSelfSliceU8Inst c.bytes
-    let b ← receive6.known_icmp6 kind
-    if (i >= 8#u64) && b
-    then
-      let b1 ← receive.icmp_checksum_ok s (some (source, destination))
-      if b1
-      then receive6.Ip.icmp6 bufferBufferInst self c kind released
-      else
-        let self1 ← receive6.Ip.free_released bufferBufferInst self released
-        ok (true, self1)
-    else
-      let self1 ← receive6.Ip.free_released bufferBufferInst self released
-      ok (true, self1)
 
 end fictionet_engine_ip

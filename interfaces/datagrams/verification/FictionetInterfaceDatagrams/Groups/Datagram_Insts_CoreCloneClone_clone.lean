@@ -19,20 +19,21 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
-/-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Datagram<A, B, S>}::clone]:
+/-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Datagram<A, B, S, O>}::clone]:
     Source: 'interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def Datagram.Insts.CoreCloneClone.clone
-  {A : Type _} {B : Type _} {S : Type _} (corecloneCloneInst : core.clone.Clone
-  A) (corecloneCloneInst1 : core.clone.Clone B) (corecloneCloneInst2 :
-  core.clone.Clone S) (self : Datagram A B S) :
-  Result (Datagram A B S)
+  {A : Type _} {B : Type _} {S : Type _} {O : Type _} (corecloneCloneInst :
+  core.clone.Clone A) (corecloneCloneInst1 : core.clone.Clone B)
+  (corecloneCloneInst2 : core.clone.Clone S) (corecloneCloneInst3 :
+  core.clone.Clone O) (self : Datagram A B S O) :
+  Result (Datagram A B S O)
   := do
   let t ← corecloneCloneInst.clone self.source
   let t1 ← corecloneCloneInst.clone self.destination
   let t2 ← corecloneCloneInst2.clone self.specific_destination
   let t3 ← corecloneCloneInst1.clone self.bytes
-  let t4 ← corecloneCloneInst1.clone self.options
+  let t4 ← corecloneCloneInst3.clone self.options
   let i ← lift (core.clone.impls.CloneU8.clone self.tos)
   let b ← lift (core.clone.impls.CloneBool.clone self.reply_allowed)
   let b1 ← lift (core.clone.impls.CloneBool.clone self.directed_broadcast)

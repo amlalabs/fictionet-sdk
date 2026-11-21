@@ -48,4 +48,22 @@ def send.Plan.end (self : send.Plan) (k : Std.U64) : Result Std.U64 := do
     let i1 ← send.Plan.start self k
     i1 + size
 
+/-- [fictionet_engine_ip::send::{fictionet_engine_ip::send::Plan}::new]:
+    Source: 'engines/ip/src/send.rs' -/
+def send.Plan.new
+  (length : Std.U64) (whole : Std.U64) (first : Std.U64) (later : Std.U64)
+  (last : Std.U64) :
+  Result send.Plan
+  := do
+  if length <= whole
+  then ok { length, first, later, count := 1#u64 }
+  else
+    let rest ← length - first
+    let over ← if rest > last
+                 then rest - last
+                 else ok 0#u64
+    let i ← core.num.U64.div_ceil over later
+    let count ← 2#u64 + i
+    ok { length, first, later, count }
+
 end fictionet_engine_ip
