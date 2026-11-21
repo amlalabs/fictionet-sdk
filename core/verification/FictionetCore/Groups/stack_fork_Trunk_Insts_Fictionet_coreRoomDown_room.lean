@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.stack_fork_Trunk
 public import FictionetCore.Groups.stack_Down
 public import FictionetCore.Groups.Room
+public import FictionetCore.Groups.stack_fork_Trunk_Insts_Fictionet_coreRoomDown_room_for
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,12 +38,12 @@ def stack.fork.Trunk.Insts.Fictionet_coreRoomDown.room
 /-- Trait implementation: [fictionet_core::stack::fork::{impl fictionet_core::Room<fictionet_core::stack::Down<I>> for fictionet_core::stack::fork::Trunk<L, P, A>}]
     Source: 'core/src/stack/fork.rs' -/
 @[reducible]
-impl_def stack.fork.Trunk.Insts.Fictionet_coreRoomDown {I : Type _} {L :
-  Type _} (P : Type _) (A : Type _) (RoomLDownInst : Room L (stack.Down I)) :
-  Room (stack.fork.Trunk L P A) (stack.Down I) := {
+def stack.fork.Trunk.Insts.Fictionet_coreRoomDown {I : Type _} {L : Type _} (P
+  : Type _) (A : Type _) (RoomLDownInst : Room L (stack.Down I)) : Room
+  (stack.fork.Trunk L P A) (stack.Down I) := {
   room := stack.fork.Trunk.Insts.Fictionet_coreRoomDown.room RoomLDownInst
-  room_for := Room.room_for.default
-    (stack.fork.Trunk.Insts.Fictionet_coreRoomDown P A RoomLDownInst)
+  room_for := stack.fork.Trunk.Insts.Fictionet_coreRoomDown.room_for
+    RoomLDownInst
 }
 
 end fictionet_core

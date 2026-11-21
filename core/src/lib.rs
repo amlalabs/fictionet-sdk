@@ -137,12 +137,19 @@ pub trait Holds<T> {
 }
 
 /// A machine that says, without stepping, whether it has room for a `T`.
+///
+/// A neighbor that shows its next item asks `room_for` with that item, so a
+/// machine whose room depends on the item (a demux, whose routes fill
+/// separately) is asked about the item it would be given. `room` is the
+/// answer for any item, for a neighbor that cannot show its next one.
 pub trait Room<T> {
-    /// Whether a step now takes an item when its inputs hold one.
+    /// Whether a step now takes an item when its inputs hold one, whatever
+    /// that item is.
     fn room(&self) -> bool;
 
-    /// Whether a step now takes `item`. A machine whose room does not
-    /// depend on the item answers as `room` does.
+    /// Whether a step now takes `item` when its inputs show it next. A
+    /// machine whose room does not depend on the item answers as `room`
+    /// does.
     fn room_for(&self, item: &T) -> bool {
         let _ = item;
         self.room()

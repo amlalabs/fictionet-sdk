@@ -4,14 +4,30 @@
 //!
 //! The lower machine gives up one kind of item. It names no protocol; it
 //! carries a number (`Routed`). A route (`On`) is an upper machine and the
-//! number it claims. Going up, the demux steps each route on a view of the
-//! lower machine's items that shows only the items with the route's number
-//! (`Gate`), so a route reads its items where they sit and no other route
-//! sees them. An item no route claims is dropped, and its number is held as
-//! a notice for the lower machine. Going down, the demux takes the routes'
+//! number it claims. Going up, the demux reads the number of the item the
+//! lower machine shows and asks only the route that claims it whether it has
+//! room for that item. If it has, the demux moves the item out of the lower
+//! machine and steps that route on a source that holds the item and nothing
+//! else. Every other route with work of its own is stepped on a source that
+//! holds nothing. So an item numbered `N` goes to the route that claims `N`
+//! and to no other. When two routes claim the same number, the first one
+//! does. An item no route claims is dropped, and its number is held as a
+//! notice for the lower machine. Going down, the demux takes the routes'
 //! items in turn and puts the route's number on each.
+//!
+//! A transport never refuses a datagram from IP. TCP, UDP and ICMP always
+//! have room for the item they claim, and each one drops by its own RFC's
+//! rule what it cannot keep: UDP when the port's queue is full, TCP a
+//! segment it has no buffer for, which the sender then retransmits. So no
+//! transport route is ever full from the demux's side, and one busy
+//! transport never holds back the items for another. The demux still asks
+//! the claiming route, and leaves an item for a route with no room where it
+//! is, so a route that is not a transport can push back. A route that says
+//! it has room for an item takes it; the demux does not keep an item a
+//! route was given and left.
 
 use super::{Down, Up, busy};
+use crate::endpoints::One;
 use crate::{Holds, Room, SM, Source, Time, Wake};
 use core::marker::PhantomData;
 
@@ -49,19 +65,27 @@ impl Pass {
     }
 }
 
+/// The number the routes after an offer are offered: none once a route has
+/// claimed it, so the first route that claims a number is the only one.
+const fn after(pass: Pass, protocol: Option<u8>) -> Option<u8> {
+    if pass.claimed { None } else { protocol }
+}
+
 /// The routes of a demux, going up. One route is routes; so are two or
 /// three routes in a tuple.
 pub trait Ascend<P> {
     /// Steps each route that has a reason to step: its own work is waiting,
-    /// or `protocol` is its number and it has room. `protocol` is the number
-    /// of the item `inputs` shows, if it shows one.
+    /// or it claims `protocol` and has room for the item `inputs` shows.
+    /// `protocol` is the number of that item, if it shows one. The route
+    /// that claims it and has room is given the item; every other route is
+    /// stepped on no item.
     fn offer<S: Source<Up<P>>>(&mut self, now: Time, protocol: Option<u8>, inputs: &mut S) -> Pass;
 
-    /// Whether any route has room.
+    /// Whether every route has room for any item.
     fn room(&self) -> bool;
 
-    /// Whether the route that claims `number` has room for `item`. `None`
-    /// when no route here claims it.
+    /// Whether the first route that claims `number` has room for `item`.
+    /// `None` when no route here claims it.
     fn room_for(&self, number: u8, item: &Up<P>) -> Option<bool>;
 }
 
@@ -83,16 +107,6 @@ pub trait Routes<P, T>: Ascend<P> + Descend<T> + Wake {}
 
 impl<P, T, R: Ascend<P> + Descend<T> + Wake> Routes<P, T> for R {}
 
-/// The item `inputs` shows, if it carries `number`, and nothing else. A
-/// route reads the item where it sits. Its `discard` is kept in `taken`,
-/// and the demux then drops the item from `inputs`. The gate moves nothing
-/// out of `inputs`, so its `next` gives nothing: a route reads in place.
-struct Gate<'a, S> {
-    number: u8,
-    inputs: &'a S,
-    taken: bool,
-}
-
 /// The number of the item `inputs` shows, if it shows one.
 fn carried<P: Routed, S: Source<Up<P>>>(inputs: &S) -> Option<u8> {
     match inputs.front() {
@@ -101,56 +115,19 @@ fn carried<P: Routed, S: Source<Up<P>>>(inputs: &S) -> Option<u8> {
     }
 }
 
-/// Whether `inputs` shows an item that carries `number`.
-fn shows<P: Routed, S: Source<Up<P>>>(number: u8, inputs: &S) -> bool {
-    match carried::<P, S>(inputs) {
-        Some(carried) => carried == number,
+/// Whether `machine` has room for the item `inputs` shows.
+fn fits<P, M: Room<Up<P>>, S: Source<Up<P>>>(machine: &M, inputs: &S) -> bool {
+    match inputs.front() {
+        Some(item) => machine.room_for(item),
         None => false,
     }
 }
 
-impl<P: Routed, S: Source<Up<P>>> Source<Up<P>> for Gate<'_, S> {
-    fn next(&mut self) -> Option<Up<P>> {
-        None
-    }
-
-    fn front(&self) -> Option<&Up<P>> {
-        if self.taken {
-            return None;
-        }
-        match self.inputs.front() {
-            Some(item) => {
-                if item.0.protocol() == self.number {
-                    Some(item)
-                } else {
-                    None
-                }
-            }
-            None => None,
-        }
-    }
-
-    fn discard(&mut self) {
-        if shows::<P, S>(self.number, self.inputs) {
-            self.taken = true;
-        }
-    }
-
-    fn octets(&self) -> (&[u8], &[u8]) {
-        if self.taken {
-            return (&[], &[]);
-        }
-        if shows::<P, S>(self.number, self.inputs) {
-            self.inputs.octets()
-        } else {
-            (&[], &[])
-        }
-    }
-}
-
-/// Steps `machine`, the route that claims `number`, if it has a reason to
-/// step. It sees the item `inputs` shows only if the item carries `number`.
-/// An item the route took is then dropped from `inputs`.
+/// Offers the item `inputs` shows, whose number is `protocol`, to
+/// `machine`, the route that claims `number`. If the route claims it and
+/// has room for it, the item is moved out of `inputs` and the route is
+/// stepped on it alone. Otherwise the route is stepped, on no item, only if
+/// its own work is waiting.
 fn offer<P, M, S>(
     number: u8,
     machine: &mut M,
@@ -159,7 +136,6 @@ fn offer<P, M, S>(
     inputs: &mut S,
 ) -> Pass
 where
-    P: Routed,
     M: SM<Up<P>> + Room<Up<P>> + Wake,
     S: Source<Up<P>>,
 {
@@ -167,18 +143,13 @@ where
         Some(carried) => carried == number,
         None => false,
     };
-    let mut did = false;
-    if Time::due(machine.wake(), now) | (claimed & machine.room()) {
-        let mut gate = Gate {
-            number,
-            inputs: &*inputs,
-            taken: false,
-        };
-        did = busy(machine.step(now, &mut gate), now);
-        if gate.taken {
-            inputs.discard();
-        }
-    }
+    let given = claimed & fits::<P, M, S>(machine, inputs);
+    let did = if Time::due(machine.wake(), now) | given {
+        let mut item = One(if given { inputs.next() } else { None });
+        busy(machine.step(now, &mut item), now)
+    } else {
+        false
+    };
     Pass { claimed, did }
 }
 
@@ -195,7 +166,6 @@ pub struct On<const N: u8, M>(pub M);
 
 impl<const N: u8, P, M> Ascend<P> for On<N, M>
 where
-    P: Routed,
     M: SM<Up<P>> + Room<Up<P>> + Wake,
 {
     fn offer<S: Source<Up<P>>>(&mut self, now: Time, protocol: Option<u8>, inputs: &mut S) -> Pass {
@@ -207,7 +177,11 @@ where
     }
 
     fn room_for(&self, number: u8, item: &Up<P>) -> Option<bool> {
-        if number == N { Some(self.0.room_for(item)) } else { None }
+        if number == N {
+            Some(self.0.room_for(item))
+        } else {
+            None
+        }
     }
 }
 
@@ -252,7 +226,6 @@ pub struct Of<K, M>(pub PhantomData<K>, pub M);
 impl<K, P, M> Ascend<P> for Of<K, M>
 where
     K: Number,
-    P: Routed,
     M: SM<Up<P>> + Room<Up<P>> + Wake,
 {
     fn offer<S: Source<Up<P>>>(&mut self, now: Time, protocol: Option<u8>, inputs: &mut S) -> Pass {
@@ -264,7 +237,11 @@ where
     }
 
     fn room_for(&self, number: u8, item: &Up<P>) -> Option<bool> {
-        if number == K::N { Some(self.1.room_for(item)) } else { None }
+        if number == K::N {
+            Some(self.1.room_for(item))
+        } else {
+            None
+        }
     }
 }
 
@@ -307,7 +284,6 @@ pub struct At<M> {
 
 impl<P, M> Ascend<P> for At<M>
 where
-    P: Routed,
     M: SM<Up<P>> + Room<Up<P>> + Wake,
 {
     fn offer<S: Source<Up<P>>>(&mut self, now: Time, protocol: Option<u8>, inputs: &mut S) -> Pass {
@@ -319,7 +295,11 @@ where
     }
 
     fn room_for(&self, number: u8, item: &Up<P>) -> Option<bool> {
-        if number == self.number { Some(self.machine.room_for(item)) } else { None }
+        if number == self.number {
+            Some(self.machine.room_for(item))
+        } else {
+            None
+        }
     }
 }
 
@@ -351,16 +331,16 @@ impl<M: Wake> Wake for At<M> {
 }
 
 /// Two routes. Either may itself be routes, so `(a, (b, c))` is the nested
-/// form of three.
+/// form of three. The first claims a number before the second.
 impl<P, A: Ascend<P>, B: Ascend<P>> Ascend<P> for (A, B) {
     fn offer<S: Source<Up<P>>>(&mut self, now: Time, protocol: Option<u8>, inputs: &mut S) -> Pass {
         let first = self.0.offer(now, protocol, inputs);
-        let second = self.1.offer(now, protocol, inputs);
+        let second = self.1.offer(now, after(first, protocol), inputs);
         first.or(second)
     }
 
     fn room(&self) -> bool {
-        self.0.room() | self.1.room()
+        self.0.room() & self.1.room()
     }
 
     fn room_for(&self, number: u8, item: &Up<P>) -> Option<bool> {
@@ -396,17 +376,18 @@ impl<A: Wake, B: Wake> Wake for (A, B) {
     }
 }
 
-/// Three routes.
+/// Three routes, which claim a number in their order.
 impl<P, A: Ascend<P>, B: Ascend<P>, C: Ascend<P>> Ascend<P> for (A, B, C) {
     fn offer<S: Source<Up<P>>>(&mut self, now: Time, protocol: Option<u8>, inputs: &mut S) -> Pass {
         let first = self.0.offer(now, protocol, inputs);
-        let second = self.1.offer(now, protocol, inputs);
-        let third = self.2.offer(now, protocol, inputs);
-        first.or(second).or(third)
+        let second = self.1.offer(now, after(first, protocol), inputs);
+        let both = first.or(second);
+        let third = self.2.offer(now, after(both, protocol), inputs);
+        both.or(third)
     }
 
     fn room(&self) -> bool {
-        self.0.room() | self.1.room() | self.2.room()
+        self.0.room() & self.1.room() & self.2.room()
     }
 
     fn room_for(&self, number: u8, item: &Up<P>) -> Option<bool> {
@@ -453,7 +434,9 @@ impl<A: Wake, B: Wake, C: Wake> Wake for (A, B, C) {
 ///
 /// From below it takes the lower machine's items, any `P` that carries a
 /// number. It gives down `Outgoing` items: the routes' own, each with its
-/// route's number, and the numbers of the items no route claimed.
+/// route's number, and the numbers of the items no route claimed. It reads
+/// an item's number where the item sits, so it takes items only from a
+/// lower machine that shows them (`Source::front`).
 pub struct Demux<R> {
     routes: R,
     /// The number of an item no route claimed, until the lower machine
@@ -480,8 +463,9 @@ impl<R> Demux<R> {
 }
 
 /// From below. An item whose number a route claims goes to that route, when
-/// the route has room; with no room it stays where it is. An item no route
-/// claims is dropped and its number held, when no number is held already.
+/// the route has room for it; with no room it stays where it is. An item no
+/// route claims is dropped and its number held, when no number is held
+/// already.
 impl<P, R> SM<Up<P>> for Demux<R>
 where
     P: Routed,
@@ -502,16 +486,14 @@ where
     }
 }
 
-/// Which route an item goes to is known only from the item, so this is
-/// whether a step can take any item at all: a route has room, or no number
-/// is held.
+/// Which route an item goes to is known only from the item, so the room for
+/// an item is the room of the route that claims it, or of the notice when
+/// no route does. The room for any item is all of them.
 impl<P: Routed, R: Ascend<P>> Room<Up<P>> for Demux<R> {
     fn room(&self) -> bool {
-        self.routes.room() | self.notice.is_none()
+        self.routes.room() & self.notice.is_none()
     }
 
-    /// The room of the route that claims the item. An item no route claims
-    /// needs the notice slot.
     fn room_for(&self, item: &Up<P>) -> bool {
         match self.routes.room_for(item.0.protocol(), item) {
             Some(room) => room,

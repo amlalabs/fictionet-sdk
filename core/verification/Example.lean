@@ -62,16 +62,17 @@ theorem evens_below_spec :
   cases e : s.up with
   | some x =>
     refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi, Or.inl ⟨rfl, by simp, rfl⟩, r,
-      fun room => ?_, fun _ => rfl⟩
+      fun fit => ?_, fun _ => rfl⟩
     · simp [stack.example.Evens.Insts.Fictionet_coreSMUpU8.step, e]
     · have full : a.up = some x := r.1 ▸ e
+      obtain ⟨_, room⟩ := hs.fits_room hi fit
       cases full.symm.trans room
   | none =>
     obtain ⟨o, i', b', eo, ed, g, hi'⟩ := hs.shows hi
     cases o with
     | none =>
       refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi,
-        Or.inl ⟨rfl, by simp, rfl⟩, r, fun _ holds => absurd holds (O.none_same g).1,
+        Or.inl ⟨rfl, by simp, rfl⟩, r, fun fit => absurd fit.1 (O.none_same g).1,
         fun _ => rfl⟩
       simp [stack.example.Evens.Insts.Fictionet_coreSMUpU8.step, e, eo]
     | some x =>
@@ -80,12 +81,12 @@ theorem evens_below_spec :
       · have bit : (x &&& 1#u8) = 0#u8 := ev
         refine ⟨some now, { s with up := some x }, i', [x], _, b', ?_,
           Gives.some g (Gives.nil _), hi', Or.inr ⟨x, rfl, by simp, ha, rfl⟩,
-          ⟨by simp [ev], r.2⟩, fun _ _ => by simp, fun ne => absurd rfl ne⟩
+          ⟨by simp [ev], r.2⟩, fun _ => by simp, fun ne => absurd rfl ne⟩
         simp [stack.example.Evens.Insts.Fictionet_coreSMUpU8.step, e, eo, ed, lift, bit]
       · have bit : ¬ (x &&& 1#u8) = 0#u8 := ev
         refine ⟨some now, s, i', [x], _, b', ?_,
           Gives.some g (Gives.nil _), hi', Or.inr ⟨x, rfl, by simp, ha, rfl⟩,
-          ⟨by simp [ev, e], r.2⟩, fun _ _ => by simp, fun ne => absurd rfl ne⟩
+          ⟨by simp [ev, e], r.2⟩, fun _ => by simp, fun ne => absurd rfl ne⟩
         simp [stack.example.Evens.Insts.Fictionet_coreSMUpU8.step, e, eo, ed, lift, bit]
 
 theorem evens_above_spec :
@@ -95,23 +96,24 @@ theorem evens_above_spec :
   cases e : s.down with
   | some x =>
     refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi, Or.inl ⟨rfl, by simp, rfl⟩, r,
-      fun room => ?_, fun _ => rfl⟩
+      fun fit => ?_, fun _ => rfl⟩
     · simp [stack.example.Evens.Insts.Fictionet_coreSMDownU8.step, e]
     · have full : a.down = some x := r.2 ▸ e
+      obtain ⟨_, room⟩ := hs.fits_room hi fit
       cases full.symm.trans room
   | none =>
     obtain ⟨o, i', b', eo, ed, g, hi'⟩ := hs.shows hi
     cases o with
     | none =>
       refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi,
-        Or.inl ⟨rfl, by simp, rfl⟩, r, fun _ holds => absurd holds (O.none_same g).1,
+        Or.inl ⟨rfl, by simp, rfl⟩, r, fun fit => absurd fit.1 (O.none_same g).1,
         fun _ => rfl⟩
       simp [stack.example.Evens.Insts.Fictionet_coreSMDownU8.step, e, eo]
     | some x =>
       have ha : a.down = none := by rw [← r.2]; exact e
       refine ⟨some now, { s with down := some x }, i', [x], _, b', ?_,
         Gives.some g (Gives.nil _), hi', Or.inr ⟨x, rfl, by simp, ha, rfl⟩, ⟨r.1, rfl⟩,
-        fun _ _ => by simp, fun ne => absurd rfl ne⟩
+        fun _ => by simp, fun ne => absurd rfl ne⟩
       simp [stack.example.Evens.Insts.Fictionet_coreSMDownU8.step, e, eo, ed]
 
 /-- A pull gives the byte in the place and empties it. -/
@@ -155,8 +157,10 @@ theorem evens_refines : Refines evens evensSpec evensR where
   above := evens_above_spec
   up := evens_up_spec
   down := evens_down_spec
-  roomBelow s a r := ⟨_, rfl, by rw [is_none_spec, r.1]; rfl⟩
-  roomAbove s a r := ⟨_, rfl, by rw [is_none_spec, r.2]; rfl⟩
+  roomBelow := RoomRefines.of_room (fun _ _ => rfl) fun s a r =>
+    ⟨_, rfl, by rw [is_none_spec, r.1]⟩
+  roomAbove := RoomRefines.of_room (fun _ _ => rfl) fun s a r =>
+    ⟨_, rfl, by rw [is_none_spec, r.2]⟩
   holdsUp s a r := ⟨_, rfl, by rw [is_some_spec, r.1]; rfl⟩
   holdsDown s a r := ⟨_, rfl, by rw [is_some_spec, r.2]; rfl⟩
   wake _ _ _ := rfl
@@ -170,23 +174,24 @@ theorem slot_below_spec :
   cases e : s.up with
   | some x =>
     refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi, Or.inl ⟨rfl, by simp, rfl⟩, r,
-      fun room => ?_, fun _ => rfl⟩
+      fun fit => ?_, fun _ => rfl⟩
     · simp [stack.example.Slot.Insts.Fictionet_coreSMUpU8.step, e]
     · have full : a.up = some x := r.1 ▸ e
+      obtain ⟨_, room⟩ := hs.fits_room hi fit
       cases full.symm.trans room
   | none =>
     obtain ⟨o, i', b', eo, ed, g, hi'⟩ := hs.shows hi
     cases o with
     | none =>
       refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi,
-        Or.inl ⟨rfl, by simp, rfl⟩, r, fun _ holds => absurd holds (O.none_same g).1,
+        Or.inl ⟨rfl, by simp, rfl⟩, r, fun fit => absurd fit.1 (O.none_same g).1,
         fun _ => rfl⟩
       simp [stack.example.Slot.Insts.Fictionet_coreSMUpU8.step, e, eo]
     | some x =>
       have ha : a.up = none := by rw [← r.1]; exact e
       refine ⟨some now, { s with up := some x }, i', [x], _, b', ?_,
         Gives.some g (Gives.nil _), hi', Or.inr ⟨x, rfl, by simp, ha, rfl⟩, ⟨rfl, r.2⟩,
-        fun _ _ => by simp, fun ne => absurd rfl ne⟩
+        fun _ => by simp, fun ne => absurd rfl ne⟩
       simp [stack.example.Slot.Insts.Fictionet_coreSMUpU8.step, e, eo, ed]
 
 theorem slot_above_spec :
@@ -196,23 +201,24 @@ theorem slot_above_spec :
   cases e : s.down with
   | some x =>
     refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi, Or.inl ⟨rfl, by simp, rfl⟩, r,
-      fun room => ?_, fun _ => rfl⟩
+      fun fit => ?_, fun _ => rfl⟩
     · simp [stack.example.Slot.Insts.Fictionet_coreSMDownU8.step, e]
     · have full : a.down = some x := r.2 ▸ e
+      obtain ⟨_, room⟩ := hs.fits_room hi fit
       cases full.symm.trans room
   | none =>
     obtain ⟨o, i', b', eo, ed, g, hi'⟩ := hs.shows hi
     cases o with
     | none =>
       refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi,
-        Or.inl ⟨rfl, by simp, rfl⟩, r, fun _ holds => absurd holds (O.none_same g).1,
+        Or.inl ⟨rfl, by simp, rfl⟩, r, fun fit => absurd fit.1 (O.none_same g).1,
         fun _ => rfl⟩
       simp [stack.example.Slot.Insts.Fictionet_coreSMDownU8.step, e, eo]
     | some x =>
       have ha : a.down = none := by rw [← r.2]; exact e
       refine ⟨some now, { s with down := some x }, i', [x], _, b', ?_,
         Gives.some g (Gives.nil _), hi', Or.inr ⟨x, rfl, by simp, ha, rfl⟩, ⟨r.1, rfl⟩,
-        fun _ _ => by simp, fun ne => absurd rfl ne⟩
+        fun _ => by simp, fun ne => absurd rfl ne⟩
       simp [stack.example.Slot.Insts.Fictionet_coreSMDownU8.step, e, eo, ed]
 
 /-- A pull gives the byte in the place and empties it. -/
@@ -256,8 +262,10 @@ theorem slot_refines : Refines slot slotSpec slotR where
   above := slot_above_spec
   up := slot_up_spec
   down := slot_down_spec
-  roomBelow s a r := ⟨_, rfl, by rw [is_none_spec, r.1]; rfl⟩
-  roomAbove s a r := ⟨_, rfl, by rw [is_none_spec, r.2]; rfl⟩
+  roomBelow := RoomRefines.of_room (fun _ _ => rfl) fun s a r =>
+    ⟨_, rfl, by rw [is_none_spec, r.1]⟩
+  roomAbove := RoomRefines.of_room (fun _ _ => rfl) fun s a r =>
+    ⟨_, rfl, by rw [is_none_spec, r.2]⟩
   holdsUp s a r := ⟨_, rfl, by rw [is_some_spec, r.1]; rfl⟩
   holdsDown s a r := ⟨_, rfl, by rw [is_some_spec, r.2]; rfl⟩
   wake _ _ _ := rfl
@@ -286,23 +294,24 @@ theorem clear_below_spec :
   cases e : s.up with
   | some x =>
     refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi, Or.inl ⟨rfl, by simp, rfl⟩, r,
-      fun room => ?_, fun _ => rfl⟩
+      fun fit => ?_, fun _ => rfl⟩
     · simp [stack.example.Clear.Insts.Fictionet_coreSMUpU8.step, e]
     · have full : a.up = some x := r.1 ▸ e
+      obtain ⟨_, room⟩ := hs.fits_room hi fit
       cases full.symm.trans room
   | none =>
     obtain ⟨o, i', b', eo, ed, g, hi'⟩ := hs.shows hi
     cases o with
     | none =>
       refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi,
-        Or.inl ⟨rfl, by simp, rfl⟩, r, fun _ holds => absurd holds (O.none_same g).1,
+        Or.inl ⟨rfl, by simp, rfl⟩, r, fun fit => absurd fit.1 (O.none_same g).1,
         fun _ => rfl⟩
       simp [stack.example.Clear.Insts.Fictionet_coreSMUpU8.step, e, eo]
     | some x =>
       have ha : a.up = none := by rw [← r.1]; exact e
       refine ⟨some now, { s with up := some (clear x) }, i', [x], _, b', ?_,
         Gives.some g (Gives.nil _), hi', Or.inr ⟨x, rfl, by simp, ha, rfl⟩, ⟨rfl, r.2⟩,
-        fun _ _ => by simp, fun ne => absurd rfl ne⟩
+        fun _ => by simp, fun ne => absurd rfl ne⟩
       simp [stack.example.Clear.Insts.Fictionet_coreSMUpU8.step, e, eo, ed, lift, clear]
 
 theorem clear_above_spec :
@@ -312,23 +321,24 @@ theorem clear_above_spec :
   cases e : s.down with
   | some x =>
     refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi, Or.inl ⟨rfl, by simp, rfl⟩, r,
-      fun room => ?_, fun _ => rfl⟩
+      fun fit => ?_, fun _ => rfl⟩
     · simp [stack.example.Clear.Insts.Fictionet_coreSMDownU8.step, e]
     · have full : a.down = some x := r.2 ▸ e
+      obtain ⟨_, room⟩ := hs.fits_room hi fit
       cases full.symm.trans room
   | none =>
     obtain ⟨o, i', b', eo, ed, g, hi'⟩ := hs.shows hi
     cases o with
     | none =>
       refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi,
-        Or.inl ⟨rfl, by simp, rfl⟩, r, fun _ holds => absurd holds (O.none_same g).1,
+        Or.inl ⟨rfl, by simp, rfl⟩, r, fun fit => absurd fit.1 (O.none_same g).1,
         fun _ => rfl⟩
       simp [stack.example.Clear.Insts.Fictionet_coreSMDownU8.step, e, eo]
     | some x =>
       have ha : a.down = none := by rw [← r.2]; exact e
       refine ⟨some now, { s with down := some (clear x) }, i', [x], _, b', ?_,
         Gives.some g (Gives.nil _), hi', Or.inr ⟨x, rfl, by simp, ha, rfl⟩, ⟨r.1, rfl⟩,
-        fun _ _ => by simp, fun ne => absurd rfl ne⟩
+        fun _ => by simp, fun ne => absurd rfl ne⟩
       simp [stack.example.Clear.Insts.Fictionet_coreSMDownU8.step, e, eo, ed, lift, clear]
 
 /-- `front` shows the byte `next` gives, and `discard` empties the place as
@@ -364,8 +374,10 @@ theorem clear_refines : Refines clearing clearSpec clearR where
   above := clear_above_spec
   up := clear_up_spec
   down := clear_down_spec
-  roomBelow s a r := ⟨_, rfl, by rw [is_none_spec, r.1]; rfl⟩
-  roomAbove s a r := ⟨_, rfl, by rw [is_none_spec, r.2]; rfl⟩
+  roomBelow := RoomRefines.of_room (fun _ _ => rfl) fun s a r =>
+    ⟨_, rfl, by rw [is_none_spec, r.1]⟩
+  roomAbove := RoomRefines.of_room (fun _ _ => rfl) fun s a r =>
+    ⟨_, rfl, by rw [is_none_spec, r.2]⟩
   holdsUp s a r := ⟨_, rfl, by rw [is_some_spec, r.1]; rfl⟩
   holdsDown s a r := ⟨_, rfl, by rw [is_some_spec, r.2]; rfl⟩
   wake _ _ _ := rfl
@@ -404,13 +416,13 @@ abbrev three : Layer Three U8 U8 U8 U8 := two.stack clearing sameAdapter
 /-- `Evens` under a `Slot` refines the pair's spec. -/
 theorem two_refines : Refines two twoSpec (stackR evensR slotR) :=
   stack_refines evens_refines slot_refines same_refines evens_laws slot_laws evens_progress
-    slot_progress _
+    slot_progress _ (Spec.Even.of_rooms (fun _ _ _ => Iff.rfl) (fun _ _ _ => Iff.rfl))
 
 /-- The stack of three refines its spec: `stack_refines` again, with the
 pair as the lower machine. -/
 theorem three_refines : Refines three threeSpec (stackR (stackR evensR slotR) clearR) :=
   stack_refines two_refines clear_refines same_refines two_laws clear_laws two_progress
-    clear_progress _
+    clear_progress _ (Spec.Even.of_rooms (fun _ _ _ => Iff.rfl) (fun _ _ _ => Iff.rfl))
 
 /-! ## The translated uses of the stack -/
 

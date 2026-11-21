@@ -6,8 +6,8 @@ public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.endpoints_One
 public import FictionetCore.Groups.Source_octets_default
-public import FictionetCore.Groups.Source_discard_default
-public import FictionetCore.Groups.Source_front_default
+public import FictionetCore.Groups.endpoints_One_Insts_Fictionet_coreSource_discard
+public import FictionetCore.Groups.endpoints_One_Insts_Fictionet_coreSource_front
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,8 +46,8 @@ def endpoints.One.Insts.Fictionet_coreSource (T : Type _) : Source
   next := endpoints.One.Insts.Fictionet_coreSource.next
   ready := Source.ready.default T
   skip := Source.skip.default T
-  front := Source.front.default T
-  discard := Source.discard.default T
+  front := endpoints.One.Insts.Fictionet_coreSource.front
+  discard := endpoints.One.Insts.Fictionet_coreSource.discard
   octets := Source.octets.default T
 }
 

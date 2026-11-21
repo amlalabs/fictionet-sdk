@@ -404,3 +404,75 @@ fn a_full_route_at_the_front_is_not_work_to_do_now() {
     // A step now does nothing.
     assert_eq!(stack.step(Time(6), &mut feed(&[])), None);
 }
+
+/// An upper machine that moves its items out with `next`, as the TCP and
+/// UDP engines do. It takes every item it is given.
+#[derive(Default)]
+struct Pulls {
+    seen: Vec<Packet>,
+}
+
+impl SM<Up<Packet>> for Pulls {
+    fn step<I: Source<Up<Packet>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = None;
+        while let Some(Up(item)) = inputs.next() {
+            self.seen.push(item);
+            did = Some(now);
+        }
+        did
+    }
+}
+
+impl Room<Up<Packet>> for Pulls {
+    fn room(&self) -> bool {
+        true
+    }
+}
+
+impl Source<Down<u8>> for Pulls {
+    fn next(&mut self) -> Option<Down<u8>> {
+        None
+    }
+}
+
+impl Holds<Down<u8>> for Pulls {
+    fn holds(&self) -> bool {
+        false
+    }
+}
+
+impl Wake for Pulls {
+    fn wake(&self) -> Option<Time> {
+        None
+    }
+}
+
+/// A route that pulls with `next` is given each of its items, one per
+/// offer, and never another route's.
+#[test]
+fn a_route_that_pulls_gets_its_items_and_no_others() {
+    let mut stack = Stack::new(
+        Ip::default(),
+        Demux::new((On::<6, _>(Pulls::default()), On::<17, _>(Pulls::default()))),
+    );
+    let mut inputs = feed(&[packet(6, 10), packet(17, 20), packet(6, 11), packet(17, 21)]);
+    assert_eq!(stack.step(Time(5), &mut inputs), Some(Time(5)));
+    let routes = stack.upper().routes();
+    assert_eq!(routes.0.0.seen, [packet(6, 10).0, packet(6, 11).0]);
+    assert_eq!(routes.1.0.seen, [packet(17, 20).0, packet(17, 21).0]);
+    assert!(stack.lower().up.is_empty());
+}
+
+/// Two routes on one number: the first claims every item with it.
+#[test]
+fn the_first_route_on_a_number_claims_it() {
+    let mut stack = Stack::new(
+        Ip::default(),
+        Demux::new((On::<6, _>(Pulls::default()), On::<6, _>(Pulls::default()))),
+    );
+    let mut inputs = feed(&[packet(6, 10), packet(6, 11)]);
+    assert_eq!(stack.step(Time(5), &mut inputs), Some(Time(5)));
+    let routes = stack.upper().routes();
+    assert_eq!(routes.0.0.seen, [packet(6, 10).0, packet(6, 11).0]);
+    assert_eq!(routes.1.0.seen, [] as [Packet; 0]);
+}

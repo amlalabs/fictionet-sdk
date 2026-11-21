@@ -40,8 +40,9 @@ def Pair.Insts.Fictionet_coreStackDemuxAscend.offer
   let (t, t1) := self
   let (first, t2, inputs1) ←
     AscendInst.offer SourceSUpInst t now protocol inputs
+  let o ← stack.demux.after first protocol
   let (second, t3, inputs2) ←
-    AscendInst1.offer SourceSUpInst t1 now protocol inputs1
+    AscendInst1.offer SourceSUpInst t1 now o inputs1
   let p ← stack.demux.Pass.or first second
   ok (p, (t2, t3), inputs2)
 

@@ -105,8 +105,8 @@ def desk (below : B → List U × List D) (above : W → List U × List D) :
     a' = { a.feed below xs with trace := { a.trace with below := a.trace.below ++ xs } }
   takeAbove a _ ws did a' := did = !ws.isEmpty ∧
     a' = { a.feed above ws with trace := { a.trace with above := a.trace.above ++ ws } }
-  roomBelow _ := True
-  roomAbove _ := True
+  roomBelow _ _ := True
+  roomAbove _ _ := True
   wake _ := none
   spent _ := False
   up := upOut
@@ -394,15 +394,16 @@ theorem desk_progress (below : B → List U × List D) (above : W → List U × 
     simp at e
   blocked := by
     intro a _ full
-    rcases full with full | full <;> exact absurd trivial full
+    rcases full with ⟨_, full⟩ | ⟨_, full⟩ <;> exact absurd trivial full
   live _ h := h
 
 /-- A `host` on top always has room below, so the pair never waits on
 itself. -/
 theorem host_free {A B X Y D : Type} (Sp : Spec A B X Y D) (f : X → Up) (g : Nat → Y) :
     Sp.Free host f g := by
-  intro a _ _ full _ _
-  exact absurd trivial full
+  intro a _ hb full _ _
+  obtain ⟨_, _, -, r⟩ := Outlet.not_fits (O := Sp.up.map f) hb full
+  exact absurd trivial r
 
 theorem two_laws (limit : Nat) : (Spec.stack (twoJoint limit)).Laws :=
   Spec.stack_laws (desk_laws _ _) (desk_laws _ _) (fun _ _ => trivial) (fun _ _ => trivial) _
@@ -437,10 +438,10 @@ theorem refused_returns :
   let p₂ : Desk Nat Up Nat Nat := ⟨[], [], ⟨[], [.answer 200], [200], []⟩⟩
   refine ⟨(p₂, h₃), ⟨h₁, true, true, ⟨rfl, rfl⟩, ?_, rfl⟩, rfl, rfl, rfl, rfl⟩
   refine Talk.Passes.across (ts := [200]) (f := h₂) (g := p₁) (e := true)
-    (Or.inr ⟨by simp [Spec.talkDown, Outlet.map, host, desk, downOut, h₁], trivial⟩)
+    (Or.inr ⟨by simp [Spec.talkDown, Outlet.map, host, desk, downOut, h₁], fun _ _ _ => trivial⟩)
     (Gives.some ⟨some 200, ⟨rfl, rfl⟩, rfl⟩ (Gives.nil _)) ⟨rfl, rfl⟩ ?_
   refine Talk.Passes.back (rs := [.answer 200]) (f := h₃) (g := p₂) (e := false)
-    (Or.inr ⟨by simp [Spec.talkDown, Outlet.map, post, desk, upOut, p₁], trivial⟩)
+    (Or.inr ⟨by simp [Spec.talkDown, Outlet.map, post, desk, upOut, p₁], fun _ _ _ => trivial⟩)
     (Gives.some ⟨some (.answer 200), ⟨rfl, rfl⟩, rfl⟩ (Gives.nil _)) ⟨rfl, rfl⟩ ?_
   refine Talk.Passes.rest ?_ ?_
   · rintro (due | ⟨holds, -⟩)

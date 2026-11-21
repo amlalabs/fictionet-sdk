@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.stack_Up
 public import FictionetCore.Groups.stack_demux_Routed
-public import FictionetCore.Groups.stack_demux_Gate
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,53 +36,5 @@ def stack.demux.carried
   | none => ok none
   | some item => let i ← RoutedInst.protocol item
                  ok (some i)
-
-/-- [fictionet_core::stack::demux::shows]:
-    Source: 'core/src/stack/demux.rs' -/
-def stack.demux.shows
-  {P : Type _} {S : Type _} (RoutedInst : stack.demux.Routed P) (SourceSUpInst
-  : Source S (stack.Up P)) (number : Std.U8) (inputs : S) :
-  Result Bool
-  := do
-  let o ← stack.demux.carried RoutedInst SourceSUpInst inputs
-  match o with
-  | none => ok false
-  | some carried => ok (carried = number)
-
-/-- [fictionet_core::stack::demux::{impl fictionet_core::Source<fictionet_core::stack::Up<P>> for fictionet_core::stack::demux::Gate<'_0, S>}::octets]:
-    Source: 'core/src/stack/demux.rs'
-    Visibility: public -/
-def stack.demux.Gate.Insts.Fictionet_coreSourceUp.octets
-  {P : Type _} {S : Type _} (RoutedInst : stack.demux.Routed P) (SourceSUpInst
-  : Source S (stack.Up P)) (self : stack.demux.Gate S) :
-  Result ((Slice Std.U8) × (Slice Std.U8))
-  := do
-  if self.taken
-  then
-    let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
-    let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
-    ok (s, s1)
-  else
-    let b ←
-      stack.demux.shows RoutedInst SourceSUpInst self.number self.inputs
-    if b
-    then SourceSUpInst.octets self.inputs
-    else
-      let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
-      let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
-      ok (s, s1)
-
-/-- [fictionet_core::stack::demux::{impl fictionet_core::Source<fictionet_core::stack::Up<P>> for fictionet_core::stack::demux::Gate<'_0, S>}::discard]:
-    Source: 'core/src/stack/demux.rs'
-    Visibility: public -/
-def stack.demux.Gate.Insts.Fictionet_coreSourceUp.discard
-  {P : Type _} {S : Type _} (RoutedInst : stack.demux.Routed P) (SourceSUpInst
-  : Source S (stack.Up P)) (self : stack.demux.Gate S) :
-  Result (stack.demux.Gate S)
-  := do
-  let b ← stack.demux.shows RoutedInst SourceSUpInst self.number self.inputs
-  if b
-  then ok { self with taken := true }
-  else ok self
 
 end fictionet_core

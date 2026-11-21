@@ -35,6 +35,6 @@ def TupleABC.Insts.Fictionet_coreStackDemuxAscend.room
   let b ← AscendInst.room t
   let b1 ← AscendInst1.room t1
   let b2 ← AscendInst2.room t2
-  ok ((b || b1) || b2)
+  ok ((b && b1) && b2)
 
 end fictionet_core

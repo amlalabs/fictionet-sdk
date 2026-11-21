@@ -7,10 +7,10 @@ public import FictionetCore.Groups.stack_Up
 public import FictionetCore.Groups.Wake
 public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.SM
+public import FictionetCore.Groups.endpoints_One_Insts_Fictionet_coreSource_next
 public import FictionetCore.Groups.Time_due
-public import FictionetCore.Groups.stack_demux_Routed
 public import FictionetCore.Groups.stack_demux_Pass
-public import FictionetCore.Groups.stack_demux_Gate_Insts_Fictionet_coreSourceUp_next
+public import FictionetCore.Groups.stack_demux_fits
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,30 +41,32 @@ def stack.busy (answer : Option Time) (now : Time) : Result Bool := do
 /-- [fictionet_core::stack::demux::offer]:
     Source: 'core/src/stack/demux.rs' -/
 def stack.demux.offer
-  {P : Type _} {M : Type _} {S : Type _} (RoutedInst : stack.demux.Routed P)
-  (SMMUpInst : SM M (stack.Up P)) (RoomMUpInst : Room M (stack.Up P)) (WakeInst
-  : Wake M) (SourceSUpInst : Source S (stack.Up P)) (number : Std.U8)
-  (machine : M) (now : Time) (protocol : Option Std.U8) (inputs : S) :
+  {P : Type _} {M : Type _} {S : Type _} (SMMUpInst : SM M (stack.Up P))
+  (RoomMUpInst : Room M (stack.Up P)) (WakeInst : Wake M) (SourceSUpInst :
+  Source S (stack.Up P)) (number : Std.U8) (machine : M) (now : Time)
+  (protocol : Option Std.U8) (inputs : S) :
   Result (stack.demux.Pass × M × S)
   := do
   let claimed ←
     match protocol with
     | none => ok false
     | some carried => ok (carried = number)
+  let b ← stack.demux.fits RoomMUpInst SourceSUpInst machine inputs
   let o ← WakeInst.wake machine
-  let b ← Time.due o now
-  let b1 ← RoomMUpInst.room machine
-  if b || (claimed && b1)
+  let b1 ← Time.due o now
+  if b1 || (claimed && b)
   then
-    let (o1, machine1, gate) ←
-      SMMUpInst.step (stack.demux.Gate.Insts.Fictionet_coreSourceUp RoutedInst
-        SourceSUpInst) machine now { number, inputs, taken := false }
-    let did ← stack.busy o1 now
-    if gate.taken
-    then
-      let inputs1 ← SourceSUpInst.discard inputs
-      ok ({ claimed, did }, machine1, inputs1)
-    else ok ({ claimed, did }, machine1, inputs)
+    let (inputs1, o1) ←
+      if claimed && b
+      then do
+           let (o2, inputs2) ← SourceSUpInst.next inputs
+           ok (inputs2, o2)
+      else ok (inputs, none)
+    let (o2, machine1, _) ←
+      SMMUpInst.step (endpoints.One.Insts.Fictionet_coreSource (stack.Up P))
+        machine now o1
+    let did ← stack.busy o2 now
+    ok ({ claimed, did }, machine1, inputs1)
   else ok ({ claimed, did := false }, machine, inputs)
 
 end fictionet_core

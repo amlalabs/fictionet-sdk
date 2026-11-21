@@ -79,11 +79,11 @@ def Layer.Matches (m : Layer S B U W D) (Sp : Spec A B U W D) (s : S) (a : A) :
   | some (.below now o), s', mv, a' => ∃ w i' xs b',
     m.below.step o.src s now o.i = ok (w, s', i') ∧ Gives o.O.give o.b xs b' ∧ o.Rs i' b' ∧
       mv = some (.below now xs (decide (w = some now))) ∧
-      (Sp.roomBelow a → o.O.holds o.b → xs ≠ []) ∧ (w ≠ some now → w = Sp.wake a')
+      (o.O.fits o.b (Sp.roomBelow a) → xs ≠ []) ∧ (w ≠ some now → w = Sp.wake a')
   | some (.above now o), s', mv, a' => ∃ w i' ws b',
     m.above.step o.src s now o.i = ok (w, s', i') ∧ Gives o.O.give o.b ws b' ∧ o.Rs i' b' ∧
       mv = some (.above now ws (decide (w = some now))) ∧
-      (Sp.roomAbove a → o.O.holds o.b → ws ≠ []) ∧ (w ≠ some now → w = Sp.wake a')
+      (o.O.fits o.b (Sp.roomAbove a) → ws ≠ []) ∧ (w ≠ some now → w = Sp.wake a')
   | some .nextUp, s', mv, _ => ∃ x, m.up.next s = ok (x, s') ∧ mv = some (.up x.toList)
   | some .nextDown, s', mv, _ => ∃ x, m.down.next s = ok (x, s') ∧ mv = some (.down x.toList)
   | some (.skipUp n), _, mv, _ => ∃ sl, m.up.ready s = ok sl ∧ mv = some (.up (sl.val.take n.val))

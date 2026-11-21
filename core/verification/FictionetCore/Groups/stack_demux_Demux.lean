@@ -12,8 +12,8 @@ public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Holds
 public import FictionetCore.Groups.Source_octets_default
-public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.Source_front_default
+public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.stack_demux_Routed
 public import FictionetCore.Groups.stack_demux_Outgoing
 public import FictionetCore.Groups.stack_demux_Pass
@@ -121,7 +121,7 @@ def stack.demux.Demux.Insts.Fictionet_coreRoomUp.room
   := do
   let b ← AscendInst.room self.routes
   let b1 := core.option.Option.is_none self.notice
-  ok (b || b1)
+  ok (b && b1)
 
 /-- Trait implementation: [fictionet_core::stack::demux::{impl fictionet_core::Room<fictionet_core::stack::Up<P>> for fictionet_core::stack::demux::Demux<R>}]
     Source: 'core/src/stack/demux.rs' -/

@@ -15,8 +15,8 @@ public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Holds
 public import FictionetCore.Groups.Source_octets_default
-public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.Source_front_default
+public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.stack_moves
 public import FictionetCore.Groups.stack_Part
 public import FictionetCore.Groups.stack_example_Line

@@ -268,6 +268,10 @@ where
     fn room(&self) -> bool {
         self.lower.machine.room()
     }
+
+    fn room_for(&self, item: &Up<I>) -> bool {
+        self.lower.machine.room_for(item)
+    }
 }
 
 /// From above: the upper machine's room.
@@ -277,6 +281,10 @@ where
 {
     fn room(&self) -> bool {
         self.upper.machine.room()
+    }
+
+    fn room_for(&self, item: &Down<I>) -> bool {
+        self.upper.machine.room_for(item)
     }
 }
 
