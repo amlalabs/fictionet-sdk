@@ -331,7 +331,7 @@ theorem recv_facts (fr : packet.Framing) (mac : Nat → Bytes → Bytes) (lim : 
       octs tag = mac seq.val (octs (x0 :: x1 :: x2 :: x3 :: x4 :: rest)) := by
   obtain ⟨padding, h255, halign, hfit, hu, hm, hml, hl⟩ := h
   have hlen := congrArg List.length hu
-  simp only [octs_length, List.length_cons, unencryptedPacket_length] at hlen
+  simp only [octs_length, List.length_cons, SshPacketFacts.unencryptedPacket_length] at hlen
   rw [unencryptedPacket, beNat4] at hu
   simp only [octs, List.map_cons, List.cons_append, List.nil_append, List.cons.injEq] at hu
   obtain ⟨h0, h1, h2, h3, h4, hrest⟩ := hu
@@ -415,7 +415,7 @@ theorem open_spec {M : Type} (I : packet.PacketMac M) (m : M) (mac : Nat → Byt
     simp only [WP.spec_ok, Opened]
     rintro ⟨payload, padding, _, _, _, hu, _⟩
     have := congrArg List.length hu
-    simp only [octs_length, unencryptedPacket_length] at this
+    simp only [octs_length, SshPacketFacts.unencryptedPacket_length] at this
     have : bytes.val.length < 5 := by have h1 := Slice.len_val bytes; simp only [Slice.length] at h1; scalar_tac
     omega
   · rename_i hlong
@@ -648,7 +648,7 @@ theorem received_len_complete (fr : packet.Framing) (limit : Usize) (length : U3
   have fits : IncomingFits fr limit length := by
     obtain ⟨padding, _, aligned, _, bytes, _, macLength, capacity⟩ := accepted
     have total : unenc.length = 5 + payload.length + padding.length := by
-      rw [bytes, unencryptedPacket_length]
+      rw [bytes, SshPacketFacts.unencryptedPacket_length]
     change 5 ≤ length.val + 4 ∧ (length.val + 4) % max fr.block.val 8 = 0 ∧
       length.val + 4 + fr.mac_len.val ≤ limit.val
     refine ⟨by omega, ?_, ?_⟩

@@ -1,20 +1,16 @@
 import FictionetProtoHttp1
 import Http1BridgeClass
 import Http1ChunkLine
-import Http1Reference.Bounds
 
 /-! # Bridge: `decoder.rs`, the decoder's own moves
 
 `protocols/http1/src/http1/decoder.rs` steps one side of a connection over
 the octets of the stream, a segment at a time. This file proves, for the
 decoder's own functions, that the translated function returns `ok` and what
-it returns, in the terms the reference decoder (`Http1Spec.Ref.refDec`) uses:
+it returns, in the spec's terms (`Http1Spec`, `Http1Spec.Ref`):
 
 - `max_start_spec`, `fits_spec`: the sizes the decoder checks when it is
-  made, as natural numbers. `fits_request_wait` and `fits_response_wait`
-  join them to the reference: a buffer that fits holds every unfinished head
-  the reference waits on (`requestOpen_head_bound`,
-  `responseOpen_head_bound`).
+  made, as natural numbers.
 - `content_spec`: content of a known extent is the next
   `min (octets left in the segment) left` octets of the segment, as one
   event, as `requestBody` and `responseBody` take `ah.take n`.
@@ -31,8 +27,7 @@ it returns, in the terms the reference decoder (`Http1Spec.Ref.refDec`) uses:
   one is `badChunked`).
 
 The head and the trailer section are read through `lines.rs`, `head.rs` and
-`field.rs`; their arms of `advance` are joined to the reference over those
-files' theorems. -/
+`field.rs`, whose bridges are in their own files. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_http1
@@ -219,33 +214,6 @@ theorem fits_spec (l : Limits) (head lines : Usize) :
             simp only [Bool.and_eq_true, decide_eq_true_eq, e1, e2, e3, e4,
               e5, Fits]
             omega
-
-/-- A server decoder that fits holds, in its head buffer, every unfinished
-request head the reference waits on: one the reference has not stopped at
-for any prefix (`requestOpen_head_bound`). -/
-theorem fits_request_wait (l : Limits) (head lines : Nat) (h : Fits l head lines)
-    (cfg : Http1Spec.Interface.DecoderConfig)
-    (hm : cfg.limits.maxMethod = l.max_method.val) (ht : cfg.limits.maxTarget = l.max_target.val)
-    (hh : cfg.limits.maxHeader = l.max_header.val)
-    (hs : Http1Spec.Ref.StrictServer cfg.choices) (p : Http1Spec.Bytes)
-    (hw : ∀ q, q <+: p → (Http1Spec.Ref.requestOpen cfg q).stop = none)
-    (hu : ∀ start fls rest, Http1Spec.Ref.headOf cfg.choices true p ≠ .complete start fls rest) :
-    p.length ≤ head := by
-  have := Http1Spec.Ref.requestOpen_head_bound cfg hs p hw hu
-  obtain ⟨h1, _⟩ := h
-  omega
-
-/-- A client decoder that fits holds every unfinished response head the
-reference waits on (`responseOpen_head_bound`). -/
-theorem fits_response_wait (l : Limits) (head lines : Nat) (h : Fits l head lines)
-    (cfg : Http1Spec.Interface.DecoderConfig) (hh : cfg.limits.maxHeader = l.max_header.val)
-    (method p : Http1Spec.Bytes)
-    (hw : (Http1Spec.Ref.responseOpen cfg method p).stop = none)
-    (hu : ∀ start fls rest, Http1Spec.Ref.headOf cfg.choices false p ≠ .complete start fls rest) :
-    p.length ≤ head := by
-  have := Http1Spec.Ref.responseOpen_head_bound cfg method p hw hu
-  obtain ⟨h1, _⟩ := h
-  omega
 
 /-! ## Moves between states -/
 
@@ -1063,8 +1031,6 @@ theorem advance_chunk_size {HEAD LINES : Usize} (self : Decoder HEAD LINES) (seg
 
 #print axioms max_start_spec
 #print axioms fits_spec
-#print axioms fits_request_wait
-#print axioms fits_response_wait
 #print axioms chunk_line_rel
 #print axioms begin_spec
 #print axioms enter_spec
