@@ -3,15 +3,10 @@
 //! Prefix List and Default Router List; RFC 4862 5.4's addresses), and the
 //! packets and frames it holds on their way through.
 
-use fictionet_core::pool::Id;
-use fictionet_core::{Down, Up};
-use fictionet_interface_frames::Frame;
-
-use crate::ToIp;
 use crate::setup::Mac;
+use fictionet_core::pool::Id;
 
-/// One row of the caller's memory: a table entry, a waiting packet, or an
-/// item on its way out. Make the memory with [`Row::slot`].
+/// One row of the caller's memory: a table entry or a waiting packet. Make the memory with [`Row::slot`].
 pub struct Row<P> {
     /// The next row of the row's hash bucket, when the row is keyed, or of
     /// its queue, when it is queued.
@@ -65,32 +60,12 @@ pub enum Body<P> {
     /// An answer for an anycast target, held for its delay (RFC 4861
     /// 7.2.7): an IPv6 packet.
     Delayed(P),
-    /// A frame for the wire.
-    Down(Down<Frame<P>>),
-    /// An item for IP.
-    Up(Up<ToIp<P>>),
-}
-
-/// A first-in, first-out list of rows, linked through their `chain`.
-#[derive(Clone, Copy, Debug)]
-pub struct Queue {
-    pub(crate) head: Option<Id>,
-    pub(crate) tail: Option<Id>,
-    pub(crate) len: u16,
-}
-
-impl Queue {
-    pub const EMPTY: Self = Self {
-        head: None,
-        tail: None,
-        len: 0,
-    };
 }
 
 /// The packets waiting for one address, oldest first, linked through their
 /// rows' `chain`. At most `queue_packets_max`, so reaching the tail is a
 /// short walk.
-#[derive(Clone, Copy, Debug)]
+#[derive(Copy, Debug)]
 pub struct Waiting {
     pub(crate) head: Option<Id>,
     pub(crate) len: u16,
@@ -194,7 +169,7 @@ pub enum Origin {
 }
 
 /// One of the interface's IPv6 addresses (RFC 4862 5.4, 5.5.3).
-#[derive(Clone, Copy, Debug)]
+#[derive(Copy, Debug)]
 pub struct Local {
     pub(crate) address: u128,
     pub(crate) status: Status,
@@ -215,7 +190,7 @@ pub struct Local {
 }
 
 /// A Default Router List entry (RFC 4861 6.3.4).
-#[derive(Clone, Copy, Debug)]
+#[derive(Copy, Debug)]
 pub struct Router {
     pub(crate) address: u128,
     pub(crate) expires: u64,
@@ -223,11 +198,38 @@ pub struct Router {
 }
 
 /// A Prefix List entry (RFC 4861 6.3.4).
-#[derive(Clone, Copy, Debug)]
+#[derive(Copy, Debug)]
 pub struct Prefix {
     pub(crate) address: u128,
     pub(crate) length: u8,
     /// `None` is infinite.
     pub(crate) expires: Option<u64>,
     pub(crate) next: Option<Id>,
+}
+
+// Clones written out as copies: a derived clone would call `Option`'s clone,
+// which Aeneas's library leaves as an axiom.
+
+impl Clone for Waiting {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl Clone for Local {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl Clone for Router {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl Clone for Prefix {
+    fn clone(&self) -> Self {
+        *self
+    }
 }

@@ -4,14 +4,12 @@ public import Aeneas
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Packet
-public import FictionetCore.Groups.pool_State
 public import FictionetEngineLink.Groups.rows_Router
 public import FictionetEngineLink.Groups.rows_Nud
 public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.setup_ArpAging
-public import FictionetEngineLink.Groups.rows_Queue
+public import FictionetEngineLink.Groups.memory_Ring
 public import FictionetEngineLink.Groups.machine_Heard
 public import FictionetEngineLink.Groups.machine_Ipv6
 public import FictionetEngineLink.Groups.neighbors_Link_neighbor
@@ -32,29 +30,27 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_link
-/-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::router]:
+/-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::router]:
     Source: 'engines/link/src/discovery.rs' -/
 def discovery.Link.router
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   (id : fictionet_core.pool.Id) :
   Result (Option rows.Router)
   := do
   let o ←
-    table.Table.get coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self.table id
+    table.Table.get memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+      memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+      memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+      memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+      memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+      memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+      self.table id
   match o with
   | none => ok none
   | some row =>
@@ -70,28 +66,22 @@ def discovery.Link.router
     | rows.Body.Group _ _ => ok none
     | rows.Body.Waiting _ => ok none
     | rows.Body.Delayed _ => ok none
-    | rows.Body.Down _ => ok none
-    | rows.Body.Up _ => ok none
 
-/-- [fictionet_engine_link::neighbors::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::select_router]: loop 0:
+/-- [fictionet_engine_link::neighbors::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::select_router]: loop 0:
     Source: 'engines/link/src/neighbors.rs' -/
 @[rust_loop]
 def neighbors.Link.select_router_loop
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) («at» : Option fictionet_core.pool.Id)
-  (c : setup.Config) (i : Std.U64) (t : table.Table P R X T) (t1 : K)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  («at» : Option fictionet_core.pool.Id) (c : setup.Config) (i : Std.U64)
+  (t : table.Table Clause0_Packet Clause0_Rows Clause0_Buckets Clause0_Timers)
+  (t1 : Clause0_Packets)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
-  (o : Option Std.U32) (i1 : machine.Ipv6) (q : rows.Queue) (q1 : rows.Queue)
+  (o : Option Std.U32) (i1 : machine.Ipv6) (t2 : Clause0_Down)
+  (r : memory.Ring) (t3 : Clause0_Up) (r1 : memory.Ring)
   (o1 : Option fictionet_core.pool.Id) (i2 : Std.U16) (i3 : Std.U16)
   (at1 : Option fictionet_core.pool.Id) (i4 : Std.U16)
   (o2 : Option fictionet_core.pool.Id) (i5 : Std.U16) (i6 : Std.U16)
@@ -104,12 +94,7 @@ def neighbors.Link.select_router_loop
   | none => ok first
   | some id =>
     let o4 ←
-      discovery.Link.router fictionet_corepoolPacketInst
-        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst
+      discovery.Link.router memoryMemoryInst
         {
           config := c,
           now := i,
@@ -118,8 +103,10 @@ def neighbors.Link.select_router_loop
           random := s,
           ipv4 := o,
           ipv6 := i1,
-          down := q,
-          up := q1,
+          down_places := t2,
+          down := r,
+          up_places := t3,
+          up := r1,
           addresses := o1,
           address_count := i2,
           formed := i3,
@@ -149,13 +136,7 @@ def neighbors.Link.select_router_loop
                        then ok (some router.address)
                        else ok first
         let o5 ←
-          neighbors.Link.find_neighbor fictionet_corepoolPacketInst
-            fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-            coreconvertAsMutRSliceSlotRowInst
-            coreconvertAsRefXSliceOptionIdInst
-            coreconvertAsMutXSliceOptionIdInst
-            coreconvertAsRefTSliceOptionTimerInst
-            coreconvertAsMutTSliceOptionTimerInst
+          neighbors.Link.find_neighbor memoryMemoryInst
             {
               config := c,
               now := i,
@@ -164,8 +145,10 @@ def neighbors.Link.select_router_loop
               random := s,
               ipv4 := o,
               ipv6 := i1,
-              down := q,
-              up := q1,
+              down_places := t2,
+              down := r,
+              up_places := t3,
+              up := r1,
               addresses := o1,
               address_count := i2,
               formed := i3,
@@ -187,14 +170,9 @@ def neighbors.Link.select_router_loop
             } router.address
         match o5 with
         | none =>
-          neighbors.Link.select_router_loop fictionet_corepoolPacketInst
-            fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-            coreconvertAsMutRSliceSlotRowInst
-            coreconvertAsRefXSliceOptionIdInst
-            coreconvertAsMutXSliceOptionIdInst
-            coreconvertAsRefTSliceOptionTimerInst
-            coreconvertAsMutTSliceOptionTimerInst router.next c i t t1 s o i1 q
-            q1 o1 i2 i3 at1 i4 o2 i5 i6 i7 i8 i9 i10 i11 i12 o3 h b b1 first1
+          neighbors.Link.select_router_loop memoryMemoryInst router.next c i t
+            t1 s o i1 t2 r t3 r1 o1 i2 i3 at1 i4 o2 i5 i6 i7 i8 i9 i10 i11 i12
+            o3 h b b1 first1
         | some p =>
           let (_, n) := p
           let b3 ←
@@ -207,53 +185,35 @@ def neighbors.Link.select_router_loop
             | rows.Nud.Gone => ok false
           if b3
           then
-            neighbors.Link.select_router_loop fictionet_corepoolPacketInst
-              fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-              coreconvertAsMutRSliceSlotRowInst
-              coreconvertAsRefXSliceOptionIdInst
-              coreconvertAsMutXSliceOptionIdInst
-              coreconvertAsRefTSliceOptionTimerInst
-              coreconvertAsMutTSliceOptionTimerInst router.next c i t t1 s o i1
-              q q1 o1 i2 i3 at1 i4 o2 i5 i6 i7 i8 i9 i10 i11 i12 o3 h b b1
-              first1
+            neighbors.Link.select_router_loop memoryMemoryInst router.next c i
+              t t1 s o i1 t2 r t3 r1 o1 i2 i3 at1 i4 o2 i5 i6 i7 i8 i9 i10 i11
+              i12 o3 h b b1 first1
           else ok (some router.address)
       else
-        neighbors.Link.select_router_loop fictionet_corepoolPacketInst
-          fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst router.next c i t t1 s o i1 q
-          q1 o1 i2 i3 at1 i4 o2 i5 i6 i7 i8 i9 i10 i11 i12 o3 h b b1 first
+        neighbors.Link.select_router_loop memoryMemoryInst router.next c i t t1
+          s o i1 t2 r t3 r1 o1 i2 i3 at1 i4 o2 i5 i6 i7 i8 i9 i10 i11 i12 o3 h
+          b b1 first
 partial_fixpoint
 
-/-- [fictionet_engine_link::neighbors::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::select_router]:
+/-- [fictionet_engine_link::neighbors::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::select_router]:
     Source: 'engines/link/src/neighbors.rs' -/
 @[reducible]
 def neighbors.Link.select_router
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T) :
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up) :
   Result (Option Std.U128)
   := do
-  neighbors.Link.select_router_loop fictionet_corepoolPacketInst
-    fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-    coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-    coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-    coreconvertAsMutTSliceOptionTimerInst self.routers self.config self.now
-    self.table self.packets self.random self.ipv4 self.ipv6 self.down 
-    self.up self.addresses self.address_count self.formed self.routers
-    self.router_count self.prefixes self.prefix_count self.mtu self.hop_limit
-    self.base_reachable_ms self.reachable_ms self.redraw_at self.retrans_ms
-    self.solicitations self.solicit_at self.heard self.managed self.other none
+  neighbors.Link.select_router_loop memoryMemoryInst self.routers self.config
+    self.now self.table self.packets self.random self.ipv4 self.ipv6
+    self.down_places self.down self.up_places self.up self.addresses
+    self.address_count self.formed self.routers self.router_count self.prefixes
+    self.prefix_count self.mtu self.hop_limit self.base_reachable_ms
+    self.reachable_ms self.redraw_at self.retrans_ms self.solicitations
+    self.solicit_at self.heard self.managed self.other none
 
 end fictionet_engine_link

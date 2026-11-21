@@ -2,10 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Packet
-public import FictionetCore.Groups.pool_State
 public import FictionetEngineLink.Groups.rows_Nud
-public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.machine_Ipv6
 public import FictionetEngineLink.Groups.table_Table_push_loop
@@ -17,7 +14,7 @@ public import FictionetEngineLink.Groups.neighbors_Link_solicitation_source
 public import FictionetEngineLink.Groups.discovery_Link_delayed_timer
 public import FictionetEngineLink.Groups.ipv4_Link_waiting_source4
 public import FictionetEngineLink.Groups.neighbors_Link_delete_neighbor
-public import FictionetEngineLink.Groups.machine_Link_give_row
+public import FictionetEngineLink.Groups.neighbors_Link_fail_neighbor_loop
 public import FictionetEngineLink.Groups.machine_Kind
 public import FictionetEngineLink.Groups.machine_Link_kind
 public import FictionetEngineLink.Groups.neighbors_Link_destination_timer
@@ -42,185 +39,107 @@ namespace fictionet_engine_link
     Source: 'engines/link/src/neighbors.rs' -/
 @[global_simps, irreducible] def neighbors.SOLICITATIONS_MAX : Std.U8 := 3#u8
 
-/-- [fictionet_engine_link::neighbors::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::neighbor_timer]:
+/-- [fictionet_engine_link::neighbors::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::neighbor_timer]:
     Source: 'engines/link/src/neighbors.rs' -/
 def neighbors.Link.neighbor_timer
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   (id : fictionet_core.pool.Id) :
-  Result (machine.Link P K R X T)
+  Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   := do
-  let o ←
-    neighbors.Link.neighbor fictionet_corepoolPacketInst
-      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self id
+  let o ← neighbors.Link.neighbor memoryMemoryInst self id
   match o with
   | none => ok self
   | some n =>
     match n.state with
     | rows.Nud.Incomplete =>
       if n.probes >= neighbors.SOLICITATIONS_MAX
-      then
-        neighbors.Link.fail_neighbor fictionet_corepoolPacketInst
-          fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst self id
-      else
-        neighbors.Link.solicit fictionet_corepoolPacketInst
-          fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst self id
+      then neighbors.Link.fail_neighbor memoryMemoryInst self id
+      else neighbors.Link.solicit memoryMemoryInst self id
     | rows.Nud.Reachable =>
       let idle ←
         lift (core.num.U64.saturating_add n.used self.config.idle_retention_ms)
       if idle <= self.now
-      then
-        neighbors.Link.delete_neighbor fictionet_corepoolPacketInst
-          fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst self id
+      then neighbors.Link.delete_neighbor memoryMemoryInst self id
       else
         let t ←
-          table.Table.arm coreconvertAsRefRSliceSlotRowInst
-            coreconvertAsMutRSliceSlotRowInst
-            coreconvertAsRefXSliceOptionIdInst
-            coreconvertAsMutXSliceOptionIdInst
-            coreconvertAsRefTSliceOptionTimerInst
-            coreconvertAsMutTSliceOptionTimerInst self.table id idle
+          table.Table.arm
+            memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+            memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+            memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+            memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+            memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+            memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+            self.table id idle
         ok { self with table := t }
     | rows.Nud.Stale =>
       let idle ←
         lift (core.num.U64.saturating_add n.used self.config.idle_retention_ms)
       if idle <= self.now
-      then
-        neighbors.Link.delete_neighbor fictionet_corepoolPacketInst
-          fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst self id
+      then neighbors.Link.delete_neighbor memoryMemoryInst self id
       else
         let t ←
-          table.Table.arm coreconvertAsRefRSliceSlotRowInst
-            coreconvertAsMutRSliceSlotRowInst
-            coreconvertAsRefXSliceOptionIdInst
-            coreconvertAsMutXSliceOptionIdInst
-            coreconvertAsRefTSliceOptionTimerInst
-            coreconvertAsMutTSliceOptionTimerInst self.table id idle
+          table.Table.arm
+            memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+            memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+            memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+            memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+            memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+            memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+            self.table id idle
         ok { self with table := t }
     | rows.Nud.Delay =>
       let self1 ←
-        neighbors.Link.set_neighbor fictionet_corepoolPacketInst
-          fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst self id
+        neighbors.Link.set_neighbor memoryMemoryInst self id
           { n with state := rows.Nud.Probe, probes := 0#u8 }
-      neighbors.Link.solicit fictionet_corepoolPacketInst
-        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst self1 id
+      neighbors.Link.solicit memoryMemoryInst self1 id
     | rows.Nud.Probe =>
       if n.probes >= neighbors.SOLICITATIONS_MAX
-      then
-        neighbors.Link.fail_neighbor fictionet_corepoolPacketInst
-          fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst self id
-      else
-        neighbors.Link.solicit fictionet_corepoolPacketInst
-          fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst self id
+      then neighbors.Link.fail_neighbor memoryMemoryInst self id
+      else neighbors.Link.solicit memoryMemoryInst self id
     | rows.Nud.Gone =>
       let (_, t) ←
-        table.Table.remove_keyed coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst self.table id
+        table.Table.remove_keyed
+          memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+          memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+          memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+          memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+          memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+          memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+          self.table id
       ok { self with table := t }
 
-/-- [fictionet_engine_link::machine::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::fire]:
+/-- [fictionet_engine_link::machine::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::fire]:
     Source: 'engines/link/src/machine.rs' -/
 def machine.Link.fire
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   (id : fictionet_core.pool.Id) :
-  Result (machine.Link P K R X T)
+  Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   := do
-  let k ←
-    machine.Link.kind fictionet_corepoolPacketInst
-      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self id
+  let k ← machine.Link.kind memoryMemoryInst self id
   match k with
   | machine.Kind.Neighbor =>
-    neighbors.Link.neighbor_timer fictionet_corepoolPacketInst
-      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self id
-  | machine.Kind.Arp =>
-    ipv4.Link.arp_timer fictionet_corepoolPacketInst
-      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self id
+    neighbors.Link.neighbor_timer memoryMemoryInst self id
+  | machine.Kind.Arp => ipv4.Link.arp_timer memoryMemoryInst self id
   | machine.Kind.Destination =>
-    neighbors.Link.destination_timer fictionet_corepoolPacketInst
-      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self id
+    neighbors.Link.destination_timer memoryMemoryInst self id
   | machine.Kind.Address =>
-    addresses.Link.address_timer fictionet_corepoolPacketInst
-      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self id
+    addresses.Link.address_timer memoryMemoryInst self id
   | machine.Kind.Delayed =>
-    discovery.Link.delayed_timer fictionet_corepoolPacketInst
-      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self id
+    discovery.Link.delayed_timer memoryMemoryInst self id
   | machine.Kind.Other => ok self
 
 end fictionet_engine_link

@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_FreeList
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.pool_State
 public import FictionetEngineLink.Groups.rows_Status
 public import FictionetEngineLink.Groups.rows_Armed
@@ -190,40 +189,31 @@ def table.Table.find
   table.Table.find_loop coreconvertAsRefRSliceSlotRowInst
     coreconvertAsMutRSliceSlotRowInst «at» self.rows key
 
-/-- [fictionet_engine_link::addresses::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::find_address]:
+/-- [fictionet_engine_link::addresses::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::find_address]:
     Source: 'engines/link/src/addresses.rs' -/
 def addresses.Link.find_address
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T)
-  (address : Std.U128) :
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up) (address : Std.U128)
+  :
   Result (Option (fictionet_core.pool.Id × rows.Local))
   := do
   let o ←
-    table.Table.find coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self.table (table.Key.Address
-      address)
+    table.Table.find memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+      memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+      memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+      memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+      memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+      memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+      self.table (table.Key.Address address)
   match o with
   | none => ok none
   | some id =>
-    let o1 ←
-      addresses.Link.address fictionet_corepoolPacketInst
-        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst self id
+    let o1 ← addresses.Link.address memoryMemoryInst self id
     match o1 with
     | none => ok none
     | some a => ok (some (id, a))

@@ -2,12 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Room
-public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Packet
-public import FictionetCore.Groups.pool_State
 public import FictionetCore.Groups.stack_Up
 public import FictionetInterfaceFrames.Groups.Frame
-public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.machine_Ipv6
 public import FictionetEngineLink.Groups.machine_Link_frame_room
@@ -28,58 +24,36 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_link
-/-- [fictionet_engine_link::machine::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_interface_frames::Frame<P>>> for fictionet_engine_link::machine::Link<P, K, R, X, T>}::room]:
+/-- [fictionet_engine_link::machine::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_interface_frames::Frame<Clause0_Packet>>> for fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::room]:
     Source: 'engines/link/src/machine.rs'
     Visibility: public -/
 def machine.Link.Insts.Fictionet_coreRoomUpFrame.room
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T) :
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up) :
   Result Bool
   := do
-  machine.Link.frame_room fictionet_corepoolPacketInst
-    fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-    coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-    coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-    coreconvertAsMutTSliceOptionTimerInst self
+  machine.Link.frame_room memoryMemoryInst self
 
-/-- Trait implementation: [fictionet_engine_link::machine::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_interface_frames::Frame<P>>> for fictionet_engine_link::machine::Link<P, K, R, X, T>}]
+/-- Trait implementation: [fictionet_engine_link::machine::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_interface_frames::Frame<Clause0_Packet>>> for fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}]
     Source: 'engines/link/src/machine.rs' -/
 @[reducible]
-impl_def machine.Link.Insts.Fictionet_coreRoomUpFrame {P : Type _} {K : Type _}
-  {R : Type _} {X : Type _} {T : Type _} (fictionet_corepoolPacketInst :
-  fictionet_core.pool.Packet P) (fictionet_corepoolPacketsInst :
-  fictionet_core.pool.Packets K P) (coreconvertAsRefRSliceSlotRowInst :
-  core.convert.AsRef R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsMutRSliceSlotRowInst : core.convert.AsMut R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsRefXSliceOptionIdInst
-  : core.convert.AsRef X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsMutXSliceOptionIdInst : core.convert.AsMut X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsRefTSliceOptionTimerInst :
-  core.convert.AsRef T (Slice (Option table.Timer)))
-  (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T (Slice (Option
-  table.Timer))) : fictionet_core.Room (machine.Link P K R X T)
-  (fictionet_core.stack.Up (fictionet_interface_frames.Frame P)) := {
-  room := machine.Link.Insts.Fictionet_coreRoomUpFrame.room
-    fictionet_corepoolPacketInst fictionet_corepoolPacketsInst
-    coreconvertAsRefRSliceSlotRowInst coreconvertAsMutRSliceSlotRowInst
-    coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
-    coreconvertAsRefTSliceOptionTimerInst coreconvertAsMutTSliceOptionTimerInst
+impl_def machine.Link.Insts.Fictionet_coreRoomUpFrame {M : Type _}
+  {Clause0_Packet : Type _} {Clause0_Packets : Type _} {Clause0_Rows : Type _}
+  {Clause0_Buckets : Type _} {Clause0_Timers : Type _} {Clause0_Down : Type _}
+  {Clause0_Up : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Rows Clause0_Buckets Clause0_Timers Clause0_Down
+  Clause0_Up) : fictionet_core.Room (machine.Link M Clause0_Packet
+  Clause0_Packets Clause0_Rows Clause0_Buckets Clause0_Timers Clause0_Down
+  Clause0_Up) (fictionet_core.stack.Up (fictionet_interface_frames.Frame
+  Clause0_Packet)) := {
+  room := machine.Link.Insts.Fictionet_coreRoomUpFrame.room memoryMemoryInst
   room_for := fictionet_core.Room.room_for.default
-    (machine.Link.Insts.Fictionet_coreRoomUpFrame fictionet_corepoolPacketInst
-    fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-    coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-    coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-    coreconvertAsMutTSliceOptionTimerInst)
+    (machine.Link.Insts.Fictionet_coreRoomUpFrame memoryMemoryInst)
 }
 
 end fictionet_engine_link

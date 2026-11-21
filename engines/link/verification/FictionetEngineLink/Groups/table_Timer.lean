@@ -3,7 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_FreeList
 public import FictionetCore.Groups.pool_Id
+public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.pool_State
+public import FictionetInterfaceFrames.Groups.Frame
+public import FictionetInterfacePackets.Groups.ToIp
 public import FictionetEngineLink.Groups.rows_Armed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -50,5 +53,35 @@ def table.Table.get
   fictionet_core.pool.FreeList.Insts.Fictionet_corePoolPoolTId.get
     coreconvertAsRefRSliceSlotRowInst coreconvertAsMutRSliceSlotRowInst
     self.rows id
+
+/-- Trait declaration: [fictionet_engine_link::memory::Memory]
+    Source: 'engines/link/src/memory.rs'
+    Visibility: public -/
+structure memory.Memory (Self : Type _) (Self_Packet : Type _) (Self_Packets :
+  Type _) (Self_Rows : Type _) (Self_Buckets : Type _) (Self_Timers : Type _)
+  (Self_Down : Type _) (Self_Up : Type _) where
+  fictionet_corepoolPacketInst : fictionet_core.pool.Packet Self_Packet
+  fictionet_corepoolPacketsInst : fictionet_core.pool.Packets Self_Packets
+    Self_Packet
+  coreconvertAsRefSelf_RowsSliceSlotRowInst : core.convert.AsRef Self_Rows
+    (Slice (fictionet_core.pool.Slot (rows.Row Self_Packet)))
+  coreconvertAsMutSelf_RowsSliceSlotRowInst : core.convert.AsMut Self_Rows
+    (Slice (fictionet_core.pool.Slot (rows.Row Self_Packet)))
+  coreconvertAsRefSelf_BucketsSliceOptionIdInst : core.convert.AsRef
+    Self_Buckets (Slice (Option fictionet_core.pool.Id))
+  coreconvertAsMutSelf_BucketsSliceOptionIdInst : core.convert.AsMut
+    Self_Buckets (Slice (Option fictionet_core.pool.Id))
+  coreconvertAsRefSelf_TimersSliceOptionTimerInst : core.convert.AsRef
+    Self_Timers (Slice (Option table.Timer))
+  coreconvertAsMutSelf_TimersSliceOptionTimerInst : core.convert.AsMut
+    Self_Timers (Slice (Option table.Timer))
+  coreconvertAsRefSelf_DownSliceOptionFrameInst : core.convert.AsRef Self_Down
+    (Slice (Option (fictionet_interface_frames.Frame Self_Packet)))
+  coreconvertAsMutSelf_DownSliceOptionFrameInst : core.convert.AsMut Self_Down
+    (Slice (Option (fictionet_interface_frames.Frame Self_Packet)))
+  coreconvertAsRefSelf_UpSliceOptionToIpInst : core.convert.AsRef Self_Up
+    (Slice (Option (fictionet_interface_packets.ToIp Self_Packet)))
+  coreconvertAsMutSelf_UpSliceOptionToIpInst : core.convert.AsMut Self_Up
+    (Slice (Option (fictionet_interface_packets.ToIp Self_Packet)))
 
 end fictionet_engine_link

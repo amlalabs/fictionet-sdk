@@ -3,13 +3,14 @@
 //! addresses that carry them.
 
 use fictionet_core::net::Address;
-use fictionet_core::pool::{Id, Packet, Packets, Slot};
+
+use crate::memory::Memory;
 use fictionet_interface_packets::Membership;
 
 use crate::machine::Link;
-use crate::rows::{Body, Row};
+use crate::rows::Body;
 use crate::setup::Mac;
-use crate::table::{Key, Timer};
+use crate::table::Key;
 use crate::{is_multicast, multicast_mac};
 
 /// An Ethernet address as the number its octets spell big-endian.
@@ -53,14 +54,7 @@ const fn member_key(group: Address) -> Key {
     }
 }
 
-impl<P, K, R, X, T> Link<P, K, R, X, T>
-where
-    P: Packet,
-    K: Packets<Packet = P>,
-    R: AsRef<[Slot<Row<P>>]> + AsMut<[Slot<Row<P>>]>,
-    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
-    T: AsRef<[Option<Timer>]> + AsMut<[Option<Timer>]>,
-{
+impl<M: Memory> Link<M> {
     /// Whether frames to the group address `mac` are delivered for a group
     /// IP joined.
     pub(crate) fn delivers(&self, mac: Mac) -> bool {
