@@ -525,13 +525,17 @@ fn close_from_both_sides_ends_in_closed() {
         }));
         assert!(run.b.told(|n| matches!(n, Notice::Closed)));
         if run.a.tcp.state() == State::TimeWait {
-            // TIME-WAIT holds for twice the MSL, then the connection closes.
+            // TIME-WAIT holds for twice the MSL, then the connection closes
+            // normally.
             let entered = run.now;
             assert!(run.until(10, 100_000, |r| r.a.tcp.state() == State::Closed));
             assert!(run.now >= entered + 240_000 - 100_000);
+            assert!(run.a.told(|n| matches!(n, Notice::Closed)));
+        } else {
+            // A reset ended it: an abort (RFC 9293 section 3.6, MUST-12).
+            assert!(run.a.told(|n| matches!(n, Notice::Reset)));
         }
         assert_eq!(run.a.tcp.state(), State::Closed);
-        assert!(run.a.told(|n| matches!(n, Notice::Closed)));
     }
 }
 
@@ -1750,4 +1754,22 @@ fn time_wait_reuse_needs_an_iss_less_than_half_a_cycle_past() {
             assert_eq!(state, State::TimeWait);
         }
     }
+}
+
+/// RFC 9293 section 3.6 (MUST-12) and `TcpProtoSpec.CloseReportOk`: a
+/// reset by the peer in TIME-WAIT ends the connection as an abort, so the
+/// application is told of the reset, not of a normal close.
+#[test]
+fn a_reset_in_time_wait_is_reported_as_an_abort() {
+    let (mut run, now) = a_in_time_wait();
+    run.a.notices.clear();
+    let reset = Segment {
+        flags: flags::RST,
+        ..time_wait_syn(&run.a, 0)
+    };
+    step_below(&mut run.a.tcp, now + 5, vec![arrival(reset, false)]);
+    run.a.drain_notices();
+    assert_eq!(run.a.tcp.state(), State::Closed);
+    assert!(run.a.told(|n| matches!(n, Notice::Reset)));
+    assert!(!run.a.told(|n| matches!(n, Notice::Closed)));
 }
