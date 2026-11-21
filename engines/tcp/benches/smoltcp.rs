@@ -26,7 +26,9 @@
 //!   `Interface` with N sockets in one `SocketSet`.
 //!
 //! The instruction table after divan's is the number to compare; divan's
-//! own table gives the wall time per call.
+//! own table gives the wall time per call. For a profiler, set
+//! `TCP_BENCH_PROFILE` to a number of calls: each row selected then makes
+//! that many calls and nothing else (see `profile`).
 
 use std::collections::VecDeque;
 use std::hint::black_box;
@@ -42,8 +44,8 @@ use fictionet_core::endpoints::One;
 use fictionet_core::net::Address;
 use fictionet_core::{Down, Piece, SM, Source, Stream, Time, Up};
 use fictionet_engine_tcp::host::{
-    Answer, Command as HostCommand, Config as HostConfig, Incoming, Ip, IpInput,
-    IpOutput as HostOutput, Settings, Socket, SocketPair, Tcp, World as HostWorld,
+    Answer, Command as HostCommand, Config as HostConfig, Front, Incoming, Ip, IpInput, Settings,
+    Socket, SocketPair, Tcp, World as HostWorld,
 };
 use fictionet_engine_tcp::{
     Arrival, Below, Command, Config, IpOutput, Notice, Options, Payload, Route, SackBlock, Segment,
@@ -70,6 +72,35 @@ fn main() {
     for note in NOTES.lock().unwrap_or_else(PoisonError::into_inner).iter() {
         println!("  {note}");
     }
+}
+
+/// For a profiler: with `TCP_BENCH_PROFILE` set to a number of calls, a
+/// row makes that many calls and nothing else (no timing, no counting),
+/// its inputs made in batches of 256 (as `Bench::run_with` makes them) before each batch's calls; with
+/// `TCP_BENCH_ROW` set too, only the row of that name (as in the
+/// instruction table, "receive fictionet 1460") runs. Gives whether the
+/// row is done.
+fn profile<I, O>(row: &str, mut input: impl FnMut() -> I, mut call: impl FnMut(I) -> O) -> bool {
+    let Ok(calls) = std::env::var("TCP_BENCH_PROFILE") else {
+        return false;
+    };
+    if std::env::var("TCP_BENCH_ROW").is_ok_and(|only| only != row) {
+        return true;
+    }
+    let calls: usize = calls
+        .parse()
+        .expect("TCP_BENCH_PROFILE is a number of calls");
+    let mut batch = Vec::with_capacity(256);
+    let mut left = calls;
+    while left > 0 {
+        let take = left.min(256);
+        batch.extend((0..take).map(|_| input()));
+        for one in batch.drain(..) {
+            black_box(call(one));
+        }
+        left -= take;
+    }
+    true
 }
 
 /// One line per row: the packets its stack sent per call.
@@ -498,13 +529,15 @@ impl OurEnd {
         panic!("the engine kept asking for a step now");
     }
 
-    /// Everything the engine has: packets onto `wire`, text into the
-    /// application's buffer.
+    /// Everything the engine has: packets onto `wire`, each written from
+    /// the request where it lies (`ip_front`, then `ip_discard`), and text
+    /// into the application's buffer.
     fn outputs(&mut self, wire: &mut VecDeque<Packet>) {
-        while let Some(Down(output)) = Source::<Down<IpOutput<Buf>>>::next(&mut *self.engine) {
+        while let Some(output) = self.engine.ip_front() {
             if let IpOutput::Send(p) = output {
                 wire.push_back(encode(&p.segment, self.me, self.peer));
             }
+            self.engine.ip_discard();
         }
         while let Some(Up(notice)) = Source::<Up<Notice<Buf>>>::next(&mut *self.engine) {
             match notice {
@@ -874,15 +907,19 @@ fn receive<P: Pair>(bencher: Bencher<'_, '_>, size: usize) {
     assert!(sent >= 1, "an ACK for the data");
     sent = 0;
     let row = format!("receive {} {size}", P::NAME);
+    let mut call = |packet| {
+        let got = receive_one(&mut p, &mut now, &mut sent, packet);
+        assert_eq!(got, size);
+        got
+    };
+    if profile(&row, &mut input, &mut call) {
+        return;
+    }
     let calls = Bench::new(bencher)
         .case(&row)
         .items(1)
         .steady_state()
-        .run_with(&mut input, |packet| {
-            let got = receive_one(&mut p, &mut now, &mut sent, packet);
-            assert_eq!(got, size);
-            got
-        });
+        .run_with(&mut input, &mut call);
     assert_eq!(p.delivered().0, size * (calls as usize + 1));
     note(&row, calls, sent);
 }
@@ -934,15 +971,19 @@ fn send<P: Pair>(bencher: Bencher<'_, '_>) {
     assert!(!p.sending(), "the ACK covered the write");
     sent = 0;
     let row = format!("send {} {MSS}", P::NAME);
+    let mut call = |ack| {
+        let got = send_one(&mut p, &mut now, &mut sent, &text, ack);
+        assert_eq!(got, MSS);
+        got
+    };
+    if profile(&row, &mut input, &mut call) {
+        return;
+    }
     let calls = Bench::new(bencher)
         .case(&row)
         .items(1)
         .steady_state()
-        .run_with(&mut input, |ack| {
-            let got = send_one(&mut p, &mut now, &mut sent, &text, ack);
-            assert_eq!(got, MSS);
-            got
-        });
+        .run_with(&mut input, &mut call);
     assert!(!p.sending(), "every write acknowledged");
     note(&row, calls, sent);
 }
@@ -1000,17 +1041,21 @@ fn bulk<P: Pair>(bencher: Bencher<'_, '_>) {
     assert_eq!(p.delivered().1, text.as_slice(), "every octet delivered");
     let (mut fewest, mut most, mut all) = (usize::MAX, 0, 0);
     let row = format!("bulk {} {packets} data packets", P::NAME);
+    let mut call = || {
+        let (data, both) = bulk_one(&mut p, &mut now, &text);
+        fewest = fewest.min(data);
+        most = most.max(data);
+        all += both;
+        data
+    };
+    if profile(&row, || (), |()| call()) {
+        return;
+    }
     let calls = Bench::new(bencher)
         .case(&row)
         .items(packets)
         .steady_state()
-        .run(|| {
-            let (data, both) = bulk_one(&mut p, &mut now, &text);
-            fewest = fewest.min(data);
-            most = most.max(data);
-            all += both;
-            data
-        });
+        .run(&mut call);
     assert_eq!(
         (fewest, most),
         (packets, packets),
@@ -1134,10 +1179,11 @@ impl Source<IpInput<Buf>> for Decoding<'_> {
     }
 }
 
-/// Everything `h` has for IP, as packets onto `wire`.
+/// Everything `h` has for IP, as packets onto `wire`, each request read
+/// where it lies in its connection's queue (`Tcp::front`, then `discard`).
 fn host_drain<const M: usize, const H: usize>(h: &mut Host<M, H>, wire: &mut VecDeque<Packet>) {
-    while let Some(sent) = Source::<HostOutput<Buf>>::next(h) {
-        if let HostOutput::Send {
+    while let Some(sent) = h.front() {
+        if let Front::Send {
             pair,
             request: IpOutput::Send(out),
             ..
@@ -1149,6 +1195,7 @@ fn host_drain<const M: usize, const H: usize>(h: &mut Host<M, H>, wire: &mut Vec
                 end_of(pair.remote),
             ));
         }
+        h.discard();
     }
 }
 
@@ -1448,15 +1495,19 @@ fn many<S: Server>(bencher: Bencher<'_, '_>, mut s: S) {
     assert!(sent >= n as u64, "an ACK for each packet");
     sent = 0;
     let row = format!("many {} N={n}", S::NAME);
+    let mut call = |one| {
+        let got = many_one(&mut s, &mut now, &mut sent, black_box(one));
+        assert_eq!(got, SMALL);
+        got
+    };
+    if profile(&row, &mut input, &mut call) {
+        return;
+    }
     let calls = Bench::new(bencher)
         .case(&row)
         .items(1)
         .steady_state()
-        .run_with(&mut input, |one| {
-            let got = many_one(&mut s, &mut now, &mut sent, black_box(one));
-            assert_eq!(got, SMALL);
-            got
-        });
+        .run_with(&mut input, &mut call);
     note(&row, calls, sent);
 }
 
