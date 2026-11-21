@@ -7,7 +7,7 @@ public import FictionetInterfaceStreams.Groups.Command
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_SendParams
 public import FictionetEngineTcp.Groups.types_KeepAlive
-public import FictionetEngineTcp.Groups.host_rows_Line
+public import FictionetEngineTcp.Groups.host_Answer
 public import FictionetEngineTcp.Groups.host_Tcp_Insts_Fictionet_coreRoomDownCommandClause0_HandleEndpointClause0_Clause0_BufferClause0_Clause0_PacketSendParamsChanges_room_for
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -26,7 +26,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_interface_streams::Command<Clause0_Handle, fictionet_engine_tcp::types::Endpoint, Clause0_Clause0_Buffer, Clause0_Clause0_Packet, fictionet_engine_tcp::types::SendParams, fictionet_engine_tcp::types::Changes>>> for fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}::room]:
+/-- [fictionet_engine_tcp::host::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_interface_streams::Command<Clause0_Handle, fictionet_engine_tcp::types::Endpoint, Clause0_Clause0_Buffer, Clause0_Clause0_Packet, fictionet_engine_tcp::types::SendParams, fictionet_engine_tcp::types::Changes>>> for fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}::room]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def
@@ -34,14 +34,13 @@ def
   {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
-  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
-  {Clause0_Clause0_User : Type _} (MemoryInst : host.Memory M Clause0_Handle
-  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
-  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
-  Clause0_Clause0_Sent Clause0_Clause0_User)
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _} (MemoryInst
+  : host.Memory M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent)
   (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User) :
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent) :
   Result Bool
   := do
   let b := core.option.Option.is_none self.answer
@@ -49,7 +48,7 @@ def
   let b2 := core.option.Option.is_none self.opening
   ok ((b && b1) && b2)
 
-/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_interface_streams::Command<Clause0_Handle, fictionet_engine_tcp::types::Endpoint, Clause0_Clause0_Buffer, Clause0_Clause0_Packet, fictionet_engine_tcp::types::SendParams, fictionet_engine_tcp::types::Changes>>> for fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}]
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_interface_streams::Command<Clause0_Handle, fictionet_engine_tcp::types::Endpoint, Clause0_Clause0_Buffer, Clause0_Clause0_Packet, fictionet_engine_tcp::types::SendParams, fictionet_engine_tcp::types::Changes>>> for fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}]
     Source: 'engines/tcp/src/host/mod.rs' -/
 @[reducible]
 def
@@ -57,17 +56,16 @@ def
   {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
-  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
-  {Clause0_Clause0_User : Type _} (MemoryInst : host.Memory M Clause0_Handle
-  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
-  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
-  Clause0_Clause0_Sent Clause0_Clause0_User) : fictionet_core.Room (host.Tcp M
-  Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _} (MemoryInst
+  : host.Memory M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User)
-  (fictionet_core.stack.Down (fictionet_interface_streams.Command
-  Clause0_Handle types.Endpoint Clause0_Clause0_Buffer Clause0_Clause0_Packet
-  types.SendParams types.Changes)) := {
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent) : fictionet_core.Room (host.Tcp
+  M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent) (fictionet_core.stack.Down
+  (fictionet_interface_streams.Command Clause0_Handle types.Endpoint
+  Clause0_Clause0_Buffer Clause0_Clause0_Packet types.SendParams
+  types.Changes)) := {
   room :=
     host.Tcp.Insts.Fictionet_coreRoomDownCommandClause0_HandleEndpointClause0_Clause0_BufferClause0_Clause0_PacketSendParamsChanges.room
     MemoryInst

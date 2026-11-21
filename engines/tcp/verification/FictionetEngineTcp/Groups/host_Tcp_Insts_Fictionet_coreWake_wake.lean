@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.Wake
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.host_rows_Line
+public import FictionetEngineTcp.Groups.host_Answer
 public import FictionetEngineTcp.Groups.host_timers_Wheel_earliest
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -23,40 +23,38 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{impl fictionet_core::Wake for fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}::wake]:
+/-- [fictionet_engine_tcp::host::{impl fictionet_core::Wake for fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}::wake]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def host.Tcp.Insts.Fictionet_coreWake.wake
   {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
-  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
-  {Clause0_Clause0_User : Type _} (MemoryInst : host.Memory M Clause0_Handle
-  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
-  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
-  Clause0_Clause0_Sent Clause0_Clause0_User)
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _} (MemoryInst
+  : host.Memory M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent)
   (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User) :
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent) :
   Result (Option fictionet_core.Time)
   := do
   host.Tcp.next_wake MemoryInst self
 
-/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Wake for fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}]
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Wake for fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}]
     Source: 'engines/tcp/src/host/mod.rs' -/
 @[reducible]
 def host.Tcp.Insts.Fictionet_coreWake {M : Type _} {Clause0_Handle : Type _}
   {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Spare : Type _}
   {Clause0_Clause0_Packet : Type _} {Clause0_Clause0_Packets : Type _}
   {Clause0_Clause0_Buffer : Type _} {Clause0_Clause0_Bitmap : Type _}
-  {Clause0_Clause0_Sent : Type _} {Clause0_Clause0_User : Type _} (MemoryInst :
-  host.Memory M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
-  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User) :
-  fictionet_core.Wake (host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets
-  Clause0_Spare Clause0_Clause0_Packet Clause0_Clause0_Packets
-  Clause0_Clause0_Buffer Clause0_Clause0_Bitmap Clause0_Clause0_Sent
-  Clause0_Clause0_User) := {
+  {Clause0_Clause0_Sent : Type _} (MemoryInst : host.Memory M Clause0_Handle
+  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
+  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
+  Clause0_Clause0_Sent) : fictionet_core.Wake (host.Tcp M Clause0_Handle
+  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
+  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
+  Clause0_Clause0_Sent) := {
   wake := host.Tcp.Insts.Fictionet_coreWake.wake MemoryInst
 }
 

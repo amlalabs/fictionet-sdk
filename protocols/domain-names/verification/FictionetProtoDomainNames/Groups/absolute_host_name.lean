@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDomainNames.Groups.host_name
+public import FictionetProtoDomainNames.Groups.root_dot_start
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,20 +24,10 @@ namespace fictionet_proto_domain_names
     Source: 'protocols/domain-names/src/lib.rs'
     Visibility: public -/
 def absolute_host_name (bytes : Slice Std.U8) : Result Bool := do
-  let b ← core.slice.Slice.is_empty bytes
-  if b
-  then ok false
-  else
-    let i := Slice.len bytes
-    let last ← i - 1#usize
-    let i1 ← Slice.index_usize bytes last
-    if i1 = 46#u8
-    then
-      let s ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) bytes
-          { «end» := last }
-      host_name s
-    else host_name bytes
+  let i ← root_dot_start bytes
+  let s ←
+    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice
+      Std.U8) bytes { «end» := i }
+  host_name s
 
 end fictionet_proto_domain_names

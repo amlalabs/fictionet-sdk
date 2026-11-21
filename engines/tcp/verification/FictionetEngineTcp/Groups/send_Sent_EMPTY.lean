@@ -103,16 +103,16 @@ def send.SentRing.probe_at
       send.SentRing.scan_probe coreconvertAsRefSSliceSentInst
         coreconvertAsMutSSliceSentInst self seq
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::new_data]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::new_data]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.new_data
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) (bits : Std.U8) (seq : Std.U32)
-  (text : Bool) (new : Bool) :
+  Clause0_Bitmap Clause0_Sent) (bits : Std.U8) (seq : Std.U32) (text : Bool)
+  (new : Bool) :
   Result Bool
   := do
   let b ← rules.has bits fictionet_proto_tcp.tcp.flags.SYN
@@ -123,32 +123,31 @@ def rules.TcpConnection.new_data
       memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self.sent seq
   ok (((((¬ b) && (¬ b1)) && text) && new) && (¬ b2))
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::new_data_when]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::new_data_when]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.new_data_when
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) (on : Bool) (bits : Std.U8)
-  (seq : Std.U32) (text : Bool) (new : Bool) :
+  Clause0_Bitmap Clause0_Sent) (on : Bool) (bits : Std.U8) (seq : Std.U32)
+  (text : Bool) (new : Bool) :
   Result Bool
   := do
   if on
   then rules.TcpConnection.new_data memoryMemoryInst self bits seq text new
   else ok false
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::decorate_flags]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::decorate_flags]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.decorate_flags
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) (new : Bool) (text : Bool)
-  (p : rules.Header) :
+  Clause0_Bitmap Clause0_Sent) (new : Bool) (text : Bool) (p : rules.Header) :
   Result rules.Header
   := do
   let syn ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
