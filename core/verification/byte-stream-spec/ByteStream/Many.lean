@@ -10,9 +10,10 @@ streams (TCP's connections, QUIC's streams) and the layer above it
 (sockets, HTTP/3, SSH's channel users). These are types only; this file
 states no rule.
 
-Down: open, listen, and each stream's byte-stream command (`Service.Command`),
-each naming a slot. Up: opened, and each stream's byte-stream event
-(`Service.Event`). There is no accept and no backlog here; those are the
+Down: open and listen, and each stream's byte-stream command
+(`Service.Command`) naming its slot. Up: the slot an open or listen made
+(the provider names it: RFC 9293 3.9.1.1, "OPEN (...) -> local connection
+name"), opened, and each stream's byte-stream event (`Service.Event`). There is no accept and no backlog here; those are the
 socket layer's.
 
 RFC 9293 3.9.1 fixes it for TCP: OPEN, active and passive, SEND, RECEIVE,
@@ -44,19 +45,26 @@ namespace ByteStream.Many
 -/
 
 /-- A command to the provider.
-* `open`: open a stream on the slot to the endpoint, with its receive and
-  send buffers; for TCP the active OPEN.
-* `listen`: wait on the slot for a stream to the endpoint, with its receive
-  and send buffers; for TCP the passive OPEN, a record in the LISTEN state.
+* `open`: open a stream to the endpoint, with its receive and send buffers;
+  for TCP the active OPEN. The provider answers with the slot it made
+  (`named`) or with the buffers back (`refused`).
+* `listen`: wait for a stream to the endpoint, with its receive and send
+  buffers; for TCP the passive OPEN, a record in the LISTEN state. Answered
+  as `open` is.
 * `stream`: a byte-stream command for the stream on the slot.
 * `status`: STATUS on the slot (RFC 9293 §3.9.1.5). -/
 inductive Command (Slot Endpoint Buffer : Type) where
-  | «open» (slot : Slot) (endpoint : Endpoint) (receive send : Buffer)
-  | listen (slot : Slot) (endpoint : Endpoint) (receive send : Buffer)
+  | «open» (endpoint : Endpoint) (receive send : Buffer)
+  | listen (endpoint : Endpoint) (receive send : Buffer)
   | stream (slot : Slot) (command : Service.Command)
   | status (slot : Slot)
 
 /-- An event from the provider.
+* `named`: the answer to an `open` or `listen`: the slot the provider made
+  for it, "-> local connection name" (RFC 9293 3.9.1.1). The opens and
+  listens are answered in the order they were given.
+* `refused`: the answer to an `open` or `listen` that made no slot, "error:
+  insufficient resources" (RFC 9293 3.10.1), with its two buffers back.
 * `opened`: the stream on the slot is open, a listening slot got its stream
   or an open finished, and `peer` is what it is in the provider's facts.
 * `stream`: a byte-stream event of the stream on the slot. Its reset is
@@ -72,6 +80,8 @@ inductive Command (Slot Endpoint Buffer : Type) where
   its send buffer: "a SEND later elicits some kind of SIGNAL or
   pseudo-interrupt from the serving TCP endpoint" (RFC 9293 §3.9.1.2). -/
 inductive Event (Slot Peer Buffer Info : Type) where
+  | named (slot : Slot)
+  | refused (receive send : Buffer)
   | opened (slot : Slot) (peer : Peer)
   | stream (slot : Slot) (event : Service.Event)
   | closed (slot : Slot) (receive send : Buffer)

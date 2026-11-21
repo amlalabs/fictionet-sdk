@@ -4,9 +4,9 @@
 //! connections, QUIC's streams) and the layer above it (sockets, HTTP/3,
 //! SSH's channel users).
 //!
-//! Down: open, listen, and each stream's byte-stream commands, each naming
-//! a slot ([`Command`]). Up: opened, and each stream's byte-stream events
-//! ([`Event`]). There is no accept and no backlog here; those are the socket
+//! Down: open and listen, and each stream's byte-stream commands naming its
+//! slot ([`Command`]). Up: the slot an open or listen made (the provider
+//! names it), opened, and each stream's byte-stream events ([`Event`]). There is no accept and no backlog here; those are the socket
 //! layer's. The Lean is `ByteStream.Many`
 //! (`core/verification/byte-stream-spec/ByteStream/Many.lean`), constructor
 //! for constructor. Like it, this crate holds types and no rules.
@@ -32,14 +32,14 @@ pub use fictionet_interface_byte_stream as byte_stream;
 
 /// A command to the provider, `ByteStream.Many.Command`.
 pub enum Command<S, E, F, B> {
-    /// `open`: open a stream on `slot` to `endpoint`, with its two buffers.
+    /// `open`: open a stream to `endpoint`, with its two buffers. The
+    /// provider answers with the slot it made ([`Event::Named`]) or with
+    /// the buffers back ([`Event::Refused`]).
     ///
     /// For TCP the active OPEN: "OPEN (local port, remote socket, active/
     /// passive [, timeout] [, Diffserv field] [, security/compartment] [, local
     /// IP address] [, options]) -> local connection name" (RFC 9293 3.9.1.1).
     Open {
-        /// `slot`: the slot the stream is opened on.
-        slot: S,
         /// `endpoint`: where to open it.
         endpoint: E,
         /// `receive`: the buffer for octets received.
@@ -47,15 +47,13 @@ pub enum Command<S, E, F, B> {
         /// `send`: the buffer for octets to send.
         send: F,
     },
-    /// `listen`: wait on `slot` for a stream to `endpoint`, with its two
-    /// buffers.
+    /// `listen`: wait for a stream to `endpoint`, with its two buffers;
+    /// answered as `open` is.
     ///
     /// For TCP the passive OPEN, a record in the LISTEN state: "LISTEN -
     /// represents waiting for a connection request from any remote TCP peer and
     /// port" (RFC 9293 3.3.2).
     Listen {
-        /// `slot`: the slot that listens.
-        slot: S,
         /// `endpoint`: what it listens on.
         endpoint: E,
         /// `receive`: the buffer for octets received.
@@ -80,6 +78,22 @@ pub enum Command<S, E, F, B> {
 
 /// An event from the provider, `ByteStream.Many.Event`.
 pub enum Event<S, P, F, B, I> {
+    /// `named`: the answer to an `open` or `listen`: the slot the provider
+    /// made for it, "-> local connection name" (RFC 9293 3.9.1.1). Opens
+    /// and listens are answered in the order they were given.
+    Named {
+        /// `slot`: the slot.
+        slot: S,
+    },
+    /// `refused`: the answer to an `open` or `listen` that made no slot,
+    /// "error: insufficient resources" (RFC 9293 3.10.1), its two buffers
+    /// handed back.
+    Refused {
+        /// `receive`: the buffer for octets received.
+        receive: F,
+        /// `send`: the buffer for octets to send.
+        send: F,
+    },
     /// `opened`: the stream on `slot` is open: a listening slot got its
     /// stream, or an open finished.
     Opened {
