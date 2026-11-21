@@ -13,7 +13,6 @@ public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_HOLD_KEEP
-public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState
 public import FictionetEngineTcp.Groups.rules_TcpConnection_quiet
 public import FictionetEngineTcp.Groups.rules_TcpConnection_update_path
 public import FictionetEngineTcp.Groups.rules_syn_scale
@@ -123,36 +122,5 @@ def rules.TcpConnection.take_segment
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
           arrival.more
       ok (false, self1)
-
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::segment]:
-    Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.segment
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER)
-  (arrival : types.Arrival B) :
-  Result (Bool × (TcpConnection B S R V SENT IPQ USERQ DEFER))
-  := do
-  let syn ← rules.has arrival.segment.flags fictionet_proto_tcp.tcp.flags.SYN
-  let (refresh, self1) ←
-    rules.TcpConnection.take_segment coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self arrival
-  let b ←
-    core.cmp.PartialEq.ne.trait_default types.State.Insts.CoreCmpPartialEqState
-      self1.tcb.state types.State.Closed
-  if (syn && b) && (self1.tcb.peer_syns < 2#u64)
-  then
-    let i ← self1.tcb.peer_syns + 1#u64
-    ok (refresh, { self1 with tcb := { self1.tcb with peer_syns := i } })
-  else ok (refresh, self1)
 
 end fictionet_engine_tcp

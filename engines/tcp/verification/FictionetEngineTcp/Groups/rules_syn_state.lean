@@ -99,6 +99,7 @@ def rules.syn_state
         timestamps_active := (t.timestamps_active && passive),
         sack_peer := (t.sack_peer && passive),
         sack_reported := false,
+        sack_cover := none,
         ecn_active := (t.ecn_active && passive),
         send_scale := i7,
         receive_scale := i8,

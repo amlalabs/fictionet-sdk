@@ -291,6 +291,8 @@ public import FictionetEngineTcp.Groups.send_SendBuffer_rebase
 public import FictionetEngineTcp.Groups.rules_syn_sequence
 public import FictionetEngineTcp.Groups.rules_syn_state
 public import FictionetEngineTcp.Groups.rules_valid_envelope
+public import FictionetEngineTcp.Groups.rules_sack_extend
+public import FictionetEngineTcp.Groups.rules_sack_within
 public import FictionetEngineTcp.Groups.rules_TcpConnection_mtu_valid
 public import FictionetEngineTcp.Groups.rules_TcpConnection_probe_path_loop
 public import FictionetEngineTcp.Groups.rules_TcpConnection_receive_icmp

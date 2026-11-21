@@ -92,6 +92,7 @@ def rules.TcpConnection.flush
                 timestamps_active := false,
                 sack_peer := false,
                 sack_reported := false,
+                sack_cover := none,
                 ecn_active := false,
                 batch_pending := false,
                 send_scale := 0#u8,

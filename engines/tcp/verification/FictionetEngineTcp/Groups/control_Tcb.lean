@@ -55,6 +55,8 @@ structure control.Tcb where
   timestamps_active : Bool
   sack_peer : Bool
   sack_reported : Bool
+  sack_cover : Option (Std.U32 × Std.U64)
+  sack_new : Bool
   ecn_active : Bool
   batch_pending : Bool
   peer_fin : Bool
