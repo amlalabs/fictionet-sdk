@@ -633,12 +633,12 @@ theorem spontaneous_get (j : Nat) (h : j < 19) : spontaneous[j]? = wit[j]? := by
 /-- **No abort without a cause.** The protocol rules let a connection in
 TIME-WAIT be deleted as by ABORT at any time (§3.10.5, `CloseOk`), since
 the application may call ABORT whenever it likes; the endpoint rules ask
-for the cause (`AbortCloseOk`), and an abort deletion with none is
-rejected. -/
+for the cause (`AbortCloseOk`), and an abort deletion with none, not even
+resource management's request, is rejected. -/
 theorem spontaneous_rejected : ¬AbortCloseOk exNet agreed spontaneous := by
   intro h
   rcases h 19 60 rfl with ⟨j, hj, t', hjt⟩ | ⟨j, hj, t', bs, e, hjt, _⟩ | ⟨j, hj, t', e, hjt, _⟩ |
-      ⟨j, hj, t', hjt, hlost⟩ <;>
+      ⟨j, hj, t', hjt, hlost⟩ | ⟨j, hj, t', hjt⟩ <;>
     rw [spontaneous_get j hj] at hjt <;> wit_at j hjt
   revert hlost
   decide +kernel
