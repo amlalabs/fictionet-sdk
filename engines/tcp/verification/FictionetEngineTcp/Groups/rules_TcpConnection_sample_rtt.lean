@@ -47,17 +47,15 @@ def rules.TcpConnection.sample_rtt
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (sample : Std.U64) :
   Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
-  let t ← fictionet_core.rtt.Tcp.new self.tcb.rtt_config
-  let (old, _) := core.mem.replace self.tcb.rtt t
-  let t1 ←
-    fictionet_core.rtt.Tcp.observe self.tcb.rtt_config old
+  let t ←
+    fictionet_core.rtt.Tcp.observe self.tcb.rtt_config self.tcb.rtt
       {
         sent_at := 0#u64,
         acknowledged_at := sample,
         retransmitted := false,
         timestamp_disambiguated := false
       }
-  ok { self with tcb := { self.tcb with rtt := t1 } }
+  ok { self with tcb := { self.tcb with rtt := t } }
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::take_sample]:
     Source: 'engines/tcp/src/rules.rs' -/

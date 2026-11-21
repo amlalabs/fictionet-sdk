@@ -35,12 +35,9 @@ fn tcp(bencher: Bencher<'_, '_>, samples: &str) {
             retransmitted: false,
             timestamp_disambiguated: false,
         };
-        let before = current.take().expect("an estimator");
-        current = Some(Tcp::observe(
-            black_box(&cfg),
-            black_box(before),
-            black_box(&observation),
-        ));
+        let mut state = current.take().expect("an estimator");
+        Tcp::observe(black_box(&cfg), &mut state, black_box(&observation));
+        current = Some(state);
         position += 1;
     });
     let current = current.expect("an estimator");
