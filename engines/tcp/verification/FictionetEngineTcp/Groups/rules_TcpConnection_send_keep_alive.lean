@@ -10,8 +10,7 @@ public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.rules_FX
-public import FictionetEngineTcp.Groups.types_Options_absent
+public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.rules_message
@@ -71,12 +70,9 @@ def rules.TcpConnection.send_keep_alive
         (some «at»)
     let i1 ← lift (core.num.U64.wrapping_sub t.snd_next 1#u64)
     let i2 ← control.wire i1
-    let i3 ← control.wire t.rcv_next
-    let i4 ← control.Tcb.advertised t
-    let o ← types.Options.absent
     let p ← types.Payload.empty coreconvertAsRefBSliceU8Inst
     let probe ←
-      rules.message coreconvertAsRefBSliceU8Inst i2 (some i3) 0#u8 none i4 o p
+      rules.message coreconvertAsRefBSliceU8Inst i2 (some 0#u32) 0#u8 0#u64 p
     rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst

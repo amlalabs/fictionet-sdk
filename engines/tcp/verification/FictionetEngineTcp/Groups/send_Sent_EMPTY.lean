@@ -7,6 +7,7 @@ public import FictionetCore.Groups.queue_Queue_get_mut
 public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.control_at_or_after
 public import FictionetEngineTcp.Groups.types_Services
@@ -16,6 +17,7 @@ public import FictionetEngineTcp.Groups.receive_Window_impl_ready
 public import FictionetEngineTcp.Groups.rules_Before
 public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
+public import FictionetEngineTcp.Groups.rules_Header
 public import FictionetEngineTcp.Groups.receive_Window_impl_held
 public import FictionetEngineTcp.Groups.send_SentRing_slot
 @[expose] public section
@@ -103,16 +105,15 @@ def rules.TcpConnection.new_data
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (before : rules.Before)
-  (p : types.Segment B) :
+  (bits : Std.U8) (seq : Std.U32) (text : Bool) :
   Result Bool
   := do
-  let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
-  let b1 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
-  let b2 ← types.Payload.is_empty coreconvertAsRefBSliceU8Inst p.payload
-  let b3 ← control.at_or_after before.snd_next p.seq
-  let b4 ← send.SentRing.probe_at self.sent p.seq
-  ok ((((((¬ b) && (¬ b1)) && (¬ b2)) && (before.snd_window > 0#u64)) && b3)
-    && (¬ b4))
+  let b ← rules.has bits fictionet_proto_tcp.tcp.flags.SYN
+  let b1 ← rules.has bits fictionet_proto_tcp.tcp.flags.RST
+  let b2 ← control.at_or_after before.snd_next seq
+  let b3 ← send.SentRing.probe_at self.sent seq
+  ok ((((((¬ b) && (¬ b1)) && text) && (before.snd_window > 0#u64)) && b2) &&
+    (¬ b3))
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::queue_segment]:
     Source: 'engines/tcp/src/rules.rs' -/
@@ -127,34 +128,38 @@ def rules.TcpConnection.queue_segment
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (before : rules.Before)
-  (segment : types.Segment B) :
+  (h : rules.Header) (payload : types.Payload B) :
   Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
   match self.tcb.local_address with
   | none => ok self
   | some local_address =>
-    let ect ←
+    let b ← types.Payload.is_empty coreconvertAsRefBSliceU8Inst payload
+    let (h1, ect) ←
       if self.tcb.ecn_active
       then
-        rules.TcpConnection.new_data coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-          { self with logged := true } before segment
-      else ok false
+        do
+        let ect1 ←
+          rules.TcpConnection.new_data coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+            { self with logged := true } before h.flags h.seq (¬ b)
+        ok (h, ect1)
+      else ok (h, false)
     let i ← lift (UScalar.cast .U32 self.tcb.receive_capacity)
     let i1 ←
       receive.Window.impl.ready coreconvertAsRefRSliceU8Inst
         coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
         coreconvertAsMutVSliceU64Inst self.window
     let i2 ← lift (UScalar.cast .U32 i1)
-    let b ←
+    let b1 ←
       rules.TcpConnection.replaces_queued_ack coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-        { self with logged := true } segment
-    if b
+        { self with logged := true } h1 (¬ b)
+    if b1
     then
       let i3 ← fictionet_core.queue.Queue.impl.len self.ip
       let newest ← i3 - 1#usize
@@ -166,7 +171,16 @@ def rules.TcpConnection.queue_segment
         ok { self with ip := q, logged := true }
       | some _ =>
         let q :=
-          get_mut_back (some (types.ToIp.Segment segment ect true
+          get_mut_back (some (types.ToIp.Segment
+            {
+              seq := h1.seq,
+              ack := h1.ack,
+              flags := h1.flags,
+              window := h1.window,
+              urgent := h1.urgent,
+              options := h1.options,
+              payload
+            } ect true
             {
               diffserv := self.tcb.diffserv,
               ttl := self.tcb.ttl,
@@ -184,7 +198,16 @@ def rules.TcpConnection.queue_segment
         ok { self with ip := q, logged := true }
       | some _ =>
         let q :=
-          back_back (some (some (types.ToIp.Segment segment ect true
+          back_back (some (some (types.ToIp.Segment
+            {
+              seq := h1.seq,
+              ack := h1.ack,
+              flags := h1.flags,
+              window := h1.window,
+              urgent := h1.urgent,
+              options := h1.options,
+              payload
+            } ect true
             {
               diffserv := self.tcb.diffserv,
               ttl := self.tcb.ttl,

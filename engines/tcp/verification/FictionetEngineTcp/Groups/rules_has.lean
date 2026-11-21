@@ -5,9 +5,9 @@ public import FictionetProtoTcp.Groups.tcp_flags_ACK
 public import FictionetProtoTcp.Groups.tcp_flags_FIN
 public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
-public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.rules_Fx
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Payload_len
 @[expose] public section
@@ -36,19 +36,18 @@ def rules.has (flags : Std.U8) (bit : Std.U8) : Result Bool := do
   let i ← lift (flags &&& bit)
   ok (i != 0#u8)
 
-/-- [fictionet_engine_tcp::rules::bare_ack]:
-    Source: 'engines/tcp/src/rules.rs'
-    Visibility: public -/
-def rules.bare_ack
+/-- [fictionet_engine_tcp::rules::bare]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.bare
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (p : types.Segment B) :
+  Std.U8)) (bits : Std.U8) (payload : types.Payload B) :
   Result Bool
   := do
-  let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.ACK
-  let b1 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
-  let b2 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
-  let b3 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.FIN
-  let b4 ← types.Payload.is_empty coreconvertAsRefBSliceU8Inst p.payload
+  let b ← rules.has bits fictionet_proto_tcp.tcp.flags.ACK
+  let b1 ← rules.has bits fictionet_proto_tcp.tcp.flags.RST
+  let b2 ← rules.has bits fictionet_proto_tcp.tcp.flags.SYN
+  let b3 ← rules.has bits fictionet_proto_tcp.tcp.flags.FIN
+  let b4 ← types.Payload.is_empty coreconvertAsRefBSliceU8Inst payload
   ok ((((b && (¬ b1)) && (¬ b2)) && (¬ b3)) && b4)
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::carries_more]:
@@ -69,14 +68,13 @@ def rules.TcpConnection.carries_more
   let o ← Array.index_usize self.fx i
   match o with
   | none => ok false
-  | some f =>
-    match f with
-    | rules.Fx.Segment s =>
+  | some e =>
+    match e with
+    | rules.Effect.Segment s =>
       let b ← rules.has s.flags fictionet_proto_tcp.tcp.flags.ACK
       let b1 ← rules.has s.flags fictionet_proto_tcp.tcp.flags.RST
-      let b2 ← rules.bare_ack coreconvertAsRefBSliceU8Inst s
+      let b2 ← rules.bare coreconvertAsRefBSliceU8Inst s.flags s.payload
       ok ((b && (¬ b1)) && (¬ b2))
-    | rules.Fx.ToUser _ => ok false
-    | rules.Fx.NegativeAdvice => ok false
+    | rules.Effect.NegativeAdvice => ok false
 
 end fictionet_engine_tcp

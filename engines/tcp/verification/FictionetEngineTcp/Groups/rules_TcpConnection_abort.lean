@@ -11,8 +11,7 @@ public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.rules_FX
-public import FictionetEngineTcp.Groups.types_Options_absent
+public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.rules_message
@@ -96,11 +95,10 @@ def rules.TcpConnection.abort
       types.Report.Aborted
   | types.State.SynReceived =>
     let i ← control.wire self.tcb.snd_next
-    let o ← types.Options.absent
     let p ← types.Payload.empty coreconvertAsRefBSliceU8Inst
     let rst ←
       rules.message coreconvertAsRefBSliceU8Inst i none
-        fictionet_proto_tcp.tcp.flags.RST none 0#u64 o p
+        fictionet_proto_tcp.tcp.flags.RST 0#u64 p
     let self1 ←
       rules.TcpConnection.flush coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
@@ -119,11 +117,10 @@ def rules.TcpConnection.abort
       types.Report.Aborted
   | types.State.Established =>
     let i ← control.wire self.tcb.snd_next
-    let o ← types.Options.absent
     let p ← types.Payload.empty coreconvertAsRefBSliceU8Inst
     let rst ←
       rules.message coreconvertAsRefBSliceU8Inst i none
-        fictionet_proto_tcp.tcp.flags.RST none 0#u64 o p
+        fictionet_proto_tcp.tcp.flags.RST 0#u64 p
     let self1 ←
       rules.TcpConnection.flush coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
@@ -142,11 +139,10 @@ def rules.TcpConnection.abort
       types.Report.Aborted
   | types.State.FinWaitOne =>
     let i ← control.wire self.tcb.snd_next
-    let o ← types.Options.absent
     let p ← types.Payload.empty coreconvertAsRefBSliceU8Inst
     let rst ←
       rules.message coreconvertAsRefBSliceU8Inst i none
-        fictionet_proto_tcp.tcp.flags.RST none 0#u64 o p
+        fictionet_proto_tcp.tcp.flags.RST 0#u64 p
     let self1 ←
       rules.TcpConnection.flush coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
@@ -165,11 +161,10 @@ def rules.TcpConnection.abort
       types.Report.Aborted
   | types.State.FinWaitTwo =>
     let i ← control.wire self.tcb.snd_next
-    let o ← types.Options.absent
     let p ← types.Payload.empty coreconvertAsRefBSliceU8Inst
     let rst ←
       rules.message coreconvertAsRefBSliceU8Inst i none
-        fictionet_proto_tcp.tcp.flags.RST none 0#u64 o p
+        fictionet_proto_tcp.tcp.flags.RST 0#u64 p
     let self1 ←
       rules.TcpConnection.flush coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
@@ -188,11 +183,10 @@ def rules.TcpConnection.abort
       types.Report.Aborted
   | types.State.CloseWait =>
     let i ← control.wire self.tcb.snd_next
-    let o ← types.Options.absent
     let p ← types.Payload.empty coreconvertAsRefBSliceU8Inst
     let rst ←
       rules.message coreconvertAsRefBSliceU8Inst i none
-        fictionet_proto_tcp.tcp.flags.RST none 0#u64 o p
+        fictionet_proto_tcp.tcp.flags.RST 0#u64 p
     let self1 ←
       rules.TcpConnection.flush coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst

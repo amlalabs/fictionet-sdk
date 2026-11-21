@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.tcp_flags_ACK
 public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
+public import FictionetEngineTcp.Groups.types_Timestamps
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.control_wire
@@ -11,16 +12,17 @@ public import FictionetEngineTcp.Groups.control_lift_seq
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.types_Services
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.rules_FX
+public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
 public import FictionetEngineTcp.Groups.rules_has
+public import FictionetEngineTcp.Groups.rules_flags_length
 public import FictionetEngineTcp.Groups.rules_LONG
-public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.rules_message
 public import FictionetEngineTcp.Groups.send_Sent_after
-public import FictionetEngineTcp.Groups.rules_TcpConnection_acknowledgment
+public import FictionetEngineTcp.Groups.rules_TcpConnection_emit_acknowledgment
 public import FictionetEngineTcp.Groups.send_SentRing_acknowledge_loop
 public import FictionetEngineTcp.Groups.rules_TcpConnection_finish_handshake
 public import FictionetEngineTcp.Groups.rules_TcpConnection_sample_rtt
@@ -46,37 +48,43 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::rules::reset_reply]:
+/-- [fictionet_engine_tcp::rules::segment_length]:
     Source: 'engines/tcp/src/rules.rs'
     Visibility: public -/
-def rules.reset_reply
+def rules.segment_length
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (p : types.Segment B) :
-  Result (Option (types.Segment B))
+  Result Std.U64
+  := do
+  let i ← rules.payload_length coreconvertAsRefBSliceU8Inst p.payload
+  rules.flags_length p.flags i
+
+/-- [fictionet_engine_tcp::rules::reset_raw]:
+    Source: 'engines/tcp/src/rules.rs'
+    Visibility: public -/
+def rules.reset_raw
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (p : types.Segment B) :
+  Result (Option (rules.Raw B))
   := do
   let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
   if b
   then ok none
   else
-    let options ← types.Options.absent
-    let (o, options1) ←
+    let (o, stamps) ←
       match p.options.timestamps with
-      | none => ok (none, options)
+      | none => ok (none, none)
       | some ts =>
-        ok (p.options.timestamps,
-          {
-            options
-              with
-              timestamps := (some { value := 0#u32, echo := ts.value })
-          })
+        ok (p.options.timestamps, some ({ value := 0#u32, echo := ts.value } :
+          types.Timestamps))
     let b1 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.ACK
     if b1
     then
       let p1 ← types.Payload.empty coreconvertAsRefBSliceU8Inst
-      let s ←
+      let reply ←
         rules.message coreconvertAsRefBSliceU8Inst p.ack none
-          fictionet_proto_tcp.tcp.flags.RST none 0#u64 options1 p1
-      ok (some s)
+          fictionet_proto_tcp.tcp.flags.RST 0#u64 p1
+      ok (some { reply with timestamps := stamps })
     else
       let i ← lift (UScalar.cast .U64 p.seq)
       let i1 ←
@@ -85,10 +93,10 @@ def rules.reset_reply
       let i2 ← i + i1
       let ack ← control.wire i2
       let p1 ← types.Payload.empty coreconvertAsRefBSliceU8Inst
-      let s ←
+      let reply ←
         rules.message coreconvertAsRefBSliceU8Inst 0#u32 (some ack)
-          fictionet_proto_tcp.tcp.flags.RST none 0#u64 options1 p1
-      ok (some s)
+          fictionet_proto_tcp.tcp.flags.RST 0#u64 p1
+      ok (some { reply with timestamps := stamps })
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::receive_syn_sent]:
     Source: 'engines/tcp/src/rules.rs' -/
@@ -109,7 +117,7 @@ def rules.TcpConnection.receive_syn_sent
   let ack ← control.lift_seq self.tcb.snd_una p.ack
   if has_ack && ((ack <= self.tcb.iss) || (self.tcb.snd_next < ack))
   then
-    let o ← rules.reset_reply coreconvertAsRefBSliceU8Inst p
+    let o ← rules.reset_raw coreconvertAsRefBSliceU8Inst p
     match o with
     | none => ok (false, self)
     | some reply =>

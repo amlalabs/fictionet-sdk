@@ -8,8 +8,8 @@ public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
+public import FictionetEngineTcp.Groups.rules_Header
 public import FictionetEngineTcp.Groups.receive_Window_run_from_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -63,8 +63,9 @@ def rules.TcpConnection.decorate_sack
   (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (p : types.Segment B) :
-  Result (types.Segment B)
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (text : Bool)
+  (p : rules.Header) :
+  Result rules.Header
   := do
   let syn ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
   let rst ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
@@ -74,13 +75,11 @@ def rules.TcpConnection.decorate_sack
   else
     if (¬ rst) && ack
     then
-      let b ← types.Payload.is_empty coreconvertAsRefBSliceU8Inst p.payload
       let (blocks, len) ←
         rules.TcpConnection.report_blocks coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self (¬
-          b)
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self text
       if len > 0#usize
       then
         let o ←

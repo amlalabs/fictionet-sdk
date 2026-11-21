@@ -24,16 +24,49 @@ use crate::types::{
     flags,
 };
 
-/// One effect of a step (`TcpSpec.Effect`), before it is queued.
-pub enum Fx<B, R> {
-    Segment(Segment<B>),
-    ToUser(ToUser<R>),
+/// A segment as the event under way made it, before `decorate`
+/// (`TcpSpec.Effect.segment`): only what `decorate` keeps. `decorate`
+/// writes the acknowledgment and window of a segment with ACK and without
+/// RST, the SACK blocks, the ECE, CWR and URG flags and the urgent
+/// pointer; an event leaves those out.
+pub struct Raw<B> {
+    pub seq: u32,
+    /// The acknowledgment of a reset with ACK; otherwise `decorate`'s.
+    pub ack: u32,
+    pub flags: u8,
+    /// The window of a segment without ACK, or of a reset; otherwise
+    /// `decorate`'s.
+    pub window: u16,
+    pub mss: Option<u16>,
+    pub window_scale: Option<u8>,
+    /// A reset's echo of the timestamps it answers.
+    pub timestamps: Option<Timestamps>,
+    pub payload: Payload<B>,
+}
+
+/// One effect toward IP of the event under way (`TcpSpec.Effect`), in
+/// the order the event made it. Notices go to the application's queue as
+/// they are made: nothing reorders them.
+pub enum Effect<B> {
+    Segment(Raw<B>),
     NegativeAdvice,
 }
 
-/// The most effects one transition makes, besides released deferred
-/// segments: the buffers given back included.
+/// The most effects toward IP one transition makes, besides released
+/// deferred segments.
 pub const FX: usize = 25;
+
+/// A decorated segment's header (`TcpSpec.decorate`): everything of the
+/// segment but its payload.
+#[derive(Clone, Copy)]
+pub struct Header {
+    pub seq: u32,
+    pub ack: u32,
+    pub flags: u8,
+    pub window: u16,
+    pub urgent: u16,
+    pub options: Options,
+}
 
 /// `holdAcks`'s three cases for an effect while a batch continues.
 const HOLD_KEEP: u8 = 0;
@@ -103,7 +136,12 @@ pub const LONG: u64 = 1 << 33;
 /// length, SEG.SEQ + SEG.LEN keeps its wire value, and no sum with a
 /// position overflows.
 pub fn text_length<B: AsRef<[u8]>>(p: &Segment<B>) -> u64 {
-    let n = p.payload.wide_len();
+    payload_length(&p.payload)
+}
+
+/// `text_length` of a segment with `payload`.
+pub fn payload_length<B: AsRef<[u8]>>(payload: &Payload<B>) -> u64 {
+    let n = payload.wide_len();
     if n < LONG as u128 {
         n as u64
     } else {
@@ -114,21 +152,26 @@ pub fn text_length<B: AsRef<[u8]>>(p: &Segment<B>) -> u64 {
 /// RFC 9293 section 3.4 (`TcpSpec.segmentLength`), with the text counted
 /// by `text_length`.
 pub fn segment_length<B: AsRef<[u8]>>(p: &Segment<B>) -> u64 {
-    let syn = if has(p.flags, flags::SYN) { 1 } else { 0 };
-    let fin = if has(p.flags, flags::FIN) { 1 } else { 0 };
-    text_length(p) + syn + fin
+    flags_length(p.flags, payload_length(&p.payload))
 }
 
-/// RFC 9293 section 3.1 (`TcpSpec.message`): a semantic segment.
+/// `segment_length` of a segment with `flags` and a text of `text`
+/// octets (`text_length`).
+fn flags_length(bits: u8, text: u64) -> u64 {
+    let syn = if has(bits, flags::SYN) { 1 } else { 0 };
+    let fin = if has(bits, flags::FIN) { 1 } else { 0 };
+    text + syn + fin
+}
+
+/// RFC 9293 section 3.1 (`TcpSpec.message`): a segment as an event makes
+/// it (`Raw`). `ack` sets ACK.
 pub fn message<B: AsRef<[u8]>>(
     seq: u32,
     ack: Option<u32>,
     controls: u8,
-    urgent: Option<u64>,
     window: u64,
-    options: Options,
     payload: Payload<B>,
-) -> Segment<B> {
+) -> Raw<B> {
     let mut bits = controls;
     let ack_field = match ack {
         Some(a) => {
@@ -137,67 +180,79 @@ pub fn message<B: AsRef<[u8]>>(
         }
         None => 0,
     };
-    let urgent_field = match urgent {
-        Some(u) => {
-            bits |= flags::URG;
-            (u & 0xffff) as u16
-        }
-        None => 0,
-    };
-    Segment {
+    Raw {
         seq,
         ack: ack_field,
         flags: bits,
         window: (window & 0xffff) as u16,
-        urgent: urgent_field,
-        options,
+        mss: None,
+        window_scale: None,
+        timestamps: None,
         payload,
+    }
+}
+
+impl<B> Raw<B> {
+    /// The segment with no decoration: no SACK blocks, no urgent pointer.
+    pub fn segment(self) -> Segment<B> {
+        let mut options = Options::absent();
+        options.mss = self.mss;
+        options.window_scale = self.window_scale;
+        options.timestamps = self.timestamps;
+        Segment {
+            seq: self.seq,
+            ack: self.ack,
+            flags: self.flags,
+            window: self.window,
+            urgent: 0,
+            options,
+            payload: self.payload,
+        }
     }
 }
 
 /// RFC 9293 sections 3.5.2 and 3.10.7.1 (`TcpSpec.resetReply`).
 pub fn reset_reply<B: AsRef<[u8]>>(p: &Segment<B>) -> Option<Segment<B>> {
+    match reset_raw(p) {
+        Some(r) => Some(r.segment()),
+        None => None,
+    }
+}
+
+/// `reset_reply` as an event makes it.
+pub fn reset_raw<B: AsRef<[u8]>>(p: &Segment<B>) -> Option<Raw<B>> {
     if has(p.flags, flags::RST) {
         return None;
     }
-    let mut options = Options::absent();
-    if let Some(ts) = p.options.timestamps {
-        options.timestamps = Some(Timestamps {
+    let stamps = match p.options.timestamps {
+        Some(ts) => Some(Timestamps {
             value: 0,
             echo: ts.value,
-        });
-    }
-    if has(p.flags, flags::ACK) {
-        Some(message(
-            p.ack,
-            None,
-            flags::RST,
-            None,
-            0,
-            options,
-            Payload::empty(),
-        ))
+        }),
+        None => None,
+    };
+    let mut reply = if has(p.flags, flags::ACK) {
+        message(p.ack, None, flags::RST, 0, Payload::empty())
     } else {
         let ack = wire(p.seq as u64 + segment_length(p));
-        Some(message(
-            0,
-            Some(ack),
-            flags::RST,
-            None,
-            0,
-            options,
-            Payload::empty(),
-        ))
-    }
+        message(0, Some(ack), flags::RST, 0, Payload::empty())
+    };
+    reply.timestamps = stamps;
+    Some(reply)
 }
 
 /// RFC 9293 section 3.10.7.4 (`TcpSpec.bareAck`).
 pub fn bare_ack<B: AsRef<[u8]>>(p: &Segment<B>) -> bool {
-    has(p.flags, flags::ACK)
-        & !has(p.flags, flags::RST)
-        & !has(p.flags, flags::SYN)
-        & !has(p.flags, flags::FIN)
-        & p.payload.is_empty()
+    bare(p.flags, &p.payload)
+}
+
+/// `bare_ack` of a segment with `flags` and `payload`.
+fn bare<B: AsRef<[u8]>>(bits: u8, payload: &Payload<B>) -> bool {
+    has(bits, flags::ACK)
+        & !has(bits, flags::RST)
+        & !has(bits, flags::SYN)
+        & !has(bits, flags::FIN)
+        & payload.is_empty()
 }
 
 /// RFC 9293 section 3.9.2.3 (`TcpSpec.validEnvelope`).
@@ -238,7 +293,7 @@ impl<
     // ---- Effects of the transition under way.
 
     #[inline(always)]
-    pub(crate) fn push_fx(&mut self, fx: Fx<B, R>) {
+    pub(crate) fn push_fx(&mut self, fx: Effect<B>) {
         if self.fx_len < FX {
             self.fx[self.fx_len] = Some(fx);
             self.fx_len += 1;
@@ -246,13 +301,18 @@ impl<
     }
 
     #[inline(always)]
-    fn emit(&mut self, segment: Segment<B>) {
-        self.push_fx(Fx::Segment(segment));
+    fn emit(&mut self, segment: Raw<B>) {
+        self.push_fx(Effect::Segment(segment));
     }
 
+    /// A notice goes to the application's queue at once: `finishEffects`
+    /// queues the notices in the order they were made, and nothing comes
+    /// between.
     #[inline(always)]
     fn tell(&mut self, notice: ToUser<R>) {
-        self.push_fx(Fx::ToUser(notice));
+        self.logged = true;
+        self.told = true;
+        let _ = self.user.push(notice);
     }
 
     fn report(&mut self, report: Report) {
@@ -263,23 +323,11 @@ impl<
         self.tell(ToUser::Refused(error));
     }
 
-    /// RFC 9293 section 3.10.7.4 (`TcpSpec.acknowledgment`).
-    pub(crate) fn acknowledgment(&self) -> Segment<B> {
-        let t = &self.tcb;
-        message(
-            wire(t.snd_next),
-            Some(wire(t.rcv_next)),
-            0,
-            None,
-            t.advertised(),
-            Options::absent(),
-            Payload::empty(),
-        )
-    }
-
+    /// RFC 9293 section 3.10.7.4 (`TcpSpec.acknowledgment`): an ACK at
+    /// SND.NXT. `decorate` gives it RCV.NXT and the window.
     fn emit_acknowledgment(&mut self) {
-        let ack = self.acknowledgment();
-        self.emit(ack);
+        let seq = wire(self.tcb.snd_next);
+        self.emit(message(seq, Some(0), 0, 0, Payload::empty()));
     }
 
     // ---- Lifted positions.
@@ -379,28 +427,32 @@ impl<
 
     // ---- Rendering queue entries.
 
-    /// RFC 9293 sections 3.8 and 3.10.7.4 (`TcpSpec.render`).
-    fn render(&mut self, s: &Sent) -> Segment<B> {
+    /// RFC 9293 sections 3.8 and 3.10.7.4 (`TcpSpec.render`). A segment
+    /// with ACK gets its acknowledgment, window and urgent pointer from
+    /// `decorate`; one without (a SYN in SYN-SENT) keeps the window here.
+    /// RFC 9293 section 3.8.5: a SYN sent again after urgent data was
+    /// written carries the urgent pointer too (`TcpProtoSpec.SendRules`),
+    /// which `decorate` writes for every segment but a reset.
+    fn render(&mut self, s: &Sent) -> Raw<B> {
         let t = &self.tcb;
-        let ack = if t.state == State::SynSent {
-            None
+        let synchronizing = t.state == State::SynSent;
+        let ack = if synchronizing { None } else { Some(0) };
+        let window = if synchronizing {
+            if s.syn {
+                min64(65535, t.rcv_window)
+            } else {
+                t.advertised()
+            }
         } else {
-            Some(wire(t.rcv_next))
+            0
         };
-        let window = if s.syn {
-            min64(65535, t.rcv_window)
-        } else {
-            t.advertised()
-        };
-        // RFC 9293 section 3.8.5: a SYN sent again after urgent data was
-        // written carries the urgent pointer too (`TcpProtoSpec.SendRules`).
-        let urgent = t.urgent_field(s.start);
-        let mut options = Options::absent();
+        let mut mss = None;
+        let mut window_scale = None;
         if s.syn {
-            options.mss = Some(t.local_mss as u16);
-            let offer = t.scale_enabled & ((t.state == State::SynSent) | t.scaling);
+            mss = Some(t.local_mss as u16);
+            let offer = t.scale_enabled & (synchronizing | t.scaling);
             if offer {
-                options.window_scale = Some(t.offered_scale);
+                window_scale = Some(t.offered_scale);
             }
         }
         let mut bits = 0u8;
@@ -425,7 +477,10 @@ impl<
             };
             Payload::Sent { start, len: s.len }
         };
-        message(seq, ack, bits, urgent, window, options, payload)
+        let mut raw = message(seq, ack, bits, window, payload);
+        raw.mss = mss;
+        raw.window_scale = window_scale;
+        raw
     }
 
     // ---- Sent segments' text in the send buffer.
@@ -451,7 +506,7 @@ impl<
         }
         let mut j = 0;
         while j < self.fx_len {
-            if let Some(Fx::Segment(p)) = &mut self.fx[j] {
+            if let Some(Effect::Segment(p)) = &mut self.fx[j] {
                 crate::send::own(&self.send_buffer, &mut self.services, &mut p.payload);
             }
             j += 1;
@@ -1443,7 +1498,7 @@ impl<
                 false
             }
             AckAction::ReplyRst => {
-                if let Some(reply) = reset_reply(p) {
+                if let Some(reply) = reset_raw(p) {
                     self.emit(reply);
                 }
                 false
@@ -1645,9 +1700,7 @@ impl<
                     wire(self.tcb.snd_next),
                     None,
                     flags::RST,
-                    None,
                     0,
-                    Options::absent(),
                     Payload::empty(),
                 );
                 self.flush(State::Closed);
@@ -1699,9 +1752,7 @@ impl<
                 wire(self.tcb.snd_next),
                 None,
                 flags::RST,
-                None,
                 0,
-                Options::absent(),
                 Payload::empty(),
             );
             self.emit(rst);
@@ -1741,7 +1792,7 @@ impl<
         }
         match self.tcb.state {
             State::Closed => {
-                if let Some(reply) = reset_reply(p) {
+                if let Some(reply) = reset_raw(p) {
                     self.emit(reply);
                 }
                 false
@@ -1751,7 +1802,7 @@ impl<
                     return false;
                 }
                 if has(p.flags, flags::ACK) {
-                    if let Some(reply) = reset_reply(p) {
+                    if let Some(reply) = reset_raw(p) {
                         self.emit(reply);
                     }
                     return false;
@@ -1836,7 +1887,7 @@ impl<
         let has_ack = has(p.flags, flags::ACK);
         let ack = lift_seq(t.snd_una, p.ack);
         if has_ack & ((ack <= t.iss) | (t.snd_next < ack)) {
-            if let Some(reply) = reset_reply(p) {
+            if let Some(reply) = reset_raw(p) {
                 self.emit(reply);
             }
             return false;
@@ -2201,13 +2252,12 @@ impl<
         t.keep_probes += 1;
         let at = later(t.now, t.keep_interval);
         t.set_deadline(KEEP, Some(at));
+        // `decorate` gives it RCV.NXT and the window.
         let probe = message(
             wire(t.snd_next.wrapping_sub(1)),
-            Some(wire(t.rcv_next)),
+            Some(0),
             0,
-            None,
-            t.advertised(),
-            Options::absent(),
+            0,
             Payload::empty(),
         );
         self.emit(probe);
@@ -2491,10 +2541,10 @@ impl<
     /// it, drop it as a bare ACK, or defer it to the end of the batch.
     fn held_class(&self, i: usize) -> u8 {
         match &self.fx[i] {
-            Some(Fx::Segment(s)) => {
+            Some(Effect::Segment(s)) => {
                 if !has(s.flags, flags::ACK) | has(s.flags, flags::RST) {
                     HOLD_KEEP
-                } else if bare_ack(s) {
+                } else if bare(s.flags, &s.payload) {
                     HOLD_BARE
                 } else {
                     HOLD_DEFER
@@ -2504,15 +2554,13 @@ impl<
         }
     }
 
-    /// The end of a batch: each deferred segment takes the current
-    /// acknowledgment and window, and is cut to the state now
-    /// (`cut_released`).
+    /// The end of a batch: each deferred segment is cut to the state now
+    /// (`cut_released`). Every deferred segment has ACK and no RST, so
+    /// `decorate` gives it the acknowledgment and window when it is
+    /// queued.
     #[inline(never)]
     fn release_deferred(&mut self) {
         let t = &self.tcb;
-        let ack = wire(t.rcv_next);
-        let syn_window = min64(65535, t.rcv_window);
-        let window = t.advertised();
         let una = t.snd_una;
         let right = t.snd_una + t.snd_window;
         let next = t.snd_next;
@@ -2521,15 +2569,7 @@ impl<
             // An emptied place is cleared with `take`: assigning `None` over
             // the segment does not translate.
             let emptied = match &mut self.deferred[i] {
-                Some(s) => {
-                    s.ack = ack;
-                    s.window = if has(s.flags, flags::SYN) {
-                        syn_window as u16
-                    } else {
-                        window as u16
-                    };
-                    !cut_released(s, una, right, next)
-                }
+                Some(s) => !cut_released(s, una, right, next),
                 None => false,
             };
             if emptied {
@@ -2556,7 +2596,7 @@ impl<
                     bare = true;
                 } else if self.deferred_len < DEFER {
                     match item {
-                        Some(Fx::Segment(s)) => {
+                        Some(Effect::Segment(s)) => {
                             self.deferred[self.deferred_len] = Some(s);
                             self.deferred_len += 1;
                         }
@@ -3158,33 +3198,48 @@ impl<
         }
     }
 
-    /// RFC 3168 section 6.1 (`TcpSpec.newData`).
-    fn new_data(&self, before: &Before, p: &Segment<B>) -> bool {
-        !has(p.flags, flags::SYN)
-            & !has(p.flags, flags::RST)
-            & !p.payload.is_empty()
+    /// RFC 3168 section 6.1 (`TcpSpec.newData`), for a segment with
+    /// `flags` at `seq`, with text when `text` holds.
+    fn new_data(&self, before: &Before, bits: u8, seq: u32, text: bool) -> bool {
+        !has(bits, flags::SYN)
+            & !has(bits, flags::RST)
+            & text
             & (before.snd_window > 0)
-            & at_or_after(before.snd_next, p.seq)
-            & !self.sent.probe_at(p.seq)
+            & at_or_after(before.snd_next, seq)
+            & !self.sent.probe_at(seq)
     }
 
-    /// RFC 7323, RFC 2018 and RFC 3168 (`TcpSpec.decorate`), with the
-    /// timestamp state `stamps` and `recent` of `finishEffects`'s
-    /// `wireState`.
-    fn decorate(
-        &self,
-        before: &Before,
-        stamps: bool,
-        recent: Option<(u32, u64)>,
-        p: &mut Segment<B>,
-    ) {
-        self.decorate_ack(stamps, recent, p);
-        self.decorate_sack(p);
-        self.decorate_flags(before, p);
+    /// RFC 7323, RFC 2018 and RFC 3168 (`TcpSpec.decorate`) of `r`, with
+    /// the timestamp state of `finishEffects`'s `wireState`: a reset sent
+    /// from a state that holds no sequence has the state before the event.
+    fn decorated(&self, before: &Before, r: &Raw<B>) -> Header {
+        let rst = has(r.flags, flags::RST);
+        let (stamps, recent) = if rst & !holds_sequence(self.tcb.state) {
+            (before.timestamps_active, before.ts_recent)
+        } else {
+            (self.tcb.timestamps_active, self.tcb.ts_recent)
+        };
+        let text = !r.payload.is_empty();
+        let mut options = Options::absent();
+        options.mss = r.mss;
+        options.window_scale = r.window_scale;
+        options.timestamps = r.timestamps;
+        let mut h = Header {
+            seq: r.seq,
+            ack: r.ack,
+            flags: r.flags,
+            window: r.window,
+            urgent: 0,
+            options,
+        };
+        self.decorate_ack(stamps, recent, &mut h);
+        self.decorate_sack(text, &mut h);
+        self.decorate_flags(before, text, &mut h);
+        h
     }
 
     /// The acknowledgment, the window and the timestamps of `decorate`.
-    fn decorate_ack(&self, stamps: bool, recent: Option<(u32, u64)>, p: &mut Segment<B>) {
+    fn decorate_ack(&self, stamps: bool, recent: Option<(u32, u64)>, p: &mut Header) {
         let t = &self.tcb;
         let syn = has(p.flags, flags::SYN);
         let rst = has(p.flags, flags::RST);
@@ -3214,15 +3269,16 @@ impl<
         }
     }
 
-    /// RFC 2018: SACK-permitted on a SYN, or the SACK blocks of `decorate`.
-    fn decorate_sack(&self, p: &mut Segment<B>) {
+    /// RFC 2018: SACK-permitted on a SYN, or the SACK blocks of `decorate`
+    /// (`text`: the segment carries text).
+    fn decorate_sack(&self, text: bool, p: &mut Header) {
         let syn = has(p.flags, flags::SYN);
         let rst = has(p.flags, flags::RST);
         let ack = has(p.flags, flags::ACK);
         if syn & self.tcb.sack_enabled {
             p.options.sack_permitted = true;
         } else if !rst & ack {
-            let (blocks, len) = self.report_blocks(!p.payload.is_empty());
+            let (blocks, len) = self.report_blocks(text);
             if len > 0 {
                 let mut i = 0usize;
                 while i < len {
@@ -3239,7 +3295,7 @@ impl<
 
     /// RFC 3168 and RFC 9293 section 3.8.5: the ECE, CWR and URG flags and
     /// the urgent pointer of `decorate`.
-    fn decorate_flags(&self, before: &Before, p: &mut Segment<B>) {
+    fn decorate_flags(&self, before: &Before, text: bool, p: &mut Header) {
         let syn = has(p.flags, flags::SYN);
         let rst = has(p.flags, flags::RST);
         let ack = has(p.flags, flags::ACK);
@@ -3249,8 +3305,10 @@ impl<
         let cwr = if syn {
             !ack & self.tcb.ecn_enabled
         } else {
-            // `new_data` scans the queue: read only when ECN is active.
-            (self.tcb.ecn_active & self.tcb.cwr_pending) && self.new_data(before, p)
+            // `new_data` reads the retransmission queue: read only when ECN
+            // is active.
+            (self.tcb.ecn_active & self.tcb.cwr_pending)
+                && self.new_data(before, p.flags, p.seq, text)
         };
         // RFC 9293 section 3.8.5 (`TcpProtoSpec.SendRules`): every segment
         // but a reset that starts before SND.UP carries URG and the
@@ -3272,25 +3330,23 @@ impl<
         }
     }
 
-    /// One segment of `finishEffects`'s fold: decorate it and record what
-    /// it announces.
-    fn finish_segment(&mut self, before: &Before, p: &mut Segment<B>) {
-        let rst = has(p.flags, flags::RST);
-        let (stamps, recent) = if rst & !holds_sequence(self.tcb.state) {
-            (before.timestamps_active, before.ts_recent)
-        } else {
-            (self.tcb.timestamps_active, self.tcb.ts_recent)
-        };
-        self.decorate(before, stamps, recent, p);
-        self.record_segment(p);
+    /// One segment of `finishEffects`'s fold: decorate it, record what it
+    /// announces, and queue it. Answers whether it carried the current
+    /// acknowledgment.
+    fn finish_raw(&mut self, before: &Before, r: Raw<B>) -> bool {
+        let h = self.decorated(before, &r);
+        self.record_segment(&h, payload_length(&r.payload));
+        let acked = has(h.flags, flags::ACK) & !has(h.flags, flags::RST);
+        self.queue_segment(before, &h, r.payload);
+        acked
     }
 
     /// The second half of one `finishEffects` step: what the decorated
-    /// segment `p` announces is recorded (RFC 7323 sections 2.4, 4.3 and
-    /// 5.4, RFC 2018 section 4, RFC 3168 section 6.1.2). Each part reads
-    /// only fields no earlier part writes, as `TcpSpec.recordSegment` reads
-    /// the TCB before the segment.
-    fn record_segment(&mut self, p: &Segment<B>) {
+    /// segment `p`, with `text` octets of text, announces is recorded (RFC
+    /// 7323 sections 2.4, 4.3 and 5.4, RFC 2018 section 4, RFC 3168 section
+    /// 6.1.2). Each part reads only fields no earlier part writes, as
+    /// `TcpSpec.recordSegment` reads the TCB before the segment.
+    fn record_segment(&mut self, p: &Header, text: u64) {
         let rst = has(p.flags, flags::RST);
         let syn = has(p.flags, flags::SYN);
         let ack = has(p.flags, flags::ACK);
@@ -3298,7 +3354,7 @@ impl<
             record_ack(&mut self.tcb, p.ack, p.window, syn);
         }
         if !rst {
-            self.stamp_entry(p);
+            self.stamp_entry(p, text);
         }
         record_clock(&mut self.tcb, p.seq, p.options.timestamps.is_some());
         if !rst & !syn & ack {
@@ -3310,8 +3366,8 @@ impl<
     /// RFC 7323 section 4: a segment with sequence space stamps the queue
     /// entry holding its end with its timestamp, or clears the entry's
     /// stamp when it carried none (`TcpSpec.entryEnd`).
-    fn stamp_entry(&mut self, p: &Segment<B>) {
-        let length = segment_length(p);
+    fn stamp_entry(&mut self, p: &Header, text: u64) {
+        let length = flags_length(p.flags, text);
         if length > 0 {
             let end = lift_seq(self.tcb.snd_next, p.seq) + length;
             if self.tcb.snd_una < end {
@@ -3327,11 +3383,11 @@ impl<
     }
 
     /// `TcpSpec.enqueue` for one segment, with the settings now in force
-    /// (`rfc/tcp`'s `ToIp.segment` and `SendMore`).
-    fn queue_segment(&mut self, before: &Before, segment: Segment<B>) {
+    /// (`rfc/tcp`'s `ToIp.segment` and `SendMore`): the request is written
+    /// once, where it sits.
+    fn queue_segment(&mut self, before: &Before, h: &Header, payload: Payload<B>) {
         // No borrow of the TCB is kept across the branches: Aeneas would
         // copy every TCB field through each join.
-        // `new_data` scans the queue: read only when ECN is active.
         // RFC 9293 section 3.9.1.1 (MUST-44, MUST-45): no segment leaves
         // before the connection has its local address. An active OPEN with
         // none waits for IP's selection (`source_wait`); every other
@@ -3342,7 +3398,10 @@ impl<
         };
         // A segment sent is an event of the RFC log (`end`).
         self.logged = true;
-        let ect = self.tcb.ecn_active && self.new_data(before, &segment);
+        let text = !payload.is_empty();
+        // `new_data` reads the retransmission queue: read only when ECN is
+        // active.
+        let ect = self.tcb.ecn_active && self.new_data(before, h.flags, h.seq, text);
         let more = SendMore {
             diffserv: self.tcb.diffserv,
             ttl: self.tcb.ttl,
@@ -3351,8 +3410,16 @@ impl<
             rcv_user: self.window.ready() as u32,
             local_address,
         };
-        // The request is written where it will sit, not built and moved in.
-        if self.replaces_queued_ack(&segment) {
+        let segment = Segment {
+            seq: h.seq,
+            ack: h.ack,
+            flags: h.flags,
+            window: h.window,
+            urgent: h.urgent,
+            options: h.options,
+            payload,
+        };
+        if self.replaces_queued_ack(h, text) {
             let newest = self.ip.len() - 1;
             match self.ip.get_mut(newest) {
                 Some(queued) => {
@@ -3389,12 +3456,11 @@ impl<
     /// and timestamps, and acknowledges everything the replaced one did.
     /// Only with no text held above a gap and no SACK block on either, so
     /// RFC 5681 section 4.2's immediate duplicate ACK for text above a gap
-    /// is never one of the two (`TcpSpec.replacesQueuedAck`).
-    fn replaces_queued_ack(&self, p: &Segment<B>) -> bool {
-        let alone = (p.flags == flags::ACK)
-            & p.payload.is_empty()
-            & (p.options.sack_len == 0)
-            & (self.window.held() == 0);
+    /// is never one of the two (`TcpSpec.replacesQueuedAck`). `text`: `p`
+    /// carries text.
+    fn replaces_queued_ack(&self, p: &Header, text: bool) -> bool {
+        let alone =
+            (p.flags == flags::ACK) & !text & (p.options.sack_len == 0) & (self.window.held() == 0);
         if !alone {
             return false;
         }
@@ -3417,8 +3483,8 @@ impl<
     /// Whether effect `i` is a segment with an ACK and text, SYN or FIN.
     fn carries_more(&self, i: usize) -> bool {
         match &self.fx[i] {
-            Some(Fx::Segment(s)) => {
-                has(s.flags, flags::ACK) & !has(s.flags, flags::RST) & !bare_ack(s)
+            Some(Effect::Segment(s)) => {
+                has(s.flags, flags::ACK) & !has(s.flags, flags::RST) & !bare(s.flags, &s.payload)
             }
             _ => false,
         }
@@ -3440,12 +3506,8 @@ impl<
         let mut k = 0usize;
         while k < self.releasing {
             let item = self.deferred[k].take();
-            if let Some(mut p) = item {
-                self.finish_segment(before, &mut p);
-                if has(p.flags, flags::ACK) & !has(p.flags, flags::RST) {
-                    acked = true;
-                }
-                self.queue_segment(before, p);
+            if let Some(r) = item {
+                acked |= self.finish_raw(before, r);
             }
             k += 1;
         }
@@ -3457,20 +3519,12 @@ impl<
         while j < self.fx_len {
             let item = self.fx[j].take();
             match item {
-                Some(Fx::Segment(mut p)) => {
-                    if !(piggyback & bare_ack(&p)) {
-                        self.finish_segment(before, &mut p);
-                        if has(p.flags, flags::ACK) & !has(p.flags, flags::RST) {
-                            acked = true;
-                        }
-                        self.queue_segment(before, p);
+                Some(Effect::Segment(r)) => {
+                    if !(piggyback & bare(r.flags, &r.payload)) {
+                        acked |= self.finish_raw(before, r);
                     }
                 }
-                Some(Fx::ToUser(n)) => {
-                    self.logged = true;
-                    let _ = self.user.push(n);
-                }
-                Some(Fx::NegativeAdvice) => {
+                Some(Effect::NegativeAdvice) => {
                     self.logged = true;
                     let _ = self.ip.push(ToIp::NegativeAdvice);
                 }
@@ -3576,7 +3630,7 @@ impl<
         let h = self.head_counts(before);
         let advice = h.resent & (self.tcb.r1 <= h.count);
         if advice {
-            self.push_fx(Fx::NegativeAdvice);
+            self.push_fx(Effect::NegativeAdvice);
             if (h.old_count < self.tcb.r1) & self.tcb.report_delivery {
                 self.report(Report::ExcessiveRetransmission);
             }
@@ -3864,7 +3918,7 @@ pub fn sack_extend(cover: Option<(u32, u64)>, left: u32, length: u64) -> Option<
 /// segment left with neither is dropped (answers false): the batch's
 /// acknowledgment is then owed to the ACK timer the batch armed. A SYN
 /// segment is released as it is. Positions are lifted from SND.NXT, `next`.
-fn cut_released<B: AsRef<[u8]>>(s: &mut Segment<B>, una: u64, right: u64, next: u64) -> bool {
+fn cut_released<B: AsRef<[u8]>>(s: &mut Raw<B>, una: u64, right: u64, next: u64) -> bool {
     if has(s.flags, flags::SYN) {
         return true;
     }
