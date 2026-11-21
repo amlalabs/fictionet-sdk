@@ -21,7 +21,3 @@ the header reads back, what is sent is received. -/
 /-- Proofs about the host rules by themselves: a host that meets them all,
 the do-nothing host that does not, never stuck, and delivery after a bind. -/
 @[default_target] lean_lib UdpHostProofs
-
-
-/-- UDP on IP: what UDP takes from below against the IP host rules of
-`rfc/ip`. -/

@@ -74,9 +74,6 @@ open Http1Spec.Properties
 #print axioms recvResponse_agree
 #print axioms recvResponse_fold_two_readings
 #print axioms recipientList_iff_parts
-#print axioms recvFieldSection_trimmed
-#print axioms recvFieldSectionL_trimmed
-#print axioms transferInfo_exists
 #print axioms fieldLine_recv
 #print axioms sendFields_recv
 #print axioms chunkedSend_recv
