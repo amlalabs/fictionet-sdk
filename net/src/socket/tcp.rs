@@ -886,11 +886,13 @@ impl<'a> Socket<'a> {
             let (IpAddress::Ipv4(l), IpAddress::Ipv4(r)) = (local.addr, remote.addr) else {
                 continue;
             };
-            let bytes = crate::segment::encode(
+            let Some(bytes) = crate::segment::encode(
                 (l.to_bits(), local.port),
                 (r.to_bits(), remote.port),
                 segment,
-            );
+            ) else {
+                continue;
+            };
             let receiver_limit = match self.connection.peer_mss() {
                 Some(mss) => 40 + u32::from(mss),
                 None => 576,
