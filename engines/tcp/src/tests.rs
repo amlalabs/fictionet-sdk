@@ -2076,3 +2076,29 @@ fn an_ecn_echo_never_raises_cwnd_or_ssthresh() {
     assert!(c.cwnd <= 100, "cwnd {}", c.cwnd);
     assert!(c.ssthresh <= 100, "ssthresh {}", c.ssthresh);
 }
+
+/// RFC 5681 section 3.2 step 6 (`TcpProtoSpec.CongestionStepOk`): the next
+/// ACK that moves SND.UNA ends fast recovery with cwnd at ssthresh, also one
+/// that acknowledges only the FIN; it grows nothing.
+#[test]
+fn an_ack_of_only_the_fin_ends_fast_recovery() {
+    let engine = engine::<160>(plain(), 1);
+    let choice = engine.choice;
+    let mut c = control::Congestion::new();
+    c.mss = 1000;
+    c.ssthresh = 2000;
+    c.cwnd = 6000;
+    c.duplicate_acks = 4;
+    c.fast_recovery = true;
+    let after = control::new_ack(c, &choice, false, 0, 100, 200);
+    assert!(!after.fast_recovery);
+    assert_eq!(after.duplicate_acks, 0);
+    assert_eq!(after.cwnd, 2000);
+    let mut open = c;
+    open.fast_recovery = false;
+    open.duplicate_acks = 0;
+    assert_eq!(
+        control::new_ack(open, &choice, false, 0, 100, 200).cwnd,
+        6000
+    );
+}

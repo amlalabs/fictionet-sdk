@@ -216,7 +216,10 @@ pub fn chosen_threshold(choice: &Choice, flight: u64, mss: u64) -> u64 {
 /// SND.UNA from `una`, acknowledging `bytes` octets of text, with SND.NXT at
 /// `next`. Slow start runs while cwnd is below ssthresh; at or above it,
 /// congestion avoidance, where "cwnd MUST NOT be increased by more than SMSS
-/// bytes per RTT" (`round_end`).
+/// bytes per RTT" (`round_end`). An ACK that acknowledges only the FIN
+/// (`bytes` zero) still ends fast recovery: it "acknowledges previously
+/// unacknowledged data" in rfc/tcp's sense (`acksNew`), so cwnd deflates to
+/// ssthresh (section 3.2 step 6); it grows nothing.
 pub fn new_ack(
     c: Congestion,
     choice: &Choice,
@@ -225,9 +228,6 @@ pub fn new_ack(
     una: u64,
     next: u64,
 ) -> Congestion {
-    if bytes == 0 {
-        return c;
-    }
     let mut reset = c;
     reset.duplicate_acks = 0;
     reset.timeout_recovery = false;
@@ -237,6 +237,9 @@ pub fn new_ack(
     if c.fast_recovery {
         reset.cwnd = c.ssthresh;
         reset.bytes_acked = 0;
+        return reset;
+    }
+    if bytes == 0 {
         return reset;
     }
     if c.cwnd < c.ssthresh {
