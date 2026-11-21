@@ -19,10 +19,10 @@ public import FictionetEngineTcp.Groups.control_Timed
 public import FictionetEngineTcp.Groups.control_Choice
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Threshold
-public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.types_Report
-public import FictionetEngineTcp.Groups.send_Scoreboard
+public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.send_Scoreboard
 public import FictionetEngineTcp.Groups.send_SendBuffer
 public import FictionetEngineTcp.Groups.rules_Fx
 public import FictionetEngineTcp.Groups.receive_Window
@@ -46,6 +46,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::HOLD_KEEP]

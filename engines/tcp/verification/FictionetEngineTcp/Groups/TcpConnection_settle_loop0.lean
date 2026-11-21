@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.TcpConnection_free
+public import FictionetEngineTcp.Groups.IP_WORK
 public import FictionetEngineTcp.Groups.send_SentRing_impl_len
-public import FictionetEngineTcp.Groups.TcpConnection_deliverable
+public import FictionetEngineTcp.Groups.receive_Window_impl_ready
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 public import FictionetEngineTcp.Groups.rules_TcpConnection_deliver
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
@@ -25,6 +25,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::settle]: loop 0:

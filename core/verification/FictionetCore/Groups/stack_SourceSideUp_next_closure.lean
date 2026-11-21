@@ -7,15 +7,15 @@ public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.stack_Up
 public import FictionetCore.Groups.Wake
 public import FictionetCore.Groups.Room
-public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Holds
+public import FictionetCore.Groups.Time_earliest
 public import FictionetCore.Groups.stack_Adapter
 public import FictionetCore.Groups.stack_Side
+public import FictionetCore.Groups.stack_offers
 public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreHoldsDown_holds
 public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreHoldsUp_holds
-public import FictionetCore.Groups.stack_moves
 public import FictionetCore.Groups.stack_SourceSideDown_next_closure
 public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreSourceUp_octets
 public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreSourceUp_discard
@@ -121,106 +121,56 @@ def stack.Side.Insts.Fictionet_coreSourceUp {M : Type _} {A : Type _}
     SourceMUpInst
 }
 
-/-- [fictionet_core::stack::{impl fictionet_core::SM<fictionet_core::stack::Down<I>> for fictionet_core::stack::Stack<L, U, A>}::step]:
+/-- [fictionet_core::stack::{impl fictionet_core::Wake for fictionet_core::stack::Stack<L, U, A>}::wake]:
     Source: 'core/src/stack.rs'
     Visibility: public -/
-def stack.Stack.Insts.Fictionet_coreSMDown.step
-  {I : Type _} {L : Type _} {U : Type _} {A : Type _} {S : Type _}
+def stack.Stack.Insts.Fictionet_coreWake.wake
+  {L : Type _} {U : Type _} {A : Type _} {Clause0_LowerGives : Type _}
+  {Clause0_UpperTakes : Type _} {Clause0_UpperGives : Type _}
+  {Clause0_LowerTakes : Type _} (AdapterInst : stack.Adapter A
+  Clause0_LowerGives Clause0_UpperTakes Clause0_UpperGives Clause0_LowerTakes)
+  (HoldsLUpInst : Holds L (stack.Up Clause0_LowerGives)) (SourceLUpInst :
+  Source L (stack.Up Clause0_LowerGives)) (RoomLDownInst : Room L (stack.Down
+  Clause0_LowerTakes)) (WakeInst : Wake L) (RoomUUpInst : Room U (stack.Up
+  Clause0_UpperTakes)) (HoldsUDownInst : Holds U (stack.Down
+  Clause0_UpperGives)) (SourceUDownInst : Source U (stack.Down
+  Clause0_UpperGives)) (WakeInst1 : Wake U) (self : stack.Stack L U A) :
+  Result (Option Time)
+  := do
+  let b ←
+    stack.offers (stack.Side.Insts.Fictionet_coreHoldsUp AdapterInst
+      HoldsLUpInst) (stack.Side.Insts.Fictionet_coreSourceUp AdapterInst
+      SourceLUpInst) RoomUUpInst self.lower self.upper.machine
+  if b
+  then ok (some 0#u64)
+  else
+    let b1 ←
+      stack.offers (stack.Side.Insts.Fictionet_coreHoldsDown AdapterInst
+        HoldsUDownInst) (stack.Side.Insts.Fictionet_coreSourceDown AdapterInst
+        SourceUDownInst) RoomLDownInst self.upper self.lower.machine
+    if b1
+    then ok (some 0#u64)
+    else
+      let o ← WakeInst.wake self.lower.machine
+      let o1 ← WakeInst1.wake self.upper.machine
+      Time.earliest o o1
+
+/-- Trait implementation: [fictionet_core::stack::{impl fictionet_core::Wake for fictionet_core::stack::Stack<L, U, A>}]
+    Source: 'core/src/stack.rs' -/
+@[reducible]
+def stack.Stack.Insts.Fictionet_coreWake {L : Type _} {U : Type _} {A : Type _}
   {Clause0_LowerGives : Type _} {Clause0_UpperTakes : Type _}
   {Clause0_UpperGives : Type _} {Clause0_LowerTakes : Type _} (AdapterInst :
   stack.Adapter A Clause0_LowerGives Clause0_UpperTakes Clause0_UpperGives
-  Clause0_LowerTakes) (SMUDownInst : SM U (stack.Down I)) (SourceUDownInst :
-  Source U (stack.Down Clause0_UpperGives)) (HoldsUDownInst : Holds U
-  (stack.Down Clause0_UpperGives)) (SMUUpInst : SM U (stack.Up
-  Clause0_UpperTakes)) (RoomUUpInst : Room U (stack.Up Clause0_UpperTakes))
-  (WakeInst : Wake U) (SMLDownInst : SM L (stack.Down Clause0_LowerTakes))
-  (RoomLDownInst : Room L (stack.Down Clause0_LowerTakes)) (SourceLUpInst :
-  Source L (stack.Up Clause0_LowerGives)) (HoldsLUpInst : Holds L (stack.Up
-  Clause0_LowerGives)) (WakeInst1 : Wake L) (SourceSDownInst : Source S
-  (stack.Down I)) (self : stack.Stack L U A) (now : Time) (inputs : S) :
-  Result ((Option Time) × (stack.Stack L U A) × S)
-  := do
-  let (o, inputs1, s, s1) ←
-    stack.settle SourceSDownInst SMUDownInst SMUUpInst RoomUUpInst WakeInst
-      (stack.Side.Insts.Fictionet_coreSourceDown AdapterInst SourceUDownInst)
-      (stack.Side.Insts.Fictionet_coreHoldsDown AdapterInst HoldsUDownInst)
-      SMLDownInst RoomLDownInst WakeInst1
-      (stack.Side.Insts.Fictionet_coreSourceUp AdapterInst SourceLUpInst)
-      (stack.Side.Insts.Fictionet_coreHoldsUp AdapterInst HoldsLUpInst) now
-      inputs self.upper self.lower
-  ok (o, { lower := s1, upper := s }, inputs1)
-
-/-- Trait implementation: [fictionet_core::stack::{impl fictionet_core::SM<fictionet_core::stack::Down<I>> for fictionet_core::stack::Stack<L, U, A>}]
-    Source: 'core/src/stack.rs' -/
-@[reducible]
-def stack.Stack.Insts.Fictionet_coreSMDown {I : Type _} {L : Type _} {U :
-  Type _} {A : Type _} {Clause0_LowerGives : Type _} {Clause0_UpperTakes :
-  Type _} {Clause0_UpperGives : Type _} {Clause0_LowerTakes : Type _}
-  (AdapterInst : stack.Adapter A Clause0_LowerGives Clause0_UpperTakes
-  Clause0_UpperGives Clause0_LowerTakes) (SMUDownInst : SM U (stack.Down I))
-  (SourceUDownInst : Source U (stack.Down Clause0_UpperGives)) (HoldsUDownInst
-  : Holds U (stack.Down Clause0_UpperGives)) (SMUUpInst : SM U (stack.Up
-  Clause0_UpperTakes)) (RoomUUpInst : Room U (stack.Up Clause0_UpperTakes))
-  (WakeInst : Wake U) (SMLDownInst : SM L (stack.Down Clause0_LowerTakes))
-  (RoomLDownInst : Room L (stack.Down Clause0_LowerTakes)) (SourceLUpInst :
-  Source L (stack.Up Clause0_LowerGives)) (HoldsLUpInst : Holds L (stack.Up
-  Clause0_LowerGives)) (WakeInst1 : Wake L) : SM (stack.Stack L U A)
-  (stack.Down I) := {
-  step := fun {I1 : Type} (SourcePDownInst : Source I1 (stack.Down I)) =>
-    stack.Stack.Insts.Fictionet_coreSMDown.step AdapterInst SMUDownInst
-    SourceUDownInst HoldsUDownInst SMUUpInst RoomUUpInst WakeInst SMLDownInst
-    RoomLDownInst SourceLUpInst HoldsLUpInst WakeInst1 SourcePDownInst
-}
-
-/-- [fictionet_core::stack::{impl fictionet_core::SM<fictionet_core::stack::Up<I>> for fictionet_core::stack::Stack<L, U, A>}::step]:
-    Source: 'core/src/stack.rs'
-    Visibility: public -/
-def stack.Stack.Insts.Fictionet_coreSMUp.step
-  {I : Type _} {L : Type _} {U : Type _} {A : Type _} {S : Type _}
-  {Clause0_LowerGives : Type _} {Clause0_UpperTakes : Type _}
-  {Clause0_UpperGives : Type _} {Clause0_LowerTakes : Type _} (AdapterInst :
-  stack.Adapter A Clause0_LowerGives Clause0_UpperTakes Clause0_UpperGives
-  Clause0_LowerTakes) (SMLUpInst : SM L (stack.Up I)) (SourceLUpInst : Source L
-  (stack.Up Clause0_LowerGives)) (HoldsLUpInst : Holds L (stack.Up
-  Clause0_LowerGives)) (SMLDownInst : SM L (stack.Down Clause0_LowerTakes))
-  (RoomLDownInst : Room L (stack.Down Clause0_LowerTakes)) (WakeInst : Wake L)
-  (SMUUpInst : SM U (stack.Up Clause0_UpperTakes)) (RoomUUpInst : Room U
-  (stack.Up Clause0_UpperTakes)) (SourceUDownInst : Source U (stack.Down
-  Clause0_UpperGives)) (HoldsUDownInst : Holds U (stack.Down
-  Clause0_UpperGives)) (WakeInst1 : Wake U) (SourceSUpInst : Source S (stack.Up
-  I)) (self : stack.Stack L U A) (now : Time) (inputs : S) :
-  Result ((Option Time) × (stack.Stack L U A) × S)
-  := do
-  let (o, inputs1, s, s1) ←
-    stack.settle SourceSUpInst SMLUpInst SMLDownInst RoomLDownInst WakeInst
-      (stack.Side.Insts.Fictionet_coreSourceUp AdapterInst SourceLUpInst)
-      (stack.Side.Insts.Fictionet_coreHoldsUp AdapterInst HoldsLUpInst)
-      SMUUpInst RoomUUpInst WakeInst1
-      (stack.Side.Insts.Fictionet_coreSourceDown AdapterInst SourceUDownInst)
-      (stack.Side.Insts.Fictionet_coreHoldsDown AdapterInst HoldsUDownInst) now
-      inputs self.lower self.upper
-  ok (o, { lower := s, upper := s1 }, inputs1)
-
-/-- Trait implementation: [fictionet_core::stack::{impl fictionet_core::SM<fictionet_core::stack::Up<I>> for fictionet_core::stack::Stack<L, U, A>}]
-    Source: 'core/src/stack.rs' -/
-@[reducible]
-def stack.Stack.Insts.Fictionet_coreSMUp {I : Type _} {L : Type _} {U : Type _}
-  {A : Type _} {Clause0_LowerGives : Type _} {Clause0_UpperTakes : Type _}
-  {Clause0_UpperGives : Type _} {Clause0_LowerTakes : Type _} (AdapterInst :
-  stack.Adapter A Clause0_LowerGives Clause0_UpperTakes Clause0_UpperGives
-  Clause0_LowerTakes) (SMLUpInst : SM L (stack.Up I)) (SourceLUpInst : Source L
-  (stack.Up Clause0_LowerGives)) (HoldsLUpInst : Holds L (stack.Up
-  Clause0_LowerGives)) (SMLDownInst : SM L (stack.Down Clause0_LowerTakes))
-  (RoomLDownInst : Room L (stack.Down Clause0_LowerTakes)) (WakeInst : Wake L)
-  (SMUUpInst : SM U (stack.Up Clause0_UpperTakes)) (RoomUUpInst : Room U
-  (stack.Up Clause0_UpperTakes)) (SourceUDownInst : Source U (stack.Down
-  Clause0_UpperGives)) (HoldsUDownInst : Holds U (stack.Down
-  Clause0_UpperGives)) (WakeInst1 : Wake U) : SM (stack.Stack L U A) (stack.Up
-  I) := {
-  step := fun {I1 : Type} (SourcePUpInst : Source I1 (stack.Up I)) =>
-    stack.Stack.Insts.Fictionet_coreSMUp.step AdapterInst SMLUpInst
-    SourceLUpInst HoldsLUpInst SMLDownInst RoomLDownInst WakeInst SMUUpInst
-    RoomUUpInst SourceUDownInst HoldsUDownInst WakeInst1 SourcePUpInst
+  Clause0_LowerTakes) (HoldsLUpInst : Holds L (stack.Up Clause0_LowerGives))
+  (SourceLUpInst : Source L (stack.Up Clause0_LowerGives)) (RoomLDownInst :
+  Room L (stack.Down Clause0_LowerTakes)) (WakeInst : Wake L) (RoomUUpInst :
+  Room U (stack.Up Clause0_UpperTakes)) (HoldsUDownInst : Holds U (stack.Down
+  Clause0_UpperGives)) (SourceUDownInst : Source U (stack.Down
+  Clause0_UpperGives)) (WakeInst1 : Wake U) : Wake (stack.Stack L U A) := {
+  wake := stack.Stack.Insts.Fictionet_coreWake.wake AdapterInst HoldsLUpInst
+    SourceLUpInst RoomLDownInst WakeInst RoomUUpInst HoldsUDownInst
+    SourceUDownInst WakeInst1
 }
 
 end fictionet_core

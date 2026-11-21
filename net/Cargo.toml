@@ -1,0 +1,33 @@
+# A network interface in the shape of smoltcp 0.14's: `Interface`,
+# `SocketSet`, TCP and UDP sockets on buffers the caller hands in, `poll`,
+# and the `Device` trait. Underneath are only Fictionet's layers: the IP
+# engine, one TCP connection engine per TCP socket and one UDP engine per
+# UDP socket, stepped by `poll`.
+[package]
+name = "fictionet-net"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Fictionet's stack behind smoltcp's interface: Interface, SocketSet, TCP and UDP sockets, Device, poll."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fictionet-codec = { path = "../codec" }
+fictionet-core = { path = "../core" }
+fictionet-engine-ip = { path = "../engines/ip" }
+fictionet-engine-tcp = { path = "../engines/tcp" }
+fictionet-engine-udp = { path = "../engines/udp" }
+fictionet-proto-tcp = { path = "../protocols/tcp" }
+
+[dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../bench-support" }
+smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "medium-ethernet", "proto-ipv4", "socket-tcp", "socket-udp"] }
+
+[[bench]]
+name = "against"
+harness = false

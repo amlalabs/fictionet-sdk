@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.stack_Down
 public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.stack_Side
+public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreRoomDown_room_for
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,6 +42,7 @@ def stack.Stack.Insts.Fictionet_coreRoomDown {I : Type _} (L : Type _) {U :
   Type _} (A : Type _) (RoomUDownInst : Room U (stack.Down I)) : Room
   (stack.Stack L U A) (stack.Down I) := {
   room := stack.Stack.Insts.Fictionet_coreRoomDown.room RoomUDownInst
+  room_for := stack.Stack.Insts.Fictionet_coreRoomDown.room_for RoomUDownInst
 }
 
 end fictionet_core

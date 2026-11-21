@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.host_Socket
+public import FictionetEngineTcp.Groups.host_rows_Socket
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,6 +21,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::host::Incoming]
     Source: 'engines/tcp/src/host/mod.rs'
@@ -36,7 +39,7 @@ structure host.Incoming (B : Type _) where
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def host.Incoming.pair
-  {B : Type _} (self : host.Incoming B) : Result host.SocketPair := do
+  {B : Type _} (self : host.Incoming B) : Result host.rows.SocketPair := do
   ok
     {
       «local» :=
@@ -50,7 +53,7 @@ def host.Incoming.pair
 @[discriminant isize]
 inductive host.IpInput (B : Type _) where
 | Segment : host.Incoming B → host.IpInput B
-| Icmp : host.SocketPair → types.IcmpError → host.IpInput B
+| Icmp : host.rows.SocketPair → types.IcmpError → host.IpInput B
 | PathMtu :
   fictionet_core.net.header.Address →
   fictionet_core.net.header.Address →

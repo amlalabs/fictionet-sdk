@@ -556,6 +556,35 @@ impl<
         })
     }
 
+    /// RFC 9293 section 3.10.7.2 (`TcpSpec.Host.receive`): a record in
+    /// LISTEN takes the path of the SYN that reached it before it processes
+    /// that SYN: the family, `MMS_R`, the local MSS and the path MTU of
+    /// `config`, which is its own configuration with the path's facts, and
+    /// `services`, whose keyed ISS is the pair's. Everything else it was
+    /// given stays. `false`, and nothing changes, when the record is not in
+    /// LISTEN or `config` is not valid on the path.
+    pub fn take_path(&mut self, config: &Config, services: S) -> bool {
+        if !matches!(self.tcb.state, State::Listen) {
+            return false;
+        }
+        let storage = Storage {
+            option_octets: services.option_octets(&None) as u64,
+            sent: SENT,
+            ipq: IPQ,
+            userq: USERQ,
+            defer: DEFER,
+        };
+        if !valid(config, &storage) {
+            return false;
+        }
+        self.tcb.ipv6 = config.ipv6;
+        self.tcb.mms_r = config.mms_r;
+        self.tcb.local_mss = config.local_mss;
+        self.tcb.path_mtu = config.path_mtu;
+        self.services = services;
+        true
+    }
+
     /// RFC 9293 section 3.3.2: the connection's state.
     pub fn state(&self) -> State {
         self.tcb.state

@@ -19,16 +19,19 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::host::path_mtu]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.path_mtu
-  (B : Type _) (destination : fictionet_core.net.header.Address)
-  (mtu : Std.U32) :
+  (B : Type _) («local» : fictionet_core.net.header.Address) (mtu : Std.U32)
+  :
   Result (types.FromIp B)
   := do
   let header ←
-    match destination with
+    match «local» with
     | fictionet_core.net.header.Address.V4 _ => ok 20#u32
     | fictionet_core.net.header.Address.V6 _ => ok 40#u32
   if mtu > header

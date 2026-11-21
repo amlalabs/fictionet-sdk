@@ -2,11 +2,13 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetEngineTcp.Groups.host_Memory
-public import FictionetEngineTcp.Groups.host_World
+public import FictionetCore.Groups.pool_Pool
+public import FictionetEngineTcp.Groups.host_index_Bucket
+public import FictionetEngineTcp.Groups.host_rows_Links
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.host_Front
 public import FictionetEngineTcp.Groups.host_request_text
-public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.host_rows_Line
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,23 +25,24 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, R, V, W, N, M, H, SENT, IPQ, USERQ, DEFER>}::front_report]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::front_report]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.front_report
-  {P : Type _} {B : Type _} {R : Type _} {V : Type _} {W : Type _} {N :
-  Std.Usize} {M : Std.Usize} {H : Std.Usize} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
+  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
+  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
+  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefRSliceU8Inst :
-  core.convert.AsRef R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst :
-  core.convert.AsMut R (Slice Std.U8)) (coreconvertAsRefVSliceU64Inst :
-  core.convert.AsRef V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst :
-  core.convert.AsMut V (Slice Std.U64)) (WorldInst : host.World W B)
-  (MemoryInst : host.Memory W R V)
-  (self : host.Tcp P B R V W N M H SENT IPQ USERQ DEFER) :
+  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
+  core.convert.AsRef X (Slice (host.index.Bucket H)))
+  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
+  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings) :
   Result (Option (host.Front B))
   := do
   match self.report with
