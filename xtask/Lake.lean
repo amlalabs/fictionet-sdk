@@ -229,6 +229,16 @@ private def acceptanceFile (pkg : Package) : IO (Option FilePath) := do
   unless ← file.pathExists do return none
   return some (← IO.FS.realPath file)
 
+/-- The folder of the RFC acceptance test, `core/verification/rfc-acceptance`,
+found from a package's folder upward. -/
+private partial def acceptanceTest (dir : FilePath) : IO (Option FilePath) := do
+  let dir ← IO.FS.realPath dir
+  let test := dir / "core" / "verification" / "rfc-acceptance"
+  if ← (test / "lakefile.lean").pathExists then return some test
+  match dir.parent with
+  | some up => if up == dir then return none else acceptanceTest up
+  | none => return none
+
 /-- The modules an acceptance file imports, as Lake target specs (`+Module`),
 built with the package so that `lean` finds them. -/
 private def acceptanceImports (view : Workspace) : IO (List String) := do
@@ -295,10 +305,28 @@ private def checkPackage (driver : FilePath) (library : String)
   out.putStr checked.stderr
   let mut passed := checked.exitCode == 0
   if let some file := acceptance then
+    -- The test (`core/verification/rfc-acceptance`) is no Lake dependency of
+    -- the package: it is built on its own and added to the search path.
+    let mut env := view.augmentedEnvVars
+    if let some test ← acceptanceTest pkg.dir then
+      let built ← IO.Process.output {
+        cmd := view.lakeEnv.lake.lake.toString
+        args := #["build", "--wfail"]
+        cwd := test
+      }
+      out.putStr built.stdout
+      out.putStr built.stderr
+      if built.exitCode != 0 then
+        out.putStrLn s!"error: {test}: the RFC acceptance test does not build"
+        return false
+      let lib := (test / ".lake" / "build" / "lib" / "lean").toString
+      env := env.map fun (name, value) =>
+        if name == "LEAN_PATH" then (name, some ((value.map (· ++ ":")).getD "" ++ lib))
+        else (name, value)
     let accepted ← IO.Process.output {
       cmd := view.lakeEnv.lean.lean.toString
       args := #["-DwarningAsError=true", file.toString]
-      env := view.augmentedEnvVars
+      env
     }
     out.putStr accepted.stdout
     out.putStr accepted.stderr

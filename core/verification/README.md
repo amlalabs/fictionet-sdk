@@ -152,8 +152,12 @@ fails the package.
 
 ### Writing one
 
-1. Require the test in the package's `lakefile.lean`:
-   `require rfcAcceptance from "../../../core/verification/rfc-acceptance"`.
+1. Leave the package's `lakefile.lean` as it is. The test is no Lake
+   dependency: the scripts build `core/verification/rfc-acceptance` on its
+   own and add its output to the search path, so no manifest changes.
+   To run the file by hand, from the package's folder after
+   `lake build --wfail`:
+   `bash <sdk>/core/verification/rfc-acceptance/acceptance.sh`.
 2. Write `Acceptance.lean`: `import RfcAcceptance`, the modules holding the
    top theorems, then one `#rfc_acceptance` per top theorem and one
    `#rfc_coverage`:
