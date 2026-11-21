@@ -2950,12 +2950,11 @@ impl<
             return;
         }
         let length = data.len() as u64;
+        // A SEND of no octets is carried out with nothing to queue, URGENT
+        // or not: RFC 9293 section 3.10.2 has no error for it
+        // (`TcpProtoSpec.RefusedOk`).
         if length == 0 {
-            if urgent {
-                self.fail(Error::Invalid);
-            } else {
-                self.tell(Notice::Ok);
-            }
+            self.tell(Notice::Ok);
             return;
         }
         // RFC 9293 section 3.9.1.2: refused unless `unsent + flight + length`

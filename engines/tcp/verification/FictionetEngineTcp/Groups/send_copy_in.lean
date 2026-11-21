@@ -132,19 +132,11 @@ def rules.TcpConnection.write
       let length ← lift (UScalar.cast .U64 i)
       if length = 0#u64
       then
-        if urgent
-        then
-          rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-            types.Error.Invalid
-        else
-          rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-            types.Notice.Ok
+        rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+          types.Notice.Ok
       else
         let flight ← control.sub0 self.tcb.snd_next self.tcb.snd_una
         let i1 ← self.unsent + flight
