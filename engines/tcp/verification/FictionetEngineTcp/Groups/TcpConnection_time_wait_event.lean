@@ -8,8 +8,8 @@ public import FictionetCore.Groups.stack_Down
 public import FictionetEngineTcp.Groups.types_UserCall
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.IP_WORK
-public import FictionetEngineTcp.Groups.IP_RESERVE
+public import FictionetEngineTcp.Groups.USER_WORK
+public import FictionetEngineTcp.Groups.USER_RESERVE
 public import FictionetEngineTcp.Groups.TcpConnection_spent
 public import FictionetEngineTcp.Groups.rules_TcpConnection_before
 public import FictionetEngineTcp.Groups.TcpConnection_settle_loop0

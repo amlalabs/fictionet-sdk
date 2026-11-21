@@ -133,12 +133,12 @@ def rules.TcpConnection.hold_acks_loop0
   (a2 : Array (Option (types.Segment B)) DEFER) (i47 : Std.Usize)
   (i48 : Std.Usize) (o17 : Option (types.Segment B))
   (o18 : Option control.Saved) (o19 : Option Std.U64) (t1 : S)
-  (c1 : control.Choice) (i49 : Std.Usize) (b24 : Bool) (b25 : Bool)
-  (bare : Bool) (kept : Std.Usize) (i50 : Std.Usize) :
+  (c1 : control.Choice) (i49 : Std.Usize) (i50 : Std.Usize) (b24 : Bool)
+  (b25 : Bool) (bare : Bool) (kept : Std.Usize) (i51 : Std.Usize) :
   Result ((Array (Option (rules.Fx B R)) 25#usize) × (Array (Option
     (types.Segment B)) DEFER) × Std.Usize × Bool × Std.Usize)
   := do
-  if i50 < i46
+  if i51 < i46
   then
     let «class» ←
       rules.TcpConnection.held_class coreconvertAsRefBSliceU8Inst
@@ -261,14 +261,15 @@ def rules.TcpConnection.hold_acks_loop0
           pinned := o19,
           services := t1,
           choice := c1,
-          batch_reserve := i49,
+          ip_work_limit := i49,
+          ip_room_limit := i50,
           owed := b24,
           spent_cached := b25
-        } i50
-    let (o20, index_mut_back) ← Array.index_mut_usize a1 i50
+        } i51
+    let (o20, index_mut_back) ← Array.index_mut_usize a1 i51
     let (item, o21) := core.option.Option.take o20
     massert ((¬ («class» = rules.HOLD_KEEP)) || (kept < 25#usize))
-    let (a3, a4, i51, bare1, kept1) ←
+    let (a3, a4, i52, bare1, kept1) ←
       if «class» = rules.HOLD_KEEP
       then
         do
@@ -280,19 +281,19 @@ def rules.TcpConnection.hold_acks_loop0
         ok (a7, a2, i47, bare, kept2)
       else
         do
-        let (a5, i52, b26, o22) ←
+        let (a5, i53, b26, o22) ←
           if «class» = rules.HOLD_BARE
           then ok (a2, i47, true, o21)
           else
             do
-            let (a6, i53, o23) ←
+            let (a6, i54, o23) ←
               if i47 < DEFER
               then
                 match item with
                 | none => ok (a2, i47, o21)
                 | some f =>
                   do
-                  let (a7, i54) ←
+                  let (a7, i55) ←
                     match f with
                     | rules.Fx.Segment s2 =>
                       do
@@ -301,16 +302,16 @@ def rules.TcpConnection.hold_acks_loop0
                         Array.index_mut_usize a2 i47
                       let a8 := index_mut_back1 o24
                       let a9 ← Array.update a8 i47 (some s2)
-                      let i55 ← i47 + 1#usize
-                      ok (a9, i55)
+                      let i56 ← i47 + 1#usize
+                      ok (a9, i56)
                     | rules.Fx.ToUser _ => ok (a2, i47)
                     | rules.Fx.NegativeAdvice => ok (a2, i47)
-                  ok (a7, i54, o21)
+                  ok (a7, i55, o21)
               else ok (a2, i47, o21)
-            ok (a6, i53, bare, o23)
+            ok (a6, i54, bare, o23)
         let a6 := index_mut_back o22
-        ok (a6, a5, i52, b26, kept)
-    let i52 ← i50 + 1#usize
+        ok (a6, a5, i53, b26, kept)
+    let i53 ← i51 + 1#usize
     rules.TcpConnection.hold_acks_loop0 coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
@@ -319,8 +320,8 @@ def rules.TcpConnection.hold_acks_loop0
       o3 o4 i14 i15 o5 tt i16 i17 i18 o6 i19 i20 t tc o7 o8 o9 i21 i22 b10 b11
       i23 o10 o11 a i24 i25 i26 o12 o13 b12 b13 b14 b15 b16 o14 b17 b18 b19 b20
       b21 b22 b23 i27 i28 i29 i30 i31 o15 o16 i32 i33 i34 i35 i36 i37 p p1 i38
-      i39 i40 i41 i42 i43 i44 i45 sr sb w s1 q q1 a3 i46 a4 i51 i48 o17 o18 o19
-      t1 c1 i49 b24 b25 bare1 kept1 i52
+      i39 i40 i41 i42 i43 i44 i45 sr sb w s1 q q1 a3 i46 a4 i52 i48 o17 o18 o19
+      t1 c1 i49 i50 b24 b25 bare1 kept1 i53
   else ok (a1, a2, i47, bare, kept)
 partial_fixpoint
 
@@ -410,7 +411,8 @@ def rules.TcpConnection.hold_acks
         self.peer self.ip self.user self.fx self.fx_len self.deferred
         self.deferred_len self.releasing self.retained_syn
         self.previous_time_wait self.pinned self.services self.choice
-        self.batch_reserve self.owed self.spent_cached false 0#usize 0#usize
+        self.ip_work_limit self.ip_room_limit self.owed self.spent_cached false
+        0#usize 0#usize
     if bare
     then
       let t ←

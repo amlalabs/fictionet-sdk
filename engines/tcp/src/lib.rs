@@ -237,7 +237,13 @@ pub struct TcpConnection<
     pinned: Option<u64>,
     services: S,
     choice: Choice,
-    batch_reserve: usize,
+    /// The most places toward IP that requests and deferred segments may
+    /// take for the engine's own work to run: `IPQ` less the batch reserve
+    /// and `IP_WORK` (`TcpSpec.Engine.Free`).
+    ip_work_limit: usize,
+    /// The same for an input to be admitted: `IPQ` less the batch reserve
+    /// and `IP_ROOM`.
+    ip_room_limit: usize,
     /// The last settle stopped for room with work left: a send or a
     /// delivery is waiting for the outputs to be pulled.
     owed: bool,
@@ -550,7 +556,10 @@ impl<
                 growth: None,
                 close_ok: false,
             },
-            batch_reserve: c.batch_reserve,
+            // `valid_storage` keeps the batch reserve and `IP_ROOM` (which
+            // is more than `IP_WORK`) within `IPQ`.
+            ip_work_limit: IPQ - c.batch_reserve - IP_WORK,
+            ip_room_limit: IPQ - c.batch_reserve - IP_ROOM,
             owed: false,
             spent_cached,
         })
@@ -771,17 +780,14 @@ impl<
     // for a place in it (`TcpSpec.mayDispatch`, `finReady`), so an
     // acknowledgment that frees places is always taken.
 
-    /// Whether `ip` places toward IP and `user` toward the application are
-    /// free, beyond what a pending batch holds and is promised.
-    /// The sums are taken in `u128`, where four `usize` values cannot
-    /// overflow, so the answer holds for every queue size.
-    fn free(&self, ip: usize, user: usize) -> bool {
-        let ip_used = self.ip.len() as u128
-            + self.deferred_len as u128
-            + self.batch_reserve as u128
-            + ip as u128;
-        let user_used = self.user.len() as u128 + user as u128;
-        (ip_used <= IPQ as u128) & (user_used <= USERQ as u128)
+    /// Whether the requests for IP and the deferred segments stay within
+    /// `limit` (`ip_work_limit` or `ip_room_limit`, which leave out the
+    /// places a pending batch is promised and the places reserved), and
+    /// `user` places are free toward the application. Each count is at
+    /// most its queue's size, so no sum overflows.
+    #[inline(always)]
+    fn free(&self, limit: usize, user: usize) -> bool {
+        (self.ip.len() + self.deferred_len <= limit) & (self.user.len() + user <= USERQ)
     }
 
     /// Whether the connection is spent (`TcpSpec.Engine.Spent`): a word of
@@ -807,13 +813,13 @@ impl<
     /// room for its one result, and the connection not spent
     /// (`TcpSpec.Engine.WorkRoom`).
     fn work_room(&self) -> bool {
-        !self.spent_cached & self.free(IP_WORK, USER_WORK)
+        !self.spent_cached & self.free(self.ip_work_limit, USER_WORK)
     }
 
     /// Whether an input is admitted: room for a step's polls, then for the
     /// input's own result (`TcpSpec.Engine.Room`).
     fn output_room(&self) -> bool {
-        self.free(IP_ROOM, USER_ROOM)
+        self.free(self.ip_room_limit, USER_ROOM)
     }
 
     fn room_below(&self) -> bool {
