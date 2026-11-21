@@ -40,13 +40,16 @@ def byte_stream.pipe.Pipe.Insts.Fictionet_coreRoomDownFirstControl.room
 /-- Trait implementation: [fictionet_core::byte_stream::pipe::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_core::byte_stream::pipe::First<fictionet_core::byte_stream::service::Control>>> for fictionet_core::byte_stream::pipe::Pipe<B, N>}]
     Source: 'core/src/byte_stream/pipe.rs' -/
 @[reducible]
-def byte_stream.pipe.Pipe.Insts.Fictionet_coreRoomDownFirstControl {B : Type _}
-  (N : Std.Usize) (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (corecloneCloneInst : core.clone.Clone B) : Room
+impl_def byte_stream.pipe.Pipe.Insts.Fictionet_coreRoomDownFirstControl {B :
+  Type _} (N : Std.Usize) (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B
+  (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone B) : Room
   (byte_stream.pipe.Pipe B N) (stack.Down (byte_stream.pipe.First
   byte_stream.service.Control)) := {
   room := byte_stream.pipe.Pipe.Insts.Fictionet_coreRoomDownFirstControl.room
     coreconvertAsRefBSliceU8Inst corecloneCloneInst
+  room_for := Room.room_for.default
+    (byte_stream.pipe.Pipe.Insts.Fictionet_coreRoomDownFirstControl N
+    coreconvertAsRefBSliceU8Inst corecloneCloneInst)
 }
 
 end fictionet_core

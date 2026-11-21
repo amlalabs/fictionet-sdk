@@ -255,8 +255,8 @@ def machine (c : Config) (addresses : List Address) (ip : IpServices) :
   Spec.ofTransitions takeInput (fun _ i => .ipStep (some i)) (fun _ x => .userStep (some x)) tick
     (fun m => m.state = c.start addresses ip ∧ m.trace = ⟨[], [], [], []⟩)
     (Reached addresses ip)
-    (fun m => ipRoom m.state = true)
-    (fun m => userRoom m.state = true)
+    (fun m _ => ipRoom m.state = true)
+    (fun m _ => userRoom m.state = true)
     (fun _ => none)
     (fun _ => False)
     upOut downOut Shell.trace
@@ -356,7 +356,8 @@ theorem Reached.step {addresses : List Address} {ip : IpServices} {m m' : Shell}
 
 /-! ## Laws -/
 
-theorem takes_trace_below {room : Shell → Prop} {now : U64} {m m' : Shell} {xs : List IpInput}
+theorem takes_trace_below {room : Shell → IpInput → Prop} {now : U64} {m m' : Shell}
+    {xs : List IpInput}
     {did : Bool}
     (h : Spec.Takes takeInput (fun _ i => Action.ipStep (some i)) room tick now m xs did m') :
     m'.trace = { m.trace with below := m.trace.below ++ xs } := by
@@ -366,7 +367,8 @@ theorem takes_trace_below {room : Shell → Prop} {now : U64} {m m' : Shell} {xs
     rw [ih, t.2]
     simp [Action.record]
 
-theorem takes_trace_above {room : Shell → Prop} {now : U64} {m m' : Shell} {ws : List Command}
+theorem takes_trace_above {room : Shell → Command → Prop} {now : U64} {m m' : Shell}
+    {ws : List Command}
     {did : Bool}
     (h : Spec.Takes takeInput (fun _ x => Action.userStep (some x)) room tick now m ws did m') :
     m'.trace = { m.trace with above := m.trace.above ++ ws } := by
@@ -419,7 +421,8 @@ theorem send_mem_toList {o : Option IpOutput} {x : Outgoing} (h : IpOutput.send 
   · simp only [Option.toList_some, List.mem_singleton] at h
     rw [h]
 
-theorem Reached.takesBelow {addresses : List Address} {ip : IpServices} {room : Shell → Prop}
+theorem Reached.takesBelow {addresses : List Address} {ip : IpServices}
+    {room : Shell → IpInput → Prop}
     {now : U64} {m m' : Shell} {xs : List IpInput} {did : Bool}
     (h : Spec.Takes takeInput (fun _ i => Action.ipStep (some i)) room tick now m xs did m')
     (r : Reached addresses ip m) : Reached addresses ip m' := by
@@ -434,7 +437,8 @@ theorem Reached.takesBelow {addresses : List Address} {ip : IpServices} {room : 
     · unfold taken
       cases e : datagramIn (.ipStep (some x)) (.stepped true) <;> simp [e]
 
-theorem Reached.takesAbove {addresses : List Address} {ip : IpServices} {room : Shell → Prop}
+theorem Reached.takesAbove {addresses : List Address} {ip : IpServices}
+    {room : Shell → Command → Prop}
     {now : U64} {m m' : Shell} {ws : List Command} {did : Bool}
     (h : Spec.Takes takeInput (fun _ x => Action.userStep (some x)) room tick now m ws did m')
     (r : Reached addresses ip m) : Reached addresses ip m' := by
@@ -487,14 +491,14 @@ theorem machine_laws (c : Config) (addresses : List Address) (ip : IpServices)
 /-! ## Progress -/
 
 /-- A step that says it did nothing changed nothing. -/
-theorem takes_quiet {X : Type} {input : U64 → X → Action} {room : Shell → Prop} {now : U64}
+theorem takes_quiet {X : Type} {input : U64 → X → Action} {room : Shell → X → Prop} {now : U64}
     {m m' : Shell} {xs : List X} (h : Spec.Takes takeInput input room tick now m xs false m') :
     xs = [] ∧ m' = m := by
   obtain ⟨e, t⟩ := Spec.Takes.quiet h
   exact ⟨e, t.2⟩
 
 /-- A step that took nothing said it did nothing. -/
-theorem takes_idle {X : Type} {input : U64 → X → Action} {room : Shell → Prop} {now : U64}
+theorem takes_idle {X : Type} {input : U64 → X → Action} {room : Shell → X → Prop} {now : U64}
     {m m' : Shell} (h : Spec.Takes takeInput input room tick now m [] true m') : False := by
   have t := Spec.Takes.idle h
   cases t.1
@@ -514,6 +518,8 @@ theorem machine_progress (c : Config) (addresses : List Address) (ip : IpService
   blocked := by
     intro m inv full
     simp only [machine, Spec.ofTransitions] at full inv ⊢
+    replace full : ¬ ipRoom m.state = true ∨ ¬ userRoom m.state = true :=
+      full.imp (fun ⟨_, h⟩ => h) (fun ⟨_, h⟩ => h)
     simp only [ipRoom, userRoom, Bool.and_eq_true, Option.isNone_iff_eq_none, not_and_or]
       at full
     rcases full with (v | r) | p | a
