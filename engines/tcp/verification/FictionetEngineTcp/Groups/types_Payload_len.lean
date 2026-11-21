@@ -28,10 +28,11 @@ def types.Payload.len
   Std.U8)) (self : types.Payload B) :
   Result Std.Usize
   := do
-  match self.range with
-  | none => ok 0#usize
-  | some range =>
+  match self with
+  | types.Payload.Empty => ok 0#usize
+  | types.Payload.Range range =>
     fictionet_core.piece.Piece.len coreconvertAsRefBSliceU8Inst range
+  | types.Payload.Sent _ len => ok (UScalar.cast .Usize len)
 
 /-- [fictionet_engine_tcp::types::{fictionet_engine_tcp::types::Payload<B>}::is_empty]:
     Source: 'engines/tcp/src/types.rs'

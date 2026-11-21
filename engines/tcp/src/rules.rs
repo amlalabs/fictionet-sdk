@@ -406,10 +406,71 @@ impl<
             bits |= flags::PSH;
         }
         let seq = wire(s.start);
-        let payload = self
-            .send_buffer
-            .span(s.text_start(), s.len, &mut self.services);
+        // The text stays in the send buffer; the segment names it.
+        let payload = if s.len == 0 {
+            Payload::empty()
+        } else {
+            let start = s.text_start();
+            self.pinned = match self.pinned {
+                Some(low) => Some(min64(low, start)),
+                None => Some(start),
+            };
+            Payload::Sent { start, len: s.len }
+        };
         message(seq, ack, bits, urgent, window, options, payload)
+    }
+
+    // ---- Sent segments' text in the send buffer.
+
+    /// Every sent segment's payload that names the send buffer, in the IP
+    /// queue, the deferred segments and the effects under way, gets its
+    /// own copy of its octets, and nothing is pinned. Run before octets a
+    /// payload may name leave the buffer or its positions move.
+    pub(crate) fn own_sent(&mut self) {
+        let mut i = 0;
+        while i < self.ip.len() {
+            if let Some(IpOutput::Send(out)) = self.ip.get_mut(i) {
+                crate::send::own(
+                    &self.send_buffer,
+                    &mut self.services,
+                    &mut out.segment.payload,
+                );
+            }
+            i += 1;
+        }
+        let mut k = 0;
+        while k < self.deferred_len {
+            if let Some(p) = &mut self.deferred[k] {
+                crate::send::own(&self.send_buffer, &mut self.services, &mut p.payload);
+            }
+            k += 1;
+        }
+        let mut j = 0;
+        while j < self.fx_len {
+            if let Some(Fx::Segment(p)) = &mut self.fx[j] {
+                crate::send::own(&self.send_buffer, &mut self.services, &mut p.payload);
+            }
+            j += 1;
+        }
+        self.pinned = None;
+    }
+
+    /// `own_sent` when a payload may name a position below `position`,
+    /// before the octets below it leave the buffer.
+    fn own_below(&mut self, position: u64) {
+        if let Some(low) = self.pinned {
+            if low < position {
+                self.own_sent();
+            }
+        }
+    }
+
+    /// `own_sent` when anything is pinned, before the buffer's positions
+    /// move or it goes back.
+    fn own_pinned(&mut self) {
+        if self.pinned.is_some() {
+            self.own_sent();
+        }
     }
 
     // ---- Whole-connection changes.
@@ -452,6 +513,7 @@ impl<
         t.ecn_active = false;
         t.ecn_blocked_until = None;
         self.unsent = 0;
+        self.own_pinned();
         self.send_buffer.reset(0);
         self.sent.clear();
         self.peer.clear();
@@ -532,6 +594,7 @@ impl<
             self.window.reset(RECEIVE_BASE);
         }
         self.peer.clear();
+        self.own_pinned();
         self.send_buffer.rebase(iss + 1);
         let s = Sent {
             start: iss,
@@ -1110,6 +1173,7 @@ impl<
         self.tcb.snd_una = ack;
         self.peer.remove(una, ack);
         self.sent.acknowledge(ack);
+        self.own_below(ack);
         self.send_buffer.release(ack);
         self.tcb.snd_up = match self.tcb.snd_up {
             Some(up) => {
@@ -1600,6 +1664,7 @@ impl<
                 self.unsent = 0;
                 self.sent.clear();
                 self.peer.clear();
+                self.own_pinned();
                 self.send_buffer.reset(old.tcb.snd_next);
                 self.window.resume(old.start, old.ready);
                 self.retained_syn = None;
@@ -2447,6 +2512,7 @@ impl<
     /// its open brought go back to whoever handed them over.
     fn release_closed(&mut self) {
         if (self.tcb.state == State::Closed) & self.has_buffers() {
+            self.own_pinned();
             let incoming = self.window.detach();
             let outgoing = self.send_buffer.detach();
             self.peer.resize(0);

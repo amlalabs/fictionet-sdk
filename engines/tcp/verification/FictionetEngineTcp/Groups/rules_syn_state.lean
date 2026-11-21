@@ -18,6 +18,7 @@ public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
+public import FictionetEngineTcp.Groups.rules_TcpConnection_own_sent_loop0
 public import FictionetEngineTcp.Groups.send_SentRing_clear
 public import FictionetEngineTcp.Groups.send_texts
 public import FictionetEngineTcp.Groups.rules_message
@@ -140,11 +141,17 @@ def rules.TcpConnection.start_syn
   let s ←
     send.Scoreboard.clear coreconvertAsRefVSliceU64Inst
       coreconvertAsMutVSliceU64Inst self.peer
+  let self1 ←
+    rules.TcpConnection.own_pinned coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+      { self with tcb := t1, window := w, peer := s }
   let i ← iss + 1#u64
   let sb ←
     send.SendBuffer.rebase coreconvertAsRefRSliceU8Inst
-      coreconvertAsMutRSliceU8Inst self.send_buffer i
-  let sr ← send.SentRing.clear self.sent
+      coreconvertAsMutRSliceU8Inst self1.send_buffer i
+  let sr ← send.SentRing.clear self1.sent
   let (_, sr1) ←
     send.SentRing.push_back sr
       {
@@ -155,21 +162,17 @@ def rules.TcpConnection.start_syn
           first_sent_at := self.tcb.now,
           sent_at := self.tcb.now
       }
-  let self1 ←
+  let self2 ←
     rules.TcpConnection.push_fx coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-      {
-        self
-          with
-          tcb := t1, sent := sr1, send_buffer := sb, window := w, peer := s
-      } rules.Fx.PathDiscovery
-  let (segment, self2) ←
+      { self1 with sent := sr1, send_buffer := sb } rules.Fx.PathDiscovery
+  let (segment, self3) ←
     rules.TcpConnection.render coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
       {
         send.Sent.EMPTY
           with
@@ -181,7 +184,7 @@ def rules.TcpConnection.start_syn
   rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
     coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2 segment
+    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3 segment
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::receive_segment]:
     Source: 'engines/tcp/src/rules.rs' -/

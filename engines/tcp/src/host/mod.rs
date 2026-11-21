@@ -380,13 +380,24 @@ pub enum Front<'a, B> {
         diffserv: u8,
         /// As `IpOutput::Send`'s `receiver_limit`.
         receiver_limit: u32,
+        /// The segment's text, read where it lies: in the connection's
+        /// send buffer, in two pieces when it wraps (`ip_octets`).
+        text: (&'a [u8], &'a [u8]),
     },
     /// As `IpOutput::Advise`.
     Advise(Advice),
 }
 
+/// The text of a request the host made itself: its own range.
+fn request_text<B: AsRef<[u8]>>(request: &Request<B>) -> (&[u8], &[u8]) {
+    match request {
+        Request::Send(out) => (out.segment.payload.bytes(), &[]),
+        _ => (&[], &[]),
+    }
+}
+
 /// `output` read in place.
-const fn front_of<B>(output: &IpOutput<B>) -> Front<'_, B> {
+fn front_of<B: AsRef<[u8]>>(output: &IpOutput<B>) -> Front<'_, B> {
     match output {
         IpOutput::Send {
             pair,
@@ -398,6 +409,7 @@ const fn front_of<B>(output: &IpOutput<B>) -> Front<'_, B> {
             request,
             diffserv: *diffserv,
             receiver_limit: *receiver_limit,
+            text: request_text(request),
         },
         IpOutput::Advise(advice) => Front::Advise(*advice),
     }
@@ -1194,6 +1206,7 @@ impl<
                                 request,
                                 diffserv,
                                 receiver_limit,
+                                text: row.engine.ip_octets(),
                             });
                         }
                     }

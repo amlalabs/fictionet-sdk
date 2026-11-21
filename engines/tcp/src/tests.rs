@@ -1735,3 +1735,63 @@ fn time_wait_old_syn_reopens_nothing() {
     assert_eq!(run.a.tcp.state(), State::TimeWait);
     assert!(run.a.tcp.previous_time_wait.is_none());
 }
+
+/// A retransmission waits in the IP queue, read in place, while the ACK for
+/// its text arrives and a write takes the octets' place in the send buffer:
+/// the request still carries the text it was made with, copied out of the
+/// buffer before the octets left it.
+#[test]
+fn a_queued_segment_keeps_its_text_when_the_buffer_moves_on() {
+    let config = Config {
+        nagle: false,
+        ..plain()
+    };
+    let mut run = Run::<160>::new(config, config, CLEAN, 11);
+    run.a.send = 2000;
+    run.open();
+    assert!(run.until(10, 10, established));
+    let mut rng = Rng(13);
+    let first: Vec<u8> = data(&mut rng, 1000).into();
+    let now = run.now;
+    run.a.command(
+        now,
+        Command::Write {
+            data: Octets::new(Buf(Rc::from(first.clone()))),
+            urgent: false,
+        },
+    );
+    let sent = run.a.outputs();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].payload.bytes(), first.as_slice());
+    // B takes the text; its ACK waits while A's timer resends it.
+    deliver_to(&mut run.b, now, sent);
+    let acks = run.b.outputs();
+    let later = now + run.a.tcp.rto() + 1;
+    step_below(&mut run.a.tcp, later, Vec::new());
+    let resent = match run.a.tcp.ip_front() {
+        Some(IpOutput::Send(out)) => out.segment.seq,
+        _ => panic!("a retransmission is queued"),
+    };
+    assert_eq!(run.a.tcp.ip_octets().0.len() + run.a.tcp.ip_octets().1.len(), 1000);
+    // The ACK frees the octets, and a write wraps over their place.
+    step_below(
+        &mut run.a.tcp,
+        later,
+        acks.into_iter().map(|s| arrival(s, false)).collect(),
+    );
+    let second: Vec<u8> = data(&mut rng, 1500).into();
+    let mut feed = Feed(VecDeque::from([Down(Command::Write {
+        data: Octets::new(Buf(Rc::from(second))),
+        urgent: false,
+    })]));
+    SM::<Down<Command<Buf, Bytes>>>::step(&mut *run.a.tcp, Time(later), &mut feed);
+    assert!(feed.0.is_empty());
+    match run.a.tcp.ip_front() {
+        Some(IpOutput::Send(out)) => assert_eq!(out.segment.seq, resent),
+        _ => panic!("the retransmission is still first"),
+    }
+    let (one, two) = run.a.tcp.ip_octets();
+    let mut text = one.to_vec();
+    text.extend_from_slice(two);
+    assert_eq!(text, first);
+}

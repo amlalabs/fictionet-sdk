@@ -66,16 +66,8 @@ inductive host.Front (B : Type _) where
   types.IpOutput B →
   Std.U8 →
   Std.U32 →
+  ((Slice Std.U8) × (Slice Std.U8)) →
   host.Front B
 | Advise : fictionet_core.endpoints.Advice → host.Front B
-
-/-- [fictionet_engine_tcp::host::front_of]:
-    Source: 'engines/tcp/src/host/mod.rs' -/
-def host.front_of
-  {B : Type _} (output : host.IpOutput B) : Result (host.Front B) := do
-  match output with
-  | host.IpOutput.Send pair request diffserv receiver_limit =>
-    ok (host.Front.Send pair request diffserv receiver_limit)
-  | host.IpOutput.Advise advice => ok (host.Front.Advise advice)
 
 end fictionet_engine_tcp

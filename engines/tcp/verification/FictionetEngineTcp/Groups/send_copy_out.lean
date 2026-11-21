@@ -113,4 +113,27 @@ def send.SendBuffer.span
           let p1 ← types.Payload.one coreconvertAsRefBSliceU8Inst p
           ok (p1, services1)
 
+/-- [fictionet_engine_tcp::send::own]:
+    Source: 'engines/tcp/src/send.rs'
+    Visibility: public -/
+def send.own
+  {B : Type _} {R : Type _} {S : Type _} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefRSliceU8Inst :
+  core.convert.AsRef R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst :
+  core.convert.AsMut R (Slice Std.U8)) (typesServicesInst : types.Services S B)
+  (buffer : send.SendBuffer R) (services : S) (payload : types.Payload B) :
+  Result (S × (types.Payload B))
+  := do
+  match payload with
+  | types.Payload.Empty => ok (services, types.Payload.Empty)
+  | types.Payload.Range _ => ok (services, payload)
+  | types.Payload.Sent start len =>
+    let (payload1, services1) ←
+      send.SendBuffer.span coreconvertAsRefRSliceU8Inst
+        coreconvertAsMutRSliceU8Inst coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst typesServicesInst buffer start len
+        services
+    ok (services1, payload1)
+
 end fictionet_engine_tcp

@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Payload_bytes
+public import FictionetEngineTcp.Groups.receive_Window
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

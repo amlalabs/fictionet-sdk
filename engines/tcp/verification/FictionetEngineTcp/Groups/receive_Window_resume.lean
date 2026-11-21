@@ -8,6 +8,7 @@ public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
 public import FictionetEngineTcp.Groups.rules_Before
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
+public import FictionetEngineTcp.Groups.rules_TcpConnection_own_sent_loop0
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState
 public import FictionetEngineTcp.Groups.send_SentRing_clear
 public import FictionetEngineTcp.Groups.send_SendBuffer_reset
@@ -85,27 +86,24 @@ def rules.TcpConnection.keep_time_wait
         let s ←
           send.Scoreboard.clear coreconvertAsRefVSliceU64Inst
             coreconvertAsMutVSliceU64Inst self2.peer
+        let self3 ←
+          rules.TcpConnection.own_pinned coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+            { self2 with unsent := 0#u64, sent := sr, peer := s }
         let sb ←
           send.SendBuffer.reset coreconvertAsRefRSliceU8Inst
-            coreconvertAsMutRSliceU8Inst self2.send_buffer old.tcb.snd_next
+            coreconvertAsMutRSliceU8Inst self3.send_buffer old.tcb.snd_next
         let w ←
           receive.Window.resume coreconvertAsRefRSliceU8Inst
             coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-            coreconvertAsMutVSliceU64Inst self2.window old.start old.ready
+            coreconvertAsMutVSliceU64Inst self3.window old.start old.ready
         rules.TcpConnection.clear_deferred coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-          {
-            self2
-              with
-              unsent := 0#u64,
-              sent := sr,
-              send_buffer := sb,
-              window := w,
-              peer := s,
-              retained_syn := none
-          }
+          { self3 with send_buffer := sb, window := w, retained_syn := none }
     else ok self
   let b2 ←
     core.cmp.PartialEq.ne.trait_default types.State.Insts.CoreCmpPartialEqState

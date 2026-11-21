@@ -14,6 +14,7 @@ public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.TcpConnection_peer_mss
 public import FictionetEngineTcp.Groups.host_Tcp_front_report
+public import FictionetEngineTcp.Groups.send_SendBuffer_read
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -123,7 +124,15 @@ def host.Tcp.front_rows_loop
               coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
               coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self i2
           | some request =>
-            ok (some (host.Front.Send pair request diffserv receiver_limit))
+            let (s, s1) ←
+              TcpConnection.ip_octets coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                (host.Keyed.Insts.Fictionet_engine_tcpTypesServices WorldInst)
+                coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+                coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+                row.engine
+            ok (some (host.Front.Send pair request diffserv receiver_limit (s,
+              s1)))
   else
     host.Tcp.front_report fictionet_coreendpointsIpInst
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst

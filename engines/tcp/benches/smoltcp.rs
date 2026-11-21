@@ -165,7 +165,9 @@ fn checksum(source: [u8; 4], destination: [u8; 4], tcp: &[u8]) -> u16 {
 /// Segment `p` from `from` to `to` as an IPv4 packet, both checksums set,
 /// with the workspace codecs. Options are written in place: no allocation.
 #[inline(never)]
-fn encode(p: &Segment<Buf>, from: End, to: End) -> Packet {
+/// The packet for segment `p` with text `text` (read where it lies: two
+/// pieces when it wraps in the sender's buffer).
+fn encode(p: &Segment<Buf>, text: (&[u8], &[u8]), from: End, to: End) -> Packet {
     let mut space = [0u8; 40];
     let mut len = 0;
     let mut put = |bytes: &[u8]| {
@@ -229,7 +231,9 @@ fn encode(p: &Segment<Buf>, from: End, to: End) -> Packet {
     let (header_len, done) = h.emitter(options).expect("a header").emit(&mut bytes[20..]);
     assert!(done);
     let at = 20 + header_len;
-    bytes[at..].copy_from_slice(p.payload.bytes());
+    let (first, second) = text;
+    bytes[at..at + first.len()].copy_from_slice(first);
+    bytes[at + first.len()..].copy_from_slice(second);
     let check = checksum(from.address, to.address, &bytes[20..]);
     bytes[36..38].copy_from_slice(&check.to_be_bytes());
     packet
@@ -367,7 +371,8 @@ fn craft(from: End, to: End, seq: u32, ack: u32, text: &[u8]) -> Packet {
         options: Options::absent(),
         payload,
     };
-    encode(&segment, from, to)
+    let text = (segment.payload.bytes(), &[][..]);
+    encode(&segment, text, from, to)
 }
 
 /// The sequence numbers each end sends next, from the handshake's SYNs.
@@ -560,7 +565,8 @@ impl OurEnd {
         }
         while let Some(output) = self.engine.ip_front() {
             if let IpOutput::Send(p) = output {
-                wire.push_back(encode(&p.segment, self.me, self.peer));
+                let text = self.engine.ip_octets();
+                wire.push_back(encode(&p.segment, text, self.me, self.peer));
             }
             self.engine.ip_discard();
         }
@@ -1223,11 +1229,13 @@ fn host_drain<const M: usize, const H: usize>(h: &mut Host<M, H>, wire: &mut Vec
         if let Front::Send {
             pair,
             request: IpOutput::Send(out),
+            text,
             ..
         } = sent
         {
             wire.push_back(encode(
                 &out.segment,
+                text,
                 end_of(pair.local),
                 end_of(pair.remote),
             ));
