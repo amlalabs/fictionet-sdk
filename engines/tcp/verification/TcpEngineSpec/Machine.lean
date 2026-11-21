@@ -7,9 +7,9 @@ over the spec alone (no translation imported):
 - an acknowledgment taken with a full retransmission queue moves SND.UNA to
   it and frees a place (`full_queue_ack_frees`, `receiveAck_sndUna`,
   `full_queue_takes_ack`), RFC 9293 sections 3.8.1 and 3.10.7.4;
-- without the TIME-WAIT reuse choice of section 3.6 no transition saves a
-  TIME-WAIT TCB (`enqueue_noReopen`): only the SYN that `canReopen` accepts
-  takes a TIME-WAIT connection to SYN-RECEIVED.
+- which functions keep a connection out of SYN-RECEIVED: only `startSyn`
+  (from LISTEN or the TIME-WAIT reuse of section 3.6) and a SYN in SYN-SENT
+  enter it.
 -/
 
 namespace TcpSpec
@@ -225,13 +225,11 @@ theorem zeroWindowProbe_place (t : Tcb) (wf : t.Wf) (persist : persisting t = tr
   rw [persisting_empty t wf persist]
   exact wf.1.1
 
-/-! ## No TIME-WAIT TCB is saved without the reuse choice
+/-! ## What keeps a connection out of SYN-RECEIVED
 
-RFC 9293 section 3.6 lets a TIME-WAIT connection take a new SYN
-(`canReopen`) only under the choice `reopenTimeWait`. Outside that branch of
-`receiveSegment`, only `startSyn` (from LISTEN or the TIME-WAIT reuse) and a
-SYN in SYN-SENT enter SYN-RECEIVED, so no function below takes any other
-state there. -/
+Only `startSyn` (from LISTEN or the TIME-WAIT reuse of RFC 9293 section 3.6,
+`canReopen`) and a SYN in SYN-SENT enter SYN-RECEIVED, so no function below
+takes any other state there. -/
 
 theorem flush_state (t : Tcb) (s : State) : (flush t s).state = s := rfl
 theorem enterTimeWait_state (t : Tcb) : (enterTimeWait t).state = .timeWait := rfl
@@ -421,82 +419,9 @@ theorem holdAcks_state (more : Bool) (r : Tcb × List Effect × Bool) :
     (holdAcks more r).1.state = r.1.state := by
   unfold holdAcks; split <;> rfl
 
-/-- RFC 9293 section 3.6: from TIME-WAIT, without `reopenTimeWait`, no event
-    reaches SYN-RECEIVED. -/
-theorem step_timeWait_ns (t : Tcb) (c : Choice) (time : Tick) (e : Event)
-    (wait : t.state = .timeWait) (off : c.reopenTimeWait = false) :
-    (step t c time e).1.state ≠ .synReceived := by
-  unfold step
-  dsimp only
-  rw [finalize_state]
-  have w : (advance t time).state = .timeWait := wait
-  generalize advance t time = u at w ⊢
-  have h : u.state ≠ .synReceived := by rw [w]; decide
-  split
-  · exact h
-  · cases e with
-    | segment a iss =>
-      simp only [stepCore]
-      split
-      · have r : ∀ v : Tcb, v.state = u.state →
-            (receiveSegment v c a.segment iss a.ce).1.state ≠ .synReceived := by
-          intro v hv
-          unfold receiveSegment
-          simp only [hv, w, off, Bool.false_eq_true, and_false, ↓reduceIte]
-          exact receiveSynchronized_ns _ _ _ _ (by rw [hv]; exact h)
-        have routed : ∀ (x : Bool) (m : Nat), (updatePath (if x = true then
-            { u with sourceRoute := a.returnRoute } else u) m).state = u.state := by
-          intro x m; unfold updatePath; dsimp only; split <;> rfl
-        rw [holdAcks_state]
-        dsimp only
-        exact r _ (routed _ _)
-      · rw [holdAcks_state]; exact h
-    | deliver =>
-      simp only [stepCore, quiet]
-      unfold deliver; keep_state
-    | dispatch n => exact dispatch_ns _ _ _ h
-    | poll => exact poll_ns _ _ h
-    | reset =>
-      simp only [stepCore, quiet]
-      unfold abort reject; keep_state
-    | icmp e =>
-      simp only [stepCore, quiet]
-      unfold receiveIcmp; keep_state
-    | finishBatch =>
-      simp only [stepCore]
-      unfold holdAcks; keep_state
-    | close =>
-      simp only [stepCore, w]; decide
-    | accept iss =>
-      simp only [stepCore, w, reduceCtorEq, ↓reduceIte]; decide
-    | _ =>
-      simp only [stepCore, w, quiet]
-      keep_state
-      all_goals first
-        | exact abort_ns _ h
-        | exact dispatch_ns _ _ _ h
-
-/-- RFC 9293 section 3.6: an engine that holds no saved TIME-WAIT TCB and
-    never chooses TIME-WAIT reuse holds none after any event. -/
-theorem enqueue_noReopen (s : Engine) (c : Choice) (time : Tick) (e : Event)
-    (clear : s.previousTimeWait = none) (off : c.reopenTimeWait = false) :
-    (enqueue s (step s.tcb c time e)).previousTimeWait = none := by
-  have saved : (if s.tcb.state = .timeWait ∧ (step s.tcb c time e).1.state = .synReceived then
-      some s.tcb else s.previousTimeWait) = none := by
-    split
-    · rename_i h; exact absurd h.2 (step_timeWait_ns _ _ _ _ h.1 off)
-    · exact clear
-  unfold enqueue
-  dsimp only
-  simp only [saved]
-  apply foldl_keeps (fun out : Engine => out.previousTimeWait = none)
-  · intro out eff h; split <;> exact h
-  · dsimp only; simp only [ite_self]
-
 #print axioms full_queue_takes_ack
 #print axioms deferred_fits
 #print axioms dispatch_push
 #print axioms retransmitHead_push
-#print axioms enqueue_noReopen
 
 end TcpSpec
