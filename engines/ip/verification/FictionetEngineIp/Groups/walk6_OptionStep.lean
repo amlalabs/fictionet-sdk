@@ -2,14 +2,10 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.config_Set256
+public import FictionetEngineIp.Groups.config_Set256_has
 public import FictionetEngineIp.Groups.wire_byte_at
-public import FictionetEngineIp.Groups.wire_field
 public import FictionetEngineIp.Groups.wire_be16
-public import FictionetEngineIp.Groups.walk6_byte_after
-public import FictionetEngineIp.Groups.walk6_Order
-public import FictionetEngineIp.Groups.walk6_Walk
 public import FictionetEngineIp.Groups.walk6_OptionWalk
-public import FictionetEngineIp.Groups.walk6_jumbo_unbounded
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -158,52 +154,5 @@ def walk6.options6
   Result walk6.OptionWalk
   := do
   walk6.options6_loop p multicast hop_by_hop known finish fuel start
-
-/-- [fictionet_engine_ip::walk6::{fictionet_engine_ip::config::Config}::extension_step]:
-    Source: 'engines/ip/src/walk6.rs' -/
-def walk6.Config.extension_step
-  (self : config.Config) (p : Slice Std.U8) (limit : Std.Usize)
-  (multicast : Bool) (nh : Std.U8) (position : Std.Usize) (order : walk6.Order)
-  :
-  Result walk6.WalkStep
-  := do
-  let i ← walk6.byte_after p position 1#usize
-  let i1 ← lift (UScalar.cast .Usize i)
-  let i2 ← 8#usize * i1
-  let length ← 8#usize + i2
-  let missing ← walk6.missing_jumbo p nh order
-  let bound ← if missing
-                then ok (Slice.len p)
-                else ok limit
-  if position > bound
-  then
-    if missing
-    then ok (walk6.WalkStep.Done (walk6.Walk.Problem 0#u8 4#usize false))
-    else ok (walk6.WalkStep.Done walk6.Walk.Truncated)
-  else
-    let i3 ← bound - position
-    if i3 < length
-    then
-      if missing
-      then ok (walk6.WalkStep.Done (walk6.Walk.Problem 0#u8 4#usize false))
-      else ok (walk6.WalkStep.Done walk6.Walk.Truncated)
-    else
-      let i4 ← wire.byte_at p position
-      let i5 ← position + length
-      if nh = 43#u8
-      then
-        let i6 ← position + 3#usize
-        let i7 ← wire.byte_at p i6
-        if i7 = 0#u8
-        then ok (walk6.WalkStep.Next i4 i5 position)
-        else
-          let i8 ← position + 2#usize
-          ok (walk6.WalkStep.Done (walk6.Walk.Problem 0#u8 i8 false))
-      else
-        let i6 ← length - 2#usize
-        let i7 ← position + 2#usize
-        let result ←
-          walk6.options6 p multicast (nh = 0#u8) self.known_option6 i6 i7 i5
-        walk6.after_options result missing (walk6.WalkStep.Next i4 i5 position)
 
 end fictionet_engine_ip

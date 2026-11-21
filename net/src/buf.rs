@@ -10,14 +10,12 @@
 //! nothing; [`allocations`] counts the storage made since the thread
 //! started, so a test can check that.
 //!
-//! The IP engine asks for buffers through a function with no receiver
-//! (`fictionet_engine_ip::Buffer::draft`), which is why the free lists are
-//! the thread's and not the interface's.
+//! The engines take buffers through a pool with no state of its own
+//! ([`Packets`]), which is why the free lists are the thread's and not the
+//! interface's.
 
 use std::cell::RefCell;
 use std::rc::Rc;
-
-use fictionet_engine_ip::Buffer;
 
 /// The storage sizes kept, smallest first. A buffer takes storage of the
 /// first size that holds it.
@@ -110,14 +108,6 @@ impl Buf {
         }
     }
 
-    /// `len` zero octets, unshared.
-    #[must_use]
-    pub fn zeroed(len: usize) -> Self {
-        let mut buf = Self::take(len, 0);
-        buf.as_mut().fill(0);
-        buf
-    }
-
     /// A copy of `bytes`, with `head` free octets before them.
     #[must_use]
     pub fn copy_of(bytes: &[u8], head: usize) -> Self {
@@ -171,6 +161,33 @@ impl Buf {
     }
 }
 
+/// A packet the UDP engine reads and narrows: `part` keeps the storage and
+/// shows the octets from `start` to `end`.
+impl fictionet_core::pool::Packet for Buf {
+    fn part(self, start: usize, end: usize) -> Option<Self> {
+        if start > end || end > self.len() {
+            return None;
+        }
+        Some(Self {
+            start: self.start + start,
+            end: self.start + end,
+            data: self.data.clone(),
+        })
+    }
+}
+
+/// The packets the engines write into: the UDP engine's sends, with room
+/// in front for the IP header, and the IP engine's datagrams.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Packets;
+
+impl fictionet_core::pool::Packets for Packets {
+    type Packet = Buf;
+    fn take(&mut self, len: usize) -> Option<Buf> {
+        Some(Buf::take(len, HEAD))
+    }
+}
+
 impl Clone for Buf {
     /// A second handle to the same octets.
     fn clone(&self) -> Self {
@@ -219,26 +236,5 @@ impl AsMut<[u8]> for Buf {
 impl core::fmt::Debug for Buf {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Buf").field("len", &self.len()).finish()
-    }
-}
-
-/// The IP engine's drafts: zeroed, unshared buffers it fills in place.
-impl Buffer for Buf {
-    type Draft = Self;
-
-    fn draft(len: usize) -> Self {
-        Self::zeroed(len)
-    }
-
-    fn write(draft: &mut Self, at: usize, bytes: &[u8]) {
-        let octets = draft.as_mut();
-        let end = (at + bytes.len()).min(octets.len());
-        if at < end {
-            octets[at..end].copy_from_slice(&bytes[..end - at]);
-        }
-    }
-
-    fn seal(draft: Self) -> Self {
-        draft
     }
 }

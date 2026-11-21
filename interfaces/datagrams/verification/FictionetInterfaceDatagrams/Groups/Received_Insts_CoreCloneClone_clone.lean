@@ -21,19 +21,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
-/-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Received<A, B, S, L>}::clone]:
+/-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Received<A, B, S, L, O>}::clone]:
     Source: 'interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def Received.Insts.CoreCloneClone.clone
-  {A : Type _} {B : Type _} {S : Type _} {L : Type _} (corecloneCloneInst :
-  core.clone.Clone A) (corecloneCloneInst1 : core.clone.Clone B)
-  (corecloneCloneInst2 : core.clone.Clone S) (corecloneCloneInst3 :
-  core.clone.Clone L) (self : Received A B S L) :
-  Result (Received A B S L)
+  {A : Type _} {B : Type _} {S : Type _} {L : Type _} {O : Type _}
+  (corecloneCloneInst : core.clone.Clone A) (corecloneCloneInst1 :
+  core.clone.Clone B) (corecloneCloneInst2 : core.clone.Clone S)
+  (corecloneCloneInst3 : core.clone.Clone L) (corecloneCloneInst4 :
+  core.clone.Clone O) (self : Received A B S L O) :
+  Result (Received A B S L O)
   := do
   let d ←
     Datagram.Insts.CoreCloneClone.clone corecloneCloneInst corecloneCloneInst1
-      corecloneCloneInst2 self.datagram
+      corecloneCloneInst2 corecloneCloneInst4 self.datagram
   let af ←
     AddressFacts.Insts.CoreCloneClone.clone corecloneCloneInst3 self.facts
   ok { datagram := d, facts := af }

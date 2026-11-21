@@ -2,26 +2,27 @@
 //! packet buffers, bound to a port, then `send_slice` and `recv`.
 //!
 //! Underneath is a UDP engine (`fictionet_engine_udp::Udp`) with one
-//! binding, the socket's. A datagram IP delivers goes through the engine,
-//! which checks it and answers for IP with a release or a Port Unreachable,
-//! and the delivery it gives is copied into the socket's receive buffer. A
-//! datagram the socket sends goes from its send buffer through the engine,
-//! which writes its header and checksum.
+//! receive port, the socket's. A datagram IP delivers goes through the
+//! engine, which checks it and hands it back for a Port Unreachable when
+//! it takes it for no port, and the delivery it gives is copied into the
+//! socket's receive buffer. A datagram the socket sends goes from its send
+//! buffer through the engine, which writes its header and checksum.
 //!
 //! What differs from smoltcp: binding port 0 is refused, as smoltcp
-//! refuses it; datagrams are sent with Don't Fragment set, as smoltcp sends
-//! them; a datagram over 2040 octets is dropped by the engine, whose
-//! receive buffer is set to 2048 octets: a datagram's octets and
-//! header, one Ethernet MTU's worth.
+//! refuses it; a datagram over 2040 octets is dropped by the engine, whose
+//! receive buffer is set to 2048 octets: a datagram's octets and header,
+//! one Ethernet MTU's worth.
 
-use fictionet_core::endpoints::{Binding, Ip, One};
+use fictionet_core::endpoints::{Ip, One};
 use fictionet_core::net::Address;
+use fictionet_core::pool::{FreeList, Id, Slot};
 use fictionet_core::{Down, SM, Source, Stream, Time, Up};
 use fictionet_engine_udp::{
-    Answer, Command, Config, Datagram, Delivery, HostUp, IpInput, IpOutput, Send, Udp,
+    BindOutcome, BindRequest, Command, Config, Datagram, Entry, FromIp, FromUdp, HostUp, Memory,
+    Row, SendRequest, SendResult, ToIp, Udp, Upward, Waiting,
 };
 
-use crate::buf::{Buf, HEAD};
+use crate::buf::{Buf, HEAD, Packets};
 use crate::phy::PacketMeta;
 use crate::storage::ManagedSlice;
 use crate::wire::{IpAddress, IpEndpoint, IpListenEndpoint};
@@ -286,7 +287,14 @@ impl Ip for HostIp {
 /// shortest datagram, and one report.
 const ROWS: usize = 2048 / 8 + 1;
 
-type Engine = Udp<HostIp, Buf, 1, ROWS>;
+type Rows = FreeList<Row<Buf>, Box<[Slot<Row<Buf>>]>>;
+type Entries = FreeList<Entry<Buf>, Box<[Slot<Entry<Buf>>]>>;
+type Reports = FreeList<
+    fictionet_engine_udp::IcmpError<Buf>,
+    Box<[Slot<fictionet_engine_udp::IcmpError<Buf>>]>,
+>;
+type Sends = Box<[Waiting]>;
+type Engine = Udp<HostIp, Buf, (), Rows, Entries, Reports, Sends, Box<[Option<Id>]>, Packets>;
 
 /// A datagram the socket gives the interface.
 pub(crate) struct Outgoing {
@@ -308,7 +316,8 @@ pub(crate) enum Verdict {
 /// A UDP socket.
 pub struct Socket<'a> {
     engine: Box<Engine>,
-    binding: Option<Binding>,
+    /// The engine's handle of the socket's receive port, when bound.
+    binding: Option<Id>,
     endpoint: IpListenEndpoint,
     rx: PacketBuffer<'a>,
     tx: PacketBuffer<'a>,
@@ -344,7 +353,16 @@ impl<'a> Socket<'a> {
             mtu: 1500,
         };
         let mut entropy = Stream::new([0x55; 32]);
-        let engine = Box::new(Engine::new(config, ip, &mut entropy).expect("valid settings"));
+        let memory = Memory {
+            rows: FreeList::new((0..1).map(|_| Slot::empty()).collect()),
+            entries: FreeList::new((0..ROWS).map(|_| Slot::empty()).collect()),
+            reports: FreeList::new((0..1).map(|_| Slot::empty()).collect()),
+            sends: (0..ROWS).map(|_| Waiting::EMPTY).collect(),
+            buckets: vec![None; 1].into_boxed_slice(),
+            packets: Packets,
+        };
+        let engine =
+            Box::new(Engine::new(config, ip, memory, &mut entropy).expect("valid settings"));
         Self {
             engine,
             binding: None,
@@ -368,14 +386,15 @@ impl<'a> Socket<'a> {
         if self.is_open() {
             return Err(BindError::InvalidState);
         }
-        let command = Command::Bind {
+        let command = Command::Bind(BindRequest {
             address: endpoint.addr.map(IpAddress::to_engine),
             port: endpoint.port,
-        };
+            remote: None,
+        });
         match self.call(command) {
-            Some(Answer::Bound {
-                result: Ok(binding),
-                ..
+            Some(FromUdp::Bound {
+                outcome: BindOutcome::Bound(_),
+                handle: Some(binding),
             }) => {
                 self.binding = Some(binding);
                 self.endpoint = endpoint;
@@ -388,7 +407,7 @@ impl<'a> Socket<'a> {
     /// Unbinds the socket and drops what it holds.
     pub fn close(&mut self) {
         if let Some(binding) = self.binding.take() {
-            let _ = self.call(Command::Unbind(binding));
+            let _ = self.call(Command::Close(binding));
         }
         self.endpoint = IpListenEndpoint::default();
         while !self.rx.is_empty() {
@@ -550,13 +569,14 @@ impl<'a> Socket<'a> {
     }
 
     /// Steps the engine on one command and gives its answer.
-    fn call(&mut self, command: Command<Buf>) -> Option<Answer> {
+    fn call(&mut self, command: Command<Buf>) -> Option<HostUp<Buf>> {
         let mut one = One(Some(Down(command)));
         let _ = SM::<Down<Command<Buf>>>::step(&mut *self.engine, Time(0), &mut one);
         let mut answer = None;
         while let Some(Up(up)) = Source::<Up<HostUp<Buf>>>::next(&mut *self.engine) {
-            if let HostUp::Answer(a) = up {
-                answer = Some(a);
+            match up {
+                FromUdp::Held { .. } | FromUdp::Icmp { .. } | FromUdp::IpResult { .. } => {}
+                a => answer = Some(a),
             }
         }
         answer
@@ -581,25 +601,30 @@ impl<'a> Socket<'a> {
 
     /// Hands the engine a datagram IP delivered, gives its verdict, and
     /// copies the delivery into the receive buffer.
-    pub(crate) fn input(&mut self, now: Time, datagram: Datagram<Buf>) -> Verdict {
-        let mut one = One(Some(Up(IpInput::Datagram(datagram))));
-        let _ = SM::<Up<IpInput<Buf>>>::step(&mut *self.engine, now, &mut one);
+    pub(crate) fn input(&mut self, now: Time, datagram: Datagram<Buf, ()>) -> Verdict {
+        let mut one = One(Some(Up(FromIp::Up(Upward::Transport {
+            protocol: 17,
+            d: datagram,
+        }))));
+        let _ = SM::<Up<FromIp<Buf, ()>>>::step(&mut *self.engine, now, &mut one);
         let mut verdict = Verdict::Release;
-        while let Some(Down(out)) = Source::<Down<IpOutput<Buf>>>::next(&mut *self.engine) {
-            if let IpOutput::PortUnreachable(_) = out {
+        while let Some(Down(out)) = Source::<Down<ToIp<Buf, ()>>>::next(&mut *self.engine) {
+            if let ToIp::PortUnreachable(_) = out {
                 verdict = Verdict::PortUnreachable;
             }
         }
         while let Some(Up(up)) = Source::<Up<HostUp<Buf>>>::next(&mut *self.engine) {
-            if let HostUp::Delivery {
-                delivery: Delivery::Datagram(r),
-                ..
-            } = up
-            {
-                let data = &r.bytes.as_ref()[r.data.start..r.data.end];
+            if let FromUdp::Held { held, .. } = up {
+                let data = held.datagram.data.as_ref();
                 let meta = UdpMetadata {
-                    endpoint: IpEndpoint::new(IpAddress::from_engine(r.source), r.source_port),
-                    local_address: Some(IpAddress::from_engine(r.specific_destination)),
+                    endpoint: IpEndpoint::new(
+                        IpAddress::from_engine(held.datagram.addrs.src),
+                        held.datagram.src_port.unwrap_or(0),
+                    ),
+                    local_address: held
+                        .datagram
+                        .specific_destination
+                        .map(IpAddress::from_engine),
                     meta: PacketMeta::default(),
                 };
                 if let Ok(place) = self.rx.enqueue(data.len(), meta) {
@@ -613,42 +638,38 @@ impl<'a> Socket<'a> {
     /// The next datagram from the send buffer, through the engine, or
     /// `None`.
     pub(crate) fn dispatch(&mut self, now: Time) -> Option<Outgoing> {
-        let binding = self.binding?;
+        self.binding?;
         loop {
             let (meta, octets) = self.tx.peek()?;
-            let payload = Buf::copy_of(octets, HEAD);
-            let send = Send {
-                binding,
+            let data = Buf::copy_of(octets, HEAD);
+            let send = SendRequest {
+                src_port: self.endpoint.port,
                 source: meta.local_address.map(IpAddress::to_engine),
                 destination: meta.endpoint.addr.to_engine(),
-                destination_port: meta.endpoint.port,
-                payload,
+                dst_port: meta.endpoint.port,
+                data,
                 options: Buf::empty(),
                 ttl: self.hop_limit,
                 tos: None,
-                dont_fragment: true,
-                checksum: true,
+                checksum_off: false,
             };
             self.tx.pop();
             let mut one = One(Some(Down(Command::Send(send))));
             let _ = SM::<Down<Command<Buf>>>::step(&mut *self.engine, now, &mut one);
             while Source::<Up<HostUp<Buf>>>::next(&mut *self.engine).is_some() {}
             let mut found = None;
-            while let Some(Down(out)) = Source::<Down<IpOutput<Buf>>>::next(&mut *self.engine) {
-                if let IpOutput::Send(out) = out {
-                    let mut bytes = out.payload;
-                    let header = out.header;
-                    if !bytes.grow_front(header.len()) {
-                        let mut copy = Buf::take(header.len() + bytes.len(), 0);
-                        copy.as_mut()[header.len()..].copy_from_slice(bytes.as_ref());
-                        bytes = copy;
-                    }
-                    bytes.as_mut()[..header.len()].copy_from_slice(&header);
+            while let Some(Down(out)) = Source::<Down<ToIp<Buf, ()>>>::next(&mut *self.engine) {
+                if let ToIp::Send(out) = out {
+                    // The interface sends what it is given; the SEND's
+                    // result goes back to the engine at once.
+                    let mut done = One(Some(Up(FromIp::Done(SendResult::Sent))));
+                    let _ = SM::<Up<FromIp<Buf, ()>>>::step(&mut *self.engine, now, &mut done);
+                    while Source::<Up<HostUp<Buf>>>::next(&mut *self.engine).is_some() {}
                     found = Some(Outgoing {
                         source: IpAddress::from_engine(out.source),
                         destination: IpAddress::from_engine(out.destination),
-                        bytes,
-                        ttl: out.ttl,
+                        bytes: out.payload,
+                        ttl: out.hop_limit,
                     });
                 }
             }

@@ -2,8 +2,19 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetEngineUdp.Groups.Udp
-public import FictionetEngineUdp.Groups.Send
+public import FictionetCore.Groups.net_header_Address
+public import FictionetCore.Groups.pool_Id
+public import FictionetCore.Groups.pool_Packet
+public import FictionetCore.Groups.pool_Pool
+public import FictionetInterfaceDatagrams.Groups.TransportError
+public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
+public import FictionetInterfaceDatagramsWithPorts.Groups.SendRequest
+public import FictionetProtoUdp.Groups.udp_HEADER_LEN
+public import FictionetEngineUdp.Groups.kept_Owed
+public import FictionetEngineUdp.Groups.kept_Waiting
+public import FictionetEngineUdp.Groups.IcmpMessage
+public import FictionetEngineUdp.Groups.Config
+public import FictionetEngineUdp.Groups.same_family
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,15 +32,148 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::tos_value]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, E, S, X, K>}::tos_value]:
     Source: 'engines/udp/src/lib.rs' -/
 def Udp.tos_value
-  {P : Type _} {B : Type _} (N : Std.Usize) (M : Std.Usize)
-  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (c : Send B) :
+  {P : Type _} {B : Type _} (L : Type _) {R : Type _} {D : Type _} {E : Type _}
+  {S : Type _} {X : Type _} {K : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (fictionet_corepoolPacketInst :
+  fictionet_core.pool.Packet B) (fictionet_corepoolPoolRRowIdInst :
+  fictionet_core.pool.Pool R (kept.Row B) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolDEntryIdInst : fictionet_core.pool.Pool D (kept.Entry
+  B) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst :
+  fictionet_core.pool.Pool E (fictionet_interface_datagrams.TransportError B
+  IcmpMessage) fictionet_core.pool.Id) (coreconvertAsRefSSliceWaitingInst :
+  core.convert.AsRef S (Slice kept.Waiting)) (coreconvertAsMutSSliceWaitingInst
+  : core.convert.AsMut S (Slice kept.Waiting))
+  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
+  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
+  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
+  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B)
+  (req : fictionet_interface_datagrams_with_ports.SendRequest B) :
   Result Std.U8
   := do
-  ok (core.option.Option.unwrap_or c.tos 0#u8)
+  match req.tos with
+  | none => ok 0#u8
+  | some tos => ok tos
+
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, E, S, X, K>}::fits]:
+    Source: 'engines/udp/src/lib.rs' -/
+def Udp.fits
+  {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {E : Type _}
+  {S : Type _} {X : Type _} {K : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (fictionet_corepoolPacketInst :
+  fictionet_core.pool.Packet B) (fictionet_corepoolPoolRRowIdInst :
+  fictionet_core.pool.Pool R (kept.Row B) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolDEntryIdInst : fictionet_core.pool.Pool D (kept.Entry
+  B) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst :
+  fictionet_core.pool.Pool E (fictionet_interface_datagrams.TransportError B
+  IcmpMessage) fictionet_core.pool.Id) (coreconvertAsRefSSliceWaitingInst :
+  core.convert.AsRef S (Slice kept.Waiting)) (coreconvertAsMutSSliceWaitingInst
+  : core.convert.AsMut S (Slice kept.Waiting))
+  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
+  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
+  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
+  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B)
+  (self : Udp P B L R D E S X K)
+  (req : fictionet_interface_datagrams_with_ports.SendRequest B)
+  (source : fictionet_core.net.header.Address) :
+  Result Bool
+  := do
+  let s ←
+    fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
+      req.data
+  let length := Slice.len s
+  let s1 ←
+    fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
+      req.options
+  let options := Slice.len s1
+  let b ← fictionet_core.endpoints.Address.is_v4 req.destination
+  let field ← if b
+                then 65535#usize - 20#usize
+                else ok 65535#usize
+  let i ← field - fictionet_proto_udp.udp.HEADER_LEN
+  if i < length
+  then ok false
+  else
+    let i1 ← i - length
+    if i1 < options
+    then ok false
+    else
+      let i2 ←
+        Udp.tos_value L fictionet_coreendpointsIpInst
+          fictionet_corepoolPacketInst fictionet_corepoolPoolRRowIdInst
+          fictionet_corepoolPoolDEntryIdInst
+          fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst
+          coreconvertAsRefSSliceWaitingInst coreconvertAsMutSSliceWaitingInst
+          coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
+          fictionet_corepoolPacketsInst req
+      let (_, send) ←
+        fictionet_coreendpointsIpInst.max_sizes self.ip source req.destination
+          i2
+      if send < fictionet_proto_udp.udp.HEADER_LEN
+      then ok false
+      else
+        let i3 ← send - fictionet_proto_udp.udp.HEADER_LEN
+        if i3 < length
+        then ok false
+        else let i4 ← i3 - length
+             ok (i4 >= options)
+
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, E, S, X, K>}::choose_source]:
+    Source: 'engines/udp/src/lib.rs' -/
+def Udp.choose_source
+  {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {E : Type _}
+  {S : Type _} {X : Type _} {K : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (fictionet_corepoolPacketInst :
+  fictionet_core.pool.Packet B) (fictionet_corepoolPoolRRowIdInst :
+  fictionet_core.pool.Pool R (kept.Row B) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolDEntryIdInst : fictionet_core.pool.Pool D (kept.Entry
+  B) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst :
+  fictionet_core.pool.Pool E (fictionet_interface_datagrams.TransportError B
+  IcmpMessage) fictionet_core.pool.Id) (coreconvertAsRefSSliceWaitingInst :
+  core.convert.AsRef S (Slice kept.Waiting)) (coreconvertAsMutSSliceWaitingInst
+  : core.convert.AsMut S (Slice kept.Waiting))
+  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
+  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
+  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
+  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B)
+  (self : Udp P B L R D E S X K)
+  (req : fictionet_interface_datagrams_with_ports.SendRequest B) :
+  Result (core.result.Result fictionet_core.net.header.Address
+    fictionet_interface_datagrams_with_ports.SendRefusal)
+  := do
+  match req.source with
+  | none =>
+    let i ←
+      Udp.tos_value L fictionet_coreendpointsIpInst
+        fictionet_corepoolPacketInst fictionet_corepoolPoolRRowIdInst
+        fictionet_corepoolPoolDEntryIdInst
+        fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst
+        coreconvertAsRefSSliceWaitingInst coreconvertAsMutSSliceWaitingInst
+        coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
+        fictionet_corepoolPacketsInst req
+    let o ← fictionet_coreendpointsIpInst.source self.ip req.destination i
+    match o with
+    | none =>
+      ok (core.result.Result.Err
+        fictionet_interface_datagrams_with_ports.SendRefusal.NoSourceAddress)
+    | some a => ok (core.result.Result.Ok a)
+  | some a =>
+    let b ← same_family a req.destination
+    if b
+    then
+      let b1 ← fictionet_coreendpointsIpInst.is_local self.ip a
+      if b1
+      then ok (core.result.Result.Ok a)
+      else
+        ok (core.result.Result.Err
+          fictionet_interface_datagrams_with_ports.SendRefusal.SourceNotLocal)
+    else
+      ok (core.result.Result.Err
+        fictionet_interface_datagrams_with_ports.SendRefusal.FamilyMismatch)
 
 end fictionet_engine_udp

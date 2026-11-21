@@ -2,23 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
-public import FictionetEngineIp.Groups.buffer_Buffer
-public import FictionetEngineIp.Groups.config_Set256
-public import FictionetEngineIp.Groups.types_Held
-public import FictionetEngineIp.Groups.engine_Handle
-public import FictionetEngineIp.Groups.engine_IdStamps
-public import FictionetEngineIp.Groups.wire_byte_at
-public import FictionetEngineIp.Groups.types_Held_bytes
+public import FictionetCore.Groups.pool_Packet
+public import FictionetEngineIp.Groups.config_Local4
+public import FictionetEngineIp.Groups.engine_Ids
+public import FictionetEngineIp.Groups.config_Config_first_local4
+public import FictionetEngineIp.Groups.config_Config_broadcast_to4
 public import FictionetEngineIp.Groups.engine_multicast4
-public import FictionetEngineIp.Groups.engine_Config_first_local4
-public import FictionetEngineIp.Groups.engine_Config_broadcast_to4
-public import FictionetEngineIp.Groups.engine_slot_storage
-public import FictionetEngineIp.Groups.engine_Ip_hand_up
-public import FictionetEngineIp.Groups.types_Links_is_full
-public import FictionetEngineIp.Groups.engine_Ip_error_source
-public import FictionetEngineIp.Groups.receive_valid_icmp4
-public import FictionetEngineIp.Groups.pmtu_quoted_header4
-public import FictionetEngineIp.Groups.options_stamped_here
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,112 +25,31 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
-/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::spec_dest4]:
+/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::spec_dest4]:
     Source: 'engines/ip/src/receive.rs' -/
 def receive.Ip.spec_dest4
-  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
-  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (destination : Std.U32) :
+  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
+  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
+  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
+  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
+  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
+  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
+  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
+  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
+  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
+  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  (destination : Std.U32) :
   Result (Option fictionet_core.net.header.Address)
   := do
-  let b ← engine.Config.broadcast_to4 self.config destination
+  let b ← config.Config.broadcast_to4 self.config destination
   let b1 ← engine.multicast4 destination
   if b || b1
   then
-    let o ← engine.Config.first_local4 self.config
+    let o ← config.Config.first_local4 self.config
     match o with
     | none => ok none
     | some a => ok (some (fictionet_core.net.header.Address.V4 a))
   else ok (some (fictionet_core.net.header.Address.V4 destination))
-
-/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::dispatch4]:
-    Source: 'engines/ip/src/receive.rs' -/
-def receive.Ip.dispatch4
-  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
-  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (source : Std.U32) (destination : Std.U32)
-  (protocol : Std.U8) (header : types.Held B) (payload : types.Held B)
-  (invoking : types.Held B) (reportable : Bool) (fragmented : Bool)
-  (release : Std.Usize) :
-  Result (Bool × (engine.Ip B Q S F H))
-  := do
-  let spec ← receive.Ip.spec_dest4 bufferBufferInst self destination
-  let header1 ← receive.Ip.stamped4 bufferBufferInst self header spec
-  if (protocol = 50#u8) || (protocol = 51#u8)
-  then
-    engine.Ip.emit_freeing bufferBufferInst self (engine.Output.Ipsec
-      {
-        source := (fictionet_core.net.header.Address.V4 source),
-        destination := (fictionet_core.net.header.Address.V4 destination),
-        protocol,
-        spec_dest := spec,
-        reportable,
-        header := header1,
-        payload,
-        invoking
-      }) release
-  else
-    if protocol = 1#u8
-    then
-      let b ← engine.Config.broadcast_to4 self.config destination
-      let b1 ← engine.multicast4 destination
-      let s ←
-        types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-          payload
-      let i ← wire.byte_at s 0#usize
-      if (b || b1) && (i = 8#u8)
-      then
-        let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
-        ok (true, self1)
-      else
-        let s1 ←
-          types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-            header1
-        let i1 ← wire.byte_at s1 8#usize
-        let b2 ← receive.valid_icmp4 s
-        if b2
-        then
-          receive.Ip.icmp4 bufferBufferInst self
-            {
-              source := (fictionet_core.net.header.Address.V4 source),
-              destination := (fictionet_core.net.header.Address.V4 destination),
-              hop_limit := i1,
-              fragment_header := fragmented,
-              spec_dest := spec,
-              header := header1,
-              bytes := payload
-            } release
-        else
-          let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
-          ok (true, self1)
-    else
-      let b ← config.Set256.has self.config.upper4 protocol
-      if b
-      then
-        receive.Ip.deliver bufferBufferInst self
-          {
-            source := (fictionet_core.net.header.Address.V4 source),
-            destination := (fictionet_core.net.header.Address.V4 destination),
-            protocol,
-            spec_dest := spec,
-            reportable,
-            header := header1,
-            payload,
-            invoking
-          } release
-      else
-        if reportable
-        then
-          receive.Ip.report bufferBufferInst self
-            {
-              ipv6 := false,
-              kind := 3#u8,
-              code := 2#u8,
-              pointer := 0#u32,
-              invoking
-            } release
-        else
-          let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
-          ok (true, self1)
 
 end fictionet_engine_ip

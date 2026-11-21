@@ -3,7 +3,7 @@ name = "fictionet-engine-ip"
 version.workspace = true
 edition = "2024"
 rust-version.workspace = true
-description = "The host IP engine for Fictionet: IPv4, IPv6 and ICMP between the link and the transports, with no I/O."
+description = "The host IP engine for Fictionet: IPv4 and IPv6 between the link and the transports, with no I/O."
 license = "MIT OR Apache-2.0"
 publish = false
 
@@ -13,15 +13,21 @@ unsafe_code = "forbid"
 [dependencies]
 fictionet-codec = { path = "../../codec" }
 fictionet-core = { path = "../../core" }
+fictionet-interface-datagrams = { path = "../../interfaces/datagrams" }
+fictionet-interface-packets = { path = "../../interfaces/packets" }
 
-[[bench]]
-name = "engine"
-harness = false
 
 [dev-dependencies]
 divan = "0.1"
 etherparse = "0.21"
 fictionet-bench-support = { path = "../../bench-support" }
+fictionet-engine-icmp = { path = "../icmp" }
+fictionet-packets = { path = "../../packets" }
+smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "proto-ipv4-fragmentation", "proto-ipv6", "socket-raw", "socket-icmp", "auto-icmp-echo-reply", "reassembly-buffer-size-4096", "fragmentation-buffer-size-4096"] }
+
+[[bench]]
+name = "smoltcp"
+harness = false
 
 [lints.clippy]
 # Lints whose fix Aeneas cannot translate (axioms or failures): the list and reasons are in [workspace.lints.clippy] and CONTRIBUTING.md, "Lints".

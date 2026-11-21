@@ -25,6 +25,7 @@ members = [
     "engines/http1",
     "engines/tcp",
     "engines/ip",
+    "engines/icmp",
     "engines/http2",
     "engines/http3",
     "engines/dns",

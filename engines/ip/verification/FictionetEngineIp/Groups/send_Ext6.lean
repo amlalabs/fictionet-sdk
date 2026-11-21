@@ -2,7 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
+public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetEngineIp.Groups.wire_put16
+public import FictionetEngineIp.Groups.wire_put32
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,9 +40,7 @@ structure send.Head where
   hop_limit : Std.U8
   dont_fragment : Bool
   id : Std.U16
-  draws : Std.U32
-  options : Array Std.U8 40#usize
-  options_len : Std.Usize
+  options : fictionet_interface_datagrams.Options4
   ext6 : send.Ext6
 
 /-- [fictionet_engine_ip::send6::write_head6]:
@@ -121,15 +121,5 @@ def send.fixed4_word
   let i17 ← i16 * 18446744073709551616#u128
   let i18 ← lift (core.convert.num.FromU128U64.from w1)
   i17 + i18
-
-/-- [fictionet_engine_ip::send::put_fixed4]:
-    Source: 'engines/ip/src/send.rs' -/
-def send.put_fixed4
-  (out : Array Std.U8 72#usize) (h : send.Head) (total : Std.U16)
-  (source : Std.U32) :
-  Result (Array Std.U8 72#usize)
-  := do
-  let i ← send.fixed4_word h total source
-  wire.put128 out 0#usize i
 
 end fictionet_engine_ip

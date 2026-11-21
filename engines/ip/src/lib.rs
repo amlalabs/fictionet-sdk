@@ -1,62 +1,70 @@
 #![no_std]
-//! The host IP engine: IPv4 and IPv6 receive and send, ICMP and ICMPv6,
-//! routing and Path MTU state (RFC 791, RFC 1122 3, RFC 8200, RFC 792,
-//! RFC 4443, RFC 1191, RFC 8201), written from
-//! `engines/ip/verification/IpEngineSpec.lean`. No I/O and no allocation
-//! after construction: packets come in as owned buffers `B`, and every
-//! datagram, frame and report the engine hands out names its octets by a
-//! range of a buffer it was given (`Held`), so payloads are never copied.
+//! The host IP engine: IPv4 and IPv6 between the link and the transports
+//! (RFC 791, RFC 1122 3, RFC 8200, RFC 1191, RFC 8201, RFC 6864), with the
+//! ICMP errors IP itself sends and reads (RFC 792, RFC 4443). No I/O.
 //!
-//! The state is fixed by the types: `Q` items in each queue, `S`
-//! reassemblies, `F` fragments per reassembly and `H` entries in each
-//! history (sent packets, identifications, paths, routes, failed gateways).
+//! Its sides are the shared interfaces: packets with link facts below
+//! (`fictionet-interface-packets`: [`Incoming`] up from the link,
+//! [`Downward`] down to it) and datagrams with network facts above
+//! (`fictionet-interface-datagrams`: [`Upward`] items, each naming the
+//! protocol it is for, so a demux takes it there, and [`Request`]s, each
+//! stamped by the demux with the number of the protocol that sent it).
+//! Echo and Timestamp are answered by the host's ICMP part, a machine of its
+//! own above IP.
+//!
+//! Memory: packets come from the network's one packet pool ([`Packets`],
+//! given when the engine is built), and the engine moves them by handle; a
+//! received datagram stays in the packet it came in, and a sent payload
+//! stays in the packet the transport gave. Every table is memory the caller
+//! gives once ([`Memory`], [`Tables`]); the engine allocates nothing and its
+//! type names no size. Reassemblies, routes and paths are found through hash
+//! indexes, so a packet costs the same however many there are.
+//!
+//! [`Packets`]: fictionet_core::pool::Packets
 
 // The shapes these lints ask for translate to axioms or copied code in
-// Aeneas (crm/ideas/aeneas-rust-guide.md): `?` and `map` on an `Option`,
-// `unwrap_or`, `unwrap_or_default`, `saturating_sub`, `contains` on a range and
-// `is_multiple_of` are standard-library calls Aeneas's library lacks, and a
-// collapsed `if` becomes a `&&` or a let chain, a join Charon copies the rest
-// of the function into.
+// Aeneas (CONTRIBUTING.md, "Lints").
 #![allow(
     clippy::collapsible_if,
+    clippy::collapsible_match,
     clippy::implicit_saturating_sub,
     clippy::manual_is_multiple_of,
     clippy::manual_map,
     clippy::manual_range_contains,
     clippy::manual_unwrap_or,
     clippy::manual_unwrap_or_default,
-    clippy::question_mark
+    clippy::question_mark,
+    clippy::redundant_pattern_matching
 )]
 
 #[cfg(test)]
 extern crate std;
 
-mod buffer;
+mod addresses;
 mod config;
 mod engine;
+mod errors;
+mod ids;
 mod layer;
-mod options;
-mod pmtu;
+mod options4;
+mod paths;
 mod reassembly;
 mod reassembly6;
 mod receive;
 mod receive6;
 mod send;
 mod send6;
-mod types;
-mod wake;
+mod table;
 mod walk6;
 mod wire;
 
-pub use buffer::Buffer;
+pub use addresses::{Addresses, Own, Standing};
 pub use config::{ADDRESSES, Config, List, Local4, Prefix6, Set256, valid};
 pub use engine::{
-    Control, Delivery, Fragment, Frame, Handle, IcmpOut, IcmpOutgoing, Ip, Key, LinkFailure,
-    Message, Output, PathMtu, PathNotice, Reassembly, Recent, Report, Route, Send, Sent,
-    TransportError, Zero,
+    Delivery, Downward, Errored, Fragment, Held, Ids, Incoming, Ip, Key, Memory, PathMtu,
+    Reassembly, Request, Route, Send, Sent, Tables, Upward, Zero,
 };
-pub use layer::{IpLayer, Link, Request};
-pub use types::{Chain, END, Held, LinkCast, Links, Rows};
+pub use table::{END, Row};
 
 #[cfg(test)]
 mod tests;

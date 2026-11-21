@@ -993,6 +993,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-engine-icmp"
+version = "0.1.0"
+dependencies = [
+ "etherparse",
+ "fictionet-codec",
+ "fictionet-core",
+ "fictionet-engine-ip",
+ "fictionet-interface-datagrams",
+ "fictionet-interface-packets",
+]
+
+[[package]]
 name = "fictionet-engine-ip"
 version = "0.1.0"
 dependencies = [
@@ -1001,6 +1013,11 @@ dependencies = [
  "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
+ "fictionet-engine-icmp",
+ "fictionet-interface-datagrams",
+ "fictionet-interface-packets",
+ "fictionet-packets",
+ "smoltcp",
 ]
 
 [[package]]
@@ -1011,7 +1028,11 @@ dependencies = [
  "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
+ "fictionet-interface-frames",
+ "fictionet-interface-packets",
+ "fictionet-packets",
  "fictionet-proto-link",
+ "smoltcp",
 ]
 
 [[package]]
@@ -1078,6 +1099,8 @@ dependencies = [
  "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
+ "fictionet-interface-datagrams",
+ "fictionet-interface-datagrams-with-ports",
  "fictionet-proto-ip",
  "fictionet-proto-udp",
  "smoltcp",
@@ -1168,6 +1191,8 @@ dependencies = [
  "fictionet-engine-ip",
  "fictionet-engine-tcp",
  "fictionet-engine-udp",
+ "fictionet-interface-datagrams",
+ "fictionet-interface-packets",
  "fictionet-proto-tcp",
  "smoltcp",
 ]

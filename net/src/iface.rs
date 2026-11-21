@@ -26,13 +26,17 @@
 //! - Changing the addresses or routes rebuilds the IP engine.
 //! - The engines count whole milliseconds.
 
-use fictionet_codec::parse::Span;
-use fictionet_core::{Down, Holds, Queue, Room, SM, Source, Stream, Time, Up};
+use fictionet_core::net::Address;
+use fictionet_core::{Down, Holds, Outgoing, Queue, SM, Source, Stream, Time, Up};
 use fictionet_engine_ip::{
-    Config as IpConfig, Frame, Held, IpLayer, Link, LinkCast, List, Local4, Output, Prefix6,
-    Request, Send, Set256,
+    Config as IpConfig, Delivery, Downward, Ids, Incoming, Ip as IpEngine, List, Local4, Memory,
+    Prefix6, Request, Row, Set256, Tables, Upward,
 };
 use fictionet_engine_tcp::rules::reset_reply;
+use fictionet_interface_datagrams::{
+    IpSend, Options4, PortUnreachable, Up as FromIp, Upward as Transport,
+};
+use fictionet_interface_packets::{FromIp as ToLink, IpInput, LinkCast, ToIp};
 
 use crate::buf::{self, Buf};
 use crate::phy::{Device, Medium, RxToken, TxToken};
@@ -46,9 +50,52 @@ use crate::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address, I
 /// The most addresses an interface holds, as smoltcp's default.
 pub const IFACE_MAX_ADDR_COUNT: usize = 5;
 
-/// The IP engine: 64 places in each queue, 8 reassemblies, 128 fragment
-/// rows, 256 history rows.
-type Ip = IpLayer<Buf, 64, 8, 128, 256>;
+/// The IP engine's memory, made with the interface: 64 places in each
+/// queue, 8 reassemblies, 128 fragment rows, 64 rows in each history.
+struct IpMemory;
+
+impl Memory for IpMemory {
+    type Packet = Buf;
+    type Up = Vec<Option<Upward<Buf>>>;
+    type Down = Vec<Option<Downward<Buf>>>;
+    type Reassemblies = Vec<Row<fictionet_engine_ip::Reassembly>>;
+    type Fragments = Vec<Row<fictionet_engine_ip::Fragment<Buf>>>;
+    type Routes = Vec<Row<fictionet_engine_ip::Route>>;
+    type Paths = Vec<Row<fictionet_engine_ip::PathMtu>>;
+    type Failed = Vec<Row<Address>>;
+    type Ids = Vec<Ids>;
+    type Sent = Vec<Option<fictionet_engine_ip::Sent<Buf>>>;
+    type Buckets = Vec<usize>;
+}
+
+/// The IP engine over the thread's buffers.
+type Ip = IpEngine<buf::Packets, IpMemory>;
+
+fn rows<T>(n: usize) -> Vec<Row<T>> {
+    (0..n).map(|_| Row::EMPTY).collect()
+}
+
+fn nones<T>(n: usize) -> Vec<Option<T>> {
+    (0..n).map(|_| None).collect()
+}
+
+/// The IP engine's memory.
+fn ip_tables() -> Tables<IpMemory> {
+    Tables {
+        up: nones(64),
+        down: nones(64),
+        reassemblies: rows(8),
+        reassembly_buckets: vec![0; 16],
+        fragments: rows(128),
+        routes: rows(64),
+        route_buckets: vec![0; 64],
+        paths: rows(64),
+        path_buckets: vec![0; 64],
+        failed: rows(8),
+        ids: vec![Ids::FRESH; 64],
+        sent: nones(64),
+    }
+}
 
 /// Requests waiting for IP's room.
 const TO_IP: usize = 256;
@@ -254,7 +301,7 @@ pub struct Interface {
     inner: Context,
     seed: u64,
     ip: Box<Ip>,
-    to_ip: Box<Queue<Request<Buf>, TO_IP>>,
+    to_ip: Box<Queue<Down<Outgoing<Request<Buf>>>, TO_IP>>,
 }
 
 impl core::fmt::Debug for Interface {
@@ -266,11 +313,17 @@ impl core::fmt::Debug for Interface {
 }
 
 /// A source over the requests waiting for IP.
-struct Waiting<'q>(&'q mut Queue<Request<Buf>, TO_IP>);
+struct Waiting<'q>(&'q mut Queue<Down<Outgoing<Request<Buf>>>, TO_IP>);
 
-impl Source<Down<Request<Buf>>> for Waiting<'_> {
-    fn next(&mut self) -> Option<Down<Request<Buf>>> {
-        self.0.pop().map(Down)
+/// IP takes a request when it has room for that request: it reads it here
+/// first.
+impl Source<Down<Outgoing<Request<Buf>>>> for Waiting<'_> {
+    fn next(&mut self) -> Option<Down<Outgoing<Request<Buf>>>> {
+        self.0.pop()
+    }
+
+    fn front(&self) -> Option<&Down<Outgoing<Request<Buf>>>> {
+        self.0.front()
     }
 }
 
@@ -323,7 +376,6 @@ fn ip_config(addrs: &IpAddrs, routes: &Routes, mtu: usize, seed: u64) -> IpConfi
         emtu4: 65535,
         emtu6: 65535,
         timeout4: 60000,
-        slots: 8,
         mdl_beyond_minute: 0,
         default_ttl: 64,
         default_hop_limit: 64,
@@ -334,7 +386,7 @@ fn ip_config(addrs: &IpAddrs, routes: &Routes, mtu: usize, seed: u64) -> IpConfi
         discover4: false,
         discover6: false,
         pmtu_age: None,
-        state_budget: u64::MAX / 2,
+        table_key: seed,
         id_seed,
     }
 }
@@ -342,7 +394,7 @@ fn ip_config(addrs: &IpAddrs, routes: &Routes, mtu: usize, seed: u64) -> IpConfi
 /// A new IP engine.
 fn new_ip(addrs: &IpAddrs, routes: &Routes, mtu: usize, seed: u64, now: u64) -> Box<Ip> {
     let config = ip_config(addrs, routes, mtu, seed);
-    Box::new(Ip::new(config, now).expect("the IP settings are valid"))
+    Box::new(Ip::new(config, now, buf::Packets, ip_tables()).expect("the IP settings are valid"))
 }
 
 impl Interface {
@@ -451,19 +503,22 @@ impl Interface {
     /// Hands the waiting requests to IP, while it has room.
     fn flush(&mut self, now: Time) {
         if !self.to_ip.is_empty() {
-            let _ =
-                SM::<Down<Request<Buf>>>::step(&mut *self.ip, now, &mut Waiting(&mut self.to_ip));
+            let _ = SM::<Down<Outgoing<Request<Buf>>>>::step(
+                &mut *self.ip,
+                now,
+                &mut Waiting(&mut self.to_ip),
+            );
         }
     }
 
     /// Whether a request can wait for IP.
     fn room(&self) -> bool {
-        self.to_ip.len() < TO_IP && Room::<Down<Request<Buf>>>::room(&*self.ip)
+        self.to_ip.len() < TO_IP
     }
 
     /// Puts a request in line for IP and hands what waits to it.
-    fn request(&mut self, now: Time, request: Request<Buf>) {
-        let _ = self.to_ip.push(request);
+    fn request(&mut self, now: Time, protocol: u8, request: Request<Buf>) {
+        let _ = self.to_ip.push(Down(Outgoing::Stamped(protocol, request)));
         self.flush(now);
     }
 
@@ -477,26 +532,19 @@ impl Interface {
         bytes: Buf,
         (tos, hop_limit, dont_fragment, receiver_limit): (u8, Option<u8>, bool, Option<u32>),
     ) {
-        let len = bytes.len();
-        let send = Send {
+        let send = IpSend {
             source: source.to_engine(),
             destination: destination.to_engine(),
             protocol,
             tos,
             hop_limit,
             dont_fragment,
-            options: Held {
-                buf: Buf::empty(),
-                span: Span { start: 0, end: 0 },
-            },
-            payload: Held {
-                buf: bytes,
-                span: Span { start: 0, end: len },
-            },
+            options: Options4::NONE,
+            payload: bytes,
             receiver_limit,
             initializing: false,
         };
-        self.request(now, Request::Send(send));
+        self.request(now, protocol, Request::Send(send));
     }
 
     /// Brings the interface to `timestamp`: what the device received goes
@@ -527,11 +575,12 @@ impl Interface {
                 .receive(timestamp)
                 .map(|(rx, _)| rx.consume(|bytes| Buf::copy_of(bytes, 0)))
             {
-                let mut one = fictionet_core::endpoints::One(Some(Up(Link::Packet4(
-                    packet,
-                    LinkCast::Unicast,
-                ))));
-                let _ = SM::<Up<Link<Buf>>>::step(&mut *self.ip, now, &mut one);
+                let mut one =
+                    fictionet_core::endpoints::One(Some(Up(ToIp::Packet(IpInput::Ipv4 {
+                        bytes: packet,
+                        link: LinkCast::Unicast,
+                    }))));
+                let _ = SM::<Up<Incoming<Buf>>>::step(&mut *self.ip, now, &mut one);
                 self.deliver(now, sockets);
                 self.transmit(timestamp, device);
                 changed = true;
@@ -596,32 +645,33 @@ impl Interface {
     fn deliver(&mut self, now: Time, sockets: &mut SocketSet<'_>) {
         self.flush(now);
         while self.room() {
-            let Some(Up(output)) = Source::<Up<Output<Buf>>>::next(&mut *self.ip) else {
+            let Some(Up(output)) = Source::<Up<Upward<Buf>>>::next(&mut *self.ip) else {
                 break;
             };
             match output {
-                Output::Deliver(d, handle) => {
-                    let payload = d.payload.buf.part(d.payload.span.start, d.payload.span.end);
-                    let source = IpAddress::from_engine(d.source);
-                    let destination = IpAddress::from_engine(d.destination);
-                    let verdict = match d.protocol {
+                FromIp::Upward(Transport::Transport { protocol, d }) => {
+                    let bytes = d.received.datagram.bytes;
+                    let payload = d.packet.part(bytes.start, bytes.end);
+                    let source = IpAddress::from_engine(d.received.datagram.source);
+                    let destination = IpAddress::from_engine(d.received.datagram.destination);
+                    let verdict = match protocol {
                         6 => {
-                            let ce = d.header.bytes().get(1).is_some_and(|b| b & 3 == 3);
+                            let ce = d.received.datagram.tos & 3 == 3;
                             self.tcp_input(now, sockets, (source, destination), &payload, ce);
                             Verdict::Release
                         }
                         17 => udp_input(now, sockets, &d, payload),
                         _ => Verdict::Release,
                     };
-                    let request = match verdict {
-                        Verdict::Release => Request::ReleaseDelivery(handle),
-                        Verdict::PortUnreachable => {
-                            Request::PortUnreachable4(handle, LinkCast::Unicast)
-                        }
-                    };
-                    self.request(now, request);
+                    if let Verdict::PortUnreachable = verdict {
+                        self.request(
+                            now,
+                            protocol,
+                            Request::PortUnreachable(PortUnreachable { datagram: d }),
+                        );
+                    }
                 }
-                Output::PathMtuChanged(notice) => {
+                FromIp::PathMtu { notice, .. } => {
                     let destination = IpAddress::from_engine(notice.destination);
                     for item in sockets.items_mut() {
                         if let Socket::Tcp(s) = item
@@ -707,25 +757,30 @@ impl Interface {
 
     /// Writes what IP sends to the device, while the device takes it.
     fn transmit<D: Device + ?Sized>(&mut self, timestamp: Instant, device: &mut D) {
-        while Holds::<Down<Frame<Buf>>>::holds(&*self.ip) {
+        while Holds::<Down<Downward<Buf>>>::holds(&*self.ip) {
+            // What is not a datagram (an address to install on a link, a
+            // group to join) has no link here to take it.
+            let sends = matches!(self.ip.peek_down(), Some(ToLink::Send(_)));
+            if !sends {
+                let _ = Source::<Down<Downward<Buf>>>::next(&mut *self.ip);
+                continue;
+            }
             let Some(token) = device.transmit(timestamp) else {
                 break;
             };
-            let Some(Down(frame)) = Source::<Down<Frame<Buf>>>::next(&mut *self.ip) else {
+            let Some(Down(ToLink::Send(frame))) =
+                Source::<Down<Downward<Buf>>>::next(&mut *self.ip)
+            else {
                 break;
             };
-            let head = usize::from(frame.head_len);
-            let body = frame.body.bytes();
-            token.consume(head + body.len(), |out| {
-                out[..head].copy_from_slice(&frame.head[..head]);
-                out[head..].copy_from_slice(body);
-            });
+            let bytes = frame.bytes.as_ref();
+            token.consume(bytes.len(), |out| out.copy_from_slice(bytes));
         }
     }
 
     /// When the interface next needs a poll, `None` for never.
     pub fn poll_at(&mut self, timestamp: Instant, sockets: &SocketSet<'_>) -> Option<Instant> {
-        if !self.to_ip.is_empty() || Holds::<Down<Frame<Buf>>>::holds(&*self.ip) {
+        if !self.to_ip.is_empty() || Holds::<Down<Downward<Buf>>>::holds(&*self.ip) {
             return Some(timestamp);
         }
         let mut at: Option<Instant> = None;
@@ -763,13 +818,9 @@ impl Interface {
 
 /// A UDP datagram from IP: to the socket bound to its port; its verdict
 /// for IP. With no socket, Port Unreachable (RFC 1122 4.1.3.1).
-fn udp_input(
-    now: Time,
-    sockets: &mut SocketSet<'_>,
-    d: &fictionet_engine_ip::Delivery<Buf>,
-    payload: Buf,
-) -> Verdict {
-    let destination = IpAddress::from_engine(d.destination);
+fn udp_input(now: Time, sockets: &mut SocketSet<'_>, d: &Delivery<Buf>, payload: Buf) -> Verdict {
+    let r = &d.received.datagram;
+    let destination = IpAddress::from_engine(r.destination);
     let bytes = payload.as_ref();
     if bytes.len() < 8 {
         return Verdict::Release;
@@ -779,20 +830,29 @@ fn udp_input(
         if let Socket::Udp(socket) = item
             && socket.accepts(destination, port)
         {
-            let datagram = fictionet_engine_udp::Datagram {
-                source: d.source,
-                destination: d.destination,
-                specific_destination: d.spec_dest.unwrap_or(d.destination),
-                bytes: payload,
-                options: Buf::empty(),
-                tos: d.header.bytes().get(1).copied().unwrap_or(0),
-                reply_allowed: d.reportable,
-                directed_broadcast: false,
+            let datagram = fictionet_engine_udp::Received {
+                datagram: fictionet_engine_udp::IpDatagram {
+                    source: r.source,
+                    destination: r.destination,
+                    specific_destination: Some(r.specific_destination.unwrap_or(r.destination)),
+                    bytes: payload,
+                    options: Buf::empty(),
+                    tos: r.tos,
+                    reply_allowed: r.reply_allowed,
+                    directed_broadcast: r.directed_broadcast,
+                },
+                facts: fictionet_engine_udp::AddressFacts {
+                    interface_addresses: (),
+                    link: LinkCast::Unicast,
+                    source_directed_broadcast: false,
+                    from_outside: true,
+                    source_anycast: false,
+                },
             };
             return socket.input(now, datagram);
         }
     }
-    if d.reportable {
+    if d.received.datagram.reply_allowed {
         Verdict::PortUnreachable
     } else {
         Verdict::Release
