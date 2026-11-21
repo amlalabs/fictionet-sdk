@@ -13,4 +13,5 @@ package protoAsn1 where
 @[default_target] lean_lib FictionetProtoAsn1
 
 @[default_target] lean_lib Asn1Codec
-@[default_target] lean_lib Asn1Refinement
+@[default_target] lean_lib Asn1HeaderSteps
+@[default_target] lean_lib Asn1Header

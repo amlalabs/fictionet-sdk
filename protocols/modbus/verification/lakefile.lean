@@ -65,3 +65,7 @@ package protoModbus where
 @[default_target] lean_lib ModbusFileSpec
 
 @[default_target] lean_lib ModbusFileRequest
+
+@[default_target] lean_lib ModbusRfc
+
+@[default_target] lean_lib ModbusRfcCheck
