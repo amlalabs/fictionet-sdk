@@ -81,12 +81,14 @@ impl<T, S: AsRef<[Row<T>]> + AsMut<[Row<T>]>> Table<T, S> {
     }
 
     /// How many rows the table has.
+    #[inline]
     pub(crate) fn capacity(&self) -> usize {
         let rows: &[Row<T>] = self.rows.as_ref();
         rows.len()
     }
 
     /// Rows held, over every chain.
+    #[inline]
     pub(crate) const fn len(&self) -> usize {
         self.len
     }
@@ -97,6 +99,7 @@ impl<T, S: AsRef<[Row<T>]> + AsMut<[Row<T>]>> Table<T, S> {
     }
 
     /// The item in row `row`.
+    #[inline]
     pub(crate) fn get(&self, row: usize) -> Option<&T> {
         let rows: &[Row<T>] = self.rows.as_ref();
         if row >= rows.len() {
@@ -109,6 +112,7 @@ impl<T, S: AsRef<[Row<T>]> + AsMut<[Row<T>]>> Table<T, S> {
     }
 
     /// A copy of the item in row `row`.
+    #[inline]
     pub(crate) fn copied(&self, row: usize) -> Option<T>
     where
         T: Copy,
@@ -133,6 +137,7 @@ impl<T, S: AsRef<[Row<T>]> + AsMut<[Row<T>]>> Table<T, S> {
     }
 
     /// The row after `row` in its chain, or `END`.
+    #[inline]
     pub(crate) fn next(&self, row: usize) -> usize {
         let rows: &[Row<T>] = self.rows.as_ref();
         match rows.get(row) {
@@ -142,6 +147,7 @@ impl<T, S: AsRef<[Row<T>]> + AsMut<[Row<T>]>> Table<T, S> {
     }
 
     /// The row after `row` in its bucket, or `END`.
+    #[inline]
     pub(crate) fn bucket_next(&self, row: usize) -> usize {
         let rows: &[Row<T>] = self.rows.as_ref();
         match rows.get(row) {
@@ -354,6 +360,7 @@ impl<S: AsRef<[usize]> + AsMut<[usize]>> Buckets<S> {
     }
 
     /// The first row of the bucket of `hash`.
+    #[inline]
     pub(crate) fn first(&self, hash: u64) -> usize {
         let heads: &[usize] = self.heads.as_ref();
         match heads.get(hash as usize & self.mask) {
@@ -410,17 +417,16 @@ impl<S: AsRef<[usize]> + AsMut<[usize]>> Buckets<S> {
 /// with a secret odd multiplier, so a peer that does not know `key` cannot
 /// choose words that share a bucket.
 pub(crate) const fn mix(key: u64, words: [u64; 4]) -> u64 {
+    let k = key | 1;
     let mut h = key;
-    let mut i = 0;
-    while i < 4 {
-        h ^= words[i];
-        h = h.wrapping_mul(0x9e37_79b9_7f4a_7c15 | 1);
-        h ^= h >> 29;
-        h = h.wrapping_mul(key | 1);
-        h ^= h >> 32;
-        i += 1;
-    }
-    h
+    h = (h ^ words[0]).wrapping_mul(k);
+    h ^= h >> 32;
+    h = (h ^ words[1]).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    h ^= h >> 29;
+    h = (h ^ words[2]).wrapping_mul(k);
+    h ^= h >> 32;
+    h = (h ^ words[3]).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    h ^ (h >> 31)
 }
 
 /// A queue over the caller's slice `S` of rows, oldest first.
@@ -455,11 +461,13 @@ impl<T, S: AsRef<[Option<T>]> + AsMut<[Option<T>]>> Ring<T, S> {
     }
 
     /// Whether it holds nothing.
+    #[inline]
     pub(crate) const fn is_empty(&self) -> bool {
         self.len == 0
     }
 
     /// How many more items it takes.
+    #[inline]
     pub(crate) fn free(&self) -> usize {
         let capacity = self.capacity();
         if self.len < capacity {
@@ -470,6 +478,7 @@ impl<T, S: AsRef<[Option<T>]> + AsMut<[Option<T>]>> Ring<T, S> {
     }
 
     /// The index of the `k`th item from the oldest.
+    #[inline]
     fn at(&self, k: usize) -> usize {
         let capacity = self.capacity();
         let i = self.head + k;
@@ -477,6 +486,7 @@ impl<T, S: AsRef<[Option<T>]> + AsMut<[Option<T>]>> Ring<T, S> {
     }
 
     /// Adds `item` after the newest, or hands it back when full.
+    #[inline]
     pub(crate) fn push(&mut self, item: T) -> Result<(), T> {
         if self.len >= self.capacity() {
             return Err(item);
@@ -494,6 +504,7 @@ impl<T, S: AsRef<[Option<T>]> + AsMut<[Option<T>]>> Ring<T, S> {
     }
 
     /// Takes the oldest item out.
+    #[inline]
     pub(crate) fn pop(&mut self) -> Option<T> {
         if self.len == 0 {
             return None;
@@ -529,6 +540,7 @@ impl<T, S: AsRef<[Option<T>]> + AsMut<[Option<T>]>> Ring<T, S> {
     }
 
     /// The oldest item.
+    #[inline]
     pub(crate) fn front(&self) -> Option<&T> {
         self.get(0)
     }

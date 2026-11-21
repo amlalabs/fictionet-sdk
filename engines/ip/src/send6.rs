@@ -12,7 +12,7 @@ use fictionet_interface_datagrams::Refusal;
 use fictionet_interface_packets::{Frame, ToLink};
 
 use crate::engine::{Ip, Memory, Send, Wire};
-use crate::send::{Ext6, Head, copied, frame_tos};
+use crate::send::{Ext6, Head, Hop, copied, frame_tos};
 use crate::wire::{byte_at, put16, put32, put128};
 
 /// The octets a fragment's headers take: the IPv6 header and the Fragment
@@ -226,16 +226,19 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         source: u128,
         destination: u128,
     ) -> Result<(), Refusal> {
+        let Some(hop) = self.next_hop(&r.source, &r.destination, r.tos) else {
+            return Err(Refusal::NotSendable);
+        };
         if self.sendable6(&r, source, destination, self.emtu_s6(source, destination)) {
             let mut head = self.head_of(&r, 0);
             if jumbo_inserted(&r) {
                 head.ext6 = Ext6::Jumbo;
             }
-            return self.transmit(&head, r.payload);
+            return self.transmit(&head, r.payload, hop);
         }
         if self.fragmentable6(&r, source, destination) {
             let head = self.head_of(&r, 0);
-            return self.fragments6(&head, r.payload);
+            return self.fragments6(&head, r.payload, hop);
         }
         Err(Refusal::NotSendable)
     }
@@ -286,13 +289,10 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// RFC 8200 4.5: the packet of `head` and `body` goes out in fragments,
     /// each but the last carrying the largest multiple of eight octets that
     /// fits EMTU_S, under one fresh Identification.
-    pub(crate) fn fragments6(&mut self, head: &Head, body: P::Packet) -> Result<(), Refusal> {
+    pub(crate) fn fragments6(&mut self, head: &Head, body: P::Packet, hop: Hop) -> Result<(), Refusal> {
         let (source, destination) = match (head.source, head.destination) {
             (Address::V6(s), Address::V6(d)) => (s, d),
             _ => return Err(Refusal::NotSendable),
-        };
-        let Some(hop) = self.next_hop(&head.source, &head.destination, head.tos) else {
-            return Err(Refusal::NotSendable);
         };
         let emtu = self.emtu_s6(source, destination);
         let Some(plan) = plan_for6(head.protocol, body.as_ref(), emtu) else {
@@ -387,16 +387,8 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         if out.len() < total {
             return None;
         }
-        let mut i = 0;
-        while i < 40 {
-            out[i] = ip[i];
-            i += 1;
-        }
-        let mut i = 0;
-        while i < prefix {
-            out[40 + i] = body[i];
-            i += 1;
-        }
+        out[..40].copy_from_slice(&ip[..40]);
+        out[40..40 + prefix].copy_from_slice(&body[..prefix]);
         out[40 + field] = 44;
         out[40 + prefix] = body[field];
         out[41 + prefix] = 0;
@@ -407,11 +399,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         out[46 + prefix] = (id >> 8) as u8;
         out[47 + prefix] = id as u8;
         let from = prefix + start as usize;
-        let mut i = 0;
-        while i < data {
-            out[48 + prefix + i] = body[from + i];
-            i += 1;
-        }
+        out[48 + prefix..total].copy_from_slice(&body[from..from + data]);
         Some(([0u8; 72], 0, packet))
     }
 }

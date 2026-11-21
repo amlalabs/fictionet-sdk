@@ -134,6 +134,23 @@ pub(crate) fn quoted_upper(p: &[u8], first: u8, start: usize) -> Option<(u8, usi
     }
 }
 
+/// Whether the upper-layer header `upper` of `p` (protocol and position)
+/// is an ICMPv6 error or Redirect within `limit` octets: no error answers
+/// one (RFC 4443 2.4(e.1); RFC 4861 8).
+fn icmp_error6(p: &[u8], upper: Option<(u8, usize)>, limit: usize) -> bool {
+    match upper {
+        Some((nh, position)) => {
+            if (nh == 58) & (position < limit) {
+                let kind = byte_at(p, position);
+                (kind < 128) | (kind == 137)
+            } else {
+                false
+            }
+        }
+        None => false,
+    }
+}
+
 /// The ICMP checks for IPv4 (RFC 792; RFC 6633 8): checksum, length and a
 /// known type other than Source Quench.
 pub(crate) fn valid_icmp4(bytes: &[u8]) -> bool {
@@ -214,16 +231,33 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// octets, may be sent.
     pub(crate) fn may_report6(&self, p: &[u8], limit: usize, group: bool, exempt: bool) -> bool {
         let quoted = if limit <= p.len() { &p[..limit] } else { p };
-        if let Some((nh, position)) = quoted_upper(quoted, byte_at(p, 6), 40) {
-            if nh == 58 {
-                if position < limit {
-                    let kind = byte_at(p, position);
-                    if (kind < 128) | (kind == 137) {
-                        return false;
-                    }
-                }
-            }
+        if icmp_error6(p, quoted_upper(quoted, byte_at(p, 6), 40), limit) {
+            return false;
         }
+        self.may_report6_addresses(p, group, exempt)
+    }
+
+    /// `may_report6` of a packet whose upper-layer header the walk found:
+    /// `protocol` at `position`, up to `limit` octets. The structural walk
+    /// `may_report6` makes ends at the same header, so it is not made again.
+    pub(crate) fn may_report6_at(
+        &self,
+        p: &[u8],
+        protocol: u8,
+        position: usize,
+        limit: usize,
+        group: bool,
+    ) -> bool {
+        if icmp_error6(p, Some((protocol, position)), limit) {
+            return false;
+        }
+        self.may_report6_addresses(p, group, false)
+    }
+
+    /// The address checks of RFC 4443 2.4(e): not to a multicast
+    /// destination or link group unless `exempt`, nor from an unspecified,
+    /// multicast or anycast source.
+    fn may_report6_addresses(&self, p: &[u8], group: bool, exempt: bool) -> bool {
         let destination = be128(p, 24);
         if !exempt {
             if multicast6(destination) | group {

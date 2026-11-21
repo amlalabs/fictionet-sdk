@@ -103,6 +103,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     }
 
     /// One item from the link. The caller checked `room_below`.
+    #[inline(always)]
     pub fn from_link(&mut self, item: Incoming<P::Packet>) {
         match item {
             FromLink::Input(IpInput::Ipv4 { bytes, link }) => self.packet4(bytes, link),
@@ -115,6 +116,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
 
     /// One request of the protocol numbered `protocol`. The caller checked
     /// room for it.
+    #[inline(always)]
     pub fn request(&mut self, protocol: u8, r: Request<P::Packet>) {
         match r {
             Asked::Send(s) => self.send(protocol, s),

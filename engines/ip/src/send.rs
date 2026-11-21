@@ -252,13 +252,10 @@ pub(crate) fn copied<P: Packets>(packets: &mut P, from: &[u8]) -> Option<P::Pack
         return None;
     };
     let to: &mut [u8] = packet.as_mut();
-    let mut k = 0;
-    while k < from.len() {
-        if k < to.len() {
-            to[k] = from[k];
-        }
-        k += 1;
+    if to.len() != from.len() {
+        return None;
     }
+    to.copy_from_slice(from);
     Some(packet)
 }
 
@@ -357,8 +354,9 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// octets: its source is the host's, valid (RFC 1122 3.2.1.3), its
     /// destination not {0, ..} or loopback, not an ICMP error (only IP sends
     /// those, RFC 1122 3.2.2), a TTL other than zero (RFC 1122 3.2.1.7), its
-    /// options sendable, its size within `emtu` and, with Path MTU Discovery
-    /// on, within the receiver's assurance (RFC 1122 3.3.3), and a next hop.
+    /// options sendable, and its size within `emtu` and, with Path MTU
+    /// Discovery on, within the receiver's assurance (RFC 1122 3.3.3). The
+    /// caller finds its next hop.
     fn sendable4(&self, r: &Send<P::Packet>, source: u32, destination: u32, emtu: u64) -> bool {
         let payload = r.payload.as_ref();
         let local = self.config.local4(source) | (r.initializing & (source >> 24 == 0));
@@ -392,11 +390,12 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         {
             return false;
         }
-        self.next_hop(&r.source, &r.destination, r.tos).is_some()
+        true
     }
 
     /// Whether an IPv6 SEND `r` may go as one packet within `emtu` octets
     /// (RFC 8200 3, 5; RFC 4291 2.5.2, 2.5.3, 2.7; RFC 4443 2.1; RFC 2675).
+    /// The caller finds its next hop.
     pub(crate) fn sendable6(
         &self,
         r: &Send<P::Packet>,
@@ -434,10 +433,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         if !supplied_jumbo_ok(r) {
             return false;
         }
-        if 40 + length > emtu {
-            return false;
-        }
-        self.next_hop(&r.source, &r.destination, r.tos).is_some()
+        40 + length <= emtu
     }
 
     /// The headers of the datagram `r` sends with Identification `id`: TOS
@@ -494,6 +490,9 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
 
     /// An IPv4 SEND.
     fn send4(&mut self, r: Send<P::Packet>, s: u32, d: u32) -> Result<(), Refusal> {
+        let Some(hop) = self.next_hop(&r.source, &r.destination, r.tos) else {
+            return Err(Refusal::NotSendable);
+        };
         let emtu = self.emtu_s4(s, d, r.tos);
         if self.sendable4(&r, s, d, emtu) {
             // An atomic datagram's Identification may be any value (RFC
@@ -507,21 +506,18 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
                 }
             };
             let head = self.head_of(&r, id);
-            return self.transmit(&head, r.payload);
+            return self.transmit(&head, r.payload, hop);
         }
         if !r.dont_fragment & self.sendable4(&r, s, d, 65535) {
             let head = self.head_of(&r, 0);
-            return self.fragments4(&head, r.payload);
+            return self.fragments4(&head, r.payload, hop);
         }
         Err(Refusal::NotSendable)
     }
 
     /// Writes the headers for `body` and gives the frame to the link for
     /// its next hop; the route the next hop chose goes into the cache.
-    pub(crate) fn transmit(&mut self, head: &Head, body: P::Packet) -> Result<(), Refusal> {
-        let Some(hop) = self.next_hop(&head.source, &head.destination, head.tos) else {
-            return Err(Refusal::NotSendable);
-        };
+    pub(crate) fn transmit(&mut self, head: &Head, body: P::Packet, hop: Hop) -> Result<(), Refusal> {
         if self.down.free() == 0 {
             return Err(Refusal::Busy);
         }
@@ -547,13 +543,10 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// carrying a multiple of eight data octets, the first with every
     /// option and later ones with the copied ones, under one fresh
     /// Identification.
-    pub(crate) fn fragments4(&mut self, head: &Head, body: P::Packet) -> Result<(), Refusal> {
+    pub(crate) fn fragments4(&mut self, head: &Head, body: P::Packet, hop: Hop) -> Result<(), Refusal> {
         let (source, destination) = match (head.source, head.destination) {
             (Address::V4(s), Address::V4(d)) => (s, d),
             _ => return Err(Refusal::NotSendable),
-        };
-        let Some(hop) = self.next_hop(&head.source, &head.destination, head.tos) else {
-            return Err(Refusal::NotSendable);
         };
         let length = body.as_ref().len() as u64;
         // Every fragment carries data, so an empty datagram has none.
@@ -682,18 +675,16 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
             return;
         };
         let to: &mut [u8] = prefix.as_mut();
-        let mut k = 0;
-        while k < kept {
-            let octet = if k < length {
-                head[k]
-            } else {
-                byte_at(body, k - length)
-            };
-            if k < to.len() {
-                to[k] = octet;
-            }
-            k += 1;
+        if to.len() != kept {
+            return;
         }
+        let first = if kept < length { kept } else { length };
+        to[..first].copy_from_slice(&head[..first]);
+        let rest = kept - first;
+        if rest > body.len() {
+            return;
+        }
+        to[first..kept].copy_from_slice(&body[..rest]);
         if self.sent.free() == 0 {
             let _ = self.sent.pop();
         }
@@ -724,14 +715,17 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// refused. The protocol learns which.
     pub(crate) fn probe(&mut self, protocol: u8, request: Send<P::Packet>, mtu: u32) {
         let destination = request.destination;
-        let result = if self.probe_sendable(&request, mtu) {
+        let hop = self.next_hop(&request.source, &request.destination, request.tos);
+        let result = if let Some(hop) = hop
+            && self.probe_sendable(&request, mtu)
+        {
             let mut head = self.head_of(&request, 0);
             if request.destination.is_v6() & jumbo_inserted(&request) {
                 head.ext6 = Ext6::Jumbo;
             }
             let source = request.source;
             let tos = request.tos;
-            match self.transmit(&head, request.payload) {
+            match self.transmit(&head, request.payload, hop) {
                 Ok(()) => {
                     self.probe_path(&source, &destination, tos, mtu);
                     Ok(())

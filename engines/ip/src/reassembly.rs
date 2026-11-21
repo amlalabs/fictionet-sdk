@@ -163,13 +163,16 @@ pub(crate) fn gather<B: AsRef<[u8]>, S: AsRef<[Row<Fragment<B>>]> + AsMut<[Row<F
 
 /// Writes `bytes` into `out` from `at`, nothing past its end.
 pub(crate) fn put(out: &mut [u8], at: usize, bytes: &[u8]) {
-    let mut k = 0;
-    while k < bytes.len() {
-        if at + k < out.len() {
-            out[at + k] = bytes[k];
-        }
-        k += 1;
+    if at > out.len() {
+        return;
     }
+    let room = out.len() - at;
+    let n = if bytes.len() < room {
+        bytes.len()
+    } else {
+        room
+    };
+    out[at..at + n].copy_from_slice(&bytes[..n]);
 }
 
 /// What a reassembly holds that the next fragment is checked against.

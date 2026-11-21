@@ -32,11 +32,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         let (c, d) = address_words(destination);
         let hash = self.hash([a ^ ((protocol as u64) << 56), b, c, d]);
         let buckets: &[Ids] = self.ids.as_ref();
-        let n = buckets.len() as u64;
-        if n == 0 {
-            return 0;
-        }
-        (hash % n) as usize
+        (hash as usize) & (buckets.len().wrapping_sub(1))
     }
 
     /// An Identification for a non-atomic datagram of the tuple: 16 bits

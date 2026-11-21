@@ -86,11 +86,7 @@ pub(crate) fn build_error<P: Packets>(
     out[5] = (rest >> 16) as u8;
     out[6] = (rest >> 8) as u8;
     out[7] = rest as u8;
-    let mut k = 0;
-    while k < quoted {
-        out[8 + k] = invoking[k];
-        k += 1;
-    }
+    out[8..size].copy_from_slice(&invoking[..quoted]);
     let mut sum = checksum::Internet::new();
     if let (Address::V6(s), Address::V6(d)) = (source, destination) {
         let mut pseudo = [0u8; 40];
@@ -196,10 +192,13 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
             options: Options4::NONE,
             ext6: Ext6::None,
         };
+        let Some(hop) = self.next_hop(&source, &destination, 0) else {
+            return;
+        };
         let sent = if whole {
-            self.transmit(&head, message).is_ok()
+            self.transmit(&head, message, hop).is_ok()
         } else {
-            self.fragments4(&head, message).is_ok()
+            self.fragments4(&head, message, hop).is_ok()
         };
         if sent & ipv6 {
             self.error_credit -= 1000;
