@@ -1,0 +1,444 @@
+import TlsWireRead
+
+/-! # TLS extension data and handshake bodies
+
+The readers of `protocols/tls/src/tls.rs` that `wire::Reader` builds the
+extension data and handshake bodies of RFC 8446 section 4 from, each sound
+and complete (`TlsWireRead.Sound`, `TlsWireRead.Complete`) against its
+grammar in `TlsProtoSpec`. Every theorem is about the Aeneas translation. -/
+
+open Aeneas Aeneas.Std Result fictionet_proto_tls
+open TlsRecord TlsWireRead
+
+namespace TlsBodies
+
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unusedVariables false
+
+theorem v1 : (1#usize).val = 1 := by simp
+theorem v2 : (2#usize).val = 2 := by simp
+theorem v3 : (3#usize).val = 3 := by simp
+
+/-- A reader that gives one sound reader's value, wrapped. -/
+macro "wrap_sound " t:term : tactic => `(tactic| (
+  have h0 := $t
+  beta_reduce at h0
+  step with h0 as ⟨out, r1, h⟩
+  obtain ⟨k, hk, hm, hv⟩ := h
+  cases out with
+  | Err e => err_simp; exact ⟨k, hk, hm, fun v hv => by cases hv⟩
+  | Ok s =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+    obtain ⟨x, hx, hp, hr⟩ := hv s rfl
+    exact ⟨k, hk, hm, fun v hv => by cases hv; exact ⟨x, hx, hp, hr⟩⟩))
+
+/-- A reader that gives one complete reader's value, wrapped. -/
+macro "wrap_complete " t:term : tactic => `(tactic| (
+  have h0 := $t
+  beta_reduce at h0
+  step with h0 as ⟨out, r1, h⟩
+  obtain ⟨s, hs, hm, hr⟩ := h
+  subst hs
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+  exact ⟨_, rfl, hm, hr⟩))
+
+/-! ## Opaque vectors -/
+
+theorem nonempty2_sound :
+    Sound (fun r => tls.read_nonempty r 2#usize) (Tls.opaqueVec ⟨1, 2 ^ 16 - 1⟩) (fun _ => True)
+      spanIs :=
+  read_nonempty_sound 2#usize (by rw [v2]; omega) (2 ^ 16 - 1) (by rw [v2]; decide)
+    (by rw [v2]; decide)
+
+theorem nonempty2_complete :
+    Complete (fun r => tls.read_nonempty r 2#usize) (Tls.opaqueVec ⟨1, 2 ^ 16 - 1⟩) (fun _ => True)
+      spanIs :=
+  read_nonempty_complete 2#usize (by rw [v2]; omega) (2 ^ 16 - 1) (by rw [v2]; decide)
+    (by rw [v2]; decide)
+
+theorem nonempty1_sound :
+    Sound (fun r => tls.read_nonempty r 1#usize) (Tls.opaqueVec ⟨1, 2 ^ 8 - 1⟩) (fun _ => True)
+      spanIs :=
+  read_nonempty_sound 1#usize (by rw [v1]; omega) (2 ^ 8 - 1) (by rw [v1]; decide)
+    (by rw [v1]; decide)
+
+theorem nonempty1_complete :
+    Complete (fun r => tls.read_nonempty r 1#usize) (Tls.opaqueVec ⟨1, 2 ^ 8 - 1⟩) (fun _ => True)
+      spanIs :=
+  read_nonempty_complete 1#usize (by rw [v1]; omega) (2 ^ 8 - 1) (by rw [v1]; decide)
+    (by rw [v1]; decide)
+
+theorem nonempty3_sound :
+    Sound (fun r => tls.read_nonempty r 3#usize) (Tls.opaqueVec ⟨1, 2 ^ 24 - 1⟩) (fun _ => True)
+      spanIs :=
+  read_nonempty_sound 3#usize (by rw [v3]) (2 ^ 24 - 1) (by rw [v3]; decide) (by rw [v3]; decide)
+
+theorem nonempty3_complete :
+    Complete (fun r => tls.read_nonempty r 3#usize) (Tls.opaqueVec ⟨1, 2 ^ 24 - 1⟩) (fun _ => True)
+      spanIs :=
+  read_nonempty_complete 3#usize (by rw [v3]) (2 ^ 24 - 1) (by rw [v3]; decide)
+    (by rw [v3]; decide)
+
+theorem vector2_sound :
+    Sound (fun r => tls.wire.Reader.vector r 2#usize) (Tls.opaqueVec ⟨0, 2 ^ 16 - 1⟩)
+      (fun _ => True) spanIs :=
+  vector_sound 2#usize (by rw [v2]; omega) (2 ^ 16 - 1) (by rw [v2]; decide) (by rw [v2]; decide)
+
+theorem vector2_complete :
+    Complete (fun r => tls.wire.Reader.vector r 2#usize) (Tls.opaqueVec ⟨0, 2 ^ 16 - 1⟩)
+      (fun _ => True) spanIs :=
+  vector_complete 2#usize (by rw [v2]; omega) (2 ^ 16 - 1) (by rw [v2]; decide) (by rw [v2]; decide) 0
+
+theorem vector1_sound :
+    Sound (fun r => tls.wire.Reader.vector r 1#usize) (Tls.opaqueVec ⟨0, 255⟩)
+      (fun _ => True) spanIs :=
+  vector_sound 1#usize (by rw [v1]; omega) 255 (by rw [v1]; decide) (by rw [v1]; decide)
+
+theorem vector1_complete :
+    Complete (fun r => tls.wire.Reader.vector r 1#usize) (Tls.opaqueVec ⟨0, 255⟩)
+      (fun _ => True) spanIs :=
+  vector_complete 1#usize (by rw [v1]; omega) 255 (by rw [v1]; decide) (by rw [v1]; decide) 0
+
+theorem vector1_complete8 :
+    Complete (fun r => tls.wire.Reader.vector r 1#usize) (Tls.opaqueVec ⟨0, 2 ^ 8 - 1⟩)
+      (fun _ => True) spanIs :=
+  vector_complete 1#usize (by rw [v1]; omega) (2 ^ 8 - 1) (by rw [v1]; decide) (by rw [v1]; decide) 0
+
+/-! ## One-field wrappers -/
+
+theorem cookie_sound :
+    Sound tls.Cookie.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.cookieG (fun _ => True)
+      (fun b v x => spanIs b v.cookie x) := by
+  intro r hw
+  unfold tls.Cookie.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_sound nonempty2_sound r hw
+
+theorem cookie_complete :
+    Complete tls.Cookie.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.cookieG (fun _ => True)
+      (fun b v x => spanIs b v.cookie x) := by
+  intro r hw pre tail x hwin hx hq
+  unfold tls.Cookie.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_complete nonempty2_complete r hw pre tail x hwin hx trivial
+
+theorem dn_sound :
+    Sound tls.DistinguishedName.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      (Tls.opaqueVec ⟨1, 2 ^ 16 - 1⟩) (fun _ => True) (fun b v x => spanIs b v.name x) := by
+  intro r hw
+  unfold tls.DistinguishedName.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_sound nonempty2_sound r hw
+
+theorem dn_complete :
+    Complete tls.DistinguishedName.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      (Tls.opaqueVec ⟨1, 2 ^ 16 - 1⟩) (fun _ => True) (fun b v x => spanIs b v.name x) := by
+  intro r hw pre tail x hwin hx hq
+  unfold tls.DistinguishedName.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_complete nonempty2_complete r hw pre tail x hwin hx trivial
+
+theorem pn_sound :
+    Sound tls.ProtocolName.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      (Tls.opaqueVec ⟨1, 2 ^ 8 - 1⟩) (fun _ => True) (fun b v x => spanIs b v.name x) := by
+  intro r hw
+  unfold tls.ProtocolName.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_sound nonempty1_sound r hw
+
+theorem pn_complete :
+    Complete tls.ProtocolName.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      (Tls.opaqueVec ⟨1, 2 ^ 8 - 1⟩) (fun _ => True) (fun b v x => spanIs b v.name x) := by
+  intro r hw pre tail x hwin hx hq
+  unfold tls.ProtocolName.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_complete nonempty1_complete r hw pre tail x hwin hx trivial
+
+theorem et_sound :
+    Sound tls.EncodedTimestamp.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      (Tls.opaqueVec ⟨1, 2 ^ 16 - 1⟩) (fun _ => True) (fun b v x => spanIs b v.timestamp x) := by
+  intro r hw
+  unfold tls.EncodedTimestamp.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_sound nonempty2_sound r hw
+
+theorem et_complete :
+    Complete tls.EncodedTimestamp.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      (Tls.opaqueVec ⟨1, 2 ^ 16 - 1⟩) (fun _ => True) (fun b v x => spanIs b v.timestamp x) := by
+  intro r hw pre tail x hwin hx hq
+  unfold tls.EncodedTimestamp.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_complete nonempty2_complete r hw pre tail x hwin hx trivial
+
+theorem hostName_sound :
+    Sound tls.HostName.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      (Tls.opaqueVec ⟨1, 2 ^ 16 - 1⟩) (fun _ => True) (fun b v x => spanIs b v.name x) := by
+  intro r hw
+  unfold tls.HostName.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_sound nonempty2_sound r hw
+
+theorem hostName_complete :
+    Complete tls.HostName.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      (Tls.opaqueVec ⟨1, 2 ^ 16 - 1⟩) (fun _ => True) (fun b v x => spanIs b v.name x) := by
+  intro r hw pre tail x hwin hx hq
+  unfold tls.HostName.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_complete nonempty2_complete r hw pre tail x hwin hx trivial
+
+theorem supportedVersions_sound :
+    Sound tls.SupportedVersions.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      Tls.supportedVersionsCH (fun _ => True) (fun b v xs => listIs Tls.u16G b v.versions xs) := by
+  intro r hw
+  unfold tls.SupportedVersions.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_sound read_pairs_sound 1#usize (by rw [v1]; omega) 2#usize 254#usize 2 254 v2 (by simp)
+    (by rw [v1]; decide) r hw
+
+theorem supportedVersions_complete :
+    Complete tls.SupportedVersions.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      Tls.supportedVersionsCH (fun _ => True) (fun b v xs => listIs Tls.u16G b v.versions xs) := by
+  intro r hw pre tail x hwin hx hq
+  unfold tls.SupportedVersions.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_complete read_pairs_complete 1#usize (by rw [v1]; omega) 2#usize 254#usize 2 254 v2
+    (by simp) (by rw [v1]; decide) (by rw [v1]; decide) r hw pre tail x hwin hx trivial
+
+theorem algorithms_sound :
+    Sound tls.Algorithms.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      Tls.signatureSchemeListG (fun _ => True) (fun b v xs => listIs Tls.u16G b v.algorithms xs) := by
+  intro r hw
+  unfold tls.Algorithms.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_sound read_pairs_sound 2#usize (by rw [v2]; omega) 2#usize 65534#usize 2 (2 ^ 16 - 2) v2
+    (by simp) (by rw [v2]; decide) r hw
+
+theorem algorithms_complete :
+    Complete tls.Algorithms.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      Tls.signatureSchemeListG (fun _ => True) (fun b v xs => listIs Tls.u16G b v.algorithms xs) := by
+  intro r hw pre tail x hwin hx hq
+  unfold tls.Algorithms.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_complete read_pairs_complete 2#usize (by rw [v2]; omega) 2#usize 65534#usize 2 (2 ^ 16 - 2)
+    v2 (by simp) (by rw [v2]; decide) (by rw [v2]; decide) r hw pre tail x hwin hx trivial
+
+/-- `namedGroupListG` (`<2..2^16-1>`) and the `<2..2^16-2>` of the reader
+take the same values: a list of `uint16` is an even number of octets. -/
+theorem namedGroup_iff (b : Tls.Bytes) (xs : List UInt16) :
+    Tls.namedGroupListG.Parses b xs ↔ Tls.signatureSchemeListG.Parses b xs := by
+  have he := flatMap_u16_length xs
+  constructor
+  · rintro ⟨⟨h1, h2⟩, h3⟩
+    refine ⟨⟨h1, ?_⟩, ?_⟩
+    · show (xs.flatMap Tls.u16).length ≤ 2 ^ 16 - 2
+      have : (xs.flatMap Tls.u16).length ≤ 2 ^ 16 - 1 := h2
+      omega
+    · rw [← h3]; rfl
+  · rintro ⟨⟨h1, h2⟩, h3⟩
+    refine ⟨⟨h1, ?_⟩, ?_⟩
+    · show (xs.flatMap Tls.u16).length ≤ 2 ^ 16 - 1
+      have : (xs.flatMap Tls.u16).length ≤ 2 ^ 16 - 2 := h2
+      omega
+    · rw [← h3]; rfl
+
+theorem namedGroups_sound :
+    Sound tls.Algorithms.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      Tls.namedGroupListG (fun _ => True) (fun b v xs => listIs Tls.u16G b v.algorithms xs) := by
+  intro r hw
+  refine WP.spec_mono (algorithms_sound r hw) ?_
+  rintro ⟨out, r'⟩ h
+  simp only [WP.uncurry'_pair] at h ⊢
+  obtain ⟨k, hk, hm, hv⟩ := h
+  refine ⟨k, hk, hm, fun v hv' => ?_⟩
+  obtain ⟨x, hx, hp, hr⟩ := hv v hv'
+  exact ⟨x, (namedGroup_iff _ _).mpr hx, hp, hr⟩
+
+theorem namedGroups_complete :
+    Complete tls.Algorithms.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      Tls.namedGroupListG (fun _ => True) (fun b v xs => listIs Tls.u16G b v.algorithms xs) := by
+  intro r hw pre tail x hwin hx hq
+  exact algorithms_complete r hw pre tail x hwin ((namedGroup_iff _ _).mp hx) hq
+
+/-- A list of `uint8` as `u8Vec`. -/
+theorem u8Vec_iff (lo hi : Nat) (b : Tls.Bytes) (xs : List UInt8) :
+    (Tls.u8Vec ⟨lo, hi⟩).Parses b xs ↔ (Tls.listVec ⟨lo, hi⟩ u8G).Parses b xs := by
+  have hf := flatMap_u8 xs
+  constructor
+  · rintro ⟨⟨h1, h2⟩, h3⟩
+    refine ⟨⟨fun _ _ => trivial, by rw [hf]; exact h1, by rw [hf]; exact h2⟩, ?_⟩
+    rw [← h3]; show Tls.vec _ (xs.flatMap u8G.enc) = Tls.vec _ xs; rw [hf]
+  · rintro ⟨⟨-, h1, h2⟩, h3⟩
+    refine ⟨⟨by rw [← hf]; exact h1, by rw [← hf]; exact h2⟩, ?_⟩
+    rw [← h3]; show Tls.vec _ xs = Tls.vec _ (xs.flatMap u8G.enc); rw [hf]
+
+/-- The items of a `uint8` list as the spec's. -/
+def u8ListIs (b : List U8) (l : tls.wire.List U8) (xs : List UInt8) : Prop :=
+  listIs u8G b l xs
+
+theorem u8list_sound :
+    Sound (fun r => tls.read_list U8.Insts.Fictionet_proto_tlsTlsWireWire r 1#usize 1#usize 255#usize)
+      (Tls.u8Vec ⟨1, 255⟩) (fun _ => True) u8ListIs := by
+  intro r hw
+  have h0 := read_list_sound U8.Insts.Fictionet_proto_tlsTlsWireWire u8G _ _ u8_item_sound 1#usize (by rw [v1]; omega) 1#usize 255#usize
+    1 255 v1 (by simp) (by rw [v1]; decide) r hw
+  beta_reduce at h0
+  refine WP.spec_mono h0 ?_
+  rintro ⟨out, r'⟩ h
+  simp only [WP.uncurry'_pair] at h ⊢
+  obtain ⟨k, hk, hm, hv⟩ := h
+  refine ⟨k, hk, hm, fun v hv' => ?_⟩
+  obtain ⟨x, hx, -, hr⟩ := hv v hv'
+  exact ⟨x, (u8Vec_iff _ _ _ _).mpr hx, trivial, hr⟩
+
+theorem u8list_complete :
+    Complete (fun r => tls.read_list U8.Insts.Fictionet_proto_tlsTlsWireWire r 1#usize 1#usize 255#usize)
+      (Tls.u8Vec ⟨1, 255⟩) (fun _ => True) u8ListIs := by
+  intro r hw pre tail x hwin hx hq
+  have h0 := read_list_complete U8.Insts.Fictionet_proto_tlsTlsWireWire u8G _ _ u8_item_complete (fun x _ => u8_ne x) 1#usize
+    (by rw [v1]; omega) 1#usize 255#usize 1 255 v1 (by simp) (by rw [v1]; decide)
+    (by rw [v1]; decide) r hw pre tail x hwin ((u8Vec_iff _ _ _ _).mp hx) (fun _ _ => trivial)
+  beta_reduce at h0
+  exact h0
+
+theorem certificateTypes_sound :
+    Sound tls.CertificateTypes.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.certificateTypesG
+      (fun _ => True) (fun b v xs => u8ListIs b v.types xs) := by
+  intro r hw
+  unfold tls.CertificateTypes.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_sound u8list_sound r hw
+
+theorem certificateTypes_complete :
+    Complete tls.CertificateTypes.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.certificateTypesG
+      (fun _ => True) (fun b v xs => u8ListIs b v.types xs) := by
+  intro r hw pre tail x hwin hx hq
+  unfold tls.CertificateTypes.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_complete u8list_complete r hw pre tail x hwin hx trivial
+
+theorem pskModes_sound :
+    Sound tls.PskModes.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.pskModesG
+      (fun _ => True) (fun b v xs => u8ListIs b v.modes xs) := by
+  intro r hw
+  unfold tls.PskModes.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_sound u8list_sound r hw
+
+theorem pskModes_complete :
+    Complete tls.PskModes.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.pskModesG
+      (fun _ => True) (fun b v xs => u8ListIs b v.modes xs) := by
+  intro r hw pre tail x hwin hx hq
+  unfold tls.PskModes.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_complete u8list_complete r hw pre tail x hwin hx trivial
+
+theorem selectedCertificateType_sound :
+    Sound tls.SelectedCertificateType.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      Tls.certificateTypeG (fun _ => True) (fun b v x => x.toNat = v.certificate_type.val) := by
+  intro r hw
+  unfold tls.SelectedCertificateType.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_sound byte_sound r hw
+
+theorem selectedCertificateType_complete :
+    Complete tls.SelectedCertificateType.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      Tls.certificateTypeG (fun _ => True) (fun b v x => x.toNat = v.certificate_type.val) := by
+  intro r hw pre tail x hwin hx hq
+  unfold tls.SelectedCertificateType.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  wrap_complete byte_complete r hw pre tail x hwin hx trivial
+
+theorem empty_sound :
+    Sound tls.EmptyExtension.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.emptyG
+      (fun _ => True) (fun _ _ _ => True) := by
+  intro r hw
+  unfold tls.EmptyExtension.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  simp only [WP.spec_ok, WP.uncurry'_pair]
+  refine ⟨0, by omega, moved_refl _, fun v _ => ⟨(), ⟨trivial, ?_⟩, trivial, trivial⟩⟩
+  simp [Tls.emptyG, octs]
+
+theorem empty_complete :
+    Complete tls.EmptyExtension.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.emptyG
+      (fun _ => True) (fun _ _ _ => True) := by
+  intro r hw pre tail x hwin hx hq
+  obtain ⟨-, he⟩ := hx
+  have : pre = [] := by
+    have := congrArg List.length he; simp [Tls.emptyG] at this
+    exact this
+  subst this
+  unfold tls.EmptyExtension.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  simp only [WP.spec_ok, WP.uncurry'_pair]
+  exact ⟨(), rfl, moved_refl _, trivial⟩
+
+/-! ## `KeyUpdate` (section 4.6.3) -/
+
+theorem read_code_spec (r : Rd) (hw : Wf r) (lo hi : U8) :
+    tls.read_code r lo hi ⦃ out r' =>
+      if (win r).length < 1 then out = .Err .Cut ∧ r' = r
+      else Moved r r' 1 ∧
+        (if (win r)[0]!.val < lo.val ∨ hi.val < (win r)[0]!.val then out = .Err .Value
+         else out = .Ok (win r)[0]!) ⦄ := by
+  unfold tls.read_code
+  step with byte_spec r hw as ⟨out, r1, h⟩
+  split_ifs at h with hc
+  · obtain ⟨rfl, rfl⟩ := h
+    err_simp
+    simp [hc]
+  · obtain ⟨rfl, hm⟩ := h
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, hc, ↓reduceIte]
+    generalize (win r)[0]! = c
+    by_cases h1 : c.val < lo.val
+    · have : c < lo := h1
+      simp [this, h1, hm]
+    · have : ¬ c < lo := h1
+      by_cases h2 : hi.val < c.val
+      · have : c > hi := h2
+        simp [*]
+      · have : ¬ c > hi := h2
+        simp [*]
+
+theorem keyUpdate_sound :
+    Sound tls.KeyUpdate.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.keyUpdateG
+      (fun x => x = Tls.KeyUpdateRequest.updateNotRequested ∨ x = Tls.KeyUpdateRequest.updateRequested)
+      (fun b v x => x.toNat = v.request_update.val) := by
+  intro r hw
+  unfold tls.KeyUpdate.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  step with read_code_spec r hw 0#u8 1#u8 as ⟨out, r1, h⟩
+  split_ifs at h with hc hc2
+  · obtain ⟨rfl, rfl⟩ := h
+    err_simp
+    exact ⟨0, by omega, moved_refl _, fun v hv => by cases hv⟩
+  · obtain ⟨hm, rfl⟩ := h
+    err_simp
+    exact ⟨1, by omega, hm, fun v hv => by cases hv⟩
+  · obtain ⟨hm, rfl⟩ := h
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+    refine ⟨1, by omega, hm, fun v hv => ?_⟩
+    cases hv
+    obtain ⟨b, l, hbl⟩ : ∃ b l, win r = b :: l := by
+      cases h : win r with
+      | nil => rw [h] at hc; simp at hc
+      | cons b l => exact ⟨b, l, rfl⟩
+    have hb : (win r)[0]! = b := by rw [hbl]; rfl
+    rw [hb] at hc2 ⊢
+    refine ⟨oct b, ⟨trivial, by rw [hbl]; rfl⟩, ?_, rfl⟩
+    have : b.val ≤ 1 := by simp at hc2; omega
+    rcases Nat.le_one_iff_eq_zero_or_eq_one.mp this with h0 | h0
+    · left; apply UInt8.toNat_inj.mp; simp [h0, Tls.KeyUpdateRequest.updateNotRequested]
+    · right; apply UInt8.toNat_inj.mp; simp [h0, Tls.KeyUpdateRequest.updateRequested]
+
+theorem keyUpdate_complete :
+    Complete tls.KeyUpdate.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.keyUpdateG
+      (fun x => x = Tls.KeyUpdateRequest.updateNotRequested ∨ x = Tls.KeyUpdateRequest.updateRequested)
+      (fun b v x => x.toNat = v.request_update.val) := by
+  intro r hw pre tail x hwin hx hq
+  obtain ⟨-, he⟩ := hx
+  have hpre : octs pre = [x] := he.symm
+  obtain ⟨b, hb⟩ : ∃ b, pre = [b] := by
+    cases pre with
+    | nil => simp [octs] at hpre
+    | cons b l =>
+      cases l with
+      | nil => exact ⟨b, rfl⟩
+      | cons c l => simp [octs] at hpre
+  subst hb
+  have hbx : oct b = x := by simpa [octs] using hpre
+  have hb1 : b.val ≤ 1 := by
+    have : x.toNat ≤ 1 := by
+      rcases hq with rfl | rfl <;> decide
+    rw [← hbx] at this; simpa using this
+  unfold tls.KeyUpdate.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  step with read_code_spec r hw 0#u8 1#u8 as ⟨out, r1, h⟩
+  have hw0 : (win r)[0]! = b := by rw [hwin]; rfl
+  have hc : ¬ (win r).length < 1 := by rw [hwin]; simp
+  rw [hw0] at h
+  simp only [hc, ↓reduceIte] at h
+  obtain ⟨hm, h'⟩ := h
+  split_ifs at h' with hcond
+  · exfalso; simp at hcond; omega
+  subst h'
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+  exact ⟨_, rfl, hm, by show x.toNat = b.val; rw [← hbx]; rfl⟩
+
+end TlsBodies
