@@ -1549,6 +1549,7 @@ impl<
         }
         let passive_syn_received = self.syn_awaited() & t.passive;
         if syn & !passive_syn_received {
+            self.crossing_syn_ack(p);
             self.challenge();
             return false;
         }
@@ -1597,6 +1598,50 @@ impl<
             self.receive_accepted(&trimmed)
         } else {
             self.receive_accepted(p)
+        }
+    }
+
+    /// RFC 7323 sections 2.2 and 3.2 with crossing SYNs (`TcpProtoSpec.AgreedOk`,
+    /// `crossingSynAck`): in a simultaneous open, the peer's <SYN,ACK>
+    /// that repeats its ISN and acknowledges our SYN, before our SYN is
+    /// otherwise acknowledged, is one of its handshake SYNs even though it
+    /// is answered with an ACK. Window scaling is on once both sides offered
+    /// it in some handshake SYN, and timestamps once both sent TSopt, so an
+    /// option the peer's first SYN left out and this one carries turns it on
+    /// (our initial SYN offered both whenever they are enabled here). PAWS
+    /// and the missing-TSopt check ran before this.
+    fn crossing_syn_ack(&mut self, p: &Segment<B>) {
+        let crossing = self.syn_awaited() & !self.tcb.passive & has(p.flags, flags::ACK);
+        if !crossing {
+            return;
+        }
+        let repeats = match &self.retained_syn {
+            Some(syn) => syn.seq == p.seq,
+            None => false,
+        };
+        if !repeats | (p.ack != wire(self.tcb.iss + 1)) {
+            return;
+        }
+        let t = &mut self.tcb;
+        if !t.scaling & t.scale_enabled {
+            if let Some(shift) = p.options.window_scale {
+                t.scaling = true;
+                t.send_scale = if shift < 14 { shift } else { 14 };
+                t.receive_scale = if t.offered_scale < 14 {
+                    t.offered_scale
+                } else {
+                    14
+                };
+            }
+        }
+        if !t.timestamps_active & t.timestamps_enabled {
+            if let Some(ts) = p.options.timestamps {
+                t.timestamps_active = true;
+                t.ts_recent = Some((ts.value, t.now));
+                t.last_peer_timestamp = Some(ts.value);
+                let mtu = t.path_mtu;
+                self.update_path(mtu);
+            }
         }
     }
 
