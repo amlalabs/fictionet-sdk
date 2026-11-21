@@ -13,9 +13,9 @@ public import FictionetEngineTcp.Groups.control_initial_window
 public import FictionetEngineTcp.Groups.control_effective_mss
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
 public import FictionetEngineTcp.Groups.rules_TcpConnection_ip_option_bytes
 public import FictionetEngineTcp.Groups.rules_has
+public import FictionetEngineTcp.Groups.receive_Window_reset
 public import FictionetEngineTcp.Groups.types_Options_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.rules_syn_scale
 @[expose] public section
@@ -33,6 +33,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::syn_mss]:

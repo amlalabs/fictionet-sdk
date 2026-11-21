@@ -21,6 +21,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::codec::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_engine_tcp::codec::FromIp<B>>> for fictionet_engine_tcp::codec::Codec<B>}::room]:
     Source: 'engines/tcp/src/codec.rs'
@@ -32,10 +35,12 @@ def codec.Codec.Insts.Fictionet_coreRoomUpFromIp.room
 /-- Trait implementation: [fictionet_engine_tcp::codec::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_engine_tcp::codec::FromIp<B>>> for fictionet_engine_tcp::codec::Codec<B>}]
     Source: 'engines/tcp/src/codec.rs' -/
 @[reducible]
-def codec.Codec.Insts.Fictionet_coreRoomUpFromIp (B : Type _) :
+impl_def codec.Codec.Insts.Fictionet_coreRoomUpFromIp (B : Type _) :
   fictionet_core.Room (codec.Codec B) (fictionet_core.stack.Up (codec.FromIp
   B)) := {
   room := codec.Codec.Insts.Fictionet_coreRoomUpFromIp.room
+  room_for := fictionet_core.Room.room_for.default
+    (codec.Codec.Insts.Fictionet_coreRoomUpFromIp B)
 }
 
 end fictionet_engine_tcp

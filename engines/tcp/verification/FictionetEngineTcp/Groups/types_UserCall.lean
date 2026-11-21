@@ -2,11 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.byte_stream_octets_Short
-public import FictionetCore.Groups.endpoints_Advice
 public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_Threshold
-public import FictionetEngineTcp.Groups.host_Socket
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,6 +20,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::types::UserCall]
@@ -59,34 +60,5 @@ inductive types.UserCall (B : Type _) (R : Type _) where
 | SetTtl : Std.U8 → types.UserCall B R
 | Status : types.UserCall B R
 | UrgentQuery : types.UserCall B R
-
-/-- [fictionet_engine_tcp::host::Command]
-    Source: 'engines/tcp/src/host/mod.rs'
-    Visibility: public -/
-@[discriminant isize]
-inductive host.Command (B : Type _) (R : Type _) where
-| Bind :
-  Option fictionet_core.net.header.Address →
-  Std.U16 →
-  Std.U16 →
-  host.Command B R
-| Unbind : fictionet_core.endpoints.Binding → host.Command B R
-| Connect :
-  Option fictionet_core.net.header.Address →
-  Std.U16 →
-  host.Socket →
-  host.Command B R
-| Call : host.SocketPair → types.UserCall B R → host.Command B R
-| SourceAddress :
-  fictionet_core.net.header.Address →
-  Std.U8 →
-  host.Command B R
-| MaxSizes :
-  fictionet_core.net.header.Address →
-  fictionet_core.net.header.Address →
-  Std.U8 →
-  host.Command B R
-| Advise : fictionet_core.endpoints.Advice → host.Command B R
-| Recover : host.Command B R
 
 end fictionet_engine_tcp

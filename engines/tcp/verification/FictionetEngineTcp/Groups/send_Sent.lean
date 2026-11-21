@@ -17,6 +17,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::send::Sent]
     Source: 'engines/tcp/src/send.rs'
@@ -42,5 +45,17 @@ structure send.SentRing (SENT : Std.Usize) where
   head : Std.Usize
   len : Std.Usize
   text : Std.Usize
+
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::front]:
+    Source: 'engines/tcp/src/send.rs'
+    Visibility: public -/
+def send.SentRing.front
+  {SENT : Std.Usize} (self : send.SentRing SENT) :
+  Result (Option send.Sent)
+  := do
+  if self.len > 0#usize
+  then let s ← Array.index_usize self.entries self.head
+       ok (some s)
+  else ok none
 
 end fictionet_engine_tcp

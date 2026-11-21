@@ -38,16 +38,18 @@ use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::{Emit, Parse};
 use fictionet_core::byte_stream::octets::Octets;
-use fictionet_core::endpoints::{Binding, One};
+use fictionet_core::endpoints::One;
 use fictionet_core::net::Address;
+use fictionet_core::pool::{FreeList, Id, Pool, Slot};
 use fictionet_core::{Matches, Piece, SM, Source, Stream, Table, Time};
-use fictionet_engine_tcp::host::index::Hashed;
 use fictionet_engine_tcp::host::{
-    Answer, Command, Config, Front, Incoming, Ip, IpInput, IpOutput as Output, Memory, Settings,
-    Socket, SocketPair, Tcp, World,
+    Answer, Bitmaps, Bucket, Command, Config, Event, Front, Incoming, Index, Ip, IpInput,
+    IpOutput as Output, Key, Keyed, Listening, Memory, Row, Settings, Socket, SocketPair, Tcp,
+    World,
 };
 use fictionet_engine_tcp::{
-    Arrival, Options, Payload, Route, SackBlock, Segment, ToIp, UserCall as Call, piece_of,
+    Arrival, Options, Payload, Route, SackBlock, Segment, TcpConnection, ToIp, UserCall as Call,
+    piece_of,
 };
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
 use fictionet_proto_tcp::tcp::Header;
@@ -90,11 +92,20 @@ impl Matches<SocketPair> for Same {
     }
 }
 
-/// Every pair found in the hashed index once; the sum of their rows.
-fn hashed<const H: usize>(index: &Hashed<H>, pairs: &[SocketPair]) -> usize {
+/// A record with nothing in it but its key.
+type Bare = Row<(), Id>;
+type BarePool = FreeList<Bare, Box<[Slot<Bare>]>>;
+type BareIndex = Index<Id, Box<[Bucket<Id>]>>;
+
+/// Every pair found in the index once; the sum of their slots' places in
+/// the order they were made.
+fn hashed(index: &BareIndex, rows: &BarePool, ids: &[Id], pairs: &[SocketPair]) -> usize {
     let mut sum = 0;
     for p in pairs {
-        sum += index.find(p).unwrap_or(usize::MAX);
+        sum += match index.find_pair(rows, p) {
+            Some(id) => ids.iter().position(|x| *x == id).unwrap_or(usize::MAX),
+            None => usize::MAX,
+        };
     }
     sum
 }
@@ -109,26 +120,47 @@ fn scan<const M: usize>(table: &Table<SocketPair, (), M>, pairs: &[SocketPair]) 
 }
 
 fn lookup<const M: usize, const H: usize>(bencher: Bencher<'_, '_>, name: &str) {
-    let mut index =
-        Hashed::<H>::empty(M, 0x0123_4567_89ab_cdef, 0xfedc_ba98_7654_3210).expect("fits");
+    let slots: Vec<Slot<Bare>> = (0..M).map(|_| Slot::empty()).collect();
+    let mut rows: BarePool = FreeList::new(slots.into_boxed_slice());
+    let mut index: BareIndex = Index::new(
+        vec![Bucket::empty(); H].into_boxed_slice(),
+        0x0123_4567_89ab_cdef,
+        0xfedc_ba98_7654_3210,
+    )
+    .expect("a power of two");
     let mut table: Table<SocketPair, (), M> = Table::new();
     let pairs: Vec<SocketPair> = (0..M).map(pair).collect();
+    let mut ids = Vec::new();
     for (row, p) in pairs.iter().enumerate() {
-        assert!(index.insert(p, row));
+        let id = rows.take(Row::new((), Key::Pair(*p), None)).expect("room");
+        index.link(&mut rows, id);
+        ids.push(id);
         assert_eq!(table.insert(*p, ()).ok(), Some(row));
     }
     let expected: usize = (0..M).sum();
-    assert_eq!(hashed(&index, &pairs), expected);
+    // Positions only check the answers; the timed call sums found slots.
+    assert_eq!(hashed(&index, &rows, &ids, &pairs), expected);
     assert_eq!(scan(&table, &pairs), expected);
     let bench = Bench::new(bencher)
         .case(format!("{name} N={M}"))
         .items(M)
         .steady_state();
     if name == "hashed" {
-        bench.run(|| hashed(black_box(&index), black_box(&pairs)));
+        bench.run(|| found(black_box(&index), black_box(&rows), black_box(&pairs)));
     } else {
         bench.run(|| scan(black_box(&table), black_box(&pairs)));
     }
+}
+
+/// Every pair found in the index once; how many were found.
+fn found(index: &BareIndex, rows: &BarePool, pairs: &[SocketPair]) -> usize {
+    let mut count = 0;
+    for p in pairs {
+        if index.find_pair(rows, p).is_some() {
+            count += 1;
+        }
+    }
+    count
 }
 
 #[divan::bench(args = ["hashed", "scan"])]
@@ -172,19 +204,21 @@ struct Recycling;
 type Bytes = Box<[u8]>;
 type Words = Box<[u64]>;
 
-impl Memory<Bytes, Words> for Recycling {
-    fn buffers(&mut self) -> (Bytes, Bytes) {
-        (
-            vec![0; 4096].into_boxed_slice(),
-            vec![0; 4096].into_boxed_slice(),
-        )
-    }
+impl Bitmaps<Words> for Recycling {
     fn bitmaps(&mut self) -> (Words, Words) {
         (
             vec![0; 64].into_boxed_slice(),
             vec![0; 65].into_boxed_slice(),
         )
     }
+}
+
+/// A receive and a send buffer for one open.
+fn buffers() -> (Bytes, Bytes) {
+    (
+        vec![0; 4096].into_boxed_slice(),
+        vec![0; 4096].into_boxed_slice(),
+    )
 }
 
 impl World<Buf> for Recycling {
@@ -213,8 +247,10 @@ impl Ip for Net {
     }
 }
 
-type Host<const M: usize, const H: usize> =
-    Tcp<Net, Buf, Bytes, Words, 1, M, Recycling, H, 16, 48, 32, 48>;
+type Conn = TcpConnection<Buf, Keyed<Recycling>, Bytes, Words, 16, 48, 32, 48>;
+type Rows = FreeList<Row<Conn, Id>, Box<[Slot<Row<Conn, Id>>]>>;
+/// A host; its records' room is set where its memory is made (`host`).
+type Host = Tcp<Net, Rows, Box<[Bucket<Id>]>, Id, Conn, Buf, Bytes>;
 
 /// How a segment crosses from one host to the other.
 trait Wire {
@@ -227,10 +263,7 @@ trait Wire {
     /// What the other host is given.
     fn arrive(item: Self::Item) -> IpInput<Buf>;
     /// Everything `host` has for IP, onto the wire: pulled by value.
-    fn drain<const M: usize, const H: usize>(
-        host: &mut Host<M, H>,
-        wire: &mut VecDeque<Self::Item>,
-    ) {
+    fn drain(host: &mut Host, wire: &mut VecDeque<Self::Item>) {
         while let Some(s) = Source::<Output<Buf>>::next(host) {
             wire.extend(Self::send(s));
         }
@@ -251,10 +284,7 @@ impl Wire for Decoded {
     }
     /// Each request read where it lies in its connection's queue
     /// (`Tcp::front`, then `discard`), not pulled out by value.
-    fn drain<const M: usize, const H: usize>(
-        host: &mut Host<M, H>,
-        wire: &mut VecDeque<IpInput<Buf>>,
-    ) {
+    fn drain(host: &mut Host, wire: &mut VecDeque<IpInput<Buf>>) {
         while let Some(s) = host.front() {
             wire.extend(wire_in_place(s));
             host.discard();
@@ -324,7 +354,7 @@ impl Wire for EncodedInPlace {
     fn arrive(packet: Packet) -> IpInput<Buf> {
         decode(packet)
     }
-    fn drain<const M: usize, const H: usize>(host: &mut Host<M, H>, wire: &mut VecDeque<Packet>) {
+    fn drain(host: &mut Host, wire: &mut VecDeque<Packet>) {
         while let Some(s) = host.front() {
             wire.extend(encode_in_place(s));
             host.discard();
@@ -343,9 +373,9 @@ impl<W: Wire> Source<IpInput<Buf>> for Feed<'_, W> {
 }
 
 struct Pair<const M: usize, const H: usize, W: Wire> {
-    client: Box<Host<M, H>>,
-    server: Box<Host<M, H>>,
-    pairs: Vec<SocketPair>,
+    client: Box<Host>,
+    server: Box<Host>,
+    slots: Vec<(Id, Id)>,
     now: u64,
     next: usize,
     text: Buf,
@@ -353,7 +383,7 @@ struct Pair<const M: usize, const H: usize, W: Wire> {
     to_client: VecDeque<W::Item>,
 }
 
-fn host<const M: usize, const H: usize>(address: Address, seed: u8) -> Box<Host<M, H>> {
+fn host<const M: usize, const H: usize>(address: Address, seed: u8) -> Box<Host> {
     let settings = Settings {
         config: fictionet_engine_tcp::Config {
             nagle: false,
@@ -373,17 +403,18 @@ fn host<const M: usize, const H: usize>(address: Address, seed: u8) -> Box<Host<
         ttl: 64,
     };
     let mut entropy = Stream::new([seed; 32]);
-    Box::new(Tcp::new(config, Net(address), settings, &mut entropy).expect("valid"))
+    let slots: Vec<Slot<Row<Conn, Id>>> = (0..M).map(|_| Slot::empty()).collect();
+    let memory = Memory {
+        rows: FreeList::new(slots.into_boxed_slice()),
+        buckets: vec![Bucket::empty(); H].into_boxed_slice(),
+    };
+    Box::new(Tcp::new(config, Net(address), settings, memory, &mut entropy).expect("valid"))
 }
 
-fn command<const M: usize, const H: usize>(
-    h: &mut Host<M, H>,
-    now: u64,
-    c: Command<Buf, Bytes>,
-) -> Answer {
+fn command(h: &mut Host, now: u64, c: Command<Id, Buf, Bytes>) -> Answer<Id, Bytes> {
     let mut one = One(Some(c));
-    let _ = SM::<Command<Buf, Bytes>>::step(h, Time(now), &mut one);
-    Source::<Answer>::next(h).expect("an answer")
+    let _ = SM::<Command<Id, Buf, Bytes>>::step(h, Time(now), &mut one);
+    Source::<Answer<Id, Bytes>>::next(h).expect("an answer")
 }
 
 fn wire(sent: Output<Buf>) -> Option<IpInput<Buf>> {
@@ -413,39 +444,46 @@ impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
     fn new() -> Self {
         let mut client = host::<M, H>(A, 1);
         let mut server = host::<M, H>(B, 2);
-        let listening = command(
-            &mut server,
-            0,
-            Command::Bind {
-                address: None,
-                port: 80,
-                backlog: u16::try_from(M).unwrap_or(u16::MAX),
-            },
-        );
-        assert!(matches!(listening, Answer::Bound { result: Ok(_), .. }));
-        let mut pairs = Vec::new();
+        // One record in LISTEN per connection to come.
+        for _ in 0..M {
+            let listening = command(&mut server, 0, {
+                let (receive, send) = buffers();
+                Command::Listen {
+                    listening: Listening {
+                        address: None,
+                        port: 80,
+                        remote: None,
+                    },
+                    receive,
+                    send,
+                }
+            });
+            assert!(matches!(listening, Answer::Listening { result: Ok(_), .. }));
+        }
+        let mut opened = Vec::new();
         for _ in 0..M {
             let remote = Socket {
                 address: B,
                 port: 80,
             };
-            match command(
-                &mut client,
-                0,
-                Command::Connect {
+            match command(&mut client, 0, {
+                let (receive, send) = buffers();
+                Command::Open {
                     address: None,
                     port: 0,
                     remote,
-                },
-            ) {
-                Answer::Connected(Ok(p)) => pairs.push(p),
-                _ => panic!("connect"),
+                    receive,
+                    send,
+                }
+            }) {
+                Answer::Opened(Ok(o)) => opened.push(o),
+                _ => panic!("open"),
             }
         }
         let mut this = Self {
             client,
             server,
-            pairs,
+            slots: Vec::new(),
             now: 0,
             next: 0,
             text: Buf(Pooled::copy_of(&[7; 64])),
@@ -453,41 +491,43 @@ impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
             to_client: VecDeque::with_capacity(64),
         };
         // Every application reads its connection's handshake notices.
-        let pairs = this.pairs.clone();
-        for p in pairs {
-            assert_eq!(this.settle(p), 0);
+        assert_eq!(this.settle(None), 0);
+        for (mine, p) in opened {
+            let theirs = SocketPair {
+                local: p.remote,
+                remote: p.local,
+            };
+            let there = this.server.find(&theirs).expect("the server's end");
+            this.slots.push((mine, there));
         }
         this
     }
 
     /// Moves segments both ways until neither host sends; gives the octets
     /// the server's applications were given.
-    /// Each application reads its own end of `p`, as UDP's reads a binding.
-    fn settle(&mut self, p: SocketPair) -> usize {
-        let theirs = SocketPair {
-            local: p.remote,
-            remote: p.local,
-        };
+    /// The server's application on `reader` takes its ready text where it
+    /// lies (it only counts it) and consumes it with a RECEIVE.
+    fn settle(&mut self, reader: Option<Id>) -> usize {
         let mut delivered = 0;
         loop {
-            // The server's application takes the ready text where it lies
-            // (it only counts it) and consumes it.
-            let (first, second) = self.server.readable(&theirs);
-            let ready = first.len() + second.len();
-            if ready > 0 {
-                let call = Call::Receive(ready as u64);
-                let answer = command(
-                    &mut self.server,
-                    self.now,
-                    Command::Call { pair: theirs, call },
-                );
-                assert!(matches!(answer, Answer::Called { result: Ok(()), .. }));
-                delivered += ready;
+            if let Some(there) = reader {
+                let (first, second) = self.server.readable(&there);
+                let ready = first.len() + second.len();
+                if ready > 0 {
+                    let call = Call::Receive(ready as u64);
+                    let answer = command(
+                        &mut self.server,
+                        self.now,
+                        Command::Call { slot: there, call },
+                    );
+                    assert!(matches!(answer, Answer::Called { result: Ok(()), .. }));
+                    delivered += ready;
+                }
             }
-            W::drain(&mut *self.client, &mut self.to_server);
-            W::drain(&mut *self.server, &mut self.to_client);
-            while self.server.read(&theirs).is_some() {}
-            while self.client.read(&p).is_some() {}
+            W::drain(&mut self.client, &mut self.to_server);
+            W::drain(&mut self.server, &mut self.to_client);
+            while Source::<Event<Id, Bytes>>::next(&mut *self.server).is_some() {}
+            while Source::<Event<Id, Bytes>>::next(&mut *self.client).is_some() {}
             if self.to_server.is_empty() && self.to_client.is_empty() {
                 return delivered;
             }
@@ -507,17 +547,17 @@ impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
 
     /// One 64-octet write on the next connection, carried to the end.
     fn segment(&mut self) -> usize {
-        let p = self.pairs[self.next];
-        self.next = (self.next + 1) % self.pairs.len();
+        let (slot, there) = self.slots[self.next];
+        self.next = (self.next + 1) % self.slots.len();
         self.now += 1;
         let call = Call::Send {
             data: Octets::new(self.text.clone()),
             urgent: false,
             push: true,
         };
-        let answer = command(&mut self.client, self.now, Command::Call { pair: p, call });
+        let answer = command(&mut self.client, self.now, Command::Call { slot, call });
         assert!(matches!(answer, Answer::Called { result: Ok(()), .. }));
-        self.settle(p)
+        self.settle(Some(there))
     }
 }
 
@@ -1013,6 +1053,3 @@ fn wire_in_place_512(bencher: Bencher<'_, '_>) {
 fn wire_smoltcp(bencher: Bencher<'_, '_>, n: usize) {
     smol(bencher, "smoltcp wire", n, PooledWire::wire());
 }
-
-/// The binding type is part of the host's interface; keep it named.
-const _: Option<Binding> = None;

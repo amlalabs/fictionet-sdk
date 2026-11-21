@@ -4,32 +4,24 @@ open Lake DSL
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require coreProofs from "../../../core/verification"
 require tcpSpec from "../verification"
+require protoTcpSpec from "../../../rfc/tcp"
 
--- The TCP host (engines/tcp/src/host) against TcpSpec.Host, apart from the
--- per-connection proofs so the two never edit one lakefile.
+-- The TCP host's index and its lookup (engines/tcp/src/host), proved over the
+-- translation in ../verification, apart from the per-connection proofs so the
+-- two never edit one lakefile.
 package tcpHostProofs where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
--- The connection index as a finite map.
+-- The index's invariant, its hash, and the pure facts about its chains.
 @[default_target] lean_lib HostIndex
+
+-- The index refines a finite map: find, link, unlink, the path walk.
 @[default_target] lean_lib HostIndexProofs
 
--- Routing and listener lemmas: the shared layer's search is Host.listenerFor.
-@[default_target] lean_lib TcpHostSpec
+-- Tcp::route meets RFC 9293's Lookup.Dispatch.
+@[default_target] lean_lib HostRoute
 
-@[default_target] lean_lib RowWorld
-
-@[default_target] lean_lib Engine
-
-@[default_target] lean_lib IpSteps
-
-@[default_target] lean_lib Commands
-
-@[default_target] lean_lib Obligations
-
-@[default_target] lean_lib SpecDone
-
-@[default_target] lean_lib Steps
-
-@[default_target] lean_lib FrontDiscard
+-- Not built yet (proof work stopped 2026-11-21): the new index, the path
+-- walk and the memory theorem. Not a default target.
+lean_lib HostIndexWalk

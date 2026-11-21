@@ -162,8 +162,8 @@ def handsUp : Spec HandsUpState Frame (StackBoundary.IpInput Bytes) Empty Empty 
   takeBelow a _ xs did a' := a' = ⟨a.queue ++ xs.filterMap handUp, a.took ++ xs, a.gave,
     a.log ++ xs.map (fun f => (f, handUp f))⟩ ∧ did = decide (xs ≠ [])
   takeAbove a _ ws did a' := ws = [] ∧ did = false ∧ a' = a
-  roomBelow _ := True
-  roomAbove _ := True
+  roomBelow _ _ := True
+  roomAbove _ _ := True
   wake _ := none
   spent _ := False
   up := upOutlet
@@ -287,9 +287,9 @@ theorem handsUp_refines : handsUp.RefinesRfc receive (·.log) where
       roomBelow := fun _ no => absurd trivial no
       roomAbove := fun _ no => absurd trivial no
       takesBelow := by
-        intro a _ _ now x
+        intro a now x _ _
         exact ⟨[], true, _, rfl, rfl⟩
-      takesAbove := fun _ _ _ w => nomatch w
+      takesAbove := fun _ w _ _ => nomatch w
       quiet := fun _ _ _ _ _ => trivial
       wakes := fun _ _ late => absurd (Rfc.Recoverable.of_finished trivial _) late }
 

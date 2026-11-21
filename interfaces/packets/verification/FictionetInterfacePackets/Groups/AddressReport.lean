@@ -24,7 +24,7 @@ namespace fictionet_interface_packets
 @[discriminant isize]
 inductive AddressReport where
 | Assigned : Std.U128 → AddressReport
-| Duplicate : Std.U128 → AddressReport
+| Duplicate : Std.U128 → Bool → AddressReport
 | Deprecated : Std.U128 → AddressReport
 | Preferred : Std.U128 → AddressReport
 | Invalid : Std.U128 → AddressReport

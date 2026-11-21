@@ -17,12 +17,15 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
-/-- Trait declaration: [fictionet_engine_tcp::host::Memory]
+/-- [fictionet_engine_tcp::host::Memory]
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
-structure host.Memory (Self : Type _) (R : Type _) (V : Type _) where
-  buffers : Self → Result ((R × R) × Self)
-  bitmaps : Self → Result ((V × V) × Self)
+structure host.Memory (R : Type _) (X : Type _) where
+  rows : R
+  buckets : X
 
 end fictionet_engine_tcp
