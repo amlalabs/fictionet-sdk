@@ -26,7 +26,7 @@ namespace fictionet_engine_tcp
 @[discriminant isize]
 inductive rules.Fx (B : Type _) (R : Type _) where
 | Segment : types.Segment B → rules.Fx B R
-| Notice : types.Notice B R → rules.Fx B R
+| Notice : types.Notice R → rules.Fx B R
 | NegativeAdvice : rules.Fx B R
 | PathDiscovery : rules.Fx B R
 | PathAck : Std.U32 → rules.Fx B R

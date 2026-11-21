@@ -21,7 +21,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::{impl fictionet_core::Holds<fictionet_core::stack::Up<fictionet_engine_tcp::types::Notice<B, R>>> for fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::holds]:
+/-- [fictionet_engine_tcp::{impl fictionet_core::Holds<fictionet_core::stack::Up<fictionet_engine_tcp::types::Notice<R>>> for fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::holds]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 def TcpConnection.Insts.Fictionet_coreHoldsUpNotice.holds

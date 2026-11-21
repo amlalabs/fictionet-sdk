@@ -109,9 +109,17 @@ theorem receiveData_fits (t : Tcb) (p : Segment) (fits : t.ReceiveFits) :
     simp_all [Tcb.ReceiveFits]
     omega
 
+theorem consume_fits (t : Tcb) (count : Nat) (fits : t.ReceiveFits) : (consume t count).1.ReceiveFits := by
+  unfold consume
+  dsimp only
+  split_ifs <;> simp_all [Tcb.ReceiveFits, List.length_drop] <;> omega
+
+/-- The present lower interface retains IP's completed return route
+    verbatim. A bound for all retained state therefore needs the shared
+    IP/TCP route contract, in addition to the TCP payload window. -/
+
 theorem deliver_fits (t : Tcb) (fits : t.ReceiveFits) : (deliver t).1.ReceiveFits := by
   unfold deliver
-  dsimp only
   split_ifs <;> simp_all [Tcb.ReceiveFits, List.length_drop] <;> omega
 
 /-- The present lower interface retains IP's completed return route

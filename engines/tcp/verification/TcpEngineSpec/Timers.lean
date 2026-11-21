@@ -174,7 +174,8 @@ theorem timerAdvance_outputs {s next : Engine} {target : Tick}
   | service s next deadline choice _ _ _ result _ =>
     rw [result]
     have lengths := enqueue_lengths s (step s.tcb choice target .poll)
-    rw [lengths.1, lengths.2]
+    have ipLe := enqueue_ip_le s (step s.tcb choice target .poll)
+    rw [lengths.2]
     have count := effect_counts (step s.tcb choice target .poll).2
     have bound := poll_at_time_effects s.tcb choice target
     omega

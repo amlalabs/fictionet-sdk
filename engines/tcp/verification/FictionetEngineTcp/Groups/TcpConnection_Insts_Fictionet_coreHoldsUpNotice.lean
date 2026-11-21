@@ -24,7 +24,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Holds<fictionet_core::stack::Up<fictionet_engine_tcp::types::Notice<B, R>>> for fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}]
+/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Holds<fictionet_core::stack::Up<fictionet_engine_tcp::types::Notice<R>>> for fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}]
     Source: 'engines/tcp/src/lib.rs' -/
 @[reducible]
 def TcpConnection.Insts.Fictionet_coreHoldsUpNotice {B : Type _} {S : Type _}
@@ -37,7 +37,7 @@ def TcpConnection.Insts.Fictionet_coreHoldsUpNotice {B : Type _} {S : Type _}
   core.convert.AsMut R (Slice Std.U8)) (coreconvertAsRefVSliceU64Inst :
   core.convert.AsRef V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst :
   core.convert.AsMut V (Slice Std.U64)) : fictionet_core.Holds (TcpConnection B
-  S R V SENT IPQ USERQ DEFER) (fictionet_core.stack.Up (types.Notice B R)) := {
+  S R V SENT IPQ USERQ DEFER) (fictionet_core.stack.Up (types.Notice R)) := {
   holds := TcpConnection.Insts.Fictionet_coreHoldsUpNotice.holds
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst typesServicesInst coreconvertAsRefRSliceU8Inst

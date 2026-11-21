@@ -96,7 +96,7 @@ pub trait Memory<R, V> {
 }
 
 /// What the world gives each connection besides its inputs: buffers for
-/// delivered text, and what IP options cost.
+/// the text of the segments it sends, and what IP options cost.
 pub trait World<B>: Clone {
     /// A buffer of its own, exactly `len` octets long.
     fn buffer(&mut self, len: usize) -> B;
@@ -380,13 +380,24 @@ pub enum Front<'a, B> {
         diffserv: u8,
         /// As `IpOutput::Send`'s `receiver_limit`.
         receiver_limit: u32,
+        /// The segment's text, read where it lies: in the connection's
+        /// send buffer, in two pieces when it wraps (`ip_octets`).
+        text: (&'a [u8], &'a [u8]),
     },
     /// As `IpOutput::Advise`.
     Advise(Advice),
 }
 
+/// The text of a request the host made itself: its own range.
+fn request_text<B: AsRef<[u8]>>(request: &Request<B>) -> (&[u8], &[u8]) {
+    match request {
+        Request::Send(out) => (out.segment.payload.bytes(), &[]),
+        _ => (&[], &[]),
+    }
+}
+
 /// `output` read in place.
-const fn front_of<B>(output: &IpOutput<B>) -> Front<'_, B> {
+fn front_of<B: AsRef<[u8]>>(output: &IpOutput<B>) -> Front<'_, B> {
     match output {
         IpOutput::Send {
             pair,
@@ -398,6 +409,7 @@ const fn front_of<B>(output: &IpOutput<B>) -> Front<'_, B> {
             request,
             diffserv: *diffserv,
             receiver_limit: *receiver_limit,
+            text: request_text(request),
         },
         IpOutput::Advise(advice) => Front::Advise(*advice),
     }
@@ -781,15 +793,29 @@ impl<
         }
     }
 
+    /// RFC 9293 section 3.9.1.3: the ready octets of the connection with
+    /// `pair`, where they lie (`TcpConnection::readable`); empty for a pair
+    /// with no connection. The application says how many it took with a
+    /// `Call::Consumed` for the pair.
+    pub fn readable(&self, pair: &SocketPair) -> (&[u8], &[u8]) {
+        match self.index.find(pair) {
+            Some(at) => match self.connections.get(at) {
+                Some(row) => row.engine.readable(),
+                None => (&[], &[]),
+            },
+            None => (&[], &[]),
+        }
+    }
+
     /// The next notice of the connection with `pair`, in its order (UDP's
     /// `read` of a binding). A closed connection is collected once its
     /// application has read all it held.
-    pub fn read(&mut self, pair: &SocketPair) -> Option<Notice<B, R>> {
+    pub fn read(&mut self, pair: &SocketPair) -> Option<Notice<R>> {
         let Some(at) = self.locate(pair) else {
             return None;
         };
         let notice = match self.connections.get_mut(at) {
-            Some(row) => match Source::<Up<Notice<B, R>>>::next(&mut row.engine) {
+            Some(row) => match Source::<Up<Notice<R>>>::next(&mut row.engine) {
                 Some(Up(notice)) => Some(notice),
                 None => None,
             },
@@ -958,7 +984,7 @@ impl<
             Some(row) => {
                 let state = row.engine.state();
                 let sends = Holds::<Down<Request<B>>>::holds(&row.engine);
-                let tells = Holds::<Up<Notice<B, R>>>::holds(&row.engine);
+                let tells = Holds::<Up<Notice<R>>>::holds(&row.engine);
                 let calls = row.held.is_some();
                 let wake = row.engine.wake();
                 row.wake = wake;
@@ -1180,6 +1206,7 @@ impl<
                                 request,
                                 diffserv,
                                 receiver_limit,
+                                text: row.engine.ip_octets(),
                             });
                         }
                     }
@@ -1374,7 +1401,7 @@ impl<
             let (receive, send) = self.settings.world.buffers();
             let mut open = One(Some(Down(Call::PassiveOpen { receive, send })));
             let _ = SM::<Down<Call<B, R>>>::step(&mut row.engine, now, &mut open);
-            let _ = Source::<Up<Notice<B, R>>>::next(&mut row.engine);
+            let _ = Source::<Up<Notice<R>>>::next(&mut row.engine);
         }
         if !self.below(made, now, Below::Segment(incoming.arrival)) {
             self.drop(DropReason::Full);

@@ -165,7 +165,9 @@ fn checksum(source: [u8; 4], destination: [u8; 4], tcp: &[u8]) -> u16 {
 /// Segment `p` from `from` to `to` as an IPv4 packet, both checksums set,
 /// with the workspace codecs. Options are written in place: no allocation.
 #[inline(never)]
-fn encode(p: &Segment<Buf>, from: End, to: End) -> Packet {
+/// The packet for segment `p` with text `text` (read where it lies: two
+/// pieces when it wraps in the sender's buffer).
+fn encode(p: &Segment<Buf>, text: (&[u8], &[u8]), from: End, to: End) -> Packet {
     let mut space = [0u8; 40];
     let mut len = 0;
     let mut put = |bytes: &[u8]| {
@@ -229,7 +231,9 @@ fn encode(p: &Segment<Buf>, from: End, to: End) -> Packet {
     let (header_len, done) = h.emitter(options).expect("a header").emit(&mut bytes[20..]);
     assert!(done);
     let at = 20 + header_len;
-    bytes[at..].copy_from_slice(p.payload.bytes());
+    let (first, second) = text;
+    bytes[at..at + first.len()].copy_from_slice(first);
+    bytes[at + first.len()..].copy_from_slice(second);
     let check = checksum(from.address, to.address, &bytes[20..]);
     bytes[36..38].copy_from_slice(&check.to_be_bytes());
     packet
@@ -367,7 +371,8 @@ fn craft(from: End, to: End, seq: u32, ack: u32, text: &[u8]) -> Packet {
         options: Options::absent(),
         payload,
     };
-    encode(&segment, from, to)
+    let text = (segment.payload.bytes(), &[][..]);
+    encode(&segment, text, from, to)
 }
 
 /// The sequence numbers each end sends next, from the handshake's SYNs.
@@ -543,23 +548,31 @@ impl OurEnd {
         panic!("the engine kept asking for a step now");
     }
 
-    /// Everything the engine has: packets onto `wire`, each written from
-    /// the request where it lies (`ip_front`, then `ip_discard`), and text
-    /// into the application's buffer.
+    /// Everything the engine has: the ready text, read where it lies into
+    /// the application's buffer and consumed (`readable`, then
+    /// `Command::Consumed`), then packets onto `wire`, each written from
+    /// the request where it lies (`ip_front`, then `ip_discard`).
     fn outputs(&mut self, wire: &mut VecDeque<Packet>) {
+        let ready = self.engine.ready();
+        if ready > 0 {
+            let (first, second) = self.engine.readable();
+            copy_in(&mut self.app, &mut self.delivered, first);
+            copy_in(&mut self.app, &mut self.delivered, second);
+            let now = self.engine.now();
+            let mut feed = Feed(Some(Down(Command::Consumed(ready))));
+            SM::<Down<Command<Buf, Bytes>>>::step(&mut *self.engine, Time(now), &mut feed);
+            assert!(feed.0.is_none(), "the engine took the command");
+        }
         while let Some(output) = self.engine.ip_front() {
             if let IpOutput::Send(p) = output {
-                wire.push_back(encode(&p.segment, self.me, self.peer));
+                let text = self.engine.ip_octets();
+                wire.push_back(encode(&p.segment, text, self.me, self.peer));
             }
             self.engine.ip_discard();
         }
-        while let Some(Up(notice)) = Source::<Up<Notice<Buf, Bytes>>>::next(&mut *self.engine) {
-            match notice {
-                Notice::Data(bytes) => {
-                    copy_in(&mut self.app, &mut self.delivered, bytes.bytes());
-                }
-                Notice::Error(error) => panic!("TCP error: {error:?}"),
-                _ => {}
+        while let Some(Up(notice)) = Source::<Up<Notice<Bytes>>>::next(&mut *self.engine) {
+            if let Notice::Error(error) = notice {
+                panic!("TCP error: {error:?}");
             }
         }
     }
@@ -1216,11 +1229,13 @@ fn host_drain<const M: usize, const H: usize>(h: &mut Host<M, H>, wire: &mut Vec
         if let Front::Send {
             pair,
             request: IpOutput::Send(out),
+            text,
             ..
         } = sent
         {
             wire.push_back(encode(
                 &out.segment,
+                text,
                 end_of(pair.local),
                 end_of(pair.remote),
             ));
@@ -1352,13 +1367,26 @@ impl<const M: usize, const H: usize> OurMany<M, H> {
         self.inbox.push_back(packet);
         let _ =
             SM::<IpInput<Buf>>::step(&mut *self.server, Time(now), &mut Decoding(&mut self.inbox));
-        host_drain(&mut self.server, &mut self.sent);
         let before = self.delivered;
-        while let Some(notice) = self.server.read(&self.pairs[at]) {
-            if let Notice::Data(d) = notice {
-                copy_in(&mut self.app, &mut self.delivered, d.bytes());
-            }
+        let pair = self.pairs[at];
+        let (first, second) = self.server.readable(&pair);
+        let ready = first.len() + second.len();
+        if ready > 0 {
+            copy_in(&mut self.app, &mut self.delivered, first);
+            copy_in(&mut self.app, &mut self.delivered, second);
+            let consumed = HostCommand::Call {
+                pair,
+                call: Command::Consumed(ready as u64),
+            };
+            let mut one = One(Some(consumed));
+            let _ = SM::<HostCommand<Buf, Bytes>>::step(&mut *self.server, Time(now), &mut one);
+            assert!(matches!(
+                Source::<Answer>::next(&mut *self.server),
+                Some(Answer::Called { result: Ok(()), .. })
+            ));
         }
+        host_drain(&mut self.server, &mut self.sent);
+        while self.server.read(&pair).is_some() {}
         self.delivered - before
     }
 }

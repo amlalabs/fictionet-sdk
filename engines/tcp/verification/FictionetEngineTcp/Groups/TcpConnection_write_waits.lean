@@ -107,5 +107,6 @@ def host.Tcp.write_waits
   | types.Command.Status => ok false
   | types.Command.UrgentStatus => ok false
   | types.Command.Recover => ok false
+  | types.Command.Consumed _ => ok false
 
 end fictionet_engine_tcp

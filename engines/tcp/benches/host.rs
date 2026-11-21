@@ -47,8 +47,7 @@ use fictionet_engine_tcp::host::{
     Socket, SocketPair, Tcp, World,
 };
 use fictionet_engine_tcp::{
-    Arrival, Command as Call, IpOutput, Notice, Options, Payload, Route, SackBlock, Segment,
-    piece_of,
+    Arrival, Command as Call, IpOutput, Options, Payload, Route, SackBlock, Segment, piece_of,
 };
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
 use fictionet_proto_tcp::tcp::Header;
@@ -268,18 +267,26 @@ fn wire_in_place(sent: Front<'_, Buf>) -> Option<IpInput<Buf>> {
     let Front::Send {
         pair,
         request: IpOutput::Send(out),
+        text,
         ..
     } = sent
     else {
         return None;
     };
+    // What crosses owns the text read in place.
+    let mut segment = out.segment.clone();
+    if !segment.payload.is_empty() {
+        let mut bytes = text.0.to_vec();
+        bytes.extend_from_slice(text.1);
+        segment.payload = Payload::one(Piece::new(Buf(Pooled::copy_of(&bytes))));
+    }
     Some(IpInput::Segment(Incoming {
         source: pair.local.address,
         destination: pair.remote.address,
         source_port: pair.local.port,
         destination_port: pair.remote.port,
         arrival: Arrival {
-            segment: out.segment.clone(),
+            segment,
             broadcast_destination: false,
             source_valid: true,
             more: false,
@@ -463,13 +470,23 @@ impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
         };
         let mut delivered = 0;
         loop {
+            // The server's application takes the ready text where it lies
+            // (it only counts it) and consumes it.
+            let (first, second) = self.server.readable(&theirs);
+            let ready = first.len() + second.len();
+            if ready > 0 {
+                let call = Call::Consumed(ready as u64);
+                let answer = command(
+                    &mut self.server,
+                    self.now,
+                    Command::Call { pair: theirs, call },
+                );
+                assert!(matches!(answer, Answer::Called { result: Ok(()), .. }));
+                delivered += ready;
+            }
             W::drain(&mut *self.client, &mut self.to_server);
             W::drain(&mut *self.server, &mut self.to_client);
-            while let Some(n) = self.server.read(&theirs) {
-                if let Notice::Data(d) = n {
-                    delivered += d.len();
-                }
-            }
+            while self.server.read(&theirs).is_some() {}
             while self.client.read(&p).is_some() {}
             if self.to_server.is_empty() && self.to_client.is_empty() {
                 return delivered;
@@ -552,7 +569,7 @@ fn encode(sent: Output<Buf>) -> Option<Packet> {
         return None;
     };
     let p = out.segment;
-    Some(write_packet(pair, &p))
+    Some(write_packet(pair, &p, (p.payload.bytes(), &[])))
 }
 
 /// As `encode`, from the request where it lies: nothing is moved.
@@ -561,17 +578,19 @@ fn encode_in_place(sent: Front<'_, Buf>) -> Option<Packet> {
     let Front::Send {
         pair,
         request: IpOutput::Send(out),
+        text,
         ..
     } = sent
     else {
         return None;
     };
-    Some(write_packet(pair, &out.segment))
+    Some(write_packet(pair, &out.segment, text))
 }
 
-/// The packet for segment `p` of the connection on `pair`.
+/// The packet for segment `p` of the connection on `pair`, with text
+/// `text` (two pieces when it wraps in the sender's buffer).
 #[inline(always)]
-fn write_packet(pair: SocketPair, p: &Segment<Buf>) -> Packet {
+fn write_packet(pair: SocketPair, p: &Segment<Buf>, text: (&[u8], &[u8])) -> Packet {
     let mut space = [0u8; 40];
     let mut len = 0;
     let mut put = |bytes: &[u8]| {
@@ -636,7 +655,8 @@ fn write_packet(pair: SocketPair, p: &Segment<Buf>) -> Packet {
     let (header_len, done) = h.emitter(options).expect("a header").emit(&mut bytes[20..]);
     assert!(done);
     let at = 20 + header_len;
-    bytes[at..].copy_from_slice(p.payload.bytes());
+    bytes[at..at + text.0.len()].copy_from_slice(text.0);
+    bytes[at + text.0.len()..].copy_from_slice(text.1);
     let check = checksum(source, destination, &bytes[20..]);
     bytes[36..38].copy_from_slice(&check.to_be_bytes());
     packet

@@ -25,10 +25,18 @@ macro "litout" : tactic => `(tactic|
   exact ⟨Side.of_view (by assumption) rfl, by simp,
     by simp [PlainEffect, PlainSeg, acknowledgment, message]⟩)
 
+theorem consume_side {S Y D : Nat} (t : Tcb) (count : Nat) (h : Side S Y D t) :
+    Side S Y D (consume t count).1 ∧ Out (S + 1) 3 (consume t count).2 := by
+  unfold consume
+  dsimp only
+  repeat' split
+  all_goals first
+    | exact ⟨h, Out.nil _ _⟩
+    | litout
+
 theorem deliver_side {S Y D : Nat} (t : Tcb) (h : Side S Y D t) :
     Side S Y D (deliver t).1 ∧ Out (S + 1) 3 (deliver t).2 := by
   unfold deliver
-  dsimp only
   repeat' split
   all_goals first
     | exact ⟨h, Out.nil _ _⟩
@@ -596,6 +604,9 @@ theorem stepCore_side {S Y D : Nat} (t : Tcb) (c : Choice) (e : Event) (h : Side
         exact lift12 (write_side t _ _ h live.1 room) (Out.nil _ _)
       · lit12
     · lit12
+  | consumed count =>
+    simp only [stepCore, quiet]
+    exact lift12 (consume_side t count h).1 ((consume_side t count h).2.mono (by omega))
   | deliver =>
     simp only [stepCore, quiet]
     exact lift12 (deliver_side t h).1 ((deliver_side t h).2.mono (by omega))
