@@ -15,6 +15,7 @@ def ClaimKind (value : Value) (kind : json.Kind) : Prop :=
   | .text _ => kind = .String
   | .number _ => kind = .Number
   | .texts _ => kind = .Array
+  | .bool _ => kind ≠ .String ∧ kind ≠ .Number
   | .other => kind ≠ .String ∧ kind ≠ .Number
 
 /-- The claim reader classifies each selected handle and returns its source
