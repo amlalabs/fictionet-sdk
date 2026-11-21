@@ -1123,9 +1123,23 @@ impl<
     /// while the engine's own work has no room, which includes once it is
     /// spent.
     pub fn wake_at(&self) -> Option<Time> {
-        if !self.work_room() {
-            return None;
+        let wake = self.wake_wanted();
+        // With no wake wanted the room cannot change the answer, so it is
+        // read only when there is one.
+        match wake {
+            Some(_) => {
+                if self.work_room() {
+                    wake
+                } else {
+                    None
+                }
+            }
+            None => None,
         }
+    }
+
+    /// `wake_at` as if the engine's own work had room.
+    fn wake_wanted(&self) -> Option<Time> {
         if self.owed {
             return Some(Time(0));
         }
