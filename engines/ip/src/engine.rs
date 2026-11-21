@@ -340,7 +340,7 @@ pub struct Ip<M: Memory> {
     pub(crate) ids_stream: Stream,
     pub(crate) error_credit: u64,
     pub(crate) up: Ring<Owed<M::Packet>, M::Up>,
-    pub(crate) down: Ring<Downward<M::Packet>, M::Down>,
+    pub(crate) down: Ring<crate::FromIp<M>, M::Down>,
     /// Reassemblies: IPv4 ones along `slots4`, IPv6 ones along `slots6`,
     /// each in the order they began, so the first is the first due.
     pub(crate) slots: Table<Reassembly, M::Reassemblies>,
@@ -540,7 +540,7 @@ impl<M: Memory> Ip<M> {
 
     /// The oldest item IP owes upward, its record built now.
     #[inline(always)]
-    pub fn take_up(&mut self) -> Option<Upward<M::Packet>> {
+    pub fn take_up(&mut self) -> Option<crate::Up<M>> {
         match self.up.pop() {
             Some(owed) => Some(self.built(owed)),
             None => None,
@@ -549,7 +549,7 @@ impl<M: Memory> Ip<M> {
 
     /// The oldest item of the link queue.
     #[inline(always)]
-    pub fn take_down(&mut self) -> Option<Downward<M::Packet>> {
+    pub fn take_down(&mut self) -> Option<crate::FromIp<M>> {
         self.down.pop()
     }
 
@@ -567,7 +567,7 @@ impl<M: Memory> Ip<M> {
 
     /// Gives an item to the link; dropped when the link queue is full.
     #[inline(always)]
-    pub(crate) fn hand_down(&mut self, item: Downward<M::Packet>) {
+    pub(crate) fn hand_down(&mut self, item: crate::FromIp<M>) {
         let _ = self.down.push(item);
     }
 

@@ -35,12 +35,14 @@ mod stack;
 
 use stack::*;
 
+type Memory = fictionet_engine_ip::Heap<Packets>;
+
 fn main() {
     println!(
         "sizes: up item {} B, owed up {} B, link item {} B, packet {} B",
-        size_of::<fictionet_engine_ip::Upward<Packet<'static>>>(),
+        size_of::<fictionet_engine_ip::Up<Memory>>(),
         size_of::<Option<fictionet_engine_ip::Owed<Packet<'static>>>>(),
-        size_of::<Option<fictionet_engine_ip::Downward<Packet<'static>>>>(),
+        size_of::<Option<fictionet_engine_ip::FromIp<Memory>>>(),
         size_of::<Packet<'static>>(),
     );
     fictionet_bench_support::main();

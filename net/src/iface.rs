@@ -28,8 +28,7 @@
 
 use fictionet_core::{Down, Holds, Outgoing, Queue, SM, Source, Stream, Time, Up};
 use fictionet_engine_ip::{
-    Config as IpConfig, Delivery, Downward, Incoming, Ip as IpEngine, List, Local4, Prefix6,
-    Request, Set256, Tables, Upward,
+    Config as IpConfig, Datagram, Ip as IpEngine, List, Local4, Prefix6, Request, Set256, Tables,
 };
 use fictionet_engine_tcp::rules::reset_reply;
 use fictionet_interface_datagrams::{
@@ -49,14 +48,17 @@ use crate::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address, I
 /// The most addresses an interface holds, as smoltcp's default.
 pub const IFACE_MAX_ADDR_COUNT: usize = 5;
 
-/// The IP engine over the thread's buffers, its memory on the heap.
-type Ip = IpEngine<fictionet_engine_ip::Heap<buf::Packets>>;
+/// The IP engine's memory: on the heap, over the thread's buffers.
+type IpMemory = fictionet_engine_ip::Heap<buf::Packets>;
+
+/// The IP engine.
+type Ip = IpEngine<IpMemory>;
 
 /// The IP engine's memory, made with the interface: 64 rows in each queue,
 /// the reassemblies, routes, paths and failed gateways, 128 fragment rows,
 /// and 64 buckets of each index.
-fn ip_tables() -> Tables<fictionet_engine_ip::Heap<buf::Packets>> {
-    fictionet_engine_ip::Heap::tables(buf::Packets, 64, 128, 64)
+fn ip_tables() -> Tables<IpMemory> {
+    IpMemory::tables(buf::Packets, 64, 128, 64)
 }
 
 /// Requests waiting for IP's room.
@@ -263,7 +265,7 @@ pub struct Interface {
     inner: Context,
     seed: u64,
     ip: Box<Ip>,
-    to_ip: Box<Queue<Down<Outgoing<Request<Buf>>>, TO_IP>>,
+    to_ip: Box<Queue<Down<Outgoing<Request<IpMemory>>>, TO_IP>>,
 }
 
 impl core::fmt::Debug for Interface {
@@ -275,16 +277,16 @@ impl core::fmt::Debug for Interface {
 }
 
 /// A source over the requests waiting for IP.
-struct Waiting<'q>(&'q mut Queue<Down<Outgoing<Request<Buf>>>, TO_IP>);
+struct Waiting<'q>(&'q mut Queue<Down<Outgoing<Request<IpMemory>>>, TO_IP>);
 
 /// IP takes a request when it has room for that request: it reads it here
 /// first.
-impl Source<Down<Outgoing<Request<Buf>>>> for Waiting<'_> {
-    fn next(&mut self) -> Option<Down<Outgoing<Request<Buf>>>> {
+impl Source<Down<Outgoing<Request<IpMemory>>>> for Waiting<'_> {
+    fn next(&mut self) -> Option<Down<Outgoing<Request<IpMemory>>>> {
         self.0.pop()
     }
 
-    fn front(&self) -> Option<&Down<Outgoing<Request<Buf>>>> {
+    fn front(&self) -> Option<&Down<Outgoing<Request<IpMemory>>>> {
         self.0.front()
     }
 }
@@ -465,7 +467,7 @@ impl Interface {
     /// Hands the waiting requests to IP, while it has room.
     fn flush(&mut self, now: Time) {
         if !self.to_ip.is_empty() {
-            let _ = SM::<Down<Outgoing<Request<Buf>>>>::step(
+            let _ = SM::<Down<Outgoing<Request<IpMemory>>>>::step(
                 &mut *self.ip,
                 now,
                 &mut Waiting(&mut self.to_ip),
@@ -479,7 +481,7 @@ impl Interface {
     }
 
     /// Puts a request in line for IP and hands what waits to it.
-    fn request(&mut self, now: Time, protocol: u8, request: Request<Buf>) {
+    fn request(&mut self, now: Time, protocol: u8, request: Request<IpMemory>) {
         let _ = self.to_ip.push(Down(Outgoing::Stamped(protocol, request)));
         self.flush(now);
     }
@@ -506,7 +508,7 @@ impl Interface {
             receiver_limit,
             initializing: false,
         };
-        self.request(now, protocol, Request::Send(send));
+        self.request(now, protocol, Request::<IpMemory>::Send(send));
     }
 
     /// Brings the interface to `timestamp`: what the device received goes
@@ -542,7 +544,11 @@ impl Interface {
                         bytes: packet,
                         link: LinkCast::Unicast,
                     }))));
-                let _ = SM::<Up<Incoming<Buf>>>::step(&mut *self.ip, now, &mut one);
+                let _ = SM::<Up<fictionet_engine_ip::ToIp<IpMemory>>>::step(
+                    &mut *self.ip,
+                    now,
+                    &mut one,
+                );
                 self.deliver(now, sockets);
                 self.transmit(timestamp, device);
                 changed = true;
@@ -607,7 +613,9 @@ impl Interface {
     fn deliver(&mut self, now: Time, sockets: &mut SocketSet<'_>) {
         self.flush(now);
         while self.room() {
-            let Some(Up(output)) = Source::<Up<Upward<Buf>>>::next(&mut *self.ip) else {
+            let Some(Up(output)) =
+                Source::<Up<fictionet_engine_ip::Up<IpMemory>>>::next(&mut *self.ip)
+            else {
                 break;
             };
             match output {
@@ -629,7 +637,7 @@ impl Interface {
                         self.request(
                             now,
                             protocol,
-                            Request::PortUnreachable(PortUnreachable { datagram: d }),
+                            Request::<IpMemory>::PortUnreachable(PortUnreachable { datagram: d }),
                         );
                     }
                 }
@@ -719,19 +727,19 @@ impl Interface {
 
     /// Writes what IP sends to the device, while the device takes it.
     fn transmit<D: Device + ?Sized>(&mut self, timestamp: Instant, device: &mut D) {
-        while Holds::<Down<Downward<Buf>>>::holds(&*self.ip) {
+        while Holds::<Down<fictionet_engine_ip::FromIp<IpMemory>>>::holds(&*self.ip) {
             // What is not a datagram (an address to install on a link, a
             // group to join) has no link here to take it.
             let sends = self.ip.sends_next();
             if !sends {
-                let _ = Source::<Down<Downward<Buf>>>::next(&mut *self.ip);
+                let _ = Source::<Down<fictionet_engine_ip::FromIp<IpMemory>>>::next(&mut *self.ip);
                 continue;
             }
             let Some(token) = device.transmit(timestamp) else {
                 break;
             };
             let Some(Down(ToLink::Send(frame))) =
-                Source::<Down<Downward<Buf>>>::next(&mut *self.ip)
+                Source::<Down<fictionet_engine_ip::FromIp<IpMemory>>>::next(&mut *self.ip)
             else {
                 break;
             };
@@ -742,7 +750,9 @@ impl Interface {
 
     /// When the interface next needs a poll, `None` for never.
     pub fn poll_at(&mut self, timestamp: Instant, sockets: &SocketSet<'_>) -> Option<Instant> {
-        if !self.to_ip.is_empty() || Holds::<Down<Downward<Buf>>>::holds(&*self.ip) {
+        if !self.to_ip.is_empty()
+            || Holds::<Down<fictionet_engine_ip::FromIp<IpMemory>>>::holds(&*self.ip)
+        {
             return Some(timestamp);
         }
         let mut at: Option<Instant> = None;
@@ -780,7 +790,12 @@ impl Interface {
 
 /// A UDP datagram from IP: to the socket bound to its port; its verdict
 /// for IP. With no socket, Port Unreachable (RFC 1122 4.1.3.1).
-fn udp_input(now: Time, sockets: &mut SocketSet<'_>, d: &Delivery<Buf>, payload: Buf) -> Verdict {
+fn udp_input(
+    now: Time,
+    sockets: &mut SocketSet<'_>,
+    d: &Datagram<IpMemory>,
+    payload: Buf,
+) -> Verdict {
     let r = &d.received.datagram;
     let destination = IpAddress::from_engine(r.destination);
     let bytes = payload.as_ref();

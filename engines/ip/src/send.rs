@@ -14,7 +14,7 @@ use fictionet_interface_datagrams::{Options4, SendRefusal, SendResult, Up};
 use fictionet_interface_packets::{Frame, FromIp};
 
 use crate::config::LOOPBACK6;
-use crate::engine::{Ip, Memory, Route, Send, loopback4, multicast4, multicast6, route_tos};
+use crate::engine::{Ip, Memory, Route, loopback4, multicast4, multicast6, route_tos};
 use crate::options4::{pad_options4, put_options4, sendable_options4, strict_route4};
 use crate::send6::{jumbo_inserted, send_payload_length6, supplied_jumbo_ok, write_head6};
 use crate::wire::{byte_at, put16, put32, put128};
@@ -362,7 +362,7 @@ impl<M: Memory> Ip<M> {
     /// caller finds its next hop.
     fn sendable4(
         &self,
-        r: &Send<M::Packet>,
+        r: &crate::Send<M>,
         source: u32,
         destination: u32,
         emtu: u64,
@@ -407,7 +407,7 @@ impl<M: Memory> Ip<M> {
     /// and if not why. The caller finds its next hop.
     pub(crate) fn sendable6(
         &self,
-        r: &Send<M::Packet>,
+        r: &crate::Send<M>,
         source: u128,
         destination: u128,
         emtu: u64,
@@ -453,7 +453,7 @@ impl<M: Memory> Ip<M> {
     /// and protocol as asked, the request's hop limit, else the configured
     /// TTL or Hop Limit, and the options as asked. An IPv6 packet is never
     /// fragmented on the way, so it counts as Don't Fragment.
-    pub(crate) fn head_of(&self, r: &Send<M::Packet>, id: u16) -> Head {
+    pub(crate) fn head_of(&self, r: &crate::Send<M>, id: u16) -> Head {
         let ipv6 = r.destination.is_v6();
         Head {
             source: r.source,
@@ -481,7 +481,7 @@ impl<M: Memory> Ip<M> {
     /// whole when it may, in fragments when it is too large and may be
     /// fragmented, refused otherwise. The protocol learns which (RFC 1122
     /// 3.4: SEND "=> result").
-    pub(crate) fn send(&mut self, protocol: u8, r: Send<M::Packet>) {
+    pub(crate) fn send(&mut self, protocol: u8, r: crate::Send<M>) {
         let outcome = match (r.source, r.destination) {
             (Address::V4(s), Address::V4(d)) => self.send4(r, s, d),
             (Address::V6(s), Address::V6(d)) => self.send6(r, s, d),
@@ -495,7 +495,7 @@ impl<M: Memory> Ip<M> {
     }
 
     /// An IPv4 SEND.
-    fn send4(&mut self, r: Send<M::Packet>, s: u32, d: u32) -> Result<(), SendRefusal> {
+    fn send4(&mut self, r: crate::Send<M>, s: u32, d: u32) -> Result<(), SendRefusal> {
         let Some(hop) = self.next_hop(&r.source, &r.destination, r.tos) else {
             return Err(SendRefusal::NoRoute);
         };
@@ -685,7 +685,7 @@ impl<M: Memory> Ip<M> {
     /// A Path MTU probe of size `mtu` (RFC 1191 6.5; RFC 8201 5.4): when it
     /// may go it is sent whole and the path records it; otherwise it is
     /// refused. The protocol learns which.
-    pub(crate) fn probe(&mut self, protocol: u8, request: Send<M::Packet>, mtu: u32) {
+    pub(crate) fn probe(&mut self, protocol: u8, request: crate::Send<M>, mtu: u32) {
         let hop = self.next_hop(&request.source, &request.destination, request.tos);
         let outcome = match hop {
             None => Err(SendRefusal::NoRoute),
@@ -719,7 +719,7 @@ impl<M: Memory> Ip<M> {
     /// estimate, and the request is sendable with that size as the estimate
     /// and makes a packet of exactly that size. An IPv4 probe sets Don't
     /// Fragment (RFC 1191 3), so it is atomic.
-    fn probe_sendable(&self, r: &Send<M::Packet>, mtu: u32) -> Result<(), SendRefusal> {
+    fn probe_sendable(&self, r: &crate::Send<M>, mtu: u32) -> Result<(), SendRefusal> {
         let ipv6 = r.destination.is_v6();
         let first = if ipv6 {
             self.config.mtu6
