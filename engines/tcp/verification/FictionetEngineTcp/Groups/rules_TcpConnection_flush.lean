@@ -15,6 +15,7 @@ public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
+public import FictionetEngineTcp.Groups.rules_TcpConnection_own_sent_loop0
 public import FictionetEngineTcp.Groups.send_SentRing_clear
 public import FictionetEngineTcp.Groups.send_SendBuffer_reset
 public import FictionetEngineTcp.Groups.rules_TcpConnection_clear_deferred_loop
@@ -72,47 +73,56 @@ def rules.TcpConnection.flush
   let t5 ← control.Tcb.set_deadline t4 control.OVERRIDE none
   let t6 ← control.Tcb.set_deadline t5 control.ACK_DUE none
   let t7 ← control.Tcb.set_deadline t6 control.KEEP none
+  let self1 ←
+    rules.TcpConnection.own_pinned coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+      {
+        self
+          with
+          tcb :=
+            {
+              t7
+                with
+                scaling := false,
+                timestamps_active := false,
+                sack_peer := false,
+                sack_reported := false,
+                ecn_active := false,
+                batch_pending := false,
+                send_scale := 0#u8,
+                receive_scale := 0#u8,
+                unacked_bytes := 0#u64,
+                unacked_segments := 0#u64,
+                timing := none,
+                ts_recent := none,
+                echo_ce := false,
+                cwr_pending := false,
+                ecn_blocked_until := none,
+                sack_history_len := 0#usize,
+                keep_probes := 0#u64
+            },
+          unsent := 0#u64
+      }
   let sb ←
     send.SendBuffer.reset coreconvertAsRefRSliceU8Inst
-      coreconvertAsMutRSliceU8Inst self.send_buffer 0#u64
-  let sr ← send.SentRing.clear self.sent
+      coreconvertAsMutRSliceU8Inst self1.send_buffer 0#u64
+  let sr ← send.SentRing.clear self1.sent
   let s ←
     send.Scoreboard.clear coreconvertAsRefVSliceU64Inst
-      coreconvertAsMutVSliceU64Inst self.peer
+      coreconvertAsMutVSliceU64Inst self1.peer
   let w ←
     receive.Window.reset coreconvertAsRefRSliceU8Inst
       coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-      coreconvertAsMutVSliceU64Inst self.window t7.rcv_next
+      coreconvertAsMutVSliceU64Inst self1.window self1.tcb.rcv_next
   rules.TcpConnection.clear_deferred coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
     coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
     coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
     {
-      self
+      self1
         with
-        tcb :=
-          {
-            t7
-              with
-              scaling := false,
-              timestamps_active := false,
-              sack_peer := false,
-              sack_reported := false,
-              ecn_active := false,
-              batch_pending := false,
-              send_scale := 0#u8,
-              receive_scale := 0#u8,
-              unacked_bytes := 0#u64,
-              unacked_segments := 0#u64,
-              timing := none,
-              ts_recent := none,
-              echo_ce := false,
-              cwr_pending := false,
-              ecn_blocked_until := none,
-              sack_history_len := 0#usize,
-              keep_probes := 0#u64
-          },
-        unsent := 0#u64,
         sent := sr,
         send_buffer := sb,
         window := w,

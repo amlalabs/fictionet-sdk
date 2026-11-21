@@ -22,7 +22,10 @@ namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::types::Payload]
     Source: 'engines/tcp/src/types.rs'
     Visibility: public -/
-structure types.Payload (B : Type _) where
-  range : Option (fictionet_core.piece.Piece B)
+@[discriminant isize]
+inductive types.Payload (B : Type _) where
+| Empty : types.Payload B
+| Range : fictionet_core.piece.Piece B → types.Payload B
+| Sent : Std.U64 → Std.U64 → types.Payload B
 
 end fictionet_engine_tcp

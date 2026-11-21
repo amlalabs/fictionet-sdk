@@ -22,7 +22,7 @@ public import FictionetEngineTcp.Groups.rules_AckBefore
 public import FictionetEngineTcp.Groups.rules_TcpConnection_offered_window
 public import FictionetEngineTcp.Groups.rules_TcpConnection_ecn_wait
 public import FictionetEngineTcp.Groups.send_Scoreboard_walk_loop
-public import FictionetEngineTcp.Groups.send_SendBuffer_release
+public import FictionetEngineTcp.Groups.rules_TcpConnection_own_below
 public import FictionetEngineTcp.Groups.send_Scoreboard_covers
 public import FictionetEngineTcp.Groups.rules_TcpConnection_acked_text
 public import FictionetEngineTcp.Groups.send_SentRing_any_text

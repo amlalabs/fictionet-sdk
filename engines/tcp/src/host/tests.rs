@@ -1420,11 +1420,36 @@ enum Seen {
 }
 
 fn seen_send(pair: SocketPair, request: &Request<Buf>, diffserv: u8, receiver_limit: u32) -> Seen {
+    seen_text(
+        pair,
+        request,
+        diffserv,
+        receiver_limit,
+        (request_bytes(request), &[]),
+    )
+}
+
+fn request_bytes(request: &Request<Buf>) -> &[u8] {
+    match request {
+        Request::Send(out) => out.segment.payload.bytes(),
+        _ => &[],
+    }
+}
+
+/// As `seen_send`, with the segment's text as it was read.
+fn seen_text(
+    pair: SocketPair,
+    request: &Request<Buf>,
+    diffserv: u8,
+    receiver_limit: u32,
+    text: (&[u8], &[u8]),
+) -> Seen {
     let segment = match request {
         Request::Send(out) => {
             let s = &out.segment;
-            let text = s.payload.bytes().to_vec();
-            Some((s.seq, s.ack, s.flags, text))
+            let mut bytes = text.0.to_vec();
+            bytes.extend_from_slice(text.1);
+            Some((s.seq, s.ack, s.flags, bytes))
         }
         _ => None,
     };
@@ -1472,12 +1497,19 @@ fn in_place(h: &mut Host) -> (Vec<Seen>, Vec<Sent>) {
                 request,
                 diffserv,
                 receiver_limit,
+                text,
             } => {
-                seen.push(seen_send(pair, request, diffserv, receiver_limit));
-                out.push(Sent {
-                    pair,
-                    output: request.clone(),
-                });
+                seen.push(seen_text(pair, request, diffserv, receiver_limit, text));
+                // The copy that crosses owns the text read in place.
+                let mut output = request.clone();
+                if let Request::Send(o) = &mut output {
+                    if !o.segment.payload.is_empty() {
+                        let mut bytes = text.0.to_vec();
+                        bytes.extend_from_slice(text.1);
+                        o.segment.payload = Payload::one(Piece::new(Buf(Rc::from(bytes))));
+                    }
+                }
+                out.push(Sent { pair, output });
             }
             Front::Advise(a) => seen.push(Seen::Advise(a)),
         }

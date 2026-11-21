@@ -15,10 +15,10 @@ public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.send_Sent_text_start
-public import FictionetEngineTcp.Groups.send_copy_out
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -132,15 +132,23 @@ def rules.TcpConnection.render
     then ok (bits1 ||| fictionet_proto_tcp.tcp.flags.PSH)
     else ok bits1
   let seq ← control.wire s.start
-  let i ← send.Sent.text_start s
-  let (payload, t) ←
-    send.SendBuffer.span coreconvertAsRefRSliceU8Inst
-      coreconvertAsMutRSliceU8Inst coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst typesServicesInst self.send_buffer i 
-      s.len self.services
+  let (o, payload) ←
+    if s.len = 0#u64
+    then
+      do
+      let payload1 ← types.Payload.empty coreconvertAsRefBSliceU8Inst
+      ok (self.pinned, payload1)
+    else
+      do
+      let start ← send.Sent.text_start s
+      let i ←
+        match self.pinned with
+        | none => ok start
+        | some low => control.min64 low start
+      ok (some i, types.Payload.Sent start s.len)
   let s1 ←
     rules.message coreconvertAsRefBSliceU8Inst seq ack bits2 urgent window
       options1 payload
-  ok (s1, { self with services := t })
+  ok (s1, { self with pinned := o })
 
 end fictionet_engine_tcp

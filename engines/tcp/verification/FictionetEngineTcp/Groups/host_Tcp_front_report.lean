@@ -5,6 +5,7 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetEngineTcp.Groups.host_Memory
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.types_Outgoing
+public import FictionetEngineTcp.Groups.types_Payload_bytes
 public import FictionetEngineTcp.Groups.receive_Window
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -43,7 +44,8 @@ def host.Tcp.front_report
   := do
   match self.report with
   | none => ok none
-  | some r => let f ← host.front_of r
-              ok (some f)
+  | some r =>
+    let f ← host.front_of coreconvertAsRefBSliceU8Inst r
+    ok (some f)
 
 end fictionet_engine_tcp

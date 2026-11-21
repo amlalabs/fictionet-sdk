@@ -130,9 +130,9 @@ def rules.TcpConnection.hold_acks_loop0
   (a1 : Array (Option (rules.Fx B R)) 25#usize) (i47 : Std.Usize)
   (a2 : Array (Option (types.Segment B)) DEFER) (i48 : Std.Usize)
   (i49 : Std.Usize) (o15 : Option (types.Segment B))
-  (o16 : Option control.Saved) (t1 : S) (c1 : control.Choice) (i50 : Std.Usize)
-  (b25 : Bool) (b26 : Bool) (bare : Bool) (kept : Std.Usize) (i51 : Std.Usize)
-  :
+  (o16 : Option control.Saved) (o17 : Option Std.U64) (t1 : S)
+  (c1 : control.Choice) (i50 : Std.Usize) (b25 : Bool) (b26 : Bool)
+  (bare : Bool) (kept : Std.Usize) (i51 : Std.Usize) :
   Result ((Array (Option (rules.Fx B R)) 25#usize) × (Array (Option
     (types.Segment B)) DEFER) × Std.Usize × Bool × Std.Usize)
   := do
@@ -256,37 +256,38 @@ def rules.TcpConnection.hold_acks_loop0
           releasing := i49,
           retained_syn := o15,
           previous_time_wait := o16,
+          pinned := o17,
           services := t1,
           choice := c1,
           batch_reserve := i50,
           owed := b25,
           spent_cached := b26
         } i51
-    let (o17, index_mut_back) ← Array.index_mut_usize a1 i51
-    let (item, o18) := core.option.Option.take o17
+    let (o18, index_mut_back) ← Array.index_mut_usize a1 i51
+    let (item, o19) := core.option.Option.take o18
     massert ((¬ («class» = rules.HOLD_KEEP)) || (kept < 25#usize))
     let (a3, a4, i52, bare1, kept1) ←
       if «class» = rules.HOLD_KEEP
       then
         do
-        let a5 := index_mut_back o18
-        let (o19, index_mut_back1) ← Array.index_mut_usize a5 kept
-        let a6 := index_mut_back1 o19
+        let a5 := index_mut_back o19
+        let (o20, index_mut_back1) ← Array.index_mut_usize a5 kept
+        let a6 := index_mut_back1 o20
         let a7 ← Array.update a6 kept item
         let kept2 ← kept + 1#usize
         ok (a7, a2, i48, bare, kept2)
       else
         do
-        let (a5, i53, b27, o19) ←
+        let (a5, i53, b27, o20) ←
           if «class» = rules.HOLD_BARE
-          then ok (a2, i48, true, o18)
+          then ok (a2, i48, true, o19)
           else
             do
-            let (a6, i54, o20) ←
+            let (a6, i54, o21) ←
               if i48 < DEFER
               then
                 match item with
-                | none => ok (a2, i48, o18)
+                | none => ok (a2, i48, o19)
                 | some f =>
                   do
                   let (a7, i55) ←
@@ -294,9 +295,9 @@ def rules.TcpConnection.hold_acks_loop0
                     | rules.Fx.Segment s2 =>
                       do
                       massert (i48 < DEFER)
-                      let (o21, index_mut_back1) ←
+                      let (o22, index_mut_back1) ←
                         Array.index_mut_usize a2 i48
-                      let a8 := index_mut_back1 o21
+                      let a8 := index_mut_back1 o22
                       let a9 ← Array.update a8 i48 (some s2)
                       let i56 ← i48 + 1#usize
                       ok (a9, i56)
@@ -304,10 +305,10 @@ def rules.TcpConnection.hold_acks_loop0
                     | rules.Fx.NegativeAdvice => ok (a2, i48)
                     | rules.Fx.PathDiscovery => ok (a2, i48)
                     | rules.Fx.PathAck _ => ok (a2, i48)
-                  ok (a7, i55, o18)
-              else ok (a2, i48, o18)
-            ok (a6, i54, bare, o20)
-        let a6 := index_mut_back o19
+                  ok (a7, i55, o19)
+              else ok (a2, i48, o19)
+            ok (a6, i54, bare, o21)
+        let a6 := index_mut_back o20
         ok (a6, a5, i53, b27, kept)
     let i53 ← i51 + 1#usize
     rules.TcpConnection.hold_acks_loop0 coreconvertAsRefBSliceU8Inst
@@ -318,8 +319,8 @@ def rules.TcpConnection.hold_acks_loop0
       o3 o4 i14 i15 o5 tt i16 i17 i18 o6 i19 i20 t tc o7 o8 o9 i21 i22 b10 b11
       i23 o10 o11 a i24 i25 i26 o12 o13 b12 b13 b14 b15 b16 b17 b18 b19 b20 b21
       b22 b23 b24 i27 i28 i29 i30 i31 o14 i32 i33 i34 i35 i36 i37 i38 p p1 i39
-      i40 i41 i42 i43 i44 i45 i46 sr sb w s1 q q1 a3 i47 a4 i52 i49 o15 o16 t1
-      c1 i50 b25 b26 bare1 kept1 i53
+      i40 i41 i42 i43 i44 i45 i46 sr sb w s1 q q1 a3 i47 a4 i52 i49 o15 o16 o17
+      t1 c1 i50 b25 b26 bare1 kept1 i53
   else ok (a1, a2, i48, bare, kept)
 partial_fixpoint
 
@@ -407,9 +408,9 @@ def rules.TcpConnection.hold_acks
         self.tcb.keep_idle self.tcb.keep_interval self.tcb.keep_limit
         self.unsent self.sent self.send_buffer self.window self.peer 
         self.ip self.user self.fx self.fx_len self.deferred self.deferred_len
-        self.releasing self.retained_syn self.previous_time_wait self.services
-        self.choice self.batch_reserve self.owed self.spent_cached false
-        0#usize 0#usize
+        self.releasing self.retained_syn self.previous_time_wait self.pinned
+        self.services self.choice self.batch_reserve self.owed
+        self.spent_cached false 0#usize 0#usize
     if bare
     then
       let t ←

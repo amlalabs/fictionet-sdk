@@ -3,7 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.queue_Queue_discard
+public import FictionetCore.Groups.queue_Queue_is_empty
+public import FictionetCore.Groups.queue_Queue_pop
 public import FictionetCore.Groups.queue_Queue_push
+public import FictionetCore.Groups.stack_Down
 public import FictionetCore.Groups.table_Table
 public import FictionetEngineTcp.Groups.host_Socket
 public import FictionetEngineTcp.Groups.host_Memory
@@ -14,7 +17,7 @@ public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.host_Hand
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsDownIpOutput_holds
-public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreSourceDownIpOutput_next
+public import FictionetEngineTcp.Groups.send_copy_out
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,6 +35,71 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::unpin]:
+    Source: 'engines/tcp/src/lib.rs' -/
+def TcpConnection.unpin
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
+  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
+  := do
+  let b ← fictionet_core.queue.Queue.is_empty self.ip
+  if b && (self.deferred_len = 0#usize)
+  then ok { self with pinned := none }
+  else ok self
+
+/-- [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_engine_tcp::types::IpOutput<B>>> for fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::next]:
+    Source: 'engines/tcp/src/lib.rs'
+    Visibility: public -/
+def TcpConnection.Insts.Fictionet_coreSourceDownIpOutput.next
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
+  Result ((Option (fictionet_core.stack.Down (types.IpOutput B))) ×
+    (TcpConnection B S R V SENT IPQ USERQ DEFER))
+  := do
+  let (o, q) ← fictionet_core.queue.Queue.pop self.ip
+  match o with
+  | none => ok (none, { self with ip := q })
+  | some output =>
+    let (t, output1) ←
+      match output with
+      | types.IpOutput.Send out =>
+        do
+        let (t1, p) ←
+          send.own coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+            typesServicesInst self.send_buffer self.services
+            out.segment.payload
+        ok (t1, types.IpOutput.Send
+          { out with segment := { out.segment with payload := p } })
+      | types.IpOutput.NegativeAdvice =>
+        ok (self.services, types.IpOutput.NegativeAdvice)
+      | types.IpOutput.DiscoverPath =>
+        ok (self.services, types.IpOutput.DiscoverPath)
+      | types.IpOutput.PathAck _ => ok (self.services, output)
+    let self1 ←
+      TcpConnection.unpin coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+        { self with ip := q, services := t }
+    ok (some output1, self1)
+
 /-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::ip_discard]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
@@ -49,7 +117,10 @@ def TcpConnection.ip_discard
   Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
   let q ← fictionet_core.queue.Queue.discard self.ip
-  ok { self with ip := q }
+  TcpConnection.unpin coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    corecloneCloneInst typesServicesInst coreconvertAsRefRSliceU8Inst
+    coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst { self with ip := q }
 
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, R, V, W, N, M, H, SENT, IPQ, USERQ, DEFER>}::hand_request]:
     Source: 'engines/tcp/src/host/mod.rs' -/

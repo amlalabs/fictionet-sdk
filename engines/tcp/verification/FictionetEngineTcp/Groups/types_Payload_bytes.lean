@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_ref
 public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.types_Outgoing
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,10 +29,50 @@ def types.Payload.bytes
   Std.U8)) (self : types.Payload B) :
   Result (Slice Std.U8)
   := do
-  match self.range with
-  | none => ok (Array.to_slice (Std.Array.empty Std.U8))
-  | some range =>
+  match self with
+  | types.Payload.Empty => ok (Array.to_slice (Std.Array.empty Std.U8))
+  | types.Payload.Range range =>
     fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
       coreconvertAsRefBSliceU8Inst range
+  | types.Payload.Sent _ _ => ok (Array.to_slice (Std.Array.empty Std.U8))
+
+/-- [fictionet_engine_tcp::host::request_text]:
+    Source: 'engines/tcp/src/host/mod.rs' -/
+def host.request_text
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (request : types.IpOutput B) :
+  Result ((Slice Std.U8) × (Slice Std.U8))
+  := do
+  match request with
+  | types.IpOutput.Send out =>
+    let s ←
+      types.Payload.bytes coreconvertAsRefBSliceU8Inst out.segment.payload
+    let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+    ok (s, s1)
+  | types.IpOutput.NegativeAdvice =>
+    let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
+    let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+    ok (s, s1)
+  | types.IpOutput.DiscoverPath =>
+    let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
+    let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+    ok (s, s1)
+  | types.IpOutput.PathAck _ =>
+    let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
+    let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+    ok (s, s1)
+
+/-- [fictionet_engine_tcp::host::front_of]:
+    Source: 'engines/tcp/src/host/mod.rs' -/
+def host.front_of
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (output : host.IpOutput B) :
+  Result (host.Front B)
+  := do
+  match output with
+  | host.IpOutput.Send pair request diffserv receiver_limit =>
+    let (s, s1) ← host.request_text coreconvertAsRefBSliceU8Inst request
+    ok (host.Front.Send pair request diffserv receiver_limit (s, s1))
+  | host.IpOutput.Advise advice => ok (host.Front.Advise advice)
 
 end fictionet_engine_tcp

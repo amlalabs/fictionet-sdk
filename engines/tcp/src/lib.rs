@@ -226,6 +226,12 @@ pub struct TcpConnection<
     /// The TIME-WAIT connection a reused SYN replaced, while the new one is
     /// in SYN-RECEIVED (`TcpSpec.Engine.previousTimeWait`).
     previous_time_wait: Option<Saved>,
+    /// The lowest send-buffer position a sent segment's payload names
+    /// while one may sit in the IP queue, the deferred segments or the
+    /// effects of the event under way (`Payload::Sent`). Before octets at
+    /// or above it leave the buffer, or the buffer's positions move, those
+    /// payloads get their octets copied out (`own_sent`).
+    pinned: Option<u64>,
     services: S,
     choice: Choice,
     batch_reserve: usize,
@@ -519,6 +525,7 @@ impl<
             releasing: 0,
             retained_syn: None,
             previous_time_wait: None,
+            pinned: None,
             services,
             choice: Choice {
                 ack_delay: c.ack_delay,
@@ -674,10 +681,34 @@ impl<
         self.ip.get(0)
     }
 
+    /// The text of the oldest output for IP (`ip_front`), read where it
+    /// lies: a sent segment's octets in the send buffer, in two pieces
+    /// when they wrap, or an owned range as the first piece.
+    pub fn ip_octets(&self) -> (&[u8], &[u8]) {
+        match self.ip.get(0) {
+            Some(IpOutput::Send(out)) => match &out.segment.payload {
+                Payload::Sent { start, len } => self.send_buffer.read(*start, *len),
+                Payload::Range(range) => (range.as_ref(), &[]),
+                Payload::Empty => (&[], &[]),
+            },
+            _ => (&[], &[]),
+        }
+    }
+
     /// Drops the oldest output for IP where it lies, leaving the engine as
     /// a pull of `Source<Down<IpOutput>>` leaves it.
     pub fn ip_discard(&mut self) {
         self.ip.discard();
+        self.unpin();
+    }
+
+    /// Forgets the pinned position once no sent segment's payload can
+    /// name the send buffer: the IP queue and the deferred segments are
+    /// empty (between events there are no effects).
+    fn unpin(&mut self) {
+        if self.ip.is_empty() & (self.deferred_len == 0) {
+            self.pinned = None;
+        }
     }
 
     /// Notices queued for the application.
@@ -1078,9 +1109,21 @@ impl<
     const DEFER: usize,
 > Source<Down<IpOutput<B>>> for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
 {
+    /// A sent segment taken out by value owns its octets: they are copied
+    /// out of the send buffer here.
     fn next(&mut self) -> Option<Down<IpOutput<B>>> {
         match self.ip.pop() {
-            Some(output) => Some(Down(output)),
+            Some(mut output) => {
+                if let IpOutput::Send(out) = &mut output {
+                    send::own(
+                        &self.send_buffer,
+                        &mut self.services,
+                        &mut out.segment.payload,
+                    );
+                }
+                self.unpin();
+                Some(Down(output))
+            }
             None => None,
         }
     }

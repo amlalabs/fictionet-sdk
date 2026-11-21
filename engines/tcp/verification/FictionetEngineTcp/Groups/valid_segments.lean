@@ -162,6 +162,7 @@ def TcpConnection.new
           releasing := 0#usize,
           retained_syn := none,
           previous_time_wait := none,
+          pinned := none,
           services,
           choice :=
             {

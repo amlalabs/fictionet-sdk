@@ -91,13 +91,22 @@ impl Default for Options {
     }
 }
 
-/// The octets of a segment: one range of a buffer the world made, or none.
-/// A segment the engine sends has its text copied out of the send buffer
-/// into one buffer the world gives (`SendBuffer::span`). One range keeps a
-/// segment small, so the engine moves it with a few register stores
-/// rather than a call to `memmove`.
-pub struct Payload<B> {
-    pub range: Option<Piece<B>>,
+/// The octets of a segment: none, one range of a buffer the world made (an
+/// arrival's text), or, for a segment the connection sends, positions of
+/// its send buffer read where they lie. A sent segment's text is copied
+/// once, when the application's write enters the send buffer, and stays
+/// there until acknowledged; the layer below reads it in place
+/// (`TcpConnection::ip_octets`) when it assembles the frame. One range
+/// keeps a segment small, so the engine moves it with a few register
+/// stores rather than a call to `memmove`.
+pub enum Payload<B> {
+    /// No octets.
+    Empty,
+    /// One owned range.
+    Range(Piece<B>),
+    /// The octets at sequence positions `[start, start + len)` of the
+    /// connection's send buffer.
+    Sent { start: u64, len: u64 },
 }
 
 /// The octets from `start` up to `end` of `bytes`, sharing the buffer
@@ -113,19 +122,20 @@ pub fn piece_of<B: AsRef<[u8]>>(bytes: B, start: usize, end: usize) -> Piece<B> 
 impl<B: AsRef<[u8]>> Payload<B> {
     /// No octets.
     pub const fn empty() -> Self {
-        Self { range: None }
+        Self::Empty
     }
 
     /// One owned range.
     pub const fn one(range: Piece<B>) -> Self {
-        Self { range: Some(range) }
+        Self::Range(range)
     }
 
     /// How many octets.
     pub const fn len(&self) -> usize {
-        match &self.range {
-            Some(range) => range.len(),
-            None => 0,
+        match self {
+            Self::Empty => 0,
+            Self::Range(range) => range.len(),
+            Self::Sent { len, .. } => *len as usize,
         }
     }
 
@@ -139,11 +149,13 @@ impl<B: AsRef<[u8]>> Payload<B> {
         self.len() == 0
     }
 
-    /// The octets.
+    /// The octets of an owned range. A payload of send-buffer positions
+    /// shows none here: the connection reads it (`TcpConnection::ip_octets`),
+    /// and a request taken out of the queue by value owns its octets.
     pub fn bytes(&self) -> &[u8] {
-        match &self.range {
-            Some(range) => range.as_ref(),
-            None => &[],
+        match self {
+            Self::Range(range) => range.as_ref(),
+            _ => &[],
         }
     }
 
@@ -151,7 +163,7 @@ impl<B: AsRef<[u8]>> Payload<B> {
     /// (`Piece::normalize_bounds`). The engine calls it on every payload
     /// it is given.
     pub fn normalize_bounds(&mut self) {
-        if let Some(range) = &mut self.range {
+        if let Self::Range(range) = self {
             range.normalize_bounds();
         }
     }
@@ -375,12 +387,14 @@ impl<B: Clone> Clone for Outgoing<B> {
 }
 
 impl<B: Clone> Clone for Payload<B> {
-    /// A second owner of the same range.
+    /// A second owner of the same range, or the same positions.
     fn clone(&self) -> Self {
-        Self {
-            range: match &self.range {
-                Some(range) => Some(range.clone()),
-                None => None,
+        match self {
+            Self::Empty => Self::Empty,
+            Self::Range(range) => Self::Range(range.clone()),
+            Self::Sent { start, len } => Self::Sent {
+                start: *start,
+                len: *len,
             },
         }
     }
