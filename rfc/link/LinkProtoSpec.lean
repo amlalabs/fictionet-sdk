@@ -11,7 +11,7 @@ implementation.
 Names below are relative to `Link`. Each row names the existing rule,
 including mandatory field and format rules in standards predating RFC 2119.
 Send and receive obligations are separate where their treatment differs.
-Stateful host duties are indexed in `LinkEngineSpec`; router timers, router
+The rules over a station's tables and lifetimes are in `LinkHostRules`; router timers, router
 configuration management, proxy membership and future option design are
 outside this wire specification, as described under Scope below.
 
@@ -142,7 +142,7 @@ Each protocol has the same four parts.
    and repetition).
 4. Processing rules that the standard states on decoded messages (ND's
    "options not used by this message are ignored"). RFC 826's reception
-   algorithm updates a translation table, so it is in `LinkEngineSpec.Arp`.
+   algorithm updates a translation table, so it is in `LinkHostRules` (`Arp.receive`).
 
 `Interface`, at the end, is the codec the engine calls: its calls and the
 obligations an implementation proves.
@@ -206,7 +206,7 @@ The C-tag obligations are stated at these definitions:
   priority tagging with VID 0) are stated.
 * ARP table aging and timeouts: RFC 826 says "The implementation of these
   is outside the scope of this protocol". The reception step is stated in
-  `LinkEngineSpec.Arp`; the
+  `LinkHostRules` (`Arp.receive`); the
   table may also lose entries between packets.
 * RFC 5227 (ARP probes and announcements) and RARP/InARP opcodes: other
   RFCs, not in the requested set. Their packets are RFC 826 packets and
@@ -232,7 +232,7 @@ The C-tag obligations are stated at these definitions:
   engine trace obligation, not a Boolean witness in this message relation.
   The on-link effects of L-clear and absent options, and preservation of
   router routing tables on Redirect reception, are stated in
-  `LinkEngineSpec.Nd`.
+  `LinkHostRules` (`Nd.OnLinkEffects`, `Nd.ReceivesWithRoutes`).
   That includes section 6.3.4's rule that a host ignores
   an on-link Prefix Information option for the link-local prefix, and the
   range an MTU option's value must be in to be used (section 6.3.4 and RFC
@@ -1617,7 +1617,7 @@ inductive Outcome where
   | accept (body : Body) (options : List Option')
   /-- Router-only handling, with no routing-table update (8.2). This is
   opaque: the host's Redirect address and format checks are not imposed.
-  `LinkEngineSpec.Nd.ReceivesWithRoutes` states the state preservation. -/
+  `Nd.ReceivesWithRoutes` in `LinkHostRules` states the state preservation. -/
   | routerRedirect
 deriving DecidableEq, Repr
 

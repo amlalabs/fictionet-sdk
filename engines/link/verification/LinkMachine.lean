@@ -171,6 +171,15 @@ def delivered (s : State) (frame : Link.Eth.Frame) : Option (StackBoundary.IpInp
   | some (.ipv6 bytes group) => if s.ipv6Enabled then some (.ipv6 bytes group) else none
   | other => other
 
+/-- While IP operation is disabled, no received IPv6 packet goes up: the
+receive part of `Link.Nd.IpDisabled` (RFC 4862 section 5.4.5). -/
+theorem delivered_disabled (s : State) (off : s.ipv6Enabled = false) :
+    ∀ bytes, ¬ ∃ f group, delivered s f = some (.ipv6 bytes group) := by
+  rintro bytes ⟨f, group, h⟩
+  cases hf : ethernetInput f with
+  | none => simp [delivered, hf] at h
+  | some input => cases input <;> simp_all [delivered]
+
 /-- A frame the station must take: every permitted decoder accepts it,
 it is addressed to the station, and it carries a well-formed ARP packet
 or an IPv4 or IPv6 packet that IP takes (`delivered`). -/
