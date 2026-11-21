@@ -2,9 +2,11 @@ use core::marker::PhantomData;
 
 use crate::{Holds, Room, SM, Source, Time, Wake};
 
+mod demux;
 mod example;
 mod fork;
 
+pub use demux::{Ascend, At, Demux, Descend, Number, Of, On, Outgoing, Pass, Routed, Routes};
 pub use fork::Fork;
 
 /// An item on its way up a stack.
@@ -266,6 +268,10 @@ where
     fn room(&self) -> bool {
         self.lower.machine.room()
     }
+
+    fn room_for(&self, item: &Up<I>) -> bool {
+        self.lower.machine.room_for(item)
+    }
 }
 
 /// From above: the upper machine's room.
@@ -275,6 +281,10 @@ where
 {
     fn room(&self) -> bool {
         self.upper.machine.room()
+    }
+
+    fn room_for(&self, item: &Down<I>) -> bool {
+        self.upper.machine.room_for(item)
     }
 }
 
@@ -362,8 +372,8 @@ where
 impl<L, U, A> Wake for Stack<L, U, A>
 where
     A: Adapter,
-    L: Holds<Up<A::LowerGives>> + Room<Down<A::LowerTakes>> + Wake,
-    U: Room<Up<A::UpperTakes>> + Holds<Down<A::UpperGives>> + Wake,
+    L: Holds<Up<A::LowerGives>> + Source<Up<A::LowerGives>> + Room<Down<A::LowerTakes>> + Wake,
+    U: Room<Up<A::UpperTakes>> + Holds<Down<A::UpperGives>> + Source<Down<A::UpperGives>> + Wake,
 {
     fn wake(&self) -> Option<Time> {
         if offers::<Up<A::UpperTakes>, _, _>(&self.lower, &self.upper.machine) {
@@ -469,7 +479,7 @@ where
 /// its own work is waiting, or `giver` holds an item it has room for.
 fn moves<T, G, M>(now: Time, wake: Option<Time>, giver: &G, taker: &M) -> bool
 where
-    G: Holds<T>,
+    G: Holds<T> + Source<T>,
     M: Room<T>,
 {
     if Time::due(wake, now) {
@@ -481,13 +491,16 @@ where
 /// Whether `giver` holds an item that `taker` has room for.
 fn offers<T, G, M>(giver: &G, taker: &M) -> bool
 where
-    G: Holds<T>,
+    G: Holds<T> + Source<T>,
     M: Room<T>,
 {
     if !giver.holds() {
         return false;
     }
-    taker.room()
+    match giver.front() {
+        Some(item) => taker.room_for(item),
+        None => taker.room(),
+    }
 }
 
 /// Whether a step's answer says it did something.

@@ -1108,6 +1108,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-interface-datagrams-with-ports"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+ "fictionet-interface-datagrams",
+]
+
+[[package]]
 name = "fictionet-interface-frames"
 version = "0.1.0"
 

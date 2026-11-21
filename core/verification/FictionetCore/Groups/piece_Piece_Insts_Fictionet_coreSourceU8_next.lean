@@ -5,8 +5,8 @@ public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_skip
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_octets_default
-public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.Source_front_default
+public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.piece_Piece_is_empty
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_ready
 @[expose] public section

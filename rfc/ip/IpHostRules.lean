@@ -4756,11 +4756,12 @@ not withdrawn it, nor installed it again, nor has the link reported it a
 duplicate or invalid ("invalid address - an address that is not assigned to
 any interface", RFC 4862 2). -/
 def AssignedAfter (h : List AddressEvent) (a : List UInt8) : Prop :=
-  ∃ pre mid post anycast,
-    h = pre ++ [.request (.install a anycast)] ++ mid ++ [.report (.assigned a)] ++ post ∧
-    (∀ any, AddressEvent.request (.install a any) ∉ mid ++ post) ∧
+  ∃ pre mid post anycast preferred valid,
+    h = pre ++ [.request (.install a anycast preferred valid)] ++ mid ++
+      [.report (.assigned a)] ++ post ∧
+    (∀ any p v, AddressEvent.request (.install a any p v) ∉ mid ++ post) ∧
     AddressEvent.request (.withdraw a) ∉ mid ++ post ∧
-    AddressEvent.report (.duplicate a) ∉ mid ++ post ∧
+    (∀ disabled, AddressEvent.report (.duplicate a disabled) ∉ mid ++ post) ∧
     AddressEvent.report (.invalid a) ∉ mid ++ post
 
 /-- IP treats an IPv6 address as its own only after the link reports it
@@ -4769,5 +4770,71 @@ tentative address is not "assigned to an interface" (RFC 4862 5.4), and a
 duplicate "MUST NOT be assigned to an interface" (RFC 4862 5.4.5). -/
 def OwnOnlyAssigned (cfg : HostConfig) (h : List AddressEvent) : Prop :=
   ∀ a, cfg.own6 a = true → AssignedAfter h a
+
+/-! ## The link's parameters (RFC 4861 6.3.2, 6.3.4)
+
+For IPv6 the Prefix List, the Default Router List and next-hop choice stay in
+the link with Neighbor Discovery. The link MTU and CurHopLimit cross up as
+`StackBoundary.LinkParameters`, and IP uses the last values handed up.
+
+RFC 4861 6.3.2, verbatim:
+
+        LinkMTU        The MTU of the link.
+
+        CurHopLimit    The default hop limit to be used when sending IP
+                       packets.
+
+RFC 4861 6.3.4, verbatim:
+
+   If the received Cur Hop Limit value is non-zero, the host SHOULD set
+   its CurHopLimit variable to the received value.
+-/
+
+/-- The configuration after the link hands up its parameters `l`: the IPv6
+link MTU is `l.linkMtu` and the hop limit of a send that names none is
+`l.curHopLimit`. Nothing else changes. -/
+def HostConfig.withLinkParameters (cfg : HostConfig) (l : StackBoundary.LinkParameters) :
+    HostConfig :=
+  { cfg with mtu6 := l.linkMtu, defaultHopLimit := l.curHopLimit }
+
+/-- IP takes the link's parameters `l` as its current values: from `cfg` to
+`cfg'`. -/
+def LinkParametersReceived (cfg : HostConfig) (l : StackBoundary.LinkParameters)
+    (cfg' : HostConfig) : Prop :=
+  cfg' = cfg.withLinkParameters l
+
+/-! ## Port Unreachable for a datagram a transport hands back (RFC 1122 4.1.3.1)
+
+RFC 1122 4.1.3.1, verbatim:
+
+            If a datagram arrives addressed to a UDP port for which
+            there is no pending LISTEN call, UDP SHOULD send an ICMP
+            Port Unreachable message.
+
+RFC 792, Destination Unreachable Message, verbatim:
+
+        3 = port unreachable;
+
+RFC 4443 3.1, verbatim:
+
+      Code           0 - No route to destination
+                     1 - Communication with destination
+                         administratively prohibited
+                     2 - Beyond scope of source address
+                     3 - Address unreachable
+                     4 - Port unreachable
+-/
+
+/-- The report IP makes when a transport hands back
+(`StackBoundary.PortUnreachable`) the datagram IP passed up from the received
+packet `p`, `reportable` saying whether IP may answer that packet with an ICMP
+error at all (RFC 1122 3.2.2; RFC 4443 2.4 (e)): a Destination Unreachable with
+code Port Unreachable, 3 for IPv4 (RFC 792) and 4 for IPv6 (RFC 4443 3.1),
+quoting `p`. IP builds the message from it (`errorMessage`). A packet IP may
+not answer gets no report. -/
+def portUnreachableReport (ipv6 : Bool) (p : List UInt8) (reportable : Bool) : Option Report :=
+  if reportable then
+    some ⟨ipv6, if ipv6 then 1 else 3, if ipv6 then 4 else 3, 0, p⟩
+  else none
 
 end FictionetSpec.Ip.Host
