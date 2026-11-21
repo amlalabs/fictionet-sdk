@@ -12,7 +12,7 @@ public import FictionetEngineTcp.Groups.IP_WORK
 public import FictionetEngineTcp.Groups.IP_RESERVE
 public import FictionetEngineTcp.Groups.TcpConnection_settle_loop0
 public import FictionetEngineTcp.Groups.rules_TcpConnection_zero_window_probe
-public import FictionetEngineTcp.Groups.rules_TcpConnection_receive_icmp
+public import FictionetEngineTcp.Groups.receive_Window_impl_start
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -526,6 +526,17 @@ const fn front_of<B>(output: &IpOutput<B>) -> Front<'_, B> {
     }
 }
 
+/// The record an arriving segment reaches (`Tcp::route`).
+#[derive(Clone, Copy)]
+enum Reaches<H> {
+    /// The TCB of its pair.
+    Tcb(H),
+    /// A record in LISTEN that awaits it.
+    Listen(H),
+    /// None: it is processed in CLOSED.
+    Closed,
+}
+
 /// How a hand-off to IP ends: the item moved out to the caller (`next`),
 /// or dropped where it lies (`discard`).
 #[derive(Clone, Copy)]
@@ -1393,16 +1404,28 @@ where
         if !valid_envelope(&incoming.arrival) {
             return self.drop(DropReason::Invalid);
         }
-        let pair = incoming.pair();
-        if let Some(id) = self.index.find_pair(&self.rows, &pair) {
-            if !self.below(id, now, Below::Segment(incoming.arrival)) {
-                self.drop(DropReason::Full);
+        match self.route(&incoming.pair()) {
+            Reaches::Tcb(id) => {
+                if !self.below(id, now, Below::Segment(incoming.arrival)) {
+                    self.drop(DropReason::Full);
+                }
             }
-            return;
+            Reaches::Listen(id) => self.listening(now, id, incoming),
+            Reaches::Closed => self.closed(incoming),
         }
-        match self.listener_for(&pair) {
-            Some(id) => self.listening(now, id, incoming),
-            None => self.closed(incoming),
+    }
+
+    /// RFC 9293 sections 3.3.1, 3.9.1.1 and 3.10.7 (`rfc/tcp`'s
+    /// `Lookup.Dispatch`): the record a segment for `pair` reaches: the TCB
+    /// of its pair, else a record in LISTEN that awaits it, else none, and
+    /// it is processed in CLOSED.
+    fn route(&self, pair: &SocketPair) -> Reaches<H> {
+        if let Some(id) = self.index.find_pair(&self.rows, pair) {
+            return Reaches::Tcb(id);
+        }
+        match self.listener_for(pair) {
+            Some(id) => Reaches::Listen(id),
+            None => Reaches::Closed,
         }
     }
 

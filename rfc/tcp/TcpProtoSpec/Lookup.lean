@@ -9,6 +9,8 @@ port, a local address or none, and a remote socket or none. `Dispatch` says
 what may happen to a segment that arrives for the pair `pair`, given the
 records the host holds (`Records`):
 
+* a SYN that MUST-57 or MUST-63 has TCP ignore (`discardsSyn`) may be
+  dropped before any record sees it;
 * it is processed by the TCB of its pair, when that TCB exists, and by no
   other record;
 * else by a record in LISTEN that awaits it;
@@ -43,6 +45,18 @@ connection's log rules after it) are stated elsewhere in `rfc/tcp`.
      parameter is unspecified, a passive OPEN will await an incoming
      connection request to any local IP address and then bind the local IP
      address of the connection to the particular address that is used.
+-/
+
+/- RFC 9293 §3.9.2.3, verbatim:
+
+     RFC 1122 requires addresses to be validated in incoming SYN packets:
+
+     |  An incoming SYN with an invalid source address MUST be ignored
+     |  either by TCP or by the IP layer [(MUST-63)] (see
+     |  Section 3.2.1.3).
+     |
+     |  A TCP implementation MUST silently discard an incoming SYN segment
+     |  that is addressed to a broadcast or multicast address [(MUST-57)].
 -/
 
 /- RFC 9293 §3.10.7.1, verbatim:
@@ -97,6 +111,8 @@ structure Records (A : Type) where
 
 /-- Where an arriving segment went. -/
 inductive Went (A : Type) where
+  /-- Silently discarded: RFC 9293 §3.9.2.3, MUST-57 and MUST-63. -/
+  | ignored
   /-- To the TCB of its pair. -/
   | tcb (pair : Pair A)
   /-- To a record in LISTEN that awaited it. -/
@@ -107,21 +123,24 @@ inductive Went (A : Type) where
 /-- RFC 9293 §§3.3.1, 3.9.1.1 and 3.10.7: a segment `e` that arrived for
 `pair` at a host holding `r` went to the TCB of its pair when one exists;
 else to a record in LISTEN that awaits it; else, the TCB not existing, it
-was processed in CLOSED. -/
+was processed in CLOSED. A SYN MUST-57 or MUST-63 has TCP ignore may be
+dropped first. -/
 def Dispatch (r : Records A) (pair : Pair A) (e : TcpProtoSpec.Arrival) : Went A → Prop
+  | .ignored => discardsSyn e = true
   | .tcb p => p = pair ∧ pair ∈ r.tcbs
   | .listen l => pair ∉ r.tcbs ∧ l ∈ r.listening ∧ l.takes pair
   | .closed reply =>
       pair ∉ r.tcbs ∧ (∀ l ∈ r.listening, ¬ l.takes pair) ∧ ClosedOk e reply
 
-/-- Exactly one kind of outcome is allowed for each segment: the rule
-leaves a host no choice but which record in LISTEN takes it, and what
-`ClosedOk` leaves open. -/
+/-- Apart from a SYN the RFC has TCP ignore, one kind of outcome is
+allowed for each segment: the rule leaves a host no choice but which record
+in LISTEN takes it, and what `ClosedOk` leaves open. -/
 theorem dispatch_cases (r : Records A) (pair : Pair A) (e : TcpProtoSpec.Arrival)
-    (w : Went A) (h : Dispatch r pair e w) :
+    (w : Went A) (h : Dispatch r pair e w) (kept : discardsSyn e = false) :
     (pair ∈ r.tcbs → w = .tcb pair) ∧
     (pair ∉ r.tcbs → (∃ l ∈ r.listening, l.takes pair) → ∃ l, w = .listen l) := by
   cases w with
+  | ignored => exact absurd (show discardsSyn e = true from h) (by rw [kept]; decide)
   | tcb p => exact ⟨fun _ => by rw [h.1], fun hn _ => absurd (h.1 ▸ h.2) hn⟩
   | listen l => exact ⟨fun hp => absurd hp h.1, fun _ _ => ⟨l, rfl⟩⟩
   | closed reply =>

@@ -12,6 +12,7 @@ public import FictionetEngineTcp.Groups.rules_TcpConnection_persisting
 public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_TcpConnection_finish_effects_loop0
 public import FictionetEngineTcp.Groups.TcpConnection_has_buffers
+public import FictionetEngineTcp.Groups.receive_Window_reset
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -119,9 +120,14 @@ def rules.TcpConnection.finalize
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3 before
       refresh resent acked
+  let self5 ←
+    rules.TcpConnection.keep_time_wait coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self4 before
   TcpConnection.refresh_cached coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
     coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self4
+    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self5
 
 end fictionet_engine_tcp
