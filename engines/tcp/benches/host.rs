@@ -48,8 +48,8 @@ use fictionet_engine_tcp::host::{
     World,
 };
 use fictionet_engine_tcp::{
-    Arrival, Options, Payload, Route, SackBlock, Segment, TcpConnection, ToIp, UserCall as Call,
-    piece_of,
+    Arrival, Options, Payload, Route, SackBlock, Segment, SegmentIn, TcpConnection, ToIp,
+    UserCall as Call, piece_of,
 };
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
 use fictionet_proto_tcp::tcp::Header;
@@ -313,15 +313,18 @@ fn wire_in_place(sent: Front<'_, Buf>) -> Option<IpInput<Buf>> {
     Some(IpInput::Segment(Incoming {
         source: pair.local.address,
         destination: pair.remote.address,
-        source_port: pair.local.port,
-        destination_port: pair.remote.port,
-        arrival: Arrival {
-            segment,
-            broadcast_destination: false,
-            source_valid: true,
-            more: false,
-            ce: false,
-            return_route: None,
+        arrival: SegmentIn {
+            source_port: pair.local.port,
+            destination_port: pair.remote.port,
+            arrival: Arrival {
+                segment,
+                broadcast_destination: false,
+                source_valid: true,
+                more: false,
+                ce: false,
+                return_route: None,
+            },
+            ip_options: Payload::empty(),
         },
     }))
 }
@@ -425,15 +428,18 @@ fn wire(sent: Output<Buf>) -> Option<IpInput<Buf>> {
         ToIp::Segment { segment: out, .. } => Some(IpInput::Segment(Incoming {
             source: pair.local.address,
             destination: pair.remote.address,
-            source_port: pair.local.port,
-            destination_port: pair.remote.port,
-            arrival: Arrival {
-                segment: out,
-                broadcast_destination: false,
-                source_valid: true,
-                more: false,
-                ce: false,
-                return_route: None,
+            arrival: SegmentIn {
+                source_port: pair.local.port,
+                destination_port: pair.remote.port,
+                arrival: Arrival {
+                    segment: out,
+                    broadcast_destination: false,
+                    source_valid: true,
+                    more: false,
+                    ce: false,
+                    return_route: None,
+                },
+                ip_options: Payload::empty(),
             },
         })),
         _ => None,
@@ -780,15 +786,18 @@ fn decode(packet: Packet) -> IpInput<Buf> {
     IpInput::Segment(Incoming {
         source: Address::V4(u32::from_be_bytes(ip.source)),
         destination: Address::V4(u32::from_be_bytes(ip.destination)),
-        source_port: h.source,
-        destination_port: h.destination,
-        arrival: Arrival {
-            segment,
-            broadcast_destination: false,
-            source_valid: true,
-            more: false,
-            ce: false,
-            return_route: None,
+        arrival: SegmentIn {
+            source_port: h.source,
+            destination_port: h.destination,
+            arrival: Arrival {
+                segment,
+                broadcast_destination: false,
+                source_valid: true,
+                more: false,
+                ce: false,
+                return_route: None,
+            },
+            ip_options: Payload::empty(),
         },
     })
 }

@@ -2,7 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
-public import FictionetEngineTcp.Groups.types_IcmpError
+public import FictionetInterfaceDatagrams.Groups.Arrival
+public import FictionetInterfaceDatagrams.Groups.Incoming
+public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.host_rows_Socket
 @[expose] public section
@@ -25,40 +28,33 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::Incoming]
-    Source: 'engines/tcp/src/host/mod.rs'
+/-- [fictionet_engine_tcp::types::SegmentIn]
+    Source: 'engines/tcp/src/types.rs'
     Visibility: public -/
-structure host.Incoming (B : Type _) where
-  source : fictionet_core.net.header.Address
-  destination : fictionet_core.net.header.Address
+structure types.SegmentIn (B : Type _) where
   source_port : Std.U16
   destination_port : Std.U16
-  arrival : types.Arrival B
+  arrival : fictionet_interface_datagrams.Arrival (types.Segment B) types.Route
+  ip_options : types.Payload B
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Incoming<B>}::pair]:
+/-- [fictionet_engine_tcp::host::pair_of]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
-def host.Incoming.pair
-  {B : Type _} (self : host.Incoming B) : Result host.rows.SocketPair := do
+def host.pair_of
+  {B : Type _}
+  (incoming : fictionet_interface_datagrams.Incoming
+  fictionet_core.net.header.Address (types.SegmentIn B)) :
+  Result host.rows.SocketPair
+  := do
   ok
     {
       «local» :=
-        { address := self.destination, port := self.destination_port },
-      remote := { address := self.source, port := self.source_port }
+        {
+          address := incoming.destination,
+          port := incoming.arrival.destination_port
+        },
+      remote :=
+        { address := incoming.source, port := incoming.arrival.source_port }
     }
-
-/-- [fictionet_engine_tcp::host::IpInput]
-    Source: 'engines/tcp/src/host/mod.rs'
-    Visibility: public -/
-@[discriminant isize]
-inductive host.IpInput (B : Type _) where
-| Segment : host.Incoming B → host.IpInput B
-| Icmp : host.rows.SocketPair → types.IcmpError → host.IpInput B
-| PathMtu :
-  fictionet_core.net.header.Address →
-  fictionet_core.net.header.Address →
-  Option Std.U8 →
-  Std.U32 →
-  host.IpInput B
 
 end fictionet_engine_tcp

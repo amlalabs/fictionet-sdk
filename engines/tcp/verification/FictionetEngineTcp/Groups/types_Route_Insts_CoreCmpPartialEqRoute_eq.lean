@@ -36,9 +36,11 @@ def types.Route.Insts.CoreCmpPartialEqRoute.eq
 /-- Trait implementation: [fictionet_engine_tcp::types::{impl core::cmp::PartialEq<fictionet_engine_tcp::types::Route> for fictionet_engine_tcp::types::Route}]
     Source: 'engines/tcp/src/types.rs' -/
 @[reducible]
-def types.Route.Insts.CoreCmpPartialEqRoute : core.cmp.PartialEq types.Route
-  types.Route := {
+impl_def types.Route.Insts.CoreCmpPartialEqRoute : core.cmp.PartialEq
+  types.Route types.Route := {
   eq := types.Route.Insts.CoreCmpPartialEqRoute.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    types.Route.Insts.CoreCmpPartialEqRoute
 }
 
 end fictionet_engine_tcp

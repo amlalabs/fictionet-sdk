@@ -77,9 +77,11 @@ def types.Report.Insts.CoreCmpPartialEqReport.eq
 /-- Trait implementation: [fictionet_engine_tcp::types::{impl core::cmp::PartialEq<fictionet_engine_tcp::types::Report> for fictionet_engine_tcp::types::Report}]
     Source: 'engines/tcp/src/types.rs' -/
 @[reducible]
-def types.Report.Insts.CoreCmpPartialEqReport : core.cmp.PartialEq types.Report
-  types.Report := {
+impl_def types.Report.Insts.CoreCmpPartialEqReport : core.cmp.PartialEq
+  types.Report types.Report := {
   eq := types.Report.Insts.CoreCmpPartialEqReport.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    types.Report.Insts.CoreCmpPartialEqReport
 }
 
 end fictionet_engine_tcp

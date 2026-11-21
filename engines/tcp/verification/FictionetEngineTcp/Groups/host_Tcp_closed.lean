@@ -3,7 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Ip
+public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.pool_Pool
+public import FictionetInterfaceDatagrams.Groups.Incoming
 public import FictionetProtoTcp.Groups.tcp_flags_ACK
 public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
@@ -15,7 +17,7 @@ public import FictionetEngineTcp.Groups.host_index_Index_link_path
 public import FictionetEngineTcp.Groups.host_index_Index_unlink_path
 public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.rules_reset_reply
-public import FictionetEngineTcp.Groups.host_Incoming
+public import FictionetEngineTcp.Groups.types_SegmentIn
 public import FictionetEngineTcp.Groups.host_IpOutput
 public import FictionetEngineTcp.Groups.host_DropReason
 public import FictionetEngineTcp.Groups.host_rows_Line
@@ -59,14 +61,16 @@ def host.Tcp.closed
   core.convert.AsRef X (Slice (host.index.Bucket H)))
   (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
   (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
-  (incoming : host.Incoming B) :
+  (incoming : fictionet_interface_datagrams.Incoming
+  fictionet_core.net.header.Address (types.SegmentIn B)) :
   Result (host.Tcp P R X H C B F Clause3_Settings)
   := do
   if self.config.reset_closed
   then
-    let pair ← host.Incoming.pair incoming
+    let pair ← host.pair_of incoming
     let o ←
-      rules.reset_reply coreconvertAsRefBSliceU8Inst incoming.arrival.segment
+      rules.reset_reply coreconvertAsRefBSliceU8Inst
+        incoming.arrival.arrival.segment
     match o with
     | none => ok self
     | some segment =>
@@ -101,9 +105,10 @@ def host.Tcp.closed
                   {
                     diffserv := 0#u8,
                     ttl := self.config.ttl,
-                    source_route := incoming.arrival.return_route,
+                    source_route := incoming.arrival.arrival.return_route,
                     rcv_buff := 0#u32,
-                    rcv_user := 0#u32
+                    rcv_user := 0#u32,
+                    local_address := pair.local.address
                   })
                   0#u8
                   i))
@@ -124,11 +129,14 @@ def host.Tcp.listening
   core.convert.AsRef X (Slice (host.index.Bucket H)))
   (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
   (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
-  (now : fictionet_core.Time) (id : H) (incoming : host.Incoming B) :
+  (now : fictionet_core.Time) (id : H)
+  (incoming : fictionet_interface_datagrams.Incoming
+  fictionet_core.net.header.Address (types.SegmentIn B)) :
   Result (host.Tcp P R X H C B F Clause3_Settings)
   := do
   let i ←
-    lift (incoming.arrival.segment.flags &&& fictionet_proto_tcp.tcp.flags.RST)
+    lift (incoming.arrival.arrival.segment.flags &&&
+      fictionet_proto_tcp.tcp.flags.RST)
   if i != 0#u8
   then
     host.Tcp.drop fictionet_coreendpointsIpInst fictionet_corepoolPoolRRowHInst
@@ -138,7 +146,7 @@ def host.Tcp.listening
       host.DropReason.Ignored
   else
     let i1 ←
-      lift (incoming.arrival.segment.flags &&&
+      lift (incoming.arrival.arrival.segment.flags &&&
         fictionet_proto_tcp.tcp.flags.ACK)
     if i1 != 0#u8
     then
@@ -149,7 +157,7 @@ def host.Tcp.listening
         coreconvertAsMutXSliceBucketInst self incoming
     else
       let i2 ←
-        lift (incoming.arrival.segment.flags &&&
+        lift (incoming.arrival.arrival.segment.flags &&&
           fictionet_proto_tcp.tcp.flags.SYN)
       if i2 = 0#u8
       then
@@ -159,7 +167,7 @@ def host.Tcp.listening
           corecloneCloneInst coreconvertAsRefXSliceBucketInst
           coreconvertAsMutXSliceBucketInst self host.DropReason.Ignored
       else
-        let pair ← host.Incoming.pair incoming
+        let pair ← host.pair_of incoming
         let path ←
           host.Tcp.path fictionet_coreendpointsIpInst
             fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst

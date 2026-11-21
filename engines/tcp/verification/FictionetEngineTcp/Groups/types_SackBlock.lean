@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.stack_Down
 public import FictionetCore.Groups.stack_Up
+public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineTcp.Groups.types_Route
@@ -59,23 +60,15 @@ structure types.Segment (B : Type _) where
   options : types.Options
   payload : types.Payload B
 
-/-- [fictionet_engine_tcp::types::Arrival]
-    Source: 'engines/tcp/src/types.rs'
-    Visibility: public -/
-structure types.Arrival (B : Type _) where
-  segment : types.Segment B
-  broadcast_destination : Bool
-  source_valid : Bool
-  more : Bool
-  ce : Bool
-  return_route : Option types.Route
-
 /-- [fictionet_engine_tcp::types::FromIp]
     Source: 'engines/tcp/src/types.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive types.FromIp (B : Type _) where
-| Segment : types.Arrival B → types.RecvMore B → types.FromIp B
+| Segment :
+  fictionet_interface_datagrams.Arrival (types.Segment B) types.Route →
+  types.RecvMore B →
+  types.FromIp B
 | IllegalOptions : types.FromIp B
 | Icmp : types.IcmpError → types.FromIp B
 | PathMtuReduced : Std.U32 → types.FromIp B

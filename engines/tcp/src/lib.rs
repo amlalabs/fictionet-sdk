@@ -68,9 +68,9 @@ use receive::Window;
 use rules::{FX, Fx};
 use send::{Scoreboard, SendBuffer, SentRing};
 pub use types::{
-    Arrival, CallError, FromIp, IcmpError, MAX_MTUS, MAX_ROUTE, MAX_SACK, Options, Payload,
-    RecvMore, Report, Route, SackBlock, Segment, SendMore, Services, State, Threshold, Timestamps,
-    ToIp, ToUser, UserCall, flags, piece_of,
+    Arrival, CallError, Dscp, FromIp, IcmpError, MAX_MTUS, MAX_ROUTE, MAX_SACK, Options, Payload,
+    RecvMore, Report, Route, SackBlock, Segment, SegmentIn, SendMore, Services, State, Threshold,
+    Timestamps, ToIp, ToUser, UserCall, flags, piece_of,
 };
 
 /// The most outputs to IP one input or timer can cause, besides the
@@ -128,7 +128,7 @@ pub struct Config {
     pub ecn_enabled: bool,
     pub ack_mitigation: bool,
     pub sack_enabled: bool,
-    pub diffserv: u8,
+    pub diffserv: Dscp,
     pub ttl: u8,
     pub report_errors: bool,
     pub keep_alive: bool,
@@ -179,7 +179,7 @@ impl Default for Config {
             ecn_enabled: true,
             ack_mitigation: false,
             sack_enabled: true,
-            diffserv: 0,
+            diffserv: Dscp::DEFAULT,
             ttl: 64,
             report_errors: true,
             keep_alive: false,
@@ -247,6 +247,9 @@ pub struct TcpConnection<
     /// The last settle stopped for room with work left: a send or a
     /// delivery is waiting for the outputs to be pulled.
     owed: bool,
+    /// The last settle left text that only the timestamp clock held back
+    /// (`tick_holds`): the clock's next tick, when it may go.
+    tick_at: Option<u64>,
     /// `spent()` as of the end of the last event (`refresh_cached`). Only
     /// an event moves the words and the head entry `spent` reads, so
     /// between events this is `spent()`, and the room checks read it here.
@@ -408,12 +411,15 @@ fn initial_tcb(c: &Config, rtt_config: TcpConfig) -> Tcb {
         timestamps_active: false,
         sack_peer: false,
         sack_reported: false,
+        sack_cover: None,
+        sack_new: false,
         ecn_active: false,
         batch_pending: false,
         peer_fin: false,
         end_sent: false,
         close_queued: false,
         syn_retransmitted: false,
+        peer_syns: 0,
         send_scale: 0,
         receive_scale: 0,
         iss: 0,
@@ -457,6 +463,7 @@ fn initial_tcb(c: &Config, rtt_config: TcpConfig) -> Tcb {
         report_delivery: c.report_delivery,
         route_from_user: false,
         local_address: None,
+        source_wait: false,
         byte_counting: c.byte_counting,
         ipv6: c.ipv6,
         scale_enabled: c.scale_enabled,
@@ -464,7 +471,7 @@ fn initial_tcb(c: &Config, rtt_config: TcpConfig) -> Tcb {
         ecn_enabled: c.ecn_enabled,
         sack_enabled: c.sack_enabled,
         ack_mitigation: c.ack_mitigation,
-        diffserv: c.diffserv,
+        diffserv: c.diffserv.value(),
         ttl: c.ttl,
         offered_scale: c.offered_scale,
         override_timeout: c.override_timeout,
@@ -561,6 +568,7 @@ impl<
             ip_work_limit: IPQ - c.batch_reserve - IP_WORK,
             ip_room_limit: IPQ - c.batch_reserve - IP_ROOM,
             owed: false,
+            tick_at: None,
             spent_cached,
         })
     }
@@ -1037,6 +1045,31 @@ impl<
         // What is left is read only without room.
         self.owed =
             !self.work_room() && ((self.unsent > 0) | self.fin_ready() | self.deliverable());
+        self.tick_at = if quiet { None } else { self.next_tick() };
+    }
+
+    /// The timestamp clock's next tick (one millisecond on), when text is
+    /// left that only the clock holds back (RFC 7323 section 5.4); none
+    /// otherwise, and none without room, where the owed work decides the
+    /// wake.
+    fn next_tick(&mut self) -> Option<u64> {
+        if (self.unsent == 0) | !self.work_room() | !self.tcb.sending() {
+            return None;
+        }
+        let count = self.dispatch_count();
+        if (count > 0) & self.tick_holds(count) {
+            Some(control::later(self.tcb.now, 1))
+        } else {
+            None
+        }
+    }
+
+    /// Whether the tick text waits for has come.
+    fn tick_due(&self) -> bool {
+        match self.tick_at {
+            Some(at) => at <= self.tcb.now,
+            None => false,
+        }
     }
 
     /// The end of a step that may have done something: a step that polled
@@ -1044,7 +1077,7 @@ impl<
     /// owed and room for it. Answers whether the step did something.
     fn finish_step(&mut self, did: bool) -> bool {
         // The room is read only when it decides.
-        if did || (self.owed && self.work_room()) {
+        if did || (self.owed && self.work_room()) || self.tick_due() {
             self.settle();
             return true;
         }
@@ -1063,7 +1096,12 @@ impl<
         if self.owed {
             return Some(Time(0));
         }
-        match self.next_deadline() {
+        let deadline = match (self.next_deadline(), self.tick_at) {
+            (Some(a), Some(b)) => Some(if a < b { a } else { b }),
+            (Some(a), None) => Some(a),
+            (None, b) => b,
+        };
+        match deadline {
             Some(deadline) => {
                 if deadline <= self.tcb.now {
                     Some(Time(0))

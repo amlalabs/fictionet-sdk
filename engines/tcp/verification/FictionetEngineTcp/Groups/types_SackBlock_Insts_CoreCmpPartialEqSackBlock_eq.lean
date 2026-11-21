@@ -34,9 +34,11 @@ def types.SackBlock.Insts.CoreCmpPartialEqSackBlock.eq
 /-- Trait implementation: [fictionet_engine_tcp::types::{impl core::cmp::PartialEq<fictionet_engine_tcp::types::SackBlock> for fictionet_engine_tcp::types::SackBlock}]
     Source: 'engines/tcp/src/types.rs' -/
 @[reducible]
-def types.SackBlock.Insts.CoreCmpPartialEqSackBlock : core.cmp.PartialEq
+impl_def types.SackBlock.Insts.CoreCmpPartialEqSackBlock : core.cmp.PartialEq
   types.SackBlock types.SackBlock := {
   eq := types.SackBlock.Insts.CoreCmpPartialEqSackBlock.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    types.SackBlock.Insts.CoreCmpPartialEqSackBlock
 }
 
 end fictionet_engine_tcp

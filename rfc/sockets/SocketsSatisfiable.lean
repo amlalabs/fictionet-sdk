@@ -85,9 +85,9 @@ def activeLog : List (Ev T) :=
       [.tcp (.open (1 : Nat) (9 : Nat) (1 : Nat) (2 : Nat))]] ++
     [.below (.tcp (.opened (1 : Nat) (3 : Nat))) [] []] ++
     [.deliver (1 : Nat) (.opened (200 : Nat) (3 : Nat))] ++
-    [.call (.status (200 : Nat)) [] [.tcpStatus (1 : Nat)]] ++
-    [.below (.tcpStatus (1 : Nat) ()) [.status (200 : Nat) ()] []] ++
-    [.below (.tcpWritable (1 : Nat) 64) [] []] ++
+    [.call (.status (200 : Nat)) [] [.tcp (.status (1 : Nat))]] ++
+    [.below (.tcp (.status (1 : Nat) ())) [.status (200 : Nat) ()] []] ++
+    [.below (.tcp (.writable (1 : Nat) 64)) [] []] ++
     [.deliver (1 : Nat) (.writable (200 : Nat) 64)] ++
     [.call (.stream (200 : Nat) .abort) [] [.tcp (.stream (1 : Nat) .abort)]] ++
     [.call (.stream (200 : Nat) .finishWrite)

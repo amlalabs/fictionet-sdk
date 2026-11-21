@@ -501,7 +501,10 @@ fn what_tcp_tells_of_an_unaccepted_connection_is_held_and_comes_up_after_accept(
     opened(&mut layer, slot, 7);
     let _ = ups(&mut layer);
     give(&mut layer, report(slot, byte_stream::Event::WriteFinished));
-    give(&mut layer, FromTransport::TcpWritable { slot, room: 9 });
+    give(
+        &mut layer,
+        FromTransport::Tcp(streams::Event::Writable { slot, room: 9 }),
+    );
     assert!(ups(&mut layer).is_empty());
     let item = report(slot, byte_stream::Event::WriteFinished);
     assert!(!Room::<Up<From>>::room_for(&layer, &Up(item)));
@@ -576,23 +579,25 @@ fn status_and_room_to_write_reach_the_connection() {
     };
     let _ = downs(&mut layer);
     call(&mut layer, Command::Status { connection });
-    assert!(matches!(downs(&mut layer)[0], ToTransport::TcpStatus { slot } if slot == connection));
+    assert!(
+        matches!(downs(&mut layer)[0], ToTransport::Tcp(streams::Command::Status { slot }) if slot == connection)
+    );
     give(
         &mut layer,
-        FromTransport::TcpStatus {
+        FromTransport::Tcp(streams::Event::Status {
             slot: connection,
             info: 4,
-        },
+        }),
     );
     assert!(
         matches!(one_up(&mut layer), Event::Status { connection: c, info: 4 } if c == connection)
     );
     give(
         &mut layer,
-        FromTransport::TcpWritable {
+        FromTransport::Tcp(streams::Event::Writable {
             slot: connection,
             room: 100,
-        },
+        }),
     );
     assert!(
         matches!(one_up(&mut layer), Event::Writable { connection: c, room: 100 } if c == connection)

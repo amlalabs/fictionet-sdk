@@ -29,7 +29,7 @@ namespace fictionet_engine_tcp
 @[rust_loop]
 def send.SentRing.echoed_loop
   {SENT : Std.Usize} (self : send.SentRing SENT) (echo : Std.U32)
-  (now : Std.U64) (j : Std.Usize) :
+  (now : Std.U64) (ack : Std.U64) (j : Std.Usize) :
   Result Bool
   := do
   if j < self.len
@@ -37,14 +37,16 @@ def send.SentRing.echoed_loop
     let i ← send.SentRing.slot self j
     let entry ← Array.index_usize self.entries i
     match entry.ts with
-    | none => let j1 ← j + 1#usize
-              send.SentRing.echoed_loop self echo now j1
+    | none =>
+      let j1 ← j + 1#usize
+      send.SentRing.echoed_loop self echo now ack j1
     | some p =>
       let (value, «at») := p
-      if (value = echo) && («at» < now)
+      if ((value = echo) && («at» < now)) && (entry.start < ack)
       then ok true
-      else let j1 ← j + 1#usize
-           send.SentRing.echoed_loop self echo now j1
+      else
+        let j1 ← j + 1#usize
+        send.SentRing.echoed_loop self echo now ack j1
   else ok false
 partial_fixpoint
 
@@ -54,9 +56,9 @@ partial_fixpoint
 @[reducible]
 def send.SentRing.echoed
   {SENT : Std.Usize} (self : send.SentRing SENT) (echo : Std.U32)
-  (now : Std.U64) :
+  (now : Std.U64) (ack : Std.U64) :
   Result Bool
   := do
-  send.SentRing.echoed_loop self echo now 0#usize
+  send.SentRing.echoed_loop self echo now ack 0#usize
 
 end fictionet_engine_tcp

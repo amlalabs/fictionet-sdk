@@ -1457,3 +1457,55 @@ fn sack_sender_sends_new_data_on_fresh_sack_information() {
     assert!(!out.is_empty(), "limited transmit sends new data");
     assert!(c.host.tcp.unsent() < before);
 }
+
+/// A duplicate ACK of `c`'s flight from 100 that carries one SACK block.
+fn sack_ack(c: &mut Connected, left: u32, right: u32) -> Vec<Segment<Buf>> {
+    let mut p = segment(c.peer_next, 100, flags::ACK, 65535, &[]);
+    p.options.sack_len = 1;
+    p.options.sack[0] = SackBlock { left, right };
+    assert!(c.host.arrive(p));
+    c.host.sent()
+}
+
+/// RFC 5681 section 3.2 step 1 (`TcpProtoSpec.CwndBoundOk`): a sender
+/// using SACK sends new data only while the latest duplicate ACK carries
+/// new SACK information. The first duplicate ACK here does, with nothing
+/// to send; the second repeats its block, so text written after it waits
+/// for cwnd.
+#[test]
+fn limited_transmit_ends_with_the_ack_that_allowed_it() {
+    let mut c = active(
+        Config {
+            sack_enabled: true,
+            nagle: false,
+            ..plain()
+        },
+        99,
+        5000,
+        Options {
+            mss: Some(1000),
+            sack_permitted: true,
+            ..Options::absent()
+        },
+    );
+    write(&mut c, &[7; 4000]);
+    assert_eq!(c.host.tcp.unsent(), 0);
+    assert!(data(&sack_ack(&mut c, 1100, 2100)).is_empty());
+    assert!(data(&sack_ack(&mut c, 1100, 2100)).is_empty());
+    assert!(data(&write(&mut c, &[8; 1000])).is_empty());
+    assert_eq!(c.host.tcp.unsent(), 1000);
+}
+
+/// RFC 5681 section 3.2 step 1 (`TcpProtoSpec.newSackInfo`): a peer that
+/// sends SACK blocks uses SACK whatever this side offered, so a duplicate
+/// ACK that repeats a block it sent before carries no new information and
+/// sends no new data, also with SACK off here.
+#[test]
+fn a_repeated_block_sends_nothing_with_sack_off_here() {
+    let mut c = connected(1000, false);
+    write(&mut c, &[7; 8000]);
+    let _ = sack_ack(&mut c, 1100, 2100);
+    let before = c.host.tcp.unsent();
+    assert!(data(&sack_ack(&mut c, 1100, 2100)).is_empty());
+    assert_eq!(c.host.tcp.unsent(), before);
+}

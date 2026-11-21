@@ -73,9 +73,11 @@ def host.CallError.Insts.CoreCmpPartialEqCallError.eq
 /-- Trait implementation: [fictionet_engine_tcp::host::{impl core::cmp::PartialEq<fictionet_engine_tcp::host::CallError> for fictionet_engine_tcp::host::CallError}]
     Source: 'engines/tcp/src/host/mod.rs' -/
 @[reducible]
-def host.CallError.Insts.CoreCmpPartialEqCallError : core.cmp.PartialEq
+impl_def host.CallError.Insts.CoreCmpPartialEqCallError : core.cmp.PartialEq
   host.CallError host.CallError := {
   eq := host.CallError.Insts.CoreCmpPartialEqCallError.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    host.CallError.Insts.CoreCmpPartialEqCallError
 }
 
 /-- Trait implementation: [fictionet_engine_tcp::host::{impl core::cmp::Eq for fictionet_engine_tcp::host::CallError}]

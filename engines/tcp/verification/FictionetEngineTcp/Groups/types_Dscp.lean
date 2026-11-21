@@ -25,6 +25,12 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
+/-- [fictionet_engine_tcp::types::Dscp]
+    Source: 'engines/tcp/src/types.rs'
+    Visibility: public -/
+@[reducible]
+def types.Dscp := Std.U8
+
 /-- [fictionet_engine_tcp::types::UserCall]
     Source: 'engines/tcp/src/types.rs'
     Visibility: public -/
@@ -56,7 +62,7 @@ inductive types.UserCall (B : Type _) (R : Type _) where
 | SetUserTimeout : Option Std.U64 → types.UserCall B R
 | SetKeepAlive : Bool → Std.U64 → types.UserCall B R
 | SetReports : Bool → types.UserCall B R
-| SetDiffserv : Std.U8 → types.UserCall B R
+| SetDiffserv : types.Dscp → types.UserCall B R
 | SetTtl : Std.U8 → types.UserCall B R
 | Status : types.UserCall B R
 | UrgentQuery : types.UserCall B R

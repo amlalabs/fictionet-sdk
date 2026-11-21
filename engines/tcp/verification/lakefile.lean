@@ -10,6 +10,7 @@ require entropySpec from "../../../core/verification/entropy-spec"
 require addressesRoutesSpec from "../../../core/verification/address-spec"
 require sharedRttSpec from "../../../core/verification/rtt-spec"
 require byteStreamSpec from "../../../core/verification/byte-stream-spec"
+require interfaceDatagrams from "../../../interfaces/datagrams/verification"
 
 package tcpSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"

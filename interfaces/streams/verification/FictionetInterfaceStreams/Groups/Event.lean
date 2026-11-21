@@ -23,9 +23,12 @@ namespace fictionet_interface_streams
     Source: 'interfaces/streams/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
-inductive Event (S : Type _) (P : Type _) (F : Type _) (B : Type _) where
-| Opened : S → P → Event S P F B
-| Stream : S → fictionet_core.byte_stream.service.Event B → Event S P F B
-| Closed : S → F → F → Event S P F B
+inductive Event (S : Type _) (P : Type _) (F : Type _) (B : Type _) (I :
+  Type _) where
+| Opened : S → P → Event S P F B I
+| Stream : S → fictionet_core.byte_stream.service.Event B → Event S P F B I
+| Closed : S → F → F → Event S P F B I
+| Status : S → I → Event S P F B I
+| Writable : S → Std.Usize → Event S P F B I
 
 end fictionet_interface_streams

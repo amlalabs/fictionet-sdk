@@ -181,16 +181,10 @@ pub struct Route {
 }
 
 /// RFC 9293 sections 3.1, 3.9.2 and 3.10.7.4: a decoded segment with what
-/// IP knows about it (`TcpSpec.Arrival`). `more` says IP holds further
-/// arrivals for this connection now.
-pub struct Arrival<B> {
-    pub segment: Segment<B>,
-    pub broadcast_destination: bool,
-    pub source_valid: bool,
-    pub more: bool,
-    pub ce: bool,
-    pub return_route: Option<Route>,
-}
+/// IP knows about it, the shared `StackBoundary.Arrival` record of the
+/// datagrams interface (`fictionet_interface_datagrams::Arrival`). `more`
+/// says IP holds further arrivals for this connection now.
+pub type Arrival<B> = fictionet_interface_datagrams::Arrival<Segment<B>, Route>;
 
 /// RFC 9293 section 3.9.2.2: an ICMP or ICMPv6 error IP passed up for this
 /// connection, as `rfc/tcp`'s `IcmpError` reads it: its version, Type and
@@ -212,6 +206,42 @@ pub struct IcmpError {
 pub enum Threshold {
     Count(u64),
     Elapsed(u64),
+}
+
+/// RFC 2474 section 3, RFC 3260 section 4: a Differentiated Services
+/// codepoint, the six bits of the DS field. RFC 9293 section 3.9.1.9
+/// (MUST-48): the application specifies the Differentiated Services field
+/// of the segments a connection sends; a value of six bits or fewer is the
+/// only one the field can hold, so no other can be made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Dscp(u8);
+
+impl Dscp {
+    /// The default codepoint (RFC 2474 section 4.1).
+    pub const DEFAULT: Self = Self(0);
+
+    /// The codepoint `value`, or `None` when it does not fit in six bits.
+    #[must_use]
+    pub const fn new(value: u8) -> Option<Self> {
+        if value < 64 { Some(Self(value)) } else { None }
+    }
+
+    /// Its six bits.
+    #[must_use]
+    pub const fn value(self) -> u8 {
+        self.0
+    }
+}
+
+/// A segment IP hands TCP, `rfc/tcp`'s `SegmentIn` as the codec reads it:
+/// the ports of its header, the decoded segment with IP's facts
+/// (`Arrival`), and the IP options IP passed up with it, as their octets
+/// (RFC 9293 section 3.9.2, MUST-50).
+pub struct SegmentIn<B> {
+    pub source_port: u16,
+    pub destination_port: u16,
+    pub arrival: Arrival<B>,
+    pub ip_options: Payload<B>,
 }
 
 /// The most interface MTUs one report carries.
@@ -300,11 +330,9 @@ pub enum ToUser<R> {
 /// RFC 9293 sections 3.8.6.2.2, 3.9.1.9, 3.9.2 and 3.9.2.1: the IP fields
 /// and receive-buffer values of one sent segment, `rfc/tcp`'s `SendMore`.
 /// `rcv_buff` is RCV.BUFF and `rcv_user` RCV.USER when it was sent; the
-/// receive buffer is below `2^32` octets (`TcpConnection::new`). The local
-/// address, the same on every segment of the connection (MUST-45), is the
-/// connection's (`TcpConnection::local_address`) rather than a copy in each
-/// segment: an `Address` here would double the size of every queued
-/// request.
+/// receive buffer is below `2^32` octets (`TcpConnection::new`).
+/// `local_address` is the local IP address TCP hands IP for the segment
+/// (RFC 9293 section 3.9.1.1, MUST-44 and MUST-45).
 #[derive(Copy, Debug)]
 pub struct SendMore {
     pub diffserv: u8,
@@ -312,6 +340,7 @@ pub struct SendMore {
     pub source_route: Option<Route>,
     pub rcv_buff: u32,
     pub rcv_user: u32,
+    pub local_address: Address,
 }
 
 /// What TCP gives IP, `rfc/tcp`'s `ToIp`, with the segment decoded: the
@@ -365,7 +394,7 @@ pub enum UserCall<B, R> {
         idle: u64,
     },
     SetReports(bool),
-    SetDiffserv(u8),
+    SetDiffserv(Dscp),
     SetTtl(u8),
     Status,
     UrgentQuery,
@@ -403,19 +432,6 @@ impl Clone for SendMore {
 impl Clone for IcmpError {
     fn clone(&self) -> Self {
         *self
-    }
-}
-
-impl<B: Clone> Clone for Arrival<B> {
-    fn clone(&self) -> Self {
-        Self {
-            segment: self.segment.clone(),
-            broadcast_destination: self.broadcast_destination,
-            source_valid: self.source_valid,
-            more: self.more,
-            ce: self.ce,
-            return_route: self.return_route,
-        }
     }
 }
 
