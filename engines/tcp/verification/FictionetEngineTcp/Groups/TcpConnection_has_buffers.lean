@@ -3,13 +3,12 @@ module
 public import Aeneas
 public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
 public import FictionetEngineTcp.Groups.send_SendBuffer_detach
-public import FictionetEngineTcp.Groups.rules_write_text
 public import FictionetEngineTcp.Groups.receive_Window_detach
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -28,35 +27,31 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::has_buffers]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::has_buffers]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 def TcpConnection.has_buffers
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) :
   Result Bool
   := do
   ok (self.tcb.send_capacity > 0#u64)
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::release_closed]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::release_closed]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.release_closed
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   let b ←
     types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
@@ -64,34 +59,30 @@ def rules.TcpConnection.release_closed
   let b1 ← TcpConnection.has_buffers memoryMemoryInst self
   if b && b1
   then
-    let self1 ← rules.TcpConnection.own_pinned memoryMemoryInst self
     let (incoming, w) ←
       receive.Window.detach
         memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
         memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
         memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
-        memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self1.window
+        memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self.window
     let (outgoing, sb) ←
       send.SendBuffer.detach
         memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
         memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-        self1.send_buffer
+        self.send_buffer
     let s ←
       send.Scoreboard.resize
         memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
-        memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self1.peer
+        memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self.peer
         0#usize
     match incoming with
     | none =>
       ok
         {
-          self1
+          self
             with
             tcb :=
-              {
-                self1.tcb
-                  with
-                  send_capacity := 0#u64, receive_capacity := 0#u64
+              { self.tcb with send_capacity := 0#u64, receive_capacity := 0#u64
               },
             send_buffer := sb,
             window := w,
@@ -102,11 +93,11 @@ def rules.TcpConnection.release_closed
       | none =>
         ok
           {
-            self1
+            self
               with
               tcb :=
                 {
-                  self1.tcb
+                  self.tcb
                     with
                     send_capacity := 0#u64, receive_capacity := 0#u64
                 },
@@ -117,11 +108,11 @@ def rules.TcpConnection.release_closed
       | some send =>
         rules.TcpConnection.tell memoryMemoryInst
           {
-            self1
+            self
               with
               tcb :=
                 {
-                  self1.tcb
+                  self.tcb
                     with
                     send_capacity := 0#u64, receive_capacity := 0#u64
                 },

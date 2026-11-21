@@ -68,32 +68,28 @@ def host.rows.Row.new
       cover := host.rows.Cover.Next
     }
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_Ip, Clause0_Clause0_User, Clause0_Clause0_Deferred>}::insert]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}::insert]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.insert
   {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
   {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
-  {Clause0_Clause0_Ip : Type _} {Clause0_Clause0_User : Type _}
-  {Clause0_Clause0_Deferred : Type _} (MemoryInst : host.Memory M
-  Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
-  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
-  Clause0_Clause0_User Clause0_Clause0_Deferred)
+  {Clause0_Clause0_User : Type _} (MemoryInst : host.Memory M Clause0_Handle
+  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
+  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
+  Clause0_Clause0_Sent Clause0_Clause0_User)
   (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
-  Clause0_Clause0_User Clause0_Clause0_Deferred)
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User)
   (engine : TcpConnection M Clause0_Clause0_Packet Clause0_Clause0_Packets
   Clause0_Clause0_Buffer Clause0_Clause0_Bitmap Clause0_Clause0_Sent
-  Clause0_Clause0_Ip Clause0_Clause0_User Clause0_Clause0_Deferred)
-  (key : host.rows.Key) (origin : Option host.rows.Listening) :
+  Clause0_Clause0_User) (key : host.rows.Key)
+  (origin : Option host.rows.Listening) :
   Result ((Option Clause0_Handle) × (host.Tcp M Clause0_Handle Clause0_Rows
     Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
     Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
-    Clause0_Clause0_Sent Clause0_Clause0_Ip Clause0_Clause0_User
-    Clause0_Clause0_Deferred))
+    Clause0_Clause0_Sent Clause0_Clause0_User))
   := do
   let r ← host.rows.Row.new Clause0_Handle engine key origin
   let (r1, t) ←

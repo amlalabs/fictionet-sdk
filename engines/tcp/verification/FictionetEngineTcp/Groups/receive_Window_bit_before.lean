@@ -6,14 +6,15 @@ public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_in_window
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_RouteKind
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.send_mask
 public import FictionetEngineTcp.Groups.receive_Window_next
 public import FictionetEngineTcp.Groups.rules_TcpConnection_rcv_lift
-public import FictionetEngineTcp.Groups.rules_text_length
+public import FictionetEngineTcp.Groups.rules_LONG
 public import FictionetEngineTcp.Groups.send_ones
 public import FictionetEngineTcp.Groups.receive_Window_affected
 @[expose] public section
@@ -161,20 +162,18 @@ def receive.Window.drop_from
     let i2 ← i1 + after
     ok { self1 with runs := i2 }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::urgent_then_cut]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::urgent_then_cut]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.urgent_then_cut
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (p : types.Segment Clause0_Packet) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (p : types.Segment Clause0_Packet)
+  :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   let honored ← control.Tcb.honored_window self.tcb
   let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN

@@ -56,7 +56,6 @@ use fictionet_codec::parse::Span;
 use fictionet_proto_tcp::segment::Decoded;
 
 use crate::rules::{receiver_limit, reset_reply, valid_envelope};
-use crate::send::Text;
 use crate::wire::{self, Reading};
 use crate::{
     CallError, Datagram, Endpoint, IpRequest, IpUp, Leading, Mptcp, Outgoing, PROTOCOL, Parts,
@@ -292,8 +291,12 @@ fn written_reset<M: crate::Memory>(
         options: reset.options,
     };
     let fields = wire::wire_of(reset.source_port, reset.destination_port, &h);
-    let none = crate::send::SendBuffer::<M::Buffer>::new();
-    wire::sent::<M>(&none, packets, ends, &fields, Text::Empty, &[], route)
+    // Room for the longest header and the route's option.
+    let room = fictionet_proto_tcp::segment::HEADER_MAX + crate::types::route_len(route);
+    let Some(packet) = fictionet_core::pool::Packets::take(packets, room) else {
+        return None;
+    };
+    wire::sent(packet, (room, 0), ends, &fields, &[], route)
 }
 
 /// Why an OPEN made no record (`Event::Refused`), counted

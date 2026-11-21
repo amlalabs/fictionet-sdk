@@ -4,11 +4,11 @@ public import Aeneas
 public import FictionetInterfaceStreams.Groups.Call
 public import FictionetInterfaceStreams.Groups.Command
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_SendParams
 public import FictionetEngineTcp.Groups.types_KeepAlive
-public import FictionetEngineTcp.Groups.rules_TcpConnection_before
+public import FictionetEngineTcp.Groups.rules_TcpConnection_begin_event
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState
 public import FictionetEngineTcp.Groups.TcpConnection_spent
 public import FictionetEngineTcp.Groups.TcpConnection_time_wait_event
@@ -31,97 +31,91 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::receive_event]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::receive_event]:
     Source: 'engines/tcp/src/lib.rs' -/
 def TcpConnection.receive_event
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (count : Std.U64) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (count : Std.U64) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   let self1 ←
-    rules.TcpConnection.consume memoryMemoryInst { self with told := false }
-      count
+    rules.TcpConnection.begin_event memoryMemoryInst
+      { self with told := false }
+  let self2 ← rules.TcpConnection.consume memoryMemoryInst self1 count
   let b ←
     core.cmp.PartialEq.ne.trait_default types.State.Insts.CoreCmpPartialEqState
-      self1.tcb.state types.State.Closed
-  if ((self1.fx_len = self.fx_len) && (¬ self1.told)) && b
-  then rules.TcpConnection.abort_if_spent memoryMemoryInst self1
-  else
-    let before ← rules.TcpConnection.before memoryMemoryInst self1
-    rules.TcpConnection.finalize memoryMemoryInst self1 before false
+      self2.tcb.state types.State.Closed
+  if ((¬ (self2.owes.ack && (¬ self.owes.ack))) && (¬ self2.told)) && b
+  then rules.TcpConnection.abort_if_spent memoryMemoryInst self2
+  else rules.TcpConnection.finalize memoryMemoryInst self2 false
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::command_event]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::command_event]:
     Source: 'engines/tcp/src/lib.rs' -/
 def TcpConnection.command_event
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  Clause0_Bitmap Clause0_Sent Clause0_User)
   (command : fictionet_interface_streams.Command Unit types.Endpoint
   Clause0_Buffer Clause0_Packet types.SendParams types.Changes) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   let self1 ←
     TcpConnection.time_wait_event memoryMemoryInst { self with logged := true }
   match command with
   | fictionet_interface_streams.Command.Open _ _ _ =>
-    let before ← rules.TcpConnection.before memoryMemoryInst self1
-    let (refresh, self2) ←
-      rules.TcpConnection.command_core memoryMemoryInst self1 command
-    rules.TcpConnection.finalize memoryMemoryInst self2 before refresh
+    let self2 ← rules.TcpConnection.begin_event memoryMemoryInst self1
+    let (refresh, self3) ←
+      rules.TcpConnection.command_core memoryMemoryInst self2 command
+    rules.TcpConnection.finalize memoryMemoryInst self3 refresh
   | fictionet_interface_streams.Command.Listen _ _ _ =>
-    let before ← rules.TcpConnection.before memoryMemoryInst self1
-    let (refresh, self2) ←
-      rules.TcpConnection.command_core memoryMemoryInst self1 command
-    rules.TcpConnection.finalize memoryMemoryInst self2 before refresh
+    let self2 ← rules.TcpConnection.begin_event memoryMemoryInst self1
+    let (refresh, self3) ←
+      rules.TcpConnection.command_core memoryMemoryInst self2 command
+    rules.TcpConnection.finalize memoryMemoryInst self3 refresh
   | fictionet_interface_streams.Command.Stream _ c =>
     match c with
     | fictionet_interface_streams.Call.Send _ _ =>
-      let before ← rules.TcpConnection.before memoryMemoryInst self1
-      let (refresh, self2) ←
-        rules.TcpConnection.command_core memoryMemoryInst self1
+      let self2 ← rules.TcpConnection.begin_event memoryMemoryInst self1
+      let (refresh, self3) ←
+        rules.TcpConnection.command_core memoryMemoryInst self2
           (fictionet_interface_streams.Command.Stream () c)
-      rules.TcpConnection.finalize memoryMemoryInst self2 before refresh
+      rules.TcpConnection.finalize memoryMemoryInst self3 refresh
     | fictionet_interface_streams.Call.Receive count =>
       TcpConnection.receive_event memoryMemoryInst self1 count
     | fictionet_interface_streams.Call.Close =>
-      let before ← rules.TcpConnection.before memoryMemoryInst self1
-      let (refresh, self2) ←
-        rules.TcpConnection.command_core memoryMemoryInst self1
+      let self2 ← rules.TcpConnection.begin_event memoryMemoryInst self1
+      let (refresh, self3) ←
+        rules.TcpConnection.command_core memoryMemoryInst self2
           (fictionet_interface_streams.Command.Stream ()
           fictionet_interface_streams.Call.Close)
-      rules.TcpConnection.finalize memoryMemoryInst self2 before refresh
+      rules.TcpConnection.finalize memoryMemoryInst self3 refresh
     | fictionet_interface_streams.Call.Abort =>
-      let before ← rules.TcpConnection.before memoryMemoryInst self1
-      let (refresh, self2) ←
-        rules.TcpConnection.command_core memoryMemoryInst self1
+      let self2 ← rules.TcpConnection.begin_event memoryMemoryInst self1
+      let (refresh, self3) ←
+        rules.TcpConnection.command_core memoryMemoryInst self2
           (fictionet_interface_streams.Command.Stream ()
           fictionet_interface_streams.Call.Abort)
-      rules.TcpConnection.finalize memoryMemoryInst self2 before refresh
+      rules.TcpConnection.finalize memoryMemoryInst self3 refresh
   | fictionet_interface_streams.Command.Status _ =>
-    let before ← rules.TcpConnection.before memoryMemoryInst self1
-    let (refresh, self2) ←
-      rules.TcpConnection.command_core memoryMemoryInst self1
+    let self2 ← rules.TcpConnection.begin_event memoryMemoryInst self1
+    let (refresh, self3) ←
+      rules.TcpConnection.command_core memoryMemoryInst self2
         (fictionet_interface_streams.Command.Status ())
-    rules.TcpConnection.finalize memoryMemoryInst self2 before refresh
+    rules.TcpConnection.finalize memoryMemoryInst self3 refresh
   | fictionet_interface_streams.Command.Set _ c =>
-    let before ← rules.TcpConnection.before memoryMemoryInst self1
-    let (refresh, self2) ←
-      rules.TcpConnection.command_core memoryMemoryInst self1
+    let self2 ← rules.TcpConnection.begin_event memoryMemoryInst self1
+    let (refresh, self3) ←
+      rules.TcpConnection.command_core memoryMemoryInst self2
         (fictionet_interface_streams.Command.Set () c)
-    rules.TcpConnection.finalize memoryMemoryInst self2 before refresh
+    rules.TcpConnection.finalize memoryMemoryInst self3 refresh
 
 end fictionet_engine_tcp

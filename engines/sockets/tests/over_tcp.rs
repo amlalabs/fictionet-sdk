@@ -7,7 +7,6 @@
 //! both ways and is read in place with RECEIVE, STATUS and room to write
 //! come up, and both sides close.
 
-use fictionet_engine_tcp::send::Owed;
 use std::boxed::Box;
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -73,9 +72,7 @@ impl fictionet_engine_tcp::Memory for Mem {
     type Buffer = Bytes;
     type Bitmap = Vec<u64>;
     type Sent = Vec<fictionet_engine_tcp::send::Sent>;
-    type Ip = Vec<Option<Owed<Self::Packet>>>;
     type User = Vec<Option<TcpConnectionEvent<Self>>>;
-    type Deferred = Vec<Option<fictionet_engine_tcp::rules::Raw<Buf>>>;
 }
 
 type Conn = TcpConnection<Mem>;
@@ -96,9 +93,7 @@ fn parts() -> Parts<Mem> {
         held: std::vec![0; 128],
         board: std::vec![0; 129],
         sent: std::vec![fictionet_engine_tcp::send::Sent::EMPTY; 32],
-        ip: (0..48).map(|_| None).collect(),
         user: (0..32).map(|_| None).collect(),
-        deferred: (0..48).map(|_| None).collect(),
     }
 }
 

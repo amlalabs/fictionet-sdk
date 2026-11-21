@@ -5,7 +5,7 @@ public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.queue_Ring_capacity
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Socket
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_Dscp
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
@@ -13,7 +13,7 @@ public import FictionetEngineTcp.Groups.types_route_octets
 public import FictionetEngineTcp.Groups.Storage
 public import FictionetEngineTcp.Groups.valid_segments
 public import FictionetEngineTcp.Groups.send_SentRing_capacity
-public import FictionetEngineTcp.Groups.rules_TcpConnection_before
+public import FictionetEngineTcp.Groups.rules_TcpConnection_begin_event
 public import FictionetEngineTcp.Groups.TcpConnection_spent
 public import FictionetEngineTcp.Groups.TcpConnection_tick_due
 public import FictionetEngineTcp.Groups.TcpConnection_end
@@ -38,17 +38,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::storage]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::storage]:
     Source: 'engines/tcp/src/lib.rs' -/
 def TcpConnection.storage
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) :
   Result Storage
   := do
   let i ← types.route_octets none
@@ -59,34 +57,22 @@ def TcpConnection.storage
       memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self.sent
   let i3 ←
     fictionet_core.queue.Ring.capacity
-      memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionOwedInst
-      memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionOwedInst self.ip
-  let i4 ←
-    fictionet_core.queue.Ring.capacity
       memoryMemoryInst.coreconvertAsRefSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
       memoryMemoryInst.coreconvertAsMutSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
       self.user
-  let s ←
-    memoryMemoryInst.coreconvertAsRefSelf_DeferredSliceOptionRawInst.as_ref
-      self.deferred
-  let i5 := Slice.len s
-  ok { option_octets := i1, sent := i2, ipq := i3, userq := i4, defer := i5 }
+  ok { option_octets := i1, sent := i2, userq := i3 }
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::path_of]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::path_of]:
     Source: 'engines/tcp/src/lib.rs' -/
 def TcpConnection.path_of
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (config : Config) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (config : Config) :
   Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-    Clause0_Deferred))
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User))
   := do
   let storage ← TcpConnection.storage memoryMemoryInst self
   let b ← valid config storage
@@ -109,22 +95,19 @@ def TcpConnection.path_of
       })
   else ok (false, self)
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::sized]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::sized]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 def TcpConnection.sized
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (now : fictionet_core.Time) (config : Option Config)
-  («local» : types.Socket) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (now : fictionet_core.Time)
+  (config : Option Config) («local» : types.Socket) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   let b ←
     types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
@@ -144,31 +127,30 @@ def TcpConnection.sized
           TcpConnection.path_of memoryMemoryInst { self2 with logged := true }
             config1
         ok self4
-    let before ← rules.TcpConnection.before memoryMemoryInst self3
+    let self4 ← rules.TcpConnection.begin_event memoryMemoryInst self3
     let (o, i, b1) ←
-      if self3.tcb.source_wait
+      if self4.tcb.source_wait
       then ok (some «local».address, «local».port, false)
       else
-        ok (self3.tcb.local_address, self3.tcb.local_port,
-          self3.tcb.source_wait)
-    let (iss, self4) ←
+        ok (self4.tcb.local_address, self4.tcb.local_port,
+          self4.tcb.source_wait)
+    let (iss, self5) ←
       rules.TcpConnection.draw_iss memoryMemoryInst
         {
-          self3
+          self4
             with
             tcb :=
               {
-                self3.tcb
+                self4.tcb
                   with
                   local_address := o, local_port := i, source_wait := b1
               }
         }
-    let self5 ←
-      rules.TcpConnection.start_syn memoryMemoryInst self4 iss false
     let self6 ←
-      rules.TcpConnection.finalize memoryMemoryInst self5 before false
-    let (_, self7) ← TcpConnection.finish_step memoryMemoryInst self6 true
-    TcpConnection.end memoryMemoryInst self7 start
+      rules.TcpConnection.start_syn memoryMemoryInst self5 iss false
+    let self7 ← rules.TcpConnection.finalize memoryMemoryInst self6 false
+    let (_, self8) ← TcpConnection.finish_step memoryMemoryInst self7 true
+    TcpConnection.end memoryMemoryInst self8 start
   else ok { self with sizes_wait := false }
 
 end fictionet_engine_tcp

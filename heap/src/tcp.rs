@@ -6,8 +6,7 @@ use core::marker::PhantomData;
 
 use fictionet_core::pool::{FreeList, Id, Packets, Slot};
 use fictionet_engine_tcp::host::{self, Arenas, Bucket, Row};
-use fictionet_engine_tcp::rules::Raw;
-use fictionet_engine_tcp::send::{Owed, Sent};
+use fictionet_engine_tcp::send::Sent;
 use fictionet_engine_tcp::{Event, Memory, Parts, TcpConnection};
 
 /// A connection's [`Memory`] on the heap, with the pool `K` and buffers
@@ -20,9 +19,7 @@ impl<K: Packets, F: AsRef<[u8]> + AsMut<[u8]>> Memory for Heap<K, F> {
     type Buffer = F;
     type Bitmap = Box<[u64]>;
     type Sent = Box<[Sent]>;
-    type Ip = Box<[Option<Owed<K::Packet>>]>;
     type User = Box<[Option<Event<Self>>]>;
-    type Deferred = Box<[Option<Raw<K::Packet>>]>;
 }
 
 /// The sizes of a [`Heap`] memory.
@@ -30,12 +27,8 @@ impl<K: Packets, F: AsRef<[u8]> + AsMut<[u8]>> Memory for Heap<K, F> {
 pub struct Sizes {
     /// Retransmission entries.
     pub sent: usize,
-    /// What is owed to IP.
-    pub ip: usize,
     /// Events for the application.
     pub user: usize,
-    /// Deferred segments.
-    pub deferred: usize,
     /// Words in each bitmap.
     pub words: usize,
 }
@@ -55,9 +48,7 @@ impl<K: Packets, F: AsRef<[u8]> + AsMut<[u8]>> Heap<K, F> {
             held: places(sizes.words, || 0),
             board: places(sizes.words, || 0),
             sent: places(sizes.sent, || Sent::EMPTY),
-            ip: places(sizes.ip, || None),
             user: places(sizes.user, || None),
-            deferred: places(sizes.deferred, || None),
         }
     }
 }

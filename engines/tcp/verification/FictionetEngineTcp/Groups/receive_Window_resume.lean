@@ -2,22 +2,19 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
-public import FictionetEngineTcp.Groups.rules_Before
 public import FictionetEngineTcp.Groups.rules_TcpConnection_persisting
-public import FictionetEngineTcp.Groups.rules_FX
-public import FictionetEngineTcp.Groups.rules_TcpConnection_finish_effects_loop0
+public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
-public import FictionetEngineTcp.Groups.rules_write_text
 public import FictionetEngineTcp.Groups.TcpConnection_has_buffers
 public import FictionetEngineTcp.Groups.send_SentRing_clear
 public import FictionetEngineTcp.Groups.send_SendBuffer_reset
 public import FictionetEngineTcp.Groups.rules_TcpConnection_syn_awaited
-public import FictionetEngineTcp.Groups.rules_TcpConnection_clear_deferred_loop
+public import FictionetEngineTcp.Groups.rules_TcpConnection_flush_owed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -52,26 +49,23 @@ def receive.Window.resume
       coreconvertAsMutVSliceU64Inst self start
   ok { self1 with ready }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::keep_time_wait]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::keep_time_wait]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.keep_time_wait
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (before : rules.Before) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   let b ←
     types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
       types.State.Listen
   let self1 ←
-    if before.syn_awaited && b
+    if self.marks.relistened && b
     then
       match self.previous_time_wait with
       | none => ok self
@@ -86,34 +80,28 @@ def rules.TcpConnection.keep_time_wait
             memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
             memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst 
             self.peer
-        let self2 ←
-          rules.TcpConnection.own_pinned memoryMemoryInst
-            {
-              self
-                with
-                tcb := { old.tcb with now := self.tcb.now },
-                unsent := 0#u64,
-                sent := sr,
-                peer := s
-            }
         let sb ←
           send.SendBuffer.reset
             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-            self2.send_buffer old.tcb.snd_next
+            self.send_buffer old.tcb.snd_next
         let w ←
           receive.Window.resume
             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
             memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst
-            self2.window old.start old.ready
-        rules.TcpConnection.clear_deferred memoryMemoryInst
+            self.window old.start old.ready
+        rules.TcpConnection.flush_owed memoryMemoryInst
           {
-            self2
+            self
               with
+              tcb := { old.tcb with now := self.tcb.now },
+              unsent := 0#u64,
+              sent := sr,
               send_buffer := sb,
               window := w,
+              peer := s,
               retained_syn := none,
               holding := Hold.Nothing
           }
@@ -123,29 +111,22 @@ def rules.TcpConnection.keep_time_wait
   then ok self1
   else ok { self1 with previous_time_wait := none }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::finish_event]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::finish_event]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.finish_event
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (before : rules.Before) (refresh : Bool) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (refresh : Bool) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   let self1 ← rules.TcpConnection.release_closed memoryMemoryInst self
-  let (resent, self2) ←
-    rules.TcpConnection.advise memoryMemoryInst self1 before
-  let (acked, self3) ←
-    rules.TcpConnection.finish_effects memoryMemoryInst self2 before
-  let self4 ←
-    rules.TcpConnection.timers memoryMemoryInst self3 before refresh resent
-      acked
-  rules.TcpConnection.keep_time_wait memoryMemoryInst self4 before
+  let (resent, self2) ← rules.TcpConnection.advise memoryMemoryInst self1
+  let self3 ←
+    rules.TcpConnection.timers memoryMemoryInst self2 refresh resent
+  rules.TcpConnection.keep_time_wait memoryMemoryInst self3
 
 end fictionet_engine_tcp

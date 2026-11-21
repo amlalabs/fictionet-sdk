@@ -7,7 +7,7 @@ public import FictionetEngineTcp.Groups.control_RECEIVE_BASE
 public import FictionetEngineTcp.Groups.control_Congestion
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_RouteKind
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
 @[expose] public section
@@ -58,7 +58,6 @@ def fresh_tcb (old : control.Tcb) : Result control.Tcb := do
         sack_cover := none,
         sack_new := false,
         ecn_active := false,
-        batch_pending := false,
         peer_fin := false,
         end_sent := false,
         close_queued := false,
@@ -108,19 +107,17 @@ def fresh_tcb (old : control.Tcb) : Result control.Tcb := do
         receive_capacity := 0#u64
     }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::renew]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::renew]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.renew
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   let t ← fresh_tcb self.tcb
   let i ← control.RECEIVE_BASE
@@ -130,6 +127,14 @@ def rules.TcpConnection.renew
       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
       memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
       memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self.window i
-  ok { self with tcb := t, window := w, previous_time_wait := none }
+  ok
+    {
+      self
+        with
+        tcb := t,
+        window := w,
+        owes := { self.owes with resend := none, next := t.snd_next },
+        previous_time_wait := none
+    }
 
 end fictionet_engine_tcp
