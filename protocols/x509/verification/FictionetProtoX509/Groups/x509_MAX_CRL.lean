@@ -26,6 +26,6 @@ namespace fictionet_proto_x509
     Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
-def x509.MAX_CRL : Result Std.Usize := fictionet_proto_asn1.asn1.MAX_INPUT
+def x509.MAX_CRL : Std.Usize := fictionet_proto_asn1.asn1.MAX_INPUT
 
 end fictionet_proto_x509
