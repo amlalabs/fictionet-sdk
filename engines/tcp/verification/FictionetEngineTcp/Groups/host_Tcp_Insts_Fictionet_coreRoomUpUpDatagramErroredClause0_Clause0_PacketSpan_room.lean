@@ -8,7 +8,7 @@ public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.host_rows_Line
+public import FictionetEngineTcp.Groups.host_Answer
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,7 +26,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<Clause0_Clause0_Packet>, fictionet_interface_datagrams::Errored<Clause0_Clause0_Packet, fictionet_codec::parse::Span>>>> for fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}::room]:
+/-- [fictionet_engine_tcp::host::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<Clause0_Clause0_Packet>, fictionet_interface_datagrams::Errored<Clause0_Clause0_Packet, fictionet_codec::parse::Span>>>> for fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}::room]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def
@@ -34,19 +34,18 @@ def
   {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
-  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
-  {Clause0_Clause0_User : Type _} (MemoryInst : host.Memory M Clause0_Handle
-  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
-  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
-  Clause0_Clause0_Sent Clause0_Clause0_User)
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _} (MemoryInst
+  : host.Memory M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent)
   (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User) :
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent) :
   Result Bool
   := do
   ok true
 
-/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<Clause0_Clause0_Packet>, fictionet_interface_datagrams::Errored<Clause0_Clause0_Packet, fictionet_codec::parse::Span>>>> for fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}]
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<Clause0_Clause0_Packet>, fictionet_interface_datagrams::Errored<Clause0_Clause0_Packet, fictionet_codec::parse::Span>>>> for fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}]
     Source: 'engines/tcp/src/host/mod.rs' -/
 @[reducible]
 impl_def
@@ -54,18 +53,16 @@ impl_def
   {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
-  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
-  {Clause0_Clause0_User : Type _} (MemoryInst : host.Memory M Clause0_Handle
-  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
-  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
-  Clause0_Clause0_Sent Clause0_Clause0_User) : fictionet_core.Room (host.Tcp M
-  Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _} (MemoryInst
+  : host.Memory M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User)
-  (fictionet_core.stack.Up (fictionet_interface_datagrams.Up
-  (fictionet_interface_datagrams.Datagram Clause0_Clause0_Packet)
-  (fictionet_interface_datagrams.Errored Clause0_Clause0_Packet
-  fictionet_codec.parse.Span))) := {
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent) : fictionet_core.Room (host.Tcp
+  M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent) (fictionet_core.stack.Up
+  (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram
+  Clause0_Clause0_Packet) (fictionet_interface_datagrams.Errored
+  Clause0_Clause0_Packet fictionet_codec.parse.Span))) := {
   room :=
     host.Tcp.Insts.Fictionet_coreRoomUpUpDatagramErroredClause0_Clause0_PacketSpan.room
     MemoryInst

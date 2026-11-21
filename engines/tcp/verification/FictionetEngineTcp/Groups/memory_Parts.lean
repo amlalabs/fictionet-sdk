@@ -23,11 +23,10 @@ namespace fictionet_engine_tcp
     Visibility: public -/
 structure memory.Parts (M : Type _) (Clause0_Packet : Type _) (Clause0_Packets
   : Type _) (Clause0_Buffer : Type _) (Clause0_Bitmap : Type _) (Clause0_Sent :
-  Type _) (Clause0_User : Type _) where
+  Type _) where
   packets : Clause0_Packets
   held : Clause0_Bitmap
   board : Clause0_Bitmap
   sent : Clause0_Sent
-  user : Clause0_User
 
 end fictionet_engine_tcp

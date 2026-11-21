@@ -7,11 +7,11 @@ public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.control_lift_seq
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.types_Timestamps
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
 public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
@@ -93,18 +93,17 @@ def rules.reset_raw
           fictionet_proto_tcp.tcp.flags.RST 0#u64 p1
       ok (some { reply with timestamps := stamps })
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::receive_syn_sent]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::receive_syn_sent]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.receive_syn_sent
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) (p : types.Segment Clause0_Packet)
-  :
+  Clause0_Bitmap Clause0_Sent) (p : types.Segment Clause0_Packet) :
   Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User))
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent))
   := do
   let has_ack ← rules.has p.flags fictionet_proto_tcp.tcp.flags.ACK
   let ack ← control.lift_seq self.tcb.snd_una p.ack
