@@ -40,6 +40,7 @@ def start : asn1.GetHeader :=
     simp only [Except.ok.injEq, Prod.mk.injEq] at hid
     rw [← hid.1] at ht
     simp [null5] at ht)
+  (pin := 10426867679389180613)
 
 #rfc_acceptance Asn1Header.header_decode_complete
   (witness := ⟨[1#u8, 1#u8], ⟨.universal, 1⟩, false, [1], [], 1, rfl, rfl, by decide, by decide,
@@ -53,6 +54,7 @@ def start : asn1.GetHeader :=
     subst hrun
     rw [Asn1Header.next_eq] at hnext
     simp [Asn1HeaderSteps.ghAt] at hnext)
+  (pin := 5941647263292542795)
 
 #rfc_acceptance Asn1Header.header_decode_rejects
   (witness := ⟨[1#u8, 128#u8], .indefiniteLength, by decide, Or.inr ⟨_, _, _, rfl, rfl⟩,
@@ -66,6 +68,7 @@ def start : asn1.GetHeader :=
     subst hrun
     rw [Asn1Header.next_eq] at hnext
     simp [Asn1HeaderSteps.ghAt] at hnext)
+  (pin := 15570448007506997110)
 
 #rfc_coverage (spec := Asn1ProtoSpec)
   Asn1Spec.readIdentifier => Asn1Header.header_decode_sound
