@@ -317,11 +317,15 @@ structure Arrival (Segment : Type) where
   deriving DecidableEq
 
 /-- An addressed, decoded transport input. Socket selection belongs to
-the transport; the lower layer supplies the actual IP addresses. -/
-structure Incoming (Address Arrival : Type) where
+the transport; the lower layer supplies the actual IP addresses and the IP
+options it received: "The parameter opt contains all the IP options
+received in the datagram; these MUST also be passed to the transport
+layer" (RFC 1122 3.4). -/
+structure Incoming (Address Arrival Options : Type) where
   source : Address
   destination : Address
   arrival : Arrival
+  options : Options
 
 /-- The host's current unicast addresses and the IP services that answer
 for them (source selection, size limits). The host and IP composition owns

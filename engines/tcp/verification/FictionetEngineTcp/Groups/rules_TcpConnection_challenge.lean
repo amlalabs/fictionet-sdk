@@ -19,7 +19,6 @@ public import FictionetEngineTcp.Groups.types_Payload_is_empty
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_TcpConnection_syn_awaited
-public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit_acknowledgment
 public import FictionetEngineTcp.Groups.rules_TcpConnection_draw_iss
@@ -28,7 +27,6 @@ public import FictionetEngineTcp.Groups.rules_TcpConnection_rcv_lift
 public import FictionetEngineTcp.Groups.rules_TcpConnection_enter_time_wait
 public import FictionetEngineTcp.Groups.rules_syn_mss
 public import FictionetEngineTcp.Groups.rules_segment_length
-public import FictionetEngineTcp.Groups.rules_TcpConnection_peer_is_new
 public import FictionetEngineTcp.Groups.rules_TcpConnection_crossing_syn_ack
 public import FictionetEngineTcp.Groups.rules_TcpConnection_return_to_listen
 public import FictionetEngineTcp.Groups.rules_TcpConnection_acceptable
@@ -250,9 +248,9 @@ def rules.TcpConnection.receive_synchronized
                       p
                   ok (b7, self3, p)
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::receive_segment]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::receive_in_state]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.receive_segment
+def rules.TcpConnection.receive_in_state
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
   {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
@@ -266,81 +264,64 @@ def rules.TcpConnection.receive_segment
     Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
     Clause0_Deferred) × (types.Segment Clause0_Packet))
   := do
-  let b ←
-    types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
-      types.State.TimeWait
-  let b1 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
-  let b2 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
-  let b3 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.ACK
-  if ((b && b1) && (¬ b2)) && (¬ b3)
-  then
-    let (iss, self1) ← rules.TcpConnection.draw_iss memoryMemoryInst self
-    let b4 ← rules.TcpConnection.can_reopen memoryMemoryInst self1 p iss
-    if b4
-    then
-      let self2 ←
-        rules.TcpConnection.flush memoryMemoryInst self1 types.State.Listen
-      let self3 ← rules.TcpConnection.take_syn memoryMemoryInst self2 p
-      let self4 ←
-        rules.TcpConnection.start_syn memoryMemoryInst self3 iss true
-      ok (false, self4, p)
-    else ok (false, self1, p)
-  else
-    match self.tcb.state with
-    | types.State.Closed =>
-      let o ←
-        rules.reset_raw
-          memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
-          p
-      match o with
-      | none => ok (false, self, p)
-      | some reply =>
-        let self1 ← rules.TcpConnection.emit memoryMemoryInst self reply
-        ok (false, self1, p)
-    | types.State.Listen =>
-      if b2
-      then ok (false, self, p)
+  match self.tcb.state with
+  | types.State.Closed =>
+    let o ←
+      rules.reset_raw
+        memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+        p
+    match o with
+    | none => ok (false, self, p)
+    | some reply =>
+      let self1 ← rules.TcpConnection.emit memoryMemoryInst self reply
+      ok (false, self1, p)
+  | types.State.Listen =>
+    let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
+    if b
+    then ok (false, self, p)
+    else
+      let b1 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.ACK
+      if b1
+      then
+        let o ←
+          rules.reset_raw
+            memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+            p
+        match o with
+        | none => ok (false, self, p)
+        | some reply =>
+          let self1 ← rules.TcpConnection.emit memoryMemoryInst self reply
+          ok (false, self1, p)
       else
-        if b3
+        let b2 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
+        if b2
         then
-          let o ←
-            rules.reset_raw
-              memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
-              p
-          match o with
-          | none => ok (false, self, p)
-          | some reply =>
-            let self1 ← rules.TcpConnection.emit memoryMemoryInst self reply
-            ok (false, self1, p)
-        else
-          if b1
-          then
-            let (iss, self1) ←
-              rules.TcpConnection.draw_iss memoryMemoryInst self
-            let self2 ← rules.TcpConnection.take_syn memoryMemoryInst self1 p
-            let self3 ←
-              rules.TcpConnection.start_syn memoryMemoryInst self2 iss true
-            ok (false, self3, p)
-          else ok (false, self, p)
-    | types.State.SynSent =>
-      let (b4, self1) ←
-        rules.TcpConnection.receive_syn_sent memoryMemoryInst self p
-      ok (b4, self1, p)
-    | types.State.SynReceived =>
-      rules.TcpConnection.receive_synchronized memoryMemoryInst self p ce
-    | types.State.Established =>
-      rules.TcpConnection.receive_synchronized memoryMemoryInst self p ce
-    | types.State.FinWaitOne =>
-      rules.TcpConnection.receive_synchronized memoryMemoryInst self p ce
-    | types.State.FinWaitTwo =>
-      rules.TcpConnection.receive_synchronized memoryMemoryInst self p ce
-    | types.State.CloseWait =>
-      rules.TcpConnection.receive_synchronized memoryMemoryInst self p ce
-    | types.State.Closing =>
-      rules.TcpConnection.receive_synchronized memoryMemoryInst self p ce
-    | types.State.LastAck =>
-      rules.TcpConnection.receive_synchronized memoryMemoryInst self p ce
-    | types.State.TimeWait =>
-      rules.TcpConnection.receive_synchronized memoryMemoryInst self p ce
+          let (iss, self1) ←
+            rules.TcpConnection.draw_iss memoryMemoryInst self
+          let self2 ← rules.TcpConnection.take_syn memoryMemoryInst self1 p
+          let self3 ←
+            rules.TcpConnection.start_syn memoryMemoryInst self2 iss true
+          ok (false, self3, p)
+        else ok (false, self, p)
+  | types.State.SynSent =>
+    let (b, self1) ←
+      rules.TcpConnection.receive_syn_sent memoryMemoryInst self p
+    ok (b, self1, p)
+  | types.State.SynReceived =>
+    rules.TcpConnection.receive_synchronized memoryMemoryInst self p ce
+  | types.State.Established =>
+    rules.TcpConnection.receive_synchronized memoryMemoryInst self p ce
+  | types.State.FinWaitOne =>
+    rules.TcpConnection.receive_synchronized memoryMemoryInst self p ce
+  | types.State.FinWaitTwo =>
+    rules.TcpConnection.receive_synchronized memoryMemoryInst self p ce
+  | types.State.CloseWait =>
+    rules.TcpConnection.receive_synchronized memoryMemoryInst self p ce
+  | types.State.Closing =>
+    rules.TcpConnection.receive_synchronized memoryMemoryInst self p ce
+  | types.State.LastAck =>
+    rules.TcpConnection.receive_synchronized memoryMemoryInst self p ce
+  | types.State.TimeWait =>
+    rules.TcpConnection.receive_synchronized memoryMemoryInst self p ce
 
 end fictionet_engine_tcp

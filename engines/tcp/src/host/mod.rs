@@ -49,9 +49,9 @@ use fictionet_interface_streams as streams;
 
 use crate::rules::{receiver_limit, reset_reply, valid_envelope};
 use crate::{
-    CallError, Endpoint, Incoming, IpRequest, IpSend, IpUp, Mptcp, Options4, PROTOCOL, Parts,
+    CallError, Endpoint, Incoming, IpRequest, IpSend, IpUp, Mptcp, Outgoing, PROTOCOL, Parts,
     PathNotice, Segment, SendParams, Socket, SocketPair, State, Status, TcpConnection,
-    TransportError, Upward, flags,
+    TransportError, Upward, flags, route_options,
 };
 
 pub use index::{Bucket, Index};
@@ -373,10 +373,11 @@ pub struct Tcp<P, M: Memory> {
     answer: Option<Event<M>>,
     /// The answer to the last query. No query is taken while it waits.
     reply: Option<Reply>,
-    /// A call taken from a source that cannot show its items in place,
-    /// which its record could not take yet, with what of it is not yet
-    /// carried out. No command is taken until it is.
-    parked: Option<(M::Handle, Call<M>)>,
+    /// A call or a settings call on a slot, taken from a source that
+    /// cannot show its items in place, which its record could not take
+    /// yet, as its connection is to take it. No command is taken until it
+    /// is.
+    parked: Option<(M::Handle, crate::Command<M>)>,
     /// The reset for a closed port, waiting for IP.
     report: Option<IpRequest<M>>,
     /// The reset goes before a connection's request.
@@ -415,8 +416,8 @@ fn stamp<M: crate::Memory, H>(row: &mut Row<TcpConnection<M>, H>, request: &mut 
     let held = row.mptcp_down;
     let carried = match request {
         datagrams::Request::Send(datagram) => {
-            if carries(&held, cover, &datagram.payload) {
-                datagram.payload.mptcp = held;
+            if carries(&held, cover, &datagram.payload.segment) {
+                datagram.payload.segment.mptcp = held;
                 true
             } else {
                 false
@@ -1315,8 +1316,12 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
             tos: 0,
             hop_limit: Some(self.config.ttl),
             dont_fragment: true,
-            options: Options4::NONE,
-            payload: segment,
+            options: route_options(&incoming.arrival.return_route),
+            payload: Outgoing {
+                segment,
+                rcv_buff: 0,
+                rcv_user: 0,
+            },
             receiver_limit: Some(receiver_limit(ipv6, None)),
             initializing: false,
         };
@@ -1795,6 +1800,7 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
             port: pair.local.port,
             remote: Some(pair.remote),
             route: endpoint.route,
+            remote_broadcast: false,
             options: endpoint.options,
         };
         self.syn_options(id, &endpoint.options);
@@ -1877,6 +1883,7 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
     fn command_waits(&self, command: &Command<M>) -> bool {
         match command {
             streams::Command::Stream { slot, call } => self.waits(slot, call),
+            streams::Command::Set { slot, .. } => self.no_room(slot),
             _ => false,
         }
     }
@@ -1949,19 +1956,50 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
         }
     }
 
-    /// A call on a slot. A slot with no record, or a retired one, is
-    /// answered "error: connection does not exist" (RFC 9293 section
-    /// 3.10); a call its record cannot take yet is parked.
-    fn call(&mut self, now: Time, slot: M::Handle, call: Call<M>) {
+    /// A call or a settings call on a slot, as its connection takes it
+    /// (`command`, the slot `()`). A slot with no record, or a retired one,
+    /// is answered "error: connection does not exist" (RFC 9293 section
+    /// 3.10); one its record cannot take yet is parked.
+    fn on_slot(&mut self, now: Time, slot: M::Handle, command: crate::Command<M>) {
         if !self.live(&slot) {
             return self.gone(slot);
         }
-        if self.waits(&slot, &call) {
-            self.parked = Some((slot, call));
+        if self.slot_waits(&slot, &command) {
+            self.parked = Some((slot, command));
             return;
         }
-        if let Some(back) = self.above_stream(slot, now, call) {
+        let back = match command {
+            streams::Command::Stream { call, .. } => match self.above_stream(slot, now, call) {
+                Some(call) => Some(streams::Command::Stream { slot: (), call }),
+                None => None,
+            },
+            other => self.above(slot, now, other),
+        };
+        if let Some(back) = back {
             self.parked = Some((slot, back));
+        }
+    }
+
+    /// Whether the record `slot` cannot take `command` now: a call
+    /// (`waits`), or a settings call while its engine has no room.
+    fn slot_waits(&self, slot: &M::Handle, command: &crate::Command<M>) -> bool {
+        match command {
+            streams::Command::Stream { call, .. } => self.waits(slot, call),
+            _ => self.no_room(slot),
+        }
+    }
+
+    /// Whether the record `slot` holds a live connection with no room for
+    /// a command.
+    fn no_room(&self, slot: &M::Handle) -> bool {
+        match self.rows.get(slot) {
+            Some(row) => {
+                if row.retired {
+                    return false;
+                }
+                !Room::<Down<crate::Command<M>>>::room(&row.engine)
+            }
+            None => false,
         }
     }
 
@@ -2006,10 +2044,10 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
 
     /// The parked call offered again.
     fn retry(&mut self, now: Time) -> bool {
-        let Some((slot, call)) = self.parked.take() else {
+        let Some((slot, command)) = self.parked.take() else {
             return false;
         };
-        self.call(now, slot, call);
+        self.on_slot(now, slot, command);
         true
     }
 
@@ -2037,8 +2075,13 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
                 };
                 self.answer = Some(answer);
             }
-            streams::Command::Stream { slot, call } => self.call(now, slot, call),
+            streams::Command::Stream { slot, call } => {
+                self.on_slot(now, slot, streams::Command::Stream { slot: (), call });
+            }
             streams::Command::Status { slot } => self.status(now, slot),
+            streams::Command::Set { slot, settings } => {
+                self.on_slot(now, slot, streams::Command::Set { slot: (), settings });
+            }
         }
     }
 

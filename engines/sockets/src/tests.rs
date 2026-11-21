@@ -28,7 +28,7 @@ const HELD: usize = 2;
 /// TCP slots the tests name.
 const LINKS: usize = 64;
 /// The memory: `N` records, as arrays.
-type Mem<const N: usize> = Fixed<Ep, u32, u8, Bytes, (), u8, u8, u8, Bytes, u8, N, HELD, LINKS>;
+type Mem<const N: usize> = Fixed<Ep, u32, u8, Bytes, (), (), u8, u8, u8, Bytes, u8, N, HELD, LINKS>;
 type Layer<const N: usize> = Sockets<Mem<N>>;
 type Ev = Event<Mem<8>>;
 type Cmd = Command<Mem<8>>;

@@ -61,7 +61,8 @@ def rules.TcpConnection.return_to_listen
           held_fin := none,
           fin_seq := none,
           user_deadline := none,
-          keep_probes := 0#u64
+          keep_probes := 0#u64,
+          source_route := none
       } control.KEEP none
   let t1 ← control.Tcb.set_deadline t control.RETRANSMIT none
   let t2 ← control.Tcb.set_deadline t1 control.TIME_WAIT none

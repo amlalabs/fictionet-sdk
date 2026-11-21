@@ -7,7 +7,8 @@ public import FictionetCore.Groups.endpoints_Address_is_group
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetInterfaceDatagrams.Groups.Incoming
-public import FictionetEngineTcp.Groups.types_Route
+public import FictionetInterfaceDatagrams.Groups.Options4
+public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Socket
 public import FictionetEngineTcp.Groups.types_Socket_same
@@ -155,7 +156,8 @@ def host.Tcp.receive
   (now : fictionet_core.Time)
   (incoming : fictionet_interface_datagrams.Incoming
   fictionet_core.addresses.Address (fictionet_interface_datagrams.Arrival
-  (types.Segment Clause1_Clause0_Packet) types.Route)) :
+  (types.Segment Clause1_Clause0_Packet) types.Route)
+  fictionet_interface_datagrams.Options4) :
   Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
     Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent

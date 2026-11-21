@@ -28,10 +28,10 @@ namespace fictionet_engine_sockets
     Visibility: public -/
 structure Sockets (M : Type _) (Clause0_Endpoint : Type _) (Clause0_Peer :
   Type _) (Clause0_Buffer : Type _) (Clause0_Octets : Type _) (Clause0_Params :
-  Type _) (Clause0_Info : Type _) (Clause0_Report : Type _) (Clause0_Error :
-  Type _) (Clause0_Datagram : Type _) (Clause0_Message : Type _)
-  (Clause0_Records : Type _) (Clause0_Held : Type _) (Clause0_Links : Type _)
-  where
+  Type _) (Clause0_Settings : Type _) (Clause0_Info : Type _) (Clause0_Report :
+  Type _) (Clause0_Error : Type _) (Clause0_Datagram : Type _) (Clause0_Message
+  : Type _) (Clause0_Records : Type _) (Clause0_Held : Type _) (Clause0_Links :
+  Type _) where
   records : Clause0_Records
   held : Clause0_Held
   links : Clause0_Links
@@ -43,7 +43,7 @@ structure Sockets (M : Type _) (Clause0_Endpoint : Type _) (Clause0_Peer :
     Clause0_Error) 4#usize
   tcp : fictionet_core.queue.Queue (fictionet_interface_streams.Command
     fictionet_core.pool.Id Clause0_Endpoint Clause0_Buffer Clause0_Octets
-    Clause0_Params) 4#usize
+    Clause0_Params Clause0_Settings) 4#usize
   udp : fictionet_core.queue.Queue
     (fictionet_interface_datagrams_with_ports.ToUdp fictionet_core.pool.Id
     Clause0_Datagram) 4#usize
