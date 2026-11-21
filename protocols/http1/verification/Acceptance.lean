@@ -54,6 +54,14 @@ open Http1Spec Http1Rfc
   (refutes := fun claim => Witness.encode_refuted claim)
   (pin := 1977634695139134848)
 
+#rfc_acceptance chunk_size_line_last
+  (witness := by
+    obtain ⟨len, out', h⟩ := Witness.room_writes
+    exact ⟨Witness.room, len, out', h, trivial⟩)
+  (mutant http1.encoder.chunk_size_line := fun out _ => ok (some 0#usize, out))
+  (refutes := fun claim => Witness.last_refuted claim)
+  (pin := 13662619566032691373)
+
 #rfc_acceptance chunk_size_line_bytes_round_trip
   (witness := by
     obtain ⟨len, out', h⟩ := Witness.room_writes
@@ -157,7 +165,7 @@ refuse, and what a sender generates. -/
   Http1Spec.ProtocolMatches => protocol_matches_rfc
   Http1Spec.FieldLine => field_encode
   Http1Spec.FieldLineSpare => field_encode
-  Http1Spec.LastChunkLine => not covered
+  Http1Spec.LastChunkLine => chunk_size_line_last
   Http1Spec.ChunkStrict => not covered
   Http1Spec.ChunkedStrict => not covered
   Http1Spec.RecvChunk => not covered

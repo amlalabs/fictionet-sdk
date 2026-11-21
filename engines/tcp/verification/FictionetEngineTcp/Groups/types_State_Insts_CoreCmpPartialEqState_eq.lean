@@ -2,6 +2,11 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.types_Socket
+public import FictionetEngineTcp.Groups.host_rows_Links
+public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.host_pair_key
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,5 +32,40 @@ def types.State.Insts.CoreCmpPartialEqState.eq
   let self1 := read_discriminant self
   let other1 := read_discriminant other
   ok (self1 = other1)
+
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::needs_sizes]:
+    Source: 'engines/tcp/src/lib.rs'
+    Visibility: public -/
+def TcpConnection.needs_sizes
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_User) :
+  Result Bool
+  := do
+  let b := core.option.Option.is_some self.syn
+  let b1 ←
+    types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
+      types.State.SynSent
+  ok (b || (self.sizes_wait && b1))
+
+/-- [fictionet_engine_tcp::host::waiting_pair]:
+    Source: 'engines/tcp/src/host/mod.rs' -/
+def host.waiting_pair
+  {M : Type _} {H : Type _} {Clause0_Packet : Type _} {Clause0_Packets :
+  Type _} {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent :
+  Type _} {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent
+  Clause0_User)
+  (row : host.rows.Row (TcpConnection M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User) H) :
+  Result (Option types.SocketPair)
+  := do
+  let b ← TcpConnection.needs_sizes memoryMemoryInst row.engine
+  if b
+  then host.pair_key row
+  else ok none
 
 end fictionet_engine_tcp

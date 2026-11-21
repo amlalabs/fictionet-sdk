@@ -2,13 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.Arrival
-public import FictionetInterfaceDatagrams.Groups.Incoming
-public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetProtoTcp.Groups.segment_Permitted
-public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.types_Socket
-public import FictionetEngineTcp.Groups.types_Payload
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,27 +25,16 @@ namespace fictionet_engine_tcp
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def host.pair_of
-  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
-  (incoming : fictionet_interface_datagrams.Incoming
-  fictionet_core.addresses.Address (fictionet_interface_datagrams.Arrival
-  Clause0_Packet types.Route) fictionet_interface_datagrams.Options4)
+  (p : (fictionet_core.addresses.Address × fictionet_core.addresses.Address))
   (decoded : fictionet_proto_tcp.segment.Decoded) :
   Result types.SocketPair
   := do
+  let (source, destination) := p
   ok
     {
       «local» :=
-        {
-          address := incoming.destination,
-          port := decoded.fields.destination_port
-        },
-      remote :=
-        { address := incoming.source, port := decoded.fields.source_port }
+        { address := destination, port := decoded.fields.destination_port },
+      remote := { address := source, port := decoded.fields.source_port }
     }
 
 end fictionet_engine_tcp

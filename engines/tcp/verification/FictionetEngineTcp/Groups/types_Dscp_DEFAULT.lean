@@ -66,7 +66,6 @@ def Config.Insts.CoreDefaultDefault.default : Result Config := do
       keep_interval := 75000#u64,
       keep_limit := 9#u64,
       recovery := false,
-      batch_reserve := 16#usize,
       ack_delay := none
     }
 

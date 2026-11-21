@@ -75,7 +75,6 @@ structure control.Tcb where
   sack_cover : Option (Std.U32 × Std.U64)
   sack_new : Bool
   ecn_active : Bool
-  batch_pending : Bool
   peer_fin : Bool
   end_sent : Bool
   close_queued : Bool

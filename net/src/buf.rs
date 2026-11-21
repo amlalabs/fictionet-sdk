@@ -93,9 +93,12 @@ pub struct Buf {
 
 impl Buf {
     /// `len` octets, unshared, with `head` free octets before them. The
-    /// octets are not cleared.
+    /// octets are not cleared. No octets at all hold no storage.
     #[must_use]
     pub fn take(len: usize, head: usize) -> Self {
+        if head + len == 0 {
+            return Self::empty();
+        }
         Self {
             data: Some(storage(head + len)),
             start: head,
@@ -137,16 +140,6 @@ impl Buf {
             data: self.data.clone(),
             start: self.start + start,
             end: self.start + end,
-        }
-    }
-
-    /// Whether the two show octets of the same storage: one was cut from
-    /// the other, or both from a third.
-    #[must_use]
-    pub fn shares(&self, other: &Self) -> bool {
-        match (&self.data, &other.data) {
-            (Some(a), Some(b)) => Rc::ptr_eq(a, b),
-            _ => false,
         }
     }
 }

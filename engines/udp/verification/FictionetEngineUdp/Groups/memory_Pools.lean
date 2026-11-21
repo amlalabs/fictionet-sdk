@@ -27,10 +27,10 @@ namespace fictionet_engine_udp
 /-- [fictionet_engine_udp::memory::Pools]
     Source: 'engines/udp/src/memory.rs'
     Visibility: public -/
-structure memory.Pools (M : Type _) (Clause0_Ip : Type _) (Clause0_Link :
-  Type _) (Clause0_Packet : Type _) (Clause0_Rows : Type _) (Clause0_Entries :
-  Type _) (Clause0_Reports : Type _) (Clause0_Sends : Type _) (Clause0_Index :
-  Type _) (Clause0_Packets : Type _) where
+structure memory.Pools (M : Type _) (Clause0_Ip : Type _) (Clause0_Packet :
+  Type _) (Clause0_Rows : Type _) (Clause0_Entries : Type _) (Clause0_Reports :
+  Type _) (Clause0_Sends : Type _) (Clause0_Index : Type _) (Clause0_Packets :
+  Type _) where
   rows : Clause0_Rows
   entries : Clause0_Entries
   reports : Clause0_Reports
@@ -38,23 +38,22 @@ structure memory.Pools (M : Type _) (Clause0_Ip : Type _) (Clause0_Link :
   index : Clause0_Index
   packets : Clause0_Packets
 
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::new]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::new]:
     Source: 'engines/udp/src/lib.rs'
     Visibility: public -/
 def Udp.new
-  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
-  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
-  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
-  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-  Clause0_Index Clause0_Packets) (config : Config) (ip : Clause0_Ip)
-  (pools : memory.Pools M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Packet : Type _} {Clause0_Rows :
+  Type _} {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends
+  : Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Packet Clause0_Rows
+  Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  (config : Config) (ip : Clause0_Ip)
+  (pools : memory.Pools M Clause0_Ip Clause0_Packet Clause0_Rows
   Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
   (entropy : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) :
-  Result ((Option (Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
-    Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index
-    Clause0_Packets)) × (fictionet_core.entropy.Stream
-    fictionet_core.entropy.ChaCha20))
+  Result ((Option (Udp M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+    Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)) ×
+    (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
   := do
   if config.ephemeral_low < 1024#u16
   then ok (none, entropy)
