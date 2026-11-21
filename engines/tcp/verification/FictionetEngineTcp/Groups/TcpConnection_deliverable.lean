@@ -4,8 +4,6 @@ public import Aeneas
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.receive_Window_impl_ready
-public import FictionetEngineTcp.Groups.USER_WORK
-public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,15 +21,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::deliverable]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::deliverable]:
     Source: 'engines/tcp/src/lib.rs' -/
 def TcpConnection.deliverable
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) :
+  Clause0_Bitmap Clause0_Sent) :
   Result Bool
   := do
   let i ←
@@ -41,39 +39,5 @@ def TcpConnection.deliverable
       memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
       memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self.window
   ok ((self.tcb.peer_fin && (i = 0#u64)) && (¬ self.tcb.end_sent))
-
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::work_waits]:
-    Source: 'engines/tcp/src/lib.rs' -/
-def TcpConnection.work_waits
-  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
-  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) :
-  Result Bool
-  := do
-  let b ← rules.TcpConnection.fin_ready memoryMemoryInst self
-  let b1 ← TcpConnection.deliverable memoryMemoryInst self
-  if ((self.unsent > 0#u64) || b) || b1
-  then let b2 ← TcpConnection.work_room memoryMemoryInst self
-       ok (¬ b2)
-  else ok false
-
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::delivery_has_room]:
-    Source: 'engines/tcp/src/lib.rs' -/
-def TcpConnection.delivery_has_room
-  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
-  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) :
-  Result Bool
-  := do
-  let b ← TcpConnection.deliverable memoryMemoryInst self
-  if b
-  then TcpConnection.work_room memoryMemoryInst self
-  else ok false
 
 end fictionet_engine_tcp
