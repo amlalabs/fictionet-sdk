@@ -7,9 +7,10 @@ public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.stack_Down
 public import FictionetInterfacePackets.Groups.FromIp
 public import FictionetEngineLink.Groups.table_Timer
-public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.machine_Link_request_room
 public import FictionetEngineLink.Groups.table_Table_pop
+public import FictionetEngineLink.Groups.machine_Link_stalled
 public import FictionetEngineLink.Groups.neighbors_Link_confirm
 public import FictionetEngineLink.Groups.machine_Link_Insts_Fictionet_coreWake_wake
 @[expose] public section

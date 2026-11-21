@@ -7,7 +7,6 @@ public import FictionetCodec.Groups.parse_Span_of
 public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
 public import FictionetCore.Groups.piece_Piece_is_empty
-public import FictionetCore.Groups.piece_Piece_new
 public import FictionetProtoAsn1.Groups.asn1_Event
 public import FictionetProtoAsn1.Groups.asn1_Value_Insts_Fictionet_coreSourceResultFedEventError_next
 public import FictionetProtoKeys.Groups.Shared0T_Insts_CoreConvertAsRef_as_ref

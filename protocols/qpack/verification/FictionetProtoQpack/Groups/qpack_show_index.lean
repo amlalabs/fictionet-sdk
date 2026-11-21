@@ -5,9 +5,9 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_of
 public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Value
+public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
 public import FictionetCore.Groups.piece_Piece_impl_start
-public import FictionetCore.Groups.piece_Piece_new
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_coreSMU8_step
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_new
 public import FictionetProtoQpack.Groups.Shared0T_Insts_CoreConvertAsRef_as_ref

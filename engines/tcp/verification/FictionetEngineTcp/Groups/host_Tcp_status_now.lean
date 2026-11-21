@@ -4,10 +4,10 @@ public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetInterfaceStreams.Groups.Event
+public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.host_upper_Status
 public import FictionetEngineTcp.Groups.host_rows_Line
-public import FictionetEngineTcp.Groups.host_status_of
+public import FictionetEngineTcp.Groups.TcpConnection_state
 public import FictionetEngineTcp.Groups.host_One
 public import FictionetEngineTcp.Groups.host_Tcp_live
 public import FictionetEngineTcp.Groups.host_Tcp_gone
@@ -47,7 +47,7 @@ def host.Tcp.status_now
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (slot : Clause1_Handle) :
-  Result (Option host.upper.Status)
+  Result (Option types.Status)
   := do
   let o ←
     MemoryInst.fictionet_corepoolPoolSelf_RowsRowTcpConnectionSelf_HandleSelf_HandleInst.get

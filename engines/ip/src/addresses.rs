@@ -9,7 +9,7 @@
 //! "assigned to an interface" in the traditional sense" (RFC 4862 5.4), and
 //! a duplicate "MUST NOT be assigned to an interface" (RFC 4862 5.4.5).
 
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 use fictionet_interface_packets::{AddressReport, AddressRequest, FromIp, Membership};
 
 use crate::config::{ADDRESSES, LOOPBACK6};

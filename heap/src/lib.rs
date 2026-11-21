@@ -73,14 +73,15 @@ impl<K: Packets> Link<K> {
 }
 
 pub mod sockets;
+pub mod tcp;
 pub mod udp;
 
 #[cfg(test)]
 mod tests {
     use alloc::vec::Vec;
 
-    use fictionet_core::pool::example::{Buffers, Connections};
     use fictionet_core::pool::{Packet, Pool};
+    use fictionet_core_examples::pool::{Buffers, Connections};
 
     #[test]
     fn a_million_objects_go_out_and_come_back() {

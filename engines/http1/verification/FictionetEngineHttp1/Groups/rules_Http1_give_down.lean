@@ -4,14 +4,10 @@ public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.Source_front_default
-public import FictionetCore.Groups.Source_octets_default
-public import FictionetCore.Groups.Source_ready_default
-public import FictionetCore.Groups.Source_skip_default
-public import FictionetCore.Groups.byte_stream_octets_Short_impl_len
-public import FictionetCore.Groups.byte_stream_service_Command
-public import FictionetCore.Groups.piece_Piece_truncate
-public import FictionetCore.Groups.queue_Queue_pop
+public import FictionetCore.Groups.piece_Piece
+public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.stack_Down
+public import FictionetInterfaceByteStream.Groups.Command
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
@@ -46,8 +42,8 @@ def rules.Http1.give_down
   fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
   (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   Result ((Option (fictionet_core.stack.Down
-    (fictionet_core.byte_stream.service.Command B))) × (Http1 B H K C HEAD
-    LINES PENDING USER WIRE))
+    (fictionet_interface_byte_stream.Command B))) × (Http1 B H K C HEAD LINES
+    PENDING USER WIRE))
   := do
   let (o, o1) := core.option.Option.take self.front
   match o with
@@ -72,7 +68,7 @@ def rules.Http1.give_down
         let o2 ←
           fictionet_core.byte_stream.octets.Octets.part
             coreconvertAsRefBSliceU8Inst corecloneCloneInst bytes count length
-        ok (some (fictionet_core.byte_stream.service.Command.Write first),
+        ok (some (fictionet_interface_byte_stream.Command.Write first),
           {
             self
               with
@@ -80,18 +76,18 @@ def rules.Http1.give_down
           })
       else
         let (o2, q) ← fictionet_core.queue.Queue.pop self.wire
-        ok (some (fictionet_core.byte_stream.service.Command.Write bytes),
+        ok (some (fictionet_interface_byte_stream.Command.Write bytes),
           { self with wire := q, front := o2, wire_octets := i })
     | Wire.Finish =>
       let (o2, q) ← fictionet_core.queue.Queue.pop self.wire
-      ok (some fictionet_core.byte_stream.service.Command.FinishWrite,
+      ok (some fictionet_interface_byte_stream.Command.FinishWrite,
         { self with wire := q, front := o2 })
     | Wire.Close =>
       let (o2, q) ← fictionet_core.queue.Queue.pop self.wire
-      ok (some fictionet_core.byte_stream.service.Command.Close,
+      ok (some fictionet_interface_byte_stream.Command.Close,
         { self with wire := q, front := o2 })
 
-/-- [fictionet_engine_http1::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_core::byte_stream::service::Command<B>>> for fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::next]:
+/-- [fictionet_engine_http1::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_byte_stream::Command<B>>> for fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::next]:
     Source: 'engines/http1/src/lib.rs'
     Visibility: public -/
 def Http1.Insts.Fictionet_coreSourceDownCommand.next
@@ -104,14 +100,14 @@ def Http1.Insts.Fictionet_coreSourceDownCommand.next
   fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
   (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   Result ((Option (fictionet_core.stack.Down
-    (fictionet_core.byte_stream.service.Command B))) × (Http1 B H K C HEAD
-    LINES PENDING USER WIRE))
+    (fictionet_interface_byte_stream.Command B))) × (Http1 B H K C HEAD LINES
+    PENDING USER WIRE))
   := do
   rules.Http1.give_down coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
     fictionet_proto_http1http1sendKnowledgeInst ClockInst self
 
-/-- Trait implementation: [fictionet_engine_http1::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_core::byte_stream::service::Command<B>>> for fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}]
+/-- Trait implementation: [fictionet_engine_http1::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_byte_stream::Command<B>>> for fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}]
     Source: 'engines/http1/src/lib.rs' -/
 @[reducible]
 def Http1.Insts.Fictionet_coreSourceDownCommand {B : Type _} {H : Type _} {K :
@@ -123,22 +119,21 @@ def Http1.Insts.Fictionet_coreSourceDownCommand {B : Type _} {H : Type _} {K :
   (fictionet_proto_http1http1sendKnowledgeInst :
   fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C) :
   fictionet_core.Source (Http1 B H K C HEAD LINES PENDING USER WIRE)
-  (fictionet_core.stack.Down (fictionet_core.byte_stream.service.Command B))
-  := {
+  (fictionet_core.stack.Down (fictionet_interface_byte_stream.Command B)) := {
   next := Http1.Insts.Fictionet_coreSourceDownCommand.next
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst fieldsHeadInst
     fictionet_proto_http1http1sendKnowledgeInst ClockInst
   ready := fictionet_core.Source.ready.default (fictionet_core.stack.Down
-    (fictionet_core.byte_stream.service.Command B))
+    (fictionet_interface_byte_stream.Command B))
   skip := fictionet_core.Source.skip.default (fictionet_core.stack.Down
-    (fictionet_core.byte_stream.service.Command B))
+    (fictionet_interface_byte_stream.Command B))
   front := fictionet_core.Source.front.default (fictionet_core.stack.Down
-    (fictionet_core.byte_stream.service.Command B))
+    (fictionet_interface_byte_stream.Command B))
   discard := fictionet_core.Source.discard.default (fictionet_core.stack.Down
-    (fictionet_core.byte_stream.service.Command B))
+    (fictionet_interface_byte_stream.Command B))
   octets := fictionet_core.Source.octets.default (fictionet_core.stack.Down
-    (fictionet_core.byte_stream.service.Command B))
+    (fictionet_interface_byte_stream.Command B))
 }
 
 end fictionet_engine_http1

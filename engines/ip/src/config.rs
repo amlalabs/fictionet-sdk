@@ -1,6 +1,6 @@
 //! The host's configuration and its validity check.
 
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 
 /// How many addresses of one kind a configuration lists.
 pub const ADDRESSES: usize = 8;

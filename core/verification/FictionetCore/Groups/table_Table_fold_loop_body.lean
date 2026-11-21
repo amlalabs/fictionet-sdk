@@ -2,15 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.table_Table
-public import FictionetCore.Groups.rtt_quic_Choice
-public import FictionetCore.Groups.rtt_quic_Confirmation
-public import FictionetCore.Groups.rtt_quic_Role
-public import FictionetCore.Groups.rtt_quic_PeerValidation
 public import FictionetCore.Groups.table_Fold
-public import FictionetCore.Groups.rtt_quic_Newly_Insts_Fictionet_coreTableFoldU64PacketAcknowledged_row
-public import FictionetCore.Groups.rtt_quic_sample
-public import FictionetCore.Groups.rtt_quic_Quic
-public import FictionetCore.Groups.rtt_quic_Quic_average
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,7 +24,8 @@ noncomputable section
 
 namespace fictionet_core
 /-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::fold]: loop body 0:
-    Source: 'core/src/table.rs' -/
+    Source: 'core/src/table.rs'
+    Visibility: public -/
 @[rust_loop_body]
 def table.Table.fold_loop.body
   {K : Type _} {V : Type _} {A : Type _} {F : Type _} {N : Std.Usize} (FoldInst
@@ -53,7 +46,8 @@ def table.Table.fold_loop.body
   else ok (done acc)
 
 /-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::fold]: loop 0:
-    Source: 'core/src/table.rs' -/
+    Source: 'core/src/table.rs'
+    Visibility: public -/
 @[rust_loop]
 def table.Table.fold_loop
   {K : Type _} {V : Type _} {A : Type _} {F : Type _} {N : Std.Usize} (FoldInst
@@ -66,7 +60,8 @@ def table.Table.fold_loop
     (acc, «at»)
 
 /-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::fold]:
-    Source: 'core/src/table.rs' -/
+    Source: 'core/src/table.rs'
+    Visibility: public -/
 @[reducible]
 def table.Table.fold
   {K : Type _} {V : Type _} {A : Type _} {F : Type _} {N : Std.Usize} (FoldInst
@@ -74,73 +69,5 @@ def table.Table.fold
   Result A
   := do
   table.Table.fold_loop FoldInst self step start 0#usize
-
-/-- [fictionet_core::rtt::quic::{fictionet_core::rtt::quic::Quic}::receive]:
-    Source: 'core/src/rtt/quic.rs'
-    Visibility: public -/
-def rtt.quic.Quic.receive
-  {N : Std.Usize} (before : rtt.quic.Quic) (choice : rtt.quic.Choice)
-  (ack : rtt.quic.Ack N) :
-  Result rtt.quic.Quic
-  := do
-  let acknowledged ←
-    table.Table.fold
-      rtt.quic.Newly.Insts.Fictionet_coreTableFoldU64PacketAcknowledged
-      ack.newly () { eliciting := false, top := none }
-  match ack.confirmation with
-  | rtt.quic.Confirmation.Unconfirmed =>
-    let o ← rtt.quic.sample ack acknowledged
-    let next ←
-      rtt.quic.Quic.sample_update before choice ack.space false o ack.delay
-        ack.max_ack_delay
-    let b := core.option.Option.is_some acknowledged.top
-    match ack.role with
-    | rtt.quic.Role.Client =>
-      match ack.peer_validation with
-      | rtt.quic.PeerValidation.Pending =>
-        if b && (false || false)
-        then ok { next with count := 0#u8 }
-        else ok next
-      | rtt.quic.PeerValidation.Complete =>
-        if b && (false || true)
-        then ok { next with count := 0#u8 }
-        else ok next
-    | rtt.quic.Role.Server =>
-      match ack.peer_validation with
-      | rtt.quic.PeerValidation.Pending =>
-        if b && (true || false)
-        then ok { next with count := 0#u8 }
-        else ok next
-      | rtt.quic.PeerValidation.Complete =>
-        if b && (true || true)
-        then ok { next with count := 0#u8 }
-        else ok next
-  | rtt.quic.Confirmation.Confirmed =>
-    let o ← rtt.quic.sample ack acknowledged
-    let next ←
-      rtt.quic.Quic.sample_update before choice ack.space true o ack.delay
-        ack.max_ack_delay
-    let b := core.option.Option.is_some acknowledged.top
-    match ack.role with
-    | rtt.quic.Role.Client =>
-      match ack.peer_validation with
-      | rtt.quic.PeerValidation.Pending =>
-        if b && (false || false)
-        then ok { next with count := 0#u8 }
-        else ok next
-      | rtt.quic.PeerValidation.Complete =>
-        if b && (false || true)
-        then ok { next with count := 0#u8 }
-        else ok next
-    | rtt.quic.Role.Server =>
-      match ack.peer_validation with
-      | rtt.quic.PeerValidation.Pending =>
-        if b && (true || false)
-        then ok { next with count := 0#u8 }
-        else ok next
-      | rtt.quic.PeerValidation.Complete =>
-        if b && (true || true)
-        then ok { next with count := 0#u8 }
-        else ok next
 
 end fictionet_core

@@ -10,7 +10,7 @@
 //! decoded message and needs no law about the codec.
 
 use crate::names::Name;
-use fictionet_core::domain_names::fold_case;
+use fictionet_proto_domain_names::fold_case;
 
 /// The octets of a received message. The handle is moved into the engine
 /// with the message and handed back with any result that names parts of it.

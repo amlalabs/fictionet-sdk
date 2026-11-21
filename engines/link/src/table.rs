@@ -45,8 +45,8 @@ impl Key {
             Body::Own4(a) => Some(Self::Own4(*a)),
             Body::Destination(d) => Some(Self::Destination(d.address)),
             Body::Address(a) => Some(Self::Address(a.address)),
-            Body::Member(fictionet_core::net::Address::V4(a)) => Some(Self::Member4(*a)),
-            Body::Member(fictionet_core::net::Address::V6(a)) => Some(Self::Member6(*a)),
+            Body::Member(fictionet_core::Address::V4(a)) => Some(Self::Member4(*a)),
+            Body::Member(fictionet_core::Address::V6(a)) => Some(Self::Member6(*a)),
             Body::Group(mac, _) => Some(Self::Group(crate::groups::mac_number(*mac))),
             _ => None,
         }
@@ -365,6 +365,18 @@ where
         }
         match self.entry(0) {
             Some(top) => Some(top.due),
+            None => None,
+        }
+    }
+
+    /// The row whose timer fires next, with its moment, once `settle` has
+    /// run.
+    pub fn first(&self) -> Option<(u64, Id)> {
+        if self.timed == 0 {
+            return None;
+        }
+        match self.entry(0) {
+            Some(top) => Some((top.due, top.row)),
             None => None,
         }
     }

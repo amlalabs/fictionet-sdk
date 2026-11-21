@@ -51,11 +51,15 @@ use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::{Emit, Parse};
 use fictionet_core::byte_stream::octets::Octets;
+use fictionet_core::Address;
 use fictionet_core::{Down, Piece, SM, Source, Time, Up};
 use fictionet_engine_tcp::{
-    Arrival, Config, FromIp, Memory, Options, Parts, Payload, RecvMore, Report, SackBlock, Segment,
-    State, TcpConnection, ToIp, ToUser, UserCall, flags, piece_of,
+    Arrival, Call, Command, Config, Endpoint, Event, Incoming, IpRequest, IpUp, Memory, Mptcp,
+    Notice, OpenOptions, Options, PROTOCOL, Parts, Payload, Report, SackBlock, Segment, SendParams,
+    Socket, State, TcpConnection, Upward, flags, piece_of,
 };
+use fictionet_interface_datagrams as datagrams;
+use fictionet_interface_streams as streams;
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
 use fictionet_proto_tcp::tcp::Header;
 use smoltcp::iface::{Config as InterfaceConfig, Interface, SocketHandle, SocketSet};
@@ -64,15 +68,33 @@ use smoltcp::socket::tcp;
 use smoltcp::time::Instant;
 use smoltcp::wire::{HardwareAddress, IpAddress, IpCidr};
 
-/// A segment as IP hands it up, to this host's address, with no IP options.
-fn received(arrival: Arrival<Buf>) -> FromIp<Buf> {
-    FromIp::Segment {
-        arrival,
-        more: RecvMore {
-            local_address: fictionet_core::net::Address::V4(0x0a00_0001),
-            ip_options: Payload::empty(),
+/// Both endpoints' address, 127.0.0.1, as the link's IPv4 headers carry it.
+const LOOPBACK: Address = Address::V4(0x7f00_0001);
+/// The client's port and the server's.
+const CLIENT_PORT: u16 = 49152;
+const SERVER_PORT: u16 = 1234;
+
+/// A segment as IP hands it up, from and to this host's address.
+fn received(arrival: Arrival<Mem>) -> IpUp<Mem> {
+    IpUp::<Mem>::Upward(Upward::Transport {
+        protocol: PROTOCOL,
+        d: Incoming::<Mem> {
+            source: LOOPBACK,
+            destination: LOOPBACK,
+            arrival,
         },
-    }
+    })
+}
+
+/// Whether an event tells of an error or an abort.
+fn failed(event: &Event<Mem>) -> bool {
+    matches!(
+        event,
+        streams::Event::Stream {
+            notice: Notice::Refused(_) | Notice::Report(Report::Aborted),
+            ..
+        }
+    )
 }
 
 const CAPACITY: usize = 65535;
@@ -158,12 +180,15 @@ impl Case {
             Payload::one(Piece::new(Buf(Pooled::copy_of(&vec![55; text]))))
         };
         Some(Segment {
+            source_port: CLIENT_PORT,
+            destination_port: SERVER_PORT,
             seq,
             ack,
             flags: bits,
             window: CAPACITY as u16,
             urgent: 0,
             options: Options::absent(),
+            mptcp: Mptcp::empty(),
             payload,
         })
     }
@@ -302,8 +327,8 @@ impl Memory for Mem {
     type Buffer = Bytes;
     type Bitmap = Words;
     type Sent = [fictionet_engine_tcp::send::Sent; 256];
-    type Ip = [Option<ToIp<Buf>>; 128];
-    type User = [Option<ToUser<Bytes>>; 64];
+    type Ip = [Option<IpRequest<Mem>>; 128];
+    type User = [Option<Event<Mem>>; 64];
     type Deferred = [Option<fictionet_engine_tcp::rules::Raw<Buf>>; 128];
 }
 type Engine = TcpConnection<Mem>;
@@ -478,15 +503,18 @@ fn decode(bytes: Packet) -> (Segment<Buf>, bool) {
     };
     (
         Segment {
+            source_port: h.source,
+            destination_port: h.destination,
             seq: h.sequence,
             ack: h.acknowledgment,
             flags: h.flags,
             window: h.window,
             urgent: h.urgent_pointer,
             options,
+            mptcp: Mptcp::empty(),
             payload,
         },
-        h.destination == 1234,
+        h.destination == SERVER_PORT,
     )
 }
 
@@ -680,15 +708,15 @@ struct Ours<const E: bool = false> {
     /// The receiver leaves its text unread (`Pair::freeze`).
     frozen: bool,
     /// The arrivals of one step, reused (allocated in setup).
-    batch: VecDeque<Up<FromIp<Buf>>>,
+    batch: VecDeque<Up<IpUp<Mem>>>,
     /// The four buffers the opens hand over, allocated in setup as
     /// smoltcp's socket buffers are.
     buffers: Vec<Bytes>,
 }
 
 /// An arrival as the link hands it to the engine.
-fn arrival(segment: Segment<Buf>) -> Arrival<Buf> {
-    Arrival {
+fn arrival(segment: Segment<Buf>) -> Arrival<Mem> {
+    Arrival::<Mem> {
         segment,
         broadcast_destination: false,
         source_valid: true,
@@ -721,7 +749,7 @@ thread_local! {
     static BUFFERS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// Whether smoltcp's calls are being counted.
     static SMOL_SCOPE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// `UserCall::Consumed` reads Fictionet's receiving application made.
+    /// `Call::Receive` reads Fictionet's receiving application made.
     static READS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
@@ -768,9 +796,9 @@ fn in_engine<const E: bool, R>(call: impl FnOnce() -> R) -> R {
 }
 
 impl<const E: bool> Ours<E> {
-    fn command(engine: &mut Engine, now: u64, command: UserCall<Buf, Bytes>) {
+    fn command(engine: &mut Engine, now: u64, command: Command<Mem>) {
         let mut feed = Feed(Some(Down(command)));
-        in_engine::<E, _>(|| SM::<Down<UserCall<Buf, Bytes>>>::step(engine, Time(now), &mut feed));
+        in_engine::<E, _>(|| SM::<Down<Command<Mem>>>::step(engine, Time(now), &mut feed));
         assert!(feed.0.is_none());
     }
     /// Steps the engine again at once while it says work waits now
@@ -783,12 +811,12 @@ impl<const E: bool> Ours<E> {
         link: &mut Link,
         received: &mut Option<&mut Vec<u8>>,
     ) {
-        let mut empty = Feed(None::<Up<FromIp<Buf>>>);
+        let mut empty = Feed(None::<Up<IpUp<Mem>>>);
         for _ in 0..64 {
             if in_engine::<F, _>(|| engine.wake_at()) != Some(Time(0)) {
                 return;
             }
-            in_engine::<F, _>(|| SM::<Up<FromIp<Buf>>>::step(engine, Time(now), &mut empty));
+            in_engine::<F, _>(|| SM::<Up<IpUp<Mem>>>::step(engine, Time(now), &mut empty));
             Self::outputs(engine, client, link, received);
         }
         panic!("the engine kept asking for a step now");
@@ -812,23 +840,32 @@ impl<const E: bool> Ours<E> {
                 received.extend_from_slice(second);
             }
             let now = engine.now();
-            let mut feed = Feed(Some(Down(UserCall::Receive(ready))));
+            let mut feed = Feed(Some(Down(Command::<Mem>::Stream {
+                slot: (),
+                call: Call::<Mem>::Receive { count: ready },
+            })));
             in_engine::<E, _>(|| {
-                SM::<Down<UserCall<Buf, Bytes>>>::step(&mut *engine, Time(now), &mut feed)
+                SM::<Down<Command<Mem>>>::step(&mut *engine, Time(now), &mut feed)
             });
             assert!(feed.0.is_none(), "the engine took the command");
         }
-        while let Some(Down(output)) = in_engine::<E, _>(|| Source::<Down<ToIp<Buf>>>::next(engine))
+        while let Some(Down(output)) =
+            in_engine::<E, _>(|| Source::<Down<IpRequest<Mem>>>::next(engine))
         {
-            if let ToIp::Segment { segment: p, .. } = output {
-                link.push(encode(p, client));
+            if let datagrams::Request::Send(send) = output {
+                link.push(encode(send.payload, client));
             }
         }
-        while let Some(Up(notice)) = in_engine::<E, _>(|| Source::<Up<ToUser<Bytes>>>::next(engine))
-        {
-            match notice {
-                ToUser::Refused(error) => panic!("TCP error: {error:?}"),
-                ToUser::Report(Report::Aborted) => panic!("TCP error: aborted"),
+        while let Some(Up(event)) = in_engine::<E, _>(|| Source::<Up<Event<Mem>>>::next(engine)) {
+            match event {
+                streams::Event::Stream {
+                    notice: Notice::Refused(error),
+                    ..
+                } => panic!("TCP error: {error:?}"),
+                streams::Event::Stream {
+                    notice: Notice::Report(Report::Aborted),
+                    ..
+                } => panic!("TCP error: aborted"),
                 _ => {}
             }
         }
@@ -859,15 +896,28 @@ impl<const E: bool> Pair for Ours<E> {
     }
     fn open(&mut self) {
         let mut take = || self.buffers.pop().expect("a buffer for each open");
-        let passive = UserCall::OpenPassive {
-            local_address: None,
+        let passive = Command::<Mem>::Listen {
+            endpoint: Endpoint {
+                address: None,
+                port: SERVER_PORT,
+                remote: None,
+                route: None,
+                options: OpenOptions::kept(),
+            },
             receive: take(),
             send: take(),
         };
-        let active = UserCall::OpenActive {
-            local_address: Some(fictionet_core::net::Address::V4(0x0a00_0001)),
-            remote_broadcast: false,
-            route: None,
+        let active = Command::<Mem>::Open {
+            endpoint: Endpoint {
+                address: Some(LOOPBACK),
+                port: CLIENT_PORT,
+                remote: Some(Socket {
+                    address: LOOPBACK,
+                    port: SERVER_PORT,
+                }),
+                route: None,
+                options: OpenOptions::kept(),
+            },
             receive: take(),
             send: take(),
         };
@@ -881,19 +931,21 @@ impl<const E: bool> Pair for Ours<E> {
         Self::command(
             &mut self.a,
             self.now,
-            UserCall::Send {
-                data: Octets::new(Buf(Pooled::copy_of(bytes))),
-                urgent: false,
-                push: true,
+            Command::<Mem>::Stream {
+                slot: (),
+                call: Call::<Mem>::Send {
+                    data: Octets::new(Buf(Pooled::copy_of(bytes))),
+                    params: SendParams::flags(false, true),
+                },
             },
         );
     }
     fn tick(&mut self, ms: u64) {
         self.now += ms;
-        let mut empty = Feed(None::<Up<FromIp<Buf>>>);
+        let mut empty = Feed(None::<Up<IpUp<Mem>>>);
         for (engine, client) in [(&mut self.a, true), (&mut self.b, false)] {
             in_engine::<E, _>(|| {
-                SM::<Up<FromIp<Buf>>>::step(&mut **engine, Time(self.now), &mut empty)
+                SM::<Up<IpUp<Mem>>>::step(&mut **engine, Time(self.now), &mut empty)
             });
             let mut received = (!self.frozen).then_some(&mut self.received);
             Self::outputs(engine, client, &mut self.link, &mut received);
@@ -913,8 +965,10 @@ impl<const E: bool> Pair for Ours<E> {
                 if (u16::from_be_bytes([next[22], next[23]]) == 1234) != to_server {
                     break;
                 }
-                if let Some(Up(FromIp::Segment { arrival: last, .. })) = self.batch.back_mut() {
-                    last.more = true;
+                if let Some(Up(datagrams::Up::Upward(Upward::Transport { d, .. }))) =
+                    self.batch.back_mut()
+                {
+                    d.arrival.more = true;
                 }
                 let (segment, _) = decode(self.link.ready.pop_front().unwrap());
                 self.batch.push_back(Up(received(arrival(segment))));
@@ -922,7 +976,7 @@ impl<const E: bool> Pair for Ours<E> {
             let engine = if to_server { &mut self.b } else { &mut self.a };
             let mut feed = Drain(&mut self.batch);
             in_engine::<E, _>(|| {
-                SM::<Up<FromIp<Buf>>>::step(&mut **engine, Time(self.now), &mut feed)
+                SM::<Up<IpUp<Mem>>>::step(&mut **engine, Time(self.now), &mut feed)
             });
             assert!(self.batch.is_empty());
             let mut received = (!self.frozen).then_some(&mut self.received);
@@ -959,7 +1013,14 @@ impl<const E: bool> Pair for Ours<E> {
     fn reopen(&mut self) {
         let ready = self.b.ready();
         assert_eq!(ready, CAPACITY as u64);
-        Self::command(&mut self.b, self.now, UserCall::Receive(ready));
+        Self::command(
+            &mut self.b,
+            self.now,
+            Command::<Mem>::Stream {
+                slot: (),
+                call: Call::<Mem>::Receive { count: ready },
+            },
+        );
         self.frozen = false;
     }
     fn check_prefill(&mut self) {
@@ -1389,19 +1450,22 @@ impl fmt::Display for Control {
 
 struct ControlInput {
     engine: Box<Engine>,
-    arrival: Option<Arrival<Buf>>,
+    arrival: Option<Arrival<Mem>>,
     flight: u64,
 }
 
-fn control_ack(seq: u32, ack: u32, window: u16) -> Arrival<Buf> {
-    Arrival {
+fn control_ack(seq: u32, ack: u32, window: u16) -> Arrival<Mem> {
+    Arrival::<Mem> {
         segment: Segment {
+            source_port: SERVER_PORT,
+            destination_port: CLIENT_PORT,
             seq,
             ack,
             flags: flags::ACK,
             window,
             urgent: 0,
             options: Options::absent(),
+            mptcp: Mptcp::empty(),
             payload: Payload::empty(),
         },
         broadcast_destination: false,
@@ -1412,9 +1476,9 @@ fn control_ack(seq: u32, ack: u32, window: u16) -> Arrival<Buf> {
     }
 }
 
-fn control_step(engine: &mut Engine, arrival: Arrival<Buf>) {
+fn control_step(engine: &mut Engine, arrival: Arrival<Mem>) {
     let mut feed = Feed(Some(Up(received(arrival))));
-    SM::<Up<FromIp<Buf>>>::step(engine, Time(engine.now()), &mut feed);
+    SM::<Up<IpUp<Mem>>>::step(engine, Time(engine.now()), &mut feed);
     assert!(feed.0.is_none());
 }
 
@@ -1424,20 +1488,14 @@ fn prepare_control(case: Control) -> ControlInput {
     let mut packets = 0;
     for _ in 0..case.entries {
         p.write(&[37]);
-        while let Some(Down(output)) = Source::<Down<ToIp<Buf>>>::next(&mut *p.a) {
-            if let ToIp::Segment {
-                segment: packet, ..
-            } = output
-            {
-                assert_eq!(packet.payload.len(), 1);
+        while let Some(Down(output)) = Source::<Down<IpRequest<Mem>>>::next(&mut *p.a) {
+            if let datagrams::Request::Send(send) = output {
+                assert_eq!(send.payload.payload.len(), 1);
                 packets += 1;
             }
         }
-        while let Some(Up(notice)) = Source::<Up<ToUser<Bytes>>>::next(&mut *p.a) {
-            assert!(!matches!(
-                notice,
-                ToUser::Refused(_) | ToUser::Report(Report::Aborted)
-            ));
+        while let Some(Up(event)) = Source::<Up<Event<Mem>>>::next(&mut *p.a) {
+            assert!(!failed(&event));
         }
     }
     assert_eq!(packets, case.entries, "one outstanding entry per packet");
@@ -1449,12 +1507,9 @@ fn prepare_control(case: Control) -> ControlInput {
         p.write(&[91]);
     }
     assert_eq!(p.a.unsent(), u64::from(case.data));
-    while let Some(Down(_)) = Source::<Down<ToIp<Buf>>>::next(&mut *p.a) {}
-    while let Some(Up(notice)) = Source::<Up<ToUser<Bytes>>>::next(&mut *p.a) {
-        assert!(!matches!(
-            notice,
-            ToUser::Refused(_) | ToUser::Report(Report::Aborted)
-        ));
+    while let Some(Down(_)) = Source::<Down<IpRequest<Mem>>>::next(&mut *p.a) {}
+    while let Some(Up(event)) = Source::<Up<Event<Mem>>>::next(&mut *p.a) {
+        assert!(!failed(&event));
     }
     ControlInput {
         engine: p.a,
@@ -1467,20 +1522,14 @@ fn prepare_control(case: Control) -> ControlInput {
 fn exercise_control(input: &mut ControlInput, case: Control) {
     control_step(&mut input.engine, input.arrival.take().unwrap());
     let mut packets = 0;
-    while let Some(Down(output)) = Source::<Down<ToIp<Buf>>>::next(&mut *input.engine) {
-        if let ToIp::Segment {
-            segment: packet, ..
-        } = output
-        {
-            assert_eq!(packet.payload.bytes(), [91]);
+    while let Some(Down(output)) = Source::<Down<IpRequest<Mem>>>::next(&mut *input.engine) {
+        if let datagrams::Request::Send(send) = output {
+            assert_eq!(send.payload.payload.bytes(), [91]);
             packets += 1;
         }
     }
-    while let Some(Up(notice)) = Source::<Up<ToUser<Bytes>>>::next(&mut *input.engine) {
-        assert!(!matches!(
-            notice,
-            ToUser::Refused(_) | ToUser::Report(Report::Aborted)
-        ));
+    while let Some(Up(event)) = Source::<Up<Event<Mem>>>::next(&mut *input.engine) {
+        assert!(!failed(&event));
     }
     assert_eq!(packets, usize::from(case.data));
     assert_eq!(input.engine.unsent(), 0);

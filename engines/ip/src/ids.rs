@@ -17,7 +17,7 @@
 //! value: "the ID field of atomic datagrams is not to be used for any other
 //! purpose" (RFC 6864 4.1).
 
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 
 use crate::engine::{Ids, Ip, Memory, address_words, passed};
 

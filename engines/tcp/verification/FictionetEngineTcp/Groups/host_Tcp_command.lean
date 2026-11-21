@@ -6,9 +6,10 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetInterfaceStreams.Groups.Command
 public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.host_upper_KeepAlive
+public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.host_rows_Line
-public import FictionetEngineTcp.Groups.host_upper_OpenOptions
+public import FictionetEngineTcp.Groups.types_OpenOptions
+public import FictionetEngineTcp.Groups.host_Tcp_syn_options
 public import FictionetEngineTcp.Groups.host_Tcp_listened
 public import FictionetEngineTcp.Groups.host_Tcp_gone
 public import FictionetEngineTcp.Groups.host_Tcp_status_now
@@ -48,9 +49,8 @@ def host.Tcp.command
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (now : fictionet_core.Time)
-  (command : fictionet_interface_streams.Command Clause1_Handle
-  host.upper.Endpoint Clause1_Clause0_Buffer Clause1_Clause0_Packet
-  host.upper.SendParams) :
+  (command : fictionet_interface_streams.Command Clause1_Handle types.Endpoint
+  Clause1_Clause0_Buffer Clause1_Clause0_Packet types.SendParams) :
   Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
     Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent

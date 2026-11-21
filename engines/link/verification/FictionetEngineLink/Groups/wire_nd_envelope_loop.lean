@@ -9,11 +9,14 @@ public import FictionetProtoLink.Groups.ndp_kind_REDIRECT
 public import FictionetProtoLink.Groups.ndp_kind_ROUTER_SOLICITATION
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.machine_Ipv6
-public import FictionetEngineLink.Groups.machine_Link_reserve
+public import FictionetEngineLink.Groups.wire_Message
+public import FictionetEngineLink.Groups.memory_push
 public import FictionetEngineLink.Groups.wire_IPV6
+public import FictionetEngineLink.Groups.discovery_Nd
 public import FictionetEngineLink.Groups.wire_Envelope
 public import FictionetEngineLink.Groups.wire_u128_at
 public import FictionetEngineLink.Groups.ALL_NODES
+public import FictionetEngineLink.Groups.discovery_Link_park
 public import FictionetEngineLink.Groups.ipv4_cast
 public import FictionetEngineLink.Groups.wire_BROADCAST
 public import FictionetEngineLink.Groups.wire_ARP
@@ -146,25 +149,25 @@ def ipv4.Link.receive_ipv6
       memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
         data
     let o ← wire.nd_envelope s
-    match o with
-    | none =>
+    let (self1, taken) ←
+      match o with
+      | none => ok ({ self with ipv6 := i }, discovery.Nd.Ip)
+      | some envelope =>
+        do
+        let (taken1, self2) ←
+          discovery.Link.receive_nd memoryMemoryInst { self with ipv6 := i } s
+            envelope
+        ok (self2, taken1)
+    match taken with
+    | discovery.Nd.Ip =>
       let i1 ← Array.index_usize dst 0#usize
       let i2 ← lift (i1 &&& 1#u8)
-      machine.Link.give_up memoryMemoryInst { self with ipv6 := i }
+      machine.Link.give_up memoryMemoryInst self1
         (fictionet_interface_packets.ToIp.Packet
         (fictionet_interface_packets.IpInput.Ipv6 data (i2 != 0#u8)))
-    | some envelope =>
-      let (b1, self1) ←
-        discovery.Link.receive_nd memoryMemoryInst { self with ipv6 := i } s
-          envelope
-      if b1
-      then ok self1
-      else
-        let i1 ← Array.index_usize dst 0#usize
-        let i2 ← lift (i1 &&& 1#u8)
-        machine.Link.give_up memoryMemoryInst self1
-          (fictionet_interface_packets.ToIp.Packet
-          (fictionet_interface_packets.IpInput.Ipv6 data (i2 != 0#u8)))
+    | discovery.Nd.Taken => ok self1
+    | discovery.Nd.Paused rest =>
+      discovery.Link.park memoryMemoryInst self1 data rest
 
 /-- [fictionet_engine_link::ipv4::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::client]:
     Source: 'engines/link/src/ipv4.rs' -/

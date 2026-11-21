@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCore.Groups.net_header_Address
+public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Errored
 public import FictionetEngineIp.Groups.engine_Arrived
 public import FictionetEngineIp.Groups.config_Local4
@@ -45,7 +45,7 @@ def receive.Ip.spec_dest4
   Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
   Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)
   (destination : Std.U32) :
-  Result (Option fictionet_core.net.header.Address)
+  Result (Option fictionet_core.addresses.Address)
   := do
   let b ← config.Config.broadcast_to4 self.config destination
   let b1 ← engine.multicast4 destination
@@ -54,8 +54,8 @@ def receive.Ip.spec_dest4
     let o ← config.Config.first_local4 self.config
     match o with
     | none => ok none
-    | some a => ok (some (fictionet_core.net.header.Address.V4 a))
-  else ok (some (fictionet_core.net.header.Address.V4 destination))
+    | some a => ok (some (fictionet_core.addresses.Address.V4 a))
+  else ok (some (fictionet_core.addresses.Address.V4 destination))
 
 /-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<M, Clause0_Packet, Clause0_Packets, Clause0_Up, Clause0_Down, Clause0_Reassemblies, Clause0_Fragments, Clause0_Routes, Clause0_Paths, Clause0_Failed, Clause0_Ids, Clause0_Sent, Clause0_Buckets>}::error_from]:
     Source: 'engines/ip/src/receive.rs' -/
@@ -72,9 +72,8 @@ def receive.Ip.error_from
   Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
   Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets) (p : Slice Std.U8)
   (made : Bool) (ipv6 : Bool) :
-  Result (fictionet_core.net.header.Address ×
-    fictionet_core.net.header.Address × Std.U8 × (Option
-    fictionet_core.net.header.Address))
+  Result (fictionet_core.addresses.Address × fictionet_core.addresses.Address
+    × Std.U8 × (Option fictionet_core.addresses.Address))
   := do
   if made
   then
@@ -83,11 +82,11 @@ def receive.Ip.error_from
       then
         do
         let i ← wire.be128 p 16#usize
-        ok (fictionet_core.net.header.Address.V6 i)
+        ok (fictionet_core.addresses.Address.V6 i)
       else
         do
         let i ← wire.be32 p 20#usize
-        ok (fictionet_core.net.header.Address.V4 i)
+        ok (fictionet_core.addresses.Address.V4 i)
     if ipv6
     then ok (own, own, self.hop_limit, some own)
     else ok (own, own, self.ttl, some own)
@@ -98,15 +97,15 @@ def receive.Ip.error_from
       let i ← wire.be128 p 8#usize
       let i1 ← wire.byte_at p 7#usize
       let o ← receive.Ip.spec_dest6 engineMemoryInst destination
-      ok (fictionet_core.net.header.Address.V6 i,
-        fictionet_core.net.header.Address.V6 destination, i1, o)
+      ok (fictionet_core.addresses.Address.V6 i,
+        fictionet_core.addresses.Address.V6 destination, i1, o)
     else
       let destination ← wire.be32 p 16#usize
       let i ← wire.be32 p 12#usize
       let i1 ← wire.byte_at p 8#usize
       let o ← receive.Ip.spec_dest4 engineMemoryInst self destination
-      ok (fictionet_core.net.header.Address.V4 i,
-        fictionet_core.net.header.Address.V4 destination, i1, o)
+      ok (fictionet_core.addresses.Address.V4 i,
+        fictionet_core.addresses.Address.V4 destination, i1, o)
 
 /-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<M, Clause0_Packet, Clause0_Packets, Clause0_Up, Clause0_Down, Clause0_Reassemblies, Clause0_Fragments, Clause0_Routes, Clause0_Paths, Clause0_Failed, Clause0_Ids, Clause0_Sent, Clause0_Buckets>}::errored]:
     Source: 'engines/ip/src/receive.rs' -/

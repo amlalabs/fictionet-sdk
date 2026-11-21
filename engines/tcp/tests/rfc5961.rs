@@ -8,7 +8,7 @@
 
 mod support;
 
-use fictionet_engine_tcp::{Config, Options, Report, State, ToUser, UserCall, flags};
+use fictionet_engine_tcp::{Config, Options, Report, State, flags};
 use support::*;
 
 fn fin_wait_two() -> Connected {
@@ -18,7 +18,7 @@ fn fin_wait_two() -> Connected {
         5000,
         Options::absent(),
     );
-    assert!(c.host.command(UserCall::Close));
+    assert!(c.host.command(close()));
     c.host.sent();
     assert!(
         c.host
@@ -43,7 +43,7 @@ fn exact_reset_in_fin_wait_two() {
     assert_eq!(c.host.tcp.state(), State::Closed);
     assert!(
         c.host
-            .was_told(|n| matches!(n, ToUser::Report(Report::Aborted)))
+            .was_told(|n| matches!(report_of(n), Some(Report::Aborted)))
     );
     assert!(c.host.sent().is_empty());
 }
@@ -69,7 +69,7 @@ fn nonexact_reset_in_fin_wait_two_is_challenged() {
         assert!(c.host.read().is_empty());
         assert!(
             !c.host
-                .was_told(|n| matches!(n, ToUser::Report(Report::Aborted)))
+                .was_told(|n| matches!(report_of(n), Some(Report::Aborted)))
         );
     }
 }
@@ -91,7 +91,7 @@ fn outside_reset_in_fin_wait_two_is_silent() {
         assert_eq!(c.host.tcp.state(), State::FinWaitTwo);
         assert!(
             !c.host
-                .was_told(|n| matches!(n, ToUser::Report(Report::Aborted)))
+                .was_told(|n| matches!(report_of(n), Some(Report::Aborted)))
         );
     }
 }
@@ -223,7 +223,7 @@ fn challenge_quota_is_bounded_and_replenished() {
             assert_eq!(c.host.tcp.state(), State::Established);
             assert!(
                 !c.host
-                    .was_told(|n| matches!(n, ToUser::Report(Report::Aborted)))
+                    .was_told(|n| matches!(report_of(n), Some(Report::Aborted)))
             );
         }
         c.host.advance(interval - 1);

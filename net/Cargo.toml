@@ -21,6 +21,7 @@ fictionet-core = { path = "../core" }
 fictionet-engine-ip = { path = "../engines/ip" }
 fictionet-interface-datagrams = { path = "../interfaces/datagrams" }
 fictionet-interface-packets = { path = "../interfaces/packets" }
+fictionet-interface-streams = { path = "../interfaces/streams" }
 fictionet-engine-tcp = { path = "../engines/tcp" }
 fictionet-engine-udp = { path = "../engines/udp" }
 fictionet-heap = { path = "../heap" }

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_Mptcp
-public import FictionetEngineTcp.Groups.types_Report
+public import FictionetEngineTcp.Groups.types_IcmpError
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

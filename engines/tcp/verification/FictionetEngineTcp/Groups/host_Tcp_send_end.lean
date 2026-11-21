@@ -2,19 +2,14 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.byte_stream_octets_Short_impl_len
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetInterfaceStreams.Groups.Call
+public import FictionetInterfaceStreams.Groups.Command
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_Mptcp_is_empty
-public import FictionetEngineTcp.Groups.host_Read
-public import FictionetEngineTcp.Groups.host_upper_KeepAlive
+public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.host_rows_Line
-public import FictionetEngineTcp.Groups.types_UserCall
 public import FictionetEngineTcp.Groups.TcpConnection_room_above
-public import FictionetEngineTcp.Groups.host_Tcp_set
-public import FictionetEngineTcp.Groups.host_Tcp_time_out
-public import FictionetEngineTcp.Groups.host_upper_Changes_kept
 public import FictionetEngineTcp.Groups.TcpConnection_send_end
 public import FictionetEngineTcp.Groups.TcpConnection_takes_send
 @[expose] public section
@@ -84,199 +79,62 @@ def host.Tcp.above_stream
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (id : Clause1_Handle) (now : fictionet_core.Time)
   (call : fictionet_interface_streams.Call Clause1_Clause0_Packet
-  host.upper.SendParams) :
+  types.SendParams) :
   Result ((Option (fictionet_interface_streams.Call Clause1_Clause0_Packet
-    host.upper.SendParams)) × (host.Tcp P M Clause1_Handle Clause1_Rows
+    types.SendParams)) × (host.Tcp P M Clause1_Handle Clause1_Rows
     Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
     Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
     Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
     Clause1_Clause0_Deferred))
   := do
-  match call with
-  | fictionet_interface_streams.Call.Send data params =>
-    let (b, self1) ←
-      host.Tcp.time_out fictionet_coreendpointsIpInst MemoryInst self id now
-        params.changes.timeout_ms
+  let (mptcp, length) ←
+    host.send_options
+      MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+      call
+  let b ← types.Mptcp.is_empty mptcp
+  let start ←
     if b
-    then
-      let (b1, self2, c) ←
-        host.Tcp.adjust fictionet_coreendpointsIpInst MemoryInst self1 id now
-          { params.changes with timeout_ms := none } host.Read.After
-      if b1
-      then
-        let i ←
-          fictionet_core.byte_stream.octets.Octets.len
-            MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
-            data
-        let length ← lift (UScalar.cast .U64 i)
-        let b2 ← types.Mptcp.is_empty params.mptcp
-        let start ←
-          if b2
-          then ok none
-          else
-            host.Tcp.send_end fictionet_coreendpointsIpInst MemoryInst self2 id
-        let (o, self3) ←
-          host.Tcp.above fictionet_coreendpointsIpInst MemoryInst self2 id now
-            (types.UserCall.Send data params.urgent params.push)
-        match o with
-        | none =>
-          if b2
-          then ok (none, self3)
-          else
-            let self4 ←
-              host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
-                self3 id params.mptcp start length
-            ok (none, self4)
-        | some uc =>
-          match uc with
-          | types.UserCall.OpenActive _ _ _ _ _ =>
-            if b2
-            then ok (none, self3)
-            else
-              let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
-                  self3 id params.mptcp start length
-              ok (none, self4)
-          | types.UserCall.OpenPassive _ _ _ =>
-            if b2
-            then ok (none, self3)
-            else
-              let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
-                  self3 id params.mptcp start length
-              ok (none, self4)
-          | types.UserCall.Send data1 urgent push =>
-            let kept ← host.upper.SendParams.flags urgent push
-            ok (some (fictionet_interface_streams.Call.Send data1
-              { kept with mptcp := params.mptcp }), self3)
-          | types.UserCall.Receive _ =>
-            if b2
-            then ok (none, self3)
-            else
-              let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
-                  self3 id params.mptcp start length
-              ok (none, self4)
-          | types.UserCall.Close =>
-            if b2
-            then ok (none, self3)
-            else
-              let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
-                  self3 id params.mptcp start length
-              ok (none, self4)
-          | types.UserCall.Abort =>
-            if b2
-            then ok (none, self3)
-            else
-              let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
-                  self3 id params.mptcp start length
-              ok (none, self4)
-          | types.UserCall.SetNagle _ =>
-            if b2
-            then ok (none, self3)
-            else
-              let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
-                  self3 id params.mptcp start length
-              ok (none, self4)
-          | types.UserCall.SetR2 _ =>
-            if b2
-            then ok (none, self3)
-            else
-              let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
-                  self3 id params.mptcp start length
-              ok (none, self4)
-          | types.UserCall.SetR2Syn _ =>
-            if b2
-            then ok (none, self3)
-            else
-              let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
-                  self3 id params.mptcp start length
-              ok (none, self4)
-          | types.UserCall.SetUserTimeout _ =>
-            if b2
-            then ok (none, self3)
-            else
-              let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
-                  self3 id params.mptcp start length
-              ok (none, self4)
-          | types.UserCall.SetKeepAlive _ _ =>
-            if b2
-            then ok (none, self3)
-            else
-              let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
-                  self3 id params.mptcp start length
-              ok (none, self4)
-          | types.UserCall.SetReports _ =>
-            if b2
-            then ok (none, self3)
-            else
-              let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
-                  self3 id params.mptcp start length
-              ok (none, self4)
-          | types.UserCall.SetDiffserv _ =>
-            if b2
-            then ok (none, self3)
-            else
-              let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
-                  self3 id params.mptcp start length
-              ok (none, self4)
-          | types.UserCall.SetTtl _ =>
-            if b2
-            then ok (none, self3)
-            else
-              let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
-                  self3 id params.mptcp start length
-              ok (none, self4)
-          | types.UserCall.Status =>
-            if b2
-            then ok (none, self3)
-            else
-              let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
-                  self3 id params.mptcp start length
-              ok (none, self4)
-          | types.UserCall.UrgentQuery =>
-            if b2
-            then ok (none, self3)
-            else
-              let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
-                  self3 id params.mptcp start length
-              ok (none, self4)
+    then ok none
+    else host.Tcp.send_end fictionet_coreendpointsIpInst MemoryInst self id
+  let (o, self1) ←
+    host.Tcp.above fictionet_coreendpointsIpInst MemoryInst self id now
+      (fictionet_interface_streams.Command.Stream () call)
+  match o with
+  | none =>
+    if b
+    then ok (none, self1)
+    else
+      let self2 ←
+        host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst self1 id
+          mptcp start length
+      ok (none, self2)
+  | some c =>
+    match c with
+    | fictionet_interface_streams.Command.Open _ _ _ =>
+      if b
+      then ok (none, self1)
       else
-        ok (some (fictionet_interface_streams.Call.Send data
-          { params with changes := c }), self2)
-    else ok (some call, self1)
-  | fictionet_interface_streams.Call.Receive count =>
-    let (o, self1) ←
-      host.Tcp.above fictionet_coreendpointsIpInst MemoryInst self id now
-        (types.UserCall.Receive count)
-    match o with
-    | none => ok (none, self1)
-    | some _ => ok (some call, self1)
-  | fictionet_interface_streams.Call.Close =>
-    let (o, self1) ←
-      host.Tcp.above fictionet_coreendpointsIpInst MemoryInst self id now
-        types.UserCall.Close
-    match o with
-    | none => ok (none, self1)
-    | some _ => ok (some fictionet_interface_streams.Call.Close, self1)
-  | fictionet_interface_streams.Call.Abort =>
-    let (o, self1) ←
-      host.Tcp.above fictionet_coreendpointsIpInst MemoryInst self id now
-        types.UserCall.Abort
-    match o with
-    | none => ok (none, self1)
-    | some _ => ok (some fictionet_interface_streams.Call.Abort, self1)
+        let self2 ←
+          host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst self1
+            id mptcp start length
+        ok (none, self2)
+    | fictionet_interface_streams.Command.Listen _ _ _ =>
+      if b
+      then ok (none, self1)
+      else
+        let self2 ←
+          host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst self1
+            id mptcp start length
+        ok (none, self2)
+    | fictionet_interface_streams.Command.Stream _ call1 =>
+      ok (some call1, self1)
+    | fictionet_interface_streams.Command.Status _ =>
+      if b
+      then ok (none, self1)
+      else
+        let self2 ←
+          host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst self1
+            id mptcp start length
+        ok (none, self2)
 
 end fictionet_engine_tcp

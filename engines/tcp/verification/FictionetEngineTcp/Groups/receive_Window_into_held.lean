@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Ring_into_slots
-public import FictionetEngineTcp.Groups.memory_Parts
 public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.memory_Parts
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.send_Scoreboard_into_words
@@ -66,12 +66,13 @@ def TcpConnection.into_parts
   let t2 ← send.SentRing.into_entries self.sent
   let t3 ←
     fictionet_core.queue.Ring.into_slots
-      memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionToIpInst
-      memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionToIpInst self.ip
+      memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
+      memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
+      self.ip
   let t4 ←
     fictionet_core.queue.Ring.into_slots
-      memoryMemoryInst.coreconvertAsRefSelf_UserSliceOptionToUserInst
-      memoryMemoryInst.coreconvertAsMutSelf_UserSliceOptionToUserInst 
+      memoryMemoryInst.coreconvertAsRefSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
+      memoryMemoryInst.coreconvertAsMutSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
       self.user
   ok
     {

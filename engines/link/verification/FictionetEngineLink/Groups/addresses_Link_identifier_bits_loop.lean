@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineLink.Groups.rows_Origin
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.setup_Autoconfigure
-public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.is_link_local
 public import FictionetEngineLink.Groups.addresses_Link_assign
 public import FictionetEngineLink.Groups.wire_PrefixOption
