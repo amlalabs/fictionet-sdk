@@ -1842,3 +1842,76 @@ fn an_expired_time_wait_is_deleted_before_the_next_input() {
     assert_eq!(run.a.tcp.state(), State::Closed);
     assert!(run.a.told(|n| matches!(n, Notice::Closed)));
 }
+
+/// RFC 7323 section 5.3 R3 (`TcpProtoSpec.pawsRecords`): TS.Recent is
+/// recorded only from a segment in the window. A segment with text that the
+/// RCV.WND = 0 allowance lets through (RFC 9293 section 3.10.7.4) has its
+/// ACK processed but records nothing.
+#[test]
+fn the_zero_window_allowance_records_no_timestamp() {
+    let config = Config::default();
+    let mut run = Run::<160>::new(config, config, CLEAN, 7);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let a = &mut run.a.tcp;
+    assert!(a.tcb.timestamps_active);
+    let recent = a.tcb.ts_recent.expect("TS.Recent").0;
+    a.tcb.rcv_window = 0;
+    a.tcb.max_rcv_right = a.tcb.rcv_next;
+    let mut options = Options::absent();
+    options.timestamps = Some(Timestamps {
+        value: recent.wrapping_add(1000),
+        echo: 0,
+    });
+    let bytes: Vec<u8> = vec![7; 10];
+    let text = Segment {
+        seq: control::wire(a.tcb.rcv_next),
+        ack: control::wire(a.tcb.snd_next),
+        flags: flags::ACK,
+        window: 65535,
+        urgent: 0,
+        options,
+        payload: Payload::one(piece_of(Buf(Rc::from(bytes)), 0, 10)),
+    };
+    let now = run.now;
+    step_below(a, now, vec![arrival(text, false)]);
+    assert_eq!(a.tcb.ts_recent.expect("TS.Recent").0, recent);
+}
+
+/// RFC 7323 section 5.3 R3 (`TcpProtoSpec.pawsRecords`): in TIME-WAIT a
+/// retransmission of the peer's FIN lies before the window, so its newer
+/// TSval is not recorded; the FIN is still acknowledged.
+#[test]
+fn a_retransmitted_fin_in_time_wait_records_no_timestamp() {
+    let config = Config::default();
+    let mut run = Run::<160>::new(config, config, CLEAN, 7);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let now = run.now;
+    run.a.command(now, Command::Close);
+    assert!(run.until(10, 10, |r| r.b.tcp.state() == State::CloseWait));
+    let now = run.now;
+    run.b.command(now, Command::Close);
+    assert!(run.until(10, 10, |r| r.a.tcp.state() == State::TimeWait));
+    let _ = run.a.outputs();
+    let a = &mut run.a.tcp;
+    let recent = a.tcb.ts_recent.expect("TS.Recent").0;
+    let mut options = Options::absent();
+    options.timestamps = Some(Timestamps {
+        value: recent.wrapping_add(1000),
+        echo: 0,
+    });
+    let fin = Segment {
+        seq: control::wire(a.tcb.rcv_next - 1),
+        ack: control::wire(a.tcb.snd_next),
+        flags: flags::ACK | flags::FIN,
+        window: 65535,
+        urgent: 0,
+        options,
+        payload: Payload::empty(),
+    };
+    let now = run.now;
+    step_below(a, now, vec![arrival(fin, false)]);
+    assert_eq!(a.tcb.ts_recent.expect("TS.Recent").0, recent);
+    assert!(run.a.outputs().iter().any(|s| s.flags == flags::ACK));
+}

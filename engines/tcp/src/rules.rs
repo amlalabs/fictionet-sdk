@@ -1423,7 +1423,11 @@ impl<
             return false;
         }
         if (t.state == State::TimeWait) & fin & (position + segment_length(p) == t.rcv_next) {
-            self.update_recent(p);
+            // RFC 7323 section 5.3 R3 records TS.Recent only from a
+            // segment in the window (`TcpProtoSpec.pawsRecords`).
+            if self.acceptable(p) {
+                self.update_recent(p);
+            }
             self.enter_time_wait();
             self.emit_acknowledgment();
             return false;
@@ -1445,7 +1449,11 @@ impl<
         }
         let ecn = t.ecn_active & !syn;
         let echo = t.echo_ce;
-        self.update_recent(p);
+        // R3 needs the segment in the window (`TcpProtoSpec.pawsRecords`):
+        // one the RCV.WND = 0 allowance lets through records nothing.
+        if acceptable {
+            self.update_recent(p);
+        }
         if ecn {
             let marked = ce & !p.payload.is_empty() & acceptable;
             self.tcb.echo_ce = marked | (echo & !has(p.flags, flags::CWR));
