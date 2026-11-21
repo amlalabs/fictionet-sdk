@@ -5,8 +5,10 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.pool_Pool
-public import FictionetEngineUdp.Groups.rows_Entry
-public import FictionetEngineUdp.Groups.rows_Row
+public import FictionetInterfaceDatagrams.Groups.TransportError
+public import FictionetEngineUdp.Groups.kept_Owed
+public import FictionetEngineUdp.Groups.kept_Waiting
+public import FictionetEngineUdp.Groups.IcmpMessage
 public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.Udp_bucket
 public import FictionetEngineUdp.Groups.set_bucket_next
@@ -29,14 +31,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::close]: loop 0:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, E, S, X, K>}::close]: loop 0:
     Source: 'engines/udp/src/lib.rs' -/
 @[rust_loop]
 def Udp.close_loop0
-  {R : Type _} (fictionet_corepoolPoolRRowIdInst : fictionet_core.pool.Pool R
-  rows.Row fictionet_core.pool.Id) (walk : Option fictionet_core.pool.Id)
-  (t : R) («at» : fictionet_core.pool.Id)
-  (prev : Option fictionet_core.pool.Id) :
+  {B : Type _} {R : Type _} (fictionet_corepoolPoolRRowIdInst :
+  fictionet_core.pool.Pool R (kept.Row B) fictionet_core.pool.Id)
+  (walk : Option fictionet_core.pool.Id) (t : R)
+  («at» : fictionet_core.pool.Id) (prev : Option fictionet_core.pool.Id) :
   Result (Option fictionet_core.pool.Id)
   := do
   match walk with
@@ -50,59 +52,97 @@ def Udp.close_loop0
       Udp.close_loop0 fictionet_corepoolPoolRRowIdInst walk1 t «at» walk
 partial_fixpoint
 
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::close]: loop 1:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, E, S, X, K>}::close]: loop 1:
     Source: 'engines/udp/src/lib.rs' -/
 @[rust_loop]
 def Udp.close_loop1
-  {B : Type _} {D : Type _} (fictionet_corepoolPoolDEntryIdInst :
-  fictionet_core.pool.Pool D (rows.Entry B) fictionet_core.pool.Id)
-  (entry : Option fictionet_core.pool.Id) (t : D) :
-  Result D
+  {B : Type _} {D : Type _} {E : Type _} (fictionet_corepoolPoolDEntryIdInst :
+  fictionet_core.pool.Pool D (kept.Entry B) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst :
+  fictionet_core.pool.Pool E (fictionet_interface_datagrams.TransportError B
+  IcmpMessage) fictionet_core.pool.Id) (entry : Option fictionet_core.pool.Id)
+  (t : D) (t1 : E) :
+  Result (D × E)
   := do
   match entry with
-  | none => ok t
+  | none => ok (t, t1)
   | some e =>
-    let (o, t1) ← fictionet_corepoolPoolDEntryIdInst.give t e
+    let (o, t2) ← fictionet_corepoolPoolDEntryIdInst.give t e
     match o with
-    | none => Udp.close_loop1 fictionet_corepoolPoolDEntryIdInst none t1
+    | none =>
+      Udp.close_loop1 fictionet_corepoolPoolDEntryIdInst
+        fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst none t2 t1
     | some taken =>
-      Udp.close_loop1 fictionet_corepoolPoolDEntryIdInst taken.next t1
+      match taken.owed with
+      | kept.Owed.Datagram _ _ _ _ _ _ _ _ _ =>
+        Udp.close_loop1 fictionet_corepoolPoolDEntryIdInst
+          fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst taken.next t2
+          t1
+      | kept.Owed.Icmp report =>
+        let (_, t3) ←
+          fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst.give t1
+            report
+        Udp.close_loop1 fictionet_corepoolPoolDEntryIdInst
+          fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst taken.next t2
+          t3
 partial_fixpoint
 
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::close]: loop 2:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, E, S, X, K>}::close]: loop 2:
     Source: 'engines/udp/src/lib.rs' -/
 @[rust_loop]
 def Udp.close_loop2
-  {B : Type _} {D : Type _} (fictionet_corepoolPoolDEntryIdInst :
-  fictionet_core.pool.Pool D (rows.Entry B) fictionet_core.pool.Id)
-  (entry : Option fictionet_core.pool.Id) (t : D) :
-  Result D
+  {B : Type _} {D : Type _} {E : Type _} (fictionet_corepoolPoolDEntryIdInst :
+  fictionet_core.pool.Pool D (kept.Entry B) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst :
+  fictionet_core.pool.Pool E (fictionet_interface_datagrams.TransportError B
+  IcmpMessage) fictionet_core.pool.Id) (entry : Option fictionet_core.pool.Id)
+  (t : D) (t1 : E) :
+  Result (D × E)
   := do
   match entry with
-  | none => ok t
+  | none => ok (t, t1)
   | some e =>
-    let (o, t1) ← fictionet_corepoolPoolDEntryIdInst.give t e
+    let (o, t2) ← fictionet_corepoolPoolDEntryIdInst.give t e
     match o with
-    | none => Udp.close_loop2 fictionet_corepoolPoolDEntryIdInst none t1
+    | none =>
+      Udp.close_loop2 fictionet_corepoolPoolDEntryIdInst
+        fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst none t2 t1
     | some taken =>
-      Udp.close_loop2 fictionet_corepoolPoolDEntryIdInst taken.next t1
+      match taken.owed with
+      | kept.Owed.Datagram _ _ _ _ _ _ _ _ _ =>
+        Udp.close_loop2 fictionet_corepoolPoolDEntryIdInst
+          fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst taken.next t2
+          t1
+      | kept.Owed.Icmp report =>
+        let (_, t3) ←
+          fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst.give t1
+            report
+        Udp.close_loop2 fictionet_corepoolPoolDEntryIdInst
+          fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst taken.next t2
+          t3
 partial_fixpoint
 
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::close]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, E, S, X, K>}::close]:
     Source: 'engines/udp/src/lib.rs' -/
 def Udp.close
-  {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {X : Type _}
-  {K : Type _} (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
-  (fictionet_corepoolPoolRRowIdInst : fictionet_core.pool.Pool R rows.Row
-  fictionet_core.pool.Id) (fictionet_corepoolPoolDEntryIdInst :
-  fictionet_core.pool.Pool D (rows.Entry B) fictionet_core.pool.Id)
+  {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {E : Type _}
+  {S : Type _} {X : Type _} {K : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (fictionet_corepoolPacketInst :
+  fictionet_core.pool.Packet B) (fictionet_corepoolPoolRRowIdInst :
+  fictionet_core.pool.Pool R (kept.Row B) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolDEntryIdInst : fictionet_core.pool.Pool D (kept.Entry
+  B) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst :
+  fictionet_core.pool.Pool E (fictionet_interface_datagrams.TransportError B
+  IcmpMessage) fictionet_core.pool.Id) (coreconvertAsRefSSliceWaitingInst :
+  core.convert.AsRef S (Slice kept.Waiting)) (coreconvertAsMutSSliceWaitingInst
+  : core.convert.AsMut S (Slice kept.Waiting))
   (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
   fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
   core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
   (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B)
-  (self : Udp P B L R D X K) («at» : fictionet_core.pool.Id) :
-  Result (Udp P B L R D X K)
+  (self : Udp P B L R D E S X K) («at» : fictionet_core.pool.Id) :
+  Result (Udp P B L R D E S X K)
   := do
   let o ← fictionet_corepoolPoolRRowIdInst.get self.rows «at»
   match o with
@@ -111,6 +151,8 @@ def Udp.close
     let bucket ←
       Udp.bucket fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
         fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+        fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst
+        coreconvertAsRefSSliceWaitingInst coreconvertAsMutSSliceWaitingInst
         coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
         fictionet_corepoolPacketsInst self row.port.port
     let s ← coreconvertAsRefXSliceOptionIdInst.as_ref self.buckets
@@ -123,32 +165,64 @@ def Udp.close
       let (s1, as_mut_back) ←
         coreconvertAsMutXSliceOptionIdInst.as_mut self.buckets
       let s2 ← Slice.update s1 bucket row.bucket_next
-      let t ←
-        Udp.close_loop1 fictionet_corepoolPoolDEntryIdInst row.head
-          self.entries
-      let t1 := as_mut_back s2
+      let (t, t1) ←
+        Udp.close_loop1 fictionet_corepoolPoolDEntryIdInst
+          fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst row.head
+          self.entries self.reports
+      let t2 := as_mut_back s2
       let self1 ←
         Udp.unready fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
           fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+          fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst
+          coreconvertAsRefSSliceWaitingInst coreconvertAsMutSSliceWaitingInst
           coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
           fictionet_corepoolPacketsInst
-          { self with entries := t, buckets := t1 } «at»
-      let (_, t2) ← fictionet_corepoolPoolRRowIdInst.give self1.rows «at»
-      ok { self1 with rows := t2 }
+          { self with entries := t, reports := t1, buckets := t2 } «at»
+      let (o1, t3) ← fictionet_corepoolPoolRRowIdInst.give self1.rows «at»
+      match o1 with
+      | none => ok { self1 with rows := t3 }
+      | some r =>
+        match r.first with
+        | none => ok { self1 with rows := t3 }
+        | some o2 =>
+          match o2 with
+          | kept.Owed.Datagram _ _ _ _ _ _ _ _ _ =>
+            ok { self1 with rows := t3 }
+          | kept.Owed.Icmp report =>
+            let (_, t4) ←
+              fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst.give
+                self1.reports report
+            ok { self1 with rows := t3, reports := t4 }
     | some p =>
       let t ←
         set_bucket_next fictionet_corepoolPoolRRowIdInst self.rows p
           row.bucket_next
-      let t1 ←
-        Udp.close_loop2 fictionet_corepoolPoolDEntryIdInst row.head
-          self.entries
+      let (t1, t2) ←
+        Udp.close_loop2 fictionet_corepoolPoolDEntryIdInst
+          fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst row.head
+          self.entries self.reports
       let self1 ←
         Udp.unready fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
           fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+          fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst
+          coreconvertAsRefSSliceWaitingInst coreconvertAsMutSSliceWaitingInst
           coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
-          fictionet_corepoolPacketsInst { self with rows := t, entries := t1 }
-          «at»
-      let (_, t2) ← fictionet_corepoolPoolRRowIdInst.give self1.rows «at»
-      ok { self1 with rows := t2 }
+          fictionet_corepoolPacketsInst
+          { self with rows := t, entries := t1, reports := t2 } «at»
+      let (o1, t3) ← fictionet_corepoolPoolRRowIdInst.give self1.rows «at»
+      match o1 with
+      | none => ok { self1 with rows := t3 }
+      | some r =>
+        match r.first with
+        | none => ok { self1 with rows := t3 }
+        | some o2 =>
+          match o2 with
+          | kept.Owed.Datagram _ _ _ _ _ _ _ _ _ =>
+            ok { self1 with rows := t3 }
+          | kept.Owed.Icmp report =>
+            let (_, t4) ←
+              fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst.give
+                self1.reports report
+            ok { self1 with rows := t3, reports := t4 }
 
 end fictionet_engine_udp

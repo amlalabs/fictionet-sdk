@@ -35,13 +35,12 @@
 #[cfg(test)]
 extern crate std;
 
-use fictionet_codec::checksum::Internet;
-use fictionet_codec::parse::Bytewise;
+use fictionet_codec::checksum::internet;
 pub use fictionet_core::endpoints::Ip;
 use fictionet_core::endpoints::{PortRange, Suitable, port_hash, select_port};
 pub use fictionet_core::net::Address;
 use fictionet_core::pool::{Id, Packet, Packets, Pool};
-use fictionet_core::{ChaCha20, Stream, Up};
+use fictionet_core::{ChaCha20, Down, Stream, Up};
 pub use fictionet_interface_datagrams::{
     AddressFacts, Datagram as IpDatagram, IpSend, LinkCast, PortUnreachable, Query, Received,
     Reply, SendRefusal as IpRefusal, SendResult, TransportError, Upward,
@@ -50,13 +49,13 @@ pub use fictionet_interface_datagrams_with_ports::{
     BindOutcome, BindRefusal, BindRequest, Delivered, FromUdp, Held, IpAddrs, ReceivePort,
     SendOutcome, SendRefusal, SendRequest, ToUdp,
 };
-use fictionet_proto_udp::udp::{self, HEADER_LEN};
+use fictionet_proto_udp::udp::HEADER_LEN;
 
+mod kept;
 mod layer;
-mod rows;
 
+pub use kept::{Entry, Owed, Row, Waiting};
 pub use layer::{Command, FromIp, HostUp, ToIp};
-pub use rows::{Entry, Row};
 
 /// The ICMP message of an error IP hands up, as UDP reads it: its type,
 /// code and the four type-specific octets after the checksum (RFC 792, RFC
@@ -141,12 +140,73 @@ pub struct Config {
     pub require_checksum: bool,
 }
 
+/// The answer to the last request, kept until it goes up as `FromUdp`.
+#[derive(Clone, Copy)]
+pub(crate) enum Answer {
+    /// `FromUdp::Bound`.
+    Bound(BindOutcome, Option<Id>),
+    /// `FromUdp::Closed`.
+    Closed(Id),
+    /// `FromUdp::Sent` of a SEND given to IP: the fields of the SEND that
+    /// `SendOutcome::Sent` reports, and whether UDP chose the source.
+    Sent {
+        /// The source.
+        source: Address,
+        /// The destination.
+        destination: Address,
+        /// The TOS.
+        tos: u8,
+        /// The TTL or hop limit, when named.
+        ttl: Option<u8>,
+        /// UDP chose the source, so it is reported.
+        chosen: bool,
+    },
+    /// `FromUdp::Sent` of a refused SEND.
+    Refused(SendRefusal),
+    /// `FromUdp::Reply`.
+    Reply(Reply<Address>),
+}
+
+/// What is owed to IP, built into the shared record when IP pulls it.
+pub(crate) enum OwedIp<B> {
+    /// A SEND: the application's data, its options, and the fields of the
+    /// datagram and of the SEND. Its packet is taken and written when IP
+    /// pulls it.
+    Send {
+        /// The source chosen.
+        source: Address,
+        /// The destination.
+        destination: Address,
+        /// The Source Port.
+        src_port: u16,
+        /// The Destination Port.
+        dst_port: u16,
+        /// The data.
+        data: B,
+        /// The IP options.
+        options: B,
+        /// The TTL or hop limit, when named.
+        ttl: Option<u8>,
+        /// The TOS.
+        tos: u8,
+        /// The datagram carries no checksum (IPv4 only).
+        checksum_off: bool,
+    },
+    /// Advice, as the application gave it.
+    Advise(Query<Address>),
+}
+
 /// The caller's memory: the pools and the port index, given once.
-pub struct Memory<R, D, X, K> {
+pub struct Memory<R, D, E, S, X, K> {
     /// The receive-port rows.
     pub rows: R,
     /// The queue entries.
     pub entries: D,
+    /// The ICMP errors waiting to go up; an entry names one by its handle.
+    pub reports: E,
+    /// The places of the SENDs given to IP, until their results go up, as
+    /// a ring. At least one.
+    pub sends: S,
     /// The port index's buckets, every one `None`. At least one.
     pub buckets: X,
     /// The packet pool sends are written into.
@@ -154,11 +214,13 @@ pub struct Memory<R, D, X, K> {
 }
 
 /// The UDP engine over the caller's memory (`Memory`).
-pub struct Udp<P, B, L, R, D, X, K> {
+pub struct Udp<P, B, L, R, D, E, S, X, K> {
     ip: P,
     config: Config,
     rows: R,
     entries: D,
+    reports: E,
+    sends: S,
     buckets: X,
     packets: K,
     /// The secret key of RFC 6056 section 3.3.3's `F()`, drawn once.
@@ -169,17 +231,16 @@ pub struct Udp<P, B, L, R, D, X, K> {
     /// Rows with unread deliveries, in the order they take turns.
     ready_head: Option<Id>,
     ready_tail: Option<Id>,
-    /// The SENDs given to IP, oldest first, each with its result once IP
-    /// gives it; they go up in this order.
-    results_head: Option<Id>,
-    results_tail: Option<Id>,
-    /// The oldest SEND given to IP whose result has not come.
-    awaiting: Option<Id>,
-    /// The answer to the last request (`Bound`, `Closed`, `Sent` or
-    /// `Reply`), until it goes up.
-    answer: Option<Up<HostUp<B>>>,
-    /// A SEND or advice waiting for IP.
-    pending: Option<ToIp<B, L>>,
+    /// The SENDs given to IP whose results have not gone up, oldest first,
+    /// in `sends` as a ring: the oldest at `sends_start`, `sends_held` of
+    /// them, the first `sends_come` of those with their results.
+    sends_start: usize,
+    sends_held: usize,
+    sends_come: usize,
+    /// The answer to the last request, until it goes up.
+    answer: Option<Answer>,
+    /// A SEND or advice owed to IP, built when IP pulls it.
+    pending: Option<OwedIp<B>>,
     /// A datagram handed back for a Port Unreachable, waiting for IP.
     unreachable: Option<Datagram<B, L>>,
     /// The handed-back datagram goes before a waiting request.
@@ -188,24 +249,32 @@ pub struct Udp<P, B, L, R, D, X, K> {
     drops: [u64; DROP_REASONS],
 }
 
-/// The 16-bit words of an address, in the order of the pseudo-header.
-fn add_address(sum: &mut Internet, address: &Address) {
+/// The sum of the 16-bit words of an address, as plain numbers; the
+/// pseudo-header's order does not change a one's complement sum.
+const fn address_words(address: &Address) -> u64 {
     match address {
-        Address::V4(a) => {
-            add_word(sum, (*a >> 16) as u16);
-            add_word(sum, *a as u16);
-        }
+        Address::V4(a) => ((*a >> 16) as u64) + ((*a & 0xffff) as u64),
         Address::V6(a) => {
-            add_word(sum, (*a >> 112) as u16);
-            add_word(sum, (*a >> 96) as u16);
-            add_word(sum, (*a >> 80) as u16);
-            add_word(sum, (*a >> 64) as u16);
-            add_word(sum, (*a >> 48) as u16);
-            add_word(sum, (*a >> 32) as u16);
-            add_word(sum, (*a >> 16) as u16);
-            add_word(sum, *a as u16);
+            ((*a >> 112) as u64 & 0xffff)
+                + ((*a >> 96) as u64 & 0xffff)
+                + ((*a >> 80) as u64 & 0xffff)
+                + ((*a >> 64) as u64 & 0xffff)
+                + ((*a >> 48) as u64 & 0xffff)
+                + ((*a >> 32) as u64 & 0xffff)
+                + ((*a >> 16) as u64 & 0xffff)
+                + (*a as u64 & 0xffff)
         }
     }
+}
+
+/// Folds every carry above 16 bits back in (RFC 1071 4.1). Three folds
+/// take any sum below 2^40 to 16 bits; a sum that is not zero stays not
+/// zero, as with adds with end-around carry.
+const fn fold(sum: u64) -> u16 {
+    let once = (sum & 0xffff) + (sum >> 16);
+    let twice = (once & 0xffff) + (once >> 16);
+    let thrice = (twice & 0xffff) + (twice >> 16);
+    thrice as u16
 }
 
 /// A 16-bit field from its two octets, high first (network order).
@@ -213,18 +282,11 @@ fn word(high: u8, low: u8) -> u16 {
     u16::from(high) * 256 + u16::from(low)
 }
 
-fn add_word(sum: &mut Internet, word: u16) {
-    let [high, low] = word.to_be_bytes();
-    sum.byte(high);
-    sum.byte(low);
-}
-
 /// The checksum of a datagram from `source` to `destination` with these
 /// header fields and data: the one's complement of the one's complement
 /// sum of the pseudo-header (RFC 768; RFC 8200 8.1, whose 32-bit length
 /// and next header add the same words), the header and the data, padded
-/// at the end. The words go in before the data, so an odd final octet is
-/// the one padded.
+/// at the end.
 fn checksum(
     source: &Address,
     destination: &Address,
@@ -233,17 +295,18 @@ fn checksum(
     field: u16,
     data: &[u8],
 ) -> u16 {
-    let mut sum = Internet::new();
-    add_address(&mut sum, source);
-    add_address(&mut sum, destination);
-    add_word(&mut sum, 17);
-    add_word(&mut sum, length);
-    add_word(&mut sum, ports.0);
-    add_word(&mut sum, ports.1);
-    add_word(&mut sum, length);
-    add_word(&mut sum, field);
-    sum.run(data);
-    sum.value()
+    // The data's sum, its odd last octet padded; it starts at an even
+    // place, after the pseudo-header and the header.
+    let data_sum = !internet(data);
+    let words = address_words(source)
+        + address_words(destination)
+        + 17
+        + 2 * u64::from(length)
+        + u64::from(ports.0)
+        + u64::from(ports.1)
+        + u64::from(field)
+        + u64::from(data_sum);
+    !fold(words)
 }
 
 /// A whole header is present and its Checksum field is zero, whatever its
@@ -266,14 +329,35 @@ fn ipv6_zero_checksum(source: &Address, bytes: &[u8]) -> bool {
     zero_checksum_field(bytes)
 }
 
+/// The four fields of a UDP header (RFC 768 Format).
+#[derive(Clone, Copy)]
+struct Fields {
+    /// Source Port.
+    source: u16,
+    /// Destination Port.
+    destination: u16,
+    /// Length.
+    length: u16,
+    /// Checksum.
+    checksum: u16,
+}
+
 /// The header of a datagram: `Short` below 8 octets, `BadLength` for a
 /// Length below 8 (RFC 768 Fields).
-fn header(bytes: &[u8]) -> Result<udp::Header, DropReason> {
-    match udp::Header::parse(bytes) {
-        Ok((found, _)) => Ok(found),
-        Err(udp::Error::Short) => Err(DropReason::Short),
-        Err(udp::Error::Length) => Err(DropReason::BadLength),
+fn header(bytes: &[u8]) -> Result<Fields, DropReason> {
+    if bytes.len() < HEADER_LEN {
+        return Err(DropReason::Short);
     }
+    let found = Fields {
+        source: word(bytes[0], bytes[1]),
+        destination: word(bytes[2], bytes[3]),
+        length: word(bytes[4], bytes[5]),
+        checksum: word(bytes[6], bytes[7]),
+    };
+    if usize::from(found.length) < HEADER_LEN {
+        return Err(DropReason::BadLength);
+    }
+    Ok(found)
 }
 
 /// The IPv4 address in the four octets of `bytes` from `at`.
@@ -332,12 +416,14 @@ const fn overlaps(first: Option<Address>, second: Option<Address>) -> bool {
     }
 }
 
-impl<P, B, L, R, D, X, K> Udp<P, B, L, R, D, X, K>
+impl<P, B, L, R, D, E, S, X, K> Udp<P, B, L, R, D, E, S, X, K>
 where
     P: Ip,
     B: Packet,
-    R: Pool<Row, Handle = Id>,
+    R: Pool<Row<B>, Handle = Id>,
     D: Pool<Entry<B>, Handle = Id>,
+    E: Pool<IcmpError<B>, Handle = Id>,
+    S: AsRef<[Waiting]> + AsMut<[Waiting]>,
     X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
     K: Packets<Packet = B>,
 {
@@ -351,7 +437,7 @@ where
     pub fn new(
         config: Config,
         ip: P,
-        memory: Memory<R, D, X, K>,
+        memory: Memory<R, D, E, S, X, K>,
         entropy: &mut Stream,
     ) -> Option<Self> {
         if config.ephemeral_low < 1024 {
@@ -377,15 +463,17 @@ where
             config,
             rows: memory.rows,
             entries: memory.entries,
+            reports: memory.reports,
+            sends: memory.sends,
             buckets: memory.buckets,
             packets: memory.packets,
             port_key,
             next_ephemeral,
             ready_head: None,
             ready_tail: None,
-            results_head: None,
-            results_tail: None,
-            awaiting: None,
+            sends_start: 0,
+            sends_held: 0,
+            sends_come: 0,
             answer: None,
             pending: None,
             unreachable: None,
@@ -418,7 +506,7 @@ where
     pub fn set_ip(&mut self, ip: P) {
         self.ip = ip;
         let kept = match &self.pending {
-            Some(ToIp::Send(o)) => self.ip.is_local(&o.source),
+            Some(OwedIp::Send { source, .. }) => self.ip.is_local(source),
             _ => true,
         };
         if kept {
@@ -429,7 +517,7 @@ where
     }
 
     /// Whether a request can be taken: none waits, no answer waits, and an
-    /// entry is free for a SEND's result.
+    /// place is free for a SEND's result.
     fn user_room(&self) -> bool {
         if self.pending.is_some() {
             return false;
@@ -437,7 +525,7 @@ where
         if self.answer.is_some() {
             return false;
         }
-        self.entries.room()
+        self.sends_held < self.sends.as_ref().len()
     }
 
     /// Validation of a datagram from IP, with the first failing reason.
@@ -450,7 +538,7 @@ where
         source: &Address,
         destination: &Address,
         bytes: &[u8],
-    ) -> Result<udp::Header, DropReason> {
+    ) -> Result<Fields, DropReason> {
         if !same_family(source, destination) {
             return Err(DropReason::FamilyMismatch);
         }
@@ -461,24 +549,24 @@ where
             return Err(DropReason::InvalidSource);
         }
         let found = header(bytes)?;
-        let length = usize::from(found.length.get());
+        let length = usize::from(found.length);
         if bytes.len() < length {
             return Err(DropReason::BadLength);
         }
-        if found.checksum.get() == 0 {
+        if found.checksum == 0 {
             if self.config.require_checksum {
                 return Err(DropReason::NoChecksum);
             }
             return Ok(found);
         }
         let data = &bytes[HEADER_LEN..length];
-        let ports = (found.source.get(), found.destination.get());
+        let ports = (found.source, found.destination);
         if checksum(
             source,
             destination,
             ports,
-            found.length.get(),
-            found.checksum.get(),
+            found.length,
+            found.checksum,
             data,
         ) == 0
         {
@@ -594,6 +682,9 @@ where
 
     /// Validates a datagram and holds it for the receive port that takes
     /// it, or hands it back for a Port Unreachable, or drops it.
+    // Inlined into the step, the datagram is not copied on its way in.
+    #[allow(clippy::inline_always)]
+    #[inline(always)]
     fn receive(&mut self, d: Datagram<B, L>) {
         let found = {
             let datagram = &d.datagram;
@@ -606,57 +697,32 @@ where
                 Err(reason) => return self.drop(reason),
             }
         };
-        let source_port = found.source.get();
+        let source_port = found.source;
         let Some(at) = self.lookup(
             d.datagram.specific_destination,
-            found.destination.get(),
+            found.destination,
             &d.datagram.source,
             source_port,
         ) else {
             return self.unreachable(d);
         };
-        let length = usize::from(found.length.get());
-        let (port, used) = match self.rows.get(&at) {
-            Some(row) => (row.port, row.used),
-            None => return,
-        };
-        if self.config.receive_buffer - used < length {
-            return self.drop(DropReason::Full);
-        }
-        if !self.entries.room() {
-            return self.drop(DropReason::Full);
-        }
+        let length = usize::from(found.length);
         let datagram = d.datagram;
         let Some(data) = datagram.bytes.part(HEADER_LEN, length) else {
             return self.drop(DropReason::BadLength);
         };
-        let held = Held {
-            port,
-            datagram: Delivered {
-                src_port: if source_port == 0 {
-                    None
-                } else {
-                    Some(source_port)
-                },
-                dst_port: found.destination.get(),
-                data,
-                addrs: IpAddrs {
-                    src: datagram.source,
-                    dst: datagram.destination,
-                },
-                checksummed: found.checksum.get() != 0,
-                specific_destination: datagram.specific_destination,
-            },
+        let owed = Owed::Datagram {
+            data,
             options: datagram.options,
-            tos: Some(datagram.tos),
+            source: datagram.source,
+            destination: datagram.destination,
+            specific: datagram.specific_destination,
+            src_port: source_port,
+            dst_port: found.destination,
+            tos: datagram.tos,
+            checksummed: found.checksum != 0,
         };
-        if self.push(at, Up(HostUp::Held { handle: at, held })) {
-            if let Some(row) = self.rows.get_mut(&at) {
-                row.used += length;
-            }
-        } else {
-            self.drop(DropReason::Full);
-        }
+        self.push(at, owed, length);
     }
 
     /// RFC 1122 4.1.3.3: an ICMP error goes up to the receive port that
@@ -680,62 +746,44 @@ where
         let Some(at) = self.lookup(Some(local), local_port, &remote, remote_port) else {
             return self.drop(DropReason::IcmpNoPort);
         };
-        let reports = match self.rows.get(&at) {
-            Some(row) => row.reports,
-            None => return,
-        };
-        if reports >= self.config.report_capacity {
+        let Ok(report) = self.reports.take(e) else {
             return self.drop(DropReason::Full);
-        }
-        let port = match self.rows.get(&at) {
-            Some(row) => row.port,
-            None => return,
         };
-        if self.push(
-            at,
-            Up(HostUp::Icmp {
-                handle: at,
-                port,
-                e,
-            }),
+        if let Some(Owed::Icmp(report)) = self.push(at, Owed::Icmp(report), 0) {
+            let _ = self.reports.give(report);
+        }
+    }
+
+    /// Puts `owed` at the back of row `at`'s queue, charging the row
+    /// `octets` (a datagram, its header included) or one report (an ICMP
+    /// error), and the row in the ready list when its queue was empty.
+    /// When the row has no room left for it, or the entry pool has no free
+    /// entry, it is dropped as `Full` and given back.
+    fn push(&mut self, at: Id, owed: Owed<B>, octets: usize) -> Option<Owed<B>> {
+        match enqueue(
+            &mut self.rows,
+            &mut self.entries,
+            &self.config,
+            &at,
+            owed,
+            octets,
         ) {
-            if let Some(row) = self.rows.get_mut(&at) {
-                row.reports += 1;
+            Ok(was_empty) => {
+                if was_empty {
+                    self.make_ready(at);
+                }
+                None
             }
-        } else {
-            self.drop(DropReason::Full);
+            Err(owed) => {
+                self.drop(DropReason::Full);
+                Some(owed)
+            }
         }
     }
 
-    /// Puts `item` at the back of row `at`'s queue, and the row in the
-    /// ready list when its queue was empty. False when the entry pool has
-    /// no free entry; the item is dropped.
-    fn push(&mut self, at: Id, item: Up<HostUp<B>>) -> bool {
-        let Some((tail, was_empty)) = queue_end(&self.rows, &at) else {
-            return false;
-        };
-        let Ok(entry) = self.entries.take(Entry {
-            item,
-            awaiting: false,
-            next: None,
-        }) else {
-            return false;
-        };
-        if let Some(last) = tail {
-            set_entry_next(&mut self.entries, &last, Some(entry));
-        }
-        set_queue_tail(&mut self.rows, &at, entry, was_empty);
-        if was_empty {
-            self.make_ready(at);
-        }
-        true
-    }
-
-    /// Puts row `at` at the back of the ready list.
+    /// Puts row `at` at the back of the ready list. Its own `ready_next` is
+    /// already none: `enqueue` and `deliver` clear it.
     fn make_ready(&mut self, at: Id) {
-        if let Some(row) = self.rows.get_mut(&at) {
-            row.ready_next = None;
-        }
         match self.ready_tail {
             Some(last) => {
                 if let Some(row) = self.rows.get_mut(&last) {
@@ -754,35 +802,21 @@ where
         let Some(at) = self.ready_head else {
             return None;
         };
-        let Some(first) = row_head(&self.rows, &at) else {
+        let Some((more, next)) = row_turn(&self.rows, &at) else {
             return None;
         };
-        let Some(entry) = self.entries.give(first) else {
-            return None;
-        };
-        let more = entry.next.is_some();
-        if let Some(row) = self.rows.get_mut(&at) {
-            row.head = entry.next;
-            if !more {
-                row.tail = None;
+        // The row stays at the front when it is the only one ready and
+        // holds more; else the next takes its turn.
+        if !(more & next.is_none()) {
+            self.ready_head = next;
+            if next.is_none() {
+                self.ready_tail = None;
             }
-            match &entry.item.0 {
-                HostUp::Held { held, .. } => {
-                    row.used -= held.datagram.data.as_ref().len() + HEADER_LEN;
-                }
-                HostUp::Icmp { .. } => row.reports -= 1,
-                _ => {}
+            if more {
+                self.make_ready(at);
             }
         }
-        let next = ready_next(&self.rows, &at);
-        self.ready_head = next;
-        if next.is_none() {
-            self.ready_tail = None;
-        }
-        if more {
-            self.make_ready(at);
-        }
-        Some(entry.item)
+        deliver(&mut self.rows, &mut self.entries, &mut self.reports, at)
     }
 
     /// Takes row `at` off the ready list, where it may be anywhere.
@@ -806,77 +840,98 @@ where
         }
     }
 
-    /// Takes the place of a SEND's result at the back of the results
-    /// list, or `false` when no entry is free.
+    /// The place `back` places after the oldest in the ring of SENDs.
+    fn send_place(&self, back: usize) -> usize {
+        let at = self.sends_start + back;
+        let len = self.sends.as_ref().len();
+        if at >= len { at - len } else { at }
+    }
+
+    /// Takes the place of a SEND's result at the back of the ring, or
+    /// `false` when the ring is full.
     fn reserve(&mut self, handle: Option<Id>) -> bool {
-        let Ok(entry) = self.entries.take(Entry {
-            item: Up(HostUp::IpResult {
-                handle,
-                result: SendResult::Sent,
-            }),
-            awaiting: true,
-            next: None,
-        }) else {
+        if self.sends_held >= self.sends.as_ref().len() {
             return false;
+        }
+        let at = self.send_place(self.sends_held);
+        self.sends.as_mut()[at] = Waiting {
+            handle,
+            result: SendResult::Sent,
         };
-        match self.results_tail {
-            Some(last) => {
-                if let Some(e) = self.entries.get_mut(&last) {
-                    e.next = Some(entry);
-                }
-            }
-            None => self.results_head = Some(entry),
-        }
-        self.results_tail = Some(entry);
-        if self.awaiting.is_none() {
-            self.awaiting = Some(entry);
-        }
+        self.sends_held += 1;
         true
     }
 
     /// IP's result of the oldest SEND without one goes in its place. A
     /// result with no SEND waiting for it is dropped.
     fn result(&mut self, r: SendResult) {
-        let Some(at) = self.awaiting else {
+        if self.sends_come >= self.sends_held {
             return;
-        };
-        let next = match self.entries.get_mut(&at) {
-            Some(e) => {
-                if let HostUp::IpResult { result, .. } = &mut e.item.0 {
-                    *result = r;
-                }
-                e.awaiting = false;
-                e.next
-            }
-            None => None,
-        };
-        self.awaiting = next;
+        }
+        let at = self.send_place(self.sends_come);
+        self.sends.as_mut()[at].result = r;
+        self.sends_come += 1;
     }
 
     /// The oldest SEND result, once IP has given it, taken out.
     fn take_result(&mut self) -> Option<Up<HostUp<B>>> {
-        let Some(first) = self.results_head else {
-            return None;
-        };
-        if !entry_ready(&self.entries, &first) {
+        if self.sends_come == 0 {
             return None;
         }
-        let Some(e) = self.entries.give(first) else {
-            return None;
-        };
-        self.results_head = e.next;
-        if e.next.is_none() {
-            self.results_tail = None;
-        }
-        Some(e.item)
+        let w = self.sends.as_ref()[self.sends_start];
+        self.sends_start = self.send_place(1);
+        self.sends_held -= 1;
+        self.sends_come -= 1;
+        Some(Up(FromUdp::IpResult {
+            handle: w.handle,
+            result: w.result,
+        }))
     }
 
-    /// What goes up next, taken out: the answer, then the oldest SEND
+    /// The answer, as the shared record.
+    #[inline]
+    const fn answered(answer: &Answer) -> HostUp<B> {
+        match answer {
+            Answer::Bound(outcome, handle) => FromUdp::Bound {
+                outcome: *outcome,
+                handle: *handle,
+            },
+            Answer::Closed(at) => FromUdp::Closed(*at),
+            Answer::Sent {
+                source,
+                destination,
+                tos,
+                ttl,
+                chosen,
+            } => FromUdp::Sent(SendOutcome::Sent {
+                o: IpSend {
+                    source: *source,
+                    destination: *destination,
+                    protocol: 17,
+                    tos: *tos,
+                    hop_limit: *ttl,
+                    dont_fragment: false,
+                    options: (),
+                    payload: (),
+                    receiver_limit: None,
+                    initializing: false,
+                },
+                reported_source: if *chosen { Some(*source) } else { None },
+            }),
+            Answer::Refused(e) => FromUdp::Sent(SendOutcome::Refused(*e)),
+            Answer::Reply(reply) => FromUdp::Reply(*reply),
+        }
+    }
+
+    /// What goes up next, built as it goes: the answer, then the oldest SEND
     /// result once it has come, then the oldest delivery of the receive
     /// port whose turn it is.
     fn take_up(&mut self) -> Option<Up<HostUp<B>>> {
-        if let Some(answer) = self.answer.take() {
-            return Some(answer);
+        // Read where it is, then cleared: taking it would move it twice.
+        if let Some(answer) = &self.answer {
+            let up = Self::answered(answer);
+            self.answer = None;
+            return Some(Up(up));
         }
         if let Some(r) = self.take_result() {
             return Some(r);
@@ -884,75 +939,21 @@ where
         self.take_delivery()
     }
 
-    /// Drops what goes up next where it is, as `take_up` would take it.
-    fn drop_up(&mut self) {
+    /// Whether something goes up now.
+    pub(crate) const fn up_holds(&self) -> bool {
         if self.answer.is_some() {
-            self.answer = None;
-            return;
+            return true;
         }
-        if let Some(first) = self.results_head
-            && entry_ready(&self.entries, &first)
-        {
-            let next = entry_next(&self.entries, &first);
-            let _ = self.entries.give(first);
-            self.results_head = next;
-            if next.is_none() {
-                self.results_tail = None;
-            }
-            return;
+        if self.sends_come > 0 {
+            return true;
         }
-        let Some(at) = self.ready_head else {
-            return;
-        };
-        let Some(first) = row_head(&self.rows, &at) else {
-            return;
-        };
-        let (next, octets, report) = entry_charge(&self.entries, &first);
-        let _ = self.entries.give(first);
-        let more = next.is_some();
-        if let Some(row) = self.rows.get_mut(&at) {
-            row.head = next;
-            if !more {
-                row.tail = None;
-            }
-            row.used -= octets;
-            if report {
-                row.reports -= 1;
-            }
-        }
-        let after = ready_next(&self.rows, &at);
-        self.ready_head = after;
-        if after.is_none() {
-            self.ready_tail = None;
-        }
-        if more {
-            self.make_ready(at);
-        }
-    }
-
-    /// What goes up next, read where it is.
-    fn up_front(&self) -> Option<&Up<HostUp<B>>> {
-        if let Some(answer) = &self.answer {
-            return Some(answer);
-        }
-        if let Some(first) = self.results_head
-            && let Some(e) = ready_entry(&self.entries, &first)
-        {
-            return Some(&e.item);
-        }
-        let Some(at) = self.ready_head else {
-            return None;
-        };
-        let Some(first) = row_head(&self.rows, &at) else {
-            return None;
-        };
-        match self.entries.get(&first) {
-            Some(e) => Some(&e.item),
-            None => None,
-        }
+        self.ready_head.is_some()
     }
 
     /// What IP hands up: a datagram, an ICMP error, or a SEND's result.
+    // Inlined into the step, the datagram is not copied on its way in.
+    #[allow(clippy::inline_always)]
+    #[inline(always)]
     fn take_from_ip(&mut self, input: FromIp<B, L>) {
         match input {
             FromIp::Up(Upward::Transport { d, .. }) => self.receive(d),
@@ -1068,12 +1069,23 @@ where
         }
         while let Some(e) = entry {
             entry = match self.entries.give(e) {
-                Some(taken) => taken.next,
+                Some(taken) => {
+                    if let Owed::Icmp(report) = taken.owed {
+                        let _ = self.reports.give(report);
+                    }
+                    taken.next
+                }
                 None => None,
             };
         }
         self.unready(&at);
-        let _ = self.rows.give(at);
+        if let Some(Row {
+            first: Some(Owed::Icmp(report)),
+            ..
+        }) = self.rows.give(at)
+        {
+            let _ = self.reports.give(report);
+        }
     }
 
     /// RFC 1122 3.2.1.6: the TOS default "is all zero bits".
@@ -1153,72 +1165,131 @@ where
         }
     }
 
-    /// Writes the datagram for `req` from `source` into `packet`: the
-    /// header, the data fitting the Length field, and the checksum. A
+    /// Writes the datagram from `source` to `destination` into `packet`:
+    /// the header, the data fitting the Length field, and the checksum. A
     /// computed zero goes out as all ones; with checksums off, which only
     /// IPv4 allows, the field is zero (RFC 768, RFC 8200 8.1).
-    fn write(req: &SendRequest<B>, source: &Address, packet: &mut B) {
-        let data = req.data.as_ref();
+    fn write(
+        source: &Address,
+        destination: &Address,
+        ports: (u16, u16),
+        checksum_off: bool,
+        data: &[u8],
+        packet: &mut B,
+    ) {
         let length = (data.len() + HEADER_LEN) as u16;
-        let ports = (req.src_port, req.dst_port);
-        let field = if req.checksum_off & req.destination.is_v4() {
+        let field = if checksum_off & destination.is_v4() {
             0
         } else {
-            let computed = checksum(source, &req.destination, ports, length, 0, data);
+            let computed = checksum(source, destination, ports, length, 0, data);
             if computed == 0 { 0xffff } else { computed }
         };
-        let header = udp::Header::new(req.src_port, req.dst_port, length, field).pz_write();
         let out = packet.as_mut();
-        let mut i = 0;
-        while i < HEADER_LEN {
-            out[i] = header[i];
-            i += 1;
-        }
+        let [p0, p1] = ports.0.to_be_bytes();
+        let [p2, p3] = ports.1.to_be_bytes();
+        let [l0, l1] = length.to_be_bytes();
+        let [c0, c1] = field.to_be_bytes();
+        out[..HEADER_LEN].copy_from_slice(&[p0, p1, p2, p3, l0, l1, c0, c1]);
         out[HEADER_LEN..HEADER_LEN + data.len()].copy_from_slice(data);
     }
 
-    fn send(&mut self, req: SendRequest<B>) -> SendOutcome<()> {
+    /// What is owed to IP, built as IP pulls it. A SEND takes its packet
+    /// from the packet pool now; with none free, the SEND stays owed.
+    pub(crate) fn take_to_ip(&mut self) -> Option<Down<ToIp<B, L>>> {
+        let unreachable_first = self.verdict_turn | self.pending.is_none();
+        if unreachable_first && let Some(d) = self.unreachable.take() {
+            self.verdict_turn = false;
+            return Some(Down(ToIp::PortUnreachable(PortUnreachable { datagram: d })));
+        }
+        let Some(owed) = self.pending.take() else {
+            return None;
+        };
+        match owed {
+            OwedIp::Advise(q) => {
+                self.verdict_turn = true;
+                Some(Down(ToIp::Advise(q)))
+            }
+            OwedIp::Send {
+                source,
+                destination,
+                src_port,
+                dst_port,
+                data,
+                options,
+                ttl,
+                tos,
+                checksum_off,
+            } => {
+                let Some(mut packet) = self.packets.take(data.as_ref().len() + HEADER_LEN) else {
+                    self.pending = Some(OwedIp::Send {
+                        source,
+                        destination,
+                        src_port,
+                        dst_port,
+                        data,
+                        options,
+                        ttl,
+                        tos,
+                        checksum_off,
+                    });
+                    return None;
+                };
+                Self::write(
+                    &source,
+                    &destination,
+                    (src_port, dst_port),
+                    checksum_off,
+                    data.as_ref(),
+                    &mut packet,
+                );
+                self.verdict_turn = true;
+                Some(Down(ToIp::Send(IpSend {
+                    source,
+                    destination,
+                    protocol: 17,
+                    tos,
+                    hop_limit: ttl,
+                    dont_fragment: false,
+                    options,
+                    payload: packet,
+                    receiver_limit: None,
+                    initializing: false,
+                })))
+            }
+        }
+    }
+
+    fn send(&mut self, req: SendRequest<B>) {
         let (source, sender) = match self.send_source(&req) {
             Ok(found) => found,
-            Err(e) => return SendOutcome::Refused(e),
-        };
-        let Some(mut packet) = self.packets.take(req.data.as_ref().len() + HEADER_LEN) else {
-            return SendOutcome::Refused(SendRefusal::DoesNotFit);
+            Err(e) => {
+                self.answer = Some(Answer::Refused(e));
+                return;
+            }
         };
         if !self.reserve(sender) {
-            return SendOutcome::Refused(SendRefusal::DoesNotFit);
+            self.answer = Some(Answer::Refused(SendRefusal::DoesNotFit));
+            return;
         }
-        Self::write(&req, &source, &mut packet);
-        let reported_source = match req.source {
-            Some(_) => None,
-            None => Some(source),
-        };
         let tos = Self::tos_value(&req);
-        let o = IpSend {
+        self.answer = Some(Answer::Sent {
             source,
             destination: req.destination,
-            protocol: 17,
             tos,
-            hop_limit: req.ttl,
-            dont_fragment: false,
-            options: (),
-            payload: (),
-            receiver_limit: None,
-            initializing: false,
-        };
-        self.pending = Some(ToIp::Send(IpSend {
+            ttl: req.ttl,
+            chosen: req.source.is_none(),
+        });
+        self.pending = Some(OwedIp::Send {
             source,
             destination: req.destination,
-            protocol: 17,
-            tos,
-            hop_limit: req.ttl,
-            dont_fragment: false,
+            src_port: req.src_port,
+            dst_port: req.dst_port,
+            data: req.data,
             options: req.options,
-            payload: packet,
-            receiver_limit: None,
-            initializing: false,
-        }));
-        SendOutcome::Sent { o, reported_source }
+            ttl: req.ttl,
+            tos,
+            checksum_off: req.checksum_off,
+        });
     }
 
     /// Each query gives IP's answer, and advice goes to IP as the
@@ -1244,7 +1315,7 @@ where
                 remote,
                 tos,
             } => {
-                self.pending = Some(ToIp::Advise(Query::Advise {
+                self.pending = Some(OwedIp::Advise(Query::Advise {
                     positive,
                     local_address,
                     remote,
@@ -1261,29 +1332,72 @@ where
     }
 
     fn command(&mut self, command: Command<B>) {
-        let answer = match command {
+        match command {
             ToUdp::Bind(req) => {
                 let (outcome, handle) = self.bind(&req);
-                FromUdp::Bound { outcome, handle }
+                self.answer = Some(Answer::Bound(outcome, handle));
             }
             ToUdp::Close(at) => {
                 self.close(at);
-                FromUdp::Closed(at)
+                self.answer = Some(Answer::Closed(at));
             }
-            ToUdp::Send(req) => FromUdp::Sent(self.send(req)),
-            ToUdp::Query(q) => FromUdp::Reply(self.query(q)),
-        };
-        self.answer = Some(Up(answer));
+            ToUdp::Send(req) => self.send(req),
+            ToUdp::Query(q) => {
+                let reply = self.query(q);
+                self.answer = Some(Answer::Reply(reply));
+            }
+        }
     }
 }
 
-/// The newest entry of row `at`'s queue, and whether the queue is empty;
-/// none when there is no such row.
-fn queue_end<R: Pool<Row, Handle = Id>>(rows: &R, at: &Id) -> Option<(Option<Id>, bool)> {
-    match rows.get(at) {
-        Some(row) => Some((row.tail, row.head.is_none())),
-        None => None,
+/// Puts `owed` at the back of row `at`'s queue and charges the row for
+/// it: `octets` of its receive buffer for a datagram, one of its reports
+/// for an ICMP error. Gives whether the queue was empty; gives `owed` back
+/// when the row is not there, has no room left for it, or the entry pool
+/// has no free entry.
+fn enqueue<B, R: Pool<Row<B>, Handle = Id>, D: Pool<Entry<B>, Handle = Id>>(
+    rows: &mut R,
+    entries: &mut D,
+    config: &Config,
+    at: &Id,
+    owed: Owed<B>,
+    octets: usize,
+) -> Result<bool, Owed<B>> {
+    let Some(row) = rows.get_mut(at) else {
+        return Err(owed);
+    };
+    let report = match &owed {
+        Owed::Icmp(_) => true,
+        Owed::Datagram { .. } => false,
+    };
+    if report {
+        if row.reports >= config.report_capacity {
+            return Err(owed);
+        }
+    } else if config.receive_buffer - row.used < octets {
+        return Err(owed);
     }
+    let was_empty = row.first.is_none();
+    if was_empty {
+        row.first = Some(owed);
+        // It goes at the back of the ready list.
+        row.ready_next = None;
+    } else {
+        let entry = match entries.take(Entry { owed, next: None }) {
+            Ok(entry) => entry,
+            Err(back) => return Err(back.owed),
+        };
+        match row.tail {
+            Some(last) => set_entry_next(entries, &last, Some(entry)),
+            None => row.head = Some(entry),
+        }
+        row.tail = Some(entry);
+    }
+    row.used += octets;
+    if report {
+        row.reports += 1;
+    }
+    Ok(was_empty)
 }
 
 /// Entry `at` is followed by `next` in its queue.
@@ -1293,88 +1407,110 @@ fn set_entry_next<B, D: Pool<Entry<B>, Handle = Id>>(entries: &mut D, at: &Id, n
     }
 }
 
-/// Row `at`'s queue ends at `entry`, and starts there too when it was
-/// empty.
-fn set_queue_tail<R: Pool<Row, Handle = Id>>(rows: &mut R, at: &Id, entry: Id, was_empty: bool) {
-    if let Some(row) = rows.get_mut(at) {
-        row.tail = Some(entry);
-        if was_empty {
-            row.head = Some(entry);
-        }
-    }
-}
-
 /// The row after `at` in the ready list.
-fn ready_next<R: Pool<Row, Handle = Id>>(rows: &R, at: &Id) -> Option<Id> {
+fn ready_next<B, R: Pool<Row<B>, Handle = Id>>(rows: &R, at: &Id) -> Option<Id> {
     match rows.get(at) {
         Some(row) => row.ready_next,
         None => None,
     }
 }
 
-/// The entry after `at` in its queue.
-fn entry_next<B, D: Pool<Entry<B>, Handle = Id>>(entries: &D, at: &Id) -> Option<Id> {
-    match entries.get(at) {
-        Some(e) => e.next,
+/// Whether row `at` holds more than its oldest delivery, and the row
+/// after it in the ready list.
+fn row_turn<B, R: Pool<Row<B>, Handle = Id>>(rows: &R, at: &Id) -> Option<(bool, Option<Id>)> {
+    match rows.get(at) {
+        Some(row) => Some((row.head.is_some(), row.ready_next)),
         None => None,
     }
 }
 
-/// The entry after `at` in its queue, and what entry `at` takes of its
-/// row: the octets of a datagram with its header, or one report.
-fn entry_charge<B: AsRef<[u8]>, D: Pool<Entry<B>, Handle = Id>>(
-    entries: &D,
-    at: &Id,
-) -> (Option<Id>, usize, bool) {
-    match entries.get(at) {
-        Some(e) => match &e.item.0 {
-            HostUp::Held { held, .. } => (
-                e.next,
-                held.datagram.data.as_ref().len() + HEADER_LEN,
-                false,
-            ),
-            HostUp::Icmp { .. } => (e.next, 0, true),
-            _ => (e.next, 0, false),
-        },
-        None => (None, 0, false),
+/// Takes the oldest entry of row `at`'s queue out, gives back what it took
+/// of the row, and builds the record of it: a datagram's from what it
+/// keeps, an ICMP error's out of the report pool.
+fn deliver<
+    B: AsRef<[u8]>,
+    R: Pool<Row<B>, Handle = Id>,
+    D: Pool<Entry<B>, Handle = Id>,
+    E: Pool<IcmpError<B>, Handle = Id>,
+>(
+    rows: &mut R,
+    entries: &mut D,
+    reports: &mut E,
+    at: Id,
+) -> Option<Up<HostUp<B>>> {
+    let Some(row) = rows.get_mut(&at) else {
+        return None;
+    };
+    let Some(owed) = row.first.take() else {
+        return None;
+    };
+    // The row leaves the ready list, or goes to its back.
+    row.ready_next = None;
+    // The second oldest moves up into the row.
+    if let Some(second) = row.head {
+        match entries.give(second) {
+            Some(Entry {
+                owed: next,
+                next: after,
+            }) => {
+                row.first = Some(next);
+                row.head = after;
+                if after.is_none() {
+                    row.tail = None;
+                }
+            }
+            None => row.head = None,
+        }
     }
-}
-
-/// Whether entry `at` holds a SEND result that has come.
-fn entry_ready<B, D: Pool<Entry<B>, Handle = Id>>(entries: &D, at: &Id) -> bool {
-    match entries.get(at) {
-        Some(e) => !e.awaiting,
-        None => false,
-    }
-}
-
-/// Entry `at`, when it holds a SEND result that has come.
-fn ready_entry<'a, B, D: Pool<Entry<B>, Handle = Id>>(
-    entries: &'a D,
-    at: &Id,
-) -> Option<&'a Entry<B>> {
-    match entries.get(at) {
-        Some(e) => {
-            if e.awaiting {
-                None
-            } else {
-                Some(e)
+    match owed {
+        Owed::Datagram {
+            data,
+            options,
+            source,
+            destination,
+            specific,
+            src_port,
+            dst_port,
+            tos,
+            checksummed,
+        } => {
+            row.used -= data.as_ref().len() + HEADER_LEN;
+            Some(Up(FromUdp::Held {
+                handle: at,
+                held: Held {
+                    port: row.port,
+                    datagram: Delivered {
+                        src_port: if src_port == 0 { None } else { Some(src_port) },
+                        dst_port,
+                        data,
+                        addrs: IpAddrs {
+                            src: source,
+                            dst: destination,
+                        },
+                        checksummed,
+                        specific_destination: specific,
+                    },
+                    options,
+                    tos: Some(tos),
+                },
+            }))
+        }
+        Owed::Icmp(report) => {
+            row.reports -= 1;
+            match reports.give(report) {
+                Some(e) => Some(Up(FromUdp::Icmp {
+                    handle: at,
+                    port: row.port,
+                    e,
+                })),
+                None => None,
             }
         }
-        None => None,
-    }
-}
-
-/// The oldest entry of row `at`'s queue.
-fn row_head<R: Pool<Row, Handle = Id>>(rows: &R, at: &Id) -> Option<Id> {
-    match rows.get(at) {
-        Some(row) => row.head,
-        None => None,
     }
 }
 
 /// The row after `at` in its bucket of the port index.
-fn bucket_next<R: Pool<Row, Handle = Id>>(rows: &R, at: &Id) -> Option<Id> {
+fn bucket_next<B, R: Pool<Row<B>, Handle = Id>>(rows: &R, at: &Id) -> Option<Id> {
     match rows.get(at) {
         Some(row) => row.bucket_next,
         None => None,
@@ -1382,14 +1518,14 @@ fn bucket_next<R: Pool<Row, Handle = Id>>(rows: &R, at: &Id) -> Option<Id> {
 }
 
 /// Row `at` is followed by `next` in its bucket.
-fn set_bucket_next<R: Pool<Row, Handle = Id>>(rows: &mut R, at: &Id, next: Option<Id>) {
+fn set_bucket_next<B, R: Pool<Row<B>, Handle = Id>>(rows: &mut R, at: &Id, next: Option<Id>) {
     if let Some(row) = rows.get_mut(at) {
         row.bucket_next = next;
     }
 }
 
 /// Row `at` is followed by `next` in the ready list.
-fn set_ready_next<R: Pool<Row, Handle = Id>>(rows: &mut R, at: &Id, next: Option<Id>) {
+fn set_ready_next<B, R: Pool<Row<B>, Handle = Id>>(rows: &mut R, at: &Id, next: Option<Id>) {
     if let Some(row) = rows.get_mut(at) {
         row.ready_next = next;
     }
@@ -1397,12 +1533,14 @@ fn set_ready_next<R: Pool<Row, Handle = Id>>(rows: &mut R, at: &Id, next: Option
 
 /// A port is suitable for a receive port on `address` when the one it
 /// makes overlaps no bound one.
-impl<P, B, L, R, D, X, K> Suitable<Option<Address>> for Udp<P, B, L, R, D, X, K>
+impl<P, B, L, R, D, E, S, X, K> Suitable<Option<Address>> for Udp<P, B, L, R, D, E, S, X, K>
 where
     P: Ip,
     B: Packet,
-    R: Pool<Row, Handle = Id>,
+    R: Pool<Row<B>, Handle = Id>,
     D: Pool<Entry<B>, Handle = Id>,
+    E: Pool<IcmpError<B>, Handle = Id>,
+    S: AsRef<[Waiting]> + AsMut<[Waiting]>,
     X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
     K: Packets<Packet = B>,
 {
