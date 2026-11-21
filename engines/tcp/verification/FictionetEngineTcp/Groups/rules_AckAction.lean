@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_CYCLE
 public import FictionetEngineTcp.Groups.rules_lt32
+public import FictionetEngineTcp.Groups.rules_le32
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

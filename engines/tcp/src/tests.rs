@@ -1725,3 +1725,29 @@ fn time_wait_old_syn_reopens_nothing() {
     assert_eq!(run.a.tcp.state(), State::TimeWait);
     assert!(run.a.tcp.previous_time_wait.is_none());
 }
+
+/// Sets A's ISS service so the ISS drawn at `now` is `iss`.
+fn draw_next(a: &mut Side<160>, now: u64, iss: u32) {
+    a.tcp.services.iss = iss.wrapping_sub((now as u32).wrapping_mul(250));
+}
+
+/// RFC 9293 section 3.6, MAY-2 condition (1) (`TcpProtoSpec.ReopenIsnOk`):
+/// the new ISS must be larger than SND.NXT - 1 in the modular order. Half a
+/// cycle past it is not larger, so that SYN reopens nothing; one less is.
+#[test]
+fn time_wait_reuse_needs_an_iss_less_than_half_a_cycle_past() {
+    for (past, reopens) in [(1u32 << 31, false), ((1u32 << 31) - 1, true)] {
+        let (mut run, now) = a_in_time_wait();
+        let last = control::wire(run.a.tcp.tcb.snd_next - 1);
+        let later = now + 5_000;
+        draw_next(&mut run.a, later, last.wrapping_add(past));
+        let syn = time_wait_syn(&run.a, 1000);
+        step_below(&mut run.a.tcp, later, vec![arrival(syn, false)]);
+        let state = run.a.tcp.state();
+        if reopens {
+            assert_eq!(state, State::SynReceived);
+        } else {
+            assert_eq!(state, State::TimeWait);
+        }
+    }
+}
