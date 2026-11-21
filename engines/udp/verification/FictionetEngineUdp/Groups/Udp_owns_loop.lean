@@ -6,10 +6,12 @@ public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.pool_Pool
+public import FictionetInterfaceDatagrams.Groups.TransportError
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRequest
-public import FictionetEngineUdp.Groups.rows_Entry
-public import FictionetEngineUdp.Groups.rows_Row
+public import FictionetEngineUdp.Groups.kept_Owed
+public import FictionetEngineUdp.Groups.kept_Waiting
+public import FictionetEngineUdp.Groups.IcmpMessage
 public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.Udp_bucket
 public import FictionetEngineUdp.Groups.Udp_tos_value
@@ -30,13 +32,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::owns]: loop 0:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, E, S, X, K>}::owns]: loop 0:
     Source: 'engines/udp/src/lib.rs' -/
 @[rust_loop]
 def Udp.owns_loop
-  {R : Type _} (fictionet_corepoolPoolRRowIdInst : fictionet_core.pool.Pool R
-  rows.Row fictionet_core.pool.Id) («at» : Option fictionet_core.pool.Id)
-  (t : R) (source : fictionet_core.net.header.Address) (port : Std.U16) :
+  {B : Type _} {R : Type _} (fictionet_corepoolPoolRRowIdInst :
+  fictionet_core.pool.Pool R (kept.Row B) fictionet_core.pool.Id)
+  («at» : Option fictionet_core.pool.Id) (t : R)
+  (source : fictionet_core.net.header.Address) (port : Std.U16) :
   Result (Option fictionet_core.pool.Id)
   := do
   match «at» with
@@ -62,20 +65,26 @@ def Udp.owns_loop
           port
 partial_fixpoint
 
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::owns]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, E, S, X, K>}::owns]:
     Source: 'engines/udp/src/lib.rs' -/
 def Udp.owns
-  {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {X : Type _}
-  {K : Type _} (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
-  (fictionet_corepoolPoolRRowIdInst : fictionet_core.pool.Pool R rows.Row
-  fictionet_core.pool.Id) (fictionet_corepoolPoolDEntryIdInst :
-  fictionet_core.pool.Pool D (rows.Entry B) fictionet_core.pool.Id)
+  {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {E : Type _}
+  {S : Type _} {X : Type _} {K : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (fictionet_corepoolPacketInst :
+  fictionet_core.pool.Packet B) (fictionet_corepoolPoolRRowIdInst :
+  fictionet_core.pool.Pool R (kept.Row B) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolDEntryIdInst : fictionet_core.pool.Pool D (kept.Entry
+  B) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst :
+  fictionet_core.pool.Pool E (fictionet_interface_datagrams.TransportError B
+  IcmpMessage) fictionet_core.pool.Id) (coreconvertAsRefSSliceWaitingInst :
+  core.convert.AsRef S (Slice kept.Waiting)) (coreconvertAsMutSSliceWaitingInst
+  : core.convert.AsMut S (Slice kept.Waiting))
   (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
   fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
   core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
   (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B)
-  (self : Udp P B L R D X K) (source : fictionet_core.net.header.Address)
+  (self : Udp P B L R D E S X K) (source : fictionet_core.net.header.Address)
   (port : Std.U16) :
   Result (Option fictionet_core.pool.Id)
   := do
@@ -83,25 +92,33 @@ def Udp.owns
   let i ←
     Udp.bucket fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
       fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+      fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst
+      coreconvertAsRefSSliceWaitingInst coreconvertAsMutSSliceWaitingInst
       coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
       fictionet_corepoolPacketsInst self port
   let «at» ← Slice.index_usize s i
   Udp.owns_loop fictionet_corepoolPoolRRowIdInst «at» self.rows source port
 
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::send_source]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, E, S, X, K>}::send_source]:
     Source: 'engines/udp/src/lib.rs' -/
 def Udp.send_source
-  {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {X : Type _}
-  {K : Type _} (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
-  (fictionet_corepoolPoolRRowIdInst : fictionet_core.pool.Pool R rows.Row
-  fictionet_core.pool.Id) (fictionet_corepoolPoolDEntryIdInst :
-  fictionet_core.pool.Pool D (rows.Entry B) fictionet_core.pool.Id)
+  {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {E : Type _}
+  {S : Type _} {X : Type _} {K : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (fictionet_corepoolPacketInst :
+  fictionet_core.pool.Packet B) (fictionet_corepoolPoolRRowIdInst :
+  fictionet_core.pool.Pool R (kept.Row B) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolDEntryIdInst : fictionet_core.pool.Pool D (kept.Entry
+  B) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst :
+  fictionet_core.pool.Pool E (fictionet_interface_datagrams.TransportError B
+  IcmpMessage) fictionet_core.pool.Id) (coreconvertAsRefSSliceWaitingInst :
+  core.convert.AsRef S (Slice kept.Waiting)) (coreconvertAsMutSSliceWaitingInst
+  : core.convert.AsMut S (Slice kept.Waiting))
   (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
   fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
   core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
   (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B)
-  (self : Udp P B L R D X K)
+  (self : Udp P B L R D E S X K)
   (req : fictionet_interface_datagrams_with_ports.SendRequest B) :
   Result (core.result.Result (fictionet_core.net.header.Address × (Option
     fictionet_core.pool.Id))
@@ -110,8 +127,11 @@ def Udp.send_source
   let r ←
     Udp.choose_source fictionet_coreendpointsIpInst
       fictionet_corepoolPacketInst fictionet_corepoolPoolRRowIdInst
-      fictionet_corepoolPoolDEntryIdInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst fictionet_corepoolPacketsInst self req
+      fictionet_corepoolPoolDEntryIdInst
+      fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst
+      coreconvertAsRefSSliceWaitingInst coreconvertAsMutSSliceWaitingInst
+      coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
+      fictionet_corepoolPacketsInst self req
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
@@ -120,6 +140,8 @@ def Udp.send_source
       let b ←
         Udp.fits fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
           fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+          fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst
+          coreconvertAsRefSSliceWaitingInst coreconvertAsMutSSliceWaitingInst
           coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
           fictionet_corepoolPacketsInst self req val
       if b
@@ -131,6 +153,8 @@ def Udp.send_source
       let o ←
         Udp.owns fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
           fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+          fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst
+          coreconvertAsRefSSliceWaitingInst coreconvertAsMutSSliceWaitingInst
           coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
           fictionet_corepoolPacketsInst self val req.src_port
       match o with
@@ -141,6 +165,8 @@ def Udp.send_source
         let b ←
           Udp.fits fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
             fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+            fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst
+            coreconvertAsRefSSliceWaitingInst coreconvertAsMutSSliceWaitingInst
             coreconvertAsRefXSliceOptionIdInst
             coreconvertAsMutXSliceOptionIdInst fictionet_corepoolPacketsInst
             self req val

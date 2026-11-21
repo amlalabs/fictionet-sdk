@@ -5,15 +5,11 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.pool_Pool
-public import FictionetCore.Groups.stack_Up
-public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
+public import FictionetInterfaceDatagrams.Groups.TransportError
+public import FictionetEngineUdp.Groups.kept_Owed
+public import FictionetEngineUdp.Groups.kept_Waiting
 public import FictionetEngineUdp.Groups.IcmpMessage
-public import FictionetEngineUdp.Groups.rows_Entry
-public import FictionetEngineUdp.Groups.rows_Row
 public import FictionetEngineUdp.Groups.Config
-public import FictionetEngineUdp.Groups.set_queue_tail
-public import FictionetEngineUdp.Groups.set_entry_next
-public import FictionetEngineUdp.Groups.queue_end
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,94 +27,40 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::make_ready]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, E, S, X, K>}::make_ready]:
     Source: 'engines/udp/src/lib.rs' -/
 def Udp.make_ready
-  {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {X : Type _}
-  {K : Type _} (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
-  (fictionet_corepoolPoolRRowIdInst : fictionet_core.pool.Pool R rows.Row
-  fictionet_core.pool.Id) (fictionet_corepoolPoolDEntryIdInst :
-  fictionet_core.pool.Pool D (rows.Entry B) fictionet_core.pool.Id)
+  {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {E : Type _}
+  {S : Type _} {X : Type _} {K : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (fictionet_corepoolPacketInst :
+  fictionet_core.pool.Packet B) (fictionet_corepoolPoolRRowIdInst :
+  fictionet_core.pool.Pool R (kept.Row B) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolDEntryIdInst : fictionet_core.pool.Pool D (kept.Entry
+  B) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst :
+  fictionet_core.pool.Pool E (fictionet_interface_datagrams.TransportError B
+  IcmpMessage) fictionet_core.pool.Id) (coreconvertAsRefSSliceWaitingInst :
+  core.convert.AsRef S (Slice kept.Waiting)) (coreconvertAsMutSSliceWaitingInst
+  : core.convert.AsMut S (Slice kept.Waiting))
   (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
   fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
   core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
   (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B)
-  (self : Udp P B L R D X K) («at» : fictionet_core.pool.Id) :
-  Result (Udp P B L R D X K)
+  (self : Udp P B L R D E S X K) («at» : fictionet_core.pool.Id) :
+  Result (Udp P B L R D E S X K)
   := do
-  let (o, get_mut_back) ←
-    fictionet_corepoolPoolRRowIdInst.get_mut self.rows «at»
-  let t ←
-    match o with
-    | none => ok (get_mut_back none)
-    | some row => ok (get_mut_back (some { row with ready_next := none }))
   match self.ready_tail with
   | none =>
-    ok
-      {
-        self
-          with
-          rows := t, ready_head := (some «at»), ready_tail := (some «at»)
-      }
+    ok { self with ready_head := (some «at»), ready_tail := (some «at») }
   | some last =>
-    let (o1, get_mut_back1) ← fictionet_corepoolPoolRRowIdInst.get_mut t last
-    match o1 with
+    let (o, get_mut_back) ←
+      fictionet_corepoolPoolRRowIdInst.get_mut self.rows last
+    match o with
     | none =>
-      let t1 := get_mut_back1 none
-      ok { self with rows := t1, ready_tail := (some «at») }
+      let t := get_mut_back none
+      ok { self with rows := t, ready_tail := (some «at») }
     | some row =>
-      let t1 := get_mut_back1 (some { row with ready_next := (some «at») })
-      ok { self with rows := t1, ready_tail := (some «at») }
-
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::push]:
-    Source: 'engines/udp/src/lib.rs' -/
-def Udp.push
-  {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {X : Type _}
-  {K : Type _} (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
-  (fictionet_corepoolPoolRRowIdInst : fictionet_core.pool.Pool R rows.Row
-  fictionet_core.pool.Id) (fictionet_corepoolPoolDEntryIdInst :
-  fictionet_core.pool.Pool D (rows.Entry B) fictionet_core.pool.Id)
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B)
-  (self : Udp P B L R D X K) («at» : fictionet_core.pool.Id)
-  (item : fictionet_core.stack.Up
-  (fictionet_interface_datagrams_with_ports.FromUdp fictionet_core.pool.Id B
-  IcmpMessage)) :
-  Result (Bool × (Udp P B L R D X K))
-  := do
-  let o ← queue_end fictionet_corepoolPoolRRowIdInst self.rows «at»
-  match o with
-  | none => ok (false, self)
-  | some p =>
-    let (tail, was_empty) := p
-    let (r, t) ←
-      fictionet_corepoolPoolDEntryIdInst.take self.entries
-        ({ item, awaiting := false, next := none } : rows.Entry B)
-    match r with
-    | core.result.Result.Ok entry =>
-      let t1 ←
-        match tail with
-        | none => ok t
-        | some last =>
-          set_entry_next fictionet_corepoolPoolDEntryIdInst t last (some entry)
-      let t2 ←
-        set_queue_tail fictionet_corepoolPoolRRowIdInst self.rows «at» entry
-          was_empty
-      if was_empty
-      then
-        let self1 ←
-          Udp.make_ready fictionet_coreendpointsIpInst
-            fictionet_corepoolPacketInst fictionet_corepoolPoolRRowIdInst
-            fictionet_corepoolPoolDEntryIdInst
-            coreconvertAsRefXSliceOptionIdInst
-            coreconvertAsMutXSliceOptionIdInst fictionet_corepoolPacketsInst
-            { self with rows := t2, entries := t1 } «at»
-        ok (true, self1)
-      else ok (true, { self with rows := t2, entries := t1 })
-    | core.result.Result.Err _ => ok (false, { self with entries := t })
+      let t := get_mut_back (some { row with ready_next := (some «at») })
+      ok { self with rows := t, ready_tail := (some «at») }
 
 end fictionet_engine_udp
