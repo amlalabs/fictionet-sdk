@@ -2,9 +2,11 @@ use core::marker::PhantomData;
 
 use crate::{Holds, Room, SM, Source, Time, Wake};
 
+mod demux;
 mod example;
 mod fork;
 
+pub use demux::{Ascend, At, Demux, Descend, Number, Of, On, Outgoing, Pass, Routed, Routes};
 pub use fork::Fork;
 
 /// An item on its way up a stack.

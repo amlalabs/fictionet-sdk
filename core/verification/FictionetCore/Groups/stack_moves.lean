@@ -10,8 +10,8 @@ public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Holds
 public import FictionetCore.Groups.Time_earliest
 public import FictionetCore.Groups.Time_due
-public import FictionetCore.Groups.stack_offers
 public import FictionetCore.Groups.stack_busy
+public import FictionetCore.Groups.stack_offers
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
