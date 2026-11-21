@@ -13,11 +13,13 @@
 //! so the records' `ipv6` flag is the family of their addresses.
 //!
 //! Up, from the link: a received IP packet with how its frame was addressed,
-//! or a report that a transmission failed ([`IpInput`]), and what became of an
-//! address IP installed ([`AddressReport`]). Down, from IP: a datagram with
+//! or a report that a transmission failed ([`IpInput`]), what became of an
+//! address IP installed ([`AddressReport`]), and a packet whose next hop could
+//! not be resolved ([`AddressUnreachable`]). Down, from IP: a datagram with
 //! the next hop IP chose and its TOS ([`Frame`]), an IPv4 resolution request
 //! ([`Packet4`]), an IPv6 link request ([`Packet6`]), reachability advice for
-//! a neighbor ([`Confirm`]), and an address to install or withdraw
+//! a neighbor ([`Confirm`]), advice that delivery to a neighbor is failing
+//! ([`DeliveryProblem`]), and an address to install or withdraw
 //! ([`AddressRequest`]).
 
 pub use fictionet_core::net::Address;
@@ -117,7 +119,7 @@ pub struct Confirm {
     pub neighbor: u128,
 }
 
-/// An IPv6 unicast address IP gives the link or takes back,
+/// An IPv6 address IP gives the link or takes back,
 /// `StackBoundary.AddressRequest`.
 ///
 /// IP holds the host's address list and passes each change down. "Duplicate
@@ -127,7 +129,15 @@ pub struct Confirm {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AddressRequest {
     /// `install`: put the address on the interface, after its test.
-    Install(u128),
+    Install {
+        /// `address`: the address.
+        address: u128,
+        /// `anycast`: it is an anycast address. "Duplicate Address Detection
+        /// MUST NOT be performed on anycast addresses (note that anycast
+        /// addresses cannot syntactically be distinguished from unicast
+        /// addresses)" (RFC 4862 5.4).
+        anycast: bool,
+    },
     /// `withdraw`: take the address off the interface.
     Withdraw(u128),
 }
@@ -146,6 +156,41 @@ pub enum AddressReport {
     /// as described above MUST NOT be assigned to an interface" (RFC 4862
     /// 5.4.5).
     Duplicate(u128),
+    /// `deprecated`: "A preferred address becomes deprecated when its
+    /// preferred lifetime expires" (RFC 4862 5.5.4).
+    Deprecated(u128),
+    /// `preferred`: a deprecated address is preferred again, its preferred
+    /// lifetime reset (RFC 4862 5.5.3 e)).
+    Preferred(u128),
+    /// `invalid`: "A valid address becomes invalid when its valid lifetime
+    /// expires" (RFC 4862 2); it is no longer assigned.
+    Invalid(u128),
+}
+
+/// A packet the link could not send because address resolution for its next
+/// hop failed, `StackBoundary.AddressUnreachable`.
+///
+/// "The sender MUST return ICMP destination unreachable indications with code
+/// 3 (Address Unreachable) for each packet queued awaiting address
+/// resolution" (RFC 4861 7.2.2).
+#[derive(Clone, Copy, Debug)]
+pub struct AddressUnreachable<B> {
+    /// `nextHop`: the hop whose resolution failed.
+    pub next_hop: Address,
+    /// `packet`: the packet.
+    pub packet: B,
+}
+
+/// IP's advice to the link that delivery to a neighbor is failing,
+/// `StackBoundary.DeliveryProblem`.
+///
+/// "(4) Higher-layer Advice -- Provide a call from the Internet layer to the
+/// link layer to indicate a delivery problem. The effect of this call would
+/// be to invalidate the corresponding cache entry" (RFC 1122 2.3.2.1).
+#[derive(Clone, Copy, Debug)]
+pub struct DeliveryProblem {
+    /// `neighbor`: the neighbor.
+    pub neighbor: Address,
 }
 
 /// An IPv4 resolution request, `StackBoundary.Packet4`.

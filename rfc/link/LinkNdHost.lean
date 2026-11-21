@@ -53,6 +53,7 @@ in `Link.Arp`.
 | RFC 4862 5.4, 5.4.5 | The link reports a unique address to IP as assigned and a duplicate as a duplicate (`StackBoundary.AddressReport`) | `DadVerdict.report` |
 | RFC 4862 5.5, 5.5.3 | Autoconfiguration enabled by default; the prefix option rules a) to e) | `autoconfigureDefault`, `slaac` |
 | RFC 4862 2, 5.5.4 | Preferred, deprecated and invalid addresses; deprecated stays valid as source and destination; invalid is neither | `addressState`, `AddressState.valid` |
+| RFC 4862 2, 5.5.4 | The link reports an address's state to IP (`StackBoundary.AddressReport`) | `AddressState.report` |
 | RFC 1122 2.3.2.1 | A mechanism that flushes out-of-date ARP entries; a configurable timeout; ARP flood prevention | `Link.Arp.Flush`, `Link.Arp.RequestSpacing` |
 | RFC 1122 2.3.2.2 | Keep at least the latest packet for an unresolved address | `Link.Arp.saveLatest` |
 
@@ -207,7 +208,8 @@ inductive Action where
   /-- Send the packets queued for the neighbor (sections 7.2.5 and 7.3.3). -/
   | sendQueued
   /-- Return ICMP destination unreachable, code 3, for each queued packet
-  (section 7.2.2). -/
+  (section 7.2.2): each goes back to IP as the shared boundary record
+  `StackBoundary.AddressUnreachable`. -/
   | addressUnreachable
   /-- Remove the neighbor from the Default Router List and make the
   Destination Cache entries using it redo next-hop determination (sections
@@ -1956,6 +1958,13 @@ def addressState (now : Nat) (validUntil preferredUntil : Expiry) : AddressState
   if !alive now validUntil then .invalid
   else if alive now preferredUntil then .preferred else .deprecated
 
+/-- What the link reports to IP when an assigned address enters state `st`:
+the shared boundary record `StackBoundary.AddressReport` (RFC 4862 2, 5.5.4). -/
+def AddressState.report (address : Ip6) : AddressState → StackBoundary.AddressReport
+  | .preferred => .preferred address.toList
+  | .deprecated => .deprecated address.toList
+  | .invalid => .invalid address.toList
+
 /-- A valid address (preferred or deprecated) may be a source and is
 accepted as a destination; an invalid one is neither. -/
 def AddressState.valid : AddressState → Bool
@@ -2068,6 +2077,8 @@ inductive Flush where
   | timeout (ms : Nat)
   | unicastPoll (interval polls : Nat)
   | linkLayerAdvice
+  /-- IP's call to the link "to indicate a delivery problem", which crosses as
+  the shared boundary record `StackBoundary.DeliveryProblem`. -/
   | higherLayerAdvice
   deriving DecidableEq, Repr
 
