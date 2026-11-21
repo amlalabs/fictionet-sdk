@@ -28,15 +28,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_interface_sockets::Event<E, P, F, B, D, M, I>>> for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::next]:
+/-- [fictionet_engine_sockets::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_interface_sockets::Event<E, P, F, B, D, M, I, X, G, C>>> for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::next]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 def Sockets.Insts.Fictionet_coreSourceUpEvent.next
   {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _}
-  (self : Sockets R H L E P F B D M I) :
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (self : Sockets R H L E P F B D M I X G C) :
   Result ((Option (fictionet_core.stack.Up (fictionet_interface_sockets.Event E
-    P F B D M I))) × (Sockets R H L E P F B D M I))
+    P F B D M I X G C))) × (Sockets R H L E P F B D M I X G C))
   := do
   let (o, q) ←
     fictionet_core.queue.Queue.Insts.Fictionet_coreSource.next self.up
@@ -44,25 +44,26 @@ def Sockets.Insts.Fictionet_coreSourceUpEvent.next
   | none => ok (none, { self with up := q })
   | some event => ok (some event, { self with up := q })
 
-/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_interface_sockets::Event<E, P, F, B, D, M, I>>> for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}]
+/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_interface_sockets::Event<E, P, F, B, D, M, I, X, G, C>>> for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}]
     Source: 'engines/sockets/src/lib.rs' -/
 @[reducible]
 def Sockets.Insts.Fictionet_coreSourceUpEvent (R : Type _) (H : Type _) (L :
   Type _) (E : Type _) (P : Type _) (F : Type _) (B : Type _) (D : Type _) (M :
-  Type _) (I : Type _) : fictionet_core.Source (Sockets R H L E P F B D M I)
-  (fictionet_core.stack.Up (fictionet_interface_sockets.Event E P F B D M I))
-  := {
+  Type _) (I : Type _) (X : Type _) (G : Type _) (C : Type _) :
+  fictionet_core.Source (Sockets R H L E P F B D M I X G C)
+  (fictionet_core.stack.Up (fictionet_interface_sockets.Event E P F B D M I X G
+  C)) := {
   next := Sockets.Insts.Fictionet_coreSourceUpEvent.next
   ready := fictionet_core.Source.ready.default (fictionet_core.stack.Up
-    (fictionet_interface_sockets.Event E P F B D M I))
+    (fictionet_interface_sockets.Event E P F B D M I X G C))
   skip := fictionet_core.Source.skip.default (fictionet_core.stack.Up
-    (fictionet_interface_sockets.Event E P F B D M I))
+    (fictionet_interface_sockets.Event E P F B D M I X G C))
   front := fictionet_core.Source.front.default (fictionet_core.stack.Up
-    (fictionet_interface_sockets.Event E P F B D M I))
+    (fictionet_interface_sockets.Event E P F B D M I X G C))
   discard := fictionet_core.Source.discard.default (fictionet_core.stack.Up
-    (fictionet_interface_sockets.Event E P F B D M I))
+    (fictionet_interface_sockets.Event E P F B D M I X G C))
   octets := fictionet_core.Source.octets.default (fictionet_core.stack.Up
-    (fictionet_interface_sockets.Event E P F B D M I))
+    (fictionet_interface_sockets.Event E P F B D M I X G C))
 }
 
 end fictionet_engine_sockets

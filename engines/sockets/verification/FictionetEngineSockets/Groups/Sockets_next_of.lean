@@ -26,19 +26,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::next_of]:
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::next_of]:
     Source: 'engines/sockets/src/lib.rs' -/
 def Sockets.next_of
   {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _}
-  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
-  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id)
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
   (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
   (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H L E P F B D M I) (record : fictionet_core.pool.Id) :
+  (self : Sockets R H L E P F B D M I X G C) (record : fictionet_core.pool.Id)
+  :
   Result (Option fictionet_core.pool.Id)
   := do
   let o ← fictionet_corepoolPoolRRecordIdInst.get self.records record
@@ -54,20 +55,22 @@ def Sockets.next_of
     | Record.Opening _ => ok none
     | Record.Port _ => ok none
 
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::pop_waiting]:
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::pop_waiting]:
     Source: 'engines/sockets/src/lib.rs' -/
 def Sockets.pop_waiting
   {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _}
-  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
-  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id)
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
   (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
   (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H L E P F B D M I) (binding : fictionet_core.pool.Id) :
-  Result ((Option fictionet_core.pool.Id) × (Sockets R H L E P F B D M I))
+  (self : Sockets R H L E P F B D M I X G C) (binding : fictionet_core.pool.Id)
+  :
+  Result ((Option fictionet_core.pool.Id) × (Sockets R H L E P F B D M I X G
+    C))
   := do
   let o ←
     Sockets.oldest_waiting fictionet_corepoolPoolRRecordIdInst

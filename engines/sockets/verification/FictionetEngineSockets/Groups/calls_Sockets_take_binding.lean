@@ -38,21 +38,22 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::take_binding]:
+/-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::take_binding]:
     Source: 'engines/sockets/src/calls.rs' -/
 def calls.Sockets.take_binding
   {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _}
-  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
-  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id)
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
   (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
   (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H L E P F B D M I) (endpoint : E) (backlog : Std.U32) :
+  (self : Sockets R H L E P F B D M I X G C) (endpoint : E) (backlog : Std.U32)
+  :
   Result ((Option (fictionet_core.pool.Id × fictionet_core.pool.Id)) ×
-    (Sockets R H L E P F B D M I))
+    (Sockets R H L E P F B D M I X G C))
   := do
   let (r, t) ←
     fictionet_corepoolPoolRRecordIdInst.take self.records (Record.Binding
@@ -88,21 +89,21 @@ def calls.Sockets.take_binding
       ok (none, { self with records := t2 })
   | core.result.Result.Err _ => ok (none, { self with records := t })
 
-/-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::bind]:
+/-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::bind]:
     Source: 'engines/sockets/src/calls.rs' -/
 def calls.Sockets.bind
   {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _}
-  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
-  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id)
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
   (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
   (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H L E P F B D M I) (endpoint : E) (backlog : Std.U32)
+  (self : Sockets R H L E P F B D M I X G C) (endpoint : E) (backlog : Std.U32)
   (receive : F) (send : F) :
-  Result (Sockets R H L E P F B D M I)
+  Result (Sockets R H L E P F B D M I X G C)
   := do
   let (self1, taken) ←
     if backlog = 0#u32
@@ -142,21 +143,21 @@ def calls.Sockets.bind
       coremarkerCopyInst1 self3 (ToTransport.Tcp
       (fictionet_interface_streams.Command.Listen endpoint receive send))
 
-/-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::call]:
+/-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::call]:
     Source: 'engines/sockets/src/calls.rs' -/
 def calls.Sockets.call
   {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _}
-  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
-  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id)
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
   (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
   (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H L E P F B D M I)
-  (command : fictionet_interface_sockets.Command E F B D) :
-  Result (Sockets R H L E P F B D M I)
+  (self : Sockets R H L E P F B D M I X G C)
+  (command : fictionet_interface_sockets.Command E F B D X) :
+  Result (Sockets R H L E P F B D M I X G C)
   := do
   match command with
   | fictionet_interface_sockets.Command.Bind endpoint backlog receive send =>
@@ -184,11 +185,11 @@ def calls.Sockets.call
       fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
       coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
       coremarkerCopyInst1 self endpoint receive send
-  | fictionet_interface_sockets.Command.Stream connection command1 =>
+  | fictionet_interface_sockets.Command.Stream connection call =>
     calls.Sockets.stream fictionet_corepoolPoolRRecordIdInst
       fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
       coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
-      coremarkerCopyInst1 self connection command1
+      coremarkerCopyInst1 self connection call
   | fictionet_interface_sockets.Command.Status connection =>
     calls.Sockets.status fictionet_corepoolPoolRRecordIdInst
       fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst

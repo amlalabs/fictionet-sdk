@@ -15,3 +15,4 @@ fictionet-core = { path = "../../core" }
 fictionet-interface-byte-stream = { path = "../byte-stream" }
 fictionet-interface-datagrams = { path = "../datagrams" }
 fictionet-interface-datagrams-with-ports = { path = "../datagrams-with-ports" }
+fictionet-interface-streams = { path = "../streams" }

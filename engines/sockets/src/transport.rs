@@ -5,7 +5,7 @@ use fictionet_core::pool::{Id, Pool};
 use crate::Link;
 use crate::{
     CallError, Command, Endpoint, Event, FromTransport, Held, Hold, Record, Sockets, ToTransport,
-    Writing, byte_stream, streams,
+    Writing, streams,
 };
 
 /// What a record is, read before it changes.
@@ -18,10 +18,10 @@ enum Kind {
     Other,
 }
 
-impl<R, H, L, E, P, F, B, D, M, I> Sockets<R, H, L, E, P, F, B, D, M, I>
+impl<R, H, L, E, P, F, B, D, M, I, X, G, C> Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>
 where
     R: Pool<Record<E, P>, Handle = Id>,
-    H: Pool<Held<B>, Handle = Id>,
+    H: Pool<Held<G, C>, Handle = Id>,
     L: AsRef<[Link]> + AsMut<[Link]>,
     E: Endpoint + Copy,
     P: Copy,
@@ -41,7 +41,7 @@ where
 
     /// Whether the layer takes `item` now: what TCP tells of a connection
     /// the user has not accepted needs room in the pool of held things.
-    pub(crate) fn takes(&self, item: &FromTransport<P, F, B, D, M, I>) -> bool {
+    pub(crate) fn takes(&self, item: &FromTransport<P, F, D, M, I, G, C>) -> bool {
         let slot = match item {
             FromTransport::Tcp(
                 streams::Event::Stream { slot, .. } | streams::Event::Writable { slot, .. },
@@ -56,7 +56,7 @@ where
 
     /// Takes one item from below. What TCP tells of a slot goes to the
     /// record on that slot; a slot that maps to no record is no record's.
-    pub(crate) fn below(&mut self, item: FromTransport<P, F, B, D, M, I>) {
+    pub(crate) fn below(&mut self, item: FromTransport<P, F, D, M, I, G, C>) {
         match item {
             FromTransport::Tcp(streams::Event::Named { slot }) => self.named(slot),
             FromTransport::Tcp(streams::Event::Refused { receive, send }) => {
@@ -67,9 +67,9 @@ where
                     self.opened(record, peer);
                 }
             }
-            FromTransport::Tcp(streams::Event::Stream { slot, event }) => {
+            FromTransport::Tcp(streams::Event::Stream { slot, notice }) => {
                 if let Some(record) = self.record_of(slot) {
-                    self.tcp_report(record, Hold::Event(event));
+                    self.tcp_report(record, Hold::Notice(notice));
                 }
             }
             FromTransport::Tcp(streams::Event::Closed {
@@ -115,7 +115,7 @@ where
             let _ = self.records.give(record);
             self.tell(ToTransport::Tcp(streams::Command::Stream {
                 slot,
-                command: byte_stream::Command::Abort,
+                call: streams::Call::Abort,
             }));
             return;
         }
@@ -135,7 +135,7 @@ where
                         found.listening = Some(record);
                     }
                 } else {
-                    self.release(record, binding, byte_stream::Command::Close);
+                    self.release(record, binding, streams::Call::Close);
                 }
             }
             Some(Record::Opening { .. }) => {
@@ -193,12 +193,12 @@ where
     /// held for one it has not accepted, dropped for a released record
     /// (`Step.tcpEvent`, `Step.tcpEventWaiting`, `Step.tcpEventReleasing`,
     /// and the same for room to write).
-    fn tcp_report(&mut self, slot: Id, item: Hold<B>) {
+    fn tcp_report(&mut self, slot: Id, item: Hold<G, C>) {
         match self.kind(slot) {
             Kind::Connection => match item {
-                Hold::Event(event) => self.say(Event::Stream {
+                Hold::Notice(notice) => self.say(Event::Stream {
                     connection: slot,
-                    event,
+                    notice,
                 }),
                 Hold::Writable(room) => self.say(Event::Writable {
                     connection: slot,
@@ -223,7 +223,7 @@ where
                 if let Some(tcp) = self.slot_of(slot) {
                     self.tell(ToTransport::Tcp(streams::Command::Stream {
                         slot: tcp,
-                        command: byte_stream::Command::Abort,
+                        call: streams::Call::Abort,
                     }));
                 }
             }
@@ -238,7 +238,7 @@ where
         if let Some(unbinding) = self.unbinding
             && unbinding == binding
         {
-            self.release(slot, binding, byte_stream::Command::Abort);
+            self.release(slot, binding, streams::Call::Abort);
             return;
         }
         let accepted = self.accept_waits(binding);

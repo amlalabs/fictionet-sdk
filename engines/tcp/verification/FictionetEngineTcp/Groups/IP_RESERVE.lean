@@ -5,6 +5,7 @@ public import FictionetEngineTcp.Groups.Config
 public import FictionetEngineTcp.Groups.POLLS
 public import FictionetEngineTcp.Groups.USER_RESERVE
 public import FictionetEngineTcp.Groups.Storage
+public import FictionetEngineTcp.Groups.SPENT_IP
 public import FictionetEngineTcp.Groups.IP_WORK
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,8 +36,10 @@ namespace fictionet_engine_tcp
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible]
-def IP_ROOM : Result Std.Usize := do let i ← POLLS * IP_WORK
-                                     IP_RESERVE + i
+def IP_ROOM : Result Std.Usize := do
+  let i ← POLLS * IP_WORK
+  let i1 ← IP_RESERVE + i
+  i1 + SPENT_IP
 
 /-- [fictionet_engine_tcp::valid_storage]:
     Source: 'engines/tcp/src/lib.rs' -/

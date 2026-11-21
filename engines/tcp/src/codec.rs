@@ -134,7 +134,8 @@ pub type Connection<B, T> =
     Stack<Codec<B>, T, Convert<types::FromIp<B>, types::FromIp<B>, types::ToIp<B>, types::ToIp<B>>>;
 
 /// The connection's reading of an option summary.
-const fn options_of(summary: &Summary) -> Options {
+#[must_use]
+pub const fn options_of(summary: &Summary) -> Options {
     let mut sack = [SackBlock { left: 0, right: 0 }; MAX_SACK];
     let mut index = 0;
     while index < MAX_SACK {
@@ -161,7 +162,8 @@ const fn options_of(summary: &Summary) -> Options {
 }
 
 /// The option summary of the connection's options.
-const fn summary_of(options: &Options) -> Summary {
+#[must_use]
+pub const fn summary_of(options: &Options) -> Summary {
     let mut sack = [segment::SackBlock { left: 0, right: 0 }; segment::SACK_MAX];
     let mut index = 0;
     while index < segment::SACK_MAX {
@@ -193,7 +195,7 @@ const fn summary_of(options: &Options) -> Summary {
 
 /// The connection's segment of decoded octets: its payload is the octets
 /// after the header, read in place.
-fn segment_of<B: AsRef<[u8]>>(bytes: B, decoded: &Decoded) -> Segment<B> {
+pub fn segment_of<B: AsRef<[u8]>>(bytes: B, decoded: &Decoded) -> Segment<B> {
     let header_len = 4 * (decoded.fields.data_offset as usize);
     let length = bytes.as_ref().len();
     let payload = if header_len < length {

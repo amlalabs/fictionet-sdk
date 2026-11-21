@@ -5,19 +5,19 @@ use fictionet_core::pool::{Id, Pool};
 use crate::Link;
 use crate::{
     Binding, CallError, Command, Endpoint, Event, Held, Record, Sockets, ToTransport, Writing,
-    after_command, byte_stream, streams,
+    after_command, streams,
 };
 
-impl<R, H, L, E, P, F, B, D, M, I> Sockets<R, H, L, E, P, F, B, D, M, I>
+impl<R, H, L, E, P, F, B, D, M, I, X, G, C> Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>
 where
     R: Pool<Record<E, P>, Handle = Id>,
-    H: Pool<Held<B>, Handle = Id>,
+    H: Pool<Held<G, C>, Handle = Id>,
     L: AsRef<[Link]> + AsMut<[Link]>,
     E: Endpoint + Copy,
     P: Copy,
 {
     /// Carries out one call of the user.
-    pub(crate) fn call(&mut self, command: Command<E, F, B, D>) {
+    pub(crate) fn call(&mut self, command: Command<E, F, B, D, X>) {
         match command {
             Command::Bind {
                 endpoint,
@@ -37,10 +37,7 @@ where
                 receive,
                 send,
             } => self.open(endpoint, receive, send),
-            Command::Stream {
-                connection,
-                command,
-            } => self.stream(connection, command),
+            Command::Stream { connection, call } => self.stream(connection, call),
             Command::Status { connection } => self.status(connection),
             Command::UdpBind { request } => self.udp_bind(request),
             Command::Udp { port, call } => self.udp(port, call),
@@ -292,38 +289,29 @@ where
         }));
     }
 
-    /// SEND, CLOSE or ABORT on a connection (`Step.streamOk`,
+    /// SEND, RECEIVE, CLOSE or ABORT on a connection (`Step.streamOk`,
     /// `Step.streamClosing`, `Step.streamGone`).
-    fn stream(&mut self, connection: Id, command: byte_stream::Command<B>) {
+    fn stream(&mut self, connection: Id, call: streams::Call<B, X>) {
         let writing = self.writing_of(connection);
         if matches!(writing, Writing::Aborted) {
-            let refused = Command::Stream {
-                connection,
-                command,
-            };
+            let refused = Command::Stream { connection, call };
             self.refuse(refused, CallError::ConnectionDoesNotExist);
             return;
         }
-        let Some(after) = after_command(writing, &command) else {
-            let refused = Command::Stream {
-                connection,
-                command,
-            };
+        let Some(after) = after_command(writing, &call) else {
+            let refused = Command::Stream { connection, call };
             self.refuse(refused, CallError::ConnectionClosing);
             return;
         };
         let Some(slot) = self.slot_of(connection) else {
-            let refused = Command::Stream {
-                connection,
-                command,
-            };
+            let refused = Command::Stream { connection, call };
             self.refuse(refused, CallError::ConnectionDoesNotExist);
             return;
         };
         if let Some(Record::Connection { writing, .. }) = self.records.get_mut(&connection) {
             *writing = after;
         }
-        self.tell(ToTransport::Tcp(streams::Command::Stream { slot, command }));
+        self.tell(ToTransport::Tcp(streams::Command::Stream { slot, call }));
     }
 
     /// STATUS on a connection the user holds and has not aborted, asked of
