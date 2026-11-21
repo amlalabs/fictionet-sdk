@@ -14,3 +14,9 @@ package protoX509 where
 @[default_target] lean_lib FictionetProtoX509
 
 @[default_target] lean_lib X509Codec
+
+@[default_target] lean_lib X509CodecTags
+
+@[default_target] lean_lib X509CodecPem
+
+@[default_target] lean_lib X509CodecFields

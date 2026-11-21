@@ -42,15 +42,13 @@ def x509.PemBlock.emitter
     then ok (core.result.Result.Err x509.Error.Limit)
     else
       let e ← fictionet_codec.base64.Encode.new self.data
-      let b1 ← core.slice.Slice.is_empty self.data
       ok (core.result.Result.Ok
         {
           label := self.label,
           data := e,
           state := 0#u8,
           offset := 0#usize,
-          column := 0#u8,
-          empty := b1
+          column := 0#u8
         })
   else ok (core.result.Result.Err x509.Error.Pem)
 
