@@ -4,6 +4,7 @@ import LinkEthDecode
 import LinkEthEncode
 import LinkNdPrefix
 import LinkNdEmitRfc
+import LinkNdOptionRfc
 
 /-! # The link codecs against `LinkProtoSpec`
 
@@ -324,5 +325,67 @@ theorem nd_fixed_emit_rfc (header : ndp.Header) (checksum : Std.U16) (room : Sli
   refine ⟨n, room', he, ?_, hd, ?_⟩
   · cases header <;> exact hn
   · cases header <;> exact ⟨hr.kind, hr.code, hr.checksum, hr.reserved, hr.body⟩
+
+/-- `addr⟦x⟧`: the IPv6 address whose 16 octets are `x` big-endian. -/
+local syntax "addr⟦" term "⟧" : term
+
+local macro_rules
+  | `(addr⟦$x⟧) => `(Link.Nd.ip6At ((Wire.beBytes 16 ($x).val).map Link.ofWire) 0)
+
+/-- `span⟦s, b⟧`: the octets of the span `s` of `b`. -/
+local syntax "span⟦" term ", " term "⟧" : term
+
+local macro_rules
+  | `(span⟦$s, $b⟧) =>
+    `(((($b).val.drop ($s).start.val).take (($s).end.val - ($s).start.val)).map Link.ofWire)
+
+/-- An option encoder, on every option: `PutOption::new` returns an emitter
+that writes one framed option, which meets RFC 4861 section 4.6's sender
+rules (`Link.Nd.optionSenderOk`; a Prefix Information option exactly when
+its fields do) and which a receiver reads back as the option it was given
+(`Link.Nd.interpret`). A Redirected Header or an option of an unknown type
+is refused only when no option a sender may send means it. -/
+theorem nd_put_option_rfc (option : ndp.NdOption) (bytes : Slice U8) :
+    ∃ r, ndp.PutOption.new option bytes = ok r ∧
+      match r with
+      | .Ok e => ∃ o : Link.Nd.RawOption,
+          writes⟦ndp.PutOption.Insts.Fictionet_codecEmitEmit, e,
+            (Link.Nd.RawOption.bytes o).map Link.toWire⟧ ∧
+          match option with
+          | .SourceLinkLayer mac => Link.Nd.optionSenderOk o ∧
+              Link.Nd.interpret o = .sourceLinkAddr (mac.val.map Link.ofWire)
+          | .TargetLinkLayer mac => Link.Nd.optionSenderOk o ∧
+              Link.Nd.interpret o = .targetLinkAddr (mac.val.map Link.ofWire)
+          | .PrefixInformation p =>
+              (Link.Nd.optionSenderOk o ↔ p.prefix_len.val ≤ 128 ∧
+                Link.Nd.maskPrefix addr⟦p.prefix⟧ p.prefix_len.val = addr⟦p.prefix⟧ ∧
+                p.preferred_lifetime.val ≤ p.valid_lifetime.val) ∧
+              (p.prefix_len.val ≤ 128 → Link.Nd.interpret o = .prefixInfo
+                { prefixLength := p.prefix_len.val, onLink := p.on_link,
+                  autonomous := p.autonomous,
+                  validLifetime := Link.Nd.lifetimeOf p.valid_lifetime.val,
+                  preferredLifetime := Link.Nd.lifetimeOf p.preferred_lifetime.val,
+                  prefixAddr := Link.Nd.maskPrefix addr⟦p.prefix⟧ p.prefix_len.val })
+          | .RedirectedHeader s => Link.Nd.optionSenderOk o ∧
+              Link.Nd.interpret o = .redirectedHeader span⟦s, bytes⟧
+          | .Mtu m => Link.Nd.optionSenderOk o ∧ Link.Nd.interpret o = .mtu m.val
+          | .Unknown k s => Link.Nd.optionSenderOk o ∧
+              Link.Nd.interpret o = .unrecognized k.val span⟦s, bytes⟧
+      | .Err _ =>
+          match option with
+          | .RedirectedHeader s => s.start.val ≤ s.end.val → s.end.val ≤ bytes.val.length →
+              ∀ o, Link.Nd.optionSenderOk o →
+                Link.Nd.interpret o ≠ .redirectedHeader span⟦s, bytes⟧
+          | .Unknown k s => s.start.val ≤ s.end.val → s.end.val ≤ bytes.val.length →
+              ∀ o, Link.Nd.optionSenderOk o →
+                Link.Nd.interpret o ≠ .unrecognized k.val span⟦s, bytes⟧
+          | _ => False := by
+  obtain ⟨r, h, hm⟩ := LinkNdOptionRfc.put_option option bytes
+  refine ⟨r, h, ?_⟩
+  cases r with
+  | Ok e =>
+    obtain ⟨o, hw, hmeet⟩ := hm
+    exact ⟨o, (writes_iff _ _ _).mp hw, by cases option <;> exact hmeet⟩
+  | Err _ => cases option <;> exact hm
 
 end LinkRfc

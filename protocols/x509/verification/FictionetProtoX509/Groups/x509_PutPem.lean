@@ -31,7 +31,6 @@ structure x509.PutPem where
   state : Std.U8
   offset : Std.Usize
   column : Std.U8
-  empty : Bool
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::PutPem<'a>}::clone]:
     Source: 'protocols/x509/src/x509.rs'
@@ -43,10 +42,7 @@ def x509.PutPem.Insts.CoreCloneClone.clone
   let i ← lift (core.clone.impls.CloneU8.clone self.state)
   let i1 ← lift (core.clone.impls.CloneUsize.clone self.offset)
   let i2 ← lift (core.clone.impls.CloneU8.clone self.column)
-  let b ← lift (core.clone.impls.CloneBool.clone self.empty)
-  ok
-    { label := s, data := e, state := i, offset := i1, column := i2, empty := b
-    }
+  ok { label := s, data := e, state := i, offset := i1, column := i2 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::PutPem<'a>}]
     Source: 'protocols/x509/src/x509.rs' -/
