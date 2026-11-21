@@ -78,11 +78,9 @@ def rules.TcpConnection.built_reset
   match o with
   | none => ok (none, { self with packets := t })
   | some packet =>
-    let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
     let o1 ←
-      wire.sent memoryMemoryInst.fictionet_corepoolPacketInst packet (room,
-        0#usize) (reset.ends.source, reset.ends.destination) fields s
-        reset.route
+      wire.sent memoryMemoryInst.fictionet_corepoolPacketInst packet room
+        (reset.ends.source, reset.ends.destination) fields reset.route
     match o1 with
     | none => ok (none, { self with packets := t })
     | some p =>
