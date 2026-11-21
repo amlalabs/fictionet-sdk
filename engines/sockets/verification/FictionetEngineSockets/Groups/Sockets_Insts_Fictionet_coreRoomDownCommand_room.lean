@@ -6,11 +6,11 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.stack_Down
 public import FictionetInterfaceSockets.Groups.Command
+public import FictionetInterfaceStreams.Groups.Endpoint
 public import FictionetEngineSockets.Groups.UdpDown
 public import FictionetEngineSockets.Groups.Hold
 public import FictionetEngineSockets.Groups.Link
 public import FictionetEngineSockets.Groups.Writing
-public import FictionetEngineSockets.Groups.Endpoint
 public import FictionetEngineSockets.Groups.Sockets_output_room
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -40,15 +40,16 @@ def Sockets.Insts.Fictionet_coreRoomDownCommand.room
   fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
-  (coremarkerCopyInst1 : core.marker.Copy P)
+  (fictionet_interface_streamsEndpointInst :
+  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
   (self : Sockets R H L E P F B D M I X G C) :
   Result Bool
   := do
   Sockets.call_room fictionet_corepoolPoolRRecordIdInst
     fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-    coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
-    coremarkerCopyInst1 self
+    coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
+    coremarkerCopyInst coremarkerCopyInst1 self
 
 /-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_interface_sockets::Command<E, F, B, D, X>>> for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}]
     Source: 'engines/sockets/src/lib.rs' -/
@@ -61,19 +62,23 @@ impl_def Sockets.Insts.Fictionet_coreRoomDownCommand {R : Type _} {H : Type _}
   fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
-  (coremarkerCopyInst1 : core.marker.Copy P) : fictionet_core.Room (Sockets R H
-  L E P F B D M I X G C) (fictionet_core.stack.Down
-  (fictionet_interface_sockets.Command E F B D X)) := {
+  (fictionet_interface_streamsEndpointInst :
+  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P) :
+  fictionet_core.Room (Sockets R H L E P F B D M I X G C)
+  (fictionet_core.stack.Down (fictionet_interface_sockets.Command E F B D X))
+  := {
   room := Sockets.Insts.Fictionet_coreRoomDownCommand.room
     fictionet_corepoolPoolRRecordIdInst fictionet_corepoolPoolHHeldIdInst
-    coreconvertAsRefLSliceLinkInst coreconvertAsMutLSliceLinkInst EndpointInst
-    coremarkerCopyInst coremarkerCopyInst1
+    coreconvertAsRefLSliceLinkInst coreconvertAsMutLSliceLinkInst
+    fictionet_interface_streamsEndpointInst coremarkerCopyInst
+    coremarkerCopyInst1
   room_for := fictionet_core.Room.room_for.default
     (Sockets.Insts.Fictionet_coreRoomDownCommand F B D M I X
     fictionet_corepoolPoolRRecordIdInst fictionet_corepoolPoolHHeldIdInst
-    coreconvertAsRefLSliceLinkInst coreconvertAsMutLSliceLinkInst EndpointInst
-    coremarkerCopyInst coremarkerCopyInst1)
+    coreconvertAsRefLSliceLinkInst coreconvertAsMutLSliceLinkInst
+    fictionet_interface_streamsEndpointInst coremarkerCopyInst
+    coremarkerCopyInst1)
 }
 
 end fictionet_engine_sockets

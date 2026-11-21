@@ -6,11 +6,11 @@ public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetInterfaceSockets.Groups.Event
+public import FictionetInterfaceStreams.Groups.Endpoint
 public import FictionetEngineSockets.Groups.UdpDown
 public import FictionetEngineSockets.Groups.Hold
 public import FictionetEngineSockets.Groups.Link
 public import FictionetEngineSockets.Groups.Writing
-public import FictionetEngineSockets.Groups.Endpoint
 public import FictionetEngineSockets.Groups.Sockets_say
 public import FictionetEngineSockets.Groups.holding_Sockets_first_held
 @[expose] public section
@@ -45,8 +45,9 @@ def holding.Sockets.drain_work_loop
   fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
-  (coremarkerCopyInst1 : core.marker.Copy P)
+  (fictionet_interface_streamsEndpointInst :
+  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
   (self : Sockets R H L E P F B D M I X G C) (did : Bool) :
   Result (R × H × L × (Option fictionet_core.pool.Id) × (Option
     fictionet_core.pool.Id) × (fictionet_core.queue.Queue
@@ -71,7 +72,8 @@ def holding.Sockets.drain_work_loop
       let o ←
         holding.Sockets.first_held fictionet_corepoolPoolRRecordIdInst
           fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-          coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+          coreconvertAsMutLSliceLinkInst
+          fictionet_interface_streamsEndpointInst coremarkerCopyInst
           coremarkerCopyInst1 self connection
       match o with
       | none =>
@@ -120,24 +122,26 @@ def holding.Sockets.drain_work_loop
               Sockets.say fictionet_corepoolPoolRRecordIdInst
                 fictionet_corepoolPoolHHeldIdInst
                 coreconvertAsRefLSliceLinkInst coreconvertAsMutLSliceLinkInst
-                EndpointInst coremarkerCopyInst coremarkerCopyInst1
-                { self with records := t1, held := t2 }
+                fictionet_interface_streamsEndpointInst coremarkerCopyInst
+                coremarkerCopyInst1 { self with records := t1, held := t2 }
                 (fictionet_interface_sockets.Event.Stream connection notice)
             holding.Sockets.drain_work_loop fictionet_corepoolPoolRRecordIdInst
               fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-              coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+              coreconvertAsMutLSliceLinkInst
+              fictionet_interface_streamsEndpointInst coremarkerCopyInst
               coremarkerCopyInst1 self1 true
           | Hold.Writable room =>
             let self1 ←
               Sockets.say fictionet_corepoolPoolRRecordIdInst
                 fictionet_corepoolPoolHHeldIdInst
                 coreconvertAsRefLSliceLinkInst coreconvertAsMutLSliceLinkInst
-                EndpointInst coremarkerCopyInst coremarkerCopyInst1
-                { self with records := t1, held := t2 }
+                fictionet_interface_streamsEndpointInst coremarkerCopyInst
+                coremarkerCopyInst1 { self with records := t1, held := t2 }
                 (fictionet_interface_sockets.Event.Writable connection room)
             holding.Sockets.drain_work_loop fictionet_corepoolPoolRRecordIdInst
               fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-              coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+              coreconvertAsMutLSliceLinkInst
+              fictionet_interface_streamsEndpointInst coremarkerCopyInst
               coremarkerCopyInst1 self1 true
 partial_fixpoint
 
@@ -151,16 +155,17 @@ def holding.Sockets.drain_work
   fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
-  (coremarkerCopyInst1 : core.marker.Copy P)
+  (fictionet_interface_streamsEndpointInst :
+  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
   (self : Sockets R H L E P F B D M I X G C) :
   Result (Bool × (Sockets R H L E P F B D M I X G C))
   := do
   let (t, t1, t2, o, o1, q, q1, q2, o2, o3, o4, did) ←
     holding.Sockets.drain_work_loop fictionet_corepoolPoolRRecordIdInst
       fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-      coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
-      coremarkerCopyInst1 self false
+      coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
+      coremarkerCopyInst coremarkerCopyInst1 self false
   ok (did,
     {
       records := t,

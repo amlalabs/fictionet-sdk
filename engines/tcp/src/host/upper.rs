@@ -185,6 +185,13 @@ impl Clone for Endpoint {
 
 impl Copy for Endpoint {}
 
+/// RFC 9293 section 3.10.1: whether an OPEN names the remote socket.
+impl streams::Endpoint for Endpoint {
+    fn remote_specified(&self) -> bool {
+        self.remote.is_some()
+    }
+}
+
 impl Endpoint {
     /// What a passive OPEN on this endpoint listens on.
     #[must_use]

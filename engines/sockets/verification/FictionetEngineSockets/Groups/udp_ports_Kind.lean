@@ -10,12 +10,12 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.IcmpResult
 public import FictionetInterfaceDatagramsWithPorts.Groups.ReceivePort
 public import FictionetInterfaceDatagramsWithPorts.Groups.StepResult
 public import FictionetInterfaceSockets.Groups.Event
+public import FictionetInterfaceStreams.Groups.Endpoint
 public import FictionetEngineSockets.Groups.UdpDown
 public import FictionetEngineSockets.Groups.Hold
 public import FictionetEngineSockets.Groups.Link
 public import FictionetEngineSockets.Groups.PortBind
 public import FictionetEngineSockets.Groups.Writing
-public import FictionetEngineSockets.Groups.Endpoint
 public import FictionetEngineSockets.Groups.udp_ports_Sockets_remove_port_loop0
 public import FictionetEngineSockets.Groups.Sockets_say
 public import FictionetEngineSockets.Groups.udp_ports_Sockets_closing
@@ -103,8 +103,9 @@ def udp_ports.Sockets.udp_result
   fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
-  (coremarkerCopyInst1 : core.marker.Copy P)
+  (fictionet_interface_streamsEndpointInst :
+  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
   (self : Sockets R H L E P F B D M I X G C)
   (result : fictionet_interface_datagrams_with_ports.StepResult D M) :
   Result (Sockets R H L E P F B D M I X G C)
@@ -115,21 +116,21 @@ def udp_ports.Sockets.udp_result
     let o ←
       udp_ports.Sockets.find_port fictionet_corepoolPoolRRecordIdInst
         fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-        coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
-        coremarkerCopyInst1 self receive_port
+        coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
+        coremarkerCopyInst coremarkerCopyInst1 self receive_port
     match o with
     | none => ok self
     | some port =>
       Sockets.say fictionet_corepoolPoolRRecordIdInst
         fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-        coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
-        coremarkerCopyInst1 self (fictionet_interface_sockets.Event.Udp port
-        result)
+        coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
+        coremarkerCopyInst coremarkerCopyInst1 self
+        (fictionet_interface_sockets.Event.Udp port result)
   | udp_ports.Kind.Bound receive_port =>
     udp_ports.Sockets.udp_bound fictionet_corepoolPoolRRecordIdInst
       fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-      coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
-      coremarkerCopyInst1 self receive_port result
+      coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
+      coremarkerCopyInst coremarkerCopyInst1 self receive_port result
   | udp_ports.Kind.BindRefused =>
     let (o, q) ←
       fictionet_core.queue.Queue.Insts.Fictionet_coreSource.next self.pending
@@ -139,12 +140,14 @@ def udp_ports.Sockets.udp_result
       let closing ←
         udp_ports.Sockets.closing fictionet_corepoolPoolRRecordIdInst
           fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-          coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+          coreconvertAsMutLSliceLinkInst
+          fictionet_interface_streamsEndpointInst coremarkerCopyInst
           coremarkerCopyInst1 { self with pending := q } port
       let self1 ←
         Sockets.say fictionet_corepoolPoolRRecordIdInst
           fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-          coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+          coreconvertAsMutLSliceLinkInst
+          fictionet_interface_streamsEndpointInst coremarkerCopyInst
           coremarkerCopyInst1 { self with pending := q }
           (fictionet_interface_sockets.Event.Udp port result)
       if closing
@@ -152,17 +155,20 @@ def udp_ports.Sockets.udp_result
         let self2 ←
           udp_ports.Sockets.remove_port fictionet_corepoolPoolRRecordIdInst
             fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-            coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+            coreconvertAsMutLSliceLinkInst
+            fictionet_interface_streamsEndpointInst coremarkerCopyInst
             coremarkerCopyInst1 self1 port
         Sockets.say fictionet_corepoolPoolRRecordIdInst
           fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-          coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+          coreconvertAsMutLSliceLinkInst
+          fictionet_interface_streamsEndpointInst coremarkerCopyInst
           coremarkerCopyInst1 self2
           (fictionet_interface_sockets.Event.UdpClosed port)
       else
         udp_ports.Sockets.set_bind fictionet_corepoolPoolRRecordIdInst
           fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-          coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+          coreconvertAsMutLSliceLinkInst
+          fictionet_interface_streamsEndpointInst coremarkerCopyInst
           coremarkerCopyInst1 self1 port PortBind.Refused
   | udp_ports.Kind.Closed =>
     let (o, q) ←
@@ -173,13 +179,14 @@ def udp_ports.Sockets.udp_result
       let self1 ←
         udp_ports.Sockets.remove_port fictionet_corepoolPoolRRecordIdInst
           fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-          coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+          coreconvertAsMutLSliceLinkInst
+          fictionet_interface_streamsEndpointInst coremarkerCopyInst
           coremarkerCopyInst1 { self with pending := q } port
       Sockets.say fictionet_corepoolPoolRRecordIdInst
         fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-        coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
-        coremarkerCopyInst1 self1 (fictionet_interface_sockets.Event.UdpClosed
-        port)
+        coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
+        coremarkerCopyInst coremarkerCopyInst1 self1
+        (fictionet_interface_sockets.Event.UdpClosed port)
   | udp_ports.Kind.Answer =>
     let (o, q) ←
       fictionet_core.queue.Queue.Insts.Fictionet_coreSource.next self.pending
@@ -188,8 +195,8 @@ def udp_ports.Sockets.udp_result
     | some port =>
       Sockets.say fictionet_corepoolPoolRRecordIdInst
         fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-        coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
-        coremarkerCopyInst1 { self with pending := q }
+        coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
+        coremarkerCopyInst coremarkerCopyInst1 { self with pending := q }
         (fictionet_interface_sockets.Event.Udp port result)
   | udp_ports.Kind.Other => ok self
 

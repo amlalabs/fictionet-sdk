@@ -7,12 +7,12 @@ public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.queue_Queue
 public import FictionetInterfaceDatagramsWithPorts.Groups.ReceivePort
 public import FictionetInterfaceSockets.Groups.Event
+public import FictionetInterfaceStreams.Groups.Endpoint
 public import FictionetEngineSockets.Groups.UdpDown
 public import FictionetEngineSockets.Groups.Hold
 public import FictionetEngineSockets.Groups.Link
 public import FictionetEngineSockets.Groups.PortBind
 public import FictionetEngineSockets.Groups.Writing
-public import FictionetEngineSockets.Groups.Endpoint
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -110,8 +110,9 @@ def udp_ports.Sockets.find_port_loop
   fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
-  (coremarkerCopyInst1 : core.marker.Copy P)
+  (fictionet_interface_streamsEndpointInst :
+  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
   («at» : Option fictionet_core.pool.Id) (t : R) (t1 : H) (t2 : L)
   (o : Option fictionet_core.pool.Id) (o1 : Option fictionet_core.pool.Id)
   (q : fictionet_core.queue.Queue (fictionet_interface_sockets.Event E P F B D
@@ -129,8 +130,8 @@ def udp_ports.Sockets.find_port_loop
     let o4 ←
       udp_ports.Sockets.port_of fictionet_corepoolPoolRRecordIdInst
         fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-        coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
-        coremarkerCopyInst1
+        coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
+        coremarkerCopyInst coremarkerCopyInst1
         {
           records := t,
           held := t1,
@@ -151,7 +152,8 @@ def udp_ports.Sockets.find_port_loop
       | PortBind.Pending =>
         udp_ports.Sockets.find_port_loop fictionet_corepoolPoolRRecordIdInst
           fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-          coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+          coreconvertAsMutLSliceLinkInst
+          fictionet_interface_streamsEndpointInst coremarkerCopyInst
           coremarkerCopyInst1 found.next t t1 t2 o o1 q q1 q2 at1 o2 o3 wanted
       | PortBind.Bound bound =>
         let b ← udp_ports.same_port bound wanted
@@ -160,13 +162,15 @@ def udp_ports.Sockets.find_port_loop
         else
           udp_ports.Sockets.find_port_loop fictionet_corepoolPoolRRecordIdInst
             fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-            coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+            coreconvertAsMutLSliceLinkInst
+            fictionet_interface_streamsEndpointInst coremarkerCopyInst
             coremarkerCopyInst1 found.next t t1 t2 o o1 q q1 q2 at1 o2 o3
             wanted
       | PortBind.Refused =>
         udp_ports.Sockets.find_port_loop fictionet_corepoolPoolRRecordIdInst
           fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-          coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+          coreconvertAsMutLSliceLinkInst
+          fictionet_interface_streamsEndpointInst coremarkerCopyInst
           coremarkerCopyInst1 found.next t t1 t2 o o1 q q1 q2 at1 o2 o3 wanted
 partial_fixpoint
 
@@ -181,17 +185,18 @@ def udp_ports.Sockets.find_port
   fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
-  (coremarkerCopyInst1 : core.marker.Copy P)
+  (fictionet_interface_streamsEndpointInst :
+  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
   (self : Sockets R H L E P F B D M I X G C)
   (wanted : fictionet_interface_datagrams_with_ports.ReceivePort) :
   Result (Option fictionet_core.pool.Id)
   := do
   udp_ports.Sockets.find_port_loop fictionet_corepoolPoolRRecordIdInst
     fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-    coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
-    coremarkerCopyInst1 self.ports self.records self.held self.links
-    self.awaiting self.awaiting_last self.up self.down self.pending self.ports
-    self.unbinding self.draining wanted
+    coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
+    coremarkerCopyInst coremarkerCopyInst1 self.ports self.records self.held
+    self.links self.awaiting self.awaiting_last self.up self.down self.pending
+    self.ports self.unbinding self.draining wanted
 
 end fictionet_engine_sockets
