@@ -8,7 +8,7 @@
 
 mod support;
 
-use fictionet_engine_udp::{Address, DropReason, ToIp};
+use fictionet_engine_udp::{Address, DropReason, IpRequest};
 use smoltcp::phy::ChecksumCapabilities;
 use smoltcp::wire::{IpAddress, UdpPacket, UdpRepr};
 use support::*;
@@ -90,7 +90,7 @@ fn ours_accepts(source: Address, destination: Address, bytes: &[u8]) -> bool {
     };
     arrive(&mut udp, &datagram(source, destination, bytes.to_vec()));
     let delivered = bound.is_some_and(|b| received(&mut udp, &b).is_some());
-    let reported = matches!(next_out(&mut udp), Some(ToIp::PortUnreachable(_)));
+    let reported = matches!(next_out(&mut udp), Some(IpRequest::PortUnreachable(_)));
     let rejected = [
         DropReason::Short,
         DropReason::BadLength,

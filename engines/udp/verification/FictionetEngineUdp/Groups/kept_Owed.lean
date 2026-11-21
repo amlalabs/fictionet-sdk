@@ -21,7 +21,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-
 /-- [fictionet_engine_udp::kept::Owed]
     Source: 'engines/udp/src/kept.rs'
     Visibility: public -/
