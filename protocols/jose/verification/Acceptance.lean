@@ -2,6 +2,8 @@ import RfcAcceptance
 import JoseCodecRfc
 import JoseFieldsRfc
 import JoseJwkRfc
+import JoseVerifyRfc
+import JoseVerifyExample
 import JoseSatisfiable
 
 /-! # JOSE compact JWS: the RFC acceptance test
@@ -455,11 +457,160 @@ theorem emptyJson_string (i : Usize) (query : Slice U8) :
       JoseProtoSpec.lookup] at h)
   (pin := 7795553124465619120)
 
+/-- The model decoder always returns. -/
+theorem model_progress (text output : Slice U8) :
+    ∃ outcome final, model.decode text output = ok (outcome, final) := by
+  simp only [model]
+  cases JsonProtoSpec.Base64.decodeWith .reject (text.val.map UScalar.val) with
+  | none => exact ⟨_, _, rfl⟩
+  | some octets =>
+    simp only [put]
+    split
+    · exact ⟨_, _, rfl⟩
+    · exact ⟨_, _, rfl⟩
+
+/-- The header members' handles. -/
+def hdrHandle (n : Bytes) : Option Usize :=
+  if n = JoseProtoSpec.utf8 "alg" then some 0#usize
+  else if n = JoseProtoSpec.utf8 "typ" then some 1#usize
+  else none
+
+/-- The header members' values. -/
+def hdrValue (i : Usize) : JoseProtoSpec.Value :=
+  if i = 0#usize then .text (JoseProtoSpec.utf8 "Ed25519")
+  else if i = 1#usize then .text (JoseProtoSpec.utf8 "JWT")
+  else .other
+
+/-- A JSON object view of the example header. -/
+def hdrJson : json.JsonObject Unit where
+  member _ _ fieldName := ok (hdrHandle fieldName.val)
+  kind _ _ := ok .String
+  span _ _ := ok ⟨0#usize, 0#usize⟩
+  strings _ _ := ok false
+  string_eq _ _ i query := ok (decide (hdrValue i = .text query.val))
+  copy_string _ _ _ output := ok (.Err .Json, output)
+  has_string _ _ _ _ := ok false
+
+theorem hdr_found (n : Bytes) :
+    (hdrHandle n).map hdrValue = JoseProtoSpec.lookup n JoseVerifyExample.members := by
+  unfold hdrHandle
+  by_cases a : n = JoseProtoSpec.utf8 "alg"
+  · subst a; decide
+  by_cases b : n = JoseProtoSpec.utf8 "typ"
+  · subst b; decide
+  have a' : (JoseProtoSpec.utf8 "alg" == n) = false := by simpa using Ne.symm a
+  have b' : (JoseProtoSpec.utf8 "typ" == n) = false := by simpa using Ne.symm b
+  simp only [a, b, ↓reduceIte, Option.map_none]
+  simp only [JoseProtoSpec.lookup, JoseVerifyExample.members, List.find?, a', b', Option.map_none]
+
+theorem hdr_unique : JoseProtoSpec.NamesUnique JoseVerifyExample.members := by
+  unfold JoseProtoSpec.NamesUnique JoseVerifyExample.members; decide
+
+/-- A parser that reads the example header and refuses every other input. -/
+def hdrParser : json.ParseObject Unit Unit where
+  JsonObjectInst := hdrJson
+  object bytes _ := if bytes.val = JoseVerifyExample.header then ok (.Ok ()) else ok (.Err .Json)
+
+theorem hdr_parses (bytes : Slice U8) (limits : fictionet_proto_json.Limits) (doc : Unit)
+    (h : hdrParser.object bytes limits = ok (.Ok doc)) :
+    ∃ (members : JoseProtoSpec.Object) (value : Usize → JoseProtoSpec.Value),
+      JoseProtoSpec.JoseObject bytes.val members ∧ JoseProtoSpec.NamesUnique members ∧
+      (∀ fieldName : Slice U8, ∃ found : Option Usize,
+        hdrParser.JsonObjectInst.member doc bytes fieldName = ok found ∧
+          found.map value = JoseProtoSpec.lookup fieldName.val members) ∧
+      (∀ (i : Usize) (query : Slice U8), hdrParser.JsonObjectInst.string_eq doc bytes i query =
+        ok (decide (value i = .text query.val))) := by
+  by_cases hb : bytes.val = JoseVerifyExample.header
+  · refine ⟨JoseVerifyExample.members, hdrValue, ?_, hdr_unique,
+      fun fieldName => ⟨_, rfl, hdr_found _⟩, fun _ _ => rfl⟩
+    rw [hb]
+    exact JoseVerifyExample.header_object
+  · simp [hdrParser, hb] at h
+
+/-- The RFC 8032 §5.1.7 verifier with the cofactored equation. -/
+def edVerifier : jwt.VerifyEd25519 Unit where
+  verify key message signature :=
+    ok (if CryptoSpec.ed25519Verify true key.val message.val signature.val then .Valid
+      else .Invalid)
+
+theorem ed_verifies (key : Array U8 32#usize) (message : Slice U8) (signature : Array U8 64#usize) :
+    edVerifier.verify key message signature =
+      ok (if CryptoSpec.ed25519Verify JoseProtoSpec.Equation.cofactored.usesCofactor key.val
+        message.val signature.val then .Valid else .Invalid) := rfl
+
+/-- The RFC 8037 A.1 public key. -/
+def pk0 : Array U8 32#usize :=
+  Array.make 32#usize JoseProtoSpec.Satisfiable.publicKey JoseVerifyExample.public_key_length
+
+/-- The expected type, `JWT`. -/
+def typJwt : Slice U8 := Slice.from (JoseProtoSpec.utf8 "JWT") (by
+  have : 4294967295 ≤ Usize.max := by scalar_tac
+  have len : (JoseProtoSpec.utf8 "JWT").length = 3 := by decide
+  omega)
+
+/-- Buffers for the example. -/
+def ws1 : jwt.Workspace := ⟨room, room, ⟨0#usize, 0#usize, 0#usize, 0#usize⟩⟩
+
+/-- The example's compact serialization. -/
+def wire1 : Bytes := JoseProtoSpec.compact JoseProtoSpec.base64url JoseVerifyExample.header
+  JoseProtoSpec.Satisfiable.payload JoseVerifyExample.signature
+
+theorem wire1_length : wire1.length = 162 := by
+  simp [wire1, JoseProtoSpec.compact, JoseProtoSpec.signingInput, JoseProtoSpec.base64url_length,
+    JoseVerifyExample.signature_length]
+  decide
+
+/-- `wire1` as a slice. -/
+def wire1s : Slice U8 := Slice.from wire1 (by
+  have : 4294967295 ≤ Usize.max := by scalar_tac
+  rw [wire1_length]; omega)
+
+/-- The translated verifier accepts the example. -/
+theorem verify_accepted : ∃ n final back,
+    jwt.verify_compact model hdrParser edVerifier wire1s typJwt pk0 ws1 = ok (.Ok n, final, back) := by
+  refine JoseVerifyRfc.verify_compact_accepts model hdrParser edVerifier .cofactored model_decodes
+    ed_verifies JoseVerifyExample.header JoseProtoSpec.Satisfiable.payload JoseVerifyExample.signature
+    wire1s typJwt pk0 ws1 (by simp [wire1s, wire1]) JoseVerifyExample.signature_length
+    (by
+      have : JoseVerifyExample.header.length = 29 := by decide
+      simp [ws1, room]; omega)
+    (by
+      have : JoseProtoSpec.Satisfiable.payload.length = 26 := by decide
+      simp [ws1, room]; omega) ?_
+    JoseVerifyExample.signature_valid
+  intro bytes hb
+  refine ⟨(), by simp [hdrParser, hb], ?_⟩
+  have alg : JoseProtoSpec.lookup (JoseProtoSpec.utf8 "alg") JoseVerifyExample.members =
+      some (.text (JoseProtoSpec.utf8 "Ed25519")) := by decide
+  have crit : JoseProtoSpec.lookup (JoseProtoSpec.utf8 "crit") JoseVerifyExample.members = none := by
+    decide
+  refine (JoseFieldsRfc.check_header_rfc hdrJson () bytes typJwt JoseVerifyExample.members hdrValue
+    hdr_unique (fun fieldName => ⟨_, rfl, hdr_found _⟩) (fun _ _ => rfl)).mpr
+    ⟨⟨hdr_unique, ⟨_, alg, rfl⟩, by simp [JoseProtoSpec.CriticalRecipient, crit]⟩, fun critical => ?_,
+      Or.inl (by decide), by decide, by decide, crit, by decide⟩
+  cases critical <;> simp [JoseProtoSpec.CriticalChoice.Holds, JoseProtoSpec.CriticalProducer, crit]
+
+#rfc_acceptance JoseVerifyRfc.verify_compact_rfc
+  (witness := by
+    obtain ⟨n, final, back, run⟩ := verify_accepted
+    exact ⟨Unit, Unit, Unit, Unit, model, hdrParser, edVerifier, .cofactored, model_decodes,
+      model_progress, model_decodes_only, hdr_parses, ed_verifies, wire1s, typJwt, pk0, ws1, n,
+      final, back, run, .acceptViolations, trivial⟩)
+  (mutant jwt.verify_compact := fun _ _ _ _ _ _ workspace => ok (.Ok 0#usize, workspace, fun w => w))
+  (refutes := fun claim => by
+    have h := claim model hdrParser edVerifier .cofactored model_decodes model_progress
+      model_decodes_only hdr_parses ed_verifies none0 typJwt pk0 ws1 0#usize ws1 (fun w => w) rfl
+      .acceptViolations
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, onWire, _⟩ := h
+    have len := congrArg List.length onWire
+    simp [none0] at len)
+  (pin := 18031472511181569951)
+
 #rfc_coverage (spec := JoseProtoSpec)
   JoseProtoSpec.dot => JoseCodecRfc.split_rfc
   JoseProtoSpec.compact => JoseCodecRfc.encode_jws_rfc
   JoseProtoSpec.signingInput => JoseCodecRfc.decode_jws_rfc
-  JoseProtoSpec.CompactValidation => not covered
+  JoseProtoSpec.CompactValidation => JoseVerifyRfc.verify_compact_rfc
   JoseProtoSpec.CompactHeader => JoseFieldsRfc.check_header_rfc
   JoseProtoSpec.SignedJwtValidation => not covered
   JoseProtoSpec.DirectSignedJwtValidation => not covered
