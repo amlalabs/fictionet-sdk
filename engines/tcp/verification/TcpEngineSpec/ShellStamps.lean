@@ -33,13 +33,12 @@ section Parts
 variable {P : SocketPair} {L : UInt64}
 
 theorem Clock.stamp {c : Choice} {n : Nat} {e e' : Engine} {target : Tick} {did : Bool}
-    (clock : Clock engineReserve c n e target did e') (off : c.reopenTimeWait = false)
-    (h : Mid P L c e) (clear : e.tcb.Clear) (st : EStamp e) : EStamp e' := by
+    (clock : Clock engineReserve c n e target did e') (h : Mid P L c e) (clear : e.tcb.Clear) (st : EStamp e) : EStamp e' := by
   induction clock with
   | rest _ => exact st.advance _
   | stall _ _ _ => exact st
   | @service n s target d did s' _ _ room _ ih =>
-    obtain ⟨m, c'⟩ := h.own off clear target .poll (Or.inl rfl) room st
+    obtain ⟨m, c'⟩ := h.own clear target .poll (Or.inl rfl) room st
     exact ih m c' (st.queue m.fits)
   | out => exact st
 
@@ -53,7 +52,7 @@ variable {src : IssSource} {start : Shell}
 
 theorem init_estamp {s : Shell} (init : (shell src engineReserve start).init s) :
     EStamp s.engine := by
-  obtain ⟨-, ⟨cfg, recovery, tcb⟩, -, -, -, -, -, -, prev, -, -⟩ := init
+  obtain ⟨-, ⟨cfg, recovery, tcb⟩, -, -, -, -, -, prev, -, -⟩ := init
   refine ⟨⟨?_, fun old h => by rw [prev] at h; cases h⟩, cfg.sendCapacity, 0, ?_,
     fun old h => by rw [prev] at h; cases h⟩
   · rw [tcb]
