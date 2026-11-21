@@ -1,14 +1,11 @@
 import Lake
 open Lake DSL
 
--- QUIC on UDP (RFC 9000 14, 18.2 against RFC 768): what the QUIC rules
--- take from below against the UDP rules of rfc/udp. A package of its own so
--- that ../ needs no UDP dependency.
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
-require protoQuicSpec from ".."
-require protoUdpSpec from "../../udp"
+require coreProofs from "../../../core/verification"
 
-package protoQuicUdp where
+package interfacePackets where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
+  leanOptions := #[⟨`warningAsError, true⟩]
 
-@[default_target] lean_lib QuicUdp
+@[default_target] lean_lib FictionetInterfacePackets
