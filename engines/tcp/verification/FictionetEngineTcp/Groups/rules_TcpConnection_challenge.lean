@@ -185,12 +185,21 @@ def rules.TcpConnection.receive_synchronized
           let i1 ← position + i
           if (b3 && fin) && (i1 = self.tcb.rcv_next)
           then
-            let self1 ←
-              rules.TcpConnection.update_recent coreconvertAsRefBSliceU8Inst
+            let b4 ←
+              rules.TcpConnection.acceptable coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst
                 typesServicesInst coreconvertAsRefRSliceU8Inst
                 coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
                 coreconvertAsMutVSliceU64Inst self p
+            let self1 ←
+              if b4
+              then
+                rules.TcpConnection.update_recent coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  typesServicesInst coreconvertAsRefRSliceU8Inst
+                  coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+                  coreconvertAsMutVSliceU64Inst self p
+              else ok self
             let self2 ←
               rules.TcpConnection.enter_time_wait coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst
@@ -240,12 +249,15 @@ def rules.TcpConnection.receive_synchronized
                 ok (false, self1)
               else
                 let self1 ←
-                  rules.TcpConnection.update_recent
-                    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                    corecloneCloneInst typesServicesInst
-                    coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-                    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-                    self p
+                  if acceptable
+                  then
+                    rules.TcpConnection.update_recent
+                      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+                      corecloneCloneInst typesServicesInst
+                      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+                      coreconvertAsRefVSliceU64Inst
+                      coreconvertAsMutVSliceU64Inst self p
+                  else ok self
                 let self2 ←
                   if self.tcb.ecn_active && (¬ syn)
                   then
