@@ -2493,3 +2493,25 @@ fn a_close_in_listen_or_syn_sent_is_not_an_error() {
         assert!(a.told(|n| matches!(n, Notice::Closed)));
     }
 }
+
+/// RFC 9293 section 3.10.2 (`TcpProtoSpec.RefusedOk`): a SEND of no octets
+/// with URGENT set is no error; it queues nothing and sets no urgent
+/// pointer.
+#[test]
+fn an_empty_urgent_send_is_not_an_error() {
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+    run.open();
+    assert!(run.until(10, 10, established));
+    run.a.notices.clear();
+    let now = run.now;
+    run.a.command(
+        now,
+        Command::Write {
+            data: Octets::new(Buf(Rc::from(Vec::<u8>::new()))),
+            urgent: true,
+        },
+    );
+    assert!(!run.a.told(|n| matches!(n, Notice::Error(_))));
+    assert!(run.a.told(|n| matches!(n, Notice::Ok)));
+    assert_eq!(run.a.tcp.tcb.snd_up, None);
+}
