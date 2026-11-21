@@ -72,6 +72,8 @@ pub struct Before {
     pub head: Option<Sent>,
     pub timestamps_active: bool,
     pub ts_recent: Option<(u32, u64)>,
+    /// The phase was SYN-RECEIVED (`syn_awaited`).
+    pub syn_awaited: bool,
 }
 
 /// What `finalize` reads of the head of the retransmission queue
@@ -1107,6 +1109,8 @@ impl<
                 &self.choice,
                 self.tcb.byte_counting,
                 self.acked_text(ack),
+                una,
+                next,
             )
         } else if duplicate {
             duplicate_ack(
@@ -1312,8 +1316,11 @@ impl<
         }
     }
 
-    /// RFC 9293 section 3.10.7.4 (`TcpSpec.synAwaited`).
-    fn syn_awaited(&self) -> bool {
+    /// RFC 9293 section 3.10.7.4 (`TcpSpec.synAwaited`): the peer's SYN is
+    /// processed and ours is not yet acknowledged, which is rfc/tcp's phase
+    /// SYN-RECEIVED (`TcpProtoSpec.phase`) also after a CLOSE has moved the
+    /// state on to FIN-WAIT-1 or CLOSING.
+    pub(crate) fn syn_awaited(&self) -> bool {
         let t = &self.tcb;
         match t.state {
             State::SynReceived => true,
@@ -1371,10 +1378,11 @@ impl<
         if !has(p.flags, flags::ACK) {
             return false;
         }
+        let syn_received = self.syn_awaited();
         let t = &self.tcb;
         let action = ack_action(
             t.ack_mitigation,
-            t.state == State::SynReceived,
+            syn_received,
             wire(t.snd_una),
             wire(t.snd_next),
             t.max_window,
@@ -1418,8 +1426,14 @@ impl<
     }
 
     /// RFC 9293 sections 3.5.3 and 3.10.7.4 (`TcpSpec.receiveReset`).
+    /// The SYN-RECEIVED rule applies in the phase SYN-RECEIVED
+    /// (`syn_awaited`), whatever the state (`TcpProtoSpec.SyncedActionOk`).
     fn receive_reset(&mut self) {
-        let state = self.tcb.state;
+        let state = if self.syn_awaited() {
+            State::SynReceived
+        } else {
+            self.tcb.state
+        };
         let passive = self.tcb.passive;
         match state {
             State::SynReceived => {
@@ -1467,13 +1481,17 @@ impl<
             }
             return false;
         }
-        let passive_syn_received = (t.state == State::SynReceived) & t.passive;
+        let passive_syn_received = self.syn_awaited() & t.passive;
         if syn & !passive_syn_received {
             self.challenge();
             return false;
         }
         if (t.state == State::TimeWait) & fin & (position + segment_length(p) == t.rcv_next) {
-            self.update_recent(p);
+            // RFC 7323 section 5.3 R3 records TS.Recent only from a
+            // segment in the window (`TcpProtoSpec.pawsRecords`).
+            if self.acceptable(p) {
+                self.update_recent(p);
+            }
             self.enter_time_wait();
             self.emit_acknowledgment();
             return false;
@@ -1495,7 +1513,11 @@ impl<
         }
         let ecn = t.ecn_active & !syn;
         let echo = t.echo_ce;
-        self.update_recent(p);
+        // R3 needs the segment in the window (`TcpProtoSpec.pawsRecords`):
+        // one the RCV.WND = 0 allowance lets through records nothing.
+        if acceptable {
+            self.update_recent(p);
+        }
         if ecn {
             let marked = ce & !p.payload.is_empty() & acceptable;
             self.tcb.echo_ce = marked | (echo & !has(p.flags, flags::CWR));
@@ -1626,10 +1648,11 @@ impl<
     /// goes back from SYN-RECEIVED to LISTEN was an old duplicate SYN, so
     /// the TIME-WAIT connection it replaced comes back as if the SYN had not
     /// arrived (`TcpProtoSpec.ReopenOk` (2)): its time-wait timer still runs
-    /// from its last start (MUST-13). Outside SYN-RECEIVED nothing is kept.
+    /// from its last start (MUST-13). Outside the phase SYN-RECEIVED
+    /// (`syn_awaited`) nothing is kept.
     /// In TIME-WAIT nothing was queued to send and nothing was outstanding.
     fn keep_time_wait(&mut self, before: &Before) {
-        if (before.state == State::SynReceived) & (self.tcb.state == State::Listen) {
+        if before.syn_awaited & (self.tcb.state == State::Listen) {
             if let Some(old) = self.previous_time_wait {
                 let now = self.tcb.now;
                 self.tcb = old.tcb;
@@ -1644,7 +1667,7 @@ impl<
                 self.clear_deferred();
             }
         }
-        if self.tcb.state != State::SynReceived {
+        if !self.syn_awaited() {
             self.previous_time_wait = None;
         }
     }
@@ -2864,6 +2887,7 @@ impl<
             head: self.sent.front(),
             timestamps_active: t.timestamps_active,
             ts_recent: t.ts_recent,
+            syn_awaited: self.syn_awaited(),
         }
     }
 
@@ -3664,4 +3688,5 @@ fn syn_sequence(t: &mut Tcb, iss: u64, now: u64) {
     t.congestion.limited_sent = 0;
     t.congestion.limited_allowance = 0;
     t.congestion.bytes_acked = 0;
+    t.congestion.round_end = iss;
 }

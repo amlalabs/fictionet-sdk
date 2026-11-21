@@ -40,6 +40,7 @@ structure rules.Before where
   head : Option send.Sent
   timestamps_active : Bool
   ts_recent : Option (Std.U32 × Std.U64)
+  syn_awaited : Bool
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::user_deadline_at]:
     Source: 'engines/tcp/src/rules.rs' -/

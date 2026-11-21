@@ -88,11 +88,9 @@ def host.ConnectError.Insts.CoreCmpPartialEqConnectError.eq
 /-- Trait implementation: [fictionet_engine_tcp::host::{impl core::cmp::PartialEq<fictionet_engine_tcp::host::ConnectError> for fictionet_engine_tcp::host::ConnectError}]
     Source: 'engines/tcp/src/host/mod.rs' -/
 @[reducible]
-impl_def host.ConnectError.Insts.CoreCmpPartialEqConnectError :
-  core.cmp.PartialEq host.ConnectError host.ConnectError := {
+def host.ConnectError.Insts.CoreCmpPartialEqConnectError : core.cmp.PartialEq
+  host.ConnectError host.ConnectError := {
   eq := host.ConnectError.Insts.CoreCmpPartialEqConnectError.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    host.ConnectError.Insts.CoreCmpPartialEqConnectError
 }
 
 /-- [fictionet_engine_tcp::host::{impl core::cmp::Eq for fictionet_engine_tcp::host::ConnectError}::assert_fields_are_eq]:

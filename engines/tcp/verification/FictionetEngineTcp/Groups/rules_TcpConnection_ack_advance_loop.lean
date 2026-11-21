@@ -5,6 +5,7 @@ public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.control_Choice
+public import FictionetEngineTcp.Groups.control_no_raise_in_avoidance
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
@@ -101,7 +102,7 @@ def rules.TcpConnection.ack_advance
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 ack
       control.new_ack self1.tcb.congestion self1.choice self1.tcb.byte_counting
-        i
+        i self.tcb.snd_una self.tcb.snd_next
     else
       if duplicate
       then

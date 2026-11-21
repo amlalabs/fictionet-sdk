@@ -74,11 +74,9 @@ def host.DropReason.Insts.CoreCmpPartialEqDropReason.eq
 /-- Trait implementation: [fictionet_engine_tcp::host::{impl core::cmp::PartialEq<fictionet_engine_tcp::host::DropReason> for fictionet_engine_tcp::host::DropReason}]
     Source: 'engines/tcp/src/host/mod.rs' -/
 @[reducible]
-impl_def host.DropReason.Insts.CoreCmpPartialEqDropReason : core.cmp.PartialEq
+def host.DropReason.Insts.CoreCmpPartialEqDropReason : core.cmp.PartialEq
   host.DropReason host.DropReason := {
   eq := host.DropReason.Insts.CoreCmpPartialEqDropReason.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    host.DropReason.Insts.CoreCmpPartialEqDropReason
 }
 
 /-- Trait implementation: [fictionet_engine_tcp::host::{impl core::cmp::Eq for fictionet_engine_tcp::host::DropReason}]
