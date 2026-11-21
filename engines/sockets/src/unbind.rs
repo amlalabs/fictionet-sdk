@@ -3,14 +3,12 @@
 use fictionet_core::pool::{Id, Pool};
 
 use crate::Link;
-use crate::{
-    CallError, Command, Endpoint, Held, QUEUE, Record, Sockets, ToTransport, byte_stream, streams,
-};
+use crate::{CallError, Command, Endpoint, Held, QUEUE, Record, Sockets, ToTransport, streams};
 
-impl<R, H, L, E, P, F, B, D, M, I> Sockets<R, H, L, E, P, F, B, D, M, I>
+impl<R, H, L, E, P, F, B, D, M, I, X, G, C> Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>
 where
     R: Pool<Record<E, P>, Handle = Id>,
-    H: Pool<Held<B>, Handle = Id>,
+    H: Pool<Held<G, C>, Handle = Id>,
     L: AsRef<[Link]> + AsMut<[Link]>,
     E: Endpoint + Copy,
     P: Copy,
@@ -52,13 +50,13 @@ where
             if let Some(Record::Binding(found)) = self.records.get_mut(&binding) {
                 found.listening = after;
             }
-            self.release(slot, binding, byte_stream::Command::Close);
+            self.release(slot, binding, streams::Call::Close);
             return;
         }
         if let Some(slot) = self.pop_waiting(binding) {
             let held = self.held_of_waiting(slot);
             self.drop_held(held);
-            self.release(slot, binding, byte_stream::Command::Abort);
+            self.release(slot, binding, streams::Call::Abort);
             return;
         }
         let _ = self.records.give(binding);
@@ -75,10 +73,10 @@ where
 
     /// The record `record` of `binding` is released: TCP is told to end its
     /// slot with `command`, and its buffers come back when TCP closes it.
-    pub(crate) fn release(&mut self, record: Id, binding: Id, command: byte_stream::Command<B>) {
+    pub(crate) fn release(&mut self, record: Id, binding: Id, call: streams::Call<B, X>) {
         self.set_record(record, Record::Releasing { binding });
         if let Some(slot) = self.slot_of(record) {
-            self.tell(ToTransport::Tcp(streams::Command::Stream { slot, command }));
+            self.tell(ToTransport::Tcp(streams::Command::Stream { slot, call }));
         }
     }
 }

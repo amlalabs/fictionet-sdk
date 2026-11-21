@@ -388,6 +388,8 @@ public import FictionetCore.Groups.rtt_quic_decode_ack_delay
 public import FictionetCore.Groups.rtt_SCALE
 public import FictionetCore.Groups.rtt_HORIZON
 public import FictionetCore.Groups.rtt_subtract
+public import FictionetCore.Groups.rtt_times
+public import FictionetCore.Groups.rtt_plus
 public import FictionetCore.Groups.rtt_Interval
 public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetCore.Groups.rtt_TcpSample

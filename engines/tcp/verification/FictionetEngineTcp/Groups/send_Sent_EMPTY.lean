@@ -139,8 +139,8 @@ def rules.TcpConnection.queue_segment
         rules.TcpConnection.new_data coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-          before segment
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+          { self with logged := true } before segment
       else ok false
     let i ← lift (UScalar.cast .U32 self.tcb.receive_capacity)
     let i1 ←
@@ -152,8 +152,8 @@ def rules.TcpConnection.queue_segment
       rules.TcpConnection.replaces_queued_ack coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-        segment
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+        { self with logged := true } segment
     if b
     then
       let i3 ← fictionet_core.queue.Queue.impl.len self.ip
@@ -161,8 +161,9 @@ def rules.TcpConnection.queue_segment
       let (o, get_mut_back) ←
         fictionet_core.queue.Queue.get_mut self.ip newest
       match o with
-      | none => let q := get_mut_back none
-                ok { self with ip := q }
+      | none =>
+        let q := get_mut_back none
+        ok { self with ip := q, logged := true }
       | some _ =>
         let q :=
           get_mut_back (some (types.ToIp.Segment segment ect true
@@ -174,12 +175,13 @@ def rules.TcpConnection.queue_segment
               rcv_user := i2,
               local_address
             }))
-        ok { self with ip := q }
+        ok { self with ip := q, logged := true }
     else
       let (o, back_back) ← fictionet_core.queue.Queue.back self.ip
       match o with
-      | none => let q := back_back none
-                ok { self with ip := q }
+      | none =>
+        let q := back_back none
+        ok { self with ip := q, logged := true }
       | some _ =>
         let q :=
           back_back (some (some (types.ToIp.Segment segment ect true
@@ -192,6 +194,6 @@ def rules.TcpConnection.queue_segment
               local_address
             })))
         let q1 ← fictionet_core.queue.Queue.commit q
-        ok { self with ip := q1 }
+        ok { self with ip := q1, logged := true }
 
 end fictionet_engine_tcp

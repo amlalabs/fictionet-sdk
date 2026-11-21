@@ -6,7 +6,6 @@ public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_TcpConnection_refuse
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -44,11 +43,8 @@ def rules.TcpConnection.passive_open
   (local_address : Option fictionet_core.net.header.Address) :
   Result (Bool × (TcpConnection B S R V SENT IPQ USERQ DEFER))
   := do
-  let b ←
-    types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
-      types.State.Closed
-  if b
-  then
+  match self.tcb.state with
+  | types.State.Closed =>
     match local_address with
     | none =>
       ok (false,
@@ -79,7 +75,79 @@ def rules.TcpConnection.passive_open
                   local_address
               }
         })
-  else
+  | types.State.Listen =>
+    let self1 ←
+      rules.TcpConnection.refuse coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+        types.CallError.RemoteSocketUnspecified
+    ok (false, self1)
+  | types.State.SynSent =>
+    let self1 ←
+      rules.TcpConnection.refuse coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+        types.CallError.ConnectionAlreadyExists
+    ok (false, self1)
+  | types.State.SynReceived =>
+    let self1 ←
+      rules.TcpConnection.refuse coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+        types.CallError.ConnectionAlreadyExists
+    ok (false, self1)
+  | types.State.Established =>
+    let self1 ←
+      rules.TcpConnection.refuse coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+        types.CallError.ConnectionAlreadyExists
+    ok (false, self1)
+  | types.State.FinWaitOne =>
+    let self1 ←
+      rules.TcpConnection.refuse coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+        types.CallError.ConnectionAlreadyExists
+    ok (false, self1)
+  | types.State.FinWaitTwo =>
+    let self1 ←
+      rules.TcpConnection.refuse coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+        types.CallError.ConnectionAlreadyExists
+    ok (false, self1)
+  | types.State.CloseWait =>
+    let self1 ←
+      rules.TcpConnection.refuse coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+        types.CallError.ConnectionAlreadyExists
+    ok (false, self1)
+  | types.State.Closing =>
+    let self1 ←
+      rules.TcpConnection.refuse coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+        types.CallError.ConnectionAlreadyExists
+    ok (false, self1)
+  | types.State.LastAck =>
+    let self1 ←
+      rules.TcpConnection.refuse coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+        types.CallError.ConnectionAlreadyExists
+    ok (false, self1)
+  | types.State.TimeWait =>
     let self1 ←
       rules.TcpConnection.refuse coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst

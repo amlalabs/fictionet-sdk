@@ -70,29 +70,29 @@ def rtt.Tcp.new (cfg : rtt.TcpConfig) : Result rtt.Tcp := do
 /-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::measure]:
     Source: 'core/src/rtt.rs' -/
 def rtt.Tcp.measure
-  (cfg : rtt.TcpConfig) (before : rtt.Tcp) (sample : Std.U64) :
+  (cfg : rtt.TcpConfig) (state : rtt.Tcp) (sample : Std.U64) :
   Result rtt.Tcp
   := do
   let estimate ←
-    match before.estimate with
+    match state.estimate with
     | none => rtt.first sample
     | some old => rtt.next old sample
   let i ← rtt.timeout cfg estimate
-  ok { before with estimate := (some estimate), rto := i, backoffs := 0#u8 }
+  ok { state with estimate := (some estimate), rto := i, backoffs := 0#u8 }
 
 /-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::observe]:
     Source: 'core/src/rtt.rs'
     Visibility: public -/
 def rtt.Tcp.observe
-  (cfg : rtt.TcpConfig) (before : rtt.Tcp) (observation : rtt.TcpSample) :
+  (cfg : rtt.TcpConfig) (state : rtt.Tcp) (observation : rtt.TcpSample) :
   Result rtt.Tcp
   := do
   let b ← rtt.eligible observation
   if b
   then
     let i ← observation.acknowledged_at - observation.sent_at
-    rtt.Tcp.measure cfg before i
-  else ok before
+    rtt.Tcp.measure cfg state i
+  else ok state
 
 /-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::expire]:
     Source: 'core/src/rtt.rs'

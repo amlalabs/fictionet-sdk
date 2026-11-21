@@ -29,21 +29,21 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::tcp_report]:
+/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::tcp_report]:
     Source: 'engines/sockets/src/transport.rs' -/
 def transport.Sockets.tcp_report
   {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _}
-  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
-  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id)
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
   (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
   (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H L E P F B D M I) (slot : fictionet_core.pool.Id)
-  (item : Hold B) :
-  Result (Sockets R H L E P F B D M I)
+  (self : Sockets R H L E P F B D M I X G C) (slot : fictionet_core.pool.Id)
+  (item : Hold G C) :
+  Result (Sockets R H L E P F B D M I X G C)
   := do
   let k ←
     transport.Sockets.kind fictionet_corepoolPoolRRecordIdInst
@@ -59,12 +59,12 @@ def transport.Sockets.tcp_report
       coremarkerCopyInst1 self slot item
   | transport.Kind.Connection =>
     match item with
-    | Hold.Event event =>
+    | Hold.Notice notice =>
       Sockets.say fictionet_corepoolPoolRRecordIdInst
         fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
         coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
         coremarkerCopyInst1 self (fictionet_interface_sockets.Event.Stream slot
-        event)
+        notice)
     | Hold.Writable room =>
       Sockets.say fictionet_corepoolPoolRRecordIdInst
         fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst

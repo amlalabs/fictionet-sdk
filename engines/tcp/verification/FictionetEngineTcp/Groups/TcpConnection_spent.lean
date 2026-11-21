@@ -8,11 +8,10 @@ public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_Before
-public import FictionetEngineTcp.Groups.rules_TcpConnection_persisting
-public import FictionetEngineTcp.Groups.rules_FX
-public import FictionetEngineTcp.Groups.rules_TcpConnection_finish_effects_loop0
-public import FictionetEngineTcp.Groups.TcpConnection_has_buffers
 public import FictionetEngineTcp.Groups.receive_Window_reset
+public import FictionetEngineTcp.Groups.rules_TcpConnection_before
+public import FictionetEngineTcp.Groups.fresh_tcb
+public import FictionetEngineTcp.Groups.rules_message
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -61,9 +60,9 @@ def TcpConnection.spent
   let b ← control.Tcb.spent self.tcb
   ok (b || head)
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::refresh_cached]:
-    Source: 'engines/tcp/src/lib.rs' -/
-def TcpConnection.refresh_cached
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::abort_if_spent]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.TcpConnection.abort_if_spent
   {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
   Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
@@ -81,7 +80,29 @@ def TcpConnection.refresh_cached
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-  ok { self with spent_cached := b }
+  if b
+  then
+    let before ←
+      rules.TcpConnection.before coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+    let self1 ←
+      rules.TcpConnection.abort_spent coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+    let self2 ←
+      rules.TcpConnection.finish_event coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+        before false
+    rules.TcpConnection.renew coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
+  else ok self
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::finalize]:
     Source: 'engines/tcp/src/rules.rs' -/
@@ -100,34 +121,14 @@ def rules.TcpConnection.finalize
   Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
   let self1 ←
-    rules.TcpConnection.release_closed coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.finish_event coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-  let (resent, self2) ←
-    rules.TcpConnection.advise coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 before
-  let (acked, self3) ←
-    rules.TcpConnection.finish_effects coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2 before
-  let self4 ←
-    rules.TcpConnection.timers coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3 before
-      refresh resent acked
-  let self5 ←
-    rules.TcpConnection.keep_time_wait coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self4 before
-  TcpConnection.refresh_cached coreconvertAsRefBSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self before
+      refresh
+  rules.TcpConnection.abort_if_spent coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
     coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self5
+    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
 
 end fictionet_engine_tcp

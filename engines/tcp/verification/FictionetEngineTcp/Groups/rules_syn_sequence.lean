@@ -10,19 +10,17 @@ public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_CallError
-public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.send_Sent_EMPTY
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
 public import FictionetEngineTcp.Groups.rules_TcpConnection_own_sent_loop0
 public import FictionetEngineTcp.Groups.send_SentRing_clear
 public import FictionetEngineTcp.Groups.receive_Window_reset
-public import FictionetEngineTcp.Groups.send_texts
-public import FictionetEngineTcp.Groups.rules_message
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
+public import FictionetEngineTcp.Groups.send_texts
+public import FictionetEngineTcp.Groups.send_Sent_text_start
 public import FictionetEngineTcp.Groups.rules_TcpConnection_refuse
 public import FictionetEngineTcp.Groups.rules_syn_state
 public import FictionetEngineTcp.Groups.rules_TcpConnection_quiet
@@ -195,11 +193,11 @@ def rules.TcpConnection.active_open
     if broadcast_remote
     then
       let self1 ←
-        rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
+        rules.TcpConnection.refuse coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-          types.Report.InvalidRemote
+          types.CallError.InvalidRemote
       ok (false, self1)
     else
       let b1 ←

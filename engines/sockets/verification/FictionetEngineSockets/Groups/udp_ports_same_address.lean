@@ -99,15 +99,15 @@ def udp_ports.same_port
     else ok false
   else ok false
 
-/-- [fictionet_engine_sockets::udp_ports::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::find_port]: loop 0:
+/-- [fictionet_engine_sockets::udp_ports::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::find_port]: loop 0:
     Source: 'engines/sockets/src/udp_ports.rs' -/
 @[rust_loop]
 def udp_ports.Sockets.find_port_loop
   {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _}
-  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
-  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id)
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
   (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
@@ -115,7 +115,8 @@ def udp_ports.Sockets.find_port_loop
   («at» : Option fictionet_core.pool.Id) (t : R) (t1 : H) (t2 : L)
   (o : Option fictionet_core.pool.Id) (o1 : Option fictionet_core.pool.Id)
   (q : fictionet_core.queue.Queue (fictionet_interface_sockets.Event E P F B D
-  M I) 4#usize) (q1 : fictionet_core.queue.Queue (ToTransport E F B D) 4#usize)
+  M I X G C) 4#usize)
+  (q1 : fictionet_core.queue.Queue (ToTransport E F B D X) 4#usize)
   (q2 : fictionet_core.queue.Queue fictionet_core.pool.Id 8#usize)
   (at1 : Option fictionet_core.pool.Id) (o2 : Option fictionet_core.pool.Id)
   (o3 : Option fictionet_core.pool.Id)
@@ -169,20 +170,20 @@ def udp_ports.Sockets.find_port_loop
           coremarkerCopyInst1 found.next t t1 t2 o o1 q q1 q2 at1 o2 o3 wanted
 partial_fixpoint
 
-/-- [fictionet_engine_sockets::udp_ports::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::find_port]:
+/-- [fictionet_engine_sockets::udp_ports::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::find_port]:
     Source: 'engines/sockets/src/udp_ports.rs' -/
 @[reducible]
 def udp_ports.Sockets.find_port
   {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _}
-  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
-  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id)
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
   (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
   (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H L E P F B D M I)
+  (self : Sockets R H L E P F B D M I X G C)
   (wanted : fictionet_interface_datagrams_with_ports.ReceivePort) :
   Result (Option fictionet_core.pool.Id)
   := do

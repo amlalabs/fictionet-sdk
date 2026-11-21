@@ -27,15 +27,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_engine_sockets::ToTransport<E, F, B, D>>> for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::next]:
+/-- [fictionet_engine_sockets::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_engine_sockets::ToTransport<E, F, B, D, X>>> for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::next]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 def Sockets.Insts.Fictionet_coreSourceDownToTransport.next
   {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _}
-  (self : Sockets R H L E P F B D M I) :
-  Result ((Option (fictionet_core.stack.Down (ToTransport E F B D))) ×
-    (Sockets R H L E P F B D M I))
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (self : Sockets R H L E P F B D M I X G C) :
+  Result ((Option (fictionet_core.stack.Down (ToTransport E F B D X))) ×
+    (Sockets R H L E P F B D M I X G C))
   := do
   let (o, q) ←
     fictionet_core.queue.Queue.Insts.Fictionet_coreSource.next self.down
@@ -43,24 +43,25 @@ def Sockets.Insts.Fictionet_coreSourceDownToTransport.next
   | none => ok (none, { self with down := q })
   | some item => ok (some item, { self with down := q })
 
-/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_engine_sockets::ToTransport<E, F, B, D>>> for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}]
+/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_engine_sockets::ToTransport<E, F, B, D, X>>> for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}]
     Source: 'engines/sockets/src/lib.rs' -/
 @[reducible]
 def Sockets.Insts.Fictionet_coreSourceDownToTransport (R : Type _) (H : Type _)
   (L : Type _) (E : Type _) (P : Type _) (F : Type _) (B : Type _) (D : Type _)
-  (M : Type _) (I : Type _) : fictionet_core.Source (Sockets R H L E P F B D M
-  I) (fictionet_core.stack.Down (ToTransport E F B D)) := {
+  (M : Type _) (I : Type _) (X : Type _) (G : Type _) (C : Type _) :
+  fictionet_core.Source (Sockets R H L E P F B D M I X G C)
+  (fictionet_core.stack.Down (ToTransport E F B D X)) := {
   next := Sockets.Insts.Fictionet_coreSourceDownToTransport.next
   ready := fictionet_core.Source.ready.default (fictionet_core.stack.Down
-    (ToTransport E F B D))
+    (ToTransport E F B D X))
   skip := fictionet_core.Source.skip.default (fictionet_core.stack.Down
-    (ToTransport E F B D))
+    (ToTransport E F B D X))
   front := fictionet_core.Source.front.default (fictionet_core.stack.Down
-    (ToTransport E F B D))
+    (ToTransport E F B D X))
   discard := fictionet_core.Source.discard.default (fictionet_core.stack.Down
-    (ToTransport E F B D))
+    (ToTransport E F B D X))
   octets := fictionet_core.Source.octets.default (fictionet_core.stack.Down
-    (ToTransport E F B D))
+    (ToTransport E F B D X))
 }
 
 end fictionet_engine_sockets

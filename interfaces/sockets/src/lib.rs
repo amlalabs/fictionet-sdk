@@ -21,16 +21,18 @@
 //!
 //! The type parameters: `E` what an OPEN names (RFC 9293 3.9.1.1: local
 //! port, remote socket, local IP address), `P` what an opened connection is
-//! (its socket pair), `F` a buffer, `B` the owner of a span of octets in a
-//! byte-stream command or event, `D` the owner of a UDP datagram's octets,
-//! `M` the ICMP message type of an ICMP error, and `I` TCP's answer to
-//! STATUS. UDP's own records are `fictionet-interface-datagrams-with-ports`'s.
+//! (its socket pair), `F` a buffer, `B` the owner of the octets a SEND
+//! gives, `D` the owner of a UDP datagram's octets, `M` the ICMP message
+//! type of an ICMP error, `I` TCP's answer to STATUS, `X` SEND's other
+//! parameters, `R` TCP's reports and `C` the errors it answers a call
+//! with. UDP's own records are `fictionet-interface-datagrams-with-ports`'s.
 
 pub use fictionet_core::net::Address;
 pub use fictionet_core::pool::Id as Name;
 pub use fictionet_interface_byte_stream as byte_stream;
 pub use fictionet_interface_datagrams::Query;
 pub use fictionet_interface_datagrams_with_ports as udp;
+pub use fictionet_interface_streams as streams;
 
 /// A UDP call on a port, `Sockets.Command.udp`'s call: a send, or a call of
 /// the IP/transport interface (RFC 768 User Interface; RFC 1122 4.1.4).
@@ -65,7 +67,7 @@ pub enum CallError {
 }
 
 /// A call of the user, `Sockets.Command`.
-pub enum Command<E, F, B, D> {
+pub enum Command<E, F, B, D, X> {
     /// `bind`: a passive OPEN (RFC 9293 3.9.1.1) that holds up to `backlog`
     /// connection records, listening or opened and not yet accepted
     /// ("cloning" of LISTEN-state connections, RFC 1122 4.2.2.18), with the
@@ -111,14 +113,14 @@ pub enum Command<E, F, B, D> {
         /// `send`: the buffer for octets to send.
         send: F,
     },
-    /// `stream`: SEND (`Write`), CLOSE (`FinishWrite`, and `Close`, which
-    /// also disposes of the connection) or ABORT (`Abort`) on a connection
-    /// (RFC 9293 3.9.1.2, 3.9.1.4, 3.9.1.6).
+    /// `stream`: SEND, RECEIVE (of octets read in place), CLOSE or ABORT on
+    /// a connection (RFC 9293 3.9.1.2, 3.9.1.3, 3.9.1.4, 3.9.1.6), the
+    /// many-streams interface's `Call`.
     Stream {
         /// `connection`: the connection.
         connection: Name,
-        /// `command`: the call.
-        command: byte_stream::Command<B>,
+        /// `call`: the call.
+        call: streams::Call<B, X>,
     },
     /// `status`: STATUS (RFC 9293 3.9.1.5). Answered with
     /// [`Event::Status`].
@@ -148,7 +150,7 @@ pub enum Command<E, F, B, D> {
 }
 
 /// What the socket layer tells the user, `Sockets.Event`.
-pub enum Event<E, P, F, B, D, M, I> {
+pub enum Event<E, P, F, B, D, M, I, X, R, C> {
     /// `bound`: the name of a binding, the answer to [`Command::Bind`].
     Bound {
         /// `binding`: its name.
@@ -158,7 +160,7 @@ pub enum Event<E, P, F, B, D, M, I> {
     /// it.
     Refused {
         /// `command`: the call.
-        command: Command<E, F, B, D>,
+        command: Command<E, F, B, D, X>,
         /// `error`: why.
         error: CallError,
     },
@@ -193,13 +195,14 @@ pub enum Event<E, P, F, B, D, M, I> {
         /// `peer`: its socket pair.
         peer: P,
     },
-    /// `stream`: what TCP told of the connection: data, the end of the data
-    /// received, a failure, the end of writing.
+    /// `stream`: what TCP told of the connection: how many octets are ready
+    /// to read where they sit, a report, a refused call (the many-streams
+    /// interface's `Notice`).
     Stream {
         /// `connection`: the connection.
         connection: Name,
-        /// `event`: what TCP told.
-        event: byte_stream::Event<B>,
+        /// `notice`: what TCP told.
+        notice: streams::Notice<R, C>,
     },
     /// `closed`: the connection is gone and its buffers come back. Its name
     /// names nothing from then on.

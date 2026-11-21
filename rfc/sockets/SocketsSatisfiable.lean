@@ -24,6 +24,9 @@ abbrev T : Types where
   Buffer := Nat
   Slot := Nat
   Info := Unit
+  Params := Unit
+  Report := Nat
+  Error := Nat
   UdpBind := Nat
   UdpCall := Nat
   UdpResult := Nat
@@ -51,7 +54,8 @@ def cfg : Config T where
 
 /-- A passive open: bind with backlog one, TCP names the record's slot and
 opens it, the user
-accepts it, TCP reports the end of writing, which goes up when stepped, and
+accepts it, TCP reports two octets ready to read, which goes up when
+stepped, and
 TCP closes it and hands back its buffers. -/
 def passiveLog : List (Ev T) :=
   [] ++
@@ -60,8 +64,8 @@ def passiveLog : List (Ev T) :=
     [.below (.tcp (.named (0 : Nat))) [] []] ++
     [.below (.tcp (.opened (0 : Nat) (7 : Nat))) [.newConnection (100 : Nat) (7 : Nat)] []] ++
     [.call (.accept (100 : Nat)) [.accepted (100 : Nat) (101 : Nat) (7 : Nat)] []] ++
-    [.below (.tcp (.stream (0 : Nat) .writeFinished)) [] []] ++
-    [.deliver (0 : Nat) (.stream (101 : Nat) .writeFinished)] ++
+    [.below (.tcp (.stream (0 : Nat) (.readable 2))) [] []] ++
+    [.deliver (0 : Nat) (.stream (101 : Nat) (.readable 2))] ++
     [.below (.tcp (.closed (0 : Nat) (10 : Nat) (11 : Nat))) [] []] ++
     [.deliver (0 : Nat) (.closed (101 : Nat) (10 : Nat) (11 : Nat))]
 
@@ -81,7 +85,7 @@ theorem passive_finished : Finished cfg passiveLog := by
 /-- An active open: refused once for naming no remote socket, then given to
 TCP, which names its slot, and the user has its name; it opens;
 STATUS is asked and answered; TCP reports room to write, which goes up when
-stepped; the user aborts, a later SEND is refused, and TCP closes it. -/
+stepped; the user aborts, a later CLOSE is refused, and TCP closes it. -/
 def activeLog : List (Ev T) :=
   [] ++
     [.call (.open (0 : Nat) (1 : Nat) (2 : Nat))
@@ -96,8 +100,8 @@ def activeLog : List (Ev T) :=
     [.below (.tcp (.writable (1 : Nat) 64)) [] []] ++
     [.deliver (1 : Nat) (.writable (200 : Nat) 64)] ++
     [.call (.stream (200 : Nat) .abort) [] [.tcp (.stream (1 : Nat) .abort)]] ++
-    [.call (.stream (200 : Nat) .finishWrite)
-      [.refused (.stream (200 : Nat) .finishWrite) .connectionDoesNotExist] []] ++
+    [.call (.stream (200 : Nat) .close)
+      [.refused (.stream (200 : Nat) .close) .connectionDoesNotExist] []] ++
     [.below (.tcp (.closed (1 : Nat) (1 : Nat) (2 : Nat))) [] []] ++
     [.deliver (1 : Nat) (.closed (200 : Nat) (1 : Nat) (2 : Nat))]
 
