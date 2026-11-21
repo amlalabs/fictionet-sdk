@@ -2283,7 +2283,7 @@ impl<
     /// application consumes new data": the ACK goes out only when the
     /// window field it carries grows. A count past the ready octets takes
     /// them all.
-    fn consume(&mut self, count: u64) {
+    pub(crate) fn consume(&mut self, count: u64) {
         let ready = self.window.ready();
         let taken = min64(count, ready);
         if taken == 0 {
