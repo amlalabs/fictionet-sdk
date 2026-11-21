@@ -81,12 +81,14 @@ open Http1Spec Http1Rfc
     let r ← http1.start.request_line l c
     ok { r with valid := !r.valid })
   (refutes := fun claim => Witness.request_line_recv_refuted claim)
+  (pin := 13899541757982568549)
 
 #rfc_acceptance status_line_recv
   (witness := ⟨Witness.okLine, true, Witness.okLine_clean, strictChoices, by decide, by decide,
     trivial⟩)
   (mutant http1.start.status_line := fun _ _ => ok none)
   (refutes := fun claim => Witness.status_line_recv_refuted claim)
+  (pin := 3743444748856202156)
 
 #rfc_acceptance status_line_rfc
   (witness := ⟨Witness.okLine, true, Witness.okLine_clean, trivial⟩)
