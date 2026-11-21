@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_FAR
+public import FictionetEngineTcp.Groups.control_APPLICATION
 public import FictionetEngineTcp.Groups.control_TIME_WAIT
 public import FictionetEngineTcp.Groups.control_RETRANSMIT
 public import FictionetEngineTcp.Groups.control_ACK_DUE
@@ -48,11 +49,12 @@ def rules.TcpConnection.enter_time_wait
     control.Tcb.set_deadline { self.tcb with state := types.State.TimeWait }
       control.TIME_WAIT (some «until»)
   let t1 ← control.Tcb.set_deadline t control.RETRANSMIT none
-  let t2 ←
-    control.Tcb.set_deadline { t1 with user_deadline := none } control.PROBE
+  let t2 ← control.Tcb.set_deadline t1 control.APPLICATION none
+  let t3 ←
+    control.Tcb.set_deadline { t2 with user_deadline := none } control.PROBE
       none
-  let t3 ← control.Tcb.set_deadline t2 control.OVERRIDE none
-  let t4 ← control.Tcb.set_deadline t3 control.ACK_DUE none
-  ok { self with tcb := t4 }
+  let t4 ← control.Tcb.set_deadline t3 control.OVERRIDE none
+  let t5 ← control.Tcb.set_deadline t4 control.ACK_DUE none
+  ok { self with tcb := t5 }
 
 end fictionet_engine_tcp
