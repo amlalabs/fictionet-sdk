@@ -221,10 +221,28 @@ private def localImports (pkg : Package) (roots : Array Name) :
     pending := pending ++ header.imports.map (·.module)
   return reached
 
+/-- A package's RFC acceptance file: `Acceptance.lean` in its folder. No
+target builds it; it is checked with `lean` once the package builds
+(`core/verification/README.md`). -/
+private def acceptanceFile (pkg : Package) : IO (Option FilePath) := do
+  let file := pkg.dir / "Acceptance.lean"
+  unless ← file.pathExists do return none
+  return some (← IO.FS.realPath file)
+
+/-- The modules an acceptance file imports, as Lake target specs (`+Module`),
+built with the package so that `lean` finds them. -/
+private def acceptanceImports (view : Workspace) : IO (List String) := do
+  let some file ← acceptanceFile view.root | return []
+  let header ← Lean.parseImports' (← IO.FS.readFile file) file.toString
+  -- Lean's own modules (the implicit `Init`) are no package's to build.
+  return header.imports.toList.filterMap fun i =>
+    (view.findModule? i.module).map fun _ => s!"+{i.module}"
+
 /-- Checks what the build of a package's default targets claims: every Lean
 file in the package is a module those targets build, and, once the package
 builds, every theorem of its hand-written modules rests only on Lean's
-foundations or on translation axioms (`Axioms.lean`). -/
+foundations or on translation axioms (`Axioms.lean`), and its acceptance
+file, if it has one, passes. -/
 private def checkPackage (driver : FilePath) (library : String)
     (generated : Std.HashSet String) (required : Array String)
     (view : Workspace) (log : FilePath)
@@ -248,8 +266,9 @@ private def checkPackage (driver : FilePath) (library : String)
     if claimsGenerated && !generated.contains file.toString then
       out.putStrLn s!"error: {file}: claims to be generated but is absent from the checked translation"
       ok := false
+  let acceptance ← acceptanceFile pkg
   for file in ← sourceFiles pkg.dir do
-    unless modules.any (·.2.1 == file) || programs.any (·.2.1 == file) do
+    unless modules.any (·.2.1 == file) || programs.any (·.2.1 == file) || acceptance == some file do
       out.putStrLn s!"error: {file}: no default target of its package builds this module; \
         make it a default lean_lib root or import it from one"
       ok := false
@@ -274,7 +293,19 @@ private def checkPackage (driver : FilePath) (library : String)
   }
   out.putStr checked.stdout
   out.putStr checked.stderr
-  return checked.exitCode == 0
+  let mut passed := checked.exitCode == 0
+  if let some file := acceptance then
+    let accepted ← IO.Process.output {
+      cmd := view.lakeEnv.lean.lean.toString
+      args := #["-DwarningAsError=true", file.toString]
+      env := view.augmentedEnvVars
+    }
+    out.putStr accepted.stdout
+    out.putStr accepted.stderr
+    if accepted.exitCode != 0 then
+      out.putStrLn s!"error: {file}: the RFC acceptance test failed"
+      passed := false
+  return passed
 
 private def buildPackages (ws : Workspace) (driver : FilePath) (library : String)
     (generated : Std.HashSet String) (required : Array String) (requests : Array (String × String)) :
@@ -292,9 +323,13 @@ private def buildPackages (ws : Workspace) (driver : FilePath) (library : String
   let build : FetchM (Array (Job Unit)) := do
     views.mapM fun view => do
       let some jobs := queues.find? view.root.keyName | error "missing package jobs"
+      let imports ← acceptanceImports view
       let action : FetchM (Job Unit) := do
         let specs ← (parseTargetSpecs view []).toIO (IO.userError ∘ toString)
-        buildSpecs specs
+        -- The modules the acceptance file imports, which the defaults may not build.
+        let extra ← if imports.isEmpty then pure #[]
+          else (parseTargetSpecs view imports).toIO (IO.userError ∘ toString)
+        buildSpecs (specs ++ extra)
       FetchM.ofFn fun _ pkg stack _ ctx log =>
         (ensureJob action).toFn (packageFetch queues) pkg stack store
           {ctx with opaqueWs := view, registeredJobs := jobs} log
