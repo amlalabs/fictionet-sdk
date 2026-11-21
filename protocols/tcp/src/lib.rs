@@ -3,6 +3,10 @@
     clippy::option_if_let_else,
     reason = "Aeneas emits an axiom for Option::map_or when the header view reads the reserved bits."
 )]
+#![allow(
+    clippy::expl_impl_clone_on_copy,
+    reason = "A derived clone of a type with an Option field calls Option's clone, which Aeneas leaves as an axiom."
+)]
 
 //! TCP on the wire: the messages, with their parsers and
 //! encoders, and no I/O.
@@ -18,4 +22,6 @@ extern crate std;
 #[path = "../../../codec/tests/drive/mod.rs"]
 mod drive;
 
+pub mod codec;
+pub mod segment;
 pub mod tcp;
