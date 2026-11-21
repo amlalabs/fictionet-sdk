@@ -5,9 +5,6 @@ public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.Source_front_default
-public import FictionetCore.Groups.Source_octets_default
-public import FictionetCore.Groups.Source_ready_default
-public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Time
 public import FictionetCodec.Groups.core_marker_PhantomData
 public import FictionetCodec.Groups.parse_Fed

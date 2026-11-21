@@ -51,7 +51,7 @@ use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::{Emit, Parse};
 use fictionet_core::byte_stream::octets::Octets;
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 use fictionet_core::{Down, Piece, SM, Source, Time, Up};
 use fictionet_engine_tcp::{
     Arrival, Call, Command, Config, Endpoint, Event, Incoming, IpRequest, IpUp, Memory, Mptcp,

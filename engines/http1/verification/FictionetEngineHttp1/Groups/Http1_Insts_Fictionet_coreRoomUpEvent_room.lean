@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Room
-public import FictionetCore.Groups.byte_stream_service_ReceiveEnd
 public import FictionetCore.Groups.stack_Up
+public import FictionetInterfaceByteStream.Groups.Event
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
@@ -26,7 +26,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
-/-- [fictionet_engine_http1::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_core::byte_stream::service::Event<B>>> for fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::room]:
+/-- [fictionet_engine_http1::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_interface_byte_stream::Event<B>>> for fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::room]:
     Source: 'engines/http1/src/lib.rs'
     Visibility: public -/
 def Http1.Insts.Fictionet_coreRoomUpEvent.room
@@ -44,7 +44,7 @@ def Http1.Insts.Fictionet_coreRoomUpEvent.room
     coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
     fictionet_proto_http1http1sendKnowledgeInst ClockInst self
 
-/-- Trait implementation: [fictionet_engine_http1::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_core::byte_stream::service::Event<B>>> for fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}]
+/-- Trait implementation: [fictionet_engine_http1::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_interface_byte_stream::Event<B>>> for fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}]
     Source: 'engines/http1/src/lib.rs' -/
 @[reducible]
 impl_def Http1.Insts.Fictionet_coreRoomUpEvent {B : Type _} {H : Type _} {K :
@@ -56,7 +56,7 @@ impl_def Http1.Insts.Fictionet_coreRoomUpEvent {B : Type _} {H : Type _} {K :
   (fictionet_proto_http1http1sendKnowledgeInst :
   fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C) :
   fictionet_core.Room (Http1 B H K C HEAD LINES PENDING USER WIRE)
-  (fictionet_core.stack.Up (fictionet_core.byte_stream.service.Event B)) := {
+  (fictionet_core.stack.Up (fictionet_interface_byte_stream.Event B)) := {
   room := Http1.Insts.Fictionet_coreRoomUpEvent.room
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst fieldsHeadInst

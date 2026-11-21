@@ -13,8 +13,8 @@ use fictionet_codec::parse::Span;
 use fictionet_core::{Down, SM, Source, Time, Up};
 use fictionet_proto_http1::http1 as proto;
 
-use fictionet_core::byte_stream::pipe::{First, Pipe, Second};
-use fictionet_core::byte_stream::service::Failure;
+use fictionet_interface_byte_stream::Failure;
+use fictionet_interface_byte_stream::pipe::{First, Pipe, Second};
 
 use crate::{
     Admission, BodyKind, Command, Config, Error, Event, Field, Head, Http1, Limits, Octets,

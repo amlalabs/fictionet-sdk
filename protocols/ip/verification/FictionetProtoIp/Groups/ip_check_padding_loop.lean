@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetCodec.Groups.emit_PutBytes
 public import FictionetCodec.Groups.parse_Borrowed
 public import FictionetCodec.Groups.parse_Span_of
+public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
-public import FictionetCore.Groups.piece_Piece_new
 public import FictionetProtoIp.Groups.icmp_Family
 public import FictionetProtoIp.Groups.ip_Error
 public import FictionetProtoIp.Groups.ip_ExtensionKind

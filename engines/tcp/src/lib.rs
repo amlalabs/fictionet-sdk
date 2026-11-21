@@ -63,7 +63,7 @@ extern crate std;
 #[cfg(test)]
 mod tests;
 
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
 use fictionet_core::{Down, Holds, Ring, Room, SM, Source, Time, TimerTable, Up, Wake};
 use fictionet_interface_datagrams as datagrams;
@@ -817,7 +817,7 @@ impl<M: Memory> TcpConnection<M> {
     /// connection sends (MUST-45): the one its OPEN named, IP selected
     /// (`Reply::SrcAddr`, MUST-44) or the peer's first segment came
     /// to; `None` before any of these.
-    pub fn local_address(&self) -> Option<fictionet_core::net::Address> {
+    pub fn local_address(&self) -> Option<fictionet_core::Address> {
         self.tcb.local_address
     }
 

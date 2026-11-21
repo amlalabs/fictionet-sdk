@@ -29,7 +29,7 @@ use std::sync::Mutex;
 use divan::Bencher;
 use fictionet_bench_support::{Bench, Counter};
 use fictionet_core::byte_stream::octets::Octets;
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 use fictionet_core::{Down, SM, Source, Time, Up};
 use fictionet_engine_tcp::{
     Arrival, Call, Command, Config, Endpoint, Event, Incoming, IpRequest, IpUp, Memory,

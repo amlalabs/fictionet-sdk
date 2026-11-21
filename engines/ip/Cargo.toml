@@ -29,6 +29,10 @@ smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "m
 name = "smoltcp"
 harness = false
 
+[[bench]]
+name = "routes"
+harness = false
+
 [lints.clippy]
 # Lints whose fix Aeneas cannot translate (axioms or failures): the list and reasons are in [workspace.lints.clippy] and CONTRIBUTING.md, "Lints".
 question_mark = "allow"

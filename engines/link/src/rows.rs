@@ -50,7 +50,7 @@ pub enum Body<P> {
     /// A Prefix List entry (RFC 4861 5.1).
     Prefix(Prefix),
     /// A multicast group IP asked the link to deliver (RFC 1112 7.3).
-    Member(fictionet_core::net::Address),
+    Member(fictionet_core::Address),
     /// An Ethernet group address delivered, and how many of IP's groups map
     /// to it (RFC 1112 6.4; RFC 2464 section 7).
     Group(Mac, u32),

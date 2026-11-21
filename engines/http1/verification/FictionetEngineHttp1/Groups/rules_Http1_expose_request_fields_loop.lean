@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCore.Groups.byte_stream_service_ReceiveEnd
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.table_Table
+public import FictionetInterfaceByteStream.Groups.ReceiveEnd
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_end
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_field
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_impl_fields
@@ -626,8 +626,8 @@ def rules.Http1.end_of_stream
         else ok { self with reading := { self.reading with settled := true } }
       let clean ←
         match ending with
-        | fictionet_core.byte_stream.service.ReceiveEnd.Normal => ok true
-        | fictionet_core.byte_stream.service.ReceiveEnd.Truncated => ok false
+        | fictionet_interface_byte_stream.ReceiveEnd.Normal => ok true
+        | fictionet_interface_byte_stream.ReceiveEnd.Truncated => ok false
       match self1.read with
       | Read.Head =>
         if self1.server

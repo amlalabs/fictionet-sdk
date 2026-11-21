@@ -81,7 +81,7 @@ def RoomBelow : Prop :=
 /-- `rules::Http1::take_below`: the engine keeps what the stream gave. -/
 def TakeBelow : Prop :=
   ∀ (s : Engine B H K C HEAD LINES PENDING USER WIRE) (a : Conn ε)
-    (event : fictionet_core.byte_stream.service.Event B),
+    (event : fictionet_interface_byte_stream.Event B),
     Rel W X s a → Http1Machine.RoomBelow a →
     ∃ s', rules.Http1.take_below W.asRef W.asMut W.clone W.head W.knowledge W.clock s event =
         ok s' ∧

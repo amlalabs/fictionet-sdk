@@ -53,7 +53,7 @@ noncomputable def pickOf {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
   if h : ∃ o, engine.Ip.error_source inst s r = ok o then h.choose.map addr else none
 
 theorem pickOf_eq {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (s : engine.Ip B Q S F H) (r : engine.Report B) (o : Option fictionet_core.net.header.Address)
+    (s : engine.Ip B Q S F H) (r : engine.Report B) (o : Option fictionet_core.addresses.Address)
     (h : engine.Ip.error_source inst s r = ok o) : pickOf inst s r = o.map addr := by
   unfold pickOf
   split

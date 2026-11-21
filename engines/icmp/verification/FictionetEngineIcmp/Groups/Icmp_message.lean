@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCore.Groups.net_header_Address
+public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Delivery
 public import FictionetInterfaceDatagrams.Groups.IcmpHeard
 public import FictionetInterfaceDatagrams.Groups.Passed
@@ -43,9 +43,9 @@ def Icmp.message
       d.packet
   let kind ← reflect.byte_at s d.received.datagram.bytes.start
   match d.received.datagram.source with
-  | fictionet_core.net.header.Address.V4 sender =>
+  | fictionet_core.addresses.Address.V4 sender =>
     match d.received.datagram.destination with
-    | fictionet_core.net.header.Address.V4 _ =>
+    | fictionet_core.addresses.Address.V4 _ =>
       match kind with
       | 8#uscalar => Icmp.echo4 MemoryInst self d sender 0#u8
       | 13#uscalar => Icmp.echo4 MemoryInst self d sender 14#u8
@@ -56,11 +56,11 @@ def Icmp.message
               with
               up := (some (fictionet_interface_datagrams.IcmpHeard.Reply d))
           }
-    | fictionet_core.net.header.Address.V6 _ => ok self
-  | fictionet_core.net.header.Address.V6 sender =>
+    | fictionet_core.addresses.Address.V6 _ => ok self
+  | fictionet_core.addresses.Address.V6 sender =>
     match d.received.datagram.destination with
-    | fictionet_core.net.header.Address.V4 _ => ok self
-    | fictionet_core.net.header.Address.V6 «to» =>
+    | fictionet_core.addresses.Address.V4 _ => ok self
+    | fictionet_core.addresses.Address.V6 «to» =>
       match kind with
       | 128#uscalar => Icmp.echo6 MemoryInst self d sender «to»
       | 130#uscalar => ok self

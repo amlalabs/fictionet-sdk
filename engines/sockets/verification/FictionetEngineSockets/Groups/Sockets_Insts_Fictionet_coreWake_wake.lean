@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.queue_Queue_impl_len
+public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineSockets.Groups.Sockets
 public import FictionetEngineSockets.Groups.Memory
 public import FictionetEngineSockets.Groups.QUEUE

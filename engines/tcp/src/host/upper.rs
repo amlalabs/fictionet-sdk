@@ -14,7 +14,7 @@
 //! The settings RFC 9293 lets the application choose for one connection
 //! are parameters of OPEN and SEND, as 3.9.1 puts them ([`Changes`]).
 
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 use fictionet_interface_datagrams as datagrams;
 use fictionet_interface_streams as streams;
 

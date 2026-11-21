@@ -10,7 +10,7 @@
 //! until it lands only the tests call it.
 
 use crate::message::{be16, be32, octet};
-use fictionet_core::domain_names::case_equal;
+use fictionet_proto_domain_names::case_equal;
 
 /// The name at `a` is valid (RFC 1035 sections 2.3.4 and 3.1, RFC 2181
 /// section 11): every label 1 to 63 octets, the whole name, length octets

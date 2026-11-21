@@ -24,7 +24,7 @@
 //!
 //! It holds at most one item each way and has no timers.
 
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 use fictionet_core::pool::Packets;
 use fictionet_core::{Convert, Down, Holds, Room, SM, Source, Stack, Time, Up, Wake};
 use fictionet_interface_datagrams as datagrams;

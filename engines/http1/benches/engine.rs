@@ -12,12 +12,12 @@ use std::rc::Rc;
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_codec::parse::Span;
-use fictionet_core::byte_stream::pipe::Pipe;
 use fictionet_core::{Down, SM, Source, Time, Up};
 use fictionet_engine_http1::{
     BodyKind, Command, Config, Event, Field, Head, Http1, Limits, NoClock, Octets, RequestContext,
     ResponseContext, StreamCommand, StreamEvent, Version,
 };
+use fictionet_interface_byte_stream::pipe::Pipe;
 use fictionet_proto_http1::http1 as proto;
 
 #[derive(Clone)]

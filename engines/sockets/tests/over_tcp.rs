@@ -13,9 +13,8 @@ use std::rc::Rc;
 use std::vec::Vec;
 
 use fictionet_core::byte_stream::octets::Octets;
-use fictionet_core::net::Address;
 use fictionet_core::pool::{FreeList, Id, Slot};
-use fictionet_core::{Down, FromIter, SM, Source, Stream, Time, Up};
+use fictionet_core::{Address, Down, FromIter, SM, Source, Stream, Time, Up};
 use fictionet_engine_sockets::{
     Command, Event, HeldOf, Link, Memory as LayerMemory, RecordOf, Sockets, sockets, streams,
 };

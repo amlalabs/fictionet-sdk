@@ -6,7 +6,7 @@
 //! The records themselves are the interfaces' (`fictionet_interface_datagrams`,
 //! `fictionet_interface_streams`), named over a memory in the crate root.
 
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 use fictionet_core::{Piece, Source};
 use fictionet_interface_streams as streams;
 

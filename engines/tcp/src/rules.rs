@@ -4,8 +4,8 @@
 //! Effect)` is the engine changed in place plus the effects pushed, in
 //! order, onto the step's effect list.
 
+use fictionet_core::Address;
 use fictionet_core::byte_stream::octets::Octets;
-use fictionet_core::net::Address;
 use fictionet_core::rtt::{Tcp as Estimator, TcpSample};
 
 use fictionet_interface_datagrams as datagrams;
