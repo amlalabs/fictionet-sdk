@@ -4,9 +4,11 @@ public import Aeneas
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.USER_WORK
+public import FictionetEngineTcp.Groups.TcpConnection_tick_due
 public import FictionetEngineTcp.Groups.send_SentRing_impl_len
-public import FictionetEngineTcp.Groups.receive_Window_impl_ready
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs
+public import FictionetEngineTcp.Groups.receive_Window_impl_ready
+public import FictionetEngineTcp.Groups.rules_TcpConnection_may_dispatch
 public import FictionetEngineTcp.Groups.rules_TcpConnection_deliver
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.rules_HOLD_KEEP
@@ -185,20 +187,32 @@ def TcpConnection.settle
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3
-  if b
-  then ok { self3 with owed := false }
+  let (self4, b1) ←
+    if b
+    then ok (self3, false)
+    else
+      do
+      let b2 ←
+        rules.TcpConnection.fin_ready coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3
+      let b3 ←
+        TcpConnection.deliverable coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3
+      ok (self3, ((self3.unsent > 0#u64) || b2) || b3)
+  if quiet
+  then ok { self4 with owed := b1, tick_at := none }
   else
-    let b1 ←
-      rules.TcpConnection.fin_ready coreconvertAsRefBSliceU8Inst
+    let (o1, self5) ←
+      TcpConnection.next_tick coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3
-    let b2 ←
-      TcpConnection.deliverable coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3
-    ok { self3 with owed := (((self3.unsent > 0#u64) || b1) || b2) }
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+        { self4 with owed := b1 }
+    ok { self5 with tick_at := o1 }
 
 /-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::finish_step]:
     Source: 'engines/tcp/src/lib.rs' -/
@@ -239,7 +253,35 @@ def TcpConnection.finish_step
             coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
             coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
         ok (true, self1)
+      else
+        let b1 ←
+          TcpConnection.tick_due coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+        if b1
+        then
+          let self1 ←
+            TcpConnection.settle coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+              coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+              coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+          ok (true, self1)
+        else ok (false, self)
+    else
+      let b ←
+        TcpConnection.tick_due coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+      if b
+      then
+        let self1 ←
+          TcpConnection.settle coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+        ok (true, self1)
       else ok (false, self)
-    else ok (false, self)
 
 end fictionet_engine_tcp
