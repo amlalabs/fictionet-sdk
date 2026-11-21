@@ -136,3 +136,7 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeEncoderState
 
 @[default_target] lean_lib Http1RfcChunkLine
+
+@[default_target] lean_lib Http1RfcChunkBytes
+
+@[default_target] lean_lib Http1RfcChunkWitness
