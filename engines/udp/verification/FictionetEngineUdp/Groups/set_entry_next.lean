@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
-public import FictionetEngineUdp.Groups.rows_Entry
+public import FictionetEngineUdp.Groups.kept_Owed
+public import FictionetEngineUdp.Groups.Config
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,7 +26,7 @@ namespace fictionet_engine_udp
     Source: 'engines/udp/src/lib.rs' -/
 def set_entry_next
   {B : Type _} {D : Type _} (fictionet_corepoolPoolDEntryIdInst :
-  fictionet_core.pool.Pool D (rows.Entry B) fictionet_core.pool.Id)
+  fictionet_core.pool.Pool D (kept.Entry B) fictionet_core.pool.Id)
   (entries : D) («at» : fictionet_core.pool.Id)
   (next : Option fictionet_core.pool.Id) :
   Result D
@@ -35,5 +36,165 @@ def set_entry_next
   match o with
   | none => ok (get_mut_back none)
   | some e => ok (get_mut_back (some { e with next }))
+
+/-- [fictionet_engine_udp::enqueue]:
+    Source: 'engines/udp/src/lib.rs' -/
+def enqueue
+  {B : Type _} {R : Type _} {D : Type _} (fictionet_corepoolPoolRRowIdInst :
+  fictionet_core.pool.Pool R (kept.Row B) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolDEntryIdInst : fictionet_core.pool.Pool D (kept.Entry
+  B) fictionet_core.pool.Id) (rows : R) (entries : D) (config : Config)
+  («at» : fictionet_core.pool.Id) (owed : kept.Owed B) (octets : Std.Usize) :
+  Result ((core.result.Result Bool (kept.Owed B)) × R × D)
+  := do
+  let (o, get_mut_back) ←
+    fictionet_corepoolPoolRRowIdInst.get_mut rows «at»
+  match o with
+  | none =>
+    let rows1 := get_mut_back none
+    ok (core.result.Result.Err owed, rows1, entries)
+  | some row =>
+    let report ←
+      match owed with
+      | kept.Owed.Datagram _ _ _ _ _ _ _ _ _ => ok false
+      | kept.Owed.Icmp _ => ok true
+    if report
+    then
+      if row.reports >= config.report_capacity
+      then
+        let rows1 := get_mut_back o
+        ok (core.result.Result.Err owed, rows1, entries)
+      else
+        let was_empty := core.option.Option.is_none row.first
+        if was_empty
+        then
+          let i ← row.used + octets
+          if report
+          then
+            let i1 ← row.reports + 1#usize
+            let rows1 :=
+              get_mut_back (some
+                {
+                  row
+                    with
+                    used := i,
+                    reports := i1,
+                    first := (some owed),
+                    ready_next := none
+                })
+            ok (core.result.Result.Ok was_empty, rows1, entries)
+          else
+            let rows1 :=
+              get_mut_back (some
+                { row with used := i, first := (some owed), ready_next := none
+                })
+            ok (core.result.Result.Ok was_empty, rows1, entries)
+        else
+          let (r, entries1) ←
+            fictionet_corepoolPoolDEntryIdInst.take entries
+              ({ owed, next := none } : kept.Entry B)
+          match r with
+          | core.result.Result.Ok entry =>
+            let (entries2, o1) ←
+              match row.tail with
+              | none => ok (entries1, some entry)
+              | some last =>
+                do
+                let entries3 ←
+                  set_entry_next fictionet_corepoolPoolDEntryIdInst entries1
+                    last (some entry)
+                ok (entries3, row.head)
+            let i ← row.used + octets
+            if report
+            then
+              let i1 ← row.reports + 1#usize
+              let rows1 :=
+                get_mut_back (some
+                  {
+                    row
+                      with
+                      used := i,
+                      reports := i1,
+                      head := o1,
+                      tail := (some entry)
+                  })
+              ok (core.result.Result.Ok was_empty, rows1, entries2)
+            else
+              let rows1 :=
+                get_mut_back (some
+                  { row with used := i, head := o1, tail := (some entry) })
+              ok (core.result.Result.Ok was_empty, rows1, entries2)
+          | core.result.Result.Err back =>
+            let rows1 := get_mut_back o
+            ok (core.result.Result.Err back.owed, rows1, entries1)
+    else
+      let i ← config.receive_buffer - row.used
+      if i < octets
+      then
+        let rows1 := get_mut_back o
+        ok (core.result.Result.Err owed, rows1, entries)
+      else
+        let was_empty := core.option.Option.is_none row.first
+        if was_empty
+        then
+          let i1 ← row.used + octets
+          if report
+          then
+            let i2 ← row.reports + 1#usize
+            let rows1 :=
+              get_mut_back (some
+                {
+                  row
+                    with
+                    used := i1,
+                    reports := i2,
+                    first := (some owed),
+                    ready_next := none
+                })
+            ok (core.result.Result.Ok was_empty, rows1, entries)
+          else
+            let rows1 :=
+              get_mut_back (some
+                { row with used := i1, first := (some owed), ready_next := none
+                })
+            ok (core.result.Result.Ok was_empty, rows1, entries)
+        else
+          let (r, entries1) ←
+            fictionet_corepoolPoolDEntryIdInst.take entries
+              ({ owed, next := none } : kept.Entry B)
+          match r with
+          | core.result.Result.Ok entry =>
+            let (entries2, o1) ←
+              match row.tail with
+              | none => ok (entries1, some entry)
+              | some last =>
+                do
+                let entries3 ←
+                  set_entry_next fictionet_corepoolPoolDEntryIdInst entries1
+                    last (some entry)
+                ok (entries3, row.head)
+            let i1 ← row.used + octets
+            if report
+            then
+              let i2 ← row.reports + 1#usize
+              let rows1 :=
+                get_mut_back (some
+                  {
+                    row
+                      with
+                      used := i1,
+                      reports := i2,
+                      head := o1,
+                      tail := (some entry)
+                  })
+              ok (core.result.Result.Ok was_empty, rows1, entries2)
+            else
+              let rows1 :=
+                get_mut_back (some
+                  { row with used := i1, head := o1, tail := (some entry) })
+              ok (core.result.Result.Ok was_empty, rows1, entries2)
+          | core.result.Result.Err back =>
+            let rows1 := get_mut_back o
+            ok (core.result.Result.Err back.owed, rows1, entries1)
 
 end fictionet_engine_udp

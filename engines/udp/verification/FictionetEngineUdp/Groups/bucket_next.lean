@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
-public import FictionetEngineUdp.Groups.rows_Row
+public import FictionetEngineUdp.Groups.kept_Owed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,9 +24,9 @@ namespace fictionet_engine_udp
 /-- [fictionet_engine_udp::bucket_next]:
     Source: 'engines/udp/src/lib.rs' -/
 def bucket_next
-  {R : Type _} (fictionet_corepoolPoolRRowIdInst : fictionet_core.pool.Pool R
-  rows.Row fictionet_core.pool.Id) (rows : R) («at» : fictionet_core.pool.Id)
-  :
+  {B : Type _} {R : Type _} (fictionet_corepoolPoolRRowIdInst :
+  fictionet_core.pool.Pool R (kept.Row B) fictionet_core.pool.Id) (rows : R)
+  («at» : fictionet_core.pool.Id) :
   Result (Option fictionet_core.pool.Id)
   := do
   let o ← fictionet_corepoolPoolRRowIdInst.get rows «at»

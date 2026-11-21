@@ -19,7 +19,7 @@ use fictionet_core::pool::{FreeList, Id, Slot};
 use fictionet_core::{Down, SM, Source, Stream, Time, Up};
 use fictionet_engine_udp::{
     BindOutcome, BindRequest, Command, Config, Datagram, Entry, FromIp, FromUdp, HostUp, Memory,
-    Row, SendRequest, SendResult, ToIp, Udp, Upward,
+    Row, SendRequest, SendResult, ToIp, Udp, Upward, Waiting,
 };
 
 use crate::buf::{Buf, HEAD, Packets};
@@ -287,9 +287,14 @@ impl Ip for HostIp {
 /// shortest datagram, and one report.
 const ROWS: usize = 2048 / 8 + 1;
 
-type Rows = FreeList<Row, Box<[Slot<Row>]>>;
+type Rows = FreeList<Row<Buf>, Box<[Slot<Row<Buf>>]>>;
 type Entries = FreeList<Entry<Buf>, Box<[Slot<Entry<Buf>>]>>;
-type Engine = Udp<HostIp, Buf, (), Rows, Entries, Box<[Option<Id>]>, Packets>;
+type Reports = FreeList<
+    fictionet_engine_udp::IcmpError<Buf>,
+    Box<[Slot<fictionet_engine_udp::IcmpError<Buf>>]>,
+>;
+type Sends = Box<[Waiting]>;
+type Engine = Udp<HostIp, Buf, (), Rows, Entries, Reports, Sends, Box<[Option<Id>]>, Packets>;
 
 /// A datagram the socket gives the interface.
 pub(crate) struct Outgoing {
@@ -351,6 +356,8 @@ impl<'a> Socket<'a> {
         let memory = Memory {
             rows: FreeList::new((0..1).map(|_| Slot::empty()).collect()),
             entries: FreeList::new((0..ROWS).map(|_| Slot::empty()).collect()),
+            reports: FreeList::new((0..1).map(|_| Slot::empty()).collect()),
+            sends: (0..ROWS).map(|_| Waiting::EMPTY).collect(),
             buckets: vec![None; 1].into_boxed_slice(),
             packets: Packets,
         };

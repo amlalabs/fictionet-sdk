@@ -17,9 +17,9 @@
 //! - `receive`: one IPv4 packet in, its data in the application's hands.
 //!   The packet is made before counting, as IP would have it, in a buffer
 //!   from the pool; the engine hands the application the part of it that
-//!   is the data, and the application reads it where the engine holds it
-//!   (`Source::front`, then `discard`). smoltcp copies the data into its
-//!   socket ring and the application reads it there.
+//!   is the data; the engine builds the record as the application pulls
+//!   it. smoltcp copies the data into its socket ring and the application
+//!   reads it there.
 //! - `send`: the application's data out, one IPv4 packet on the wire. The
 //!   application's data is in a buffer of its own, made before counting;
 //!   the engine copies it into a packet from the pool, and the IP side
@@ -46,7 +46,7 @@ use fictionet_core::pool::{FreeList, Id, Packet, Packets, Slot};
 use fictionet_core::{Down, Piece, SM, Source, Stream, Time, Up};
 use fictionet_engine_udp::{
     Address, BindOutcome, BindRequest, Command, Config, Datagram, Entry, FromIp, FromUdp, HostUp,
-    Ip, Memory, Received, Row, SendOutcome, SendRequest, ToIp, Udp, Upward,
+    Ip, Memory, Received, Row, SendOutcome, SendRequest, ToIp, Udp, Upward, Waiting,
 };
 use fictionet_interface_datagrams::{AddressFacts, LinkCast};
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
@@ -302,11 +302,16 @@ impl Packets for Pool {
     }
 }
 
-type Rows = FreeList<Row, Box<[Slot<Row>]>>;
+type Rows = FreeList<Row<Pkt>, Box<[Slot<Row<Pkt>>]>>;
 type Entries = FreeList<Entry<Pkt>, Box<[Slot<Entry<Pkt>>]>>;
+type Reports = FreeList<
+    fictionet_engine_udp::IcmpError<Pkt>,
+    Box<[Slot<fictionet_engine_udp::IcmpError<Pkt>>]>,
+>;
+type Sends = Box<[Waiting]>;
 /// One receive port, as smoltcp has one socket, and room for 192 queued
 /// datagrams; at most 1500 octets of unread datagrams, as smoltcp's ring.
-type Engine = Udp<Host, Pkt, (), Rows, Entries, Box<[Option<Id>]>, Pool>;
+type Engine = Udp<Host, Pkt, (), Rows, Entries, Reports, Sends, Box<[Option<Id>]>, Pool>;
 
 fn ours() -> Engine {
     let config = Config {
@@ -320,6 +325,8 @@ fn ours() -> Engine {
     let memory = Memory {
         rows: FreeList::new((0..1).map(|_| Slot::empty()).collect()),
         entries: FreeList::new((0..192).map(|_| Slot::empty()).collect()),
+        reports: FreeList::new((0..4).map(|_| Slot::empty()).collect()),
+        sends: (0..4).map(|_| Waiting::EMPTY).collect(),
         buckets: vec![None; 1].into_boxed_slice(),
         packets: Pool,
     };
@@ -376,14 +383,13 @@ fn ours_receive(udp: &mut Engine, packet: Pkt) -> (usize, u8) {
     let d = passed_up(packet);
     let mut one = One(Some(Up(FromIp::Up(Upward::Transport { protocol: 17, d }))));
     SM::<Up<FromIp<Pkt, ()>>>::step(udp, Time(0), &mut one);
-    // The application reads the datagram where the engine holds it.
-    let Some(Up(HostUp::Held { held, .. })) = Source::<Up<HostUp<Pkt>>>::front(udp) else {
+    // The datagram is built as the application pulls it; its data is the
+    // packet's own octets.
+    let Some(Up(HostUp::Held { held, .. })) = Source::<Up<HostUp<Pkt>>>::next(udp) else {
         panic!("delivered");
     };
     let data = held.datagram.data.as_ref();
-    let seen = (data.len(), data.first().copied().unwrap_or(0));
-    Source::<Up<HostUp<Pkt>>>::discard(udp);
-    seen
+    (data.len(), data.first().copied().unwrap_or(0))
 }
 
 /// The application's data down through the engine and IPv4 into `out`.
@@ -687,7 +693,7 @@ fn parts() {
         counter.read().instructions
     };
     println!(
-        "receive parts, instructions per call (ipv4 parse and record, engine step, engine read in place):"
+        "receive parts, instructions per call (ipv4 parse and record, engine step, engine pull):"
     );
     for size in SIZES {
         let payload = data(size);
@@ -709,13 +715,12 @@ fn parts() {
             counts[1] += counter.read().instructions;
             counter.reset();
             counter.enable();
-            let got = match Source::<Up<HostUp<Pkt>>>::front(&udp) {
+            let got = match Source::<Up<HostUp<Pkt>>>::next(&mut udp) {
                 Some(Up(HostUp::Held { held: h, .. })) => {
                     Some(std::hint::black_box(h.datagram.data.as_ref().len()))
                 }
                 _ => None,
             };
-            Source::<Up<HostUp<Pkt>>>::discard(&mut udp);
             counter.disable();
             counts[2] += counter.read().instructions;
             assert_eq!(got, Some(size));

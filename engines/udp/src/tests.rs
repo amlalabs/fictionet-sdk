@@ -1,7 +1,8 @@
 use super::*;
 use fictionet_core::pool::{FreeList, Id, Slot};
-use fictionet_core::{Down, FromIter, Holds, Room, SM, Source, Time, Up, Wake};
+use fictionet_core::{FromIter, Holds, Room, SM, Source, Time, Up, Wake};
 use fictionet_interface_datagrams::{AddressFacts, LinkCast, SendRefusal as IpSendRefusal};
+use fictionet_proto_udp::udp;
 use std::vec::Vec;
 
 struct Host;
@@ -83,9 +84,11 @@ impl Packets for Pkts {
     }
 }
 
-type Rows = FreeList<Row, Vec<Slot<Row>>>;
+type Rows = FreeList<Row<Buf>, Vec<Slot<Row<Buf>>>>;
 type Entries = FreeList<Entry<Buf>, Vec<Slot<Entry<Buf>>>>;
-type Engine = Udp<Host, Buf, (), Rows, Entries, Vec<Option<Id>>, Pkts>;
+type Reports = FreeList<IcmpError<Buf>, Vec<Slot<IcmpError<Buf>>>>;
+type Sends = Vec<Waiting>;
+type Engine = Udp<Host, Buf, (), Rows, Entries, Reports, Sends, Vec<Option<Id>>, Pkts>;
 
 const fn config() -> Config {
     Config {
@@ -102,6 +105,8 @@ fn engine_with(rows: usize, entries: usize, packets: usize) -> Engine {
     let memory = Memory {
         rows: FreeList::new((0..rows).map(|_| Slot::empty()).collect()),
         entries: FreeList::new((0..entries).map(|_| Slot::empty()).collect()),
+        reports: FreeList::new((0..entries).map(|_| Slot::empty()).collect()),
+        sends: (0..entries).map(|_| Waiting::EMPTY).collect(),
         buckets: std::vec![None; 7],
         packets: Pkts { left: packets },
     };
@@ -486,7 +491,9 @@ fn ports_take_turns_and_close_discards_what_a_port_holds() {
 fn a_full_port_or_entry_pool_drops_the_datagram_and_never_refuses_ip() {
     let mut udp = engine_with(2, 2, 2);
     let _ = bind(&mut udp, 9, None);
-    for _ in 0..3 {
+    // The row holds the oldest datagram and the two entries the next two:
+    // the fourth finds no room.
+    for _ in 0..4 {
         assert!(Room::<Up<FromIp<Buf, ()>>>::room(&udp));
         arrive(&mut udp, received(THERE, HERE, &wire_to_here(5, 9, b"zz")));
     }

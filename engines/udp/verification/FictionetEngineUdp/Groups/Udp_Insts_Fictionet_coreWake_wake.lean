@@ -21,22 +21,22 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::layer::{impl fictionet_core::Wake for fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::wake]:
+/-- [fictionet_engine_udp::layer::{impl fictionet_core::Wake for fictionet_engine_udp::Udp<P, B, L, R, D, E, S, X, K>}::wake]:
     Source: 'engines/udp/src/layer.rs'
     Visibility: public -/
 def Udp.Insts.Fictionet_coreWake.wake
-  {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {X : Type _}
-  {K : Type _} (self : Udp P B L R D X K) :
+  {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {E : Type _}
+  {S : Type _} {X : Type _} {K : Type _} (self : Udp P B L R D E S X K) :
   Result (Option fictionet_core.Time)
   := do
   ok none
 
-/-- Trait implementation: [fictionet_engine_udp::layer::{impl fictionet_core::Wake for fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}]
+/-- Trait implementation: [fictionet_engine_udp::layer::{impl fictionet_core::Wake for fictionet_engine_udp::Udp<P, B, L, R, D, E, S, X, K>}]
     Source: 'engines/udp/src/layer.rs' -/
 @[reducible]
 def Udp.Insts.Fictionet_coreWake (P : Type _) (B : Type _) (L : Type _) (R :
-  Type _) (D : Type _) (X : Type _) (K : Type _) : fictionet_core.Wake (Udp P B
-  L R D X K) := {
+  Type _) (D : Type _) (E : Type _) (S : Type _) (X : Type _) (K : Type _) :
+  fictionet_core.Wake (Udp P B L R D E S X K) := {
   wake := Udp.Insts.Fictionet_coreWake.wake
 }
 
