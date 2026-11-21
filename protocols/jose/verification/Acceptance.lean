@@ -1,5 +1,6 @@
 import RfcAcceptance
 import JoseCodecRfc
+import JoseFieldsRfc
 import JoseSatisfiable
 
 /-! # JOSE compact JWS: the RFC acceptance test
@@ -143,18 +144,80 @@ def dots : Slice U8 := Slice.from [JoseProtoSpec.dot, JoseProtoSpec.dot] (by
     simp at run)
   (pin := 1923717173667272755)
 
+/-- A JSON object view with no members. -/
+def emptyJson : json.JsonObject Unit where
+  member _ _ _ := ok none
+  kind _ _ := ok .Other
+  span _ _ := ok ⟨0#usize, 0#usize⟩
+  strings _ _ := ok false
+  string_eq _ _ _ _ := ok false
+  copy_string _ _ _ output := ok (.Err .Json, output)
+  has_string _ _ _ _ := ok false
+
+/-- A zero Ed25519 public key. -/
+def key0 : jwk.PublicJwk := ⟨Array.make 32#usize (List.replicate 32 0#u8) (by simp)⟩
+
+/-- A zeroed thumbprint input buffer. -/
+def thumb0 : Array U8 79#usize := Array.make 79#usize (List.replicate 79 0#u8) (by simp)
+
+#rfc_acceptance JoseFieldsRfc.thumbprint_input_rfc
+  (witness := ⟨Unit, model, model_encodes, key0, thumb0, trivial⟩)
+  (mutant jwk.thumbprint_input := fun _ _ output => ok (.Ok (), output))
+  (refutes := fun claim => by
+    obtain ⟨final, run, meaning⟩ := claim model model_encodes key0 thumb0
+    simp only [ok.injEq, Prod.mk.injEq] at run
+    obtain ⟨_, rfl⟩ := run
+    have opening : (JoseProtoSpec.utf8 "{\"crv\":\"Ed25519\",\"kty\":\"OKP\",\"x\":\"").head? =
+        some 123#u8 := by decide
+    have first := congrArg List.head? meaning
+    simp only [JoseProtoSpec.thumbprintInput, List.head?_append, opening, Option.some_or] at first
+    simp [thumb0] at first)
+  (pin := 12602463800063141045)
+
+#rfc_acceptance JoseFieldsRfc.check_header_rfc
+  (witness := ⟨Unit, emptyJson, (), none0, none0, [], fun _ => .other,
+    by simp [JoseProtoSpec.NamesUnique],
+    fun _ => ⟨none, rfl, by simp [JoseProtoSpec.lookup]⟩,
+    fun _ _ => by simp [emptyJson], trivial⟩)
+  (mutant jwt.check_header := fun _ _ _ _ => ok (.Ok ()))
+  (refutes := fun claim => by
+    have h := (claim emptyJson () none0 none0 [] (fun _ => .other)
+      (by simp [JoseProtoSpec.NamesUnique])
+      (fun _ => ⟨none, rfl, by simp [JoseProtoSpec.lookup]⟩)
+      (fun _ _ => by simp [emptyJson])).mp rfl
+    simp [JoseProtoSpec.CompactHeader, JoseProtoSpec.lookup] at h)
+  (pin := 1037454601803835301)
+
+#rfc_acceptance JoseFieldsRfc.parse_claims_rfc
+  (witness := ⟨Unit, emptyJson, (), none0, [], fun _ => .other, fun _ => none,
+    fun _ => ⟨0#usize, 0#usize⟩, by simp [JoseProtoSpec.NamesUnique], fun _ => rfl,
+    fun _ => by simp [JoseProtoSpec.lookup], fun _ => ⟨.Other, rfl, by simp⟩,
+    fun _ h => by simp [emptyJson] at h, fun _ => rfl,
+    ⟨none, none, none, none, none, none, none⟩, trivial⟩)
+  (mutant jwt.parse_claims := fun _ _ _ => ok (.Err .Json))
+  (refutes := fun claim => by
+    have h := (claim emptyJson () none0 [] (fun _ => .other) (fun _ => none)
+      (fun _ => ⟨0#usize, 0#usize⟩) (by simp [JoseProtoSpec.NamesUnique]) (fun _ => rfl)
+      (fun _ => by simp [JoseProtoSpec.lookup]) (fun _ => ⟨.Other, rfl, by simp⟩)
+      (fun _ h => by simp [emptyJson] at h) (fun _ => rfl)
+      ⟨none, none, none, none, none, none, none⟩).mpr
+      ⟨rfl, ⟨none, none, none, none, none, none, none⟩,
+        by simp [JoseProtoSpec.NamesUnique], rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    simp at h)
+  (pin := 1566858485768166156)
+
 #rfc_coverage (spec := JoseProtoSpec)
   JoseProtoSpec.dot => JoseCodecRfc.split_rfc
   JoseProtoSpec.compact => JoseCodecRfc.encode_jws_rfc
   JoseProtoSpec.signingInput => JoseCodecRfc.decode_jws_rfc
   JoseProtoSpec.CompactValidation => not covered
-  JoseProtoSpec.CompactHeader => not covered
+  JoseProtoSpec.CompactHeader => JoseFieldsRfc.check_header_rfc
   JoseProtoSpec.SignedJwtValidation => not covered
   JoseProtoSpec.DirectSignedJwtValidation => not covered
-  JoseProtoSpec.ClaimsGrammar => not covered
+  JoseProtoSpec.ClaimsGrammar => JoseFieldsRfc.parse_claims_rfc
   JoseProtoSpec.ClaimsValid => not covered
   JoseProtoSpec.JwkValidation => not covered
-  JoseProtoSpec.thumbprintInput => not covered
+  JoseProtoSpec.thumbprintInput => JoseFieldsRfc.thumbprint_input_rfc
   JoseProtoSpec.VerifyContract => not covered
 
 end JoseAcceptance
