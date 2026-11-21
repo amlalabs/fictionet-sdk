@@ -6,12 +6,12 @@ public import HuffmanRefines.Decode
 
 /-! # The decoder as the spec's codec
 
-`decodeWith data` is the spec's `Codec.decode` built from the translated
-functions, as `Interface.Codec` describes it: a `Decode` from `new` fed every
-octet of the data with `byte`, its symbols taken with `next`, then `end`. The
+`decodeWith data` is a Huffman decoder built from the translated functions: a
+`Decode` from `new` fed every octet of the data with `byte`, its symbols taken
+with `next`, then `end`. The
 driver only calls them, converts octets and stops at the first error; the
-decoding is theirs. `decode_obligation` and `decodeError_obligation` are the
-`decode` and `decodeError` fields of `Interface.Obligations`, for every input.
+decoding is theirs. `decoder_correct` is the spec's `HuffmanDecoderCorrect`
+for it: `decode_obligation` and `decodeError_obligation`, for every input.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -29,13 +29,14 @@ theorem oct_nativeByte (b : UInt8) : oct (nativeByte b) = b := by
   simp
 
 /-- The Rust error as the spec's. -/
-def errorOf : huffman.Error → Interface.Error
-  | .Code => .code
-  | .Padding => .padding
+def errorOf : huffman.Error → HuffmanError
+  | .Code => .eosSymbol
+  | .PaddingTooLong => .paddingTooLong
+  | .PaddingNotEos => .paddingNotEos
 
 /-- `next` until it reports nothing, at most `k` times; `byte` leaves at most
 two symbols and then possibly EOS, so three calls drain it. -/
-noncomputable def drain : Nat → huffman.Decode → List UInt8 → Except Interface.Error (List UInt8 × huffman.Decode)
+noncomputable def drain : Nat → huffman.Decode → List UInt8 → Except HuffmanError (List UInt8 × huffman.Decode)
   | 0, d, acc => .ok (acc, d)
   | k + 1, d, acc =>
     match (huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next d).match with
@@ -45,7 +46,7 @@ noncomputable def drain : Nat → huffman.Decode → List UInt8 → Except Inter
     | _ => .ok (acc, d)
 
 /-- Every octet through `byte`, each followed by `drain`. -/
-noncomputable def feed : List UInt8 → huffman.Decode → List UInt8 → Except Interface.Error (List UInt8 × huffman.Decode)
+noncomputable def feed : List UInt8 → huffman.Decode → List UInt8 → Except HuffmanError (List UInt8 × huffman.Decode)
   | [], d, acc => .ok (acc, d)
   | b :: bs, d, acc =>
     match (huffman.Decode.Insts.Fictionet_codecParseBytewise.byte d (nativeByte b)).match with
@@ -57,7 +58,7 @@ noncomputable def feed : List UInt8 → huffman.Decode → List UInt8 → Except
 
 /-- Accumulate decoded octets last first. A drain never traverses the
 output produced by previous input bytes. -/
-noncomputable def drainReversed : Nat → huffman.Decode → List UInt8 → Except Interface.Error (List UInt8 × huffman.Decode)
+noncomputable def drainReversed : Nat → huffman.Decode → List UInt8 → Except HuffmanError (List UInt8 × huffman.Decode)
   | 0, d, acc => .ok (acc, d)
   | k + 1, d, acc =>
     match (huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next d).match with
@@ -66,7 +67,7 @@ noncomputable def drainReversed : Nat → huffman.Decode → List UInt8 → Exce
     | .ok (none, d') => .ok (acc, d')
     | _ => .ok (acc, d)
 
-noncomputable def feedReversed : List UInt8 → huffman.Decode → List UInt8 → Except Interface.Error (List UInt8 × huffman.Decode)
+noncomputable def feedReversed : List UInt8 → huffman.Decode → List UInt8 → Except HuffmanError (List UInt8 × huffman.Decode)
   | [], d, acc => .ok (acc, d)
   | b :: bs, d, acc =>
     match (huffman.Decode.Insts.Fictionet_codecParseBytewise.byte d (nativeByte b)).match with
@@ -76,8 +77,8 @@ noncomputable def feedReversed : List UInt8 → huffman.Decode → List UInt8 �
       | .error e => .error e
     | _ => .ok (acc, d)
 
-def orderedResult : Except Interface.Error (List UInt8 × huffman.Decode) →
-    Except Interface.Error (List UInt8 × huffman.Decode)
+def orderedResult : Except HuffmanError (List UInt8 × huffman.Decode) →
+    Except HuffmanError (List UInt8 × huffman.Decode)
   | .ok (out, d) => .ok (out.reverse, d)
   | .error e => .error e
 
@@ -115,7 +116,7 @@ theorem feedReversed_eq (input : List UInt8) (d : huffman.Decode) (acc : List UI
       · rfl
 
 /-- `new`, `feed`, then `end`. -/
-noncomputable def decodeWith (data : List UInt8) : Except Interface.Error (List UInt8) :=
+noncomputable def decodeWith (data : List UInt8) : Except HuffmanError (List UInt8) :=
   match huffman.Decode.new.match with
   | .ok d0 =>
     match orderedResult (feedReversed data d0 []) with
@@ -144,7 +145,7 @@ theorem drain_ok : ∀ (k : Nat) (d : huffman.Decode) (acc : List UInt8), d.coun
       simp only [drain, hn, Result.match.ok, hd', pend, h0, ↓reduceIte, List.append_nil]
 
 theorem drain_error : ∀ (k : Nat) (d : huffman.Decode) (acc : List UInt8), d.count.val + 1 ≤ k →
-    d.count.val ≤ 2 → d.error = true → drain k d acc = .error .code
+    d.count.val ≤ 2 → d.error = true → drain k d acc = .error .eosSymbol
   | 0, _, _, hk, _, _ => by omega
   | k + 1, d, acc, hk, hc, he => by
     obtain ⟨r, d', hn, _, _, _, h⟩ := next_spec d hc
@@ -158,7 +159,7 @@ theorem drain_error : ∀ (k : Nat) (d : huffman.Decode) (acc : List UInt8), d.c
 among the bits. -/
 theorem feed_spec : ∀ (bs data out : List UInt8) (d : huffman.Decode), Ready data out d →
     (∃ out' d', feed bs d out = .ok (out', d') ∧ Ready (data ++ bs) out' d') ∨
-    (feed bs d out = .error .code ∧
+    (feed bs d out = .error .eosSymbol ∧
       ∃ out' r more, octetsBits (data ++ bs) = huffBits out' ++ (symBits eos ++ r) ++ more)
   | [], data, out, d, hd => Or.inl ⟨out, d, rfl, by simpa using hd⟩
   | b :: bs, data, out, d, hd => by
@@ -180,8 +181,9 @@ theorem feed_spec : ∀ (bs data out : List UInt8) (d : huffman.Decode), Ready d
 
 /-- What `decodeWith` gives, by cases. -/
 theorem decodeWith_cases (data : List UInt8) :
-    (∃ out s, decodeWith data = (if Padded s then .ok out else .error .padding) ∧ Holds data out s) ∨
-    (decodeWith data = .error .code ∧
+    (∃ out s, decodeWith data = (if Padded s then .ok out else .error (errorOf (padErr s))) ∧
+      Holds data out s) ∨
+    (decodeWith data = .error .eosSymbol ∧
       ∃ out' r more, octetsBits data = huffBits out' ++ (symBits eos ++ r) ++ more) := by
   obtain ⟨d0, hn, h0⟩ := new_spec
   rcases feed_spec data [] [] d0 h0 with ⟨out, d, hf, hr⟩ | ⟨hf, rest⟩
@@ -207,23 +209,29 @@ theorem decode_obligation (data s : List UInt8) :
     simp only [reduceCtorEq, false_iff]
     exact eos_not_decodes r more hb
 
-theorem decodeError_obligation (data : List UInt8) (e : Interface.Error) :
-    decodeWith data = .error e → ∃ he, e.Reports he ∧ HuffmanErrorApplies data he := by
+theorem decodeError_obligation (data : List UInt8) (e : HuffmanError) :
+    decodeWith data = .error e → HuffmanErrorApplies data e := by
   rcases decodeWith_cases data with ⟨out, st, hd, hh⟩ | ⟨hd, out', r, more, hb⟩
   · rw [hd]
     by_cases hp : Padded st
     · simp [hp]
     · simp only [hp, ↓reduceIte, Except.error.injEq]
       rintro rfl
-      rcases holds_reject hh hp with h | h
-      · exact ⟨_, Or.inl rfl, h⟩
-      · exact ⟨_, Or.inr rfl, h⟩
+      by_cases hl : st < 75
+      · simpa [padErr, hl, errorOf] using holds_reject_short hh hp hl
+      · simpa [padErr, hl, errorOf] using holds_reject_long hh (by omega)
   · rw [hd]
     simp only [Except.error.injEq]
     rintro rfl
-    exact ⟨_, rfl, eos_applies r more hb⟩
+    exact eos_applies r more hb
+
+/-- The translated decoder (`new`, every octet through `byte` and `next`, then
+`end`) is a Huffman decoder as RFC 7541 Section 5.2 requires. -/
+theorem decoder_correct : HuffmanDecoderCorrect decodeWith :=
+  fun data => ⟨decode_obligation data, decodeError_obligation data⟩
 
 #print axioms decode_obligation
 #print axioms decodeError_obligation
+#print axioms decoder_correct
 
 end HuffmanRefines

@@ -124,17 +124,7 @@ theorem encodedLen_obligation (s : List UInt8) (hs : s.length ≤ Usize.max / 4)
   rw [hc, hnv]
   omega
 
-/-- All components call the translated implementation and convert its results. -/
-noncomputable def codec : Interface.Codec := ⟨decodeWith, encodeWith, encodedLenWith⟩
-
-theorem obligations : Interface.Obligations codec (Usize.max / 4) where
-  decode := decode_obligation
-  decodeError := decodeError_obligation
-  encode := encode_obligation
-  encodedLen := encodedLen_obligation
-
 #print axioms encode_obligation
 #print axioms encodedLen_obligation
-#print axioms obligations
 
 end HuffmanRefines

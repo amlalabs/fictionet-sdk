@@ -5,7 +5,7 @@ public import FictionetProtoHuffman.Groups.huffman_Error
 public import FictionetProtoHuffman.Groups.huffman_FAIL
 public import FictionetProtoHuffman.Groups.huffman_row
 public import FictionetProtoHuffman.Groups.huffman_emits
-public import FictionetProtoHuffman.Groups.huffman_padded
+public import FictionetProtoHuffman.Groups.huffman_padding
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -55,10 +55,10 @@ def huffman.decoded_len_loop
         let at1 ← «at» + 1#usize
         huffman.decoded_len_loop coded state1 count1 at1
   else
-    let b ← huffman.padded state
-    if b
-    then ok (core.result.Result.Ok count)
-    else ok (core.result.Result.Err huffman.Error.Padding)
+    let r ← huffman.padding state
+    match r with
+    | core.result.Result.Ok _ => ok (core.result.Result.Ok count)
+    | core.result.Result.Err error => ok (core.result.Result.Err error)
 partial_fixpoint
 
 /-- [fictionet_proto_huffman::huffman::decoded_len]:

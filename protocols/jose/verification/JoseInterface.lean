@@ -8,18 +8,18 @@ open Wire
 
 namespace JoseProtoSpec
 
-/-- RFC 7797 §7: "it is legal to use "b64" with a "true" value", which
-selects the encoded payload RFC 7515 already specifies. This interface
-does not process the unencoded payload, so it refuses `false` and any
-other value (RFC 7515 §5.2 step 5; RFC 7797 §7 forbids `false` in JWTs). -/
+/-- The header has no `b64` member. The translated `check_header` refuses
+every `b64` member, `true` included, so the payload is always the encoded
+one RFC 7515 specifies; RFC 7797 §7 forbids `false` in JWTs and calls
+`true` legal, so this refuses headers RFC 7797 allows. -/
 def EncodedPayload (members : Object) : Prop :=
-  lookup (utf8 "b64") members = none ∨ lookup (utf8 "b64") members = some (.bool true)
+  lookup (utf8 "b64") members = none
 
 /-- AAuth -11 §§11.3.1, 11.5.1 and 13.11 select the fully specified Ed25519
 algorithm and the explicit type expected by the token's consumer. RFC 7515
 §4 permits duplicate refusal. This interface supports no critical
-extension, so RFC 7515 §4.1.11 makes every `crit` invalid for it. A `b64`
-member is accepted only with the value `true`. -/
+extension, so RFC 7515 §4.1.11 makes every `crit` invalid for it. It has no
+`b64` member. -/
 def HeaderGrammar (expected : Bytes) (members : Object) : Prop :=
   NamesUnique members ∧ expected ≠ [] ∧
     lookup (utf8 "alg") members = some (.text (utf8 "Ed25519")) ∧
@@ -31,7 +31,7 @@ def readHeader (expected : Bytes) (members : Object) : Option Bytes :=
       lookup (utf8 "alg") members = some (.text (utf8 "Ed25519")) ∧
       lookup (utf8 "typ") members = some (.text expected) ∧
       lookup (utf8 "crit") members = none ∧
-      (lookup (utf8 "b64") members = none ∨ lookup (utf8 "b64") members = some (.bool true)) then
+      lookup (utf8 "b64") members = none then
     some expected
   else none
 
@@ -66,12 +66,13 @@ theorem validJws_refines {encode64 : Bytes → Bytes} {decode64 : Bytes → Byte
     (parses : ∀ header members, parseObject header = some members → protectedObject header members)
     (accepted : ValidJws encode64 parseObject verify expected pk wire) :
     ∃ payload, CompactValidation decode64 protectedObject .reject
-      (· = utf8 "Ed25519") (fun _ => False) (fun _ message signature =>
+      (· = utf8 "Ed25519") (fun _ => False) .acceptViolations (fun _ message signature =>
         verify pk message signature = true) wire payload := by
   obtain ⟨_, header, payload, signature, members, received, _, parsed, checked, verified⟩ := accepted
   exact ⟨payload, encode64 header, encode64 payload, encode64 signature, header, signature,
     members, members, noDot header, noDot payload, noDot signature, received, decodes header, parses _ _ parsed,
-    profile_resolves_unique checked.1, header_refines checked, decodes payload, decodes signature, verified⟩
+    profile_resolves_unique checked.1, header_refines checked, trivial, decodes payload, decodes signature,
+    verified⟩
 
 /-- The typed JWT this interface accepts. It is a typed JWS whose header
 does not announce a nested JWT (RFC 7519 §7.2 step 8) and whose payload is
@@ -105,7 +106,7 @@ theorem validJwt_refines {encode64 : Bytes → Bytes} {decode64 : Bytes → Byte
       claimsObject payload members)
     (accepted : ValidJwt encode64 parseObject verify expected pk wire recipient now) :
     ∃ claims, SignedJwtValidation decode64 protectedObject claimsObject .reject .reject
-      (· = utf8 "Ed25519") (fun _ => False) (fun _ message signature =>
+      (· = utf8 "Ed25519") (fun _ => False) .acceptViolations (fun _ message signature =>
         verify pk message signature = true) recipient now 0 0 wire claims := by
   obtain ⟨_, header, payload, signature, members, claimMembers, claims, received, _, parsed,
     checked, direct, verified, parsedClaims, grammar, valid⟩ := accepted
@@ -113,8 +114,8 @@ theorem validJwt_refines {encode64 : Bytes → Bytes} {decode64 : Bytes → Byte
     profile_resolves_unique grammar.1, grammar, claims_valid_zero_leeway valid⟩
   exact ⟨encode64 header, encode64 payload, encode64 signature, header, signature, members,
     members, noDot header, noDot payload, noDot signature, received, decodes header,
-    parses _ _ parsed, profile_resolves_unique checked.1, header_refines checked, decodes payload,
-    decodes signature, direct, verified⟩
+    parses _ _ parsed, profile_resolves_unique checked.1, header_refines checked, trivial,
+    decodes payload, decodes signature, direct, Or.inl checked.2.2.2.2.2, verified⟩
 
 /-- RFC 7517 §4.3 says `use` and `key_ops` should not be used together.
 This interface refuses a key that has both. -/

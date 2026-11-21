@@ -68,7 +68,7 @@ theorem translated_check_header_of_queries {J : Type} (jsonImpl : json.JsonObjec
   obtain ⟨extension, runsB, mapsB⟩ := member b64 (by rw [b]; simp)
   rw [c] at mapsC
   rw [b] at mapsB
-  unfold jwt.check_header HeaderGrammar
+  unfold jwt.check_header HeaderGrammar EncodedPayload
   simp only [lift, bind_ok, algRun, typRun, a, e, t, unique, true_and,
     core.slice.Slice.is_empty, Slice.length, decide_eq_true_eq]
   dsimp only [crit] at runsC
