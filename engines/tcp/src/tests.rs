@@ -2472,3 +2472,24 @@ fn a_crossing_syn_ack_can_turn_on_scaling_and_timestamps() {
     assert_eq!(a.tcp.tcb.send_scale, 3);
     assert!(a.tcp.tcb.timestamps_active);
 }
+
+/// RFC 9293 section 3.10.4 (`TcpProtoSpec.RefusedOk`): a CLOSE in LISTEN
+/// or SYN-SENT is carried out, so it is not answered with an error, which
+/// would say it was not serviced.
+#[test]
+fn a_close_in_listen_or_syn_sent_is_not_an_error() {
+    for active in [false, true] {
+        let mut a = Side::<160>::new(engine(plain(), 1_000_000));
+        let open = if active {
+            a.active_open()
+        } else {
+            a.passive_open()
+        };
+        a.command(0, open);
+        a.notices.clear();
+        a.command(1, Command::Close);
+        assert_eq!(a.tcp.state(), State::Closed);
+        assert!(!a.told(|n| matches!(n, Notice::Error(_))));
+        assert!(a.told(|n| matches!(n, Notice::Closed)));
+    }
+}
