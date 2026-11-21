@@ -2395,3 +2395,34 @@ fn a_timestamp_sample_needs_the_echoed_segment_acknowledged() {
     step_below(&mut run.a.tcp, t0 + 100, vec![arrival(ack, false)]);
     assert_eq!(run.a.tcp.tcb.rtt.smoothed_rtt(), Some(100));
 }
+
+/// RFC 9293 section 3.8.5 (`TcpProtoSpec.SendRules`): URG is set exactly on
+/// the segments that start before SND.UP. Urgent data written in SYN-SENT
+/// puts URG and the pointer on the SYN sent again.
+#[test]
+fn a_syn_sent_again_after_urgent_data_carries_the_pointer() {
+    let mut a = Side::<160>::new(engine(plain(), 1_000_000));
+    a.command(0, a.active_open());
+    let syn = a.outputs();
+    assert_eq!(syn.len(), 1);
+    let iss = syn[0].seq;
+    let bytes: Vec<u8> = vec![1; 10];
+    a.command(
+        0,
+        Command::Write {
+            data: Octets::new(Buf(Rc::from(bytes))),
+            urgent: true,
+        },
+    );
+    let rto = a.tcp.rto();
+    step_below(&mut a.tcp, rto + 1, vec![]);
+    let again: Vec<Segment<Buf>> = a
+        .outputs()
+        .into_iter()
+        .filter(|s| s.flags & flags::SYN != 0)
+        .collect();
+    assert_eq!(again.len(), 1);
+    assert_eq!(again[0].seq, iss);
+    assert!(again[0].flags & flags::URG != 0);
+    assert_eq!(again[0].urgent, 11);
+}

@@ -388,7 +388,9 @@ impl<
         } else {
             t.advertised()
         };
-        let urgent = if s.syn { None } else { t.urgent_field(s.start) };
+        // RFC 9293 section 3.8.5: a SYN sent again after urgent data was
+        // written carries the urgent pointer too (`TcpProtoSpec.SendRules`).
+        let urgent = t.urgent_field(s.start);
         let mut options = Options::absent();
         if s.syn {
             options.mss = Some(t.local_mss as u16);
@@ -3159,11 +3161,10 @@ impl<
             // `new_data` scans the queue: read only when ECN is active.
             (self.tcb.ecn_active & self.tcb.cwr_pending) && self.new_data(before, p)
         };
-        let up = if syn | rst {
-            None
-        } else {
-            self.tcb.urgent_at(p.seq)
-        };
+        // RFC 9293 section 3.8.5 (`TcpProtoSpec.SendRules`): every segment
+        // but a reset that starts before SND.UP carries URG and the
+        // pointer, a SYN sent again after urgent data was written included.
+        let up = if rst { None } else { self.tcb.urgent_at(p.seq) };
         p.flags &= !(flags::ECE | flags::CWR | flags::URG);
         if ece {
             p.flags |= flags::ECE;
