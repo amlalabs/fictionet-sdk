@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.Holds
 public import FictionetCore.Groups.stack_Down
 public import FictionetInterfaceFrames.Groups.Frame
+public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.machine_Ipv6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -22,24 +23,35 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_link
-/-- [fictionet_engine_link::machine::{impl fictionet_core::Holds<fictionet_core::stack::Down<fictionet_interface_frames::Frame<P>>> for fictionet_engine_link::machine::Link<P, K, R, X, T>}::holds]:
+/-- [fictionet_engine_link::machine::{impl fictionet_core::Holds<fictionet_core::stack::Down<fictionet_interface_frames::Frame<Clause0_Packet>>> for fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::holds]:
     Source: 'engines/link/src/machine.rs'
     Visibility: public -/
 def machine.Link.Insts.Fictionet_coreHoldsDownFrame.holds
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (self : machine.Link P K R X T) :
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up) :
   Result Bool
   := do
-  ok (self.down.len > 0#u16)
+  ok (self.down.len > 0#usize)
 
-/-- Trait implementation: [fictionet_engine_link::machine::{impl fictionet_core::Holds<fictionet_core::stack::Down<fictionet_interface_frames::Frame<P>>> for fictionet_engine_link::machine::Link<P, K, R, X, T>}]
+/-- Trait implementation: [fictionet_engine_link::machine::{impl fictionet_core::Holds<fictionet_core::stack::Down<fictionet_interface_frames::Frame<Clause0_Packet>>> for fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}]
     Source: 'engines/link/src/machine.rs' -/
 @[reducible]
-def machine.Link.Insts.Fictionet_coreHoldsDownFrame (P : Type _) (K : Type _)
-  (R : Type _) (X : Type _) (T : Type _) : fictionet_core.Holds (machine.Link P
-  K R X T) (fictionet_core.stack.Down (fictionet_interface_frames.Frame P))
-  := {
+def machine.Link.Insts.Fictionet_coreHoldsDownFrame {M : Type _}
+  {Clause0_Packet : Type _} {Clause0_Packets : Type _} {Clause0_Rows : Type _}
+  {Clause0_Buckets : Type _} {Clause0_Timers : Type _} {Clause0_Down : Type _}
+  {Clause0_Up : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Rows Clause0_Buckets Clause0_Timers Clause0_Down
+  Clause0_Up) : fictionet_core.Holds (machine.Link M Clause0_Packet
+  Clause0_Packets Clause0_Rows Clause0_Buckets Clause0_Timers Clause0_Down
+  Clause0_Up) (fictionet_core.stack.Down (fictionet_interface_frames.Frame
+  Clause0_Packet)) := {
   holds := machine.Link.Insts.Fictionet_coreHoldsDownFrame.holds
+    memoryMemoryInst
 }
 
 end fictionet_engine_link

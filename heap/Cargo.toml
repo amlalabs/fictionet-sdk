@@ -15,3 +15,6 @@ workspace = true
 [dependencies]
 fictionet-core = { path = "../core" }
 fictionet-packets = { path = "../packets" }
+fictionet-engine-link = { path = "../engines/link" }
+fictionet-interface-frames = { path = "../interfaces/frames" }
+fictionet-interface-packets = { path = "../interfaces/packets" }

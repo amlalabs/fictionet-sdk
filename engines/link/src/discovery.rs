@@ -2,14 +2,15 @@
 //! 8.3; RFC 4862 5.4.3, 5.4.4, 5.5.3), Router Solicitations sent (RFC 4861
 //! 6.3.7), and the Default Router List and Prefix List they keep.
 
-use fictionet_core::pool::{Id, Packet, Packets, Slot};
+use fictionet_core::pool::Id;
+
+use crate::memory::Memory;
 use fictionet_interface_packets::LinkParameters;
 use fictionet_proto_link::ndp;
 
 use crate::machine::{Heard, Ipv6, Link};
-use crate::rows::{Body, Prefix, Router, Row, Status};
+use crate::rows::{Body, Prefix, Router, Status};
 use crate::setup::Mac;
-use crate::table::Timer;
 use crate::wire::{self, Envelope, Message, NdOption, PrefixOption};
 use crate::{ALL_NODES, ALL_ROUTERS, ToIp, is_link_local, is_multicast, multicast_mac};
 
@@ -48,14 +49,7 @@ pub const fn covers(prefix: u128, length: u8, address: u128) -> bool {
     prefix & mask == address & mask
 }
 
-impl<P, K, R, X, T> Link<P, K, R, X, T>
-where
-    P: Packet,
-    K: Packets<Packet = P>,
-    R: AsRef<[Slot<Row<P>>]> + AsMut<[Slot<Row<P>>]>,
-    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
-    T: AsRef<[Option<Timer>]> + AsMut<[Option<Timer>]>,
-{
+impl<M: Memory> Link<M> {
     /// A packet that holds a Neighbor Discovery message: `true` when the
     /// message passed the codec's checks (RFC 4861 6.1, 7.1, 8.1) and was
     /// taken here; `false` sends the packet on to IP.
@@ -392,7 +386,7 @@ where
             }
             return;
         }
-        if self.router_count >= self.config.routers_max || self.table.free() <= self.reserve() {
+        if self.router_count >= self.config.routers_max || self.table.free() == 0 {
             return;
         }
         let entry = Router {
@@ -513,7 +507,7 @@ where
         if self.prefix_count >= self.config.prefixes_max {
             self.remove_prefix(option.prefix, option.length, true);
         }
-        if self.table.free() <= self.reserve() + 2 {
+        if self.table.free() <= 2 {
             return;
         }
         let entry = Prefix {

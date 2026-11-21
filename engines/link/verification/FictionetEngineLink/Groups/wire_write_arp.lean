@@ -4,16 +4,11 @@ public import Aeneas
 public import FictionetCodec.Groups.emit_PutArray
 public import FictionetCodec.Groups.emit_PutBytes
 public import FictionetCodec.Groups.parse_Seq
-public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Packet
-public import FictionetCore.Groups.pool_State
 public import FictionetProtoLink.Groups.arp_Request
-public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.machine_Ipv6
 public import FictionetEngineLink.Groups.machine_Link_send
-public import FictionetEngineLink.Groups.machine_Link_packet
-public import FictionetEngineLink.Groups.machine_Link_frame
+public import FictionetEngineLink.Groups.machine_Link_down_size
 public import FictionetEngineLink.Groups.wire_ARP
 public import FictionetEngineLink.Groups.wire_IPV4
 public import FictionetEngineLink.Groups.wire_ArpPacket
@@ -75,31 +70,22 @@ def wire.write_arp
     then ok (used = 28#usize, out1)
     else ok (false, out1)
 
-/-- [fictionet_engine_link::ipv4::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::send_arp]:
+/-- [fictionet_engine_link::ipv4::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::send_arp]:
     Source: 'engines/link/src/ipv4.rs' -/
 def ipv4.Link.send_arp
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   (dst : Array Std.U8 6#usize) (sender : Std.U32) (target : Std.U32)
   (operation : Std.U16) («to» : Option (Array Std.U8 6#usize)) :
-  Result (machine.Link P K R X T)
+  Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   := do
-  let (o, self1) ←
-    machine.Link.packet fictionet_corepoolPacketInst
-      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self 28#usize
+  let (o, self1) ← machine.Link.packet memoryMemoryInst self 28#usize
   match o with
   | none => ok self1
   | some packet =>
@@ -108,7 +94,7 @@ def ipv4.Link.send_arp
       | none => ok (self1, self1.config.arp_request_hardware)
       | some mac => ok (self1, mac)
     let (s, as_mut_back) ←
-      fictionet_corepoolPacketInst.coreconvertAsMutSelfSliceU8Inst.as_mut
+      memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsMutSelfSliceU8Inst.as_mut
         packet
     let (b, s1) ←
       wire.write_arp
@@ -124,19 +110,7 @@ def ipv4.Link.send_arp
     if b
     then
       let packet1 := as_mut_back s1
-      let frame ←
-        machine.Link.frame fictionet_corepoolPacketInst
-          fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst self2 dst wire.ARP packet1
-      machine.Link.send fictionet_corepoolPacketInst
-        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst self2 frame
+      machine.Link.send memoryMemoryInst self2 dst wire.ARP packet1
     else ok self2
 
 end fictionet_engine_link

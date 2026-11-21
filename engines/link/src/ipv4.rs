@@ -4,14 +4,16 @@
 //! Packet Reception), and the cache flushed (RFC 1122 2.3.2.1).
 
 use fictionet_core::net::Address;
-use fictionet_core::pool::{Id, Packet, Packets, Slot};
+use fictionet_core::pool::{Id, Packet};
+
+use crate::memory::Memory;
 use fictionet_interface_frames::{Frame, Payload};
 use fictionet_interface_packets::{IpInput, LinkCast};
 
 use crate::machine::{Ipv6, Link};
-use crate::rows::{Arp, Body, Resolution, Row, Waiting};
+use crate::rows::{Arp, Body, Resolution, Waiting};
 use crate::setup::{ArpAging, Mac};
-use crate::table::{Key, Timer};
+use crate::table::Key;
 use crate::wire::{self, ARP, ArpPacket, BROADCAST, IPV4, IPV6};
 use crate::{ALL_NODES, ToIp, multicast_mac};
 
@@ -37,14 +39,7 @@ const fn source4(bytes: &[u8]) -> u32 {
     u32::from_be_bytes([bytes[12], bytes[13], bytes[14], bytes[15]])
 }
 
-impl<P, K, R, X, T> Link<P, K, R, X, T>
-where
-    P: Packet,
-    K: Packets<Packet = P>,
-    R: AsRef<[Slot<Row<P>>]> + AsMut<[Slot<Row<P>>]>,
-    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
-    T: AsRef<[Option<Timer>]> + AsMut<[Option<Timer>]>,
-{
+impl<M: Memory> Link<M> {
     /// Whether a frame to `dst` is for this interface: to its own address,
     /// to broadcast, or to a group it listens to: all-nodes, the
     /// solicited-node group of one of its addresses (RFC 4861 7.2.1; RFC
@@ -66,7 +61,7 @@ where
     }
 
     /// A frame from the wire.
-    pub(crate) fn receive(&mut self, frame: Frame<P>) {
+    pub(crate) fn receive(&mut self, frame: Frame<M::Packet>) {
         if !self.addressed(frame.dst) {
             return;
         }
@@ -80,7 +75,7 @@ where
     /// An RFC 1042 packet: LLC DSAP and SSAP 170, control 3, organization
     /// code 0, then the `EtherType`. A host "SHOULD be able to receive" these
     /// (RFC 1122 2.3.3); IPv4 and ARP are taken.
-    fn snap(&mut self, dst: Mac, data: P) {
+    fn snap(&mut self, dst: Mac, data: M::Packet) {
         let bytes = data.as_ref();
         let len = bytes.len();
         if len < 8
@@ -103,7 +98,7 @@ where
     }
 
     /// A frame's client data of `ether_type`.
-    fn client(&mut self, dst: Mac, ether_type: u16, data: P) {
+    fn client(&mut self, dst: Mac, ether_type: u16, data: M::Packet) {
         if ether_type == ARP {
             self.receive_arp(data.as_ref());
         } else if ether_type == IPV4 {
@@ -116,7 +111,7 @@ where
 
     /// An IPv6 packet: Neighbor Discovery stays in the link, the rest goes
     /// up. With IP disabled, nothing is taken (RFC 4862 5.4.5).
-    fn receive_ipv6(&mut self, dst: Mac, data: P) {
+    fn receive_ipv6(&mut self, dst: Mac, data: M::Packet) {
         if matches!(self.ipv6, Ipv6::Disabled) {
             return;
         }
@@ -146,7 +141,7 @@ where
     /// changes nothing on Ethernet (RFC 1122 3.2.1.6: RFC 795's link-layer
     /// mappings "SHOULD NOT be implemented"). A datagram that does not fit
     /// the link, or whose next hop is not of its version, is not sent.
-    pub(crate) fn send_ip(&mut self, frame: fictionet_interface_packets::Frame<P>) {
+    pub(crate) fn send_ip(&mut self, frame: fictionet_interface_packets::Frame<M::Packet>) {
         let bytes = frame.bytes.as_ref();
         if bytes.is_empty() {
             return;
@@ -172,7 +167,7 @@ where
     /// (RFC 894). "The link layer MUST NOT report a Destination Unreachable
     /// error to IP solely because there is no ARP cache entry for a
     /// destination" (RFC 1122 2.4): nothing is reported.
-    fn send4(&mut self, hop: u32, packet: P) {
+    fn send4(&mut self, hop: u32, packet: M::Packet) {
         let bytes = packet.as_ref();
         if bytes.len() < 20 || bytes.len() > 1500 {
             return;
@@ -180,8 +175,7 @@ where
         let source = source4(bytes);
         let owned = self.own4(source);
         if hop == u32::MAX && (owned || source == 0) {
-            let frame = self.frame(BROADCAST, IPV4, packet);
-            self.send(frame);
+            self.send(BROADCAST, IPV4, packet);
             return;
         }
         if !owned {
@@ -193,8 +187,7 @@ where
         };
         match self.translation(id) {
             Some(mac) => {
-                let frame = self.frame(mac, IPV4, packet);
-                self.send(frame);
+                self.send(mac, IPV4, packet);
             }
             None => self.wait4(id, source, packet),
         }
@@ -241,8 +234,8 @@ where
     }
 
     /// A new entry for `hop`, resolving, with `packet` waiting.
-    fn resolve4(&mut self, hop: u32, packet: P) {
-        if self.table.free() <= self.reserve() + 1 {
+    fn resolve4(&mut self, hop: u32, packet: M::Packet) {
+        if self.table.free() <= 1 {
             return;
         }
         let source = source4(packet.as_ref());
@@ -266,7 +259,7 @@ where
     /// `queue_packets_max` (RFC 1122 2.3.2.2: "SHOULD save ... at least one
     /// (the latest) packet"), and asks for the address when a request may
     /// be sent.
-    fn wait4(&mut self, id: Id, source: u32, packet: P) {
+    fn wait4(&mut self, id: Id, source: u32, packet: M::Packet) {
         let queue = match self.arp_mut(id) {
             Some(arp) => {
                 arp.state = Resolution::Resolving;
@@ -283,7 +276,7 @@ where
 
     /// Puts `packet` at the tail of `queue`, dropping the oldest beyond
     /// `queue_packets_max`.
-    pub(crate) fn enqueue(&mut self, mut queue: Waiting, packet: P) -> Waiting {
+    pub(crate) fn enqueue(&mut self, mut queue: Waiting, packet: M::Packet) -> Waiting {
         while queue.len >= self.config.queue_packets_max {
             let (rest, head) = self.next_waiting(queue);
             queue = rest;
@@ -392,8 +385,7 @@ where
             target,
         };
         if wire::write_arp(&fields, packet.as_mut()) {
-            let frame = self.frame(dst, ARP, packet);
-            self.send(frame);
+            self.send(dst, ARP, packet);
         }
     }
 
@@ -488,8 +480,8 @@ where
                 let _ = self.table.remove(id);
                 continue;
             }
-            let frame = self.frame(mac, ether_type, packet);
-            self.send_row(id, Body::Down(fictionet_core::Down(frame)));
+            let _ = self.table.remove(id);
+            self.send(mac, ether_type, packet);
         }
     }
 

@@ -45,10 +45,11 @@ def table.Table.disarm
       coreconvertAsRefRSliceSlotRowInst coreconvertAsMutRSliceSlotRowInst
       self.rows id
   match o with
-  | none => let fl := get_mut_back none
-            ok { self with rows := fl }
+  | none =>
+    let fl := get_mut_back none
+    ok { self with rows := fl, unsettled := true }
   | some row =>
     let fl := get_mut_back (some { row with timer := none })
-    ok { self with rows := fl }
+    ok { self with rows := fl, unsettled := true }
 
 end fictionet_engine_link

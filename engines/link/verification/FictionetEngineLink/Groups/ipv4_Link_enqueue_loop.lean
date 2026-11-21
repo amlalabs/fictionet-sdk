@@ -4,8 +4,6 @@ public import Aeneas
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Packet
-public import FictionetCore.Groups.pool_State
 public import FictionetEngineLink.Groups.rows_Waiting
 public import FictionetEngineLink.Groups.rows_Nud
 public import FictionetEngineLink.Groups.rows_Armed
@@ -14,7 +12,7 @@ public import FictionetEngineLink.Groups.setup_Autoconfigure
 public import FictionetEngineLink.Groups.setup_Loopback
 public import FictionetEngineLink.Groups.setup_Identifier
 public import FictionetEngineLink.Groups.setup_ArpAging
-public import FictionetEngineLink.Groups.rows_Queue
+public import FictionetEngineLink.Groups.memory_Ring
 public import FictionetEngineLink.Groups.machine_Heard
 public import FictionetEngineLink.Groups.machine_Ipv6
 public import FictionetEngineLink.Groups.table_Table_get_mut
@@ -39,30 +37,27 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_link
-/-- [fictionet_engine_link::ipv4::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::enqueue]: loop 0:
+/-- [fictionet_engine_link::ipv4::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::enqueue]: loop 0:
     Source: 'engines/link/src/ipv4.rs' -/
 @[rust_loop]
 def ipv4.Link.enqueue_loop
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   (queue : rows.Waiting) :
   Result ((Array Std.U8 6#usize) × Std.U64 × setup.ArpAging × Std.U64 ×
     Std.U64 × (Array Std.U8 6#usize) × Std.U16 × (Array Std.U8 8#usize) ×
     setup.Identifier × Std.U8 × setup.Loopback × setup.Autoconfigure ×
     Std.U8 × Std.U8 × Std.U16 × Std.U16 × Std.U16 × (Option Std.U16) ×
-    Std.U64 × (Array Std.U8 32#usize) × Std.U64 × (table.Table P R X T) × K
-    × (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) ×
-    (Option Std.U32) × machine.Ipv6 × rows.Queue × rows.Queue × (Option
+    Std.U64 × (Array Std.U8 32#usize) × Std.U64 × (table.Table
+    Clause0_Packet Clause0_Rows Clause0_Buckets Clause0_Timers) ×
+    Clause0_Packets × (fictionet_core.entropy.Stream
+    fictionet_core.entropy.ChaCha20) × (Option Std.U32) × machine.Ipv6 ×
+    Clause0_Down × memory.Ring × Clause0_Up × memory.Ring × (Option
     fictionet_core.pool.Id) × Std.U16 × Std.U16 × (Option
     fictionet_core.pool.Id) × Std.U16 × (Option fictionet_core.pool.Id) ×
     Std.U16 × Std.U16 × Std.U8 × Std.U64 × Std.U64 × Std.U64 × Std.U64 ×
@@ -71,34 +66,20 @@ def ipv4.Link.enqueue_loop
   := do
   if queue.len >= self.config.queue_packets_max
   then
-    let (rest, head) ←
-      ipv4.Link.next_waiting fictionet_corepoolPacketInst
-        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst self queue
+    let (rest, head) ← ipv4.Link.next_waiting memoryMemoryInst self queue
     match head with
-    | none =>
-      ipv4.Link.enqueue_loop fictionet_corepoolPacketInst
-        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst self rest
+    | none => ipv4.Link.enqueue_loop memoryMemoryInst self rest
     | some old =>
       let (_, t) ←
-        table.Table.remove coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst self.table old
-      ipv4.Link.enqueue_loop fictionet_corepoolPacketInst
-        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst { self with table := t } rest
+        table.Table.remove
+          memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+          memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+          memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+          memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+          memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+          memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+          self.table old
+      ipv4.Link.enqueue_loop memoryMemoryInst { self with table := t } rest
   else
     ok (self.config.mac, self.config.arp_timeout_ms, self.config.arp_aging,
       self.config.arp_request_interval_ms, self.config.arp_poll_interval_ms,
@@ -110,44 +91,40 @@ def ipv4.Link.enqueue_loop
       self.config.prefixes_max, self.config.autoconfigured_max,
       self.config.mtu_max, self.config.idle_retention_ms, self.config.seed,
       self.now, self.table, self.packets, self.random, self.ipv4, self.ipv6,
-      self.down, self.up, self.addresses, self.address_count, self.formed,
-      self.routers, self.router_count, self.prefixes, self.prefix_count,
-      self.mtu, self.hop_limit, self.base_reachable_ms, self.reachable_ms,
-      self.redraw_at, self.retrans_ms, self.solicitations, self.solicit_at,
-      self.heard, self.managed, self.other, queue.head, queue.len)
+      self.down_places, self.down, self.up_places, self.up, self.addresses,
+      self.address_count, self.formed, self.routers, self.router_count,
+      self.prefixes, self.prefix_count, self.mtu, self.hop_limit,
+      self.base_reachable_ms, self.reachable_ms, self.redraw_at,
+      self.retrans_ms, self.solicitations, self.solicit_at, self.heard,
+      self.managed, self.other, queue.head, queue.len)
 partial_fixpoint
 
-/-- [fictionet_engine_link::ipv4::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::enqueue]:
+/-- [fictionet_engine_link::ipv4::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::enqueue]:
     Source: 'engines/link/src/ipv4.rs' -/
 def ipv4.Link.enqueue
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T)
-  (queue : rows.Waiting) (packet : P) :
-  Result (rows.Waiting × (machine.Link P K R X T))
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
+  (queue : rows.Waiting) (packet : Clause0_Packet) :
+  Result (rows.Waiting × (machine.Link M Clause0_Packet Clause0_Packets
+    Clause0_Rows Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up))
   := do
   let (a, i, aa, i1, i2, a1, i3, a2, i4, i5, l, a3, i6, i7, i8, i9, i10, o,
-    i11, a4, i12, t, t1, s, o1, i13, q, q1, o2, i14, i15, o3, i16, o4, i17,
-    i18, i19, i20, i21, i22, i23, i24, o5, h, b, b1, o6, i25) ←
-    ipv4.Link.enqueue_loop fictionet_corepoolPacketInst
-      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self queue
-  let (o7, t2) ←
-    table.Table.add coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst t (rows.Body.Waiting packet)
+    i11, a4, i12, t, t1, s, o1, i13, t2, r, t3, r1, o2, i14, i15, o3, i16, o4,
+    i17, i18, i19, i20, i21, i22, i23, i24, o5, h, b, b1, o6, i25) ←
+    ipv4.Link.enqueue_loop memoryMemoryInst self queue
+  let (o7, t4) ←
+    table.Table.add memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+      memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+      memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+      memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+      memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+      memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst t
+      (rows.Body.Waiting packet)
   match o7 with
   | none =>
     ok ({ head := o6, len := i25 },
@@ -176,13 +153,15 @@ def ipv4.Link.enqueue
             seed := a4
           },
         now := i12,
-        table := t2,
+        table := t4,
         packets := t1,
         random := s,
         ipv4 := o1,
         ipv6 := i13,
-        down := q,
-        up := q1,
+        down_places := t2,
+        down := r,
+        up_places := t3,
+        up := r1,
         addresses := o2,
         address_count := i14,
         formed := i15,
@@ -204,12 +183,7 @@ def ipv4.Link.enqueue
       })
   | some _ =>
     let o8 ←
-      ipv4.Link.last_waiting fictionet_corepoolPacketInst
-        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst
+      ipv4.Link.last_waiting memoryMemoryInst
         {
           config :=
             {
@@ -235,13 +209,15 @@ def ipv4.Link.enqueue
               seed := a4
             },
           now := i12,
-          table := t2,
+          table := t4,
           packets := t1,
           random := s,
           ipv4 := o1,
           ipv6 := i13,
-          down := q,
-          up := q1,
+          down_places := t2,
+          down := r,
+          up_places := t3,
+          up := r1,
           addresses := o2,
           address_count := i14,
           formed := i15,
@@ -261,18 +237,20 @@ def ipv4.Link.enqueue
           managed := b,
           other := b1
         } { head := o6, len := i25 }
-    let t3 ←
+    let t5 ←
       match o8 with
-      | none => ok t2
+      | none => ok t4
       | some last =>
         do
         let (o9, get_mut_back) ←
-          table.Table.get_mut coreconvertAsRefRSliceSlotRowInst
-            coreconvertAsMutRSliceSlotRowInst
-            coreconvertAsRefXSliceOptionIdInst
-            coreconvertAsMutXSliceOptionIdInst
-            coreconvertAsRefTSliceOptionTimerInst
-            coreconvertAsMutTSliceOptionTimerInst t2 last
+          table.Table.get_mut
+            memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+            memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+            memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+            memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+            memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+            memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst t4
+            last
         match o9 with
         | none => ok (get_mut_back none)
         | some row => ok (get_mut_back (some { row with chain := o7 }))
@@ -307,13 +285,15 @@ def ipv4.Link.enqueue
             seed := a4
           },
         now := i12,
-        table := t3,
+        table := t5,
         packets := t1,
         random := s,
         ipv4 := o1,
         ipv6 := i13,
-        down := q,
-        up := q1,
+        down_places := t2,
+        down := r,
+        up_places := t3,
+        up := r1,
         addresses := o2,
         address_count := i14,
         formed := i15,
