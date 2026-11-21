@@ -56,7 +56,8 @@ def types.piece_of
     length
 
 /-- [fictionet_engine_tcp::codec::segment_of]:
-    Source: 'engines/tcp/src/codec.rs' -/
+    Source: 'engines/tcp/src/codec.rs'
+    Visibility: public -/
 def codec.segment_of
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (bytes : B) (decoded : fictionet_proto_tcp.segment.Decoded) :

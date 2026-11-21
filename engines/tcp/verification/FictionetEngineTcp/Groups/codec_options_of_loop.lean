@@ -26,7 +26,8 @@ noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::codec::options_of]: loop 0:
-    Source: 'engines/tcp/src/codec.rs' -/
+    Source: 'engines/tcp/src/codec.rs'
+    Visibility: public -/
 @[rust_loop]
 def codec.options_of_loop
   (summary : fictionet_proto_tcp.segment.Summary)
@@ -46,7 +47,8 @@ def codec.options_of_loop
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::codec::options_of]:
-    Source: 'engines/tcp/src/codec.rs' -/
+    Source: 'engines/tcp/src/codec.rs'
+    Visibility: public -/
 def codec.options_of
   (summary : fictionet_proto_tcp.segment.Summary) : Result types.Options := do
   let sack := Array.repeat 4#usize { left := 0#u32, right := 0#u32 }
