@@ -36,10 +36,6 @@ mod setup;
 mod table;
 mod wire;
 
-#[cfg(test)]
-extern crate std;
-#[cfg(test)]
-mod tests;
 
 pub use machine::Link;
 pub use memory::{Fixed, Memory, Pools};

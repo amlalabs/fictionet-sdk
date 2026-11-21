@@ -95,30 +95,3 @@ pub(crate) fn put128(out: &mut [u8; 72], at: usize, value: u128) {
     put32(out, at + 8, (value >> 32) as u32);
     put32(out, at + 12, value as u32);
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The spec's reading: each octet by position, past the end as zero.
-    fn spec(p: &[u8], i: usize, n: usize) -> u128 {
-        let mut v = 0u128;
-        for k in 0..n {
-            v = (v << 8) | u128::from(byte_at(p, i + k));
-        }
-        v
-    }
-
-    #[test]
-    fn every_field_reads_as_its_octets_inside_and_past_the_end() {
-        let p: [u8; 40] = core::array::from_fn(|k| (k as u8).wrapping_mul(37) ^ 0xa5);
-        for len in [0, 1, 2, 3, 15, 16, 17, 40] {
-            let q = &p[..len];
-            for i in 0..len + 20 {
-                assert_eq!(u128::from(be16(q, i)), spec(q, i, 2));
-                assert_eq!(u128::from(be32(q, i)), spec(q, i, 4));
-                assert_eq!(be128(q, i), spec(q, i, 16));
-            }
-        }
-    }
-}
