@@ -70,10 +70,6 @@ def rules.TcpConnection.receive_icmp
     if e.ipv6
     then ok (e.kind = 2#u8)
     else ok ((e.kind = 3#u8) && (e.code = 4#u8))
-  let hard ←
-    if e.ipv6
-    then ok ((e.kind = 1#u8) && ((e.code = 1#u8) || (e.code = 4#u8)))
-    else ok ((e.kind = 3#u8) && ((e.code = 2#u8) || (e.code = 3#u8)))
   let b ←
     types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
       types.State.Closed
@@ -91,7 +87,8 @@ def rules.TcpConnection.receive_icmp
           (types.Report.Icmp e)
       else ok self
     else
-      if soft
+      if soft || ((e.ipv6 && (e.kind = 1#u8)) && ((e.code = 1#u8) || (
+        e.code = 4#u8)))
       then
         if self.tcb.report_errors
         then
@@ -102,7 +99,8 @@ def rules.TcpConnection.receive_icmp
             (types.Report.Icmp e)
         else ok self
       else
-        if hard
+        if ((¬ e.ipv6) && (e.kind = 3#u8)) && ((e.code = 2#u8) || (e.code =
+          3#u8))
         then
           let self1 ←
             rules.TcpConnection.flush coreconvertAsRefBSliceU8Inst
