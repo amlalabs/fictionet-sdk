@@ -13,9 +13,10 @@ public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.host_index_Index_path_head
 public import FictionetEngineTcp.Groups.host_index_Index_on_path_from_loop
 public import FictionetEngineTcp.Groups.host_index_Index_path_after
-public import FictionetEngineTcp.Groups.types_UserCall
+public import FictionetEngineTcp.Groups.types_Dscp
 public import FictionetEngineTcp.Groups.types_Report
-public import FictionetEngineTcp.Groups.host_Incoming
+public import FictionetEngineTcp.Groups.host_big_endian_loop
+public import FictionetEngineTcp.Groups.host_IpInput
 public import FictionetEngineTcp.Groups.host_CallError
 public import FictionetEngineTcp.Groups.host_IpOutput
 public import FictionetEngineTcp.Groups.host_DropReason
@@ -345,34 +346,43 @@ def host.Tcp.ip_input
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst coreconvertAsRefXSliceBucketInst
       coreconvertAsMutXSliceBucketInst self now incoming
-  | host.IpInput.Icmp pair error =>
-    let o ←
-      host.index.Index.find_pair coremarkerCopyInst
-        coreconvertAsRefXSliceBucketInst coreconvertAsMutXSliceBucketInst
-        fictionet_corepoolPoolRRowHInst self.index self.rows pair
-    match o with
+  | host.IpInput.Icmp report =>
+    let s ← coreconvertAsRefBSliceU8Inst.as_ref report.original_header
+    let s1 ← coreconvertAsRefBSliceU8Inst.as_ref report.quoted
+    let o ← host.quoted_pair s s1
+    let (self1, found) ←
+      match o with
+      | none => ok (self, none)
+      | some pair =>
+        do
+        let found1 ←
+          host.index.Index.find_pair coremarkerCopyInst
+            coreconvertAsRefXSliceBucketInst coreconvertAsMutXSliceBucketInst
+            fictionet_corepoolPoolRRowHInst self.index self.rows pair
+        ok (self, found1)
+    match found with
     | none =>
       host.Tcp.drop fictionet_coreendpointsIpInst
         fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
         coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         corecloneCloneInst coreconvertAsRefXSliceBucketInst
-        coreconvertAsMutXSliceBucketInst self host.DropReason.NoConnection
+        coreconvertAsMutXSliceBucketInst self1 host.DropReason.NoConnection
     | some id =>
-      let (b, self1) ←
+      let (b, self2) ←
         host.Tcp.below fictionet_coreendpointsIpInst
           fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
           corecloneCloneInst coreconvertAsRefXSliceBucketInst
-          coreconvertAsMutXSliceBucketInst self id now (types.FromIp.Icmp
-          error)
+          coreconvertAsMutXSliceBucketInst self1 id now (types.FromIp.Icmp
+          report.message)
       if b
-      then ok self1
+      then ok self2
       else
         host.Tcp.drop fictionet_coreendpointsIpInst
           fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
           corecloneCloneInst coreconvertAsRefXSliceBucketInst
-          coreconvertAsMutXSliceBucketInst self1 host.DropReason.Full
+          coreconvertAsMutXSliceBucketInst self2 host.DropReason.Full
   | host.IpInput.PathMtu source destination dscp mtu =>
     host.Tcp.path_mtu fictionet_coreendpointsIpInst
       fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst

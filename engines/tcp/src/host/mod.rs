@@ -37,7 +37,7 @@ use fictionet_core::{ChaCha20, Down, Holds, Room, SM, Source, Stream, Time, Up, 
 
 use crate::rules::{reset_reply, valid_envelope};
 use crate::{
-    Arrival, FromIp, IcmpError, Payload, RecvMore, Route, SendMore, Services, State, TcpConnection,
+    FromIp, IcmpError, RecvMore, Route, SegmentIn, SendMore, Services, State, TcpConnection,
     ToIp as Request, ToUser, UserCall as Call, flags,
 };
 
@@ -261,48 +261,91 @@ impl<
     }
 }
 
-/// A segment from IP with the addresses IP read and the ports the codec
-/// read (`TcpSpec.Incoming`).
-pub struct Incoming<B> {
-    /// Source address from the IP header.
-    pub source: Address,
-    /// Destination address from the IP header.
-    pub destination: Address,
-    /// Source port from the TCP header.
-    pub source_port: u16,
-    /// Destination port from the TCP header.
-    pub destination_port: u16,
-    /// The decoded segment and what IP knows of it.
-    pub arrival: Arrival<B>,
+/// A segment from IP: the shared `StackBoundary.Incoming` record of the
+/// datagrams interface (`fictionet_interface_datagrams::Incoming`), with
+/// the addresses IP read, and the segment as `rfc/tcp`'s `SegmentIn` read
+/// by the codec (`SegmentIn`: its ports, the decoded segment with IP's
+/// facts, and the IP options).
+pub type Incoming<B> = fictionet_interface_datagrams::Incoming<Address, SegmentIn<B>>;
+
+/// The pair a segment from IP names, seen from this host.
+pub const fn pair_of<B>(incoming: &Incoming<B>) -> SocketPair {
+    SocketPair {
+        local: Socket {
+            address: incoming.destination,
+            port: incoming.arrival.destination_port,
+        },
+        remote: Socket {
+            address: incoming.source,
+            port: incoming.arrival.source_port,
+        },
+    }
 }
 
-impl<B> Incoming<B> {
-    /// The pair the segment names, seen from this host.
-    pub const fn pair(&self) -> SocketPair {
-        SocketPair {
-            local: Socket {
-                address: self.destination,
-                port: self.destination_port,
-            },
-            remote: Socket {
-                address: self.source,
-                port: self.source_port,
-            },
-        }
+/// The number the `n` octets of `bytes` from `at` spell big-endian; the
+/// caller has checked they are there.
+fn big_endian(bytes: &[u8], at: usize, n: usize) -> u128 {
+    let mut value: u128 = 0;
+    let mut i = 0;
+    while i < n {
+        value = (value << 8) | u128::from(bytes[at + i]);
+        i += 1;
     }
+    value
+}
+
+/// RFC 9293 section 3.9.2.2, RFC 1122 section 3.2.2 and RFC 4443 section
+/// 2.4 (b): the pair of the segment an ICMP error quotes, seen from this
+/// host, which sent it: the addresses of the quoted IPv4 or IPv6 header
+/// (RFC 791 section 3.1, RFC 8200 section 3) and the ports that begin the
+/// quoted TCP header (RFC 9293 section 3.1). `None` when the quote is too
+/// short to hold them or its version is neither.
+fn quoted_pair(header: &[u8], quoted: &[u8]) -> Option<SocketPair> {
+    if (header.is_empty()) | (quoted.len() < 4) {
+        return None;
+    }
+    let version = header[0] >> 4;
+    let (source, destination) = if version == 4 {
+        if header.len() < 20 {
+            return None;
+        }
+        (
+            Address::V4(big_endian(header, 12, 4) as u32),
+            Address::V4(big_endian(header, 16, 4) as u32),
+        )
+    } else if version == 6 {
+        if header.len() < 40 {
+            return None;
+        }
+        (
+            Address::V6(big_endian(header, 8, 16)),
+            Address::V6(big_endian(header, 24, 16)),
+        )
+    } else {
+        return None;
+    };
+    Some(SocketPair {
+        local: Socket {
+            address: source,
+            port: big_endian(quoted, 0, 2) as u16,
+        },
+        remote: Socket {
+            address: destination,
+            port: big_endian(quoted, 2, 2) as u16,
+        },
+    })
 }
 
 /// Segments and reports from IP.
 pub enum IpInput<B> {
     /// A segment.
     Segment(Incoming<B>),
-    /// RFC 9293 section 3.9.2.2: an ICMP error quoting the pair it is about.
-    Icmp {
-        /// The pair of the quoted segment.
-        pair: SocketPair,
-        /// The error.
-        error: IcmpError,
-    },
+    /// RFC 9293 section 3.9.2.2: an ICMP error IP passed up, in the shared
+    /// `StackBoundary.TransportError` record: the ICMP message, the
+    /// quoted packet's IP header and the octets after it, and TCP's reading
+    /// of the message. The connection it is about is the one on the pair
+    /// the quote names (`quoted_pair`).
+    Icmp(fictionet_interface_datagrams::TransportError<B, IcmpError>),
     /// RFC 1191 section 6.2 and RFC 8201 section 5.2: a new MTU for a
     /// path, which every connection on the path hears.
     PathMtu {
@@ -720,15 +763,15 @@ const fn receiver_limit(ipv6: bool, mss: Option<u16>) -> u32 {
 }
 
 /// A segment from IP as its connection hears it: the decoded segment with
-/// IP's facts, and the local address it was addressed to
-/// (`rfc/tcp`'s `RecvMore`). The host's IP input carries no IP options.
+/// IP's facts, and the local address it was addressed to and the IP
+/// options (`rfc/tcp`'s `RecvMore`; RFC 9293 section 3.9.2, MUST-50).
 fn segment_of<B: AsRef<[u8]>>(incoming: Incoming<B>) -> FromIp<B> {
     FromIp::Segment {
         more: RecvMore {
             local_address: incoming.destination,
-            ip_options: Payload::empty(),
+            ip_options: incoming.arrival.ip_options,
         },
-        arrival: incoming.arrival,
+        arrival: incoming.arrival.arrival,
     }
 }
 
@@ -1404,8 +1447,8 @@ where
         if !self.config.reset_closed {
             return;
         }
-        let pair = incoming.pair();
-        let Some(segment) = reset_reply(&incoming.arrival.segment) else {
+        let pair = pair_of(&incoming);
+        let Some(segment) = reset_reply(&incoming.arrival.arrival.segment) else {
             return;
         };
         if self.report.is_some() {
@@ -1421,9 +1464,10 @@ where
                 more: SendMore {
                     diffserv: 0,
                     ttl: self.config.ttl,
-                    source_route: incoming.arrival.return_route,
+                    source_route: incoming.arrival.arrival.return_route,
                     rcv_buff: 0,
                     rcv_user: 0,
+                    local_address: pair.local.address,
                 },
             },
             diffserv: 0,
@@ -1438,7 +1482,7 @@ where
     /// filled in from the segment and its path's facts from the pair's
     /// path, and the record processes it; anything else is dropped.
     fn listening(&mut self, now: Time, id: H, incoming: Incoming<B>) {
-        let bits = incoming.arrival.segment.flags;
+        let bits = incoming.arrival.arrival.segment.flags;
         if bits & flags::RST != 0 {
             return self.drop(DropReason::Ignored);
         }
@@ -1448,7 +1492,7 @@ where
         if bits & flags::SYN == 0 {
             return self.drop(DropReason::Ignored);
         }
-        let pair = incoming.pair();
+        let pair = pair_of(&incoming);
         let path = self.path(&pair);
         let offset = self.iss_offset(&pair);
         let taken = match self.rows.get_mut(&id) {
@@ -1522,12 +1566,12 @@ where
         // Written only when it changes: a store here, just before the
         // arrival is moved on, would stall the move's reads.
         if incoming.destination.is_group() {
-            incoming.arrival.broadcast_destination = true;
+            incoming.arrival.arrival.broadcast_destination = true;
         }
-        if !valid_envelope(&incoming.arrival) {
+        if !valid_envelope(&incoming.arrival.arrival) {
             return self.drop(DropReason::Invalid);
         }
-        match self.route(&incoming.pair()) {
+        match self.route(&pair_of(&incoming)) {
             Reaches::Tcb(id) => {
                 self.located = Some(id);
                 if !self.below(id, now, segment_of(incoming)) {
@@ -1621,14 +1665,21 @@ where
     fn ip_input(&mut self, now: Time, input: IpInput<B>) {
         match input {
             IpInput::Segment(incoming) => self.receive(now, incoming),
-            IpInput::Icmp { pair, error } => match self.index.find_pair(&self.rows, &pair) {
-                Some(id) => {
-                    if !self.below(id, now, FromIp::Icmp(error)) {
-                        self.drop(DropReason::Full);
+            IpInput::Icmp(report) => {
+                let found =
+                    match quoted_pair(report.original_header.as_ref(), report.quoted.as_ref()) {
+                        Some(pair) => self.index.find_pair(&self.rows, &pair),
+                        None => None,
+                    };
+                match found {
+                    Some(id) => {
+                        if !self.below(id, now, FromIp::Icmp(report.message)) {
+                            self.drop(DropReason::Full);
+                        }
                     }
+                    None => self.drop(DropReason::NoConnection),
                 }
-                None => self.drop(DropReason::NoConnection),
-            },
+            }
             IpInput::PathMtu {
                 source,
                 destination,

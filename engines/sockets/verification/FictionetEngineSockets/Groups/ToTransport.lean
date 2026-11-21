@@ -29,7 +29,6 @@ inductive ToTransport (E : Type _) (F : Type _) (B : Type _) (D : Type _) where
 | Tcp :
   fictionet_interface_streams.Command fictionet_core.pool.Id E F B →
   ToTransport E F B D
-| TcpStatus : fictionet_core.pool.Id → ToTransport E F B D
 | Udp : UdpDown D → ToTransport E F B D
 
 end fictionet_engine_sockets

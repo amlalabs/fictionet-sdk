@@ -39,8 +39,9 @@ where
     /// the user has not accepted needs room in the pool of held things.
     pub(crate) fn takes(&self, item: &FromTransport<P, F, B, D, M, I>) -> bool {
         let slot = match item {
-            FromTransport::Tcp(streams::Event::Stream { slot, .. })
-            | FromTransport::TcpWritable { slot, .. } => *slot,
+            FromTransport::Tcp(
+                streams::Event::Stream { slot, .. } | streams::Event::Writable { slot, .. },
+            ) => *slot,
             _ => return true,
         };
         !matches!(self.kind(slot), Kind::Waiting(_)) || self.hold_room()
@@ -58,7 +59,7 @@ where
                 receive,
                 send,
             }) => self.closed(slot, receive, send),
-            FromTransport::TcpStatus { slot, info } => {
+            FromTransport::Tcp(streams::Event::Status { slot, info }) => {
                 if matches!(self.kind(slot), Kind::Connection) {
                     self.say(Event::Status {
                         connection: slot,
@@ -66,7 +67,7 @@ where
                     });
                 }
             }
-            FromTransport::TcpWritable { slot, room } => {
+            FromTransport::Tcp(streams::Event::Writable { slot, room }) => {
                 self.tcp_report(slot, Hold::Writable(room));
             }
             FromTransport::Udp(result) => self.udp_result(result),

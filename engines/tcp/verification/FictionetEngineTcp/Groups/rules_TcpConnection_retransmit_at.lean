@@ -57,7 +57,9 @@ def rules.TcpConnection.retransmit_at
   let floor ←
     match o with
     | none => control.later self.tcb.now rto
-    | some s => control.later s.sent_at rto
+    | some s => do
+                let i ← control.max64 s.rto rto
+                control.later s.sent_at i
   control.max64 floor recommended
 
 end fictionet_engine_tcp

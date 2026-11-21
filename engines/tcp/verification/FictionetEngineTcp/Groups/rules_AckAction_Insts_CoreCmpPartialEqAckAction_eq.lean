@@ -34,9 +34,11 @@ def rules.AckAction.Insts.CoreCmpPartialEqAckAction.eq
 /-- Trait implementation: [fictionet_engine_tcp::rules::{impl core::cmp::PartialEq<fictionet_engine_tcp::rules::AckAction> for fictionet_engine_tcp::rules::AckAction}]
     Source: 'engines/tcp/src/rules.rs' -/
 @[reducible]
-def rules.AckAction.Insts.CoreCmpPartialEqAckAction : core.cmp.PartialEq
+impl_def rules.AckAction.Insts.CoreCmpPartialEqAckAction : core.cmp.PartialEq
   rules.AckAction rules.AckAction := {
   eq := rules.AckAction.Insts.CoreCmpPartialEqAckAction.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    rules.AckAction.Insts.CoreCmpPartialEqAckAction
 }
 
 /-- Trait implementation: [fictionet_engine_tcp::rules::{impl core::cmp::Eq for fictionet_engine_tcp::rules::AckAction}]

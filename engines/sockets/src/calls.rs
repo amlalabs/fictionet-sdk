@@ -308,6 +308,8 @@ where
             );
             return;
         }
-        self.tell(ToTransport::TcpStatus { slot: connection });
+        self.tell(ToTransport::Tcp(streams::Command::Status {
+            slot: connection,
+        }));
     }
 }

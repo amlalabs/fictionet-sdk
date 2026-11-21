@@ -106,10 +106,7 @@ def rules.TcpConnection.render
     if s.syn
     then control.min64 65535#u64 self.tcb.rcv_window
     else control.Tcb.advertised self.tcb
-  let urgent ←
-    if s.syn
-    then ok none
-    else control.Tcb.urgent_field self.tcb s.start
+  let urgent ← control.Tcb.urgent_field self.tcb s.start
   let options ← types.Options.absent
   let options1 ←
     if s.syn

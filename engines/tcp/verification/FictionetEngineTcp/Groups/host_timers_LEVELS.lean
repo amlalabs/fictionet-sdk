@@ -8,7 +8,7 @@ public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_index_Index
 public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.types_UserCall
+public import FictionetEngineTcp.Groups.types_Dscp
 public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.receive_trailing_zeros
 public import FictionetEngineTcp.Groups.host_CallError

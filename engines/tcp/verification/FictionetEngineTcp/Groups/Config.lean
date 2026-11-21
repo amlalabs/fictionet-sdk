@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.host_Path
+public import FictionetEngineTcp.Groups.types_Dscp
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -53,7 +54,7 @@ structure Config where
   ecn_enabled : Bool
   ack_mitigation : Bool
   sack_enabled : Bool
-  diffserv : Std.U8
+  diffserv : types.Dscp
   ttl : Std.U8
   report_errors : Bool
   keep_alive : Bool

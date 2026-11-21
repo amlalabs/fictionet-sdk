@@ -64,11 +64,13 @@ def rules.TcpConnection.flush
           peer_fin := false,
           end_sent := false,
           close_queued := false,
+          peer_syns := 0#u64,
           snd_up := none,
           rcv_up := none,
           held_fin := none,
           fin_seq := none,
-          user_deadline := none
+          user_deadline := none,
+          source_wait := false
       } control.APPLICATION none
   let t1 ← control.Tcb.set_deadline t control.RETRANSMIT none
   let t2 ← control.Tcb.set_deadline t1 control.TIME_WAIT none
@@ -92,6 +94,7 @@ def rules.TcpConnection.flush
                 timestamps_active := false,
                 sack_peer := false,
                 sack_reported := false,
+                sack_cover := none,
                 ecn_active := false,
                 batch_pending := false,
                 send_scale := 0#u8,

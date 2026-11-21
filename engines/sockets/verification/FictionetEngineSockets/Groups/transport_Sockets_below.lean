@@ -62,29 +62,29 @@ def transport.Sockets.below
       transport.Sockets.closed fictionet_corepoolPoolRRecordIdInst
         fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
         coremarkerCopyInst1 self slot receive send
-  | FromTransport.TcpStatus slot info =>
-    let k ←
-      transport.Sockets.kind fictionet_corepoolPoolRRecordIdInst
+    | fictionet_interface_streams.Event.Status slot info =>
+      let k ←
+        transport.Sockets.kind fictionet_corepoolPoolRRecordIdInst
+          fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+          coremarkerCopyInst1 self slot
+      let b ←
+        match k with
+        | transport.Kind.Listening _ => ok false
+        | transport.Kind.Waiting _ => ok false
+        | transport.Kind.Connection => ok true
+        | transport.Kind.Releasing _ => ok false
+        | transport.Kind.Other => ok false
+      if b
+      then
+        Sockets.say fictionet_corepoolPoolRRecordIdInst
+          fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+          coremarkerCopyInst1 self (fictionet_interface_sockets.Event.Status
+          slot info)
+      else ok self
+    | fictionet_interface_streams.Event.Writable slot room =>
+      transport.Sockets.tcp_report fictionet_corepoolPoolRRecordIdInst
         fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
-        coremarkerCopyInst1 self slot
-    let b ←
-      match k with
-      | transport.Kind.Listening _ => ok false
-      | transport.Kind.Waiting _ => ok false
-      | transport.Kind.Connection => ok true
-      | transport.Kind.Releasing _ => ok false
-      | transport.Kind.Other => ok false
-    if b
-    then
-      Sockets.say fictionet_corepoolPoolRRecordIdInst
-        fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
-        coremarkerCopyInst1 self (fictionet_interface_sockets.Event.Status slot
-        info)
-    else ok self
-  | FromTransport.TcpWritable slot room =>
-    transport.Sockets.tcp_report fictionet_corepoolPoolRRecordIdInst
-      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
-      coremarkerCopyInst1 self slot (Hold.Writable room)
+        coremarkerCopyInst1 self slot (Hold.Writable room)
   | FromTransport.Udp result =>
     udp_ports.Sockets.udp_result fictionet_corepoolPoolRRecordIdInst
       fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst

@@ -51,7 +51,7 @@ use fictionet_engine_tcp::host::{
 };
 use fictionet_engine_tcp::{
     Arrival, Config, FromIp, Options, Payload, RecvMore, Report, Route, SackBlock, Segment,
-    Services, State, TcpConnection, ToIp, ToUser, UserCall, flags, piece_of,
+    SegmentIn, Services, State, TcpConnection, ToIp, ToUser, UserCall, flags, piece_of,
 };
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
 use fictionet_proto_tcp::tcp::Header;
@@ -789,7 +789,7 @@ impl Pair for Ours {
         };
         p.server.command(0, passive, &mut p.server_sent);
         let active = UserCall::OpenActive {
-            local_address: None,
+            local_address: Some(fictionet_core::net::Address::V4(0x0a00_0001)),
             remote_broadcast: false,
             route: None,
             receive: buffer(),
@@ -1242,15 +1242,18 @@ impl Source<IpInput<Buf>> for Decoding<'_> {
         Some(IpInput::Segment(Incoming {
             source: v4(from.address),
             destination: v4(to.address),
-            source_port: from.port,
-            destination_port: to.port,
-            arrival: Arrival {
-                segment,
-                broadcast_destination: false,
-                source_valid: true,
-                more: false,
-                ce: false,
-                return_route: None,
+            arrival: SegmentIn {
+                source_port: from.port,
+                destination_port: to.port,
+                arrival: Arrival {
+                    segment,
+                    broadcast_destination: false,
+                    source_valid: true,
+                    more: false,
+                    ce: false,
+                    return_route: None,
+                },
+                ip_options: Payload::empty(),
             },
         }))
     }

@@ -35,9 +35,11 @@ def host.rows.Listening.Insts.CoreCmpPartialEqListening.eq
 /-- Trait implementation: [fictionet_engine_tcp::host::rows::{impl core::cmp::PartialEq<fictionet_engine_tcp::host::rows::Listening> for fictionet_engine_tcp::host::rows::Listening}]
     Source: 'engines/tcp/src/host/rows.rs' -/
 @[reducible]
-def host.rows.Listening.Insts.CoreCmpPartialEqListening : core.cmp.PartialEq
-  host.rows.Listening host.rows.Listening := {
+impl_def host.rows.Listening.Insts.CoreCmpPartialEqListening :
+  core.cmp.PartialEq host.rows.Listening host.rows.Listening := {
   eq := host.rows.Listening.Insts.CoreCmpPartialEqListening.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    host.rows.Listening.Insts.CoreCmpPartialEqListening
 }
 
 /-- Trait implementation: [fictionet_engine_tcp::host::rows::{impl core::cmp::Eq for fictionet_engine_tcp::host::rows::Listening}]

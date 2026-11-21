@@ -47,9 +47,11 @@ def types.Threshold.Insts.CoreCmpPartialEqThreshold.eq
 /-- Trait implementation: [fictionet_engine_tcp::types::{impl core::cmp::PartialEq<fictionet_engine_tcp::types::Threshold> for fictionet_engine_tcp::types::Threshold}]
     Source: 'engines/tcp/src/types.rs' -/
 @[reducible]
-def types.Threshold.Insts.CoreCmpPartialEqThreshold : core.cmp.PartialEq
+impl_def types.Threshold.Insts.CoreCmpPartialEqThreshold : core.cmp.PartialEq
   types.Threshold types.Threshold := {
   eq := types.Threshold.Insts.CoreCmpPartialEqThreshold.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    types.Threshold.Insts.CoreCmpPartialEqThreshold
 }
 
 end fictionet_engine_tcp

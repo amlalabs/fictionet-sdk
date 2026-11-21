@@ -11,9 +11,11 @@ public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
+public import FictionetEngineTcp.Groups.rules_TcpConnection_draw_iss
+public import FictionetEngineTcp.Groups.rules_syn_sequence
 public import FictionetEngineTcp.Groups.types_Payload_normalize_bounds
 public import FictionetEngineTcp.Groups.rules_TcpConnection_update_path
-public import FictionetEngineTcp.Groups.rules_valid_envelope
+public import FictionetEngineTcp.Groups.rules_sack_within
 public import FictionetEngineTcp.Groups.types_MAX_MTUS
 public import FictionetEngineTcp.Groups.rules_TcpConnection_path_of
 public import FictionetEngineTcp.Groups.rules_TcpConnection_addressed
@@ -230,8 +232,28 @@ def rules.TcpConnection.below_core
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self mtus i
     ok (false, self1)
   | types.FromIp.SourceSelected address =>
-    ok (false,
-      { self with tcb := { self.tcb with local_address := (some address) } })
+    let self1 ←
+      rules.TcpConnection.addressed coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+        address
+    if self1.tcb.source_wait
+    then
+      let (iss, self2) ←
+        rules.TcpConnection.draw_iss coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+          { self1 with tcb := { self1.tcb with source_wait := false } }
+      let self3 ←
+        rules.TcpConnection.start_syn coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2 iss
+          false
+      ok (false, self3)
+    else ok (false, self1)
   | types.FromIp.MemoryLost =>
     let self1 ←
       rules.TcpConnection.memory_lost coreconvertAsRefBSliceU8Inst

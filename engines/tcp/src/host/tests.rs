@@ -316,15 +316,18 @@ fn arriving(sent: Sent) -> Option<IpInput<Buf>> {
         Request::Segment { segment, .. } => Some(IpInput::Segment(Incoming {
             source: sent.pair.local.address,
             destination: sent.pair.remote.address,
-            source_port: sent.pair.local.port,
-            destination_port: sent.pair.remote.port,
-            arrival: Arrival {
-                segment,
-                broadcast_destination: false,
-                source_valid: true,
-                more: false,
-                ce: false,
-                return_route: None,
+            arrival: SegmentIn {
+                source_port: sent.pair.local.port,
+                destination_port: sent.pair.remote.port,
+                arrival: Arrival {
+                    segment,
+                    broadcast_destination: false,
+                    source_valid: true,
+                    more: false,
+                    ce: false,
+                    return_route: None,
+                },
+                ip_options: Payload::empty(),
             },
         })),
         _ => None,
@@ -369,15 +372,18 @@ fn from(source: Address, port: u16, to: Address, to_port: u16, s: Segment<Buf>) 
     IpInput::Segment(Incoming {
         source,
         destination: to,
-        source_port: port,
-        destination_port: to_port,
-        arrival: Arrival {
-            segment: s,
-            broadcast_destination: false,
-            source_valid: true,
-            more: false,
-            ce: false,
-            return_route: None,
+        arrival: SegmentIn {
+            source_port: port,
+            destination_port: to_port,
+            arrival: Arrival {
+                segment: s,
+                broadcast_destination: false,
+                source_valid: true,
+                more: false,
+                ce: false,
+                return_route: None,
+            },
+            ip_options: Payload::empty(),
         },
     })
 }
@@ -713,6 +719,70 @@ fn the_slot_names_one_record_for_its_whole_life() {
         .expect("an open");
     assert_ne!(next, slot);
     assert_eq!(a.call(0, slot, Call::Abort), Err(CallError::Nonexistent));
+}
+
+/// An ICMP error from IP quoting a segment from `local` to `remote`, as
+/// the shared `TransportError` record: an IPv4 header and the ports that
+/// begin the quoted TCP header.
+fn icmp_about(local: Socket, remote: Socket, kind: u8, code: u8) -> IpInput<Buf> {
+    let v4 = |a: Address| match a {
+        Address::V4(x) => x.to_be_bytes(),
+        Address::V6(_) => panic!("an IPv4 address"),
+    };
+    let mut header = std::vec![0u8; 20];
+    header[0] = 0x45;
+    header[9] = 6;
+    header[12..16].copy_from_slice(&v4(local.address));
+    header[16..20].copy_from_slice(&v4(remote.address));
+    let mut quoted = std::vec![0u8; 8];
+    quoted[0..2].copy_from_slice(&local.port.to_be_bytes());
+    quoted[2..4].copy_from_slice(&remote.port.to_be_bytes());
+    let empty = Buf(Rc::from(std::vec![]));
+    IpInput::Icmp(fictionet_interface_datagrams::TransportError {
+        control: fictionet_interface_datagrams::Control {
+            source: remote.address,
+            destination: local.address,
+            hop_limit: 64,
+            fragment_header: false,
+            header: empty.clone(),
+            spec_dest: Some(local.address),
+            bytes: empty,
+        },
+        protocol: 6,
+        original_header: Buf(Rc::from(header)),
+        quoted: Buf(Rc::from(quoted)),
+        message: crate::IcmpError {
+            ipv6: false,
+            kind,
+            code,
+        },
+    })
+}
+
+/// RFC 9293 section 3.9.2.2: an ICMP error reaches the connection on the
+/// pair its quote names, which reports it (MUST-47, an ICMP error message
+/// arrived); one whose quote names no connection reaches none.
+#[test]
+fn an_icmp_error_reaches_the_connection_its_quote_names() {
+    let mut a = Side::new(&[A], 30, 8);
+    let mut b = Side::new(&[B], 31, 8);
+    b.listen(None, 80);
+    let (slot, pair) = a.open(0, 0, SERVER).expect("an open");
+    exchange(&mut a, &mut b, 0);
+    let _ = a.notices(slot);
+    a.deliver(1, std::vec![icmp_about(pair.local, pair.remote, 3, 1)]);
+    assert!(a.notices(slot).iter().any(|n| matches!(
+        n,
+        ToUser::Report(Report::Icmp(e)) if !e.ipv6 && e.kind == 3 && e.code == 1
+    )));
+    assert_eq!(a.host.drops(DropReason::NoConnection), 0);
+    let other = Socket {
+        address: pair.local.address,
+        port: pair.local.port.wrapping_add(1),
+    };
+    a.deliver(2, std::vec![icmp_about(other, pair.remote, 3, 1)]);
+    assert_eq!(a.host.drops(DropReason::NoConnection), 1);
+    assert!(a.notices(slot).is_empty());
 }
 
 #[test]
