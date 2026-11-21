@@ -7,7 +7,7 @@ public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_FX
-public import FictionetEngineTcp.Groups.rules_TcpConnection_clear_deferred_loop
+public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

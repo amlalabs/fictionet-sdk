@@ -161,6 +161,7 @@ def TcpConnection.new
           deferred_len := 0#usize,
           releasing := 0#usize,
           retained_syn := none,
+          previous_time_wait := none,
           services,
           choice :=
             {
