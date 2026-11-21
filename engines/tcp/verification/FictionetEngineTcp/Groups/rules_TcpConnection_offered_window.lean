@@ -26,17 +26,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::offered_window]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::offered_window]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.offered_window
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B)
-  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (p : types.Segment B) :
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (p : types.Segment B) :
   Result Std.U64
   := do
   let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
@@ -50,19 +52,21 @@ def rules.TcpConnection.offered_window
   let i ← lift (UScalar.cast .U64 p.window)
   i <<< shift
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::ack_window]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::ack_window]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.ack_window
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B)
-  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (p : types.Segment B) (ack : Std.U64) (before : rules.AckBefore) :
-  Result (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-    DEFER)
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (p : types.Segment B)
+  (ack : Std.U64) (before : rules.AckBefore) :
+  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
   let seq ← control.lift_seq before.rcv_next p.seq
   let fresh ←
@@ -73,8 +77,9 @@ def rules.TcpConnection.ack_window
   then
     let offered ←
       rules.TcpConnection.offered_window coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
-        p
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self p
     let i ← control.max64 before.max_window offered
     ok
       {

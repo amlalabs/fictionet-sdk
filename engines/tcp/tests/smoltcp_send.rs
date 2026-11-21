@@ -360,7 +360,7 @@ fn send_data_after_syn_ack_retransmit() {
         },
         99,
     );
-    assert!(h.command(Command::PassiveOpen));
+    assert!(h.command(h.passive_open()));
     assert!(h.arrive(segment(5000, 0, flags::SYN, 65535, &[])));
     h.sent();
     h.advance(h.tcp.rto());
@@ -1111,11 +1111,13 @@ fn stale_window_update_is_ignored() {
 #[test]
 fn send_buffer_space_is_reusable() {
     let mut c = active(
-        Config {
-            send_capacity: 1000,
-            nagle: false,
-            ..plain()
-        },
+        with_send(
+            Config {
+                nagle: false,
+                ..plain()
+            },
+            1000,
+        ),
         99,
         5000,
         Options {
@@ -1149,10 +1151,8 @@ fn zero_window_probes_survive_retry_horizon_then_deliver() {
         },
         5000,
     );
-    assert!(b.command(Command::PassiveOpen));
-    assert!(a.command(Command::ActiveOpen {
-        broadcast_remote: false
-    }));
+    assert!(b.command(b.passive_open()));
+    assert!(a.command(a.active_open()));
     for p in a.sent() {
         assert!(b.arrive(p));
     }

@@ -61,8 +61,12 @@ def rules.add_block
     Source: 'engines/tcp/src/rules.rs' -/
 @[rust_loop]
 def rules.add_history_loop
-  {N : Std.Usize} {WORDS : Std.Usize} (window : receive.Window N WORDS)
-  (t : control.Tcb) (floor : Std.U64) (limit : Std.U64) (count : Std.Usize)
+  {R : Type _} {V : Type _} (coreconvertAsRefRSliceU8Inst : core.convert.AsRef
+  R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice
+  Std.U8)) (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
+  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
+  Std.U64)) (window : receive.Window R V) (t : control.Tcb) (floor : Std.U64)
+  (limit : Std.U64) (count : Std.Usize)
   (out : Array (Std.U64 × Std.U64) 4#usize) (len : Std.Usize) (i : Std.Usize)
   :
   Result (Std.Usize × (Array (Std.U64 × Std.U64) 4#usize))
@@ -70,7 +74,10 @@ def rules.add_history_loop
   if i < t.sack_history_len
   then
     let p ← Array.index_usize t.sack_history i
-    let o ← rules.history_block window p floor limit
+    let o ←
+      rules.history_block coreconvertAsRefRSliceU8Inst
+        coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+        coreconvertAsMutVSliceU64Inst window p floor limit
     let (out1, len1) ←
       match o with
       | none => ok (out, len)
@@ -79,7 +86,9 @@ def rules.add_history_loop
         let (len2, out2) ← rules.add_block out len count block
         ok (out2, len2)
     let i1 ← i + 1#usize
-    rules.add_history_loop window t floor limit count out1 len1 i1
+    rules.add_history_loop coreconvertAsRefRSliceU8Inst
+      coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+      coreconvertAsMutVSliceU64Inst window t floor limit count out1 len1 i1
   else ok (len, out)
 partial_fixpoint
 
@@ -87,11 +96,17 @@ partial_fixpoint
     Source: 'engines/tcp/src/rules.rs' -/
 @[reducible]
 def rules.add_history
-  {N : Std.Usize} {WORDS : Std.Usize} (window : receive.Window N WORDS)
-  (t : control.Tcb) (floor : Std.U64) (limit : Std.U64) (count : Std.Usize)
+  {R : Type _} {V : Type _} (coreconvertAsRefRSliceU8Inst : core.convert.AsRef
+  R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice
+  Std.U8)) (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
+  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
+  Std.U64)) (window : receive.Window R V) (t : control.Tcb) (floor : Std.U64)
+  (limit : Std.U64) (count : Std.Usize)
   (out : Array (Std.U64 × Std.U64) 4#usize) (len : Std.Usize) :
   Result (Std.Usize × (Array (Std.U64 × Std.U64) 4#usize))
   := do
-  rules.add_history_loop window t floor limit count out len 0#usize
+  rules.add_history_loop coreconvertAsRefRSliceU8Inst
+    coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst window t floor limit count out len 0#usize
 
 end fictionet_engine_tcp

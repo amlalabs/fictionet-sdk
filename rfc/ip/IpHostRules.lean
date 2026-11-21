@@ -1034,6 +1034,18 @@ RFC 8200 3:
 -/
 def destination6 (p : List UInt8) : List UInt8 := slice p 24 16
 /- RFC text (verbatim):
+RFC 8200 3:
+  Traffic Class       8-bit Traffic Class field.  See Section 7.
+
+RFC 8200 7:
+  The 8-bit Traffic Class field in the IPv6 header is used by the
+  network for traffic management.  The value of the Traffic Class bits
+  in a received packet or fragment might be different from the value
+  sent by the packet's source.
+-/
+/-- The Traffic Class field, bits 4 to 11 of the IPv6 header (RFC 8200 3). -/
+def trafficClass6 (p : List UInt8) : Nat := (byteAt p 0 % 16) * 16 + byteAt p 1 / 16
+/- RFC text (verbatim):
 RFC 4291 2.7:
   binary 11111111 at the start of the address identifies the address
   as being a multicast address.
@@ -2380,20 +2392,37 @@ RFC 1122 3.2.1.3:
   assigned to the physical interface on which the datagram
   arrived.
 -/
-/-- The specific-destination address of a received datagram (RFC 1122
-3.2.1.3): "defined to be the destination address in the IP header unless the
-header contains a broadcast or multicast address, in which case the
+/- RFC text (verbatim):
+RFC 3542 6.2:
+  When the in6_pktinfo structure is returned as ancillary data by
+  recvmsg(), the ipi6_addr member contains the destination IPv6 address
+  from the received packet.
+
+RFC 8200 8.1:
+  o  If the IPv6 packet contains a Routing header, the Destination
+     Address used in the pseudo-header is that of the final
+     destination.  At the originating node, that address will be in
+     the last element of the Routing header; at the recipient(s), that
+     address will be in the Destination Address field of the IPv6
+     header.
+-/
+/-- The specific-destination address of a received datagram. For IPv4 it is
+RFC 1122 3.2.1.3's: "defined to be the destination address in the IP header
+unless the header contains a broadcast or multicast address, in which case the
 specific-destination is an IP address assigned to the physical interface on
 which the datagram arrived." Any of the interface's addresses is allowed. A
-host with no address yet (one still learning it) has none to give. IPv6 uses
-the same rule with the node's unicast addresses, for a multicast destination. -/
+host with no address yet (one still learning it) has none to give. RFC 1122
+defines the term for IPv4 only, and no RFC defines it for IPv6. For IPv6 it is
+the destination in the IPv6 header, multicast groups included: the address
+RFC 3542 6.2 gives an application ("the destination IPv6 address from the
+received packet"), and the one the recipient's upper-layer checksum covers
+(RFC 8200 8.1). `rfc/udp`'s `SpecificDestinationValid` reads it
+the same way. -/
 def SpecDest (cfg : HostConfig) (ipv6 : Bool) (destination : List UInt8)
     (spec : Option (List UInt8)) : Prop :=
-  let mine := fun a => if ipv6 then cfg.own6 a else cfg.local4 a
-  let group := if ipv6 then multicast6 destination
-    else broadcastTo4 cfg destination || multicast4 destination
-  if group = true then
-    (∀ a, spec = some a → mine a = true) ∧ (spec = none → ∀ a, mine a = false)
+  if ipv6 then spec = some destination
+  else if (broadcastTo4 cfg destination || multicast4 destination) = true then
+    (∀ a, spec = some a → cfg.local4 a = true) ∧ (spec = none → ∀ a, cfg.local4 a = false)
   else spec = some destination
 
 /- RFC text (verbatim):
@@ -4682,5 +4711,63 @@ node with discovery starts every path, on-link or not, at the first-hop MTU,
 and a node without it uses 1280 for every destination. -/
 def Ipv6InitialPmtu (discovery : Bool) (firstHopMtu estimate : Nat) : Prop :=
   if discovery then estimate = firstHopMtu else estimate = 1280
+
+/-! ## Addresses IP gives the link (RFC 4862 5.4, 5.4.5)
+
+IP holds the host's IPv6 address list. It passes each new address down to the
+link (`StackBoundary.AddressRequest.install`) and each address it gives up
+(`withdraw`); the link tests a new address and reports it assigned or a
+duplicate (`StackBoundary.AddressReport`).
+
+RFC 4862 5.4, verbatim:
+
+   An address on which the Duplicate Address Detection procedure is
+   applied is said to be tentative until the procedure has completed
+   successfully.  A tentative address is not considered "assigned to an
+   interface" in the traditional sense.
+
+RFC 4862 5.4, verbatim:
+
+   It should also be noted that Duplicate Address Detection must be
+   performed prior to assigning an address to an interface in order to
+   prevent multiple nodes from using the same address simultaneously.
+   If a node begins using an address in parallel with Duplicate Address
+   Detection, and another node is already using the address, the node
+   performing Duplicate Address Detection will erroneously process
+   traffic intended for the other node, resulting in such possible
+   negative consequences as the resetting of open TCP connections.
+
+RFC 4862 5.4.5, verbatim:
+
+   A tentative address that is determined to be a duplicate as described
+   above MUST NOT be assigned to an interface, and the node SHOULD log a
+   system management error.
+-/
+
+/-- One crossing of the host's IPv6 address list between IP and the link: a
+request IP passes down, or a report the link passes up. -/
+inductive AddressEvent where
+  | request (r : StackBoundary.AddressRequest)
+  | report (r : StackBoundary.AddressReport)
+
+/-- After the crossings `h`, oldest first, address `a` is assigned: the link
+reported it assigned after IP last installed it, and since that install IP has
+not withdrawn it, nor installed it again, nor has the link reported it a
+duplicate or invalid ("invalid address - an address that is not assigned to
+any interface", RFC 4862 2). -/
+def AssignedAfter (h : List AddressEvent) (a : List UInt8) : Prop :=
+  ∃ pre mid post anycast,
+    h = pre ++ [.request (.install a anycast)] ++ mid ++ [.report (.assigned a)] ++ post ∧
+    (∀ any, AddressEvent.request (.install a any) ∉ mid ++ post) ∧
+    AddressEvent.request (.withdraw a) ∉ mid ++ post ∧
+    AddressEvent.report (.duplicate a) ∉ mid ++ post ∧
+    AddressEvent.report (.invalid a) ∉ mid ++ post
+
+/-- IP treats an IPv6 address as its own only after the link reports it
+assigned: every address of `cfg.own6` is assigned after the crossings `h`. A
+tentative address is not "assigned to an interface" (RFC 4862 5.4), and a
+duplicate "MUST NOT be assigned to an interface" (RFC 4862 5.4.5). -/
+def OwnOnlyAssigned (cfg : HostConfig) (h : List AddressEvent) : Prop :=
+  ∀ a, cfg.own6 a = true → AssignedAfter h a
 
 end FictionetSpec.Ip.Host

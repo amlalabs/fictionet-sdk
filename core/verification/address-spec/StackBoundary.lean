@@ -37,27 +37,93 @@ inductive IpInput (Bytes : Type) where
   | ipv6 (bytes : Bytes) (multicast : Bool)
   | failure (report : LinkFailure)
 
-/-- A complete encoded IP datagram and the next hop selected by IP. -/
+/-- A complete encoded IP datagram, the next hop selected by IP, and the
+datagram's type of service. RFC 1122 2.4: "The packet send interface between
+the IP and link layers MUST include the 5-bit TOS field (see Section
+3.2.1.6)." `tos` is the whole Type of Service octet of the IPv4 header, which
+holds that field in its low-order 5 bits; RFC 1122 3.2.1.6 adds that the use
+of precedence "will most likely require that its value be passed between
+protocol layers in just the same way as the TOS field is passed". For IPv6 the
+same field carries the header's Traffic Class (RFC 8200 7). -/
 structure Frame where
   nextHop : List UInt8
   bytes : List UInt8
+  tos : Nat
   deriving DecidableEq, Repr
 
-/-- IPv4 resolution request. Destination is the selected on-link hop,
-whereas the original remote destination remains in the packet bytes. -/
-structure Packet4 where
-  source : List UInt8
-  destination : List UInt8
-  bytes : List UInt8
+/-- Reachability advice for a neighbor, from above the link: the confirmation
+that "packets sent recently to the neighbor were received by its IP layer"
+(RFC 4861 7.3.1), gathered from "hints from upper-layer protocols that
+indicate a connection is making "forward progress"". `neighbor` is the
+next-hop address the advice is about. -/
+structure Confirm where
+  neighbor : List UInt8
   deriving DecidableEq, Repr
 
-/-- IPv6 link request, with locally defined data or control content. -/
-structure Packet6 (Address Content : Type) where
-  source : Address
-  destination : Address
-  content : Content
-  /-- A hop selected by the upper layer; link-owned sends can select their own. -/
-  nextHop : Option Address := none
+/-- An IPv6 address IP gives the link to put on the interface, or takes
+back. IP holds the host's address list and passes each change down. A new
+unicast address is tested before it is assigned: "Duplicate Address Detection
+MUST be performed on all unicast addresses prior to assigning them to an
+interface, regardless of whether they are obtained through stateless
+autoconfiguration, DHCPv6, or manual configuration" (RFC 4862 5.4). `anycast`
+says the address is an anycast address, which the link cannot tell from the
+address itself: "Duplicate Address Detection MUST NOT be performed on anycast
+addresses (note that anycast addresses cannot syntactically be distinguished
+from unicast addresses)" (RFC 4862 5.4). -/
+inductive AddressRequest where
+  | install (address : List UInt8) (anycast : Bool)
+  | withdraw (address : List UInt8)
+  deriving DecidableEq, Repr
+
+/-- What the link reports about an address IP installed. RFC 4862 5.4: "An
+address on which the Duplicate Address Detection procedure is applied is said
+to be tentative until the procedure has completed successfully. A tentative
+address is not considered "assigned to an interface" in the traditional
+sense."
+* `assigned`: "Once an address is determined to be unique, it may be assigned
+  to an interface" (RFC 4862 5.4).
+* `duplicate`: "A tentative address that is determined to be a duplicate as
+  described above MUST NOT be assigned to an interface" (RFC 4862 5.4.5).
+* `deprecated`: "A preferred address becomes deprecated when its preferred
+  lifetime expires. A deprecated address SHOULD continue to be used as a
+  source address in existing communications, but SHOULD NOT be used to
+  initiate new communications if an alternate (non-deprecated) address of
+  sufficient scope can easily be used instead" (RFC 4862 5.5.4).
+* `preferred`: a deprecated address is preferred again, its preferred lifetime
+  renewed (RFC 4862 5.5.3 e)): "preferred address - an address assigned to an
+  interface whose use by upper-layer protocols is unrestricted" (RFC 4862 2).
+* `invalid`: "A valid address becomes invalid when its valid lifetime
+  expires", and an invalid address is "an address that is not assigned to any
+  interface" (RFC 4862 2). -/
+inductive AddressReport where
+  | assigned (address : List UInt8)
+  | duplicate (address : List UInt8)
+  | deprecated (address : List UInt8)
+  | preferred (address : List UInt8)
+  | invalid (address : List UInt8)
+  deriving DecidableEq, Repr
+
+/-- A packet the link could not send because address resolution for its next
+hop failed, handed back to IP with that hop. RFC 4861 7.2.2: "If no Neighbor
+Advertisement is received after MAX_MULTICAST_SOLICIT solicitations, address
+resolution has failed. The sender MUST return ICMP destination unreachable
+indications with code 3 (Address Unreachable) for each packet queued awaiting
+address resolution." Returning the indication needs the packet: on the
+originating node "an implementation is not required to actually create and
+send an ICMP error packet to the source, as long as the upper-layer sender is
+notified through an appropriate mechanism" (RFC 4861 2.1). -/
+structure AddressUnreachable where
+  nextHop : List UInt8
+  packet : List UInt8
+  deriving DecidableEq, Repr
+
+/-- IP's advice to the link that delivery to a neighbor is failing. RFC 1122
+2.3.2.1 lists it among the ways to flush an out-of-date ARP entry: "(4)
+Higher-layer Advice -- Provide a call from the Internet layer to the link
+layer to indicate a delivery problem. The effect of this call would be to
+invalidate the corresponding cache entry." -/
+structure DeliveryProblem where
+  neighbor : List UInt8
   deriving DecidableEq, Repr
 
 /-- IP's delivery, including the unchanged context for an error or release
@@ -182,5 +248,27 @@ new view no longer lists. -/
 structure HostView (Address Services : Type) where
   addresses : List Address
   services : Services
+
+/-- A call of the IP/transport interface that asks or advises IP: RFC 1122
+3.4's "GET_SRCADDR(remote, TOS)  -> local", "GET_MAXSIZES(local, remote,
+TOS) -> MMS_R, MMS_S" and "ADVISE_DELIVPROB(sense, local, remote, TOS)",
+where "the parameter sense is a 1-bit flag indicating whether positive or
+negative advice is being given". A UDP application has the same calls: "The
+application interface to UDP MUST provide the full services of the
+IP/transport interface described in Section 3.4 of this document" (RFC 1122
+4.1.4). Positive advice from a transport is the upper-layer hint RFC 4861
+7.3.1 asks for: "In TCP, for example, receipt of a (new) acknowledgment
+indicates that previously sent data reached the peer." -/
+inductive Query (Address : Type) where
+  | srcAddr (remote : Address) (tos : UInt8)
+  | maxSizes (localAddress remote : Address) (tos : UInt8)
+  | advise (positive : Bool) (localAddress remote : Address) (tos : UInt8)
+
+/-- The answer to a `Query`: GET_SRCADDR's local address (none when there is
+none), GET_MAXSIZES's MMS_R and MMS_S, and the advice as it is passed on. -/
+inductive Reply (Address : Type) where
+  | srcAddr (localAddress : Option Address)
+  | maxSizes (receive send : Nat)
+  | advise (positive : Bool) (localAddress remote : Address) (tos : UInt8)
 
 end StackBoundary

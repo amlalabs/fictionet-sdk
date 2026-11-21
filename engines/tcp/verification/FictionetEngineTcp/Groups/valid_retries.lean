@@ -12,6 +12,7 @@ public import FictionetCore.Groups.table_Table
 public import FictionetEngineTcp.Groups.control_bound_rto_wide
 public import FictionetEngineTcp.Groups.host_Socket
 public import FictionetEngineTcp.Groups.host_index_Hashed_empty_closure
+public import FictionetEngineTcp.Groups.host_Memory
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Keyed
 public import FictionetEngineTcp.Groups.types_Services
@@ -98,16 +99,20 @@ def valid_retries (c : Config) : Result Bool := do
               else ok false
           else ok false
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::admits]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::admits]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 def TcpConnection.admits
-  {B : Type _} {S : Type _} (SLOTS : Std.Usize) (SENT : Std.Usize) (SACK_WORDS
-  : Std.Usize) (RECV : Std.Usize) (RECV_WORDS : Std.Usize) (IPQ : Std.Usize)
-  (USERQ : Std.Usize) (DEFER : Std.Usize) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B) (config : Config) :
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} (SENT : Std.Usize) (IPQ :
+  Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (config : Config) :
   Result Bool
   := do
   let estimator ←
@@ -119,11 +124,7 @@ def TcpConnection.admits
     valid_storage config
       {
         option_octets := 0#u64,
-        slots := SLOTS,
         sent := SENT,
-        sack_words := SACK_WORDS,
-        recv := RECV,
-        recv_words := RECV_WORDS,
         ipq := IPQ,
         userq := USERQ,
         defer := DEFER
@@ -131,23 +132,26 @@ def TcpConnection.admits
   let b3 := core.option.Option.is_some estimator
   ok (((b && b1) && b2) && b3)
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::new]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, R, V, W, N, M, H, SENT, IPQ, USERQ, DEFER>}::new]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def host.Tcp.new
-  {P : Type _} {B : Type _} {W : Type _} (N : Std.Usize) (M : Std.Usize) (H :
-  Std.Usize) (SLOTS : Std.Usize) (SENT : Std.Usize) (SACK_WORDS : Std.Usize)
-  (RECV : Std.Usize) (RECV_WORDS : Std.Usize) (IPQ : Std.Usize) (USERQ :
-  Std.Usize) (DEFER : Std.Usize) (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (WorldInst : host.World W B) (config : host.Config) (ip : P)
+  {P : Type _} {B : Type _} {R : Type _} {V : Type _} {W : Type _} (N :
+  Std.Usize) (M : Std.Usize) (H : Std.Usize) (SENT : Std.Usize) (IPQ :
+  Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize)
+  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefRSliceU8Inst :
+  core.convert.AsRef R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst :
+  core.convert.AsMut R (Slice Std.U8)) (coreconvertAsRefVSliceU64Inst :
+  core.convert.AsRef V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst :
+  core.convert.AsMut V (Slice Std.U64)) (WorldInst : host.World W B)
+  (MemoryInst : host.Memory W R V) (config : host.Config) (ip : P)
   (settings : host.Settings W)
   (entropy : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) :
-  Result ((Option (host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS
-    IPQ USERQ DEFER)) × (fictionet_core.entropy.Stream
-    fictionet_core.entropy.ChaCha20))
+  Result ((Option (host.Tcp P B R V W N M H SENT IPQ USERQ DEFER)) ×
+    (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
   := do
   if config.ephemeral_low < 1024#u16
   then ok (none, entropy)
@@ -156,10 +160,11 @@ def host.Tcp.new
     then ok (none, entropy)
     else
       let b ←
-        TcpConnection.admits SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-          DEFER coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst
+        TcpConnection.admits SENT IPQ USERQ DEFER coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst
           (host.Keyed.Insts.Fictionet_engine_tcpTypesServices WorldInst)
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
           settings.config
       if b
       then
@@ -201,8 +206,8 @@ def host.Tcp.new
             let e ← fictionet_core.endpoints.Endpoints.new host.Listener N
             let t ←
               fictionet_core.table.Table.new host.SocketPair (host.Row
-                (TcpConnection B (host.Keyed W) SLOTS SENT SACK_WORDS RECV
-                RECV_WORDS IPQ USERQ DEFER) (types.Command B)) M
+                (TcpConnection B (host.Keyed W) R V SENT IPQ USERQ DEFER)
+                (types.Command B R)) M
             let isn_key1 := to_slice_mut_back s1
             let port_key1 := to_slice_mut_back1 s3
             let q ← fictionet_core.queue.Queue.new Std.Usize M

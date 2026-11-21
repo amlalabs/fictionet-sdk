@@ -19,47 +19,56 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::clear_held]: loop 0:
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::clear_held]: loop 0:
     Source: 'engines/tcp/src/receive.rs'
     Visibility: public -/
 @[rust_loop]
 def receive.Window.clear_held_loop
-  (WORDS : Std.Usize) (v : alloc.vec.Vec Std.U64) (i : Std.Usize) :
-  Result (alloc.vec.Vec Std.U64)
+  (i : Std.Usize) (words : Slice Std.U64) (i1 : Std.Usize) :
+  Result (Slice Std.U64)
   := do
-  if i < WORDS
+  if i1 < i
   then
-    let (_, index_mut_back) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U64) v
-        i
-    let i1 ← i + 1#usize
-    let v1 := index_mut_back 0#u64
-    receive.Window.clear_held_loop WORDS v1 i1
-  else ok v
+    let s ← Slice.update words i1 0#u64
+    let i2 ← i1 + 1#usize
+    receive.Window.clear_held_loop i s i2
+  else ok words
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::clear_held]:
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::clear_held]:
     Source: 'engines/tcp/src/receive.rs'
     Visibility: public -/
 def receive.Window.clear_held
-  {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS) :
-  Result (receive.Window N WORDS)
+  {R : Type _} {V : Type _} (coreconvertAsRefRSliceU8Inst : core.convert.AsRef
+  R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice
+  Std.U8)) (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
+  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
+  Std.U64)) (self : receive.Window R V) :
+  Result (receive.Window R V)
   := do
   if self.held_count > 0#u64
   then
-    let v ← receive.Window.clear_held_loop WORDS self.held 0#usize
-    ok { self with held := v, held_count := 0#u64, runs := 0#u64 }
+    let (words, as_mut_back) ← coreconvertAsMutVSliceU64Inst.as_mut self.held
+    let words1 ← receive.Window.clear_held_loop self.words words 0#usize
+    let t := as_mut_back words1
+    ok { self with held := t, held_count := 0#u64, runs := 0#u64 }
   else ok self
 
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::reset]:
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::reset]:
     Source: 'engines/tcp/src/receive.rs'
     Visibility: public -/
 def receive.Window.reset
-  {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
-  (next : Std.U64) :
-  Result (receive.Window N WORDS)
+  {R : Type _} {V : Type _} (coreconvertAsRefRSliceU8Inst : core.convert.AsRef
+  R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice
+  Std.U8)) (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
+  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
+  Std.U64)) (self : receive.Window R V) (next : Std.U64) :
+  Result (receive.Window R V)
   := do
-  let self1 ← receive.Window.clear_held self
+  let self1 ←
+    receive.Window.clear_held coreconvertAsRefRSliceU8Inst
+      coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+      coreconvertAsMutVSliceU64Inst self
   ok { self1 with start := next, ready := 0#u64 }
 
 end fictionet_engine_tcp

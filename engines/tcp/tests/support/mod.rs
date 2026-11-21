@@ -8,6 +8,7 @@
 use std::boxed::Box;
 use std::collections::VecDeque;
 use std::rc::Rc;
+use std::vec;
 use std::vec::Vec;
 
 use fictionet_core::byte_stream::octets::Octets;
@@ -56,8 +57,55 @@ impl Services<Buf> for World {
     }
 }
 
+/// The receive and send buffers an open hands over.
+pub type Bytes = Vec<u8>;
+
 /// The engine with the sizes the unit tests use.
-pub type Engine = TcpConnection<Buf, World, 8, 160, 1040, 65536, 1024, 64, 64, 64>;
+pub type Engine = TcpConnection<Buf, World, Bytes, Vec<u64>, 160, 64, 64, 64>;
+
+/// What the application is told.
+pub type Told = Notice<Buf, Bytes>;
+
+/// The held bitmap's words: 64 octets of receive buffer each.
+pub const HELD_WORDS: usize = 1024;
+/// The SACK scoreboard's words: 64 octets of send buffer each, less two.
+pub const BOARD_WORDS: usize = 1040;
+
+/// A test connection's settings: the engine's configuration and the sizes
+/// of the buffers its open hands over.
+#[derive(Clone, Copy)]
+pub struct Setup {
+    pub config: Config,
+    pub receive: usize,
+    pub send: usize,
+}
+
+impl From<Config> for Setup {
+    /// 65535-octet buffers each way.
+    fn from(config: Config) -> Self {
+        Setup {
+            config,
+            receive: 65535,
+            send: 65535,
+        }
+    }
+}
+
+/// `config` with a receive buffer of `receive` octets.
+pub fn with_receive(config: Config, receive: usize) -> Setup {
+    Setup {
+        receive,
+        ..Setup::from(config)
+    }
+}
+
+/// `config` with a send buffer of `send` octets.
+pub fn with_send(config: Config, send: usize) -> Setup {
+    Setup {
+        send,
+        ..Setup::from(config)
+    }
+}
 
 /// The spec's defaults with every option off: no timestamps, window
 /// scaling, SACK or ECN.
@@ -133,24 +181,53 @@ impl<T> Source<T> for Feed<T> {
 pub struct Host {
     pub tcp: Box<Engine>,
     pub now: u64,
-    pub notices: Vec<Notice<Buf>>,
+    pub notices: Vec<Told>,
     pub other: Vec<IpOutput<Buf>>,
+    /// The buffers' sizes an open hands over.
+    pub receive: usize,
+    pub send: usize,
 }
 
 impl Host {
-    pub fn new(config: Config, iss: u32) -> Self {
+    pub fn new(setup: impl Into<Setup>, iss: u32) -> Self {
+        let setup = setup.into();
+        let engine = Engine::new(
+            setup.config,
+            World { iss },
+            vec![0; HELD_WORDS],
+            vec![0; BOARD_WORDS],
+        );
         Host {
-            tcp: Box::new(Engine::new(config, World { iss }).expect("valid configuration")),
+            tcp: Box::new(engine.expect("valid configuration")),
             now: 0,
             notices: Vec::new(),
             other: Vec::new(),
+            receive: setup.receive,
+            send: setup.send,
+        }
+    }
+
+    /// An active OPEN with fresh buffers of the host's sizes.
+    pub fn active_open(&self) -> Command<Buf, Bytes> {
+        Command::ActiveOpen {
+            broadcast_remote: false,
+            receive: vec![0; self.receive],
+            send: vec![0; self.send],
+        }
+    }
+
+    /// A passive OPEN with fresh buffers of the host's sizes.
+    pub fn passive_open(&self) -> Command<Buf, Bytes> {
+        Command::PassiveOpen {
+            receive: vec![0; self.receive],
+            send: vec![0; self.send],
         }
     }
 
     /// Gives one command at the clock. Answers whether the engine took it.
-    pub fn command(&mut self, command: Command<Buf>) -> bool {
+    pub fn command(&mut self, command: Command<Buf, Bytes>) -> bool {
         let mut feed = Feed(VecDeque::from([Down(command)]));
-        SM::<Down<Command<Buf>>>::step(&mut *self.tcp, Time(self.now), &mut feed);
+        SM::<Down<Command<Buf, Bytes>>>::step(&mut *self.tcp, Time(self.now), &mut feed);
         self.drain_notices();
         feed.0.is_empty()
     }
@@ -179,7 +256,7 @@ impl Host {
     }
 
     fn drain_notices(&mut self) {
-        while let Some(Up(notice)) = Source::<Up<Notice<Buf>>>::next(&mut *self.tcp) {
+        while let Some(Up(notice)) = Source::<Up<Told>>::next(&mut *self.tcp) {
             self.notices.push(notice);
         }
     }
@@ -203,7 +280,7 @@ impl Host {
     }
 
     /// Takes the notices told so far.
-    pub fn told(&mut self) -> Vec<Notice<Buf>> {
+    pub fn told(&mut self) -> Vec<Told> {
         core::mem::take(&mut self.notices)
     }
 
@@ -220,7 +297,7 @@ impl Host {
     }
 
     /// Whether some notice told so far passes `test`.
-    pub fn was_told(&self, test: fn(&Notice<Buf>) -> bool) -> bool {
+    pub fn was_told(&self, test: fn(&Told) -> bool) -> bool {
         self.notices.iter().any(test)
     }
 }
@@ -237,11 +314,9 @@ pub struct Connected {
 
 /// Opens actively: the engine sends a SYN, the peer answers SYN-ACK with
 /// `options`, the engine ACKs. Ends ESTABLISHED with nothing queued.
-pub fn active(config: Config, iss: u32, peer_iss: u32, options: Options) -> Connected {
-    let mut host = Host::new(config, iss);
-    assert!(host.command(Command::ActiveOpen {
-        broadcast_remote: false
-    }));
+pub fn active(setup: impl Into<Setup>, iss: u32, peer_iss: u32, options: Options) -> Connected {
+    let mut host = Host::new(setup, iss);
+    assert!(host.command(host.active_open()));
     assert_eq!(host.tcp.state(), State::SynSent);
     let syn = host.sent();
     assert_eq!(syn.len(), 1, "one SYN");
@@ -271,9 +346,9 @@ pub fn active(config: Config, iss: u32, peer_iss: u32, options: Options) -> Conn
 
 /// Opens passively: LISTEN, the peer's SYN with `options`, the engine's
 /// SYN-ACK, the peer's ACK. Ends ESTABLISHED with nothing queued.
-pub fn passive(config: Config, iss: u32, peer_iss: u32, options: Options) -> Connected {
-    let mut host = Host::new(config, iss);
-    assert!(host.command(Command::PassiveOpen));
+pub fn passive(setup: impl Into<Setup>, iss: u32, peer_iss: u32, options: Options) -> Connected {
+    let mut host = Host::new(setup, iss);
+    assert!(host.command(host.passive_open()));
     assert_eq!(host.tcp.state(), State::Listen);
     let mut syn = segment(peer_iss, 0, flags::SYN, 65535, &[]);
     syn.options = options;

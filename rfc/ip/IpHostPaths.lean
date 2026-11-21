@@ -1014,6 +1014,23 @@ def Ipv4Send (cfg : HostConfig) (st : HostPaths) (now clockMs : Nat) (req : Send
         d.header.totalLength.toNat ≤ st.sendLimit cfg (sendKey req)
 
 /- RFC text (verbatim):
+RFC 1122 2.4:
+  The packet send interface between the IP and link layers MUST
+  include the 5-bit TOS field (see Section 3.2.1.6).
+-/
+/-- The frames IP hands the link for the result of a SEND: the shared boundary
+record `StackBoundary.Frame`, one for each datagram on the wire and in its
+order, each to the chosen first hop, with the datagram's octets, and with
+`tos` the Type of Service octet of the datagram's own header, which holds RFC
+1122's 5-bit TOS field (RFC 1122 2.4, 3.2.1.6). A refusal hands the link
+nothing. -/
+def HandsLink4 : Ipv4SendResult → List StackBoundary.Frame → Prop
+  | .sent hop wire, frames => frames.length = wire.length ∧
+      ∀ p ∈ wire.zip frames, p.2.nextHop = hop ∧ Ipv4Encodes p.1 p.2.bytes ∧
+        p.2.tos = p.1.header.tos.toNat
+  | .refused, frames => frames = []
+
+/- RFC text (verbatim):
 RFC 8201 1:
   Nodes not implementing Path MTU Discovery must use the IPv6 minimum
   link MTU defined in [RFC8200] as the maximum packet size.
@@ -1038,6 +1055,40 @@ def Ipv6PacketSizeAllowed (cfg : HostConfig) (st : HostPaths) (now : Nat) (k : P
     (size : Nat) : Prop :=
   size ≤ st.sendLimit cfg k ∨
     (cfg.discover6 = true ∧ size ≤ cfg.mtu6 ∧ IncreaseAllowed st now k)
+
+/- RFC text (verbatim):
+RFC 1122 2.4:
+  The packet send interface between the IP and link layers MUST
+  include the 5-bit TOS field (see Section 3.2.1.6).
+
+RFC 8200 7:
+  The 8-bit Traffic Class field in the IPv6 header is used by the
+  network for traffic management.
+
+RFC 4861 5.2:
+  Next-hop determination for a given unicast destination operates as
+  follows.  The sender performs a longest prefix match against the
+  Prefix List to determine whether the packet's destination is on- or
+  off-link.  If the destination is on-link, the next-hop address is the
+  same as the packet's destination address.  Otherwise, the sender
+  selects a router from the Default Router List (following the rules
+  described in Section 6.3.6).
+-/
+/-- An IPv6 packet the node sends at `now`, as the frame `f` IP hands the link
+(the shared boundary record `StackBoundary.Frame`), leaving routing state `st'`:
+`f.bytes` is the packet, `f.nextHop` a first hop of its path (`FirstHop`; RFC
+4861 5.2), the route cache records it (`CacheAfterSend`), its size is one the
+path allows (`Ipv6PacketSizeAllowed`; RFC 8201 1, 4, 5.4), and `f.tos` is the
+Traffic Class of the packet's own header. IPv6 has no TOS field; RFC 1122 2.4's
+"5-bit TOS field" carries over as the Traffic Class, "used by the network for
+traffic management" (RFC 8200 7). The path is keyed, as `sendKey` keys a SEND,
+by the packet's source, destination and Traffic Class. This is the IPv6
+counterpart of `HandsLink4`. -/
+def HandsLink6 (cfg : HostConfig) (st : HostPaths) (now : Nat) (f : StackBoundary.Frame)
+    (st' : HostPaths) : Prop :=
+  let k : PathKey := ⟨true, source6 f.bytes, destination6 f.bytes, trafficClass6 f.bytes⟩
+  FirstHop cfg st k f.nextHop ∧ CacheAfterSend cfg st k f.nextHop st' ∧
+    Ipv6PacketSizeAllowed cfg st now k f.bytes.length ∧ f.tos = trafficClass6 f.bytes
 
 /- RFC text (verbatim):
 RFC 1122 3.3.2:

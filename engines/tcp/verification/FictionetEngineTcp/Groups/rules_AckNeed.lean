@@ -44,19 +44,20 @@ inductive rules.AckNeed where
 | Delayable : rules.AckNeed
 | Immediate : rules.AckNeed
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::receive_fin]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::receive_fin]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.receive_fin
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B)
-  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (p : types.Segment B) :
-  Result (rules.AckNeed × (TcpConnection B S SLOTS SENT SACK_WORDS RECV
-    RECV_WORDS IPQ USERQ DEFER))
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (p : types.Segment B) :
+  Result (rules.AckNeed × (TcpConnection B S R V SENT IPQ USERQ DEFER))
   := do
   let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
   let syn ← if b
@@ -65,7 +66,9 @@ def rules.TcpConnection.receive_fin
   let fin ← rules.has p.flags fictionet_proto_tcp.tcp.flags.FIN
   let i ←
     rules.TcpConnection.rcv_lift coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self 
       p.seq
   let i1 ← i + syn
   let i2 ← rules.text_length coreconvertAsRefBSliceU8Inst p
@@ -92,16 +95,23 @@ def rules.TcpConnection.receive_fin
     | some f => ok (f = self.tcb.rcv_next)
   if ((b1 && (¬ self.tcb.peer_fin)) && at_next) && (honored > 0#u64)
   then
-    let i3 ← receive.Window.impl.ready self.window
+    let i3 ←
+      receive.Window.impl.ready coreconvertAsRefRSliceU8Inst
+        coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+        coreconvertAsMutVSliceU64Inst self.window
     let self1 ←
       rules.TcpConnection.take_fin coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
         { self with tcb := { self.tcb with held_fin := o } }
     if (i3 = 0#u64) && (¬ self.tcb.end_sent)
     then
       let self2 ←
         rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
           { self1 with tcb := { self1.tcb with end_sent := true } }
           types.Notice.EndOfStream
       ok (rules.AckNeed.Immediate, self2)
@@ -120,6 +130,8 @@ def rules.TcpConnection.receive_fin
         let self1 ←
           rules.TcpConnection.enter_time_wait coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
             { self with tcb := { self.tcb with held_fin := o } }
         ok (rules.AckNeed.Immediate, self1)
       else

@@ -3,7 +3,7 @@ open Lake DSL
 
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require protoDns from ".."
-require dnsSpec from "../spec"
+require dnsSpec from "../../../../rfc/dns"
 require dnsEngineSpec from "../../../../engines/dns/verification"
 
 package dnsWireProofs where
