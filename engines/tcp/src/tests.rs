@@ -1454,26 +1454,6 @@ fn an_overdue_deadline_wakes_at_once() {
     assert!(a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
 }
 
-/// S2 and decision 1: a step at any time leaves the clock inside the
-/// domain. A step that did nothing leaves the room as it was.
-#[test]
-fn a_step_past_the_limit_keeps_the_clock_inside_the_domain() {
-    let mut a = Side::<160>::new(engine(plain(), 5));
-    assert!(room_below(&a.tcp));
-    let answer = step_below(&mut a.tcp, u64::MAX, Vec::new());
-    assert_eq!(answer, Wake::wake(&*a.tcp), "the step did nothing");
-    assert!(room_below(&a.tcp), "a step that did nothing kept the room");
-    assert!(!a.tcp.tcb.spent());
-    assert_eq!(a.tcp.now(), control::LIMIT - 4 * control::CYCLE - 1);
-    // A timer that is due is still serviced at the clock's last value.
-    a.command(u64::MAX, UserCall::SetUserTimeout(Some(0)));
-    let answer = step_below(&mut a.tcp, u64::MAX, Vec::new());
-    assert_eq!(answer, Some(Time(u64::MAX)));
-    a.drain_notices();
-    assert!(a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
-    assert_eq!(a.tcp.now(), control::LIMIT - 4 * control::CYCLE - 1);
-}
-
 /// S3: with exactly the room the engine admits input with and a timer due,
 /// the step services the timer and still takes the offered input, at the
 /// caller's time.
@@ -1493,20 +1473,120 @@ fn a_due_timer_leaves_room_for_the_offered_input() {
     assert_eq!(a.tcp.now(), due);
 }
 
-/// S4: a deadline stored saturated at `FAR` differs from the spec's exact
-/// sum, but the clock never reaches it, so it never comes, as the spec's
-/// does not.
+/// The clock moves only with an event the RFC log records: a step that
+/// takes nothing and has nothing due leaves it, and a later step runs at
+/// the latest of its own time and the clock, so a segment sent at a time
+/// before an idle step carries that time, and one sent at a time before
+/// the clock carries the clock's.
 #[test]
-fn a_saturated_deadline_never_comes() {
+fn the_clock_moves_only_with_an_event() {
+    // Without Nagle, so the second small write goes out at once.
+    let config = Config {
+        nagle: false,
+        ..Config::default()
+    };
+    let mut run = Run::<160>::new(config, config, CLEAN, 13);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let _ = run.a.outputs();
+    let clock = run.a.tcp.now();
+    assert_eq!(Wake::wake(&*run.a.tcp), None, "an idle connection");
+    let answer = step_below(&mut run.a.tcp, clock + 5_000, Vec::new());
+    assert_eq!(answer, None, "the step did nothing");
+    assert_eq!(run.a.tcp.now(), clock, "and left the clock");
+    run.a.to_write = (0..10u8).collect();
+    run.a.write_some(clock + 100, 10);
+    assert_eq!(run.a.tcp.now(), clock + 100);
+    let sent = run.a.outputs();
+    let stamp = sent[0].options.timestamps.expect("timestamps are on");
+    assert_eq!(stamp.value, control::wire(clock + 100));
+    // A step given an earlier time than the clock runs at the clock.
+    run.a.to_write = (0..10u8).collect();
+    run.a.write_some(clock + 50, 10);
+    assert_eq!(run.a.tcp.now(), clock + 100);
+    let sent = run.a.outputs();
+    let stamp = sent[0].options.timestamps.expect("timestamps are on");
+    assert_eq!(stamp.value, control::wire(clock + 100));
+}
+
+/// A timer that fires and does nothing the RFC log records leaves the
+/// clock where the last event left it.
+#[test]
+fn a_timer_that_does_nothing_leaves_the_clock() {
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 17);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let _ = run.a.outputs();
+    let clock = run.a.tcp.now();
+    // The override timer with nothing waiting to be sent.
+    assert_eq!(run.a.tcp.unsent(), 0);
+    run.a
+        .tcp
+        .tcb
+        .set_deadline(control::OVERRIDE, Some(clock + 10));
+    assert_eq!(Wake::wake(&*run.a.tcp), Some(Time(clock + 10)));
+    let answer = step_below(&mut run.a.tcp, clock + 20, Vec::new());
+    assert_eq!(answer, Some(Time(clock + 20)), "the timer was polled");
+    assert_eq!(run.a.tcp.tcb.deadline(control::OVERRIDE), None);
+    assert!(run.a.outputs().is_empty());
+    run.a.drain_notices();
+    assert!(run.a.notices.is_empty() || run.a.tcp.user_queued() == 0);
+    assert_eq!(run.a.tcp.now(), clock, "the clock stays");
+}
+
+/// The clock runs to `u64::MAX`: a step there runs at its own time, the
+/// timestamp clock wraps as RFC 7323 section 5.4 has it, and a deadline
+/// that would come after `u64::MAX` is stored at `u64::MAX`, which never
+/// comes, so the wake is none.
+#[test]
+fn a_clock_near_the_end_of_time() {
+    let late = u64::MAX - 10;
+    let config = Config {
+        ts_offset: 7,
+        ..Config::default()
+    };
+    let mut run = Run::<160>::new(config, config, CLEAN, 19);
+    run.now = late;
+    run.open();
+    assert_eq!(run.a.tcp.now(), late);
+    let syn = run.a.outputs();
+    let stamp = syn[0].options.timestamps.expect("timestamps are offered");
+    assert_eq!(stamp.value, control::wire(late).wrapping_add(7));
+    // The retransmission deadline, `late` plus the RTO, stops at the end.
+    assert_eq!(run.a.tcp.tcb.deadline(control::RETRANSMIT), Some(u64::MAX));
+    assert_eq!(
+        Wake::wake(&*run.a.tcp),
+        None,
+        "a deadline at the end never comes"
+    );
+    let answer = step_below(&mut run.a.tcp, u64::MAX, Vec::new());
+    assert_eq!(answer, None, "the step did nothing");
+    assert!(run.a.outputs().is_empty(), "nothing is sent again");
+    assert_eq!(run.a.tcp.now(), late, "and the clock stays");
+    // The passive side answers at `u64::MAX`.
+    deliver_to(&mut run.b, u64::MAX, syn);
+    assert_eq!(run.b.tcp.now(), u64::MAX);
+    let answer = run.b.outputs();
+    let stamp = answer[0].options.timestamps.expect("timestamps are on");
+    assert_eq!(stamp.value, control::wire(u64::MAX).wrapping_add(7));
+    deliver_to(&mut run.a, u64::MAX, answer);
+    assert_eq!(run.a.tcp.state(), State::Established);
+    assert_eq!(run.a.tcp.now(), u64::MAX);
+}
+
+/// A deadline at `u64::MAX` never comes: the longest user timeout is
+/// stored there, gives no wake and aborts nothing, even at `u64::MAX`.
+#[test]
+fn a_deadline_at_the_end_never_comes() {
     let mut a = Side::<160>::new(engine(plain(), 5));
     a.command(1_000, UserCall::SetUserTimeout(Some(u64::MAX)));
     let stored = a.tcp.tcb.deadline(control::APPLICATION).expect("armed");
-    assert_eq!(stored, control::FAR);
-    assert!((stored as u128) < 1_000 + u64::MAX as u128);
+    assert_eq!(stored, u64::MAX);
     assert_eq!(Wake::wake(&*a.tcp), None, "the deadline never comes");
     step_below(&mut a.tcp, u64::MAX, Vec::new());
     a.drain_notices();
     assert!(!a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    assert_eq!(a.tcp.tcb.deadline(control::APPLICATION), Some(u64::MAX));
 }
 
 /// RFC 9293 section 3.9.1.9 (MUST-48): "The application layer MUST be
@@ -2416,7 +2496,9 @@ fn text_held_for_the_timestamp_clock_wakes_at_the_next_tick() {
     let now = run.now;
     let a = &mut run.a.tcp;
     assert!(a.tcb.timestamps_active);
-    a.tcb.ts_last_sent = a.tcb.timestamp();
+    // The tick of `now`, when the write comes: the clock moves only with
+    // an event, so it is behind `now` until then.
+    a.tcb.ts_last_sent = control::wire(now + a.tcb.ts_offset as u64);
     a.tcb.ts_clock_start = a.tcb.snd_next as i128 - a.tcb.window_cap() as i128;
     run.a.to_write = data(&mut Rng(3), 100);
     run.a.write_some(now, 100);

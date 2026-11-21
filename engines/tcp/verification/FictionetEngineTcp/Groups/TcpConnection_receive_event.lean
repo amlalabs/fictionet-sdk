@@ -16,6 +16,8 @@ public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState
 public import FictionetEngineTcp.Groups.TcpConnection_spent
 public import FictionetEngineTcp.Groups.TcpConnection_settle_loop0
 public import FictionetEngineTcp.Groups.rules_TcpConnection_acknowledgment
+public import FictionetEngineTcp.Groups.TcpConnection_end
+public import FictionetEngineTcp.Groups.TcpConnection_begin
 public import FictionetEngineTcp.Groups.receive_Window_skip
 public import FictionetEngineTcp.Groups.rules_TcpConnection_abort
 public import FictionetEngineTcp.Groups.TcpConnection_time_wait_event
@@ -100,7 +102,8 @@ def TcpConnection.command_event
     TcpConnection.time_wait_event coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+      { self with logged := true }
   match command with
   | types.UserCall.OpenActive _ _ _ _ _ =>
     let before ←
@@ -439,32 +442,42 @@ def TcpConnection.Insts.Fictionet_coreSMDownUserCall.step
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-  let (did, self1) ←
-    TcpConnection.time coreconvertAsRefBSliceU8Inst
+  let (start, self1) ←
+    TcpConnection.begin coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self now
-  let (self2, inputs1, did1) ←
+  let (did, self2) ←
+    TcpConnection.time coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+  let (self3, inputs1, did1) ←
     TcpConnection.Insts.Fictionet_coreSMDownUserCall.step_loop
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst typesServicesInst coreconvertAsRefRSliceU8Inst
       coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-      coreconvertAsMutVSliceU64Inst fictionet_coreSourceIDownUserCallInst self1
+      coreconvertAsMutVSliceU64Inst fictionet_coreSourceIDownUserCallInst self2
       inputs going did
-  let (b, self3) ←
+  let (worked, self4) ←
     TcpConnection.finish_step coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2 did1
-  if b
-  then ok (some now, self3, inputs1)
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3 did1
+  let self5 ←
+    TcpConnection.end coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst typesServicesInst coreconvertAsRefRSliceU8Inst
+      coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+      coreconvertAsMutVSliceU64Inst self4 start
+  if worked
+  then ok (some now, self5, inputs1)
   else
     let o ←
       TcpConnection.wake_at coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3
-    ok (o, self3, inputs1)
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self5
+    ok (o, self5, inputs1)
 
 /-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_engine_tcp::types::UserCall<B, R>>> for fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}]
     Source: 'engines/tcp/src/lib.rs' -/

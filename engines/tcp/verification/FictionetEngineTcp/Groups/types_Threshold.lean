@@ -243,10 +243,9 @@ def control.Tcb.set_deadline
     Visibility: public -/
 def control.Tcb.rto (self : control.Tcb) : Result Std.U64 := do
   let rto ← fictionet_core.rtt.Tcp.impl.rto self.rtt
-  let i ← control.FAR
-  let i1 ← lift (UScalar.cast .U128 i)
-  if rto > i1
-  then ok i
+  let i ← lift (UScalar.cast .U128 control.FAR)
+  if rto > i
+  then ok control.FAR
   else ok (UScalar.cast .U64 rto)
 
 /-- [fictionet_engine_tcp::control::{fictionet_engine_tcp::control::Tcb}::honored_window]:
@@ -273,9 +272,10 @@ def control.Tcb.window_cap (self : control.Tcb) : Result Std.U64 := do
     Source: 'engines/tcp/src/control.rs'
     Visibility: public -/
 def control.Tcb.timestamp (self : control.Tcb) : Result Std.U32 := do
-  let i ← lift (UScalar.cast .U64 self.ts_offset)
-  let i1 ← self.now + i
-  control.wire i1
+  let i ← lift (self.now &&& 4294967295#u64)
+  let i1 ← lift (UScalar.cast .U64 self.ts_offset)
+  let i2 ← i + i1
+  control.wire i2
 
 /-- [fictionet_engine_tcp::control::{fictionet_engine_tcp::control::Tcb}::recent_valid]:
     Source: 'engines/tcp/src/control.rs'

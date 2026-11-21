@@ -3,9 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Payload_empty
-public import FictionetEngineTcp.Groups.control_LIMIT
+public import FictionetEngineTcp.Groups.control_reached
 public import FictionetEngineTcp.Groups.control_min64
-public import FictionetEngineTcp.Groups.control_max64
 public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.control_APPLICATION
@@ -125,7 +124,10 @@ def rules.TcpConnection.poll
   let (o, user_due) ←
     match self.tcb.user_deadline with
     | none => ok (none, false)
-    | some «at» => ok (self.tcb.user_deadline, «at» <= self.tcb.now)
+    | some «at» =>
+      do
+      let user_due1 ← control.reached «at» self.tcb.now
+      ok (self.tcb.user_deadline, user_due1)
   let b ←
     rules.TcpConnection.due coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
@@ -332,22 +334,19 @@ def TcpConnection.poll_event
   (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (target : Std.U64) :
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
   Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
-  let t ← control.Tcb.advance self.tcb target
   let before ←
     rules.TcpConnection.before coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-      { self with tcb := t }
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
   let self1 ←
     rules.TcpConnection.poll coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-      { self with tcb := t }
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
   rules.TcpConnection.finalize coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
     coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
@@ -367,8 +366,8 @@ def TcpConnection.time_loop
   (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (target : Std.U64)
-  (did : Bool) (polls : Std.Usize) :
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (did : Bool)
+  (polls : Std.Usize) :
   Result (Bool × (TcpConnection B S R V SENT IPQ USERQ DEFER))
   := do
   if polls < POLLS
@@ -380,39 +379,36 @@ def TcpConnection.time_loop
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
     match o with
-    | none =>
-      let t ← control.Tcb.advance self.tcb target
-      ok (did, { self with tcb := t })
+    | none => ok (did, self)
     | some deadline =>
-      if deadline <= target
+      let b ← control.reached deadline self.tcb.now
+      if b
       then
-        let b ←
+        let b1 ←
           TcpConnection.work_room coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
             coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-        if b
+        if b1
         then
           let self1 ←
             TcpConnection.poll_event coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
               coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
               coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-              target
           TcpConnection.time_loop coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
             coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
-            target true polls1
+            true polls1
         else ok (did, self)
-      else
-        let t ← control.Tcb.advance self.tcb target
-        ok (did, { self with tcb := t })
+      else ok (did, self)
   else ok (did, self)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::time]:
     Source: 'engines/tcp/src/lib.rs' -/
+@[reducible]
 def TcpConnection.time
   {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
   Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
@@ -423,16 +419,13 @@ def TcpConnection.time
   (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (now : Std.U64) :
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
   Result (Bool × (TcpConnection B S R V SENT IPQ USERQ DEFER))
   := do
-  let i ← control.max64 self.tcb.now now
-  let i1 ← control.LAST
-  let target ← control.min64 i i1
   TcpConnection.time_loop coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
     coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self target
-    false 0#usize
+    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self false
+    0#usize
 
 end fictionet_engine_tcp

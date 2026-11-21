@@ -274,7 +274,8 @@ def TcpConnection.new
           ip_work_limit := i5,
           ip_room_limit := i7,
           owed := false,
-          tick_at := none
+          tick_at := none,
+          logged := false
         })
   else ok none
 

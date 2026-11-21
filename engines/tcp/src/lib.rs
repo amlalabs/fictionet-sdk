@@ -29,12 +29,14 @@
 //!
 //! Each input is one `TcpSpec.EngineStep`: the spec's `step` at the
 //! connection's clock, then `enqueue`. A machine step reads whether it has
-//! room for input, brings the clock to its time (never past the domain's
-//! last value), polling each due timer once while the engine's own work has
-//! room, then takes inputs while every result they can cause has room,
-//! then serves the engine's own events: ending a reception batch
-//! (`finishBatch`), sending (`dispatch`) and delivering (`deliver`). Work
-//! left for lack of room is owed, and the wake says so once room returns.
+//! room for input, runs at the later of its time and the clock, polling
+//! each due timer once while the engine's own work has room, then takes
+//! inputs while every result they can cause has room, then serves the
+//! engine's own events: ending a reception batch (`finishBatch`), sending
+//! (`dispatch`) and delivering (`deliver`). Work left for lack of room is
+//! owed, and the wake says so once room returns. The clock is the time of
+//! the last event the RFC log records: a step that records none leaves it
+//! where it was.
 //!
 //! The receive and send buffers come from whoever opens the connection:
 //! an open, a listen and a request bring them, and `ToUser::Released` gives
@@ -63,7 +65,7 @@ mod tests;
 use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
 use fictionet_core::{Down, Holds, Queue, Room, SM, Source, Time, TimerTable, Up, Wake};
 
-use control::{Choice, Congestion, RECEIVE_BASE, Saved, Tcb, max64, retry_below};
+use control::{Choice, Congestion, RECEIVE_BASE, Saved, Tcb, retry_below};
 use receive::Window;
 use rules::{FX, Fx};
 use send::{Scoreboard, SendBuffer, SentRing};
@@ -259,6 +261,10 @@ pub struct TcpConnection<
     /// The last settle left text that only the timestamp clock held back
     /// (`tick_holds`): the clock's next tick, when it may go.
     tick_at: Option<u64>,
+    /// The step under way has done something the RFC log records: taken an
+    /// input, or queued an output (`finish_effects`). Read at the step's
+    /// end (`end`).
+    logged: bool,
 }
 
 /// The engine's queue sizes, as its const parameters give them, and the
@@ -650,6 +656,7 @@ impl<
             ip_room_limit: IPQ - c.batch_reserve - IP_ROOM,
             owed: false,
             tick_at: None,
+            logged: false,
         })
     }
 
@@ -926,6 +933,7 @@ impl<
     /// A command at the connection's clock, after the deletion of a
     /// TIME-WAIT connection whose timer has run out.
     fn command_event(&mut self, command: UserCall<B, R>) {
+        self.logged = true;
         self.time_wait_event();
         match command {
             UserCall::Receive(count) => self.receive_event(count),
@@ -963,6 +971,7 @@ impl<
     /// whose timer has run out is deleted first, and anything but a segment
     /// first ends a pending reception batch.
     fn below_event(&mut self, below: FromIp<B>) {
+        self.logged = true;
         self.time_wait_event();
         let segment = match &below {
             FromIp::Segment { .. } => true,
@@ -1021,8 +1030,7 @@ impl<
     }
 
     /// `TimerAdvance.service`: one poll at `target`.
-    fn poll_event(&mut self, target: u64) {
-        self.tcb.advance(target);
+    fn poll_event(&mut self) {
         let before = self.before();
         self.poll();
         self.finalize(&before, false);
@@ -1049,33 +1057,47 @@ impl<
         }
     }
 
-    /// Brings the clock to `now`, kept inside the domain (`TcpSpec.Clock`).
-    /// Each due timer is polled once at the target while the engine's own
-    /// work has room, at most `POLLS` times; a due timer without room
-    /// leaves the clock where it is. With none due the clock just moves.
-    fn time(&mut self, now: u64) -> bool {
-        let target = control::min64(max64(self.tcb.now, now), control::LAST);
+    /// The start of a step at `now`: its events run at the later of `now`
+    /// and the clock (`TcpSpec.Clock`, `TcpSpec.advance`). Answers the clock
+    /// before, for `end`.
+    fn begin(&mut self, now: u64) -> u64 {
+        let start = self.tcb.now;
+        self.tcb.advance(now);
+        self.logged = false;
+        start
+    }
+
+    /// The end of a step: the clock is the time of the last event the RFC
+    /// log records, so a step that recorded none (no input taken, and no
+    /// poll, send or delivery that queued an output) leaves it where it
+    /// was, even when a timer it polled changed the connection's own
+    /// variables.
+    fn end(&mut self, start: u64) {
+        if !self.logged {
+            self.tcb.now = start;
+        }
+    }
+
+    /// Polls each timer due by the clock, which `begin` brought to the
+    /// step's time: once each while the engine's own work has room, at
+    /// most `POLLS` times. A deadline at `FAR` never comes.
+    fn time(&mut self) -> bool {
         let mut did = false;
         let mut polls = 0;
         while polls < POLLS {
             polls += 1;
             match self.next_deadline() {
                 Some(deadline) => {
-                    if deadline <= target {
-                        if !self.work_room() {
-                            return did;
-                        }
-                        self.poll_event(target);
-                        did = true;
-                    } else {
-                        self.tcb.advance(target);
+                    if !control::reached(deadline, self.tcb.now) {
                         return did;
                     }
+                    if !self.work_room() {
+                        return did;
+                    }
+                    self.poll_event();
+                    did = true;
                 }
-                None => {
-                    self.tcb.advance(target);
-                    return did;
-                }
+                None => return did,
             }
         }
         did
@@ -1184,7 +1206,7 @@ impl<
     /// Whether the tick text waits for has come.
     fn tick_due(&self) -> bool {
         match self.tick_at {
-            Some(at) => at <= self.tcb.now,
+            Some(at) => control::reached(at, self.tcb.now),
             None => false,
         }
     }
@@ -1203,7 +1225,7 @@ impl<
 
     /// The earliest moment a step has work with no new input. `Time(0)`
     /// for work waiting now: a settle owed, or a deadline at or before the
-    /// clock. A deadline past the clock's last value never comes. None
+    /// clock. A deadline at `FAR` never comes: its wake is none. None
     /// while the engine's own work has no room.
     pub fn wake_at(&self) -> Option<Time> {
         let wake = self.wake_wanted();
@@ -1233,12 +1255,12 @@ impl<
         };
         match deadline {
             Some(deadline) => {
-                if deadline <= self.tcb.now {
-                    Some(Time(0))
-                } else if deadline < control::HORIZON {
-                    Some(Time(deadline))
-                } else {
+                if deadline == control::FAR {
                     None
+                } else if deadline <= self.tcb.now {
+                    Some(Time(0))
+                } else {
+                    Some(Time(deadline))
                 }
             }
             None => None,
@@ -1259,11 +1281,12 @@ impl<
     const DEFER: usize,
 > SM<Up<FromIp<B>>> for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
 {
-    /// The room for the first input is read before the clock moves: the
+    /// The room for the first input is read before the polls run: the
     /// polls keep it (`IP_ROOM`), so an input offered with room is taken.
     fn step<I: Source<Up<FromIp<B>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let mut going = self.room_below();
-        let mut did = self.time(now.0);
+        let start = self.begin(now.0);
+        let mut did = self.time();
         while going {
             match inputs.next() {
                 Some(Up(below)) => {
@@ -1274,11 +1297,9 @@ impl<
                 None => going = false,
             }
         }
-        if self.finish_step(did) {
-            Some(now)
-        } else {
-            self.wake_at()
-        }
+        let worked = self.finish_step(did);
+        self.end(start);
+        if worked { Some(now) } else { self.wake_at() }
     }
 }
 
@@ -1298,7 +1319,8 @@ impl<
     /// commands, then the settle.
     fn step<I: Source<Down<UserCall<B, R>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let mut going = self.room_above();
-        let mut did = self.time(now.0);
+        let start = self.begin(now.0);
+        let mut did = self.time();
         while going {
             match inputs.next() {
                 Some(Down(command)) => {
@@ -1309,11 +1331,9 @@ impl<
                 None => going = false,
             }
         }
-        if self.finish_step(did) {
-            Some(now)
-        } else {
-            self.wake_at()
-        }
+        let worked = self.finish_step(did);
+        self.end(start);
+        if worked { Some(now) } else { self.wake_at() }
     }
 }
 
