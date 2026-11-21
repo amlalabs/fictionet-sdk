@@ -45,6 +45,7 @@ theorem c41_decodes (L : Hpack.Limits) (n : Nat) (hv : 2 ≤ L.maxValue .fieldIn
         [0x82] := by decide
     rw [hb]
     exact c41_decodes _ _ (by decide) (by decide))
+  (pin := 6399397320306222559)
 
 #rfc_coverage (spec := HpackProtoSpec, HpackDecodeSpec)
   Hpack.Decodes => decoder_rfc

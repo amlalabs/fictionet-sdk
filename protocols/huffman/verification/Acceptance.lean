@@ -39,6 +39,7 @@ theorem zero_not_empty : ¬ HuffmanEncodes [0] [] := by decide +kernel
     subst hr
     obtain ⟨n, h1, -⟩ := hall [] (by simpa using empty_decodes) (by simp)
     cases h1)
+  (pin := 2697188743424765861)
 
 #rfc_acceptance decoded_len_rfc
   (witness := ⟨Slice.from [] (by simp), by simp, trivial⟩)
@@ -48,6 +49,7 @@ theorem zero_not_empty : ¬ HuffmanEncodes [0] [] := by decide +kernel
     simp only [ok.injEq] at hr
     subst hr
     exact empty_no_eos (by simpa using h))
+  (pin := 9407129648605024022)
 
 #rfc_acceptance encode_rfc
   (witness := ⟨Slice.from [] (by simp), Slice.from [] (by simp), by simp, trivial⟩)
@@ -60,6 +62,7 @@ theorem zero_not_empty : ¬ HuffmanEncodes [0] [] := by decide +kernel
     simp only [ok.injEq, Prod.mk.injEq] at hem
     obtain ⟨⟨rfl, -⟩, -, rfl⟩ := hem
     exact zero_not_empty (by simpa using henc))
+  (pin := 10306174104865648805)
 
 #rfc_acceptance encoded_len_rfc
   (witness := ⟨Slice.from [] (by simp), by simp, trivial⟩)
@@ -72,6 +75,7 @@ theorem zero_not_empty : ¬ HuffmanEncodes [0] [] := by decide +kernel
     have : out = [] := List.eq_nil_of_length_eq_zero (by simpa using hl.symm)
     subst this
     exact zero_not_empty (by simpa using henc))
+  (pin := 5871525031166318248)
 
 #rfc_acceptance roundtrip_rfc
   (witness := ⟨Slice.from [] (by simp), Slice.from [] (by simp), Slice.from [] (by simp),
@@ -84,6 +88,7 @@ theorem zero_not_empty : ¬ HuffmanEncodes [0] [] := by decide +kernel
     obtain ⟨n, room', h, -⟩ :=
       hall (Slice.from (out'.val.take w.val) (by have := out'.property; simp only [List.length_take]; omega)) (by simp)
     simp at h)
+  (pin := 6565061860703027009)
 
 #rfc_coverage (spec := HuffmanProtoSpec)
   Fictionet.Spec.Huffman.HuffmanDecodesTo => decode_into_rfc
