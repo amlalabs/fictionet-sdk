@@ -133,7 +133,7 @@ theorem new_spec (max blocked held : Usize) (L : decoder.Limits) (x : decoder.Ex
         max := rfl
         capacity := rfl
         capacity_le := Nat.zero_le _
-        size_le := by simp [Qpack.DynTable.size_eq_sum, Qpack.DecoderState.initial]
+        size_le := by simp [Qpack.DynTable.size, Qpack.DecoderState.initial]
         inserted := rfl
         inserted_lt := by simp [insertedMax, Qpack.DecoderState.initial]
         live := Nat.le_refl _

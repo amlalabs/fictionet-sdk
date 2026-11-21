@@ -285,4 +285,43 @@ theorem contEncode_ne_nil (r : Nat) : contEncode r ≠ [] := by
   · rw [contEncode_small h]; simp
   · rw [contEncode_big (by omega)]; simp
 
+/-! ## Encoding lengths
+
+The same facts as `PrefixInt.Properties` in the spec's package, which is not
+a Lean module and so cannot be imported here. -/
+
+theorem contEncode_length_mono' :
+    ∀ (i j : Nat), i ≤ j → (contEncode i).length ≤ (contEncode j).length := by
+  intro i
+  induction i using Nat.strongRecOn with
+  | _ i ih =>
+    intro j hij
+    have hj : 1 ≤ (contEncode j).length := by
+      cases h : contEncode j with
+      | nil => exact absurd h (contEncode_ne_nil j)
+      | cons _ _ => simp
+    by_cases hi : i < 128
+    · rw [contEncode_of_lt hi]; simpa using hj
+    · rw [contEncode_of_ge (i := i) (by omega), contEncode_of_ge (i := j) (by omega),
+        List.length_cons, List.length_cons]
+      have := ih (i / 128) (by omega) (j / 128) (Nat.div_le_div_right hij)
+      omega
+
+theorem rfcEncode_length_flags' (N : PrefixSize) (f g v : Nat) :
+    (rfcEncode N f v).length = (rfcEncode N g v).length := by
+  unfold rfcEncode
+  by_cases hv : v < N.maxPrefix <;> simp [hv]
+
+theorem rfcEncode_length_mono' (N : PrefixSize) (f : Nat) {v w : Nat} (h : v ≤ w) :
+    (rfcEncode N f v).length ≤ (rfcEncode N 0 w).length := by
+  rw [rfcEncode_length_flags' N f 0 v]
+  unfold rfcEncode
+  by_cases hv : v < N.maxPrefix
+  · simp only [hv, ite_true, List.length_singleton]
+    split <;> simp
+  · have hw : ¬ w < N.maxPrefix := by omega
+    simp only [hv, hw, ite_false, List.length_cons]
+    have := contEncode_length_mono' (v - N.maxPrefix) (w - N.maxPrefix) (by omega)
+    omega
+
 end PrefixIntFacts

@@ -236,34 +236,36 @@ def decoder.Decoder.apply_read
   Result ((core.result.Result Unit decoder.EncoderStreamError) ×
     decoder.Decoder)
   := do
-  if self.max_capacity = 0#usize
-  then ok (core.result.Result.Err (), self)
-  else
-    match instruction with
-    | decoder.Instruction.SetCapacity capacity =>
-      decoder.Decoder.set_capacity self capacity
-    | decoder.Instruction.InsertNameRef «name» value =>
-      let entry ←
-        match «name» with
-        | decoder.Name.Static index => decoder.static_pair index
-        | decoder.Name.Dynamic relative =>
-          decoder.ring_pair self.table relative
-      match entry with
-      | none => ok (core.result.Result.Err (), self)
-      | some entry1 =>
-        decoder.Decoder.insert self bytes
-          { entry1 with value := (decoder.Piece.Wire value) }
-    | decoder.Instruction.InsertLiteral «name» value =>
-      decoder.Decoder.insert self bytes
-        {
-          «name» := (decoder.Piece.Wire «name»),
-          value := (decoder.Piece.Wire value)
-        }
-    | decoder.Instruction.Duplicate relative =>
-      let o ← decoder.ring_pair self.table relative
-      match o with
-      | none => ok (core.result.Result.Err (), self)
-      | some entry => decoder.Decoder.insert self bytes entry
+  match instruction with
+  | decoder.Instruction.SetCapacity capacity =>
+    decoder.Decoder.set_capacity self capacity
+  | decoder.Instruction.InsertNameRef «name» value =>
+    let (self1, entry) ←
+      match «name» with
+      | decoder.Name.Static index =>
+        do
+        let entry1 ← decoder.static_pair index
+        ok (self, entry1)
+      | decoder.Name.Dynamic relative =>
+        do
+        let entry1 ← decoder.ring_pair self.table relative
+        ok (self, entry1)
+    match entry with
+    | none => ok (core.result.Result.Err (), self1)
+    | some entry1 =>
+      decoder.Decoder.insert self1 bytes
+        { entry1 with value := (decoder.Piece.Wire value) }
+  | decoder.Instruction.InsertLiteral «name» value =>
+    decoder.Decoder.insert self bytes
+      {
+        «name» := (decoder.Piece.Wire «name»),
+        value := (decoder.Piece.Wire value)
+      }
+  | decoder.Instruction.Duplicate relative =>
+    let o ← decoder.ring_pair self.table relative
+    match o with
+    | none => ok (core.result.Result.Err (), self)
+    | some entry => decoder.Decoder.insert self bytes entry
 
 /-- [fictionet_proto_qpack::decoder::{fictionet_proto_qpack::decoder::Decoder}::encoder_stream]: loop 0:
     Source: 'protocols/qpack/src/decoder.rs'
