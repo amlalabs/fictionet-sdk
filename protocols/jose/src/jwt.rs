@@ -1,10 +1,10 @@
 use fictionet_proto_json::Order;
 
-use crate::indexed::object;
-use crate::json::member_eq;
+use crate::indexed::{IndexedParser, object};
+use crate::json::{ParseObject, member_eq};
 use crate::{
-    Error, JsonBase64, JsonLimits, JsonObject, Kind, PUBLIC_KEY_BYTES, SIGNATURE_BYTES, Span,
-    decode_jws,
+    Base64Url, Error, JsonBase64, JsonLimits, JsonObject, Kind, PUBLIC_KEY_BYTES, SIGNATURE_BYTES,
+    Span, decode_jws,
 };
 
 /// Capacity-bounded Ed25519 verification supplied by the caller.
@@ -221,6 +221,26 @@ pub struct Workspace<'a> {
     pub json_limits: JsonLimits,
 }
 
+/// Decodes a compact JWS with `B`, parses its protected header with `P`,
+/// checks it, then verifies the signature with `V` over the original
+/// protected header and payload segments.
+fn verify_compact<B: Base64Url, P: ParseObject, V: VerifyEd25519>(
+    wire: &[u8],
+    expected_type: &[u8],
+    public_key: &[u8; PUBLIC_KEY_BYTES],
+    workspace: &mut Workspace<'_>,
+) -> Result<usize, Error> {
+    let decoded = decode_jws::<B>(wire, workspace.header, workspace.payload)?;
+    let header = &workspace.header[..decoded.header_bytes];
+    let document = P::object(header, workspace.json_limits)?;
+    check_header(&document, header, expected_type)?;
+    let verdict = V::verify(public_key, &wire[..decoded.signing_end], &decoded.signature);
+    match verdict {
+        Verification::Valid => Ok(decoded.payload_bytes),
+        Verification::Invalid => Err(Error::Signature),
+    }
+}
+
 /// Decodes a JWS, checks its protected header, then verifies the signature
 /// over the original protected header and payload segments.
 ///
@@ -236,15 +256,12 @@ pub fn verify_jws<const VALUES: usize, V: VerifyEd25519>(
     public_key: &[u8; PUBLIC_KEY_BYTES],
     workspace: &mut Workspace<'_>,
 ) -> Result<usize, Error> {
-    let decoded = decode_jws::<JsonBase64>(wire, workspace.header, workspace.payload)?;
-    let header = &workspace.header[..decoded.header_bytes];
-    let document = object::<VALUES>(header, workspace.json_limits)?;
-    check_header(&document, header, expected_type)?;
-    let verdict = V::verify(public_key, &wire[..decoded.signing_end], &decoded.signature);
-    match verdict {
-        Verification::Valid => Ok(decoded.payload_bytes),
-        Verification::Invalid => Err(Error::Signature),
-    }
+    verify_compact::<JsonBase64, IndexedParser<VALUES>, V>(
+        wire,
+        expected_type,
+        public_key,
+        workspace,
+    )
 }
 
 /// The payload length and value spans in its JSON claims object.
@@ -256,10 +273,11 @@ pub struct VerifiedJwt {
     pub claims: RegisteredClaims,
 }
 
-/// Verifies a typed JWT, parses its registered claims and applies the
-/// recipient's RFC 7519 audience, expiry and not-before checks. On success
-/// the claim spans index the decoded payload. Issuer, subject and replay
-/// policy remain with the application.
+/// Verifies a typed JWT and applies the recipient's RFC 7519 claim checks.
+///
+/// Parses the registered claims and checks the audience, expiry and
+/// not-before claims. On success the claim spans index the decoded payload.
+/// Issuer, subject and replay policy remain with the application.
 ///
 /// # Errors
 ///
