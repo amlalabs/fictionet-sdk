@@ -24,9 +24,9 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::OPTIONS4]
+/-- [fictionet_engine_udp::OPTIONS_BYTES_MAX]
     Source: 'engines/udp/src/lib.rs' -/
-@[global_simps, irreducible] def OPTIONS4 : Std.Usize := 40#usize
+@[global_simps, irreducible] def OPTIONS_BYTES_MAX : Std.Usize := 40#usize
 
 /-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::fits]:
     Source: 'engines/udp/src/lib.rs' -/
@@ -51,7 +51,7 @@ def Udp.fits
     memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
       req.options
   let options := Slice.len s1
-  if options > OPTIONS4
+  if options > OPTIONS_BYTES_MAX
   then ok false
   else
     let b ← fictionet_core.endpoints.Address.is_v4 req.destination

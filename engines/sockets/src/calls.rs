@@ -3,13 +3,13 @@
 use fictionet_core::pool::{Id, Pool};
 
 use crate::{
-    Binding, CallError, CommandOf, Endpoint, Memory, Record, Sockets, Writing, after_command,
+    Binding, Call, CallError, Command, Endpoint, Memory, Record, Sockets, Writing, after_command,
     sockets, streams,
 };
 
 impl<M: Memory> Sockets<M> {
     /// Carries out one call of the user.
-    pub(crate) fn call(&mut self, command: CommandOf<M>) {
+    pub(crate) fn call(&mut self, command: Command<M>) {
         match command {
             sockets::Command::Bind {
                 endpoint,
@@ -283,14 +283,14 @@ impl<M: Memory> Sockets<M> {
 
     /// SEND, RECEIVE, CLOSE or ABORT on a connection (`Step.streamOk`,
     /// `Step.streamClosing`, `Step.streamGone`).
-    fn stream(&mut self, connection: Id, call: streams::Call<M::Octets, M::Params>) {
+    fn stream(&mut self, connection: Id, call: Call<M>) {
         let writing = self.writing_of(connection);
         if matches!(writing, Writing::Aborted) {
             let refused = sockets::Command::Stream { connection, call };
             self.refuse(refused, CallError::ConnectionDoesNotExist);
             return;
         }
-        let Some(after) = after_command(writing, &call) else {
+        let Some(after) = after_command::<M>(writing, &call) else {
             let refused = sockets::Command::Stream { connection, call };
             self.refuse(refused, CallError::ConnectionClosing);
             return;

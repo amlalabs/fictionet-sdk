@@ -48,7 +48,18 @@ pub use setup::{ArpAging, Autoconfigure, Config, Identifier, Loopback, Mac};
 pub use table::Timer;
 pub use wire::{ARP, BROADCAST, IPV4, IPV6, decode, encode};
 
-pub use fictionet_interface_packets::{FromIp, ToIp};
+// The shared records of the link's sides, in the types of a memory `M`, so
+// a user names them by the memory alone (interfaces/README.md, "Records in
+// an engine's types").
+
+/// A frame on the wire (`fictionet_interface_frames::Frame`).
+pub type Frame<M> = fictionet_interface_frames::Frame<<M as Memory>::Packet>;
+/// What IP hands the link (`fictionet_interface_packets::FromIp`).
+pub type FromIp<M> = fictionet_interface_packets::FromIp<<M as Memory>::Packet>;
+/// What the link hands IP (`fictionet_interface_packets::ToIp`).
+pub type ToIp<M> = fictionet_interface_packets::ToIp<<M as Memory>::Packet>;
+/// A packet IP gives the link to send (`fictionet_interface_packets::Frame`).
+pub type IpFrame<M> = fictionet_interface_packets::Frame<<M as Memory>::Packet>;
 
 /// The all-nodes multicast address (RFC 4291 2.7.1).
 pub const ALL_NODES: u128 = fictionet_proto_link::ndp::ALL_NODES;

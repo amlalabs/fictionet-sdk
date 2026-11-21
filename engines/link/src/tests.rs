@@ -11,16 +11,17 @@ use fictionet_codec::Emit;
 use fictionet_core::net::Address;
 use fictionet_core::pool::{Id, Slot};
 use fictionet_core::{Down, FromIter, Holds, Room, SM, Source, Time, Up, Wake};
-use fictionet_interface_frames::{Frame, Payload};
+use fictionet_interface_frames::{self as frames, Payload};
 use fictionet_interface_packets::{
-    AddressReport, AddressRequest, Confirm, DeliveryProblem, IpInput, LinkCast, Membership,
+    self as packets, AddressReport, AddressRequest, Confirm, DeliveryProblem, IpInput, LinkCast,
+    Membership,
 };
 use fictionet_packets::{Handle, Pool};
 use fictionet_proto_link::{arp, ndp};
 
 use crate::{
-    ALL_NODES, ALL_ROUTERS, ArpAging, Config, FromIp, Link, Row, Timer, ToIp, interface_identifier,
-    link_local_address, multicast_mac, solicited_node,
+    ALL_NODES, ALL_ROUTERS, ArpAging, Config, Frame, FromIp, Link, Row, Timer, ToIp,
+    interface_identifier, link_local_address, multicast_mac, solicited_node,
 };
 
 type Pkt = Handle<'static, 'static>;
@@ -34,8 +35,8 @@ impl crate::Memory for Heap {
     type Rows = Vec<Slot<Row<Pkt>>>;
     type Buckets = Vec<Option<Id>>;
     type Timers = Vec<Option<Timer>>;
-    type Down = Vec<Option<Frame<Pkt>>>;
-    type Up = Vec<Option<ToIp<Pkt>>>;
+    type Down = Vec<Option<Frame<Self>>>;
+    type Up = Vec<Option<ToIp<Self>>>;
 }
 
 type TestLink = Link<Heap>;
@@ -107,8 +108,14 @@ fn bytes(packets: Packets, octets: &[u8]) -> Pkt {
     packet
 }
 
-fn frame(packets: Packets, dst: [u8; 6], src: [u8; 6], ether_type: u16, data: &[u8]) -> Frame<Pkt> {
-    Frame {
+fn frame(
+    packets: Packets,
+    dst: [u8; 6],
+    src: [u8; 6],
+    ether_type: u16,
+    data: &[u8],
+) -> Frame<Heap> {
+    frames::Frame {
         dst,
         src,
         tag: None,
@@ -194,20 +201,20 @@ fn prefix_option(prefix: u128, valid: u32, preferred: u32) -> Vec<u8> {
     o
 }
 
-fn receive(link: &mut TestLink, now: u64, frames: Vec<Frame<Pkt>>) {
+fn receive(link: &mut TestLink, now: u64, frames: Vec<Frame<Heap>>) {
     let mut input = FromIter(frames.into_iter().map(Up));
-    let _ = SM::<Up<Frame<Pkt>>>::step(link, Time(now), &mut input);
+    let _ = SM::<Up<Frame<Heap>>>::step(link, Time(now), &mut input);
     assert!(input.next().is_none(), "every frame was taken");
 }
 
-fn request(link: &mut TestLink, now: u64, items: Vec<FromIp<Pkt>>) {
+fn request(link: &mut TestLink, now: u64, items: Vec<FromIp<Heap>>) {
     let mut input = FromIter(items.into_iter().map(Down));
-    let _ = SM::<Down<FromIp<Pkt>>>::step(link, Time(now), &mut input);
+    let _ = SM::<Down<FromIp<Heap>>>::step(link, Time(now), &mut input);
     assert!(input.next().is_none(), "every request was taken");
 }
 
-fn send(next_hop: Address, datagram: Pkt) -> FromIp<Pkt> {
-    FromIp::Send(fictionet_interface_packets::Frame {
+fn send(next_hop: Address, datagram: Pkt) -> FromIp<Heap> {
+    packets::FromIp::Send(fictionet_interface_packets::Frame {
         next_hop,
         bytes: datagram,
         tos: 0,
@@ -216,7 +223,7 @@ fn send(next_hop: Address, datagram: Pkt) -> FromIp<Pkt> {
 
 /// Steps the link at every wake up to `until`.
 fn run(link: &mut TestLink, until: u64) {
-    let mut none = FromIter(core::iter::empty::<Up<Frame<Pkt>>>());
+    let mut none = FromIter(core::iter::empty::<Up<Frame<Heap>>>());
     let _ = SM::step(link, Time(link.now()), &mut none);
     while let Some(Time(at)) = Wake::wake(link) {
         if at > until {
@@ -227,30 +234,30 @@ fn run(link: &mut TestLink, until: u64) {
     let _ = SM::step(link, Time(until), &mut none);
 }
 
-fn downs(link: &mut TestLink) -> Vec<Frame<Pkt>> {
+fn downs(link: &mut TestLink) -> Vec<Frame<Heap>> {
     let mut out = Vec::new();
-    while let Some(Down(frame)) = Source::<Down<Frame<Pkt>>>::next(link) {
+    while let Some(Down(frame)) = Source::<Down<Frame<Heap>>>::next(link) {
         out.push(frame);
     }
     out
 }
 
-fn ups(link: &mut TestLink) -> Vec<ToIp<Pkt>> {
+fn ups(link: &mut TestLink) -> Vec<ToIp<Heap>> {
     let mut out = Vec::new();
-    while let Some(Up(item)) = Source::<Up<ToIp<Pkt>>>::next(link) {
+    while let Some(Up(item)) = Source::<Up<ToIp<Heap>>>::next(link) {
         out.push(item);
     }
     out
 }
 
-fn data(frame: &Frame<Pkt>) -> (u16, &[u8]) {
+fn data(frame: &Frame<Heap>) -> (u16, &[u8]) {
     match &frame.payload {
         Payload::Typed { ether_type, data } => (*ether_type, data.as_ref()),
         Payload::Llc { data } => (0, data.as_ref()),
     }
 }
 
-fn arp_fields(frame: &Frame<Pkt>) -> (u16, [u8; 6], u32, [u8; 6], u32) {
+fn arp_fields(frame: &Frame<Heap>) -> (u16, [u8; 6], u32, [u8; 6], u32) {
     let (kind, octets) = data(frame);
     assert_eq!(kind, 0x0806);
     let d = arp::decode(octets).expect("an ARP packet");
@@ -272,7 +279,7 @@ fn arp_fields(frame: &Frame<Pkt>) -> (u16, [u8; 6], u32, [u8; 6], u32) {
 }
 
 /// The `ICMPv6` type, source, destination and target of an ND frame.
-fn nd_fields(frame: &Frame<Pkt>) -> (u8, u128, u128, u128) {
+fn nd_fields(frame: &Frame<Heap>) -> (u8, u128, u128, u128) {
     let (kind, octets) = data(frame);
     assert_eq!(kind, 0x86dd);
     assert_eq!(octets[6], 58);
@@ -282,11 +289,11 @@ fn nd_fields(frame: &Frame<Pkt>) -> (u8, u128, u128, u128) {
     (octets[40], at(8), at(24), target)
 }
 
-fn reports(items: &[ToIp<Pkt>]) -> Vec<AddressReport> {
+fn reports(items: &[ToIp<Heap>]) -> Vec<AddressReport> {
     items
         .iter()
         .filter_map(|item| match item {
-            ToIp::Address(report) => Some(*report),
+            packets::ToIp::Address(report) => Some(*report),
             _ => None,
         })
         .collect()
@@ -441,7 +448,7 @@ fn arp_entries_time_out_and_advice_flushes_them() {
     request(
         &mut link,
         64_000,
-        vec![FromIp::Problem(DeliveryProblem {
+        vec![packets::FromIp::Problem(DeliveryProblem {
             neighbor: Address::V4(PEER4),
         })],
     );
@@ -539,7 +546,7 @@ fn received_ip_goes_up_with_how_its_frame_was_addressed() {
     );
     // RFC 1122 2.4: the flag says whether the frame was a broadcast.
     match &items[0] {
-        ToIp::Packet(IpInput::Ipv4 { bytes, link }) => {
+        packets::ToIp::Packet(IpInput::Ipv4 { bytes, link }) => {
             assert!(matches!(link, LinkCast::Unicast));
             assert_eq!(bytes.as_ref(), &datagram[..]);
         }
@@ -547,14 +554,14 @@ fn received_ip_goes_up_with_how_its_frame_was_addressed() {
     }
     assert!(matches!(
         &items[1],
-        ToIp::Packet(IpInput::Ipv4 {
+        packets::ToIp::Packet(IpInput::Ipv4 {
             link: LinkCast::Broadcast,
             ..
         })
     ));
     assert!(matches!(
         &items[2],
-        ToIp::Packet(IpInput::Ipv6 {
+        packets::ToIp::Packet(IpInput::Ipv6 {
             multicast: false,
             ..
         })
@@ -567,7 +574,7 @@ fn an_rfc_1042_ipv4_packet_goes_up() {
     let mut link = quiet(packets);
     let mut llc = vec![170, 170, 3, 0, 0, 0, 8, 0];
     llc.extend_from_slice(&ipv4(PEER4, LOCAL4, 40, 9));
-    let f = Frame {
+    let f = frames::Frame {
         dst: MAC,
         src: PEER_MAC,
         tag: None,
@@ -577,7 +584,9 @@ fn an_rfc_1042_ipv4_packet_goes_up() {
     };
     receive(&mut link, 2000, vec![f]);
     match &ups(&mut link)[..] {
-        [ToIp::Packet(IpInput::Ipv4 { bytes, .. })] => assert_eq!(bytes.as_ref(), &llc[8..]),
+        [packets::ToIp::Packet(IpInput::Ipv4 { bytes, .. })] => {
+            assert_eq!(bytes.as_ref(), &llc[8..]);
+        }
         _ => panic!("RFC 1122 2.3.3: an RFC 1042 packet holding IPv4 goes to IP"),
     }
 }
@@ -604,7 +613,7 @@ fn the_tos_changes_nothing_on_ethernet() {
         request(
             &mut link,
             2001,
-            vec![FromIp::Send(fictionet_interface_packets::Frame {
+            vec![packets::FromIp::Send(fictionet_interface_packets::Frame {
                 next_hop: Address::V4(PEER4),
                 bytes,
                 tos,
@@ -746,7 +755,7 @@ fn installed_addresses_are_tested_except_anycast_and_withdrawn_ones_are_invalid(
     request(
         &mut link,
         5001,
-        vec![FromIp::Address(AddressRequest::Withdraw(unicast))],
+        vec![packets::FromIp::Address(AddressRequest::Withdraw(unicast))],
     );
     assert_eq!(
         reports(&ups(&mut link)),
@@ -754,8 +763,8 @@ fn installed_addresses_are_tested_except_anycast_and_withdrawn_ones_are_invalid(
     );
 }
 
-fn install(address: u128, anycast: bool) -> FromIp<Pkt> {
-    FromIp::Address(AddressRequest::Install {
+fn install(address: u128, anycast: bool) -> FromIp<Heap> {
+    packets::FromIp::Address(AddressRequest::Install {
         address,
         anycast,
         preferred_lifetime: None,
@@ -771,7 +780,7 @@ fn an_installed_address_keeps_the_lifetimes_ip_gave() {
     request(
         &mut link,
         3000,
-        vec![FromIp::Address(AddressRequest::Install {
+        vec![packets::FromIp::Address(AddressRequest::Install {
             address,
             anycast: false,
             preferred_lifetime: Some(10),
@@ -812,7 +821,7 @@ fn the_groups_ip_joins_are_delivered_until_it_leaves_them() {
         vec![frame(packets, mac, PEER_MAC, 0x0800, &datagram)],
     );
     assert!(ups(&mut link).is_empty(), "not joined: not delivered");
-    let join = FromIp::Membership(Membership::Join(Address::V4(group)));
+    let join = packets::FromIp::Membership(Membership::Join(Address::V4(group)));
     request(&mut link, 3001, vec![join]);
     receive(
         &mut link,
@@ -821,12 +830,12 @@ fn the_groups_ip_joins_are_delivered_until_it_leaves_them() {
     );
     assert!(matches!(
         &ups(&mut link)[..],
-        [ToIp::Packet(IpInput::Ipv4 {
+        [packets::ToIp::Packet(IpInput::Ipv4 {
             link: LinkCast::Multicast,
             ..
         })]
     ));
-    let leave = FromIp::Membership(Membership::Leave(Address::V4(group)));
+    let leave = packets::FromIp::Membership(Membership::Leave(Address::V4(group)));
     request(&mut link, 3003, vec![leave]);
     receive(
         &mut link,
@@ -836,7 +845,7 @@ fn the_groups_ip_joins_are_delivered_until_it_leaves_them() {
     assert!(ups(&mut link).is_empty(), "left: no longer delivered");
 }
 
-fn solicitations(out: &[Frame<Pkt>]) -> Vec<(u8, u128, u128, u128)> {
+fn solicitations(out: &[Frame<Heap>]) -> Vec<(u8, u128, u128, u128)> {
     out.iter()
         .filter(|f| data(f).0 == 0x86dd && data(f).1.get(40) == Some(&135))
         .map(nd_fields)
@@ -878,7 +887,7 @@ fn failed_resolution_returns_every_waiting_packet_as_unreachable() {
     let tags: Vec<u8> = items
         .iter()
         .map(|item| match item {
-            ToIp::Unreachable(u) => {
+            packets::ToIp::Unreachable(u) => {
                 assert_eq!(u.next_hop, Address::V6(PEER6));
                 u.packet.as_ref()[40]
             }
@@ -986,7 +995,7 @@ fn upper_layer_advice_keeps_a_neighbor_reachable() {
     request(
         &mut link,
         3000 + reachable,
-        vec![FromIp::Confirm(Confirm { neighbor: PEER6 })],
+        vec![packets::FromIp::Confirm(Confirm { neighbor: PEER6 })],
     );
     request(
         &mut link,
@@ -1048,7 +1057,7 @@ fn a_solicitation_for_the_station_is_answered_and_its_source_learned() {
     assert_eq!(out[0].dst, PEER_MAC);
 }
 
-fn router_advertisement(packets: Packets, options: &[u8], lifetime: u16) -> Frame<Pkt> {
+fn router_advertisement(packets: Packets, options: &[u8], lifetime: u16) -> Frame<Heap> {
     let header = ndp::Header::RouterAdvertisement {
         cur_hop_limit: 32,
         managed: false,
@@ -1086,7 +1095,7 @@ fn a_router_advertisement_sets_the_host_variables_and_forms_an_address() {
     let parameters: Vec<_> = ups(&mut link)
         .into_iter()
         .filter_map(|item| match item {
-            ToIp::Parameters(p) => Some((p.link_mtu, p.cur_hop_limit)),
+            packets::ToIp::Parameters(p) => Some((p.link_mtu, p.cur_hop_limit)),
             _ => None,
         })
         .collect();
@@ -1260,9 +1269,9 @@ fn a_full_link_says_so_and_leaves_its_inputs_with_the_feeder() {
         .map(|_| Up(frame(packets, MAC, PEER_MAC, 0x0800, &datagram)))
         .collect();
     let mut input = FromIter(frames.into_iter());
-    let _ = SM::<Up<Frame<Pkt>>>::step(&mut link, Time(0), &mut input);
-    assert!(!Room::<Up<Frame<Pkt>>>::room(&link));
-    assert!(Holds::<Up<ToIp<Pkt>>>::holds(&link));
+    let _ = SM::<Up<Frame<Heap>>>::step(&mut link, Time(0), &mut input);
+    assert!(!Room::<Up<Frame<Heap>>>::room(&link));
+    assert!(Holds::<Up<ToIp<Heap>>>::holds(&link));
     let left = input.0.count();
     assert!(
         left > 0,
@@ -1270,7 +1279,7 @@ fn a_full_link_says_so_and_leaves_its_inputs_with_the_feeder() {
     );
     let taken = ups(&mut link).len();
     assert_eq!(taken + left, 20);
-    assert!(Room::<Up<Frame<Pkt>>>::room(&link));
+    assert!(Room::<Up<Frame<Heap>>>::room(&link));
 }
 
 #[test]
@@ -1379,9 +1388,9 @@ fn the_link_runs_on_fixed_memory() {
     let mut input = FromIter(core::iter::once(Up(frame(
         packets, [0xff; 6], PEER_MAC, 0x0806, &ask,
     ))));
-    let _ = SM::<Up<Frame<Pkt>>>::step(&mut link, Time(2000), &mut input);
+    let _ = SM::<Up<Frame<Heap>>>::step(&mut link, Time(2000), &mut input);
     let mut replies = Vec::new();
-    while let Some(Down(f)) = Source::<Down<Frame<Pkt>>>::next(&mut link) {
+    while let Some(Down(f)) = Source::<Down<Frame<Heap>>>::next(&mut link) {
         if data(&f).0 == 0x0806 {
             replies.push(f);
         }

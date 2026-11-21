@@ -40,8 +40,8 @@ use divan::Bencher;
 use fictionet_bench_support::{Bench, Pooled};
 use fictionet_core::net::Address;
 use fictionet_core::{Down, SM, Source, Time, Up};
-use fictionet_engine_link::{Config, FromIp, Link, ToIp, decode, encode};
-use fictionet_interface_frames::Frame;
+use fictionet_engine_link::{Config, Frame, FromIp, Link, ToIp, decode, encode};
+use fictionet_interface_packets as packets;
 use smoltcp::iface::{Config as InterfaceConfig, Interface, SocketHandle, SocketSet};
 use smoltcp::phy::{ChecksumCapabilities, Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use smoltcp::socket::udp;
@@ -238,7 +238,9 @@ fn advertisement(solicited: bool) -> Vec<u8> {
 type Packets =
     &'static fictionet_packets::Pool<'static, &'static [fictionet_packets::Slot<'static>]>;
 type Pkt = fictionet_packets::Handle<'static, 'static>;
-type Host = Link<fictionet_heap::Link<Packets>>;
+/// The link's memory.
+type Mem = fictionet_heap::Link<Packets>;
+type Host = Link<Mem>;
 
 /// The network's packet pool: enough slots for a batch of inputs.
 fn packet_pool() -> Packets {
@@ -292,7 +294,7 @@ impl Ours {
     }
 
     fn idle(&mut self, now: u64) {
-        let mut none = fictionet_core::FromIter(std::iter::empty::<Up<Frame<Pkt>>>());
+        let mut none = fictionet_core::FromIter(std::iter::empty::<Up<Frame<Mem>>>());
         let _ = SM::step(&mut *self.link, Time(now), &mut none);
     }
 
@@ -300,30 +302,30 @@ impl Ours {
     fn receive(&mut self, frame: Pkt) {
         let frame = decode(frame).expect("an Ethernet frame");
         let mut input = fictionet_core::FromIter(std::iter::once(Up(frame)));
-        let _ = SM::<Up<Frame<Pkt>>>::step(&mut *self.link, Time(2000), &mut input);
+        let _ = SM::<Up<Frame<Mem>>>::step(&mut *self.link, Time(2000), &mut input);
     }
 
     /// IP hands the link one datagram for `hop`.
     fn send(&mut self, hop: Address, datagram: Pkt) {
-        let request = FromIp::Send(fictionet_interface_packets::Frame {
+        let request = packets::FromIp::Send(fictionet_interface_packets::Frame {
             next_hop: hop,
             bytes: datagram,
             tos: 0,
         });
         let mut input = fictionet_core::FromIter(std::iter::once(Down(request)));
-        let _ = SM::<Down<FromIp<Pkt>>>::step(&mut *self.link, Time(2000), &mut input);
+        let _ = SM::<Down<FromIp<Mem>>>::step(&mut *self.link, Time(2000), &mut input);
     }
 
     /// The device writes out what the link sends; IP takes what it gives.
     /// Gives the frames written and the items taken.
     fn drain(&mut self) -> (usize, usize) {
         let mut frames = 0;
-        while let Some(Down(frame)) = Source::<Down<Frame<Pkt>>>::next(&mut *self.link) {
+        while let Some(Down(frame)) = Source::<Down<Frame<Mem>>>::next(&mut *self.link) {
             black_box(encode(&frame, &mut self.wire[..]).expect("a frame for the wire"));
             frames += 1;
         }
         let mut items = 0;
-        while let Some(Up(item)) = Source::<Up<ToIp<Pkt>>>::next(&mut *self.link) {
+        while let Some(Up(item)) = Source::<Up<ToIp<Mem>>>::next(&mut *self.link) {
             black_box(&item);
             items += 1;
         }

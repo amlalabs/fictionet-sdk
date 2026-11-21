@@ -4,6 +4,7 @@
 //! link reports to IP about each.
 
 use fictionet_core::pool::Id;
+use fictionet_interface_packets as packets;
 
 use crate::memory::Memory;
 use fictionet_interface_packets::{AddressReport, AddressRequest};
@@ -15,7 +16,7 @@ use crate::rows::{Body, Local, Origin, Status};
 use crate::setup::{Autoconfigure, Identifier, Loopback};
 use crate::table::Key;
 use crate::wire::PrefixOption;
-use crate::{ToIp, is_link_local, is_multicast, link_local_address, multicast_mac, solicited_node};
+use crate::{is_link_local, is_multicast, link_local_address, multicast_mac, solicited_node};
 
 /// `MAX_RTR_SOLICITATION_DELAY`, the most the first DAD solicitation waits
 /// (RFC 4862 5.4.2; RFC 4861 10).
@@ -134,7 +135,7 @@ impl<M: Memory> Link<M> {
 
     /// Reports `report` to IP.
     fn report(&mut self, report: AddressReport) {
-        self.give_up(ToIp::Address(report));
+        self.give_up(packets::ToIp::Address(report));
     }
 
     /// Puts the link-local address on the interface (RFC 4862 5.3).

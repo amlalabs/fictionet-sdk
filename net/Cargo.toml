@@ -23,6 +23,7 @@ fictionet-interface-datagrams = { path = "../interfaces/datagrams" }
 fictionet-interface-packets = { path = "../interfaces/packets" }
 fictionet-engine-tcp = { path = "../engines/tcp" }
 fictionet-engine-udp = { path = "../engines/udp" }
+fictionet-heap = { path = "../heap" }
 fictionet-proto-tcp = { path = "../protocols/tcp" }
 
 [dev-dependencies]

@@ -1,12 +1,9 @@
 //! The engine's memory as one type: `Memory` names IP's view, the link
 //! facts, the packets and every pool the engine is built on, so the engine
 //! has one type parameter. `Pools` holds the values, given once when the
-//! engine is built. Two memories are ready: `Fixed`, sized in its type and
-//! held inline, and `Heap`, sized when it is made.
+//! engine is built. `Fixed` is sized in its type and held inline; a memory
+//! sized at run time on the heap is `fictionet_heap::udp::Heap`.
 
-extern crate alloc;
-
-use alloc::vec::Vec;
 use core::marker::PhantomData;
 
 use fictionet_core::endpoints::Ip;
@@ -28,7 +25,7 @@ pub trait Memory {
     /// receive port's oldest.
     type Entries: Pool<Entry<Self::Packet>, Handle = Id>;
     /// The pool of ICMP errors waiting to go up.
-    type Reports: Pool<IcmpError<Self::Packet>, Handle = Id>;
+    type Reports: Pool<IcmpError<Self>, Handle = Id>;
     /// The ring of the places of the SENDs given to IP.
     type Sends: AsRef<[Waiting]> + AsMut<[Waiting]>;
     /// The buckets of the port index.
@@ -92,104 +89,8 @@ impl<
     type Packet = B;
     type Rows = FreeList<Row<B>, [Slot<Row<B>>; ROWS]>;
     type Entries = FreeList<Entry<B>, [Slot<Entry<B>>; ENTRIES]>;
-    type Reports = FreeList<IcmpError<B>, [Slot<IcmpError<B>>; REPORTS]>;
+    type Reports = FreeList<IcmpError<Self>, [Slot<IcmpError<Self>>; REPORTS]>;
     type Sends = [Waiting; SENDS];
     type Index = [Option<Id>; BUCKETS];
     type Packets = K;
-}
-
-/// A memory sized when it is made, on the heap, over IP's view `I`, link
-/// facts `L`, packets `B` from the pool `K`. It is allocated once, by
-/// `Pools::heap`; nothing after.
-pub struct Heap<I, L, B, K>(PhantomData<(I, L, B, K)>);
-
-impl<I: Ip, L, B: Packet, K: Packets<Packet = B>> Memory for Heap<I, L, B, K> {
-    type Ip = I;
-    type Link = L;
-    type Packet = B;
-    type Rows = FreeList<Row<B>, Allocated<Slot<Row<B>>>>;
-    type Entries = FreeList<Entry<B>, Allocated<Slot<Entry<B>>>>;
-    type Reports = FreeList<IcmpError<B>, Allocated<Slot<IcmpError<B>>>>;
-    type Sends = Allocated<Waiting>;
-    type Index = Allocated<Option<Id>>;
-    type Packets = K;
-}
-
-/// Values on the heap, allocated once, read and written as a slice.
-pub struct Allocated<T>(Vec<T>);
-
-impl<T> AsRef<[T]> for Allocated<T> {
-    fn as_ref(&self) -> &[T] {
-        &self.0
-    }
-}
-
-impl<T> AsMut<[T]> for Allocated<T> {
-    fn as_mut(&mut self) -> &mut [T] {
-        &mut self.0
-    }
-}
-
-/// The sizes of a `Heap` memory.
-#[derive(Clone, Copy, Debug)]
-pub struct Sizes {
-    /// Receive ports.
-    pub rows: usize,
-    /// Queue entries.
-    pub entries: usize,
-    /// ICMP errors waiting to go up.
-    pub reports: usize,
-    /// SEND places.
-    pub sends: usize,
-    /// Buckets of the port index.
-    pub buckets: usize,
-}
-
-/// `count` empty slots.
-fn slots<T>(count: usize) -> Allocated<Slot<T>> {
-    let mut made = Vec::with_capacity(count);
-    let mut at = 0;
-    while at < count {
-        made.push(Slot::empty());
-        at += 1;
-    }
-    Allocated(made)
-}
-
-/// `count` empty SEND places.
-fn places(count: usize) -> Allocated<Waiting> {
-    let mut made = Vec::with_capacity(count);
-    let mut at = 0;
-    while at < count {
-        made.push(Waiting::EMPTY);
-        at += 1;
-    }
-    Allocated(made)
-}
-
-/// `count` empty buckets.
-fn buckets(count: usize) -> Allocated<Option<Id>> {
-    let mut made = Vec::with_capacity(count);
-    let mut at = 0;
-    while at < count {
-        made.push(None);
-        at += 1;
-    }
-    Allocated(made)
-}
-
-impl<I: Ip, L, B: Packet, K: Packets<Packet = B>> Pools<Heap<I, L, B, K>> {
-    /// Every pool empty, of the `sizes` given, over the packet pool
-    /// `packets`.
-    #[must_use]
-    pub fn heap(sizes: Sizes, packets: K) -> Self {
-        Self {
-            rows: FreeList::new(slots(sizes.rows)),
-            entries: FreeList::new(slots(sizes.entries)),
-            reports: FreeList::new(slots(sizes.reports)),
-            sends: places(sizes.sends),
-            index: buckets(sizes.buckets),
-            packets,
-        }
-    }
 }

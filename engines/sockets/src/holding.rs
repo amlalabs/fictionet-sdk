@@ -5,7 +5,7 @@
 use fictionet_core::pool::{Id, Pool};
 
 use crate::transport::user_event;
-use crate::{Held, Memory, QUEUE, Record, Sockets, TcpEventOf};
+use crate::{Held, Memory, QUEUE, Record, Sockets, TcpEvent};
 
 impl<M: Memory> Sockets<M> {
     /// Whether there is room to hold one more thing.
@@ -14,7 +14,7 @@ impl<M: Memory> Sockets<M> {
     }
 
     /// Holds `item` for the waiting record `slot`, after what it holds.
-    pub(crate) fn hold(&mut self, slot: Id, item: TcpEventOf<M>) {
+    pub(crate) fn hold(&mut self, slot: Id, item: TcpEvent<M>) {
         let Ok(node) = self.held.take(Held { item, next: None }) else {
             return;
         };

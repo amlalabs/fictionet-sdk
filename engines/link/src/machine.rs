@@ -10,14 +10,15 @@
 
 use fictionet_core::pool::{Id, Packets};
 use fictionet_core::{Down, Holds, Room, SM, Source, Stream, Time, Up, Wake};
-use fictionet_interface_frames::{Frame, Payload};
+use fictionet_interface_frames::Payload;
+use fictionet_interface_packets as packets;
 use fictionet_proto_link::ndp;
 
 use crate::memory::{Memory, Pools, Ring, pop, push};
 use crate::rows::Body;
 use crate::setup::{Config, Mac};
 use crate::table::Table;
-use crate::{FromIp, ToIp};
+use crate::{Frame, FromIp, ToIp};
 
 /// Rows a received frame may need: a table entry and one more.
 const FRAME_ROWS: usize = 2;
@@ -274,7 +275,7 @@ impl<M: Memory> Link<M> {
     /// `ether_type`. With no place for it, the frame is dropped, as a full
     /// interface queue drops it.
     pub(crate) fn send(&mut self, dst: Mac, ether_type: u16, data: M::Packet) {
-        let frame = Frame {
+        let frame = fictionet_interface_frames::Frame {
             dst,
             src: self.config.mac,
             tag: None,
@@ -285,10 +286,10 @@ impl<M: Memory> Link<M> {
 
     /// Owes IP an item. An address report or new link parameters may use
     /// the reserve; a packet may not.
-    pub(crate) fn give_up(&mut self, item: ToIp<M::Packet>) {
+    pub(crate) fn give_up(&mut self, item: ToIp<M>) {
         let reserved = match &item {
-            ToIp::Address(_) | ToIp::Parameters(_) => 0,
-            ToIp::Packet(_) | ToIp::Unreachable(_) => self.reserve(),
+            packets::ToIp::Address(_) | packets::ToIp::Parameters(_) => 0,
+            packets::ToIp::Packet(_) | packets::ToIp::Unreachable(_) => self.reserve(),
         };
         if self.up_free() > reserved {
             let _ = push(self.up_places.as_mut(), &mut self.up, item);
@@ -401,13 +402,13 @@ impl<M: Memory> Link<M> {
     }
 
     /// What IP asked for.
-    fn request(&mut self, request: FromIp<M::Packet>) {
+    fn request(&mut self, request: FromIp<M>) {
         match request {
-            FromIp::Send(frame) => self.send_ip(frame),
-            FromIp::Confirm(advice) => self.confirm(advice.neighbor),
-            FromIp::Address(change) => self.change_address(change),
-            FromIp::Problem(advice) => self.delivery_problem(advice.neighbor),
-            FromIp::Membership(change) => self.membership(change),
+            packets::FromIp::Send(frame) => self.send_ip(frame),
+            packets::FromIp::Confirm(advice) => self.confirm(advice.neighbor),
+            packets::FromIp::Address(change) => self.change_address(change),
+            packets::FromIp::Problem(advice) => self.delivery_problem(advice.neighbor),
+            packets::FromIp::Membership(change) => self.membership(change),
         }
     }
 }
@@ -441,8 +442,8 @@ impl<M: Memory> ndp::ReceiverView for View<'_, M> {
     }
 }
 
-impl<M: Memory> SM<Up<Frame<M::Packet>>> for Link<M> {
-    fn step<I: Source<Up<Frame<M::Packet>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+impl<M: Memory> SM<Up<Frame<M>>> for Link<M> {
+    fn step<I: Source<Up<Frame<M>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let mut did = self.advance(now.0);
         while self.frame_room() {
             let Some(Up(frame)) = inputs.next() else {
@@ -456,12 +457,8 @@ impl<M: Memory> SM<Up<Frame<M::Packet>>> for Link<M> {
     }
 }
 
-impl<M: Memory> SM<Down<FromIp<M::Packet>>> for Link<M> {
-    fn step<I: Source<Down<FromIp<M::Packet>>>>(
-        &mut self,
-        now: Time,
-        inputs: &mut I,
-    ) -> Option<Time> {
+impl<M: Memory> SM<Down<FromIp<M>>> for Link<M> {
+    fn step<I: Source<Down<FromIp<M>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let mut did = self.advance(now.0);
         while self.request_room() {
             let Some(Down(request)) = inputs.next() else {
@@ -476,8 +473,8 @@ impl<M: Memory> SM<Down<FromIp<M::Packet>>> for Link<M> {
 }
 
 /// Downward: the oldest frame owed, as the wire pulls it.
-impl<M: Memory> Source<Down<Frame<M::Packet>>> for Link<M> {
-    fn next(&mut self) -> Option<Down<Frame<M::Packet>>> {
+impl<M: Memory> Source<Down<Frame<M>>> for Link<M> {
+    fn next(&mut self) -> Option<Down<Frame<M>>> {
         match pop(self.down_places.as_mut(), &mut self.down) {
             Some(frame) => Some(Down(frame)),
             None => None,
@@ -486,8 +483,8 @@ impl<M: Memory> Source<Down<Frame<M::Packet>>> for Link<M> {
 }
 
 /// Upward: the oldest item owed to IP, as IP pulls it.
-impl<M: Memory> Source<Up<ToIp<M::Packet>>> for Link<M> {
-    fn next(&mut self) -> Option<Up<ToIp<M::Packet>>> {
+impl<M: Memory> Source<Up<ToIp<M>>> for Link<M> {
+    fn next(&mut self) -> Option<Up<ToIp<M>>> {
         match pop(self.up_places.as_mut(), &mut self.up) {
             Some(item) => Some(Up(item)),
             None => None,
@@ -495,25 +492,25 @@ impl<M: Memory> Source<Up<ToIp<M::Packet>>> for Link<M> {
     }
 }
 
-impl<M: Memory> Holds<Down<Frame<M::Packet>>> for Link<M> {
+impl<M: Memory> Holds<Down<Frame<M>>> for Link<M> {
     fn holds(&self) -> bool {
         self.down.len > 0
     }
 }
 
-impl<M: Memory> Holds<Up<ToIp<M::Packet>>> for Link<M> {
+impl<M: Memory> Holds<Up<ToIp<M>>> for Link<M> {
     fn holds(&self) -> bool {
         self.up.len > 0
     }
 }
 
-impl<M: Memory> Room<Up<Frame<M::Packet>>> for Link<M> {
+impl<M: Memory> Room<Up<Frame<M>>> for Link<M> {
     fn room(&self) -> bool {
         self.frame_room()
     }
 }
 
-impl<M: Memory> Room<Down<FromIp<M::Packet>>> for Link<M> {
+impl<M: Memory> Room<Down<FromIp<M>>> for Link<M> {
     fn room(&self) -> bool {
         self.request_room()
     }

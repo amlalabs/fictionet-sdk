@@ -11,9 +11,7 @@ use alloc::boxed::Box;
 use alloc::vec;
 
 use fictionet_core::pool::{FreeList, Id, Packets, Slot};
-use fictionet_engine_link::{Memory, Pools, Row, Timer};
-use fictionet_interface_frames::Frame;
-use fictionet_interface_packets::ToIp;
+use fictionet_engine_link::{Frame, Memory, Pools, Row, Timer, ToIp};
 
 /// `count` free slots for a [`FreeList`].
 #[must_use]
@@ -54,8 +52,8 @@ impl<K: Packets> Memory for Link<K> {
     type Rows = Box<[Slot<Row<K::Packet>>]>;
     type Buckets = Box<[Option<Id>]>;
     type Timers = Box<[Option<Timer>]>;
-    type Down = Box<[Option<Frame<K::Packet>>]>;
-    type Up = Box<[Option<ToIp<K::Packet>>]>;
+    type Down = Box<[Option<Frame<Self>>]>;
+    type Up = Box<[Option<ToIp<Self>>]>;
 }
 
 impl<K: Packets> Link<K> {
@@ -75,6 +73,7 @@ impl<K: Packets> Link<K> {
 }
 
 pub mod sockets;
+pub mod udp;
 
 #[cfg(test)]
 mod tests {
@@ -153,7 +152,7 @@ mod tests {
     #[test]
     fn a_socket_layer_on_the_heap_opens_a_connection() {
         use fictionet_core::{Down, FromIter, SM, Source, Time};
-        use fictionet_engine_sockets::{CommandOf, TcpCommandOf, sockets::Command, streams};
+        use fictionet_engine_sockets::{Command, TcpCommand, sockets, streams};
 
         type Mem =
             super::sockets::Heap<Remote, u32, u8, &'static [u8], (), u8, u8, u8, &'static [u8], u8>;
@@ -169,17 +168,17 @@ mod tests {
             &'static [u8],
             u8,
         >(1000, 16, 1000);
-        let open: CommandOf<Mem> = Command::Open {
+        let open: Command<Mem> = sockets::Command::Open {
             endpoint: Remote,
             receive: 1,
             send: 2,
         };
-        let _ = SM::<Down<CommandOf<Mem>>>::step(
+        let _ = SM::<Down<Command<Mem>>>::step(
             &mut layer,
             Time(0),
             &mut FromIter([Down(open)].into_iter()),
         );
-        let sent = Source::<Down<TcpCommandOf<Mem>>>::next(&mut layer);
+        let sent = Source::<Down<TcpCommand<Mem>>>::next(&mut layer);
         assert!(matches!(
             sent,
             Some(Down(streams::Command::Open {

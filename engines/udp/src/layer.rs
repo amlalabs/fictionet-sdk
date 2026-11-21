@@ -6,28 +6,15 @@
 //! answer, the results of the SENDs, and the deliveries of each receive
 //! port.
 
-use fictionet_core::pool::Id;
 use fictionet_core::{Down, Holds, Room, SM, Source, Time, Up, Wake};
 
-use crate::{FromUdp, IcmpMessage, IpRequest, IpUp, Memory, ToUdp, Udp};
-
-/// An application's request: the shared record, with receive ports named
-/// by the pool handle UDP gives on bind.
-pub type Command<B> = ToUdp<Id, B>;
-
-/// What the engine gives the applications: the shared record, with
-/// receive ports named by their pool handles.
-pub type HostUp<B> = FromUdp<Id, B, IcmpMessage>;
+use crate::{Command, HostUp, IpRequest, IpUp, Memory, Udp};
 
 /// From below. Everything is always taken. What the engine cannot keep of
 /// a datagram or an ICMP error it drops by its own rule and counts; a SEND
 /// result goes in the place taken for it when the SEND was.
-impl<M: Memory> SM<Up<IpUp<M::Packet, M::Link>>> for Udp<M> {
-    fn step<I: Source<Up<IpUp<M::Packet, M::Link>>>>(
-        &mut self,
-        now: Time,
-        inputs: &mut I,
-    ) -> Option<Time> {
+impl<M: Memory> SM<Up<IpUp<M>>> for Udp<M> {
+    fn step<I: Source<Up<IpUp<M>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let mut took = false;
         while let Some(Up(input)) = inputs.next() {
             self.take_from_ip(input);
@@ -39,12 +26,8 @@ impl<M: Memory> SM<Up<IpUp<M::Packet, M::Link>>> for Udp<M> {
 
 /// From above: requests, one at a time. A request is taken only when no
 /// request and no answer waits.
-impl<M: Memory> SM<Down<Command<M::Packet>>> for Udp<M> {
-    fn step<I: Source<Down<Command<M::Packet>>>>(
-        &mut self,
-        now: Time,
-        inputs: &mut I,
-    ) -> Option<Time> {
+impl<M: Memory> SM<Down<Command<M>>> for Udp<M> {
+    fn step<I: Source<Down<Command<M>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         if !self.user_room() {
             return None;
         }
@@ -61,41 +44,41 @@ impl<M: Memory> SM<Down<Command<M::Packet>>> for Udp<M> {
 /// Upward: the answer to the last request first, then the SEND results in
 /// order, then the oldest delivery of one receive port. The receive ports
 /// take turns. Each item is built from what is owed as it is pulled.
-impl<M: Memory> Source<Up<HostUp<M::Packet>>> for Udp<M> {
-    fn next(&mut self) -> Option<Up<HostUp<M::Packet>>> {
+impl<M: Memory> Source<Up<HostUp<M>>> for Udp<M> {
+    fn next(&mut self) -> Option<Up<HostUp<M>>> {
         self.take_up()
     }
 }
 
 /// Downward: what goes to IP, built as IP pulls it. A handed-back datagram
 /// and a waiting request take turns, so neither starves the other.
-impl<M: Memory> Source<Down<IpRequest<M::Packet, M::Link>>> for Udp<M> {
-    fn next(&mut self) -> Option<Down<IpRequest<M::Packet, M::Link>>> {
+impl<M: Memory> Source<Down<IpRequest<M>>> for Udp<M> {
+    fn next(&mut self) -> Option<Down<IpRequest<M>>> {
         self.take_to_ip()
     }
 }
 
 /// Room from below: always.
-impl<M: Memory> Room<Up<IpUp<M::Packet, M::Link>>> for Udp<M> {
+impl<M: Memory> Room<Up<IpUp<M>>> for Udp<M> {
     fn room(&self) -> bool {
         true
     }
 }
 
 /// Room from above: no request and no answer waits, and an entry is free.
-impl<M: Memory> Room<Down<Command<M::Packet>>> for Udp<M> {
+impl<M: Memory> Room<Down<Command<M>>> for Udp<M> {
     fn room(&self) -> bool {
         self.user_room()
     }
 }
 
-impl<M: Memory> Holds<Up<HostUp<M::Packet>>> for Udp<M> {
+impl<M: Memory> Holds<Up<HostUp<M>>> for Udp<M> {
     fn holds(&self) -> bool {
         self.up_holds()
     }
 }
 
-impl<M: Memory> Holds<Down<IpRequest<M::Packet, M::Link>>> for Udp<M> {
+impl<M: Memory> Holds<Down<IpRequest<M>>> for Udp<M> {
     fn holds(&self) -> bool {
         if self.unreachable.is_some() {
             return true;

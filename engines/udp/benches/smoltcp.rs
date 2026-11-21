@@ -45,8 +45,8 @@ use fictionet_core::endpoints::One;
 use fictionet_core::pool::{Packet, Packets};
 use fictionet_core::{Down, Piece, SM, Source, Stream, Time, Up};
 use fictionet_engine_udp::{
-    Address, BindOutcome, BindRequest, Command, Config, Datagram, FromUdp, Heap, HostUp, Ip,
-    IpRequest, IpUp, Pools, Received, SendOutcome, SendRequest, Sizes, Udp, Upward,
+    Address, BindOutcome, BindRequest, Command, Config, Datagram, FromUdp, HostUp, Ip, IpRequest,
+    IpUp, Received, SendOutcome, SendRequest, Udp, Upward,
 };
 use fictionet_interface_datagrams::{AddressFacts, LinkCast};
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
@@ -65,14 +65,14 @@ const SIZES: [usize; 4] = [0, 64, 512, 1472];
 
 fn main() {
     println!(
-        "sizes: Datagram {} B, Held {} B, ReceivePort {} B, Address {} B, Pkt {} B, IcmpError {} B, HostUp {} B, Entry {} B, engine {} B; smoltcp socket {} B",
-        size_of::<Datagram<Pkt, ()>>(),
-        size_of::<fictionet_interface_datagrams_with_ports::Held<Pkt>>(),
+        "sizes: Datagram {} B, Held {} B, ReceivePort {} B, Address {} B, Pkt {} B, IcmpError::<Mem> {} B, HostUp {} B, Entry {} B, engine {} B; smoltcp socket {} B",
+        size_of::<Datagram<Mem>>(),
+        size_of::<fictionet_engine_udp::Held<Mem>>(),
         size_of::<fictionet_engine_udp::ReceivePort>(),
         size_of::<Address>(),
         size_of::<Pkt>(),
-        size_of::<fictionet_engine_udp::IcmpError<Pkt>>(),
-        size_of::<HostUp<Pkt>>(),
+        size_of::<fictionet_engine_udp::IcmpError<Mem>>(),
+        size_of::<HostUp<Mem>>(),
         size_of::<fictionet_engine_udp::Entry<Pkt>>(),
         size_of::<Engine>(),
         size_of::<udp::Socket<'static>>(),
@@ -304,7 +304,8 @@ impl Packets for Pool {
 
 /// One receive port, as smoltcp has one socket, and room for 192 queued
 /// datagrams; at most 1500 octets of unread datagrams, as smoltcp's ring.
-type Engine = Udp<Heap<Host, (), Pkt, Pool>>;
+type Mem = fictionet_heap::udp::Heap<Host, (), Pkt, Pool>;
+type Engine = Udp<Mem>;
 
 fn ours() -> Engine {
     let config = Config {
@@ -315,8 +316,8 @@ fn ours() -> Engine {
         report_unreachable: true,
         require_checksum: false,
     };
-    let memory = Pools::heap(
-        Sizes {
+    let memory = Mem::pools(
+        fictionet_heap::udp::Sizes {
             rows: 1,
             entries: 192,
             reports: 4,
@@ -327,16 +328,16 @@ fn ours() -> Engine {
     );
     let mut udp: Engine =
         Udp::new(config, Host, memory, &mut Stream::new([3; 32])).expect("valid settings");
-    let mut bind = One(Some(Down(Command::Bind(BindRequest {
+    let mut bind = One(Some(Down(Command::<Mem>::Bind(BindRequest {
         address: None,
         port: HERE_PORT,
         remote: None,
     }))));
-    assert!(SM::<Down<Command<Pkt>>>::step(&mut udp, Time(0), &mut bind).is_some());
+    assert!(SM::<Down<Command<Mem>>>::step(&mut udp, Time(0), &mut bind).is_some());
     let Some(Up(FromUdp::Bound {
         outcome: BindOutcome::Bound(_),
         ..
-    })) = Source::<Up<HostUp<Pkt>>>::next(&mut udp)
+    })) = Source::<Up<HostUp<Mem>>>::next(&mut udp)
     else {
         panic!("bound");
     };
@@ -345,7 +346,7 @@ fn ours() -> Engine {
 
 /// The record IP passes up for an IPv4 packet in `packet`: its header read
 /// by the workspace codec, the UDP datagram the part after it.
-fn passed_up(packet: Pkt) -> Datagram<Pkt, ()> {
+fn passed_up(packet: Pkt) -> Datagram<Mem> {
     let ip = read_ipv4(packet.as_ref()).expect("a valid IPv4 header");
     assert_eq!(ip.protocol, 17);
     let destination = address(ip.destination);
@@ -376,14 +377,14 @@ fn passed_up(packet: Pkt) -> Datagram<Pkt, ()> {
 #[inline(never)]
 fn ours_receive(udp: &mut Engine, packet: Pkt) -> (usize, u8) {
     let d = passed_up(packet);
-    let mut one = One(Some(Up(IpUp::Upward(Upward::Transport {
+    let mut one = One(Some(Up(IpUp::<Mem>::Upward(Upward::Transport {
         protocol: 17,
         d,
     }))));
-    SM::<Up<IpUp<Pkt, ()>>>::step(udp, Time(0), &mut one);
+    SM::<Up<IpUp<Mem>>>::step(udp, Time(0), &mut one);
     // The datagram is built as the application pulls it; its data is the
     // packet's own octets.
-    let Some(Up(HostUp::Held { held, .. })) = Source::<Up<HostUp<Pkt>>>::next(udp) else {
+    let Some(Up(HostUp::<Mem>::Held { held, .. })) = Source::<Up<HostUp<Mem>>>::next(udp) else {
         panic!("delivered");
     };
     let data = held.datagram.data.as_ref();
@@ -394,7 +395,7 @@ fn ours_receive(udp: &mut Engine, packet: Pkt) -> (usize, u8) {
 /// Gives the packet's length.
 #[inline(never)]
 fn ours_send(udp: &mut Engine, data: Pkt, out: &mut [u8]) -> usize {
-    let s = SendRequest {
+    let s = SendRequest::<Mem> {
         src_port: HERE_PORT,
         source: None,
         destination: address(THERE),
@@ -405,13 +406,13 @@ fn ours_send(udp: &mut Engine, data: Pkt, out: &mut [u8]) -> usize {
         tos: None,
         checksum_off: false,
     };
-    let mut one = One(Some(Down(Command::Send(s))));
-    SM::<Down<Command<Pkt>>>::step(udp, Time(0), &mut one);
-    let Some(Up(FromUdp::Sent(SendOutcome::Sent { .. }))) = Source::<Up<HostUp<Pkt>>>::next(udp)
+    let mut one = One(Some(Down(Command::<Mem>::Send(s))));
+    SM::<Down<Command<Mem>>>::step(udp, Time(0), &mut one);
+    let Some(Up(FromUdp::Sent(SendOutcome::Sent { .. }))) = Source::<Up<HostUp<Mem>>>::next(udp)
     else {
         panic!("sent");
     };
-    let Some(Down(IpRequest::Send(o))) = Source::<Down<IpRequest<Pkt, ()>>>::next(udp) else {
+    let Some(Down(IpRequest::<Mem>::Send(o))) = Source::<Down<IpRequest<Mem>>>::next(udp) else {
         panic!("a SEND for IP");
     };
     let datagram = o.payload.as_ref();
@@ -439,12 +440,12 @@ fn ours_send(udp: &mut Engine, data: Pkt, out: &mut [u8]) -> usize {
     assert!(done);
     out[20..20 + udp_len].copy_from_slice(datagram);
     // IP's result of the SEND comes back up, as the interface has it.
-    let mut result = One(Some(Up(IpUp::Done {
+    let mut result = One(Some(Up(IpUp::<Mem>::Done {
         protocol: 17,
         result: fictionet_engine_udp::SendResult::Sent,
     })));
-    SM::<Up<IpUp<Pkt, ()>>>::step(udp, Time(0), &mut result);
-    let Some(Up(HostUp::IpResult { .. })) = Source::<Up<HostUp<Pkt>>>::next(udp) else {
+    SM::<Up<IpUp<Mem>>>::step(udp, Time(0), &mut result);
+    let Some(Up(HostUp::<Mem>::IpResult { .. })) = Source::<Up<HostUp<Mem>>>::next(udp) else {
         panic!("the result goes up");
     };
     20 + udp_len
@@ -589,7 +590,7 @@ fn receive_fictionet(bencher: Bencher<'_, '_>, size: usize) {
         .run_with(|| Pkt::copy_of(&packet), |p| ours_receive(&mut udp, p));
     assert!(calls > 0);
     assert!(
-        Source::<Up<HostUp<Pkt>>>::next(&mut udp).is_none(),
+        Source::<Up<HostUp<Mem>>>::next(&mut udp).is_none(),
         "every datagram was read"
     );
 }
@@ -706,19 +707,19 @@ fn parts() {
             let d = std::hint::black_box(passed_up(std::hint::black_box(p)));
             counter.disable();
             counts[0] += counter.read().instructions;
-            let mut one = One(Some(Up(IpUp::Upward(Upward::Transport {
+            let mut one = One(Some(Up(IpUp::<Mem>::Upward(Upward::Transport {
                 protocol: 17,
                 d,
             }))));
             counter.reset();
             counter.enable();
-            SM::<Up<IpUp<Pkt, ()>>>::step(&mut udp, Time(0), &mut one);
+            SM::<Up<IpUp<Mem>>>::step(&mut udp, Time(0), &mut one);
             counter.disable();
             counts[1] += counter.read().instructions;
             counter.reset();
             counter.enable();
-            let got = match Source::<Up<HostUp<Pkt>>>::next(&mut udp) {
-                Some(Up(HostUp::Held { held: h, .. })) => {
+            let got = match Source::<Up<HostUp<Mem>>>::next(&mut udp) {
+                Some(Up(HostUp::<Mem>::Held { held: h, .. })) => {
                     Some(std::hint::black_box(h.datagram.data.as_ref().len()))
                 }
                 _ => None,
