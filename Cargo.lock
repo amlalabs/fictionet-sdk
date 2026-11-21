@@ -1125,6 +1125,7 @@ name = "fictionet-heap"
 version = "0.1.0"
 dependencies = [
  "fictionet-core",
+ "fictionet-engine-sockets",
  "fictionet-packets",
 ]
 
@@ -1168,7 +1169,6 @@ version = "0.1.0"
 dependencies = [
  "fictionet-core",
  "fictionet-interface-byte-stream",
- "fictionet-interface-datagrams",
  "fictionet-interface-datagrams-with-ports",
  "fictionet-interface-streams",
 ]

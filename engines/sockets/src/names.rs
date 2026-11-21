@@ -2,18 +2,11 @@
 //! has yet to answer, in order (`rfc/sockets`: `State.records`, keyed by
 //! TCP's slot, and `State.awaiting`).
 
-use fictionet_core::pool::{Id, Pool};
+use fictionet_core::pool::Id;
 
-use crate::{Endpoint, Held, Link, Record, Sockets};
+use crate::{Memory, Sockets};
 
-impl<R, H, L, E, P, F, B, D, M, I, X, G, C> Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>
-where
-    R: Pool<Record<E, P>, Handle = Id>,
-    H: Pool<Held<G, C>, Handle = Id>,
-    L: AsRef<[Link]> + AsMut<[Link]>,
-    E: Endpoint + Copy,
-    P: Copy,
-{
+impl<M: Memory> Sockets<M> {
     /// The TCP slot of the record `record`, once TCP has named it: for a
     /// connection, where the user reads its received octets in place (TCP's
     /// own `readable` on that slot) before it takes them with RECEIVE.

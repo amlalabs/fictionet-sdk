@@ -2,9 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
-public import FictionetInterfaceDatagramsWithPorts.Groups.BindRequest
+public import FictionetInterfaceDatagramsWithPorts.Groups.ToUdp
 public import FictionetInterfaceStreams.Groups.Call
-public import FictionetInterfaceSockets.Groups.UdpCall
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,10 +37,8 @@ inductive Command (E : Type _) (F : Type _) (B : Type _) (D : Type _) (X :
   fictionet_interface_streams.Call B X →
   Command E F B D X
 | Status : fictionet_core.pool.Id → Command E F B D X
-| UdpBind :
-  fictionet_interface_datagrams_with_ports.BindRequest →
+| Udp :
+  fictionet_interface_datagrams_with_ports.ToUdp fictionet_core.pool.Id D →
   Command E F B D X
-| Udp : fictionet_core.pool.Id → UdpCall D → Command E F B D X
-| UdpClose : fictionet_core.pool.Id → Command E F B D X
 
 end fictionet_interface_sockets

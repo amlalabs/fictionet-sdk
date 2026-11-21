@@ -18,6 +18,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_interface_sockets
+
 /-- [fictionet_interface_sockets::CallError]
     Source: 'interfaces/sockets/src/lib.rs'
     Visibility: public -/

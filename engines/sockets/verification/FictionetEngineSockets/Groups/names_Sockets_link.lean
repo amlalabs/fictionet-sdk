@@ -2,22 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Pool
-public import FictionetInterfaceSockets.Groups.Event
-public import FictionetInterfaceStreams.Groups.Call
-public import FictionetInterfaceStreams.Groups.Command
-public import FictionetEngineSockets.Groups.UdpDown
-public import FictionetEngineSockets.Groups.Hold
-public import FictionetEngineSockets.Groups.Link
-public import FictionetEngineSockets.Groups.Writing
-public import FictionetEngineSockets.Groups.Endpoint
-public import FictionetEngineSockets.Groups.Sockets_say
-public import FictionetEngineSockets.Groups.Sockets_tell
-public import FictionetEngineSockets.Groups.Sockets_set_record
-public import FictionetEngineSockets.Groups.unbind_Sockets_release
-public import FictionetEngineSockets.Groups.Sockets_first_listening
-public import FictionetEngineSockets.Groups.names_Sockets_awaiting_after
-public import FictionetEngineSockets.Groups.transport_Sockets_binding_live
+public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Memory
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,23 +21,28 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::names::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::link]:
+/-- [fictionet_engine_sockets::names::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::link]:
     Source: 'engines/sockets/src/names.rs' -/
 def names.Sockets.link
-  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
-  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
-  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
-  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
-  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
-  (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H L E P F B D M I X G C) (record : fictionet_core.pool.Id)
-  (slot : fictionet_core.pool.Id) :
-  Result (Bool × (Sockets R H L E P F B D M I X G C))
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
+  {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error : Type _}
+  {Clause0_Datagram : Type _} {Clause0_Message : Type _} {Clause0_Records :
+  Type _} {Clause0_Held : Type _} {Clause0_Links : Type _} (MemoryInst : Memory
+  M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params
+  Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
+  Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+  Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (record : fictionet_core.pool.Id) (slot : fictionet_core.pool.Id) :
+  Result (Bool × (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+    Clause0_Octets Clause0_Params Clause0_Info Clause0_Report Clause0_Error
+    Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
+    Clause0_Links))
   := do
-  let (links, as_mut_back) ← coreconvertAsMutLSliceLinkInst.as_mut self.links
+  let (links, as_mut_back) ←
+    MemoryInst.coreconvertAsMutSelf_LinksSliceLinkInst.as_mut self.links
   let i ← fictionet_core.pool.Id.impl.index record
   let i1 := Slice.len links
   let i2 ← fictionet_core.pool.Id.impl.index slot
@@ -66,123 +57,5 @@ def names.Sockets.link
     let links2 := index_mut_back1 { l1 with by_slot := (some (slot, record)) }
     let t := as_mut_back links2
     ok (true, { self with links := t })
-
-/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::named]:
-    Source: 'engines/sockets/src/transport.rs' -/
-def transport.Sockets.named
-  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
-  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
-  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
-  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
-  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
-  (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H L E P F B D M I X G C) (slot : fictionet_core.pool.Id) :
-  Result (Sockets R H L E P F B D M I X G C)
-  := do
-  let (o, self1) ←
-    names.Sockets.next_awaiting fictionet_corepoolPoolRRecordIdInst
-      fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-      coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
-      coremarkerCopyInst1 self
-  match o with
-  | none => ok self1
-  | some record =>
-    let (b, self2) ←
-      names.Sockets.link fictionet_corepoolPoolRRecordIdInst
-        fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-        coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
-        coremarkerCopyInst1 self1 record slot
-    if b
-    then
-      let o1 ← fictionet_corepoolPoolRRecordIdInst.get self2.records record
-      match o1 with
-      | none => ok self2
-      | some r =>
-        match r with
-        | Record.Binding _ => ok self2
-        | Record.Listening binding _ =>
-          let b1 ←
-            transport.Sockets.binding_live fictionet_corepoolPoolRRecordIdInst
-              fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-              coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
-              coremarkerCopyInst1 self2 binding
-          if b1
-          then
-            let first ←
-              Sockets.first_listening fictionet_corepoolPoolRRecordIdInst
-                fictionet_corepoolPoolHHeldIdInst
-                coreconvertAsRefLSliceLinkInst coreconvertAsMutLSliceLinkInst
-                EndpointInst coremarkerCopyInst coremarkerCopyInst1 self2
-                binding
-            let self3 ←
-              Sockets.set_record fictionet_corepoolPoolRRecordIdInst
-                fictionet_corepoolPoolHHeldIdInst
-                coreconvertAsRefLSliceLinkInst coreconvertAsMutLSliceLinkInst
-                EndpointInst coremarkerCopyInst coremarkerCopyInst1 self2
-                record (Record.Listening binding first)
-            let (o2, get_mut_back) ←
-              fictionet_corepoolPoolRRecordIdInst.get_mut self3.records binding
-            match o2 with
-            | none => let t := get_mut_back none
-                      ok { self3 with records := t }
-            | some r1 =>
-              match r1 with
-              | Record.Binding found =>
-                let t :=
-                  get_mut_back (some (Record.Binding
-                    { found with listening := o }))
-                ok { self3 with records := t }
-              | Record.Listening _ _ =>
-                let t := get_mut_back o2
-                ok { self3 with records := t }
-              | Record.Waiting _ _ _ _ _ =>
-                let t := get_mut_back o2
-                ok { self3 with records := t }
-              | Record.Connection _ _ =>
-                let t := get_mut_back o2
-                ok { self3 with records := t }
-              | Record.Releasing _ =>
-                let t := get_mut_back o2
-                ok { self3 with records := t }
-              | Record.Opening _ =>
-                let t := get_mut_back o2
-                ok { self3 with records := t }
-              | Record.Port _ =>
-                let t := get_mut_back o2
-                ok { self3 with records := t }
-          else
-            unbind.Sockets.release fictionet_corepoolPoolRRecordIdInst
-              fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-              coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
-              coremarkerCopyInst1 self2 record binding
-              fictionet_interface_streams.Call.Close
-        | Record.Waiting _ _ _ _ _ => ok self2
-        | Record.Connection _ _ => ok self2
-        | Record.Releasing _ => ok self2
-        | Record.Opening _ =>
-          let self3 ←
-            Sockets.set_record fictionet_corepoolPoolRRecordIdInst
-              fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-              coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
-              coremarkerCopyInst1 self2 record (Record.Connection Writing.Open
-              none)
-          Sockets.say fictionet_corepoolPoolRRecordIdInst
-            fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-            coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
-            coremarkerCopyInst1 self3
-            (fictionet_interface_sockets.Event.Opening record)
-        | Record.Port _ => ok self2
-    else
-      let (_, t) ←
-        fictionet_corepoolPoolRRecordIdInst.give self2.records record
-      Sockets.tell fictionet_corepoolPoolRRecordIdInst
-        fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-        coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
-        coremarkerCopyInst1 { self2 with records := t } (ToTransport.Tcp
-        (fictionet_interface_streams.Command.Stream slot
-        fictionet_interface_streams.Call.Abort))
 
 end fictionet_engine_sockets

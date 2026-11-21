@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
-public import FictionetInterfaceDatagramsWithPorts.Groups.StepResult
+public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetInterfaceStreams.Groups.Notice
 public import FictionetInterfaceSockets.Groups.CallError
 public import FictionetInterfaceSockets.Groups.Command
@@ -48,11 +48,9 @@ inductive Event (E : Type _) (P : Type _) (F : Type _) (B : Type _) (D :
 | Released : fictionet_core.pool.Id → F → F → Event E P F B D M I X R C
 | Status : fictionet_core.pool.Id → I → Event E P F B D M I X R C
 | Writable : fictionet_core.pool.Id → Std.Usize → Event E P F B D M I X R C
-| UdpBound : fictionet_core.pool.Id → Event E P F B D M I X R C
 | Udp :
-  fictionet_core.pool.Id →
-  fictionet_interface_datagrams_with_ports.StepResult D M →
+  fictionet_interface_datagrams_with_ports.FromUdp fictionet_core.pool.Id D M
+    →
   Event E P F B D M I X R C
-| UdpClosed : fictionet_core.pool.Id → Event E P F B D M I X R C
 
 end fictionet_interface_sockets

@@ -25,18 +25,4 @@ namespace fictionet_engine_sockets
 def Writing.Insts.CoreCloneClone.clone (self : Writing) : Result Writing := do
   ok self
 
-/-- Trait implementation: [fictionet_engine_sockets::{impl core::clone::Clone for fictionet_engine_sockets::Writing}]
-    Source: 'engines/sockets/src/lib.rs' -/
-@[reducible]
-def Writing.Insts.CoreCloneClone : core.clone.Clone Writing := {
-  clone := Writing.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_sockets::{impl core::marker::Copy for fictionet_engine_sockets::Writing}]
-    Source: 'engines/sockets/src/lib.rs' -/
-@[reducible]
-def Writing.Insts.CoreMarkerCopy : core.marker.Copy Writing := {
-  cloneInst := Writing.Insts.CoreCloneClone
-}
-
 end fictionet_engine_sockets
