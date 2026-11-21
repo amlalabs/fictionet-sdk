@@ -55,3 +55,14 @@ public import FictionetProtoJose.Groups.jwt_VerifiedJwt
 public import FictionetProtoJose.Groups.Error_Insts_CoreCloneClone_clone
 public import FictionetProtoJose.Groups.Error_Insts_CoreCmpPartialEqError_eq
 public import FictionetProtoJose.Groups.Error_Insts_CoreMarkerStructuralPartialEq
+public import FictionetProtoJose.Groups.uri_Class
+public import FictionetProtoJose.Groups.uri_is_alpha
+public import FictionetProtoJose.Groups.uri_is_digit
+public import FictionetProtoJose.Groups.uri_is_sub_delim
+public import FictionetProtoJose.Groups.uri_escapes
+public import FictionetProtoJose.Groups.uri_find_loop
+public import FictionetProtoJose.Groups.uri_run_loop
+public import FictionetProtoJose.Groups.uri_Last
+public import FictionetProtoJose.Groups.uri_find_double_colon_loop
+public import FictionetProtoJose.Groups.uri_ip_future
+public import FictionetProtoJose.Groups.uri_optional_query

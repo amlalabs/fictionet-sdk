@@ -4,6 +4,7 @@ import JoseFieldsRfc
 import JoseJwkRfc
 import JoseVerifyRfc
 import JoseVerifyExample
+import JoseUriRfc
 import JoseSatisfiable
 
 /-! # JOSE compact JWS: the RFC acceptance test
@@ -606,6 +607,87 @@ theorem verify_accepted : ∃ n final back,
     simp [none0] at len)
   (pin := 18031472511181569951)
 
+/-- `s:`, the shortest URI. -/
+def sColon : Slice U8 := Slice.from [115#u8, 58#u8] (by
+  have : 4294967295 ≤ Usize.max := by scalar_tac
+  simp; omega)
+
+/-- `1:`, which has a colon and is no URI. -/
+def oneColon : Slice U8 := Slice.from [49#u8, 58#u8] (by
+  have : 4294967295 ≤ Usize.max := by scalar_tac
+  simp; omega)
+
+theorem add_lit {x y z : Usize} (h : x.val + y.val = z.val) : x + y = ok z := by
+  obtain ⟨w, run, wv⟩ := JoseCodec.ok_of_spec (UScalar.add_spec (x := x) (y := y) (by
+    have := z.hBounds
+    rw [← h] at this
+    scalar_tac))
+  rw [run]
+  congr
+  apply UScalar.eq_of_val_eq
+  rw [wv, h]
+
+theorem sColon_val : sColon.val = [115#u8, 58#u8] := by simp [sColon]
+
+theorem sColon_len : sColon.len = 2#usize := by
+  apply UScalar.eq_of_val_eq
+  simp [Slice.len, sColon_val]
+
+theorem sColon_index (i : Usize) (x : U8) (h : sColon.val[i.val]? = some x) :
+    sColon.index_usize i = ok x := by
+  simp [Slice.index_usize, Slice.getElem?_Usize_eq, h]
+
+theorem sColon_colon : uri.find_loop sColon sColon.len 58#u8 0#usize = ok 1#usize := by
+  have r0 := sColon_index 0#usize 115#u8 (by simp [sColon_val])
+  have r1 := sColon_index 1#usize 58#u8 (by simp [sColon_val])
+  have step : uri.find_loop sColon 2#usize 58#u8 1#usize = ok 1#usize := by
+    rw [uri.find_loop]
+    simp [r1]
+  rw [uri.find_loop, sColon_len]
+  simp [r0, add_lit (x := 0#usize) (y := 1#usize) (z := 1#usize) (by simp), step]
+
+theorem sColon_uri : uri.is_uri sColon = ok true := by
+  have r0 := sColon_index 0#usize 115#u8 (by simp [sColon_val])
+  have scheme : uri.run_loop sColon 1#usize uri.Class.Scheme 1#usize = ok true := by
+    rw [uri.run_loop]; simp
+  have hash : uri.find_loop sColon 2#usize 35#u8 2#usize = ok 2#usize := by
+    rw [uri.find_loop]; simp
+  have question : uri.find_loop sColon 2#usize 63#u8 2#usize = ok 2#usize := by
+    rw [uri.find_loop]; simp
+  unfold uri.is_uri uri.scheme uri.hier_part uri.optional_query
+  simp only [uri.find, uri.run]
+  rw [sColon_colon]
+  have two : (1#usize : Usize) + 1#usize = ok 2#usize := add_lit (by simp)
+  simp [sColon_len, r0, uri.is_alpha, scheme, two, hash, question]
+
+#rfc_acceptance JoseUriRfc.is_uri_rfc
+  (witness := ⟨sColon, sColon_uri, trivial⟩)
+  (mutant uri.is_uri := fun _ => ok true)
+  (refutes := fun claim => by
+    obtain ⟨scheme, hier, query, fragment, _, _, _, _, spelled⟩ := claim none0 rfl
+    have len := congrArg List.length spelled
+    simp [none0] at len)
+  (pin := 4508902385164725880)
+
+theorem empty_string_or_uri : uri.string_or_uri none0 = ok true := by
+  unfold uri.string_or_uri
+  simp only [uri.find]
+  rw [uri.find_loop]
+  simp [none0, Slice.len]
+
+#rfc_acceptance JoseUriRfc.string_or_uri_rfc
+  (witness := ⟨none0, empty_string_or_uri, trivial⟩)
+  (mutant uri.string_or_uri := fun _ => ok true)
+  (refutes := fun claim => by
+    have h := claim oneColon rfl (by simp [oneColon])
+    obtain ⟨scheme, hier, query, fragment, ⟨first, rest, rfl, alpha, _⟩, _, _, _, spelled⟩ := h
+    have v : oneColon.val = [49#u8, 58#u8] := by simp [oneColon]
+    rw [v] at spelled
+    simp only [List.cons_append, List.cons.injEq] at spelled
+    rw [← spelled.1] at alpha
+    simp [JoseProtoSpec.Rfc3986.alpha] at alpha)
+  (pin := 18443288610036326496)
+
 #rfc_coverage (spec := JoseProtoSpec)
   JoseProtoSpec.dot => JoseCodecRfc.split_rfc
   JoseProtoSpec.compact => JoseCodecRfc.encode_jws_rfc
@@ -619,5 +701,51 @@ theorem verify_accepted : ∃ n final back,
   JoseProtoSpec.JwkValidation => JoseJwkRfc.key_members_rfc
   JoseProtoSpec.thumbprintInput => JoseFieldsRfc.thumbprint_input_rfc
   JoseProtoSpec.VerifyContract => not covered
+  JoseProtoSpec.CriticalRecipient => JoseFieldsRfc.check_header_rfc
+  JoseProtoSpec.CriticalProducer => JoseFieldsRfc.check_header_rfc
+  JoseProtoSpec.CriticalChoice.Holds => JoseFieldsRfc.check_header_rfc
+  JoseProtoSpec.JwtEncodedPayload => JoseFieldsRfc.check_header_rfc
+  JoseProtoSpec.OptionalClaim => JoseFieldsRfc.parse_claims_rfc
+  JoseProtoSpec.Ed25519Okp => JoseJwkRfc.key_members_rfc
+  JoseProtoSpec.UseKeyOpsConsistent => JoseJwkRfc.key_members_rfc
+  JoseProtoSpec.NamesUnique => not covered
+  JoseProtoSpec.KeyUseProducer => not covered
+  JoseProtoSpec.TypRecommendation => not covered
+  JoseProtoSpec.JwkSetValidation => not covered
+  JoseProtoSpec.JwkSetEd25519Key => not covered
+  JoseProtoSpec.ClaimsValidWithLeeway => not covered
+  JoseProtoSpec.DateValidWithLeeway => not covered
+  JoseProtoSpec.DirectJwtContent => not covered
+  JoseProtoSpec.jwtMediaType => not covered
+  JoseProtoSpec.Uri3986 => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.StringOrURI => JoseUriRfc.string_or_uri_rfc
+  JoseProtoSpec.Rfc3986.Uri => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.Scheme => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.HierPart => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.Authority => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.Userinfo => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.Host => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.IPLiteral => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.IPv6address => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.Groups => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.Leading => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.Ls32 => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.H16 => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.IPv4address => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.DecOctet => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.IPvFuture => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.RegName => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.PathAbempty => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.PathAbsolute => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.PathRootless => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.Segment => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.SegmentNz => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.Query => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.pcharPlain => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.unreserved => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.subDelim => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.alpha => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.digit => JoseUriRfc.is_uri_rfc
+  JoseProtoSpec.Rfc3986.hexdig => JoseUriRfc.is_uri_rfc
 
 end JoseAcceptance
