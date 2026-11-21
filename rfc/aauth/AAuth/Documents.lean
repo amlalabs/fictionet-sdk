@@ -253,7 +253,7 @@ draft-hardt-aauth-r3-00 10.1:
 object `{ s256, excerpt?, media_type? }` standing for a large or sensitive
 value. -/
 inductive ProposalValue where
-  | inline (value : JsonProtoSpec.Value)
+  | inline (value : (JsonProtoSpec.ValueOf (List Char) JsonProtoSpec.Decimal))
   | digest (s256 : Wire.Bytes) (excerpt mediaType : Option (List Char))
 
 /- RFC text (verbatim):
@@ -354,11 +354,11 @@ draft-hardt-aauth-r3-00 10.1:
 /-- An R3 document's fields (§7.1) and a proposal's additions (§10.1). -/
 structure Fields where
   vocabulary : List Char
-  operations : List JsonProtoSpec.Value
+  operations : List (JsonProtoSpec.ValueOf (List Char) JsonProtoSpec.Decimal)
   account : Option (List Char)
   display : Option Display
   parameters : Option (List (List Char × ProposalValue)) := none
-  result : Option JsonProtoSpec.Value := none
+  result : Option (JsonProtoSpec.ValueOf (List Char) JsonProtoSpec.Decimal) := none
 
 /- RFC text (verbatim):
 draft-hardt-aauth-r3-00 7.1:
@@ -535,13 +535,13 @@ draft-hardt-aauth-r3-00 10.2:
 /-- §10.2 step 3: "inline parameter values MUST be compared structurally (JSON
 value equality — member order and insignificant whitespace do not affect the
 result)". -/
-inductive JsonSame : JsonProtoSpec.Value → JsonProtoSpec.Value → Prop where
+inductive JsonSame : (JsonProtoSpec.ValueOf (List Char) JsonProtoSpec.Decimal) → (JsonProtoSpec.ValueOf (List Char) JsonProtoSpec.Decimal) → Prop where
   | null : JsonSame .null .null
   | boolean {b : Bool} : JsonSame (.boolean b) (.boolean b)
   | number {n : JsonProtoSpec.Decimal} : JsonSame (.number n) (.number n)
   | string {s : List Char} : JsonSame (.string s) (.string s)
-  | array {xs ys : List JsonProtoSpec.Value} : JsonSameItems xs ys → JsonSame (.array xs) (.array ys)
-  | object {xs ys ys' : List (List Char × JsonProtoSpec.Value)} :
+  | array {xs ys : List (JsonProtoSpec.ValueOf (List Char) JsonProtoSpec.Decimal)} : JsonSameItems xs ys → JsonSame (.array xs) (.array ys)
+  | object {xs ys ys' : List (List Char × (JsonProtoSpec.ValueOf (List Char) JsonProtoSpec.Decimal))} :
       ys'.Perm ys → JsonSameMembers xs ys' → JsonSame (.object xs) (.object ys)
 
 /- RFC text (verbatim):
@@ -610,9 +610,9 @@ draft-hardt-aauth-r3-00 10.2:
      the agent sends the call again rather than polling the original
      pending URL.
 -/
-inductive JsonSameItems : List JsonProtoSpec.Value → List JsonProtoSpec.Value → Prop where
+inductive JsonSameItems : List (JsonProtoSpec.ValueOf (List Char) JsonProtoSpec.Decimal) → List (JsonProtoSpec.ValueOf (List Char) JsonProtoSpec.Decimal) → Prop where
   | nil : JsonSameItems [] []
-  | cons {x y : JsonProtoSpec.Value} {xs ys : List JsonProtoSpec.Value} :
+  | cons {x y : (JsonProtoSpec.ValueOf (List Char) JsonProtoSpec.Decimal)} {xs ys : List (JsonProtoSpec.ValueOf (List Char) JsonProtoSpec.Decimal)} :
       JsonSame x y → JsonSameItems xs ys → JsonSameItems (x :: xs) (y :: ys)
 
 /- RFC text (verbatim):
@@ -682,9 +682,9 @@ draft-hardt-aauth-r3-00 10.2:
      pending URL.
 -/
 inductive JsonSameMembers :
-    List (List Char × JsonProtoSpec.Value) → List (List Char × JsonProtoSpec.Value) → Prop where
+    List (List Char × (JsonProtoSpec.ValueOf (List Char) JsonProtoSpec.Decimal)) → List (List Char × (JsonProtoSpec.ValueOf (List Char) JsonProtoSpec.Decimal)) → Prop where
   | nil : JsonSameMembers [] []
-  | cons {n : List Char} {x y : JsonProtoSpec.Value} {xs ys : List (List Char × JsonProtoSpec.Value)} :
+  | cons {n : List Char} {x y : (JsonProtoSpec.ValueOf (List Char) JsonProtoSpec.Decimal)} {xs ys : List (List Char × (JsonProtoSpec.ValueOf (List Char) JsonProtoSpec.Decimal))} :
       JsonSame x y → JsonSameMembers xs ys → JsonSameMembers ((n, x) :: xs) ((n, y) :: ys)
 end
 
@@ -757,7 +757,7 @@ draft-hardt-aauth-r3-00 10.2:
 /-- One parameter of the actual call: its JSON value and the bytes of the
 value as the agent presented it. -/
 structure Presented where
-  value : JsonProtoSpec.Value
+  value : (JsonProtoSpec.ValueOf (List Char) JsonProtoSpec.Decimal)
   bytes : Wire.Bytes
 
 /- RFC text (verbatim):
