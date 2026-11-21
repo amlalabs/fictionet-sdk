@@ -8,7 +8,7 @@ mod support;
 
 use fictionet_core::{Down, FromIter, SM, Source, Time, Up};
 use fictionet_engine_udp::{
-    Address, BindRefusal, Command, DropReason, FromUdp, HostUp, SendOutcome, SendRefusal, ToIp,
+    Address, BindRefusal, Command, DropReason, FromUdp, HostUp, IpRequest, SendOutcome, SendRefusal,
 };
 use support::*;
 
@@ -217,7 +217,7 @@ fn a_datagram_to_another_port_is_not_taken() {
         // Unreachable.
         assert!(matches!(
             next_out(&mut udp),
-            Some(ToIp::PortUnreachable(p)) if p.datagram.datagram.source.same(&f.remote)
+            Some(IpRequest::PortUnreachable(p)) if p.datagram.datagram.source.same(&f.remote)
         ));
     }
 }
@@ -233,7 +233,10 @@ fn a_binding_to_one_address_takes_only_that_address() {
         let ip_bound = bind(&mut udp, Some(f.local), LOCAL_PORT + 1).expect("a free port");
         arrive(&mut udp, &from_remote(&f, f.other, LOCAL_PORT + 1, PAYLOAD));
         assert!(up_datagram(&mut udp).is_none());
-        assert!(matches!(next_out(&mut udp), Some(ToIp::PortUnreachable(_))));
+        assert!(matches!(
+            next_out(&mut udp),
+            Some(IpRequest::PortUnreachable(_))
+        ));
         arrive(&mut udp, &from_remote(&f, f.local, LOCAL_PORT + 1, PAYLOAD));
         assert!(received(&mut udp, &ip_bound).is_some());
     }
@@ -292,7 +295,10 @@ fn closing_frees_the_endpoint_and_drops_what_it_held() {
             Err(SendRefusal::PortNotSenders)
         );
         arrive(&mut udp, &from_remote(&f, f.local, LOCAL_PORT, PAYLOAD));
-        assert!(matches!(next_out(&mut udp), Some(ToIp::PortUnreachable(_))));
+        assert!(matches!(
+            next_out(&mut udp),
+            Some(IpRequest::PortUnreachable(_))
+        ));
         let again = bind(&mut udp, None, LOCAL_PORT).expect("the port is free again");
         let _ = again;
         assert!(

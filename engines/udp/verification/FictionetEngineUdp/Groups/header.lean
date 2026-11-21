@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
+public import FictionetProtoUdp.Groups.udp_Header
+public import FictionetProtoUdp.Groups.udp_Header_new
+public import FictionetPz.Groups.byteorder_U16_get
 public import FictionetEngineUdp.Groups.DropReason
 public import FictionetEngineUdp.Groups.word
 @[expose] public section
@@ -21,18 +24,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::Fields]
-    Source: 'engines/udp/src/lib.rs' -/
-structure Fields where
-  source : Std.U16
-  destination : Std.U16
-  length : Std.U16
-  checksum : Std.U16
-
 /-- [fictionet_engine_udp::header]:
     Source: 'engines/udp/src/lib.rs' -/
 def header
-  (bytes : Slice Std.U8) : Result (core.result.Result Fields DropReason) := do
+  (bytes : Slice Std.U8) :
+  Result (core.result.Result fictionet_proto_udp.udp.Header DropReason)
+  := do
   let i := Slice.len bytes
   if i < fictionet_proto_udp.udp.HEADER_LEN
   then ok (core.result.Result.Err DropReason.Short)
@@ -49,11 +46,11 @@ def header
     let i10 ← Slice.index_usize bytes 6#usize
     let i11 ← Slice.index_usize bytes 7#usize
     let i12 ← word i10 i11
-    let i13 ← lift (core.convert.num.FromUsizeU16.from i9)
-    if i13 < fictionet_proto_udp.udp.HEADER_LEN
+    let found ← fictionet_proto_udp.udp.Header.new i3 i6 i9 i12
+    let i13 ← fictionet_pz.byteorder.U16.get found.length
+    let i14 ← lift (core.convert.num.FromUsizeU16.from i13)
+    if i14 < fictionet_proto_udp.udp.HEADER_LEN
     then ok (core.result.Result.Err DropReason.BadLength)
-    else
-      ok (core.result.Result.Ok
-        { source := i3, destination := i6, length := i9, checksum := i12 })
+    else ok (core.result.Result.Ok found)
 
 end fictionet_engine_udp

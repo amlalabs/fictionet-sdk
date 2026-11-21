@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.Wake
+public import FictionetEngineUdp.Groups.kept_Waiting
 public import FictionetEngineUdp.Groups.Config
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -21,23 +22,36 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::layer::{impl fictionet_core::Wake for fictionet_engine_udp::Udp<P, B, L, R, D, E, S, X, K>}::wake]:
+/-- [fictionet_engine_udp::layer::{impl fictionet_core::Wake for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::wake]:
     Source: 'engines/udp/src/layer.rs'
     Visibility: public -/
 def Udp.Insts.Fictionet_coreWake.wake
-  {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {E : Type _}
-  {S : Type _} {X : Type _} {K : Type _} (self : Udp P B L R D E S X K) :
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
+  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
+  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
+  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
+  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
+  Clause0_Index Clause0_Packets)
+  (self : Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
+  Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  :
   Result (Option fictionet_core.Time)
   := do
   ok none
 
-/-- Trait implementation: [fictionet_engine_udp::layer::{impl fictionet_core::Wake for fictionet_engine_udp::Udp<P, B, L, R, D, E, S, X, K>}]
+/-- Trait implementation: [fictionet_engine_udp::layer::{impl fictionet_core::Wake for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}]
     Source: 'engines/udp/src/layer.rs' -/
 @[reducible]
-def Udp.Insts.Fictionet_coreWake (P : Type _) (B : Type _) (L : Type _) (R :
-  Type _) (D : Type _) (E : Type _) (S : Type _) (X : Type _) (K : Type _) :
-  fictionet_core.Wake (Udp P B L R D E S X K) := {
-  wake := Udp.Insts.Fictionet_coreWake.wake
+def Udp.Insts.Fictionet_coreWake {M : Type _} {Clause0_Ip : Type _}
+  {Clause0_Link : Type _} {Clause0_Packet : Type _} {Clause0_Rows : Type _}
+  {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends :
+  Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _} (memoryMemoryInst
+  : memory.Memory M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
+  Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  : fictionet_core.Wake (Udp M Clause0_Ip Clause0_Link Clause0_Packet
+  Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index
+  Clause0_Packets) := {
+  wake := Udp.Insts.Fictionet_coreWake.wake memoryMemoryInst
 }
 
 end fictionet_engine_udp
