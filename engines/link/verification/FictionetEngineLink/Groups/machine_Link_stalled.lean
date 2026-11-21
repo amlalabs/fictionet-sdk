@@ -2,11 +2,15 @@
 module
 public import Aeneas
 public import FictionetEngineLink.Groups.table_Timer
+public import FictionetEngineLink.Groups.machine_Need
 public import FictionetEngineLink.Groups.wire_Message
+public import FictionetEngineLink.Groups.machine_Need_NOTHING
 public import FictionetEngineLink.Groups.machine_Link_draw_reachable
+public import FictionetEngineLink.Groups.machine_Link_down_size
+public import FictionetEngineLink.Groups.discovery_Link_park
+public import FictionetEngineLink.Groups.machine_Need_any
 public import FictionetEngineLink.Groups.machine_Link_reach
 public import FictionetEngineLink.Groups.table_Table_pop
-public import FictionetEngineLink.Groups.machine_Link_resume
 public import FictionetEngineLink.Groups.table_Table_next
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -37,7 +41,121 @@ def machine.Link.stalled
   Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up) :
   Result Bool
   := do
-  ok (core.option.Option.is_some self.stall)
+  machine.Need.any self.stall
+
+/-- [fictionet_engine_link::machine::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::advance_timers]:
+    Source: 'engines/link/src/machine.rs' -/
+def machine.Link.advance_timers
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up) (now : Std.U64)
+  (ran : Bool) :
+  Result (Bool × (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up))
+  := do
+  let b ← machine.Link.idle_until memoryMemoryInst self now
+  if b
+  then
+    let self1 ← machine.Link.reach memoryMemoryInst self now
+    ok (ran, self1)
+  else
+    let (fired, self1) ← machine.Link.run_due memoryMemoryInst self now
+    let b1 ← machine.Link.stalled memoryMemoryInst self1
+    if b1
+    then ok (ran || fired, self1)
+    else
+      let self2 ← machine.Link.reach memoryMemoryInst self1 now
+      let (c, i, t, t1, s, o, i1, t2, r, t3, r1, o1, i2, i3, o2, i4, o3, i5,
+        i6, i7, i8, i9, i10, i11, i12, o4, h, b2, b3, n, o5) ←
+        if self2.now >= self2.redraw_at
+        then
+          do
+          let (i13, self3) ←
+            machine.Link.draw_reachable memoryMemoryInst self2
+              self2.base_reachable_ms
+          let i14 ← lift (core.num.U64.saturating_add self3.now 7200000#u64)
+          ok (self3.config, self3.now, self3.table, self3.packets,
+            self3.random, self3.ipv4, self3.ipv6, self3.down_places,
+            self3.down, self3.up_places, self3.up, self3.addresses,
+            self3.address_count, self3.formed, self3.routers,
+            self3.router_count, self3.prefixes, self3.prefix_count, self3.mtu,
+            self3.hop_limit, self3.base_reachable_ms, i13, i14,
+            self3.retrans_ms, self3.solicitations, self3.solicit_at,
+            self3.heard, self3.managed, self3.other, self3.stall, self3.advert)
+        else
+          ok (self2.config, self2.now, self2.table, self2.packets,
+            self2.random, self2.ipv4, self2.ipv6, self2.down_places,
+            self2.down, self2.up_places, self2.up, self2.addresses,
+            self2.address_count, self2.formed, self2.routers,
+            self2.router_count, self2.prefixes, self2.prefix_count, self2.mtu,
+            self2.hop_limit, self2.base_reachable_ms, self2.reachable_ms,
+            self2.redraw_at, self2.retrans_ms, self2.solicitations,
+            self2.solicit_at, self2.heard, self2.managed, self2.other,
+            self2.stall, self2.advert)
+      ok (ran || fired,
+        {
+          config := c,
+          now := i,
+          table := t,
+          packets := t1,
+          random := s,
+          ipv4 := o,
+          ipv6 := i1,
+          down_places := t2,
+          down := r,
+          up_places := t3,
+          up := r1,
+          addresses := o1,
+          address_count := i2,
+          formed := i3,
+          routers := o2,
+          router_count := i4,
+          prefixes := o3,
+          prefix_count := i5,
+          mtu := i6,
+          hop_limit := i7,
+          base_reachable_ms := i8,
+          reachable_ms := i9,
+          redraw_at := i10,
+          retrans_ms := i11,
+          solicitations := i12,
+          solicit_at := o4,
+          heard := h,
+          managed := b2,
+          other := b3,
+          stall := n,
+          advert := o5
+        })
+
+/-- [fictionet_engine_link::machine::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::resume]:
+    Source: 'engines/link/src/machine.rs' -/
+def machine.Link.resume
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up) (need : machine.Need)
+  (now : Std.U64) :
+  Result (Bool × (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up))
+  := do
+  let b ← machine.Link.fits memoryMemoryInst self need
+  if b
+  then
+    let (resumed, self1) ←
+      discovery.Link.resume_advert memoryMemoryInst
+        { self with stall := machine.Need.NOTHING }
+    let b1 ← machine.Link.stalled memoryMemoryInst self1
+    if b1
+    then ok (resumed, self1)
+    else machine.Link.advance_timers memoryMemoryInst self1 now resumed
+  else ok (false, self)
 
 /-- [fictionet_engine_link::machine::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::advance]:
     Source: 'engines/link/src/machine.rs' -/
@@ -52,88 +170,15 @@ def machine.Link.advance
   Result (Bool × (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
     Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up))
   := do
-  let (o, self1) ← machine.Link.resume memoryMemoryInst self
-  match o with
-  | none => ok (false, self1)
-  | some resumed =>
-    let b ← machine.Link.stalled memoryMemoryInst self1
-    if b
-    then ok (resumed, self1)
-    else
-      let b1 ← machine.Link.idle_until memoryMemoryInst self1 now
-      if b1
-      then
-        let self2 ← machine.Link.reach memoryMemoryInst self1 now
-        ok (resumed, self2)
-      else
-        let (ran, self2) ← machine.Link.run_due memoryMemoryInst self1 now
-        let b2 ← machine.Link.stalled memoryMemoryInst self2
-        if b2
-        then ok (resumed || ran, self2)
-        else
-          let self3 ← machine.Link.reach memoryMemoryInst self2 now
-          let (c, i, t, t1, s, o1, i1, t2, r, t3, r1, o2, i2, i3, o3, i4, o4,
-            i5, i6, i7, i8, i9, i10, i11, i12, o5, h, b3, b4, o6, o7) ←
-            if self3.now >= self3.redraw_at
-            then
-              do
-              let (i13, self4) ←
-                machine.Link.draw_reachable memoryMemoryInst self3
-                  self3.base_reachable_ms
-              let i14 ←
-                lift (core.num.U64.saturating_add self4.now 7200000#u64)
-              ok (self4.config, self4.now, self4.table, self4.packets,
-                self4.random, self4.ipv4, self4.ipv6, self4.down_places,
-                self4.down, self4.up_places, self4.up, self4.addresses,
-                self4.address_count, self4.formed, self4.routers,
-                self4.router_count, self4.prefixes, self4.prefix_count,
-                self4.mtu, self4.hop_limit, self4.base_reachable_ms, i13, i14,
-                self4.retrans_ms, self4.solicitations, self4.solicit_at,
-                self4.heard, self4.managed, self4.other, self4.stall,
-                self4.advert)
-            else
-              ok (self3.config, self3.now, self3.table, self3.packets,
-                self3.random, self3.ipv4, self3.ipv6, self3.down_places,
-                self3.down, self3.up_places, self3.up, self3.addresses,
-                self3.address_count, self3.formed, self3.routers,
-                self3.router_count, self3.prefixes, self3.prefix_count,
-                self3.mtu, self3.hop_limit, self3.base_reachable_ms,
-                self3.reachable_ms, self3.redraw_at, self3.retrans_ms,
-                self3.solicitations, self3.solicit_at, self3.heard,
-                self3.managed, self3.other, self3.stall, self3.advert)
-          ok (resumed || ran,
-            {
-              config := c,
-              now := i,
-              table := t,
-              packets := t1,
-              random := s,
-              ipv4 := o1,
-              ipv6 := i1,
-              down_places := t2,
-              down := r,
-              up_places := t3,
-              up := r1,
-              addresses := o2,
-              address_count := i2,
-              formed := i3,
-              routers := o3,
-              router_count := i4,
-              prefixes := o4,
-              prefix_count := i5,
-              mtu := i6,
-              hop_limit := i7,
-              base_reachable_ms := i8,
-              reachable_ms := i9,
-              redraw_at := i10,
-              retrans_ms := i11,
-              solicitations := i12,
-              solicit_at := o5,
-              heard := h,
-              managed := b3,
-              other := b4,
-              stall := o6,
-              advert := o7
-            })
+  let b ← machine.Need.any self.stall
+  if b
+  then machine.Link.resume memoryMemoryInst self self.stall now
+  else
+    let b1 ← machine.Link.idle_until memoryMemoryInst self now
+    if b1
+    then
+      let self1 ← machine.Link.reach memoryMemoryInst self now
+      ok (false, self1)
+    else machine.Link.advance_timers memoryMemoryInst self now false
 
 end fictionet_engine_link

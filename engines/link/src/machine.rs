@@ -63,6 +63,12 @@ impl Need {
     /// is reported assigned and maybe deprecated, a refreshed one deprecated
     /// or preferred again.
     pub(crate) const PREFIX: Self = Self { down: 0, up: 2 };
+    /// Whether the work needs any place: work that needs none never waits,
+    /// so the stall of nothing is no stall.
+    pub(crate) const fn any(self) -> bool {
+        self.down + self.up > 0
+    }
+
     /// An address assigned: reported assigned, and deprecated when its
     /// preferred lifetime is over.
     pub(crate) const ASSIGNED: Self = Self { down: 0, up: 2 };
@@ -131,9 +137,9 @@ pub struct Link<M: Memory> {
     /// The M and O flags of the last Router Advertisement (RFC 4861 4.2).
     pub(crate) managed: bool,
     pub(crate) other: bool,
-    /// Work that is owed but waits for room in the rings: a timer due at
-    /// `now`, or the rest of `advert`. `None` when nothing waits.
-    pub(crate) stall: Option<Need>,
+    /// The room owed work waits for: a timer due at `now`, or the rest of
+    /// `advert`. `Need::NOTHING` when nothing waits.
+    pub(crate) stall: Need,
     /// A Router Advertisement whose options wait for room.
     pub(crate) advert: Option<Advert<M::Packet>>,
 }
@@ -203,7 +209,7 @@ impl<M: Memory> Link<M> {
             heard: Heard::Nothing,
             managed: false,
             other: false,
-            stall: None,
+            stall: Need::NOTHING,
             advert: None,
         };
         link.reachable_ms = link.draw_reachable(30_000);
@@ -292,22 +298,21 @@ impl<M: Memory> Link<M> {
     }
 
     /// Whether the rings have the places `need` names free.
+    #[inline]
     pub(crate) fn fits(&self, need: Need) -> bool {
         self.down_free() >= need.down && self.up_free() >= need.up
     }
 
     /// Whether no owed work waits for room it does not have.
+    #[inline]
     fn unstalled(&self) -> bool {
-        let stall = self.stall;
-        match stall {
-            Some(need) => self.fits(need),
-            None => true,
-        }
+        self.fits(self.stall)
     }
 
     /// The places a request from IP may fill above: its address reports
     /// (two for an address installed at once), or an Address Unreachable
     /// report for each packet waiting for a neighbor it says is failing.
+    #[inline]
     fn request_up(&self) -> usize {
         let queue = usize::from(self.config.queue_packets_max);
         if queue > 2 { queue } else { 2 }
@@ -318,6 +323,7 @@ impl<M: Memory> Link<M> {
     /// packets it may release, and a place for IP. A Router
     /// Advertisement's options ask for their own room as they are read.
     #[must_use]
+    #[inline]
     pub fn frame_room(&self) -> bool {
         self.unstalled()
             && self.table.free() > FRAME_ROWS
@@ -327,6 +333,7 @@ impl<M: Memory> Link<M> {
 
     /// Whether the link has room for a request from IP.
     #[must_use]
+    #[inline]
     pub fn request_room(&self) -> bool {
         self.unstalled()
             && self.table.free() > REQUEST_ROWS
@@ -475,7 +482,7 @@ impl<M: Memory> Link<M> {
             self.reach(at);
             let need = self.work_need(work);
             if !self.fits(need) {
-                self.stall = Some(need);
+                self.stall = need;
                 return ran;
             }
             self.run(work, now);
@@ -483,24 +490,9 @@ impl<M: Memory> Link<M> {
         }
     }
 
-    /// Resumes the owed work that stalled, once the rings have room for
-    /// it: the rest of a Router Advertisement now, a timer when the timers
-    /// run. `None` while it still has no room; else whether work ran, and
-    /// the stall is then cleared unless that work stalled again.
-    fn resume(&mut self) -> Option<bool> {
-        let stall = self.stall;
-        let Some(need) = stall else {
-            return Some(false);
-        };
-        if !self.fits(need) {
-            return None;
-        }
-        self.stall = None;
-        Some(self.resume_advert())
-    }
-
     /// Whether no timer is due by `now` and `ReachableTime` need not be
     /// drawn again: the clock alone moves.
+    #[inline]
     fn idle_until(&self, now: u64) -> bool {
         let timer = match self.table.next() {
             Some(due) => due > now,
@@ -516,32 +508,60 @@ impl<M: Memory> Link<M> {
     /// Brings the link to `now`: the owed work that stalled first, then
     /// every timer due by then at its own moment, in order. The link
     /// stops at work it has no room for. Whether work ran.
+    #[allow(
+        clippy::inline_always,
+        reason = "Measured: as a call, every step pays for the stall check and the idle test (536 against 554 instructions per received IPv4 frame)."
+    )]
+    #[inline(always)]
     fn advance(&mut self, now: u64) -> bool {
-        let Some(resumed) = self.resume() else {
+        let stall = self.stall;
+        if !stall.any() {
+            if self.idle_until(now) {
+                self.reach(now);
+                return false;
+            }
+            return self.advance_timers(now, false);
+        }
+        self.resume(stall, now)
+    }
+
+    /// Resumes the owed work that stalled, once the rings have the room
+    /// `need` names: the rest of a Router Advertisement now, a timer with
+    /// the timers. Whether work ran.
+    fn resume(&mut self, need: Need, now: u64) -> bool {
+        if !self.fits(need) {
             return false;
-        };
+        }
+        self.stall = Need::NOTHING;
+        let resumed = self.resume_advert();
         if self.stalled() {
             return resumed;
         }
+        self.advance_timers(now, resumed)
+    }
+
+    /// Runs the timers due by `now` and brings the clock there, unless one
+    /// stalls. Whether work ran, `ran` included.
+    fn advance_timers(&mut self, now: u64, ran: bool) -> bool {
         if self.idle_until(now) {
             self.reach(now);
-            return resumed;
+            return ran;
         }
-        let ran = self.run_due(now);
+        let fired = self.run_due(now);
         if self.stalled() {
-            return resumed | ran;
+            return ran | fired;
         }
         self.reach(now);
         if self.now >= self.redraw_at {
             self.reachable_ms = self.draw_reachable(self.base_reachable_ms);
             self.redraw_at = self.now.saturating_add(7_200_000);
         }
-        resumed | ran
+        ran | fired
     }
 
     /// Whether owed work waits for room.
     const fn stalled(&self) -> bool {
-        self.stall.is_some()
+        self.stall.any()
     }
 
     /// The interface's view of an address, for checking received Neighbor
@@ -668,10 +688,11 @@ impl<M: Memory> Room<Down<FromIp<M>>> for Link<M> {
 /// While owed work waits for room, the link wakes only once a neighbor has
 /// pulled enough: at the moment it stalled, which has passed.
 impl<M: Memory> Wake for Link<M> {
+    #[inline]
     fn wake(&self) -> Option<Time> {
         let stall = self.stall;
-        if let Some(need) = stall {
-            if self.fits(need) {
+        if stall.any() {
+            if self.fits(stall) {
                 return Some(Time(self.now));
             }
             return None;

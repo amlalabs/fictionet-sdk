@@ -146,6 +146,7 @@ public import FictionetEngineLink.Groups.machine_Ipv6_Insts_CoreCloneClone_clone
 public import FictionetEngineLink.Groups.machine_Ipv6_Insts_CoreMarkerStructuralPartialEq
 public import FictionetEngineLink.Groups.machine_Ipv6_Insts_CoreCmpPartialEqIpv6_eq
 public import FictionetEngineLink.Groups.machine_Need_Insts_CoreCloneClone_clone
+public import FictionetEngineLink.Groups.machine_Need_any
 public import FictionetEngineLink.Groups.machine_Work
 public import FictionetEngineLink.Groups.machine_Heard_Insts_CoreCloneClone_clone
 public import FictionetEngineLink.Groups.machine_Heard_Insts_CoreMarkerStructuralPartialEq
@@ -175,7 +176,6 @@ public import FictionetEngineLink.Groups.machine_Link_reach
 public import FictionetEngineLink.Groups.table_Table_first
 public import FictionetEngineLink.Groups.machine_Link_work_need
 public import FictionetEngineLink.Groups.table_Table_pop
-public import FictionetEngineLink.Groups.machine_Link_resume
 public import FictionetEngineLink.Groups.table_Table_next
 public import FictionetEngineLink.Groups.machine_Link_stalled
 public import FictionetEngineLink.Groups.neighbors_Link_confirm

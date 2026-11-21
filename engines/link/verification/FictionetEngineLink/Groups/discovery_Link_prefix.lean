@@ -96,14 +96,14 @@ def discovery.Link.on_link_loop
   (at1 : Option fictionet_core.pool.Id) (i5 : Std.U16) (i6 : Std.U16)
   (i7 : Std.U8) (i8 : Std.U64) (i9 : Std.U64) (i10 : Std.U64) (i11 : Std.U64)
   (i12 : Std.U8) (o3 : Option Std.U64) (h : machine.Heard) (b : Bool)
-  (b1 : Bool) (o4 : Option machine.Need)
-  (o5 : Option (discovery.Advert Clause0_Packet)) (address : Std.U128) :
+  (b1 : Bool) (n : machine.Need)
+  (o4 : Option (discovery.Advert Clause0_Packet)) (address : Std.U128) :
   Result Bool
   := do
   match «at» with
   | none => ok false
   | some id =>
-    let o6 ←
+    let o5 ←
       discovery.Link.prefix memoryMemoryInst
         {
           config := c,
@@ -135,10 +135,10 @@ def discovery.Link.on_link_loop
           heard := h,
           managed := b,
           other := b1,
-          stall := o4,
-          advert := o5
+          stall := n,
+          advert := o4
         } id
-    match o6 with
+    match o5 with
     | none => ok false
     | some «prefix» =>
       let b2 ← discovery.alive i «prefix».expires
@@ -151,11 +151,11 @@ def discovery.Link.on_link_loop
         else
           discovery.Link.on_link_loop memoryMemoryInst «prefix».next c i t t1
             s o i1 t2 r t3 r1 o1 i2 i3 o2 i4 at1 i5 i6 i7 i8 i9 i10 i11 i12 o3
-            h b b1 o4 o5 address
+            h b b1 n o4 address
       else
         discovery.Link.on_link_loop memoryMemoryInst «prefix».next c i t t1 s
           o i1 t2 r t3 r1 o1 i2 i3 o2 i4 at1 i5 i6 i7 i8 i9 i10 i11 i12 o3 h b
-          b1 o4 o5 address
+          b1 n o4 address
 partial_fixpoint
 
 /-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::on_link]:

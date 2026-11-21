@@ -33,8 +33,6 @@ def machine.Link.unstalled
   Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up) :
   Result Bool
   := do
-  match self.stall with
-  | none => ok true
-  | some need => machine.Link.fits memoryMemoryInst self need
+  machine.Link.fits memoryMemoryInst self self.stall
 
 end fictionet_engine_link

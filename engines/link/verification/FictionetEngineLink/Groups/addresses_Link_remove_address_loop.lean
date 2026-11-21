@@ -67,8 +67,8 @@ def addresses.Link.remove_address_loop
   (o2 : Option fictionet_core.pool.Id) (i5 : Std.U16) (i6 : Std.U16)
   (i7 : Std.U8) (i8 : Std.U64) (i9 : Std.U64) (i10 : Std.U64) (i11 : Std.U64)
   (i12 : Std.U8) (o3 : Option Std.U64) (h : machine.Heard) (b : Bool)
-  (b1 : Bool) (o4 : Option machine.Need)
-  (o5 : Option (discovery.Advert Clause0_Packet)) (id : fictionet_core.pool.Id)
+  (b1 : Bool) (n : machine.Need)
+  (o4 : Option (discovery.Advert Clause0_Packet)) (id : fictionet_core.pool.Id)
   (before : Option fictionet_core.pool.Id) :
   Result ((table.Table Clause0_Packet Clause0_Rows Clause0_Buckets
     Clause0_Timers) × (Option fictionet_core.pool.Id))
@@ -76,7 +76,7 @@ def addresses.Link.remove_address_loop
   match «at» with
   | none => ok (t, at1)
   | some here =>
-    let o6 ←
+    let o5 ←
       addresses.Link.address memoryMemoryInst
         {
           config := c,
@@ -108,10 +108,10 @@ def addresses.Link.remove_address_loop
           heard := h,
           managed := b,
           other := b1,
-          stall := o4,
-          advert := o5
+          stall := n,
+          advert := o4
         } here
-    match o6 with
+    match o5 with
     | none => ok (t, at1)
     | some a =>
       let b2 ← fictionet_core.pool.Id.Insts.CoreCmpPartialEqId.eq here id
@@ -120,7 +120,7 @@ def addresses.Link.remove_address_loop
         match before with
         | none => ok (t, a.next)
         | some previous =>
-          let (o7, get_mut_back) ←
+          let (o6, get_mut_back) ←
             table.Table.get_mut
               memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
               memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
@@ -129,18 +129,18 @@ def addresses.Link.remove_address_loop
               memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
               memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
               t previous
-          match o7 with
+          match o6 with
           | none => let t4 := get_mut_back none
                     ok (t4, at1)
           | some row =>
             match row.body with
-            | rows.Body.Neighbor _ => let t4 := get_mut_back o7
+            | rows.Body.Neighbor _ => let t4 := get_mut_back o6
                                       ok (t4, at1)
-            | rows.Body.Arp _ => let t4 := get_mut_back o7
+            | rows.Body.Arp _ => let t4 := get_mut_back o6
                                  ok (t4, at1)
-            | rows.Body.Own4 _ => let t4 := get_mut_back o7
+            | rows.Body.Own4 _ => let t4 := get_mut_back o6
                                   ok (t4, at1)
-            | rows.Body.Destination _ => let t4 := get_mut_back o7
+            | rows.Body.Destination _ => let t4 := get_mut_back o6
                                          ok (t4, at1)
             | rows.Body.Address p =>
               let t4 :=
@@ -151,22 +151,22 @@ def addresses.Link.remove_address_loop
                       body := (rows.Body.Address { p with next := a.next })
                   })
               ok (t4, at1)
-            | rows.Body.Router _ => let t4 := get_mut_back o7
+            | rows.Body.Router _ => let t4 := get_mut_back o6
                                     ok (t4, at1)
-            | rows.Body.Prefix _ => let t4 := get_mut_back o7
+            | rows.Body.Prefix _ => let t4 := get_mut_back o6
                                     ok (t4, at1)
-            | rows.Body.Member _ => let t4 := get_mut_back o7
+            | rows.Body.Member _ => let t4 := get_mut_back o6
                                     ok (t4, at1)
-            | rows.Body.Group _ _ => let t4 := get_mut_back o7
+            | rows.Body.Group _ _ => let t4 := get_mut_back o6
                                      ok (t4, at1)
-            | rows.Body.Waiting _ => let t4 := get_mut_back o7
+            | rows.Body.Waiting _ => let t4 := get_mut_back o6
                                      ok (t4, at1)
-            | rows.Body.Delayed _ => let t4 := get_mut_back o7
+            | rows.Body.Delayed _ => let t4 := get_mut_back o6
                                      ok (t4, at1)
       else
         addresses.Link.remove_address_loop memoryMemoryInst a.next c i t t1 s o
           i1 t2 r t3 r1 at1 i2 i3 o1 i4 o2 i5 i6 i7 i8 i9 i10 i11 i12 o3 h b b1
-          o4 o5 id «at»
+          n o4 id «at»
 partial_fixpoint
 
 /-- [fictionet_engine_link::addresses::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::remove_address]:

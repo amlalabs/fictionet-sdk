@@ -35,7 +35,7 @@ def discovery.Link.park
   Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
     Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   := do
-  ok { self with stall := (some rest.need), advert := (some { packet, rest }) }
+  ok { self with stall := rest.need, advert := (some { packet, rest }) }
 
 /-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::resume_advert]:
     Source: 'engines/link/src/discovery.rs' -/

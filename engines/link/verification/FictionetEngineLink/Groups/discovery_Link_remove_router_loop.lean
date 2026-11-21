@@ -53,8 +53,8 @@ def discovery.Link.remove_router_loop
   (o2 : Option fictionet_core.pool.Id) (i5 : Std.U16) (i6 : Std.U16)
   (i7 : Std.U8) (i8 : Std.U64) (i9 : Std.U64) (i10 : Std.U64) (i11 : Std.U64)
   (i12 : Std.U8) (o3 : Option Std.U64) (h : machine.Heard) (b : Bool)
-  (b1 : Bool) (o4 : Option machine.Need)
-  (o5 : Option (discovery.Advert Clause0_Packet)) (address : Std.U128)
+  (b1 : Bool) (n : machine.Need)
+  (o4 : Option (discovery.Advert Clause0_Packet)) (address : Std.U128)
   (before : Option fictionet_core.pool.Id) :
   Result ((table.Table Clause0_Packet Clause0_Rows Clause0_Buckets
     Clause0_Timers) × (Option fictionet_core.pool.Id) × Std.U16)
@@ -62,7 +62,7 @@ def discovery.Link.remove_router_loop
   match «at» with
   | none => ok (t, at1, i4)
   | some id =>
-    let o6 ←
+    let o5 ←
       discovery.Link.router memoryMemoryInst
         {
           config := c,
@@ -94,20 +94,20 @@ def discovery.Link.remove_router_loop
           heard := h,
           managed := b,
           other := b1,
-          stall := o4,
-          advert := o5
+          stall := n,
+          advert := o4
         } id
-    match o6 with
+    match o5 with
     | none => ok (t, at1, i4)
     | some router =>
       if router.address = address
       then
-        let (t4, o7) ←
+        let (t4, o6) ←
           match before with
           | none => ok (t, router.next)
           | some previous =>
             do
-            let (o8, get_mut_back) ←
+            let (o7, get_mut_back) ←
               table.Table.get_mut
                 memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
                 memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
@@ -117,15 +117,15 @@ def discovery.Link.remove_router_loop
                 memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
                 t previous
             let t5 ←
-              match o8 with
+              match o7 with
               | none => ok (get_mut_back none)
               | some row =>
                 match row.body with
-                | rows.Body.Neighbor _ => ok (get_mut_back o8)
-                | rows.Body.Arp _ => ok (get_mut_back o8)
-                | rows.Body.Own4 _ => ok (get_mut_back o8)
-                | rows.Body.Destination _ => ok (get_mut_back o8)
-                | rows.Body.Address _ => ok (get_mut_back o8)
+                | rows.Body.Neighbor _ => ok (get_mut_back o7)
+                | rows.Body.Arp _ => ok (get_mut_back o7)
+                | rows.Body.Own4 _ => ok (get_mut_back o7)
+                | rows.Body.Destination _ => ok (get_mut_back o7)
+                | rows.Body.Address _ => ok (get_mut_back o7)
                 | rows.Body.Router r2 =>
                   ok (get_mut_back (some
                     {
@@ -134,11 +134,11 @@ def discovery.Link.remove_router_loop
                         body :=
                           (rows.Body.Router { r2 with next := router.next })
                     }))
-                | rows.Body.Prefix _ => ok (get_mut_back o8)
-                | rows.Body.Member _ => ok (get_mut_back o8)
-                | rows.Body.Group _ _ => ok (get_mut_back o8)
-                | rows.Body.Waiting _ => ok (get_mut_back o8)
-                | rows.Body.Delayed _ => ok (get_mut_back o8)
+                | rows.Body.Prefix _ => ok (get_mut_back o7)
+                | rows.Body.Member _ => ok (get_mut_back o7)
+                | rows.Body.Group _ _ => ok (get_mut_back o7)
+                | rows.Body.Waiting _ => ok (get_mut_back o7)
+                | rows.Body.Delayed _ => ok (get_mut_back o7)
             ok (t5, at1)
         let (_, t5) ←
           table.Table.remove
@@ -150,11 +150,11 @@ def discovery.Link.remove_router_loop
             memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst t4
             id
         let i13 ← i4 - 1#u16
-        ok (t5, o7, i13)
+        ok (t5, o6, i13)
       else
         discovery.Link.remove_router_loop memoryMemoryInst router.next c i t t1
           s o i1 t2 r t3 r1 o1 i2 i3 at1 i4 o2 i5 i6 i7 i8 i9 i10 i11 i12 o3 h
-          b b1 o4 o5 address «at»
+          b b1 n o4 address «at»
 partial_fixpoint
 
 /-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::remove_router]:

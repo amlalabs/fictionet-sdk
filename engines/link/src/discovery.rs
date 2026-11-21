@@ -384,7 +384,7 @@ impl<M: Memory> Link<M> {
     /// Keeps a Router Advertisement whose options wait for room, its
     /// packet with it, and stalls the link until there is room.
     pub(crate) fn park(&mut self, packet: M::Packet, rest: Rest) {
-        self.stall = Some(rest.need);
+        self.stall = rest.need;
         self.advert = Some(Advert { packet, rest });
     }
 

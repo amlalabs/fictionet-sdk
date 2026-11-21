@@ -10,6 +10,7 @@ public import FictionetEngineLink.Groups.machine_Heard
 public import FictionetEngineLink.Groups.machine_Ipv6
 public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.addresses_Link_assign
+public import FictionetEngineLink.Groups.machine_Need_NOTHING
 public import FictionetEngineLink.Groups.machine_Link_draw_reachable
 public import FictionetEngineLink.Groups.setup_Config_mtu
 public import FictionetEngineLink.Groups.table_Table_new_loop0
@@ -144,7 +145,7 @@ def machine.Link.new
                   heard := machine.Heard.Nothing,
                   managed := false,
                   other := false,
-                  stall := none,
+                  stall := machine.Need.NOTHING,
                   advert := none
                 } 30000#u64
             let (i6, s2) ←
