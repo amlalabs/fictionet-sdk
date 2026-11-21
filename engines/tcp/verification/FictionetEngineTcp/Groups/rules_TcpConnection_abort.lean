@@ -13,9 +13,9 @@ public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.types_Options_absent
-public import FictionetEngineTcp.Groups.rules_message
-public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
+public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
+public import FictionetEngineTcp.Groups.rules_message
 public import FictionetEngineTcp.Groups.types_Dscp_value
 public import FictionetEngineTcp.Groups.rules_TcpConnection_refuse
 public import FictionetEngineTcp.Groups.send_copy_in

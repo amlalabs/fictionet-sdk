@@ -20,9 +20,9 @@ public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
 public import FictionetEngineTcp.Groups.rules_TcpConnection_own_sent_loop0
 public import FictionetEngineTcp.Groups.send_SentRing_clear
 public import FictionetEngineTcp.Groups.receive_Window_reset
-public import FictionetEngineTcp.Groups.send_texts
-public import FictionetEngineTcp.Groups.rules_message
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
+public import FictionetEngineTcp.Groups.send_texts
+public import FictionetEngineTcp.Groups.send_Sent_text_start
 public import FictionetEngineTcp.Groups.rules_TcpConnection_refuse
 public import FictionetEngineTcp.Groups.rules_syn_state
 public import FictionetEngineTcp.Groups.rules_TcpConnection_quiet

@@ -1531,13 +1531,63 @@ fn set_diffserv_takes_six_bits_only() {
     ));
 }
 
-/// T7's overflow (T0 03:40): the head entry's transmission count is a
-/// word the engine stops at, as it stops at its positions and counters.
-/// Short of the limit the SYN's retransmission is still due; at the limit
-/// the engine takes no input and runs no work of its own, so the count
-/// never reaches `u64::MAX`.
+/// A connection driven to a limit aborts itself (rfc/tcp's
+/// `CloseCause.abort`, in the manner of ABORT, RFC 9293 section 3.10.5):
+/// the event that brings `delivered` within a `CYCLE` of `HORIZON` is
+/// followed by <SEQ=SND.NXT><CTL=RST>, the report of the reset and the
+/// buffers given back, and the TCB is a fresh closed one, which takes
+/// input as a closed connection does and opens again.
 #[test]
-fn a_head_sent_near_the_limit_stops_the_engine() {
+fn a_connection_driven_to_its_limit_aborts_itself() {
+    let near = control::HORIZON - control::CYCLE;
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 5);
+    run.open();
+    assert!(run.until(10, 10, established));
+    // 2^62 octets cannot cross a test's link: the count starts short of
+    // the limit, and the application's reads take it there.
+    run.a.tcp.tcb.delivered = near - 10;
+    let snd_next = run.a.tcp.tcb.snd_next;
+    run.b.to_write = (0..100u8).collect();
+    run.b.write_some(run.now, 100);
+    let text = run.b.outputs();
+    deliver_to(&mut run.a, run.now, text);
+    assert_eq!(run.a.read.len(), 100, "the application read the text");
+    assert_eq!(run.a.tcp.state(), State::Closed);
+    assert!(run.a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    assert!(run.a.told(|n| matches!(n, ToUser::Released { .. })));
+    let sent = run.a.outputs();
+    let reset = sent.last().expect("the reset");
+    assert_eq!(reset.flags, flags::RST);
+    assert_eq!(reset.seq, control::wire(snd_next));
+    // A fresh closed TCB, with the clock kept.
+    assert_eq!(run.a.tcp.delivered(), 0);
+    assert_eq!(run.a.tcp.tcb.snd_next, 0);
+    assert_eq!(run.a.tcp.tcb.rcv_next, control::RECEIVE_BASE);
+    assert_eq!(run.a.tcp.now(), run.now);
+    assert!(!run.a.tcp.spent());
+    assert!(!run.a.tcp.has_buffers());
+    deliver_to(&mut run.b, run.now, sent);
+    assert_eq!(run.b.tcp.state(), State::Closed);
+    assert!(run.b.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    // Closed: a segment is answered with a reset, and an OPEN opens.
+    assert!(room_below(&run.a.tcp));
+    let mut syn = time_wait_syn(&run.a, 0);
+    syn.seq = 77;
+    deliver_to(&mut run.a, run.now, vec![syn]);
+    let answer = run.a.outputs();
+    assert!(answer.iter().any(|s| s.flags & flags::RST != 0));
+    run.a.command(run.now, run.a.active_open());
+    let open = run.a.outputs();
+    assert!(open.iter().any(|s| s.flags == flags::SYN));
+    assert_eq!(run.a.tcp.state(), State::SynSent);
+}
+
+/// The head entry's transmission count is a word the connection stops
+/// at: the retransmission that brings it within a `CYCLE` of `HORIZON`
+/// aborts the connection, so the count never passes its limit. In
+/// SYN-SENT no reset is sent (RFC 9293 section 3.10.5).
+#[test]
+fn a_head_sent_to_its_limit_aborts_the_connection() {
     let near = control::HORIZON - control::CYCLE;
     let mut a = Side::<160>::new(engine(plain(), 5));
     a.command(0, a.active_open());
@@ -1545,48 +1595,65 @@ fn a_head_sent_near_the_limit_stops_the_engine() {
     let mut head = a.tcp.sent.pop_front().expect("the SYN is outstanding");
     head.transmissions = near - 1;
     assert!(a.tcp.sent.push_front(head));
-    // The words were set by hand, not by an event: read them as an event
-    // ends.
-    a.tcp.refresh_cached();
-    assert!(!a.tcp.tcb.spent());
-    assert!(room_below(&a.tcp), "short of the limit input is taken");
-    assert!(Wake::wake(&*a.tcp).is_some(), "the retransmission is due");
-    let mut head = a.tcp.sent.pop_front().expect("the SYN is outstanding");
-    head.transmissions = near;
-    assert!(a.tcp.sent.push_front(head));
-    a.tcp.refresh_cached();
-    assert!(!a.tcp.tcb.spent(), "no word of the TCB is near its limit");
-    assert!(!room_below(&a.tcp), "at the limit no input is taken");
-    assert_eq!(Wake::wake(&*a.tcp), None, "and no work of its own runs");
+    let due = Wake::wake(&*a.tcp).expect("the retransmission").0;
+    let answer = step_below(&mut a.tcp, due, Vec::new());
+    assert_eq!(answer, Some(Time(due)));
+    a.drain_notices();
+    assert!(a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    assert!(a.told(|n| matches!(n, ToUser::Released { .. })));
+    assert_eq!(a.tcp.state(), State::Closed);
+    assert!(a.tcp.sent.front().is_none());
+    let sent = a.outputs();
+    assert!(sent.iter().all(|s| s.flags & flags::RST == 0));
+    assert!(room_below(&a.tcp), "a closed connection takes input");
+    assert_eq!(Wake::wake(&*a.tcp), None, "nothing is left to do");
 }
 
-/// One limit (Fable's check of round 7, finding 3): the engine stops its
-/// own work exactly where it stops taking input. Short of the limit a due
-/// timer wakes the engine; at the limit the engine takes no input and has
-/// no wake, so a neighbor sees a spent machine, never one that takes input
-/// while its timers wait for good.
+/// The abort's reset and its two notices always have room: with both
+/// queues filled to the room an input is admitted with, a command that
+/// brings `delivered` to its limit still has its reset sent and the
+/// reset and the buffers reported.
 #[test]
-fn work_stops_where_input_stops() {
+fn a_spent_abort_always_has_room() {
     let near = control::HORIZON - control::CYCLE;
-    let mut a = Side::<160>::new(engine(plain(), 5));
-    a.command(1_000, UserCall::SetUserTimeout(Some(0)));
-    a.drain_notices();
-    a.tcp.tcb.delivered = near - 1;
-    a.tcp.refresh_cached();
-    assert!(room_below(&a.tcp), "short of the limit input is taken");
-    assert_eq!(Wake::wake(&*a.tcp), Some(Time(0)), "the due timer wakes");
-    a.tcp.tcb.delivered = near;
-    a.tcp.refresh_cached();
-    assert!(a.tcp.tcb.spent());
-    assert!(!room_below(&a.tcp), "at the limit no input is taken");
-    assert_eq!(Wake::wake(&*a.tcp), None, "and no work of its own runs");
-    let answer = step_below(&mut a.tcp, 2_000, vec![FromIp::PathMtuReduced(1380)]);
-    assert_eq!(answer, None, "the step does nothing");
-    a.drain_notices();
-    assert!(
-        !a.told(|n| matches!(n, ToUser::Report(Report::Aborted))),
-        "the timer stays"
-    );
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 9);
+    run.open();
+    assert!(run.until(10, 10, established));
+    run.a.read_piece = 0;
+    run.b.to_write = (0..100u8).collect();
+    run.b.write_some(run.now, 100);
+    let text = run.b.outputs();
+    deliver_to(&mut run.a, run.now, text);
+    run.a.outputs();
+    assert_eq!(run.a.tcp.ready(), 100);
+    run.a.tcp.tcb.delivered = near - 10;
+    fill_to_the_edge(&mut run.a.tcp, true);
+    fill_to_the_edge(&mut run.a.tcp, false);
+    let ip_before = run.a.tcp.ip_queued();
+    let user_before = run.a.tcp.user_queued();
+    let mut feed = Feed(VecDeque::from([Down(UserCall::Receive(100))]));
+    SM::<Down<UserCall<Buf, Bytes>>>::step(&mut *run.a.tcp, Time(run.now), &mut feed);
+    assert!(feed.0.is_empty(), "the command is taken");
+    assert_eq!(run.a.tcp.state(), State::Closed);
+    let mut requests = Vec::new();
+    while let Some(Down(r)) = Source::<Down<ToIp<Buf>>>::next(&mut *run.a.tcp) {
+        requests.push(r);
+    }
+    assert!(requests.len() > ip_before);
+    assert!(matches!(
+        requests.last(),
+        Some(ToIp::Segment { segment, .. }) if segment.flags == flags::RST
+    ));
+    let mut notices = Vec::new();
+    while let Some(Up(n)) = Source::<Up<Told>>::next(&mut *run.a.tcp) {
+        notices.push(n);
+    }
+    assert_eq!(notices.len(), user_before + 2);
+    assert!(matches!(
+        notices[user_before],
+        ToUser::Report(Report::Aborted)
+    ));
+    assert!(matches!(notices[user_before + 1], ToUser::Released { .. }));
 }
 
 /// The window's count of held runs is the number of runs a scan finds, and

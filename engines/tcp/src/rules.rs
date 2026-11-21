@@ -1662,6 +1662,65 @@ impl<
         }
     }
 
+    /// A spent connection (`spent`) resets itself in the manner of ABORT,
+    /// rfc/tcp's `CloseCause.abort`: "The user's ABORT (§3.10.5), or the
+    /// stack resetting the connection itself (MUST-7, SHLD-3), in the
+    /// manner of ABORT". RFC 9293 section 3.10.5, ABORT, in SYN-RECEIVED,
+    /// ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2 and CLOSE-WAIT:
+    ///
+    /// > Send a reset segment:
+    /// >
+    /// > <SEQ=SND.NXT><CTL=RST>
+    /// >
+    /// > All queued SENDs and RECEIVEs should be given "connection reset"
+    /// > notification; all segments queued for transmission (except for the
+    /// > RST formed above) or retransmission should be flushed.  Delete the
+    /// > TCB, enter CLOSED state, and return.
+    ///
+    /// In LISTEN, SYN-SENT, CLOSING, LAST-ACK and TIME-WAIT ABORT deletes
+    /// the TCB with no reset (rfc/tcp's `abortMayRst`). The application is
+    /// told of the reset and gets its buffers back (`finish_event`). A
+    /// closed connection has no connection to reset or report; its words
+    /// alone are spent. Then `renew` starts a fresh TCB.
+    fn abort_spent(&mut self) {
+        let state = self.tcb.state;
+        let reset = match state {
+            State::SynReceived
+            | State::Established
+            | State::FinWaitOne
+            | State::FinWaitTwo
+            | State::CloseWait => true,
+            _ => false,
+        };
+        // The flush keeps SND.NXT.
+        self.flush(State::Closed);
+        if reset {
+            let rst = message(
+                wire(self.tcb.snd_next),
+                None,
+                flags::RST,
+                None,
+                0,
+                Options::absent(),
+                Payload::empty(),
+            );
+            self.emit(rst);
+        }
+        if state != State::Closed {
+            self.report(Report::Aborted);
+        }
+    }
+
+    /// After `abort_spent`'s reset and notices are queued (with the
+    /// connection's own address, route and settings): a fresh closed TCB
+    /// with the clock kept (`fresh_tcb`), so no word passes its limit, and
+    /// the connection takes every input as a closed connection does.
+    fn renew(&mut self) {
+        self.tcb = crate::fresh_tcb(&self.tcb);
+        self.window.reset(RECEIVE_BASE);
+        self.previous_time_wait = None;
+    }
+
     /// RFC 9293 sections 3.10.7.1 to 3.10.7.4 (`TcpSpec.receiveSegment`),
     /// without TIME-WAIT reuse, which this engine does not choose. The ISS
     /// is drawn only where it is used: a SYN in LISTEN.
@@ -3411,14 +3470,25 @@ impl<
     }
 
     /// RFC 6298 section 5 and RFC 9293 sections 3.8.3, 3.8.4 and 3.8.6
-    /// (`TcpSpec.finalize`), then `enqueue`.
+    /// (`TcpSpec.finalize`), then `enqueue`. An event that leaves the
+    /// connection spent is followed by its abort (`abort_spent`), so no
+    /// word passes its limit.
     pub(crate) fn finalize(&mut self, before: &Before, refresh: bool) {
+        self.finish_event(before, refresh);
+        if self.spent() {
+            let before = self.before();
+            self.abort_spent();
+            self.finish_event(&before, false);
+            self.renew();
+        }
+    }
+
+    fn finish_event(&mut self, before: &Before, refresh: bool) {
         self.release_closed();
         let resent = self.advise(before);
         let acked = self.finish_effects(before);
         self.timers(before, refresh, resent, acked);
         self.keep_time_wait(before);
-        self.refresh_cached();
     }
 
     /// RFC 6298 section 5 and RFC 9293 section 3.8.3 (`TcpSpec.resent`):

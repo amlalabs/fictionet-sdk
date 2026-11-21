@@ -6,8 +6,8 @@
 //! and puts it at `2^32 + ISS`. The receiving side's are the spec's plus
 //! `2^32`, so a position lifted up to half a cycle below the peer's first
 //! sequence number is still positive. Either way the wire value is the low
-//! 32 bits. The connection stops taking input before any position, the
-//! clock or a counter reaches `2^62` (`Tcb::spent`).
+//! 32 bits. A connection whose position or counter comes near `2^62` aborts
+//! itself (`Tcb::spent`), and the clock stops below it.
 
 use fictionet_core::TimerTable;
 use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
@@ -742,16 +742,15 @@ impl Tcb {
     }
 
     /// Whether a position or a counter has come within a `CYCLE` of
-    /// `HORIZON`, or `probe_interval` within a factor of two: the
-    /// connection then takes no more input and does no more work of its own
-    /// (`TcpSpec.Engine.Spent`). One limit for both, so a connection that
-    /// stops working also stops taking input and reports it.
+    /// `HORIZON`, or `probe_interval` within a factor of two: the event
+    /// that brought it there is followed by the connection's abort, which
+    /// leaves a fresh closed TCB (`TcpSpec.Engine.Spent`,
+    /// `TcpConnection::abort_spent`).
     ///
-    /// The margin is room for the step that crosses the limit: its polls,
-    /// its first input and its settle each move a position or counter by
-    /// less than a `CYCLE` and at most double `probe_interval`, and each
-    /// later one runs only while this is false. The clock is not here: it
-    /// stops at `LAST`.
+    /// The margin is room for the event that crosses the limit: one event
+    /// moves a position or counter by less than a `CYCLE` and at most
+    /// doubles `probe_interval`, and every event is followed by this test.
+    /// The clock is not here: it stops at `LAST`.
     pub fn spent(&self) -> bool {
         let near = HORIZON - CYCLE;
         (self.snd_next >= near)

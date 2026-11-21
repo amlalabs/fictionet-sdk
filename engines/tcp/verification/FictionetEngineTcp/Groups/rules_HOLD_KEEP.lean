@@ -27,8 +27,8 @@ public import FictionetEngineTcp.Groups.send_SendBuffer
 public import FictionetEngineTcp.Groups.rules_Fx
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.TcpConnection_spent
 public import FictionetEngineTcp.Groups.rules_TcpConnection_before
+public import FictionetEngineTcp.Groups.TcpConnection_spent
 public import FictionetEngineTcp.Groups.rules_HOLD_DEFER
 public import FictionetEngineTcp.Groups.rules_HOLD_BARE
 @[expose] public section
@@ -135,7 +135,7 @@ def rules.TcpConnection.hold_acks_loop0
   (i49 : Std.Usize) (o18 : Option (types.Segment B))
   (o19 : Option control.Saved) (o20 : Option Std.U64) (t1 : S)
   (c1 : control.Choice) (i50 : Std.Usize) (b26 : Bool) (o21 : Option Std.U64)
-  (b27 : Bool) (bare : Bool) (kept : Std.Usize) (i51 : Std.Usize) :
+  (bare : Bool) (kept : Std.Usize) (i51 : Std.Usize) :
   Result ((Array (Option (rules.Fx B R)) 25#usize) × (Array (Option
     (types.Segment B)) DEFER) × Std.Usize × Bool × Std.Usize)
   := do
@@ -268,8 +268,7 @@ def rules.TcpConnection.hold_acks_loop0
           choice := c1,
           batch_reserve := i50,
           owed := b26,
-          tick_at := o21,
-          spent_cached := b27
+          tick_at := o21
         } i51
     let (o22, index_mut_back) ← Array.index_mut_usize a1 i51
     let (item, o23) := core.option.Option.take o22
@@ -286,7 +285,7 @@ def rules.TcpConnection.hold_acks_loop0
         ok (a7, a2, i48, bare, kept2)
       else
         do
-        let (a5, i53, b28, o24) ←
+        let (a5, i53, b27, o24) ←
           if «class» = rules.HOLD_BARE
           then ok (a2, i48, true, o23)
           else
@@ -315,7 +314,7 @@ def rules.TcpConnection.hold_acks_loop0
               else ok (a2, i48, o23)
             ok (a6, i54, bare, o25)
         let a6 := index_mut_back o24
-        ok (a6, a5, i53, b28, kept)
+        ok (a6, a5, i53, b27, kept)
     let i53 ← i51 + 1#usize
     rules.TcpConnection.hold_acks_loop0 coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
@@ -326,7 +325,7 @@ def rules.TcpConnection.hold_acks_loop0
       i23 b11 b12 i24 o11 o12 a i25 i26 i27 o13 o14 b13 b14 b15 b16 b17 o15 b18
       b19 b20 b21 b22 b23 b24 b25 i28 i29 i30 i31 i32 o16 o17 i33 i34 i35 i36
       i37 i38 p p1 i39 i40 i41 i42 i43 i44 i45 i46 sr sb w s1 q q1 a3 i47 a4
-      i52 i49 o18 o19 o20 t1 c1 i50 b26 o21 b27 bare1 kept1 i53
+      i52 i49 o18 o19 o20 t1 c1 i50 b26 o21 bare1 kept1 i53
   else ok (a1, a2, i48, bare, kept)
 partial_fixpoint
 
@@ -418,7 +417,7 @@ def rules.TcpConnection.hold_acks
         self.ip self.user self.fx self.fx_len self.deferred self.deferred_len
         self.releasing self.retained_syn self.previous_time_wait self.pinned
         self.services self.choice self.batch_reserve self.owed self.tick_at
-        self.spent_cached false 0#usize 0#usize
+        false 0#usize 0#usize
     if bare
     then
       let t ←
