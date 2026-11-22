@@ -15,7 +15,7 @@ public import FictionetProtoHttp2.Groups.http2_padded
 public import FictionetProtoHttp2.Groups.http2_stream_allowed
 public import FictionetProtoHttp2.Groups.http2_pad_fault
 public import FictionetProtoHttp2.Groups.http2_HeaderParser_advance_byte
-public import FictionetProtoHttp2.Groups.http2_HeaderParser_Insts_Fictionet_coreSourceResultFedFrameHeaderError_next
+public import FictionetProtoHttp2.Groups.http2_HeaderParser_Insts_Fictionet_codecMachineSourceResultFedFrameHeaderError_next
 public import FictionetProtoHttp2.Groups.http2_Payload
 public import FictionetProtoHttp2.Groups.http2_State
 @[expose] public section
@@ -396,7 +396,7 @@ def http2.FrameParser.advance_byte
     | http2.State.Header =>
       let hp ← http2.HeaderParser.advance_byte self.header byte
       let (o1, hp1) ←
-        http2.HeaderParser.Insts.Fictionet_coreSourceResultFedFrameHeaderError.next
+        http2.HeaderParser.Insts.Fictionet_codecMachineSourceResultFedFrameHeaderError.next
           hp
       match o1 with
       | none =>

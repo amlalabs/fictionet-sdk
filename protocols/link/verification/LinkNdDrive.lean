@@ -33,7 +33,7 @@ def step (acc : Result (Except ndp.Error (List ndp.Event × ndp.Message R))) (b 
     Std.bind (ndp.Message.Insts.Fictionet_codecParseBytewise.byte inst p.2 b) fun t =>
     Std.bind (ndp.Message.Insts.Fictionet_codecParseBytewise.full inst t) fun f =>
     if f then
-      Std.bind (ndp.Message.Insts.Fictionet_coreSourceResultFedEventError.next inst t) fun q =>
+      Std.bind (ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next inst t) fun q =>
       match q.1 with
       | some (.Ok (.More ev)) => ok (.ok (p.1 ++ [ev], q.2))
       | some (.Ok (.Last ev)) => ok (.ok (p.1 ++ [ev], q.2))
@@ -51,7 +51,7 @@ def close (a : Except ndp.Error (List ndp.Event × ndp.Message R)) :
     match q.1 with
     | .Err e => ok (.error e)
     | .Ok _ =>
-      Std.bind (ndp.Message.Insts.Fictionet_coreSourceResultFedEventError.next inst q.2) fun q2 =>
+      Std.bind (ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next inst q.2) fun q2 =>
       match q2.1 with
       | some (.Ok (.Last ev)) => ok (.ok (p.1 ++ [ev]))
       | some (.Ok (.More ev)) => ok (.ok (p.1 ++ [ev]))
@@ -85,7 +85,7 @@ theorem step_refuse (evs : List ndp.Event) (s t : ndp.Message R) (b : U8) (e : n
     step inst (ok (.ok (evs, s))) b = ok (.error e) := by
   simp only [LinkNdRun.mbyte] at hb
   simp [step, hb, LinkNdRun.full_spec, hout,
-    ndp.Message.Insts.Fictionet_coreSourceResultFedEventError.next, core.option.Option.take]
+    ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next, core.option.Option.take]
 
 /-- An octet that leaves an event waiting: the caller takes it. -/
 theorem step_more (evs : List ndp.Event) (s t : ndp.Message R) (b : U8) (ev : ndp.Event)
@@ -93,7 +93,7 @@ theorem step_more (evs : List ndp.Event) (s t : ndp.Message R) (b : U8) (ev : nd
     step inst (ok (.ok (evs, s))) b = ok (.ok (evs ++ [ev], { t with out := none })) := by
   simp only [LinkNdRun.mbyte] at hb
   simp [step, hb, LinkNdRun.full_spec, hout,
-    ndp.Message.Insts.Fictionet_coreSourceResultFedEventError.next, core.option.Option.take]
+    ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next, core.option.Option.take]
 
 /-- An octet that leaves the parser not full: nothing to take. -/
 theorem step_quiet (evs : List ndp.Event) (s t : ndp.Message R) (b : U8)
@@ -170,7 +170,7 @@ theorem close_sum (evs : List ndp.Event) (s : ndp.Message R) (hd : s.done = fals
   unfold close
   unfold ndp.Message.Insts.Fictionet_codecParseParseEventError.end
   by_cases hz : value = 0#u16
-  · simp [hd, hh, hhave, hs, hv, hz, ndp.Message.Insts.Fictionet_coreSourceResultFedEventError.next,
+  · simp [hd, hh, hhave, hs, hv, hz, ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next,
       core.option.Option.take, hout, core.result.Result.Insts.CoreOpsTry.branch]
   · have hz' : ¬ value.val = 0 := fun h => hz (UScalar.eq_of_val_eq (by simpa using h))
     simp [hd, hh, hhave, hs, hv, hz', core.result.Result.Insts.CoreOpsTry.branch]

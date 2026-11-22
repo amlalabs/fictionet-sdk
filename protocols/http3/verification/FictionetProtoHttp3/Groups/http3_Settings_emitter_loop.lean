@@ -69,7 +69,7 @@ def http3.Settings.emitter
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue _ =>
       let (o1, _) ←
-        http3.ReadSettings.Insts.Fictionet_coreSourceResultFedSettingsError.next
+        http3.ReadSettings.Insts.Fictionet_codecMachineSourceResultFedSettingsError.next
           parser2
       let r2 ← core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Short
       let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2

@@ -316,46 +316,48 @@ theorem piece_one (b : U8) : ∃ P : fictionet_core.piece.Piece (Std.Array U8 1#
 
 theorem piece_next_one (b : U8) (P : fictionet_core.piece.Piece (Std.Array U8 1#usize))
     (hb : P.bytes = Std.Array.make 1#usize [b]) (hs : P.start = 0#usize) (he : P.end.val = 1) :
-    ∃ Q, fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.next
+    ∃ Q, fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.next
       (Std.Array.Insts.CoreConvertAsRefSlice U8 1#usize) P = ok (some b, Q) ∧
-      fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.next
+      fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.next
         (Std.Array.Insts.CoreConvertAsRefSlice U8 1#usize) Q = ok (none, Q) := by
   have h1 : Usize.checked_add 0#usize 1#usize = some 1#usize := cadd1 _ _ (by simp)
   have hlt : ¬ (P.end ≤ 0#usize) := by intro h; have : P.end.val ≤ 0 := h; omega
   refine ⟨{ P with start := 1#usize }, ?_, ?_⟩
-  · simp [fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.next,
+  · simp [fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.next,
+      fictionet_core.piece.Piece.take_byte,
       fictionet_core.piece.Piece.is_empty, hs, hb, hlt, Std.Array.Insts.CoreConvertAsRefSlice.as_ref,
       core.slice.Slice.get, core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq, h1, lift]
   · have hge : P.end ≤ 1#usize := by
       show P.end.val ≤ (1#usize).val; simp [he]
-    simp [fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.next,
+    simp [fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.next,
+      fictionet_core.piece.Piece.take_byte,
       fictionet_core.piece.Piece.is_empty, hge]
 
 /-- The step loop once the piece is empty, or after an error. -/
 theorem loop_end (f : keys.Frame) (Q : fictionet_core.piece.Piece (Std.Array U8 1#usize))
-    (hq : fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.next
+    (hq : fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.next
         (Std.Array.Insts.CoreConvertAsRefSlice U8 1#usize) Q = ok (none, Q)) :
-    keys.Frame.Insts.Fictionet_coreSMU8.step_loop
-        (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+    keys.Frame.Insts.Fictionet_codecMachineSMU8.step_loop
+        (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
           (Std.Array.Insts.CoreConvertAsRefSlice U8 1#usize)) f Q true =
       ok (f.result, f.kind, f.fields, f.next, f.slot, f.version, f.first, f.second, f.nonzero,
         f.length, f.oid, f.algorithm, f.curve_len, f.key_len, Q, true) := by
-  rw [keys.Frame.Insts.Fictionet_coreSMU8.step_loop]
+  rw [keys.Frame.Insts.Fictionet_codecMachineSMU8.step_loop]
   cases h : f.result <;> simp [core.result.Result.is_ok, h, hq]
 
 theorem loop_one (f : keys.Frame) (b : U8) (hres : f.result = .Ok ())
     (P Q : fictionet_core.piece.Piece (Std.Array U8 1#usize))
-    (hq : fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.next
+    (hq : fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.next
         (Std.Array.Insts.CoreConvertAsRefSlice U8 1#usize) P = ok (some b, Q)) :
-    keys.Frame.Insts.Fictionet_coreSMU8.step_loop
-        (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+    keys.Frame.Insts.Fictionet_codecMachineSMU8.step_loop
+        (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
           (Std.Array.Insts.CoreConvertAsRefSlice U8 1#usize)) f P false =
       (do
         let (r, f1) ← keys.Frame.advance_byte f b
-        keys.Frame.Insts.Fictionet_coreSMU8.step_loop
-          (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+        keys.Frame.Insts.Fictionet_codecMachineSMU8.step_loop
+          (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
             (Std.Array.Insts.CoreConvertAsRefSlice U8 1#usize)) { f1 with result := r } Q true) := by
-  rw [keys.Frame.Insts.Fictionet_coreSMU8.step_loop]
+  rw [keys.Frame.Insts.Fictionet_codecMachineSMU8.step_loop]
   simp [core.result.Result.is_ok, hres, hq]
 
 /-- `Frame::step` on a one-octet piece: `advance_byte` once. -/
@@ -364,13 +366,13 @@ theorem frame_step_one (f : keys.Frame) (b : U8) (hres : f.result = .Ok ())
     (hb : keys.Frame.advance_byte f b = ok (r, f1))
     (P : fictionet_core.piece.Piece (Std.Array U8 1#usize))
     (hpb : P.bytes = Std.Array.make 1#usize [b]) (hps : P.start = 0#usize) (hpe : P.end.val = 1) :
-    ∃ t q, keys.Frame.Insts.Fictionet_coreSMU8.step
-          (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+    ∃ t q, keys.Frame.Insts.Fictionet_codecMachineSMU8.step
+          (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
             (Std.Array.Insts.CoreConvertAsRefSlice U8 1#usize)) f 0#u64 P =
         ok (t, { f1 with result := r }, q) := by
   obtain ⟨Q, hq1, hq2⟩ := piece_next_one b P hpb hps hpe
   refine ⟨some 0#u64, Q, ?_⟩
-  rw [keys.Frame.Insts.Fictionet_coreSMU8.step, loop_one f b hres P Q hq1]
+  rw [keys.Frame.Insts.Fictionet_codecMachineSMU8.step, loop_one f b hres P Q hq1]
   simp [hb, loop_end _ Q hq2]
 
 /-- One contents octet of a value other than an rsaEncryption publicKey. -/

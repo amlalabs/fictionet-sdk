@@ -7,7 +7,7 @@ public import FictionetProtoDns.Groups.dns_message_OptFault
 public import FictionetProtoDns.Groups.dns_message_Section
 public import FictionetProtoDns.Groups.dns_message_Stage
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_coreSourceResultFedEventError_next
+public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_codecMachineSourceResultFedEventError_next
 public import FictionetProtoDns.Groups.dns_message_show_record_data
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_codecParseParseEventError_reset
 @[expose] public section
@@ -64,10 +64,10 @@ def dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.end
 def dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError :
   fictionet_codec.parse.Parse dns_message.ReadMessage dns_message.Event
   dns_message.Error := {
-  fictionet_coreSMSelfU8Inst :=
-    dns_message.ReadMessage.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    dns_message.ReadMessage.Insts.Fictionet_coreSourceResultFedEventError
+  machineSMSelfU8Inst :=
+    dns_message.ReadMessage.Insts.Fictionet_codecMachineSMU8
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError
   «end» :=
     dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.end
   reset :=

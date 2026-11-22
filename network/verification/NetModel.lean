@@ -25,6 +25,7 @@ its link holds, and a row per link in each part of `firsts`.
 
 open Aeneas Aeneas.Std Result ControlFlow WP
 open fictionet_core NetBasic NetSetup NetLookupBuild
+open fictionet_codec.machine
 open NetHeap NetRanked
 
 namespace NetModel

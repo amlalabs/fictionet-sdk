@@ -95,7 +95,7 @@ def hpack.Table.take
     fictionet_proto_hpack.hpack.Representations × hpack.Fields × Bool)
   := do
   let (o, parser1) ←
-    fictionet_proto_hpack.hpack.Representations.Insts.Fictionet_coreSourceResultFedRepresentationError.next
+    fictionet_proto_hpack.hpack.Representations.Insts.Fictionet_codecMachineSourceResultFedRepresentationError.next
       parser
   match o with
   | none => ok (core.result.Result.Ok false, self, parser1, out, met)
