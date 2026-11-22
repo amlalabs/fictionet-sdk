@@ -6,8 +6,8 @@ public import FictionetLayerLink.Groups.Want
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_ready_at
+public import FictionetLayerLink.Groups.Link_neighbours_len
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

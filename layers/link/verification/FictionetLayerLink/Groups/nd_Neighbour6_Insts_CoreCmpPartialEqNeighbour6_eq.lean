@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.nd_Entry_Insts_CoreCmpPartialEqEntry_eq
+public import FictionetLayerLink.Groups.nd_Solicit_Insts_CoreCmpPartialEqSolicit_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,7 +31,17 @@ def nd.Neighbour6.Insts.CoreCmpPartialEqNeighbour6.eq
     if self.deadline = other.deadline
     then
       if self.sent = other.sent
-      then nd.Entry.Insts.CoreCmpPartialEqEntry.eq self.entry other.entry
+      then
+        if self.last_ns = other.last_ns
+        then
+          let b ←
+            nd.Entry.Insts.CoreCmpPartialEqEntry.eq self.entry other.entry
+          if b
+          then
+            nd.Solicit.Insts.CoreCmpPartialEqSolicit.eq self.want_ns
+              other.want_ns
+          else ok false
+        else ok false
       else ok false
     else ok false
   else ok false

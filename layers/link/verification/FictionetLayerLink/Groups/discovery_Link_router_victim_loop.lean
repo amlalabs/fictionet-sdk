@@ -15,7 +15,7 @@ public import FictionetLayerLink.Groups.nd_DESTS6
 public import FictionetLayerLink.Groups.nd_Nd_routers_len
 public import FictionetLayerLink.Groups.nd_NO_ROUTER6
 public import FictionetLayerLink.Groups.discovery_active_at
-public import FictionetLayerLink.Groups.nd_Solicit
+public import FictionetLayerLink.Groups.nd_Queued
 public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.Link_schedule
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
@@ -167,35 +167,35 @@ def discovery.Link.router_advertised
       else ok self1.nd.cur_hop_limit
     let reachable ← lift (core.convert.num.FromU64U32.from reachable_time)
     let (t, i1, t1, t2, i2, i3, i4, i5, i6, i7, l, i8, i9, i10, i11, a, e, i12,
-      i13) ←
+      i13, i14) ←
       if (reachable != 0#u64) && (reachable != self1.nd.base_reachable_ms)
       then
         do
-        let (i14, n) ←
+        let (i15, n) ←
           nd.Nd.sample_reachable memoryMemoryInst
             { self1.nd with base_reachable_ms := reachable, cur_hop_limit := i
             } reachable
-        ok (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, i14,
+        ok (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, i15,
           n.retrans_ms, n.cur_hop_limit, n.link_mtu, n.dad_transmits,
           n.loopback, n.solicitations, n.solicit_at, n.seed, n.generation,
-          n.dests, n.enabled, n.enabled_at, n.dest_next)
+          n.dests, n.enabled, n.enabled_at, n.ns_unheld, n.dest_next)
       else
         ok (self1.nd.own, self1.nd.own_len, self1.nd.cache, self1.nd.routers,
           self1.nd.base_reachable_ms, self1.nd.reachable_ms,
           self1.nd.retrans_ms, i, self1.nd.link_mtu, self1.nd.dad_transmits,
           self1.nd.loopback, self1.nd.solicitations, self1.nd.solicit_at,
           self1.nd.seed, self1.nd.generation, self1.nd.dests, self1.nd.enabled,
-          self1.nd.enabled_at, self1.nd.dest_next)
-    let i14 ←
+          self1.nd.enabled_at, self1.nd.ns_unheld, self1.nd.dest_next)
+    let i15 ←
       if retrans_timer != 0#u32
       then ok (core.convert.num.FromU64U32.from retrans_timer)
       else ok i4
-    let i15 ←
+    let i16 ←
       if (read.mtu >= nd.MIN_LINK_MTU) && (read.mtu <= nd.MAX_ETHERNET_MTU)
       then ok read.mtu
       else ok i6
     let self2 ←
-      if (i5 != self1.nd.cur_hop_limit) || (i15 != self1.nd.link_mtu)
+      if (i5 != self1.nd.cur_hop_limit) || (i16 != self1.nd.link_mtu)
       then
         do
         let lp ←
@@ -211,9 +211,9 @@ def discovery.Link.router_advertised
                     routers := t2,
                     base_reachable_ms := i2,
                     reachable_ms := i3,
-                    retrans_ms := i14,
+                    retrans_ms := i15,
                     cur_hop_limit := i5,
-                    link_mtu := i15,
+                    link_mtu := i16,
                     dad_transmits := i7,
                     loopback := l,
                     solicitations := i8,
@@ -223,7 +223,8 @@ def discovery.Link.router_advertised
                     dests := a,
                     enabled := e,
                     enabled_at := i12,
-                    dest_next := i13
+                    ns_unheld := i13,
+                    dest_next := i14
                   }
             }
         let (_, self3) ←
@@ -239,9 +240,9 @@ def discovery.Link.router_advertised
                     routers := t2,
                     base_reachable_ms := i2,
                     reachable_ms := i3,
-                    retrans_ms := i14,
+                    retrans_ms := i15,
                     cur_hop_limit := i5,
-                    link_mtu := i15,
+                    link_mtu := i16,
                     dad_transmits := i7,
                     loopback := l,
                     solicitations := i8,
@@ -251,7 +252,8 @@ def discovery.Link.router_advertised
                     dests := a,
                     enabled := e,
                     enabled_at := i12,
-                    dest_next := i13
+                    ns_unheld := i13,
+                    dest_next := i14
                   }
             } (OwedUp.Parameters lp)
         ok self3
@@ -268,9 +270,9 @@ def discovery.Link.router_advertised
                   routers := t2,
                   base_reachable_ms := i2,
                   reachable_ms := i3,
-                  retrans_ms := i14,
+                  retrans_ms := i15,
                   cur_hop_limit := i5,
-                  link_mtu := i15,
+                  link_mtu := i16,
                   dad_transmits := i7,
                   loopback := l,
                   solicitations := i8,
@@ -280,7 +282,8 @@ def discovery.Link.router_advertised
                   dests := a,
                   enabled := e,
                   enabled_at := i12,
-                  dest_next := i13
+                  ns_unheld := i13,
+                  dest_next := i14
                 }
           }
     let self3 ←

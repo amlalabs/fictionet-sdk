@@ -12,9 +12,9 @@ public import FictionetInterfacePackets.Groups.ToIp
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.HEADER
+public import FictionetLayerLink.Groups.IPV6
 public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.IPV4
-public import FictionetLayerLink.Groups.IPV6
 public import FictionetLayerLink.Groups.TPID_C
 public import FictionetLayerLink.Groups.be16
 public import FictionetLayerLink.Groups.six
@@ -121,15 +121,16 @@ def
       if b1 && b2
       then ok (fictionet_core.layer.Arrival.Done, self1)
       else
+        let «from» ← six below.bytes 6#usize
         let kind ← be16 below.bytes 12#usize
         if kind = TPID_C
-        then Link.tagged memoryMemoryInst self1 below.bytes cast
+        then Link.tagged memoryMemoryInst self1 «from» below.bytes cast
         else
           let s ←
             core.slice.index.Slice.index
               (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)
               below.bytes { start := HEADER }
-          Link.client memoryMemoryInst self1 kind cast s
+          Link.client memoryMemoryInst self1 «from» kind cast s
 
 /-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Takes<'a, fictionet_interface_frames::Wire<&'a [u8]>, fictionet_interface_packets::ToIp<&'a [u8]>, fictionet_interface_frames::Device, fictionet_interface_packets::Taken, fictionet_interface_packets::Frame<u32>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal, ()> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}]
     Source: 'layers/link/src/lib.rs' -/

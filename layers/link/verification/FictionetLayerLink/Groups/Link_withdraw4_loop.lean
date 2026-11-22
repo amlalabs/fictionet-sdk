@@ -13,6 +13,7 @@ public import FictionetLayerLink.Groups.discovery_Link_report
 public import FictionetLayerLink.Groups.Link_place4_loop
 public import FictionetLayerLink.Groups.Link_ours_loop
 public import FictionetLayerLink.Groups.Link_advance
+public import FictionetLayerLink.Groups.Link_next_arp_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -70,7 +71,10 @@ def Link.withdraw4
     let i ← self.addresses_len - 1#usize
     let places2 ← Slice.update places1 i 0#u32
     let t := as_mut_back places2
-    ok { self with addresses := t, addresses_len := i }
+    let i1 ←
+      Link.next_arp memoryMemoryInst
+        { self with addresses := t, addresses_len := i }
+    ok { self with addresses := t, addresses_len := i, arp_due := i1 }
 
 /-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::address4]:
     Source: 'layers/link/src/lib.rs'

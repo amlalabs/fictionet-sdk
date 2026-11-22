@@ -722,6 +722,10 @@ pub struct Neighbour6 {
     pub deadline: u64,
     /// Solicitations sent in INCOMPLETE or PROBE.
     pub sent: u8,
+    /// Solicitation owed for this neighbour, emitted on demand.
+    pub want_ns: Solicit,
+    /// When the last solicitation for this neighbour went; `u64::MAX` for none.
+    pub last_ns: u64,
 }
 
 /// An empty Neighbor Cache place.
@@ -734,6 +738,8 @@ pub const NO_NEIGHBOUR6: Neighbour6 = Neighbour6 {
     },
     deadline: u64::MAX,
     sent: 0,
+    want_ns: Solicit::Nothing,
+    last_ns: u64::MAX,
 };
 
 /// One Default Router List entry: the router and when its lifetime ends.
@@ -887,6 +893,9 @@ pub struct Nd<M: Memory> {
     pub enabled: Enabled,
     /// When the interface was enabled (its first address installed).
     pub enabled_at: u64,
+    /// Latest send time of any evicted neighbour's solicitation; `u64::MAX`
+    /// for none (RFC 4861 section 7.3.3 spacing across cache eviction).
+    pub ns_unheld: u64,
     /// The place the next new destination takes when none is empty: old
     /// entries are collected in turn (RFC 4861 section 5.3).
     pub dest_next: usize,
@@ -959,6 +968,7 @@ impl<M: Memory> Nd<M> {
             dests: [NO_DEST6; DESTS6],
             enabled: Enabled::No,
             enabled_at: 0,
+            ns_unheld: u64::MAX,
             dest_next: 0,
             base_reachable_ms: REACHABLE_TIME_MS,
             reachable_ms,

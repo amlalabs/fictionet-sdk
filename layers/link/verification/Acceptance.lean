@@ -49,6 +49,7 @@ def x : ArrayLink :=
         dests := Std.Array.repeat 8#usize nd.NO_DEST6
         enabled := .No
         enabled_at := 0#u64
+        ns_unheld := core.num.U64.MAX
         dest_next := 0#usize }
     owed := Std.Array.repeat 8#usize NOTHING_OWED
     owed_start := 0#usize
