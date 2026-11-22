@@ -2,6 +2,7 @@ import RfcAcceptance
 import SshRfc
 import SshRfcCheck
 import SshRfcMessagesCheck
+import SshRfcWriteCheck
 
 /-! # RFC acceptance: the SSH codec
 
@@ -54,6 +55,12 @@ open fictionet_proto_ssh
   (refutes := fun claim => SshRfcMessagesCheck.mpint_refuted _ (fun _ h => h.1) claim)
   (pin := 3624611253359024339)
 
+#rfc_acceptance SshRfcWrite.message_write_rfc
+  (witness := SshRfcWriteCheck.write_witness)
+  (mutant ssh.Message.write := SshRfcWriteCheck.writeNever)
+  (refutes := fun claim => SshRfcWriteCheck.never_refuted _ (fun _ _ h => h) claim)
+  (pin := 16048561694169258648)
+
 #rfc_coverage (spec := SshProtoSpec)
   Ssh.SendPacket => SshRfc.seal_rfc
   Ssh.RecvPacketForm => SshRfc.open_rfc
@@ -62,9 +69,9 @@ open fictionet_proto_ssh
   Ssh.identLine => SshRfc.ident_line_rfc
   Ssh.Ident.SendValid => SshRfc.ident_line_rfc
   Ssh.decodeMsg => SshRfcMessages.message_parse_rfc
-  Ssh.encodeMsg => not covered
+  Ssh.encodeMsg => SshRfcWrite.message_write_rfc
   Ssh.RecvAllowed => SshRfcMessages.message_parse_rfc
-  Ssh.Msg.SendValid => not covered
+  Ssh.Msg.SendValid => SshRfcWrite.message_write_rfc
   Ssh.decodeHostKey => not covered
   Ssh.decodeSignature => not covered
   Ssh.encSignature => not covered
@@ -79,10 +86,10 @@ open fictionet_proto_ssh
   Ssh.ClientEcdhOk => not covered
   Ssh.ClientGexOk => not covered
   Ssh.ClientGreetingSendValid => not covered
-  Ssh.FitsU32 => not covered
+  Ssh.FitsU32 => SshRfcWrite.message_write_rfc
   Ssh.GreetingSendValid => not covered
-  Ssh.MaySend => not covered
-  Ssh.MaySendIn => not covered
+  Ssh.MaySend => SshRfcWrite.message_write_rfc
+  Ssh.MaySendIn => SshRfcWrite.message_write_rfc
   Ssh.ModesSendValid => not covered
   Ssh.MpintRep => SshRfcMessages.check_mpint_rfc
   Ssh.NatPrime => not covered
@@ -106,5 +113,5 @@ open fictionet_proto_ssh
   Ssh.ChanReq.SendValid => not covered
   Ssh.ChanType.SendValid => not covered
   Ssh.GlobalReq.SendValid => not covered
-  Ssh.KexInit.SendValid => not covered
+  Ssh.KexInit.SendValid => SshRfcWrite.message_write_rfc
   Ssh.Prims.zlibOk => not covered

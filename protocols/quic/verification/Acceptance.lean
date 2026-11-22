@@ -4,6 +4,7 @@ import QuicFrameRfc
 import QuicWriterRfc
 import QuicParamRfc
 import QuicFrameReject
+import QuicIntegerRfc
 import QuicWire
 import QuicPacketWire
 
@@ -144,6 +145,19 @@ theorem none31 : QuicSpec.NoFrameAt
     cases he)
   (pin := 16722993209061323139)
 
+#rfc_acceptance QuicIntegerRfc.integer_feed_rfc
+  (witness := ⟨[], trivial⟩)
+  (mutant quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
+  (refutes := fun claim => by
+    have h := claim [37#u8]
+    simp only [List.foldlM, pure_tc_eq, bind_tc_ok, spec_ok] at h
+    have hf : Wire.Varint.Partial.feed Wire.Varint.Partial.first [37#u8] = .value 37 [] := by
+      decide
+    rw [hf] at h
+    obtain ⟨x, hx, -⟩ := h
+    simp [quic.varint.Integer.EMPTY] at hx)
+  (pin := 3169090274642065834)
+
 end QuicAcceptance
 
 #rfc_coverage (spec := QuicProtoSpec, WireVarint, QuicWire, QuicPacketWire)
@@ -157,7 +171,7 @@ end QuicAcceptance
   QuicSpec.VarintsEnc => QuicFrameRfc.frame_read_rfc
   Wire.Varint.write => QuicWriterRfc.varint_write_rfc
   Wire.Varint.Partial.Valid => not covered
-  Wire.Varint.Partial.feed => not covered
+  Wire.Varint.Partial.feed => QuicIntegerRfc.integer_feed_rfc
   Wire.Varint.Result.Meaning => not covered
   Wire.Varint.Result.Suffix => not covered
   -- RFC 9000 sections 12.4 and 19: frames.
