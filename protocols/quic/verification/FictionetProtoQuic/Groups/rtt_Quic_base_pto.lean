@@ -22,9 +22,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::{fictionet_proto_quic::rtt::Quic}::base_pto]:
     Source: 'protocols/quic/src/rtt.rs'

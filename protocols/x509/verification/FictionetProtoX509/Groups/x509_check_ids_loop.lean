@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ber_Extent
+public import FictionetCodec.Groups.parse_Borrowed
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetCodec.Groups.parse_Span_of
@@ -13,9 +14,6 @@ public import FictionetProtoAsn1.Groups.asn1_Header_first_octet
 public import FictionetProtoAsn1.Groups.asn1_PutHeader_Insts_CoreCloneClone_clone
 public import FictionetProtoAsn1.Groups.asn1_PutHeader_Insts_Fictionet_codecEmitEmit_emit_loop
 public import FictionetProtoAsn1.Groups.asn1_Rules
-public import FictionetProtoX509.Groups.Shared0T_Insts_CoreConvertAsRef_as_ref
-public import FictionetProtoX509.Groups.Slice_Insts_CoreConvertAsRefSlice_as_ref
-public import FictionetProtoX509.Groups.core_result_Result_and_then
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
 public import FictionetProtoX509.Groups.x509_Certificate
@@ -28,7 +26,6 @@ public import FictionetProtoX509.Groups.x509_Get_Insts_Fictionet_codecParseParse
 public import FictionetProtoX509.Groups.x509_Frame_select_closure
 public import FictionetProtoX509.Groups.x509_Get_Insts_Fictionet_codecParseBytewise_full
 public import FictionetProtoX509.Groups.x509_equal_loop
-public import FictionetProtoX509.Groups.x509_check_ids_closure_2
 public import FictionetProtoX509.Groups.x509_check_ids_closure_1
 public import FictionetProtoX509.Groups.x509_check_ids_closure
 @[expose] public section
@@ -46,9 +43,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::check_ids]: loop 0:
@@ -82,9 +76,12 @@ def x509.check_ids_loop
           let r ←
             x509.equal coreopsfunctionFnT0TupleUsizeOptionU8Inst held left
               right1
-          core.result.Result.and_then
-            (x509.check_ids.closure_2.Insts.CoreOpsFunctionFnOnceTupleBoolResultTupleError
-            coreopsfunctionFnT0TupleUsizeOptionU8Inst) r ()
+          match r with
+          | core.result.Result.Ok b1 =>
+            if b1
+            then ok (core.result.Result.Err x509.Error.DuplicateExtension)
+            else ok (core.result.Result.Ok ())
+          | core.result.Result.Err error => ok (core.result.Result.Err error)
         | core.result.Result.Err error => ok (core.result.Result.Err error)
       let index1 ← lift (core.num.Usize.saturating_add index 1#usize)
       x509.check_ids_loop coreopsfunctionFnT0TupleUsizeOptionU8Inst held ids
@@ -193,7 +190,8 @@ def x509.Get.check_with
 def x509.Get.check_part_loop
   {T0 : Type _} (coreopsfunctionFnT0TupleUsizeOptionU8Inst :
   core.ops.function.Fn T0 Std.Usize (Option Std.U8)) (self : x509.Get)
-  (held : T0) (piece : fictionet_core.piece.Piece (Slice Std.U8))
+  (held : T0)
+  (piece : fictionet_core.piece.Piece fictionet_codec.parse.Borrowed)
   (stopped : Bool) (result : core.result.Result Unit x509.Error) :
   Result ((core.result.Result Unit x509.Error) × x509.Get)
   := do
@@ -206,8 +204,8 @@ def x509.Get.check_part_loop
       if self.done
       then
         let b1 ←
-          fictionet_core.piece.Piece.is_empty (Shared0T.Insts.CoreConvertAsRef
-            (Slice.Insts.CoreConvertAsRefSlice Std.U8)) piece
+          fictionet_core.piece.Piece.is_empty
+            fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 piece
         if b1
         then
           x509.Get.check_part_loop coreopsfunctionFnT0TupleUsizeOptionU8Inst
@@ -219,8 +217,8 @@ def x509.Get.check_part_loop
         let (o, self1, piece1) ←
           x509.Get.Insts.Fictionet_coreSMU8.step
             (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-            (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
-            Std.U8))) self 0#u64 piece
+            fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8) self
+            0#u64 piece
         let progress := core.option.Option.is_some o
         let (o1, self2) ←
           x509.Get.Insts.Fictionet_coreSourceResultFedEventError.next self1
@@ -255,8 +253,8 @@ def x509.Get.check_part
   | none => ok (core.result.Result.Err x509.Error.Shape, self)
   | some part =>
     let piece ←
-      fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
-        (Slice.Insts.CoreConvertAsRefSlice Std.U8)) part
+      fictionet_core.piece.Piece.new
+        fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 part
     x509.Get.check_part_loop coreopsfunctionFnT0TupleUsizeOptionU8Inst self
       held piece false (core.result.Result.Ok ())
 

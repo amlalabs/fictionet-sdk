@@ -6,7 +6,7 @@ public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.Source_front_default
 public import FictionetProtoX509.Groups.x509_Error
-public import FictionetProtoX509.Groups.x509_Kind
+public import FictionetProtoX509.Groups.x509_Field
 public import FictionetProtoX509.Groups.x509_PendingChecks
 public import FictionetProtoX509.Groups.x509_Frame_select_closure
 @[expose] public section
@@ -24,9 +24,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_x509
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_x509::x509::Event>, fictionet_proto_x509::x509::Error>> for fictionet_proto_x509::x509::Get}]
