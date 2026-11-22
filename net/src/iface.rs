@@ -25,7 +25,9 @@ use fictionet_core::layer::{
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{AddressReport, AddressRequest};
 use fictionet_layer_ip::{Cidr4, Cidr6, Config as IpConfig, Ip};
-use fictionet_layer_link::{Link, Medium as LinkMedium};
+use fictionet_layer_link::{
+    Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
+};
 use fictionet_layer_tcp::{
     Arenas as TcpArenas, Config as TcpConfig, Memory as TcpMemory, NO_RESET, Owed as TcpOwed,
     RESETS,
@@ -272,8 +274,21 @@ pub enum PollResult {
     SocketStateChanged,
 }
 
+/// An interface's link layer on arrays of the default sizes
+/// (`fictionet_layer_link::Config::DEFAULT`).
+fn link_layer(medium: LinkMedium, address: [u8; 6], seed: u64) -> Link<LinkArrays> {
+    Link::new(
+        &LinkConfig::DEFAULT,
+        LinkArenas::arrays(),
+        medium,
+        address,
+        seed,
+    )
+    .expect("the arrays are the default layout's")
+}
+
 /// The interface's half of the stack: IP over the link.
-type Lower = Chain<Link, Ip>;
+type Lower = Chain<Link<LinkArrays>, Ip>;
 
 /// A network interface.
 pub struct Interface {
@@ -312,7 +327,7 @@ impl Interface {
             ),
             _ => (LinkMedium::Ip, [0; 6], caps.max_transmission_unit),
         };
-        let link = Link::new(medium, address, config.random_seed);
+        let link = link_layer(medium, address, config.random_seed);
         let ip = Ip::new(IpConfig::new(mtu));
         let mut iface = Self {
             inner: Context {

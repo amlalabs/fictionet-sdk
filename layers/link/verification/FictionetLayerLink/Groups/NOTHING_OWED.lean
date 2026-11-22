@@ -20,7 +20,8 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::NOTHING_OWED]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'layers/link/src/lib.rs'
+    Visibility: public -/
 @[global_simps, irreducible]
 def NOTHING_OWED : Owed :=
   let a := Array.repeat 6#usize 0#u8

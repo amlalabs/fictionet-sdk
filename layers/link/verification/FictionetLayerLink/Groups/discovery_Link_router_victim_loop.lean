@@ -3,17 +3,18 @@ module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetLayerLink.Groups.discovery_Confirmed
-public import FictionetLayerLink.Groups.nd_Router6
-public import FictionetLayerLink.Groups.ndwire_Read
 public import FictionetLayerLink.Groups.ndwire_Envelope
+public import FictionetLayerLink.Groups.nd_Router6
+public import FictionetLayerLink.Groups.Neighbour
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.ndwire_Read
+public import FictionetLayerLink.Groups.nd_Nd_routers_len
 public import FictionetLayerLink.Groups.nd_NO_ROUTER6
-public import FictionetLayerLink.Groups.nd_ROUTERS6
 public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.Link_schedule
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.nd_Nd_entry
-public import FictionetLayerLink.Groups.nd_Nd_draw
+public import FictionetLayerLink.Groups.nd_draw_from
 public import FictionetLayerLink.Groups.nd_same_link
 public import FictionetLayerLink.Groups.nd_MAX_ETHERNET_MTU
 public import FictionetLayerLink.Groups.nd_MIN_LINK_MTU
@@ -35,95 +36,134 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link}::router_victim]: loop 0:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::router_victim]: loop 0:
     Source: 'layers/link/src/discovery.rs' -/
 @[rust_loop]
 def discovery.Link.router_victim_loop
-  (a : Array nd.Router6 2#usize) (best : Std.Usize) (best_until : Std.U64)
+  (routers : Slice nd.Router6) (best : Std.Usize) (best_until : Std.U64)
   (r : Std.Usize) :
   Result Std.Usize
   := do
-  if r < nd.ROUTERS6
+  let i := Slice.len routers
+  if r < i
   then
-    let r1 ← Array.index_usize a r
+    let r1 ← Slice.index_usize routers r
     let (best1, best_until1) ←
       if r1.until < best_until
       then ok (r, r1.until)
       else ok (best, best_until)
     let r2 ← r + 1#usize
-    discovery.Link.router_victim_loop a best1 best_until1 r2
+    discovery.Link.router_victim_loop routers best1 best_until1 r2
   else ok best
 partial_fixpoint
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link}::router_victim]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::router_victim]:
     Source: 'layers/link/src/discovery.rs' -/
-def discovery.Link.router_victim (self : Link) : Result Std.Usize := do
-  let empty ← discovery.Link.router_place self 0#u128
-  if empty < nd.ROUTERS6
+def discovery.Link.router_victim
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) :
+  Result Std.Usize
+  := do
+  let empty ← discovery.Link.router_place memoryMemoryInst self 0#u128
+  let i ← nd.Nd.routers_len memoryMemoryInst self.nd
+  if empty < i
   then ok empty
   else
-    let r ← Array.index_usize self.nd.routers 0#usize
-    discovery.Link.router_victim_loop self.nd.routers 0#usize r.until 1#usize
+    let routers ←
+      memoryMemoryInst.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref
+        self.nd.routers
+    let r ← Slice.index_usize routers 0#usize
+    discovery.Link.router_victim_loop routers 0#usize r.until 1#usize
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link}::router_lifetime]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::router_lifetime]:
     Source: 'layers/link/src/discovery.rs' -/
 def discovery.Link.router_lifetime
-  (self : Link) (now : Std.U64) (router : Std.U128) (seconds : Std.U16) :
-  Result Link
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
+  (router : Std.U128) (seconds : Std.U16) :
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
-  let «at» ← discovery.Link.router_place self router
+  let «at» ← discovery.Link.router_place memoryMemoryInst self router
   if seconds = 0#u16
   then
-    if «at» < nd.ROUTERS6
+    let i ← nd.Nd.routers_len memoryMemoryInst self.nd
+    if «at» < i
     then
-      let a ← Array.update self.nd.routers «at» nd.NO_ROUTER6
-      let i ← self.nd.generation + 1#u64
-      ok { self with nd := { self.nd with routers := a, generation := i } }
+      let (s, as_mut_back) ←
+        memoryMemoryInst.coreconvertAsMutSelf_Routers6SliceRouter6Inst.as_mut
+          self.nd.routers
+      let s1 ← Slice.update s «at» nd.NO_ROUTER6
+      let i1 ← self.nd.generation + 1#u64
+      let t := as_mut_back s1
+      ok { self with nd := { self.nd with routers := t, generation := i1 } }
     else ok self
   else
     let i ← lift (UScalar.cast .U64 seconds)
     let i1 ← 1000#u64 * i
     let «until» ← lift (core.num.U64.saturating_add now i1)
-    let (self1, at1) ←
-      if «at» = nd.ROUTERS6
+    let i2 ← nd.Nd.routers_len memoryMemoryInst self.nd
+    let (n, at1) ←
+      if «at» = i2
       then
         do
-        let at2 ← discovery.Link.router_victim self
-        let i2 ← self.nd.generation + 1#u64
-        ok ({ self with nd := { self.nd with generation := i2 } }, at2)
-      else ok (self, «at»)
-    let a ←
-      Array.update self1.nd.routers at1 ({ address := router, «until» } :
-        nd.Router6)
-    Link.schedule { self1 with nd := { self1.nd with routers := a } } «until»
+        let at2 ← discovery.Link.router_victim memoryMemoryInst self
+        let i3 ← self.nd.generation + 1#u64
+        ok ({ self.nd with generation := i3 }, at2)
+      else ok (self.nd, «at»)
+    let (s, as_mut_back) ←
+      memoryMemoryInst.coreconvertAsMutSelf_Routers6SliceRouter6Inst.as_mut
+        n.routers
+    let s1 ←
+      Slice.update s at1 ({ address := router, «until» } : nd.Router6)
+    let t := as_mut_back s1
+    Link.schedule memoryMemoryInst { self with nd := { n with routers := t } }
+      «until»
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link}::router_advertised]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::router_advertised]:
     Source: 'layers/link/src/discovery.rs' -/
 def discovery.Link.router_advertised
-  (self : Link) (now : Std.U64) (envelope : ndwire.Envelope)
-  (read : ndwire.Read) :
-  Result Link
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
+  (envelope : ndwire.Envelope) (read : ndwire.Read) :
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
   match read.header with
   | fictionet_proto_link.ndp.Header.RouterSolicitation => ok self
   | fictionet_proto_link.ndp.Header.RouterAdvertisement cur_hop_limit _ _
     router_lifetime reachable_time retrans_timer =>
-    let before ← nd.Nd.entry self.nd envelope.source
-    let after ← nd.ra_learn read.slla before
+    let before ← nd.Nd.entry memoryMemoryInst self.nd envelope.source
+    let after1 ← nd.ra_learn read.slla before
     let self1 ←
-      discovery.Link.apply6 self now envelope.source after nd.NO_ACTIONS
-        discovery.Confirmed.No
+      discovery.Link.apply6 memoryMemoryInst self now envelope.source after1
+        nd.NO_ACTIONS discovery.Confirmed.No
     let self2 ←
       if cur_hop_limit != 0#u8
       then ok { self1 with nd := { self1.nd with cur_hop_limit } }
       else ok self1
     let reachable ← lift (core.convert.num.FromU64U32.from reachable_time)
-    let (a, i, a1, a2, i1, i2, i3, i4, i5, i6, l, i7, i8, i9, i10) ←
+    let (t, i, t1, t2, i1, i2, i3, i4, i5, i6, l, i7, i8, i9, i10) ←
       if (reachable != 0#u64) && (reachable != self2.nd.base_reachable_ms)
       then
         do
         let (i11, n) ←
-          nd.Nd.sample_reachable
+          nd.Nd.sample_reachable memoryMemoryInst
             { self2.nd with base_reachable_ms := reachable } reachable
         ok (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, i11,
           n.retrans_ms, n.cur_hop_limit, n.link_mtu, n.dad_transmits,
@@ -143,16 +183,16 @@ def discovery.Link.router_advertised
       then ok read.mtu
       else ok i5
     let self3 ←
-      discovery.Link.router_lifetime
+      discovery.Link.router_lifetime memoryMemoryInst
         {
           self2
             with
             nd :=
               {
-                own := a,
+                own := t,
                 own_len := i,
-                cache := a1,
-                routers := a2,
+                cache := t1,
+                routers := t2,
                 base_reachable_ms := i1,
                 reachable_ms := i2,
                 retrans_ms := i11,
