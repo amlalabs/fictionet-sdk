@@ -27,8 +27,8 @@
 //! port, remote socket, local IP address), `P` what an opened connection is
 //! (its socket pair), `F` a buffer, `D` the owner of a UDP datagram's
 //! octets, `M` the ICMP message type of an ICMP error, `I` TCP's answer to
-//! STATUS, `X` SEND's other parameters, `R` TCP's reports and `C` the
-//! errors it answers a call with.
+//! STATUS, `X` SEND's other parameters, `T` a connection's settings, `R`
+//! TCP's reports and `C` the errors it answers a call with.
 //!
 //! UDP's calls and what UDP gives are UDP's own records,
 //! `fictionet-interface-datagrams-with-ports`'s `ToUdp` and `FromUdp`, and a
@@ -118,7 +118,7 @@ pub enum Asked {
 
 /// A call of the user on a binding, a connection or UDP,
 /// `Sockets.Command`.
-pub enum Command<D, X> {
+pub enum Command<D, X, T> {
     /// `accept`: take the binding's oldest opened connection, now or when
     /// one opens. Answered with [`Event::Accepted`].
     Accept {
@@ -145,6 +145,18 @@ pub enum Command<D, X> {
         /// `connection`: the connection.
         connection: Name,
     },
+    /// `set`: the connection's settings, the many-streams interface's
+    /// `Set`: for TCP, the per-connection settings RFC 9293 requires a way
+    /// to set (the Nagle algorithm, MUST-17; R2, MUST-21; keep-alives,
+    /// MUST-24 and MUST-27; the Differentiated Services field, MUST-48; the
+    /// TTL, MUST-49; `ERROR_REPORT` calls, SHLD-20; the delayed-ACK time,
+    /// 3.8.6.3).
+    Set {
+        /// `connection`: the connection.
+        connection: Name,
+        /// `settings`: the settings.
+        settings: T,
+    },
     /// `udp`: a call for UDP, given to UDP unchanged: create or close a
     /// receive port, send a datagram, or a call of the IP/transport interface
     /// (RFC 768 User Interface; RFC 1122 4.1.4). A port is named by UDP's
@@ -153,7 +165,7 @@ pub enum Command<D, X> {
 }
 
 /// What the socket layer tells the user, `Sockets.Event`.
-pub enum Event<P, F, D, M, I, X, R, C> {
+pub enum Event<P, F, D, M, I, X, T, R, C> {
     /// `bound`: the name of a binding, the answer to [`Opening::Bind`].
     Bound {
         /// `binding`: its name.
@@ -162,7 +174,7 @@ pub enum Event<P, F, D, M, I, X, R, C> {
     /// `refused`: the call, not serviced, and why.
     Refused {
         /// `command`: the call.
-        command: Command<D, X>,
+        command: Command<D, X, T>,
         /// `error`: why.
         error: CallError,
     },

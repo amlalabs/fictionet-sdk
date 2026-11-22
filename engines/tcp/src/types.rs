@@ -626,6 +626,12 @@ impl Copy for KeepAlive {}
 /// - `r2_syn`: section 3.8.3: R2 for a SYN, "set large enough to provide
 ///   retransmission of the segment for at least 3 minutes (MUST-23)";
 ///   `Some(None)` is infinity.
+/// - `ack_delay`: section 3.8.6.3: "A TCP SHOULD implement a delayed ACK
+///   (SHLD-18), but an ACK should not be excessively delayed; in
+///   particular, the delay MUST be less than 0.5 seconds (MUST-40)", in
+///   milliseconds; `Some(None)` acknowledges every segment at once. A
+///   delay of zero, or one that with the timer slack could reach half a
+///   second, is not taken, as the host's own setting is not.
 #[derive(Debug)]
 pub struct Changes {
     /// The user timeout, in milliseconds; `Some(None)` takes it away
@@ -645,6 +651,9 @@ pub struct Changes {
     pub ttl: Option<u8>,
     /// R2 for a SYN; `Some(None)` is infinity.
     pub r2_syn: Option<Option<Threshold>>,
+    /// The delayed-ACK time, in milliseconds; `Some(None)` sends every
+    /// ACK at once.
+    pub ack_delay: Option<Option<u64>>,
 }
 
 impl Clone for Changes {
@@ -668,6 +677,7 @@ impl Changes {
             reports: None,
             ttl: None,
             r2_syn: None,
+            ack_delay: None,
         }
     }
 }

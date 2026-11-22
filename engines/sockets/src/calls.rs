@@ -37,6 +37,10 @@ impl<M: Memory> Sockets<M> {
             sockets::Command::Unbind { binding } => self.unbind(binding),
             sockets::Command::Stream { connection, call } => self.stream(connection, call),
             sockets::Command::Status { connection } => self.status(connection),
+            sockets::Command::Set {
+                connection,
+                settings,
+            } => self.set(connection, settings),
             sockets::Command::Udp(call) => {
                 let _ = self.udp.push(call);
             }
@@ -303,5 +307,26 @@ impl<M: Memory> Sockets<M> {
             return;
         };
         self.tell(streams::Command::Status { slot });
+    }
+
+    /// The settings of a connection the user holds and has not aborted,
+    /// given to its slot (`Step.setOk`, `Step.setGone`).
+    fn set(&mut self, connection: Id, settings: M::Settings) {
+        let slot = if matches!(self.writing_of(connection), Writing::Aborted) {
+            None
+        } else {
+            self.slot_of(connection)
+        };
+        let Some(slot) = slot else {
+            self.refuse(
+                sockets::Command::Set {
+                    connection,
+                    settings,
+                },
+                CallError::ConnectionDoesNotExist,
+            );
+            return;
+        };
+        self.tell(streams::Command::Set { slot, settings });
     }
 }

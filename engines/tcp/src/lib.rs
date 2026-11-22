@@ -394,10 +394,8 @@ fn valid_settings(c: &Config) -> bool {
     if (c.keep_idle == 0) | (c.keep_interval == 0) | (c.keep_limit < 2) {
         return false;
     }
-    if let Some(d) = c.ack_delay {
-        if (d == 0) | (d >= 500 - c.timer_slack) {
-            return false;
-        }
+    if !control::ack_delay_allowed(c.ack_delay, c.timer_slack) {
+        return false;
     }
     let (fs_num, fs_den) = c.send_fraction;
     let (fr_num, fr_den) = c.receive_fraction;

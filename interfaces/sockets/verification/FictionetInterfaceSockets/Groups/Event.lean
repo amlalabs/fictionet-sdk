@@ -30,29 +30,29 @@ namespace fictionet_interface_sockets
     Visibility: public -/
 @[discriminant isize]
 inductive Event (P : Type _) (F : Type _) (D : Type _) (M : Type _) (I :
-  Type _) (X : Type _) (R : Type _) (C : Type _) where
-| Bound : fictionet_core.pool.Id → Event P F D M I X R C
-| Refused : Command D X → CallError → Event P F D M I X R C
-| RefusedOpening : Asked → F → F → CallError → Event P F D M I X R C
-| NewConnection : fictionet_core.pool.Id → P → Event P F D M I X R C
+  Type _) (X : Type _) (T : Type _) (R : Type _) (C : Type _) where
+| Bound : fictionet_core.pool.Id → Event P F D M I X T R C
+| Refused : Command D X T → CallError → Event P F D M I X T R C
+| RefusedOpening : Asked → F → F → CallError → Event P F D M I X T R C
+| NewConnection : fictionet_core.pool.Id → P → Event P F D M I X T R C
 | Accepted :
   fictionet_core.pool.Id →
   fictionet_core.pool.Id →
   P →
-  Event P F D M I X R C
-| Opening : fictionet_core.pool.Id → Event P F D M I X R C
-| Opened : fictionet_core.pool.Id → P → Event P F D M I X R C
+  Event P F D M I X T R C
+| Opening : fictionet_core.pool.Id → Event P F D M I X T R C
+| Opened : fictionet_core.pool.Id → P → Event P F D M I X T R C
 | Stream :
   fictionet_core.pool.Id →
   fictionet_interface_streams.Notice R C →
-  Event P F D M I X R C
-| Closed : fictionet_core.pool.Id → F → F → Event P F D M I X R C
-| Released : fictionet_core.pool.Id → F → F → Event P F D M I X R C
-| Status : fictionet_core.pool.Id → I → Event P F D M I X R C
-| Writable : fictionet_core.pool.Id → Std.Usize → Event P F D M I X R C
+  Event P F D M I X T R C
+| Closed : fictionet_core.pool.Id → F → F → Event P F D M I X T R C
+| Released : fictionet_core.pool.Id → F → F → Event P F D M I X T R C
+| Status : fictionet_core.pool.Id → I → Event P F D M I X T R C
+| Writable : fictionet_core.pool.Id → Std.Usize → Event P F D M I X T R C
 | Udp :
   fictionet_interface_datagrams_with_ports.FromUdp fictionet_core.pool.Id D M
     →
-  Event P F D M I X R C
+  Event P F D M I X T R C
 
 end fictionet_interface_sockets
