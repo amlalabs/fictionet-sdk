@@ -14,7 +14,6 @@
 //! in (`fictionet_interface_datagrams::Datagram`), and TCP and UDP take that
 //! item; they hand down IP's own requests.
 
-use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::endpoints::Ip as View;
 use fictionet_core::pool::Id;
 use fictionet_core::{Address, Demux, Down, Holds, On, Room, SM, Source, Stream, Time, Up, Wake};
@@ -53,7 +52,6 @@ pub type LayerMemory<'a> = fictionet_heap::sockets::Heap<
     Endpoint,
     SocketPair,
     SocketBuffer<'a>,
-    Buf,
     SendParams,
     Changes,
     Status,
@@ -64,10 +62,14 @@ pub type LayerMemory<'a> = fictionet_heap::sockets::Heap<
 >;
 /// The socket layer.
 type Layer<'a> = Sockets<LayerMemory<'a>>;
+/// The user's bind, listen or open.
+pub type Opening<'a> = fictionet_engine_sockets::Opening<LayerMemory<'a>>;
 /// The user's call.
 pub type Command<'a> = fictionet_engine_sockets::Command<LayerMemory<'a>>;
 /// What the user is told.
 type Event<'a> = fictionet_engine_sockets::Event<LayerMemory<'a>>;
+/// The OPENs the layer gives TCP.
+type TcpOpening<'a> = fictionet_engine_sockets::TcpOpening<LayerMemory<'a>>;
 /// What the layer gives TCP.
 type TcpCommand<'a> = fictionet_engine_sockets::TcpCommand<LayerMemory<'a>>;
 /// What TCP gives the layer.
@@ -106,7 +108,10 @@ impl Addresses {
 
     fn is_local(&self, address: &Address) -> bool {
         match address {
-            Address::V4(a) => self.v4[..self.len].iter().any(|(own, _)| own == a),
+            Address::V4(a) => {
+                let a = u32::from_be_bytes(*a);
+                self.v4[..self.len].iter().any(|(own, _)| *own == a)
+            }
             Address::V6(_) => false,
         }
     }
@@ -117,16 +122,20 @@ impl Addresses {
         let Address::V4(r) = remote else {
             return None;
         };
+        let r = u32::from_be_bytes(*r);
         let own = &self.v4[..self.len];
         let on_net = own.iter().find(|(a, mask)| a & mask == r & mask);
-        on_net.or_else(|| own.first()).map(|(a, _)| Address::V4(*a))
+        on_net.or_else(|| own.first()).map(|(a, _)| Address::v4(*a))
     }
 
     fn directed_broadcast(&self, address: &Address) -> bool {
         match address {
-            Address::V4(a) => self.v4[..self.len]
-                .iter()
-                .any(|(own, mask)| *mask != u32::MAX && (own | !mask) == *a),
+            Address::V4(a) => {
+                let a = u32::from_be_bytes(*a);
+                self.v4[..self.len]
+                    .iter()
+                    .any(|(own, mask)| *mask != u32::MAX && (own | !mask) == a)
+            }
             Address::V6(_) => false,
         }
     }
@@ -205,6 +214,7 @@ pub struct Net<'a> {
     /// The time of the last poll.
     pub now: Time,
     addresses: Addresses,
+    open_tcp: Moving<Down<TcpOpening<'a>>>,
     to_tcp: Moving<Down<TcpCommand<'a>>>,
     from_tcp: Moving<Up<TcpEvent<'a>>>,
     to_udp: Moving<Down<ToUdp>>,
@@ -245,6 +255,7 @@ impl<'a> Net<'a> {
             layer,
             now: Time(0),
             addresses: Addresses::NONE,
+            open_tcp: Moving(None),
             to_tcp: Moving(None),
             from_tcp: Moving(None),
             to_udp: Moving(None),
@@ -309,18 +320,51 @@ impl<'a> Net<'a> {
         self.layer.slot_of(connection)
     }
 
+    /// Whether a SEND written in place now reaches TCP at once: the layer
+    /// takes a call, every call the user made before has reached TCP, and
+    /// TCP takes a command. Until TCP takes a SEND, its octets are in the
+    /// send buffer's free room still, where a second write would land too.
+    pub fn takes_send(&mut self) -> bool {
+        if !self.call_room() {
+            self.settle();
+        }
+        self.call_room()
+            && self.to_tcp.0.is_none()
+            && !Holds::<Down<TcpCommand<'a>>>::holds(&self.layer)
+            && Room::<Down<TcpCommand<'a>>>::room(&self.routes.routes().0.0)
+    }
+
     /// Whether the layer takes a call of the user now.
     fn call_room(&self) -> bool {
         Room::<Down<Command<'a>>>::room(&self.layer)
     }
 
+    /// Gives the layer the user's bind, listen or open and carries it out,
+    /// with what it leads to above IP; the opening back if the layer has
+    /// no room for it even then.
+    #[allow(
+        clippy::result_large_err,
+        reason = "An opening the layer does not take comes back whole: it holds the socket's buffers."
+    )]
+    pub fn open(&mut self, opening: Opening<'a>) -> Result<(), Opening<'a>> {
+        if !self.call_room() {
+            self.settle();
+        }
+        if !self.call_room() {
+            return Err(opening);
+        }
+        let mut one = Moving(Some(Down(opening)));
+        let _ = SM::<Down<Opening<'a>>>::step(&mut self.layer, self.now, &mut one);
+        self.settle();
+        match one.0 {
+            Some(Down(opening)) => Err(opening),
+            None => Ok(()),
+        }
+    }
+
     /// Gives the layer the user's call and carries it out, with what it
     /// leads to above IP; the call back if the layer has no room for it
     /// even then.
-    #[allow(
-        clippy::result_large_err,
-        reason = "A call the layer does not take comes back whole: it holds the socket's buffers."
-    )]
     pub fn call(&mut self, command: Command<'a>) -> Result<(), Command<'a>> {
         if !self.call_room() {
             self.settle();
@@ -378,6 +422,9 @@ impl<'a> Net<'a> {
                     now,
                 );
             }
+            if self.open_tcp.0.is_some() || Holds::<Down<TcpOpening<'a>>>::holds(&self.layer) {
+                moved |= self.open_to_tcp(now);
+            }
             moved |= self.down_to_tcp(now);
             moved |= self.up_from_tcp(now);
             moved |= self.down_to_udp(now);
@@ -393,6 +440,23 @@ impl<'a> Net<'a> {
             }
             any = true;
         }
+    }
+
+    /// Gives TCP the layer's OPENs, which come only from the user's binds,
+    /// listens and opens: rare beside the calls, so kept out of the loop
+    /// that moves those.
+    #[cold]
+    #[inline(never)]
+    fn open_to_tcp(&mut self, now: Time) -> bool {
+        if self.open_tcp.0.is_none() {
+            self.open_tcp.0 = Source::<Down<TcpOpening<'a>>>::next(&mut self.layer);
+        }
+        if self.open_tcp.0.is_none() {
+            return false;
+        }
+        let part = &mut self.routes.routes_mut().0.0;
+        let _ = SM::<Down<TcpOpening<'a>>>::step(part, now, &mut self.open_tcp);
+        self.open_tcp.0.is_none()
     }
 
     fn down_to_tcp(&mut self, now: Time) -> bool {
@@ -458,14 +522,9 @@ impl<'a> Net<'a> {
             sockets::Event::Opening { connection } => {
                 self.answer = Some(Answer::Opening(connection));
             }
-            sockets::Event::Refused { command, .. } => match command {
-                sockets::Command::Bind { receive, send, .. }
-                | sockets::Command::Listen { receive, send, .. }
-                | sockets::Command::Open { receive, send, .. } => {
-                    self.answer = Some(Answer::Refused(receive, send));
-                }
-                _ => {}
-            },
+            sockets::Event::RefusedOpening { receive, send, .. } => {
+                self.answer = Some(Answer::Refused(receive, send));
+            }
             sockets::Event::Accepted {
                 binding,
                 connection,
@@ -482,7 +541,8 @@ impl<'a> Net<'a> {
                 send,
             } => self.returned.push((binding, receive, send)),
             sockets::Event::Udp(item) => self.told_udp(item),
-            sockets::Event::NewConnection { .. }
+            sockets::Event::Refused { .. }
+            | sockets::Event::NewConnection { .. }
             | sockets::Event::Opened { .. }
             | sockets::Event::Stream { .. }
             | sockets::Event::Status { .. }
@@ -651,12 +711,13 @@ fn seed_of(seed: u64) -> [u8; 32] {
     octets
 }
 
-/// A SEND of `data`, pushed (RFC 9293 3.9.1.2).
-pub fn send_of<'a>(connection: Id, data: Buf) -> Command<'a> {
+/// A SEND of the `count` octets written in the free room of the
+/// connection's send buffer, pushed (RFC 9293 3.9.1.2).
+pub const fn send_of<'a>(connection: Id, count: u64) -> Command<'a> {
     sockets::Command::Stream {
         connection,
         call: streams::Call::Send {
-            data: Octets::new(data),
+            count,
             params: SendParams::flags(false, true),
         },
     }

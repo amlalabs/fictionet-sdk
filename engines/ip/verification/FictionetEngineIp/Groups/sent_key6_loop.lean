@@ -8,7 +8,7 @@ public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.table_Ring_capacity
 public import FictionetEngineIp.Groups.wire_byte_at
-public import FictionetEngineIp.Groups.wire_field
+public import FictionetEngineIp.Groups.wire_be128_past
 public import FictionetEngineIp.Groups.send_datagram
 public import FictionetEngineIp.Groups.send_frame_tos
 public import FictionetEngineIp.Groups.send_Ext6

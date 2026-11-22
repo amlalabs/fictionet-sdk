@@ -282,8 +282,8 @@ fn the_users_echo_goes_out_and_its_reply_is_heard() {
     let mut packet = vec![0u8; 8];
     packet.extend_from_slice(b"ping");
     let ask = vec![Down(Ask::Echo {
-        source: Address::V4(HOST4),
-        destination: Address::V4(PEER4),
+        source: Address::v4(HOST4),
+        destination: Address::v4(PEER4),
         identifier: 9,
         sequence: 1,
         packet: buf(packet),

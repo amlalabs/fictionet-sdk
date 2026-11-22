@@ -46,6 +46,7 @@ def Icmp.echo6
       if b1
       then ok self
       else
+        let a ← fictionet_core.addresses.Address.v6 sender
         ok
           {
             self
@@ -54,8 +55,7 @@ def Icmp.echo6
                 (some
                   (fictionet_interface_datagrams.Request.Query
                   (fictionet_interface_datagrams.Query.SrcAddr
-                  (fictionet_core.addresses.Address.V6
-                  sender)
+                  a
                   0#u8))),
               pending := (some d)
           }

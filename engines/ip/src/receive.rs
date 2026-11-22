@@ -6,11 +6,9 @@
 //! goes up names ranges of it.
 
 use fictionet_codec::checksum;
-use fictionet_codec::parse::{Bytewise, Span};
+use fictionet_codec::parse::Bytewise;
 use fictionet_core::Address;
-use fictionet_interface_datagrams::{
-    Control, Datagram, Errored, IcmpMessage, LinkCast, Specific, TransportError, Up, Upward as Recv,
-};
+use fictionet_interface_datagrams::{Datagram, Errored, LinkCast, Specific, Up, Upward as Recv};
 
 use crate::engine::{Arrived, Ip, Memory, Owed, multicast4, multicast6};
 use crate::errors::Report;
@@ -172,35 +170,18 @@ pub(crate) struct Whole4 {
 }
 
 impl<M: Memory> Ip<M> {
-    /// The specific destination of an IPv4 datagram (RFC 1122 3.2.1.3): the
-    /// destination itself, or for a broadcast or multicast destination an
-    /// address of the arrival interface, the host's first.
-    fn spec_dest4(&self, destination: u32) -> Option<Address> {
-        match self.specific4(destination) {
-            Specific::Destination => Some(Address::V4(destination)),
-            Specific::Own4(a) => Some(Address::V4(a)),
-            Specific::Unknown => None,
-        }
-    }
-
     /// The specific destination of an IPv4 datagram to `destination`, as a
     /// datagram carries it (`Specific`).
     fn specific4(&self, destination: u32) -> Specific {
         let group = self.config.broadcast_to4(destination) | multicast4(destination);
         if group {
             match self.config.first_local4() {
-                Some(a) => Specific::Own4(a),
+                Some(a) => Specific::Own4(a.to_be_bytes()),
                 None => Specific::Unknown,
             }
         } else {
             Specific::Destination
         }
-    }
-
-    /// The specific destination of an IPv6 packet: the destination in its
-    /// header, multicast groups included (RFC 3542 6.2; RFC 8200 8.1).
-    pub(crate) const fn spec_dest6(destination: u128) -> Option<Address> {
-        Some(Address::V6(destination))
     }
 
     /// RFC 1122 3.2.2: whether an error about the datagram `d` may be sent.
@@ -456,7 +437,7 @@ impl<M: Memory> Ip<M> {
                 }
                 self.transport_error(packet, w.ihl, w.total, w.fragmented, false);
             }
-            5 => self.redirect4(bytes, Address::V4(be32(p, 12))),
+            5 => self.redirect4(bytes, Address::v4(be32(p, 12))),
             _ => {}
         }
     }
@@ -477,9 +458,9 @@ impl<M: Memory> Ip<M> {
         if !crate::paths::quoted_header4(q) {
             return;
         }
-        let destination = Address::V4(be32(q, 16));
+        let destination = Address::v4(be32(q, 16));
         let tos = if code >= 2 { Some(byte_at(q, 1)) } else { None };
-        self.redirect(sender, destination, tos, Address::V4(gateway));
+        self.redirect(sender, destination, tos, Address::v4(gateway));
     }
 
     /// The record of an item owed upward, built as it is taken.
@@ -539,47 +520,25 @@ impl<M: Memory> Ip<M> {
         }
     }
 
-    /// The source, destination, TTL or Hop Limit and specific destination
-    /// of the ICMP message in `p`: from its IP header, or for a message IP
-    /// made itself (`made`), the quoted source and IP's own limit.
-    fn error_from(
-        &self,
-        p: &[u8],
-        made: bool,
-        ipv6: bool,
-    ) -> (Address, Address, u8, Option<Address>) {
+    /// The TTL or Hop Limit and specific destination of the ICMP message in
+    /// `p`: from its IP header, or for a message IP made itself (`made`),
+    /// IP's own limit and the quoted source.
+    fn error_facts(&self, p: &[u8], made: bool, ipv6: bool) -> (u8, Specific) {
         if made {
-            let own = if ipv6 {
-                Address::V6(be128(p, 16))
-            } else {
-                Address::V4(be32(p, 20))
-            };
             let hop = if ipv6 { self.hop_limit } else { self.ttl };
-            return (own, own, hop, Some(own));
+            return (hop, Specific::Destination);
         }
         if ipv6 {
-            let destination = be128(p, 24);
-            return (
-                Address::V6(be128(p, 8)),
-                Address::V6(destination),
-                byte_at(p, 7),
-                Self::spec_dest6(destination),
-            );
+            return (byte_at(p, 7), Specific::Destination);
         }
-        let destination = be32(p, 16);
-        (
-            Address::V4(be32(p, 12)),
-            Address::V4(destination),
-            byte_at(p, 8),
-            self.spec_dest4(destination),
-        )
+        (byte_at(p, 8), self.specific4(be32(p, 16)))
     }
 
     /// The record of an ICMP error owed to the transport `protocol` its
-    /// quote names (`IpTransport.error4`, `IpTransport.error6`).
+    /// quote names (`IpTransport.error4`, `IpTransport.error6`): the packet
+    /// and where its parts lie, and IP's facts about it.
     fn errored(&self, protocol: u8, a: Arrived<M::Packet>) -> crate::Error<M> {
         let start = a.start as usize;
-        let end = a.end as usize;
         let p = a.packet.as_ref();
         // A message IP made itself about a datagram it could not send
         // (`address_unreachable`) has no IP header: it is from and to the
@@ -587,42 +546,16 @@ impl<M: Memory> Ip<M> {
         let made = start == 0;
         let version_at = if made { 8 } else { 0 };
         let ipv6 = byte_at(p, version_at) >> 4 == 6;
-        let (source, destination, hop_limit, spec_dest) = self.error_from(p, made, ipv6);
-        let message = IcmpMessage {
-            kind: byte_at(p, start),
-            code: byte_at(p, start + 1),
-            rest: [
-                byte_at(p, start + 4),
-                byte_at(p, start + 5),
-                byte_at(p, start + 6),
-                byte_at(p, start + 7),
-            ],
-        };
-        let quote_start = start + 8;
-        let upper = quote_start + a.quoted as usize;
+        let (hop_limit, specific) = self.error_facts(p, made, ipv6);
         Errored {
+            upper: a.start + 8 + a.quoted,
             packet: a.packet,
-            error: TransportError {
-                control: Control {
-                    source,
-                    destination,
-                    hop_limit,
-                    fragment_header: a.fragmented,
-                    header: Span {
-                        start: 0,
-                        end: start,
-                    },
-                    spec_dest,
-                    bytes: Span { start, end },
-                },
-                protocol,
-                original_header: Span {
-                    start: quote_start,
-                    end: upper,
-                },
-                quoted: Span { start: upper, end },
-                message,
-            },
+            start: a.start,
+            end: a.end,
+            protocol,
+            hop_limit,
+            fragment_header: a.fragmented,
+            specific,
         }
     }
 
