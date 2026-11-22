@@ -368,3 +368,68 @@ fn sws_hold_and_override() {
     let (n, _) = a.pull(&mut out, wake).unwrap();
     assert_eq!(n, 32 + 100, "the override sends what the window takes");
 }
+
+/// RFC 9293 3.10.7.4 (fifth check): an ACK up to SND.NXT, the highest
+/// position sent, is acceptable, also when a retransmission timeout has
+/// moved the point the next segment goes back to SND.UNA.
+#[test]
+fn ack_after_timeout_covers_what_was_sent() {
+    let (mut a, mut b) = open_pair();
+    a.rows[0].set_nagle_off();
+    let up = Network::V4 {
+        source: A,
+        destination: B,
+    };
+    let down = Network::V4 {
+        source: B,
+        destination: A,
+    };
+    let mut out = vec![0u8; 1600];
+    for _ in 0..3 {
+        a.rows[0].send(&[5; 100]).unwrap();
+        let (n, _) = a.pull(&mut out, 2).unwrap();
+        b.take(&up, &out[..n], 2);
+    }
+    let (n, _) = b.pull(&mut out, 2).unwrap();
+    let ack = out[..n].to_vec();
+    let wake = a.earliest();
+    a.tick(wake);
+    a.take(&down, &ack, wake);
+    assert_eq!(a.rows[0].send_queue(), 0, "all 300 octets acknowledged");
+    assert_eq!(a.rows[0].send.una, a.rows[0].send.max);
+}
+
+/// Rows take turns: a row with more to send holds up no other row's
+/// segments (each row's owed segments go, RFC 9293 3.8.6.3's ACK deadline
+/// among them).
+#[test]
+fn rows_take_turns() {
+    let mut a = host(2, 1000);
+    let mut b = host(2, 900_000);
+    b.rows[0].open_passive(80).unwrap();
+    b.rows[1].open_passive(81).unwrap();
+    for (at, port) in [(0usize, 80u16), (1, 81)] {
+        let ends = Ends {
+            network: Network::V4 {
+                source: A,
+                destination: B,
+            },
+            local_port: 10000 + port,
+            remote_port: port,
+        };
+        a.connect(at, ends, 1).unwrap();
+        settle(&mut a, &mut b, 1);
+    }
+    for at in 0..2 {
+        assert_eq!(a.rows[at].state, State::Established);
+        a.rows[at].set_nagle_off();
+        a.rows[at].send(&[3; 2000]).unwrap();
+    }
+    let mut out = vec![0u8; 1600];
+    let (n, _) = a.pull(&mut out, 2).unwrap();
+    let first = u16::from_be_bytes([out[0], out[1]]);
+    let (m, _) = a.pull(&mut out, 2).unwrap();
+    let second = u16::from_be_bytes([out[0], out[1]]);
+    assert!(n > 20 && m > 20);
+    assert_ne!(first, second, "the second pull is the other row's");
+}

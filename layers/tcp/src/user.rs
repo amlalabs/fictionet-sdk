@@ -227,7 +227,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
                 | State::FinWait2
                 | State::CloseWait
         );
-        let seq = crate::seq::wire(self.send.next);
+        let seq = crate::seq::wire(self.send.max);
         self.close_row();
         self.send.buffer.clear();
         self.recv.buffer.clear();

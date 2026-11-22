@@ -121,9 +121,9 @@ def arrive.Conn.advance_una
   let r ←
     ring.Ring.consume coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self.send.buffer i1
-  let i2 ← if self.send.max < ack
+  let i2 ← if self.send.next < ack
              then ok ack
-             else ok self.send.max
+             else ok self.send.next
   let self1 ←
     arrive.Conn.sample_from coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst
@@ -131,10 +131,10 @@ def arrive.Conn.advance_una
         self
           with
           send :=
-            { self.send with una := ack, max := i2, buffer := r, fin := f }
+            { self.send with una := ack, next := i2, buffer := r, fin := f }
       } seg
   let c ←
-    congestion.new_ack self1.congestion acked self.send.una self1.send.next
+    congestion.new_ack self1.congestion acked self.send.una self1.send.max
   if ack >= self1.send.max
   then
     let self2 ←

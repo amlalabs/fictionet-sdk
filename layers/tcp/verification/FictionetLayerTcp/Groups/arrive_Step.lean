@@ -119,13 +119,13 @@ def arrive.Conn.arrive_ack
     | conn.State.TimeWait => ok (conn.State.TimeWait, false)
   if b
   then
-    if (self.send.una < ack) && (ack <= self.send.next)
+    if (self.send.una < ack) && (ack <= self.send.max)
     then
       let i ← lift (core.convert.num.FromU64U16.from seg.window)
       let i1 ← i <<< self.agreed.send_shift
       let i2 ← seq.lift_seq self.recv.next seg.seq
       let low ← seq.sub0 self.send.una i1
-      if (ack < low) || (ack > self.send.next)
+      if (ack < low) || (ack > self.send.max)
       then
         ok (arrive.Step.Drop,
           {
@@ -143,7 +143,7 @@ def arrive.Conn.arrive_ack
           })
       else
         let self1 ←
-          if (self.send.una < ack) && (ack <= self.send.next)
+          if (self.send.una < ack) && (ack <= self.send.max)
           then
             arrive.Conn.advance_una coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst
@@ -161,7 +161,7 @@ def arrive.Conn.arrive_ack
               } ack seg
           else
             if ((ack = self.send.una) && (seg.text = 0#usize)) &&
-              (self.send.next > self.send.una)
+              (self.send.max > self.send.una)
             then
               arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst
@@ -192,7 +192,7 @@ def arrive.Conn.arrive_ack
                     changed := true
                 }
         let self2 ←
-          if (self.send.una <= ack) && (ack <= self1.send.next)
+          if (self.send.una <= ack) && (ack <= self1.send.max)
           then
             do
             let i3 ← seq.lift_seq self1.recv.next seg.seq
@@ -206,7 +206,7 @@ def arrive.Conn.arrive_ack
         { self with state := s })
   else
     let low ← seq.sub0 self.send.una self.send.max_window
-    if (ack < low) || (ack > self.send.next)
+    if (ack < low) || (ack > self.send.max)
     then ok (arrive.Step.Drop, { self with state := s, ack_owed := true })
     else
       let b1 ←
@@ -226,19 +226,19 @@ def arrive.Conn.arrive_ack
       then ok (arrive.Step.Go, { self with state := s })
       else
         let self1 ←
-          if (self.send.una < ack) && (ack <= self.send.next)
+          if (self.send.una < ack) && (ack <= self.send.max)
           then
             arrive.Conn.advance_una coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst { self with state := s } ack seg
           else
             if ((ack = self.send.una) && (seg.text = 0#usize)) &&
-              (self.send.next > self.send.una)
+              (self.send.max > self.send.una)
             then
               arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst { self with state := s } seg
             else ok { self with state := s }
         let self2 ←
-          if (self.send.una <= ack) && (ack <= self1.send.next)
+          if (self.send.una <= ack) && (ack <= self1.send.max)
           then
             do
             let i ← seq.lift_seq self1.recv.next seg.seq
