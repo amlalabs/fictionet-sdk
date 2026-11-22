@@ -63,11 +63,56 @@ const fn first(sample: u64) -> Estimate {
     }
 }
 
+/// Scaled-value ceiling below which all intermediate RFC 6298 updates fit in
+/// `u64` without overflow (`7 * (2^60 - 1) + 2^60 + 7 < 2^63`).
+const FAST_SCALED: u128 = 1u128 << 60;
+/// Unscaled millisecond ceiling (`FAST_SCALED / SCALE = 2^44`, ~550 million years).
+const FAST_MS: u64 = 1u64 << 44;
+
+/// Larger of two 64-bit durations.
+#[inline]
+const fn max64(a: u64, b: u64) -> u64 {
+    if a < b { b } else { a }
+}
+
 /// One RFC 6298 section 2.3 update of `estimate` by `sample`, in place.
 /// Every endpoint and the scaled sample are at most `(2^64 - 1) * SCALE`
 /// (the proofs' `Bounded`), below 2^80, so no product or sum here comes
-/// near 2^128.
+/// near 2^128. When the endpoints and sample are below `FAST_SCALED`
+/// (~550 million years), the exact same update runs in 64-bit registers.
+#[inline]
 fn next(estimate: &mut Estimate, sample: u64) {
+    let sl = estimate.smoothed.lower;
+    let su = estimate.smoothed.upper;
+    let vl = estimate.variation.lower;
+    let vu = estimate.variation.upper;
+    if (sample < FAST_MS)
+        & (sl < FAST_SCALED)
+        & (su < FAST_SCALED)
+        & (vl < FAST_SCALED)
+        & (vu < FAST_SCALED)
+    {
+        let value = sample << 16;
+        let s_low = sl as u64;
+        let s_high = su as u64;
+        let v_low = vl as u64;
+        let v_high = vu as u64;
+        let lower = max64(s_low.saturating_sub(value), value.saturating_sub(s_high));
+        let upper = max64(s_high.saturating_sub(value), value.saturating_sub(s_low));
+        estimate.smoothed.lower = u128::from((s_low.wrapping_mul(7).wrapping_add(value)) >> 3);
+        estimate.smoothed.upper =
+            u128::from((s_high.wrapping_mul(7).wrapping_add(value).wrapping_add(7)) >> 3);
+        estimate.variation.lower = u128::from((v_low.wrapping_mul(3).wrapping_add(lower)) >> 2);
+        estimate.variation.upper =
+            u128::from((v_high.wrapping_mul(3).wrapping_add(upper).wrapping_add(3)) >> 2);
+        return;
+    }
+    next_wide(estimate, sample);
+}
+
+#[cold]
+#[inline(never)]
+fn next_wide(estimate: &mut Estimate, sample: u64) {
     let value = u128::from(sample) << 16;
     let smoothed = estimate.smoothed;
     let lower = maximum(
@@ -151,7 +196,32 @@ fn limit_duration(cfg: &TcpConfig, duration: u128) -> u128 {
 /// The RTO of `estimate` (RFC 6298 section 2.3). The endpoints are below
 /// 2^80 and the granularity below 2^64, so no product or sum here comes
 /// near 2^128.
+#[inline]
 fn timeout(cfg: &TcpConfig, estimate: &Estimate) -> u128 {
+    let su = estimate.smoothed.upper;
+    let vu = estimate.variation.upper;
+    if (cfg.granularity < FAST_MS) & (su < FAST_SCALED) & (vu < FAST_SCALED) {
+        let variation = max64(cfg.granularity << 16, (vu as u64) << 2);
+        let duration = (su as u64).wrapping_add(variation).wrapping_add(65535) >> 16;
+        let floor = max64(cfg.minimum, duration);
+        let bounded = match cfg.maximum {
+            None => floor,
+            Some(cap) => {
+                if cap < floor {
+                    cap
+                } else {
+                    floor
+                }
+            }
+        };
+        return u128::from(bounded);
+    }
+    timeout_wide(cfg, estimate)
+}
+
+#[cold]
+#[inline(never)]
+fn timeout_wide(cfg: &TcpConfig, estimate: &Estimate) -> u128 {
     let variation = maximum(
         u128::from(cfg.granularity) << 16,
         estimate.variation.upper << 2,

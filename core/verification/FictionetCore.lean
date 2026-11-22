@@ -151,6 +151,10 @@ public import FictionetCore.Groups.rtt_subtract
 public import FictionetCore.Groups.rtt_times
 public import FictionetCore.Groups.rtt_plus
 public import FictionetCore.Groups.rtt_Interval
+public import FictionetCore.Groups.rtt_FAST_SCALED
+public import FictionetCore.Groups.rtt_FAST_MS
+public import FictionetCore.Groups.rtt_max64
+public import FictionetCore.Groups.rtt_next_wide
 public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetCore.Groups.rtt_TcpSample
 public import FictionetCore.Groups.rtt_Eligible

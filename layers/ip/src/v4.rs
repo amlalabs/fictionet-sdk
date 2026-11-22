@@ -65,30 +65,37 @@ pub struct V4 {
 /// Length at least the header and at most the packet, the header checksum
 /// right (RFC 1122 section 3.2.1.1 and 3.2.1.2: "MUST silently discard"),
 /// and options of a form RFC 791 allows.
+#[inline]
 #[must_use]
 pub fn header_ok4(p: &[u8]) -> Option<V4> {
     if p.len() < HEADER {
         return None;
     }
-    let first = p[0];
+    let w0 = be32(p, 0);
+    let first = (w0 >> 24) as u8;
     if first != 0x45 {
         return header_ok4_options(p, first);
     }
-    let total = be16(p, 2) as usize;
+    let total = (w0 & 0xffff) as usize;
     if (total < HEADER) | (total > p.len()) {
         return None;
     }
-    if internet(&p[..HEADER]) != 0 {
+    let w1 = be32(p, 4);
+    let w2 = be32(p, 8);
+    let source = be32(p, 12);
+    let destination = be32(p, 16);
+    let sum =
+        u64::from(w0) + u64::from(w1) + u64::from(w2) + u64::from(source) + u64::from(destination);
+    if Internet::of_total(sum).value() != 0 {
         return None;
     }
-    let flags = be16(p, 6);
     Some(V4 {
         header: HEADER,
         total,
-        fragment: (flags & 0x3fff) != 0,
-        protocol: p[9],
-        source: be32(p, 12),
-        destination: be32(p, 16),
+        fragment: (w1 & 0x3fff) != 0,
+        protocol: ((w2 >> 16) & 0xff) as u8,
+        source,
+        destination,
     })
 }
 

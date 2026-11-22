@@ -382,12 +382,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     )]
     #[inline(always)]
     pub fn arrive_open(&mut self, seg: &Seg, bytes: &[u8]) -> Reply {
-        self.owes = true;
         let length = segment_length(seg);
         let paws = self.paws_rejects(seg);
         if paws | !acceptable(self.recv.next, self.receive_window(), seg.seq, length) {
             if !has(seg.flags, RST) {
                 self.ack_owed = true;
+                self.owes = true;
                 if !paws {
                     self.time_wait_again(seg.flags, seg.seq, seg.text);
                 }
@@ -396,6 +396,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
         if has(seg.flags, RST) {
             self.arrive_reset(seg.seq);
+            if self.ack_owed {
+                self.owes = true;
+            }
             return Reply::None;
         }
         if has(seg.flags, SYN) {
@@ -405,6 +408,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             }
             // RFC 5961 section 4.2: a challenge ACK.
             self.ack_owed = true;
+            self.owes = true;
             return Reply::None;
         }
         if !has(seg.flags, ACK) {
@@ -412,6 +416,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
         let reply = self.arrive_ack(seg);
         if !matches!(reply, Step::Go) {
+            if self.ack_owed {
+                self.owes = true;
+            }
             return match reply {
                 Step::Reset(r) => r,
                 _ => Reply::None,
@@ -419,6 +426,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
         self.note_timestamp(seg);
         self.arrive_text(seg, bytes);
+        if self.ack_owed
+            | (self.unsent() > 0)
+            | !matches!(self.send.fin, Fin::None)
+            | !matches!(self.resend, Resend::No)
+            | matches!(self.keep_alive_owed, crate::conn::KeepAlive::Owed)
+            | (self.send.next == self.send.iss)
+        {
+            self.owes = true;
+        }
         Reply::None
     }
 

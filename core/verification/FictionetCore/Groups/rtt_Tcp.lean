@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.rtt_SCALE
 public import FictionetCore.Groups.rtt_maximum
 public import FictionetCore.Groups.rtt_Interval
+public import FictionetCore.Groups.rtt_next_wide
 public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetCore.Groups.rtt_TcpSample
 public import FictionetCore.Groups.rtt_TimerOutcome
