@@ -15,14 +15,28 @@ does not choose them per event.
 * Above: the application's calls: send, the IP/transport queries, creating
   and closing a receive port, and a receive operation (RFC 768 User
   Interface; RFC 1122 4.1.4).
-* Up: UDP's result to the application for each call, and an ICMP error
-  passed up.
+* Up: UDP's result to the application for each call, an ICMP error passed
+  up, and the acknowledgement that a send was taken.
 * Down: what UDP gives IP: a datagram to send, the request for Port
   Unreachable about an arrival, and the application's advice.
 
-UDP times nothing and owes nothing beyond each event's own result: a
-datagram held for a receive port waits for the application's receive
-operation, which RFC 768 leaves to the application. -/
+**A send in two events.** `rfc/udp` reads an application's send as one
+event (`Step`'s `.send`): it takes the send, gives its result and gives IP
+the datagram, together. A layer of calls takes the application's call at
+the call and hands IP a datagram only when the layer below asks for one
+(`prepare`, `emit`), so the reading takes a send in two events, as a host
+that queues sends does: `take` takes the application's send and holds it,
+answering that it was taken; `send` is `rfc/udp`'s own send rule, unchanged
+(`Step` on `.send` with the configuration's `SendFacts`), applied to a held
+send when UDP gives it to IP, and gives IP the datagram when the rule sends
+it. The RFCs fix no order among datagrams (RFC 8085 5: "UDP-based
+applications need to be robust to reordering and delay"), so `send` may take
+any held send. A log is finished when nothing is held: every send taken was
+given to IP or refused by `rfc/udp`'s rule. Every other event is
+`rfc/udp`'s, with its result, unchanged (`step`).
+
+UDP times nothing: a datagram held for a receive port waits for the
+application's receive operation, which RFC 768 leaves to the application. -/
 
 open Machines
 
@@ -36,20 +50,42 @@ structure Facts where
   host : HostView
   ephemeral : Ephemeral.Facts
 
-/-- An event and the result the host gave it. -/
-structure Ev (Message : Type) where
-  event : Event Message
-  result : Result Message
+/-- An event at UDP's sides: an event of `rfc/udp` that is not a send, with
+the result the host gave it (`step`); the application's send taken and held
+(`take`); a held send under `rfc/udp`'s send rule, with its result, as UDP
+gives it to IP (`send`). -/
+inductive Ev (Message : Type) where
+  | step (event : Event Message) (result : Result Message)
+  | take (req : SendRequest)
+  | send (f : SendFacts) (req : SendRequest) (r : SendOutcome)
+
+/-- An event of `rfc/udp` that is not a send. -/
+def Event.notSend {Message : Type} : Event Message → Prop
+  | .send .. => False
+  | _ => True
 
 /-- The event comes with the configuration's facts. -/
-def Ev.Factual {Message : Type} (facts : Facts) (e : Ev Message) : Prop :=
-  match e.event with
-  | .arrival s _ => s = facts.settings
-  | .icmp h _ => h = facts.hostAddresses
-  | .send f req => f = facts.sendFacts req
-  | .query host _ => host = facts.host
-  | .bind h f _ => h = facts.hostAddresses ∧ f = facts.ephemeral
+def Ev.Factual {Message : Type} (facts : Facts) : Ev Message → Prop
+  | .step (.arrival s _) _ => s = facts.settings
+  | .step (.icmp h _) _ => h = facts.hostAddresses
+  | .step (.query host _) _ => host = facts.host
+  | .step (.bind h f _) _ => h = facts.hostAddresses ∧ f = facts.ephemeral
+  | .send f req _ => f = facts.sendFacts req
   | _ => True
+
+/-- The reading's state: the host's state, and the sends taken and not yet
+given to IP, oldest first. -/
+structure Run where
+  host : State
+  sending : List SendRequest := []
+
+/-- One event, over the reading's state, by the rules of `rfc/udp`. -/
+def RunStep {Message : Type} (q : Run) : Ev Message → Run → Prop
+  | .step e r, q' => e.notSend ∧ Step q.host e r q'.host ∧ q'.sending = q.sending
+  | .take req, q' => q'.host = q.host ∧ q'.sending = q.sending ++ [req]
+  | .send f req r, q' =>
+      (∃ pre post, q.sending = pre ++ req :: post ∧ q'.sending = pre ++ post) ∧
+        Step q.host (Event.send (Message := Message) f req) (.send r) q'.host
 
 /-- What IP hands UDP. -/
 inductive FromIp (Message : Type) where
@@ -67,6 +103,12 @@ inductive Call where
   | close (p : ReceivePort)
   | receive (p : ReceivePort)
 
+/-- What UDP gives the application: an event's result, or that a send was
+taken. -/
+inductive Up (Message : Type) where
+  | result (r : Result Message)
+  | taken (req : SendRequest)
+
 /-- What UDP gives IP. -/
 inductive ToIp where
   | send (o : IpSend)
@@ -74,44 +116,43 @@ inductive ToIp where
   | advise (positive : Bool) (localAddress remote : Address) (tos : UInt8)
 
 /-- What an event takes from IP. -/
-def Ev.below {Message : Type} (e : Ev Message) : List (FromIp Message) :=
-  match e.event with
-  | .arrival _ a => [.arrival a]
-  | .icmp _ err => [.icmp err]
+def Ev.below {Message : Type} : Ev Message → List (FromIp Message)
+  | .step (.arrival _ a) _ => [.arrival a]
+  | .step (.icmp _ err) _ => [.icmp err]
   | _ => []
 
 /-- What an event takes from the application. -/
-def Ev.above {Message : Type} (e : Ev Message) : List Call :=
-  match e.event with
-  | .send _ req => [.send req]
-  | .query _ q => [.query q]
-  | .bind _ _ req => [.bind req]
-  | .close p => [.close p]
-  | .receive p => [.receive p]
+def Ev.above {Message : Type} : Ev Message → List Call
+  | .step (.query _ q) _ => [.query q]
+  | .step (.bind _ _ req) _ => [.bind req]
+  | .step (.close p) _ => [.close p]
+  | .step (.receive p) _ => [.receive p]
+  | .take req => [.send req]
   | _ => []
 
-/-- What an event gives the application: the result of its call, and an
-ICMP error passed up. -/
-def Ev.up {Message : Type} (e : Ev Message) : List (Result Message) :=
-  match e.event, e.result with
-  | .arrival .., _ => []
-  | .icmp .., .icmp (.passedUp p err) => [.icmp (.passedUp p err)]
-  | .icmp .., _ => []
-  | _, r => [r]
+/-- What an event gives the application: the result of its call, an ICMP
+error passed up, and that a send was taken. A send's own result goes to
+nobody: the application's call was answered when the send was taken. -/
+def Ev.up {Message : Type} : Ev Message → List (Up Message)
+  | .step (.arrival ..) _ => []
+  | .step (.icmp ..) (.icmp (.passedUp p err)) => [.result (.icmp (.passedUp p err))]
+  | .step (.icmp ..) _ => []
+  | .step _ r => [.result r]
+  | .take req => [.taken req]
+  | .send .. => []
 
 /-- What an event gives IP. -/
-def Ev.down {Message : Type} (e : Ev Message) : List ToIp :=
-  match e.event, e.result with
-  | .arrival _ a, .arrival (.unclaimed true) => [.portUnreachable a]
-  | .send .., .send (.sent o _) => [.send o]
-  | .query .., .reply (.advise p l r t) => [.advise p l r t]
-  | _, _ => []
+def Ev.down {Message : Type} : Ev Message → List ToIp
+  | .step (.arrival _ a) (.arrival (.unclaimed true)) => [.portUnreachable a]
+  | .step (.query ..) (.reply (.advise p l r t)) => [.advise p l r t]
+  | .send _ _ (.sent o _) => [.send o]
+  | _ => []
 
 /-- The host rules of `rfc/udp` as core reads an RFC spec. -/
 def form (Message : Type) (facts : Facts) :
-    Rfc (Ev Message) (FromIp Message) (Result Message) Call ToIp :=
-  Rfc.ofSteps (fun st : State => st = { ports := [] })
-    (fun st e st' => e.Factual facts ∧ Step st e.event e.result st') (fun _ => True)
+    Rfc (Ev Message) (FromIp Message) (Up Message) Call ToIp :=
+  Rfc.ofSteps (fun q : Run => q = { host := { ports := [] } })
+    (fun q e q' => e.Factual facts ∧ RunStep q e q') (fun q => q.sending = [])
     Ev.below Ev.above Ev.up Ev.down (fun _ => none)
 
 /-- In this reading, one RFC step on an arrival uses the configuration's
@@ -119,14 +160,24 @@ settings and gives the arrival a result `ArrivalAllowed` allows: the outcome
 is `UdpHostSpec`'s own relation, so what it requires (a delivery, when a
 receive port with nothing held takes an acceptable datagram,
 `arrival_delivers`) is required here. -/
-theorem form_step_arrival {Message : Type} {facts : Facts} {st st' : State}
+theorem form_step_arrival {Message : Type} {facts : Facts} {q q' : Run}
     {s : ReceiveSettings} {a : Arrival} {r : Result Message}
-    (h : (Ev.Factual facts ⟨.arrival s a, r⟩) ∧ Step st (.arrival s a) r st') :
-    s = facts.settings ∧ ∃ ar, r = .arrival ar ∧ ArrivalAllowed st s a ar := by
-  obtain ⟨fact, step⟩ := h
+    (h : (Ev.Factual facts (.step (.arrival s a) r)) ∧ RunStep q (.step (.arrival s a) r) q') :
+    s = facts.settings ∧ ∃ ar, r = .arrival ar ∧ ArrivalAllowed q.host s a ar := by
+  obtain ⟨fact, -, step, -⟩ := h
   refine ⟨fact, ?_⟩
   cases r with
   | arrival ar => exact ⟨ar, rfl, step.1⟩
   | _ => cases step
+
+/-- A held send goes to IP only under `rfc/udp`'s send rule with the
+configuration's facts: `SendAllowed`, as one event of `Step` has it. -/
+theorem form_step_send {Message : Type} {facts : Facts} {q q' : Run} {f : SendFacts}
+    {req : SendRequest} {r : SendOutcome}
+    (h : Ev.Factual (Message := Message) facts (.send f req r) ∧
+      RunStep (Message := Message) q (.send f req r) q') :
+    f = facts.sendFacts req ∧ req ∈ q.sending ∧ SendAllowed f req r := by
+  obtain ⟨fact, ⟨pre, post, held, -⟩, step⟩ := h
+  exact ⟨fact, by rw [held]; simp, step.1⟩
 
 end Udp.Host
