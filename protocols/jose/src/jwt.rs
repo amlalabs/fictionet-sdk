@@ -1,10 +1,11 @@
 use fictionet_proto_json::Order;
 
-use crate::indexed::{IndexedParser, object};
+use crate::indexed::IndexedParser;
 use crate::json::{ParseObject, member_eq};
+use crate::uri::string_or_uri;
 use crate::{
     Base64Url, Error, JsonBase64, JsonLimits, JsonObject, Kind, PUBLIC_KEY_BYTES, SIGNATURE_BYTES,
-    Span, decode_jws,
+    Span, Value, decode_jws,
 };
 
 /// Capacity-bounded Ed25519 verification supplied by the caller.
@@ -32,7 +33,8 @@ pub enum Verification {
 /// Checks an already parsed protected header against a caller-selected JWT type.
 ///
 /// Both the algorithm and the explicit type are compared exactly.
-/// This profile has no critical extensions and uses base64url payloads.
+/// This profile has no critical extensions, uses base64url payloads and
+/// has no nested content (`cty`).
 ///
 /// # Errors
 ///
@@ -56,6 +58,11 @@ pub fn check_header<J: JsonObject>(
     }
     if let Some(_value) = doc.member(source, b"b64") {
         return Err(Error::Critical);
+    }
+    // RFC 7519 §§5.2 and 7.2 step 8: a `cty` names the content of a nested
+    // JWT, which this profile does not process.
+    if let Some(_value) = doc.member(source, b"cty") {
+        return Err(Error::Type);
     }
     Ok(())
 }
@@ -166,25 +173,18 @@ fn check_audience<J: JsonObject>(doc: &J, source: &[u8], audience: &[u8]) -> Res
     Err(Error::Audience)
 }
 
-fn date_order(source: &[u8], date: Span, now: u64) -> Result<Order, Error> {
-    match fictionet_proto_json::compare_number(source, date.start, now) {
-        Ok(order) => Ok(order),
-        Err(_) => Err(Error::Json),
-    }
-}
-
 /// RFC 7519 §4.1.4: the current time must be before a present `exp`.
 /// RFC 7519 §4.1.5: it must be at or after a present `nbf`. No leeway is
 /// allowed for clock skew.
-fn check_dates(source: &[u8], claims: &RegisteredClaims, now: u64) -> Result<(), Error> {
-    if let Some(date) = claims.exp {
-        let order = date_order(source, date, now)?;
+fn check_dates<J: JsonObject>(doc: &J, source: &[u8], now: u64) -> Result<(), Error> {
+    if let Some(date) = doc.member(source, b"exp") {
+        let order = doc.number_order(source, date, now)?;
         if !matches!(order, Order::Greater) {
             return Err(Error::Expired);
         }
     }
-    if let Some(date) = claims.nbf {
-        let order = date_order(source, date, now)?;
+    if let Some(date) = doc.member(source, b"nbf") {
+        let order = doc.number_order(source, date, now)?;
         if matches!(order, Order::Greater) {
             return Err(Error::NotYetValid);
         }
@@ -192,22 +192,75 @@ fn check_dates(source: &[u8], claims: &RegisteredClaims, now: u64) -> Result<(),
     Ok(())
 }
 
+/// RFC 7519 §2: a `StringOrURI` value that contains `:` is a URI. The
+/// string's octets are read into `text`.
+fn text_uri<J: JsonObject>(
+    doc: &J,
+    source: &[u8],
+    value: Value,
+    text: &mut [u8],
+) -> Result<(), Error> {
+    let written = doc.copy_text(source, value, text)?;
+    if string_or_uri(&text[..written]) {
+        return Ok(());
+    }
+    Err(Error::Uri)
+}
+
+/// RFC 7519 §§4.1.1 and 4.1.2: a present `iss` or `sub` is a `StringOrURI`.
+fn claim_uri<J: JsonObject>(
+    doc: &J,
+    source: &[u8],
+    key: &[u8],
+    text: &mut [u8],
+) -> Result<(), Error> {
+    let Some(value) = doc.member(source, key) else {
+        return Ok(());
+    };
+    text_uri(doc, source, value, text)
+}
+
+/// RFC 7519 §4.1.3: each audience value is a `StringOrURI`.
+fn audience_uris<J: JsonObject>(doc: &J, source: &[u8], text: &mut [u8]) -> Result<(), Error> {
+    let Some(value) = doc.member(source, b"aud") else {
+        return Ok(());
+    };
+    if matches!(doc.kind(value), Kind::String) {
+        return text_uri(doc, source, value, text);
+    }
+    let mut index = 0;
+    while let Some(element) = doc.element(value, index) {
+        text_uri(doc, source, element, text)?;
+        index += 1;
+    }
+    Ok(())
+}
+
 /// Projects the registered claims of a parsed claims object and applies the
-/// recipient's RFC 7519 audience, expiry and not-before checks.
+/// recipient's RFC 7519 checks.
+///
+/// `iss`, `sub` and each `aud` value are `StringOrURI`, a present `aud`
+/// names the recipient, and the current time is before `exp` and at or
+/// after `nbf`. Each string claim is read into `text` for its URI check,
+/// so `text` must hold the longest one.
 ///
 /// # Errors
 ///
-/// Returns an error if a present registered claim has the wrong JSON kind,
-/// `aud` does not identify the recipient, the token has expired or it is
-/// not yet valid.
+/// Returns an error if a present registered claim has the wrong JSON kind
+/// or is no `StringOrURI`, `aud` does not identify the recipient, the token
+/// has expired, it is not yet valid, or `text` is too small.
 pub fn validate_claims<J: JsonObject>(
     doc: &J,
     source: &[u8],
     recipient: &Recipient<'_>,
+    text: &mut [u8],
 ) -> Result<RegisteredClaims, Error> {
     let claims = parse_claims(doc, source)?;
+    claim_uri(doc, source, b"iss", text)?;
+    claim_uri(doc, source, b"sub", text)?;
+    audience_uris(doc, source, text)?;
     check_audience(doc, source, recipient.audience)?;
-    check_dates(source, &claims, recipient.now)?;
+    check_dates(doc, source, recipient.now)?;
     Ok(claims)
 }
 
@@ -217,6 +270,9 @@ pub struct Workspace<'a> {
     pub header: &'a mut [u8],
     /// Receives the payload, then remains available to the caller.
     pub payload: &'a mut [u8],
+    /// Holds each `iss`, `sub` and `aud` value while its RFC 7519
+    /// `StringOrURI` form is checked, so it must fit the longest one.
+    pub text: &'a mut [u8],
     /// JSON bounds for the protected header and claims.
     pub json_limits: JsonLimits,
 }
@@ -291,10 +347,28 @@ pub fn verify_jwt<const VALUES: usize, V: VerifyEd25519>(
     recipient: &Recipient<'_>,
     workspace: &mut Workspace<'_>,
 ) -> Result<VerifiedJwt, Error> {
-    let payload_bytes = verify_jws::<VALUES, V>(wire, expected_type, public_key, workspace)?;
+    verify_compact_jwt::<JsonBase64, IndexedParser<VALUES>, V>(
+        wire,
+        expected_type,
+        public_key,
+        recipient,
+        workspace,
+    )
+}
+
+/// Verifies a compact JWS as [`verify_compact`] does, parses its payload
+/// with `P` as the JWT claims and applies the recipient's checks.
+fn verify_compact_jwt<B: Base64Url, P: ParseObject, V: VerifyEd25519>(
+    wire: &[u8],
+    expected_type: &[u8],
+    public_key: &[u8; PUBLIC_KEY_BYTES],
+    recipient: &Recipient<'_>,
+    workspace: &mut Workspace<'_>,
+) -> Result<VerifiedJwt, Error> {
+    let payload_bytes = verify_compact::<B, P, V>(wire, expected_type, public_key, workspace)?;
     let payload = &workspace.payload[..payload_bytes];
-    let document = object::<VALUES>(payload, workspace.json_limits)?;
-    let claims = validate_claims(&document, payload, recipient)?;
+    let document = P::object(payload, workspace.json_limits)?;
+    let claims = validate_claims(&document, payload, recipient, workspace.text)?;
     Ok(VerifiedJwt {
         payload_bytes,
         claims,
