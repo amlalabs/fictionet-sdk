@@ -433,3 +433,35 @@ fn rows_take_turns() {
     assert!(n > 20 && m > 20);
     assert_ne!(first, second, "the second pull is the other row's");
 }
+
+/// RFC 9293 3.10.7.4 (fifth check, TIME-WAIT): the peer's FIN again is
+/// acknowledged and restarts the 2 MSL timeout.
+#[test]
+fn fin_again_restarts_time_wait() {
+    let (mut a, mut b) = open_pair();
+    let up = Network::V4 {
+        source: A,
+        destination: B,
+    };
+    let down = Network::V4 {
+        source: B,
+        destination: A,
+    };
+    a.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 3);
+    b.rows[0].close().unwrap();
+    let mut out = vec![0u8; 1600];
+    let (n, _) = b.pull(&mut out, 4).unwrap();
+    let fin = out[..n].to_vec();
+    a.take(&down, &fin, 4);
+    assert_eq!(a.rows[0].state, State::TimeWait);
+    let (m, _) = a.pull(&mut out, 4).unwrap();
+    b.take(&up, &out[..m], 4);
+    let later = 4 + 200_000;
+    a.take(&down, &fin, later);
+    assert!(a.pull(&mut out, later).is_some(), "the FIN is acknowledged");
+    a.tick(4 + 2 * 120_000);
+    assert_eq!(a.rows[0].state, State::TimeWait, "the timeout restarted");
+    a.tick(later + 2 * 120_000);
+    assert_eq!(a.rows[0].state, State::Closed);
+}

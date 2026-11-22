@@ -13,6 +13,7 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.assemble_Early_clear
 public import FictionetLayerTcp.Groups.seq_lt32
+public import FictionetLayerTcp.Groups.conn_MSL_MS
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.assemble_Early_first_from_loop
 public import FictionetLayerTcp.Groups.arrive_Step
@@ -59,32 +60,40 @@ def arrive.Conn.arrive_open
   Result (arrive.Reply × (conn.Conn B))
   := do
   let length ← arrive.segment_length seg
-  let b ←
+  let paws ←
     arrive.Conn.paws_rejects coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst { self with owes := true } seg
   let i ←
     conn.Conn.receive_window coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst { self with owes := true }
-  let b1 ← arrive.acceptable self.recv.next i seg.seq length
-  if b || (¬ b1)
+  let b ← arrive.acceptable self.recv.next i seg.seq length
+  if paws || (¬ b)
   then
-    let b2 ← arrive.has seg.flags arrive.RST
-    if b2
+    let b1 ← arrive.has seg.flags arrive.RST
+    if b1
     then ok (arrive.Reply.None, { self with owes := true })
-    else ok (arrive.Reply.None, { self with ack_owed := true, owes := true })
+    else
+      if paws
+      then ok (arrive.Reply.None, { self with ack_owed := true, owes := true })
+      else
+        let self1 ←
+          arrive.Conn.fin_again coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst
+            { self with ack_owed := true, owes := true } seg
+        ok (arrive.Reply.None, self1)
   else
-    let b2 ← arrive.has seg.flags arrive.RST
-    if b2
+    let b1 ← arrive.has seg.flags arrive.RST
+    if b1
     then
       let self1 ←
         arrive.Conn.arrive_reset coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst { self with owes := true } seg
       ok (arrive.Reply.None, self1)
     else
-      let b3 ← arrive.has seg.flags arrive.SYN
-      if b3
+      let b2 ← arrive.has seg.flags arrive.SYN
+      if b2
       then
-        let (s, b4) ←
+        let (s, b3) ←
           match self.state with
           | conn.State.Closed => ok (conn.State.Closed, false)
           | conn.State.Listen => ok (conn.State.Listen, false)
@@ -97,11 +106,11 @@ def arrive.Conn.arrive_open
           | conn.State.Closing => ok (conn.State.Closing, false)
           | conn.State.LastAck => ok (conn.State.LastAck, false)
           | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-        let (o, b5) ←
+        let (o, b4) ←
           match self.opened with
           | conn.Opened.Active => ok (conn.Opened.Active, false)
           | conn.Opened.Passive => ok (conn.Opened.Passive, true)
-        if b4 && b5
+        if b3 && b4
         then
           let self1 ←
             arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
@@ -113,18 +122,18 @@ def arrive.Conn.arrive_open
             { self with state := s, opened := o, ack_owed := true, owes := true
             })
       else
-        let b4 ← arrive.has seg.flags arrive.ACK
-        if b4
+        let b3 ← arrive.has seg.flags arrive.ACK
+        if b3
         then
           let (reply, self1) ←
             arrive.Conn.arrive_ack coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst { self with owes := true } seg
-          let b5 ←
+          let b4 ←
             match reply with
             | arrive.Step.Go => ok true
             | arrive.Step.Drop => ok false
             | arrive.Step.Reset _ => ok false
-          if b5
+          if b4
           then
             let self2 ←
               arrive.Conn.note_timestamp coreconvertAsRefBSliceU8Inst
