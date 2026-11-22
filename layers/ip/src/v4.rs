@@ -5,7 +5,7 @@ use fictionet_core::layer::{Arrival, PairRefusal, Range};
 use fictionet_interface_datagrams::{Datagram, PortUnreachable, Specific, Up, Upward};
 use fictionet_interface_packets::{LinkCast, Taken};
 
-use crate::{Above, Ip, mask4};
+use crate::{Above, Cidr4, Ip, mask4};
 
 /// The header this host writes: twenty octets, no options.
 pub const HEADER: usize = 20;
@@ -125,35 +125,6 @@ const fn options_ok(area: &[u8]) -> bool {
     true
 }
 
-impl Ip {
-    /// Whether `destination` is this host: one of its addresses, the
-    /// limited broadcast, a directed broadcast of one of its prefixes, or
-    /// the all-hosts group (RFC 1122 section 3.3.6, RFC 1112).
-    #[must_use]
-    pub const fn for_us4(&self, destination: u32) -> Cast4 {
-        if destination == u32::MAX {
-            return Cast4::Broadcast;
-        }
-        if destination == 0xe000_0001 {
-            return Cast4::Multicast;
-        }
-        let mut at = 0;
-        while at < self.config.v4_len {
-            let cidr = self.config.v4[at];
-            if cidr.address == destination {
-                return Cast4::Ours;
-            }
-            let mask = mask4(cidr.prefix);
-            let directed = (cidr.address & mask) | !mask;
-            if (cidr.prefix < 31) & (destination == directed) {
-                return Cast4::Broadcast;
-            }
-            at += 1;
-        }
-        Cast4::Not
-    }
-}
-
 /// How an IPv4 destination stands to this host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cast4 {
@@ -167,11 +138,92 @@ pub enum Cast4 {
     Not,
 }
 
-/// Whether `source` may be a datagram's source: not a broadcast, a
-/// multicast group or class E (RFC 1122 section 3.2.1.3: "MUST silently
-/// discard").
-const fn source_ok(source: u32) -> bool {
-    (source >> 28) < 14
+/// The broadcast address of the prefix `cidr`, when it has one: a prefix
+/// shorter than 31 bits (RFC 1122 section 3.2.1.3 (c); RFC 3021 gives a
+/// 31-bit prefix none).
+const fn broadcast_of(cidr: Cidr4) -> Option<u32> {
+    if cidr.prefix >= 31 {
+        return None;
+    }
+    let mask = mask4(cidr.prefix);
+    Some((cidr.address & mask) | !mask)
+}
+
+/// How `destination` stands to this host after the interface address
+/// `cidr`, given how it stood before it (`cast`): one of the host's
+/// addresses, or the broadcast address of its prefix.
+const fn classify4(cast: Cast4, cidr: Cidr4, destination: u32) -> Cast4 {
+    if !matches!(cast, Cast4::Not) {
+        return cast;
+    }
+    if cidr.address == destination {
+        return Cast4::Ours;
+    }
+    if let Some(b) = broadcast_of(cidr)
+        && b == destination
+    {
+        return Cast4::Broadcast;
+    }
+    Cast4::Not
+}
+
+impl Ip {
+    /// How a datagram from `source` to `destination`, from the link as
+    /// `link`, stands to this host, or `Not` when it is to be discarded
+    /// (RFC 1122 section 3.2.1.3: "A host MUST silently discard an incoming
+    /// datagram that is not destined for the host", and one "containing an
+    /// IP source address that is invalid by the rules of this section";
+    /// section 3.3.6: one "received via a link-layer broadcast ... but does
+    /// not specify an IP multicast or broadcast destination address").
+    ///
+    /// Destined for the host: one of its addresses, the limited broadcast
+    /// or its {0, 0} form, a directed broadcast of one of its prefixes, or
+    /// the all-hosts group (RFC 1122 sections 3.2.1.3 and 3.3.6, RFC 1112);
+    /// never a loopback address, which "MUST NOT appear outside a host"
+    /// (section 3.2.1.3 (g)). A valid source: not the limited broadcast, a
+    /// directed broadcast of one of the host's prefixes, a multicast group,
+    /// a loopback address or class E; {0, 0} stays valid, the source of a
+    /// host learning its address.
+    #[must_use]
+    pub const fn addressed4(&self, source: u32, destination: u32, link: LinkCast) -> Cast4 {
+        if (source >> 28 >= 14) | (source >> 24 == 127) | (destination >> 24 == 127) {
+            return Cast4::Not;
+        }
+        let mut cast = if (destination == u32::MAX) | (destination == 0) {
+            Cast4::Broadcast
+        } else if destination == 0xe000_0001 {
+            Cast4::Multicast
+        } else {
+            Cast4::Not
+        };
+        let mut at = 0;
+        while at < self.config.v4_len {
+            let cidr = self.config.v4[at];
+            if let Some(b) = broadcast_of(cidr)
+                && b == source
+            {
+                return Cast4::Not;
+            }
+            cast = classify4(cast, cidr, destination);
+            at += 1;
+        }
+        if matches!(cast, Cast4::Ours) & matches!(link, LinkCast::Broadcast) {
+            return Cast4::Not;
+        }
+        cast
+    }
+}
+
+/// Whether an ICMP error may answer a datagram from `source` that this host
+/// took whole, that stands to it as `cast` (`addressed4`, not `Not`), came
+/// from the link as `link`, and is not itself an ICMP message (RFC 1122
+/// section 3.2.2: no error for a datagram to a broadcast or multicast
+/// destination, sent as a link-layer broadcast, or from a source that does
+/// not define a single host; `addressed4` has refused the other such
+/// sources).
+#[must_use]
+const fn may_report4(source: u32, cast: Cast4, link: LinkCast) -> bool {
+    matches!(cast, Cast4::Ours) & !matches!(link, LinkCast::Broadcast) & (source >> 24 != 0)
 }
 
 /// An IPv4 packet from the link (RFC 791 section 3.2, RFC 1122 section
@@ -183,10 +235,7 @@ pub fn arrive(ip: &mut Ip, now: u64, link: LinkCast, p: &[u8]) -> Arrival<Above,
     let Some(h) = header_ok4(p) else {
         return Arrival::Done;
     };
-    if !source_ok(h.source) {
-        return Arrival::Done;
-    }
-    let cast = ip.for_us4(h.destination);
+    let cast = ip.addressed4(h.source, h.destination, link);
     if matches!(cast, Cast4::Not) {
         return Arrival::Done;
     }
@@ -196,7 +245,10 @@ pub fn arrive(ip: &mut Ip, now: u64, link: LinkCast, p: &[u8]) -> Arrival<Above,
         return Arrival::Done;
     }
     if h.protocol == ICMP {
-        if matches!(cast, Cast4::Ours) {
+        // RFC 1122 3.2.2.6: an Echo to a broadcast or multicast destination
+        // MAY be discarded; RFC 792: the reply goes to the request's source,
+        // which a this-network source ({0, n}) cannot be (RFC 1122 3.2.1.3).
+        if matches!(cast, Cast4::Ours) & (h.source >> 24 != 0) {
             echo(ip, &h, p);
         }
         return Arrival::Done;
@@ -224,16 +276,16 @@ const fn datagram(ip: &Ip, h: &V4, cast: Cast4, link: LinkCast) -> Datagram<()> 
         Specific::Unknown
     };
     let directed = matches!(cast, Cast4::Broadcast) & (h.destination != u32::MAX);
-    let source_directed = matches!(ip.for_us4(h.source), Cast4::Broadcast);
     Datagram {
         packet: (),
         start: h.header as u32,
         end: h.total as u32,
         specific,
         link,
-        reply_allowed: ours & matches!(link, LinkCast::Unicast) & !source_directed,
+        reply_allowed: may_report4(h.source, cast, link),
         directed_broadcast: directed,
-        source_directed_broadcast: source_directed,
+        // `addressed4` refused a directed-broadcast source.
+        source_directed_broadcast: false,
         from_outside: true,
         source_anycast: false,
     }
@@ -279,8 +331,8 @@ fn echo(ip: &mut Ip, h: &V4, p: &[u8]) {
 /// A transport refused the datagram `p`: Destination Unreachable, code 2
 /// (protocol) when no transport takes its protocol, 3 (port) when the
 /// transport has no port for it (RFC 1122 sections 3.2.2.1 and 4.1.3.1),
-/// unless RFC 1122 section 3.2.2 forbids an error for it: a broadcast or
-/// multicast destination, a fragment other than the first, an ICMP error.
+/// unless RFC 1122 section 3.2.2 forbids an error for it (`may_report4`; a
+/// datagram handed up is whole and not ICMP).
 pub fn refused(
     ip: &mut Ip,
     now: u64,
@@ -289,13 +341,11 @@ pub fn refused(
     why: PairRefusal<PortUnreachable<()>>,
 ) {
     let _ = now;
-    if !matches!(link, LinkCast::Unicast) {
-        return;
-    }
     let Some(h) = header_ok4(p) else {
         return;
     };
-    if !matches!(ip.for_us4(h.destination), Cast4::Ours) {
+    let cast = ip.addressed4(h.source, h.destination, link);
+    if !may_report4(h.source, cast, link) {
         return;
     }
     let code = match why {

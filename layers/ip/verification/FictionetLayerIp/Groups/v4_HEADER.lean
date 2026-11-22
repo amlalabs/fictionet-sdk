@@ -37,21 +37,34 @@ def Ip.header_for
   Result (Option (fictionet_core.layer.Header
     (fictionet_interface_packets.Frame Unit)))
   := do
-  let (len, hop) ←
+  match send.source with
+  | fictionet_core.addresses.Address.V4 _ =>
     match send.destination with
     | fictionet_core.addresses.Address.V4 d =>
-      do
       let i ← lift (core.num.U32.from_be_bytes d)
-      let o ← Ip.route4 self i
-      ok (v4.HEADER, o)
+      let hop ← Ip.route4 self i
+      match hop with
+      | none => ok none
+      | some next_hop =>
+        ok (some
+          {
+            len := v4.HEADER,
+            requested := { next_hop, bytes := (), tos := send.tos }
+          })
+    | fictionet_core.addresses.Address.V6 _ => ok none
+  | fictionet_core.addresses.Address.V6 _ =>
+    match send.destination with
+    | fictionet_core.addresses.Address.V4 _ => ok none
     | fictionet_core.addresses.Address.V6 d =>
-      do
       let i ← lift (core.num.U128.from_be_bytes d)
-      let o ← Ip.next_hop6 self i
-      ok (v6.HEADER, o)
-  match hop with
-  | none => ok none
-  | some next_hop =>
-    ok (some { len, requested := { next_hop, bytes := (), tos := send.tos } })
+      let hop ← Ip.next_hop6 self i
+      match hop with
+      | none => ok none
+      | some next_hop =>
+        ok (some
+          {
+            len := v6.HEADER,
+            requested := { next_hop, bytes := (), tos := send.tos }
+          })
 
 end fictionet_layer_ip
