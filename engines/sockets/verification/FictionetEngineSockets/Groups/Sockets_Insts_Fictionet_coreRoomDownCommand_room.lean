@@ -24,7 +24,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_interface_sockets::Command<Clause0_Datagram, Clause0_Params>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::room]:
+/-- [fictionet_engine_sockets::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_interface_sockets::Command<Clause0_Datagram, Clause0_Params, Clause0_Settings>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::room]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 def Sockets.Insts.Fictionet_coreRoomDownCommand.room
@@ -43,7 +43,7 @@ def Sockets.Insts.Fictionet_coreRoomDownCommand.room
   := do
   Sockets.call_room MemoryInst self
 
-/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_interface_sockets::Command<Clause0_Datagram, Clause0_Params>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}]
+/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_interface_sockets::Command<Clause0_Datagram, Clause0_Params, Clause0_Settings>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}]
     Source: 'engines/sockets/src/lib.rs' -/
 @[reducible]
 impl_def Sockets.Insts.Fictionet_coreRoomDownCommand {M : Type _}
@@ -58,7 +58,8 @@ impl_def Sockets.Insts.Fictionet_coreRoomDownCommand {M : Type _}
   Clause0_Peer Clause0_Buffer Clause0_Params Clause0_Settings Clause0_Info
   Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message Clause0_Records
   Clause0_Held Clause0_Links) (fictionet_core.stack.Down
-  (fictionet_interface_sockets.Command Clause0_Datagram Clause0_Params)) := {
+  (fictionet_interface_sockets.Command Clause0_Datagram Clause0_Params
+  Clause0_Settings)) := {
   room := Sockets.Insts.Fictionet_coreRoomDownCommand.room MemoryInst
   room_for := fictionet_core.Room.room_for.default
     (Sockets.Insts.Fictionet_coreRoomDownCommand MemoryInst)

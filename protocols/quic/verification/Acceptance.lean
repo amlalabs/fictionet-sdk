@@ -2,6 +2,11 @@ import RfcAcceptance
 import QuicCodecRfc
 import QuicFrameRfc
 import QuicWriterRfc
+import QuicParamRfc
+import QuicFrameReject
+import QuicIntegerRfc
+import QuicPacketRfc
+import QuicPacketSplit
 import QuicWire
 import QuicPacketWire
 
@@ -86,6 +91,117 @@ def w0 : quic.wire.Writer := { out := sl [], «at» := 0#usize }
     · simp [w1, sl, Slice.length] at h)
   (pin := 3441912271843460465)
 
+#rfc_acceptance QuicParamRfc.param_read_rfc
+  (witness := ⟨r0, by simp [r0], by simp [r0, sl, Slice.length], trivial⟩)
+  (mutant quic.TransportParameter.Insts.Fictionet_proto_quicQuicWireWire.read_from :=
+    fun r => ok (.Ok ⟨⟨0#u64, 1#u8⟩, 1#u8, .Bytes ⟨0#usize, 0#usize⟩⟩, r))
+  (refutes := fun claim => by
+    have h := claim r0 (by simp [r0]) (by simp [r0, sl, Slice.length])
+    rw [spec_ok] at h
+    obtain ⟨-, -, -, -, V, hd, -⟩ := h
+    have := QuicSpec.parameter_nonempty hd
+    simp at this)
+  (pin := 5418850298431894485)
+
+/-- A reader over the one octet 0x1f, a Frame Type RFC 9000 does not define
+(12.4, Table 3: types 0x00 to 0x1e). -/
+def r31 : quic.wire.Reader := { bytes := sl [31#u8], «at» := 0#usize, «end» := 1#usize }
+
+/-- No frame starts with the type 0x1f. -/
+theorem none31 : QuicSpec.NoFrameAt
+    (List.map (fun b : U8 => (⟨b.bv⟩ : UInt8))
+      ((r31.bytes.val.drop r31.at.val).take (r31.end.val - r31.at.val))) := by
+  have hw : List.map (fun b : U8 => (⟨b.bv⟩ : UInt8))
+      ((r31.bytes.val.drop r31.at.val).take (r31.end.val - r31.at.val)) = [31] := by
+    simp [r31, sl]
+  rw [hw]
+  refine ⟨by simp, ?_⟩
+  rintro ⟨f, m, enc, rest, heq, t, tb, body, rfl, ⟨k, hk, hv, hval⟩, -, hb⟩
+  have hlen := congrArg List.length heq
+  simp only [List.length_append, List.length_cons, List.length_nil] at hlen
+  have hk1 : 2 ^ k.val ≥ 1 := Nat.one_le_two_pow
+  have htb : tb.length = 1 := by omega
+  obtain ⟨x, rfl⟩ : ∃ x, tb = [x] := List.length_eq_one_iff.mp htb
+  simp only [List.cons_append, List.nil_append] at heq
+  have hx : x = 31 := (List.cons.inj heq).1.symm
+  have hk0 : k.val = 0 := by
+    have : 2 ^ k.val = 1 := by rw [← hk]; rfl
+    exact Nat.pow_eq_one.mp this |>.resolve_left (by decide)
+  subst hx
+  have h31 : Wire.Varint.value ([31] : List UInt8) = 31 := by decide
+  have ht : t = 31 := by
+    rw [h31, hk0] at hval
+    simpa using hval.symm
+  subst ht
+  have := QuicSpec.WireProofs.body_kind hb
+  cases f <;> simp [QuicSpec.WireProofs.frameKind, QuicSpec.WireProofs.kindOfType] at this
+
+#rfc_acceptance QuicFrameReject.frame_read_rejects_rfc
+  (witness := ⟨r31, by simp [r31], by simp [r31, sl, Slice.length], none31, trivial⟩)
+  (mutant quic.Frame.Insts.Fictionet_proto_quicQuicWireWire.read_from :=
+    fun r => ok (.Ok .Ping, r))
+  (refutes := fun claim => by
+    have h := claim r31 (by simp [r31]) (by simp [r31, sl, Slice.length]) none31
+    rw [spec_ok] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 16722993209061323139)
+
+#rfc_acceptance QuicIntegerRfc.integer_feed_rfc
+  (witness := ⟨[], trivial⟩)
+  (mutant quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
+  (refutes := fun claim => by
+    have h := claim [37#u8]
+    simp only [List.foldlM, pure_tc_eq, bind_tc_ok, spec_ok] at h
+    have hf : Wire.Varint.Partial.feed Wire.Varint.Partial.first [37#u8] = .value 37 [] := by
+      decide
+    rw [hf] at h
+    obtain ⟨x, hx, -⟩ := h
+    simp [quic.varint.Integer.EMPTY] at hx)
+  (pin := 3169090274642065834)
+
+#rfc_acceptance QuicPacketRfc.packet_read_rfc
+  (witness := ⟨sl [], 0#usize, trivial⟩)
+  (mutant quic.Packet.read := fun _ _ =>
+    ok (.Ok (.Short false false ⟨0#usize, 0#usize⟩ ⟨0#u32, 1#u8⟩ ⟨0#usize, 0#usize⟩, 0#usize)))
+  (refutes := fun claim => by
+    have h := claim (sl []) 0#usize
+    rw [spec_ok] at h
+    obtain ⟨-, pnOff, -, -, -, -, -, -, hp, -, -⟩ := h
+    simp at hp)
+  (pin := 15318277180803051113)
+
+#rfc_acceptance QuicPacketSplit.packet_split_rfc
+  (witness := ⟨sl [], 0#usize, trivial⟩)
+  (mutant quic.Packet.read := fun _ _ =>
+    ok (.Ok (.Short false false ⟨0#usize, 0#usize⟩ ⟨0#u32, 1#u8⟩ ⟨0#usize, 0#usize⟩, 0#usize)))
+  (refutes := fun claim => by
+    have h := claim (sl [64#u8]) 0#usize
+    rw [spec_ok] at h
+    obtain ⟨hf, -⟩ := h
+    have hb : QuicSpec.byte0 (List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) (sl [64#u8]).val) = 64 := by
+      decide
+    have hnl : ¬ QuicSpec.IsLong (List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) (sl [64#u8]).val) := by
+      unfold QuicSpec.IsLong; rw [hb]; decide
+    rcases hf with ⟨-, hp, -⟩ | ⟨hl, -⟩ | ⟨_, _, _, _, _, _, _, _, hl, -⟩
+    · simp [sl] at hp
+    · exact hnl hl
+    · exact hnl hl)
+  (pin := 16568574844224268311)
+
+#rfc_acceptance QuicPacketSplit.vn_decode_rfc
+  (witness := ⟨sl [], 0#usize, trivial⟩)
+  (mutant quic.Packet.read := fun _ _ =>
+    ok (.Ok (.VersionNegotiation 0#u8 ⟨0#u32, ⟨0#usize, 0#usize⟩, ⟨0#usize, 0#usize⟩⟩
+      ⟨⟨0#usize, 0#usize⟩, 0#usize, ()⟩, 0#usize)))
+  (refutes := fun claim => by
+    have h := claim (sl []) 0#usize
+    rw [spec_ok] at h
+    obtain ⟨vs, -, hl, -⟩ := h
+    unfold QuicSpec.IsLong QuicSpec.byte0 at hl
+    simp [sl] at hl)
+  (pin := 10332901023857952855)
+
 end QuicAcceptance
 
 #rfc_coverage (spec := QuicProtoSpec, WireVarint, QuicWire, QuicPacketWire)
@@ -99,7 +215,7 @@ end QuicAcceptance
   QuicSpec.VarintsEnc => QuicFrameRfc.frame_read_rfc
   Wire.Varint.write => QuicWriterRfc.varint_write_rfc
   Wire.Varint.Partial.Valid => not covered
-  Wire.Varint.Partial.feed => not covered
+  Wire.Varint.Partial.feed => QuicIntegerRfc.integer_feed_rfc
   Wire.Varint.Result.Meaning => not covered
   Wire.Varint.Result.Suffix => not covered
   -- RFC 9000 sections 12.4 and 19: frames.
@@ -107,7 +223,7 @@ end QuicAcceptance
   QuicSpec.FrameWire => QuicFrameRfc.frame_read_rfc
   QuicSpec.FrameEnc => not covered
   QuicSpec.PrefixParse => not covered
-  QuicSpec.NoFrameAt => not covered
+  QuicSpec.NoFrameAt => QuicFrameReject.frame_read_rejects_rfc
   QuicSpec.FramesEnc => not covered
   QuicSpec.AckNegative => QuicFrameRfc.frame_read_rfc
   QuicSpec.AckAcknowledges => not covered
@@ -116,17 +232,17 @@ end QuicAcceptance
   -- RFC 9000 section 17, RFC 9001 section 5: packets.
   QuicSpec.IsLong => not covered
   QuicSpec.FixedBit => not covered
-  QuicSpec.LongPrefix => not covered
-  QuicSpec.FirstPacket => not covered
+  QuicSpec.LongPrefix => QuicPacketRfc.packet_read_rfc
+  QuicSpec.FirstPacket => QuicPacketSplit.packet_split_rfc
   QuicSpec.DatagramPackets => not covered
   QuicSpec.DatagramSlices => not covered
-  QuicSpec.PacketImage => not covered
-  QuicSpec.LongPnImage => not covered
-  QuicSpec.WireDcid => not covered
+  QuicSpec.PacketImage => QuicPacketRfc.packet_read_rfc
+  QuicSpec.LongPnImage => QuicPacketRfc.packet_read_rfc
+  QuicSpec.WireDcid => QuicPacketSplit.packet_split_rfc
   QuicSpec.PnOffsetOf => not covered
   QuicSpec.PnDecode => not covered
   QuicSpec.PnLenOk => not covered
-  QuicSpec.VnDecode => not covered
+  QuicSpec.VnDecode => QuicPacketSplit.vn_decode_rfc
   QuicSpec.StatelessResetEnc => not covered
   QuicSpec.ReservedVersion => not covered
   QuicSpec.VersionSupported => not covered
@@ -134,10 +250,10 @@ end QuicAcceptance
   QuicSpec.SampleComplete => not covered
   QuicSpec.RetryTagValid => not covered
   -- RFC 9000 section 18, RFC 9368 section 3: transport parameters.
-  QuicSpec.TransportParameterEnc => not covered
+  QuicSpec.TransportParameterEnc => QuicParamRfc.param_read_rfc
   QuicSpec.TransportParametersEnc => not covered
-  QuicSpec.IntegerValue => not covered
-  QuicSpec.PreferredAddressEnc => not covered
+  QuicSpec.IntegerValue => QuicParamRfc.param_read_rfc
+  QuicSpec.PreferredAddressEnc => QuicParamRfc.param_read_rfc
   QuicSpec.VersionInformationEnc => not covered
   QuicSpec.VersionInformationParsed => not covered
   -- Rules of the connection and its engines, which no codec theorem

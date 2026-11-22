@@ -40,7 +40,7 @@ structure Sockets (M : Type _) (Clause0_Endpoint : Type _) (Clause0_Peer :
   awaiting_last : Option fictionet_core.pool.Id
   up : fictionet_core.queue.Queue (fictionet_interface_sockets.Event
     Clause0_Peer Clause0_Buffer Clause0_Datagram Clause0_Message Clause0_Info
-    Clause0_Params Clause0_Report Clause0_Error) 4#usize
+    Clause0_Params Clause0_Settings Clause0_Report Clause0_Error) 4#usize
   tcp_open : fictionet_core.queue.Queue (fictionet_interface_streams.Opening
     Clause0_Endpoint Clause0_Buffer) 4#usize
   tcp : fictionet_core.queue.Queue (fictionet_interface_streams.Command

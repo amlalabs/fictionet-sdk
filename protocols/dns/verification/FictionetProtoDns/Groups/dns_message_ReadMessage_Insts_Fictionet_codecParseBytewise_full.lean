@@ -6,8 +6,6 @@ public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
-public import FictionetProtoDns.Groups.core_slice_Slice_first
-public import FictionetProtoDns.Groups.core_slice_Slice_split_last
 public import FictionetProtoDns.Groups.dns_message_Bitmaps
 public import FictionetProtoDns.Groups.dns_message_Stage
 public import FictionetProtoDns.Groups.dns_message_TailRule_skip
@@ -225,18 +223,22 @@ def dns_message.ReadMessage.run_data
     match o with
     | none => ok (0#usize, self)
     | some part =>
-      let o1 ← core.slice.Slice.split_last part
+      let o1 ← lift (Usize.checked_sub count 1#usize)
       match o1 with
       | none => ok (0#usize, self)
-      | some p =>
-        let (last, before) := p
-        let skipped := Slice.len before
-        let i3 ← lift (core.num.Usize.saturating_add self.offset skipped)
-        let dr ← dns_message.DataRule.skip self.data skipped
-        let self1 ←
-          dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.byte
-            { self with offset := i3, data := dr } last
-        ok (count, self1)
+      | some skipped =>
+        let o2 ←
+          core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+            part skipped
+        match o2 with
+        | none => ok (0#usize, self)
+        | some last =>
+          let i3 ← lift (core.num.Usize.saturating_add self.offset skipped)
+          let dr ← dns_message.DataRule.skip self.data skipped
+          let self1 ←
+            dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.byte
+              { self with offset := i3, data := dr } last
+          ok (count, self1)
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::ReadMessage}::run_stage]:
     Source: 'protocols/dns/src/dns/message.rs' -/
@@ -250,7 +252,9 @@ def dns_message.ReadMessage.run_stage
     if taken != 0#usize
     then ok (taken, self1)
     else
-      let o ← core.slice.Slice.first bytes
+      let o ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+          bytes 0#usize
       match o with
       | none => ok (0#usize, self1)
       | some byte =>
@@ -263,7 +267,9 @@ def dns_message.ReadMessage.run_stage
     if taken != 0#usize
     then ok (taken, self1)
     else
-      let o ← core.slice.Slice.first bytes
+      let o ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+          bytes 0#usize
       match o with
       | none => ok (0#usize, self1)
       | some byte =>
@@ -276,7 +282,9 @@ def dns_message.ReadMessage.run_stage
     if taken != 0#usize
     then ok (taken, self1)
     else
-      let o ← core.slice.Slice.first bytes
+      let o ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+          bytes 0#usize
       match o with
       | none => ok (0#usize, self1)
       | some byte =>
@@ -289,7 +297,9 @@ def dns_message.ReadMessage.run_stage
     if taken != 0#usize
     then ok (taken, self1)
     else
-      let o ← core.slice.Slice.first bytes
+      let o ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+          bytes 0#usize
       match o with
       | none => ok (0#usize, self1)
       | some byte =>
@@ -302,7 +312,9 @@ def dns_message.ReadMessage.run_stage
     if taken != 0#usize
     then ok (taken, self1)
     else
-      let o ← core.slice.Slice.first bytes
+      let o ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+          bytes 0#usize
       match o with
       | none => ok (0#usize, self1)
       | some byte =>
