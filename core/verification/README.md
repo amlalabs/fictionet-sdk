@@ -129,8 +129,10 @@ and every Lean package that requires it.
   the layer's API (`Calls.Api`, a translated function over the shared
   interfaces' call and answer records; `Api.none` for a layer with none)
   is taken and its answer handed up; `wrap` takes the unit and writes the
-  header in front of it, `emit` writes exactly the length `prepare`
-  answered; `header` answers `none` only while the layer has work
+  header in front of it, its output being the buffer padded with zeros to
+  the least length its header asks (`Header.least`, `Calls.pad`: the join
+  writes the padding on the layer's behalf), `emit` writes exactly the
+  length `prepare` answered; `header` answers `none` only while the layer has work
   (`Calls.Busy`); with `prepare` none and no wake the log is `Finished`;
   deadlines are met. `Calls.nothing_fails`: the layer that does nothing
   meets no RFC spec; `Calls.nothing_only_drops`: with any wake it meets only
@@ -152,7 +154,10 @@ and every Lean package that requires it.
   goes to the layer it names, which handed up the record it holds
   (`pairBackUp`). Adjacent layers read the refusals they exchange by one
   relation on the shared record (the upper's `back` is the lower's
-  `backUp`; a pair's is `pairBack`). `chain_reach_joined`,
+  `backUp`; a pair's is `pairBack`). An upper layer of a chain asks no least
+  length beyond its own header (`Calls.PadsNothing`, a fact of that layer
+  alone; `chain_padsNothing`, `pair_padsNothing`), so a chain's output is
+  its lower layer's, padded as the lower layer's header asks. `chain_reach_joined`,
   `chain_pair_reach_joined`, `stack_reach_joined`
   (`Chain l₁ (Chain l₂ (Pair u₁ u₂))`) and `iface_reach_joined`
   (`Chain (Chain l₁ l₂) (Pair u₁ u₂)`, the shape `net/src/iface.rs`
