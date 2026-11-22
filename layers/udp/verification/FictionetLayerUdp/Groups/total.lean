@@ -21,8 +21,7 @@ namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::total]:
     Source: 'layers/udp/src/lib.rs' -/
 def total
-  (capacity : Std.Usize) (a : Std.Usize) (b : Std.Usize) (c : Std.Usize)
-  (d : Std.Usize) :
+  (capacity : Std.Usize) (a : Std.Usize) (b : Std.Usize) :
   Result (Option Std.Usize)
   := do
   if a > capacity
@@ -31,17 +30,7 @@ def total
     let i ← capacity - a
     if b > i
     then ok none
-    else
-      let sum ← a + b
-      let i1 ← capacity - sum
-      if c > i1
-      then ok none
-      else
-        let sum1 ← sum + c
-        let i2 ← capacity - sum1
-        if d > i2
-        then ok none
-        else let i3 ← sum1 + d
-             ok (some i3)
+    else let i1 ← a + b
+         ok (some i1)
 
 end fictionet_layer_udp

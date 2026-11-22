@@ -454,13 +454,11 @@ fn an_icmp_error_goes_up_whole_to_the_socket_that_sent_the_datagram() {
     let mut u = layer();
     let parts = error_octets(3, me, you, 53, 4000);
     let e = error(3, me, you, &parts);
-    assert!(matches!(u.arrive(0, below_error(e)), Arrival::Done));
-    let mut out = [0u8; 128];
-    let Some(FromUdp::Icmp {
+    let Arrival::Up(FromUdp::Icmp {
         handle: 0,
         port,
         e: got,
-    }) = u.rows[0].receive(0, &mut out)
+    }) = u.arrive(0, below_error(e))
     else {
         panic!("RFC 1122 4.1.3.3: the error goes up");
     };
@@ -472,16 +470,20 @@ fn an_icmp_error_goes_up_whole_to_the_socket_that_sent_the_datagram() {
             got.original_header,
             got.quoted
         ),
-        (20, 36, 20, 8)
+        (
+            e.control.header,
+            e.control.bytes,
+            e.original_header,
+            e.quoted
+        )
     );
-    let whole: Vec<u8> = parts.concat();
-    assert_eq!(&out[..84], &whole[..]);
     assert_eq!(got.message, e.message);
     assert_eq!(
         (got.control.source, got.control.destination),
         (e.control.source, e.control.destination)
     );
     assert_eq!(got.control.spec_dest, e.control.spec_dest);
+    assert_eq!(u.rows[0].rx.len, 0, "nothing is queued for it");
 }
 
 #[test]
@@ -489,11 +491,21 @@ fn a_source_quench_or_an_error_no_socket_sent_is_discarded() {
     let (me, you) = (ME.to_be_bytes(), YOU.to_be_bytes());
     let mut u = layer();
     let parts = error_octets(4, me, you, 53, 4000);
-    u.arrive(0, below_error(error(4, me, you, &parts)));
-    assert_eq!(u.rows[0].rx.len, 0, "RFC 6633 5");
+    assert!(
+        matches!(
+            u.arrive(0, below_error(error(4, me, you, &parts))),
+            Arrival::Done
+        ),
+        "RFC 6633 5"
+    );
     let parts = error_octets(3, me, you, 54, 4000);
-    u.arrive(0, below_error(error(3, me, you, &parts)));
-    assert_eq!(u.rows[0].rx.len + u.rows[1].rx.len, 0, "no socket on 54");
+    assert!(
+        matches!(
+            u.arrive(0, below_error(error(3, me, you, &parts))),
+            Arrival::Done
+        ),
+        "no socket on 54"
+    );
 }
 
 #[test]

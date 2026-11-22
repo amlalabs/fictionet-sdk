@@ -32,17 +32,14 @@ def Queue.push_parts
   core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
   core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
   core.convert.AsMut P (Slice Std.U8)) (self : Queue M P) (m : Meta)
-  (first : Slice Std.U8) (second : Slice Std.U8) (third : Slice Std.U8)
-  (fourth : Slice Std.U8) :
+  (first : Slice Std.U8) (second : Slice Std.U8) :
   Result (Bool × (Queue M P))
   := do
   let s ← coreconvertAsRefPSliceU8Inst.as_ref self.payload
   let capacity := Slice.len s
   let i := Slice.len first
   let i1 := Slice.len second
-  let i2 := Slice.len third
-  let i3 := Slice.len fourth
-  let o ← total capacity i i1 i2 i3
+  let o ← total capacity i i1
   match o with
   | none => ok (false, self)
   | some len =>
@@ -60,23 +57,15 @@ def Queue.push_parts
         Queue.put coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
           coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self1 next
           second
-      let (next2, self3) ←
-        Queue.put coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
-          coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self2 next1
-          third
-      let (next3, self4) ←
-        Queue.put coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
-          coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self3 next2
-          fourth
-      let s1 ← coreconvertAsRefMSliceMetaInst.as_ref self4.meta
+      let s1 ← coreconvertAsRefMSliceMetaInst.as_ref self2.meta
       let entries := Slice.len s1
-      let i4 ← self4.start + self4.len
-      let slot ← i4 % entries
+      let i2 ← self2.start + self2.len
+      let slot ← i2 % entries
       let (s2, as_mut_back) ←
-        coreconvertAsMutMSliceMetaInst.as_mut self4.meta
+        coreconvertAsMutMSliceMetaInst.as_mut self2.meta
       let s3 ← Slice.update s2 slot { m with offset := «at», len }
-      let i5 ← self4.len + 1#usize
+      let i3 ← self2.len + 1#usize
       let t := as_mut_back s3
-      ok (true, { self4 with «meta» := t, len := i5, tail := next3 })
+      ok (true, { self2 with «meta» := t, len := i3, tail := next1 })
 
 end fictionet_layer_udp
