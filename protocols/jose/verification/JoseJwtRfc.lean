@@ -91,9 +91,8 @@ theorem verify_compact_jwt_rfc {B P O V : Type} (impl : compact.Base64Url B)
         (∀ i, parser.JsonObjectInst.span doc i = ok (range i)) ∧
         (∀ (i : Usize) (query : Slice U8), parser.JsonObjectInst.string_eq doc bytes i query =
           ok (decide (value i = .text query.val))) ∧
-        (∀ (i : Usize) (query : Slice U8),
-          parser.JsonObjectInst.has_string doc bytes i query = ok true →
-          ∃ ss, value i = .texts ss ∧ query.val ∈ ss) ∧
+        (∀ (i : Usize) (query : Slice U8) (ss : List Bytes), value i = .texts ss →
+          parser.JsonObjectInst.has_string doc bytes i query = ok true → query.val ∈ ss) ∧
         (∀ (i : Usize) (output final : Slice U8) (n : Usize),
           parser.JsonObjectInst.copy_text doc bytes i output = ok (.Ok n, final) →
           final.length = output.length ∧ n.val ≤ output.length ∧
