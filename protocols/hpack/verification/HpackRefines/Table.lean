@@ -3,6 +3,7 @@ module
 public import HpackRefines.Integer
 public import HpackRefines.Ring
 public import HpackRefines.Evict
+public import HpackRefines.Store
 
 @[expose] public section
 
@@ -11,7 +12,8 @@ set_option autoImplicit false
 /-! # The dynamic table's rings
 
 `table::Table` keeps the entries' octets in a ring of `R` cells and each
-entry's place and lengths in a ring of rows. `TableHolds t es`: the table
+entry's place and lengths in a ring of rows, both in memory the caller
+provides: `so` is the octets' store and `sr` the rows'. `TableHolds t es`: the table
 `t` holds the entries `es`, newest first, as `Hpack.insertEntry` and
 `Hpack.evictTo` (RFC 7541 sections 4.3 and 4.4) keep them.
 
@@ -26,13 +28,17 @@ open fictionet_proto_hpack
 
 namespace HpackRefines
 
+section
+variable {O R : Type} [so : Store O U8] [sr : Store R table.Row]
+
 /-- `row` is the row of entry `e` in `t`: its lengths are `e`'s, its start is
 a cell of the octet ring, and the cells from there hold `e`'s name and then
 its value. -/
-def RowHolds (t : table.Table) (row : table.Row) (e : Hpack.Field) : Prop :=
+def RowHolds (t : table.Table O R) (row : table.Row) (e : Hpack.Field) : Prop :=
   row.name.val = e.name.length ∧ row.value.val = e.value.length ∧
-  (0 < t.octets.length → row.start.val < t.octets.length) ∧
-  octs (Ring.read t.octets.val row.start.val (row.name.val + row.value.val)) = e.name ++ e.value
+  (0 < (so.view t.octets).length → row.start.val < (so.view t.octets).length) ∧
+  octs (Ring.read (so.view t.octets).val row.start.val (row.name.val + row.value.val)) =
+    e.name ++ e.value
 
 /-- The name and value octets of the entries, without the 32 each adds to
 the table size. -/
@@ -41,24 +47,31 @@ def octetsOf (es : List Hpack.Field) : Nat := (es.map fun e => e.name.length + e
 /-- The entries `es` sit in `t` from base `b`: the row of the `j`th newest is
 `es.length - 1 - j` rows after the oldest, and its octets start at virtual
 position `b` plus the octets of the entries older than it. -/
-def Placed (t : table.Table) (es : List Hpack.Field) (b : Nat) : Prop :=
+def Placed (t : table.Table O R) (es : List Hpack.Field) (b : Nat) : Prop :=
   ∀ (j : Nat) (e : Hpack.Field), es[j]? = some e →
-    ∃ row, t.rows.val[(t.oldest.val + (es.length - 1 - j)) % t.rows.length]? = some row ∧
-      RowHolds t row e ∧ row.start.val = (b + octetsOf (es.drop (j + 1))) % t.octets.length
+    ∃ row, (sr.view t.rows).val[(t.oldest.val + (es.length - 1 - j)) %
+        (sr.view t.rows).length]? = some row ∧
+      RowHolds t row e ∧
+      row.start.val = (b + octetsOf (es.drop (j + 1))) % (so.view t.octets).length
 
 /-- The table `t` holds the entries `es`, newest first. -/
-structure TableHolds (t : table.Table) (es : List Hpack.Field) : Prop where
-  rows_length : t.rows.length = t.octets.length / 32 + 1
-  oldest_lt : t.oldest.val < t.rows.length
+structure TableHolds (t : table.Table O R) (es : List Hpack.Field) : Prop where
+  rows_length : (sr.view t.rows).length = (so.view t.octets).length / 32 + 1
+  oldest_lt : t.oldest.val < (sr.view t.rows).length
   count : t.count.val = es.length
   size : t.size.val = Hpack.tableSize es
-  fits : Hpack.tableSize es ≤ t.octets.length
+  fits : Hpack.tableSize es ≤ (so.view t.octets).length
   placed : ∃ b, Placed t es b
 
-theorem TableHolds.count_eq {t es} (h : TableHolds t es) : t.count.val = es.length := h.count
-theorem TableHolds.size_eq {t es} (h : TableHolds t es) : t.size.val = Hpack.tableSize es := h.size
-theorem TableHolds.size_le {t es} (h : TableHolds t es) : Hpack.tableSize es ≤ t.octets.length :=
+theorem TableHolds.count_eq {t : table.Table O R} {es} (h : TableHolds t es) :
+    t.count.val = es.length := h.count
+theorem TableHolds.size_eq {t : table.Table O R} {es} (h : TableHolds t es) :
+    t.size.val = Hpack.tableSize es := h.size
+theorem TableHolds.size_le {t : table.Table O R} {es} (h : TableHolds t es) :
+    Hpack.tableSize es ≤ (so.view t.octets).length :=
   h.fits
+
+end
 
 /-! ## Sizes -/
 
@@ -302,6 +315,7 @@ theorem setSlice_two {α : Type} (l a b : List α) (h : a.length + b.length = l.
 macro "lomega" : tactic =>
   `(tactic| ((try simp only [alloc.vec.Vec.length, Aeneas.Std.Slice.length] at *) <;> omega))
 
+
 /-! ## Steps of the translated functions -/
 
 theorem overhead : hpack.ENTRY_OVERHEAD = 32#usize := by
@@ -320,35 +334,46 @@ theorem sub_ok (x y : Usize) (h : y.val ≤ x.val) :
   obtain ⟨z, hz, hv, -⟩ := ok_of_spec (Usize.sub_spec h)
   exact ⟨z, hz, hv⟩
 
-theorem TableHolds.count_lt {t es} (h : TableHolds t es) : es.length < t.rows.length := by
+section
+variable {O R : Type} [so : Store O U8] [sr : Store R table.Row]
+
+theorem TableHolds.count_lt {t : table.Table O R} {es} (h : TableHolds t es) :
+    es.length < (sr.view t.rows).length := by
   have := tableSize_eq es
   have := h.fits
   rw [h.rows_length]
-  have : es.length ≤ t.octets.length / 32 := (Nat.le_div_iff_mul_le (by decide)).mpr (by lomega)
+  have : es.length ≤ (so.view t.octets).length / 32 :=
+    (Nat.le_div_iff_mul_le (by decide)).mpr (by lomega)
   lomega
 
-theorem index_row_ok (v : alloc.vec.Vec table.Row) (i : Usize) (row : table.Row)
+end
+
+theorem index_row_ok (v : Slice table.Row) (i : Usize) (row : table.Row)
     (h : v.val[i.val]? = some row) :
-    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice table.Row) v i = ok row := by
-  rw [alloc.vec.Vec.index_slice_index]
+    Slice.index_usize v i = ok row := by
   have hi : i.val < v.length := by
     by_contra hn
     rw [List.getElem?_eq_none (by lomega)] at h
     cases h
-  obtain ⟨x, hx, hxv⟩ := ok_of_spec (alloc.vec.Vec.index_usize_spec v i hi)
+  obtain ⟨x, hx, hxv⟩ := ok_of_spec (Slice.index_usize_spec v i hi)
   rw [hx, hxv]
   rw [List.getElem?_eq_getElem hi] at h
   rw [Option.some.inj h]
 
-theorem wrap_ok (t : table.Table) (start offset : Usize) (hs : start.val < t.octets.length)
-    (ho : offset.val ≤ t.octets.length) :
-    ∃ s : Usize, table.Table.wrap t start offset = ok s ∧
-      s.val = (start.val + offset.val) % t.octets.length := by
-  have hmax := t.octets.property
+section
+variable {O R : Type} [so : Store O U8] [sr : Store R table.Row]
+
+theorem wrap_ok (t : table.Table O R) (start offset : Usize)
+    (hs : start.val < (so.view t.octets).length) (ho : offset.val ≤ (so.view t.octets).length) :
+    ∃ s : Usize, table.Table.wrap so.r so.m sr.r sr.m t start offset = ok s ∧
+      s.val = (start.val + offset.val) % (so.view t.octets).length := by
+  have hmax := (so.view t.octets).property
   unfold table.Table.wrap
-  obtain ⟨room, hroom, hrv⟩ := sub_ok (alloc.vec.Vec.len t.octets) start
-    (by rw [alloc.vec.Vec.len_val]; lomega)
-  rw [alloc.vec.Vec.len_val] at hrv
+  rw [so.as_ref]
+  simp only [bind_ok]
+  obtain ⟨room, hroom, hrv⟩ := sub_ok (Slice.len (so.view t.octets)) start
+    (by rw [Slice.len_val]; lomega)
+  rw [Slice.len_val] at hrv
   simp only [hroom, bind_ok]
   by_cases lt : offset < room
   · simp only [lt, ↓reduceIte]
@@ -363,15 +388,17 @@ theorem wrap_ok (t : table.Table) (start offset : Usize) (hs : start.val < t.oct
     rw [hsv, mod_of_lt_two _ _ (by lomega) (by lomega)]
     lomega
 
-theorem slot_ok (t : table.Table) (newer : Usize) (ho : t.oldest.val < t.rows.length)
-    (hn : newer.val < t.rows.length) :
-    ∃ s : Usize, table.Table.slot t newer = ok s ∧
-      s.val = (t.oldest.val + newer.val) % t.rows.length := by
-  have hmax := t.rows.property
+theorem slot_ok (t : table.Table O R) (newer : Usize)
+    (ho : t.oldest.val < (sr.view t.rows).length) (hn : newer.val < (sr.view t.rows).length) :
+    ∃ s : Usize, table.Table.slot so.r so.m sr.r sr.m t newer = ok s ∧
+      s.val = (t.oldest.val + newer.val) % (sr.view t.rows).length := by
+  have hmax := (sr.view t.rows).property
   unfold table.Table.slot
-  obtain ⟨room, hroom, hrv⟩ := sub_ok (alloc.vec.Vec.len t.rows) t.oldest
-    (by rw [alloc.vec.Vec.len_val]; lomega)
-  rw [alloc.vec.Vec.len_val] at hrv
+  rw [sr.as_ref]
+  simp only [bind_ok]
+  obtain ⟨room, hroom, hrv⟩ := sub_ok (Slice.len (sr.view t.rows)) t.oldest
+    (by rw [Slice.len_val]; lomega)
+  rw [Slice.len_val] at hrv
   simp only [hroom, bind_ok]
   by_cases lt : newer < room
   · simp only [lt, ↓reduceIte]
@@ -387,9 +414,10 @@ theorem slot_ok (t : table.Table) (newer : Usize) (ho : t.oldest.val < t.rows.le
     lomega
 
 /-- The tail is the cell just past the newest entry's octets. -/
-theorem tail_ok {t es} (h : TableHolds t es) (hR : 0 < t.octets.length) :
-    ∃ b, Placed t es b ∧ ∃ s : Usize, table.Table.tail t = ok s ∧
-      s.val = (b + octetsOf es) % t.octets.length := by
+theorem tail_ok {t : table.Table O R} {es} (h : TableHolds t es)
+    (hR : 0 < (so.view t.octets).length) :
+    ∃ b, Placed t es b ∧ ∃ s : Usize, table.Table.tail so.r so.m sr.r sr.m t = ok s ∧
+      s.val = (b + octetsOf es) % (so.view t.octets).length := by
   unfold table.Table.tail
   by_cases h0 : t.count = 0#usize
   · have hes : es = [] := by
@@ -400,12 +428,14 @@ theorem tail_ok {t es} (h : TableHolds t es) (hR : 0 < t.octets.length) :
     refine ⟨0, fun j e he => by simp at he, 0#usize, by simp [h0], ?_⟩
     simp [octetsOf_nil]
   · simp only [h0, ↓reduceIte]
+    rw [sr.as_ref]
+    simp only [bind_ok]
     obtain ⟨b, hb⟩ := h.placed
     have hc := h.count
     have hpos : 0 < es.length := by scalar_tac
     have hlt := h.count_lt
     have hfits := h.fits
-    have hmax := t.octets.property
+    have hmax := (so.view t.octets).property
     refine ⟨b, hb, ?_⟩
     obtain ⟨c1, hc1, hc1v⟩ := sub_ok t.count 1#usize (by scalar_tac)
     simp only [hc1, bind_ok]
@@ -414,9 +444,9 @@ theorem tail_ok {t es} (h : TableHolds t es) (hR : 0 < t.octets.length) :
     have he0 : es[0]? = some es[0] := List.getElem?_eq_getElem hpos
     obtain ⟨row, hrow, ⟨hn, hv, hst, -⟩, hrs⟩ := hb 0 _ he0
     simp only [Nat.zero_add] at hrs
-    have hidx : sl.val = (t.oldest.val + (es.length - 1 - 0)) % t.rows.length := by
+    have hidx : sl.val = (t.oldest.val + (es.length - 1 - 0)) % (sr.view t.rows).length := by
       rw [hslv, hc1v]; congr 2; scalar_tac
-    rw [index_row_ok t.rows sl row (by rw [hidx]; exact hrow)]
+    rw [index_row_ok (sr.view t.rows) sl row (by rw [hidx]; exact hrow)]
     simp only [bind_ok]
     have hsize := entrySize_le_of_mem (List.getElem_mem hpos)
     simp only [Hpack.entrySize] at hsize
@@ -432,14 +462,14 @@ theorem tail_ok {t es} (h : TableHolds t es) (hR : 0 < t.octets.length) :
     lomega
 
 /-- Dropping the oldest entry. -/
-theorem evict_oldest_ok {t es} (h : TableHolds t es) (hne : es ≠ []) :
-    ∃ t', table.Table.evict_oldest t = ok t' ∧ TableHolds t' es.dropLast ∧
-      t'.octets = t.octets := by
+theorem evict_oldest_ok {t : table.Table O R} {es} (h : TableHolds t es) (hne : es ≠ []) :
+    ∃ t', table.Table.evict_oldest so.r so.m sr.r sr.m t = ok t' ∧
+      TableHolds t' es.dropLast ∧ t'.octets = t.octets ∧ t'.rows = t.rows := by
   obtain ⟨b, hb⟩ := h.placed
   have hlen : 0 < es.length := List.length_pos_of_ne_nil hne
   have hc := h.count
-  have hR := t.octets.property
-  have hN := t.rows.property
+  have hR := (so.view t.octets).property
+  have hN := (sr.view t.rows).property
   have ho := h.oldest_lt
   have hsz := h.size
   have hfits := h.fits
@@ -455,7 +485,9 @@ theorem evict_oldest_ok {t es} (h : TableHolds t es) (hne : es ≠ []) :
   unfold table.Table.evict_oldest
   have h0 : ¬ t.count = 0#usize := by scalar_tac
   simp only [h0, ↓reduceIte]
-  rw [index_row_ok t.rows t.oldest row hrow]
+  rw [sr.as_ref]
+  simp only [bind_ok]
+  rw [index_row_ok (sr.view t.rows) t.oldest row hrow]
   simp only [bind_ok]
   rw [overhead]
   obtain ⟨i, hi, hiv⟩ := add_ok row.name row.value (by lomega)
@@ -466,34 +498,35 @@ theorem evict_oldest_ok {t es} (h : TableHolds t es) (hne : es ≠ []) :
   simp only [hi2, bind_ok]
   obtain ⟨i3, hi3, hi3v⟩ := add_ok t.oldest 1#usize (by scalar_tac)
   simp only [hi3, bind_ok]
-  have next : ∃ i5 : Usize, (if i3 = alloc.vec.Vec.len t.rows then ok 0#usize else ok i3) = ok i5 ∧
-      i5.val = (t.oldest.val + 1) % t.rows.length := by
-    by_cases eq : i3 = alloc.vec.Vec.len t.rows
+  have next : ∃ i5 : Usize,
+      (if i3 = Slice.len (sr.view t.rows) then ok 0#usize else ok i3) = ok i5 ∧
+      i5.val = (t.oldest.val + 1) % (sr.view t.rows).length := by
+    by_cases eq : i3 = Slice.len (sr.view t.rows)
     · simp only [eq, ↓reduceIte]
       refine ⟨0#usize, rfl, ?_⟩
-      have : i3.val = t.rows.length := by rw [eq, alloc.vec.Vec.len_val]
-      rw [show t.oldest.val + 1 = t.rows.length by scalar_tac, Nat.mod_self]
+      have : i3.val = (sr.view t.rows).length := by rw [eq, Slice.len_val]
+      rw [show t.oldest.val + 1 = (sr.view t.rows).length by scalar_tac, Nat.mod_self]
       rfl
     · simp only [eq, ↓reduceIte]
       refine ⟨i3, rfl, ?_⟩
-      have : i3.val ≠ t.rows.length := by
-        intro same; apply eq; scalar_tac
+      have : i3.val ≠ (sr.view t.rows).length := by
+        intro same; apply eq; apply UScalar.eq_of_val_eq; rw [Slice.len_val]; exact same
       rw [Nat.mod_eq_of_lt (by scalar_tac)]
       scalar_tac
   obtain ⟨i5, hi5, hi5v⟩ := next
   simp only [hi5, bind_ok]
   obtain ⟨i6, hi6, hi6v⟩ := sub_ok t.count 1#usize (by scalar_tac)
   simp only [hi6, bind_ok]
-  refine ⟨_, rfl, ?_, rfl⟩
+  refine ⟨_, rfl, ?_, rfl, rfl⟩
   have hdl : es.dropLast.length = es.length - 1 := List.length_dropLast
   refine ⟨h.rows_length, ?_, ?_, ?_, ?_, ?_⟩
-  · show i5.val < t.rows.length
+  · show i5.val < (sr.view t.rows).length
     rw [hi5v]; exact Nat.mod_lt _ (by lomega)
   · show i6.val = es.dropLast.length
     rw [hi6v, hdl]; scalar_tac
   · show i2.val = Hpack.tableSize es.dropLast
     rw [hi2v, hi1v, hiv]; scalar_tac
-  · show Hpack.tableSize es.dropLast ≤ t.octets.length
+  · show Hpack.tableSize es.dropLast ≤ (so.view t.octets).length
     lomega
   · refine ⟨b + (row.name.val + row.value.val), ?_⟩
     intro j e he
@@ -506,13 +539,14 @@ theorem evict_oldest_ok {t es} (h : TableHolds t es) (hne : es ≠ []) :
       simpa [hj] using he
     obtain ⟨r, hr, hrh, hrs⟩ := hb j e hes
     refine ⟨r, ?_, hrh, ?_⟩
-    · show t.rows.val[(i5.val + (es.dropLast.length - 1 - j)) % t.rows.length]? = some r
+    · show (sr.view t.rows).val[(i5.val + (es.dropLast.length - 1 - j)) %
+        (sr.view t.rows).length]? = some r
       rw [hi5v, Nat.mod_add_mod, hdl]
       rw [show t.oldest.val + 1 + (es.length - 1 - 1 - j) = t.oldest.val + (es.length - 1 - j) by
         lomega]
       exact hr
     · show r.start.val = (b + (row.name.val + row.value.val) +
-        octetsOf (es.dropLast.drop (j + 1))) % t.octets.length
+        octetsOf (es.dropLast.drop (j + 1))) % (so.view t.octets).length
       rw [hrs]
       have split : es = es.dropLast ++ [es.getLast hne] := (List.dropLast_append_getLast hne).symm
       have hd : es.drop (j + 1) = es.dropLast.drop (j + 1) ++ [es.getLast hne] := by
@@ -524,11 +558,13 @@ theorem evict_oldest_ok {t es} (h : TableHolds t es) (hne : es ≠ []) :
 
 /-- The eviction loop: it drops the oldest entry while the size is over
 `max`, by induction on the number of entries. -/
-theorem evict_to_loop_ok (max : Usize) : ∀ (n : Nat) (t : table.Table) (es : List Hpack.Field),
+theorem evict_to_loop_ok (max : Usize) : ∀ (n : Nat) (t : table.Table O R) (es : List Hpack.Field),
     es.length = n → TableHolds t es →
-    ∃ t' : table.Table,
-      table.Table.evict_to_loop t max = ok (t'.octets, t'.rows, t'.oldest, t'.count, t'.size) ∧
-      TableHolds t' (Hpack.evictTo max.val es) ∧ t'.octets = t.octets := by
+    ∃ t' : table.Table O R,
+      table.Table.evict_to_loop so.r so.m sr.r sr.m t max =
+        ok (t'.octets, t'.rows, t'.oldest, t'.count, t'.size) ∧
+      TableHolds t' (Hpack.evictTo max.val es) ∧ t'.octets = t.octets ∧
+      t'.rows = t.rows := by
   intro n
   induction n with
   | zero =>
@@ -541,7 +577,7 @@ theorem evict_to_loop_ok (max : Usize) : ∀ (n : Nat) (t : table.Table) (es : L
       scalar_tac
     rw [table.Table.evict_to_loop]
     simp only [hz, ↓reduceIte]
-    exact ⟨t, rfl, h, rfl⟩
+    exact ⟨t, rfl, h, rfl, rfl⟩
   | succ k ih =>
     intro t es hn h
     have hs := h.size
@@ -549,42 +585,46 @@ theorem evict_to_loop_ok (max : Usize) : ∀ (n : Nat) (t : table.Table) (es : L
     by_cases over : t.size > max
     · simp only [over, ↓reduceIte]
       have hne : es ≠ [] := by intro e; subst e; simp at hn
-      obtain ⟨t1, h1, ht1, ho1⟩ := evict_oldest_ok h hne
+      obtain ⟨t1, h1, ht1, ho1, hr1⟩ := evict_oldest_ok h hne
       simp only [h1, bind_ok]
-      obtain ⟨t', h', ht', ho'⟩ := ih t1 es.dropLast (by simp [hn]) ht1
-      refine ⟨t', h', ?_, ho'.trans ho1⟩
+      obtain ⟨t', h', ht', ho', hr'⟩ := ih t1 es.dropLast (by simp [hn]) ht1
+      refine ⟨t', h', ?_, ho'.trans ho1, hr'.trans hr1⟩
       have overv : max.val < Hpack.tableSize es := by
         have : t.size.val = Hpack.tableSize es := hs
         scalar_tac
       rwa [evictTo_dropLast overv]
     · simp only [over, ↓reduceIte]
-      refine ⟨t, rfl, ?_, rfl⟩
+      refine ⟨t, rfl, ?_, rfl, rfl⟩
       have fits : Hpack.tableSize es ≤ max.val := by
         have : t.size.val = Hpack.tableSize es := hs
         scalar_tac
       rw [evictTo_of_fits fits]
       exact h
 
-theorem evict_to_ok {t es} (h : TableHolds t es) (max : Usize) :
-    ∃ t', table.Table.evict_to t max = ok t' ∧ TableHolds t' (Hpack.evictTo max.val es) ∧
-      t'.octets = t.octets := by
-  obtain ⟨t', hl, ht', ho'⟩ := evict_to_loop_ok max es.length t es rfl h
-  refine ⟨t', ?_, ht', ho'⟩
+theorem evict_to_ok {t : table.Table O R} {es} (h : TableHolds t es) (max : Usize) :
+    ∃ t', table.Table.evict_to so.r so.m sr.r sr.m t max = ok t' ∧
+      TableHolds t' (Hpack.evictTo max.val es) ∧ t'.octets = t.octets ∧
+      t'.rows = t.rows := by
+  obtain ⟨t', hl, ht', ho', hr'⟩ := evict_to_loop_ok max es.length t es rfl h
+  refine ⟨t', ?_, ht', ho', hr'⟩
   rw [table.Table.evict_to, hl]
   simp only [bind_ok]
   rfl
 
 /-- Writing octets into the ring from a cell. -/
-theorem write_ok (t : table.Table) (here : Usize) (bytes : Slice U8)
-    (hh : here.val < t.octets.length) (hb : bytes.length ≤ t.octets.length) :
-    ∃ t', table.Table.write t here bytes = ok t' ∧
-      t'.octets.val = Ring.write t.octets.val here.val bytes.val ∧
+theorem write_ok (t : table.Table O R) (here : Usize) (bytes : Slice U8)
+    (hh : here.val < (so.view t.octets).length) (hb : bytes.length ≤ (so.view t.octets).length) :
+    ∃ t', table.Table.write so.r so.m sr.r sr.m t here bytes = ok t' ∧
+      (so.view t'.octets).val = Ring.write (so.view t.octets).val here.val bytes.val ∧
       t'.rows = t.rows ∧ t'.oldest = t.oldest ∧ t'.count = t.count ∧ t'.size = t.size := by
-  have hR := t.octets.property
+  have hR := (so.view t.octets).property
   unfold table.Table.write
-  obtain ⟨room, hroom, hrv⟩ := sub_ok (alloc.vec.Vec.len t.octets) here
-    (by rw [alloc.vec.Vec.len_val]; lomega)
-  rw [alloc.vec.Vec.len_val] at hrv
+  obtain ⟨back, hm, hback⟩ := so.as_mut t.octets
+  rw [hm]
+  simp only [bind_ok, uncurry_apply_pair]
+  obtain ⟨room, hroom, hrv⟩ := sub_ok (Slice.len (so.view t.octets)) here
+    (by rw [Slice.len_val]; lomega)
+  rw [Slice.len_val] at hrv
   simp only [hroom, bind_ok]
   by_cases fit : Slice.len bytes ≤ room
   · simp only [fit, ↓reduceIte]
@@ -592,56 +632,66 @@ theorem write_ok (t : table.Table) (here : Usize) (bytes : Slice U8)
     obtain ⟨i1, hi1, hi1v⟩ := add_ok here (Slice.len bytes) (by rw [Slice.len_val]; lomega)
     rw [Slice.len_val] at hi1v
     simp only [hi1, bind_ok]
-    obtain ⟨⟨s, back⟩, hs, hsv, hsl, hback⟩ := ok_of_spec
-      (alloc.vec.Vec.index_mut_Range_spec t.octets { start := here, «end» := i1 }
+    obtain ⟨⟨s, back1⟩, hs, hsv, hsl, hback1⟩ := ok_of_spec
+      (core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec
+        { start := here, «end» := i1 } (so.view t.octets)
         (by simp only; scalar_tac) (by simp only; scalar_tac))
-    simp only [hs, bind_ok, uncurry_apply_pair]
+    simp only [Slice.index_mut_SliceIndexRangeUsizeSliceInst, hs, bind_ok, uncurry_apply_pair]
     obtain ⟨s1, hs1, hs1v⟩ := ok_of_spec
       (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s bytes (by scalar_tac))
-    simp only [hs1, bind_ok, hs1v, hback]
+    simp only [hs1, bind_ok]
     refine ⟨_, rfl, ?_, rfl, rfl, rfl, rfl⟩
-    rw [write_eq_setSlice _ _ _ hh (by lomega)]
-    simp [alloc.vec.Vec.setSlice!, alloc.vec.Vec.val]
+    show (so.view (back (back1 s1))).val = _
+    rw [hback _ (by simp only [Slice.length, hback1]; simp), hback1, hs1v,
+      write_eq_setSlice _ _ _ hh (by lomega)]
+    simp
   · simp only [fit, ↓reduceIte]
     have fitv : room.val < bytes.length := by scalar_tac
-    obtain ⟨⟨s, back⟩, hs, hsv, hsl, hback⟩ := ok_of_spec
-      (alloc.vec.Vec.index_mut_RangeFrom_spec t.octets { start := here } (by simp only; lomega))
-    simp only [hs, bind_ok, uncurry_apply_pair]
+    obtain ⟨⟨s, back1⟩, hs, hsv, hsl, hback1⟩ := ok_of_spec
+      (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec { start := here }
+        (so.view t.octets) (by simp only; lomega))
+    simp only [Slice.index_mut_SliceIndexRangeFromUsizeSliceInst, hs, bind_ok, uncurry_apply_pair]
     obtain ⟨s1, hs1, hs1v, hs1l⟩ := ok_of_spec
       (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := room } bytes
         (by simp only; lomega))
     simp only [Slice.index_SliceIndexRangeToUsizeSliceInst, hs1, bind_ok]
     obtain ⟨s2, hs2, hs2v⟩ := ok_of_spec
       (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s s1 (by scalar_tac))
-    simp only [hs2, bind_ok, hs2v]
+    simp only [hs2, bind_ok]
     obtain ⟨i1, hi1, hi1v⟩ := sub_ok (Slice.len bytes) room (by rw [Slice.len_val]; lomega)
     rw [Slice.len_val] at hi1v
     simp only [hi1, bind_ok]
-    obtain ⟨⟨s3, back1⟩, hs3, hs3v, hs3l, hback1⟩ := ok_of_spec
-      (alloc.vec.Vec.index_mut_RangeTo_spec (back s1) { «end» := i1 }
-        (by simp only; have := hback s1; simp [this]; lomega))
-    simp only [hs3, bind_ok, uncurry_apply_pair]
+    obtain ⟨⟨s3, back2⟩, hs3, hs3v, hs3l, hback2⟩ := ok_of_spec
+      (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := i1 }
+        (back1 s2) (by simp only [Slice.length, hback1]; simp; lomega))
+    simp only [Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hs3, bind_ok, uncurry_apply_pair]
     obtain ⟨s4, hs4, hs4v, hs4l⟩ := ok_of_spec
       (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec { start := room } bytes
         (by simp only; lomega))
     simp only [Slice.index_SliceIndexRangeFromUsizeSliceInst, hs4, bind_ok]
     obtain ⟨s5, hs5, hs5v⟩ := ok_of_spec
       (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s3 s4 (by
-        simp at hs3l; scalar_tac))
-    simp only [hs5, bind_ok, hs5v]
+        simp only at hs3l hs4l; scalar_tac))
+    simp only [hs5, bind_ok]
     refine ⟨_, rfl, ?_, rfl, rfl, rfl, rfl⟩
-    rw [write_eq_setSlice_wrap _ _ _ hh (by lomega) hb, hback1, hback s1, hs4v, hs1v]
+    show (so.view (back (back2 s5))).val = _
+    rw [hback _ (by simp only [Slice.length, hback2, hback1]; simp), hback2, hback1, hs5v, hs4v,
+      hs2v, hs1v,
+      write_eq_setSlice_wrap _ _ _ hh (by lomega) hb]
     simp [hrv]
 
 /-- Reading octets out of the ring from a cell. -/
-theorem table_read_spec (t : table.Table) (start : Usize) («to» : Slice U8)
-    (hs : start.val < t.octets.length) (hl : «to».length ≤ t.octets.length) :
-    table.Table.read t start «to» ⦃ to' => to'.val = Ring.read t.octets.val start.val «to».length ⦄ := by
-  have hR := t.octets.property
+theorem table_read_spec (t : table.Table O R) (start : Usize) («to» : Slice U8)
+    (hs : start.val < (so.view t.octets).length) (hl : «to».length ≤ (so.view t.octets).length) :
+    table.Table.read so.r so.m sr.r sr.m t start «to» ⦃ to' =>
+      to'.val = Ring.read (so.view t.octets).val start.val «to».length ⦄ := by
+  have hR := (so.view t.octets).property
   unfold table.Table.read
-  obtain ⟨room, hroom, hrv⟩ := sub_ok (alloc.vec.Vec.len t.octets) start
-    (by rw [alloc.vec.Vec.len_val]; lomega)
-  rw [alloc.vec.Vec.len_val] at hrv
+  rw [so.as_ref]
+  simp only [bind_ok]
+  obtain ⟨room, hroom, hrv⟩ := sub_ok (Slice.len (so.view t.octets)) start
+    (by rw [Slice.len_val]; lomega)
+  rw [Slice.len_val] at hrv
   simp only [hroom, bind_ok]
   by_cases fit : Slice.len «to» ≤ room
   · simp only [fit, ↓reduceIte]
@@ -650,9 +700,10 @@ theorem table_read_spec (t : table.Table) (start : Usize) («to» : Slice U8)
     rw [Slice.len_val] at hi1v
     simp only [hi1, bind_ok]
     obtain ⟨s, hs', hsv, hsl⟩ := ok_of_spec
-      (alloc.vec.Vec.index_Range_spec t.octets { start := start, «end» := i1 }
+      (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
+        { start := start, «end» := i1 } (so.view t.octets)
         (by simp only; scalar_tac) (by simp only; scalar_tac))
-    simp only [hs', bind_ok]
+    simp only [Slice.index_SliceIndexRangeUsizeSliceInst, hs', bind_ok]
     obtain ⟨s1, hs1, hs1v⟩ := ok_of_spec
       (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 «to» s (by scalar_tac))
     refine spec_of_ok s1 hs1 ?_
@@ -664,8 +715,9 @@ theorem table_read_spec (t : table.Table) (start : Usize) («to» : Slice U8)
         (by simp only; lomega))
     simp only [Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hs', bind_ok, uncurry_apply_pair]
     obtain ⟨s1, hs1, hs1v, hs1l⟩ := ok_of_spec
-      (alloc.vec.Vec.index_RangeFrom_spec t.octets { start := start } (by simp only; lomega))
-    simp only [hs1, bind_ok]
+      (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec { start := start }
+        (so.view t.octets) (by simp only; lomega))
+    simp only [Slice.index_SliceIndexRangeFromUsizeSliceInst, hs1, bind_ok]
     obtain ⟨s2, hs2, hs2v⟩ := ok_of_spec
       (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s s1 (by scalar_tac))
     simp only [hs2, bind_ok, hs2v]
@@ -677,44 +729,39 @@ theorem table_read_spec (t : table.Table) (start : Usize) («to» : Slice U8)
     rw [Slice.len_val] at hi1v
     simp only [hi1, bind_ok]
     obtain ⟨s4, hs4, hs4v, hs4l⟩ := ok_of_spec
-      (alloc.vec.Vec.index_RangeTo_spec t.octets { «end» := i1 } (by simp only; lomega))
-    simp only [hs4, bind_ok]
+      (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := i1 }
+        (so.view t.octets) (by simp only; lomega))
+    simp only [Slice.index_SliceIndexRangeToUsizeSliceInst, hs4, bind_ok]
     obtain ⟨s5, hs5, hs5v⟩ := ok_of_spec
       (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s3 s4 (by
         have := hback s1; simp [this] at hs3l; scalar_tac))
     simp only [hs5, bind_ok, hs5v]
     refine (spec_ok _).mpr ?_
     rw [hback1, hback s1, hs4v, hs1v, read_eq_wrap _ _ _ hs (by lomega) hl]
-    have := setSlice_two «to».val (t.octets.val.drop start.val)
-      (t.octets.val.take («to».length - (t.octets.length - start.val))) (by simp; lomega)
+    have := setSlice_two «to».val ((so.view t.octets).val.drop start.val)
+      ((so.view t.octets).val.take («to».length - ((so.view t.octets).length - start.val)))
+      (by simp; lomega)
     simp only [List.length_drop] at this
     simpa [hrv, hi1v] using this
 
-
-theorem index_mut_row_ok (v : alloc.vec.Vec table.Row) (i : Usize) (hi : i.val < v.length) :
-    ∃ x, alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice table.Row) v i =
-      ok (x, v.set i) := by
-  rw [alloc.vec.Vec.index_mut_slice_index]
-  unfold alloc.vec.Vec.index_mut_usize
-  obtain ⟨x, hx, -⟩ := ok_of_spec (alloc.vec.Vec.index_usize_spec v i hi)
-  refine ⟨x, ?_⟩
-  simp only [hx, bind_tc_ok]
-
 /-- The table after the new entry's octets are written at the tail and its
 row is placed after the newest: it holds the new entry, then the old ones. -/
-theorem holds_after_insert {t1 : table.Table} {es1 : List Hpack.Field} {b : Nat} (e : Hpack.Field)
-    (h1 : TableHolds t1 es1) (hb : Placed t1 es1 b) (hR : 0 < t1.octets.length)
-    (hfit : Hpack.tableSize es1 + Hpack.entrySize e ≤ t1.octets.length)
-    (here : Usize) (hhere : here.val = (b + octetsOf es1) % t1.octets.length)
+theorem holds_after_insert {t1 : table.Table O R} {es1 : List Hpack.Field} {b : Nat}
+    (e : Hpack.Field)
+    (h1 : TableHolds t1 es1) (hb : Placed t1 es1 b) (hR : 0 < (so.view t1.octets).length)
+    (hfit : Hpack.tableSize es1 + Hpack.entrySize e ≤ (so.view t1.octets).length)
+    (here : Usize) (hhere : here.val = (b + octetsOf es1) % (so.view t1.octets).length)
     (bytes : List U8) (hbytes : octs bytes = e.name ++ e.value)
-    (octets' : alloc.vec.Vec U8) (ho' : octets'.val = Ring.write t1.octets.val here.val bytes)
-    (sl : Usize) (hsl : sl.val = (t1.oldest.val + t1.count.val) % t1.rows.length)
+    (octets' : O) (ho' : (so.view octets').val = Ring.write (so.view t1.octets).val here.val bytes)
+    (sl : Usize) (hsl : sl.val = (t1.oldest.val + t1.count.val) % (sr.view t1.rows).length)
     (n v : Usize) (hn : n.val = e.name.length) (hv : v.val = e.value.length)
+    (rows' : R)
+    (hr' : (sr.view rows').val = (sr.view t1.rows).val.set sl.val (table.Row.mk here n v))
     (count' size' : Usize) (hc : count'.val = t1.count.val + 1)
     (hs : size'.val = t1.size.val + Hpack.entrySize e) :
-    TableHolds (table.Table.mk octets' (t1.rows.set sl (table.Row.mk here n v))
-      t1.oldest count' size') (e :: es1) := by
-  have hR' : octets'.val.length = t1.octets.val.length := by rw [ho', Ring.length_write]
+    TableHolds (table.Table.mk octets' rows' t1.oldest count' size') (e :: es1) := by
+  have hR' : (so.view octets').val.length = (so.view t1.octets).val.length := by
+    rw [ho', Ring.length_write]
   have hblen : bytes.length = e.name.length + e.value.length := by
     have := congrArg List.length hbytes
     simp only [octs, List.length_map, List.length_append] at this
@@ -723,26 +770,26 @@ theorem holds_after_insert {t1 : table.Table} {es1 : List Hpack.Field} {b : Nat}
   have hc1 := h1.count
   have hN := h1.rows_length
   simp only [Hpack.entrySize] at hfit hs
-  have hcount : es1.length + 1 < t1.rows.length := by
-    have : es1.length + 1 ≤ t1.octets.length / 32 :=
+  have hcount : es1.length + 1 < (sr.view t1.rows).length := by
+    have : es1.length + 1 ≤ (so.view t1.octets).length / 32 :=
       (Nat.le_div_iff_mul_le (by decide)).mpr (by lomega)
     lomega
-  have hsl_lt : sl.val < t1.rows.length := by rw [hsl]; exact Nat.mod_lt _ (by lomega)
-  have hhere_lt : here.val < t1.octets.length := by rw [hhere]; exact Nat.mod_lt _ hR
-  have hsetlen : (t1.rows.set sl (table.Row.mk here n v)).val.length =
-      t1.rows.val.length := by simp
-  have hsetval : (t1.rows.set sl (table.Row.mk here n v)).val =
-      t1.rows.val.set sl.val (table.Row.mk here n v) := by simp
+  have hsl_lt : sl.val < (sr.view t1.rows).length := by
+    rw [hsl]; exact Nat.mod_lt _ (by lomega)
+  have hhere_lt : here.val < (so.view t1.octets).length := by
+    rw [hhere]; exact Nat.mod_lt _ hR
+  have hsetlen : (sr.view rows').val.length = (sr.view t1.rows).val.length := by
+    rw [hr']; simp
   refine ⟨?_, ?_, ?_, ?_, ?_, b, ?_⟩
-  · show (t1.rows.set sl _).val.length = octets'.val.length / 32 + 1
+  · show (sr.view rows').val.length = (so.view octets').val.length / 32 + 1
     rw [hsetlen, hR']; exact hN
-  · show t1.oldest.val < (t1.rows.set sl _).val.length
+  · show t1.oldest.val < (sr.view rows').val.length
     rw [hsetlen]; exact h1.oldest_lt
   · show count'.val = (e :: es1).length
     simp [hc, hc1]
   · show size'.val = Hpack.tableSize (e :: es1)
     rw [hs, h1.size, tableSize_cons, Hpack.entrySize]; lomega
-  · show Hpack.tableSize (e :: es1) ≤ octets'.val.length
+  · show Hpack.tableSize (e :: es1) ≤ (so.view octets').val.length
     rw [tableSize_cons, Hpack.entrySize, hR']; lomega
   · intro j e' he'
     cases j with
@@ -750,19 +797,20 @@ theorem holds_after_insert {t1 : table.Table} {es1 : List Hpack.Field} {b : Nat}
       have same : e' = e := by simpa using he'.symm
       subst same
       refine ⟨(table.Row.mk here n v), ?_, ⟨hn, hv, ?_, ?_⟩, ?_⟩
-      · show (t1.rows.set sl _).val[(t1.oldest.val + ((e' :: es1).length - 1 - 0)) %
-          (t1.rows.set sl _).val.length]? = some _
-        rw [hsetval, List.length_set]
-        have hidx : (t1.oldest.val + ((e' :: es1).length - 1 - 0)) % t1.rows.val.length = sl.val := by
+      · show (sr.view rows').val[(t1.oldest.val + ((e' :: es1).length - 1 - 0)) %
+          (sr.view rows').val.length]? = some _
+        rw [hsetlen, hr']
+        have hidx : (t1.oldest.val + ((e' :: es1).length - 1 - 0)) %
+            (sr.view t1.rows).val.length = sl.val := by
           rw [hsl, hc1]; simp
         rw [hidx, List.getElem?_set_self hsl_lt]
       · intro _
-        show here.val < octets'.val.length
+        show here.val < (so.view octets').val.length
         rw [hR']; exact hhere_lt
-      · show octs (Ring.read octets'.val here.val (n.val + v.val)) = e'.name ++ e'.value
+      · show octs (Ring.read (so.view octets').val here.val (n.val + v.val)) = e'.name ++ e'.value
         rw [ho', hn, hv, ← hblen, Ring.read_write_self _ _ _ hhere_lt (by lomega)]
         exact hbytes
-      · show here.val = (b + octetsOf ((e' :: es1).drop (0 + 1))) % octets'.val.length
+      · show here.val = (b + octetsOf ((e' :: es1).drop (0 + 1))) % (so.view octets').val.length
         rw [hR']; simpa using hhere
     | succ j =>
       have he1 : es1[j]? = some e' := by simpa using he'
@@ -772,66 +820,96 @@ theorem holds_after_insert {t1 : table.Table} {es1 : List Hpack.Field} {b : Nat}
         cases he1
       obtain ⟨r, hr, ⟨rn, rv, rst, rread⟩, rs⟩ := hb j e' he1
       have hO := octetsOf_drop_le he1
-      have hne : sl.val ≠ (t1.oldest.val + (es1.length - 1 - j)) % t1.rows.length := by
+      have hne : sl.val ≠ (t1.oldest.val + (es1.length - 1 - j)) % (sr.view t1.rows).length := by
         rw [hsl, hc1]
         exact (mod_ne_of_lt _ _ _ _ (by lomega) (by lomega)).symm
       have clear : ∀ i < r.name.val + r.value.val, bytes.length ≤
-          ((r.start.val + i) % t1.octets.val.length + t1.octets.val.length - here.val) %
-            t1.octets.val.length := by
+          ((r.start.val + i) % (so.view t1.octets).val.length + (so.view t1.octets).val.length -
+            here.val) % (so.view t1.octets).val.length := by
         intro i hi
         rw [rs, Nat.mod_add_mod, hhere, Nat.add_assoc,
           offset_behind _ b (octetsOf (es1.drop (j + 1)) + i) (octetsOf es1) hR (by lomega)
             (by lomega)]
         lomega
       refine ⟨r, ?_, ⟨rn, rv, ?_, ?_⟩, ?_⟩
-      · show (t1.rows.set sl _).val[(t1.oldest.val + ((e :: es1).length - 1 - (j + 1))) %
-          (t1.rows.set sl _).val.length]? = some r
-        rw [hsetval, List.length_set]
+      · show (sr.view rows').val[(t1.oldest.val + ((e :: es1).length - 1 - (j + 1))) %
+          (sr.view rows').val.length]? = some r
+        rw [hsetlen, hr']
         have hidx : t1.oldest.val + ((e :: es1).length - 1 - (j + 1)) =
             t1.oldest.val + (es1.length - 1 - j) := by simp; lomega
         rw [hidx, List.getElem?_set_ne hne]
         exact hr
       · intro _
-        show r.start.val < octets'.val.length
+        show r.start.val < (so.view octets').val.length
         rw [hR']; exact rst hR
-      · show octs (Ring.read octets'.val r.start.val (r.name.val + r.value.val)) = e'.name ++ e'.value
+      · show octs (Ring.read (so.view octets').val r.start.val (r.name.val + r.value.val)) =
+          e'.name ++ e'.value
         rw [ho', Ring.read_write_other _ _ _ _ _ clear]
         exact rread
-      · show r.start.val = (b + octetsOf ((e :: es1).drop (j + 1 + 1))) % octets'.val.length
+      · show r.start.val = (b + octetsOf ((e :: es1).drop (j + 1 + 1))) %
+          (so.view octets').val.length
         rw [hR', rs]; simp
 
 /-! ## The table's functions -/
 
-theorem table_new_spec (room : Usize) (h : room.val / 32 + 1 ≤ Usize.max) :
-    table.Table.new room ⦃ t => TableHolds t [] ∧ t.octets.length = room.val ⦄ := by
-  unfold table.Table.new
-  obtain ⟨v, hv, -, hvl⟩ := ok_of_spec (alloc.vec.from_elem_spec core.clone.CloneU8 0#u8 room rfl)
-  simp only [hv, bind_ok]
+theorem layout_ok (room : Usize) (h : room.val / 32 + 1 ≤ Usize.max) :
+    ∃ l, table.layout room = ok l ∧ l.octets = room ∧ l.rows.val = room.val / 32 + 1 := by
+  unfold table.layout
   rw [overhead]
   obtain ⟨q, hq, hqv⟩ := UScalar.div_spec room (y := 32#usize) (by decide)
   simp only [hq, bind_ok]
   have hqv' : q.val = room.val / 32 := by rw [hqv]; rfl
   obtain ⟨q1, hq1, hq1v⟩ := add_ok q 1#usize (by scalar_tac)
   simp only [hq1, bind_ok]
-  obtain ⟨w, hw, -, hwl⟩ := ok_of_spec (alloc.vec.from_elem_spec table.Row.Insts.CoreCloneClone
-    { start := 0#usize, «name» := 0#usize, value := 0#usize } q1 rfl)
-  simp only [hw, bind_ok]
-  refine (spec_ok _).mpr ⟨⟨?_, ?_, ?_, ?_, ?_, ⟨0, fun j e he => by simp at he⟩⟩, hvl⟩
-  · show w.length = v.length / 32 + 1
-    rw [hwl, hvl, hq1v, hqv']; rfl
-  · show (0#usize).val < w.length
-    rw [hwl, hq1v]; simp
-  · rfl
-  · rfl
-  · exact Nat.zero_le _
+  exact ⟨_, rfl, rfl, by rw [hq1v, hqv']; rfl⟩
 
-theorem table_len_spec {t es} (h : TableHolds t es) :
-    table.Table.len t ⦃ n => n.val = es.length ⦄ := by
+/-- `Table::new`: on octets of any length and rows of the length `layout`
+gives for it, an empty table; on rows of another length, none. -/
+theorem table_new_spec (octets : O) (rows : R) :
+    table.Table.new so.r so.m sr.r sr.m octets rows ⦃ r =>
+      ((sr.view rows).length = (so.view octets).length / 32 + 1 →
+        ∃ t, r = some t ∧ TableHolds t [] ∧ t.octets = octets) ∧
+      ((sr.view rows).length ≠ (so.view octets).length / 32 + 1 → r = none) ⦄ := by
+  unfold table.Table.new
+  rw [so.as_ref, sr.as_ref]
+  simp only [bind_ok]
+  have hmax := (so.view octets).property
+  obtain ⟨l, hl, -, hlr⟩ := layout_ok (Slice.len (so.view octets))
+    (by rw [Slice.len_val]; have : (so.view octets).length / 32 ≤ (so.view octets).length :=
+      Nat.div_le_self _ _; scalar_tac)
+  rw [Slice.len_val] at hlr
+  simp only [hl, bind_ok]
+  by_cases ne : Slice.len (sr.view rows) != l.rows
+  · simp only [ne]
+    refine (spec_ok _).mpr ⟨fun heq => ?_, fun _ => rfl⟩
+    exfalso
+    simp only [bne_iff_ne, ne_eq] at ne
+    apply ne
+    apply UScalar.eq_of_val_eq
+    rw [Slice.len_val, hlr]; exact heq
+  · simp only [ne]
+    simp only [bne_iff_ne, ne_eq, Decidable.not_not] at ne
+    have heq : (sr.view rows).length = (so.view octets).length / 32 + 1 := by
+      rw [← hlr, ← ne, Slice.len_val]
+    refine (spec_ok _).mpr ⟨fun _ => ⟨_, rfl, ?_, rfl⟩, fun hne => absurd heq hne⟩
+    refine ⟨heq, ?_, rfl, rfl, Nat.zero_le _, ⟨0, fun j e he => by simp at he⟩⟩
+    show (0#usize).val < (sr.view rows).length
+    rw [heq]; simp
+
+theorem table_room_spec (t : table.Table O R) :
+    table.Table.room so.r so.m sr.r sr.m t ⦃ n => n.val = (so.view t.octets).length ⦄ := by
+  unfold table.Table.room
+  rw [so.as_ref]
+  simp only [bind_ok]
+  exact (spec_ok _).mpr (Slice.len_val _)
+
+theorem table_len_spec {t : table.Table O R} {es} (h : TableHolds t es) :
+    table.Table.len so.r so.m sr.r sr.m t ⦃ n => n.val = es.length ⦄ := by
   unfold table.Table.len
   exact (spec_ok _).mpr h.count
 
-theorem table_row_spec {t es} (h : TableHolds t es) (i : Usize) :
-    table.Table.row t i ⦃ r => (es.length ≤ i.val ∧ r = none) ∨
+theorem table_row_spec {t : table.Table O R} {es} (h : TableHolds t es) (i : Usize) :
+    table.Table.row so.r so.m sr.r sr.m t i ⦃ r => (es.length ≤ i.val ∧ r = none) ∨
       ∃ row e, r = some row ∧ es[i.val]? = some e ∧ RowHolds t row e ⦄ := by
   have hc := h.count
   unfold table.Table.row
@@ -839,6 +917,8 @@ theorem table_row_spec {t es} (h : TableHolds t es) (i : Usize) :
   · simp only [ge, ↓reduceIte]
     exact (spec_ok _).mpr (Or.inl ⟨by scalar_tac, rfl⟩)
   · simp only [ge, ↓reduceIte]
+    rw [sr.as_ref]
+    simp only [bind_ok]
     have hlt : i.val < es.length := by scalar_tac
     have hN := h.count_lt
     obtain ⟨b, hb⟩ := h.placed
@@ -850,56 +930,58 @@ theorem table_row_spec {t es} (h : TableHolds t es) (i : Usize) :
     simp only [hsl, bind_ok]
     have he : es[i.val]? = some es[i.val] := List.getElem?_eq_getElem hlt
     obtain ⟨row, hrow, hrh, -⟩ := hb i.val _ he
-    have hidx : sl.val = (t.oldest.val + (es.length - 1 - i.val)) % t.rows.length := by
+    have hidx : sl.val = (t.oldest.val + (es.length - 1 - i.val)) % (sr.view t.rows).length := by
       rw [hslv, hc2v, hc1v, hc]; rfl
-    rw [index_row_ok t.rows sl row (by rw [hidx]; exact hrow)]
+    rw [index_row_ok (sr.view t.rows) sl row (by rw [hidx]; exact hrow)]
     simp only [bind_ok]
     exact (spec_ok _).mpr (Or.inr ⟨row, _, rfl, he, hrh⟩)
 
 /-- The value of an entry of the table starts where its name ends. The row
 must be the row of an entry of the table (`he`): see the report for a row
 that meets `RowHolds` alone and makes `wrap` leave the ring. -/
-theorem table_value_start_spec {t es row e} (h : TableHolds t es) (hr : RowHolds t row e)
-    (he : e ∈ es) :
-    table.Table.value_start t row ⦃ s => (0 < t.octets.length → s.val < t.octets.length) ∧
-      octs (Ring.read t.octets.val row.start.val row.name.val) = e.name ∧
-      octs (Ring.read t.octets.val s.val row.value.val) = e.value ⦄ := by
+theorem table_value_start_spec {t : table.Table O R} {es row e} (h : TableHolds t es)
+    (hr : RowHolds t row e) (he : e ∈ es) :
+    table.Table.value_start so.r so.m sr.r sr.m t row ⦃ s =>
+      (0 < (so.view t.octets).length → s.val < (so.view t.octets).length) ∧
+      octs (Ring.read (so.view t.octets).val row.start.val row.name.val) = e.name ∧
+      octs (Ring.read (so.view t.octets).val s.val row.value.val) = e.value ⦄ := by
   obtain ⟨hn, hv, hst, hread⟩ := hr
   have hsize := entrySize_le_of_mem he
   have hfits := h.fits
   simp only [Hpack.entrySize] at hsize
-  have hR : 0 < t.octets.length := by lomega
+  have hR : 0 < (so.view t.octets).length := by lomega
   unfold table.Table.value_start
   obtain ⟨s, hs, hsv⟩ := wrap_ok t row.start row.name (hst hR) (by lomega)
   have parts := hread
   simp only [octs] at parts
   rw [Ring.read_append, List.map_append] at parts
-  have hl : ((Ring.read t.octets.val row.start.val row.name.val).map PrefixIntRefines.oct).length =
-      e.name.length := by simp [Ring.length_read, hn]
+  have hl : ((Ring.read (so.view t.octets).val row.start.val row.name.val).map
+      PrefixIntRefines.oct).length = e.name.length := by simp [Ring.length_read, hn]
   obtain ⟨p1, p2⟩ := List.append_inj parts hl
   refine spec_of_ok s hs ⟨fun _ => by rw [hsv]; exact Nat.mod_lt _ hR, p1, ?_⟩
   rw [hsv]
-  show (Ring.read t.octets.val ((row.start.val + row.name.val) % t.octets.val.length)
-    row.value.val).map PrefixIntRefines.oct = e.value
+  show (Ring.read (so.view t.octets).val ((row.start.val + row.name.val) %
+    (so.view t.octets).val.length) row.value.val).map PrefixIntRefines.oct = e.value
   rw [Ring.read_mod]
   exact p2
 
-theorem table_evict_to_spec {t es} (h : TableHolds t es) (max : Usize) :
-    table.Table.evict_to t max ⦃ t' => TableHolds t' (Hpack.evictTo max.val es) ∧
-      t'.octets.length = t.octets.length ⦄ := by
-  obtain ⟨t', h', ht', ho'⟩ := evict_to_ok h max
+theorem table_evict_to_spec {t : table.Table O R} {es} (h : TableHolds t es) (max : Usize) :
+    table.Table.evict_to so.r so.m sr.r sr.m t max ⦃ t' =>
+      TableHolds t' (Hpack.evictTo max.val es) ∧
+      (so.view t'.octets).length = (so.view t.octets).length ⦄ := by
+  obtain ⟨t', h', ht', ho', -⟩ := evict_to_ok h max
   exact spec_of_ok t' h' ⟨ht', by rw [ho']⟩
 
-theorem table_insert_spec {t es} (h : TableHolds t es) (max : Usize)
-    (hmax : max.val ≤ t.octets.length) (source : Slice U8) (start «name» value : Usize)
+theorem table_insert_spec {t : table.Table O R} {es} (h : TableHolds t es) (max : Usize)
+    (hmax : max.val ≤ (so.view t.octets).length) (source : Slice U8) (start «name» value : Usize)
     (hsrc : start.val + «name».val + value.val ≤ source.length) :
-    table.Table.insert t max source start «name» value ⦃ t' =>
+    table.Table.insert so.r so.m sr.r sr.m t max source start «name» value ⦃ t' =>
       TableHolds t' (Hpack.insertEntry max.val
         ⟨octs ((source.val.drop start.val).take «name».val),
          octs ((source.val.drop (start.val + «name».val)).take value.val)⟩ es) ∧
-      t'.octets.length = t.octets.length ⦄ := by
+      (so.view t'.octets).length = (so.view t.octets).length ⦄ := by
   have hsrcmax := source.property
-  have hRmax := t.octets.property
+  have hRmax := (so.view t.octets).property
   have hbytes : octs ((source.val.drop start.val).take («name».val + value.val)) =
       octs ((source.val.drop start.val).take «name».val) ++
         octs ((source.val.drop (start.val + «name».val)).take value.val) := by
@@ -915,7 +997,7 @@ theorem table_insert_spec {t es} (h : TableHolds t es) (max : Usize)
       e.name ++ e.value := by rw [hbytes, ← he]
   have hsize : Hpack.entrySize e = «name».val + value.val + 32 := by
     simp [Hpack.entrySize, hen, hev]
-  have empty : ∀ t', TableHolds t' (Hpack.evictTo (0#usize).val es) →
+  have empty : ∀ t' : table.Table O R, TableHolds t' (Hpack.evictTo (0#usize).val es) →
       max.val < Hpack.entrySize e → TableHolds t' (Hpack.insertEntry max.val e es) := by
     intro t' ht' big
     have : Hpack.insertEntry max.val e es = [] := by
@@ -928,7 +1010,7 @@ theorem table_insert_spec {t es} (h : TableHolds t es) (max : Usize)
   simp only [hl, bind_ok]
   by_cases big : length > max
   · simp only [big, ↓reduceIte]
-    obtain ⟨t', h', ht', ho'⟩ := evict_to_ok h 0#usize
+    obtain ⟨t', h', ht', ho', -⟩ := evict_to_ok h 0#usize
     exact spec_of_ok t' h' ⟨empty t' ht' (by scalar_tac), by rw [ho']⟩
   · simp only [big, ↓reduceIte]
     obtain ⟨left, hleft, hleftv⟩ := sub_ok max length (by scalar_tac)
@@ -936,20 +1018,20 @@ theorem table_insert_spec {t es} (h : TableHolds t es) (max : Usize)
     rw [overhead]
     by_cases small : left < 32#usize
     · simp only [small, ↓reduceIte]
-      obtain ⟨t', h', ht', ho'⟩ := evict_to_ok h 0#usize
+      obtain ⟨t', h', ht', ho', -⟩ := evict_to_ok h 0#usize
       exact spec_of_ok t' h' ⟨empty t' ht' (by scalar_tac), by rw [ho']⟩
     · simp only [small, ↓reduceIte]
       obtain ⟨i, hi, hiv⟩ := sub_ok left 32#usize (by scalar_tac)
       simp only [hi, bind_ok]
-      obtain ⟨t1, h1, ht1, ho1⟩ := evict_to_ok h i
+      obtain ⟨t1, h1, ht1, ho1, -⟩ := evict_to_ok h i
       simp only [h1, bind_ok]
       have hiv' : i.val = max.val - Hpack.entrySize e := by scalar_tac
       have hin : Hpack.entrySize e ≤ max.val := by scalar_tac
       have hfit1 : Hpack.tableSize (Hpack.evictTo i.val es) ≤ i.val := by
         exact Hpack.evictTo_fits i.val es
-      have hR1 : t1.octets.val.length = t.octets.val.length := by rw [ho1]
-      have hpos : 0 < t1.octets.length := by
-        show 0 < t1.octets.val.length; rw [hR1]; lomega
+      have hR1 : (so.view t1.octets).val.length = (so.view t.octets).val.length := by rw [ho1]
+      have hpos : 0 < (so.view t1.octets).length := by
+        show 0 < (so.view t1.octets).val.length; rw [hR1]; lomega
       obtain ⟨b, hb, here, hhere, hherev⟩ := tail_ok ht1 hpos
       simp only [hhere, bind_ok]
       obtain ⟨i1, hi1, hi1v⟩ := add_ok start length (by scalar_tac)
@@ -958,7 +1040,8 @@ theorem table_insert_spec {t es} (h : TableHolds t es) (max : Usize)
         (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec { start := start, «end» := i1 }
           source (by simp only; scalar_tac) (by simp only; scalar_tac))
       simp only [Slice.index_SliceIndexRangeUsizeSliceInst, hs, bind_ok]
-      have hherelt : here.val < t1.octets.length := by rw [hherev]; exact Nat.mod_lt _ hpos
+      have hherelt : here.val < (so.view t1.octets).length := by
+        rw [hherev]; exact Nat.mod_lt _ hpos
       obtain ⟨t2, h2, ht2o, ht2r, ht2old, ht2c, ht2s⟩ :=
         write_ok t1 here s hherelt (by scalar_tac)
       simp only [h2, bind_ok]
@@ -968,9 +1051,14 @@ theorem table_insert_spec {t es} (h : TableHolds t es) (max : Usize)
         (by rw [ht2old, ht2r]; exact ht1.oldest_lt) (by rw [ht2c, ht2r, hc1]; exact hcnt)
       simp only [hsl', bind_ok]
       rw [ht2old, ht2c, ht2r] at hslv
-      obtain ⟨x, hx⟩ := index_mut_row_ok t2.rows sl
-        (by rw [hslv, ht2r]; exact Nat.mod_lt _ (by lomega))
-      simp only [hx, bind_ok, uncurry_apply_pair]
+      obtain ⟨back, hm, hback⟩ := sr.as_mut t2.rows
+      rw [hm]
+      simp only [bind_ok, uncurry_apply_pair]
+      have hslt : sl.val < (sr.view t2.rows).length := by
+        rw [hslv, ht2r]; exact Nat.mod_lt _ (by lomega)
+      obtain ⟨s2, hs2, hs2v⟩ := ok_of_spec (Slice.update_spec (sr.view t2.rows) sl
+        ({ start := here, «name» := «name», value := value } : table.Row) hslt)
+      simp only [hs2, bind_ok]
       have hsz1 := ht1.size
       have hT1 := ht1.fits
       obtain ⟨c, hc, hcv⟩ := add_ok t2.count 1#usize (by scalar_tac)
@@ -981,14 +1069,23 @@ theorem table_insert_spec {t es} (h : TableHolds t es) (max : Usize)
       simp only [hi4, bind_ok]
       have hins : Hpack.insertEntry max.val e es = e :: Hpack.evictTo i.val es := by
         simp only [Hpack.insertEntry, hin, ↓reduceIte, hiv']
+      have hrows' : (sr.view (back s2)).val =
+          (sr.view t1.rows).val.set sl.val (table.Row.mk here «name» value) := by
+        rw [hback s2 (by rw [hs2v]; simp), hs2v, ← ht2r]
+        simp
       refine (spec_ok _).mpr ⟨?_, ?_⟩
-      · rw [hins, ht2r, ht2old]
+      · rw [hins]
         have hsv' : s.val = (source.val.drop start.val).take («name».val + value.val) := by
           rw [hsv, List.slice]; congr 1; scalar_tac
-        exact holds_after_insert e ht1 hb hpos (by lomega) here hherev s.val
-          (by rw [hsv']; exact hbytes') t2.octets ht2o sl hslv «name» value hen.symm hev.symm c i4
+        have := holds_after_insert e ht1 hb hpos (by lomega) here hherev s.val
+          (by rw [hsv']; exact hbytes') t2.octets ht2o sl hslv «name» value hen.symm hev.symm
+          (back s2) hrows' c i4
           (by rw [hcv, ht2c]; rfl) (by rw [hi4v, ht2s, hi3v, hlv, hsize]; rfl)
-      · show t2.octets.val.length = t.octets.val.length
+        rw [← ht2old] at this
+        exact this
+      · show (so.view t2.octets).val.length = (so.view t.octets).val.length
         rw [ht2o, Ring.length_write, hR1]
+
+end
 
 end HpackRefines
