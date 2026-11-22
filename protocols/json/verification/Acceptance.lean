@@ -101,6 +101,9 @@ def none' : Slice U8 := Slice.from [] (by simp)
   buffer and fails when it is short. The canonical bytes it writes for a
   decoded document are proved to decode back (`Runtime.encode_decode_roundtrip`),
   but no statement here gives its success condition in RFC terms.
+- `Document` and `Reads` are `DocumentOf` and `ReadsOf` over decoded
+  strings, which the proofs use; they state no RFC rule of their own, and
+  `DocumentOf` and `ReadsOf` over the RFC's tokens are covered.
 - `AfterIgnoringBom` is a receiver option (MAY) the crate does not take: it
   refuses a byte order mark.
 - `RecommendedUniqueNames` and `RecommendedRoot` are recommendations
@@ -116,12 +119,19 @@ def none' : Slice U8 := Slice.from [] (by simp)
     simp at run)
   (pin := 14115393041762279944)
 
-#rfc_coverage (spec := JsonProtoSpec.Base64, JsonProtoSpec.Rfc)
+#rfc_coverage (spec := JsonProtoSpec.Base64, JsonProtoSpec.Rfc, JsonProtoSpec.Lexical,
+    JsonProtoSpec.Grammar)
   JsonProtoSpec.Base64.encode => encode_rfc
   JsonProtoSpec.Base64.decode => decode_rfc
   JsonProtoSpec.Base64.decodeWith => decode_rfc
   JsonProtoSpec.Base64.unpackIgnoring => not covered
   JsonProtoSpec.Rfc.JsonText => decode_ijson
+  JsonProtoSpec.rfcTokens => decode_ijson
+  JsonProtoSpec.rfcNumber => decode_ijson
+  JsonProtoSpec.DocumentOf => decode_ijson
+  JsonProtoSpec.ReadsOf => decode_ijson
+  JsonProtoSpec.Document => not covered
+  JsonProtoSpec.Reads => not covered
   JsonProtoSpec.Rfc.IJsonText => decode_ijson
   JsonProtoSpec.Rfc.IJsonValue => decode_ijson
   JsonProtoSpec.Rfc.IJsonItems => not covered
