@@ -9,7 +9,6 @@ public import FictionetEngineUdp.Groups.SourceFrom
 public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.DropReason
 public import FictionetEngineUdp.Groups.copied
-public import FictionetEngineUdp.Groups.span_of
 public import FictionetEngineUdp.Groups.Udp_bucket
 public import FictionetEngineUdp.Groups.from_remote
 public import FictionetEngineUdp.Groups.ipv6_at_loop
@@ -40,7 +39,7 @@ public import FictionetEngineUdp.Groups.move_up
 public import FictionetEngineUdp.Groups.Udp_take_result
 public import FictionetEngineUdp.Groups.Udp_take_report
 public import FictionetEngineUdp.Groups.Udp_write
-public import FictionetEngineUdp.Groups.Udp_Insts_Fictionet_coreRoomUpUpDatagramErroredClause0_PacketSpan_room
+public import FictionetEngineUdp.Groups.Udp_Insts_Fictionet_coreRoomUpUpDatagramErrored_room
 public import FictionetEngineUdp.Groups.Udp_Insts_Fictionet_coreRoomDownToUdpIdClause0_Packet_room
 public import FictionetEngineUdp.Groups.Udp_up_holds
 public import FictionetEngineUdp.Groups.Udp_Insts_Fictionet_coreHoldsDownRequestDatagramClause0_Packet_holds

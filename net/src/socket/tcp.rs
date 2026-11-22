@@ -36,9 +36,8 @@ use fictionet_engine_tcp::{
     TcpConnection,
 };
 
-use crate::buf::Buf;
 use crate::iface::{Context, Link, SocketHandle};
-use crate::stack::{Answer, Command, Net, TcpMemory, send_of};
+use crate::stack::{Answer, Net, Opening, TcpMemory, send_of};
 use crate::storage::ManagedSlice;
 use crate::time::Duration;
 use crate::wire::{IpAddress, IpEndpoint, IpListenEndpoint};
@@ -198,10 +197,6 @@ impl AsMut<[u8]> for SocketBuffer<'_> {
         &mut self.storage
     }
 }
-
-/// The most a `send` closure is given to fill at once, as smoltcp's ring
-/// gives at most its contiguous free part.
-const SEND_ROOM_MAX: usize = 16384;
 
 /// A call that waits for the set's stack.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -442,14 +437,14 @@ impl<'a> Socket<'a> {
             remote_broadcast: false,
             local_foreign: address.is_some_and(|a| net.foreign(&a)),
         };
-        let command = sockets::Command::Bind {
+        let opening = sockets::Opening::Bind {
             endpoint,
             backlog: 1,
             receive,
             send,
         };
-        if let Err(command) = net.call(command) {
-            self.take_back(command);
+        if let Err(opening) = net.open(opening) {
+            self.take_back(opening);
             return;
         }
         match net.answer() {
@@ -485,13 +480,13 @@ impl<'a> Socket<'a> {
             remote_broadcast: net.directed_broadcast(&remote.addr.to_engine()),
             local_foreign: net.foreign(&local.addr.to_engine()),
         };
-        let command = sockets::Command::Open {
+        let opening = sockets::Opening::Open {
             endpoint,
             receive,
             send,
         };
-        if let Err(command) = net.call(command) {
-            self.take_back(command);
+        if let Err(opening) = net.open(opening) {
+            self.take_back(opening);
             return;
         }
         match net.answer() {
@@ -506,11 +501,11 @@ impl<'a> Socket<'a> {
     }
 
     /// The buffers of a bind or open the layer had no room for.
-    fn take_back(&mut self, command: Command<'a>) {
-        if let sockets::Command::Bind { receive, send, .. }
-        | sockets::Command::Open { receive, send, .. } = command
-        {
-            self.buffers = Some((receive, send));
+    fn take_back(&mut self, opening: Opening<'a>) {
+        match opening {
+            sockets::Opening::Bind { receive, send, .. }
+            | sockets::Opening::Listen { receive, send, .. }
+            | sockets::Opening::Open { receive, send, .. } => self.buffers = Some((receive, send)),
         }
         self.listen = None;
         self.local = None;
@@ -518,7 +513,7 @@ impl<'a> Socket<'a> {
     }
 
     /// A call on the socket's connection; whether the layer took it.
-    fn stream(&mut self, call: streams::Call<Buf, SendParams>) -> bool {
+    fn stream(&mut self, call: streams::Call<SendParams>) -> bool {
         self.with_net_mut(|socket, net| {
             let Some(connection) = socket.connection else {
                 return false;
@@ -846,21 +841,26 @@ impl<'a> Socket<'a> {
         let _ = self.with_net_mut(|_, _| ());
     }
 
-    /// Writes up to `data.len()` octets; gives how many were taken.
+    /// Writes up to `data.len()` octets; gives how many were taken. They
+    /// go into the send buffer's free room in place, around its end as
+    /// smoltcp's ring takes them: one `send` for each of the two parts.
     ///
     /// # Errors
     ///
     /// `InvalidState` when the connection takes no data.
     pub fn send_slice(&mut self, data: &[u8]) -> Result<usize, SendError> {
-        self.send(|room| {
-            let n = room.len().min(data.len());
-            room[..n].copy_from_slice(&data[..n]);
-            (n, n)
-        })
+        let first = self.send(|room| put(room, data))?;
+        if first == data.len() || first == 0 {
+            return Ok(first);
+        }
+        let rest = &data[first..];
+        Ok(first + self.send(|room| put(room, rest))?)
     }
 
-    /// Calls `f` with the free room of the send buffer, up to 16384 octets;
-    /// `f` fills a prefix and gives its length and a result.
+    /// Calls `f` with the free room of the send buffer, where it lies (the
+    /// part up to the buffer's end, as smoltcp's ring gives it); `f` fills
+    /// a prefix and gives its length and a result. The octets are written
+    /// in place, and the SEND says how many (RFC 9293 3.9.1.2).
     ///
     /// # Errors
     ///
@@ -872,18 +872,32 @@ impl<'a> Socket<'a> {
         if !self.may_send() {
             return Err(SendError::InvalidState);
         }
-        let room = self.send_room().min(SEND_ROOM_MAX);
-        let mut data = Buf::take(room, 0);
-        let (n, result) = f(data.as_mut());
-        let n = n.min(room);
-        if n > 0 {
-            let _ = self.with_net_mut(|socket, net| {
-                if let Some(connection) = socket.connection {
-                    let _ = net.call(send_of(connection, data.part(0, n)));
+        let mut f = Some(f);
+        let written = self.with_net_mut(|socket, net| {
+            let f = f.take()?;
+            let slot = socket.slot(net);
+            let room = match slot {
+                Some((_, slot)) if net.takes_send() => net.tcp_mut().writable_front_mut(&slot),
+                _ => None,
+            };
+            let (n, result) = match room {
+                Some(room) => {
+                    let len = room.len();
+                    let (n, result) = f(room);
+                    (n.min(len), result)
                 }
-            });
+                None => f(&mut []),
+            };
+            if let (Some((connection, _)), true) = (slot, n > 0) {
+                let _ = net.call(send_of(connection, n as u64));
+            }
+            Some(result)
+        });
+        if let Some(result) = written.flatten() {
+            return Ok(result);
         }
-        Ok(result)
+        let f = f.ok_or(SendError::InvalidState)?;
+        Ok(f(&mut []).1)
     }
 
     /// Calls `f` with the oldest unread octets, where they lie in the
@@ -973,6 +987,14 @@ impl<'a> Socket<'a> {
             _ => Err(RecvError::InvalidState),
         }
     }
+}
+
+/// Copies as much of `data` as fits into `room`; gives how many, twice, as
+/// a `send` closure gives its length and result.
+fn put(room: &mut [u8], data: &[u8]) -> (usize, usize) {
+    let n = room.len().min(data.len());
+    room[..n].copy_from_slice(&data[..n]);
+    (n, n)
 }
 
 /// The keep-alive settings for an interval: on after `interval` of quiet,

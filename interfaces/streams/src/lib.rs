@@ -4,13 +4,20 @@
 //! connections, QUIC's streams) and the layer above it (sockets, HTTP/3,
 //! SSH's channel users).
 //!
-//! Down: open and listen, and each stream's calls naming its slot, RFC 9293
-//! 3.9.1's SEND, RECEIVE, CLOSE, ABORT and STATUS ([`Command`], [`Call`]).
+//! Down: open and listen ([`Opening`]), and each stream's calls naming its
+//! slot, RFC 9293 3.9.1's SEND, RECEIVE, CLOSE, ABORT and STATUS
+//! ([`Command`], [`Call`]). An open or listen carries the stream's buffers
+//! and what it names; it is a type of its own, so the calls made on every
+//! stream, many times each, stay small.
 //! Up: the slot an open or listen made (the provider names it), opened, and
 //! what the provider tells of each stream: how many octets are ready to read
 //! where they sit, its reports, and refused calls ([`Event`], [`Notice`]).
 //! Received octets are read in place: they stay in the stream's receive
-//! buffer until the reader says with RECEIVE how many it took. The
+//! buffer until the reader says with RECEIVE how many it took. Octets to
+//! send are written in place: the writer puts them in the free room of the
+//! stream's send buffer, after the octets it holds, and says with SEND how
+//! many it wrote. Until the provider has taken that SEND, the room is the
+//! writer's, and the writer gives no second SEND on the stream. The
 //! byte-stream interface (`fictionet-interface-byte-stream`) is a separate
 //! one; an adapter converts a stream of this one into it. There is no accept
 //! and no backlog here; those are the socket layer's. The Lean is `ByteStream.Many`
@@ -31,12 +38,11 @@
 //! The type parameters are the provider's own: `S` the slot a command or
 //! event names, `E` what an open or listen names (for TCP, RFC 9293
 //! 3.9.1.1's local and foreign sockets), `P` what an opened stream is (for
-//! TCP, its socket pair), `F` a buffer, `B` the owner of the octets a SEND
-//! gives, `X` SEND's other parameters, `T` a stream's settings, `I` the
-//! answer to STATUS, `R` the provider's reports and `C` its errors.
+//! TCP, its socket pair), `F` a buffer, `X` SEND's other parameters, `T` a
+//! stream's settings, `I` the answer to STATUS, `R` the provider's reports
+//! and `C` its errors.
 
 pub use fictionet_interface_byte_stream as byte_stream;
-use fictionet_interface_byte_stream::Octets;
 
 /// What an `open` or `listen` names (the provider's `E`), as the layer
 /// above reads it.
@@ -50,14 +56,16 @@ pub trait Endpoint {
 }
 
 /// A call on one stream, RFC 9293 3.9.1's, `ByteStream.Many.Call`.
-pub enum Call<B, X> {
-    /// `send`: SEND of `data` with SEND's other parameters (for TCP:
-    /// URGENT, PUSH, timeout): "SEND (local connection name, buffer
-    /// address, byte count, URGENT flag [, PUSH flag] [, timeout])" (RFC
-    /// 9293 3.9.1.2).
+pub enum Call<X> {
+    /// `send`: SEND of the first `count` octets of the free room of the
+    /// stream's send buffer, which the caller wrote there, with SEND's
+    /// other parameters (for TCP: URGENT, PUSH, timeout): "SEND (local
+    /// connection name, buffer address, byte count, URGENT flag [, PUSH
+    /// flag] [, timeout])" (RFC 9293 3.9.1.2). The buffer address is that
+    /// room, so the call carries the byte count.
     Send {
-        /// `data`: the octets.
-        data: Octets<B>,
+        /// `count`: how many octets the caller wrote.
+        count: u64,
         /// `params`: SEND's other parameters.
         params: X,
     },
@@ -91,11 +99,13 @@ pub enum Notice<R, C> {
     Refused(C),
 }
 
-/// A command to the provider, `ByteStream.Many.Command`.
-pub enum Command<S, E, F, B, X, T> {
-    /// `open`: open a stream to `endpoint`, with its two buffers. The
-    /// provider answers with the slot it made ([`Event::Named`]) or with
-    /// the buffers back ([`Event::Refused`]).
+/// An open or a listen, `ByteStream.Many.Opening`: a new stream, with its
+/// two buffers.
+///
+/// The provider answers with the slot it made ([`Event::Named`]) or with
+/// the buffers back ([`Event::Refused`]), in the order they were given.
+pub enum Opening<E, F> {
+    /// `open`: open a stream to `endpoint`, with its two buffers.
     ///
     /// For TCP the active OPEN: "OPEN (local port, remote socket, active/
     /// passive [, timeout] [, Diffserv field] [, security/compartment] [, local
@@ -122,12 +132,16 @@ pub enum Command<S, E, F, B, X, T> {
         /// `send`: the buffer for octets to send.
         send: F,
     },
+}
+
+/// A command on a stream the provider named, `ByteStream.Many.Command`.
+pub enum Command<S, X, T> {
     /// `stream`: a call on the stream on `slot`.
     Stream {
         /// `slot`: the stream's slot.
         slot: S,
         /// `call`: the call.
-        call: Call<B, X>,
+        call: Call<X>,
     },
     /// `status`: STATUS on `slot`: "This command returns a data block
     /// containing" the connection's information (RFC 9293 3.9.1.5).

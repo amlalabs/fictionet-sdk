@@ -65,7 +65,6 @@ pub mod tells;
 pub mod types;
 pub mod wire;
 
-use fictionet_codec::parse::Span;
 use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
 use fictionet_core::{Down, Holds, Room, SM, Source, Time, TimerTable, Up, Wake};
 use fictionet_interface_datagrams as datagrams;
@@ -103,7 +102,7 @@ pub type Datagram<M> = datagrams::Datagram<<M as Memory>::Packet>;
 /// An ICMP error IP passes up for TCP (`StackBoundary.TransportError`), in
 /// the packet it came in: the message as received, the quoted packet's
 /// header and the octets after it, as ranges of that packet.
-pub type TransportError<M> = datagrams::Errored<<M as Memory>::Packet, Span>;
+pub type TransportError<M> = datagrams::Errored<<M as Memory>::Packet>;
 
 /// What IP hands TCP (the datagrams interface's `Up`): a segment, an ICMP
 /// error, a path's MTU, the answers to its calls.
@@ -123,19 +122,16 @@ pub type Request<M> = datagrams::Request<Datagram<M>, Outgoing<<M as Memory>::Pa
 /// it: a SEND of the segment's packet, or `ADVISE_DELIVPROB`.
 pub type IpRequest<M> = datagrams::Request<Datagram<M>, <M as Memory>::Packet>;
 
+/// An OPEN of the connection, active or passive
+/// (`ByteStream.Many.Opening`), on the opener's buffers.
+pub type Opening<M> = streams::Opening<Endpoint, <M as Memory>::Buffer>;
+
 /// A command to the connection (`ByteStream.Many.Command`), its one
 /// stream named `()`.
-pub type Command<M> = streams::Command<
-    (),
-    Endpoint,
-    <M as Memory>::Buffer,
-    <M as Memory>::Packet,
-    SendParams,
-    Changes,
->;
+pub type Command = streams::Command<(), SendParams, Changes>;
 
 /// A call on the connection's stream (`ByteStream.Many.Call`).
-pub type Call<M> = streams::Call<<M as Memory>::Packet, SendParams>;
+pub type Call = streams::Call<SendParams>;
 
 /// What the connection tells the application (`ByteStream.Many.Event`).
 pub type Event<M> =
@@ -909,6 +905,17 @@ impl<M: Memory> TcpConnection<M> {
         self.window.readable_front_mut()
     }
 
+    /// The free room of the send buffer after the octets it holds, up to
+    /// the end of the buffer and at most `send_room` octets, for the
+    /// application to write a SEND's octets into in place, as smoltcp's
+    /// `send` gives its ring. A SEND then says how many it wrote
+    /// (`Call::Send`'s `count`). `None` before an OPEN has brought the
+    /// buffers.
+    pub fn writable_front_mut(&mut self) -> Option<&mut [u8]> {
+        let room = self.send_room();
+        self.send_buffer.free_front_mut(room)
+    }
+
     /// Octets the application consumed so far.
     pub fn delivered(&self) -> u64 {
         self.tcb.delivered
@@ -1098,9 +1105,19 @@ impl<M: Memory> TcpConnection<M> {
 
     // ---- One `EngineStep` each.
 
+    /// An OPEN at the connection's clock, after the deletion of a
+    /// TIME-WAIT connection whose timer has run out.
+    fn opening_event(&mut self, opening: Opening<M>) {
+        self.logged = true;
+        self.time_wait_event();
+        self.begin_event();
+        let refresh = self.opening_core(opening);
+        self.finalize(refresh);
+    }
+
     /// A command at the connection's clock, after the deletion of a
     /// TIME-WAIT connection whose timer has run out.
-    fn command_event(&mut self, command: Command<M>) {
+    fn command_event(&mut self, command: Command) {
         self.logged = true;
         self.time_wait_event();
         match command {
@@ -1512,11 +1529,33 @@ impl<M: Memory> TcpConnection<M> {
     }
 }
 
+/// From above: the application's OPEN.
+impl<M: Memory> SM<Down<Opening<M>>> for TcpConnection<M> {
+    /// The same order as from below: the clock, then the room, then the
+    /// OPEN, then the settle.
+    fn step<I: Source<Down<Opening<M>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let start = self.begin(now.0);
+        let mut did = self.time();
+        let mut going = self.room_above();
+        while going {
+            match inputs.next() {
+                Some(Down(opening)) => {
+                    self.opening_event(opening);
+                    did = true;
+                    going = self.room_above();
+                }
+                None => going = false,
+            }
+        }
+        self.step_end(start, did, now)
+    }
+}
+
 /// From above: the application's commands.
-impl<M: Memory> SM<Down<Command<M>>> for TcpConnection<M> {
+impl<M: Memory> SM<Down<Command>> for TcpConnection<M> {
     /// The same order as from below: the clock, then the room, then the
     /// commands, then the settle.
-    fn step<I: Source<Down<Command<M>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+    fn step<I: Source<Down<Command>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let start = self.begin(now.0);
         let mut did = self.time();
         let mut going = self.room_above();
@@ -1775,7 +1814,13 @@ impl<M: Memory> Room<Up<IpUp<M>>> for TcpConnection<M> {
     }
 }
 
-impl<M: Memory> Room<Down<Command<M>>> for TcpConnection<M> {
+impl<M: Memory> Room<Down<Command>> for TcpConnection<M> {
+    fn room(&self) -> bool {
+        self.room_above()
+    }
+}
+
+impl<M: Memory> Room<Down<Opening<M>>> for TcpConnection<M> {
     fn room(&self) -> bool {
         self.room_above()
     }

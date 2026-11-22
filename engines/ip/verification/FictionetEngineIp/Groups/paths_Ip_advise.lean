@@ -65,8 +65,9 @@ def paths.Ip.advise
       match hop.next with
       | fictionet_core.addresses.Address.V4 _ => ok self1
       | fictionet_core.addresses.Address.V6 n =>
+        let i ← lift (core.num.U128.from_be_bytes n)
         engine.Ip.hand_down engineMemoryInst self1
-          (fictionet_interface_packets.FromIp.Confirm { neighbor := n })
+          (fictionet_interface_packets.FromIp.Confirm { neighbor := i })
     else
       let self1 ←
         engine.Ip.hand_down engineMemoryInst self

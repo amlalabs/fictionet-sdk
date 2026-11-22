@@ -7,6 +7,7 @@ public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_SendParams
 public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.host_Answer
+public import FictionetEngineTcp.Groups.host_Tcp_above
 public import FictionetEngineTcp.Groups.tells_ANSWER
 public import FictionetEngineTcp.Groups.TcpConnection_write_waits
 public import FictionetEngineTcp.Groups.host_Tcp_no_room
@@ -43,16 +44,11 @@ def host.Tcp.slot_waits
   (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
   Clause0_Clause0_Bitmap Clause0_Clause0_Sent) (slot : Clause0_Handle)
-  (command : fictionet_interface_streams.Command Unit types.Endpoint
-  Clause0_Clause0_Buffer Clause0_Clause0_Packet types.SendParams types.Changes)
-  :
+  (command : fictionet_interface_streams.Command Unit types.SendParams
+  types.Changes) :
   Result Bool
   := do
   match command with
-  | fictionet_interface_streams.Command.Open _ _ _ =>
-    host.Tcp.no_room MemoryInst self slot
-  | fictionet_interface_streams.Command.Listen _ _ _ =>
-    host.Tcp.no_room MemoryInst self slot
   | fictionet_interface_streams.Command.Stream _ call =>
     host.Tcp.waits MemoryInst self slot call
   | fictionet_interface_streams.Command.Status _ =>
@@ -74,9 +70,8 @@ def host.Tcp.on_slot
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
   Clause0_Clause0_Bitmap Clause0_Clause0_Sent) (now : fictionet_core.Time)
   (slot : Clause0_Handle)
-  (command : fictionet_interface_streams.Command Unit types.Endpoint
-  Clause0_Clause0_Buffer Clause0_Clause0_Packet types.SendParams types.Changes)
-  :
+  (command : fictionet_interface_streams.Command Unit types.SendParams
+  types.Changes) :
   Result (host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
     Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
     Clause0_Clause0_Bitmap Clause0_Clause0_Sent)
@@ -90,16 +85,6 @@ def host.Tcp.on_slot
     else
       let (self1, back) ←
         match command with
-        | fictionet_interface_streams.Command.Open _ _ _ =>
-          do
-          let (back1, self2) ←
-            host.Tcp.above MemoryInst self slot now command
-          ok (self2, back1)
-        | fictionet_interface_streams.Command.Listen _ _ _ =>
-          do
-          let (back1, self2) ←
-            host.Tcp.above MemoryInst self slot now command
-          ok (self2, back1)
         | fictionet_interface_streams.Command.Stream _ call =>
           do
           let (o, self2) ←
@@ -113,13 +98,17 @@ def host.Tcp.on_slot
         | fictionet_interface_streams.Command.Status _ =>
           do
           let (back1, self2) ←
-            host.Tcp.above MemoryInst self slot now
+            host.Tcp.above MemoryInst
+              (TcpConnection.Insts.Fictionet_coreSMDownCommandTupleSendParamsChanges
+              MemoryInst.memoryMemoryInst) self slot now
               (fictionet_interface_streams.Command.Status ())
           ok (self2, back1)
         | fictionet_interface_streams.Command.Set _ c =>
           do
           let (back1, self2) ←
-            host.Tcp.above MemoryInst self slot now
+            host.Tcp.above MemoryInst
+              (TcpConnection.Insts.Fictionet_coreSMDownCommandTupleSendParamsChanges
+              MemoryInst.memoryMemoryInst) self slot now
               (fictionet_interface_streams.Command.Set () c)
           ok (self2, back1)
       match back with
