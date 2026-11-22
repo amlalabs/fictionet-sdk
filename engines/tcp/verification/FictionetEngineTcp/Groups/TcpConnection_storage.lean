@@ -84,6 +84,7 @@ def TcpConnection.path_of
                 local_mss := config.local_mss,
                 mms_r := config.mms_r,
                 path_mtu := config.path_mtu,
+                path_stale := true,
                 iss_offset := config.iss_offset
             }
       })

@@ -313,6 +313,11 @@ pub struct TcpConnection<M: Memory> {
     /// An active OPEN waits for IP's sizes for its pair before its SYN
     /// (`sized`).
     sizes_wait: bool,
+    /// A position or counter the spent test reads (`spent`) came within its
+    /// limit's margin during the event under way: the rule that moved it
+    /// marks it (`near`), and the event's end runs the test
+    /// (`abort_if_spent`) only then. Between events it is clear.
+    spent_test_owed: bool,
 }
 
 /// The retransmission queue's size, as the memory gives it, and the octets
@@ -535,6 +540,7 @@ fn initial_tcb(c: &Config, rtt_config: TcpConfig) -> Tcb {
         timer_slack: c.timer_slack,
         initial_rto: c.initial_rto,
         path_mtu: c.path_mtu,
+        path_stale: true,
         ts_offset: c.ts_offset,
         iss_offset: c.iss_offset,
         keep_idle: c.keep_idle,
@@ -619,6 +625,7 @@ fn fresh_tcb(old: &Tcb) -> Tcb {
         source_wait: false,
         send_capacity: 0,
         receive_capacity: 0,
+        path_stale: true,
         ..*old
     }
 }
@@ -672,6 +679,7 @@ impl<M: Memory> TcpConnection<M> {
             told: false,
             syn: None,
             sizes_wait: false,
+            spent_test_owed: false,
         })
     }
 
@@ -722,6 +730,7 @@ impl<M: Memory> TcpConnection<M> {
         self.tcb.mms_r = config.mms_r;
         self.tcb.local_mss = config.local_mss;
         self.tcb.path_mtu = config.path_mtu;
+        self.tcb.path_stale = true;
         self.tcb.iss_offset = config.iss_offset;
         true
     }

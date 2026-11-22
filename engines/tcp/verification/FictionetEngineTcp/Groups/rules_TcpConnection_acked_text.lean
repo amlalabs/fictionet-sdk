@@ -9,7 +9,7 @@ public import FictionetEngineTcp.Groups.control_no_raise_in_avoidance
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.rules_TcpConnection_set_congestion
+public import FictionetEngineTcp.Groups.rules_TcpConnection_near
 public import FictionetEngineTcp.Groups.send_ring_index
 public import FictionetEngineTcp.Groups.send_Scoreboard_covers
 @[expose] public section

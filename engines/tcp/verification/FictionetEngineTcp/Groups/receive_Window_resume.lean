@@ -7,7 +7,7 @@ public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
-public import FictionetEngineTcp.Groups.rules_TcpConnection_persisting
+public import FictionetEngineTcp.Groups.rules_TcpConnection_near_probe_interval
 public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
 public import FictionetEngineTcp.Groups.TcpConnection_has_buffers
@@ -103,7 +103,8 @@ def rules.TcpConnection.keep_time_wait
               window := w,
               peer := s,
               retained_syn := none,
-              holding := Hold.Nothing
+              holding := Hold.Nothing,
+              spent_test_owed := true
           }
     else ok self
   let b1 ← rules.TcpConnection.syn_awaited memoryMemoryInst self1

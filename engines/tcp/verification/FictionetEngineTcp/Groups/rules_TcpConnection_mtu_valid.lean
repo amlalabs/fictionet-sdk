@@ -80,7 +80,8 @@ def rules.TcpConnection.probe_path
                         with
                         cwnd := i, mss := self.tcb.congestion.mss
                     },
-                  path_mtu := self.tcb.path_mtu
+                  path_mtu := self.tcb.path_mtu,
+                  path_stale := (self2.tcb.path_stale || self.tcb.path_stale)
               },
             marks := { self2.marks with reduced := true }
         }
@@ -99,7 +100,8 @@ def rules.TcpConnection.probe_path
                         with
                         cwnd := i, mss := self.tcb.congestion.mss
                     },
-                  path_mtu := self.tcb.path_mtu
+                  path_mtu := self.tcb.path_mtu,
+                  path_stale := (self2.tcb.path_stale || self.tcb.path_stale)
               }
         }
   else ok self

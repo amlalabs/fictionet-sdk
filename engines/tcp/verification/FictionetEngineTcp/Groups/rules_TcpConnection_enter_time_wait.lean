@@ -14,6 +14,7 @@ public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
+public import FictionetEngineTcp.Groups.rules_TcpConnection_near
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -68,10 +69,25 @@ def rules.TcpConnection.take_fin
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
     Clause0_Bitmap Clause0_Sent)
   := do
-  let i ← self.tcb.rcv_next + 1#u64
-  let i1 ← control.sub0 self.tcb.rcv_window 1#u64
+  let next ← self.tcb.rcv_next + 1#u64
+  let i ← control.sub0 self.tcb.rcv_window 1#u64
+  let self1 ←
+    rules.TcpConnection.near memoryMemoryInst
+      {
+        self
+          with
+          tcb :=
+            {
+              self.tcb
+                with
+                rcv_next := next,
+                rcv_window := i,
+                peer_fin := true,
+                held_fin := none
+            }
+      } next
   let s ←
-    match self.tcb.state with
+    match self1.tcb.state with
     | types.State.Closed => ok types.State.Closed
     | types.State.Listen => ok types.State.Listen
     | types.State.SynSent => ok types.State.SynSent
@@ -87,35 +103,7 @@ def rules.TcpConnection.take_fin
   if b
   then
     rules.TcpConnection.enter_time_wait memoryMemoryInst
-      {
-        self
-          with
-          tcb :=
-            {
-              self.tcb
-                with
-                rcv_next := i,
-                rcv_window := i1,
-                state := s,
-                peer_fin := true,
-                held_fin := none
-            }
-      }
-  else
-    ok
-      {
-        self
-          with
-          tcb :=
-            {
-              self.tcb
-                with
-                rcv_next := i,
-                rcv_window := i1,
-                state := s,
-                peer_fin := true,
-                held_fin := none
-            }
-      }
+      { self1 with tcb := { self1.tcb with state := s } }
+  else ok { self1 with tcb := { self1.tcb with state := s } }
 
 end fictionet_engine_tcp

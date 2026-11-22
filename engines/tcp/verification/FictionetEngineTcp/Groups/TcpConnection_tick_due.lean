@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineTcp.Groups.control_reached
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.rules_TcpConnection_set_congestion
+public import FictionetEngineTcp.Groups.rules_TcpConnection_near
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
