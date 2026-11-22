@@ -80,7 +80,7 @@ fn a_datagram_to_us_goes_up_with_its_addresses() {
                         destination: ME
                     },
                     protocol: 17,
-                    kind: Kind::Unit,
+                    kind: Kind::Payload,
                 }
             );
         }
@@ -198,7 +198,7 @@ fn headers_are_written_for_the_transports() {
             destination: YOU,
         },
         protocol: 6,
-        kind: Kind::Unit,
+        kind: Kind::Payload,
     };
     let h = l.header(&d).unwrap();
     assert_eq!((h.len, h.requested), (20, Hop::V4(YOU)));
@@ -215,7 +215,7 @@ fn headers_are_written_for_the_transports() {
             destination: 0x0808_0808,
         },
         protocol: 6,
-        kind: Kind::Unit,
+        kind: Kind::Payload,
     };
     assert!(l.header(&far).is_none(), "no route without a gateway");
     l.host.config.gateway4 = 0x0a00_00fe;

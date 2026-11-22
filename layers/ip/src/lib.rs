@@ -271,6 +271,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ip<B> {
     /// Ends every reassembly whose deadline has come by `now` (RFC 1122
     /// section 3.3.2, RFC 8200 section 4.5), owing Time Exceeded for those
     /// whose first fragment came.
+    #[cold]
+    #[inline(never)]
     pub fn expire(&mut self, now: u64) {
         let mut at = 0;
         while at < SLOTS {

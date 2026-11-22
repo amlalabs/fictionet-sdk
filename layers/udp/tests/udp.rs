@@ -33,7 +33,7 @@ fn from_you() -> Datagram {
             destination: ME,
         },
         protocol: 17,
-        kind: Kind::Unit,
+        kind: Kind::Payload,
     }
 }
 
@@ -108,7 +108,7 @@ fn a_bad_checksum_is_dropped_and_none_is_taken_on_ipv4_only() {
             destination: 1,
         },
         protocol: 17,
-        kind: Kind::Unit,
+        kind: Kind::Payload,
     };
     let none6 = datagram(&d6.addresses, 4000, 53, b"query", Checksum::Omitted);
     u.arrive(0, &d6, &none6);

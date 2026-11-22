@@ -1,4 +1,8 @@
 #![no_std]
+#![allow(
+    clippy::inline_always,
+    reason = "the fused pass is the design: the arrival inlines into the stack's one call"
+)]
 //! UDP (RFC 768, RFC 1122 section 4.1, RFC 8200 section 8.1) as one layer
 //! of Fictionet's fused stack.
 //!
@@ -312,6 +316,8 @@ where
     /// section 2.4 (a)); discarded when no socket sent it, or when it is a
     /// Source Quench (RFC 6633 section 5: "UDP endpoints MUST silently
     /// discard received ICMP Source Quench messages").
+    #[cold]
+    #[inline(never)]
     pub fn report(&mut self, below: &Datagram, message: Message, quoted: &[u8]) {
         if matches!(message, Message::Quench) {
             return;
@@ -389,7 +395,9 @@ where
     type Refusal = PortRefusal;
     type UpperRefusal = Blank;
 
-    #[inline]
+    // The transports are where a frame's call ends: inlined at the one
+    // hot site, though a held unit's cold path calls them too.
+    #[inline(always)]
     fn arrive(
         &mut self,
         _now: u64,
@@ -433,7 +441,7 @@ where
             requested: Datagram {
                 addresses: resolved(m.addresses, self.source4, self.source6),
                 protocol: PROTOCOL,
-                kind: Kind::Unit,
+                kind: Kind::Payload,
             },
         })
     }
