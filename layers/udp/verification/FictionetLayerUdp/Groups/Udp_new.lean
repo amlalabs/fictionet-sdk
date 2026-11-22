@@ -31,6 +31,8 @@ def Udp.new
       chosen := core.num.Usize.MAX,
       source4 := 0#u32,
       source6 := 0#u128,
+      size4_max := 0#usize,
+      size6_max := 0#usize,
       queues := ()
     }
 

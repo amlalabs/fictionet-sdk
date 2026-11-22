@@ -253,6 +253,9 @@ pub struct Interface {
     pending: Pending<ToIp>,
     /// The first address of each family.
     sources: (u32, u128),
+    /// IP's `MMS_S` to an IPv4 and an IPv6 destination: the MTU less the
+    /// header IP writes (RFC 1122 section 3.3.3).
+    sizes: (usize, usize),
 }
 
 impl core::fmt::Debug for Interface {
@@ -289,6 +292,7 @@ impl Interface {
             lower: Chain::new(link, ip),
             pending: Pending::Nothing,
             sources: (0, 0),
+            sizes: (0, 0),
         };
         iface.configure();
         iface
@@ -384,6 +388,11 @@ impl Interface {
         config.gateway6 = self.inner.routes.ipv6.map_or(0, Ipv6Address::to_bits);
         self.lower.upper.configured();
         self.sources = self.first_addresses();
+        let mtu = self.lower.upper.config.mtu;
+        self.sizes = (
+            mtu.saturating_sub(fictionet_layer_ip::HEADER4),
+            mtu.saturating_sub(fictionet_layer_ip::HEADER6),
+        );
         self.inner.routes.changed = false;
     }
 
@@ -421,6 +430,7 @@ impl Interface {
         let upper = &mut sockets.transports;
         upper.second.source4 = v4;
         upper.second.source6 = v6;
+        (upper.second.size4_max, upper.second.size6_max) = self.sizes;
         if !sockets.seeded {
             upper.first.iss = self.inner.next_iss();
             sockets.seeded = true;
