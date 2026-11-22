@@ -309,7 +309,7 @@ variable {L U Bl Ab Ab' Rq Rq' Rd Rf Ur Ur' Q A Q' A' N KL KU : Type}
 upper layer's `Layer` is its own. -/
 abbrev chainT (up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU) (lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL) :
     layer.Takes (layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq N KU Rq') Bl Ab' Rf Ur' Rq' Rd N KU :=
-  layer.Chain.Insts.Fictionet_coreLayerTakes up up.LayerInst lo
+  layer.Chain.Insts.Fictionet_coreLayerTakes up.LayerInst lo up
 
 /-- A chain's API is its upper layer's: a call goes to the upper layer. -/
 def chainApi (api : Api U Q' A') :
@@ -352,7 +352,7 @@ theorem chain_heldOn {s : layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq 
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} {h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
     {h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)} {now : U64}
     (i₁ : I₁ s.lower h₁) (lk : Linked h₁ h₂)
-    (eb : belows H = belows h₁) (ev : arrivals H = arrivals h₁) (ed : downs H = downs h₁)
+    (eb : belows H = belows h₁) (ev : came H = came h₁) (ed : downs H = downs h₁)
     (eu : outs H = ups h₂) (ea : aboves H = aboves h₂)
     (eh : losts H = [] ∨ ∃ t now b t', lo.arrive t now b = ok (.Held, t'))
     (k₂ : HeldOn up backU I₂ s.upper h₂ now) :
@@ -385,7 +385,7 @@ theorem chain_held (hu : Lawful up api₂ b₂ backM backU I₂)
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} {h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
     {h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)} {s₁ : L} (now : U64) (b : Bl)
     (i₂ : I₂ s.upper h₂) (lk : Linked h₁ h₂)
-    (eb : belows H = belows h₁) (ev : arrivals H = arrivals h₁) (ed : downs H = downs h₁)
+    (eb : belows H = belows h₁) (ev : came H = came h₁) (ed : downs H = downs h₁)
     (eu : outs H = ups h₂) (ea : aboves H = aboves h₂)
     (eh : losts H = [] ∨ ∃ t now b t', lo.arrive t now b = ok (.Held, t'))
     (ls₁ : List (Told Ab A N)) (canHold : ∃ t now b t', lo.arrive t now b = ok (.Held, t'))
@@ -544,10 +544,10 @@ theorem chain_header (hl : Lawful lo api₁ b₁ back backM I₁) (hu : Lawful u
   obtain ⟨o₂, eh₂, k₂, n₂⟩ := hu.header rq i₂
   cases o₂ with
   | Later =>
-    refine ⟨.Later, ?_, fun hd h => by cases h, fun f h => by cases h⟩
+    refine ⟨.Later, ?_, And.intro (fun hd h => by cases h) (fun f h => by cases h)⟩
     simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, eh₂]
   | Never f =>
-    refine ⟨.Never f, ?_, fun hd h => by cases h, ?_⟩
+    refine ⟨.Never f, ?_, And.intro (fun hd h => by cases h) ?_⟩
     · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, eh₂]
     rintro f' ⟨⟩
     refine ⟨h₁, _, i₁, n₂ f rfl, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -558,10 +558,10 @@ theorem chain_header (hl : Lawful lo api₁ b₁ back backM I₁) (hu : Lawful u
     obtain ⟨o₁, eh₁, k₁, n₁⟩ := hl.header inner.requested i₁
     cases o₁ with
     | Later =>
-      refine ⟨.Later, ?_, fun hd h => by cases h, fun f h => by cases h⟩
+      refine ⟨.Later, ?_, And.intro (fun hd h => by cases h) (fun f h => by cases h)⟩
       simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, eh₂, eh₁]
     | Never f =>
-      refine ⟨.Never f, ?_, fun hd h => by cases h, ?_⟩
+      refine ⟨.Never f, ?_, And.intro (fun hd h => by cases h) ?_⟩
       · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, eh₂, eh₁]
       rintro f' ⟨⟩
       refine ⟨_, _, n₁ f rfl, u₂ f, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -664,7 +664,7 @@ theorem chain_wake (hl : Lawful lo api₁ b₁ back backM I₁) (hu : Lawful up 
 
 /-- The lower layer's own output, as the chain's: `emit` writes it, and
 `unsent` drops it, each as the lower layer's do. -/
-theorem chain_lower_out (hl : Lawful lo api₁ b₁ back backM I₁)
+theorem chain_lower_out
     {s : layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq N KU Rq'}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} {h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
     {h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)} {t₁ : L} {u : U} {now : U64}
@@ -717,7 +717,7 @@ theorem chain_prepare (hl : Lawful lo api₁ b₁ back backM I₁) (hu : Lawful 
       ⟨h₁, h₂, j₁, i₂, lk, eb, ev, ed, eu, ea, eh⟩, ?_⟩
     · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.prepare, layer.prepare_through, ep₁]
     · rintro hd ⟨⟩
-      exact ⟨by omega, chain_lower_out hl i₂ lk eb ev ed eu ea eh ke ku⟩
+      exact ⟨by omega, chain_lower_out (s := s) i₂ lk eb ev ed eu ea eh ke ku⟩
   | none =>
     obtain ⟨o₂, s₂, ep₂, j₂, k₂⟩ := hu.prepare now i₂
     cases o₂ with
@@ -756,7 +756,7 @@ theorem chain_prepare (hl : Lawful lo api₁ b₁ back backM I₁) (hu : Lawful 
             simp [layer.prepare_lower, ep₄], rfl, ⟨h₁', h₂', j₄, i₂', lk', eb', ev', ed', eu', ea',
             eh⟩, ?_⟩
           rintro hd ⟨⟩
-          exact ⟨by omega, chain_lower_out hl i₂' lk' eb' ev' ed' eu' ea' eh ke ku⟩
+          exact ⟨by omega, chain_lower_out (s := s) i₂' lk' eb' ev' ed' eu' ea' eh ke ku⟩
       cases o₃ with
       | Later =>
         obtain ⟨s₃, ew, j₃⟩ := hl.want now unit.requested j₁
@@ -1045,7 +1045,7 @@ abbrev pairT (num : layer.Routed Bl) (lb : layer.Takes B Bl Ab₂ Rf Ur₂ Rq₂
       (layer.Either Ab₁ Ab₂) (layer.PairRefusal Bl Rf) (layer.Either Ur₁ Ur₂)
       (layer.Either Rq₁ Rq₂) Rd N (layer.Either KA KB) :=
   layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither
-    num lb lb.LayerInst la
+    lb lb.LayerInst la num
 
 /-- A pair's API: a call of either layer, answered by it. -/
 def pairApi (a₁ : Api A Q₁ X₁) (a₂ : Api B Q₂ X₂) :
@@ -1109,7 +1109,7 @@ open Classical in
 the pair whose number is the first's, in order. -/
 theorem Merge.arrivals_first {num : layer.Routed Bl} {n₁ n₂ : U8} {H h₁ h₂}
     (m : Merge (Ab₁ := Ab₁) (Ab₂ := Ab₂) (Rq₁ := Rq₁) (Rq₂ := Rq₂) (Ur₁ := Ur₁) (Ur₂ := Ur₂)
-      (Rd := Rd) (Rf := Rf) (Q₁ := Q₁) (Q₂ := Q₂) (X₁ := X₁) (X₂ := X₂) num n₁ n₂ H h₁ h₂) :
+      (Rd := Rd) (Rf := Rf) (Q₁ := Q₁) (Q₂ := Q₂) (X₁ := X₁) (X₂ := X₂) (N := N) num n₁ n₂ H h₁ h₂) :
     arrivals h₁ = (arrivals H).filter (fun x => decide (num.protocol x = ok n₁)) := by
   induction m with
   | nil => rfl
@@ -1132,7 +1132,7 @@ open Classical in
 of the pair whose number is the second's and not the first's, in order. -/
 theorem Merge.arrivals_second {num : layer.Routed Bl} {n₁ n₂ : U8} {H h₁ h₂}
     (m : Merge (Ab₁ := Ab₁) (Ab₂ := Ab₂) (Rq₁ := Rq₁) (Rq₂ := Rq₂) (Ur₁ := Ur₁) (Ur₂ := Ur₂)
-      (Rd := Rd) (Rf := Rf) (Q₁ := Q₁) (Q₂ := Q₂) (X₁ := X₁) (X₂ := X₂) num n₁ n₂ H h₁ h₂) :
+      (Rd := Rd) (Rf := Rf) (Q₁ := Q₁) (Q₂ := Q₂) (X₁ := X₁) (X₂ := X₂) (N := N) num n₁ n₂ H h₁ h₂) :
     arrivals h₂ = (arrivals H).filter (fun x => decide (num.protocol x = ok n₂ ∧ n₂ ≠ n₁)) := by
   induction m with
   | nil => rfl
@@ -1856,7 +1856,7 @@ theorem Joined.rfc {Bl Ab Ab' Rq Rq' Rd Rf Ur Ur' Q A Q' A' : Type} {r₁ : Rfc 
     {l₁ : List E₁} {h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {l₂ : List E₂}
     {h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)} (j : Joined r₁ rd₁ r₂ rd₂ l₁ h₁ l₂ h₂) :
     (l₂.flatMap r₂.below = tookBelow rd₂ [] h₂ ∧
-      List.Forall₂ rd₁.up ((arrivals h₂).map Told.record) (r₁.madeUp l₁)) ∧
+      List.Forall₂ rd₁.up ((came h₂).map Took.told) (r₁.madeUp l₁)) ∧
     (l₁.flatMap r₁.above = tookAbove rd₁ [] h₁ ∧ aboves h₁ = (downs h₂).map Item.asked ∧
       List.Forall₂ rd₂.down (downs h₂) (r₂.madeDown l₂)) := by
   refine ⟨⟨j.upper.below, ?_⟩, ⟨j.lower.above, j.linked.down, j.upper.down⟩⟩

@@ -322,6 +322,9 @@ def came (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : List (Took Bl N) :=
       | .below b => [Took.record b] | .offered b => [.record b] | .unsent f => [.never f]
       | _ => []) ++ came h := by
   cases e <;> rfl
+@[simp] theorem came_map_lost (ls : List (Told Ab A N)) :
+    came (ls.map (Ev.lost (Bl := Bl) (Rq := Rq) (Ur := Ur) (Rd := Rd) (Rf := Rf) (Q := Q))) = [] := by
+  induction ls <;> simp_all
 
 /-- What was offered from below and not taken, in order. -/
 def offereds (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : List Bl := h.filterMap Ev.asOffered
@@ -1097,7 +1100,7 @@ theorem nothing_only_drops (wake : U64) {api : Api S Q A} {r : Rfc E B U W D}
     (hm : MeetsRfc (nothing S Bl Ab Rf Ur Rq Rd N wake) api r rd bound back backUp Rel) {s : S}
     {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (rel : Rel s l h) (now : U64) (b : Bl) :
     ∃ es es', r.Allowed (l ++ es ++ es') ∧
-      es.flatMap r.below = [rd.below (downs h) b] ∧ es.flatMap r.above = [] ∧
+      es.flatMap r.below = [rd.below (downs h) (.record b)] ∧ es.flatMap r.above = [] ∧
       es.flatMap r.up = [] ∧ es.flatMap r.down = [] ∧
       es'.flatMap r.below = [] ∧ es'.flatMap r.above = [] ∧
       es'.flatMap r.up = [] ∧ es'.flatMap r.down = [] ∧
