@@ -10,7 +10,39 @@ The host of `TcpModel.Host` as a two-way machine (`Machines.Spec`): it takes
 due at its time, then takes its inputs one by one. What it makes is queued
 and handed over one item per pull. It never refuses an item: a transport
 never refuses a datagram from IP (core's demux rule, `Demux.lean`), and
-every call from above is answered, by an error if need be. -/
+every call from above is answered, by an error if need be.
+
+## How the proofs compose (not yet proved)
+
+The model's theorem is to be `(spec cfg).RefinesRfc r rd log` (core's
+`RfcRefines.lean`), with `r` a reading of `rfc/tcp` as core's `Rfc` and
+`rd` a `Reading` of the shared records as `r`'s items. Step 3 then proves
+the translated Rust host `Refines m ((spec cfg).over b u w d) R` with
+`b u w d` the identity on the shared records (the model takes and gives
+the Rust's own items, packets and buffers read as their octets), and
+`rfc_refines` gives `m.RefinesRfc new r (rd.after b u w d) Valid`: the Rust
+against `rfc/tcp` alone, with the model only inside the proof.
+
+Three things core's form and its reading of `rfc/tcp` lack today, so the
+statement cannot yet be written:
+
+* A whole-host reading. `TcpProtoSpec.form` (`RfcFormTcp.lean`) reads one
+  connection's incarnations over one fixed `Network`; `rfc/tcp` also states
+  the host (`Lookup.Dispatch`, `ClosedOk`, `ListenOk`, `HostOpenOk`), and
+  no `Rfc` reads them with every connection. `TcpModel.Closed` proves the
+  model's CLOSED and LISTEN replies against `ClosedOk`, `ListenOk` and
+  `RstFormOk` directly.
+* In-place SEND. The many-streams `Call.Send count` carries no octets: they
+  are written into the send buffer first (`InPlace::writable_front_mut`,
+  here `Host.write`). A `Reading.above` maps an item and what was handed up
+  to an RFC input, so it cannot produce `UserCall.send data`.
+* In-place RECEIVE. `rfc/tcp`'s form gives the octets of a RECEIVE up
+  (`ToUser.data`) and takes nothing from above; the interface hands up
+  `Notice.Readable ready` and takes `Call.Receive count`, the octets read in
+  place (`InPlace::readable`, here `Host.readable`).
+
+The model does not yet carry its RFC log (`log`), so none of the
+per-connection rules of `EndpointTrace` is yet proved of it. -/
 
 open Aeneas Aeneas.Std Machines
 
@@ -24,11 +56,14 @@ structure MState where
 
 /-- A step from below at `now`: the timers due, then each datagram. -/
 def stepBelow (s : Host) (now : Nat) (xs : List IpUp) : Host :=
-  xs.foldl (fun s x => s.fromIp now x) (s.tick now)
+  let t := max now s.clock
+  xs.foldl (fun s x => s.fromIp t x) ({ s with clock := t }.tick t)
 
-/-- A step from above at `now`: the timers due, then each call. -/
+/-- A step from above at `now`: the timers due, then each call. Both run at
+the later of `now` and the host's clock. -/
 def stepAbove (s : Host) (now : Nat) (ws : List FromApp) : Host :=
-  ws.foldl (fun s w => s.fromApp now w) (s.tick now)
+  let t := max now s.clock
+  ws.foldl (fun s w => s.fromApp t w) ({ s with clock := t }.tick t)
 
 /-- A deadline has come at `now`. -/
 def due (s : Host) (now : Nat) : Bool :=
