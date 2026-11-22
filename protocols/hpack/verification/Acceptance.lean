@@ -40,12 +40,35 @@ theorem c41_decodes (L : Hpack.Limits) (n : Nat) (hv : 2 ≤ L.maxValue .fieldIn
     fun _ => ⟨⟨[], [.indexed 2], rfl, by simp, by simp [Hpack.Rep.isSizeUpdate]⟩, trivial⟩,
     _, rfl, rfl⟩
 
+/-- The table's memory in the witness: arrays of 4096 octets and of the 129
+rows `layout` gives for them. -/
+def exOctets : Array U8 4096#usize := Array.repeat 4096#usize 0#u8
+def exRows : Array table.Row 129#usize := Array.repeat 129#usize ⟨0#usize, 0#usize, 0#usize⟩
+
+theorem exRows_length : ((Store.array table.Row 129#usize).view exRows).length =
+    ((Store.array U8 4096#usize).view exOctets).length / 32 + 1 := by
+  rw [Store.array_length, Store.array_length]; rfl
+
+theorem exRoom : (4096#usize).val ≤ ((Store.array U8 4096#usize).view exOctets).length :=
+  Nat.le_of_eq (Store.array_length exOctets).symm
+
 #rfc_acceptance decoder_rfc
-  (witness := ⟨4096#usize, 4096#usize, exampleLimits, by decide, by decide, trivial⟩)
-  (mutant decoder.Decoder.decode := fun d _ out => ok (.Err .Compression, d, out))
+  (witness := ⟨Array U8 4096#usize, Array table.Row 129#usize,
+    (Store.array U8 4096#usize).r, (Store.array U8 4096#usize).m, (Store.array U8 4096#usize).view,
+    (Store.array U8 4096#usize).as_ref, (Store.array U8 4096#usize).as_mut,
+    (Store.array table.Row 129#usize).r, (Store.array table.Row 129#usize).m,
+    (Store.array table.Row 129#usize).view, (Store.array table.Row 129#usize).as_ref,
+    (Store.array table.Row 129#usize).as_mut, exOctets, exRows, exRows_length,
+    4096#usize, exampleLimits, exRoom, by decide, trivial⟩)
+  (mutant decoder.Decoder.decode := fun _ _ _ _ d _ out => ok (.Err .Compression, d, out))
   (refutes := fun claim => by
-    obtain ⟨R, F, ⟨d, -, hR⟩, hwb, -, hdec⟩ :=
-      claim 4096#usize 4096#usize exampleLimits (by decide) (by decide)
+    obtain ⟨Rel, F, ⟨d, -, hR⟩, hwb, -, hdec⟩ :=
+      claim (Store.array U8 4096#usize).r (Store.array U8 4096#usize).m
+        (Store.array U8 4096#usize).view (Store.array U8 4096#usize).as_ref
+        (Store.array U8 4096#usize).as_mut (Store.array table.Row 129#usize).r
+        (Store.array table.Row 129#usize).m (Store.array table.Row 129#usize).view
+        (Store.array table.Row 129#usize).as_ref (Store.array table.Row 129#usize).as_mut
+        exOctets exRows exRows_length 4096#usize exampleLimits exRoom (by decide)
     obtain ⟨out, -, hF, -⟩ := hwb 1000#usize
     obtain ⟨r, d', out', h, -, -, hm⟩ :=
       hdec d _ hR (Slice.from [0x82#u8] (by scalar_tac)) out hF
@@ -56,7 +79,7 @@ theorem c41_decodes (L : Hpack.Limits) (n : Nat) (hv : 2 ≤ L.maxValue .fieldIn
         [0x82] := by decide
     rw [hb]
     exact c41_decodes _ _ (by decide) (by decide))
-  (pin := 6399397320306222559)
+  (pin := 4799153701715448507)
 
 /-- The literal `a`: a one-octet raw string, as a span of the input `61`. -/
 def exampleLiteral : hpack.Literal := ⟨⟨0#usize, 1#usize⟩, false⟩

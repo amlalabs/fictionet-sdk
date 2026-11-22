@@ -27,6 +27,12 @@ open fictionet_proto_qpack
 
 namespace QpackRefines
 
+variable {O R S H LO LL : Type} [so : HpackRefines.Store O U8]
+  [sr : HpackRefines.Store R fictionet_proto_hpack.table.Row] [ss : HpackRefines.Store S U8]
+  [sh : HpackRefines.Store H decoder.Held] [lo : HpackRefines.Store LO U8]
+  [ll : HpackRefines.Store LL decoder.Line]
+set_option linter.unusedSectionVars false
+
 /-- The policy the decoder's `Excess` is. -/
 def policyOf : decoder.Excess → Qpack.DecoderPolicy
   | .Accept => ⟨false⟩
@@ -41,10 +47,10 @@ most the insert count plus MaxEntries, and its Base at most that plus a
 def PrefixOk (p : decoder.Prefix) : Prop :=
   p.required.val < 2 ^ 63 ∧ p.base.val < 2 ^ 63 + 2 ^ 62
 
-structure DecoderHolds (d : decoder.Decoder) (st : Qpack.DecoderState) : Prop where
+structure DecoderHolds (d : decoder.Decoder O R S H) (st : Qpack.DecoderState) : Prop where
   table : HpackRefines.TableHolds d.table (ringOf st.table)
-  room : d.table.octets.length = d.max_capacity.val
-  scratch : d.scratch.length = d.max_capacity.val
+  room : (so.view d.table.octets).length = d.max_capacity.val
+  scratch : (ss.view d.scratch).length = d.max_capacity.val
   max : d.max_capacity.val = st.maxTableCapacity
   capacity : d.capacity.val = st.table.capacity
   capacity_le : st.table.capacity ≤ st.maxTableCapacity
@@ -56,7 +62,7 @@ structure DecoderHolds (d : decoder.Decoder) (st : Qpack.DecoderState) : Prop wh
   held : HeldOk d
   rows : HeldMatch (rows d) st.blocked
   limits : Valid d.limits
-  held_room : d.held.length < Usize.max
+  held_room : (sh.view d.held).length < Usize.max
   held_bounds : ∀ r ∈ QpackRefines.rows d, PrefixOk ⟨r.required, r.base⟩
 
 /-- The scope of a decoder failure as the spec's error. -/
@@ -81,16 +87,22 @@ theorem getAbs_ring (t : Qpack.DynTable) (a : Nat) (ha : a < t.insertCount) :
   simp [ringOf]
 
 
-/-- `Decoder::new`: a decoder that advertised `max` and `blocked`, with valid
-limits and room for `held` sections, is the spec's initial decoder state; with
-invalid limits it is refused. -/
-theorem new_spec (max blocked held : Usize) (L : decoder.Limits) (x : decoder.Excess)
-    (hmax : max.val / 32 + 1 ≤ Usize.max) (hheld : held.val < Usize.max) :
-    ∃ r, decoder.Decoder.new max blocked held L x = ok r ∧
+/-- `Decoder::new`: a decoder on the caller's memory, of the lengths `layout`
+gives (the rows for the octets, a scratch entry as long as the octets, room
+for the held sections), with valid limits, is the spec's initial decoder
+state for the maximum capacity the octets give; with invalid limits it is
+refused. -/
+theorem new_spec (octets : O) (ring : R) (scratch : S) (held : H) (blocked : Usize)
+    (L : decoder.Limits) (x : decoder.Excess)
+    (hrows : (sr.view ring).length = (so.view octets).length / 32 + 1)
+    (hscratch : (ss.view scratch).length = (so.view octets).length)
+    (hheld : (sh.view held).length < Usize.max) :
+    ∃ r, decoder.Decoder.new so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m octets ring scratch held
+        blocked L x = ok r ∧
       match r with
       | none => ¬ Valid L
-      | some d => d.limits = L ∧ d.excess = x ∧ d.held.length = held.val ∧
-          DecoderHolds d (Qpack.DecoderState.initial max.val blocked.val) := by
+      | some d => d.limits = L ∧ d.excess = x ∧ d.held = held ∧
+          DecoderHolds d (Qpack.DecoderState.initial (so.view octets).length blocked.val) := by
   unfold decoder.Decoder.new
   by_cases h9 : L.octets_max < 9#usize
   · simp only [h9, ↓reduceIte]
@@ -118,19 +130,22 @@ theorem new_spec (max blocked held : Usize) (L : decoder.Limits) (x : decoder.Ex
         have : ¬ m2.val < L.octets_max.val := fun z => hbig ((UScalar.lt_equiv _ _).mpr z)
         simp [core.num.Usize.MAX] at hm2v
         omega
-      obtain ⟨t, ht, htv, htl⟩ := ok_of_spec (HpackRefines.table_new_spec max hmax)
-      simp only [ht, bind_ok]
-      obtain ⟨v, hv, -, hvl⟩ := ok_of_spec (alloc.vec.from_elem_spec core.clone.CloneU8 0#u8 max rfl)
-      simp only [hv, bind_ok]
-      obtain ⟨w, hw, -, hwl⟩ := ok_of_spec (alloc.vec.from_elem_spec
-        decoder.Held.Insts.CoreCloneClone ⟨0#u64, 0#u64, 0#u64⟩ held rfl)
-      simp only [hw, bind_ok]
-      refine ⟨_, rfl, rfl, rfl, hwl, ?_⟩
+      have hsame : ¬ (Slice.len (ss.view scratch) != Slice.len (so.view octets)) = true := by
+        simp only [bne_iff_ne, ne_eq, Decidable.not_not]
+        apply UScalar.eq_of_val_eq
+        rw [Slice.len_val, Slice.len_val, hscratch]
+      simp only [so.as_ref, ss.as_ref, bind_ok, hsame, Bool.false_eq_true, ↓reduceIte]
+      obtain ⟨o, ho, hsome, -⟩ := ok_of_spec (HpackRefines.table_new_spec octets ring)
+      obtain ⟨t, rfl, htv, hto⟩ := hsome hrows
+      simp only [ho, bind_ok]
+      refine ⟨_, rfl, rfl, rfl, rfl, ?_⟩
+      have hroom : (so.view t.octets).length = (Slice.len (so.view octets)).val := by
+        rw [hto, Slice.len_val]
       exact {
         table := htv
-        room := htl
-        scratch := hvl
-        max := rfl
+        room := hroom
+        scratch := by rw [hscratch, Slice.len_val]
+        max := by rw [Slice.len_val]; rfl
         capacity := rfl
         capacity_le := Nat.zero_le _
         size_le := by simp [Qpack.DynTable.size, Qpack.DecoderState.initial]
@@ -141,7 +156,7 @@ theorem new_spec (max blocked held : Usize) (L : decoder.Limits) (x : decoder.Ex
         held := by simp [HeldOk]
         rows := by simp [rows]; rfl
         limits := hvalid
-        held_room := by rw [hwl]; exact hheld
+        held_room := hheld
         held_bounds := by simp [rows] }
 
 end QpackRefines
