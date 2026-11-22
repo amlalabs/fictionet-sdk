@@ -2,7 +2,7 @@
 
 use fictionet_codec::checksum::internet;
 use fictionet_core::layer::{Arrival, PairRefusal, Range};
-use fictionet_layer_boundary::{Addresses, Cast, Datagram, Frame, Nothing, PortRefusal};
+use fictionet_layer_boundary::{Addresses, Cast, Datagram, Frame, Blank, PortRefusal};
 
 use crate::{Ip, mask4};
 
@@ -171,7 +171,7 @@ const fn source_ok(source: u32) -> bool {
 
 /// An IPv4 packet from the link (RFC 791 section 3.2, RFC 1122 section
 /// 3.2.1): its header checked, its payload handed up, ICMP answered here.
-pub fn arrive(ip: &mut Ip, now: u64, below: &Frame, p: &[u8]) -> Arrival<Datagram, Nothing> {
+pub fn arrive(ip: &mut Ip, now: u64, below: &Frame, p: &[u8]) -> Arrival<Datagram, Blank> {
     let _ = now;
     let Some(h) = header_ok4(p) else {
         return Arrival::Done;

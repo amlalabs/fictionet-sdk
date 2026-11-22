@@ -125,10 +125,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
     /// to be written in place and then committed (`commit`).
     pub fn free_mut(&mut self) -> &mut [u8] {
         let capacity = self.storage.as_ref().len();
-        if capacity == 0 {
-            return &mut [];
-        }
-        let at = (self.start + self.len) % capacity;
+        let at = if capacity == 0 {
+            0
+        } else {
+            (self.start + self.len) % capacity
+        };
         let room = capacity - self.len;
         let end = if room < capacity - at {
             at + room

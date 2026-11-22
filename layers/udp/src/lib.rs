@@ -12,7 +12,7 @@
 use core::marker::PhantomData;
 
 use fictionet_core::layer::{Arrival, Header, Layer};
-use fictionet_layer_boundary::{Addresses, Datagram, Nothing, PortRefusal, Rows};
+use fictionet_layer_boundary::{Addresses, Datagram, Blank, PortRefusal, Rows};
 use fictionet_proto_udp::datagram::{self, Checksum};
 
 /// UDP's header.
@@ -297,7 +297,7 @@ where
 
     /// A datagram from IP: checked, and its data queued for the socket
     /// bound to its port; refused when there is none.
-    pub fn take(&mut self, below: &Datagram, octets: &[u8]) -> Arrival<Nothing, PortRefusal> {
+    pub fn take(&mut self, below: &Datagram, octets: &[u8]) -> Arrival<Blank, PortRefusal> {
         let Ok(d) = datagram::read(octets) else {
             return Arrival::Done;
         };
@@ -340,24 +340,24 @@ where
     R: Rows<Socket<M, P>>,
 {
     type Below = Datagram;
-    type Above = Nothing;
-    type Request = Nothing;
+    type Above = Blank;
+    type Request = Blank;
     type Requested = Datagram;
     type Refusal = PortRefusal;
-    type UpperRefusal = Nothing;
+    type UpperRefusal = Blank;
 
     #[inline]
-    fn arrive(&mut self, _now: u64, below: &Datagram, octets: &[u8]) -> Arrival<Nothing, PortRefusal> {
+    fn arrive(&mut self, _now: u64, below: &Datagram, octets: &[u8]) -> Arrival<Blank, PortRefusal> {
         self.take(below, octets)
     }
 
-    fn refused(&mut self, _now: u64, _below: &Datagram, _octets: &[u8], _why: Nothing) {}
+    fn refused(&mut self, _now: u64, _below: &Datagram, _octets: &[u8], _why: Blank) {}
 
-    fn header(&self, _request: &Nothing) -> Option<Header<Datagram>> {
+    fn header(&self, _request: &Blank) -> Option<Header<Datagram>> {
         None
     }
 
-    fn want(&mut self, _now: u64, _request: &Nothing) {}
+    fn want(&mut self, _now: u64, _request: &Blank) {}
 
     #[inline]
     fn prepare(&mut self, _now: u64) -> Option<Header<Datagram>> {
@@ -404,7 +404,7 @@ where
         self.turn = at + 1;
     }
 
-    fn wrap(&mut self, _now: u64, _request: &Nothing, _out: &mut [u8]) {}
+    fn wrap(&mut self, _now: u64, _request: &Blank, _out: &mut [u8]) {}
 
     #[inline]
     fn wake(&self) -> u64 {
