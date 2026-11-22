@@ -58,7 +58,11 @@ crate's string decoder `string_scalar`:
 * an object is a node whose children hold its members, each child's name
   span read the same way as a string, in some order: RFC 8259 §4 leaves the
   order of members without meaning, and the document keeps them sorted by
-  name.
+  name;
+* every array meets RFC 7493 §2.1 (`Rfc.IJsonItems`), and every object
+  RFC 7493 §§2.1 and 2.3 (`Rfc.IJsonMembers`, distinct names, each name
+  `Rfc.InteroperableText`) and RFC 8259 §4's recommendation that names be
+  unique in code units (`Rfc.RecommendedUniqueNames`).
 
 The relation `R` between slots and values is any one closed under these
 rules. RFC values are finite trees and each rule passes to strictly smaller
@@ -104,6 +108,7 @@ local notation "holds " input:max document:max root:max =>
           childrenOf document node slots ∧ List.Forall₂ R slots items
       | .object members => node.kind = .Object ∧
           (∃ names, Rfc.IJsonMembers members names ∧ names.Nodup) ∧
+          Rfc.RecommendedUniqueNames members ∧
           ∃ (slots : List Usize) (entries : List (List StringAtom × RfcValue)),
             childrenOf document node slots ∧ entries.Perm members ∧
             List.Forall₂ (fun child entry => R child entry.2 ∧ ∃ row,
@@ -286,6 +291,131 @@ private def Held {capacity : Usize} (input : Slice U8)
     IndexedValue input document.index slot indexed ∧ Equivalent value indexed ∧ RfcMeaning value rfc) ∧
   ∃ position, Rfc.IJsonValue position rfc
 
+/-- A Unicode scalar is below U+D800 or above U+DFFF, and below U+110000. -/
+private theorem char_code (c : Char) :
+    c.toNat < 0xd800 ∨ (0xdfff < c.toNat ∧ c.toNat < 0x110000) := by
+  exact c.valid
+
+private theorem ofNat_code {n : Nat} (valid : n < 0xd800 ∨ (0xdfff < n ∧ n < 0x110000)) :
+    (Char.ofNat n).toNat = n := by
+  have checked : n.isValidChar := valid
+  rw [Char.ofNat, dite_eq_left checked]
+  rfl
+
+private theorem code_units_cons (atom : StringAtom) (tail : List StringAtom) :
+    Rfc.NameCodeUnits (atom :: tail) =
+      (match atom with
+        | .scalar value => Rfc.utf16Units value
+        | .codeUnit unit => [unit]) ++ Rfc.NameCodeUnits tail := by
+  cases atom <;> simp [Rfc.NameCodeUnits, List.flatMap_cons]
+
+/-- RFC 8259 §8.3's code units of a name whose escapes resolve are the
+UTF-16 code units of the scalars it resolves to. -/
+private theorem code_units_decoded : ∀ (count : Nat) (atoms : List StringAtom) (chars : List Char),
+    atoms.length ≤ count → Rfc.decodeAtoms atoms = some chars →
+    Rfc.NameCodeUnits atoms = chars.flatMap Rfc.utf16Units
+  | _, [], chars, _, decoded => by
+    simp only [Rfc.decodeAtoms, Option.some.injEq] at decoded
+    subst decoded
+    simp [Rfc.NameCodeUnits]
+  | count + 1, .scalar value :: tail, chars, short, decoded => by
+    simp only [Rfc.decodeAtoms] at decoded
+    cases rest : Rfc.decodeAtoms tail with
+    | none => simp [rest] at decoded
+    | some later =>
+      simp only [rest, Option.map_some, Option.some.injEq] at decoded
+      subst decoded
+      rw [code_units_cons, code_units_decoded count tail later (by simp at short; omega) rest]
+      simp
+  | count + 1, .codeUnit unit :: tail, chars, short, decoded => by
+    rw [Rfc.decodeAtoms.eq_def] at decoded
+    simp only at decoded
+    split at decoded
+    · rename_i bmp
+      cases rest : Rfc.decodeAtoms tail with
+      | none => simp [rest] at decoded
+      | some later =>
+        simp only [rest, Option.map_some, Option.some.injEq] at decoded
+        subst decoded
+        rw [code_units_cons, code_units_decoded count tail later (by simp at short; omega) rest]
+        simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true] at bmp
+        have code : (Char.ofNat unit).toNat = unit := ofNat_code (by omega)
+        simp [Rfc.utf16Units, code, show unit < 0x10000 by omega]
+    · rename_i notBmp
+      split at decoded
+      · rename_i high
+        split at decoded
+        · rename_i low rest
+          split at decoded
+          · rename_i inRange
+            cases later : Rfc.decodeAtoms rest with
+            | none => simp [later] at decoded
+            | some more =>
+              simp only [later, Option.map_some, Option.some.injEq] at decoded
+              subst decoded
+              simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true, not_or,
+                not_and, not_lt] at notBmp inRange
+              rw [code_units_cons, code_units_cons,
+                code_units_decoded count rest more (by simp at short; omega) later]
+              have code : (Char.ofNat (0x10000 + (unit - 0xd800) * 1024 + (low - 0xdc00))).toNat =
+                  0x10000 + (unit - 0xd800) * 1024 + (low - 0xdc00) := ofNat_code (by omega)
+              simp only [List.flatMap_cons, Rfc.utf16Units, code]
+              have above : ¬ (0x10000 + (unit - 0xd800) * 1024 + (low - 0xdc00) < 0x10000) := by omega
+              simp only [above, ite_false, List.cons_append, List.nil_append, List.cons.injEq]
+              and_intros <;> first | omega | trivial
+          · simp at decoded
+        · simp at decoded
+      · simp at decoded
+
+/-- Distinct scalar sequences have distinct UTF-16 code units. -/
+private theorem utf16_injective {left right : List Char}
+    (same : left.flatMap Rfc.utf16Units = right.flatMap Rfc.utf16Units) : left = right := by
+  induction left generalizing right with
+  | nil =>
+    cases right with
+    | nil => rfl
+    | cons d _ =>
+      simp only [List.flatMap_nil, List.flatMap_cons, Rfc.utf16Units] at same
+      split at same <;> simp at same
+  | cons c left ih =>
+    cases right with
+    | nil =>
+      simp only [List.flatMap_nil, List.flatMap_cons, Rfc.utf16Units] at same
+      split at same <;> simp at same
+    | cons d right =>
+      have cRange := char_code c
+      have dRange := char_code d
+      simp only [List.flatMap_cons, Rfc.utf16Units] at same
+      have heads : c.toNat = d.toNat ∧ left.flatMap Rfc.utf16Units = right.flatMap Rfc.utf16Units := by
+        split at same <;> split at same <;>
+          simp only [List.cons_append, List.nil_append, List.cons.injEq] at same
+        · exact same
+        · omega
+        · omega
+        · exact ⟨by omega, same.2.2⟩
+      rw [Char.toNat_inj.mp heads.1, ih heads.2]
+
+/-- RFC 7493 §2.3's distinct names are distinct in RFC 8259 §8.3's code
+units, which is what RFC 8259 §4 recommends. -/
+private theorem unique_names {members : List (List StringAtom × RfcValue)} {names : List (List Char)}
+    (ijson : Rfc.IJsonMembers members names) (distinct : names.Nodup) :
+    Rfc.RecommendedUniqueNames members := by
+  have units : ∀ {members : List (List StringAtom × RfcValue)} {names : List (List Char)},
+      Rfc.IJsonMembers members names →
+      members.map (fun member => Rfc.NameCodeUnits member.1) =
+        names.map (fun label => label.flatMap Rfc.utf16Units) := by
+    intro members names ijson
+    induction members generalizing names with
+    | nil => cases ijson; rfl
+    | cons member members ih =>
+      cases ijson with
+      | cons text _ tail =>
+        simp only [List.map_cons, List.cons.injEq]
+        exact ⟨code_units_decoded _ _ _ le_rfl text.1, ih tail⟩
+  unfold Rfc.RecommendedUniqueNames
+  rw [units ijson]
+  exact distinct.map (fun _ _ same => utf16_injective same)
+
 /-- Every member of an I-JSON object has an interoperable name and an
 I-JSON value (RFC 7493 §2.1). -/
 private theorem members_interoperable : ∀ {members : List (List StringAtom × RfcValue)}
@@ -431,7 +561,8 @@ private theorem holds_of_held {capacity : Usize} {input : Slice U8}
         obtain ⟨reordered, sortedMeaning, perm⟩ := rfc_members_perm permutation rfcMembers
         cases ijson with
         | object ijsonMembers distinct =>
-          exact ⟨_, here, kind, ⟨_, ijsonMembers, distinct⟩, _, reordered,
+          exact ⟨_, here, kind, ⟨_, ijsonMembers, distinct⟩,
+            unique_names ijsonMembers distinct, _, reordered,
             ⟨first_child_of linked, siblings⟩, perm,
             members_held named within names decoded matching sortedMeaning
               (fun entry listed => members_interoperable ijsonMembers entry (perm.mem_iff.mp listed))⟩
