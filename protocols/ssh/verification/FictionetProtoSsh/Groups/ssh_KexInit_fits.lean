@@ -4,13 +4,13 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span_len
 public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_Content
-public import FictionetProtoSsh.Groups.ssh_KEXINIT_FIXED
 public import FictionetProtoSsh.Groups.ssh_CUT
 public import FictionetProtoSsh.Groups.ssh_part
 public import FictionetProtoSsh.Groups.ssh_fits
 public import FictionetProtoSsh.Groups.ssh_put
 public import FictionetProtoSsh.Groups.ssh_byte
 public import FictionetProtoSsh.Groups.ssh_put_byte
+public import FictionetProtoSsh.Groups.ssh_KEXINIT_FIXED
 public import FictionetProtoSsh.Groups.ssh_KexInit
 public import FictionetProtoSsh.Groups.ssh_Cookie
 public import FictionetProtoSsh.Groups.ssh_algorithms
