@@ -20,7 +20,7 @@ queue, a `lost` for one its full queue dropped.
 
 `take_form` follows from `take_rfc` alone. It is not in `Acceptance.lean`:
 the RFC acceptance test refuses the constants of `core/verification/rfc-form`
-(`Udp.Host.form`, `Udp.Host.Ev`, `Machines.Rfc.Runs`) under its check 2,
+(`Udp.Host.form`, `Udp.Host.Ev`, `Udp.Host.Facts`) under its check 2,
 since they are neither an RFC spec nor definitions of `core/verification`
 it can unfold; `take_rfc`, which it rests on, passes. -/
 
@@ -34,21 +34,20 @@ theorem take_form {Message : Type} {M P R : Type}
     (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
     (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
     (rowsI : fictionet_core.layer.Rows R (Socket M P))
-    (self : Udp M P R) (proto : U8) (dg : fictionet_interface_datagrams.Datagram Unit)
-    (packet : Slice U8) (src dst : fictionet_core.addresses.Address) (octets : Slice U8)
+    (self : Udp M P R) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address) (octets : Slice U8)
     (st : Udp.Host.State) (a : Udp.Host.Arrival) (n : Usize)
     (facts : Udp.Host.Facts) (log : List (Udp.Host.Ev Message))
     (hset : facts.settings = {})
     (hrun : Machines.Rfc.Runs (fun st : Udp.Host.State => st = { ports := [] })
       (fun st (e : Udp.Host.Ev Message) st' => e.Factual facts ∧ Udp.Host.Step st e.event e.result st')
       log st)
-    (hends : fictionet_interface_datagrams.DatagramTuple.ends_in dg packet = ok (src, dst))
-    (hbin : fictionet_interface_datagrams.DatagramTuple.bytes_in dg packet = ok octets)
+    (hends : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (hbin : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok octets)
     (hbytes : a.bytes = octs octets.val)
     (haddr : fromIp src dst a)
-    (hip : ∀ ctx, a.ctx {} = some ctx → ctx.sourceInvalid = false ∧ Udp.IpDelivery ctx ∧
-      (ctx.specificDestination = some ctx.addrs.dst ∨
-        ∀ i s, rowsI.row self.rows i = ok (some s) → s.address = none))
+    (hfacts : ipFacts dg a)
+    (hdel : ∀ ctx, a.ctx {} = some ctx → Udp.IpDelivery ctx)
     (hopt : a.options = [])
     (hM : lawful refM mutM) (hP : lawful refP mutP)
     (hR : ∀ i, ∃ o back, rowsI.row self.rows i = ok o ∧ rowsI.row_mut self.rows i = ok (o, back))
@@ -66,7 +65,7 @@ theorem take_form {Message : Type} {M P R : Type}
       s.rx.len.val ≤ met.length ∧ s.rx.tail.val ≤ pay.length ∧
       (s.rx.len.val ≠ 0 → s.rx.start.val < met.length ∧
         ∀ m ∈ met.val[s.rx.start.val]?, m.offset.val ≤ pay.length)) :
-    ∃ r self', Udp.take refM mutM refP mutP rowsI self (.Upward (.Transport proto dg)) packet =
+    ∃ r self', Udp.take refM mutM refP mutP rowsI self dg =
         ok (r, self') ∧
       ∃ ar : Udp.Host.ArrivalResult,
         (Udp.Host.form Message facts).Allowed
@@ -77,10 +76,10 @@ theorem take_form {Message : Type} {M P R : Type}
         (Udp.Host.form Message facts).up ⟨.arrival facts.settings a, .arrival ar⟩ = [] ∧
         ((Udp.Host.form Message facts).down ⟨.arrival facts.settings a, .arrival ar⟩ =
             [.portUnreachable a] ↔
-          (r = .Refused { datagram := () } ∧
+          (r = .Refused { datagram := dg } ∧
             ∀ ctx, a.ctx {} = some ctx → ¬ Udp.Host.IcmpErrorForbidden a ctx.addrs)) ∧
         match ar with
-        | .unclaimed _ => r = .Refused { datagram := () } ∧ self' = self
+        | .unclaimed pu => r = (if pu then .Refused { datagram := dg } else .Done) ∧ self' = self
         | .reject _ _ _ => r = .Done ∧ self' = self
         | .lost _ _ => r = .Done
         | .deliver _ _ _ _ => r = .Done ∧ ∃ i s back q,
@@ -89,16 +88,24 @@ theorem take_form {Message : Type} {M P R : Type}
             q.len.val = s.rx.len.val + 1 := by
   classical
   obtain ⟨r, self', ht, ctx, hctx, hm⟩ :=
-    take_rfc refM mutM refP mutP rowsI self proto dg packet src dst octets st a n hends hbin hbytes
-      haddr hip hopt hM hP hR hn hports hwait hq
+    take_rfc refM mutM refP mutP rowsI self dg src dst octets st a n hends hbin hbytes
+      haddr hfacts hdel hopt hM hP hR hn hports hwait hq
   refine ⟨r, self', ht, ?_⟩
   have step : ∀ ar, Udp.Host.ArrivalAllowed st {} a ar →
       (Udp.Host.form Message facts).Allowed (log ++ [⟨.arrival facts.settings a, .arrival ar⟩]) :=
     fun ar h => ⟨_, Machines.Rfc.Runs.snoc hrun ⟨rfl, by rw [hset]; exact ⟨h, rfl⟩⟩⟩
   rcases r with _ | _ | ⟨⟨⟩⟩
-  · rcases hm with ⟨hself, ⟨e, he⟩, -⟩ | ⟨-, -, -, p, d, -, -, -, -, hl, -⟩ |
+  · rcases hm with ⟨hself, ⟨e, he⟩, -⟩ | ⟨hself, ⟨c, hc, hin, hrec⟩, -⟩ |
+        ⟨-, -, -, p, d, -, -, -, -, hl, -⟩ |
         ⟨i, s, back, p, d, q, hrm, hself, -, -, hd, -, -, -, -, -, -, -, -, -, -, -, -, hql, -⟩
     · refine ⟨.reject e false false, step _ he, rfl, rfl, rfl, ?_, rfl, hself⟩
+      simp [Udp.Host.form, Machines.Rfc.ofSteps, Udp.Host.Ev.down]
+    · have hf : Udp.Host.IcmpErrorForbidden a ctx.addrs := by
+        rw [hctx, Option.some.injEq] at hc
+        subst hc
+        by_contra h
+        exact absurd (hrec h) (by simp)
+      refine ⟨.unclaimed false, step _ ⟨c, hc, hin⟩, rfl, rfl, rfl, ?_, rfl, hself⟩
       simp [Udp.Host.form, Machines.Rfc.ofSteps, Udp.Host.Ev.down]
     · refine ⟨.lost p d, step _ hl, rfl, rfl, rfl, ?_, rfl⟩
       simp [Udp.Host.form, Machines.Rfc.ofSteps, Udp.Host.Ev.down]
@@ -106,18 +113,15 @@ theorem take_form {Message : Type} {M P R : Type}
         hql⟩
       simp [Udp.Host.form, Machines.Rfc.ofSteps, Udp.Host.Ev.down]
   · exact absurd hm id
-  · obtain ⟨hself, hfalse, htrue, -⟩ := hm
-    by_cases hf : Udp.Host.IcmpErrorForbidden a ctx.addrs
-    · refine ⟨.unclaimed false, step _ hfalse, rfl, rfl, rfl, ?_, rfl, hself⟩
-      simp [Udp.Host.form, Machines.Rfc.ofSteps, Udp.Host.Ev.down]
-      exact ⟨ctx, hctx, hf⟩
-    · obtain ⟨ctx', hctx', hin, -⟩ := htrue hf
-      refine ⟨.unclaimed true, step _ ⟨ctx', hctx', hin⟩, rfl, rfl, rfl, ?_, rfl, hself⟩
-      simp [Udp.Host.form, Machines.Rfc.ofSteps, Udp.Host.Ev.down]
-      intro c hc
-      rw [hctx, Option.some.injEq] at hc
-      subst hc
-      exact hf
+  · obtain ⟨hpu, hself, ⟨c, hc, hin, hrec⟩, -⟩ := hm
+    simp only at hpu
+    subst hpu
+    refine ⟨.unclaimed true, step _ ⟨c, hc, hin⟩, rfl, rfl, rfl, ?_, rfl, hself⟩
+    simp [Udp.Host.form, Machines.Rfc.ofSteps, Udp.Host.Ev.down]
+    intro c' hc'
+    rw [hc, Option.some.injEq] at hc'
+    subst hc'
+    exact hin.2 rfl
 
 #print axioms take_form
 
