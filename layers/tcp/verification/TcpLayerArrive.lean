@@ -1,6 +1,18 @@
 import TcpLayerAcceptable
 import TcpSegment
 
+/-! # An arriving segment in the synchronized states and SYN-RECEIVED, against rfc/tcp
+
+`Tcp::take` decodes a segment's octets with the proved codec
+(`fictionet_proto_tcp::segment::decode`), takes its fields (`seg_of`) and,
+for a row in SYN-RECEIVED or a synchronized state, runs `Conn::arrive_open`:
+RFC 9293 section 3.10.7.4's checks. `arrive_rfc` states what that path does
+for octets `rfc/tcp` decodes to a segment, each part against `rfc/tcp`'s own
+definitions: RFC 7323 section 5.3's PAWS (`paws`, `PawsTsInput`), Table 6
+(`acceptable`), RFC 5961 section 3.2's reset rules (`rstInCurrentWindow`),
+section 4's challenge ACK for a SYN, the ACK check with RFC 5961 section
+5.2's mitigation (`ackAction`), and the in-order text moving RCV.NXT. -/
+
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 
@@ -1078,6 +1090,41 @@ theorem bool_logic (P inW r : Bool) (Q V : Prop) (hpv : P = true ↔ (r = false 
   rw [e]
   cases P <;> cases inW <;> cases r <;> simp_all
 
+/-- RFC 9293 section 3.10.7.4 with RFC 7323 section 5.3 and RFC 5961, for
+the octets `bytes` that `rfc/tcp` decodes to the segment `s`, decoded by the
+translation (`hd`, `hsg`: the steps `Tcp::take` takes) and taken by a row
+`c` in SYN-RECEIVED or a synchronized state (`h`, a step that completes; the
+theorem does not prove it never panics). With `verdict` the PAWS and
+acceptability verdict of `rfc/tcp` (TS.Recent valid, the TSval the first
+Timestamps option when timestamps were agreed, Table 6 at RCV.NXT and
+RCV.WND):
+
+* the TSval read is one `PawsTsInput` allows;
+* a segment `verdict` does not accept is refused: nothing changes but an ACK
+  owed, and no ACK for a reset;
+* an accepted reset at RCV.NXT is taken (CLOSED, or LISTEN from a passive
+  SYN-RECEIVED); one elsewhere is answered with a challenge ACK; for a reset
+  with no text (SEG.LEN = 0) this is RFC 5961 section 3.2 as `rfc/tcp`
+  states it, the silent drop outside the current window included;
+* a SYN, other than in a passive SYN-RECEIVED, is answered with a challenge
+  ACK whatever its sequence number (RFC 5961 section 4); in a passive
+  SYN-RECEIVED an accepted SYN returns the row to LISTEN;
+* an accepted segment without ACK is dropped;
+* in a synchronized state an ACK `ackAction` (with mitigation) answers with
+  an ACK is dropped and answered with an ACK; in SYN-RECEIVED one it answers
+  with a reset gets `<SEQ=SEG.ACK><CTL=RST>`;
+* an ACK `ackAction` processes, in a state that takes text, with text at or
+  before RCV.NXT reaching past it: RCV.NXT moves on by the octets taken
+  (as many as the text past RCV.NXT, RCV.WND and the receive buffer's room
+  allow), over the early text they reach (`Early::reached`), and by one for
+  a FIN when the whole text was taken.
+
+Hypotheses, each true of every reachable row: RCV.NXT and SND.UNA are
+positions lifted into `[2^32, 2^62)` (`seq.rs`: they start at `CYCLE` plus
+the ISN and the row aborts before `LIMIT = 2^62`); RCV.WND is at most
+`2^30` and MAX.SND.WND below `2^30` (a window field shifted by at most 14,
+RFC 7323 section 2.3); SND.UNA ≤ SND.NXT ≤ SND.UNA + 2^30 (no more than a
+window, the SYN and FIN outstanding). -/
 theorem arrive_rfc {B : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8))
     (c : conn.Conn B) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
