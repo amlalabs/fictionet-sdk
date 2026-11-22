@@ -29,50 +29,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_datagrams_with_ports::FromUdp<fictionet_core::pool::Id, Clause0_Datagram, Clause0_Message>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::step]: loop 0:
-    Source: 'engines/sockets/src/lib.rs'
-    Visibility: public -/
-@[rust_loop]
-def
-  Sockets.Insts.Fictionet_coreSMUpFromUdpIdClause0_DatagramClause0_Message.step_loop
-  {M : Type _} {S : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
-  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
-  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
-  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
-  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
-  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
-  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
-  (fictionet_coreSourceSUpFromUdpIdClause0_DatagramClause0_MessageInst :
-  fictionet_core.Source S (fictionet_core.stack.Up
-  (fictionet_interface_datagrams_with_ports.FromUdp fictionet_core.pool.Id
-  Clause0_Datagram Clause0_Message)))
-  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
-  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
-  Clause0_Message Clause0_Records Clause0_Held Clause0_Links) (inputs : S)
-  (did : Bool) :
-  Result ((Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer
-    Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
-    Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
-    Clause0_Links) × S × Bool)
-  := do
-  let b ← Sockets.output_room MemoryInst self
-  if b
-  then
-    let (o, inputs1) ←
-      fictionet_coreSourceSUpFromUdpIdClause0_DatagramClause0_MessageInst.next
-        inputs
-    match o with
-    | none => ok (self, inputs1, did)
-    | some u =>
-      let self1 ← told.Sockets.say_udp MemoryInst self u
-      Sockets.Insts.Fictionet_coreSMUpFromUdpIdClause0_DatagramClause0_Message.step_loop
-        MemoryInst
-        fictionet_coreSourceSUpFromUdpIdClause0_DatagramClause0_MessageInst
-        self1 inputs1 true
-  else ok (self, inputs, did)
-partial_fixpoint
-
 /-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_datagrams_with_ports::FromUdp<fictionet_core::pool::Id, Clause0_Datagram, Clause0_Message>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::step]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
@@ -99,13 +55,25 @@ def
     Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
     Clause0_Records Clause0_Held Clause0_Links) × S)
   := do
-  let (did, self1) ← Sockets.work MemoryInst self
-  let (self2, inputs1, did1) ←
-    Sockets.Insts.Fictionet_coreSMUpFromUdpIdClause0_DatagramClause0_Message.step_loop
-      MemoryInst
-      fictionet_coreSourceSUpFromUdpIdClause0_DatagramClause0_MessageInst self1
-      inputs did
-  if did1
+  let (worked, self1) ← Sockets.work MemoryInst self
+  let b ← Sockets.output_room MemoryInst self1
+  let (self2, inputs1, took) ←
+    if b
+    then
+      do
+      let (o, inputs2) ←
+        fictionet_coreSourceSUpFromUdpIdClause0_DatagramClause0_MessageInst.next
+          inputs
+      let (s, b1) ←
+        match o with
+        | none => ok (self1, false)
+        | some u =>
+          do
+          let self3 ← told.Sockets.say_udp MemoryInst self1 u
+          ok (self3, true)
+      ok (s, inputs2, b1)
+    else ok (self1, inputs, false)
+  if worked || took
   then ok (some now, self2, inputs1)
   else
     let o ← Sockets.Insts.Fictionet_coreWake.wake MemoryInst self2

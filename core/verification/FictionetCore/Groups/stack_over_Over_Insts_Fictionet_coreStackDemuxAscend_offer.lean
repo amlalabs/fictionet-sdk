@@ -6,8 +6,11 @@ public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.Wake
 public import FictionetCore.Groups.stack_demux_Pass
 public import FictionetCore.Groups.stack_Up
-public import FictionetCore.Groups.stack_over_Crossing
-public import FictionetCore.Groups.stack_over_Over
+public import FictionetCore.Groups.stack_over_Crossed
+public import FictionetCore.Groups.stack_over_Wakes
+public import FictionetCore.Groups.stack_over_LEFT
+public import FictionetCore.Groups.stack_over_RIGHT
+public import FictionetCore.Groups.stack_over_Over_change
 public import FictionetCore.Groups.stack_over_Over_pass
 public import FictionetCore.Groups.stack_over_Over_Insts_Fictionet_coreStackDemuxAscend_room_for
 public import FictionetCore.Groups.stack_over_Over_Insts_Fictionet_coreStackDemuxAscend_room
@@ -46,16 +49,24 @@ def stack.over.Over.Insts.Fictionet_coreStackDemuxAscend.offer
   := do
   let (first, t, inputs1) ←
     demuxAscendInst.offer SourceSUpInst self.left now protocol inputs
+  let self1 ←
+    if first.did
+    then stack.over.Over.change { self with left := t } stack.over.LEFT
+    else ok { self with left := t }
   let after ← if first.claimed
                 then ok none
                 else ok protocol
   let (second, t1, inputs2) ←
-    demuxAscendInst1.offer SourceSUpInst self.right now after inputs1
+    demuxAscendInst1.offer SourceSUpInst self1.right now after inputs1
+  let self2 ←
+    if second.did
+    then stack.over.Over.change { self1 with right := t1 } stack.over.RIGHT
+    else ok { self1 with right := t1 }
   let both ← stack.demux.Pass.or first second
-  let (moved, self1) ←
+  let (moved, self3) ←
     stack.over.Over.settle WakeInst WakeInst1 WakeInst2 CrossingInst
-      CrossingInst1 { self with left := t, right := t1 } now
-  ok ({ both with did := (both.did || moved) }, self1, inputs2)
+      CrossingInst1 self2 now
+  ok ({ both with did := (both.did || moved) }, self3, inputs2)
 
 /-- Trait implementation: [fictionet_core::stack::over::{impl fictionet_core::stack::demux::Ascend<P> for fictionet_core::stack::over::Over<L, R, U, F, G>}]
     Source: 'core/src/stack/over.rs' -/
