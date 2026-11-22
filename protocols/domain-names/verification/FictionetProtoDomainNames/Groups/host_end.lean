@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetProtoDomainNames.Groups.boundary_loop_body
+public import FictionetProtoDomainNames.Groups.Class
+public import FictionetProtoDomainNames.Groups.hex
+public import FictionetProtoDomainNames.Groups.ipv_future
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,5 +40,35 @@ def host_end (bytes : Slice Std.U8) : Result (Option Std.Usize) := do
       then ok none
       else let i2 ← close + 1#usize
            ok (some i2)
+
+/-- [fictionet_proto_domain_names::http_host]:
+    Source: 'protocols/domain-names/src/lib.rs'
+    Visibility: public -/
+def http_host (bytes : Slice Std.U8) : Result Bool := do
+  let o ← host_end bytes
+  match o with
+  | none => ok false
+  | some «end» =>
+    let s ←
+      core.slice.index.Slice.index
+        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) bytes { «end» }
+    let b ← uri_host s
+    if b
+    then
+      let i := Slice.len bytes
+      if «end» = i
+      then ok true
+      else
+        let i1 ← Slice.index_usize bytes «end»
+        if i1 != 58#u8
+        then ok false
+        else
+          let i2 ← «end» + 1#usize
+          let s1 ←
+            core.slice.index.Slice.index
+              (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) bytes
+              { start := i2 }
+          all_in s1 Class.Digit
+    else ok false
 
 end fictionet_proto_domain_names
