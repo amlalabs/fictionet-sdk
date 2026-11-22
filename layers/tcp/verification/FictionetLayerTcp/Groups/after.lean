@@ -18,12 +18,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-
-/-- [core::marker::PhantomData]
-    Source: '/rustc/library/core/src/marker.rs'
-    Name pattern: [core::marker::PhantomData]
-    Visibility: public -/
-@[reducible, rust_type "core::marker::PhantomData"]
-def core.marker.PhantomData (T : Type _) := Unit
+/-- [fictionet_layer_tcp::after]:
+    Source: 'layers/tcp/src/lib.rs' -/
+def after («at» : Std.Usize) (size : Std.Usize) : Result Std.Usize := do
+  let i ← «at» + 1#usize
+  if i < size
+  then ok i
+  else ok 0#usize
 
 end fictionet_layer_tcp

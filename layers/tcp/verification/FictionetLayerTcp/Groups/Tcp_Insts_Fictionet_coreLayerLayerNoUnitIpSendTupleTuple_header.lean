@@ -3,10 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetCore.Groups.layer_NoUnit
-public import FictionetCore.Groups.layer_Rows
 public import FictionetInterfaceDatagrams.Groups.IpSend
-public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.output_Built
+public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendTupleTuple_wake
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendTupleTuple_wrap
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendTupleTuple_emit
@@ -29,46 +28,40 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<(), ()>> for fictionet_layer_tcp::Tcp<B, R>}::header]:
+/-- [fictionet_layer_tcp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<(), ()>> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::header]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.header
-  {B : Type _} {R : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (fictionet_corelayerRowsRConnInst : fictionet_core.layer.Rows R
-  (conn.Conn B)) (self : Tcp B R) (_request : fictionet_core.layer.NoUnit) :
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
+  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  (_request : fictionet_core.layer.NoUnit) :
   Result (Option (fictionet_core.layer.Header
     (fictionet_interface_datagrams.IpSend Unit Unit)))
   := do
   ok none
 
-/-- Trait implementation: [fictionet_layer_tcp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<(), ()>> for fictionet_layer_tcp::Tcp<B, R>}]
+/-- Trait implementation: [fictionet_layer_tcp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<(), ()>> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}]
     Source: 'layers/tcp/src/lib.rs' -/
 @[reducible]
-def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple {B : Type _} {R :
-  Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (fictionet_corelayerRowsRConnInst : fictionet_core.layer.Rows R (conn.Conn
-  B)) : fictionet_core.layer.Layer (Tcp B R) fictionet_core.layer.NoUnit
-  (fictionet_interface_datagrams.IpSend Unit Unit) := {
+def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple {M : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  : fictionet_core.layer.Layer (Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  fictionet_core.layer.NoUnit (fictionet_interface_datagrams.IpSend Unit Unit)
+  := {
   header := Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.header
-    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    fictionet_corelayerRowsRConnInst
+    memoryMemoryInst
   want := Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.want
-    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    fictionet_corelayerRowsRConnInst
+    memoryMemoryInst
   prepare := Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare
-    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    fictionet_corelayerRowsRConnInst
+    memoryMemoryInst
   emit := Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.emit
-    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    fictionet_corelayerRowsRConnInst
+    memoryMemoryInst
   wrap := Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.wrap
-    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    fictionet_corelayerRowsRConnInst
+    memoryMemoryInst
   wake := Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.wake
-    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    fictionet_corelayerRowsRConnInst
+    memoryMemoryInst
 }
 
 end fictionet_layer_tcp

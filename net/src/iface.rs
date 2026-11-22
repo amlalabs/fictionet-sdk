@@ -21,8 +21,14 @@ use fictionet_core::layer::{
 use fictionet_interface_frames::Wire;
 use fictionet_layer_ip::{Cidr4, Cidr6, Config as IpConfig, Ip};
 use fictionet_layer_link::{Link, Medium as LinkMedium};
+use fictionet_layer_tcp::{
+    Arenas as TcpArenas, Config as TcpConfig, Memory as TcpMemory, NO_RESET, Owed as TcpOwed,
+    RESETS,
+};
 use fictionet_layer_tcp::{Conn, Tcp, ToIp};
-use fictionet_layer_udp::{Meta, Socket as UdpRow, Udp};
+use fictionet_layer_udp::{
+    Arenas as UdpArenas, Config as UdpConfig, Memory as UdpMemory, Meta, Socket as UdpRow, Udp,
+};
 
 use crate::phy::{Device, Medium, RxToken, TxToken};
 use crate::socket::{AnySocket, Socket};
@@ -578,6 +584,26 @@ impl<'a> Rows<Conn<ManagedSlice<'a, u8>>> for TcpRows<'a> {
     }
 }
 
+/// The TCP layer's memory in a set: its rows are the set's TCP sockets,
+/// each on the two buffers it was made with (smoltcp's `SocketBuffer`s);
+/// the resets it owes are an array.
+pub(crate) struct TcpArena<'a>(core::marker::PhantomData<&'a ()>);
+
+impl<'a> TcpMemory for TcpArena<'a> {
+    type Buffer = ManagedSlice<'a, u8>;
+    type Rows = TcpRows<'a>;
+    type Owed = [TcpOwed; RESETS];
+}
+
+/// The configuration of a set's TCP layer: no rows at first (a socket
+/// brings its own row and buffers when added), [`RESETS`] resets owed.
+const TCP: TcpConfig = TcpConfig {
+    connections: 0,
+    receive_bytes: 0,
+    send_bytes: 0,
+    resets: RESETS,
+};
+
 /// The UDP layer's rows: the set's UDP sockets.
 pub(crate) struct UdpRows<'a>(Places<'a>);
 
@@ -605,11 +631,34 @@ impl<'a> Rows<UdpQueues<'a>> for UdpRows<'a> {
     }
 }
 
+/// The UDP layer's memory in a set: its rows are the set's UDP sockets,
+/// each on the two queues it was made with (smoltcp's `PacketBuffer`s).
+pub(crate) struct UdpArena<'a>(core::marker::PhantomData<&'a ()>);
+
+impl<'a> UdpMemory for UdpArena<'a> {
+    type Meta = ManagedSlice<'a, Meta>;
+    type Payload = ManagedSlice<'a, u8>;
+    type Rows = UdpRows<'a>;
+}
+
+/// The configuration of a set's UDP layer: no rows at first (a socket
+/// brings its own row and queues when added).
+const UDP: UdpConfig = UdpConfig {
+    sockets: 0,
+    entries: 0,
+    payload_bytes: 0,
+};
+
+/// A set's UDP layer, on its arenas: no rows yet.
+fn udp_layer<'a>() -> Udp<UdpArena<'a>> {
+    let arenas = UdpArenas {
+        rows: UdpRows(Vec::new()),
+    };
+    Udp::new(&UDP, arenas).expect("no arena is needed at first")
+}
+
 /// The set's half of the stack: TCP and UDP side by side.
-type Transports<'a> = Pair<
-    Tcp<ManagedSlice<'a, u8>, TcpRows<'a>>,
-    Udp<ManagedSlice<'a, Meta>, ManagedSlice<'a, u8>, UdpRows<'a>>,
->;
+type Transports<'a> = Pair<Tcp<TcpArena<'a>>, Udp<UdpArena<'a>>>;
 
 /// A set of sockets: the transports' rows.
 ///
@@ -642,6 +691,16 @@ fn put<'a>(places: &mut Places<'a>, socket: Socket<'a>) -> usize {
     places.len() - 1
 }
 
+/// A set's TCP layer, on its arenas: no rows yet, and the places of the
+/// resets it owes.
+fn tcp_layer<'a>() -> Tcp<TcpArena<'a>> {
+    let arenas = TcpArenas {
+        rows: TcpRows(Vec::new()),
+        owed: [NO_RESET; RESETS],
+    };
+    Tcp::new(&TCP, arenas, [0; 32]).expect("the owed arena is the layout's")
+}
+
 impl<'a> SocketSet<'a> {
     /// An empty set. The storage smoltcp's set takes is not needed: the
     /// set keeps its rows itself.
@@ -649,9 +708,9 @@ impl<'a> SocketSet<'a> {
         let _ = sockets.into();
         Self {
             transports: Pair::new(
-                Tcp::new(TcpRows(Vec::new()), [0; 32]),
+                tcp_layer(),
                 fictionet_layer_tcp::PROTOCOL,
-                Udp::new(UdpRows(Vec::new())),
+                udp_layer(),
                 fictionet_layer_udp::PROTOCOL,
             ),
             seeded: false,
