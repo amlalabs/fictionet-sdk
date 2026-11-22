@@ -114,6 +114,33 @@ theorem point_ok : ∀ e, ¬ Keys.EcPublicMust (some .p256) (point.flatMap Asn1S
     simp at this)
   (pin := 7632925450101853354)
 
+/-- A compressed P-256 point: the form octet 2 and one coordinate. -/
+def compressed : List UInt8 := 2 :: List.replicate 32 0
+
+theorem compressed_bits_whole : (compressed.flatMap Asn1Spec.octetBits).length % 8 = 0 := by
+  rw [KeysChecks.octetBits_length]
+  simp [compressed]
+
+#rfc_acceptance KeysChecks.ec_point_compressed_rfc
+  (witness := ⟨0 :: compressed, compressed.flatMap Asn1Spec.octetBits, .p256, 32#usize, 0#usize,
+    by have := usize_max_ge; simp [compressed]; omega, by simp [Keys.Curve.fieldBytes],
+    octets_bits compressed,
+    ⟨2, List.replicate 32 0, KeysChecks.bitsToBytes_octets _, Or.inl rfl⟩,
+    compressed_bits_whole,
+    ⟨2, List.replicate 32 0, KeysChecks.bitsToBytes_octets _,
+      Or.inr ⟨Or.inl rfl, by simp [Keys.Curve.fieldBytes]⟩⟩, trivial⟩)
+  (mutant keys.point_length := fun _ _ => ok (.Err .Bits))
+  (refutes := fun claim => by
+    obtain ⟨f, _, _, h⟩ := claim (0 :: compressed) (compressed.flatMap Asn1Spec.octetBits) .p256
+      32#usize 0#usize (by have := usize_max_ge; simp [compressed]; omega)
+      (by simp [Keys.Curve.fieldBytes]) (octets_bits compressed)
+      ⟨2, List.replicate 32 0, KeysChecks.bitsToBytes_octets _, Or.inl rfl⟩
+      (compressed_bits_whole)
+      ⟨2, List.replicate 32 0, KeysChecks.bitsToBytes_octets _,
+        Or.inr ⟨Or.inl rfl, by simp [Keys.Curve.fieldBytes]⟩⟩
+    simp at h)
+  (pin := 11110285146238427625)
+
 theorem version_node (a : UInt8) (h : a.toNat < 128) :
     Asn1Spec.UIntNode (.prim (Asn1Spec.Tag.univ 2) [a]) a.toNat :=
   ⟨[a], rfl, ⟨by simp, fun _ _ _ he => by simp at he⟩, by
@@ -301,7 +328,7 @@ theorem ones_shape (v : Int) : List.Forall₂ (fun (it : fictionet_proto_asn1.as
   Keys.EcKeyMay => not covered
   Keys.EcKeyMust => KeysParse.ec_private_key_rfc
   Keys.EcKeyReceiver => not covered
-  Keys.EcPointCompressed => not covered
+  Keys.EcPointCompressed => KeysChecks.ec_point_compressed_rfc
   Keys.EcPointEncoding => not covered
   Keys.EcPrivateKeyTlv => not covered
   Keys.EcPublicMay => not covered
