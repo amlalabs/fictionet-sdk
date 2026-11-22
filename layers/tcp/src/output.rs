@@ -66,6 +66,26 @@ impl Built {
     }
 }
 
+/// What a pull finds a connection owes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Planned {
+    /// This segment.
+    Segment(Plan),
+    /// Nothing now, with text held back (a zero window, or the sender's SWS
+    /// avoidance): the persist timer runs.
+    Held,
+    /// Nothing.
+    Nothing,
+}
+
+/// A segment, or nothing.
+const fn segment_or_nothing(plan: Option<Plan>) -> Planned {
+    match plan {
+        Some(p) => Planned::Segment(p),
+        None => Planned::Nothing,
+    }
+}
+
 /// The segment a pull writes: its control bits, sequence number and how
 /// much text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,20 +99,39 @@ pub struct Plan {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
-    /// The text a segment may carry now from SND.NXT: as much as the send
-    /// window, cwnd and one segment allow, held back while a smaller
-    /// segment would go with data unacknowledged (Nagle).
+    /// The text a segment may carry now from SND.NXT, by the sender's SWS
+    /// avoidance (RFC 9293 section 3.8.6.2.1) with Nagle's bracket
+    /// (section 3.7.4): with U the usable window SND.UNA + SND.WND -
+    /// SND.NXT and D the octets queued and not yet sent, text goes when
+    /// min(D,U) >= Eff.snd.MSS; or, with Nagle off or nothing
+    /// unacknowledged (SND.NXT = SND.UNA), when all of D fits U (every
+    /// SEND is pushed) or min(D,U) is at least half the largest window
+    /// the peer offered (Fs = 1/2). Then as much as the window, cwnd and
+    /// one segment take.
     #[must_use]
     pub const fn sendable(&self) -> u64 {
         let s = &self.send;
+        let unsent = self.unsent();
+        let usable = sub0(s.una + s.window, s.next);
+        let both = min64(unsent, usable);
+        let bracket = matches!(self.nagle, Nagle::Off) | (s.next == s.una);
+        let full = both >= self.agreed.send_mss;
+        let all = bracket & (unsent <= usable);
+        let half = bracket & (2 * both >= s.max_window);
+        if full | all | half {
+            self.fits(unsent)
+        } else {
+            0
+        }
+    }
+
+    /// As much of the `unsent` octets as the send window, cwnd and one
+    /// segment take from SND.NXT.
+    const fn fits(&self, unsent: u64) -> u64 {
+        let s = &self.send;
         let window = min64(s.window, self.congestion.cwnd);
         let room = sub0(s.una + window, s.next);
-        let unsent = self.unsent();
-        let count = min64(min64(room, unsent), self.agreed.send_mss);
-        let flight = s.next > s.una;
-        let small = count < self.agreed.send_mss;
-        let nagle = matches!(self.nagle, Nagle::On) & flight & small & (count < unsent);
-        if nagle { 0 } else { count }
+        min64(min64(room, unsent), self.agreed.send_mss)
     }
 
     /// Whether the FIN goes on a segment at SND.NXT carrying `text`
@@ -109,11 +148,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// What a pull sends now, if anything.
     #[must_use]
-    pub const fn plan(&self) -> Option<Plan> {
+    pub const fn plan(&self) -> Planned {
         match self.state {
-            State::Closed | State::Listen | State::TimeWait => self.plan_ack(),
-            State::SynSent => self.plan_syn(SYN),
-            State::SynReceived => self.plan_syn(SYN | ACK),
+            State::Closed | State::Listen | State::TimeWait => segment_or_nothing(self.plan_ack()),
+            State::SynSent => segment_or_nothing(self.plan_syn(SYN)),
+            State::SynReceived => segment_or_nothing(self.plan_syn(SYN | ACK)),
             _ => self.plan_open(),
         }
     }
@@ -143,8 +182,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     }
 
     /// Text, the FIN, or an owed acknowledgment, in a synchronized state.
-    const fn plan_open(&self) -> Option<Plan> {
-        let text = self.sendable();
+    /// When the persist timer has run out with text held, the text goes
+    /// anyway: as much as fits, or one octet into a zero window (sections
+    /// 3.8.6.1 and 3.8.6.2.1, the override timeout).
+    const fn plan_open(&self) -> Planned {
+        let unsent = self.unsent();
+        let text = if unsent > 0 { self.sendable() } else { 0 };
         let fin = self.fin_goes(text);
         if (text > 0) | fin {
             let mut flags = ACK;
@@ -154,20 +197,30 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             if fin {
                 flags |= FIN;
             }
-            return Some(Plan {
+            return Planned::Segment(Plan {
                 flags,
                 seq: self.send.next,
                 text,
             });
         }
-        if reached(self.timers.persist, self.now) & (self.unsent() > 0) {
-            return Some(Plan {
+        if reached(self.timers.persist, self.now) & (unsent > 0) {
+            let fits = self.fits(unsent);
+            return Planned::Segment(Plan {
                 flags: ACK | PSH,
                 seq: self.send.next,
-                text: 1,
+                text: if fits > 0 { fits } else { 1 },
             });
         }
-        self.plan_ack()
+        match self.plan_ack() {
+            Some(p) => Planned::Segment(p),
+            None => {
+                if unsent > 0 {
+                    Planned::Held
+                } else {
+                    Planned::Nothing
+                }
+            }
+        }
     }
 
     /// The options of a segment with control bits `flags`: on a SYN, the
@@ -328,17 +381,26 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
     }
 
-    /// The persist timer runs while text waits on a zero window and
-    /// nothing is outstanding (section 3.8.6.1).
+    /// The persist timer runs while text waits with nothing unacknowledged
+    /// (SND.NXT = SND.UNA): on a zero window (section 3.8.6.1), or held
+    /// back by the sender's SWS avoidance (section 3.8.6.2.1, the override
+    /// timeout).
     const fn arm_persist(&mut self, now: u64) {
-        let stalled = (self.unsent() > 0) & (self.send.window == 0);
-        let outstanding = self.send.max > self.send.una;
-        if stalled & !outstanding & (self.timers.persist == FAR) {
+        let held = (self.unsent() > 0) & (self.send.next == self.send.una);
+        if !held {
+            self.timers.persist = FAR;
+            return;
+        }
+        if self.timers.persist == FAR {
             self.timers.persist = now.saturating_add(self.rto_ms());
         }
-        if !stalled {
-            self.timers.persist = FAR;
-        }
+    }
+
+    /// A pull found text held at `now` and nothing to send: the persist
+    /// timer starts.
+    pub const fn hold(&mut self, now: u64) {
+        self.arm_persist(now);
+        self.timers.settle();
     }
 
     /// The timers due at `now` (RFC 6298 section 5, RFC 9293 sections
