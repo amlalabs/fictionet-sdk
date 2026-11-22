@@ -244,4 +244,92 @@ theorem packet_pn_rfc (bytes : Slice U8) (cidLen : Usize) :
     | _ => trivial
   · trivial
 
+/-- Neither version RFC 9000 and RFC 9369 define is reserved. -/
+theorem not_reserved (v : QuicSpec.Version) : ¬ QuicSpec.ReservedVersion v.wire := by
+  rintro ⟨-, h⟩
+  have := h 0 (by decide)
+  cases v <;> simp [QuicSpec.Version.wire] at this
+
+theorem supported_wire (v : QuicSpec.Version) : QuicSpec.VersionSupported (fun _ => True) v.wire :=
+  ⟨v, ofWire_wire v, trivial⟩
+
+/-- RFC 9000 6, 15 and 17.2, RFC 9369 3: `Packet::read` reads a Version
+Negotiation packet exactly for version 0, a packet of a defined version
+(QUIC version 1 or 2, never a reserved one) as that version's packet, and
+every other version as a packet of a version it does not know. -/
+theorem packet_version_rfc (bytes : Slice U8) (cidLen : Usize) :
+    quic.Packet.read bytes cidLen ⦃ res =>
+      match res with
+      | .Ok (p, _) =>
+          match p with
+          | .Short .. => True
+          | .VersionNegotiation .. => QuicSpec.longVersion (octs bytes.val) = 0
+          | .OtherVersion .. => QuicSpec.longVersion (octs bytes.val) ≠ 0 ∧
+              ¬ QuicSpec.VersionSupported (fun _ => True) (QuicSpec.longVersion (octs bytes.val))
+          | _ => QuicSpec.VersionSupported (fun _ => True) (QuicSpec.longVersion (octs bytes.val)) ∧
+              ¬ QuicSpec.ReservedVersion (QuicSpec.longVersion (octs bytes.val))
+      | .Err _ => True ⦄ := by
+  apply spec_mono (packet_took bytes cidLen)
+  rintro res hres
+  rcases res with ⟨p, n⟩ | e
+  · obtain ⟨hle, hunb, hm⟩ := hres
+    have hsplit : octs bytes.val = octs (bytes.val.take n.val) ++ octs (bytes.val.drop n.val) := by
+      rw [← List.map_append, List.take_append_drop]
+    have whole : Unbounded p → bytes.val.take n.val = bytes.val :=
+      fun hu => List.take_of_length_le (by rw [hunb hu])
+    cases p with
+    | Short spin kp dcid number payload => trivial
+    | VersionNegotiation unused h versions =>
+      have ht := whole trivial
+      obtain ⟨hv0, vs, -, hu, hd255, hs255, -, -, himg⟩ := hm
+      rw [ht] at himg
+      have hpre : QuicSpec.LongPrefix (octs bytes.val) 0 (octs (spanBytes bytes h.dcid))
+          (octs (spanBytes bytes h.scid)) (vs.flatMap (QuicSpec.beBytes 4)) :=
+        ⟨UInt8.ofNat (0x80 + unused.val), by rw [himg], hd255, hs255, by decide⟩
+      exact longVersion_of_prefix hpre
+    | OtherVersion bits h data =>
+      have ht := whole trivial
+      obtain ⟨hv0, hk, hb, hb0, hp⟩ := hm
+      rw [ht] at hp
+      have hlv := longVersion_of_prefix hp
+      refine ⟨by rw [hlv]; exact hv0, ?_⟩
+      rintro ⟨v, hv, -⟩
+      rw [hlv, ofWire_none _ (fun e => hk (Or.inl e)) (fun e => hk (Or.inr e))] at hv
+      cases hv
+    | Retry unused h token tag =>
+      have ht := whole trivial
+      obtain ⟨v, hvw, hu, hd20, hs20, -, -, himg⟩ := hm
+      rw [ht] at himg
+      unfold QuicSpec.retryWithoutTag at himg
+      have hpre : QuicSpec.LongPrefix (octs bytes.val) v.wire (octs (spanBytes bytes h.dcid))
+          (octs (spanBytes bytes h.scid)) (octs (spanBytes bytes token) ++
+            octs (spanBytes bytes tag)) :=
+        ⟨UInt8.ofNat (0xC0 + 16 * QuicSpec.LongType.bits v .retry + unused.val),
+          by rw [himg]; simp only [List.append_assoc],
+          le_trans hd20 (by norm_num), le_trans hs20 (by norm_num), wire_lt v⟩
+      rw [longVersion_of_prefix hpre]
+      exact ⟨supported_wire v, not_reserved v⟩
+    | Initial h token l number payload =>
+      obtain ⟨v, hvw, pnOff, tl, htl, hlp⟩ := hm
+      obtain ⟨-, -, rest, hpre⟩ := first_of_long hlp (by decide)
+        (by simp only [↓reduceIte]; exact ⟨tl, _, _, htl, rfl, rfl⟩) (octs (bytes.val.drop n.val))
+      rw [← hsplit] at hpre
+      rw [longVersion_of_prefix hpre]
+      exact ⟨supported_wire v, not_reserved v⟩
+    | ZeroRtt h l number payload =>
+      obtain ⟨v, hvw, pnOff, hlp⟩ := hm
+      obtain ⟨-, -, rest, hpre⟩ := first_of_long hlp (by decide) (by simp)
+        (octs (bytes.val.drop n.val))
+      rw [← hsplit] at hpre
+      rw [longVersion_of_prefix hpre]
+      exact ⟨supported_wire v, not_reserved v⟩
+    | Handshake h l number payload =>
+      obtain ⟨v, hvw, pnOff, hlp⟩ := hm
+      obtain ⟨-, -, rest, hpre⟩ := first_of_long hlp (by decide) (by simp)
+        (octs (bytes.val.drop n.val))
+      rw [← hsplit] at hpre
+      rw [longVersion_of_prefix hpre]
+      exact ⟨supported_wire v, not_reserved v⟩
+  · trivial
+
 end QuicPacketBits

@@ -10,6 +10,7 @@ import QuicPacketSplit
 import QuicPacketBits
 import QuicFrameFields
 import QuicFrameWriteRfc
+import QuicIntegerMeaning
 import QuicWire
 import QuicPacketWire
 
@@ -258,6 +259,28 @@ theorem none31 : QuicSpec.NoFrameAt
     simp at hk)
   (pin := 14281342805086637770)
 
+#rfc_acceptance QuicIntegerMeaning.integer_meaning_rfc
+  (witness := ⟨[], trivial⟩)
+  (mutant quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
+  (refutes := fun claim => by
+    have h := claim [37#u8]
+    simp only [List.foldlM, pure_tc_eq, bind_tc_ok, spec_ok] at h
+    simp only [quic.varint.Integer.EMPTY] at h
+    exact absurd h.1 (by decide))
+  (pin := 17900669151644262293)
+
+#rfc_acceptance QuicPacketBits.packet_version_rfc
+  (witness := ⟨sl [], 0#usize, trivial⟩)
+  (mutant quic.Packet.read := fun _ _ =>
+    ok (.Ok (.OtherVersion 0#u8 ⟨0#u32, ⟨0#usize, 0#usize⟩, ⟨0#usize, 0#usize⟩⟩
+      ⟨0#usize, 0#usize⟩, 0#usize)))
+  (refutes := fun claim => by
+    have h := claim (sl []) 0#usize
+    rw [spec_ok] at h
+    obtain ⟨hne, -⟩ := h
+    exact hne (by simp [sl, QuicSpec.longVersion, QuicSpec.beNat, QuicSpec.toWire, Wire.beNat]))
+  (pin := 12352387783995492904)
+
 end QuicAcceptance
 
 #rfc_coverage (spec := QuicProtoSpec, WireVarint, QuicWire, QuicPacketWire)
@@ -270,10 +293,10 @@ end QuicAcceptance
   QuicSpec.VarintMinEnc => QuicWriterRfc.varint_write_rfc
   QuicSpec.VarintsEnc => QuicFrameRfc.frame_read_rfc
   Wire.Varint.write => QuicWriterRfc.varint_write_rfc
-  Wire.Varint.Partial.Valid => not covered
+  Wire.Varint.Partial.Valid => QuicIntegerMeaning.integer_meaning_rfc
   Wire.Varint.Partial.feed => QuicIntegerRfc.integer_feed_rfc
-  Wire.Varint.Result.Meaning => not covered
-  Wire.Varint.Result.Suffix => not covered
+  Wire.Varint.Result.Meaning => QuicIntegerMeaning.integer_meaning_rfc
+  Wire.Varint.Result.Suffix => QuicIntegerMeaning.integer_meaning_rfc
   -- RFC 9000 sections 12.4 and 19: frames.
   QuicSpec.BodyEnc => QuicFrameRfc.frame_read_rfc
   QuicSpec.FrameWire => QuicFrameRfc.frame_read_rfc
@@ -300,8 +323,8 @@ end QuicAcceptance
   QuicSpec.PnLenOk => not covered
   QuicSpec.VnDecode => QuicPacketSplit.vn_decode_rfc
   QuicSpec.StatelessResetEnc => not covered
-  QuicSpec.ReservedVersion => not covered
-  QuicSpec.VersionSupported => not covered
+  QuicSpec.ReservedVersion => QuicPacketBits.packet_version_rfc
+  QuicSpec.VersionSupported => QuicPacketBits.packet_version_rfc
   QuicSpec.HpProtected => not covered
   QuicSpec.SampleComplete => not covered
   QuicSpec.RetryTagValid => not covered
