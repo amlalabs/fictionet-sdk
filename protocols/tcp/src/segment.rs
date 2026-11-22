@@ -291,7 +291,7 @@ const fn ones_eq(a: u16, b: u16) -> bool {
 
 /// An option-length its kind's format does not allow
 /// (`TcpProtoSpec.wrongLength`).
-const fn wrong_length(kind: u8, length: usize) -> bool {
+pub(crate) const fn wrong_length(kind: u8, length: usize) -> bool {
     match kind {
         MSS => length != 4,
         WINDOW_SCALE => length != 3,

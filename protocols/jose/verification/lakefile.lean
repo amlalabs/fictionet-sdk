@@ -31,3 +31,6 @@ package joseProto where
 @[default_target] lean_lib JoseJwkRfc
 @[default_target] lean_lib JoseVerifyRfc
 @[default_target] lean_lib JoseVerifyExample
+@[default_target] lean_lib JoseUriRfc
+@[default_target] lean_lib JoseClaimsRfc
+@[default_target] lean_lib JoseJwtRfc

@@ -7,6 +7,7 @@ public import FictionetCodec.Groups.emit_PutBytes
 public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Seq_new
 public import FictionetCodec.Groups.parse_Span_of
+public import FictionetProtoTcp.Groups.segment_wrong_length
 public import FictionetProtoTcp.Groups.tcp_MAX_OPTIONS
 public import FictionetProtoTcp.Groups.tcp_Error
 public import FictionetProtoTcp.Groups.tcp_TcpOption
@@ -112,13 +113,17 @@ def tcp.TcpOption.emitter
             if val1 > tcp.MAX_OPTIONS
             then ok (core.result.Result.Err tcp.Error.Length)
             else
-              let length ← lift (UScalar.cast .U8 val1)
-              let pa ←
-                fictionet_codec.emit.PutArray.new
-                  (Array.make 2#usize [ kind, length ])
-              let pb ← fictionet_codec.emit.PutBytes.new val
-              let s ← fictionet_codec.parse.Seq.new pa pb
-              ok (core.result.Result.Ok (tcp.OptionEncoder.Other s))
+              let b ← segment.wrong_length kind val1
+              if b
+              then ok (core.result.Result.Err tcp.Error.Length)
+              else
+                let length ← lift (UScalar.cast .U8 val1)
+                let pa ←
+                  fictionet_codec.emit.PutArray.new
+                    (Array.make 2#usize [ kind, length ])
+                let pb ← fictionet_codec.emit.PutBytes.new val
+                let s ← fictionet_codec.parse.Seq.new pa pb
+                ok (core.result.Result.Ok (tcp.OptionEncoder.Other s))
           | core.ops.control_flow.ControlFlow.Break residual =>
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               tcp.OptionEncoder (core.convert.FromSame tcp.Error) residual
