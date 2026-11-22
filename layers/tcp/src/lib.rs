@@ -33,7 +33,7 @@ pub use user::CallError;
 use core::marker::PhantomData;
 
 use fictionet_core::layer::{Arrival, Header, Layer};
-use fictionet_layer_boundary::{Addresses, Datagram, Nothing, PortRefusal, Rows};
+use fictionet_layer_boundary::{Addresses, Datagram, Blank, PortRefusal, Rows};
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
 /// A reset the host owes for a segment no connection took.
@@ -43,8 +43,10 @@ pub struct Owed {
     pub ends: Ends,
     /// The reset's sequence number.
     pub seq: u32,
-    /// Its acknowledgment, with the ACK bit, or none.
-    pub ack: Option<u32>,
+    /// Its acknowledgment number; zero without the ACK bit.
+    pub ack: u32,
+    /// Its control bits: RST, or RST and ACK.
+    pub flags: u8,
 }
 
 /// How many resets the host holds for sending at once. One more is not
@@ -85,8 +87,10 @@ pub struct Tcp<B, R> {
     pub rows: R,
     /// The rows' buffers' type.
     pub buffers: PhantomData<B>,
-    /// The resets owed, first `owed_len`.
+    /// The resets owed, `owed_len` from `owed_start` round.
     pub owed: [Owed; OWED_MAX],
+    /// Where the first owed lies.
+    pub owed_start: usize,
     /// How many.
     pub owed_len: usize,
     /// The next ISS (RFC 9293 section 3.4.1): a clock-driven counter the
@@ -213,7 +217,8 @@ const NO_RESET: Owed = Owed {
         remote_port: 0,
     },
     seq: 0,
-    ack: None,
+    ack: 0,
+    flags: 0,
 };
 
 /// TCP's protocol number.
@@ -226,6 +231,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
             rows,
             buffers: PhantomData,
             owed: [NO_RESET; OWED_MAX],
+            owed_start: 0,
             owed_len: 0,
             iss: seed,
             turn: 0,
@@ -275,15 +281,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
             Reply::Reset(seq) => Owed {
                 ends,
                 seq,
-                ack: None,
+                ack: 0,
+                flags: RST,
             },
             Reply::ResetAck(ack) => Owed {
                 ends,
                 seq: 0,
-                ack: Some(ack),
+                ack,
+                flags: RST | ACK,
             },
         };
-        self.owed[self.owed_len] = owed;
+        self.owed[(self.owed_start + self.owed_len) % OWED_MAX] = owed;
         self.owed_len += 1;
     }
 
@@ -314,7 +322,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
     pub fn choose(&mut self, now: u64) -> Option<(usize, Network)> {
         if self.owed_len > 0 {
             self.prepared = Prepared::Reset;
-            return Some((segment::FIXED_LEN, self.owed[0].ends.network));
+            return Some((segment::FIXED_LEN, self.owed[self.owed_start].ends.network));
         }
         let count = self.rows.count();
         let mut seen = 0;
@@ -382,23 +390,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
 
     /// Writes the first reset owed into `out`, twenty octets.
     fn write_reset(&mut self, out: &mut [u8]) {
-        let owed = self.owed[0];
-        let mut at = 1;
-        while at < self.owed_len {
-            self.owed[at - 1] = self.owed[at];
-            at += 1;
-        }
+        let owed = self.owed[self.owed_start];
+        self.owed_start = (self.owed_start + 1) % OWED_MAX;
         self.owed_len -= 1;
-        let (flags, ack) = match owed.ack {
-            Some(a) => (RST | ACK, a),
-            None => (RST, 0),
-        };
         let outgoing = Outgoing {
             source_port: owed.ends.local_port,
             destination_port: owed.ends.remote_port,
             sequence: owed.seq,
-            acknowledgment: ack,
-            flags,
+            acknowledgment: owed.ack,
+            flags: owed.flags,
             window: 0,
             urgent: 0,
             options: Summary::absent(),
@@ -548,26 +548,26 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>>(
 /// calls go to its rows.
 impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Layer for Tcp<B, R> {
     type Below = Datagram;
-    type Above = Nothing;
-    type Request = Nothing;
+    type Above = Blank;
+    type Request = Blank;
     type Requested = Datagram;
     type Refusal = PortRefusal;
-    type UpperRefusal = Nothing;
+    type UpperRefusal = Blank;
 
     #[inline]
-    fn arrive(&mut self, now: u64, below: &Datagram, octets: &[u8]) -> Arrival<Nothing, PortRefusal> {
+    fn arrive(&mut self, now: u64, below: &Datagram, octets: &[u8]) -> Arrival<Blank, PortRefusal> {
         let network = network_of(&below.addresses);
         let _ = self.take(&network, octets, now);
         Arrival::Done
     }
 
-    fn refused(&mut self, _now: u64, _below: &Datagram, _octets: &[u8], _why: Nothing) {}
+    fn refused(&mut self, _now: u64, _below: &Datagram, _octets: &[u8], _why: Blank) {}
 
-    fn header(&self, _request: &Nothing) -> Option<Header<Datagram>> {
+    fn header(&self, _request: &Blank) -> Option<Header<Datagram>> {
         None
     }
 
-    fn want(&mut self, _now: u64, _request: &Nothing) {}
+    fn want(&mut self, _now: u64, _request: &Blank) {}
 
     #[inline]
     fn prepare(&mut self, now: u64) -> Option<Header<Datagram>> {
@@ -588,7 +588,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Layer for Tcp<B, R> {
         self.write_chosen(now, out);
     }
 
-    fn wrap(&mut self, _now: u64, _request: &Nothing, _out: &mut [u8]) {}
+    fn wrap(&mut self, _now: u64, _request: &Blank, _out: &mut [u8]) {}
 
     fn wake(&self) -> u64 {
         self.earliest()

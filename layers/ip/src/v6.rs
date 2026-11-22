@@ -3,7 +3,7 @@
 use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::Bytewise;
 use fictionet_core::layer::{Arrival, PairRefusal, Range};
-use fictionet_layer_boundary::{Addresses, Cast, Datagram, Frame, Nothing, PortRefusal};
+use fictionet_layer_boundary::{Addresses, Cast, Datagram, Frame, Blank, PortRefusal};
 
 use crate::Ip;
 
@@ -104,30 +104,15 @@ pub fn walk(p: &[u8]) -> Option<V6> {
     let mut next = p[6];
     let mut at = HEADER;
     let mut first = true;
-    loop {
-        if next == HOP_BY_HOP {
-            if !first {
-                return None;
-            }
-        } else if (next != DESTINATION) & (next != ROUTING) {
-            break;
-        }
-        if at + 8 > end {
-            return None;
-        }
-        let length = 8 + 8 * (p[at + 1] as usize);
-        if at + length > end {
-            return None;
-        }
-        if (next == ROUTING) & (p[at + 3] != 0) {
-            return None;
-        }
-        if ((next == HOP_BY_HOP) | (next == DESTINATION)) && !options_skippable(&p[at + 2..at + length]) {
-            return None;
-        }
-        next = p[at];
-        at += length;
+    let mut going = Ext::Next { next, at };
+    while let Ext::Next { next: n, at: a } = going {
+        next = n;
+        at = a;
+        going = extension(p, end, next, at, first);
         first = false;
+    }
+    if matches!(going, Ext::Bad) {
+        return None;
     }
     if (next == FRAGMENT) | (next == NO_NEXT) {
         return None;
@@ -139,6 +124,55 @@ pub fn walk(p: &[u8]) -> Option<V6> {
         source: be128(p, 8),
         destination: be128(p, 24),
     })
+}
+
+/// One step of the walk over the extension headers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ext {
+    /// The next header is `next`, at `at`.
+    Next {
+        /// Its type.
+        next: u8,
+        /// Where it starts.
+        at: usize,
+    },
+    /// The upper-layer header is reached.
+    End,
+    /// The packet is discarded.
+    Bad,
+}
+
+/// The extension header `next` at `at`, in a packet ending at `end`: the
+/// header after it, the end of the walk at an upper-layer header, or the
+/// discard of the packet (RFC 8200 section 4).
+fn extension(p: &[u8], end: usize, next: u8, at: usize, first: bool) -> Ext {
+    if next == HOP_BY_HOP {
+        if !first {
+            return Ext::Bad;
+        }
+    } else if (next != DESTINATION) & (next != ROUTING) {
+        return Ext::End;
+    }
+    if at + 8 > end {
+        return Ext::Bad;
+    }
+    let length = 8 + 8 * (p[at + 1] as usize);
+    if at + length > end {
+        return Ext::Bad;
+    }
+    if (next == ROUTING) & (p[at + 3] != 0) {
+        return Ext::Bad;
+    }
+    let options = (next == HOP_BY_HOP) | (next == DESTINATION);
+    if options {
+        if !options_skippable(&p[at + 2..at + length]) {
+            return Ext::Bad;
+        }
+    }
+    Ext::Next {
+        next: p[at],
+        at: at + length,
+    }
 }
 
 /// Whether every option of an options header may be skipped: Pad1, PadN,
@@ -172,7 +206,7 @@ const fn source_ok(source: u128) -> bool {
 
 /// An IPv6 packet from the link: its headers walked, its payload handed
 /// up, ICMPv6 echo answered here.
-pub fn arrive(ip: &mut Ip, now: u64, below: &Frame, p: &[u8]) -> Arrival<Datagram, Nothing> {
+pub fn arrive(ip: &mut Ip, now: u64, below: &Frame, p: &[u8]) -> Arrival<Datagram, Blank> {
     let _ = (now, below);
     let Some(h) = walk(p) else {
         return Arrival::Done;

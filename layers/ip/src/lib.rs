@@ -18,7 +18,7 @@ pub use v4::{V4, header_ok4};
 pub use v6::V6;
 
 use fictionet_core::layer::{Arrival, Header, Layer, PairRefusal};
-use fictionet_layer_boundary::{Addresses, Datagram, Frame, Hop, Nothing, PortRefusal, Version};
+use fictionet_layer_boundary::{Addresses, Datagram, Frame, Hop, Blank, PortRefusal, Version};
 
 /// The most addresses of each version an interface holds.
 pub const ADDRESSES: usize = 4;
@@ -235,11 +235,11 @@ impl Layer for Ip {
     type Above = Datagram;
     type Request = Datagram;
     type Requested = Hop;
-    type Refusal = Nothing;
+    type Refusal = Blank;
     type UpperRefusal = PairRefusal<PortRefusal>;
 
     #[inline]
-    fn arrive(&mut self, now: u64, below: &Frame, octets: &[u8]) -> Arrival<Datagram, Nothing> {
+    fn arrive(&mut self, now: u64, below: &Frame, octets: &[u8]) -> Arrival<Datagram, Blank> {
         match below.version {
             Version::V4 => v4::arrive(self, now, below, octets),
             Version::V6 => v6::arrive(self, now, below, octets),

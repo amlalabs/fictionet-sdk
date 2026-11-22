@@ -121,11 +121,12 @@ pub enum PortRefusal {
     Unreachable,
 }
 
-/// No reason: a layer that refuses nothing.
+/// Nothing said: what a layer that says nothing of an item, or refuses
+/// nothing, passes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Nothing {
+pub enum Blank {
     /// The one value.
-    Nothing,
+    Empty,
 }
 
 /// The rows of a layer that keeps one row per endpoint (a transport's

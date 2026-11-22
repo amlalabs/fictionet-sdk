@@ -10,7 +10,7 @@
 //! where it is, and an ARP request goes instead.
 
 use fictionet_core::layer::{Arrival, Header, Layer, Range};
-use fictionet_layer_boundary::{Cast, Frame, Hop, Nothing, Version};
+use fictionet_layer_boundary::{Cast, Frame, Hop, Blank, Version};
 
 /// Ethernet's header: two addresses and the type.
 pub const HEADER: usize = 14;
@@ -89,8 +89,10 @@ pub struct Link {
     pub asked: u32,
     /// When it was asked for; `u64::MAX` for never.
     pub asked_at: u64,
-    /// The ARP packets owed, first `owed_len`.
+    /// The ARP packets owed, `owed_len` from `owed_start` round.
     pub owed: [Owed; OWED_MAX],
+    /// Where the first owed lies.
+    pub owed_start: usize,
     /// How many.
     pub owed_len: usize,
     /// The latest time the link was called at: the time its cache is read
@@ -141,6 +143,7 @@ impl Link {
             asked: 0,
             asked_at: u64::MAX,
             owed: [NOTHING_OWED; OWED_MAX],
+            owed_start: 0,
             owed_len: 0,
             now: 0,
         }
@@ -159,41 +162,69 @@ impl Link {
         false
     }
 
+    /// Where the neighbour `address` is kept, or `NEIGHBOURS` when it is
+    /// not.
+    #[must_use]
+    pub fn place_of(&self, address: u32) -> usize {
+        let mut at = 0;
+        while at < NEIGHBOURS {
+            let kept = self.neighbours[at].address;
+            if kept == address {
+                return at;
+            }
+            at += 1;
+        }
+        NEIGHBOURS
+    }
+
+    /// The place kept the shortest: the one a new neighbour takes.
+    #[must_use]
+    pub fn oldest(&self) -> usize {
+        let mut best = 0;
+        let mut best_until = self.neighbours[0].until;
+        let mut at = 1;
+        while at < NEIGHBOURS {
+            let until = self.neighbours[at].until;
+            if until < best_until {
+                best = at;
+                best_until = until;
+            }
+            at += 1;
+        }
+        best
+    }
+
     /// The link address of the neighbour `address` at `now`, if known.
     #[must_use]
     pub fn lookup(&self, address: u32, now: u64) -> Option<[u8; 6]> {
-        let mut at = 0;
-        while at < NEIGHBOURS {
-            let n = self.neighbours[at];
-            if (n.address == address) & (address != 0) & (now < n.until) {
-                return Some(n.link);
-            }
-            at += 1;
+        if address == 0 {
+            return None;
         }
-        None
+        let at = self.place_of(address);
+        if at == NEIGHBOURS {
+            return None;
+        }
+        let n = self.neighbours[at];
+        if now < n.until { Some(n.link) } else { None }
     }
 
-    /// Learns or refreshes `address` at `link` (RFC 826's merge), in its
-    /// place, or a free or the oldest one when `insert`.
+    /// Learns or refreshes `address` at `link` (RFC 826's merge): in its
+    /// place, or, when `insert`, in the place kept the shortest. Answers
+    /// whether it was kept already.
     pub fn learn(&mut self, address: u32, link: [u8; 6], now: u64, insert: Insert) -> bool {
-        let mut oldest = 0;
-        let mut at = 0;
-        while at < NEIGHBOURS {
-            if self.neighbours[at].address == address {
-                self.neighbours[at].link = link;
-                self.neighbours[at].until = now.saturating_add(KEEP_MS);
-                return true;
-            }
-            if self.neighbours[at].until < self.neighbours[oldest].until {
-                oldest = at;
-            }
-            at += 1;
+        let until = now.saturating_add(KEEP_MS);
+        let at = self.place_of(address);
+        if at < NEIGHBOURS {
+            self.neighbours[at].link = link;
+            self.neighbours[at].until = until;
+            return true;
         }
         if matches!(insert, Insert::Yes) {
+            let oldest = self.oldest();
             self.neighbours[oldest] = Neighbour {
                 address,
                 link,
-                until: now.saturating_add(KEEP_MS),
+                until,
             };
         }
         false
@@ -202,7 +233,7 @@ impl Link {
     /// Queues an ARP packet, unless the queue is full.
     const fn owe(&mut self, owed: Owed) {
         if self.owed_len < OWED_MAX {
-            self.owed[self.owed_len] = owed;
+            self.owed[(self.owed_start + self.owed_len) % OWED_MAX] = owed;
             self.owed_len += 1;
         }
     }
@@ -304,15 +335,15 @@ fn write_header(out: &mut [u8], destination: &[u8; 6], source: &[u8; 6], kind: u
 }
 
 impl Layer for Link {
-    type Below = Nothing;
+    type Below = Blank;
     type Above = Frame;
     type Request = Hop;
-    type Requested = Nothing;
-    type Refusal = Nothing;
-    type UpperRefusal = Nothing;
+    type Requested = Blank;
+    type Refusal = Blank;
+    type UpperRefusal = Blank;
 
     #[inline]
-    fn arrive(&mut self, now: u64, _below: &Nothing, octets: &[u8]) -> Arrival<Frame, Nothing> {
+    fn arrive(&mut self, now: u64, _below: &Blank, octets: &[u8]) -> Arrival<Frame, Blank> {
         if matches!(self.medium, Medium::Ip) {
             return arrive_ip(octets);
         }
@@ -343,20 +374,20 @@ impl Layer for Link {
         })
     }
 
-    fn refused(&mut self, _now: u64, _below: &Nothing, _octets: &[u8], _why: Nothing) {}
+    fn refused(&mut self, _now: u64, _below: &Blank, _octets: &[u8], _why: Blank) {}
 
     #[inline]
-    fn header(&self, request: &Hop) -> Option<Header<Nothing>> {
+    fn header(&self, request: &Hop) -> Option<Header<Blank>> {
         if matches!(self.medium, Medium::Ip) {
             return Some(Header {
                 len: 0,
-                requested: Nothing::Nothing,
+                requested: Blank::Empty,
             });
         }
         match self.destination(request, self.now) {
             Some(_) => Some(Header {
                 len: HEADER,
-                requested: Nothing::Nothing,
+                requested: Blank::Empty,
             }),
             None => None,
         }
@@ -385,14 +416,14 @@ impl Layer for Link {
     }
 
     #[inline]
-    fn prepare(&mut self, now: u64) -> Option<Header<Nothing>> {
+    fn prepare(&mut self, now: u64) -> Option<Header<Blank>> {
         self.advance(now);
         if self.owed_len == 0 {
             return None;
         }
         Some(Header {
             len: HEADER + ARP_LEN,
-            requested: Nothing::Nothing,
+            requested: Blank::Empty,
         })
     }
 
@@ -400,12 +431,8 @@ impl Layer for Link {
         if self.owed_len == 0 {
             return;
         }
-        let owed = self.owed[0];
-        let mut at = 1;
-        while at < self.owed_len {
-            self.owed[at - 1] = self.owed[at];
-            at += 1;
-        }
+        let owed = self.owed[self.owed_start];
+        self.owed_start = (self.owed_start + 1) % OWED_MAX;
         self.owed_len -= 1;
         let to = if owed.operation == 1 {
             BROADCAST
@@ -444,7 +471,7 @@ impl Layer for Link {
 }
 
 /// A packet on a bare IP link: its version from its first octet.
-fn arrive_ip(octets: &[u8]) -> Arrival<Frame, Nothing> {
+fn arrive_ip(octets: &[u8]) -> Arrival<Frame, Blank> {
     if octets.is_empty() {
         return Arrival::Done;
     }

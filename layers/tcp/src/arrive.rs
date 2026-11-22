@@ -96,8 +96,8 @@ pub const fn seg_of(decoded: &Decoded, len: usize) -> Seg {
 /// Section 3.10.7.4, Table 6: the acceptability test, on RCV.NXT `next`
 /// and RCV.WND `window`.
 #[must_use]
-pub const fn acceptable(next: u64, window: u64, seq: u32, length: u64) -> bool {
-    let position = lift_seq(next, seq);
+pub const fn acceptable(next: u64, window: u64, sequence: u32, length: u64) -> bool {
+    let position = lift_seq(next, sequence);
     if length == 0 {
         if window == 0 {
             return position == next;
@@ -500,13 +500,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// The send window's update (section 3.10.7.4): when the segment is
     /// newer than the last update.
-    fn update_window(&mut self, seq: u64, ack: u64, field: u16) {
+    fn update_window(&mut self, position: u64, ack: u64, field: u16) {
         let s = &mut self.send;
-        let newer = (s.wl1 < seq) | ((s.wl1 == seq) & (s.wl2 <= ack));
+        let newer = (s.wl1 < position) | ((s.wl1 == position) & (s.wl2 <= ack));
         if newer {
             let window = (field as u64) << self.agreed.send_shift;
             s.window = window;
-            s.wl1 = seq;
+            s.wl1 = position;
             s.wl2 = ack;
             if window > s.max_window {
                 s.max_window = window;

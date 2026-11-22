@@ -30,13 +30,13 @@ pub trait Layer {
     /// What this layer says of the octets it hands up.
     type Above;
     /// What the layer above asks of this layer with a unit it sends.
-    type Request: Copy;
+    type Request;
     /// What this layer asks of the layer below with a unit it sends.
-    type Requested: Copy;
+    type Requested;
     /// Why this layer refuses octets the layer below handed it.
-    type Refusal: Copy;
+    type Refusal;
     /// Why the layer above refuses octets this layer handed it.
-    type UpperRefusal: Copy;
+    type UpperRefusal;
 
     /// Takes the octets `octets` from below, with what the layer below
     /// says of them.
@@ -279,11 +279,11 @@ pub fn emit_through<L, U>(
     L: Layer,
     U: Layer<Requested = L::Request>,
 {
-    match *pending {
+    match pending {
         Pending::Lower => lower.emit(now, out),
         Pending::Upper { header, request } => {
-            upper.emit(now, &mut out[header..]);
-            lower.wrap(now, &request, out);
+            upper.emit(now, &mut out[*header..]);
+            lower.wrap(now, request, out);
         }
         Pending::Nothing => {}
     }
