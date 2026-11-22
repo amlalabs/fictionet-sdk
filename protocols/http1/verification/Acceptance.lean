@@ -295,6 +295,23 @@ open Http1Spec Http1Rfc
     simp [Witness.badFramed] at this)
   (pin := 11637676384387176835)
 
+#rfc_acceptance persists_recv
+  (witness := ⟨Witness.abSec, Witness.abRows, 1#usize, Witness.keepChoices, Witness.keep_lines, rfl,
+    true, [Witness.spec Witness.abL], Witness.oneRows_length _, by decide, rfl,
+    Witness.one_rows Witness.abL Witness.abL_len 3#u32 (by simp [Witness.abL]), ⟨1#u8, 1#u8⟩,
+    trivial⟩)
+  (mutant http1.head.persists := fun _ _ => ok false)
+  (refutes := fun claim => by
+    obtain ⟨out, rows', fi, -, -, hall⟩ := claim Witness.abSec Witness.abRows 1#usize
+      Witness.keepChoices Witness.keep_lines rfl true [Witness.spec Witness.abL]
+      (Witness.oneRows_length _) (by decide) rfl
+      (Witness.one_rows Witness.abL Witness.abL_len 3#u32 (by simp [Witness.abL])) ⟨1#u8, 1#u8⟩
+    obtain ⟨cn, b, -, hb, hiff⟩ := hall _ Witness.ab_section_keep
+    simp only [ok.injEq] at hb
+    subst hb
+    exact absurd (hiff.mpr Witness.ab_persists) (by simp))
+  (pin := 13138058624925618366)
+
 /-! ## Coverage of `Http1ProtoSpec`
 
 The rules the codec is responsible for: what a recipient reads (the grammar
@@ -343,6 +360,7 @@ refuse, and what a sender generates. -/
   Http1Spec.expectation => expect_recv
   Http1Spec.hasExpect100 => expect_recv
   Http1Spec.Framing => framing_recv
+  Http1Spec.persists => persists_recv
   Http1Spec.HostOk => host_ok_recv
   Http1Spec.ReadBody => not covered
   Http1Spec.RecvRequest => not covered

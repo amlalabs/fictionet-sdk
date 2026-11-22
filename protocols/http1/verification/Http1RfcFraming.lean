@@ -161,4 +161,41 @@ theorem framing_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (count : Us
       · simp only [Http1Bridge.Head.KindResultAgrees, hex] at hk
         cases k <;> cases k' <;> simp_all [Http1Bridge.Head.KindAgrees]
 
+theorem bool_of_iff {b : Bool} {P : Prop} {c : Bool} (h1 : b = true ↔ P) (h2 : c = true ↔ P) :
+    b = c := by
+  cases b <;> cases c <;> simp_all
+
+/-- RFC 9112 9.3: over a field section the strict recipient accepts, for a
+recipient that honors keep-alive from an HTTP/1.0 peer, `head::persists`
+on the Connection options `field::connection` reads at the section's first
+Connection line says the connection persists after the message exactly when
+the spec's `persists` holds for the message's version and fields. -/
+theorem persists_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (count : Usize)
+    (ch : Choices) (hch : StrictLines ch) (hk : ch.honorKeepAlive = true) (afterStart : Bool)
+    (fls : List Bytes)
+    (hlen : count.val ≤ rows.val.length) (hsmall : count.val < 2 ^ 32)
+    (hn : fls.length = count.val)
+    (hrows : ∀ k, k < count.val → ∃ row, rows.val[k]? = some row ∧
+      row.start.val ≤ row.end.val ∧ row.end.val ≤ sec.val.length ∧ row.next.val = 0 ∧
+      fls[k]? = some (((sec.val.take row.end.val).drop row.start.val).map
+        (fun b : U8 => UInt8.ofNat b.val)) ∧
+      row.clean = (((sec.val.take row.end.val).drop row.start.val).map
+        (fun b : U8 => UInt8.ofNat b.val)).all (fun x => isFieldVchar x || isWsp x))
+    (version : http1.start.Version) :
+    ∃ (out : http1.head.Section) (rows' : Slice http1.lines.Row) (fi : Usize),
+      http1.head.field_section sec rows count = ok (out, rows') ∧
+      http1.head.first_of out http1.field.CONNECTION = ok fi ∧
+      ∀ (fs : List Field), RecvFieldSection ch afterStart false fls fs →
+        ∃ cn b, http1.field.connection sec rows' fi false = ok cn ∧
+          http1.head.persists cn version = ok b ∧
+          (b = true ↔ persists ch ⟨version.major.val, version.minor.val⟩ fs) := by
+  obtain ⟨out, rows', fi, hsec, hfi, hall⟩ := connection_recv sec rows count ch hch afterStart fls
+    hlen hsmall hn hrows
+  refine ⟨out, rows', fi, hsec, hfi, ?_⟩
+  intro fs hrecv
+  obtain ⟨cn, hcn, -, hclose, hka, -⟩ := hall fs hrecv
+  refine ⟨cn, _, hcn, Http1Bridge.Head.persists_spec ch hk cn version fs
+    (bool_of_iff hclose (hasConnOptB_iff _ _)) (bool_of_iff hka (hasConnOptB_iff _ _)),
+    persistsB_iff _ _ _⟩
+
 end Http1Rfc
