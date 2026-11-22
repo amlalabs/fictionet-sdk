@@ -19,25 +19,27 @@ def EncodedPayload (members : Object) : Prop :=
 algorithm and the explicit type expected by the token's consumer. RFC 7515
 §4 permits duplicate refusal. This interface supports no critical
 extension, so RFC 7515 §4.1.11 makes every `crit` invalid for it. It has no
-`b64` member. -/
+`b64` member, and no `cty`: it has no nested JWTs (RFC 7519 §7.2 step 8). -/
 def HeaderGrammar (expected : Bytes) (members : Object) : Prop :=
   NamesUnique members ∧ expected ≠ [] ∧
     lookup (utf8 "alg") members = some (.text (utf8 "Ed25519")) ∧
     lookup (utf8 "typ") members = some (.text expected) ∧
-    lookup (utf8 "crit") members = none ∧ EncodedPayload members
+    lookup (utf8 "crit") members = none ∧ EncodedPayload members ∧
+    lookup (utf8 "cty") members = none
 
 def readHeader (expected : Bytes) (members : Object) : Option Bytes :=
   if (members.map Prod.fst).Nodup ∧ expected ≠ [] ∧
       lookup (utf8 "alg") members = some (.text (utf8 "Ed25519")) ∧
       lookup (utf8 "typ") members = some (.text expected) ∧
       lookup (utf8 "crit") members = none ∧
-      lookup (utf8 "b64") members = none then
+      lookup (utf8 "b64") members = none ∧
+      lookup (utf8 "cty") members = none then
     some expected
   else none
 
 theorem header_refines (admitted : HeaderGrammar expected members) :
     CompactHeader (· = utf8 "Ed25519") (fun _ => False) members := by
-  obtain ⟨unique, _, algorithm, _, critical, _⟩ := admitted
+  obtain ⟨unique, _, algorithm, _, critical, _, _⟩ := admitted
   exact ⟨unique, ⟨_, algorithm, rfl⟩, by simp [CriticalRecipient, critical]⟩
 
 theorem profile_resolves_unique (unique : NamesUnique members) :
@@ -115,7 +117,7 @@ theorem validJwt_refines {encode64 : Bytes → Bytes} {decode64 : Bytes → Byte
   exact ⟨encode64 header, encode64 payload, encode64 signature, header, signature, members,
     members, noDot header, noDot payload, noDot signature, received, decodes header,
     parses _ _ parsed, profile_resolves_unique checked.1, header_refines checked, trivial,
-    decodes payload, decodes signature, direct, Or.inl checked.2.2.2.2.2, verified⟩
+    decodes payload, decodes signature, direct, Or.inl checked.2.2.2.2.2.1, verified⟩
 
 /-- RFC 7517 §4.3 says `use` and `key_ops` should not be used together.
 This interface refuses a key that has both. -/

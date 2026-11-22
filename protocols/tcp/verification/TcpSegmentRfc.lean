@@ -1,0 +1,2146 @@
+import FictionetProtoTcp
+import CodecMeaning.Checksum
+import TcpProtoSpec.WireRoundTrip
+
+/-! # The whole-segment codec, in the RFC spec's terms
+
+What each function of `protocols/tcp/src/segment.rs` computes, over its
+Aeneas translation, stated with the TCP spec's own functions
+(`rfc/tcp`, `TcpProtoSpec`):
+
+* `options_spec`: `options` reads an option area of at most forty octets as
+  `parseOptions` does, with the same first error, and its summary holds the
+  first MSS, Window Scale and Timestamps option, SACK-Permitted, and every
+  SACK block (`Rep`).
+* `decode_spec`: `decode` gives `decode`'s answer on every octet string:
+  the same first error, or the same header (`hdrOf`), data and options. The
+  checksum is the codec's Internet checksum over the pseudo-header and the
+  segment with its checksum field passed over (`computed_spec`), which is
+  `computedChecksum`.
+* `encode_with_spec`, `begin_spec`, `write_spec`: the octets written are
+  `WireRoundTrip.encode` of the segment with the summary's options in the
+  order MSS, Window Scale, Timestamps, SACK-Permitted, SACK, then the
+  options of `extra` (`segOf`, `encode_eq`), whenever `header_len` finds
+  that they fit (`HlOut`).
+
+`TcpSegment` states the top theorems from these with the spec's terms only. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_proto_tcp fictionet_codec CodecMeaning
+
+set_option autoImplicit false
+
+namespace TcpSegmentRfc
+
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+
+theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
+    ∃ v, m = ok v ∧ P v := by
+  cases m <;> simp_all
+
+/-! ## Octets as the spec reads them -/
+
+/-- The octets of the translation as the spec's octets. -/
+def tb (l : List U8) : TcpProtoSpec.Bytes := l.map fun b => UInt8.ofNat b.val
+
+theorem u8_lt (b : U8) : b.val < 256 := by scalar_tac
+
+@[simp] theorem toNat_ofNat_u8 (b : U8) : (UInt8.ofNat b.val).toNat = b.val := by
+  have := u8_lt b
+  simp [UInt8.toNat_ofNat]
+
+@[simp] theorem tb_length (l : List U8) : (tb l).length = l.length := by simp [tb]
+
+theorem tb_drop (l : List U8) (n : Nat) : tb (l.drop n) = (tb l).drop n := by simp [tb, List.map_drop]
+
+theorem tb_take (l : List U8) (n : Nat) : tb (l.take n) = (tb l).take n := by simp [tb, List.map_take]
+
+theorem tb_cons (b : U8) (l : List U8) : tb (b :: l) = UInt8.ofNat b.val :: tb l := rfl
+
+theorem drop_cons_at (l : List U8) (n : Nat) (h : n < l.length) :
+    l.drop n = l[n] :: l.drop (n + 1) := by
+  exact List.drop_eq_getElem_cons h
+
+theorem ofNat_eq_iff (b : U8) (c : UInt8) : UInt8.ofNat b.val = c ↔ b.val = c.toNat := by
+  constructor
+  · intro h; rw [← h]; simp
+  · intro h
+    apply UInt8.toNat.inj
+    simp [h]
+
+theorem u8_ne_iff (a b : U8) : (a != b) = !decide (a.val = b.val) := by
+  by_cases h : a.val = b.val
+  · have := UScalar.eq_of_val_eq h
+    subst this
+    simp
+  · have hne : a ≠ b := fun e => h (by rw [e])
+    simp [hne, h]
+
+theorem usize_ne_iff (a b : Usize) : (a != b) = !decide (a.val = b.val) := by
+  by_cases h : a.val = b.val
+  · have := UScalar.eq_of_val_eq h
+    subst this
+    simp
+  · have hne : a ≠ b := fun e => h (by rw [e])
+    simp [hne, h]
+
+@[simp] theorem uscalar_mk_val (n : BitVec 8) : (UScalar.mk n : U8).val = n.toNat := rfl
+
+/-! ## Reading numbers -/
+
+theorem be16_spec (bytes : Slice U8) (at' : Usize) (h : at'.val + 2 ≤ bytes.length) :
+    segment.be16 bytes at' ⦃ v =>
+      v.val = bytes.val[at'.val]!.val * 256 + bytes.val[(at'.val + 1)]!.val ⦄ := by
+  unfold segment.be16
+  step*
+  rw [u16_from_be_bytes]
+  have h0 : at'.val < bytes.val.length := by scalar_tac
+  have h1 : at'.val + 1 < bytes.val.length := by scalar_tac
+  simp_all [Wire.beNat, List.getElem?_eq_getElem]
+
+theorem be32_spec (bytes : Slice U8) (at' : Usize) (h : at'.val + 4 ≤ bytes.length) :
+    segment.be32 bytes at' ⦃ v =>
+      v.val = ((bytes.val[at'.val]!.val * 256 + bytes.val[(at'.val + 1)]!.val) * 256 +
+        bytes.val[(at'.val + 2)]!.val) * 256 + bytes.val[(at'.val + 3)]!.val ⦄ := by
+  unfold segment.be32
+  step*
+  rw [u32_from_be_bytes]
+  have h0 : at'.val < bytes.val.length := by scalar_tac
+  have h1 : at'.val + 1 < bytes.val.length := by scalar_tac
+  have h2 : at'.val + 2 < bytes.val.length := by scalar_tac
+  have h3 : at'.val + 3 < bytes.val.length := by scalar_tac
+  simp_all [Wire.beNat, List.getElem?_eq_getElem]
+
+theorem byteAt_tb (l : List U8) (i : Nat) (h : i < l.length) :
+    TcpProtoSpec.byteAt (tb l) i = l[i]!.val := by
+  unfold TcpProtoSpec.byteAt tb
+  simp [List.getD_eq_getElem?_getD, h]
+
+/-! ## The checks on one option -/
+
+theorem zeros_spec (area : Slice U8) :
+    ∀ n (at' : Usize), area.length - at'.val = n → at'.val ≤ area.length →
+      segment.zeros_loop area at' ⦃ b => b = (tb (area.val.drop at'.val)).all (· == 0) ⦄ := by
+  intro n
+  induction n with
+  | zero =>
+    intro at' hn hle
+    rw [segment.zeros_loop]
+    have : ¬ at' < Slice.len area := by scalar_tac
+    simp only [this, ↓reduceIte, WP.spec_ok]
+    have : area.val.drop at'.val = [] := by simp; scalar_tac
+    simp [this, tb]
+  | succ n ih =>
+    intro at' hn hle
+    rw [segment.zeros_loop]
+    have hlt : at' < Slice.len area := by scalar_tac
+    have hl : at'.val < area.val.length := by scalar_tac
+    simp only [hlt, ↓reduceIte]
+    rw [drop_cons_at _ _ hl, tb_cons]
+    step*
+    · simp_all [ofNat_eq_iff]
+    · simp_all [ofNat_eq_iff, u8_ne_iff]
+
+theorem wrong_length_spec (kind : U8) (length : Usize) :
+    segment.wrong_length kind length ⦃ b =>
+      b = TcpProtoSpec.wrongLength (UInt8.ofNat kind.val) length.val ⦄ := by
+  unfold segment.wrong_length TcpProtoSpec.wrongLength TcpProtoSpec.lengthRule
+  split
+  all_goals simp_all (config := {decide := true}) [TcpProtoSpec.kindMss, TcpProtoSpec.kindWindowScale,
+    TcpProtoSpec.kindSackPermitted, TcpProtoSpec.kindTimestamps, TcpProtoSpec.kindSack, usize_ne_iff]
+  · rw [Bool.eq_iff_iff]; simp
+  · rw [Bool.eq_iff_iff]; simp
+  · rw [Bool.eq_iff_iff]; simp
+  · rw [Bool.eq_iff_iff]; simp
+  · split
+    · simp_all
+    · step*
+  · simp_all (config := {decide := true}) [ofNat_eq_iff]
+
+/-! ## The summary of an option list -/
+
+def mssOf : TcpProtoSpec.TcpOption → Option Nat
+  | .mss v => some v.toNat
+  | _ => none
+
+def wsOf : TcpProtoSpec.TcpOption → Option Nat
+  | .windowScale c => some c.toNat
+  | _ => none
+
+def tsOf : TcpProtoSpec.TcpOption → Option (UInt32 × UInt32)
+  | .timestamps v e => some (v, e)
+  | _ => none
+
+def sackOf : TcpProtoSpec.TcpOption → Option (List TcpProtoSpec.SackBlock)
+  | .sack bs => some bs
+  | _ => none
+
+/-- A SACK block of the translation as the spec's. -/
+def blk (b : segment.SackBlock) : TcpProtoSpec.SackBlock :=
+  { left := UInt32.ofNat b.left.val, right := UInt32.ofNat b.right.val }
+
+/-- A Timestamps option of the translation as the spec's pair. -/
+def tsPair (t : segment.Timestamps) : UInt32 × UInt32 :=
+  (UInt32.ofNat t.value.val, UInt32.ofNat t.echo.val)
+
+def isYes : segment.Permitted → Bool
+  | .Yes => true
+  | .No => false
+
+/-- A summary holds what a connection reads of the options `os`. -/
+structure Rep (s : segment.Summary) (os : List TcpProtoSpec.TcpOption) : Prop where
+  mss : s.mss.map (·.val) = (os.filterMap mssOf).head?
+  ws : s.window_scale.map (·.val) = (os.filterMap wsOf).head?
+  ts : s.timestamps.map tsPair = (os.filterMap tsOf).head?
+  sp : isYes s.sack_permitted = os.contains .sackPermitted
+  len : s.sack_len.val ≤ 4
+  sack : (s.sack.val.take s.sack_len.val).map blk = (os.filterMap sackOf).flatten
+
+/-- The SACK blocks held so far came from option octets before `p`: a SACK
+option with `n` blocks takes `8 n + 2` octets. -/
+def SackInv (s : segment.Summary) (p : Nat) : Prop := s.sack_len.val = 0 ∨ 8 * s.sack_len.val + 2 ≤ p
+
+theorem absent_spec : segment.Summary.absent ⦃ s => Rep s [] ∧ SackInv s 0 ⦄ := by
+  unfold segment.Summary.absent
+  simp only [WP.spec_ok]
+  refine ⟨?_, Or.inl rfl⟩
+  constructor <;> simp [isYes]
+
+/-- An option a connection does not read leaves the summary as it was. -/
+theorem rep_other (s : segment.Summary) (pre : List TcpProtoSpec.TcpOption) (o : TcpProtoSpec.TcpOption)
+    (h : Rep s pre) (h1 : mssOf o = none) (h2 : wsOf o = none) (h3 : tsOf o = none)
+    (h4 : o ≠ .sackPermitted) (h5 : sackOf o = none) : Rep s (pre ++ [o]) := by
+  obtain ⟨a, b, c, d, e, f⟩ := h
+  refine ⟨?_, ?_, ?_, ?_, e, ?_⟩
+  · simp [List.filterMap_append, h1, a]
+  · simp [List.filterMap_append, h2, b]
+  · simp [List.filterMap_append, h3, c]
+  · have ho : [o].contains .sackPermitted = false := by
+      simp only [List.contains_cons, List.contains_nil, Bool.or_false]
+      simp [h4]
+      exact fun h => h4 h.symm
+    rw [List.contains_append, ho, Bool.or_false, d]
+  · simp [List.filterMap_append, h5, f]
+
+/-- The octets `n` from `p` as the spec reads them. -/
+theorem take_drop_cons (l : List U8) (p n : Nat) (h : p + n + 1 ≤ l.length) :
+    (l.drop p).take (n + 1) = l[p]! :: (l.drop (p + 1)).take n := by
+  have hp : p < l.length := by omega
+  rw [List.drop_eq_getElem_cons hp, List.take_succ_cons]
+  simp [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hp]
+
+/-- The first SACK block of eight or more octets. -/
+theorem sackBlocks_cons8 (l : List U8) (q k : Nat) (h : q + 8 * (k + 1) ≤ l.length) :
+    TcpProtoSpec.sackBlocks (tb ((l.drop q).take (8 * (k + 1)))) =
+      { left := UInt32.ofNat (((l[q]!.val * 256 + l[q + 1]!.val) * 256 + l[q + 2]!.val) * 256 + l[q + 3]!.val),
+        right := UInt32.ofNat (((l[q + 4]!.val * 256 + l[q + 5]!.val) * 256 + l[q + 6]!.val) * 256 +
+          l[q + 7]!.val) } ::
+        TcpProtoSpec.sackBlocks (tb ((l.drop (q + 8)).take (8 * k))) := by
+  rw [show 8 * (k + 1) = 8 * k + 7 + 1 by ring, take_drop_cons _ _ _ (by omega),
+    show 8 * k + 7 = 8 * k + 6 + 1 by ring, take_drop_cons _ _ _ (by omega),
+    show 8 * k + 6 = 8 * k + 5 + 1 by ring, take_drop_cons _ _ _ (by omega),
+    show 8 * k + 5 = 8 * k + 4 + 1 by ring, take_drop_cons _ _ _ (by omega),
+    show 8 * k + 4 = 8 * k + 3 + 1 by ring, take_drop_cons _ _ _ (by omega),
+    show 8 * k + 3 = 8 * k + 2 + 1 by ring, take_drop_cons _ _ _ (by omega),
+    show 8 * k + 2 = 8 * k + 1 + 1 by ring, take_drop_cons _ _ _ (by omega),
+    show 8 * k + 1 = 8 * k + 0 + 1 by ring, take_drop_cons _ _ _ (by omega)]
+  simp only [tb_cons, TcpProtoSpec.sackBlocks, Nat.add_zero, Nat.add_assoc]
+  simp only [TcpProtoSpec.be32At, TcpProtoSpec.be16At, TcpProtoSpec.byteAt, List.getD_cons_zero,
+    List.getD_cons_succ, toNat_ofNat_u8, Nat.reduceAdd]
+  refine congrArg₂ List.cons (congrArg₂ TcpProtoSpec.SackBlock.mk (congrArg _ (by ring))
+    (congrArg _ (by ring))) rfl
+
+theorem take_set_succ {α : Type} (l : List α) (n : Nat) (x : α) (h : n < l.length) :
+    (l.set n x).take (n + 1) = l.take n ++ [x] := by
+  rw [List.take_add_one]
+  simp [List.getElem?_set, h, List.take_set]
+  exact List.set_eq_of_length_le (by simp)
+
+theorem sack_loop_spec (area : Slice U8) (e : Usize) (h40 : area.length ≤ 40) :
+    ∀ k (s : segment.Summary) (q : Usize), q.val + 8 * k = e.val → e.val ≤ area.length →
+      s.sack_len.val + k ≤ 4 →
+      segment.sack_blocks_loop s area e q ⦃ s' =>
+        s'.mss = s.mss ∧ s'.window_scale = s.window_scale ∧ s'.timestamps = s.timestamps ∧
+        s'.sack_permitted = s.sack_permitted ∧ s'.sack_len.val = s.sack_len.val + k ∧
+        (s'.sack.val.take s'.sack_len.val).map blk =
+          (s.sack.val.take s.sack_len.val).map blk ++
+            TcpProtoSpec.sackBlocks (tb ((area.val.drop q.val).take (8 * k))) ⦄ := by
+  intro k
+  induction k with
+  | zero =>
+    intro s q hq he hl
+    rw [segment.sack_blocks_loop]
+    step*
+    all_goals first | scalar_tac | simp [TcpProtoSpec.sackBlocks, tb]
+  | succ k ih =>
+    intro s q hq he hl
+    rw [segment.sack_blocks_loop]
+    have hle : q.val + 8 ≤ e.val := by omega
+    have hc : s.sack_len.val < 4 := by omega
+    step as ⟨i, hi⟩
+    have hie : i ≤ e := by scalar_tac
+    simp only [hie, ↓reduceIte]
+    step as ⟨count, hcount⟩
+    have hcc : count < segment.SACK_MAX := by
+      simp only [segment.SACK_MAX, hcount]; scalar_tac
+    simp only [hcc, ↓reduceIte]
+    step with be32_spec as ⟨a, ha⟩
+    step as ⟨q4, hq4⟩
+    step with be32_spec as ⟨b, hb⟩
+    step as ⟨arr, harr⟩
+    step as ⟨len1, hlen1⟩
+    step as ⟨s', h1, h2, h3, h4, h5, h6⟩
+    have hcv : count.val = s.sack_len.val := by simp [hcount]
+    have hav : area.val.length = area.length := rfl
+    refine ⟨h1, h2, h3, h4, by omega, ?_⟩
+    rw [h6, harr, hlen1, sackBlocks_cons8 _ _ _ (by omega)]
+    have hsl : s.sack.val.length = 4 := by simp
+    rw [Array.set_val_eq, hcv, take_set_succ _ _ _ (by omega)]
+    simp only [List.map_append, List.map_cons, List.map_nil, List.append_assoc, List.cons_append,
+      List.nil_append]
+    congr 2
+    · simp only [blk, ha, hb, hq4, hi]
+    · simp [hi]
+
+/-! ## One option recorded -/
+
+theorem rep_mss_none {s : segment.Summary} {pre} {v : UInt16} {m : U16} (h : Rep s pre)
+    (hn : s.mss = none) (hm : m.val = v.toNat) :
+    Rep { s with mss := some m } (pre ++ [.mss v]) := by
+  obtain ⟨a, b, c, d, e, f⟩ := h
+  rw [hn] at a
+  refine ⟨?_, ?_, ?_, ?_, e, ?_⟩
+  · simp only [List.filterMap_append, List.head?_append, ← a]; simp [mssOf, hm]
+  · simp [List.filterMap_append, wsOf, b]
+  · simp [List.filterMap_append, tsOf, c]
+  · simp [d, List.contains_append]
+  · simp [List.filterMap_append, sackOf, f]
+
+theorem rep_mss_some {s : segment.Summary} {pre} {v : UInt16} {m : U16} (h : Rep s pre)
+    (hn : s.mss = some m) : Rep s (pre ++ [.mss v]) := by
+  obtain ⟨a, b, c, d, e, f⟩ := h
+  refine ⟨?_, ?_, ?_, ?_, e, ?_⟩
+  · simp only [List.filterMap_append, List.head?_append, ← a]; simp [hn]
+  · simp [List.filterMap_append, wsOf, b]
+  · simp [List.filterMap_append, tsOf, c]
+  · simp [d, List.contains_append]
+  · simp [List.filterMap_append, sackOf, f]
+
+theorem rep_ws_none {s : segment.Summary} {pre} {v : UInt8} {m : U8} (h : Rep s pre)
+    (hn : s.window_scale = none) (hm : m.val = v.toNat) :
+    Rep { s with window_scale := some m } (pre ++ [.windowScale v]) := by
+  obtain ⟨a, b, c, d, e, f⟩ := h
+  rw [hn] at b
+  refine ⟨?_, ?_, ?_, ?_, e, ?_⟩
+  · simp [List.filterMap_append, mssOf, a]
+  · simp only [List.filterMap_append, List.head?_append, ← b]; simp [wsOf, hm]
+  · simp [List.filterMap_append, tsOf, c]
+  · simp [d, List.contains_append]
+  · simp [List.filterMap_append, sackOf, f]
+
+theorem rep_ws_some {s : segment.Summary} {pre} {v : UInt8} {m : U8} (h : Rep s pre)
+    (hn : s.window_scale = some m) : Rep s (pre ++ [.windowScale v]) := by
+  obtain ⟨a, b, c, d, e, f⟩ := h
+  refine ⟨?_, ?_, ?_, ?_, e, ?_⟩
+  · simp [List.filterMap_append, mssOf, a]
+  · simp only [List.filterMap_append, List.head?_append, ← b]; simp [hn]
+  · simp [List.filterMap_append, tsOf, c]
+  · simp [d, List.contains_append]
+  · simp [List.filterMap_append, sackOf, f]
+
+theorem rep_ts_none {s : segment.Summary} {pre} {v e : UInt32} {t : segment.Timestamps} (h : Rep s pre)
+    (hn : s.timestamps = none) (ht : tsPair t = (v, e)) :
+    Rep { s with timestamps := some t } (pre ++ [.timestamps v e]) := by
+  obtain ⟨a, b, c, d, e', f⟩ := h
+  rw [hn] at c
+  refine ⟨?_, ?_, ?_, ?_, e', ?_⟩
+  · simp [List.filterMap_append, mssOf, a]
+  · simp [List.filterMap_append, wsOf, b]
+  · simp only [List.filterMap_append, List.head?_append, ← c]; simp [tsOf, ht]
+  · simp [d, List.contains_append]
+  · simp [List.filterMap_append, sackOf, f]
+
+theorem rep_ts_some {s : segment.Summary} {pre} {v e : UInt32} {t : segment.Timestamps} (h : Rep s pre)
+    (hn : s.timestamps = some t) : Rep s (pre ++ [.timestamps v e]) := by
+  obtain ⟨a, b, c, d, e', f⟩ := h
+  refine ⟨?_, ?_, ?_, ?_, e', ?_⟩
+  · simp [List.filterMap_append, mssOf, a]
+  · simp [List.filterMap_append, wsOf, b]
+  · simp only [List.filterMap_append, List.head?_append, ← c]; simp [hn]
+  · simp [d, List.contains_append]
+  · simp [List.filterMap_append, sackOf, f]
+
+theorem rep_sp {s : segment.Summary} {pre} (h : Rep s pre) :
+    Rep { s with sack_permitted := .Yes } (pre ++ [.sackPermitted]) := by
+  obtain ⟨a, b, c, d, e, f⟩ := h
+  refine ⟨?_, ?_, ?_, ?_, e, ?_⟩
+  · simp [List.filterMap_append, mssOf, a]
+  · simp [List.filterMap_append, wsOf, b]
+  · simp [List.filterMap_append, tsOf, c]
+  · simp [isYes, List.contains_append]
+  · simp [List.filterMap_append, sackOf, f]
+
+theorem rep_sack {s s' : segment.Summary} {pre} {bs : List TcpProtoSpec.SackBlock} (h : Rep s pre)
+    (h1 : s'.mss = s.mss) (h2 : s'.window_scale = s.window_scale) (h3 : s'.timestamps = s.timestamps)
+    (h4 : s'.sack_permitted = s.sack_permitted) (h5 : s'.sack_len.val ≤ 4)
+    (h6 : (s'.sack.val.take s'.sack_len.val).map blk = (s.sack.val.take s.sack_len.val).map blk ++ bs) :
+    Rep s' (pre ++ [.sack bs]) := by
+  obtain ⟨a, b, c, d, e, f⟩ := h
+  refine ⟨?_, ?_, ?_, ?_, h5, ?_⟩
+  · simp [List.filterMap_append, mssOf, a, h1]
+  · simp [List.filterMap_append, wsOf, b, h2]
+  · simp [List.filterMap_append, tsOf, c, h3]
+  · simp [d, List.contains_append, h4]
+  · simp [List.filterMap_append, sackOf, h6, f]
+
+/-- A byte of the option data window. -/
+theorem byteAt_win (l : List U8) (a n i : Nat) (hi : i < n) (hl : a + n ≤ l.length) :
+    TcpProtoSpec.byteAt (tb ((l.drop a).take n)) i = l[a + i]!.val := by
+  rw [byteAt_tb _ _ (by simp; omega)]
+  simp [List.getElem!_eq_getElem?_getD, List.getElem?_take, hi, List.getElem?_drop]
+
+theorem ne_lit (kind : U8) (b : BitVec 8) (h : kind = (UScalar.mk b : U8) → False) (c : UInt8)
+    (hc : c.toNat = b.toNat) : UInt8.ofNat kind.val ≠ c := by
+  rw [Ne, ofNat_eq_iff, hc]
+  intro e
+  exact h (UScalar.eq_of_val_eq (by simp [e]))
+
+theorem record_spec (s : segment.Summary) (pre : List TcpProtoSpec.TcpOption) (kind : U8)
+    (area : Slice U8) (p len : Nat) (at2 e : Usize) (hat2 : at2.val = p + 2) (he : e.val = p + len)
+    (hlen : p + len ≤ area.length) (h40 : area.length ≤ 40) (h2 : 2 ≤ len)
+    (hw : TcpProtoSpec.wrongLength (UInt8.ofNat kind.val) len = false)
+    (hr : Rep s pre) (hi : SackInv s p) :
+    segment.record s kind area at2 e ⦃ s' =>
+      Rep s' (pre ++ [TcpProtoSpec.decodeOption (UInt8.ofNat kind.val)
+        (tb ((area.val.drop (p + 2)).take (len - 2)))]) ∧ SackInv s' (p + len) ⦄ := by
+  have hav : area.val.length = area.length := rfl
+  have hmono : ∀ t : segment.Summary, SackInv t p → SackInv t (p + len) := by
+    intro t ht; unfold SackInv at *; omega
+  unfold segment.record
+  split
+  · -- Maximum Segment Size
+    have h4 : len = 4 := by
+      simp (config := {decide := true}) [TcpProtoSpec.wrongLength, TcpProtoSpec.lengthRule, TcpProtoSpec.kindEol, TcpProtoSpec.kindNop, TcpProtoSpec.kindMss, TcpProtoSpec.kindWindowScale, TcpProtoSpec.kindSackPermitted, TcpProtoSpec.kindSack, TcpProtoSpec.kindTimestamps] at hw
+      omega
+    subst h4
+    simp (config := {decide := true}) only [TcpProtoSpec.decodeOption, TcpProtoSpec.kindEol, TcpProtoSpec.kindNop, TcpProtoSpec.kindMss, TcpProtoSpec.kindWindowScale, TcpProtoSpec.kindSackPermitted, TcpProtoSpec.kindSack, TcpProtoSpec.kindTimestamps, uscalar_mk_val, ↓reduceIte]
+    cases hm : s.mss with
+    | none =>
+      simp only [core.option.Option.is_none, hm, Option.isNone_none, ↓reduceIte]
+      step with be16_spec
+      refine ⟨rep_mss_none hr hm ?_, hmono _ hi⟩
+      simp only [TcpProtoSpec.be16At, byteAt_win _ _ _ _ (by omega : 0 < 2) (by omega),
+        byteAt_win _ _ _ _ (by omega : 1 < 2) (by omega)]
+      have := u8_lt area.val[p + 2]!
+      have := u8_lt area.val[p + 3]!
+      rw [i_post, hat2]
+      simp only [Nat.add_zero, Nat.add_assoc, Nat.reduceAdd]
+      rw [UInt16.toNat_ofNat_of_lt' (by simp only [UInt16.size]; omega)]
+    | some m =>
+      simp only [core.option.Option.is_none, hm, Option.isNone_some, Bool.false_eq_true, ↓reduceIte,
+        WP.spec_ok]
+      exact ⟨rep_mss_some hr hm, hmono _ hi⟩
+  · -- Window Scale
+    have h3 : len = 3 := by
+      simp (config := {decide := true}) [TcpProtoSpec.wrongLength, TcpProtoSpec.lengthRule, TcpProtoSpec.kindEol, TcpProtoSpec.kindNop, TcpProtoSpec.kindMss, TcpProtoSpec.kindWindowScale, TcpProtoSpec.kindSackPermitted, TcpProtoSpec.kindSack, TcpProtoSpec.kindTimestamps] at hw
+      omega
+    subst h3
+    simp (config := {decide := true}) only [TcpProtoSpec.decodeOption, TcpProtoSpec.kindEol, TcpProtoSpec.kindNop, TcpProtoSpec.kindMss, TcpProtoSpec.kindWindowScale, TcpProtoSpec.kindSackPermitted, TcpProtoSpec.kindSack, TcpProtoSpec.kindTimestamps, uscalar_mk_val, ↓reduceIte]
+    cases hm : s.window_scale with
+    | none =>
+      simp only [core.option.Option.is_none, hm, Option.isNone_none, ↓reduceIte]
+      step
+      refine ⟨rep_ws_none hr hm ?_, hmono _ hi⟩
+      have hp : p + 2 < area.val.length := by omega
+      simp [tb, List.getD_eq_getElem?_getD, List.getElem?_take, List.getElem?_drop, hp, i_post, hat2,
+        List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hp]
+    | some m =>
+      simp only [core.option.Option.is_none, hm, Option.isNone_some, Bool.false_eq_true, ↓reduceIte,
+        WP.spec_ok]
+      exact ⟨rep_ws_some hr hm, hmono _ hi⟩
+  · -- Timestamps
+    have h10 : len = 10 := by
+      simp (config := {decide := true}) [TcpProtoSpec.wrongLength, TcpProtoSpec.lengthRule, TcpProtoSpec.kindEol, TcpProtoSpec.kindNop, TcpProtoSpec.kindMss, TcpProtoSpec.kindWindowScale, TcpProtoSpec.kindSackPermitted, TcpProtoSpec.kindSack, TcpProtoSpec.kindTimestamps] at hw
+      omega
+    subst h10
+    simp (config := {decide := true}) only [TcpProtoSpec.decodeOption, TcpProtoSpec.kindEol, TcpProtoSpec.kindNop, TcpProtoSpec.kindMss, TcpProtoSpec.kindWindowScale, TcpProtoSpec.kindSackPermitted, TcpProtoSpec.kindSack, TcpProtoSpec.kindTimestamps, uscalar_mk_val, ↓reduceIte]
+    cases hm : s.timestamps with
+    | none =>
+      simp only [core.option.Option.is_none, hm, Option.isNone_none, ↓reduceIte]
+      step with be32_spec as ⟨v, hv⟩
+      step as ⟨a4, ha4⟩
+      step with be32_spec as ⟨w, hw'⟩
+      refine ⟨rep_ts_none hr hm ?_, hmono _ hi⟩
+      simp only [tsPair, TcpProtoSpec.be32At, TcpProtoSpec.be16At]
+      simp only [byteAt_win _ _ _ _ (by omega : 0 < 8) (by omega),
+        byteAt_win _ _ _ _ (by omega : 1 < 8) (by omega), byteAt_win _ _ _ _ (by omega : 2 < 8) (by omega),
+        byteAt_win _ _ _ _ (by omega : 3 < 8) (by omega), byteAt_win _ _ _ _ (by omega : 4 < 8) (by omega),
+        byteAt_win _ _ _ _ (by omega : 5 < 8) (by omega), byteAt_win _ _ _ _ (by omega : 6 < 8) (by omega),
+        byteAt_win _ _ _ _ (by omega : 7 < 8) (by omega), Nat.reduceAdd, Nat.reduceSub]
+      rw [hv, hw', ha4, hat2]
+      simp only [Nat.add_zero, Nat.add_assoc, Nat.reduceAdd]
+      exact Prod.ext (congrArg UInt32.ofNat (by ring)) (congrArg UInt32.ofNat (by ring))
+    | some m =>
+      simp only [core.option.Option.is_none, hm, Option.isNone_some, Bool.false_eq_true, ↓reduceIte,
+        WP.spec_ok]
+      exact ⟨rep_ts_some hr hm, hmono _ hi⟩
+  · -- SACK-Permitted
+    simp (config := {decide := true}) only [TcpProtoSpec.decodeOption, TcpProtoSpec.kindEol, TcpProtoSpec.kindNop, TcpProtoSpec.kindMss, TcpProtoSpec.kindWindowScale, TcpProtoSpec.kindSackPermitted, TcpProtoSpec.kindSack, TcpProtoSpec.kindTimestamps, uscalar_mk_val, ↓reduceIte,
+      WP.spec_ok]
+    exact ⟨rep_sp hr, hmono _ hi⟩
+  · -- SACK
+    have hs : 10 ≤ len ∧ (len - 2) % 8 = 0 := by
+      simp (config := {decide := true}) [TcpProtoSpec.wrongLength, TcpProtoSpec.lengthRule, TcpProtoSpec.kindEol, TcpProtoSpec.kindNop, TcpProtoSpec.kindMss, TcpProtoSpec.kindWindowScale, TcpProtoSpec.kindSackPermitted, TcpProtoSpec.kindSack, TcpProtoSpec.kindTimestamps] at hw
+      omega
+    simp (config := {decide := true}) only [TcpProtoSpec.decodeOption, TcpProtoSpec.kindEol, TcpProtoSpec.kindNop, TcpProtoSpec.kindMss, TcpProtoSpec.kindWindowScale, TcpProtoSpec.kindSackPermitted, TcpProtoSpec.kindSack, TcpProtoSpec.kindTimestamps, uscalar_mk_val, ↓reduceIte]
+    obtain ⟨n, hn⟩ : ∃ n, len - 2 = 8 * n := ⟨(len - 2) / 8, by omega⟩
+    have hb : s.sack_len.val + n ≤ 4 := by unfold SackInv at hi; omega
+    unfold segment.sack_blocks
+    step with sack_loop_spec area e h40 n s at2 (by omega) (by omega) hb as ⟨s', h1, h2', h3, h4, h5, h6⟩
+    refine ⟨rep_sack hr h1 h2' h3 h4 (by omega) ?_, ?_⟩
+    · rw [h6, hn, hat2]
+    · unfold SackInv at *; omega
+  · -- every other kind
+    rename_i h2' h3' h4' h8' h5'
+    have hdec : TcpProtoSpec.decodeOption (UInt8.ofNat kind.val)
+        (tb ((area.val.drop (p + 2)).take (len - 2))) =
+        .unknown (UInt8.ofNat kind.val) (tb ((area.val.drop (p + 2)).take (len - 2))) := by
+      have n2 := ne_lit kind _ h2' TcpProtoSpec.kindMss rfl
+      have n3 := ne_lit kind _ h3' TcpProtoSpec.kindWindowScale rfl
+      have n8 := ne_lit kind _ h4' TcpProtoSpec.kindTimestamps rfl
+      have n4 := ne_lit kind _ h8' TcpProtoSpec.kindSackPermitted rfl
+      have n5 := ne_lit kind _ h5' TcpProtoSpec.kindSack rfl
+      simp only [TcpProtoSpec.decodeOption, n2, n3, n4, n5, n8, ↓reduceIte]
+    simp only [WP.spec_ok, hdec]
+    exact ⟨rep_other s pre _ hr rfl rfl rfl (by simp) rfl, hmono _ hi⟩
+
+/-! ## The option area -/
+
+/-- An error of the translation as the spec's. -/
+def errOf : segment.DecodeError → TcpProtoSpec.DecodeError
+  | .TooShort => .tooShort
+  | .TooLong => .tooLong
+  | .DataOffsetTooSmall => .dataOffsetTooSmall
+  | .DataOffsetBeyondSegment => .dataOffsetBeyondSegment
+  | .BadChecksum => .badChecksum
+  | .IllegalOptionLength k => .illegalOptionLength (UInt8.ofNat k.val)
+  | .NonZeroPadding => .nonZeroPadding
+
+/-- The translation's result on an option area against the spec's, after
+the options `pre`. -/
+def OptOut (pre : List TcpProtoSpec.TcpOption) :
+    core.result.Result segment.Summary segment.DecodeError →
+      Except TcpProtoSpec.DecodeError (List TcpProtoSpec.TcpOption) → Prop
+  | .Ok s, .ok os => Rep s (pre ++ os)
+  | .Err e, .error e' => errOf e = e'
+  | _, _ => False
+
+theorem po_eol (rest : TcpProtoSpec.Bytes) :
+    TcpProtoSpec.parseOptions (TcpProtoSpec.kindEol :: rest) =
+      if rest.all (· == 0) then .ok [] else .error .nonZeroPadding := by
+  cases rest with
+  | nil => rw [TcpProtoSpec.parseOptions.eq_2]; simp
+  | cons l body => rw [TcpProtoSpec.parseOptions.eq_3]; simp
+
+theorem po_nop (rest : TcpProtoSpec.Bytes) :
+    TcpProtoSpec.parseOptions (TcpProtoSpec.kindNop :: rest) = TcpProtoSpec.parseOptions rest := by
+  cases rest with
+  | nil =>
+    rw [TcpProtoSpec.parseOptions.eq_2, TcpProtoSpec.parseOptions.eq_1]
+    simp [TcpProtoSpec.kindNop, TcpProtoSpec.kindEol]
+  | cons l body =>
+    rw [TcpProtoSpec.parseOptions.eq_3]
+    simp [TcpProtoSpec.kindNop, TcpProtoSpec.kindEol]
+
+theorem po_short (k : UInt8) (h0 : k ≠ TcpProtoSpec.kindEol) (h1 : k ≠ TcpProtoSpec.kindNop) :
+    TcpProtoSpec.parseOptions [k] = .error (.illegalOptionLength k) := by
+  rw [TcpProtoSpec.parseOptions.eq_2]; simp [h0, h1]
+
+theorem po_long (k l : UInt8) (body : TcpProtoSpec.Bytes) (h0 : k ≠ TcpProtoSpec.kindEol)
+    (h1 : k ≠ TcpProtoSpec.kindNop) :
+    TcpProtoSpec.parseOptions (k :: l :: body) =
+      if l.toNat < 2 ∨ body.length < l.toNat - 2 then .error (.illegalOptionLength k)
+      else if TcpProtoSpec.wrongLength k l.toNat then .error (.illegalOptionLength k)
+      else
+        match TcpProtoSpec.parseOptions (body.drop (l.toNat - 2)) with
+        | .ok os => .ok (TcpProtoSpec.decodeOption k (body.take (l.toNat - 2)) :: os)
+        | .error e => .error e := by
+  rw [TcpProtoSpec.parseOptions.eq_3]
+  simp only [h0, h1, ↓reduceIte]
+  rfl
+
+theorem drop_cons_bang (l : List U8) (n : Nat) (h : n < l.length) :
+    l.drop n = l[n]! :: l.drop (n + 1) := by
+  rw [List.drop_eq_getElem_cons h]
+  simp [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem h]
+
+theorem options_loop_spec (area : Slice U8) (h40 : area.length ≤ 40) :
+    ∀ n (s : segment.Summary) (pre : List TcpProtoSpec.TcpOption) (at' : Usize),
+      area.length - at'.val = n → at'.val ≤ area.length → Rep s pre → SackInv s at'.val →
+      segment.options_loop area s at' ⦃ r =>
+        OptOut pre r (TcpProtoSpec.parseOptions (tb (area.val.drop at'.val))) ⦄ := by
+  have hav : area.val.length = area.length := rfl
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+  intro s pre at' hn hle hr hi
+  rw [segment.options_loop]
+  by_cases hlt : at'.val < area.length
+  · have hlt' : at' < Slice.len area := by scalar_tac
+    simp only [hlt', ↓reduceIte]
+    rw [drop_cons_bang _ _ (by omega), tb_cons]
+    step as ⟨kind, hkind⟩
+    have hk' : area.val[at'.val]! = kind := by
+      rw [hkind]; simp [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : at'.val < area.val.length)]
+    rw [hk']
+    by_cases h0 : kind = segment.EOL
+    · have hk0 : UInt8.ofNat kind.val = TcpProtoSpec.kindEol := by
+        rw [h0]; simp [segment.EOL, TcpProtoSpec.kindEol]
+      simp only [h0, ↓reduceIte]
+      rw [← h0, hk0, po_eol]
+      step as ⟨a1, ha1⟩
+      step with zeros_spec area _ a1 rfl (by omega) as ⟨b, hb⟩
+      rw [ha1] at hb
+      rw [← hb]
+      cases b
+      · simp [OptOut, errOf]
+      · simp [OptOut, hr]
+    · simp only [h0, ↓reduceIte]
+      have hn0 : UInt8.ofNat kind.val ≠ TcpProtoSpec.kindEol := by
+        intro e; apply h0; apply UScalar.eq_of_val_eq; rw [ofNat_eq_iff] at e; simp [segment.EOL, e, TcpProtoSpec.kindEol]
+      by_cases h1 : kind = segment.NOP
+      · have hk1 : UInt8.ofNat kind.val = TcpProtoSpec.kindNop := by
+          rw [h1]; simp [segment.NOP, TcpProtoSpec.kindNop]
+        simp only [h1, ↓reduceIte]
+        rw [← h1, hk1, po_nop]
+        step as ⟨a1, ha1⟩
+        have := ih (n - 1) (by omega) s pre a1 (by omega) (by omega) hr (by unfold SackInv at *; omega)
+        rw [ha1] at this
+        exact this
+      · simp only [h1, ↓reduceIte]
+        have hn1 : UInt8.ofNat kind.val ≠ TcpProtoSpec.kindNop := by
+          intro e; apply h1; apply UScalar.eq_of_val_eq; rw [ofNat_eq_iff] at e; simp [segment.NOP, e, TcpProtoSpec.kindNop]
+        step as ⟨i2, hi2⟩
+        by_cases hshort : area.length - at'.val < 2
+        · have : i2 < 2#usize := by scalar_tac
+          simp only [this, ↓reduceIte, WP.spec_ok]
+          have hd : area.val.drop (at'.val + 1) = [] := by simp; omega
+          rw [hd]
+          simp [tb, po_short _ hn0 hn1, OptOut, errOf]
+        · have : ¬ i2 < 2#usize := by scalar_tac
+          simp only [this, ↓reduceIte]
+          rw [drop_cons_bang _ _ (by omega), tb_cons, po_long _ _ _ hn0 hn1]
+          step as ⟨i3, hi3⟩
+          step as ⟨lb, hlb⟩
+          have hlb' : area.val[at'.val + 1]! = lb := by
+            have hb : at'.val + 1 < area.val.length := by omega
+            simp [hlb, hi3, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hb]
+          rw [hlb']
+          step as ⟨length, hlength⟩
+          have hlv : length.val = lb.val := by simp [hlength]
+          simp only [toNat_ofNat_u8, tb_length, List.length_drop]
+          by_cases hl2 : length < 2#usize
+          · have : lb.val < 2 := by scalar_tac
+            simp only [hl2, ↓reduceIte, WP.spec_ok, this, true_or]
+            simp [OptOut, errOf]
+          · have h2' : 2 ≤ lb.val := by scalar_tac
+            simp only [hl2, ↓reduceIte]
+            step as ⟨i6, hi6⟩
+            by_cases hfit : i6 < length
+            · have : area.val.length - (at'.val + 2) < lb.val - 2 := by scalar_tac
+              simp only [hfit, ↓reduceIte, WP.spec_ok, this, or_true]
+              simp [OptOut, errOf]
+            · have : ¬ (lb.val < 2 ∨ area.val.length - (at'.val + 2) < lb.val - 2) := by scalar_tac
+              simp only [hfit, ↓reduceIte, this]
+              step with wrong_length_spec as ⟨b, hb⟩
+              rw [hlv] at hb
+              cases hwb : TcpProtoSpec.wrongLength (UInt8.ofNat kind.val) lb.val
+              · rw [hwb] at hb
+                simp only [hb, Bool.false_eq_true, ↓reduceIte]
+                step as ⟨i7, hi7⟩
+                step as ⟨i8, hi8⟩
+                step with record_spec s pre kind area at'.val lb.val i7 i8 (by omega) (by omega) (by omega) h40
+                  h2' hwb hr hi as ⟨s1, hs1, hi1⟩
+                have hrec := ih (area.length - i8.val) (by omega) s1 _ i8 rfl (by omega) hs1
+                  (by rw [hi8, hlv]; exact hi1)
+                apply WP.spec_mono hrec
+                intro r hrr
+                have hd : (tb (area.val.drop (at'.val + 2))).drop (lb.val - 2) = tb (area.val.drop i8.val) := by
+                  rw [← tb_drop, List.drop_drop]; congr 2; omega
+                have ht : (tb (area.val.drop (at'.val + 2))).take (lb.val - 2) =
+                    tb ((area.val.drop (at'.val + 2)).take (lb.val - 2)) := by rw [tb_take]
+                rw [hd, ht]
+                cases hpo : TcpProtoSpec.parseOptions (tb (area.val.drop i8.val)) with
+                | ok os =>
+                  rw [hpo] at hrr
+                  cases r with
+                  | Ok s2 => simpa [OptOut, List.append_assoc] using hrr
+                  | Err e => simp [OptOut] at hrr
+                | error e =>
+                  rw [hpo] at hrr
+                  cases r with
+                  | Ok s2 => simp [OptOut] at hrr
+                  | Err e2 => simpa [OptOut] using hrr
+              · rw [hwb] at hb
+                simp only [hb, ↓reduceIte, WP.spec_ok]
+                simp [OptOut, errOf]
+  · have hlt' : ¬ at' < Slice.len area := by scalar_tac
+    simp only [hlt', ↓reduceIte, WP.spec_ok]
+    have : area.val.drop at'.val = [] := by simp; omega
+    rw [this]
+    simp [OptOut, tb, TcpProtoSpec.parseOptions.eq_1, hr]
+
+/-! ## The checksum -/
+
+theorem words16_tb : ∀ l : List U8, TcpProtoSpec.words16 (tb l) = Wire.words16 l
+  | [] => rfl
+  | [a] => by simp [tb, TcpProtoSpec.words16, Wire.words16]
+  | a :: b :: l => by
+    simp only [tb, List.map_cons, TcpProtoSpec.words16, Wire.words16]
+    rw [← words16_tb l]
+    simp [tb]
+
+theorem words16_lt : ∀ l : List U8, ∀ w ∈ Wire.words16 l, w < 65536
+  | [] => by simp [Wire.words16]
+  | [a] => by have := u8_lt a; simp [Wire.words16]; omega
+  | a :: b :: l => by
+    have := u8_lt a
+    have := u8_lt b
+    intro w hw
+    simp only [Wire.words16, List.mem_cons] at hw
+    rcases hw with hw | hw
+    · omega
+    · exact words16_lt l w hw
+
+/-- The spec's end-around-carry sum is the sum with its carries folded. -/
+theorem foldl_onesAdd (ws : List Nat) (hw : ∀ w ∈ ws, w < 65536) :
+    ∀ acc, acc < 65536 → ws.foldl TcpProtoSpec.onesAdd acc = Wire.foldCarries (acc + ws.sum) := by
+  induction ws with
+  | nil => intro acc h; simp [Wire.foldCarries_of_lt h]
+  | cons w ws ih =>
+    intro acc h
+    have hw0 := hw w (List.mem_cons_self ..)
+    have hstep : TcpProtoSpec.onesAdd acc w = Wire.foldCarries (acc + w) := by
+      unfold TcpProtoSpec.onesAdd
+      simp only
+      rw [Wire.foldCarries_eq]
+      split <;> split <;> omega
+    rw [List.foldl_cons, hstep, ih (fun x hx => hw x (List.mem_cons_of_mem _ hx)) _ (Wire.foldCarries_lt _),
+      Wire.foldCarries_add_left, List.sum_cons, Nat.add_assoc]
+
+theorem onesSum_tb (l : List U8) :
+    TcpProtoSpec.onesSum (TcpProtoSpec.words16 (tb l)) = Wire.onesSum l := by
+  rw [TcpProtoSpec.onesSum, words16_tb, foldl_onesAdd _ (words16_lt l) 0 (by omega), Nat.zero_add]
+  rfl
+
+theorem beBytes_tb : ∀ w n, tb (Wire.beBytes w n) = TcpProtoSpec.beBytes w n
+  | 0, n => rfl
+  | w + 1, n => by
+    rw [Wire.beBytes, tb_cons, beBytes_tb w n]
+    unfold TcpProtoSpec.beBytes
+    rw [List.range_succ_eq_map, List.map_cons, List.map_map]
+    congr 1
+    · apply UInt8.toNat.inj
+      simp [Wire.byte_val, UInt8.toNat_ofNat]
+    · apply List.map_congr_left
+      intro i hi
+      simp only [Function.comp, List.mem_range] at hi ⊢
+      congr 3
+      omega
+
+/-- The network of the translation as the spec's. -/
+def netOf : segment.Network → TcpProtoSpec.Network
+  | .V4 s d => .ipv4 s.bv d.bv
+  | .V6 s d => .ipv6 s.bv d.bv
+
+/-- The pseudo-header octets the translation sums. -/
+def pseudoBytes : segment.Network → Nat → List U8
+  | .V4 s d, len => Wire.beBytes 4 s.val ++ Wire.beBytes 4 d.val ++ [0#u8, 6#u8] ++ Wire.beBytes 2 len
+  | .V6 s d, len => Wire.beBytes 16 s.val ++ Wire.beBytes 16 d.val ++ Wire.beBytes 4 len ++ [0#u8, 0#u8, 0#u8, 6#u8]
+
+theorem pseudoBytes_tb (net : segment.Network) (len : Nat) :
+    tb (pseudoBytes net len) = TcpProtoSpec.pseudoHeader (netOf net) len := by
+  cases net with
+  | V4 s d =>
+    simp only [pseudoBytes, netOf, TcpProtoSpec.pseudoHeader, tb, List.map_append, ← beBytes_tb]
+    rfl
+  | V6 s d =>
+    simp only [pseudoBytes, netOf, TcpProtoSpec.pseudoHeader, tb, List.map_append, ← beBytes_tb]
+    rfl
+
+theorem pseudoBytes_even (net : segment.Network) (len : Nat) : (pseudoBytes net len).length % 2 = 0 := by
+  cases net <;> simp [pseudoBytes, Wire.beBytes]
+
+theorem pseudo_header_spec (t : checksum.Internet) (l : List U8) (h : Holds t l) (net : segment.Network)
+    (len : Usize) :
+    segment.pseudo_header t net len ⦃ t' => Holds t' (l ++ pseudoBytes net len.val) ⦄ := by
+  unfold segment.pseudo_header
+  have hbe4 : ∀ x : U32, List.map (fun b => (UScalar.mk b : U8)) x.bv.toBEBytes = Wire.beBytes 4 x.val := by
+    intro x
+    have := core.num.U32.to_be_bytes.step_spec x
+    simp only [lift, WP.spec_ok] at this
+    rw [← u32_to_be_bytes, this]
+  have hbe16 : ∀ x : U128, List.map (fun b => (UScalar.mk b : U8)) x.bv.toBEBytes = Wire.beBytes 16 x.val := by
+    intro x
+    have := core.num.U128.to_be_bytes.step_spec x
+    simp only [lift, WP.spec_ok] at this
+    rw [← u128_to_be_bytes, this]
+  have hrun : ∀ (t0 : checksum.Internet) (l0 : List U8) (sl : Slice U8), Holds t0 l0 →
+      (do
+        let (_, sum1) ← checksum.Internet.Insts.Fictionet_codecParseBytewise.run t0 sl
+        ok sum1) ⦃ t' => Holds t' (l0 ++ sl.val) ⦄ := by
+    intro t0 l0 sl h0
+    obtain ⟨⟨n, t1⟩, hp, -, hp2⟩ := ok_of_spec (run_spec t0 sl)
+    simp only at hp2
+    subst hp2
+    rw [hp]
+    simp only [bind_ok]
+    show (ok (List.foldl ibyte t0 sl.val)) ⦃ fun t' => Holds t' (l0 ++ sl.val) ⦄
+    simp only [WP.spec_ok]
+    exact holds_foldl _ _ _ h0
+  have hbyte : ∀ x : Usize, (UScalar.cast UScalarTy.U8 x).val = x.val % 256 := by
+    intro x; simp [UScalar.cast_val_eq]
+  cases net with
+  | V4 src dst =>
+    simp only [lift, bind_ok]
+    step as ⟨s0, h0⟩
+    step as ⟨s1, h1⟩
+    step as ⟨s2, h2⟩
+    step as ⟨s3, h3⟩
+    step as ⟨d0, h4⟩
+    step as ⟨d1, h5⟩
+    step as ⟨d2, h6⟩
+    step as ⟨d3, h7⟩
+    step as ⟨i, hi, hi1⟩
+    · rcases System.Platform.numBits_eq with e | e <;> simp [e]
+    apply WP.spec_mono (hrun t l _ h)
+    intro t' ht'
+    convert ht' using 2
+    simp only [Array.to_slice, Array.make, pseudoBytes, Slice.from_val, Array.from_val]
+    rw [h0, h1, h2, h3, h4, h5, h6, h7]
+    simp only [u32_to_be_bytes]
+    have hc1 : UScalar.cast UScalarTy.U8 i = Wire.byte (len.val / 256 ^ 1) := by
+      apply UScalar.eq_of_val_eq; rw [hbyte, Wire.byte_val, hi, Nat.shiftRight_eq_div_pow]; rfl
+    have hc2 : UScalar.cast UScalarTy.U8 len = Wire.byte (len.val / 256 ^ 0) := by
+      apply UScalar.eq_of_val_eq; rw [hbyte, Wire.byte_val]; simp
+    rw [hc1, hc2]
+    simp [Wire.beBytes, segment.PROTOCOL]
+  | V6 src dst =>
+    simp only [lift, bind_ok]
+    step with run_spec as ⟨n1, t1, hn1, ht1⟩
+    step with run_spec as ⟨n2, t2, hn2, ht2⟩
+    step as ⟨i, hi, hi1⟩
+    · rcases System.Platform.numBits_eq with e | e <;> simp [e]
+    step as ⟨i3, hi3, hi31⟩
+    · rcases System.Platform.numBits_eq with e | e <;> simp [e]
+    step as ⟨i5, hi5, hi51⟩
+    · rcases System.Platform.numBits_eq with e | e <;> simp [e]
+    have hh1 := holds_foldl (core.num.U128.to_be_bytes src).to_slice.val _ _ h
+    rw [← ht1] at hh1
+    have hh2 := holds_foldl (core.num.U128.to_be_bytes dst).to_slice.val _ _ hh1
+    rw [← ht2] at hh2
+    apply WP.spec_mono (hrun _ _ _ hh2)
+    intro t' ht'
+    convert ht' using 1
+    simp only [Array.to_slice, Array.make, pseudoBytes, Slice.from_val, Array.from_val, List.append_assoc]
+    simp only [u128_to_be_bytes]
+    have hc : ∀ (x : Usize) (k : Nat), x.val = len.val / 256 ^ k →
+        UScalar.cast UScalarTy.U8 x = Wire.byte (len.val / 256 ^ k) := by
+      intro x k hx; apply UScalar.eq_of_val_eq; rw [hbyte, Wire.byte_val, hx]
+    rw [hc i 3 (by rw [hi, Nat.shiftRight_eq_div_pow]; rfl), hc i3 2 (by rw [hi3, Nat.shiftRight_eq_div_pow]; rfl),
+      hc i5 1 (by rw [hi5, Nat.shiftRight_eq_div_pow]; rfl), hc len 0 (by simp)]
+    simp [Wire.beBytes, segment.PROTOCOL]
+
+theorem zeroField_tb (b : List U8) (h : 18 ≤ b.length) :
+    TcpProtoSpec.zeroChecksumField (tb b) = tb (b.take 16 ++ [0#u8, 0#u8] ++ b.drop 18) := by
+  obtain ⟨A, x, y, C, rfl, hA⟩ : ∃ A x y C, b = A ++ x :: y :: C ∧ A.length = 16 := by
+    refine ⟨b.take 16, b[16]!, b[17]!, b.drop 18, ?_, by simp; omega⟩
+    rw [← drop_cons_bang _ _ (by omega), ← drop_cons_bang _ _ (by omega), List.take_append_drop]
+  unfold TcpProtoSpec.zeroChecksumField
+  simp only [tb, List.map_append, List.map_cons]
+  rw [List.set_append_right _ _ (by simp [hA]), List.set_append_right _ _ (by simp [hA])]
+  simp [hA, List.take_append, List.drop_append]
+
+theorem words16_zero_field (P b : List U8) (hP : P.length % 2 = 0) (h : 18 ≤ b.length) :
+    (Wire.words16 (P ++ (b.take 16 ++ [0#u8, 0#u8] ++ b.drop 18))).sum =
+      (Wire.words16 (P ++ b.take 16 ++ b.drop 18)).sum := by
+  have h16 : (b.take 16).length = 16 := by simp; omega
+  rw [Wire.words16_sum_append _ _ hP, Wire.words16_sum_append _ _ (by rw [List.length_append, h16]; rfl),
+    Wire.words16_sum_append _ _ (by rw [h16]), List.append_assoc,
+    Wire.words16_sum_append _ _ hP, Wire.words16_sum_append _ _ (by rw [h16])]
+  simp [Wire.words16]
+
+theorem computed_spec (net : segment.Network) (bytes : Slice U8) (h18 : 18 ≤ bytes.length) :
+    segment.computed net bytes ⦃ c =>
+      c.val = TcpProtoSpec.computedChecksum (netOf net) (tb bytes.val) ⦄ := by
+  have hav : bytes.val.length = bytes.length := rfl
+  unfold segment.computed
+  rw [new_spec, bind_ok]
+  step with pseudo_header_spec _ [] holds_new as ⟨t1, ht1⟩
+  step as ⟨s16, hs16⟩
+  step with run_spec as ⟨n2, t2, hn2, ht2⟩
+  step as ⟨s18, hs18⟩
+  step with run_spec as ⟨n3, t3, hn3, ht3⟩
+  have hh2 := holds_foldl s16.val _ _ ht1
+  rw [← ht2] at hh2
+  have hh3 := holds_foldl s18.val _ _ hh2
+  rw [← ht3] at hh3
+  apply WP.spec_mono (value_holds _ _ hh3)
+  intro c hc
+  rw [hc, hs16, hs18, List.nil_append]
+  have hsl : List.slice 0 16 bytes.val = bytes.val.take 16 := by simp [List.slice]
+  have hlv : bytes.len.val = bytes.val.length := by simp
+  rw [hsl, hlv]
+  unfold TcpProtoSpec.computedChecksum TcpProtoSpec.onesComplement Wire.internetChecksum
+  rw [zeroField_tb _ (by omega), tb_length, ← pseudoBytes_tb,
+    show ∀ A B : List U8, tb A ++ tb B = tb (A ++ B) from fun A B => by simp [tb], onesSum_tb]
+  congr 1
+  unfold Wire.onesSum
+  rw [words16_zero_field _ _ (pseudoBytes_even _ _) (by omega)]
+
+/-! ## The fixed header -/
+
+theorem be16At_tb (l : List U8) (i : Nat) (h : i + 2 ≤ l.length) :
+    TcpProtoSpec.be16At (tb l) i = l[i]!.val * 256 + l[i + 1]!.val := by
+  unfold TcpProtoSpec.be16At
+  rw [byteAt_tb _ _ (by omega), byteAt_tb _ _ (by omega)]
+
+theorem be32At_tb (l : List U8) (i : Nat) (h : i + 4 ≤ l.length) :
+    TcpProtoSpec.be32At (tb l) i =
+      ((l[i]!.val * 256 + l[i + 1]!.val) * 256 + l[i + 2]!.val) * 256 + l[i + 3]!.val := by
+  unfold TcpProtoSpec.be32At
+  rw [be16At_tb _ _ (by omega), be16At_tb _ _ (by omega)]
+  simp only [Nat.add_assoc, Nat.reduceAdd]
+  ring
+
+/-- What `fields` reads, as the spec reads the same octets. -/
+structure FieldsOk (f : segment.Fields) (bs : TcpProtoSpec.Bytes) : Prop where
+  src : f.source_port.val = TcpProtoSpec.be16At bs 0
+  dst : f.destination_port.val = TcpProtoSpec.be16At bs 2
+  seq : f.sequence.val = TcpProtoSpec.be32At bs 4
+  ack : f.acknowledgment.val = TcpProtoSpec.be32At bs 8
+  off : f.data_offset.val = TcpProtoSpec.byteAt bs 12 / 16
+  res : f.reserved.val = TcpProtoSpec.byteAt bs 12 % 16
+  flags : f.flags.val = TcpProtoSpec.byteAt bs 13
+  win : f.window.val = TcpProtoSpec.be16At bs 14
+  sum : f.checksum.val = TcpProtoSpec.be16At bs 16
+  urg : f.urgent.val = TcpProtoSpec.be16At bs 18
+
+theorem fields_spec (bytes : Slice U8) (h20 : 20 ≤ bytes.length) :
+    segment.fields bytes ⦃ f => FieldsOk f (tb bytes.val) ⦄ := by
+  have hav : bytes.val.length = bytes.length := rfl
+  unfold segment.fields
+  step as ⟨off, hoff⟩
+  step with be16_spec as ⟨a, ha⟩
+  step with be16_spec as ⟨b, hb⟩
+  step with be32_spec as ⟨c, hc⟩
+  step with be32_spec as ⟨d, hd⟩
+  step as ⟨e, he, he1⟩
+  step as ⟨g, hg⟩
+  step as ⟨k, hk⟩
+  step with be16_spec as ⟨w, hw⟩
+  step with be16_spec as ⟨x, hx⟩
+  step with be16_spec as ⟨y, hy⟩
+  have h12 : bytes.val[12]! = off := by
+    simp [hoff, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : 12 < bytes.val.length)]
+  have h13 : bytes.val[13]! = k := by
+    simp [hk, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : 13 < bytes.val.length)]
+  constructor
+  · rw [ha, be16At_tb _ _ (by omega)]
+  · rw [hb, be16At_tb _ _ (by omega)]
+  · rw [hc, be32At_tb _ _ (by omega)]
+  · rw [hd, be32At_tb _ _ (by omega)]
+  · rw [he, byteAt_tb _ _ (by omega), h12, Nat.shiftRight_eq_div_pow]
+  · show g.val = _
+    rw [byteAt_tb _ _ (by omega), h12, hg, UScalar.val_and]
+    exact Nat.and_two_pow_sub_one_eq_mod _ 4
+  · rw [byteAt_tb _ _ (by omega), h13]
+  · rw [hw, be16At_tb _ _ (by omega)]
+  · rw [hx, be16At_tb _ _ (by omega)]
+  · rw [hy, be16At_tb _ _ (by omega)]
+
+theorem ones_eq_spec (a b : U16) :
+    segment.ones_eq a b ⦃ r => r = TcpProtoSpec.onesEq a.val b.val ⦄ := by
+  unfold segment.ones_eq TcpProtoSpec.onesEq
+  have hb0 : (b = 0#u16) ↔ b.val = 0 := ⟨fun h => by simp [h], fun h => UScalar.eq_of_val_eq (by simp [h])⟩
+  split
+  · simp_all
+  · split
+    · split
+      · simp_all
+      · split <;> simp_all
+    · split
+      · simp_all
+        rw [Bool.eq_iff_iff]; simp [hb0]; omega
+      · simp_all
+
+/-! ## The whole segment -/
+
+theorem options_spec (area : Slice U8) (h40 : area.length ≤ 40) :
+    segment.options area ⦃ r => OptOut [] r (TcpProtoSpec.parseOptions (tb area.val)) ⦄ := by
+  unfold segment.options
+  step with absent_spec as ⟨s, hs, hi⟩
+  have := options_loop_spec area h40 _ s [] 0#usize rfl (by simp) hs hi
+  simpa using this
+
+/-- The header fields of the translation as the spec's header. -/
+def hdrOf (f : segment.Fields) : TcpProtoSpec.Header :=
+  { srcPort := UInt16.ofNat f.source_port.val, dstPort := UInt16.ofNat f.destination_port.val,
+    seq := UInt32.ofNat f.sequence.val, ack := UInt32.ofNat f.acknowledgment.val,
+    dataOffset := f.data_offset.val, reserved := f.reserved.val,
+    flags := TcpProtoSpec.Flags.ofNat f.flags.val, window := UInt16.ofNat f.window.val,
+    checksum := UInt16.ofNat f.checksum.val, urgent := UInt16.ofNat f.urgent.val }
+
+theorem hdrOf_eq (f : segment.Fields) (bs : TcpProtoSpec.Bytes) (h : FieldsOk f bs) :
+    hdrOf f = TcpProtoSpec.parseHeader bs := by
+  obtain ⟨a, b, c, d, e, g, k, w, x, y⟩ := h
+  simp only [hdrOf, TcpProtoSpec.parseHeader, a, b, c, d, e, g, k, w, x, y]
+
+/-- The translation's result on a segment against the spec's. -/
+def DecOut (bytes : List U8) :
+    core.result.Result segment.Decoded segment.DecodeError →
+      Except TcpProtoSpec.DecodeError TcpProtoSpec.Segment → Prop
+  | .Ok d, .ok seg => hdrOf d.fields = seg.header ∧ Rep d.options seg.options ∧
+      seg.data = tb (bytes.drop (4 * d.fields.data_offset.val))
+  | .Err e, .error e' => errOf e = e'
+  | _, _ => False
+
+theorem decode_spec (net : segment.Network) (bytes : Slice U8) :
+    segment.decode net bytes ⦃ r => DecOut bytes.val r (TcpProtoSpec.decode (netOf net) (tb bytes.val)) ⦄ := by
+  have hav : bytes.val.length = bytes.length := rfl
+  unfold segment.decode TcpProtoSpec.decode
+  simp only [tb_length]
+  by_cases h20 : bytes.length < 20
+  · have : Slice.len bytes < segment.FIXED_LEN := by simp [segment.FIXED_LEN]; scalar_tac
+    simp only [this, ↓reduceIte, WP.spec_ok, TcpProtoSpec.fixedHeaderLen, hav, h20]
+    simp [DecOut, errOf]
+  · have : ¬ Slice.len bytes < segment.FIXED_LEN := by simp [segment.FIXED_LEN]; scalar_tac
+    simp only [this, ↓reduceIte, TcpProtoSpec.fixedHeaderLen, hav, h20]
+    obtain ⟨m, hm, hmv⟩ : ∃ m, segment.max_segment_len net = ok m ∧
+        m.val = TcpProtoSpec.maxSegmentLen (netOf net) := by
+      cases net <;> exact ⟨_, rfl, by simp [netOf, TcpProtoSpec.maxSegmentLen]⟩
+    rw [hm]
+    simp only [bind_ok]
+    by_cases hlong : TcpProtoSpec.maxSegmentLen (netOf net) < bytes.length
+    · have : m < Slice.len bytes := by scalar_tac
+      simp only [this, ↓reduceIte, WP.spec_ok, hlong]
+      simp [DecOut, errOf]
+    · have : ¬ m < Slice.len bytes := by scalar_tac
+      simp only [this, ↓reduceIte, hlong]
+      step with fields_spec bytes (by omega) as ⟨f, hf⟩
+      have hh := hdrOf_eq f _ hf
+      rw [← hh]
+      have hdo : (hdrOf f).dataOffset = f.data_offset.val := rfl
+      have hoff16 : f.data_offset.val < 16 := by
+        rw [hf.off, byteAt_tb _ _ (by omega)]; have := u8_lt bytes.val[12]!; omega
+      rw [hdo]
+      by_cases h5 : f.data_offset.val < 5
+      · have : f.data_offset < 5#u8 := by scalar_tac
+        simp only [this, ↓reduceIte, WP.spec_ok, h5]
+        simp [DecOut, errOf]
+      · have : ¬ f.data_offset < 5#u8 := by scalar_tac
+        simp only [this, ↓reduceIte, h5]
+        step as ⟨i3, hi3⟩
+        step as ⟨hl, hhl⟩
+        have hi3v : i3.val = f.data_offset.val := by simp [hi3]
+        by_cases hbey : bytes.length < 4 * f.data_offset.val
+        · have : Slice.len bytes < hl := by scalar_tac
+          simp only [this, ↓reduceIte, WP.spec_ok, hbey]
+          simp [DecOut, errOf]
+        · have : ¬ Slice.len bytes < hl := by scalar_tac
+          simp only [this, ↓reduceIte, hbey]
+          step with computed_spec net bytes (by omega) as ⟨c, hc⟩
+          step with ones_eq_spec as ⟨b, hb⟩
+          have hck : TcpProtoSpec.checksumOk (netOf net) (tb bytes.val) = b := by
+            rw [hb, hc, TcpProtoSpec.checksumOk, ← hh]
+            simp only [hdrOf]
+            rw [UInt16.toNat_ofNat_of_lt' (by have := f.checksum.hBounds; simp [UInt16.size] at *; omega)]
+          rw [hck]
+          cases b
+          · simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok, Bool.not_false]
+            simp [DecOut, errOf]
+          · simp only [↓reduceIte, Bool.not_true, Bool.false_eq_true]
+            step as ⟨sl, hsl⟩
+            · simp [segment.FIXED_LEN]; scalar_tac
+            have hF : (segment.FIXED_LEN).val = 20 := by simp [segment.FIXED_LEN]
+            have hHL : TcpProtoSpec.headerLen (tb bytes.val) = hl.val := by
+              unfold TcpProtoSpec.headerLen; rw [← hf.off]; omega
+            have hsv : tb sl.val = TcpProtoSpec.optionArea (tb bytes.val) := by
+              rw [hsl, TcpProtoSpec.optionArea, hHL, hF, List.slice, ← tb_drop, ← tb_take]
+              rfl
+            have h40 : sl.length ≤ 40 := by
+              have : sl.val.length ≤ 40 := by rw [hsl, hF, List.slice]; simp; omega
+              exact this
+            step with options_spec sl h40 as ⟨r, hr⟩
+            rw [hsv] at hr
+            have hpay : TcpProtoSpec.payload (tb bytes.val) = tb (bytes.val.drop (4 * f.data_offset.val)) := by
+              rw [TcpProtoSpec.payload, hHL, tb_drop]; congr 1; omega
+            cases r with
+            | Ok o =>
+              simp only [WP.spec_ok]
+              cases hpo : TcpProtoSpec.parseOptions (TcpProtoSpec.optionArea (tb bytes.val)) with
+              | ok os =>
+                rw [hpo] at hr
+                simp only [OptOut, List.nil_append] at hr
+                exact ⟨rfl, hr, hpay⟩
+              | error e => rw [hpo] at hr; simp [OptOut] at hr
+            | Err e =>
+              simp only [WP.spec_ok]
+              cases hpo : TcpProtoSpec.parseOptions (TcpProtoSpec.optionArea (tb bytes.val)) with
+              | ok os => rw [hpo] at hr; simp [OptOut] at hr
+              | error e' =>
+                rw [hpo] at hr
+                simp only [OptOut] at hr
+                exact hr
+
+/-! ## Writing octets -/
+
+theorem u16_to_be_bytes (x : U16) :
+    (core.num.U16.to_be_bytes x).val = Wire.beBytes 2 x.val := by
+  have number : Wire.beNat (core.num.U16.to_be_bytes x).val = x.val := by
+    have digits := core.num.U16.to_be_bytes.step_spec x
+    simp only [lift, WP.spec_ok] at digits
+    have mapped : (x.bv.toBEBytes.map (@UScalar.mk .U8)).map U8.bv = x.bv.toBEBytes := by
+      rw [List.map_map]
+      exact List.map_id _
+    rw [digits, ← fromBEBytes_toNat, mapped]
+    rw [BitVec.fromBEBytes, BitVec.toNat_cast, BitVec.toBEBytes, List.reverse_reverse]
+    rw [BitVec.fromLEBytes_toLEBytes (w := 16) (by decide)]
+    rfl
+  have bytes := Wire.beBytes_beNat (core.num.U16.to_be_bytes x).val
+  have size : (core.num.U16.to_be_bytes x).val.length = 2 := by simp
+  rw [size, number] at bytes
+  exact bytes.symm
+
+/-- `l` with the octets `w` written from `a` on. -/
+def wr (l : List U8) (a : Nat) (w : List U8) : List U8 := l.take a ++ w ++ l.drop (a + w.length)
+
+theorem wr_length (l : List U8) (a : Nat) (w : List U8) (h : a + w.length ≤ l.length) :
+    (wr l a w).length = l.length := by
+  simp [wr]; omega
+
+theorem set_wr (l : List U8) (a : Nat) (x : U8) (h : a < l.length) : l.set a x = wr l a [x] := by
+  unfold wr
+  simp [List.set_eq_take_append_cons_drop, h]
+
+theorem wr_wr (l : List U8) (a : Nat) (w1 w2 : List U8) (h : a + w1.length + w2.length ≤ l.length) :
+    wr (wr l a w1) (a + w1.length) w2 = wr l a (w1 ++ w2) := by
+  unfold wr
+  have h1 : (l.take a).length = a := by simp; omega
+  rw [List.take_append, List.take_append]
+  simp [h1, List.drop_append, List.take_drop, List.drop_drop]
+  have e1 : List.take (a + w1.length) (List.take a l) = List.take a l := by
+    rw [List.take_take]; congr 1; omega
+  have e2 : List.drop (a + w1.length + w2.length) (List.take a l) = [] :=
+    List.drop_eq_nil_of_le (by simp; omega)
+  have e3 : List.drop (a + w1.length + w2.length - a) w1 = [] := List.drop_eq_nil_of_le (by omega)
+  have e4 : a + w1.length + (a + w1.length + w2.length - a - w1.length) = a + (w1.length + w2.length) := by
+    omega
+  rw [e1, e2, e3, e4]
+  simp
+
+theorem wr_set (l : List U8) (a : Nat) (w : List U8) (x : U8) (h : a + w.length + 1 ≤ l.length) :
+    (wr l a w).set (a + w.length) x = wr l a (w ++ [x]) := by
+  rw [set_wr _ _ _ (by rw [wr_length _ _ _ (by omega)]; omega), wr_wr _ _ _ _ (by simp; omega)]
+
+theorem set2 (l : List U8) (a : Nat) (x y : U8) (h : a + 2 ≤ l.length) :
+    (l.set a x).set (a + 1) y = wr l a [x, y] := by
+  rw [set_wr l a x (by omega)]
+  exact wr_set l a [x] y (by simp; omega)
+
+theorem set3 (l : List U8) (a : Nat) (x y z : U8) (h : a + 3 ≤ l.length) :
+    ((l.set a x).set (a + 1) y).set (a + 2) z = wr l a [x, y, z] := by
+  rw [set2 l a x y (by omega)]
+  rw [show a + 2 = a + [x, y].length from rfl, wr_set l a [x, y] z (by simp; omega)]
+  rfl
+
+theorem set4 (l : List U8) (a : Nat) (x y z u : U8) (h : a + 4 ≤ l.length) :
+    ((((l.set a x).set (a + 1) y).set (a + 2) z).set (a + 3) u) = wr l a [x, y, z, u] := by
+  rw [set2 l a x y (by omega)]
+  rw [show a + 2 = a + [x, y].length from rfl, wr_set l a [x, y] z (by simp; omega)]
+  rw [show a + 3 = a + ([x, y] ++ [z]).length from rfl, wr_set l a _ u (by simp; omega)]
+  rfl
+
+theorem upd (s : Slice U8) (i : Usize) (x : U8) (h : i.val < s.length) :
+    Slice.update s i x ⦃ r => r = s.set i x ⦄ := by
+  have := Slice.update_spec s i x h
+  exact this
+
+theorem put16_spec (bytes : Slice U8) (at' : Usize) (v : U16) (h : at'.val + 2 ≤ bytes.length) :
+    segment.put16 bytes at' v ⦃ b => b.val = wr bytes.val at'.val (Wire.beBytes 2 v.val) ⦄ := by
+  have hav : bytes.val.length = bytes.length := rfl
+  unfold segment.put16
+  simp only [lift, bind_ok]
+  step as ⟨i, hi⟩
+  step with upd bytes at' _ (by omega) as ⟨b1, hb1⟩
+  step as ⟨i1, hi1⟩
+  step as ⟨a1, ha1⟩
+  step with upd b1 a1 _ (by rw [hb1]; simp; omega) as ⟨b2, hb2⟩
+  rw [hb2, Slice.set_val_eq, hb1, Slice.set_val_eq, ha1, set2 _ _ _ _ (by omega)]
+  congr 1
+  simp only [hi, hi1, u16_to_be_bytes]
+  rfl
+
+theorem put32_spec (bytes : Slice U8) (at' : Usize) (v : U32) (h : at'.val + 4 ≤ bytes.length) :
+    segment.put32 bytes at' v ⦃ b => b.val = wr bytes.val at'.val (Wire.beBytes 4 v.val) ⦄ := by
+  have hav : bytes.val.length = bytes.length := rfl
+  unfold segment.put32
+  simp only [lift, bind_ok]
+  step as ⟨i, hi⟩
+  step with upd bytes at' _ (by omega) as ⟨b1, hb1⟩
+  step as ⟨i1, hi1⟩
+  step as ⟨a1, ha1⟩
+  step with upd b1 a1 _ (by rw [hb1]; simp; omega) as ⟨b2, hb2⟩
+  step as ⟨i3, hi3⟩
+  step as ⟨a2, ha2⟩
+  step with upd b2 a2 _ (by rw [hb2, hb1]; simp; omega) as ⟨b3, hb3⟩
+  step as ⟨i5, hi5⟩
+  step as ⟨a3, ha3⟩
+  step with upd b3 a3 _ (by rw [hb3, hb2, hb1]; simp; omega) as ⟨b4, hb4⟩
+  rw [hb4, Slice.set_val_eq, hb3, Slice.set_val_eq, hb2, Slice.set_val_eq, hb1, Slice.set_val_eq, ha1, ha2, ha3,
+    set4 _ _ _ _ _ _ (by omega)]
+  congr 1
+  simp only [hi, hi1, hi3, hi5, u32_to_be_bytes]
+  rfl
+
+/-! ## The options as sent -/
+
+def mssR (s : segment.Summary) : List U8 :=
+  match s.mss with
+  | some m => [2#u8, 4#u8] ++ Wire.beBytes 2 m.val
+  | none => []
+
+def wsR (s : segment.Summary) : List U8 :=
+  match s.window_scale with
+  | some c => [3#u8, 3#u8, c]
+  | none => []
+
+def tsR (s : segment.Summary) : List U8 :=
+  match s.timestamps with
+  | some t => [8#u8, 10#u8] ++ Wire.beBytes 4 t.value.val ++ Wire.beBytes 4 t.echo.val
+  | none => []
+
+def spR (s : segment.Summary) : List U8 :=
+  match s.sack_permitted with
+  | .Yes => [4#u8, 2#u8]
+  | .No => []
+
+def blocksR : List segment.SackBlock → List U8
+  | [] => []
+  | b :: r => Wire.beBytes 4 b.left.val ++ Wire.beBytes 4 b.right.val ++ blocksR r
+
+@[simp] theorem blocksR_length (bs : List segment.SackBlock) : (blocksR bs).length = 8 * bs.length := by
+  induction bs with
+  | nil => rfl
+  | cons b r ih => simp [blocksR, ih, Wire.beBytes]; omega
+
+def sackR (s : segment.Summary) : List U8 :=
+  if 0 < s.sack_len.val then
+    [5#u8, Wire.byte (2 + 8 * s.sack_len.val)] ++ blocksR (s.sack.val.take s.sack_len.val)
+  else []
+
+/-- The option octets `put_options` writes. -/
+def optBytesR (s : segment.Summary) : List U8 := mssR s ++ wsR s ++ tsR s ++ spR s ++ sackR s
+
+theorem wr_nil (l : List U8) (a : Nat) : wr l a [] = l := by simp [wr]
+
+theorem wr_wr' (l : List U8) (a b : Nat) (w1 w2 : List U8) (hb : b = a + w1.length)
+    (h : a + w1.length + w2.length ≤ l.length) :
+    wr (wr l a w1) b w2 = wr l a (w1 ++ w2) := by
+  subst hb; exact wr_wr l a w1 w2 h
+
+theorem put_mss_spec (bytes : Slice U8) (s : segment.Summary) (h : 20 + (mssR s).length ≤ bytes.length) :
+    (match s.mss with
+      | none => ok (bytes, segment.FIXED_LEN)
+      | some mss => do
+        let bytes2 ← Slice.update bytes segment.FIXED_LEN segment.MSS
+        let i ← segment.FIXED_LEN + 1#usize
+        let bytes3 ← Slice.update bytes2 i 4#u8
+        let i1 ← segment.FIXED_LEN + 2#usize
+        let bytes4 ← segment.put16 bytes3 i1 mss
+        let at1 ← segment.FIXED_LEN + 4#usize
+        ok (bytes4, at1)) ⦃ p => p.1.val = wr bytes.val 20 (mssR s) ∧ p.2.val = 20 + (mssR s).length ⦄ := by
+  have hav : bytes.val.length = bytes.length := rfl
+  have hF : (segment.FIXED_LEN).val = 20 := by simp [segment.FIXED_LEN]
+  cases hm : s.mss with
+  | none => simp [mssR, hm, wr_nil, hF]
+  | some m =>
+    simp only [mssR, hm] at h ⊢
+    simp [Wire.beBytes] at h
+    step with upd bytes segment.FIXED_LEN _ (by omega) as ⟨b1, hb1⟩
+    step as ⟨a1, ha1⟩
+    step with upd b1 a1 _ (by rw [hb1]; simp; omega) as ⟨b2, hb2⟩
+    step as ⟨a2, ha2⟩
+    step with put16_spec b2 a2 m (by rw [hb2, hb1]; simp; omega) as ⟨b3, hb3⟩
+    step as ⟨a3, ha3⟩
+    refine ⟨?_, by simp [Wire.beBytes]; omega⟩
+    rw [hb3, hb2, Slice.set_val_eq, hb1, Slice.set_val_eq, ha1, hF, ha2, hF, set2 _ _ _ _ (by omega),
+      wr_wr' _ _ _ _ _ (by simp) (by simp [Wire.beBytes]; omega)]
+    simp [segment.MSS]
+
+theorem put_ws_spec (b : Slice U8) (at' : Usize) (s : segment.Summary)
+    (h : at'.val + (wsR s).length ≤ b.length) :
+    (match s.window_scale with
+      | none => ok (b, at')
+      | some shift => do
+        let bytes3 ← Slice.update b at' segment.WINDOW_SCALE
+        let i ← at' + 1#usize
+        let bytes4 ← Slice.update bytes3 i 3#u8
+        let i1 ← at' + 2#usize
+        let s ← Slice.update bytes4 i1 shift
+        let at2 ← at' + 3#usize
+        ok (s, at2)) ⦃ p => p.1.val = wr b.val at'.val (wsR s) ∧ p.2.val = at'.val + (wsR s).length ⦄ := by
+  have hav : b.val.length = b.length := rfl
+  cases hm : s.window_scale with
+  | none => simp [wsR, hm, wr_nil]
+  | some c =>
+    simp only [wsR, hm] at h ⊢
+    simp at h
+    step with upd b at' _ (by omega) as ⟨b1, hb1⟩
+    step as ⟨a1, ha1⟩
+    step with upd b1 a1 _ (by rw [hb1]; simp; omega) as ⟨b2, hb2⟩
+    step as ⟨a2, ha2⟩
+    step with upd b2 a2 _ (by rw [hb2, hb1]; simp; omega) as ⟨b3, hb3⟩
+    step as ⟨a3, ha3⟩
+    refine ⟨?_, by simp; omega⟩
+    rw [hb3, Slice.set_val_eq, hb2, Slice.set_val_eq, hb1, Slice.set_val_eq, ha1, ha2,
+      set3 _ _ _ _ _ (by omega)]
+    simp [segment.WINDOW_SCALE]
+
+theorem put_ts_spec (b : Slice U8) (at' : Usize) (s : segment.Summary)
+    (h : at'.val + (tsR s).length ≤ b.length) :
+    (match s.timestamps with
+      | none => ok (b, at')
+      | some stamps => do
+        let bytes4 ← Slice.update b at' segment.TIMESTAMPS
+        let i ← at' + 1#usize
+        let bytes5 ← Slice.update bytes4 i 10#u8
+        let i1 ← at' + 2#usize
+        let bytes6 ← segment.put32 bytes5 i1 stamps.value
+        let i2 ← at' + 6#usize
+        let bytes7 ← segment.put32 bytes6 i2 stamps.echo
+        let at3 ← at' + 10#usize
+        ok (bytes7, at3)) ⦃ p => p.1.val = wr b.val at'.val (tsR s) ∧ p.2.val = at'.val + (tsR s).length ⦄ := by
+  have hav : b.val.length = b.length := rfl
+  cases hm : s.timestamps with
+  | none => simp [tsR, hm, wr_nil]
+  | some t =>
+    simp only [tsR, hm] at h ⊢
+    simp [Wire.beBytes] at h
+    step with upd b at' _ (by omega) as ⟨b1, hb1⟩
+    step as ⟨a1, ha1⟩
+    step with upd b1 a1 _ (by rw [hb1]; simp; omega) as ⟨b2, hb2⟩
+    step as ⟨a2, ha2⟩
+    step with put32_spec b2 a2 _ (by rw [hb2, hb1]; simp; omega) as ⟨b3, hb3⟩
+    step as ⟨a3, ha3⟩
+    have hb3l : b3.length = b.length := by
+      have e := congrArg List.length hb3
+      rw [wr_length _ _ _ (by rw [hb2, hb1]; simp [Wire.beBytes]; omega), hb2, hb1] at e
+      simp at e
+      exact e
+    step with put32_spec b3 a3 _ (by rw [hb3l]; omega) as ⟨b4, hb4⟩
+    step as ⟨a4, ha4⟩
+    refine ⟨?_, by simp [Wire.beBytes]; omega⟩
+    rw [hb4, hb3, hb2, Slice.set_val_eq, hb1, Slice.set_val_eq, ha1, ha2, ha3,
+      set2 _ _ _ _ (by omega), wr_wr' b.val at'.val (at'.val + 2) _ _ (by simp) (by simp [Wire.beBytes]; omega),
+      wr_wr' b.val at'.val (at'.val + 6) _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)]
+    simp [segment.TIMESTAMPS]
+
+theorem slice_len_set (b : Slice U8) (i : Usize) (x : U8) : (b.set i x).length = b.length := by
+  simp [Slice.length, Slice.set_val_eq]
+
+theorem put_loop_spec (a : Std.Array segment.SackBlock 4#usize) (count : Usize) (hc : count.val ≤ 4) :
+    ∀ k (bytes : Slice U8) (at' block : Usize), block.val + k = count.val → at'.val + 8 * k ≤ bytes.length →
+      segment.put_options_loop bytes a at' count block ⦃ p =>
+        p.1.val = at'.val + 8 * k ∧ p.2.val = wr bytes.val at'.val (blocksR ((a.val.drop block.val).take k)) ⦄ := by
+  intro k
+  induction k with
+  | zero =>
+    intro bytes at' block hb hl
+    rw [segment.put_options_loop]
+    have : ¬ block < count := by scalar_tac
+    simp [this, blocksR, wr_nil]
+  | succ k ih =>
+    intro bytes at' block hb hl
+    have hav : bytes.val.length = bytes.length := rfl
+    rw [segment.put_options_loop]
+    have : block < count := by scalar_tac
+    simp only [this, ↓reduceIte]
+    step as ⟨sb, hsb⟩
+    step with put32_spec bytes at' sb.left (by omega) as ⟨b1, hb1⟩
+    step as ⟨a4, ha4⟩
+    have hb1l : b1.length = bytes.length := by
+      have e := congrArg List.length hb1
+      rw [wr_length _ _ _ (by simp [Wire.beBytes]; omega)] at e
+      exact e
+    step with put32_spec b1 a4 sb.right (by rw [hb1l]; omega) as ⟨b2, hb2⟩
+    have hb2l : b2.length = bytes.length := by
+      have e := congrArg List.length hb2
+      have : b1.val.length = b1.length := rfl
+      rw [wr_length _ _ _ (by simp [Wire.beBytes]; omega)] at e
+      rw [← hb1l]; exact e
+    step as ⟨a8, ha8⟩
+    step as ⟨bl1, hbl1⟩
+    step with ih b2 a8 bl1 (by omega) (by rw [hb2l]; omega) as ⟨p, he, hb3⟩
+    refine ⟨by omega, ?_⟩
+    have hbl : block.val < a.val.length := by simp; omega
+    rw [hb3, hb2, hb1, ha4, ha8, hbl1]
+    rw [List.drop_eq_getElem_cons hbl, List.take_succ_cons, blocksR]
+    rw [wr_wr' bytes.val at'.val (at'.val + 4) _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)]
+    rw [wr_wr' bytes.val at'.val (at'.val + 8) _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)]
+    rw [hsb]
+
+theorem put_sack_spec (b : Slice U8) (at' : Usize) (s : segment.Summary) (hs : s.sack_len.val ≤ 4)
+    (h : at'.val + (sackR s).length ≤ b.length) :
+    (if s.sack_len > 0#u8 then do
+      let count ← lift (UScalar.cast .Usize s.sack_len)
+      let bytes5 ← Slice.update b at' segment.SACK
+      let i ← 8#usize * count
+      let i1 ← 2#usize + i
+      let i2 ← at' + 1#usize
+      let i3 ← lift (UScalar.cast .U8 i1)
+      let s1 ← Slice.update bytes5 i2 i3
+      let at4 ← at' + 2#usize
+      segment.put_options_loop s1 s.sack at4 count 0#usize
+    else ok (at', b)) ⦃ p => p.1.val = at'.val + (sackR s).length ∧ p.2.val = wr b.val at'.val (sackR s) ⦄ := by
+  have hav : b.val.length = b.length := rfl
+  by_cases h0 : 0 < s.sack_len.val
+  · have : s.sack_len > 0#u8 := by scalar_tac
+    simp only [this, ↓reduceIte]
+    simp only [sackR, h0, ↓reduceIte] at h ⊢
+    simp at h
+    step as ⟨count, hcount⟩
+    have hcv : count.val = s.sack_len.val := by simp [hcount]
+    step with upd b at' _ (by omega) as ⟨b1, hb1⟩
+    step as ⟨i, hi⟩
+    step as ⟨i1, hi1⟩
+    step as ⟨i2, hi2⟩
+    step as ⟨i3, hi3⟩
+    step with upd b1 i2 _ (by rw [hb1]; simp; omega) as ⟨b2, hb2⟩
+    step as ⟨a2, ha2⟩
+    have hb2l : b2.length = b.length := by rw [hb2, hb1, slice_len_set, slice_len_set]
+    step with put_loop_spec s.sack count (by omega) count.val b2 a2 0#usize (by simp)
+      (by rw [hb2l]; omega) as ⟨p, hp1, hp2⟩
+    refine ⟨by simp; omega, ?_⟩
+    rw [hp2, hb2, Slice.set_val_eq, hb1, Slice.set_val_eq, ha2, hi2, set2 _ _ _ _ (by omega),
+      wr_wr' _ _ _ _ _ (by simp) (by simp; omega)]
+    have hi3v : i3 = Wire.byte (2 + 8 * s.sack_len.val) := by
+      apply UScalar.eq_of_val_eq
+      rw [hi3, Wire.byte_val]
+      simp [UScalar.cast_val_eq, hi1, hi, hcv]
+    simp [hi3v, segment.SACK, hcv]
+  · have : ¬ s.sack_len > 0#u8 := by scalar_tac
+    simp only [this, ↓reduceIte, sackR, h0, WP.spec_ok]
+    simp [wr_nil]
+
+theorem put_options_spec (bytes : Slice U8) (s : segment.Summary) (hs : s.sack_len.val ≤ 4)
+    (h : 20 + (optBytesR s).length ≤ bytes.length) :
+    segment.put_options bytes s ⦃ p =>
+      p.1.val = 20 + (optBytesR s).length ∧ p.2.val = wr bytes.val 20 (optBytesR s) ⦄ := by
+  have hav : bytes.val.length = bytes.length := rfl
+  have hlen : ∀ (b : Slice U8) (w : List U8) (a : Nat), b.val = wr bytes.val a w → a + w.length ≤ bytes.length →
+      b.length = bytes.length := by
+    intro b w a hb ha
+    have e := congrArg List.length hb
+    rw [wr_length _ _ _ (by omega)] at e
+    exact e
+  unfold segment.put_options
+  simp only [optBytesR, List.length_append] at h
+  apply WP.spec_bind (put_mss_spec bytes s (by omega))
+  rintro ⟨b1, a1⟩ ⟨hb1, ha1⟩
+  simp only at hb1 ha1 ⊢
+  apply WP.spec_bind (put_ws_spec b1 a1 s (by rw [hlen b1 _ _ hb1 (by omega)]; omega))
+  rintro ⟨b2, a2⟩ ⟨hb2, ha2⟩
+  simp only at hb2 ha2 ⊢
+  rw [hb1, ha1, wr_wr' _ _ _ _ _ rfl (by omega)] at hb2
+  rw [ha1] at ha2
+  apply WP.spec_bind (put_ts_spec b2 a2 s (by rw [hlen b2 _ _ hb2 (by simp; omega)]; omega))
+  rintro ⟨b3, a3⟩ ⟨hb3, ha3⟩
+  simp only at hb3 ha3 ⊢
+  rw [hb2, ha2, wr_wr' _ _ _ _ _ (by simp; omega) (by simp; omega)] at hb3
+  rw [ha2] at ha3
+  have hb3l := hlen b3 _ _ hb3 (by simp; omega)
+  cases hsp : s.sack_permitted with
+  | No =>
+    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
+    have hsr : spR s = [] := by simp [spR, hsp]
+    apply WP.spec_mono (put_sack_spec b3 a3 s hs (by rw [hb3l]; simp [hsr] at h; omega))
+    rintro ⟨e, b4⟩ ⟨he, hb4⟩
+    simp only at he hb4 ⊢
+    refine ⟨by rw [he, ha3]; simp [optBytesR, hsr]; omega, ?_⟩
+    rw [hb4, hb3, ha3, wr_wr' _ _ _ _ _ (by simp [hsr]; omega) (by simp [hsr]; omega)]
+    simp [optBytesR, hsr]
+  | Yes =>
+    simp only [bind_ok, ↓reduceIte]
+    have hsr : spR s = [4#u8, 2#u8] := by simp [spR, hsp]
+    simp only [hsr] at h
+    step with upd b3 a3 _ (by rw [hb3l]; simp at h; omega) as ⟨c1, hc1⟩
+    step as ⟨i, hi⟩
+    step with upd c1 i _ (by rw [hc1, slice_len_set, hb3l]; simp at h; omega) as ⟨c2, hc2⟩
+    step as ⟨a4, ha4⟩
+    have hc2v : c2.val = wr bytes.val 20 (mssR s ++ wsR s ++ tsR s ++ spR s) := by
+      rw [hc2, Slice.set_val_eq, hc1, Slice.set_val_eq, hi, hb3, set2 _ _ _ _ (by
+        rw [wr_length _ _ _ (by simp; omega)]; simp at h ⊢; omega)]
+      rw [wr_wr' _ _ _ _ _ (by simp; omega) (by simp at h ⊢; omega), hsr]
+      simp [segment.SACK_PERMITTED]
+    have hc2l := hlen c2 _ _ hc2v (by simp [hsr] at h ⊢; omega)
+    apply WP.spec_mono (put_sack_spec c2 a4 s hs (by rw [hc2l]; simp at h; omega))
+    rintro ⟨e, b4⟩ ⟨he, hb4⟩
+    simp only at he hb4 ⊢
+    refine ⟨by rw [he, ha4, ha3]; simp [optBytesR, hsr]; omega, ?_⟩
+    rw [hb4, hc2v, ha4, ha3, wr_wr' _ _ _ _ _ (by simp [hsr]; omega) (by simp [hsr] at h ⊢; omega)]
+    simp [optBytesR]
+
+theorem options_len_spec (s : segment.Summary) (hs : s.sack_len.val ≤ 4) :
+    segment.options_len s ⦃ n => n.val = (optBytesR s).length ⦄ := by
+  unfold segment.options_len
+  have hm : (mssR s).length = if s.mss.isSome then 4 else 0 := by
+    cases h : s.mss <;> simp [mssR, h, Wire.beBytes]
+  have hw : (wsR s).length = if s.window_scale.isSome then 3 else 0 := by
+    cases h : s.window_scale <;> simp [wsR, h]
+  have ht : (tsR s).length = if s.timestamps.isSome then 10 else 0 := by
+    cases h : s.timestamps <;> simp [tsR, h, Wire.beBytes]
+  have hp : (spR s).length = match s.sack_permitted with | .Yes => 2 | .No => 0 := by
+    cases h : s.sack_permitted <;> simp [spR, h]
+  have hk : (sackR s).length = if 0 < s.sack_len.val then 2 + 8 * s.sack_len.val else 0 := by
+    unfold sackR
+    split
+    · simp; omega
+    · simp
+  simp only [optBytesR, List.length_append, hm, hw, ht, hp, hk, core.option.Option.is_some]
+  cases s.mss <;> cases s.window_scale <;> cases s.timestamps <;> cases s.sack_permitted <;>
+    simp only [Option.isSome_none, Option.isSome_some, Bool.false_eq_true, ↓reduceIte, bind_ok] <;>
+    step* <;> (have : ¬ 0 < s.sack_len.val := by scalar_tac) <;> simp_all
+
+/-- What `header_len` decides. -/
+def HlOut (net : segment.Network) (o : segment.Outgoing) (extra payload : Nat) : Option Usize → Prop
+  | some hl => o.options.sack_len.val ≤ 4 ∧ (optBytesR o.options).length + extra ≤ 40 ∧
+      hl.val = 20 + ((optBytesR o.options).length + extra + 3) / 4 * 4 ∧
+      hl.val + payload ≤ TcpProtoSpec.maxSegmentLen (netOf net)
+  | none => 4 < o.options.sack_len.val ∨ 40 < (optBytesR o.options).length + extra ∨
+      TcpProtoSpec.maxSegmentLen (netOf net) < 20 + ((optBytesR o.options).length + extra + 3) / 4 * 4 + payload
+
+theorem header_len_spec (net : segment.Network) (o : segment.Outgoing) (extra payload : Usize) :
+    segment.header_len net o extra payload ⦃ r => HlOut net o extra.val payload.val r ⦄ := by
+  unfold segment.header_len
+  simp only [lift, bind_ok]
+  have hcv : (UScalar.cast UScalarTy.Usize o.options.sack_len).val = o.options.sack_len.val := by simp
+  by_cases h4 : 4 < o.options.sack_len.val
+  · have : UScalar.cast UScalarTy.Usize o.options.sack_len > segment.SACK_MAX := by
+      simp [segment.SACK_MAX]; scalar_tac
+    simp only [this, ↓reduceIte, WP.spec_ok, HlOut, h4, true_or]
+  · have : ¬ UScalar.cast UScalarTy.Usize o.options.sack_len > segment.SACK_MAX := by
+      simp [segment.SACK_MAX]; scalar_tac
+    simp only [this, ↓reduceIte]
+    step with options_len_spec o.options (by omega) as ⟨n, hn⟩
+    by_cases h40 : 40 < n.val
+    · have : n > segment.AREA_MAX := by simp [segment.AREA_MAX]; scalar_tac
+      simp only [this, ↓reduceIte, WP.spec_ok, HlOut]
+      right; left; omega
+    · have : ¬ n > segment.AREA_MAX := by simp [segment.AREA_MAX]; scalar_tac
+      simp only [this, ↓reduceIte]
+      step as ⟨i1, hi1⟩
+      by_cases hx : i1.val < extra.val
+      · have : i1 < extra := by scalar_tac
+        simp only [this, ↓reduceIte, WP.spec_ok, HlOut]
+        right; left; simp [segment.AREA_MAX] at hi1; omega
+      · have : ¬ i1 < extra := by scalar_tac
+        simp only [this, ↓reduceIte]
+        step as ⟨i2, hi2⟩
+        step with core.num.Usize.div_ceil.spec as ⟨i3, hi3⟩
+        have hdc : i3.val = (i2.val + 3) / 4 := by rw [hi3, Nat.ceilDiv_eq_add_pred_div]; omega
+        have hi3b : i3.val ≤ 10 := by
+          have : (segment.AREA_MAX).val = 40 := by simp [segment.AREA_MAX]
+          omega
+        step with Usize.mul_spec (x := i3) (y := 4#usize) (by simp; scalar_tac) as ⟨i4, hi4⟩
+        step with Usize.add_spec (x := segment.FIXED_LEN) (y := i4) (by simp [segment.FIXED_LEN]; scalar_tac) as ⟨hl, hhl⟩
+        obtain ⟨m, hm, hmv⟩ : ∃ m, segment.max_segment_len net = ok m ∧
+            m.val = TcpProtoSpec.maxSegmentLen (netOf net) := by
+          cases net <;> exact ⟨_, rfl, by simp [netOf, TcpProtoSpec.maxSegmentLen]⟩
+        rw [hm, bind_ok]
+        have hF : (segment.FIXED_LEN).val = 20 := by simp [segment.FIXED_LEN]
+        have hA : (segment.AREA_MAX).val = 40 := by simp [segment.AREA_MAX]
+        have hmx : 65515 ≤ m.val := by
+          rw [hmv]; cases net <;> simp [netOf, TcpProtoSpec.maxSegmentLen]
+        step as ⟨i6, hi6⟩
+        by_cases hp : i6.val < payload.val
+        · have : i6 < payload := by scalar_tac
+          simp only [this, ↓reduceIte, WP.spec_ok, HlOut]
+          right; right; omega
+        · have : ¬ i6 < payload := by scalar_tac
+          simp only [this, ↓reduceIte, WP.spec_ok, HlOut]
+          refine ⟨by omega, by omega, by omega, by omega⟩
+
+theorem copy_loop_spec (extra : Slice U8) (e : Usize) :
+    ∀ k (bytes : Slice U8) (at' : Usize), at'.val + k = extra.length → e.val + extra.length ≤ bytes.length →
+      segment.put_header_loop0 bytes extra e at' ⦃ b =>
+        b.val = wr bytes.val (e.val + at'.val) (extra.val.drop at'.val) ⦄ := by
+  intro k
+  induction k with
+  | zero =>
+    intro bytes at' hk hl
+    rw [segment.put_header_loop0]
+    have : ¬ at' < Slice.len extra := by scalar_tac
+    simp only [this, ↓reduceIte, WP.spec_ok]
+    have : extra.val.drop at'.val = [] := by simp; have : extra.val.length = extra.length := rfl; omega
+    rw [this, wr_nil]
+  | succ k ih =>
+    intro bytes at' hk hl
+    have hev : extra.val.length = extra.length := rfl
+    have hav : bytes.val.length = bytes.length := rfl
+    rw [segment.put_header_loop0]
+    have : at' < Slice.len extra := by scalar_tac
+    simp only [this, ↓reduceIte]
+    step as ⟨x, hx⟩
+    step as ⟨i2, hi2⟩
+    step with upd bytes i2 x (by omega) as ⟨b1, hb1⟩
+    step as ⟨a1, ha1⟩
+    step with ih b1 a1 (by omega) (by rw [hb1, slice_len_set]; omega) as ⟨b2, hb2⟩
+    rw [hb2, hb1, Slice.set_val_eq, hi2, ha1, set_wr _ _ _ (by omega)]
+    rw [wr_wr' _ _ _ _ _ (by simp; omega) (by simp; omega)]
+    rw [drop_cons_bang extra.val at'.val (by omega)]
+    simp [hx, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : at'.val < extra.val.length)]
+
+theorem pad_loop_spec (hl : Usize) :
+    ∀ k (bytes : Slice U8) (pad : Usize), pad.val + k = hl.val → hl.val ≤ bytes.length →
+      segment.put_header_loop1 bytes hl pad ⦃ b =>
+        b.val = wr bytes.val pad.val (List.replicate k 0#u8) ⦄ := by
+  intro k
+  induction k with
+  | zero =>
+    intro bytes pad hk hl'
+    rw [segment.put_header_loop1]
+    have : ¬ pad < hl := by scalar_tac
+    simp [this, wr_nil]
+  | succ k ih =>
+    intro bytes pad hk hl'
+    rw [segment.put_header_loop1]
+    have : pad < hl := by scalar_tac
+    simp only [this, ↓reduceIte]
+    step with upd bytes pad _ (by omega) as ⟨b1, hb1⟩
+    step as ⟨p1, hp1⟩
+    step with ih b1 p1 (by omega) (by rw [hb1, slice_len_set]; omega) as ⟨b2, hb2⟩
+    rw [hb2, hb1, Slice.set_val_eq, hp1, set_wr _ _ _ (by have : bytes.val.length = bytes.length := rfl; omega)]
+    rw [wr_wr' _ _ _ _ _ (by simp) (by simp; have : bytes.val.length = bytes.length := rfl; omega)]
+    simp [List.replicate_succ]
+
+/-- The twenty octets of the fixed header `put_header` writes, checksum zero. -/
+def h20 (o : segment.Outgoing) (hl : Nat) : List U8 :=
+  Wire.beBytes 2 o.source_port.val ++ Wire.beBytes 2 o.destination_port.val ++
+    Wire.beBytes 4 o.sequence.val ++ Wire.beBytes 4 o.acknowledgment.val ++
+    [Wire.byte (hl / 4 * 16), o.flags] ++ Wire.beBytes 2 o.window.val ++ [0#u8, 0#u8] ++
+    Wire.beBytes 2 o.urgent.val
+
+@[simp] theorem h20_length (o : segment.Outgoing) (hl : Nat) : (h20 o hl).length = 20 := by
+  simp [h20, Wire.beBytes]
+
+theorem wr_set' (l : List U8) (a i : Nat) (w : List U8) (x : U8) (hi : i = a + w.length)
+    (h : a + w.length + 1 ≤ l.length) : (wr l a w).set i x = wr l a (w ++ [x]) := by
+  subst hi; exact wr_set l a w x h
+
+theorem put_header_spec (bytes : Slice U8) (o : segment.Outgoing) (extra : Slice U8) (hl : Usize)
+    (hs : o.options.sack_len.val ≤ 4)
+    (hfit : 20 + (optBytesR o.options).length + extra.length ≤ hl.val) (hlb : hl.val ≤ bytes.length) :
+    segment.put_header bytes o extra hl ⦃ b =>
+      b.val = wr bytes.val 0 (h20 o hl.val ++ optBytesR o.options ++ extra.val ++
+        List.replicate (hl.val - 20 - (optBytesR o.options).length - extra.length) 0#u8) ⦄ := by
+  have hav : bytes.val.length = bytes.length := rfl
+  have hev : extra.val.length = extra.length := rfl
+  have hlen : ∀ (b : Slice U8) (w : List U8) (a : Nat), b.val = wr bytes.val a w → a + w.length ≤ bytes.length →
+      b.length = bytes.length := by
+    intro b w a hb ha
+    have e := congrArg List.length hb
+    rw [wr_length _ _ _ (by omega)] at e
+    exact e
+  unfold segment.put_header
+  step with put16_spec bytes 0#usize o.source_port (by simp; omega) as ⟨b1, hb1⟩
+  step with put16_spec b1 2#usize o.destination_port (by rw [hlen b1 _ _ hb1 (by simp [Wire.beBytes]; omega)]; simp; omega) as ⟨b2, hb2⟩
+  rw [hb1, wr_wr' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)] at hb2
+  step with put32_spec b2 4#usize o.sequence (by rw [hlen b2 _ _ hb2 (by simp [Wire.beBytes]; omega)]; simp; omega) as ⟨b3, hb3⟩
+  rw [hb2, wr_wr' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)] at hb3
+  step with put32_spec b3 8#usize o.acknowledgment (by rw [hlen b3 _ _ hb3 (by simp [Wire.beBytes]; omega)]; simp; omega) as ⟨b4, hb4⟩
+  rw [hb3, wr_wr' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)] at hb4
+  have hb4l := hlen b4 _ _ hb4 (by simp [Wire.beBytes]; omega)
+  step as ⟨i, hi⟩
+  step as ⟨i1, hi1⟩
+  step as ⟨i2, hi2⟩
+  step with upd b4 12#usize i2 (by rw [hb4l]; simp; omega) as ⟨b5, hb5⟩
+  have hb5v : b5.val = wr bytes.val 0 (Wire.beBytes 2 o.source_port.val ++ Wire.beBytes 2 o.destination_port.val ++
+      Wire.beBytes 4 o.sequence.val ++ Wire.beBytes 4 o.acknowledgment.val ++ [i2]) := by
+    rw [hb5, Slice.set_val_eq, hb4, wr_set' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)]
+  have hb5l := hlen b5 _ _ hb5v (by simp [Wire.beBytes]; omega)
+  step with upd b5 13#usize o.flags (by rw [hb5l]; simp; omega) as ⟨b6, hb6⟩
+  have hb6v : b6.val = wr bytes.val 0 (Wire.beBytes 2 o.source_port.val ++ Wire.beBytes 2 o.destination_port.val ++
+      Wire.beBytes 4 o.sequence.val ++ Wire.beBytes 4 o.acknowledgment.val ++ [i2] ++ [o.flags]) := by
+    rw [hb6, Slice.set_val_eq, hb5v, wr_set' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)]
+  have hb6l := hlen b6 _ _ hb6v (by simp [Wire.beBytes]; omega)
+  step with put16_spec b6 14#usize o.window (by rw [hb6l]; simp; omega) as ⟨b7, hb7⟩
+  rw [hb6v, wr_wr' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)] at hb7
+  have hb7l := hlen b7 _ _ hb7 (by simp [Wire.beBytes]; omega)
+  step with upd b7 16#usize 0#u8 (by rw [hb7l]; simp; omega) as ⟨b8, hb8⟩
+  have hb8v : b8.val = wr bytes.val 0 (Wire.beBytes 2 o.source_port.val ++ Wire.beBytes 2 o.destination_port.val ++
+      Wire.beBytes 4 o.sequence.val ++ Wire.beBytes 4 o.acknowledgment.val ++ [i2] ++ [o.flags] ++
+      Wire.beBytes 2 o.window.val ++ [0#u8]) := by
+    rw [hb8, Slice.set_val_eq, hb7, wr_set' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)]
+  have hb8l := hlen b8 _ _ hb8v (by simp [Wire.beBytes]; omega)
+  step with upd b8 17#usize 0#u8 (by rw [hb8l]; simp; omega) as ⟨b9, hb9⟩
+  have hb9v : b9.val = wr bytes.val 0 (Wire.beBytes 2 o.source_port.val ++ Wire.beBytes 2 o.destination_port.val ++
+      Wire.beBytes 4 o.sequence.val ++ Wire.beBytes 4 o.acknowledgment.val ++ [i2] ++ [o.flags] ++
+      Wire.beBytes 2 o.window.val ++ [0#u8] ++ [0#u8]) := by
+    rw [hb9, Slice.set_val_eq, hb8v, wr_set' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)]
+  have hb9l := hlen b9 _ _ hb9v (by simp [Wire.beBytes]; omega)
+  step with put16_spec b9 18#usize o.urgent (by rw [hb9l]; simp; omega) as ⟨b10, hb10⟩
+  rw [hb9v, wr_wr' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)] at hb10
+  have hi2v : i2 = Wire.byte (hl.val / 4 * 16) := by
+    apply UScalar.eq_of_val_eq
+    rw [hi2, Wire.byte_val, hi1]
+    simp [hi, Nat.shiftLeft_eq, U8.size]
+    rw [show U8.numBits = 8 by simp [U8.numBits]]
+    omega
+  have hW : Wire.beBytes 2 o.source_port.val ++ Wire.beBytes 2 o.destination_port.val ++
+      Wire.beBytes 4 o.sequence.val ++ Wire.beBytes 4 o.acknowledgment.val ++ [i2] ++ [o.flags] ++
+      Wire.beBytes 2 o.window.val ++ [0#u8] ++ [0#u8] ++ Wire.beBytes 2 o.urgent.val = h20 o hl.val := by
+    rw [hi2v]; simp [h20]
+  rw [hW] at hb10
+  have hb10l := hlen b10 _ _ hb10 (by simp; omega)
+  step with put_options_spec b10 o.options hs (by rw [hb10l]; omega) as ⟨e, b11, he, hb11⟩
+  have he' : e.val = 20 + (optBytesR o.options).length := he
+  rw [hb10, wr_wr' _ _ _ _ _ (by simp) (by simp; omega)] at hb11
+  have hb11l := hlen b11 _ _ hb11 (by simp; omega)
+  step with copy_loop_spec extra e extra.length b11 0#usize (by simp) (by rw [hb11l]; omega) as ⟨b12, hb12⟩
+  rw [hb11, he, Nat.add_zero, List.drop_zero, wr_wr' _ _ _ _ _ (by simp) (by simp; omega)] at hb12
+  have hb12l := hlen b12 _ _ hb12 (by simp; omega)
+  step as ⟨pad, hpad⟩
+  have hxl : extra.len.val = extra.length := by simp
+  step with pad_loop_spec hl (hl.val - pad.val) b12 pad (by omega) (by rw [hb12l]; omega) as ⟨b13, hb13⟩
+  rw [hb13, hb12, wr_wr' _ _ _ _ _ (by simp; omega) (by simp; omega)]
+  have hpv : hl.val - pad.val = hl.val - 20 - (optBytesR o.options).length - extra.length := by omega
+  rw [hpv]
+
+/-! ## The segment as the spec encodes it -/
+
+/-- The options a summary sends, in the order `put_options` writes them. -/
+def optsOf (s : segment.Summary) : List TcpProtoSpec.TcpOption :=
+  (match s.mss with | some m => [.mss (UInt16.ofNat m.val)] | none => []) ++
+  (match s.window_scale with | some c => [.windowScale (UInt8.ofNat c.val)] | none => []) ++
+  (match s.timestamps with
+    | some t => [.timestamps (UInt32.ofNat t.value.val) (UInt32.ofNat t.echo.val)] | none => []) ++
+  (match s.sack_permitted with | .Yes => [.sackPermitted] | .No => []) ++
+  (if 0 < s.sack_len.val then [.sack ((s.sack.val.take s.sack_len.val).map blk)] else [])
+
+theorem tb_append (a b : List U8) : tb (a ++ b) = tb a ++ tb b := by simp [tb]
+
+theorem tb_be2 (n : Nat) : tb (Wire.beBytes 2 n) = [UInt8.ofNat (n / 256), UInt8.ofNat n] := by
+  rw [beBytes_tb]; simp [TcpProtoSpec.beBytes, List.range_succ]
+
+theorem tb_be4 (n : Nat) : tb (Wire.beBytes 4 n) =
+    [UInt8.ofNat (n / 16777216), UInt8.ofNat (n / 65536), UInt8.ofNat (n / 256), UInt8.ofNat n] := by
+  rw [beBytes_tb]; simp [TcpProtoSpec.beBytes, List.range_succ]
+
+theorem u16_toNat (v : U16) : (UInt16.ofNat v.val).toNat = v.val := by
+  have := v.hBounds; simp [UInt16.toNat_ofNat]
+
+theorem u32_toNat (v : U32) : (UInt32.ofNat v.val).toNat = v.val := by
+  have := v.hBounds; simp [UInt32.toNat_ofNat]
+
+theorem blocksR_tb (bs : List segment.SackBlock) :
+    tb (blocksR bs) = TcpProtoSpec.WireRoundTrip.sackBytes (bs.map blk) := by
+  induction bs with
+  | nil => rfl
+  | cons b r ih =>
+    simp only [blocksR, List.map_cons, TcpProtoSpec.WireRoundTrip.sackBytes, tb_append, ih, tb_be4,
+      TcpProtoSpec.WireRoundTrip.be4, blk, u32_toNat]
+
+theorem optBytes_tb (s : segment.Summary) (hs : s.sack_len.val ≤ 4) :
+    tb (optBytesR s) = TcpProtoSpec.WireRoundTrip.optionBytes (optsOf s) := by
+  unfold optBytesR optsOf TcpProtoSpec.WireRoundTrip.optionBytes
+  simp only [List.flatMap_append, tb_append]
+  congr 1
+  congr 1
+  congr 1
+  congr 1
+  · cases h : s.mss <;> simp [mssR, h, tb_append, TcpProtoSpec.WireRoundTrip.encodeOption, u16_toNat,
+      TcpProtoSpec.kindMss, tb]
+    exact tb_be2 _
+  · cases h : s.window_scale <;> simp [wsR, h, TcpProtoSpec.WireRoundTrip.encodeOption,
+      TcpProtoSpec.kindWindowScale, tb]
+  · cases h : s.timestamps <;> simp [tsR, h, tb_append, TcpProtoSpec.WireRoundTrip.encodeOption,
+      TcpProtoSpec.WireRoundTrip.be4, u32_toNat, TcpProtoSpec.kindTimestamps, tb]
+    have h1 := tb_be4 (s.timestamps.get (by simp [h])).value.val
+    have h2 := tb_be4 (s.timestamps.get (by simp [h])).echo.val
+    simp only [tb, h, Option.get_some] at h1 h2
+    rw [h1, h2]; rfl
+  · cases h : s.sack_permitted <;> simp [spR, h, TcpProtoSpec.WireRoundTrip.encodeOption,
+      TcpProtoSpec.kindSackPermitted, tb]
+  · unfold sackR
+    split
+    · simp only [tb_append, List.flatMap_cons, List.flatMap_nil, List.append_nil,
+        TcpProtoSpec.WireRoundTrip.encodeOption, blocksR_tb, List.length_map]
+      have : (s.sack.val.take s.sack_len.val).length = s.sack_len.val := by simp; omega
+      rw [this]
+      simp only [tb, List.map_cons, List.map_nil, List.cons_append, List.nil_append, TcpProtoSpec.kindSack]
+      congr 2
+      apply UInt8.toNat.inj
+      simp [Wire.byte_val, UInt8.toNat_ofNat]
+    · simp [tb]
+
+theorem flags_roundtrip : ∀ b : Nat, b < 256 →
+    TcpProtoSpec.WireRoundTrip.flagsByte (TcpProtoSpec.Flags.ofNat b) = b := by
+  intro b hb
+  simp only [TcpProtoSpec.WireRoundTrip.flagsByte, TcpProtoSpec.Flags.ofNat]
+  simp only [Nat.testBit_eq_decide_div_mod_eq, Nat.reducePow, Nat.pow_zero, Nat.div_one, decide_eq_true_eq]
+  have hc : ∀ (c m : Nat), c % 2 = c % 2 → (if c % 2 = 1 then m else 0) = c % 2 * m := by
+    intro c m _
+    rcases Nat.mod_two_eq_zero_or_one c with h | h <;> simp [h]
+  rw [hc _ 128 rfl, hc _ 64 rfl, hc _ 32 rfl, hc _ 16 rfl, hc _ 8 rfl, hc _ 4 rfl, hc _ 2 rfl, hc _ 1 rfl]
+  omega
+
+/-- The spec's checksum of octets whose checksum field is zero is the
+Internet checksum of the pseudo-header and the octets. -/
+theorem computed_eq (net : segment.Network) (X : List U8) (h18 : 18 ≤ X.length)
+    (h16 : X[16]! = 0#u8) (h17 : X[17]! = 0#u8) :
+    TcpProtoSpec.computedChecksum (netOf net) (tb X) = Wire.internetChecksum (pseudoBytes net X.length ++ X) := by
+  unfold TcpProtoSpec.computedChecksum TcpProtoSpec.onesComplement Wire.internetChecksum
+  rw [zeroField_tb _ h18, tb_length, ← pseudoBytes_tb, ← tb_append, onesSum_tb]
+  congr 1
+  unfold Wire.onesSum
+  rw [words16_zero_field _ _ (pseudoBytes_even _ _) h18]
+  have hX : X = X.take 16 ++ [0#u8, 0#u8] ++ X.drop 18 := by
+    have hd : X.drop 16 = X[16]! :: X[17]! :: X.drop 18 := by
+      rw [drop_cons_bang _ 16 (by omega), drop_cons_bang _ 17 (by omega)]
+    rw [h16, h17] at hd
+    conv => lhs; rw [← List.take_append_drop 16 X, hd]
+    simp
+  have key : (Wire.words16 (pseudoBytes net X.length ++ X)).sum =
+      (Wire.words16 (pseudoBytes net X.length ++ X.take 16 ++ X.drop 18)).sum := by
+    have := words16_zero_field (pseudoBytes net X.length) X (pseudoBytes_even _ _) h18
+    rw [← hX] at this
+    exact this
+  rw [key]
+
+/-- The header the segment carries before framing. -/
+def hdr0 (o : segment.Outgoing) : TcpProtoSpec.Header :=
+  { srcPort := UInt16.ofNat o.source_port.val, dstPort := UInt16.ofNat o.destination_port.val,
+    seq := UInt32.ofNat o.sequence.val, ack := UInt32.ofNat o.acknowledgment.val,
+    dataOffset := 0, reserved := 0, flags := TcpProtoSpec.Flags.ofNat o.flags.val,
+    window := UInt16.ofNat o.window.val, checksum := 0, urgent := UInt16.ofNat o.urgent.val }
+
+theorem headerBytes_h20 (o : segment.Outgoing) (hl : Nat) (h : hl < 64) (c : UInt16) :
+    TcpProtoSpec.WireRoundTrip.headerBytes { hdr0 o with dataOffset := hl / 4, reserved := 0, checksum := c } =
+      (tb (h20 o hl)).take 16 ++ [UInt8.ofNat (c.toNat / 256), UInt8.ofNat c.toNat] ++ (tb (h20 o hl)).drop 18 := by
+  simp only [TcpProtoSpec.WireRoundTrip.headerBytes, hdr0, h20, tb_append, tb_be2, tb_be4, u16_toNat, u32_toNat,
+    flags_roundtrip _ (u8_lt o.flags)]
+  simp only [tb, List.map_cons, List.map_nil, List.cons_append, List.nil_append, List.take_succ_cons,
+    List.take_zero, List.drop_succ_cons, List.drop_zero, List.append_nil]
+  have hb : UInt8.ofNat (Wire.byte (hl / 4 * 16)).val = UInt8.ofNat (hl / 4 * 16 + 0) := by
+    rw [Wire.byte_val, Nat.add_zero, Nat.mod_eq_of_lt (by omega)]
+  rw [hb]
+
+/-- The segment a sender gives `encode_with`: its fields, the summary's
+options and then the options `xs` of `extra`, and the payload. -/
+def segOf (o : segment.Outgoing) (xs : List TcpProtoSpec.TcpOption) (payload : List U8) :
+    TcpProtoSpec.Segment :=
+  { header := hdr0 o, options := optsOf o.options ++ xs, data := tb payload }
+
+theorem area_eq (o : segment.Outgoing) (xs : List TcpProtoSpec.TcpOption) (extra : List U8)
+    (hx : tb extra = TcpProtoSpec.WireRoundTrip.optionBytes xs) (hs : o.options.sack_len.val ≤ 4) :
+    TcpProtoSpec.WireRoundTrip.optionAreaOf (optsOf o.options ++ xs) =
+      tb (optBytesR o.options ++ extra ++
+        List.replicate ((4 - ((optBytesR o.options).length + extra.length) % 4) % 4) 0#u8) := by
+  unfold TcpProtoSpec.WireRoundTrip.optionAreaOf
+  have hob : TcpProtoSpec.WireRoundTrip.optionBytes (optsOf o.options ++ xs) = tb (optBytesR o.options ++ extra) := by
+    rw [tb_append, optBytes_tb _ hs, hx]
+    simp [TcpProtoSpec.WireRoundTrip.optionBytes, List.flatMap_append]
+  rw [hob, tb_append (optBytesR o.options ++ extra)]
+  simp [tb]
+
+theorem encode_eq (net : segment.Network) (o : segment.Outgoing) (xs : List TcpProtoSpec.TcpOption)
+    (extra payload : List U8) (hx : tb extra = TcpProtoSpec.WireRoundTrip.optionBytes xs)
+    (hs : o.options.sack_len.val ≤ 4) (hL : (optBytesR o.options).length + extra.length ≤ 40) (hl : Nat)
+    (hhl : hl = 20 + ((optBytesR o.options).length + extra.length + 3) / 4 * 4) :
+    tb (wr (h20 o hl ++ optBytesR o.options ++ extra ++
+        List.replicate (hl - 20 - (optBytesR o.options).length - extra.length) 0#u8) 16
+        (Wire.beBytes 2 (Wire.internetChecksum (pseudoBytes net (hl + payload.length) ++
+          (h20 o hl ++ optBytesR o.options ++ extra ++
+            List.replicate (hl - 20 - (optBytesR o.options).length - extra.length) 0#u8) ++ payload))) ++
+      payload) = TcpProtoSpec.WireRoundTrip.encode (netOf net) (segOf o xs payload) := by
+  have hpad : hl - 20 - (optBytesR o.options).length - extra.length =
+      (4 - ((optBytesR o.options).length + extra.length) % 4) % 4 := by omega
+  rw [hpad]
+  generalize hR : h20 o hl ++ optBytesR o.options ++ extra ++
+    List.replicate ((4 - ((optBytesR o.options).length + extra.length) % 4) % 4) 0#u8 = R
+  have hRl : R.length = hl := by rw [← hR]; simp; omega
+  have harea := area_eq o xs extra hx hs
+  have hal : (TcpProtoSpec.WireRoundTrip.optionAreaOf (optsOf o.options ++ xs)).length = hl - 20 := by
+    rw [harea, tb_length]; simp; omega
+  have hframe : ∀ c, TcpProtoSpec.WireRoundTrip.frame (segOf o xs payload) c =
+      { hdr0 o with dataOffset := hl / 4, reserved := 0, checksum := c } := by
+    intro c
+    simp only [TcpProtoSpec.WireRoundTrip.frame, segOf, hal]
+    congr 1
+    omega
+  have h0 : TcpProtoSpec.WireRoundTrip.headerBytes (TcpProtoSpec.WireRoundTrip.frame (segOf o xs payload) 0) =
+      tb (h20 o hl) := by
+    rw [hframe, headerBytes_h20 _ _ (by omega)]
+    simp [h20, tb, Wire.beBytes]
+  have hraw : TcpProtoSpec.WireRoundTrip.raw (segOf o xs payload) = tb (R ++ payload) := by
+    unfold TcpProtoSpec.WireRoundTrip.raw
+    rw [h0, ← hR]
+    simp only [segOf, harea, tb_append, List.append_assoc]
+  have hcs : (TcpProtoSpec.WireRoundTrip.checksumOf (netOf net) (segOf o xs payload)).toNat =
+      Wire.internetChecksum (pseudoBytes net (hl + payload.length) ++ R ++ payload) := by
+    unfold TcpProtoSpec.WireRoundTrip.checksumOf
+    have h16 : (R ++ payload)[16]! = 0#u8 := by
+      rw [← hR]; simp [List.getElem!_eq_getElem?_getD, h20, Wire.beBytes]
+    have h17 : (R ++ payload)[17]! = 0#u8 := by
+      rw [← hR]; simp [List.getElem!_eq_getElem?_getD, h20, Wire.beBytes]
+    rw [hraw, computed_eq net _ (by simp; omega) h16 h17]
+    rw [UInt16.toNat_ofNat_of_lt' (by unfold Wire.internetChecksum; simp [UInt16.size]; omega)]
+    simp [hRl, List.append_assoc]
+  unfold TcpProtoSpec.WireRoundTrip.encode
+  rw [hframe, headerBytes_h20 _ _ (by omega), hcs]
+  generalize Wire.internetChecksum (pseudoBytes net (hl + payload.length) ++ R ++ payload) = X
+  simp only [segOf]
+  rw [harea, ← tb_be2]
+  have hbl : (Wire.beBytes 2 X).length = 2 := by simp [Wire.beBytes]
+  have h20l := h20_length o hl
+  unfold wr
+  rw [hbl, ← hR, List.append_assoc (h20 o hl), List.append_assoc (h20 o hl),
+    List.take_append_of_le_length (by omega), List.drop_append_of_le_length (by omega)]
+  simp only [tb_append, tb_take, tb_drop, List.append_assoc]
+
+theorem take_wr_append (R Z B : List U8) (h : 16 + B.length ≤ R.length) :
+    (wr (R ++ Z) 16 B).take R.length = wr R 16 B := by
+  unfold wr
+  have e1 : List.take 16 (R ++ Z) = List.take 16 R := List.take_append_of_le_length (by omega)
+  have e2 : List.drop (16 + B.length) (R ++ Z) = List.drop (16 + B.length) R ++ Z :=
+    List.drop_append_of_le_length (by omega)
+  rw [e1, e2]
+  simp only [← List.append_assoc]
+  exact List.take_left' (by simp; omega)
+
+theorem encode_with_spec (net : segment.Network) (o : segment.Outgoing) (extra payload : Slice U8)
+    (xs : List TcpProtoSpec.TcpOption) (hx : tb extra.val = TcpProtoSpec.WireRoundTrip.optionBytes xs) :
+    segment.encode_with net o extra payload ⦃ r => match r with
+      | some h => HlOut net o extra.length payload.length (some (UScalar.cast UScalarTy.Usize h.len)) ∧
+          tb (h.bytes.val.take h.len.val ++ payload.val) =
+            TcpProtoSpec.WireRoundTrip.encode (netOf net) (segOf o xs payload.val)
+      | none => HlOut net o extra.length payload.length none ⦄ := by
+  unfold segment.encode_with
+  step with header_len_spec net o (Slice.len extra) (Slice.len payload) as ⟨r, hr⟩
+  cases r with
+  | none => simpa using hr
+  | some hl =>
+    simp only
+    obtain ⟨hs, hL, hhl, hmax⟩ := hr
+    simp only [Slice.len_val] at hL hhl hmax
+    have hxl : extra.val.length = extra.length := rfl
+    have hpl : payload.val.length = payload.length := rfl
+    have hmx : TcpProtoSpec.maxSegmentLen (netOf net) ≤ 65535 := by
+      cases net <;> simp [netOf, TcpProtoSpec.maxSegmentLen]
+    step as ⟨sl, back, hsl, hback⟩
+    have hsll : sl.length = 60 := by
+      show sl.val.length = 60
+      rw [hsl, Array.repeat_val]; simp
+    step with put_header_spec sl o extra hl hs (by omega) (by omega) as ⟨s1, hs1⟩
+    rw [new_spec, bind_ok]
+    step as ⟨i3, hi3⟩
+    step with pseudo_header_spec _ [] holds_new as ⟨t1, ht1⟩
+    generalize hR : h20 o hl.val ++ optBytesR o.options ++ extra.val ++
+      List.replicate (hl.val - 20 - (optBytesR o.options).length - extra.length) 0#u8 = R at hs1
+    have hRl : R.length = hl.val := by rw [← hR]; simp; omega
+    have hs1l : s1.val.length = 60 := by
+      have : sl.val.length = 60 := hsll
+      rw [hs1, wr_length _ _ _ (by rw [hRl]; omega)]
+      exact this
+    have hback : ∀ t : Slice U8, t.val.length = 60 → (back t).val = t.val := by
+      intro t ht; rw [hback]; exact Array.from_slice_val _ _ (by simp [ht])
+    step as ⟨s2, hs2, hs2l⟩
+    have hs2v : s2.val = R := by
+      rw [hs2]
+      simp only [Array.to_slice, Slice.from_val, hback s1 hs1l, hs1, List.slice, wr, List.take_zero,
+        List.nil_append, List.drop_zero, Nat.sub_zero]
+      rw [List.take_append_of_le_length (by omega), List.take_of_length_le (by omega)]
+    step with run_spec as ⟨n2, t2, hn2, ht2⟩
+    step with run_spec as ⟨n3, t3, hn3, ht3⟩
+    have hh2 := holds_foldl s2.val _ _ ht1
+    rw [← ht2] at hh2
+    have hh3 := holds_foldl payload.val _ _ hh2
+    rw [← ht3] at hh3
+    step as ⟨s3, back1, hs3, hback1⟩
+    step with value_holds _ _ hh3 as ⟨c, hc⟩
+    have hs3l : s3.length = 60 := by
+      show s3.val.length = 60
+      rw [hs3, hback s1 hs1l]; exact hs1l
+    step with put16_spec s3 16#usize c (by rw [hs3l]; simp) as ⟨s4, hs4⟩
+    step as ⟨i5, hi5⟩
+    have hi5v : i5.val = hl.val := by rw [hi5]; simp [UScalar.cast_val_eq]; omega
+    have hs3v : s3.val.length = 60 := hs3l
+    have hs4l : s4.val.length = 60 := by rw [hs4, wr_length _ _ _ (by simp [Wire.beBytes]; omega)]; exact hs3l
+    have hb1 : (back1 s4).val = s4.val := by rw [hback1]; exact Array.from_slice_val _ _ (by simp [hs4l])
+    refine ⟨⟨hs, hL, by simp [hi5v]; omega, by simp [hi5v]; omega⟩, ?_⟩
+    rw [hi5v, hb1, hs4, hs3, hback s1 hs1l, hs1]
+    have hwr : (wr (wr sl.val 0 R) 16 (Wire.beBytes 2 c.val)).take hl.val = wr R 16 (Wire.beBytes 2 c.val) := by
+      have e0 : wr sl.val 0 R = R ++ sl.val.drop R.length := by simp [wr]
+      rw [e0, ← hRl, take_wr_append _ _ _ (by simp [Wire.beBytes]; omega)]
+    rw [hwr, hc, hs2v, List.nil_append, hi3]
+    have hpl' : payload.len.val = payload.val.length := by simp
+    rw [hpl', ← hR]
+    exact encode_eq net o xs extra.val payload.val hx hs (by rw [hxl]; omega) hl.val (by rw [hxl]; omega)
+
+theorem wr_append_left (R Z B : List U8) (h : 16 + B.length ≤ R.length) :
+    wr (R ++ Z) 16 B = wr R 16 B ++ Z := by
+  unfold wr
+  have e1 : List.take 16 (R ++ Z) = List.take 16 R := List.take_append_of_le_length (by omega)
+  have e2 : List.drop (16 + B.length) (R ++ Z) = List.drop (16 + B.length) R ++ Z :=
+    List.drop_append_of_le_length (by omega)
+  rw [e1, e2]
+  simp
+
+theorem hl_some_unique {net : segment.Network} {o : segment.Outgoing} {e p : Nat} {a b : Usize}
+    (ha : HlOut net o e p (some a)) (hb : HlOut net o e p (some b)) : a.val = b.val := by
+  simp only [HlOut] at ha hb; omega
+
+theorem hl_none_some {net : segment.Network} {o : segment.Outgoing} {e p : Nat} {a : Usize}
+    (hn : HlOut net o e p none) (ha : HlOut net o e p (some a)) : False := by
+  simp only [HlOut] at hn ha; omega
+
+theorem setSlice_zero (l s : List U8) (h : s.length ≤ l.length) : l.setSlice! 0 s = s ++ l.drop s.length := by
+  simp [List.setSlice!, Nat.min_eq_left h]
+
+/-- The octets `begin` writes into a header of `length` octets. -/
+def hdrR (o : segment.Outgoing) (extra : List U8) (length : Nat) : List U8 :=
+  h20 o length ++ optBytesR o.options ++ extra ++
+    List.replicate (length - 20 - (optBytesR o.options).length - extra.length) 0#u8
+
+theorem begin_spec (net : segment.Network) (o : segment.Outgoing) (extra header : Slice U8) (payload : Usize) :
+    segment.begin net o extra header payload ⦃ p => match p.1 with
+      | none => p.2 = header ∧ ¬ HlOut net o extra.length payload.val (some (Slice.len header))
+      | some sum => HlOut net o extra.length payload.val (some (Slice.len header)) ∧
+          p.2.val = hdrR o extra.val header.length ∧
+          Holds sum (pseudoBytes net (header.length + payload.val) ++ p.2.val) ⦄ := by
+  have hxl : extra.val.length = extra.length := rfl
+  have hhv : header.val.length = header.length := rfl
+  unfold segment.begin
+  step with header_len_spec net o (Slice.len extra) payload as ⟨r, hr⟩
+  simp only [Slice.len_val] at hr
+  cases r with
+  | none =>
+    simp only [WP.spec_ok]
+    exact ⟨trivial, fun h => hl_none_some hr h⟩
+  | some n =>
+    simp only
+    by_cases hn : n.val = header.length
+    · have hne : (n != Slice.len header) = false := by
+        simp; apply UScalar.eq_of_val_eq; simp [hn]
+      simp only [hne, Bool.false_eq_true, ↓reduceIte]
+      have hr' := hr
+      obtain ⟨hs, hL, hhl, hmax⟩ := hr
+      have hfit : 20 + (optBytesR o.options).length + extra.length ≤ (Slice.len header).val := by
+        simp only [Slice.len_val]; omega
+      have hlb : (Slice.len header).val ≤ header.length := by simp
+      step with put_header_spec header o extra (Slice.len header) hs hfit hlb as ⟨h1, hh1⟩
+      rw [new_spec, bind_ok]
+      have hmx : TcpProtoSpec.maxSegmentLen (netOf net) ≤ 65535 := by
+        cases net <;> simp [netOf, TcpProtoSpec.maxSegmentLen]
+      have hum : 4294967295 ≤ Usize.max := by scalar_tac
+      have hlv : (Slice.len header).val = header.length := by simp
+      step with Usize.add_spec (x := Slice.len header) (y := payload) (by omega) as ⟨i1, hi1⟩
+      step with pseudo_header_spec _ [] holds_new as ⟨t1, ht1⟩
+      step with run_spec as ⟨n2, t2, hn2, ht2⟩
+      have hh2 := holds_foldl h1.val _ _ ht1
+      rw [← ht2] at hh2
+      have hR : h1.val = hdrR o extra.val header.length := by
+        rw [hh1]; simp only [Slice.len_val, hxl]
+        have hRl : (hdrR o extra.val header.length).length = header.length := by
+          simp [hdrR]; omega
+        unfold hdrR at hRl ⊢
+        simp only [wr, List.take_zero, List.nil_append, hRl]
+        rw [List.drop_of_length_le (by omega), List.append_nil]
+      have hnv : n = Slice.len header := UScalar.eq_of_val_eq (by simp [hn])
+      refine ⟨hnv ▸ hr', hR, ?_⟩
+      rw [List.nil_append, hR] at hh2
+      rw [hR]
+      have : i1.val = header.length + payload.val := by rw [hi1]; simp
+      rw [this] at hh2
+      exact hh2
+    · have hne : (n != Slice.len header) = true := by
+        simp; intro e; apply hn; rw [e]
+      simp only [hne, ↓reduceIte, WP.spec_ok]
+      exact ⟨trivial, fun h => hn (by have := hl_some_unique hr h; simpa using this)⟩
+
+theorem write_spec (net : segment.Network) (o : segment.Outgoing) (extra : Slice U8) (length : Usize)
+    (octets : Slice U8) (xs : List TcpProtoSpec.TcpOption)
+    (hx : tb extra.val = TcpProtoSpec.WireRoundTrip.optionBytes xs) :
+    segment.write net o extra length octets ⦃ r =>
+      match r.1 with
+      | true => HlOut net o extra.length (octets.length - length.val) (some length) ∧
+          length.val ≤ octets.length ∧
+          tb r.2.val = TcpProtoSpec.WireRoundTrip.encode (netOf net) (segOf o xs (octets.val.drop length.val))
+      | false => r.2 = octets ∧
+          ¬ (length.val ≤ octets.length ∧ HlOut net o extra.length (octets.length - length.val) (some length)) ⦄ := by
+  unfold segment.write
+  have hav : octets.val.length = octets.length := rfl
+  have hxl : extra.val.length = extra.length := rfl
+  by_cases hshort : octets.length < length.val
+  · have : Slice.len octets < length := by scalar_tac
+    simp only [this, ↓reduceIte, WP.spec_ok]
+    exact ⟨trivial, fun h => by omega⟩
+  · have : ¬ Slice.len octets < length := by scalar_tac
+    simp only [this, ↓reduceIte]
+    step as ⟨pl, hpl⟩
+    have hplv : pl.val = octets.length - length.val := by simp [hpl]
+    step with core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := length } octets
+      (by simp; omega) as ⟨s, back, hs, hsl, hback⟩
+    have hslen : Slice.len s = length := UScalar.eq_of_val_eq (by simp [hsl])
+    step with begin_spec net o extra s pl as ⟨r, s1, hp⟩
+    cases r with
+    | none =>
+      simp only at hp
+      obtain ⟨hs1, hn⟩ := hp
+      simp only [WP.spec_ok]
+      refine ⟨?_, ?_⟩
+      · apply Slice.ext
+        rw [hback, hs1, hs]
+        simp only [List.slice, List.drop_zero, Nat.sub_zero]
+        rw [setSlice_zero _ _ (by simp), List.length_take, Nat.min_eq_left (by omega), List.take_append_drop]
+      · rintro ⟨-, hh⟩
+        rw [hslen, hplv] at hn
+        exact hn hh
+    | some sum =>
+      simp only at hp
+      obtain ⟨hh, hs1, hsum⟩ := hp
+      have hsv : s.val.length = length.val := hsl
+      have hs1l : s1.val.length = length.val := by
+        rw [hs1]; simp [hdrR]; simp [HlOut] at hh; omega
+      have hob : (back s1).val = s1.val ++ octets.val.drop length.val := by
+        rw [hback, setSlice_zero _ _ (by omega), hs1l]
+      step as ⟨s2, hs2⟩
+      step with run_spec as ⟨n3, t3, hn3, ht3⟩
+      have hh3 := holds_foldl s2.val _ _ hsum
+      rw [← ht3] at hh3
+      unfold segment.seal
+      step with value_holds _ _ hh3 as ⟨c, hc⟩
+      have hbl : (back s1).length = octets.length := by
+        show (back s1).val.length = octets.val.length
+        rw [hob]; simp; omega
+      have h16 : 16 + 2 ≤ (back s1).length := by rw [hbl]; simp [HlOut] at hh; omega
+      step with put16_spec (back s1) 16#usize c (by simpa using h16) as ⟨o2, ho2⟩
+      rw [hslen, hplv] at hh
+      refine ⟨hh, by omega, ?_⟩
+      obtain ⟨hsx, hL, hhl, hmax⟩ := hh
+      have hs2v : s2.val = octets.val.drop length.val := by
+        rw [hs2, hob, List.drop_append_of_le_length (by omega), List.drop_eq_nil_of_le (by omega),
+          List.nil_append]
+      rw [ho2, hob, hc, hs2v, hs1, hsl]
+      have hRl : (hdrR o extra.val length.val).length = length.val := by simp [hdrR]; omega
+      rw [wr_append_left _ _ _ (by simp [Wire.beBytes]; omega), tb_append]
+      have hpay : (List.drop length.val octets.val).length = octets.length - length.val := by simp
+      rw [show length.val + pl.val = length.val + (List.drop length.val octets.val).length by rw [hpay, hplv],
+        ← tb_append]
+      unfold hdrR
+      rw [hxl]
+      exact encode_eq net o xs extra.val _ hx hsx (by rw [hxl]; omega) length.val (by rw [hxl]; omega)
+
+end TcpSegmentRfc
