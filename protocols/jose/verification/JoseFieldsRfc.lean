@@ -84,6 +84,28 @@ theorem check_header_rfc {J : Type} (jsonImpl : json.JsonObject J) (doc : J)
   · rintro ⟨⟨u, ⟨alg, hl, rfl⟩, _⟩, _, _, ne, typ, crit, b64, _, cty⟩
     exact ⟨u, ne, hl, typ, crit, b64, cty⟩
 
+/-- RFC 7519 §5.1: with the caller's type `JWT`, every header that
+`check_header` accepts meets `TypRecommendation`. It names `JWT` in `typ`,
+which the recommendation allows. -/
+theorem check_header_typ_rfc {J : Type} (jsonImpl : json.JsonObject J) (doc : J)
+    (source expected : Slice U8) (members : JoseProtoSpec.Object)
+    (value : Usize → JoseProtoSpec.Value)
+    (unique : JoseProtoSpec.NamesUnique members)
+    (member : ∀ fieldName : Slice U8, ∃ found : Option Usize,
+      jsonImpl.member doc source fieldName = ok found ∧
+        found.map value = JoseProtoSpec.lookup fieldName.val members)
+    (string : ∀ (handle : Usize) (query : Slice U8),
+      jsonImpl.string_eq doc source handle query = ok (decide (value handle = .text query.val)))
+    (typJwt : expected.val = JoseProtoSpec.utf8 "JWT") :
+    jwt.check_header jsonImpl doc source expected = ok (.Ok ()) →
+      JoseProtoSpec.TypRecommendation members := by
+  intro h
+  obtain ⟨_, _, _, _, typ, _⟩ :=
+    (check_header_rfc jsonImpl doc source expected members value unique member string).mp h
+  unfold JoseProtoSpec.TypRecommendation
+  right
+  rw [typ, typJwt]
+
 /-- Each projected claim either succeeds with the span of its handle, and
 the claim has the shape RFC 7519 §4.1 asks for, or fails, and it does not. -/
 theorem projectSpan_cases {α : Type} (get : Value → Option α) (value : Usize → Value)
