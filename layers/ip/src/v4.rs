@@ -255,7 +255,7 @@ pub fn arrive<'a, M: Memory>(
         return Arrival::Done;
     }
     if h.fragment {
-        return fragment(ip, now, link, p);
+        return fragment(ip, now, link, &h, p);
     }
     let arrived = Arrived {
         cast,
@@ -473,13 +473,9 @@ fn fragment<'a, M: Memory>(
     ip: &mut Ip<M>,
     now: u64,
     link: LinkCast,
+    h: &V4,
     p: &[u8],
 ) -> Arrival<Above<'a>, Taken> {
-    // Read again here rather than handed over: the datagram path keeps its
-    // header in registers.
-    let Some(h) = header_ok4(p) else {
-        return Arrival::Done;
-    };
     let flags = be16(p, 6);
     let more = (flags & 0x2000) != 0;
     let start = ((flags & 0x1fff) as usize) * 8;
@@ -538,7 +534,7 @@ fn fragment<'a, M: Memory>(
 pub fn slot_for<M: Memory>(gathered: &mut Reasm<M>, key: &Key, now: u64, timeout_ms: u64) -> usize {
     let found = gathered.find(key);
     if found < gathered.count {
-        if matches!(gathered.slot(found).phase, Phase::Abandoned) {
+        if matches!(gathered.slots.as_ref()[found].phase, Phase::Abandoned) {
             return gathered.count;
         }
         return found;
@@ -551,38 +547,64 @@ pub fn slot_for<M: Memory>(gathered: &mut Reasm<M>, key: &Key, now: u64, timeout
 /// More Fragments and the offset cleared and "TL <- TDL+(IHL*4)"; RFC 3168
 /// section 5.3's ECN), then handled as a datagram that came whole.
 fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Above<'a>, Taken> {
-    let slot = ip.reasm.slot(at);
-    let header = slot.head;
+    let header = ip.reasm.slots.as_ref()[at].head;
+    let ecn_seen = ip.reasm.slots.as_ref()[at].ecn;
+    let cast = ip.reasm.slots.as_ref()[at].cast;
     let unit = ip.reasm.unit_mut(at);
-    let total = unit.len() as u16;
-    put16(unit, 2, total);
-    let df = be16(unit, 6) & 0x4000;
-    put16(unit, 6, df);
-    unit[1] = (unit[1] & 0xfc) | ecn_of(slot.ecn, unit[1]);
-    put16(unit, 10, 0);
-    let sum = internet(&unit[..header]);
-    put16(unit, 10, sum);
+    let unit_len = unit.len();
+    let total = unit_len as u16;
+    let protocol = if header == HEADER {
+        let w0_old = be32(unit, 0);
+        let tos_old = ((w0_old >> 16) & 0xff) as u8;
+        let tos_new = (tos_old & 0xfc) | ecn_of(ecn_seen, tos_old);
+        let w0 = (w0_old & 0xff00_0000) | (u32::from(tos_new) << 16) | u32::from(total);
+        let w1 = be32(unit, 4) & 0xffff_4000;
+        let w2_no_csum = be32(unit, 8) & 0xffff_0000;
+        let w3 = be32(unit, 12);
+        let w4 = be32(unit, 16);
+        let sum = Internet::of_total(
+            u64::from(w0) + u64::from(w1) + u64::from(w2_no_csum) + u64::from(w3) + u64::from(w4),
+        )
+        .value();
+        put32(unit, 0, w0);
+        put32(unit, 4, w1);
+        put32(unit, 8, w2_no_csum | u32::from(sum));
+        ((w2_no_csum >> 16) & 0xff) as u8
+    } else {
+        put16(unit, 2, total);
+        let df = be16(unit, 6) & 0x4000;
+        put16(unit, 6, df);
+        unit[1] = (unit[1] & 0xfc) | ecn_of(ecn_seen, unit[1]);
+        put16(unit, 10, 0);
+        let sum = internet(&unit[..header]);
+        put16(unit, 10, sum);
+        unit[9]
+    };
+    if protocol != ICMP {
+        ip.reasm.hold(at);
+        return Arrival::Held;
+    }
     let h = V4 {
         header,
-        total: unit.len(),
+        total: unit_len,
         fragment: false,
-        protocol: unit[9],
+        protocol,
         source: be32(unit, 12),
         destination: be32(unit, 16),
     };
     let arrived = Arrived {
         cast: ip.host.for_us4(h.destination),
-        link: slot.cast,
+        link: cast,
         fragments: true,
     };
     let _ = now;
-    if held(&ip.host, slot.cast, ip.reasm.unit(at)).is_some() {
+    if held(&ip.host, cast, ip.reasm.unit(at)).is_some() {
         ip.reasm.hold(at);
         return Arrival::Held;
     }
     // Not for a transport: an Echo to this host is answered, as `deliver`
     // answers one that came whole; anything else is dropped.
-    if (h.protocol == ICMP) & matches!(arrived.cast, Cast4::Ours) {
+    if matches!(arrived.cast, Cast4::Ours) {
         echo_whole(&mut ip.host, &h, ip.reasm.unit(at));
     }
     ip.reasm.free(at);

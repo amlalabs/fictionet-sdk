@@ -11,7 +11,7 @@ public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.reasm_Reassembly
-public import FictionetLayerIp.Groups.v6_be128_loop
+public import FictionetLayerIp.Groups.v6_be64
 public import FictionetLayerIp.Groups.v6_V6
 public import FictionetLayerIp.Groups.v6_be16
 public import FictionetLayerIp.Groups.v6_FRAGMENT
@@ -104,35 +104,35 @@ def v6.arrive
     Clause0_Addresses6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes))
   := do
-  let walked ← v6.walk p
-  let b ←
-    match walked with
-    | v6.Walked.Packet _ => ok false
-    | v6.Walked.Discard => ok true
-    | v6.Walked.Problem _ => ok false
-  if b
-  then ok (fictionet_core.layer.Arrival.Done, ip)
-  else
+  let w ← v6.walk p
+  match w with
+  | v6.Walked.Packet h =>
+    let b ← v6.source_ok h.source
+    if b
+    then
+      let b1 ← v6.Host.for_us6 memoryMemoryInst ip.host h.destination
+      if b1
+      then
+        if h.protocol = v6.FRAGMENT
+        then v6.fragment memoryMemoryInst ip now link p
+        else
+          let (a, h1) ←
+            v6.deliver memoryMemoryInst ip.host now h link false p
+          ok (a, { ip with host := h1 })
+      else ok (fictionet_core.layer.Arrival.Done, ip)
+    else ok (fictionet_core.layer.Arrival.Done, ip)
+  | v6.Walked.Discard => ok (fictionet_core.layer.Arrival.Done, ip)
+  | v6.Walked.Problem problem =>
     let i ← v6.be128 p 8#usize
-    let b1 ← v6.source_ok i
-    if b1
+    let b ← v6.source_ok i
+    if b
     then
       let i1 ← v6.be128 p 24#usize
-      let b2 ← v6.Host.for_us6 memoryMemoryInst ip.host i1
-      if b2
+      let b1 ← v6.Host.for_us6 memoryMemoryInst ip.host i1
+      if b1
       then
-        match walked with
-        | v6.Walked.Packet h =>
-          if h.protocol = v6.FRAGMENT
-          then v6.fragment memoryMemoryInst ip now link p
-          else
-            let (a, h1) ←
-              v6.deliver memoryMemoryInst ip.host now h link false p
-            ok (a, { ip with host := h1 })
-        | v6.Walked.Discard => ok (fictionet_core.layer.Arrival.Done, ip)
-        | v6.Walked.Problem problem =>
-          let h ← v6.parameter memoryMemoryInst ip.host now link p problem
-          ok (fictionet_core.layer.Arrival.Done, { ip with host := h })
+        let h ← v6.parameter memoryMemoryInst ip.host now link p problem
+        ok (fictionet_core.layer.Arrival.Done, { ip with host := h })
       else ok (fictionet_core.layer.Arrival.Done, ip)
     else ok (fictionet_core.layer.Arrival.Done, ip)
 

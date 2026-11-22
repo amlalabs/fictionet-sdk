@@ -38,8 +38,8 @@ public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_UNKNOWN
 public import FictionetLayerIp.Groups.reasm_Slot_Insts_CoreCloneClone_clone
-public import FictionetLayerIp.Groups.memory_Arenas
 public import FictionetLayerIp.Groups.reasm_HEAD
+public import FictionetLayerIp.Groups.memory_Arenas
 public import FictionetLayerIp.Groups.reasm_DATA_MAX
 public import FictionetLayerIp.Groups.memory_Limits
 public import FictionetLayerIp.Groups.Ip_configured
@@ -50,7 +50,7 @@ public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.v4_Error
 public import FictionetLayerIp.Groups.v6_multicast
 public import FictionetLayerIp.Groups.v6_Host_own6_loop
-public import FictionetLayerIp.Groups.v6_be128_loop
+public import FictionetLayerIp.Groups.v6_be64
 public import FictionetLayerIp.Groups.reasm_Reassembly_base
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot
 public import FictionetLayerIp.Groups.v4_put64
@@ -102,9 +102,9 @@ public import FictionetLayerIp.Groups.reasm_Reassembly_first_free_loop
 public import FictionetLayerIp.Groups.reasm_same_key
 public import FictionetLayerIp.Groups.reasm_Reassembly_mark_ecn
 public import FictionetLayerIp.Groups.reasm_Reassembly_ends
-public import FictionetLayerIp.Groups.reasm_all_marked_loop
+public import FictionetLayerIp.Groups.reasm_all_marked_tail_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly_keep_headers
-public import FictionetLayerIp.Groups.reasm_any_marked_loop
+public import FictionetLayerIp.Groups.reasm_any_marked_tail_loop
 public import FictionetLayerIp.Groups.reasm_Overlaps
 public import FictionetLayerIp.Groups.reasm_Placed
 public import FictionetLayerIp.Groups.reasm_Reassembly_abandon

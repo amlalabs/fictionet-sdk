@@ -23,10 +23,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::reasm::all_marked]: loop 0:
+/-- [fictionet_layer_ip::reasm::all_marked_tail]: loop 0:
     Source: 'layers/ip/src/reasm.rs' -/
 @[rust_loop]
-def reasm.all_marked_loop
+def reasm.all_marked_tail_loop
   (blocks : Slice Std.U8) («at» : Std.Usize) : Result Bool := do
   let i := Slice.len blocks
   if «at» < i
@@ -35,8 +35,48 @@ def reasm.all_marked_loop
     if i1 = 0#u8
     then ok false
     else let at1 ← «at» + 1#usize
-         reasm.all_marked_loop blocks at1
+         reasm.all_marked_tail_loop blocks at1
   else ok true
+partial_fixpoint
+
+/-- [fictionet_layer_ip::reasm::all_marked_tail]:
+    Source: 'layers/ip/src/reasm.rs' -/
+@[reducible]
+def reasm.all_marked_tail
+  (blocks : Slice Std.U8) («from» : Std.Usize) : Result Bool := do
+  reasm.all_marked_tail_loop blocks «from»
+
+/-- [fictionet_layer_ip::reasm::all_marked]: loop 0:
+    Source: 'layers/ip/src/reasm.rs' -/
+@[rust_loop]
+def reasm.all_marked_loop
+  (blocks : Slice Std.U8) («at» : Std.Usize) : Result Bool := do
+  let i ← «at» + 8#usize
+  let i1 := Slice.len blocks
+  if i <= i1
+  then
+    let i2 ← Slice.index_usize blocks «at»
+    let i3 ← «at» + 1#usize
+    let i4 ← Slice.index_usize blocks i3
+    let i5 ← «at» + 2#usize
+    let i6 ← Slice.index_usize blocks i5
+    let i7 ← «at» + 3#usize
+    let i8 ← Slice.index_usize blocks i7
+    let i9 ← «at» + 4#usize
+    let i10 ← Slice.index_usize blocks i9
+    let i11 ← «at» + 5#usize
+    let i12 ← Slice.index_usize blocks i11
+    let i13 ← «at» + 6#usize
+    let i14 ← Slice.index_usize blocks i13
+    let i15 ← «at» + 7#usize
+    let i16 ← Slice.index_usize blocks i15
+    let word ←
+      lift (core.num.U64.from_le_bytes
+        (Array.make 8#usize [ i2, i4, i6, i8, i10, i12, i14, i16 ]))
+    if word != 72340172838076673#u64
+    then ok false
+    else reasm.all_marked_loop blocks i
+  else reasm.all_marked_tail blocks «at»
 partial_fixpoint
 
 /-- [fictionet_layer_ip::reasm::all_marked]:

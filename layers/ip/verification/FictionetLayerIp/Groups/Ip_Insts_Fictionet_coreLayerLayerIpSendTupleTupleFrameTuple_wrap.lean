@@ -77,7 +77,15 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple.wrap
     | fictionet_core.addresses.Address.V6 d =>
       let source ← lift (core.num.U128.from_be_bytes s)
       let destination ← lift (core.num.U128.from_be_bytes d)
+      let (i, i1, _) := host.last6
+      let (i2, i3, o) ←
+        if (i != source) || (i1 != destination)
+        then
+          do
+          let o1 ← Host.next_hop6_v6 memoryMemoryInst host source destination
+          ok (source, destination, o1)
+        else ok host.last6
       let out1 ← v6.write_header out request.protocol hops source destination
-      ok ({ self with host }, out1)
+      ok ({ self with host := { host with last6 := (i2, i3, o) } }, out1)
 
 end fictionet_layer_ip

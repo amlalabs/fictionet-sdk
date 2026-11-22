@@ -35,11 +35,11 @@ def reasm.FREE : reasm.Slot :=
     phase := reasm.Phase.Free,
     key :=
       {
-        version := reasm.Version.V4,
         source := 0#u128,
         destination := 0#u128,
-        protocol := 0#u8,
-        id := 0#u32
+        id := 0#u32,
+        version := reasm.Version.V4,
+        protocol := 0#u8
       },
     deadline := core.num.U64.MAX,
     head := 0#usize,

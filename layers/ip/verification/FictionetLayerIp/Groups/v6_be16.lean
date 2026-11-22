@@ -7,7 +7,10 @@ public import FictionetLayerIp.Groups.Refused
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.v6_ICMP6
-public import FictionetLayerIp.Groups.v6_be128_loop
+public import FictionetLayerIp.Groups.v6_be64
+public import FictionetLayerIp.Groups.v6_DESTINATION
+public import FictionetLayerIp.Groups.v6_ROUTING
+public import FictionetLayerIp.Groups.v6_HOP_BY_HOP
 public import FictionetLayerIp.Groups.v6_V6
 public import FictionetLayerIp.Groups.v6_walk_from_loop
 @[expose] public section
@@ -58,8 +61,22 @@ def v6.walk (p : Slice Std.U8) : Result v6.Walked := do
       if (payload = 0#usize) || (i4 > i5)
       then ok v6.Walked.Discard
       else
-        let i6 ← Slice.index_usize p 6#usize
-        v6.walk_from p i4 i6 v6.HEADER 6#usize true
+        let next ← Slice.index_usize p 6#usize
+        if ((next != v6.HOP_BY_HOP) && (next != v6.ROUTING)) && (next !=
+          v6.DESTINATION)
+        then
+          let i6 ← v6.be128 p 8#usize
+          let i7 ← v6.be128 p 24#usize
+          ok (v6.Walked.Packet
+            {
+              start := v6.HEADER,
+              «end» := i4,
+              protocol := next,
+              field := 6#usize,
+              source := i6,
+              destination := i7
+            })
+        else v6.walk_from p i4 next v6.HEADER 6#usize true
 
 /-- [fictionet_layer_ip::v6::refused]:
     Source: 'layers/ip/src/v6.rs'

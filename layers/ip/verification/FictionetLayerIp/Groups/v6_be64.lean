@@ -25,30 +25,37 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::v6::be128]: loop 0:
+/-- [fictionet_layer_ip::v6::be64]:
     Source: 'layers/ip/src/v6.rs' -/
-@[rust_loop]
-def v6.be128_loop
-  (b : Slice Std.U8) («at» : Std.Usize) (value : Std.U128) (i : Std.Usize) :
-  Result Std.U128
-  := do
-  if i < 16#usize
-  then
-    let i1 ← value <<< 8#i32
-    let i2 ← «at» + i
-    let i3 ← Slice.index_usize b i2
-    let i4 ← lift (UScalar.cast .U128 i3)
-    let value1 ← lift (i1 ||| i4)
-    let i5 ← i + 1#usize
-    v6.be128_loop b «at» value1 i5
-  else ok value
-partial_fixpoint
+def v6.be64 (b : Slice Std.U8) («at» : Std.Usize) : Result Std.U64 := do
+  let i ← Slice.index_usize b «at»
+  let i1 ← «at» + 1#usize
+  let i2 ← Slice.index_usize b i1
+  let i3 ← «at» + 2#usize
+  let i4 ← Slice.index_usize b i3
+  let i5 ← «at» + 3#usize
+  let i6 ← Slice.index_usize b i5
+  let i7 ← «at» + 4#usize
+  let i8 ← Slice.index_usize b i7
+  let i9 ← «at» + 5#usize
+  let i10 ← Slice.index_usize b i9
+  let i11 ← «at» + 6#usize
+  let i12 ← Slice.index_usize b i11
+  let i13 ← «at» + 7#usize
+  let i14 ← Slice.index_usize b i13
+  ok (core.num.U64.from_be_bytes
+    (Array.make 8#usize [ i, i2, i4, i6, i8, i10, i12, i14 ]))
 
 /-- [fictionet_layer_ip::v6::be128]:
     Source: 'layers/ip/src/v6.rs' -/
-@[reducible]
 def v6.be128 (b : Slice Std.U8) («at» : Std.Usize) : Result Std.U128 := do
-  v6.be128_loop b «at» 0#u128 0#usize
+  let i ← v6.be64 b «at»
+  let i1 ← lift (UScalar.cast .U128 i)
+  let i2 ← i1 <<< 64#i32
+  let i3 ← «at» + 8#usize
+  let i4 ← v6.be64 b i3
+  let i5 ← lift (UScalar.cast .U128 i4)
+  ok (i2 ||| i5)
 
 /-- [fictionet_layer_ip::v6::report]:
     Source: 'layers/ip/src/v6.rs' -/
