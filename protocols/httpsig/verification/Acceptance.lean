@@ -6,6 +6,7 @@ import HttpsigInterface.SignatureFieldWrite
 import HttpsigInterface.DisplayWriteRfc
 import HttpsigInterface.StringDecode
 import HttpsigInterface.QueryRfc
+import HttpsigInterface.DisplayDecodeRfc
 import StructuredFields
 import StructuredFields.Ascii
 import StructuredFields.Bare
@@ -234,6 +235,23 @@ theorem a_encoded : (SignatureBase.encodeFormText (SignatureBase.decodeUtf8
     simp [labelA] at h)
   (pin := 5633153332309075770)
 
+#rfc_acceptance HttpsigInterface.display_decode_rfc
+  (witness := ⟨labelA, oneOut, aSpan, by simp [aSpan], by simp [aSpan, labelA], by simp [aSpan, oneOut],
+    trivial⟩)
+  (mutant sf.payload.decode_payload := fun _ _ out => ok (.Err .Syntax, out))
+  (refutes := fun claim => by
+    have h := claim labelA oneOut aSpan (by simp [aSpan]) (by simp [aSpan, labelA])
+      (by simp [aSpan, oneOut])
+    have parsed : StructuredFields.parseDisplay ((((labelA.val.drop aSpan.start.val).take
+        (aSpan.end.val - aSpan.start.val)).map fun b => Char.ofNat b.val) ++ ['"']) = some ([97], []) := by
+      decide +kernel
+    have utf8 : String.fromUTF8? ([97] : List UInt8).toByteArray = some "a" := by decide +kernel
+    rw [parsed] at h
+    simp only [utf8] at h
+    obtain ⟨_, _, run, _⟩ := h
+    simp at run)
+  (pin := 9070077373602211414)
+
 #rfc_coverage (spec := StructuredFields, StructuredFields.Ascii, StructuredFields.Bare,
     StructuredFields.Collections, StructuredFields.Display, StructuredFields.Emission,
     StructuredFields.Examples, StructuredFields.ItemRoundTrip, StructuredFields.Minimums,
@@ -248,6 +266,7 @@ theorem a_encoded : (SignatureBase.encodeFormText (SignatureBase.decodeUtf8
   StructuredFields.roundDecimal => HttpsigInterface.round_decimal_rfc
   StructuredFields.displayEscape => HttpsigInterface.display_write_rfc
   StructuredFields.parseString => HttpsigInterface.string_decode_rfc
+  StructuredFields.parseDisplay => HttpsigInterface.display_decode_rfc
   StructuredFields.decode64 => HttpsigInterface.byte_sequence_decode_rfc
   SignatureBase.renderSignature => HttpsigInterface.write_signature_rfc
   SignatureBase.byteSequence => HttpsigInterface.write_signature_rfc
