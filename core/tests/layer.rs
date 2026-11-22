@@ -7,7 +7,8 @@
 
 use fictionet_core::Routed;
 use fictionet_core::layer::{
-    Arrival, Chain, Either, Header, Holds, Layer, Pair, PairRefusal, Sending, Takes, arrive_through,
+    Arrival, Chain, Either, Header, Holds, Layer, Pair, PairRefusal, Pulled, Sending, Takes,
+    arrive_through,
 };
 
 /// The frame the lower layer takes.
@@ -36,6 +37,8 @@ struct Lower {
     refusals: usize,
     owed: bool,
     least: usize,
+    /// Records it owes up with no frame: a number and octets.
+    owes_up: Vec<(u8, &'static [u8])>,
 }
 
 impl<'a> Takes<'a> for Lower {
@@ -58,6 +61,13 @@ impl<'a> Takes<'a> for Lower {
         None
     }
     fn held_refused(&self, _: PairRefusal<Tagged<'a>, Tagged<'a>>) {}
+    fn pull(&mut self, _: u64) -> Pulled<Tagged<'a>> {
+        if self.owes_up.is_empty() {
+            return Pulled::Nothing;
+        }
+        let (number, bytes) = self.owes_up.remove(0);
+        Pulled::Up(Tagged { number, bytes })
+    }
 }
 
 impl Layer for Lower {
@@ -136,6 +146,9 @@ impl<'a> Takes<'a> for Upper {
         None
     }
     fn held_refused(&self, _: ()) {}
+    fn pull(&mut self, _: u64) -> Pulled<()> {
+        Pulled::Nothing
+    }
 }
 
 impl Layer for Upper {
@@ -271,6 +284,9 @@ impl<'a> Takes<'a> for Pass {
         None
     }
     fn held_refused(&self, _: Tagged<'a>) {}
+    fn pull(&mut self, _: u64) -> Pulled<Tagged<'a>> {
+        Pulled::Nothing
+    }
 }
 
 impl Layer for Pass {
@@ -404,6 +420,9 @@ impl<'a> Takes<'a> for Gather {
     /// The unit refused is the one held: whether it was refused is all
     /// that is kept.
     fn held_refused(&self, _: PairRefusal<Tagged<'a>, Tagged<'a>>) {}
+    fn pull(&mut self, _: u64) -> Pulled<Tagged<'a>> {
+        Pulled::Nothing
+    }
 }
 
 impl Layer for Gather {
@@ -507,4 +526,37 @@ fn a_chain_answers_never_for_a_unit_its_lower_layer_can_never_send() {
     assert!(matches!(chain.header(&()), Sending::Now(_)));
     let lower = Lower::default();
     assert_eq!(lower.header(&99), Sending::Never(99));
+}
+
+#[test]
+fn records_the_lower_layer_owes_up_go_to_the_layer_their_number_names() {
+    let mut s = stack(0, 0);
+    s.lower.owes_up = vec![(17, b"up"), (6, b"no"), (99, b"x")];
+    assert_eq!(s.pull(0), Pulled::Taken, "kept above");
+    assert_eq!(s.pull(0), Pulled::Taken, "refused by its layer");
+    assert_eq!(s.pull(0), Pulled::Taken, "refused by none");
+    assert_eq!(s.pull(0), Pulled::Nothing);
+    assert_eq!(s.upper.second.got, b"up".to_vec());
+    assert_eq!(s.lower.refusals, 2);
+}
+
+#[test]
+fn a_record_owed_up_through_a_chain_comes_out_of_it() {
+    let mut chain: Chain<Lower, Pass> = Chain::new(Lower::default(), Pass::default());
+    chain.lower.owes_up = vec![(6, b"one"), (6, b"two")];
+    assert_eq!(
+        chain.pull(0),
+        Pulled::Up(Tagged {
+            number: 6,
+            bytes: b"one"
+        })
+    );
+    assert_eq!(
+        chain.pull(0),
+        Pulled::Up(Tagged {
+            number: 6,
+            bytes: b"two"
+        })
+    );
+    assert_eq!(chain.pull(0), Pulled::Nothing);
 }

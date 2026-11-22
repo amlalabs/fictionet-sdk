@@ -20,7 +20,8 @@
 //! - The layers count whole milliseconds.
 
 use fictionet_core::layer::{
-    Chain, Layer, Pair, Pending, Rows, arrive_through, emit_through, prepare_through,
+    Chain, Layer, Pair, Pending, Pulled, Rows, arrive_through, emit_through, prepare_through,
+    pull_through,
 };
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{AddressReport, AddressRequest};
@@ -588,6 +589,11 @@ impl Interface {
             changed = true;
         }
         loop {
+            // What the layers owe up with no frame goes up before any
+            // output is chosen.
+            while !matches!(pull_through(&mut self.lower, upper, now), Pulled::Nothing) {
+                changed = true;
+            }
             while let Some(next) = prepare_through(&mut self.lower, upper, &mut self.pending, now) {
                 let Some(tx) = device.transmit(timestamp) else {
                     self.pending = Pending::Nothing;
