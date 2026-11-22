@@ -4,6 +4,7 @@ import SshRfcCheck
 import SshRfcMessagesCheck
 import SshRfcWriteCheck
 import SshModesCheck
+import SshAuthWriteCheck
 
 /-! # RFC acceptance: the SSH codec
 
@@ -68,6 +69,12 @@ open fictionet_proto_ssh
   (refutes := fun claim => SshModesCheck.modes_refuted _
     (fun _ h => match (h.1 _ rfl).1 with | ⟨l, e, hd, _⟩ => ⟨(l, e), hd⟩) claim)
   (pin := 7155279102310539142)
+
+#rfc_acceptance SshAuthWrite.auth_write_rfc
+  (witness := SshAuthWriteCheck.auth_witness)
+  (mutant ssh.authentication.Message.write := SshAuthWriteCheck.authNever)
+  (refutes := fun claim => SshAuthWriteCheck.never_refuted _ (fun _ _ h => h) claim)
+  (pin := 1553168436366378062)
 
 #rfc_coverage (spec := SshProtoSpec)
   Ssh.SendPacket => SshRfc.seal_rfc
