@@ -12,7 +12,8 @@ Where the host sends a segment it decoded (RFC 9293 §§3.3.1, 3.9.1.1,
   (§3.10.7.1): none for an RST or a silenced SYN, else the reset.
 * `listen_ok`: a segment a record in LISTEN takes has an outcome
   `TcpProtoSpec.ListenOk` allows (§3.10.7.2): ignored, answered with the
-  reset, or the connection opens.
+  reset, or the connection opens. The record's RFC log takes the segment
+  in each case.
 * `wrongReset_fails`: the rule can fail: a reset that always takes sequence
   number zero breaks `RstFormOk` for a segment with an ACK. -/
 
@@ -55,42 +56,43 @@ theorem closed_ok (s : Host) (now : Nat) (d : Datagram) (l r : Socket) (seg : Se
       rfl
 
 /-- LISTEN (§3.10.7.2): with no connection of the pair and a record in
-LISTEN awaiting it, the outcome is one `ListenOk` allows: ignored (the host
-unchanged), answered with the reset, or the record opens the connection
-the SYN makes of it. -/
+LISTEN awaiting it, the outcome is one `ListenOk` allows: ignored (nothing
+sent or told; the record's log takes the segment), answered with the reset,
+or the record opens the connection the SYN makes of it. -/
 theorem listen_ok (s : Host) (now : Nat) (d : Datagram) (l r : Socket) (seg : Segment)
     (h : Handle) (rc : Record) (hc : s.connOf l r = none) (hl : s.listenerOf l r = some (h, rc)) :
     ∃ o : ListenOutcome, ListenOk (dgArrival d seg) o ∧
       match o with
-      | .ignore => s.segment now d l r seg = s
-      | .reply rs => s.segment now d l r seg = { s with down := s.down ++ [s.reply l r rs] }
-      | .opens => s.segment now d l r seg =
-          s.apply now h rc (Tcb.Step.keep (Tcb.listenSyn s.cfg.conn now rc.tcb l r seg)) := by
+      | .ignore => (s.segment now d l r seg).down = s.down ∧ (s.segment now d l r seg).up = s.up
+      | .reply rs => (s.segment now d l r seg).down =
+          s.down ++ [sendOf l.address r.address rs rc.tcb.diffserv (some rc.tcb.ttl)]
+      | .opens => ∃ rc' : Record, s.segment now d l r seg =
+          s.apply now h rc' (Tcb.Step.keep (Tcb.listenSyn s.cfg.conn now rc'.tcb l r seg)) := by
   unfold Host.segment
   simp only [hc, hl]
   have e : (dgArrival d seg).segment = seg := rfl
   by_cases hd : discardsSyn (dgArrival d seg) = true
   · refine ⟨.ignore, Or.inl hd, ?_⟩
-    simp [hd]
+    simp [hd, Host.setSlot]
   by_cases hr : seg.header.flags.rst = true
   · refine ⟨.ignore, Or.inr (Or.inl (by rw [e]; exact hr)), ?_⟩
-    simp [hr]
+    simp [hr, Host.setSlot]
   by_cases ha : seg.header.flags.ack = true
   · refine ⟨.reply (Tcb.resetFor seg.header.dstPort seg.header.srcPort seg),
       ⟨Bool.eq_false_iff.mpr hd, by rw [e]; exact Bool.eq_false_iff.mpr hr, by rw [e]; exact ha,
         by rw [e]; exact resetFor_rstForm seg⟩, ?_⟩
     simp only [Bool.eq_false_iff.mpr hd, Bool.eq_false_iff.mpr hr, ha, Bool.or_false,
       Bool.false_eq_true, ↓reduceIte]
-    rfl
   by_cases hs : seg.header.flags.syn = true
   · refine ⟨.opens, ⟨Bool.eq_false_iff.mpr hd, by rw [e]; exact Bool.eq_false_iff.mpr hr,
       by rw [e]; exact Bool.eq_false_iff.mpr ha, by rw [e]; exact hs⟩, ?_⟩
     simp only [Bool.eq_false_iff.mpr hd, Bool.eq_false_iff.mpr hr, Bool.eq_false_iff.mpr ha, hs,
       Bool.or_false, Bool.false_eq_true, ↓reduceIte]
+    exact ⟨_, rfl⟩
   · refine ⟨.ignore, Or.inr (Or.inr ⟨by rw [e]; exact Bool.eq_false_iff.mpr hr,
       by rw [e]; exact Bool.eq_false_iff.mpr ha, by rw [e]; exact Bool.eq_false_iff.mpr hs⟩), ?_⟩
-    simp only [Bool.eq_false_iff.mpr hd, Bool.eq_false_iff.mpr hr, Bool.eq_false_iff.mpr ha,
-      Bool.eq_false_iff.mpr hs, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
+    simp [Bool.eq_false_iff.mpr hd, Bool.eq_false_iff.mpr hr, Bool.eq_false_iff.mpr ha,
+      Bool.eq_false_iff.mpr hs, Host.setSlot]
 
 /-- A segment with ACK set and acknowledgment number 1. -/
 def ackOne : Segment :=
