@@ -1,5 +1,6 @@
 import RfcAcceptance
 import HpackRefines.Top
+import HpackRefines.Encode
 
 /-! # RFC acceptance of the HPACK decoder
 
@@ -9,8 +10,14 @@ representation of RFC 7541 Appendix C.4.1, `82` (indexed field 2,
 `:method: GET`), which a decoder that always reports the decoding error
 rejects although it decodes.
 
-The crate's top theorem is about its decoder; no theorem here states the
-encoder rules (`EncoderAllowed`, with the encoder's policy `anyInt`). -/
+`encode_rfc`, `literal_encode_rfc` and `integer_octets_rfc` (in
+`HpackRefines/Encode.lean`) are about the crate's encoder,
+`Representation::emitter` and `Literal::emitter` with `Put::emit`: what one
+call with room for the whole encoding writes is a representation, string
+literal or integer RFC 7541 Sections 5 and 6 allow an encoder to send
+(`Hpack.anyInt`). The crate has no header-list encoder: it emits the
+representation its caller names, and keeps no encoder-side dynamic table,
+so no theorem states `EncoderAllowed`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_hpack
@@ -47,6 +54,41 @@ theorem c41_decodes (L : Hpack.Limits) (n : Nat) (hv : 2 ≤ L.maxValue .fieldIn
     exact c41_decodes _ _ (by decide) (by decide))
   (pin := 6399397320306222559)
 
+/-- The literal `a`: a one-octet raw string, as a span of the input `61`. -/
+def exampleLiteral : hpack.Literal := ⟨⟨0#usize, 1#usize⟩, false⟩
+
+def exampleInput : Slice U8 := Slice.from [0x61#u8] (by scalar_tac)
+
+theorem exampleSpan :
+    fictionet_codec.parse.Span.of exampleLiteral.value exampleInput = ok (some exampleInput) :=
+  rfl
+
+#rfc_acceptance encode_rfc
+  (witness := ⟨.Indexed 2#u64, exampleInput, trivial⟩)
+  (mutant hpack.Representation.emitter := fun _ _ => ok (.Err .Index))
+  (refutes := fun claim => by
+    obtain ⟨-, h2⟩ := claim (.Indexed 2#u64) exampleInput
+    obtain ⟨p, W, he, -⟩ := h2 (by decide)
+    simp at he)
+  (pin := 13703786081570188031)
+
+#rfc_acceptance literal_encode_rfc
+  (witness := ⟨exampleLiteral, exampleInput, exampleInput, exampleSpan, trivial⟩)
+  (mutant hpack.Literal.emitter := fun _ _ => ok (.Err .Text))
+  (refutes := fun claim => by
+    obtain ⟨s, W, he, -⟩ := claim exampleLiteral exampleInput exampleInput exampleSpan
+    simp at he)
+  (pin := 2816107218420372188)
+
+#rfc_acceptance integer_octets_rfc
+  (witness := ⟨exampleInput, trivial⟩)
+  (mutant hpack.Representation.emitter := fun _ _ => ok (.Err .Index))
+  (refutes := fun claim => by
+    obtain ⟨-, h2⟩ := claim exampleInput
+    obtain ⟨p, W, he, -⟩ := h2 0#u64
+    simp at he)
+  (pin := 10989804889852629844)
+
 #rfc_coverage (spec := HpackProtoSpec, HpackDecodeSpec)
   Hpack.Decodes => decoder_rfc
   Hpack.DecoderAllowed => decoder_rfc
@@ -59,6 +101,6 @@ theorem c41_decodes (L : Hpack.Limits) (n : Nat) (hv : 2 ≤ L.maxValue .fieldIn
   Hpack.UpdatesFirst => decoder_rfc
   Hpack.PendingMet => decoder_rfc
   Hpack.Limits.policy => decoder_rfc
-  Hpack.ContShape => not covered
+  Hpack.ContShape => integer_octets_rfc
   Hpack.EncoderAllowed => not covered
-  Hpack.anyInt => not covered
+  Hpack.anyInt => encode_rfc

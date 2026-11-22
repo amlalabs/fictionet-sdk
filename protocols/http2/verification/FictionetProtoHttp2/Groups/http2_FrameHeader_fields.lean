@@ -156,7 +156,7 @@ def http2.FrameHeader.fields
                  ok (i1 != 0#u8)
             else ok false
           let pad ← lift (core.convert.num.FromUsizeBool.from b1)
-          let fields ←
+          let least ←
             match self.kind with
             | 0#uscalar => ok pad
             | 1#uscalar =>
@@ -173,10 +173,13 @@ def http2.FrameHeader.fields
             | 6#uscalar => ok 8#usize
             | 7#uscalar => ok 8#usize
             | _ => ok 0#usize
+          let least1 ← if pad = 1#usize
+                         then ok 1#usize
+                         else ok least
           let i1 ← lift (UScalar.cast .Usize self.length)
-          if i1 < fields
+          if i1 < least1
           then ok (core.result.Result.Err http2.Error.Length)
-          else ok (core.result.Result.Ok fields)
+          else ok (core.result.Result.Ok least)
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Std.Usize (core.convert.FromSame http2.Error) residual
