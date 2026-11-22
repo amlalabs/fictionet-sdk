@@ -3,9 +3,10 @@
 use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::Bytewise;
 use fictionet_core::layer::{Arrival, PairRefusal, Range};
-use fictionet_layer_boundary::{Addresses, Blank, Cast, Datagram, Frame, PortRefusal};
+use fictionet_interface_datagrams::{Datagram, PortUnreachable, Specific, Up, Upward};
+use fictionet_interface_packets::{LinkCast, Taken};
 
-use crate::Ip;
+use crate::{Above, Ip};
 
 /// The fixed header.
 pub const HEADER: usize = 40;
@@ -204,30 +205,44 @@ const fn source_ok(source: u128) -> bool {
 
 /// An IPv6 packet from the link: its headers walked, its payload handed
 /// up, `ICMPv6` echo answered here.
-pub fn arrive(ip: &mut Ip, now: u64, below: Frame, p: &[u8]) -> Arrival<Datagram, Blank> {
-    let _ = (now, below);
+pub fn arrive(ip: &mut Ip, now: u64, multicast: bool, p: &[u8]) -> Arrival<Above, Taken> {
+    let _ = now;
     let Some(h) = walk(p) else {
         return Arrival::Done;
     };
     if !source_ok(h.source) || !ip.for_us6(h.destination) {
         return Arrival::Done;
     }
+    let group = h.destination >> 120 == 0xff;
     if h.protocol == ICMP6 {
-        if h.destination >> 120 != 0xff {
+        if !group {
             echo(ip, &h, p);
         }
         return Arrival::Done;
     }
+    let link = if multicast {
+        LinkCast::Multicast
+    } else {
+        LinkCast::Unicast
+    };
     Arrival::Up(Range {
-        start: h.start,
+        start: 0,
         end: h.end,
-        said: Datagram {
-            addresses: Addresses::V6 {
-                source: h.source,
-                destination: h.destination,
-            },
+        said: Up::Upward(Upward::Transport {
             protocol: h.protocol,
-        },
+            d: Datagram {
+                packet: (),
+                start: h.start as u32,
+                end: h.end as u32,
+                specific: Specific::Destination,
+                link,
+                reply_allowed: !group & !multicast,
+                directed_broadcast: false,
+                source_directed_broadcast: false,
+                from_outside: true,
+                source_anycast: false,
+            },
+        }),
     })
 }
 
@@ -288,9 +303,15 @@ fn echo(ip: &mut Ip, h: &V6, p: &[u8]) {
 /// (unrecognized next header) when no transport takes it (RFC 4443 sections
 /// 3.1 and 3.4), unless section 2.4 (e) forbids one: a multicast
 /// destination.
-pub fn refused(ip: &mut Ip, now: u64, below: Frame, p: &[u8], why: PairRefusal<PortRefusal>) {
+pub fn refused(
+    ip: &mut Ip,
+    now: u64,
+    multicast: bool,
+    p: &[u8],
+    why: PairRefusal<PortUnreachable<()>>,
+) {
     let _ = now;
-    if !matches!(below.cast, Cast::Unicast) {
+    if multicast {
         return;
     }
     let Some(h) = walk(p) else {

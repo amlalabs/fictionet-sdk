@@ -1208,19 +1208,13 @@ name = "fictionet-kdf"
 version = "0.1.0"
 
 [[package]]
-name = "fictionet-layer-boundary"
-version = "0.1.0"
-dependencies = [
- "fictionet-core",
-]
-
-[[package]]
 name = "fictionet-layer-ip"
 version = "0.1.0"
 dependencies = [
  "fictionet-codec",
  "fictionet-core",
- "fictionet-layer-boundary",
+ "fictionet-interface-datagrams",
+ "fictionet-interface-packets",
 ]
 
 [[package]]
@@ -1228,7 +1222,8 @@ name = "fictionet-layer-link"
 version = "0.1.0"
 dependencies = [
  "fictionet-core",
- "fictionet-layer-boundary",
+ "fictionet-interface-frames",
+ "fictionet-interface-packets",
 ]
 
 [[package]]
@@ -1238,7 +1233,8 @@ dependencies = [
  "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
- "fictionet-layer-boundary",
+ "fictionet-interface-datagrams",
+ "fictionet-interface-streams",
  "fictionet-proto-tcp",
 ]
 
@@ -1247,7 +1243,8 @@ name = "fictionet-layer-udp"
 version = "0.1.0"
 dependencies = [
  "fictionet-core",
- "fictionet-layer-boundary",
+ "fictionet-interface-datagrams",
+ "fictionet-interface-datagrams-with-ports",
  "fictionet-proto-udp",
 ]
 
@@ -1258,7 +1255,8 @@ dependencies = [
  "divan",
  "fictionet-bench-support",
  "fictionet-core",
- "fictionet-layer-boundary",
+ "fictionet-interface-datagrams",
+ "fictionet-interface-frames",
  "fictionet-layer-ip",
  "fictionet-layer-link",
  "fictionet-layer-tcp",
