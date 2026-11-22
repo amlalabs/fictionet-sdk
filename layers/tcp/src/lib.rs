@@ -513,18 +513,35 @@ impl<M: Memory> Tcp<M> {
                 self.owed.as_ref()[self.owed_start].ends.network,
             ));
         }
+        // Each row in turn: from `turn` to the last, then from the first
+        // up to `turn`.
         let count = self.rows.count();
-        let mut at = if self.turn < count { self.turn } else { 0 };
-        let mut seen = 0;
-        while seen < count {
+        let first = if self.turn < count { self.turn } else { 0 };
+        let mut at = first;
+        while at < count {
             if let Some(chosen) = self.offer(at, now) {
                 return Some(chosen);
             }
-            seen += 1;
             at += 1;
-            if at == count {
-                at = 0;
+        }
+        if first > 0 {
+            return self.choose_before(first, now);
+        }
+        self.prepared = Prepared::Nothing;
+        None
+    }
+
+    /// The rest of `choose`'s walk: the rows before `first`. Out of line:
+    /// the walk from `turn` is in every pull, this part only when a row
+    /// after the first sent last.
+    #[inline(never)]
+    fn choose_before(&mut self, first: usize, now: u64) -> Option<(usize, Network)> {
+        let mut at = 0;
+        while at < first {
+            if let Some(chosen) = self.offer(at, now) {
+                return Some(chosen);
             }
+            at += 1;
         }
         self.prepared = Prepared::Nothing;
         None
