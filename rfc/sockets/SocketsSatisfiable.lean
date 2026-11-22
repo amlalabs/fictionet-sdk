@@ -45,8 +45,8 @@ stepped, and
 TCP closes it and hands back its buffers. -/
 def passiveLog : List (Ev T) :=
   [] ++
-    [.call (.bind (0 : Nat) 1 (10 : Nat) (11 : Nat)) [.bound (100 : Nat)]
-      [.tcp (.listen (0 : Nat) (10 : Nat) (11 : Nat))]] ++
+    [.opening (.bind (0 : Nat) 1 (10 : Nat) (11 : Nat)) [.bound (100 : Nat)]
+      [.tcpOpening (.listen (0 : Nat) (10 : Nat) (11 : Nat))]] ++
     [.below (.tcp (.named (0 : Nat))) [] []] ++
     [.below (.tcp (.opened (0 : Nat) (7 : Nat))) [.newConnection (100 : Nat) (7 : Nat)] []] ++
     [.call (.accept (100 : Nat)) [.accepted (100 : Nat) (101 : Nat) (7 : Nat)] []] ++
@@ -74,10 +74,10 @@ STATUS is asked and answered; TCP reports room to write, which goes up when
 stepped; the user aborts, a later CLOSE is refused, and TCP closes it. -/
 def activeLog : List (Ev T) :=
   [] ++
-    [.call (.open (0 : Nat) (1 : Nat) (2 : Nat))
-      [.refused (.open (0 : Nat) (1 : Nat) (2 : Nat)) .remoteSocketUnspecified] []] ++
-    [.call (.open (9 : Nat) (1 : Nat) (2 : Nat)) []
-      [.tcp (.open (9 : Nat) (1 : Nat) (2 : Nat))]] ++
+    [.opening (.open (0 : Nat) (1 : Nat) (2 : Nat))
+      [.refusedOpening .open (1 : Nat) (2 : Nat) .remoteSocketUnspecified] []] ++
+    [.opening (.open (9 : Nat) (1 : Nat) (2 : Nat)) []
+      [.tcpOpening (.open (9 : Nat) (1 : Nat) (2 : Nat))]] ++
     [.below (.tcp (.named (1 : Nat))) [.opening (200 : Nat)] []] ++
     [.below (.tcp (.opened (1 : Nat) (3 : Nat))) [] []] ++
     [.deliver (1 : Nat) (.opened (200 : Nat) (3 : Nat))] ++

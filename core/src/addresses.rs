@@ -1,15 +1,32 @@
 //! The IP address and the address prefix: the two small types every part
 //! that names a host or a network by IP address shares.
 
-/// An IPv4 or IPv6 address, as the number its bytes spell big-endian
-/// (RFC 791 3.1, RFC 4291 2). Every part of Fictionet that names a host by
-/// its IP address uses this one type.
+/// An IPv4 or IPv6 address, as the octets an IP header carries.
+///
+/// The octets are in header order, most significant first (RFC 791 3.1:
+/// "Addresses are fixed length of four octets (32 bits)"; RFC 4291 2:
+/// "IPv6 addresses are 128-bit identifiers"). Every part of Fictionet that
+/// names a host by its IP address uses this one type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Address {
     /// An IPv4 address.
-    V4(u32),
+    V4([u8; 4]),
     /// An IPv6 address.
-    V6(u128),
+    V6([u8; 16]),
+}
+
+impl Address {
+    /// The IPv4 address whose octets spell `number` big-endian.
+    #[must_use]
+    pub const fn v4(number: u32) -> Self {
+        Self::V4(number.to_be_bytes())
+    }
+
+    /// The IPv6 address whose octets spell `number` big-endian.
+    #[must_use]
+    pub const fn v6(number: u128) -> Self {
+        Self::V6(number.to_be_bytes())
+    }
 }
 
 /// The addresses whose first `length` bits are those of `address`

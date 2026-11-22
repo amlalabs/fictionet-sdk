@@ -34,8 +34,11 @@ const fn round(v: &mut [u64; 4]) {
 /// An address as two words, high first, and whether it is IPv6.
 const fn words(address: &Address) -> (u64, u64, u64) {
     match address {
-        Address::V4(a) => (0, *a as u64, 0),
-        Address::V6(a) => ((*a >> 64) as u64, *a as u64, 1),
+        Address::V4(a) => (0, u32::from_be_bytes(*a) as u64, 0),
+        Address::V6(a) => {
+            let a = u128::from_be_bytes(*a);
+            ((a >> 64) as u64, a as u64, 1)
+        }
     }
 }
 

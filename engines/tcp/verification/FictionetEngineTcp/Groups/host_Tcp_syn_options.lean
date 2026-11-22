@@ -2,18 +2,19 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetInterfaceStreams.Groups.Command
+public import FictionetInterfaceStreams.Groups.Opening
 public import FictionetEngineTcp.Groups.host_rows_Key
 public import FictionetEngineTcp.Groups.host_rows_Cover
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_OpenError
-public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.host_Answer
 public import FictionetEngineTcp.Groups.types_Mptcp_is_empty
 public import FictionetEngineTcp.Groups.host_Tcp_refuse
 public import FictionetEngineTcp.Groups.host_rows_Row_new
 public import FictionetEngineTcp.Groups.valid_segments
-public import FictionetEngineTcp.Groups.tells_ANSWER
+public import FictionetEngineTcp.Groups.host_Tcp_above
+public import FictionetEngineTcp.Groups.types_OpenOptions
+public import FictionetEngineTcp.Groups.rules_TcpConnection_open_route
 public import FictionetEngineTcp.Groups.host_upper_Endpoint_listening
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -119,8 +120,10 @@ def host.Tcp.listen
         let self3 ←
           host.Tcp.syn_options MemoryInst self2 id endpoint1.options
         let (_, self4) ←
-          host.Tcp.above MemoryInst self3 id now
-            (fictionet_interface_streams.Command.Listen endpoint1 receive send)
+          host.Tcp.above MemoryInst
+            (TcpConnection.Insts.Fictionet_coreSMDownOpeningEndpointClause0_Buffer
+            MemoryInst.memoryMemoryInst) self3 id now
+            (fictionet_interface_streams.Opening.Listen endpoint1 receive send)
         ok (core.result.Result.Ok id, self4)
     | core.result.Result.Err error1 =>
       let self2 ← host.Tcp.refuse MemoryInst self1 error1

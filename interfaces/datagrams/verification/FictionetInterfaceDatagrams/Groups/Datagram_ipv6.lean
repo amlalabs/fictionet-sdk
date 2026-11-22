@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.octet
-public import FictionetInterfaceDatagrams.Groups.word
+public import FictionetInterfaceDatagrams.Groups.four
+public import FictionetInterfaceDatagrams.Groups.sixteen_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,10 +47,10 @@ def Datagram.source
   let p ← coreconvertAsRefPSliceU8Inst.as_ref self.packet
   let b ← Datagram.ipv6 coreconvertAsRefPSliceU8Inst self
   if b
-  then let i ← wide p 8#usize
-       ok (fictionet_core.addresses.Address.V6 i)
-  else let i ← word p 12#usize
-       ok (fictionet_core.addresses.Address.V4 i)
+  then let a ← sixteen p 8#usize
+       ok (fictionet_core.addresses.Address.V6 a)
+  else let a ← four p 12#usize
+       ok (fictionet_core.addresses.Address.V4 a)
 
 /-- [fictionet_interface_datagrams::{fictionet_interface_datagrams::Datagram<P>}::destination]:
     Source: 'interfaces/datagrams/src/lib.rs'
@@ -62,9 +63,9 @@ def Datagram.destination
   let p ← coreconvertAsRefPSliceU8Inst.as_ref self.packet
   let b ← Datagram.ipv6 coreconvertAsRefPSliceU8Inst self
   if b
-  then let i ← wide p 24#usize
-       ok (fictionet_core.addresses.Address.V6 i)
-  else let i ← word p 16#usize
-       ok (fictionet_core.addresses.Address.V4 i)
+  then let a ← sixteen p 24#usize
+       ok (fictionet_core.addresses.Address.V6 a)
+  else let a ← four p 16#usize
+       ok (fictionet_core.addresses.Address.V4 a)
 
 end fictionet_interface_datagrams

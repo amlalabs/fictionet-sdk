@@ -381,7 +381,7 @@ impl<M: Memory> Link<M> {
                 let _ = self.table.remove(row);
                 continue;
             };
-            let next_hop = Address::V6(n.address);
+            let next_hop = Address::v6(n.address);
             let item = packets::ToIp::Unreachable(AddressUnreachable { next_hop, packet });
             let _ = self.table.remove(row);
             self.give_up(item);
