@@ -18,6 +18,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
+/-- [fictionet_engine_tcp::host::Readiness]
+    Source: 'engines/tcp/src/host/mod.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive host.Readiness where
+| Told : host.Readiness
+| InPlace : host.Readiness
+
 /-- [fictionet_engine_tcp::host::HostConfig]
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
@@ -27,6 +35,7 @@ structure host.HostConfig where
   reset_closed : Bool
   ttl : Std.U8
   recovery : Bool
+  readiness : host.Readiness
 
 /-- [fictionet_engine_tcp::host::{impl core::clone::Clone for fictionet_engine_tcp::host::HostConfig}::clone]:
     Source: 'engines/tcp/src/host/mod.rs'
@@ -58,6 +67,15 @@ def host.HostConfig.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq host.HostConfig := {
 }
 
+/-- [fictionet_engine_tcp::host::{impl core::cmp::PartialEq<fictionet_engine_tcp::host::Readiness> for fictionet_engine_tcp::host::Readiness}::eq]:
+    Source: 'engines/tcp/src/host/mod.rs'
+    Visibility: public -/
+def host.Readiness.Insts.CoreCmpPartialEqReadiness.eq
+  (self : host.Readiness) (other : host.Readiness) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
 /-- [fictionet_engine_tcp::host::{impl core::cmp::PartialEq<fictionet_engine_tcp::host::HostConfig> for fictionet_engine_tcp::host::HostConfig}::eq]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
@@ -70,7 +88,12 @@ def host.HostConfig.Insts.CoreCmpPartialEqHostConfig.eq
       if self.reset_closed = other.reset_closed
       then
         if self.ttl = other.ttl
-        then ok (self.recovery = other.recovery)
+        then
+          if self.recovery = other.recovery
+          then
+            host.Readiness.Insts.CoreCmpPartialEqReadiness.eq self.readiness
+              other.readiness
+          else ok false
         else ok false
       else ok false
     else ok false
@@ -99,6 +122,53 @@ def host.HostConfig.Insts.CoreCmpEq.assert_fields_are_eq
 def host.HostConfig.Insts.CoreCmpEq : core.cmp.Eq host.HostConfig := {
   partialEqInst := host.HostConfig.Insts.CoreCmpPartialEqHostConfig
   assert_fields_are_eq := host.HostConfig.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_engine_tcp::host::{impl core::clone::Clone for fictionet_engine_tcp::host::Readiness}::clone]:
+    Source: 'engines/tcp/src/host/mod.rs'
+    Visibility: public -/
+def host.Readiness.Insts.CoreCloneClone.clone
+  (self : host.Readiness) : Result host.Readiness := do
+  ok self
+
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl core::clone::Clone for fictionet_engine_tcp::host::Readiness}]
+    Source: 'engines/tcp/src/host/mod.rs' -/
+@[reducible]
+def host.Readiness.Insts.CoreCloneClone : core.clone.Clone host.Readiness := {
+  clone := host.Readiness.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl core::marker::Copy for fictionet_engine_tcp::host::Readiness}]
+    Source: 'engines/tcp/src/host/mod.rs' -/
+@[reducible]
+def host.Readiness.Insts.CoreMarkerCopy : core.marker.Copy host.Readiness := {
+  cloneInst := host.Readiness.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl core::marker::StructuralPartialEq for fictionet_engine_tcp::host::Readiness}]
+    Source: 'engines/tcp/src/host/mod.rs' -/
+@[reducible]
+def host.Readiness.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq host.Readiness := {
+}
+
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl core::cmp::PartialEq<fictionet_engine_tcp::host::Readiness> for fictionet_engine_tcp::host::Readiness}]
+    Source: 'engines/tcp/src/host/mod.rs' -/
+@[reducible]
+impl_def host.Readiness.Insts.CoreCmpPartialEqReadiness : core.cmp.PartialEq
+  host.Readiness host.Readiness := {
+  eq := host.Readiness.Insts.CoreCmpPartialEqReadiness.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    host.Readiness.Insts.CoreCmpPartialEqReadiness
+}
+
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl core::cmp::Eq for fictionet_engine_tcp::host::Readiness}]
+    Source: 'engines/tcp/src/host/mod.rs' -/
+@[reducible]
+impl_def host.Readiness.Insts.CoreCmpEq : core.cmp.Eq host.Readiness := {
+  partialEqInst := host.Readiness.Insts.CoreCmpPartialEqReadiness
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    host.Readiness.Insts.CoreCmpEq
 }
 
 end fictionet_engine_tcp

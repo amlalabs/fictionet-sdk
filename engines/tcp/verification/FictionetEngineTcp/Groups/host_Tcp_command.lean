@@ -7,8 +7,8 @@ public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_SendParams
 public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.host_Answer
-public import FictionetEngineTcp.Groups.host_Tcp_slot_waits
 public import FictionetEngineTcp.Groups.host_Tcp_status_now
+public import FictionetEngineTcp.Groups.host_Tcp_gone
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -50,7 +50,7 @@ def host.Tcp.command
     host.Tcp.on_slot MemoryInst self now slot
       (fictionet_interface_streams.Command.Stream () call)
   | fictionet_interface_streams.Command.Status slot =>
-    host.Tcp.status MemoryInst self now slot
+    host.Tcp.answer_status MemoryInst self now slot
   | fictionet_interface_streams.Command.Set slot settings =>
     host.Tcp.on_slot MemoryInst self now slot
       (fictionet_interface_streams.Command.Set () settings)

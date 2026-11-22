@@ -3,13 +3,17 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetInterfaceStreams.Groups.Call
+public import FictionetInterfaceStreams.Groups.Called
 public import FictionetInterfaceStreams.Groups.Command
+public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_SendParams
+public import FictionetEngineTcp.Groups.host_Fate
 public import FictionetEngineTcp.Groups.host_Answer
 public import FictionetEngineTcp.Groups.types_Mptcp_is_empty
 public import FictionetEngineTcp.Groups.host_Tcp_above
 public import FictionetEngineTcp.Groups.tells_ANSWER
+public import FictionetEngineTcp.Groups.TcpConnection_write_waits
 public import FictionetEngineTcp.Groups.TcpConnection_send_end
 public import FictionetEngineTcp.Groups.TcpConnection_takes_send
 @[expose] public section
@@ -109,5 +113,38 @@ def host.Tcp.above_stream
         let self2 ←
           host.Tcp.give_options MemoryInst self1 id mptcp start length
         ok (none, self2)
+
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}::stream_call]:
+    Source: 'engines/tcp/src/host/mod.rs' -/
+def host.Tcp.stream_call
+  {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
+  {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
+  Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _} (MemoryInst
+  : host.Memory M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent)
+  (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent) (now : fictionet_core.Time)
+  (slot : Clause0_Handle)
+  (call : fictionet_interface_streams.Call types.SendParams) :
+  Result ((fictionet_interface_streams.Called (fictionet_interface_streams.Call
+    types.SendParams) types.CallError) × (host.Tcp M Clause0_Handle
+    Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
+    Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
+    Clause0_Clause0_Sent))
+  := do
+  let f ← host.Tcp.fate MemoryInst self slot call
+  match f with
+  | host.Fate.Gone =>
+    ok (fictionet_interface_streams.Called.Gone
+      types.CallError.ConnectionDoesNotExist, self)
+  | host.Fate.Waits => ok (fictionet_interface_streams.Called.Waits call, self)
+  | host.Fate.Takes =>
+    let (o, self1) ← host.Tcp.above_stream MemoryInst self slot now call
+    match o with
+    | none => ok (fictionet_interface_streams.Called.Taken, self1)
+    | some call1 => ok (fictionet_interface_streams.Called.Waits call1, self1)
 
 end fictionet_engine_tcp

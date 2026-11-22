@@ -18,7 +18,7 @@ use fictionet_core::endpoints::Ip as View;
 use fictionet_core::pool::Id;
 use fictionet_core::{Address, Demux, Down, Holds, On, Room, SM, Source, Stream, Time, Up, Wake};
 use fictionet_engine_sockets::{Sockets, sockets, streams};
-use fictionet_engine_tcp::host::{Fact, HostConfig, Tcp};
+use fictionet_engine_tcp::host::{Fact, HostConfig, Readiness, Tcp};
 use fictionet_engine_tcp::{
     CallError, Changes, Config as TcpConfig, Endpoint, SendParams, SocketPair, Status,
 };
@@ -352,23 +352,31 @@ impl<'a> Net<'a> {
             .writable_front_mut(&mut self.routes.routes_mut().0.0, connection)
     }
 
-    /// Whether a SEND written in place now reaches TCP at once: the layer
-    /// takes a call, every call the user made before has reached TCP, and
-    /// TCP takes a command. Until TCP takes a SEND, its octets are in the
+    /// Whether a SEND on `connection` written in place now is taken at
+    /// once: the layer takes a call and TCP's connection takes a SEND
+    /// (`fictionet_engine_sockets::Sockets::takes_call`). What holds either up
+    /// (an unbind or held items going up, an answer the user has not been
+    /// told) is moved first. Until TCP takes a SEND, its octets are in the
     /// send buffer's free room still, where a second write would land too.
-    pub fn takes_send(&mut self) -> bool {
-        if !self.call_room() {
-            self.settle();
+    pub fn takes_send(&mut self, connection: Id) -> bool {
+        let probe = streams::Call::Send {
+            count: 0,
+            params: SendParams::flags(false, true),
+        };
+        if self
+            .layer
+            .takes_call(&self.routes.routes().0.0, connection, &probe)
+        {
+            return true;
         }
-        self.call_room()
-            && self.to_tcp.0.is_none()
-            && !Holds::<Down<TcpCommand<'a>>>::holds(&self.layer)
-            && Room::<Down<TcpCommand<'a>>>::room(&self.routes.routes().0.0)
+        self.settle();
+        self.layer
+            .takes_call(&self.routes.routes().0.0, connection, &probe)
     }
 
-    /// Whether the layer takes a call of the user now.
-    fn call_room(&self) -> bool {
-        Room::<Down<Command<'a>>>::room(&self.layer)
+    /// Whether the layer takes a bind, listen or open of the user now.
+    fn opening_room(&self) -> bool {
+        Room::<Down<Opening<'a>>>::room(&self.layer)
     }
 
     /// Gives the layer the user's bind, listen or open and carries it out,
@@ -379,10 +387,10 @@ impl<'a> Net<'a> {
         reason = "An opening the layer does not take comes back whole: it holds the socket's buffers."
     )]
     pub fn open(&mut self, opening: Opening<'a>) -> Result<(), Opening<'a>> {
-        if !self.call_room() {
+        if !self.opening_room() {
             self.settle();
         }
-        if !self.call_room() {
+        if !self.opening_room() {
             return Err(opening);
         }
         let mut one = Moving(Some(Down(opening)));
@@ -394,20 +402,45 @@ impl<'a> Net<'a> {
         }
     }
 
-    /// Gives the layer the user's call and carries it out, with what it
-    /// leads to above IP. Whether the layer took it: a call it has no room
-    /// for even then is dropped, and the caller makes it again.
+    /// Carries out the user's call through the layer at once: a call on a
+    /// connection goes straight to TCP's slot for it. What the call leaves
+    /// the layer or the transports holding is moved only when they hold
+    /// something (`owes`); a SEND or a RECEIVE usually leaves nothing.
+    /// Whether the call was taken: one the layer or TCP cannot take even
+    /// once what holds it up is moved is dropped, and the caller makes it
+    /// again.
     pub fn call(&mut self, command: Command<'a>) -> bool {
-        if !self.call_room() {
+        let now = self.now;
+        let back = self
+            .layer
+            .call(&mut self.routes.routes_mut().0.0, now, command);
+        let taken = match back {
+            None => true,
+            Some(command) => {
+                self.settle();
+                self.layer
+                    .call(&mut self.routes.routes_mut().0.0, now, command)
+                    .is_none()
+            }
+        };
+        if self.owes() {
             self.settle();
         }
-        if !self.call_room() {
-            return false;
-        }
-        let mut one = Moving(Some(Down(command)));
-        let _ = SM::<Down<Command<'a>>>::step(&mut self.layer, self.now, &mut one);
-        self.settle();
-        one.0.is_none()
+        taken
+    }
+
+    /// Whether the layer or the transports hold something for each other
+    /// or for the user, or the layer has work of its own: what a settle
+    /// moves.
+    fn owes(&self) -> bool {
+        let (tcp, udp) = self.routes.routes();
+        Holds::<Up<Event<'a>>>::holds(&self.layer)
+            || Holds::<Down<TcpCommand<'a>>>::holds(&self.layer)
+            || Holds::<Down<TcpOpening<'a>>>::holds(&self.layer)
+            || Holds::<Down<ToUdp>>::holds(&self.layer)
+            || Holds::<Up<TcpEvent<'a>>>::holds(&tcp.0)
+            || Holds::<Up<FromUdp>>::holds(&udp.0)
+            || Time::due(Wake::wake(&self.layer), self.now)
     }
 
     /// The answer to the last call that has one.
@@ -446,9 +479,9 @@ impl<'a> Net<'a> {
         loop {
             let mut moved = false;
             if Time::due(Wake::wake(&self.layer), now) {
-                let mut none = Moving::<Down<Command<'a>>>(None);
+                let mut none = Moving::<Down<Opening<'a>>>(None);
                 moved |= busy(
-                    SM::<Down<Command<'a>>>::step(&mut self.layer, now, &mut none),
+                    SM::<Down<Opening<'a>>>::step(&mut self.layer, now, &mut none),
                     now,
                 );
             }
@@ -692,6 +725,7 @@ fn tcp_route<'a>(records: usize, packets: Packets, entropy: &mut Stream) -> TcpH
         reset_closed: true,
         recovery: false,
         ttl: 64,
+        readiness: Readiness::InPlace,
     };
     let settings = TcpConfig {
         local_mss: 1460,
