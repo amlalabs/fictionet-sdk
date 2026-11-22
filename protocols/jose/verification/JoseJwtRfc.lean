@@ -16,7 +16,8 @@ Stated over the RFC spec alone (`rfc/jose`):
   claims, duplicate refusal for both, the RFC 9864 §2.2 `alg` "Ed25519"
   verified by RFC 8032 §5.1.7, no supported extension, every
   `crit` choice, the RFC 3986 URI grammar for `StringOrURI`, the
-  recipient's audience and clock, and no clock leeway.
+  recipient's audience and clock, and no clock leeway. The payload length
+  and claim spans it returns are those of the validated payload.
 
 The decoder, the JSON parser and the verifier are described in the
 statement by the RFC operations they implement, as in `JoseVerifyRfc` and
@@ -51,7 +52,11 @@ reads from the same bytes, with unique names, and whose lookups, kinds,
 spans, string comparisons and copies, array elements and number comparisons
 are that object's; and an Ed25519 verifier that returns the RFC 8032
 verdict: every JWT the translated `verify_compact_jwt` accepts meets signed
-JWT validation, with no clock leeway. -/
+JWT validation, with no clock leeway. What it returns is that JWT's: the
+first `payload_bytes` octets of the workspace payload are the JWS payload
+RFC 7515 §5.2 validated, whose RFC 8259 object has the validated claims,
+and the claim spans are the ones `parse_claims` reads from the parser's
+object for that payload. -/
 theorem verify_compact_jwt_rfc {B P O V : Type} (impl : compact.Base64Url B)
     (parser : json.ParseObject P O) (verifier : jwt.VerifyEd25519 V)
     (equation : JoseProtoSpec.Equation)
@@ -110,8 +115,14 @@ theorem verify_compact_jwt_rfc {B P O V : Type} (impl : compact.Base64Url B)
     (critical : JoseProtoSpec.CriticalChoice) :
     ∃ claims, JoseProtoSpec.RfcEd25519SignedJwtValidation .reject .reject .reject (fun _ => False)
       critical equation key.val recipient.audience.val (recipient.now.val : Rat) 0 0 wire.val
-      claims := by
-  unfold JoseProtoSpec.RfcEd25519SignedJwtValidation JoseProtoSpec.ed25519FullyValidate
+      claims ∧
+      ∃ (payload : Slice U8) (doc : O) (members : JoseProtoSpec.Object),
+        payload.val = final.payload.val.take verified.payload_bytes.val ∧
+        JoseProtoSpec.RfcEd25519CompactValidation .reject .reject (fun _ => False) critical
+          equation key.val wire.val payload.val ∧
+        parser.object payload final.json_limits = ok (.Ok doc) ∧
+        JoseProtoSpec.JoseObject payload.val members ∧ JoseProtoSpec.ClaimsGrammar members claims ∧
+        jwt.parse_claims parser.JsonObjectInst doc payload = ok (.Ok verified.claims) := by
   have headerParses : ∀ (bytes : Slice U8) (limits : fictionet_proto_json.Limits) (doc : O),
       parser.object bytes limits = ok (.Ok doc) →
       ∃ (members : JoseProtoSpec.Object) (value : Usize → JoseProtoSpec.Value),
@@ -132,6 +143,9 @@ theorem verify_compact_jwt_rfc {B P O V : Type} (impl : compact.Base64Url B)
     simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at h
   | Ok n =>
+  have compactValid := JoseVerifyRfc.verify_compact_rfc impl parser verifier equation decodes
+    progress decodesOnly headerParses verifies wire expected key workspace n ws1 back1 compactRun
+    critical
   obtain ⟨hd, p, s, members, onWire, _, object, unique, grammar, valid, payloadMeaning, _, _, _⟩ :=
     JoseVerifyRfc.verify_compact_facts impl parser verifier equation decodes progress decodesOnly
       headerParses verifies wire expected key workspace n ws1 back1 compactRun
@@ -139,6 +153,7 @@ theorem verify_compact_jwt_rfc {B P O V : Type} (impl : compact.Base64Url B)
   simp only at h
   obtain ⟨payload, payloadRun, h⟩ := bind_inv h
   obtain ⟨_, payloadVal⟩ := index_to_ok payloadRun
+  have payloadTaken := payloadVal
   rw [payloadMeaning] at payloadVal
   obtain ⟨doc, docRun, h⟩ := bind_inv h
   cases doc with
@@ -149,6 +164,7 @@ theorem verify_compact_jwt_rfc {B P O V : Type} (impl : compact.Base64Url B)
   obtain ⟨claimMembers, value, handle, range, claimsObject, claimsUnique, member, found, kind,
     strings, span, string, hasString, copies, elements, orders⟩ :=
     parses payload ws1.json_limits doc docRun
+  have claimsObjectPayload := claimsObject
   rw [payloadVal] at claimsObject
   replace h := JoseClaimsRfc.continue_inv h
   simp only at h
@@ -162,8 +178,17 @@ theorem verify_compact_jwt_rfc {B P O V : Type} (impl : compact.Base64Url B)
     parser.JsonObjectInst doc payload claimMembers value handle range claimsUnique member found
     kind strings span string hasString copies elements orders recipient ws1.text checked text2
     claimsRun
+  have parsedClaims := JoseClaimsRfc.validate_claims_parsed parser.JsonObjectInst doc payload
+    recipient ws1.text checked text2 claimsRun
+  replace h := JoseClaimsRfc.continue_inv h
+  simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at h
+  obtain ⟨verifiedIs, finalIs, _⟩ := h
+  subst verifiedIs finalIs
   obtain ⟨u, ne, alg, typ, crit, b64, cty⟩ := grammar
-  refine ⟨claims, p, claimMembers, claimMembers, ?_, claimsObject,
+  refine ⟨claims, ?_, payload, doc, claimMembers, payloadTaken, by rw [payloadTaken]; exact compactValid,
+    docRun, claimsObjectPayload, claimsGrammar, parsedClaims⟩
+  unfold JoseProtoSpec.RfcEd25519SignedJwtValidation JoseProtoSpec.ed25519FullyValidate
+  refine ⟨p, claimMembers, claimMembers, ?_, claimsObject,
     profile_resolves_unique claimsUnique, claimsGrammar, claimsValid⟩
   refine ⟨base64url hd, base64url p, base64url s, hd, s, members, members, base64url_no_dot hd,
     base64url_no_dot p, base64url_no_dot s, ?_, decode64_base64url hd, object,
