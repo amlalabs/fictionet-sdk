@@ -111,19 +111,27 @@ and every Lean package that requires it.
   outputs are offered (an output up is held exactly when fewer were handed
   up, pulled or in place, than made), a side refuses input only while an
   output is held, with room any offered input can be taken, with nothing
-  held and no wake nothing is owed, and deadlines are met. `Spec.RefinesRfc.answers`: such an engine spec answers
-  the first input it is offered with an RFC event. `Spec.nothing_fails`:
+  held and no wake nothing is owed, and deadlines are met.
+  `Spec.RefinesRfc.answers`: such an engine spec answers the first input it
+  is offered with an RFC event. `Spec.nothing_fails`:
   the engine spec that does nothing refines no RFC spec, whatever its room,
   wake and spent say; `Spec.nothing_allowed`: it meets the allowed half.
   `Layer.MeetsRfc` says the same of the translated machine's own calls,
   with no engine spec in it; `Refines.meetsRfc` and `rfc_refines` join the
   two proofs, given that the Rust's view of its user buffers is the engine
   spec's in every related state, so each part's top theorem is
-  `Layer.RefinesRfc`: the Rust refines the RFC spec. `Layer.RefinesRfc.reach`: every state a world brings
-  it to has an RFC log the RFC allows, and what it handed over is what that
+  `Layer.RefinesRfc`: the Rust refines the RFC spec.
+  `Layer.RefinesRfc.reach`: every state a world brings it to has an RFC log the RFC allows, and what it handed over is what that
   log made.
 - `rfc-form/`: `rfc/link`, `rfc/udp`, `rfc/ip` and `rfc/tcp` read as `Rfc`,
   each as it is, a package of its own (`RfcFormLink.lean` and the others).
+  `RfcFormTcpHost.lean` reads `rfc/tcp` for a whole host
+  (`TcpProtoSpec.HostForm.form`): every connection record's logs by the
+  endpoint rules, each for its socket pair, and `rfc/tcp`'s host rules
+  between them (`Lookup.Dispatch`, `ClosedOk`, `ListenOk`, `HostOpenOk`).
+  `HostForm.record_iff_form` and `HostForm.allowed_one_record_iff`: a
+  record, and a host of one record, whose events name one pair are read as
+  `TcpProtoSpec.form` reads them over that pair's IP layer.
   `Link.handsUp_refines`: a worked engine spec, the link's receive path,
   refines `Eth.HandsUp`; `Link.nothing_not_receive`: the engine spec that
   does nothing does not.

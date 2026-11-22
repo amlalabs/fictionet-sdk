@@ -26,26 +26,27 @@ buffers read as their octets), and `rfc_refines` gives
 `m.RefinesRfc new r (rd.after b u w d) view₂ Valid`: the Rust against
 `rfc/tcp` alone, with the model only inside the proof.
 
-Core's `Reading` reads an in-place call with the view: `Call.Send count`
-as `UserCall.send` of the first `count` octets written in the send buffer
-(`InPlace::writable_front_mut`, here `Host.write`), and `Call.Receive count`
-as `ToUser.data` of the `count` octets read from the receive buffer
-(`InPlace::readable`, here `Host.readable`), handed up at the call. Two
-things core's form and its reading of `rfc/tcp` lack today, so the
-statement cannot yet be written:
+The whole-host reading `r` is `TcpProtoSpec.HostForm.form`
+(`RfcFormTcpHost.lean`): every record's connection logs by the endpoint
+rules, and `rfc/tcp`'s host rules (`Lookup.Dispatch`, `ClosedOk`,
+`ListenOk`, `HostOpenOk`) between them. `TcpModel.Closed` proves the
+model's CLOSED and LISTEN replies against `ClosedOk`, `ListenOk` and
+`RstFormOk` directly. Core's `Reading` reads an in-place call with the
+view: `Call.Send count` as `UserCall.send` of the first `count` octets
+written in the send buffer (`InPlace::writable_front_mut`, here
+`Host.write`), and `Call.Receive count` as `ToUser.data` of the `count`
+octets read from the receive buffer (`InPlace::readable`, here
+`Host.readable`), handed up at the call. One thing core's form and its
+reading of `rfc/tcp` still lack, so the statement cannot yet be written:
 
-* A whole-host reading. `TcpProtoSpec.form` (`RfcFormTcp.lean`) reads one
-  connection's incarnations over one fixed `Network`; `rfc/tcp` also states
-  the host (`Lookup.Dispatch`, `ClosedOk`, `ListenOk`, `HostOpenOk`), and
-  no `Rfc` reads them with every connection. `TcpModel.Closed` proves the
-  model's CLOSED and LISTEN replies against `ClosedOk`, `ListenOk` and
-  `RstFormOk` directly.
 * Upward items with no RFC output. `Reading.up` relates each pulled item to
   one RFC output, and `rfc/tcp`'s form has none for `Event.Named`,
   `Opened`, `Writable`, `Status`, `Closed` or `Notice.Readable`.
 
-The model does not yet carry its RFC log (`log`), so none of the
-per-connection rules of `EndpointTrace` is yet proved of it. -/
+Each record carries its RFC log (`Tcb.log`), and the host keeps the logs
+of records that went away (`Host.finished`); the per-connection rules of
+`EndpointTrace` are proved of every such log in every reachable state in
+the modules that import this one. -/
 
 open Aeneas Aeneas.Std Machines
 

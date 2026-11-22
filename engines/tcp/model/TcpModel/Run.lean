@@ -127,6 +127,27 @@ def closed : Host × Host :=
 #guard phaseOf closed.2 1 = "none"
 #eval (closed.1.up.map Event.describe, closed.2.up.map Event.describe)
 
+/-- What an RFC log entry is, in a word. -/
+def entryName : Entry Message → String
+  | .sent x _ => s!"sent {x.seg.header.seq.toNat}+{x.seg.data.length}"
+  | .received x _ => s!"received {x.seg.header.seq.toNat}+{x.seg.data.length} {reprStr x.d.action}"
+  | .user _ c => s!"user {reprStr c}"
+  | .report _ r => s!"report {reprStr r}"
+  | .rtt _ r => s!"rtt {r}"
+  | .congestion _ c => s!"congestion {c.cwnd}"
+  | .wire (.closed _ c) => s!"closed {reprStr c}"
+  | .refused _ c _ => s!"refused {reprStr c}"
+  | _ => "other"
+
+-- B's log, ended by its deletion: the passive OPEN, the handshake, the
+-- octets received and returned by RECEIVE, the FIN handshake, the deletion
+-- and its report.
+#eval closed.2.finished.map (·.map entryName)
+#guard closed.2.finished.any fun l => l.any fun e =>
+  match e with
+  | .user _ (.receive d) => d == "hello".toUTF8.toList
+  | _ => false
+
 /-- A segment for no connection is answered with a reset (§3.10.7.1). -/
 def unmatched : Host :=
   let (_, b) := closed
