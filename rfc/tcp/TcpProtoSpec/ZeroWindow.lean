@@ -33,9 +33,9 @@ def probeAt (t : Nat) : Tx := tx t (wire lp rp 1001 5001 24 65535 [] [104]) []
 
 def sendMore : SendMore :=
   { diffserv := 0, ttl := 64, sourceRoute := none, rcvBuff := 65535, rcvUser := 0,
-    localAddress := 0x0a000001 }
+    localAddress := .v4 0x0a000001#32 }
 
-def recvMore : RecvMore := { localAddress := 0x0a000001, ipOptions := [] }
+def recvMore : RecvMore := { localAddress := .v4 0x0a000001#32, ipOptions := [] }
 
 /-- The log of the open, the same for both runs. -/
 def opened : List Event := [.sent openSyn, .received zeroSynAck, .sent openAck]

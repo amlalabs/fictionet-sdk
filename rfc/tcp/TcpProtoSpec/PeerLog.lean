@@ -199,9 +199,9 @@ side's FIN. -/
 /-- The IP fields of the peer's segments: its address is 10.0.0.2. -/
 def peerSendMore : SendMore :=
   { diffserv := 0, ttl := 64, sourceRoute := none, rcvBuff := 65535, rcvUser := 0,
-    localAddress := 0x0a000002 }
+    localAddress := .v4 0x0a000002#32 }
 
-def peerRecvMore : RecvMore := { localAddress := 0x0a000002, ipOptions := [] }
+def peerRecvMore : RecvMore := { localAddress := .v4 0x0a000002#32, ipOptions := [] }
 
 open TcpProtoSpec.EndpointSatisfiable in
 /-- The peer's endpoint log: the application opens passively, SENDs "world!"

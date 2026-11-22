@@ -80,7 +80,7 @@ inductive FromIp (Message : Type) where
   | pathMtuConfirmed (transportLimit : Nat)
   | pathProbeRequested (seq : UInt32) (transportLimit : Nat)
   | interfaceMtus (mtus : List Nat)
-  | sourceSelected (address : Nat)
+  | sourceSelected (address : AddressesRoutes.Address)
   | memoryLost
 
 /-- What TCP tells the application. -/
@@ -268,6 +268,34 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
   up := Ev.up
   down := Ev.down
   time := Ev.time
+
+/- RFC 9293 §3.9.2, verbatim:
+
+  When received options are passed up to TCP from the IP layer, a TCP
+  implementation MUST ignore options that it does not understand (MUST-
+  50).
+-/
+
+/-- MUST-50 safety hyperproperty on `Ev` logs (lifted from `IpOptionsIgnored`):
+changing, adding, or removing IP options TCP does not understand on any
+received segment leaves a log the implementation can produce. -/
+def FormIpOptionsIgnored (runs : List (Ev Message) → Prop) : Prop :=
+  ∀ log i x m opts, runs log → log[i]? = some (.entry (.received x m)) →
+    opts.filter ipOptionUnderstood = m.ipOptions.filter ipOptionUnderstood →
+    runs (log.set i (.entry (.received x { m with ipOptions := opts })))
+
+/-- Endless-run liveness MUST obligations of `rfc/tcp` that accompany `form`:
+MUST-60 (`NoIndefiniteBuffering`), MUST-35/MUST-36 (`ZeroWindowProbed`),
+RFC 6298 §5 / RFC 9293 §3.10.8 (`RetransmittedInRun`), RFC 9293 §§3.10.1/4/5
+(`CallsCarriedOutInRun`), and RFC 9293 §3.10.7 (`RepliesSent`). -/
+def EndpointRunOk (cfg : EndpointConfig) (net : Network) (a : Agreed)
+    (r : Nat → Entry Message) : Prop :=
+  NoIndefiniteBuffering cfg net a r ∧
+  ZeroWindowProbed a r ∧
+  RetransmittedInRun a r ∧
+  CallsCarriedOutInRun net a r ∧
+  ∀ ev : Nat → Event, (∀ n, (List.range n).map ev = proj ((List.range n).map r)) →
+    RepliesSent a ev
 
 /-- A finished log is an allowed one. -/
 theorem form_finished_allowed {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}

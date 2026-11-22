@@ -202,13 +202,21 @@ theorem validTrace_quiet {Secret : Type} {cfgOf : Secret → LocalConfig}
     exact hts
   · rw [ourSyns_quiet he]
     exact hisn
-  · intro n
-    rcases Nat.lt_or_ge tr.length n with hn | hn
-    · rw [List.take_of_length_le (by simp; omega), acksSpent_quiet he, rxs_quiet he]
-      have := hcount tr.length
-      rwa [List.take_length] at this
-    · rw [List.take_append_of_le_length hn]
-      exact hcount n
+  · constructor
+    · intro n
+      rcases Nat.lt_or_ge tr.length n with hn | hn
+      · rw [List.take_of_length_le (by simp; omega), acksSpent_quiet he, rxs_quiet he]
+        have := hcount.1 tr.length
+        rwa [List.take_length] at this
+      · rw [List.take_append_of_le_length hn]
+        exact hcount.1 n
+    · intro pe hpe
+      rw [withPrefix_append, List.mem_append] at hpe
+      rcases hpe with hpe | hpe
+      · exact hcount.2 pe hpe
+      · simp at hpe
+        subst hpe
+        cases e <;> simp [Quiet, Event.tx?] at he ⊢
   · intro pe hpe
     rw [withPrefix_append, List.mem_append] at hpe
     rcases hpe with hpe | hpe
@@ -559,7 +567,9 @@ theorem sndStep_maxWnd (a : Agreed) (st : SndState) (pe : List Event × Event) :
       · exact Nat.le_refl _
   · split
     · exact Nat.le_max_left _ _
-    · exact Nat.le_refl _
+    · split
+      · exact Nat.le_max_left _ _
+      · exact Nat.le_refl _
   · exact Nat.le_refl _
 
 /-- MAX.SND.WND, "the largest window that the local sender has ever received
@@ -619,9 +629,19 @@ theorem validTrace_take {Secret : Type} {cfgOf : Secret → LocalConfig}
     rw [hget j (by omega)] at he
     obtain ⟨k, t, hik, hkj, hk, htime, hacks⟩ := hdead i j r hij hi hn ⟨e, he, hl⟩
     exact ⟨k, t, hik, hkj, by rw [hget k (by omega)]; exact hk, htime, hacks⟩
-  · intro m
-    rw [List.take_take]
-    exact hcount (min m n)
+  · constructor
+    · intro m
+      rw [List.take_take]
+      exact hcount.1 (min m n)
+    · intro pe hpe
+      apply hcount.2
+      have : withPrefix tr = withPrefix (tr.take n) ++ withPrefixAux (tr.take n) (tr.drop n) := by
+        have h := withPrefixAux_append_list [] (tr.take n) (tr.drop n)
+        rw [List.take_append_drop, List.nil_append] at h
+        unfold withPrefix
+        exact h
+      rw [this]
+      exact List.mem_append_left _ hpe
   · intro pe hpe
     apply hevs
     have : withPrefix tr = withPrefix (tr.take n) ++ withPrefixAux (tr.take n) (tr.drop n) := by
