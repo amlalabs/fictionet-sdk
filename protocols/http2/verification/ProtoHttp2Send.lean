@@ -586,4 +586,175 @@ theorem write_priority (stream : U32) (flags : U8) (d : http2.Dependency) (st : 
     refine (hdrOk_iff _ _ _ _ (by omega) hfl).mpr ⟨⟨by omega, by simp [streamOkN, hne], by simp [lengthOkN],
       by omega, by simp [paddedN, fixedN]⟩, by rw [hfe]; decide⟩
 
+/-! ## GOAWAY -/
+
+theorem write_goaway (stream : U32) (flags : U8) (last code : U32) (dbg : fictionet_codec.parse.Span)
+    (st : List U8) :
+    match writeN ⟨stream, flags, .GoAway last code dbg⟩ st with
+    | some (kind, fb, c, padb) => Sendable st ⟨stream, flags, .GoAway last code dbg⟩ ∧
+        octs (fb ++ c ++ padb) = (meaning st ⟨stream, flags, .GoAway last code dbg⟩).payload ∧
+        (⟨fb.length + c.length + padb.length, kind, flags.val, false, stream.val⟩ : Http2.FrameHeader) =
+          (meaning st ⟨stream, flags, .GoAway last code dbg⟩).header
+    | none => ¬ Sendable st ⟨stream, flags, .GoAway last code dbg⟩ := by
+  have hfl := u8_lt flags
+  have hs := u32_lt stream
+  have hl := u32_lt last
+  have hc := u32_lt code
+  have h4 : ∀ x : U32, (core.num.U32.to_be_bytes x).val.length = 4 := by intro x; simp
+  simp only [writeN, padN, payN, contentN, padSpanOf, Sendable, SpansIn, meaning, SendRules,
+    Http2.Properties.WellFormed, Http2.Frame.flagBits, Http2.Frame.streamId, Http2.Frame.header,
+    Http2.Frame.payload, Http2.Frame.frameType, Http2.FrameType.toNat, spanOf_eq,
+    List.length_nil, zero_add, add_zero, List.nil_append, List.append_nil,
+    List.length_map, true_and, and_true, Http2.Properties.length_beBytes, h4, List.length_append,
+    errorCode_toNat_ofNat, errorCode_valid_ofNat _ hc]
+  by_cases h0 : 2147483647 < last.val
+  · simp only [h0, ↓reduceIte]
+    intro hS
+    have := hS.2.2.2.1
+    omega
+  · simp only [h0, ↓reduceIte]
+    by_cases hin : Inside dbg st
+    · simp only [hin, ↓reduceIte, true_and, List.length_append, h4]
+      have hsv := sendValid_eq (4 + 4 + (bytesOf dbg st).length) 7 0 0 (by omega) (by omega)
+      by_cases hh : HdrOk (4 + 4 + (bytesOf dbg st).length) 7 flags.val stream.val
+      · simp only [hh, ↓reduceIte]
+        obtain ⟨⟨h1, h2, h3, h5, h7⟩, h6⟩ := (hdrOk_iff _ _ _ _ (by omega) hfl).mp hh
+        have hfe := (flags_zero flags.val hfl).mp (by simpa [definedN] using h6)
+        have hs0 : stream.val = 0 := by simpa [streamOkN] using h2
+        refine ⟨⟨hfe, hs0, ?_, by omega⟩, by simp [octs_be32], ?_⟩
+        · rw [hsv]; simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
+          exact ⟨⟨h5, by omega⟩, by decide⟩
+        · simp only [hfe, hs0, List.length_append, h4, List.length_nil, add_zero]
+      · simp only [hh, ↓reduceIte]
+        rintro ⟨hfe, hs0, hv, hlt⟩
+        apply hh
+        rw [hsv] at hv
+        simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hv
+        refine (hdrOk_iff _ _ _ _ (by omega) hfl).mpr ⟨⟨by omega, by simp [streamOkN, hs0],
+          by simp [lengthOkN], hv.1.1, by simp [paddedN, fixedN]⟩, by rw [hfe]; decide⟩
+    · simp only [hin, ↓reduceIte, false_and, not_false_eq_true]
+
+/-! ## SETTINGS -/
+
+theorem value_send_iff (p : Http2.Setting) (hi : p.id < 2 ^ 16) (hv : p.value < 2 ^ 32) :
+    Http2.settingValueViolations .server p = [] ↔ Http2.settingSendViolations .client p = [] := by
+  have hi' : p.id < 65536 := hi
+  have hv' : p.value < 4294967296 := hv
+  unfold Http2.settingValueViolations Http2.settingSendViolations
+  cases Http2.SettingId.ofNat p.id <;> simp [hi', hv']
+
+theorem decode_bounds : ∀ (bs : Http2.Bytes), ∀ p ∈ Http2.decodeSettings bs, p.id < 2 ^ 16 ∧ p.value < 2 ^ 32
+  | i0 :: i1 :: v0 :: v1 :: v2 :: v3 :: rest, p, hp => by
+    simp only [Http2.decodeSettings, List.mem_cons] at hp
+    rcases hp with rfl | hp
+    · exact ⟨by have := Http2.Properties.beNat_lt [i0, i1]; simpa using this,
+        by have := Http2.Properties.beNat_lt [v0, v1, v2, v3]; simpa using this⟩
+    · exact decode_bounds rest p hp
+  | [], p, hp | [_], p, hp | [_, _], p, hp | [_, _, _], p, hp | [_, _, _, _], p, hp
+  | [_, _, _, _, _], p, hp => by simp [Http2.decodeSettings] at hp
+
+theorem be_wire2 (a b : U8) : Http2.beBytes (Http2.beNat (octs [a, b])) 2 = octs [a, b] := by
+  rw [wire_beNat, ← wire_beBytes 2]
+  have := Wire.beBytes_beNat [a, b]
+  simp only [List.length_cons, List.length_nil] at this
+  rw [this]
+
+theorem be_wire4' (l : List U8) (h : l.length = 4) :
+    Http2.beBytes (Http2.beNat (octs l)) 4 = octs l := by
+  rw [wire_beNat]; exact be_wire4 l h
+
+theorem settings_payload : ∀ (n : Nat) (b : List U8), b.length = n → b.length % 6 = 0 →
+    (Http2.decodeSettings (octs b)).flatMap (fun p => Http2.beBytes p.id 2 ++ Http2.beBytes p.value 4) = octs b
+  | n, a0 :: a1 :: a2 :: a3 :: a4 :: a5 :: r, hn, h => by
+    have ih := settings_payload (n - 6) r (by simp at hn; omega) (by simp at h; omega)
+    simp only [List.map_cons, Http2.decodeSettings, List.flatMap_cons, ih]
+    have e2 := be_wire2 a0 a1
+    have e4 := be_wire4' [a2, a3, a4, a5] rfl
+    simp only [List.map_cons, List.map_nil] at e2 e4
+    rw [e2, e4]
+    rfl
+  | _, [], _, _ => rfl
+  | _, [_], _, h | _, [_, _], _, h | _, [_, _, _], _, h | _, [_, _, _, _], _, h
+  | _, [_, _, _, _, _], _, h => by simp at h
+
+theorem decode_nil_iff (b : List U8) (h : b.length % 6 = 0) :
+    Http2.decodeSettings (octs b) = [] ↔ b.length = 0 := by
+  constructor
+  · intro h0
+    match b, h with
+    | [], _ => rfl
+    | a0 :: a1 :: a2 :: a3 :: a4 :: a5 :: r, _ => simp [Http2.decodeSettings] at h0
+    | [_], h | [_, _], h | [_, _, _], h | [_, _, _, _], h | [_, _, _, _, _], h => simp at h
+  · intro h0
+    rw [List.length_eq_zero_iff.mp h0]
+    rfl
+
+theorem sendRules_settings_iff (b : List U8) :
+    (Http2.decodeSettings (octs b)).flatMap (Http2.settingSendViolations .client) = [] ↔
+      ∀ p ∈ Http2.decodeSettings (octs b), Http2.settingValueViolations .server p = [] := by
+  rw [List.flatMap_eq_nil_iff]
+  constructor
+  · intro h p hp
+    obtain ⟨hi, hv⟩ := decode_bounds _ p hp
+    exact (value_send_iff p hi hv).mpr (h p hp)
+  · intro h p hp
+    obtain ⟨hi, hv⟩ := decode_bounds _ p hp
+    exact (value_send_iff p hi hv).mp (h p hp)
+
+theorem write_settings (stream : U32) (flags : U8) (l : http2.SettingList) (st : List U8) :
+    match writeN ⟨stream, flags, .Settings l⟩ st with
+    | some (kind, fb, c, padb) => Sendable st ⟨stream, flags, .Settings l⟩ ∧
+        octs (fb ++ c ++ padb) = (meaning st ⟨stream, flags, .Settings l⟩).payload ∧
+        (⟨fb.length + c.length + padb.length, kind, flags.val, false, stream.val⟩ : Http2.FrameHeader) =
+          (meaning st ⟨stream, flags, .Settings l⟩).header
+    | none => ¬ Sendable st ⟨stream, flags, .Settings l⟩ := by
+  have hfl := u8_lt flags
+  have hs := u32_lt stream
+  simp only [writeN, padN, payN, contentN, padSpanOf, Sendable, SpansIn, meaning, SendRules,
+    Http2.Properties.WellFormed, Http2.Frame.flagBits, Http2.Frame.streamId, Http2.Frame.header,
+    Http2.Frame.payload, Http2.Frame.frameType, Http2.FrameType.toNat, spanOf_eq, Http2.flagIf, Http2.flagAck,
+    List.length_nil, zero_add, add_zero, List.nil_append, List.append_nil,
+    List.length_map, true_and, and_true]
+  by_cases hok : Inside l.span st ∧ SettingsOk (bytesOf l.span st) l.count.val
+  · obtain ⟨hin, hb6, hval, hcnt⟩ := hok
+    have hpay := settings_payload _ (bytesOf l.span st) rfl hb6
+    have hbl := bytesOf_length l.span st hin
+    simp only [hin, show SettingsOk (bytesOf l.span st) l.count.val from ⟨hb6, hval, hcnt⟩, and_self,
+      ↓reduceIte, hpay, List.length_map, true_and, List.length_nil, zero_add, add_zero]
+    have hsv := sendValid_eq (bytesOf l.span st).length 4 (if bitN flags.val 0 = true then 1 else 0) 0
+      (by omega) (by split <;> omega)
+    by_cases hh : HdrOk (bytesOf l.span st).length 4 flags.val stream.val
+    · simp only [hh, ↓reduceIte]
+      obtain ⟨⟨h1, h2, h3, h5, h7⟩, h6⟩ := (hdrOk_iff _ _ _ _ (by omega) hfl).mp hh
+      have hfe := (flags_one flags.val hfl).mp (by simpa [definedN] using h6)
+      have hs0 : stream.val = 0 := by simpa [streamOkN] using h2
+      refine ⟨⟨by omega, hfe, hs0, ?_, ⟨?_, decode_bounds _⟩, (sendRules_settings_iff _).mpr hval⟩, by simp, ?_⟩
+      · rw [hsv]; simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
+        refine ⟨⟨h5, by omega⟩, ?_⟩
+        rw [← hfe]; simpa [definedN] using h6
+      · intro hack
+        apply (decode_nil_iff _ hb6).mpr
+        simpa [lengthOkN, hack] using h3
+      · simp only [List.length_nil, zero_add, add_zero, Http2.FrameHeader.mk.injEq, true_and, and_true]
+        exact ⟨hfe, hs0⟩
+    · simp only [hh, ↓reduceIte]
+      rintro ⟨-, hfe, hs0, hv, ⟨hack, -⟩, -⟩
+      apply hh
+      rw [hsv] at hv
+      simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hv
+      have hf6 := (flags_one flags.val hfl).mpr hfe
+      refine (hdrOk_iff _ _ _ _ (by omega) hfl).mpr ⟨⟨by omega, by simp [streamOkN, hs0], ?_, hv.1.1,
+        by simp [paddedN, fixedN]⟩, by simpa [definedN] using hf6⟩
+      simp only [lengthOkN]
+      by_cases hb0 : bitN flags.val 0 = true
+      · simp only [hb0, ↓reduceIte]
+        simpa using (decode_nil_iff _ hb6).mp (hack hb0)
+      · simp only [hb0, Bool.false_eq_true, ↓reduceIte]
+        simpa using hb6
+  · simp only [hok, ↓reduceIte]
+    rintro ⟨⟨hin, hc6⟩, -, -, -, -, hsr⟩
+    apply hok
+    have hbl := bytesOf_length l.span st hin
+    exact ⟨hin, by omega, (sendRules_settings_iff _).mp hsr, by omega⟩
+
 end ProtoHttp2
