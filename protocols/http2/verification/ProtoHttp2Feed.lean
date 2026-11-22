@@ -39,23 +39,25 @@ theorem feedC_append (c c1 : Cfg) (a b : List U8) (h : feedC c a = (c1, [])) :
 
 /-! ## The header -/
 
-theorem feed_hdr_from (pre suf : List U8) (h : pre.length + suf.length ≤ 8) :
-    feedC (hdrCfg pre) suf = (hdrCfg (pre ++ suf), []) := by
+theorem feed_hdr_from (mx : U32) (pre suf : List U8) (h : pre.length + suf.length ≤ 8) :
+    feedC (hdrCfg mx pre) suf = (hdrCfg mx (pre ++ suf), []) := by
   induction suf generalizing pre with
   | nil => simp [feedC_nil]
   | cons b suf ih =>
     simp only [List.length_cons] at h
-    rw [feedC_open _ _ _ (fullC_hdr pre), hdr_step pre (by omega) b, ih (pre ++ [b]) (by simp; omega)]
+    rw [feedC_open _ _ _ (fullC_hdr mx pre), hdr_step mx pre (by omega) b,
+      ih (pre ++ [b]) (by simp; omega)]
     simp
 
-theorem feed_hdr (pre : List U8) (h : pre.length ≤ 8) : feedC c0 pre = (hdrCfg pre, []) := by
-  rw [← hdrCfg_nil, feed_hdr_from [] pre (by simpa using h)]
+theorem feed_hdr (mx : U32) (pre : List U8) (h : pre.length ≤ 8) :
+    feedC (c0 mx) pre = (hdrCfg mx pre, []) := by
+  rw [← hdrCfg_nil, feed_hdr_from mx [] pre (by simpa using h)]
   rfl
 
-theorem feed_hdr9 (pre : List U8) (hpre : pre.length = 8) (b : U8) (rest : List U8) :
-    feedC c0 (pre ++ b :: rest) = feedC (byteC (hdrCfg pre) b) rest := by
-  rw [feedC_append c0 (hdrCfg pre) pre (b :: rest) (feed_hdr pre (by omega)),
-    feedC_open _ _ _ (fullC_hdr pre)]
+theorem feed_hdr9 (mx : U32) (pre : List U8) (hpre : pre.length = 8) (b : U8) (rest : List U8) :
+    feedC (c0 mx) (pre ++ b :: rest) = feedC (byteC (hdrCfg mx pre) b) rest := by
+  rw [feedC_append (c0 mx) (hdrCfg mx pre) pre (b :: rest) (feed_hdr mx pre (by omega)),
+    feedC_open _ _ _ (fullC_hdr mx pre)]
 
 /-! ## The content of a frame that is not SETTINGS -/
 
@@ -121,19 +123,19 @@ theorem feed_pad_zero (c : Cfg) (hs : c.state = .Padding) (ho : c.out = none)
           ite_f _ _ ( h2), show c.read + 1 + xs.length = c.read + (xs.length + 1) by omega,
           show c.pad - 1 - xs.length = c.pad - (xs.length + 1) by omega]
 
-theorem fullC_refusal (e : http2.Error) : fullC (refusal e) = true := rfl
+theorem fullC_refusal (mx : U32) (e : http2.Error) : fullC (refusal mx e) = true := rfl
 
 theorem feed_pad_bad (c : Cfg) (hs : c.state = .Padding) (ho : c.out = none)
     (zs : List U8) (b : U8) (rest : List U8) (hz : ∀ x ∈ zs, x.val = 0) (hb : b.val ≠ 0)
     (hl : zs.length + 1 ≤ c.pad) (hr : c.read + zs.length + 1 ≤ Usize.max) :
-    feedC c (zs ++ b :: rest) = (refusal .PaddingOctets, rest) := by
+    feedC c (zs ++ b :: rest) = (refusal c.mx .PaddingOctets, rest) := by
   have hzs := feed_pad_zero c hs ho zs hz (by omega) (by omega) (by omega)
   rw [ite_f _ _ ( (show ¬ zs.length = c.pad by omega))] at hzs
   rw [feedC_append _ _ _ _ hzs]
   rw [feedC_open _ _ _ (fullC_open _ (by simp [hs]) (by simp [ho]))]
   rw [pad_step _ (by simp [hs]) (by simp [ho]) (by simp; omega) (by simp; omega) b]
   simp only [hb, ne_eq, not_false_eq_true, ↓reduceIte]
-  exact feedC_full _ _ (fullC_refusal _)
+  exact feedC_full _ _ (fullC_refusal _ _)
 
 /-! ## The fixed fields -/
 
@@ -147,7 +149,7 @@ theorem feed_fields (c : Cfg) (hs : c.state = .Fields) (ho : c.out = none)
     (hnp : ¬ (c.fieldsRead = 0 ∧ paddedN c.seen.kind.val c.seen.flags.val = true))
     (xs : List U8) (hx : xs ≠ []) (hl : c.fieldsRead + xs.length = c.want)
     (hr : c.read + xs.length ≤ Usize.max) (hf : c.want ≤ Usize.max) :
-    feedC c xs = (settleC (advanceC { c with fields := (c.fields * 256 ^ xs.length + Wire.beNat xs) % 2 ^ 64, fieldsRead := c.want, read := c.read + xs.length }), []) := by
+    feedC c xs = (settleC c.mx (advanceC { c with fields := (c.fields * 256 ^ xs.length + Wire.beNat xs) % 2 ^ 64, fieldsRead := c.want, read := c.read + xs.length }), []) := by
   induction xs generalizing c with
   | nil => exact absurd rfl hx
   | cons b xs ih =>
@@ -176,7 +178,7 @@ theorem feed_entry (c : Cfg) (hs : c.state = .Body) (ho : c.out = none) (hk : c.
     (h0 : c.settingRead = 0) (hz : c.setting = 0) (hl : 6 ≤ c.left)
     (hr : c.read + 6 ≤ Usize.max) (e : List U8) (he : e.length = 6) :
     feedC c e = ((match faultOf (Wire.beNat (e.take 2)) (Wire.beNat (e.drop 2)) with
-      | some er => refusal er
+      | some er => refusal c.mx er
       | none => tailC { c with read := c.read + 6, left := c.left - 6 }), []) := by
   match e, he with
   | [e0, e1, e2, e3, e4, e5], _ =>
@@ -261,7 +263,7 @@ theorem feed_settings (c : Cfg) (hs : c.state = .Body) (ho : c.out = none) (hk :
     ∀ (m : Nat) (xs : List U8) (i : Nat), xs.length = 6 * (m + 1) → c.left = 6 * (m + 1) →
       c.read + xs.length ≤ Usize.max →
       feedC c xs = (match firstFault xs i with
-        | some (j, e) => (refusal e, xs.drop (6 * (j - i + 1)))
+        | some (j, e) => (refusal c.mx e, xs.drop (6 * (j - i + 1)))
         | none => (tailC { c with read := c.read + xs.length, left := 0 }, [])) := by
   intro m
   induction m generalizing c with
@@ -286,7 +288,7 @@ theorem feed_settings (c : Cfg) (hs : c.state = .Body) (ho : c.out = none) (hk :
       cases hf : faultOf (Wire.beNat [e0, e1]) (Wire.beNat [e2, e3, e4, e5]) with
       | some er =>
         simp only [hf, List.take, List.drop] at he
-        rw [feedC_append _ _ _ _ he, feedC_full _ _ (fullC_refusal er)]
+        rw [feedC_append _ _ _ _ he, feedC_full _ _ (fullC_refusal _ er)]
         simp
       | none =>
         simp only [hf, List.take, List.drop] at he

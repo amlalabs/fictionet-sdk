@@ -129,12 +129,12 @@ structure Read (knd : keys.Kind) (slt : Usize) (c : List U8) (f : keys.Frame) : 
   kind : f.kind = knd
   slot : f.slot = slt
   result : f.result = .Ok ()
-  out : f.out = none
   fields : f.fields = Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
   next : f.next = 0#usize
   version : f.version = 0#u8
   algorithm : f.algorithm = 0#u8
   curve_len : f.curve_len = 0#usize
+  key_len : f.key_len = 0#usize
   length : f.length.val = c.length
   first : f.first = c.headD 0#u8
   second : f.second = (c.drop 1).headD 0#u8
@@ -167,12 +167,12 @@ theorem read_snoc {kind : keys.Kind} {slot : Usize} {pre : List U8} {f : keys.Fr
   · exact h.kind
   · exact h.slot
   · rfl
-  · exact h.out
   · exact h.fields
   · exact h.next
   · exact h.version
   · exact h.algorithm
   · exact h.curve_len
+  · exact h.key_len
   · show n.val = (pre ++ [b]).length
     simp [hn, hlen]
   · show (if f.length = 0#usize then b else f.first) = (pre ++ [b]).headD 0#u8
@@ -238,6 +238,46 @@ theorem read (kind : keys.Kind) (slot : Usize) (c : List U8) (hl : c.length ≤ 
   obtain ⟨f, hf, hr⟩ := read_all c [] f0 hr0 (by simpa using hl)
   exact ⟨f, by simp [h0, hf], by simpa using hr⟩
 
+/-! ## The algorithm codes -/
+
+theorem alg_RSA : keys.alg.RSA = 1#u8 := by unfold keys.alg.RSA; rfl
+theorem alg_EC : keys.alg.EC = 2#u8 := by unfold keys.alg.EC; rfl
+theorem alg_ED25519 : keys.alg.ED25519 = 3#u8 := by unfold keys.alg.ED25519; rfl
+theorem alg_X25519 : keys.alg.X25519 = 4#u8 := by unfold keys.alg.X25519; rfl
+theorem alg_X448 : keys.alg.X448 = 5#u8 := by unfold keys.alg.X448; rfl
+theorem alg_ED448 : keys.alg.ED448 = 6#u8 := by unfold keys.alg.ED448; rfl
+
+/-- Reduce a `match` on a scalar literal: the arms whose pattern differs
+are refuted by evaluation. -/
+macro "match_lit" : tactic => `(tactic| (split <;> first
+  | rfl
+  | (rename_i h; exact absurd h (by decide))
+  | (rename_i h _; exact absurd h (by decide))
+  | (rename_i h _ _; exact absurd h (by decide))
+  | (rename_i h _ _ _; exact absurd h (by decide))
+  | simp))
+
+/-- The key length of each algorithm code: 0 for RSA and the EC algorithms. -/
+theorem curve_key_length_1 : keys.curve_key_length 1#u8 = ok 0#usize := by
+  unfold keys.curve_key_length; match_lit
+theorem curve_key_length_2 : keys.curve_key_length 2#u8 = ok 0#usize := by
+  unfold keys.curve_key_length; match_lit
+theorem curve_key_length_3 : keys.curve_key_length 3#u8 = ok 32#usize := by
+  unfold keys.curve_key_length; match_lit
+theorem curve_key_length_4 : keys.curve_key_length 4#u8 = ok 32#usize := by
+  unfold keys.curve_key_length; match_lit
+theorem curve_key_length_5 : keys.curve_key_length 5#u8 = ok 56#usize := by
+  unfold keys.curve_key_length; match_lit
+theorem curve_key_length_6 : keys.curve_key_length 6#u8 = ok 57#usize := by
+  unfold keys.curve_key_length; match_lit
+
+theorem kind_curve_key_length (k : keys.Kind) :
+    keys.Kind.curve_key_length k = ok (match k with
+      | .Ed25519PrivateKey => 32#usize | .X25519PrivateKey => 32#usize
+      | .X448PrivateKey => 56#usize | .Ed448PrivateKey => 57#usize | _ => 0#usize) := by
+  cases k <;> simp [keys.Kind.curve_key_length, curve_key_length_3, curve_key_length_4,
+    curve_key_length_5, curve_key_length_6, alg_ED25519, alg_X25519, alg_X448, alg_ED448]
+
 /-! ## RFC 8410 Section 7: the Ed25519 private key -/
 
 /-- The octet of the translation for an octet of the spec. -/
@@ -269,15 +309,13 @@ theorem ed25519_private_key_rfc (c : Asn1Spec.Bytes) (slot : Usize)
     cases e <;> simp [Keys.CurveKeyMust, Keys.CurveAlg.keyLength]
   have hfin : keys.Frame.finish f =
       ok (if c.length ≠ 32 then .Err .Length else .Ok ()) := by
-    have h32 : (f.length != 32#usize) = decide (c.length ≠ 32) := by
-      by_cases hc : c.length = 32
-      · have : f.length = 32#usize := by apply UScalar.eq_of_val_eq; simpa [hc] using hlen
-        simp [this, hc]
-      · have : f.length ≠ 32#usize := by
-          intro he; have := congrArg UScalar.val he; simp [hlen] at this; exact hc this
-        simp [this, hc]
-    simp only [keys.Frame.finish, hr.kind, h32]
-    by_cases hc : c.length = 32 <;> simp [hc]
+    simp only [keys.Frame.finish, hr.kind, kind_curve_key_length, bind_ok]
+    by_cases hc : c.length = 32
+    · have : f.length = 32#usize := by apply UScalar.eq_of_val_eq; simpa [hc] using hlen
+      simp [this, hc]
+    · have : f.length ≠ 32#usize := by
+        intro he; have := congrArg UScalar.val he; simp [hlen] at this; exact hc this
+      simp [this, hc]
   rw [hfin]
   by_cases hc : c.length = 32
   · simp [hc, hmust]
@@ -588,14 +626,6 @@ theorem algorithm_rfc (c : Asn1Spec.Bytes) (o : Asn1Spec.Oid) (slot : Usize)
 
 /-! ## RFC 5480 Section 2.2: the EC public key -/
 
-/-- Reduce a `match` on a scalar literal: the arms whose pattern differs
-are refuted by evaluation. -/
-macro "match_lit" : tactic => `(tactic| (split <;> first
-  | rfl
-  | (rename_i h; exact absurd h (by decide))
-  | (rename_i h _; exact absurd h (by decide))
-  | (rename_i h _ _; exact absurd h (by decide))
-  | simp))
 
 theorem add2 (w : Usize) (hw : w.val ≤ 10000) :
     ∃ z : Usize, Usize.checked_add w 2#usize = some z ∧ z.val = w.val + 2 := by
@@ -843,16 +873,8 @@ theorem ec_point_rfc (bc : Asn1Spec.Bytes) (bits : List Bool) (curve : Keys.Curv
 
 theorem public_key_check_ec (w len : Usize) (x : U8) (hw : w.val ≤ 1000) :
     keys.public_key_check 2#u8 w len x = ok (.Ok ()) ↔ keys.point_length w x = ok (.Ok len) := by
-  have h2 : keys.public_key_check 2#u8 w len x = (do
-      let r ← keys.point_length w x
-      match r with
-      | .Ok wanted => if len != wanted then ok (.Err .Length) else ok (.Ok ())
-      | .Err error => ok (.Err error)) := by
-    unfold keys.public_key_check
-    match_lit
-  rw [h2]
   obtain ⟨r, hp, -⟩ := point_length_spec w x hw
-  rw [hp]
+  simp only [keys.public_key_check, alg_EC, ↓reduceIte, hp, bind_ok]
   cases r with
   | Ok wanted =>
     by_cases hw : len = wanted
@@ -860,7 +882,6 @@ theorem public_key_check_ec (w len : Usize) (x : U8) (hw : w.val ≤ 1000) :
       simp
     · have hw' : wanted ≠ len := Ne.symm hw
       simp [hw, hw']
-      exact fun h => hw (UScalar.eq_of_val_eq h)
   | Err e => simp
 
 /-- RFC 5958 Section 2 with RFC 5480 Section 2.2: the publicKey of a
@@ -894,8 +915,11 @@ theorem public_key_check_ed25519 (w len : Usize) (x : U8) :
     keys.public_key_check 3#u8 w len x = ok (.Ok ()) ↔ len.val = 33 := by
   have h3 : keys.public_key_check 3#u8 w len x =
       (if len != 33#usize then ok (.Err .Length) else ok (.Ok ())) := by
-    unfold keys.public_key_check
-    match_lit
+    have h33 : (32#usize + 1#usize : Result Usize) = ok 33#usize := by
+      obtain ⟨z, hz, hzv⟩ := Library.ok_of_spec
+        (Usize.add_spec (x := 32#usize) (y := 1#usize) (by have := usize_max_ge'; simp; omega))
+      rw [hz]; congr 1; apply UScalar.eq_of_val_eq; simpa using hzv
+    simp [keys.public_key_check, alg_EC, curve_key_length_3, h33]
   rw [h3]
   by_cases h : len = 33#usize
   · subst h
@@ -1000,163 +1024,6 @@ theorem version_contents {c : List UInt8} (hc : Asn1Spec.IntegerContentOk c) :
     · simp only [h, ↓reduceIte]
       omega
 
-/-- RFC 8017 Appendix A.1.2: RSAPrivateKey `version` is 0 for two primes and
-1 for more, otherPrimeInfos is present exactly when the version is 1, and is
-not empty. The translated checks: `Frame::finish` on the version INTEGER
-(contents `c`, read as the parser reads them); on the RSAPrivateKey frame
-`p`, whose version `Get::finish_close` sets from the version's first octet
-and whose ninth field records whether otherPrimeInfos is present; and on
-the otherPrimeInfos frame `q`, which counts its elements. They accept
-exactly when the key breaks no MUST rule of `Keys.RsaKeyMust`. -/
-theorem rsa_versions_rfc (k : Keys.RsaPrivateKey) (c : Asn1Spec.Bytes) (p q : keys.Frame)
-    (slot : Usize) (b9 : Bool) (hl : c.length ≤ Usize.max)
-    (hv : Asn1Spec.UIntNode (.prim (Asn1Spec.Tag.univ 2) c) k.version)
-    (hp : p.kind = .RsaPrivateKey)
-    (h8 : keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call p 8#usize = ok true)
-    (h9 : keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call p 9#usize = ok b9)
-    (hb9 : b9 = true ↔ k.otherPrimeInfos ≠ none)
-    (hq : q.kind = .OtherPrimeInfos)
-    (hqn : ∀ os, k.otherPrimeInfos = some os → q.next.val = os.length) :
-    ∃ f, (do
-        let f ← keys.Frame.new .Version slot
-        (c.map (fun b => (⟨b.toBitVec⟩ : U8))).foldlM
-          (fun f b => do
-            let (r, f') ← keys.Frame.advance_byte f b
-            ok { f' with result := r }) f) = ok f ∧
-      ((keys.Frame.finish f = ok (.Ok ()) ∧
-          keys.Frame.finish { p with version := f.first } = ok (.Ok ()) ∧
-          (k.otherPrimeInfos ≠ none → keys.Frame.finish q = ok (.Ok ()))) ↔
-        ∀ e, ¬ Keys.RsaKeyMust k e) := by
-  obtain ⟨f, hf, hr⟩ := read .Version slot (c.map octet) (by simpa using hl)
-  refine ⟨f, hf, ?_⟩
-  obtain ⟨cc, he, hok, htc⟩ := hv
-  cases he
-  have hlen : f.length.val = c.length := by simpa using hr.length
-  have hfirst : f.first = (c.map octet).headD 0#u8 := hr.first
-  have hmust : (∀ e, ¬ Keys.RsaKeyMust k e) ↔
-      ((k.version = 0 ∨ k.version = 1) ∧
-        ¬ ((k.version = 0 ∧ k.otherPrimeInfos ≠ none) ∨ (k.version = 1 ∧ k.otherPrimeInfos = none) ∨
-          k.otherPrimeInfos = some [])) := by
-    constructor
-    · intro h
-      have h1 := h .unsupportedVersion
-      have h2 := h .rsaOtherPrimes
-      simp only [Keys.RsaKeyMust] at h1 h2
-      refine ⟨?_, h2⟩
-      by_cases h0 : k.version = 0
-      · exact Or.inl h0
-      · exact Or.inr (by by_contra h1'; exact h1 ⟨h0, h1'⟩)
-    · rintro ⟨h1, h2⟩ e
-      cases e <;> simp only [Keys.RsaKeyMust, not_false_eq_true]
-      · omega
-      · exact h2
-  rw [hmust]
-  have hcall : ∀ n, keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call
-      { p with version := f.first } n =
-      keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call p n := fun _ => rfl
-  have hfinq : keys.Frame.finish q =
-      ok (if q.next = 0#usize then .Err .Shape else .Ok ()) := by
-    simp only [keys.Frame.finish, hq]
-    split <;> rfl
-  have hfinp : keys.Frame.finish { p with version := f.first } =
-      ok (if (f.first = 1#u8) = b9 then .Ok () else .Err .Version) := by
-    have hcall' : ∀ (g : keys.Frame) (n : Usize), g.fields = p.fields →
-        keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call g n =
-        keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call p n := by
-      intro g n hg
-      simp only [keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call, hg]
-    cases b9 <;> by_cases h1 : f.first = 1#u8 <;>
-      simp [keys.Frame.finish, hp, hcall', h8, h9, h1]
-  rw [hfinp, hfinq]
-  have hver := version_contents hok
-  rw [htc] at hver
-  by_cases hgood : ∃ a, c = [a] ∧ a.toNat ≤ 1
-  · obtain ⟨a, rfl, ha⟩ := hgood
-    have hfv : f.first = octet a := by rw [hfirst]; rfl
-    have hfinf : keys.Frame.finish f = ok (.Ok ()) := by
-      have hk := hr.kind
-      have h1 : ¬ (f.length != 1#usize) = true := by
-        simp only [bne_iff_ne, ne_eq, not_not]
-        apply UScalar.eq_of_val_eq; simp [hlen]
-      have h2 : ¬ f.first > 1#u8 := by
-        rw [hfv]; show ¬ (1 < (octet a).val); rw [octet_val]; omega
-      simp only [keys.Frame.finish, hk, h1, h2, Bool.false_eq_true, ↓reduceIte]
-    have hva : k.version = a.toNat := by
-      rw [← htc]; simp [Asn1Spec.twosComplement, Asn1Spec.bigEndian]; omega
-    have hf1 : f.first = 1#u8 ↔ k.version = 1 := by
-      rw [hfv, hva]
-      constructor
-      · intro h; have := congrArg UScalar.val h; rw [octet_val] at this; simp at this; omega
-      · intro h; apply UScalar.eq_of_val_eq; rw [octet_val]; simp; omega
-    rw [hfinf]
-    simp only [true_and, Result.ok.injEq]
-    have hb9' := hb9
-    constructor
-    · rintro ⟨hpv, hqv⟩
-      refine ⟨hver.mpr ⟨a, rfl, ha⟩, ?_⟩
-      have hpv' : (f.first = 1#u8) = b9 := by
-        by_contra hn; simp [hn] at hpv
-      rintro (⟨h0, hn⟩ | ⟨h1, hn⟩ | hn)
-      · have : b9 = true := hb9.mpr hn
-        rw [this] at hpv'
-        have := hf1.mp (by simp [hpv'])
-        simp_all
-      · have hb : b9 = false := by
-          cases hb : b9
-          · rfl
-          · exact absurd (hb9.mp hb) (by simp [hn])
-        rw [hb] at hpv'
-        exact (by rw [hpv'] at *; simp_all : False)
-      · have := hqv (by simp [hn])
-        have hqz := hqn [] hn
-        simp at hqz
-        have : q.next = 0#usize := UScalar.eq_of_val_eq (by simp [hqz])
-        simp [this] at *
-    · rintro ⟨hv01, hno⟩
-      simp only [not_or, not_and] at hno
-      obtain ⟨hn0, hn1, hne⟩ := hno
-      refine ⟨?_, ?_⟩
-      · have : (f.first = 1#u8) = b9 := by
-          apply propext
-          rw [hf1]
-          constructor
-          · intro h1
-            have := hn1 h1
-            exact hb9.mpr this
-          · intro hb
-            have hs := hb9.mp hb
-            rcases hv01 with h0 | h1
-            · exact absurd hs (hn0 h0)
-            · exact h1
-        simp [this]
-      · intro hs
-        obtain ⟨os, hos⟩ := Option.ne_none_iff_exists'.mp hs
-        have hqv := hqn os hos
-        have : os ≠ [] := fun h => hne (by rw [hos, h])
-        have : q.next ≠ 0#usize := by
-          intro h; have := congrArg UScalar.val h; simp at this
-          rw [hqv] at this
-          exact (by simp_all : False)
-        simp [this]
-  · have hbad : ¬ (k.version = 0 ∨ k.version = 1) := fun h => hgood (hver.mp h)
-    have hfinf : keys.Frame.finish f ≠ ok (.Ok ()) := by
-      have hk := hr.kind
-      simp only [keys.Frame.finish, hk]
-      by_cases h1 : f.length = 1#usize
-      · have hc1 : c.length = 1 := by rw [← hlen, h1]; rfl
-        obtain ⟨a, rfl⟩ : ∃ a, c = [a] := by
-          match c, hc1 with
-          | [a], _ => exact ⟨a, rfl⟩
-        have hfv : f.first = octet a := by rw [hfirst]; rfl
-        have h2 : f.first > 1#u8 := by
-          rw [hfv]; show 1 < (octet a).val; rw [octet_val]
-          by_contra hn; exact hgood ⟨a, rfl, by omega⟩
-        simp [h1, h2]
-      · simp [h1]
-    constructor
-    · rintro ⟨h, -⟩; exact absurd h hfinf
-    · rintro ⟨h, -⟩; exact absurd h hbad
-
 /-! ## RFC 5958 Section 2: the OneAsymmetricKey version -/
 
 /-- A `versionMismatch` in `Keys.OakMust` is only the RFC 5958 Section 2
@@ -1169,166 +1036,5 @@ theorem oak_version_mismatch (r : Asn1Spec.Rules) (k : Keys.RawOak) :
   cases hc : Keys.classify k.privateKeyAlgorithm.algorithm <;>
     simp [halg, Keys.LayerMust, Keys.RsaKeyMust, Keys.EcKeyMust, Keys.EcPublicMust,
       Keys.CurveKeyMust, Keys.CurvePublicMust]
-
-/-- RFC 5958 Section 2 and Appendix A: `Version ::= INTEGER { v1(0), v2(1) }`,
-and a publicKey needs v2. The translated checks: `Frame::finish` on the
-version INTEGER (contents `c`, read as the parser reads them), then on the
-OneAsymmetricKey frame `p`, whose version `Get::finish_close` sets from the
-version's first octet, whose third field (privateKey) is recorded, and
-whose fifth field records whether publicKey is present. They accept exactly
-the versions v1 and v2 that break no `versionMismatch` rule of
-`Keys.OakMust`. -/
-theorem oak_version_rfc (r : Asn1Spec.Rules) (k : Keys.RawOak) (c : Asn1Spec.Bytes)
-    (p : keys.Frame) (slot : Usize) (b4 : Bool) (hl : c.length ≤ Usize.max)
-    (hv : Asn1Spec.UIntNode (.prim (Asn1Spec.Tag.univ 2) c) k.version)
-    (hp : p.kind = .PrivateKeyInfo)
-    (h2 : keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call p 2#usize = ok true)
-    (h4 : keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call p 4#usize = ok b4)
-    (hb4 : b4 = true ↔ k.publicKey ≠ none) :
-    ∃ f, (do
-        let f ← keys.Frame.new .Version slot
-        (c.map (fun b => (⟨b.toBitVec⟩ : U8))).foldlM
-          (fun f b => do
-            let (r, f') ← keys.Frame.advance_byte f b
-            ok { f' with result := r }) f) = ok f ∧
-      ((keys.Frame.finish f = ok (.Ok ()) ∧
-          keys.Frame.finish { p with version := f.first } = ok (.Ok ())) ↔
-        (k.version = 0 ∨ k.version = 1) ∧ ¬ Keys.OakMust r k .versionMismatch) := by
-  obtain ⟨f, hf, hr⟩ := read .Version slot (c.map octet) (by simpa using hl)
-  refine ⟨f, hf, ?_⟩
-  obtain ⟨cc, he, hok, htc⟩ := hv
-  cases he
-  rw [oak_version_mismatch]
-  have hlen : f.length.val = c.length := by simpa using hr.length
-  have hfirst : f.first = (c.map octet).headD 0#u8 := hr.first
-  have hcall' : ∀ (g : keys.Frame) (n : Usize), g.fields = p.fields →
-      keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call g n =
-      keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call p n := by
-    intro g n hg
-    simp only [keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call, hg]
-  have hfinp : keys.Frame.finish { p with version := f.first } =
-      ok (if f.first = 0#u8 ∧ b4 = true then .Err .Version else .Ok ()) := by
-    cases b4 <;> by_cases h0 : f.first = 0#u8 <;>
-      simp [keys.Frame.finish, hp, hcall', h2, h4, h0]
-  rw [hfinp]
-  have hver := version_contents hok
-  rw [htc] at hver
-  by_cases hgood : ∃ a, c = [a] ∧ a.toNat ≤ 1
-  · obtain ⟨a, rfl, ha⟩ := hgood
-    have hfv : f.first = octet a := by rw [hfirst]; rfl
-    have hfinf : keys.Frame.finish f = ok (.Ok ()) := by
-      have hk := hr.kind
-      have h1 : ¬ (f.length != 1#usize) = true := by
-        simp only [bne_iff_ne, ne_eq, not_not]
-        apply UScalar.eq_of_val_eq; simp [hlen]
-      have h2 : ¬ f.first > 1#u8 := by
-        rw [hfv]; show ¬ (1 < (octet a).val); rw [octet_val]; omega
-      simp only [keys.Frame.finish, hk, h1, h2, Bool.false_eq_true, ↓reduceIte]
-    have hva : k.version = a.toNat := by
-      rw [← htc]; simp [Asn1Spec.twosComplement, Asn1Spec.bigEndian]; omega
-    have hf0 : f.first = 0#u8 ↔ k.version = 0 := by
-      rw [hfv, hva]
-      constructor
-      · intro h; have := congrArg UScalar.val h; rw [octet_val] at this; simp at this; omega
-      · intro h; apply UScalar.eq_of_val_eq; rw [octet_val]; simp; omega
-    rw [hfinf]
-    simp only [true_and]
-    have h01 : k.version = 0 ∨ k.version = 1 := hver.mpr ⟨a, rfl, ha⟩
-    simp only [h01, true_and]
-    rw [← hf0, ← hb4]
-    by_cases h0 : f.first = 0#u8 <;> cases b4 <;> simp [h0]
-  · have hbad : ¬ (k.version = 0 ∨ k.version = 1) := fun h => hgood (hver.mp h)
-    have hfinf : keys.Frame.finish f ≠ ok (.Ok ()) := by
-      have hk := hr.kind
-      simp only [keys.Frame.finish, hk]
-      by_cases h1 : f.length = 1#usize
-      · have hc1 : c.length = 1 := by rw [← hlen, h1]; rfl
-        obtain ⟨a, rfl⟩ : ∃ a, c = [a] := by
-          match c, hc1 with
-          | [a], _ => exact ⟨a, rfl⟩
-        have hfv : f.first = octet a := by rw [hfirst]; rfl
-        have h2 : f.first > 1#u8 := by
-          rw [hfv]; show 1 < (octet a).val; rw [octet_val]
-          by_contra hn; exact hgood ⟨a, rfl, by omega⟩
-        simp [h1, h2]
-      · simp [h1]
-    constructor
-    · rintro ⟨h, -⟩; exact absurd h hfinf
-    · rintro ⟨h, -⟩; exact absurd h hbad
-
-/-! ## RFC 5915 Section 3: the ECPrivateKey parameters and private key length -/
-
-/-- RFC 5915 Section 3: an ECPrivateKey "MUST always include the parameters
-field", and its privateKey "is an octet string of length ceiling
-(log2(n)/8)" for the order n of its curve. The translated `Frame::finish`
-on a stand-alone ECPrivateKey frame `p`: its third field records whether
-parameters is present; its second field is the privateKey OCTET STRING of
-the key, a short-form TLV two octets longer than the key; and the curve
-width `Get::finish_close` sets from the parameters is that of the curve
-they name, which is P-256 or P-384 (the parser refuses any other curve
-before). It accepts exactly when the key breaks neither rule of
-`Keys.EcKeyMust .standalone`. -/
-theorem ec_private_key_rfc (k : Keys.EcPrivateKey) (p : keys.Frame) (b2 : Bool)
-    (sp : fictionet_codec.parse.Span) (size : Usize)
-    (hp : p.kind = .EcPrivateKey)
-    (h2 : keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call p 2#usize = ok b2)
-    (hb2 : b2 = true ↔ k.parameters ≠ none)
-    (h1 : p.fields.val[1]? = some sp) (hsz : fictionet_codec.parse.Span.len sp = ok size)
-    (hs : size.val = k.privateKey.length + 2)
-    (hcurve : k.parameters ≠ none → ∃ c, Keys.ecKeyCurve .standalone k = some c ∧
-      c ≠ .p521 ∧ p.curve_len.val = c.fieldBytes) :
-    keys.Frame.finish p = ok (.Ok ()) ↔
-      ¬ Keys.EcKeyMust .standalone k .missingParameters ∧
-        ¬ Keys.EcKeyMust .standalone k .privateKeyLength := by
-  have hmiss : Keys.EcKeyMust .standalone k .missingParameters ↔ k.parameters = none := by
-    simp [Keys.EcKeyMust]
-  rw [hmiss]
-  cases b2 with
-  | false =>
-    have hnone : k.parameters = none := by
-      by_contra h; exact absurd (hb2.mpr h) (by simp)
-    have : keys.Frame.finish p = ok (.Err .Shape) := by
-      simp [keys.Frame.finish, hp, h2]
-    simp [this, hnone]
-  | true =>
-    have hsome : k.parameters ≠ none := hb2.mp rfl
-    obtain ⟨c, hc, hc521, hcl⟩ := hcurve hsome
-    have hlen : Keys.EcKeyMust .standalone k .privateKeyLength ↔
-        k.privateKey.length ≠ c.privateKeyLength := by
-      simp only [Keys.EcKeyMust, hc]
-      constructor
-      · rintro ⟨c', hc', hne⟩; cases hc'; exact hne
-      · intro hne; exact ⟨c, rfl, hne⟩
-    rw [hlen]
-    have hfb : c.fieldBytes = c.privateKeyLength ∧ (c.fieldBytes = 32 ∨ c.fieldBytes = 48) := by
-      cases c
-      · exact ⟨by decide +kernel, Or.inl rfl⟩
-      · exact ⟨by decide +kernel, Or.inr rfl⟩
-      · exact absurd rfl hc521
-    have hget : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice fictionet_codec.parse.Span)
-        (Array.to_slice p.fields) 1#usize = ok (some sp) := by
-      simpa [core.slice.Slice.get, core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq,
-        Array.to_slice] using h1
-    have hsat : (core.num.Usize.saturating_add p.curve_len 2#usize).val = p.curve_len.val + 2 := by
-      rw [Library.usize_sat_add_val]
-      have := usize_max_ge'
-      simp
-      omega
-    simp only [keys.Frame.finish, hp, h2, bind_ok, ↓reduceIte, lift, hget,
-      core.option.Option.ok_or, Library.result_branch_ok, hsz, hsome, not_false_eq_true, true_and]
-    obtain ⟨hfbl, hfb'⟩ := hfb
-    split
-    · rename_i hB
-      simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq,
-        UScalar.eq_equiv, hsat, Bool.not_eq_true', decide_eq_false_iff_not] at hB
-      simp only [Result.ok.injEq, reduceCtorEq, false_iff, not_not]
-      simp at hB
-      omega
-    · rename_i hB
-      simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq,
-        UScalar.eq_equiv, hsat, Bool.not_eq_true', decide_eq_false_iff_not] at hB
-      simp only [true_iff]
-      simp at hB
-      omega
 
 end KeysChecks

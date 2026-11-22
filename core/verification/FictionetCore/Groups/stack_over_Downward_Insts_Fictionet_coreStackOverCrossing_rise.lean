@@ -7,6 +7,7 @@ public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Holds
 public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.stack_Down
+public import FictionetCore.Groups.stack_over_Crossed
 public import FictionetCore.Groups.stack_over_Downward
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -36,8 +37,8 @@ def stack.over.Downward.Insts.Fictionet_coreStackOverCrossing.rise
   (stack.Down Y)) (HoldsUDownInst : Holds U (stack.Down Y)) (SMLDownInst : SM L
   (stack.Down Y)) (RoomLDownInst : Room L (stack.Down Y)) (now : Time)
   (wake : Option Time) (lower : L) (upper : U) :
-  Result (Bool × L × U)
+  Result (stack.over.Crossed × L × U)
   := do
-  ok (false, lower, upper)
+  ok (stack.over.Crossed.Empty, lower, upper)
 
 end fictionet_core

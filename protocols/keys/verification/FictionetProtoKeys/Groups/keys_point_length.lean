@@ -2,16 +2,16 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_len
-public import FictionetProtoX509.Groups.x509_oid_EC_PUBLIC_KEY
-public import FictionetProtoX509.Groups.x509_oid_ED25519
-public import FictionetProtoX509.Groups.x509_oid_PRIME256V1
-public import FictionetProtoX509.Groups.x509_oid_RSA_ENCRYPTION
-public import FictionetProtoX509.Groups.x509_oid_SECP384R1
 public import FictionetProtoKeys.Groups.keys_Error
 public import FictionetProtoKeys.Groups.keys_Kind
 public import FictionetProtoKeys.Groups.keys_Frame
-public import FictionetProtoKeys.Groups.keys_Frame_is_oid_loop
+public import FictionetProtoKeys.Groups.keys_RsaPhase
+public import FictionetProtoKeys.Groups.keys_alg_RSA
+public import FictionetProtoKeys.Groups.keys_ids_SECP521R1
+public import FictionetProtoKeys.Groups.keys_alg_EC
+public import FictionetProtoKeys.Groups.keys_ids_EC_DH
+public import FictionetProtoKeys.Groups.keys_RsaPublic_read
+public import FictionetProtoKeys.Groups.keys_curve_key_length
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -67,8 +67,8 @@ def keys.public_key_check
   (second : Std.U8) :
   Result (core.result.Result Unit keys.Error)
   := do
-  match algorithm with
-  | 2#uscalar =>
+  if algorithm = keys.alg.EC
+  then
     let r ← keys.point_length curve_len second
     match r with
     | core.result.Result.Ok wanted =>
@@ -76,11 +76,15 @@ def keys.public_key_check
       then ok (core.result.Result.Err keys.Error.Length)
       else ok (core.result.Result.Ok ())
     | core.result.Result.Err error => ok (core.result.Result.Err error)
-  | 3#uscalar =>
-    if length != 33#usize
-    then ok (core.result.Result.Err keys.Error.Length)
-    else ok (core.result.Result.Ok ())
-  | _ => ok (core.result.Result.Ok ())
+  else
+    let key ← keys.curve_key_length algorithm
+    if key = 0#usize
+    then ok (core.result.Result.Ok ())
+    else
+      let i ← key + 1#usize
+      if length != i
+      then ok (core.result.Result.Err keys.Error.Length)
+      else ok (core.result.Result.Ok ())
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::finish_close]:
     Source: 'protocols/keys/src/keys.rs' -/
@@ -93,6 +97,7 @@ def keys.Get.finish_close
   match o with
   | none => ok (core.result.Result.Ok frame, self)
   | some index =>
+    let rsa_read ← keys.RsaPublic.read self.rsa
     let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.frames)
     let (o1, get_mut_back) ←
       core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
@@ -142,6 +147,24 @@ def keys.Get.finish_close
           let a1 := to_slice_mut_back s3
           ok (core.result.Result.Ok frame, { self with frames := a1 })
         | keys.Kind.Ed25519PrivateKey =>
+          let s2 := get_mut_back1 (some span)
+          let a := to_slice_mut_back1 s2
+          let s3 := get_mut_back (some { parent with fields := a })
+          let a1 := to_slice_mut_back s3
+          ok (core.result.Result.Ok frame, { self with frames := a1 })
+        | keys.Kind.X25519PrivateKey =>
+          let s2 := get_mut_back1 (some span)
+          let a := to_slice_mut_back1 s2
+          let s3 := get_mut_back (some { parent with fields := a })
+          let a1 := to_slice_mut_back s3
+          ok (core.result.Result.Ok frame, { self with frames := a1 })
+        | keys.Kind.X448PrivateKey =>
+          let s2 := get_mut_back1 (some span)
+          let a := to_slice_mut_back1 s2
+          let s3 := get_mut_back (some { parent with fields := a })
+          let a1 := to_slice_mut_back s3
+          ok (core.result.Result.Ok frame, { self with frames := a1 })
+        | keys.Kind.Ed448PrivateKey =>
           let s2 := get_mut_back1 (some span)
           let a := to_slice_mut_back1 s2
           let s3 := get_mut_back (some { parent with fields := a })
@@ -210,57 +233,32 @@ def keys.Get.finish_close
               keys.Kind.EcPrivateKey
           if b
           then
-            let s2 := get_mut_back1 (some span)
-            let a := to_slice_mut_back1 s2
-            let s3 ← lift (Array.to_slice a)
-            let o3 ←
-              core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-                fictionet_codec.parse.Span) s3 1#usize
-            let r ← core.option.Option.ok_or o3 keys.Error.Shape
+            let r ← keys.point_length parent.curve_len frame.first
             let cf ← core.result.Result.Insts.CoreOpsTry.branch r
             match cf with
             | core.ops.control_flow.ControlFlow.Continue val =>
-              let i ← fictionet_codec.parse.Span.len val
-              let o4 ← lift (Usize.checked_sub i 2#usize)
-              let r1 ← core.option.Option.ok_or o4 keys.Error.Length
-              let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-              match cf1 with
-              | core.ops.control_flow.ControlFlow.Continue val1 =>
-                let r2 ← keys.point_length val1 frame.first
-                let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                match cf2 with
-                | core.ops.control_flow.ControlFlow.Continue val2 =>
-                  if frame.length != val2
-                  then
-                    let s4 := get_mut_back (some { parent with fields := a })
-                    let a1 := to_slice_mut_back s4
-                    ok (core.result.Result.Err keys.Error.Length,
-                      { self with frames := a1 })
-                  else
-                    let s4 := get_mut_back (some { parent with fields := a })
-                    let a1 := to_slice_mut_back s4
-                    ok (core.result.Result.Ok frame,
-                      { self with frames := a1 })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r3 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      keys.Frame (core.convert.FromSame keys.Error) residual
-                  let s4 := get_mut_back (some { parent with fields := a })
-                  let a1 := to_slice_mut_back s4
-                  ok (r3, { self with frames := a1 })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r2 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    keys.Frame (core.convert.FromSame keys.Error) residual
-                let s4 := get_mut_back (some { parent with fields := a })
-                let a1 := to_slice_mut_back s4
-                ok (r2, { self with frames := a1 })
+              if frame.length != val
+              then
+                let s2 := get_mut_back1 (some span)
+                let a := to_slice_mut_back1 s2
+                let s3 := get_mut_back (some { parent with fields := a })
+                let a1 := to_slice_mut_back s3
+                ok (core.result.Result.Err keys.Error.Length,
+                  { self with frames := a1 })
+              else
+                let s2 := get_mut_back1 (some span)
+                let a := to_slice_mut_back1 s2
+                let s3 := get_mut_back (some { parent with fields := a })
+                let a1 := to_slice_mut_back s3
+                ok (core.result.Result.Ok frame, { self with frames := a1 })
             | core.ops.control_flow.ControlFlow.Break residual =>
               let r1 ←
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                   keys.Frame (core.convert.FromSame keys.Error) residual
-              let s4 := get_mut_back (some { parent with fields := a })
-              let a1 := to_slice_mut_back s4
+              let s2 := get_mut_back1 (some span)
+              let a := to_slice_mut_back1 s2
+              let s3 := get_mut_back (some { parent with fields := a })
+              let a1 := to_slice_mut_back s3
               ok (r1, { self with frames := a1 })
           else
             let s2 := get_mut_back1 (some span)
@@ -307,11 +305,24 @@ def keys.Get.finish_close
           let a1 := to_slice_mut_back s3
           ok (core.result.Result.Ok frame, { self with frames := a1 })
         | keys.Kind.Octets =>
-          let s2 := get_mut_back1 (some span)
-          let a := to_slice_mut_back1 s2
-          let s3 := get_mut_back (some { parent with fields := a })
-          let a1 := to_slice_mut_back s3
-          ok (core.result.Result.Ok frame, { self with frames := a1 })
+          let b ←
+            keys.Kind.Insts.CoreCmpPartialEqKind.eq parent.kind
+              keys.Kind.EcPrivateKey
+          if b
+          then
+            let s2 := get_mut_back1 (some span)
+            let a := to_slice_mut_back1 s2
+            let s3 :=
+              get_mut_back (some
+                { parent with fields := a, key_len := frame.length })
+            let a1 := to_slice_mut_back s3
+            ok (core.result.Result.Ok frame, { self with frames := a1 })
+          else
+            let s2 := get_mut_back1 (some span)
+            let a := to_slice_mut_back1 s2
+            let s3 := get_mut_back (some { parent with fields := a })
+            let a1 := to_slice_mut_back s3
+            ok (core.result.Result.Ok frame, { self with frames := a1 })
         | keys.Kind.Oid =>
           let b ←
             keys.Kind.Insts.CoreCmpPartialEqKind.eq parent.kind
@@ -320,131 +331,79 @@ def keys.Get.finish_close
           then
             if frame.slot = 0#usize
             then
-              let b1 ←
-                keys.Frame.is_oid frame
-                  fictionet_proto_x509.x509.oid.RSA_ENCRYPTION
-              if b1
-              then
+              let r ← keys.Frame.algorithm_code frame
+              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+              match cf with
+              | core.ops.control_flow.ControlFlow.Continue val =>
                 let s2 := get_mut_back1 (some span)
                 let a := to_slice_mut_back1 s2
                 let s3 :=
                   get_mut_back (some
-                    { parent with fields := a, algorithm := 1#u8 })
+                    { parent with fields := a, algorithm := val })
                 let a1 := to_slice_mut_back s3
                 ok (core.result.Result.Ok frame, { self with frames := a1 })
-              else
-                let b2 ←
-                  keys.Frame.is_oid frame
-                    fictionet_proto_x509.x509.oid.EC_PUBLIC_KEY
-                if b2
-                then
-                  let s2 := get_mut_back1 (some span)
-                  let a := to_slice_mut_back1 s2
-                  let s3 :=
-                    get_mut_back (some
-                      { parent with fields := a, algorithm := 2#u8 })
-                  let a1 := to_slice_mut_back s3
-                  ok (core.result.Result.Ok frame, { self with frames := a1 })
-                else
-                  let b3 ←
-                    keys.Frame.is_oid frame
-                      fictionet_proto_x509.x509.oid.ED25519
-                  if b3
-                  then
-                    let s2 := get_mut_back1 (some span)
-                    let a := to_slice_mut_back1 s2
-                    let s3 :=
-                      get_mut_back (some
-                        { parent with fields := a, algorithm := 3#u8 })
-                    let a1 := to_slice_mut_back s3
-                    ok (core.result.Result.Ok frame,
-                      { self with frames := a1 })
-                  else
-                    let s2 := get_mut_back1 (some span)
-                    let a := to_slice_mut_back1 s2
-                    let s3 := get_mut_back (some { parent with fields := a })
-                    let a1 := to_slice_mut_back s3
-                    ok (core.result.Result.Err keys.Error.Algorithm,
-                      { self with frames := a1 })
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r1 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    keys.Frame (core.convert.FromSame keys.Error) residual
+                let s2 := get_mut_back1 (some span)
+                let a := to_slice_mut_back1 s2
+                let s3 := get_mut_back (some { parent with fields := a })
+                let a1 := to_slice_mut_back s3
+                ok (r1, { self with frames := a1 })
             else
               let b1 ←
                 keys.Kind.Insts.CoreCmpPartialEqKind.eq parent.kind
                   keys.Kind.Parameters
               if b1
               then
-                let b2 ←
-                  keys.Frame.is_oid frame
-                    fictionet_proto_x509.x509.oid.PRIME256V1
-                if b2
-                then
+                let r ← keys.Frame.curve_width frame
+                let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+                match cf with
+                | core.ops.control_flow.ControlFlow.Continue val =>
                   let s2 := get_mut_back1 (some span)
                   let a := to_slice_mut_back1 s2
                   let s3 :=
                     get_mut_back (some
-                      { parent with fields := a, curve_len := 32#usize })
+                      { parent with fields := a, curve_len := val })
                   let a1 := to_slice_mut_back s3
                   ok (core.result.Result.Ok frame, { self with frames := a1 })
-                else
-                  let b3 ←
-                    keys.Frame.is_oid frame
-                      fictionet_proto_x509.x509.oid.SECP384R1
-                  if b3
-                  then
-                    let s2 := get_mut_back1 (some span)
-                    let a := to_slice_mut_back1 s2
-                    let s3 :=
-                      get_mut_back (some
-                        { parent with fields := a, curve_len := 48#usize })
-                    let a1 := to_slice_mut_back s3
-                    ok (core.result.Result.Ok frame,
-                      { self with frames := a1 })
-                  else
-                    let s2 := get_mut_back1 (some span)
-                    let a := to_slice_mut_back1 s2
-                    let s3 := get_mut_back (some { parent with fields := a })
-                    let a1 := to_slice_mut_back s3
-                    ok (core.result.Result.Err keys.Error.Algorithm,
-                      { self with frames := a1 })
+                | core.ops.control_flow.ControlFlow.Break residual =>
+                  let r1 ←
+                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                      keys.Frame (core.convert.FromSame keys.Error) residual
+                  let s2 := get_mut_back1 (some span)
+                  let a := to_slice_mut_back1 s2
+                  let s3 := get_mut_back (some { parent with fields := a })
+                  let a1 := to_slice_mut_back s3
+                  ok (r1, { self with frames := a1 })
               else
                 if b
                 then
                   if frame.slot = 1#usize
                   then
-                    let b2 ←
-                      keys.Frame.is_oid frame
-                        fictionet_proto_x509.x509.oid.PRIME256V1
-                    if b2
-                    then
+                    let r ← keys.Frame.curve_width frame
+                    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+                    match cf with
+                    | core.ops.control_flow.ControlFlow.Continue val =>
                       let s2 := get_mut_back1 (some span)
                       let a := to_slice_mut_back1 s2
                       let s3 :=
                         get_mut_back (some
-                          { parent with fields := a, curve_len := 32#usize })
+                          { parent with fields := a, curve_len := val })
                       let a1 := to_slice_mut_back s3
                       ok (core.result.Result.Ok frame,
                         { self with frames := a1 })
-                    else
-                      let b3 ←
-                        keys.Frame.is_oid frame
-                          fictionet_proto_x509.x509.oid.SECP384R1
-                      if b3
-                      then
-                        let s2 := get_mut_back1 (some span)
-                        let a := to_slice_mut_back1 s2
-                        let s3 :=
-                          get_mut_back (some
-                            { parent with fields := a, curve_len := 48#usize })
-                        let a1 := to_slice_mut_back s3
-                        ok (core.result.Result.Ok frame,
-                          { self with frames := a1 })
-                      else
-                        let s2 := get_mut_back1 (some span)
-                        let a := to_slice_mut_back1 s2
-                        let s3 :=
-                          get_mut_back (some { parent with fields := a })
-                        let a1 := to_slice_mut_back s3
-                        ok (core.result.Result.Err keys.Error.Algorithm,
-                          { self with frames := a1 })
+                    | core.ops.control_flow.ControlFlow.Break residual =>
+                      let r1 ←
+                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                          keys.Frame (core.convert.FromSame keys.Error)
+                          residual
+                      let s2 := get_mut_back1 (some span)
+                      let a := to_slice_mut_back1 s2
+                      let s3 := get_mut_back (some { parent with fields := a })
+                      let a1 := to_slice_mut_back s3
+                      ok (r1, { self with frames := a1 })
                   else
                     let s2 := get_mut_back1 (some span)
                     let a := to_slice_mut_back1 s2
@@ -464,77 +423,52 @@ def keys.Get.finish_close
                 keys.Kind.Parameters
             if b1
             then
-              let b2 ←
-                keys.Frame.is_oid frame
-                  fictionet_proto_x509.x509.oid.PRIME256V1
-              if b2
-              then
+              let r ← keys.Frame.curve_width frame
+              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+              match cf with
+              | core.ops.control_flow.ControlFlow.Continue val =>
                 let s2 := get_mut_back1 (some span)
                 let a := to_slice_mut_back1 s2
                 let s3 :=
                   get_mut_back (some
-                    { parent with fields := a, curve_len := 32#usize })
+                    { parent with fields := a, curve_len := val })
                 let a1 := to_slice_mut_back s3
                 ok (core.result.Result.Ok frame, { self with frames := a1 })
-              else
-                let b3 ←
-                  keys.Frame.is_oid frame
-                    fictionet_proto_x509.x509.oid.SECP384R1
-                if b3
-                then
-                  let s2 := get_mut_back1 (some span)
-                  let a := to_slice_mut_back1 s2
-                  let s3 :=
-                    get_mut_back (some
-                      { parent with fields := a, curve_len := 48#usize })
-                  let a1 := to_slice_mut_back s3
-                  ok (core.result.Result.Ok frame, { self with frames := a1 })
-                else
-                  let s2 := get_mut_back1 (some span)
-                  let a := to_slice_mut_back1 s2
-                  let s3 := get_mut_back (some { parent with fields := a })
-                  let a1 := to_slice_mut_back s3
-                  ok (core.result.Result.Err keys.Error.Algorithm,
-                    { self with frames := a1 })
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r1 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    keys.Frame (core.convert.FromSame keys.Error) residual
+                let s2 := get_mut_back1 (some span)
+                let a := to_slice_mut_back1 s2
+                let s3 := get_mut_back (some { parent with fields := a })
+                let a1 := to_slice_mut_back s3
+                ok (r1, { self with frames := a1 })
             else
               if b
               then
                 if frame.slot = 1#usize
                 then
-                  let b2 ←
-                    keys.Frame.is_oid frame
-                      fictionet_proto_x509.x509.oid.PRIME256V1
-                  if b2
-                  then
+                  let r ← keys.Frame.curve_width frame
+                  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+                  match cf with
+                  | core.ops.control_flow.ControlFlow.Continue val =>
                     let s2 := get_mut_back1 (some span)
                     let a := to_slice_mut_back1 s2
                     let s3 :=
                       get_mut_back (some
-                        { parent with fields := a, curve_len := 32#usize })
+                        { parent with fields := a, curve_len := val })
                     let a1 := to_slice_mut_back s3
                     ok (core.result.Result.Ok frame,
                       { self with frames := a1 })
-                  else
-                    let b3 ←
-                      keys.Frame.is_oid frame
-                        fictionet_proto_x509.x509.oid.SECP384R1
-                    if b3
-                    then
-                      let s2 := get_mut_back1 (some span)
-                      let a := to_slice_mut_back1 s2
-                      let s3 :=
-                        get_mut_back (some
-                          { parent with fields := a, curve_len := 48#usize })
-                      let a1 := to_slice_mut_back s3
-                      ok (core.result.Result.Ok frame,
-                        { self with frames := a1 })
-                    else
-                      let s2 := get_mut_back1 (some span)
-                      let a := to_slice_mut_back1 s2
-                      let s3 := get_mut_back (some { parent with fields := a })
-                      let a1 := to_slice_mut_back s3
-                      ok (core.result.Result.Err keys.Error.Algorithm,
-                        { self with frames := a1 })
+                  | core.ops.control_flow.ControlFlow.Break residual =>
+                    let r1 ←
+                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                        keys.Frame (core.convert.FromSame keys.Error) residual
+                    let s2 := get_mut_back1 (some span)
+                    let a := to_slice_mut_back1 s2
+                    let s3 := get_mut_back (some { parent with fields := a })
+                    let a1 := to_slice_mut_back s3
+                    ok (r1, { self with frames := a1 })
                 else
                   let s2 := get_mut_back1 (some span)
                   let a := to_slice_mut_back1 s2
@@ -582,26 +516,35 @@ def keys.Get.finish_close
               keys.Kind.PrivateKeyInfo
           if b
           then
-            let r ←
-              keys.public_key_check parent.algorithm parent.curve_len
-                frame.length frame.second
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue _ =>
+            if (parent.algorithm = keys.alg.RSA) && (¬ rsa_read)
+            then
               let s2 := get_mut_back1 (some span)
               let a := to_slice_mut_back1 s2
               let s3 := get_mut_back (some { parent with fields := a })
               let a1 := to_slice_mut_back s3
-              ok (core.result.Result.Ok frame, { self with frames := a1 })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r1 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  keys.Frame (core.convert.FromSame keys.Error) residual
-              let s2 := get_mut_back1 (some span)
-              let a := to_slice_mut_back1 s2
-              let s3 := get_mut_back (some { parent with fields := a })
-              let a1 := to_slice_mut_back s3
-              ok (r1, { self with frames := a1 })
+              ok (core.result.Result.Err keys.Error.Bits,
+                { self with frames := a1 })
+            else
+              let r ←
+                keys.public_key_check parent.algorithm parent.curve_len
+                  frame.length frame.second
+              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+              match cf with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                let s2 := get_mut_back1 (some span)
+                let a := to_slice_mut_back1 s2
+                let s3 := get_mut_back (some { parent with fields := a })
+                let a1 := to_slice_mut_back s3
+                ok (core.result.Result.Ok frame, { self with frames := a1 })
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r1 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    keys.Frame (core.convert.FromSame keys.Error) residual
+                let s2 := get_mut_back1 (some span)
+                let a := to_slice_mut_back1 s2
+                let s3 := get_mut_back (some { parent with fields := a })
+                let a1 := to_slice_mut_back s3
+                ok (r1, { self with frames := a1 })
           else
             let s2 := get_mut_back1 (some span)
             let a := to_slice_mut_back1 s2
