@@ -168,7 +168,7 @@ def ipv4.Link.poll4
         arp_mut_back (some
           { arp with expires := i, polls := i1, quiet_until := i2 })
       ipv4.Link.delete4 memoryMemoryInst self1 id
-    | some mac1 =>
+    | some _ =>
       let self1 :=
         arp_mut_back (some
           { arp with expires := i, polls := i1, quiet_until := i2 })
@@ -177,7 +177,7 @@ def ipv4.Link.poll4
         | none => ok (none, 0#u32)
         | some own => ok (self1.ipv4, own)
       let self2 ←
-        ipv4.Link.send_arp memoryMemoryInst { self1 with ipv4 := o1 } mac1
+        ipv4.Link.send_arp memoryMemoryInst { self1 with ipv4 := o1 } mac
           sender arp.address 1#u16 none
       let t ←
         table.Table.arm

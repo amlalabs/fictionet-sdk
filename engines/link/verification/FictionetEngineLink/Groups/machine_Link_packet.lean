@@ -7,7 +7,7 @@ public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.wire_nd_length
 public import FictionetEngineLink.Groups.wire_write_nd_loop
 public import FictionetEngineLink.Groups.wire_IPV6
-public import FictionetEngineLink.Groups.machine_Link_send
+public import FictionetEngineLink.Groups.machine_Link_send_from
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
