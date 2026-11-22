@@ -81,17 +81,17 @@ def user.Conn.abort
       | conn.State.Closing => ok false
       | conn.State.LastAck => ok false
       | conn.State.TimeWait => ok false
-    let (r, s) ←
+    let (s, r) ←
       if sends
       then
         do
         let i ← seq.wire self.send.max
-        ok (conn.Reset.Owed self.ends i, self.send)
-      else ok (self.reset, self.send)
+        ok (self.send, conn.Reset.Owed self.ends i)
+      else ok (self.send, self.reset)
     let self1 ←
       arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst
-        { self with reset := r, send := s, owes := true }
+        { self with owes := true, send := s, reset := r }
     let r1 ←
       ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         self1.send.buffer

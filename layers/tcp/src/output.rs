@@ -28,26 +28,27 @@ pub const fn shift_for(capacity: usize) -> u8 {
 }
 
 /// A planned segment with its header sized: what `write` writes.
+#[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct Built {
     /// The segment.
     pub plan: Plan,
-    /// The window field written into the header and recorded in `sent`.
-    pub window: u16,
     /// Its header's length.
     pub header: usize,
+    /// The window field written into the header and recorded in `sent`.
+    pub window: u16,
 }
 
 impl Built {
     /// No segment: what a host keeps before it builds one.
     pub const NONE: Self = Self {
         plan: Plan {
-            flags: 0,
             seq: 0,
             text: 0,
+            flags: 0,
         },
-        window: 0,
         header: 0,
+        window: 0,
     };
 
     /// The whole segment's length.
@@ -79,14 +80,15 @@ const fn segment_or_nothing(plan: Option<Plan>) -> Planned {
 
 /// The segment a pull writes: its control bits, sequence number and how
 /// much text.
+#[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Plan {
-    /// The control bits.
-    pub flags: u8,
     /// The first position it covers.
     pub seq: u64,
     /// The octets of text.
     pub text: u64,
+    /// The control bits.
+    pub flags: u8,
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
@@ -337,13 +339,27 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     #[must_use]
     pub fn build(&self, plan: &Plan) -> Option<Built> {
         let window = self.window_field(plan.flags);
-        let outgoing = self.outgoing(plan, window);
         let text = plan.text as usize;
+        if plan.flags & SYN == 0 {
+            let header = if matches!(self.agreed.stamps, Stamps::On) {
+                32
+            } else {
+                20
+            };
+            if text <= 65515 - header {
+                return Some(Built {
+                    plan: *plan,
+                    header,
+                    window,
+                });
+            }
+        }
+        let outgoing = self.outgoing(plan, window);
         match segment::header_len(&self.ends.network, &outgoing, 0, text) {
             Some(header) => Some(Built {
                 plan: *plan,
-                window,
                 header,
+                window,
             }),
             None => None,
         }
@@ -440,6 +456,22 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             self.arm_idle();
         }
         self.timers.settle();
+        let unsent = self.unsent();
+        let more_text = (unsent > 0)
+            & ((unsent >= self.agreed.send_mss)
+                | matches!(self.nagle, Nagle::Off)
+                | (self.send.next == self.send.una)
+                | reached(self.timers.persist, self.now));
+        if !self.ack_owed
+            & !more_text
+            & matches!(self.send.fin, Fin::None)
+            & matches!(self.resend, Resend::No)
+            & !matches!(self.keep_alive_owed, crate::conn::KeepAlive::Owed)
+            & matches!(self.reset, crate::conn::Reset::None)
+            & (self.send.next != self.send.iss)
+        {
+            self.owes = false;
+        }
         if self.send.next >= LIMIT {
             self.close_row();
         }

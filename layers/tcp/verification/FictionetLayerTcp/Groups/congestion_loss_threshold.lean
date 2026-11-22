@@ -85,7 +85,7 @@ def arrive.Conn.duplicate
       | conn.Resend.No => ok false
       | conn.Resend.First => ok true
     if b
-    then ok { self with congestion := c, resend := conn.Resend.First }
+    then ok { self with resend := conn.Resend.First, congestion := c }
     else ok { self with congestion := c }
 
 end fictionet_layer_tcp

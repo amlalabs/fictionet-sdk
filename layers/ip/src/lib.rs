@@ -190,7 +190,7 @@ pub struct Host<M: Memory> {
     pub v6_len: usize,
     /// The last IPv4 destination routed, and its next hop: most datagrams
     /// go where the last one went.
-    pub last4: (u32, Option<Address>),
+    pub last4: (u32, Option<u32>),
     /// The next IPv4 Identification (RFC 6864).
     pub identification: u16,
     /// The limit on the rate of ICMP errors sent. (Before `icmp`: in the
@@ -260,15 +260,60 @@ impl<M: Memory> Host<M> {
         true
     }
 
+    /// The IPv4 next hop for `destination`, as a raw IPv4 address, from
+    /// the last one looked up when it went to the same place.
+    #[inline]
+    #[must_use]
+    pub fn route4_v4(&self, destination: u32) -> Option<u32> {
+        if let Some(hop) = self.last4.1
+            && self.last4.0 == destination
+        {
+            return Some(hop);
+        }
+        self.next_hop4_v4(destination)
+    }
+
+    /// The IPv4 next hop for `destination`, as a raw IPv4 address: the
+    /// destination when it is on the link of one of the interface's
+    /// prefixes (or a broadcast or multicast), else the gateway; `None`
+    /// without one.
+    #[must_use]
+    #[cold]
+    #[inline(never)]
+    pub fn next_hop4_v4(&self, destination: u32) -> Option<u32> {
+        if destination == u32::MAX {
+            return Some(u32::MAX);
+        }
+        if destination >> 28 == 14 {
+            return Some(destination);
+        }
+        let addresses = self.v4.as_ref();
+        let mut at = 0;
+        while at < self.v4_len {
+            let cidr = addresses[at];
+            let mask = mask4(cidr.prefix);
+            if (cidr.address & mask) == (destination & mask) {
+                if (destination | mask) == u32::MAX {
+                    return Some(u32::MAX);
+                }
+                return Some(destination);
+            }
+            at += 1;
+        }
+        if self.config.gateway4 == 0 {
+            return None;
+        }
+        Some(self.config.gateway4)
+    }
+
     /// The IPv4 next hop for `destination`, from the last one looked up
     /// when it went to the same place.
     #[must_use]
     pub fn route4(&self, destination: u32) -> Option<Address> {
-        let (last, hop) = self.last4;
-        if (last == destination) & hop.is_some() {
-            return hop;
+        match self.route4_v4(destination) {
+            Some(hop) => Some(Address::v4(hop)),
+            None => None,
         }
-        self.next_hop4(destination)
     }
 
     /// The IPv4 next hop for `destination`: the destination when it is on
@@ -278,29 +323,10 @@ impl<M: Memory> Host<M> {
     #[cold]
     #[inline(never)]
     pub fn next_hop4(&self, destination: u32) -> Option<Address> {
-        if destination == u32::MAX {
-            return Some(Address::v4(u32::MAX));
+        match self.next_hop4_v4(destination) {
+            Some(hop) => Some(Address::v4(hop)),
+            None => None,
         }
-        if destination >> 28 == 14 {
-            return Some(Address::v4(destination));
-        }
-        let addresses = self.v4.as_ref();
-        let mut at = 0;
-        while at < self.v4_len {
-            let cidr = addresses[at];
-            let mask = mask4(cidr.prefix);
-            if (cidr.address & mask) == (destination & mask) {
-                if (destination | mask) == u32::MAX {
-                    return Some(Address::v4(u32::MAX));
-                }
-                return Some(Address::v4(destination));
-            }
-            at += 1;
-        }
-        if self.config.gateway4 == 0 {
-            return None;
-        }
-        Some(Address::v4(self.config.gateway4))
     }
 
     /// The IPv6 next hop for `destination`: the destination when it is
@@ -366,23 +392,34 @@ impl<M: Memory> Host<M> {
 
     /// The header for a transport's unit sent with `send`: its length and
     /// the next hop the link takes it to, with its TOS (RFC 1122 2.4).
+    #[inline]
     #[must_use]
     pub fn header_for(&self, send: &Send) -> Option<Header<Frame<()>>> {
-        let (len, hop) = match send.destination {
-            Address::V4(d) => (v4::HEADER, self.route4(u32::from_be_bytes(d))),
-            Address::V6(d) => (v6::HEADER, self.hop6(&send.source, u128::from_be_bytes(d))),
-        };
-        match hop {
-            Some(next_hop) => Some(Header {
-                len,
-                requested: Frame {
-                    next_hop,
-                    bytes: (),
-                    tos: send.tos,
-                },
-                least: 0,
-            }),
-            None => None,
+        match send.destination {
+            Address::V4(d) => match self.route4_v4(u32::from_be_bytes(d)) {
+                Some(hop) => Some(Header {
+                    len: v4::HEADER,
+                    requested: Frame {
+                        next_hop: Address::v4(hop),
+                        bytes: (),
+                        tos: send.tos,
+                    },
+                    least: 0,
+                }),
+                None => None,
+            },
+            Address::V6(d) => match self.hop6(&send.source, u128::from_be_bytes(d)) {
+                Some(next_hop) => Some(Header {
+                    len: v6::HEADER,
+                    requested: Frame {
+                        next_hop,
+                        bytes: (),
+                        tos: send.tos,
+                    },
+                    least: 0,
+                }),
+                None => None,
+            },
         }
     }
 }
@@ -545,7 +582,7 @@ impl<M: Memory> Layer for Ip<M> {
             (Address::V4(s), Address::V4(d)) => {
                 let destination = u32::from_be_bytes(d);
                 if host.last4.0 != destination {
-                    host.last4 = (destination, host.next_hop4(destination));
+                    host.last4 = (destination, host.next_hop4_v4(destination));
                 }
                 let id = host.identification;
                 host.identification = id.wrapping_add(1);

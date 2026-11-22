@@ -270,18 +270,26 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// The RTT sample of a segment's echoed timestamp, when Timestamps were
     /// agreed: without them the option is ignored (RFC 7323 section 3.2).
     #[inline]
-    fn sample_from(&mut self, seg: &Seg) {
+    fn sample_from_stamps(&mut self, stamps: Option<(u32, u32)>) {
         let on = matches!(self.agreed.stamps, Stamps::On);
-        if let Some((_, echo)) = seg.stamps
+        if let Some((_, echo)) = stamps
             && on
         {
             self.sample(echo);
         }
     }
 
+    /// The RTT sample of a segment's echoed timestamp, when Timestamps were
+    /// agreed: without them the option is ignored (RFC 7323 section 3.2).
+    #[inline]
+    fn sample_from(&mut self, seg: &Seg) {
+        self.sample_from_stamps(seg.stamps);
+    }
+
     /// An RTT sample from the echoed timestamp `echo` (RFC 7323 section
     /// 4.1): the segment it echoes was sent at that time on this end's
     /// clock.
+    #[inline]
     fn sample(&mut self, echo: u32) {
         let now = self.now & 0xffff_ffff;
         let sent = u64::from(echo);
@@ -360,28 +368,121 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// PAWS (RFC 7323 section 5.3): a segment whose `TSval` is older than
     /// TS.Recent is not acceptable. A reset is exempt.
-    const fn paws_rejects(&self, seg: &Seg) -> bool {
-        if has(seg.flags, RST) {
+    #[inline]
+    const fn paws_rejects_fields(&self, flags: u8, stamps: Option<(u32, u32)>) -> bool {
+        if has(flags, RST) {
             return false;
         }
         if !matches!(self.agreed.stamps, Stamps::On) {
             return false;
         }
-        match seg.stamps {
+        match stamps {
             Some((value, _)) => lt32(value, self.ts_recent),
             None => false,
         }
     }
 
+    /// PAWS (RFC 7323 section 5.3): a segment whose `TSval` is older than
+    /// TS.Recent is not acceptable. A reset is exempt.
+    const fn paws_rejects(&self, seg: &Seg) -> bool {
+        self.paws_rejects_fields(seg.flags, seg.stamps)
+    }
+
     /// SEGMENT ARRIVES in the synchronized states and SYN-RECEIVED (section
     /// 3.10.7.4): the eight checks in order. `bytes` are the segment's
     /// octets.
+    ///
+    /// Established, in-order ACK/data segments with no SYN/RST/FIN/URG,
+    /// no early segments, no queued FIN, no idle timers and clean PAWS take
+    /// the Van Jacobson header-predicted path; every other segment takes
+    /// `arrive_open_general` with identical RFC 9293/7323/5961 semantics.
     #[allow(
         clippy::inline_always,
-        reason = "inlining into Tcp::take keeps Seg in registers and avoids stack STLF"
+        clippy::too_many_lines,
+        reason = "inlining header prediction into Tcp::take keeps Seg in registers and avoids stack STLF"
     )]
     #[inline(always)]
-    pub fn arrive_open(&mut self, seg: &Seg, bytes: &[u8]) -> Reply {
+    pub fn arrive_open(&mut self, seg: Seg, bytes: &[u8]) -> Reply {
+        let predicted = matches!(self.state, State::Established)
+            & ((seg.flags & (SYN | RST | FIN | URG | ACK)) == ACK)
+            & (seg.seq == wire(self.recv.next))
+            & (self.recv.early.len == 0)
+            & matches!(self.send.fin, Fin::None)
+            & matches!(self.idle, crate::conn::Idle::Off)
+            & !self.paws_rejects_fields(seg.flags, seg.stamps);
+        if predicted {
+            if seg.text > 0 {
+                let text = seg.text as u64;
+                if (seg.ack == wire(self.send.una))
+                    & (self.send.una <= self.send.max)
+                    & (text <= self.receive_window())
+                    & (text <= self.room())
+                {
+                    let offered = u64::from(seg.window) << self.agreed.send_shift;
+                    if offered > self.send.max_window {
+                        self.send.max_window = offered;
+                    }
+                    self.update_window(self.recv.next, self.send.una, seg.window);
+                    if let Some((value, _)) = seg.stamps
+                        && self.recv.next <= self.last_ack_sent
+                    {
+                        self.ts_recent = value;
+                    }
+                    let taken = self.recv.buffer.write(&bytes[seg.at..seg.at + seg.text]);
+                    self.recv.next += taken as u64;
+                    self.changed = true;
+                    self.text_taken();
+                    if self.recv.next >= LIMIT {
+                        self.reset();
+                    }
+                    if self.ack_owed
+                        | (self.unsent() > 0)
+                        | !matches!(self.resend, Resend::No)
+                        | matches!(self.keep_alive_owed, crate::conn::KeepAlive::Owed)
+                        | (self.send.next == self.send.iss)
+                    {
+                        self.owes = true;
+                    }
+                    return Reply::None;
+                }
+            } else {
+                let ack = lift_seq(self.send.una, seg.ack);
+                if (self.send.una < ack) & (ack <= self.send.max) {
+                    let offered = u64::from(seg.window) << self.agreed.send_shift;
+                    if offered > self.send.max_window {
+                        self.send.max_window = offered;
+                    }
+                    self.advance_una(ack, seg.stamps);
+                    self.update_window(self.recv.next, ack, seg.window);
+                    if let Some((value, _)) = seg.stamps
+                        && self.recv.next <= self.last_ack_sent
+                    {
+                        self.ts_recent = value;
+                    }
+                    if self.recv.next >= LIMIT {
+                        self.reset();
+                    }
+                    if self.ack_owed
+                        | (self.unsent() > 0)
+                        | !matches!(self.resend, Resend::No)
+                        | matches!(self.keep_alive_owed, crate::conn::KeepAlive::Owed)
+                        | (self.send.next == self.send.iss)
+                    {
+                        self.owes = true;
+                    }
+                    return Reply::None;
+                }
+            }
+        }
+        self.arrive_open_general(seg, bytes)
+    }
+
+    /// General RFC 9293 section 3.10.7.4 arrival path for every segment
+    /// outside the header-predicted cases.
+    #[cold]
+    #[inline(never)]
+    fn arrive_open_general(&mut self, seg: Seg, bytes: &[u8]) -> Reply {
+        let seg = &seg;
         let length = segment_length(seg);
         let paws = self.paws_rejects(seg);
         if paws | !acceptable(self.recv.next, self.receive_window(), seg.seq, length) {
@@ -544,7 +645,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
         let una = self.send.una;
         if (una < ack) & (ack <= self.send.max) {
-            self.advance_una(ack, seg);
+            self.advance_una(ack, seg.stamps);
         } else if (ack == una) & (seg.text == 0) & (self.send.max > una) {
             self.duplicate(seg.window);
         }
@@ -600,7 +701,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         reason = "inlining into arrive_ack keeps Seg in registers and avoids stack STLF"
     )]
     #[inline(always)]
-    fn advance_una(&mut self, ack: u64, seg: &Seg) {
+    fn advance_una(&mut self, ack: u64, stamps: Option<(u32, u32)>) {
         let una = self.send.una;
         let fin_at = match self.send.fin {
             Fin::Sent(at) => at,
@@ -616,7 +717,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if self.send.next < ack {
             self.send.next = ack;
         }
-        self.sample_from(seg);
+        self.sample_from_stamps(stamps);
         let next = self.send.max;
         self.congestion = congestion::new_ack(self.congestion, acked, una, next);
         if ack >= self.send.max {

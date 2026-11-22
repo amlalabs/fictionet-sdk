@@ -42,8 +42,8 @@ def user.Conn.open_passive
         {
           self
             with
-            opened := conn.Opened.Passive,
             ends := { self.ends with local_port := port, remote_port := 0#u16 },
+            opened := conn.Opened.Passive,
             bound
         }
     ok (core.result.Result.Ok (), self1)

@@ -25,8 +25,8 @@ namespace fictionet_layer_tcp
     Visibility: public -/
 structure output.Built where
   plan : output.Plan
-  window : Std.U16
   header : Std.Usize
+  window : Std.U16
 
 /-- [fictionet_layer_tcp::Tcp]
     Source: 'layers/tcp/src/lib.rs'

@@ -15,9 +15,9 @@ public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.assemble_Early_clear
 public import FictionetLayerTcp.Groups.seq_LIMIT
-public import FictionetLayerTcp.Groups.conn_MSL_MS
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
+public import FictionetLayerTcp.Groups.conn_MSL_MS
 public import FictionetLayerTcp.Groups.assemble_Early_remove_loop
 public import FictionetLayerTcp.Groups.ring_Ring_write_at
 public import FictionetLayerTcp.Groups.assemble_Early_merge_from_loop
@@ -131,11 +131,11 @@ def arrive.Conn.hold_early
         {
           self
             with
-            recv := { self.recv with buffer := r, early := e },
-            ack_owed := true
+            ack_owed := true,
+            recv := { self.recv with buffer := r, early := e }
         }
     else
-      ok { self with recv := { self.recv with early := e }, ack_owed := true }
+      ok { self with ack_owed := true, recv := { self.recv with early := e } }
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::take_text]:
     Source: 'layers/tcp/src/arrive.rs' -/

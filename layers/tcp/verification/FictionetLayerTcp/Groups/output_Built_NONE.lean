@@ -25,9 +25,9 @@ namespace fictionet_layer_tcp
 @[global_simps, irreducible]
 def output.Built.NONE : output.Built :=
   {
-    plan := { flags := 0#u8, seq := 0#u64, text := 0#u64 },
-    window := 0#u16,
-    header := 0#usize
+    plan := { seq := 0#u64, text := 0#u64, flags := 0#u8 },
+    header := 0#usize,
+    window := 0#u16
   }
 
 end fictionet_layer_tcp

@@ -67,11 +67,11 @@ def output.Conn.retransmit_timeout
         self
           with
           state := s,
-          send := { self.send with next := i },
+          resend := conn.Resend.No,
           timers := t1,
-          rtt := t,
+          send := { self.send with next := i },
           congestion := c,
-          resend := conn.Resend.No
+          rtt := t
       }
   let i2 ← lift (core.num.U64.saturating_add now i1)
   ok
@@ -79,11 +79,11 @@ def output.Conn.retransmit_timeout
       self
         with
         state := s,
-        send := { self.send with next := i },
+        resend := conn.Resend.No,
         timers := { t1 with retransmit := i2 },
-        rtt := t,
+        send := { self.send with next := i },
         congestion := c,
-        resend := conn.Resend.No
+        rtt := t
     }
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::tick]:
@@ -105,11 +105,11 @@ def output.Conn.tick
     if b1
     then
       arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst { self with now := i, owes := true }
+        coreconvertAsMutBSliceU8Inst { self with owes := true, now := i }
     else
       let (b2, self1) ←
         alive.Conn.idle_due coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst { self with now := i, owes := true } now
+          coreconvertAsMutBSliceU8Inst { self with owes := true, now := i } now
       if b2
       then ok self1
       else
@@ -121,12 +121,12 @@ def output.Conn.tick
               coreconvertAsMutBSliceU8Inst self1 now
           else ok self1
         let b4 ← seq.reached self2.timers.ack now
-        let (i1, b5) ←
+        let (b5, i1) ←
           if b4
-          then ok (seq.FAR, true)
-          else ok (self2.timers.ack, self2.ack_owed)
+          then ok (true, seq.FAR)
+          else ok (self2.ack_owed, self2.timers.ack)
         let t ← conn.Timers.settle { self2.timers with ack := i1 }
-        ok { self2 with timers := t, ack_owed := b5 }
+        ok { self2 with ack_owed := b5, timers := t }
   else ok { self with now := i }
 
 end fictionet_layer_tcp

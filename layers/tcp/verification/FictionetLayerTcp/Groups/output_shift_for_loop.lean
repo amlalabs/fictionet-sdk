@@ -102,7 +102,17 @@ def user.Conn.start_sending
     {
       self1
         with
-        isn := conn.Isn.Due,
+        ack_owed := false,
+        agreed :=
+          {
+            self1.agreed
+              with
+              send_shift := 0#u8,
+              receive_shift := i1,
+              stamps := conn.Stamps.Off,
+              scaling := conn.Scaling.Off
+          },
+        timers := conn.Timers.NONE,
         send :=
           {
             self1.send
@@ -116,19 +126,9 @@ def user.Conn.start_sending
           {
             self1.recv
               with
-              fin := false, buffer := r1, early := e, unacknowledged := 0#u8
+              buffer := r1, unacknowledged := 0#u8, fin := false, early := e
           },
-        agreed :=
-          {
-            self1.agreed
-              with
-              send_shift := 0#u8,
-              receive_shift := i1,
-              stamps := conn.Stamps.Off,
-              scaling := conn.Scaling.Off
-          },
-        timers := conn.Timers.NONE,
-        ack_owed := false
+        isn := conn.Isn.Due
     }
 
 /-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B>}::accept_syn]:
@@ -143,7 +143,7 @@ def user.Conn.accept_syn
   := do
   let self1 ←
     user.Conn.start_sending coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst { self with ends, now, owes := true }
+      coreconvertAsMutBSliceU8Inst { self with owes := true, now, ends }
   let i ← lift (core.convert.num.FromU64U32.from seg.seq)
   let i1 ← seq.CYCLE + i
   let i2 ← i1 + 1#u64
@@ -152,9 +152,9 @@ def user.Conn.accept_syn
       {
         self1
           with
+          last_ack_sent := i2,
           recv :=
-            { self1.recv with irs := i1, next := i2, edge := i2, urgent := i2 },
-          last_ack_sent := i2
+            { self1.recv with next := i2, edge := i2, irs := i1, urgent := i2 }
       } mss window_scale seg.stamps self1.agreed.receive_shift
   let i3 ← lift (core.convert.num.FromU64U16.from seg.window)
   let self3 ←

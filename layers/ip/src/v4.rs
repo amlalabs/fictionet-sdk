@@ -65,7 +65,11 @@ pub struct V4 {
 /// Length at least the header and at most the packet, the header checksum
 /// right (RFC 1122 section 3.2.1.1 and 3.2.1.2: "MUST silently discard"),
 /// and options of a form RFC 791 allows.
-#[inline]
+#[allow(
+    clippy::inline_always,
+    reason = "inlining into v4::arrive keeps the 5 header words in registers and eliminates Option<V4> stack return STLF"
+)]
+#[inline(always)]
 #[must_use]
 pub fn header_ok4(p: &[u8]) -> Option<V4> {
     if p.len() < HEADER {

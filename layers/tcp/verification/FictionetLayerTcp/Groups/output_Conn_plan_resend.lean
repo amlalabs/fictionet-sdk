@@ -53,7 +53,7 @@ def output.Conn.plan_resend
   if fin
   then
     let flags1 ← lift (flags ||| arrive.FIN)
-    ok { flags := flags1, seq := self.send.una, text }
-  else ok { flags, seq := self.send.una, text }
+    ok { seq := self.send.una, text, flags := flags1 }
+  else ok { seq := self.send.una, text, flags }
 
 end fictionet_layer_tcp

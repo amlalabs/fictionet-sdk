@@ -89,7 +89,7 @@ def user.Conn.open_active
     let self1 ←
       user.Conn.start_sending coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst
-        { self with opened := conn.Opened.Active, ends, now, owes := true }
+        { self with owes := true, now, ends, opened := conn.Opened.Active }
     let (i, i1) ←
       user.Conn.mss_for coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst ends.network
@@ -98,9 +98,9 @@ def user.Conn.open_active
         self1
           with
           state := conn.State.SynSent,
-          recv := { self1.recv with next := seq.CYCLE, edge := seq.CYCLE },
+          changed := true,
           agreed := { self1.agreed with send_mss := i1, receive_mss := i },
-          changed := true
+          recv := { self1.recv with next := seq.CYCLE, edge := seq.CYCLE }
       })
   | some e => ok (core.result.Result.Err e, { self with owes := true })
 

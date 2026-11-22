@@ -5,7 +5,6 @@ public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.seq_min64
-public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
@@ -105,7 +104,7 @@ def congestion.new_ack
 def arrive.Conn.advance_una
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (ack : Std.U64) (seg : arrive.Seg) :
+  (self : conn.Conn B) (ack : Std.U64) (stamps : Option (Std.U32 × Std.U32)) :
   Result (conn.Conn B)
   := do
   let (f, fin_at) ←
@@ -125,14 +124,14 @@ def arrive.Conn.advance_una
              then ok ack
              else ok self.send.next
   let self1 ←
-    arrive.Conn.sample_from coreconvertAsRefBSliceU8Inst
+    arrive.Conn.sample_from_stamps coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst
       {
         self
           with
           send :=
             { self.send with una := ack, next := i2, buffer := r, fin := f }
-      } seg
+      } stamps
   let c ←
     congestion.new_ack self1.congestion acked self.send.una self1.send.max
   if ack >= self1.send.max

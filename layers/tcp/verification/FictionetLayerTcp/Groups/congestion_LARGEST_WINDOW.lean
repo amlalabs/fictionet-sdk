@@ -86,12 +86,12 @@ def arrive.Conn.agree
                  then ok 14#u8
                  else ok shift
       ok (i2, offered_shift, conn.Scaling.On)
-  let (s1, i2, options) ←
+  let (i2, s1, options) ←
     match stamps with
-    | none => ok (conn.Stamps.Off, self.ts_recent, 0#u64)
+    | none => ok (self.ts_recent, conn.Stamps.Off, 0#u64)
     | some p =>
       let (value, _) := p
-      ok (conn.Stamps.On, value, arrive.TIMESTAMPS_LEN)
+      ok (value, conn.Stamps.On, arrive.TIMESTAMPS_LEN)
   let i3 ← seq.min64 peer ours
   let i4 ← seq.sub0 i3 options
   let c ← congestion.Congestion.new i4
@@ -99,6 +99,7 @@ def arrive.Conn.agree
     {
       self
         with
+        ts_recent := i2,
         ends := { self.ends with network := n },
         agreed :=
           {
@@ -109,7 +110,6 @@ def arrive.Conn.agree
             stamps := s1,
             scaling := s
           },
-        ts_recent := i2,
         congestion := c
     }
 

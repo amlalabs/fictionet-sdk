@@ -73,9 +73,9 @@ def user.Conn.consume
         self
           with
           state := s,
-          recv := { self.recv with buffer := r },
+          owes := true,
           ack_owed := true,
-          owes := true
+          recv := { self.recv with buffer := r }
       }
   else ok { self with state := s, recv := { self.recv with buffer := r } }
 
