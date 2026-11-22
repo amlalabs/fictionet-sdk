@@ -68,7 +68,7 @@ impl Icmp {
 
     /// The first message's length and next hop.
     #[must_use]
-    pub const fn front(&self) -> Option<Header<Frame<()>>> {
+    pub const fn front(&self) -> Option<Header<Frame<usize>>> {
         if self.len == 0 {
             return None;
         }
@@ -77,7 +77,7 @@ impl Icmp {
             len: m.len,
             requested: Frame {
                 next_hop: m.hop,
-                bytes: (),
+                bytes: m.len,
                 tos: 0,
             },
             least: 0,
@@ -93,6 +93,14 @@ impl Icmp {
         let n = m.len;
         if out.len() == n {
             out.copy_from_slice(&m.bytes[..n]);
+        }
+        self.pop();
+    }
+
+    /// Drops the first message.
+    pub const fn pop(&mut self) {
+        if self.len == 0 {
+            return;
         }
         self.start = (self.start + 1) % QUEUE;
         self.len -= 1;

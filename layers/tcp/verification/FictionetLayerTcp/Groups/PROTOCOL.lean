@@ -30,8 +30,8 @@ namespace fictionet_layer_tcp
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def send_of
-  (network : fictionet_proto_tcp.segment.Network) :
-  Result (fictionet_interface_datagrams.IpSend Unit Unit)
+  (network : fictionet_proto_tcp.segment.Network) (len : Std.Usize) :
+  Result (fictionet_interface_datagrams.IpSend Std.Usize Unit)
   := do
   let (source, destination) ← addresses_of network
   ok
@@ -43,7 +43,7 @@ def send_of
       hop_limit := none,
       dont_fragment := true,
       options := (),
-      payload := (),
+      payload := len,
       receiver_limit := none,
       initializing := false
     }

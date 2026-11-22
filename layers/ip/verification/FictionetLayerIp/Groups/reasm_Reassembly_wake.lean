@@ -30,10 +30,10 @@ def reasm.Reassembly.wake
   := do
   ok self.earliest
 
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>> for fictionet_layer_ip::Ip<B>}::wake]:
+/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<usize, ()>, fictionet_interface_packets::Frame<usize>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_ip::Ip<B>}::wake]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
-def Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple.wake
+def Ip.Insts.Fictionet_coreLayerLayerIpSendUsizeTupleFrameUsizeSendRefusal.wake
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (self : Ip B) :

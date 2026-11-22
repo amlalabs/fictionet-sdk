@@ -94,10 +94,10 @@ def ndwire.write
     ok (index_mut_back4 s14)
   | core.result.Result.Err _ => core.slice.Slice.fill core.clone.CloneU8 p 0#u8
 
-/-- [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<()>, fictionet_interface_frames::Device> for fictionet_layer_link::Link}::emit]:
+/-- [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<usize>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_link::Link}::emit]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
-def Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.emit
+def Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal.emit
   (self : Link) (_now : Std.U64) (out : Slice Std.U8) :
   Result (Link × (Slice Std.U8))
   := do

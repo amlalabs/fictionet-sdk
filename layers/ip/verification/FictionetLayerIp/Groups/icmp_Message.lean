@@ -112,7 +112,7 @@ def icmp.Icmp.push (self : icmp.Icmp) : Result icmp.Icmp := do
 def icmp.Icmp.front
   (self : icmp.Icmp) :
   Result (Option (fictionet_core.layer.Header
-    (fictionet_interface_packets.Frame Unit)))
+    (fictionet_interface_packets.Frame Std.Usize)))
   := do
   if self.len = 0#usize
   then ok none
@@ -121,9 +121,21 @@ def icmp.Icmp.front
     ok (some
       {
         len := m.len,
-        requested := { next_hop := m.hop, bytes := (), tos := 0#u8 },
+        requested := { next_hop := m.hop, bytes := m.len, tos := 0#u8 },
         least := 0#usize
       })
+
+/-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Icmp}::pop]:
+    Source: 'layers/ip/src/icmp.rs'
+    Visibility: public -/
+def icmp.Icmp.pop (self : icmp.Icmp) : Result icmp.Icmp := do
+  if self.len = 0#usize
+  then ok self
+  else
+    let i ← self.start + 1#usize
+    let i1 ← i % icmp.QUEUE
+    let i2 ← self.len - 1#usize
+    ok { self with start := i1, len := i2 }
 
 /-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Icmp}::pop_into]:
     Source: 'layers/ip/src/icmp.rs'
@@ -147,10 +159,8 @@ def icmp.Icmp.pop_into
             { «end» := m.len }
         core.slice.Slice.copy_from_slice core.marker.CopyU8 out s
       else ok out
-    let i1 ← self.start + 1#usize
-    let i2 ← i1 % icmp.QUEUE
-    let i3 ← self.len - 1#usize
-    ok ({ self with start := i2, len := i3 }, out1)
+    let self1 ← icmp.Icmp.pop self
+    ok (self1, out1)
 
 /-- [fictionet_layer_ip::icmp::{impl core::default::Default for fictionet_layer_ip::icmp::Icmp}::default]:
     Source: 'layers/ip/src/icmp.rs'

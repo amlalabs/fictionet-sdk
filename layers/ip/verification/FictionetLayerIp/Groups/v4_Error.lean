@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.icmp_Message
-public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v6_HEADER
+public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v6_write_header
 public import FictionetLayerIp.Groups.v6_copy_run
 public import FictionetLayerIp.Groups.v6_ICMP6
