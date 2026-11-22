@@ -509,7 +509,9 @@ impl<M: Memory> Tcp<M> {
             ),
             None => Reply::None,
         };
-        self.owe(ends, reply);
+        if !matches!(reply, Reply::None) {
+            self.owe(ends, reply);
+        }
         Arrived::Row(at)
     }
 
@@ -522,19 +524,36 @@ impl<M: Memory> Tcp<M> {
     )]
     #[inline(always)]
     pub fn choose(&mut self, now: u64) -> Option<(usize, Network)> {
+        let len = self.choose_len(now)?;
+        match self.prepared {
+            Prepared::Reset => Some((len, self.owed.as_ref()[self.owed_start].ends.network)),
+            Prepared::Row(at) => match self.rows.row(at) {
+                Some(row) => Some((len, row.ends.network)),
+                None => None,
+            },
+            Prepared::Nothing => None,
+        }
+    }
+
+    /// Chooses the next segment owed at `now`, recording it in `self.prepared`,
+    /// and returns only its wire length so callers can read its `Network` in
+    /// place without copying the 48-byte enum through the stack.
+    #[allow(
+        clippy::inline_always,
+        reason = "the walk over clear rows is a few instructions, made in every pull"
+    )]
+    #[inline(always)]
+    fn choose_len(&mut self, now: u64) -> Option<usize> {
         if self.owed_len > 0 {
             self.prepared = Prepared::Reset;
-            return Some((
-                segment::FIXED_LEN,
-                self.owed.as_ref()[self.owed_start].ends.network,
-            ));
+            return Some(segment::FIXED_LEN);
         }
         let count = self.rows.count();
         let mut at = if self.turn < count { self.turn } else { 0 };
         let mut seen = 0;
         while seen < count {
-            if let Some(chosen) = self.offer(at, now) {
-                return Some(chosen);
+            if let Some(len) = self.offer(at, now) {
+                return Some(len);
             }
             seen += 1;
             at += 1;
@@ -547,14 +566,14 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// The segment the row at `at` owes at `now`, if any, chosen and kept
-    /// for `emit`: its length and addresses. A row found to owe none is
-    /// marked so, and passed over until something makes it owe one.
+    /// for `emit`: its length. A row found to owe none is marked so, and
+    /// passed over until something makes it owe one.
     #[allow(
         clippy::inline_always,
         reason = "the walk over clear rows is a few instructions, made in every pull"
     )]
     #[inline(always)]
-    fn offer(&mut self, at: usize, now: u64) -> Option<(usize, Network)> {
+    fn offer(&mut self, at: usize, now: u64) -> Option<usize> {
         let Some(row) = self.rows.row_mut(at) else {
             return None;
         };
@@ -571,7 +590,7 @@ impl<M: Memory> Tcp<M> {
             return None;
         }
         self.prepared = Prepared::Row(at);
-        Some((self.built.length(), row.ends.network))
+        Some(self.built.length())
     }
 
     /// The reset an ABORT left owed on the row at `at`, moved to the host's
@@ -579,7 +598,7 @@ impl<M: Memory> Tcp<M> {
     /// over rows stays a few instructions where it is made.
     #[cold]
     #[inline(never)]
-    fn offer_reset(&mut self, at: usize) -> Option<(usize, Network)> {
+    fn offer_reset(&mut self, at: usize) -> Option<usize> {
         let Some(row) = self.rows.row_mut(at) else {
             return None;
         };
@@ -589,7 +608,7 @@ impl<M: Memory> Tcp<M> {
         row.reset = Reset::None;
         self.owe(ends, Reply::Reset(seq));
         self.prepared = Prepared::Reset;
-        Some((segment::FIXED_LEN, ends.network))
+        Some(segment::FIXED_LEN)
     }
 
     /// Chooses the next segment and writes it into the start of `out`.
@@ -906,14 +925,20 @@ impl<M: Memory> Layer for Tcp<M> {
     )]
     #[inline(always)]
     fn prepare(&mut self, now: u64) -> Option<Header<ToIp>> {
-        match self.choose(now) {
-            Some((len, network)) => Some(Header {
-                len,
-                requested: send_of(&network),
-                least: 0,
-            }),
-            None => None,
-        }
+        let len = self.choose_len(now)?;
+        let requested = match self.prepared {
+            Prepared::Row(at) => match self.rows.row(at) {
+                Some(row) => send_of(&row.ends.network),
+                None => return None,
+            },
+            Prepared::Reset => send_of(&self.owed.as_ref()[self.owed_start].ends.network),
+            Prepared::Nothing => return None,
+        };
+        Some(Header {
+            len,
+            requested,
+            least: 0,
+        })
     }
 
     #[inline]

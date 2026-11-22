@@ -215,6 +215,11 @@ const fn single_host(source: u32) -> bool {
 /// reassembled, the whole datagram handed up with IP's facts about it
 /// (`interfaces/datagrams`' `Datagram`, its octets read in place), ICMP
 /// answered here.
+#[allow(
+    clippy::inline_always,
+    reason = "fusing IPv4 arrival with Chain::arrive lets LLVM thread Transport straight to TCP/UDP"
+)]
+#[inline(always)]
 pub fn arrive<'a, M: Memory>(
     ip: &mut Ip<M>,
     now: u64,
@@ -333,6 +338,7 @@ fn specific<M: Memory>(host: &Host<M>, ours: bool) -> Specific {
 /// dropped.
 // Off the datagram path: kept out of line so `deliver` stays small enough
 // to inline wherever it is called.
+#[cold]
 #[inline(never)]
 fn icmp<'a, M: Memory>(
     host: &mut Host<M>,

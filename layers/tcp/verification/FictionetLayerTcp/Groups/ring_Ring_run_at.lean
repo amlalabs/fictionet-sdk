@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
-public import FictionetCodec.Groups.checksum_copy_total_le_loop
+public import FictionetCodec.Groups.checksum_copy_long_le
 public import FictionetProtoTcp.Groups.segment_sack_sum_loop
 public import FictionetProtoTcp.Groups.segment_seal
 public import FictionetLayerTcp.Groups.ring_Ring
@@ -26,6 +26,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::ring::{fictionet_layer_tcp::ring::Ring<B>}::run_at]:

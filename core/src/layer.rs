@@ -141,6 +141,7 @@ pub enum NoUnit {}
 
 /// What a layer did with a record from below.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(C)]
 pub enum Arrival<A, R> {
     /// Kept or dropped here: nothing goes up.
     Done,

@@ -54,6 +54,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::shift_for]: loop 0:
     Source: 'layers/tcp/src/output.rs'
@@ -299,8 +302,17 @@ def Tcp.take
               now
           let t1 := row_mut_back (some row1)
           ok (t1, reply1)
-      let self1 ← Tcp.owe memoryMemoryInst { self with rows := t } ends reply
-      ok (Arrived.Row «at», self1)
+      let b ←
+        match reply with
+        | arrive.Reply.None => ok true
+        | arrive.Reply.Reset _ => ok false
+        | arrive.Reply.ResetAck _ => ok false
+      if b
+      then ok (Arrived.Row «at», { self with rows := t })
+      else
+        let self1 ←
+          Tcp.owe memoryMemoryInst { self with rows := t } ends reply
+        ok (Arrived.Row «at», self1)
   | core.result.Result.Err _ => ok (Arrived.Dropped, self)
 
 end fictionet_layer_tcp

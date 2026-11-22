@@ -454,7 +454,11 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
     type Refusal = Taken;
     type UpperRefusal = Refusal<'a>;
 
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "fusing IPv4 arrival with Chain::arrive avoids spilling Arrival onto the stack"
+    )]
+    #[inline(always)]
     fn arrive(&mut self, now: u64, below: IpInput<&'a [u8]>) -> Arrival<Above<'a>, Taken> {
         match below {
             IpInput::Ipv4 { bytes, link } => v4::arrive(self, now, link, bytes),
