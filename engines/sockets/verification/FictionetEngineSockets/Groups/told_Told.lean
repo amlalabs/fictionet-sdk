@@ -4,8 +4,12 @@ public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.queue_Queue
 public import FictionetInterfaceDatagramsWithPorts.Groups.ToUdp
+public import FictionetInterfaceSockets.Groups.Asked
+public import FictionetInterfaceSockets.Groups.CallError
+public import FictionetInterfaceSockets.Groups.Command
 public import FictionetInterfaceSockets.Groups.Event
 public import FictionetInterfaceStreams.Groups.Command
+public import FictionetInterfaceStreams.Groups.Notice
 public import FictionetInterfaceStreams.Groups.Opening
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,6 +28,37 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
+/-- [fictionet_engine_sockets::told::Told]
+    Source: 'engines/sockets/src/told.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive told.Told (P : Type _) (F : Type _) (I : Type _) (R : Type _) (C :
+  Type _) where
+| Bound : fictionet_core.pool.Id → told.Told P F I R C
+| Refused : told.Told P F I R C
+| RefusedOpening :
+  fictionet_interface_sockets.Asked →
+  F →
+  F →
+  fictionet_interface_sockets.CallError →
+  told.Told P F I R C
+| NewConnection : fictionet_core.pool.Id → P → told.Told P F I R C
+| Accepted :
+  fictionet_core.pool.Id →
+  fictionet_core.pool.Id →
+  P →
+  told.Told P F I R C
+| Opening : fictionet_core.pool.Id → told.Told P F I R C
+| Opened : fictionet_core.pool.Id → P → told.Told P F I R C
+| Stream :
+  fictionet_core.pool.Id →
+  fictionet_interface_streams.Notice R C →
+  told.Told P F I R C
+| Closed : fictionet_core.pool.Id → F → F → told.Told P F I R C
+| Released : fictionet_core.pool.Id → F → F → told.Told P F I R C
+| Status : fictionet_core.pool.Id → I → told.Told P F I R C
+| Writable : fictionet_core.pool.Id → Std.Usize → told.Told P F I R C
+
 /-- [fictionet_engine_sockets::Sockets]
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
@@ -38,9 +73,15 @@ structure Sockets (M : Type _) (Clause0_Endpoint : Type _) (Clause0_Peer :
   links : Clause0_Links
   awaiting : Option fictionet_core.pool.Id
   awaiting_last : Option fictionet_core.pool.Id
-  up : fictionet_core.queue.Queue (fictionet_interface_sockets.Event
+  up : fictionet_core.queue.Queue (told.Told Clause0_Peer Clause0_Buffer
+    Clause0_Info Clause0_Report Clause0_Error) 4#usize
+  refusals : fictionet_core.queue.Queue ((fictionet_interface_sockets.Command
+    Clause0_Datagram Clause0_Params Clause0_Settings) ×
+    fictionet_interface_sockets.CallError) 4#usize
+  from_udp : fictionet_core.queue.Queue (fictionet_interface_sockets.Event
     Clause0_Peer Clause0_Buffer Clause0_Datagram Clause0_Message Clause0_Info
     Clause0_Params Clause0_Settings Clause0_Report Clause0_Error) 4#usize
+  order : Std.U8
   tcp_open : fictionet_core.queue.Queue (fictionet_interface_streams.Opening
     Clause0_Endpoint Clause0_Buffer) 4#usize
   tcp : fictionet_core.queue.Queue (fictionet_interface_streams.Command

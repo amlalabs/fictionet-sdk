@@ -11,7 +11,7 @@ public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_Insts_Fiction
 public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_Insts_Fictionet_codecEmitEmit_emit_loop
 public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_new
 public import FictionetProtoHpack.Groups.hpack_Error
-public import FictionetProtoHpack.Groups.hpack_Literal
+public import FictionetProtoHpack.Groups.hpack_check_coding
 public import FictionetProtoHpack.Groups.hpack_Indexing_prefix
 public import FictionetProtoHpack.Groups.hpack_Name
 @[expose] public section

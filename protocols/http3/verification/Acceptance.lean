@@ -4,6 +4,7 @@ import Http3Rfc.StreamHeader
 import Http3Rfc.FrameRfc
 import Http3Rfc.StreamEmit
 import Http3Rfc.FrameEmitRfc
+import Http3Rfc.FramesRfc
 
 /-! # RFC acceptance of the HTTP/3 codec
 
@@ -106,6 +107,38 @@ claim needs an output for it, and that reader gives none. -/
     exact hm (by decide) (by decide))
   (pin := 296038008798018414)
 
+/-! ## A stream of frames (Section 7.1)
+
+The reader is reset from the state `Frame::parser()` gives. The refutation
+is again a reader that ignores every octet, on an empty DATA frame, the
+whole of the stream's split. -/
+
+#rfc_acceptance Http3Rfc.frames_rfc
+  (witness := by
+    obtain ⟨s0, -, -⟩ := Http3Rfc.Frame.parser_at
+    exact ⟨s0, [], by have := Http3Rfc.usize_big; simp; omega, trivial⟩)
+  (mutant http3.ReadFrame.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
+  (refutes := fun claim => by
+    obtain ⟨s0, -, -⟩ := Http3Rfc.Frame.parser_at
+    obtain ⟨s, o, s', hrun, hnext, hm⟩ :=
+      claim s0 [0#u8, 0#u8] (by have := Http3Rfc.usize_big; simp; omega)
+    have hsplit : Http3Spec.splitFrames
+        (List.map (fun b : U8 => UInt8.ofBitVec (UScalar.bv b)) [0#u8, 0#u8]) =
+        ([⟨0, []⟩], []) := by decide
+    rw [hsplit] at hm
+    have hs : s.out = none := by
+      obtain ⟨p0, hp0, hat⟩ := Http3Rfc.Frame.reset_at s0
+      rw [hp0] at hrun
+      simp [List.foldlM_cons] at hrun
+      subst hrun
+      exact hat.out
+    have ho : o = none := by
+      simp [http3.ReadFrame.Insts.Fictionet_coreSourceResultFedFrameError.next, hs] at hnext
+      exact hnext.1.symm
+    subst ho
+    exact hm (by decide) (by decide))
+  (pin := 15986805150535106285)
+
 /-! ## Writing a stream header (Sections 6.2, 6.2.2, 6.2.3)
 
 The witness is the control stream header, type 0x00 in one octet. The
@@ -173,9 +206,6 @@ theorem emptyData_pri : (Http3Spec.Frame.data []).type ≠ 984832 ∧
 
 Rules still not covered, and why:
 
-* `splitFrames`: the crate reads one frame per reader (`frame_rfc`, which
-  leaves the octets after the frame unread); reading a stream of frames is
-  its caller's loop over `ReadFrame::reset`, which no theorem here states.
 * `H3Error.code`: the crate holds the codes only as the constants of
   `error_code`, and no function of it maps an outcome to a code.
   `error_codes_rfc` proves each constant is its `H3Error.code`, but the
@@ -189,7 +219,7 @@ Rules still not covered, and why:
   Http3Spec.isReservedH2FrameType => Http3Rfc.allowed_kind_rfc
   Http3Spec.isDefinedFrameType => Http3Rfc.known_kind_rfc
   Http3Spec.splitFrame => Http3Rfc.frame_rfc
-  Http3Spec.splitFrames => not covered
+  Http3Spec.splitFrames => Http3Rfc.frames_rfc
   Http3Spec.exactlyOneVarint => Http3Rfc.frame_rfc
   Http3Spec.settingsParams => Http3Rfc.frame_rfc
   Http3Spec.hasDup => Http3Rfc.frame_rfc
