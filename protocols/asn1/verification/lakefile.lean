@@ -20,3 +20,4 @@ package protoAsn1 where
 @[default_target] lean_lib Asn1Time
 @[default_target] lean_lib Asn1Ucs
 @[default_target] lean_lib Asn1Utf8
+@[default_target] lean_lib Asn1SetOrder

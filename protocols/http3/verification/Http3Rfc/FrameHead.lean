@@ -21,11 +21,16 @@ namespace Http3Rfc.Frame
 def FrameClaim (input : List U8) (s : http3.ReadFrame) : Prop :=
   match Http3Spec.splitFrame (octs input) with
   | none => (∀ v, s.out ≠ some (.Ok v)) ∧ (input ≠ [] → s.out = none → s.at ≠ .Done ∧ s.used.val ≠ 0)
-  | some (r, rest) => r.type ≠ 984832 → r.type ≠ 984833 →
-    match s.out with
-    | some (.Ok (.Last f)) => octs (input.drop s.used.val) = rest ∧ Accepted input r.type r.payload f
-    | some (.Err _) => Refused r.type r.payload
-    | _ => False
+  | some (r, rest) =>
+    (r.type ≠ 984832 → r.type ≠ 984833 →
+      match s.out with
+      | some (.Ok (.Last f)) => octs (input.drop s.used.val) = rest ∧ Accepted input r.type r.payload f
+      | some (.Err _) => Refused r.type r.payload
+      | _ => False) ∧
+    (r.type = 984832 ∨ r.type = 984833 →
+      (∃ e, s.out = some (.Err e)) ∨
+      ∃ f, s.out = some (.Ok (.Last f)) ∧ octs (input.drop s.used.val) = rest ∧
+        PriMeans input r.type r.payload f)
 
 /-- Reading a frame header: `p` is its octets so far. -/
 structure HeadAt (s : http3.ReadFrame) (p : List U8) : Prop where
@@ -116,7 +121,7 @@ theorem claim_refused (hdr l : List U8) (s : http3.ReadFrame)
   split
   · exact ⟨fun v h => (by rw [he] at h; cases h), fun _ h => (by rw [he] at h; cases h)⟩
   · rename_i r rest hsplit
-    intro _ _
+    refine ⟨fun _ _ => ?_, fun _ => Or.inl ⟨e, he⟩⟩
     simp only [he]
     exact hr r rest hsplit
 
@@ -188,8 +193,8 @@ theorem after_header (s : http3.ReadFrame) (hint : IntOn s.integer []) (hset : S
         unfold FrameClaim
         rw [hsplit, hz]
         simp only [Nat.not_lt_zero, ↓reduceIte, List.take_zero, List.drop_zero]
-        intro _ _
-        refine ⟨by simp [hS'u, begun, hu], fun _ _ => ?_⟩
+        refine ⟨fun _ _ => ⟨by simp [hS'u, begun, hu], fun _ _ => ?_⟩,
+          fun hp => absurd hp (by omega)⟩
         have hset0 := set_end_whole _ [] [] hset
         rw [h4, check_settings _ [] (by simpa using hset0.2) (by simp) (by simp)]
         refine ⟨rfl, rfl, by simp [begun, h4], by simp [begun, hz], _, rfl, ?_, by simp [begun, hset.count]⟩
@@ -206,8 +211,9 @@ theorem after_header (s : http3.ReadFrame) (hint : IntOn s.integer []) (hset : S
         unfold FrameClaim
         rw [hsplit, hz]
         simp only [Nat.not_lt_zero, ↓reduceIte, List.take_zero, List.drop_zero]
-        intro _ _
-        refine ⟨by simp [begun, hu], fun _ _ => ?_⟩
+        have hnp : H.kind.value.val ≠ 984832 ∧ H.kind.value.val ≠ 984833 := by
+          rcases hspan with h | h | ⟨-, -, h1, h2⟩ <;> omega
+        refine ⟨fun _ _ => ⟨by simp [begun, hu], fun _ _ => ?_⟩, fun hp => absurd hp (by omega)⟩
         have hseg : seg (hdr ++ l) ⟨u, u⟩ = [] := by simp [seg]
         rcases hspan with h0 | h1 | hun
         · rw [h0, check_data]
@@ -247,10 +253,10 @@ theorem after_header (s : http3.ReadFrame) (hint : IntOn s.integer []) (hset : S
       · exact ⟨fun v h => (by rw [hno] at h; cases h), fun _ _ => ⟨hnd, by omega⟩⟩
       · exact ⟨fun v h => (by rw [he] at h; cases h), fun _ h => (by rw [he] at h; cases h)⟩
     · simp only [hlt, ↓reduceIte] at hout ⊢
-      obtain ⟨hd, ⟨e, he, href⟩ | ⟨f, hf, hus, hspan, hacc⟩⟩ := hout
-      · intro _ _; simp only [he]; exact href
-      · intro h1 h2
-        simp only [hf]
+      obtain ⟨hd, ⟨e, he, href⟩ | ⟨f, hf, hus, hspan, hacc, hpo⟩⟩ := hout
+      · exact ⟨fun _ _ => by simp only [he]; exact href, fun _ => Or.inl ⟨e, he⟩⟩
+      refine ⟨fun h1 h2 => ?_, fun hp => Or.inr ⟨f, hf, ?_, ?_⟩⟩
+      · simp only [hf]
         refine ⟨?_, ?_⟩
         · rw [hus, ← List.take_append_drop H.length.value.val l]
           rw [← List.append_assoc, List.drop_left' (by simp; omega)]
@@ -262,6 +268,13 @@ theorem after_header (s : http3.ReadFrame) (hint : IntOn s.integer []) (hset : S
               exact hspan h1 h2) hacc
           rw [List.append_assoc, List.take_append_drop] at this
           exact this
+      · rw [hus, ← List.take_append_drop H.length.value.val l]
+        rw [← List.append_assoc, List.drop_left' (by simp; omega)]
+        simp [List.map_drop]
+      · have := priMeans_append (hdr ++ l.take H.length.value.val) (l.drop H.length.value.val) _ _ f
+          (hpo hp)
+        rw [List.append_assoc, List.take_append_drop] at this
+        exact this
 
 
 theorem head_short (s : http3.ReadFrame) (p : List U8) (hs : HeadAt s p) :
