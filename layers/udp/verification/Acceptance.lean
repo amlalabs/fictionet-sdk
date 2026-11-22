@@ -25,21 +25,48 @@ def mutS (T : Type) : core.convert.AsMut (Slice T) (Slice T) := ⟨fun x => ok (
 abbrev Sock := Socket (Slice Meta) (Slice U8)
 
 /-- One row of sockets, or none. -/
-def oneRow : fictionet_layer_boundary.Rows (Option Sock) Sock where
+def oneRow : fictionet_core.layer.Rows (Option Sock) Sock where
   count := fun _ => ok 1#usize
   row := fun r i => ok (if i = 0#usize then r else none)
   row_mut := fun r i => ok (if i = 0#usize then r else none, fun o => if i = 0#usize then o else r)
 
 /-- 192.0.2.1 and 198.51.100.2. -/
-def src4 : U32 := 3221225985#u32
-def dst4 : U32 := 3325256706#u32
+def src4 : fictionet_core.addresses.Address := .V4 (Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8])
+def dst4 : fictionet_core.addresses.Address :=
+  .V4 (Std.Array.make 4#usize [198#u8, 51#u8, 100#u8, 2#u8])
 
 /-- The worked datagram's octets (`UdpProtoSpec`, "Worked example"). -/
 def exBytes : List U8 :=
   [4#u8, 210#u8, 0#u8, 53#u8, 0#u8, 11#u8, 0x4A#u8, 0x37#u8, 97#u8, 98#u8, 99#u8]
 
-/-- What IP hands up with it: its addresses and protocol 17. -/
-def exBelow : fictionet_layer_boundary.Datagram := ⟨.V4 src4 dst4, 17#u8⟩
+/-- The IPv4 packet that carries it: a twenty-octet header (version 4, protocol
+17, from 192.0.2.1 to 198.51.100.2; IP's own fields as IP left them), then the
+datagram. -/
+def exPacket : List U8 :=
+  [0x45#u8, 0#u8, 0#u8, 31#u8, 0#u8, 0#u8, 0#u8, 0#u8, 64#u8, 17#u8, 0#u8, 0#u8,
+    192#u8, 0#u8, 2#u8, 1#u8, 198#u8, 51#u8, 100#u8, 2#u8] ++ exBytes
+
+/-- IP's record of it: the datagram from octet 20 to 31 of the packet, a
+unicast to the header destination. -/
+def exDg : fictionet_interface_datagrams.Datagram Unit :=
+  ⟨(), 20#u32, 31#u32, .Destination, .Unicast, true, false, false, true, false⟩
+
+theorem ex_ends :
+    fictionet_interface_datagrams.DatagramTuple.ends_in exDg (sl exPacket) = ok (src4, dst4) := by
+  obtain ⟨a, b, h, ha, hb⟩ := ends_in_v4 exDg (sl exPacket) (by simp [sl, Slice.length, exPacket, exBytes])
+    (by intro x hx; simp [sl, exPacket] at hx; subst hx; decide)
+  have ea : a = Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8] :=
+    Std.Array.ext _ _ (by rw [ha]; simp [sl, exPacket, exBytes])
+  have eb : b = Std.Array.make 4#usize [198#u8, 51#u8, 100#u8, 2#u8] :=
+    Std.Array.ext _ _ (by rw [hb]; simp [sl, exPacket, exBytes])
+  rw [h, ea, eb]
+  rfl
+
+theorem ex_bin :
+    fictionet_interface_datagrams.DatagramTuple.bytes_in exDg (sl exPacket) = ok (sl exBytes) := by
+  obtain ⟨t, h, ht⟩ := bytes_in_spec exDg (sl exPacket) (by decide)
+    (by simp [exDg, sl, Slice.length, exPacket, exBytes])
+  rw [h, Slice.ext t (sl exBytes) (by rw [ht]; simp [exDg, sl, exPacket, exBytes, List.slice])]
 
 /-- The same datagram as `rfc/udp` reads it: unicast, no IP options. -/
 def exArrival : Udp.Host.Arrival where
@@ -78,8 +105,7 @@ def exState : Udp.Host.State := { ports := [port53] }
 
 theorem ex_bytes : exArrival.bytes = octs (sl exBytes).val := by decide
 
-theorem ex_addr : (fromIp exBelow.addresses exArrival) := by
-  exact ⟨by decide +kernel, by decide +kernel⟩
+theorem ex_addr : (fromIp src4 dst4 exArrival) := ⟨rfl, rfl⟩
 
 /-- The receive context of the example. -/
 theorem ex_ctx (ctx : Udp.RecvCtx) (h : exArrival.ctx {} = some ctx) :
@@ -88,7 +114,7 @@ theorem ex_ctx (ctx : Udp.RecvCtx) (h : exArrival.ctx {} = some ctx) :
   rw [dite_eq_left_of_eq_true (eq_true ⟨rfl, rfl⟩)] at h
   exact (Option.some.inj h).symm
 
-theorem ex_ip {R : Type} (rowsI : fictionet_layer_boundary.Rows R Sock) (rows : R) (ctx : Udp.RecvCtx)
+theorem ex_ip {R : Type} (rowsI : fictionet_core.layer.Rows R Sock) (rows : R) (ctx : Udp.RecvCtx)
     (h : exArrival.ctx {} = some ctx) :
     ctx.sourceInvalid = false ∧ Udp.IpDelivery ctx ∧
       (ctx.specificDestination = some ctx.addrs.dst ∨
@@ -174,26 +200,28 @@ theorem port53_receives (ctx : Udp.RecvCtx) (d : Udp.Delivered)
 
 #rfc_acceptance take_rfc
   (witness := ⟨Slice Meta, Slice U8, Option Sock, refS Meta, mutS Meta, refS U8, mutS U8, oneRow,
-    exLayer, exBelow, sl exBytes, exState, exArrival, 1#usize, ex_bytes, ex_addr,
+    exLayer, 17#u8, exDg, sl exPacket, src4, dst4, sl exBytes, exState, exArrival, 1#usize, ex_ends,
+    ex_bin, ex_bytes, ex_addr,
     ex_ip oneRow exLayer.rows, rfl, lawfulS Meta, lawfulS U8, oneRow_R exLayer.rows, rfl, ex_ports,
     ex_wait, ex_queues, trivial⟩)
-  (mutant Udp.take := fun {M P R} _ _ _ _ _ self _ _ => ok (.Refused .Unreachable, self))
+  (mutant Udp.take := fun {M P R} _ _ _ _ _ self _ _ => ok (.Refused { datagram := () }, self))
   (refutes := fun claim => by
     obtain ⟨r, self', hr, ctx, -, hm⟩ := claim (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow
-      exLayer exBelow (sl exBytes) exState exArrival 1#usize ex_bytes ex_addr
+      exLayer 17#u8 exDg (sl exPacket) src4 dst4 (sl exBytes) exState exArrival 1#usize ex_ends ex_bin
+      ex_bytes ex_addr
       (ex_ip oneRow exLayer.rows) rfl (lawfulS Meta) (lawfulS U8) (oneRow_R exLayer.rows) rfl
       ex_ports ex_wait ex_queues
     rw [Result.ok.injEq, Prod.mk.injEq] at hr
     obtain ⟨rfl, rfl⟩ := hr
     obtain ⟨-, ⟨c, -, ⟨d, hd, hun⟩, -⟩, -, -⟩ := hm
     exact hun port53 (List.mem_singleton.2 rfl) (port53_receives c d hd))
-  (pin := 4835831936902339982)
+  (pin := 11099350979026483507)
 
 /-! ## Send -/
 
 /-- The worked datagram queued to send: to 198.51.100.2 port 53, from
 192.0.2.1, three octets of data at the start of the queue's octets. -/
-def exMeta : Meta := ⟨.V4 src4 dst4, 53#u16, 0#usize, 3#usize⟩
+def exMeta : Meta := ⟨src4, dst4, 53#u16, 0#usize, 3#usize⟩
 
 def exTx : Queue (Slice Meta) (Slice U8) := ⟨sl [exMeta], sl [97#u8, 98#u8, 99#u8], 0#usize, 1#usize, 3#usize⟩
 
@@ -222,21 +250,17 @@ theorem send_queues : ∀ i s, i.val < (1#usize).val → oneRow.row sendLayer.ro
   subst hm
   simp [exMeta, sock1234, exTx, sl, Slice.length, Udp.headerLen, Udp.maxLength]
 
-/-- The spec's addresses of translated IP addresses. -/
-def ipAddrsOf : fictionet_layer_boundary.Addresses → Udp.IpAddrs
-  | .V4 s d => .v4 (octs (core.num.U32.to_be_bytes s).val) (octs (core.num.U32.to_be_bytes d).val)
-      (by simp) (by simp)
-  | .V6 s d => .v6 (octs (core.num.U128.to_be_bytes s).val) (octs (core.num.U128.to_be_bytes d).val)
-      (by simp) (by simp)
-
-theorem ipAddrsOf_same (b : fictionet_layer_boundary.Addresses) : (ipOf b (ipAddrsOf b)) := by
-  cases b <;> exact ⟨rfl, rfl⟩
+/-- The spec's addresses of two translated IP addresses of one family. -/
+def ipAddrsOf : fictionet_core.addresses.Address → fictionet_core.addresses.Address → Udp.IpAddrs
+  | .V4 s, .V4 d => .v4 (octs s.val) (octs d.val) (by simp) (by simp)
+  | .V6 s, .V6 d => .v6 (octs s.val) (octs d.val) (by simp) (by simp)
+  | _, _ => .v4 [0, 0, 0, 0] [0, 0, 0, 0] rfl rfl
 
 #rfc_acceptance send_rfc
   (witness := ⟨Slice Meta, Slice U8, Option Sock, refS Meta, mutS Meta, refS U8, mutS U8, oneRow,
     sendLayer, 0#u64, 1#usize, lawfulS Meta, lawfulS U8, oneRow_R sendLayer.rows, rfl, send_turn,
     send_queues, trivial⟩)
-  (mutant Udp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.emit :=
+  (mutant Udp.Insts.Fictionet_coreLayerLayerUpDatagramTupleTransportErrorTupleIcmpMessageFromUdpUsizeTupleIcmpMessageToUdpUsizeTupleIpSendTupleTuplePortUnreachableTupleRecvError.emit :=
     fun {M P R} _ _ _ _ _ self _ out => ok (self, out))
   (refutes := fun claim => by
     obtain ⟨o, self1, -, hm⟩ := claim (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow sendLayer
@@ -244,7 +268,7 @@ theorem ipAddrsOf_same (b : fictionet_layer_boundary.Addresses) : (ipOf b (ipAdd
     rcases o with _ | h
     · have := hm 0#usize sock1234 (by decide) rfl
       simp [sock1234, exTx] at this
-    · obtain ⟨-, i, s, met, pay, m, hi, hrow, -, hmet, hpay, hmm, hlen, hall⟩ := hm
+    · obtain ⟨-, i, s, met, pay, m, hi, hrow, -, hmet, hpay, hmm, hdst, hsrc, hlen, hall⟩ := hm
       obtain ⟨-, hs⟩ := oneRow_some hi hrow
       simp only [sendLayer, Option.some.injEq] at hs
       subst hs
@@ -255,14 +279,25 @@ theorem ipAddrsOf_same (b : fictionet_layer_boundary.Addresses) : (ipOf b (ipAdd
       have h11 : h.len.val = 11 := by
         rw [hlen]; simp [Udp.layout, exMeta, sock1234, exTx, sl, Udp.beBytes, Wire.beBytes]
       obtain ⟨self2, out', hem, hlay, -⟩ := hall (sl (List.replicate 11 0#u8))
-        (by simp [sl, Slice.length, h11]) (ipAddrsOf h.requested.addresses)
-        (ipAddrsOf_same h.requested.addresses)
+        (by simp [sl, Slice.length, h11]) (ipAddrsOf src4 dst4) (by
+          have hr : resolved src4 0#u32 0#u128 = ok src4 := by
+            have hz : core.num.U32.from_be_bytes (Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8]) ≠
+                0#u32 := by
+              intro e
+              have := congrArg UScalar.val e
+              rw [CodecMeaning.u32_from_be_bytes] at this
+              revert this; decide
+            simp [resolved, src4, lift, hz]
+          simp only [exMeta, sendLayer] at hsrc hdst
+          rw [hr, Result.ok.injEq] at hsrc
+          rw [hdst, ← hsrc]
+          exact ⟨rfl, rfl⟩)
       rw [Result.ok.injEq, Prod.mk.injEq] at hem
       obtain ⟨-, rfl⟩ := hem
       have := congrArg List.head? hlay
       simp [sl, Udp.layout, Udp.beBytes, Wire.beBytes, sock1234] at this
       revert this
       decide)
-  (pin := 5624365487111360314)
+  (pin := 12349216609830506688)
 
 end UdpLayerAcceptance

@@ -23,7 +23,9 @@ gives) and every `Rows` whose `row` and `row_mut` see the same socket.
   receive ports are the bound sockets (port not zero, `remote` none, the
   socket's local address or every one), and in which a socket with a queued
   datagram has one waiting (`State.Waiting`). For every datagram IP hands
-  up, `take` does what `ArrivalAllowed` allows:
+  up (`Up::Upward(Upward::Transport)` of `interfaces/datagrams`, its
+  addresses and octets read in the packet by `Datagram<()>::ends_in` and
+  `bytes_in`), `take` does what `ArrivalAllowed` allows:
   - it drops (`Done`, layer unchanged) exactly the datagrams the wire rules
     discard and never accept (`Udp.Receive ... (.accept d)` impossible): a
     short header, a Length below eight or past the octets, a nonzero
@@ -34,13 +36,14 @@ gives) and every `Rows` whose `row` and `row_mut` see the same socket.
     whenever RFC 1122 3.2.2 and RFC 4443 2.4 (e) allow an ICMP error;
   - otherwise it gives the datagram to the first socket that takes it:
     `deliver`, the queue then holding exactly the datagram's data, its
-    addresses and its source port (zero for none, `replyPort`) appended at
+    destination as `local`, its source as `remote`, and its source port (zero for none, `replyPort`) appended at
     the back, or, when that socket's queue has no room, `lost`, which
     `rfc/udp` allows only for a receive buffer that still holds data the
     application has not received (RFC 8085 5).
 * `send_rfc` (send). `prepare` picks the next socket with a queued datagram
   (round robin from `turn`), or none exactly when no socket has one; its
-  header asks IP for protocol 17 and gives the length of the datagram
+  SEND (`IpSend`) asks IP for protocol 17, to the entry's `remote`, from its
+  `local` as `resolved` gives it, and its length is that of the datagram
   `rfc/udp`'s `layout` makes of the queued data and the two ports. `emit`
   on an output of that length writes exactly that datagram with the Checksum
   field `transmittedChecksum (computedChecksum A ...)` over the addresses
@@ -53,11 +56,13 @@ What the statements assume, beyond the storage reading back:
   check it), IP supplied a specific destination that agrees with the
   interface (`Udp.IpDelivery`), and either that specific destination is the
   header destination (a unicast datagram) or every socket takes every local
-  address; and no IP options came with it. The boundary record
-  (`fictionet_layer_boundary.Datagram`) carries neither the specific
-  destination nor the options, so a socket bound to one address does not
-  get a broadcast or multicast datagram for that address, and options are
-  not passed up (RFC 1122 4.1.3.2).
+  address; and no IP options came with it. `take` reads neither IP's
+  `specific` destination nor the packet's options: it matches a socket's
+  address against the header destination, so a socket bound to one address
+  does not get a broadcast or multicast datagram for that address, and
+  options are not passed up (RFC 1122 4.1.3.2).
+* `ends_in` and `bytes_in` return (they do on every packet; the examples
+  use `ends_in_v4` and `bytes_in_spec` below for a concrete one).
 * Each receive queue has at least one entry and room for the largest data
   (65527 octets): `rfc/udp` allows a loss only when the receive buffer
   still holds data, so an empty queue must take any datagram. With a
@@ -65,12 +70,16 @@ What the statements assume, beyond the storage reading back:
   `rfc/udp` does not allow.
 * Each queued datagram to send fits the 16-bit Length (`Udp.headerLen +
   len ≤ Udp.maxLength`): `emit` does not check, and for a longer one it
-  writes the data with eight octets it did not write before them.
+  writes the data with eight octets it did not write before them. The
+  same holds for an entry whose `local` and `remote` are of two families
+  (no spec addresses `A` exist for it, so the statement says nothing
+  there): `emit` then writes no header.
 * The queue and turn positions stay within `usize` (sums of slice lengths
   and positions), and a queued entry lies inside its queue's octets.
 
-Not covered here: the source address a send uses (`SourceOk`, RFC 1122
-4.1.3.6; `resolved` gives the interface's when the socket names none), IP
+Not covered here: whether the source address a send uses is the host's
+(`SourceOk`, RFC 1122 4.1.3.6; `resolved` gives the interface's when the
+entry names none), IP
 options, TTL and TOS on a send, the SHOULD to log a zero IPv6 checksum
 discard, ICMP errors, receive operations and binds (in `net/`). -/
 
@@ -96,89 +105,106 @@ theorem octs_inj {l l' : List U8} (h : octs l = octs l') : l = l' := by
 
 theorem octs_length (l : List U8) : (octs l).length = l.length := List.length_map ..
 
-/-- The octets of a 32-bit address. -/
-def be4 (x : U32) : List UInt8 := octs (core.num.U32.to_be_bytes x).val
+theorem ok_of_spec' {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
+    ∃ v, m = ok v ∧ P v := by
+  cases m <;> simp_all
 
-/-- The octets of a 128-bit address. -/
-def be16 (x : U128) : List UInt8 := octs (core.num.U128.to_be_bytes x).val
+/-- Core's address, as octets. -/
+def addrOcts : fictionet_core.addresses.Address → List UInt8
+  | .V4 x => octs x.val
+  | .V6 x => octs x.val
 
-@[simp] theorem be4_length (x : U32) : (be4 x).length = 4 := by simp [be4]
+theorem array_ext {n : Usize} {x y : Std.Array U8 n} (h : octs x.val = octs y.val) : x = y :=
+  Std.Array.ext _ _ (octs_inj h)
 
-@[simp] theorem be16_length (x : U128) : (be16 x).length = 16 := by simp [be16]
+theorem addrOcts_inj {x y : fictionet_core.addresses.Address} (h : addrOcts x = addrOcts y) :
+    x = y := by
+  cases x <;> cases y <;> simp only [addrOcts] at h
+  · rw [array_ext h]
+  · have := congrArg List.length h; simp at this
+  · have := congrArg List.length h; simp at this
+  · rw [array_ext h]
 
-theorem be4_inj {x y : U32} (h : be4 x = be4 y) : x = y := by
-  have e := octs_inj h
-  have hx := CodecMeaning.u32_to_be_bytes x
-  have hy := CodecMeaning.u32_to_be_bytes y
-  rw [hx, hy] at e
-  have := congrArg Wire.beNat e
-  rw [Wire.beNat_beBytes, Wire.beNat_beBytes] at this
-  have hxl : x.val < 256 ^ 4 := by scalar_tac
-  have hyl : y.val < 256 ^ 4 := by scalar_tac
-  rw [Nat.mod_eq_of_lt hxl, Nat.mod_eq_of_lt hyl] at this
-  exact UScalar.eq_of_val_eq this
+/-- Two translated addresses are the spec's IP addresses: one family, the
+same octets. -/
+def SameIp : fictionet_core.addresses.Address → fictionet_core.addresses.Address → Udp.IpAddrs →
+    Prop
+  | .V4 s, .V4 d, .v4 s' d' _ _ => octs s.val = s' ∧ octs d.val = d'
+  | .V6 s, .V6 d, .v6 s' d' _ _ => octs s.val = s' ∧ octs d.val = d'
+  | _, _, _ => False
 
-theorem be16_inj {x y : U128} (h : be16 x = be16 y) : x = y := by
-  have e := octs_inj h
-  have hx := CodecMeaning.u128_to_be_bytes x
-  have hy := CodecMeaning.u128_to_be_bytes y
-  rw [hx, hy] at e
-  have := congrArg Wire.beNat e
-  rw [Wire.beNat_beBytes, Wire.beNat_beBytes] at this
-  have hxl : x.val < 256 ^ 16 := by scalar_tac
-  have hyl : y.val < 256 ^ 16 := by scalar_tac
-  rw [Nat.mod_eq_of_lt hxl, Nat.mod_eq_of_lt hyl] at this
-  exact UScalar.eq_of_val_eq this
+/-- A socket's local address's octets. -/
+def localOcts (o : Option fictionet_core.addresses.Address) : Option (List UInt8) :=
+  o.map addrOcts
 
-/-- The translated addresses are the spec's IP addresses: the same family,
-the same octets. -/
-def SameIp : fictionet_layer_boundary.Addresses → Udp.IpAddrs → Prop
-  | .V4 s d, .v4 s' d' _ _ => be4 s = s' ∧ be4 d = d'
-  | .V6 s d, .v6 s' d' _ _ => be16 s = s' ∧ be16 d = d'
-  | _, _ => False
+theorem sameIp_dst {s d : fictionet_core.addresses.Address} {A : Udp.IpAddrs}
+    (h : SameIp s d A) : A.dst = addrOcts d := by
+  match s, d, A, h with
+  | .V4 _, .V4 _, .v4 _ _ _ _, ⟨_, hd⟩ => exact hd.symm
+  | .V6 _, .V6 _, .v6 _ _ _ _, ⟨_, hd⟩ => exact hd.symm
 
-/-- The destination address's octets. -/
-def dstOcts : fictionet_layer_boundary.Addresses → List UInt8
-  | .V4 _ d => be4 d
-  | .V6 _ d => be16 d
+theorem v4_index (a : Std.Array U8 4#usize) :
+    ∃ x0 x1 x2 x3, a.val = [x0, x1, x2, x3] ∧ Array.index_usize a 0#usize = ok x0 ∧
+      Array.index_usize a 1#usize = ok x1 ∧ Array.index_usize a 2#usize = ok x2 ∧
+      Array.index_usize a 3#usize = ok x3 := by
+  have hl : a.val.length = 4 := by simp
+  obtain ⟨x0, x1, x2, x3, he⟩ : ∃ x0 x1 x2 x3, a.val = [x0, x1, x2, x3] := by
+    match a.val, hl with
+    | [x0, x1, x2, x3], _ => exact ⟨x0, x1, x2, x3, rfl⟩
+  have ix : ∀ (k : Usize) (h : k.val < 4), Array.index_usize a k = ok (a.val[k.val]'(by omega)) :=
+    fun k h => by
+      obtain ⟨v, hv, hvv⟩ := ok_of_spec' (Array.index_usize_spec a k (by simp; omega))
+      rw [hv, hvv]
+  refine ⟨x0, x1, x2, x3, he, ?_, ?_, ?_, ?_⟩ <;>
+  · rw [ix _ (by decide)]
+    simp [he]
 
-/-- A socket's local address's octets: the source field of its addresses. -/
-def localOcts : Option fictionet_layer_boundary.Addresses → Option (List UInt8)
-  | none => none
-  | some (.V4 s _) => some (be4 s)
-  | some (.V6 s _) => some (be16 s)
+theorem u128_from_inj {x y : Std.Array U8 16#usize}
+    (h : core.num.U128.from_be_bytes x = core.num.U128.from_be_bytes y) : x = y := by
+  have hv := congrArg UScalar.val h
+  rw [CodecMeaning.u128_from_be_bytes, CodecMeaning.u128_from_be_bytes] at hv
+  have hx := Wire.beBytes_beNat x.val
+  have hy := Wire.beBytes_beNat y.val
+  have lx : x.val.length = 16 := by simp
+  have ly : y.val.length = 16 := by simp
+  rw [lx] at hx
+  rw [ly] at hy
+  apply Std.Array.ext
+  rw [← hx, ← hy, hv]
 
-theorem sameIp_dst {b : fictionet_layer_boundary.Addresses} {A : Udp.IpAddrs} (h : SameIp b A) :
-    A.dst = dstOcts b := by
-  match b, A, h with
-  | .V4 _ _, .v4 _ _ _ _, ⟨_, hd⟩ => exact hd.symm
-  | .V6 _ _, .v6 _ _ _ _, ⟨_, hd⟩ => exact hd.symm
-
-theorem bound_to_spec (a : Option fictionet_layer_boundary.Addresses)
-    (d : fictionet_layer_boundary.Addresses) :
-    ∃ b, bound_to a d = ok b ∧ (b = true ↔ (a = none ∨ localOcts a = some (dstOcts d))) := by
+theorem bound_to_spec (a : Option fictionet_core.addresses.Address)
+    (d : fictionet_core.addresses.Address) :
+    ∃ b, bound_to a d = ok b ∧ (b = true ↔ (a = none ∨ localOcts a = some (addrOcts d))) := by
   unfold bound_to
-  rcases a with _ | ⟨s, _⟩ | ⟨s, _⟩ <;> rcases d with ⟨_, d⟩ | ⟨_, d⟩
+  rcases a with _ | ⟨x⟩ | ⟨x⟩ <;> rcases d with ⟨y⟩ | ⟨y⟩
   · exact ⟨true, rfl, by simp⟩
   · exact ⟨true, rfl, by simp⟩
-  · refine ⟨_, rfl, ?_⟩
-    simp only [localOcts, dstOcts, decide_eq_true_eq, reduceCtorEq, Option.some.injEq, false_or]
-    exact ⟨fun h => h ▸ rfl, be4_inj⟩
+  · obtain ⟨x0, x1, x2, x3, hx, h0, h1, h2, h3⟩ := v4_index x
+    obtain ⟨y0, y1, y2, y3, hy, g0, g1, g2, g3⟩ := v4_index y
+    refine ⟨_, by simp only [h0, h1, h2, h3, g0, g1, g2, g3, bind_ok]; rfl, ?_⟩
+    simp only [localOcts, addrOcts, Option.map_some, Option.some.injEq, reduceCtorEq, false_or,
+      Bool.and_eq_true, decide_eq_true_eq]
+    constructor
+    · rintro ⟨⟨⟨e0, e1⟩, e2⟩, e3⟩
+      rw [hx, hy, e0, e1, e2, e3]
+    · intro e
+      have := octs_inj e
+      rw [hx, hy] at this
+      simp only [List.cons.injEq, and_true] at this
+      obtain ⟨e0, e1, e2, e3⟩ := this
+      exact ⟨⟨⟨e0, e1⟩, e2⟩, e3⟩
   · refine ⟨false, rfl, ?_⟩
-    simp only [localOcts, dstOcts, reduceCtorEq, Option.some.injEq, false_or, Bool.false_eq_true,
-      false_iff]
-    intro h
-    have := congrArg List.length h
-    simp at this
+    simp only [localOcts, addrOcts, Option.map_some, Option.some.injEq, reduceCtorEq, false_or,
+      Bool.false_eq_true, false_iff]
+    intro h; have := congrArg List.length h; simp at this
   · refine ⟨false, rfl, ?_⟩
-    simp only [localOcts, dstOcts, reduceCtorEq, Option.some.injEq, false_or, Bool.false_eq_true,
-      false_iff]
-    intro h
-    have := congrArg List.length h
-    simp at this
-  · refine ⟨_, rfl, ?_⟩
-    simp only [localOcts, dstOcts, decide_eq_true_eq, reduceCtorEq, Option.some.injEq, false_or]
-    exact ⟨fun h => h ▸ rfl, be16_inj⟩
+    simp only [localOcts, addrOcts, Option.map_some, Option.some.injEq, reduceCtorEq, false_or,
+      Bool.false_eq_true, false_iff]
+    intro h; have := congrArg List.length h; simp at this
+  · refine ⟨_, by simp only [lift, bind_ok]; rfl, ?_⟩
+    simp only [localOcts, addrOcts, Option.map_some, Option.some.injEq, reduceCtorEq, false_or,
+      decide_eq_true_eq]
+    exact ⟨fun h => by rw [u128_from_inj h], fun h => by rw [array_ext h]⟩
 
 set_option quotPrecheck false in
 /-- The translated addresses are the spec's (as in `UdpDatagram`). -/
@@ -190,15 +216,12 @@ scoped notation:max "same " a:max addrs:max =>
       octs s.val = s' ∧ octs d.val = d'
   | _, _ => False
 
-theorem udp_addresses_spec (b : fictionet_layer_boundary.Addresses) (A : Udp.IpAddrs)
-    (h : SameIp b A) : ∃ x, udp_addresses b = ok x ∧ same x A := by
+theorem udp_addresses_spec (src dst : fictionet_core.addresses.Address) (A : Udp.IpAddrs)
+    (h : SameIp src dst A) : ∃ x, udp_addresses src dst = ok (some x) ∧ same x A := by
   unfold udp_addresses
-  match b, A, h with
-  | .V4 s d, .v4 _ _ _ _, ⟨hs, hd⟩ =>
-    exact ⟨.V4 (core.num.U32.to_be_bytes s) (core.num.U32.to_be_bytes d), by simp [lift], hs, hd⟩
-  | .V6 s d, .v6 _ _ _ _, ⟨hs, hd⟩ =>
-    exact ⟨.V6 (core.num.U128.to_be_bytes s) (core.num.U128.to_be_bytes d), by simp [lift], hs, hd⟩
-
+  match src, dst, A, h with
+  | .V4 s, .V4 d, .v4 _ _ _ _, ⟨hs, hd⟩ => exact ⟨.V4 s d, rfl, hs, hd⟩
+  | .V6 s, .V6 d, .v6 _ _ _ _, ⟨hs, hd⟩ => exact ⟨.V6 s d, rfl, hs, hd⟩
 
 theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
@@ -235,10 +258,10 @@ theorem be16_val (b6 b7 : U8) : Udp.be16 ⟨b6.bv⟩ ⟨b7.bv⟩ = b6.val * 256 
 /-- `checksum_ok` on a datagram's octets: a nonzero Checksum field is the
 one a sender places for these addresses, or the field is zero and the
 addresses are IPv4. -/
-theorem checksum_ok_spec (b : fictionet_layer_boundary.Addresses) (A : Udp.IpAddrs)
-    (hA : SameIp b A) (o : Slice U8) (h8 : Udp.headerLen ≤ o.length) (H : Udp.Header)
+theorem checksum_ok_spec (src dst : fictionet_core.addresses.Address) (A : Udp.IpAddrs)
+    (hA : SameIp src dst A) (o : Slice U8) (h8 : Udp.headerLen ≤ o.length) (H : Udp.Header)
     (hp : Udp.parseHeader (octs o.val) = some H) :
-    ∃ c, checksum_ok b o = ok c ∧
+    ∃ c, checksum_ok src dst o = ok c ∧
       (c = true ↔ ((H.checksum ≠ Udp.noChecksum ∧
           H.checksum = Udp.transmittedChecksum (Udp.computedChecksum A (octs o.val))) ∨
         (H.checksum = Udp.noChecksum ∧ A.isV6 = false))) := by
@@ -273,11 +296,11 @@ theorem checksum_ok_spec (b : fictionet_layer_boundary.Addresses) (A : Udp.IpAdd
       simp at this
       omega
     simp only [h0, ↓reduceIte]
-    match b, A, hA with
-    | .V4 _ _, .v4 _ _ _ _, _ =>
+    match src, dst, A, hA with
+    | .V4 _, .V4 _, .v4 _ _ _ _, _ =>
       refine ⟨true, rfl, ?_⟩
       simp [hv, Udp.noChecksum, Udp.IpAddrs.isV6]
-    | .V6 _ _, .v6 _ _ _ _, _ =>
+    | .V6 _, .V6 _, .v6 _ _ _ _, _ =>
       refine ⟨false, rfl, ?_⟩
       simp [hv, Udp.noChecksum, Udp.IpAddrs.isV6]
   · have hv : H.checksum ≠ 0 := by
@@ -288,8 +311,8 @@ theorem checksum_ok_spec (b : fictionet_layer_boundary.Addresses) (A : Udp.IpAdd
       simp
       omega
     simp only [h0, ↓reduceIte]
-    obtain ⟨x, hx, hsame⟩ := udp_addresses_spec b A hA
-    rw [hx, bind_ok]
+    obtain ⟨x, hx, hsame⟩ := udp_addresses_spec src dst A hA
+    simp only [hx, bind_ok]
     obtain ⟨c, hc, hiff⟩ := ok_of_spec (UdpDatagram.verify_spec x A hsame o h8)
     refine ⟨c, hc, ?_⟩
     rw [hiff]
@@ -306,23 +329,24 @@ theorem checksum_ok_spec (b : fictionet_layer_boundary.Addresses) (A : Udp.IpAdd
 /-! ## What IP hands up, in `rfc/udp`'s terms -/
 
 /-- The arrival's IP header addresses are the translated ones. -/
-def FromIp (b : fictionet_layer_boundary.Addresses) (a : Udp.Host.Arrival) : Prop :=
-  match b with
-  | .V4 s d => a.source = be4 s ∧ a.destination = be4 d
-  | .V6 s d => a.source = be16 s ∧ a.destination = be16 d
+def FromIp (src dst : fictionet_core.addresses.Address) (a : Udp.Host.Arrival) : Prop :=
+  match src, dst with
+  | .V4 s, .V4 d => a.source = octs s.val ∧ a.destination = octs d.val
+  | .V6 s, .V6 d => a.source = octs s.val ∧ a.destination = octs d.val
+  | _, _ => False
 
-theorem arrival_ctx (b : fictionet_layer_boundary.Addresses) (a : Udp.Host.Arrival)
-    (h : FromIp b a) :
-    ∃ A, SameIp b A ∧ a.ctx {} = some (a.ctxAt {} A) := by
+theorem arrival_ctx (src dst : fictionet_core.addresses.Address) (a : Udp.Host.Arrival)
+    (h : FromIp src dst a) :
+    ∃ A, SameIp src dst A ∧ a.ctx {} = some (a.ctxAt {} A) := by
   unfold Udp.Host.Arrival.ctx Udp.Host.Arrival.addrs Udp.Host.ipAddrsOf
-  match b, h with
-  | .V4 s d, ⟨hs, hd⟩ =>
+  match src, dst, h with
+  | .V4 s, .V4 d, ⟨hs, hd⟩ =>
     have l1 : a.source.length = 4 := by rw [hs]; simp
     have l2 : a.destination.length = 4 := by rw [hd]; simp
     refine ⟨.v4 a.source a.destination l1 l2, ⟨hs.symm, hd.symm⟩, ?_⟩
     rw [dite_eq_left_of_eq_true (eq_true ⟨l1, l2⟩)]
     rfl
-  | .V6 s d, ⟨hs, hd⟩ =>
+  | .V6 s, .V6 d, ⟨hs, hd⟩ =>
     have l1 : a.source.length = 16 := by rw [hs]; simp
     have l2 : a.destination.length = 16 := by rw [hd]; simp
     refine ⟨.v6 a.source a.destination l1 l2, ⟨hs.symm, hd.symm⟩, ?_⟩
@@ -342,8 +366,8 @@ theorem no_tunnel (port : Nat) : ¬ Udp.TunnelEnabled [] port := by
 
 /-- A datagram whose header the receive rules find, with no acceptable
 reading, is one the rules discard for some reason. -/
-theorem verdict (ctx : Udp.RecvCtx) (below : fictionet_layer_boundary.Addresses)
-    (hA : SameIp below ctx.addrs) (hs : ctx.sourceInvalid = false)
+theorem verdict (ctx : Udp.RecvCtx) (src dst : fictionet_core.addresses.Address)
+    (hA : SameIp src dst ctx.addrs) (hs : ctx.sourceInvalid = false)
     (hr : ctx.refuseNoChecksum = false) (ht : ctx.tunnelPorts = []) (octets : Slice U8) :
     ∃ r, fictionet_proto_udp.datagram.read octets = ok r ∧
       match r with
@@ -353,7 +377,7 @@ theorem verdict (ctx : Udp.RecvCtx) (below : fictionet_layer_boundary.Addresses)
           Udp.parseHeader (octs octets.val) = some (spec d.header) ∧
           Udp.LengthOk (octs octets.val) (spec d.header) ∧
           octs d.octets.val = Udp.datagramBytes (octs octets.val) (spec d.header) ∧
-          ∀ o : Slice U8, o.val = d.octets.val → ∃ c, checksum_ok below o = ok c ∧
+          ∀ o : Slice U8, o.val = d.octets.val → ∃ c, checksum_ok src dst o = ok c ∧
             (c = false → (∀ D, ¬ Udp.Receive ctx (octs octets.val) (.accept D)) ∧
               ∃ e, Udp.RejectAllowed ctx (octs octets.val) e) ∧
             (c = true → (∀ e, ¬ Udp.RejectAllowed ctx (octs octets.val) e) ∧
@@ -387,7 +411,7 @@ theorem verdict (ctx : Udp.RecvCtx) (below : fictionet_layer_boundary.Addresses)
       omega
     have hph : Udp.parseHeader (octs o.val) = some H := by
       rw [ho, hoc, Udp.datagramBytes, UdpDatagram.parseHeader_take _ _ hlo.1, hp]
-    obtain ⟨c, hc, hiff⟩ := checksum_ok_spec below ctx.addrs hA o h8 H hph
+    obtain ⟨c, hc, hiff⟩ := checksum_ok_spec src dst ctx.addrs hA o h8 H hph
     have hbytes : octs o.val = Udp.datagramBytes (octs octets.val) H := by rw [ho, hoc]
     have perm : ∀ port, Udp.ZeroChecksumPermitted ctx port ↔ ctx.addrs.isV6 = false := by
       intro port
@@ -468,11 +492,11 @@ theorem verdict (ctx : Udp.RecvCtx) (below : fictionet_layer_boundary.Addresses)
 
 /-- The socket at row `j` takes a datagram to `port` at `dest`. -/
 def Takes {M P : Type} (s : Socket M P) (port : U16)
-    (dest : fictionet_layer_boundary.Addresses) : Prop :=
+    (dest : fictionet_core.addresses.Address) : Prop :=
   s.port = port ∧ port ≠ 0#u16 ∧ bound_to s.address dest = ok true
 
-theorem find_loop_spec {M P R : Type} (rowsI : fictionet_layer_boundary.Rows R (Socket M P))
-    (t : R) (port : U16) (dest : fictionet_layer_boundary.Addresses) (count : Usize)
+theorem find_loop_spec {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P))
+    (t : R) (port : U16) (dest : fictionet_core.addresses.Address) (count : Usize)
     (hrow : ∀ i, ∃ o, rowsI.row t i = ok o) :
     ∀ (k : Nat) (at' : Usize), count.val - at'.val = k →
       ∃ r, Udp.find_loop rowsI t port dest count at' = ok r ∧
@@ -644,7 +668,7 @@ theorem lawful_of {X T : Type} {r : core.convert.AsRef X (Slice T)}
 theorem push_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
     (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
     (mutP : core.convert.AsMut P (Slice U8)) (hM : Lawful refM mutM) (hP : Lawful refP mutP)
-    (q : Queue M P) (addresses : fictionet_layer_boundary.Addresses) (port : U16)
+    (q : Queue M P) (loc rem : fictionet_core.addresses.Address) (port : U16)
     (data : Slice U8) (met : Slice Meta) (pay : Slice U8)
     (hm : refM.as_ref q.meta = ok met) (hp : refP.as_ref q.payload = ok pay)
     (hl : q.len.val ≤ met.length)
@@ -652,12 +676,12 @@ theorem push_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
       ∀ m ∈ met.val[q.start.val]?, m.offset.val ≤ pay.length)
     (ht : q.tail.val ≤ pay.length) (hover : pay.length + data.length ≤ Usize.max)
     (hdouble : met.length + met.length ≤ Usize.max) :
-    ∃ b q', Queue.push refM mutM refP mutP q addresses port data = ok (b, q') ∧
+    ∃ b q', Queue.push refM mutM refP mutP q loc rem port data = ok (b, q') ∧
       (b = false → q' = q ∧ (q.len.val ≠ 0 ∨ met.length = 0 ∨ pay.length < data.length)) ∧
       (b = true → ∃ at' : Usize, at'.val + data.length ≤ pay.length ∧
         refM.as_ref q'.meta = ok (met.set
           ⟨BitVec.ofNat _ ((q.start.val + q.len.val) % met.length)⟩
-          ⟨addresses, port, at', Slice.len data⟩) ∧
+          ⟨loc, rem, port, at', Slice.len data⟩) ∧
         (∃ pay', refP.as_ref q'.payload = ok pay' ∧ pay'.val = pay.val.setSlice! at'.val data.val) ∧
         q'.start = q.start ∧ q'.len.val = q.len.val + 1 ∧ q'.tail.val = at'.val + data.length) := by
   have hdl := slice_len_val data
@@ -691,9 +715,9 @@ theorem push_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
     have hslotlt : slot.val < met.length := by
       rw [hslotv, slice_len_val]; exact Nat.mod_lt _ (by omega)
     obtain ⟨s5, hs5, hs5v⟩ := ok_of_spec (Slice.update_spec met slot
-      ⟨addresses, port, at', Slice.len data⟩ hslotlt)
+      ⟨loc, rem, port, at', Slice.len data⟩ hslotlt)
     obtain ⟨i5, hi5, hi5v⟩ := ok_of_spec (Usize.add_spec (x := q.len) (y := 1#usize) (by scalar_tac))
-    have heq : Queue.push refM mutM refP mutP q addresses port data =
+    have heq : Queue.push refM mutM refP mutP q loc rem port data =
         ok (true, ⟨backM s5, backP (imb data), q.start, i5, i2⟩) := by
       unfold Queue.push
       simp [ho, hmutP, hi2, hs1, hs2, hm, hi3, hslot, hmutM, hs5, hi5]
@@ -723,29 +747,29 @@ theorem push_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
 /-! ## Receive ports -/
 
 /-- The host address of a socket's local address. -/
-def toAddress : fictionet_layer_boundary.Addresses → Udp.Host.Address
-  | .V4 s _ => .v4 (be4 s) (by simp)
-  | .V6 s _ => .v6 (be16 s) (by simp)
+def toAddress : fictionet_core.addresses.Address → Udp.Host.Address
+  | .V4 x => .v4 (octs x.val) (by simp)
+  | .V6 x => .v6 (octs x.val) (by simp)
 
-theorem toAddress_octets (o : Option fictionet_layer_boundary.Addresses) :
+theorem toAddress_octets (o : Option fictionet_core.addresses.Address) :
     (o.map toAddress).map Udp.Host.Address.octets = localOcts o := by
-  rcases o with _ | ⟨_, _⟩ | ⟨_, _⟩ <;> rfl
+  rcases o with _ | ⟨_⟩ | ⟨_⟩ <;> rfl
 
-theorem localOcts_none {o : Option fictionet_layer_boundary.Addresses} (h : localOcts o = none) :
+theorem localOcts_none {o : Option fictionet_core.addresses.Address} (h : localOcts o = none) :
     o = none := by
-  rcases o with _ | ⟨_, _⟩ | ⟨_, _⟩ <;> simp_all [localOcts]
+  rcases o with _ | _ <;> simp_all [localOcts]
 
 /-- A receive port that stands for a socket takes a datagram exactly when
 `find` would take it for that socket. -/
-theorem receives_iff {M P : Type} (ctx : Udp.RecvCtx) (below : fictionet_layer_boundary.Addresses)
-    (hA : SameIp below ctx.addrs) (s : Socket M P)
+theorem receives_iff {M P : Type} (ctx : Udp.RecvCtx)
+    (src dst : fictionet_core.addresses.Address) (hA : SameIp src dst ctx.addrs) (s : Socket M P)
     (hspec : ctx.specificDestination = some ctx.addrs.dst ∨ s.address = none)
     (p : Udp.Host.ReceivePort) (port : U16) (D : Udp.Delivered) (hDport : D.dstPort = port.val)
     (hDsd : D.specificDestination = ctx.specificDestination) (hpp : p.port = s.port.val)
     (hpr : p.remote = none) (hpa : p.address.map Udp.Host.Address.octets = localOcts s.address)
     (hs0 : s.port ≠ 0#u16) :
-    p.Receives D ↔ Takes s port below := by
-  obtain ⟨b, hb, hbv⟩ := bound_to_spec s.address below
+    p.Receives D ↔ Takes s port dst := by
+  obtain ⟨b, hb, hbv⟩ := bound_to_spec s.address dst
   unfold Udp.Host.ReceivePort.Receives Udp.Host.ReceivePort.FromRemote Takes
   rw [hpr, hb, hpp, hDport, hDsd]
   simp only [and_true, Result.ok.injEq]
@@ -782,23 +806,21 @@ statements below through these notations, which leave no constant behind. -/
 
 set_option quotPrecheck false in
 /-- The arrival's IP header addresses are the translated addresses' octets. -/
-scoped notation:max "fromIp " b:max a:max =>
-  match (generalizing := false) b with
-  | fictionet_layer_boundary.Addresses.V4 s d =>
-      (a).source = octs (core.num.U32.to_be_bytes s).val ∧
-        (a).destination = octs (core.num.U32.to_be_bytes d).val
-  | fictionet_layer_boundary.Addresses.V6 s d =>
-      (a).source = octs (core.num.U128.to_be_bytes s).val ∧
-        (a).destination = octs (core.num.U128.to_be_bytes d).val
+scoped notation:max "fromIp " src:max dst:max a:max =>
+  match (generalizing := false) src, dst with
+  | fictionet_core.addresses.Address.V4 s, fictionet_core.addresses.Address.V4 d =>
+      (a).source = octs s.val ∧ (a).destination = octs d.val
+  | fictionet_core.addresses.Address.V6 s, fictionet_core.addresses.Address.V6 d =>
+      (a).source = octs s.val ∧ (a).destination = octs d.val
+  | _, _ => False
 
 set_option quotPrecheck false in
-/-- A socket's local address, as octets: the source of its addresses, or
-none for every local address. -/
+/-- A socket's local address, as octets, or none for every local address. -/
 scoped notation:max "localOf " o:max =>
   match (generalizing := false) o with
   | none => (none : Option (List UInt8))
-  | some (fictionet_layer_boundary.Addresses.V4 s _) => some (octs (core.num.U32.to_be_bytes s).val)
-  | some (fictionet_layer_boundary.Addresses.V6 s _) => some (octs (core.num.U128.to_be_bytes s).val)
+  | some (fictionet_core.addresses.Address.V4 x) => some (octs x.val)
+  | some (fictionet_core.addresses.Address.V6 x) => some (octs x.val)
 
 set_option quotPrecheck false in
 /-- `as_ref` and `as_mut` give the same slice, and what is written back
@@ -808,23 +830,26 @@ scoped notation:max "lawful " r:max m:max =>
     core.convert.AsMut.as_mut m x = ok (s, back) ∧
     ∀ s', Slice.length s' = Slice.length s → core.convert.AsRef.as_ref r (back s') = ok s'
 
-theorem localOf_eq (o : Option fictionet_layer_boundary.Addresses) : (localOf o) = localOcts o := by
-  rcases o with _ | ⟨_, _⟩ | ⟨_, _⟩ <;> rfl
+theorem localOf_eq (o : Option fictionet_core.addresses.Address) : (localOf o) = localOcts o := by
+  rcases o with _ | ⟨_⟩ | ⟨_⟩ <;> rfl
 
-theorem fromIp_eq (b : fictionet_layer_boundary.Addresses) (a : Udp.Host.Arrival) :
-    (fromIp b a) = FromIp b a := by
-  rcases b with ⟨_, _⟩ | ⟨_, _⟩ <;> rfl
+theorem fromIp_eq (src dst : fictionet_core.addresses.Address) (a : Udp.Host.Arrival) :
+    (fromIp src dst a) = FromIp src dst a := by
+  rcases src with ⟨_⟩ | ⟨_⟩ <;> rcases dst with ⟨_⟩ | ⟨_⟩ <;> rfl
 
 /-! ## Receive -/
 
 theorem take_rfc {M P R : Type}
     (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
     (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
-    (rowsI : fictionet_layer_boundary.Rows R (Socket M P))
-    (self : Udp M P R) (below : fictionet_layer_boundary.Datagram) (octets : Slice U8)
+    (rowsI : fictionet_core.layer.Rows R (Socket M P))
+    (self : Udp M P R) (proto : U8) (dg : fictionet_interface_datagrams.Datagram Unit)
+    (packet : Slice U8) (src dst : fictionet_core.addresses.Address) (octets : Slice U8)
     (st : Udp.Host.State) (a : Udp.Host.Arrival) (n : Usize)
+    (hends : fictionet_interface_datagrams.DatagramTuple.ends_in dg packet = ok (src, dst))
+    (hbin : fictionet_interface_datagrams.DatagramTuple.bytes_in dg packet = ok octets)
     (hbytes : a.bytes = octs octets.val)
-    (haddr : fromIp below.addresses a)
+    (haddr : fromIp src dst a)
     (hip : ∀ ctx, a.ctx {} = some ctx → ctx.sourceInvalid = false ∧ Udp.IpDelivery ctx ∧
       (ctx.specificDestination = some ctx.addrs.dst ∨
         ∀ i s, rowsI.row self.rows i = ok (some s) → s.address = none))
@@ -845,7 +870,8 @@ theorem take_rfc {M P R : Type}
       s.rx.len.val ≤ met.length ∧ s.rx.tail.val ≤ pay.length ∧
       (s.rx.len.val ≠ 0 → s.rx.start.val < met.length ∧
         ∀ m ∈ met.val[s.rx.start.val]?, m.offset.val ≤ pay.length)) :
-    ∃ r self', Udp.take refM mutM refP mutP rowsI self below octets = ok (r, self') ∧
+    ∃ r self', Udp.take refM mutM refP mutP rowsI self (.Upward (.Transport proto dg)) packet =
+        ok (r, self') ∧
       ∃ ctx, a.ctx {} = some ctx ∧
       match r with
       | .Up _ => False
@@ -872,13 +898,13 @@ theorem take_rfc {M P R : Type}
               octs data = d.data ∧ at'.val + data.length ≤ pay.length ∧
               (∃ met' m, refM.as_ref q.meta = ok met' ∧
                 met'.val = met.val.set ((s.rx.start.val + s.rx.len.val) % met.length) m ∧
-                m.addresses = below.addresses ∧ m.offset = at' ∧ m.len.val = data.length ∧
+                m.local = dst ∧ m.remote = src ∧ m.offset = at' ∧ m.len.val = data.length ∧
                 d.srcPort = (if m.port.val = 0 then none else some m.port.val)) ∧
               (∃ pay', refP.as_ref q.payload = ok pay' ∧ pay'.val = pay.val.setSlice! at'.val data) ∧
               q.start = s.rx.start ∧ q.len.val = s.rx.len.val + 1 ∧
               q.tail.val = at'.val + data.length) := by
   rw [fromIp_eq] at haddr
-  obtain ⟨A, hA, hctx⟩ := arrival_ctx below.addresses a haddr
+  obtain ⟨A, hA, hctx⟩ := arrival_ctx src dst a haddr
   obtain ⟨hsrc, hdel, hspec⟩ := hip _ hctx
   set ctx := a.ctxAt {} A with hctxdef
   have hrf : ctx.refuseNoChecksum = false := rfl
@@ -888,7 +914,7 @@ theorem take_rfc {M P R : Type}
   have hrow : ∀ i, ∃ o, rowsI.row self.rows i = ok o := fun i => by
     obtain ⟨o, _, h, _⟩ := hR i
     exact ⟨o, h⟩
-  obtain ⟨r, hr, hm⟩ := verdict ctx below.addresses hA hsrc hrf htp octets
+  obtain ⟨r, hr, hm⟩ := verdict ctx src dst hA hsrc hrf htp octets
   rw [← hbytes] at hm
   rcases r with dd | e
   · obtain ⟨hdlen, hp, hlo, hoc, hcheck⟩ := hm
@@ -914,16 +940,16 @@ theorem take_rfc {M P R : Type}
     · obtain ⟨hno, e, he⟩ := hcf rfl
       refine ⟨.Done, self, ?_, ctx, hctx, Or.inl ⟨rfl, ⟨e, ctx, hctx, ?_⟩, ?_⟩⟩
       · unfold Udp.take
-        simp [hr, hs0, hc]
+        simp [hends, hbin, hr, hs0, hc]
       · exact Udp.rejectWithoutLogs he
       · exact hno
     · obtain ⟨hnorej, hacc⟩ := hct rfl
       set H := spec dd.header with hHdef
       set port := core.num.U16.from_be_bytes dd.header.destination with hportdef
       set sport := core.num.U16.from_be_bytes dd.header.source with hsportdef
-      obtain ⟨fr, hfr, hfm⟩ := find_loop_spec rowsI self.rows port below.addresses n hrow n.val
+      obtain ⟨fr, hfr, hfm⟩ := find_loop_spec rowsI self.rows port dst n hrow n.val
         0#usize (by simp)
-      have hfind : Udp.find refM mutM refP mutP rowsI self port below.addresses = ok fr := by
+      have hfind : Udp.find refM mutM refP mutP rowsI self port dst = ok fr := by
         unfold Udp.find
         simp [hn, hfr]
       let D : Udp.Delivered := ⟨Udp.replyPort H.srcPort, H.dstPort,
@@ -938,14 +964,14 @@ theorem take_rfc {M P R : Type}
         · exact Or.inl h
         · exact Or.inr (h i s hs)
       rcases fr with _ | j
-      · refine ⟨.Refused .Unreachable, self, ?_, ctx, hctx, rfl, ?_, ?_, hnorej⟩
+      · refine ⟨.Refused { datagram := () }, self, ?_, ctx, hctx, rfl, ?_, ?_, hnorej⟩
         · unfold Udp.take
-          simp [hr, hs0, hc, fictionet_pz.byteorder.U16.get, ← hportdef, hfind]
+          simp [hends, hbin, hr, hs0, hc, fictionet_pz.byteorder.U16.get, ← hportdef, hfind]
         · have hun : ∀ p ∈ st.ports, ¬ p.Receives D := by
             intro p hpm hrc
             obtain ⟨i, s, hin, hsi, hs0', hpp, hpr, hpa⟩ := (hports p).1 hpm
             rw [localOf_eq] at hpa
-            have := (receives_iff ctx below.addresses hA s (hspecs i s hsi) p port D rfl rfl hpp hpr
+            have := (receives_iff ctx src dst hA s (hspecs i s hsi) p port D rfl rfl hpp hpr
               hpa hs0').1 hrc
             exact hfm i (by simp) hin s hsi this
           exact ⟨ctx, hctx, ⟨D, hD, hun⟩, fun h => by cases h⟩
@@ -954,7 +980,7 @@ theorem take_rfc {M P R : Type}
             intro p hpm hrc
             obtain ⟨i, s, hin, hsi, hs0', hpp, hpr, hpa⟩ := (hports p).1 hpm
             rw [localOf_eq] at hpa
-            have := (receives_iff ctx below.addresses hA s (hspecs i s hsi) p port D rfl rfl hpp hpr
+            have := (receives_iff ctx src dst hA s (hspecs i s hsi) p port D rfl rfl hpp hpr
               hpa hs0').1 hrc
             exact hfm i (by simp) hin s hsi this
           exact ⟨ctx, hctx, ⟨⟨D, hD, hun⟩, fun _ => hnf⟩, fun _ => rfl⟩
@@ -995,7 +1021,7 @@ theorem take_rfc {M P R : Type}
         have hs2small : s2.length ≤ Udp.maxLength - Udp.headerLen := by
           rw [hs2len]; omega
         obtain ⟨b, q', hpush, hfalse, htrue⟩ := push_spec refM mutM refP mutP hM hP s.rx
-          below.addresses sport s2 met pay hmet hpay hlq hsq htq
+          dst src sport s2 met pay hmet hpay hlq hsq htq
           (by have := hpover; simp only [Udp.maxLength, Udp.headerLen] at hs2small this ⊢; omega)
           hdouble
         have hs0' : s.port ≠ 0#u16 := by rw [hT.1]; exact hT.2.1
@@ -1005,12 +1031,12 @@ theorem take_rfc {M P R : Type}
         have hpmem : p ∈ st.ports :=
           (hports p).2 ⟨j, s, hjn, hsj, hs0', rfl, rfl, by rw [localOf_eq]; exact hpa⟩
         have hrecv : p.Receives D :=
-          (receives_iff ctx below.addresses hA s (hspecs j s hsj) p port D rfl rfl rfl rfl hpa hs0').2
+          (receives_iff ctx src dst hA s (hspecs j s hsj) p port D rfl rfl rfl rfl hpa hs0').2
             hT
-        have htake : Udp.take refM mutM refP mutP rowsI self below octets =
+        have htake : Udp.take refM mutM refP mutP rowsI self (.Upward (.Transport proto dg)) packet =
             ok (.Done, { self with rows := back (some { s with rx := q' }) }) := by
           unfold Udp.take
-          simp [hr, hs0, hc, fictionet_pz.byteorder.U16.get, ← hportdef, ← hsportdef, hfind, hrm,
+          simp [hends, hbin, hr, hs0, hc, fictionet_pz.byteorder.U16.get, ← hportdef, ← hsportdef, hfind, hrm,
             hs2, hpush]
         refine ⟨.Done, _, htake, ctx, hctx, Or.inr ?_⟩
         cases b
@@ -1028,7 +1054,7 @@ theorem take_rfc {M P R : Type}
           refine Or.inr ⟨j, s, back, p, D, q', hrm, rfl, rfl, by rw [localOf_eq]; exact hpa,
             ⟨ctx, hctx, hD, hpmem, hrecv, hopt.symm, Or.inl rfl⟩, hnorej, met, pay, at', s2.val,
             hmet, hpay, hs2data, hat, ?_, ⟨pay', hpq, hpv⟩, hst, hln, htl⟩
-          refine ⟨_, ⟨below.addresses, sport, at', Slice.len s2⟩, hmq, ?_, rfl, rfl,
+          refine ⟨_, ⟨dst, src, sport, at', Slice.len s2⟩, hmq, ?_, rfl, rfl, rfl,
             slice_len_val s2, rfl⟩
           rw [Slice.set_val_eq]
           congr 1
@@ -1043,7 +1069,7 @@ theorem take_rfc {M P R : Type}
   · obtain ⟨hno, e', he'⟩ := hm
     refine ⟨.Done, self, ?_, ctx, hctx, Or.inl ⟨rfl, ⟨e', ctx, hctx, ?_⟩, ?_⟩⟩
     · unfold Udp.take
-      simp [hr]
+      simp [hends, hbin, hr]
     · exact Udp.rejectWithoutLogs he'
     · exact hno
 
@@ -1053,11 +1079,13 @@ theorem take_rfc {M P R : Type}
 theorem arrive_eq {M P R : Type}
     (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
     (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
-    (rowsI : fictionet_layer_boundary.Rows R (Socket M P)) (self : Udp M P R) (now : U64)
-    (below : fictionet_layer_boundary.Datagram) (octets : Slice U8) :
-    Udp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.arrive
-      refM mutM refP mutP rowsI self now below octets =
-      Udp.take refM mutM refP mutP rowsI self below octets := rfl
+    (rowsI : fictionet_core.layer.Rows R (Socket M P)) (self : Udp M P R) (now : U64)
+    (below : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram Unit)
+      (fictionet_interface_datagrams.TransportError Unit fictionet_interface_datagrams.IcmpMessage))
+    (packet : Slice U8) :
+    Udp.Insts.Fictionet_coreLayerLayerUpDatagramTupleTransportErrorTupleIcmpMessageFromUdpUsizeTupleIcmpMessageToUdpUsizeTupleIpSendTupleTuplePortUnreachableTupleRecvError.arrive
+      refM mutM refP mutP rowsI self now below packet =
+      Udp.take refM mutM refP mutP rowsI self below packet := rfl
 
 /-! ## Sending: the send queue -/
 
@@ -1125,7 +1153,7 @@ theorem reach (turn n i : Nat) (hi : i < n) : ∃ k, k < n ∧ (turn + k) % n = 
     rw [Nat.mul_add, Nat.mul_one]; omega
   rw [this, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hi]
 
-theorem next_sender_loop_spec {M P R : Type} (rowsI : fictionet_layer_boundary.Rows R (Socket M P))
+theorem next_sender_loop_spec {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P))
     (t : R) (turn count : Usize) (hrow : ∀ i, ∃ o, rowsI.row t i = ok o)
     (hover : turn.val + count.val ≤ Usize.max) :
     ∀ (k : Nat) (seen : Usize), count.val - seen.val = k →
@@ -1194,34 +1222,34 @@ theorem next_sender_loop_spec {M P R : Type} (rowsI : fictionet_layer_boundary.R
 
 /-! ## Send -/
 
-theorem resolved_spec (a : fictionet_layer_boundary.Addresses) (s4 : U32) (s6 : U128) :
+theorem resolved_spec (a : fictionet_core.addresses.Address) (s4 : U32) (s6 : U128) :
     ∃ x, resolved a s4 s6 = ok x := by
-  unfold resolved
-  rcases a with ⟨s, d⟩ | ⟨s, d⟩
-  · by_cases h : s = 0#u32 <;> simp [h]
-  · by_cases h : s = 0#u128 <;> simp [h]
+  unfold resolved fictionet_core.addresses.Address.v4 fictionet_core.addresses.Address.v6
+  rcases a with ⟨x⟩ | ⟨x⟩
+  · by_cases h : core.num.U32.from_be_bytes x = 0#u32 <;> simp [h, lift]
+  · by_cases h : core.num.U128.from_be_bytes x = 0#u128 <;> simp [h, lift]
 
 theorem checksumAddrs_eq (A : Udp.IpAddrs) : ({ addrs := A } : Udp.SendCtx).checksumAddrs = A := by
   cases A <;> rfl
 
 set_option quotPrecheck false in
 /-- The translated addresses given to IP are the spec's IP addresses. -/
-scoped notation:max "ipOf " b:max A:max =>
-  match (generalizing := false) b, A with
-  | fictionet_layer_boundary.Addresses.V4 s d, Udp.IpAddrs.v4 s' d' _ _ =>
-      octs (core.num.U32.to_be_bytes s).val = s' ∧ octs (core.num.U32.to_be_bytes d).val = d'
-  | fictionet_layer_boundary.Addresses.V6 s d, Udp.IpAddrs.v6 s' d' _ _ =>
-      octs (core.num.U128.to_be_bytes s).val = s' ∧ octs (core.num.U128.to_be_bytes d).val = d'
-  | _, _ => False
+scoped notation:max "ipOf " src:max dst:max A:max =>
+  match (generalizing := false) src, dst, A with
+  | fictionet_core.addresses.Address.V4 s, fictionet_core.addresses.Address.V4 d,
+      Udp.IpAddrs.v4 s' d' _ _ => octs s.val = s' ∧ octs d.val = d'
+  | fictionet_core.addresses.Address.V6 s, fictionet_core.addresses.Address.V6 d,
+      Udp.IpAddrs.v6 s' d' _ _ => octs s.val = s' ∧ octs d.val = d'
+  | _, _, _ => False
 
-theorem ipOf_eq (b : fictionet_layer_boundary.Addresses) (A : Udp.IpAddrs) :
-    (ipOf b A) = SameIp b A := by
-  rcases b with ⟨_, _⟩ | ⟨_, _⟩ <;> cases A <;> rfl
+theorem ipOf_eq (src dst : fictionet_core.addresses.Address) (A : Udp.IpAddrs) :
+    (ipOf src dst A) = SameIp src dst A := by
+  rcases src with ⟨_⟩ | ⟨_⟩ <;> rcases dst with ⟨_⟩ | ⟨_⟩ <;> cases A <;> rfl
 
 theorem send_rfc {M P R : Type}
     (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
     (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
-    (rowsI : fictionet_layer_boundary.Rows R (Socket M P))
+    (rowsI : fictionet_core.layer.Rows R (Socket M P))
     (self : Udp M P R) (now : U64) (n : Usize)
     (hM : lawful refM mutM) (hP : lawful refP mutP)
     (hR : ∀ i, ∃ o back, rowsI.row self.rows i = ok o ∧ rowsI.row_mut self.rows i = ok (o, back))
@@ -1231,7 +1259,7 @@ theorem send_rfc {M P R : Type}
       s.tx.start.val < met.length ∧ ∀ m ∈ met.val[s.tx.start.val]?,
         m.offset.val + m.len.val ≤ pay.length ∧ Udp.headerLen + m.len.val ≤ Udp.maxLength) :
     ∃ o self1,
-      Udp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.prepare
+      Udp.Insts.Fictionet_coreLayerLayerUpDatagramTupleTransportErrorTupleIcmpMessageFromUdpUsizeTupleIcmpMessageToUdpUsizeTupleIpSendTupleTuplePortUnreachableTupleRecvError.prepare
         refM mutM refP mutP rowsI self now = ok (o, self1) ∧
       match o with
       | none => ∀ i s, i.val < n.val → rowsI.row self.rows i = ok (some s) → s.tx.len = 0#usize
@@ -1239,12 +1267,14 @@ theorem send_rfc {M P R : Type}
           ∃ i s met pay m, i.val < n.val ∧ rowsI.row self.rows i = ok (some s) ∧
             s.tx.len ≠ 0#usize ∧ refM.as_ref s.tx.meta = ok met ∧
             refP.as_ref s.tx.payload = ok pay ∧ met.val[s.tx.start.val]? = some m ∧
+            h.requested.destination = m.remote ∧
+            resolved m.local self.source4 self.source6 = ok h.requested.source ∧
             h.len.val = (Udp.layout ⟨s.port.val, m.port.val,
               octs ((pay.val.drop m.offset.val).take m.len.val)⟩ 0).length ∧
             ∀ out : Slice U8, out.length = h.len.val → ∀ A : Udp.IpAddrs,
-              ipOf h.requested.addresses A →
+              ipOf h.requested.source h.requested.destination A →
               ∃ self2 out',
-                Udp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.emit
+                Udp.Insts.Fictionet_coreLayerLayerUpDatagramTupleTransportErrorTupleIcmpMessageFromUdpUsizeTupleIcmpMessageToUdpUsizeTupleIpSendTupleTuplePortUnreachableTupleRecvError.emit
                   refM mutM refP mutP rowsI self1 now out = ok (self2, out') ∧
                 octs out'.val = Udp.layout ⟨s.port.val, m.port.val,
                     octs ((pay.val.drop m.offset.val).take m.len.val)⟩
@@ -1262,7 +1292,7 @@ theorem send_rfc {M P R : Type}
     simp [hn, hr]
   rcases r with _ | at'
   · refine ⟨none, { self with chosen := core.num.Usize.MAX }, ?_, ?_⟩
-    · unfold Udp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.prepare
+    · unfold Udp.Insts.Fictionet_coreLayerLayerUpDatagramTupleTransportErrorTupleIcmpMessageFromUdpUsizeTupleIcmpMessageToUdpUsizeTupleIpSendTupleTuplePortUnreachableTupleRecvError.prepare
       simp [hns]
     · intro i s hi hs
       obtain ⟨k, hk, hkv⟩ := reach self.turn.val n.val i.val hi
@@ -1278,20 +1308,20 @@ theorem send_rfc {M P R : Type}
     have hfront := front_spec refM mutM refP mutP s.tx met hmet hne hst
     obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len) (by
       simp only [Udp.headerLen, Udp.maxLength] at hsmall; simp only [HEADER]; scalar_tac))
-    obtain ⟨addrR, haddrR⟩ := resolved_spec m.addresses self.source4 self.source6
-    have hprep : Udp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.prepare
+    obtain ⟨addrR, haddrR⟩ := resolved_spec m.local self.source4 self.source6
+    have hprep : Udp.Insts.Fictionet_coreLayerLayerUpDatagramTupleTransportErrorTupleIcmpMessageFromUdpUsizeTupleIcmpMessageToUdpUsizeTupleIpSendTupleTuplePortUnreachableTupleRecvError.prepare
         refM mutM refP mutP rowsI self now =
-        ok (some { len := i, requested := { addresses := addrR, protocol := PROTOCOL } },
-          { self with chosen := at' }) := by
-      unfold Udp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.prepare
-      simp [hns, hs, hfront, ← hmdef, hi, haddrR]
+        ok (some ⟨i, (⟨addrR, m.remote, PROTOCOL, 0#u8, none, false, (), (), none, false⟩ :
+            fictionet_interface_datagrams.IpSend Unit Unit)⟩, ({ self with chosen := at' })) := by
+      unfold Udp.Insts.Fictionet_coreLayerLayerUpDatagramTupleTransportErrorTupleIcmpMessageFromUdpUsizeTupleIcmpMessageToUdpUsizeTupleIpSendTupleTuplePortUnreachableTupleRecvError.prepare
+      simp [hns, hs, hfront, ← hmdef, hi, haddrR, send_of]
     have hdatalen : ((pay.val.drop m.offset.val).take m.len.val).length = m.len.val := by
       simp only [List.length_take, List.length_drop]
       have : m.offset.val + m.len.val ≤ pay.val.length := hfit
       omega
     have hHv : HEADER.val = 8 := by simp only [HEADER]; rfl
     refine ⟨_, _, hprep, ?_, at', s, met, pay, m, hatn, hs, hne, hmet, hpay,
-      by rw [hmdef]; simp [List.getElem?_eq_getElem hst], ?_, ?_⟩
+      by rw [hmdef]; simp [List.getElem?_eq_getElem hst], rfl, haddrR, ?_, ?_⟩
     · show PROTOCOL.val = 17
       simp only [PROTOCOL]; rfl
     · show i.val = _
@@ -1314,9 +1344,9 @@ theorem send_rfc {M P R : Type}
       obtain ⟨s3, hs3, hs3e⟩ := ok_of_spec (core.slice.Slice.copy_from_slice.step_spec
         core.marker.CopyU8 s1 d (by rw [hs1l, hdl]; show out.length - HEADER.val = _; rw [hHv]; omega))
       rw [hs3e] at hs3
-      have hAc : SameIp addrR ({ addrs := A } : Udp.SendCtx).checksumAddrs := by
+      have hAc : SameIp addrR m.remote ({ addrs := A } : Udp.SendCtx).checksumAddrs := by
         rw [checksumAddrs_eq]; exact hA
-      obtain ⟨x, hx, hsame⟩ := udp_addresses_spec addrR _ hAc
+      obtain ⟨x, hx, hsame⟩ := udp_addresses_spec addrR m.remote _ hAc
       obtain ⟨w, out2, hw, hwiff, hwenc, -⟩ := UdpDatagram.write_rfc x { addrs := A } hsame s.port
         m.port .Computed (fun h => by cases h) (imb d)
       have hout1 : (imb d).val = out.val.take 8 ++ d.val := by
@@ -1349,11 +1379,11 @@ theorem send_rfc {M P R : Type}
       obtain ⟨q', hq'⟩ := pop_spec refM mutM refP mutP s.tx met hmet hne hst
       obtain ⟨t1, ht1, -⟩ := ok_of_spec (Usize.add_spec (x := at') (y := 1#usize) (by
         have := n.hBounds; scalar_tac))
-      have hemit : Udp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.emit
+      have hemit : Udp.Insts.Fictionet_coreLayerLayerUpDatagramTupleTransportErrorTupleIcmpMessageFromUdpUsizeTupleIcmpMessageToUdpUsizeTupleIpSendTupleTuplePortUnreachableTupleRecvError.emit
           refM mutM refP mutP rowsI ({ self with chosen := at' }) now out =
           ok ((⟨back (some ⟨s.port, s.address, s.rx, q'⟩), t1, core.num.Usize.MAX, self.source4,
             self.source6, self.queues⟩ : Udp M P R), out2) := by
-        unfold Udp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.emit
+        unfold Udp.Insts.Fictionet_coreLayerLayerUpDatagramTupleTransportErrorTupleIcmpMessageFromUdpUsizeTupleIcmpMessageToUdpUsizeTupleIpSendTupleTuplePortUnreachableTupleRecvError.emit
         have hlenout : Slice.len out = i := UScalar.eq_of_val_eq (by rw [slice_len_val, hout])
         simp [hrm, hfront, ← hmdef, hi, hlenout, hs1, hd, hs3, haddrR, hx, hw, hq', ht1]
       refine ⟨_, out2, hemit, ?_, ?_⟩
@@ -1369,5 +1399,113 @@ theorem send_rfc {M P R : Type}
       · exact henc
 
 #print axioms send_rfc
+
+/-! ## IP's record, read where it lies
+
+`Datagram<()>::ends_in` and `bytes_in` (`interfaces/datagrams`) on an IPv4
+packet: the header's addresses and the transport's octets. The examples of
+`Acceptance.lean` use them to meet `take_rfc`'s hypotheses on a concrete
+packet. -/
+
+theorem octet_spec (p : Slice U8) (k : Usize) (h : k.val < p.length) :
+    fictionet_interface_datagrams.octet p k = ok (p.val[k.val]'h) := by
+  unfold fictionet_interface_datagrams.octet
+  have hk : k < Slice.len p := by scalar_tac
+  simp only [hk, ↓reduceIte]
+  obtain ⟨v, hv, hvv⟩ := ok_of_spec' (Slice.index_usize_spec p k h)
+  rw [hv, hvv]
+
+theorem index_ok (p : Slice U8) (j : Usize) (h : j.val < p.length) :
+    Slice.index_usize p j = ok (p.val[j.val]'h) := by
+  obtain ⟨v, hv, hvv⟩ := ok_of_spec' (Slice.index_usize_spec p j h)
+  rw [hv, hvv]
+
+theorem add_ok (x y : Usize) (h : x.val + y.val ≤ Usize.max) :
+    ∃ z : Usize, x + y = ok z ∧ z.val = x.val + y.val := by
+  obtain ⟨z, hz, hzv⟩ := ok_of_spec' (Usize.add_spec (x := x) (y := y) h)
+  exact ⟨z, hz, hzv⟩
+
+theorem four_spec (p : Slice U8) (k : Usize) (h : k.val + 4 ≤ p.length) :
+    ∃ a, fictionet_interface_datagrams.four p k = ok a ∧ a.val = (p.val.drop k.val).take 4 := by
+  have hp := p.property
+  obtain ⟨i, hi, hiv⟩ := add_ok k 4#usize (by scalar_tac)
+  obtain ⟨i3, hi3, hi3v⟩ := add_ok k 1#usize (by scalar_tac)
+  obtain ⟨i5, hi5, hi5v⟩ := add_ok k 2#usize (by scalar_tac)
+  obtain ⟨i7, hi7, hi7v⟩ := add_ok k 3#usize (by scalar_tac)
+  have hn : ¬ (i > Slice.len p) := by
+    have := slice_len_val p
+    have : i.val ≤ (Slice.len p).val := by simp at hiv; omega
+    scalar_tac
+  have l0 : k.val < p.length := by omega
+  have l1 : i3.val < p.length := by simp at hi3v; omega
+  have l2 : i5.val < p.length := by simp at hi5v; omega
+  have l3 : i7.val < p.length := by simp at hi7v; omega
+  refine ⟨Std.Array.make 4#usize [p.val[k.val], p.val[i3.val], p.val[i5.val], p.val[i7.val]] (by simp),
+    ?_, ?_⟩
+  · have hn' : ¬ p.val.length < i.val := by simp at hiv; simp only [Slice.length] at h; omega
+    unfold fictionet_interface_datagrams.four
+    simp [hi, hn', index_ok p k l0, hi3, index_ok p i3 l1, hi5, index_ok p i5 l2, hi7,
+      index_ok p i7 l3]
+  · simp only [Std.Array.make]
+    simp at hi3v hi5v hi7v
+    have e : ∀ (l : List U8) (n : Nat) (h : n + 4 ≤ l.length),
+        (l.drop n).take 4 = [l[n], l[n+1], l[n+2], l[n+3]] := by
+      intro l n h
+      apply List.ext_getElem
+      · simp; omega
+      · intro j h1 h2
+        simp only [List.length_cons, List.length_nil] at h2
+        simp only [List.getElem_take, List.getElem_drop]
+        rcases j with _ | _ | _ | _ | j
+        · rfl
+        · rfl
+        · rfl
+        · rfl
+        · omega
+    rw [e _ _ h]
+    simp [hi3v, hi5v, hi7v]
+
+theorem ends_in_v4 (dg : fictionet_interface_datagrams.Datagram Unit) (p : Slice U8)
+    (h20 : 20 ≤ p.length) (hv : ∀ x, p.val[0]? = some x → x.val / 16 ≠ 6) :
+    ∃ a b, fictionet_interface_datagrams.DatagramTuple.ends_in dg p =
+      ok (.V4 a, .V4 b) ∧ a.val = (p.val.drop 12).take 4 ∧ b.val = (p.val.drop 16).take 4 := by
+  have z : (0#usize).val = 0 := rfl
+  have h0 : (0#usize).val < p.length := by omega
+  have h0' : 0 < p.val.length := by simp only [Slice.length] at h20; omega
+  obtain ⟨s, hs, hsv, -⟩ := ok_of_spec' (U8.ShiftRight_IScalar_spec (p.val[0]'h0') 4#i32
+    (by decide) (by decide))
+  have hn6 : s ≠ 6#u8 := by
+    intro e
+    have := congrArg UScalar.val e
+    rw [hsv, show (4#i32).toNat = 4 from rfl, Nat.shiftRight_eq_div_pow] at this
+    exact hv _ (List.getElem?_eq_getElem h0') this
+  obtain ⟨a, ha, hav⟩ := four_spec p 12#usize (by
+    have : (12#usize).val = 12 := rfl; simp only [Slice.length] at h20 ⊢; omega)
+  obtain ⟨b, hb, hbv⟩ := four_spec p 16#usize (by
+    have : (16#usize).val = 16 := rfl; simp only [Slice.length] at h20 ⊢; omega)
+  refine ⟨a, b, ?_, hav, hbv⟩
+  unfold fictionet_interface_datagrams.DatagramTuple.ends_in
+  rw [octet_spec p 0#usize h0]
+  simp only [z, hs, bind_ok, hn6, ↓reduceIte, ha, hb]
+
+theorem bytes_in_spec (dg : fictionet_interface_datagrams.Datagram Unit) (p : Slice U8)
+    (h1 : dg.start.val ≤ dg.end.val) (h2 : dg.end.val ≤ p.length) :
+    ∃ s, fictionet_interface_datagrams.DatagramTuple.bytes_in dg p = ok s ∧
+      s.val = p.val.slice dg.start.val dg.end.val := by
+  have c1 : (UScalar.cast .Usize dg.start).val = dg.start.val := U32.cast_Usize_val_eq _
+  have c2 : (UScalar.cast .Usize dg.end).val = dg.end.val := U32.cast_Usize_val_eq _
+  obtain ⟨t, ht, htv, -⟩ := ok_of_spec' (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
+    ({ start := UScalar.cast .Usize dg.start, «end» := UScalar.cast .Usize dg.end } :
+      core.ops.range.Range Usize) p (by show (UScalar.cast .Usize dg.start).val ≤ (UScalar.cast .Usize dg.end).val; omega)
+      (by show (UScalar.cast .Usize dg.end).val ≤ p.length; omega))
+  refine ⟨t, ?_, by rw [htv]; simp only [c1, c2]⟩
+  unfold fictionet_interface_datagrams.DatagramTuple.bytes_in fictionet_interface_datagrams.within
+  have hn1 : ¬ (UScalar.cast .Usize dg.start > UScalar.cast .Usize dg.end) := by
+    intro h; have : (UScalar.cast .Usize dg.end).val < (UScalar.cast .Usize dg.start).val := h; omega
+  have hn2 : ¬ (UScalar.cast .Usize dg.end > Slice.len p) := by
+    intro h; have : (Slice.len p).val < (UScalar.cast .Usize dg.end).val := h
+    rw [slice_len_val] at this; omega
+  simp only [lift, bind_ok, hn1, hn2, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte,
+    Slice.index_SliceIndexRangeUsizeSliceInst, ht]
 
 end UdpLayerRfc
