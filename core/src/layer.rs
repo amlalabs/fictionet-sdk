@@ -75,9 +75,31 @@ pub trait Layer {
     fn wake(&self) -> u64;
 }
 
+/// How a layer lets go of a unit it held in its own memory
+/// ([`Arrival::Held`]).
+pub trait Holds {
+    /// What this layer keeps of a refusal of a unit it held
+    /// ([`Takes::held_refused`]) once the record, whose octets lie in its
+    /// memory, is gone.
+    type Answer;
+
+    /// The layer above is done with the unit this layer held: `refused` is
+    /// what it kept of the refusal, if the layer above refused it. This
+    /// layer answers the refusal and lets the unit go.
+    fn release(&mut self, now: u64, refused: Option<Self::Answer>);
+}
+
 /// What a layer takes from below, for frames that live for `'a`: records
 /// that carry their octets as slices of the frame.
-pub trait Takes<'a>: Layer {
+///
+/// A layer that gathers a unit from several arrivals (IP's reassembly)
+/// keeps it in its own memory, so the record of that unit cannot live as
+/// long as the frame: `arrive` answers [`Arrival::Held`], and the join then
+/// hands the layer above the record [`Takes::held`] gives, whose octets lie
+/// in this layer's memory, in the same call. A refusal of it is read while
+/// that record lives ([`Takes::held_refused`]) and answered after, with the
+/// unit let go ([`Layer::release`]).
+pub trait Takes<'a>: Layer + Holds {
     /// The record the layer below hands this layer: its octets and what the
     /// layer below says of them.
     type Below;
@@ -98,6 +120,16 @@ pub trait Takes<'a>: Layer {
     /// The layer above refused a record this layer handed up: `why` holds
     /// that record and why.
     fn refused(&mut self, now: u64, why: Self::UpperRefusal);
+
+    /// The record of the unit this layer holds after `arrive` answered
+    /// [`Arrival::Held`], its octets in this layer's memory; `None` when it
+    /// holds none.
+    fn held(&'a self) -> Option<Self::Above>;
+
+    /// What this layer keeps of `why`, the layer above's refusal of the
+    /// record `held` gave, to answer it once that record is gone
+    /// ([`Layer::release`]).
+    fn held_refused(&self, why: Self::UpperRefusal) -> <Self as Holds>::Answer;
 }
 
 /// The request of a layer that no layer above sends a unit through.
@@ -114,6 +146,9 @@ pub enum Arrival<A, R> {
     Done,
     /// This record goes up.
     Up(A),
+    /// This layer took a frame that completed a unit it holds in its own
+    /// memory: the join hands up the record [`Takes::held`] gives.
+    Held,
     /// Refused, for the layer below to answer.
     Refused(R),
 }
@@ -193,30 +228,67 @@ where
 /// An arrival through two layers: the lower layer's, then the upper
 /// layer's on the record the lower handed up, in the same call.
 ///
-/// A refusal by the upper layer is the lower layer's to answer, on that record.
+/// A refusal by the upper layer is the lower layer's to answer, on that
+/// record. A unit the lower layer holds goes to the upper layer off this
+/// path ([`held_through`]); one the upper layer holds is the caller's to
+/// hand on.
 #[inline(always)]
 pub fn arrive_through<'a, L, U>(
     lower: &mut L,
     upper: &mut U,
     now: u64,
-    below: L::Below,
-) -> Arrival<U::Above, L::Refusal>
+    below: <L as Takes<'a>>::Below,
+) -> Arrival<<U as Takes<'a>>::Above, <L as Takes<'a>>::Refusal>
 where
-    L: Takes<'a>,
-    U: Takes<'a, Below = L::Above, Refusal = L::UpperRefusal>,
+    L: for<'h> Takes<'h>,
+    U: for<'h> Takes<'h, Below = <L as Takes<'h>>::Above, Refusal = <L as Takes<'h>>::UpperRefusal>,
 {
     match lower.arrive(now, below) {
         Arrival::Up(handed) => match upper.arrive(now, handed) {
             Arrival::Up(above) => Arrival::Up(above),
+            Arrival::Held => Arrival::Held,
             Arrival::Refused(why) => {
                 lower.refused(now, why);
                 Arrival::Done
             }
             Arrival::Done => Arrival::Done,
         },
+        Arrival::Held => {
+            held_through(lower, upper, now);
+            Arrival::Done
+        }
         Arrival::Refused(why) => Arrival::Refused(why),
         Arrival::Done => Arrival::Done,
     }
+}
+
+/// The unit the lower layer holds, handed up.
+///
+/// The upper layer takes the record [`Takes::held`] gives; what the lower
+/// layer keeps of a refusal is read while that record lives, and the lower
+/// layer answers it and lets the unit go once it is gone. A unit the upper
+/// layer would hold in turn has no layer above to go to here, and is let
+/// go. Out of line: a unit gathered from several arrivals is rare, and the
+/// path of one frame stays one body.
+#[cold]
+#[inline(never)]
+pub fn held_through<L, U>(lower: &mut L, upper: &mut U, now: u64)
+where
+    L: for<'h> Takes<'h>,
+    U: for<'h> Takes<'h, Below = <L as Takes<'h>>::Above, Refusal = <L as Takes<'h>>::UpperRefusal>,
+{
+    let refused = match lower.held() {
+        Some(record) => match upper.arrive(now, record) {
+            Arrival::Refused(why) => Some(lower.held_refused(why)),
+            Arrival::Held => {
+                upper.release(now, None);
+                None
+            }
+            Arrival::Up(_) | Arrival::Done => None,
+        },
+        None => None,
+    };
+    lower.release(now, refused);
 }
 
 /// The header two layers write in front of a unit the upper one's upper
@@ -420,6 +492,22 @@ where
     }
 }
 
+/// The chain answers [`Arrival::Held`] only when its upper layer does (a
+/// unit its lower layer holds goes up inside the chain): the upper layer
+/// holds the unit.
+impl<L, U> Holds for Chain<L, U>
+where
+    L: for<'a> Takes<'a>,
+    U: for<'a> Takes<'a, Below = <L as Takes<'a>>::Above, Refusal = <L as Takes<'a>>::UpperRefusal>
+        + Layer<Requested = L::Request>,
+{
+    type Answer = <U as Holds>::Answer;
+
+    fn release(&mut self, now: u64, refused: Option<<U as Holds>::Answer>) {
+        self.upper.release(now, refused);
+    }
+}
+
 impl<'a, L, U> Takes<'a> for Chain<L, U>
 where
     L: for<'b> Takes<'b>,
@@ -441,6 +529,14 @@ where
     #[inline(always)]
     fn refused(&mut self, now: u64, why: Self::UpperRefusal) {
         self.upper.refused(now, why);
+    }
+
+    fn held(&'a self) -> Option<Self::Above> {
+        self.upper.held()
+    }
+
+    fn held_refused(&self, why: Self::UpperRefusal) -> <Self as Holds>::Answer {
+        self.upper.held_refused(why)
     }
 }
 
@@ -510,6 +606,9 @@ where
     pub second_number: u8,
     /// Whose output `prepare` chose, and whose turn is first next.
     pub turn: Turn,
+    /// Which layer last answered [`Arrival::Held`]: the one that holds a
+    /// unit the pair handed on.
+    pub holder: Turn,
 }
 
 impl<A, B> Pair<A, B>
@@ -527,6 +626,7 @@ where
             second,
             second_number,
             turn: Turn::First,
+            holder: Turn::First,
         }
     }
 }
@@ -615,6 +715,38 @@ where
     }
 }
 
+/// The layer of a pair that holds the unit keeps what it keeps of a
+/// refusal.
+impl<A, B> Holds for Pair<A, B>
+where
+    A: for<'a> Takes<'a, Below: Routed>,
+    B: for<'a> Takes<'a, Below = <A as Takes<'a>>::Below, Refusal = <A as Takes<'a>>::Refusal>
+        + Layer<Requested = A::Requested>,
+{
+    type Answer = Either<<A as Holds>::Answer, <B as Holds>::Answer>;
+
+    /// The layer that holds the unit answers the refusal and lets it go; a
+    /// refusal kept by the other layer refuses nothing it handed up.
+    fn release(&mut self, now: u64, refused: Option<Self::Answer>) {
+        match self.holder {
+            Turn::First => {
+                let kept = match refused {
+                    Some(Either::First(a)) => Some(a),
+                    _ => None,
+                };
+                self.first.release(now, kept);
+            }
+            Turn::Second => {
+                let kept = match refused {
+                    Some(Either::Second(b)) => Some(b),
+                    _ => None,
+                };
+                self.second.release(now, kept);
+            }
+        }
+    }
+}
+
 impl<'a, A, B> Takes<'a> for Pair<A, B>
 where
     A: for<'b> Takes<'b, Below: Routed>,
@@ -632,6 +764,10 @@ where
         if number == self.first_number {
             return match self.first.arrive(now, below) {
                 Arrival::Up(above) => Arrival::Up(Either::First(above)),
+                Arrival::Held => {
+                    self.holder = Turn::First;
+                    Arrival::Held
+                }
                 Arrival::Refused(why) => Arrival::Refused(PairRefusal::Refused(why)),
                 Arrival::Done => Arrival::Done,
             };
@@ -639,6 +775,10 @@ where
         if number == self.second_number {
             return match self.second.arrive(now, below) {
                 Arrival::Up(above) => Arrival::Up(Either::Second(above)),
+                Arrival::Held => {
+                    self.holder = Turn::Second;
+                    Arrival::Held
+                }
                 Arrival::Refused(why) => Arrival::Refused(PairRefusal::Refused(why)),
                 Arrival::Done => Arrival::Done,
             };
@@ -653,6 +793,26 @@ where
         match why {
             Either::First(w) => self.first.refused(now, w),
             Either::Second(w) => self.second.refused(now, w),
+        }
+    }
+
+    fn held(&'a self) -> Option<Self::Above> {
+        match self.holder {
+            Turn::First => match self.first.held() {
+                Some(a) => Some(Either::First(a)),
+                None => None,
+            },
+            Turn::Second => match self.second.held() {
+                Some(b) => Some(Either::Second(b)),
+                None => None,
+            },
+        }
+    }
+
+    fn held_refused(&self, why: Self::UpperRefusal) -> <Self as Holds>::Answer {
+        match why {
+            Either::First(w) => Either::First(self.first.held_refused(w)),
+            Either::Second(w) => Either::Second(self.second.held_refused(w)),
         }
     }
 }
