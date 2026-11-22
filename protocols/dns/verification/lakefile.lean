@@ -24,3 +24,9 @@ package protoDns where
 
 -- A name field: the translated scan against decodeName (RFC 1035 3.1, 4.1.4).
 @[default_target] lean_lib DnsName
+
+-- RDATA tails: the translated checkers against typeBitmaps and svcParams.
+@[default_target] lean_lib DnsTail
+
+-- Character-strings: TXT and HINFO RDATA against decodeRData.
+@[default_target] lean_lib DnsChars

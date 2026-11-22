@@ -632,11 +632,12 @@ fn with_kex(list: &[u8]) -> Vec<u8> {
 /// and it MUST NOT contain a comma"; section 6: names "MUST be printable
 /// US-ASCII strings, and MUST NOT contain the characters at-sign ('@'),
 /// comma (','), whitespace, control characters (ASCII codes 32 or less), or
-/// the ASCII code 127 (DEL)", except the single at-sign of a local name, and
-/// "MUST NOT be longer than 64 characters".
+/// the ASCII code 127 (DEL)", except the single at-sign of a local name,
+/// followed by "a valid, fully qualified domain name", and "MUST NOT be
+/// longer than 64 characters".
 #[test]
 fn name_lists_that_break_the_name_rules_are_refused() {
-    let bad: [&[u8]; 12] = [
+    let bad: [&[u8]; 13] = [
         b",curve25519-sha256",
         b"curve25519-sha256,",
         b"curve25519-sha256,,ext-info-c",
@@ -646,8 +647,9 @@ fn name_lists_that_break_the_name_rules_are_refused() {
         b"curve25519\x01",
         b"curve\xc3\xa9",
         b"a@b@c",
-        b"@openssh.com",
         b"name@",
+        b"name@-openssh.com",
+        b"name@openssh..com",
         &[b'a'; 65],
     ];
     for list in bad {
@@ -660,17 +662,19 @@ fn name_lists_that_break_the_name_rules_are_refused() {
 }
 
 /// RFC 4251 section 6: the names the rules allow decode: a 64-character name,
-/// a local name with one at-sign, and every printable character but the
-/// comma.
+/// a local name with one at-sign (and an empty part before it: "The format
+/// of the part preceding the at-sign is not specified"), and every printable
+/// character but the comma.
 #[test]
 fn name_lists_within_the_name_rules_decode() {
     let mut printable: Vec<u8> = (0x21u8..=0x7e)
         .filter(|&c| c != b',' && c != b'@')
         .collect();
     printable.truncate(64);
-    let good: [&[u8]; 4] = [
+    let good: [&[u8]; 5] = [
         &[b'a'; 64],
         b"kex-strict-c-v00@openssh.com",
+        b"@openssh.com",
         b"a,b,c",
         &printable,
     ];
