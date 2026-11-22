@@ -78,20 +78,23 @@ def arrive.Conn.join_early
   (self : conn.Conn B) :
   Result (conn.Conn B)
   := do
-  let («end», e) ← assemble.Early.reached self.recv.early self.recv.next
-  if «end» > self.recv.next
-  then
-    let i ← «end» - self.recv.next
-    let i1 ← lift (UScalar.cast .Usize i)
-    let r ←
-      ring.Ring.extend coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self.recv.buffer i1
-    ok
-      {
-        self
-          with
-          recv := { self.recv with next := «end», buffer := r, early := e }
-      }
-  else ok { self with recv := { self.recv with early := e } }
+  if self.recv.early.len = 0#usize
+  then ok self
+  else
+    let («end», e) ← assemble.Early.reached self.recv.early self.recv.next
+    if «end» > self.recv.next
+    then
+      let i ← «end» - self.recv.next
+      let i1 ← lift (UScalar.cast .Usize i)
+      let r ←
+        ring.Ring.extend coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst self.recv.buffer i1
+      ok
+        {
+          self
+            with
+            recv := { self.recv with next := «end», buffer := r, early := e }
+        }
+    else ok { self with recv := { self.recv with early := e } }
 
 end fictionet_layer_tcp
