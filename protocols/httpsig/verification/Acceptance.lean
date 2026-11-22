@@ -3,6 +3,7 @@ import HttpsigInterface.FieldRfc
 import HttpsigInterface.StringWrite
 import HttpsigInterface.RoundDecimal
 import HttpsigInterface.SignatureFieldWrite
+import HttpsigInterface.DisplayWriteRfc
 import StructuredFields
 import StructuredFields.Ascii
 import StructuredFields.Bare
@@ -158,6 +159,22 @@ def four : Slice U8 := Slice.from [0#u8, 0#u8, 0#u8, 0#u8] (fits _ (by simp))
     simp at run)
   (pin := 4162698889476022333)
 
+theorem empty_utf8 :
+    String.fromUTF8? (empty.val.map fun b => UInt8.ofNat b.val).toByteArray = some "" := by
+  simp only [empty, Slice.from]
+  decide +kernel
+
+#rfc_acceptance HttpsigInterface.display_write_rfc
+  (witness := ⟨empty, four, trivial⟩)
+  (mutant sf.payload.write_display := fun _ out => ok (.Ok 0#usize, out))
+  (refutes := fun claim => by
+    obtain ⟨_, _, run, _, chars, _⟩ := (claim empty four).2 "" ['%', '"', '"'] empty_utf8
+      (by simp [StructuredFields.serializeBare]) (by simp [four])
+    simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at run
+    obtain ⟨rfl, rfl⟩ := run
+    simp at chars)
+  (pin := 5330523290731258669)
+
 #rfc_coverage (spec := StructuredFields, StructuredFields.Ascii, StructuredFields.Bare,
     StructuredFields.Collections, StructuredFields.Display, StructuredFields.Emission,
     StructuredFields.Examples, StructuredFields.ItemRoundTrip, StructuredFields.Minimums,
@@ -170,6 +187,7 @@ def four : Slice U8 := Slice.from [0#u8, 0#u8, 0#u8, 0#u8] (fits _ (by simp))
   StructuredFields.encode64 => HttpsigInterface.byte_sequence_write_rfc
   StructuredFields.stringEscape => HttpsigInterface.string_write_rfc
   StructuredFields.roundDecimal => HttpsigInterface.round_decimal_rfc
+  StructuredFields.displayEscape => HttpsigInterface.display_write_rfc
   StructuredFields.decode64 => HttpsigInterface.byte_sequence_decode_rfc
   SignatureBase.renderSignature => HttpsigInterface.write_signature_rfc
   SignatureBase.byteSequence => HttpsigInterface.write_signature_rfc
