@@ -46,7 +46,7 @@ use fictionet_core::Address;
 use fictionet_core::ChaCha20;
 use fictionet_core::endpoints::isn_hash;
 use fictionet_core::layer::Rows;
-use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Sending, Takes};
+use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::{
     Datagram, IcmpMessage, IpSend, PortUnreachable, SendRefusal, TransportError, Up, Upward, length,
 };
@@ -891,6 +891,16 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
     }
 
     fn held_refused(&self, _why: CallError) {}
+
+    /// What TCP hands up with no segment, it answers to calls.
+    #[allow(
+        clippy::inline_always,
+        reason = "asked before every prepare: it answers nothing and must cost nothing"
+    )]
+    #[inline(always)]
+    fn pull(&mut self, _now: u64) -> Pulled<ToUser<'a>> {
+        Pulled::Nothing
+    }
 }
 
 /// TCP's output: its segments, sent down with the addresses to send them

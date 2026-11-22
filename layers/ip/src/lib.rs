@@ -34,7 +34,7 @@ pub use v4::{HEADER as HEADER4, V4, header_ok4};
 pub use v6::{HEADER as HEADER6, Problem, V6, Walked, walk};
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Sending, Takes};
+use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::{
     Datagram, IcmpMessage, IpSend, PortUnreachable, SendRefusal, TransportError, Up, Upward, length,
 };
@@ -587,6 +587,16 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
             Some((_, which)) => Some(which),
             None => None,
         }
+    }
+
+    /// IP owes its transports no record with no datagram.
+    #[allow(
+        clippy::inline_always,
+        reason = "asked before every prepare: it answers nothing and must cost nothing"
+    )]
+    #[inline(always)]
+    fn pull(&mut self, _now: u64) -> Pulled<Above<'a>> {
+        Pulled::Nothing
     }
 }
 
