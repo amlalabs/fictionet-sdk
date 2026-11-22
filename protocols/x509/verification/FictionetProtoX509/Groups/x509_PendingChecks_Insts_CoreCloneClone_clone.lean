@@ -73,12 +73,11 @@ def x509.Get.Insts.CoreCloneClone.clone
   let o2 ←
     core.option.Option.Insts.CoreCloneClone.clone core.clone.CloneU128
       self.number
-  let i6 ← lift (core.clone.impls.CloneU128.clone self.oid_arc)
   let b1 ← lift (core.clone.impls.CloneBool.clone self.oid_continued)
   let bsc ← x509.BitStringContents.Insts.CoreCloneClone.clone self.bit_string
   let b2 ← lift (core.clone.impls.CloneBool.clone self.ascii)
-  let i7 ← lift (core.clone.impls.CloneU8.clone self.uri)
-  let i8 ← lift (core.clone.impls.CloneU32.clone self.year)
+  let i6 ← lift (core.clone.impls.CloneU8.clone self.uri)
+  let i7 ← lift (core.clone.impls.CloneU32.clone self.year)
   ok
     {
       root := k,
@@ -97,12 +96,11 @@ def x509.Get.Insts.CoreCloneClone.clone
       second := i4,
       last := i5,
       number := o2,
-      oid_arc := i6,
       oid_continued := b1,
       bit_string := bsc,
       ascii := b2,
-      uri := i7,
-      year := i8
+      uri := i6,
+      year := i7
     }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Get}]

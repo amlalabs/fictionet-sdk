@@ -90,23 +90,11 @@ def asn1.Check.new (tag : asn1.Tag) : Result asn1.Check := do
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::finish_byte]:
     Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Check.finish_byte
-  (self : asn1.Check) (byte : Std.U8) :
-  Result ((core.result.Result Unit asn1.Error) × asn1.Check)
-  := do
+  (self : asn1.Check) (byte : Std.U8) : Result asn1.Check := do
   let i ← if self.count = 0#usize
             then ok byte
             else ok self.first
-  let o ← lift (Usize.checked_add self.count 1#usize)
-  let r ← core.option.Option.ok_or o asn1.Error.TooLong
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    ok (core.result.Result.Ok (),
-      { self with count := val, first := i, last := byte })
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit (core.convert.FromSame asn1.Error) residual
-    ok (r1, { self with first := i, last := byte })
+  let i1 ← lift (core.num.Usize.saturating_add self.count 1#usize)
+  ok { self with count := i1, first := i, last := byte }
 
 end fictionet_proto_asn1

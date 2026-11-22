@@ -51,9 +51,9 @@ protocols/json/verification JsonRfc.decode_ijson
 protocols/json/verification JsonRfc.decode_canonical_ijson
 protocols/json/verification JsonRfc.decode_complete
 codec/verification CodecInputProofs.pull_refines
-codec/verification/meaning CodecMeaning.ChecksumSimd.internet_simd_spec
-codec/verification/meaning CodecMeaning.ChecksumSimd.work_partition
-codec/verification/meaning CodecMeaning.Work.chunk_refines
+codec/verification/checksum-simd CodecMeaning.ChecksumSimd.internet_simd_spec
+codec/verification/checksum-simd CodecMeaning.ChecksumSimd.work_partition
+codec/verification CodecMeaning.Work.chunk_refines
 codec/verification/prelude Wire.beNat_append
 crypto/kdf/verification CryptoProofs.translatedSchedule_obligations
 crypto/kdf/verification CryptoProofs.translated_obligations

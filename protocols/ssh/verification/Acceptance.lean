@@ -3,6 +3,9 @@ import SshRfc
 import SshRfcCheck
 import SshRfcMessagesCheck
 import SshRfcWriteCheck
+import SshModesCheck
+import SshAuthWriteCheck
+import SshGreeting
 
 /-! # RFC acceptance: the SSH codec
 
@@ -61,6 +64,26 @@ open fictionet_proto_ssh
   (refutes := fun claim => SshRfcWriteCheck.never_refuted _ (fun _ _ h => h) claim)
   (pin := 16048561694169258648)
 
+#rfc_acceptance SshModes.check_modes_rfc
+  (witness := SshModesCheck.modes_witness)
+  (mutant ssh_connection.check_modes := SshModesCheck.modesAlways)
+  (refutes := fun claim => SshModesCheck.modes_refuted _
+    (fun _ h => match (h.1 _ rfl).1 with | ⟨l, e, hd, _⟩ => ⟨(l, e), hd⟩) claim)
+  (pin := 7155279102310539142)
+
+#rfc_acceptance SshAuthWrite.auth_write_rfc
+  (witness := SshAuthWriteCheck.auth_witness)
+  (mutant ssh.authentication.Message.write := SshAuthWriteCheck.authNever)
+  (refutes := fun claim => SshAuthWriteCheck.never_refuted _ (fun _ _ h => h) claim)
+  (pin := 1553168436366378062)
+
+#rfc_acceptance SshGreeting.greeting_rfc
+  (witness := SshGreeting.greeting_witness)
+  (mutant ident.ident_line := SshGreeting.lineEmpty)
+  (refutes := fun claim => SshGreeting.empty_refuted _
+    (fun _ _ _ _ h => ⟨_, h.1 _ rfl .client⟩) claim)
+  (pin := 12701667906749525567)
+
 #rfc_coverage (spec := SshProtoSpec)
   Ssh.SendPacket => SshRfc.seal_rfc
   Ssh.RecvPacketForm => SshRfc.open_rfc
@@ -75,8 +98,8 @@ open fictionet_proto_ssh
   Ssh.decodeHostKey => not covered
   Ssh.decodeSignature => not covered
   Ssh.encSignature => not covered
-  Ssh.decodeModes => not covered
-  Ssh.encModes => not covered
+  Ssh.decodeModes => SshModes.check_modes_rfc
+  Ssh.encModes => SshModes.check_modes_rfc
   Ssh.AuthSigSendOk => not covered
   Ssh.AuthSigVerifies => not covered
   Ssh.ClientAcceptsEcdhReply => not covered
@@ -85,12 +108,12 @@ open fictionet_proto_ssh
   Ssh.ClientDhOk => not covered
   Ssh.ClientEcdhOk => not covered
   Ssh.ClientGexOk => not covered
-  Ssh.ClientGreetingSendValid => not covered
+  Ssh.ClientGreetingSendValid => SshGreeting.greeting_rfc
   Ssh.FitsU32 => SshRfcWrite.message_write_rfc
-  Ssh.GreetingSendValid => not covered
+  Ssh.GreetingSendValid => SshGreeting.greeting_rfc
   Ssh.MaySend => SshRfcWrite.message_write_rfc
   Ssh.MaySendIn => SshRfcWrite.message_write_rfc
-  Ssh.ModesSendValid => not covered
+  Ssh.ModesSendValid => SshModes.check_modes_rfc
   Ssh.MpintRep => SshRfcMessages.check_mpint_rfc
   Ssh.NatPrime => not covered
   Ssh.PeerIdentOk => not covered
@@ -102,7 +125,7 @@ open fictionet_proto_ssh
   Ssh.ServerEcdhReplyOk => not covered
   Ssh.ServerGexGroupOk => not covered
   Ssh.ServerGexReplyOk => not covered
-  Ssh.ServerGreetingSendValid => not covered
+  Ssh.ServerGreetingSendValid => SshGreeting.greeting_rfc
   Ssh.ServerKexdhReplyOk => not covered
   Ssh.SignatureSendOk => not covered
   Ssh.SignatureSendValid => not covered

@@ -216,7 +216,7 @@ pub(super) fn whole(
 /// Reserved1 and Reserved2 zero, a Prefix Length of at most 128, every
 /// prefix bit after the Prefix Length zero, and a Preferred Lifetime no
 /// greater than the Valid Lifetime (section 6.2.1 AdvPreferredLifetime).
-fn sent_prefix(wire: &PrefixBody) -> Result<(), Error> {
+pub(super) fn sent_prefix(wire: &PrefixBody) -> Result<(), Error> {
     if (wire.flags & 0x3f != 0) || wire.reserved.get() != 0 {
         return Err(Error::Reserved);
     }
