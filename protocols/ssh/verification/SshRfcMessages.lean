@@ -5,9 +5,10 @@ import SshDecodeFacts
 
 `ssh.Message.parse` (the transport messages of RFC 4253,
 `protocols/ssh/src/ssh.rs`) against `decodeMsg` and `RecvAllowed` of the RFC
-spec (`rfc/ssh`): what it reads is what `decodeMsg` reads from the bytes it
-consumed, and when it refuses a payload of at most 32768 bytes, every
-reading of that payload is one `RecvAllowed` lets a receiver refuse. -/
+spec (`rfc/ssh`): a payload it reads is one message that takes the whole
+payload, which `RecvAllowed` lets a receiver accept as what `decodeMsg`
+reads, and when it refuses a payload of at most 32768 bytes, every reading
+of that payload is one `RecvAllowed` lets a receiver refuse. -/
 
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
@@ -21,7 +22,7 @@ namespace SshRfcMessages
 open Ssh Ssh.WireProps SshPacket SshCodec SshReaders SshMessages SshDecodeFacts SshNameFacts
 
 
-/-- What the top theorem says of a result of `Message::parse`. -/
+/-- What `Message::read` gives: the message at the start of the payload. -/
 def MsgPost (source : Slice U8) (r : core.result.Result (ssh.Message × Usize) ssh.Error) : Prop :=
   match r with
       | .Ok (m, n) => n.val ≤ source.length ∧
@@ -53,6 +54,13 @@ def MsgPost (source : Slice U8) (r : core.result.Result (ssh.Message × Usize) s
       | .Err _ => source.length ≤ 32768 → ∀ ctx,
           (∃ e, Ssh.RecvAllowed ctx (source.val.map (fun b => UInt8.ofBitVec b.bv)) (.reject e)) ∨
           (∃ M, Ssh.RecvAllowed ctx (source.val.map (fun b => UInt8.ofBitVec b.bv)) (.rejectContent M))
+
+/-- For a transport message `Message::read` read, the payload starts with
+its number. -/
+def HeadPost (source : Slice U8) : core.result.Result (ssh.Message × Usize) ssh.Error → Prop
+  | .Ok (.Other _ _, _) => True
+  | .Ok _ => ∃ k : UInt8, k.toNat ∈ [1, 2, 3, 4, 5, 6, 20, 21] ∧ octs source.val = k :: (octs source.val).drop 1
+  | .Err _ => True
 
 theorem rej_of (ctx : Ctx) (S : Bytes) (h : ∀ M, decodeMsg ctx S = .ok M → ¬ M.SendValid) :
     (∃ e, RecvAllowed ctx S (.reject e)) ∨ (∃ M, RecvAllowed ctx S (.rejectContent M)) := by
@@ -425,9 +433,9 @@ theorem post_kexinit_err (source : Slice U8) (e : ssh.Error)
   have e1 : (1#usize : Usize).val = 1 := rfl
   refine ⟨K.cookie, joinWith 44 K.kexAlgs, joinWith 44 K.hostKeyAlgs, joinWith 44 K.encC2S, joinWith 44 K.encS2C, joinWith 44 K.macC2S, joinWith 44 K.macS2C, joinWith 44 K.compC2S, joinWith 44 K.compS2C, joinWith 44 K.langC2S, joinWith 44 K.langS2C, c, K.reserved, [], hC, by rw [e1, hb]; simp [encNameList], hn1, hk1, hn2, hk2, hn3, hk3, hn4, hk4, hn5, hk5, hn6, hk6, hn7, hk7, hn8, hk8, hk9, hk10, by omega⟩
 
-theorem message_parse_spec (source : Slice U8) :
-    ssh.Message.parse source ⦃ r => MsgPost source r ⦄ := by
-  unfold ssh.Message.parse
+theorem message_read_spec (source : Slice U8) :
+    ssh.Message.read source ⦃ r => MsgPost source r ∧ HeadPost source r ⦄ := by
+  unfold ssh.Message.read
   apply WP.spec_bind (byte_spec source 0#usize)
   intro r h
   rcases r with ⟨num, n1⟩ | e <;> simp only [ByteRead] at h
@@ -443,9 +451,9 @@ theorem message_parse_spec (source : Slice U8) :
       rcases r with ⟨body, n⟩ | e
       · tryok
         simp only [WP.spec_ok]
-        exact post_disconnect_ok source body n hS' h
+        exact ⟨post_disconnect_ok source body n hS' h, ⟨1, by decide, hS'⟩⟩
       · tryerr
-        exact post_disconnect_err source e hS' h
+        exact ⟨post_disconnect_err source e hS' h, trivial⟩
     · -- Ignore
       have hS' : octs source.val = 2 :: (octs source.val).drop 1 := hS
       apply WP.spec_bind (ignore_parse_spec source 1#usize)
@@ -453,9 +461,9 @@ theorem message_parse_spec (source : Slice U8) :
       rcases r with ⟨body, n⟩ | e
       · tryok
         simp only [WP.spec_ok]
-        exact post_ignore_ok source body n hS' h
+        exact ⟨post_ignore_ok source body n hS' h, ⟨2, by decide, hS'⟩⟩
       · tryerr
-        exact post_ignore_err source e hS' h
+        exact ⟨post_ignore_err source e hS' h, trivial⟩
     · -- Unimplemented
       have hS' : octs source.val = 3 :: (octs source.val).drop 1 := hS
       apply WP.spec_bind (fixed_unimplemented_spec source 1#usize)
@@ -463,9 +471,9 @@ theorem message_parse_spec (source : Slice U8) :
       rcases r with ⟨body, n⟩ | e
       · tryok
         simp only [WP.spec_ok]
-        exact post_unimplemented_ok source body n hS' h
+        exact ⟨post_unimplemented_ok source body n hS' h, ⟨3, by decide, hS'⟩⟩
       · tryerr
-        exact post_unimplemented_err source e hS' h
+        exact ⟨post_unimplemented_err source e hS' h, trivial⟩
     · -- Debug
       have hS' : octs source.val = 4 :: (octs source.val).drop 1 := hS
       apply WP.spec_bind (debug_parse_spec source 1#usize)
@@ -473,9 +481,9 @@ theorem message_parse_spec (source : Slice U8) :
       rcases r with ⟨body, n⟩ | e
       · tryok
         simp only [WP.spec_ok]
-        exact post_debug_ok source body n hS' h
+        exact ⟨post_debug_ok source body n hS' h, ⟨4, by decide, hS'⟩⟩
       · tryerr
-        exact post_debug_err source e hS' h
+        exact ⟨post_debug_err source e hS' h, trivial⟩
     · -- ServiceRequest
       have hS' : octs source.val = 5 :: (octs source.val).drop 1 := hS
       apply WP.spec_bind (service_parse_spec source 1#usize)
@@ -484,11 +492,12 @@ theorem message_parse_spec (source : Slice U8) :
       · tryok
         simp only [WP.spec_ok]
         obtain ⟨hl, hdec⟩ := post_service_ok source body n 5 hS' h (by decide)
-        refine ⟨hl, fun ctx => ?_⟩
+        refine ⟨⟨hl, fun ctx => ?_⟩, ⟨5, by decide, hS'⟩⟩
         show decodeMsg ctx ((octs source.val).take n.val) = _
         rw [hdec ctx]
         exact dec_service_request ctx _ (post_service_len source body n h)
       · tryerr
+        refine ⟨?_, trivial⟩
         apply post_service_err source e 5 hS' h
         intro ctx M hM
         obtain ⟨d, rfl, hb, -⟩ := inv_service_request ctx _ M hM
@@ -501,11 +510,12 @@ theorem message_parse_spec (source : Slice U8) :
       · tryok
         simp only [WP.spec_ok]
         obtain ⟨hl, hdec⟩ := post_service_ok source body n 6 hS' h (by decide)
-        refine ⟨hl, fun ctx => ?_⟩
+        refine ⟨⟨hl, fun ctx => ?_⟩, ⟨6, by decide, hS'⟩⟩
         show decodeMsg ctx ((octs source.val).take n.val) = _
         rw [hdec ctx]
         exact dec_service_accept ctx _ (post_service_len source body n h)
       · tryerr
+        refine ⟨?_, trivial⟩
         apply post_service_err source e 6 hS' h
         intro ctx M hM
         obtain ⟨d, rfl, hb, -⟩ := inv_service_accept ctx _ M hM
@@ -517,12 +527,12 @@ theorem message_parse_spec (source : Slice U8) :
       rcases r with ⟨body, n⟩ | e
       · tryok
         simp only [WP.spec_ok]
-        exact post_kexinit_ok source body n hS' h
+        exact ⟨post_kexinit_ok source body n hS' h, ⟨20, by decide, hS'⟩⟩
       · tryerr
-        exact post_kexinit_err source e hS' h
+        exact ⟨post_kexinit_err source e hS' h, trivial⟩
     · -- NewKeys
       simp only [WP.spec_ok]
-      exact post_newkeys source 1#usize rfl (by omega) hS
+      exact ⟨post_newkeys source 1#usize rfl (by omega) hS, ⟨21, by decide, hS⟩⟩
     · -- Other
       rename_i h1 h2 h3 h4 h5 h6 h7 h8
       unfold ssh.Unknown.parse ssh.to_end
@@ -549,10 +559,11 @@ theorem message_parse_spec (source : Slice U8) :
         rw [bind_ok]
         tryok
         rw [WP.spec_ok]
-        exact post_other_ok source num ⟨⟨1#usize, Slice.len source⟩⟩ (Slice.len source) hS hnum
-          (by simp) rfl (by simp)
+        exact ⟨post_other_ok source num ⟨⟨1#usize, Slice.len source⟩⟩ (Slice.len source) hS hnum
+          (by simp) rfl (by simp), trivial⟩
       · rw [bind_ok]
         tryerr
+        refine ⟨?_, trivial⟩
         unfold MsgPost
         intro hlen
         exfalso
@@ -567,39 +578,175 @@ theorem message_parse_spec (source : Slice U8) :
         exact Nat.le_trans (Nat.min_le_right _ _) (by omega)
   · obtain ⟨rfl, h0⟩ := h
     tryerr
-    exact post_empty source _ h0
+    exact ⟨post_empty source _ h0, trivial⟩
 
-/-- `Message::parse` against the RFC spec: a transport message it reads is what
-`decodeMsg` reads from the bytes it consumed, in every context (RFC 4253 sections 7.1,
-10, 11; RFC 4251 sections 5 and 6); any other message number is left to the layer
-whose number it is, with the payload's meaning `pBody` of that number; and when it
-refuses a payload of at most 32768 bytes (RFC 4253 section 6.1), every context reads
-it as an error or as a message that breaks a sender rule, both refusals `RecvAllowed`
-allows. -/
-theorem message_parse_rfc (source : Slice U8) :
-    ssh.Message.parse source ⦃ r => match r with
-      | .Ok (m, n) => n.val ≤ source.length ∧
+/-- What the top theorem says of a result of `Message::parse`. -/
+def ParsePost (source : Slice U8) (r : core.result.Result (ssh.Message × Usize) ssh.Error) : Prop :=
+  match r with
+      | .Ok (m, n) => n.val = source.length ∧
         match m with
         | .Disconnect d => ∃ c : U32, ssh.DisconnectReason.code d.reason = ok c ∧
-            ∀ ctx, Ssh.decodeMsg ctx ((source.val.map (fun b => UInt8.ofBitVec b.bv)).take n.val) =
-              .ok (.disconnect (UInt32.ofNat c.val) (((source.val.slice d.description.start.val d.description.end.val).map (fun b => UInt8.ofBitVec b.bv)))
+            ∀ ctx, Ssh.RecvAllowed ctx (source.val.map (fun b => UInt8.ofBitVec b.bv)) <|
+              .accept (.disconnect (UInt32.ofNat c.val) (((source.val.slice d.description.start.val d.description.end.val).map (fun b => UInt8.ofBitVec b.bv)))
                 (((source.val.slice d.language.start.val d.language.end.val).map (fun b => UInt8.ofBitVec b.bv))))
-        | .Ignore d => ∀ ctx, Ssh.decodeMsg ctx ((source.val.map (fun b => UInt8.ofBitVec b.bv)).take n.val) =
-            .ok (.ignore (((source.val.slice d.data.start.val d.data.end.val).map (fun b => UInt8.ofBitVec b.bv))))
+        | .Ignore d => ∀ ctx, Ssh.RecvAllowed ctx (source.val.map (fun b => UInt8.ofBitVec b.bv)) <|
+            .accept (.ignore (((source.val.slice d.data.start.val d.data.end.val).map (fun b => UInt8.ofBitVec b.bv))))
         | .Unimplemented u => ∃ c : U32, fictionet_pz.byteorder.U32.get u.sequence = ok c ∧
-            ∀ ctx, Ssh.decodeMsg ctx ((source.val.map (fun b => UInt8.ofBitVec b.bv)).take n.val) =
-              .ok (.unimplemented (UInt32.ofNat c.val))
-        | .Debug d => ∀ ctx, Ssh.decodeMsg ctx ((source.val.map (fun b => UInt8.ofBitVec b.bv)).take n.val) =
-            .ok (.debug (UInt8.ofBitVec d.always_display.value.bv != 0) (((source.val.slice d.message.start.val d.message.end.val).map (fun b => UInt8.ofBitVec b.bv)))
+            ∀ ctx, Ssh.RecvAllowed ctx (source.val.map (fun b => UInt8.ofBitVec b.bv)) <|
+              .accept (.unimplemented (UInt32.ofNat c.val))
+        | .Debug d => ∀ ctx, Ssh.RecvAllowed ctx (source.val.map (fun b => UInt8.ofBitVec b.bv)) <|
+            .accept (.debug (UInt8.ofBitVec d.always_display.value.bv != 0) (((source.val.slice d.message.start.val d.message.end.val).map (fun b => UInt8.ofBitVec b.bv)))
               (((source.val.slice d.language.start.val d.language.end.val).map (fun b => UInt8.ofBitVec b.bv))))
-        | .ServiceRequest s => ∀ ctx, Ssh.decodeMsg ctx ((source.val.map (fun b => UInt8.ofBitVec b.bv)).take n.val) =
-            .ok (.serviceRequest (((source.val.slice s.name.start.val s.name.end.val).map (fun b => UInt8.ofBitVec b.bv))))
-        | .ServiceAccept s => ∀ ctx, Ssh.decodeMsg ctx ((source.val.map (fun b => UInt8.ofBitVec b.bv)).take n.val) =
-            .ok (.serviceAccept (((source.val.slice s.name.start.val s.name.end.val).map (fun b => UInt8.ofBitVec b.bv))))
-        | .KexInit k => ∀ ctx, Ssh.decodeMsg ctx ((source.val.map (fun b => UInt8.ofBitVec b.bv)).take n.val) =
-            .ok (.kexinit ⟨k.cookie.val.map (fun b => UInt8.ofBitVec b.bv), (Ssh.splitNameList ((source.val.slice k.kex_algorithms.start.val k.kex_algorithms.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.server_host_key_algorithms.start.val k.server_host_key_algorithms.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.encryption_client_to_server.start.val k.encryption_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.encryption_server_to_client.start.val k.encryption_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.mac_client_to_server.start.val k.mac_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.mac_server_to_client.start.val k.mac_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.compression_client_to_server.start.val k.compression_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.compression_server_to_client.start.val k.compression_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.languages_client_to_server.start.val k.languages_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.languages_server_to_client.start.val k.languages_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [],
+        | .ServiceRequest s => ∀ ctx, Ssh.RecvAllowed ctx (source.val.map (fun b => UInt8.ofBitVec b.bv)) <|
+            .accept (.serviceRequest (((source.val.slice s.name.start.val s.name.end.val).map (fun b => UInt8.ofBitVec b.bv))))
+        | .ServiceAccept s => ∀ ctx, Ssh.RecvAllowed ctx (source.val.map (fun b => UInt8.ofBitVec b.bv)) <|
+            .accept (.serviceAccept (((source.val.slice s.name.start.val s.name.end.val).map (fun b => UInt8.ofBitVec b.bv))))
+        | .KexInit k => ∀ ctx, Ssh.RecvAllowed ctx (source.val.map (fun b => UInt8.ofBitVec b.bv)) <|
+            .accept (.kexinit ⟨k.cookie.val.map (fun b => UInt8.ofBitVec b.bv), (Ssh.splitNameList ((source.val.slice k.kex_algorithms.start.val k.kex_algorithms.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.server_host_key_algorithms.start.val k.server_host_key_algorithms.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.encryption_client_to_server.start.val k.encryption_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.encryption_server_to_client.start.val k.encryption_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.mac_client_to_server.start.val k.mac_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.mac_server_to_client.start.val k.mac_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.compression_client_to_server.start.val k.compression_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.compression_server_to_client.start.val k.compression_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.languages_client_to_server.start.val k.languages_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.languages_server_to_client.start.val k.languages_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [],
               UInt8.ofBitVec k.first_kex_packet_follows.value.bv != 0, UInt32.ofNat k.reserved.val⟩)
-        | .NewKeys => ∀ ctx, Ssh.decodeMsg ctx ((source.val.map (fun b => UInt8.ofBitVec b.bv)).take n.val) = .ok .newkeys
+        | .NewKeys => ∀ ctx, Ssh.RecvAllowed ctx (source.val.map (fun b => UInt8.ofBitVec b.bv)) <| .accept .newkeys
+        | .Other num u => num.val ∉ [1, 2, 3, 4, 5, 6, 20, 21] ∧ n.val = source.length ∧
+            u.data.start.val = 1 ∧ u.data.end.val = source.length ∧
+            ∀ ctx, Ssh.decodeMsg ctx (source.val.map (fun b => UInt8.ofBitVec b.bv)) =
+              (Ssh.pBody ctx (UInt8.ofBitVec num.bv)).run' ((source.val.map (fun b => UInt8.ofBitVec b.bv)).drop 1)
+      | .Err _ => source.length ≤ 32768 → ∀ ctx,
+          (∃ e, Ssh.RecvAllowed ctx (source.val.map (fun b => UInt8.ofBitVec b.bv)) (.reject e)) ∨
+          (∃ M, Ssh.RecvAllowed ctx (source.val.map (fun b => UInt8.ofBitVec b.bv)) (.rejectContent M))
+
+/-- Octets after a transport message that `Message::read` read: every
+context reads the payload as `DecodeError.trailing`. -/
+theorem trailing_of (source : Slice U8) (n : Nat) (k : UInt8) (M : Msg) (ctx : Ctx)
+    (hk : k.toNat ∈ [1, 2, 3, 4, 5, 6, 20, 21]) (hS : octs source.val = k :: (octs source.val).drop 1)
+    (hn : n < source.length) (hd : decodeMsg ctx ((octs source.val).take n) = .ok M) :
+    decodeMsg ctx (octs source.val) = .error .trailing := by
+  rcases n with _ | n
+  · rw [List.take_zero] at hd
+    cases hd
+  · rw [hS] at hd ⊢
+    rw [List.take_succ_cons] at hd
+    have hl : ((octs source.val).drop 1).length = source.length - 1 := by
+      rw [List.length_drop, len_of]
+    have hR : ((octs source.val).drop 1).drop n ≠ [] := by
+      intro he
+      have := congrArg List.length he
+      rw [List.length_drop, hl] at this
+      simp only [List.length_nil] at this
+      omega
+    have h := dec_trailing ctx k (((octs source.val).drop 1).take n) (((octs source.val).drop 1).drop n) M hk hd hR
+    rwa [List.take_append_drop] at h
+
+theorem parse_trailing (source : Slice U8) (m : ssh.Message) (n : Usize) (e : ssh.Error)
+    (hp : MsgPost source (.Ok (m, n))) (hh : HeadPost source (.Ok (m, n))) (hn : n.val < source.length) :
+    ParsePost source (.Err e) := by
+  intro hlen ctx
+  left
+  refine ⟨.trailing, ?_⟩
+  show decodeMsg ctx (octs source.val) = _
+  cases m with
+  | Other num u =>
+    obtain ⟨-, -, h, -⟩ := hp
+    omega
+  | Disconnect d =>
+    obtain ⟨k, hk, hS⟩ := hh
+    obtain ⟨-, c, -, hd⟩ := hp
+    exact trailing_of source n.val k _ ctx hk hS hn (hd ctx)
+  | Ignore d =>
+    obtain ⟨k, hk, hS⟩ := hh
+    exact trailing_of source n.val k _ ctx hk hS hn (hp.2 ctx)
+  | Unimplemented u =>
+    obtain ⟨k, hk, hS⟩ := hh
+    obtain ⟨-, c, -, hd⟩ := hp
+    exact trailing_of source n.val k _ ctx hk hS hn (hd ctx)
+  | Debug d =>
+    obtain ⟨k, hk, hS⟩ := hh
+    exact trailing_of source n.val k _ ctx hk hS hn (hp.2 ctx)
+  | ServiceRequest sv =>
+    obtain ⟨k, hk, hS⟩ := hh
+    exact trailing_of source n.val k _ ctx hk hS hn (hp.2 ctx)
+  | ServiceAccept sv =>
+    obtain ⟨k, hk, hS⟩ := hh
+    exact trailing_of source n.val k _ ctx hk hS hn (hp.2 ctx)
+  | KexInit kx =>
+    obtain ⟨k, hk, hS⟩ := hh
+    exact trailing_of source n.val k _ ctx hk hS hn (hp.2 ctx)
+  | NewKeys =>
+    obtain ⟨k, hk, hS⟩ := hh
+    exact trailing_of source n.val k _ ctx hk hS hn (hp.2 ctx)
+
+theorem parse_whole (source : Slice U8) (m : ssh.Message) (n : Usize)
+    (hp : MsgPost source (.Ok (m, n))) (hn : ¬ n.val < source.length) :
+    ParsePost source (.Ok (m, n)) := by
+  have hle : n.val ≤ source.length := hp.1
+  have ht : (source.val.map (fun b => UInt8.ofBitVec b.bv)).take n.val = source.val.map (fun b => UInt8.ofBitVec b.bv) :=
+    List.take_of_length_le (by rw [List.length_map]; exact Nat.le_of_not_lt hn)
+  simp only [MsgPost] at hp
+  simp only [ht] at hp
+  exact ⟨by omega, hp.2⟩
+
+/-- What `whole` gives: the end, when no octets follow it. -/
+theorem whole_spec (source : Slice U8) (a : Usize) :
+    ssh.whole source a ⦃ r => match r with
+      | .Ok n => n = a ∧ source.length ≤ a.val
+      | .Err e => e = .Shape .Spare ∧ a.val < source.length ⦄ := by
+  unfold ssh.whole
+  by_cases h : a < Slice.len source
+  · simp only [h, ↓reduceIte, WP.spec_ok, true_and]
+    scalar_tac
+  · simp only [h, ↓reduceIte, WP.spec_ok, true_and]
+    scalar_tac
+
+theorem message_parse_spec (source : Slice U8) :
+    ssh.Message.parse source ⦃ r => ParsePost source r ⦄ := by
+  unfold ssh.Message.parse
+  apply WP.spec_bind (message_read_spec source)
+  rintro r ⟨hp, hh⟩
+  rcases r with ⟨m, n⟩ | e
+  · tryok
+    apply WP.spec_bind (whole_spec source n)
+    rintro r hw
+    rcases r with n' | e'
+    · obtain ⟨hn', hle⟩ := hw
+      tryok
+      rw [WP.spec_ok, hn']
+      exact parse_whole source m n hp (by omega)
+    · obtain ⟨-, hlt⟩ := hw
+      tryerr
+      exact parse_trailing source m n _ hp hh hlt
+  · tryerr
+    exact hp
+
+/-- `Message::parse` against the RFC spec: a transport message it reads takes the
+whole payload, and in every context `RecvAllowed` lets a receiver accept the payload
+as that message, which is what `decodeMsg` reads (RFC 4253 sections 7.1, 10, 11; RFC
+4251 sections 5 and 6); any other message number is left to the layer whose number
+it is, with the payload's meaning `pBody` of that number; and when it refuses a
+payload of at most 32768 bytes (RFC 4253 section 6.1), every context reads it as an
+error (octets after a transport message among them) or as a message that breaks a
+sender rule, both refusals `RecvAllowed` allows. -/
+theorem message_parse_rfc (source : Slice U8) :
+    ssh.Message.parse source ⦃ r => match r with
+      | .Ok (m, n) => n.val = source.length ∧
+        match m with
+        | .Disconnect d => ∃ c : U32, ssh.DisconnectReason.code d.reason = ok c ∧
+            ∀ ctx, Ssh.RecvAllowed ctx (source.val.map (fun b => UInt8.ofBitVec b.bv)) <|
+              .accept (.disconnect (UInt32.ofNat c.val) (((source.val.slice d.description.start.val d.description.end.val).map (fun b => UInt8.ofBitVec b.bv)))
+                (((source.val.slice d.language.start.val d.language.end.val).map (fun b => UInt8.ofBitVec b.bv))))
+        | .Ignore d => ∀ ctx, Ssh.RecvAllowed ctx (source.val.map (fun b => UInt8.ofBitVec b.bv)) <|
+            .accept (.ignore (((source.val.slice d.data.start.val d.data.end.val).map (fun b => UInt8.ofBitVec b.bv))))
+        | .Unimplemented u => ∃ c : U32, fictionet_pz.byteorder.U32.get u.sequence = ok c ∧
+            ∀ ctx, Ssh.RecvAllowed ctx (source.val.map (fun b => UInt8.ofBitVec b.bv)) <|
+              .accept (.unimplemented (UInt32.ofNat c.val))
+        | .Debug d => ∀ ctx, Ssh.RecvAllowed ctx (source.val.map (fun b => UInt8.ofBitVec b.bv)) <|
+            .accept (.debug (UInt8.ofBitVec d.always_display.value.bv != 0) (((source.val.slice d.message.start.val d.message.end.val).map (fun b => UInt8.ofBitVec b.bv)))
+              (((source.val.slice d.language.start.val d.language.end.val).map (fun b => UInt8.ofBitVec b.bv))))
+        | .ServiceRequest s => ∀ ctx, Ssh.RecvAllowed ctx (source.val.map (fun b => UInt8.ofBitVec b.bv)) <|
+            .accept (.serviceRequest (((source.val.slice s.name.start.val s.name.end.val).map (fun b => UInt8.ofBitVec b.bv))))
+        | .ServiceAccept s => ∀ ctx, Ssh.RecvAllowed ctx (source.val.map (fun b => UInt8.ofBitVec b.bv)) <|
+            .accept (.serviceAccept (((source.val.slice s.name.start.val s.name.end.val).map (fun b => UInt8.ofBitVec b.bv))))
+        | .KexInit k => ∀ ctx, Ssh.RecvAllowed ctx (source.val.map (fun b => UInt8.ofBitVec b.bv)) <|
+            .accept (.kexinit ⟨k.cookie.val.map (fun b => UInt8.ofBitVec b.bv), (Ssh.splitNameList ((source.val.slice k.kex_algorithms.start.val k.kex_algorithms.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.server_host_key_algorithms.start.val k.server_host_key_algorithms.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.encryption_client_to_server.start.val k.encryption_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.encryption_server_to_client.start.val k.encryption_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.mac_client_to_server.start.val k.mac_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.mac_server_to_client.start.val k.mac_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.compression_client_to_server.start.val k.compression_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.compression_server_to_client.start.val k.compression_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.languages_client_to_server.start.val k.languages_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((source.val.slice k.languages_server_to_client.start.val k.languages_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [],
+              UInt8.ofBitVec k.first_kex_packet_follows.value.bv != 0, UInt32.ofNat k.reserved.val⟩)
+        | .NewKeys => ∀ ctx, Ssh.RecvAllowed ctx (source.val.map (fun b => UInt8.ofBitVec b.bv)) <| .accept .newkeys
         | .Other num u => num.val ∉ [1, 2, 3, 4, 5, 6, 20, 21] ∧ n.val = source.length ∧
             u.data.start.val = 1 ∧ u.data.end.val = source.length ∧
             ∀ ctx, Ssh.decodeMsg ctx (source.val.map (fun b => UInt8.ofBitVec b.bv)) =

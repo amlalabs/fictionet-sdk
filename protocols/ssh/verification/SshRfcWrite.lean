@@ -37,44 +37,41 @@ theorem frame_of {out out' : Slice U8} {a n : Usize} {X : Bytes} (W : Wrote out 
   · rw [o, List.append_assoc, List.take_left' (by simp only [List.length_take]; omega)]
   · rw [o, List.drop_left' (by simp only [List.length_append, List.length_take]; omega)]
 
-theorem tn_ok (x : U8) : ∃ b, ssh.transport_number x = ok b := by
-  unfold ssh.transport_number
-  split_ifs <;> (try split) <;> exact ⟨_, rfl⟩
+/-- The numbers whose meaning the RFCs fix in every context, as ranges. -/
+theorem fixed_iff (v : Nat) : v ∈ fixedNumbers ↔ (1 ≤ v ∧ v ≤ 6) ∨ v = 20 ∨ v = 21 ∨
+    (50 ≤ v ∧ v ≤ 53) ∨ (80 ≤ v ∧ v ≤ 82) ∨ (90 ≤ v ∧ v ≤ 100) := by
+  simp only [fixedNumbers, List.mem_append, List.mem_cons, List.mem_map, List.mem_range,
+    List.not_mem_nil, or_false]
+  constructor
+  · rintro (h | ⟨c, hc, rfl⟩) <;> omega
+  · intro h
+    by_cases h9 : 90 ≤ v ∧ v ≤ 100
+    · exact Or.inr ⟨v - 90, by omega, by omega⟩
+    · left
+      omega
 
-theorem tn_spec (x : U8) :
-    ssh.transport_number x = ok (decide (x.val ∈ [1, 2, 3, 4, 5, 6, 20, 21])) := by
-  unfold ssh.transport_number
-  have hx := x.hBounds
-  split_ifs with h1 h2
-  · congr 1
-    symm
-    simp only [UScalar.le_equiv] at h1 h2
-    simp only [List.mem_cons, List.not_mem_nil, or_false, decide_eq_true_eq]
-    have v1 : (1#u8 : U8).val = 1 := rfl
-    have v6 : (6#u8 : U8).val = 6 := rfl
-    omega
-  · split
-    · rfl
-    · rfl
-    · rename_i hn20 hn21
-      congr 1
-      symm
-      simp only [UScalar.le_equiv] at h1 h2
-      simp only [List.mem_cons, List.not_mem_nil, or_false, decide_eq_false_iff_not]
-      have a20 : x.val ≠ 20 := fun e => hn20 (UScalar.eq_of_val_eq (by rw [e]; rfl))
-      have a21 : x.val ≠ 21 := fun e => hn21 (UScalar.eq_of_val_eq (by rw [e]; rfl))
-      have v1 : (1#u8 : U8).val = 1 := rfl
-      have v6 : (6#u8 : U8).val = 6 := rfl
-      omega
-  · split
-    · rfl
-    · rfl
-    · congr 1
-      symm
-      simp only [UScalar.le_equiv] at h1
-      simp only [List.mem_cons, List.not_mem_nil, or_false, decide_eq_false_iff_not]
-      have v1 : (1#u8 : U8).val = 1 := rfl
-      omega
+theorem ok_bool {b : Bool} {P : Prop} [Decidable P] (h : b = true ↔ P) :
+    (ok b : Result Bool) = ok (decide P) := by
+  congr 1
+  by_cases hp : P <;> simp_all
+
+theorem mk_val (b : BitVec 8) : (UScalar.mk b : U8).val = b.toNat := rfl
+
+/-- `fixed_number` is membership in `fixedNumbers`. -/
+theorem fn_spec (x : U8) : ssh.fixed_number x = ok (decide (x.val ∈ fixedNumbers)) := by
+  rw [decide_eq_decide.mpr (fixed_iff x.val)]
+  unfold ssh.fixed_number
+  repeat' split
+  all_goals
+    apply ok_bool
+    simp only [UScalar.le_equiv, UScalar.eq_equiv, mk_val, BitVec.toNat_ofNat, BitVec.ofNat_eq_ofNat,
+      Nat.reducePow, Nat.reduceMod, Bool.false_eq_true, false_iff, iff_true, true_iff] at *
+    scalar_tac
+
+theorem fn_ok (x : U8) : ∃ b, ssh.fixed_number x = ok b := ⟨_, fn_spec x⟩
+
+/-- The value of a message number as the RFC spec's octet. -/
+theorem ofbv_toNat (b : U8) : (UInt8.ofBitVec b.bv).toNat = b.val := rfl
 
 theorem arr4_enc (s : Std.Array U8 4#usize) :
     octs s.val = encU32 (UInt32.ofNat (core.num.U32.from_be_bytes s).val) := by
@@ -162,7 +159,8 @@ def WPost (m : ssh.Message) (input out : Slice U8) (a : Usize)
             ∀ ctx, Ssh.MaySendIn ctx .server (.serviceAccept (spb input.val s.name))
         | .KexInit k => ((octs out'.val).drop a.val).take (n.val - a.val) = Ssh.encodeMsg (.kexinit ⟨octs k.cookie.val, (Ssh.splitNameList (spb input.val k.kex_algorithms)).getD [], (Ssh.splitNameList (spb input.val k.server_host_key_algorithms)).getD [], (Ssh.splitNameList (spb input.val k.encryption_client_to_server)).getD [], (Ssh.splitNameList (spb input.val k.encryption_server_to_client)).getD [], (Ssh.splitNameList (spb input.val k.mac_client_to_server)).getD [], (Ssh.splitNameList (spb input.val k.mac_server_to_client)).getD [], (Ssh.splitNameList (spb input.val k.compression_client_to_server)).getD [], (Ssh.splitNameList (spb input.val k.compression_server_to_client)).getD [], (Ssh.splitNameList (spb input.val k.languages_client_to_server)).getD [], (Ssh.splitNameList (spb input.val k.languages_server_to_client)).getD [], UInt8.ofBitVec k.first_kex_packet_follows.value.bv != 0, UInt32.ofNat k.reserved.val⟩) ∧ ∀ ctx side, Ssh.MaySendIn ctx side (.kexinit ⟨octs k.cookie.val, (Ssh.splitNameList (spb input.val k.kex_algorithms)).getD [], (Ssh.splitNameList (spb input.val k.server_host_key_algorithms)).getD [], (Ssh.splitNameList (spb input.val k.encryption_client_to_server)).getD [], (Ssh.splitNameList (spb input.val k.encryption_server_to_client)).getD [], (Ssh.splitNameList (spb input.val k.mac_client_to_server)).getD [], (Ssh.splitNameList (spb input.val k.mac_server_to_client)).getD [], (Ssh.splitNameList (spb input.val k.compression_client_to_server)).getD [], (Ssh.splitNameList (spb input.val k.compression_server_to_client)).getD [], (Ssh.splitNameList (spb input.val k.languages_client_to_server)).getD [], (Ssh.splitNameList (spb input.val k.languages_server_to_client)).getD [], UInt8.ofBitVec k.first_kex_packet_follows.value.bv != 0, UInt32.ofNat k.reserved.val⟩)
         | .NewKeys => ((octs out'.val).drop a.val).take (n.val - a.val) = Ssh.encodeMsg .newkeys ∧ ∀ ctx side, Ssh.MaySendIn ctx side .newkeys
-        | .Other num u => num.val ∉ [1, 2, 3, 4, 5, 6, 20, 21] ∧ num.val ≠ 0 ∧ ((octs out'.val).drop a.val).take (n.val - a.val) = Ssh.encodeMsg (.unrecognized (UInt8.ofBitVec num.bv) (spb input.val u.data))
+        | .Other num u => Ssh.Msg.SendValid (.unrecognized (UInt8.ofBitVec num.bv) (spb input.val u.data)) ∧ ((octs out'.val).drop a.val).take (n.val - a.val) = Ssh.encodeMsg (.unrecognized (UInt8.ofBitVec num.bv) (spb input.val u.data)) ∧
+            ∀ ctx side, (Ssh.senderOf (.unrecognized (UInt8.ofBitVec num.bv) (spb input.val u.data)) = none ∨ Ssh.senderOf (.unrecognized (UInt8.ofBitVec num.bv) (spb input.val u.data)) = some side) → Ssh.WireProps.CtxFits ctx (.unrecognized (UInt8.ofBitVec num.bv) (spb input.val u.data)) → Ssh.MaySendIn ctx side (.unrecognized (UInt8.ofBitVec num.bv) (spb input.val u.data))
       | .Err _ =>
         match m with
         | .Disconnect d => ∀ c : U32, ssh.DisconnectReason.code d.reason = ok c →
@@ -177,11 +175,11 @@ def WPost (m : ssh.Message) (input out : Slice U8) (a : Usize)
             Ssh.joinWith 44 ((Ssh.splitNameList (spb input.val k.kex_algorithms)).getD []) = (spb input.val k.kex_algorithms) ∧ Ssh.joinWith 44 ((Ssh.splitNameList (spb input.val k.server_host_key_algorithms)).getD []) = (spb input.val k.server_host_key_algorithms) ∧ Ssh.joinWith 44 ((Ssh.splitNameList (spb input.val k.encryption_client_to_server)).getD []) = (spb input.val k.encryption_client_to_server) ∧ Ssh.joinWith 44 ((Ssh.splitNameList (spb input.val k.encryption_server_to_client)).getD []) = (spb input.val k.encryption_server_to_client) ∧ Ssh.joinWith 44 ((Ssh.splitNameList (spb input.val k.mac_client_to_server)).getD []) = (spb input.val k.mac_client_to_server) ∧ Ssh.joinWith 44 ((Ssh.splitNameList (spb input.val k.mac_server_to_client)).getD []) = (spb input.val k.mac_server_to_client) ∧ Ssh.joinWith 44 ((Ssh.splitNameList (spb input.val k.compression_client_to_server)).getD []) = (spb input.val k.compression_client_to_server) ∧ Ssh.joinWith 44 ((Ssh.splitNameList (spb input.val k.compression_server_to_client)).getD []) = (spb input.val k.compression_server_to_client) ∧ Ssh.joinWith 44 ((Ssh.splitNameList (spb input.val k.languages_client_to_server)).getD []) = (spb input.val k.languages_client_to_server) ∧ Ssh.joinWith 44 ((Ssh.splitNameList (spb input.val k.languages_server_to_client)).getD []) = (spb input.val k.languages_server_to_client) ∧
             Ssh.Msg.SendValid (.kexinit ⟨octs k.cookie.val, (Ssh.splitNameList (spb input.val k.kex_algorithms)).getD [], (Ssh.splitNameList (spb input.val k.server_host_key_algorithms)).getD [], (Ssh.splitNameList (spb input.val k.encryption_client_to_server)).getD [], (Ssh.splitNameList (spb input.val k.encryption_server_to_client)).getD [], (Ssh.splitNameList (spb input.val k.mac_client_to_server)).getD [], (Ssh.splitNameList (spb input.val k.mac_server_to_client)).getD [], (Ssh.splitNameList (spb input.val k.compression_client_to_server)).getD [], (Ssh.splitNameList (spb input.val k.compression_server_to_client)).getD [], (Ssh.splitNameList (spb input.val k.languages_client_to_server)).getD [], (Ssh.splitNameList (spb input.val k.languages_server_to_client)).getD [], UInt8.ofBitVec k.first_kex_packet_follows.value.bv != 0, UInt32.ofNat k.reserved.val⟩) ∧ (Ssh.encodeMsg (.kexinit ⟨octs k.cookie.val, (Ssh.splitNameList (spb input.val k.kex_algorithms)).getD [], (Ssh.splitNameList (spb input.val k.server_host_key_algorithms)).getD [], (Ssh.splitNameList (spb input.val k.encryption_client_to_server)).getD [], (Ssh.splitNameList (spb input.val k.encryption_server_to_client)).getD [], (Ssh.splitNameList (spb input.val k.mac_client_to_server)).getD [], (Ssh.splitNameList (spb input.val k.mac_server_to_client)).getD [], (Ssh.splitNameList (spb input.val k.compression_client_to_server)).getD [], (Ssh.splitNameList (spb input.val k.compression_server_to_client)).getD [], (Ssh.splitNameList (spb input.val k.languages_client_to_server)).getD [], (Ssh.splitNameList (spb input.val k.languages_server_to_client)).getD [], UInt8.ofBitVec k.first_kex_packet_follows.value.bv != 0, UInt32.ofNat k.reserved.val⟩)).length ≤ 32768 ∧ a.val + (Ssh.encodeMsg (.kexinit ⟨octs k.cookie.val, (Ssh.splitNameList (spb input.val k.kex_algorithms)).getD [], (Ssh.splitNameList (spb input.val k.server_host_key_algorithms)).getD [], (Ssh.splitNameList (spb input.val k.encryption_client_to_server)).getD [], (Ssh.splitNameList (spb input.val k.encryption_server_to_client)).getD [], (Ssh.splitNameList (spb input.val k.mac_client_to_server)).getD [], (Ssh.splitNameList (spb input.val k.mac_server_to_client)).getD [], (Ssh.splitNameList (spb input.val k.compression_client_to_server)).getD [], (Ssh.splitNameList (spb input.val k.compression_server_to_client)).getD [], (Ssh.splitNameList (spb input.val k.languages_client_to_server)).getD [], (Ssh.splitNameList (spb input.val k.languages_server_to_client)).getD [], UInt8.ofBitVec k.first_kex_packet_follows.value.bv != 0, UInt32.ofNat k.reserved.val⟩)).length ≤ out.length)
         | .NewKeys => ¬ (a.val + (Ssh.encodeMsg .newkeys).length ≤ out.length)
-        | .Other num u => ¬ (num.val ∉ [1, 2, 3, 4, 5, 6, 20, 21] ∧ num.val ≠ 0 ∧ SpanIn input u.data ∧ (Ssh.encodeMsg (.unrecognized (UInt8.ofBitVec num.bv) (spb input.val u.data))).length ≤ 32768 ∧ a.val + (Ssh.encodeMsg (.unrecognized (UInt8.ofBitVec num.bv) (spb input.val u.data))).length ≤ out.length)
+        | .Other num u => ¬ (Ssh.Msg.SendValid (.unrecognized (UInt8.ofBitVec num.bv) (spb input.val u.data)) ∧ SpanIn input u.data ∧ (Ssh.encodeMsg (.unrecognized (UInt8.ofBitVec num.bv) (spb input.val u.data))).length ≤ 32768 ∧ a.val + (Ssh.encodeMsg (.unrecognized (UInt8.ofBitVec num.bv) (spb input.val u.data))).length ≤ out.length)
 
 theorem w_disconnect (d : ssh.Disconnect) (input out : Slice U8) (a : Usize) :
     ssh.Message.write (.Disconnect d) input out a ⦃ r out' => WPost (.Disconnect d) input out a r out' ⦄ := by
-  obtain ⟨t, ht⟩ := tn_ok 1#u8
+  obtain ⟨t, ht⟩ := fn_ok 1#u8
   simp only [ssh.Message.write, ssh.Message.number, ssh.msg.DISCONNECT, bind_ok, ht, Bool.false_and,
     Bool.false_eq_true, ↓reduceIte]
   apply WP.spec_bind (put_byte_spec out a _)
@@ -219,7 +217,7 @@ theorem w_disconnect (d : ssh.Disconnect) (input out : Slice U8) (a : Usize) :
 
 theorem w_ignore (d : ssh.Ignore) (input out : Slice U8) (a : Usize) :
     ssh.Message.write (.Ignore d) input out a ⦃ r out' => WPost (.Ignore d) input out a r out' ⦄ := by
-  obtain ⟨t, ht⟩ := tn_ok 2#u8
+  obtain ⟨t, ht⟩ := fn_ok 2#u8
   simp only [ssh.Message.write, ssh.Message.number, ssh.msg.IGNORE, bind_ok, ht, Bool.false_and,
     Bool.false_eq_true, ↓reduceIte]
   apply WP.spec_bind (put_byte_spec out a _)
@@ -256,7 +254,7 @@ theorem w_ignore (d : ssh.Ignore) (input out : Slice U8) (a : Usize) :
 theorem w_unimplemented (u : ssh.Unimplemented) (input out : Slice U8) (a : Usize) :
     ssh.Message.write (.Unimplemented u) input out a ⦃ r out' =>
       WPost (.Unimplemented u) input out a r out' ⦄ := by
-  obtain ⟨t, ht⟩ := tn_ok 3#u8
+  obtain ⟨t, ht⟩ := fn_ok 3#u8
   simp only [ssh.Message.write, ssh.Message.number, ssh.msg.UNIMPLEMENTED, bind_ok, ht, Bool.false_and,
     Bool.false_eq_true, ↓reduceIte]
   apply WP.spec_bind (put_byte_spec out a _)
@@ -293,7 +291,7 @@ theorem w_unimplemented (u : ssh.Unimplemented) (input out : Slice U8) (a : Usiz
 
 theorem w_debug (d : ssh.Debug) (input out : Slice U8) (a : Usize) :
     ssh.Message.write (.Debug d) input out a ⦃ r out' => WPost (.Debug d) input out a r out' ⦄ := by
-  obtain ⟨t, ht⟩ := tn_ok 4#u8
+  obtain ⟨t, ht⟩ := fn_ok 4#u8
   simp only [ssh.Message.write, ssh.Message.number, ssh.msg.DEBUG, bind_ok, ht, Bool.false_and,
     Bool.false_eq_true, ↓reduceIte]
   apply WP.spec_bind (put_byte_spec out a _)
@@ -331,7 +329,7 @@ theorem w_debug (d : ssh.Debug) (input out : Slice U8) (a : Usize) :
 
 theorem w_serviceRequest (sv : ssh.Service) (input out : Slice U8) (a : Usize) :
     ssh.Message.write (.ServiceRequest sv) input out a ⦃ r out' => WPost (.ServiceRequest sv) input out a r out' ⦄ := by
-  obtain ⟨t, ht⟩ := tn_ok 5#u8
+  obtain ⟨t, ht⟩ := fn_ok 5#u8
   simp only [ssh.Message.write, ssh.Message.number, ssh.msg.SERVICE_REQUEST, bind_ok, ht, Bool.false_and,
     Bool.false_eq_true, ↓reduceIte]
   apply WP.spec_bind (put_byte_spec out a _)
@@ -368,7 +366,7 @@ theorem w_serviceRequest (sv : ssh.Service) (input out : Slice U8) (a : Usize) :
 
 theorem w_serviceAccept (sv : ssh.Service) (input out : Slice U8) (a : Usize) :
     ssh.Message.write (.ServiceAccept sv) input out a ⦃ r out' => WPost (.ServiceAccept sv) input out a r out' ⦄ := by
-  obtain ⟨t, ht⟩ := tn_ok 6#u8
+  obtain ⟨t, ht⟩ := fn_ok 6#u8
   simp only [ssh.Message.write, ssh.Message.number, ssh.msg.SERVICE_ACCEPT, bind_ok, ht, Bool.false_and,
     Bool.false_eq_true, ↓reduceIte]
   apply WP.spec_bind (put_byte_spec out a _)
@@ -405,7 +403,7 @@ theorem w_serviceAccept (sv : ssh.Service) (input out : Slice U8) (a : Usize) :
 
 theorem w_newkeys (input out : Slice U8) (a : Usize) :
     ssh.Message.write .NewKeys input out a ⦃ r out' => WPost .NewKeys input out a r out' ⦄ := by
-  obtain ⟨t, ht⟩ := tn_ok 21#u8
+  obtain ⟨t, ht⟩ := fn_ok 21#u8
   simp only [ssh.Message.write, ssh.Message.number, ssh.msg.NEWKEYS, bind_ok, ht, Bool.false_and,
     Bool.false_eq_true, ↓reduceIte]
   apply WP.spec_bind (put_byte_spec out a _)
@@ -428,19 +426,29 @@ theorem w_newkeys (input out : Slice U8) (a : Usize) :
 
 theorem w_other (num : U8) (u : ssh.Unknown) (input out : Slice U8) (a : Usize) :
     ssh.Message.write (.Other num u) input out a ⦃ r out' => WPost (.Other num u) input out a r out' ⦄ := by
-  simp only [ssh.Message.write, ssh.Message.number, bind_ok, tn_spec]
+  simp only [ssh.Message.write, ssh.Message.number, bind_ok, fn_spec]
   split
   · rename_i hc
     simp only [Bool.true_and, Bool.or_eq_true, decide_eq_true_eq] at hc
     simp only [WP.spec_ok, WP.uncurry'_pair]
-    rintro ⟨hn, hz, -⟩
+    rintro ⟨⟨hz, hn⟩, -⟩
     rcases hc with h | h
-    · exact hn h
+    · rw [ofbv_toNat] at hn
+      exact hn h
     · exact hz (by rw [h]; rfl)
   · rename_i hc
     simp only [Bool.true_and, Bool.or_eq_true, decide_eq_true_eq, not_or] at hc
     obtain ⟨hnum, hz0⟩ := hc
-    have hz : num.val ≠ 0 := fun h => hz0 (UScalar.eq_of_val_eq (by rw [h]; rfl))
+    have hz : UInt8.ofBitVec num.bv ≠ 0 := by
+      intro h
+      apply hz0
+      apply UScalar.eq_of_val_eq
+      have := congrArg UInt8.toNat h
+      rw [ofbv_toNat] at this
+      rw [this]
+      rfl
+    have hv : Msg.SendValid (.unrecognized (UInt8.ofBitVec num.bv) (spb input.val u.data)) :=
+      ⟨hz, by rw [ofbv_toNat]; exact hnum⟩
     apply WP.spec_bind (put_byte_spec out a _)
     rintro ⟨r0, o0⟩ h0
     simp only [WP.uncurry'_pair] at h0
@@ -453,17 +461,19 @@ theorem w_other (num : U8) (u : ssh.Unknown) (input out : Slice U8) (a : Usize) 
       rcases r1 with n1 | e1
       · obtain ⟨sp1, hb, w⟩ := h1
         have W := wrote_trans h0 w
-        refine ⟨frame_of W, hnum, hz, ?_⟩
-        rw [wrote_bytes W]
-        rfl
-      · rintro ⟨-, -, s1, hl, hr⟩
+        refine ⟨frame_of W, hv, ?_, fun ctx side hs hc => ⟨⟨hs, hv⟩, decode_encode ctx _ hv hc ?_⟩⟩
+        · rw [wrote_bytes W]
+          rfl
+        · simp only [encodeMsg, List.length_append, List.length_singleton]
+          omega
+      · rintro ⟨-, s1, hl, hr⟩
         obtain ⟨hn, -, hol, -⟩ := h0
         simp only [encodeMsg, List.length_append, List.length_singleton] at hl hr hn
         exact h1 ⟨s1, by omega, by omega⟩
     · tryerr
       simp only [WP.uncurry'_pair]
       obtain ⟨-, -, hlt⟩ := h0
-      rintro ⟨-, -, -, -, hr⟩
+      rintro ⟨-, -, -, hr⟩
       simp only [encodeMsg, List.length_append, List.length_singleton] at hr
       omega
 
@@ -549,7 +559,7 @@ theorem kex_err_room (input : Slice U8) (k : ssh.KexInit) (out o1 : Slice U8) (a
 
 theorem w_kexinit (k : ssh.KexInit) (input out : Slice U8) (a : Usize) :
     ssh.Message.write (.KexInit k) input out a ⦃ r out' => WPost (.KexInit k) input out a r out' ⦄ := by
-  obtain ⟨t, ht⟩ := tn_ok 20#u8
+  obtain ⟨t, ht⟩ := fn_ok 20#u8
   simp only [ssh.Message.write, ssh.Message.number, ssh.msg.KEXINIT, bind_ok, ht, Bool.false_and,
     Bool.false_eq_true, ↓reduceIte]
   apply WP.spec_bind (put_byte_spec out a _)
@@ -587,11 +597,14 @@ and 7: when `Message::write` succeeds, it changed only the bytes from `a` to
 `n` of `out`, and those bytes are `encodeMsg` of the message its fields and
 the spans of `input` give (a name-list span gives the list it splits into),
 a message every side its role allows may send in every context, and that
-reads back as itself; an extension message carries no number of a
-transport message and not 0. When it fails, that message breaks a sender
-rule, makes more than a payload of 32768 bytes (RFC 4253 section 6.1), does
-not fit in `out`, or has a span outside `input` or a span that does not
-hold its list. -/
+reads back as itself. An extension message (`Other`) follows the sender
+rules (`Msg.SendValid`: not 0, and no number the RFCs fix in every context),
+and every side its role allows may send it in every context where its number
+has no meaning of the method in progress (`CtxFits`, RFC 4251 section 7: 30
+to 49 and 60 to 79 are reused by methods). When it fails, that message breaks
+a sender rule, makes more than a payload of 32768 bytes (RFC 4253 section
+6.1), does not fit in `out`, or has a span outside `input` or a span that
+does not hold its list. -/
 theorem message_write_rfc (m : ssh.Message) (input out : Slice U8) (a : Usize) :
     ssh.Message.write m input out a ⦃ r out' =>
       match r with
@@ -614,7 +627,8 @@ theorem message_write_rfc (m : ssh.Message) (input out : Slice U8) (a : Usize) :
             ∀ ctx, Ssh.MaySendIn ctx .server (.serviceAccept ((input.val.slice s.name.start.val s.name.end.val).map (fun b => UInt8.ofBitVec b.bv)))
         | .KexInit k => (((out'.val).map (fun b => UInt8.ofBitVec b.bv)).drop a.val).take (n.val - a.val) = Ssh.encodeMsg (.kexinit ⟨k.cookie.val.map (fun b => UInt8.ofBitVec b.bv), (Ssh.splitNameList ((input.val.slice k.kex_algorithms.start.val k.kex_algorithms.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.server_host_key_algorithms.start.val k.server_host_key_algorithms.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.encryption_client_to_server.start.val k.encryption_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.encryption_server_to_client.start.val k.encryption_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.mac_client_to_server.start.val k.mac_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.mac_server_to_client.start.val k.mac_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.compression_client_to_server.start.val k.compression_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.compression_server_to_client.start.val k.compression_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.languages_client_to_server.start.val k.languages_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.languages_server_to_client.start.val k.languages_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], UInt8.ofBitVec k.first_kex_packet_follows.value.bv != 0, UInt32.ofNat k.reserved.val⟩) ∧ ∀ ctx side, Ssh.MaySendIn ctx side (.kexinit ⟨k.cookie.val.map (fun b => UInt8.ofBitVec b.bv), (Ssh.splitNameList ((input.val.slice k.kex_algorithms.start.val k.kex_algorithms.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.server_host_key_algorithms.start.val k.server_host_key_algorithms.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.encryption_client_to_server.start.val k.encryption_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.encryption_server_to_client.start.val k.encryption_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.mac_client_to_server.start.val k.mac_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.mac_server_to_client.start.val k.mac_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.compression_client_to_server.start.val k.compression_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.compression_server_to_client.start.val k.compression_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.languages_client_to_server.start.val k.languages_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.languages_server_to_client.start.val k.languages_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], UInt8.ofBitVec k.first_kex_packet_follows.value.bv != 0, UInt32.ofNat k.reserved.val⟩)
         | .NewKeys => (((out'.val).map (fun b => UInt8.ofBitVec b.bv)).drop a.val).take (n.val - a.val) = Ssh.encodeMsg .newkeys ∧ ∀ ctx side, Ssh.MaySendIn ctx side .newkeys
-        | .Other num u => num.val ∉ [1, 2, 3, 4, 5, 6, 20, 21] ∧ num.val ≠ 0 ∧ (((out'.val).map (fun b => UInt8.ofBitVec b.bv)).drop a.val).take (n.val - a.val) = Ssh.encodeMsg (.unrecognized (UInt8.ofBitVec num.bv) ((input.val.slice u.data.start.val u.data.end.val).map (fun b => UInt8.ofBitVec b.bv)))
+        | .Other num u => Ssh.Msg.SendValid (.unrecognized (UInt8.ofBitVec num.bv) ((input.val.slice u.data.start.val u.data.end.val).map (fun b => UInt8.ofBitVec b.bv))) ∧ (((out'.val).map (fun b => UInt8.ofBitVec b.bv)).drop a.val).take (n.val - a.val) = Ssh.encodeMsg (.unrecognized (UInt8.ofBitVec num.bv) ((input.val.slice u.data.start.val u.data.end.val).map (fun b => UInt8.ofBitVec b.bv))) ∧
+            ∀ ctx side, (Ssh.senderOf (.unrecognized (UInt8.ofBitVec num.bv) ((input.val.slice u.data.start.val u.data.end.val).map (fun b => UInt8.ofBitVec b.bv))) = none ∨ Ssh.senderOf (.unrecognized (UInt8.ofBitVec num.bv) ((input.val.slice u.data.start.val u.data.end.val).map (fun b => UInt8.ofBitVec b.bv))) = some side) → Ssh.WireProps.CtxFits ctx (.unrecognized (UInt8.ofBitVec num.bv) ((input.val.slice u.data.start.val u.data.end.val).map (fun b => UInt8.ofBitVec b.bv))) → Ssh.MaySendIn ctx side (.unrecognized (UInt8.ofBitVec num.bv) ((input.val.slice u.data.start.val u.data.end.val).map (fun b => UInt8.ofBitVec b.bv)))
       | .Err _ =>
         match m with
         | .Disconnect d => ∀ c : U32, ssh.DisconnectReason.code d.reason = ok c →
@@ -629,7 +643,7 @@ theorem message_write_rfc (m : ssh.Message) (input out : Slice U8) (a : Usize) :
             Ssh.joinWith 44 ((Ssh.splitNameList ((input.val.slice k.kex_algorithms.start.val k.kex_algorithms.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD []) = ((input.val.slice k.kex_algorithms.start.val k.kex_algorithms.end.val).map (fun b => UInt8.ofBitVec b.bv)) ∧ Ssh.joinWith 44 ((Ssh.splitNameList ((input.val.slice k.server_host_key_algorithms.start.val k.server_host_key_algorithms.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD []) = ((input.val.slice k.server_host_key_algorithms.start.val k.server_host_key_algorithms.end.val).map (fun b => UInt8.ofBitVec b.bv)) ∧ Ssh.joinWith 44 ((Ssh.splitNameList ((input.val.slice k.encryption_client_to_server.start.val k.encryption_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD []) = ((input.val.slice k.encryption_client_to_server.start.val k.encryption_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv)) ∧ Ssh.joinWith 44 ((Ssh.splitNameList ((input.val.slice k.encryption_server_to_client.start.val k.encryption_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD []) = ((input.val.slice k.encryption_server_to_client.start.val k.encryption_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv)) ∧ Ssh.joinWith 44 ((Ssh.splitNameList ((input.val.slice k.mac_client_to_server.start.val k.mac_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD []) = ((input.val.slice k.mac_client_to_server.start.val k.mac_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv)) ∧ Ssh.joinWith 44 ((Ssh.splitNameList ((input.val.slice k.mac_server_to_client.start.val k.mac_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD []) = ((input.val.slice k.mac_server_to_client.start.val k.mac_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv)) ∧ Ssh.joinWith 44 ((Ssh.splitNameList ((input.val.slice k.compression_client_to_server.start.val k.compression_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD []) = ((input.val.slice k.compression_client_to_server.start.val k.compression_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv)) ∧ Ssh.joinWith 44 ((Ssh.splitNameList ((input.val.slice k.compression_server_to_client.start.val k.compression_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD []) = ((input.val.slice k.compression_server_to_client.start.val k.compression_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv)) ∧ Ssh.joinWith 44 ((Ssh.splitNameList ((input.val.slice k.languages_client_to_server.start.val k.languages_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD []) = ((input.val.slice k.languages_client_to_server.start.val k.languages_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv)) ∧ Ssh.joinWith 44 ((Ssh.splitNameList ((input.val.slice k.languages_server_to_client.start.val k.languages_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD []) = ((input.val.slice k.languages_server_to_client.start.val k.languages_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv)) ∧
             Ssh.Msg.SendValid (.kexinit ⟨k.cookie.val.map (fun b => UInt8.ofBitVec b.bv), (Ssh.splitNameList ((input.val.slice k.kex_algorithms.start.val k.kex_algorithms.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.server_host_key_algorithms.start.val k.server_host_key_algorithms.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.encryption_client_to_server.start.val k.encryption_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.encryption_server_to_client.start.val k.encryption_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.mac_client_to_server.start.val k.mac_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.mac_server_to_client.start.val k.mac_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.compression_client_to_server.start.val k.compression_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.compression_server_to_client.start.val k.compression_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.languages_client_to_server.start.val k.languages_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.languages_server_to_client.start.val k.languages_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], UInt8.ofBitVec k.first_kex_packet_follows.value.bv != 0, UInt32.ofNat k.reserved.val⟩) ∧ (Ssh.encodeMsg (.kexinit ⟨k.cookie.val.map (fun b => UInt8.ofBitVec b.bv), (Ssh.splitNameList ((input.val.slice k.kex_algorithms.start.val k.kex_algorithms.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.server_host_key_algorithms.start.val k.server_host_key_algorithms.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.encryption_client_to_server.start.val k.encryption_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.encryption_server_to_client.start.val k.encryption_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.mac_client_to_server.start.val k.mac_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.mac_server_to_client.start.val k.mac_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.compression_client_to_server.start.val k.compression_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.compression_server_to_client.start.val k.compression_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.languages_client_to_server.start.val k.languages_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.languages_server_to_client.start.val k.languages_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], UInt8.ofBitVec k.first_kex_packet_follows.value.bv != 0, UInt32.ofNat k.reserved.val⟩)).length ≤ 32768 ∧ a.val + (Ssh.encodeMsg (.kexinit ⟨k.cookie.val.map (fun b => UInt8.ofBitVec b.bv), (Ssh.splitNameList ((input.val.slice k.kex_algorithms.start.val k.kex_algorithms.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.server_host_key_algorithms.start.val k.server_host_key_algorithms.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.encryption_client_to_server.start.val k.encryption_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.encryption_server_to_client.start.val k.encryption_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.mac_client_to_server.start.val k.mac_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.mac_server_to_client.start.val k.mac_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.compression_client_to_server.start.val k.compression_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.compression_server_to_client.start.val k.compression_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.languages_client_to_server.start.val k.languages_client_to_server.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], (Ssh.splitNameList ((input.val.slice k.languages_server_to_client.start.val k.languages_server_to_client.end.val).map (fun b => UInt8.ofBitVec b.bv))).getD [], UInt8.ofBitVec k.first_kex_packet_follows.value.bv != 0, UInt32.ofNat k.reserved.val⟩)).length ≤ out.length)
         | .NewKeys => ¬ (a.val + (Ssh.encodeMsg .newkeys).length ≤ out.length)
-        | .Other num u => ¬ (num.val ∉ [1, 2, 3, 4, 5, 6, 20, 21] ∧ num.val ≠ 0 ∧ (u.data.start.val ≤ u.data.end.val ∧ u.data.end.val ≤ input.length) ∧ (Ssh.encodeMsg (.unrecognized (UInt8.ofBitVec num.bv) ((input.val.slice u.data.start.val u.data.end.val).map (fun b => UInt8.ofBitVec b.bv)))).length ≤ 32768 ∧ a.val + (Ssh.encodeMsg (.unrecognized (UInt8.ofBitVec num.bv) ((input.val.slice u.data.start.val u.data.end.val).map (fun b => UInt8.ofBitVec b.bv)))).length ≤ out.length) ⦄ :=
+        | .Other num u => ¬ (Ssh.Msg.SendValid (.unrecognized (UInt8.ofBitVec num.bv) ((input.val.slice u.data.start.val u.data.end.val).map (fun b => UInt8.ofBitVec b.bv))) ∧ (u.data.start.val ≤ u.data.end.val ∧ u.data.end.val ≤ input.length) ∧ (Ssh.encodeMsg (.unrecognized (UInt8.ofBitVec num.bv) ((input.val.slice u.data.start.val u.data.end.val).map (fun b => UInt8.ofBitVec b.bv)))).length ≤ 32768 ∧ a.val + (Ssh.encodeMsg (.unrecognized (UInt8.ofBitVec num.bv) ((input.val.slice u.data.start.val u.data.end.val).map (fun b => UInt8.ofBitVec b.bv)))).length ≤ out.length) ⦄ :=
   message_write_spec m input out a
 
 end SshRfcWrite

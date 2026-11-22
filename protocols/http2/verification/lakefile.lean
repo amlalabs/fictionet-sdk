@@ -36,3 +36,21 @@ package protoHttp2 where
 
 -- The frame header a sender writes, against RFC 9113 4.1.
 @[default_target] lean_lib ProtoHttp2Emit
+
+-- The reader over runs of octets.
+@[default_target] lean_lib ProtoHttp2Feed
+
+-- What the reader decides about one frame.
+@[default_target] lean_lib ProtoHttp2Op
+
+-- What the reader decides about one frame, against RFC 9113.
+@[default_target] lean_lib ProtoHttp2Read
+
+-- The translated frame reader, octet by octet, against RFC 9113.
+@[default_target] lean_lib ProtoHttp2Top
+
+-- The frame writer, step by step.
+@[default_target] lean_lib ProtoHttp2Write
+
+-- The frame writer against RFC 9113.
+@[default_target] lean_lib ProtoHttp2Send

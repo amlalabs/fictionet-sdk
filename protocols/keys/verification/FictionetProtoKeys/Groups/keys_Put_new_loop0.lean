@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.ber_Extent
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetProtoAsn1.Groups.asn1_Class
-public import FictionetProtoAsn1.Groups.asn1_Header_emitter_closure
+public import FictionetProtoAsn1.Groups.asn1_Header_first_octet
 public import FictionetProtoAsn1.Groups.asn1_PutHeader_Insts_CoreCloneClone_clone
 public import FictionetProtoAsn1.Groups.asn1_PutHeader_Insts_Fictionet_codecEmitEmit_emit_loop
 public import FictionetProtoAsn1.Groups.asn1_Rules

@@ -11,6 +11,7 @@ open Aeneas Aeneas.Std Result fictionet_proto_http2
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 set_option linter.unnecessarySeqFocus false
+set_option linter.unreachableTactic false
 
 namespace ProtoHttp2
 
@@ -114,12 +115,13 @@ def beginBodyC (c : Cfg) : Except http2.Error Cfg :=
     | .Err er => .error er
 
 /-- A translated outcome and parser stand for an outcome on numbers: the same
-parser when it went on, the same refusal when it stopped. -/
-def RanR (r : Result (core.result.Result Unit http2.Error × http2.FrameParser))
+parser when it went on, the same refusal when it stopped, from a parser that
+kept its limit `mx`. -/
+def RanR (mx : U32) (r : Result (core.result.Result Unit http2.Error × http2.FrameParser))
     (o : Except http2.Error Cfg) : Prop :=
   match o with
   | .ok c => r = ok (.Ok (), c.toP)
-  | .error e => ∃ p, r = ok (.Err e, p)
+  | .error e => ∃ p, r = ok (.Err e, p) ∧ p.payload_bytes_max = mx
 
 theorem ok_or_some {T E : Type} (x : T) (e : E) :
     core.option.Option.ok_or (some x) e = ok (.Ok x) := rfl
@@ -150,6 +152,7 @@ theorem residual_err {T E : Type} (e : E) :
 @[simp] theorem toP_pad (c : Cfg) : c.toP.pad = uz c.pad := rfl
 @[simp] theorem toP_payload (c : Cfg) : c.toP.payload = c.payload := rfl
 @[simp] theorem toP_out (c : Cfg) : c.toP.out = c.out := rfl
+@[simp] theorem toP_mx (c : Cfg) : c.toP.payload_bytes_max = c.mx := rfl
 
 theorem toP_body (c : Cfg) (l : Nat) (p : http2.Payload) :
     { c.toP with state := .Body, left := uz l, payload := p } =
@@ -159,7 +162,7 @@ theorem u64_c (c : Cfg) (hc : c.Fits) : (u64 c.fields).val = c.fields := by
   rw [u64_val, Nat.mod_eq_of_lt hc.fields]
 
 theorem begin_body_eq (c : Cfg) (hc : c.Fits) :
-    RanR (http2.FrameParser.begin_body c.toP) (beginBodyC c) := by
+    RanR c.mx (http2.FrameParser.begin_body c.toP) (beginBodyC c) := by
   have hl := u32_lt c.seen.length
   have hbig := usize_big
   have hmax := usize_max_eq
@@ -178,7 +181,7 @@ theorem begin_body_eq (c : Cfg) (hc : c.Fits) :
   by_cases h1 : Usize.max < 9 + c.seen.length.val
   · rw [checked_add_none _ _ (by rw [h9, hlz]; exact h1)]
     simp only [ok_or_none, bind_ok, branch_err, residual_err, h1, ↓reduceIte, RanR]
-    exact ⟨_, rfl⟩
+    exact ⟨_, rfl, rfl⟩
   rw [checked_add_some _ _ (by rw [h9, hlz]; omega)]
   have he : (uz (9 + c.seen.length.val)).val = 9 + c.seen.length.val := uz_val_of _ (by omega)
   have hpad : (uz c.pad).val = c.pad := uz_val_of _ hc.pad
@@ -186,14 +189,14 @@ theorem begin_body_eq (c : Cfg) (hc : c.Fits) :
   by_cases h2 : 9 + c.seen.length.val < c.pad
   · rw [checked_sub_none _ _ (by rw [he, hpad]; exact h2)]
     simp only [ok_or_none, bind_ok, branch_err, residual_err, h2, ↓reduceIte, RanR]
-    exact ⟨_, rfl⟩
+    exact ⟨_, rfl, rfl⟩
   rw [checked_sub_some _ _ (by rw [he, hpad]; omega)]
   simp only [he, hpad, ok_or_some, bind_ok, branch_ok, h2, ↓reduceIte]
   have hw : (uz c.want).val = c.want := uz_val_of _ hc.want
   by_cases h3 : Usize.max < 9 + c.want
   · rw [checked_add_none _ _ (by rw [h9, hw]; exact h3)]
     simp only [ok_or_none, bind_ok, branch_err, residual_err, h3, ↓reduceIte, RanR]
-    exact ⟨_, rfl⟩
+    exact ⟨_, rfl, rfl⟩
   rw [checked_add_some _ _ (by rw [h9, hw]; omega)]
   have hce : (uz (9 + c.seen.length.val - c.pad)).val = 9 + c.seen.length.val - c.pad :=
     uz_val_of _ (by omega)
@@ -202,7 +205,7 @@ theorem begin_body_eq (c : Cfg) (hc : c.Fits) :
   by_cases h4 : 9 + c.seen.length.val - c.pad < 9 + c.want
   · rw [checked_sub_none _ _ (by rw [hce, hst]; exact h4)]
     simp only [ok_or_none, bind_ok, branch_err, residual_err, h4, ↓reduceIte, RanR]
-    exact ⟨_, rfl⟩
+    exact ⟨_, rfl, rfl⟩
   rw [checked_sub_some _ _ (by rw [hce, hst]; omega)]
   simp only [hce, hst, ok_or_some, bind_ok, branch_ok, h4, ↓reduceIte]
   have hL : 9 + c.seen.length.val - c.pad - (9 + c.want) ≤ Usize.max := by omega
@@ -254,7 +257,7 @@ theorem begin_body_eq (c : Cfg) (hc : c.Fits) :
       simp only [show (2 : Nat) ^ 31 = 2147483648 from rfl]
       by_cases hz : c.fields % 2147483648 = 0
       · simp only [hz, ↓reduceIte]
-        exact ⟨_, rfl⟩
+        exact ⟨_, rfl, rfl⟩
       · have : ¬ u32 (c.fields % 2147483648) = 0#u32 := by
           intro h; apply hz; have := congrArg UScalar.val h; rw [u32_val] at this
           have : (0#u32 : U32).val = 0 := rfl
@@ -282,7 +285,7 @@ theorem begin_body_eq (c : Cfg) (hc : c.Fits) :
       simp only [show (2 : Nat) ^ 31 = 2147483648 from rfl]
       by_cases hz : c.fields % 2147483648 = 0
       · simp only [hz, ↓reduceIte]
-        exact ⟨_, rfl⟩
+        exact ⟨_, rfl, rfl⟩
       · have : ¬ u32 (c.fields % 2147483648) = 0#u32 := by
           intro h; apply hz; have := congrArg UScalar.val h; rw [u32_val] at this
           have : (0#u32 : U32).val = 0 := rfl
@@ -376,7 +379,7 @@ theorem tail_eq (c : Cfg) (hc : c.Fits) :
   have hl := uz_zero_iff _ hc.left
   have hp := uz_zero_iff _ hc.pad
   obtain ⟨hp0, seen, fields, fieldsRead, setting, settingRead, state, read, want, left, pad, payload,
-    out⟩ := c
+    out, mx⟩ := c
   simp only at hl hp
   have z : uz 0 = 0#usize := rfl
   unfold tailC
@@ -424,7 +427,7 @@ theorem fits_body {c : Cfg} (hc : c.Fits) (l : Nat) (p : http2.Payload) (hl : l 
   ⟨hc.fields, hc.fieldsRead, hc.setting, hc.settingRead, hc.read, hc.want, hl, hc.pad⟩
 
 theorem advance_eq (c : Cfg) (hc : c.Fits) :
-    RanR (http2.FrameParser.advance c.toP) (advanceC c) := by
+    RanR c.mx (http2.FrameParser.advance c.toP) (advanceC c) := by
   unfold http2.FrameParser.advance
   by_cases hs : c.state = .Fields
   · have e1 : http2.State.Insts.CoreCmpPartialEqState.eq c.toP.state http2.State.Fields =
@@ -442,8 +445,8 @@ theorem advance_eq (c : Cfg) (hc : c.Fits) :
       cases hbc : beginBodyC c with
       | error e =>
         rw [hbc] at hb
-        obtain ⟨p, hp⟩ := hb
-        simp [hp, branch_err, residual_err, RanR]
+        obtain ⟨p, hp, hpm⟩ := hb
+        simp [hp, hpm, branch_err, residual_err, RanR]
       | ok c1 =>
         rw [hbc] at hb
         rw [hb]
@@ -512,8 +515,8 @@ def advByteC (c : Cfg) (b : U8) : Except http2.Error Cfg :=
     | none => advanceC { c with hp := { hpStep c.hp b with out := none }, read := c.read + 1 }
     | some (.Err e) => .error e
     | some (.Ok fed) =>
-      match fieldsN (fedFound fed).length.val (fedFound fed).kind.val (fedFound fed).flags.val
-          (fedFound fed).stream.val with
+      match fieldsN c.mx.val (fedFound fed).length.val (fedFound fed).kind.val
+          (fedFound fed).flags.val (fedFound fed).stream.val with
       | .Err e => .error e
       | .Ok w => advanceC { c with hp := { hpStep c.hp b with out := none }, seen := fedFound fed, state := .Fields, read := c.read + 1, want := w }
   | .Fields =>
@@ -550,11 +553,11 @@ theorem hpStep_read (hp : http2.HeaderParser) (b : U8) (h : hp.read.val ≤ 8) :
   split_ifs <;> simp [u8_val] <;> omega
 
 theorem adv_of (c' : Cfg) (hc' : c'.Fits) (p : http2.FrameParser) (hp : p = c'.toP) :
-    RanR (http2.FrameParser.advance p) (advanceC c') := by
+    RanR c'.mx (http2.FrameParser.advance p) (advanceC c') := by
   subst hp; exact advance_eq c' hc'
 
-theorem fieldsN_le {len kind flags stream w : Nat}
-    (h : fieldsN len kind flags stream = .Ok w) : w ≤ 8 := by
+theorem fieldsN_le {mx len kind flags stream w : Nat}
+    (h : fieldsN mx len kind flags stream = .Ok w) : w ≤ 8 := by
   unfold fieldsN at h
   split_ifs at h <;> simp at h <;> (rw [← h]; exact fixedN_le kind flags)
 
@@ -567,7 +570,7 @@ theorem hp_next (hp : http2.HeaderParser) :
 
 /-- The overflow of `read` refuses every octet with `Length`. -/
 theorem advance_byte_full (c : Cfg) (hc : c.Fits) (b : U8) (ho : Usize.max < c.read + 1) :
-    RanR (http2.FrameParser.advance_byte c.toP b) (advByteC c b) := by
+    RanR c.mx (http2.FrameParser.advance_byte c.toP b) (advByteC c b) := by
   unfold http2.FrameParser.advance_byte advByteC
   have h1z : (1#usize : Usize).val = 1 := by simp
   rw [toP_read, checked_add_none _ _ (by rw [uz_val_of _ hc.read, h1z]; exact ho)]
@@ -580,7 +583,7 @@ theorem read_step (c : Cfg) (hc : c.Fits) (ho : ¬ Usize.max < c.read + 1) :
 
 theorem advance_byte_header (c : Cfg) (hc : c.Fits) (hs : c.state = .Header)
     (hr : c.hp.read.val ≤ 8) (b : U8) (ho : ¬ Usize.max < c.read + 1) :
-    RanR (http2.FrameParser.advance_byte c.toP b) (advByteC c b) := by
+    RanR c.mx (http2.FrameParser.advance_byte c.toP b) (advByteC c b) := by
   have hfr : (c.read + 1) ≤ Usize.max := by omega
   unfold http2.FrameParser.advance_byte advByteC
   simp only [toP_read, lift, read_step c hc ho, ok_or_some, bind_ok, branch_ok, ho, ↓reduceIte,
@@ -595,8 +598,8 @@ theorem advance_byte_header (c : Cfg) (hc : c.Fits) (hs : c.state = .Header)
     cases r with
     | Err e => simp [branch_err, residual_err, RanR]
     | Ok fed =>
-      cases hf : fieldsN (fedFound fed).length.val (fedFound fed).kind.val (fedFound fed).flags.val
-          (fedFound fed).stream.val with
+      cases hf : fieldsN c.mx.val (fedFound fed).length.val (fedFound fed).kind.val
+          (fedFound fed).flags.val (fedFound fed).stream.val with
       | Err e => simp [branch_ok, found_eq, fields_eq, fieldsR, hf, branch_err, residual_err, RanR]
       | Ok w =>
         have := adv_of { c with hp := { hpStep c.hp b with out := none }, seen := fedFound fed, state := .Fields, read := c.read + 1, want := w }
@@ -622,7 +625,7 @@ theorem from_u8_uz (b : U8) : core.convert.num.FromUsizeU8.from b = uz b.val := 
 
 theorem advance_byte_fields (c : Cfg) (hc : c.Fits) (hs : c.state = .Fields) (b : U8)
     (ho : ¬ Usize.max < c.read + 1) :
-    RanR (http2.FrameParser.advance_byte c.toP b) (advByteC c b) := by
+    RanR c.mx (http2.FrameParser.advance_byte c.toP b) (advByteC c b) := by
   have hfr : (c.read + 1) ≤ Usize.max := by omega
   have hb := u8_lt b
   have hbig := usize_big
@@ -713,7 +716,7 @@ theorem uz_sub1_none (a : Nat) (ha : a ≤ Usize.max) (h : a = 0) :
 
 theorem advance_byte_body (c : Cfg) (hc : c.Fits) (hs : c.state = .Body) (b : U8)
     (ho : ¬ Usize.max < c.read + 1) :
-    RanR (http2.FrameParser.advance_byte c.toP b) (advByteC c b) := by
+    RanR c.mx (http2.FrameParser.advance_byte c.toP b) (advByteC c b) := by
   have hfr : (c.read + 1) ≤ Usize.max := by omega
   have hb := u8_lt b
   have hbig := usize_big
@@ -787,7 +790,7 @@ theorem advance_byte_body (c : Cfg) (hc : c.Fits) (hs : c.state = .Body) (b : U8
 
 theorem advance_byte_padding (c : Cfg) (hc : c.Fits) (hs : c.state = .Padding) (b : U8)
     (ho : ¬ Usize.max < c.read + 1) :
-    RanR (http2.FrameParser.advance_byte c.toP b) (advByteC c b) := by
+    RanR c.mx (http2.FrameParser.advance_byte c.toP b) (advByteC c b) := by
   have hfr : (c.read + 1) ≤ Usize.max := by omega
   unfold http2.FrameParser.advance_byte
   simp only [toP_read, lift, read_step c hc ho, ok_or_some, bind_ok, branch_ok, toP_state, hs,
@@ -817,7 +820,7 @@ theorem advance_byte_padding (c : Cfg) (hc : c.Fits) (hs : c.state = .Padding) (
 
 theorem advance_byte_given (c : Cfg) (hc : c.Fits) (hs : c.state = .Given) (b : U8)
     (ho : ¬ Usize.max < c.read + 1) :
-    RanR (http2.FrameParser.advance_byte c.toP b) (advByteC c b) := by
+    RanR c.mx (http2.FrameParser.advance_byte c.toP b) (advByteC c b) := by
   have hfr : (c.read + 1) ≤ Usize.max := by omega
   unfold http2.FrameParser.advance_byte
   simp only [toP_read, lift, read_step c hc ho, ok_or_some, bind_ok, branch_ok, toP_state, hs]
@@ -828,7 +831,7 @@ theorem advance_byte_given (c : Cfg) (hc : c.Fits) (hs : c.state = .Given) (b : 
   simpa [Cfg.toP, hs] using this
 
 theorem advance_byte_eq (c : Cfg) (hc : c.Fits) (hh : c.state = .Header → c.hp.read.val ≤ 8)
-    (b : U8) : RanR (http2.FrameParser.advance_byte c.toP b) (advByteC c b) := by
+    (b : U8) : RanR c.mx (http2.FrameParser.advance_byte c.toP b) (advByteC c b) := by
   by_cases ho : Usize.max < c.read + 1
   · exact advance_byte_full c hc b ho
   cases hs : c.state
@@ -844,13 +847,20 @@ theorem advance_byte_eq (c : Cfg) (hc : c.Fits) (hh : c.state = .Header → c.hp
 def fullC (c : Cfg) : Bool :=
   (match c.state with | .Given => true | _ => false) || c.out.isSome
 
+/-- What `byte` keeps of an octet's outcome: the parser, or one that holds
+the refusal alone. -/
+def settleC (mx : U32) : Except http2.Error Cfg → Cfg
+  | .ok c' => c'
+  | .error e => refusal mx e
+
+@[simp] theorem settleC_ok (mx : U32) (c : Cfg) : settleC mx (.ok c) = c := rfl
+@[simp] theorem settleC_error (mx : U32) (e : http2.Error) :
+    settleC mx (.error e) = refusal mx e := rfl
+
 /-- `Bytewise::byte`: one octet, a refusal settled into a parser that holds
-it alone. -/
+it alone, with the same limit. -/
 def byteC (c : Cfg) (b : U8) : Cfg :=
-  if fullC c then c
-  else match advByteC c b with
-    | .ok c' => c'
-    | .error e => refusal e
+  if fullC c then c else settleC c.mx (advByteC c b)
 
 theorem full_eq (c : Cfg) :
     http2.FrameParser.Insts.Fictionet_codecParseBytewise.full c.toP = ok (fullC c) := by
@@ -858,8 +868,8 @@ theorem full_eq (c : Cfg) :
   rw [toP_state, state_eq]
   cases c.state <;> simp [stEq, toP_out, core.option.Option.is_some]
 
-theorem refusal_toP (e : http2.Error) :
-    (refusal e).toP = { c0.toP with state := .Given, out := some (.Err e) } := rfl
+theorem refusal_toP (mx : U32) (e : http2.Error) :
+    (refusal mx e).toP = { (c0 mx).toP with state := .Given, out := some (.Err e) } := rfl
 
 theorem byte_eq (c : Cfg) (hc : c.Fits) (hh : c.state = .Header → c.hp.read.val ≤ 8) (b : U8) :
     http2.FrameParser.Insts.Fictionet_codecParseBytewise.byte c.toP b = ok (byteC c b).toP := by
@@ -877,8 +887,8 @@ theorem byte_eq (c : Cfg) (hc : c.Fits) (hh : c.state = .Header → c.hp.read.va
       rfl
     | error e =>
       rw [hr] at ha
-      obtain ⟨p, hp⟩ := ha
-      simp [hp, http2.FrameParser.settle, parser_eq, refusal_toP]
+      obtain ⟨p, hp, hpm⟩ := ha
+      simp [hp, hpm, http2.FrameParser.settle, parser_eq, refusal_toP, settleC]
 
 theorem next_eq (c : Cfg) :
     http2.FrameParser.Insts.Fictionet_coreSourceResultFedFrameError.next c.toP =
@@ -886,7 +896,7 @@ theorem next_eq (c : Cfg) :
 
 /-! ## The numbers stay in their fields -/
 
-theorem fits_c0 : c0.Fits := by
+theorem fits_c0 (mx : U32) : (c0 mx).Fits := by
   have := usize_big
   have := usize_max_eq
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp [c0]
@@ -899,8 +909,8 @@ theorem fits_same {c c' : Cfg} (hc : c.Fits) (h1 : c'.fields = c.fields)
   ⟨h1 ▸ hc.fields, h2 ▸ hc.fieldsRead, h3 ▸ hc.setting, h4 ▸ hc.settingRead, h5 ▸ hc.read,
     h6 ▸ hc.want, h7 ▸ hc.left, h8 ▸ hc.pad⟩
 
-theorem fits_refusal (e : http2.Error) : (refusal e).Fits :=
-  fits_same fits_c0 rfl rfl rfl rfl rfl rfl rfl rfl
+theorem fits_refusal (mx : U32) (e : http2.Error) : (refusal mx e).Fits :=
+  fits_same (fits_c0 mx) rfl rfl rfl rfl rfl rfl rfl rfl
 
 theorem tailC_fits {c : Cfg} (hc : c.Fits) : (tailC c).Fits := by
   unfold tailC

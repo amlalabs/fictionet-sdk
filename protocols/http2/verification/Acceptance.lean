@@ -2,6 +2,7 @@ import RfcAcceptance
 import ProtoHttp2Small
 import ProtoHttp2Emit
 import Http2Wire
+import ProtoHttp2Top
 
 /-! # RFC acceptance: HTTP/2 framing
 
@@ -63,6 +64,107 @@ def settingsHeader : http2.FrameHeader := ⟨0#u32, 4#u8, 0#u8, 0#u32⟩
     decide)
   (pin := 17344753783028374150)
 
+/-- An empty SETTINGS frame on stream 0, RFC 9113 §6.5: a whole frame. -/
+def emptySettings : List U8 := [0#u8, 0#u8, 0#u8, 4#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8]
+
+/-- SETTINGS_MAX_FRAME_SIZE at its initial value, 2^14 (RFC 9113 §6.5.2). -/
+def lim : U32 := 16384#u32
+
+theorem lim_val : lim.val = 16384 := rfl
+
+theorem lim_min : Http2.minMaxFrameSize ≤ lim.val := by
+  rw [lim_val]; decide
+
+/-! The refutation is a reader that ignores every octet, on an empty
+SETTINGS frame, which the spec splits off whole: the claim needs a frame or
+a refusal for it, and that reader gives neither. -/
+
+#rfc_acceptance ProtoHttp2.frame_reader_rfc
+  (witness := ⟨lim, lim_min, [], trivial⟩)
+  (mutant http2.FrameParser.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
+  (refutes := fun claim => by
+    obtain ⟨s, o, s', hrun, hnext, hm⟩ := claim lim lim_min emptySettings
+    have hsplit : Http2.splitFrame (List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) emptySettings) =
+        some (⟨0, 4, 0, false, 0⟩, [], []) := by decide
+    rw [hsplit] at hm
+    simp [ProtoHttp2.parser_eq lim, emptySettings, List.foldlM_cons] at hrun
+    subst hrun
+    rw [ProtoHttp2.next_eq] at hnext
+    simp only [Result.ok.injEq, Prod.mk.injEq] at hnext
+    obtain ⟨ho, -⟩ := hnext
+    rw [← ho] at hm
+    exact hm)
+  (pin := 9085893169606879471)
+
+/-- The first four octets of a SETTINGS frame header: its type is known, the
+frame is not complete. -/
+def settingsStart : List U8 := [0#u8, 0#u8, 0#u8, 4#u8]
+
+/-! The refutation is a reader that ignores every octet: on the start of a
+SETTINGS frame it gives nothing, and ending the input is then fine. -/
+
+#rfc_acceptance ProtoHttp2.incomplete_settings_rfc
+  (witness := ⟨lim, lim_min, settingsStart, by decide, trivial⟩)
+  (mutant http2.FrameParser.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
+  (refutes := fun claim => by
+    obtain ⟨s, o, s', hrun, hnext, -, hend⟩ := claim lim lim_min settingsStart (by decide)
+    simp [ProtoHttp2.parser_eq lim, settingsStart, List.foldlM_cons] at hrun
+    subst hrun
+    rw [ProtoHttp2.next_eq] at hnext
+    simp only [Result.ok.injEq, Prod.mk.injEq] at hnext
+    obtain ⟨ho, -⟩ := hnext
+    obtain ⟨e, s'', he⟩ := hend ho.symm
+    rw [ProtoHttp2.stop_eq _ (ProtoHttp2.fits_c0 lim)] at he
+    simp [ProtoHttp2.c0] at he)
+  (pin := 9622520137409537431)
+
+/-- A PING of eight zero octets on stream 0, RFC 9113 §6.7: a frame a
+sender may write. -/
+def zeroPing : http2.Frame := ⟨0#u32, 0#u8, .Ping (Array.repeat 8#usize 0#u8)⟩
+
+/-! The refutation is a writer that refuses every frame, on a PING of zero
+octets, which a client may write: the claim needs it accepted. -/
+
+#rfc_acceptance ProtoHttp2.frame_emitter_rfc
+  (witness := ⟨.Client, zeroPing, sl [], trivial⟩)
+  (mutant http2.Frame.emitter := fun _ _ _ => ok (.Err .Length))
+  (refutes := fun claim => by
+    obtain ⟨r, hr, hiff, -⟩ := claim .Client zeroPing (sl [])
+    simp only [Result.ok.injEq] at hr
+    subst hr
+    obtain ⟨e, he⟩ := hiff.mpr ⟨trivial, rfl, rfl, by decide, rfl, trivial⟩
+    cases he)
+  (pin := 3382895259738618813)
+
+/-! The refutation is a reader that refuses on every octet: on the header of
+an empty SETTINGS frame on stream 0, which shows no rule broken, its
+refusal has no rule behind it. -/
+
+#rfc_acceptance ProtoHttp2.early_refusal_rfc
+  (witness := ⟨lim, emptySettings, rfl, trivial⟩)
+  (mutant http2.FrameParser.Insts.Fictionet_codecParseBytewise.byte :=
+    fun s _ => ok { s with out := some (.Err .Length) })
+  (refutes := fun claim => by
+    obtain ⟨s, o, s', hrun, hnext, hm⟩ := claim lim emptySettings rfl
+    have hs : s = ({ ProtoHttp2.c0 lim with out := some (.Err .Length) } : ProtoHttp2.Cfg).toP := by
+      simp [ProtoHttp2.parser_eq lim, emptySettings, List.foldlM_cons] at hrun
+      rw [← hrun]
+      rfl
+    subst hs
+    rw [ProtoHttp2.next_eq] at hnext
+    simp only [Result.ok.injEq, Prod.mk.injEq] at hnext
+    obtain ⟨ho, -⟩ := hnext
+    obtain ⟨v, -, hv⟩ := hm .Length ho.symm ⟨0, 4, 0, false, 0⟩ [] (by decide)
+    have h1 : Http2.headerViolations lim.val ⟨0, 4, 0, false, 0⟩ = [] := by
+      rw [lim_val]; decide
+    have h2 : Http2.streamIdViolations ⟨0, 4, 0, false, 0⟩ = [] := by decide
+    rcases hv with hv | hv
+    · simp only [Http2.ReadAllowed, h1] at hv
+      simp at hv
+    · rw [h2] at hv
+      cases hv)
+  (pin := 7211970766228606477)
+
 end ProtoHttp2Acceptance
 
 #rfc_coverage (spec := Http2ProtoSpec, Http2Wire)
@@ -70,44 +172,44 @@ end ProtoHttp2Acceptance
   Http2.decodeSettings => ProtoHttp2.setting_parse_rfc
   Http2.settingValueViolations => ProtoHttp2.setting_parse_rfc
   Http2.SettingId.ofNat => ProtoHttp2.setting_parse_rfc
-  Http2.parseHeader => not covered
+  Http2.parseHeader => ProtoHttp2.frame_reader_rfc
   Http2.encodeHeader => ProtoHttp2.header_emitter_rfc
-  Http2.splitFrame => not covered
-  Http2.decodeFrame => not covered
-  Http2.decodeBody => not covered
-  Http2.structurallyValid => not covered
-  Http2.structuralViolations => not covered
-  Http2.padViolations => not covered
-  Http2.splitPadded => not covered
-  Http2.decodePriority => not covered
-  Http2.frameViolations => not covered
-  Http2.headerViolations => not covered
-  Http2.padHeaderViolations => not covered
-  Http2.streamIdViolations => not covered
-  Http2.DecodeAllowed => not covered
-  Http2.ReadAllowed => not covered
-  Http2.encode => not covered
-  Http2.Frame.payload => not covered
-  Http2.Frame.header => not covered
-  Http2.Frame.flagBits => not covered
-  Http2.encodePriority => not covered
-  Http2.padPrefix => not covered
-  Http2.padSuffix => not covered
+  Http2.splitFrame => ProtoHttp2.frame_reader_rfc
+  Http2.decodeFrame => ProtoHttp2.frame_reader_rfc
+  Http2.decodeBody => ProtoHttp2.frame_reader_rfc
+  Http2.structurallyValid => ProtoHttp2.frame_reader_rfc
+  Http2.structuralViolations => ProtoHttp2.frame_reader_rfc
+  Http2.padViolations => ProtoHttp2.frame_reader_rfc
+  Http2.splitPadded => ProtoHttp2.frame_reader_rfc
+  Http2.decodePriority => ProtoHttp2.frame_reader_rfc
+  Http2.frameViolations => ProtoHttp2.frame_reader_rfc
+  Http2.headerViolations => ProtoHttp2.early_refusal_rfc
+  Http2.padHeaderViolations => ProtoHttp2.early_refusal_rfc
+  Http2.streamIdViolations => ProtoHttp2.frame_reader_rfc
+  Http2.DecodeAllowed => ProtoHttp2.frame_reader_rfc
+  Http2.ReadAllowed => ProtoHttp2.frame_reader_rfc
+  Http2.encode => ProtoHttp2.frame_emitter_rfc
+  Http2.Frame.payload => ProtoHttp2.frame_emitter_rfc
+  Http2.Frame.header => ProtoHttp2.frame_emitter_rfc
+  Http2.Frame.flagBits => ProtoHttp2.frame_emitter_rfc
+  Http2.encodePriority => ProtoHttp2.frame_emitter_rfc
+  Http2.padPrefix => ProtoHttp2.frame_emitter_rfc
+  Http2.padSuffix => ProtoHttp2.frame_emitter_rfc
   Http2.FrameHeader.inRange => ProtoHttp2.header_emitter_rfc
   Http2.FrameHeader.sendValid => ProtoHttp2.header_emitter_rfc
   Http2.FrameType.definedFlags => ProtoHttp2.header_emitter_rfc
-  Http2.padSendViolations => not covered
-  Http2.prioritySendViolations => not covered
-  Http2.settingSendViolations => not covered
-  Http2.incompleteSettings => not covered
-  Http2.ErrorCode.ofNat => not covered
-  Http2.ErrorCode.toNat => not covered
-  Http2.ErrorCode.valid => not covered
+  Http2.padSendViolations => ProtoHttp2.frame_emitter_rfc
+  Http2.prioritySendViolations => ProtoHttp2.frame_emitter_rfc
+  Http2.settingSendViolations => ProtoHttp2.frame_emitter_rfc
+  Http2.incompleteSettings => ProtoHttp2.incomplete_settings_rfc
+  Http2.ErrorCode.ofNat => ProtoHttp2.frame_reader_rfc
+  Http2.ErrorCode.toNat => ProtoHttp2.frame_emitter_rfc
+  Http2.ErrorCode.valid => ProtoHttp2.frame_emitter_rfc
   Http2.ErrorCode.TreatedAs => not covered
   Http2.FrameType.ofNat => ProtoHttp2.header_emitter_rfc
-  Http2.FrameType.toNat => not covered
+  Http2.FrameType.toNat => ProtoHttp2.frame_emitter_rfc
   Http2.beNat => ProtoHttp2.setting_parse_rfc
   Http2.beBytes => ProtoHttp2.header_emitter_rfc
-  Http2.Properties.WellFormed => not covered
-  Http2.Properties.PadOk => not covered
-  Http2.Properties.PriOk => not covered
+  Http2.Properties.WellFormed => ProtoHttp2.frame_emitter_rfc
+  Http2.Properties.PadOk => ProtoHttp2.frame_emitter_rfc
+  Http2.Properties.PriOk => ProtoHttp2.frame_emitter_rfc

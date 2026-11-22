@@ -5,8 +5,9 @@ public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_of
 public import FictionetProtoHttp2.Groups.http2_MAX_WINDOW
+public import FictionetProtoHttp2.Groups.http2_Role
 public import FictionetProtoHttp2.Groups.http2_Error
-public import FictionetProtoHttp2.Groups.http2_check_settings_loop
+public import FictionetProtoHttp2.Groups.http2_server_enables_push
 public import FictionetProtoHttp2.Groups.http2_Payload
 public import FictionetProtoHttp2.Groups.http2_put_fields
 @[expose] public section
@@ -29,8 +30,8 @@ namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emit_payload]:
     Source: 'protocols/http2/src/http2.rs' -/
 def http2.Frame.emit_payload
-  (self : http2.Frame) (storage : Slice Std.U8) (fields : Array Std.U8 8#usize)
-  (len : Std.Usize) :
+  (self : http2.Frame) (role : http2.Role) (storage : Slice Std.U8)
+  (fields : Array Std.U8 8#usize) (len : Std.Usize) :
   Result ((core.result.Result (Std.U8 × (Option fictionet_codec.parse.Span))
     http2.Error) × (Array Std.U8 8#usize) × Std.Usize)
   := do
@@ -91,7 +92,7 @@ def http2.Frame.emit_payload
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let r1 ← http2.check_settings val entries.count
+      let r1 ← http2.check_settings val entries.count role
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue _ =>

@@ -281,7 +281,7 @@ fn our_context() -> OurContext {
         panic!("a valid table")
     };
     OurContext {
-        parser: Frame::parser(),
+        parser: Frame::parser(fictionet_proto_http2::http2::DEFAULT_FRAME_SIZE as u32),
         table,
         out: Fields::with_budget(1 << 16),
     }

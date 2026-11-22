@@ -63,3 +63,9 @@ package protoSsh where
 @[default_target] lean_lib SshAuthWriteCheck
 
 @[default_target] lean_lib SshGreeting
+
+@[default_target] lean_lib SshHostKeyFacts
+
+@[default_target] lean_lib SshHostKey
+
+@[default_target] lean_lib SshHostKeyCheck

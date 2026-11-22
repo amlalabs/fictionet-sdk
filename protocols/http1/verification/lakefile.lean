@@ -129,6 +129,8 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeHeadRequest
 
 @[default_target] lean_lib Http1BridgeHeadResponse
+@[default_target] lean_lib Http1BridgeUnfold
+@[default_target] lean_lib Http1BridgeSendRange
 
 @[default_target] lean_lib Http1BridgeEncoderField
 
@@ -152,7 +154,11 @@ package protoHttp1 where
 
 @[default_target] lean_lib Http1RfcField
 
+@[default_target] lean_lib Http1RfcFieldFold
+
 @[default_target] lean_lib Http1RfcFieldWitness
+
+@[default_target] lean_lib Http1RfcFoldWitness
 
 @[default_target] lean_lib Http1RfcKnown
 

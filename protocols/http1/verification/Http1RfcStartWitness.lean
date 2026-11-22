@@ -87,6 +87,33 @@ theorem h2_matches : ProtocolMatches (h2.val.map (fun b : U8 => UInt8.ofNat b.va
   refine ⟨[104, 50], [104, 50], [], Http1Spec.token_of _ (by simp) (by decide),
     Http1Spec.token_of _ (by simp) (by decide), by decide, Or.inl rfl, by simp, by simp⟩
 
+/-- `b 0-1/2`, a Content-Range value. -/
+def rangeB : Slice U8 :=
+  slice [98#u8, 32#u8, 48#u8, 45#u8, 49#u8, 47#u8, 50#u8] (by simp; scalar_tac)
+
+theorem rangeB_valid : ∃ cr, ContentRangeValue (rangeB.val.map (fun b : U8 => UInt8.ofNat b.val))
+    cr ∧ cr.Valid := by
+  rw [rangeB, slice_val]
+  exact (Ref.contentRangeB_iff _).mp (by decide)
+
+/-- `80`, a CONNECT port. -/
+def port80 : Slice U8 := slice [56#u8, 48#u8] (by simp; scalar_tac)
+
+theorem port80_digits : (((port80.val.take (2#usize).val).drop (0#usize).val).map
+    (fun b : U8 => UInt8.ofNat b.val)).all isDigit = true := by
+  rw [port80, slice_val]
+  decide
+
+theorem port80_bound : (2#usize).val ≤ port80.val.length := by
+  rw [port80, slice_val]
+  decide
+
+theorem port80_valid : connectPortValid (((port80.val.take (2#usize).val).drop (0#usize).val).map
+    (fun b : U8 => UInt8.ofNat b.val)) := by
+  rw [port80, slice_val]
+  unfold connectPortValid
+  constructor <;> decide
+
 /-! ## Refutations with one function broken -/
 
 /-- `request_line` with its verdict flipped breaks `request_line_rfc`. -/

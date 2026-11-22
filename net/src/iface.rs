@@ -590,7 +590,7 @@ fn run<L: Lower, D: Device + ?Sized>(
     let now = net.now;
     let mut changed = lower.tick(now);
     let mut received_any = false;
-    let packets = Packets::thread();
+    let packets = net.packets;
     loop {
         let Some(received) = device
             .receive(timestamp)
