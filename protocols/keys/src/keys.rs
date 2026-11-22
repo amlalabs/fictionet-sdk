@@ -4,7 +4,7 @@
 use core::fmt;
 
 use fictionet_codec::emit::room;
-use fictionet_codec::parse::{Bytewise, Span, rest};
+use fictionet_codec::parse::{Borrowed, Bytewise, Span, rest};
 use fictionet_codec::view::{Name, Place, View};
 use fictionet_codec::{Emit, Fed, Parse};
 use fictionet_core::{Piece, SM, Source, Time};
@@ -65,7 +65,7 @@ pub enum Kind {
 pub enum Event {
     Open {
         kind: Kind,
-        name: &'static str,
+        name: Label,
         header: Header,
         span: Span,
     },
@@ -95,12 +95,7 @@ impl PartialEq for Event {
                     header: b_header,
                     span: b_span,
                 },
-            ) => {
-                a_kind == b_kind
-                    && <str as PartialEq>::eq(a_name, b_name)
-                    && a_header == b_header
-                    && a_span == b_span
-            }
+            ) => a_kind == b_kind && a_name == b_name && a_header == b_header && a_span == b_span,
             (
                 Self::Contents {
                     kind: a_kind,
@@ -141,7 +136,7 @@ impl fmt::Debug for Event {
                     out.write_str("Open { kind: ")?;
                     fmt::Debug::fmt(&kind, out)?;
                     out.write_str(", name: ")?;
-                    fmt::Debug::fmt(&name, out)?;
+                    fmt::Debug::fmt(name.text(), out)?;
                     out.write_str(", header: ")?;
                     fmt::Debug::fmt(&header, out)?;
                     out.write_str(", span: ")?;
@@ -178,7 +173,7 @@ macro_rules! message {
         impl $name {
             pub fn parser() -> Get { Get::new(Kind::$name) }
             pub fn found(event: Event) -> Option<Self> {
-                match event { Event::Close { kind: Kind::$name, fields, .. } => Some(Self { $($field: *fields.get($slot)?),+ }), _ => None }
+                match event { Event::Close { kind: Kind::$name, fields, .. } => Some(Self { $($field: fields[$slot]),+ }), _ => None }
             }
             pub fn emitter<'a>(&self, source: &'a [u8]) -> Result<Put<'a>, Error> {
                 let mut parts = [Span::EMPTY; 10];
@@ -233,63 +228,152 @@ impl Kind {
             Raw => return None,
         })
     }
-    fn name(self) -> &'static str {
+    const fn name(self) -> Label {
         use Kind::*;
         match self {
-            PrivateKeyInfo => "private key info",
-            EcPrivateKey => "EC private key",
-            RsaPrivateKey => "RSA private key",
-            OtherPrimeInfo => "other prime info",
-            Ed25519PrivateKey => "Ed25519 seed",
-            X25519PrivateKey => "X25519 private key",
-            X448PrivateKey => "X448 private key",
-            Ed448PrivateKey => "Ed448 seed",
-            AlgorithmIdentifier => "algorithm identifier",
-            Attributes => "attributes",
-            Attribute => "attribute",
-            AttributeValues => "attribute values",
-            OtherPrimeInfos => "other prime infos",
-            Parameters => "parameters",
-            PublicKey => "public key",
-            Version => "version",
-            Integer => "integer",
-            Octets => "octets",
-            Oid => "object identifier",
-            Null => "null",
-            Bits | ImplicitBits => "public key bits",
-            Raw => "value",
+            PrivateKeyInfo => Label::PrivateKeyInfo,
+            EcPrivateKey => Label::EcPrivateKey,
+            RsaPrivateKey => Label::RsaPrivateKey,
+            OtherPrimeInfo => Label::OtherPrimeInfo,
+            Ed25519PrivateKey => Label::Ed25519Seed,
+            X25519PrivateKey => Label::X25519PrivateKey,
+            X448PrivateKey => Label::X448PrivateKey,
+            Ed448PrivateKey => Label::Ed448Seed,
+            AlgorithmIdentifier => Label::AlgorithmIdentifier,
+            Attributes => Label::Attributes,
+            Attribute => Label::Attribute,
+            AttributeValues => Label::AttributeValues,
+            OtherPrimeInfos => Label::OtherPrimeInfos,
+            Parameters => Label::Parameters,
+            PublicKey => Label::PublicKey,
+            Version => Label::Version,
+            Integer => Label::Integer,
+            Octets => Label::Octets,
+            Oid => Label::ObjectIdentifier,
+            Null => Label::Null,
+            Bits | ImplicitBits => Label::PublicKeyBits,
+            Raw => Label::Value,
         }
     }
-    fn field(self, slot: usize) -> &'static str {
+    const fn field(self, slot: usize) -> Label {
         use Kind::*;
         match (self, slot) {
-            (PrivateKeyInfo, 0) => "version",
-            (PrivateKeyInfo, 1) => "algorithm",
-            (PrivateKeyInfo, 2) => "private key",
-            (PrivateKeyInfo, 3) => "attributes",
-            (PrivateKeyInfo, 4) => "public key",
-            (EcPrivateKey, 0) => "version",
-            (EcPrivateKey, 1) => "private key",
-            (EcPrivateKey, 2) => "parameters",
-            (EcPrivateKey, 3) => "public key",
-            (RsaPrivateKey, 0) => "version",
-            (RsaPrivateKey, 1) => "modulus",
-            (RsaPrivateKey, 2) => "public exponent",
-            (RsaPrivateKey, 3) => "private exponent",
-            (RsaPrivateKey, 4) => "prime one",
-            (RsaPrivateKey, 5) => "prime two",
-            (RsaPrivateKey, 6) => "exponent one",
-            (RsaPrivateKey, 7) => "exponent two",
-            (RsaPrivateKey, 8) => "coefficient",
-            (RsaPrivateKey, 9) => "other prime infos",
-            (OtherPrimeInfo, 0) => "prime",
-            (OtherPrimeInfo, 1) => "exponent",
-            (OtherPrimeInfo, 2) => "coefficient",
-            (AlgorithmIdentifier, 0) => "algorithm",
-            (AlgorithmIdentifier, 1) => "parameters",
-            (Attribute, 0) => "type",
-            (Attribute, 1) => "values",
-            _ => "value",
+            (PrivateKeyInfo, 0) => Label::Version,
+            (PrivateKeyInfo, 1) => Label::Algorithm,
+            (PrivateKeyInfo, 2) => Label::PrivateKey,
+            (PrivateKeyInfo, 3) => Label::Attributes,
+            (PrivateKeyInfo, 4) => Label::PublicKey,
+            (EcPrivateKey, 0) => Label::Version,
+            (EcPrivateKey, 1) => Label::PrivateKey,
+            (EcPrivateKey, 2) => Label::Parameters,
+            (EcPrivateKey, 3) => Label::PublicKey,
+            (RsaPrivateKey, 0) => Label::Version,
+            (RsaPrivateKey, 1) => Label::Modulus,
+            (RsaPrivateKey, 2) => Label::PublicExponent,
+            (RsaPrivateKey, 3) => Label::PrivateExponent,
+            (RsaPrivateKey, 4) => Label::PrimeOne,
+            (RsaPrivateKey, 5) => Label::PrimeTwo,
+            (RsaPrivateKey, 6) => Label::ExponentOne,
+            (RsaPrivateKey, 7) => Label::ExponentTwo,
+            (RsaPrivateKey, 8) => Label::Coefficient,
+            (RsaPrivateKey, 9) => Label::OtherPrimeInfos,
+            (OtherPrimeInfo, 0) => Label::Prime,
+            (OtherPrimeInfo, 1) => Label::Exponent,
+            (OtherPrimeInfo, 2) => Label::Coefficient,
+            (AlgorithmIdentifier, 0) => Label::Algorithm,
+            (AlgorithmIdentifier, 1) => Label::Parameters,
+            (Attribute, 0) => Label::Type,
+            (Attribute, 1) => Label::Values,
+            _ => Label::Value,
+        }
+    }
+}
+
+/// The name of an element in a key's structure: the field it fills in
+/// its parent, or its own type where the parent names no field.
+///
+/// A plain enum, not a `&'static str`, so that comparing two names
+/// compares variants: string `==` is an axiom in Aeneas's library.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Label {
+    PrivateKeyInfo,
+    EcPrivateKey,
+    RsaPrivateKey,
+    OtherPrimeInfo,
+    Ed25519Seed,
+    X25519PrivateKey,
+    X448PrivateKey,
+    Ed448Seed,
+    AlgorithmIdentifier,
+    Attributes,
+    Attribute,
+    AttributeValues,
+    OtherPrimeInfos,
+    Parameters,
+    PublicKey,
+    Version,
+    Integer,
+    Octets,
+    ObjectIdentifier,
+    Null,
+    PublicKeyBits,
+    Value,
+    Algorithm,
+    PrivateKey,
+    Modulus,
+    PublicExponent,
+    PrivateExponent,
+    PrimeOne,
+    PrimeTwo,
+    ExponentOne,
+    ExponentTwo,
+    Coefficient,
+    Prime,
+    Exponent,
+    Type,
+    Values,
+}
+impl Label {
+    /// The name as words, as views show it.
+    #[must_use]
+    pub const fn text(self) -> &'static str {
+        match self {
+            Self::PrivateKeyInfo => "private key info",
+            Self::EcPrivateKey => "EC private key",
+            Self::RsaPrivateKey => "RSA private key",
+            Self::OtherPrimeInfo => "other prime info",
+            Self::Ed25519Seed => "Ed25519 seed",
+            Self::X25519PrivateKey => "X25519 private key",
+            Self::X448PrivateKey => "X448 private key",
+            Self::Ed448Seed => "Ed448 seed",
+            Self::AlgorithmIdentifier => "algorithm identifier",
+            Self::Attributes => "attributes",
+            Self::Attribute => "attribute",
+            Self::AttributeValues => "attribute values",
+            Self::OtherPrimeInfos => "other prime infos",
+            Self::Parameters => "parameters",
+            Self::PublicKey => "public key",
+            Self::Version => "version",
+            Self::Integer => "integer",
+            Self::Octets => "octets",
+            Self::ObjectIdentifier => "object identifier",
+            Self::Null => "null",
+            Self::PublicKeyBits => "public key bits",
+            Self::Value => "value",
+            Self::Algorithm => "algorithm",
+            Self::PrivateKey => "private key",
+            Self::Modulus => "modulus",
+            Self::PublicExponent => "public exponent",
+            Self::PrivateExponent => "private exponent",
+            Self::PrimeOne => "prime one",
+            Self::PrimeTwo => "prime two",
+            Self::ExponentOne => "exponent one",
+            Self::ExponentTwo => "exponent two",
+            Self::Coefficient => "coefficient",
+            Self::Prime => "prime",
+            Self::Exponent => "exponent",
+            Self::Type => "type",
+            Self::Values => "values",
         }
     }
 }
@@ -844,7 +928,7 @@ impl Frame {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Get {
     root: Kind,
     der: asn1::Value,
@@ -854,6 +938,22 @@ pub struct Get {
     out: Option<Result<Fed<asn1::Event>, Error>>,
     /// The check of the RSAPublicKey inside an rsaEncryption publicKey.
     rsa: RsaPublic,
+}
+// Written out rather than derived: the derive clones `out` through
+// `Option::clone` and `Result::clone`, which Aeneas leaves as axioms. Every
+// field but `der` is `Copy`, so each is copied.
+impl Clone for Get {
+    fn clone(&self) -> Self {
+        Self {
+            root: self.root,
+            der: self.der.clone(),
+            frames: self.frames,
+            depth: self.depth,
+            done: self.done,
+            out: self.out,
+            rsa: self.rsa,
+        }
+    }
 }
 impl Get {
     fn new(root: Kind) -> Self {
@@ -1051,7 +1151,7 @@ impl Get {
 
     fn validate(&mut self, source: &[u8], span: Span) -> Result<(), Error> {
         let input = span.of(source).ok_or(Error::Shape)?;
-        let mut piece = Piece::new(input);
+        let mut piece = Piece::new(Borrowed(input));
         let mut stopped = false;
         let mut result = Ok(());
         while !stopped && result.is_ok() {
@@ -1098,9 +1198,10 @@ impl SM<u8> for Get {
 }
 impl Source<Result<Fed<Event>, Error>> for Get {
     fn next(&mut self) -> Option<Result<Fed<Event>, Error>> {
-        let out = match self.take_event()? {
-            Ok(out) => out,
-            Err(error) => return Some(Err(error)),
+        let out = match self.take_event() {
+            Some(Ok(out)) => out,
+            Some(Err(error)) => return Some(Err(error)),
+            None => return None,
         };
         let last = out.is_last();
         let event = match out.found() {
@@ -1194,7 +1295,7 @@ fn show_event<V: View>(event: Event, place: Place<'_>, view: &mut V) {
                 end,
             };
             let bytes = place.bytes(at);
-            view.open(Name::Is(name), whole);
+            view.open(Name::Is(name.text()), whole);
             view.field(Name::Is("header"), at, bytes);
         }
         Event::Contents { span, .. } => {
@@ -1322,11 +1423,18 @@ fn copy_part(
     offset: usize,
     out: &mut [u8],
 ) -> Option<(usize, bool)> {
-    let part = parts.get(next)?.of(source)?;
+    let Some(&span) = parts.get(next) else {
+        return None;
+    };
+    let Some(part) = span.of(source) else {
+        return None;
+    };
     let part = rest(part, offset);
     let count = part.len().min(out.len());
     let complete = count == part.len();
-    let from = part.get(..count)?;
+    let Some(from) = part.get(..count) else {
+        return None;
+    };
     let Some(to) = out.get_mut(..count) else {
         return None;
     };

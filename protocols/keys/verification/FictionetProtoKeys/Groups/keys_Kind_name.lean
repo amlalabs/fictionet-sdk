@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoKeys.Groups.keys_Kind
+public import FictionetProtoKeys.Groups.keys_Label
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -18,36 +19,33 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Kind}::name]:
     Source: 'protocols/keys/src/keys.rs' -/
-def keys.Kind.name (self : keys.Kind) : Result Str := do
+def keys.Kind.name (self : keys.Kind) : Result keys.Label := do
   match self with
-  | keys.Kind.PrivateKeyInfo => ok (toStr "private key info")
-  | keys.Kind.EcPrivateKey => ok (toStr "EC private key")
-  | keys.Kind.RsaPrivateKey => ok (toStr "RSA private key")
-  | keys.Kind.OtherPrimeInfo => ok (toStr "other prime info")
-  | keys.Kind.Ed25519PrivateKey => ok (toStr "Ed25519 seed")
-  | keys.Kind.X25519PrivateKey => ok (toStr "X25519 private key")
-  | keys.Kind.X448PrivateKey => ok (toStr "X448 private key")
-  | keys.Kind.Ed448PrivateKey => ok (toStr "Ed448 seed")
-  | keys.Kind.AlgorithmIdentifier => ok (toStr "algorithm identifier")
-  | keys.Kind.Attributes => ok (toStr "attributes")
-  | keys.Kind.Attribute => ok (toStr "attribute")
-  | keys.Kind.AttributeValues => ok (toStr "attribute values")
-  | keys.Kind.OtherPrimeInfos => ok (toStr "other prime infos")
-  | keys.Kind.Parameters => ok (toStr "parameters")
-  | keys.Kind.PublicKey => ok (toStr "public key")
-  | keys.Kind.Version => ok (toStr "version")
-  | keys.Kind.Integer => ok (toStr "integer")
-  | keys.Kind.Octets => ok (toStr "octets")
-  | keys.Kind.Oid => ok (toStr "object identifier")
-  | keys.Kind.Null => ok (toStr "null")
-  | keys.Kind.Bits => ok (toStr "public key bits")
-  | keys.Kind.ImplicitBits => ok (toStr "public key bits")
-  | keys.Kind.Raw => ok (toStr "value")
+  | keys.Kind.PrivateKeyInfo => ok keys.Label.PrivateKeyInfo
+  | keys.Kind.EcPrivateKey => ok keys.Label.EcPrivateKey
+  | keys.Kind.RsaPrivateKey => ok keys.Label.RsaPrivateKey
+  | keys.Kind.OtherPrimeInfo => ok keys.Label.OtherPrimeInfo
+  | keys.Kind.Ed25519PrivateKey => ok keys.Label.Ed25519Seed
+  | keys.Kind.X25519PrivateKey => ok keys.Label.X25519PrivateKey
+  | keys.Kind.X448PrivateKey => ok keys.Label.X448PrivateKey
+  | keys.Kind.Ed448PrivateKey => ok keys.Label.Ed448Seed
+  | keys.Kind.AlgorithmIdentifier => ok keys.Label.AlgorithmIdentifier
+  | keys.Kind.Attributes => ok keys.Label.Attributes
+  | keys.Kind.Attribute => ok keys.Label.Attribute
+  | keys.Kind.AttributeValues => ok keys.Label.AttributeValues
+  | keys.Kind.OtherPrimeInfos => ok keys.Label.OtherPrimeInfos
+  | keys.Kind.Parameters => ok keys.Label.Parameters
+  | keys.Kind.PublicKey => ok keys.Label.PublicKey
+  | keys.Kind.Version => ok keys.Label.Version
+  | keys.Kind.Integer => ok keys.Label.Integer
+  | keys.Kind.Octets => ok keys.Label.Octets
+  | keys.Kind.Oid => ok keys.Label.ObjectIdentifier
+  | keys.Kind.Null => ok keys.Label.Null
+  | keys.Kind.Bits => ok keys.Label.PublicKeyBits
+  | keys.Kind.ImplicitBits => ok keys.Label.PublicKeyBits
+  | keys.Kind.Raw => ok keys.Label.Value
 
 end fictionet_proto_keys
