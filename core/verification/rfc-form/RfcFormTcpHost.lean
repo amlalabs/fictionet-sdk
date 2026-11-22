@@ -360,6 +360,7 @@ def RecReads {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) 
     (cfg : EndpointConfig) (log : List (Tagged Message)) (cs : List (Inc Message)) : Prop :=
   (∃ c rest, cs = c :: rest ∧ c.start = .fresh ∧ c.carried = []) ∧
   Linked none (cs.map Inc.toConn) ∧ PairsLinked cs ∧ IncReopens cfgOf secret tolPpm cs ∧
+  (∀ c, cs.getLast? = some c → ended c.proto = true → nextStart c.toConn = .fresh) ∧
   log.map Tagged.ev = (cs.map fun c => c.own).flatten ∧
   (∀ k x, log[k]? = some x → ∃ c, incAt cs k = some c ∧ TagOk c.pair x) ∧
   ∀ c ∈ cs, c.Ok cfgOf secret tolPpm cfg
@@ -483,20 +484,6 @@ def EvOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) : HostE
       some net ∧ Received net s.bytes (.drop e)
   | .refused _ l la _ => la = l.address
 
-/-- The host's log as `rfc/tcp`'s `HostEntry` log: each record's endpoint
-log entries (carrying the local port when an OPEN names it), and the
-refused passive OPENs. -/
-def hostEntries : List (HostEv Message) → List (HostEntry Message)
-  | [] => []
-  | .conn nm x :: rest =>
-    let port : Option UInt16 := match x.opens with
-      | some (.passive l) => some l.port
-      | some (.active p _) => some p
-      | none => none
-    (entries [x.ev]).map (fun e => HostEntry.conn nm e port) ++ hostEntries rest
-  | .refused t l _ why :: rest => HostEntry.refused t l.port why :: hostEntries rest
-  | _ :: rest => hostEntries rest
-
 /-- Per-incarnation host OPEN rules (RFC 9293 §3.9.1.1 MUST-41, MUST-42):
 * MUST-41: a passive OPEN starts a new record with no earlier event.
 * MUST-42: a `.portInUse` refusal at index `i` is justified by some record
@@ -553,14 +540,32 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
   50).
 -/
 
+/-- The IP options passed up on any incoming segment event of the host
+(`.conn` `.received`/`.dropped`/`.reset`, `.closed`, `.listen`, `.ignored`,
+or `.discarded`). -/
+def HostEv.ipOptions? : HostEv Message → Option (List (Nat × Bytes))
+  | .conn _ x => x.ev.ipOptions?
+  | .closed _ a _ | .listen _ _ a _ | .ignored _ a => some a.s.ip.ipOptions
+  | .discarded _ _ _ s _ => some s.ip.ipOptions
+  | .refused .. => none
+
+/-- Replace the IP options on an incoming segment event of the host. -/
+def HostEv.setIpOptions (opts : List (Nat × Bytes)) : HostEv Message → HostEv Message
+  | .conn nm x => .conn nm { x with ev := x.ev.setIpOptions opts }
+  | .closed t a r => .closed t { a with s := { a.s with ip := { a.s.ip with ipOptions := opts } } } r
+  | .listen t nm a r => .listen t nm { a with s := { a.s with ip := { a.s.ip with ipOptions := opts } } } r
+  | .ignored t a => .ignored t { a with s := { a.s with ip := { a.s.ip with ipOptions := opts } } }
+  | .discarded t src dst s e => .discarded t src dst { s with ip := { s.ip with ipOptions := opts } } e
+  | e => e
+
 /-- MUST-50 safety hyperproperty on whole-host logs: changing, adding, or
-removing IP options TCP does not understand on any received segment leaves
+removing IP options TCP does not understand on any incoming segment
+(across `.conn`, `.closed`, `.listen`, `.ignored`, and `.discarded`) leaves
 a host log the implementation can produce. -/
 def HostIpOptionsIgnored (runs : List (HostEv Message) → Prop) : Prop :=
-  ∀ log i nm x rx m opts, runs log →
-    log[i]? = some (.conn nm x) → x.ev = .entry (.received rx m) →
-    opts.filter ipOptionUnderstood = m.ipOptions.filter ipOptionUnderstood →
-    runs (log.set i (.conn nm { x with ev := .entry (.received rx { m with ipOptions := opts }) }))
+  ∀ log i ev old opts, runs log → log[i]? = some ev → ev.ipOptions? = some old →
+    opts.filter ipOptionUnderstood = old.filter ipOptionUnderstood →
+    runs (log.set i (ev.setIpOptions opts))
 
 /-! ## Facts -/
 
@@ -691,7 +696,7 @@ theorem reads_of_recReads {tl : List (Tagged Message)} {cs : List (Inc Message)}
     (∀ c ∈ cs, c.pair = p) ∧
       Reads cfgOf secret net tolPpm cfg (tl.map Tagged.ev) (cs.map Inc.toConn) ∧
       ∀ x ∈ tl, Fits p x := by
-  obtain ⟨⟨c, rest, rfl, fresh, carried⟩, linked, pl, reopens, hlog, tags, oks⟩ := h
+  obtain ⟨⟨c, rest, rfl, fresh, carried⟩, linked, pl, reopens, hlast, hlog, tags, oks⟩ := h
   have hlen : tl.length = (((c :: rest).map fun c => c.own).flatten).length := by
     rw [← hlog, List.length_map]
   have hown : ∀ d ∈ c :: rest, d.own ≠ [] → d.pair = p := by
@@ -723,7 +728,15 @@ theorem reads_of_recReads {tl : List (Tagged Message)} {cs : List (Inc Message)}
     rw [hall d hd, hnet] at hn
     exact (Option.some.inj hn).symm
   refine ⟨hall, ⟨⟨c.toConn, rest.map Inc.toConn, rfl, fresh, carried⟩, linked,
-    reopens_of_inc hnet _ hall reopens, ?_, ?_, ?_⟩, ?_⟩
+    reopens_of_inc hnet _ hall reopens, ?_, ?_, ?_, ?_⟩, ?_⟩
+  · intro d hd hend
+    rw [List.getLast?_map] at hd
+    cases hl : (c :: rest).getLast? with
+    | none => rw [hl] at hd; cases hd
+    | some c0 =>
+      rw [hl] at hd
+      obtain rfl := Option.some.inj hd
+      exact hlast c0 hl hend
   · rw [hlog, own_flatten]
   · intro e he
     rw [hlog] at he
@@ -751,7 +764,7 @@ theorem recReads_of_reads {tl : List (Tagged Message)} {cs : List (Inc Message)}
     (hp : ∀ x ∈ tl, x.pair = some p) (hall : ∀ c ∈ cs, c.pair = p)
     (h : Reads cfgOf secret net tolPpm cfg (tl.map Tagged.ev) (cs.map Inc.toConn))
     (fits : ∀ x ∈ tl, Fits p x) : RecReads cfgOf secret tolPpm cfg tl cs := by
-  obtain ⟨⟨c, rest, hcs, fresh, carried⟩, linked, reopens, hlog, okLog, traces⟩ := h
+  obtain ⟨⟨c, rest, hcs, fresh, carried⟩, linked, reopens, hlast, hlog, okLog, traces⟩ := h
   rw [own_flatten] at hlog
   have first : ∃ c rest, cs = c :: rest ∧ c.start = .fresh ∧ c.carried = [] := by
     cases cs with
@@ -760,8 +773,10 @@ theorem recReads_of_reads {tl : List (Tagged Message)} {cs : List (Inc Message)}
       simp only [List.map_cons, List.cons.injEq] at hcs
       obtain ⟨rfl, -⟩ := hcs
       exact ⟨c', rest', rfl, fresh, carried⟩
-  refine ⟨first, linked, pairsLinked_of_eq p cs hall, incReopens_of hnet cs hall reopens, hlog,
+  refine ⟨first, linked, pairsLinked_of_eq p cs hall, incReopens_of hnet cs hall reopens, ?_, hlog,
     ?_, ?_⟩
+  · intro d hd hend
+    exact hlast d.toConn (by rw [List.getLast?_map, hd]; rfl) hend
   · intro k x hx
     have hxm : x ∈ tl := List.mem_of_getElem? hx
     obtain ⟨hk, -⟩ := List.getElem?_eq_some_iff.mp hx
