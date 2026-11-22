@@ -366,7 +366,7 @@ theorem ones_shape (v : Int) : List.Forall₂ (fun (it : fictionet_proto_asn1.as
   Keys.PssParamsAllow => not covered
   Keys.PssParamsTlv => not covered
   Keys.PssRecommended => not covered
-  Keys.RsaKeyMay => not covered
+  Keys.RsaKeyMay => KeysParse.rsa_versions_rfc
   Keys.RsaPrivateKeyTlv => not covered
   Keys.RsaPubField => not covered
   Keys.RsaPubOfBits => not covered
