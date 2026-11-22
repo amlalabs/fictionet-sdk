@@ -6,6 +6,7 @@ public import FictionetEngineTcp.Groups.types_Socket
 public import FictionetEngineTcp.Groups.types_Status
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.host_Readiness
 public import FictionetEngineTcp.Groups.host_Answer
 public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.host_Origin
@@ -48,7 +49,7 @@ def host.Tcp.tell_loop
   Clause0_Clause0_Bitmap Clause0_Clause0_Sent)
   (out : Option (fictionet_interface_streams.Event Clause0_Handle
   types.SocketPair Clause0_Clause0_Buffer types.Status host.upper.Fact
-  types.CallError)) :
+  types.CallError)) (readiness : host.Readiness) :
   Result ((host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
     Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
     Clause0_Clause0_Bitmap Clause0_Clause0_Sent) × (Option
@@ -77,7 +78,7 @@ def host.Tcp.tell_loop
           do
           let (origin1, row1, out2) ←
             host.event_of MemoryInst.memoryMemoryInst
-              MemoryInst.coremarkerCopyInst row id out
+              MemoryInst.coremarkerCopyInst row id readiness out
           let b1 ←
             match origin1 with
             | host.Origin.Host => ok false
@@ -92,21 +93,21 @@ def host.Tcp.tell_loop
       | host.Origin.Host =>
         let self1 ←
           host.Tcp.retell MemoryInst { self with rows := t1, telling := f1 } id
-        host.Tcp.tell_loop MemoryInst self1 out1
+        host.Tcp.tell_loop MemoryInst self1 out1 readiness
       | host.Origin.Connection =>
         let self1 ←
           host.Tcp.after MemoryInst { self with rows := t1, telling := f1 } id
-        host.Tcp.tell_loop MemoryInst self1 out1
+        host.Tcp.tell_loop MemoryInst self1 out1 readiness
       | host.Origin.Nothing =>
         if gone
         then
           let self1 ←
             host.Tcp.collect MemoryInst { self with rows := t1, telling := f1 }
               id
-          host.Tcp.tell_loop MemoryInst self1 out1
+          host.Tcp.tell_loop MemoryInst self1 out1 readiness
         else
           host.Tcp.tell_loop MemoryInst { self with rows := t1, telling := f1 }
-            out1
+            out1 readiness
   else ok (self, out)
 partial_fixpoint
 
@@ -134,7 +135,9 @@ def host.Tcp.tell
   := do
   let (o, o1) := core.option.Option.take self.answer
   match o with
-  | none => host.Tcp.tell_loop MemoryInst { self with answer := o1 } out
+  | none =>
+    host.Tcp.tell_loop MemoryInst { self with answer := o1 } out
+      self.config.readiness
   | some answer =>
     let e ← host.answered answer
     ok ({ self with answer := o1 }, some e)

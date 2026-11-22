@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetInterfaceStreams.Groups.Command
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_SendParams
+public import FictionetEngineTcp.Groups.host_Fate
 public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.host_Answer
 public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreRoomDownCommandTupleSendParamsChanges_room
@@ -25,9 +26,9 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}::no_room]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}::set_fate]:
     Source: 'engines/tcp/src/host/mod.rs' -/
-def host.Tcp.no_room
+def host.Tcp.set_fate
   {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
@@ -38,21 +39,23 @@ def host.Tcp.no_room
   (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
   Clause0_Clause0_Bitmap Clause0_Clause0_Sent) (slot : Clause0_Handle) :
-  Result Bool
+  Result host.Fate
   := do
   let o ←
     MemoryInst.fictionet_corepoolPoolSelf_RowsRowTcpConnectionSelf_HandleSelf_HandleInst.get
       self.rows slot
   match o with
-  | none => ok false
+  | none => ok host.Fate.Gone
   | some row =>
     if row.retired
-    then ok false
+    then ok host.Fate.Gone
     else
       let b ←
         TcpConnection.Insts.Fictionet_coreRoomDownCommandTupleSendParamsChanges.room
           MemoryInst.memoryMemoryInst row.engine
-      ok (¬ b)
+      if b
+      then ok host.Fate.Takes
+      else ok host.Fate.Waits
 
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}::command_waits]:
     Source: 'engines/tcp/src/host/mod.rs' -/
@@ -76,6 +79,10 @@ def host.Tcp.command_waits
     host.Tcp.waits MemoryInst self slot call
   | fictionet_interface_streams.Command.Status _ => ok false
   | fictionet_interface_streams.Command.Set slot _ =>
-    host.Tcp.no_room MemoryInst self slot
+    let f ← host.Tcp.set_fate MemoryInst self slot
+    match f with
+    | host.Fate.Gone => ok false
+    | host.Fate.Waits => ok true
+    | host.Fate.Takes => ok false
 
 end fictionet_engine_tcp

@@ -3,12 +3,12 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetEngineTcp.Groups.types_Status
+public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_Answer
 public import FictionetEngineTcp.Groups.TcpConnection_state
 public import FictionetEngineTcp.Groups.host_One
 public import FictionetEngineTcp.Groups.host_Tcp_live
-public import FictionetEngineTcp.Groups.host_Tcp_gone
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -48,9 +48,39 @@ def host.Tcp.status_now
   | none => ok none
   | some row => host.status_of MemoryInst.memoryMemoryInst row
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}::status]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}::status_call]:
     Source: 'engines/tcp/src/host/mod.rs' -/
-def host.Tcp.status
+def host.Tcp.status_call
+  {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
+  {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
+  Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _} (MemoryInst
+  : host.Memory M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent)
+  (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent) (now : fictionet_core.Time)
+  (slot : Clause0_Handle) :
+  Result ((core.result.Result types.Status types.CallError) × (host.Tcp M
+    Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+    Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+    Clause0_Clause0_Bitmap Clause0_Clause0_Sent))
+  := do
+  let b ← host.Tcp.live MemoryInst self slot
+  if b
+  then
+    let self1 ← host.Tcp.serve MemoryInst self slot now
+    let o ← host.Tcp.status_now MemoryInst self1 slot
+    match o with
+    | none =>
+      ok (core.result.Result.Err types.CallError.ConnectionDoesNotExist, self1)
+    | some info => ok (core.result.Result.Ok info, self1)
+  else ok (core.result.Result.Err types.CallError.ConnectionDoesNotExist, self)
+
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}::answer_status]:
+    Source: 'engines/tcp/src/host/mod.rs' -/
+def host.Tcp.answer_status
   {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
@@ -66,15 +96,11 @@ def host.Tcp.status
     Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
     Clause0_Clause0_Bitmap Clause0_Clause0_Sent)
   := do
-  let b ← host.Tcp.live MemoryInst self slot
-  if b
-  then
-    let self1 ← host.Tcp.serve MemoryInst self slot now
-    let o ← host.Tcp.status_now MemoryInst self1 slot
-    match o with
-    | none => host.Tcp.gone MemoryInst self1 slot
-    | some info =>
-      ok { self1 with answer := (some (host.Answer.Status slot info)) }
-  else host.Tcp.gone MemoryInst self slot
+  let (r, self1) ← host.Tcp.status_call MemoryInst self now slot
+  match r with
+  | core.result.Result.Ok info =>
+    ok { self1 with answer := (some (host.Answer.Status slot info)) }
+  | core.result.Result.Err _ =>
+    ok { self1 with answer := (some (host.Answer.Gone slot)) }
 
 end fictionet_engine_tcp

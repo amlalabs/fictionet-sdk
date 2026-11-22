@@ -5,7 +5,7 @@ public import FictionetCore.Groups.Time
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_Answer
 public import FictionetEngineTcp.Groups.host_timers_LEVELS
-public import FictionetEngineTcp.Groups.host_Tcp_slot_waits
+public import FictionetEngineTcp.Groups.host_Tcp_gone
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

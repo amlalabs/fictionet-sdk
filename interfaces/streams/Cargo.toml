@@ -11,4 +11,5 @@ publish = false
 workspace = true
 
 [dependencies]
+fictionet-core = { path = "../../core" }
 fictionet-interface-byte-stream = { path = "../byte-stream" }

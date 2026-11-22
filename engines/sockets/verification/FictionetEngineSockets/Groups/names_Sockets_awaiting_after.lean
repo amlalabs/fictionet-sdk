@@ -8,6 +8,7 @@ public import FictionetInterfaceSockets.Groups.Event
 public import FictionetEngineSockets.Groups.told_Told
 public import FictionetEngineSockets.Groups.Link
 public import FictionetEngineSockets.Groups.Writing
+public import FictionetEngineSockets.Groups.Sockets_refuse_opening
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
