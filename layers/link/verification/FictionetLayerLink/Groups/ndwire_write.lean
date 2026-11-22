@@ -95,10 +95,10 @@ def ndwire.write
     ok (index_mut_back4 s14)
   | core.result.Result.Err _ => core.slice.Slice.fill core.clone.CloneU8 p 0#u8
 
-/-- [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<usize>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::emit]:
+/-- [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<u32>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::emit]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
-def Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal.emit
+def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
   Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M

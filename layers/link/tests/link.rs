@@ -22,7 +22,7 @@ const PEER: [u8; 6] = [2, 0, 0, 0, 0, 2];
 const ME: u32 = 0x0a00_0001;
 const YOU: u32 = 0x0a00_0002;
 
-fn hop(to: u32) -> Frame<usize> {
+fn hop(to: u32) -> Frame<u32> {
     Frame {
         next_hop: Address::v4(to),
         bytes: 40,

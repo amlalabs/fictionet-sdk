@@ -5,6 +5,7 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
+public import FictionetInterfaceDatagrams.Groups.length
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.Cidr6
@@ -52,7 +53,7 @@ structure Host (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   limit : icmp.Limit
   icmp : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
-  payload_max : (Std.Usize × Std.Usize)
+  payload_max : (Std.U32 × Std.U32)
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::new]:
     Source: 'layers/ip/src/lib.rs'
@@ -397,10 +398,10 @@ def Host.hop6_for
   Clause0_Messages Clause0_MessageBytes)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (send : fictionet_interface_datagrams.IpSend Std.Usize Unit)
+  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
   (destination : Std.U128) :
   Result (core.result.Result (Option fictionet_core.addresses.Address)
-    (fictionet_core.layer.Sending (fictionet_interface_packets.Frame Std.Usize)
+    (fictionet_core.layer.Sending (fictionet_interface_packets.Frame Std.U32)
     fictionet_interface_datagrams.SendRefusal))
   := do
   match send.source with
@@ -437,9 +438,9 @@ def Host.header_for
   Clause0_Messages Clause0_MessageBytes)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (send : fictionet_interface_datagrams.IpSend Std.Usize Unit) :
+  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) :
   Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
-    Std.Usize) fictionet_interface_datagrams.SendRefusal)
+    Std.U32) fictionet_interface_datagrams.SendRefusal)
   := do
   match send.destination with
   | fictionet_core.addresses.Address.V4 d =>
@@ -464,11 +465,12 @@ def Host.header_for
             ok (fictionet_core.layer.Sending.Never
               fictionet_interface_datagrams.SendRefusal.TooLarge)
           else
-            let i2 ← v4.HEADER + send.payload
+            let i2 ← fictionet_interface_datagrams.length v4.HEADER
+            let i3 ← i2 + send.payload
             ok (fictionet_core.layer.Sending.Now
               {
                 len := v4.HEADER,
-                requested := { next_hop, bytes := i2, tos := send.tos },
+                requested := { next_hop, bytes := i3, tos := send.tos },
                 least := 0#usize
               })
     | fictionet_core.addresses.Address.V6 _ =>
@@ -490,11 +492,12 @@ def Host.header_for
           ok (fictionet_core.layer.Sending.Never
             fictionet_interface_datagrams.SendRefusal.TooLarge)
         else
-          let i1 ← v6.HEADER + send.payload
+          let i1 ← fictionet_interface_datagrams.length v6.HEADER
+          let i2 ← i1 + send.payload
           ok (fictionet_core.layer.Sending.Now
             {
               len := v6.HEADER,
-              requested := { next_hop, bytes := i1, tos := send.tos },
+              requested := { next_hop, bytes := i2, tos := send.tos },
               least := 0#usize
             })
     | core.result.Result.Err answer => ok answer
