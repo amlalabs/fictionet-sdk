@@ -388,27 +388,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
         if !row.owes {
             return None;
         }
-        let plan = match row.plan() {
-            Planned::Segment(plan) => plan,
-            Planned::Held => {
-                row.owes = false;
-                row.hold(now);
-                return None;
-            }
-            Planned::Nothing => {
-                row.owes = false;
-                return None;
-            }
-        };
-        if now > row.now {
-            row.now = now;
-        }
-        let Some(built) = row.build(&plan) else {
+        if !plan_row(row, &mut self.built, now) {
             return None;
-        };
-        self.built = built;
+        }
         self.prepared = Prepared::Row(at);
-        Some((built.length(), row.ends.network))
+        Some((self.built.length(), row.ends.network))
     }
 
     /// Chooses the next segment and writes it into the start of `out`.
@@ -557,6 +541,34 @@ const fn matches_row<B>(row: &Conn<B>, ends: &Ends) -> Match {
     }
 }
 
+/// Plans the segment `row`, marked as owing one, owes at `now`, and builds
+/// it into `built`: answers whether there is one. A row found to owe none
+/// is marked so. Out of line, so a pull that finds every row clear is a few
+/// instructions where it is made.
+#[inline(never)]
+fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>>(row: &mut Conn<B>, built: &mut Built, now: u64) -> bool {
+    let plan = match row.plan() {
+        Planned::Segment(plan) => plan,
+        Planned::Held => {
+            row.owes = false;
+            row.hold(now);
+            return false;
+        }
+        Planned::Nothing => {
+            row.owes = false;
+            return false;
+        }
+    };
+    if now > row.now {
+        row.now = now;
+    }
+    let Some(b) = row.build(&plan) else {
+        return false;
+    };
+    *built = b;
+    true
+}
+
 /// The segment for `row`, by its state.
 fn arrive_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     row: &mut Conn<B>,
@@ -648,7 +660,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Layer for Tcp<B, R> {
 
     fn want(&mut self, _now: u64, _request: &NoUnit) {}
 
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "the check that every row is clear is a few instructions, made in every pull"
+    )]
+    #[inline(always)]
     fn prepare(&mut self, now: u64) -> Option<Header<ToIp>> {
         match self.choose(now) {
             Some((len, network)) => Some(Header {
