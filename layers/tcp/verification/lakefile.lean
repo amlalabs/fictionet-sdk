@@ -36,3 +36,6 @@ package layerTcp where
 
 -- The host: SYNs the address rules ignore, no room while resets fill the queue, no padding.
 @[default_target] lean_lib TcpLayerHost
+
+-- The reset queue stays in its array.
+@[default_target] lean_lib TcpLayerQueue

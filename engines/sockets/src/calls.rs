@@ -359,6 +359,12 @@ impl<M: Memory> Sockets<M> {
                 self.tcp_refused(connection, error);
                 None
             }
+            // A call the stream refused changed nothing: how far the user
+            // closed the connection stays as it was.
+            streams::Called::Refused(error) => {
+                self.tcp_refused(connection, error);
+                None
+            }
         }
     }
 
@@ -427,7 +433,7 @@ impl<M: Memory> Sockets<M> {
                 connection,
                 settings,
             }),
-            streams::Called::Gone(error) => {
+            streams::Called::Gone(error) | streams::Called::Refused(error) => {
                 self.tcp_refused(connection, error);
                 None
             }

@@ -93,7 +93,7 @@ theorem no_refusals (net : TcpProtoSpec.Network) :
     have := h ([], TcpProtoSpec.Entry.refused 0 (TcpProtoSpec.UserCall.send [] false true)
       TcpProtoSpec.CallError.connectionClosing) (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp at this)
-  (pin := 1691001345469771528)
+  (pin := 1011180415072348667)
 
 #rfc_acceptance TcpLayerUser.open_active_rfc
   (witness := ⟨Unit, Unit, closedRow, .ipv4 1 3758096385, [], 0, none, groupEnds, no_refusals _,
@@ -104,7 +104,7 @@ theorem no_refusals (net : TcpProtoSpec.Network) :
       groupEnds (no_refusals _) (by simp [closedRow]) (by simp [groupEnds]) (by simp [groupEnds])
       rfl).2 (Or.inl rfl) (by decide)
     simp at h)
-  (pin := 3395704396724580614)
+  (pin := 2033298291691397000)
 
 #rfc_acceptance TcpLayerUser.send_after_close_rfc
   (witness := ⟨Unit, Unit, heldRow, [], 0, [], by
@@ -194,6 +194,7 @@ def row : conn.Conn (Slice U8) where
   keep_alive_at := 0#u64
   user_timeout_at := 0#u64
   soft_error := none
+  generation := 0#u64
 
 /-- Outside TIME-WAIT the FIN-again check leaves the row as it is. -/
 theorem time_wait_again_est {B : Type} (iR : core.convert.AsRef B (Slice U8))
@@ -303,7 +304,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     have h2 := (h.2.2 hr).2 (fun x => by have := x.1; simp [row] at this)
     have := congrArg conn.Conn.owes h2
     simp [row] at this)
-  (pin := 7153308764993218956)
+  (pin := 3115641310646281979)
 
 /-! ## The segment out -/
 
@@ -357,6 +358,7 @@ def rowA : conn.Conn (Slice U8) where
   keep_alive_at := 0#u64
   user_timeout_at := 0#u64
   soft_error := none
+  generation := 0#u64
 
 def rowT : conn.Conn (Slice U8) := { rowA with state := .TimeWait }
 

@@ -372,6 +372,11 @@ pub struct Conn<B> {
     /// The last soft ICMP error about the connection, for the application
     /// (RFC 1122 section 4.2.3.9).
     pub soft_error: Option<IcmpMessage>,
+    /// How many OPENs the row has carried out: with the row's place, the
+    /// local connection name an OPEN returns (`Name`; RFC 9293 section
+    /// 3.9.1.1). Every OPEN makes a new connection record (MUST-41), so a
+    /// name from before it names no connection.
+    pub generation: u64,
 }
 
 /// The MSS this end offers on IPv4: 1460 octets of a 1500-octet MTU.
@@ -464,6 +469,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             keep_alive_at: FAR,
             user_timeout_at: FAR,
             soft_error: None,
+            generation: 0,
         }
     }
 

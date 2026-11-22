@@ -722,3 +722,71 @@ fn syns_follow_ip_facts() {
     assert!(syn_ignored(SYN, Syns::Taken, &from_group));
     assert!(!syn_ignored(ACK, Syns::Ignored, &to_group), "only a SYN");
 }
+
+/// The API entry point: calls on a name; a name from before an OPEN of the
+/// row names no connection (MUST-41); refusals carry RFC 9293 3.10's
+/// errors, "error: insufficient resources" among them.
+#[test]
+fn calls_on_names() {
+    use fictionet_interface_streams::{Call, Called};
+    use fictionet_layer_tcp::{Bound, CallError};
+    let mut a = host(1, 1000);
+    let mut b = host(1, 900_000);
+    let listened = b.listen(0, 80, Bound::Any).unwrap();
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 10000,
+        remote_port: 80,
+    };
+    let name = a.connect(0, ends, 1).unwrap();
+    assert_eq!(settle(&mut a, &mut b, 1), 3);
+    let room = a.rows[0].send.buffer.room();
+    assert!(matches!(
+        a.call(
+            2,
+            &name,
+            &Call::Send {
+                count: room as u64 + 1,
+                params: ()
+            }
+        ),
+        Called::Refused(CallError::InsufficientResources)
+    ));
+    assert!(matches!(
+        a.call(
+            2,
+            &name,
+            &Call::Send {
+                count: 10,
+                params: ()
+            }
+        ),
+        Called::Taken
+    ));
+    settle(&mut a, &mut b, 2);
+    assert_eq!(b.rows[0].receive_queue(), 10);
+    assert!(matches!(
+        b.call(3, &listened, &Call::Receive { count: 10 }),
+        Called::Taken
+    ));
+    assert_eq!(b.rows[0].receive_queue(), 0);
+    assert!(matches!(a.call(3, &name, &Call::Close), Called::Taken));
+    assert!(matches!(
+        a.call(3, &name, &Call::Close),
+        Called::Refused(CallError::ConnectionClosing)
+    ));
+    assert!(matches!(a.call(3, &name, &Call::Abort), Called::Taken));
+    let again = a.connect(0, ends, 4).unwrap();
+    assert_ne!(again, name);
+    assert!(matches!(
+        a.call(4, &name, &Call::Close),
+        Called::Gone(CallError::ConnectionDoesNotExist)
+    ));
+    assert!(matches!(
+        a.connect(1, ends, 4),
+        Err(CallError::InsufficientResources)
+    ));
+}

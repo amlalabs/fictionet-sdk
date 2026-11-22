@@ -137,7 +137,8 @@ def conn.Conn.closed
       resend := conn.Resend.No,
       keep_alive_at := seq.FAR,
       user_timeout_at := seq.FAR,
-      soft_error := none
+      soft_error := none,
+      generation := 0#u64
     }
 
 end fictionet_layer_tcp

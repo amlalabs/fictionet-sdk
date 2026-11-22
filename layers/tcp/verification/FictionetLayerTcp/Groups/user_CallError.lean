@@ -28,5 +28,6 @@ inductive user.CallError where
 | ConnectionAlreadyExists : user.CallError
 | RemoteSocketUnspecified : user.CallError
 | InvalidRemote : user.CallError
+| InsufficientResources : user.CallError
 
 end fictionet_layer_tcp

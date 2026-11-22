@@ -2469,6 +2469,9 @@ impl<M: Memory> Tcp<M> {
                 streams::Called::Taken => None,
                 streams::Called::Waits(call) => Some(streams::Command::Stream { slot: (), call }),
                 streams::Called::Gone(_) => return self.gone(slot),
+                // This engine tells its refusals as the stream's events; a
+                // call it answers `Refused` changed nothing.
+                streams::Called::Refused(_) => None,
             },
             streams::Command::Set { settings, .. } => match self.set_call(now, slot, settings) {
                 streams::Called::Taken => None,
@@ -2476,6 +2479,9 @@ impl<M: Memory> Tcp<M> {
                     Some(streams::Command::Set { slot: (), settings })
                 }
                 streams::Called::Gone(_) => return self.gone(slot),
+                // This engine tells its refusals as the stream's events; a
+                // call it answers `Refused` changed nothing.
+                streams::Called::Refused(_) => None,
             },
             streams::Command::Status { .. } => return self.answer_status(now, slot),
         };
