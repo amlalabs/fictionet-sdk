@@ -299,7 +299,7 @@ theorem ones_shape (v : Int) : List.Forall₂ (fun (it : fictionet_proto_asn1.as
   Keys.EcAffineValid => not covered
   Keys.EcInnerDer => not covered
   Keys.EcKeyMay => not covered
-  Keys.EcKeyMust => not covered
+  Keys.EcKeyMust => KeysParse.ec_private_key_rfc
   Keys.EcKeyReceiver => not covered
   Keys.EcPointCompressed => not covered
   Keys.EcPointEncoding => not covered
