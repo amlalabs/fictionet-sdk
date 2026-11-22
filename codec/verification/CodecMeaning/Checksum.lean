@@ -1914,9 +1914,7 @@ theorem complement_spec (bytes : Slice U8) (t : U64)
     checksum.complement bytes t ⦃ v => v.val = internetChecksum bytes.val ⦄ := by
   unfold checksum.complement
   have hlen : bytes.val.length ≤ Usize.max := by scalar_tac
-  step as ⟨m, hm⟩
-  step as ⟨e, he⟩
-  rw [get_usize]
+  simp only [core.num.Usize.is_multiple_of, UScalar.is_multiple_of, bind_ok]
   have hnot : ∀ x : U16, (~~~x).val = 65535 - x.val := by
     intro x
     show (~~~x.bv).toNat = _
@@ -1927,25 +1925,33 @@ theorem complement_spec (bytes : Slice U8) (t : U64)
         let i4 ← checksum.fold_to_16 t1
         let i5 ← checksum.swapped i4
         ok (~~~i5)) ⦃ v => v.val = internetChecksum bytes.val ⦄ by
+    have hl2 : (Slice.len bytes).val = bytes.val.length := by simp
     rcases Nat.mod_two_eq_zero_or_one bytes.val.length with heven | hodd
-    · rw [List.getElem?_eq_none (by simp at hm he ⊢; omega), bind_ok]
-      simp only [bind_ok]
+    · have hb : ((Slice.len bytes).val % (2#usize : Usize).val == 0) = true := by
+        simp [hl2, heven]
+      simp only [hb, ↓reduceIte, bind_ok]
       rw [evenPart_even _ heven] at ht
       exact key t ht
-    · have hlast : e.val < bytes.val.length := by simp at hm he; omega
-      rw [List.getElem?_eq_getElem hlast, bind_ok]
+    · have hb : ((Slice.len bytes).val % (2#usize : Usize).val == 0) = false := by
+        simp [hl2, hodd]
+      simp only [hb, Bool.false_eq_true, ↓reduceIte]
+      step as ⟨e, he⟩
+      have hlast : e.val < bytes.val.length := by simp at he; omega
+      step as ⟨x, hx⟩
       simp only [lift, bind_ok]
-      have hc := core.convert.num.FromU64U8.from_val_eq bytes.val[e.val]
-      have hb : (bytes.val[e.val]).val < 256 := by scalar_tac
+      have hc := core.convert.num.FromU64U8.from_val_eq x
+      have hb : x.val < 256 := by scalar_tac
       step with add_wide_spec as ⟨t1, ht1⟩
       apply key t1
-      have he' : e.val = bytes.val.length - 1 := by simp at hm he; omega
+      have he' : e.val = bytes.val.length - 1 := by simp at he; omega
       have hev := evenPart_last bytes.val hodd
       have hevl : (evenPart bytes.val).length % 2 = 0 := by
         unfold evenPart; simp; omega
       conv_rhs => rw [hev]
       rw [ht1, hc, leSum_append _ _ hevl]
-      simp only [leSum, he']
+      have hxl : (bytes.val[bytes.val.length - 1]'(by omega)).val = x.val := by
+        simp only [hx, he']
+      simp only [leSum, hxl]
       exact foldCarries_add_congr ht rfl
   intro t1 ht1
   step with fold_to_16_spec as ⟨f, hf⟩
