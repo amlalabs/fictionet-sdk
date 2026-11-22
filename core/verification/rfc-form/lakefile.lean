@@ -16,6 +16,7 @@ package rfcForm where
 
 @[default_target] lean_lib RfcFormLink
 @[default_target] lean_lib RfcFormLinkStation
+@[default_target] lean_lib RfcFormLinkCalls
 @[default_target] lean_lib RfcFormUdp
 @[default_target] lean_lib RfcFormIp
 @[default_target] lean_lib RfcFormTcp

@@ -861,6 +861,34 @@ upper-layer hint of RFC 4861 7.3.1, "hints from upper-layer protocols that
 indicate a connection is making "forward progress"". -/
 def Confirm.event (_c : StackBoundary.Confirm) : Event := .upperConfirm
 
+/-- When the timer events of section 7.3.3 may happen for one entry, with
+`since` the time the timer was set: the last reachability confirmation for a
+REACHABLE entry, the entry's move to DELAY, or the last Neighbor Solicitation
+sent for an INCOMPLETE or PROBE entry. The section's text, verbatim (quoted
+in full above):
+
+   When ReachableTime milliseconds have passed since receipt of the last
+   reachability confirmation for a neighbor, the Neighbor Cache entry's
+   state changes from REACHABLE to STALE.
+
+   The first time a node sends a packet to a neighbor whose entry is
+   STALE, the sender changes the state to DELAY and sets a timer to
+   expire in DELAY_FIRST_PROBE_TIME seconds.
+
+   If no response is received after waiting RetransTimer milliseconds after
+   sending the MAX_UNICAST_SOLICIT solicitations, retransmissions cease and
+   the entry SHOULD be deleted.
+
+and section 7.2.2: "While awaiting a response, the sender SHOULD retransmit
+Neighbor Solicitation messages approximately every RetransTimer
+milliseconds". Each timer runs out no earlier than its time; the other
+events are not timers. -/
+def TimerAfter (reachableTime retransTimer since : Nat) : Event → Nat → Prop
+  | .reachableTimeout, t => since + reachableTime ≤ t
+  | .delayTimeout, t => since + delayFirstProbeTime ≤ t
+  | .retransTimeout _, t => since + retransTimer ≤ t
+  | _, _ => True
+
 /-- What the node may do on an event: what `nudStep` says, or, on
 link-specific failure information, nothing, since such information "may be
 used to purge Neighbor Cache entries" (a MAY). -/
