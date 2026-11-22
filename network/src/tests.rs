@@ -1,7 +1,8 @@
 use super::*;
 use alloc::vec;
 use alloc::vec::Vec;
-use fictionet_core::{Address, FromIter, Prefix};
+use fictionet_codec::FromIter;
+use fictionet_core::{Address, Prefix};
 
 /// The network's memory as vectors, each made once at its full size.
 struct Vecs;

@@ -270,7 +270,7 @@ theorem feed_inv {P : Type} (full : P → Bool) (byte : P → U8 → P) (inv : P
 
 /-- An input holds bytes in order: `next` gives the first, `ready` shows some
 of the first ones, and `skip` takes that many. -/
-structure Fifo {I : Type} (src : fictionet_core.Source I U8) (held : I → List U8) (valid : I → Prop) : Prop where
+structure Fifo {I : Type} (src : fictionet_codec.machine.Source I U8) (held : I → List U8) (valid : I → Prop) : Prop where
   next_eq : ∀ i, valid i → match held i with
     | [] => ∃ i1, src.next i = ok (none, i1) ∧ valid i1 ∧ held i1 = []
     | b :: tail => ∃ i1, src.next i = ok (some b, i1) ∧ valid i1 ∧ held i1 = tail
@@ -281,7 +281,7 @@ structure Fifo {I : Type} (src : fictionet_core.Source I U8) (held : I → List 
 
 section Driver
 
-variable {P I : Type} (PI : parse.Bytewise P) (src : fictionet_core.Source I U8)
+variable {P I : Type} (PI : parse.Bytewise P) (src : fictionet_codec.machine.Source I U8)
 variable (full : P → Bool) (byte : P → U8 → P) (held : I → List U8) (valid : I → Prop)
 
 theorem pull_loop_stop (s : P) (i : I) (did : Bool) :
@@ -416,7 +416,7 @@ end Driver
 /-- Two ordered sources holding the same bytes leave the same parser and
 unconsumed bytes, whatever run boundaries either source exposes. -/
 theorem pull_cut_independent {P I J : Type} (PI : parse.Bytewise P)
-    (left : fictionet_core.Source I U8) (right : fictionet_core.Source J U8)
+    (left : fictionet_codec.machine.Source I U8) (right : fictionet_codec.machine.Source J U8)
     (full : P → Bool) (byte : P → U8 → P)
     (heldLeft : I → List U8) (heldRight : J → List U8)
     (validLeft : I → Prop) (validRight : J → Prop)

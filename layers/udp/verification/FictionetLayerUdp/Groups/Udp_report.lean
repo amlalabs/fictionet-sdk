@@ -3,16 +3,14 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.layer_Arrival
-public import FictionetCore.Groups.layer_Rows
 public import FictionetInterfaceDatagrams.Groups.Control
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
-public import FictionetLayerUdp.Groups.Meta
-public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.Socket_receive_port
 public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.octet
 public import FictionetLayerUdp.Groups.quoted_source_loop
 public import FictionetLayerUdp.Groups.zero_checksum
@@ -35,16 +33,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, P, R>}::report]:
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::report]:
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
 def Udp.report
-  {M : Type _} {P : Type _} {R : Type _} (coreconvertAsRefMSliceMetaInst :
-  core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
-  core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
-  core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
-  core.convert.AsMut P (Slice Std.U8)) (fictionet_corelayerRowsRSocketInst :
-  fictionet_core.layer.Rows R (Socket M P)) (self : Udp M P R)
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
+  Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
   (e : fictionet_interface_datagrams.TransportError (Slice Std.U8)
   fictionet_interface_datagrams.IcmpMessage) :
   Result (fictionet_core.layer.Arrival
@@ -75,31 +70,27 @@ def Udp.report
         let i5 ← Slice.index_usize e.quoted 1#usize
         let i6 ← lift (core.convert.num.FromU16U8.from i5)
         let port ← lift (i4 ||| i6)
-        let o1 ←
-          Udp.sender coreconvertAsRefMSliceMetaInst
-            coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
-            coreconvertAsMutPSliceU8Inst fictionet_corelayerRowsRSocketInst
-            self port source
+        let o1 ← Udp.sender memoryMemoryInst self port source
         match o1 with
         | none => ok fictionet_core.layer.Arrival.Done
         | some «at» =>
           let b ← zero_checksum e.quoted
-          let b1 ←
-            Udp.own6 coreconvertAsRefMSliceMetaInst
-              coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
-              coreconvertAsMutPSliceU8Inst fictionet_corelayerRowsRSocketInst
-              self source
+          let b1 ← Udp.own6 memoryMemoryInst self source
           if ((¬ v4) && b) && (¬ b1)
           then ok fictionet_core.layer.Arrival.Done
           else
-            let o2 ← fictionet_corelayerRowsRSocketInst.row self.rows «at»
+            let o2 ←
+              memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
+                self.rows «at»
             match o2 with
             | none => ok fictionet_core.layer.Arrival.Done
             | some s =>
               let rp ←
-                Socket.receive_port coreconvertAsRefMSliceMetaInst
-                  coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
-                  coreconvertAsMutPSliceU8Inst s
+                Socket.receive_port
+                  memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+                  memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+                  memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+                  memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s
               ok (fictionet_core.layer.Arrival.Up
                 (fictionet_interface_datagrams_with_ports.FromUdp.Icmp «at»
                 rp { e with control := { e.control with source := a } }))

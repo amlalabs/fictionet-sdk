@@ -69,7 +69,7 @@ variable {E T : Type} (N : Usize) (endian : parse.Endian E) (number : parse.Numb
 /-- The translated `Uint<N, E, T>`. -/
 def uintParser : Parser (parse.Uint E T N) T parse.UintError where
   bytes := parse.Uint.Insts.Fictionet_codecParseBytewise N endian number
-  next := parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next
+  next := parse.Uint.Insts.Fictionet_codecMachineSourceResultFedUintError.next
   stop := parse.Uint.Insts.Fictionet_codecParseParseTUintError.end endian number
 
 /-- What a full `Uint` gives for the number `n`: the value, or `Large` when
@@ -251,7 +251,7 @@ theorem uint_reads (he : PushReads endian wire) (hn : NumberReads number max ofN
     refine ⟨Nat.zero_le _, _,
       { so_far := 0#u64, «have» := 0#usize, given := true, out := none, kind := () },
       by simp [Parser.feed, feed_full _ _ _ _ hfull], hfull, ?_⟩
-    simp only [uintParser, parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next,
+    simp only [uintParser, parse.Uint.Insts.Fictionet_codecMachineSourceResultFedUintError.next,
       Bool.false_eq_true, ↓reduceIte]
     rcases hbad with h | h
     · have h0 : N = 0#usize := by scalar_tac
@@ -278,7 +278,7 @@ theorem uint_reads (he : PushReads endian wire) (hn : NumberReads number max ofN
         rcases t with ⟨so, hv, g, o, k⟩
         simp only at hg ho
         subst hg ho
-        simp [uintParser, parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next, h0, h8,
+        simp [uintParser, parse.Uint.Insts.Fictionet_codecMachineSourceResultFedUintError.next, h0, h8,
           core.option.Option.take]
       have hshort : ¬ N.val ≤ l.length := by omega
       simp only [uintReads, hbad, hshort, ↓reduceIte, Parser.MeetsAt]
@@ -305,7 +305,7 @@ theorem uint_reads (he : PushReads endian wire) (hn : NumberReads number max ofN
       have hlong : N.val ≤ l.length := by omega
       have hnext : (uintParser N endian number).next t =
           ok (some (uintOut max ofNat (wire (l.take N.val))), { t with out := none }) := by
-        simp [uintParser, parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next, hg, ho,
+        simp [uintParser, parse.Uint.Insts.Fictionet_codecMachineSourceResultFedUintError.next, hg, ho,
           core.option.Option.take]
       have htf : (uintParser N endian number).full t = true := by rw [uint_full, hg]; rfl
       simp only [uintReads, hbad, hlong, ↓reduceIte]
@@ -526,7 +526,7 @@ theorem uint_next_none_repeat (s t : parse.Uint E T N)
     (uintParser N endian number).next t = ok (none, t) := by
   have htake {X : Type} (o : Option X) : core.option.Option.take o = (o, none) := rfl
   rcases s with ⟨so, hv, given, out, kind⟩
-  simp only [uintParser, parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next,
+  simp only [uintParser, parse.Uint.Insts.Fictionet_codecMachineSourceResultFedUintError.next,
     htake] at h
   split_ifs at h
   · change ok (out, (⟨so, hv, given, none, kind⟩ : parse.Uint E T N)) =
@@ -535,7 +535,7 @@ theorem uint_next_none_repeat (s t : parse.Uint E T N)
     obtain ⟨ho, ht⟩ := h
     subst t
     subst out
-    simp [uintParser, parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next, *]
+    simp [uintParser, parse.Uint.Insts.Fictionet_codecMachineSourceResultFedUintError.next, *]
   · simp at h
   · simp at h
   · change ok (out, (⟨so, hv, given, none, kind⟩ : parse.Uint E T N)) =
@@ -544,7 +544,7 @@ theorem uint_next_none_repeat (s t : parse.Uint E T N)
     obtain ⟨ho, ht⟩ := h
     subst t
     subst out
-    simp [uintParser, parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next, *]
+    simp [uintParser, parse.Uint.Insts.Fictionet_codecMachineSourceResultFedUintError.next, *]
 
 end Parts
 

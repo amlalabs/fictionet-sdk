@@ -2,14 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetCore.Groups.layer_Rows
 public import FictionetInterfaceDatagrams.Groups.Query
 public import FictionetInterfaceDatagrams.Groups.Reply
 public import FictionetLayerUdp.Groups.LENGTH4_MAX
 public import FictionetLayerUdp.Groups.LENGTH6_MAX
-public import FictionetLayerUdp.Groups.Meta
-public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.memory_Memory
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,15 +25,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, P, R>}::query]:
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::query]:
     Source: 'layers/udp/src/lib.rs' -/
 def Udp.query
-  {M : Type _} {P : Type _} {R : Type _} (coreconvertAsRefMSliceMetaInst :
-  core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
-  core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
-  core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
-  core.convert.AsMut P (Slice Std.U8)) (fictionet_corelayerRowsRSocketInst :
-  fictionet_core.layer.Rows R (Socket M P)) (self : Udp M P R)
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
+  Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
   (q : fictionet_interface_datagrams.Query fictionet_core.addresses.Address) :
   Result (fictionet_interface_datagrams.Reply fictionet_core.addresses.Address)
   := do

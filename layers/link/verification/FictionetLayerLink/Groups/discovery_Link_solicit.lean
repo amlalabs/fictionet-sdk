@@ -3,12 +3,13 @@ module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetLayerLink.Groups.nd_Reach
-public import FictionetLayerLink.Groups.nd_solicited_node
 public import FictionetLayerLink.Groups.ndwire_LinkOption
+public import FictionetLayerLink.Groups.Neighbour
+public import FictionetLayerLink.Groups.nd_solicited_node
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.nd_group_link
-public import FictionetLayerLink.Groups.OWED_MAX
+public import FictionetLayerLink.Groups.Link_owe
 public import FictionetLayerLink.Groups.nd_Solicit
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,13 +28,21 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link}::solicit]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::solicit]:
     Source: 'layers/link/src/discovery.rs' -/
 def discovery.Link.solicit
-  (self : Link) (target : Std.U128) (en : nd.Entry) (solicit : nd.Solicit) :
-  Result Link
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (target : Std.U128)
+  (en : nd.Entry) (solicit : nd.Solicit) :
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
-  let source ← nd.Nd.assigned_source self.nd
+  let source ← nd.Nd.assigned_source memoryMemoryInst self.nd
   if source = 0#u128
   then ok self
   else
@@ -43,7 +52,7 @@ def discovery.Link.solicit
       let group ← nd.solicited_node target
       let «to» ← nd.group_link group
       let (_, self1) ←
-        discovery.Link.owe_nd self
+        discovery.Link.owe_nd memoryMemoryInst self
           {
             header :=
               (fictionet_proto_link.ndp.Header.NeighborSolicitation target),
@@ -55,7 +64,7 @@ def discovery.Link.solicit
       ok self1
     | nd.Solicit.Unicast =>
       let (_, self1) ←
-        discovery.Link.owe_nd self
+        discovery.Link.owe_nd memoryMemoryInst self
           {
             header :=
               (fictionet_proto_link.ndp.Header.NeighborSolicitation target),

@@ -2,11 +2,13 @@
 module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.LinkCast
+public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.Host
-public import FictionetLayerIp.Groups.reasm_Phase
+public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.v4_Error
-public import FictionetLayerIp.Groups.reasm_slot_bytes
+public import FictionetLayerIp.Groups.reasm_Reassembly_base
+public import FictionetLayerIp.Groups.reasm_Reassembly_slot
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_is_query
 public import FictionetLayerIp.Groups.v4_single_host
@@ -43,9 +45,17 @@ def v4.be16 (b : Slice Std.U8) («at» : Std.Usize) : Result Std.U16 := do
 /-- [fictionet_layer_ip::v4::report]:
     Source: 'layers/ip/src/v4.rs' -/
 def v4.report
-  (host : Host) (now : Std.U64) (cast : fictionet_interface_packets.LinkCast)
-  (d : Slice Std.U8) (header : Std.Usize) (error : v4.Error) :
-  Result Host
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (now : Std.U64)
+  (cast : fictionet_interface_packets.LinkCast) (d : Slice Std.U8)
+  (header : Std.Usize) (error : v4.Error) :
+  Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   := do
   let b ←
     match cast with
@@ -59,7 +69,7 @@ def v4.report
     let b1 ← v4.single_host source
     if b1
     then
-      let c ← v4.Host.for_us4 host destination
+      let c ← v4.Host.for_us4 memoryMemoryInst host destination
       let b2 ←
         match c with
         | v4.Cast4.Ours => ok true
@@ -81,8 +91,8 @@ def v4.report
             let (b4, l) ← icmp.Limit.take host.limit now
             if b4
             then
-              v4.send { host with limit := l } source destination d header
-                error
+              v4.send memoryMemoryInst { host with limit := l } source
+                destination d header error
             else ok { host with limit := l }
       else ok host
     else ok host
@@ -92,16 +102,21 @@ def v4.report
     Source: 'layers/ip/src/v4.rs'
     Visibility: public -/
 def v4.timed_out
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (host : Host) (gathered : reasm.Reassembly B) («at» : Std.Usize)
-  (now : Std.U64) :
-  Result Host
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (gathered : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  («at» : Std.Usize) (now : Std.U64) :
+  Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   := do
-  let slot ← Array.index_usize gathered.slots «at»
-  let unit ←
-    reasm.Reassembly.unit coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst gathered «at»
+  let slot ← reasm.Reassembly.slot memoryMemoryInst gathered «at»
+  let unit ← reasm.Reassembly.unit memoryMemoryInst gathered «at»
   let quoted ← if slot.zero < 8#usize
                  then ok slot.zero
                  else ok 8#usize
@@ -109,7 +124,7 @@ def v4.timed_out
   let first ←
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice
       Std.U8) unit { «end» := i }
-  v4.report host now slot.cast first slot.head
+  v4.report memoryMemoryInst host now slot.cast first slot.head
     { kind := 11#u8, code := 1#u8, rest := 0#u32 }
 
 end fictionet_layer_ip

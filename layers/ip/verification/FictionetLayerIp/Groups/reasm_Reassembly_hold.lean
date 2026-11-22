@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.reasm_Phase
+public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.reasm_Reassembly
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,17 +21,26 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<B>}::hold]:
+/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::hold]:
     Source: 'layers/ip/src/reasm.rs'
     Visibility: public -/
 def reasm.Reassembly.hold
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : reasm.Reassembly B) («at» : Std.Usize) :
-  Result (reasm.Reassembly B)
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (self : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  («at» : Std.Usize) :
+  Result (reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+    Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   := do
-  let (s, index_mut_back) ← Array.index_mut_usize self.slots «at»
-  let a := index_mut_back { s with phase := reasm.Phase.Held }
-  ok { self with slots := a, holding := «at» }
+  let (s, as_mut_back) ←
+    memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut self.slots
+  let (s1, index_mut_back) ← Slice.index_mut_usize s «at»
+  let s2 := index_mut_back { s1 with phase := reasm.Phase.Held }
+  let t := as_mut_back s2
+  ok { self with slots := t, holding := «at» }
 
 end fictionet_layer_ip

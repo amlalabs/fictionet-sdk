@@ -20,13 +20,13 @@ set_option autoImplicit false
 namespace UdpLayerTop
 
 /-- UDP pads nothing behind it: no request reaches its `header`. -/
-theorem pads_nothing {M P R : Type}
+theorem pads_nothing {X M P R : Type}
     (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
     (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
-    (rowsI : fictionet_core.layer.Rows R (Socket M P)) (Pr : Udp M P R → Prop) :
+    (rowsI : fictionet_core.layer.Rows R (Socket M P)) (Pr : Udp X M P R → Prop) :
     PadsNothing
       (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendTupleTupleTuple
-        refM mutM refP mutP rowsI) Pr :=
+        ⟨refM, mutM, refP, mutP, rowsI⟩) Pr :=
   fun _ rq _ _ _ => nomatch rq
 
 #print axioms pads_nothing

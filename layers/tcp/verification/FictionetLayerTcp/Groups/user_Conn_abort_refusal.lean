@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetCore.Groups.layer_Rows
 public import FictionetInterfaceDatagrams.Groups.Control
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetLayerTcp.Groups.conn_Ends
@@ -16,6 +15,7 @@ public import FictionetLayerTcp.Groups.icmp_Effect
 public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V6
 public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.output_Built
+public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.quoted_ends_loop
 public import FictionetLayerTcp.Groups.network_of
 public import FictionetLayerTcp.Groups.Match
@@ -106,17 +106,16 @@ def user.Conn.abort
       })
   | some e => ok (core.result.Result.Err e, { self with owes := true })
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<B, R>}::report]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::report]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.report
-  {B : Type _} {R : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (fictionet_corelayerRowsRConnInst : fictionet_core.layer.Rows R
-  (conn.Conn B)) (self : Tcp B R)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
+  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
   (e : fictionet_interface_datagrams.TransportError (Slice Std.U8)
   fictionet_interface_datagrams.IcmpMessage) :
-  Result (Tcp B R)
+  Result (Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
   := do
   let i := Slice.len e.quoted
   if i < 8#usize
@@ -158,8 +157,7 @@ def Tcp.report
         let i25 ← lift (core.convert.num.FromU32U8.from i24)
         let quoted_seq ← lift (i23 ||| i25)
         let o2 ←
-          Tcp.connection coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst fictionet_corelayerRowsRConnInst self
+          Tcp.connection memoryMemoryInst self
             { network, local_port := i6, remote_port := i12 }
         match o2 with
         | none => ok self
@@ -169,14 +167,17 @@ def Tcp.report
             | fictionet_core.addresses.Address.V4 _ => ok false
             | fictionet_core.addresses.Address.V6 _ => ok true
           let (o3, row_mut_back) ←
-            fictionet_corelayerRowsRConnInst.row_mut self.rows «at»
+            memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+              self.rows «at»
           match o3 with
           | none => let t := row_mut_back none
                     ok { self with rows := t }
           | some row =>
             let (e1, row1) ←
-              icmp.Conn.icmp_error coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst row e.message v6 quoted_seq
+              icmp.Conn.icmp_error
+                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row
+                e.message v6 quoted_seq
             let b ←
               match e1 with
               | icmp.Effect.Kept => ok false
@@ -184,8 +185,9 @@ def Tcp.report
             if b
             then
               let (_, row2) ←
-                user.Conn.abort coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst row1
+                user.Conn.abort
+                  memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row1
               let t := row_mut_back (some row2)
               ok { self with rows := t }
             else let t := row_mut_back (some row1)

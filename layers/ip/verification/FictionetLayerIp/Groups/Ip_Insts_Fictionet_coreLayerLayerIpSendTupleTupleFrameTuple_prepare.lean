@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfacePackets.Groups.Frame
-public import FictionetLayerIp.Groups.icmp_Message
-public import FictionetLayerIp.Groups.reasm_Phase
+public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.icmp_Icmp_first
+public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly_wake
 @[expose] public section
@@ -24,26 +25,28 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>> for fictionet_layer_ip::Ip<B>}::prepare]:
+/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::prepare]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple.prepare
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : Ip B) (now : Std.U64) :
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (now : Std.U64) :
   Result ((Option (fictionet_core.layer.Header
-    (fictionet_interface_packets.Frame Unit))) × (Ip B))
+    (fictionet_interface_packets.Frame Unit))) × (Ip M Clause0_Addresses4
+    Clause0_Addresses6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes))
   := do
-  let i ←
-    reasm.Reassembly.wake coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self.reasm
+  let i ← reasm.Reassembly.wake memoryMemoryInst self.reasm
   let self1 ←
     if i <= now
-    then
-      Ip.expire coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst self
-        now
+    then Ip.expire memoryMemoryInst self now
     else ok self
-  let o ← icmp.Icmp.front self1.host.icmp
+  let o ← icmp.Icmp.front memoryMemoryInst self1.host.icmp
   ok (o, self1)
 
 end fictionet_layer_ip

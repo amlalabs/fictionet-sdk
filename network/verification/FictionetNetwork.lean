@@ -40,7 +40,7 @@ public import FictionetNetwork.Groups.Network_deliver
 public import FictionetNetwork.Groups.Network_wake
 public import FictionetNetwork.Groups.setup_Config_attached
 public import FictionetNetwork.Groups.Network_arrive
-public import FictionetNetwork.Groups.Network_Insts_Fictionet_coreSourceDelivery_next
+public import FictionetNetwork.Groups.Network_Insts_Fictionet_codecMachineSourceDelivery_next
 public import FictionetNetwork.Groups.lookup_Node_Insts_CoreCloneClone_clone
 public import FictionetNetwork.Groups.lookup_Node_LEAF
 public import FictionetNetwork.Groups.lookup_missing_loop_body

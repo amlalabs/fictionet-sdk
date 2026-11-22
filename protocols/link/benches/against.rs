@@ -20,7 +20,8 @@ use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_codec::parse::Borrowed;
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::{Piece, Time};
 use fictionet_proto_link::ndp::{
     Envelope, Event, HOP_LIMIT, Header, Message, NdOption, PrefixInformation, PutMessage,
     PutOption, ReceiverView, Role,

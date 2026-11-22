@@ -18,7 +18,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-
 /-- [fictionet_layer_ip::icmp::MESSAGE_MAX]
     Source: 'layers/ip/src/icmp.rs'
     Visibility: public -/

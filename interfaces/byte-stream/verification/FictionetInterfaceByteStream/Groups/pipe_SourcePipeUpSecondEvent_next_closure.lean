@@ -18,7 +18,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
-/-- [fictionet_interface_byte_stream::pipe::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_interface_byte_stream::pipe::Second<fictionet_interface_byte_stream::Event<B>>>> for fictionet_interface_byte_stream::pipe::Pipe<B, N>}::next::{closure}]
+/-- [fictionet_interface_byte_stream::pipe::{impl fictionet_codec::machine::Source<fictionet_codec::machine::Up<fictionet_interface_byte_stream::pipe::Second<fictionet_interface_byte_stream::Event<B>>>> for fictionet_interface_byte_stream::pipe::Pipe<B, N>}::next::{closure}]
     Source: 'interfaces/byte-stream/src/pipe.rs' -/
 @[reducible]
 def pipe.SourcePipeUpSecondEvent.next.closure (B : Type _) (N : Std.Usize) :=

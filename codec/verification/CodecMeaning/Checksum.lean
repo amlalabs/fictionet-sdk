@@ -1803,10 +1803,10 @@ theorem internet_checksum (l : Bytes) :
 
 /-- `step` takes every byte an ordered source holds, as `byte` would one at
 a time, and leaves the source empty. -/
-theorem step_spec {I : Type} (src : fictionet_core.Source I U8) (held : I → List U8)
+theorem step_spec {I : Type} (src : fictionet_codec.machine.Source I U8) (held : I → List U8)
     (valid : I → Prop) (hI : Fifo src held valid) (s : checksum.Internet)
     (now : fictionet_core.Time) (i : I) (hi : valid i) :
-    ∃ tick s1 i1, checksum.Internet.Insts.Fictionet_coreSMU8.step src s now i =
+    ∃ tick s1 i1, checksum.Internet.Insts.Fictionet_codecMachineSMU8.step src s now i =
       ok (tick, s1, i1) ∧ valid i1 ∧ held i1 = [] ∧ s1 = (held i).foldl ibyte s := by
   obtain ⟨tick, s1, i1, hpull, hv, hf⟩ :=
     pull_refines internetBytes src (fullMeaning internetBytes) ibyte held valid
@@ -1822,13 +1822,13 @@ theorem step_buffer {B : Type} (view : B → Slice U8)
     (now : fictionet_core.Time) (b : B) :
     ∃ p tick rest,
       fictionet_core.piece.Piece.new asRef b = ok p ∧
-      checksum.Internet.Insts.Fictionet_coreSMU8.step
-        (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8 asRef) s now p =
+      checksum.Internet.Insts.Fictionet_codecMachineSMU8.step
+        (fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8 asRef) s now p =
         ok (tick, (view b).val.foldl ibyte s, rest) := by
   let p : fictionet_core.piece.Piece B := ⟨b, 0#usize, Slice.len (view b)⟩
   have hp : pieceValid view p := by simp [pieceValid, p]
   obtain ⟨tick, next, rest, hs, _, _, he⟩ := step_spec
-    (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8 asRef)
+    (fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8 asRef)
     (pieceHeld view) (pieceValid view) (piece_fifo view asRef hv) s now p hp
   have held : pieceHeld view p = (view b).val := by simp [pieceHeld, p, List.slice]
   rw [held] at he
@@ -1837,12 +1837,12 @@ theorem step_buffer {B : Type} (view : B → Slice U8)
 
 /-- From `Internet::new()`, one `step` over any ordered source, then `value`:
 the Internet checksum of the bytes the source held. -/
-theorem step_checksum {I : Type} (src : fictionet_core.Source I U8) (held : I → List U8)
+theorem step_checksum {I : Type} (src : fictionet_codec.machine.Source I U8) (held : I → List U8)
     (valid : I → Prop) (hI : Fifo src held valid) (now : fictionet_core.Time) (i : I)
     (hi : valid i) :
     (do
       let s ← checksum.Internet.new
-      let (_, s1, _) ← checksum.Internet.Insts.Fictionet_coreSMU8.step src s now i
+      let (_, s1, _) ← checksum.Internet.Insts.Fictionet_codecMachineSMU8.step src s now i
       checksum.Internet.value s1) ⦃ v => v.val = internetChecksum (held i) ⦄ := by
   obtain ⟨tick, s1, i1, hstep, _, _, hs1⟩ := step_spec src held valid hI _ now i hi
   rw [new_spec, bind_ok, hstep, bind_ok]

@@ -96,8 +96,8 @@ def emptyTx : Queue (Slice Meta) (Slice U8) := ⟨sl [Meta.EMPTY], sl [], 0#usiz
 /-- A socket bound to port 53 on every local address. -/
 def sock53 : Sock := ⟨53#u16, none, none, bigRx, emptyTx⟩
 
-def exLayer : Udp (Slice Meta) (Slice U8) (Option Sock) :=
-  ⟨some sock53, 0#usize, 0#usize, 0#u32, 0#u128, 1500#usize, 1500#usize, ()⟩
+def exLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) :=
+  ⟨some sock53, 0#usize, 0#usize, 0#u32, 0#u128, 1500#usize, 1500#usize⟩
 
 /-- The receive port the socket stands for. -/
 def port53 : Udp.Host.ReceivePort := ⟨none, 53, none⟩
@@ -203,11 +203,11 @@ theorem port53_receives (ctx : Udp.RecvCtx) (d : Udp.Delivered)
   exact ⟨hdst.symm, Or.inl rfl, trivial⟩
 
 #rfc_acceptance take_rfc
-  (witness := ⟨Slice Meta, Slice U8, Option Sock, refS Meta, mutS Meta, refS U8, mutS U8, oneRow,
+  (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, refS Meta, mutS Meta, refS U8, mutS U8, oneRow,
     exLayer, exDg, src4, dst4, sl exBytes, exState, exArrival, 1#usize, ex_ends, ex_bin, ex_bytes,
     ex_addr, ex_facts, ex_del, ex_opt, lawfulS Meta, lawfulS U8, oneRow_R exLayer.rows, rfl, ex_ports,
     ex_wait, ex_queues, trivial⟩)
-  (mutant Udp.take := fun {M P R} _ _ _ _ _ self d => ok (.Refused { datagram := d }, self))
+  (mutant Udp.take := fun {X M P R} _ self d => ok (.Refused { datagram := d }, self))
   (refutes := fun claim => by
     obtain ⟨r, self', hr, ctx, -, hm⟩ := claim (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow
       exLayer exDg src4 dst4 (sl exBytes) exState exArrival 1#usize ex_ends ex_bin ex_bytes ex_addr
@@ -217,7 +217,7 @@ theorem port53_receives (ctx : Udp.RecvCtx) (d : Udp.Delivered)
     obtain ⟨rfl, rfl⟩ := hr
     obtain ⟨-, -, ⟨c, -, ⟨⟨d, hd, hun⟩, -⟩, -⟩, -⟩ := hm
     exact hun port53 (List.mem_singleton.2 rfl) (port53_receives c d hd))
-  (pin := 15990779225180614919)
+  (pin := 4465108111453419875)
 
 /-! ## Send -/
 
@@ -232,8 +232,8 @@ def exTx : Queue (Slice Meta) (Slice U8) :=
 def sock1234 : Sock := ⟨1234#u16, none, none, emptyTx, exTx⟩
 
 /-- The interface's IPv4 address is 192.0.2.1; MMS_S 1500 octets. -/
-def sendLayer : Udp (Slice Meta) (Slice U8) (Option Sock) :=
-  ⟨some sock1234, 0#usize, 0#usize, 3221225985#u32, 0#u128, 1500#usize, 1500#usize, ()⟩
+def sendLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) :=
+  ⟨some sock1234, 0#usize, 0#usize, 3221225985#u32, 0#u128, 1500#usize, 1500#usize⟩
 
 theorem oneRow_law : (rowsLaw oneRow) := by
   refine ⟨fun _ _ => ⟨_, _, rfl, rfl⟩, fun t i s back h s' => ?_⟩
@@ -308,10 +308,10 @@ theorem no_zeros (n : Nat) (d : Udp.Datagram) (x : Nat)
   exact zeros_not _ _ h
 
 #rfc_acceptance send_rfc
-  (witness := ⟨Slice Meta, Slice U8, Option Sock, refS Meta, mutS Meta, refS U8, mutS U8, oneRow,
+  (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, refS Meta, mutS Meta, refS U8, mutS U8, oneRow,
     sendLayer, 0#u64, 1#usize, lawfulS Meta, lawfulS U8, oneRow_law, rfl, send_queues, trivial⟩)
   (mutant Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.emit :=
-    fun {M P R} _ _ _ _ _ self _ out => ok (self, out))
+    fun {X M P R} _ self _ out => ok (self, out))
   (refutes := fun claim => by
     obtain ⟨o, self1, -, hdrop, hm⟩ := claim (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow
       sendLayer 0#u64 1#usize (lawfulS Meta) (lawfulS U8) oneRow_law rfl send_queues
@@ -349,6 +349,6 @@ theorem no_zeros (n : Nat) (d : Udp.Datagram) (x : Nat)
       obtain ⟨-, rfl⟩ := hem
       rw [Slice.from_val] at hlay
       exact no_zeros _ _ _ hlay (by rw [← hsp]; rfl))
-  (pin := 3425106927617718060)
+  (pin := 1164567580150966479)
 
 end UdpLayerAcceptance
