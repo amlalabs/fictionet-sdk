@@ -11,7 +11,7 @@ public import FictionetEngineLink.Groups.table_Key_Insts_CoreCmpPartialEqKey_eq
 public import FictionetEngineLink.Groups.is_multicast
 public import FictionetEngineLink.Groups.table_Table_push_loop
 public import FictionetEngineLink.Groups.wire_IPV6
-public import FictionetEngineLink.Groups.machine_Link_send
+public import FictionetEngineLink.Groups.machine_Link_send_from
 public import FictionetEngineLink.Groups.multicast_mac
 public import FictionetEngineLink.Groups.wire_destination6
 public import FictionetEngineLink.Groups.ipv4_Link_enqueue_loop
