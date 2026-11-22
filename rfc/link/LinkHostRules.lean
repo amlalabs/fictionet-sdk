@@ -29,7 +29,7 @@ a disabled interface does. Names are relative to `Link`.
 | RFC 4862 5.4.5 | An interface whose IP operation is disabled sends no IP packet and silently drops every IP packet received | `Nd.IpDisabled` |
 | IEEE 802.3 4.2.4.1.1, 4.2.9 | A station recognizes and accepts a frame whose destination is its individual address, the broadcast address or a group address it has activated, every valid frame in promiscuous receive mode, and no other | `Eth.Recognition`, `Eth.Recognition.Recognizes` |
 | RFC 1122 2.3.3, 2.4; RFC 894; RFC 2464 3; IEEE 802.3 4.2.4.1.1 | A received RFC 894 frame the station recognizes, of type 0800, goes to IP as IPv4, and one of type 86DD as IPv6, with its data whole; the receive interface to IP carries whether the frame was addressed to a link-layer broadcast address; a frame the station does not recognize goes nowhere | `Eth.cast`, `Eth.HandsUp` (`StackBoundary.IpInput`) |
-| RFC 826, Packet Generation; RFC 894; RFC 1122 2.3.3, 2.4 | An IPv4 datagram IP sends goes out in an RFC 894 frame to the hardware address the table gives its next hop, or the station broadcasts the ARP request for the next hop; no unreachable report | `Eth.SendsIpv4` |
+| RFC 826, Packet Generation; RFC 894; RFC 1112 6.4; RFC 1122 2.3.3, 2.4 | An IPv4 datagram IP sends goes out in an RFC 894 frame to the hardware address the table gives its next hop (a host group to its mapped Ethernet multicast address), or the station broadcasts the ARP request for the next hop; no unreachable report | `Eth.SendsIpv4` |
 | RFC 1122 2.4 | The send interface from IP includes the TOS field | `Eth.SendsIpv4` (`StackBoundary.Frame.tos`) |
 
 | Standard section | SHOULD | Definition |
@@ -535,6 +535,21 @@ RFC 894, Broadcast Address, verbatim:
       host part of all binary ones) should be mapped to the broadcast
       Ethernet address (of all binary ones, FF-FF-FF-FF-FF-FF hex).
 
+RFC 1112 section 6.4, verbatim:
+
+   The Ethernet directly supports the sending of local multicast packets
+   by allowing multicast addresses in the destination field of Ethernet
+   packets.  All that is needed to support the sending of multicast IP
+   datagrams is a procedure for mapping IP host group addresses to
+   Ethernet multicast addresses.
+
+   An IP host group address is mapped to an Ethernet multicast address
+   by placing the low-order 23-bits of the IP address into the low-order
+   23 bits of the Ethernet multicast address 01-00-5E-00-00-00 (hex).
+   Because there are 28 significant bits in an IP host group address,
+   more than one host group address may map to the same Ethernet
+   multicast address.
+
 RFC 1122 section 2.3.3, verbatim:
 
             o    MUST be able to send and receive packets using RFC-894
@@ -575,13 +590,18 @@ it, and RFC 1122 section 3.2.1.6 says RFC 795's link-layer mappings of TOS
   it gives the corresponding 48.bit Ethernet address back to the caller
   (hardware driver) which then transmits the packet"), or, for the limited
   broadcast address 255.255.255.255, whose host part is all ones under any
-  mask, to the broadcast Ethernet address (RFC 894: "should be mapped").
+  mask, to the broadcast Ethernet address (RFC 894: "should be mapped"),
+  or, for an IP host group address (class D: its first four bits 1110), to
+  the Ethernet multicast address 01-00-5E-00-00-00 with the low-order 23
+  bits of the IP address in its low-order 23 bits (RFC 1112 section 6.4).
 * A request: the pair is not in the table, and the station broadcasts the
   ARP request for it (`Arp.EthRequestEncodes`). -/
 def SendsIpv4 (st : Arp.Station) (tbl : Arp.Table) (f : StackBoundary.Frame) : Ipv4Sent → Prop
   | .frame wire => st.hrd = Arp.hrdEthernet ∧ ∃ dst src : Mac, src.toList = st.hw ∧
       (Arp.Resolves st tbl etherTypeIPv4 f.nextHop (.inl dst.toList) ∨
-        (f.nextHop = [255, 255, 255, 255] ∧ dst = broadcast)) ∧
+        (f.nextHop = [255, 255, 255, 255] ∧ dst = broadcast) ∨
+        (∃ a b c d : UInt8, f.nextHop = [a, b, c, d] ∧ a.toNat / 16 = 14 ∧
+          dst = #v[0x01, 0x00, 0x5E, b % 128, c, d])) ∧
       Ipv4Encodes dst src none f.bytes wire
   | .request wire => ∃ p r, Arp.EthRequestEncodes st tbl etherTypeIPv4 f.nextHop p r wire
 
