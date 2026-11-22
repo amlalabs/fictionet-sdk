@@ -11,6 +11,7 @@ public import FictionetProtoAsn1.Groups.asn1_Error
 public import FictionetProtoAsn1.Groups.asn1_Class
 public import FictionetProtoAsn1.Groups.asn1_Event
 public import FictionetProtoAsn1.Groups.asn1_Check
+public import FictionetProtoAsn1.Groups.asn1_Check_oid_byte
 public import FictionetProtoAsn1.Groups.asn1_Open
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -40,9 +41,8 @@ def asn1.Check.Insts.Fictionet_coreSMPairU8Rules.step_loop
   {I : Type _} (fictionet_coreSourceIPairU8RulesInst : fictionet_core.Source I
   (Std.U8 × asn1.Rules)) (self : asn1.Check) (inputs : I) (did : Bool) :
   Result ((core.result.Result Unit asn1.Error) × asn1.Tag × Std.Usize ×
-    Std.U8 × Std.U8 × Std.U128 × Bool × Std.U32 × Std.U8 × Std.U32 ×
-    Bool × (Array Std.U32 6#usize) × Std.Usize × Std.U8 × Std.Usize ×
-    Std.U32 × Std.Usize × I × Bool)
+    Std.U8 × Std.U8 × Bool × Std.U32 × Std.U8 × Std.U32 × Bool × Std.U64
+    × Std.Usize × Std.U8 × Std.Usize × Std.U32 × Std.Usize × I × Bool)
   := do
   let b ← core.result.Result.is_ok self.result
   if b
@@ -51,9 +51,9 @@ def asn1.Check.Insts.Fictionet_coreSMPairU8Rules.step_loop
     match o with
     | none =>
       ok (self.result, self.tag, self.count, self.first, self.last,
-        self.number, self.continued, self.code, self.digits, self.minimum,
-        self.escape, self.calendar, self.time_digits, self.time_phase,
-        self.fraction, self.offset, self.offset_digits, inputs1, did)
+        self.continued, self.code, self.digits, self.minimum, self.escape,
+        self.time_value, self.time_digits, self.time_phase, self.fraction,
+        self.offset, self.offset_digits, inputs1, did)
     | some p =>
       let (byte, rules) := p
       let (r, self1) ← asn1.Check.advance_byte self byte rules
@@ -61,9 +61,9 @@ def asn1.Check.Insts.Fictionet_coreSMPairU8Rules.step_loop
         fictionet_coreSourceIPairU8RulesInst { self1 with result := r } inputs1
         true
   else
-    ok (self.result, self.tag, self.count, self.first, self.last, self.number,
+    ok (self.result, self.tag, self.count, self.first, self.last,
       self.continued, self.code, self.digits, self.minimum, self.escape,
-      self.calendar, self.time_digits, self.time_phase, self.fraction,
+      self.time_value, self.time_digits, self.time_phase, self.fraction,
       self.offset, self.offset_digits, inputs, did)
 partial_fixpoint
 
@@ -76,8 +76,8 @@ def asn1.Check.Insts.Fictionet_coreSMPairU8Rules.step
   (inputs : I) :
   Result ((Option fictionet_core.Time) × asn1.Check × I)
   := do
-  let (r, t, i, i1, i2, i3, b, i4, i5, i6, b1, a, i7, i8, i9, i10, i11,
-    inputs1, did) ←
+  let (r, t, i, i1, i2, b, i3, i4, i5, b1, i6, i7, i8, i9, i10, i11, inputs1,
+    did) ←
     asn1.Check.Insts.Fictionet_coreSMPairU8Rules.step_loop
       fictionet_coreSourceIPairU8RulesInst self inputs false
   if did
@@ -89,13 +89,12 @@ def asn1.Check.Insts.Fictionet_coreSMPairU8Rules.step
         count := i,
         first := i1,
         last := i2,
-        number := i3,
         continued := b,
-        code := i4,
-        digits := i5,
-        minimum := i6,
+        code := i3,
+        digits := i4,
+        minimum := i5,
         escape := b1,
-        calendar := a,
+        time_value := i6,
         time_digits := i7,
         time_phase := i8,
         fraction := i9,
@@ -110,13 +109,12 @@ def asn1.Check.Insts.Fictionet_coreSMPairU8Rules.step
         count := i,
         first := i1,
         last := i2,
-        number := i3,
         continued := b,
-        code := i4,
-        digits := i5,
-        minimum := i6,
+        code := i3,
+        digits := i4,
+        minimum := i5,
         escape := b1,
-        calendar := a,
+        time_value := i6,
         time_digits := i7,
         time_phase := i8,
         fraction := i9,

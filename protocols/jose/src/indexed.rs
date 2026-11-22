@@ -1,5 +1,9 @@
-use fictionet_proto_json::{Document, Error as JsonError, Kind as JsonKind, Limits, Node, base64};
+use fictionet_proto_json::{
+    Document, Error as JsonError, Kind as JsonKind, Limits, Node, Order, base64, compare_number,
+    string_scalar,
+};
 
+use crate::json::ParseObject;
 use crate::{Base64Url, Error, JsonObject, Kind, Span, Value};
 
 /// The shared JSON crate's canonical unpadded base64url codec.
@@ -90,6 +94,17 @@ pub fn object<const VALUES: usize>(
     match root.kind() {
         JsonKind::Object => snapshot(parsed, root),
         _ => Err(Error::Json),
+    }
+}
+
+/// The indexed JSON parser with room for `VALUES` values.
+pub struct IndexedParser<const VALUES: usize>;
+
+impl<const VALUES: usize> ParseObject for IndexedParser<VALUES> {
+    type Object = IndexedObject<VALUES>;
+
+    fn object(input: &[u8], limits: Limits) -> Result<IndexedObject<VALUES>, Error> {
+        object::<VALUES>(input, limits)
     }
 }
 
@@ -195,6 +210,107 @@ impl<const VALUES: usize> JsonObject for IndexedObject<VALUES> {
         }
         false
     }
+
+    fn copy_text(&self, source: &[u8], value: Value, output: &mut [u8]) -> Result<usize, Error> {
+        let Some(node) = self.node(value) else {
+            return Err(Error::Json);
+        };
+        let kind = node.kind();
+        if !matches!(kind, JsonKind::String) {
+            return Err(Error::Json);
+        }
+        let span = node.span();
+        copy_utf8(source, span.start + 1, span.end - 1, output)
+    }
+
+    fn element(&self, value: Value, index: usize) -> Option<Value> {
+        let Some(array) = self.node(value) else {
+            return None;
+        };
+        let mut cursor = array.first_child();
+        let mut at = 0;
+        while let Some(child) = cursor {
+            if at == index {
+                return Some(child);
+            }
+            let Some(node) = self.node(child) else {
+                return None;
+            };
+            cursor = node.next_sibling();
+            at += 1;
+        }
+        None
+    }
+
+    fn number_order(&self, source: &[u8], value: Value, integer: u64) -> Result<Order, Error> {
+        let Some(node) = self.node(value) else {
+            return Err(Error::Json);
+        };
+        let kind = node.kind();
+        if !matches!(kind, JsonKind::Number) {
+            return Err(Error::Json);
+        }
+        match compare_number(source, node.span().start, integer) {
+            Ok(order) => Ok(order),
+            Err(_) => Err(Error::Json),
+        }
+    }
+}
+
+/// Copies the scalars of `source[start..end]`, a string interior already
+/// validated by the JSON codec, as UTF-8.
+fn copy_utf8(source: &[u8], start: usize, end: usize, output: &mut [u8]) -> Result<usize, Error> {
+    let mut at = start;
+    let mut pos = 0;
+    while at < end {
+        let Ok((next, scalar)) = string_scalar(source, at) else {
+            return Err(Error::Json);
+        };
+        pos = put_utf8(output, pos, scalar)?;
+        at = next;
+    }
+    Ok(pos)
+}
+
+/// Writes the UTF-8 encoding of a Unicode scalar value at `pos`.
+const fn put_utf8(output: &mut [u8], pos: usize, scalar: u32) -> Result<usize, Error> {
+    let width = utf8_width(scalar);
+    if output.len() - pos < width {
+        return Err(Error::Capacity);
+    }
+    if width == 1 {
+        output[pos] = scalar as u8;
+        return Ok(pos + 1);
+    }
+    if width == 2 {
+        output[pos] = 0xc0 | (scalar >> 6) as u8;
+        output[pos + 1] = 0x80 | (scalar & 0x3f) as u8;
+        return Ok(pos + 2);
+    }
+    if width == 3 {
+        output[pos] = 0xe0 | (scalar >> 12) as u8;
+        output[pos + 1] = 0x80 | ((scalar >> 6) & 0x3f) as u8;
+        output[pos + 2] = 0x80 | (scalar & 0x3f) as u8;
+        return Ok(pos + 3);
+    }
+    output[pos] = 0xf0 | (scalar >> 18) as u8;
+    output[pos + 1] = 0x80 | ((scalar >> 12) & 0x3f) as u8;
+    output[pos + 2] = 0x80 | ((scalar >> 6) & 0x3f) as u8;
+    output[pos + 3] = 0x80 | (scalar & 0x3f) as u8;
+    Ok(pos + 4)
+}
+
+const fn utf8_width(scalar: u32) -> usize {
+    if scalar < 0x80 {
+        return 1;
+    }
+    if scalar < 0x800 {
+        return 2;
+    }
+    if scalar < 0x1_0000 {
+        return 3;
+    }
+    4
 }
 
 fn ascii_eq(input: &[u8], expected: &[u8]) -> bool {

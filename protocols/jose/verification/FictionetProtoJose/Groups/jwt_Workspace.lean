@@ -5,8 +5,8 @@ public import FictionetProtoJson.Groups.Limits
 public import FictionetProtoJose.Groups.Error
 public import FictionetProtoJose.Groups.compact_DecodedJws
 public import FictionetProtoJose.Groups.indexed_JsonBase64
-public import FictionetProtoJose.Groups.indexed_take_node
-public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_member_loop
+public import FictionetProtoJose.Groups.json_Kind
+public import FictionetProtoJose.Groups.indexed_IndexedParser_Insts_Fictionet_proto_joseJsonParseObjectIndexedObject_object
 public import FictionetProtoJose.Groups.jwt_Verification
 public import FictionetProtoJose.Groups.jwt_check_header
 @[expose] public section
@@ -32,22 +32,23 @@ namespace fictionet_proto_jose
 structure jwt.Workspace where
   header : Slice Std.U8
   payload : Slice Std.U8
+  text : Slice Std.U8
   json_limits : fictionet_proto_json.Limits
 
-/-- [fictionet_proto_jose::jwt::verify_jws]:
-    Source: 'protocols/jose/src/jwt.rs'
-    Visibility: public -/
-def jwt.verify_jws
-  {V : Type _} (VALUES : Std.Usize) (VerifyEd25519Inst : jwt.VerifyEd25519 V)
+/-- [fictionet_proto_jose::jwt::verify_compact]:
+    Source: 'protocols/jose/src/jwt.rs' -/
+def jwt.verify_compact
+  {B : Type _} {P : Type _} {V : Type _} {Clause1_Object : Type _}
+  (compactBase64UrlInst : compact.Base64Url B) (jsonParseObjectInst :
+  json.ParseObject P Clause1_Object) (VerifyEd25519Inst : jwt.VerifyEd25519 V)
   (wire : Slice Std.U8) (expected_type : Slice Std.U8)
   (public_key : Array Std.U8 32#usize) (workspace : jwt.Workspace) :
   Result ((core.result.Result Std.Usize Error) × jwt.Workspace ×
     (jwt.Workspace → jwt.Workspace))
   := do
   let (r, s, s1) ←
-    compact.decode_jws
-      indexed.JsonBase64.Insts.Fictionet_proto_joseCompactBase64Url wire
-      workspace.header workspace.payload
+    compact.decode_jws compactBase64UrlInst wire workspace.header
+      workspace.payload
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
@@ -55,14 +56,13 @@ def jwt.verify_jws
       core.slice.index.Slice.index
         (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s
         { «end» := val.header_bytes }
-    let r1 ← indexed.object VALUES header workspace.json_limits
+    let r1 ← jsonParseObjectInst.object header workspace.json_limits
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
       let r2 ←
-        jwt.check_header
-          (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject
-          VALUES) val1 header expected_type
+        jwt.check_header jsonParseObjectInst.JsonObjectInst val1 header
+          expected_type
       let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf2 with
       | core.ops.control_flow.ControlFlow.Continue _ =>
@@ -108,5 +108,30 @@ def jwt.verify_jws
       fun workspace1 =>
         { workspace1 with json_limits := workspace.json_limits }
     ok (r1, { workspace with header := s, payload := s1 }, back)
+
+/-- [fictionet_proto_jose::jwt::verify_jws]:
+    Source: 'protocols/jose/src/jwt.rs'
+    Visibility: public -/
+def jwt.verify_jws
+  {V : Type _} (VALUES : Std.Usize) (VerifyEd25519Inst : jwt.VerifyEd25519 V)
+  (wire : Slice Std.U8) (expected_type : Slice Std.U8)
+  (public_key : Array Std.U8 32#usize) (workspace : jwt.Workspace) :
+  Result ((core.result.Result Std.Usize Error) × jwt.Workspace ×
+    (jwt.Workspace → jwt.Workspace))
+  := do
+  let (r, workspace1, verify_compact_back) ←
+    jwt.verify_compact
+      indexed.JsonBase64.Insts.Fictionet_proto_joseCompactBase64Url
+      (indexed.IndexedParser.Insts.Fictionet_proto_joseJsonParseObjectIndexedObject
+      VALUES) VerifyEd25519Inst wire expected_type public_key workspace
+  let back :=
+    fun workspace2 =>
+      {
+        verify_compact_back
+          workspace2
+          with
+          json_limits := workspace.json_limits
+      }
+  ok (r, workspace1, back)
 
 end fictionet_proto_jose

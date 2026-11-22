@@ -110,6 +110,50 @@ def jwk.public_members
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       jwk.PublicJwk (core.convert.FromSame Error) residual
 
+/-- [fictionet_proto_jose::jwk::key_members]:
+    Source: 'protocols/jose/src/jwk.rs' -/
+def jwk.key_members
+  {B : Type _} {J : Type _} (compactBase64UrlInst : compact.Base64Url B)
+  (jsonJsonObjectInst : json.JsonObject J) (doc : J) (source : Slice Std.U8) :
+  Result (core.result.Result jwk.Jwk Error)
+  := do
+  let r ←
+    jwk.public_members compactBase64UrlInst jsonJsonObjectInst doc source
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let s ← lift (Array.to_slice (Array.make 1#usize [ 100#u8 ]))
+    let o ← jsonJsonObjectInst.member doc source s
+    match o with
+    | none => ok (core.result.Result.Ok { «public» := val, d := none })
+    | some value =>
+      let r1 ←
+        jwk.decode_key compactBase64UrlInst jsonJsonObjectInst doc source value
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        ok (core.result.Result.Ok { «public» := val, d := (some val1) })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          jwk.Jwk (core.convert.FromSame Error) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      jwk.Jwk (core.convert.FromSame Error) residual
+
+/-- [fictionet_proto_jose::jwk::public_key_members]:
+    Source: 'protocols/jose/src/jwk.rs' -/
+def jwk.public_key_members
+  {B : Type _} {J : Type _} (compactBase64UrlInst : compact.Base64Url B)
+  (jsonJsonObjectInst : json.JsonObject J) (doc : J) (source : Slice Std.U8) :
+  Result (core.result.Result jwk.PublicJwk Error)
+  := do
+  let s ← lift (Array.to_slice (Array.make 1#usize [ 100#u8 ]))
+  let o ← jsonJsonObjectInst.member doc source s
+  match o with
+  | none =>
+    jwk.public_members compactBase64UrlInst jsonJsonObjectInst doc source
+  | some _ => ok (core.result.Result.Err Error.Key)
+
 /-- [fictionet_proto_jose::jwk::decode_jwk]:
     Source: 'protocols/jose/src/jwk.rs'
     Visibility: public -/
@@ -122,36 +166,10 @@ def jwk.decode_jwk
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    let r1 ←
-      jwk.public_members
-        indexed.JsonBase64.Insts.Fictionet_proto_joseCompactBase64Url
-        (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject VALUES)
-        val source
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let s ← lift (Array.to_slice (Array.make 1#usize [ 100#u8 ]))
-      let o ←
-        indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.member
-          val source s
-      match o with
-      | none => ok (core.result.Result.Ok { «public» := val1, d := none })
-      | some value =>
-        let r2 ←
-          jwk.decode_key
-            indexed.JsonBase64.Insts.Fictionet_proto_joseCompactBase64Url
-            (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject
-            VALUES) val source value
-        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue val2 =>
-          ok (core.result.Result.Ok { «public» := val1, d := (some val2) })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            jwk.Jwk (core.convert.FromSame Error) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        jwk.Jwk (core.convert.FromSame Error) residual
+    jwk.key_members
+      indexed.JsonBase64.Insts.Fictionet_proto_joseCompactBase64Url
+      (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject VALUES)
+      val source
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       jwk.Jwk (core.convert.FromSame Error) residual
@@ -168,17 +186,10 @@ def jwk.decode_public_jwk
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    let s ← lift (Array.to_slice (Array.make 1#usize [ 100#u8 ]))
-    let o ←
-      indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.member val
-        source s
-    match o with
-    | none =>
-      jwk.public_members
-        indexed.JsonBase64.Insts.Fictionet_proto_joseCompactBase64Url
-        (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject VALUES)
-        val source
-    | some _ => ok (core.result.Result.Err Error.Key)
+    jwk.public_key_members
+      indexed.JsonBase64.Insts.Fictionet_proto_joseCompactBase64Url
+      (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject VALUES)
+      val source
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       jwk.PublicJwk (core.convert.FromSame Error) residual

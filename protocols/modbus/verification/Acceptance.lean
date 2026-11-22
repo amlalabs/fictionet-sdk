@@ -197,10 +197,102 @@ open fictionet_proto_modbus ModbusRfcCheck
     exact not_error_of_ok hv (by decide))
   (pin := 6656783016783048814)
 
+#rfc_acceptance ModbusRfc.encode_adu_encodes_rfc
+  (witness := ⟨0#u16, 0#u16, 0#u8, sl [], trivial⟩)
+  (mutant modbus.encode_adu := fun _ _ _ _ => ok none)
+  (refutes := by
+    intro h
+    obtain ⟨out, ho, hm⟩ := h 1#u16 0#u16 1#u8 (sl [7#u8])
+    rw [Result.ok.injEq] at ho
+    subst ho
+    exact hm _ ⟨by unfold Modbus.Adu.WellFormed; decide, rfl⟩)
+  (pin := 8958726500212614573)
+
+#rfc_acceptance ModbusRfc.frame_encode_adu_rfc
+  (witness := ⟨1#u16, 0#u16, 1#u8, sl [7#u8], sl [0#u8, 1#u8, 0#u8, 0#u8, 0#u8, 2#u8, 1#u8, 7#u8],
+    [], by unfold Modbus.Adu.WellFormed; decide, by rw [sl_val, sl_val]; decide, trivial⟩)
+  (mutant modbus.frame := fun _ => ok .NeedMore)
+  (refutes := by
+    intro h
+    obtain ⟨_, _, _, hf, -⟩ := h 1#u16 0#u16 1#u8 (sl [7#u8])
+      (sl [0#u8, 1#u8, 0#u8, 0#u8, 0#u8, 2#u8, 1#u8, 7#u8]) []
+      (by unfold Modbus.Adu.WellFormed; decide) (by rw [sl_val, sl_val]; decide)
+    simp at hf)
+  (pin := 3515543024782521924)
+
+#rfc_acceptance ModbusRfc.frame_stream_rfc
+  (witness := ⟨sl [], trivial⟩)
+  (mutant modbus.frame := fun _ => ok .NeedMore)
+  (refutes := by
+    intro h
+    obtain ⟨r, hr, hv⟩ := h (sl [0#u8, 1#u8, 0#u8, 0#u8, 0#u8, 2#u8, 1#u8, 7#u8])
+    rw [Result.ok.injEq] at hr
+    subst hr
+    have hd : Modbus.decodeFrame [0#u8, 1#u8, 0#u8, 0#u8, 0#u8, 2#u8, 1#u8, 7#u8] =
+        .adu ⟨1, 0, 1#u8, [7#u8]⟩ [] := by decide
+    simp only [sl_val, Modbus.readStream_of_adu hd] at hv
+    simp at hv)
+  (pin := 7410999648025596950)
+
+#rfc_acceptance ModbusRfc.encode_exception_request_code_rfc
+  (witness := ⟨1, by unfold Modbus.RequestFunctionCode; decide, 0#u8, trivial⟩)
+  (mutant modbus.encode_exception := fun _ _ => ok none)
+  (refutes := by
+    intro h
+    obtain ⟨e, he, -⟩ := h 1 (by unfold Modbus.RequestFunctionCode; decide) 2#u8
+    simp at he)
+  (pin := 12537208875201629447)
+
+#rfc_acceptance ModbusRfc.encode_exception_response_rfc
+  (witness := ⟨.readCoils 0 1, by unfold Modbus.Request.Valid Modbus.Request.FieldsValid; decide,
+    .illegalDataAddress, by decide, trivial⟩)
+  (mutant modbus.encode_exception := fun _ _ => ok none)
+  (refutes := by
+    intro h
+    obtain ⟨e, he, -⟩ := h (.readCoils 0 1)
+      (by unfold Modbus.Request.Valid Modbus.Request.FieldsValid; decide) .illegalDataAddress
+      (by decide)
+    simp at he)
+  (pin := 1867307515996703835)
+
+#rfc_acceptance ModbusRfc.encode_read_valid_rfc
+  (witness := ⟨.Coils, ⟨be 0#u8 0#u8, be 0#u8 1#u8⟩, trivial⟩)
+  (mutant modbus.encode_read := fun _ _ => ok none)
+  (refutes := by
+    intro h
+    obtain ⟨out, ho, hv⟩ := h .Coils ⟨be 0#u8 0#u8, be 0#u8 1#u8⟩
+    rw [Result.ok.injEq] at ho
+    subst ho
+    have := hv.mpr (by unfold Modbus.Request.Valid Modbus.Request.FieldsValid; decide)
+    simp at this)
+  (pin := 9155267086488403790)
+
+#rfc_acceptance ModbusRfc.encode_mask_write_encodes_rfc
+  (witness := ⟨⟨be 0#u8 0#u8, be 0#u8 0#u8, be 0#u8 0#u8⟩, trivial⟩)
+  (mutant modbus.encode_mask_write := fun _ => ok none)
+  (refutes := by
+    intro h
+    obtain ⟨e, he, -⟩ := h ⟨be 0#u8 0#u8, be 0#u8 0#u8, be 0#u8 0#u8⟩
+    simp at he)
+  (pin := 15861690034265901231)
+
 /- `decodeRequest` is covered for the function codes the crate reads:
 1-8, 11, 12, 15-17, 20, 22-24 and 43; Write File Record (21) has no reader
 in the crate. `encodeRequest` is covered for 1-4 and 22, the requests the
-crate encodes. `decodeResponse` is covered for the responses to 1-4. -/
+crate encodes. `decodeResponse` is covered for the responses to 1-4, and
+`EncodesResponse` for the exception responses, the only responses the crate
+writes. `Request.Valid` is covered for the read requests (1-4), the only
+requests the crate refuses to encode.
+
+Not covered, with the reason:
+- `RequestPaddingZero`: the crate writes no Write Multiple Coils request,
+  the one request the rule constrains.
+- `UserDefinedCode`: the crate has no reader or encoder for user-defined
+  function codes.
+- `UnitIdOk`, `DirectUnitId`, `SerialSlaveAddress`: the Unit Identifier a
+  client chooses for its target ([TCP] 4.4.1.2, used by `ClientSend`); the
+  ADU encoder and the frame reader carry the byte they are given unchanged
+  (`encode_adu_rfc`, `frame_rfc`), and choosing it is the client's. -/
 #rfc_coverage (spec := ModbusProtoSpec)
   Modbus.decodeFrame => ModbusRfc.frame_rfc
   Modbus.encodeAdu => ModbusRfc.encode_adu_rfc
@@ -211,13 +303,14 @@ crate encodes. `decodeResponse` is covered for the responses to 1-4. -/
   Modbus.encodeRequest => ModbusRfc.encode_read_rfc
   Modbus.EncodesRequest => ModbusRfc.encode_read_rfc
   Modbus.decodeResponse => ModbusRfc.read_response_rfc
-  Modbus.EncodesResponse => not covered
-  Modbus.EncodesAdu => not covered
+  Modbus.EncodesResponse => ModbusRfc.encode_exception_response_rfc
+  Modbus.EncodesAdu => ModbusRfc.encode_adu_encodes_rfc
+  Modbus.readStream => ModbusRfc.frame_stream_rfc
+  Modbus.Request.Valid => ModbusRfc.encode_read_valid_rfc
+  Modbus.Request.FieldsValid => ModbusRfc.encode_read_valid_rfc
+  Modbus.RequestFunctionCode => ModbusRfc.encode_exception_request_code_rfc
+  Modbus.exceptionFunctionCode => ModbusRfc.encode_exception_request_code_rfc
   Modbus.RequestPaddingZero => not covered
-  Modbus.readStream => not covered
-  Modbus.Request.Valid => not covered
-  Modbus.Request.FieldsValid => not covered
-  Modbus.RequestFunctionCode => not covered
   Modbus.UserDefinedCode => not covered
   Modbus.UnitIdOk => not covered
   Modbus.DirectUnitId => not covered
