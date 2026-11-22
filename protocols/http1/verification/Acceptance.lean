@@ -292,7 +292,7 @@ open Http1Spec Http1Rfc
     simp only [ok.injEq] at hex
     subst hex
     exact absurd (hv.mpr (Or.inl Witness.ab_no_expect)) (by simp))
-  (pin := 15165789454029706817)
+  (pin := 1667540432130440911)
 
 #rfc_acceptance content_length_recv
   (witness := ⟨Witness.abSec, Witness.abRows, 1#usize, strictChoices, Witness.strict_lines, rfl, true,
@@ -423,8 +423,8 @@ covered either, for these reasons, group by group:
   `TransferParameter` and `TransferCodingParseB` are read only inside
   `TransferEncodingValue` and `RecipientList` (`transfer_encoding_recv`,
   `connection_recv`), `ChunkExtItem` and `ChunkExts` only inside
-  `ChunkSizeLine` (`chunk_line_bytes_*`), with no theorem stating one alone;
-  `hasOtherExpectation` is not stated by `expect_recv`. The codec has no
+  `ChunkSizeLine` (`chunk_line_bytes_*`), with no theorem stating one alone.
+  The codec has no
   reader of TE values (`TEValue`, `TEMemberParse(B)`, `Weight`, `QValue`,
   `hasTeTrailers`) and no reader or writer of Date (`HttpDateRecv`,
   `ImfFixdate`, `HttpDate.*`, `RefreshResponseDate`).
@@ -499,6 +499,7 @@ covered either, for these reasons, group by group:
   Http1Spec.protocol => upgrade_recv
   Http1Spec.expectation => expect_recv
   Http1Spec.hasExpect100 => expect_recv
+  Http1Spec.hasOtherExpectation => expect_recv
   Http1Spec.Framing => framing_recv
   Http1Spec.Framing => response_framing_recv
   Http1Spec.persists => persists_recv
@@ -582,7 +583,6 @@ covered either, for these reasons, group by group:
   Http1Spec.Weight => not covered
   Http1Spec.QValue => not covered
   Http1Spec.hasTeTrailers => not covered
-  Http1Spec.hasOtherExpectation => not covered
   Http1Spec.HttpDateRecv => not covered
   Http1Spec.ImfFixdate => not covered
   Http1Spec.HttpDate.Valid => not covered
