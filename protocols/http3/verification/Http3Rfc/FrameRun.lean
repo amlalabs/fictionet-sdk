@@ -31,6 +31,8 @@ def BodyOut (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl l : List U8) :
         (H.kind.value.val ≠ 984832 → H.kind.value.val ≠ 984833 →
           SpansWithin f (hdr.length + H.length.value.val)) ∧
         Accepted (hdr ++ (pl ++ l.take (H.length.value.val - pl.length))) H.kind.value.val
+          (octs (pl ++ l.take (H.length.value.val - pl.length))) f ∧
+        PriOk (hdr ++ (pl ++ l.take (H.length.value.val - pl.length))) H.kind.value.val
           (octs (pl ++ l.take (H.length.value.val - pl.length))) f))
 
 theorem body_run (H : http3.FrameHeader) (hdr : List U8) (l : List U8) :
@@ -50,7 +52,7 @@ theorem body_run (H : http3.FrameHeader) (hdr : List U8) (l : List U8) :
     have hshort := hb.short
     obtain ⟨s1, h1, hn⟩ := body_step s H hdr pl hb (by rw [hb.used]; simp at hroom; omega) c
     rw [foldlM_step _ s s1 c l h1]
-    rcases hn with ⟨hlt, hb1⟩ | ⟨hd, herr, href⟩ | ⟨hlast, hd, f, hout, hused, hspan, hacc⟩
+    rcases hn with ⟨hlt, hb1⟩ | ⟨hd, herr, href⟩ | ⟨hlast, hd, f, hout, hused, hspan, hacc, hpo⟩
     · obtain ⟨s', h', ho⟩ := ih (pl ++ [c]) s1 hb1 (by simp at hroom ⊢; omega)
       refine ⟨s', h', ?_⟩
       have hlen : (pl ++ [c]).length + l.length = pl.length + (c :: l).length := by simp; omega
@@ -89,7 +91,7 @@ theorem body_run (H : http3.FrameHeader) (hdr : List U8) (l : List U8) :
       have htk : (c :: l).take (H.length.value.val - pl.length) = [c] := by
         rw [show H.length.value.val - pl.length = 0 + 1 by omega, List.take_succ_cons]; simp
       rw [htk]
-      exact ⟨hd, Or.inr ⟨f, hout, hused, hspan, hacc⟩⟩
+      exact ⟨hd, Or.inr ⟨f, hout, hused, hspan, hacc, hpo⟩⟩
 
 #print axioms Http3Rfc.Frame.body_run
 

@@ -11,11 +11,15 @@ set_option linter.unusedSimpArgs false
 * `Refused t P`: the spec reads a frame of type `t` with payload `P` with an
   error required or permitted, or the reader keeps no room for its payload
   (SETTINGS over 2048 octets or 128 parameters) or RFC 9220 refuses it
-  (`SETTINGS_ENABLE_CONNECT_PROTOCOL` above 1). RFC 9218's
-  `PRIORITY_UPDATE` (0xf0700, 0xf0701) is outside the spec and claims
-  nothing.
+  (`SETTINGS_ENABLE_CONNECT_PROTOCOL` above 1). It claims nothing of RFC
+  9218's `PRIORITY_UPDATE` (0xf0700, 0xf0701), whose refusals are RFC
+  9218's.
 * `Accepted input t P f`: the spec reads the frame with no error, and `f`
-  is its meaning, its spans counting in `input`. -/
+  is its meaning, its spans counting in `input`; for a type other than
+  `PRIORITY_UPDATE`'s.
+* `PriMeans input t P f`: for a `PRIORITY_UPDATE` type, `f` is the frame,
+  of type `t` and payload `P`, which the spec reads as an `unknown` frame
+  (`check_priority`), split at its element ID. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_quic fictionet_proto_http3 Wire
@@ -84,6 +88,49 @@ theorem means_append (input more : List U8) (f : http3.Frame) (F : Http3Spec.Fra
     first
       | exact h
       | (rw [seg_append _ _ _ hend]; exact h)
+
+/-- A `PRIORITY_UPDATE` frame `f` (RFC 9218) of type `t` and payload `P`, as
+RFC 9114 reads it: a frame whose payload is its octets `P`. `f` holds the
+frame's header and splits `P` into the element ID's integer and the octets
+after it, its span counting in `input`. -/
+def PriMeans (input : List U8) (t : Nat) (P : Http3Spec.Bytes) (f : http3.Frame) : Prop :=
+  f.header.kind.value.val = t ∧ f.header.length.value.val = P.length ∧
+  ∃ p : http3.PriorityUpdate,
+    (f.payload = .PriorityUpdateRequest p ∨ f.payload = .PriorityUpdatePush p) ∧
+    p.value.end.val ≤ input.length ∧
+    decodeVarint P = some (p.element.value.val, seg input p.value)
+
+/-- For a `PRIORITY_UPDATE` type, the frame is read as `PriMeans` states. -/
+def PriOk (input : List U8) (t : Nat) (P : Http3Spec.Bytes) (f : http3.Frame) : Prop :=
+  t = 984832 ∨ t = 984833 → PriMeans input t P f
+
+theorem priOk_of_ne (input : List U8) (t : Nat) (P : Http3Spec.Bytes) (f : http3.Frame)
+    (h1 : t ≠ 984832) (h2 : t ≠ 984833) : PriOk input t P f := by
+  intro h; rcases h with h | h <;> contradiction
+
+theorem priMeans_append (input more : List U8) (t : Nat) (P : Http3Spec.Bytes) (f : http3.Frame)
+    (h : PriMeans input t P f) : PriMeans (input ++ more) t P f := by
+  obtain ⟨hk, hl, p, hp, hend, hd⟩ := h
+  refine ⟨hk, hl, p, hp, by simp; omega, ?_⟩
+  rw [seg_append _ _ _ hend]
+  exact hd
+
+/-- RFC 9114 reads a frame of a `PRIORITY_UPDATE` type as an extension
+frame: no error, an `unknown` frame of its octets (sections 7.2.8, 9). -/
+theorem check_priority (t : Nat) (P : Http3Spec.Bytes) (h : t = 984832 ∨ t = 984833) :
+    checkPayload ⟨t, P⟩ = { frame := some (.unknown t P) } := by
+  have hr : isReservedH2FrameType t = false := by
+    simp [isReservedH2FrameType]; omega
+  have h0 : t ≠ 0 := by omega
+  have h1 : t ≠ 1 := by omega
+  have h3 : t ≠ 3 := by omega
+  have h4 : t ≠ 4 := by omega
+  have h5 : t ≠ 5 := by omega
+  have h7 : t ≠ 7 := by omega
+  have h13 : t ≠ 13 := by omega
+  simp [checkPayload, hr, FrameType.data, FrameType.headers, FrameType.cancelPush,
+    FrameType.settings, FrameType.pushPromise, FrameType.goaway, FrameType.maxPushId,
+    h0, h1, h3, h4, h5, h7, h13]
 
 /-- A frame header, then octets. -/
 theorem split_header (a b x : List U8) (t len : Nat)

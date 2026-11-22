@@ -57,7 +57,8 @@ def BodyNext (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8) (c
     s.used.val = hdr.length + H.length.value.val ∧
     (H.kind.value.val ≠ 984832 → H.kind.value.val ≠ 984833 →
       SpansWithin f (hdr.length + H.length.value.val)) ∧
-    Accepted (hdr ++ (pl ++ [c])) H.kind.value.val (octs (pl ++ [c])) f)
+    Accepted (hdr ++ (pl ++ [c])) H.kind.value.val (octs (pl ++ [c])) f ∧
+    PriOk (hdr ++ (pl ++ [c])) H.kind.value.val (octs (pl ++ [c])) f)
 
 theorem phase_at (s : http3.ReadFrame) (t : Nat) (hdr pl : List U8) (h : Phase s t hdr pl) :
     s.at ≠ .Header ∧ s.at ≠ .Done := by
@@ -204,7 +205,8 @@ theorem step_bytes (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List 
       simp only [hb.header]; exact hcls
     rw [finish_spanned _ hcls'] at hbyte
     simp only [bind_ok, uncurry_apply_pair, settle_some] at hbyte
-    refine ⟨_, hbyte, Or.inr (Or.inr ⟨hlast, rfl, _, rfl, by simp [huv, hb.used]; omega, ?_, ?_⟩)⟩
+    refine ⟨_, hbyte, Or.inr (Or.inr ⟨hlast, rfl, _, rfl, by simp [huv, hb.used]; omega, ?_, ?_,
+      priOk_of_ne _ _ _ _ hnp.1 hnp.2⟩)⟩
     · intro _ _
       simp only [SpansWithin, hb.header, spanned]
       split_ifs <;> simp [huv, hb.used] <;> omega
@@ -269,7 +271,8 @@ theorem step_after (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List 
       rw [finish_push _ (by simp [hb.header, h5])] at hbyte
       simp only [bind_ok, uncurry_apply_pair, settle_some] at hbyte
       refine ⟨_, hbyte, Or.inr (Or.inr ⟨hlast, rfl, _, rfl, by simp [huv]; omega,
-        fun _ _ => by simp [SpansWithin, huv]; omega, fun _ _ => ?_⟩)⟩
+        fun _ _ => by simp [SpansWithin, huv]; omega, fun _ _ => ?_,
+        priOk_of_ne _ _ _ _ (by rw [h5]; decide) (by rw [h5]; decide)⟩)⟩
       have hd2 := Wire.Varint.decode_append hdec (octs (rest ++ [c]))
       rw [List.nil_append, ← octs_append, ← List.append_assoc, ← hpl] at hd2
       rw [h5, check_push _ _ _ hd2]
@@ -307,8 +310,20 @@ theorem step_after (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List 
           simp only [bind_ok, uncurry_apply_pair, settle_some] at hbyte
           refine ⟨_, hbyte, Or.inr (Or.inr ⟨hlast, rfl, f, rfl, ?_,
             fun h1 h2 => by rcases hpri with h | h <;> contradiction,
-            accepted_priority _ _ _ _ hpri⟩)⟩
-          simp only [hS2, huv]; omega
+            accepted_priority _ _ _ _ hpri, fun _ => ?_⟩)⟩
+          · simp only [hS2, huv]; omega
+          · obtain ⟨hfh, p, hpf, hpe, hpv⟩ := finish_priority_out _ hpri' f S2 hf
+            simp only [hb.header] at hfh
+            have hd2 := Wire.Varint.decode_append hdec (octs (rest ++ [c]))
+            rw [List.nil_append, ← octs_append, ← List.append_assoc, ← hpl] at hd2
+            have hsg := seg_payload (hdr ++ a) (rest ++ [c]) ⟨s.start, u⟩ (by simp [hstart])
+              (by simp [huv, hpl] at *; omega)
+            rw [show hdr ++ a ++ (rest ++ [c]) = hdr ++ (pl ++ [c]) by simp [hpl]] at hsg
+            refine ⟨by rw [hfh], by rw [hfh]; simp [← hlast], p, hpf, ?_, ?_⟩
+            · rw [hpv]; simp [huv, hb.used] <;> omega
+            · rw [hpe, hpv]
+              rw [hsg]
+              exact hd2
         | Err e =>
           simp only [bind_ok, uncurry_apply_pair, settle_err] at hbyte
           exact ⟨_, hbyte, Or.inr (Or.inl ⟨rfl, ⟨e, rfl⟩, fun _ _ => refused_priority _ _ hpri⟩)⟩
@@ -393,7 +408,8 @@ theorem step_id (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8)
         simp only [bind_ok, uncurry_apply_pair, settle_some] at hbyte
         refine ⟨_, hbyte, Or.inr (Or.inr ⟨hlast, rfl, _, rfl, by simp [huv]; omega,
           fun _ _ => by simp only [SpansWithin, oneInt, hb.header]; split_ifs <;> trivial,
-          fun _ _ => ?_⟩)⟩
+          fun _ _ => ?_, priOk_of_ne _ _ _ _ (by rcases hone with h | h | h <;> omega)
+            (by rcases hone with h | h | h <;> omega)⟩)⟩
         rw [check_one _ _ hone _ (exactly_of_dec _ _ hdec)]
         refine ⟨rfl, rfl, by simp [hb.header], by simp [hb.header, ← hlast], _, rfl, ?_⟩
         simp only [Means, hb.header, oneInt, oneIntF]
@@ -418,7 +434,8 @@ theorem step_id (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8)
         rw [finish_push _ (by simp [hb.header]; exact h5)] at hbyte
         simp only [bind_ok, uncurry_apply_pair, settle_some] at hbyte
         refine ⟨_, hbyte, Or.inr (Or.inr ⟨hlast, rfl, _, rfl, by simp [huv]; omega,
-          fun _ _ => by simp [SpansWithin, huv]; omega, fun _ _ => ?_⟩)⟩
+          fun _ _ => by simp [SpansWithin, huv]; omega, fun _ _ => ?_,
+          priOk_of_ne _ _ _ _ (by rw [h5]; decide) (by rw [h5]; decide)⟩)⟩
         have hd2 : Http3Spec.decodeVarint (octs (pl ++ [c])) = some (v.value.val, []) := hdec
         rw [h5, check_push _ _ _ hd2]
         refine ⟨rfl, rfl, by simp [hb.header, h5], by simp [hb.header, ← hlast], _, rfl, ?_⟩
@@ -457,8 +474,15 @@ theorem step_id (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8)
             simp only [bind_ok, uncurry_apply_pair, settle_some] at hbyte
             refine ⟨_, hbyte, Or.inr (Or.inr ⟨hlast, rfl, f, rfl, ?_,
               fun h1 h2 => by rcases hpri with h | h <;> contradiction,
-              accepted_priority _ _ _ _ hpri⟩)⟩
-            simp only [hS2, huv]; omega
+              accepted_priority _ _ _ _ hpri, fun _ => ?_⟩)⟩
+            · simp only [hS2, huv]; omega
+            · obtain ⟨hfh, p, hpf, hpe, hpv⟩ := finish_priority_out _ hpri'' f S2 hf
+              simp only [hb.header] at hfh
+              have hd2 : Http3Spec.decodeVarint (octs (pl ++ [c])) = some (v.value.val, []) := hdec
+              refine ⟨by rw [hfh], by rw [hfh]; simp [← hlast], p, hpf, ?_, ?_⟩
+              · rw [hpv]; simp [huv, hb.used] <;> omega
+              · rw [hpe, hpv]
+                simpa [seg] using hd2
           | Err e =>
             simp only [bind_ok, uncurry_apply_pair, settle_err] at hbyte
             exact ⟨_, hbyte, Or.inr (Or.inl ⟨rfl, ⟨e, rfl⟩, fun _ _ => refused_priority _ _ hpri⟩)⟩
@@ -528,7 +552,7 @@ theorem step_settings (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : Li
       simp only [bind_ok, uncurry_apply_pair, settle_some] at hbyte
       have hplc : pl ++ [c] = e ++ r ++ [c] := by simp [hpl]
       refine ⟨_, hbyte, Or.inr (Or.inr ⟨hlast, rfl, _, rfl, by simp [hS'u, huv]; omega,
-        fun _ _ => ?_, fun _ _ => ?_⟩)⟩
+        fun _ _ => ?_, fun _ _ => ?_, priOk_of_ne _ _ _ _ (by rw [ht]; decide) (by rw [ht]; decide)⟩)⟩
       · simp only [SpansWithin]
         rw [hsp2]; simp only [hrsu, hb.body]
         simp [hpl] at hlast ⊢; omega
