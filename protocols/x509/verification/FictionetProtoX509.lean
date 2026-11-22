@@ -215,6 +215,7 @@ public import FictionetProtoX509.Groups.x509_GeneralName_emitter
 public import FictionetProtoX509.Groups.x509_Frame_Insts_Fictionet_coreSMTag
 public import FictionetProtoX509.Groups.x509_Frame_Insts_Fictionet_coreSourceResultPairKindUsizeError
 public import FictionetProtoX509.Groups.x509_PutPem
+public import FictionetProtoX509.Groups.x509_byte_at
 public import FictionetProtoX509.Groups.x509_PEM_END
 public import FictionetProtoX509.Groups.x509_PEM_BEGIN
 public import FictionetProtoX509.Groups.x509_BitStringContents_Insts_CoreCloneClone_clone
@@ -245,6 +246,7 @@ public import FictionetProtoX509.Groups.x509_PemBlocks_Insts_CoreDefaultDefault_
 public import FictionetProtoX509.Groups.x509_PemBlocks_check_closure
 public import FictionetProtoX509.Groups.x509_PemBlocks_prefix_byte
 public import FictionetProtoX509.Groups.x509_pem_blank
+public import FictionetProtoX509.Groups.x509_label_byte_refused
 public import FictionetProtoX509.Groups.x509_PemBlocks_label_dash
 public import FictionetProtoX509.Groups.x509_PemBlocks_clear_line
 public import FictionetProtoX509.Groups.x509_PemBlocks_data_byte_closure

@@ -1552,12 +1552,12 @@ pub struct PutPem<'a> {
 }
 
 impl PutPem<'_> {
-    fn part(&self) -> Option<u8> {
+    const fn part(&self) -> Option<u8> {
         match self.state {
-            0 => PEM_BEGIN.get(self.offset).copied(),
-            1 | 5 => self.label.get(self.offset).copied(),
-            2 | 6 => b"-----\n".get(self.offset).copied(),
-            4 => PEM_END.get(self.offset).copied(),
+            0 => byte_at(&PEM_BEGIN, self.offset),
+            1 | 5 => byte_at(self.label, self.offset),
+            2 | 6 => byte_at(b"-----\n", self.offset),
+            4 => byte_at(&PEM_END, self.offset),
             _ => None,
         }
     }
@@ -2847,14 +2847,11 @@ impl PemBlocks {
     }
     /// The next byte of the boundary's "-----BEGIN " or "-----END " prefix, if
     /// any is left, and the prefix's length.
-    fn prefix_byte(&self) -> (Option<u8>, usize) {
+    const fn prefix_byte(&self) -> (Option<u8>, usize) {
         if self.state == 2 {
-            (PEM_END.get(self.boundary.prefix).copied(), PEM_END.len())
+            (byte_at(&PEM_END, self.boundary.prefix), PEM_END.len())
         } else {
-            (
-                PEM_BEGIN.get(self.boundary.prefix).copied(),
-                PEM_BEGIN.len(),
-            )
+            (byte_at(&PEM_BEGIN, self.boundary.prefix), PEM_BEGIN.len())
         }
     }
     fn boundary(&mut self, byte: u8, at: usize) -> Result<bool, Error> {
@@ -2895,10 +2892,7 @@ impl PemBlocks {
         }
         self.label_dash()?;
         let separated = byte == b' ';
-        if matches!(
-            (self.boundary.label_len, self.boundary.separator, byte),
-            (0, _, b' ') | (_, true, b' ') | (_, _, 0..=31 | 127..)
-        ) {
+        if label_byte_refused(self.boundary.label_len, self.boundary.separator, byte) {
             return Err(Error::Pem);
         }
         self.boundary.label_len = self.boundary.label_len.checked_add(1).ok_or(Error::Limit)?;
@@ -3606,6 +3600,22 @@ const fn uri_scheme_state(byte: u8) -> u8 {
     let scheme =
         is_letter(byte) | is_digit(byte) | (byte == b'+') | (byte == b'-') | (byte == b'.');
     if scheme { 1 } else { 4 }
+}
+/// Whether a boundary refuses this label byte after `label_len` label bytes,
+/// the last a space or hyphen-minus when `separator` holds: a space neither
+/// starts a label nor follows another separator, and a label holds only
+/// printable ASCII (RFC 7468 3).
+const fn label_byte_refused(label_len: usize, separator: bool, byte: u8) -> bool {
+    let space = byte == b' ';
+    ((label_len == 0) & space) | (separator & space) | (byte <= 31) | (byte >= 127)
+}
+/// The byte at `at`, if there is one. An index check, since `Option::copied` has no
+/// definition in the translation.
+const fn byte_at(bytes: &[u8], at: usize) -> Option<u8> {
+    if at < bytes.len() {
+        return Some(bytes[at]);
+    }
+    None
 }
 /// Whitespace that RFC 7468 parsers skip within a line (`W` but the line ends).
 const fn pem_blank(byte: u8) -> bool {
