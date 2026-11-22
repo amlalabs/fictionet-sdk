@@ -9,7 +9,6 @@ public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 public import FictionetEngineTcp.Groups.send_SentRing_impl_len
-public import FictionetEngineTcp.Groups.rules_TcpConnection_may_dispatch
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,17 +34,17 @@ inductive Dispatch where
 | Fin : Dispatch
 | Text : Std.U64 → Dispatch
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::dispatch_plan]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::dispatch_plan]:
     Source: 'engines/tcp/src/lib.rs' -/
 def TcpConnection.dispatch_plan
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) :
+  Clause0_Bitmap Clause0_Sent) :
   Result (Dispatch × (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User))
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent))
   := do
   let b ← rules.TcpConnection.fin_ready memoryMemoryInst self
   if b

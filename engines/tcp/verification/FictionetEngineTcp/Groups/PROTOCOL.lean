@@ -56,19 +56,18 @@ def send_of
       initializing := false
     }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::built_reset]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::built_reset]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.built_reset
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) (reset : send.Reset) :
+  Clause0_Bitmap Clause0_Sent) (reset : send.Reset) :
   Result ((Option (fictionet_interface_datagrams.IpSend (types.Outgoing
     Clause0_Packet) fictionet_interface_datagrams.Leading)) × (TcpConnection M
-    Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent
-    Clause0_User))
+    Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent))
   := do
   let fields ←
     wire.wire_of reset.ends.source_port reset.ends.destination_port
@@ -79,11 +78,9 @@ def rules.TcpConnection.built_reset
   match o with
   | none => ok (none, { self with packets := t })
   | some packet =>
-    let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
     let o1 ←
-      wire.sent memoryMemoryInst.fictionet_corepoolPacketInst packet (room,
-        0#usize) (reset.ends.source, reset.ends.destination) fields s
-        reset.route
+      wire.sent memoryMemoryInst.fictionet_corepoolPacketInst packet room
+        (reset.ends.source, reset.ends.destination) fields reset.route
     match o1 with
     | none => ok (none, { self with packets := t })
     | some p =>
