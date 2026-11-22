@@ -26,6 +26,7 @@ inductive BindRefusal where
 | PortRange : BindRefusal
 | PortZero : BindRefusal
 | NotLocal : BindRefusal
+| FamilyMismatch : BindRefusal
 | InUse : BindRefusal
 | NoEphemeralPort : BindRefusal
 

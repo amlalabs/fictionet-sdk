@@ -3,12 +3,14 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Layer, Takes};
+use fictionet_core::layer::{Arrival, Layer, Pulled, Takes};
 use fictionet_interface_datagrams::{
-    Control, Datagram, IcmpMessage, LinkCast, Query, Reply, Specific, TransportError, Up, Upward,
+    Control, Datagram, IcmpMessage, LinkCast, PathNotice, Query, Reply, SendRefusal, SendResult,
+    Specific, TransportError, Up, Upward,
 };
 use fictionet_interface_datagrams_with_ports::{
-    BindOutcome, BindRefusal, BindRequest, FromUdp, SendRequest, ToUdp,
+    BindOutcome, BindRefusal, BindRequest, FromUdp, SendOutcome, SendRefusal as UdpSendRefusal,
+    SendRequest, ToUdp,
 };
 use fictionet_layer_udp::{
     Arenas, Config, Entry, FromIp, Memory, Meta, Queue, Socket, Udp, layout,
@@ -53,6 +55,7 @@ fn out(port: u16) -> Entry {
         source_port: port,
         tos: 0,
         hop_limit: None,
+        dont_fragment: false,
     }
 }
 
@@ -511,6 +514,7 @@ fn below_error<'a>(e: TransportError<&'a [u8], IcmpMessage>) -> FromIp<'a> {
 fn an_icmp_error_goes_up_whole_to_the_socket_that_sent_the_datagram() {
     let (me, you) = (ME.to_be_bytes(), YOU.to_be_bytes());
     let mut u = layer();
+    u.source4 = ME;
     let parts = error_octets(3, me, you, 53, 4000);
     let e = error(3, me, you, &parts);
     let Arrival::Up(FromUdp::Icmp {
@@ -612,6 +616,7 @@ fn send_req(from: u16, data: &[u8]) -> ToUdp<usize, &[u8]> {
         options: &[],
         ttl: Some(9),
         tos: Some(4),
+        dont_fragment: false,
         checksum_off: false,
     })
 }
@@ -767,12 +772,203 @@ fn explicit_unspecified_source_is_not_sent() {
             options: &[],
             ttl: None,
             tos: None,
+            dont_fragment: false,
             checksum_off: false,
         });
-        assert!(matches!(u.call(0, req, &mut out), Some(FromUdp::Sent(_))));
+        assert!(matches!(
+            u.call(0, req, &mut out),
+            Some(FromUdp::Sent(SendOutcome::Refused(
+                UdpSendRefusal::SourceNotLocal
+            )))
+        ));
         assert!(
             u.prepare(0).is_none(),
             "RFC 1122 4.1.3.6: explicit unspecified source must not be rewritten and sent"
         );
     }
+}
+
+#[test]
+fn icmp_checks_host_address_remote_filter_and_ipv6_zero_or_short_quote() {
+    let (me, you, other) = (
+        ME.to_be_bytes(),
+        YOU.to_be_bytes(),
+        0x0a00_0009u32.to_be_bytes(),
+    );
+    let mut u = layer();
+    u.source4 = ME;
+    u.source6 = 1;
+    // Wildcard socket must reject spoofed source not belonging to this host (C3).
+    let spoofed = error_octets(3, other, you, 53, 4000);
+    assert!(matches!(
+        u.arrive(0, below_error(error(3, other, you, &spoofed))),
+        Arrival::Done
+    ));
+    // Connected socket filters ICMP errors by quoted remote (C3).
+    u.rows[0].close();
+    let _ = u.rows[0].bind(&BindRequest {
+        address: Some(Address::v4(ME)),
+        port: 53,
+        remote: Some((Address::v4(YOU), 4000)),
+    });
+    let wrong_port = error_octets(3, me, you, 53, 4001);
+    assert!(matches!(
+        u.arrive(0, below_error(error(3, me, you, &wrong_port))),
+        Arrival::Done
+    ));
+    let right_remote = error_octets(3, me, you, 53, 4000);
+    assert!(matches!(
+        u.arrive(0, below_error(error(3, me, you, &right_remote))),
+        Arrival::Up(FromUdp::Icmp { handle: 0, .. })
+    ));
+    // Truncated 4-byte or zero-checksum ICMPv6 quote is discarded (C2, RFC 6936 §4 item 10).
+    u.rows[0].close();
+    let _ = u.rows[0].bind(&BindRequest {
+        address: None,
+        port: 53,
+        remote: None,
+    });
+    let mut orig6 = vec![0u8; 40];
+    orig6[0] = 0x60;
+    orig6[6] = 17;
+    orig6[23] = 1;
+    orig6[39] = 2;
+    let icmp6_bytes = [1u8, 4, 0, 0, 0, 0, 0, 0];
+    for q in [
+        &[0u8, 53, 0x0f, 0xa0][..],
+        &[0u8, 53, 0x0f, 0xa0, 0, 8, 0, 0][..],
+    ] {
+        let e6: TransportError<&[u8], IcmpMessage> = TransportError {
+            control: Control {
+                source: Address::v6(9),
+                destination: Address::v6(1),
+                hop_limit: 64,
+                fragment_header: false,
+                header: &[],
+                spec_dest: Some(Address::v6(1)),
+                bytes: &icmp6_bytes,
+            },
+            protocol: 17,
+            original_header: &orig6,
+            quoted: q,
+            message: IcmpMessage {
+                kind: 1,
+                code: 4,
+                rest: [0; 4],
+            },
+        };
+        assert!(matches!(u.arrive(0, below_error(e6)), Arrival::Done));
+    }
+    // Nonzero checksum 8-byte ICMPv6 quote passes up.
+    let good_q = [0u8, 53, 0x0f, 0xa0, 0, 8, 0x12, 0x34];
+    let e6_good: TransportError<&[u8], IcmpMessage> = TransportError {
+        control: Control {
+            source: Address::v6(9),
+            destination: Address::v6(1),
+            hop_limit: 64,
+            fragment_header: false,
+            header: &[],
+            spec_dest: Some(Address::v6(1)),
+            bytes: &icmp6_bytes,
+        },
+        protocol: 17,
+        original_header: &orig6,
+        quoted: &good_q,
+        message: IcmpMessage {
+            kind: 1,
+            code: 4,
+            rest: [0; 4],
+        },
+    };
+    assert!(matches!(
+        u.arrive(0, below_error(e6_good)),
+        Arrival::Up(FromUdp::Icmp { handle: 0, .. })
+    ));
+}
+
+#[test]
+fn bind_refuses_non_local_and_family_mismatch_and_send_propagates_df_and_errors() {
+    let mut u = layer();
+    u.source4 = ME;
+    u.source6 = 1;
+    u.size4_max = 1480;
+    u.size6_max = 1480;
+    let mut out = [0u8; 64];
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Bind(BindRequest {
+                address: Some(Address::v4(YOU)),
+                port: 80,
+                remote: None,
+            }),
+            &mut out
+        ),
+        Some(FromUdp::Bound {
+            outcome: BindOutcome::Refused(BindRefusal::NotLocal),
+            handle: None
+        })
+    ));
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Bind(BindRequest {
+                address: Some(Address::v4(ME)),
+                port: 80,
+                remote: Some((Address::v6(2), 443)),
+            }),
+            &mut out
+        ),
+        Some(FromUdp::Bound {
+            outcome: BindOutcome::Refused(BindRefusal::FamilyMismatch),
+            handle: None
+        })
+    ));
+    let req: ToUdp<usize, &[u8]> = ToUdp::Send(SendRequest {
+        src_port: 53,
+        source: None,
+        destination: Address::v4(YOU),
+        dst_port: 4000,
+        data: b"df",
+        options: &[],
+        ttl: Some(64),
+        tos: Some(0),
+        dont_fragment: true,
+        checksum_off: false,
+    });
+    assert!(matches!(
+        u.call(0, req, &mut out),
+        Some(FromUdp::Sent(SendOutcome::Sent {
+            o,
+            reported_source: Some(src)
+        })) if o.dont_fragment && src == Address::v4(ME)
+    ));
+    let h = u.prepare(0).expect("queued send");
+    assert!(h.requested.dont_fragment);
+    u.unsent(0, SendRefusal::TooLarge);
+    assert!(u.prepare(0).is_none(), "waits for pull");
+    assert!(matches!(
+        u.pull(0),
+        Pulled::Up(FromUdp::IpResult {
+            handle: Some(0),
+            result: SendResult::Refused(SendRefusal::TooLarge)
+        })
+    ));
+    assert!(matches!(u.pull(0), Pulled::Nothing));
+    let notice = PathNotice {
+        source: Address::v4(ME),
+        destination: Address::v4(YOU),
+        tos: 0,
+        mtu: 1200,
+    };
+    assert!(matches!(
+        u.arrive(
+            0,
+            Up::PathMtu {
+                protocol: 17,
+                notice
+            }
+        ),
+        Arrival::Up(FromUdp::PathMtu(n)) if n == notice
+    ));
 }

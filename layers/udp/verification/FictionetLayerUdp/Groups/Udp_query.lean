@@ -8,6 +8,8 @@ public import FictionetLayerUdp.Groups.LENGTH4_MAX
 public import FictionetLayerUdp.Groups.LENGTH6_MAX
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.group4
+public import FictionetLayerUdp.Groups.group6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,13 +40,15 @@ def Udp.query
   | fictionet_interface_datagrams.Query.SrcAddr remote _ =>
     match remote with
     | fictionet_core.addresses.Address.V4 _ =>
-      if self.source4 = 0#u32
+      let b ← group4 self.source4
+      if (self.source4 = 0#u32) || b
       then ok (fictionet_interface_datagrams.Reply.SrcAddr none)
       else
         let a ← fictionet_core.addresses.Address.v4 self.source4
         ok (fictionet_interface_datagrams.Reply.SrcAddr (some a))
     | fictionet_core.addresses.Address.V6 _ =>
-      if self.source6 = 0#u128
+      let b ← group6 self.source6
+      if (self.source6 = 0#u128) || b
       then ok (fictionet_interface_datagrams.Reply.SrcAddr none)
       else
         let a ← fictionet_core.addresses.Address.v6 self.source6

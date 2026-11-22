@@ -106,12 +106,8 @@ def refusal_of
       | fictionet_interface_datagrams.Upward.Transport _ d =>
         ok (some (d, Refused.Protocol))
       | fictionet_interface_datagrams.Upward.Error _ _ => ok none
-      | fictionet_interface_datagrams.Upward.None => ok none
-    | fictionet_interface_datagrams.Up.Done _ _ => ok none
-    | fictionet_interface_datagrams.Up.Answer _ _ => ok none
     | fictionet_interface_datagrams.Up.PathMtu _ _ => ok none
     | fictionet_interface_datagrams.Up.ProbeDue _ _ => ok none
-    | fictionet_interface_datagrams.Up.RefusedSetting _ _ => ok none
   | fictionet_core.layer.PairRefusal.Refused pu =>
     ok (some (pu.datagram, Refused.Port))
 

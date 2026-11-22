@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetLayerUdp.Groups.bound_to
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,15 +20,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::is_unspecified]:
+/-- [fictionet_layer_udp::matches_remote]:
     Source: 'layers/udp/src/lib.rs' -/
-def is_unspecified (a : fictionet_core.addresses.Address) : Result Bool := do
-  match a with
-  | fictionet_core.addresses.Address.V4 o =>
-    let i ← lift (core.num.U32.from_be_bytes o)
-    ok (i = 0#u32)
-  | fictionet_core.addresses.Address.V6 o =>
-    let i ← lift (core.num.U128.from_be_bytes o)
-    ok (i = 0#u128)
+def matches_remote
+  (remote : Option (fictionet_core.addresses.Address × Std.U16))
+  (dest : fictionet_core.addresses.Address) (dst_port : Std.U16) :
+  Result Bool
+  := do
+  match remote with
+  | none => ok true
+  | some p =>
+    let (a, port) := p
+    let b ← bound_to (some a) dest
+    ok ((port = dst_port) && b)
 
 end fictionet_layer_udp

@@ -533,8 +533,6 @@ pub enum Upward<D, E> {
         /// `e`: the error.
         e: E,
     },
-    /// `none`: nothing goes up.
-    None,
 }
 
 // Clones written out as copies: a derived clone would call `Option`'s clone,
@@ -838,21 +836,6 @@ pub struct PathNotice {
 pub enum Up<D, E> {
     /// A datagram or an ICMP error for a transport (`StackBoundary.Upward`).
     Upward(Upward<D, E>),
-    /// The result of a SEND of the protocol named, one for each SEND, in the
-    /// order of the SENDs (`StackBoundary.SendResult`; RFC 1122 3.4).
-    Done {
-        /// The sending protocol.
-        protocol: u8,
-        /// The result.
-        result: SendResult,
-    },
-    /// The answer to a query (RFC 1122 3.4) of the protocol named.
-    Answer {
-        /// The protocol that asked.
-        protocol: u8,
-        /// The answer.
-        reply: Reply<Address>,
-    },
     /// The Path MTU estimate of a path the protocol named uses changed (RFC
     /// 1191 6.1, 6.3; RFC 8201 5.2).
     PathMtu {
@@ -868,13 +851,6 @@ pub enum Up<D, E> {
         protocol: u8,
         /// The path and its estimate.
         notice: PathNotice,
-    },
-    /// A setting or probe confirmation of the protocol named was refused.
-    RefusedSetting {
-        /// The protocol that asked.
-        protocol: u8,
-        /// The value refused.
-        value: u32,
     },
 }
 
@@ -983,7 +959,6 @@ const fn upward_protocol<D, E>(u: &Upward<D, E>) -> u8 {
     match u {
         Upward::Transport { protocol, .. } => *protocol,
         Upward::Error { protocol, .. } => *protocol,
-        Upward::None => 0,
     }
 }
 
@@ -995,11 +970,8 @@ impl<D, E> Routed for Up<D, E> {
     fn protocol(&self) -> u8 {
         match self {
             Self::Upward(u) => upward_protocol(u),
-            Self::Done { protocol, .. } => *protocol,
-            Self::Answer { protocol, .. } => *protocol,
             Self::PathMtu { protocol, .. } => *protocol,
             Self::ProbeDue { protocol, .. } => *protocol,
-            Self::RefusedSetting { protocol, .. } => *protocol,
         }
     }
 }

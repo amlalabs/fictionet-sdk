@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Pulled
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
@@ -37,6 +38,12 @@ def
     fictionet_interface_datagrams.IcmpMessage)) × (Udp M Clause0_Meta
     Clause0_Payload Clause0_Rows))
   := do
-  ok (fictionet_core.layer.Pulled.Nothing, self)
+  match self.send_error with
+  | none => ok (fictionet_core.layer.Pulled.Nothing, self)
+  | some why =>
+    ok (fictionet_core.layer.Pulled.Up
+      (fictionet_interface_datagrams_with_ports.FromUdp.IpResult (some
+      self.send_error_at) (fictionet_interface_datagrams.SendResult.Refused
+      why)), { self with send_error := none })
 
 end fictionet_layer_udp

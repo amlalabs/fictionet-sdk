@@ -86,7 +86,7 @@ impl_def Checksummed.Insts.CoreCmpEq : core.cmp.Eq Checksummed := {
     Visibility: public -/
 @[discriminant isize]
 inductive Entry where
-| Outbound : Std.U16 → Std.U8 → Option Std.U8 → Entry
+| Outbound : Std.U16 → Std.U8 → Option Std.U8 → Bool → Entry
 | Datagram :
   Option fictionet_core.addresses.Address →
   Checksummed →
@@ -157,7 +157,7 @@ def Meta.EMPTY : Meta :=
     port := 0#u16,
     offset := 0#usize,
     len := 0#usize,
-    entry := (Entry.Outbound 0#u16 0#u8 none)
+    entry := (Entry.Outbound 0#u16 0#u8 none false)
   }
 
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Meta}::options]:
@@ -165,7 +165,7 @@ def Meta.EMPTY : Meta :=
     Visibility: public -/
 def Meta.options (self : Meta) : Result Std.Usize := do
   match self.entry with
-  | Entry.Outbound _ _ _ => ok 0#usize
+  | Entry.Outbound _ _ _ _ => ok 0#usize
   | Entry.Datagram _ _ options => ok options
 
 end fictionet_layer_udp

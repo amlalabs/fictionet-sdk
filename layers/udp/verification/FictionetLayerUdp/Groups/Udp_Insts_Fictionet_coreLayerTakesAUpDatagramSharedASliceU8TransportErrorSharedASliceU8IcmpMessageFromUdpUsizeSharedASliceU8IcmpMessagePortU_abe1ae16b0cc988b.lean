@@ -68,17 +68,10 @@ def
     | fictionet_interface_datagrams.Upward.Error _ te =>
       let a ← Udp.report memoryMemoryInst self te
       ok (a, self)
-    | fictionet_interface_datagrams.Upward.None =>
-      ok (fictionet_core.layer.Arrival.Done, self)
-  | fictionet_interface_datagrams.Up.Done _ _ =>
-    ok (fictionet_core.layer.Arrival.Done, self)
-  | fictionet_interface_datagrams.Up.Answer _ _ =>
-    ok (fictionet_core.layer.Arrival.Done, self)
-  | fictionet_interface_datagrams.Up.PathMtu _ _ =>
-    ok (fictionet_core.layer.Arrival.Done, self)
+  | fictionet_interface_datagrams.Up.PathMtu _ notice =>
+    ok (fictionet_core.layer.Arrival.Up
+      (fictionet_interface_datagrams_with_ports.FromUdp.PathMtu notice), self)
   | fictionet_interface_datagrams.Up.ProbeDue _ _ =>
-    ok (fictionet_core.layer.Arrival.Done, self)
-  | fictionet_interface_datagrams.Up.RefusedSetting _ _ =>
     ok (fictionet_core.layer.Arrival.Done, self)
 
 /-- Trait implementation: [fictionet_layer_udp::{impl fictionet_core::layer::Takes<'a, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::TransportError<&'a [u8], fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_datagrams_with_ports::FromUdp<usize, &'a [u8], fictionet_interface_datagrams::IcmpMessage>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>, fictionet_interface_datagrams_with_ports::RecvError, fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal, ()> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}]

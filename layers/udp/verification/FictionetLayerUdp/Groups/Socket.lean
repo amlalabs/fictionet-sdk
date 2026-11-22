@@ -120,7 +120,7 @@ def Socket.copied
       coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
       coreconvertAsMutPSliceU8Inst self
   match m.entry with
-  | Entry.Outbound _ _ _ =>
+  | Entry.Outbound _ _ _ _ =>
     ok (fictionet_interface_datagrams_with_ports.FromUdp.Received handle none)
   | Entry.Datagram specific1 checksummed1 options =>
     let o ← if m.port = 0#u16
