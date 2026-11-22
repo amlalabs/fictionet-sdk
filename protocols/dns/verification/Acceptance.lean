@@ -3,6 +3,7 @@ import DnsFraming
 import DnsName
 import DnsTail
 import DnsChars
+import DnsNameRun
 
 /-! # DNS: the RFC acceptance test
 
@@ -213,6 +214,45 @@ theorem extLabel_refused (t : Dns.Table) : ∃ err,
     exact hd rfl)
   (pin := 3582942939976579243)
 
+/-! ## Name fields through the reader's loop, `NameScan::run` -/
+
+/-- The octet after `extLabel`'s header: its one octet of name field. -/
+def ext1 : Slice U8 := sl [64#u8] (by simp; scalar_tac)
+
+#rfc_acceptance DnsNameRun.name_run
+  (witness := ⟨[], 0#usize, 0, [], zeros, rows, zeros_rep, by simp, le_refl _, by simp, none0,
+    by simp [none0], trivial⟩)
+  (mutant dns_message.NameScan.run := fun s _ _ L B => ok (0#usize, { s with result := .Ok true }, L, B))
+  (refutes := by
+    intro h
+    obtain ⟨s0, -, t, s, L', B', hrun, hd⟩ := h extLabel 12#usize 13 [] zeros rows zeros_rep
+      (by simp) (by simp [extLabel]) (by scalar_tac) ext1 (by simp [ext1, extLabel])
+    obtain ⟨err, herr⟩ := extLabel_refused []
+    simp only [show (12#usize).val = 12 from rfl] at hd
+    rw [herr] at hd
+    simp only [ok.injEq, Prod.mk.injEq] at hrun
+    obtain ⟨-, hs, -, -⟩ := hrun
+    subst hs
+    exact hd rfl)
+  (pin := 3432484404474571101)
+
+#rfc_acceptance DnsNameRun.name_run_literal
+  (witness := ⟨[], 0#usize, 0, [], zeros, rows, zeros_rep, by simp, le_refl _, by simp, none0,
+    by simp [none0], trivial⟩)
+  (mutant dns_message.NameScan.run := fun s _ _ L B => ok (0#usize, { s with result := .Ok true }, L, B))
+  (refutes := by
+    intro h
+    obtain ⟨s0, -, t, s, L', B', hrun, hd⟩ := h extLabel 12#usize 13 [] zeros rows zeros_rep
+      (by simp) (by simp [extLabel]) (by scalar_tac) ext1 (by simp [ext1, extLabel])
+    obtain ⟨err, herr⟩ := extLabel_refused []
+    simp only [show (12#usize).val = 12 from rfl] at hd
+    rw [herr] at hd
+    simp only [ok.injEq, Prod.mk.injEq] at hrun
+    obtain ⟨-, hs, -, -⟩ := hrun
+    subst hs
+    exact hd rfl)
+  (pin := 14148096579864337549)
+
 /-! ## RDATA tails (RFC 4034 4.1.2, RFC 9460 2.2) -/
 
 /-- One window: number 0, one octet of bit map, type 7 set. -/
@@ -336,21 +376,23 @@ theorem hinfo_two : ∃ v, Dns.decodeRData (List.map (fun b : U8 => UInt8.ofBitV
   -- accessors: `header_read` shows that decodeHeader of what it keeps is
   -- decodeHeader of the message.
   Dns.decodeHeader => DnsFraming.header_read
-  -- The codec: the message decoder and encoder, names, RDATA.
-  -- `DnsName`, `DnsTail` and `DnsChars` prove the one-octet steps
-  -- (`NameScan::byte`, `TailRule::byte`, `DataRule::byte`) against these
-  -- rules, folded by the theorems themselves. The reader drives them with
-  -- its own loops (`NameScan::run`, `ReadMessage::run_data`) and picks the
-  -- rule for each field; no theorem yet connects those, so the rules the
-  -- steps decide are not covered.
+  -- The codec: names. `NameScan::run`, the loop the reader takes a name
+  -- field with, against decodeName (`DnsNameRun`).
+  Dns.decodeName => DnsNameRun.name_run
+  Dns.readLabels => DnsNameRun.name_run
+  Dns.suffixEntries => DnsNameRun.name_run
+  Dns.Name.wireLength => DnsNameRun.name_run
+  -- The codec: the message decoder and encoder, RDATA.
+  -- `DnsTail` and `DnsChars` prove the one-octet steps (`TailRule::byte`,
+  -- `DataRule::byte`) against these rules, folded by the theorems
+  -- themselves. The reader drives them with its own loop
+  -- (`ReadMessage::run_data`) and picks the rule for each field; no theorem
+  -- yet connects those, so the rules the steps decide are not covered.
   Dns.decodeWith => not covered
   Dns.decode => not covered
   Dns.decodeLenient => not covered
   Dns.decodeQuestion => not covered
   Dns.decodeQuestions => not covered
-  Dns.decodeName => not covered
-  Dns.readLabels => not covered
-  Dns.suffixEntries => not covered
   Dns.decodeCharString => not covered
   Dns.decodeCharStrings => not covered
   Dns.expectEnd => not covered
@@ -366,7 +408,6 @@ theorem hinfo_two : ∃ v, Dns.decodeRData (List.map (fun b : U8 => UInt8.ofBitV
   Dns.decodeRecords => not covered
   Dns.plainRRs => not covered
   Dns.optCount => not covered
-  Dns.Name.wireLength => not covered
   Dns.optScan => not covered
   Dns.scanSection => not covered
   Dns.receivedQuestions => not covered

@@ -22,3 +22,5 @@ package protoX509 where
 @[default_target] lean_lib X509CodecFields
 
 @[default_target] lean_lib X509CodecNames
+
+@[default_target] lean_lib X509CodecPemParse
