@@ -459,7 +459,7 @@ impl<'a> Socket<'a> {
         self.hop_limit = hop_limit;
     }
 
-    /// A socket in TIME-WAIT is ABORTed (section 3.10.5: "delete the
+    /// A socket in TIME-WAIT is ended by ABORT (section 3.10.5: "delete the
     /// TCB"), so it can be opened again.
     const fn leave_time_wait(&mut self) {
         if matches!(self.conn.state, Row::TimeWait) {

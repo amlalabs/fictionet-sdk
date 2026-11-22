@@ -2,11 +2,16 @@
 //! states, and transitions through several (see `tcp_tests` for the
 //! differences every test shares).
 
-#![allow(clippy::too_many_lines, clippy::unreadable_literal)]
+#![allow(
+    clippy::too_many_lines,
+    clippy::unreadable_literal,
+    clippy::doc_markdown,
+    clippy::cloned_ref_to_slice_refs
+)]
 
 use super::harness::{
-    BASE_MSS, Control, LISTEN_END, LOCAL_END, LOCAL_SEQ, RECV_TEMPL, REMOTE_END, REMOTE_SEQ,
-    Repr, SEND_TEMPL, TestSocket, recv, recv_nothing, socket_with_buffer_sizes,
+    BASE_MSS, Control, LISTEN_END, LOCAL_END, LOCAL_SEQ, RECV_TEMPL, REMOTE_END, REMOTE_SEQ, Repr,
+    SEND_TEMPL, TestSocket, recv, recv_nothing, socket_with_buffer_sizes,
 };
 use super::tcp_tests::{
     our_fin, our_syn, socket_close_wait, socket_closing, socket_established,
@@ -507,7 +512,10 @@ fn test_established_bad_seq() {
         );
         recv(&mut s, time, &[ours(0, 0)]);
     }
-    assert_eq!(s.conn.recv.next, fictionet_layer_tcp::CYCLE + u64::from(REMOTE_SEQ) + 1);
+    assert_eq!(
+        s.conn.recv.next,
+        fictionet_layer_tcp::CYCLE + u64::from(REMOTE_SEQ) + 1
+    );
 }
 
 #[test]
@@ -1032,7 +1040,10 @@ fn test_time_wait_retransmit() {
         },
     );
     recv(&mut s, 5_000, &[ours(1, 1)]);
-    assert_eq!(s.conn.timers.time_wait, 5_000 + 2 * fictionet_layer_tcp::MSL_MS);
+    assert_eq!(
+        s.conn.timers.time_wait,
+        5_000 + 2 * fictionet_layer_tcp::MSL_MS
+    );
 }
 
 /// smoltcp's `test_time_wait_timeout`: TIME-WAIT lasts 2 MSL, 120 s (RFC

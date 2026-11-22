@@ -69,7 +69,9 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
 fn open_pair() -> (Host, Host) {
     let mut a = host(1, 1000);
     let mut b = host(1, 900_000);
-    b.rows[0].open_passive(80, fictionet_layer_tcp::Bound::Any).unwrap();
+    b.rows[0]
+        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .unwrap();
     let ends = Ends {
         network: Network::V4 {
             source: A,

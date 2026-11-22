@@ -12,7 +12,12 @@
 //! - smoltcp's `send!` returns the segment the socket answers with; here
 //!   the answer is queued and taken by the next pull.
 
-#![allow(clippy::too_many_lines, clippy::unreadable_literal)]
+#![allow(
+    clippy::too_many_lines,
+    clippy::unreadable_literal,
+    clippy::doc_markdown,
+    clippy::cloned_ref_to_slice_refs
+)]
 
 use super::harness::{
     BASE_MSS, Control, LISTEN_END, LOCAL_END, LOCAL_PORT, LOCAL_SEQ, RECV_TEMPL, REMOTE_ADDR,

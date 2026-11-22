@@ -22,7 +22,7 @@
 //! returns after one test. Turning either on starts from the row's clock,
 //! which is no earlier than the last segment heard or sent.
 
-use crate::conn::{Conn, Idle, State};
+use crate::conn::{Answered, Conn, Idle, KeepAlive, State};
 use crate::output::Plan;
 use crate::seq::{FAR, min64, reached};
 
@@ -51,8 +51,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.last_heard = now;
         self.keep_alive_from = now;
         self.probes_unanswered = 0;
-        self.keep_alive_owed = false;
-        self.probe_answered = false;
+        self.keep_alive_owed = KeepAlive::No;
+        self.probe_answered = Answered::No;
         self.outstanding_since = now;
         self.arm_idle();
     }
@@ -65,7 +65,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
         self.last_heard = now;
         self.probes_unanswered = 0;
-        self.keep_alive_owed = false;
+        self.keep_alive_owed = KeepAlive::No;
         self.keep_alive_from = now;
         self.arm_idle();
     }
@@ -78,7 +78,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         } else {
             self.keep_alive_from.saturating_add(self.keep_alive_ms)
         };
-        self.keep_alive_at = if self.keep_alive_owed {
+        let owed = self.keep_alive_owed;
+        self.keep_alive_at = if matches!(owed, KeepAlive::Owed) {
             FAR
         } else {
             keep_alive
@@ -111,16 +112,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.last_heard = now;
         self.keep_alive_from = now;
         self.probes_unanswered = 0;
-        self.keep_alive_owed = false;
+        self.keep_alive_owed = KeepAlive::No;
         self.outstanding_since = now;
-        self.probe_answered = self.send.window == 0;
+        self.probe_answered = if self.send.window == 0 {
+            Answered::Yes
+        } else {
+            Answered::No
+        };
     }
 
     /// Sets the keep-alive interval to `interval_ms`, `FAR` for off.
     pub const fn set_keep_alive(&mut self, interval_ms: u64) {
         self.start_keeping();
         self.keep_alive_ms = interval_ms;
-        self.keep_alive_owed = false;
+        self.keep_alive_owed = KeepAlive::No;
         self.owes = true;
         self.settle_idle();
         self.arm_idle();
@@ -137,12 +142,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// The planned segment `plan` is going at `now`, with keep-alives or
     /// the user timeout on: before the row's variables move.
     pub(crate) const fn idle_sent(&mut self, plan: &Plan, now: u64) {
-        let keep_alive = (plan.seq < self.send.next)
-            & (plan.text == 0)
-            & (plan.flags & crate::arrive::FIN == 0);
+        let keep_alive =
+            (plan.seq < self.send.next) & (plan.text == 0) & (plan.flags & crate::arrive::FIN == 0);
         if keep_alive {
             // A keep-alive (SND.NXT-1).
-            self.keep_alive_owed = false;
+            self.keep_alive_owed = KeepAlive::No;
             self.probes_unanswered = self.probes_unanswered.saturating_add(1);
             self.keep_alive_from = now;
         }
@@ -153,7 +157,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
         if (plan.text > 0) & (self.send.window == 0) {
             // A zero-window probe: not answered yet.
-            self.probe_answered = false;
+            self.probe_answered = Answered::No;
         }
     }
 
@@ -162,7 +166,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// SND.UNA, what is still outstanding was first sent no later than
     /// now: `advance_una` sets `outstanding_since`.)
     pub(crate) const fn idle_acked(&mut self) {
-        self.probe_answered = true;
+        self.probe_answered = Answered::Yes;
         self.arm_idle();
     }
 
@@ -174,7 +178,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
         if reached(self.user_timeout_at, now) {
             let synchronized = !matches!(self.state, State::SynSent | State::SynReceived);
-            if (self.send.window == 0) & self.probe_answered & synchronized {
+            let answered = self.probe_answered;
+            if (self.send.window == 0) & matches!(answered, Answered::Yes) & synchronized {
                 self.outstanding_since = now;
             } else {
                 self.close_row();
@@ -197,7 +202,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             State::Established | State::CloseWait | State::FinWait2
         );
         if eligible & (self.send.max == self.send.una) {
-            self.keep_alive_owed = true;
+            self.keep_alive_owed = KeepAlive::Owed;
             return;
         }
         self.keep_alive_from = now;

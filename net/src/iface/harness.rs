@@ -1,3 +1,4 @@
+#![allow(clippy::doc_markdown, clippy::cloned_ref_to_slice_refs)]
 //! A test harness in the shape of smoltcp 0.14's socket tests (its
 //! `socket::tcp::test` module): one socket in a set, segments sent to it
 //! and taken from it as `Repr`s, smoltcp's `TcpRepr`. A segment goes into
@@ -230,7 +231,12 @@ impl TestSocket {
     }
 
     /// Whether a row takes a segment from `source` to `destination`.
-    pub fn accepts_between(&self, repr: &Repr, source: Ipv4Address, destination: Ipv4Address) -> bool {
+    pub fn accepts_between(
+        &self,
+        repr: &Repr,
+        source: Ipv4Address,
+        destination: Ipv4Address,
+    ) -> bool {
         let ends = fictionet_layer_tcp::Ends {
             network: Network::V4 {
                 source: destination.to_bits(),

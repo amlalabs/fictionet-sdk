@@ -117,6 +117,25 @@ pub enum Reset {
     },
 }
 
+/// Whether a keep-alive is owed now (section 3.8.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeepAlive {
+    /// None owed.
+    No,
+    /// One owed.
+    Owed,
+}
+
+/// Whether an acknowledgment arrived since the last zero-window probe went
+/// (section 3.8.6.1, MUST-37).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answered {
+    /// None arrived.
+    No,
+    /// One arrived.
+    Yes,
+}
+
 /// Whether a row keeps its idle timer: keep-alives or the user timeout are
 /// on (`alive.rs`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -310,13 +329,13 @@ pub struct Conn<B> {
     /// Keep-alives sent since a segment last arrived.
     pub probes_unanswered: u8,
     /// A keep-alive is owed now.
-    pub keep_alive_owed: bool,
+    pub keep_alive_owed: KeepAlive,
     /// A time no earlier than the first transmission of the oldest
     /// position outstanding: the user timeout runs from it.
     pub outstanding_since: u64,
     /// An acknowledgment arrived since the last zero-window probe went
     /// (section 3.8.6.1, MUST-37).
-    pub probe_answered: bool,
+    pub probe_answered: Answered,
     /// Whether keep-alives or the user timeout are on.
     pub idle: Idle,
     /// The first unacknowledged segment is owed again now: fast
@@ -405,9 +424,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             last_heard: 0,
             keep_alive_from: 0,
             probes_unanswered: 0,
-            keep_alive_owed: false,
+            keep_alive_owed: KeepAlive::No,
             outstanding_since: 0,
-            probe_answered: false,
+            probe_answered: Answered::No,
             idle: Idle::Off,
             resend: crate::congestion::Resend::No,
             keep_alive_at: FAR,

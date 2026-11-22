@@ -616,16 +616,12 @@ impl core::fmt::Debug for SocketSet<'_> {
 /// Puts `socket` in the first empty place of `places`, or a new one at the
 /// end. Answers its place.
 fn put<'a>(places: &mut Places<'a>, socket: Socket<'a>) -> usize {
-    match places.iter().position(Option::is_none) {
-        Some(at) => {
-            places[at] = Some(socket);
-            at
-        }
-        None => {
-            places.push(Some(socket));
-            places.len() - 1
-        }
+    if let Some(at) = places.iter().position(Option::is_none) {
+        places[at] = Some(socket);
+        return at;
     }
+    places.push(Some(socket));
+    places.len() - 1
 }
 
 impl<'a> SocketSet<'a> {
