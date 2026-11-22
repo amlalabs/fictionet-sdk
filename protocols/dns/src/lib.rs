@@ -11,6 +11,9 @@
 #![allow(clippy::large_stack_arrays)]
 // Aeneas emits opaque Try operations for ? on Option in pointer decoding.
 #![allow(clippy::question_mark)]
+// Aeneas emits slice::first as an axiom; the readers take the first octet
+// with get(0).
+#![allow(clippy::get_first)]
 
 #[cfg(test)]
 #[macro_use]
