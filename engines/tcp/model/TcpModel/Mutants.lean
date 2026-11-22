@@ -126,13 +126,14 @@ def resetAsClose (now : Nat) (x : Rx) (m : RecvMore) (t : Tcb) : Log :=
 theorem resetAsClose_fails (now : Nat) (x : Rx) (m : RecvMore) (t : Tcb) (hx : x.d.action = .reset) :
     ¬ CloseReportOk (resetAsClose now x m t) := by
   intro h
-  rw [Ends.closeReportOk_iff] at h
   have hy : (resetAsClose now x m t)[t.log.length]? = some (.received x m) := by
     simp [resetAsClose]
-  have hz : (resetAsClose now x m t)[t.log.length + 1]? = some (.report now .closedNormally) := by
-    simp [resetAsClose]
-  obtain ⟨t', ht⟩ := (h _ _ _ hy hz).1 x m rfl hx
-  cases ht
+  have hl : (resetAsClose now x m t).length = t.log.length + 2 := by simp [resetAsClose]
+  obtain ⟨k, t', hk, hkt⟩ := (h t.log.length (by omega)).1 x m hy hx
+  have hlt := lt_of_inResponse hk
+  have hkl : k < t.log.length + 2 := hl ▸ (List.getElem?_eq_some_iff.mp hkt).1
+  obtain rfl : k = t.log.length + 1 := by omega
+  simp [resetAsClose] at hkt
 
 /-- The model with the mutant reset step fails `CloseReportOk` from a state
 it reaches. -/
