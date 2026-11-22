@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetCore.Groups.rtt_TcpConfig
+public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.assemble_Early
 public import FictionetLayerTcp.Groups.conn_Fin
@@ -92,6 +93,7 @@ structure conn.Conn (B : Type _) where
   resend : conn.Resend
   keep_alive_at : Std.U64
   user_timeout_at : Std.U64
+  soft_error : Option fictionet_interface_datagrams.IcmpMessage
 
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B>}::idle_on]:
     Source: 'layers/tcp/src/alive.rs'

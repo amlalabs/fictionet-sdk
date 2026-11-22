@@ -35,6 +35,13 @@ use crate::storage::ManagedSlice;
 use crate::time::{Duration, Instant};
 use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
 
+/// The most data octets of a datagram the interface reassembles.
+///
+/// That is `EMTU_R` less the header: a full 1500-octet Ethernet frame's
+/// datagram, and the 1500-octet IPv6 packet a node must reassemble (RFC
+/// 8200 section 5); RFC 1122 section 3.3.2 asks at least 576 octets.
+pub const REASSEMBLY_DATA: usize = 1504;
+
 /// The most addresses an interface holds, as smoltcp's default.
 pub const IFACE_MAX_ADDR_COUNT: usize = 5;
 
@@ -267,7 +274,7 @@ pub enum PollResult {
 }
 
 /// The interface's half of the stack: IP over the link.
-type Lower = Chain<Link, Ip>;
+type Lower = Chain<Link, Ip<Vec<u8>>>;
 
 /// A network interface.
 pub struct Interface {
@@ -307,7 +314,8 @@ impl Interface {
             _ => (LinkMedium::Ip, [0; 6], caps.max_transmission_unit),
         };
         let link = Link::new(medium, address, config.random_seed);
-        let ip = Ip::new(IpConfig::new(mtu));
+        let reassembly = vec![0; fictionet_layer_ip::reassembly_bytes(REASSEMBLY_DATA)];
+        let ip = Ip::new(IpConfig::new(mtu), reassembly);
         let mut iface = Self {
             inner: Context {
                 now,
@@ -386,7 +394,7 @@ impl Interface {
     /// reports it assigned (`configure6`).
     fn configure(&mut self) {
         let now = self.inner.now_ms();
-        let config = &mut self.lower.upper.config;
+        let config = &mut self.lower.upper.host.config;
         config.v4_len = 0;
         let link = &mut self.lower.lower;
         link.addresses_len = 0;
@@ -440,7 +448,7 @@ impl Interface {
     /// link learned from Router Advertisements (RFC 4861 section 6.3.6).
     fn configure6(&mut self) {
         let link = &self.lower.lower;
-        let config = &mut self.lower.upper.config;
+        let config = &mut self.lower.upper.host.config;
         config.v6_len = 0;
         for cidr in self.inner.addrs.iter() {
             let IpAddress::Ipv6(a) = cidr.address() else {
@@ -465,7 +473,7 @@ impl Interface {
         self.generation = link.nd.generation;
         self.lower.upper.configured();
         self.sources = self.first_addresses();
-        let mtu = self.lower.upper.config.mtu;
+        let mtu = self.lower.upper.host.config.mtu;
         self.sizes = (
             mtu.saturating_sub(fictionet_layer_ip::HEADER4),
             mtu.saturating_sub(fictionet_layer_ip::HEADER6),
@@ -485,7 +493,7 @@ impl Interface {
     /// The interface's first address of each family, the source of a
     /// datagram queued with none.
     const fn first_addresses(&self) -> (u32, u128) {
-        let config = &self.lower.upper.config;
+        let config = &self.lower.upper.host.config;
         let v4 = if config.v4_len > 0 {
             config.v4[0].address
         } else {
