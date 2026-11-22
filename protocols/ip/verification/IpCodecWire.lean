@@ -83,7 +83,7 @@ the IPv4 wire checksum verifies over those header bytes. -/
 theorem ipv4_finish_checksum (s : ip.ReadIpv4) (last : s.at.val + 1 = s.length.val)
     (fits : s.length.val ≤ 60) (total : s.length.val ≤ totalLength s)
     (optionsDone : s.option_length = false) (optionBytes : s.option_left = 0#usize)
-    (contents : ip.check_v4_option_contents s.header s.length ⦃ r => r = .Ok () ⦄) :
+    (contents : ip.check_v4_option_contents s.header s.length .Receive ⦃ r => r = .Ok () ⦄) :
     ip.ReadIpv4.finish_byte s ⦃ result =>
       (result.1 = .Ok () ↔ FictionetSpec.Ip.ChecksumVerifies
         (octets (s.header.val.take s.length.val))) ∧

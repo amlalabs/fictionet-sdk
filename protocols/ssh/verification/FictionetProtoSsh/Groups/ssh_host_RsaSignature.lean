@@ -9,6 +9,7 @@ public import FictionetProtoSsh.Groups.ssh_Content
 public import FictionetProtoSsh.Groups.ssh_part
 public import FictionetProtoSsh.Groups.ssh_fits
 public import FictionetProtoSsh.Groups.ssh_put
+public import FictionetProtoSsh.Groups.ssh_whole
 public import FictionetProtoSsh.Groups.ssh_host_SSH_RSA
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -117,10 +118,10 @@ def ssh_host.RsaSignature.fits
     Source: 'protocols/ssh/src/ssh/transport/host.rs'
     Visibility: public -/
 def ssh_host.RsaSignature.parse
-  (source : Slice Std.U8) («at» : Std.Usize) :
+  (source : Slice Std.U8) :
   Result (core.result.Result (ssh_host.RsaSignature × Std.Usize) ssh.Error)
   := do
-  let r ← ssh_host.algorithm source «at»
+  let r ← ssh_host.algorithm source 0#usize
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
@@ -128,12 +129,20 @@ def ssh_host.RsaSignature.parse
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let (signature, at1) := val1
+      let (signature, «at») := val1
       let r2 ← ssh_host.RsaSignature.fits { signature }
       let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf2 with
       | core.ops.control_flow.ControlFlow.Continue _ =>
-        ok (core.result.Result.Ok ({ signature }, at1))
+        let r3 ← ssh.whole source «at»
+        let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+        match cf3 with
+        | core.ops.control_flow.ControlFlow.Continue val2 =>
+          ok (core.result.Result.Ok ({ signature }, val2))
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            (ssh_host.RsaSignature × Std.Usize) (core.convert.FromSame
+            ssh.Error) residual
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           (ssh_host.RsaSignature × Std.Usize) (core.convert.FromSame

@@ -45,7 +45,7 @@ namespace MptcpAcceptance
     obtain ⟨l, hrun, hlen, henc⟩ := MptcpOptionWrite.write_prio true (Array.to_slice (Array.repeat 40#usize 0#u8))
     beta_reduce at h
     rw [hrun, WP.spec_ok] at h
-    obtain ⟨n, e', out', hemit, -, hall⟩ := h
+    obtain ⟨n, e', out', hemit, -, -, hall⟩ := h
     obtain ⟨n2, e2, out2, hemit2, hn2, htake2⟩ :=
       MptcpOptionEmit.emit_enc l (Array.to_slice (Array.repeat 40#usize 0#u8)) hlen
         (by simp [Array.to_slice, Slice.length])
@@ -58,7 +58,7 @@ namespace MptcpAcceptance
     simp only [MptcpOptionBytes.wire] at h1 h2
     rw [h2] at h1
     simp [MptcpOptionDecode.abs] at h1)
-  (pin := 1646365539136329902)
+  (pin := 2759152095798978842)
 
 #rfc_coverage (spec := MptcpProtoSpec)
   MptcpSpec.decode => MptcpOptionRfc.decode_rfc

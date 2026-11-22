@@ -8,7 +8,6 @@ public import FictionetCore.Groups.Source_front_default
 public import FictionetProtoAsn1.Groups.asn1_Error
 public import FictionetProtoAsn1.Groups.asn1_Event
 public import FictionetProtoAsn1.Groups.asn1_Open
-public import FictionetProtoAsn1.Groups.asn1_Value_Insts_Fictionet_coreSourceResultFedEventError_next
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
