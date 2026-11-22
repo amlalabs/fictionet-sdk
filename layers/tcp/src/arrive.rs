@@ -168,6 +168,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// SEGMENT ARRIVES in SYN-SENT (section 3.10.7.3).
     pub fn arrive_syn_sent(&mut self, decoded: &Decoded, seg: &Seg, shift: u8) -> Reply {
+        self.owes = true;
         let mut acceptable_ack = false;
         if has(seg.flags, ACK) {
             let ack = lift_seq(self.send.una, seg.ack);
@@ -308,6 +309,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// 3.10.7.4): the eight checks in order. `bytes` are the segment's
     /// octets.
     pub fn arrive_open(&mut self, seg: &Seg, bytes: &[u8]) -> Reply {
+        self.owes = true;
         let length = segment_length(seg);
         if self.paws_rejects(seg)
             | !acceptable(self.recv.next, self.receive_window(), seg.seq, length)

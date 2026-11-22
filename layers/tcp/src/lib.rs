@@ -24,7 +24,7 @@ mod user;
 pub use arrive::{ACK, FIN, PSH, RST, Reply, SYN, Seg, URG, acceptable, has, seg_of};
 pub use congestion::{Congestion, Recovery};
 pub use conn::{Agreed, Conn, Ends, Fin, MSL_MS, Nagle, Opened, Stamps, State, Timers};
-pub use output::{Plan, shift_for};
+pub use output::{Built, Plan, shift_for};
 pub use seq::reached;
 pub use ring::Ring;
 pub use seq::{CYCLE, FAR, lift_seq, wire};
@@ -64,18 +64,18 @@ pub enum Arrived {
 }
 
 /// The segment `prepare` chose: a reset the host owes, or a row's.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub enum Prepared {
     /// None.
     Nothing,
     /// The first reset owed.
     Reset,
-    /// The row at `row`'s segment, `plan`.
+    /// The row at `row`'s segment, built.
     Row {
         /// The row.
         row: usize,
         /// Its segment.
-        plan: Plan,
+        built: Built,
     },
 }
 
@@ -324,13 +324,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
                 if reached(row.timers.wake, now) {
                     row.tick(now);
                 }
-                if let Some(plan) = row.plan() {
-                    if now > row.now {
-                        row.now = now;
-                    }
-                    let len = row.length(&plan);
-                    self.prepared = Prepared::Row { row: at, plan };
-                    return Some((len, row.ends.network));
+                if !row.owes {
+                    seen += 1;
+                    continue;
+                }
+                let Some(plan) = row.plan() else {
+                    row.owes = false;
+                    seen += 1;
+                    continue;
+                };
+                if now > row.now {
+                    row.now = now;
+                }
+                if let Some(built) = row.build(&plan) {
+                    self.prepared = Prepared::Row { row: at, built };
+                    return Some((built.len(), row.ends.network));
                 }
             }
             seen += 1;
@@ -359,10 +367,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
     pub fn write_chosen(&mut self, now: u64, out: &mut [u8]) {
         match self.prepared {
             Prepared::Reset => self.write_reset(out),
-            Prepared::Row { row, plan } => {
+            Prepared::Row { row, built } => {
                 if let Some(conn) = self.rows.row_mut(row) {
-                    let _ = conn.write(&plan, out);
-                    conn.sent(&plan, now);
+                    if conn.write(&built, out) {
+                        conn.sent(&built.plan, now);
+                    }
                 }
                 self.turn = row;
             }
@@ -409,7 +418,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
         let mut at = 0;
         while at < count {
             if let Some(row) = self.rows.row(at) {
-                if row.plan().is_some() {
+                if row.owes && row.plan().is_some() {
                     return 0;
                 }
                 if row.timers.wake < wake {

@@ -27,6 +27,25 @@ pub const fn shift_for(capacity: usize) -> u8 {
     shift
 }
 
+/// A planned segment with its header built: what `write` writes.
+#[derive(Clone, Copy, Debug)]
+pub struct Built {
+    /// The segment.
+    pub plan: Plan,
+    /// Its header's fields and options.
+    pub outgoing: Outgoing,
+    /// Its header's length.
+    pub header: usize,
+}
+
+impl Built {
+    /// The whole segment's length.
+    #[must_use]
+    pub const fn len(&self) -> usize {
+        self.header + self.plan.text as usize
+    }
+}
+
 /// The segment a pull writes: its control bits, sequence number and how
 /// much text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -187,39 +206,41 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
     }
 
-    /// The length of the planned segment: its header and text.
+    /// The planned segment's header, built once: its fields and options,
+    /// and its length. `None` when its options do not fit forty octets.
     #[must_use]
-    pub fn length(&self, plan: &Plan) -> usize {
+    pub fn build(&self, plan: &Plan) -> Option<Built> {
         let outgoing = self.outgoing(plan);
         let text = plan.text as usize;
         match segment::header_len(&self.ends.network, &outgoing, 0, text) {
-            Some(header) => header + text,
-            None => 0,
+            Some(header) => Some(Built {
+                plan: *plan,
+                outgoing,
+                header,
+            }),
+            None => None,
         }
     }
 
-    /// Writes the planned segment into the start of `out`: the header,
-    /// then the text from its place in the send buffer, copied and summed
-    /// in one pass. Answers its length, or zero when `out` is too short.
-    pub fn write(&self, plan: &Plan, out: &mut [u8]) -> usize {
-        let outgoing = self.outgoing(plan);
-        let text = plan.text as usize;
-        let Some(header) = segment::header_len(&self.ends.network, &outgoing, 0, text) else {
-            return 0;
-        };
-        let length = header + text;
-        if out.len() < length {
-            return 0;
+    /// Writes the built segment into `out`, as long as its header and
+    /// text: the header, then the text from its place in the send buffer,
+    /// copied and summed into the checksum in one pass. Answers whether
+    /// it was written.
+    pub fn write(&self, built: &Built, out: &mut [u8]) -> bool {
+        let header = built.header;
+        let text = built.plan.text as usize;
+        if out.len() != header + text {
+            return false;
         }
         let Some(mut sum) =
-            segment::begin(&self.ends.network, &outgoing, &[], &mut out[..header], text)
+            segment::begin(&self.ends.network, &built.outgoing, &[], &mut out[..header], text)
         else {
-            return 0;
+            return false;
         };
-        let offset = sub0(plan.seq, self.send.una) as usize;
-        self.copy_text(&mut sum, offset, &mut out[header..length]);
+        let offset = sub0(built.plan.seq, self.send.una) as usize;
+        self.copy_text(&mut sum, offset, &mut out[header..]);
         segment::seal(&mut out[..header], &sum);
-        length
+        true
     }
 
     /// Copies the text at `offset` past SND.UNA into `out`, as long, adding
@@ -297,6 +318,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     pub fn tick(&mut self, now: u64) {
         if now > self.now {
             self.now = now;
+        }
+        if reached(self.timers.wake, now) {
+            self.owes = true;
         }
         if reached(self.timers.time_wait, now) {
             self.close_row();

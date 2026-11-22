@@ -226,6 +226,10 @@ pub struct Conn<B> {
     pub now: u64,
     /// Something happened the socket layer reads (data, state).
     pub changed: bool,
+    /// The row may owe a segment: set by every call that can make one owed
+    /// (an arrival, a timer, a user call), cleared when a pull finds none
+    /// owed. A row with it clear is passed over without planning.
+    pub owes: bool,
 }
 
 /// The MSS this end offers on IPv4: 1460 octets of a 1500-octet MTU.
@@ -294,6 +298,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             last_send: 0,
             now: 0,
             changed: false,
+            owes: false,
         }
     }
 
