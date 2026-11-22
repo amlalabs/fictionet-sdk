@@ -46,10 +46,10 @@ use fictionet_core::Address;
 use fictionet_core::ChaCha20;
 use fictionet_core::endpoints::isn_hash;
 use fictionet_core::layer::Rows;
-use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Sending, Takes};
+use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::{
     Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, SendRefusal, TransportError, Up,
-    Upward,
+    Upward, length,
 };
 use fictionet_interface_streams::{Call, Called, Notice};
 
@@ -59,7 +59,7 @@ pub type FromIp<'a> = Up<Datagram<&'a [u8]>, TransportError<&'a [u8], IcmpMessag
 
 /// TCP's SEND to IP, the segment written in place behind IP's header: the
 /// record carries the segment's length (RFC 1122 3.4 SEND's `len`).
-pub type ToIp = IpSend<usize, ()>;
+pub type ToIp = IpSend<u32, ()>;
 
 /// What TCP tells the layer above of a stream (`interfaces/streams`): the
 /// octets ready where they sit, its reports, a refused call. The rows'
@@ -379,7 +379,7 @@ pub const fn send_of(network: &Network, len: usize) -> ToIp {
         hop_limit: None,
         dont_fragment: true,
         options: (),
-        payload: len,
+        payload: length(len),
         receiver_limit: None,
         initializing: false,
     }
@@ -709,6 +709,8 @@ impl<M: Memory> Tcp<M> {
     /// segment), and a row's segment goes again on its retransmission
     /// timer, which gives up as the connection's timeouts say (RFC 9293
     /// 3.8.3, R2).
+    #[cold]
+    #[inline(never)]
     pub fn unsent_chosen(&mut self, now: u64) {
         match self.prepared {
             Prepared::Reset => {
@@ -1035,6 +1037,16 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
     }
 
     fn held_refused(&self, _why: CallError) {}
+
+    /// What TCP hands up with no segment, it answers to calls.
+    #[allow(
+        clippy::inline_always,
+        reason = "asked before every prepare: it answers nothing and must cost nothing"
+    )]
+    #[inline(always)]
+    fn pull(&mut self, _now: u64) -> Pulled<ToUser<'a>> {
+        Pulled::Nothing
+    }
 }
 
 /// TCP's output: its segments, sent down with the addresses to send them

@@ -18,7 +18,7 @@ const YOU: u32 = 0x0a00_0002;
 const ME6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
 const YOU6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0002;
 
-fn send(from: u32, to: u32) -> IpSend<usize, ()> {
+fn send(from: u32, to: u32) -> IpSend<u32, ()> {
     IpSend {
         source: Address::v4(from),
         destination: Address::v4(to),
@@ -301,7 +301,7 @@ fn headers_are_written_for_the_transports() {
     );
 }
 
-fn now(answer: Sending<Frame<usize>, SendRefusal>) -> Header<Frame<usize>> {
+fn now(answer: Sending<Frame<u32>, SendRefusal>) -> Header<Frame<u32>> {
     match answer {
         Sending::Now(h) => h,
         other => panic!("a header now, not {other:?}"),
@@ -312,7 +312,7 @@ fn now(answer: Sending<Frame<usize>, SendRefusal>) -> Header<Frame<usize>> {
 fn a_send_ip_can_never_make_is_refused_with_sends_error() {
     let l = ip();
     let mut big = send(ME, YOU);
-    big.payload = l.host.config.mtu;
+    big.payload = u32::try_from(l.host.config.mtu).unwrap();
     assert!(
         matches!(l.header(&big), Sending::Never(SendRefusal::TooLarge)),
         "over the MTU"

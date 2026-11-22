@@ -35,7 +35,7 @@ def Ip.configured
   Result (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   := do
-  let p ← payload_max self.host.config.mtu
+  let p ← payload_limits self.host.config.mtu
   ok
     {
       self

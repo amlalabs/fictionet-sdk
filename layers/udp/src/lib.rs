@@ -21,10 +21,10 @@ pub use memory::{Arenas, Config, Layout, Memory, layout, queues_fit};
 
 use fictionet_core::Address;
 use fictionet_core::layer::Rows;
-use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Sending, Takes};
+use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::{
     Control, Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, SendRefusal, Specific,
-    TransportError, Up, Upward,
+    TransportError, Up, Upward, length,
 };
 use fictionet_interface_datagrams_with_ports::{
     BindOutcome, BindRefusal, BindRequest, Delivered, FromUdp, Held, IpAddrs, ReceivePort,
@@ -37,7 +37,7 @@ pub type FromIp<'a> = Up<Datagram<&'a [u8]>, TransportError<&'a [u8], IcmpMessag
 
 /// UDP's SEND to IP, the datagram written in place behind IP's header: the
 /// record carries the datagram's length (RFC 1122 3.4 SEND's `len`).
-pub type ToIp = IpSend<usize, ()>;
+pub type ToIp = IpSend<u32, ()>;
 
 /// What UDP gives the layer above (`interfaces/datagrams-with-ports`),
 /// each port named by its row. The rows' calls carry it today; nothing
@@ -894,7 +894,7 @@ const fn send_of(local: Address, remote: Address, len: usize) -> ToIp {
         hop_limit: None,
         dont_fragment: false,
         options: (),
-        payload: len,
+        payload: length(len),
         receiver_limit: None,
         initializing: false,
     }
@@ -1136,6 +1136,16 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
     }
 
     fn held_refused(&self, _why: RecvError) {}
+
+    /// What UDP hands up with no datagram, it answers to calls.
+    #[allow(
+        clippy::inline_always,
+        reason = "asked before every prepare: it answers nothing and must cost nothing"
+    )]
+    #[inline(always)]
+    fn pull(&mut self, _now: u64) -> Pulled<ToUser<'a>> {
+        Pulled::Nothing
+    }
 }
 
 impl<M: Memory> Layer for Udp<M> {

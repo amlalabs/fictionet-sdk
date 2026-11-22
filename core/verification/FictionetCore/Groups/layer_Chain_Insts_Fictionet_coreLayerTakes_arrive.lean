@@ -7,6 +7,7 @@ public import FictionetCore.Groups.layer_Pending
 public import FictionetCore.Groups.layer_held_through
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_header
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerHolds_release
+public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTakes_pull
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTakes_held_refused
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTakes_held
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTakes_refused
@@ -103,6 +104,8 @@ def layer.Chain.Insts.Fictionet_coreLayerTakes {L : Type _} {U : Type _}
     TakesInst1
   held_refused := layer.Chain.Insts.Fictionet_coreLayerTakes.held_refused
     LayerInst1 TakesInst TakesInst1
+  pull := layer.Chain.Insts.Fictionet_coreLayerTakes.pull LayerInst1 TakesInst
+    TakesInst1
 }
 
 end fictionet_core

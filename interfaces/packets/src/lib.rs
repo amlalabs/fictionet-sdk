@@ -113,7 +113,8 @@ pub struct Frame<B> {
     /// `nextHop`: the hop IP chose.
     pub next_hop: Address,
     /// `bytes`: the datagram; when it is written in place behind the link's
-    /// header, its length in octets, so the link can tell whether it can
+    /// header, its length in octets (32 bits, as `interfaces/datagrams`'
+    /// `length` gives it), so the link can tell whether it can
     /// carry it (RFC 894: "the maximum length of an IP datagram sent over
     /// an Ethernet is 1500 octets").
     pub bytes: B,

@@ -144,6 +144,13 @@ pub trait Takes<'a>: Layer + Holds {
     /// record `held` gave, to answer it once that record is gone
     /// ([`Layer::release`]).
     fn held_refused(&self, why: Self::UpperRefusal) -> <Self as Holds>::Answer;
+
+    /// A record this layer owes the layer above with no input from below:
+    /// one with no frame octets (the link's address reports, its
+    /// parameters, a neighbour it found unreachable). [`Pulled::Nothing`]
+    /// when it owes none. A refusal of it comes back by
+    /// [`Takes::refused`].
+    fn pull(&mut self, now: u64) -> Pulled<Self::Above>;
 }
 
 /// The request of a layer that no layer above sends a unit through.
@@ -165,6 +172,21 @@ pub enum Arrival<A, R> {
     Held,
     /// Refused, for the layer below to answer.
     Refused(R),
+}
+
+/// What `pull` gives: one step of handing up what is owed with no input.
+///
+/// The caller asks again until [`Pulled::Nothing`]: a join takes one record
+/// a step, so no join loops on its lower layer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pulled<A> {
+    /// This record goes up.
+    Up(A),
+    /// A record owed up was taken on the way and went no further: kept,
+    /// refused or let go by a layer above it. More may be owed.
+    Taken,
+    /// Nothing is owed up.
+    Nothing,
 }
 
 /// What `header` answers for a unit the layer above would send.
@@ -315,6 +337,41 @@ where
         None => None,
     };
     lower.release(now, refused);
+}
+
+/// One step of what two layers owe up with no input: a record the lower
+/// layer owes, given to the upper layer; when the lower owes none, the
+/// upper layer's own.
+///
+/// A refusal by the upper layer is the lower layer's to answer. A record
+/// the upper layer would hold has no layer above to go to here, and is let
+/// go, as [`held_through`] lets go one held in turn.
+#[inline(always)]
+pub fn pull_through<'a, L, U>(
+    lower: &mut L,
+    upper: &mut U,
+    now: u64,
+) -> Pulled<<U as Takes<'a>>::Above>
+where
+    L: for<'h> Takes<'h>,
+    U: for<'h> Takes<'h, Below = <L as Takes<'h>>::Above, Refusal = <L as Takes<'h>>::UpperRefusal>,
+{
+    match <L as Takes<'a>>::pull(lower, now) {
+        Pulled::Up(record) => match upper.arrive(now, record) {
+            Arrival::Up(above) => Pulled::Up(above),
+            Arrival::Refused(why) => {
+                lower.refused(now, why);
+                Pulled::Taken
+            }
+            Arrival::Held => {
+                upper.release(now, None);
+                Pulled::Taken
+            }
+            Arrival::Done => Pulled::Taken,
+        },
+        Pulled::Taken => Pulled::Taken,
+        Pulled::Nothing => upper.pull(now),
+    }
 }
 
 /// The header two layers write in front of a unit the upper one's upper
@@ -612,6 +669,11 @@ where
     fn held_refused(&self, why: Self::UpperRefusal) -> <Self as Holds>::Answer {
         self.upper.held_refused(why)
     }
+
+    #[inline(always)]
+    fn pull(&mut self, now: u64) -> Pulled<Self::Above> {
+        pull_through(&mut self.lower, &mut self.upper, now)
+    }
 }
 
 /// The rows of a layer that keeps one row per endpoint (a transport's
@@ -902,6 +964,20 @@ where
         match why {
             Either::First(w) => Either::First(self.first.held_refused(w)),
             Either::Second(w) => Either::Second(self.second.held_refused(w)),
+        }
+    }
+
+    /// The first layer's record owed up, else the second's.
+    #[inline(always)]
+    fn pull(&mut self, now: u64) -> Pulled<Self::Above> {
+        match self.first.pull(now) {
+            Pulled::Up(a) => Pulled::Up(Either::First(a)),
+            Pulled::Taken => Pulled::Taken,
+            Pulled::Nothing => match self.second.pull(now) {
+                Pulled::Up(b) => Pulled::Up(Either::Second(b)),
+                Pulled::Taken => Pulled::Taken,
+                Pulled::Nothing => Pulled::Nothing,
+            },
         }
     }
 }
