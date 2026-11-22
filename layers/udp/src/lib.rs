@@ -19,7 +19,7 @@ use core::marker::PhantomData;
 
 use fictionet_core::Address;
 use fictionet_core::layer::Rows;
-use fictionet_core::layer::{Arrival, Header, Layer, NoUnit, Takes};
+use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Takes};
 use fictionet_interface_datagrams::{
     Control, Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, Specific, TransportError,
     Up, Upward,
@@ -574,11 +574,10 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Socket<M, P
 }
 
 /// Whether the datagram to `destination` is for a socket bound to
-/// `address`: any address, or the same one. A datagram to a multicast
-/// group or a broadcast address goes to a socket bound to the host's
-/// equivalent address (RFC 1122 section 3.2.1.3; `rfc/udp`'s
-/// `ReceivePort.Receives`), which IP does not yet hand UDP: until it does,
-/// such a datagram goes only to sockets bound to any address.
+/// `address`: any address, or the same one. For a datagram to a multicast
+/// group or a broadcast address, `destination` is the specific destination
+/// IP hands up with it, the host's equivalent address (RFC 1122 section
+/// 3.2.1.3; `rfc/udp`'s `ReceivePort.Receives`; see `takes`).
 const fn bound_to(address: Option<Address>, destination: &Address) -> bool {
     match (address, destination) {
         (None, _) => true,
@@ -981,6 +980,8 @@ where
     /// (RFC 6633 5), when no socket sent the quoted datagram, or when it
     /// reports a zero-checksum IPv6 datagram whose source is not this
     /// host's (RFC 6936 section 4, item 10).
+    #[cold]
+    #[inline(never)]
     pub fn report(&mut self, e: TransportError<&[u8], IcmpMessage>) {
         let header = e.control.header;
         let bytes = e.control.bytes;
@@ -1107,7 +1108,11 @@ where
     type Refusal = PortUnreachable<Datagram<&'a [u8]>>;
     type UpperRefusal = RecvError;
 
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "a transport's arrival is one body with IP's: out of line it costs a call and spills every poll"
+    )]
+    #[inline(always)]
     fn arrive(
         &mut self,
         _now: u64,
@@ -1124,6 +1129,12 @@ where
     }
 
     fn refused(&mut self, _now: u64, _why: RecvError) {}
+
+    fn held(&'a self) -> Option<ToUser<'a>> {
+        None
+    }
+
+    fn held_refused(&self, _why: RecvError) {}
 }
 
 impl<M, P, R> Layer for Udp<M, P, R>
@@ -1203,4 +1214,16 @@ where
             None => u64::MAX,
         }
     }
+}
+
+impl<M, P, R> Holds for Udp<M, P, R>
+where
+    M: AsRef<[Meta]> + AsMut<[Meta]>,
+    P: AsRef<[u8]> + AsMut<[u8]>,
+    R: Rows<Socket<M, P>>,
+{
+    /// UDP holds no unit of its own.
+    type Answer = ();
+
+    fn release(&mut self, _now: u64, _refused: Option<()>) {}
 }

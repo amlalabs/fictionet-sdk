@@ -2,11 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_complement
-public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.IpSend
-public import FictionetLayerIp.Groups.Ip
 public import FictionetLayerIp.Groups.v4_HEADER
-public import FictionetLayerIp.Groups.v6_write_header
 public import FictionetLayerIp.Groups.v4_put32
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -66,47 +62,5 @@ def v4.write_header
       Std.U8) out10 { «end» := v4.HEADER }
   let sum ← fictionet_codec.checksum.internet s
   v4.put16 out10 10#usize sum
-
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>> for fictionet_layer_ip::Ip}::wrap]:
-    Source: 'layers/ip/src/lib.rs'
-    Visibility: public -/
-def Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple.wrap
-  (self : Ip) (_now : Std.U64)
-  (request : fictionet_interface_datagrams.IpSend Unit Unit)
-  (out : Slice Std.U8) :
-  Result (Ip × (Slice Std.U8))
-  := do
-  let (self1, hops) ←
-    match request.hop_limit with
-    | none => ok (self, self.config.hop_limit)
-    | some h => ok (self, h)
-  match request.source with
-  | fictionet_core.addresses.Address.V4 s =>
-    match request.destination with
-    | fictionet_core.addresses.Address.V4 d =>
-      let destination ← lift (core.num.U32.from_be_bytes d)
-      let (i, _) := self1.last4
-      let (i1, o) ←
-        if i != destination
-        then do
-             let o1 ← Ip.next_hop4 self1 destination
-             ok (destination, o1)
-        else ok self1.last4
-      let i2 ← lift (core.num.U16.wrapping_add self1.identification 1#u16)
-      let source ← lift (core.num.U32.from_be_bytes s)
-      let out1 ←
-        v4.write_header out request.protocol hops self1.identification source
-          destination
-      let out2 ← Slice.update out1 1#usize request.tos
-      ok ({ self1 with last4 := (i1, o), identification := i2 }, out2)
-    | fictionet_core.addresses.Address.V6 _ => ok (self1, out)
-  | fictionet_core.addresses.Address.V6 s =>
-    match request.destination with
-    | fictionet_core.addresses.Address.V4 _ => ok (self1, out)
-    | fictionet_core.addresses.Address.V6 d =>
-      let source ← lift (core.num.U128.from_be_bytes s)
-      let destination ← lift (core.num.U128.from_be_bytes d)
-      let out1 ← v6.write_header out request.protocol hops source destination
-      ok (self1, out1)
 
 end fictionet_layer_ip

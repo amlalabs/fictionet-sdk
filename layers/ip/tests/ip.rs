@@ -8,7 +8,7 @@ use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, PairRefusal, Takes};
 use fictionet_interface_datagrams::{IpSend, PortUnreachable, Up, Upward};
 use fictionet_interface_packets::{IpInput, LinkCast};
-use fictionet_layer_ip::{Above, Cidr4, Cidr6, Config, Ip, header_ok4};
+use fictionet_layer_ip::{Above, Cidr4, Cidr6, Config, Ip, header_ok4, reassembly_bytes};
 
 const ME: u32 = 0x0a00_0001;
 const YOU: u32 = 0x0a00_0002;
@@ -30,7 +30,7 @@ fn send(from: u32, to: u32) -> IpSend<(), ()> {
     }
 }
 
-fn ip() -> Ip {
+fn ip() -> Ip<Vec<u8>> {
     let mut c = Config::new(1500);
     c.v4[0] = Cidr4 {
         address: ME,
@@ -42,12 +42,15 @@ fn ip() -> Ip {
         prefix: 64,
     };
     c.v6_len = 1;
-    Ip::new(c)
+    Ip::new(c, vec![0; reassembly_bytes(1504)])
 }
 
 /// A packet from the link as IP takes it: IPv4 in a frame to this host
 /// alone.
-fn arrive4<'a>(l: &mut Ip, p: &'a [u8]) -> Arrival<Above<'a>, fictionet_interface_packets::Taken> {
+fn arrive4<'a>(
+    l: &mut Ip<Vec<u8>>,
+    p: &'a [u8],
+) -> Arrival<Above<'a>, fictionet_interface_packets::Taken> {
     l.arrive(
         0,
         IpInput::Ipv4 {
@@ -58,7 +61,10 @@ fn arrive4<'a>(l: &mut Ip, p: &'a [u8]) -> Arrival<Above<'a>, fictionet_interfac
 }
 
 /// IPv6 in a frame to this host alone.
-fn arrive6<'a>(l: &mut Ip, p: &'a [u8]) -> Arrival<Above<'a>, fictionet_interface_packets::Taken> {
+fn arrive6<'a>(
+    l: &mut Ip<Vec<u8>>,
+    p: &'a [u8],
+) -> Arrival<Above<'a>, fictionet_interface_packets::Taken> {
     l.arrive(
         0,
         IpInput::Ipv6 {
@@ -157,7 +163,7 @@ fn malformed_or_misaddressed_datagrams_are_dropped() {
 
 /// IPv4 from the link as `link`.
 fn arrive4_as<'a>(
-    l: &mut Ip,
+    l: &mut Ip<Vec<u8>>,
     link: LinkCast,
     p: &'a [u8],
 ) -> Arrival<Above<'a>, fictionet_interface_packets::Taken> {
@@ -318,7 +324,7 @@ fn headers_are_written_for_the_transports() {
     );
     let far = send(ME, 0x0808_0808);
     assert!(l.header(&far).is_none(), "no route without a gateway");
-    l.config.gateway4 = 0x0a00_00fe;
+    l.host.config.gateway4 = 0x0a00_00fe;
     l.configured();
     assert_eq!(
         l.header(&far).unwrap().requested.next_hop,
@@ -347,12 +353,22 @@ fn ipv6_walks_its_extension_headers() {
         matches!(arrive6(&mut l, &v6(0, YOU6, ME6, &skip_no)), Arrival::Done),
         "an option not to skip"
     );
+    let h = l.prepare(0).expect("action 10: a Parameter Problem");
+    let mut out = vec![0u8; h.len];
+    l.emit(0, &mut out);
+    assert_eq!((out[40], out[41]), (4, 2));
+    assert_eq!(&out[44..48], &42u32.to_be_bytes(), "the option's type");
     let mut routing = vec![17, 0, 0, 1, 0, 0, 0, 0];
     routing.extend_from_slice(&[0; 8]);
     assert!(
         matches!(arrive6(&mut l, &v6(43, YOU6, ME6, &routing)), Arrival::Done),
         "segments left"
     );
+    let h = l.prepare(0).expect("an unrecognized Routing Type");
+    let mut out = vec![0u8; h.len];
+    l.emit(0, &mut out);
+    assert_eq!((out[40], out[41]), (4, 0));
+    assert_eq!(&out[44..48], &42u32.to_be_bytes(), "the Routing Type");
     let elsewhere = v6(17, YOU6, 0xfe80_0000_0000_0000_0000_0000_0000_0009, &[0; 8]);
     assert!(matches!(arrive6(&mut l, &elsewhere), Arrival::Done));
 }

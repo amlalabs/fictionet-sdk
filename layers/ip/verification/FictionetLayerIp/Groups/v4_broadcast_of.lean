@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.mask4
-public import FictionetLayerIp.Groups.Ip
+public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v4_Cast4
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -61,12 +61,12 @@ def v4.classify4
         else ok v4.Cast4.Not
   else ok cast
 
-/-- [fictionet_layer_ip::v4::{fictionet_layer_ip::Ip}::addressed4]: loop 0:
+/-- [fictionet_layer_ip::v4::{fictionet_layer_ip::Host}::addressed4]: loop 0:
     Source: 'layers/ip/src/v4.rs'
     Visibility: public -/
 @[rust_loop]
-def v4.Ip.addressed4_loop
-  (self : Ip) (source : Std.U32) (destination : Std.U32)
+def v4.Host.addressed4_loop
+  (self : Host) (source : Std.U32) (destination : Std.U32)
   (link : fictionet_interface_packets.LinkCast) (cast : v4.Cast4)
   («at» : Std.Usize) :
   Result v4.Cast4
@@ -79,14 +79,14 @@ def v4.Ip.addressed4_loop
     | none =>
       let cast1 ← v4.classify4 cast cidr destination
       let at1 ← «at» + 1#usize
-      v4.Ip.addressed4_loop self source destination link cast1 at1
+      v4.Host.addressed4_loop self source destination link cast1 at1
     | some b =>
       if b = source
       then ok v4.Cast4.Not
       else
         let cast1 ← v4.classify4 cast cidr destination
         let at1 ← «at» + 1#usize
-        v4.Ip.addressed4_loop self source destination link cast1 at1
+        v4.Host.addressed4_loop self source destination link cast1 at1
   else
     let b ←
       match cast with
@@ -104,11 +104,11 @@ def v4.Ip.addressed4_loop
     else ok cast
 partial_fixpoint
 
-/-- [fictionet_layer_ip::v4::{fictionet_layer_ip::Ip}::addressed4]:
+/-- [fictionet_layer_ip::v4::{fictionet_layer_ip::Host}::addressed4]:
     Source: 'layers/ip/src/v4.rs'
     Visibility: public -/
-def v4.Ip.addressed4
-  (self : Ip) (source : Std.U32) (destination : Std.U32)
+def v4.Host.addressed4
+  (self : Host) (source : Std.U32) (destination : Std.U32)
   (link : fictionet_interface_packets.LinkCast) :
   Result v4.Cast4
   := do
@@ -125,6 +125,6 @@ def v4.Ip.addressed4
         if destination = 3758096385#u32
         then ok v4.Cast4.Multicast
         else ok v4.Cast4.Not
-    v4.Ip.addressed4_loop self source destination link cast 0#usize
+    v4.Host.addressed4_loop self source destination link cast 0#usize
 
 end fictionet_layer_ip
