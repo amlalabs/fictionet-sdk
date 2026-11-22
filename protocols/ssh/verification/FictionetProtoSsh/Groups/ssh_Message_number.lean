@@ -78,7 +78,7 @@ def ssh.Message.write
     | ssh.Message.NewKeys => ok false
     | ssh.Message.Other _ _ => ok true
   let b1 ← ssh.transport_number number
-  if b && b1
+  if b && (b1 || (number = 0#u8))
   then
     ok (core.result.Result.Err (ssh.Error.Shape
       fictionet_codec.error.Flaw.Tag), out)
