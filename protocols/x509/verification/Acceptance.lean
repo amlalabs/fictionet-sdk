@@ -4,6 +4,7 @@ import X509CodecTags
 import X509CodecPem
 import X509CodecFields
 import X509CodecNames
+import X509CodecPemParse
 import X509PathExamples
 
 /-! # X.509: the RFC acceptance test
@@ -287,35 +288,59 @@ open X509CodecFields in
   (refutes := fun claim => X509CodecNames.digit_mutant_refuted claim)
   (pin := 6779880791193197825)
 
+/-! ## The PEM parser's label and base64 checks (`X509CodecPemParse`) -/
+
+#rfc_acceptance X509CodecPemParse.base64_digit_rfc
+  (witness := ⟨X509CodecPemParse.begun, 65#u8, rfl, by decide, trivial⟩)
+  (mutant x509.PemBlocks.base64_digit := fun s _ => ok (.Ok 0#u8, s))
+  (refutes := fun claim => X509CodecPemParse.base64_mutant_refuted claim
+    X509CodecPemParse.begun rfl)
+  (pin := 4609042389500912421)
+
+#rfc_acceptance X509CodecPemParse.pem_label_both_rfc
+  (witness := ⟨X509CodecPem.dash, X509CodecPemParse.begun,
+    Or.inr ⟨X509CodecPemParse.begun_state, rfl⟩, rfl, rfl, rfl, rfl, 0#usize, trivial⟩)
+  (mutant x509.PemBlocks.impl.boundary := fun s _ _ => ok (.Ok true, s))
+  (refutes := fun claim => X509CodecPemParse.label_mutant_refuted claim)
+  (pin := 2778313165561465637)
+
 #rfc_coverage (spec := X509ProtoSpec, X509Pem, X509CrlSpec)
-  X509Spec.Certificate.der => X509Codec.certificate_tag_rfc
-  X509Spec.TBSCertificate.der => X509Codec.tbs_certificate_tag_rfc
-  X509Spec.AlgorithmIdentifier.der => X509Codec.algorithm_identifier_tag_rfc
-  X509Spec.DName.der => X509Codec.name_tag_rfc
-  X509Spec.Validity.der => X509Codec.validity_tag_rfc
-  X509Spec.SubjectPublicKeyInfo.der => X509Codec.public_key_info_tag_rfc
-  X509Spec.Extension.der => X509Codec.extension_tag_rfc
-  X509Spec.Time.der => X509CodecTags.time_tag_rfc
-  X509Spec.GeneralName.der => X509CodecTags.general_name_tag_rfc
-  X509Spec.rdnDer => X509CodecTags.rdn_tag_rfc
-  X509Spec.ATV.der => X509CodecTags.attribute_tag_rfc
-  X509Spec.oidDer => X509CodecTags.oid_tag_rfc
-  X509Spec.intDer => X509CodecTags.integer_tag_rfc
-  X509Spec.boolDer => X509CodecTags.boolean_tag_rfc
-  X509Spec.octetsDer => X509CodecTags.octets_tag_rfc
-  X509Spec.bitsDer => X509CodecTags.bits_tag_rfc
-  X509Spec.DistributionPoint.der => X509CodecFields.distribution_point_fields_rfc
-  X509Spec.AccessDescription.der => X509CodecTags.access_description_tag_rfc
-  X509Spec.Crl.CertificateList.der => X509CodecTags.crl_tag_rfc
-  X509Spec.Crl.TBSCertList.der => X509CodecTags.tbs_cert_list_tag_rfc
-  X509Spec.Crl.RevokedCertificate.der => X509CodecTags.revoked_certificate_tag_rfc
-  X509Spec.Pem.Label => X509CodecPem.pem_label_rfc
-  X509Spec.Pem.LabelChar => X509CodecPem.pem_label_rfc
   X509Spec.isIA5 => X509CodecNames.ia5_rfc
   X509Spec.Scheme => X509CodecNames.uri_scheme_rfc
   X509Spec.isAlpha => X509CodecNames.is_letter_rfc
   X509Spec.isDigit => X509CodecNames.is_digit_rfc
-  X509Spec.Pem.W => X509CodecNames.pem_blank_rfc
+  X509Spec.Pem.Label => X509CodecPemParse.pem_label_both_rfc
+  X509Spec.Pem.LabelChar => X509CodecPemParse.pem_label_both_rfc
+  X509Spec.Pem.Base64Char => X509CodecPemParse.base64_digit_rfc
+  -- Whole encodings: only the identifier that starts them is proved
+  -- (X509Codec, X509CodecTags, X509CodecFields), not their lengths,
+  -- contents or fields, and the streaming parser `Get` that decodes them is
+  -- not proved.
+  X509Spec.Certificate.der => not covered
+  X509Spec.TBSCertificate.der => not covered
+  X509Spec.AlgorithmIdentifier.der => not covered
+  X509Spec.DName.der => not covered
+  X509Spec.Validity.der => not covered
+  X509Spec.SubjectPublicKeyInfo.der => not covered
+  X509Spec.Extension.der => not covered
+  X509Spec.Time.der => not covered
+  X509Spec.GeneralName.der => not covered
+  X509Spec.rdnDer => not covered
+  X509Spec.ATV.der => not covered
+  X509Spec.oidDer => not covered
+  X509Spec.intDer => not covered
+  X509Spec.boolDer => not covered
+  X509Spec.octetsDer => not covered
+  X509Spec.bitsDer => not covered
+  X509Spec.DistributionPoint.der => not covered
+  X509Spec.AccessDescription.der => not covered
+  X509Spec.Crl.CertificateList.der => not covered
+  X509Spec.Crl.TBSCertList.der => not covered
+  X509Spec.Crl.RevokedCertificate.der => not covered
+  -- W: `pem_blank_rfc` proves the whitespace the parser skips within a
+  -- line, which is W without CR and LF; how it reads CR and LF is in the
+  -- unproved line handling.
+  X509Spec.Pem.W => not covered
   X509Spec.ExtValue.der => not covered
   X509Spec.Crl.CrlExtValue.der => not covered
   X509Spec.Crl.EntryExtValue.der => not covered
@@ -548,7 +573,6 @@ open X509CodecFields in
   X509Spec.RetrievedResource.ContainsCrl => not covered
   X509Spec.Str.SizeIn => not covered
   X509Spec.Time.Syntax => not covered
-  X509Spec.Pem.Base64Char => not covered
   X509Spec.Pem.Base64Decodes => not covered
   X509Spec.Pem.Base64Finl => not covered
   X509Spec.Pem.Base64Line => not covered

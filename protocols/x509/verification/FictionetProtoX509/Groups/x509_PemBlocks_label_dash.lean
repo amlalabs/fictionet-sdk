@@ -6,6 +6,7 @@ public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_PemEvent
 public import FictionetProtoX509.Groups.x509_PemBlocks_prefix_byte
 public import FictionetProtoX509.Groups.x509_pem_blank
+public import FictionetProtoX509.Groups.x509_label_byte_refused
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -117,64 +118,8 @@ def x509.PemBlocks.impl.boundary
           match cf with
           | core.ops.control_flow.ControlFlow.Continue _ =>
             let b ←
-              match self1.boundary.label_len.val with
-              | 0 =>
-                match byte with
-                | 32#uscalar => ok true
-                | _ =>
-                  if self1.boundary.separator
-                  then
-                    match byte with
-                    | 32#uscalar => ok true
-                    | _ =>
-                      if 0#u8 <= byte
-                      then
-                        if byte <= 31#u8
-                        then ok true
-                        else if 127#u8 <= byte
-                             then ok true
-                             else ok false
-                      else if 127#u8 <= byte
-                           then ok true
-                           else ok false
-                  else
-                    if 0#u8 <= byte
-                    then
-                      if byte <= 31#u8
-                      then ok true
-                      else if 127#u8 <= byte
-                           then ok true
-                           else ok false
-                    else if 127#u8 <= byte
-                         then ok true
-                         else ok false
-              | _ =>
-                if self1.boundary.separator
-                then
-                  match byte with
-                  | 32#uscalar => ok true
-                  | _ =>
-                    if 0#u8 <= byte
-                    then
-                      if byte <= 31#u8
-                      then ok true
-                      else if 127#u8 <= byte
-                           then ok true
-                           else ok false
-                    else if 127#u8 <= byte
-                         then ok true
-                         else ok false
-                else
-                  if 0#u8 <= byte
-                  then
-                    if byte <= 31#u8
-                    then ok true
-                    else if 127#u8 <= byte
-                         then ok true
-                         else ok false
-                  else if 127#u8 <= byte
-                       then ok true
-                       else ok false
+              x509.label_byte_refused self1.boundary.label_len
+                self1.boundary.separator byte
             if b
             then ok (core.result.Result.Err x509.Error.Pem, self1)
             else
