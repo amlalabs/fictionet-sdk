@@ -39,6 +39,26 @@ pub struct Built {
 }
 
 impl Built {
+    /// No segment: what a host keeps before it builds one.
+    pub const NONE: Self = Self {
+        plan: Plan {
+            flags: 0,
+            seq: 0,
+            text: 0,
+        },
+        outgoing: Outgoing {
+            source_port: 0,
+            destination_port: 0,
+            sequence: 0,
+            acknowledgment: 0,
+            flags: 0,
+            window: 0,
+            urgent: 0,
+            options: Summary::absent(),
+        },
+        header: 0,
+    };
+
     /// The whole segment's length.
     #[must_use]
     pub const fn length(&self) -> usize {

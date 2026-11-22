@@ -180,8 +180,8 @@ impl Context {
 
     /// The time of the last poll in milliseconds.
     pub(crate) const fn now_ms(&self) -> u64 {
-        let ms = self.now.total_millis();
-        if ms < 0 { 0 } else { ms as u64 }
+        let micros = self.now.total_micros();
+        if micros < 0 { 0 } else { micros as u64 / 1000 }
     }
 
     /// The interface's addresses.
