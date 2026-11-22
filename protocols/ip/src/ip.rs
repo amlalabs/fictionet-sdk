@@ -158,6 +158,7 @@ impl ReadIpv4 {
         if self.option_length || self.option_left != 0 {
             return Err(Error::Option);
         }
+        check_v4_option_contents(&self.header, self.length)?;
         let total = (u16::from(self.header[2]) << 8) | u16::from(self.header[3]);
         self.payload_length = usize::from(total)
             .checked_sub(self.length)
@@ -464,6 +465,108 @@ fn check_v4_options(bytes: &[u8]) -> Result<(), Error> {
     } else {
         Ok(())
     }
+}
+
+/// RFC 791 3.1, the contents of the options of a header of `length` octets
+/// whose options are framed: `Option` for an option that breaks a rule of
+/// its definition (`option_breaks`). Options after End of Option List are
+/// padding.
+fn check_v4_option_contents(header: &[u8; 60], length: usize) -> Result<(), Error> {
+    let mut at = 20usize;
+    while at < length {
+        at = next_v4_option(header, at, length)?;
+    }
+    Ok(())
+}
+
+/// The position after the option at `at`: `length` at End of Option List,
+/// whose remainder is padding.
+fn next_v4_option(header: &[u8; 60], at: usize, length: usize) -> Result<usize, Error> {
+    let kind = octet(header, at);
+    if kind == 0 {
+        return Ok(length);
+    }
+    if kind == 1 {
+        return Ok(at + 1);
+    }
+    let size = octet(header, at + 1);
+    let pointer = octet(header, at + 2);
+    let flags = octet(header, at + 3);
+    if size < 2 {
+        return Err(Error::Option);
+    }
+    if option_breaks(kind, size, pointer, flags) {
+        return Err(Error::Option);
+    }
+    Ok(at + usize::from(size))
+}
+
+/// The octet at `at` of the header, zero past its sixty.
+const fn octet(header: &[u8; 60], at: usize) -> u8 {
+    if at < 60 { header[at] } else { 0 }
+}
+
+/// Whether an option of type `kind` and length `size`, whose third and
+/// fourth octets are `pointer` and `flags`, breaks a rule of its definition
+/// (RFC 791 3.1): Internet Timestamp, the route options, and Router Alert
+/// (RFC 2113 2.1, length four). Every such rule is one a receiver must
+/// reject for. Other types have no rule on their contents (RFC 1122
+/// 3.2.1.8).
+const fn option_breaks(kind: u8, size: u8, pointer: u8, flags: u8) -> bool {
+    match kind {
+        68 => timestamp_breaks(size, pointer, flags),
+        7 | 131 | 137 => route_breaks(size, pointer),
+        148 => size != 4,
+        _ => false,
+    }
+}
+
+/// Record Route, Loose and Strict Source Route (RFC 791 3.1): length three
+/// plus a whole number of addresses, a pointer of at least four on an
+/// address boundary, and room for a whole address where the pointer is
+/// inside the option.
+const fn route_breaks(size: u8, pointer: u8) -> bool {
+    if size < 3 {
+        return true;
+    }
+    if !(size - 3).is_multiple_of(4) {
+        return true;
+    }
+    if pointer < 4 {
+        return true;
+    }
+    if pointer > size {
+        return false;
+    }
+    if !pointer.is_multiple_of(4) {
+        return true;
+    }
+    pointer > size - 3
+}
+
+/// Internet Timestamp (RFC 791 3.1): length at least four, a pointer of at
+/// least five, flag 0, 1 or 3; inside the option, a pointer on an entry
+/// boundary with room for a whole entry (four octets for flag 0, eight for
+/// 1 and 3); past it, an overflow count below fifteen.
+const fn timestamp_breaks(size: u8, pointer: u8, flags: u8) -> bool {
+    if size < 4 {
+        return true;
+    }
+    if pointer < 5 {
+        return true;
+    }
+    let entry: u16 = match flags & 15 {
+        0 => 4,
+        1 | 3 => 8,
+        _ => return true,
+    };
+    if pointer > size {
+        return flags >> 4 == 15;
+    }
+    if !(pointer as u16 - 5).is_multiple_of(entry) {
+        return true;
+    }
+    pointer as u16 + entry - 1 > size as u16
 }
 
 /// An emitter holding only the at-most sixty header octets.
@@ -1222,6 +1325,77 @@ mod tests {
                 },
             ),
         ]
+    }
+
+    /// Reads a header carrying `options`, padded with End of Option List to
+    /// a whole word.
+    fn read_with_options(options: &[u8]) -> Result<bool, Error> {
+        let mut backing = std::vec::Vec::from(options);
+        while !backing.len().is_multiple_of(4) {
+            backing.push(0);
+        }
+        let header = Ipv4 {
+            traffic_class: 0,
+            payload_length: 0,
+            identification: 1,
+            dont_fragment: false,
+            more_fragments: false,
+            fragment_offset: 0,
+            ttl: 64,
+            protocol: protocol::UDP,
+            source: [192, 0, 2, 1],
+            destination: [192, 0, 2, 2],
+            options: Span {
+                start: 0,
+                end: backing.len(),
+            },
+        };
+        let bytes = emit_in(PutIpv4::new(header, &backing)?, 3);
+        match same_however_cut(ReadIpv4::new, &bytes) {
+            Ok(_) => Ok(true),
+            Err(Error::Option) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    #[test]
+    fn ipv4_option_contents_are_checked() -> Result<(), Error> {
+        let cases: [(&[u8], bool); 24] = [
+            // Record Route (7): one address, pointer at it, past it, or off.
+            (&[7, 7, 4, 0, 0, 0, 0], true),
+            (&[7, 7, 8, 9, 9, 9, 9], true),
+            (&[7, 7, 3, 0, 0, 0, 0], false),
+            (&[7, 7, 5, 0, 0, 0, 0], false),
+            (&[7, 6, 4, 0, 0, 0], false),
+            (&[7, 2], false),
+            (&[7, 3, 4], true),
+            // Loose (131) and Strict (137) Source Route, two addresses.
+            (&[131, 11, 8, 1, 2, 3, 4, 5, 6, 7, 8], true),
+            (&[137, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8], true),
+            (&[137, 11, 10, 1, 2, 3, 4, 5, 6, 7, 8], false),
+            // Internet Timestamp (68): flag 0 entries of four octets.
+            (&[68, 12, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0], true),
+            (&[68, 12, 13, 0, 0, 0, 0, 0, 0, 0, 0, 0], true),
+            (&[68, 12, 13, 0xf0, 0, 0, 0, 0, 0, 0, 0, 0], false),
+            (&[68, 12, 13, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0], true),
+            (&[68, 12, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0], false),
+            (&[68, 12, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0], false),
+            (&[68, 12, 5, 2, 0, 0, 0, 0, 0, 0, 0, 0], false),
+            // Flags 1 and 3: entries of eight octets.
+            (&[68, 12, 5, 1, 0, 0, 0, 0, 0, 0, 0, 0], true),
+            (&[68, 12, 5, 3, 0, 0, 0, 0, 0, 0, 0, 0], true),
+            (&[68, 8, 5, 1, 0, 0, 0, 0], false),
+            (&[68, 3, 5], false),
+            // Router Alert (148, RFC 2113): length four.
+            (&[148, 4, 0, 0], true),
+            (&[148, 6, 0, 0, 0, 0], false),
+            // Types with no rule on their contents.
+            (&[200, 3, 9, 130, 5, 1, 2, 3, 1, 0, 0, 0], true),
+        ];
+        for (options, valid) in cases {
+            assert!(read_with_options(options)? == valid, "{options:?}");
+        }
+        Ok(())
     }
 
     #[test]
