@@ -59,7 +59,11 @@ and every Lean package that requires it.
   refusal that holds the record handed up (`backUp`), takes it; a call of
   the layer's API (`Calls.Api`, a translated function over the shared
   interfaces' call and answer records; `Api.none` for a layer with none)
-  is taken and its answer handed up; `wrap` takes the unit and writes the
+  is taken and its answer handed up; a record the layer owes up with no
+  input (`pull`: the link's address reports and parameters, a neighbour
+  found unreachable) is handed up one step a call (`layer.Pulled`: `Up`,
+  `Taken` on the way, `Nothing`), and a refusal of it is taken like one of
+  an arrival's record; `wrap` takes the unit and writes the
   header in front of it, its output being the buffer padded with zeros to
   the least length its header asks (`Header.least`, `Calls.pad`: the join
   writes the padding on the layer's behalf), `emit` writes exactly the
@@ -68,8 +72,8 @@ and every Lean package that requires it.
   3.4) for a unit it can never send, the SEND taken and the error handed up
   (`Asked.request`, `Told.never`); the layer above then drops that unit
   (`unsent`), the SEND handed down and the error taken from below
-  (`Item.request`, `Ev.unsent`, `Took.never`); with `prepare` none and no
-  wake the log is `Finished`;
+  (`Item.request`, `Ev.unsent`, `Took.never`); with `prepare` none, no
+  wake and `pull` answering `Nothing` the log is `Finished`;
   deadlines are met. `Calls.nothing_fails`: the layer that does nothing
   meets no RFC spec; `Calls.nothing_only_drops`: with any wake it meets only
   one that lets every input be dropped (it owes nothing, so it never has
@@ -81,7 +85,10 @@ and every Lean package that requires it.
   `Chain` keeps each part's invariant with the parts `Linked` (the records
   the lower handed up are what was offered to the upper, what the lower took
   from above is what the upper handed down, refusals included); its API is
-  the upper layer's (`chainApi`). `Calls.chain_answers`: a `Chain` takes a
+  the upper layer's (`chainApi`). `chain_pull`, `pair_pull`: one step of
+  what a chain or pair owes up, a record the lower layer owes going to the
+  upper layer as an arrival does; the caller (net's poll) asks until
+  `Nothing`, so no join loops on a layer below it. `Calls.chain_answers`: a `Chain` takes a
   refusal of what it handed up as its upper layer does, so chains nest on
   either side. `Calls.pair_lawful`: a `Pair` keeps a `Merge` of its parts
   by number (`Merge.arrivals_first`, `Merge.arrivals_second`: each upper

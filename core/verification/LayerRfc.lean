@@ -114,12 +114,15 @@ timed at the call (`Rfc.At (r.clock l now)`).
   answers `Later` only while the layer has work: after `want` it has a wake
   or an output to prepare (`Busy`); a unit it can never send it refuses
   (`Never`), which needs no work.
-* Nothing owed is left: when `prepare` answers `none` and the wake is
-  never (`u64::MAX`), the log is `Finished`, unless a deadline was already
+* Records owed up with no input (`pull`: the link's address reports and
+  parameters, a neighbour found unreachable) go up as records handed up,
+  one step a call (`Pulled`): `Up`, `Taken` on the way, or `Nothing`.
+* Nothing owed is left: when `prepare` answers `none`, the wake is never
+  (`u64::MAX`) and `pull` answers `Nothing`, the log is `Finished`, unless a deadline was already
   missed when the last event was logged. Outputs made are always handed
   over (`Kept`), so none is ever owed but unsent.
 * Deadlines are met. A call at a time `c` the log could still be finished
-  from leaves it finishable from `c` (`arrive`, `refused`, `call`, `want`,
+  from leaves it finishable from `c` (`arrive`, `refused`, `call`, `pull`, `want`,
   `wrap`, a `prepare` that answers `some`, `emit`): what an input requires
   by `c` is done by the `prepare` and `emit` calls of the same poll. A
   `prepare` that answers `none` at `c` leaves the log finishable from
@@ -534,6 +537,13 @@ def answer : layer.Arrival Ab Rf → List (Ev Bl Ab Rq Ur Rd Rf Q A N)
   | .Held => []
   | .Refused f => [.down (.refusal f)]
 
+/-- The items a `pull` hands over: the record for `Up`, nothing for a
+record taken on the way or for nothing owed. -/
+def pulled : layer.Pulled Ab → List (Ev Bl Ab Rq Ur Rd Rf Q A N)
+  | .Up a => [.up (.record a)]
+  | .Taken => []
+  | .Nothing => []
+
 /-- The octets `o` padded with zero octets up to `n`, as a join pads an
 output shorter than the least length its header asks (RFC 894: "the data
 field should be padded (with octets of zero) to meet the Ethernet minimum
@@ -698,6 +708,19 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
     ∃ x s' es, api.call s now q = ok (x, s') ∧
       Rel s' (l ++ es) (h ++ [.above (.call q), .up (.answer x)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
+  /-- `pull` hands up a record the layer owes with no input (the link's
+  address reports and parameters, RFC 4862 5.4.5 and 5.5.4; a neighbour it
+  found unreachable, RFC 4861 7.3.3), or takes one step of it: events at
+  the call take nothing from below and hand up what `pull` gives. Right
+  after an `Up`, the upper layer's refusal of the record handed up is taken
+  as an input from above. -/
+  pull : ∀ {s l h} (now : U64), Rel s l h →
+    ∃ p s' es, m.pull s now = ok (p, s') ∧ Rel s' (l ++ es) (h ++ pulled p) ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
+      ∀ x, p = .Up x → ∀ why, backUp why x → ∃ s'' es', m.refused s' now why = ok s'' ∧
+        Rel s'' (l ++ es ++ es') (h ++ [.up (.record x), .above (.refusal why)]) ∧
+        r.At (r.clock (l ++ es) now) es' ∧
+        OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)
   /-- `header` changes nothing. With `Now hd`, `wrap` writes the header in
   front of the unit, leaves the unit as it is, and its events take the unit
   from above and make the buffer, padded to `hd.least`, an output down; and
@@ -730,7 +753,8 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
   writes exactly `hd.len` octets, and its events make them an output down;
   or, when the layer below can never send it, `unsent` drops it, and its
   events hand down the SEND and take its error (RFC 1122 3.4). With `none`,
-  what was due by now was done, and with no wake nothing is owed. -/
+  what was due by now was done, and with no wake and nothing owed up
+  (`pull` answers `Nothing`) nothing is owed. -/
   prepare : ∀ {s l h} (now : U64), Rel s l h → ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
     Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
     (∀ hd, o = some hd → hd.len.val ≤ bound ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
@@ -745,6 +769,7 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
     (o = none → OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
       ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
+        (∃ s'', m.pull s' now = ok (.Nothing, s'')) →
         r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es))
   /-- The wake comes before every time the log can be finished only
   before, unless a deadline was already missed. -/
@@ -840,6 +865,11 @@ inductive Reach (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A)
   | call {s s' : S} {now : U64} {q : Q} {x : A} :
       Reach m api backUp s₀ s → api.admits s q → api.call s now q = ok (x, s') →
       Reach m api backUp s₀ s'
+  | pull {s s' : S} {now : U64} {p : layer.Pulled Ab} :
+      Reach m api backUp s₀ s → m.pull s now = ok (p, s') → Reach m api backUp s₀ s'
+  | pulledRefused {s s' s'' : S} {now : U64} {x : Ab} {why : Ur} :
+      Reach m api backUp s₀ s → m.pull s now = ok (.Up x, s') → backUp why x →
+      m.refused s' now why = ok s'' → Reach m api backUp s₀ s''
   | want {s s' : S} {now : U64} {rq : Rq} :
       Reach m api backUp s₀ s → m.LayerInst.want s now rq = ok s' → Reach m api backUp s₀ s'
   | prepare {s s' : S} {now : U64} {o : Option (layer.Header Rd)} :
@@ -938,6 +968,25 @@ theorem MeetsRfc.reach (hm : MeetsRfc m api r rd bound back backUp Rel) {s₀ s 
     simp only [ok.injEq, Prod.mk.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'
     exact ⟨_, _, r', pl.trans (List.prefix_append _ _), ph.trans (List.prefix_append _ _)⟩
+  | pull _ e ih =>
+    obtain ⟨l₁, h₁, r₁, pl, ph⟩ := ih
+    obtain ⟨p, s', es, e', r', -⟩ := hm.pull _ r₁
+    rw [e] at e'
+    simp only [ok.injEq, Prod.mk.injEq] at e'
+    obtain ⟨rfl, rfl⟩ := e'
+    exact ⟨_, _, r', pl.trans (List.prefix_append _ _), ph.trans (List.prefix_append _ _)⟩
+  | pulledRefused _ ep hb er ih =>
+    obtain ⟨l₁, h₁, r₁, pl, ph⟩ := ih
+    obtain ⟨p, s', es, e', -, -, -, k⟩ := hm.pull _ r₁
+    rw [ep] at e'
+    simp only [ok.injEq, Prod.mk.injEq] at e'
+    obtain ⟨rfl, rfl⟩ := e'
+    obtain ⟨s'', es', er', r'', -⟩ := k _ rfl _ hb
+    rw [er] at er'
+    simp only [ok.injEq] at er'
+    subst er'
+    refine ⟨_, _, r'', pl.trans ?_, ph.trans (List.prefix_append _ _)⟩
+    rw [List.append_assoc]; exact List.prefix_append _ _
   | want _ e ih =>
     obtain ⟨l₁, h₁, r₁, pl, ph⟩ := ih
     obtain ⟨s', es, e', r', -⟩ := hm.want _ _ r₁
@@ -1053,7 +1102,8 @@ section Nothing
 variable {S Bl Ab Rq Rd Rf Ur N K : Type}
 
 /-- The layer that does nothing: every call leaves the state as it is,
-`arrive` answers `Done`, `header` and `prepare` answer `none`, `emit` and
+`arrive` answers `Done`, `header` answers `Later`, `prepare` `none`,
+`pull` `Nothing`, `emit` and
 `wrap` leave the buffer as it is, and the wake is `wake`. -/
 def nothing (S Bl Ab Rf Ur Rq Rd N : Type) (wake : U64) : layer.Takes S Bl Ab Rf Ur Rq Rd N Unit where
   LayerInst := {
@@ -1069,6 +1119,7 @@ def nothing (S Bl Ab Rf Ur Rq Rd N : Type) (wake : U64) : layer.Takes S Bl Ab Rf
   refused s _ _ := ok s
   held _ := ok none
   held_refused _ _ := ok ()
+  pull s _ := ok (.Nothing, s)
 
 variable {E B U W D Q A : Type}
 
