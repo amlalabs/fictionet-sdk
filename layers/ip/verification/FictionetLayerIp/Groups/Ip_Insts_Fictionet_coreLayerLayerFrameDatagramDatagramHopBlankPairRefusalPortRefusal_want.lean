@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerBoundary.Groups.Datagram
-public import FictionetLayerIp.Groups.Ip
+public import FictionetLayerIp.Groups.reasm_Phase
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,13 +20,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_layer_boundary::Frame, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Hop, fictionet_layer_boundary::Blank, fictionet_core::layer::PairRefusal<fictionet_layer_boundary::PortRefusal>> for fictionet_layer_ip::Ip}::want]:
+/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_layer_boundary::Frame, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Hop, fictionet_layer_boundary::Blank, fictionet_core::layer::PairRefusal<fictionet_layer_boundary::PortRefusal>> for fictionet_layer_ip::Ip<B>}::want]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def
   Ip.Insts.Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal.want
-  (self : Ip) (_now : Std.U64) (_request : fictionet_layer_boundary.Datagram) :
-  Result Ip
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : Ip B) (_now : Std.U64) (_request : fictionet_layer_boundary.Datagram)
+  :
+  Result (Ip B)
   := do
   ok self
 

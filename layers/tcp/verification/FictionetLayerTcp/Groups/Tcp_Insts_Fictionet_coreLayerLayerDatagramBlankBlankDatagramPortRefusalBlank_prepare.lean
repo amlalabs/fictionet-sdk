@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetLayerBoundary.Groups.Datagram
+public import FictionetLayerBoundary.Groups.Kind
 public import FictionetLayerBoundary.Groups.Rows
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.output_Plan
@@ -47,7 +48,15 @@ def
   | some p =>
     let (len, network) := p
     let a ← addresses_of network
-    ok (some { len, requested := { addresses := a, protocol := PROTOCOL } },
-      self1)
+    ok (some
+      {
+        len,
+        requested :=
+          {
+            addresses := a,
+            protocol := PROTOCOL,
+            kind := fictionet_layer_boundary.Kind.Unit
+          }
+      }, self1)
 
 end fictionet_layer_tcp

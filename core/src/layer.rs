@@ -4,10 +4,15 @@
 //! layer above or below it. Octets that arrive are read where they lie: a
 //! layer reads its header and answers the range of the same octets it hands
 //! up, with what it says of them, and the layer above reads that range in
-//! the same call. Octets that leave are written in place, top first: the
-//! upper layer writes its unit at the offset the lower layers' headers
-//! need, then each lower layer writes its header in front. Nothing is held
-//! between two layers, so nothing is copied between them.
+//! the same call. A layer that gathers a unit from several arrivals (IP's
+//! reassembly) keeps it in its own memory and hands up a range of that
+//! instead ([`Arrival::Held`]): the layer above reads it through
+//! [`Layer::held`] in the same call, and the layer is told when it may let
+//! the unit go ([`Layer::release`]). Octets that leave are written in
+//! place, top first: the upper layer writes its unit at the offset the
+//! lower layers' headers need, then each lower layer writes its header in
+//! front. Nothing is held between two layers, so nothing is copied between
+//! them.
 //!
 //! [`Chain`] joins a lower and an upper layer into one layer, and [`Pair`]
 //! joins two upper layers over one lower by what the lower says of each
@@ -58,6 +63,18 @@ pub trait Layer {
     /// unit `octets` (the whole unit as this layer took it), for `why`.
     fn refused(&mut self, now: u64, below: &Self::Below, octets: &[u8], why: Self::UpperRefusal);
 
+    /// The unit this layer holds in its own memory, a range of which it
+    /// handed up with [`Arrival::Held`]; empty when it holds none.
+    fn held(&self) -> &[u8];
+
+    /// The layer above refused the octets this layer handed up from the
+    /// unit it holds ([`Layer::held`]), for `why`.
+    fn refused_held(&mut self, now: u64, why: Self::UpperRefusal);
+
+    /// The layer above is done with the unit this layer handed up with
+    /// [`Arrival::Held`]: this layer may let it go.
+    fn release(&mut self);
+
     /// The header this layer writes in front of a unit the layer above
     /// sends with `request`, its length and what it asks of the layer
     /// below; `None` while it cannot send it now (an address not yet
@@ -93,6 +110,10 @@ pub enum Arrival<A, R> {
     Done,
     /// `octets[start..end]` go up, with what this layer says of them.
     Up(Range<A>),
+    /// `held()[start..end]` go up, from the unit this layer holds in its
+    /// own memory ([`Layer::held`]), with what it says of them. The unit
+    /// stays held until [`Layer::release`].
+    Held(Range<A>),
     /// Refused, for the layer below to answer.
     Refused(R),
 }
@@ -134,6 +155,17 @@ pub enum Pending<R> {
     },
 }
 
+/// Where the unit a chain last handed on up lies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Holder {
+    /// In the octets that arrived: the chain holds nothing.
+    Arrival,
+    /// In the unit the lower layer holds ([`Layer::held`]).
+    Lower,
+    /// In the unit the upper layer holds.
+    Upper,
+}
+
 /// A lower and an upper layer, joined, as one layer.
 ///
 /// `R` is what the upper layer asks of the lower with a unit it sends, and
@@ -145,10 +177,13 @@ pub struct Chain<L, U, R, A> {
     pub upper: U,
     /// What `prepare` chose.
     pub pending: Pending<R>,
-    /// The range of the last arrival the upper layer handed on up, and what
+    /// The range of the last unit the upper layer handed on up, and what
     /// the lower layer said of it: where a refusal from above the chain is
-    /// answered.
+    /// answered. The range is of the arriving octets, or of the unit the
+    /// lower layer holds when `holder` is [`Holder::Lower`].
     pub passed: Option<Range<A>>,
+    /// Where the unit the chain last handed on up lies.
+    pub holder: Holder,
 }
 
 impl<L, U, R, A> Chain<L, U, R, A> {
@@ -159,6 +194,7 @@ impl<L, U, R, A> Chain<L, U, R, A> {
             upper,
             pending: Pending::Nothing,
             passed: None,
+            holder: Holder::Arrival,
         }
     }
 }
@@ -168,12 +204,16 @@ impl<L, U, R, A> Chain<L, U, R, A> {
 ///
 /// When the upper layer hands the unit on up, the lower layer's range is
 /// kept in `passed`, so a refusal from further up reaches the upper layer
-/// with the octets it read.
+/// with the octets it read. A unit the lower layer holds is read through
+/// [`Layer::held`] and released once the upper layer is done with it;
+/// when the upper layer hands it on up, the answer is [`Arrival::Held`],
+/// `holder` says whose memory it lies in, and the caller releases it.
 #[inline(always)]
 pub fn arrive_through<L, U>(
     lower: &mut L,
     upper: &mut U,
     passed: &mut Option<Range<L::Above>>,
+    holder: &mut Holder,
     now: u64,
     below: &L::Below,
     octets: &[u8],
@@ -188,11 +228,16 @@ where
             match upper.arrive(now, &range.said, &octets[start..range.end]) {
                 Arrival::Up(inner) => {
                     *passed = Some(range);
+                    *holder = Holder::Arrival;
                     Arrival::Up(Range {
                         start: start + inner.start,
                         end: start + inner.end,
                         said: inner.said,
                     })
+                }
+                Arrival::Held(inner) => {
+                    *holder = Holder::Upper;
+                    Arrival::Held(inner)
                 }
                 Arrival::Refused(why) => {
                     lower.refused(now, below, octets, why);
@@ -201,8 +246,54 @@ where
                 Arrival::Done => Arrival::Done,
             }
         }
+        Arrival::Held(range) => arrive_held(lower, upper, passed, holder, now, range),
         Arrival::Refused(why) => Arrival::Refused(why),
         Arrival::Done => Arrival::Done,
+    }
+}
+
+/// The upper layer's arrival on the range `range` of the unit the lower
+/// layer holds: the lower layer lets the unit go once the upper is done
+/// with it, unless the upper hands it on up from there.
+#[inline(always)]
+fn arrive_held<L, U>(
+    lower: &mut L,
+    upper: &mut U,
+    passed: &mut Option<Range<L::Above>>,
+    holder: &mut Holder,
+    now: u64,
+    range: Range<L::Above>,
+) -> Arrival<U::Above, L::Refusal>
+where
+    L: Layer,
+    U: Layer<Below = L::Above, Refusal = L::UpperRefusal>,
+{
+    let start = range.start;
+    let answer = upper.arrive(now, &range.said, &lower.held()[start..range.end]);
+    match answer {
+        Arrival::Up(inner) => {
+            *passed = Some(range);
+            *holder = Holder::Lower;
+            Arrival::Held(Range {
+                start: start + inner.start,
+                end: start + inner.end,
+                said: inner.said,
+            })
+        }
+        Arrival::Held(inner) => {
+            lower.release();
+            *holder = Holder::Upper;
+            Arrival::Held(inner)
+        }
+        Arrival::Refused(why) => {
+            lower.refused_held(now, why);
+            lower.release();
+            Arrival::Done
+        }
+        Arrival::Done => {
+            lower.release();
+            Arrival::Done
+        }
     }
 }
 
@@ -358,6 +449,7 @@ where
             &mut self.lower,
             &mut self.upper,
             &mut self.passed,
+            &mut self.holder,
             now,
             below,
             octets,
@@ -368,10 +460,55 @@ where
     /// the range of `octets` it read when it handed the unit on.
     #[inline(always)]
     fn refused(&mut self, now: u64, _below: &L::Below, octets: &[u8], why: U::UpperRefusal) {
+        if !matches!(self.holder, Holder::Arrival) {
+            return;
+        }
         if let Some(range) = &self.passed {
             self.upper
                 .refused(now, &range.said, &octets[range.start..range.end], why);
         }
+    }
+
+    /// The unit the chain handed on up with [`Arrival::Held`]: the lower
+    /// layer's or the upper layer's.
+    #[inline(always)]
+    fn held(&self) -> &[u8] {
+        match self.holder {
+            Holder::Lower => self.lower.held(),
+            Holder::Upper => self.upper.held(),
+            Holder::Arrival => &[],
+        }
+    }
+
+    /// A refusal from above the chain of a unit it handed on up with
+    /// [`Arrival::Held`]: the upper layer's to answer, for the range of
+    /// the lower layer's unit it read, or for its own unit.
+    #[inline(always)]
+    fn refused_held(&mut self, now: u64, why: U::UpperRefusal) {
+        match self.holder {
+            Holder::Lower => {
+                if let Some(range) = &self.passed {
+                    self.upper.refused(
+                        now,
+                        &range.said,
+                        &self.lower.held()[range.start..range.end],
+                        why,
+                    );
+                }
+            }
+            Holder::Upper => self.upper.refused_held(now, why),
+            Holder::Arrival => {}
+        }
+    }
+
+    #[inline(always)]
+    fn release(&mut self) {
+        match self.holder {
+            Holder::Lower => self.lower.release(),
+            Holder::Upper => self.upper.release(),
+            Holder::Arrival => {}
+        }
+        self.holder = Holder::Arrival;
     }
 
     #[inline(always)]
@@ -456,6 +593,8 @@ pub struct Pair<A, B> {
     pub second_number: u32,
     /// Whose output `prepare` chose, and whose turn is first next.
     pub turn: Turn,
+    /// Which layer last handed up a unit it holds ([`Arrival::Held`]).
+    pub holder: Turn,
 }
 
 impl<A, B> Pair<A, B> {
@@ -468,6 +607,7 @@ impl<A, B> Pair<A, B> {
             second,
             second_number,
             turn: Turn::First,
+            holder: Turn::First,
         }
     }
 }
@@ -511,6 +651,14 @@ where
         };
         match answer {
             Arrival::Up(range) => Arrival::Up(range),
+            Arrival::Held(range) => {
+                self.holder = if number == self.first_number {
+                    Turn::First
+                } else {
+                    Turn::Second
+                };
+                Arrival::Held(range)
+            }
             Arrival::Refused(why) => Arrival::Refused(PairRefusal::Refused(why)),
             Arrival::Done => Arrival::Done,
         }
@@ -521,6 +669,30 @@ where
         match why {
             Either::First(w) => self.first.refused(now, below, octets, w),
             Either::Second(w) => self.second.refused(now, below, octets, w),
+        }
+    }
+
+    #[inline(always)]
+    fn held(&self) -> &[u8] {
+        match self.holder {
+            Turn::First => self.first.held(),
+            Turn::Second => self.second.held(),
+        }
+    }
+
+    #[inline(always)]
+    fn refused_held(&mut self, now: u64, why: Self::UpperRefusal) {
+        match why {
+            Either::First(w) => self.first.refused_held(now, w),
+            Either::Second(w) => self.second.refused_held(now, w),
+        }
+    }
+
+    #[inline(always)]
+    fn release(&mut self) {
+        match self.holder {
+            Turn::First => self.first.release(),
+            Turn::Second => self.second.release(),
         }
     }
 

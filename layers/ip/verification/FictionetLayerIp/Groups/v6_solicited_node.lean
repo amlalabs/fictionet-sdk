@@ -2,14 +2,18 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Range
-public import FictionetLayerBoundary.Groups.Addresses
 public import FictionetLayerBoundary.Groups.Blank
 public import FictionetLayerBoundary.Groups.Datagram
 public import FictionetLayerBoundary.Groups.Frame
-public import FictionetLayerIp.Groups.Ip
-public import FictionetLayerIp.Groups.v6_ICMP6
-public import FictionetLayerIp.Groups.v6_walk_loop
-public import FictionetLayerIp.Groups.v6_echo
+public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.reasm_Phase
+public import FictionetLayerIp.Groups.v6_be128_loop
+public import FictionetLayerIp.Groups.v6_V6
+public import FictionetLayerIp.Groups.v6_be16
+public import FictionetLayerIp.Groups.v6_parameter
+public import FictionetLayerIp.Groups.v6_FRAGMENT
+public import FictionetLayerIp.Groups.v6_NO_NEXT
+public import FictionetLayerIp.Groups.v6_extension_size
 public import FictionetLayerIp.Groups.v6_source_ok
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,12 +39,14 @@ def v6.solicited_node (address : Std.U128) : Result Std.U128 := do
   let i ← lift (address &&& 16777215#u128)
   ok (338963523518870617245727861372719464448#u128 ||| i)
 
-/-- [fictionet_layer_ip::v6::{fictionet_layer_ip::Ip}::for_us6]: loop 0:
+/-- [fictionet_layer_ip::v6::{fictionet_layer_ip::Host}::for_us6]: loop 0:
     Source: 'layers/ip/src/v6.rs'
     Visibility: public -/
 @[rust_loop]
-def v6.Ip.for_us6_loop
-  (self : Ip) (destination : Std.U128) («at» : Std.Usize) : Result Bool := do
+def v6.Host.for_us6_loop
+  (self : Host) (destination : Std.U128) («at» : Std.Usize) :
+  Result Bool
+  := do
   if «at» < self.config.v6_len
   then
     let c ← Array.index_usize self.config.v6 «at»
@@ -48,59 +54,59 @@ def v6.Ip.for_us6_loop
     if (c.address = destination) || (i = destination)
     then ok true
     else let at1 ← «at» + 1#usize
-         v6.Ip.for_us6_loop self destination at1
+         v6.Host.for_us6_loop self destination at1
   else ok false
 partial_fixpoint
 
-/-- [fictionet_layer_ip::v6::{fictionet_layer_ip::Ip}::for_us6]:
+/-- [fictionet_layer_ip::v6::{fictionet_layer_ip::Host}::for_us6]:
     Source: 'layers/ip/src/v6.rs'
     Visibility: public -/
-def v6.Ip.for_us6 (self : Ip) (destination : Std.U128) : Result Bool := do
+def v6.Host.for_us6 (self : Host) (destination : Std.U128) : Result Bool := do
   if destination = 338963523518870617245727861364146307073#u128
   then ok true
-  else v6.Ip.for_us6_loop self destination 0#usize
+  else v6.Host.for_us6_loop self destination 0#usize
 
 /-- [fictionet_layer_ip::v6::arrive]:
     Source: 'layers/ip/src/v6.rs'
     Visibility: public -/
 def v6.arrive
-  (ip : Ip) (now : Std.U64) (below : fictionet_layer_boundary.Frame)
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (ip : Ip B) (now : Std.U64) (below : fictionet_layer_boundary.Frame)
   (p : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival fictionet_layer_boundary.Datagram
-    fictionet_layer_boundary.Blank) × Ip)
+    fictionet_layer_boundary.Blank) × (Ip B))
   := do
-  let o ← v6.walk p
-  match o with
-  | none => ok (fictionet_core.layer.Arrival.Done, ip)
-  | some h =>
-    let b ← v6.source_ok h.source
-    if b
+  let walked ← v6.walk p
+  let b ←
+    match walked with
+    | v6.Walked.Packet _ => ok false
+    | v6.Walked.Discard => ok true
+    | v6.Walked.Problem _ => ok false
+  if b
+  then ok (fictionet_core.layer.Arrival.Done, ip)
+  else
+    let i ← v6.be128 p 8#usize
+    let b1 ← v6.source_ok i
+    if b1
     then
-      let b1 ← v6.Ip.for_us6 ip h.destination
-      if b1
+      let i1 ← v6.be128 p 24#usize
+      let b2 ← v6.Host.for_us6 ip.host i1
+      if b2
       then
-        if h.protocol = v6.ICMP6
-        then
-          let i ← h.destination >>> 120#i32
-          if i != 255#u128
+        match walked with
+        | v6.Walked.Packet h =>
+          if h.protocol = v6.FRAGMENT
           then
-            let ip1 ← v6.echo ip h p
-            ok (fictionet_core.layer.Arrival.Done, ip1)
-          else ok (fictionet_core.layer.Arrival.Done, ip)
-        else
-          ok (fictionet_core.layer.Arrival.Up
-            {
-              start := h.start,
-              «end» := h.end,
-              said :=
-                {
-                  addresses :=
-                    (fictionet_layer_boundary.Addresses.V6
-                      h.source
-                      h.destination),
-                  protocol := h.protocol
-                }
-            }, ip)
+            v6.fragment coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst ip now below.cast p h
+          else
+            let (a, h1) ← v6.deliver ip.host now h p
+            ok (a, { ip with host := h1 })
+        | v6.Walked.Discard => ok (fictionet_core.layer.Arrival.Done, ip)
+        | v6.Walked.Problem problem =>
+          let h ← v6.parameter ip.host now below.cast p problem
+          ok (fictionet_core.layer.Arrival.Done, { ip with host := h })
       else ok (fictionet_core.layer.Arrival.Done, ip)
     else ok (fictionet_core.layer.Arrival.Done, ip)
 

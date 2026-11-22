@@ -379,6 +379,14 @@ impl Layer for Link {
 
     fn refused(&mut self, _now: u64, _below: &Blank, _octets: &[u8], _why: Blank) {}
 
+    fn held(&self) -> &[u8] {
+        &[]
+    }
+
+    fn refused_held(&mut self, _now: u64, _why: Blank) {}
+
+    fn release(&mut self) {}
+
     #[inline]
     fn header(&self, request: &Hop) -> Option<Header<Blank>> {
         if matches!(self.medium, Medium::Ip) {

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerBoundary.Groups.Addresses_Insts_CoreCmpPartialEqAddresses_eq
 public import FictionetLayerBoundary.Groups.Datagram
+public import FictionetLayerBoundary.Groups.Kind_Insts_CoreCmpPartialEqKind_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,7 +28,12 @@ def Datagram.Insts.CoreCmpPartialEqDatagram.eq
   (self : Datagram) (other : Datagram) : Result Bool := do
   if self.protocol = other.protocol
   then
-    Addresses.Insts.CoreCmpPartialEqAddresses.eq self.addresses other.addresses
+    let b ←
+      Addresses.Insts.CoreCmpPartialEqAddresses.eq self.addresses
+        other.addresses
+    if b
+    then Kind.Insts.CoreCmpPartialEqKind.eq self.kind other.kind
+    else ok false
   else ok false
 
 end fictionet_layer_boundary

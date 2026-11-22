@@ -12,7 +12,7 @@
 use core::marker::PhantomData;
 
 use fictionet_core::layer::{Arrival, Header, Layer};
-use fictionet_layer_boundary::{Addresses, Blank, Datagram, PortRefusal, Rows};
+use fictionet_layer_boundary::{Addresses, Blank, Datagram, Kind, Message, PortRefusal, Rows};
 use fictionet_proto_udp::datagram::{self, Checksum};
 
 /// UDP's header.
@@ -172,6 +172,23 @@ pub struct Socket<M, P> {
     pub rx: Queue<M, P>,
     /// Datagrams to send.
     pub tx: Queue<M, P>,
+    /// The last ICMP error about a datagram this socket sent, for the
+    /// application (RFC 1122 section 4.1.3.3: "UDP MUST pass to the
+    /// application layer all ICMP error messages that it receives from the
+    /// IP layer"); taken by the application.
+    pub error: Option<Reported>,
+}
+
+/// An ICMP error about a datagram a socket sent: the message, and the
+/// datagram's addresses (this host's the source) and destination port.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reported {
+    /// The message.
+    pub message: Message,
+    /// The reported datagram's addresses.
+    pub addresses: Addresses,
+    /// Its destination port.
+    pub port: u16,
 }
 
 /// Whether the datagram to `destination` is for a socket bound to
@@ -289,9 +306,40 @@ where
         None
     }
 
+    /// An ICMP error about a datagram this host sent, `quoted` the quoted
+    /// datagram from its UDP header on: kept for the socket that sent it,
+    /// bound to the quoted source port (RFC 1122 section 4.1.3.3, RFC 4443
+    /// section 2.4 (a)); discarded when no socket sent it, or when it is a
+    /// Source Quench (RFC 6633 section 5: "UDP endpoints MUST silently
+    /// discard received ICMP Source Quench messages").
+    pub fn report(&mut self, below: &Datagram, message: Message, quoted: &[u8]) {
+        if matches!(message, Message::Quench) {
+            return;
+        }
+        if quoted.len() < 4 {
+            return;
+        }
+        let source_port = (u16::from(quoted[0]) << 8) | u16::from(quoted[1]);
+        let port = (u16::from(quoted[2]) << 8) | u16::from(quoted[3]);
+        let Some(at) = self.find(source_port, &below.addresses.reversed()) else {
+            return;
+        };
+        if let Some(s) = self.rows.row_mut(at) {
+            s.error = Some(Reported {
+                message,
+                addresses: below.addresses,
+                port,
+            });
+        }
+    }
+
     /// A datagram from IP: checked, and its data queued for the socket
     /// bound to its port; refused when there is none.
     pub fn take(&mut self, below: &Datagram, octets: &[u8]) -> Arrival<Blank, PortRefusal> {
+        if let Kind::Error(message) = below.kind {
+            self.report(below, message, octets);
+            return Arrival::Done;
+        }
         let Ok(d) = datagram::read(octets) else {
             return Arrival::Done;
         };
@@ -353,6 +401,14 @@ where
 
     fn refused(&mut self, _now: u64, _below: &Datagram, _octets: &[u8], _why: Blank) {}
 
+    fn held(&self) -> &[u8] {
+        &[]
+    }
+
+    fn refused_held(&mut self, _now: u64, _why: Blank) {}
+
+    fn release(&mut self) {}
+
     fn header(&self, _request: &Blank) -> Option<Header<Datagram>> {
         None
     }
@@ -377,6 +433,7 @@ where
             requested: Datagram {
                 addresses: resolved(m.addresses, self.source4, self.source6),
                 protocol: PROTOCOL,
+                kind: Kind::Unit,
             },
         })
     }

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerBoundary.Groups.Addresses
 public import FictionetLayerUdp.Groups.Queue
+public import FictionetLayerUdp.Groups.Reported
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,5 +29,6 @@ structure Socket (M : Type _) (P : Type _) where
   address : Option fictionet_layer_boundary.Addresses
   rx : Queue M P
   tx : Queue M P
+  error : Option Reported
 
 end fictionet_layer_udp

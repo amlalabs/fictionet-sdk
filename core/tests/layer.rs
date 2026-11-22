@@ -4,7 +4,9 @@
 //! place, and writes a unit down top first.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::layer::{Arrival, Chain, Header, Layer, Number, Pair, PairRefusal, Range};
+use fictionet_core::layer::{
+    Arrival, Chain, Header, Holder, Layer, Number, Pair, PairRefusal, Range,
+};
 
 /// What the lower says of a unit: the number in its header.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,6 +48,11 @@ impl Layer for Lower {
         self.refusals += 1;
         self.owed = true;
     }
+    fn held(&self) -> &[u8] {
+        &[]
+    }
+    fn refused_held(&mut self, _: u64, _: PairRefusal<()>) {}
+    fn release(&mut self) {}
     fn header(&self, _: &u8) -> Option<Header<()>> {
         Some(Header {
             len: 1,
@@ -99,6 +106,11 @@ impl Layer for Upper {
         Arrival::Done
     }
     fn refused(&mut self, _: u64, _: &Tag, _: &[u8], _: ()) {}
+    fn held(&self) -> &[u8] {
+        &[]
+    }
+    fn refused_held(&mut self, _: u64, _: ()) {}
+    fn release(&mut self) {}
     fn header(&self, _: &()) -> Option<Header<u8>> {
         None
     }
@@ -212,6 +224,11 @@ impl Layer for Pass {
         assert_eq!(octets, b"no", "the octets this layer handed on");
         self.refused += 1;
     }
+    fn held(&self) -> &[u8] {
+        &[]
+    }
+    fn refused_held(&mut self, _: u64, _: ()) {}
+    fn release(&mut self) {}
     fn header(&self, _: &()) -> Option<Header<u8>> {
         Some(Header {
             len: 0,
@@ -234,10 +251,12 @@ fn a_refusal_from_above_a_chain_reaches_the_layer_that_handed_the_unit_on() {
     let mut chain: Chain<Lower, Pass, u8, Tag> = Chain::new(Lower::default(), Pass::default());
     let mut top = upper(6, 0, 0);
     let mut passed = None;
+    let mut holder = Holder::Arrival;
     let answer = fictionet_core::layer::arrive_through(
         &mut chain,
         &mut top,
         &mut passed,
+        &mut holder,
         0,
         &(),
         &[6, b'n', b'o'],
@@ -245,4 +264,164 @@ fn a_refusal_from_above_a_chain_reaches_the_layer_that_handed_the_unit_on() {
     assert_eq!(answer, Arrival::Done);
     assert_eq!(chain.upper.refused, 1);
     assert_eq!(chain.lower.refusals, 0);
+}
+
+/// Gathers a unit from two arrivals into its own memory, as reassembly
+/// does: an arrival `[tag, 0, x...]` is the first half, kept; `[tag, 1,
+/// y...]` the second, which completes the unit `[tag, x..., y...]` and
+/// hands up all but the tag from there. Counts refusals of the unit it
+/// holds and releases.
+#[derive(Default)]
+struct Gather {
+    unit: Vec<u8>,
+    holds: bool,
+    refused_held: usize,
+    released: usize,
+}
+
+impl Layer for Gather {
+    type Below = ();
+    type Above = Tag;
+    type Request = u8;
+    type Requested = ();
+    type Refusal = ();
+    type UpperRefusal = PairRefusal<()>;
+
+    fn arrive(&mut self, _: u64, _: &(), octets: &[u8]) -> Arrival<Tag, ()> {
+        assert!(
+            !self.holds,
+            "a held unit was released before the next arrival"
+        );
+        if octets[1] == 0 {
+            self.unit = vec![octets[0]];
+            self.unit.extend_from_slice(&octets[2..]);
+            return Arrival::Done;
+        }
+        self.unit.extend_from_slice(&octets[2..]);
+        self.holds = true;
+        Arrival::Held(Range {
+            start: 1,
+            end: self.unit.len(),
+            said: Tag(self.unit[0]),
+        })
+    }
+    fn refused(&mut self, _: u64, _: &(), _: &[u8], _: PairRefusal<()>) {
+        panic!("a refusal of a held unit came as one of the arriving octets");
+    }
+    fn held(&self) -> &[u8] {
+        if self.holds { &self.unit } else { &[] }
+    }
+    fn refused_held(&mut self, _: u64, _: PairRefusal<()>) {
+        assert!(self.holds);
+        self.refused_held += 1;
+    }
+    fn release(&mut self) {
+        assert!(self.holds, "released twice");
+        self.holds = false;
+        self.released += 1;
+    }
+    fn header(&self, _: &u8) -> Option<Header<()>> {
+        Some(Header {
+            len: 1,
+            requested: (),
+        })
+    }
+    fn want(&mut self, _: u64, _: &u8) {}
+    fn prepare(&mut self, _: u64) -> Option<Header<()>> {
+        None
+    }
+    fn emit(&mut self, _: u64, _: &mut [u8]) {}
+    fn wrap(&mut self, _: u64, number: &u8, out: &mut [u8]) {
+        out[0] = *number;
+    }
+    fn wake(&self) -> u64 {
+        u64::MAX
+    }
+}
+
+#[test]
+fn a_unit_a_layer_holds_goes_up_from_its_memory_and_is_released() {
+    let mut s: Chain<Gather, Pair<Upper, Upper>, u8, Tag> = Chain::new(
+        Gather::default(),
+        Pair::new(upper(6, 0, 0), 6, upper(17, 0, 0), 17),
+    );
+    assert_eq!(s.arrive(0, &(), &[17, 0, 1, 2]), Arrival::Done);
+    assert_eq!(s.lower.released, 0);
+    assert_eq!(s.arrive(0, &(), &[17, 1, 3]), Arrival::Done);
+    assert_eq!(s.upper.second.got, vec![1, 2, 3]);
+    assert_eq!(s.lower.released, 1, "released once the upper layer is done");
+    assert!(s.lower.held().is_empty());
+}
+
+#[test]
+fn a_refusal_of_a_held_unit_is_answered_by_the_layer_that_holds_it() {
+    let mut s: Chain<Gather, Pair<Upper, Upper>, u8, Tag> = Chain::new(
+        Gather::default(),
+        Pair::new(upper(6, 0, 0), 6, upper(17, 0, 0), 17),
+    );
+    s.arrive(0, &(), &[6, 0, b'n']);
+    assert_eq!(s.arrive(0, &(), &[6, 1, b'o']), Arrival::Done);
+    assert_eq!((s.lower.refused_held, s.lower.released), (1, 1));
+    s.arrive(0, &(), &[99, 0]);
+    s.arrive(0, &(), &[99, 1, 5]);
+    assert_eq!(
+        (s.lower.refused_held, s.lower.released),
+        (2, 2),
+        "no layer takes it"
+    );
+}
+
+#[test]
+fn a_held_unit_handed_on_up_a_chain_stays_held_until_the_top_releases_it() {
+    let mut chain: Chain<Gather, Pass, u8, Tag> = Chain::new(Gather::default(), Pass::default());
+    assert_eq!(chain.arrive(0, &(), &[6, 0, b'n']), Arrival::Done);
+    let answer = chain.arrive(0, &(), &[6, 1, b'o']);
+    assert_eq!(
+        answer,
+        Arrival::Held(Range {
+            start: 1,
+            end: 3,
+            said: Tag(6),
+        })
+    );
+    assert_eq!(chain.holder, Holder::Lower);
+    assert_eq!(&chain.held()[1..3], b"no", "read through the chain");
+    assert_eq!(chain.lower.released, 0, "held while the unit is up");
+    chain.refused_held(0, ());
+    assert_eq!(
+        chain.upper.refused, 1,
+        "the layer that handed it on answers"
+    );
+    chain.release();
+    assert_eq!(chain.lower.released, 1);
+    assert_eq!(chain.holder, Holder::Arrival);
+}
+
+#[test]
+fn a_held_unit_reaches_the_top_through_arrive_through() {
+    let mut chain: Chain<Gather, Pass, u8, Tag> = Chain::new(Gather::default(), Pass::default());
+    let mut top = upper(6, 0, 0);
+    let mut passed = None;
+    let mut holder = Holder::Arrival;
+    let mut go = |chain: &mut Chain<Gather, Pass, u8, Tag>, octets: &[u8]| {
+        fictionet_core::layer::arrive_through(
+            chain,
+            &mut top,
+            &mut passed,
+            &mut holder,
+            0,
+            &(),
+            octets,
+        )
+    };
+    go(&mut chain, &[6, 0, 7]);
+    assert_eq!(go(&mut chain, &[6, 1, 8]), Arrival::Done);
+    assert_eq!(chain.lower.released, 1, "the chain let it go after the top");
+    go(&mut chain, &[6, 0, b'n']);
+    assert_eq!(go(&mut chain, &[6, 1, b'o']), Arrival::Done);
+    assert_eq!(
+        chain.upper.refused, 1,
+        "a refusal from the top reached Pass"
+    );
+    assert_eq!(chain.lower.released, 2);
 }

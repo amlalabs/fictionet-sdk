@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerBoundary.Groups.Hop
 public import FictionetLayerIp.Groups.icmp_Message
+public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.mask4
 public import FictionetLayerIp.Groups.mask6
@@ -23,34 +24,37 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::Ip]
+/-- [fictionet_layer_ip::Host]
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
-structure Ip where
+structure Host where
   config : Config
   last4 : (Std.U32 × (Option fictionet_layer_boundary.Hop))
   identification : Std.U16
   icmp : icmp.Icmp
+  limit : icmp.Limit
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Ip}::new]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host}::new]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
-def Ip.new (config : Config) : Result Ip := do
+def Host.new (config : Config) : Result Host := do
   let i ← icmp.Icmp.new
-  ok { config, last4 := (0#u32, none), identification := 0#u16, icmp := i }
+  let l ← icmp.Limit.new
+  ok
+    {
+      config,
+      last4 := (0#u32, none),
+      identification := 0#u16,
+      icmp := i,
+      limit := l
+    }
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Ip}::configured]:
-    Source: 'layers/ip/src/lib.rs'
-    Visibility: public -/
-def Ip.configured (self : Ip) : Result Ip := do
-  ok { self with last4 := (0#u32, none) }
-
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Ip}::next_hop4]: loop 0:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host}::next_hop4]: loop 0:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
-def Ip.next_hop4_loop
-  (self : Ip) (destination : Std.U32) («at» : Std.Usize) :
+def Host.next_hop4_loop
+  (self : Host) (destination : Std.U32) («at» : Std.Usize) :
   Result (Option fictionet_layer_boundary.Hop)
   := do
   if «at» < self.config.v4_len
@@ -66,18 +70,18 @@ def Ip.next_hop4_loop
       then ok (some fictionet_layer_boundary.Hop.Broadcast)
       else ok (some (fictionet_layer_boundary.Hop.V4 destination))
     else let at1 ← «at» + 1#usize
-         Ip.next_hop4_loop self destination at1
+         Host.next_hop4_loop self destination at1
   else
     if self.config.gateway4 = 0#u32
     then ok none
     else ok (some (fictionet_layer_boundary.Hop.V4 self.config.gateway4))
 partial_fixpoint
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Ip}::next_hop4]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host}::next_hop4]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
-def Ip.next_hop4
-  (self : Ip) (destination : Std.U32) :
+def Host.next_hop4
+  (self : Host) (destination : Std.U32) :
   Result (Option fictionet_layer_boundary.Hop)
   := do
   if destination = core.num.U32.MAX
@@ -86,27 +90,27 @@ def Ip.next_hop4
     let i ← destination >>> 28#i32
     if i = 14#u32
     then ok (some (fictionet_layer_boundary.Hop.Group4 destination))
-    else Ip.next_hop4_loop self destination 0#usize
+    else Host.next_hop4_loop self destination 0#usize
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Ip}::route4]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host}::route4]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
-def Ip.route4
-  (self : Ip) (destination : Std.U32) :
+def Host.route4
+  (self : Host) (destination : Std.U32) :
   Result (Option fictionet_layer_boundary.Hop)
   := do
   let (last, hop) := self.last4
   let b := core.option.Option.is_some hop
   if (last = destination) && b
   then ok hop
-  else Ip.next_hop4 self destination
+  else Host.next_hop4 self destination
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Ip}::next_hop6]: loop 0:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host}::next_hop6]: loop 0:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
-def Ip.next_hop6_loop
-  (self : Ip) (destination : Std.U128) («at» : Std.Usize) :
+def Host.next_hop6_loop
+  (self : Host) (destination : Std.U128) («at» : Std.Usize) :
   Result (Option fictionet_layer_boundary.Hop)
   := do
   if «at» < self.config.v6_len
@@ -118,18 +122,18 @@ def Ip.next_hop6_loop
     if i = i1
     then ok (some (fictionet_layer_boundary.Hop.V6 destination))
     else let at1 ← «at» + 1#usize
-         Ip.next_hop6_loop self destination at1
+         Host.next_hop6_loop self destination at1
   else
     if self.config.gateway6 = 0#u128
     then ok none
     else ok (some (fictionet_layer_boundary.Hop.V6 self.config.gateway6))
 partial_fixpoint
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Ip}::next_hop6]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host}::next_hop6]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
-def Ip.next_hop6
-  (self : Ip) (destination : Std.U128) :
+def Host.next_hop6
+  (self : Host) (destination : Std.U128) :
   Result (Option fictionet_layer_boundary.Hop)
   := do
   let i ← destination >>> 120#i32
@@ -139,6 +143,6 @@ def Ip.next_hop6
     let i1 ← destination >>> 118#i32
     if i1 = 1018#u128
     then ok (some (fictionet_layer_boundary.Hop.V6 destination))
-    else Ip.next_hop6_loop self destination 0#usize
+    else Host.next_hop6_loop self destination 0#usize
 
 end fictionet_layer_ip

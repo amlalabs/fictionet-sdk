@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerBoundary.Groups.Addresses
+public import FictionetLayerBoundary.Groups.Kind
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,5 +26,6 @@ namespace fictionet_layer_boundary
 structure Datagram where
   addresses : Addresses
   protocol : Std.U8
+  kind : Kind
 
 end fictionet_layer_boundary

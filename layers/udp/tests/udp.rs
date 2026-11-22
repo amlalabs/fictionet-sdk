@@ -3,8 +3,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::layer::{Arrival, Layer};
-use fictionet_layer_boundary::{Addresses, Datagram, PortRefusal};
-use fictionet_layer_udp::{Meta, Queue, Socket, Udp};
+use fictionet_layer_boundary::{Addresses, Datagram, Kind, Message, PortRefusal};
+use fictionet_layer_udp::{Meta, Queue, Reported, Socket, Udp};
 use fictionet_proto_udp::datagram::{self, Checksum};
 
 type Row = Socket<Vec<Meta>, Vec<u8>>;
@@ -18,6 +18,7 @@ fn row(port: u16) -> Row {
         address: None,
         rx: Queue::new(vec![Meta::EMPTY; 4], vec![0; 256]),
         tx: Queue::new(vec![Meta::EMPTY; 4], vec![0; 256]),
+        error: None,
     }
 }
 
@@ -32,6 +33,7 @@ fn from_you() -> Datagram {
             destination: ME,
         },
         protocol: 17,
+        kind: Kind::Unit,
     }
 }
 
@@ -106,6 +108,7 @@ fn a_bad_checksum_is_dropped_and_none_is_taken_on_ipv4_only() {
             destination: 1,
         },
         protocol: 17,
+        kind: Kind::Unit,
     };
     let none6 = datagram(&d6.addresses, 4000, 53, b"query", Checksum::Omitted);
     u.arrive(0, &d6, &none6);
@@ -163,4 +166,43 @@ fn a_queue_wraps_and_refuses_when_full() {
         assert!(q.push(a, 1, &[]));
     }
     assert!(!q.push(a, 1, &[]), "four entries");
+}
+
+#[test]
+fn an_icmp_error_is_kept_for_the_socket_that_sent_the_datagram() {
+    let mut u = layer();
+    let sent = Addresses::V4 {
+        source: ME,
+        destination: YOU,
+    };
+    let error = |message| Datagram {
+        addresses: sent,
+        protocol: 17,
+        kind: Kind::Error(message),
+    };
+    let quoted = [0, 53, 0x10, 0, 0, 16, 0, 0];
+    assert_eq!(
+        u.arrive(0, &error(Message::Unreachable(3)), &quoted),
+        Arrival::Done
+    );
+    assert_eq!(
+        u.rows[0].error,
+        Some(Reported {
+            message: Message::Unreachable(3),
+            addresses: sent,
+            port: 4096,
+        })
+    );
+    u.rows[0].error = None;
+    u.arrive(0, &error(Message::Quench), &quoted);
+    assert_eq!(
+        u.rows[0].error, None,
+        "RFC 6633 5: a Source Quench is discarded"
+    );
+    let other = [0, 54, 0x10, 0, 0, 16, 0, 0];
+    assert_eq!(
+        u.arrive(0, &error(Message::TimeExceeded(0)), &other),
+        Arrival::Done,
+        "no socket sent it: discarded, never refused"
+    );
 }

@@ -12,6 +12,9 @@ public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerBlank
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerBlankFrameHopBlankBlankBlank_prepare
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerBlankFrameHopBlankBlankBlank_want
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerBlankFrameHopBlankBlankBlank_header
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerBlankFrameHopBlankBlankBlank_release
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerBlankFrameHopBlankBlankBlank_refused_held
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerBlankFrameHopBlankBlankBlank_held
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerBlankFrameHopBlankBlankBlank_refused
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerBlankFrameHopBlankBlankBlank_arrive
 @[expose] public section
@@ -43,6 +46,11 @@ def Link.Insts.Fictionet_coreLayerLayerBlankFrameHopBlankBlankBlank :
     Link.Insts.Fictionet_coreLayerLayerBlankFrameHopBlankBlankBlank.arrive
   refused :=
     Link.Insts.Fictionet_coreLayerLayerBlankFrameHopBlankBlankBlank.refused
+  held := Link.Insts.Fictionet_coreLayerLayerBlankFrameHopBlankBlankBlank.held
+  refused_held :=
+    Link.Insts.Fictionet_coreLayerLayerBlankFrameHopBlankBlankBlank.refused_held
+  release :=
+    Link.Insts.Fictionet_coreLayerLayerBlankFrameHopBlankBlankBlank.release
   header :=
     Link.Insts.Fictionet_coreLayerLayerBlankFrameHopBlankBlankBlank.header
   want := Link.Insts.Fictionet_coreLayerLayerBlankFrameHopBlankBlankBlank.want

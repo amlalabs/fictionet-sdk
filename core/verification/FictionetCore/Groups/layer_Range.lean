@@ -37,6 +37,7 @@ structure layer.Range (A : Type _) where
 inductive layer.Arrival (A : Type _) (R : Type _) where
 | Done : layer.Arrival A R
 | Up : layer.Range A → layer.Arrival A R
+| Held : layer.Range A → layer.Arrival A R
 | Refused : R → layer.Arrival A R
 
 /-- Trait declaration: [fictionet_core::layer::Layer]
@@ -49,6 +50,9 @@ structure layer.Layer (Self : Type _) (Self_Below : Type _) (Self_Above :
     ((layer.Arrival Self_Above Self_Refusal) × Self)
   refused : Self → Std.U64 → Self_Below → Slice Std.U8 →
     Self_UpperRefusal → Result Self
+  held : Self → Result (Slice Std.U8)
+  refused_held : Self → Std.U64 → Self_UpperRefusal → Result Self
+  release : Self → Result Self
   header : Self → Self_Request → Result (Option (layer.Header
     Self_Requested))
   want : Self → Std.U64 → Self_Request → Result Self
@@ -86,6 +90,10 @@ def layer.Arrival.Insts.CoreCloneClone.clone
     let r ←
       layer.Range.Insts.CoreCloneClone.clone corecloneCloneInst __self_0
     ok (layer.Arrival.Up r)
+  | layer.Arrival.Held __self_0 =>
+    let r ←
+      layer.Range.Insts.CoreCloneClone.clone corecloneCloneInst __self_0
+    ok (layer.Arrival.Held r)
   | layer.Arrival.Refused __self_0 =>
     let t ← corecloneCloneInst1.clone __self_0
     ok (layer.Arrival.Refused t)
@@ -164,11 +172,21 @@ def layer.Arrival.Insts.CoreCmpPartialEqArrival.eq
       | layer.Arrival.Up __arg1_0 =>
         layer.Range.Insts.CoreCmpPartialEqRange.eq corecmpPartialEqInst
           __self_0 __arg1_0
+      | layer.Arrival.Held _ => ok true
+      | layer.Arrival.Refused _ => ok true
+    | layer.Arrival.Held __self_0 =>
+      match other with
+      | layer.Arrival.Done => ok true
+      | layer.Arrival.Up _ => ok true
+      | layer.Arrival.Held __arg1_0 =>
+        layer.Range.Insts.CoreCmpPartialEqRange.eq corecmpPartialEqInst
+          __self_0 __arg1_0
       | layer.Arrival.Refused _ => ok true
     | layer.Arrival.Refused __self_0 =>
       match other with
       | layer.Arrival.Done => ok true
       | layer.Arrival.Up _ => ok true
+      | layer.Arrival.Held _ => ok true
       | layer.Arrival.Refused __arg1_0 =>
         core.cmp.impls.PartialEqShared.eq corecmpPartialEqInst1 __self_0
           __arg1_0

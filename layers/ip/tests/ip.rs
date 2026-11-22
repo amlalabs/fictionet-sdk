@@ -5,15 +5,17 @@
 
 use fictionet_codec::checksum::internet;
 use fictionet_core::layer::{Arrival, Layer, PairRefusal};
-use fictionet_layer_boundary::{Addresses, Cast, Datagram, Frame, Hop, PortRefusal, Version};
-use fictionet_layer_ip::{Cidr4, Cidr6, Config, Ip, header_ok4};
+use fictionet_layer_boundary::{Addresses, Cast, Datagram, Frame, Hop, Kind, PortRefusal, Version};
+use fictionet_layer_ip::{Cidr4, Cidr6, Config, Ip, header_ok4, reassembly_bytes};
 
 const ME: u32 = 0x0a00_0001;
 const YOU: u32 = 0x0a00_0002;
 const ME6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
 const YOU6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0002;
 
-fn ip() -> Ip {
+type Layer4 = Ip<Vec<u8>>;
+
+fn ip() -> Layer4 {
     let mut c = Config::new(1500);
     c.v4[0] = Cidr4 {
         address: ME,
@@ -25,7 +27,7 @@ fn ip() -> Ip {
         prefix: 64,
     };
     c.v6_len = 1;
-    Ip::new(c)
+    Ip::new(c, vec![0; reassembly_bytes(1504)])
 }
 
 const V4: Frame = Frame {
@@ -77,7 +79,8 @@ fn a_datagram_to_us_goes_up_with_its_addresses() {
                         source: YOU,
                         destination: ME
                     },
-                    protocol: 17
+                    protocol: 17,
+                    kind: Kind::Unit,
                 }
             );
         }
@@ -195,6 +198,7 @@ fn headers_are_written_for_the_transports() {
             destination: YOU,
         },
         protocol: 6,
+        kind: Kind::Unit,
     };
     let h = l.header(&d).unwrap();
     assert_eq!((h.len, h.requested), (20, Hop::V4(YOU)));
@@ -211,9 +215,10 @@ fn headers_are_written_for_the_transports() {
             destination: 0x0808_0808,
         },
         protocol: 6,
+        kind: Kind::Unit,
     };
     assert!(l.header(&far).is_none(), "no route without a gateway");
-    l.config.gateway4 = 0x0a00_00fe;
+    l.host.config.gateway4 = 0x0a00_00fe;
     l.configured();
     assert_eq!(l.header(&far).unwrap().requested, Hop::V4(0x0a00_00fe));
 }
@@ -235,6 +240,11 @@ fn ipv6_walks_its_extension_headers() {
         Arrival::Done,
         "an option not to skip"
     );
+    let h = l.prepare(0).expect("action 10: a Parameter Problem");
+    let mut out = vec![0u8; h.len];
+    l.emit(0, &mut out);
+    assert_eq!((out[40], out[41]), (4, 2));
+    assert_eq!(&out[44..48], &42u32.to_be_bytes(), "the option's type");
     let mut routing = vec![17, 0, 0, 1, 0, 0, 0, 0];
     routing.extend_from_slice(&[0; 8]);
     assert_eq!(
@@ -242,6 +252,11 @@ fn ipv6_walks_its_extension_headers() {
         Arrival::Done,
         "segments left"
     );
+    let h = l.prepare(0).expect("an unrecognized Routing Type");
+    let mut out = vec![0u8; h.len];
+    l.emit(0, &mut out);
+    assert_eq!((out[40], out[41]), (4, 0));
+    assert_eq!(&out[44..48], &42u32.to_be_bytes(), "the Routing Type");
     assert_eq!(
         l.arrive(
             0,

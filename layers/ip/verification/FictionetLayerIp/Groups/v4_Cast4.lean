@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.mask4
-public import FictionetLayerIp.Groups.Ip
+public import FictionetLayerIp.Groups.Host
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,12 +30,12 @@ inductive v4.Cast4 where
 | Multicast : v4.Cast4
 | Not : v4.Cast4
 
-/-- [fictionet_layer_ip::v4::{fictionet_layer_ip::Ip}::for_us4]: loop 0:
+/-- [fictionet_layer_ip::v4::{fictionet_layer_ip::Host}::for_us4]: loop 0:
     Source: 'layers/ip/src/v4.rs'
     Visibility: public -/
 @[rust_loop]
-def v4.Ip.for_us4_loop
-  (self : Ip) (destination : Std.U32) («at» : Std.Usize) :
+def v4.Host.for_us4_loop
+  (self : Host) (destination : Std.U32) («at» : Std.Usize) :
   Result v4.Cast4
   := do
   if «at» < self.config.v4_len
@@ -50,20 +50,22 @@ def v4.Ip.for_us4_loop
       let directed ← lift (i ||| i1)
       if (cidr.prefix < 31#u8) && (destination = directed)
       then ok v4.Cast4.Broadcast
-      else let at1 ← «at» + 1#usize
-           v4.Ip.for_us4_loop self destination at1
+      else
+        let at1 ← «at» + 1#usize
+        v4.Host.for_us4_loop self destination at1
   else ok v4.Cast4.Not
 partial_fixpoint
 
-/-- [fictionet_layer_ip::v4::{fictionet_layer_ip::Ip}::for_us4]:
+/-- [fictionet_layer_ip::v4::{fictionet_layer_ip::Host}::for_us4]:
     Source: 'layers/ip/src/v4.rs'
     Visibility: public -/
-def v4.Ip.for_us4 (self : Ip) (destination : Std.U32) : Result v4.Cast4 := do
+def v4.Host.for_us4
+  (self : Host) (destination : Std.U32) : Result v4.Cast4 := do
   if destination = core.num.U32.MAX
   then ok v4.Cast4.Broadcast
   else
     if destination = 3758096385#u32
     then ok v4.Cast4.Multicast
-    else v4.Ip.for_us4_loop self destination 0#usize
+    else v4.Host.for_us4_loop self destination 0#usize
 
 end fictionet_layer_ip

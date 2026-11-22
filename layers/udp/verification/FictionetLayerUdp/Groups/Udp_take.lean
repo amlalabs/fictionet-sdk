@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Range
 public import FictionetLayerBoundary.Groups.Blank
 public import FictionetLayerBoundary.Groups.Datagram
+public import FictionetLayerBoundary.Groups.Kind
 public import FictionetLayerBoundary.Groups.PortRefusal
 public import FictionetLayerBoundary.Groups.Rows
 public import FictionetProtoUdp.Groups.datagram_read
@@ -15,6 +16,7 @@ public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.checksum_ok
 public import FictionetLayerUdp.Groups.Udp_find_loop
+public import FictionetLayerUdp.Groups.Udp_report
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,46 +48,56 @@ def Udp.take
   Result ((fictionet_core.layer.Arrival fictionet_layer_boundary.Blank
     fictionet_layer_boundary.PortRefusal) × (Udp M P R))
   := do
-  let r ← fictionet_proto_udp.datagram.read octets
-  match r with
-  | core.result.Result.Ok d =>
-    let length := Slice.len d.octets
-    let s ←
-      core.slice.index.Slice.index
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) octets
-        { «end» := length }
-    let b ← checksum_ok below.addresses s
-    if b
-    then
-      let source_port ← fictionet_pz.byteorder.U16.get d.header.source
-      let port ← fictionet_pz.byteorder.U16.get d.header.destination
-      let o ←
-        Udp.find coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
-          coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
-          fictionet_layer_boundaryRowsRSocketInst self port below.addresses
-      match o with
-      | none =>
-        ok (fictionet_core.layer.Arrival.Refused
-          fictionet_layer_boundary.PortRefusal.Unreachable, self)
-      | some «at» =>
-        let (o1, row_mut_back) ←
-          fictionet_layer_boundaryRowsRSocketInst.row_mut self.rows «at»
-        match o1 with
+  match below.kind with
+  | fictionet_layer_boundary.Kind.Unit =>
+    let r ← fictionet_proto_udp.datagram.read octets
+    match r with
+    | core.result.Result.Ok d =>
+      let length := Slice.len d.octets
+      let s ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) octets
+          { «end» := length }
+      let b ← checksum_ok below.addresses s
+      if b
+      then
+        let source_port ← fictionet_pz.byteorder.U16.get d.header.source
+        let port ← fictionet_pz.byteorder.U16.get d.header.destination
+        let o ←
+          Udp.find coreconvertAsRefMSliceMetaInst
+            coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
+            coreconvertAsMutPSliceU8Inst
+            fictionet_layer_boundaryRowsRSocketInst self port below.addresses
+        match o with
         | none =>
-          let t := row_mut_back none
-          ok (fictionet_core.layer.Arrival.Done, { self with rows := t })
-        | some s1 =>
-          let s2 ←
-            core.slice.index.Slice.index
-              (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) octets
-              { start := HEADER, «end» := length }
-          let (_, q) ←
-            Queue.push coreconvertAsRefMSliceMetaInst
-              coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
-              coreconvertAsMutPSliceU8Inst s1.rx below.addresses source_port s2
-          let t := row_mut_back (some { s1 with rx := q })
-          ok (fictionet_core.layer.Arrival.Done, { self with rows := t })
-    else ok (fictionet_core.layer.Arrival.Done, self)
-  | core.result.Result.Err _ => ok (fictionet_core.layer.Arrival.Done, self)
+          ok (fictionet_core.layer.Arrival.Refused
+            fictionet_layer_boundary.PortRefusal.Unreachable, self)
+        | some «at» =>
+          let (o1, row_mut_back) ←
+            fictionet_layer_boundaryRowsRSocketInst.row_mut self.rows «at»
+          match o1 with
+          | none =>
+            let t := row_mut_back none
+            ok (fictionet_core.layer.Arrival.Done, { self with rows := t })
+          | some s1 =>
+            let s2 ←
+              core.slice.index.Slice.index
+                (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) octets
+                { start := HEADER, «end» := length }
+            let (_, q) ←
+              Queue.push coreconvertAsRefMSliceMetaInst
+                coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
+                coreconvertAsMutPSliceU8Inst s1.rx below.addresses source_port
+                s2
+            let t := row_mut_back (some { s1 with rx := q })
+            ok (fictionet_core.layer.Arrival.Done, { self with rows := t })
+      else ok (fictionet_core.layer.Arrival.Done, self)
+    | core.result.Result.Err _ => ok (fictionet_core.layer.Arrival.Done, self)
+  | fictionet_layer_boundary.Kind.Error message =>
+    let self1 ←
+      Udp.report coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
+        coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
+        fictionet_layer_boundaryRowsRSocketInst self below message octets
+    ok (fictionet_core.layer.Arrival.Done, self1)
 
 end fictionet_layer_udp

@@ -148,9 +148,17 @@ impl<'a> Socket<'a> {
                 address: None,
                 rx: Queue::new(rx_buffer.meta, rx_buffer.payload),
                 tx: Queue::new(tx_buffer.meta, tx_buffer.payload),
+                error: None,
             },
             hop_limit: None,
         }
+    }
+
+    /// Takes the last ICMP error about a datagram this socket sent (RFC
+    /// 1122 section 4.1.3.3): its message, the datagram's addresses and
+    /// destination port. smoltcp has no such call.
+    pub const fn take_icmp_error(&mut self) -> Option<fictionet_layer_udp::Reported> {
+        self.row.error.take()
     }
 
     /// Binds the socket to `endpoint`.

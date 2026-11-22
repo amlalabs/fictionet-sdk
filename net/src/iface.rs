@@ -12,11 +12,12 @@
 //! What differs from smoltcp:
 //! - IPv6 neighbours are reached through their solicited-node group's
 //!   link address: neighbour discovery is not yet in the link layer.
-//! - Fragments are dropped: reassembly is not yet in the IP layer.
+//! - Fragments are reassembled four datagrams at a time, each of up to
+//!   [`REASSEMBLY_DATA`] octets of data, in memory the interface takes once.
 //! - The layers count whole milliseconds.
 
 use fictionet_core::layer::{
-    Chain, Layer, Pair, Pending, arrive_through, emit_through, prepare_through,
+    Chain, Holder, Layer, Pair, Pending, arrive_through, emit_through, prepare_through,
 };
 use fictionet_layer_boundary::{Blank, Datagram, Frame, Hop, Rows};
 use fictionet_layer_ip::{Cidr4, Cidr6, Config as IpConfig, Ip};
@@ -29,6 +30,13 @@ use crate::socket::{AnySocket, Socket, tcp, udp};
 use crate::storage::ManagedSlice;
 use crate::time::{Duration, Instant};
 use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
+
+/// The most data octets of a datagram the interface reassembles.
+///
+/// That is `EMTU_R` less the header: a full 1500-octet Ethernet frame's
+/// datagram, and the 1500-octet IPv6 packet a node must reassemble (RFC
+/// 8200 section 5); RFC 1122 section 3.3.2 asks at least 576 octets.
+pub const REASSEMBLY_DATA: usize = 1504;
 
 /// The most addresses an interface holds, as smoltcp's default.
 pub const IFACE_MAX_ADDR_COUNT: usize = 5;
@@ -242,7 +250,7 @@ pub enum PollResult {
 }
 
 /// The interface's half of the stack: IP over the link.
-type Lower = Chain<Link, Ip, Hop, Frame>;
+type Lower = Chain<Link, Ip<Vec<u8>>, Hop, Frame>;
 
 /// A network interface.
 pub struct Interface {
@@ -277,7 +285,8 @@ impl Interface {
             _ => (LinkMedium::Ip, [0; 6], caps.max_transmission_unit),
         };
         let link = Link::new(medium, address);
-        let ip = Ip::new(IpConfig::new(mtu));
+        let reassembly = vec![0; fictionet_layer_ip::reassembly_bytes(REASSEMBLY_DATA)];
+        let ip = Ip::new(IpConfig::new(mtu), reassembly);
         let mut iface = Self {
             inner: Context {
                 now,
@@ -349,7 +358,7 @@ impl Interface {
 
     /// Gives the link and IP layers the addresses and routes.
     fn configure(&mut self) {
-        let config = &mut self.lower.upper.config;
+        let config = &mut self.lower.upper.host.config;
         config.v4_len = 0;
         config.v6_len = 0;
         let link = &mut self.lower.lower;
@@ -390,7 +399,7 @@ impl Interface {
     /// The interface's first address of each family, the source of a
     /// datagram queued with none.
     const fn first_addresses(&self) -> (u32, u128) {
-        let config = &self.lower.upper.config;
+        let config = &self.lower.upper.host.config;
         let v4 = if config.v4_len > 0 {
             config.v4[0].address
         } else {
@@ -430,7 +439,16 @@ impl Interface {
             let lower = &mut self.lower;
             rx.consume(|frame| {
                 let mut passed = None;
-                let _ = arrive_through(lower, upper, &mut passed, now, &Blank::Empty, frame);
+                let mut holder = Holder::Arrival;
+                let _ = arrive_through(
+                    lower,
+                    upper,
+                    &mut passed,
+                    &mut holder,
+                    now,
+                    &Blank::Empty,
+                    frame,
+                );
             });
             changed = true;
         }
