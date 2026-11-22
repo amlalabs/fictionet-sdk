@@ -28,13 +28,12 @@ open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok mul_ok min64_val usize_lt 
 section plan
 variable {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
 
-/-- RFC 9293 section 3.8.6.2.1, RFC 5681 section 3.1: the text `sendable`
-allows lies in the send window and cwnd from SND.UNA and within one
-segment. -/
-theorem sendable_val (c : conn.Conn B) (v : U64) (h : output.Conn.sendable iR iM c = ok v) :
-    v.val = 0 ∨ (c.send.next.val + v.val ≤ c.send.una.val + min c.send.window.val c.congestion.cwnd.val ∧
-      v.val ≤ c.agreed.send_mss.val) := by
-  unfold output.Conn.sendable at h
+/-- RFC 9293 section 3.8.6.2.1, RFC 5681 section 3.1: what `fits` allows
+lies in the send window and cwnd from SND.UNA and within one segment. -/
+theorem fits_val (c : conn.Conn B) (u v : U64) (h : output.Conn.fits iR iM c u = ok v) :
+    c.send.next.val + v.val ≤ c.send.una.val + min c.send.window.val c.congestion.cwnd.val ∨
+      v.val = 0 := by
+  unfold output.Conn.fits at h
   obtain ⟨w, hw, h⟩ := bind_ok_inv h
   have hwv := min64_val _ _ _ hw
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
@@ -44,18 +43,32 @@ theorem sendable_val (c : conn.Conn B) (v : U64) (h : output.Conn.sendable iR iM
   rw [hroom] at hroom'
   have e := ok_inj hroom'
   subst e
-  obtain ⟨u, hu, h⟩ := bind_ok_inv h
   obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
   have hi1v := min64_val _ _ _ hi1
-  obtain ⟨cnt, hcnt, h⟩ := bind_ok_inv h
-  have hcntv := min64_val _ _ _ hcnt
-  obtain ⟨b, hb, h⟩ := bind_ok_inv h
+  have hv := min64_val _ _ _ h
+  by_cases h0 : v.val = 0
+  · exact Or.inr h0
+  · left; omega
+
+theorem fits_mss (c : conn.Conn B) (u v : U64) (h : output.Conn.fits iR iM c u = ok v) :
+    v.val ≤ c.agreed.send_mss.val := by
+  unfold output.Conn.fits at h
+  iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  have hv := min64_val _ _ _ h
+  omega
+
+/-- The text `sendable` allows: none, or what `fits` allows. -/
+theorem sendable_val (c : conn.Conn B) (v : U64) (h : output.Conn.sendable iR iM c = ok v) :
+    v.val = 0 ∨ (c.send.next.val + v.val ≤ c.send.una.val + min c.send.window.val c.congestion.cwnd.val ∧
+      v.val ≤ c.agreed.send_mss.val) := by
+  unfold output.Conn.sendable at h
+  iterate 5 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   split at h
+  · rcases fits_val iR iM _ _ _ h with h1 | h0
+    · exact Or.inr ⟨h1, fits_mss iR iM _ _ _ h⟩
+    · exact Or.inl h0
   · left; rw [← ok_inj h]; rfl
-  · rw [← ok_inj h]
-    by_cases h0 : cnt.val = 0
-    · left; exact h0
-    · right; constructor <;> omega
 
 /-- What a planned segment carries: SND.NXT as its sequence number, and no
 text, or text the send window, cwnd and one segment allow, or the one-octet
@@ -76,47 +89,74 @@ theorem plan_ack_ok (c : conn.Conn B) (pl : output.Plan)
   · simp at h
 
 theorem plan_ok (c : conn.Conn B) (pl : output.Plan)
-    (h : output.Conn.plan iR iM c = ok (some pl)) : PlanOk c pl := by
+    (h : output.Conn.plan iR iM c = ok (.Segment pl)) : PlanOk c pl := by
+  have son : ∀ o, output.segment_or_nothing o = ok (.Segment pl) → o = some pl := by
+    intro o ho
+    unfold output.segment_or_nothing at ho
+    split at ho
+    · simp at ho
+    · have := ok_inj ho; simp only [output.Planned.Segment.injEq] at this; rw [this]
   have syn : ∀ f, output.Conn.plan_syn iR iM c f = ok (some pl) → PlanOk c pl := by
     intro f hs
     unfold output.Conn.plan_syn at hs
     split at hs
     · rename_i he; obtain rfl := Option.some.inj (ok_inj hs); exact ⟨he.symm, Or.inl rfl⟩
     · exact plan_ack_ok iR iM c pl hs
-  have opn : output.Conn.plan_open iR iM c = ok (some pl) → PlanOk c pl := by
+  have opn : output.Conn.plan_open iR iM c = ok (.Segment pl) → PlanOk c pl := by
     intro hs
     unfold output.Conn.plan_open at hs
+    obtain ⟨u, -, hs⟩ := bind_ok_inv hs
     obtain ⟨t, ht, hs⟩ := bind_ok_inv hs
-    have htv := sendable_val iR iM c t ht
+    have htv : t.val = 0 ∨ (c.send.next.val + t.val ≤
+        c.send.una.val + min c.send.window.val c.congestion.cwnd.val ∧
+        t.val ≤ c.agreed.send_mss.val) := by
+      split at ht
+      · exact sendable_val iR iM c t ht
+      · left; rw [← ok_inj ht]; rfl
     obtain ⟨fin, -, hs⟩ := bind_ok_inv hs
     split at hs
     · obtain ⟨fl, -, hs⟩ := bind_ok_inv hs
       split at hs
       · obtain ⟨fl1, -, hs⟩ := bind_ok_inv hs
-        obtain rfl := Option.some.inj (ok_inj hs)
+        have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
         rcases htv with h0 | h1
         · exact ⟨rfl, Or.inl h0⟩
         · exact ⟨rfl, Or.inr (Or.inl h1)⟩
-      · obtain rfl := Option.some.inj (ok_inj hs)
+      · have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
         rcases htv with h0 | h1
         · exact ⟨rfl, Or.inl h0⟩
         · exact ⟨rfl, Or.inr (Or.inl h1)⟩
     · obtain ⟨b, hb, hs⟩ := bind_ok_inv hs
-      obtain ⟨i, -, hs⟩ := bind_ok_inv hs
       split at hs
       · rename_i hc
+        obtain ⟨f, hf, hs⟩ := bind_ok_inv hs
         obtain ⟨i1, -, hs⟩ := bind_ok_inv hs
-        obtain rfl := Option.some.inj (ok_inj hs)
         have hbt : b = true := by simp only [Bool.and_eq_true] at hc; exact hc.1
-        refine ⟨rfl, Or.inr (Or.inr ⟨by simp, by rw [hb, hbt]⟩)⟩
-      · exact plan_ack_ok iR iM c pl hs
+        split at hs
+        · rename_i hpos
+          have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
+          rcases fits_val iR iM _ _ _ hf with h1 | h0
+          · exact ⟨rfl, Or.inr (Or.inl ⟨h1, fits_mss iR iM _ _ _ hf⟩)⟩
+          · exact ⟨rfl, Or.inl h0⟩
+        · have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
+          exact ⟨rfl, Or.inr (Or.inr ⟨by simp, by rw [hb, hbt]⟩)⟩
+      · obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
+        split at hs
+        · split at hs <;> simp at hs
+        · rename_i p
+          have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
+          exact plan_ack_ok iR iM c _ ho
   unfold output.Conn.plan at h
   split at h
   all_goals first
-    | exact plan_ack_ok iR iM c pl h
-    | exact syn _ h
     | exact opn h
-    | (obtain ⟨i, -, h⟩ := bind_ok_inv h; exact syn _ h)
+    | (obtain ⟨o, ho, h⟩ := bind_ok_inv h
+       have := son o h; subst this
+       first | exact plan_ack_ok iR iM c pl ho | exact syn _ ho)
+    | (obtain ⟨i, -, h⟩ := bind_ok_inv h
+       obtain ⟨o, ho, h⟩ := bind_ok_inv h
+       have := son o h; subst this
+       exact syn _ ho)
 
 /-! ## The text, read from the send buffer -/
 
@@ -133,7 +173,7 @@ theorem rem_ok {ty : UScalarTy} (x y z : UScalar ty) (h : x % y = ok z) :
     rw [ok_inj hz']; exact hv
 
 /-- The octets `count` long from `at` in the ring storage `st`, wrapping. -/
-theorem ringRead_split (st : List U8) (a count : Nat) (ha : a < st.length)
+theorem ringRead_split (st : List U8) (a count : Nat) (ha : a ≤ st.length)
     (hc : a + count ≤ 2 * st.length) :
     ((st ++ st).drop a).take count =
       if a + count ≤ st.length then (st.drop a).take count
@@ -149,8 +189,9 @@ theorem ringRead_split (st : List U8) (a count : Nat) (ha : a < st.length)
 theorem run_at_facts (r : ring.Ring B) (offset count : Usize) (a b : Slice U8)
     (h : ring.Ring.run_at iR iM r offset count = ok (a, b)) :
     ∃ st, iR.as_ref r.storage = ok st ∧ a.length + b.length = count.val ∧
-      a.val ++ b.val = ((st.val ++ st.val).drop ((r.start.val + offset.val) % st.length)).take
-        count.val := by
+      a.val ++ b.val = ((st.val ++ st.val).drop
+        (if r.start.val + offset.val < st.length then r.start.val + offset.val
+          else r.start.val + offset.val - st.length)).take count.val := by
   unfold ring.Ring.run_at at h
   obtain ⟨st, hst, h⟩ := bind_ok_inv h
   refine ⟨st, hst, ?_⟩
@@ -164,18 +205,28 @@ theorem run_at_facts (r : ring.Ring B) (offset count : Usize) (a b : Slice U8)
     simp only [Prod.mk.injEq] at e
     obtain ⟨rfl, rfl⟩ := e
     simp [hc0, Array.to_slice, Std.Array.empty]
-  · obtain ⟨i, hi, h⟩ := bind_ok_inv h
+  · rename_i hn0
+    obtain ⟨i, hi, h⟩ := bind_ok_inv h
     have hiv := add_ok _ _ _ hi
     obtain ⟨at', hat, h⟩ := bind_ok_inv h
-    obtain ⟨hcap, hatv⟩ := rem_ok _ _ _ hat
-    simp only [Slice.len_val] at hcap hatv
-    have hatl : at'.val < st.length := by rw [hatv]; exact Nat.mod_lt _ (by omega)
+    have hatv : at'.val = (if i.val < st.length then i.val else i.val - st.length) := by
+      unfold ring.wrap at hat
+      split at hat
+      · rename_i hlt
+        have : i.val < st.length := by simpa using hlt
+        rw [← ok_inj hat]; simp only [this, ↓reduceIte]
+      · rename_i hlt
+        have : ¬ i.val < st.length := by simpa using hlt
+        simp only [this, ↓reduceIte]; rw [(sub_ok _ _ _ hat).2]; simp
+    have hc0 : count.val ≠ 0 := by
+      intro e; apply hn0; apply UScalar.eq_of_val_eq; rw [e]; rfl
     obtain ⟨e, he, h⟩ := bind_ok_inv h
     have hev := add_ok _ _ _ he
     rw [← hiv, ← hatv]
     split at h
     · rename_i hle
       have hle' : e.val ≤ st.length := by simpa using hle
+      have hatl : at'.val ≤ st.length := by omega
       obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
       obtain ⟨hs1l, -, -⟩ := TcpLayerArrive.index_range_len _ _ _ _ hs1
       have hs1v : s1.val = (st.val.drop at'.val).take count.val := by
@@ -196,6 +247,13 @@ theorem run_at_facts (r : ring.Ring B) (offset count : Usize) (a b : Slice U8)
     · rename_i hle
       have hle' : ¬ e.val ≤ st.length := by simpa using hle
       obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
+      have hatl : at'.val ≤ st.length := by
+        have h' := hs1
+        simp only [Slice.index_SliceIndexRangeFromUsizeSliceInst,
+          core.slice.index.SliceIndexRangeFromUsizeSlice.index] at h'
+        split at h'
+        · rename_i hc; simpa using hc
+        · simp at h'
       obtain ⟨s1', hs1', hs1v, hs1l⟩ := ok_of_spec
         (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec { start := at' } st
           (by show at'.val ≤ st.length; omega))
@@ -234,10 +292,12 @@ theorem setSlice_eq' (l s : List U8) (h : s.length = l.length) : l.setSlice! 0 s
 
 theorem copy_text_facts (c : conn.Conn B) (sum : fictionet_codec.checksum.Internet) (offset : Usize)
     (out : Slice U8) (sum' : fictionet_codec.checksum.Internet) (out' : Slice U8)
+    (hsz : out.length + 8 ≤ Usize.max)
     (h : output.Conn.copy_text iR iM c sum offset out = ok (sum', out')) :
     ∃ st, iR.as_ref c.send.buffer.storage = ok st ∧
-      out'.val = ((st.val ++ st.val).drop ((c.send.buffer.start.val + offset.val) % st.length)).take
-        out.length ∧
+      out'.val = ((st.val ++ st.val).drop
+        (if c.send.buffer.start.val + offset.val < st.length then c.send.buffer.start.val + offset.val
+          else c.send.buffer.start.val + offset.val - st.length)).take out.length ∧
       out'.val.length = out.length ∧
       sum' = out'.val.foldl CodecMeaning.ibyte sum := by
   unfold output.Conn.copy_text at h
@@ -258,7 +318,7 @@ theorem copy_text_facts (c : conn.Conn B) (sum : fictionet_codec.checksum.Intern
   simp only [Slice.len_val] at hsmv hsml hback
   obtain ⟨⟨n1, sum1, s1⟩, hc1, h⟩ := bind_ok_inv h
   obtain ⟨r1, hr1, -, hsum1, hs1v⟩ := ok_of_spec (CodecMeaning.copy_spec sum first sm' (by
-    rw [← hfl]; exact hsml.symm))
+    rw [← hfl]; exact hsml.symm) (by simp only [Slice.length] at hsz; omega))
   rw [hc1] at hr1
   have e3 := ok_inj hr1
   subst e3
@@ -297,7 +357,8 @@ theorem copy_text_facts (c : conn.Conn B) (sum : fictionet_codec.checksum.Intern
     obtain ⟨⟨n2, sum2, s3⟩, hc2, h⟩ := bind_ok_inv h
     obtain ⟨r2, hr2, -, hsum2, hs3v⟩ := ok_of_spec (CodecMeaning.copy_spec sum1 second sm2' (by
       have : sm2'.val.length = sm2'.length := rfl
-      rw [← hsl, this, hsm2l]; simp only [Slice.length]; rw [hout1]; simp; omega))
+      rw [← hsl, this, hsm2l]; simp only [Slice.length]; rw [hout1]; simp; omega)
+      (by simp only [Slice.length] at hsz; omega))
     rw [hc2] at hr2
     have e3 := ok_inj hr2
     subst e3
@@ -388,6 +449,7 @@ theorem seal_length (hd : Slice U8) (sum : fictionet_codec.checksum.Internet) (r
 /-- What `write` writes: `rfc/tcp`'s encoding of the segment of the built
 header and the text from its place in the send buffer. -/
 theorem write_facts (c : conn.Conn B) (b : output.Built) (out out' : Slice U8)
+    (hsz : b.plan.text.val % 2 ^ System.Platform.numBits + 8 ≤ Usize.max)
     (h : output.Conn.write iR iM c b out = ok (true, out')) :
     ∃ (st : Slice U8) (s : TcpProtoSpec.Segment),
       iR.as_ref c.send.buffer.storage = ok st ∧
@@ -398,8 +460,12 @@ theorem write_facts (c : conn.Conn B) (b : output.Built) (out out' : Slice U8)
       s.header.ack = UInt32.ofNat b.outgoing.acknowledgment.val ∧
       s.header.flags = TcpProtoSpec.Flags.ofNat b.outgoing.flags.val ∧
       s.data.length = b.plan.text.val % 2 ^ System.Platform.numBits ∧
-      s.data = ⟪((st.val ++ st.val).drop ((c.send.buffer.start.val +
-          (b.plan.seq.val - c.send.una.val) % 2 ^ System.Platform.numBits) % st.length)).take
+      s.data = ⟪((st.val ++ st.val).drop
+          (if c.send.buffer.start.val + (b.plan.seq.val - c.send.una.val) % 2 ^ System.Platform.numBits <
+              st.length
+            then c.send.buffer.start.val + (b.plan.seq.val - c.send.una.val) % 2 ^ System.Platform.numBits
+            else c.send.buffer.start.val + (b.plan.seq.val - c.send.una.val) % 2 ^ System.Platform.numBits -
+              st.length)).take
           (b.plan.text.val % 2 ^ System.Platform.numBits)⟫ := by
   unfold output.Conn.write at h
   simp only [lift, bind_ok] at h
@@ -460,7 +526,12 @@ theorem write_facts (c : conn.Conn B) (b : output.Built) (out out' : Slice U8)
   obtain ⟨e3, e4⟩ := Prod.mk.inj (ok_inj hs3)
   subst e3 e4
   obtain ⟨⟨sum1, s4⟩, hct, h⟩ := bind_ok_inv h
-  obtain ⟨st, hst, hs4v, hs4l, hsum1⟩ := copy_text_facts iR iM _ _ _ _ _ _ hct
+  have hs3len0 : s3'.length = text.val := by
+    have hv3 : s3'.val = (back' s2).val.drop b.header.val := hs3v
+    show s3'.val.length = _
+    rw [hv3, hout1, List.drop_left' hs2l, List.length_drop]; simp only [Slice.length] at hol; omega
+  obtain ⟨st, hst, hs4v, hs4l, hsum1⟩ := copy_text_facts iR iM _ _ _ _ _ _
+    (by rw [hs3len0, htv]; exact hsz) hct
   have hs3val : s3'.val = out.val.drop b.header.val := by
     have : s3'.val = (back' s2).val.drop b.header.val := hs3v
     rw [this, hout1, List.drop_left' hs2l]
@@ -517,10 +588,10 @@ theorem write_facts (c : conn.Conn B) (b : output.Built) (out out' : Slice U8)
   refine ⟨st, _, hst, by rw [hout3]; exact henc, by rw [hout3]; exact hencs, rfl, rfl, rfl,
     by simp [hs4len, htv], ?_⟩
   simp only
-  rw [hs4v, hs3len, htv]
-  congr 4
-  rw [UScalar.cast_val_eq, hi2v]
-  rfl
+  have hoff : (UScalar.cast UScalarTy.Usize i2).val =
+      (b.plan.seq.val - c.send.una.val) % 2 ^ System.Platform.numBits := by
+    rw [UScalar.cast_val_eq, hi2v]; rfl
+  rw [hs4v, hs3len, htv, hoff]
 
 end plan
 
@@ -541,9 +612,10 @@ octets written are ones `rfc/tcp`'s decoder (`TcpProtoSpec.decode`) decodes
 to a segment whose sequence number is SND.NXT's wire value, whose
 acknowledgment number is RCV.NXT's wire value when the ACK bit is set, and
 whose text is the send buffer's octets from SND.NXT on (the ring's storage
-read from `start + (SND.NXT - SND.UNA)`, wrapping); that text is empty, or
-fits the send window and cwnd from SND.UNA and Eff.snd.MSS, or is the
-one-octet probe of an expired persist timer (RFC 9293 section 3.8.6.1).
+read from `start + (SND.NXT - SND.UNA)`, less the capacity once past it, and
+on round its end); that text is empty, or fits the send window and cwnd
+from SND.UNA and Eff.snd.MSS, or is the one-octet probe of an expired
+persist timer (RFC 9293 section 3.8.6.1).
 
 Hypotheses, each a layer invariant of every reachable row: SND.UNA ≤
 SND.NXT and SND.NXT - SND.UNA < 2^32 (the layer never has more than a
@@ -556,7 +628,7 @@ theorem segment_out_rfc {B : Type} (iR : core.convert.AsRef B (Slice U8))
     (b : output.Built) (out out' : Slice U8)
     (hN : c.send.una.val ≤ c.send.next.val) (hN2 : c.send.next.val - c.send.una.val < 4294967296)
     (hW : c.send.window.val ≤ 1073741824)
-    (hplan : output.Conn.plan iR iM c = ok (some pl))
+    (hplan : output.Conn.plan iR iM c = ok (.Segment pl))
     (hbuild : output.Conn.build iR iM c pl = ok (some b))
     (hw : output.Conn.write iR iM c b out = ok (true, out')) :
     ∃ s : TcpProtoSpec.Segment,
@@ -564,8 +636,11 @@ theorem segment_out_rfc {B : Type} (iR : core.convert.AsRef B (Slice U8))
       s.header.seq = UInt32.ofNat c.send.next.val ∧
       (s.header.flags.ack = true → s.header.ack = UInt32.ofNat c.recv.next.val) ∧
       (∃ st, iR.as_ref c.send.buffer.storage = ok st ∧
-        s.data = ⟪((st.val ++ st.val).drop ((c.send.buffer.start.val +
-          (c.send.next.val - c.send.una.val)) % st.length)).take s.data.length⟫) ∧
+        s.data = ⟪((st.val ++ st.val).drop
+          (if c.send.buffer.start.val + (c.send.next.val - c.send.una.val) < st.length
+            then c.send.buffer.start.val + (c.send.next.val - c.send.una.val)
+            else c.send.buffer.start.val + (c.send.next.val - c.send.una.val) - st.length)).take
+          s.data.length⟫) ∧
       (s.data.length = 0 ∨
         (c.send.next.val + s.data.length ≤
             c.send.una.val + min c.send.window.val c.congestion.cwnd.val ∧
@@ -574,12 +649,15 @@ theorem segment_out_rfc {B : Type} (iR : core.convert.AsRef B (Slice U8))
   obtain ⟨hseq, htext⟩ := plan_ok iR iM c pl hplan
   obtain ⟨hbp, hout⟩ := build_facts iR iM c pl b hbuild
   obtain ⟨osq, ofl, oack⟩ := outgoing_facts iR iM c pl _ hout
-  obtain ⟨st, s0, hst, henc, hencs, h1, h2, h3, hdl, h4⟩ := write_facts iR iM c b out out' hw
-  rw [hbp] at h4
   have hpow : 4294967296 ≤ 2 ^ System.Platform.numBits := by
     rcases System.Platform.numBits_eq with e | e <;> rw [e] <;> norm_num
-  have htlt : pl.text.val < 4294967296 := by
+  have htlt : pl.text.val ≤ 1073741824 := by
     rcases htext with h0 | ⟨h1', -⟩ | ⟨h1', -⟩ <;> omega
+  have hmax : 4294967295 ≤ Usize.max := by
+    rw [Usize.max_def]; rcases System.Platform.numBits_eq with e | e <;> simp [Usize.numBits, e]
+  obtain ⟨st, s0, hst, henc, hencs, h1, h2, h3, hdl, h4⟩ := write_facts iR iM c b out out'
+    (by rw [hbp, Nat.mod_eq_of_lt (by omega)]; omega) hw
+  rw [hbp] at h4
   rw [Nat.mod_eq_of_lt (by omega : pl.text.val < 2 ^ System.Platform.numBits), hseq,
     Nat.mod_eq_of_lt (by omega : c.send.next.val - c.send.una.val < 2 ^ System.Platform.numBits)] at h4
   rw [hbp, Nat.mod_eq_of_lt (by omega : pl.text.val < 2 ^ System.Platform.numBits)] at hdl

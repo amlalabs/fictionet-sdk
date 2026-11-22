@@ -227,8 +227,9 @@ def rowT : conn.Conn (Slice U8) := { rowA with state := .TimeWait }
 
 def ackPlan : output.Plan := { flags := 16#u8, seq := 4294967297#u64, text := 0#u64 }
 
-theorem plan_T : output.Conn.plan asRef asMut rowT = ok (some ackPlan) := by
-  simp [output.Conn.plan, output.Conn.plan_ack, rowT, rowA, ackPlan, arrive.ACK]
+theorem plan_T : output.Conn.plan asRef asMut rowT = ok (.Segment ackPlan) := by
+  simp [output.Conn.plan, output.Conn.plan_ack, output.segment_or_nothing, rowT, rowA, ackPlan,
+    arrive.ACK]
 
 theorem window_field_ok {B : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (c : conn.Conn B) (f : U8) (st : Slice U8)
@@ -313,7 +314,7 @@ theorem copy_text_empty {B : Type} (iR : core.convert.AsRef B (Slice U8))
   obtain ⟨⟨n, sum1, s1⟩, hc, -⟩ := TcpLayerAcceptable.ok_of_spec
     (CodecMeaning.copy_spec sum (Std.Array.empty U8).to_slice sm (by
       have : sm.val.length = sm.length := rfl
-      rw [he, this, hsml]; simp [he]))
+      rw [he, this, hsml]; simp [he]) (by rw [he]; simp only [List.length_nil, Nat.zero_add]; scalar_tac))
   rw [hc, bind_ok]
   simp only [uncurry_apply_pair, core.slice.Slice.is_empty, bind_ok]
   have h0' : ((Std.Array.empty U8).to_slice).length = 0 := by simp [Slice.length, he]
@@ -422,6 +423,6 @@ theorem witness_out : ∃ (b : output.Built) (out' : Slice U8),
     revert hs
     simp [rowT, rowA, v4, TcpProtoSpec.decode, TcpProtoSpec.parseHeader, TcpProtoSpec.byteAt,
       TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
-  (pin := 12025852498855819522)
+  (pin := 7828139503616710124)
 
 end TcpLayerAcceptance
