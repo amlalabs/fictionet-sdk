@@ -74,7 +74,7 @@ pub const MTU_MIN_V6: u32 = 1280;
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// An ICMP error `message` (an `ICMPv6` one when `v6`) about this
-    /// connection's segment whose sequence number was `seq`.
+    /// connection's segment whose sequence number was `quoted_seq`.
     ///
     /// The error counts only when the quoted sequence number is one this
     /// end sent and has not seen acknowledged, SND.UNA up to SND.NXT (RFC
@@ -89,12 +89,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// the application (RFC 1122 section 4.2.3.9: "TCP MUST NOT abort the
     /// connection, and it SHOULD make the information available to the
     /// application").
-    pub fn icmp_error(&mut self, message: IcmpMessage, v6: bool, seq: u32) -> Effect {
+    pub fn icmp_error(&mut self, message: IcmpMessage, v6: bool, quoted_seq: u32) -> Effect {
         let said = reading(message, v6);
         if matches!(said, Reading::Quench) {
             return Effect::Kept;
         }
-        let position = lift_seq(self.send.una, seq);
+        let position = lift_seq(self.send.una, quoted_seq);
         if position < self.send.una {
             return Effect::Kept;
         }

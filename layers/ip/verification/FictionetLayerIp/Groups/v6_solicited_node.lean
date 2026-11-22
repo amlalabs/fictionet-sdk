@@ -103,7 +103,7 @@ def v6.arrive
           if h.protocol = v6.FRAGMENT
           then
             v6.fragment coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst ip now link p h
+              coreconvertAsMutBSliceU8Inst ip now link p
           else
             let (a, h1) ← v6.deliver ip.host now h link false p
             ok (a, { ip with host := h1 })

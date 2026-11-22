@@ -1,8 +1,4 @@
 #![no_std]
-#![allow(
-    clippy::inline_always,
-    reason = "the fused pass is the design: the arrival inlines into the stack's one call"
-)]
 //! TCP as one layer of Fictionet's fused stack (RFC 9293, with RFC 7323's
 //! window scaling and timestamps, RFC 6298's retransmission timer, RFC
 //! 5681's congestion control and RFC 5961's checks).
@@ -346,7 +342,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
             local_port: (u16::from(quoted[0]) << 8) | u16::from(quoted[1]),
             remote_port: (u16::from(quoted[2]) << 8) | u16::from(quoted[3]),
         };
-        let seq = (u32::from(quoted[4]) << 24)
+        let quoted_seq = (u32::from(quoted[4]) << 24)
             | (u32::from(quoted[5]) << 16)
             | (u32::from(quoted[6]) << 8)
             | u32::from(quoted[7]);
@@ -356,7 +352,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
         let message = e.message_in(packet);
         let v6 = e.ipv6_in(packet);
         let effect = match self.rows.row_mut(at) {
-            Some(row) => row.icmp_error(message, v6, seq),
+            Some(row) => row.icmp_error(message, v6, quoted_seq),
             None => Effect::Kept,
         };
         if matches!(effect, Effect::Abort) {
@@ -654,9 +650,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Layer for Tcp<B, R> {
     /// A datagram from IP: the segment it carries, read where it lies in
     /// the packet, over the addresses of its header; or an ICMP error, for
     /// the connection it reports on.
-    // The transports are where a frame's call ends: inlined at the one hot
-    // site, though a held unit's cold path calls them too.
-    #[inline(always)]
+    #[inline]
     fn arrive(
         &mut self,
         now: u64,

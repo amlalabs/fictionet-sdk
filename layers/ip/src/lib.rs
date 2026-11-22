@@ -1,4 +1,8 @@
 #![no_std]
+#![allow(
+    clippy::inline_always,
+    reason = "the fused pass is the design: the datagram path inlines into the stack's one call"
+)]
 //! IP as one layer of Fictionet's fused stack: an IPv4 host (RFC 791, RFC
 //! 1122 section 3) and an IPv6 node (RFC 8200, RFC 4291), with ICMP (RFC
 //! 792, RFC 4443).
@@ -151,10 +155,12 @@ pub struct Host {
     pub last4: (u32, Option<Address>),
     /// The next IPv4 Identification (RFC 6864).
     pub identification: u16,
+    /// The limit on the rate of ICMP errors sent. (Before `icmp`: in the
+    /// Lean translation a field named like the module would shadow the
+    /// module in the fields after it.)
+    pub limit: Limit,
     /// The ICMP messages owed.
     pub icmp: Icmp,
-    /// The limit on the rate of ICMP errors sent.
-    pub limit: Limit,
 }
 
 impl Host {
@@ -165,8 +171,8 @@ impl Host {
             config,
             last4: (0, None),
             identification: 0,
-            icmp: Icmp::new(),
             limit: Limit::new(),
+            icmp: Icmp::new(),
         }
     }
 

@@ -154,38 +154,42 @@ def v6.quoted
 /-- [fictionet_layer_ip::v6::icmp]:
     Source: 'layers/ip/src/v6.rs' -/
 def v6.icmp
-  (host : Host) (now : Std.U64) (h : v6.V6) (fragments : Bool)
-  (d : Slice Std.U8) :
+  (host : Host) (now : Std.U64) (fragments : Bool) (d : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram Unit)
     (fictionet_interface_datagrams.Errored Unit))
     fictionet_interface_packets.Taken) × Host)
   := do
-  let message ←
-    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-      Std.U8) d { start := h.start, «end» := h.end }
-  let i := Slice.len message
-  if i < 8#usize
-  then ok (fictionet_core.layer.Arrival.Done, host)
-  else
-    let i1 ← v6.checksum6 h.source h.destination message
-    if i1 != 0#u16
+  let w ← v6.walk d
+  match w with
+  | v6.Walked.Packet h =>
+    let message ←
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+        Std.U8) d { start := h.start, «end» := h.end }
+    let i := Slice.len message
+    if i < 8#usize
     then ok (fictionet_core.layer.Arrival.Done, host)
     else
-      let kind ← Slice.index_usize message 0#usize
-      if kind = 128#u8
-      then
-        let i2 ← Slice.index_usize message 1#usize
-        let b ← v6.multicast h.destination
-        if (i2 = 0#u8) && (¬ b)
-        then
-          let host1 ← v6.echo host h d
-          ok (fictionet_core.layer.Arrival.Done, host1)
-        else ok (fictionet_core.layer.Arrival.Done, host)
+      let i1 ← v6.checksum6 h.source h.destination message
+      if i1 != 0#u16
+      then ok (fictionet_core.layer.Arrival.Done, host)
       else
-        if (kind = 0#u8) || (kind > 4#u8)
-        then ok (fictionet_core.layer.Arrival.Done, host)
-        else let a ← v6.quoted h fragments d
-             ok (a, host)
+        let kind ← Slice.index_usize message 0#usize
+        if kind = 128#u8
+        then
+          let i2 ← Slice.index_usize message 1#usize
+          let b ← v6.multicast h.destination
+          if (i2 = 0#u8) && (¬ b)
+          then
+            let host1 ← v6.echo host h d
+            ok (fictionet_core.layer.Arrival.Done, host1)
+          else ok (fictionet_core.layer.Arrival.Done, host)
+        else
+          if (kind = 0#u8) || (kind > 4#u8)
+          then ok (fictionet_core.layer.Arrival.Done, host)
+          else let a ← v6.quoted h fragments d
+               ok (a, host)
+  | v6.Walked.Discard => ok (fictionet_core.layer.Arrival.Done, host)
+  | v6.Walked.Problem _ => ok (fictionet_core.layer.Arrival.Done, host)
 
 end fictionet_layer_ip

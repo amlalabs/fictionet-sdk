@@ -135,42 +135,47 @@ def v6.fragment
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (ip : Ip B) (now : Std.U64) (cast : fictionet_interface_packets.LinkCast)
-  (p : Slice Std.U8) (h : v6.V6) :
+  (p : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram Unit)
     (fictionet_interface_datagrams.Errored Unit))
     fictionet_interface_packets.Taken) × (Ip B))
   := do
-  let i ← h.start + 8#usize
-  if i > h.end
-  then ok (fictionet_core.layer.Arrival.Done, ip)
-  else
-    let next ← Slice.index_usize p h.start
-    let i1 ← h.start + 2#usize
-    let word ← v6.be16 p i1
-    let i2 ← word >>> 3#i32
-    let i3 ← lift (UScalar.cast .Usize i2)
-    let start ← i3 * 8#usize
-    let i4 ← lift (word &&& 1#u16)
-    if (start = 0#usize) && (¬ (i4 != 0#u16))
-    then
-      let w ← v6.walk_from p h.end next i h.start false
-      match w with
-      | v6.Walked.Packet inner =>
-        let (a, h1) ← v6.deliver ip.host now inner cast false p
-        ok (a, { ip with host := h1 })
-      | v6.Walked.Discard => ok (fictionet_core.layer.Arrival.Done, ip)
-      | v6.Walked.Problem problem =>
-        let h1 ← v6.parameter ip.host now cast p problem
-        ok (fictionet_core.layer.Arrival.Done, { ip with host := h1 })
+  let w ← v6.walk p
+  match w with
+  | v6.Walked.Packet h =>
+    let i ← h.start + 8#usize
+    if i > h.end
+    then ok (fictionet_core.layer.Arrival.Done, ip)
     else
-      let o ← v6.fragment_problem p h start (i4 != 0#u16) next
-      match o with
-      | none =>
-        v6.gather coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst ip
-          now cast p h
-      | some problem =>
-        let h1 ← v6.parameter ip.host now cast p problem
-        ok (fictionet_core.layer.Arrival.Done, { ip with host := h1 })
+      let next ← Slice.index_usize p h.start
+      let i1 ← h.start + 2#usize
+      let word ← v6.be16 p i1
+      let i2 ← word >>> 3#i32
+      let i3 ← lift (UScalar.cast .Usize i2)
+      let start ← i3 * 8#usize
+      let i4 ← lift (word &&& 1#u16)
+      if (start = 0#usize) && (¬ (i4 != 0#u16))
+      then
+        let w1 ← v6.walk_from p h.end next i h.start false
+        match w1 with
+        | v6.Walked.Packet inner =>
+          let (a, h1) ← v6.deliver ip.host now inner cast false p
+          ok (a, { ip with host := h1 })
+        | v6.Walked.Discard => ok (fictionet_core.layer.Arrival.Done, ip)
+        | v6.Walked.Problem problem =>
+          let h1 ← v6.parameter ip.host now cast p problem
+          ok (fictionet_core.layer.Arrival.Done, { ip with host := h1 })
+      else
+        let o ← v6.fragment_problem p h start (i4 != 0#u16) next
+        match o with
+        | none =>
+          v6.gather coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            ip now cast p h
+        | some problem =>
+          let h1 ← v6.parameter ip.host now cast p problem
+          ok (fictionet_core.layer.Arrival.Done, { ip with host := h1 })
+  | v6.Walked.Discard => ok (fictionet_core.layer.Arrival.Done, ip)
+  | v6.Walked.Problem _ => ok (fictionet_core.layer.Arrival.Done, ip)
 
 end fictionet_layer_ip

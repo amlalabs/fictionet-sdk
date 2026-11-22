@@ -41,38 +41,41 @@ structure v4.Arrived where
 /-- [fictionet_layer_ip::v4::icmp]:
     Source: 'layers/ip/src/v4.rs' -/
 def v4.icmp
-  (host : Host) (now : Std.U64) (h : v4.V4) (arrived : v4.Arrived)
-  (d : Slice Std.U8) :
+  (host : Host) (now : Std.U64) (arrived : v4.Arrived) (d : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram Unit)
     (fictionet_interface_datagrams.Errored Unit))
     fictionet_interface_packets.Taken) × Host)
   := do
-  let message ←
-    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-      Std.U8) d { start := h.header, «end» := h.total }
-  let i := Slice.len message
-  if i < 8#usize
-  then ok (fictionet_core.layer.Arrival.Done, host)
-  else
-    let i1 ← fictionet_codec.checksum.internet message
-    if i1 != 0#u16
+  let o ← v4.header_ok4 d
+  match o with
+  | none => ok (fictionet_core.layer.Arrival.Done, host)
+  | some h =>
+    let message ←
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+        Std.U8) d { start := h.header, «end» := h.total }
+    let i := Slice.len message
+    if i < 8#usize
     then ok (fictionet_core.layer.Arrival.Done, host)
     else
-      let kind ← Slice.index_usize message 0#usize
-      if kind = 8#u8
-      then
-        let i2 ← Slice.index_usize message 1#usize
-        if i2 = 0#u8
-        then
-          let host1 ← v4.echo host h d
-          ok (fictionet_core.layer.Arrival.Done, host1)
-        else ok (fictionet_core.layer.Arrival.Done, host)
+      let i1 ← fictionet_codec.checksum.internet message
+      if i1 != 0#u16
+      then ok (fictionet_core.layer.Arrival.Done, host)
       else
-        if (((kind != 3#u8) && (kind != 4#u8)) && (kind != 11#u8)) && (kind !=
-          12#u8)
-        then ok (fictionet_core.layer.Arrival.Done, host)
-        else let a ← v4.quoted h arrived.fragments d
-             ok (a, host)
+        let kind ← Slice.index_usize message 0#usize
+        if kind = 8#u8
+        then
+          let i2 ← Slice.index_usize message 1#usize
+          if i2 = 0#u8
+          then
+            let host1 ← v4.echo host h d
+            ok (fictionet_core.layer.Arrival.Done, host1)
+          else ok (fictionet_core.layer.Arrival.Done, host)
+        else
+          if (((kind != 3#u8) && (kind != 4#u8)) && (kind != 11#u8)) && (kind
+            != 12#u8)
+          then ok (fictionet_core.layer.Arrival.Done, host)
+          else let a ← v4.quoted h arrived.fragments d
+               ok (a, host)
 
 end fictionet_layer_ip
