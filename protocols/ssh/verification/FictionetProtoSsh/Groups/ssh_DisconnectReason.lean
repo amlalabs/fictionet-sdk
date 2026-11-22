@@ -189,4 +189,12 @@ def ssh.DisconnectReason.code
   | ssh.DisconnectReason.IllegalUserName => ok 15#u32
   | ssh.DisconnectReason.Other code => ok code
 
+/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::DisconnectReason}::sendable]:
+    Source: 'protocols/ssh/src/ssh.rs'
+    Visibility: public -/
+def ssh.DisconnectReason.sendable
+  (self : ssh.DisconnectReason) : Result Bool := do
+  let code ← ssh.DisconnectReason.code self
+  ok (((code >= 1#u32) && (code <= 15#u32)) || (code >= 4261412864#u32))
+
 end fictionet_proto_ssh
