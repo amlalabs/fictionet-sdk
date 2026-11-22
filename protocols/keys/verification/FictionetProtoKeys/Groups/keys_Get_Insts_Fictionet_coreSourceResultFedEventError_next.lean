@@ -13,6 +13,7 @@ public import FictionetProtoKeys.Groups.core_option_Option_Insts_CoreOpsTry_trai
 public import FictionetProtoKeys.Groups.keys_Error
 public import FictionetProtoKeys.Groups.keys_Kind
 public import FictionetProtoKeys.Groups.keys_Frame
+public import FictionetProtoKeys.Groups.keys_RsaPhase
 public import FictionetProtoKeys.Groups.keys_Get_take_event
 public import FictionetProtoKeys.Groups.keys_Kind_name
 public import FictionetProtoKeys.Groups.keys_Kind_field
@@ -92,6 +93,12 @@ def keys.Get.Insts.Fictionet_coreSourceResultFedEventError.next
                   ok (keys.Kind.OtherPrimeInfo, false)
                 | keys.Kind.Ed25519PrivateKey =>
                   ok (keys.Kind.Ed25519PrivateKey, false)
+                | keys.Kind.X25519PrivateKey =>
+                  ok (keys.Kind.X25519PrivateKey, false)
+                | keys.Kind.X448PrivateKey =>
+                  ok (keys.Kind.X448PrivateKey, false)
+                | keys.Kind.Ed448PrivateKey =>
+                  ok (keys.Kind.Ed448PrivateKey, false)
                 | keys.Kind.AlgorithmIdentifier =>
                   ok (keys.Kind.AlgorithmIdentifier, false)
                 | keys.Kind.Attributes => ok (keys.Kind.Attributes, true)

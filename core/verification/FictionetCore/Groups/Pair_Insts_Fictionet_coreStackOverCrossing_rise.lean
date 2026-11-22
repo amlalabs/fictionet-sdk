@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.stack_over_Crossing
+public import FictionetCore.Groups.stack_over_Crossed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,11 +30,18 @@ def Pair.Insts.Fictionet_coreStackOverCrossing.rise
   {U : Type _} {L : Type _} {F : Type _} {G : Type _} (CrossingInst :
   stack.over.Crossing F U L) (CrossingInst1 : stack.over.Crossing G U L)
   (now : Time) (wake : Option Time) (lower : L) (upper : U) :
-  Result (Bool × L × U)
+  Result (stack.over.Crossed × L × U)
   := do
-  let (b, lower1, upper1) ← CrossingInst.rise now wake lower upper
-  if b
-  then ok (true, lower1, upper1)
-  else CrossingInst1.rise now wake lower1 upper1
+  let (first, lower1, upper1) ← CrossingInst.rise now wake lower upper
+  match first with
+  | stack.over.Crossed.Empty =>
+    let (c, lower2, upper2) ← CrossingInst1.rise now wake lower1 upper1
+    let c1 ← stack.over.Crossed.or stack.over.Crossed.Empty c
+    ok (c1, lower2, upper2)
+  | stack.over.Crossed.Idle =>
+    let (c, lower2, upper2) ← CrossingInst1.rise now wake lower1 upper1
+    let c1 ← stack.over.Crossed.or stack.over.Crossed.Idle c
+    ok (c1, lower2, upper2)
+  | stack.over.Crossed.Moved => ok (stack.over.Crossed.Moved, lower1, upper1)
 
 end fictionet_core

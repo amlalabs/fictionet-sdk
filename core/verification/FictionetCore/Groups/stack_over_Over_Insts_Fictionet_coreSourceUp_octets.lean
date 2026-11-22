@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.stack_Up
-public import FictionetCore.Groups.stack_over_Over
+public import FictionetCore.Groups.stack_over_Wakes
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

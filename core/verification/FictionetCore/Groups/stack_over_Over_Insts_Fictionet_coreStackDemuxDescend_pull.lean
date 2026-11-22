@@ -3,7 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.stack_demux_Outgoing
 public import FictionetCore.Groups.stack_demux_Descend
-public import FictionetCore.Groups.stack_over_Over
+public import FictionetCore.Groups.stack_over_Wakes
+public import FictionetCore.Groups.stack_over_LEFT
+public import FictionetCore.Groups.stack_over_RIGHT
+public import FictionetCore.Groups.stack_over_Over_change
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,11 +40,21 @@ def stack.over.Over.Insts.Fictionet_coreStackDemuxDescend.pull
   let first ← demuxDescendInst.count self.left
   if index < first
   then
-    let (o, t) ← demuxDescendInst.pull self.left index
-    ok (o, { self with left := t })
+    let b ← demuxDescendInst.holds self.left
+    let self1 ←
+      if b
+      then stack.over.Over.change self stack.over.LEFT
+      else ok self
+    let (o, t) ← demuxDescendInst.pull self1.left index
+    ok (o, { self1 with left := t })
   else
+    let b ← demuxDescendInst1.holds self.right
+    let self1 ←
+      if b
+      then stack.over.Over.change self stack.over.RIGHT
+      else ok self
     let i ← index - first
-    let (o, t) ← demuxDescendInst1.pull self.right i
-    ok (o, { self with right := t })
+    let (o, t) ← demuxDescendInst1.pull self1.right i
+    ok (o, { self1 with right := t })
 
 end fictionet_core

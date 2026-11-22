@@ -61,6 +61,9 @@ def keys.Kind.field (self : keys.Kind) (slot : Std.Usize) : Result Str := do
     | 2 => ok (toStr "coefficient")
     | _ => ok (toStr "value")
   | keys.Kind.Ed25519PrivateKey => ok (toStr "value")
+  | keys.Kind.X25519PrivateKey => ok (toStr "value")
+  | keys.Kind.X448PrivateKey => ok (toStr "value")
+  | keys.Kind.Ed448PrivateKey => ok (toStr "value")
   | keys.Kind.AlgorithmIdentifier =>
     match slot.val with
     | 0 => ok (toStr "algorithm")

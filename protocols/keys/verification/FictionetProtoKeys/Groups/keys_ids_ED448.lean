@@ -21,12 +21,11 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_keys
-/-- [core::result::{core::result::Result<T, E>}::is_err]:
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::result::{core::result::Result<@T, @E>}::is_err]
+/-- [fictionet_proto_keys::keys::ids::ED448]
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
-@[rust_fun "core::result::{core::result::Result<@T, @E>}::is_err"]
-axiom core.result.Result.is_err
-  {T : Type _} {E : Type _} : core.result.Result T E → Result Bool
+@[global_simps, irreducible]
+def keys.ids.ED448 : Slice Std.U8 :=
+  Array.to_slice (Array.make 3#usize [ 43#u8, 101#u8, 113#u8 ])
 
 end fictionet_proto_keys
