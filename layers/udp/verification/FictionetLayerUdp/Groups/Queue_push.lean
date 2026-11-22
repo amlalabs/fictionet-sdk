@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetLayerUdp.Groups.Entry
 public import FictionetLayerUdp.Groups.Meta
 public import FictionetLayerUdp.Groups.Queue
 public import FictionetLayerUdp.Groups.Queue_place
@@ -59,7 +60,14 @@ def Queue.push
     let (s4, as_mut_back1) ← coreconvertAsMutMSliceMetaInst.as_mut self.meta
     let s5 ←
       Slice.update s4 slot
-        ({ «local», remote, port, offset := «at», len := i4 } : Meta)
+        ({
+           «local»,
+           remote,
+           port,
+           offset := «at»,
+           len := i4,
+           entry := Entry.Outbound
+         } : Meta)
     let i5 ← self.len + 1#usize
     let i6 := Slice.len data
     let i7 ← «at» + i6

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.Meta
+public import FictionetLayerUdp.Groups.Meta_options
 public import FictionetLayerUdp.Groups.Queue
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -36,9 +37,14 @@ def Queue.front_data
   else
     let s ← coreconvertAsRefMSliceMetaInst.as_ref self.meta
     let m ← Slice.index_usize s self.start
-    let s1 ← coreconvertAsRefPSliceU8Inst.as_ref self.payload
-    let i ← m.offset + m.len
-    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-      Std.U8) s1 { start := m.offset, «end» := i }
+    let options ← Meta.options m
+    if options > m.len
+    then ok (Array.to_slice (Std.Array.empty Std.U8))
+    else
+      let s1 ← coreconvertAsRefPSliceU8Inst.as_ref self.payload
+      let i ← m.offset + options
+      let i1 ← m.offset + m.len
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+        Std.U8) s1 { start := i, «end» := i1 }
 
 end fictionet_layer_udp
