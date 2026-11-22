@@ -7,7 +7,7 @@ public import FictionetProtoDns.Groups.dns_message_Compressed
 public import FictionetProtoDns.Groups.dns_message_Bitmaps
 public import FictionetProtoDns.Groups.dns_message_Stage
 public import FictionetProtoDns.Groups.dns_message_DataRule_name_taken
-public import FictionetProtoDns.Groups.dns_message_NameScan_advance_byte_closure
+public import FictionetProtoDns.Groups.dns_message_NameScan_finish_name_loop
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_name_step
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_settle
 @[expose] public section

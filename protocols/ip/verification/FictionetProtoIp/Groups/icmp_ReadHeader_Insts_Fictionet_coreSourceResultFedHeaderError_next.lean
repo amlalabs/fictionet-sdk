@@ -7,6 +7,7 @@ public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.Source_front_default
 public import FictionetProtoIp.Groups.icmp_Error
 public import FictionetProtoIp.Groups.icmp_Header
+public import FictionetProtoIp.Groups.icmp_ReadHeader
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

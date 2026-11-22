@@ -1312,6 +1312,7 @@ mod tests {
             (Kind::GeneralName, tlv(129, b"a@b")),
             (Kind::GeneralName, tlv(130, b"example.com")),
             (Kind::GeneralName, tlv(134, b"https://example.com")),
+            (Kind::GeneralName, tlv(134, b"z9+b-c.d:x")),
             (Kind::GeneralName, tlv(135, &[1; 16])),
             (Kind::GeneralName, tlv(136, oid::COMMON_NAME)),
         ] {
@@ -1951,9 +1952,9 @@ impl Get {
     fn general_name_byte(&mut self, number: u32, byte: u8) -> Result<(), Error> {
         match number {
             8 => return self.registered_id_byte(byte),
-            1 | 2 => self.ascii &= byte.is_ascii(),
+            1 | 2 => self.ascii = ia5_byte(self.ascii, byte),
             6 => {
-                self.ascii &= byte.is_ascii();
+                self.ascii = ia5_byte(self.ascii, byte);
                 self.uri = uri_state(self.uri, byte);
             }
             _ => {}
@@ -2873,7 +2874,7 @@ impl PemBlocks {
             return Ok(false);
         }
         if self.boundary.suffix {
-            if !matches!(byte, b' ' | b'\t' | 11 | 12) {
+            if !pem_blank(byte) {
                 return Err(Error::Pem);
             }
             return Ok(false);
@@ -3028,7 +3029,7 @@ impl PemBlocks {
         Ok(0)
     }
     fn data_byte(&mut self, byte: u8) -> Result<Option<Fed<PemEvent>>, Error> {
-        if matches!(byte, b' ' | b'\t' | 11 | 12) {
+        if pem_blank(byte) {
             return Ok(None);
         }
         if self.padded {
@@ -3571,23 +3572,44 @@ const fn is_time(tag: Tag) -> bool {
     matches!(tag, Tag::UTC_TIME | Tag::GENERALIZED_TIME)
 }
 
+/// Whether an `IA5String` is still IA5 (characters below 128) after this byte.
+const fn ia5_byte(ascii: bool, byte: u8) -> bool {
+    ascii & (byte < 128)
+}
+/// An ASCII letter (RFC 5234 ALPHA).
+const fn is_letter(byte: u8) -> bool {
+    ((byte >= b'a') & (byte <= b'z')) | ((byte >= b'A') & (byte <= b'Z'))
+}
+/// An ASCII digit (RFC 5234 DIGIT).
+const fn is_digit(byte: u8) -> bool {
+    (byte >= b'0') & (byte <= b'9')
+}
 /// Where a URI name is after this byte: 0 at the start, 1 in the scheme, 2
 /// at the colon, 3 past it, 4 when the scheme is malformed.
 const fn uri_state(uri: u8, byte: u8) -> u8 {
     match uri {
-        0 if byte.is_ascii_alphabetic() => 1,
+        0 => uri_first_state(byte),
         1 => uri_scheme_state(byte),
         2 | 3 => 3,
         _ => 4,
     }
+}
+/// A scheme starts with a letter (RFC 3986 3.1).
+const fn uri_first_state(byte: u8) -> u8 {
+    if is_letter(byte) { 1 } else { 4 }
 }
 /// A scheme is letters, digits, '+', '-' and '.' up to the colon.
 const fn uri_scheme_state(byte: u8) -> u8 {
     if byte == b':' {
         return 2;
     }
-    let scheme = byte.is_ascii_alphanumeric() | matches!(byte, b'+' | b'-' | b'.');
+    let scheme =
+        is_letter(byte) | is_digit(byte) | (byte == b'+') | (byte == b'-') | (byte == b'.');
     if scheme { 1 } else { 4 }
+}
+/// Whitespace that RFC 7468 parsers skip within a line (`W` but the line ends).
+const fn pem_blank(byte: u8) -> bool {
+    (byte == b' ') | (byte == b'\t') | (byte == 11) | (byte == 12)
 }
 /// The largest top-level item of this kind.
 const fn max_length(kind: Kind) -> usize {

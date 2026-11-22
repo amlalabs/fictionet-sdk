@@ -2,11 +2,11 @@
 module
 public import Aeneas
 public import FictionetProtoAsn1.Groups.asn1_MAX_OID_LEN
-public import FictionetProtoX509.Groups.core_num_U8_is_ascii
 public import FictionetProtoX509.Groups.core_option_Option_and_then
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_PendingChecks
-public import FictionetProtoX509.Groups.x509_uri_scheme_state
+public import FictionetProtoX509.Groups.x509_is_letter
+public import FictionetProtoX509.Groups.x509_ia5_byte
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -104,16 +104,15 @@ def x509.Get.general_name_byte
   match number with
   | 8#uscalar => x509.Get.registered_id_byte self byte
   | 1#uscalar =>
-    let b ← core.num.U8.is_ascii byte
-    ok (core.result.Result.Ok (), { self with ascii := (self.ascii && b) })
+    let b ← x509.ia5_byte self.ascii byte
+    ok (core.result.Result.Ok (), { self with ascii := b })
   | 2#uscalar =>
-    let b ← core.num.U8.is_ascii byte
-    ok (core.result.Result.Ok (), { self with ascii := (self.ascii && b) })
+    let b ← x509.ia5_byte self.ascii byte
+    ok (core.result.Result.Ok (), { self with ascii := b })
   | 6#uscalar =>
-    let b ← core.num.U8.is_ascii byte
+    let b ← x509.ia5_byte self.ascii byte
     let i ← x509.uri_state self.uri byte
-    ok (core.result.Result.Ok (),
-      { self with ascii := (self.ascii && b), uri := i })
+    ok (core.result.Result.Ok (), { self with ascii := b, uri := i })
   | _ => ok (core.result.Result.Ok (), self)
 
 end fictionet_proto_x509

@@ -2949,15 +2949,19 @@ impl NameScan {
         labels: &mut LabelPositions,
     ) -> Result<bool, Error> {
         if self.at_tag() && offset < lengths.len() {
-            let Some(slot) = labels.get_mut(self.have) else {
-                return Err(Error::Name);
-            };
-            *slot = (
-                u16::try_from(offset).map_err(|_| Error::Length)?,
-                self.literal,
-            );
-            self.have = self.have.checked_add(1).ok_or(Error::Length)?;
+            self.record(offset, labels)?;
         }
+        self.octet(byte, lengths, labels)
+    }
+
+    // Takes the octet after any label position it starts is kept; once the
+    // field ends, the suffix lengths of its label positions.
+    fn octet(
+        &mut self,
+        byte: u8,
+        lengths: &mut [u8; 16384],
+        labels: &LabelPositions,
+    ) -> Result<bool, Error> {
         let suffix = match self.take(byte)? {
             Octet::Payload | Octet::Tag => return Ok(false),
             Octet::Root => 0,
@@ -2970,6 +2974,18 @@ impl NameScan {
             }
         };
         self.finish_name(suffix, lengths, labels)
+    }
+
+    // A tag at `offset`, inside the pointer window, is a label position:
+    // keep it with the literal width before it. The window is 16384
+    // octets, so `offset` fits 16 bits.
+    fn record(&mut self, offset: usize, labels: &mut LabelPositions) -> Result<(), Error> {
+        let Some(slot) = labels.get_mut(self.have) else {
+            return Err(Error::Name);
+        };
+        *slot = (offset as u16, self.literal);
+        self.have = self.have.checked_add(1).ok_or(Error::Length)?;
+        Ok(())
     }
 
     fn finish_name(

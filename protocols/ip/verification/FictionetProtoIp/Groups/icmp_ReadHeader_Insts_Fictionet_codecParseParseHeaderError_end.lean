@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoIp.Groups.icmp_Error
 public import FictionetProtoIp.Groups.icmp_Header
+public import FictionetProtoIp.Groups.icmp_ReadHeader
 public import FictionetProtoIp.Groups.icmp_ReadHeader_Insts_Fictionet_codecParseBytewise_full
 public import FictionetProtoIp.Groups.icmp_ReadHeader_Insts_Fictionet_coreSourceResultFedHeaderError_next
 public import FictionetProtoIp.Groups.icmp_ReadHeader_Insts_Fictionet_codecParseParseHeaderError_show
@@ -35,7 +36,7 @@ def icmp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.end
   if self.done
   then ok (core.result.Result.Ok (), self)
   else
-    if self.have = 0#u8
+    if self.have = 0#usize
     then ok (core.result.Result.Ok (), self)
     else ok (core.result.Result.Err icmp.Error.Cut, self)
 

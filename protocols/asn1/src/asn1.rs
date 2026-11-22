@@ -1,6 +1,7 @@
 //! BER and DER state machines following X.690. All spans are relative to
 //! the first byte of the element. Input bytes remain with their owner.
 
+use crate::ucs::is_ucs;
 use fictionet_codec::ber::{Base128, Length as GetLength};
 use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::parse::{Bytewise, Span};
@@ -530,13 +531,13 @@ struct Check {
     count: usize,
     first: u8,
     last: u8,
-    number: u128,
     continued: bool,
     code: u32,
     digits: u8,
     minimum: u32,
     escape: bool,
-    calendar: [u32; 6],
+    /// The date and time digits read so far, as one decimal number.
+    time_value: u64,
     time_digits: usize,
     time_phase: u8,
     fraction: usize,
@@ -551,13 +552,12 @@ impl Check {
             count: 0,
             first: 0,
             last: 0,
-            number: 0,
             continued: false,
             code: 0,
             digits: 0,
             minimum: 0,
             escape: false,
-            calendar: [0; 6],
+            time_value: 0,
             time_digits: 0,
             time_phase: 0,
             fraction: 0,
@@ -574,65 +574,24 @@ impl Check {
         self.finish_byte(byte)
     }
 
+    /// Checks one contents octet against the rule of the element's universal
+    /// type. One step per type keeps each rule in a function of its own.
     fn content_byte(&mut self, byte: u8, rules: Rules) -> Result<(), Error> {
         match self.tag.number {
-            1 if self.count != 0 || rules == Rules::Der && !matches!(byte, 0 | 255) => {
-                return Err(Error::Boolean);
-            }
-            2 | 10
-                if self.count == 1
-                    && (self.first == 0 && byte & 128 == 0
-                        || self.first == 255 && byte & 128 != 0) =>
-            {
-                return Err(Error::Integer);
-            }
-            3 if self.count == 0 && byte > 7 => return Err(Error::Bits),
-            5 => return Err(Error::Null),
-            6 => {
-                if self.count >= MAX_OID_LEN || !self.continued && byte == 128 {
-                    return Err(Error::Oid);
-                }
-                self.number = self
-                    .number
-                    .checked_mul(128)
-                    .and_then(|n| n.checked_add(u128::from(byte & 127)))
-                    .ok_or(Error::Oid)?;
-                self.continued = byte & 128 != 0;
-                if !self.continued {
-                    self.number = 0;
-                }
-            }
-            12 => self.utf8(byte)?,
-            18 if !byte.is_ascii_digit() && byte != b' ' => return Err(Error::Charset),
-            19 if !byte.is_ascii_alphanumeric() && !b" '()+,-./:=?".contains(&byte) => {
-                return Err(Error::Charset);
-            }
-            22 if !byte.is_ascii() => return Err(Error::Charset),
-            23 | 24 => self.time_byte(byte, rules)?,
-            26 if !(32..=126).contains(&byte) => return Err(Error::Charset),
-            28 | 30 => {
-                self.code = self
-                    .code
-                    .checked_mul(256)
-                    .and_then(|n| n.checked_add(u32::from(byte)))
-                    .ok_or(Error::Charset)?;
-                self.digits = self.digits.checked_add(1).ok_or(Error::Charset)?;
-                if self.digits == if self.tag.number == 28 { 4 } else { 2 } {
-                    let c = self.code;
-                    if char::from_u32(c).is_none()
-                        || matches!(c, 14 | 15 | 142 | 143)
-                        || self.escape && matches!(c, 32..=47 | 78 | 79 | 110 | 111 | 124..=126)
-                    {
-                        return Err(Error::Charset);
-                    }
-                    self.escape = c == 27;
-                    self.code = 0;
-                    self.digits = 0;
-                }
-            }
-            _ => {}
+            1 => boolean_byte(self.count, byte, rules),
+            2 | 10 => integer_byte(self.count, self.first, byte),
+            3 => bits_byte(self.count, byte),
+            5 => Err(Error::Null),
+            6 => self.oid_byte(byte),
+            12 => self.utf8(byte),
+            18 => text_byte(numeric(byte)),
+            19 => text_byte(printable(byte)),
+            22 => self.ia5_byte(byte),
+            23 | 24 => self.time_byte(byte, rules),
+            26 => text_byte(visible(byte)),
+            28 | 30 => self.ucs_byte(byte),
+            _ => Ok(()),
         }
-        Ok(())
     }
 
     fn finish_byte(&mut self, byte: u8) -> Result<(), Error> {
@@ -644,10 +603,46 @@ impl Check {
         Ok(())
     }
 
+    /// X.690 8.19.2: each subidentifier ends at an octet with bit 8 clear,
+    /// and its leading octet is not 80 hex.
+    const fn oid_byte(&mut self, byte: u8) -> Result<(), Error> {
+        if self.count >= MAX_OID_LEN {
+            return Err(Error::Oid);
+        }
+        if (byte == 128) & !self.continued {
+            return Err(Error::Oid);
+        }
+        self.continued = byte >= 128;
+        Ok(())
+    }
+
+    /// X.680 41 Table 8: `IA5String` holds 00 to 7F; X.690 Table 3: no
+    /// escape sequences.
+    fn ia5_byte(&mut self, byte: u8) -> Result<(), Error> {
+        if byte >= 128 {
+            return Err(Error::Charset);
+        }
+        self.escape_char(u32::from(byte))
+    }
+
+    /// ISO/IEC 2022 13.1: an escape sequence is ESC, intermediates 20 to 2F,
+    /// then a final character 30 to 7E. NUL may stand anywhere (ISO-IR 1), so
+    /// it neither starts nor ends one. `escape` holds whether the characters
+    /// so far end in ESC and intermediates.
+    const fn escape_char(&mut self, ch: u32) -> Result<(), Error> {
+        let final_char = (ch >= 0x30) & (ch <= 0x7E);
+        if self.escape & final_char {
+            return Err(Error::Charset);
+        }
+        let intermediate = (ch >= 0x20) & (ch <= 0x2F);
+        self.escape = (ch == 0x1B) | (self.escape & ((ch == 0) | intermediate));
+        Ok(())
+    }
+
     fn utf8(&mut self, byte: u8) -> Result<(), Error> {
         if self.digits == 0 {
             let (digits, code, minimum) = match byte {
-                0..=127 => return Ok(()),
+                0..=127 => return self.escape_char(u32::from(byte)),
                 194..=223 => (1, u32::from(byte & 31), 128),
                 224..=239 => (2, u32::from(byte & 15), 2048),
                 240..=244 => (3, u32::from(byte & 7), 65536),
@@ -656,107 +651,164 @@ impl Check {
             self.digits = digits;
             self.code = code;
             self.minimum = minimum;
-        } else {
-            if byte & 0xC0 != 0x80 {
-                return Err(Error::Charset);
-            }
-            self.code = self
-                .code
-                .checked_mul(64)
-                .and_then(|n| n.checked_add(u32::from(byte & 63)))
-                .ok_or(Error::Charset)?;
-            self.digits = self.digits.checked_sub(1).ok_or(Error::Charset)?;
-            if self.digits == 0 && (self.code < self.minimum || char::from_u32(self.code).is_none())
-            {
-                return Err(Error::Charset);
-            }
+            return Ok(());
         }
+        if byte & 0xC0 != 0x80 {
+            return Err(Error::Charset);
+        }
+        let Some(code) = self.code.checked_mul(64) else {
+            return Err(Error::Charset);
+        };
+        let Some(code) = code.checked_add(u32::from(byte & 63)) else {
+            return Err(Error::Charset);
+        };
+        self.code = code;
+        self.digits = self.digits.checked_sub(1).ok_or(Error::Charset)?;
+        if self.digits != 0 {
+            return Ok(());
+        }
+        if code < self.minimum {
+            return Err(Error::Charset);
+        }
+        if !is_ucs(code) {
+            return Err(Error::Charset);
+        }
+        self.escape_char(code)
+    }
+
+    /// `UniversalString` (four octets) and `BMPString` (two octets) characters.
+    fn ucs_byte(&mut self, byte: u8) -> Result<(), Error> {
+        let Some(code) = self.code.checked_mul(256) else {
+            return Err(Error::Charset);
+        };
+        let Some(code) = code.checked_add(u32::from(byte)) else {
+            return Err(Error::Charset);
+        };
+        self.code = code;
+        self.digits = self.digits.checked_add(1).ok_or(Error::Charset)?;
+        let width = if self.tag.number == 28 { 4 } else { 2 };
+        if self.digits != width {
+            return Ok(());
+        }
+        if !is_ucs(code) {
+            return Err(Error::Charset);
+        }
+        if matches!(code, 14 | 15 | 142 | 143) {
+            return Err(Error::Charset);
+        }
+        if self.escape & matches!(code, 32..=47 | 78 | 79 | 110 | 111 | 124..=126) {
+            return Err(Error::Charset);
+        }
+        self.escape = code == 27;
+        self.code = 0;
+        self.digits = 0;
         Ok(())
     }
+
     fn time_byte(&mut self, byte: u8, rules: Rules) -> Result<(), Error> {
         if self.count >= MAX_TIME_LEN {
             return Err(Error::Time);
         }
         let utc = self.tag.number == 23;
-        if byte.is_ascii_digit() {
+        if (byte >= b'0') & (byte <= b'9') {
             return self.time_digit(byte, utc);
         }
         self.time_mark(byte, rules, utc)
     }
     fn time_digit(&mut self, byte: u8, utc: bool) -> Result<(), Error> {
-        let digit = u32::from(byte.saturating_sub(b'0'));
+        let digit = byte.saturating_sub(b'0');
         match self.time_phase {
-            0 => {
-                let year_width = if utc { 2usize } else { 4 };
-                let slot = if self.time_digits < year_width {
-                    0
-                } else {
-                    self.time_digits.saturating_sub(year_width) / 2 + 1
-                };
-                let Some(value) = self.calendar.get_mut(slot) else {
-                    return Err(Error::Time);
-                };
-                *value = value
-                    .checked_mul(10)
-                    .and_then(|n| n.checked_add(digit))
-                    .ok_or(Error::Time)?;
-                self.time_digits = self.time_digits.checked_add(1).ok_or(Error::Time)?;
+            0 => self.date_digit(digit, utc),
+            1 => {
+                self.fraction = self.fraction.checked_add(1).ok_or(Error::Time)?;
+                Ok(())
             }
-            1 => self.fraction = self.fraction.checked_add(1).ok_or(Error::Time)?,
-            2 => {
-                self.offset = self
-                    .offset
-                    .checked_mul(10)
-                    .and_then(|n| n.checked_add(digit))
-                    .ok_or(Error::Time)?;
-                self.offset_digits = self.offset_digits.checked_add(1).ok_or(Error::Time)?;
-                if self.offset_digits > 4 {
-                    return Err(Error::Time);
-                }
-            }
-            _ => return Err(Error::Time),
+            2 => self.offset_digit(digit),
+            _ => Err(Error::Time),
+        }
+    }
+    /// A digit of the date and time: `UTCTime` has at most 12 (`YYMMDDhhmmss`),
+    /// `GeneralizedTime` at most 14 (`YYYYMMDDhhmmss`).
+    fn date_digit(&mut self, digit: u8, utc: bool) -> Result<(), Error> {
+        let full = if utc { 12 } else { 14 };
+        if self.time_digits >= full {
+            return Err(Error::Time);
+        }
+        let Some(value) = self.time_value.checked_mul(10) else {
+            return Err(Error::Time);
+        };
+        let Some(value) = value.checked_add(u64::from(digit)) else {
+            return Err(Error::Time);
+        };
+        self.time_value = value;
+        self.time_digits = self.time_digits.checked_add(1).ok_or(Error::Time)?;
+        Ok(())
+    }
+    /// A digit of the time differential, at most four (hhmm).
+    fn offset_digit(&mut self, digit: u8) -> Result<(), Error> {
+        let Some(next) = self.offset.checked_mul(10) else {
+            return Err(Error::Time);
+        };
+        let Some(next) = next.checked_add(u32::from(digit)) else {
+            return Err(Error::Time);
+        };
+        self.offset = next;
+        self.offset_digits = self.offset_digits.checked_add(1).ok_or(Error::Time)?;
+        if self.offset_digits > 4 {
+            return Err(Error::Time);
         }
         Ok(())
     }
     /// A fraction mark, the Z, or an offset sign. Phases: 0 digits, 1
     /// fraction, 2 offset, 3 after the Z.
-    fn time_mark(&mut self, byte: u8, rules: Rules, utc: bool) -> Result<(), Error> {
-        match byte {
-            b'.' | b',' => {
-                if self.time_phase != 0 || utc {
-                    return Err(Error::Time);
-                }
-                // DER takes only a period as the fraction mark.
-                if rules == Rules::Der && byte == b',' {
-                    return Err(Error::Time);
-                }
-                self.time_phase = 1;
-            }
-            b'Z' => {
-                if self.time_phase > 1 {
-                    return Err(Error::Time);
-                }
-                if self.time_phase == 1 {
-                    if self.fraction == 0 {
-                        return Err(Error::Time);
-                    }
-                    if rules == Rules::Der && self.last == b'0' {
-                        return Err(Error::Time);
-                    }
-                }
-                self.time_phase = 3;
-            }
-            b'+' | b'-' => {
-                if (self.time_phase > 1) | (rules != Rules::Ber) {
-                    return Err(Error::Time);
-                }
-                if (self.time_phase == 1) & (self.fraction == 0) {
-                    return Err(Error::Time);
-                }
-                self.time_phase = 2;
-            }
-            _ => return Err(Error::Time),
+    const fn time_mark(&mut self, byte: u8, rules: Rules, utc: bool) -> Result<(), Error> {
+        if (byte == b'.') | (byte == b',') {
+            return self.fraction_mark(byte, rules, utc);
         }
+        if byte == b'Z' {
+            return self.zone_mark(rules);
+        }
+        if (byte == b'+') | (byte == b'-') {
+            return self.offset_mark(rules);
+        }
+        Err(Error::Time)
+    }
+    /// The decimal mark: `GeneralizedTime` only, after the digits; DER takes
+    /// only a period.
+    const fn fraction_mark(&mut self, byte: u8, rules: Rules, utc: bool) -> Result<(), Error> {
+        if (self.time_phase != 0) | utc {
+            return Err(Error::Time);
+        }
+        if matches!(rules, Rules::Der) & (byte == b',') {
+            return Err(Error::Time);
+        }
+        self.time_phase = 1;
+        Ok(())
+    }
+    /// The Z: after the digits, or after a fraction of at least one digit,
+    /// which in DER does not end in 0.
+    const fn zone_mark(&mut self, rules: Rules) -> Result<(), Error> {
+        if self.time_phase > 1 {
+            return Err(Error::Time);
+        }
+        if (self.time_phase == 1) & (self.fraction == 0) {
+            return Err(Error::Time);
+        }
+        if (self.time_phase == 1) & matches!(rules, Rules::Der) & (self.last == b'0') {
+            return Err(Error::Time);
+        }
+        self.time_phase = 3;
+        Ok(())
+    }
+    /// The sign of a time differential: BER only.
+    const fn offset_mark(&mut self, rules: Rules) -> Result<(), Error> {
+        if (self.time_phase > 1) | matches!(rules, Rules::Der) {
+            return Err(Error::Time);
+        }
+        if (self.time_phase == 1) & (self.fraction == 0) {
+            return Err(Error::Time);
+        }
+        self.time_phase = 2;
         Ok(())
     }
     fn time_finish(&self, rules: Rules) -> Result<(), Error> {
@@ -799,69 +851,206 @@ impl Check {
         }
         Ok(())
     }
+    /// The date and time the digits give, with the minutes and seconds BER
+    /// may leave out counted as zero, checked against the calendar.
     fn calendar_finish(&self, utc: bool) -> Result<(), Error> {
-        let [year, month, day, hour, minute, second] = self.calendar;
-        let days = days_in_month(full_year(year, utc)?, month)?;
+        let full = if utc { 12 } else { 14 };
+        let scale = match full - self.time_digits.min(full) {
+            0 => 1,
+            1 => 10,
+            2 => 100,
+            3 => 1000,
+            _ => 10_000,
+        };
+        let Some(value) = self.time_value.checked_mul(scale) else {
+            return Err(Error::Time);
+        };
+        let days = days_in_month(
+            full_year(value / 10_000_000_000, utc),
+            value / 100_000_000 % 100,
+        )?;
+        let day = value / 1_000_000 % 100;
         if day == 0 {
             return Err(Error::Time);
         }
         if day > days {
             return Err(Error::Time);
         }
-        if hour > 23 {
-            return Err(Error::Time);
-        }
-        if minute > 59 {
-            return Err(Error::Time);
-        }
-        let last_second = if utc { 59 } else { 60 };
-        if second > last_second {
-            return Err(Error::Time);
-        }
-        Ok(())
+        clock_finish(value % 1_000_000, day == days, utc)
     }
     fn finish(&self, rules: Rules) -> Result<(), Error> {
         if self.tag.class != Class::Universal {
             return Ok(());
         }
         match self.tag.number {
-            1 if self.count != 1 => Err(Error::Boolean),
-            2 | 10 if self.count == 0 => Err(Error::Integer),
-            3 if self.count == 0
-                || self.count == 1 && self.first != 0
-                || rules == Rules::Der && self.last & mask(self.first)? != 0 =>
-            {
-                Err(Error::Bits)
-            }
-            6 if self.count == 0 || self.continued => Err(Error::Oid),
-            12 | 28 | 30 if self.digits != 0 || self.escape => Err(Error::Charset),
+            1 => boolean_finish(self.count),
+            2 | 10 => integer_finish(self.count),
+            3 => bits_finish(self.count, self.first, self.last, rules),
+            6 => oid_finish(self.count, self.continued),
+            12 => text_finish(self.digits == 0),
+            28 | 30 => text_finish((self.digits == 0) & !self.escape),
             23 | 24 => self.time_finish(rules),
             _ => Ok(()),
         }
     }
 }
-/// `UTCTime` writes two digits of the year: 50 to 99 are 1950 to 1999, 00 to 49 are 2000 to 2049.
-fn full_year(year: u32, utc: bool) -> Result<u32, Error> {
-    if !utc {
-        return Ok(year);
+/// X.690 8.2.1, 11.1: one contents octet, and in DER 00 or FF.
+const fn boolean_byte(count: usize, byte: u8, rules: Rules) -> Result<(), Error> {
+    if count != 0 {
+        return Err(Error::Boolean);
     }
-    let century = if year >= 50 { 1900 } else { 2000 };
-    year.checked_add(century).ok_or(Error::Time)
+    if matches!(rules, Rules::Der) & (byte != 0) & (byte != 255) {
+        return Err(Error::Boolean);
+    }
+    Ok(())
 }
-const fn days_in_month(year: u32, month: u32) -> Result<u32, Error> {
-    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
+const fn boolean_finish(count: usize) -> Result<(), Error> {
+    if count != 1 {
+        return Err(Error::Boolean);
+    }
+    Ok(())
+}
+/// X.690 8.3.2: the first octet and bit 8 of the second are neither all zero
+/// nor all one.
+const fn integer_byte(count: usize, first: u8, byte: u8) -> Result<(), Error> {
+    if count != 1 {
+        return Ok(());
+    }
+    if (first == 0) & (byte < 128) {
+        return Err(Error::Integer);
+    }
+    if (first == 255) & (byte >= 128) {
+        return Err(Error::Integer);
+    }
+    Ok(())
+}
+/// X.690 8.3.1: at least one contents octet.
+const fn integer_finish(count: usize) -> Result<(), Error> {
+    if count == 0 {
+        return Err(Error::Integer);
+    }
+    Ok(())
+}
+/// X.690 8.6.2.2: the initial octet counts at most seven unused bits.
+const fn bits_byte(count: usize, byte: u8) -> Result<(), Error> {
+    if (count == 0) & (byte > 7) {
+        return Err(Error::Bits);
+    }
+    Ok(())
+}
+/// X.690 8.6.2, 8.6.2.3, 11.2.1: an initial octet, zero when it is alone,
+/// and in DER unused bits that are zero.
+fn bits_finish(count: usize, first: u8, last: u8, rules: Rules) -> Result<(), Error> {
+    if count == 0 {
+        return Err(Error::Bits);
+    }
+    if (count == 1) & (first != 0) {
+        return Err(Error::Bits);
+    }
+    if matches!(rules, Rules::Ber) {
+        return Ok(());
+    }
+    if last & mask(first)? != 0 {
+        return Err(Error::Bits);
+    }
+    Ok(())
+}
+/// X.690 8.19.2: at least one subidentifier, and the last one ends.
+const fn oid_finish(count: usize, continued: bool) -> Result<(), Error> {
+    if count == 0 {
+        return Err(Error::Oid);
+    }
+    if continued {
+        return Err(Error::Oid);
+    }
+    Ok(())
+}
+/// A character string contents octet that is or is not allowed.
+const fn text_byte(allowed: bool) -> Result<(), Error> {
+    if allowed {
+        return Ok(());
+    }
+    Err(Error::Charset)
+}
+/// The end of character string contents, which is or is not complete.
+const fn text_finish(complete: bool) -> Result<(), Error> {
+    if complete {
+        return Ok(());
+    }
+    Err(Error::Charset)
+}
+/// X.680 41.2 Table 9: digits and SPACE.
+const fn numeric(byte: u8) -> bool {
+    ((byte >= b'0') & (byte <= b'9')) | (byte == b' ')
+}
+/// X.680 41.4 Table 10: letters, digits, SPACE and `'()+,-./:=?`.
+const fn printable(byte: u8) -> bool {
+    let letter = ((byte >= b'A') & (byte <= b'Z')) | ((byte >= b'a') & (byte <= b'z'));
+    let digit = (byte >= b'0') & (byte <= b'9');
+    let marks = ((byte >= b'\'') & (byte <= b')')) | ((byte >= b'+') & (byte <= b'/'));
+    let others = (byte == b' ') | (byte == b':') | (byte == b'=') | (byte == b'?');
+    letter | digit | marks | others
+}
+/// X.680 41 Table 8: registration 6 and SPACE, 20 to 7E.
+const fn visible(byte: u8) -> bool {
+    (byte >= 0x20) & (byte <= 0x7E)
+}
+/// The time of day, `hhmmss`: hours to 23, minutes to 59, and seconds to 59,
+/// or 60 for a positive leap second, which is 23:59:60 on the last day of
+/// a month (ITU-R TF.460-6 Annex 1 2.2) and which `UTCTime` cannot hold.
+const fn clock_finish(clock: u64, last_day: bool, utc: bool) -> Result<(), Error> {
+    let hour = clock / 10_000;
+    let minute = clock / 100 % 100;
+    let second = clock % 100;
+    if hour > 23 {
+        return Err(Error::Time);
+    }
+    if minute > 59 {
+        return Err(Error::Time);
+    }
+    if second < 60 {
+        return Ok(());
+    }
+    if utc {
+        return Err(Error::Time);
+    }
+    if (second == 60) & (hour == 23) & (minute == 59) & last_day {
+        return Ok(());
+    }
+    Err(Error::Time)
+}
+/// `UTCTime` writes two digits of the year: 50 to 99 are 1950 to 1999, 00 to 49 are 2000 to 2049.
+const fn full_year(year: u64, utc: bool) -> u64 {
+    if !utc {
+        return year;
+    }
+    if year >= 50 { year + 1900 } else { year + 2000 }
+}
+/// Gregorian leap years (ISO 8601).
+const fn leap_year(year: u64) -> bool {
+    year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))
+}
+const fn days_in_month(year: u64, month: u64) -> Result<u64, Error> {
     match month {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => Ok(31),
         4 | 6 | 9 | 11 => Ok(30),
-        2 if leap => Ok(29),
-        2 => Ok(28),
+        2 => Ok(if leap_year(year) { 29 } else { 28 }),
         _ => Err(Error::Time),
     }
 }
-fn mask(unused: u8) -> Result<u8, Error> {
-    1u8.checked_shl(u32::from(unused))
-        .and_then(|n| n.checked_sub(1))
-        .ok_or(Error::Bits)
+/// The unused bits of a final bit string octet: the low `unused` bits.
+const fn mask(unused: u8) -> Result<u8, Error> {
+    match unused {
+        0 => Ok(0),
+        1 => Ok(1),
+        2 => Ok(3),
+        3 => Ok(7),
+        4 => Ok(15),
+        5 => Ok(31),
+        6 => Ok(63),
+        7 => Ok(127),
+        _ => Err(Error::Bits),
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1727,6 +1916,39 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn text_holds_no_escape_sequences_and_arcs_have_no_size_limit() -> Result<(), Error> {
+        for tag in [Tag::IA5_STRING, Tag::UTF8_STRING] {
+            for bytes in [&[27, b'(', b'B'][..], &[27, b'B'], &[27, 0, b'$', 0, b'B']] {
+                for rules in [Rules::Ber, Rules::Der] {
+                    refused(element(tag, bytes), rules)?;
+                }
+            }
+            for bytes in [
+                &[27][..],
+                &[27, 1, b'B'],
+                &[b'a', 27, 27],
+                &[27, 0xC2, 0x80],
+            ] {
+                if tag == Tag::IA5_STRING && bytes.iter().any(|b| *b >= 128) {
+                    continue;
+                }
+                roundtrip(element(tag, bytes), Rules::Der)?;
+            }
+        }
+        // U+0378 is a scalar value ISO/IEC 10646:2003 does not allocate.
+        for (tag, bytes) in [
+            (Tag::UTF8_STRING, &[0xCD, 0xB8][..]),
+            (Tag::BMP_STRING, &[0x03, 0x78]),
+            (Tag::UNIVERSAL_STRING, &[0, 0, 0x03, 0x78]),
+        ] {
+            refused(element(tag, bytes), Rules::Der)?;
+        }
+        let mut long = std::vec![0x81; 30];
+        long.push(1);
+        roundtrip(element(Tag::OID, &long), Rules::Der)?;
+        Ok(())
+    }
+    #[test]
     fn times_have_real_dates_offsets_and_minimal_der_fractions() -> Result<(), Error> {
         for text in [
             &b"230229120000Z"[..],
@@ -1755,6 +1977,9 @@ mod tests {
             b"20240229120000.Z",
             b"20240229120000,",
             b"20240229120000Zx",
+            b"20240629235960Z",
+            b"20240630225960Z",
+            b"20240630235860Z",
         ] {
             refused(element(Tag::GENERALIZED_TIME, text), Rules::Ber)?;
         }
