@@ -5,7 +5,15 @@ public import FictionetCore.Groups.layer_Rows
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.segment_zeros_loop
+public import FictionetLayerTcp.Groups.conn_Scaling
+public import FictionetLayerTcp.Groups.conn_Stamps
+public import FictionetLayerTcp.Groups.conn_Fin
+public import FictionetLayerTcp.Groups.conn_Ends
+public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.arrive_SYN
+public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_Reply
@@ -14,20 +22,14 @@ public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.arrive_seg_of
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.seq_wire
-public import FictionetLayerTcp.Groups.conn_Stamps
-public import FictionetLayerTcp.Groups.conn_Fin
-public import FictionetLayerTcp.Groups.conn_Ends
-public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.ring_Ring_room
-public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Early_clear
 public import FictionetLayerTcp.Groups.arrive_Conn_sample
-public import FictionetLayerTcp.Groups.arrive_Conn_arrive_reset
+public import FictionetLayerTcp.Groups.arrive_Conn_time_wait_again
 public import FictionetLayerTcp.Groups.Arrived
-public import FictionetLayerTcp.Groups.output_Plan
+public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.ends_of
 public import FictionetLayerTcp.Groups.Tcp_next_iss
 public import FictionetLayerTcp.Groups.Match
@@ -92,7 +94,8 @@ def user.Conn.start_sending
     ring.Ring.capacity coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst r1
   let i2 ← output.shift_for i1
-  ok
+  alive.Conn.start_idle coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst
     {
       self
         with
@@ -122,7 +125,8 @@ def user.Conn.start_sending
               with
               send_shift := 0#u8,
               receive_shift := i2,
-              stamps := conn.Stamps.Off
+              stamps := conn.Stamps.Off,
+              scaling := conn.Scaling.Off
           },
         timers := conn.Timers.NONE,
         ack_owed := false
@@ -209,39 +213,42 @@ def arrive_row
   let row1 ←
     output.Conn.tick coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       row now
-  match row1.state with
+  let row2 ←
+    alive.Conn.heard coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      row1 now
+  match row2.state with
   | conn.State.Closed => let r ← arrive.reset_for seg
-                         ok (r, row1)
+                         ok (r, row2)
   | conn.State.Listen =>
-    listen coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst row1
+    listen coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst row2
       decoded seg ends iss now
   | conn.State.SynSent =>
     arrive.Conn.arrive_syn_sent coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst row1 decoded seg row1.agreed.receive_shift
+      coreconvertAsMutBSliceU8Inst row2 decoded seg row2.agreed.receive_shift
   | conn.State.SynReceived =>
     arrive.Conn.arrive_open coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst row1 seg bytes
+      coreconvertAsMutBSliceU8Inst row2 seg bytes
   | conn.State.Established =>
     arrive.Conn.arrive_open coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst row1 seg bytes
+      coreconvertAsMutBSliceU8Inst row2 seg bytes
   | conn.State.FinWait1 =>
     arrive.Conn.arrive_open coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst row1 seg bytes
+      coreconvertAsMutBSliceU8Inst row2 seg bytes
   | conn.State.FinWait2 =>
     arrive.Conn.arrive_open coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst row1 seg bytes
+      coreconvertAsMutBSliceU8Inst row2 seg bytes
   | conn.State.CloseWait =>
     arrive.Conn.arrive_open coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst row1 seg bytes
+      coreconvertAsMutBSliceU8Inst row2 seg bytes
   | conn.State.Closing =>
     arrive.Conn.arrive_open coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst row1 seg bytes
+      coreconvertAsMutBSliceU8Inst row2 seg bytes
   | conn.State.LastAck =>
     arrive.Conn.arrive_open coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst row1 seg bytes
+      coreconvertAsMutBSliceU8Inst row2 seg bytes
   | conn.State.TimeWait =>
     arrive.Conn.arrive_open coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst row1 seg bytes
+      coreconvertAsMutBSliceU8Inst row2 seg bytes
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<B, R>}::take]:
     Source: 'layers/tcp/src/lib.rs'

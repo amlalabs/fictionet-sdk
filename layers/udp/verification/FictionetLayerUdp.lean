@@ -19,7 +19,11 @@ public import FictionetLayerUdp.Groups.Meta_EMPTY
 public import FictionetLayerUdp.Groups.Queue
 public import FictionetLayerUdp.Groups.Queue_new
 public import FictionetLayerUdp.Groups.Queue_place
+public import FictionetLayerUdp.Groups.Queue_reserve
 public import FictionetLayerUdp.Groups.Queue_push
+public import FictionetLayerUdp.Groups.Queue_shorten_last
+public import FictionetLayerUdp.Groups.Queue_data
+public import FictionetLayerUdp.Groups.Queue_octets_loop
 public import FictionetLayerUdp.Groups.Queue_front
 public import FictionetLayerUdp.Groups.Queue_front_data
 public import FictionetLayerUdp.Groups.Queue_pop

@@ -50,7 +50,9 @@ fn main() {
     };
     let mut a = host(1000);
     let mut b = host(5000);
-    b.rows[0].open_passive(80).unwrap();
+    b.rows[0]
+        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .unwrap();
     a.connect(
         0,
         Ends {

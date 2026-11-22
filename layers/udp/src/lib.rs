@@ -133,10 +133,25 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
     /// Appends a datagram whose data is `data`. Answers whether there was
     /// room.
     pub fn push(&mut self, local: Address, remote: Address, port: u16, data: &[u8]) -> bool {
-        let Some(at) = self.place(data.len()) else {
+        let Some(at) = self.reserve(local, remote, port, data.len()) else {
             return false;
         };
         self.payload.as_mut()[at..at + data.len()].copy_from_slice(data);
+        true
+    }
+
+    /// Appends a datagram of `len` octets whose data is written in place
+    /// after: answers where it lies, or `None` when there is no room.
+    pub fn reserve(
+        &mut self,
+        local: Address,
+        remote: Address,
+        port: u16,
+        len: usize,
+    ) -> Option<usize> {
+        let Some(at) = self.place(len) else {
+            return None;
+        };
         let entries = self.meta.as_ref().len();
         let slot = (self.start + self.len) % entries;
         self.meta.as_mut()[slot] = Meta {
@@ -144,11 +159,45 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
             remote,
             port,
             offset: at,
-            len: data.len(),
+            len,
         };
         self.len += 1;
-        self.tail = at + data.len();
-        true
+        self.tail = at + len;
+        Some(at)
+    }
+
+    /// Shortens the last datagram appended to `len` octets, at most its
+    /// length.
+    pub fn shorten_last(&mut self, len: usize) {
+        if self.len == 0 {
+            return;
+        }
+        let entries = self.meta.as_ref().len();
+        let slot = (self.start + self.len - 1) % entries;
+        let m = self.meta.as_ref()[slot];
+        if len < m.len {
+            self.meta.as_mut()[slot].len = len;
+            self.tail = m.offset + len;
+        }
+    }
+
+    /// The data of the entry `m`: where it lies in the queue's octets.
+    #[must_use]
+    pub fn data(&self, m: &Meta) -> &[u8] {
+        &self.payload.as_ref()[m.offset..m.offset + m.len]
+    }
+
+    /// The octets of every datagram held.
+    #[must_use]
+    pub fn octets(&self) -> usize {
+        let entries = self.meta.as_ref().len();
+        let mut total = 0;
+        let mut seen = 0;
+        while seen < self.len {
+            total += self.meta.as_ref()[(self.start + seen) % entries].len;
+            seen += 1;
+        }
+        total
     }
 
     /// The first datagram's entry.
@@ -206,7 +255,11 @@ pub struct Socket<M, P> {
 }
 
 /// Whether the datagram to `destination` is for a socket bound to
-/// `address`: any address, or the same one.
+/// `address`: any address, or the same one. A datagram to a multicast
+/// group or a broadcast address goes to a socket bound to the host's
+/// equivalent address (RFC 1122 section 3.2.1.3; `rfc/udp`'s
+/// `ReceivePort.Receives`), which IP does not yet hand UDP: until it does,
+/// such a datagram goes only to sockets bound to any address.
 const fn bound_to(address: Option<Address>, destination: &Address) -> bool {
     match (address, destination) {
         (None, _) => true,
