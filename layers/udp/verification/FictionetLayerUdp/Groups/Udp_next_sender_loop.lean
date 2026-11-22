@@ -27,25 +27,37 @@ namespace fictionet_layer_udp
 @[rust_loop]
 def Udp.next_sender_loop
   {M : Type _} {P : Type _} {R : Type _} (fictionet_corelayerRowsRSocketInst :
-  fictionet_core.layer.Rows R (Socket M P)) (t : R) (i : Std.Usize)
-  (count : Std.Usize) (seen : Std.Usize) :
+  fictionet_core.layer.Rows R (Socket M P)) (t : R) (count : Std.Usize)
+  («at» : Std.Usize) (seen : Std.Usize) :
   Result (Option Std.Usize)
   := do
   if seen < count
   then
-    let i1 ← i + seen
-    let «at» ← i1 % count
     let o ← fictionet_corelayerRowsRSocketInst.row t «at»
     match o with
     | none =>
       let seen1 ← seen + 1#usize
-      Udp.next_sender_loop fictionet_corelayerRowsRSocketInst t i count seen1
+      let at1 ← «at» + 1#usize
+      if at1 = count
+      then
+        Udp.next_sender_loop fictionet_corelayerRowsRSocketInst t count 0#usize
+          seen1
+      else
+        Udp.next_sender_loop fictionet_corelayerRowsRSocketInst t count at1
+          seen1
     | some s =>
       if s.tx.len > 0#usize
       then ok (some «at»)
       else
         let seen1 ← seen + 1#usize
-        Udp.next_sender_loop fictionet_corelayerRowsRSocketInst t i count seen1
+        let at1 ← «at» + 1#usize
+        if at1 = count
+        then
+          Udp.next_sender_loop fictionet_corelayerRowsRSocketInst t count
+            0#usize seen1
+        else
+          Udp.next_sender_loop fictionet_corelayerRowsRSocketInst t count at1
+            seen1
   else ok none
 partial_fixpoint
 
@@ -61,7 +73,10 @@ def Udp.next_sender
   Result (Option Std.Usize)
   := do
   let count ← fictionet_corelayerRowsRSocketInst.count self.rows
-  Udp.next_sender_loop fictionet_corelayerRowsRSocketInst self.rows self.turn
-    count 0#usize
+  let «at» ← if self.turn < count
+                 then ok self.turn
+                 else ok 0#usize
+  Udp.next_sender_loop fictionet_corelayerRowsRSocketInst self.rows count
+    «at» 0#usize
 
 end fictionet_layer_udp

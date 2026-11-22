@@ -226,3 +226,55 @@ fn delayed_ack_waits_for_its_time_or_a_second_segment() {
     assert!(b.pull(&mut out, 4).is_none());
     assert!(b.pull(&mut out, 14).is_some(), "the delay ran out");
 }
+
+/// RFC 9293 sections 3.7.4 and 3.8.6.2.1: with Nagle on, a write of more
+/// than one segment goes as a full segment, and the short rest waits for
+/// the acknowledgment of what is outstanding.
+#[test]
+fn nagle_holds_the_short_rest() {
+    let (mut a, mut b) = open_pair();
+    let mss = a.rows[0].agreed.send_mss as usize;
+    assert_eq!(mss, 1448, "Eff.snd.MSS with Timestamps");
+    assert_eq!(a.rows[0].send(&[7; 1460]).unwrap(), 1460);
+    let mut out = vec![0u8; 1600];
+    let (n, _) = a.pull(&mut out, 2).unwrap();
+    assert_eq!(n, 32 + mss, "a full segment");
+    assert!(a.pull(&mut out, 2).is_none(), "the rest waits");
+    let source = Network::V4 {
+        source: A,
+        destination: B,
+    };
+    let _ = b.take(&source, &out[..n], 2);
+    let (n, _) = b.pull(&mut out, 2).unwrap();
+    let back = Network::V4 {
+        source: B,
+        destination: A,
+    };
+    let _ = a.take(&back, &out[..n], 2);
+    let (n, _) = a.pull(&mut out, 2).unwrap();
+    assert_eq!(n, 32 + 12, "the rest, once the first is acknowledged");
+}
+
+/// RFC 9293 section 3.8.6.2.1: text that fits neither a full segment nor
+/// the usable window waits with nothing outstanding (sender SWS
+/// avoidance); the override timeout, run on the persist timer, sends what
+/// the window takes.
+#[test]
+fn sws_hold_and_override() {
+    let (mut a, mut b) = open_pair();
+    // b reads nothing: its window closes to 100 octets of its 4096.
+    assert_eq!(a.rows[0].send(&[7; 3996]).unwrap(), 3996);
+    settle(&mut a, &mut b, 2);
+    assert_eq!(a.rows[0].send.window, 100);
+    assert_eq!(a.rows[0].send.next, a.rows[0].send.una);
+    // 1000 octets: not a full segment's worth in the window, not all of
+    // them, not half the largest window offered.
+    assert_eq!(a.rows[0].send(&[7; 1000]).unwrap(), 1000);
+    let mut out = vec![0u8; 1600];
+    assert!(a.pull(&mut out, 3).is_none(), "held");
+    let wake = a.earliest();
+    assert!(wake > 3 && wake < u64::MAX, "the persist timer runs");
+    assert!(a.pull(&mut out, wake - 1).is_none(), "still held");
+    let (n, _) = a.pull(&mut out, wake).unwrap();
+    assert_eq!(n, 32 + 100, "the override sends what the window takes");
+}
