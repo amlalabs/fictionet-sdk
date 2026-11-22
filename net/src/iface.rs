@@ -24,7 +24,11 @@ use fictionet_core::layer::{
 };
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{AddressReport, AddressRequest};
-use fictionet_layer_ip::{Cidr4, Cidr6, Config as IpConfig, Ip};
+use fictionet_layer_ip::{
+    ADDRESSES as IP_ADDRESSES, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, FREE, Ip,
+    Limits as IpLimits, MESSAGE_MAX, Memory as IpMemory, Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE,
+    QUEUE, SLOTS, Slot,
+};
 use fictionet_layer_link::{
     Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
 };
@@ -294,8 +298,40 @@ fn link_layer(medium: LinkMedium, address: [u8; 6], seed: u64) -> Link<LinkArray
     .expect("the arrays are the default layout's")
 }
 
+/// The IP layer's memory in an interface: arrays of the default sizes for
+/// its tables, and the reassembly octets and the ICMP messages' octets (a
+/// message of up to `MESSAGE_MAX` octets each) in vectors sized once, when
+/// the interface is made.
+pub(crate) struct IpArena;
+
+impl IpMemory for IpArena {
+    type Addresses4 = [Cidr4; IP_ADDRESSES];
+    type Addresses6 = [Cidr6; IP_ADDRESSES];
+    type Slots = [Slot; SLOTS];
+    type Reassembly = Vec<u8>;
+    type Messages = [Message; QUEUE];
+    type MessageBytes = Vec<u8>;
+}
+
+/// An interface's IP layer for a link of MTU `mtu`, reassembling datagrams
+/// of `REASSEMBLY_DATA` data octets, owing ICMP messages of up to
+/// `MESSAGE_MAX` octets, as before the memory was the caller's.
+fn ip_layer(mtu: usize) -> Ip<IpArena> {
+    let limits = IpLimits::new(MESSAGE_MAX, REASSEMBLY_DATA);
+    let need = fictionet_layer_ip::layout(&limits);
+    let arenas = IpArenas {
+        addresses4: [NO_CIDR4; IP_ADDRESSES],
+        addresses6: [NO_CIDR6; IP_ADDRESSES],
+        slots: [FREE; SLOTS],
+        reassembly: vec![0; need.reassembly_bytes],
+        messages: [NO_MESSAGE; QUEUE],
+        message_bytes: vec![0; need.messages_bytes],
+    };
+    Ip::new(IpConfig::new(mtu), &limits, arenas).expect("the arenas are the layout's")
+}
+
 /// The interface's half of the stack: IP over the link.
-type Lower = Chain<Link<LinkArrays>, Ip<Vec<u8>>>;
+type Lower = Chain<Link<LinkArrays>, Ip<IpArena>>;
 
 /// A network interface.
 pub struct Interface {
@@ -335,8 +371,7 @@ impl Interface {
             _ => (LinkMedium::Ip, [0; 6], caps.max_transmission_unit),
         };
         let link = link_layer(medium, address, config.random_seed);
-        let reassembly = vec![0; fictionet_layer_ip::reassembly_bytes(REASSEMBLY_DATA)];
-        let ip = Ip::new(IpConfig::new(mtu), reassembly);
+        let ip = ip_layer(mtu);
         let mut iface = Self {
             inner: Context {
                 now,
@@ -415,20 +450,17 @@ impl Interface {
     /// reports it assigned (`configure6`).
     fn configure(&mut self) {
         let now = self.inner.now_ms();
-        let config = &mut self.lower.upper.host.config;
-        config.v4_len = 0;
+        let host = &mut self.lower.upper.host;
+        host.v4_len = 0;
         let link = &mut self.lower.lower;
         link.addresses_len = 0;
         for cidr in self.inner.addrs.iter() {
             match cidr.address() {
                 IpAddress::Ipv4(a) => {
-                    if config.v4_len < config.v4.len() {
-                        config.v4[config.v4_len] = Cidr4 {
-                            address: a.to_bits(),
-                            prefix: cidr.prefix_len(),
-                        };
-                        config.v4_len += 1;
-                    }
+                    let _ = host.add4(Cidr4 {
+                        address: a.to_bits(),
+                        prefix: cidr.prefix_len(),
+                    });
                     if link.addresses_len < link.addresses.len() {
                         link.addresses[link.addresses_len] = a.to_bits();
                         link.addresses_len += 1;
@@ -459,7 +491,7 @@ impl Interface {
                 link.request(now, AddressRequest::Withdraw(held));
             }
         }
-        config.gateway4 = self.inner.routes.ipv4.map_or(0, Ipv4Address::to_bits);
+        host.config.gateway4 = self.inner.routes.ipv4.map_or(0, Ipv4Address::to_bits);
         self.configure6();
         self.inner.routes.changed = false;
     }
@@ -469,8 +501,8 @@ impl Interface {
     /// link learned from Router Advertisements (RFC 4861 section 6.3.6).
     fn configure6(&mut self) {
         let link = &self.lower.lower;
-        let config = &mut self.lower.upper.host.config;
-        config.v6_len = 0;
+        let host = &mut self.lower.upper.host;
+        host.v6_len = 0;
         for cidr in self.inner.addrs.iter() {
             let IpAddress::Ipv6(a) = cidr.address() else {
                 continue;
@@ -479,15 +511,12 @@ impl Interface {
             if !matches!(link.report(address), Some(AddressReport::Assigned(_))) {
                 continue;
             }
-            if config.v6_len < config.v6.len() {
-                config.v6[config.v6_len] = Cidr6 {
-                    address,
-                    prefix: cidr.prefix_len(),
-                };
-                config.v6_len += 1;
-            }
+            let _ = host.add6(Cidr6 {
+                address,
+                prefix: cidr.prefix_len(),
+            });
         }
-        config.gateway6 = match self.inner.routes.ipv6 {
+        host.config.gateway6 = match self.inner.routes.ipv6 {
             Some(router) => router.to_bits(),
             None => link.nd.default_router(),
         };
@@ -514,14 +543,14 @@ impl Interface {
     /// The interface's first address of each family, the source of a
     /// datagram queued with none.
     const fn first_addresses(&self) -> (u32, u128) {
-        let config = &self.lower.upper.host.config;
-        let v4 = if config.v4_len > 0 {
-            config.v4[0].address
+        let host = &self.lower.upper.host;
+        let v4 = if host.v4_len > 0 {
+            host.v4[0].address
         } else {
             0
         };
-        let v6 = if config.v6_len > 0 {
-            config.v6[0].address
+        let v6 = if host.v6_len > 0 {
+            host.v6[0].address
         } else {
             0
         };

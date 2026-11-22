@@ -17,10 +17,19 @@
 //!
 //! ```
 //! use fictionet_core::layer::{Chain, Pair};
-//! use fictionet_layer_ip::Ip;
+//! use fictionet_layer_ip::{Cidr4, Cidr6, Ip, Message, Slot};
 //! use fictionet_layer_tcp::{Conn, Memory, Owed, Tcp};
 //! use fictionet_layer_udp::{Meta, Socket, Udp};
 //!
+//! struct Packets;
+//! impl fictionet_layer_ip::Memory for Packets {
+//!     type Addresses4 = Vec<Cidr4>;
+//!     type Addresses6 = Vec<Cidr6>;
+//!     type Slots = Vec<Slot>;
+//!     type Reassembly = Vec<u8>;
+//!     type Messages = Vec<Message>;
+//!     type MessageBytes = Vec<u8>;
+//! }
 //! struct Streams;
 //! impl Memory for Streams {
 //!     type Buffer = Vec<u8>;
@@ -35,16 +44,25 @@
 //! }
 //!
 //! type Transports = Pair<Tcp<Streams>, Udp<Datagrams>>;
-//! fn stack(_: Chain<Ip<Vec<u8>>, Transports>) {}
+//! fn stack(_: Chain<Ip<Packets>, Transports>) {}
 //! ```
 //!
 //! UDP under IP is not:
 //!
 //! ```compile_fail,E0271
 //! use fictionet_core::layer::Chain;
-//! use fictionet_layer_ip::Ip;
+//! use fictionet_layer_ip::{Cidr4, Cidr6, Ip, Message, Slot};
 //! use fictionet_layer_udp::{Memory, Meta, Socket, Udp};
 //!
+//! struct Packets;
+//! impl fictionet_layer_ip::Memory for Packets {
+//!     type Addresses4 = Vec<Cidr4>;
+//!     type Addresses6 = Vec<Cidr6>;
+//!     type Slots = Vec<Slot>;
+//!     type Reassembly = Vec<u8>;
+//!     type Messages = Vec<Message>;
+//!     type MessageBytes = Vec<u8>;
+//! }
 //! struct Heap;
 //! impl Memory for Heap {
 //!     type Meta = Vec<Meta>;
@@ -53,7 +71,7 @@
 //! }
 //!
 //! type Datagrams = Udp<Heap>;
-//! fn stack(_: Chain<Datagrams, Ip<Vec<u8>>>) {}
+//! fn stack(_: Chain<Datagrams, Ip<Packets>>) {}
 //! ```
 
 pub mod iface;
