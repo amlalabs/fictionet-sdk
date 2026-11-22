@@ -75,7 +75,7 @@ def none' : Slice U8 := Slice.from [] (by simp)
     obtain ⟨document, decoded⟩ := null_decode
     exact null_document_not_true (decode_ijson 1#usize nullText nullLimits document decoded)
       (claim 1#usize trueText nullLimits document decoded))
-  (pin := 7106183211328244541)
+  (pin := 12687567408949793634)
 
 #rfc_acceptance decode_canonical_ijson
   (witness := by
@@ -88,7 +88,7 @@ def none' : Slice U8 := Slice.from [] (by simp)
     exact null_document_not_true
       (decode_canonical_ijson 1#usize nullText nullLimits document decoded)
       (claim 1#usize trueText nullLimits document decoded))
-  (pin := 14729177113286833091)
+  (pin := 7974369484029612077)
 
 /- Rules not covered, and why:
 - `unpackIgnoring` is the decoder RFC 4648 §3.5 allows that ignores nonzero
@@ -112,9 +112,9 @@ def none' : Slice U8 := Slice.from [] (by simp)
   `DocumentOf` and `ReadsOf` over the RFC's tokens are covered.
 - `AfterIgnoringBom` is a receiver option (MAY) the crate does not take: it
   refuses a byte order mark.
-- `RecommendedUniqueNames` and `RecommendedRoot` are recommendations
-  (SHOULD) that the crate does not state as such; RFC 7493 §2.3's distinct
-  names, which `IJsonText` requires, is stronger than the first. -/
+- `RecommendedRoot` (RFC 7493 §4.1) is a recommendation (SHOULD) to
+  protocol designers; the decoder accepts every I-JSON root, as RFC 7493
+  §2 has it. -/
 #rfc_acceptance decode_complete
   (witness := ⟨4#usize, nullText, nullRoom, .null, null_ijson,
     null_within (fun n h => by simp [nullRoom] at h; omega), by decide, by decide, trivial⟩)
@@ -123,7 +123,7 @@ def none' : Slice U8 := Slice.from [] (by simp)
     obtain ⟨_, run, _⟩ := claim 4#usize nullText nullRoom .null null_ijson
       (null_within (fun n h => by simp [nullRoom] at h; omega)) (by decide) (by decide)
     simp at run)
-  (pin := 5844663036015036035)
+  (pin := 9132447368281607482)
 
 #rfc_coverage (spec := JsonProtoSpec.Base64, JsonProtoSpec.Rfc, JsonProtoSpec.Lexical,
     JsonProtoSpec.Grammar)
@@ -151,5 +151,5 @@ def none' : Slice U8 := Slice.from [] (by simp)
   JsonProtoSpec.Rfc.Limits.string => decode_complete
   JsonProtoSpec.Rfc.GeneratorMust => not covered
   JsonProtoSpec.Rfc.AfterIgnoringBom => not covered
-  JsonProtoSpec.Rfc.RecommendedUniqueNames => not covered
+  JsonProtoSpec.Rfc.RecommendedUniqueNames => decode_ijson
   JsonProtoSpec.Rfc.RecommendedRoot => not covered
