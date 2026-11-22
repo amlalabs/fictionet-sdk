@@ -113,7 +113,7 @@ theorem decode_at_rfc (p : U8) (hv : PrefixSize.Valid p.val) (mv : U64) (mo : Us
     (input : Slice U8) :
     ∃ s0, prefix_int.Integer.with_limits p mv mo = ok s0 ∧
     ∃ n s1, prefix_int.Integer.Insts.Fictionet_codecParseBytewise.run s0 input = ok (n, s1) ∧
-    ∃ o s2, prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next s1 = ok (o, s2) ∧
+    ∃ o s2, prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next s1 = ok (o, s2) ∧
       ∀ v : U64, o = some (.Ok (.Last v)) →
         RepresentsAt p.val ((input.val.take n.val).map fun b => UInt8.ofNat b.val) v.val ∧
         RepresentsShape (PrefixSize.ofValid hv)

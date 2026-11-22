@@ -87,7 +87,7 @@ theorem new_given {most : U64} {mode : Bool} {s : http1.chunk_line.ChunkLine}
 
 theorem next_eq_parser (s : http1.chunk_line.ChunkLine) :
     chunkLineParser.next s =
-      http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next s :=
+      http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next s :=
   rfl
 
 /-- What `next` gives after one run of a fresh reader over `r`, by the spec's
@@ -98,7 +98,7 @@ theorem run_next (ch : Choices) (most : U64) (s s1 s2 : http1.chunk_line.ChunkLi
     (hrun : http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise.run s r = ok (n, s1))
     (o : Option (core.result.Result (parse.Fed http1.chunk_line.ChunkSize)
       http1.chunk_line.ChunkLineError))
-    (hnext : http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next
+    (hnext : http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next
       s1 = ok (o, s2)) :
     n.val ≤ r.val.length ∧
     ((∃ v, Http1ChunkLineFacts.outcome ch (specBytes (r.val.take n.val)) = .line n.val v ∧
@@ -183,7 +183,7 @@ theorem chunk_line_decode (ch : Choices) (most : U64) (s s1 s2 : http1.chunk_lin
     (r : Slice U8) (n : Usize)
     (hrun : http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise.run s r = ok (n, s1))
     (v : http1.chunk_line.ChunkSize)
-    (hnext : http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next
+    (hnext : http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next
       s1 = ok (some (.Ok (.Last v)), s2)) :
     ∃ raw line size exts,
       (r.val.take n.val).map (fun b : U8 => UInt8.ofNat b.val) = raw ++ CRLF ∧ bLF ∉ raw ∧
@@ -215,7 +215,7 @@ theorem chunk_line_refuse (ch : Choices) (most : U64) (s s1 s2 : http1.chunk_lin
     (r : Slice U8) (n : Usize)
     (hrun : http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise.run s r = ok (n, s1))
     (e : http1.chunk_line.ChunkLineError)
-    (hnext : http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next
+    (hnext : http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next
       s1 = ok (some (.Err e), s2)) :
     e = .Malformed ∧
       ¬ ∃ ext raw line size exts,
@@ -249,7 +249,7 @@ theorem chunk_line_complete (ch : Choices) (most : U64) (s s1 s2 : http1.chunk_l
     (hrun : http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise.run s r = ok (n, s1))
     (o : Option (core.result.Result (parse.Fed http1.chunk_line.ChunkSize)
       http1.chunk_line.ChunkLineError))
-    (hnext : http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next
+    (hnext : http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next
       s1 = ok (o, s2)) :
     o = none ∨
       (n.val = raw.length + 2 ∧
@@ -385,7 +385,7 @@ theorem chunk_size_line_round_trip (out : Slice U8) (size : U64) (len : Usize) (
     (hrun : http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise.run s r = ok (n, s1))
     (o : Option (core.result.Result (parse.Fed http1.chunk_line.ChunkSize)
       http1.chunk_line.ChunkLineError))
-    (hnext : http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next
+    (hnext : http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next
       s1 = ok (o, s2)) :
     o = none ∨
       (n.val = len.val ∧

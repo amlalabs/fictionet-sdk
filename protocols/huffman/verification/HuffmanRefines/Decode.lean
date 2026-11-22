@@ -337,14 +337,14 @@ theorem byte_spec (data out : List UInt8) (d : huffman.Decode) (b : U8) (hd : Re
 /-! ## `next` and `end` -/
 
 theorem next_spec (d : huffman.Decode) (hc : d.count.val ≤ 2) :
-    ∃ r d', huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next d = ok (r, d') ∧
+    ∃ r d', huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next d = ok (r, d') ∧
       d'.state = d.state ∧ d'.failed = d.failed ∧ d'.ended = d.ended ∧
       ((d.count.val ≠ 0 ∧ r = some (.Ok d.first) ∧ d'.count.val + 1 = d.count.val ∧
           pend d = oct d.first :: pend d' ∧ d'.error = d.error) ∨
         (d.count.val = 0 ∧ d.error = true ∧ r = some (.Err .Code) ∧ d'.count.val = 0 ∧
           d'.error = false) ∨
         (d.count.val = 0 ∧ d.error = false ∧ r = none ∧ d' = d)) := by
-  unfold huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next
+  unfold huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next
   by_cases h0 : d.count.val = 0
   · have : ¬ d.count != 0#u8 := by simp; scalar_tac
     simp only [this]
@@ -365,11 +365,11 @@ theorem next_spec (d : huffman.Decode) (hc : d.count.val ≤ 2) :
 holds even for an arbitrary machine count, so a caller's drain-loop bound
 does not assume a successfully validated header or a ready decoder. -/
 theorem next_progress (d : huffman.Decode) :
-    ∃ output after, huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next d = ok (output, after) ∧
+    ∃ output after, huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next d = ok (output, after) ∧
       ((output = some (.Ok d.first) ∧ after.count.val + 1 = d.count.val) ∨
         (output = some (.Err .Code) ∧ d.count.val = 0) ∨
         (output = none ∧ d.count.val = 0)) := by
-  unfold huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next
+  unfold huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next
   by_cases zero : d.count.val = 0
   · have guard : ¬ d.count != 0#u8 := by simp; scalar_tac
     simp only [guard]

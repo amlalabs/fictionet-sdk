@@ -454,7 +454,7 @@ theorem rel_given {ch : Choices} {most : U64} {st : ChunkLine} {a : F.St} (h : R
   | .failed, h => exact h.1
 
 theorem next_eq (st : ChunkLine) :
-    http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next st =
+    http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next st =
       ok (st.out, { st with out := none }) := rfl
 
 theorem end_eq (st : ChunkLine) :
@@ -495,9 +495,9 @@ theorem show_eq {V : Type} (VI : view.View V) (st : ChunkLine) (found : ChunkSiz
       lift]
 
 /-- `step` is the shared driver. -/
-theorem sm_step_eq {I : Type} (SI : fictionet_core.Source I U8) (st : ChunkLine)
+theorem sm_step_eq {I : Type} (SI : fictionet_codec.machine.Source I U8) (st : ChunkLine)
     (now : fictionet_core.Time) (inputs : I) :
-    http1.chunk_line.ChunkLine.Insts.Fictionet_coreSMU8.step SI st now inputs =
+    http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSMU8.step SI st now inputs =
       parse.pull http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise SI st now inputs :=
   rfl
 
@@ -1129,7 +1129,7 @@ noncomputable def chunkLineReads (ch : Choices) (most : U64) (l : List U8) :
 
 theorem next_none {st : ChunkLine} (h : st.out = none) :
     chunkLineParser.next st = ok (none, st) := by
-  show http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next st
+  show http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next st
     = _
   rw [next_eq]
   obtain ⟨spot, cr, cas, size, given, out⟩ := st
@@ -1192,7 +1192,7 @@ theorem chunk_line_reads (ch : Choices) (most : U64) (mode : Bool) (hm : F.isRep
           { (chunkLineParser.feed s0 l).1 with out := none }, ?_, ?_, ?_⟩
         · rw [← hrest]
         · rw [parser_full]; exact hr1.1
-        · show http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next _
+        · show http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next _
             = _
           rw [next_eq, hr1.2]
       | failed =>
@@ -1202,7 +1202,7 @@ theorem chunk_line_reads (ch : Choices) (most : U64) (mode : Bool) (hm : F.isRep
           { (chunkLineParser.feed s0 l).1 with out := none }, ?_, ?_, ?_⟩
         · rw [← hrest]
         · rw [parser_full]; exact hr1.1
-        · show http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next _
+        · show http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next _
             = _
           rw [next_eq, hr1.2]
       | running g cr v =>

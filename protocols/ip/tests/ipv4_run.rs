@@ -3,7 +3,8 @@
 
 use fictionet_codec::Parse;
 use fictionet_codec::checksum::internet;
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::{Piece, Time};
 use fictionet_proto_ip::ip::ReadIpv4;
 
 /// Bytes one at a time, with no run ever visible.

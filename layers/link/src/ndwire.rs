@@ -2,9 +2,10 @@
 //! packet and written behind its header, through the proved codec of
 //! `fictionet-proto-link` (RFC 4861 sections 4, 6.1, 7.1 and 8.1).
 
+use fictionet_codec::machine::{SM, Source};
 use fictionet_codec::parse::{Borrowed, Fed};
 use fictionet_codec::{Emit, Parse};
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_core::{Piece, Time};
 use fictionet_proto_link::ndp;
 
 use crate::nd::{Nd, OwnState};

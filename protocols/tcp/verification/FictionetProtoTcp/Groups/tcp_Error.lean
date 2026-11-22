@@ -23,9 +23,7 @@ namespace fictionet_proto_tcp
     Visibility: public -/
 @[discriminant isize]
 inductive tcp.Error where
-| Cut : tcp.Error
 | Length : tcp.Error
-| Padding : tcp.Error
 | Value : tcp.Error
 | Span : tcp.Error
 

@@ -71,14 +71,14 @@ type 0x00, which the spec reads as a whole header. -/
       subst hrun
       rfl
     have ho : o = none := by
-      simp [http3.ReadStreamHeader.Insts.Fictionet_coreSourceResultFedStreamHeaderFlaw.next,
+      simp [http3.ReadStreamHeader.Insts.Fictionet_codecMachineSourceResultFedStreamHeaderFlaw.next,
         hs] at hnext
       exact hnext.1.symm
     simp only [Http3Spec.StreamType.push, show ¬ (0 : Nat) = 1 by decide, ↓reduceIte] at hm
     obtain ⟨h, hoh, -⟩ := hm
     rw [ho] at hoh
     cases hoh)
-  (pin := 18039112794815355149)
+  (pin := 9323829727091961140)
 
 /-! ## The frame reader (Sections 7.1, 7.2, 7.2.4, 7.2.4.1)
 
@@ -103,11 +103,11 @@ claim needs an output for it, and that reader gives none. -/
       subst hrun
       exact hat.out
     have ho : o = none := by
-      simp [http3.ReadFrame.Insts.Fictionet_coreSourceResultFedFrameError.next, hs] at hnext
+      simp [http3.ReadFrame.Insts.Fictionet_codecMachineSourceResultFedFrameError.next, hs] at hnext
       exact hnext.1.symm
     subst ho
     exact hm (by decide) (by decide))
-  (pin := 296038008798018414)
+  (pin := 880208628785930647)
 
 /-! ## A stream of frames (Section 7.1)
 
@@ -135,11 +135,11 @@ whole of the stream's split. -/
       subst hrun
       exact hat.out
     have ho : o = none := by
-      simp [http3.ReadFrame.Insts.Fictionet_coreSourceResultFedFrameError.next, hs] at hnext
+      simp [http3.ReadFrame.Insts.Fictionet_codecMachineSourceResultFedFrameError.next, hs] at hnext
       exact hnext.1.symm
     subst ho
     exact hm (by decide) (by decide))
-  (pin := 15986805150535106285)
+  (pin := 17485762480254618262)
 
 /-! ## The frame reader on `PRIORITY_UPDATE` types (Sections 7.1, 7.2.8, 9)
 
@@ -167,13 +167,13 @@ theorem priorityFrame_split : Http3Spec.splitFrame
       subst hrun
       exact hat.out
     have ho : o = none := by
-      simp [http3.ReadFrame.Insts.Fictionet_coreSourceResultFedFrameError.next, hs] at hnext
+      simp [http3.ReadFrame.Insts.Fictionet_codecMachineSourceResultFedFrameError.next, hs] at hnext
       exact hnext.1.symm
     subst ho
     rcases hm _ _ priorityFrame_split (Or.inl rfl) with ⟨e, he⟩ | ⟨f, hf, -⟩
     · cases he
     · cases hf)
-  (pin := 16919313176214539754)
+  (pin := 1236455992160378996)
 
 #rfc_acceptance Http3Rfc.frames_priority_rfc
   (witness := by
@@ -194,13 +194,13 @@ theorem priorityFrame_split : Http3Spec.splitFrame
       subst hrun
       exact hat.out
     have ho : o = none := by
-      simp [http3.ReadFrame.Insts.Fictionet_coreSourceResultFedFrameError.next, hs] at hnext
+      simp [http3.ReadFrame.Insts.Fictionet_codecMachineSourceResultFedFrameError.next, hs] at hnext
       exact hnext.1.symm
     subst ho
     rcases hm _ _ _ hsplit (Or.inl rfl) with ⟨e, he⟩ | ⟨f, hf, -⟩
     · cases he
     · cases hf)
-  (pin := 4557731988792990698)
+  (pin := 11330851515886101917)
 
 /-! ## Writing a stream header (Sections 6.2, 6.2.2, 6.2.3)
 
