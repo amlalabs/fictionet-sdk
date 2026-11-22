@@ -9,6 +9,7 @@ import QuicPacketRfc
 import QuicPacketSplit
 import QuicPacketBits
 import QuicFrameFields
+import QuicFrameWriteRfc
 import QuicWire
 import QuicPacketWire
 
@@ -241,6 +242,22 @@ theorem none31 : QuicSpec.NoFrameAt
     simp at hk)
   (pin := 14941865942535174825)
 
+#rfc_acceptance QuicFrameWriteRfc.frame_write_rfc
+  (witness := ⟨.Ping, sl [], w0, by simp [w0, sl, Slice.length], trivial⟩)
+  (mutant quic.Frame.Insts.Fictionet_proto_quicQuicWireWire.write_to :=
+    fun _ _ w => ok (.Ok (), w, fun x => x))
+  (refutes := fun claim => by
+    have h := claim .Ping (sl []) w1 (by simp [w1, sl, Slice.length])
+    rw [spec_ok] at h
+    obtain ⟨-, -, -, -, F, hF, -⟩ := h
+    have he := hF True trivial
+    unfold QuicSpec.FrameEnc QuicSpec.FrameWire at he
+    obtain ⟨t, tb, body, hbs, ⟨k, hk, -⟩, -⟩ := he
+    simp at hbs
+    rw [hbs.1] at hk
+    simp at hk)
+  (pin := 14281342805086637770)
+
 end QuicAcceptance
 
 #rfc_coverage (spec := QuicProtoSpec, WireVarint, QuicWire, QuicPacketWire)
@@ -260,7 +277,7 @@ end QuicAcceptance
   -- RFC 9000 sections 12.4 and 19: frames.
   QuicSpec.BodyEnc => QuicFrameRfc.frame_read_rfc
   QuicSpec.FrameWire => QuicFrameRfc.frame_read_rfc
-  QuicSpec.FrameEnc => not covered
+  QuicSpec.FrameEnc => QuicFrameWriteRfc.frame_write_rfc
   QuicSpec.PrefixParse => not covered
   QuicSpec.NoFrameAt => QuicFrameReject.frame_read_rejects_rfc
   QuicSpec.FramesEnc => not covered
