@@ -74,6 +74,7 @@ structure Config where
 /-- A reply RFC 826 has the station send, with the reception step that made
 it: the optional checks, the tables before and after, and the request. -/
 structure Owed where
+  st : Arp.Station
   chk : Arp.OptionalChecks
   before : Arp.Table
   after : Arp.Table
@@ -152,14 +153,14 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       q' = { q with
         table := stamp (Merges c.st chk p) p t q.table (Arp.receive c.st chk q.tbl p).1
         owed := q.owed ++ ((Arp.receive c.st chk q.tbl p).2.map fun rp =>
-          ⟨chk, q.tbl, (Arp.receive c.st chk q.tbl p).1, p, rp⟩).toList
+          ⟨c.st, chk, q.tbl, (Arp.receive c.st chk q.tbl p).1, p, rp⟩).toList
         clock := t }
   | .arpBad b f e, q' => Eth.Receives b (.ok f) ∧ c.recog.Recognizes f.dst ∧
       Arp.ofFrame f = some (.error e) ∧ q' = q
   | .arpIgnored b f, q' => Eth.Receives b (.ok f) ∧ (∃ x, Arp.ofFrame f = some x) ∧
       (¬ c.recog.Recognizes f.dst ∨ ∃ llc, f.payload = .llc llc) ∧ q' = q
   | .reply r w, q' => ∃ o rest, q.owed = o :: rest ∧
-      Arp.EthReplyEncodes c.st o.chk o.before o.after o.request o.reply r w ∧
+      Arp.EthReplyEncodes o.st o.chk o.before o.after o.request o.reply r w ∧
       q' = { q with owed := rest }
   | .request t target p r w, q' => q.clock ≤ t ∧
       Arp.EthRequestEncodes c.st q.tbl etherTypeIPv4 target p r w ∧
@@ -252,7 +253,7 @@ def answered : Ev := .reply replyRequest replyFrame
 /-- The state after the reception. -/
 def afterTook : State :=
   ⟨stamp (Merges yStation checks arpRequest) arpRequest 0 [] [⟨etherTypeIPv4, xIp, xMac.toList⟩],
-    [⟨checks, [], [⟨etherTypeIPv4, xIp, xMac.toList⟩], arpRequest, ⟨xMac.toList, arpReply⟩⟩],
+    [⟨yStation, checks, [], [⟨etherTypeIPv4, xIp, xMac.toList⟩], arpRequest, ⟨xMac.toList, arpReply⟩⟩],
     [], 0⟩
 
 theorem step_took : Step y ⟨[], [], [], 0⟩ took afterTook := by
@@ -262,7 +263,7 @@ theorem step_took : Step y ⟨[], [], [], 0⟩ took afterTook := by
         table := stamp (Merges yStation checks arpRequest) arpRequest 0 []
           (Arp.receive yStation checks [] arpRequest).1
         owed := [] ++ ((Arp.receive yStation checks [] arpRequest).2.map fun rp =>
-          (⟨checks, [], (Arp.receive yStation checks [] arpRequest).1, arpRequest, rp⟩ : Owed)).toList
+          (⟨yStation, checks, [], (Arp.receive yStation checks [] arpRequest).1, arpRequest, rp⟩ : Owed)).toList
         clock := 0 }
     rw [receive_request]
     rfl
