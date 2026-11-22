@@ -5,6 +5,8 @@ import TcpLayerArrive
 import TcpLayerSegmentOut
 import TcpSegmentCheck
 import TcpLayerHost
+import TcpLayerIcmp
+import TcpLayerDispatch
 
 /-! # RFC acceptance: the TCP layer
 
@@ -612,5 +614,234 @@ def toGroup : fictionet_proto_tcp.segment.Network := .V4 1#u32 3758096385#u32
     revert h
     decide)
   (pin := 4781225671976944514)
+
+/-! ## ICMP errors (`TcpLayerIcmp`) -/
+
+def quenchMsg : fictionet_interface_datagrams.IcmpMessage :=
+  { kind := 4#u8, code := 0#u8, rest := Std.Array.repeat 4#usize 0#u8 }
+
+def quenchControl : StackBoundary.Control where
+  ipv6 := false
+  source := []
+  destination := []
+  hopLimit := 64
+  fragmentHeader := false
+  header := []
+  specDest := none
+  bytes := [4, 0, 0, 0]
+
+def quenchErr : TcpProtoSpec.IcmpError Unit where
+  control := quenchControl
+  protocol := 6
+  originalHeader := []
+  quoted := []
+  message := ()
+
+theorem quench_kept :
+    icmp.Conn.icmp_error asRef asMut row quenchMsg false 0#u32 = ok (.Kept, row) := by
+  simp [icmp.Conn.icmp_error, icmp.reading, quenchMsg]
+
+#rfc_acceptance TcpLayerIcmp.icmp_rfc
+  (witness := ⟨Slice U8, asRef, asMut, Unit, row, row, quenchMsg, false, 0#u32, .Kept,
+    quenchErr, rfl, rfl, rfl, quench_kept, trivial⟩)
+  (mutant icmp.Conn.icmp_error := fun _ _ c _ _ _ => ok (.Abort, c))
+  (refutes := fun claim => by
+    have h := (claim asRef asMut row row quenchMsg false 0#u32 .Abort quenchErr rfl rfl rfl rfl).1
+      (by decide)
+    exact absurd h.1 (by simp))
+  (pin := 8178254928684842836)
+
+/-! ## Host dispatch, CLOSED and LISTEN (`TcpLayerDispatch`) -/
+
+def asRefOwed : core.convert.AsRef (Slice Owed) (Slice Owed) := ⟨fun x => ok x⟩
+def asMutOwed : core.convert.AsMut (Slice Owed) (Slice Owed) := ⟨fun x => ok (x, fun y => y)⟩
+
+def lawfulOwed : PoolProofs.Lawful asRefOwed asMutOwed where
+  view := id
+  as_ref := fun _ => rfl
+  as_mut := fun _ => ⟨id, rfl, fun _ _ => rfl⟩
+
+def sliceRows : fictionet_core.layer.Rows (Slice (Option (conn.Conn (Slice U8)))) (conn.Conn (Slice U8)) where
+  count := fun rs => ok (Slice.len rs)
+  row := fun rs i => ok (rs.val[i.val]?.join)
+  row_mut := fun rs i => ok (rs.val[i.val]?.join, fun _ => rs)
+
+def testMem : memory.Memory Unit (Slice U8) (Slice (Option (conn.Conn (Slice U8)))) (Slice Owed) where
+  coreconvertAsRefSelf_BufferSliceU8Inst := asRef
+  coreconvertAsMutSelf_BufferSliceU8Inst := asMut
+  fictionet_corelayerRowsSelf_RowsConnInst := sliceRows
+  coreconvertAsRefSelf_OwedSliceOwedInst := asRefOwed
+  coreconvertAsMutSelf_OwedSliceOwedInst := asMutOwed
+
+def owedRst : Owed where
+  ends := { network := v4, local_port := 2#u16, remote_port := 1#u16 }
+  seq := 0#u32
+  ack := 0#u32
+  flags := arrive.RST
+
+def zeroSack : fictionet_proto_tcp.segment.SackBlock := { left := 0#u32, right := 0#u32 }
+
+def emptySummary : fictionet_proto_tcp.segment.Summary where
+  mss := none
+  window_scale := none
+  timestamps := none
+  sack_permitted := .No
+  sack := Std.Array.repeat 4#usize zeroSack
+  sack_len := 0#u8
+
+def emptyBuilt : output.Built where
+  plan := { flags := 0#u8, seq := 0#u64, text := 0#u64 }
+  outgoing :=
+    { source_port := 0#u16, destination_port := 0#u16, sequence := 0#u32, acknowledgment := 0#u32,
+      flags := 0#u8, window := 0#u16, urgent := 0#u16, options := emptySummary }
+  header := 20#usize
+
+def sl1 {α : Type} (x : α) : Slice α := Slice.from [x] (by simp; scalar_tac)
+
+@[simp] theorem sl1_val {α : Type} (x : α) : (sl1 x).val = [x] := Slice.from_val _ _
+
+def testHost : Tcp Unit (Slice U8) (Slice (Option (conn.Conn (Slice U8)))) (Slice Owed) where
+  rows := sl1 (some row)
+  owed := sl1 owedRst
+  owed_start := 0#usize
+  owed_len := 1#usize
+  key := Std.Array.repeat 32#usize 0#u8
+  turn := 0#usize
+  prepared := .Nothing
+  built := emptyBuilt
+
+def ackSegR : arrive.Seg where
+  seq := 0#u32
+  ack := 0#u32
+  flags := 16#u8
+  window := 0#u16
+  urgent := 0#u16
+  «at» := 20#usize
+  text := 0#usize
+  stamps := none
+
+def plainAckArr : TcpProtoSpec.Arrival where
+  segment := emptyAck
+
+def rstSeg : TcpProtoSpec.Segment :=
+  { header :=
+      { srcPort := 1, dstPort := 2, seq := 0, ack := 0, dataOffset := 5, reserved := 0,
+        flags := TcpProtoSpec.Flags.ofNat 4, window := 0, checksum := 0, urgent := 0 },
+    options := [], data := [] }
+
+def plainRstArr : TcpProtoSpec.Arrival where
+  segment := rstSeg
+
+def listenRow : conn.Conn (Slice U8) := { row with state := .Listen }
+
+def dummyDecoded : fictionet_proto_tcp.segment.Decoded where
+  fields :=
+    { source_port := 1#u16, destination_port := 2#u16, sequence := 0#u32, acknowledgment := 0#u32,
+      data_offset := 5#u8, reserved := 0#u8, flags := 16#u8, window := 0#u16,
+      checksum := 0#u16, urgent := 0#u16 }
+  options := emptySummary
+
+theorem ack_reset_for : arrive.reset_for ackSegR = ok (.Reset 0#u32) := by
+  unfold arrive.reset_for
+  rw [TcpLayerArrive.has_rst, bind_ok]
+  have h1 : (TcpProtoSpec.Flags.ofNat ackSegR.flags.val).rst = false := by decide
+  rw [h1]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  rw [TcpLayerArrive.has_ack, bind_ok]
+  have h2 : (TcpProtoSpec.Flags.ofNat ackSegR.flags.val).ack = true := by decide
+  rw [h2]
+  rfl
+
+theorem listen_ack_reply :
+    fictionet_layer_tcp.listen asRef asMut listenRow dummyDecoded ackSegR row.ends 0#u64 =
+      ok (.Reset 0#u32, listenRow) := by
+  unfold fictionet_layer_tcp.listen
+  rw [TcpLayerArrive.has_rst, bind_ok]
+  have h1 : (TcpProtoSpec.Flags.ofNat ackSegR.flags.val).rst = false := by decide
+  rw [h1]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  rw [TcpLayerArrive.has_ack, bind_ok]
+  have h2 : (TcpProtoSpec.Flags.ofNat ackSegR.flags.val).ack = true := by decide
+  rw [h2]
+  rfl
+
+#rfc_acceptance TcpLayerDispatch.write_reset_rfc
+  (witness := ⟨Unit, Slice U8, Slice (Option (conn.Conn (Slice U8))), Slice Owed, testMem,
+    lawfulOwed, testHost, sl (List.replicate 20 0#u8), ackSegR, emptyAck, .Reset 0#u32,
+    by simp [testHost, lawfulOwed, sl1], by simp [testHost, lawfulOwed, sl1],
+    by simp [testHost], by simp [sl, Slice.length], rfl, rfl, by decide,
+    by simp [ackSegR, emptyAck], by simp [ackSegR], by decide, ack_reset_for,
+    ⟨by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck],
+     by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck]⟩,
+    ⟨by simp [testHost, lawfulOwed, sl1, owedRst],
+     by simp [testHost, lawfulOwed, sl1, owedRst],
+     by simp [testHost, lawfulOwed, sl1, owedRst]⟩, trivial⟩)
+  (mutant Tcp.write_reset := fun _ s out => ok (s, out))
+  (refutes := fun claim => by
+    obtain ⟨s', out', r, hwr, henc, -⟩ := claim (mem := testMem) lawfulOwed testHost
+      (sl (List.replicate 20 0#u8)) ackSegR emptyAck (.Reset 0#u32)
+      (by simp [testHost, lawfulOwed, sl1]) (by simp [testHost, lawfulOwed, sl1])
+      (by simp [testHost]) (by simp [sl, Slice.length]) rfl rfl (by decide)
+      (by simp [ackSegR, emptyAck]) (by simp [ackSegR]) (by decide) ack_reset_for
+      ⟨by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck],
+       by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck]⟩
+      ⟨by simp [testHost, lawfulOwed, sl1, owedRst],
+       by simp [testHost, lawfulOwed, sl1, owedRst],
+       by simp [testHost, lawfulOwed, sl1, owedRst]⟩
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hwr)
+    have hdec := henc.1
+    revert hdec
+    simp [testHost, lawfulOwed, sl1, owedRst, v4, sl, TcpProtoSpec.decode, TcpProtoSpec.parseHeader,
+      TcpProtoSpec.byteAt, TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
+  (pin := 14935391085847496751)
+
+#rfc_acceptance TcpLayerDispatch.closed_rfc
+  (witness := ⟨Unit, Slice U8, Slice (Option (conn.Conn (Slice U8))), Slice Owed, testMem,
+    lawfulOwed, ackSegR, plainAckArr, by decide, rfl, rfl, by decide,
+    by simp [ackSegR, plainAckArr, emptyAck], by simp [ackSegR], trivial⟩)
+  (mutant arrive.reset_for := fun _ => ok .None)
+  (refutes := fun claim => by
+    obtain ⟨rep, hrep, hnone, -⟩ := claim (mem := testMem) lawfulOwed ackSegR plainAckArr
+      (by decide) rfl rfl (by decide) (by simp [ackSegR, plainAckArr, emptyAck]) (by simp [ackSegR])
+    have e := TcpLayerArrive.ok_inj hrep
+    subst e
+    have hcl := hnone rfl
+    simp [TcpProtoSpec.ClosedOk, TcpProtoSpec.discardsSyn, plainAckArr, emptyAck] at hcl
+    exact absurd hcl (by decide))
+  (pin := 3423144096204289498)
+
+#rfc_acceptance TcpLayerDispatch.listen_rfc
+  (witness := ⟨Slice U8, asRef, asMut, listenRow, dummyDecoded, ackSegR, row.ends, 0#u64,
+    plainAckArr, .Reset 0#u32, listenRow, by decide, by decide, listen_ack_reply, trivial⟩)
+  (mutant fictionet_layer_tcp.listen := fun _ _ r _ _ _ _ => ok (.None, r))
+  (refutes := fun claim => by
+    have h := (claim asRef asMut listenRow dummyDecoded ackSegR row.ends 0#u64 plainAckArr .None
+      listenRow (by decide) (by decide) rfl).2.1 (by decide) (by decide)
+    exact absurd h.1 (by simp))
+  (pin := 1400564430958511071)
+
+theorem testHost_count : testMem.fictionet_corelayerRowsSelf_RowsConnInst.count testHost.rows = ok 1#usize := by
+  simp only [testMem, sliceRows, testHost, ok.injEq]
+  apply UScalar.eq_of_val_eq
+  simp [sl1]
+
+#rfc_acceptance TcpLayerDispatch.find_dispatch_rfc
+  (witness := ⟨Unit, Slice U8, Slice (Option (conn.Conn (Slice U8))), Slice Owed, testMem,
+    testHost, [some row], row.ends, plainRstArr, 1#usize,
+    testHost_count, rfl,
+    fun _ _ => by simp [testMem, sliceRows, testHost, sl1], trivial⟩)
+  (mutant Tcp.find := fun _ _ _ => ok none)
+  (refutes := fun claim => by
+    obtain ⟨res, hfind, hpost⟩ := claim (mem := testMem) testHost [some row] row.ends plainRstArr
+      1#usize testHost_count rfl
+      (fun _ _ => by simp [testMem, sliceRows, testHost, sl1])
+    have e := TcpLayerArrive.ok_inj hfind
+    subst e
+    have hd := hpost none (by
+      simp only [TcpProtoSpec.ClosedOk, plainRstArr, rstSeg]
+      have : (TcpProtoSpec.Flags.ofNat 4).rst = true := by decide
+      simp [this])
+    exact hd.1 (by simp [row]))
+  (pin := 6704705503949784160)
 
 end TcpLayerAcceptance
