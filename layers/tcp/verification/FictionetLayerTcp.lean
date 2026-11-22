@@ -43,9 +43,10 @@ public import FictionetLayerTcp.Groups.conn_Timers_settle
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.arrive_Conn_sample
 public import FictionetLayerTcp.Groups.seq_lt32
+public import FictionetLayerTcp.Groups.conn_MSL_MS
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.seq_LIMIT
-public import FictionetLayerTcp.Groups.conn_MSL_MS
+public import FictionetLayerTcp.Groups.arrive_Conn_arrive_fin
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
 public import FictionetLayerTcp.Groups.ring_Ring_extend

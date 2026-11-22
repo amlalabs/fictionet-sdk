@@ -328,17 +328,37 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
     }
 
+    /// The peer's FIN again in TIME-WAIT (section 3.10.7.4, fifth check:
+    /// "The only thing that can arrive in this state is a retransmission of
+    /// the remote FIN. Acknowledge it, and restart the 2 MSL timeout"): it
+    /// lies before RCV.NXT, so the first check answers it with an ACK, and
+    /// the timer restarts.
+    const fn fin_again(&mut self, seg: &Seg) {
+        if !matches!(self.state, State::TimeWait) {
+            return;
+        }
+        if !has(seg.flags, FIN) | has(seg.flags, SYN) {
+            return;
+        }
+        let fin_at = lift_seq(self.recv.next, seg.seq) + seg.text as u64;
+        if fin_at + 1 == self.recv.next {
+            self.enter_time_wait(self.now);
+        }
+    }
+
     /// SEGMENT ARRIVES in the synchronized states and SYN-RECEIVED (section
     /// 3.10.7.4): the eight checks in order. `bytes` are the segment's
     /// octets.
     pub fn arrive_open(&mut self, seg: &Seg, bytes: &[u8]) -> Reply {
         self.owes = true;
         let length = segment_length(seg);
-        if self.paws_rejects(seg)
-            | !acceptable(self.recv.next, self.receive_window(), seg.seq, length)
-        {
+        let paws = self.paws_rejects(seg);
+        if paws | !acceptable(self.recv.next, self.receive_window(), seg.seq, length) {
             if !has(seg.flags, RST) {
                 self.ack_owed = true;
+                if !paws {
+                    self.fin_again(seg);
+                }
             }
             return Reply::None;
         }
@@ -429,6 +449,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if (ack < low) | (ack > self.send.max) {
             self.ack_owed = true;
             return Step::Drop;
+        }
+        // MAX.SND.WND: "the largest window that the local sender has ever
+        // received from its peer" (RFC 5961 section 5.2), from every ACK
+        // processed, newer than the last window update or not.
+        let offered = u64::from(seg.window) << self.agreed.send_shift;
+        if offered > self.send.max_window {
+            self.send.max_window = offered;
         }
         if matches!(self.state, State::TimeWait) {
             return Step::Go;
@@ -531,9 +558,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             s.window = window;
             s.wl1 = position;
             s.wl2 = ack;
-            if window > s.max_window {
-                s.max_window = window;
-            }
         }
     }
 
