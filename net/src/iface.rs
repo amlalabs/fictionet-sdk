@@ -18,7 +18,7 @@
 use fictionet_core::layer::{
     Chain, Layer, Pair, Pending, arrive_through, emit_through, prepare_through,
 };
-use fictionet_layer_boundary::{Blank, Datagram, Hop, Rows};
+use fictionet_layer_boundary::{Blank, Datagram, Frame, Hop, Rows};
 use fictionet_layer_ip::{Cidr4, Cidr6, Config as IpConfig, Ip};
 use fictionet_layer_link::{Link, Medium as LinkMedium};
 use fictionet_layer_tcp::{Conn, Tcp};
@@ -242,7 +242,7 @@ pub enum PollResult {
 }
 
 /// The interface's half of the stack: IP over the link.
-type Lower = Chain<Link, Ip, Hop>;
+type Lower = Chain<Link, Ip, Hop, Frame>;
 
 /// A network interface.
 pub struct Interface {
@@ -429,7 +429,8 @@ impl Interface {
         while let Some((rx, _)) = device.receive(timestamp) {
             let lower = &mut self.lower;
             rx.consume(|frame| {
-                let _ = arrive_through(lower, upper, now, &Blank::Empty, frame);
+                let mut passed = None;
+                let _ = arrive_through(lower, upper, &mut passed, now, &Blank::Empty, frame);
             });
             changed = true;
         }
