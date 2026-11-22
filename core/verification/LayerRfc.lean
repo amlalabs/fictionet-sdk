@@ -62,6 +62,15 @@ timed at the call (`Rfc.At (r.clock l now)`).
   it: `arrive_through` right after the upper layer's refusal,
   `Chain::refused` and `Pair::refused` passing a refusal from above them to
   the layer that handed the record up).
+* A layer that gathers a unit from several arrivals (IP's reassembly) holds
+  it in its own memory: `arrive` answers `Held`, its events having taken the
+  record from below. The join then reads the record of the unit (`held`),
+  hands it to the layer above in the same call, keeps what the layer needs
+  of a refusal of it (`held_refused`) and lets it go (`release`). Each of
+  these keeps the form (`HeldThen`): handed up, the events hand the record
+  up; refused by a refusal that holds it, the events take the refusal; let
+  go without being handed up (no record held, or the layer above would hold
+  it in turn), the events take nothing.
 * The layer's own API (`Api`, below) is a call like the others: `call`
   returns, and its events take the call from above and hand its answer up.
 * `header` changes nothing. When it answers `some hd`, `wrap` on a buffer of
@@ -205,6 +214,11 @@ inductive Ev (Bl Ab Rq Ur Rd Rf Q A : Type) where
   | above (w : Asked Rq Ur Q)
   /-- Handed down. -/
   | down (d : Item Rd Rf)
+  /-- Made up by the upper layer of a chain from a unit the lower layer held
+  in its own memory, and let go by the join: the record lives no longer than
+  that memory, so the join hands it nowhere (`held_through`). A single layer
+  never logs one; a chain's own log shows each one its join let go. -/
+  | lost (t : Told Ab A)
 
 /-- A layer's API: calls of its own, outside the trait, each on the layer's
 state at a time, with its answer. -/
@@ -266,8 +280,65 @@ def ups (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) : List (Told Ab A) := h.filterMap 
 /-- What was taken from above, in order. -/
 def aboves (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) : List (Asked Rq Ur Q) := h.filterMap Ev.asAbove
 
+/-- What was made up, handed or let go by a join, in order. -/
+def outs (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) : List (Told Ab A) :=
+  h.filterMap fun
+    | .up t => some t
+    | .lost t => some t
+    | _ => none
+
+/-- What a join let go, in order. -/
+def losts (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) : List (Told Ab A) :=
+  h.filterMap fun
+    | .lost t => some t
+    | _ => none
+
+@[simp] theorem outs_nil : outs ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A)) = [] := rfl
+@[simp] theorem losts_nil : losts ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A)) = [] := rfl
+@[simp] theorem outs_append (h h' : List (Ev Bl Ab Rq Ur Rd Rf Q A)) :
+    outs (h ++ h') = outs h ++ outs h' := List.filterMap_append
+@[simp] theorem losts_append (h h' : List (Ev Bl Ab Rq Ur Rd Rf Q A)) :
+    losts (h ++ h') = losts h ++ losts h' := List.filterMap_append
+@[simp] theorem outs_cons (e : Ev Bl Ab Rq Ur Rd Rf Q A) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) :
+    outs (e :: h) = (match e with | .up t => [t] | .lost t => [t] | _ => []) ++ outs h := by
+  cases e <;> rfl
+@[simp] theorem losts_cons (e : Ev Bl Ab Rq Ur Rd Rf Q A) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) :
+    losts (e :: h) = (match e with | .lost t => [t] | _ => []) ++ losts h := by
+  cases e <;> rfl
+
+/-- With nothing let go, what was made up is what was handed up. -/
+theorem outs_of_losts (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) (n : losts h = []) :
+    outs h = ups h := by
+  induction h with
+  | nil => rfl
+  | cons e h ih =>
+    cases e <;> simp_all [ups, List.filterMap_cons, Ev.asUp]
+
 /-- What was handed down, in order. -/
 def downs (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) : List (Item Rd Rf) := h.filterMap Ev.asDown
+
+section Lost
+
+variable (ls : List (Told Ab A))
+
+@[simp] theorem belows_lost : belows (ls.map (Ev.lost (Bl := Bl) (Rq := Rq) (Ur := Ur)
+    (Rd := Rd) (Rf := Rf) (Q := Q))) = [] := by induction ls <;> simp_all [belows, Ev.asBelow]
+@[simp] theorem arrivals_lost : arrivals (ls.map (Ev.lost (Bl := Bl) (Rq := Rq) (Ur := Ur)
+    (Rd := Rd) (Rf := Rf) (Q := Q))) = [] := by induction ls <;> simp_all [arrivals, Ev.asArrival]
+@[simp] theorem offereds_lost : offereds (ls.map (Ev.lost (Bl := Bl) (Rq := Rq) (Ur := Ur)
+    (Rd := Rd) (Rf := Rf) (Q := Q))) = [] := by induction ls <;> simp_all [offereds, Ev.asOffered]
+@[simp] theorem ups_lost : ups (ls.map (Ev.lost (Bl := Bl) (Rq := Rq) (Ur := Ur)
+    (Rd := Rd) (Rf := Rf) (Q := Q))) = [] := by induction ls <;> simp_all [ups, Ev.asUp]
+@[simp] theorem aboves_lost : aboves (ls.map (Ev.lost (Bl := Bl) (Rq := Rq) (Ur := Ur)
+    (Rd := Rd) (Rf := Rf) (Q := Q))) = [] := by induction ls <;> simp_all [aboves, Ev.asAbove]
+@[simp] theorem downs_lost : downs (ls.map (Ev.lost (Bl := Bl) (Rq := Rq) (Ur := Ur)
+    (Rd := Rd) (Rf := Rf) (Q := Q))) = [] := by induction ls <;> simp_all [downs, Ev.asDown]
+@[simp] theorem outs_lost : outs (ls.map (Ev.lost (Bl := Bl) (Rq := Rq) (Ur := Ur)
+    (Rd := Rd) (Rf := Rf) (Q := Q))) = ls := by induction ls <;> simp_all [outs]
+@[simp] theorem losts_lost : losts (ls.map (Ev.lost (Bl := Bl) (Rq := Rq) (Ur := Ur)
+    (Rd := Rd) (Rf := Rf) (Q := Q))) = ls := by induction ls <;> simp_all [losts]
+
+end Lost
 
 @[simp] theorem belows_nil : belows ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A)) = [] := rfl
 @[simp] theorem arrivals_nil : arrivals ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A)) = [] := rfl
@@ -368,12 +439,25 @@ def downs (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) : List (Item Rd Rf) := h.filterM
     (Ev.above w : Ev Bl Ab Rq Ur Rd Rf Q A).asDown = none := rfl
 @[simp] theorem asDown_down (d : Item Rd Rf) :
     (Ev.down d : Ev Bl Ab Rq Ur Rd Rf Q A).asDown = some d := rfl
+@[simp] theorem asBelow_lost (t : Told Ab A) :
+    (Ev.lost t : Ev Bl Ab Rq Ur Rd Rf Q A).asBelow = none := rfl
+@[simp] theorem asArrival_lost (t : Told Ab A) :
+    (Ev.lost t : Ev Bl Ab Rq Ur Rd Rf Q A).asArrival = none := rfl
+@[simp] theorem asOffered_lost (t : Told Ab A) :
+    (Ev.lost t : Ev Bl Ab Rq Ur Rd Rf Q A).asOffered = none := rfl
+@[simp] theorem asUp_lost (t : Told Ab A) :
+    (Ev.lost t : Ev Bl Ab Rq Ur Rd Rf Q A).asUp = none := rfl
+@[simp] theorem asAbove_lost (t : Told Ab A) :
+    (Ev.lost t : Ev Bl Ab Rq Ur Rd Rf Q A).asAbove = none := rfl
+@[simp] theorem asDown_lost (t : Told Ab A) :
+    (Ev.lost t : Ev Bl Ab Rq Ur Rd Rf Q A).asDown = none := rfl
 
 /-- The items an arrival hands over, after the record itself: nothing for
 `Done`, the record for `Up`, a refusal down for `Refused`. -/
 def answer : layer.Arrival Ab Rf → List (Ev Bl Ab Rq Ur Rd Rf Q A)
   | .Done => []
   | .Up a => [.up (.record a)]
+  | .Held => []
   | .Refused f => [.down (.refusal f)]
 
 /-- The octets `o` padded with zero octets up to `n`, as a join pads an
@@ -439,7 +523,7 @@ end Read
 
 section Form
 
-variable {S E B U W D Bl Ab Rq Rd Rf Ur Q A : Type}
+variable {S E B U W D Bl Ab Rq Rd Rf Ur Q A K : Type}
 
 /-- Allowed and given, of a log `l` and what crossed `h`: the RFC allows
 the log, its events took exactly the inputs of `h`, read, and made exactly
@@ -464,28 +548,54 @@ def OnTime (r : Rfc E B U W D) (l es : List E) (t t' : Nat) : Prop :=
   r.Recoverable l t' → r.Recoverable (l ++ es) t
 
 /-- The layer has work: a wake, or an output `prepare` answers. -/
-def Busy (m : layer.Takes S Bl Ab Rf Ur Rq Rd) (s : S) (now : U64) : Prop :=
+def Busy (m : layer.Takes S Bl Ab Rf Ur Rq Rd K) (s : S) (now : U64) : Prop :=
   (∃ w : U64, m.LayerInst.wake s = ok w ∧ w.val ≠ U64.max) ∨
     ∃ hd s', m.LayerInst.prepare s now = ok (some hd, s')
 
 /-- The layer owes the layer below an output at `now`: its `prepare`
 answers one. -/
-def Owes (m : layer.Takes S Bl Ab Rf Ur Rq Rd) (s : S) (now : U64) : Prop :=
+def Owes (m : layer.Takes S Bl Ab Rf Ur Rq Rd K) (s : S) (now : U64) : Prop :=
   ∃ hd s', m.LayerInst.prepare s now = ok (some hd, s')
 
 /-- In the states `P` holds of, every header the layer answers asks no
 least length beyond its own: the join pads nothing behind it. A layer that
 is the upper layer of a chain is one of these (an IP layer, a transport);
 the medium's layer, whose header asks a minimum frame, is the lowest. -/
-def PadsNothing (m : layer.Takes S Bl Ab Rf Ur Rq Rd) (P : S → Prop) : Prop :=
+def PadsNothing (m : layer.Takes S Bl Ab Rf Ur Rq Rd K) (P : S → Prop) : Prop :=
   ∀ s rq hd, P s → m.LayerInst.header s rq = ok (some hd) → hd.least.val ≤ hd.len.val
+
+/-- After `arrive` answered `Held`, the layer holds, in its own memory, a
+unit it gathered from several arrivals, and the layer is in `s`, related to
+the log `l` and what crossed `h`. What the join does next keeps the form,
+each call timed at `now`, the arrival's time:
+* `release` with no refusal, the unit not handed up (no record is held, or
+  the layer above would hold it in turn and the join lets it go): its events
+  take nothing;
+* `held` answers the record of the unit, if one is held: handed up, then
+  `release` with no refusal, its events hand that record up; or, refused
+  from above by a refusal that holds that record (`backUp`), `held_refused`
+  keeps what the layer needs of the refusal and `release` with it takes the
+  refusal as an input from above, its events answering it. -/
+structure HeldThen {E B U W D : Type} (m : layer.Takes S Bl Ab Rf Ur Rq Rd K) (r : Rfc E B U W D)
+    (backUp : Ur → Ab → Prop) (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A) → Prop)
+    (s : S) (l : List E) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) (now : U64) : Prop where
+  drop : ∃ s' es, m.HoldsInst.release s now none = ok s' ∧ Rel s' (l ++ es) h ∧
+    r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
+  held : ∃ o, m.held s = ok o ∧ ∀ x, o = some x →
+    (∃ s' es, m.HoldsInst.release s now none = ok s' ∧
+      Rel s' (l ++ es) (h ++ [.up (.record x)]) ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧
+    ∀ why, backUp why x → ∃ k, m.held_refused s why = ok k ∧
+      ∃ s' es, m.HoldsInst.release s now (some k) = ok s' ∧
+        Rel s' (l ++ es) (h ++ [.up (.record x), .above (.refusal why)]) ∧
+        r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
 
 /-- The translated layer `m`, with its API `api`, meets the RFC spec `r`,
 its items read by `rd`, on the states `Rel` relates to an RFC log and to
 what crossed, answering lengths of at most `bound`; its refusals hold the
 records they refuse (`back`), and a refusal from above of the record it
 handed up holds that record (`backUp`). Nothing here names a protocol. -/
-structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd) (api : Api S Q A) (r : Rfc E B U W D)
+structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd K) (api : Api S Q A) (r : Rfc E B U W D)
     (rd : Reading B U W D Bl (Told Ab A) (Asked Rq Ur Q) (Item Rd Rf))
     (bound : Nat) (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop)
     (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A) → Prop) : Prop where
@@ -500,6 +610,7 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd) (api : Api S Q A) (r : 
     ∃ a s', m.arrive s now b = ok (a, s') ∧ Hands back b a ∧
       ((∃ es, Rel s' (l ++ es) (h ++ .below b :: answer a) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
+        (a = .Held → HeldThen m r backUp Rel s' (l ++ es) (h ++ [.below b]) now) ∧
         ∀ x, a = .Up x → ∀ why, backUp why x → ∃ s'' es', m.refused s' now why = ok s'' ∧
           Rel s'' (l ++ es ++ es') (h ++ .below b :: answer a ++ [.above (.refusal why)]) ∧
           r.At (r.clock (l ++ es) now) es' ∧
@@ -554,7 +665,7 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd) (api : Api S Q A) (r : 
 configuration the constructor returns normally, the layer it builds meets
 the RFC spec from the empty log with nothing crossed, and it refuses only
 invalid configurations. -/
-def RefinesRfc {Cfg : Type} (new : Cfg → Result (Option S)) (m : layer.Takes S Bl Ab Rf Ur Rq Rd)
+def RefinesRfc {Cfg : Type} (new : Cfg → Result (Option S)) (m : layer.Takes S Bl Ab Rf Ur Rq Rd K)
     (api : Api S Q A) (r : Cfg → Rfc E B U W D)
     (rd : Reading B U W D Bl (Told Ab A) (Asked Rq Ur Q) (Item Rd Rf))
     (bound : Nat) (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop) (Valid : Cfg → Prop) : Prop :=
@@ -614,14 +725,14 @@ end Step
 
 section Reach
 
-variable {S Bl Ab Rq Rd Rf Ur Q A : Type}
+variable {S Bl Ab Rq Rd Rf Ur Q A K : Type}
 
 /-- The states the calls a stack makes bring a layer to, from `s₀`: an
 arrival; an arrival handed up and refused above by a refusal that holds the
 record handed up, as `arrive_through` does; a call of the API; `want`;
 `prepare`, alone or followed by `emit` on a buffer of the length it
 answered; `wrap` on a buffer that holds the header `header` answered. -/
-inductive Reach (m : layer.Takes S Bl Ab Rf Ur Rq Rd) (api : Api S Q A)
+inductive Reach (m : layer.Takes S Bl Ab Rf Ur Rq Rd K) (api : Api S Q A)
     (backUp : Ur → Ab → Prop) (s₀ : S) : S → Prop
   | start : Reach m api backUp s₀ s₀
   | arrive {s s' : S} {now : U64} {b : Bl} {a : layer.Arrival Ab Rf} :
@@ -629,6 +740,13 @@ inductive Reach (m : layer.Takes S Bl Ab Rf Ur Rq Rd) (api : Api S Q A)
   | refused {s s' s'' : S} {now : U64} {b : Bl} {x : Ab} {why : Ur} :
       Reach m api backUp s₀ s → m.arrive s now b = ok (.Up x, s') → backUp why x →
       m.refused s' now why = ok s'' → Reach m api backUp s₀ s''
+  | release {s s' s'' : S} {now : U64} {b : Bl} :
+      Reach m api backUp s₀ s → m.arrive s now b = ok (.Held, s') →
+      m.HoldsInst.release s' now none = ok s'' → Reach m api backUp s₀ s''
+  | heldRefused {s s' s'' : S} {now : U64} {b : Bl} {x : Ab} {why : Ur} {k : K} :
+      Reach m api backUp s₀ s → m.arrive s now b = ok (.Held, s') → m.held s' = ok (some x) →
+      backUp why x → m.held_refused s' why = ok k →
+      m.HoldsInst.release s' now (some k) = ok s'' → Reach m api backUp s₀ s''
   | call {s s' : S} {now : U64} {q : Q} {x : A} :
       Reach m api backUp s₀ s → api.call s now q = ok (x, s') → Reach m api backUp s₀ s'
   | want {s s' : S} {now : U64} {rq : Rq} :
@@ -645,7 +763,7 @@ inductive Reach (m : layer.Takes S Bl Ab Rf Ur Rq Rd) (api : Api S Q A)
       hd.len.val ≤ out.length → m.LayerInst.wrap s now rq out = ok (s', out') →
       Reach m api backUp s₀ s'
 
-variable {E B U W D : Type} {m : layer.Takes S Bl Ab Rf Ur Rq Rd} {api : Api S Q A}
+variable {E B U W D : Type} {m : layer.Takes S Bl Ab Rf Ur Rq Rd K} {api : Api S Q A}
   {r : Rfc E B U W D} {rd : Reading B U W D Bl (Told Ab A) (Asked Rq Ur Q) (Item Rd Rf)}
   {bound : Nat} {back : Rf → Bl → Prop} {backUp : Ur → Ab → Prop}
   {Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A) → Prop}
@@ -672,7 +790,7 @@ theorem MeetsRfc.reach (hm : MeetsRfc m api r rd bound back backUp Rel) {s₀ s 
     rw [ea] at e'
     simp only [ok.injEq, Prod.mk.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'
-    rcases k with ⟨es, -, -, -, k⟩ | ⟨c, -⟩
+    rcases k with ⟨es, -, -, -, -, k⟩ | ⟨c, -⟩
     · obtain ⟨s'', es', er', r'', -⟩ := k _ rfl _ hb
       rw [er] at er'
       simp only [ok.injEq] at er'
@@ -680,6 +798,44 @@ theorem MeetsRfc.reach (hm : MeetsRfc m api r rd bound back backUp Rel) {s₀ s 
       refine ⟨_, _, r'', pl.trans ?_, ph.trans ?_⟩
       · rw [List.append_assoc]; exact List.prefix_append _ _
       · rw [List.append_assoc]; exact List.prefix_append _ _
+    · cases c
+  | release _ ea er ih =>
+    obtain ⟨l₁, h₁, r₁, pl, ph⟩ := ih
+    obtain ⟨a, s', e', -, k⟩ := hm.arrive _ _ r₁
+    rw [ea] at e'
+    simp only [ok.injEq, Prod.mk.injEq] at e'
+    obtain ⟨rfl, rfl⟩ := e'
+    rcases k with ⟨es, -, -, -, k, -⟩ | ⟨c, -⟩
+    · obtain ⟨s'', es', er', r'', -⟩ := (k rfl).drop
+      rw [er] at er'
+      simp only [ok.injEq] at er'
+      subst er'
+      refine ⟨_, _, r'', pl.trans ?_, ph.trans ?_⟩
+      · rw [List.append_assoc]; exact List.prefix_append _ _
+      · exact List.prefix_append _ _
+    · cases c
+  | heldRefused _ ea eh hb ek er ih =>
+    obtain ⟨l₁, h₁, r₁, pl, ph⟩ := ih
+    obtain ⟨a, s', e', -, k⟩ := hm.arrive _ _ r₁
+    rw [ea] at e'
+    simp only [ok.injEq, Prod.mk.injEq] at e'
+    obtain ⟨rfl, rfl⟩ := e'
+    rcases k with ⟨es, -, -, -, k, -⟩ | ⟨c, -⟩
+    · obtain ⟨o, eo, ko⟩ := (k rfl).held
+      rw [eh] at eo
+      simp only [ok.injEq] at eo
+      subst eo
+      obtain ⟨-, kr⟩ := ko _ rfl
+      obtain ⟨k', ek', s'', es', er', r'', -⟩ := kr _ hb
+      rw [ek] at ek'
+      simp only [ok.injEq] at ek'
+      subst ek'
+      rw [er] at er'
+      simp only [ok.injEq] at er'
+      subst er'
+      refine ⟨_, _, r'', pl.trans ?_, ph.trans ?_⟩
+      · rw [List.append_assoc]; exact List.prefix_append _ _
+      · simp only [List.append_assoc]; exact List.prefix_append _ _
     · cases c
   | call _ e ih =>
     obtain ⟨l₁, h₁, r₁, pl, ph⟩ := ih
@@ -787,12 +943,12 @@ end Time
 
 section Nothing
 
-variable {S Bl Ab Rq Rd Rf Ur : Type}
+variable {S Bl Ab Rq Rd Rf Ur K : Type}
 
 /-- The layer that does nothing: every call leaves the state as it is,
 `arrive` answers `Done`, `header` and `prepare` answer `none`, `emit` and
 `wrap` leave the buffer as it is, and the wake is `wake`. -/
-def nothing (S Bl Ab Rf Ur Rq Rd : Type) (wake : U64) : layer.Takes S Bl Ab Rf Ur Rq Rd where
+def nothing (S Bl Ab Rf Ur Rq Rd : Type) (wake : U64) : layer.Takes S Bl Ab Rf Ur Rq Rd Unit where
   LayerInst := {
     header := fun _ _ => ok none
     want := fun s _ _ => ok s
@@ -800,8 +956,11 @@ def nothing (S Bl Ab Rf Ur Rq Rd : Type) (wake : U64) : layer.Takes S Bl Ab Rf U
     emit := fun s _ out => ok (s, out)
     wrap := fun s _ _ out => ok (s, out)
     wake := fun _ => ok wake }
+  HoldsInst := { release := fun s _ _ => ok s }
   arrive s _ _ := ok (.Done, s)
   refused s _ _ := ok s
+  held _ := ok none
+  held_refused _ _ := ok ()
 
 variable {E B U W D Q A : Type}
 
