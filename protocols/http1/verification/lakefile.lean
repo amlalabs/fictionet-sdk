@@ -168,6 +168,8 @@ package protoHttp1 where
 
 @[default_target] lean_lib Http1RfcHeadVerdict
 
+@[default_target] lean_lib Http1BridgeLinesStep
+
 @[default_target] lean_lib Http1RfcLinesServer
 
 @[default_target] lean_lib Http1RfcLinesServer2
