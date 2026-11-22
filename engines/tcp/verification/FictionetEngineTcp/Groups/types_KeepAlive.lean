@@ -39,5 +39,6 @@ structure types.Changes where
   reports : Option Bool
   ttl : Option Std.U8
   r2_syn : Option (Option types.Threshold)
+  ack_delay : Option (Option Std.U64)
 
 end fictionet_engine_tcp

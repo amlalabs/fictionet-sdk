@@ -5,6 +5,7 @@ public import FictionetCore.Groups.rtt_Tcp
 public import FictionetEngineTcp.Groups.control_max64
 public import FictionetEngineTcp.Groups.control_bound_rto_wide
 public import FictionetEngineTcp.Groups.types_Threshold
+public import FictionetEngineTcp.Groups.control_ack_delay_allowed
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_KeepAlive
@@ -133,11 +134,23 @@ def rules.TcpConnection.change
             tcb :=
               { self5.tcb with report_errors := on, report_delivery := on }
         }
-  match changes.r2_syn with
-  | none => ok (refresh, self6)
-  | some r2 =>
-    let (b, self7) ← rules.TcpConnection.set_r2_syn memoryMemoryInst self6 r2
-    ok (refresh || b, self7)
+  let (self7, refresh1) ←
+    match changes.r2_syn with
+    | none => ok (self6, refresh)
+    | some r2 =>
+      do
+      let (b, self8) ←
+        rules.TcpConnection.set_r2_syn memoryMemoryInst self6 r2
+      ok (self8, refresh || b)
+  match changes.ack_delay with
+  | none => ok (refresh1, self7)
+  | some delay =>
+    let b ← control.ack_delay_allowed delay self7.tcb.timer_slack
+    if b
+    then
+      ok (refresh1,
+        { self7 with choice := { self7.choice with ack_delay := delay } })
+    else ok (refresh1, self7)
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::set]:
     Source: 'engines/tcp/src/rules.rs' -/

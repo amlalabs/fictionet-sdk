@@ -24,7 +24,7 @@ use fictionet_engine_tcp::{
 };
 use fictionet_engine_udp::{Config as UdpConfig, IcmpMessage, Udp};
 
-use crate::buf::{Buf, Packets};
+use crate::pool::{Packet, Packets};
 use crate::socket::tcp::SocketBuffer;
 use crate::socket::udp::UdpMetadata;
 
@@ -36,6 +36,16 @@ pub type Ip = fictionet_engine_ip::Ip<IpMemory>;
 pub type IpUp = fictionet_engine_ip::Up<IpMemory>;
 /// What a transport asks of IP.
 pub type IpRequest = fictionet_engine_ip::Request<IpMemory>;
+/// What the transports give IP: their requests, each with its protocol.
+pub type Requests = fictionet_core::Outgoing<IpRequest>;
+/// What IP gives below: the datagrams it sends and its requests of a link.
+pub type IpOutput = fictionet_engine_ip::FromIp<IpMemory>;
+
+/// IP as the transports meet it, alone or over a link: it takes their
+/// requests from above and hands up what it holds for them.
+pub trait Below: SM<Down<Requests>> + Source<Up<IpUp>> + Holds<Up<IpUp>> {}
+
+impl<T: SM<Down<Requests>> + Source<Up<IpUp>> + Holds<Up<IpUp>>> Below for T {}
 
 /// TCP's memory: on the heap, the sockets' buffers its connections'.
 pub type TcpMemory<'a> = fictionet_heap::tcp::Heap<Packets, SocketBuffer<'a>>;
@@ -43,7 +53,7 @@ pub type TcpMemory<'a> = fictionet_heap::tcp::Heap<Packets, SocketBuffer<'a>>;
 pub type TcpHost<'a> = Tcp<TcpMemory<'a>>;
 
 /// UDP's memory: on the heap, over the thread's buffers.
-pub type UdpMemory = fictionet_heap::udp::Heap<UdpView, Buf, Packets>;
+pub type UdpMemory = fictionet_heap::udp::Heap<UdpView, Packet, Packets>;
 /// UDP.
 type UdpEngine = Udp<UdpMemory>;
 
@@ -57,7 +67,7 @@ pub type LayerMemory<'a> = fictionet_heap::sockets::Heap<
     Status,
     Fact,
     CallError,
-    Buf,
+    Packet,
     IcmpMessage,
 >;
 /// The socket layer.
@@ -197,7 +207,7 @@ pub enum Answer<'a> {
     UdpBound(Option<Id>),
     /// UDP's answer to a receive: the port's oldest datagram, in the packet
     /// it came in, and where it came from; none when it holds none.
-    UdpReceived(Option<(Buf, UdpMetadata)>),
+    UdpReceived(Option<(Packet, UdpMetadata)>),
 }
 
 /// The sizes of a stack.
@@ -226,6 +236,8 @@ pub struct Net<'a> {
     accepted: Vec<(Id, Id)>,
     /// The buffers of each connection or binding record TCP closed.
     returned: Vec<(Id, SocketBuffer<'a>, SocketBuffer<'a>)>,
+    /// The thread's packet pools, for the datagrams the sockets send.
+    pub packets: Packets,
 }
 
 /// The places of each TCP connection's retransmission queue.
@@ -246,9 +258,10 @@ impl<'a> Net<'a> {
     #[inline(never)]
     pub fn new(sizes: Sizes, seed: u64) -> Self {
         let records = sizes.records;
+        let packets = Packets::thread();
         let mut entropy = Stream::new(seed_of(seed));
-        let tcp = tcp_route(records, &mut entropy);
-        let udp = udp_route(records, &mut entropy);
+        let tcp = tcp_route(records, packets, &mut entropy);
+        let udp = udp_route(records, packets, &mut entropy);
         let layer = fictionet_heap::sockets::sockets(2 * records, 2 * records, 2 * records);
         Self {
             routes: Demux::new((On(tcp), On(udp))),
@@ -264,6 +277,7 @@ impl<'a> Net<'a> {
             answer: None,
             accepted: Vec::with_capacity(2 * records),
             returned: Vec::with_capacity(2 * records),
+            packets,
         }
     }
 
@@ -363,22 +377,19 @@ impl<'a> Net<'a> {
     }
 
     /// Gives the layer the user's call and carries it out, with what it
-    /// leads to above IP; the call back if the layer has no room for it
-    /// even then.
-    pub fn call(&mut self, command: Command<'a>) -> Result<(), Command<'a>> {
+    /// leads to above IP. Whether the layer took it: a call it has no room
+    /// for even then is dropped, and the caller makes it again.
+    pub fn call(&mut self, command: Command<'a>) -> bool {
         if !self.call_room() {
             self.settle();
         }
         if !self.call_room() {
-            return Err(command);
+            return false;
         }
         let mut one = Moving(Some(Down(command)));
         let _ = SM::<Down<Command<'a>>>::step(&mut self.layer, self.now, &mut one);
         self.settle();
-        match one.0 {
-            Some(Down(command)) => Err(command),
-            None => Ok(()),
-        }
+        one.0.is_none()
     }
 
     /// The answer to the last call that has one.
@@ -589,7 +600,7 @@ impl<'a> Net<'a> {
 
     /// Moves items between IP and the transports, and above them, until
     /// none moves. Whether any did.
-    pub fn exchange(&mut self, ip: &mut Ip) -> bool {
+    pub fn exchange<L: Below>(&mut self, ip: &mut L) -> bool {
         let now = self.now;
         let mut any = false;
         loop {
@@ -608,17 +619,16 @@ impl<'a> Net<'a> {
     }
 
     /// IP takes what the transports hold for it, while it has room.
-    fn down_to_ip(&mut self, ip: &mut Ip, now: Time) -> bool {
-        if !Holds::<Down<fictionet_core::Outgoing<IpRequest>>>::holds(&self.routes) {
+    fn down_to_ip<L: Below>(&mut self, ip: &mut L, now: Time) -> bool {
+        if !Holds::<Down<Requests>>::holds(&self.routes) {
             return false;
         }
-        let taken =
-            SM::<Down<fictionet_core::Outgoing<IpRequest>>>::step(ip, now, &mut self.routes);
+        let taken = SM::<Down<Requests>>::step(ip, now, &mut self.routes);
         busy(taken, now)
     }
 
     /// The demux takes what IP hands up, while its routes have room.
-    fn up_from_ip(&mut self, ip: &mut Ip, now: Time) -> bool {
+    fn up_from_ip<L: Below>(&mut self, ip: &mut L, now: Time) -> bool {
         let mut moved = false;
         loop {
             if self.from_ip.0.is_none() {
@@ -646,12 +656,12 @@ impl<'a> Net<'a> {
 
     /// Whether the transports hold something for IP.
     pub fn holds_for_ip(&self) -> bool {
-        Holds::<Down<fictionet_core::Outgoing<IpRequest>>>::holds(&self.routes)
+        Holds::<Down<Requests>>::holds(&self.routes)
     }
 }
 
 /// TCP's host on the heap, `records` records.
-fn tcp_route<'a>(records: usize, entropy: &mut Stream) -> TcpHost<'a> {
+fn tcp_route<'a>(records: usize, packets: Packets, entropy: &mut Stream) -> TcpHost<'a> {
     let config = HostConfig {
         ephemeral_low: 49152,
         ephemeral_high: 65535,
@@ -674,13 +684,13 @@ fn tcp_route<'a>(records: usize, entropy: &mut Stream) -> TcpHost<'a> {
             records,
             connection,
         },
-        &Packets,
+        &packets,
     );
     Tcp::new(config, settings, memory, entropy).expect("the TCP settings are valid")
 }
 
 /// UDP on the heap, a row for each of `records` ports.
-fn udp_route(records: usize, entropy: &mut Stream) -> UdpEngine {
+fn udp_route(records: usize, packets: Packets, entropy: &mut Stream) -> UdpEngine {
     let udp_config = UdpConfig {
         receive_buffer: 65536,
         report_capacity: 1,
@@ -697,7 +707,7 @@ fn udp_route(records: usize, entropy: &mut Stream) -> UdpEngine {
             sends: 64,
             buckets: records.next_power_of_two(),
         },
-        Packets,
+        packets,
     );
     Udp::new(udp_config, UdpView(Addresses::NONE), pools, entropy)
         .expect("the UDP settings are valid")

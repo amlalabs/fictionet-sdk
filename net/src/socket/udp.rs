@@ -20,9 +20,9 @@
 use fictionet_core::pool::Id;
 use fictionet_engine_sockets::{sockets, udp as ports};
 
-use crate::buf::Buf;
 use crate::iface::{Link, SocketHandle};
 use crate::phy::PacketMeta;
+use crate::pool::Packet;
 use crate::stack::{Answer, Command, Net};
 use crate::storage::ManagedSlice;
 use crate::wire::{IpAddress, IpEndpoint, IpListenEndpoint};
@@ -269,10 +269,10 @@ pub struct Socket<'a> {
     rx: PacketBuffer<'a>,
     tx: PacketBuffer<'a>,
     hop_limit: Option<u8>,
-    /// The datagram last read, which `recv` and `peek` show.
-    current: Option<(Buf, UdpMetadata)>,
+    /// The datagram last read, which `recv` shows.
+    current: Option<(Packet, UdpMetadata)>,
     /// The oldest datagram, taken from UDP and not yet read.
-    ahead: core::cell::RefCell<Option<(Buf, UdpMetadata)>>,
+    ahead: core::cell::RefCell<Option<(Packet, UdpMetadata)>>,
 }
 
 impl core::fmt::Debug for Socket<'_> {
@@ -506,8 +506,12 @@ impl<'a> Socket<'a> {
         self.check_send(&meta)?;
         if self.tx.is_empty() && self.port.is_some() {
             let sent = self.with_net(|socket, net| {
-                let command = socket.send_of(Buf::copy_of(data, 0), &meta);
-                net.call(command).is_ok()
+                let Some(command) =
+                    send_of(socket.endpoint.port, socket.hop_limit, net, data, &meta)
+                else {
+                    return false;
+                };
+                net.call(command)
             });
             if sent == Some(true) {
                 return Ok(());
@@ -517,30 +521,17 @@ impl<'a> Socket<'a> {
         Ok(())
     }
 
-    /// UDP's send of `data` to `meta` from the socket's port.
-    fn send_of(&self, data: Buf, meta: &UdpMetadata) -> Command<'a> {
-        sockets::Command::Udp(ports::ToUdp::Send(ports::SendRequest {
-            src_port: self.endpoint.port,
-            source: meta.local_address.map(IpAddress::to_engine),
-            destination: meta.endpoint.addr.to_engine(),
-            dst_port: meta.endpoint.port,
-            data,
-            options: Buf::empty(),
-            ttl: self.hop_limit,
-            tos: None,
-            checksum_off: false,
-        }))
-    }
-
     /// Sends what waits in the send buffer while UDP takes it.
     fn flush(&mut self, net: &mut Net<'a>) {
         if self.port.is_none() {
             return;
         }
         while let Some((meta, octets)) = self.tx.peek() {
-            let data = Buf::copy_of(octets, 0);
-            let command = self.send_of(data, &meta);
-            if net.call(command).is_err() {
+            let Some(command) = send_of(self.endpoint.port, self.hop_limit, net, octets, &meta)
+            else {
+                return;
+            };
+            if !net.call(command) {
                 return;
             }
             self.tx.pop();
@@ -617,10 +608,36 @@ impl<'a> Socket<'a> {
     /// `Exhausted` when none waits.
     pub fn peek(&mut self) -> Result<(&[u8], &UdpMetadata), RecvError> {
         self.receive_ahead();
-        self.current.clone_from(&self.ahead.borrow());
-        match &self.current {
+        match self.ahead.get_mut().as_ref() {
             Some((data, meta)) => Ok((data.as_ref(), meta)),
             None => Err(RecvError::Exhausted),
         }
     }
+}
+
+/// UDP's send of a copy of `data` to `meta` from the port `src_port`, in a
+/// packet of the pool, with no IP options; none when the pool has no slot
+/// free for it.
+fn send_of<'a>(
+    src_port: u16,
+    ttl: Option<u8>,
+    net: &Net<'a>,
+    data: &[u8],
+    meta: &UdpMetadata,
+) -> Option<Command<'a>> {
+    let data = net.packets.copy_of(data)?;
+    let options = net.packets.copy_of(&[])?;
+    Some(sockets::Command::Udp(ports::ToUdp::Send(
+        ports::SendRequest {
+            src_port,
+            source: meta.local_address.map(IpAddress::to_engine),
+            destination: meta.endpoint.addr.to_engine(),
+            dst_port: meta.endpoint.port,
+            data,
+            options,
+            ttl,
+            tos: None,
+            checksum_off: false,
+        },
+    )))
 }

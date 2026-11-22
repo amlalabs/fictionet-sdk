@@ -1216,12 +1216,15 @@ dependencies = [
  "fictionet-codec",
  "fictionet-core",
  "fictionet-engine-ip",
+ "fictionet-engine-link",
  "fictionet-engine-sockets",
  "fictionet-engine-tcp",
  "fictionet-engine-udp",
  "fictionet-heap",
  "fictionet-interface-datagrams",
+ "fictionet-interface-frames",
  "fictionet-interface-packets",
+ "fictionet-packets",
  "smoltcp",
 ]
 

@@ -20,9 +20,13 @@
 //!   SYN-RECEIVED included.
 //! - The engine's settings are the host's, the same for every connection:
 //!   an MSS of 1460 (an IPv4 path MTU of 1500), with timestamps, window
-//!   scaling, SACK and ECN offered, and every segment acknowledged at once.
-//!   `set_ack_delay` keeps the value it is given, which does not reach the
-//!   engine. A buffer holds at most 65536 octets of a connection's data.
+//!   scaling, SACK and ECN offered. A buffer holds at most 65536 octets of
+//!   a connection's data.
+//! - The delayed-ACK time is the connection's (`set_ack_delay`), 10 ms
+//!   unless set, as smoltcp's. The engine takes a time only under half a
+//!   second less its timer slack of 100 ms (RFC 9293 3.8.6.3, MUST-40), and
+//!   keeps the one it has for a longer one. A time of zero, like `None`,
+//!   acknowledges every segment at once.
 //! - A keep-alive interval sets the idle time before the first probe; the
 //!   time between probes is the engine's setting.
 //! - The initial sequence number is RFC 6528's: a clock and a keyed hash
@@ -278,7 +282,7 @@ impl<'a> Socket<'a> {
             timeout: None,
             keep_alive: None,
             nagle: true,
-            ack_delay: None,
+            ack_delay: Some(ACK_DELAY_DEFAULT),
         }
     }
 
@@ -416,6 +420,7 @@ impl<'a> Socket<'a> {
             timeout_ms: Some(self.timeout.map(|d| d.total_millis())),
             keep_alive: Some(keep_alive_of(self.keep_alive)),
             nagle: Some(self.nagle),
+            ack_delay: Some(ack_delay_of(self.ack_delay)),
             ..Changes::kept()
         }
     }
@@ -519,7 +524,6 @@ impl<'a> Socket<'a> {
                 return false;
             };
             net.call(sockets::Command::Stream { connection, call })
-                .is_ok()
         })
         .unwrap_or(false)
     }
@@ -698,17 +702,17 @@ impl<'a> Socket<'a> {
         self.change();
     }
 
-    /// The delayed-ACK time asked for. The host acknowledges every segment
-    /// at once, for every connection (RFC 9293 3.8.6.3 allows either).
+    /// The delayed-ACK time (RFC 9293 3.8.6.3).
     #[must_use]
     pub const fn ack_delay(&self) -> Option<Duration> {
         self.ack_delay
     }
 
-    /// Asks for a delayed-ACK time; kept and read back, the host's setting
-    /// is the one used.
-    pub const fn set_ack_delay(&mut self, duration: Option<Duration>) {
+    /// Sets the delayed-ACK time: `None` acknowledges every segment at
+    /// once.
+    pub fn set_ack_delay(&mut self, duration: Option<Duration>) {
         self.ack_delay = duration;
+        self.change();
     }
 
     /// Whether Nagle's algorithm is on (RFC 9293 3.7.4).
@@ -995,6 +999,18 @@ fn put(room: &mut [u8], data: &[u8]) -> (usize, usize) {
     let n = room.len().min(data.len());
     room[..n].copy_from_slice(&data[..n]);
     (n, n)
+}
+
+/// The delayed-ACK time a socket starts with, smoltcp's.
+const ACK_DELAY_DEFAULT: Duration = Duration::from_millis(10);
+
+/// The engine's delayed-ACK time for a socket's, in whole milliseconds:
+/// none for none or zero.
+const fn ack_delay_of(delay: Option<Duration>) -> Option<u64> {
+    match delay {
+        Some(d) if d.total_millis() > 0 => Some(d.total_millis()),
+        _ => None,
+    }
 }
 
 /// The keep-alive settings for an interval: on after `interval` of quiet,

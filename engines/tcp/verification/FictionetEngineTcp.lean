@@ -42,6 +42,7 @@ public import FictionetEngineTcp.Groups.control_effective_mss
 public import FictionetEngineTcp.Groups.control_bound_rto_wide
 public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_RouteKind
+public import FictionetEngineTcp.Groups.control_ack_delay_allowed
 public import FictionetEngineTcp.Groups.host_index_round
 public import FictionetEngineTcp.Groups.host_index_words
 public import FictionetEngineTcp.Groups.host_index_sip_loop
