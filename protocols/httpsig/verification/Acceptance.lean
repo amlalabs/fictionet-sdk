@@ -1,6 +1,8 @@
 import RfcAcceptance
 import HttpsigInterface.FieldRfc
 import HttpsigInterface.StringWrite
+import HttpsigInterface.RoundDecimal
+import HttpsigInterface.SignatureFieldWrite
 import StructuredFields
 import StructuredFields.Ascii
 import StructuredFields.Bare
@@ -104,6 +106,58 @@ theorem one_within : StructuredFields.FieldWithin StructuredFields.rfcMinimum (.
     simp at run)
   (pin := 261328996830398901)
 
+#rfc_acceptance HttpsigInterface.round_decimal_rfc
+  (witness := ⟨1#i64, 0#u32, trivial⟩)
+  (mutant sf.serialize.round_decimal := fun _ _ => ok (.Err .Syntax))
+  (refutes := fun claim => by
+    obtain ⟨_, run, _⟩ := (claim 1#i64 0#u32).1 (by
+      simp [StructuredFields.roundDecimal, StructuredFields.maxDecimal])
+    simp at run)
+  (pin := 16568863715007632767)
+
+/-- `AA==`, the base64 of one zero octet, as the content of `:AA==:`. -/
+def zeroWire : Slice U8 := Slice.from [65#u8, 65#u8, 61#u8, 61#u8] (fits _ (by simp))
+
+/-- The span of all of `zeroWire`. -/
+def zeroSpan : sf.Span := ⟨0#usize, 4#usize⟩
+
+/-- One octet of output. -/
+def oneOut : Slice U8 := Slice.from [7#u8] (fits _ (by simp))
+
+#rfc_acceptance HttpsigInterface.byte_sequence_decode_rfc
+  (witness := ⟨zeroWire, oneOut, zeroSpan, by simp [zeroSpan], by simp [zeroSpan, zeroWire], trivial⟩)
+  (mutant sf.payload.decode_payload := fun _ _ out => ok (.Err .Syntax, out))
+  (refutes := fun claim => by
+    have h := claim zeroWire oneOut zeroSpan (by simp [zeroSpan]) (by simp [zeroSpan, zeroWire])
+    have decoded : StructuredFields.decode64 (((zeroWire.val.drop zeroSpan.start.val).take
+        (zeroSpan.end.val - zeroSpan.start.val)).map fun b => Char.ofNat b.val) = some [0] := by
+      simp [zeroWire, zeroSpan, StructuredFields.decode64, StructuredFields.sextet,
+        StructuredFields.byte1]
+    rw [decoded] at h
+    obtain ⟨_, _, run, _, _, counted⟩ := h
+    simp only [ok.injEq, Prod.mk.injEq] at run
+    obtain ⟨rfl, rfl⟩ := run
+    simp [oneOut] at counted)
+  (pin := 17390146938729890936)
+
+/-- The label `a`. -/
+def labelA : Slice U8 := Slice.from [97#u8] (fits _ (by simp))
+
+/-- Four octets of output, room for `a=::`. -/
+def four : Slice U8 := Slice.from [0#u8, 0#u8, 0#u8, 0#u8] (fits _ (by simp))
+
+#rfc_acceptance HttpsigInterface.write_signature_rfc
+  (witness := ⟨labelA, empty, four, trivial⟩)
+  (mutant signature.write_signature := fun _ _ out => ok (.Err .Invalid, out))
+  (refutes := fun claim => by
+    obtain ⟨_, _, run, _⟩ := (claim labelA empty four).2
+      (by simp [labelA, SignatureBase.sfKey, StructuredFields.serializeKey,
+        StructuredFields.keyStart, StructuredFields.lower])
+      (by simp [labelA, empty, four, SignatureBase.renderSignature, SignatureBase.joinWith,
+        SignatureBase.byteSequence, StructuredFields.encode64])
+    simp at run)
+  (pin := 4162698889476022333)
+
 #rfc_coverage (spec := StructuredFields, StructuredFields.Ascii, StructuredFields.Bare,
     StructuredFields.Collections, StructuredFields.Display, StructuredFields.Emission,
     StructuredFields.Examples, StructuredFields.ItemRoundTrip, StructuredFields.Minimums,
@@ -115,6 +169,12 @@ theorem one_within : StructuredFields.FieldWithin StructuredFields.rfcMinimum (.
   StructuredFields.Serializes => HttpsigInterface.field_rfc
   StructuredFields.encode64 => HttpsigInterface.byte_sequence_write_rfc
   StructuredFields.stringEscape => HttpsigInterface.string_write_rfc
+  StructuredFields.roundDecimal => HttpsigInterface.round_decimal_rfc
+  StructuredFields.decode64 => HttpsigInterface.byte_sequence_decode_rfc
+  SignatureBase.renderSignature => HttpsigInterface.write_signature_rfc
+  SignatureBase.byteSequence => HttpsigInterface.write_signature_rfc
+  SignatureBase.sfKey => HttpsigInterface.write_signature_rfc
+  StructuredFields.serializeKey => HttpsigInterface.write_signature_rfc
   StructuredFields.MeetsMinimum => HttpsigInterface.minimum_rfc
   StructuredFields.FieldWithin => HttpsigInterface.minimum_rfc
   StructuredFields.MemberWithin => HttpsigInterface.minimum_rfc

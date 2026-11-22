@@ -1,6 +1,7 @@
 import RfcAcceptance
 import QuicCodecRfc
 import QuicFrameRfc
+import QuicWriterRfc
 import QuicWire
 import QuicPacketWire
 
@@ -67,6 +68,24 @@ def rPing : quic.wire.Reader := { bytes := sl [1#u8], «at» := 0#usize, «end»
     simp at hk)
   (pin := 7949788865178292660)
 
+/-- A writer with room for one octet. -/
+def w1 : quic.wire.Writer := { out := sl [0#u8], «at» := 0#usize }
+
+/-- A writer with no room. -/
+def w0 : quic.wire.Writer := { out := sl [], «at» := 0#usize }
+
+#rfc_acceptance QuicWriterRfc.varint_write_rfc
+  (witness := ⟨w0, ⟨0#u64, 1#u8⟩, by simp [w0, sl, Slice.length], trivial⟩)
+  (mutant quic.wire.Writer.varint := fun w _ => ok (.Err (.Shape .Size), w, fun x => x))
+  (refutes := fun claim => by
+    have h := claim w1 ⟨37#u64, 1#u8⟩ (by simp [w1, sl, Slice.length])
+    rw [spec_ok] at h
+    obtain ⟨-, -, hor⟩ := h
+    rcases hor with h | h
+    · exact h ⟨[37], by decide, by decide⟩
+    · simp [w1, sl, Slice.length] at h)
+  (pin := 3441912271843460465)
+
 end QuicAcceptance
 
 #rfc_coverage (spec := QuicProtoSpec, WireVarint, QuicWire, QuicPacketWire)
@@ -76,9 +95,9 @@ end QuicAcceptance
   Wire.Varint.decode => QuicCodecRfc.varint_read_rfc
   QuicSpec.varintMinLen => QuicCodecRfc.varint_new_rfc
   QuicSpec.varintMax => QuicCodecRfc.varint_new_rfc
-  QuicSpec.VarintMinEnc => not covered
+  QuicSpec.VarintMinEnc => QuicWriterRfc.varint_write_rfc
   QuicSpec.VarintsEnc => QuicFrameRfc.frame_read_rfc
-  Wire.Varint.write => not covered
+  Wire.Varint.write => QuicWriterRfc.varint_write_rfc
   Wire.Varint.Partial.Valid => not covered
   Wire.Varint.Partial.feed => not covered
   Wire.Varint.Result.Meaning => not covered
