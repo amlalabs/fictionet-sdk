@@ -34,27 +34,30 @@ def layer.arrive_through
   Clause0_Request Clause0_Requested Clause0_Refusal Clause0_UpperRefusal)
   (LayerInst1 : layer.Layer U Clause0_Above Clause1_Above Clause1_Request
   Clause1_Requested Clause0_UpperRefusal Clause1_UpperRefusal) (lower : L)
-  (upper : U) (now : Std.U64) (below : Clause0_Below) (octets : Slice Std.U8) :
-  Result ((layer.Arrival Clause1_Above Clause0_Refusal) × L × U)
+  (upper : U) (passed : Option (layer.Range Clause0_Above)) (now : Std.U64)
+  (below : Clause0_Below) (octets : Slice Std.U8) :
+  Result ((layer.Arrival Clause1_Above Clause0_Refusal) × L × U × (Option
+    (layer.Range Clause0_Above)))
   := do
   let (a, lower1) ← LayerInst.arrive lower now below octets
   match a with
-  | layer.Arrival.Done => ok (layer.Arrival.Done, lower1, upper)
+  | layer.Arrival.Done => ok (layer.Arrival.Done, lower1, upper, passed)
   | layer.Arrival.Up range =>
     let s ←
       core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
         Std.U8) octets { start := range.start, «end» := range.end }
     let (a1, upper1) ← LayerInst1.arrive upper now range.said s
     match a1 with
-    | layer.Arrival.Done => ok (layer.Arrival.Done, lower1, upper1)
+    | layer.Arrival.Done => ok (layer.Arrival.Done, lower1, upper1, passed)
     | layer.Arrival.Up inner =>
       let i ← range.start + inner.start
       let i1 ← range.start + inner.end
       ok (layer.Arrival.Up { inner with start := i, «end» := i1 }, lower1,
-        upper1)
+        upper1, some range)
     | layer.Arrival.Refused why =>
       let lower2 ← LayerInst.refused lower1 now below octets why
-      ok (layer.Arrival.Done, lower2, upper1)
-  | layer.Arrival.Refused why => ok (layer.Arrival.Refused why, lower1, upper)
+      ok (layer.Arrival.Done, lower2, upper1, passed)
+  | layer.Arrival.Refused why =>
+    ok (layer.Arrival.Refused why, lower1, upper, passed)
 
 end fictionet_core

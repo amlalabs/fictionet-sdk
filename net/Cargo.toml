@@ -31,3 +31,11 @@ smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "m
 [[bench]]
 name = "against"
 harness = false
+
+[[bench]]
+name = "phases"
+harness = false
+
+[[bench]]
+name = "frames"
+harness = false

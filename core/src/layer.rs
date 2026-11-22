@@ -135,32 +135,45 @@ pub enum Pending<R> {
 }
 
 /// A lower and an upper layer, joined, as one layer.
-pub struct Chain<L, U, R> {
+///
+/// `R` is what the upper layer asks of the lower with a unit it sends, and
+/// `A` what the lower layer says of the octets it hands up.
+pub struct Chain<L, U, R, A> {
     /// The lower layer.
     pub lower: L,
     /// The upper layer.
     pub upper: U,
     /// What `prepare` chose.
     pub pending: Pending<R>,
+    /// The range of the last arrival the upper layer handed on up, and what
+    /// the lower layer said of it: where a refusal from above the chain is
+    /// answered.
+    pub passed: Option<Range<A>>,
 }
 
-impl<L, U, R> Chain<L, U, R> {
+impl<L, U, R, A> Chain<L, U, R, A> {
     /// The two layers joined.
     pub const fn new(lower: L, upper: U) -> Self {
         Self {
             lower,
             upper,
             pending: Pending::Nothing,
+            passed: None,
         }
     }
 }
 
 /// An arrival through two layers: the lower layer's, then the upper
 /// layer's on the range the lower handed up, in the same call.
+///
+/// When the upper layer hands the unit on up, the lower layer's range is
+/// kept in `passed`, so a refusal from further up reaches the upper layer
+/// with the octets it read.
 #[inline(always)]
 pub fn arrive_through<L, U>(
     lower: &mut L,
     upper: &mut U,
+    passed: &mut Option<Range<L::Above>>,
     now: u64,
     below: &L::Below,
     octets: &[u8],
@@ -173,11 +186,14 @@ where
         Arrival::Up(range) => {
             let start = range.start;
             match upper.arrive(now, &range.said, &octets[start..range.end]) {
-                Arrival::Up(inner) => Arrival::Up(Range {
-                    start: start + inner.start,
-                    end: start + inner.end,
-                    said: inner.said,
-                }),
+                Arrival::Up(inner) => {
+                    *passed = Some(range);
+                    Arrival::Up(Range {
+                        start: start + inner.start,
+                        end: start + inner.end,
+                        said: inner.said,
+                    })
+                }
                 Arrival::Refused(why) => {
                     lower.refused(now, below, octets, why);
                     Arrival::Done
@@ -319,7 +335,7 @@ pub fn wrap_through<L, U>(
     lower.wrap(now, &inner.requested, out);
 }
 
-impl<L, U> Layer for Chain<L, U, U::Requested>
+impl<L, U> Layer for Chain<L, U, U::Requested, L::Above>
 where
     L: Layer,
     U: Layer<Below = L::Above, Requested = L::Request, Refusal = L::UpperRefusal>,
@@ -338,14 +354,24 @@ where
         below: &L::Below,
         octets: &[u8],
     ) -> Arrival<U::Above, L::Refusal> {
-        arrive_through(&mut self.lower, &mut self.upper, now, below, octets)
+        arrive_through(
+            &mut self.lower,
+            &mut self.upper,
+            &mut self.passed,
+            now,
+            below,
+            octets,
+        )
     }
 
+    /// A refusal from above the chain: the upper layer's to answer, for
+    /// the range of `octets` it read when it handed the unit on.
     #[inline(always)]
-    fn refused(&mut self, _now: u64, _below: &L::Below, _octets: &[u8], _why: U::UpperRefusal) {
-        // A refusal from above the upper layer is the upper layer's to
-        // answer, and `arrive_through` gives it there; nothing reaches the
-        // chain's own.
+    fn refused(&mut self, now: u64, _below: &L::Below, octets: &[u8], why: U::UpperRefusal) {
+        if let Some(range) = &self.passed {
+            self.upper
+                .refused(now, &range.said, &octets[range.start..range.end], why);
+        }
     }
 
     #[inline(always)]
