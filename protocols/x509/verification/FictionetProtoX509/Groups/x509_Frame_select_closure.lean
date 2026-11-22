@@ -452,7 +452,6 @@ def x509.Get.open
                               second := 0#u8,
                               last := 0#u8,
                               number := (some 0#u128),
-                              oid_arc := 0#u128,
                               oid_continued := false,
                               bit_string := x509.BitStringContents.EMPTY,
                               ascii := true,
