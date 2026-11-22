@@ -5,7 +5,7 @@ public import FictionetCore.Groups.Holds
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.stack_Up
 public import FictionetInterfaceSockets.Groups.Event
-public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.told_Told
 public import FictionetEngineSockets.Groups.Writing
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -42,7 +42,8 @@ def Sockets.Insts.Fictionet_coreHoldsUpEvent.holds
   Result Bool
   := do
   let b ← fictionet_core.queue.Queue.is_empty self.up
-  ok (¬ b)
+  let b1 ← fictionet_core.queue.Queue.is_empty self.from_udp
+  ok ((¬ b) || (¬ b1))
 
 /-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Holds<fictionet_core::stack::Up<fictionet_interface_sockets::Event<Clause0_Peer, Clause0_Buffer, Clause0_Datagram, Clause0_Message, Clause0_Info, Clause0_Params, Clause0_Settings, Clause0_Report, Clause0_Error>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}]
     Source: 'engines/sockets/src/lib.rs' -/
