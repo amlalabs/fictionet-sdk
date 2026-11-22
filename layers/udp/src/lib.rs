@@ -1,8 +1,4 @@
 #![no_std]
-#![allow(
-    clippy::inline_always,
-    reason = "the fused pass is the design: the arrival inlines into the stack's one call"
-)]
 //! UDP (RFC 768, RFC 1122 section 4.1, RFC 8200 section 8.1) as one layer
 //! of Fictionet's fused stack.
 //!
@@ -430,9 +426,7 @@ where
     type Refusal = PortUnreachable<()>;
     type UpperRefusal = RecvError;
 
-    // The transports are where a frame's call ends: inlined at the one hot
-    // site, though a held unit's cold path calls them too.
-    #[inline(always)]
+    #[inline]
     fn arrive(
         &mut self,
         _now: u64,

@@ -73,14 +73,14 @@ def reasm.Reassembly.unit
 def v6.timed_out
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (host : Host) (reasm : reasm.Reassembly B) («at» : Std.Usize)
+  (host : Host) (gathered : reasm.Reassembly B) («at» : Std.Usize)
   (now : Std.U64) :
   Result Host
   := do
-  let slot ← Array.index_usize reasm.slots «at»
+  let slot ← Array.index_usize gathered.slots «at»
   let unit ←
     reasm.Reassembly.unit coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst reasm «at»
+      coreconvertAsMutBSliceU8Inst gathered «at»
   let header := Array.repeat 8#usize 0#u8
   let header1 ← Array.update header 0#usize slot.next
   let header2 ← Array.update header1 3#usize 1#u8

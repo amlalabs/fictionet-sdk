@@ -82,16 +82,16 @@ def reasm.Reassembly.find
 def v4.slot_for
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (reasm : reasm.Reassembly B) (key : reasm.Key) (now : Std.U64)
+  (gathered : reasm.Reassembly B) (key : reasm.Key) (now : Std.U64)
   (timeout_ms : Std.U64) :
   Result (Std.Usize × (reasm.Reassembly B))
   := do
   let found ←
     reasm.Reassembly.find coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst reasm key
+      coreconvertAsMutBSliceU8Inst gathered key
   if found < reasm.SLOTS
   then
-    let s ← Array.index_usize reasm.slots found
+    let s ← Array.index_usize gathered.slots found
     let b ←
       match s.phase with
       | reasm.Phase.Free => ok false
@@ -99,11 +99,11 @@ def v4.slot_for
       | reasm.Phase.Abandoned => ok true
       | reasm.Phase.Held => ok false
     if b
-    then ok (reasm.SLOTS, reasm)
-    else ok (found, reasm)
+    then ok (reasm.SLOTS, gathered)
+    else ok (found, gathered)
   else
     let i ← lift (core.num.U64.saturating_add now timeout_ms)
     reasm.Reassembly.open coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst reasm key i
+      coreconvertAsMutBSliceU8Inst gathered key i
 
 end fictionet_layer_ip

@@ -103,7 +103,7 @@ def icmp.Conn.icmp_error
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (self : conn.Conn B) (message : fictionet_interface_datagrams.IcmpMessage)
-  (v6 : Bool) (seq : Std.U32) :
+  (v6 : Bool) (quoted_seq : Std.U32) :
   Result (icmp.Effect × (conn.Conn B))
   := do
   let said ← icmp.reading message v6
@@ -116,7 +116,7 @@ def icmp.Conn.icmp_error
   if b
   then ok (icmp.Effect.Kept, self)
   else
-    let position ← seq.lift_seq self.send.una seq
+    let position ← seq.lift_seq self.send.una quoted_seq
     if position < self.send.una
     then ok (icmp.Effect.Kept, self)
     else

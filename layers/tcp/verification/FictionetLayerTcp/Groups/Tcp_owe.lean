@@ -144,7 +144,7 @@ def Tcp.report
       let i23 ← lift (i19 ||| i22)
       let i24 ← Slice.index_usize quoted 7#usize
       let i25 ← lift (core.convert.num.FromU32U8.from i24)
-      let seq ← lift (i23 ||| i25)
+      let quoted_seq ← lift (i23 ||| i25)
       let o1 ←
         Tcp.connection coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst fictionet_corelayerRowsRConnInst self
@@ -165,7 +165,7 @@ def Tcp.report
             do
             let (effect1, row1) ←
               icmp.Conn.icmp_error coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst row message v6 seq
+                coreconvertAsMutBSliceU8Inst row message v6 quoted_seq
             let t1 := row_mut_back (some row1)
             ok (t1, effect1)
         let b ←

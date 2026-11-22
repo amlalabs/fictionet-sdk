@@ -205,7 +205,7 @@ pub fn arrive<B: AsRef<[u8]> + AsMut<[u8]>>(
         return Arrival::Done;
     }
     if h.fragment {
-        return fragment(ip, now, link, p, &h);
+        return fragment(ip, now, link, p);
     }
     let arrived = Arrived {
         cast,
@@ -230,10 +230,13 @@ pub struct Arrived {
 
 /// A whole datagram `d` for this host: ICMP answered here, an ICMP error
 /// handed to the transport it quotes, anything else handed up.
+// Called by the datagram path and by reassembly: inlined into both, so
+// the datagram path is one body.
+#[inline(always)]
 fn deliver(host: &mut Host, now: u64, h: &V4, arrived: Arrived, d: &[u8]) -> Arrival<Above, Taken> {
     if h.protocol == ICMP {
         if matches!(arrived.cast, Cast4::Ours) {
-            return icmp(host, now, h, arrived, d);
+            return icmp(host, now, arrived, d);
         }
         return Arrival::Done;
     }
@@ -287,7 +290,15 @@ const fn specific(host: &Host, ours: bool) -> Specific {
 /// protocol number MUST be extracted from the original header and used to
 /// select the appropriate transport protocol entity"), anything else
 /// dropped.
-fn icmp(host: &mut Host, now: u64, h: &V4, arrived: Arrived, d: &[u8]) -> Arrival<Above, Taken> {
+// Off the datagram path: kept out of line so `deliver` stays small enough
+// to inline wherever it is called.
+#[inline(never)]
+fn icmp(host: &mut Host, now: u64, arrived: Arrived, d: &[u8]) -> Arrival<Above, Taken> {
+    // Read again here rather than handed over: the datagram path keeps its
+    // header in registers.
+    let Some(h) = header_ok4(d) else {
+        return Arrival::Done;
+    };
     let message = &d[h.header..h.total];
     if message.len() < 8 {
         return Arrival::Done;
@@ -298,7 +309,7 @@ fn icmp(host: &mut Host, now: u64, h: &V4, arrived: Arrived, d: &[u8]) -> Arriva
     let kind = message[0];
     if kind == 8 {
         if message[1] == 0 {
-            echo(host, h, d);
+            echo(host, &h, d);
         }
         return Arrival::Done;
     }
@@ -310,7 +321,7 @@ fn icmp(host: &mut Host, now: u64, h: &V4, arrived: Arrived, d: &[u8]) -> Arriva
     if (kind != 3) & (kind != 4) & (kind != 11) & (kind != 12) {
         return Arrival::Done;
     }
-    quoted(h, arrived.fragments, d)
+    quoted(&h, arrived.fragments, d)
 }
 
 /// An ICMP error in the datagram `d` that `h` describes: it goes up to the
@@ -389,8 +400,12 @@ fn fragment<B: AsRef<[u8]> + AsMut<[u8]>>(
     now: u64,
     link: LinkCast,
     p: &[u8],
-    h: &V4,
 ) -> Arrival<Above, Taken> {
+    // Read again here rather than handed over: the datagram path keeps its
+    // header in registers.
+    let Some(h) = header_ok4(p) else {
+        return Arrival::Done;
+    };
     let flags = be16(p, 6);
     let more = (flags & 0x2000) != 0;
     let start = ((flags & 0x1fff) as usize) * 8;
@@ -446,19 +461,19 @@ fn fragment<B: AsRef<[u8]> + AsMut<[u8]>>(
 /// `timeout_ms` from `now` when none is; [`SLOTS`] when there is no room,
 /// or the slot was given up.
 pub fn slot_for<B: AsRef<[u8]> + AsMut<[u8]>>(
-    reasm: &mut Reasm<B>,
+    gathered: &mut Reasm<B>,
     key: &Key,
     now: u64,
     timeout_ms: u64,
 ) -> usize {
-    let found = reasm.find(key);
+    let found = gathered.find(key);
     if found < SLOTS {
-        if matches!(reasm.slots[found].phase, Phase::Abandoned) {
+        if matches!(gathered.slots[found].phase, Phase::Abandoned) {
             return SLOTS;
         }
         return found;
     }
-    reasm.open(*key, now.saturating_add(timeout_ms))
+    gathered.open(*key, now.saturating_add(timeout_ms))
 }
 
 /// The datagram slot `at` completed: its header made the whole
@@ -509,12 +524,12 @@ fn reassembled<B: AsRef<[u8]> + AsMut<[u8]>>(
 /// has been received)"; RFC 792).
 pub fn timed_out<B: AsRef<[u8]> + AsMut<[u8]>>(
     host: &mut Host,
-    reasm: &Reasm<B>,
+    gathered: &Reasm<B>,
     at: usize,
     now: u64,
 ) {
-    let slot = reasm.slots[at];
-    let unit = reasm.unit(at);
+    let slot = gathered.slots[at];
+    let unit = gathered.unit(at);
     let quoted = if slot.zero < 8 { slot.zero } else { 8 };
     let first = &unit[..slot.head + quoted];
     let error = Error {

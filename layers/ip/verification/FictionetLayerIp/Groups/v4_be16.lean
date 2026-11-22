@@ -94,14 +94,14 @@ def v4.report
 def v4.timed_out
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (host : Host) (reasm : reasm.Reassembly B) («at» : Std.Usize)
+  (host : Host) (gathered : reasm.Reassembly B) («at» : Std.Usize)
   (now : Std.U64) :
   Result Host
   := do
-  let slot ← Array.index_usize reasm.slots «at»
+  let slot ← Array.index_usize gathered.slots «at»
   let unit ←
     reasm.Reassembly.unit coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst reasm «at»
+      coreconvertAsMutBSliceU8Inst gathered «at»
   let quoted ← if slot.zero < 8#usize
                  then ok slot.zero
                  else ok 8#usize

@@ -82,7 +82,7 @@ def v4.arrive
         if h.fragment
         then
           v4.fragment coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            ip now link p h
+            ip now link p
         else
           let (a, h1) ←
             v4.deliver ip.host now h { cast, link, fragments := false } p

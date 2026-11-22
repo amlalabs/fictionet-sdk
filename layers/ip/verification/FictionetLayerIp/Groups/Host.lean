@@ -31,22 +31,22 @@ structure Host where
   config : Config
   last4 : (Std.U32 × (Option fictionet_core.addresses.Address))
   identification : Std.U16
-  icmp : icmp.Icmp
   limit : icmp.Limit
+  icmp : icmp.Icmp
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Host}::new]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Host.new (config : Config) : Result Host := do
-  let i ← icmp.Icmp.new
   let l ← icmp.Limit.new
+  let i ← icmp.Icmp.new
   ok
     {
       config,
       last4 := (0#u32, none),
       identification := 0#u16,
-      icmp := i,
-      limit := l
+      limit := l,
+      icmp := i
     }
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Host}::next_hop4]: loop 0:

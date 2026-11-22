@@ -52,7 +52,7 @@ def v6.deliver
     then ok (fictionet_core.layer.Arrival.Done, host)
     else
       if h.protocol = v6.ICMP6
-      then v6.icmp host now h fragments d
+      then v6.icmp host now fragments d
       else
         let group ← v6.multicast h.destination
         let unicast ←

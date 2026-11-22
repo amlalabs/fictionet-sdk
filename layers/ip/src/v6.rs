@@ -348,13 +348,16 @@ pub fn arrive<B: AsRef<[u8]> + AsMut<[u8]>>(
         Walked::Discard => return Arrival::Done,
     };
     if h.protocol == FRAGMENT {
-        return fragment(ip, now, link, p, &h);
+        return fragment(ip, now, link, p);
     }
     deliver(&mut ip.host, now, &h, link, false, p)
 }
 
 /// A whole packet `d` for this node: `ICMPv6` answered here, an `ICMPv6`
 /// error handed to the transport it quotes, anything else handed up.
+// Called by the datagram path and by reassembly: inlined into both, so
+// the datagram path is one body.
+#[inline(always)]
 fn deliver(
     host: &mut Host,
     now: u64,
@@ -370,7 +373,7 @@ fn deliver(
         return Arrival::Done;
     }
     if h.protocol == ICMP6 {
-        return icmp(host, now, h, fragments, d);
+        return icmp(host, now, fragments, d);
     }
     let group = multicast(h.destination);
     let unicast = matches!(link, LinkCast::Unicast);
@@ -414,7 +417,15 @@ fn checksum6(source: u128, destination: u128, message: &[u8]) -> u16 {
 /// Echo Request to a unicast address answered, an error handed to the
 /// transport whose packet it quotes (RFC 4443 section 2.4 (a)), anything
 /// else dropped.
-fn icmp(host: &mut Host, now: u64, h: &V6, fragments: bool, d: &[u8]) -> Arrival<Above, Taken> {
+// Off the datagram path: kept out of line so `deliver` stays small enough
+// to inline wherever it is called.
+#[inline(never)]
+fn icmp(host: &mut Host, now: u64, fragments: bool, d: &[u8]) -> Arrival<Above, Taken> {
+    // Walked again here rather than handed over: the datagram path keeps
+    // its walk in registers.
+    let Walked::Packet(h) = walk(d) else {
+        return Arrival::Done;
+    };
     let message = &d[h.start..h.end];
     if message.len() < 8 {
         return Arrival::Done;
@@ -426,7 +437,7 @@ fn icmp(host: &mut Host, now: u64, h: &V6, fragments: bool, d: &[u8]) -> Arrival
     let kind = message[0];
     if kind == 128 {
         if (message[1] == 0) & !multicast(h.destination) {
-            echo(host, h, d);
+            echo(host, &h, d);
         }
         return Arrival::Done;
     }
@@ -435,7 +446,7 @@ fn icmp(host: &mut Host, now: u64, h: &V6, fragments: bool, d: &[u8]) -> Arrival
     if (kind == 0) | (kind > 4) {
         return Arrival::Done;
     }
-    quoted(h, fragments, d)
+    quoted(&h, fragments, d)
 }
 
 /// An `ICMPv6` error `message` in the packet `h` describes: the quoted
@@ -566,8 +577,12 @@ fn fragment<B: AsRef<[u8]> + AsMut<[u8]>>(
     now: u64,
     cast: LinkCast,
     p: &[u8],
-    h: &V6,
 ) -> Arrival<Above, Taken> {
+    // Walked again here rather than handed over: the datagram path keeps
+    // its walk in registers.
+    let Walked::Packet(h) = walk(p) else {
+        return Arrival::Done;
+    };
     let at = h.start;
     if at + 8 > h.end {
         return Arrival::Done;
@@ -588,12 +603,12 @@ fn fragment<B: AsRef<[u8]> + AsMut<[u8]>>(
             Walked::Discard => Arrival::Done,
         };
     }
-    match fragment_problem(p, h, start, more, next) {
+    match fragment_problem(p, &h, start, more, next) {
         Some(problem) => {
             parameter(&mut ip.host, now, cast, p, problem);
             Arrival::Done
         }
-        None => gather(ip, now, cast, p, h),
+        None => gather(ip, now, cast, p, &h),
     }
 }
 
@@ -803,12 +818,12 @@ fn reassembled<B: AsRef<[u8]> + AsMut<[u8]>>(
 /// Exceeded message should be sent to the source of that fragment").
 pub fn timed_out<B: AsRef<[u8]> + AsMut<[u8]>>(
     host: &mut Host,
-    reasm: &Reasm<B>,
+    gathered: &Reasm<B>,
     at: usize,
     now: u64,
 ) {
-    let slot = reasm.slots[at];
-    let unit = reasm.unit(at);
+    let slot = gathered.slots[at];
+    let unit = gathered.unit(at);
     let mut header = [0u8; 8];
     header[0] = slot.next;
     header[3] = 1;
