@@ -9,8 +9,8 @@ public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_base
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot
 public import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop
-public import FictionetLayerIp.Groups.v6_be16
-public import FictionetLayerIp.Groups.v4_V4
+public import FictionetLayerIp.Groups.v6_refused
+public import FictionetLayerIp.Groups.v4_taken
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

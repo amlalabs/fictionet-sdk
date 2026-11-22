@@ -7,8 +7,8 @@ public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.Upward
-public import FictionetLayerIp.Groups.v4_HEADER
-public import FictionetLayerIp.Groups.v4_V4
+public import FictionetProtoIp.Groups.ipv4_Header
+public import FictionetProtoIp.Groups.ipv4_Quoted
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,81 +29,71 @@ namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::quoted]:
     Source: 'layers/ip/src/v4.rs' -/
 def v4.quoted
-  (h : v4.V4) (fragments : Bool) (d : Slice Std.U8) :
+  (h : fictionet_proto_ip.ipv4.Header) (fragments : Bool) (d : Slice Std.U8) :
   Result (Option (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.TransportError (Slice Std.U8)
     fictionet_interface_datagrams.IcmpMessage)))
   := do
-  let i ← h.header + 8#usize
+  let i ← h.header_len + 8#usize
   let quote ←
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-      Std.U8) d { start := i, «end» := h.total }
-  let i1 := Slice.len quote
-  if i1 < v4.HEADER
-  then ok none
-  else
-    let i2 ← Slice.index_usize quote 0#usize
-    let i3 ← i2 >>> 4#i32
-    if i3 != 4#u8
+      Std.U8) d { start := i, «end» := h.total_len }
+  let o ← fictionet_proto_ip.ipv4.quoted quote
+  match o with
+  | none => ok none
+  | some original =>
+    let i1 ← original.header_len + 8#usize
+    let i2 := Slice.len quote
+    if i1 > i2
     then ok none
     else
-      let i4 ← lift (i2 &&& 15#u8)
-      let i5 ← lift (UScalar.cast .Usize i4)
-      let header ← i5 * 4#usize
-      let i6 ← header + 8#usize
-      let i7 := Slice.len quote
-      if (header < v4.HEADER) || (i6 > i7)
-      then ok none
-      else
-        let protocol ← Slice.index_usize quote 9#usize
-        let message ←
-          core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
-            { start := h.header, «end» := h.total }
-        let destination ← fictionet_core.addresses.Address.v4 h.destination
-        let a ← fictionet_core.addresses.Address.v4 h.source
-        let i8 ← Slice.index_usize d 8#usize
-        let s ←
-          core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
-            { «end» := h.header }
-        let s1 ←
-          core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) quote
-            { «end» := header }
-        let s2 ←
-          core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) quote
-            { start := header }
-        let i9 ← Slice.index_usize message 0#usize
-        let i10 ← Slice.index_usize message 1#usize
-        let i11 ← Slice.index_usize message 4#usize
-        let i12 ← Slice.index_usize message 5#usize
-        let i13 ← Slice.index_usize message 6#usize
-        let i14 ← Slice.index_usize message 7#usize
-        ok (some (fictionet_interface_datagrams.Up.Upward
-          (fictionet_interface_datagrams.Upward.Error protocol
-          {
-            control :=
-              {
-                source := a,
-                destination,
-                hop_limit := i8,
-                fragment_header := fragments,
-                header := s,
-                spec_dest := (some destination),
-                bytes := message
-              },
-            protocol,
-            original_header := s1,
-            quoted := s2,
-            message :=
-              {
-                kind := i9,
-                code := i10,
-                rest := (Array.make 4#usize [ i11, i12, i13, i14 ])
-              }
-          })))
+      let message ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
+          { start := h.header_len, «end» := h.total_len }
+      let destination ← fictionet_core.addresses.Address.v4 h.destination
+      let a ← fictionet_core.addresses.Address.v4 h.source
+      let s ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
+          { «end» := h.header_len }
+      let s1 ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) quote
+          { «end» := original.header_len }
+      let s2 ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) quote
+          { start := original.header_len }
+      let i3 ← Slice.index_usize message 0#usize
+      let i4 ← Slice.index_usize message 1#usize
+      let i5 ← Slice.index_usize message 4#usize
+      let i6 ← Slice.index_usize message 5#usize
+      let i7 ← Slice.index_usize message 6#usize
+      let i8 ← Slice.index_usize message 7#usize
+      ok (some (fictionet_interface_datagrams.Up.Upward
+        (fictionet_interface_datagrams.Upward.Error original.protocol
+        {
+          control :=
+            {
+              source := a,
+              destination,
+              hop_limit := h.ttl,
+              fragment_header := fragments,
+              header := s,
+              spec_dest := (some destination),
+              bytes := message
+            },
+          protocol := original.protocol,
+          original_header := s1,
+          quoted := s2,
+          message :=
+            {
+              kind := i3,
+              code := i4,
+              rest := (Array.make 4#usize [ i5, i6, i7, i8 ])
+            }
+        })))
 
 end fictionet_layer_ip

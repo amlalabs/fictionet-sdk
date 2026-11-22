@@ -12,8 +12,15 @@ use fictionet_interface_datagrams::{Datagram, PortUnreachable, Up, Upward};
 use fictionet_interface_packets::{IpInput, LinkCast, Taken};
 use fictionet_layer_ip::{
     Above, Arenas, BURST, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4,
-    NO_CIDR6, NO_MESSAGE, Phase, Slot, Walked, header_ok4, layout, walk,
+    NO_CIDR6, NO_MESSAGE, Phase, Slot, layout,
 };
+use fictionet_proto_ip::ip::Direction;
+use fictionet_proto_ip::{ipv4, ipv6};
+
+/// The header the IPv4 codec reads of `p`, as a host it is for reads it.
+fn header4(p: &[u8]) -> Option<ipv4::Header> {
+    ipv4::decode(p, Direction::Deliver).ok()
+}
 
 const ME: u32 = 0x0a00_0001;
 const YOU: u32 = 0x0a00_0002;
@@ -182,8 +189,11 @@ fn ipv4_fragments_are_reassembled_and_handed_up_from_the_layer() {
     let (protocol, d) = transport(l.held());
     assert_eq!((d.packet.len(), protocol, d.start, d.end), (44, 17, 20, 44));
     let d = l.reasm.held().to_vec();
-    let h = header_ok4(&d).expect("the whole datagram's header, its checksum right");
-    assert_eq!((h.total, h.fragment, h.protocol), (44, false, 17));
+    let h = header4(&d).expect("the whole datagram's header, its checksum right");
+    assert_eq!(
+        (h.total_len, h.more_fragments, h.fragment_offset, h.protocol),
+        (44, false, 0, 17)
+    );
     assert_eq!(&d[20..], &data[..]);
     l.release(5, None);
     assert!(l.held().is_none());
@@ -279,7 +289,7 @@ fn an_ipv4_reassembly_that_times_out_sends_time_exceeded_if_fragment_zero_came()
     let out = drain(&mut l, 61_000);
     assert_eq!(out.len(), 1, "for the one whose fragment zero came");
     let m = &out[0];
-    let h = header_ok4(m).unwrap();
+    let h = header4(m).unwrap();
     assert_eq!((h.source, h.destination, h.protocol), (ME, YOU, 1));
     assert_eq!((m[20], m[21]), (11, 1));
     assert_eq!(&m[28..], &first[..28], "its header and eight octets");
@@ -505,8 +515,15 @@ fn errors_are_rate_limited() {
 fn the_walk_names_the_next_header_field() {
     let mut hbh = vec![99, 0, 1, 4, 0, 0, 0, 0];
     hbh.extend_from_slice(&[0; 8]);
-    match walk(&v6(0, YOU6, ME6, &hbh)) {
-        Walked::Packet(h) => assert_eq!((h.protocol, h.field, h.start), (99, 40, 48)),
-        other => panic!("{other:?}"),
-    }
+    let h = ipv6::decode(&v6(0, YOU6, ME6, &hbh)).expect("a packet");
+    assert_eq!(
+        (h.tail, h.field),
+        (
+            ipv6::Tail::Upper {
+                protocol: 99,
+                at: 48
+            },
+            40
+        )
+    );
 }

@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfacePackets.Groups.LinkCast
+public import FictionetProtoIp.Groups.ipv4_Header
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v4_Cast4
-public import FictionetLayerIp.Groups.v4_V4
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -58,9 +58,9 @@ def v4.datagram
   Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (h : v4.V4)
-  (cast : v4.Cast4) (link : fictionet_interface_packets.LinkCast)
-  (packet : Slice Std.U8) :
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)
+  (link : fictionet_interface_packets.LinkCast) (packet : Slice Std.U8) :
   Result (fictionet_interface_datagrams.Datagram (Slice Std.U8))
   := do
   let ours ←
@@ -82,8 +82,8 @@ def v4.datagram
     | v4.Cast4.Broadcast => ok true
     | v4.Cast4.Multicast => ok false
     | v4.Cast4.Not => ok false
-  let i ← lift (UScalar.cast .U32 h.header)
-  let i1 ← lift (UScalar.cast .U32 h.total)
+  let i ← lift (UScalar.cast .U32 h.header_len)
+  let i1 ← lift (UScalar.cast .U32 h.total_len)
   let s ← v4.specific memoryMemoryInst host ours
   let b1 ←
     match link with

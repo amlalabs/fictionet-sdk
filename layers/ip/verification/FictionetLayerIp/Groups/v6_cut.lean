@@ -18,28 +18,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::v6::copy_run]:
+/-- [fictionet_layer_ip::v6::cut]:
     Source: 'layers/ip/src/v6.rs' -/
-def v6.copy_run
-  (out : Slice Std.U8) («at» : Std.Usize) (run : Slice Std.U8) :
-  Result (Std.Usize × (Slice Std.U8))
-  := do
-  let i := Slice.len out
-  let room ← i - «at»
-  let i1 := Slice.len run
-  let n ← if i1 < room
-            then ok (Slice.len run)
-            else ok room
-  let i2 ← «at» + n
-  let (s, index_mut_back) ←
-    core.slice.index.Slice.index_mut
-      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
-      { start := «at», «end» := i2 }
-  let s1 ←
+def v6.cut
+  (run : Slice Std.U8) (room : Std.Usize) : Result (Slice Std.U8) := do
+  let i := Slice.len run
+  if i < room
+  then ok run
+  else
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice
-      Std.U8) run { «end» := n }
-  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-  let out1 := index_mut_back s2
-  ok (i2, out1)
+      Std.U8) run { «end» := room }
 
 end fictionet_layer_ip

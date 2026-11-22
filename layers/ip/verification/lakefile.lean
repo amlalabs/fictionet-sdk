@@ -8,6 +8,7 @@ require codecProofs from "../../../codec/verification"
 require interfacePackets from "../../../interfaces/packets/verification"
 require interfaceDatagrams from "../../../interfaces/datagrams/verification"
 require protoIpSpec from "../../../rfc/ip"
+require protoIp from "../../../protocols/ip/verification"
 
 package layerIp where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
