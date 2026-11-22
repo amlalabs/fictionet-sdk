@@ -784,4 +784,295 @@ theorem frame_emitter_rfc (f : http2.Frame) (storage : Slice U8) :
       simp only [List.append_assoc]
     · exact hpost.elim
 
+/-! ## A refusal from the nine header octets alone -/
+
+theorem tailC_out (c : Cfg) (hc : c.out = none) (e : http2.Error) : (tailC c).out ≠ some (.Err e) := by
+  unfold tailC
+  split
+  · split
+    · split <;> simp [hc]
+    · simp [hc]
+  · split <;> simp [hc]
+  · simp [hc]
+
+theorem beginBodyC_out {c c1 : Cfg} (h : beginBodyC c = .ok c1) : c1.out = c.out := by
+  obtain ⟨pl, rfl, -, -⟩ := beginBodyC_spec h
+  rfl
+
+theorem advanceC_out {c c' : Cfg} (hc : c.out = none) (h : advanceC c = .ok c') (e : http2.Error) :
+    c'.out ≠ some (.Err e) := by
+  unfold advanceC at h
+  split at h
+  · split at h
+    · cases hb : beginBodyC c with
+      | error e' => rw [hb] at h; cases h
+      | ok c1 =>
+        rw [hb] at h
+        cases h
+        exact tailC_out c1 (by rw [beginBodyC_out hb]; exact hc) e
+    · cases h; simp [hc]
+  · cases h; exact tailC_out c hc e
+
+/-- `begin_body` right after a header that has no fixed fields goes on. -/
+theorem beginBody_zero (c : Cfg) (hw : c.want = 0) (hp : c.pad = 0) (hl : c.seen.length.val < 2 ^ 24)
+    (h5 : c.seen.kind.val ≠ 5) (h8 : c.seen.kind.val ≠ 8) : ∃ B, beginBodyC c = .ok B := by
+  have hmb := max_big
+  unfold beginBodyC payloadOf
+  simp only [hw, hp]
+  rw [ite_f _ _ (by omega), ite_f _ _ (by omega), ite_f _ _ (by omega), ite_f _ _ (by omega)]
+  simp only [h5, h8, ↓reduceIte]
+  split_ifs <;> exact ⟨_, rfl⟩
+
+theorem fixedN_five (fl : Nat) : 4 ≤ fixedN 5 fl := by simp [fixedN]
+theorem fixedN_eight (fl : Nat) : fixedN 8 fl = 4 := by simp [fixedN]
+
+/-- After the nine header octets, a refusal is the refusal `fields` gives. -/
+theorem early_core (h9 : List U8) (h9l : h9.length = 9) (e : http2.Error)
+    (ho : (feedC c0 h9).1.out = some (.Err e)) :
+    fieldsN (hdrOf h9).length.val (hdrOf h9).kind.val (hdrOf h9).flags.val (hdrOf h9).stream.val =
+      .Err e := by
+  match h9, h9l with
+  | [a0, a1, a2, a3, a4, a5, a6, a7, a8], _ =>
+    have hsplit : [a0, a1, a2, a3, a4, a5, a6, a7, a8] =
+        [a0, a1, a2, a3, a4, a5, a6, a7] ++ a8 :: [] := rfl
+    rw [hsplit, feed_hdr9 _ rfl, feedC_nil, hdr_last _ rfl a8] at ho
+    have h8 : [a0, a1, a2, a3, a4, a5, a6, a7] ++ [a8] = [a0, a1, a2, a3, a4, a5, a6, a7, a8] := rfl
+    simp only [h8] at ho
+    generalize [a0, a1, a2, a3, a4, a5, a6, a7, a8] = h9 at *
+    cases hf : fieldsN (hdrOf h9).length.val (hdrOf h9).kind.val (hdrOf h9).flags.val
+        (hdrOf h9).stream.val with
+    | Err e' =>
+      rw [hf] at ho
+      simp only [refusal_out, Option.some.injEq, core.result.Result.Err.injEq] at ho
+      rw [ho]
+    | Ok w =>
+      rw [hf] at ho
+      simp only at ho
+      exfalso
+      obtain ⟨hw, hlen, -, -, -, -, -⟩ := fieldsN_ok hf
+      cases ha : advanceC { c0 with hp := hp9 h9, seen := hdrOf h9, state := .Fields, read := 9, want := w } with
+      | ok c' =>
+        rw [ha] at ho
+        exact advanceC_out rfl ha e ho
+      | error e'' =>
+        by_cases hw0 : w = 0
+        · subst hw0
+          rw [advanceC_body _ rfl rfl] at ha
+          have hk5 : (hdrOf h9).kind.val ≠ 5 := by
+            intro h; have := fixedN_five (hdrOf h9).flags.val; rw [← h] at this; omega
+          have hk8 : (hdrOf h9).kind.val ≠ 8 := by
+            intro h; have := fixedN_eight (hdrOf h9).flags.val; rw [← h] at this; omega
+          obtain ⟨B, hB⟩ := beginBody_zero { c0 with hp := hp9 h9, seen := hdrOf h9, state := .Fields, read := 9, want := 0 }
+            rfl rfl (by simp; omega) hk5 hk8
+          rw [hB] at ha
+          cases ha
+        · rw [advanceC_wait _ rfl (by simp [c0]; omega)] at ha
+          cases ha
+
+theorem stream_hdr (h : Http2.FrameHeader) (hs : streamOkN h.type h.streamId = false) :
+    ∃ v ∈ Http2.streamIdViolations h, codeOf .Stream = some v.code := by
+  have hk : h.type = 0 ∨ h.type = 1 ∨ h.type = 2 ∨ h.type = 3 ∨ h.type = 4 ∨ h.type = 5 ∨
+      h.type = 6 ∨ h.type = 7 ∨ h.type = 8 ∨ h.type = 9 ∨ 10 ≤ h.type := by omega
+  rcases hk with hk | hk | hk | hk | hk | hk | hk | hk | hk | hk | hk
+  all_goals first
+    | (have h0 : h.streamId = 0 := by
+         simp [streamOkN, hk] at hs; omega
+       refine ⟨.conn .streamIdZero .protocolError, ?_, rfl⟩
+       simp [Http2.streamIdViolations, hk, h0, Http2.FrameType.ofNat])
+    | (have h0 : h.streamId ≠ 0 := by
+         simp [streamOkN, hk] at hs; omega
+       refine ⟨.conn .streamIdNonZero .protocolError, ?_, rfl⟩
+       simp [Http2.streamIdViolations, hk, h0, Http2.FrameType.ofNat])
+    | (exfalso
+       simp [streamOkN, hk] at hs
+       done)
+    | (exfalso
+       have h1 : ¬ (h.type = 0 ∨ h.type = 1 ∨ h.type = 2 ∨ h.type = 3 ∨ h.type = 5 ∨ h.type = 9) := by
+         omega
+       have h2 : ¬ (h.type = 4 ∨ h.type = 6 ∨ h.type = 7) := by omega
+       simp only [streamOkN, h1, h2, ↓reduceIte] at hs
+       simp at hs)
+
+theorem length_hdr (h : Http2.FrameHeader) (h24 : h.length ≤ 16777215)
+    (hlen : lengthOkN h.type h.flags h.length = false ∨
+      h.length < (if paddedN h.type h.flags then 1 else fixedN h.type h.flags)) :
+    ∃ v ∈ Http2.headerViolations Http2.maxMaxFrameSize h, codeOf .Length = some v.code := by
+  obtain ⟨l, t, f, r, s⟩ := h
+  simp only at h24 hlen ⊢
+  have hm : ¬ Http2.maxMaxFrameSize < l := by simp [Http2.maxMaxFrameSize]; omega
+  have hk : t = 0 ∨ t = 1 ∨ t = 2 ∨ t = 3 ∨ t = 4 ∨ t = 5 ∨
+      t = 6 ∨ t = 7 ∨ t = 8 ∨ t = 9 ∨ 10 ≤ t := by omega
+  rcases hk with hk | hk | hk | hk | hk | hk | hk | hk | hk | hk | hk
+  · -- DATA
+    subst hk
+    by_cases hp : bitN f 3 = true
+    · have h0 : l = 0 := by simp [lengthOkN, paddedN, hp] at hlen; omega
+      refine ⟨Http2.sizeViolation .padLengthMissing .data s, ?_, rfl⟩
+      simp [Http2.headerViolations, hm, Http2.FrameType.ofNat, Http2.padHeaderViolations, hdr_padded, hp,
+        h0]
+    · exfalso; simp [lengthOkN, paddedN, fixedN, hp] at hlen
+  · -- HEADERS
+    subst hk
+    by_cases hp : bitN f 3 = true
+    · have h0 : l = 0 := by simp [lengthOkN, paddedN, hp] at hlen; omega
+      refine ⟨Http2.sizeViolation .padLengthMissing .headers s, ?_, rfl⟩
+      simp [Http2.headerViolations, hm, Http2.FrameType.ofNat, Http2.padHeaderViolations, hdr_padded, hp,
+        h0]
+    · have h5 : l < (if bitN f 5 = true then 5 else 0) := by
+        simpa [lengthOkN, paddedN, fixedN, hp] using hlen
+      refine ⟨Http2.sizeViolation .tooSmall .headers s, ?_, rfl⟩
+      simp only [Http2.headerViolations, hm, Http2.FrameType.ofNat, Http2.padHeaderViolations,
+        hdr_padded, hdr_prio, hp, Bool.false_eq_true, ↓reduceIte]
+      simp [h5]
+  · -- PRIORITY
+    subst hk
+    have h5 : l ≠ 5 := by simp [lengthOkN, fixedN, paddedN] at hlen; omega
+    refine ⟨Http2.sizeViolation .priorityLength .priority s, ?_, rfl⟩
+    simp [Http2.headerViolations, hm, Http2.FrameType.ofNat, h5]
+  · -- RST_STREAM
+    subst hk
+    have h4 : l ≠ 4 := by simp [lengthOkN, fixedN, paddedN] at hlen; omega
+    refine ⟨.conn .rstStreamLength .frameSizeError, ?_, rfl⟩
+    simp [Http2.headerViolations, hm, Http2.FrameType.ofNat, h4]
+  · -- SETTINGS
+    subst hk
+    by_cases ha : bitN f 0 = true
+    · have h0 : l ≠ 0 := by simp [lengthOkN, fixedN, paddedN, ha] at hlen; omega
+      refine ⟨.conn .settingsAckLength .frameSizeError, ?_, rfl⟩
+      simp [Http2.headerViolations, hm, Http2.FrameType.ofNat, hdr_ack, ha, h0]
+    · have h6 : l % 6 ≠ 0 := by simp [lengthOkN, fixedN, paddedN, ha] at hlen; omega
+      refine ⟨.conn .settingsLength .frameSizeError, ?_, rfl⟩
+      simp [Http2.headerViolations, hm, Http2.FrameType.ofNat, hdr_ack, ha, h6]
+  · -- PUSH_PROMISE
+    subst hk
+    by_cases hp : bitN f 3 = true
+    · have h0 : l = 0 := by simp [lengthOkN, paddedN, hp] at hlen; omega
+      refine ⟨Http2.sizeViolation .padLengthMissing .pushPromise s, ?_, rfl⟩
+      simp [Http2.headerViolations, hm, Http2.FrameType.ofNat, Http2.padHeaderViolations, hdr_padded, hp,
+        h0]
+    · have h4 : l < 4 := by simpa [lengthOkN, paddedN, fixedN, hp] using hlen
+      refine ⟨Http2.sizeViolation .tooSmall .pushPromise s, ?_, rfl⟩
+      simp only [Http2.headerViolations, hm, Http2.FrameType.ofNat, Http2.padHeaderViolations,
+        hdr_padded, hp, Bool.false_eq_true, ↓reduceIte]
+      simp [h4]
+  · -- PING
+    subst hk
+    have h8 : l ≠ 8 := by simp [lengthOkN, fixedN, paddedN] at hlen; omega
+    refine ⟨.conn .pingLength .frameSizeError, ?_, rfl⟩
+    simp [Http2.headerViolations, hm, Http2.FrameType.ofNat, h8]
+  · -- GOAWAY
+    subst hk
+    have h8 : l < 8 := by simp [lengthOkN, fixedN, paddedN] at hlen; omega
+    refine ⟨Http2.sizeViolation .tooSmall .goaway s, ?_, rfl⟩
+    simp [Http2.headerViolations, hm, Http2.FrameType.ofNat, h8]
+  · -- WINDOW_UPDATE
+    subst hk
+    have h4 : l ≠ 4 := by simp [lengthOkN, fixedN, paddedN] at hlen; omega
+    refine ⟨.conn .windowUpdateLength .frameSizeError, ?_, rfl⟩
+    simp [Http2.headerViolations, hm, Http2.FrameType.ofNat, h4]
+  · -- CONTINUATION
+    subst hk
+    exfalso; simp [lengthOkN, fixedN, paddedN] at hlen
+  · exfalso
+    have : ¬ t = 2 := by omega
+    have : ¬ (t = 3 ∨ t = 8) := by omega
+    have : ¬ t = 4 := by omega
+    have : ¬ t = 6 := by omega
+    have : ¬ t = 7 := by omega
+    have : ¬ (t = 0 ∨ t = 1 ∨ t = 5) := by omega
+    have : ¬ t = 0 := by omega
+    have : ¬ t = 1 := by omega
+    have : ¬ (t = 3 ∨ t = 8) := by omega
+    have : ¬ t = 5 := by omega
+    have : ¬ (t = 6 ∨ t = 7) := by omega
+    simp [lengthOkN, fixedN, paddedN, *] at hlen
+
+/-- A refusal `fields` gives a header is one the header alone shows: a rule
+of `Http2.headerViolations` (size and layout) or of
+`Http2.streamIdViolations`, of the refusal's code. -/
+theorem fields_hdr (h9 : List U8) (h9l : h9.length = 9) (e : http2.Error)
+    (hf : fieldsN (hdrOf h9).length.val (hdrOf h9).kind.val (hdrOf h9).flags.val
+      (hdrOf h9).stream.val = .Err e) :
+    ∃ v ∈ Http2.headerViolations Http2.maxMaxFrameSize (specHdr h9) ++ Http2.streamIdViolations (specHdr h9),
+      codeOf e = some v.code := by
+  have hs := hdr_stream_lt h9 h9l
+  have hl := hdr_length_lt h9 h9l
+  unfold fieldsN at hf
+  by_cases h1 : 2147483647 < (hdrOf h9).stream.val
+  · omega
+  rw [ite_f _ _ h1] at hf
+  by_cases h2 : streamOkN (hdrOf h9).kind.val (hdrOf h9).stream.val = true
+  · rw [ite_f _ _ (by simpa using h2)] at hf
+    by_cases h3 : lengthOkN (hdrOf h9).kind.val (hdrOf h9).flags.val (hdrOf h9).length.val = true
+    · rw [ite_f _ _ (by simpa using h3)] at hf
+      rw [ite_f _ _ (by omega)] at hf
+      by_cases h5 : (hdrOf h9).length.val <
+          (if paddedN (hdrOf h9).kind.val (hdrOf h9).flags.val then 1 else fixedN (hdrOf h9).kind.val (hdrOf h9).flags.val)
+      · rw [ite_t _ _ h5] at hf
+        cases hf
+        obtain ⟨v, hv, hc⟩ := length_hdr (specHdr h9) (by simp [specHdr]; omega) (Or.inr h5)
+        exact ⟨v, by simp [hv], hc⟩
+      · rw [ite_f _ _ h5] at hf
+        cases hf
+    · rw [ite_t _ _ (by simpa using h3)] at hf
+      cases hf
+      obtain ⟨v, hv, hc⟩ := length_hdr (specHdr h9) (by simp [specHdr]; omega)
+        (Or.inl (by simpa using h3 : lengthOkN (hdrOf h9).kind.val (hdrOf h9).flags.val (hdrOf h9).length.val = false))
+      exact ⟨v, by simp [hv], hc⟩
+  · rw [ite_t _ _ (by simpa using h2)] at hf
+    cases hf
+    obtain ⟨v, hv, hc⟩ := stream_hdr (specHdr h9)
+      (by simpa using h2 : streamOkN (hdrOf h9).kind.val (hdrOf h9).stream.val = false)
+    exact ⟨v, by simp [hv], hc⟩
+
+/- The RFC error code of a refusal (`codeOf`). -/
+set_option quotPrecheck false in
+local notation "CODE " e:max =>
+  (match (e : http2.Error) with
+   | .Length => some Http2.ErrorCode.frameSizeError
+   | .Stream => some Http2.ErrorCode.protocolError
+   | .Padding => some Http2.ErrorCode.protocolError
+   | .PaddingOctets => some Http2.ErrorCode.protocolError
+   | .Setting => some Http2.ErrorCode.protocolError
+   | .SettingWindow => some Http2.ErrorCode.flowControlError
+   | .Window => some Http2.ErrorCode.protocolError
+   | _ => none)
+
+theorem code_eq (e : http2.Error) : codeOf e = CODE e := by
+  cases e <;> rfl
+
+/-- RFC 9113 §4.2, §5.4, §6. After the nine octets of a frame header, the
+translated reader either goes on or refuses the frame for what its header
+alone shows (`Http2.ReadAllowed`'s early report): a rule of
+`Http2.headerViolations` (a length its type does not allow, padding with no
+room for the Pad Length octet or fixed fields, `Http2.padHeaderViolations`)
+or of `Http2.streamIdViolations`, with the refusal's code. -/
+theorem early_refusal_rfc (h9 : List U8) (h9l : h9.length = 9) :
+    ∃ s o s', (do
+        let p ← http2.Frame.parser
+        h9.foldlM http2.FrameParser.Insts.Fictionet_codecParseBytewise.byte p) = ok s ∧
+      http2.FrameParser.Insts.Fictionet_coreSourceResultFedFrameError.next s = ok (o, s') ∧
+      ∀ e, o = some (.Err e) → ∀ H rest, Http2.parseHeader (octs h9) = some (H, rest) →
+        ∃ v ∈ Http2.headerViolations Http2.maxMaxFrameSize H ++ Http2.streamIdViolations H,
+          CODE e = some v.code := by
+  have hfold : (do
+      let p ← http2.Frame.parser
+      h9.foldlM http2.FrameParser.Insts.Fictionet_codecParseBytewise.byte p) =
+      ok (feedC c0 h9).1.toP := by
+    rw [parser_eq]
+    simpa using fold_eq c0 inv_c0 h9
+  refine ⟨_, _, _, hfold, next_eq _, ?_⟩
+  intro e he H rest hp
+  have hf := early_core h9 h9l e he
+  obtain ⟨v, hv, hc⟩ := fields_hdr h9 h9l e hf
+  have hp' : Http2.parseHeader (octs h9) = some (specHdr h9, []) := by
+    match h9, h9l with
+    | [a0, a1, a2, a3, a4, a5, a6, a7, a8], _ =>
+      have := parse_hdr a0 a1 a2 a3 a4 a5 a6 a7 a8 []
+      simpa using this
+  rw [hp'] at hp
+  simp only [Option.some.injEq, Prod.mk.injEq] at hp
+  obtain ⟨rfl, -⟩ := hp
+  exact ⟨v, hv, by rw [← code_eq]; exact hc⟩
+
 end ProtoHttp2
