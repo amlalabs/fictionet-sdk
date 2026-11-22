@@ -7,6 +7,7 @@ public import FictionetProtoSsh.Groups.ssh_part
 public import FictionetProtoSsh.Groups.ssh_put
 public import FictionetProtoSsh.Groups.ssh_Boolean
 public import FictionetProtoSsh.Groups.ssh_authentication_Password_fits
+public import FictionetProtoSsh.Groups.ssh_Boolean_is_true
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -44,7 +45,9 @@ def ssh.Boolean.write
   (self : ssh.Boolean) (out : Slice Std.U8) («at» : Std.Usize) :
   Result ((core.result.Result Std.Usize ssh.Error) × (Slice Std.U8))
   := do
-  ssh.put_byte out «at» self.value
+  let b ← ssh.Boolean.is_true self
+  let i ← lift (core.convert.num.FromU8Bool.from b)
+  ssh.put_byte out «at» i
 
 /-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::write]:
     Source: 'protocols/ssh/src/ssh/authentication.rs'

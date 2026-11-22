@@ -94,16 +94,16 @@ impl IpAddress {
     /// The address as the engines name it.
     pub(crate) const fn to_engine(self) -> Address {
         match self {
-            Self::Ipv4(a) => Address::V4(a.to_bits()),
-            Self::Ipv6(a) => Address::V6(a.to_bits()),
+            Self::Ipv4(a) => Address::V4(a.octets()),
+            Self::Ipv6(a) => Address::V6(a.octets()),
         }
     }
 
     /// An engine's address under this name.
     pub(crate) const fn from_engine(address: Address) -> Self {
         match address {
-            Address::V4(a) => Self::Ipv4(Ipv4Address::from_bits(a)),
-            Address::V6(a) => Self::Ipv6(Ipv6Address::from_bits(a)),
+            Address::V4(a) => Self::Ipv4(Ipv4Address::from_octets(a)),
+            Address::V6(a) => Self::Ipv6(Ipv6Address::from_octets(a)),
         }
     }
 }

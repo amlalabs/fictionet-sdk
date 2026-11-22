@@ -7,7 +7,7 @@ public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
 public import FictionetProtoMptcp.Groups.mptcp_Address
-public import FictionetProtoMptcp.Groups.mptcp_Parser_finish_byte
+public import FictionetProtoMptcp.Groups.mptcp_add_addr
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

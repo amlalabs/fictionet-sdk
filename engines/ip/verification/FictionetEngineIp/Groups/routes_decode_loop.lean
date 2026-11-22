@@ -37,10 +37,13 @@ def routes.decode_loop
     then ok (none, bytes1)
     else
       if ipv6
-      then ok (some (fictionet_core.addresses.Address.V6 value), bytes1)
+      then
+        let a ← fictionet_core.addresses.Address.v6 value
+        ok (some a, bytes1)
       else
         let i ← lift (UScalar.cast .U32 value)
-        ok (some (fictionet_core.addresses.Address.V4 i), bytes1)
+        let a ← fictionet_core.addresses.Address.v4 i
+        ok (some a, bytes1)
   | some byte =>
     if count = wanted
     then ok (none, bytes1)

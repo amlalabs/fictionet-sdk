@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineSockets.Groups.Sockets
-public import FictionetEngineSockets.Groups.Memory
+public import FictionetEngineSockets.Groups.Writing
 public import FictionetEngineSockets.Groups.QUEUE
 public import FictionetEngineSockets.Groups.UP_ROOM
 @[expose] public section
@@ -23,22 +23,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::output_room]:
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::output_room]:
     Source: 'engines/sockets/src/lib.rs' -/
 def Sockets.output_room
   {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
-  {Clause0_Settings : Type _} {Clause0_Info : Type _} {Clause0_Report : Type _}
-  {Clause0_Error : Type _} {Clause0_Datagram : Type _} {Clause0_Message :
-  Type _} {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links :
-  Type _} (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
-  Clause0_Octets Clause0_Params Clause0_Settings Clause0_Info Clause0_Report
-  Clause0_Error Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
-  Clause0_Links)
-  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
+  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
+  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
+  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
+  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
   Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
   Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
-  :
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links) :
   Result Bool
   := do
   let i ← fictionet_core.queue.Queue.impl.len self.up
@@ -53,6 +51,50 @@ def Sockets.output_room
       then ok (core.option.Option.is_none self.draining)
       else ok false
     else ok false
+  else ok false
+
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::call_room]:
+    Source: 'engines/sockets/src/lib.rs' -/
+def Sockets.call_room
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
+  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
+  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
+  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
+  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links) :
+  Result Bool
+  := do
+  let b := core.option.Option.is_none self.unbinding
+  if b
+  then Sockets.output_room MemoryInst self
+  else ok false
+
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::opening_room]:
+    Source: 'engines/sockets/src/lib.rs' -/
+def Sockets.opening_room
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
+  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
+  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
+  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
+  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links) :
+  Result Bool
+  := do
+  let b ← Sockets.call_room MemoryInst self
+  if b
+  then
+    let i ← fictionet_core.queue.Queue.impl.len self.tcp_open
+    ok (i < QUEUE)
   else ok false
 
 end fictionet_engine_sockets

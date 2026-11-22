@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_Mptcp_empty
-public import FictionetEngineTcp.Groups.types_KeepAlive
+public import FictionetEngineTcp.Groups.types_OpenOptions
 public import FictionetEngineTcp.Groups.types_Changes_kept
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

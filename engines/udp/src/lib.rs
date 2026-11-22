@@ -40,7 +40,6 @@
 //! shows IP it can always give.
 
 use fictionet_codec::checksum::internet;
-use fictionet_codec::parse::Span;
 pub use fictionet_core::Address;
 pub use fictionet_core::endpoints::Ip;
 use fictionet_core::endpoints::{PortRange, Suitable, port_hash, select_port};
@@ -75,7 +74,7 @@ pub type Datagram<M> = datagrams::Datagram<<M as Memory>::Packet>;
 
 /// An ICMP error IP passes up (`StackBoundary.TransportError`), in the
 /// packet it came in.
-pub type Errored<M> = datagrams::Errored<<M as Memory>::Packet, Span>;
+pub type Errored<M> = datagrams::Errored<<M as Memory>::Packet>;
 
 /// An ICMP error as it goes up to an application, each part in a packet
 /// of its own.
@@ -105,15 +104,6 @@ pub type Command<M> = ToUdp<Id, <M as Memory>::Packet>;
 /// What the engine gives the applications, receive ports named by their
 /// pool handles (`FromUdp`).
 pub type HostUp<M> = FromUdp<Id, <M as Memory>::Packet, IcmpMessage>;
-
-/// The octets of `all` that `span` names; none when they are not all
-/// inside it.
-fn span_of(all: &[u8], span: Span) -> &[u8] {
-    if (span.start > span.end) | (span.end > all.len()) {
-        return &all[..0];
-    }
-    &all[span.start..span.end]
-}
 
 /// A packet of `packets` holding a copy of `octets`, or `None` when the
 /// pool has none that big.
@@ -310,8 +300,12 @@ pub struct Udp<M: Memory> {
 /// pseudo-header's order does not change a one's complement sum.
 const fn address_words(address: &Address) -> u64 {
     match address {
-        Address::V4(a) => ((*a >> 16) as u64) + ((*a & 0xffff) as u64),
+        Address::V4(a) => {
+            let a = u32::from_be_bytes(*a);
+            ((a >> 16) as u64) + ((a & 0xffff) as u64)
+        }
         Address::V6(a) => {
+            let a = &u128::from_be_bytes(*a);
             ((*a >> 112) as u64 & 0xffff)
                 + ((*a >> 96) as u64 & 0xffff)
                 + ((*a >> 80) as u64 & 0xffff)
@@ -416,7 +410,7 @@ fn ipv4_at(bytes: &[u8], at: usize) -> Address {
         value = value * 256 + u32::from(bytes[i]);
         i += 1;
     }
-    Address::V4(value)
+    Address::v4(value)
 }
 
 /// The IPv6 address in the sixteen octets of `bytes` from `at`.
@@ -427,7 +421,7 @@ fn ipv6_at(bytes: &[u8], at: usize) -> Address {
         value = value * 256 + u128::from(bytes[i]);
         i += 1;
     }
-    Address::V6(value)
+    Address::v6(value)
 }
 
 /// The source and destination of a quoted original header: octets 12 to 19
@@ -776,19 +770,17 @@ impl<M: Memory> Udp<M> {
     /// and the quoted UDP ports. Reports have their own room, so unread
     /// datagrams never block one. RFC 6633 5: Source Quench is discarded.
     fn receive_icmp(&mut self, e: &Errored<M>) {
-        let error = &e.error;
-        let v4 = error.control.source.is_v4();
-        if v4 & (error.message.kind == 4) {
+        let v4 = !e.ipv6();
+        if v4 & (e.message().kind == 4) {
             return self.drop(DropReason::SourceQuench);
         }
-        let all = e.packet.as_ref();
-        let quoted = span_of(all, error.quoted);
+        let quoted = e.quoted();
         if quoted.len() < 4 {
             return self.drop(DropReason::IcmpShort);
         }
         let local_port = word(quoted[0], quoted[1]);
         let remote_port = word(quoted[2], quoted[3]);
-        let original = span_of(all, error.original_header);
+        let original = e.original_header();
         let Some((local, remote)) = quoted_addrs(v4, original) else {
             return self.drop(DropReason::IcmpShort);
         };
@@ -805,36 +797,32 @@ impl<M: Memory> Udp<M> {
     /// parts copied into a packet of the pool; `None` when the pool has no
     /// packet for one.
     fn parted(&mut self, e: &Errored<M>) -> Option<IcmpError<M>> {
-        let all = e.packet.as_ref();
-        let error = &e.error;
-        let control = &error.control;
-        let Some(header) = copied(&mut self.packets, span_of(all, control.header)) else {
+        let Some(header) = copied(&mut self.packets, e.header()) else {
             return None;
         };
-        let Some(bytes) = copied(&mut self.packets, span_of(all, control.bytes)) else {
+        let Some(bytes) = copied(&mut self.packets, e.bytes()) else {
             return None;
         };
-        let Some(original_header) = copied(&mut self.packets, span_of(all, error.original_header))
-        else {
+        let Some(original_header) = copied(&mut self.packets, e.original_header()) else {
             return None;
         };
-        let Some(quoted) = copied(&mut self.packets, span_of(all, error.quoted)) else {
+        let Some(quoted) = copied(&mut self.packets, e.quoted()) else {
             return None;
         };
         Some(TransportError {
             control: datagrams::Control {
-                source: control.source,
-                destination: control.destination,
-                hop_limit: control.hop_limit,
-                fragment_header: control.fragment_header,
+                source: e.source(),
+                destination: e.destination(),
+                hop_limit: e.hop_limit,
+                fragment_header: e.fragment_header,
                 header,
-                spec_dest: control.spec_dest,
+                spec_dest: e.specific_destination(),
                 bytes,
             },
-            protocol: error.protocol,
+            protocol: e.protocol,
             original_header,
             quoted,
-            message: error.message,
+            message: e.message(),
         })
     }
 
@@ -1109,9 +1097,9 @@ impl<M: Memory> Udp<M> {
         let range = self.ephemeral_ports();
         let count = u32::from(range.high - range.low) + 1;
         let (local, remote) = match req.address {
-            Some(Address::V6(a)) => (Address::V6(a), Address::V6(0)),
-            Some(Address::V4(a)) => (Address::V4(a), Address::V4(0)),
-            None => (Address::V4(0), Address::V4(0)),
+            Some(Address::V6(a)) => (Address::V6(a), Address::v6(0)),
+            Some(Address::V4(a)) => (Address::V4(a), Address::v4(0)),
+            None => (Address::v4(0), Address::v4(0)),
         };
         let hash = port_hash(&ChaCha20, &self.port_key, &local, &remote, 0);
         let (found, after) = select_port(

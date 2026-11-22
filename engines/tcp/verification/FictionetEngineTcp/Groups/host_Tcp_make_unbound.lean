@@ -49,8 +49,8 @@ def host.Tcp.make_unbound
   let b ← fictionet_core.endpoints.Address.is_v4 remote.address
   let unspecified ←
     if b
-    then ok (fictionet_core.addresses.Address.V4 0#u32)
-    else ok (fictionet_core.addresses.Address.V6 0#u128)
+    then fictionet_core.addresses.Address.v4 0#u32
+    else fictionet_core.addresses.Address.v6 0#u128
   let b1 ←
     MemoryInst.fictionet_corepoolPoolSelf_RowsRowTcpConnectionSelf_HandleSelf_HandleInst.room
       self.rows

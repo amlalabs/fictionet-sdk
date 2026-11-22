@@ -29,14 +29,14 @@ pub const fn mac_number(mac: Mac) -> u64 {
 /// 32 bits (RFC 2464 section 7). `None` for an address that is no group.
 pub const fn group_mac(group: Address) -> Option<Mac> {
     match group {
-        Address::V4(a) => {
-            if a >> 28 != 0xe {
+        Address::V4(o) => {
+            if o[0] >> 4 != 0xe {
                 return None;
             }
-            let o = a.to_be_bytes();
             Some([0x01, 0x00, 0x5e, o[1] & 0x7f, o[2], o[3]])
         }
         Address::V6(a) => {
+            let a = u128::from_be_bytes(a);
             if is_multicast(a) {
                 Some(multicast_mac(a))
             } else {
@@ -49,8 +49,8 @@ pub const fn group_mac(group: Address) -> Option<Mac> {
 /// The key of IP's membership of `group`.
 const fn member_key(group: Address) -> Key {
     match group {
-        Address::V4(a) => Key::Member4(a),
-        Address::V6(a) => Key::Member6(a),
+        Address::V4(a) => Key::Member4(u32::from_be_bytes(a)),
+        Address::V6(a) => Key::Member6(u128::from_be_bytes(a)),
     }
 }
 

@@ -11,6 +11,7 @@ public import FictionetEngineIp.Groups.addresses_Ip_address_report
 public import FictionetEngineIp.Groups.addresses_Ip_link_parameters
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.wire_field
+public import FictionetEngineIp.Groups.wire_be128_past
 public import FictionetEngineIp.Groups.errors_quote_length
 public import FictionetEngineIp.Groups.paths_quoted_header4
 public import FictionetEngineIp.Groups.receive6_Ip_packet6_loop
@@ -67,13 +68,15 @@ def layer.Ip.address_unreachable
     then
       do
       let i3 ← wire.be128 invoking 8#usize
-      ok (fictionet_core.addresses.Address.V6 i3,
-        fictionet_core.addresses.Address.V6 i3)
+      let a ← fictionet_core.addresses.Address.v6 i3
+      let a1 ← fictionet_core.addresses.Address.v6 i3
+      ok (a, a1)
     else
       do
       let i3 ← wire.be32 invoking 12#usize
-      ok (fictionet_core.addresses.Address.V4 i3,
-        fictionet_core.addresses.Address.V4 i3)
+      let a ← fictionet_core.addresses.Address.v4 i3
+      let a1 ← fictionet_core.addresses.Address.v4 i3
+      ok (a, a1)
   let i3 ← if i1 = 6#u8
              then ok 1#u8
              else ok 3#u8

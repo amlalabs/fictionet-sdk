@@ -6,7 +6,7 @@ public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_SendParams
 public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.host_Answer
-public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreRoomDownCommandTupleEndpointClause0_BufferClause0_PacketSendParamsChanges_room
+public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreRoomDownCommandTupleSendParamsChanges_room
 public import FictionetEngineTcp.Groups.TcpConnection_write_waits
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -50,7 +50,7 @@ def host.Tcp.no_room
     then ok false
     else
       let b ←
-        TcpConnection.Insts.Fictionet_coreRoomDownCommandTupleEndpointClause0_BufferClause0_PacketSendParamsChanges.room
+        TcpConnection.Insts.Fictionet_coreRoomDownCommandTupleSendParamsChanges.room
           MemoryInst.memoryMemoryInst row.engine
       ok (¬ b)
 
@@ -67,14 +67,11 @@ def host.Tcp.command_waits
   (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
   Clause0_Clause0_Bitmap Clause0_Clause0_Sent)
-  (command : fictionet_interface_streams.Command Clause0_Handle types.Endpoint
-  Clause0_Clause0_Buffer Clause0_Clause0_Packet types.SendParams types.Changes)
-  :
+  (command : fictionet_interface_streams.Command Clause0_Handle
+  types.SendParams types.Changes) :
   Result Bool
   := do
   match command with
-  | fictionet_interface_streams.Command.Open _ _ _ => ok false
-  | fictionet_interface_streams.Command.Listen _ _ _ => ok false
   | fictionet_interface_streams.Command.Stream slot call =>
     host.Tcp.waits MemoryInst self slot call
   | fictionet_interface_streams.Command.Status _ => ok false

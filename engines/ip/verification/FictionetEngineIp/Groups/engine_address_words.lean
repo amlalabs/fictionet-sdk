@@ -25,12 +25,14 @@ def engine.address_words
   (a : fictionet_core.addresses.Address) : Result (Std.U64 × Std.U64) := do
   match a with
   | fictionet_core.addresses.Address.V4 v =>
-    let i ← lift (UScalar.cast .U64 v)
-    ok (i, 4#u64)
-  | fictionet_core.addresses.Address.V6 v =>
-    let i ← v >>> 64#i32
+    let i ← lift (core.num.U32.from_be_bytes v)
     let i1 ← lift (UScalar.cast .U64 i)
-    let i2 ← lift (UScalar.cast .U64 v)
+    ok (i1, 4#u64)
+  | fictionet_core.addresses.Address.V6 v =>
+    let v1 ← lift (core.num.U128.from_be_bytes v)
+    let i ← v1 >>> 64#i32
+    let i1 ← lift (UScalar.cast .U64 i)
+    let i2 ← lift (UScalar.cast .U64 v1)
     let i3 ← lift (i2 ^^^ 6#u64)
     ok (i1, i3)
 

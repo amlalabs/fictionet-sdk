@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoHttp2.Groups.http2_State
 public import FictionetProtoHttp2.Groups.http2_dependency
+public import FictionetProtoHttp2.Groups.http2_FrameParser_settle
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,17 +41,8 @@ def http2.FrameParser.Insts.Fictionet_codecParseBytewise.byte
   if b
   then ok self
   else
-    let (r, self1) ← http2.FrameParser.advance_byte self byte
-    match r with
-    | core.result.Result.Ok _ => ok self1
-    | core.result.Result.Err error =>
-      ok
-        {
-          self1
-            with
-            state := http2.State.Given,
-            out := (some (core.result.Result.Err error))
-        }
+    let (outcome, self1) ← http2.FrameParser.advance_byte self byte
+    http2.FrameParser.settle self1 outcome
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::FrameParser}::span_body]:
     Source: 'protocols/http2/src/http2.rs' -/

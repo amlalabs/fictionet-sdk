@@ -49,7 +49,9 @@ def paths.Ip.max_sizes
     match remote with
     | fictionet_core.addresses.Address.V4 r =>
       let limit ← config.Config.limit4 self.config
-      let emtu ← paths.Ip.emtu_s4 engineMemoryInst self l r tos
+      let i ← lift (core.num.U32.from_be_bytes l)
+      let i1 ← lift (core.num.U32.from_be_bytes r)
+      let emtu ← paths.Ip.emtu_s4 engineMemoryInst self i i1 tos
       let capped ← if emtu < 65535#u64
                      then ok emtu
                      else ok 65535#u64
@@ -67,8 +69,10 @@ def paths.Ip.max_sizes
     | fictionet_core.addresses.Address.V6 r =>
       let i ← lift (UScalar.cast .U64 self.config.emtu6)
       let i1 ← engine.max_message6 i
-      let i2 ← paths.Ip.emtu_s6 engineMemoryInst self l r
-      let i3 ← engine.max_message6 i2
-      ok (i1, i3)
+      let i2 ← lift (core.num.U128.from_be_bytes l)
+      let i3 ← lift (core.num.U128.from_be_bytes r)
+      let i4 ← paths.Ip.emtu_s6 engineMemoryInst self i2 i3
+      let i5 ← engine.max_message6 i4
+      ok (i1, i5)
 
 end fictionet_engine_ip
