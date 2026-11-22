@@ -74,7 +74,7 @@ def Udp.parted
     copied memoryMemoryInst.fictionet_corepoolPacketsInst self.packets s
   match o with
   | none => ok (none, { self with packets := t })
-  | some header1 =>
+  | some header =>
     let s1 ←
       fictionet_interface_datagrams.Errored.bytes
         memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
@@ -125,7 +125,7 @@ def Udp.parted
                   destination := a1,
                   hop_limit := e.hop_limit,
                   fragment_header := e.fragment_header,
-                  header := header1,
+                  header,
                   spec_dest := o4,
                   bytes
                 },

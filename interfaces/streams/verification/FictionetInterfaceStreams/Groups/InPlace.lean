@@ -17,13 +17,18 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
-namespace fictionet_proto_asn1
-/-- [fictionet_proto_asn1::asn1::MAX_TIME_LEN]
-    Source: 'protocols/asn1/src/asn1.rs'
+namespace fictionet_interface_streams
+/-- Trait declaration: [fictionet_interface_streams::InPlace]
+    Source: 'interfaces/streams/src/lib.rs'
     Visibility: public -/
-@[global_simps, irreducible] def asn1.MAX_TIME_LEN : Std.Usize := 64#usize
+structure InPlace (Self : Type _) (S : Type _) (Self_Info : Type _) where
+  readable : Self → S → Result ((Slice Std.U8) × (Slice Std.U8))
+  readable_front_mut : Self → S → Result ((Option (Slice Std.U8)) ×
+    (Option (Slice Std.U8) → Self))
+  writable_front_mut : Self → S → Result ((Option (Slice Std.U8)) ×
+    (Option (Slice Std.U8) → Self))
+  room : Self → S → Result Std.Usize
+  ready : Self → S → Result Std.U64
+  status : Self → S → Result (Option Self_Info)
 
-end fictionet_proto_asn1
+end fictionet_interface_streams

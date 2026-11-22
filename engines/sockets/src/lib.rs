@@ -50,6 +50,7 @@ mod tests;
 
 mod calls;
 mod holding;
+mod in_place;
 mod names;
 mod transport;
 mod unbind;
@@ -58,7 +59,8 @@ mod unbind;
 /// in `M`'s types.
 pub type Opening<M> = sockets::Opening<<M as Memory>::Endpoint, <M as Memory>::Buffer>;
 /// The user's call (`fictionet_interface_sockets::Command`) in `M`'s types.
-pub type Command<M> = sockets::Command<<M as Memory>::Datagram, <M as Memory>::Params>;
+pub type Command<M> =
+    sockets::Command<<M as Memory>::Datagram, <M as Memory>::Params, <M as Memory>::Settings>;
 /// What the user is told (`fictionet_interface_sockets::Event`) in `M`'s
 /// types.
 pub type Event<M> = sockets::Event<
@@ -68,6 +70,7 @@ pub type Event<M> = sockets::Event<
     <M as Memory>::Message,
     <M as Memory>::Info,
     <M as Memory>::Params,
+    <M as Memory>::Settings,
     <M as Memory>::Report,
     <M as Memory>::Error,
 >;

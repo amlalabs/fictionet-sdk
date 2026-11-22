@@ -1,11 +1,13 @@
 import RfcAcceptance
 import UdpRfc
+import UdpDatagram
 
-/-! # RFC acceptance: the UDP header
+/-! # RFC acceptance: UDP headers and datagrams
 
-The top theorems of `protocols/udp` (`UdpRfc`), each checked against the UDP
-spec (`rfc/udp`, `UdpProtoSpec`), and the coverage of the spec's rules. Each
-mutant gives a wrong answer that the spec rules out on one concrete header.
+The top theorems of `protocols/udp` (`UdpRfc` for the header, `UdpDatagram`
+for whole datagrams), each checked against the UDP spec (`rfc/udp`,
+`UdpProtoSpec`), and the coverage of the spec's rules. Each mutant gives a
+wrong answer that the spec rules out on one concrete header or datagram.
 See `core/verification/README.md`, "The RFC acceptance test". -/
 
 open Aeneas Aeneas.Std Result fictionet_proto_udp
@@ -30,6 +32,29 @@ def eightBytes : List U8 := [0#u8, 1#u8, 0#u8, 0#u8, 0#u8, 8#u8, 0#u8, 0#u8]
 
 /-- A receive context: IPv4 between two zero addresses, the source valid. -/
 def ctx0 : Udp.RecvCtx := { addrs := .v4 [0, 0, 0, 0] [0, 0, 0, 0] rfl rfl, sourceInvalid := false }
+
+/-- The worked datagram of `UdpProtoSpec`: from 192.0.2.1 port 1234 to
+198.51.100.2 port 53, Length 11, the data "abc", and its checksum 0x4A37,
+computed there by hand from RFC 768. -/
+def exBytes : List U8 :=
+  [4#u8, 210#u8, 0#u8, 53#u8, 0#u8, 11#u8, 0x4A#u8, 0x37#u8, 97#u8, 98#u8, 99#u8]
+
+/-- Eight octets of room for a header, then the data "abc". -/
+def exBlank : List U8 := [0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 97#u8, 98#u8, 99#u8]
+
+/-- The worked datagram's addresses, translated. -/
+def exNet : datagram.Addresses :=
+  .V4 (Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8] rfl)
+    (Std.Array.make 4#usize [198#u8, 51#u8, 100#u8, 2#u8] rfl)
+
+/-- The worked datagram's addresses, in the spec. -/
+def exAddrs : Udp.IpAddrs := .v4 [192, 0, 2, 1] [198, 51, 100, 2] rfl rfl
+
+/-- The receiver of the worked datagram: its addresses, a valid source. -/
+def exRecv : Udp.RecvCtx := { addrs := exAddrs, sourceInvalid := false }
+
+/-- The sender of the worked datagram, checksums on (the default). -/
+def exSend : Udp.SendCtx := { addrs := exAddrs }
 
 #rfc_acceptance UdpRfc.parse_rfc
   (witness := ⟨sl [], trivial⟩)
@@ -113,40 +138,124 @@ def ctx0 : Udp.RecvCtx := { addrs := .v4 [0, 0, 0, 0] [0, 0, 0, 0] rfl rfl, sour
     simp at hp)
   (pin := 788251132080808154)
 
+#rfc_acceptance UdpDatagram.read_rfc
+  (witness := ⟨sl [], trivial⟩)
+  (mutant datagram.read := fun _ => ok (.Err .Short))
+  (refutes := fun claim => by
+    obtain ⟨r, hr, hm⟩ := claim (sl exBytes)
+    rw [Result.ok.injEq] at hr
+    subst hr
+    obtain ⟨-, hrej⟩ := hm
+    have h' : Udp.parseHeader ((sl exBytes).val.map fun b : U8 => (⟨b.bv⟩ : UInt8)) = none :=
+      hrej ctx0
+    revert h'
+    decide +kernel)
+  (pin := 14047928429711716782)
+
+#rfc_acceptance UdpDatagram.computed_rfc
+  (witness := ⟨exNet, exAddrs, ⟨by decide +kernel, by decide +kernel⟩, sl exBlank,
+    by decide +kernel, trivial⟩)
+  (mutant datagram.computed := fun _ _ => ok 0#u16)
+  (refutes := fun claim => by
+    obtain ⟨c, hc, hv⟩ := claim exNet exAddrs ⟨by decide +kernel, by decide +kernel⟩ (sl exBlank)
+      (by decide +kernel)
+    rw [Result.ok.injEq] at hc
+    subst hc
+    revert hv
+    decide +kernel)
+  (pin := 17605810632525509624)
+
+#rfc_acceptance UdpDatagram.transmitted_rfc
+  (witness := ⟨0#u16, trivial⟩)
+  (mutant datagram.transmitted := fun c => ok c)
+  (refutes := fun claim => by
+    obtain ⟨x, hx, hv⟩ := claim 0#u16
+    rw [Result.ok.injEq] at hx
+    subst hx
+    revert hv
+    decide +kernel)
+  (pin := 15669613384415851430)
+
+#rfc_acceptance UdpDatagram.verify_rfc
+  (witness := ⟨sl exBytes, exNet, exRecv, ⟨by decide +kernel, by decide +kernel⟩, trivial⟩)
+  (mutant datagram.verify := fun _ _ => ok false)
+  (refutes := fun claim => by
+    obtain ⟨r, hr, hm⟩ := claim (sl exBytes) exNet exRecv ⟨by decide +kernel, by decide +kernel⟩
+    obtain ⟨r', hr', hm'⟩ := UdpDatagram.read_rfc (sl exBytes)
+    rw [hr, Result.ok.injEq] at hr'
+    cases hr'
+    rcases r with d | e
+    · obtain ⟨hp, -⟩ := hm'
+      obtain ⟨b, hb, hiff, -⟩ := hm
+      rw [Result.ok.injEq] at hb
+      subst hb
+      have hpe : Udp.parseHeader ((sl exBytes).val.map fun b : U8 => (⟨b.bv⟩ : UInt8)) =
+          some ⟨1234, 53, 11, 0x4A37⟩ := by decide +kernel
+      rw [hpe, Option.some.injEq] at hp
+      rw [← hp] at hiff
+      have hm2 : Udp.ChecksumMatches exRecv
+          ((sl exBytes).val.map fun b : U8 => (⟨b.bv⟩ : UInt8)) ⟨1234, 53, 11, 0x4A37⟩ := by
+        decide +kernel
+      exact absurd (hiff.2 hm2) (by decide)
+    · obtain ⟨hno, -⟩ := hm'
+      exact hno ⟨⟨1234, 53, 11, 0x4A37⟩, by decide +kernel,
+        by unfold Udp.LengthOk; decide +kernel⟩)
+  (pin := 2587633947478527472)
+
+#rfc_acceptance UdpDatagram.write_rfc
+  (witness := ⟨exNet, exSend, ⟨by decide +kernel, by decide +kernel⟩, 1234#u16, 53#u16,
+    .Computed, (fun h => by cases h), sl exBlank, trivial⟩)
+  (mutant datagram.write := fun _ _ _ _ o => ok (true, o))
+  (refutes := fun claim => by
+    obtain ⟨w, o', hw, -, henc, -⟩ := claim exNet exSend ⟨by decide +kernel, by decide +kernel⟩
+      1234#u16 53#u16 .Computed (fun h => by cases h) (sl exBlank)
+    rw [Result.ok.injEq, Prod.mk.injEq] at hw
+    obtain ⟨rfl, rfl⟩ := hw
+    obtain ⟨-, -, -, x, hx, -⟩ := henc rfl
+    have h0 := congrArg List.head? hx
+    have hd : (Udp.layout ⟨(1234#u16 : Std.U16).val, (53#u16 : Std.U16).val,
+        ((sl exBlank).val.drop Udp.headerLen).map fun b : U8 => (⟨b.bv⟩ : UInt8)⟩ x).head? =
+        (Udp.layout ⟨(1234#u16 : Std.U16).val, (53#u16 : Std.U16).val,
+        ((sl exBlank).val.drop Udp.headerLen).map fun b : U8 => (⟨b.bv⟩ : UInt8)⟩ 0).head? := rfl
+    rw [hd] at h0
+    revert h0
+    decide +kernel)
+  (pin := 13744233496275639388)
+
 /- The crate reads and writes the eight header octets (RFC 768 Format and
-Fields); `engines/udp` does the rest of reception and sending. So:
-`RejectAllowed` is covered for the two reasons the header gives
-(`truncatedHeader`, `lengthBelowMinimum`); the others need the payload length,
-the checksum or the IP context. The crate has no code for Length against the
-octets IP delivered or for the data octets (`LengthOk`, `datagramBytes`,
-`datagramData`), nor for the checksum (`pseudoHeader`, `zeroChecksumField`,
-`computedChecksum`, `transmittedChecksum`, `ChecksumMatches`: the caller gives
-`Header::new` its Checksum field), nor a datagram writer (`Encodes`,
-`EncodesRecommended`, `Datagram.Fits`: the caller gives `Header::new` its
-Length). The receive and send rules over the IP context (`AcceptAllowed`,
-`Receive`, the zero-checksum, tunnel, ICMP and specific-destination rules) are
-host behavior in `engines/udp`. -/
+Fields, `UdpRfc`) and whole datagrams (`UdpDatagram`): the octets IP
+delivered read as a header, the first Length octets and the data, the
+checksum over the pseudo-header, and a datagram written with its checksum.
+`engines/udp` does the rest of reception and sending through these. So:
+`RejectAllowed` is not covered as a whole. Its header and length reasons
+(`truncatedHeader`, `lengthBelowMinimum`, `lengthExceedsPayload`) are stated
+by `read_rfc` and its `checksumMismatch` by `verify_rfc`. The others
+(`zeroChecksumIPv6`, `zeroChecksumAddresses`, `noChecksumRefused`,
+`invalidSource`) need the receive context: the ports enabled for a zero
+checksum, the application's choice and IP's verdict on the source.
+`EncodesRecommended` adds that the sender picks a nonzero source port, which
+is the engine's choice. `pseudoHeader` and `zeroChecksumField` are stated
+inside `computedChecksum`, and `layout` inside `Encodes`; the helper
+constants `headerLen`, `be16` and `beBytes` are not rules. None of these is
+counted apart. The receive and send rules over the IP context
+(`AcceptAllowed`, `Receive`, the zero-checksum, tunnel, ICMP and
+specific-destination rules, `MayOmitChecksum`) are host behavior in
+`engines/udp`. -/
 #rfc_coverage (spec := UdpProtoSpec)
   Udp.decodeHeader => UdpRfc.parse_rfc
-  Udp.headerLen => UdpRfc.parse_rfc
-  Udp.RejectAllowed => UdpRfc.parse_rejects_rfc
   Udp.parseHeader => UdpRfc.read_rfc
-  Udp.be16 => UdpRfc.read_rfc
   Udp.headerBytes => UdpRfc.write_rfc
-  Udp.beBytes => UdpRfc.write_rfc
-  Udp.layout => UdpRfc.encode_rfc
   Udp.Header.Writable => UdpRfc.validate_rfc
-  Udp.LengthOk => not covered
-  Udp.datagramBytes => not covered
-  Udp.datagramData => not covered
-  Udp.pseudoHeader => not covered
-  Udp.zeroChecksumField => not covered
-  Udp.computedChecksum => not covered
-  Udp.transmittedChecksum => not covered
-  Udp.ChecksumMatches => not covered
-  Udp.Encodes => not covered
+  Udp.LengthOk => UdpDatagram.read_rfc
+  Udp.datagramBytes => UdpDatagram.read_rfc
+  Udp.datagramData => UdpDatagram.read_rfc
+  Udp.computedChecksum => UdpDatagram.computed_rfc
+  Udp.transmittedChecksum => UdpDatagram.transmitted_rfc
+  Udp.ChecksumMatches => UdpDatagram.verify_rfc
+  Udp.Encodes => UdpDatagram.write_rfc
+  Udp.Datagram.Fits => UdpDatagram.write_rfc
+  Udp.RejectAllowed => not covered
   Udp.EncodesRecommended => not covered
-  Udp.Datagram.Fits => not covered
   Udp.AcceptAllowed => not covered
   Udp.Receive => not covered
   Udp.ReceiveRecommended => not covered

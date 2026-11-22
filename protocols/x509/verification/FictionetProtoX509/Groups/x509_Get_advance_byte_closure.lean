@@ -8,7 +8,7 @@ public import FictionetProtoX509.Groups.x509_Frame
 public import FictionetProtoX509.Groups.x509_PendingChecks
 public import FictionetProtoX509.Groups.x509_Get_year_byte_closure
 public import FictionetProtoX509.Groups.x509_Get_bits_byte
-public import FictionetProtoX509.Groups.x509_Get_registered_id_byte_closure
+public import FictionetProtoX509.Groups.x509_Get_registered_id_byte
 public import FictionetProtoX509.Groups.x509_Get_keep_byte
 public import FictionetProtoX509.Groups.x509_Get_finish_byte
 public import FictionetProtoX509.Groups.x509_Get_advance_byte_closure_1

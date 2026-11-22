@@ -6,6 +6,7 @@ import QuicParamRfc
 import QuicFrameReject
 import QuicIntegerRfc
 import QuicPacketRfc
+import QuicPacketSplit
 import QuicWire
 import QuicPacketWire
 
@@ -170,6 +171,37 @@ theorem none31 : QuicSpec.NoFrameAt
     simp at hp)
   (pin := 15318277180803051113)
 
+#rfc_acceptance QuicPacketSplit.packet_split_rfc
+  (witness := ⟨sl [], 0#usize, trivial⟩)
+  (mutant quic.Packet.read := fun _ _ =>
+    ok (.Ok (.Short false false ⟨0#usize, 0#usize⟩ ⟨0#u32, 1#u8⟩ ⟨0#usize, 0#usize⟩, 0#usize)))
+  (refutes := fun claim => by
+    have h := claim (sl [64#u8]) 0#usize
+    rw [spec_ok] at h
+    obtain ⟨hf, -⟩ := h
+    have hb : QuicSpec.byte0 (List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) (sl [64#u8]).val) = 64 := by
+      decide
+    have hnl : ¬ QuicSpec.IsLong (List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) (sl [64#u8]).val) := by
+      unfold QuicSpec.IsLong; rw [hb]; decide
+    rcases hf with ⟨-, hp, -⟩ | ⟨hl, -⟩ | ⟨_, _, _, _, _, _, _, _, hl, -⟩
+    · simp [sl] at hp
+    · exact hnl hl
+    · exact hnl hl)
+  (pin := 16568574844224268311)
+
+#rfc_acceptance QuicPacketSplit.vn_decode_rfc
+  (witness := ⟨sl [], 0#usize, trivial⟩)
+  (mutant quic.Packet.read := fun _ _ =>
+    ok (.Ok (.VersionNegotiation 0#u8 ⟨0#u32, ⟨0#usize, 0#usize⟩, ⟨0#usize, 0#usize⟩⟩
+      ⟨⟨0#usize, 0#usize⟩, 0#usize, ()⟩, 0#usize)))
+  (refutes := fun claim => by
+    have h := claim (sl []) 0#usize
+    rw [spec_ok] at h
+    obtain ⟨vs, -, hl, -⟩ := h
+    unfold QuicSpec.IsLong QuicSpec.byte0 at hl
+    simp [sl] at hl)
+  (pin := 10332901023857952855)
+
 end QuicAcceptance
 
 #rfc_coverage (spec := QuicProtoSpec, WireVarint, QuicWire, QuicPacketWire)
@@ -201,16 +233,16 @@ end QuicAcceptance
   QuicSpec.IsLong => not covered
   QuicSpec.FixedBit => not covered
   QuicSpec.LongPrefix => QuicPacketRfc.packet_read_rfc
-  QuicSpec.FirstPacket => not covered
+  QuicSpec.FirstPacket => QuicPacketSplit.packet_split_rfc
   QuicSpec.DatagramPackets => not covered
   QuicSpec.DatagramSlices => not covered
   QuicSpec.PacketImage => QuicPacketRfc.packet_read_rfc
   QuicSpec.LongPnImage => QuicPacketRfc.packet_read_rfc
-  QuicSpec.WireDcid => not covered
+  QuicSpec.WireDcid => QuicPacketSplit.packet_split_rfc
   QuicSpec.PnOffsetOf => not covered
   QuicSpec.PnDecode => not covered
   QuicSpec.PnLenOk => not covered
-  QuicSpec.VnDecode => not covered
+  QuicSpec.VnDecode => QuicPacketSplit.vn_decode_rfc
   QuicSpec.StatelessResetEnc => not covered
   QuicSpec.ReservedVersion => not covered
   QuicSpec.VersionSupported => not covered

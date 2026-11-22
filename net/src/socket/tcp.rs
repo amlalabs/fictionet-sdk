@@ -9,9 +9,12 @@
 //! read, `close` a CLOSE (or an unbind of a binding), `abort` an ABORT. The
 //! socket's two buffers go down to TCP with the bind or open and come back
 //! when TCP closes the connection. Received octets are read where they lie
-//! in the receive buffer (`Tcp::readable`), as smoltcp's ring is. What the
-//! socket reports (its state, what is ready, the room to write) it reads
-//! from TCP's connection on its slot.
+//! in the receive buffer, and octets to send written into its free room,
+//! as smoltcp's rings are, through the layer (the many-streams interface's
+//! `InPlace`); what the socket reports (its state, what is ready, what is
+//! not yet acknowledged, the room to write) is STATUS's answer as it stands
+//! (RFC 9293 3.9.1.5), read the same way. Settings go to the connection as
+//! the layer's settings call.
 //!
 //! What differs from smoltcp:
 //! - A socket's `listen` and `connect` before its set is first polled are
@@ -20,9 +23,13 @@
 //!   SYN-RECEIVED included.
 //! - The engine's settings are the host's, the same for every connection:
 //!   an MSS of 1460 (an IPv4 path MTU of 1500), with timestamps, window
-//!   scaling, SACK and ECN offered, and every segment acknowledged at once.
-//!   `set_ack_delay` keeps the value it is given, which does not reach the
-//!   engine. A buffer holds at most 65536 octets of a connection's data.
+//!   scaling, SACK and ECN offered. A buffer holds at most 65536 octets of
+//!   a connection's data.
+//! - The delayed-ACK time is the connection's (`set_ack_delay`), 10 ms
+//!   unless set, as smoltcp's. The engine takes a time only under half a
+//!   second less its timer slack of 100 ms (RFC 9293 3.8.6.3, MUST-40), and
+//!   keeps the one it has for a longer one. A time of zero, like `None`,
+//!   acknowledges every segment at once.
 //! - A keep-alive interval sets the idle time before the first probe; the
 //!   time between probes is the engine's setting.
 //! - The initial sequence number is RFC 6528's: a clock and a keyed hash
@@ -32,12 +39,12 @@
 use fictionet_core::pool::Id;
 use fictionet_engine_sockets::{sockets, streams};
 use fictionet_engine_tcp::{
-    Changes, Endpoint, KeepAlive, OpenOptions, SendParams, Socket as Ends, State as Engine,
-    TcpConnection,
+    Changes, Endpoint, KeepAlive, OpenOptions, SendParams, Socket as Ends, SocketPair,
+    State as Engine, Status,
 };
 
 use crate::iface::{Context, Link, SocketHandle};
-use crate::stack::{Answer, Net, Opening, TcpMemory, send_of};
+use crate::stack::{Answer, Net, Opening, send_of};
 use crate::storage::ManagedSlice;
 use crate::time::Duration;
 use crate::wire::{IpAddress, IpEndpoint, IpListenEndpoint};
@@ -209,9 +216,6 @@ enum Intent {
     Connect,
 }
 
-/// A connection of the stack's TCP, as the socket reads it.
-type Connection<'a> = TcpConnection<TcpMemory<'a>>;
-
 /// A TCP socket.
 pub struct Socket<'a> {
     /// The set's stack and the socket's handle in the set, once added.
@@ -244,13 +248,11 @@ impl core::fmt::Debug for Socket<'_> {
         out.field("state", &self.state())
             .field("local", &self.local_endpoint())
             .field("remote", &self.remote_endpoint());
-        self.with_connection(|c| {
-            out.field("unsent", &c.unsent())
-                .field("flight", &c.in_flight())
-                .field("ready", &c.ready())
-                .field("snd_wnd", &c.snd_wnd())
-                .field("cwnd", &c.congestion_window())
-                .field("rcv_wnd", &c.rcv_wnd());
+        self.with_status(|s| {
+            out.field("unacknowledged", &s.unacknowledged)
+                .field("ready", &s.ready)
+                .field("snd_wnd", &s.send_window)
+                .field("rcv_wnd", &s.receive_window);
         });
         out.finish_non_exhaustive()
     }
@@ -278,7 +280,7 @@ impl<'a> Socket<'a> {
             timeout: None,
             keep_alive: None,
             nagle: true,
-            ack_delay: None,
+            ack_delay: Some(ACK_DELAY_DEFAULT),
         }
     }
 
@@ -295,18 +297,16 @@ impl<'a> Socket<'a> {
     fn current(&self, net: &Net<'a>) -> Option<Id> {
         match (self.connection, self.binding) {
             (Some(connection), _) => Some(connection),
-            (None, Some(binding)) => net.peek_accepted(binding),
+            (None, Some(binding)) => net.peek_accepted(binding).map(|(c, _)| c),
             (None, None) => None,
         }
     }
 
-    /// `f` of the socket's connection in TCP, if it has one.
-    fn with_connection<R>(&self, f: impl FnOnce(&Connection<'a>) -> R) -> Option<R> {
-        self.with_net(|net| {
-            let slot = net.slot_of(self.current(net)?)?;
-            net.tcp().connection(&slot).map(f)
-        })
-        .flatten()
+    /// `f` of STATUS's answer for the socket's connection as it stands, if
+    /// it has one.
+    fn with_status<R>(&self, f: impl FnOnce(&Status) -> R) -> Option<R> {
+        self.with_net(|net| net.status(self.current(net)?).map(|s| f(&s)))
+            .flatten()
     }
 
     /// Takes in what the stack keeps for the socket: the connection its
@@ -314,22 +314,15 @@ impl<'a> Socket<'a> {
     /// gave them back.
     fn refresh(&mut self, net: &mut Net<'a>) {
         if let Some(binding) = self.binding {
-            if let Some(connection) = net.accepted(binding) {
+            if let Some((connection, pair)) = net.accepted(binding) {
                 self.connection = Some(connection);
                 self.binding = None;
                 net.set(connection, self.changes());
                 // The binding has no record left: its backlog was one.
                 let _ = net.call(sockets::Command::Unbind { binding });
-                if let Some(pair) = net.slot_of(connection).and_then(|s| net.tcp().pair(&s)) {
-                    self.local = Some(IpEndpoint::new(
-                        IpAddress::from_engine(pair.local.address),
-                        pair.local.port,
-                    ));
-                    self.remote = Some(IpEndpoint::new(
-                        IpAddress::from_engine(pair.remote.address),
-                        pair.remote.port,
-                    ));
-                }
+                let (local, remote) = ends_of(&pair);
+                self.local = Some(local);
+                self.remote = Some(remote);
             } else if let Some(buffers) = net.returned(binding) {
                 self.buffers = Some(buffers);
                 self.binding = None;
@@ -351,12 +344,6 @@ impl<'a> Socket<'a> {
         let net = shared.net.as_mut()?;
         self.refresh(net);
         Some(f(self, net))
-    }
-
-    /// The connection's slot in TCP, after taking in what the stack keeps.
-    fn slot(&self, net: &Net<'a>) -> Option<(Id, Id)> {
-        let connection = self.connection?;
-        Some((connection, net.slot_of(connection)?))
     }
 
     /// Joins the socket to its set's stack, as the set's `handle`.
@@ -416,6 +403,7 @@ impl<'a> Socket<'a> {
             timeout_ms: Some(self.timeout.map(|d| d.total_millis())),
             keep_alive: Some(keep_alive_of(self.keep_alive)),
             nagle: Some(self.nagle),
+            ack_delay: Some(ack_delay_of(self.ack_delay)),
             ..Changes::kept()
         }
     }
@@ -519,7 +507,6 @@ impl<'a> Socket<'a> {
                 return false;
             };
             net.call(sockets::Command::Stream { connection, call })
-                .is_ok()
         })
         .unwrap_or(false)
     }
@@ -540,7 +527,7 @@ impl<'a> Socket<'a> {
     /// The connection's state.
     #[must_use]
     pub fn state(&self) -> State {
-        if let Some(state) = self.with_connection(Connection::state) {
+        if let Some(state) = self.with_status(|s| s.state) {
             return state_of(state);
         }
         if self.binding.is_some() || self.intent == Intent::Listen {
@@ -603,25 +590,19 @@ impl<'a> Socket<'a> {
     /// The octets waiting to be read.
     #[must_use]
     pub fn recv_queue(&self) -> usize {
-        self.with_connection(|c| c.ready() as usize).unwrap_or(0)
+        self.with_net(|net| self.current(net).map_or(0, |c| net.ready(c) as usize))
+            .unwrap_or(0)
     }
 
     /// The octets written and not yet acknowledged.
     #[must_use]
     pub fn send_queue(&self) -> usize {
-        self.with_connection(|c| {
-            let flight = match c.state() {
-                Engine::SynSent | Engine::SynReceived => c.in_flight().saturating_sub(1),
-                _ => c.in_flight(),
-            };
-            (c.unsent() + flight) as usize
-        })
-        .unwrap_or(0)
+        self.with_status(|s| s.unacknowledged as usize).unwrap_or(0)
     }
 
     /// Room in the send buffer now.
     fn send_room(&self) -> usize {
-        self.with_connection(|c| c.send_room() as usize)
+        self.with_net(|net| self.current(net).map_or(0, |c| net.room(c)))
             .unwrap_or(0)
     }
 
@@ -650,20 +631,12 @@ impl<'a> Socket<'a> {
             .or_else(|| self.pair().map(|(_, remote)| remote))
     }
 
-    /// The connection's socket pair, from TCP.
+    /// The socket pair of the connection a listening socket's accept took,
+    /// as the layer told it.
     fn pair(&self) -> Option<(IpEndpoint, IpEndpoint)> {
-        self.with_net(|net| {
-            let slot = net.slot_of(self.current(net)?)?;
-            let pair = net.tcp().pair(&slot)?;
-            Some((
-                IpEndpoint::new(IpAddress::from_engine(pair.local.address), pair.local.port),
-                IpEndpoint::new(
-                    IpAddress::from_engine(pair.remote.address),
-                    pair.remote.port,
-                ),
-            ))
-        })
-        .flatten()
+        let binding = self.binding?;
+        self.with_net(|net| net.peek_accepted(binding).map(|(_, pair)| ends_of(&pair)))
+            .flatten()
     }
 
     /// What it listens on.
@@ -698,17 +671,17 @@ impl<'a> Socket<'a> {
         self.change();
     }
 
-    /// The delayed-ACK time asked for. The host acknowledges every segment
-    /// at once, for every connection (RFC 9293 3.8.6.3 allows either).
+    /// The delayed-ACK time (RFC 9293 3.8.6.3).
     #[must_use]
     pub const fn ack_delay(&self) -> Option<Duration> {
         self.ack_delay
     }
 
-    /// Asks for a delayed-ACK time; kept and read back, the host's setting
-    /// is the one used.
-    pub const fn set_ack_delay(&mut self, duration: Option<Duration>) {
+    /// Sets the delayed-ACK time: `None` acknowledges every segment at
+    /// once.
+    pub fn set_ack_delay(&mut self, duration: Option<Duration>) {
         self.ack_delay = duration;
+        self.change();
     }
 
     /// Whether Nagle's algorithm is on (RFC 9293 3.7.4).
@@ -875,9 +848,9 @@ impl<'a> Socket<'a> {
         let mut f = Some(f);
         let written = self.with_net_mut(|socket, net| {
             let f = f.take()?;
-            let slot = socket.slot(net);
-            let room = match slot {
-                Some((_, slot)) if net.takes_send() => net.tcp_mut().writable_front_mut(&slot),
+            let connection = socket.connection;
+            let room = match connection {
+                Some(connection) if net.takes_send() => net.writable_front_mut(connection),
                 _ => None,
             };
             let (n, result) = match room {
@@ -888,7 +861,7 @@ impl<'a> Socket<'a> {
                 }
                 None => f(&mut []),
             };
-            if let (Some((connection, _)), true) = (slot, n > 0) {
+            if let (Some(connection), true) = (connection, n > 0) {
                 let _ = net.call(send_of(connection, n as u64));
             }
             Some(result)
@@ -914,9 +887,9 @@ impl<'a> Socket<'a> {
     {
         self.check_recv()?;
         let read = self.with_net_mut(|socket, net| {
-            let slot = socket.slot(net);
-            let front = match slot {
-                Some((_, slot)) => net.tcp_mut().readable_front_mut(&slot),
+            let connection = socket.connection;
+            let front = match connection {
+                Some(connection) => net.readable_front_mut(connection),
                 None => None,
             };
             let (n, result) = match front {
@@ -927,7 +900,7 @@ impl<'a> Socket<'a> {
                 }
                 None => f(&mut []),
             };
-            if let (Some((connection, _)), true) = (slot, n > 0) {
+            if let (Some(connection), true) = (connection, n > 0) {
                 let call = streams::Call::Receive { count: n as u64 };
                 let _ = net.call(sockets::Command::Stream { connection, call });
             }
@@ -962,10 +935,10 @@ impl<'a> Socket<'a> {
     pub fn peek_slice(&mut self, data: &mut [u8]) -> Result<usize, RecvError> {
         self.check_recv()?;
         let copied = self.with_net_mut(|socket, net| {
-            let Some((_, slot)) = socket.slot(net) else {
+            let Some(connection) = socket.connection else {
                 return 0;
             };
-            let (first, second) = net.tcp().readable(&slot);
+            let (first, second) = net.readable(connection);
             let a = first.len().min(data.len());
             data[..a].copy_from_slice(&first[..a]);
             let b = second.len().min(data.len() - a);
@@ -989,12 +962,35 @@ impl<'a> Socket<'a> {
     }
 }
 
+/// The two ends of `pair`: this end, then the peer's.
+const fn ends_of(pair: &SocketPair) -> (IpEndpoint, IpEndpoint) {
+    (
+        IpEndpoint::new(IpAddress::from_engine(pair.local.address), pair.local.port),
+        IpEndpoint::new(
+            IpAddress::from_engine(pair.remote.address),
+            pair.remote.port,
+        ),
+    )
+}
+
 /// Copies as much of `data` as fits into `room`; gives how many, twice, as
 /// a `send` closure gives its length and result.
 fn put(room: &mut [u8], data: &[u8]) -> (usize, usize) {
     let n = room.len().min(data.len());
     room[..n].copy_from_slice(&data[..n]);
     (n, n)
+}
+
+/// The delayed-ACK time a socket starts with, smoltcp's.
+const ACK_DELAY_DEFAULT: Duration = Duration::from_millis(10);
+
+/// The engine's delayed-ACK time for a socket's, in whole milliseconds:
+/// none for none or zero.
+const fn ack_delay_of(delay: Option<Duration>) -> Option<u64> {
+    match delay {
+        Some(d) if d.total_millis() > 0 => Some(d.total_millis()),
+        _ => None,
+    }
 }
 
 /// The keep-alive settings for an interval: on after `interval` of quiet,
