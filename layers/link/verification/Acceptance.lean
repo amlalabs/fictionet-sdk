@@ -13,11 +13,24 @@ open Link.Examples
 
 namespace LinkLayerAcceptance
 
-/-- An empty cache place. -/
-def noNeighbour : Neighbour := ⟨0#u32, Std.Array.repeat 6#usize 0#u8, 0#u64⟩
-
-/-- An empty owed place. -/
-def noOwed : Owed := ⟨0#u16, Std.Array.repeat 6#usize 0#u8, 0#u32, 0#u32⟩
+/-- Neighbor Discovery with nothing learned yet: `Nd::new`'s fields with
+`ReachableTime` at its base value. -/
+def xNd : nd.Nd :=
+  { own := Std.Array.repeat 4#usize nd.NO_OWN
+    own_len := 0#usize
+    cache := Std.Array.repeat 8#usize nd.NO_NEIGHBOUR6
+    routers := Std.Array.repeat 2#usize nd.NO_ROUTER6
+    base_reachable_ms := nd.REACHABLE_TIME_MS
+    reachable_ms := nd.REACHABLE_TIME_MS
+    retrans_ms := nd.RETRANS_TIMER_MS
+    cur_hop_limit := 0#u8
+    link_mtu := nd.MAX_ETHERNET_MTU
+    dad_transmits := nd.DUP_ADDR_DETECT_TRANSMITS
+    loopback := .No
+    solicitations := 0#u8
+    solicit_at := core.num.U64.MAX
+    seed := 1#u64
+    generation := 0#u64 }
 
 /-- The link as station X: Ethernet at `xMac` (2:0:0:0:0:1), an empty cache. -/
 def x : Link :=
@@ -25,13 +38,14 @@ def x : Link :=
     address := Std.Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8]
     addresses := Std.Array.repeat 4#usize 0#u32
     addresses_len := 0#usize
-    neighbours := Std.Array.repeat 8#usize noNeighbour
-    asked := 0#u32
-    asked_at := 0#u64
-    owed := Std.Array.repeat 2#usize noOwed
+    neighbours := Std.Array.repeat 8#usize NONE
+    keep_ms := KEEP_MS
+    nd := xNd
+    owed := Std.Array.repeat 8#usize NOTHING_OWED
     owed_start := 0#usize
     owed_len := 0#usize
-    now := 0#u64 }
+    now := 0#u64
+    due := core.num.U64.MAX }
 
 /-- The limited broadcast address, 255.255.255.255. -/
 def allOnes : Std.Array U8 4#usize := Std.Array.make 4#usize [255#u8, 255#u8, 255#u8, 255#u8]
@@ -47,9 +61,9 @@ def buffer : Slice U8 := Slice.from (List.replicate 60 0#u8) (by simp only [List
 def xStation : Link.Arp.Station := ⟨Link.Arp.hrdEthernet, xMac.toList, [(Link.Eth.etherTypeIPv4, xIp)]⟩
 
 theorem x_header : Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.header x toAll =
-    ok (some ⟨HEADER, ()⟩) := by
+    ok (some ⟨HEADER, (), MIN_FRAME⟩) := by
   rw [LinkStationSend.header_eth _ _ rfl]
-  rw [show toAll.next_hop = .V4 allOnes from rfl, LinkStationSend.destination_broadcast _ _ _ rfl]
+  rw [show toAll.next_hop = .V4 allOnes from rfl, LinkStationSend.destination_broadcast _ _ rfl]
   simp only [Std.bind_ok]
 
 theorem x_cache : ∀ n ∈ x.neighbours.val, n.address.val ≠ 0 → x.now.val < n.until.val →
@@ -59,16 +73,16 @@ theorem x_cache : ∀ n ∈ x.neighbours.val, n.address.val ≠ 0 → x.now.val 
   intro n hn h0
   simp only [x, Std.Array.repeat_val, List.mem_replicate] at hn
   rw [hn.2] at h0
-  exact absurd rfl h0
+  simp [NONE] at h0
 
 #rfc_acceptance LinkStationSend.wrap_sends
-  (witness := ⟨x, toAll, allOnes, buffer, xStation, [], ⟨HEADER, ()⟩, rfl, rfl, x_header,
+  (witness := ⟨x, 0#u64, toAll, allOnes, buffer, xStation, [], ⟨HEADER, (), MIN_FRAME⟩, rfl, rfl, x_header,
     by simp [buffer, HEADER], by simp [buffer], rfl, rfl, by decide, x_cache, trivial⟩)
   (mutant Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.wrap :=
     fun s _ _ out => ok (s, out))
   (refutes := fun claim => by
-    obtain ⟨out', e, -, -, -, -, dst, src, -, how, -, ⟨-, -, -, -, -, -, pad, -, hwire⟩, -⟩ :=
-      claim x toAll allOnes buffer xStation [] ⟨HEADER, ()⟩ rfl rfl x_header (by simp [buffer, HEADER]) (by simp [buffer])
+    obtain ⟨out', e, -, -, -, -, -, dst, src, -, how, -, ⟨-, -, -, -, -, -, pad, -, hwire⟩, -⟩ :=
+      claim x 0#u64 toAll allOnes buffer xStation [] ⟨HEADER, (), MIN_FRAME⟩ rfl rfl x_header (by simp [buffer, HEADER]) (by simp [buffer])
         rfl rfl (by decide) x_cache
     simp only [ok.injEq, Prod.mk.injEq, true_and] at e
     subst e
@@ -80,7 +94,7 @@ theorem x_cache : ∀ n ∈ x.neighbours.val, n.address.val ≠ 0 → x.now.val 
     · simp only [allOnes, Std.Array.make, Std.Array.from_val, List.map_cons, List.map_nil, List.cons.injEq] at hab
       rw [← hab.1] at h14
       revert h14; decide)
-  (pin := 7424974945169635895)
+  (pin := 6226505410377360206)
 
 end LinkLayerAcceptance
 
