@@ -16,16 +16,14 @@
 //! reader, Huffman strings through the Huffman decoder, counting the octets
 //! they decode to), the second copies the octets of a field line or a table
 //! entry once its references resolve and it fits. Decoded field lines go
-//! into a `Lines` arena the caller allocates once; the table and a scratch
-//! entry are allocated once, in `Decoder::new`. Nothing is allocated per
-//! section or per instruction.
+//! into a `Lines` arena, and the table and a scratch entry live in memory
+//! the caller provides, sized by [`layout`] and [`lines_layout`]. Nothing
+//! is allocated.
 
 use crate::qpack::{STATIC_BYTES, STATIC_ROWS};
-use alloc::vec;
-use alloc::vec::Vec;
 use fictionet_codec::parse::{Bytewise, Fed};
 use fictionet_core::Source;
-use fictionet_proto_hpack::table::Table;
+use fictionet_proto_hpack::table::{self, Row, Table};
 use fictionet_proto_huffman::huffman::{decode_into, decoded_len};
 use fictionet_proto_prefix_int::prefix_int::Integer;
 
@@ -542,7 +540,12 @@ fn piece_length(piece: Piece) -> usize {
 }
 
 /// Writes a piece's octets into all of `to`, which is as long as the piece.
-fn fill(piece: Piece, wire: &[u8], table: &Table, to: &mut [u8]) {
+fn fill<O: AsRef<[u8]> + AsMut<[u8]>, R: AsRef<[Row]> + AsMut<[Row]>>(
+    piece: Piece,
+    wire: &[u8],
+    table: &Table<O, R>,
+    to: &mut [u8],
+) {
     match piece {
         Piece::Fixed { start, length } => {
             to.copy_from_slice(&STATIC_BYTES[start..start + length]);
@@ -584,7 +587,10 @@ fn static_pair(index: u64) -> Option<Pair> {
 }
 
 /// The dynamic entry `newer` places before the newest, 0 the newest.
-fn ring_pair(table: &Table, newer: u64) -> Option<Pair> {
+fn ring_pair<O: AsRef<[u8]> + AsMut<[u8]>, R: AsRef<[Row]> + AsMut<[Row]>>(
+    table: &Table<O, R>,
+    newer: u64,
+) -> Option<Pair> {
     if newer >= table.len() as u64 {
         return None;
     }
@@ -618,38 +624,56 @@ pub struct Line {
     pub never: bool,
 }
 
+/// The memory a `Lines` with a budget of `budget` needs: `budget` octets
+/// and `budget / 32` rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LinesLayout {
+    /// The octets of the lines.
+    pub octets: usize,
+    /// The rows, one per line.
+    pub rows: usize,
+}
+
+/// The memory a `Lines` with a budget of `budget` needs.
+#[must_use]
+pub const fn lines_layout(budget: usize) -> LinesLayout {
+    LinesLayout {
+        octets: budget,
+        rows: budget / OVERHEAD,
+    }
+}
+
 /// The field lines of the last decoded section, in section order, within a
 /// budget on their size: each line's octets plus 32, the size RFC 9114
-/// section 4.2.2 limits with SETTINGS_MAX_FIELD_SECTION_SIZE.
+/// section 4.2.2 limits with SETTINGS_MAX_FIELD_SECTION_SIZE. Its octets
+/// `O` and rows `L` are memory the caller provides.
 #[derive(Clone, Debug)]
-pub struct Lines {
-    octets: Vec<u8>,
+pub struct Lines<O, L> {
+    octets: O,
     used: usize,
-    rows: Vec<Line>,
+    rows: L,
     count: usize,
     charged: usize,
     budget: usize,
 }
 
-impl Lines {
-    /// Room for lines whose sizes sum to at most `budget`, allocated now.
-    pub fn with_budget(budget: usize) -> Self {
-        Self {
-            octets: vec![0; budget],
+impl<O: AsRef<[u8]> + AsMut<[u8]>, L: AsRef<[Line]> + AsMut<[Line]>> Lines<O, L> {
+    /// Room for lines whose sizes sum to at most the length of `octets`,
+    /// the budget. `None` unless `rows` is the length [`lines_layout`]
+    /// gives for the budget.
+    pub fn new(octets: O, rows: L) -> Option<Self> {
+        let budget = octets.as_ref().len();
+        if rows.as_ref().len() != lines_layout(budget).rows {
+            return None;
+        }
+        Some(Self {
+            octets,
             used: 0,
-            rows: vec![
-                Line {
-                    start: 0,
-                    name: 0,
-                    value: 0,
-                    never: false,
-                };
-                budget / OVERHEAD
-            ],
+            rows,
             count: 0,
             charged: 0,
             budget,
-        }
+        })
     }
 
     /// The number of lines.
@@ -672,7 +696,7 @@ impl Lines {
         if index >= self.count {
             return None;
         }
-        Some(self.rows[index])
+        Some(self.rows.as_ref()[index])
     }
 
     /// The octets of the `index`th line, its name then its value.
@@ -680,8 +704,8 @@ impl Lines {
         if index >= self.count {
             return &[];
         }
-        let row = self.rows[index];
-        &self.octets[row.start..row.start + row.name + row.value]
+        let row = self.rows.as_ref()[index];
+        &self.octets.as_ref()[row.start..row.start + row.name + row.value]
     }
 
     fn clear(&mut self) {
@@ -691,7 +715,13 @@ impl Lines {
     }
 
     /// Appends the line `pair` gives, if its size fits the budget.
-    fn put(&mut self, pair: Pair, never: bool, wire: &[u8], table: &Table) -> Result<(), Fault> {
+    fn put<TO: AsRef<[u8]> + AsMut<[u8]>, TR: AsRef<[Row]> + AsMut<[Row]>>(
+        &mut self,
+        pair: Pair,
+        never: bool,
+        wire: &[u8],
+        table: &Table<TO, TR>,
+    ) -> Result<(), Fault> {
         let name = piece_length(pair.name);
         let value = piece_length(pair.value);
         let room = self.budget - self.charged;
@@ -704,15 +734,25 @@ impl Lines {
         if value > room - OVERHEAD - name {
             return Err(Fault::TooLarge);
         }
-        if self.count >= self.rows.len() {
+        if self.count >= self.rows.as_ref().len() {
             return Err(Fault::TooLarge);
         }
         let start = self.used;
         let middle = start + name;
         let end = middle + value;
-        fill(pair.name, wire, table, &mut self.octets[start..middle]);
-        fill(pair.value, wire, table, &mut self.octets[middle..end]);
-        self.rows[self.count] = Line {
+        fill(
+            pair.name,
+            wire,
+            table,
+            &mut self.octets.as_mut()[start..middle],
+        );
+        fill(
+            pair.value,
+            wire,
+            table,
+            &mut self.octets.as_mut()[middle..end],
+        );
+        self.rows.as_mut()[self.count] = Line {
             start,
             name,
             value,
@@ -894,32 +934,74 @@ impl ParsedInstruction<'_> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EncoderStreamError;
 
-/// The decoder of one connection.
+/// The memory a decoder with a table of at most `max_capacity` octets,
+/// holding at most `held_max` sections, needs: the table's octets and rows
+/// (`fictionet_proto_hpack::table::layout`), a scratch entry of
+/// `max_capacity` octets, and `held_max` held rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Layout {
+    /// The table's octets.
+    pub table_octets: usize,
+    /// The table's rows.
+    pub table_rows: usize,
+    /// The scratch entry's octets.
+    pub scratch: usize,
+    /// The held sections.
+    pub held: usize,
+}
+
+/// The memory a decoder with a table of at most `max_capacity` octets,
+/// holding at most `held_max` sections, needs.
+#[must_use]
+pub const fn layout(max_capacity: usize, held_max: usize) -> Layout {
+    let ring = table::layout(max_capacity);
+    Layout {
+        table_octets: ring.octets,
+        table_rows: ring.rows,
+        scratch: max_capacity,
+        held: held_max,
+    }
+}
+
+/// The decoder of one connection. Its table's octets `O` and rows `R`, its
+/// scratch entry `S` and its held sections `H` are memory the caller
+/// provides.
 #[derive(Clone, Debug)]
-pub struct Decoder {
-    table: Table,
-    scratch: Vec<u8>,
+pub struct Decoder<O, R, S, H> {
+    table: Table<O, R>,
+    scratch: S,
     capacity: usize,
     max_capacity: usize,
     inserted: u64,
     blocked_streams: usize,
-    held: Vec<Held>,
+    held: H,
     held_count: usize,
     limits: Limits,
     excess: Excess,
 }
 
-impl Decoder {
-    /// A decoder that advertised `max_capacity` as
+impl<
+    O: AsRef<[u8]> + AsMut<[u8]>,
+    R: AsRef<[Row]> + AsMut<[Row]>,
+    S: AsRef<[u8]> + AsMut<[u8]>,
+    H: AsRef<[Held]> + AsMut<[Held]>,
+> Decoder<O, R, S, H>
+{
+    /// A decoder whose table is on `octets` and `rows`, with `scratch` for
+    /// the entry being inserted and `held` for the sections it holds on
+    /// blocked streams. It advertised the length of `octets` as
     /// SETTINGS_QPACK_MAX_TABLE_CAPACITY and `blocked_streams` as
-    /// SETTINGS_QPACK_BLOCKED_STREAMS, holding at most `held_max` sections
-    /// on blocked streams. `None` when the limits admit fewer than nine
+    /// SETTINGS_QPACK_BLOCKED_STREAMS, and holds at most `held.len()`
+    /// sections. `None` when `rows` and `scratch` are not the lengths
+    /// [`layout`] gives, or when the limits admit fewer than nine
     /// continuation octets, fewer than 62-bit integers need, or more than
     /// the reader can count.
     pub fn new(
-        max_capacity: usize,
+        octets: O,
+        rows: R,
+        scratch: S,
+        held: H,
         blocked_streams: usize,
-        held_max: usize,
         limits: Limits,
         excess: Excess,
     ) -> Option<Self> {
@@ -929,21 +1011,21 @@ impl Decoder {
         if limits.octets_max > usize::MAX - 2 {
             return None;
         }
+        let max_capacity = octets.as_ref().len();
+        if scratch.as_ref().len() != max_capacity {
+            return None;
+        }
+        let Some(dynamic) = Table::new(octets, rows) else {
+            return None;
+        };
         Some(Self {
-            table: Table::new(max_capacity),
-            scratch: vec![0; max_capacity],
+            table: dynamic,
+            scratch,
             capacity: 0,
             max_capacity,
             inserted: 0,
             blocked_streams,
-            held: vec![
-                Held {
-                    stream: 0,
-                    required: 0,
-                    base: 0
-                };
-                held_max
-            ],
+            held,
             held_count: 0,
             limits,
             excess,
@@ -951,7 +1033,7 @@ impl Decoder {
     }
 
     /// The dynamic table.
-    pub fn table(&self) -> &Table {
+    pub const fn table(&self) -> &Table<O, R> {
         &self.table
     }
 
@@ -970,7 +1052,7 @@ impl Decoder {
         if index >= self.held_count {
             return None;
         }
-        Some(self.held[index])
+        Some(self.held.as_ref()[index])
     }
 
     /// Sections 4.3 and 7.4 (`Qpack.processEncoderStream`): applies the
@@ -1101,14 +1183,20 @@ impl Decoder {
         if value > capacity - OVERHEAD - name {
             return Err(EncoderStreamError);
         }
-        fill(entry.name, bytes, &self.table, &mut self.scratch[..name]);
+        fill(
+            entry.name,
+            bytes,
+            &self.table,
+            &mut self.scratch.as_mut()[..name],
+        );
         fill(
             entry.value,
             bytes,
             &self.table,
-            &mut self.scratch[name..name + value],
+            &mut self.scratch.as_mut()[name..name + value],
         );
-        self.table.insert(capacity, &self.scratch, 0, name, value);
+        self.table
+            .insert(capacity, self.scratch.as_ref(), 0, name, value);
         self.inserted += 1;
         Ok(())
     }
@@ -1117,12 +1205,12 @@ impl Decoder {
     /// against the table, with the section's Required Insert Count and
     /// Base, decoded into `out` in order. Gives one more than the largest
     /// dynamic absolute index referenced, or 0.
-    pub fn decode_lines(
+    pub fn decode_lines<LO: AsRef<[u8]> + AsMut<[u8]>, LL: AsRef<[Line]> + AsMut<[Line]>>(
         &self,
         body: &[u8],
         prefix: Prefix,
         carrier: Carrier,
-        out: &mut Lines,
+        out: &mut Lines<LO, LL>,
     ) -> Result<u64, Fault> {
         out.clear();
         let mut at = 0;
@@ -1143,13 +1231,13 @@ impl Decoder {
 
     /// One representation at `at`: the position after it, and one more
     /// than the dynamic absolute index it references, or 0.
-    fn line(
+    fn line<LO: AsRef<[u8]> + AsMut<[u8]>, LL: AsRef<[Line]> + AsMut<[Line]>>(
         &self,
         body: &[u8],
         at: usize,
         prefix: Prefix,
         carrier: Carrier,
-        out: &mut Lines,
+        out: &mut Lines<LO, LL>,
     ) -> Result<(usize, u64), Fault> {
         let found = match read_representation(body, at, self.limits) {
             Ok(found) => found,
@@ -1236,12 +1324,12 @@ impl Decoder {
 
     /// Section 4.5 (`Qpack.decodeBody`): the representations decoded, and
     /// the Required Insert Count checked against the largest reference.
-    fn decode_body(
+    fn decode_body<LO: AsRef<[u8]> + AsMut<[u8]>, LL: AsRef<[Line]> + AsMut<[Line]>>(
         &self,
         body: &[u8],
         prefix: Prefix,
         carrier: Carrier,
-        out: &mut Lines,
+        out: &mut Lines<LO, LL>,
     ) -> Outcome {
         match self.decode_lines(body, prefix, carrier, out) {
             Ok(need) => {
@@ -1265,7 +1353,12 @@ impl Decoder {
     /// Count is above the insert count, or that arrives while the stream
     /// holds a section, is held, unless that would block more streams than
     /// the decoder allows.
-    pub fn decode_section(&mut self, stream: u64, section: &[u8], out: &mut Lines) -> Outcome {
+    pub fn decode_section<LO: AsRef<[u8]> + AsMut<[u8]>, LL: AsRef<[Line]> + AsMut<[Line]>>(
+        &mut self,
+        stream: u64,
+        section: &[u8],
+        out: &mut Lines<LO, LL>,
+    ) -> Outcome {
         out.clear();
         let carrier = carrier_of(stream);
         let first = match read_int(section, 0, 8, self.limits) {
@@ -1308,10 +1401,10 @@ impl Decoder {
         if blocked > self.blocked_streams {
             return Outcome::Failed(Scope::Connection);
         }
-        if self.held_count >= self.held.len() {
+        if self.held_count >= self.held.as_ref().len() {
             return Outcome::Full;
         }
-        self.held[self.held_count] = Held {
+        self.held.as_mut()[self.held_count] = Held {
             stream,
             required: prefix.required,
             base: prefix.base,
@@ -1328,7 +1421,7 @@ impl Decoder {
     fn holds(&self, stream: u64) -> bool {
         let mut index = 0;
         while index < self.held_count {
-            if self.held[index].stream == stream {
+            if self.held.as_ref()[index].stream == stream {
                 return true;
             }
             index += 1;
@@ -1340,7 +1433,7 @@ impl Decoder {
     fn blocks(&self, stream: u64, inserted: u64) -> bool {
         let mut index = 0;
         while index < self.held_count {
-            let row = self.held[index];
+            let row = self.held.as_ref()[index];
             if row.stream == stream {
                 if row.required > inserted {
                     return true;
@@ -1368,13 +1461,13 @@ impl Decoder {
     /// Whether the held section at `index` needs more than `inserted` and
     /// no earlier one on its stream does.
     fn first_blocked(&self, index: usize, inserted: u64) -> bool {
-        let row = self.held[index];
+        let row = self.held.as_ref()[index];
         if row.required <= inserted {
             return false;
         }
         let mut earlier = 0;
         while earlier < index {
-            let other = self.held[earlier];
+            let other = self.held.as_ref()[earlier];
             if other.stream == row.stream {
                 if other.required > inserted {
                     return false;
@@ -1390,7 +1483,7 @@ impl Decoder {
     fn earliest(&self, stream: u64) -> usize {
         let mut index = 0;
         while index < self.held_count {
-            if self.held[index].stream == stream {
+            if self.held.as_ref()[index].stream == stream {
                 return index;
             }
             index += 1;
@@ -1402,7 +1495,8 @@ impl Decoder {
     fn drop_held(&mut self, index: usize) {
         let mut at = index;
         while at + 1 < self.held_count {
-            self.held[at] = self.held[at + 1];
+            let next = self.held.as_ref()[at + 1];
+            self.held.as_mut()[at] = next;
             at += 1;
         }
         self.held_count -= 1;
@@ -1411,7 +1505,12 @@ impl Decoder {
     /// Section 2.2.1 (`Qpack.resumeSection`): once `stream` is unblocked,
     /// decodes its earliest held section, whose representations the caller
     /// kept as `body`. `None` while the stream is blocked or holds nothing.
-    pub fn resume(&mut self, stream: u64, body: &[u8], out: &mut Lines) -> Option<Outcome> {
+    pub fn resume<LO: AsRef<[u8]> + AsMut<[u8]>, LL: AsRef<[Line]> + AsMut<[Line]>>(
+        &mut self,
+        stream: u64,
+        body: &[u8],
+        out: &mut Lines<LO, LL>,
+    ) -> Option<Outcome> {
         out.clear();
         if self.blocks(stream, self.inserted) {
             return None;
@@ -1420,7 +1519,7 @@ impl Decoder {
         if index >= self.held_count {
             return None;
         }
-        let held = self.held[index];
+        let held = self.held.as_ref()[index];
         let prefix = Prefix {
             required: held.required,
             base: held.base,
@@ -1438,9 +1537,9 @@ impl Decoder {
         let mut kept = 0;
         let mut index = 0;
         while index < self.held_count {
-            let row = self.held[index];
+            let row = self.held.as_ref()[index];
             if row.stream != stream {
-                self.held[kept] = row;
+                self.held.as_mut()[kept] = row;
                 kept += 1;
             }
             index += 1;
