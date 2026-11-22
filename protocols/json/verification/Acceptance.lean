@@ -9,7 +9,9 @@ against `rfc/json` (`JsonProtoSpec`), and the coverage of the spec's codec
 rules. See `core/verification/README.md`, "The RFC acceptance test".
 
 Witnesses and refutations use RFC 4648 §10's vector "f" / "Zg", the empty
-octet string, the JSON text `null` and the byte `x`, which is no JSON text. -/
+octet string, and the JSON texts `null` and `true`. The decoders' mutant
+returns the document of `null` whatever the input; it fails on the input
+`true`, whose value that document does not hold. -/
 
 open Aeneas Aeneas.Std Result fictionet_proto_json JsonBase64Rfc JsonRfc
 
@@ -71,8 +73,9 @@ def none' : Slice U8 := Slice.from [] (by simp)
     fun capacity _ limits => fictionet_proto_json.decode capacity nullText limits)
   (refutes := fun claim => by
     obtain ⟨document, decoded⟩ := null_decode
-    exact x_not_json (claim 1#usize xText nullLimits document decoded))
-  (pin := 14870290168067609770)
+    exact null_document_not_true (decode_ijson 1#usize nullText nullLimits document decoded)
+      (claim 1#usize trueText nullLimits document decoded))
+  (pin := 12687567408949793634)
 
 #rfc_acceptance decode_canonical_ijson
   (witness := by
@@ -82,21 +85,24 @@ def none' : Slice U8 := Slice.from [] (by simp)
     fun capacity _ limits => decode_canonical capacity nullText limits)
   (refutes := fun claim => by
     obtain ⟨document, decoded⟩ := null_decode_canonical
-    exact x_not_json (claim 1#usize xText nullLimits document decoded))
-  (pin := 10155900182612655502)
+    exact null_document_not_true
+      (decode_canonical_ijson 1#usize nullText nullLimits document decoded)
+      (claim 1#usize trueText nullLimits document decoded))
+  (pin := 7974369484029612077)
 
 /- Rules not covered, and why:
 - `unpackIgnoring` is the decoder RFC 4648 §3.5 allows that ignores nonzero
   pad bits. The crate implements the other choice, `decodeWith .reject`.
-- `IJsonItems`, `IJsonMembers` and `InteroperableText` are premises of
-  `IJsonValue`'s constructors. `decode_ijson` states
-  `IJsonText`, so they hold of every accepted text, but the coverage check
-  counts only the definitions it unfolds, not constructor premises.
-- `ParserMust` (RFC 8259 §9) asks a parser to accept every JSON text within
-  its limits, duplicate object names included. The crate is an I-JSON
-  parser and refuses duplicate names, as RFC 7493 §2.3 has I-JSON do, so
-  `ParserMust` does not hold of it. `decode_complete` states the I-JSON form:
-  every I-JSON text within the decoder's limits (`WithinLimits`) is accepted.
+- `ParserMust` (RFC 8259 §9) asks a parser `ByteArray → Option RfcValue` to
+  accept every JSON text within its limits, duplicate object names
+  included, and to return exactly the value it denotes. The crate is an
+  I-JSON parser and refuses duplicate names, as RFC 7493 §2.3 has I-JSON do,
+  so `ParserMust` does not hold of it. `decode_complete` states the I-JSON
+  form: every I-JSON text within the decoder's limits (`WithinLimits`) is
+  accepted, and the returned document holds the value the text denotes,
+  with object members in the document's order (sorted by name; RFC 8259 §4
+  gives member order no meaning) and strings compared after their escapes
+  are resolved (RFC 8259 §8.3).
 - `GeneratorMust` (RFC 8259 §10): the encoder writes into a caller's
   buffer and fails when it is short. The canonical bytes it writes for a
   decoded document are proved to decode back (`Runtime.encode_decode_roundtrip`),
@@ -106,18 +112,18 @@ def none' : Slice U8 := Slice.from [] (by simp)
   `DocumentOf` and `ReadsOf` over the RFC's tokens are covered.
 - `AfterIgnoringBom` is a receiver option (MAY) the crate does not take: it
   refuses a byte order mark.
-- `RecommendedUniqueNames` and `RecommendedRoot` are recommendations
-  (SHOULD) that the crate does not state as such; RFC 7493 §2.3's distinct
-  names, which `IJsonText` requires, is stronger than the first. -/
+- `RecommendedRoot` (RFC 7493 §4.1) is a recommendation (SHOULD) to
+  protocol designers; the decoder accepts every I-JSON root, as RFC 7493
+  §2 has it. -/
 #rfc_acceptance decode_complete
   (witness := ⟨4#usize, nullText, nullRoom, .null, null_ijson,
     null_within (fun n h => by simp [nullRoom] at h; omega), by decide, by decide, trivial⟩)
   (mutant fictionet_proto_json.decode := fun _ _ _ => ok (.Err .Syntax))
   (refutes := fun claim => by
-    obtain ⟨_, run⟩ := claim 4#usize nullText nullRoom .null null_ijson
+    obtain ⟨_, run, _⟩ := claim 4#usize nullText nullRoom .null null_ijson
       (null_within (fun n h => by simp [nullRoom] at h; omega)) (by decide) (by decide)
     simp at run)
-  (pin := 14115393041762279944)
+  (pin := 9132447368281607482)
 
 #rfc_coverage (spec := JsonProtoSpec.Base64, JsonProtoSpec.Rfc, JsonProtoSpec.Lexical,
     JsonProtoSpec.Grammar)
@@ -134,9 +140,9 @@ def none' : Slice U8 := Slice.from [] (by simp)
   JsonProtoSpec.Reads => not covered
   JsonProtoSpec.Rfc.IJsonText => decode_ijson
   JsonProtoSpec.Rfc.IJsonValue => decode_ijson
-  JsonProtoSpec.Rfc.IJsonItems => not covered
-  JsonProtoSpec.Rfc.IJsonMembers => not covered
-  JsonProtoSpec.Rfc.InteroperableText => not covered
+  JsonProtoSpec.Rfc.IJsonItems => decode_ijson
+  JsonProtoSpec.Rfc.IJsonMembers => decode_ijson
+  JsonProtoSpec.Rfc.InteroperableText => decode_ijson
   JsonProtoSpec.Rfc.InteroperableScalar => decode_complete
   JsonProtoSpec.Rfc.ParserMust => not covered
   JsonProtoSpec.Rfc.WithinLimits => decode_complete
@@ -145,5 +151,5 @@ def none' : Slice U8 := Slice.from [] (by simp)
   JsonProtoSpec.Rfc.Limits.string => decode_complete
   JsonProtoSpec.Rfc.GeneratorMust => not covered
   JsonProtoSpec.Rfc.AfterIgnoringBom => not covered
-  JsonProtoSpec.Rfc.RecommendedUniqueNames => not covered
+  JsonProtoSpec.Rfc.RecommendedUniqueNames => decode_ijson
   JsonProtoSpec.Rfc.RecommendedRoot => not covered

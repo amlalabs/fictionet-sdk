@@ -255,10 +255,6 @@ def ghAt (phase : U8) (tag : asn1.Tag) (number : ber.Base128) (length : ber.Leng
     (octets : Usize) : asn1.GetHeader :=
   ⟨.Der, phase, tag, number, length, octets, none⟩
 
-theorem max_input : asn1.MAX_INPUT = 1048576#usize := by
-  unfold asn1.MAX_INPUT
-  rfl
-
 /-- What the header reader reports when its length reader answers `r`. -/
 def lengthAnswer (tag : asn1.Tag) :
     core.result.Result (parse.Fed ber.Extent) ber.LengthError →

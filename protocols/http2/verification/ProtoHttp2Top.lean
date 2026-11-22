@@ -637,4 +637,30 @@ theorem frame_reader_rfc (input : List U8) :
       · subst hi; rfl
       · simp [hi]
 
+/-- RFC 9113 §4.1, §6.5: input that ends inside a frame identifiable as
+SETTINGS (`Http2.incompleteSettings`) is never taken as a frame: the reader
+gives none, and either it refused the frame already or ending the input
+refuses it. -/
+theorem incomplete_settings_rfc (input : List U8)
+    (h : Http2.incompleteSettings (octs input) = true) :
+    ∃ s o s', (do
+        let p ← http2.Frame.parser
+        input.foldlM http2.FrameParser.Insts.Fictionet_codecParseBytewise.byte p) = ok s ∧
+      http2.FrameParser.Insts.Fictionet_coreSourceResultFedFrameError.next s = ok (o, s') ∧
+      (∀ v, o ≠ some (.Ok v)) ∧
+      (o = none → ∃ e s'', http2.FrameParser.Insts.Fictionet_codecParseParseFrameError.end s =
+        ok (.Err e, s'')) := by
+  unfold Http2.incompleteSettings at h
+  have hs : Http2.splitFrame (octs input) = none := by
+    cases hsp : Http2.splitFrame (octs input) <;> simp_all
+  have hne : input ≠ [] := by
+    rintro rfl; simp at h
+  obtain ⟨s, o, s', hrun, hnext, hm⟩ := frame_reader_rfc input
+  rw [hs] at hm
+  obtain ⟨hv, hend, -⟩ := hm
+  refine ⟨s, o, s', hrun, hnext, hv, fun ho => ?_⟩
+  obtain ⟨s'', he⟩ := hend ho
+  simp only [hne, ↓reduceIte] at he
+  exact ⟨_, s'', he⟩
+
 end ProtoHttp2

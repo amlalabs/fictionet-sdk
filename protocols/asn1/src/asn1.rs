@@ -277,16 +277,13 @@ impl Header {
         match self.length {
             Length::Indefinite => put(&mut bytes, &mut used, 128)?,
             Length::Definite(n) => {
-                if n > MAX_INPUT {
-                    return Err(Error::TooLong);
-                }
                 if n < 128 {
                     put(&mut bytes, &mut used, n as u8)?;
                 } else {
                     let width = (usize::BITS - n.leading_zeros()).div_ceil(8);
                     put(&mut bytes, &mut used, 128 | width as u8)?;
-                    // n is at most MAX_INPUT, so it has at most three
-                    // octets and every shift below is under 24 bits.
+                    // width is at most usize::BITS / 8, so every shift
+                    // below is under usize::BITS.
                     let mut remaining = width;
                     while remaining != 0 {
                         remaining -= 1;
@@ -1703,6 +1700,8 @@ mod tests {
                         Length::Definite(127),
                         Length::Definite(128),
                         Length::Definite(MAX_INPUT),
+                        Length::Definite(MAX_INPUT + 1),
+                        Length::Definite(usize::MAX),
                         Length::Indefinite,
                     ] {
                         for rules in [Rules::Ber, Rules::Der] {
