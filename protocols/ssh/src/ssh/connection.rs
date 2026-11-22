@@ -18,7 +18,7 @@ use crate::ssh::{
     put_string, put_uint32, same, to_end, uint32, whole,
 };
 use fictionet_codec::Flaw;
-use fictionet_codec::parse::Span;
+use fictionet_codec::parse::{Span, byte_at};
 use fictionet_pz::network_endian::U32;
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
@@ -392,20 +392,28 @@ impl Subsystem {
 
 fn signal_byte(index: u32, offset: usize) -> Option<u8> {
     match index {
-        0 => b"ABRT".get(offset).copied(),
-        1 => b"ALRM".get(offset).copied(),
-        2 => b"FPE".get(offset).copied(),
-        3 => b"HUP".get(offset).copied(),
-        4 => b"ILL".get(offset).copied(),
-        5 => b"INT".get(offset).copied(),
-        6 => b"KILL".get(offset).copied(),
-        7 => b"PIPE".get(offset).copied(),
-        8 => b"QUIT".get(offset).copied(),
-        9 => b"SEGV".get(offset).copied(),
-        10 => b"TERM".get(offset).copied(),
-        11 => b"USR1".get(offset).copied(),
-        12 => b"USR2".get(offset).copied(),
+        0 => byte_at(b"ABRT", offset),
+        1 => byte_at(b"ALRM", offset),
+        2 => byte_at(b"FPE", offset),
+        3 => byte_at(b"HUP", offset),
+        4 => byte_at(b"ILL", offset),
+        5 => byte_at(b"INT", offset),
+        6 => byte_at(b"KILL", offset),
+        7 => byte_at(b"PIPE", offset),
+        8 => byte_at(b"QUIT", offset),
+        9 => byte_at(b"SEGV", offset),
+        10 => byte_at(b"TERM", offset),
+        11 => byte_at(b"USR1", offset),
+        12 => byte_at(b"USR2", offset),
         _ => None,
+    }
+}
+
+/// Whether standard signal name `index` holds `byte` at `offset`.
+fn signal_byte_is(index: u32, offset: usize, byte: u8) -> bool {
+    match signal_byte(index, offset) {
+        Some(want) => want == byte,
+        None => false,
     }
 }
 
@@ -438,7 +446,7 @@ fn signal_name(bytes: &[u8]) -> bool {
             let mut same = signal_byte(index, bytes.len()).is_none();
             let mut offset = 0usize;
             while let Some(byte) = bytes.get(offset) {
-                same &= signal_byte(index, offset) == Some(*byte);
+                same &= signal_byte_is(index, offset, *byte);
                 offset = offset.saturating_add(1);
             }
             found |= same;
