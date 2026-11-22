@@ -35,9 +35,7 @@ pub use v6::{HEADER as HEADER6, Problem, V6, Walked, walk};
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Takes};
-use fictionet_interface_datagrams::{
-    Datagram, IcmpMessage, IpSend, PortUnreachable, TransportError, Up, Upward,
-};
+use fictionet_interface_datagrams::{Datagram, Errored, IpSend, PortUnreachable, Up, Upward};
 use fictionet_interface_packets::{Frame, IpInput, LinkCast, Taken};
 
 /// What IP hands its transports: a datagram or an ICMP error for one.
@@ -46,7 +44,7 @@ use fictionet_interface_packets::{Frame, IpInput, LinkCast, Taken};
 /// (its octets in the frame, or in IP's reassembly memory for a datagram
 /// that came in fragments), or an ICMP error for the transport of the
 /// datagram it quotes, its octets in its packet.
-pub type Above<'a> = Up<Datagram<&'a [u8]>, TransportError<&'a [u8], IcmpMessage>>;
+pub type Above<'a> = Up<Datagram<&'a [u8]>, Errored<&'a [u8]>>;
 
 /// A refusal from the transports: no transport takes the protocol (the
 /// record handed back), or the transport has no port for the datagram.
