@@ -6,8 +6,8 @@ public import FictionetCore.Groups.pool_Packet
 public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetProtoTcp.Groups.segment_HEADER_MAX
 public import FictionetProtoTcp.Groups.segment_Outgoing
-public import FictionetProtoTcp.Groups.segment_fixed_sum
 public import FictionetProtoTcp.Groups.segment_header_len
+public import FictionetProtoTcp.Groups.segment_sack_sum_loop
 public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.types_Payload

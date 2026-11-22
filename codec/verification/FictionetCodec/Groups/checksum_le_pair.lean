@@ -31,6 +31,32 @@ def checksum.le_pair (pair : Slice Std.U8) : Result Std.U64 := do
   let i2 ← lift (core.num.U16.from_le_bytes (Array.make 2#usize [ i, i1 ]))
   ok (core.convert.num.FromU64U16.from i2)
 
+/-- [fictionet_codec::checksum::sum_tail]:
+    Source: 'codec/src/checksum.rs' -/
+def checksum.sum_tail
+  (bytes : Slice Std.U8) (sum : Std.U64) («at» : Std.Usize) :
+  Result Std.U64
+  := do
+  let o ← checksum.span_at bytes «at» 4#usize
+  match o with
+  | none =>
+    let o1 ← checksum.span_at bytes «at» 2#usize
+    match o1 with
+    | none => ok sum
+    | some pair => let i ← checksum.le_pair pair
+                   checksum.add_wide sum i
+  | some quad =>
+    let tail ← checksum.le_quad quad
+    let i ← «at» + 4#usize
+    let o1 ← checksum.span_at bytes i 2#usize
+    let tail1 ←
+      match o1 with
+      | none => ok tail
+      | some pair => do
+                     let i1 ← checksum.le_pair pair
+                     tail + i1
+    checksum.add_wide sum tail1
+
 /-- [fictionet_codec::checksum::sum_rest]:
     Source: 'codec/src/checksum.rs' -/
 def checksum.sum_rest
@@ -64,25 +90,7 @@ def checksum.sum_rest
       let sum4 ← checksum.add_words sum2 span 1#usize
       let at4 ← at2 + 8#usize
       ok (sum4, at4)
-  let o3 ← checksum.span_at bytes at3 4#usize
-  match o3 with
-  | none =>
-    let o4 ← checksum.span_at bytes at3 2#usize
-    match o4 with
-    | none => ok sum3
-    | some pair => let i ← checksum.le_pair pair
-                   checksum.add_wide sum3 i
-  | some quad =>
-    let tail ← checksum.le_quad quad
-    let i ← at3 + 4#usize
-    let o4 ← checksum.span_at bytes i 2#usize
-    let tail1 ←
-      match o4 with
-      | none => ok tail
-      | some pair => do
-                     let i1 ← checksum.le_pair pair
-                     tail + i1
-    checksum.add_wide sum3 tail1
+  checksum.sum_tail bytes sum3 at3
 
 /-- [fictionet_codec::checksum::sum_short]:
     Source: 'codec/src/checksum.rs' -/
@@ -100,7 +108,10 @@ def checksum.sum_short (bytes : Slice Std.U8) : Result Std.U64 := do
       then ok sum
       else checksum.sum_rest bytes sum 40#usize
   | some span =>
-    let i ← checksum.add_words 0#u64 span 8#usize
-    checksum.sum_rest bytes i 64#usize
+    let sum ← checksum.add_words 0#u64 span 8#usize
+    let i := Slice.len bytes
+    if i < 72#usize
+    then checksum.sum_tail bytes sum 64#usize
+    else checksum.sum_rest bytes sum 64#usize
 
 end fictionet_codec
