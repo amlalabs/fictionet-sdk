@@ -46,7 +46,7 @@ use fictionet_core::endpoints::isn_hash;
 use fictionet_core::layer::Rows;
 use fictionet_core::layer::{Arrival, Header, Layer, NoUnit, Takes};
 use fictionet_interface_datagrams::{
-    Datagram, IcmpMessage, IpSend, PortUnreachable, TransportError, Up, Upward,
+    Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, TransportError, Up, Upward,
 };
 use fictionet_interface_streams::{Call, Notice};
 
@@ -71,6 +71,64 @@ pub type ToUser<'a> = Notice<&'a [u8], CallError>;
 pub type FromUser = Call<()>;
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
+/// What IP's facts about a datagram let TCP do with a SYN it carries
+/// (RFC 9293 section 3.9.2.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Syns {
+    /// Take it.
+    Taken,
+    /// Ignore it: "An incoming SYN with an invalid source address MUST be
+    /// ignored either by TCP or by the IP layer (MUST-63)"; "A TCP
+    /// implementation MUST silently discard an incoming SYN segment that is
+    /// addressed to a broadcast or multicast address (MUST-57)".
+    Ignored,
+}
+
+/// What IP's verdicts on the datagram `d` let TCP do with a SYN it carries.
+///
+/// A SYN is ignored when IP says it is addressed to a broadcast address (a
+/// directed broadcast, or a frame not sent to this host alone) or comes
+/// from a source invalid as a source (a directed broadcast, or an IPv6
+/// anycast address). The addresses themselves TCP tests on the segment's
+/// network (`syn_ignored`).
+#[must_use]
+pub const fn syns_of(d: &Datagram<&[u8]>) -> Syns {
+    let link = d.link;
+    let to_broadcast = d.directed_broadcast | !matches!(link, LinkCast::Unicast);
+    let from_invalid = d.source_directed_broadcast | d.source_anycast;
+    if to_broadcast | from_invalid {
+        Syns::Ignored
+    } else {
+        Syns::Taken
+    }
+}
+
+/// Whether a segment with control bits `flags` over `network` is a SYN TCP
+/// ignores (RFC 9293 section 3.9.2.3, MUST-57 and MUST-63).
+///
+/// It is when IP's verdicts `syns` say so, or when either address is a
+/// multicast or limited broadcast address (a group source is invalid as a
+/// source).
+#[must_use]
+#[inline]
+pub const fn syn_ignored(flags: u8, syns: Syns, network: &Network) -> bool {
+    if !has(flags, SYN) {
+        return false;
+    }
+    syn_ignored_at(syns, network)
+}
+
+/// `syn_ignored` of a SYN. Out of line: a SYN is rare, and the test on
+/// every other segment stays one instruction where it is made.
+#[inline(never)]
+const fn syn_ignored_at(syns: Syns, network: &Network) -> bool {
+    if matches!(syns, Syns::Ignored) {
+        return true;
+    }
+    let (source, destination) = addresses_of(network);
+    source.is_group() | destination.is_group()
+}
+
 /// A reset the host owes for a segment no connection took.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Owed {
@@ -84,16 +142,21 @@ pub struct Owed {
     pub flags: u8,
 }
 
-/// How many resets the host holds for sending at once. One more is not
-/// sent, as if lost (RFC 9293 section 3.10.7.1 makes no promise of
-/// delivery).
+/// How many resets the host holds for sending at once. While it holds this
+/// many it takes no segment (`Tcp::take`), so no reset it owes is lost.
 pub const OWED_MAX: usize = 4;
 
 /// What became of a segment from IP.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Arrived {
+    /// Not taken: the host holds as many resets as it can, and sends one
+    /// at the next pull. The segment is lost, as one lost on the wire.
+    Untaken,
     /// Not a segment `rfc/tcp` decodes: dropped.
     Dropped,
+    /// A SYN IP's facts have TCP ignore (`Syns::Ignored`): dropped before
+    /// any row sees it.
+    Ignored,
     /// Taken by the row at this index.
     Row(usize),
     /// For no row: answered by the CLOSED rules.
@@ -362,12 +425,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
     }
 
     /// A segment's octets `bytes` from IP, over `network` (the peer's
-    /// address the source), at `now`.
-    pub fn take(&mut self, network: &Network, bytes: &[u8], now: u64) -> Arrived {
+    /// address the source), at `now`, a SYN among them taken or ignored as
+    /// `syns` says. While the host holds as many resets as it can it takes
+    /// no segment: one taken might owe another reset, which would be lost.
+    pub fn take(&mut self, network: &Network, bytes: &[u8], syns: Syns, now: u64) -> Arrived {
+        if self.owed_len == OWED_MAX {
+            return Arrived::Untaken;
+        }
         let Ok(decoded) = segment::decode(network, bytes) else {
             return Arrived::Dropped;
         };
         let seg = seg_of(&decoded, bytes.len());
+        if syn_ignored(seg.flags, syns, network) {
+            return Arrived::Ignored;
+        }
         let ends = ends_of(
             network,
             decoded.fields.source_port,
@@ -723,7 +794,8 @@ impl<'a, B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Takes<'a> for Tcp<B, R>
         };
         let (source, destination) = d.addresses();
         if let Some(network) = network_of(source, destination) {
-            let _ = self.take(&network, d.datagram(), now);
+            let syns = syns_of(&d);
+            let _ = self.take(&network, d.datagram(), syns, now);
         }
         Arrival::Done
     }

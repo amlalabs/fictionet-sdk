@@ -157,6 +157,8 @@ public import FictionetLayerTcp.Groups.ring_Ring_new
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_set_persist
 public import FictionetLayerTcp.Groups.user_CallError
+public import FictionetLayerTcp.Groups.Syns
+public import FictionetLayerTcp.Groups.addresses_of
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.OWED_MAX
 public import FictionetLayerTcp.Groups.Arrived
@@ -165,7 +167,6 @@ public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.ends_of
 public import FictionetLayerTcp.Groups.same_ends
 public import FictionetLayerTcp.Groups.ISS_PER_MS
-public import FictionetLayerTcp.Groups.addresses_of
 public import FictionetLayerTcp.Groups.network_of
 public import FictionetLayerTcp.Groups.PROTOCOL
 public import FictionetLayerTcp.Groups.NO_RESET

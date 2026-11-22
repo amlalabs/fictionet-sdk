@@ -2,11 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetCore.Groups.endpoints_first_word
-public import FictionetCore.Groups.entropy_ChaCha20_Insts_Fictionet_coreEntropyGenerator_block_loop0_body
+public import FictionetCore.Groups.endpoints_Address_is_group
 public import FictionetProtoTcp.Groups.segment_Network
-public import FictionetLayerTcp.Groups.conn_Ends
-public import FictionetLayerTcp.Groups.ISS_PER_MS
+public import FictionetLayerTcp.Groups.arrive_SYN
+public import FictionetLayerTcp.Groups.arrive_has
+public import FictionetLayerTcp.Groups.Syns
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,20 +41,34 @@ def addresses_of
     let a1 ← fictionet_core.addresses.Address.v6 destination
     ok (a, a1)
 
-/-- [fictionet_layer_tcp::isn]:
+/-- [fictionet_layer_tcp::syn_ignored_at]:
+    Source: 'layers/tcp/src/lib.rs' -/
+def syn_ignored_at
+  (syns : Syns) (network : fictionet_proto_tcp.segment.Network) :
+  Result Bool
+  := do
+  let b ← match syns with
+            | Syns.Taken => ok false
+            | Syns.Ignored => ok true
+  if b
+  then ok true
+  else
+    let (source, destination) ← addresses_of network
+    let b1 ← fictionet_core.endpoints.Address.is_group source
+    let b2 ← fictionet_core.endpoints.Address.is_group destination
+    ok (b1 || b2)
+
+/-- [fictionet_layer_tcp::syn_ignored]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
-def isn
-  (key : Array Std.U8 32#usize) (ends : conn.Ends) (now : Std.U64) :
-  Result Std.U32
+def syn_ignored
+  (flags : Std.U8) (syns : Syns)
+  (network : fictionet_proto_tcp.segment.Network) :
+  Result Bool
   := do
-  let («local», remote) ← addresses_of ends.network
-  let offset ←
-    fictionet_core.endpoints.isn_hash
-      fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator ()
-      key «local» ends.local_port remote ends.remote_port
-  let i ← lift (UScalar.cast .U32 now)
-  let i1 ← lift (core.num.U32.wrapping_mul i ISS_PER_MS)
-  ok (core.num.U32.wrapping_add offset i1)
+  let b ← arrive.has flags arrive.SYN
+  if b
+  then syn_ignored_at syns network
+  else ok false
 
 end fictionet_layer_tcp

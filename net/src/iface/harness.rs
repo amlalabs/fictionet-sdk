@@ -221,7 +221,12 @@ impl TestSocket {
     pub fn send(&mut self, time: u64, repr: &Repr) {
         let now = self.at(time);
         let octets = repr.encode(&inbound());
-        let _ = self.set.transports.first.take(&inbound(), &octets, now);
+        let _ = self.set.transports.first.take(
+            &inbound(),
+            &octets,
+            fictionet_layer_tcp::Syns::Taken,
+            now,
+        );
         // A SYN taken in LISTEN: this end's ISS fixed before the SYN,ACK
         // goes, as smoltcp's tests have it.
         let conn = &self.set.get::<Socket<'static>>(self.handle).conn;

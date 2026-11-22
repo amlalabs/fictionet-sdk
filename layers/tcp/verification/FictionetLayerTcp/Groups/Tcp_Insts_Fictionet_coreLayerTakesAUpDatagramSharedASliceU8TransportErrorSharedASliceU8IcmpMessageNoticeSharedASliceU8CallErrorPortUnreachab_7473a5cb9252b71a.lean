@@ -16,6 +16,7 @@ public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetInterfaceStreams.Groups.Notice
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.user_CallError
+public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.network_of
 public import FictionetLayerTcp.Groups.output_shift_for_loop
@@ -66,11 +67,12 @@ def
       match o with
       | none => ok (fictionet_core.layer.Arrival.Done, self)
       | some network =>
+        let syns ← syns_of d
         let s ←
           fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d
         let (_, self1) ←
           Tcp.take coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            fictionet_corelayerRowsRConnInst self network s now
+            fictionet_corelayerRowsRConnInst self network s syns now
         ok (fictionet_core.layer.Arrival.Done, self1)
     | fictionet_interface_datagrams.Upward.Error _ _ =>
       ok (fictionet_core.layer.Arrival.Done, self)
