@@ -24,7 +24,7 @@ namespace fictionet_layer_udp
     Source: 'layers/udp/src/lib.rs' -/
 def specific
   (destination : fictionet_core.addresses.Address)
-  (d : fictionet_interface_datagrams.Datagram Unit) :
+  (d : fictionet_interface_datagrams.Datagram (Slice Std.U8)) :
   Result (Option fictionet_core.addresses.Address)
   := do
   match d.specific with

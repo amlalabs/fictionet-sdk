@@ -27,8 +27,8 @@ namespace fictionet_layer_ip
     Source: 'layers/ip/src/v4.rs' -/
 def v4.datagram
   (ip : Ip) (h : v4.V4) (cast : v4.Cast4)
-  (link : fictionet_interface_packets.LinkCast) :
-  Result (fictionet_interface_datagrams.Datagram Unit)
+  (link : fictionet_interface_packets.LinkCast) (packet : Slice Std.U8) :
+  Result (fictionet_interface_datagrams.Datagram (Slice Std.U8))
   := do
   let ours ←
     match cast with
@@ -72,7 +72,7 @@ def v4.datagram
     | fictionet_interface_packets.LinkCast.Broadcast => ok false
   ok
     {
-      packet := (),
+      packet,
       start := i,
       «end» := i1,
       specific,

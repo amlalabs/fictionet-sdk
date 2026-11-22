@@ -439,8 +439,7 @@ impl Interface {
         while let Some((rx, _)) = device.receive(timestamp) {
             let lower = &mut self.lower;
             rx.consume(|frame| {
-                let mut passed = None;
-                let _ = arrive_through(lower, upper, &mut passed, now, &Wire, frame);
+                let _ = arrive_through(lower, upper, now, Wire { bytes: frame });
             });
             changed = true;
         }
