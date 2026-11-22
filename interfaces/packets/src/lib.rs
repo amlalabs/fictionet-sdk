@@ -21,8 +21,10 @@
 //! ([`Packet4`]), an IPv6 link request ([`Packet6`]), reachability advice for
 //! a neighbor ([`Confirm`]), advice that delivery to a neighbor is failing
 //! ([`DeliveryProblem`]), an address to install or withdraw
-//! ([`AddressRequest`]), and a multicast group to join or leave
-//! ([`Membership`]).
+//! ([`AddressRequest`]), an IPv4 address to answer for or stop answering for
+//! ([`Address4Request`]), and a multicast group to join or leave
+//! ([`Membership`]). The link's own calls, outside the datagrams IP sends,
+//! cross as one record ([`LinkCall`]) with its answer ([`LinkAnswer`]).
 //!
 //! What does not cross: cache collection (RFC 4861 5.3), link-specific failure
 //! information (RFC 4861 7.3.3), reinitialization and a new link-layer address
@@ -167,6 +169,23 @@ pub enum AddressRequest {
     },
     /// `withdraw`: take the address off the interface.
     Withdraw(u128),
+}
+
+/// An IPv4 address IP gives the link to answer for, or takes back,
+/// `StackBoundary.Address4Request`.
+///
+/// "A multihomed host has multiple IP addresses, which we may think of as
+/// "logical interfaces"" (RFC 1122 3.3.4.1). ARP answers for each: "?Am I the
+/// target protocol address?", and a request the link makes carries "ar$spa
+/// with the protocol address of itself" (RFC 826); the first address
+/// installed and not withdrawn is that address. Addresses are the number
+/// their octets spell big-endian (RFC 791 3.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Address4Request {
+    /// `install`: answer for the address.
+    Install(u32),
+    /// `withdraw`: stop answering for it.
+    Withdraw(u32),
 }
 
 /// What the link reports about an address IP installed,
@@ -317,6 +336,46 @@ pub enum ToIp<P> {
     Unreachable(AddressUnreachable<P>),
     /// The link MTU and `CurHopLimit`, whenever either changes (RFC 4861
     /// 6.3.2, 6.3.4).
+    Parameters(LinkParameters),
+}
+
+/// A call IP makes on the link outside the datagrams it sends: the link's
+/// own API.
+#[derive(Copy, Debug)]
+pub enum LinkCall {
+    /// An IPv4 address to answer ARP for, or to stop answering for (RFC 826,
+    /// RFC 1122 3.3.4.1).
+    Address4(Address4Request),
+    /// An IPv6 address to put on the interface or take off it (RFC 4862
+    /// 5.4).
+    Address(AddressRequest),
+    /// Upper-layer advice that a neighbor is reachable (RFC 4861 7.3.1).
+    Confirm(Confirm),
+    /// What became of the IPv6 address IP installed, the number its octets
+    /// spell big-endian (RFC 4862 5.4).
+    Report(u128),
+    /// The link MTU and `CurHopLimit` (RFC 4861 6.3.2).
+    Parameters,
+}
+
+impl Clone for LinkCall {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+/// The link's answer to a [`LinkCall`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkAnswer {
+    /// The call is done; nothing to report.
+    Done,
+    /// What became of the address ([`LinkCall::Report`]).
+    Reported(AddressReport),
+    /// Nothing to report of the address yet: it is tested, or not held
+    /// ([`LinkCall::Report`]; RFC 4862 5.4: "A tentative address is not
+    /// considered "assigned to an interface" in the traditional sense").
+    Unreported,
+    /// The link MTU and `CurHopLimit` ([`LinkCall::Parameters`]).
     Parameters(LinkParameters),
 }
 

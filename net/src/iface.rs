@@ -23,7 +23,9 @@ use fictionet_core::layer::{
     Chain, Layer, Pair, Pending, Rows, arrive_through, emit_through, prepare_through,
 };
 use fictionet_interface_frames::Wire;
-use fictionet_interface_packets::{AddressReport, AddressRequest};
+use fictionet_interface_packets::{
+    Address4Request, AddressReport, AddressRequest, LinkAnswer, LinkCall,
+};
 use fictionet_layer_ip::{Cidr4, Cidr6, Config as IpConfig, Ip};
 use fictionet_layer_link::{Link, Medium as LinkMedium};
 use fictionet_layer_tcp::{Conn, Tcp, ToIp};
@@ -389,7 +391,10 @@ impl Interface {
         let config = &mut self.lower.upper.config;
         config.v4_len = 0;
         let link = &mut self.lower.lower;
-        link.addresses_len = 0;
+        while link.addresses_len > 0 {
+            let held = link.addresses[0];
+            link.call(now, LinkCall::Address4(Address4Request::Withdraw(held)));
+        }
         for cidr in self.inner.addrs.iter() {
             match cidr.address() {
                 IpAddress::Ipv4(a) => {
@@ -400,20 +405,22 @@ impl Interface {
                         };
                         config.v4_len += 1;
                     }
-                    if link.addresses_len < link.addresses.len() {
-                        link.addresses[link.addresses_len] = a.to_bits();
-                        link.addresses_len += 1;
-                    }
+                    link.call(
+                        now,
+                        LinkCall::Address4(Address4Request::Install(a.to_bits())),
+                    );
                 }
-                IpAddress::Ipv6(a) => link.request(
-                    now,
-                    AddressRequest::Install {
-                        address: a.to_bits(),
-                        anycast: false,
-                        preferred_lifetime: None,
-                        valid_lifetime: None,
-                    },
-                ),
+                IpAddress::Ipv6(a) => {
+                    link.call(
+                        now,
+                        LinkCall::Address(AddressRequest::Install {
+                            address: a.to_bits(),
+                            anycast: false,
+                            preferred_lifetime: None,
+                            valid_lifetime: None,
+                        }),
+                    );
+                }
             }
         }
         let mut at = 0;
@@ -427,7 +434,7 @@ impl Interface {
             if kept {
                 at += 1;
             } else {
-                link.request(now, AddressRequest::Withdraw(held));
+                link.call(now, LinkCall::Address(AddressRequest::Withdraw(held)));
             }
         }
         config.gateway4 = self.inner.routes.ipv4.map_or(0, Ipv4Address::to_bits);
@@ -439,7 +446,8 @@ impl Interface {
     /// section 5.4) and the default router: the route set, else one the
     /// link learned from Router Advertisements (RFC 4861 section 6.3.6).
     fn configure6(&mut self) {
-        let link = &self.lower.lower;
+        let now = self.inner.now_ms();
+        let link = &mut self.lower.lower;
         let config = &mut self.lower.upper.config;
         config.v6_len = 0;
         for cidr in self.inner.addrs.iter() {
@@ -447,7 +455,8 @@ impl Interface {
                 continue;
             };
             let address = a.to_bits();
-            if !matches!(link.report(address), Some(AddressReport::Assigned(_))) {
+            let report = link.call(now, LinkCall::Report(address));
+            if !matches!(report, LinkAnswer::Reported(AddressReport::Assigned(_))) {
                 continue;
             }
             if config.v6_len < config.v6.len() {
