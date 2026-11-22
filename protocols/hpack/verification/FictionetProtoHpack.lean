@@ -10,12 +10,13 @@ public import FictionetProtoHpack.Groups.decoder_Fields_is_empty
 public import FictionetProtoHpack.Groups.decoder_Fields_impl_charged
 public import FictionetProtoHpack.Groups.decoder_Fields_row
 public import FictionetProtoHpack.Groups.decoder_Fields_impl_octets
+public import FictionetProtoHpack.Groups.decoder_Fields_close
+public import FictionetProtoHpack.Groups.decoder_Fields_extend
+public import FictionetProtoHpack.Groups.decoder_Fields_end
 public import FictionetProtoHpack.Groups.decoder_Fields_clear
 public import FictionetProtoHpack.Groups.decoder_Fields_push
-public import FictionetProtoHpack.Groups.decoder_Fields_extend
 public import FictionetProtoHpack.Groups.table_Table
 public import FictionetProtoHpack.Groups.table_Row
-public import FictionetProtoHpack.Groups.decoder_Fields_close
 public import FictionetProtoHpack.Groups.decoder_Decoder
 public import FictionetProtoHpack.Groups.decoder_Cursor
 public import FictionetProtoHpack.Groups.table_Table_room
@@ -40,6 +41,11 @@ public import FictionetProtoHpack.Groups.hpack_STATIC_BYTES
 public import FictionetProtoHpack.Groups.hpack_STATIC_ROWS
 public import FictionetProtoHpack.Groups.decoder_meets
 public import FictionetProtoHpack.Groups.decoder_Decoder_indexed
+public import FictionetProtoHpack.Groups.encoder_EncodeError
+public import FictionetProtoHpack.Groups.encoder_Encoder
+public import FictionetProtoHpack.Groups.encoder_least
+public import FictionetProtoHpack.Groups.encoder_put_integer
+public import FictionetProtoHpack.Groups.encoder_Encoder_finish
 public import FictionetProtoHpack.Groups.hpack_Error
 public import FictionetProtoHpack.Groups.hpack_Literal
 public import FictionetProtoHpack.Groups.hpack_check_coding

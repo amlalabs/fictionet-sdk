@@ -356,6 +356,81 @@ private theorem combination_model (ident bytes : Slice U8) (location : Structure
         simp only [List.map_cons, List.sum_cons]
         omega
 
+/-- The combination itself (`combine_fields`, whose length `combine_signature_lines`
+    returns): RFC 9110 §5.2 and RFC 9651 §4.2 (combine the lines of one section whose
+    name case-insensitively matches, in order, separated by a comma and a
+    space), over the values RFC 9421 §2.1 steps 2 and 3 give each line
+    (`unfold (trimOWS value)`), with the ASCII rule of RFC 9421 §2.1 and §2.5
+    step 4 (`asciiOctets`). For a lowercase name (RFC 9421 §2.1: component
+    names of fields are lowercase), spans inside the adapter's bytes and an
+    output with room for every value and separator, the translated
+    combination refuses with `Missing` when `fieldValues` is empty, with
+    `Invalid` when a selected value is refused by `asciiOctets`, and otherwise
+    writes exactly `StructuredFields.combine` of the lines, leaving the rest of
+    the output as it was. -/
+theorem combine_fields_rfc (ident bytes out : Slice U8) (fields : Slice signature.Field)
+    (location : StructuredFields.Section)
+    (lowercaseName : ∀ b ∈ ident.val, ¬ (65 ≤ b.val ∧ b.val ≤ 90))
+    (spans : ∀ f ∈ fields.val, f.name.start.val ≤ f.name.end.val ∧ f.name.end.val ≤ bytes.val.length ∧
+      f.value.start.val ≤ f.value.end.val ∧ f.value.end.val ≤ bytes.val.length)
+    (room : (fields.val.map fun f => f.value.end.val - f.value.start.val + 2).sum ≤ out.val.length) :
+    let lines : List StructuredFields.FieldLine := fields.val.map fun f =>
+      ⟨location, (bytes.val.slice f.name.start.val f.name.end.val).map (fun b => Char.ofNat b.val),
+        SignatureBase.unfold (SignatureBase.trimOWS
+          ((bytes.val.slice f.value.start.val f.value.end.val).map fun b => UInt8.ofNat b.val))⟩
+    let key := ident.val.map (fun b => Char.ofNat b.val)
+    (StructuredFields.fieldValues location key lines = [] →
+      ∃ e, signature.value.combine_fields ident fields bytes out = .ok (.Err .Missing, e)) ∧
+    ((∃ v ∈ StructuredFields.fieldValues location key lines, SignatureBase.asciiOctets v = none) →
+      ∃ e, signature.value.combine_fields ident fields bytes out = .ok (.Err .Invalid, e)) ∧
+    (StructuredFields.fieldValues location key lines ≠ [] →
+      (∀ v ∈ StructuredFields.fieldValues location key lines, ∃ s, SignatureBase.asciiOctets v = some s) →
+      ∃ written kind e, signature.value.combine_fields ident fields bytes out = .ok (.Ok ⟨written, kind⟩, e) ∧
+        (e.val.take written.val).map (fun b => UInt8.ofNat b.val) =
+          StructuredFields.combine location key lines ∧
+        e.val.drop written.val = out.val.drop written.val) := by
+  intro lines key
+  have linesEq : lines = fields.val.map (lineOf location bytes) := rfl
+  have keyEq : key = ident.val.map charOf := rfl
+  have selected := field_values_selected location ident bytes lowercaseName fields.val
+  rw [← linesEq, ← keyEq] at selected
+  have inside : ∀ f ∈ fields.val, SpansInside bytes f := spans
+  refine ⟨fun missing => ?_, fun bad => ?_, fun present good => ?_⟩
+  · rw [selected, List.map_eq_nil_iff] at missing
+    have skipped : ∀ f ∈ fields.val, selects ident bytes f = false := by
+      intro f member
+      cases pick : selects ident bytes f
+      · rfl
+      · exact absurd (List.filter_eq_nil_iff.mp missing f member) (by simp [pick])
+    have loop := combination_missing ident bytes fields fields.val inside skipped out 0#usize 0#usize none
+      (by simp) (by simp)
+    exact ⟨out, by simp [signature.value.combine_fields, loop]⟩
+  · rw [selected] at bad
+    obtain ⟨v, member, refused⟩ := bad
+    obtain ⟨f, inFilter, rfl⟩ := List.mem_map.mp member
+    obtain ⟨inFields, pick⟩ := List.mem_filter.mp inFilter
+    obtain ⟨encoded, loop⟩ := combination_refuses ident bytes fields location fields.val inside
+      ⟨f, inFields, pick, refused⟩ out 0#usize 0#usize .Absent none (by simp) (by simp)
+      (by rw [show (0#usize).val = 0 from rfl, Nat.zero_add]; exact room)
+    exact ⟨encoded, by simp [signature.value.combine_fields, loop]⟩
+  · rw [selected] at present good
+    obtain ⟨values, model, octets, empty, bound⟩ := combination_model ident bytes location fields.val inside
+      (fun f member pick => good _ (List.mem_map.mpr ⟨f, List.mem_filter.mpr ⟨member, pick⟩, rfl⟩))
+    have nonempty : values ≠ [] := fun nil => present (by rw [List.map_eq_nil_iff]; exact empty.mp nil)
+    have fits : (combinedNormalizedFieldSuffix .Absent values).length ≤ out.val.length :=
+      (bound .Absent).trans (by exact room)
+    obtain ⟨result, encoded, run, layout, combined⟩ :=
+      combine_normalized_fields_refines ident bytes fields values model out fits
+    obtain ⟨v, rest, rfl⟩ := List.exists_cons_of_ne_nil nonempty
+    obtain ⟨written, rfl, count⟩ := combined
+    obtain ⟨front, back, _⟩ := outputAt_take_drop layout
+    refine ⟨written, _, encoded, run, ?_, ?_⟩
+    · rw [count, front]
+      refine (absent_suffix_octets (v :: rest)).trans ?_
+      rw [octets, ← selected]
+      rfl
+    · rw [count]; exact back
+
 /-- RFC 9110 §5.2 and RFC 9651 §4.2 (combine the lines of one section whose
     name case-insensitively matches, in order, separated by a comma and a
     space), over the values RFC 9421 §2.1 steps 2 and 3 give each line
@@ -389,50 +464,14 @@ theorem combine_rfc (ident bytes out : Slice U8) (fields : Slice signature.Field
           StructuredFields.combine location key lines ∧
         e.val.drop written.val = out.val.drop written.val) := by
   intro lines key
-  have linesEq : lines = fields.val.map (lineOf location bytes) := rfl
-  have keyEq : key = ident.val.map charOf := rfl
-  have selected := field_values_selected location ident bytes lowercaseName fields.val
-  rw [← linesEq, ← keyEq] at selected
-  have inside : ∀ f ∈ fields.val, SpansInside bytes f := spans
-  refine ⟨fun missing => ?_, fun bad => ?_, fun present good => ?_⟩
-  · rw [selected, List.map_eq_nil_iff] at missing
-    have skipped : ∀ f ∈ fields.val, selects ident bytes f = false := by
-      intro f member
-      cases pick : selects ident bytes f
-      · rfl
-      · exact absurd (List.filter_eq_nil_iff.mp missing f member) (by simp [pick])
-    have loop := combination_missing ident bytes fields fields.val inside skipped out 0#usize 0#usize none
-      (by simp) (by simp)
-    refine ⟨out, ?_⟩
-    simp [signature.value.combine_signature_lines, signature.value.combine_fields, loop, err_branch,
-      err_residual]
-  · rw [selected] at bad
-    obtain ⟨v, member, refused⟩ := bad
-    obtain ⟨f, inFilter, rfl⟩ := List.mem_map.mp member
-    obtain ⟨inFields, pick⟩ := List.mem_filter.mp inFilter
-    obtain ⟨encoded, loop⟩ := combination_refuses ident bytes fields location fields.val inside
-      ⟨f, inFields, pick, refused⟩ out 0#usize 0#usize .Absent none (by simp) (by simp)
-      (by rw [show (0#usize).val = 0 from rfl, Nat.zero_add]; exact room)
-    refine ⟨encoded, ?_⟩
-    simp [signature.value.combine_signature_lines, signature.value.combine_fields, loop, err_branch,
-      err_residual]
-  · rw [selected] at present good
-    obtain ⟨values, model, octets, empty, bound⟩ := combination_model ident bytes location fields.val inside
-      (fun f member pick => good _ (List.mem_map.mpr ⟨f, List.mem_filter.mpr ⟨member, pick⟩, rfl⟩))
-    have nonempty : values ≠ [] := fun nil => present (by rw [List.map_eq_nil_iff]; exact empty.mp nil)
-    have fits : (combinedNormalizedFieldSuffix .Absent values).length ≤ out.val.length :=
-      (bound .Absent).trans (by exact room)
-    obtain ⟨result, encoded, run, layout, combined⟩ :=
-      combine_normalized_fields_refines ident bytes fields values model out fits
-    obtain ⟨v, rest, rfl⟩ := List.exists_cons_of_ne_nil nonempty
-    obtain ⟨written, rfl, count⟩ := combined
-    obtain ⟨front, back, _⟩ := outputAt_take_drop layout
-    refine ⟨written, encoded, ?_, ?_, ?_⟩
-    · simp [signature.value.combine_signature_lines, run, ok_branch]
-    · rw [count, front]
-      refine (absent_suffix_octets (v :: rest)).trans ?_
-      rw [octets, ← selected]
-      rfl
-    · rw [count]; exact back
+  obtain ⟨missing, invalid, written⟩ :=
+    combine_fields_rfc ident bytes out fields location lowercaseName spans room
+  refine ⟨fun none => ?_, fun bad => ?_, fun present good => ?_⟩
+  · obtain ⟨e, run⟩ := missing none
+    exact ⟨e, by simp [signature.value.combine_signature_lines, run, err_branch, err_residual]⟩
+  · obtain ⟨e, run⟩ := invalid bad
+    exact ⟨e, by simp [signature.value.combine_signature_lines, run, err_branch, err_residual]⟩
+  · obtain ⟨n, kind, e, run, front, back⟩ := written present good
+    exact ⟨n, e, by simp [signature.value.combine_signature_lines, run, ok_branch], front, back⟩
 
 end HttpsigInterface
