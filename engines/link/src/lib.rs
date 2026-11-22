@@ -36,7 +36,6 @@ mod setup;
 mod table;
 mod wire;
 
-
 pub use machine::Link;
 pub use memory::{Fixed, Memory, Pools};
 pub use rows::Row;

@@ -350,9 +350,16 @@ impl<M: Memory> Link<M> {
     /// `ether_type`. The work that sends it was run only with a place for
     /// it ([`Need`]).
     pub(crate) fn send(&mut self, dst: Mac, ether_type: u16, data: M::Packet) {
+        let src = self.config.mac;
+        self.send_from(dst, src, ether_type, data);
+    }
+
+    /// Owes the wire a frame from `src` to `dst` carrying `data` of
+    /// `ether_type`, as [`Link::send`] does.
+    pub(crate) fn send_from(&mut self, dst: Mac, src: Mac, ether_type: u16, data: M::Packet) {
         let frame = fictionet_interface_frames::Frame {
             dst,
-            src: self.config.mac,
+            src,
             tag: None,
             payload: Payload::Typed { ether_type, data },
         };

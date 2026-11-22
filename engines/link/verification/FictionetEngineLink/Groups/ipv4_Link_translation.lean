@@ -12,7 +12,7 @@ public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.table_Table_get_mut
 public import FictionetEngineLink.Groups.table_Key
 public import FictionetEngineLink.Groups.table_Key_Insts_CoreCmpPartialEqKey_eq
-public import FictionetEngineLink.Groups.machine_Link_send
+public import FictionetEngineLink.Groups.machine_Link_send_from
 public import FictionetEngineLink.Groups.ipv4_source4
 public import FictionetEngineLink.Groups.wire_BROADCAST
 public import FictionetEngineLink.Groups.wire_IPV4
