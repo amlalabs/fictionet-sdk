@@ -745,3 +745,34 @@ fn queries_answer_for_the_interface() {
         Some(FromUdp::Reply(Reply::MaxSizes { send: 1480, .. }))
     ));
 }
+
+#[test]
+fn explicit_unspecified_source_is_not_sent() {
+    let mut u = layer();
+    u.source4 = ME;
+    u.source6 = 1;
+    u.size4_max = 1480;
+    u.size6_max = 1480;
+    let mut out = [0u8; 64];
+    for (src, dst) in [
+        (Address::V4([0; 4]), Address::v4(YOU)),
+        (Address::V6([0; 16]), Address::v6(2)),
+    ] {
+        let req: ToUdp<usize, &[u8]> = ToUdp::Send(SendRequest {
+            src_port: 53,
+            source: Some(src),
+            destination: dst,
+            dst_port: 4000,
+            data: b"hi",
+            options: &[],
+            ttl: None,
+            tos: None,
+            checksum_off: false,
+        });
+        assert!(matches!(u.call(0, req, &mut out), Some(FromUdp::Sent(_))));
+        assert!(
+            u.prepare(0).is_none(),
+            "RFC 1122 4.1.3.6: explicit unspecified source must not be rewritten and sent"
+        );
+    }
+}
