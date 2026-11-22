@@ -3,8 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetEngineSockets.Groups.Sockets
-public import FictionetEngineSockets.Groups.Record
-public import FictionetEngineSockets.Groups.Memory
+public import FictionetEngineSockets.Groups.Writing
 public import FictionetEngineSockets.Groups.Sockets_set_next
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -23,26 +22,24 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::push_waiting]:
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::push_waiting]:
     Source: 'engines/sockets/src/lib.rs' -/
 def Sockets.push_waiting
   {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
-  {Clause0_Settings : Type _} {Clause0_Info : Type _} {Clause0_Report : Type _}
-  {Clause0_Error : Type _} {Clause0_Datagram : Type _} {Clause0_Message :
-  Type _} {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links :
-  Type _} (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
-  Clause0_Octets Clause0_Params Clause0_Settings Clause0_Info Clause0_Report
-  Clause0_Error Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
-  Clause0_Links)
-  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
+  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
+  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
+  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
+  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
   Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
   Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   (binding : fictionet_core.pool.Id) (record : fictionet_core.pool.Id) :
-  Result (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
-    Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
-    Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
-    Clause0_Links)
+  Result (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+    Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+    Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   := do
   let (o, get_mut_back) ←
     MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.get_mut
@@ -81,7 +78,7 @@ def Sockets.push_waiting
     | Record.Releasing _ =>
       let t := get_mut_back o
       ok { self with records := t }
-    | Record.Opening _ => let t := get_mut_back o
-                          ok { self with records := t }
+    | Record.Opening => let t := get_mut_back o
+                        ok { self with records := t }
 
 end fictionet_engine_sockets

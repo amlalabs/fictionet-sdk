@@ -7,8 +7,6 @@ public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_SendParams
 public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.host_Answer
-public import FictionetEngineTcp.Groups.host_Tcp_syn_options
-public import FictionetEngineTcp.Groups.host_Tcp_refused
 public import FictionetEngineTcp.Groups.host_Tcp_slot_waits
 public import FictionetEngineTcp.Groups.host_Tcp_status_now
 @[expose] public section
@@ -41,27 +39,13 @@ def host.Tcp.command
   (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
   Clause0_Clause0_Bitmap Clause0_Clause0_Sent) (now : fictionet_core.Time)
-  (command : fictionet_interface_streams.Command Clause0_Handle types.Endpoint
-  Clause0_Clause0_Buffer Clause0_Clause0_Packet types.SendParams types.Changes)
-  :
+  (command : fictionet_interface_streams.Command Clause0_Handle
+  types.SendParams types.Changes) :
   Result (host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
     Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
     Clause0_Clause0_Bitmap Clause0_Clause0_Sent)
   := do
   match command with
-  | fictionet_interface_streams.Command.Open endpoint receive send =>
-    let (answer, self1) ←
-      host.Tcp.open MemoryInst self now endpoint receive send
-    ok { self1 with answer := (some answer) }
-  | fictionet_interface_streams.Command.Listen endpoint receive send =>
-    let (r, self1) ←
-      host.Tcp.listen MemoryInst self now endpoint receive send
-    match r with
-    | core.result.Result.Ok slot =>
-      ok { self1 with answer := (some (host.Answer.Named slot)) }
-    | core.result.Result.Err p =>
-      let (receive1, send1) := p
-      ok { self1 with answer := (some (host.Answer.Refused receive1 send1)) }
   | fictionet_interface_streams.Command.Stream slot call =>
     host.Tcp.on_slot MemoryInst self now slot
       (fictionet_interface_streams.Command.Stream () call)

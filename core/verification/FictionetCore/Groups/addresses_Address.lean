@@ -26,8 +26,8 @@ namespace fictionet_core
     Visibility: public -/
 @[discriminant isize]
 inductive addresses.Address where
-| V4 : Std.U32 → addresses.Address
-| V6 : Std.U128 → addresses.Address
+| V4 : Array Std.U8 4#usize → addresses.Address
+| V6 : Array Std.U8 16#usize → addresses.Address
 
 /-- [fictionet_core::addresses::{impl core::clone::Clone for fictionet_core::addresses::Address}::clone]:
     Source: 'core/src/addresses.rs'
@@ -72,13 +72,15 @@ def addresses.Address.Insts.CoreCmpPartialEqAddress.eq
     | addresses.Address.V4 __self_0 =>
       match other with
       | addresses.Address.V4 __arg1_0 =>
-        lift (core.cmp.impls.PartialEqU32.eq __self_0 __arg1_0)
+        core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 __self_0
+          __arg1_0
       | addresses.Address.V6 _ => fail panic
     | addresses.Address.V6 __self_0 =>
       match other with
       | addresses.Address.V4 _ => fail panic
       | addresses.Address.V6 __arg1_0 =>
-        lift (core.cmp.impls.PartialEqU128.eq __self_0 __arg1_0)
+        core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 __self_0
+          __arg1_0
   else ok false
 
 /-- Trait implementation: [fictionet_core::addresses::{impl core::cmp::PartialEq<fictionet_core::addresses::Address> for fictionet_core::addresses::Address}]
@@ -104,6 +106,20 @@ def addresses.Address.Insts.CoreCmpEq : core.cmp.Eq addresses.Address := {
   assert_fields_are_eq :=
     addresses.Address.Insts.CoreCmpEq.assert_fields_are_eq
 }
+
+/-- [fictionet_core::addresses::{fictionet_core::addresses::Address}::v4]:
+    Source: 'core/src/addresses.rs'
+    Visibility: public -/
+def addresses.Address.v4 (number : Std.U32) : Result addresses.Address := do
+  let a ← lift (core.num.U32.to_be_bytes number)
+  ok (addresses.Address.V4 a)
+
+/-- [fictionet_core::addresses::{fictionet_core::addresses::Address}::v6]:
+    Source: 'core/src/addresses.rs'
+    Visibility: public -/
+def addresses.Address.v6 (number : Std.U128) : Result addresses.Address := do
+  let a ← lift (core.num.U128.to_be_bytes number)
+  ok (addresses.Address.V6 a)
 
 /-- [fictionet_core::addresses::Prefix]
     Source: 'core/src/addresses.rs'

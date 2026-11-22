@@ -31,28 +31,30 @@ def routes.network
   | fictionet_core.addresses.Address.V4 value =>
     let i ← fictionet_core.addresses.Prefix.impl.length «prefix»
     if i = 0#u8
-    then ok (fictionet_core.addresses.Address.V4 0#u32)
+    then fictionet_core.addresses.Address.v4 0#u32
     else
       if i >= 32#u8
       then ok a
       else
         let i1 ← lift (UScalar.cast .U32 i)
         let shift ← 32#u32 - i1
-        let i2 ← value >>> shift
-        let i3 ← i2 <<< shift
-        ok (fictionet_core.addresses.Address.V4 i3)
+        let i2 ← lift (core.num.U32.from_be_bytes value)
+        let i3 ← i2 >>> shift
+        let i4 ← i3 <<< shift
+        fictionet_core.addresses.Address.v4 i4
   | fictionet_core.addresses.Address.V6 value =>
     let i ← fictionet_core.addresses.Prefix.impl.length «prefix»
     if i = 0#u8
-    then ok (fictionet_core.addresses.Address.V6 0#u128)
+    then fictionet_core.addresses.Address.v6 0#u128
     else
       if i >= 128#u8
       then ok a
       else
         let i1 ← lift (UScalar.cast .U32 i)
         let shift ← 128#u32 - i1
-        let i2 ← value >>> shift
-        let i3 ← i2 <<< shift
-        ok (fictionet_core.addresses.Address.V6 i3)
+        let i2 ← lift (core.num.U128.from_be_bytes value)
+        let i3 ← i2 >>> shift
+        let i4 ← i3 <<< shift
+        fictionet_core.addresses.Address.v6 i4
 
 end fictionet_engine_ip

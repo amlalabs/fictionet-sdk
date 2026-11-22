@@ -28,11 +28,15 @@ namespace fictionet_core
 def endpoints.Address.is_group (self : addresses.Address) : Result Bool := do
   match self with
   | addresses.Address.V4 a =>
-    let i ← a >>> 28#i32
-    if i = 14#u32
+    let i ← Array.index_usize a 0#usize
+    let i1 ← i >>> 4#i32
+    if i1 = 14#u8
     then ok true
-    else ok (a = core.num.U32.MAX)
-  | addresses.Address.V6 a => let i ← a >>> 120#i32
-                              ok (i = 255#u128)
+    else
+      let i2 ← lift (core.num.U32.from_be_bytes a)
+      ok (i2 = core.num.U32.MAX)
+  | addresses.Address.V6 a =>
+    let i ← Array.index_usize a 0#usize
+    ok (i = 255#u8)
 
 end fictionet_core
