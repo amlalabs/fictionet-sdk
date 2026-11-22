@@ -26,7 +26,7 @@ pub use arrive::{ACK, FIN, PSH, RST, Reply, SYN, Seg, URG, acceptable, has, seg_
 pub use assemble::{Early, RUNS};
 pub use congestion::{Congestion, Recovery};
 pub use conn::{Agreed, Conn, Ends, Fin, MSL_MS, Nagle, Opened, Stamps, State, Timers};
-pub use output::{Built, Plan, shift_for};
+pub use output::{Built, Plan, Planned, shift_for};
 pub use ring::Ring;
 pub use seq::reached;
 pub use seq::{CYCLE, FAR, lift_seq, wire};
@@ -89,19 +89,14 @@ pub enum Arrived {
 }
 
 /// The segment `prepare` chose: a reset the host owes, or a row's.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Prepared {
     /// None.
     Nothing,
     /// The first reset owed.
     Reset,
-    /// The row at `row`'s segment, built.
-    Row {
-        /// The row.
-        row: usize,
-        /// Its segment.
-        built: Built,
-    },
+    /// The segment of the row at this index, built in the host's `built`.
+    Row(usize),
 }
 
 /// The host: its rows, and the resets it owes.
@@ -123,6 +118,9 @@ pub struct Tcp<B, R> {
     pub turn: usize,
     /// What `prepare` chose.
     pub prepared: Prepared,
+    /// The row's segment `prepare` chose, built, kept in place for `emit`
+    /// to write.
+    pub built: Built,
 }
 
 /// The ends of a segment that arrived over `network` (remote source),
@@ -263,6 +261,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
             iss: seed,
             turn: 0,
             prepared: Prepared::Nothing,
+            built: Built::NONE,
         }
     }
 
@@ -360,34 +359,56 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
             return Some((segment::FIXED_LEN, self.owed[self.owed_start].ends.network));
         }
         let count = self.rows.count();
+        let mut at = if self.turn < count { self.turn } else { 0 };
         let mut seen = 0;
         while seen < count {
-            let at = (self.turn + seen) % count;
-            if let Some(row) = self.rows.row_mut(at) {
-                if reached(row.timers.wake, now) {
-                    row.tick(now);
-                }
-                if !row.owes {
-                    seen += 1;
-                    continue;
-                }
-                let Some(plan) = row.plan() else {
-                    row.owes = false;
-                    seen += 1;
-                    continue;
-                };
-                if now > row.now {
-                    row.now = now;
-                }
-                if let Some(built) = row.build(&plan) {
-                    self.prepared = Prepared::Row { row: at, built };
-                    return Some((built.length(), row.ends.network));
-                }
+            if let Some(chosen) = self.offer(at, now) {
+                return Some(chosen);
             }
             seen += 1;
+            at += 1;
+            if at == count {
+                at = 0;
+            }
         }
         self.prepared = Prepared::Nothing;
         None
+    }
+
+    /// The segment the row at `at` owes at `now`, if any, chosen and kept
+    /// for `emit`: its length and addresses. A row found to owe none is
+    /// marked so, and passed over until something makes it owe one.
+    fn offer(&mut self, at: usize, now: u64) -> Option<(usize, Network)> {
+        let Some(row) = self.rows.row_mut(at) else {
+            return None;
+        };
+        if reached(row.timers.wake, now) {
+            row.tick(now);
+        }
+        if !row.owes {
+            return None;
+        }
+        let plan = match row.plan() {
+            Planned::Segment(plan) => plan,
+            Planned::Held => {
+                row.owes = false;
+                row.hold(now);
+                return None;
+            }
+            Planned::Nothing => {
+                row.owes = false;
+                return None;
+            }
+        };
+        if now > row.now {
+            row.now = now;
+        }
+        let Some(built) = row.build(&plan) else {
+            return None;
+        };
+        self.built = built;
+        self.prepared = Prepared::Row(at);
+        Some((built.length(), row.ends.network))
     }
 
     /// Chooses the next segment and writes it into the start of `out`.
@@ -410,11 +431,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
     pub fn write_chosen(&mut self, now: u64, out: &mut [u8]) {
         match self.prepared {
             Prepared::Reset => self.write_reset(out),
-            Prepared::Row { row, built } => {
+            Prepared::Row(row) => {
                 if let Some(conn) = self.rows.row_mut(row)
-                    && conn.write(&built, out)
+                    && conn.write(&self.built, out)
                 {
-                    conn.sent(&built.plan, now);
+                    conn.sent(&self.built.plan, now);
                 }
                 self.turn = row;
             }
@@ -453,7 +474,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
         let mut at = 0;
         while at < count {
             if let Some(row) = self.rows.row(at) {
-                if row.owes && row.plan().is_some() {
+                if row.owes && matches!(row.plan(), Planned::Segment(_)) {
                     return 0;
                 }
                 if row.timers.wake < wake {

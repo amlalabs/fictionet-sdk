@@ -5,7 +5,8 @@ public import FictionetCore.Groups.layer_Rows
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.output_Plan
-public import FictionetLayerTcp.Groups.output_Conn_plan_syn
+public import FictionetLayerTcp.Groups.output_Planned
+public import FictionetLayerTcp.Groups.output_segment_or_nothing
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -47,10 +48,14 @@ def Tcp.earliest_loop
     | some row =>
       if row.owes
       then
-        let o1 ←
+        let p ←
           output.Conn.plan coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst row
-        let b := core.option.Option.is_some o1
+        let b ←
+          match p with
+          | output.Planned.Segment _ => ok true
+          | output.Planned.Held => ok false
+          | output.Planned.Nothing => ok false
         if b
         then ok 0#u64
         else
