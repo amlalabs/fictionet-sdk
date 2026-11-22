@@ -552,6 +552,42 @@ theorem copy_utf8_loop_spec {source : Slice U8} {start : Usize} {chars : List Ch
             List.take_of_length_le (by simp)]
         rw [key, List.append_assoc]
 
+/-- With room for the UTF-8 octets of the characters, `copy_utf8`'s loop
+succeeds. -/
+theorem copy_utf8_loop_ok {source : Slice U8} {start : Usize} {chars : List Char}
+    (scalars : NameScalars source start chars) (output : Slice U8) (pos : Usize)
+    (room : pos.val + (charsOctets chars).length ≤ output.val.length) :
+    ∃ n final, indexed.copy_utf8_loop source output start pos = ok (.Ok n, final) := by
+  induction scalars generalizing output pos with
+  | @close position quote =>
+    obtain ⟨lt, rd⟩ := byte_read quote
+    have here : source.index_usize position = ok 34#u8 := by simp [Slice.index_usize, rd]
+    have lt' : position < Slice.len source := by scalar_tac
+    refine ⟨pos, output, ?_⟩
+    rw [indexed.copy_utf8_loop]
+    simp only [lt', ite_true, here, bind_ok, ite_true]
+  | @more position byte next scalar rest c current unquoted decoded code tail ih =>
+    obtain ⟨lt, rd⟩ := byte_read current
+    have here : source.index_usize position = ok byte := by simp [Slice.index_usize, rd]
+    have lt' : position < Slice.len source := by scalar_tac
+    have valid : scalar.val < 1114112 := by rw [code]; exact char_lt c
+    have scalarRun : fictionet_proto_json.string_scalar source position = ok (.Ok (next, scalar)) := by
+      simp [fictionet_proto_json.string_scalar, decoded]
+    rw [charsOctets_cons, ← code, List.length_append] at room
+    obtain ⟨r, out, putRun, put⟩ := put_utf8_spec output pos scalar valid (by omega)
+    cases r with
+    | Err e =>
+      obtain ⟨_, over, _⟩ := put
+      omega
+    | Ok after =>
+      obtain ⟨afterVal, _, outVal⟩ := put
+      have outLen : out.val.length = output.val.length := by
+        rw [outVal]; simp; omega
+      obtain ⟨n, final, run⟩ := ih out after (by omega)
+      refine ⟨n, final, ?_⟩
+      rw [indexed.copy_utf8_loop]
+      simp [lt', here, unquoted, scalarRun, putRun, core.result.Result.Insts.CoreOpsTry.branch, run]
+
 /-- `copy_utf8` on a string body whose characters are `chars`: on success
 the output starts with their UTF-8 octets, and its length never changes. -/
 theorem copy_utf8_spec {source : Slice U8} {start : Usize} {chars : List Char}
