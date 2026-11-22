@@ -35,6 +35,8 @@ package protoIp where
 
 @[default_target] lean_lib Ipv6Walk
 
+@[default_target] lean_lib Ipv6Upper
+
 @[default_target] lean_lib Ipv6Write
 
 @[default_target] lean_lib IcmpChecksum
