@@ -105,6 +105,62 @@ def tls.PlaintextRecord.Insts.CoreCmpEq : core.cmp.Eq tls.PlaintextRecord := {
     tls.PlaintextRecord.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PlaintextRecord<'a>}::taken]:
+    Source: 'protocols/tls/src/tls.rs' -/
+def tls.PlaintextRecord.taken
+  (content_type : Std.U8) (legacy_version : Std.U16) (fragment : Slice Std.U8)
+  (after : Slice Std.U8) :
+  Result (core.result.Result (tls.PlaintextRecord × (Slice Std.U8)) tls.Error)
+  := do
+  if content_type = 20#u8
+  then
+    let i ← Slice.index_usize fragment 0#usize
+    if i != 1#u8
+    then ok (core.result.Result.Err tls.Error.Value)
+    else
+      ok (core.result.Result.Ok ({ content_type, legacy_version, fragment },
+        after))
+  else
+    ok (core.result.Result.Ok ({ content_type, legacy_version, fragment },
+      after))
+
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PlaintextRecord<'a>}::check_length]:
+    Source: 'protocols/tls/src/tls.rs' -/
+def tls.PlaintextRecord.check_length
+  (content_type : Std.U8) (length : Std.U16) :
+  Result (core.result.Result Unit tls.Error)
+  := do
+  match content_type with
+  | 20#uscalar =>
+    if length = 1#u16
+    then ok (core.result.Result.Ok ())
+    else ok (core.result.Result.Err tls.Error.Length)
+  | 21#uscalar =>
+    if length = 2#u16
+    then ok (core.result.Result.Ok ())
+    else ok (core.result.Result.Err tls.Error.Length)
+  | 22#uscalar =>
+    if length = 0#u16
+    then ok (core.result.Result.Err tls.Error.Length)
+    else ok (core.result.Result.Ok ())
+  | _ => ok (core.result.Result.Ok ())
+
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PlaintextRecord<'a>}::check_header]:
+    Source: 'protocols/tls/src/tls.rs' -/
+def tls.PlaintextRecord.check_header
+  (content_type : Std.U8) (length : Std.U16) :
+  Result (core.result.Result Unit tls.Error)
+  := do
+  if content_type < 20#u8
+  then ok (core.result.Result.Err tls.Error.Value)
+  else
+    if content_type > 23#u8
+    then ok (core.result.Result.Err tls.Error.Value)
+    else
+      if length > 16384#u16
+      then ok (core.result.Result.Err tls.Error.Length)
+      else tls.PlaintextRecord.check_length content_type length
+
 /-- [fictionet_proto_tls::tls::{impl fictionet_pz::Read<'a, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::PlaintextRecord<'a>}::read]:
     Source: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -119,51 +175,24 @@ def tls.PlaintextRecord.Insts.Fictionet_pzReadAError.read
     let (head, rest) := p
     let header ← tls.PlaintextHeader.pz_read head
     let length ← fictionet_pz.byteorder.U16.get header.length
-    if header.content_type < 20#u8
-    then ok (core.result.Result.Err tls.Error.Value)
-    else
-      if header.content_type > 23#u8
-      then ok (core.result.Result.Err tls.Error.Value)
-      else
-        if length > 16384#u16
-        then ok (core.result.Result.Err tls.Error.Length)
-        else
-          if length = 0#u16
-          then
-            if header.content_type != 23#u8
-            then ok (core.result.Result.Err tls.Error.Length)
-            else
-              let i ← lift (core.convert.num.FromUsizeU16.from length)
-              let r ←
-                fictionet_pz.cover (fictionet_pz.All.Insts.Fictionet_pzRead
-                  tls.Error) rest i tls.CUT tls.Error.Length
-              match r with
-              | core.result.Result.Ok p1 =>
-                let (a, after) := p1
-                let i1 ← fictionet_pz.byteorder.U16.get header.legacy_version
-                ok (core.result.Result.Ok
-                  ({
-                     content_type := header.content_type,
-                     legacy_version := i1,
-                     fragment := a.octets
-                   }, after))
-              | core.result.Result.Err e => ok (core.result.Result.Err e)
-          else
-            let i ← lift (core.convert.num.FromUsizeU16.from length)
-            let r ←
-              fictionet_pz.cover (fictionet_pz.All.Insts.Fictionet_pzRead
-                tls.Error) rest i tls.CUT tls.Error.Length
-            match r with
-            | core.result.Result.Ok p1 =>
-              let (a, after) := p1
-              let i1 ← fictionet_pz.byteorder.U16.get header.legacy_version
-              ok (core.result.Result.Ok
-                ({
-                   content_type := header.content_type,
-                   legacy_version := i1,
-                   fragment := a.octets
-                 }, after))
-            | core.result.Result.Err e => ok (core.result.Result.Err e)
+    let r ← tls.PlaintextRecord.check_header header.content_type length
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let i ← lift (core.convert.num.FromUsizeU16.from length)
+      let r1 ←
+        fictionet_pz.cover (fictionet_pz.All.Insts.Fictionet_pzRead tls.Error)
+          rest i tls.CUT tls.Error.Length
+      match r1 with
+      | core.result.Result.Ok p1 =>
+        let (a, after) := p1
+        let i1 ← fictionet_pz.byteorder.U16.get header.legacy_version
+        tls.PlaintextRecord.taken header.content_type i1 a.octets after
+      | core.result.Result.Err e => ok (core.result.Result.Err e)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        (tls.PlaintextRecord × (Slice Std.U8)) (core.convert.FromSame
+        tls.Error) residual
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_pz::Read<'a, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::PlaintextRecord<'a>}]
     Source: 'protocols/tls/src/tls.rs' -/
