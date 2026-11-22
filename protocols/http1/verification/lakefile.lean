@@ -146,6 +146,8 @@ package protoHttp1 where
 
 @[default_target] lean_lib Http1RfcStartWitness
 
+@[default_target] lean_lib Http1RfcRequestLine
+
 @[default_target] lean_lib Http1RfcRefute
 
 @[default_target] lean_lib Http1RfcEncode
