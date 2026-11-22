@@ -55,7 +55,8 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare_loop
         let i ← HEADER + m.len
         let a ← resolved m.local self.source4 self.source6
         let is ← send_of a m.remote
-        ok (some { len := i, requested := is }, { self with chosen := «at» })
+        ok (some { len := i, requested := is, least := 0#usize },
+          { self with chosen := «at» })
       else
         let self1 ← Udp.refuse memoryMemoryInst self «at»
         Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare_loop
