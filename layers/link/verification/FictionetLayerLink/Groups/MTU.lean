@@ -21,6 +21,6 @@ namespace fictionet_layer_link
 /-- [fictionet_layer_link::MTU]
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
-@[global_simps, irreducible] def MTU : Std.Usize := 1500#usize
+@[global_simps, irreducible] def MTU : Std.U32 := 1500#u32
 
 end fictionet_layer_link

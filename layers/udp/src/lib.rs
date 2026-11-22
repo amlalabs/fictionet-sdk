@@ -24,7 +24,7 @@ use fictionet_core::layer::Rows;
 use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Sending, Takes};
 use fictionet_interface_datagrams::{
     Control, Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, SendRefusal, Specific,
-    TransportError, Up, Upward,
+    TransportError, Up, Upward, length,
 };
 use fictionet_interface_datagrams_with_ports::{
     BindOutcome, BindRefusal, BindRequest, Delivered, FromUdp, Held, IpAddrs, ReceivePort,
@@ -37,7 +37,7 @@ pub type FromIp<'a> = Up<Datagram<&'a [u8]>, TransportError<&'a [u8], IcmpMessag
 
 /// UDP's SEND to IP, the datagram written in place behind IP's header: the
 /// record carries the datagram's length (RFC 1122 3.4 SEND's `len`).
-pub type ToIp = IpSend<usize, ()>;
+pub type ToIp = IpSend<u32, ()>;
 
 /// What UDP gives the layer above (`interfaces/datagrams-with-ports`),
 /// each port named by its row. The rows' calls carry it today; nothing
@@ -894,7 +894,7 @@ const fn send_of(local: Address, remote: Address, len: usize) -> ToIp {
         hop_limit: None,
         dont_fragment: false,
         options: (),
-        payload: len,
+        payload: length(len),
         receiver_limit: None,
         initializing: false,
     }
