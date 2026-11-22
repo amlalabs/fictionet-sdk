@@ -23,4 +23,12 @@ namespace fictionet_layer_ip
     Visibility: public -/
 @[global_simps, irreducible] def reasm.HEAD : Std.Usize := 128#usize
 
+/-- [fictionet_layer_ip::reasm::slot_bytes]:
+    Source: 'layers/ip/src/reasm.rs'
+    Visibility: public -/
+def reasm.slot_bytes (data_max : Std.Usize) : Result Std.Usize := do
+  let i ← reasm.HEAD + data_max
+  let i1 ← core.num.Usize.div_ceil data_max 8#usize
+  i + i1
+
 end fictionet_layer_ip

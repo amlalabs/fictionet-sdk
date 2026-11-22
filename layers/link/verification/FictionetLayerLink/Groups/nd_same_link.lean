@@ -4,10 +4,11 @@ public import Aeneas
 public import FictionetLayerLink.Groups.discovery_Confirmed
 public import FictionetLayerLink.Groups.nd_IsRouter
 public import FictionetLayerLink.Groups.nd_Reach
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
-public import FictionetLayerLink.Groups.nd_Nd_set_dest
+public import FictionetLayerLink.Groups.nd_DESTS6
 public import FictionetLayerLink.Groups.nd_Nd_entry
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -91,19 +92,27 @@ def nd.redirect_learn
       then ok (some { en1 with router })
       else ok (some { reach := nd.Reach.Stale, link, router })
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link}::redirected]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::redirected]:
     Source: 'layers/link/src/discovery.rs' -/
 def discovery.Link.redirected
-  (self : Link) (now : Std.U64) (target : Std.U128) (destination : Std.U128)
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
+  (target : Std.U128) (destination : Std.U128)
   (tlla : Option (Array Std.U8 6#usize)) :
-  Result Link
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
-  let before ← nd.Nd.entry self.nd target
-  let after ← nd.redirect_learn target destination tlla before
+  let before ← nd.Nd.entry memoryMemoryInst self.nd target
+  let after1 ← nd.redirect_learn target destination tlla before
   let self1 ←
-    discovery.Link.apply6 self now target after nd.NO_ACTIONS
+    discovery.Link.apply6 memoryMemoryInst self now target after1 nd.NO_ACTIONS
       discovery.Confirmed.No
-  let n ← nd.Nd.set_dest self1.nd destination target
+  let n ← nd.Nd.set_dest memoryMemoryInst self1.nd destination target
   ok { self1 with nd := n }
 
 end fictionet_layer_link

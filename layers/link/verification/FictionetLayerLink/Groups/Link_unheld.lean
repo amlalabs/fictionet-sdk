@@ -8,11 +8,11 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.Link_owe
 public import FictionetLayerLink.Groups.IPV4
 public import FictionetLayerLink.Groups.ARP_LEN
-public import FictionetLayerLink.Groups.NEIGHBOURS
 public import FictionetLayerLink.Groups.be16
 public import FictionetLayerLink.Groups.be32
 public import FictionetLayerLink.Groups.six
 public import FictionetLayerLink.Groups.Link_ours_loop
+public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_place_of_loop
 public import FictionetLayerLink.Groups.Link_held
 public import FictionetLayerLink.Groups.Link_first_empty_loop
@@ -34,32 +34,52 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::unheld]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::unheld]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
-def Link.unheld (self : Link) («until» : Std.U64) : Result Link := do
+def Link.unheld
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) («until» : Std.U64) :
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+  := do
   if «until» > self.unheld_until
   then ok { self with unheld_until := «until» }
   else ok self
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::learn]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::learn]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.learn
-  (self : Link) (address : Std.U32) (link : Array Std.U8 6#usize)
-  (now : Std.U64) (insert : Insert) :
-  Result (Bool × Link)
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (address : Std.U32)
+  (link : Array Std.U8 6#usize) (now : Std.U64) (insert : Insert) :
+  Result (Bool × (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed))
   := do
   let «until» ← lift (core.num.U64.saturating_add now self.keep_ms)
-  let «at» ← Link.place_of self address
-  let b ← Link.held self «at» now
+  let count ← Link.neighbours_len memoryMemoryInst self
+  let «at» ← Link.place_of memoryMemoryInst self address
+  let b ← Link.held memoryMemoryInst self «at» now
   if b
   then
-    let (n, index_mut_back) ← Array.index_mut_usize self.neighbours «at»
-    let a := index_mut_back { n with link }
-    let (n1, index_mut_back1) ← Array.index_mut_usize a «at»
-    let a1 := index_mut_back1 { n1 with «until» }
-    ok (true, { self with neighbours := a1 })
+    let (s, as_mut_back) ←
+      memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
+        self.neighbours
+    let (n, index_mut_back) ← Slice.index_mut_usize s «at»
+    let s1 := index_mut_back { n with link, «until» }
+    let t := as_mut_back s1
+    ok (true, { self with neighbours := t })
   else
     let b1 ←
       match insert with
@@ -69,22 +89,29 @@ def Link.learn
     then ok (false, self)
     else
       let asked_at ←
-        if «at» < NEIGHBOURS
+        if «at» < count
         then
           do
-          let n ← Array.index_usize self.neighbours «at»
+          let s ←
+            memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
+              self.neighbours
+          let n ← Slice.index_usize s «at»
           ok n.asked_at
         else ok core.num.U64.MAX
       let at1 ←
-        if «at» = NEIGHBOURS
-        then Link.free_place self now
+        if «at» = count
+        then Link.free_place memoryMemoryInst self now
         else ok «at»
-      if at1 = NEIGHBOURS
-      then let self1 ← Link.unheld self «until»
-           ok (false, self1)
+      if at1 = count
+      then
+        let self1 ← Link.unheld memoryMemoryInst self «until»
+        ok (false, self1)
       else
-        let a ←
-          Array.update self.neighbours at1
+        let (s, as_mut_back) ←
+          memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
+            self.neighbours
+        let s1 ←
+          Slice.update s at1
             ({
                kept := Kept.Resolved,
                address,
@@ -93,13 +120,24 @@ def Link.learn
                want := Want.No,
                asked_at
              } : Neighbour)
-        ok (false, { self with neighbours := a })
+        let t := as_mut_back s1
+        ok (false, { self with neighbours := t })
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::arp]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::arp]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.arp
-  (self : Link) (now : Std.U64) (p : Slice Std.U8) : Result Link := do
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
+  (p : Slice Std.U8) :
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+  := do
   let i := Slice.len p
   if i < ARP_LEN
   then ok self
@@ -118,15 +156,15 @@ def Link.arp
         let sender ← be32 p 14#usize
         let target ← be32 p 24#usize
         let (merged, self1) ←
-          Link.learn self sender sender_link now Insert.No
+          Link.learn memoryMemoryInst self sender sender_link now Insert.No
         let self2 ←
           if (¬ merged) && (now < self1.unheld_until)
           then
             do
             let i5 ← lift (core.num.U64.saturating_add now self1.keep_ms)
-            Link.unheld self1 i5
+            Link.unheld memoryMemoryInst self1 i5
           else ok self1
-        let b ← Link.ours self2 target
+        let b ← Link.ours memoryMemoryInst self2 target
         if b
         then
           let self3 ←
@@ -135,13 +173,14 @@ def Link.arp
             else
               do
               let (_, self4) ←
-                Link.learn self2 sender sender_link now Insert.Yes
+                Link.learn memoryMemoryInst self2 sender sender_link now
+                  Insert.Yes
               ok self4
           let i5 ← be16 p 6#usize
           if i5 = 1#u16
           then
             let (_, self4) ←
-              Link.owe self3 (Owed.Arp
+              Link.owe memoryMemoryInst self3 (Owed.Arp
                 {
                   operation := 2#u16,
                   target_link := sender_link,

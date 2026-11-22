@@ -2,11 +2,10 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Enabled
-public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Want
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.NEIGHBOURS
+public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_ready_at
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,21 +24,31 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::next_arp]: loop 0:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::next_arp]: loop 0:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Link.next_arp_loop
-  (m : Medium) (a : Array Std.U8 6#usize) (a1 : Array Std.U32 4#usize)
-  (i : Std.Usize) (a2 : Array Neighbour 8#usize) (i1 : Std.U64) (n : nd.Nd)
-  (a3 : Array Owed 8#usize) (i2 : Std.Usize) (i3 : Std.Usize) (i4 : Std.U64)
-  (i5 : Std.U64) (i6 : Std.U64) (i7 : Std.U64) (due : Std.U64)
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed) (m : Medium) (a : Array Std.U8 6#usize)
+  (t : Clause0_Addresses) (i : Std.Usize) (t1 : Clause0_Neighbours)
+  (i1 : Std.U64)
+  (n : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (t2 : Clause0_Owed)
+  (i2 : Std.Usize) (i3 : Std.Usize) (i4 : Std.U64) (i5 : Std.U64)
+  (i6 : Std.U64) (i7 : Std.U64) (count : Std.Usize) (due : Std.U64)
   («at» : Std.Usize) :
   Result Std.U64
   := do
-  if «at» < NEIGHBOURS
+  if «at» < count
   then
-    let n1 ← Array.index_usize a2 «at»
+    let s ←
+      memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
+        t1
+    let n1 ← Slice.index_usize s «at»
     let b ←
       match n1.kept with
       | Kept.Empty => ok false
@@ -53,16 +62,16 @@ def Link.next_arp_loop
       then
         do
         let ready ←
-          Link.ready_at
+          Link.ready_at memoryMemoryInst
             {
               medium := m,
               address := a,
-              addresses := a1,
+              addresses := t,
               addresses_len := i,
-              neighbours := a2,
+              neighbours := t1,
               keep_ms := i1,
               nd := n,
-              owed := a3,
+              owed := t2,
               owed_start := i2,
               owed_len := i3,
               now := i4,
@@ -75,20 +84,31 @@ def Link.next_arp_loop
         else ok due
       else ok due
     let at1 ← «at» + 1#usize
-    Link.next_arp_loop m a a1 i a2 i1 n a3 i2 i3 i4 i5 i6 i7 due1 at1
+    Link.next_arp_loop memoryMemoryInst m a t i t1 i1 n t2 i2 i3 i4 i5 i6 i7
+      count due1 at1
   else ok due
 partial_fixpoint
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::next_arp]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::next_arp]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
-def Link.next_arp (self : Link) : Result Std.U64 := do
+def Link.next_arp
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) :
+  Result Std.U64
+  := do
   if self.addresses_len = 0#usize
   then ok core.num.U64.MAX
   else
-    Link.next_arp_loop self.medium self.address self.addresses
+    let count ← Link.neighbours_len memoryMemoryInst self
+    Link.next_arp_loop memoryMemoryInst self.medium self.address self.addresses
       self.addresses_len self.neighbours self.keep_ms self.nd self.owed
       self.owed_start self.owed_len self.now self.due self.unheld_until
-      self.arp_due core.num.U64.MAX 0#usize
+      self.arp_due count core.num.U64.MAX 0#usize
 
 end fictionet_layer_link

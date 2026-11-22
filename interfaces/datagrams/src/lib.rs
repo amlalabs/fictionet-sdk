@@ -348,7 +348,10 @@ pub struct IpSend<B, O = B> {
     pub dont_fragment: bool,
     /// `options`: opt.
     pub options: O,
-    /// `payload`: the transport's datagram.
+    /// `payload`: the transport's datagram; when the datagram is written in
+    /// place behind IP's header, its length in octets ([`length`]), which
+    /// SEND carries beside the buffer (RFC 1122 3.4: `SEND(src, dst, prot,
+    /// TOS, TTL, BufPTR, len, Id, DF, opt)`).
     pub payload: B,
     /// `receiverLimit`: the receiver's assurance of a larger datagram (RFC
     /// 1191 section 3, RFC 8200 section 5); none leaves IP's conservative
@@ -358,6 +361,21 @@ pub struct IpSend<B, O = B> {
     /// alone may use an unspecified source (RFC 1122 3.2.1.3 (a); RFC 4862
     /// 5.4).
     pub initializing: bool,
+}
+
+/// A unit's length as the SEND records carry it, in 32 bits.
+///
+/// The records are `IpSend::payload` and the link's `Frame` of
+/// `interfaces/packets`, when the unit is written in place. 32 bits hold
+/// every length IP can send (at most 65,535 octets, RFC 791 3.1, RFC 8200
+/// 3); a longer length stays longer than that, so IP still refuses it.
+#[must_use]
+pub const fn length(octets: usize) -> u32 {
+    if octets > u32::MAX as usize {
+        u32::MAX
+    } else {
+        octets as u32
+    }
 }
 
 /// The host's current unicast addresses and the IP services that answer for

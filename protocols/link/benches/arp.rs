@@ -6,7 +6,8 @@ use fictionet_bench_support::Bench;
 use fictionet_codec::Emit;
 use fictionet_codec::Parse;
 use fictionet_codec::parse::Borrowed;
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::{Piece, Time};
 use fictionet_proto_link::{arp, ethernet, ndp};
 use std::hint::black_box;
 

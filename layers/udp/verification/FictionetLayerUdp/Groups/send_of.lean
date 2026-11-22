@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.length
 public import FictionetLayerUdp.Groups.PROTOCOL
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,9 +26,10 @@ namespace fictionet_layer_udp
     Source: 'layers/udp/src/lib.rs' -/
 def send_of
   («local» : fictionet_core.addresses.Address)
-  (remote : fictionet_core.addresses.Address) :
-  Result (fictionet_interface_datagrams.IpSend Unit Unit)
+  (remote : fictionet_core.addresses.Address) (len : Std.Usize) :
+  Result (fictionet_interface_datagrams.IpSend Std.U32 Unit)
   := do
+  let i ← fictionet_interface_datagrams.length len
   ok
     {
       source := «local»,
@@ -37,7 +39,7 @@ def send_of
       hop_limit := none,
       dont_fragment := false,
       options := (),
-      payload := (),
+      payload := i,
       receiver_limit := none,
       initializing := false
     }

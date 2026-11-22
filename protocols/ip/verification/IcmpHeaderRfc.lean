@@ -668,7 +668,7 @@ theorem ok4 {m : List U8} {t c : U8} {L : Usize} {msg : icmp.Message} {b : Std.A
     omega
 
 theorem next_eq (s : icmp.ReadHeader) :
-    icmp.ReadHeader.Insts.Fictionet_coreSourceResultFedHeaderError.next s =
+    icmp.ReadHeader.Insts.Fictionet_codecMachineSourceResultFedHeaderError.next s =
       ok (s.out, { s with out := none }) := rfl
 
 theorem code4 {t c : U8} {e : icmp.Error} (h : icmp.check_received_code .V4 t c = ok (.Err e)) :
@@ -690,7 +690,7 @@ field by field, with the data after the header. A type the spec decodes as
 unknown is read as unknown, for the caller to discard. -/
 theorem icmp4_header_decode (m : List U8) :
     (do let p ← icmp.Header.parser .V4; m.foldlM icmp.ReadHeader.Insts.Fictionet_codecParseBytewise.byte p)
-      ⦃ s => icmp.ReadHeader.Insts.Fictionet_coreSourceResultFedHeaderError.next s ⦃ r _ =>
+      ⦃ s => icmp.ReadHeader.Insts.Fictionet_codecMachineSourceResultFedHeaderError.next s ⦃ r _ =>
         match r with
         | some (.Ok (.Last h)) =>
           h.checksum.val = be16 (wire m) 2 ∧
@@ -916,7 +916,7 @@ as one, for the upper layer (RFC 4443 2.4 (a)), and another informational
 message likewise, for the caller to discard (2.4 (b)). -/
 theorem icmp6_header_decode (m : List U8) :
     (do let p ← icmp.Header.parser .V6; m.foldlM icmp.ReadHeader.Insts.Fictionet_codecParseBytewise.byte p)
-      ⦃ s => icmp.ReadHeader.Insts.Fictionet_coreSourceResultFedHeaderError.next s ⦃ r _ =>
+      ⦃ s => icmp.ReadHeader.Insts.Fictionet_codecMachineSourceResultFedHeaderError.next s ⦃ r _ =>
         match r with
         | some (.Ok (.Last h)) =>
           h.checksum.val = be16 (wire m) 2 ∧

@@ -11,13 +11,14 @@ public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_Event
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_Message
+public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecMachineSourceResultFedEventError_next
 public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseParseEventError_end
-public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_coreSourceResultFedEventError_next
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_fixed_Fixed
 public import FictionetProtoLink.Groups.ndp_option_fixed_Fields
 public import FictionetLayerLink.Groups.ndwire_Gathered
-public import FictionetLayerLink.Groups.nd_Enabled
+public import FictionetLayerLink.Groups.nd_Dest6
+public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.ndwire_View_Insts_Fictionet_proto_linkNdpReceiverView_role
 public import FictionetLayerLink.Groups.ndwire_Read
 public import FictionetLayerLink.Groups.ndwire_Envelope
@@ -75,7 +76,8 @@ partial_fixpoint
     Source: 'layers/link/src/ndwire.rs'
     Visibility: public -/
 def ndwire.read
-  (p : Slice Std.U8) (envelope : ndwire.Envelope) (nd : nd.Nd) :
+  (p : Slice Std.U8) (envelope : ndwire.Envelope) (own : Slice nd.Own)
+  (dests : Slice nd.Dest6) :
   Result (Option ndwire.Read)
   := do
   let i ← envelope.start - ndwire.IPV6_HEADER
@@ -89,7 +91,7 @@ def ndwire.read
         extension_length := i,
         security_overhead := 0#usize,
         checksum_destination := none
-      } { nd }
+      } { own, dests }
   match r with
   | core.result.Result.Ok m =>
     let s ←
@@ -128,7 +130,7 @@ def ndwire.read
       match r1 with
       | core.result.Result.Ok _ =>
         let (o2, _) ←
-          fictionet_proto_link.ndp.Message.Insts.Fictionet_coreSourceResultFedEventError.next
+          fictionet_proto_link.ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next
             ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView parser
         match o2 with
         | none => ok none

@@ -13,37 +13,42 @@ open Link.Examples
 
 namespace LinkLayerAcceptance
 
-/-- Neighbor Discovery with nothing learned yet: `Nd::new`'s fields with
-`ReachableTime` at its base value. -/
-def xNd : nd.Nd :=
-  { own := Std.Array.repeat 4#usize nd.NO_OWN
-    own_len := 0#usize
-    cache := Std.Array.repeat 8#usize nd.NO_NEIGHBOUR6
-    routers := Std.Array.repeat 2#usize nd.NO_ROUTER6
-    base_reachable_ms := nd.REACHABLE_TIME_MS
-    reachable_ms := nd.REACHABLE_TIME_MS
-    retrans_ms := nd.RETRANS_TIMER_MS
-    cur_hop_limit := 0#u8
-    link_mtu := nd.MAX_ETHERNET_MTU
-    dad_transmits := nd.DUP_ADDR_DETECT_TRANSMITS
-    loopback := .No
-    solicitations := 0#u8
-    solicit_at := core.num.U64.MAX
-    seed := 1#u64
-    generation := 0#u64
-    dests := Std.Array.repeat 8#usize nd.NO_DEST6
-    dest_next := 0#usize
-    enabled := .No }
+/-- The link's memory of arrays (`memory::Arrays`): the default layout. -/
+abbrev Mem := memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
 
-/-- The link as station X: Ethernet at `xMac` (2:0:0:0:0:1), an empty cache. -/
-def x : Link :=
+/-- The link over that memory. -/
+abbrev ArrayLink := Link memory.Arrays (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
+  (Std.Array nd.Own 4#usize) (Std.Array nd.Neighbour6 8#usize) (Std.Array nd.Router6 2#usize)
+  (Std.Array Owed 8#usize)
+
+/-- The link as station X: Ethernet at `xMac` (2:0:0:0:0:1), every arena
+empty, Neighbor Discovery at its defaults. -/
+def x : ArrayLink :=
   { medium := .Ethernet
     address := Std.Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8]
     addresses := Std.Array.repeat 4#usize 0#u32
     addresses_len := 0#usize
-    neighbours := Std.Array.repeat 8#usize NONE
-    keep_ms := KEEP_MS
-    nd := xNd
+    neighbours := Std.Array.repeat 8#usize NO_NEIGHBOUR
+    keep_ms := 60000#u64
+    nd :=
+      { own := Std.Array.repeat 4#usize nd.NO_OWN
+        own_len := 0#usize
+        cache := Std.Array.repeat 8#usize nd.NO_NEIGHBOUR6
+        routers := Std.Array.repeat 2#usize nd.NO_ROUTER6
+        base_reachable_ms := 30000#u64
+        reachable_ms := 30000#u64
+        retrans_ms := 1000#u64
+        cur_hop_limit := 0#u8
+        link_mtu := 1500#u32
+        dad_transmits := 1#u8
+        loopback := .No
+        solicitations := 0#u8
+        solicit_at := core.num.U64.MAX
+        seed := 1#u64
+        generation := 0#u64
+        dests := Std.Array.repeat 8#usize nd.NO_DEST6
+        enabled := .No
+        dest_next := 0#usize }
     owed := Std.Array.repeat 8#usize NOTHING_OWED
     owed_start := 0#usize
     owed_len := 0#usize
@@ -52,12 +57,18 @@ def x : Link :=
     unheld_until := 0#u64
     arp_due := core.num.U64.MAX }
 
+/-- The cache station X's neighbour arena holds. -/
+def xCache : Slice Neighbour := Slice.from (Std.Array.repeat 8#usize NO_NEIGHBOUR).val (by scalar_tac)
+
+theorem x_cache_view :
+    Mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref x.neighbours = ok xCache := rfl
+
 /-- The limited broadcast address, 255.255.255.255. -/
 def allOnes : Std.Array U8 4#usize := Std.Array.make 4#usize [255#u8, 255#u8, 255#u8, 255#u8]
 
 /-- IP's unit to the limited broadcast address. -/
-def toAll : fictionet_interface_packets.Frame Unit :=
-  { next_hop := .V4 allOnes, bytes := (), tos := 0#u8 }
+def toAll : fictionet_interface_packets.Frame Std.U32 :=
+  { next_hop := .V4 allOnes, bytes := 46#u32, tos := 0#u8 }
 
 /-- A buffer of 60 zero octets: the header's 14 and a 46-octet datagram. -/
 def buffer : Slice U8 := Slice.from (List.replicate 60 0#u8) (by simp only [List.length_replicate]; scalar_tac)
@@ -65,30 +76,31 @@ def buffer : Slice U8 := Slice.from (List.replicate 60 0#u8) (by simp only [List
 /-- Station X as RFC 826 sees it. -/
 def xStation : Link.Arp.Station := ⟨Link.Arp.hrdEthernet, xMac.toList, [(Link.Eth.etherTypeIPv4, xIp)]⟩
 
-theorem x_header : Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.header x toAll =
-    ok (some ⟨HEADER, (), MIN_FRAME⟩) := by
-  rw [LinkStationSend.header_eth _ _ rfl]
-  rw [show toAll.next_hop = .V4 allOnes from rfl, LinkStationSend.destination_broadcast _ _ rfl]
-  simp only [Std.bind_ok]
+theorem x_header : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem x toAll =
+    ok (.Now ⟨HEADER, (), MIN_FRAME⟩) := by
+  rw [LinkStationSend.header_eth _ _ _ rfl]
+  rw [show toAll.next_hop = .V4 allOnes from rfl, LinkStationSend.destination_broadcast _ _ _ rfl]
+  simp [toAll, MTU, core.option.Option.is_some]
 
-theorem x_cache : ∀ n ∈ x.neighbours.val, n.kept = .Resolved → x.now.val < n.until.val →
+theorem x_cache : ∀ n ∈ xCache.val, n.kept = .Resolved → x.now.val < n.until.val →
     ∀ b : Std.Array U8 4#usize, core.num.U32.from_be_bytes b = n.address →
       (⟨Link.Eth.etherTypeIPv4, b.val.map Link.ofWire, n.link.val.map Link.ofWire⟩ : Link.Arp.Entry) ∈
         ([] : Link.Arp.Table) := by
   intro n hn h0
-  simp only [x, Std.Array.repeat_val, List.mem_replicate] at hn
-  rw [hn.2] at h0
-  simp [NONE] at h0
+  change n ∈ List.replicate 8 NO_NEIGHBOUR at hn
+  obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
+  simp [NO_NEIGHBOUR] at h0
 
 #rfc_acceptance LinkStationSend.wrap_sends
-  (witness := ⟨x, 0#u64, toAll, allOnes, buffer, xStation, [], ⟨HEADER, (), MIN_FRAME⟩, rfl, rfl, x_header,
+  (witness := ⟨memory.Arrays, _, _, _, _, _, _, Mem, x, xCache, x_cache_view, 0#u64, toAll, allOnes,
+    buffer, xStation, [], ⟨HEADER, (), MIN_FRAME⟩, rfl, rfl, x_header,
     by simp [buffer, HEADER], by simp [buffer], rfl, rfl, by decide, x_cache, trivial⟩)
-  (mutant Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.wrap :=
-    fun s _ _ out => ok (s, out))
+  (mutant Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap :=
+    fun {M A N O N6 R6 W} _ s _ _ out => ok (s, out))
   (refutes := fun claim => by
     obtain ⟨out', e, -, -, -, -, -, dst, src, -, how, -, ⟨-, -, -, -, -, -, pad, -, hwire⟩, -⟩ :=
-      claim x 0#u64 toAll allOnes buffer xStation [] ⟨HEADER, (), MIN_FRAME⟩ rfl rfl x_header (by simp [buffer, HEADER]) (by simp [buffer])
-        rfl rfl (by decide) x_cache
+      claim Mem x xCache x_cache_view 0#u64 toAll allOnes buffer xStation [] ⟨HEADER, (), MIN_FRAME⟩ rfl rfl x_header
+        (by simp [buffer, HEADER]) (by simp [buffer]) rfl rfl (by decide) x_cache
     simp only [ok.injEq, Prod.mk.injEq, true_and] at e
     subst e
     have h6 := congrArg (List.take 6) hwire
@@ -99,7 +111,7 @@ theorem x_cache : ∀ n ∈ x.neighbours.val, n.kept = .Resolved → x.now.val <
     · simp only [allOnes, Std.Array.make, Std.Array.from_val, List.map_cons, List.map_nil, List.cons.injEq] at hab
       rw [← hab.1] at h14
       revert h14; decide)
-  (pin := 16348955084115730679)
+  (pin := 9186872586825510281)
 
 end LinkLayerAcceptance
 

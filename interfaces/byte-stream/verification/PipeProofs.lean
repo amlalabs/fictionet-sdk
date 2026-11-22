@@ -8,6 +8,7 @@ public import FictionetInterfaceByteStream
 
 open Aeneas Aeneas.Std Result
 open fictionet_core
+open fictionet_codec.machine
 open fictionet_interface_byte_stream fictionet_interface_byte_stream.pipe
   fictionet_interface_byte_stream.buffers byte_stream.octets
 
@@ -303,7 +304,7 @@ def advanceSource {I : Type} (next : I → I) : Nat → I → I
 the configured batch. The proof follows the translated Rust loop. -/
 theorem finish_batch_first {B I : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8))
-    (source : Source I (stack.Down (First (Command B))))
+    (source : Source I (fictionet_codec.machine.Down (First (Command B))))
     (next : I → I)
     (pull : ∀ input, source.next input = ok (some .FinishWrite, next input))
     (first second : Way B N) (sealed : first.sealed = true)
@@ -354,28 +355,28 @@ theorem finish_batch_first {B I : Type} {N : Usize}
 /-- A control step invokes the source once and then returns. -/
 theorem control_step_first {B I : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (clone : core.clone.Clone B)
-    (source : Source I (stack.Down (First Control)))
+    (source : Source I (fictionet_codec.machine.Down (First Control)))
     (pipe nextPipe : Pipe B N) (now : Time) (input nextInput : I) (control : Control)
     (pulled : source.next input = ok (some control, nextInput))
     (taken : Pipe.control inst clone pipe false control = ok nextPipe) :
-    Pipe.Insts.Fictionet_coreSMDownFirstControl.step inst clone source pipe now input =
+    Pipe.Insts.Fictionet_codecMachineSMDownFirstControl.step inst clone source pipe now input =
       ok (some now, nextPipe, nextInput) := by
-  simp [Pipe.Insts.Fictionet_coreSMDownFirstControl.step, pulled, taken]
+  simp [Pipe.Insts.Fictionet_codecMachineSMDownFirstControl.step, pulled, taken]
 
 theorem control_empty_first {B I : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (clone : core.clone.Clone B)
-    (source : Source I (stack.Down (First Control)))
+    (source : Source I (fictionet_codec.machine.Down (First Control)))
     (pipe : Pipe B N) (now : Time) (input nextInput : I)
     (pulled : source.next input = ok (none, nextInput)) :
-    Pipe.Insts.Fictionet_coreSMDownFirstControl.step inst clone source pipe now input =
+    Pipe.Insts.Fictionet_codecMachineSMDownFirstControl.step inst clone source pipe now input =
       ok (none, pipe, nextInput) := by
-  simp [Pipe.Insts.Fictionet_coreSMDownFirstControl.step, pulled]
+  simp [Pipe.Insts.Fictionet_codecMachineSMDownFirstControl.step, pulled]
 
 /-- Even a source that always supplies another finish command returns after
 the configured batch. The proof follows the translated Rust loop. -/
 theorem finish_batch_second {B I : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8))
-    (source : Source I (stack.Down (Second (Command B))))
+    (source : Source I (fictionet_codec.machine.Down (Second (Command B))))
     (next : I → I)
     (pull : ∀ input, source.next input = ok (some .FinishWrite, next input))
     (first second : Way B N) (sealed : second.sealed = true)
@@ -427,22 +428,22 @@ theorem finish_batch_second {B I : Type} {N : Usize}
 /-- A control step invokes the source once and then returns. -/
 theorem control_step_second {B I : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (clone : core.clone.Clone B)
-    (source : Source I (stack.Down (Second Control)))
+    (source : Source I (fictionet_codec.machine.Down (Second Control)))
     (pipe nextPipe : Pipe B N) (now : Time) (input nextInput : I) (control : Control)
     (pulled : source.next input = ok (some control, nextInput))
     (taken : Pipe.control inst clone pipe true control = ok nextPipe) :
-    Pipe.Insts.Fictionet_coreSMDownSecondControl.step inst clone source pipe now input =
+    Pipe.Insts.Fictionet_codecMachineSMDownSecondControl.step inst clone source pipe now input =
       ok (some now, nextPipe, nextInput) := by
-  simp [Pipe.Insts.Fictionet_coreSMDownSecondControl.step, pulled, taken]
+  simp [Pipe.Insts.Fictionet_codecMachineSMDownSecondControl.step, pulled, taken]
 
 theorem control_empty_second {B I : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (clone : core.clone.Clone B)
-    (source : Source I (stack.Down (Second Control)))
+    (source : Source I (fictionet_codec.machine.Down (Second Control)))
     (pipe : Pipe B N) (now : Time) (input nextInput : I)
     (pulled : source.next input = ok (none, nextInput)) :
-    Pipe.Insts.Fictionet_coreSMDownSecondControl.step inst clone source pipe now input =
+    Pipe.Insts.Fictionet_codecMachineSMDownSecondControl.step inst clone source pipe now input =
       ok (none, pipe, nextInput) := by
-  simp [Pipe.Insts.Fictionet_coreSMDownSecondControl.step, pulled]
+  simp [Pipe.Insts.Fictionet_codecMachineSMDownSecondControl.step, pulled]
 
 #print axioms finish_batch_first
 #print axioms finish_batch_second

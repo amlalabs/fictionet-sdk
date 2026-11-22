@@ -67,9 +67,9 @@ def
 def hpack.Representations.Insts.Fictionet_codecParseParseRepresentationError :
   fictionet_codec.parse.Parse hpack.Representations hpack.Representation
   hpack.Error := {
-  fictionet_coreSMSelfU8Inst := hpack.Representations.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    hpack.Representations.Insts.Fictionet_coreSourceResultFedRepresentationError
+  machineSMSelfU8Inst := hpack.Representations.Insts.Fictionet_codecMachineSMU8
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    hpack.Representations.Insts.Fictionet_codecMachineSourceResultFedRepresentationError
   «end» :=
     hpack.Representations.Insts.Fictionet_codecParseParseRepresentationError.end
   reset :=

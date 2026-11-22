@@ -19,6 +19,7 @@ public import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_datagram
 public import FictionetInterfaceDatagrams.Groups.IpDelivery
 public import FictionetInterfaceDatagrams.Groups.Control
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.length
 public import FictionetInterfaceDatagrams.Groups.HostView
 public import FictionetInterfaceDatagrams.Groups.Query
 public import FictionetInterfaceDatagrams.Groups.Reply

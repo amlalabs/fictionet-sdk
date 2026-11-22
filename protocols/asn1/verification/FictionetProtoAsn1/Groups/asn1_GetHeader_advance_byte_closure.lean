@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.ber_Base128Error
 public import FictionetCodec.Groups.ber_Extent
+public import FictionetCodec.Groups.ber_Length_Insts_Fictionet_codecMachineSourceResultFedExtentLengthError_next
 public import FictionetCodec.Groups.ber_Length_Insts_Fictionet_codecParseBytewise_full
-public import FictionetCodec.Groups.ber_Length_Insts_Fictionet_coreSourceResultFedExtentLengthError_next
 public import FictionetCodec.Groups.parse_Fed_found
 public import FictionetProtoAsn1.Groups.asn1_Rules
 public import FictionetProtoAsn1.Groups.asn1_Error
@@ -107,7 +107,7 @@ def asn1.GetHeader.advance_byte
         fictionet_codec.ber.Base128.Insts.Fictionet_codecParseBytewise.byte
           self.number byte
       let (o1, b1) ←
-        fictionet_codec.ber.Base128.Insts.Fictionet_coreSourceResultFedU128Base128Error.next
+        fictionet_codec.ber.Base128.Insts.Fictionet_codecMachineSourceResultFedU128Base128Error.next
           b
       match o1 with
       | none =>
@@ -153,7 +153,7 @@ def asn1.GetHeader.advance_byte
         fictionet_codec.ber.Length.Insts.Fictionet_codecParseBytewise.byte
           self.length byte
       let (o1, l1) ←
-        fictionet_codec.ber.Length.Insts.Fictionet_coreSourceResultFedExtentLengthError.next
+        fictionet_codec.ber.Length.Insts.Fictionet_codecMachineSourceResultFedExtentLengthError.next
           l
       match o1 with
       | none =>

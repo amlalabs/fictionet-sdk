@@ -418,32 +418,14 @@ theorem front_discard_eq_pop (q : queue.Queue T N) :
   obtain ⟨o, q', hpop⟩ := pop_total q
   exact ⟨o, q', hpop, by rw [front_eq_pop, hpop, bind_ok], by rw [discard_eq_pop, hpop, bind_ok]⟩
 
-/-- The queue as a source is in place: from every state, `front` then
-`discard` is `next`. -/
-theorem source_front_discard_eq_next (q : queue.Queue T N) :
-    ∃ o q', (queue.Queue.Insts.Fictionet_coreSource T N).front q = ok o ∧
-      (queue.Queue.Insts.Fictionet_coreSource T N).discard q = ok q' ∧
-      (queue.Queue.Insts.Fictionet_coreSource T N).next q = ok (o, q') := by
-  obtain ⟨o, q', hpop, hfront, hdiscard⟩ := front_discard_eq_pop q
-  exact ⟨o, q', hfront, hdiscard, hpop⟩
-
-/-- The same on a queue that holds `xs`: `front` shows the oldest item,
-`discard` leaves the rest, and they are the item and the queue `pop` gives. -/
+/-- On a queue that holds `xs`: `front` shows the oldest item, `discard`
+leaves the rest, and they are the item and the queue `pop` gives. -/
 theorem front_discard_spec (q : queue.Queue T N) (xs : List T) (h : Holds q xs) :
     ∃ q', queue.Queue.front q = ok xs.head? ∧ queue.Queue.discard q = ok q' ∧
       queue.Queue.pop q = ok (xs.head?, q') ∧ Holds q' xs.tail := by
   obtain ⟨q', hpop, held⟩ := pop_spec q xs h
   exact ⟨q', by rw [front_eq_pop, hpop, bind_ok], by rw [discard_eq_pop, hpop, bind_ok], hpop,
     held⟩
-
-/-- The queue as a source: on a queue that holds `xs`, `front` then
-`discard` gives the item and leaves the queue that `next` does. -/
-theorem source_front_discard_spec (q : queue.Queue T N) (xs : List T) (h : Holds q xs) :
-    ∃ q', (queue.Queue.Insts.Fictionet_coreSource T N).front q = ok xs.head? ∧
-      (queue.Queue.Insts.Fictionet_coreSource T N).discard q = ok q' ∧
-      (queue.Queue.Insts.Fictionet_coreSource T N).next q = ok (xs.head?, q') ∧
-      Holds q' xs.tail :=
-  front_discard_spec q xs h
 
 /-- `commit` counts the slot after the newest as an item, when there is
 room; on a full queue it does nothing. -/
@@ -691,9 +673,7 @@ theorem move_to_back_spec (inst : core.cmp.PartialEq T T) (target : T)
 #print axioms front_eq_pop
 #print axioms pop_total
 #print axioms front_discard_eq_pop
-#print axioms source_front_discard_eq_next
 #print axioms front_discard_spec
-#print axioms source_front_discard_spec
 #print axioms commit_spec
 #print axioms back_commit_spec
 #print axioms get_spec

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.Confirm
 public import FictionetLayerLink.Groups.discovery_Confirmed
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Event
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
@@ -24,17 +25,24 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link}::confirm6]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::confirm6]:
     Source: 'layers/link/src/discovery.rs'
     Visibility: public -/
 def discovery.Link.confirm6
-  (self : Link) (now : Std.U64) (confirm : fictionet_interface_packets.Confirm)
-  :
-  Result Link
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
+  (confirm : fictionet_interface_packets.Confirm) :
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
-  let before ← nd.Nd.entry self.nd confirm.neighbor
-  let (after, actions) ← nd.nud_step before nd.Event.UpperConfirm
-  discovery.Link.apply6 self now confirm.neighbor after actions
-    discovery.Confirmed.Yes
+  let before ← nd.Nd.entry memoryMemoryInst self.nd confirm.neighbor
+  let (after1, actions) ← nd.nud_step before nd.Event.UpperConfirm
+  discovery.Link.apply6 memoryMemoryInst self now confirm.neighbor after1
+    actions discovery.Confirmed.Yes
 
 end fictionet_layer_link

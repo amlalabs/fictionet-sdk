@@ -5,9 +5,10 @@
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
+use fictionet_codec::SM;
 use fictionet_codec::checksum::{Internet, internet};
 use fictionet_codec::parse::{Borrowed, Bytewise};
-use fictionet_core::{Piece, SM, Time};
+use fictionet_core::{Piece, Time};
 use std::hint::black_box;
 
 fn main() {

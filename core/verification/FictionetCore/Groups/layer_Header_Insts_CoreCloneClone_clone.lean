@@ -35,20 +35,42 @@ def layer.Header.Insts.CoreCloneClone.clone
   let i1 ← lift (core.clone.impls.CloneUsize.clone self.least)
   ok { len := i, requested := t, least := i1 }
 
-/-- Trait implementation: [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::Header<R>}]
+/-- [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::Sending<R, F>}::clone]:
+    Source: 'core/src/layer.rs'
+    Visibility: public -/
+def layer.Sending.Insts.CoreCloneClone.clone
+  {R : Type _} {F : Type _} (corecloneCloneInst : core.clone.Clone R)
+  (corecloneCloneInst1 : core.clone.Clone F) (self : layer.Sending R F) :
+  Result (layer.Sending R F)
+  := do
+  match self with
+  | layer.Sending.Now __self_0 =>
+    let h ←
+      layer.Header.Insts.CoreCloneClone.clone corecloneCloneInst __self_0
+    ok (layer.Sending.Now h)
+  | layer.Sending.Later => ok layer.Sending.Later
+  | layer.Sending.Never __self_0 =>
+    let t ← corecloneCloneInst1.clone __self_0
+    ok (layer.Sending.Never t)
+
+/-- Trait implementation: [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::Sending<R, F>}]
     Source: 'core/src/layer.rs' -/
 @[reducible]
-def layer.Header.Insts.CoreCloneClone {R : Type _} (corecloneCloneInst :
-  core.clone.Clone R) : core.clone.Clone (layer.Header R) := {
-  clone := layer.Header.Insts.CoreCloneClone.clone corecloneCloneInst
+def layer.Sending.Insts.CoreCloneClone {R : Type _} {F : Type _}
+  (corecloneCloneInst : core.clone.Clone R) (corecloneCloneInst1 :
+  core.clone.Clone F) : core.clone.Clone (layer.Sending R F) := {
+  clone := layer.Sending.Insts.CoreCloneClone.clone corecloneCloneInst
+    corecloneCloneInst1
 }
 
-/-- Trait implementation: [fictionet_core::layer::{impl core::marker::Copy for fictionet_core::layer::Header<R>}]
+/-- Trait implementation: [fictionet_core::layer::{impl core::marker::Copy for fictionet_core::layer::Sending<R, F>}]
     Source: 'core/src/layer.rs' -/
 @[reducible]
-def layer.Header.Insts.CoreMarkerCopy {R : Type _} (coremarkerCopyInst :
-  core.marker.Copy R) : core.marker.Copy (layer.Header R) := {
-  cloneInst := layer.Header.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
+def layer.Sending.Insts.CoreMarkerCopy {R : Type _} {F : Type _}
+  (coremarkerCopyInst : core.marker.Copy R) (coremarkerCopyInst1 :
+  core.marker.Copy F) : core.marker.Copy (layer.Sending R F) := {
+  cloneInst := layer.Sending.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
+    coremarkerCopyInst1.cloneInst
 }
 
 end fictionet_core

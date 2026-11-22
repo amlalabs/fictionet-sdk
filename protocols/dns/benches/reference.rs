@@ -20,7 +20,8 @@ use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_codec::parse::Span;
 use fictionet_codec::{Emit, Parse};
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::{Piece, Time};
 use fictionet_proto_dns::dns_message::{
     Event, Message as Wire, Name as WireName, Question, ReadMessage, Record, Scratch, Section,
 };

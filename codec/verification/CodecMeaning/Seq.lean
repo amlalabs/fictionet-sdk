@@ -200,7 +200,7 @@ theorem seq_meets_second {b0 : B} (hB : (Parser.ofParse PB BB).LawfulFrom b0)
     refine ⟨hn, { s with second := s1 }, { s with second := s2, given := true }, ?_, ?_, ?_⟩
     · rw [seq_feed_second PA BA PB BB hB l s hr hg he ho, hfeed]
     · rw [seq_full_second PA BA PB BB hB { s with second := s1 } hr1 hg he ho]; exact hfull
-    · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next,
+    · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_codecMachineSourceResultFedPartSeqError.next,
         hg, he, ho, hnext, parse.Fed.is_last, parse.Fed.map,
         P.Insts.CoreOpsFunctionFnOnceTupleYPart.call_once, parse.Part.Second.constructor]
   | more w n rest ih =>
@@ -214,7 +214,7 @@ theorem seq_meets_second {b0 : B} (hB : (Parser.ofParse PB BB).LawfulFrom b0)
       ih _ _ hr2 rfl he ho hrest⟩
     · rw [seq_feed_second PA BA PB BB hB l s hr hg he ho, hfeed]
     · rw [seq_full_second PA BA PB BB hB { s with second := s1 } hr1 hg he ho]; exact hfull
-    · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next,
+    · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_codecMachineSourceResultFedPartSeqError.next,
         hg, he, ho, hnext, parse.Fed.is_last, parse.Fed.map,
         P.Insts.CoreOpsFunctionFnOnceTupleYPart.call_once, parse.Part.Second.constructor]
   | refuse e n =>
@@ -226,7 +226,7 @@ theorem seq_meets_second {b0 : B} (hB : (Parser.ofParse PB BB).LawfulFrom b0)
     refine ⟨hn, { s with second := s1 }, { s with second := s2, given := true }, ?_, ?_, ?_⟩
     · rw [seq_feed_second PA BA PB BB hB l s hr hg he ho, hfeed]
     · rw [seq_full_second PA BA PB BB hB { s with second := s1 } hr1 hg he ho]; exact hfull
-    · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next,
+    · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_codecMachineSourceResultFedPartSeqError.next,
         hg, he, ho, hnext]
   | short e =>
     intro s l hr hg he ho h
@@ -237,7 +237,7 @@ theorem seq_meets_second {b0 : B} (hB : (Parser.ofParse PB BB).LawfulFrom b0)
     refine ⟨{ s with second := s1 }, ?_, ?_, ?_, ?_⟩
     · rw [seq_feed_second PA BA PB BB hB l s hr hg he ho, hfeed]
     · rw [seq_full_second PA BA PB BB hB { s with second := s1 } hr1 hg he ho]; exact hfull
-    · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next,
+    · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_codecMachineSourceResultFedPartSeqError.next,
         hg, he, ho, hnext]
     · cases e with
       | value w =>
@@ -249,7 +249,7 @@ theorem seq_meets_second {b0 : B} (hB : (Parser.ofParse PB BB).LawfulFrom b0)
         · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_codecParseParsePartSeqError.end,
             hg, ho, hstop]
         · simp [seqParser, Parser.ofParse,
-            parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next, hg, ho, hagain,
+            parse.Seq.Insts.Fictionet_codecMachineSourceResultFedPartSeqError.next, hg, ho, hagain,
             hnext2, parse.Fed.is_last, parse.Fed.map,
             P.Insts.CoreOpsFunctionFnOnceTupleYPart.call_once, parse.Part.Second.constructor]
       | refuse e =>
@@ -268,7 +268,7 @@ theorem seq_meets_second {b0 : B} (hB : (Parser.ofParse PB BB).LawfulFrom b0)
         · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_codecParseParsePartSeqError.end,
             hg, ho, hstop]
         · simp [seqParser, Parser.ofParse,
-            parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next, hg, ho, hagain,
+            parse.Seq.Insts.Fictionet_codecMachineSourceResultFedPartSeqError.next, hg, ho, hagain,
             hnext2]
       | nothing =>
         obtain ⟨s2, s3, hstop, hnext2⟩ := hends
@@ -279,7 +279,7 @@ theorem seq_meets_second {b0 : B} (hB : (Parser.ofParse PB BB).LawfulFrom b0)
         · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_codecParseParsePartSeqError.end,
             hg, ho, hstop]
         · simp [seqParser, Parser.ofParse,
-            parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next, hg, ho, hagain,
+            parse.Seq.Insts.Fictionet_codecMachineSourceResultFedPartSeqError.next, hg, ho, hagain,
             hnext2]
 
 /-- While the first part reads, with the second part at `b0`, `Seq` does
@@ -304,7 +304,7 @@ theorem seq_meets_first {a0 : A} {b0 : B} (hA : (Parser.ofParse PA BA).LawfulFro
     refine ⟨hn, { s with first := s1 }, { s with first := s2, on_second := true }, ?_, ?_, ?_, ?_⟩
     · rw [seq_feed_first PA BA PB BB hA l s hr hg he ho, hfeed]
     · rw [seq_full_first PA BA PB BB hA { s with first := s1 } hr1 hg he ho]; exact hfull
-    · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next,
+    · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_codecMachineSourceResultFedPartSeqError.next,
         hg, ho, hnext, parse.Fed.is_last, parse.Fed.found]
     · have hb0 : (Parser.ofParse PB BB).Reach b0
           ({ s with first := s2, on_second := true } : parse.Seq A B).second := by
@@ -325,7 +325,7 @@ theorem seq_meets_first {a0 : A} {b0 : B} (hA : (Parser.ofParse PA BA).LawfulFro
       ih _ _ hr2 hg he rfl hs hv hrest⟩
     · rw [seq_feed_first PA BA PB BB hA l s hr hg he ho, hfeed]
     · rw [seq_full_first PA BA PB BB hA { s with first := s1 } hr1 hg he ho]; exact hfull
-    · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next,
+    · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_codecMachineSourceResultFedPartSeqError.next,
         hg, ho, hnext, parse.Fed.is_last, parse.Fed.found]
   | refuse e n =>
     intro s l hr hg he ho _ _ h
@@ -336,7 +336,7 @@ theorem seq_meets_first {a0 : A} {b0 : B} (hA : (Parser.ofParse PA BA).LawfulFro
     refine ⟨hn, { s with first := s1 }, { s with first := s2, given := true }, ?_, ?_, ?_⟩
     · rw [seq_feed_first PA BA PB BB hA l s hr hg he ho, hfeed]
     · rw [seq_full_first PA BA PB BB hA { s with first := s1 } hr1 hg he ho]; exact hfull
-    · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next,
+    · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_codecMachineSourceResultFedPartSeqError.next,
         hg, ho, hnext]
   | short e =>
     intro s l hr hg he ho _ hv h
@@ -347,7 +347,7 @@ theorem seq_meets_first {a0 : A} {b0 : B} (hA : (Parser.ofParse PA BA).LawfulFro
     refine ⟨{ s with first := s1 }, ?_, ?_, ?_, ?_⟩
     · rw [seq_feed_first PA BA PB BB hA l s hr hg he ho, hfeed]
     · rw [seq_full_first PA BA PB BB hA { s with first := s1 } hr1 hg he ho]; exact hfull
-    · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next,
+    · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_codecMachineSourceResultFedPartSeqError.next,
         hg, ho, hnext]
     · cases e with
       | value w => exact hv.elim
@@ -366,7 +366,7 @@ theorem seq_meets_first {a0 : A} {b0 : B} (hA : (Parser.ofParse PA BA).LawfulFro
         · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_codecParseParsePartSeqError.end,
             hg, ho, hstop]
         · simp [seqParser, Parser.ofParse,
-            parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next, hg, ho, hnext2]
+            parse.Seq.Insts.Fictionet_codecMachineSourceResultFedPartSeqError.next, hg, ho, hnext2]
       | nothing =>
         obtain ⟨s2, s3, hstop, hnext2⟩ := hends
         simp only [Parser.ofParse] at hstop hnext2
@@ -374,7 +374,7 @@ theorem seq_meets_first {a0 : A} {b0 : B} (hA : (Parser.ofParse PA BA).LawfulFro
         · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_codecParseParsePartSeqError.end,
             hg, ho, hstop]
         · simp [seqParser, Parser.ofParse,
-            parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next, hg, ho, hnext2]
+            parse.Seq.Insts.Fictionet_codecMachineSourceResultFedPartSeqError.next, hg, ho, hnext2]
 
 /-- The states `Seq` reaches from `Seq::new(a0, b0)`: nothing has ended,
 and either a value or refusal was given, or the first part reads from a
@@ -449,12 +449,12 @@ theorem seq_reached_more {a0 : A} {b0 : B} (t t' : parse.Seq A B) (v : parse.Par
     (hn : (seqParser PA BA PB BB).next t = ok (some (.Ok (.More v)), t')) :
     SeqReached PA BA PB BB a0 b0 t' := by
   obtain ⟨he, hg | ⟨hg, ho, hr, hs⟩ | ⟨hg, ho, hr⟩⟩ := ht
-  · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next,
+  · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_codecMachineSourceResultFedPartSeqError.next,
       hg] at hn
   · simp only [seqParser, Parser.ofParse,
-      parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next, hg, ho,
+      parse.Seq.Insts.Fictionet_codecMachineSourceResultFedPartSeqError.next, hg, ho,
       Bool.false_eq_true, ↓reduceIte] at hn
-    cases hA : PA.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next t.first with
+    cases hA : PA.machineSourceSelfResultFedSelf_ErrorInst.next t.first with
     | vis i k => simp [hA, vis_not_ok] at hn
     | div => simp [hA] at hn
     | ret p =>
@@ -478,9 +478,9 @@ theorem seq_reached_more {a0 : A} {b0 : B} (t t' : parse.Seq A B) (v : parse.Par
             show (Parser.ofParse PB BB).Reach b0 t.second
             rw [hs]; exact .start
   · simp only [seqParser, Parser.ofParse,
-      parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next, hg, ho, he,
+      parse.Seq.Insts.Fictionet_codecMachineSourceResultFedPartSeqError.next, hg, ho, he,
       Bool.false_eq_true, ↓reduceIte] at hn
-    cases hB : PB.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next t.second with
+    cases hB : PB.machineSourceSelfResultFedSelf_ErrorInst.next t.second with
     | vis i k => simp [hB, vis_not_ok] at hn
     | div => simp [hB] at hn
     | ret p =>

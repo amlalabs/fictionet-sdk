@@ -52,10 +52,10 @@ def http3.ReadPair.Insts.Fictionet_codecParseParseTError.end
 def http3.ReadPair.Insts.Fictionet_codecParseParseTError {T : Type _} (PairInst
   : http3.Pair T) : fictionet_codec.parse.Parse (http3.ReadPair T) T
   http3.Error := {
-  fictionet_coreSMSelfU8Inst := http3.ReadPair.Insts.Fictionet_coreSMU8
+  machineSMSelfU8Inst := http3.ReadPair.Insts.Fictionet_codecMachineSMU8
     PairInst
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    http3.ReadPair.Insts.Fictionet_coreSourceResultFedError T
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    http3.ReadPair.Insts.Fictionet_codecMachineSourceResultFedError T
   «end» := http3.ReadPair.Insts.Fictionet_codecParseParseTError.end PairInst
   reset := http3.ReadPair.Insts.Fictionet_codecParseParseTError.reset PairInst
   «show» := fun {V : Type} (fictionet_codecviewViewInst :

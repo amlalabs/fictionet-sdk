@@ -2,7 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_OwnState
+public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Enabled
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_solicited_node
 public import FictionetLayerLink.Groups.nd_ALL_NODES
 @[expose] public section
@@ -22,24 +24,25 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd}::listens]: loop 0:
+/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::listens]: loop 0:
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
 @[rust_loop]
 def nd.Nd.listens_loop
-  (self : nd.Nd) (destination : Std.U128) («at» : Std.Usize) :
+  (destination : Std.U128) (owned : Slice nd.Own) («at» : Std.Usize) :
   Result Bool
   := do
-  if «at» < self.own_len
+  let i := Slice.len owned
+  if «at» < i
   then
-    let own ← Array.index_usize self.own «at»
+    let own ← Slice.index_usize owned «at»
     let (os, b) ←
       match own.state with
       | nd.OwnState.Tentative => ok (nd.OwnState.Tentative, false)
       | nd.OwnState.Assigned => ok (nd.OwnState.Assigned, false)
       | nd.OwnState.Duplicate => ok (nd.OwnState.Duplicate, true)
-    let i ← nd.solicited_node own.address
-    if (¬ b) && (i = destination)
+    let i1 ← nd.solicited_node own.address
+    if (¬ b) && (i1 = destination)
     then ok true
     else
       let b1 ←
@@ -49,17 +52,29 @@ def nd.Nd.listens_loop
         | nd.OwnState.Duplicate => ok false
       if b1 && (own.address = destination)
       then ok true
-      else let at1 ← «at» + 1#usize
-           nd.Nd.listens_loop self destination at1
+      else
+        let at1 ← «at» + 1#usize
+        nd.Nd.listens_loop destination owned at1
   else ok false
 partial_fixpoint
 
-/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd}::listens]:
+/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::listens]:
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
-def nd.Nd.listens (self : nd.Nd) (destination : Std.U128) : Result Bool := do
+def nd.Nd.listens
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (destination : Std.U128) :
+  Result Bool
+  := do
   if destination = nd.ALL_NODES
   then ok true
-  else nd.Nd.listens_loop self destination 0#usize
+  else
+    let owned ← nd.Nd.owned memoryMemoryInst self
+    nd.Nd.listens_loop destination owned 0#usize
 
 end fictionet_layer_link

@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.NEIGHBOURS
 public import FictionetLayerLink.Groups.spaced_from
+public import FictionetLayerLink.Groups.Link_neighbours_len
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,15 +22,28 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::held]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::held]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.held
-  (self : Link) («at» : Std.Usize) (now : Std.U64) : Result Bool := do
-  if «at» >= NEIGHBOURS
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) («at» : Std.Usize)
+  (now : Std.U64) :
+  Result Bool
+  := do
+  let neighbours ←
+    memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
+      self.neighbours
+  let i := Slice.len neighbours
+  if «at» >= i
   then ok false
   else
-    let n ← Array.index_usize self.neighbours «at»
+    let n ← Slice.index_usize neighbours «at»
     let b ←
       match n.kept with
       | Kept.Empty => ok false
@@ -38,38 +51,70 @@ def Link.held
       | Kept.Resolved => ok true
     ok (b && (now < n.until))
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::free]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::free]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.free
-  (self : Link) («at» : Std.Usize) (now : Std.U64) : Result Bool := do
-  let b ← Link.held self «at» now
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) («at» : Std.Usize)
+  (now : Std.U64) :
+  Result Bool
+  := do
+  let b ← Link.held memoryMemoryInst self «at» now
   if b
   then ok false
-  else let n ← Array.index_usize self.neighbours «at»
-       spaced n.asked_at now
+  else
+    let s ←
+      memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
+        self.neighbours
+    let n ← Slice.index_usize s «at»
+    spaced n.asked_at now
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::first_free]: loop 0:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::first_free]: loop 0:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Link.first_free_loop
-  (self : Link) (now : Std.U64) («at» : Std.Usize) : Result Std.Usize := do
-  if «at» < NEIGHBOURS
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
+  (count : Std.Usize) («at» : Std.Usize) :
+  Result Std.Usize
+  := do
+  if «at» < count
   then
-    let b ← Link.free self «at» now
+    let b ← Link.free memoryMemoryInst self «at» now
     if b
     then ok «at»
-    else let at1 ← «at» + 1#usize
-         Link.first_free_loop self now at1
-  else ok NEIGHBOURS
+    else
+      let at1 ← «at» + 1#usize
+      Link.first_free_loop memoryMemoryInst self now count at1
+  else ok count
 partial_fixpoint
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::first_free]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::first_free]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
-@[reducible]
-def Link.first_free (self : Link) (now : Std.U64) : Result Std.Usize := do
-  Link.first_free_loop self now 0#usize
+def Link.first_free
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64) :
+  Result Std.Usize
+  := do
+  let count ← Link.neighbours_len memoryMemoryInst self
+  Link.first_free_loop memoryMemoryInst self now count 0#usize
 
 end fictionet_layer_link

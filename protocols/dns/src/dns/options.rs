@@ -8,7 +8,8 @@ use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Be, Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse};
-use fictionet_core::{SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::Time;
 use fictionet_pz::network_endian::U16;
 
 /// EDNS option code for Extended DNS Errors.

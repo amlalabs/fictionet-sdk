@@ -4,12 +4,12 @@ public import Aeneas
 public import FictionetInterfacePackets.Groups.Address4Request
 public import FictionetInterfacePackets.Groups.LinkAnswer
 public import FictionetInterfacePackets.Groups.LinkCall
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.discovery_Link_confirm6
 public import FictionetLayerLink.Groups.nd_needs_dad
 public import FictionetLayerLink.Groups.discovery_Link_report
 public import FictionetLayerLink.Groups.discovery_Link_parameters
-public import FictionetLayerLink.Groups.ADDRESSES
 public import FictionetLayerLink.Groups.Link_place4_loop
 public import FictionetLayerLink.Groups.Link_ours_loop
 public import FictionetLayerLink.Groups.Link_advance
@@ -30,82 +30,121 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::withdraw4]: loop 0:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::withdraw4]: loop 0:
     Source: 'layers/link/src/lib.rs' -/
 @[rust_loop]
 def Link.withdraw4_loop
-  (a : Array Std.U32 4#usize) (i : Std.Usize) («at» : Std.Usize) :
-  Result (Array Std.U32 4#usize)
+  (i : Std.Usize) («at» : Std.Usize) (places : Slice Std.U32) :
+  Result (Slice Std.U32)
   := do
   let i1 ← «at» + 1#usize
   if i1 < i
   then
-    let i2 ← Array.index_usize a i1
-    let a1 ← Array.update a «at» i2
-    Link.withdraw4_loop a1 i i1
-  else ok a
+    let i2 ← Slice.index_usize places i1
+    let s ← Slice.update places «at» i2
+    Link.withdraw4_loop i i1 s
+  else ok places
 partial_fixpoint
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::withdraw4]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::withdraw4]:
     Source: 'layers/link/src/lib.rs' -/
-def Link.withdraw4 (self : Link) (address : Std.U32) : Result Link := do
-  let «at» ← Link.place4 self address
+def Link.withdraw4
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (address : Std.U32) :
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+  := do
+  let «at» ← Link.place4 memoryMemoryInst self address
   if «at» = self.addresses_len
   then ok self
   else
-    let a ← Link.withdraw4_loop self.addresses self.addresses_len «at»
+    let (places, as_mut_back) ←
+      memoryMemoryInst.coreconvertAsMutSelf_AddressesSliceU32Inst.as_mut
+        self.addresses
+    let places1 ← Link.withdraw4_loop self.addresses_len «at» places
     let i ← self.addresses_len - 1#usize
-    let a1 ← Array.update a i 0#u32
-    ok { self with addresses := a1, addresses_len := i }
+    let places2 ← Slice.update places1 i 0#u32
+    let t := as_mut_back places2
+    ok { self with addresses := t, addresses_len := i }
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::address4]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::address4]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.address4
-  (self : Link) (request : fictionet_interface_packets.Address4Request) :
-  Result Link
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+  (request : fictionet_interface_packets.Address4Request) :
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
   match request with
   | fictionet_interface_packets.Address4Request.Install address =>
-    let b ← Link.ours self address
+    let b ← Link.ours memoryMemoryInst self address
     if b
     then ok self
     else
-      if self.addresses_len < ADDRESSES
+      let (places, as_mut_back) ←
+        memoryMemoryInst.coreconvertAsMutSelf_AddressesSliceU32Inst.as_mut
+          self.addresses
+      let i := Slice.len places
+      if self.addresses_len < i
       then
-        let a ← Array.update self.addresses self.addresses_len address
-        let i ← self.addresses_len + 1#usize
-        ok { self with addresses := a, addresses_len := i }
-      else ok self
+        let places1 ← Slice.update places self.addresses_len address
+        let i1 ← self.addresses_len + 1#usize
+        let t := as_mut_back places1
+        ok { self with addresses := t, addresses_len := i1 }
+      else let t := as_mut_back places
+           ok { self with addresses := t }
   | fictionet_interface_packets.Address4Request.Withdraw address =>
-    Link.withdraw4 self address
+    Link.withdraw4 memoryMemoryInst self address
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::call]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::call]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.call
-  (self : Link) (now : Std.U64) (call : fictionet_interface_packets.LinkCall) :
-  Result (fictionet_interface_packets.LinkAnswer × Link)
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
+  (call : fictionet_interface_packets.LinkCall) :
+  Result (fictionet_interface_packets.LinkAnswer × (Link M Clause0_Addresses
+    Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
+    Clause0_Owed))
   := do
-  let self1 ← Link.advance self now
+  let self1 ← Link.advance memoryMemoryInst self now
   match call with
   | fictionet_interface_packets.LinkCall.Address4 request =>
-    let self2 ← Link.address4 self1 request
+    let self2 ← Link.address4 memoryMemoryInst self1 request
     ok (fictionet_interface_packets.LinkAnswer.Done, self2)
   | fictionet_interface_packets.LinkCall.Address request =>
-    let self2 ← discovery.Link.request self1 self1.now request
+    let self2 ←
+      discovery.Link.request memoryMemoryInst self1 self1.now request
     ok (fictionet_interface_packets.LinkAnswer.Done, self2)
   | fictionet_interface_packets.LinkCall.Confirm confirm =>
-    let self2 ← discovery.Link.confirm6 self1 self1.now confirm
+    let self2 ←
+      discovery.Link.confirm6 memoryMemoryInst self1 self1.now confirm
     ok (fictionet_interface_packets.LinkAnswer.Done, self2)
   | fictionet_interface_packets.LinkCall.Report address =>
-    let o ← discovery.Link.report self1 address
+    let o ← discovery.Link.report memoryMemoryInst self1 address
     match o with
     | none => ok (fictionet_interface_packets.LinkAnswer.Unreported, self1)
     | some report =>
       ok (fictionet_interface_packets.LinkAnswer.Reported report, self1)
   | fictionet_interface_packets.LinkCall.Parameters =>
-    let lp ← discovery.Link.parameters self1
+    let lp ← discovery.Link.parameters memoryMemoryInst self1
     ok (fictionet_interface_packets.LinkAnswer.Parameters lp, self1)
 
 end fictionet_layer_link

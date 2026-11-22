@@ -15,14 +15,16 @@
 //! queued datagram goes down written in place behind IP's header, unless
 //! UDP may not send it: then it is dropped.
 
-use core::marker::PhantomData;
+mod memory;
+
+pub use memory::{Arenas, Config, Layout, Memory, layout, queues_fit};
 
 use fictionet_core::Address;
 use fictionet_core::layer::Rows;
-use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Takes};
+use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::{
-    Control, Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, Specific, TransportError,
-    Up, Upward,
+    Control, Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, SendRefusal, Specific,
+    TransportError, Up, Upward, length,
 };
 use fictionet_interface_datagrams_with_ports::{
     BindOutcome, BindRefusal, BindRequest, Delivered, FromUdp, Held, IpAddrs, ReceivePort,
@@ -33,8 +35,9 @@ use fictionet_interface_datagrams_with_ports::{
 /// error.
 pub type FromIp<'a> = Up<Datagram<&'a [u8]>, TransportError<&'a [u8], IcmpMessage>>;
 
-/// UDP's SEND to IP, the datagram written in place behind IP's header.
-pub type ToIp = IpSend<(), ()>;
+/// UDP's SEND to IP, the datagram written in place behind IP's header: the
+/// record carries the datagram's length (RFC 1122 3.4 SEND's `len`).
+pub type ToIp = IpSend<u32, ()>;
 
 /// What UDP gives the layer above (`interfaces/datagrams-with-ports`),
 /// each port named by its row. The rows' calls carry it today; nothing
@@ -605,10 +608,11 @@ const fn udp_addresses(source: &Address, destination: &Address) -> Option<datagr
     }
 }
 
-/// The UDP layer: the sockets, and which one sends first.
-pub struct Udp<M, P, R> {
+/// The UDP layer: the sockets, and which one sends first, in the arenas
+/// `M` names.
+pub struct Udp<M: Memory> {
     /// The sockets.
-    pub rows: R,
+    pub rows: M::Rows,
     /// The socket a send looks at first.
     pub turn: usize,
     /// The socket `prepare` chose.
@@ -625,23 +629,29 @@ pub struct Udp<M, P, R> {
     pub size4_max: usize,
     /// The same for an IPv6 destination.
     pub size6_max: usize,
-    /// The sockets' queues' types.
-    pub queues: PhantomData<(M, P)>,
 }
 
-impl<M, P, R> Udp<M, P, R> {
-    /// The layer on `rows`.
-    pub const fn new(rows: R) -> Self {
-        Self {
-            rows,
+impl<M: Memory> Udp<M> {
+    /// The layer for `config` on the arenas `arenas`; `None` when an arena
+    /// is smaller than `layout(config)` says.
+    #[must_use]
+    pub fn new(config: &Config, arenas: Arenas<M>) -> Option<Self> {
+        let need = layout(config);
+        if arenas.rows.count() < need.rows {
+            return None;
+        }
+        if !queues_fit(&arenas.rows, &need) {
+            return None;
+        }
+        Some(Self {
+            rows: arenas.rows,
             turn: 0,
             chosen: usize::MAX,
             source4: 0,
             source6: 0,
             size4_max: 0,
             size6_max: 0,
-            queues: PhantomData,
-        }
+        })
     }
 }
 
@@ -873,8 +883,9 @@ const fn fits_family(remote: &Address, len: usize, size4_max: usize, size6_max: 
     }
 }
 
-/// The SEND of a datagram from `local` to `remote` (RFC 1122 3.4, 4.1.4).
-const fn send_of(local: Address, remote: Address) -> ToIp {
+/// The SEND of a datagram of `len` octets from `local` to `remote` (RFC
+/// 1122 3.4, 4.1.4).
+const fn send_of(local: Address, remote: Address, len: usize) -> ToIp {
     IpSend {
         source: local,
         destination: remote,
@@ -883,18 +894,13 @@ const fn send_of(local: Address, remote: Address) -> ToIp {
         hop_limit: None,
         dont_fragment: false,
         options: (),
-        payload: (),
+        payload: length(len),
         receiver_limit: None,
         initializing: false,
     }
 }
 
-impl<M, P, R> Udp<M, P, R>
-where
-    M: AsRef<[Meta]> + AsMut<[Meta]>,
-    P: AsRef<[u8]> + AsMut<[u8]>,
-    R: Rows<Socket<M, P>>,
-{
+impl<M: Memory> Udp<M> {
     /// The socket bound to `port` that takes datagrams whose specific
     /// destination is `specific`'s from `source`, port `source_port`.
     fn find(
@@ -1097,12 +1103,7 @@ where
     }
 }
 
-impl<'a, M, P, R> Takes<'a> for Udp<M, P, R>
-where
-    M: AsRef<[Meta]> + AsMut<[Meta]>,
-    P: AsRef<[u8]> + AsMut<[u8]>,
-    R: Rows<Socket<M, P>>,
-{
+impl<'a, M: Memory> Takes<'a> for Udp<M> {
     type Below = FromIp<'a>;
     type Above = ToUser<'a>;
     type Refusal = PortUnreachable<Datagram<&'a [u8]>>;
@@ -1135,19 +1136,26 @@ where
     }
 
     fn held_refused(&self, _why: RecvError) {}
+
+    /// What UDP hands up with no datagram, it answers to calls.
+    #[allow(
+        clippy::inline_always,
+        reason = "asked before every prepare: it answers nothing and must cost nothing"
+    )]
+    #[inline(always)]
+    fn pull(&mut self, _now: u64) -> Pulled<ToUser<'a>> {
+        Pulled::Nothing
+    }
 }
 
-impl<M, P, R> Layer for Udp<M, P, R>
-where
-    M: AsRef<[Meta]> + AsMut<[Meta]>,
-    P: AsRef<[u8]> + AsMut<[u8]>,
-    R: Rows<Socket<M, P>>,
-{
+impl<M: Memory> Layer for Udp<M> {
     type Request = NoUnit;
     type Requested = ToIp;
+    type Unsendable = SendRefusal;
 
-    fn header(&self, _request: &NoUnit) -> Option<Header<ToIp>> {
-        None
+    /// No layer above sends a unit through UDP: there is no request.
+    fn header(&self, _request: &NoUnit) -> Sending<ToIp, SendRefusal> {
+        Sending::Later
     }
 
     fn want(&mut self, _now: u64, _request: &NoUnit) {}
@@ -1172,7 +1180,11 @@ where
                 self.chosen = at;
                 return Some(Header {
                     len: HEADER + m.len,
-                    requested: send_of(resolved(m.local, self.source4, self.source6), m.remote),
+                    requested: send_of(
+                        resolved(m.local, self.source4, self.source6),
+                        m.remote,
+                        HEADER + m.len,
+                    ),
                     least: 0,
                 });
             }
@@ -1205,6 +1217,17 @@ where
         self.turn = at + 1;
     }
 
+    /// The datagram `prepare` chose can never go: IP answered its SEND with
+    /// an error (RFC 1122 3.4). It is dropped, as one UDP may not send
+    /// (RFC 768: UDP does not guarantee delivery), and the next socket's
+    /// turn comes, as after `emit`.
+    fn unsent(&mut self, _now: u64, _why: SendRefusal) {
+        let at = self.chosen;
+        self.chosen = usize::MAX;
+        self.refuse(at);
+        self.turn = at + 1;
+    }
+
     fn wrap(&mut self, _now: u64, _request: &NoUnit, _out: &mut [u8]) {}
 
     #[inline]
@@ -1216,12 +1239,7 @@ where
     }
 }
 
-impl<M, P, R> Holds for Udp<M, P, R>
-where
-    M: AsRef<[Meta]> + AsMut<[Meta]>,
-    P: AsRef<[u8]> + AsMut<[u8]>,
-    R: Rows<Socket<M, P>>,
-{
+impl<M: Memory> Holds for Udp<M> {
     /// UDP holds no unit of its own.
     type Answer = ();
 

@@ -23,8 +23,8 @@
 use crate::qpack::{STATIC_BYTES, STATIC_ROWS};
 use alloc::vec;
 use alloc::vec::Vec;
+use fictionet_codec::Source;
 use fictionet_codec::parse::{Bytewise, Fed};
-use fictionet_core::Source;
 use fictionet_proto_hpack::table::Table;
 use fictionet_proto_huffman::huffman::{decode_into, decoded_len};
 use fictionet_proto_prefix_int::prefix_int::Integer;

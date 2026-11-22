@@ -5,8 +5,8 @@ public import FictionetCore.Groups.layer_Arrival
 public import FictionetInterfaceFrames.Groups.Device
 public import FictionetInterfacePackets.Groups.IpInput
 public import FictionetInterfacePackets.Groups.LinkCast
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.OWED_MAX
 public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.ARP
@@ -32,45 +32,75 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::arp_frame]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::arp_frame]:
     Source: 'layers/link/src/lib.rs' -/
-def Link.arp_frame (self : Link) (p : Slice Std.U8) : Result Link := do
-  if self.owed_len = OWED_MAX
+def Link.arp_frame
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (p : Slice Std.U8) :
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+  := do
+  let s ←
+    memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
+  let i := Slice.len s
+  if self.owed_len = i
   then ok self
-  else Link.arp self self.now p
+  else Link.arp memoryMemoryInst self self.now p
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::client]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::client]:
     Source: 'layers/link/src/lib.rs' -/
 def Link.client
-  (self : Link) (kind : Std.U16) (cast : fictionet_interface_packets.LinkCast)
-  (data : Slice Std.U8) :
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (kind : Std.U16)
+  (cast : fictionet_interface_packets.LinkCast) (data : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_packets.IpInput
-    (Slice Std.U8)) fictionet_interface_frames.Device) × Link)
+    (Slice Std.U8)) fictionet_interface_frames.Device) × (Link M
+    Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+    Clause0_Routers6 Clause0_Owed))
   := do
   let o ← input_of kind cast data
   match o with
   | none =>
     if kind = ARP
     then
-      let self1 ← Link.arp_frame self data
+      let self1 ← Link.arp_frame memoryMemoryInst self data
       ok (fictionet_core.layer.Arrival.Done, self1)
     else ok (fictionet_core.layer.Arrival.Done, self)
   | some input =>
     if kind = IPV6
     then
-      let (b, self1) ← discovery.Link.discovery self self.now data
+      let (b, self1) ←
+        discovery.Link.discovery memoryMemoryInst self self.now data
       if b
       then ok (fictionet_core.layer.Arrival.Done, self1)
       else ok (fictionet_core.layer.Arrival.Up input, self1)
     else ok (fictionet_core.layer.Arrival.Up input, self)
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::tagged]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::tagged]:
     Source: 'layers/link/src/lib.rs' -/
 def Link.tagged
-  (self : Link) (octets : Slice Std.U8)
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (octets : Slice Std.U8)
   (cast : fictionet_interface_packets.LinkCast) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_packets.IpInput
-    (Slice Std.U8)) fictionet_interface_frames.Device) × Link)
+    (Slice Std.U8)) fictionet_interface_frames.Device) × (Link M
+    Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+    Clause0_Routers6 Clause0_Owed))
   := do
   let i ← be16 octets 14#usize
   let i1 ← lift (i &&& VID_RESERVED)
@@ -83,6 +113,6 @@ def Link.tagged
       core.slice.index.Slice.index
         (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) octets
         { start := i3 }
-    Link.client self i2 cast s
+    Link.client memoryMemoryInst self i2 cast s
 
 end fictionet_layer_link

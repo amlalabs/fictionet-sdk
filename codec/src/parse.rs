@@ -2,8 +2,9 @@
 
 use crate::error::Cut;
 use crate::view::{Name, Place, Value, View};
+use crate::{SM, Source};
 use core::marker::PhantomData;
-use fictionet_core::{SM, Source, Time};
+use fictionet_core::Time;
 
 /// What a parser gives: part of a value, or the last part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

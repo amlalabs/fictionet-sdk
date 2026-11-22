@@ -14,6 +14,7 @@ workspace = true
 fictionet-core = { path = "../../core" }
 fictionet-interface-frames = { path = "../../interfaces/frames" }
 fictionet-interface-packets = { path = "../../interfaces/packets" }
+fictionet-interface-datagrams = { path = "../../interfaces/datagrams" }
 fictionet-codec = { path = "../../codec" }
 fictionet-proto-link = { path = "../../protocols/link" }
 

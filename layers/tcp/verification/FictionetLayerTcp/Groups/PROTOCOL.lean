@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.length
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.addresses_of
 @[expose] public section
@@ -30,10 +31,11 @@ namespace fictionet_layer_tcp
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def send_of
-  (network : fictionet_proto_tcp.segment.Network) :
-  Result (fictionet_interface_datagrams.IpSend Unit Unit)
+  (network : fictionet_proto_tcp.segment.Network) (len : Std.Usize) :
+  Result (fictionet_interface_datagrams.IpSend Std.U32 Unit)
   := do
   let (source, destination) ← addresses_of network
+  let i ← fictionet_interface_datagrams.length len
   ok
     {
       source,
@@ -43,7 +45,7 @@ def send_of
       hop_limit := none,
       dont_fragment := true,
       options := (),
-      payload := (),
+      payload := i,
       receiver_limit := none,
       initializing := false
     }

@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.AddressReport
 public import FictionetLayerLink.Groups.nd_OwnState
-public import FictionetLayerLink.Groups.nd_ADDRESSES6
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.nd_Nd_own_place
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,18 +23,26 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link}::report]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::report]:
     Source: 'layers/link/src/discovery.rs'
     Visibility: public -/
 def discovery.Link.report
-  (self : Link) (address : Std.U128) :
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (address : Std.U128) :
   Result (Option fictionet_interface_packets.AddressReport)
   := do
-  let «at» ← nd.Nd.own_place self.nd address
-  if «at» = nd.ADDRESSES6
+  let «at» ← nd.Nd.own_place memoryMemoryInst self.nd address
+  if «at» = self.nd.own_len
   then ok none
   else
-    let o ← Array.index_usize self.nd.own «at»
+    let s ←
+      memoryMemoryInst.coreconvertAsRefSelf_OwnSliceOwnInst.as_ref self.nd.own
+    let o ← Slice.index_usize s «at»
     match o.state with
     | nd.OwnState.Tentative => ok none
     | nd.OwnState.Assigned =>

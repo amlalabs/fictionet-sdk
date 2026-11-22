@@ -20,16 +20,29 @@
 //! - The layers count whole milliseconds.
 
 use fictionet_core::layer::{
-    Chain, Layer, Pair, Pending, Rows, arrive_through, emit_through, prepare_through,
+    Chain, Layer, Pair, Pending, Pulled, Rows, arrive_through, emit_through, prepare_through,
+    pull_through,
 };
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{
     Address4Request, AddressReport, AddressRequest, LinkAnswer, LinkCall,
 };
-use fictionet_layer_ip::{Cidr4, Cidr6, Config as IpConfig, Ip};
-use fictionet_layer_link::{Link, Medium as LinkMedium};
+use fictionet_layer_ip::{
+    ADDRESSES as IP_ADDRESSES, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, FREE, Ip,
+    Limits as IpLimits, MESSAGE_MAX, Memory as IpMemory, Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE,
+    QUEUE, SLOTS, Slot,
+};
+use fictionet_layer_link::{
+    Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
+};
+use fictionet_layer_tcp::{
+    Arenas as TcpArenas, Config as TcpConfig, Memory as TcpMemory, NO_RESET, Owed as TcpOwed,
+    RESETS,
+};
 use fictionet_layer_tcp::{Conn, Tcp, ToIp};
-use fictionet_layer_udp::{Meta, Socket as UdpRow, Udp};
+use fictionet_layer_udp::{
+    Arenas as UdpArenas, Config as UdpConfig, Memory as UdpMemory, Meta, Socket as UdpRow, Udp,
+};
 
 use crate::phy::{Device, Medium, RxToken, TxToken};
 use crate::socket::{AnySocket, Socket};
@@ -275,8 +288,53 @@ pub enum PollResult {
     SocketStateChanged,
 }
 
+/// An interface's link layer on arrays of the default sizes
+/// (`fictionet_layer_link::Config::DEFAULT`).
+fn link_layer(medium: LinkMedium, address: [u8; 6], seed: u64) -> Link<LinkArrays> {
+    Link::new(
+        &LinkConfig::DEFAULT,
+        LinkArenas::arrays(),
+        medium,
+        address,
+        seed,
+    )
+    .expect("the arrays are the default layout's")
+}
+
+/// The IP layer's memory in an interface: arrays of the default sizes for
+/// its tables, and the reassembly octets and the ICMP messages' octets (a
+/// message of up to `MESSAGE_MAX` octets each) in vectors sized once, when
+/// the interface is made.
+pub(crate) struct IpArena;
+
+impl IpMemory for IpArena {
+    type Addresses4 = [Cidr4; IP_ADDRESSES];
+    type Addresses6 = [Cidr6; IP_ADDRESSES];
+    type Slots = [Slot; SLOTS];
+    type Reassembly = Vec<u8>;
+    type Messages = [Message; QUEUE];
+    type MessageBytes = Vec<u8>;
+}
+
+/// An interface's IP layer for a link of MTU `mtu`, reassembling datagrams
+/// of `REASSEMBLY_DATA` data octets, owing ICMP messages of up to
+/// `MESSAGE_MAX` octets, as before the memory was the caller's.
+fn ip_layer(mtu: usize) -> Ip<IpArena> {
+    let limits = IpLimits::new(MESSAGE_MAX, REASSEMBLY_DATA);
+    let need = fictionet_layer_ip::layout(&limits);
+    let arenas = IpArenas {
+        addresses4: [NO_CIDR4; IP_ADDRESSES],
+        addresses6: [NO_CIDR6; IP_ADDRESSES],
+        slots: [FREE; SLOTS],
+        reassembly: vec![0; need.reassembly_bytes],
+        messages: [NO_MESSAGE; QUEUE],
+        message_bytes: vec![0; need.messages_bytes],
+    };
+    Ip::new(IpConfig::new(mtu), &limits, arenas).expect("the arenas are the layout's")
+}
+
 /// The interface's half of the stack: IP over the link.
-type Lower = Chain<Link, Ip<Vec<u8>>>;
+type Lower = Chain<Link<LinkArrays>, Ip<IpArena>>;
 
 /// A network interface.
 pub struct Interface {
@@ -315,9 +373,8 @@ impl Interface {
             ),
             _ => (LinkMedium::Ip, [0; 6], caps.max_transmission_unit),
         };
-        let link = Link::new(medium, address, config.random_seed);
-        let reassembly = vec![0; fictionet_layer_ip::reassembly_bytes(REASSEMBLY_DATA)];
-        let ip = Ip::new(IpConfig::new(mtu), reassembly);
+        let link = link_layer(medium, address, config.random_seed);
+        let ip = ip_layer(mtu);
         let mut iface = Self {
             inner: Context {
                 now,
@@ -396,8 +453,8 @@ impl Interface {
     /// reports it assigned (`configure6`).
     fn configure(&mut self) {
         let now = self.inner.now_ms();
-        let config = &mut self.lower.upper.host.config;
-        config.v4_len = 0;
+        let host = &mut self.lower.upper.host;
+        host.v4_len = 0;
         let link = &mut self.lower.lower;
         while link.addresses_len > 0 {
             let held = link.addresses[0];
@@ -406,13 +463,10 @@ impl Interface {
         for cidr in self.inner.addrs.iter() {
             match cidr.address() {
                 IpAddress::Ipv4(a) => {
-                    if config.v4_len < config.v4.len() {
-                        config.v4[config.v4_len] = Cidr4 {
-                            address: a.to_bits(),
-                            prefix: cidr.prefix_len(),
-                        };
-                        config.v4_len += 1;
-                    }
+                    let _ = host.add4(Cidr4 {
+                        address: a.to_bits(),
+                        prefix: cidr.prefix_len(),
+                    });
                     link.call(
                         now,
                         LinkCall::Address4(Address4Request::Install(a.to_bits())),
@@ -445,7 +499,7 @@ impl Interface {
                 link.call(now, LinkCall::Address(AddressRequest::Withdraw(held)));
             }
         }
-        config.gateway4 = self.inner.routes.ipv4.map_or(0, Ipv4Address::to_bits);
+        host.config.gateway4 = self.inner.routes.ipv4.map_or(0, Ipv4Address::to_bits);
         self.configure6();
         self.inner.routes.changed = false;
     }
@@ -456,8 +510,8 @@ impl Interface {
     fn configure6(&mut self) {
         let now = self.inner.now_ms();
         let link = &mut self.lower.lower;
-        let config = &mut self.lower.upper.host.config;
-        config.v6_len = 0;
+        let host = &mut self.lower.upper.host;
+        host.v6_len = 0;
         for cidr in self.inner.addrs.iter() {
             let IpAddress::Ipv6(a) = cidr.address() else {
                 continue;
@@ -467,15 +521,12 @@ impl Interface {
             if !matches!(report, LinkAnswer::Reported(AddressReport::Assigned(_))) {
                 continue;
             }
-            if config.v6_len < config.v6.len() {
-                config.v6[config.v6_len] = Cidr6 {
-                    address,
-                    prefix: cidr.prefix_len(),
-                };
-                config.v6_len += 1;
-            }
+            let _ = host.add6(Cidr6 {
+                address,
+                prefix: cidr.prefix_len(),
+            });
         }
-        config.gateway6 = match self.inner.routes.ipv6 {
+        host.config.gateway6 = match self.inner.routes.ipv6 {
             Some(router) => router.to_bits(),
             None => link.nd.default_router(),
         };
@@ -502,14 +553,14 @@ impl Interface {
     /// The interface's first address of each family, the source of a
     /// datagram queued with none.
     const fn first_addresses(&self) -> (u32, u128) {
-        let config = &self.lower.upper.host.config;
-        let v4 = if config.v4_len > 0 {
-            config.v4[0].address
+        let host = &self.lower.upper.host;
+        let v4 = if host.v4_len > 0 {
+            host.v4[0].address
         } else {
             0
         };
-        let v6 = if config.v6_len > 0 {
-            config.v6[0].address
+        let v6 = if host.v6_len > 0 {
+            host.v6[0].address
         } else {
             0
         };
@@ -547,6 +598,11 @@ impl Interface {
             changed = true;
         }
         loop {
+            // What the layers owe up with no frame goes up before any
+            // output is chosen.
+            while !matches!(pull_through(&mut self.lower, upper, now), Pulled::Nothing) {
+                changed = true;
+            }
             while let Some(next) = prepare_through(&mut self.lower, upper, &mut self.pending, now) {
                 let Some(tx) = device.transmit(timestamp) else {
                     self.pending = Pending::Nothing;
@@ -668,6 +724,26 @@ impl<'a> Rows<Conn<ManagedSlice<'a, u8>>> for TcpRows<'a> {
     }
 }
 
+/// The TCP layer's memory in a set: its rows are the set's TCP sockets,
+/// each on the two buffers it was made with (smoltcp's `SocketBuffer`s);
+/// the resets it owes are an array.
+pub(crate) struct TcpArena<'a>(core::marker::PhantomData<&'a ()>);
+
+impl<'a> TcpMemory for TcpArena<'a> {
+    type Buffer = ManagedSlice<'a, u8>;
+    type Rows = TcpRows<'a>;
+    type Owed = [TcpOwed; RESETS];
+}
+
+/// The configuration of a set's TCP layer: no rows at first (a socket
+/// brings its own row and buffers when added), [`RESETS`] resets owed.
+const TCP: TcpConfig = TcpConfig {
+    connections: 0,
+    receive_bytes: 0,
+    send_bytes: 0,
+    resets: RESETS,
+};
+
 /// The UDP layer's rows: the set's UDP sockets.
 pub(crate) struct UdpRows<'a>(Places<'a>);
 
@@ -695,11 +771,34 @@ impl<'a> Rows<UdpQueues<'a>> for UdpRows<'a> {
     }
 }
 
+/// The UDP layer's memory in a set: its rows are the set's UDP sockets,
+/// each on the two queues it was made with (smoltcp's `PacketBuffer`s).
+pub(crate) struct UdpArena<'a>(core::marker::PhantomData<&'a ()>);
+
+impl<'a> UdpMemory for UdpArena<'a> {
+    type Meta = ManagedSlice<'a, Meta>;
+    type Payload = ManagedSlice<'a, u8>;
+    type Rows = UdpRows<'a>;
+}
+
+/// The configuration of a set's UDP layer: no rows at first (a socket
+/// brings its own row and queues when added).
+const UDP: UdpConfig = UdpConfig {
+    sockets: 0,
+    entries: 0,
+    payload_bytes: 0,
+};
+
+/// A set's UDP layer, on its arenas: no rows yet.
+fn udp_layer<'a>() -> Udp<UdpArena<'a>> {
+    let arenas = UdpArenas {
+        rows: UdpRows(Vec::new()),
+    };
+    Udp::new(&UDP, arenas).expect("no arena is needed at first")
+}
+
 /// The set's half of the stack: TCP and UDP side by side.
-type Transports<'a> = Pair<
-    Tcp<ManagedSlice<'a, u8>, TcpRows<'a>>,
-    Udp<ManagedSlice<'a, Meta>, ManagedSlice<'a, u8>, UdpRows<'a>>,
->;
+type Transports<'a> = Pair<Tcp<TcpArena<'a>>, Udp<UdpArena<'a>>>;
 
 /// A set of sockets: the transports' rows.
 ///
@@ -732,6 +831,16 @@ fn put<'a>(places: &mut Places<'a>, socket: Socket<'a>) -> usize {
     places.len() - 1
 }
 
+/// A set's TCP layer, on its arenas: no rows yet, and the places of the
+/// resets it owes.
+fn tcp_layer<'a>() -> Tcp<TcpArena<'a>> {
+    let arenas = TcpArenas {
+        rows: TcpRows(Vec::new()),
+        owed: [NO_RESET; RESETS],
+    };
+    Tcp::new(&TCP, arenas, [0; 32]).expect("the owed arena is the layout's")
+}
+
 impl<'a> SocketSet<'a> {
     /// An empty set. The storage smoltcp's set takes is not needed: the
     /// set keeps its rows itself.
@@ -739,9 +848,9 @@ impl<'a> SocketSet<'a> {
         let _ = sockets.into();
         Self {
             transports: Pair::new(
-                Tcp::new(TcpRows(Vec::new()), [0; 32]),
+                tcp_layer(),
                 fictionet_layer_tcp::PROTOCOL,
-                Udp::new(UdpRows(Vec::new())),
+                udp_layer(),
                 fictionet_layer_udp::PROTOCOL,
             ),
             seeded: false,

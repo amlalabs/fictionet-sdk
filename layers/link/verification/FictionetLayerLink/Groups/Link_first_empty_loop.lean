@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.NEIGHBOURS
+public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_held
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -22,15 +22,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::first_empty]: loop 0:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::first_empty]: loop 0:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Link.first_empty_loop
-  (self : Link) («at» : Std.Usize) : Result Std.Usize := do
-  if «at» < NEIGHBOURS
+  (neighbours : Slice Neighbour) («at» : Std.Usize) : Result Std.Usize := do
+  let i := Slice.len neighbours
+  if «at» < i
   then
-    let n ← Array.index_usize self.neighbours «at»
+    let n ← Slice.index_usize neighbours «at»
     let b ←
       match n.kept with
       | Kept.Empty => ok true
@@ -39,24 +40,45 @@ def Link.first_empty_loop
     if b
     then ok «at»
     else let at1 ← «at» + 1#usize
-         Link.first_empty_loop self at1
-  else ok NEIGHBOURS
+         Link.first_empty_loop neighbours at1
+  else ok (Slice.len neighbours)
 partial_fixpoint
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::first_empty]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::first_empty]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
-@[reducible]
-def Link.first_empty (self : Link) : Result Std.Usize := do
-  Link.first_empty_loop self 0#usize
+def Link.first_empty
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) :
+  Result Std.Usize
+  := do
+  let neighbours ←
+    memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
+      self.neighbours
+  Link.first_empty_loop neighbours 0#usize
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::free_place]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::free_place]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
-def Link.free_place (self : Link) (now : Std.U64) : Result Std.Usize := do
-  let empty ← Link.first_empty self
-  if empty < NEIGHBOURS
+def Link.free_place
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64) :
+  Result Std.Usize
+  := do
+  let empty ← Link.first_empty memoryMemoryInst self
+  let i ← Link.neighbours_len memoryMemoryInst self
+  if empty < i
   then ok empty
-  else Link.first_free self now
+  else Link.first_free memoryMemoryInst self now
 
 end fictionet_layer_link

@@ -6,7 +6,7 @@ public import FictionetProtoHttp2.Groups.http2_Error
 public import FictionetProtoHttp2.Groups.http2_Payload
 public import FictionetProtoHttp2.Groups.http2_State
 public import FictionetProtoHttp2.Groups.http2_FrameParser_read_header
-public import FictionetProtoHttp2.Groups.http2_FrameParser_Insts_Fictionet_coreSourceResultFedFrameError_next
+public import FictionetProtoHttp2.Groups.http2_FrameParser_Insts_Fictionet_codecMachineSourceResultFedFrameError_next
 public import FictionetProtoHttp2.Groups.http2_show_bytes
 public import FictionetProtoHttp2.Groups.http2_FrameParser_Insts_Fictionet_codecParseParseFrameError_reset
 @[expose] public section
@@ -47,9 +47,9 @@ def http2.FrameParser.Insts.Fictionet_codecParseParseFrameError.end
 @[reducible]
 def http2.FrameParser.Insts.Fictionet_codecParseParseFrameError :
   fictionet_codec.parse.Parse http2.FrameParser http2.Frame http2.Error := {
-  fictionet_coreSMSelfU8Inst := http2.FrameParser.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    http2.FrameParser.Insts.Fictionet_coreSourceResultFedFrameError
+  machineSMSelfU8Inst := http2.FrameParser.Insts.Fictionet_codecMachineSMU8
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    http2.FrameParser.Insts.Fictionet_codecMachineSourceResultFedFrameError
   «end» := http2.FrameParser.Insts.Fictionet_codecParseParseFrameError.end
   reset := http2.FrameParser.Insts.Fictionet_codecParseParseFrameError.reset
   «show» := fun {V : Type} (fictionet_codecviewViewInst :

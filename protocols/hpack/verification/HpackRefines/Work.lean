@@ -244,7 +244,7 @@ theorem EvictRun.of_ok (max : Usize) : ∀ (k : Nat) (t : table.Table) (es : Lis
 
 /-! ## `drain_loop` -/
 
-abbrev hnext := huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next
+abbrev hnext := huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next
 abbrev hbyte := huffman.Decode.Insts.Fictionet_codecParseBytewise.byte
 abbrev Status := core.result.Result Unit decoder.DecodeError
 

@@ -6,7 +6,7 @@ public import FictionetProtoIp.Groups.icmp_Error
 public import FictionetProtoIp.Groups.icmp_Header
 public import FictionetProtoIp.Groups.icmp_ReadHeader
 public import FictionetProtoIp.Groups.icmp_ReadHeader_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoIp.Groups.icmp_ReadHeader_Insts_Fictionet_coreSourceResultFedHeaderError_next
+public import FictionetProtoIp.Groups.icmp_ReadHeader_Insts_Fictionet_codecMachineSourceResultFedHeaderError_next
 public import FictionetProtoIp.Groups.icmp_ReadHeader_Insts_Fictionet_codecParseParseHeaderError_show
 public import FictionetProtoIp.Groups.icmp_ReadHeader_Insts_Fictionet_codecParseParseHeaderError_reset
 @[expose] public section
@@ -45,9 +45,9 @@ def icmp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.end
 @[reducible]
 def icmp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError :
   fictionet_codec.parse.Parse icmp.ReadHeader icmp.Header icmp.Error := {
-  fictionet_coreSMSelfU8Inst := icmp.ReadHeader.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    icmp.ReadHeader.Insts.Fictionet_coreSourceResultFedHeaderError
+  machineSMSelfU8Inst := icmp.ReadHeader.Insts.Fictionet_codecMachineSMU8
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    icmp.ReadHeader.Insts.Fictionet_codecMachineSourceResultFedHeaderError
   «end» := icmp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.end
   reset := icmp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.reset
   «show» := fun {V : Type} (fictionet_codecviewViewInst :

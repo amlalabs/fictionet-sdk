@@ -12,7 +12,8 @@ use std::rc::Rc;
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_codec::parse::Span;
-use fictionet_core::{Down, SM, Source, Time, Up};
+use fictionet_codec::{Down, SM, Source, Up};
+use fictionet_core::Time;
 use fictionet_engine_http1::{
     BodyKind, Command, Config, Event, Field, Head, Http1, Limits, NoClock, Octets, RequestContext,
     ResponseContext, StreamCommand, StreamEvent, Version,
