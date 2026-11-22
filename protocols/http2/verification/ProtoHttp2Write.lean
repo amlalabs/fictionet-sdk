@@ -722,4 +722,149 @@ theorem putFrame_emit (e : http2.PutFrame) (hha : e.header.at.val = 0) (hat : e.
       simp only [List.length_append]]
   rw [← List.append_assoc, List.take_left]
 
+/-! ## The whole writer -/
+
+instance (l k fl s : Nat) : Decidable (HdrOk l k fl s) := by
+  unfold HdrOk
+  cases h : fieldsN l k fl s with
+  | Ok w =>
+    exact if hs : Http2.FrameHeader.sendValid Http2.maxMaxFrameSize ⟨l, k, fl, false, s⟩ = true
+      then isTrue ⟨⟨w, rfl⟩, hs⟩ else isFalse (fun ⟨_, h2⟩ => hs h2)
+  | Err e => exact isFalse (fun ⟨⟨w, hw⟩, _⟩ => by cases hw)
+
+/-- The content octets a span names, or none outside the storage. -/
+def contentN (sp : Option fictionet_codec.parse.Span) (st : List U8) : Option (List U8) :=
+  match sp with
+  | none => some []
+  | some s => if Inside s st then some (bytesOf s st) else none
+
+/-- What `Frame::emitter` writes for a frame from the storage `st`: its
+type, fixed fields, content and padding, or `none` for a refusal. -/
+def writeN (f : http2.Frame) (st : List U8) : Option (Nat × List U8 × List U8 × List U8) :=
+  match padN f st with
+  | none => none
+  | some (fb, pad) =>
+    match payN f st fb with
+    | none => none
+    | some (kind, sp, fb') =>
+      match contentN sp st with
+      | none => none
+      | some c =>
+        if HdrOk (fb'.length + c.length + pad.length) kind f.flags.val f.stream.val then
+          some (kind, fb', c, pad)
+        else none
+
+theorem padN_len {f : http2.Frame} {st fb pad : List U8} (h : padN f st = some (fb, pad)) :
+    fb.length ≤ (if padSpanOf f.payload = none then 0 else 1) := by
+  unfold padN at h
+  split at h
+  · rename_i hn
+    simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, -⟩ := h
+    simp
+  · rename_i p hp
+    rw [hp]
+    simp only [reduceCtorEq, ↓reduceIte]
+    split_ifs at h
+    · split at h
+      · simp only [Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, -⟩ := h
+        simp
+      · split_ifs at h <;> simp only [Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at h
+        obtain ⟨rfl, -⟩ := h
+        simp
+
+theorem finish_post (f : http2.Frame) (st : List U8) (k : U8) (fields2 : Std.Array U8 8#usize)
+    (len1 : Usize) (content v : Slice U8) (fb pad fb' c : List U8) (kind : Nat)
+    (sp : Option fictionet_codec.parse.Span)
+    (hpad : padN f st = some (fb, pad)) (hpay : payN f st fb = some (kind, sp, fb'))
+    (hc : contentN sp st = some c) (hk : k.val = kind) (hl1 : len1.val = fb'.length)
+    (hf2 : fields2.val.take len1.val = fb') (hcv : content.val = c) (hv : v.val = pad) :
+    http2.Frame.finish_emitter f k fields2 len1 content v ⦃ r =>
+      match writeN f st, r with
+      | some (kind, fb, c, pad), .Ok e =>
+        HdrOk (fb.length + c.length + pad.length) kind f.flags.val f.stream.val ∧
+        octs e.header.bytes.val =
+          Http2.encodeHeader ⟨fb.length + c.length + pad.length, kind, f.flags.val, false, f.stream.val⟩ ∧
+        e.header.at.val = 0 ∧ e.at.val = 0 ∧ e.len.val = fb.length ∧ e.fields.val.take e.len.val = fb ∧
+        e.content.rest.val = c ∧ e.padding.rest.val = pad
+      | none, .Err _ => True
+      | _, _ => False ⦄ := by
+  apply WP.spec_mono (finish_spec f k fields2 len1 content v)
+  intro r hr
+  have hw : writeN f st = if HdrOk (fb'.length + c.length + pad.length) kind f.flags.val f.stream.val
+      then some (kind, fb', c, pad) else none := by
+    simp only [writeN, hpad, hpay, hc]
+  have hL : len1.val + content.val.length + v.val.length = fb'.length + c.length + pad.length := by
+    rw [hl1, hcv, hv]
+  rw [hL, hk] at hr
+  rcases r with e | err
+  · obtain ⟨hok, hb, hha, hfe, hle, hat, hcc, hpd⟩ := hr
+    rw [hw, ite_eq_left_of_eq_true _ _ (eq_true hok)]
+    refine ⟨hok, hb, hha, hat, by rw [hle, hl1], by rw [hle, hfe, hf2], by rw [hcc, hcv], by rw [hpd, hv]⟩
+  · rw [hw, ite_eq_right_of_eq_false _ _ (eq_false hr)]
+    trivial
+
+theorem emitter_spec (f : http2.Frame) (st : Slice U8) :
+    http2.Frame.emitter f st ⦃ r =>
+      match writeN f st.val, r with
+      | some (kind, fb, c, pad), .Ok e =>
+        HdrOk (fb.length + c.length + pad.length) kind f.flags.val f.stream.val ∧
+        octs e.header.bytes.val =
+          Http2.encodeHeader ⟨fb.length + c.length + pad.length, kind, f.flags.val, false, f.stream.val⟩ ∧
+        e.header.at.val = 0 ∧ e.at.val = 0 ∧ e.len.val = fb.length ∧ e.fields.val.take e.len.val = fb ∧
+        e.content.rest.val = c ∧ e.padding.rest.val = pad
+      | none, .Err _ => True
+      | _, _ => False ⦄ := by
+  unfold http2.Frame.emitter
+  step with emit_padding_spec f st (Array.repeat 8#usize 0#u8) as ⟨r, fields1, len, hp⟩
+  cases hpad : padN f st.val with
+  | none =>
+    simp only [hpad] at hp
+    rcases r with v | e
+    · exact hp.elim
+    · simp only [branch_err, residual_err, bind_ok, WP.spec_ok, writeN, hpad]
+  | some fp =>
+    obtain ⟨fb, pad⟩ := fp
+    simp only [hpad] at hp
+    rcases r with v | e
+    · obtain ⟨hv, hlen, hfb⟩ := hp
+      simp only [branch_ok, bind_ok]
+      step with emit_payload_spec f st fields1 len (by rw [hlen]; exact padN_len hpad) as
+        ⟨r1, fields2, len1, hq⟩
+      rw [hfb] at hq
+      cases hpay : payN f st.val fb with
+      | none =>
+        simp only [hpay] at hq
+        rcases r1 with v1 | e1
+        · exact hq.elim
+        · simp only [branch_err, residual_err, bind_ok, WP.spec_ok, writeN, hpad, hpay]
+      | some kq =>
+        obtain ⟨kind, sp, fb'⟩ := kq
+        simp only [hpay] at hq
+        rcases r1 with ⟨k, sp'⟩ | e1
+        · obtain ⟨hk, hsp, hl1, hf2⟩ := hq
+          subst hsp
+          simp only [branch_ok, bind_ok]
+          rcases sp' with _ | sp
+          · step*
+            exact finish_post f st.val k fields2 len1 content v fb pad fb' [] kind none hpad hpay rfl hk hl1 hf2
+              (by rw [content_post]; exact empty_val) hv
+          · obtain ⟨o, ho, hm⟩ := span_of_eq sp st
+            step*
+            rcases o with _ | cv
+            · step with spec_of_eq ho as ⟨o', ho'⟩
+              subst ho'
+              simp only at hm
+              simp only [ok_or_none, branch_err, residual_err, bind_ok, WP.spec_ok]
+              simp only [writeN, hpad, hpay, contentN, hm, ↓reduceIte]
+            · step with spec_of_eq ho as ⟨o', ho'⟩
+              subst ho'
+              obtain ⟨hin, hcv⟩ := hm
+              simp only [ok_or_some, branch_ok, bind_ok]
+              exact finish_post f st.val k fields2 len1 cv v fb pad fb' (bytesOf sp st.val) kind (some sp)
+                hpad hpay (by simp [contentN, hin]) hk hl1 hf2 hcv hv
+        · exact hq.elim
+    · exact hp.elim
+
 end ProtoHttp2
