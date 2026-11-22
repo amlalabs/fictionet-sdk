@@ -133,7 +133,7 @@ pub struct Ident {
 }
 
 /// Whether `bytes` from `at` start with "SSH-".
-const fn starts_ssh(bytes: &[u8], at: usize, end: usize) -> bool {
+pub(super) const fn starts_ssh(bytes: &[u8], at: usize, end: usize) -> bool {
     if end - at < 4 {
         return false;
     }
@@ -141,13 +141,13 @@ const fn starts_ssh(bytes: &[u8], at: usize, end: usize) -> bool {
 }
 
 /// Whether `bytes[span]` is "2.0".
-const fn is_two(bytes: &[u8], at: usize, end: usize) -> bool {
+pub(super) const fn is_two(bytes: &[u8], at: usize, end: usize) -> bool {
     end - at == 3 && bytes[at] == b'2' && bytes[at + 1] == b'.' && bytes[at + 2] == b'0'
 }
 
 /// Whether `bytes[span]` is "1.99", which "Clients using protocol 2.0 MUST
 /// be able to identify ... as identical to '2.0'" (RFC 4253 section 5.1).
-const fn is_one_99(bytes: &[u8], at: usize, end: usize) -> bool {
+pub(super) const fn is_one_99(bytes: &[u8], at: usize, end: usize) -> bool {
     end - at == 4
         && bytes[at] == b'1'
         && bytes[at + 1] == b'.'
