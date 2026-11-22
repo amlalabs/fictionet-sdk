@@ -73,7 +73,14 @@ timed at the call (`Rfc.At (r.clock l now)`).
   it in turn), the events take nothing.
 * The layer's own API (`Api`, below) is a call like the others: `call`
   returns, and its events take the call from above and hand its answer up.
-* `header` changes nothing. When it answers `some hd`, `wrap` on a buffer of
+* `header` changes nothing. It answers `Now hd`, `Later` or `Never f`: a
+  unit the layer can never send (no route, no source address, a unit over
+  the MTU) is refused for good with the error its SEND returns (RFC 1122
+  3.4), the events taking the SEND and handing the error up; the layer
+  above then drops the unit (`unsent`), its events handing the SEND down
+  and taking the error. A layer that answers `Now` passes on, as its own
+  SEND's error, the error the layer below answers for what it asks of it.
+  When it answers `Now hd`, `wrap` on a buffer of
   at least `hd.len` octets returns a buffer as long, whose octets past
   `hd.len` (the unit the upper layer wrote) are left as they were, and its
   events take that unit with the request as one input from above and make
@@ -104,8 +111,9 @@ timed at the call (`Rfc.At (r.clock l now)`).
   With calls nothing is held between layers, so a record not taken is not
   kept by the neighbor, as it would be in the step form: it is lost, as
   one lost on the wire, and never answered by the RFC's events. `header`
-  answers `none` only while the layer has work: after `want` it has a wake
-  or an output to prepare (`Busy`).
+  answers `Later` only while the layer has work: after `want` it has a wake
+  or an output to prepare (`Busy`); a unit it can never send it refuses
+  (`Never`), which needs no work.
 * Nothing owed is left: when `prepare` answers `none` and the wake is
   never (`u64::MAX`), the log is `Finished`, unless a deadline was already
   missed when the last event was logged. Outputs made are always handed
@@ -154,7 +162,7 @@ it.
 leaves the state as it is, `arrive` answers `Done`, `header` and `prepare`
 answer `none`, the wake is never) meets no RFC spec with any API, reading,
 relation and bound, as soon as a related state and a request from above
-exist (`nothing_fails`): its `header` answers `none` with no work pending.
+exist (`nothing_fails`): its `header` answers `Later` with no work pending.
 With any other wake it meets only an RFC spec under which every input from
 below can be dropped, with nothing owed from the next moment on
 (`nothing_only_drops`); it owes no output, so it has no room to leave an
@@ -175,6 +183,9 @@ inductive Item (R F : Type) where
   | unit (asked : R) (octets : List U8)
   /-- A refusal, and why (it holds the record it refuses). -/
   | refusal (why : F)
+  /-- A SEND with what is asked, whose unit the layer below can never send:
+  no octets were written. -/
+  | request (asked : R)
 
 /-- What the layer above gives a layer: a unit through the trait, a refusal
 of the record the layer handed up, or a call of the layer's own API. -/
@@ -185,31 +196,54 @@ inductive Asked (R F Q : Type) where
   | refusal (why : F)
   /-- A call of the layer's API. -/
   | call (q : Q)
+  /-- A SEND with what is asked, which this layer can never carry out. -/
+  | request (asked : R)
 
 /-- What a layer gives the layer above: a record handed up at an arrival,
 or the answer to a call of its API. -/
-inductive Told (Ab A : Type) where
+inductive Told (Ab A N : Type) where
   /-- A record handed up. -/
   | record (a : Ab)
   /-- The answer to a call. -/
   | answer (x : A)
+  /-- The error a SEND from above returns: this layer can never send its
+  unit, for this reason (RFC 1122 3.4). -/
+  | never (f : N)
+
+/-- What a layer takes from below as an input of its RFC: a record, or the
+error the layer below answered a SEND of this layer's with. -/
+inductive Took (Bl N : Type) where
+  /-- A record. -/
+  | record (b : Bl)
+  /-- A SEND's error. -/
+  | never (f : N)
+
+/-- A record or a SEND's error from below, as the layer below handed it
+up. -/
+@[simp] def Took.told {Bl A N : Type} : Took Bl N → Told Bl A N
+  | .record b => .record b
+  | .never f => .never f
 
 /-- A unit or refusal handed down, as the layer below takes it from
 above. -/
 def Item.asked {R F Q : Type} : Item R F → Asked R F Q
   | .unit r o => .unit r o
   | .refusal f => .refusal f
+  | .request r => .request r
 
 /-- One item that crossed a side of a layer whose records from below are
 `Bl`, records up `Ab`, requests from above `Rq`, refusals from above `Ur`,
 requests down `Rd`, refusals down `Rf`, API calls `Q` and answers `A`. -/
-inductive Ev (Bl Ab Rq Ur Rd Rf Q A : Type) where
+inductive Ev (Bl Ab Rq Ur Rd Rf Q A N : Type) where
   /-- Taken from below. -/
   | below (b : Bl)
   /-- Offered from below and not taken: no room while an output was owed. -/
   | offered (b : Bl)
+  /-- Taken from below: the layer below can never send the unit this layer
+  asked it to send, for this reason (SEND's error, RFC 1122 3.4). -/
+  | unsent (f : N)
   /-- Handed up. -/
-  | up (t : Told Ab A)
+  | up (t : Told Ab A N)
   /-- Taken from above. -/
   | above (w : Asked Rq Ur Q)
   /-- Handed down. -/
@@ -218,7 +252,7 @@ inductive Ev (Bl Ab Rq Ur Rd Rf Q A : Type) where
   in its own memory, and let go by the join: the record lives no longer than
   that memory, so the join hands it nowhere (`held_through`). A single layer
   never logs one; a chain's own log shows each one its join let go. -/
-  | lost (t : Told Ab A)
+  | lost (t : Told Ab A N)
 
 /-- A layer's API: calls of its own, outside the trait, each on the layer's
 state at a time, with its answer. -/
@@ -232,82 +266,100 @@ def Api.none (S : Type) : Api S Empty Empty where
 
 section Items
 
-variable {Bl Ab Rq Ur Rd Rf Q A : Type}
+variable {Bl Ab Rq Ur Rd Rf Q A N : Type}
 
 /-- An item taken from below, if it is one. -/
-def Ev.asBelow : Ev Bl Ab Rq Ur Rd Rf Q A → Option Bl
+def Ev.asBelow : Ev Bl Ab Rq Ur Rd Rf Q A N → Option Bl
   | .below b => some b
   | _ => none
 
 /-- An item offered from below, taken or not, if it is one. -/
-def Ev.asArrival : Ev Bl Ab Rq Ur Rd Rf Q A → Option Bl
+def Ev.asArrival : Ev Bl Ab Rq Ur Rd Rf Q A N → Option Bl
   | .below b => some b
   | .offered b => some b
   | _ => none
 
 /-- An item offered from below and not taken, if it is one. -/
-def Ev.asOffered : Ev Bl Ab Rq Ur Rd Rf Q A → Option Bl
+def Ev.asOffered : Ev Bl Ab Rq Ur Rd Rf Q A N → Option Bl
   | .offered b => some b
   | _ => none
 
 /-- An item handed up, if it is one. -/
-def Ev.asUp : Ev Bl Ab Rq Ur Rd Rf Q A → Option (Told Ab A)
+def Ev.asUp : Ev Bl Ab Rq Ur Rd Rf Q A N → Option (Told Ab A N)
   | .up t => some t
   | _ => none
 
 /-- An item taken from above, if it is one. -/
-def Ev.asAbove : Ev Bl Ab Rq Ur Rd Rf Q A → Option (Asked Rq Ur Q)
+def Ev.asAbove : Ev Bl Ab Rq Ur Rd Rf Q A N → Option (Asked Rq Ur Q)
   | .above w => some w
   | _ => none
 
 /-- An item handed down, if it is one. -/
-def Ev.asDown : Ev Bl Ab Rq Ur Rd Rf Q A → Option (Item Rd Rf)
+def Ev.asDown : Ev Bl Ab Rq Ur Rd Rf Q A N → Option (Item Rd Rf)
   | .down d => some d
   | _ => none
 
 /-- What was taken from below, in order. -/
-def belows (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) : List Bl := h.filterMap Ev.asBelow
+def belows (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : List Bl := h.filterMap Ev.asBelow
 
 /-- What was offered from below, taken or not, in order. -/
-def arrivals (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) : List Bl := h.filterMap Ev.asArrival
+def arrivals (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : List Bl := h.filterMap Ev.asArrival
+
+/-- What came from below, taken or not: each record, and each SEND's error,
+in order. -/
+def came (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : List (Took Bl N) :=
+  h.filterMap fun
+    | .below b => some (.record b)
+    | .offered b => some (.record b)
+    | .unsent f => some (.never f)
+    | _ => none
+
+@[simp] theorem came_nil : came ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) = [] := rfl
+@[simp] theorem came_append (h h' : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
+    came (h ++ h') = came h ++ came h' := List.filterMap_append
+@[simp] theorem came_cons (e : Ev Bl Ab Rq Ur Rd Rf Q A N) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
+    came (e :: h) = (match e with
+      | .below b => [Took.record b] | .offered b => [.record b] | .unsent f => [.never f]
+      | _ => []) ++ came h := by
+  cases e <;> rfl
 
 /-- What was offered from below and not taken, in order. -/
-def offereds (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) : List Bl := h.filterMap Ev.asOffered
+def offereds (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : List Bl := h.filterMap Ev.asOffered
 
 /-- What was handed up, in order. -/
-def ups (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) : List (Told Ab A) := h.filterMap Ev.asUp
+def ups (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : List (Told Ab A N) := h.filterMap Ev.asUp
 
 /-- What was taken from above, in order. -/
-def aboves (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) : List (Asked Rq Ur Q) := h.filterMap Ev.asAbove
+def aboves (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : List (Asked Rq Ur Q) := h.filterMap Ev.asAbove
 
 /-- What was made up, handed or let go by a join, in order. -/
-def outs (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) : List (Told Ab A) :=
+def outs (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : List (Told Ab A N) :=
   h.filterMap fun
     | .up t => some t
     | .lost t => some t
     | _ => none
 
 /-- What a join let go, in order. -/
-def losts (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) : List (Told Ab A) :=
+def losts (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : List (Told Ab A N) :=
   h.filterMap fun
     | .lost t => some t
     | _ => none
 
-@[simp] theorem outs_nil : outs ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A)) = [] := rfl
-@[simp] theorem losts_nil : losts ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A)) = [] := rfl
-@[simp] theorem outs_append (h h' : List (Ev Bl Ab Rq Ur Rd Rf Q A)) :
+@[simp] theorem outs_nil : outs ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) = [] := rfl
+@[simp] theorem losts_nil : losts ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) = [] := rfl
+@[simp] theorem outs_append (h h' : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
     outs (h ++ h') = outs h ++ outs h' := List.filterMap_append
-@[simp] theorem losts_append (h h' : List (Ev Bl Ab Rq Ur Rd Rf Q A)) :
+@[simp] theorem losts_append (h h' : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
     losts (h ++ h') = losts h ++ losts h' := List.filterMap_append
-@[simp] theorem outs_cons (e : Ev Bl Ab Rq Ur Rd Rf Q A) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) :
+@[simp] theorem outs_cons (e : Ev Bl Ab Rq Ur Rd Rf Q A N) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
     outs (e :: h) = (match e with | .up t => [t] | .lost t => [t] | _ => []) ++ outs h := by
   cases e <;> rfl
-@[simp] theorem losts_cons (e : Ev Bl Ab Rq Ur Rd Rf Q A) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) :
+@[simp] theorem losts_cons (e : Ev Bl Ab Rq Ur Rd Rf Q A N) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
     losts (e :: h) = (match e with | .lost t => [t] | _ => []) ++ losts h := by
   cases e <;> rfl
 
 /-- With nothing let go, what was made up is what was handed up. -/
-theorem outs_of_losts (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) (n : losts h = []) :
+theorem outs_of_losts (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (n : losts h = []) :
     outs h = ups h := by
   induction h with
   | nil => rfl
@@ -315,11 +367,11 @@ theorem outs_of_losts (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) (n : losts h = []) :
     cases e <;> simp_all [ups, List.filterMap_cons, Ev.asUp]
 
 /-- What was handed down, in order. -/
-def downs (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) : List (Item Rd Rf) := h.filterMap Ev.asDown
+def downs (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : List (Item Rd Rf) := h.filterMap Ev.asDown
 
 section Lost
 
-variable (ls : List (Told Ab A))
+variable (ls : List (Told Ab A N))
 
 @[simp] theorem belows_lost : belows (ls.map (Ev.lost (Bl := Bl) (Rq := Rq) (Ur := Ur)
     (Rd := Rd) (Rf := Rf) (Q := Q))) = [] := by induction ls <;> simp_all [belows, Ev.asBelow]
@@ -340,121 +392,133 @@ variable (ls : List (Told Ab A))
 
 end Lost
 
-@[simp] theorem belows_nil : belows ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A)) = [] := rfl
-@[simp] theorem arrivals_nil : arrivals ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A)) = [] := rfl
-@[simp] theorem offereds_nil : offereds ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A)) = [] := rfl
-@[simp] theorem ups_nil : ups ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A)) = [] := rfl
-@[simp] theorem aboves_nil : aboves ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A)) = [] := rfl
-@[simp] theorem downs_nil : downs ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A)) = [] := rfl
+@[simp] theorem belows_nil : belows ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) = [] := rfl
+@[simp] theorem arrivals_nil : arrivals ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) = [] := rfl
+@[simp] theorem offereds_nil : offereds ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) = [] := rfl
+@[simp] theorem ups_nil : ups ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) = [] := rfl
+@[simp] theorem aboves_nil : aboves ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) = [] := rfl
+@[simp] theorem downs_nil : downs ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) = [] := rfl
 
-@[simp] theorem belows_append (h h' : List (Ev Bl Ab Rq Ur Rd Rf Q A)) :
+@[simp] theorem belows_append (h h' : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
     belows (h ++ h') = belows h ++ belows h' := List.filterMap_append
-@[simp] theorem arrivals_append (h h' : List (Ev Bl Ab Rq Ur Rd Rf Q A)) :
+@[simp] theorem arrivals_append (h h' : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
     arrivals (h ++ h') = arrivals h ++ arrivals h' := List.filterMap_append
-@[simp] theorem offereds_append (h h' : List (Ev Bl Ab Rq Ur Rd Rf Q A)) :
+@[simp] theorem offereds_append (h h' : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
     offereds (h ++ h') = offereds h ++ offereds h' := List.filterMap_append
-@[simp] theorem ups_append (h h' : List (Ev Bl Ab Rq Ur Rd Rf Q A)) :
+@[simp] theorem ups_append (h h' : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
     ups (h ++ h') = ups h ++ ups h' := List.filterMap_append
-@[simp] theorem aboves_append (h h' : List (Ev Bl Ab Rq Ur Rd Rf Q A)) :
+@[simp] theorem aboves_append (h h' : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
     aboves (h ++ h') = aboves h ++ aboves h' := List.filterMap_append
-@[simp] theorem downs_append (h h' : List (Ev Bl Ab Rq Ur Rd Rf Q A)) :
+@[simp] theorem downs_append (h h' : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
     downs (h ++ h') = downs h ++ downs h' := List.filterMap_append
 
-@[simp] theorem belows_cons (e : Ev Bl Ab Rq Ur Rd Rf Q A) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) :
+@[simp] theorem belows_cons (e : Ev Bl Ab Rq Ur Rd Rf Q A N) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
     belows (e :: h) = e.asBelow.toList ++ belows h := by
   cases e <;> rfl
-@[simp] theorem arrivals_cons (e : Ev Bl Ab Rq Ur Rd Rf Q A)
-    (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) :
+@[simp] theorem arrivals_cons (e : Ev Bl Ab Rq Ur Rd Rf Q A N)
+    (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
     arrivals (e :: h) = e.asArrival.toList ++ arrivals h := by
   cases e <;> rfl
-@[simp] theorem offereds_cons (e : Ev Bl Ab Rq Ur Rd Rf Q A)
-    (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) :
+@[simp] theorem offereds_cons (e : Ev Bl Ab Rq Ur Rd Rf Q A N)
+    (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
     offereds (e :: h) = e.asOffered.toList ++ offereds h := by
   cases e <;> rfl
-@[simp] theorem ups_cons (e : Ev Bl Ab Rq Ur Rd Rf Q A) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) :
+@[simp] theorem ups_cons (e : Ev Bl Ab Rq Ur Rd Rf Q A N) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
     ups (e :: h) = e.asUp.toList ++ ups h := by
   cases e <;> rfl
-@[simp] theorem aboves_cons (e : Ev Bl Ab Rq Ur Rd Rf Q A) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) :
+@[simp] theorem aboves_cons (e : Ev Bl Ab Rq Ur Rd Rf Q A N) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
     aboves (e :: h) = e.asAbove.toList ++ aboves h := by
   cases e <;> rfl
-@[simp] theorem downs_cons (e : Ev Bl Ab Rq Ur Rd Rf Q A) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) :
+@[simp] theorem downs_cons (e : Ev Bl Ab Rq Ur Rd Rf Q A N) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
     downs (e :: h) = e.asDown.toList ++ downs h := by
   cases e <;> rfl
 
-@[simp] theorem asBelow_below (b : Bl) : (Ev.below b : Ev Bl Ab Rq Ur Rd Rf Q A).asBelow = some b :=
+@[simp] theorem asBelow_below (b : Bl) : (Ev.below b : Ev Bl Ab Rq Ur Rd Rf Q A N).asBelow = some b :=
   rfl
 @[simp] theorem asBelow_offered (b : Bl) :
-    (Ev.offered b : Ev Bl Ab Rq Ur Rd Rf Q A).asBelow = none := rfl
-@[simp] theorem asBelow_up (t : Told Ab A) : (Ev.up t : Ev Bl Ab Rq Ur Rd Rf Q A).asBelow = none :=
+    (Ev.offered b : Ev Bl Ab Rq Ur Rd Rf Q A N).asBelow = none := rfl
+@[simp] theorem asBelow_up (t : Told Ab A N) : (Ev.up t : Ev Bl Ab Rq Ur Rd Rf Q A N).asBelow = none :=
   rfl
 @[simp] theorem asBelow_above (w : Asked Rq Ur Q) :
-    (Ev.above w : Ev Bl Ab Rq Ur Rd Rf Q A).asBelow = none := rfl
+    (Ev.above w : Ev Bl Ab Rq Ur Rd Rf Q A N).asBelow = none := rfl
 @[simp] theorem asBelow_down (d : Item Rd Rf) :
-    (Ev.down d : Ev Bl Ab Rq Ur Rd Rf Q A).asBelow = none := rfl
+    (Ev.down d : Ev Bl Ab Rq Ur Rd Rf Q A N).asBelow = none := rfl
 @[simp] theorem asArrival_below (b : Bl) :
-    (Ev.below b : Ev Bl Ab Rq Ur Rd Rf Q A).asArrival = some b := rfl
+    (Ev.below b : Ev Bl Ab Rq Ur Rd Rf Q A N).asArrival = some b := rfl
 @[simp] theorem asArrival_offered (b : Bl) :
-    (Ev.offered b : Ev Bl Ab Rq Ur Rd Rf Q A).asArrival = some b := rfl
-@[simp] theorem asArrival_up (t : Told Ab A) :
-    (Ev.up t : Ev Bl Ab Rq Ur Rd Rf Q A).asArrival = none := rfl
+    (Ev.offered b : Ev Bl Ab Rq Ur Rd Rf Q A N).asArrival = some b := rfl
+@[simp] theorem asArrival_up (t : Told Ab A N) :
+    (Ev.up t : Ev Bl Ab Rq Ur Rd Rf Q A N).asArrival = none := rfl
 @[simp] theorem asArrival_above (w : Asked Rq Ur Q) :
-    (Ev.above w : Ev Bl Ab Rq Ur Rd Rf Q A).asArrival = none := rfl
+    (Ev.above w : Ev Bl Ab Rq Ur Rd Rf Q A N).asArrival = none := rfl
 @[simp] theorem asArrival_down (d : Item Rd Rf) :
-    (Ev.down d : Ev Bl Ab Rq Ur Rd Rf Q A).asArrival = none := rfl
+    (Ev.down d : Ev Bl Ab Rq Ur Rd Rf Q A N).asArrival = none := rfl
 @[simp] theorem asOffered_below (b : Bl) :
-    (Ev.below b : Ev Bl Ab Rq Ur Rd Rf Q A).asOffered = none := rfl
+    (Ev.below b : Ev Bl Ab Rq Ur Rd Rf Q A N).asOffered = none := rfl
 @[simp] theorem asOffered_offered (b : Bl) :
-    (Ev.offered b : Ev Bl Ab Rq Ur Rd Rf Q A).asOffered = some b := rfl
-@[simp] theorem asOffered_up (t : Told Ab A) :
-    (Ev.up t : Ev Bl Ab Rq Ur Rd Rf Q A).asOffered = none := rfl
+    (Ev.offered b : Ev Bl Ab Rq Ur Rd Rf Q A N).asOffered = some b := rfl
+@[simp] theorem asOffered_up (t : Told Ab A N) :
+    (Ev.up t : Ev Bl Ab Rq Ur Rd Rf Q A N).asOffered = none := rfl
 @[simp] theorem asOffered_above (w : Asked Rq Ur Q) :
-    (Ev.above w : Ev Bl Ab Rq Ur Rd Rf Q A).asOffered = none := rfl
+    (Ev.above w : Ev Bl Ab Rq Ur Rd Rf Q A N).asOffered = none := rfl
 @[simp] theorem asOffered_down (d : Item Rd Rf) :
-    (Ev.down d : Ev Bl Ab Rq Ur Rd Rf Q A).asOffered = none := rfl
-@[simp] theorem asUp_below (b : Bl) : (Ev.below b : Ev Bl Ab Rq Ur Rd Rf Q A).asUp = none := rfl
-@[simp] theorem asUp_offered (b : Bl) : (Ev.offered b : Ev Bl Ab Rq Ur Rd Rf Q A).asUp = none :=
+    (Ev.down d : Ev Bl Ab Rq Ur Rd Rf Q A N).asOffered = none := rfl
+@[simp] theorem asUp_below (b : Bl) : (Ev.below b : Ev Bl Ab Rq Ur Rd Rf Q A N).asUp = none := rfl
+@[simp] theorem asUp_offered (b : Bl) : (Ev.offered b : Ev Bl Ab Rq Ur Rd Rf Q A N).asUp = none :=
   rfl
-@[simp] theorem asUp_up (t : Told Ab A) : (Ev.up t : Ev Bl Ab Rq Ur Rd Rf Q A).asUp = some t := rfl
+@[simp] theorem asUp_up (t : Told Ab A N) : (Ev.up t : Ev Bl Ab Rq Ur Rd Rf Q A N).asUp = some t := rfl
 @[simp] theorem asUp_above (w : Asked Rq Ur Q) :
-    (Ev.above w : Ev Bl Ab Rq Ur Rd Rf Q A).asUp = none := rfl
-@[simp] theorem asUp_down (d : Item Rd Rf) : (Ev.down d : Ev Bl Ab Rq Ur Rd Rf Q A).asUp = none :=
+    (Ev.above w : Ev Bl Ab Rq Ur Rd Rf Q A N).asUp = none := rfl
+@[simp] theorem asUp_down (d : Item Rd Rf) : (Ev.down d : Ev Bl Ab Rq Ur Rd Rf Q A N).asUp = none :=
   rfl
-@[simp] theorem asAbove_below (b : Bl) : (Ev.below b : Ev Bl Ab Rq Ur Rd Rf Q A).asAbove = none :=
+@[simp] theorem asAbove_below (b : Bl) : (Ev.below b : Ev Bl Ab Rq Ur Rd Rf Q A N).asAbove = none :=
   rfl
 @[simp] theorem asAbove_offered (b : Bl) :
-    (Ev.offered b : Ev Bl Ab Rq Ur Rd Rf Q A).asAbove = none := rfl
-@[simp] theorem asAbove_up (t : Told Ab A) : (Ev.up t : Ev Bl Ab Rq Ur Rd Rf Q A).asAbove = none :=
+    (Ev.offered b : Ev Bl Ab Rq Ur Rd Rf Q A N).asAbove = none := rfl
+@[simp] theorem asAbove_up (t : Told Ab A N) : (Ev.up t : Ev Bl Ab Rq Ur Rd Rf Q A N).asAbove = none :=
   rfl
 @[simp] theorem asAbove_above (w : Asked Rq Ur Q) :
-    (Ev.above w : Ev Bl Ab Rq Ur Rd Rf Q A).asAbove = some w := rfl
+    (Ev.above w : Ev Bl Ab Rq Ur Rd Rf Q A N).asAbove = some w := rfl
 @[simp] theorem asAbove_down (d : Item Rd Rf) :
-    (Ev.down d : Ev Bl Ab Rq Ur Rd Rf Q A).asAbove = none := rfl
-@[simp] theorem asDown_below (b : Bl) : (Ev.below b : Ev Bl Ab Rq Ur Rd Rf Q A).asDown = none :=
+    (Ev.down d : Ev Bl Ab Rq Ur Rd Rf Q A N).asAbove = none := rfl
+@[simp] theorem asDown_below (b : Bl) : (Ev.below b : Ev Bl Ab Rq Ur Rd Rf Q A N).asDown = none :=
   rfl
 @[simp] theorem asDown_offered (b : Bl) :
-    (Ev.offered b : Ev Bl Ab Rq Ur Rd Rf Q A).asDown = none := rfl
-@[simp] theorem asDown_up (t : Told Ab A) : (Ev.up t : Ev Bl Ab Rq Ur Rd Rf Q A).asDown = none :=
+    (Ev.offered b : Ev Bl Ab Rq Ur Rd Rf Q A N).asDown = none := rfl
+@[simp] theorem asDown_up (t : Told Ab A N) : (Ev.up t : Ev Bl Ab Rq Ur Rd Rf Q A N).asDown = none :=
   rfl
 @[simp] theorem asDown_above (w : Asked Rq Ur Q) :
-    (Ev.above w : Ev Bl Ab Rq Ur Rd Rf Q A).asDown = none := rfl
+    (Ev.above w : Ev Bl Ab Rq Ur Rd Rf Q A N).asDown = none := rfl
 @[simp] theorem asDown_down (d : Item Rd Rf) :
-    (Ev.down d : Ev Bl Ab Rq Ur Rd Rf Q A).asDown = some d := rfl
-@[simp] theorem asBelow_lost (t : Told Ab A) :
-    (Ev.lost t : Ev Bl Ab Rq Ur Rd Rf Q A).asBelow = none := rfl
-@[simp] theorem asArrival_lost (t : Told Ab A) :
-    (Ev.lost t : Ev Bl Ab Rq Ur Rd Rf Q A).asArrival = none := rfl
-@[simp] theorem asOffered_lost (t : Told Ab A) :
-    (Ev.lost t : Ev Bl Ab Rq Ur Rd Rf Q A).asOffered = none := rfl
-@[simp] theorem asUp_lost (t : Told Ab A) :
-    (Ev.lost t : Ev Bl Ab Rq Ur Rd Rf Q A).asUp = none := rfl
-@[simp] theorem asAbove_lost (t : Told Ab A) :
-    (Ev.lost t : Ev Bl Ab Rq Ur Rd Rf Q A).asAbove = none := rfl
-@[simp] theorem asDown_lost (t : Told Ab A) :
-    (Ev.lost t : Ev Bl Ab Rq Ur Rd Rf Q A).asDown = none := rfl
+    (Ev.down d : Ev Bl Ab Rq Ur Rd Rf Q A N).asDown = some d := rfl
+@[simp] theorem asBelow_unsent (f : N) :
+    (Ev.unsent f : Ev Bl Ab Rq Ur Rd Rf Q A N).asBelow = none := rfl
+@[simp] theorem asArrival_unsent (f : N) :
+    (Ev.unsent f : Ev Bl Ab Rq Ur Rd Rf Q A N).asArrival = none := rfl
+@[simp] theorem asOffered_unsent (f : N) :
+    (Ev.unsent f : Ev Bl Ab Rq Ur Rd Rf Q A N).asOffered = none := rfl
+@[simp] theorem asUp_unsent (f : N) :
+    (Ev.unsent f : Ev Bl Ab Rq Ur Rd Rf Q A N).asUp = none := rfl
+@[simp] theorem asAbove_unsent (f : N) :
+    (Ev.unsent f : Ev Bl Ab Rq Ur Rd Rf Q A N).asAbove = none := rfl
+@[simp] theorem asDown_unsent (f : N) :
+    (Ev.unsent f : Ev Bl Ab Rq Ur Rd Rf Q A N).asDown = none := rfl
+@[simp] theorem asBelow_lost (t : Told Ab A N) :
+    (Ev.lost t : Ev Bl Ab Rq Ur Rd Rf Q A N).asBelow = none := rfl
+@[simp] theorem asArrival_lost (t : Told Ab A N) :
+    (Ev.lost t : Ev Bl Ab Rq Ur Rd Rf Q A N).asArrival = none := rfl
+@[simp] theorem asOffered_lost (t : Told Ab A N) :
+    (Ev.lost t : Ev Bl Ab Rq Ur Rd Rf Q A N).asOffered = none := rfl
+@[simp] theorem asUp_lost (t : Told Ab A N) :
+    (Ev.lost t : Ev Bl Ab Rq Ur Rd Rf Q A N).asUp = none := rfl
+@[simp] theorem asAbove_lost (t : Told Ab A N) :
+    (Ev.lost t : Ev Bl Ab Rq Ur Rd Rf Q A N).asAbove = none := rfl
+@[simp] theorem asDown_lost (t : Told Ab A N) :
+    (Ev.lost t : Ev Bl Ab Rq Ur Rd Rf Q A N).asDown = none := rfl
 
 /-- The items an arrival hands over, after the record itself: nothing for
 `Done`, the record for `Up`, a refusal down for `Refused`. -/
-def answer : layer.Arrival Ab Rf → List (Ev Bl Ab Rq Ur Rd Rf Q A)
+def answer : layer.Arrival Ab Rf → List (Ev Bl Ab Rq Ur Rd Rf Q A N)
   | .Done => []
   | .Up a => [.up (.record a)]
   | .Held => []
@@ -480,38 +544,39 @@ end Items
 
 section Read
 
-variable {B U W D Bl Ab Rq Ur Rd Rf Q A : Type}
+variable {B U W D Bl Ab Rq Ur Rd Rf Q A N : Type}
 
 /-- The inputs from below of `h`, each read with what had been handed down
 before it; `done` is what crossed before `h`. A record offered and not
 taken is no input. -/
-def tookBelow (rd : Reading B U W D Bl (Told Ab A) (Asked Rq Ur Q) (Item Rd Rf)) :
-    List (Ev Bl Ab Rq Ur Rd Rf Q A) → List (Ev Bl Ab Rq Ur Rd Rf Q A) → List B
+def tookBelow (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)) :
+    List (Ev Bl Ab Rq Ur Rd Rf Q A N) → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → List B
   | _, [] => []
   | done, e :: es =>
     (match e with
-      | .below b => [rd.below (downs done) b]
+      | .below b => [rd.below (downs done) (.record b)]
+      | .unsent f => [rd.below (downs done) (.never f)]
       | _ => []) ++ tookBelow rd (done ++ [e]) es
 
 /-- The inputs from above of `h`, each read with what had been handed up
 before it; `done` is what crossed before `h`. -/
-def tookAbove (rd : Reading B U W D Bl (Told Ab A) (Asked Rq Ur Q) (Item Rd Rf)) :
-    List (Ev Bl Ab Rq Ur Rd Rf Q A) → List (Ev Bl Ab Rq Ur Rd Rf Q A) → List W
+def tookAbove (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)) :
+    List (Ev Bl Ab Rq Ur Rd Rf Q A N) → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → List W
   | _, [] => []
   | done, e :: es =>
     (match e with
       | .above w => [rd.above (ups done) w]
       | _ => []) ++ tookAbove rd (done ++ [e]) es
 
-variable {rd : Reading B U W D Bl (Told Ab A) (Asked Rq Ur Q) (Item Rd Rf)}
+variable {rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)}
 
-theorem tookBelow_append (done xs ys : List (Ev Bl Ab Rq Ur Rd Rf Q A)) :
+theorem tookBelow_append (done xs ys : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
     tookBelow rd done (xs ++ ys) = tookBelow rd done xs ++ tookBelow rd (done ++ xs) ys := by
   induction xs generalizing done with
   | nil => simp [tookBelow]
   | cons e es ih => simp [tookBelow, ih, List.append_assoc]
 
-theorem tookAbove_append (done xs ys : List (Ev Bl Ab Rq Ur Rd Rf Q A)) :
+theorem tookAbove_append (done xs ys : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
     tookAbove rd done (xs ++ ys) = tookAbove rd done xs ++ tookAbove rd (done ++ xs) ys := by
   induction xs generalizing done with
   | nil => simp [tookAbove]
@@ -523,14 +588,14 @@ end Read
 
 section Form
 
-variable {S E B U W D Bl Ab Rq Rd Rf Ur Q A K : Type}
+variable {S E B U W D Bl Ab Rq Rd Rf Ur Q A N K : Type}
 
 /-- Allowed and given, of a log `l` and what crossed `h`: the RFC allows
 the log, its events took exactly the inputs of `h`, read, and made exactly
 its outputs, item by item and in order. -/
 structure Kept (r : Rfc E B U W D)
-    (rd : Reading B U W D Bl (Told Ab A) (Asked Rq Ur Q) (Item Rd Rf))
-    (l : List E) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) : Prop where
+    (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf))
+    (l : List E) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : Prop where
   /-- The RFC allows the log. -/
   allowed : r.Allowed l
   /-- The log's events took from below exactly what was taken, read. -/
@@ -548,21 +613,21 @@ def OnTime (r : Rfc E B U W D) (l es : List E) (t t' : Nat) : Prop :=
   r.Recoverable l t' → r.Recoverable (l ++ es) t
 
 /-- The layer has work: a wake, or an output `prepare` answers. -/
-def Busy (m : layer.Takes S Bl Ab Rf Ur Rq Rd K) (s : S) (now : U64) : Prop :=
+def Busy (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (s : S) (now : U64) : Prop :=
   (∃ w : U64, m.LayerInst.wake s = ok w ∧ w.val ≠ U64.max) ∨
     ∃ hd s', m.LayerInst.prepare s now = ok (some hd, s')
 
 /-- The layer owes the layer below an output at `now`: its `prepare`
 answers one. -/
-def Owes (m : layer.Takes S Bl Ab Rf Ur Rq Rd K) (s : S) (now : U64) : Prop :=
+def Owes (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (s : S) (now : U64) : Prop :=
   ∃ hd s', m.LayerInst.prepare s now = ok (some hd, s')
 
 /-- In the states `P` holds of, every header the layer answers asks no
 least length beyond its own: the join pads nothing behind it. A layer that
 is the upper layer of a chain is one of these (an IP layer, a transport);
 the medium's layer, whose header asks a minimum frame, is the lowest. -/
-def PadsNothing (m : layer.Takes S Bl Ab Rf Ur Rq Rd K) (P : S → Prop) : Prop :=
-  ∀ s rq hd, P s → m.LayerInst.header s rq = ok (some hd) → hd.least.val ≤ hd.len.val
+def PadsNothing (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (P : S → Prop) : Prop :=
+  ∀ s rq hd, P s → m.LayerInst.header s rq = ok (.Now hd) → hd.least.val ≤ hd.len.val
 
 /-- After `arrive` answered `Held`, the layer holds, in its own memory, a
 unit it gathered from several arrivals, and the layer is in `s`, related to
@@ -576,9 +641,9 @@ each call timed at `now`, the arrival's time:
   from above by a refusal that holds that record (`backUp`), `held_refused`
   keeps what the layer needs of the refusal and `release` with it takes the
   refusal as an input from above, its events answering it. -/
-structure HeldThen {E B U W D : Type} (m : layer.Takes S Bl Ab Rf Ur Rq Rd K) (r : Rfc E B U W D)
-    (backUp : Ur → Ab → Prop) (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A) → Prop)
-    (s : S) (l : List E) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) (now : U64) : Prop where
+structure HeldThen {E B U W D : Type} (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (r : Rfc E B U W D)
+    (backUp : Ur → Ab → Prop) (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
+    (s : S) (l : List E) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (now : U64) : Prop where
   drop : ∃ s' es, m.HoldsInst.release s now none = ok s' ∧ Rel s' (l ++ es) h ∧
     r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
   held : ∃ o, m.held s = ok o ∧ ∀ x, o = some x →
@@ -595,10 +660,10 @@ its items read by `rd`, on the states `Rel` relates to an RFC log and to
 what crossed, answering lengths of at most `bound`; its refusals hold the
 records they refuse (`back`), and a refusal from above of the record it
 handed up holds that record (`backUp`). Nothing here names a protocol. -/
-structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd K) (api : Api S Q A) (r : Rfc E B U W D)
-    (rd : Reading B U W D Bl (Told Ab A) (Asked Rq Ur Q) (Item Rd Rf))
+structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (r : Rfc E B U W D)
+    (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf))
     (bound : Nat) (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop)
-    (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A) → Prop) : Prop where
+    (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop) : Prop where
   /-- Allowed and given, in every related state. -/
   kept : ∀ {s l h}, Rel s l h → Kept r rd l h
   /-- An arrival is taken by events at the call; a refusal holds the record
@@ -623,36 +688,51 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd K) (api : Api S Q A) (r 
     ∃ x s' es, api.call s now q = ok (x, s') ∧
       Rel s' (l ++ es) (h ++ [.above (.call q), .up (.answer x)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
-  /-- `header` changes nothing. With `some hd`, `wrap` writes the header in
+  /-- `header` changes nothing. With `Now hd`, `wrap` writes the header in
   front of the unit, leaves the unit as it is, and its events take the unit
-  from above and make the buffer, padded to `hd.least`, an output down. With
-  `none`, the layer has work after `want`. -/
+  from above and make the buffer, padded to `hd.least`, an output down; and
+  if the layer below can never send what this layer asks of it, the error it
+  answers is this SEND's (its events take the SEND, hand down the request,
+  take the error and hand it up). With `Later`, the layer has work after
+  `want`. With `Never f`, events at any time take the SEND from above and
+  hand up its error `f` (RFC 1122 3.4), the state as it is. -/
   header : ∀ {s l h} (rq : Rq), Rel s l h → ∃ o, m.LayerInst.header s rq = ok o ∧
-    (∀ hd, o = some hd → hd.len.val ≤ bound ∧ hd.least.val ≤ bound ∧
-      ∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
+    (∀ hd, o = .Now hd → hd.len.val ≤ bound ∧ hd.least.val ≤ bound ∧
+      (∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
         ∃ s' out' es, m.LayerInst.wrap s now rq out = ok (s', out') ∧
           out'.length = out.length ∧
           out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
           Rel s' (l ++ es) (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
             .down (.unit hd.requested (pad hd.least.val out'.val))]) ∧
           r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧
-    (o = none → ∀ (now : U64) s', m.LayerInst.want s now rq = ok s' → Busy m s' now)
+      ∀ (now : U64) (f : N), ∃ es, Rel s (l ++ es) (h ++ [.above (.request rq),
+          .down (.request hd.requested), .unsent f, .up (.never f)]) ∧
+        r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧
+    (o = .Later → ∀ (now : U64) s', m.LayerInst.want s now rq = ok s' → Busy m s' now) ∧
+    (∀ f, o = .Never f → ∀ now : U64, ∃ es,
+      Rel s (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))
   /-- `want` returns; its events take nothing. -/
   want : ∀ {s l h} (now : U64) (rq : Rq), Rel s l h → ∃ s' es,
     m.LayerInst.want s now rq = ok s' ∧
     Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
   /-- `prepare` returns; its events take nothing. With `some hd`, `emit`
-  writes exactly `hd.len` octets, and its events make them an output down.
-  With `none`, what was due by now was done, and with no wake nothing is
-  owed. -/
+  writes exactly `hd.len` octets, and its events make them an output down;
+  or, when the layer below can never send it, `unsent` drops it, and its
+  events hand down the SEND and take its error (RFC 1122 3.4). With `none`,
+  what was due by now was done, and with no wake nothing is owed. -/
   prepare : ∀ {s l h} (now : U64), Rel s l h → ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
     Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
     (∀ hd, o = some hd → hd.len.val ≤ bound ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
-      ∀ out : Slice U8, out.length = hd.len.val →
+      (∀ out : Slice U8, out.length = hd.len.val →
         ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
           Rel s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
           r.At (r.clock (l ++ es) now) es' ∧
           OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
+      ∀ f : N, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
+        Rel s'' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
+        r.At (r.clock (l ++ es) now) es' ∧
+        OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
     (o = none → OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
       ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
         r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es))
@@ -665,11 +745,11 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd K) (api : Api S Q A) (r 
 configuration the constructor returns normally, the layer it builds meets
 the RFC spec from the empty log with nothing crossed, and it refuses only
 invalid configurations. -/
-def RefinesRfc {Cfg : Type} (new : Cfg → Result (Option S)) (m : layer.Takes S Bl Ab Rf Ur Rq Rd K)
+def RefinesRfc {Cfg : Type} (new : Cfg → Result (Option S)) (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K)
     (api : Api S Q A) (r : Cfg → Rfc E B U W D)
-    (rd : Reading B U W D Bl (Told Ab A) (Asked Rq Ur Q) (Item Rd Rf))
+    (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf))
     (bound : Nat) (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop) (Valid : Cfg → Prop) : Prop :=
-  ∃ Rel : Cfg → S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A) → Prop,
+  ∃ Rel : Cfg → S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop,
     (∀ cfg, MeetsRfc m api (r cfg) rd bound back backUp (Rel cfg)) ∧
     ∀ cfg, ∃ result, new cfg = ok result ∧ match result with
       | some s => Rel cfg s [] []
@@ -681,12 +761,12 @@ end Form
 
 section Step
 
-variable {E B U W D Bl Ab Rq Rd Rf Ur Q A : Type} {r : Rfc E B U W D}
-  {rd : Reading B U W D Bl (Told Ab A) (Asked Rq Ur Q) (Item Rd Rf)}
+variable {E B U W D Bl Ab Rq Rd Rf Ur Q A N : Type} {r : Rfc E B U W D}
+  {rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)}
 
 /-- What crossed handed over what a log the RFC allows shows each side
 (`Rfc.Gave`): `Kept` is `Layer.MeetsRfc`'s `given`, with the order fixed. -/
-theorem Kept.gave {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A)} (k : Kept r rd l h) :
+theorem Kept.gave {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (k : Kept r rd l h) :
     r.Gave rd l (ups h) (downs h) :=
   ⟨r.madeUp l, r.madeDown l, k.up, k.down,
     Rfc.Shows.inOrder k.allowed (List.prefix_refl _) (List.prefix_refl _)⟩
@@ -702,7 +782,7 @@ theorem forall₂_append_cancel {α β : Type} {R : α → β → Prop} {a a' : 
 
 /-- `Kept` before and after a call: the call's events `es` took exactly
 the call's inputs `xs`, read, and made exactly its outputs. -/
-theorem Kept.step {l es : List E} {h xs : List (Ev Bl Ab Rq Ur Rd Rf Q A)} (k : Kept r rd l h)
+theorem Kept.step {l es : List E} {h xs : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (k : Kept r rd l h)
     (k' : Kept r rd (l ++ es) (h ++ xs)) :
     es.flatMap r.below = tookBelow rd h xs ∧ es.flatMap r.above = tookAbove rd h xs ∧
       List.Forall₂ rd.up (ups xs) (es.flatMap r.up) ∧
@@ -725,14 +805,14 @@ end Step
 
 section Reach
 
-variable {S Bl Ab Rq Rd Rf Ur Q A K : Type}
+variable {S Bl Ab Rq Rd Rf Ur Q A N K : Type}
 
 /-- The states the calls a stack makes bring a layer to, from `s₀`: an
 arrival; an arrival handed up and refused above by a refusal that holds the
 record handed up, as `arrive_through` does; a call of the API; `want`;
 `prepare`, alone or followed by `emit` on a buffer of the length it
 answered; `wrap` on a buffer that holds the header `header` answered. -/
-inductive Reach (m : layer.Takes S Bl Ab Rf Ur Rq Rd K) (api : Api S Q A)
+inductive Reach (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A)
     (backUp : Ur → Ab → Prop) (s₀ : S) : S → Prop
   | start : Reach m api backUp s₀ s₀
   | arrive {s s' : S} {now : U64} {b : Bl} {a : layer.Arrival Ab Rf} :
@@ -758,20 +838,23 @@ inductive Reach (m : layer.Takes S Bl Ab Rf Ur Rq Rd K) (api : Api S Q A)
       Reach m api backUp s₀ s → m.LayerInst.prepare s now = ok (some hd, s') →
       out.length = hd.len.val → m.LayerInst.emit s' now out = ok (s'', out') →
       Reach m api backUp s₀ s''
+  | unsent {s s' s'' : S} {now : U64} {hd : layer.Header Rd} {f : N} :
+      Reach m api backUp s₀ s → m.LayerInst.prepare s now = ok (some hd, s') →
+      m.LayerInst.unsent s' now f = ok s'' → Reach m api backUp s₀ s''
   | wrap {s s' : S} {now : U64} {rq : Rq} {hd : layer.Header Rd} {out out' : Slice U8} :
-      Reach m api backUp s₀ s → m.LayerInst.header s rq = ok (some hd) →
+      Reach m api backUp s₀ s → m.LayerInst.header s rq = ok (.Now hd) →
       hd.len.val ≤ out.length → m.LayerInst.wrap s now rq out = ok (s', out') →
       Reach m api backUp s₀ s'
 
-variable {E B U W D : Type} {m : layer.Takes S Bl Ab Rf Ur Rq Rd K} {api : Api S Q A}
-  {r : Rfc E B U W D} {rd : Reading B U W D Bl (Told Ab A) (Asked Rq Ur Q) (Item Rd Rf)}
+variable {E B U W D : Type} {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A}
+  {r : Rfc E B U W D} {rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)}
   {bound : Nat} {back : Rf → Bl → Prop} {backUp : Ur → Ab → Prop}
-  {Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A) → Prop}
+  {Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
 
 /-- Every state the calls bring a layer to, from a state that meets the
 RFC spec, meets it, with the log and what crossed grown. -/
 theorem MeetsRfc.reach (hm : MeetsRfc m api r rd bound back backUp Rel) {s₀ s : S}
-    (run : Reach m api backUp s₀ s) {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A)}
+    (run : Reach m api backUp s₀ s) {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
     (rel : Rel s₀ l h) : ∃ l' h', Rel s l' h' ∧ l <+: l' ∧ h <+: h' := by
   induction run with
   | start => exact ⟨l, h, rel, List.prefix_refl _, List.prefix_refl _⟩
@@ -864,11 +947,24 @@ theorem MeetsRfc.reach (hm : MeetsRfc m api r rd bound back backUp Rel) {s₀ s 
     rw [ep] at e'
     simp only [ok.injEq, Prod.mk.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'
-    obtain ⟨-, -, k⟩ := k _ rfl
+    obtain ⟨-, -, k, -⟩ := k _ rfl
     obtain ⟨s'', out', es', ee', -, r'', -⟩ := k _ hl
     rw [ee] at ee'
     simp only [ok.injEq, Prod.mk.injEq] at ee'
     obtain ⟨rfl, rfl⟩ := ee'
+    refine ⟨_, _, r'', pl.trans ?_, ph.trans (List.prefix_append _ _)⟩
+    rw [List.append_assoc]; exact List.prefix_append _ _
+  | unsent _ ep eu ih =>
+    obtain ⟨l₁, h₁, r₁, pl, ph⟩ := ih
+    obtain ⟨o, s', es, e', -, -, k, -⟩ := hm.prepare _ r₁
+    rw [ep] at e'
+    simp only [ok.injEq, Prod.mk.injEq] at e'
+    obtain ⟨rfl, rfl⟩ := e'
+    obtain ⟨-, -, -, k⟩ := k _ rfl
+    obtain ⟨s'', es', eu', r'', -⟩ := k _
+    rw [eu] at eu'
+    simp only [ok.injEq] at eu'
+    subst eu'
     refine ⟨_, _, r'', pl.trans ?_, ph.trans (List.prefix_append _ _)⟩
     rw [List.append_assoc]; exact List.prefix_append _ _
   | wrap _ eh hl ew ih =>
@@ -877,7 +973,7 @@ theorem MeetsRfc.reach (hm : MeetsRfc m api r rd bound back backUp Rel) {s₀ s 
     rw [eh] at eh'
     simp only [ok.injEq] at eh'
     subst eh'
-    obtain ⟨-, -, k⟩ := k _ rfl
+    obtain ⟨-, -, k, -⟩ := k _ rfl
     obtain ⟨s', out', es, ew', -, -, r', -⟩ := k _ _ hl
     rw [ew] at ew'
     simp only [ok.injEq, Prod.mk.injEq] at ew'
@@ -891,7 +987,7 @@ statement in the RFC spec's own items. -/
 theorem RefinesRfc.reach {Cfg : Type} {new : Cfg → Result (Option S)} {r : Cfg → Rfc E B U W D}
     {Valid : Cfg → Prop} (hr : RefinesRfc new m api r rd bound back backUp Valid) {cfg : Cfg}
     (valid : Valid cfg) : ∃ s₀, new cfg = ok (some s₀) ∧ ∀ s, Reach m api backUp s₀ s →
-      ∃ (l : List E) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)), Kept (r cfg) rd l h := by
+      ∃ (l : List E) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)), Kept (r cfg) rd l h := by
   obtain ⟨Rel, meets, starts⟩ := hr
   obtain ⟨result, e, start⟩ := starts cfg
   cases result with
@@ -943,17 +1039,18 @@ end Time
 
 section Nothing
 
-variable {S Bl Ab Rq Rd Rf Ur K : Type}
+variable {S Bl Ab Rq Rd Rf Ur N K : Type}
 
 /-- The layer that does nothing: every call leaves the state as it is,
 `arrive` answers `Done`, `header` and `prepare` answer `none`, `emit` and
 `wrap` leave the buffer as it is, and the wake is `wake`. -/
-def nothing (S Bl Ab Rf Ur Rq Rd : Type) (wake : U64) : layer.Takes S Bl Ab Rf Ur Rq Rd Unit where
+def nothing (S Bl Ab Rf Ur Rq Rd N : Type) (wake : U64) : layer.Takes S Bl Ab Rf Ur Rq Rd N Unit where
   LayerInst := {
-    header := fun _ _ => ok none
+    header := fun _ _ => ok .Later
     want := fun s _ _ => ok s
     prepare := fun s _ => ok (none, s)
     emit := fun s _ out => ok (s, out)
+    unsent := fun s _ _ => ok s
     wrap := fun s _ _ out => ok (s, out)
     wake := fun _ => ok wake }
   HoldsInst := { release := fun s _ _ => ok s }
@@ -967,17 +1064,17 @@ variable {E B U W D Q A : Type}
 /-- The layer that does nothing, with the wake never, meets no RFC spec,
 with any API, read with any reading, on any relation that relates some
 state, with any bound, when the layer above can ask it to send something:
-its `header` answers `none`, and it has no work. -/
+its `header` answers `Later`, and it has no work. -/
 theorem nothing_fails [Nonempty Rq] (api : Api S Q A) (r : Rfc E B U W D)
-    (rd : Reading B U W D Bl (Told Ab A) (Asked Rq Ur Q) (Item Rd Rf)) (bound : Nat)
+    (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)) (bound : Nat)
     (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop)
-    (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A) → Prop) (s : S) (l : List E)
-    (h : List (Ev Bl Ab Rq Ur Rd Rf Q A)) (rel : Rel s l h) (wake : U64)
+    (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop) (s : S) (l : List E)
+    (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (rel : Rel s l h) (wake : U64)
     (never : wake.val = U64.max) :
-    ¬ MeetsRfc (nothing S Bl Ab Rf Ur Rq Rd wake) api r rd bound back backUp Rel := by
+    ¬ MeetsRfc (nothing S Bl Ab Rf Ur Rq Rd N wake) api r rd bound back backUp Rel := by
   intro hm
   obtain ⟨rq⟩ := ‹Nonempty Rq›
-  obtain ⟨o, e, -, busy⟩ := hm.header rq rel
+  obtain ⟨o, e, -, busy, -⟩ := hm.header rq rel
   simp only [nothing, ok.injEq] at e
   subst e
   rcases busy rfl 0#u64 s rfl with ⟨w, ew, hw⟩ | ⟨hd, s', ep⟩
@@ -994,11 +1091,11 @@ output, so it never has the room exception to leave an arrival untaken. An
 RFC spec that requires an answer to some input by the time it arrives is
 met by no layer that does nothing. -/
 theorem nothing_only_drops (wake : U64) {api : Api S Q A} {r : Rfc E B U W D}
-    {rd : Reading B U W D Bl (Told Ab A) (Asked Rq Ur Q) (Item Rd Rf)} {bound : Nat}
+    {rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)} {bound : Nat}
     {back : Rf → Bl → Prop} {backUp : Ur → Ab → Prop}
-    {Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A) → Prop}
-    (hm : MeetsRfc (nothing S Bl Ab Rf Ur Rq Rd wake) api r rd bound back backUp Rel) {s : S}
-    {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A)} (rel : Rel s l h) (now : U64) (b : Bl) :
+    {Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
+    (hm : MeetsRfc (nothing S Bl Ab Rf Ur Rq Rd N wake) api r rd bound back backUp Rel) {s : S}
+    {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (rel : Rel s l h) (now : U64) (b : Bl) :
     ∃ es es', r.Allowed (l ++ es ++ es') ∧
       es.flatMap r.below = [rd.below (downs h) b] ∧ es.flatMap r.above = [] ∧
       es.flatMap r.up = [] ∧ es.flatMap r.down = [] ∧
