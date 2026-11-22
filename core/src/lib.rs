@@ -37,6 +37,7 @@ mod piece;
 pub mod pool;
 mod queue;
 pub mod rtt;
+pub mod layer;
 pub mod serial;
 mod stack;
 mod table;

@@ -1,0 +1,16 @@
+[package]
+name = "fictionet-layer-udp"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "UDP as one layer of Fictionet's fused stack: a host's datagram sockets over IP, with no I/O."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fictionet-core = { path = "../../core" }
+fictionet-layer-boundary = { path = "../boundary" }
+fictionet-proto-udp = { path = "../../protocols/udp" }

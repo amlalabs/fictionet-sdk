@@ -35,6 +35,7 @@ members = [
     "engines/ssh",
     "engines/dhcp",
     "engines/sockets",
+    "layers/*",
 ]
 resolver = "3"
 

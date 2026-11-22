@@ -1,14 +1,12 @@
-//! Sockets: TCP and UDP, each on buffers the caller hands in.
+//! TCP and UDP sockets, as smoltcp's `socket` module has them.
 
 pub mod tcp;
 pub mod udp;
 
-/// A socket of any kind, as a [`crate::iface::SocketSet`] holds it.
+use crate::iface::{SocketHandle, SocketSet};
+
+/// A socket of either kind, as a socket set gives one back.
 #[derive(Debug)]
-#[allow(
-    clippy::large_enum_variant,
-    reason = "sockets are held by value, as smoltcp holds them; each is made once, at setup"
-)]
 pub enum Socket<'a> {
     /// A TCP socket.
     Tcp(tcp::Socket<'a>),
@@ -16,83 +14,44 @@ pub enum Socket<'a> {
     Udp(udp::Socket<'a>),
 }
 
-impl<'a> Socket<'a> {
-    /// Joins the socket to its set's stack, as the set's `handle`.
-    pub(crate) fn attach(
-        &mut self,
-        link: crate::iface::Link<'a>,
-        handle: crate::iface::SocketHandle,
-    ) {
-        match self {
-            Self::Tcp(s) => s.attach(link, handle),
-            Self::Udp(s) => s.attach(link, handle),
-        }
-    }
-
-    /// Ends what the socket has open on the stack and leaves it.
-    pub(crate) fn detach(&mut self) {
-        match self {
-            Self::Tcp(s) => s.detach(),
-            Self::Udp(s) => s.detach(),
-        }
-    }
-
-    /// Carries out the calls that waited for the stack. Whether some still
-    /// wait.
-    pub(crate) fn start(&mut self, net: &mut crate::stack::Net<'a>) -> bool {
-        match self {
-            Self::Tcp(s) => s.start(net),
-            Self::Udp(s) => s.start(net),
-        }
+impl core::fmt::Debug for udp::Socket<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Socket")
+            .field("endpoint", &self.endpoint())
+            .finish_non_exhaustive()
     }
 }
 
-/// A socket type a [`Socket`] can be made from and read back as.
-pub trait AnySocket<'a> {
-    /// The socket as a [`Socket`].
-    fn upcast(self) -> Socket<'a>;
-    /// The socket, if `socket` is one of this type.
-    fn downcast<'c>(socket: &'c Socket<'a>) -> Option<&'c Self>
-    where
-        Self: Sized;
-    /// The socket, if `socket` is one of this type.
-    fn downcast_mut<'c>(socket: &'c mut Socket<'a>) -> Option<&'c mut Self>
-    where
-        Self: Sized;
+/// A kind of socket a set holds.
+pub trait AnySocket<'a>: Sized {
+    /// Adds the socket to `set`.
+    fn add_to(self, set: &mut SocketSet<'a>) -> SocketHandle;
+    /// The socket of this kind at `handle` in `set`.
+    fn downcast<'s>(set: &'s SocketSet<'a>, handle: SocketHandle) -> Option<&'s Self>;
+    /// The same, to change.
+    fn downcast_mut<'s>(set: &'s mut SocketSet<'a>, handle: SocketHandle) -> Option<&'s mut Self>;
 }
 
 impl<'a> AnySocket<'a> for tcp::Socket<'a> {
-    fn upcast(self) -> Socket<'a> {
-        Socket::Tcp(self)
+    fn add_to(self, set: &mut SocketSet<'a>) -> SocketHandle {
+        set.add_tcp(self)
     }
-    fn downcast<'c>(socket: &'c Socket<'a>) -> Option<&'c Self> {
-        match socket {
-            Socket::Tcp(s) => Some(s),
-            Socket::Udp(_) => None,
-        }
+    fn downcast<'s>(set: &'s SocketSet<'a>, handle: SocketHandle) -> Option<&'s Self> {
+        set.tcp(handle)
     }
-    fn downcast_mut<'c>(socket: &'c mut Socket<'a>) -> Option<&'c mut Self> {
-        match socket {
-            Socket::Tcp(s) => Some(s),
-            Socket::Udp(_) => None,
-        }
+    fn downcast_mut<'s>(set: &'s mut SocketSet<'a>, handle: SocketHandle) -> Option<&'s mut Self> {
+        set.tcp_mut(handle)
     }
 }
 
 impl<'a> AnySocket<'a> for udp::Socket<'a> {
-    fn upcast(self) -> Socket<'a> {
-        Socket::Udp(self)
+    fn add_to(self, set: &mut SocketSet<'a>) -> SocketHandle {
+        set.add_udp(self)
     }
-    fn downcast<'c>(socket: &'c Socket<'a>) -> Option<&'c Self> {
-        match socket {
-            Socket::Udp(s) => Some(s),
-            Socket::Tcp(_) => None,
-        }
+    fn downcast<'s>(set: &'s SocketSet<'a>, handle: SocketHandle) -> Option<&'s Self> {
+        set.udp(handle)
     }
-    fn downcast_mut<'c>(socket: &'c mut Socket<'a>) -> Option<&'c mut Self> {
-        match socket {
-            Socket::Udp(s) => Some(s),
-            Socket::Tcp(_) => None,
-        }
+    fn downcast_mut<'s>(set: &'s mut SocketSet<'a>, handle: SocketHandle) -> Option<&'s mut Self> {
+        set.udp_mut(handle)
     }
 }

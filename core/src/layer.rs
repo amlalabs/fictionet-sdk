@@ -1,0 +1,544 @@
+//! Layers joined by calls: a stack the compiler fuses into one pass.
+//!
+//! A [`Layer`] is one protocol's machine, written alone: it never names the
+//! layer above or below it. Octets that arrive are read where they lie: a
+//! layer reads its header and answers the range of the same octets it hands
+//! up, with what it says of them, and the layer above reads that range in
+//! the same call. Octets that leave are written in place, top first: the
+//! upper layer writes its unit at the offset the lower layers' headers
+//! need, then each lower layer writes its header in front. Nothing is held
+//! between two layers, so nothing is copied between them.
+//!
+//! [`Chain`] joins a lower and an upper layer into one layer, and [`Pair`]
+//! joins two upper layers over one lower by what the lower says of each
+//! arrival. Both are generic and small, so a whole stack monomorphizes into
+//! one function per entry point: one call for a frame that arrives, one
+//! for the length of the next frame to send and one to write it. A layer
+//! is swapped by changing a type parameter.
+//!
+//! Sending takes two calls, because a device asks the length of a frame
+//! before it hands out the buffer to write it into: `prepare` answers the
+//! next output's length and changes nothing a later `prepare` would see
+//! differently, and `emit` writes exactly that output and records that it
+//! went.
+
+/// A layer of a stack, as calls. Times are milliseconds; `u64::MAX` is
+/// never.
+pub trait Layer {
+    /// What the layer below says of the octets it hands this layer.
+    type Below;
+    /// What this layer says of the octets it hands up.
+    type Above;
+    /// What the layer above asks of this layer with a unit it sends.
+    type Request: Copy;
+    /// What this layer asks of the layer below with a unit it sends.
+    type Requested: Copy;
+    /// Why this layer refuses octets the layer below handed it.
+    type Refusal: Copy;
+    /// Why the layer above refuses octets this layer handed it.
+    type UpperRefusal: Copy;
+
+    /// Takes the octets `octets` from below, with what the layer below
+    /// says of them.
+    fn arrive(
+        &mut self,
+        now: u64,
+        below: &Self::Below,
+        octets: &[u8],
+    ) -> Arrival<Self::Above, Self::Refusal>;
+
+    /// The layer above refused the octets this layer handed up from the
+    /// unit `octets` (the whole unit as this layer took it), for `why`.
+    fn refused(&mut self, now: u64, below: &Self::Below, octets: &[u8], why: Self::UpperRefusal);
+
+    /// The header this layer writes in front of a unit the layer above
+    /// sends with `request`, its length and what it asks of the layer
+    /// below; `None` while it cannot send it now (an address not yet
+    /// resolved).
+    fn header(&self, request: &Self::Request) -> Option<Header<Self::Requested>>;
+
+    /// The layer above has a unit for `request` that `header` refused:
+    /// this layer starts what lets it send it (a resolution).
+    fn want(&mut self, now: u64, request: &Self::Request);
+
+    /// This layer's own next output, if it owes one at `now`: its length
+    /// and what it asks of the layer below. Changes nothing `emit` does not
+    /// confirm.
+    fn prepare(&mut self, now: u64) -> Option<Header<Self::Requested>>;
+
+    /// Writes the output `prepare` answered into `out`, exactly as long,
+    /// and records that it went.
+    fn emit(&mut self, now: u64, out: &mut [u8]);
+
+    /// Writes this layer's header for `request` into the front of `out`,
+    /// whose rest holds the unit the layer above wrote; `out` is as long as
+    /// `header`'s length and that unit together.
+    fn wrap(&mut self, now: u64, request: &Self::Request, out: &mut [u8]);
+
+    /// The earliest time this layer has work with no input.
+    fn wake(&self) -> u64;
+}
+
+/// What a layer did with octets from below.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Arrival<A, R> {
+    /// Kept or dropped here: nothing goes up.
+    Done,
+    /// `octets[start..end]` go up, with what this layer says of them.
+    Up(Range<A>),
+    /// Refused, for the layer below to answer.
+    Refused(R),
+}
+
+/// A range of the octets a layer took, and what it says of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Range<A> {
+    /// The first octet.
+    pub start: usize,
+    /// One past the last.
+    pub end: usize,
+    /// What the layer says of them.
+    pub said: A,
+}
+
+/// A length, and what goes with it to the layer below.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Header<R> {
+    /// The octets: a header's, or a whole output's.
+    pub len: usize,
+    /// What the layer asks of the layer below.
+    pub requested: R,
+}
+
+/// Which output a chain prepared.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pending<R> {
+    /// None.
+    Nothing,
+    /// The lower layer's own.
+    Lower,
+    /// The upper layer's, under the lower layer's header of `header`
+    /// octets, sent with `request`.
+    Upper {
+        /// The lower layer's header length.
+        header: usize,
+        /// What the upper layer asks of the lower.
+        request: R,
+    },
+}
+
+/// A lower and an upper layer, joined, as one layer.
+pub struct Chain<L, U, R> {
+    /// The lower layer.
+    pub lower: L,
+    /// The upper layer.
+    pub upper: U,
+    /// What `prepare` chose.
+    pub pending: Pending<R>,
+}
+
+impl<L, U, R> Chain<L, U, R> {
+    /// The two layers joined.
+    pub const fn new(lower: L, upper: U) -> Self {
+        Self {
+            lower,
+            upper,
+            pending: Pending::Nothing,
+        }
+    }
+}
+
+/// An arrival through two layers: the lower layer's, then the upper
+/// layer's on the range the lower handed up, in the same call.
+#[inline(always)]
+pub fn arrive_through<L, U>(
+    lower: &mut L,
+    upper: &mut U,
+    now: u64,
+    below: &L::Below,
+    octets: &[u8],
+) -> Arrival<U::Above, L::Refusal>
+where
+    L: Layer,
+    U: Layer<Below = L::Above, Refusal = L::UpperRefusal>,
+{
+    match lower.arrive(now, below, octets) {
+        Arrival::Up(range) => {
+            let start = range.start;
+            match upper.arrive(now, &range.said, &octets[start..range.end]) {
+                Arrival::Up(inner) => Arrival::Up(Range {
+                    start: start + inner.start,
+                    end: start + inner.end,
+                    said: inner.said,
+                }),
+                Arrival::Refused(why) => {
+                    lower.refused(now, below, octets, why);
+                    Arrival::Done
+                }
+                Arrival::Done => Arrival::Done,
+            }
+        }
+        Arrival::Refused(why) => Arrival::Refused(why),
+        Arrival::Done => Arrival::Done,
+    }
+}
+
+/// The header two layers write in front of a unit the upper one's upper
+/// sends with `request`: the upper layer's, then the lower layer's for what
+/// the upper asks of it.
+#[inline(always)]
+pub fn header_through<L, U>(
+    lower: &L,
+    upper: &U,
+    request: &U::Request,
+) -> Option<Header<L::Requested>>
+where
+    L: Layer,
+    U: Layer<Requested = L::Request>,
+{
+    let Some(inner) = upper.header(request) else {
+        return None;
+    };
+    let Some(outer) = lower.header(&inner.requested) else {
+        return None;
+    };
+    Some(Header {
+        len: outer.len + inner.len,
+        requested: outer.requested,
+    })
+}
+
+/// The next output of two layers: the lower layer's own first, else the
+/// upper layer's under the lower layer's header. When the lower layer
+/// cannot send the upper's output yet, it is told (`want`), and its own
+/// output, if that made one, goes instead.
+#[inline(always)]
+pub fn prepare_through<L, U>(
+    lower: &mut L,
+    upper: &mut U,
+    pending: &mut Pending<U::Requested>,
+    now: u64,
+) -> Option<Header<L::Requested>>
+where
+    L: Layer,
+    U: Layer<Requested = L::Request>,
+{
+    if let Some(own) = lower.prepare(now) {
+        *pending = Pending::Lower;
+        return Some(own);
+    }
+    let Some(unit) = upper.prepare(now) else {
+        *pending = Pending::Nothing;
+        return None;
+    };
+    if let Some(outer) = lower.header(&unit.requested) {
+        *pending = Pending::Upper {
+            header: outer.len,
+            request: unit.requested,
+        };
+        return Some(Header {
+            len: outer.len + unit.len,
+            requested: outer.requested,
+        });
+    }
+    lower.want(now, &unit.requested);
+    prepare_lower(lower, pending, now)
+}
+
+/// The lower layer's own output, after it was told what the upper layer
+/// waits for.
+#[inline(always)]
+fn prepare_lower<L: Layer, R>(
+    lower: &mut L,
+    pending: &mut Pending<R>,
+    now: u64,
+) -> Option<Header<L::Requested>> {
+    match lower.prepare(now) {
+        Some(own) => {
+            *pending = Pending::Lower;
+            Some(own)
+        }
+        None => {
+            *pending = Pending::Nothing;
+            None
+        }
+    }
+}
+
+/// Writes the output `prepare_through` chose into `out`: the lower
+/// layer's own, or the upper layer's unit behind the lower layer's header,
+/// then that header.
+#[inline(always)]
+pub fn emit_through<L, U>(
+    lower: &mut L,
+    upper: &mut U,
+    pending: &mut Pending<U::Requested>,
+    now: u64,
+    out: &mut [u8],
+) where
+    L: Layer,
+    U: Layer<Requested = L::Request>,
+{
+    match *pending {
+        Pending::Lower => lower.emit(now, out),
+        Pending::Upper { header, request } => {
+            upper.emit(now, &mut out[header..]);
+            lower.wrap(now, &request, out);
+        }
+        Pending::Nothing => {}
+    }
+    *pending = Pending::Nothing;
+}
+
+/// Writes the headers of two layers for `request` into the front of `out`:
+/// the upper layer's behind the lower layer's, then the lower layer's.
+#[inline(always)]
+pub fn wrap_through<L, U>(lower: &mut L, upper: &mut U, now: u64, request: &U::Request, out: &mut [u8])
+where
+    L: Layer,
+    U: Layer<Requested = L::Request>,
+{
+    let Some(inner) = upper.header(request) else {
+        return;
+    };
+    let Some(outer) = lower.header(&inner.requested) else {
+        return;
+    };
+    upper.wrap(now, request, &mut out[outer.len..]);
+    lower.wrap(now, &inner.requested, out);
+}
+
+impl<L, U> Layer for Chain<L, U, U::Requested>
+where
+    L: Layer,
+    U: Layer<Below = L::Above, Requested = L::Request, Refusal = L::UpperRefusal>,
+{
+    type Below = L::Below;
+    type Above = U::Above;
+    type Request = U::Request;
+    type Requested = L::Requested;
+    type Refusal = L::Refusal;
+    type UpperRefusal = U::UpperRefusal;
+
+    #[inline(always)]
+    fn arrive(&mut self, now: u64, below: &L::Below, octets: &[u8]) -> Arrival<U::Above, L::Refusal> {
+        arrive_through(&mut self.lower, &mut self.upper, now, below, octets)
+    }
+
+    #[inline(always)]
+    fn refused(&mut self, _now: u64, _below: &L::Below, _octets: &[u8], _why: U::UpperRefusal) {
+        // A refusal from above the upper layer is the upper layer's to
+        // answer, and `arrive_through` gives it there; nothing reaches the
+        // chain's own.
+    }
+
+    #[inline(always)]
+    fn header(&self, request: &U::Request) -> Option<Header<L::Requested>> {
+        header_through(&self.lower, &self.upper, request)
+    }
+
+    #[inline(always)]
+    fn want(&mut self, now: u64, request: &U::Request) {
+        match self.upper.header(request) {
+            Some(inner) => self.lower.want(now, &inner.requested),
+            None => self.upper.want(now, request),
+        }
+    }
+
+    #[inline(always)]
+    fn prepare(&mut self, now: u64) -> Option<Header<L::Requested>> {
+        prepare_through(&mut self.lower, &mut self.upper, &mut self.pending, now)
+    }
+
+    #[inline(always)]
+    fn emit(&mut self, now: u64, out: &mut [u8]) {
+        emit_through(&mut self.lower, &mut self.upper, &mut self.pending, now, out);
+    }
+
+    #[inline(always)]
+    fn wrap(&mut self, now: u64, request: &U::Request, out: &mut [u8]) {
+        wrap_through(&mut self.lower, &mut self.upper, now, request, out);
+    }
+
+    #[inline(always)]
+    fn wake(&self) -> u64 {
+        let a = self.lower.wake();
+        let b = self.upper.wake();
+        if a < b { a } else { b }
+    }
+}
+
+/// What the layer below says of a unit, read as the number that names the
+/// layer above it is for (IP's protocol number).
+pub trait Number {
+    /// The number.
+    fn number(&self) -> u32;
+}
+
+/// Why a pair of upper layers refused a unit: no layer of the two takes
+/// it, or the one it is for refused it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PairRefusal<R> {
+    /// Neither layer takes units like it.
+    Neither,
+    /// The layer it is for refused it.
+    Refused(R),
+}
+
+/// Which of a pair's layers prepared an output.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Turn {
+    /// The first.
+    First,
+    /// The second.
+    Second,
+}
+
+/// Two upper layers over one lower layer, each named by a number; an
+/// arrival goes to the layer its number ([`Number`]) names, and their
+/// outputs go down in turn.
+pub struct Pair<A, B> {
+    /// The first layer.
+    pub first: A,
+    /// The first layer's number.
+    pub first_number: u32,
+    /// The second layer.
+    pub second: B,
+    /// The second layer's number.
+    pub second_number: u32,
+    /// Whose output `prepare` chose, and whose turn is first next.
+    pub turn: Turn,
+}
+
+impl<A, B> Pair<A, B> {
+    /// The two layers side by side, named `first_number` and
+    /// `second_number`.
+    pub const fn new(first: A, first_number: u32, second: B, second_number: u32) -> Self {
+        Self {
+            first,
+            first_number,
+            second,
+            second_number,
+            turn: Turn::First,
+        }
+    }
+}
+
+/// A pair's request: the first layer's or the second's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Either<X, Y> {
+    /// The first layer's.
+    First(X),
+    /// The second layer's.
+    Second(Y),
+}
+
+impl<A, B> Layer for Pair<A, B>
+where
+    A: Layer,
+    B: Layer<Below = A::Below, Above = A::Above, Requested = A::Requested, Refusal = A::Refusal>,
+    A::Below: Number,
+{
+    type Below = A::Below;
+    type Above = A::Above;
+    type Request = Either<A::Request, B::Request>;
+    type Requested = A::Requested;
+    type Refusal = PairRefusal<A::Refusal>;
+    type UpperRefusal = Either<A::UpperRefusal, B::UpperRefusal>;
+
+    #[inline(always)]
+    fn arrive(
+        &mut self,
+        now: u64,
+        below: &A::Below,
+        octets: &[u8],
+    ) -> Arrival<A::Above, PairRefusal<A::Refusal>> {
+        let number = below.number();
+        let answer = if number == self.first_number {
+            self.first.arrive(now, below, octets)
+        } else if number == self.second_number {
+            self.second.arrive(now, below, octets)
+        } else {
+            return Arrival::Refused(PairRefusal::Neither);
+        };
+        match answer {
+            Arrival::Up(range) => Arrival::Up(range),
+            Arrival::Refused(why) => Arrival::Refused(PairRefusal::Refused(why)),
+            Arrival::Done => Arrival::Done,
+        }
+    }
+
+    #[inline(always)]
+    fn refused(&mut self, now: u64, below: &A::Below, octets: &[u8], why: Self::UpperRefusal) {
+        match why {
+            Either::First(w) => self.first.refused(now, below, octets, w),
+            Either::Second(w) => self.second.refused(now, below, octets, w),
+        }
+    }
+
+    #[inline(always)]
+    fn header(&self, request: &Self::Request) -> Option<Header<A::Requested>> {
+        match request {
+            Either::First(r) => self.first.header(r),
+            Either::Second(r) => self.second.header(r),
+        }
+    }
+
+    #[inline(always)]
+    fn want(&mut self, now: u64, request: &Self::Request) {
+        match request {
+            Either::First(r) => self.first.want(now, r),
+            Either::Second(r) => self.second.want(now, r),
+        }
+    }
+
+    #[inline(always)]
+    fn prepare(&mut self, now: u64) -> Option<Header<A::Requested>> {
+        let first_go = matches!(self.turn, Turn::First);
+        if first_go {
+            if let Some(out) = self.first.prepare(now) {
+                return Some(out);
+            }
+            if let Some(out) = self.second.prepare(now) {
+                self.turn = Turn::Second;
+                return Some(out);
+            }
+            return None;
+        }
+        if let Some(out) = self.second.prepare(now) {
+            return Some(out);
+        }
+        if let Some(out) = self.first.prepare(now) {
+            self.turn = Turn::First;
+            return Some(out);
+        }
+        None
+    }
+
+    #[inline(always)]
+    fn emit(&mut self, now: u64, out: &mut [u8]) {
+        let first_go = matches!(self.turn, Turn::First);
+        if first_go {
+            self.first.emit(now, out);
+            self.turn = Turn::Second;
+        } else {
+            self.second.emit(now, out);
+            self.turn = Turn::First;
+        }
+    }
+
+    #[inline(always)]
+    fn wrap(&mut self, now: u64, request: &Self::Request, out: &mut [u8]) {
+        match request {
+            Either::First(r) => self.first.wrap(now, r, out),
+            Either::Second(r) => self.second.wrap(now, r, out),
+        }
+    }
+
+    #[inline(always)]
+    fn wake(&self) -> u64 {
+        let a = self.first.wake();
+        let b = self.second.wake();
+        if a < b { a } else { b }
+    }
+}

@@ -1,0 +1,133 @@
+//! Two hosts joined back to back: the handshake, text both ways, its
+//! acknowledgments, and the close.
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+
+use fictionet_layer_tcp::{Arrived, Conn, Ends, State, Tcp};
+use fictionet_proto_tcp::segment::Network;
+
+type Host = Tcp<Vec<u8>, Vec<Conn<Vec<u8>>>>;
+
+fn host(rows: usize, seed: u32) -> Host {
+    let rows = (0..rows)
+        .map(|_| Conn::closed(vec![0; 4096], vec![0; 4096]))
+        .collect();
+    Tcp::new(rows, seed)
+}
+
+const A: u32 = 0x0a00_0001;
+const B: u32 = 0x0a00_0002;
+
+/// Moves every segment each host owes to the other until both are quiet.
+/// Answers how many segments went.
+fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
+    let mut out = vec![0u8; 1600];
+    let mut count = 0;
+    loop {
+        let mut moved = false;
+        while let Some(w) = a.pull(&mut out, now) {
+            let net = Network::V4 { source: A, destination: B };
+            assert_eq!(w.1, net);
+            let _ = b.take(&Network::V4 { source: A, destination: B }, &out[..w.0], now);
+            moved = true;
+            count += 1;
+        }
+        while let Some(w) = b.pull(&mut out, now) {
+            assert_eq!(w.1, Network::V4 { source: B, destination: A });
+            let _ = a.take(&Network::V4 { source: B, destination: A }, &out[..w.0], now);
+            moved = true;
+            count += 1;
+        }
+        if !moved {
+            return count;
+        }
+    }
+}
+
+fn open_pair() -> (Host, Host) {
+    let mut a = host(1, 1000);
+    let mut b = host(1, 900_000);
+    b.rows[0].open_passive(80).unwrap();
+    let ends = Ends {
+        network: Network::V4 { source: A, destination: B },
+        local_port: 10000,
+        remote_port: 80,
+    };
+    a.connect(0, ends, 1).unwrap();
+    assert_eq!(settle(&mut a, &mut b, 1), 3);
+    assert_eq!(a.rows[0].state, State::Established);
+    assert_eq!(b.rows[0].state, State::Established);
+    (a, b)
+}
+
+#[test]
+fn handshake_text_and_close() {
+    let (mut a, mut b) = open_pair();
+    assert_eq!(a.rows[0].send(&[7; 64]).unwrap(), 64);
+    assert_eq!(settle(&mut a, &mut b, 2), 2);
+    let (x, y) = b.rows[0].readable();
+    assert_eq!(x.len() + y.len(), 64);
+    b.rows[0].consume(64);
+    assert_eq!(a.rows[0].send_queue(), 0);
+    a.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 3);
+    assert_eq!(a.rows[0].state, State::FinWait2);
+    assert_eq!(b.rows[0].state, State::CloseWait);
+    b.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 4);
+    assert_eq!(a.rows[0].state, State::TimeWait);
+    assert_eq!(b.rows[0].state, State::Closed);
+    a.tick(4 + 2 * 60_000);
+    assert_eq!(a.rows[0].state, State::Closed);
+}
+
+#[test]
+fn bulk_both_ways() {
+    let (mut a, mut b) = open_pair();
+    let mut now = 2;
+    let mut got = 0;
+    for round in 0..200u64 {
+        let data: Vec<u8> = (0..1000).map(|i| (i as u64 + round) as u8).collect();
+        let n = a.rows[0].send(&data).unwrap();
+        assert!(n > 0);
+        settle(&mut a, &mut b, now);
+        let (x, y) = b.rows[0].readable();
+        let k = x.len() + y.len();
+        got += k;
+        b.rows[0].consume(k);
+        settle(&mut a, &mut b, now);
+        now += 1;
+    }
+    assert_eq!(got, 200 * 1000);
+}
+
+#[test]
+fn segment_for_no_connection_is_reset() {
+    let mut a = host(1, 5);
+    let mut b = host(1, 7);
+    let ends = Ends {
+        network: Network::V4 { source: A, destination: B },
+        local_port: 10000,
+        remote_port: 81,
+    };
+    a.connect(0, ends, 1).unwrap();
+    let mut out = vec![0u8; 1600];
+    let w = a.pull(&mut out, 1).unwrap();
+    assert_eq!(b.take(&Network::V4 { source: A, destination: B }, &out[..w.0], 1), Arrived::Closed);
+    let w = b.pull(&mut out, 1).unwrap();
+    a.take(&Network::V4 { source: B, destination: A }, &out[..w.0], 1);
+    assert_eq!(a.rows[0].state, State::Closed);
+}
+
+#[test]
+fn lost_segment_is_sent_again() {
+    let (mut a, mut b) = open_pair();
+    a.rows[0].send(&[1; 100]).unwrap();
+    let mut out = vec![0u8; 1600];
+    assert!(a.pull(&mut out, 2).is_some());
+    let wake = a.earliest();
+    assert!(wake > 2 && wake < u64::MAX);
+    a.tick(wake);
+    settle(&mut a, &mut b, wake);
+    let (x, y) = b.rows[0].readable();
+    assert_eq!(x.len() + y.len(), 100);
+}

@@ -1,0 +1,355 @@
+//! One connection's variables (RFC 9293 section 3.3.1, the TCB), its
+//! buffers and its timers.
+
+use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
+use fictionet_proto_tcp::segment::Network;
+
+use crate::congestion::Congestion;
+use crate::ring::Ring;
+use crate::seq::{CYCLE, FAR, min64, sub0};
+
+/// The connection states of RFC 9293 section 3.3.2.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    /// No connection.
+    Closed,
+    /// Waiting for a connection request.
+    Listen,
+    /// A connection request sent.
+    SynSent,
+    /// A connection request received and answered.
+    SynReceived,
+    /// Open.
+    Established,
+    /// Closed by this end, the FIN not yet acknowledged.
+    FinWait1,
+    /// Closed by this end and acknowledged.
+    FinWait2,
+    /// Closed by the peer.
+    CloseWait,
+    /// Closed by both ends at once.
+    Closing,
+    /// Closed by the peer, then by this end.
+    LastAck,
+    /// Waiting out old segments.
+    TimeWait,
+}
+
+/// How a connection was opened (RFC 9293 section 3.10.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Opened {
+    /// By an active OPEN.
+    Active,
+    /// By a passive OPEN: a reset in SYN-RECEIVED returns it to LISTEN
+    /// (section 3.10.7.4, second check).
+    Passive,
+}
+
+/// Where this end's FIN stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fin {
+    /// No CLOSE yet.
+    None,
+    /// CLOSE called: the FIN goes after the queued text (section 3.10.4).
+    Queued,
+    /// The FIN went at this position (SND.NXT before it).
+    Sent(u64),
+}
+
+/// Whether a timestamp option was agreed (RFC 7323 section 3.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stamps {
+    /// Not agreed: no segment carries one.
+    Off,
+    /// Agreed: every segment carries one.
+    On,
+}
+
+/// Whether small segments wait while data is unacknowledged (RFC 9293
+/// section 3.7.4, Nagle).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Nagle {
+    /// They wait.
+    On,
+    /// They go at once.
+    Off,
+}
+
+/// The two ends of a connection: the IP addresses as the pseudo-header of
+/// a segment this end sends reads them (local source, remote destination),
+/// and the ports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ends {
+    /// The addresses, local first.
+    pub network: Network,
+    /// The local port.
+    pub local_port: u16,
+    /// The remote port.
+    pub remote_port: u16,
+}
+
+/// The connection's deadlines, each a time or `FAR`, and the earliest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Timers {
+    /// The retransmission timer (RFC 6298 section 5).
+    pub retransmit: u64,
+    /// The persist timer (RFC 9293 section 3.8.6.1).
+    pub persist: u64,
+    /// The 2 MSL timer of TIME-WAIT (section 3.10.7.4).
+    pub time_wait: u64,
+    /// A delayed acknowledgment is due (section 3.8.6.3).
+    pub ack: u64,
+    /// The earliest of the four.
+    pub wake: u64,
+}
+
+impl Timers {
+    /// No timer running.
+    pub const NONE: Self = Self {
+        retransmit: FAR,
+        persist: FAR,
+        time_wait: FAR,
+        ack: FAR,
+        wake: FAR,
+    };
+
+    /// The earliest deadline, worked out again.
+    pub const fn settle(&mut self) {
+        self.wake = min64(
+            min64(self.retransmit, self.persist),
+            min64(self.time_wait, self.ack),
+        );
+    }
+}
+
+/// The sending side: SND.UNA, SND.NXT, the highest position sent, the send
+/// window and its update variables (section 3.10.7.4), and the send
+/// buffer, whose octets from SND.UNA on are text (the SYN and FIN are not
+/// in it).
+#[derive(Debug)]
+pub struct Sending<B> {
+    /// ISS, lifted.
+    pub iss: u64,
+    /// SND.UNA, lifted.
+    pub una: u64,
+    /// SND.NXT, lifted.
+    pub next: u64,
+    /// The highest position sent: SND.NXT goes back to SND.UNA on a
+    /// retransmission timeout, and comes up again to here.
+    pub max: u64,
+    /// SND.WND, in octets (scaled).
+    pub window: u64,
+    /// SND.WL1, lifted on the receiving side.
+    pub wl1: u64,
+    /// SND.WL2, lifted on the sending side.
+    pub wl2: u64,
+    /// The largest window the peer offered (RFC 5961 section 5.2).
+    pub max_window: u64,
+    /// The text from SND.UNA on.
+    pub buffer: Ring<B>,
+    /// This end's FIN.
+    pub fin: Fin,
+}
+
+/// The receiving side: IRS, RCV.NXT, the right edge of the window last
+/// offered, the urgent pointer, and the receive buffer, whose octets are
+/// those up to RCV.NXT not yet read.
+#[derive(Debug)]
+pub struct Receiving<B> {
+    /// IRS, lifted.
+    pub irs: u64,
+    /// RCV.NXT, lifted.
+    pub next: u64,
+    /// RCV.NXT + RCV.WND as last offered: the window never shrinks
+    /// (section 3.8.6.2.2).
+    pub edge: u64,
+    /// RCV.UP, lifted (section 3.8.5).
+    pub urgent: u64,
+    /// The peer's FIN came: RCV.NXT is past it.
+    pub fin: bool,
+    /// The text up to RCV.NXT, not yet read.
+    pub buffer: Ring<B>,
+}
+
+/// What this end agreed with the peer in the handshake.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Agreed {
+    /// Eff.snd.MSS (RFC 9293 section 3.7.1).
+    pub send_mss: u64,
+    /// The MSS this end offers.
+    pub receive_mss: u64,
+    /// The shift applied to the peer's window field (RFC 7323 section 2.3).
+    pub send_shift: u8,
+    /// The shift this end applies to its own window field.
+    pub receive_shift: u8,
+    /// Timestamps.
+    pub stamps: Stamps,
+}
+
+/// One connection, or a row of the host holding none (CLOSED) or waiting
+/// for one (LISTEN).
+pub struct Conn<B> {
+    /// The state.
+    pub state: State,
+    /// How it was opened.
+    pub opened: Opened,
+    /// The ends; the local port alone in LISTEN.
+    pub ends: Ends,
+    /// The sending side.
+    pub send: Sending<B>,
+    /// The receiving side.
+    pub recv: Receiving<B>,
+    /// The agreed options.
+    pub agreed: Agreed,
+    /// TS.Recent (RFC 7323 section 4.3).
+    pub ts_recent: u32,
+    /// Last.ACK.sent (RFC 7323 section 4.3), lifted.
+    pub last_ack_sent: u64,
+    /// The timers.
+    pub timers: Timers,
+    /// RTT (RFC 6298).
+    pub rtt: Estimator,
+    /// Its settings.
+    pub rtt_config: TcpConfig,
+    /// RFC 5681's state.
+    pub congestion: Congestion,
+    /// An acknowledgment is owed now.
+    pub ack_owed: bool,
+    /// The delayed-ACK time in milliseconds; zero acknowledges at once.
+    pub ack_delay_ms: u64,
+    /// Nagle.
+    pub nagle: Nagle,
+    /// When this end last sent text, for the restart after idle.
+    pub last_send: u64,
+    /// The connection's clock, in milliseconds: the latest time it was
+    /// stepped at.
+    pub now: u64,
+    /// Something happened the socket layer reads (data, state).
+    pub changed: bool,
+}
+
+/// The MSS this end offers on IPv4: 1460 octets of a 1500-octet MTU.
+pub const MSS_V4: u64 = 1460;
+/// The MSS this end offers on IPv6: 1440 octets of a 1500-octet MTU.
+pub const MSS_V6: u64 = 1440;
+/// The default send MSS without an MSS option (RFC 9293 section 3.7.1).
+pub const DEFAULT_MSS_V4: u64 = 536;
+/// The same on IPv6 (RFC 8200 section 8.3).
+pub const DEFAULT_MSS_V6: u64 = 1220;
+/// The maximum segment lifetime, in milliseconds (RFC 9293 section 3.4.2).
+pub const MSL_MS: u64 = 60_000;
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+    /// A closed row on the buffers `rx` and `tx`.
+    #[must_use]
+    pub fn closed(rx: B, tx: B) -> Self {
+        let rtt_config = TcpConfig::default();
+        Self {
+            state: State::Closed,
+            opened: Opened::Active,
+            ends: Ends {
+                network: Network::V4 {
+                    source: 0,
+                    destination: 0,
+                },
+                local_port: 0,
+                remote_port: 0,
+            },
+            send: Sending {
+                iss: CYCLE,
+                una: CYCLE,
+                next: CYCLE,
+                max: CYCLE,
+                window: 0,
+                wl1: CYCLE,
+                wl2: CYCLE,
+                max_window: 0,
+                buffer: Ring::new(tx),
+                fin: Fin::None,
+            },
+            recv: Receiving {
+                irs: CYCLE,
+                next: CYCLE,
+                edge: CYCLE,
+                urgent: CYCLE,
+                fin: false,
+                buffer: Ring::new(rx),
+            },
+            agreed: Agreed {
+                send_mss: DEFAULT_MSS_V4,
+                receive_mss: MSS_V4,
+                send_shift: 0,
+                receive_shift: 0,
+                stamps: Stamps::Off,
+            },
+            ts_recent: 0,
+            last_ack_sent: CYCLE,
+            timers: Timers::NONE,
+            rtt: Estimator::new(&rtt_config),
+            rtt_config,
+            congestion: Congestion::new(DEFAULT_MSS_V4),
+            ack_owed: false,
+            ack_delay_ms: 0,
+            nagle: Nagle::On,
+            last_send: 0,
+            now: 0,
+            changed: false,
+        }
+    }
+
+    /// RCV.WND: the window last offered, less what came since.
+    #[must_use]
+    pub const fn receive_window(&self) -> u64 {
+        sub0(self.recv.edge, self.recv.next)
+    }
+
+    /// The octets held but not yet sent once (SND.NXT up to the end of the
+    /// buffer).
+    #[must_use]
+    pub fn unsent(&self) -> u64 {
+        let sent = sub0(self.send.next, self.send.una);
+        sub0(self.send.buffer.len as u64, sent)
+    }
+
+    /// The retransmission timeout in milliseconds.
+    #[must_use]
+    pub const fn rto_ms(&self) -> u64 {
+        let rto = self.rtt.rto();
+        if rto > FAR as u128 { FAR } else { rto as u64 }
+    }
+
+    /// The window this end offers now, before scaling: the free room of
+    /// the receive buffer.
+    #[must_use]
+    pub fn room(&self) -> u64 {
+        self.recv.buffer.room() as u64
+    }
+
+    /// Sets the retransmission deadline.
+    pub const fn set_retransmit(&mut self, at: u64) {
+        self.timers.retransmit = at;
+        self.timers.settle();
+    }
+
+    /// Sets the persist deadline.
+    pub const fn set_persist(&mut self, at: u64) {
+        self.timers.persist = at;
+        self.timers.settle();
+    }
+
+    /// Sets the delayed-ACK deadline.
+    pub const fn set_ack(&mut self, at: u64) {
+        self.timers.ack = at;
+        self.timers.settle();
+    }
+
+    /// Sets the 2 MSL deadline and stops the others (section 3.10.7.4,
+    /// eighth check: "turn off the other timers").
+    pub const fn enter_time_wait(&mut self, now: u64) {
+        self.state = State::TimeWait;
+        self.timers = Timers::NONE;
+        self.timers.time_wait = now.saturating_add(2 * MSL_MS);
+        self.timers.settle();
+        self.changed = true;
+    }
+}

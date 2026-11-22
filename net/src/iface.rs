@@ -1,46 +1,29 @@
 //! The interface: smoltcp's `Interface`, `Config` and `SocketSet`.
 //!
-//! An interface holds the IP engine (`fictionet_engine_ip::Ip`). A socket
-//! set holds the stack its sockets run on (`crate::stack`): TCP's host
-//! with its codec and UDP under core's demux, and the socket layer above
-//! them. [`Interface::poll`] reads each packet the device received into a
-//! packet of the pool and hands it to IP, moves items between IP, the
-//! demux, the transports and the socket layer until none moves, and writes
-//! each datagram IP sends into the device's buffer. Each socket's calls go
-//! to the socket layer as they are made.
+//! The stack is Fictionet's fused stack: the link and IP layers in the
+//! interface, joined by core's `Chain`, and the TCP and UDP layers in the
+//! socket set, side by side under core's `Pair`; each socket is one row of
+//! its transport. [`Interface::poll`] joins the two halves for the call:
+//! each frame the device received goes up through the link, IP and the
+//! transport in one call, read where it lies; then each frame to send is
+//! sized by one call and written, top layer first, into the device's
+//! buffer by another.
 //!
 //! What differs from smoltcp:
-//! - IPv4 only. IPv6 addresses given to `update_ip_addrs` are kept but not
-//!   used.
-//! - On an Ethernet device, Fictionet's link engine (RFC 894 framing, RFC
-//!   826 address resolution with RFC 1122 2.3's rules, and IPv6 Neighbor
-//!   Discovery and address autoconfiguration, RFC 4861 and 4862) runs under
-//!   IP, so the link forms its IPv6 link-local address and solicits
-//!   routers as RFC 4862 and 4861 have a host do.
-//! - The IP engine refuses loopback addresses (127.0.0.0/8) as an
-//!   interface's own (RFC 1122 3.2.1.3 (g)), so an interface needs another
-//!   address.
-//! - Changing the addresses or routes rebuilds the IP engine, and the link
-//!   under it.
-//! - The engines count whole milliseconds.
-//! - A socket set's stack is made when an interface first polls it, from
-//!   that interface's seed, and a set is polled by that interface only. A
-//!   socket's `listen`, `connect` and `bind` before then are carried out
-//!   at that poll.
-//! - A set holds as many TCP and UDP sockets as the larger of its storage's
-//!   size when it is made and 64; past that, opens are refused.
+//! - IPv6 neighbours are reached through their solicited-node group's
+//!   link address: neighbour discovery is not yet in the link layer.
+//! - Fragments are dropped: reassembly is not yet in the IP layer.
+//! - The layers count whole milliseconds.
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use fictionet_core::layer::{Chain, Layer, Pair, Pending, arrive_through, emit_through, prepare_through};
+use fictionet_layer_boundary::{Datagram, Hop, Nothing, Rows};
+use fictionet_layer_ip::{Cidr4, Cidr6, Config as IpConfig, Ip};
+use fictionet_layer_link::{Link, Medium as LinkMedium};
+use fictionet_layer_tcp::{Conn, Tcp};
+use fictionet_layer_udp::{Meta, Socket as UdpRow, Udp};
 
-use fictionet_core::{Stack, Stream, Time, Wake};
-use fictionet_engine_ip::{Config as IpConfig, List, Local4, Prefix6, Set256};
-
-use crate::lower::{Lower, Wire};
-use crate::phy::{Device, Medium, RxToken};
-use crate::pool::Packets;
-use crate::socket::{AnySocket, Socket};
-use crate::stack::{self, Addresses, Ip, IpMemory, Net};
+use crate::phy::{Device, Medium, RxToken, TxToken};
+use crate::socket::{AnySocket, Socket, tcp, udp};
 use crate::storage::ManagedSlice;
 use crate::time::{Duration, Instant};
 use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
@@ -155,8 +138,7 @@ impl Routes {
         Ok(self.ipv4.replace(gateway))
     }
 
-    /// Sets the IPv6 default gateway; gives the one it replaces. IPv6 is
-    /// not used yet.
+    /// Sets the IPv6 default gateway; gives the one it replaces.
     ///
     /// # Errors
     ///
@@ -165,6 +147,7 @@ impl Routes {
         &mut self,
         gateway: Ipv6Address,
     ) -> Result<Option<Ipv6Address>, RouteTableFull> {
+        self.changed = true;
         Ok(self.ipv6.replace(gateway))
     }
 
@@ -182,7 +165,8 @@ pub struct Context {
     now: Instant,
     addrs: IpAddrs,
     routes: Routes,
-    mtu: usize,
+    /// The state of the initial sequence numbers of active opens.
+    iss: u64,
 }
 
 impl Context {
@@ -192,6 +176,7 @@ impl Context {
         self.now
     }
 
+    /// The time of the last poll in milliseconds.
     pub(crate) const fn now_ms(&self) -> u64 {
         let ms = self.now.total_millis();
         if ms < 0 { 0 } else { ms as u64 }
@@ -201,21 +186,6 @@ impl Context {
     #[must_use]
     pub fn ip_addrs(&self) -> &[IpCidr] {
         &self.addrs
-    }
-
-    /// The addresses and MTU as the transports ask IP of them.
-    pub(crate) fn addresses(&self) -> Addresses {
-        let mut out = Addresses::NONE;
-        out.mtu = self.mtu;
-        for cidr in self.addrs.iter() {
-            if let IpAddress::Ipv4(a) = cidr.address()
-                && out.len < out.v4.len()
-            {
-                out.v4[out.len] = (a.to_bits(), crate::wire::mask4(cidr.prefix_len()));
-                out.len += 1;
-            }
-        }
-        out
     }
 
     /// The first IPv4 address.
@@ -234,7 +204,7 @@ impl Context {
         let same = |c: &&IpCidr| {
             matches!(
                 (c.address(), destination),
-                (IpAddress::Ipv4(_), IpAddress::Ipv4(_))
+                (IpAddress::Ipv4(_), IpAddress::Ipv4(_)) | (IpAddress::Ipv6(_), IpAddress::Ipv6(_))
             )
         };
         self.addrs
@@ -244,11 +214,20 @@ impl Context {
             .or_else(|| self.addrs.iter().find(same))
             .map(IpCidr::address)
     }
-}
 
-thread_local! {
-    /// The number the next interface made on this thread gets.
-    static NEXT_ID: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// The initial sequence number of an active open now (RFC 9293
+    /// section 3.4.1): the 4-microsecond clock, offset by a value drawn
+    /// from the interface's seed.
+    pub(crate) fn next_iss(&mut self) -> u32 {
+        // xorshift64*: a new offset for each open.
+        let mut x = self.iss;
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        self.iss = x;
+        let offset = (x.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 32) as u32;
+        offset.wrapping_add((self.now_ms() as u32).wrapping_mul(250))
+    }
 }
 
 /// What a poll did.
@@ -260,18 +239,16 @@ pub enum PollResult {
     SocketStateChanged,
 }
 
+/// The interface's half of the stack: IP over the link.
+type Lower = Chain<Link, Ip, Hop>;
+
 /// A network interface.
 pub struct Interface {
     inner: Context,
-    seed: u64,
-    /// The interface's number on this thread and the version of its
-    /// addresses, up by one at each change: a socket set's stack is told the
-    /// addresses again only when these are not the ones it was told last.
-    addressed: (u64, u64),
-    /// The hardware address: an Ethernet address on an Ethernet device.
     hardware: HardwareAddress,
-    /// IP, and the link under it on an Ethernet device.
-    wire: Wire,
+    lower: Lower,
+    /// What the last `prepare` chose between the two halves.
+    pending: Pending<Datagram>,
 }
 
 impl core::fmt::Debug for Interface {
@@ -282,150 +259,36 @@ impl core::fmt::Debug for Interface {
     }
 }
 
-/// The IP engine's settings for these addresses, gateway, MTU and seed.
-fn ip_config(addrs: &IpAddrs, routes: &Routes, mtu: usize, seed: u64) -> IpConfig {
-    let mut local4 = List::<Local4>::EMPTY;
-    let mut first = 1u32;
-    for cidr in addrs.iter() {
-        if let IpAddress::Ipv4(a) = cidr.address()
-            && local4.len < local4.items.len()
-        {
-            if local4.len == 0 {
-                first = a.to_bits();
-            }
-            local4.items[local4.len] = Local4 {
-                address: a.to_bits(),
-                mask: crate::wire::mask4(cidr.prefix_len()),
-            };
-            local4.len += 1;
-        }
-    }
-    let mut own6 = List::<u128>::EMPTY;
-    own6.items[0] = (0xfe80_u128 << 112) | u128::from(first);
-    own6.len = 1;
-    let mut gateways4 = List::<u32>::EMPTY;
-    if let Some(g) = routes.ipv4 {
-        gateways4.items[0] = g.to_bits();
-        gateways4.len = 1;
-    }
-    let upper = Set256::EMPTY.with(6).with(17);
-    let mtu4 = mtu.clamp(68, 65535) as u32;
-    let mut id_seed = [0u8; 32];
-    Stream::new([seed.to_le_bytes()[0] ^ 0x5a; 32]).fill(&mut id_seed);
-    id_seed[..8].copy_from_slice(&seed.to_le_bytes());
-    IpConfig {
-        local4,
-        broadcast4: List::<u32>::EMPTY,
-        groups4: List::<u32>::EMPTY,
-        own6,
-        anycast6: List::<u128>::EMPTY,
-        groups6: List::<u128>::EMPTY,
-        on_link6: List::<Prefix6>::EMPTY,
-        gateways4,
-        gateways6: List::<u128>::EMPTY,
-        upper4: upper,
-        upper6: upper,
-        known_option6: Set256::EMPTY,
-        mtu4,
-        mtu6: mtu4.max(1280),
-        emtu4: 65535,
-        emtu6: 65535,
-        timeout4: 60000,
-        mdl_beyond_minute: 0,
-        default_ttl: 64,
-        default_hop_limit: 64,
-        error_rate: 1000,
-        error_burst: 100,
-        probe_interval: 600_000,
-        unreachable6: true,
-        discover4: false,
-        discover6: false,
-        pmtu_age: None,
-        table_key: seed,
-        id_seed,
-    }
-}
-
-/// A new IP engine: 64 rows in each queue, the reassemblies, routes, paths
-/// and failed gateways, 128 fragment rows, and 64 buckets of each index.
-fn new_ip(addrs: &IpAddrs, routes: &Routes, mtu: usize, seed: u64, now: u64) -> Ip {
-    let config = ip_config(addrs, routes, mtu, seed);
-    let tables = IpMemory::tables(Packets::thread(), 64, 128, 64);
-    Ip::new(config, now, tables).expect("the IP settings are valid")
-}
-
-/// IP on these settings, over the link on `hardware` when it is an
-/// Ethernet address.
-fn new_wire(
-    hardware: HardwareAddress,
-    addrs: &IpAddrs,
-    routes: &Routes,
-    mtu: usize,
-    seed: u64,
-    now: u64,
-) -> Wire {
-    let ip = new_ip(addrs, routes, mtu, seed, now);
-    let HardwareAddress::Ethernet(mac) = hardware else {
-        return Wire::Ip(Box::new(ip));
-    };
-    let mut v4 = [0u32; IFACE_MAX_ADDR_COUNT];
-    let mut count = 0;
-    for cidr in addrs.iter() {
-        if let IpAddress::Ipv4(a) = cidr.address() {
-            v4[count] = a.to_bits();
-            count += 1;
-        }
-    }
-    let mut link_seed = [0u8; 32];
-    Stream::new([seed.to_le_bytes()[0] ^ 0x3c; 32]).fill(&mut link_seed);
-    link_seed[..8].copy_from_slice(&seed.to_le_bytes());
-    let link = crate::lower::link(mac.0, &v4[..count], link_seed);
-    Wire::Ethernet(Box::new(Stack::new(link, ip)))
-}
-
 impl Interface {
-    /// An interface on `device`, with no addresses yet.
-    ///
-    /// # Panics
-    ///
-    /// When the hardware address is not the medium's: an Ethernet address
-    /// on an Ethernet device, `HardwareAddress::Ip` on an IP device.
+    /// An interface on `device`, with no addresses.
     pub fn new<D: Device + ?Sized>(config: Config, device: &mut D, now: Instant) -> Self {
         let caps = device.capabilities();
-        match (caps.medium, config.hardware_addr) {
-            (Medium::Ethernet, HardwareAddress::Ethernet(_))
-            | (Medium::Ip, HardwareAddress::Ip) => {}
-            _ => panic!("the hardware address does not match the device's medium"),
-        }
-        let inner = Context {
-            now,
-            addrs: IpAddrs::new(),
-            routes: Routes::default(),
-            mtu: caps.ip_mtu(),
+        let (medium, address, mtu) = match (caps.medium, config.hardware_addr) {
+            (Medium::Ethernet, HardwareAddress::Ethernet(a)) => (
+                LinkMedium::Ethernet,
+                a.0,
+                caps.max_transmission_unit.saturating_sub(fictionet_layer_link::HEADER),
+            ),
+            _ => (LinkMedium::Ip, [0; 6], caps.max_transmission_unit),
         };
-        let wire = new_wire(
-            config.hardware_addr,
-            &inner.addrs,
-            &inner.routes,
-            inner.mtu,
-            config.random_seed,
-            0,
-        );
-        let id = NEXT_ID.with(|next| {
-            let id = next.get();
-            next.set(id + 1);
-            id
-        });
-        Self {
-            inner,
-            seed: config.random_seed,
-            addressed: (id, 0),
+        let link = Link::new(medium, address);
+        let ip = Ip::new(IpConfig::new(mtu));
+        let mut iface = Self {
+            inner: Context {
+                now,
+                addrs: IpAddrs::new(),
+                routes: Routes::default(),
+                iss: config.random_seed | 1,
+            },
             hardware: config.hardware_addr,
-            wire,
-        }
+            lower: Chain::new(link, ip),
+            pending: Pending::Nothing,
+        };
+        iface.configure();
+        iface
     }
 
-    /// What sockets read of the interface, for `connect`.
+    /// What the sockets read of the interface.
     pub const fn context(&mut self) -> &mut Context {
         &mut self.inner
     }
@@ -436,7 +299,7 @@ impl Interface {
         self.hardware
     }
 
-    /// The addresses.
+    /// The interface's addresses.
     #[must_use]
     pub fn ip_addrs(&self) -> &[IpCidr] {
         &self.inner.addrs
@@ -448,7 +311,8 @@ impl Interface {
         self.inner.ipv4_addr()
     }
 
-    /// Whether `addr` is one of the interface's.
+    /// Whether `addr` is one of the interface's addresses.
+    #[must_use]
     pub fn has_ip_addr<T: Into<IpAddress>>(&self, addr: T) -> bool {
         let addr = addr.into();
         self.inner.addrs.iter().any(|c| c.address() == addr)
@@ -460,11 +324,10 @@ impl Interface {
         self.inner.get_source_address(destination)
     }
 
-    /// Changes the addresses. IP, and the link under it, are rebuilt with
-    /// them.
+    /// Changes the addresses with `f`.
     pub fn update_ip_addrs<F: FnOnce(&mut IpAddrs)>(&mut self, f: F) {
         f(&mut self.inner.addrs);
-        self.rebuild();
+        self.configure();
     }
 
     /// The routes.
@@ -473,28 +336,60 @@ impl Interface {
         &self.inner.routes
     }
 
-    /// The routes, to change. IP, and the link under it, are rebuilt at the
-    /// next poll.
+    /// The routes, to change; the change takes effect at the next poll.
     pub const fn routes_mut(&mut self) -> &mut Routes {
         &mut self.inner.routes
     }
 
-    fn rebuild(&mut self) {
+    /// Gives the link and IP layers the addresses and routes.
+    fn configure(&mut self) {
+        let config = &mut self.lower.upper.config;
+        config.v4_len = 0;
+        config.v6_len = 0;
+        let link = &mut self.lower.lower;
+        link.addresses_len = 0;
+        for cidr in self.inner.addrs.iter() {
+            match cidr.address() {
+                IpAddress::Ipv4(a) => {
+                    if config.v4_len < config.v4.len() {
+                        config.v4[config.v4_len] = Cidr4 {
+                            address: a.to_bits(),
+                            prefix: cidr.prefix_len(),
+                        };
+                        config.v4_len += 1;
+                    }
+                    if link.addresses_len < link.addresses.len() {
+                        link.addresses[link.addresses_len] = a.to_bits();
+                        link.addresses_len += 1;
+                    }
+                }
+                IpAddress::Ipv6(a) => {
+                    if config.v6_len < config.v6.len() {
+                        config.v6[config.v6_len] = Cidr6 {
+                            address: a.to_bits(),
+                            prefix: cidr.prefix_len(),
+                        };
+                        config.v6_len += 1;
+                    }
+                }
+            }
+        }
+        config.gateway4 = self.inner.routes.ipv4.map_or(0, Ipv4Address::to_bits);
+        config.gateway6 = self.inner.routes.ipv6.map_or(0, Ipv6Address::to_bits);
         self.inner.routes.changed = false;
-        self.addressed.1 += 1;
-        let now = self.inner.now_ms();
-        self.wire = new_wire(
-            self.hardware,
-            &self.inner.addrs,
-            &self.inner.routes,
-            self.inner.mtu,
-            self.seed,
-            now,
-        );
     }
 
-    /// Brings the interface and `sockets` to `timestamp`: what the device
-    /// received goes up, what the sockets send goes down, timers run.
+    /// The interface's first address of each family, the source of a
+    /// datagram queued with none.
+    fn sources(&self) -> (u32, u128) {
+        let config = &self.lower.upper.config;
+        let v4 = if config.v4_len > 0 { config.v4[0].address } else { 0 };
+        let v6 = if config.v6_len > 0 { config.v6[0].address } else { 0 };
+        (v4, v6)
+    }
+
+    /// Brings the interface and `sockets` to `timestamp`: each frame the
+    /// device received goes up, and each frame the layers owe goes down.
     pub fn poll<D: Device + ?Sized>(
         &mut self,
         timestamp: Instant,
@@ -503,36 +398,38 @@ impl Interface {
     ) -> PollResult {
         self.inner.now = timestamp;
         if self.inner.routes.changed {
-            self.rebuild();
+            self.configure();
         }
-        let now = Time(self.inner.now_ms());
-        let shared = Rc::clone(&sockets.shared);
-        let mut shared = shared.borrow_mut();
-        let shared = &mut *shared;
-        let sizes = shared.sizes;
-        let seed = self.seed;
-        let net = shared.net.get_or_insert_with(|| Net::new(sizes, seed));
-        net.now = now;
-        if net.addressed != Some(self.addressed) {
-            net.set_addresses(self.inner.addresses());
-            net.addressed = Some(self.addressed);
+        let now = self.inner.now_ms();
+        let (v4, v6) = self.sources();
+        let upper = &mut sockets.transports;
+        upper.second.source4 = v4;
+        upper.second.source6 = v6;
+        if !sockets.seeded {
+            upper.first.iss = self.inner.next_iss();
+            sockets.seeded = true;
         }
         let mut changed = false;
-        if !shared.pending.is_empty() {
+        while let Some((rx, _)) = device.receive(timestamp) {
+            let lower = &mut self.lower;
+            rx.consume(|frame| {
+                let _ = arrive_through(lower, upper, now, &Nothing::Nothing, frame);
+            });
             changed = true;
-            core::mem::swap(&mut shared.pending, &mut shared.started);
-            for handle in shared.started.drain(..) {
-                if let Some(socket) = sockets.item_mut(handle.0)
-                    && socket.start(net)
-                {
-                    shared.pending.push(handle);
-                }
-            }
         }
-        changed |= match &mut self.wire {
-            Wire::Ip(ip) => run(&mut **ip, net, timestamp, device),
-            Wire::Ethernet(stack) => run(&mut **stack, net, timestamp, device),
-        };
+        loop {
+            let Some(next) = prepare_through(&mut self.lower, upper, &mut self.pending, now) else {
+                break;
+            };
+            let Some(tx) = device.transmit(timestamp) else {
+                self.pending = Pending::Nothing;
+                break;
+            };
+            let lower = &mut self.lower;
+            let pending = &mut self.pending;
+            tx.consume(next.len, |buf| emit_through(lower, upper, pending, now, buf));
+            changed = true;
+        }
         if changed {
             PollResult::SocketStateChanged
         } else {
@@ -542,28 +439,14 @@ impl Interface {
 
     /// When the interface next needs a poll, `None` for never.
     pub fn poll_at(&mut self, timestamp: Instant, sockets: &SocketSet<'_>) -> Option<Instant> {
-        let shared = sockets.shared.borrow();
-        let sends = match &self.wire {
-            Wire::Ip(ip) => ip.sends(),
-            Wire::Ethernet(stack) => stack.sends(),
-        };
-        if !shared.pending.is_empty() || sends {
-            return Some(timestamp);
+        let a = self.lower.wake();
+        let b = sockets.transports.wake();
+        let at = if a < b { a } else { b };
+        if at == u64::MAX {
+            return None;
         }
-        let mut at = match &self.wire {
-            Wire::Ip(ip) => Wake::wake(&**ip),
-            Wire::Ethernet(stack) => Wake::wake(&**stack),
-        };
-        if let Some(net) = &shared.net {
-            if net.holds_for_ip() {
-                return Some(timestamp);
-            }
-            at = Time::earliest(at, net.wake());
-        }
-        at.map(|t| {
-            let wake = Instant::from_millis(i64::try_from(t.0).unwrap_or(i64::MAX));
-            if wake < timestamp { timestamp } else { wake }
-        })
+        let wake = Instant::from_millis(i64::try_from(at).unwrap_or(i64::MAX));
+        Some(if wake < timestamp { timestamp } else { wake })
     }
 
     /// How long until the interface next needs a poll, `None` for never.
@@ -578,58 +461,22 @@ impl Interface {
     }
 }
 
-/// Brings `lower` and `net` to `net.now` on `device`: the machines' due
-/// work, what the device received, each packet's effects above IP and what
-/// they send, then what the sockets' calls led to. Whether anything moved.
-fn run<L: Lower, D: Device + ?Sized>(
-    lower: &mut L,
-    net: &mut Net<'_>,
-    timestamp: Instant,
-    device: &mut D,
-) -> bool {
-    let now = net.now;
-    let mut changed = lower.tick(now);
-    let mut received_any = false;
-    let packets = net.packets;
-    loop {
-        let Some(received) = device
-            .receive(timestamp)
-            .map(|(rx, _)| rx.consume(|bytes| packets.copy_of(bytes)))
-        else {
-            break;
-        };
-        // A frame no slot is free for is dropped, as a full ring drops it.
-        let Some(packet) = received else {
-            continue;
-        };
-        lower.receive(now, packet);
-        net.exchange(lower);
-        lower.transmit(now, timestamp, device);
-        received_any = true;
-    }
-    changed |= received_any;
-    // After a received packet the exchange left nothing to move but what
-    // IP had no room for until it sent.
-    if !received_any || net.holds_for_ip() {
-        changed |= net.exchange(lower);
-        changed |= lower.transmit(now, timestamp, device);
-    }
-    changed
-}
-
-/// A place for one socket in a [`SocketSet`].
+/// A place for one socket in a [`SocketSet`]: smoltcp's storage, which a
+/// set of this crate does not need; a set keeps its rows itself.
 #[derive(Debug, Default)]
 pub struct SocketStorage<'a> {
-    inner: Option<Socket<'a>>,
+    socket: core::marker::PhantomData<Socket<'a>>,
 }
 
 impl SocketStorage<'_> {
     /// An empty place.
-    pub const EMPTY: Self = Self { inner: None };
+    pub const EMPTY: Self = Self {
+        socket: core::marker::PhantomData,
+    };
 }
 
-/// Names a socket in a [`SocketSet`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+/// A socket's name in its set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct SocketHandle(usize);
 
 impl core::fmt::Display for SocketHandle {
@@ -638,144 +485,184 @@ impl core::fmt::Display for SocketHandle {
     }
 }
 
-/// What a socket set's sockets share: the stack, once an interface has
-/// polled the set, and the sockets whose calls wait for it.
-pub(crate) struct Shared<'a> {
-    /// The stack.
-    pub(crate) net: Option<Net<'a>>,
-    /// The sockets with calls that wait for the next poll.
-    pub(crate) pending: Vec<SocketHandle>,
-    /// The sockets a poll is carrying out the calls of.
-    started: Vec<SocketHandle>,
-    /// The stack's sizes.
-    sizes: stack::Sizes,
+/// Where a handle's socket is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Place {
+    /// The TCP row at this index.
+    Tcp(usize),
+    /// The UDP row at this index.
+    Udp(usize),
+    /// Removed.
+    Gone,
 }
 
-/// A socket's way to its set's stack.
-pub(crate) type Link<'a> = Rc<RefCell<Shared<'a>>>;
+/// The TCP layer's rows: the set's TCP sockets.
+pub(crate) struct TcpRows<'a>(Vec<Option<tcp::Socket<'a>>>);
 
-/// The fewest sockets of each kind a set has room for.
-const SOCKETS_MIN: usize = 64;
+impl<'a> Rows<Conn<ManagedSlice<'a, u8>>> for TcpRows<'a> {
+    #[inline]
+    fn count(&self) -> usize {
+        self.0.len()
+    }
+    #[inline]
+    fn row(&self, at: usize) -> Option<&Conn<ManagedSlice<'a, u8>>> {
+        match self.0.get(at) {
+            Some(Some(s)) => Some(&s.conn),
+            _ => None,
+        }
+    }
+    #[inline]
+    fn row_mut(&mut self, at: usize) -> Option<&mut Conn<ManagedSlice<'a, u8>>> {
+        match self.0.get_mut(at) {
+            Some(Some(s)) => Some(&mut s.conn),
+            _ => None,
+        }
+    }
+}
 
-/// The sockets of an interface, in the caller's storage, and the stack
-/// they run on.
+/// The UDP layer's rows: the set's UDP sockets.
+pub(crate) struct UdpRows<'a>(Vec<Option<udp::Socket<'a>>>);
+
+/// A UDP row of the set.
+type UdpQueues<'a> = UdpRow<ManagedSlice<'a, Meta>, ManagedSlice<'a, u8>>;
+
+impl<'a> Rows<UdpQueues<'a>> for UdpRows<'a> {
+    #[inline]
+    fn count(&self) -> usize {
+        self.0.len()
+    }
+    #[inline]
+    fn row(&self, at: usize) -> Option<&UdpQueues<'a>> {
+        match self.0.get(at) {
+            Some(Some(s)) => Some(&s.row),
+            _ => None,
+        }
+    }
+    #[inline]
+    fn row_mut(&mut self, at: usize) -> Option<&mut UdpQueues<'a>> {
+        match self.0.get_mut(at) {
+            Some(Some(s)) => Some(&mut s.row),
+            _ => None,
+        }
+    }
+}
+
+/// The set's half of the stack: TCP and UDP side by side.
+type Transports<'a> = Pair<
+    Tcp<ManagedSlice<'a, u8>, TcpRows<'a>>,
+    Udp<ManagedSlice<'a, Meta>, ManagedSlice<'a, u8>, UdpRows<'a>>,
+>;
+
+/// A set of sockets: the transports' rows.
 pub struct SocketSet<'a> {
-    sockets: ManagedSlice<'a, SocketStorage<'a>>,
-    shared: Link<'a>,
+    places: Vec<Place>,
+    transports: Transports<'a>,
+    seeded: bool,
 }
 
 impl core::fmt::Debug for SocketSet<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("SocketSet")
-            .field("sockets", &self.sockets)
+            .field("sockets", &self.places.len())
             .finish_non_exhaustive()
     }
 }
 
 impl<'a> SocketSet<'a> {
-    /// A set over `sockets`: a slice of empty places, or a vector that
-    /// grows as sockets are added.
+    /// An empty set. The storage smoltcp's set takes is not needed: the
+    /// set keeps its rows itself.
     pub fn new<S: Into<ManagedSlice<'a, SocketStorage<'a>>>>(sockets: S) -> Self {
-        let sockets = sockets.into();
-        let size = match &sockets {
-            ManagedSlice::Borrowed(slice) => slice.len(),
-            ManagedSlice::Owned(vec) => vec.capacity(),
-        };
-        let records = size.max(SOCKETS_MIN);
-        let shared = Shared {
-            net: None,
-            pending: Vec::with_capacity(records),
-            started: Vec::with_capacity(records),
-            sizes: stack::Sizes { records },
-        };
+        let _ = sockets.into();
         Self {
-            sockets,
-            shared: Rc::new(RefCell::new(shared)),
+            places: Vec::new(),
+            transports: Pair::new(
+                Tcp::new(TcpRows(Vec::new()), 0),
+                u32::from(fictionet_layer_tcp::PROTOCOL),
+                Udp::new(UdpRows(Vec::new())),
+                u32::from(fictionet_layer_udp::PROTOCOL),
+            ),
+            seeded: false,
         }
     }
 
     /// Adds `socket`; gives its handle.
-    ///
-    /// # Panics
-    ///
-    /// When a borrowed slice has no empty place.
     pub fn add<T: AnySocket<'a>>(&mut self, socket: T) -> SocketHandle {
-        let mut socket = socket.upcast();
-        let at = match self.sockets.iter().position(|s| s.inner.is_none()) {
-            Some(at) => at,
-            None => match &mut self.sockets {
-                ManagedSlice::Owned(vec) => {
-                    vec.push(SocketStorage { inner: None });
-                    vec.len() - 1
-                }
-                ManagedSlice::Borrowed(_) => panic!("adding a socket to a full SocketSet"),
-            },
-        };
-        let handle = SocketHandle(at);
-        socket.attach(Rc::clone(&self.shared), handle);
-        self.sockets[at].inner = Some(socket);
-        handle
+        socket.add_to(self)
     }
 
-    /// The socket `handle` names.
+    pub(crate) fn add_tcp(&mut self, socket: tcp::Socket<'a>) -> SocketHandle {
+        let rows = &mut self.transports.first.rows.0;
+        rows.push(Some(socket));
+        self.places.push(Place::Tcp(rows.len() - 1));
+        SocketHandle(self.places.len() - 1)
+    }
+
+    pub(crate) fn add_udp(&mut self, socket: udp::Socket<'a>) -> SocketHandle {
+        let rows = &mut self.transports.second.rows.0;
+        rows.push(Some(socket));
+        self.places.push(Place::Udp(rows.len() - 1));
+        SocketHandle(self.places.len() - 1)
+    }
+
+    pub(crate) fn tcp(&self, handle: SocketHandle) -> Option<&tcp::Socket<'a>> {
+        match self.places.get(handle.0) {
+            Some(Place::Tcp(at)) => self.transports.first.rows.0[*at].as_ref(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn tcp_mut(&mut self, handle: SocketHandle) -> Option<&mut tcp::Socket<'a>> {
+        match self.places.get(handle.0) {
+            Some(Place::Tcp(at)) => self.transports.first.rows.0[*at].as_mut(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn udp(&self, handle: SocketHandle) -> Option<&udp::Socket<'a>> {
+        match self.places.get(handle.0) {
+            Some(Place::Udp(at)) => self.transports.second.rows.0[*at].as_ref(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn udp_mut(&mut self, handle: SocketHandle) -> Option<&mut udp::Socket<'a>> {
+        match self.places.get(handle.0) {
+            Some(Place::Udp(at)) => self.transports.second.rows.0[*at].as_mut(),
+            _ => None,
+        }
+    }
+
+    /// The socket at `handle`.
     ///
     /// # Panics
     ///
-    /// When it names no socket, or one of another type.
-    #[must_use]
+    /// When `handle` names no socket of this kind.
     pub fn get<T: AnySocket<'a>>(&self, handle: SocketHandle) -> &T {
-        match self.sockets[handle.0].inner.as_ref() {
-            Some(socket) => T::downcast(socket).expect("handle refers to a socket of a wrong type"),
-            None => panic!("handle does not refer to a valid socket"),
-        }
+        T::downcast(self, handle).expect("handle names a socket of this kind")
     }
 
-    /// The socket `handle` names, to change.
+    /// The socket at `handle`, to change.
     ///
     /// # Panics
     ///
-    /// When it names no socket, or one of another type.
+    /// When `handle` names no socket of this kind.
     pub fn get_mut<T: AnySocket<'a>>(&mut self, handle: SocketHandle) -> &mut T {
-        match self.sockets[handle.0].inner.as_mut() {
-            Some(socket) => {
-                T::downcast_mut(socket).expect("handle refers to a socket of a wrong type")
-            }
-            None => panic!("handle does not refer to a valid socket"),
-        }
+        T::downcast_mut(self, handle).expect("handle names a socket of this kind")
     }
 
-    /// Removes the socket `handle` names. What it had open on the stack is
-    /// ended: a connection aborted, a binding or a UDP port closed.
+    /// Removes the socket at `handle` and gives it back.
     ///
     /// # Panics
     ///
-    /// When it names no socket.
+    /// When `handle` names no socket.
     pub fn remove(&mut self, handle: SocketHandle) -> Socket<'a> {
-        let mut socket = self.sockets[handle.0]
-            .inner
-            .take()
-            .expect("handle does not refer to a valid socket");
-        socket.detach();
-        socket
-    }
-
-    /// Every socket with its handle.
-    pub fn iter(&self) -> impl Iterator<Item = (SocketHandle, &Socket<'a>)> {
-        self.sockets
-            .iter()
-            .enumerate()
-            .filter_map(|(at, s)| s.inner.as_ref().map(|s| (SocketHandle(at), s)))
-    }
-
-    /// Every socket with its handle, to change.
-    pub fn iter_mut(&mut self) -> impl Iterator<Item = (SocketHandle, &mut Socket<'a>)> {
-        self.sockets
-            .iter_mut()
-            .enumerate()
-            .filter_map(|(at, s)| s.inner.as_mut().map(|s| (SocketHandle(at), s)))
-    }
-
-    fn item_mut(&mut self, at: usize) -> Option<&mut Socket<'a>> {
-        self.sockets.get_mut(at).and_then(|s| s.inner.as_mut())
+        let place = self.places.get(handle.0).copied().unwrap_or(Place::Gone);
+        let socket = match place {
+            Place::Tcp(at) => self.transports.first.rows.0[at].take().map(Socket::Tcp),
+            Place::Udp(at) => self.transports.second.rows.0[at].take().map(Socket::Udp),
+            Place::Gone => None,
+        };
+        self.places[handle.0] = Place::Gone;
+        socket.expect("handle names a socket")
     }
 }

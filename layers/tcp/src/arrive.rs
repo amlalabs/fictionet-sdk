@@ -1,0 +1,596 @@
+//! SEGMENT ARRIVES (RFC 9293 section 3.10.7), for a segment the host
+//! matched to this row: its fields decoded once where they lie, and the
+//! rules run on them and the row's own fields.
+
+use fictionet_core::rtt::{Tcp as Estimator, TcpSample};
+use fictionet_proto_tcp::segment::{Decoded, Permitted};
+
+use crate::congestion::{self, Resend};
+use crate::conn::{
+    Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Fin, MSS_V4, MSS_V6, Opened, Stamps, State,
+};
+use crate::seq::{CYCLE, FAR, LIMIT, in_window, lift_seq, lt32, max64, min64, sub0, wire};
+
+/// FIN.
+pub const FIN: u8 = 0x01;
+/// SYN.
+pub const SYN: u8 = 0x02;
+/// RST.
+pub const RST: u8 = 0x04;
+/// PSH.
+pub const PSH: u8 = 0x08;
+/// ACK.
+pub const ACK: u8 = 0x10;
+/// URG.
+pub const URG: u8 = 0x20;
+
+/// A reset the host sends in answer to a segment (section 3.10.7.1 and the
+/// ACK checks of 3.10.7.2 to 3.10.7.4): its sequence number and, when it
+/// carries one, its acknowledgment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reply {
+    /// No reset.
+    None,
+    /// `<SEQ=SEG.ACK><CTL=RST>`.
+    Reset(u32),
+    /// `<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>`.
+    ResetAck(u32),
+}
+
+/// The fields of an arriving segment the rules read.
+#[derive(Clone, Copy, Debug)]
+pub struct Seg {
+    /// SEG.SEQ.
+    pub seq: u32,
+    /// SEG.ACK.
+    pub ack: u32,
+    /// The control bits.
+    pub flags: u8,
+    /// SEG.WND, unscaled.
+    pub window: u16,
+    /// SEG.UP.
+    pub urgent: u16,
+    /// The text's offset in the segment's octets.
+    pub at: usize,
+    /// The text's length.
+    pub text: usize,
+    /// TSval and TSecr, when the segment carries the option.
+    pub stamps: Option<(u32, u32)>,
+}
+
+/// Whether the control bit `bit` is set in `flags`.
+#[must_use]
+pub const fn has(flags: u8, bit: u8) -> bool {
+    flags & bit != 0
+}
+
+/// SEG.LEN (section 3.4): the text, and one each for SYN and FIN.
+#[must_use]
+pub const fn segment_length(seg: &Seg) -> u64 {
+    let syn = if has(seg.flags, SYN) { 1 } else { 0 };
+    let fin = if has(seg.flags, FIN) { 1 } else { 0 };
+    seg.text as u64 + syn + fin
+}
+
+/// The fields of a decoded segment whose octets are `len` long.
+#[must_use]
+pub const fn seg_of(decoded: &Decoded, len: usize) -> Seg {
+    let f = decoded.fields;
+    let at = 4 * (f.data_offset as usize);
+    let stamps = match decoded.options.timestamps {
+        Some(t) => Some((t.value, t.echo)),
+        None => None,
+    };
+    Seg {
+        seq: f.sequence,
+        ack: f.acknowledgment,
+        flags: f.flags,
+        window: f.window,
+        urgent: f.urgent,
+        at,
+        text: len - at,
+        stamps,
+    }
+}
+
+/// Section 3.10.7.4, Table 6: the acceptability test, on RCV.NXT `next`
+/// and RCV.WND `window`.
+#[must_use]
+pub const fn acceptable(next: u64, window: u64, seq: u32, length: u64) -> bool {
+    let position = lift_seq(next, seq);
+    if length == 0 {
+        if window == 0 {
+            return position == next;
+        }
+        return in_window(next, window, position);
+    }
+    if window == 0 {
+        return false;
+    }
+    in_window(next, window, position) | in_window(next, window, position + length - 1)
+}
+
+/// The reply to a segment in CLOSED (section 3.10.7.1), or to an
+/// unacceptable ACK in LISTEN, SYN-SENT and SYN-RECEIVED: none to a reset;
+/// with an ACK, a reset at SEG.ACK; else a reset and ACK of the segment.
+#[must_use]
+pub const fn reset_for(seg: &Seg) -> Reply {
+    if has(seg.flags, RST) {
+        return Reply::None;
+    }
+    if has(seg.flags, ACK) {
+        return Reply::Reset(seg.ack);
+    }
+    Reply::ResetAck(wire(seg.seq as u64 + segment_length(seg)))
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+    /// The options of a SYN or SYN,ACK `decoded`, taken on (RFC 9293
+    /// section 3.7.1, RFC 7323 sections 2.2 and 3.2): Eff.snd.MSS from the
+    /// peer's MSS option or the default, window scaling when both sides
+    /// sent the option, timestamps when both did.
+    pub fn agree(&mut self, decoded: &Decoded, offered_shift: u8) {
+        let v6 = matches!(
+            self.ends.network,
+            fictionet_proto_tcp::segment::Network::V6 { .. }
+        );
+        let (default, ours) = if v6 {
+            (DEFAULT_MSS_V6, MSS_V6)
+        } else {
+            (DEFAULT_MSS_V4, MSS_V4)
+        };
+        let peer = match decoded.options.mss {
+            Some(m) => m as u64,
+            None => default,
+        };
+        self.agreed.send_mss = min64(peer, ours);
+        self.agreed.receive_mss = ours;
+        match decoded.options.window_scale {
+            Some(shift) => {
+                self.agreed.send_shift = if shift > 14 { 14 } else { shift };
+                self.agreed.receive_shift = offered_shift;
+            }
+            None => {
+                self.agreed.send_shift = 0;
+                self.agreed.receive_shift = 0;
+            }
+        }
+        let stamps = decoded.options.timestamps;
+        if let Some(t) = stamps {
+            self.agreed.stamps = Stamps::On;
+            self.ts_recent = t.value;
+        } else {
+            self.agreed.stamps = Stamps::Off;
+        }
+        let _ = matches!(decoded.options.sack_permitted, Permitted::Yes);
+        self.congestion = congestion::Congestion::new(self.agreed.send_mss);
+    }
+
+    /// SEGMENT ARRIVES in SYN-SENT (section 3.10.7.3).
+    pub fn arrive_syn_sent(&mut self, decoded: &Decoded, seg: &Seg, shift: u8) -> Reply {
+        let mut acceptable_ack = false;
+        if has(seg.flags, ACK) {
+            let ack = lift_seq(self.send.una, seg.ack);
+            if (ack <= self.send.iss) | (ack > self.send.next) {
+                return reset_for(seg);
+            }
+            acceptable_ack = (self.send.una < ack) & (ack <= self.send.next);
+        }
+        if has(seg.flags, RST) {
+            if acceptable_ack {
+                self.reset();
+            }
+            return Reply::None;
+        }
+        if !has(seg.flags, SYN) {
+            return Reply::None;
+        }
+        self.recv.irs = CYCLE + seg.seq as u64;
+        self.recv.next = self.recv.irs + 1;
+        self.recv.urgent = self.recv.next;
+        self.last_ack_sent = self.recv.next;
+        self.agree(decoded, shift);
+        self.send.window = (seg.window as u64) << self.agreed.send_shift;
+        self.send.max_window = self.send.window;
+        self.send.wl1 = self.recv.irs;
+        if acceptable_ack {
+            let ack = lift_seq(self.send.una, seg.ack);
+            self.send.una = ack;
+            self.send.wl2 = ack;
+            // The SYN,ACK's window field is not scaled (RFC 7323 2.2).
+            self.send.window = seg.window as u64;
+            self.send.max_window = self.send.window;
+            self.syn_acked(seg);
+            self.state = State::Established;
+            self.changed = true;
+            self.ack_owed = true;
+            self.offer_window();
+            return Reply::None;
+        }
+        self.state = State::SynReceived;
+        self.send.next = self.send.iss;
+        self.send.window = seg.window as u64;
+        self.ack_owed = true;
+        Reply::None
+    }
+
+    /// The SYN was acknowledged: its RTT sample (RFC 6298 section 2, from
+    /// the echoed timestamp when one came) and the retransmission timer
+    /// stopped while nothing else is outstanding.
+    fn syn_acked(&mut self, seg: &Seg) {
+        if let Some((_, echo)) = seg.stamps {
+            self.sample(echo);
+        }
+        self.rtt = Estimator::begin_data(self.rtt);
+        if self.send.una >= self.send.next {
+            self.set_retransmit(FAR);
+        } else {
+            let at = self.now.saturating_add(self.rto_ms());
+            self.set_retransmit(at);
+        }
+    }
+
+    /// An RTT sample from the echoed timestamp `echo` (RFC 7323 section
+    /// 4.1): the segment it echoes was sent at that time on this end's
+    /// clock.
+    fn sample(&mut self, echo: u32) {
+        let now = self.now & 0xffff_ffff;
+        let sent = echo as u64;
+        if sent > now {
+            return;
+        }
+        let observation = TcpSample {
+            sent_at: sent,
+            acknowledged_at: now,
+            retransmitted: false,
+            timestamp_disambiguated: true,
+        };
+        Estimator::observe(&self.rtt_config, &mut self.rtt, &observation);
+    }
+
+    /// A reset taken (section 3.10.7.4, second check): back to LISTEN from
+    /// a passive SYN-RECEIVED, else CLOSED.
+    pub fn reset(&mut self) {
+        let back = matches!(self.state, State::SynReceived) & matches!(self.opened, Opened::Passive);
+        if back {
+            self.listen_again();
+        } else {
+            self.close_row();
+        }
+        self.changed = true;
+    }
+
+    /// The row back in LISTEN on its port, its buffers empty.
+    pub fn listen_again(&mut self) {
+        self.state = State::Listen;
+        self.send.buffer.clear();
+        self.recv.buffer.clear();
+        self.send.fin = Fin::None;
+        self.recv.fin = false;
+        self.timers = crate::conn::Timers::NONE;
+        self.ack_owed = false;
+    }
+
+    /// The row CLOSED: the TCB deleted (section 3.10.7.4).
+    pub fn close_row(&mut self) {
+        self.state = State::Closed;
+        self.timers = crate::conn::Timers::NONE;
+        self.ack_owed = false;
+        self.send.fin = Fin::None;
+        self.changed = true;
+    }
+
+    /// The window this end offers from now on: the free room of the
+    /// receive buffer, scaled, and never shrinking (section 3.8.6.2.2).
+    pub fn offer_window(&mut self) {
+        let shift = self.agreed.receive_shift;
+        let field = min64(self.room() >> shift, 65535);
+        let edge = self.recv.next + (field << shift);
+        self.recv.edge = max64(self.recv.edge, edge);
+    }
+
+    /// PAWS (RFC 7323 section 5.3): a segment whose TSval is older than
+    /// TS.Recent is not acceptable. A reset is exempt.
+    const fn paws_rejects(&self, seg: &Seg) -> bool {
+        if has(seg.flags, RST) {
+            return false;
+        }
+        if !matches!(self.agreed.stamps, Stamps::On) {
+            return false;
+        }
+        match seg.stamps {
+            Some((value, _)) => lt32(value, self.ts_recent),
+            None => false,
+        }
+    }
+
+    /// SEGMENT ARRIVES in the synchronized states and SYN-RECEIVED (section
+    /// 3.10.7.4): the eight checks in order. `bytes` are the segment's
+    /// octets.
+    pub fn arrive_open(&mut self, seg: &Seg, bytes: &[u8]) -> Reply {
+        let length = segment_length(seg);
+        if self.paws_rejects(seg)
+            | !acceptable(self.recv.next, self.receive_window(), seg.seq, length)
+        {
+            if !has(seg.flags, RST) {
+                self.ack_owed = true;
+            }
+            return Reply::None;
+        }
+        if has(seg.flags, RST) {
+            self.arrive_reset(seg);
+            return Reply::None;
+        }
+        if has(seg.flags, SYN) {
+            if matches!(self.state, State::SynReceived) & matches!(self.opened, Opened::Passive) {
+                self.listen_again();
+                return Reply::None;
+            }
+            // RFC 5961 section 4.2: a challenge ACK.
+            self.ack_owed = true;
+            return Reply::None;
+        }
+        if !has(seg.flags, ACK) {
+            return Reply::None;
+        }
+        let reply = self.arrive_ack(seg);
+        if !matches!(reply, Step::Go) {
+            return match reply {
+                Step::Reset(r) => r,
+                _ => Reply::None,
+            };
+        }
+        self.note_timestamp(seg);
+        self.arrive_text(seg, bytes);
+        Reply::None
+    }
+
+    /// The second check, a reset (RFC 5961 section 3.2): taken when SEG.SEQ
+    /// is exactly RCV.NXT, else answered with a challenge ACK.
+    fn arrive_reset(&mut self, seg: &Seg) {
+        let position = lift_seq(self.recv.next, seg.seq);
+        if position == self.recv.next {
+            self.reset();
+        } else {
+            self.ack_owed = true;
+        }
+    }
+
+    /// RFC 7323 section 4.3: TS.Recent takes the segment's TSval when the
+    /// segment covers Last.ACK.sent.
+    fn note_timestamp(&mut self, seg: &Seg) {
+        if let Some((value, _)) = seg.stamps {
+            let position = lift_seq(self.recv.next, seg.seq);
+            if position <= self.last_ack_sent {
+                self.ts_recent = value;
+            }
+        }
+    }
+}
+
+/// What the ACK check decided.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// Go on to the text and FIN.
+    Go,
+    /// Drop the segment (an ACK may be owed).
+    Drop,
+    /// Drop it and send this reset.
+    Reset(Reply),
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+    /// The fifth check, the ACK field (section 3.10.7.4, RFC 5961 section
+    /// 5.2), by state.
+    pub fn arrive_ack(&mut self, seg: &Seg) -> Step {
+        let ack = lift_seq(self.send.una, seg.ack);
+        if matches!(self.state, State::SynReceived) {
+            if (self.send.una < ack) & (ack <= self.send.next) {
+                self.state = State::Established;
+                self.changed = true;
+                self.send.window = (seg.window as u64) << self.agreed.send_shift;
+                self.send.max_window = self.send.window;
+                self.send.wl1 = lift_seq(self.recv.next, seg.seq);
+                self.send.wl2 = ack;
+            } else {
+                return Step::Reset(Reply::Reset(seg.ack));
+            }
+        }
+        // RFC 5961 section 5.2: SEG.ACK below SND.UNA - MAX.SND.WND or
+        // past SND.NXT is answered with an ACK and dropped.
+        let low = sub0(self.send.una, self.send.max_window);
+        if (ack < low) | (ack > self.send.next) {
+            self.ack_owed = true;
+            return Step::Drop;
+        }
+        if matches!(self.state, State::TimeWait) {
+            return Step::Go;
+        }
+        let una = self.send.una;
+        if (una < ack) & (ack <= self.send.next) {
+            self.advance_una(ack, seg);
+        } else if (ack == una) & (seg.text == 0) & (self.send.next > una) {
+            self.duplicate(seg);
+        }
+        if (una <= ack) & (ack <= self.send.next) {
+            self.update_window(lift_seq(self.recv.next, seg.seq), ack, seg.window);
+        }
+        self.after_ack()
+    }
+
+    /// The states' own steps after an ACK (section 3.10.7.4, fifth check):
+    /// FIN-WAIT-1 to FIN-WAIT-2 once the FIN is acknowledged, CLOSING to
+    /// TIME-WAIT, LAST-ACK to CLOSED.
+    fn after_ack(&mut self) -> Step {
+        let fin_acked = match self.send.fin {
+            Fin::Sent(at) => self.send.una > at,
+            _ => false,
+        };
+        if !fin_acked {
+            return Step::Go;
+        }
+        match self.state {
+            State::FinWait1 => {
+                self.state = State::FinWait2;
+                self.changed = true;
+                Step::Go
+            }
+            State::Closing => {
+                let now = self.now;
+                self.enter_time_wait(now);
+                Step::Drop
+            }
+            State::LastAck => {
+                self.close_row();
+                Step::Drop
+            }
+            _ => Step::Go,
+        }
+    }
+
+    /// An ACK that moves SND.UNA to `ack`: the acknowledged text leaves the
+    /// send buffer, an RTT sample, cwnd grows (RFC 5681), and the
+    /// retransmission timer restarts or stops (RFC 6298 5.2, 5.3).
+    fn advance_una(&mut self, ack: u64, seg: &Seg) {
+        let una = self.send.una;
+        let fin_at = match self.send.fin {
+            Fin::Sent(at) => at,
+            _ => FAR,
+        };
+        // The SYN takes the position at ISS, and the FIN the one after the
+        // text: neither is in the send buffer.
+        let text_start = max64(una, self.send.iss + 1);
+        let text_end = min64(ack, fin_at);
+        let acked = sub0(text_end, text_start);
+        self.send.buffer.consume(acked as usize);
+        self.send.una = ack;
+        if self.send.max < ack {
+            self.send.max = ack;
+        }
+        if let Some((_, echo)) = seg.stamps {
+            self.sample(echo);
+        }
+        let next = self.send.next;
+        self.congestion = congestion::new_ack(self.congestion, acked, una, next);
+        if ack >= self.send.max {
+            self.set_retransmit(FAR);
+        } else {
+            let at = self.now.saturating_add(self.rto_ms());
+            self.set_retransmit(at);
+        }
+        self.changed = true;
+    }
+
+    /// A duplicate ACK (RFC 5681 section 3.2): the third sends the first
+    /// unacknowledged segment again.
+    fn duplicate(&mut self, seg: &Seg) {
+        let advertised = (seg.window as u64) << self.agreed.send_shift;
+        if advertised != self.send.window {
+            return;
+        }
+        let flight = congestion::flight(self.send.una, self.send.max);
+        let (c, resend) = congestion::duplicate_ack(self.congestion, flight);
+        self.congestion = c;
+        if matches!(resend, Resend::First) {
+            self.send.next = self.send.una;
+        }
+    }
+
+    /// The send window's update (section 3.10.7.4): when the segment is
+    /// newer than the last update.
+    fn update_window(&mut self, seq: u64, ack: u64, field: u16) {
+        let s = &mut self.send;
+        let newer = (s.wl1 < seq) | ((s.wl1 == seq) & (s.wl2 <= ack));
+        if newer {
+            let window = (field as u64) << self.agreed.send_shift;
+            s.window = window;
+            s.wl1 = seq;
+            s.wl2 = ack;
+            if window > s.max_window {
+                s.max_window = window;
+            }
+        }
+    }
+
+    /// The seventh and eighth checks: the text, taken in order at RCV.NXT
+    /// into the receive buffer, and the FIN (section 3.10.7.4).
+    fn arrive_text(&mut self, seg: &Seg, bytes: &[u8]) {
+        let takes_text = matches!(
+            self.state,
+            State::Established | State::FinWait1 | State::FinWait2
+        );
+        let position = lift_seq(self.recv.next, seg.seq);
+        if has(seg.flags, URG) & takes_text {
+            let up = lift_seq(self.recv.next, seg.seq.wrapping_add(seg.urgent as u32));
+            self.recv.urgent = max64(self.recv.urgent, up);
+        }
+        let mut whole = true;
+        if takes_text & (seg.text > 0) {
+            whole = self.take_text(seg, bytes, position);
+        }
+        if has(seg.flags, FIN) & whole {
+            self.arrive_fin();
+        }
+        if self.recv.next >= LIMIT {
+            self.reset();
+        }
+    }
+
+    /// The text of an acceptable segment at `position`: the part from
+    /// RCV.NXT on that fits the window and the buffer is appended. Answers
+    /// whether all of it was, so a FIN after it is in order.
+    fn take_text(&mut self, seg: &Seg, bytes: &[u8], position: u64) -> bool {
+        self.ack_owed = true;
+        if position > self.recv.next {
+            return false;
+        }
+        let skip = (self.recv.next - position) as usize;
+        if skip >= seg.text {
+            return skip == seg.text;
+        }
+        let window = self.receive_window() as usize;
+        let offered = seg.text - skip;
+        let count = min64(min64(offered as u64, window as u64), self.room()) as usize;
+        let from = seg.at + skip;
+        let taken = self.recv.buffer.write(&bytes[from..from + count]);
+        self.recv.next += taken as u64;
+        self.changed = true;
+        taken == offered
+    }
+
+    /// The eighth check, a FIN in order (section 3.10.7.4).
+    fn arrive_fin(&mut self) {
+        if self.recv.fin {
+            if matches!(self.state, State::TimeWait) {
+                let now = self.now;
+                self.enter_time_wait(now);
+            }
+            self.ack_owed = true;
+            return;
+        }
+        self.recv.fin = true;
+        self.recv.next += 1;
+        self.ack_owed = true;
+        self.changed = true;
+        match self.state {
+            State::SynReceived | State::Established => self.state = State::CloseWait,
+            State::FinWait1 => {
+                let acked = match self.send.fin {
+                    Fin::Sent(at) => self.send.una > at,
+                    _ => false,
+                };
+                if acked {
+                    let now = self.now;
+                    self.enter_time_wait(now);
+                } else {
+                    self.state = State::Closing;
+                }
+            }
+            State::FinWait2 => {
+                let now = self.now;
+                self.enter_time_wait(now);
+            }
+            _ => {}
+        }
+    }
+}
