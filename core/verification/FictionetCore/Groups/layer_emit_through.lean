@@ -44,14 +44,28 @@ def layer.emit_through
   | layer.Pending.Lower =>
     let (lower1, out1) ← LayerInst.emit lower now out
     ok (lower1, upper, layer.Pending.Nothing, out1)
-  | layer.Pending.Upper header request =>
+  | layer.Pending.Upper header request «end» =>
     let (s, index_mut_back) ←
       core.slice.index.Slice.index_mut
-        (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out
-        { start := header }
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
+        { start := header, «end» }
     let (upper1, s1) ← LayerInst1.emit upper now s
     let out1 := index_mut_back s1
-    let (lower1, out2) ← LayerInst.wrap lower now request out1
-    ok (lower1, upper1, layer.Pending.Nothing, out2)
+    let (s2, index_mut_back1) ←
+      core.slice.index.Slice.index_mut
+        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) out1 { «end» }
+    let (lower1, s3) ← LayerInst.wrap lower now request s2
+    let out2 := index_mut_back1 s3
+    let i := Slice.len out2
+    if «end» < i
+    then
+      let (s4, index_mut_back2) ←
+        core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out2
+          { start := «end» }
+      let s5 ← core.slice.Slice.fill core.clone.CloneU8 s4 0#u8
+      let out3 := index_mut_back2 s5
+      ok (lower1, upper1, layer.Pending.Nothing, out3)
+    else ok (lower1, upper1, layer.Pending.Nothing, out2)
 
 end fictionet_core

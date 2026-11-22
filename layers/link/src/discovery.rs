@@ -34,6 +34,11 @@ impl Link {
         let Some(envelope) = ndwire::envelope(p) else {
             return false;
         };
+        // A test that ended by `now` has its verdict before the message is
+        // read (RFC 4862 section 5.4).
+        if now >= self.due {
+            self.timers(now);
+        }
         if !self.nd.listens(envelope.destination) {
             return true;
         }
@@ -197,13 +202,7 @@ impl Link {
     /// entry out at once; otherwise it is kept that long, a new router
     /// taking an empty place or the one whose lifetime ends first.
     const fn router_lifetime(&mut self, now: u64, router: u128, seconds: u16) {
-        let mut at = 0;
-        while at < ROUTERS6 {
-            if self.nd.routers[at].address == router {
-                break;
-            }
-            at += 1;
-        }
+        let mut at = self.router_place(router);
         if seconds == 0 {
             if at < ROUTERS6 {
                 self.nd.routers[at] = NO_ROUTER6;
@@ -226,20 +225,37 @@ impl Link {
 
     /// The router place a new router takes.
     const fn router_victim(&self) -> usize {
+        let empty = self.router_place(0);
+        if empty < ROUTERS6 {
+            return empty;
+        }
         let mut best = 0;
-        let mut at = 0;
-        while at < ROUTERS6 {
-            let r = self.nd.routers[at];
-            if r.address == 0 {
-                return at;
+        let mut best_until = self.nd.routers[0].until;
+        let mut r = 1;
+        while r < ROUTERS6 {
+            let until = self.nd.routers[r].until;
+            if until < best_until {
+                best = r;
+                best_until = until;
             }
-            if r.until < self.nd.routers[best].until {
-                best = at;
-            }
-            at += 1;
+            r += 1;
         }
         best
     }
+
+    /// Where `router` is on the Default Router List (zero: an empty
+    /// place), or `ROUTERS6`.
+    const fn router_place(&self, router: u128) -> usize {
+        let mut at = 0;
+        while at < ROUTERS6 {
+            if self.nd.routers[at].address == router {
+                return at;
+            }
+            at += 1;
+        }
+        ROUTERS6
+    }
+
 
     /// Takes `router` off the Default Router List (RFC 4861 section 7.2.5:
     /// a router that becomes a host).

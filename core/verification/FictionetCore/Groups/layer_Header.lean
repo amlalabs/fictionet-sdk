@@ -27,5 +27,6 @@ namespace fictionet_core
 structure layer.Header (R : Type _) where
   len : Std.Usize
   requested : R
+  least : Std.Usize
 
 end fictionet_core

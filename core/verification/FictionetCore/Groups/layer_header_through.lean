@@ -46,7 +46,10 @@ def layer.header_through
     match o1 with
     | none => ok none
     | some outer =>
+      let inner_least ← outer.len + inner.least
       let i ← outer.len + inner.len
-      ok (some { outer with len := i })
+      if outer.least < inner_least
+      then ok (some { outer with len := i, least := inner_least })
+      else ok (some { outer with len := i })
 
 end fictionet_core

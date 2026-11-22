@@ -97,7 +97,7 @@ pub struct ArpOut {
 }
 
 /// A frame of the link's own that it owes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub enum Owed {
     /// An ARP packet.
     Arp(ArpOut),
@@ -230,21 +230,35 @@ impl Link {
     /// the shortest.
     #[must_use]
     pub const fn oldest(&self) -> usize {
+        let empty = self.place_of_empty();
+        if empty < NEIGHBOURS {
+            return empty;
+        }
         let mut best = 0;
-        let mut best_until = u64::MAX;
-        let mut at = 0;
+        let mut best_until = self.neighbours[0].until;
+        let mut at = 1;
         while at < NEIGHBOURS {
-            let n = self.neighbours[at];
-            if n.address == 0 {
-                return at;
-            }
-            if n.until < best_until {
+            let until = self.neighbours[at].until;
+            if until < best_until {
                 best = at;
-                best_until = n.until;
+                best_until = until;
             }
             at += 1;
         }
         best
+    }
+
+    /// The first empty place, or `NEIGHBOURS`.
+    #[must_use]
+    pub const fn place_of_empty(&self) -> usize {
+        let mut at = 0;
+        while at < NEIGHBOURS {
+            if self.neighbours[at].address == 0 {
+                return at;
+            }
+            at += 1;
+        }
+        NEIGHBOURS
     }
 
     /// The link address of the neighbour `address` at `now`, if known:

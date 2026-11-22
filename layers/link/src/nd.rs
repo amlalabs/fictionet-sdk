@@ -315,31 +315,29 @@ const fn na_complete(
         Some(link) => link,
         None => en.link,
     };
-    if !overrides & changed {
+    // I: Override clear and a different address: nothing changes, but a
+    // REACHABLE entry turns STALE. II: the entry is updated.
+    let ignored = !overrides & changed;
+    let reach = if ignored {
         if matches!(en.reach, Reach::Reachable) {
-            return (
-                Some(Entry {
-                    reach: Reach::Stale,
-                    link: en.link,
-                    router: en.router,
-                }),
-                actions,
-            );
+            Reach::Stale
+        } else {
+            en.reach
         }
-        return (Some(en), actions);
-    }
-    let reach = if solicited {
+    } else if solicited {
         Reach::Reachable
     } else if changed {
         Reach::Stale
     } else {
         en.reach
     };
+    let kept = if ignored { en.link } else { link };
+    let flag = if ignored { en.router } else { router_of(router) };
     (
         Some(Entry {
             reach,
-            link,
-            router: router_of(router),
+            link: kept,
+            router: flag,
         }),
         actions,
     )
@@ -512,7 +510,7 @@ const fn retrans_timeout(en: Entry, sent: u8) -> (Option<Entry>, Actions) {
 }
 
 /// A Neighbor Advertisement a node sends.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Reply {
     /// Its IP destination.
     pub destination: u128,
@@ -928,26 +926,60 @@ impl Nd {
     /// leaves the choice to the node).
     #[must_use]
     pub const fn victim(&self) -> usize {
-        let mut stale = NEIGHBOURS6;
-        let mut best = 0;
-        let mut best_deadline = u64::MAX;
+        let empty = self.first_empty();
+        if empty < NEIGHBOURS6 {
+            return empty;
+        }
+        let stale = self.first_stale();
+        if stale < NEIGHBOURS6 {
+            return stale;
+        }
+        self.earliest()
+    }
+
+    /// The first empty place, or `NEIGHBOURS6`.
+    #[must_use]
+    pub const fn first_empty(&self) -> usize {
         let mut at = 0;
         while at < NEIGHBOURS6 {
-            let n = self.cache[at];
-            if n.address == 0 {
+            if self.cache[at].address == 0 {
                 return at;
-            }
-            if matches!(n.entry.reach, Reach::Stale) & (stale == NEIGHBOURS6) {
-                stale = at;
-            }
-            if n.deadline < best_deadline {
-                best = at;
-                best_deadline = n.deadline;
             }
             at += 1;
         }
-        if stale < NEIGHBOURS6 { stale } else { best }
+        NEIGHBOURS6
     }
+
+    /// The first STALE place, or `NEIGHBOURS6`.
+    #[must_use]
+    pub const fn first_stale(&self) -> usize {
+        let mut at = 0;
+        while at < NEIGHBOURS6 {
+            if matches!(self.cache[at].entry.reach, Reach::Stale) {
+                return at;
+            }
+            at += 1;
+        }
+        NEIGHBOURS6
+    }
+
+    /// The place whose timer runs out first.
+    #[must_use]
+    pub const fn earliest(&self) -> usize {
+        let mut best = 0;
+        let mut best_deadline = self.cache[0].deadline;
+        let mut at = 1;
+        while at < NEIGHBOURS6 {
+            let deadline = self.cache[at].deadline;
+            if deadline < best_deadline {
+                best = at;
+                best_deadline = deadline;
+            }
+            at += 1;
+        }
+        best
+    }
+
 
     /// Whether `address` is on the Default Router List.
     #[must_use]
@@ -967,20 +999,40 @@ impl Nd {
     /// zero for none.
     #[must_use]
     pub const fn default_router(&self) -> u128 {
-        let mut any = 0;
+        let reachable = self.reachable_router();
+        if reachable != 0 {
+            return reachable;
+        }
+        self.any_router()
+    }
+
+    /// A router whose entry is not INCOMPLETE, or zero.
+    #[must_use]
+    pub const fn reachable_router(&self) -> u128 {
+        let mut at = 0;
+        while at < ROUTERS6 {
+            let r = self.routers[at].address;
+            if (r != 0) & self.resolved(r).is_some() {
+                return r;
+            }
+            at += 1;
+        }
+        0
+    }
+
+    /// Any router, or zero.
+    #[must_use]
+    pub const fn any_router(&self) -> u128 {
         let mut at = 0;
         while at < ROUTERS6 {
             let r = self.routers[at].address;
             if r != 0 {
-                if self.resolved(r).is_some() {
-                    return r;
-                }
-                if any == 0 {
-                    any = r;
-                }
+                return r;
             }
             at += 1;
         }
-        any
+        0
     }
+
+
 }

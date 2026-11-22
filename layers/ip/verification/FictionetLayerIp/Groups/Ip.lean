@@ -155,4 +155,44 @@ def Ip.next_hop6
          ok (some a)
     else Ip.next_hop6_loop self destination 0#usize
 
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Ip}::holds6]: loop 0:
+    Source: 'layers/ip/src/lib.rs'
+    Visibility: public -/
+@[rust_loop]
+def Ip.holds6_loop
+  (self : Ip) (address : Std.U128) («at» : Std.Usize) : Result Bool := do
+  if «at» < self.config.v6_len
+  then
+    let c ← Array.index_usize self.config.v6 «at»
+    if c.address = address
+    then ok true
+    else let at1 ← «at» + 1#usize
+         Ip.holds6_loop self address at1
+  else ok false
+partial_fixpoint
+
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Ip}::holds6]:
+    Source: 'layers/ip/src/lib.rs'
+    Visibility: public -/
+@[reducible]
+def Ip.holds6 (self : Ip) (address : Std.U128) : Result Bool := do
+  Ip.holds6_loop self address 0#usize
+
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Ip}::hop6]:
+    Source: 'layers/ip/src/lib.rs'
+    Visibility: public -/
+def Ip.hop6
+  (self : Ip) (source : fictionet_core.addresses.Address)
+  (destination : Std.U128) :
+  Result (Option fictionet_core.addresses.Address)
+  := do
+  match source with
+  | fictionet_core.addresses.Address.V4 _ => ok none
+  | fictionet_core.addresses.Address.V6 s =>
+    let i ← lift (core.num.U128.from_be_bytes s)
+    let b ← Ip.holds6 self i
+    if b
+    then Ip.next_hop6 self destination
+    else ok none
+
 end fictionet_layer_ip
