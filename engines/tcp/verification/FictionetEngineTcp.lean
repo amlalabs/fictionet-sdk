@@ -83,7 +83,6 @@ public import FictionetEngineTcp.Groups.send_Scoreboard
 public import FictionetEngineTcp.Groups.send_SentRing
 public import FictionetEngineTcp.Groups.send_SendBuffer
 public import FictionetEngineTcp.Groups.send_Ends
-public import FictionetEngineTcp.Groups.rules_Header
 public import FictionetEngineTcp.Groups.rules_Marks
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.Hold
@@ -98,7 +97,6 @@ public import FictionetEngineTcp.Groups.wire_Framed
 public import FictionetEngineTcp.Groups.wire_network_of
 public import FictionetEngineTcp.Groups.types_MAX_ROUTE
 public import FictionetEngineTcp.Groups.types_put_route_loop
-public import FictionetEngineTcp.Groups.wire_wire_of
 public import FictionetEngineTcp.Groups.host_OpenError
 public import FictionetEngineTcp.Groups.types_SendParams
 public import FictionetEngineTcp.Groups.host_Fate
@@ -511,7 +509,6 @@ public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreWake
 public import FictionetEngineTcp.Groups.memory_Fixed
 public import FictionetEngineTcp.Groups.send_Sent_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.memory_Fixed_parts
-public import FictionetEngineTcp.Groups.rules_Header_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.rules_AckNeed_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.rules_AckNeed_Insts_CoreMarkerStructuralPartialEq
 public import FictionetEngineTcp.Groups.rules_AckNeed_Insts_CoreCmpPartialEqAckNeed_eq

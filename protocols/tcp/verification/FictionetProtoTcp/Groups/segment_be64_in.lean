@@ -4,8 +4,7 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.segment_SACK_MAX
 public import FictionetProtoTcp.Groups.segment_SackBlock
 public import FictionetProtoTcp.Groups.segment_Permitted
-public import FictionetProtoTcp.Groups.segment_be16
-public import FictionetProtoTcp.Groups.segment_be32
+public import FictionetProtoTcp.Groups.segment_be16_in
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,6 +22,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
+/-- [fictionet_proto_tcp::segment::be64_in]:
+    Source: 'protocols/tcp/src/segment.rs' -/
+def segment.be64_in
+  (area : Slice Std.U8) («at» : Std.Usize) : Result Std.U64 := do
+  let i ← «at» + 8#usize
+  let s ←
+    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+      Std.U8) area { start := «at», «end» := i }
+  let r ←
+    core.array.TryFromArrayCopySlice.try_from 8#usize core.marker.CopyU8 s
+  match r with
+  | core.result.Result.Ok octets => ok (core.num.U64.from_be_bytes octets)
+  | core.result.Result.Err _ => ok 0#u64
+
 /-- [fictionet_proto_tcp::segment::sack_blocks]: loop 0:
     Source: 'protocols/tcp/src/segment.rs' -/
 @[rust_loop]
@@ -39,11 +52,12 @@ def segment.sack_blocks_loop
       if count < segment.SACK_MAX
       then
         do
-        let i2 ← segment.be32 area «at»
-        let i3 ← «at» + 4#usize
-        let i4 ← segment.be32 area i3
+        let edges ← segment.be64_in area «at»
+        let i2 ← edges >>> 32#i32
+        let i3 ← lift (UScalar.cast .U32 i2)
+        let i4 ← lift (UScalar.cast .U32 edges)
         let a1 ←
-          Array.update summary.sack count ({ left := i2, right := i4 } :
+          Array.update summary.sack count ({ left := i3, right := i4 } :
             segment.SackBlock)
         let i5 ← summary.sack_len + 1#u8
         ok (a1, i5)
@@ -74,8 +88,9 @@ def segment.record
   | 2#uscalar =>
     let b := core.option.Option.is_none summary.mss
     if b
-    then let i ← segment.be16 area «at»
-         ok { summary with mss := (some i) }
+    then
+      let i ← segment.be16_in area «at»
+      ok { summary with mss := (some i) }
     else ok summary
   | 3#uscalar =>
     let b := core.option.Option.is_none summary.window_scale
@@ -88,10 +103,11 @@ def segment.record
     let b := core.option.Option.is_none summary.timestamps
     if b
     then
-      let i ← segment.be32 area «at»
-      let i1 ← «at» + 4#usize
-      let i2 ← segment.be32 area i1
-      ok { summary with timestamps := (some { value := i, echo := i2 }) }
+      let stamps ← segment.be64_in area «at»
+      let i ← stamps >>> 32#i32
+      let i1 ← lift (UScalar.cast .U32 i)
+      let i2 ← lift (UScalar.cast .U32 stamps)
+      ok { summary with timestamps := (some { value := i1, echo := i2 }) }
     else ok summary
   | 4#uscalar => ok { summary with sack_permitted := segment.Permitted.Yes }
   | 5#uscalar => segment.sack_blocks summary area «at» «end»

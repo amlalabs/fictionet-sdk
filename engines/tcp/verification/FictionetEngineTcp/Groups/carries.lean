@@ -16,7 +16,6 @@ public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.wire_Framed
 public import FictionetEngineTcp.Groups.types_put_route_loop
-public import FictionetEngineTcp.Groups.wire_wire_of
 public import FictionetEngineTcp.Groups.types_Mptcp_is_empty
 public import FictionetEngineTcp.Groups.rules_TcpConnection_stamps
 public import FictionetEngineTcp.Groups.rules_receiver_limit
@@ -82,13 +81,16 @@ def rules.TcpConnection.built
   (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
   Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent) (r : rules.Raw Clause0_Packet) (new : Bool)
-  (held : types.Mptcp) (cover : host.rows.Cover) :
+  Clause0_Bitmap Clause0_Sent) (r : rules.Raw Clause0_Packet)
+  (entry : Option Std.Usize) (held : types.Mptcp) (cover : host.rows.Cover) :
   Result ((Option ((fictionet_interface_datagrams.IpSend (types.Outgoing
     Clause0_Packet) fictionet_interface_datagrams.Leading) × Bool)) ×
     (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
     Clause0_Bitmap Clause0_Sent))
   := do
+  let new ← match entry with
+              | none => ok false
+              | some _ => ok true
   let stamps ← rules.TcpConnection.stamps memoryMemoryInst self
   let h ← rules.TcpConnection.decorated memoryMemoryInst self r stamps new
   let length ←
@@ -97,20 +99,20 @@ def rules.TcpConnection.built
       r.payload
   let ect ←
     rules.TcpConnection.new_data_when memoryMemoryInst self self.tcb.ecn_active
-      h.flags h.seq (length > 0#u64) new
+      h.flags h.sequence (length > 0#u64) new
   let o ← rules.TcpConnection.ends memoryMemoryInst self ect
   match o with
   | none => ok (none, self)
   | some ends =>
     let self1 ←
-      rules.TcpConnection.record_segment memoryMemoryInst self h length
+      rules.TcpConnection.record_segment memoryMemoryInst self h length entry
     let b ← rules.has h.flags fictionet_proto_tcp.tcp.flags.ACK
     let b1 ← rules.has h.flags fictionet_proto_tcp.tcp.flags.RST
     let self2 ←
       if b && (¬ b1)
       then rules.TcpConnection.acknowledged memoryMemoryInst self1
       else ok self1
-    let carried ← carries held cover h.flags h.seq length
+    let carried ← carries held cover h.flags h.sequence length
     let extra ←
       if carried
       then types.Mptcp.impl.octets held
@@ -123,14 +125,13 @@ def rules.TcpConnection.built
     match o1 with
     | none => ok (none, { self2 with packets := t })
     | some packet =>
-      let fields ← wire.wire_of ends.source_port ends.destination_port h
       let (octets, as_mut_back) ←
         memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsMutSelfSliceU8Inst.as_mut
           packet
       let i1 ← lift (UScalar.cast .Usize length)
       let (o2, octets1) ←
-        wire.framed octets (room, i1) (ends.source, ends.destination) fields
-          extra self2.tcb.source_route
+        wire.framed octets (room, i1) (ends.source, ends.destination) h extra
+          self2.tcb.source_route
       match o2 with
       | none => ok (none, { self2 with packets := t })
       | some framed =>

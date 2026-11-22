@@ -4,10 +4,13 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.pool_Packet
 public import FictionetInterfaceDatagrams.Groups.Leading
+public import FictionetProtoTcp.Groups.segment_HEADER_MAX
 public import FictionetProtoTcp.Groups.segment_Outgoing
+public import FictionetProtoTcp.Groups.segment_fixed_sum
 public import FictionetProtoTcp.Groups.segment_header_len
-public import FictionetProtoTcp.Groups.segment_put_header_loop0
 public import FictionetEngineTcp.Groups.types_RouteKind
+public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.wire_Framed
 public import FictionetEngineTcp.Groups.wire_network_of
 public import FictionetEngineTcp.Groups.types_MAX_ROUTE
@@ -153,5 +156,39 @@ def wire.sent
   | some framed =>
     let packet1 := as_mut_back s2
     wire.sealed fictionet_corepoolPacketInst packet1 framed «at»
+
+/-- [fictionet_engine_tcp::host::written_reset]:
+    Source: 'engines/tcp/src/host/mod.rs' -/
+def host.written_reset
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent) (packets : Clause0_Packets)
+  (ends : (fictionet_core.addresses.Address ×
+  fictionet_core.addresses.Address)) (reset : types.Segment Clause0_Packet)
+  (route : Option types.Route) :
+  Result ((Option (Clause0_Packet × fictionet_interface_datagrams.Leading)) ×
+    Clause0_Packets)
+  := do
+  let i ← types.route_len route
+  let room ← fictionet_proto_tcp.segment.HEADER_MAX + i
+  let (o, packets1) ←
+    memoryMemoryInst.fictionet_corepoolPacketsInst.take packets room
+  match o with
+  | none => ok (none, packets1)
+  | some packet =>
+    let o1 ←
+      wire.sent memoryMemoryInst.fictionet_corepoolPacketInst packet room ends
+        {
+          source_port := reset.source_port,
+          destination_port := reset.destination_port,
+          sequence := reset.seq,
+          acknowledgment := reset.ack,
+          flags := reset.flags,
+          window := reset.window,
+          urgent := reset.urgent,
+          options := reset.options
+        } route
+    ok (o1, packets1)
 
 end fictionet_engine_tcp

@@ -25,19 +25,4 @@ namespace fictionet_codec
 def checksum.Internet.new : Result checksum.Internet := do
   ok { sum := 0#u16, odd := none }
 
-/-- [fictionet_codec::checksum::{impl core::default::Default for fictionet_codec::checksum::Internet}::default]:
-    Source: 'codec/src/checksum.rs'
-    Visibility: public -/
-def checksum.Internet.Insts.CoreDefaultDefault.default
-  : Result checksum.Internet := do
-  checksum.Internet.new
-
-/-- Trait implementation: [fictionet_codec::checksum::{impl core::default::Default for fictionet_codec::checksum::Internet}]
-    Source: 'codec/src/checksum.rs' -/
-@[reducible]
-def checksum.Internet.Insts.CoreDefaultDefault : core.default.Default
-  checksum.Internet := {
-  default := checksum.Internet.Insts.CoreDefaultDefault.default
-}
-
 end fictionet_codec

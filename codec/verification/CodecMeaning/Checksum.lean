@@ -1747,6 +1747,27 @@ theorem value_holds (t : checksum.Internet) (l : Bytes) (h : Holds t l) :
     rw [hs, onesSum, onesSum, foldCarries_add_left, words16_sum_append _ _ he]
     simp [words16]
 
+/-- `of_total` holds its total with every carry folded back in, and no
+pending byte. -/
+theorem of_total_spec (t : U64) :
+    checksum.Internet.of_total t ⦃ s => s.odd = none ∧ s.sum.val = foldCarries t.val ⦄ := by
+  unfold checksum.Internet.of_total
+  apply WP.spec_bind (fold_to_16_spec t)
+  intro y hy
+  simp only [WP.spec_ok, true_and]
+  exact hy
+
+/-- The state `of_total` makes holds any even run of bytes whose words
+fold as the total does. -/
+theorem holds_of_total (t : U64) (l : Bytes) (he : l.length % 2 = 0)
+    (h : foldCarries t.val = foldCarries (words16 l).sum) :
+    checksum.Internet.of_total t ⦃ s => Holds s l ⦄ := by
+  apply WP.spec_mono (of_total_spec t)
+  rintro s ⟨ho, hs⟩
+  unfold Holds
+  rw [ho]
+  exact ⟨he, by rw [hs, h]; rfl⟩
+
 /-! ## The Internet checksum -/
 
 /-- From `Internet::new()`, after taking any bytes, `value` is their Internet
@@ -2035,5 +2056,7 @@ theorem internet_spec (bytes : Slice U8) :
 #print axioms calls_checksum
 #print axioms complement_spec
 #print axioms internet_spec
+#print axioms of_total_spec
+#print axioms holds_of_total
 
 end CodecMeaning

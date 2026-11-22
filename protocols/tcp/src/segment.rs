@@ -11,7 +11,7 @@
 //! Window Scale, Timestamps, SACK-Permitted, SACK; the payload follows it
 //! where it already is.
 
-use fictionet_codec::checksum::Internet;
+use fictionet_codec::checksum::{Internet, internet};
 use fictionet_codec::parse::Bytewise;
 
 /// The fixed header's length in octets.
@@ -217,76 +217,48 @@ const fn fields(bytes: &[u8]) -> Fields {
     }
 }
 
-/// Adds the pseudo-header of a segment of `length` octets over `network`
-/// to `sum` (RFC 9293 section 3.1, Figure 2; RFC 8200 section 8.1): for
-/// IPv4 its twelve octets in one run, for IPv6 the addresses and then the
-/// length and next header.
-fn pseudo_header(sum: &mut Internet, network: &Network, length: usize) {
+/// The four 32-bit words of `address` added: a number equal, modulo 65535,
+/// to the sum of its eight 16-bit words, since 2^16 and 2^32 are each 1
+/// more than a multiple of 65535.
+const fn quads(address: u128) -> u64 {
+    ((address >> 96) as u32) as u64
+        + ((address >> 64) as u32) as u64
+        + ((address >> 32) as u32) as u64
+        + (address as u32) as u64
+}
+
+/// The pseudo-header of a segment of `length` octets over `network` (RFC
+/// 9293 section 3.1, Figure 2; RFC 8200 section 8.1), as a number equal,
+/// modulo 65535, to the sum of its 16-bit words: the addresses, the
+/// protocol and the length, each added whole. `length` is at most
+/// `max_segment_len(network)`.
+const fn pseudo_sum(network: &Network, length: usize) -> u64 {
     match network {
         Network::V4 {
             source,
             destination,
-        } => {
-            let [s0, s1, s2, s3] = source.to_be_bytes();
-            let [d0, d1, d2, d3] = destination.to_be_bytes();
-            sum.run(&[
-                s0,
-                s1,
-                s2,
-                s3,
-                d0,
-                d1,
-                d2,
-                d3,
-                0,
-                PROTOCOL,
-                (length >> 8) as u8,
-                length as u8,
-            ]);
-        }
+        } => (*source as u64) + (*destination as u64) + (PROTOCOL as u64) + (length as u64),
         Network::V6 {
             source,
             destination,
-        } => {
-            sum.run(&source.to_be_bytes());
-            sum.run(&destination.to_be_bytes());
-            sum.run(&[
-                (length >> 24) as u8,
-                (length >> 16) as u8,
-                (length >> 8) as u8,
-                length as u8,
-                0,
-                0,
-                0,
-                PROTOCOL,
-            ]);
-        }
+        } => quads(*source) + quads(*destination) + (PROTOCOL as u64) + (length as u64),
     }
 }
 
-/// The checksum `bytes` must carry over `network`
-/// (`TcpProtoSpec.computedChecksum`): pseudo-header, then the segment with its
-/// checksum field taken as zero. `bytes` has at least 20 octets. A zero
-/// word adds nothing to a ones' complement sum, and the field starts on a
-/// word, so the octets around it are summed and it is passed over.
-fn computed(network: &Network, bytes: &[u8]) -> u16 {
-    let mut sum = Internet::new();
-    pseudo_header(&mut sum, network, bytes.len());
-    sum.run(&bytes[..16]);
-    sum.run(&bytes[18..]);
-    sum.value()
-}
-
-/// Two 16-bit values that are the same number in ones' complement
-/// (`TcpProtoSpec.onesEq`).
-const fn ones_eq(a: u16, b: u16) -> bool {
-    if a == b {
-        return true;
-    }
-    if a == 0 && b == 0xffff {
-        return true;
-    }
-    a == 0xffff && b == 0
+/// Whether the checksum field of `bytes` checks over `network`
+/// (`TcpProtoSpec.checksumOk`). `bytes` has at least 20 octets and at most
+/// `max_segment_len(network)`.
+///
+/// The ones' complement sum of the pseudo-header and every octet of the
+/// segment, its checksum field included, is the sum of the checksum the
+/// segment must carry with the one it carries; the two are the same number
+/// in ones' complement exactly when that sum is all ones (RFC 1071 section
+/// 3). The pseudo-header's protocol makes the sum nonzero, so it is all
+/// ones exactly when it is a multiple of 65535. The segment's sum is the
+/// complement of its Internet checksum.
+fn checksum_ok(network: &Network, bytes: &[u8]) -> bool {
+    let sum = pseudo_sum(network, bytes.len()) + u64::from(!internet(bytes));
+    sum.is_multiple_of(65535)
 }
 
 /// An option-length its kind's format does not allow
@@ -302,15 +274,34 @@ pub(crate) const fn wrong_length(kind: u8, length: usize) -> bool {
     }
 }
 
+/// The two octets from `at` of `area`, which holds them, as one
+/// big-endian number.
+fn be16_in(area: &[u8], at: usize) -> u16 {
+    match <[u8; 2]>::try_from(&area[at..at + 2]) {
+        Ok(octets) => u16::from_be_bytes(octets),
+        Err(_) => 0,
+    }
+}
+
+/// The eight octets from `at` of `area`, which holds them, as one
+/// big-endian number: two 32-bit fields read at once.
+fn be64_in(area: &[u8], at: usize) -> u64 {
+    match <[u8; 8]>::try_from(&area[at..at + 8]) {
+        Ok(octets) => u64::from_be_bytes(octets),
+        Err(_) => 0,
+    }
+}
+
 /// Adds the blocks of a SACK option's data, from `at` up to `end`, to `summary`.
-const fn sack_blocks(summary: &mut Summary, area: &[u8], at: usize, end: usize) {
+fn sack_blocks(summary: &mut Summary, area: &[u8], at: usize, end: usize) {
     let mut at = at;
     while at + 8 <= end {
         let count = summary.sack_len as usize;
         if count < SACK_MAX {
+            let edges = be64_in(area, at);
             summary.sack[count] = SackBlock {
-                left: be32(area, at),
-                right: be32(area, at + 4),
+                left: (edges >> 32) as u32,
+                right: edges as u32,
             };
             summary.sack_len += 1;
         }
@@ -320,11 +311,11 @@ const fn sack_blocks(summary: &mut Summary, area: &[u8], at: usize, end: usize) 
 
 /// Adds one framed option of kind `kind` whose data runs from `at` up to
 /// `end` of `area` to `summary` (`TcpProtoSpec.decodeOption`).
-const fn record(summary: &mut Summary, kind: u8, area: &[u8], at: usize, end: usize) {
+fn record(summary: &mut Summary, kind: u8, area: &[u8], at: usize, end: usize) {
     match kind {
         MSS => {
             if summary.mss.is_none() {
-                summary.mss = Some(be16(area, at));
+                summary.mss = Some(be16_in(area, at));
             }
         }
         WINDOW_SCALE => {
@@ -334,9 +325,10 @@ const fn record(summary: &mut Summary, kind: u8, area: &[u8], at: usize, end: us
         }
         TIMESTAMPS => {
             if summary.timestamps.is_none() {
+                let stamps = be64_in(area, at);
                 summary.timestamps = Some(Timestamps {
-                    value: be32(area, at),
-                    echo: be32(area, at + 4),
+                    value: (stamps >> 32) as u32,
+                    echo: stamps as u32,
                 });
             }
         }
@@ -365,7 +357,7 @@ const fn zeros(area: &[u8], at: usize) -> bool {
 ///
 /// The first illegal option-length, or nonzero padding after End of Option
 /// List.
-pub const fn options(area: &[u8]) -> Result<Summary, DecodeError> {
+pub fn options(area: &[u8]) -> Result<Summary, DecodeError> {
     let mut summary = Summary::absent();
     let mut at = 0;
     while at < area.len() {
@@ -417,7 +409,7 @@ pub fn decode(network: &Network, bytes: &[u8]) -> Result<Decoded, DecodeError> {
     if bytes.len() < header_len {
         return Err(DecodeError::DataOffsetBeyondSegment);
     }
-    if !ones_eq(fields.checksum, computed(network, bytes)) {
+    if !checksum_ok(network, bytes) {
         return Err(DecodeError::BadChecksum);
     }
     match options(&bytes[FIXED_LEN..header_len]) {
@@ -457,20 +449,14 @@ pub struct Outgoing {
     pub options: Summary,
 }
 
-/// Writes `value` big-endian at `at`.
-const fn put16(bytes: &mut [u8], at: usize, value: u16) {
-    let octets = value.to_be_bytes();
-    bytes[at] = octets[0];
-    bytes[at + 1] = octets[1];
+/// Writes `value` big-endian at `at`: one store.
+fn put16(bytes: &mut [u8], at: usize, value: u16) {
+    bytes[at..at + 2].copy_from_slice(&value.to_be_bytes());
 }
 
-/// Writes `value` big-endian at `at`.
-const fn put32(bytes: &mut [u8], at: usize, value: u32) {
-    let octets = value.to_be_bytes();
-    bytes[at] = octets[0];
-    bytes[at + 1] = octets[1];
-    bytes[at + 2] = octets[2];
-    bytes[at + 3] = octets[3];
+/// Writes `value` big-endian at `at`: one store.
+fn put32(bytes: &mut [u8], at: usize, value: u32) {
+    bytes[at..at + 4].copy_from_slice(&value.to_be_bytes());
 }
 
 /// How many octets the options take before padding: MSS 4, Window Scale 3,
@@ -497,7 +483,7 @@ const fn options_len(options: &Summary) -> usize {
 
 /// Writes the options from octet 20 on, in the order MSS, Window Scale,
 /// Timestamps, SACK-Permitted, SACK, and returns where they end.
-const fn put_options(bytes: &mut [u8], options: &Summary) -> usize {
+fn put_options(bytes: &mut [u8], options: &Summary) -> usize {
     let mut at = FIXED_LEN;
     if let Some(mss) = options.mss {
         bytes[at] = MSS;
@@ -573,7 +559,7 @@ pub const fn header_len(
 /// Writes the header and option area of `outgoing`, `extra` after its own
 /// options, into the first `header_len` octets of `bytes`, the checksum
 /// field zero.
-const fn put_header(bytes: &mut [u8], outgoing: &Outgoing, extra: &[u8], header_len: usize) {
+fn put_header(bytes: &mut [u8], outgoing: &Outgoing, extra: &[u8], header_len: usize) {
     put16(bytes, 0, outgoing.source_port);
     put16(bytes, 2, outgoing.destination_port);
     put32(bytes, 4, outgoing.sequence);
@@ -595,6 +581,34 @@ const fn put_header(bytes: &mut [u8], outgoing: &Outgoing, extra: &[u8], header_
         bytes[pad] = 0;
         pad += 1;
     }
+}
+
+/// The fixed header of `outgoing` with a Data Offset of `header_len / 4`
+/// and its checksum field zero, as a number equal, modulo 65535, to the sum
+/// of its ten 16-bit words: each field added whole, the Data Offset's octet
+/// as the high octet of its word and the control bits as the low one.
+const fn fixed_sum(outgoing: &Outgoing, header_len: usize) -> u64 {
+    let offset = ((header_len / 4) as u8) << 4;
+    (outgoing.source_port as u64)
+        + (outgoing.destination_port as u64)
+        + (outgoing.sequence as u64)
+        + (outgoing.acknowledgment as u64)
+        + ((offset as u64) << 8)
+        + (outgoing.flags as u64)
+        + (outgoing.window as u64)
+        + (outgoing.urgent as u64)
+}
+
+/// The checksum so far of `header`, written by `put_header` for
+/// `outgoing`, before a payload of `payload` octets over `network`: the
+/// pseudo-header and the fixed header added as the numbers they hold
+/// (`pseudo_sum`, `fixed_sum`), the octets after the fixed header summed
+/// where they are. `header` is at least 20 octets, and with the payload at
+/// most `max_segment_len(network)`.
+fn header_sum(network: &Network, outgoing: &Outgoing, header: &[u8], payload: usize) -> Internet {
+    let length = header.len();
+    let rest = u64::from(!internet(&header[FIXED_LEN..]));
+    Internet::of_total(pseudo_sum(network, length + payload) + fixed_sum(outgoing, length) + rest)
 }
 
 /// The header and option area of `outgoing` over `network`, its checksum
@@ -627,9 +641,7 @@ pub fn encode_with(
     };
     let mut bytes = [0u8; HEADER_MAX];
     put_header(&mut bytes, outgoing, extra, header_len);
-    let mut sum = Internet::new();
-    pseudo_header(&mut sum, network, header_len + payload.len());
-    sum.run(&bytes[..header_len]);
+    let mut sum = header_sum(network, outgoing, &bytes[..header_len], payload.len());
     sum.run(payload);
     put16(&mut bytes, 16, sum.value());
     Some(Header {
@@ -666,10 +678,7 @@ pub fn begin(
         None => return None,
     }
     put_header(header, outgoing, extra, length);
-    let mut sum = Internet::new();
-    pseudo_header(&mut sum, network, length + payload);
-    sum.run(header);
-    Some(sum)
+    Some(header_sum(network, outgoing, header, payload))
 }
 
 /// Writes the checksum `sum`, over the pseudo-header, the header and the

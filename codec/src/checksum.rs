@@ -25,6 +25,20 @@ impl Internet {
         Self { sum: 0, odd: None }
     }
 
+    /// A checksum over whole 16-bit words, an even number of bytes, whose
+    /// sum is `total`: `total` with every carry folded back in (RFC 1071
+    /// section 4.1), and no byte pending. A caller that adds a message's
+    /// words itself, as numbers it already holds, starts the checksum here
+    /// and takes the rest of the message as `run` takes it.
+    #[inline]
+    #[must_use]
+    pub const fn of_total(total: u64) -> Self {
+        Self {
+            sum: fold_to_16(total),
+            odd: None,
+        }
+    }
+
     /// Reading the checksum leaves a pending high byte available for pairing.
     #[inline]
     #[must_use]
