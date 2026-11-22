@@ -52,3 +52,11 @@ public import FictionetProtoModbus.Groups.modbus_ResponseError
 public import FictionetProtoModbus.Groups.modbus_read_bytes
 public import FictionetProtoModbus.Groups.modbus_read_exception_code
 public import FictionetProtoModbus.Groups.modbus_read_padding
+public import FictionetProtoModbus.Groups.modbus_FileWriteError
+public import FictionetProtoModbus.Groups.modbus_file_address_ok
+public import FictionetProtoModbus.Groups.modbus_Request
+public import FictionetProtoModbus.Groups.modbus_RequestError
+public import FictionetProtoModbus.Groups.modbus_reserved_function
+public import FictionetProtoModbus.Groups.modbus_user_defined_function
+public import FictionetProtoModbus.Groups.modbus_request_function
+public import FictionetProtoModbus.Groups.modbus_COIL_MASKS

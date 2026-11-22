@@ -195,3 +195,5 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeH16
 
 @[default_target] lean_lib Http1RfcH16
+
+@[default_target] lean_lib Http1RfcClass
