@@ -30,11 +30,17 @@ def endpoints.Address.same
   match self with
   | addresses.Address.V4 a =>
     match other with
-    | addresses.Address.V4 b => ok (a = b)
+    | addresses.Address.V4 b =>
+      let i ← lift (core.num.U32.from_be_bytes a)
+      let i1 ← lift (core.num.U32.from_be_bytes b)
+      ok (i = i1)
     | addresses.Address.V6 _ => ok false
   | addresses.Address.V6 a =>
     match other with
     | addresses.Address.V4 _ => ok false
-    | addresses.Address.V6 b => ok (a = b)
+    | addresses.Address.V6 b =>
+      let i ← lift (core.num.U128.from_be_bytes a)
+      let i1 ← lift (core.num.U128.from_be_bytes b)
+      ok (i = i1)
 
 end fictionet_core

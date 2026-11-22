@@ -46,19 +46,16 @@ pub enum Fact {
     Mptcp(Mptcp),
 }
 
+/// An OPEN from above, active or passive, the many-streams interface's
+/// `Opening`, on the opener's buffers.
+pub type Opening<M> = streams::Opening<Endpoint, <M as crate::Memory>::Buffer>;
+
 /// A command from above, the many-streams interface's, slots named by the
 /// pool's handle.
-pub type Command<M> = streams::Command<
-    <M as Memory>::Handle,
-    Endpoint,
-    <M as crate::Memory>::Buffer,
-    <M as crate::Memory>::Packet,
-    SendParams,
-    Changes,
->;
+pub type Command<M> = streams::Command<<M as Memory>::Handle, SendParams, Changes>;
 
 /// A call on one slot.
-pub type Call<M> = streams::Call<<M as crate::Memory>::Packet, SendParams>;
+pub type Call = streams::Call<SendParams>;
 
 /// An event for above, the many-streams interface's.
 pub type Event<M> = streams::Event<

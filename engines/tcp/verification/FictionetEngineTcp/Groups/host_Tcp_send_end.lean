@@ -8,6 +8,7 @@ public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_SendParams
 public import FictionetEngineTcp.Groups.host_Answer
 public import FictionetEngineTcp.Groups.types_Mptcp_is_empty
+public import FictionetEngineTcp.Groups.host_Tcp_above
 public import FictionetEngineTcp.Groups.tells_ANSWER
 public import FictionetEngineTcp.Groups.TcpConnection_send_end
 public import FictionetEngineTcp.Groups.TcpConnection_takes_send
@@ -66,24 +67,21 @@ def host.Tcp.above_stream
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
   Clause0_Clause0_Bitmap Clause0_Clause0_Sent) (id : Clause0_Handle)
   (now : fictionet_core.Time)
-  (call : fictionet_interface_streams.Call Clause0_Clause0_Packet
-  types.SendParams) :
-  Result ((Option (fictionet_interface_streams.Call Clause0_Clause0_Packet
-    types.SendParams)) × (host.Tcp M Clause0_Handle Clause0_Rows
-    Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
-    Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
-    Clause0_Clause0_Sent))
+  (call : fictionet_interface_streams.Call types.SendParams) :
+  Result ((Option (fictionet_interface_streams.Call types.SendParams)) ×
+    (host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+    Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+    Clause0_Clause0_Bitmap Clause0_Clause0_Sent))
   := do
-  let (mptcp, length) ←
-    host.send_options
-      MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
-      call
+  let (mptcp, length) ← host.send_options call
   let b ← types.Mptcp.is_empty mptcp
   let start ← if b
                 then ok none
                 else host.Tcp.send_end MemoryInst self id
   let (o, self1) ←
-    host.Tcp.above MemoryInst self id now
+    host.Tcp.above MemoryInst
+      (TcpConnection.Insts.Fictionet_coreSMDownCommandTupleSendParamsChanges
+      MemoryInst.memoryMemoryInst) self id now
       (fictionet_interface_streams.Command.Stream () call)
   match o with
   | none =>
@@ -95,20 +93,6 @@ def host.Tcp.above_stream
       ok (none, self2)
   | some c =>
     match c with
-    | fictionet_interface_streams.Command.Open _ _ _ =>
-      if b
-      then ok (none, self1)
-      else
-        let self2 ←
-          host.Tcp.give_options MemoryInst self1 id mptcp start length
-        ok (none, self2)
-    | fictionet_interface_streams.Command.Listen _ _ _ =>
-      if b
-      then ok (none, self1)
-      else
-        let self2 ←
-          host.Tcp.give_options MemoryInst self1 id mptcp start length
-        ok (none, self2)
     | fictionet_interface_streams.Command.Stream _ call1 =>
       ok (some call1, self1)
     | fictionet_interface_streams.Command.Status _ =>

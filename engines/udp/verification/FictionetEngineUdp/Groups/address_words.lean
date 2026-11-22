@@ -27,40 +27,42 @@ def address_words
   (address : fictionet_core.addresses.Address) : Result Std.U64 := do
   match address with
   | fictionet_core.addresses.Address.V4 a =>
-    let i ← a >>> 16#i32
+    let a1 ← lift (core.num.U32.from_be_bytes a)
+    let i ← a1 >>> 16#i32
     let i1 ← lift (UScalar.cast .U64 i)
-    let i2 ← lift (a &&& 65535#u32)
+    let i2 ← lift (a1 &&& 65535#u32)
     let i3 ← lift (UScalar.cast .U64 i2)
     i1 + i3
   | fictionet_core.addresses.Address.V6 a =>
-    let i ← a >>> 112#i32
+    let a1 ← lift (core.num.U128.from_be_bytes a)
+    let i ← a1 >>> 112#i32
     let i1 ← lift (UScalar.cast .U64 i)
     let i2 ← lift (i1 &&& 65535#u64)
-    let i3 ← a >>> 96#i32
+    let i3 ← a1 >>> 96#i32
     let i4 ← lift (UScalar.cast .U64 i3)
     let i5 ← lift (i4 &&& 65535#u64)
     let i6 ← i2 + i5
-    let i7 ← a >>> 80#i32
+    let i7 ← a1 >>> 80#i32
     let i8 ← lift (UScalar.cast .U64 i7)
     let i9 ← lift (i8 &&& 65535#u64)
     let i10 ← i6 + i9
-    let i11 ← a >>> 64#i32
+    let i11 ← a1 >>> 64#i32
     let i12 ← lift (UScalar.cast .U64 i11)
     let i13 ← lift (i12 &&& 65535#u64)
     let i14 ← i10 + i13
-    let i15 ← a >>> 48#i32
+    let i15 ← a1 >>> 48#i32
     let i16 ← lift (UScalar.cast .U64 i15)
     let i17 ← lift (i16 &&& 65535#u64)
     let i18 ← i14 + i17
-    let i19 ← a >>> 32#i32
+    let i19 ← a1 >>> 32#i32
     let i20 ← lift (UScalar.cast .U64 i19)
     let i21 ← lift (i20 &&& 65535#u64)
     let i22 ← i18 + i21
-    let i23 ← a >>> 16#i32
+    let i23 ← a1 >>> 16#i32
     let i24 ← lift (UScalar.cast .U64 i23)
     let i25 ← lift (i24 &&& 65535#u64)
     let i26 ← i22 + i25
-    let i27 ← lift (UScalar.cast .U64 a)
+    let i27 ← lift (UScalar.cast .U64 a1)
     let i28 ← lift (i27 &&& 65535#u64)
     i26 + i28
 

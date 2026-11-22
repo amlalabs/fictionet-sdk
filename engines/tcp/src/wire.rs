@@ -38,12 +38,12 @@ use crate::{Datagram, IpUp, Leading, Memory, Upward};
 pub const fn network_of(source: &Address, destination: &Address) -> Option<Network> {
     match (source, destination) {
         (Address::V4(s), Address::V4(d)) => Some(Network::V4 {
-            source: *s,
-            destination: *d,
+            source: u32::from_be_bytes(*s),
+            destination: u32::from_be_bytes(*d),
         }),
         (Address::V6(s), Address::V6(d)) => Some(Network::V6 {
-            source: *s,
-            destination: *d,
+            source: u128::from_be_bytes(*s),
+            destination: u128::from_be_bytes(*d),
         }),
         _ => None,
     }
