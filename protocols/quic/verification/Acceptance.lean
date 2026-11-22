@@ -2,6 +2,7 @@ import RfcAcceptance
 import QuicCodecRfc
 import QuicFrameRfc
 import QuicWriterRfc
+import QuicParamRfc
 import QuicWire
 import QuicPacketWire
 
@@ -86,6 +87,18 @@ def w0 : quic.wire.Writer := { out := sl [], «at» := 0#usize }
     · simp [w1, sl, Slice.length] at h)
   (pin := 3441912271843460465)
 
+#rfc_acceptance QuicParamRfc.param_read_rfc
+  (witness := ⟨r0, by simp [r0], by simp [r0, sl, Slice.length], trivial⟩)
+  (mutant quic.TransportParameter.Insts.Fictionet_proto_quicQuicWireWire.read_from :=
+    fun r => ok (.Ok ⟨⟨0#u64, 1#u8⟩, 1#u8, .Bytes ⟨0#usize, 0#usize⟩⟩, r))
+  (refutes := fun claim => by
+    have h := claim r0 (by simp [r0]) (by simp [r0, sl, Slice.length])
+    rw [spec_ok] at h
+    obtain ⟨-, -, -, -, V, hd, -⟩ := h
+    have := QuicSpec.parameter_nonempty hd
+    simp at this)
+  (pin := 5418850298431894485)
+
 end QuicAcceptance
 
 #rfc_coverage (spec := QuicProtoSpec, WireVarint, QuicWire, QuicPacketWire)
@@ -134,10 +147,10 @@ end QuicAcceptance
   QuicSpec.SampleComplete => not covered
   QuicSpec.RetryTagValid => not covered
   -- RFC 9000 section 18, RFC 9368 section 3: transport parameters.
-  QuicSpec.TransportParameterEnc => not covered
+  QuicSpec.TransportParameterEnc => QuicParamRfc.param_read_rfc
   QuicSpec.TransportParametersEnc => not covered
-  QuicSpec.IntegerValue => not covered
-  QuicSpec.PreferredAddressEnc => not covered
+  QuicSpec.IntegerValue => QuicParamRfc.param_read_rfc
+  QuicSpec.PreferredAddressEnc => QuicParamRfc.param_read_rfc
   QuicSpec.VersionInformationEnc => not covered
   QuicSpec.VersionInformationParsed => not covered
   -- Rules of the connection and its engines, which no codec theorem
