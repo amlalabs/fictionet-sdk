@@ -10,8 +10,15 @@ use fictionet_interface_datagrams::{IpSend, PortUnreachable, SendRefusal, Up, Up
 use fictionet_interface_packets::{Frame, IpInput, LinkCast};
 use fictionet_layer_ip::{
     Above, Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
-    NO_MESSAGE, Slot, header_ok4, layout,
+    NO_MESSAGE, Slot, layout,
 };
+use fictionet_proto_ip::ip::Direction;
+use fictionet_proto_ip::ipv4;
+
+/// The header the IPv4 codec reads of `p`, as a host it is for reads it.
+fn header4(p: &[u8]) -> Option<ipv4::Header> {
+    ipv4::decode(p, Direction::Deliver).ok()
+}
 
 const ME: u32 = 0x0a00_0001;
 const YOU: u32 = 0x0a00_0002;
@@ -191,7 +198,7 @@ fn malformed_or_misaddressed_datagrams_are_dropped() {
     ] {
         assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
     }
-    assert!(header_ok4(&good).is_some());
+    assert!(header4(&good).is_some());
 }
 
 #[test]
@@ -219,7 +226,7 @@ fn an_echo_is_answered_with_its_data() {
     assert_eq!(h.requested.next_hop, Address::v4(YOU));
     let mut out = vec![0u8; h.len];
     l.emit(0, &mut out);
-    let reply = header_ok4(&out).expect("a well-formed reply");
+    let reply = header4(&out).expect("a well-formed reply");
     assert_eq!(
         (reply.source, reply.destination, reply.protocol),
         (ME, YOU, 1)
@@ -283,9 +290,9 @@ fn headers_are_written_for_the_transports() {
     );
     let mut out = vec![0u8; 40];
     l.wrap(0, &d, &mut out);
-    let w = header_ok4(&out).unwrap();
+    let w = header4(&out).unwrap();
     assert_eq!(
-        (w.total, w.protocol, w.source, w.destination),
+        (w.total_len, w.protocol, w.source, w.destination),
         (40, 6, ME, YOU)
     );
     let far = send(ME, 0x0808_0808);
