@@ -71,6 +71,13 @@ abbrev Call := fictionet_interface_streams.Call SendParams
 abbrev Event := fictionet_interface_streams.Event Handle SocketPair Buffer Status Fact CallError
 abbrev Notice := fictionet_interface_streams.Notice Fact CallError
 
+/-- The ICMP message IP passes up with an error (the datagrams interface's
+`IcmpMessage`), the `Message` of `rfc/tcp`'s endpoint log. -/
+abbrev Message := fictionet_interface_datagrams.IcmpMessage
+
+/-- One connection's RFC log: `rfc/tcp`'s endpoint log (`Entry`). -/
+abbrev Log := List (TcpProtoSpec.Entry Message)
+
 /-- What comes from above: an OPEN or a command, the host's two inputs from
 above (`SM<Down<Opening<M>>>` and `SM<Down<Command<M>>>`), each the shared
 record as it is. -/

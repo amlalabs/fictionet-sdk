@@ -40,8 +40,10 @@ still lack, so the statement cannot yet be written:
   `Notice.Readable ready` and takes `Call.Receive count`, the octets read in
   place (`InPlace::readable`, here `Host.readable`).
 
-The model does not yet carry its RFC log (`log`), so none of the
-per-connection rules of `EndpointTrace` is yet proved of it. -/
+Each record carries its RFC log (`Tcb.log`), and the host keeps the logs
+of records that went away (`Host.finished`); the per-connection rules of
+`EndpointTrace` are proved of every such log in every reachable state in
+the modules that import this one. -/
 
 open Aeneas Aeneas.Std Machines
 
