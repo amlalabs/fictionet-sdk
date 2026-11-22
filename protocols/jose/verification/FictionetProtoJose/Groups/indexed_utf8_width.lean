@@ -117,40 +117,44 @@ def indexed.put_utf8
     Source: 'protocols/jose/src/indexed.rs' -/
 @[rust_loop]
 def indexed.copy_utf8_loop
-  (source : Slice Std.U8) («end» : Std.Usize) (output : Slice Std.U8)
-  («at» : Std.Usize) (pos : Std.Usize) :
+  (source : Slice Std.U8) (output : Slice Std.U8) («at» : Std.Usize)
+  (pos : Std.Usize) :
   Result ((core.result.Result Std.Usize Error) × (Slice Std.U8))
   := do
-  if «at» < «end»
+  let i := Slice.len source
+  if «at» < i
   then
-    let r ← fictionet_proto_json.string_scalar source «at»
-    match r with
-    | core.result.Result.Ok p =>
-      let (next, scalar) := p
-      let (r1, output1) ← indexed.put_utf8 output pos scalar
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        indexed.copy_utf8_loop source «end» output1 next val
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Std.Usize (core.convert.FromSame Error) residual
-        ok (r2, output1)
-    | core.result.Result.Err _ =>
-      ok (core.result.Result.Err Error.Json, output)
-  else ok (core.result.Result.Ok pos, output)
+    let i1 ← Slice.index_usize source «at»
+    if i1 = 34#u8
+    then ok (core.result.Result.Ok pos, output)
+    else
+      let r ← fictionet_proto_json.string_scalar source «at»
+      match r with
+      | core.result.Result.Ok p =>
+        let (next, scalar) := p
+        let (r1, output1) ← indexed.put_utf8 output pos scalar
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue val =>
+          indexed.copy_utf8_loop source output1 next val
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r2 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Std.Usize (core.convert.FromSame Error) residual
+          ok (r2, output1)
+      | core.result.Result.Err _ =>
+        ok (core.result.Result.Err Error.Json, output)
+  else ok (core.result.Result.Err Error.Json, output)
 partial_fixpoint
 
 /-- [fictionet_proto_jose::indexed::copy_utf8]:
     Source: 'protocols/jose/src/indexed.rs' -/
 @[reducible]
 def indexed.copy_utf8
-  (source : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize)
-  (output : Slice Std.U8) :
+  (source : Slice Std.U8) (start : Std.Usize) (output : Slice Std.U8) :
   Result ((core.result.Result Std.Usize Error) × (Slice Std.U8))
   := do
-  indexed.copy_utf8_loop source «end» output start 0#usize
+  indexed.copy_utf8_loop source output start 0#usize
 
 /-- [fictionet_proto_jose::indexed::{impl fictionet_proto_jose::json::JsonObject for fictionet_proto_jose::indexed::IndexedObject<VALUES>}::copy_text]:
     Source: 'protocols/jose/src/indexed.rs'
@@ -176,10 +180,9 @@ def indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.copy_text
       | fictionet_proto_json.Kind.True => ok false
     if b
     then
-      let span ← fictionet_proto_json.Node.impl.span node
-      let i ← span.start + 1#usize
-      let i1 ← span.end - 1#usize
-      indexed.copy_utf8 source i i1 output
+      let s ← fictionet_proto_json.Node.impl.span node
+      let i ← s.start + 1#usize
+      indexed.copy_utf8 source i output
     else ok (core.result.Result.Err Error.Json, output)
 
 end fictionet_proto_jose
