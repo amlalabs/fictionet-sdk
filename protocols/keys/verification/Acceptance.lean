@@ -74,13 +74,18 @@ theorem ed25519_node : Asn1Spec.OidNode (.prim (Asn1Spec.Tag.univ 6) ed25519) Ke
   (pin := 6454617649927528676)
 
 /-- BIT STRING contents with no unused bits hold the bits of their octets. -/
-theorem octets_bits (rest : List UInt8) :
-    Asn1Spec.BitStr .der .universal 3 (.prim ⟨.universal, 3⟩ (0 :: rest))
-      (rest.flatMap Asn1Spec.octetBits) :=
+theorem octets_bits_tagged (c : Asn1Spec.TagClass) (n : Nat) (rest : List UInt8) :
+    Asn1Spec.BitStr .der c n (.prim ⟨c, n⟩ (0 :: rest)) (rest.flatMap Asn1Spec.octetBits) :=
   .prim ⟨0, rest, rfl, by decide, fun _ => rfl, fun _ _ => by show _ % 1 = 0; exact Nat.mod_one _,
     by rw [show UInt8.toNat 0 = 0 from rfl, Nat.sub_zero, ← KeysChecks.octetBits_length,
       List.take_length],
     fun h => absurd h (by decide)⟩
+
+/-- `octets_bits_tagged` for the universal BIT STRING tag. -/
+theorem octets_bits (rest : List UInt8) :
+    Asn1Spec.BitStr .der .universal 3 (.prim ⟨.universal, 3⟩ (0 :: rest))
+      (rest.flatMap Asn1Spec.octetBits) :=
+  octets_bits_tagged .universal 3 rest
 
 /-- An uncompressed P-256 point: the form octet 4 and two coordinates. -/
 def point : List UInt8 := 4 :: List.replicate 64 0
@@ -109,11 +114,11 @@ theorem point_ok : ∀ e, ¬ Keys.EcPublicMust (some .p256) (point.flatMap Asn1S
   (pin := 9743340321766148758)
 
 /-- A frame of kind `kind` holding the spans `fields`. -/
-def frame (kind : keys.Kind) (fields : List fictionet_codec.parse.Span) (h : fields.length = 10) :
-    keys.Frame :=
+def frame (kind : keys.Kind) (fields : List fictionet_codec.parse.Span) (h : fields.length = 10)
+    (curve_len : Usize := 0#usize) : keys.Frame :=
   { result := .Ok (), out := none, kind, fields := Std.Array.make 10#usize fields h,
     next := 0#usize, slot := 0#usize, version := 0#u8, first := 0#u8, second := 0#u8,
-    nonzero := false, length := 0#usize, oid := none, algorithm := 0#u8, curve_len := 0#usize }
+    nonzero := false, length := 0#usize, oid := none, algorithm := 0#u8, curve_len }
 
 /-- A one-octet span. -/
 def one : fictionet_codec.parse.Span := ⟨0#usize, 1#usize⟩
@@ -166,8 +171,127 @@ theorem version_node (a : UInt8) (h : a.toNat < 128) :
     simp [Keys.RsaKeyMust, rsaKey] at this)
   (pin := 10111003751752182628)
 
+#rfc_acceptance KeysChecks.ec_public_key_rfc
+  (witness := ⟨0 :: point, point.flatMap Asn1Spec.octetBits, .p256, 32#usize, 0#usize,
+    by have := usize_max_ge; simp [point]; omega, by simp [Keys.Curve.fieldBytes],
+    octets_bits_tagged .contextSpecific 1 point, trivial⟩)
+  (mutant keys.public_key_check := fun _ _ _ _ => ok (.Err .Length))
+  (refutes := fun claim => by
+    obtain ⟨f, _, h⟩ := claim (0 :: point) (point.flatMap Asn1Spec.octetBits) .p256 32#usize
+      0#usize (by have := usize_max_ge; simp [point]; omega) (by simp [Keys.Curve.fieldBytes])
+      (octets_bits_tagged .contextSpecific 1 point)
+    have := (h.mpr point_ok).2
+    simp at this)
+  (pin := 16539048109731605843)
+
+/-- The Ed25519 public key of the RFC 8410 Section 10.3 example. -/
+def edPublic : List UInt8 :=
+  [0x19, 0xbf, 0x44, 0x09, 0x69, 0x84, 0xcd, 0xfe, 0x85, 0x41, 0xba, 0xc1, 0x67, 0xdc, 0x3b, 0x96,
+   0xc8, 0x50, 0x86, 0xaa, 0x30, 0xb6, 0xb6, 0xcb, 0x0c, 0x5c, 0x38, 0xad, 0x70, 0x31, 0x66, 0xe1]
+
+theorem edPublic_ok : ∀ e, ¬ Keys.CurvePublicMust .ed25519 (edPublic.flatMap Asn1Spec.octetBits) e := by
+  have hl := KeysChecks.octetBits_length edPublic
+  have h32 : edPublic.length = 32 := rfl
+  intro e
+  cases e <;> simp only [Keys.CurvePublicMust, Keys.CurveAlg.publicKeyLength, hl, h32,
+    not_false_eq_true, ne_eq, not_true_eq_false, not_not]
+
+#rfc_acceptance KeysChecks.ed25519_public_key_rfc
+  (witness := ⟨0 :: edPublic, edPublic.flatMap Asn1Spec.octetBits, 0#usize, 0#usize,
+    by have := usize_max_ge; simp [edPublic]; omega,
+    octets_bits_tagged .contextSpecific 1 edPublic, trivial⟩)
+  (mutant keys.public_key_check := fun _ _ _ _ => ok (.Err .Length))
+  (refutes := fun claim => by
+    obtain ⟨f, _, h⟩ := claim (0 :: edPublic) (edPublic.flatMap Asn1Spec.octetBits) 0#usize
+      0#usize (by have := usize_max_ge; simp [edPublic]; omega)
+      (octets_bits_tagged .contextSpecific 1 edPublic)
+    have := (h.mpr edPublic_ok).2
+    simp at this)
+  (pin := 7864332954801977299)
+
+/-- A frame field query, evaluated. -/
+macro "field_call" : tactic => `(tactic| simp [keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call,
+    frame, one, core.slice.Slice.get, core.slice.index.SliceIndexUsizeSlice, Slice.getElem?_Usize_eq,
+    keys.Frame.finish.closure.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SpanBool.call_once,
+    fictionet_codec.parse.Span.is_empty, fictionet_codec.parse.Span.EMPTY, Std.Array.to_slice,
+    Std.Array.make_val, lift, Slice.from_val])
+
+/-- A OneAsymmetricKey frame whose version, algorithm and privateKey are
+recorded, with no publicKey. -/
+def v1Frame : keys.Frame :=
+  frame .PrivateKeyInfo [one, one, one, fictionet_codec.parse.Span.EMPTY,
+    fictionet_codec.parse.Span.EMPTY, fictionet_codec.parse.Span.EMPTY,
+    fictionet_codec.parse.Span.EMPTY, fictionet_codec.parse.Span.EMPTY,
+    fictionet_codec.parse.Span.EMPTY, fictionet_codec.parse.Span.EMPTY] rfl
+
+/-- The same with a publicKey. -/
+def v2Frame : keys.Frame :=
+  frame .PrivateKeyInfo [one, one, one, fictionet_codec.parse.Span.EMPTY, one,
+    fictionet_codec.parse.Span.EMPTY, fictionet_codec.parse.Span.EMPTY,
+    fictionet_codec.parse.Span.EMPTY, fictionet_codec.parse.Span.EMPTY,
+    fictionet_codec.parse.Span.EMPTY] rfl
+
+/-- An Ed25519 OneAsymmetricKey of version `v`, with the publicKey `pub`. -/
+def oak (v : Int) (pub : Option (List Bool)) : Keys.RawOak :=
+  ⟨v, ⟨Keys.oidEd25519, none⟩, [], none, pub, []⟩
+
+#rfc_acceptance KeysChecks.oak_version_rfc
+  (witness := ⟨.der, oak 0 none, [0], v1Frame, 0#usize, false,
+    by have := usize_max_ge; simp; omega, version_node 0 (by decide), rfl,
+    by simp [v1Frame]; field_call, by simp [v1Frame]; field_call, by simp [oak], trivial⟩)
+  (mutant keys.Frame.finish := fun _ => ok (.Ok ()))
+  (refutes := fun claim => by
+    obtain ⟨f, _, h⟩ := claim .der (oak 0 (some [])) [0] v2Frame 0#usize true
+      (by have := usize_max_ge; simp; omega) (version_node 0 (by decide)) rfl
+      (by simp [v2Frame]; field_call) (by simp [v2Frame]; field_call) (by simp [oak])
+    have := (h.mp ⟨rfl, rfl⟩).2
+    exact this ((KeysChecks.oak_version_mismatch _ _).mpr ⟨by simp [oak], by simp [oak]⟩))
+  (pin := 2229796020376402975)
+
+/-- The span of a 34-octet TLV. -/
+def tlv34 : fictionet_codec.parse.Span := ⟨0#usize, 34#usize⟩
+
+/-- A stand-alone ECPrivateKey frame on P-256 with a 32-octet privateKey and
+its parameters, or without them. -/
+def ecFrame (params : Bool) : keys.Frame :=
+  frame .EcPrivateKey [one, tlv34, if params then one else fictionet_codec.parse.Span.EMPTY,
+    fictionet_codec.parse.Span.EMPTY, fictionet_codec.parse.Span.EMPTY,
+    fictionet_codec.parse.Span.EMPTY, fictionet_codec.parse.Span.EMPTY,
+    fictionet_codec.parse.Span.EMPTY, fictionet_codec.parse.Span.EMPTY,
+    fictionet_codec.parse.Span.EMPTY] rfl 32#usize
+
+/-- A P-256 ECPrivateKey with a 32-octet key, with or without parameters. -/
+def ecKey (params : Bool) : Keys.EcPrivateKey :=
+  ⟨1, List.replicate 32 7, if params then some (.prim ⟨.universal, 6⟩ p256) else none, none⟩
+
+theorem tlv34_len : fictionet_codec.parse.Span.len tlv34 = ok 34#usize := by
+  simp only [fictionet_codec.parse.Span.len, tlv34]
+  congr 1
+  apply UScalar.eq_of_val_eq
+  have hmax := usize_max_ge
+  have hpow := Usize.max_succ_eq_pow
+  change (BitVec.ofNat _ (max 0 ((34#usize).val - (0#usize).val))).toNat = (34#usize).val
+  rw [BitVec.toNat_ofNat]
+  simp only [Nat.zero_max]
+  simp
+  apply Nat.mod_eq_of_lt
+  omega
+
+#rfc_acceptance KeysChecks.ec_private_key_rfc
+  (witness := ⟨ecKey true, ecFrame true, true, tlv34, 34#usize, rfl, by simp [ecFrame]; field_call,
+    by simp [ecKey], by simp [ecFrame, frame], tlv34_len, by simp [ecKey],
+    fun _ => ⟨.p256, by decide +kernel, by decide, rfl⟩, trivial⟩)
+  (mutant keys.Frame.finish := fun _ => ok (.Ok ()))
+  (refutes := fun claim => by
+    have h := (claim (ecKey false) (ecFrame false) false tlv34 34#usize rfl
+      (by simp [ecFrame]; field_call) (by simp [ecKey]) (by simp [ecFrame, frame]) tlv34_len
+      (by simp [ecKey]) (fun h => by simp [ecKey] at h)).mp rfl
+    exact h.1 (by simp [Keys.EcKeyMust, ecKey]))
+  (pin := 6662333196640381473)
+
 #rfc_coverage (spec := KeysProtoSpec)
   Keys.CurveKeyMust => KeysChecks.ed25519_private_key_rfc
+  Keys.CurvePublicMust => KeysChecks.ed25519_public_key_rfc
   Keys.RsaKeyMust => KeysChecks.rsa_versions_rfc
   Keys.EcPointLengthOk => KeysChecks.ec_point_rfc
   Keys.EcPointPrefixOk => KeysChecks.ec_point_rfc
@@ -179,7 +303,6 @@ theorem version_node (a : UInt8) (h : a.toNat < 128) :
   Keys.AttributesTlv => not covered
   Keys.AttrsEquiv => not covered
   Keys.CurvePublicMay => not covered
-  Keys.CurvePublicMust => not covered
   Keys.EcAffineValid => not covered
   Keys.EcInnerDer => not covered
   Keys.EcKeyMay => not covered

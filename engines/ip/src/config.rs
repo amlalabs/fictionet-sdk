@@ -438,7 +438,9 @@ impl Config {
     pub(crate) fn redirect_on_net(&self, sender: &Address, gateway: &Address) -> bool {
         match gateway {
             Address::V4(g) => match sender {
-                Address::V4(s) => self.shares_local_net4(*s, *g),
+                Address::V4(s) => {
+                    self.shares_local_net4(u32::from_be_bytes(*s), u32::from_be_bytes(*g))
+                }
                 Address::V6(_) => false,
             },
             Address::V6(_) => true,
@@ -495,9 +497,9 @@ impl Config {
     /// The default gateway at `at` of a family; `at` is below its count.
     pub(crate) fn gateway(&self, ipv6: bool, at: usize) -> Address {
         if ipv6 {
-            Address::V6(self.gateways6.items[at])
+            Address::v6(self.gateways6.items[at])
         } else {
-            Address::V4(self.gateways4.items[at])
+            Address::v4(self.gateways4.items[at])
         }
     }
 }

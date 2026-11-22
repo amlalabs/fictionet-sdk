@@ -2,6 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Packet
+public import FictionetInterfaceDatagrams.Groups.Control
+public import FictionetInterfaceDatagrams.Groups.Errored
+public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetEngineUdp.Groups.kept_Waiting
+public import FictionetEngineUdp.Groups.Config
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -44,5 +49,90 @@ def copied
         core.slice.Slice.copy_from_slice core.marker.CopyU8 out octets
       let packet1 := as_mut_back out1
       ok (some packet1, packets1)
+
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::parted]:
+    Source: 'engines/udp/src/lib.rs' -/
+def Udp.parted
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Packet : Type _} {Clause0_Rows :
+  Type _} {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends
+  : Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Packet Clause0_Rows
+  Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  (self : Udp M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+  Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  (e : fictionet_interface_datagrams.Errored Clause0_Packet) :
+  Result ((Option (fictionet_interface_datagrams.TransportError Clause0_Packet
+    fictionet_interface_datagrams.IcmpMessage)) × (Udp M Clause0_Ip
+    Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
+    Clause0_Index Clause0_Packets))
+  := do
+  let s ←
+    fictionet_interface_datagrams.Errored.header
+      memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+      e
+  let (o, t) ←
+    copied memoryMemoryInst.fictionet_corepoolPacketsInst self.packets s
+  match o with
+  | none => ok (none, { self with packets := t })
+  | some header1 =>
+    let s1 ←
+      fictionet_interface_datagrams.Errored.bytes
+        memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+        e
+    let (o1, t1) ← copied memoryMemoryInst.fictionet_corepoolPacketsInst t s1
+    match o1 with
+    | none => ok (none, { self with packets := t1 })
+    | some bytes =>
+      let s2 ←
+        fictionet_interface_datagrams.Errored.original_header
+          memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+          e
+      let (o2, t2) ←
+        copied memoryMemoryInst.fictionet_corepoolPacketsInst t1 s2
+      match o2 with
+      | none => ok (none, { self with packets := t2 })
+      | some original_header =>
+        let s3 ←
+          fictionet_interface_datagrams.Errored.quoted
+            memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+            e
+        let (o3, t3) ←
+          copied memoryMemoryInst.fictionet_corepoolPacketsInst t2 s3
+        match o3 with
+        | none => ok (none, { self with packets := t3 })
+        | some quoted =>
+          let a ←
+            fictionet_interface_datagrams.Errored.source
+              memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+              e
+          let a1 ←
+            fictionet_interface_datagrams.Errored.destination
+              memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+              e
+          let o4 ←
+            fictionet_interface_datagrams.Errored.specific_destination
+              memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+              e
+          let im ←
+            fictionet_interface_datagrams.Errored.message
+              memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+              e
+          ok (some
+            {
+              control :=
+                {
+                  source := a,
+                  destination := a1,
+                  hop_limit := e.hop_limit,
+                  fragment_header := e.fragment_header,
+                  header := header1,
+                  spec_dest := o4,
+                  bytes
+                },
+              protocol := e.protocol,
+              original_header,
+              quoted,
+              message := im
+            }, { self with packets := t3 })
 
 end fictionet_engine_udp

@@ -4,16 +4,14 @@ public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetInterfaceSockets.Groups.Event
 public import FictionetInterfaceStreams.Groups.Call
+public import FictionetInterfaceStreams.Groups.Command
 public import FictionetEngineSockets.Groups.Sockets
 public import FictionetEngineSockets.Groups.Writing
-public import FictionetEngineSockets.Groups.Record
-public import FictionetEngineSockets.Groups.Memory
-public import FictionetEngineSockets.Groups.Sockets_say
-public import FictionetEngineSockets.Groups.Sockets_set_record
 public import FictionetEngineSockets.Groups.unbind_Sockets_release
 public import FictionetEngineSockets.Groups.Sockets_unlink_listening_loop
 public import FictionetEngineSockets.Groups.Sockets_push_waiting
 public import FictionetEngineSockets.Groups.Sockets_accept_waits
+public import FictionetEngineSockets.Groups.transport_Kind
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,27 +29,25 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::listener_opened]:
+/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::listener_opened]:
     Source: 'engines/sockets/src/transport.rs' -/
 def transport.Sockets.listener_opened
   {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
-  {Clause0_Settings : Type _} {Clause0_Info : Type _} {Clause0_Report : Type _}
-  {Clause0_Error : Type _} {Clause0_Datagram : Type _} {Clause0_Message :
-  Type _} {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links :
-  Type _} (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
-  Clause0_Octets Clause0_Params Clause0_Settings Clause0_Info Clause0_Report
-  Clause0_Error Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
-  Clause0_Links)
-  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
+  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
+  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
+  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
+  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
   Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
   Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   (binding : fictionet_core.pool.Id) (slot : fictionet_core.pool.Id)
   (peer : Clause0_Peer) :
-  Result (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
-    Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
-    Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
-    Clause0_Links)
+  Result (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+    Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+    Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   := do
   let self1 ← Sockets.unlink_listening MemoryInst self binding slot
   match self1.unbinding with
@@ -77,7 +73,7 @@ def transport.Sockets.listener_opened
           | Record.Waiting _ _ _ _ _ => ok (get_mut_back o)
           | Record.Connection _ _ => ok (get_mut_back o)
           | Record.Releasing _ => ok (get_mut_back o)
-          | Record.Opening _ => ok (get_mut_back o)
+          | Record.Opening => ok (get_mut_back o)
       else ok self1.records
     let t1 ← MemoryInst.corecloneCloneInst.clone peer
     let self2 ←
@@ -124,7 +120,7 @@ def transport.Sockets.listener_opened
             | Record.Waiting _ _ _ _ _ => ok (get_mut_back o)
             | Record.Connection _ _ => ok (get_mut_back o)
             | Record.Releasing _ => ok (get_mut_back o)
-            | Record.Opening _ => ok (get_mut_back o)
+            | Record.Opening => ok (get_mut_back o)
         else ok self1.records
       let t1 ← MemoryInst.corecloneCloneInst.clone peer
       let self2 ←
@@ -142,5 +138,41 @@ def transport.Sockets.listener_opened
           Sockets.set_record MemoryInst self2 slot (Record.Waiting binding peer
             none none none)
         Sockets.push_waiting MemoryInst self3 binding slot
+
+/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::opened]:
+    Source: 'engines/sockets/src/transport.rs' -/
+def transport.Sockets.opened
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
+  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
+  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
+  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
+  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (slot : fictionet_core.pool.Id) (peer : Clause0_Peer) :
+  Result (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+    Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+    Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  := do
+  let k ← transport.Sockets.kind MemoryInst self slot
+  match k with
+  | transport.Kind.Listening binding =>
+    transport.Sockets.listener_opened MemoryInst self binding slot peer
+  | transport.Kind.Waiting _ => ok self
+  | transport.Kind.Connection =>
+    Sockets.say MemoryInst self (fictionet_interface_sockets.Event.Opened slot
+      peer)
+  | transport.Kind.Releasing _ =>
+    let o ← names.Sockets.slot_of MemoryInst self slot
+    match o with
+    | none => ok self
+    | some tcp =>
+      Sockets.tell MemoryInst self (fictionet_interface_streams.Command.Stream
+        tcp fictionet_interface_streams.Call.Abort)
+  | transport.Kind.Other => ok self
 
 end fictionet_engine_sockets

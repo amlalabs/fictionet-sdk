@@ -290,7 +290,10 @@ def send.Ip.probe_sendable
                 then
                   ok (core.result.Result.Err
                     fictionet_interface_datagrams.SendRefusal.Arguments)
-                else send.Ip.sendable4 engineMemoryInst self r s1 d size
+                else
+                  let i4 ← lift (core.num.U32.from_be_bytes s1)
+                  let i5 ← lift (core.num.U32.from_be_bytes d)
+                  send.Ip.sendable4 engineMemoryInst self r i4 i5 size
             else
               ok (core.result.Result.Err
                 fictionet_interface_datagrams.SendRefusal.Arguments)
@@ -317,7 +320,10 @@ def send.Ip.probe_sendable
               then
                 ok (core.result.Result.Err
                   fictionet_interface_datagrams.SendRefusal.Arguments)
-              else send.Ip.sendable6 engineMemoryInst self r s1 d size
+              else
+                let i3 ← lift (core.num.U128.from_be_bytes s1)
+                let i4 ← lift (core.num.U128.from_be_bytes d)
+                send.Ip.sendable6 engineMemoryInst self r i3 i4 size
       else
         ok (core.result.Result.Err
           fictionet_interface_datagrams.SendRefusal.Arguments)

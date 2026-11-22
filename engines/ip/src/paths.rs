@@ -307,7 +307,9 @@ impl<M: Memory> Ip<M> {
                 self.unfail(&g);
             }
             if let Address::V6(n) = hop {
-                self.hand_down(FromIp::Confirm(Confirm { neighbor: n }));
+                self.hand_down(FromIp::Confirm(Confirm {
+                    neighbor: u128::from_be_bytes(n),
+                }));
             }
             return;
         }
@@ -410,7 +412,7 @@ impl<M: Memory> Ip<M> {
 
     /// EMTU_S for IPv4 (RFC 1122 3.3.3; RFC 1191 3).
     pub(crate) fn emtu_s4(&self, source: u32, destination: u32, tos: u8) -> u64 {
-        match self.known_mtu(&Address::V4(source), &Address::V4(destination), tos) {
+        match self.known_mtu(&Address::v4(source), &Address::v4(destination), tos) {
             Some(v) => v as u64,
             None => {
                 let first = self.config.discover4 | self.config.connected4(source, destination);
@@ -427,7 +429,7 @@ impl<M: Memory> Ip<M> {
     /// Discovery must use the IPv6 minimum link MTU ... as the maximum
     /// packet size", whatever the destination.
     pub(crate) fn emtu_s6(&self, source: u128, destination: u128) -> u64 {
-        match self.known_mtu(&Address::V6(source), &Address::V6(destination), 0) {
+        match self.known_mtu(&Address::v6(source), &Address::v6(destination), 0) {
             Some(v) => v as u64,
             None => {
                 if self.config.discover6 {
@@ -642,8 +644,8 @@ impl<M: Memory> Ip<M> {
         if !quoted_header4(q) {
             return;
         }
-        let source = Address::V4(be32(q, 12));
-        let destination = Address::V4(final_destination4(q));
+        let source = Address::v4(be32(q, 12));
+        let destination = Address::v4(final_destination4(q));
         let tos = byte_at(q, 1);
         let row = self.path_row(&source, &destination, tos);
         let entry = self.path_entry(row, source, destination, tos, byte_at(q, 9));
@@ -676,8 +678,8 @@ impl<M: Memory> Ip<M> {
         if !self.sent_named6(q) {
             return;
         }
-        let source = Address::V6(be128(q, 8));
-        let destination = Address::V6(be128(q, 24));
+        let source = Address::v6(be128(q, 8));
+        let destination = Address::v6(be128(q, 24));
         let protocol = match quoted_protocol6(q) {
             Some((p, _)) => p,
             None => byte_at(q, 6),
@@ -935,7 +937,7 @@ impl<M: Memory> Ip<M> {
         match (local, remote) {
             (Address::V4(l), Address::V4(r)) => {
                 let limit = self.config.limit4();
-                let emtu = self.emtu_s4(*l, *r, tos);
+                let emtu = self.emtu_s4(u32::from_be_bytes(*l), u32::from_be_bytes(*r), tos);
                 let capped = if emtu < 65535 { emtu } else { 65535 };
                 let mms_r = if limit > 20 { limit - 20 } else { 0 };
                 let mms_s = if capped > 20 { capped - 20 } else { 0 };
@@ -943,7 +945,7 @@ impl<M: Memory> Ip<M> {
             }
             (Address::V6(l), Address::V6(r)) => (
                 max_message6(self.config.emtu6 as u64),
-                max_message6(self.emtu_s6(*l, *r)),
+                max_message6(self.emtu_s6(u128::from_be_bytes(*l), u128::from_be_bytes(*r))),
             ),
             (Address::V4(_), Address::V6(_)) => (0, 0),
             (Address::V6(_), Address::V4(_)) => (0, 0),
@@ -957,11 +959,11 @@ impl<M: Memory> Ip<M> {
         let _ = tos;
         match remote {
             Address::V4(_) => match self.config.first_local4() {
-                Some(a) => Some(Address::V4(a)),
+                Some(a) => Some(Address::v4(a)),
                 None => None,
             },
             Address::V6(_) => match self.addresses.first_source() {
-                Some(a) => Some(Address::V6(a)),
+                Some(a) => Some(Address::v6(a)),
                 None => None,
             },
         }

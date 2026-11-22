@@ -2,6 +2,12 @@ import RfcAcceptance
 import HttpsigInterface.FieldRfc
 import HttpsigInterface.StringWrite
 import HttpsigInterface.RoundDecimal
+import HttpsigInterface.SignatureFieldWrite
+import HttpsigInterface.DisplayWriteRfc
+import HttpsigInterface.StringDecode
+import HttpsigInterface.QueryRfc
+import HttpsigInterface.DisplayDecodeRfc
+import HttpsigInterface.LowercaseRfc
 import StructuredFields
 import StructuredFields.Ascii
 import StructuredFields.Bare
@@ -139,6 +145,130 @@ def oneOut : Slice U8 := Slice.from [7#u8] (fits _ (by simp))
     simp [oneOut] at counted)
   (pin := 17390146938729890936)
 
+/-- The label `a`. -/
+def labelA : Slice U8 := Slice.from [97#u8] (fits _ (by simp))
+
+/-- Four octets of output, room for `a=::`. -/
+def four : Slice U8 := Slice.from [0#u8, 0#u8, 0#u8, 0#u8] (fits _ (by simp))
+
+#rfc_acceptance HttpsigInterface.write_signature_rfc
+  (witness := ⟨labelA, empty, four, trivial⟩)
+  (mutant signature.write_signature := fun _ _ out => ok (.Err .Invalid, out))
+  (refutes := fun claim => by
+    obtain ⟨_, _, run, _⟩ := (claim labelA empty four).2
+      (by simp [labelA, SignatureBase.sfKey, StructuredFields.serializeKey,
+        StructuredFields.keyStart, StructuredFields.lower])
+      (by simp [labelA, empty, four, SignatureBase.renderSignature, SignatureBase.joinWith,
+        SignatureBase.byteSequence, StructuredFields.encode64])
+    simp at run)
+  (pin := 4162698889476022333)
+
+theorem empty_utf8 :
+    String.fromUTF8? (empty.val.map fun b => UInt8.ofNat b.val).toByteArray = some "" := by
+  simp only [empty, Slice.from]
+  decide +kernel
+
+#rfc_acceptance HttpsigInterface.display_write_rfc
+  (witness := ⟨empty, four, trivial⟩)
+  (mutant sf.payload.write_display := fun _ out => ok (.Ok 0#usize, out))
+  (refutes := fun claim => by
+    obtain ⟨_, _, run, _, chars, _⟩ := (claim empty four).2 "" ['%', '"', '"'] empty_utf8
+      (by simp [StructuredFields.serializeBare]) (by simp [four])
+    simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at run
+    obtain ⟨rfl, rfl⟩ := run
+    simp at chars)
+  (pin := 5330523290731258669)
+
+/-- The span of the one octet `a`. -/
+def aSpan : sf.Span := ⟨0#usize, 1#usize⟩
+
+#rfc_acceptance HttpsigInterface.string_decode_rfc
+  (witness := ⟨labelA, oneOut, aSpan, by simp [aSpan], by simp [aSpan, labelA], by simp [aSpan, oneOut],
+    trivial⟩)
+  (mutant sf.payload.decode_payload := fun _ _ out => ok (.Err .Syntax, out))
+  (refutes := fun claim => by
+    have h := claim labelA oneOut aSpan (by simp [aSpan]) (by simp [aSpan, labelA])
+      (by simp [aSpan, oneOut])
+    have parsed : StructuredFields.parseString ((((labelA.val.drop aSpan.start.val).take
+        (aSpan.end.val - aSpan.start.val)).map fun b => Char.ofNat b.val) ++ ['"']) = some (['a'], []) := by
+      simp [labelA, aSpan, StructuredFields.parseString, StructuredFields.visible]
+    rw [parsed] at h
+    obtain ⟨_, _, run, _⟩ := h
+    simp at run)
+  (pin := 8273539023255607342)
+
+theorem a_form : SignatureBase.decodeFormOctets (labelA.val.map fun b => UInt8.ofNat b.val) = [97] := by
+  decide +kernel
+
+theorem a_encoded : (SignatureBase.encodeFormText (SignatureBase.decodeUtf8
+    (labelA.val.map fun b => UInt8.ofNat b.val) .initial)).toUTF8.toList = [97] := by
+  rw [SignatureBase.encode_form_text_utf8]
+  decide +kernel
+
+#rfc_acceptance HttpsigInterface.form_decode_rfc
+  (witness := ⟨labelA, oneOut, by rw [a_form]; simp [oneOut], trivial⟩)
+  (mutant signature.query.decode_form := fun _ out => ok (.Ok 0#usize, out))
+  (refutes := fun claim => by
+    obtain ⟨_, _, run, _, decoded, _⟩ := claim labelA oneOut (by rw [a_form]; simp [oneOut])
+    simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at run
+    obtain ⟨rfl, rfl⟩ := run
+    rw [a_form] at decoded
+    simp at decoded)
+  (pin := 9810055001270737622)
+
+#rfc_acceptance HttpsigInterface.form_encode_rfc
+  (witness := ⟨labelA, oneOut, by rw [a_encoded]; simp [oneOut], trivial⟩)
+  (mutant signature.query.write_encoded := fun _ out => ok (.Ok 0#usize, out))
+  (refutes := fun claim => by
+    obtain ⟨_, _, run, _, encoded, _⟩ := claim labelA oneOut (by rw [a_encoded]; simp [oneOut])
+    simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at run
+    obtain ⟨rfl, rfl⟩ := run
+    rw [a_encoded] at encoded
+    simp at encoded)
+  (pin := 10335440255294600952)
+
+#rfc_acceptance HttpsigInterface.form_matches_rfc
+  (witness := ⟨labelA, labelA, trivial⟩)
+  (mutant signature.query.matches_encoded := fun _ _ => ok false)
+  (refutes := fun claim => by
+    have h := claim labelA labelA
+    rw [a_encoded] at h
+    simp [labelA] at h)
+  (pin := 5633153332309075770)
+
+#rfc_acceptance HttpsigInterface.display_decode_rfc
+  (witness := ⟨labelA, oneOut, aSpan, by simp [aSpan], by simp [aSpan, labelA], by simp [aSpan, oneOut],
+    trivial⟩)
+  (mutant sf.payload.decode_payload := fun _ _ out => ok (.Err .Syntax, out))
+  (refutes := fun claim => by
+    have h := claim labelA oneOut aSpan (by simp [aSpan]) (by simp [aSpan, labelA])
+      (by simp [aSpan, oneOut])
+    have parsed : StructuredFields.parseDisplay ((((labelA.val.drop aSpan.start.val).take
+        (aSpan.end.val - aSpan.start.val)).map fun b => Char.ofNat b.val) ++ ['"']) = some ([97], []) := by
+      decide +kernel
+    have utf8 : String.fromUTF8? ([97] : List UInt8).toByteArray = some "a" := by decide +kernel
+    rw [parsed] at h
+    simp only [utf8] at h
+    obtain ⟨_, _, run, _⟩ := h
+    simp at run)
+  (pin := 9070077373602211414)
+
+/-- The value `A`. -/
+def upperA : Slice U8 := Slice.from [65#u8] (fits _ (by simp))
+
+#rfc_acceptance HttpsigInterface.lowercase_write_rfc
+  (witness := ⟨upperA, oneOut, by simp [upperA], ⟨by simp [upperA], by simp [upperA], by simp [upperA],
+    by simp [upperA, oneOut], trivial⟩⟩)
+  (mutant signature.value.write_lowercase := fun value _ => ok (.Ok 1#usize, value))
+  (refutes := fun claim => by
+    obtain ⟨_, _, run, _, chars, _⟩ := claim upperA oneOut (by simp [upperA]) (by simp [upperA])
+      (by simp [upperA]) (by simp [upperA]) (by simp [upperA, oneOut])
+    simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at run
+    obtain ⟨rfl, rfl⟩ := run
+    revert chars
+    decide +kernel)
+  (pin := 6770389418733255942)
+
 #rfc_coverage (spec := StructuredFields, StructuredFields.Ascii, StructuredFields.Bare,
     StructuredFields.Collections, StructuredFields.Display, StructuredFields.Emission,
     StructuredFields.Examples, StructuredFields.ItemRoundTrip, StructuredFields.Minimums,
@@ -151,13 +281,64 @@ def oneOut : Slice U8 := Slice.from [7#u8] (fits _ (by simp))
   StructuredFields.encode64 => HttpsigInterface.byte_sequence_write_rfc
   StructuredFields.stringEscape => HttpsigInterface.string_write_rfc
   StructuredFields.roundDecimal => HttpsigInterface.round_decimal_rfc
+  StructuredFields.displayEscape => HttpsigInterface.display_write_rfc
+  StructuredFields.parseString => HttpsigInterface.string_decode_rfc
+  StructuredFields.parseDisplay => HttpsigInterface.display_decode_rfc
   StructuredFields.decode64 => HttpsigInterface.byte_sequence_decode_rfc
+  SignatureBase.renderSignature => HttpsigInterface.write_signature_rfc
+  SignatureBase.byteSequence => HttpsigInterface.write_signature_rfc
+  SignatureBase.sfKey => HttpsigInterface.write_signature_rfc
+  StructuredFields.serializeKey => HttpsigInterface.write_signature_rfc
+  SignatureBase.decodeFormOctets => HttpsigInterface.form_decode_rfc
+  SignatureBase.encodeFormText => HttpsigInterface.form_encode_rfc
+  SignatureBase.decodeUtf8 => HttpsigInterface.form_encode_rfc
   StructuredFields.MeetsMinimum => HttpsigInterface.minimum_rfc
   StructuredFields.FieldWithin => HttpsigInterface.minimum_rfc
   StructuredFields.MemberWithin => HttpsigInterface.minimum_rfc
   StructuredFields.ItemWithin => HttpsigInterface.minimum_rfc
   StructuredFields.ParametersWithin => HttpsigInterface.minimum_rfc
   StructuredFields.BareWithin => HttpsigInterface.minimum_rfc
+  -- Combining field lines (RFC 9651 §4.2): signature::value::combine_signature_lines does it
+  -- for MessageSignatures::parse, proved only against a model in this folder
+  -- (SignatureSections.lean), not against the spec.
+  StructuredFields.combine => not covered
+  -- Ignoring unknown Dictionary members: the crate has no code for it; callers pick members.
+  StructuredFields.knownMembers => not covered
+  -- Access by key: signature::lookup is proved only against the arena chain model.
+  StructuredFields.byKey => not covered
+  -- Field lines: the crate writes field values, not field lines; no code.
+  StructuredFields.emitFieldLine => not covered
+  -- Signature-Input members (RFC 9421 §4.1): signature::parse_signature_input runs
+  -- sf::parse_unique_dictionary and the metadata and component validators, none proved
+  -- against decodeInput, decodeComponent or validateInput.
+  SignatureBase.decodeInput => not covered
+  SignatureBase.decodeComponent => not covered
+  SignatureBase.validateInput => not covered
+  -- Signature members (RFC 9421 §4.2) and the sections of a message: signature::parse_signature
+  -- and sections::MessageSignatures::parse are not proved against these; the duplicate-label
+  -- refusal of sf::parse_unique_dictionary has no proof.
+  SignatureBase.decodeSignature => not covered
+  SignatureBase.decodeFieldLine => not covered
+  SignatureBase.decodeFieldSection => not covered
+  SignatureBase.pairFields => not covered
+  SignatureBase.parseSignatureSections => not covered
+  -- The Signature-Input value and its parameters: SignatureInputs::write is write_node, covered
+  -- for RFC 9651 by field_rfc, with no proof relating it to these renderings.
+  SignatureBase.renderSignatureInput => not covered
+  SignatureBase.parameterLineValue => not covered
+  SignatureBase.renderComponent => not covered
+  -- The signature base (RFC 9421 §2.5): SignatureInput::write_base is proved only under
+  -- component-resolution hypotheses defined in this folder (SignatureRefinement.lean).
+  SignatureBase.signatureBase => not covered
+  SignatureBase.lines => not covered
+  -- Field value normalization (RFC 9421 §2.1): proved only against models in this folder
+  -- (FieldNormalization.lean).
+  SignatureBase.unfold => not covered
+  SignatureBase.trimOWS => not covered
+  SignatureBase.lowercase => HttpsigInterface.lowercase_write_rfc
+  -- Accept-Signature (RFC 9421 §5): the crate has no code for it.
+  SignatureBase.parseAcceptSignature => not covered
+  SignatureBase.decodeRequest => not covered
   -- A proof helper of the spec (its comment: "States no RFC rule").
   StructuredFields.BareBoundary => not covered
   -- A proof helper of the spec (its comment: "States no RFC rule").
