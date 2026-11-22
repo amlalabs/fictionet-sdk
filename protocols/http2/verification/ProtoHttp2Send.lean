@@ -757,4 +757,139 @@ theorem write_settings (stream : U32) (flags : U8) (l : http2.SettingList) (st :
     have hbl := bytesOf_length l.span st hin
     exact ⟨hin, by omega, (sendRules_settings_iff _).mp hsr, by omega⟩
 
+/-! ## PUSH_PROMISE -/
+
+theorem write_push (stream : U32) (flags : U8) (pr : U32) (frag : fictionet_codec.parse.Span)
+    (pad : Option fictionet_codec.parse.Span) (st : List U8) :
+    match writeN ⟨stream, flags, .PushPromise pr frag pad⟩ st with
+    | some (kind, fb, c, padb) => Sendable st ⟨stream, flags, .PushPromise pr frag pad⟩ ∧
+        octs (fb ++ c ++ padb) = (meaning st ⟨stream, flags, .PushPromise pr frag pad⟩).payload ∧
+        (⟨fb.length + c.length + padb.length, kind, flags.val, false, stream.val⟩ : Http2.FrameHeader) =
+          (meaning st ⟨stream, flags, .PushPromise pr frag pad⟩).header
+    | none => ¬ Sendable st ⟨stream, flags, .PushPromise pr frag pad⟩ := by
+  have hfl := u8_lt flags
+  have hs := u32_lt stream
+  have hp := u32_lt pr
+  have h4 : (core.num.U32.to_be_bytes pr).val.length = 4 := by simp
+  simp only [writeN, padN, payN, contentN, padSpanOf, Sendable, SpansIn, meaning, SendRules,
+    Http2.Properties.WellFormed, Http2.Frame.flagBits, Http2.Frame.streamId, Http2.Frame.header,
+    Http2.Frame.payload, Http2.Frame.frameType, Http2.FrameType.toNat, spanOf_eq]
+  rcases pad with _ | sp
+  · simp only [Option.isSome_none, Option.map_none, Http2.padSendViolations, Http2.padPrefix,
+      Http2.padSuffix, Http2.Properties.PadOk, Http2.flagIf, Http2.flagPadded, Http2.flagEndHeaders]
+    by_cases hb : bitN flags.val 3 = true
+    · have hb' : (false = bitN flags.val 3) = False := by rw [hb]; simp
+      simp only [hb', ↓reduceIte]
+      intro hS
+      have := (flags_push flags.val hfl false).mpr (by simpa using hS.2.1)
+      rw [hb] at this
+      exact absurd this.2 (by simp)
+    · have hb' : (false = bitN flags.val 3) = True := by simp at hb; rw [hb]; simp
+      have hb3 : bitN flags.val 3 = false := by simpa using hb
+      simp only [hb', ↓reduceIte, List.length_nil, zero_add, add_zero, List.nil_append, List.append_nil,
+        List.length_map, Bool.false_eq_true, true_and, and_true, List.length_append, h4,
+        Http2.Properties.length_beBytes]
+      by_cases h0 : pr.val = 0 ∨ 2147483647 < pr.val
+      · simp only [h0, ↓reduceIte]
+        intro hS
+        omega
+      · simp only [eq_false h0, ↓reduceIte]
+        by_cases hin : Inside frag st
+        · simp only [hin, ↓reduceIte, true_and, List.length_append, h4, List.length_nil, zero_add]
+          have hsv := sendValid_eq (4 + (bytesOf frag st).length) 5 (if bitN flags.val 2 = true then 4 else 0)
+            stream.val (by omega) (by split <;> omega)
+          by_cases hh : HdrOk (4 + (bytesOf frag st).length) 5 flags.val stream.val
+          · simp only [hh, ↓reduceIte]
+            obtain ⟨⟨h1, h2, h3, h5, h7⟩, h6⟩ := (hdrOk_iff _ _ _ _ (by omega) hfl).mp hh
+            have hfe := (flags_push flags.val hfl false).mp ⟨by simpa [definedN] using h6, hb3⟩
+            simp only [Bool.false_eq_true, ↓reduceIte, zero_add] at hfe
+            refine ⟨⟨by simp, hfe, ?_, ⟨by omega, by omega⟩, by simpa [streamOkN] using h2, by omega⟩,
+              by simp [octs_be32], ?_⟩
+            · rw [hsv]; simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
+              refine ⟨⟨h5, h1⟩, ?_⟩
+              rw [← hfe]; simpa [definedN] using h6
+            · simp only [h4, List.length_nil, add_zero, Http2.FrameHeader.mk.injEq, true_and, and_true]
+              exact hfe
+          · simp only [hh, ↓reduceIte]
+            rintro ⟨-, hfe, hv, ⟨hlt, -⟩, hne, -⟩
+            apply hh
+            rw [hsv] at hv
+            simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hv
+            have hf6 := ((flags_push flags.val hfl false).mpr (by simpa using hfe)).1
+            refine (hdrOk_iff _ _ _ _ (by omega) hfl).mpr ⟨⟨by omega, by simp [streamOkN, hne],
+              by simp [lengthOkN], hv.1.1, by simp [paddedN, fixedN, hb3]⟩, by simpa [definedN] using hf6⟩
+        · simp only [hin, ↓reduceIte, false_and, not_false_eq_true]
+  · simp only [Option.isSome_some, Option.map_some, Http2.padPrefix, Http2.padSuffix,
+      Http2.Properties.PadOk, Http2.flagIf, Http2.flagPadded, Http2.flagEndHeaders, Option.some.injEq,
+      forall_eq', ↓reduceIte, spanOf_eq]
+    by_cases hb : bitN flags.val 3 = true
+    · have hb' : (true = bitN flags.val 3) = True := by rw [hb]; simp
+      simp only [hb', ↓reduceIte]
+      by_cases hip : Inside sp st
+      · simp only [hip, ↓reduceIte]
+        by_cases hl : 255 < (bytesOf sp st).length
+        · simp only [hl, ↓reduceIte]
+          intro hS
+          have hps := (padSend_iff _).mp hS.2.2.2.2.2.2.1
+          omega
+        · simp only [hl, ↓reduceIte]
+          by_cases hz : (bytesOf sp st).any (fun b => b != 0#u8) = true
+          · simp only [hz, ↓reduceIte]
+            intro hS
+            have hps := (padSend_iff _).mp hS.2.2.2.2.2.2.1
+            have := (any_ne_iff _).mpr hps.2
+            rw [hz] at this
+            cases this
+          · simp only [hz, Bool.false_eq_true, ↓reduceIte]
+            have hzs := (any_ne_iff _).mp (by simpa using hz)
+            by_cases h0 : pr.val = 0 ∨ 2147483647 < pr.val
+            · simp only [h0, ↓reduceIte]
+              intro hS
+              have := hS.2.2.2.2.1.2.2
+              have := hS.2.2.2.2.2.2.2
+              omega
+            · simp only [eq_false h0, ↓reduceIte]
+              by_cases hin : Inside frag st
+              · simp only [hin, ↓reduceIte, true_and]
+                have hLe : ([u8 (bytesOf sp st).length] ++ (core.num.U32.to_be_bytes pr).val).length +
+                    (bytesOf frag st).length + (bytesOf sp st).length =
+                    ([UInt8.ofNat (octs (bytesOf sp st)).length] ++ Http2.beBytes pr.val 4 ++
+                      octs (bytesOf frag st) ++ octs (bytesOf sp st)).length := by
+                  simp only [List.length_append, List.length_cons, List.length_nil, h4, List.length_map,
+                    Http2.Properties.length_beBytes]
+                have hsv := sendValid_eq ([UInt8.ofNat (octs (bytesOf sp st)).length] ++ Http2.beBytes pr.val 4 ++
+                      octs (bytesOf frag st) ++ octs (bytesOf sp st)).length 5
+                    (8 + if bitN flags.val 2 = true then 4 else 0) stream.val (by omega) (by split <;> omega)
+                rw [hLe]
+                by_cases hh : HdrOk ([UInt8.ofNat (octs (bytesOf sp st)).length] ++ Http2.beBytes pr.val 4 ++
+                      octs (bytesOf frag st) ++ octs (bytesOf sp st)).length 5 flags.val stream.val
+                · simp only [hh, ↓reduceIte]
+                  obtain ⟨⟨h1, h2, h3, h5, h7⟩, h6⟩ := (hdrOk_iff _ _ _ _ (by omega) hfl).mp hh
+                  have hfe := (flags_push flags.val hfl true).mp ⟨by simpa [definedN] using h6, hb⟩
+                  simp only [↓reduceIte] at hfe
+                  refine ⟨⟨hfe, ?_, ⟨by omega, by simp; omega, by omega⟩, by simpa [streamOkN] using h2,
+                    (padSend_iff _).mpr ⟨by omega, hzs⟩, by omega⟩, by simp [octs_u8, oct_u8, octs_be32], ?_⟩
+                  · rw [hsv]; simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
+                    refine ⟨⟨h5, h1⟩, ?_⟩
+                    rw [← hfe]; simpa [definedN] using h6
+                  · rw [← hLe, ← hfe]
+                · simp only [hh, ↓reduceIte]
+                  rintro ⟨hfe, hv, -, hne, -, -⟩
+                  apply hh
+                  rw [hsv] at hv
+                  simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hv
+                  have hf6 := ((flags_push flags.val hfl true).mpr (by simpa using hfe)).1
+                  refine (hdrOk_iff _ _ _ _ (by omega) hfl).mpr ⟨⟨by omega, by simp [streamOkN, hne],
+                    by simp [lengthOkN], hv.1.1, ?_⟩, by simpa [definedN] using hf6⟩
+                  simp [paddedN, hb]
+              · simp only [hin, ↓reduceIte, false_and, not_false_eq_true]
+      · simp only [hip, ↓reduceIte]
+        intro hS
+        simpa using hS.1.2
+    · have hb' : (true = bitN flags.val 3) = False := by simp at hb; rw [hb]; simp
+      simp only [hb', ↓reduceIte]
+      intro hS
+      have := (flags_push flags.val hfl true).mpr (by simpa using hS.2.1)
+      exact hb this.2
+
 end ProtoHttp2
