@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetCore.Groups.layer_Holds
+public import FictionetCore.Groups.layer_Pulled
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -48,5 +49,6 @@ structure layer.Takes (Self : Type _) (Self_Below : Type _) (Self_Above :
   refused : Self → Std.U64 → Self_UpperRefusal → Result Self
   held : Self → Result (Option Self_Above)
   held_refused : Self → Self_UpperRefusal → Result Self_Clause1_Answer
+  pull : Self → Std.U64 → Result ((layer.Pulled Self_Above) × Self)
 
 end fictionet_core
