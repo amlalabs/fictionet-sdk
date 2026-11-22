@@ -130,7 +130,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             return self.plan_syn(SYN | ACK);
         }
         if matches!(self.resend, Resend::First) {
-            return self.plan_resend();
+            return Some(self.plan_resend());
         }
         let text = self.sendable();
         let fin = self.fin_goes(text);
@@ -155,7 +155,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
                 text: 1,
             });
         }
-        if self.keep_alive_owed & (self.send.max == self.send.una) {
+        let owed = self.keep_alive_owed;
+        if matches!(owed, crate::conn::KeepAlive::Owed) & (self.send.max == self.send.una) {
             // A keep-alive (section 3.8.4): SEG.SEQ = SND.NXT-1, no data.
             return Some(Plan {
                 flags: ACK,
@@ -169,9 +170,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// Fast retransmit (RFC 5681 section 3.2, step 3): the first
     /// unacknowledged segment alone, from SND.UNA, at most one SMSS; the
     /// FIN with it when it is the last outstanding.
-    const fn plan_resend(&self) -> Option<Plan> {
+    const fn plan_resend(&self) -> Plan {
         let s = &self.send;
-        let text = min64(min64(sub0(s.max, s.una), s.buffer.len as u64), self.agreed.send_mss);
+        let text = min64(
+            min64(sub0(s.max, s.una), s.buffer.len as u64),
+            self.agreed.send_mss,
+        );
         let fin = match s.fin {
             Fin::Sent(at) => s.una + text == at,
             _ => false,
@@ -183,11 +187,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if fin {
             flags |= FIN;
         }
-        Some(Plan {
+        Plan {
             flags,
             seq: s.una,
             text,
-        })
+        }
     }
 
     /// The options of a segment with control bits `flags`: on a SYN, the

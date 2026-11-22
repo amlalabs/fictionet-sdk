@@ -14,7 +14,12 @@
 //! - Every data segment carries PSH; RFC 1122 section 4.2.2.2 requires it
 //!   on the last buffered one, and smoltcp sets it there alone.
 
-#![allow(clippy::too_many_lines, clippy::unreadable_literal)]
+#![allow(
+    clippy::too_many_lines,
+    clippy::unreadable_literal,
+    clippy::doc_markdown,
+    clippy::cloned_ref_to_slice_refs
+)]
 
 use super::harness::{
     BASE_MSS, Control, LISTEN_END, LOCAL_ADDR, LOCAL_END, LOCAL_PORT, LOCAL_SEQ, OTHER_ADDR,
@@ -101,9 +106,23 @@ fn established_mss(mss: u16, tx: usize, rx: usize) -> TestSocket {
 fn test_data_retransmit() {
     let mut s = socket_established();
     s.send_slice(b"abcdef").unwrap();
-    recv_exact(&mut s, 1000, &Repr { control: Control::Psh, ..text(0, b"abcdef") });
+    recv_exact(
+        &mut s,
+        1000,
+        &Repr {
+            control: Control::Psh,
+            ..text(0, b"abcdef")
+        },
+    );
     recv_nothing(&mut s, 1050);
-    recv_exact(&mut s, 2000, &Repr { control: Control::Psh, ..text(0, b"abcdef") });
+    recv_exact(
+        &mut s,
+        2000,
+        &Repr {
+            control: Control::Psh,
+            ..text(0, b"abcdef")
+        },
+    );
 }
 
 /// smoltcp's `test_congestion_window_limits_data_in_flight`: RFC 5681's
@@ -116,12 +135,26 @@ fn test_congestion_window_limits_data_in_flight() {
     let all = [b'x'; 8192];
     s.send_slice(&all).unwrap();
     for i in 0..4 {
-        recv_exact(&mut s, 0, &Repr { control: Control::Psh, ..text(1024 * i, &all[..1024]) });
+        recv_exact(
+            &mut s,
+            0,
+            &Repr {
+                control: Control::Psh,
+                ..text(1024 * i, &all[..1024])
+            },
+        );
     }
     recv_nothing(&mut s, 0);
     s.send(10, &ack(1024, 65535));
     for i in 4..6 {
-        recv_exact(&mut s, 10, &Repr { control: Control::Psh, ..text(1024 * i, &all[..1024]) });
+        recv_exact(
+            &mut s,
+            10,
+            &Repr {
+                control: Control::Psh,
+                ..text(1024 * i, &all[..1024])
+            },
+        );
     }
     recv_nothing(&mut s, 10);
 }
@@ -141,7 +174,14 @@ fn test_congestion_window_doesnt_limit_fast_retransmit() {
         s.send(10, &ack(0, 65535));
     }
     // The fast retransmit goes though cwnd is full.
-    recv_exact(&mut s, 20, &Repr { control: Control::Psh, ..text(0, &all[..1024]) });
+    recv_exact(
+        &mut s,
+        20,
+        &Repr {
+            control: Control::Psh,
+            ..text(0, &all[..1024])
+        },
+    );
 }
 
 /// smoltcp's `test_data_retransmit_bursts`: after the timeout cwnd is one
@@ -151,13 +191,41 @@ fn test_congestion_window_doesnt_limit_fast_retransmit() {
 fn test_data_retransmit_bursts() {
     let mut s = established_mss(6, 64, 64);
     s.send_slice(b"abcdef012345").unwrap();
-    recv_exact(&mut s, 0, &Repr { control: Control::Psh, ..text(0, b"abcdef") });
-    recv_exact(&mut s, 0, &Repr { control: Control::Psh, ..text(6, b"012345") });
+    recv_exact(
+        &mut s,
+        0,
+        &Repr {
+            control: Control::Psh,
+            ..text(0, b"abcdef")
+        },
+    );
+    recv_exact(
+        &mut s,
+        0,
+        &Repr {
+            control: Control::Psh,
+            ..text(6, b"012345")
+        },
+    );
     recv_nothing(&mut s, 0);
     recv_nothing(&mut s, 50);
-    recv_exact(&mut s, 1000, &Repr { control: Control::Psh, ..text(0, b"abcdef") });
+    recv_exact(
+        &mut s,
+        1000,
+        &Repr {
+            control: Control::Psh,
+            ..text(0, b"abcdef")
+        },
+    );
     recv_nothing(&mut s, 1550);
-    recv_exact(&mut s, 3000, &Repr { control: Control::Psh, ..text(0, b"abcdef") });
+    recv_exact(
+        &mut s,
+        3000,
+        &Repr {
+            control: Control::Psh,
+            ..text(0, b"abcdef")
+        },
+    );
 }
 
 /// smoltcp's `test_data_retransmit_bursts_half_ack`: the ACK of new data
@@ -171,7 +239,14 @@ fn test_data_retransmit_bursts_half_ack() {
     let _ = s.pull(0);
     s.send(5, &ack(6, 6));
     recv_nothing(&mut s, 1004);
-    recv_exact(&mut s, 1005, &Repr { control: Control::Psh, ..text(6, b"012345") });
+    recv_exact(
+        &mut s,
+        1005,
+        &Repr {
+            control: Control::Psh,
+            ..text(6, b"012345")
+        },
+    );
     recv_nothing(&mut s, 1550);
 }
 
@@ -183,7 +258,14 @@ fn test_retransmit_timer_restart_on_partial_ack() {
     let _ = s.pull(0);
     s.send(600, &ack(6, 6));
     recv_nothing(&mut s, 1599);
-    recv_exact(&mut s, 1600, &Repr { control: Control::Psh, ..text(6, b"012345") });
+    recv_exact(
+        &mut s,
+        1600,
+        &Repr {
+            control: Control::Psh,
+            ..text(6, b"012345")
+        },
+    );
 }
 
 #[test]
@@ -191,10 +273,31 @@ fn test_data_retransmit_bursts_half_ack_close() {
     let mut s = established_mss(6, 64, 64);
     s.send_slice(b"abcdef012345").unwrap();
     s.close();
-    recv_exact(&mut s, 0, &Repr { control: Control::Psh, ..text(0, b"abcdef") });
-    recv_exact(&mut s, 0, &Repr { control: Control::Fin, ..text(6, b"012345") });
+    recv_exact(
+        &mut s,
+        0,
+        &Repr {
+            control: Control::Psh,
+            ..text(0, b"abcdef")
+        },
+    );
+    recv_exact(
+        &mut s,
+        0,
+        &Repr {
+            control: Control::Fin,
+            ..text(6, b"012345")
+        },
+    );
     s.send(5, &ack(6, 6));
-    recv_exact(&mut s, 1005, &Repr { control: Control::Fin, ..text(6, b"012345") });
+    recv_exact(
+        &mut s,
+        1005,
+        &Repr {
+            control: Control::Fin,
+            ..text(6, b"012345")
+        },
+    );
     recv_nothing(&mut s, 1550);
 }
 
@@ -247,9 +350,30 @@ fn test_established_retransmit_reset_after_ack() {
 fn test_established_queue_during_retransmission() {
     let mut s = established_mss(6, 64, 64);
     s.send_slice(b"abcdef123456ABCDEF").unwrap();
-    recv_exact(&mut s, 1000, &Repr { control: Control::Psh, ..text(0, b"abcdef") });
-    recv_exact(&mut s, 1005, &Repr { control: Control::Psh, ..text(6, b"123456") });
-    recv_exact(&mut s, 1010, &Repr { control: Control::Psh, ..text(12, b"ABCDEF") });
+    recv_exact(
+        &mut s,
+        1000,
+        &Repr {
+            control: Control::Psh,
+            ..text(0, b"abcdef")
+        },
+    );
+    recv_exact(
+        &mut s,
+        1005,
+        &Repr {
+            control: Control::Psh,
+            ..text(6, b"123456")
+        },
+    );
+    recv_exact(
+        &mut s,
+        1010,
+        &Repr {
+            control: Control::Psh,
+            ..text(12, b"ABCDEF")
+        },
+    );
     recv(&mut s, 3000, &[text(0, b"abcdef")]);
     s.send(3005, &ack(12, 256));
     recv(&mut s, 3010, &[text(12, b"ABCDEF")]);
@@ -268,11 +392,44 @@ fn test_close_wait_retransmit_reset_after_ack() {
     s.send_slice(b"abcdef").unwrap();
     s.send_slice(b"123456").unwrap();
     s.send_slice(b"ABCDEF").unwrap();
-    recv(&mut s, 1000, &[Repr { payload: b"abcdef".to_vec(), ..ours(0, 1) }]);
-    s.send(1005, &Repr { seq_number: REMOTE_SEQ + 2, ..ack(6, 6) });
-    recv(&mut s, 1010, &[Repr { payload: b"123456".to_vec(), ..ours(6, 1) }]);
-    s.send(1015, &Repr { seq_number: REMOTE_SEQ + 2, ..ack(12, 6) });
-    recv(&mut s, 1020, &[Repr { payload: b"ABCDEF".to_vec(), ..ours(12, 1) }]);
+    recv(
+        &mut s,
+        1000,
+        &[Repr {
+            payload: b"abcdef".to_vec(),
+            ..ours(0, 1)
+        }],
+    );
+    s.send(
+        1005,
+        &Repr {
+            seq_number: REMOTE_SEQ + 2,
+            ..ack(6, 6)
+        },
+    );
+    recv(
+        &mut s,
+        1010,
+        &[Repr {
+            payload: b"123456".to_vec(),
+            ..ours(6, 1)
+        }],
+    );
+    s.send(
+        1015,
+        &Repr {
+            seq_number: REMOTE_SEQ + 2,
+            ..ack(12, 6)
+        },
+    );
+    recv(
+        &mut s,
+        1020,
+        &[Repr {
+            payload: b"ABCDEF".to_vec(),
+            ..ours(12, 1)
+        }],
+    );
 }
 
 #[test]
@@ -287,7 +444,14 @@ fn test_fin_wait_1_retransmit_reset_after_ack() {
     s.send(1005, &ack(6, 6));
     recv(&mut s, 1010, &[text(6, b"123456")]);
     s.send(1015, &ack(12, 6));
-    recv(&mut s, 1020, &[Repr { control: Control::Fin, ..text(12, b"ABCDEF") }]);
+    recv(
+        &mut s,
+        1020,
+        &[Repr {
+            control: Control::Fin,
+            ..text(12, b"ABCDEF")
+        }],
+    );
 }
 
 /// smoltcp's `test_fast_retransmit_after_triple_duplicate_ack`, with an
@@ -298,10 +462,38 @@ fn test_fin_wait_1_retransmit_reset_after_ack() {
 fn test_fast_retransmit_after_triple_duplicate_ack() {
     let mut s = established_mss(3, 64, 64);
     s.send_slice(b"aaaBBBcccDDDeeeFFF").unwrap();
-    recv_exact(&mut s, 1000, &Repr { control: Control::Psh, ..text(0, b"aaa") });
-    recv_exact(&mut s, 1005, &Repr { control: Control::Psh, ..text(3, b"BBB") });
-    recv_exact(&mut s, 1010, &Repr { control: Control::Psh, ..text(6, b"ccc") });
-    recv_exact(&mut s, 1015, &Repr { control: Control::Psh, ..text(9, b"DDD") });
+    recv_exact(
+        &mut s,
+        1000,
+        &Repr {
+            control: Control::Psh,
+            ..text(0, b"aaa")
+        },
+    );
+    recv_exact(
+        &mut s,
+        1005,
+        &Repr {
+            control: Control::Psh,
+            ..text(3, b"BBB")
+        },
+    );
+    recv_exact(
+        &mut s,
+        1010,
+        &Repr {
+            control: Control::Psh,
+            ..text(6, b"ccc")
+        },
+    );
+    recv_exact(
+        &mut s,
+        1015,
+        &Repr {
+            control: Control::Psh,
+            ..text(9, b"DDD")
+        },
+    );
     recv_nothing(&mut s, 1015);
     for time in [1050, 1055, 1060] {
         s.send(time, &ack(0, 256));
@@ -327,7 +519,14 @@ fn test_fast_retransmit_duplicate_detection_with_data() {
     s.send(1000, &ack(0, 256));
     assert_eq!(s.conn.congestion.duplicate_acks, 2);
     s.send(1000, &data(0, b"xxxxxx"));
-    recv(&mut s, 1000, &[Repr { window_len: 58, ..ours(3, 6) }]);
+    recv(
+        &mut s,
+        1000,
+        &[Repr {
+            window_len: 58,
+            ..ours(3, 6)
+        }],
+    );
     assert_eq!(s.conn.congestion.duplicate_acks, 2);
 }
 
@@ -414,7 +613,11 @@ fn test_retransmit_exponential_backoff() {
 fn test_data_retransmit_ack_more_than_expected() {
     let mut s = established_mss(6, 64, 64);
     s.send_slice(b"aaaaaabbbbbbcccccc").unwrap();
-    recv(&mut s, 0, &[text(0, b"aaaaaa"), text(6, b"bbbbbb"), text(12, b"cccccc")]);
+    recv(
+        &mut s,
+        0,
+        &[text(0, b"aaaaaa"), text(6, b"bbbbbb"), text(12, b"cccccc")],
+    );
     recv_nothing(&mut s, 50);
     recv(&mut s, 1000, &[text(0, b"aaaaaa")]);
     s.send(3000, &ack(6, 256));
@@ -447,9 +650,23 @@ fn test_retransmit_fin_wait() {
     );
     recv(&mut s, 0, &[ours(1, 1)]);
     recv_nothing(&mut s, 999);
-    recv(&mut s, 1000, &[Repr { control: Control::Fin, ..ours(0, 1) }]);
+    recv(
+        &mut s,
+        1000,
+        &[Repr {
+            control: Control::Fin,
+            ..ours(0, 1)
+        }],
+    );
     recv_nothing(&mut s, 2999);
-    recv(&mut s, 3000, &[Repr { control: Control::Fin, ..ours(0, 1) }]);
+    recv(
+        &mut s,
+        3000,
+        &[Repr {
+            control: Control::Fin,
+            ..ours(0, 1)
+        }],
+    );
 }
 
 // =============================================================================================
@@ -475,14 +692,28 @@ fn test_recv_out_of_recv_win() {
     s.send(0, &data(0, &[0; 32]));
     recv_nothing(&mut s, 0);
     s.send(0, &data(32, &[0; 1]));
-    recv(&mut s, 0, &[Repr { window_len: 31, ..ours(0, 33) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 31,
+            ..ours(0, 33)
+        }],
+    );
     s.recv_slice(&mut [0; 1]).unwrap();
     recv_nothing(&mut s, 0);
     // The 31 octets that fit the window offered are taken; the delayed ACK
     // goes 10 ms after.
     s.send(0, &data(33, &[0; 32]));
     recv_nothing(&mut s, 9);
-    recv(&mut s, 10, &[Repr { window_len: 1, ..ours(0, 64) }]);
+    recv(
+        &mut s,
+        10,
+        &[Repr {
+            window_len: 1,
+            ..ours(0, 64)
+        }],
+    );
 }
 
 #[test]
@@ -496,7 +727,14 @@ fn test_close_wait_no_window_update() {
         },
     );
     assert_eq!(s.state(), State::CloseWait);
-    recv(&mut s, 0, &[Repr { window_len: 60, ..ours(0, 5) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 60,
+            ..ours(0, 5)
+        }],
+    );
     assert_eq!(s.recv_slice(&mut [0; 32]), Ok(4));
     recv_nothing(&mut s, 0);
 }
@@ -513,7 +751,14 @@ fn test_time_wait_no_window_update() {
         },
     );
     assert_eq!(s.state(), State::TimeWait);
-    recv(&mut s, 0, &[Repr { window_len: 60, ..ours(1, 5) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 60,
+            ..ours(1, 5)
+        }],
+    );
     assert_eq!(s.recv_slice(&mut [0; 32]), Ok(4));
     recv_nothing(&mut s, 0);
 }
@@ -525,8 +770,22 @@ fn test_psh_transmit() {
     let mut s = established_mss(6, 64, 64);
     s.send_slice(b"abcdef").unwrap();
     s.send_slice(b"123456").unwrap();
-    recv_exact(&mut s, 0, &Repr { control: Control::Psh, ..text(0, b"abcdef") });
-    recv_exact(&mut s, 0, &Repr { control: Control::Psh, ..text(6, b"123456") });
+    recv_exact(
+        &mut s,
+        0,
+        &Repr {
+            control: Control::Psh,
+            ..text(0, b"abcdef")
+        },
+    );
+    recv_exact(
+        &mut s,
+        0,
+        &Repr {
+            control: Control::Psh,
+            ..text(6, b"123456")
+        },
+    );
 }
 
 #[test]
@@ -539,26 +798,61 @@ fn test_psh_receive() {
             ..data(0, b"abcdef")
         },
     );
-    recv(&mut s, 0, &[Repr { window_len: 58, ..ours(0, 6) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 58,
+            ..ours(0, 6)
+        }],
+    );
 }
 
 #[test]
 fn test_zero_window_ack() {
     let mut s = socket_established_with_buffer_sizes(64, 6);
     s.send(0, &data(0, b"abcdef"));
-    recv(&mut s, 0, &[Repr { window_len: 0, ..ours(0, 6) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 0,
+            ..ours(0, 6)
+        }],
+    );
     s.send(0, &data(6, b"123456"));
-    recv(&mut s, 0, &[Repr { window_len: 0, ..ours(0, 6) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 0,
+            ..ours(0, 6)
+        }],
+    );
 }
 
 #[test]
 fn test_zero_window_ack_not_rate_limited() {
     let mut s = socket_established_with_buffer_sizes(64, 6);
     s.send(0, &data(0, b"abcdef"));
-    recv(&mut s, 0, &[Repr { window_len: 0, ..ours(0, 6) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 0,
+            ..ours(0, 6)
+        }],
+    );
     for time in [0, 100] {
         s.send(time, &data(6, b"123456"));
-        recv(&mut s, time, &[Repr { window_len: 0, ..ours(0, 6) }]);
+        recv(
+            &mut s,
+            time,
+            &[Repr {
+                window_len: 0,
+                ..ours(0, 6)
+            }],
+        );
     }
 }
 
@@ -570,7 +864,14 @@ fn test_zero_window_ack_not_rate_limited() {
 fn test_zero_window_fin() {
     let mut s = socket_established_with_buffer_sizes(64, 6);
     s.send(0, &data(0, b"abcdef"));
-    recv(&mut s, 0, &[Repr { window_len: 0, ..ours(0, 6) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 0,
+            ..ours(0, 6)
+        }],
+    );
     s.send(
         0,
         &Repr {
@@ -579,27 +880,55 @@ fn test_zero_window_fin() {
         },
     );
     assert_eq!(s.state(), State::Established);
-    recv(&mut s, 0, &[Repr { window_len: 0, ..ours(0, 6) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 0,
+            ..ours(0, 6)
+        }],
+    );
 }
 
 #[test]
 fn test_zero_window_ack_on_window_growth() {
     let mut s = socket_established_with_buffer_sizes(64, 6);
     s.send(0, &data(0, b"abcdef"));
-    recv(&mut s, 0, &[Repr { window_len: 0, ..ours(0, 6) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 0,
+            ..ours(0, 6)
+        }],
+    );
     recv_nothing(&mut s, 0);
     s.recv(|b| {
         assert_eq!(&b[..3], b"abc");
         (3, ())
     })
     .unwrap();
-    recv(&mut s, 0, &[Repr { window_len: 3, ..ours(0, 6) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 3,
+            ..ours(0, 6)
+        }],
+    );
     s.recv(|b| {
         assert_eq!(b, b"def");
         (b.len(), ())
     })
     .unwrap();
-    recv(&mut s, 0, &[Repr { window_len: 6, ..ours(0, 6) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 6,
+            ..ours(0, 6)
+        }],
+    );
 }
 
 /// smoltcp's `test_window_update_with_delay_ack`: a window update goes
@@ -623,7 +952,14 @@ fn test_window_update_with_delay_ack() {
         (1, ())
     })
     .unwrap();
-    recv(&mut s, 5, &[Repr { window_len: 3, ..ours(0, 6) }]);
+    recv(
+        &mut s,
+        5,
+        &[Repr {
+            window_len: 3,
+            ..ours(0, 6)
+        }],
+    );
 }
 
 #[test]
@@ -641,13 +977,41 @@ fn test_fill_peer_window() {
 fn test_announce_window_after_read() {
     let mut s = socket_established_with_buffer_sizes(64, 6);
     s.send(0, &data(0, b"abc"));
-    recv(&mut s, 0, &[Repr { window_len: 3, ..ours(0, 3) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 3,
+            ..ours(0, 3)
+        }],
+    );
     s.recv(|b| (b.len(), ())).unwrap();
-    recv(&mut s, 0, &[Repr { window_len: 6, ..ours(0, 3) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 6,
+            ..ours(0, 3)
+        }],
+    );
     s.send(0, &data(6, b"def"));
-    recv(&mut s, 0, &[Repr { window_len: 6, ..ours(0, 3) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 6,
+            ..ours(0, 3)
+        }],
+    );
     s.send(0, &data(3, b"abc"));
-    recv(&mut s, 0, &[Repr { window_len: 0, ..ours(0, 9) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 0,
+            ..ours(0, 9)
+        }],
+    );
 }
 
 /// smoltcp's zero-window-probe tests: the persist timer runs while text
@@ -712,7 +1076,14 @@ fn test_zero_window_probe_not_capped_by_cwnd() {
     // The four segments are outstanding: at the retransmission timeout
     // nothing fits the zero window, so the first octet goes again alone as
     // the probe, though cwnd is full.
-    recv(&mut s, 1000, &[Repr { payload: all[..1].to_vec(), ..ours(0, 0) }]);
+    recv(
+        &mut s,
+        1000,
+        &[Repr {
+            payload: all[..1].to_vec(),
+            ..ours(0, 0)
+        }],
+    );
 }
 
 /// smoltcp's `test_zero_window_probe_backoff_nack_reply` and
@@ -856,7 +1227,14 @@ fn test_last_ack_timeout() {
     let mut s = socket_close_wait();
     s.close();
     s.set_timeout(Some(Duration::from_millis(1000)));
-    recv(&mut s, 100, &[Repr { control: Control::Fin, ..ours(0, 1) }]);
+    recv(
+        &mut s,
+        100,
+        &[Repr {
+            control: Control::Fin,
+            ..ours(0, 1)
+        }],
+    );
     assert_eq!(s.state(), State::LastAck);
     recv_nothing(&mut s, 1100);
     assert_eq!(s.state(), State::Closed);
@@ -961,7 +1339,14 @@ fn test_out_of_order() {
     })
     .unwrap();
     s.send(0, &data(0, b"abcdef"));
-    recv(&mut s, 0, &[Repr { window_len: 58, ..ours(0, 6) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 58,
+            ..ours(0, 6)
+        }],
+    );
     s.recv(|b| {
         assert_eq!(b, b"abcdef");
         (b.len(), ())
@@ -981,7 +1366,14 @@ fn test_buffer_wraparound_rx() {
         (b.len(), ())
     })
     .unwrap();
-    recv(&mut s, 0, &[Repr { window_len: 6, ..ours(0, 3) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 6,
+            ..ours(0, 3)
+        }],
+    );
     s.send(0, &data(3, b"defghi"));
     let mut got = [0; 6];
     assert_eq!(s.recv_slice(&mut got), Ok(6));
@@ -1074,7 +1466,14 @@ fn test_rx_close_fin_with_hole() {
             ..data(6, b"ghi")
         },
     );
-    recv(&mut s, 0, &[Repr { window_len: 61, ..ours(0, 3) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 61,
+            ..ours(0, 3)
+        }],
+    );
     s.recv(|d| {
         assert_eq!(d, b"abc");
         (3, ())
@@ -1127,7 +1526,14 @@ fn test_rx_close_rst_with_hole() {
     let mut s = socket_established();
     s.send(0, &data(0, b"abc"));
     s.send(0, &data(6, b"ghi"));
-    recv(&mut s, 0, &[Repr { window_len: 61, ..ours(0, 3) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 61,
+            ..ours(0, 3)
+        }],
+    );
     s.send(
         0,
         &Repr {
@@ -1135,7 +1541,14 @@ fn test_rx_close_rst_with_hole() {
             ..data(9, b"")
         },
     );
-    recv(&mut s, 0, &[Repr { window_len: 61, ..ours(0, 3) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 61,
+            ..ours(0, 3)
+        }],
+    );
     s.recv(|d| {
         assert_eq!(d, b"abc");
         (3, ())
@@ -1154,7 +1567,14 @@ fn test_delayed_ack() {
     s.set_ack_delay(Some(Duration::from_millis(10)));
     s.send(0, &data(0, b"abc"));
     recv_nothing(&mut s, 0);
-    recv(&mut s, 11, &[Repr { window_len: 61, ..ours(0, 3) }]);
+    recv(
+        &mut s,
+        11,
+        &[Repr {
+            window_len: 61,
+            ..ours(0, 3)
+        }],
+    );
 }
 
 #[test]
@@ -1182,7 +1602,14 @@ fn test_delayed_ack_reply() {
     })
     .unwrap();
     s.send_slice(b"xyz").unwrap();
-    recv(&mut s, 0, &[Repr { payload: b"xyz".to_vec(), ..ours(0, 3) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            payload: b"xyz".to_vec(),
+            ..ours(0, 3)
+        }],
+    );
 }
 
 /// smoltcp's `test_delayed_ack_every_rmss` and `..._or_more`: an ACK goes
@@ -1197,7 +1624,14 @@ fn test_delayed_ack_every_rmss() {
     s.send(0, &data(0, &vec![0; 535]));
     recv_nothing(&mut s, 0);
     s.send(0, &data(mss - 1, b"a"));
-    recv(&mut s, 0, &[Repr { window_len: 536, ..ours(0, mss) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 536,
+            ..ours(0, mss)
+        }],
+    );
     s.send(0, &data(mss, b"a"));
     recv_nothing(&mut s, 0);
 }
@@ -1239,9 +1673,23 @@ fn test_nagle_works_with_reduced_payload_from_options() {
         },
     );
     s.send_slice(b"abcdef").unwrap();
-    recv(&mut s, 0, &[Repr { timestamp: Some((0, 8)), ..text(0, b"abcdef") }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            timestamp: Some((0, 8)),
+            ..text(0, b"abcdef")
+        }],
+    );
     s.send_slice(&[0; 64 - 12]).unwrap();
-    recv(&mut s, 0, &[Repr { timestamp: Some((0, 8)), ..text(6, &[0; 52]) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            timestamp: Some((0, 8)),
+            ..text(6, &[0; 52])
+        }],
+    );
 }
 
 /// smoltcp's `test_final_packet_in_stream_doesnt_wait_for_nagle`: the last
@@ -1255,10 +1703,24 @@ fn test_final_packet_in_stream_doesnt_wait_for_nagle() {
     let mut s = established_mss(6, 64, 64);
     s.send_slice(b"abcdef0").unwrap();
     s.close();
-    recv_exact(&mut s, 0, &Repr { control: Control::Psh, ..text(0, b"abcdef") });
+    recv_exact(
+        &mut s,
+        0,
+        &Repr {
+            control: Control::Psh,
+            ..text(0, b"abcdef")
+        },
+    );
     recv_nothing(&mut s, 0);
     s.send(0, &ack(6, 256));
-    recv_exact(&mut s, 0, &Repr { control: Control::Fin, ..text(6, b"0") });
+    recv_exact(
+        &mut s,
+        0,
+        &Repr {
+            control: Control::Fin,
+            ..text(6, b"0")
+        },
+    );
 }
 
 #[test]
@@ -1304,15 +1766,47 @@ fn test_listen_on_address() {
 fn test_tsval_established_connection() {
     let mut s = socket_with_buffer_sizes(64, 64);
     s.listen(LISTEN_END).unwrap();
-    s.send(0, &Repr { timestamp: Some((7, 0)), ..their_syn() });
+    s.send(
+        0,
+        &Repr {
+            timestamp: Some((7, 0)),
+            ..their_syn()
+        },
+    );
     let _ = s.pull(0).expect("SYN,ACK");
-    s.send(0, &Repr { timestamp: Some((8, 0)), ..ack(0, 256) });
+    s.send(
+        0,
+        &Repr {
+            timestamp: Some((8, 0)),
+            ..ack(0, 256)
+        },
+    );
     s.send_slice(b"abcdef").unwrap();
-    recv(&mut s, 1, &[Repr { timestamp: Some((1, 8)), ..text(0, b"abcdef") }]);
-    s.send(2, &Repr { timestamp: Some((500, 1)), ..ack(6, 256) });
+    recv(
+        &mut s,
+        1,
+        &[Repr {
+            timestamp: Some((1, 8)),
+            ..text(0, b"abcdef")
+        }],
+    );
+    s.send(
+        2,
+        &Repr {
+            timestamp: Some((500, 1)),
+            ..ack(6, 256)
+        },
+    );
     assert_eq!(s.send_queue(), 0);
     s.send_slice(b"foobar").unwrap();
-    recv(&mut s, 3, &[Repr { timestamp: Some((3, 500)), ..text(6, b"foobar") }]);
+    recv(
+        &mut s,
+        3,
+        &[Repr {
+            timestamp: Some((3, 500)),
+            ..text(6, b"foobar")
+        }],
+    );
 }
 
 #[test]
@@ -1342,7 +1836,13 @@ fn test_tsval_disabled_in_remote_client() {
 #[test]
 fn test_tsval_disabled_in_local_server() {
     let mut s = socket_listen();
-    s.send(0, &Repr { timestamp: Some((500, 0)), ..their_syn() });
+    s.send(
+        0,
+        &Repr {
+            timestamp: Some((500, 0)),
+            ..their_syn()
+        },
+    );
     recv(
         &mut s,
         0,
@@ -1355,7 +1855,13 @@ fn test_tsval_disabled_in_local_server() {
             ..RECV_TEMPL
         }],
     );
-    s.send(0, &Repr { timestamp: Some((501, 0)), ..ack(0, 256) });
+    s.send(
+        0,
+        &Repr {
+            timestamp: Some((501, 0)),
+            ..ack(0, 256)
+        },
+    );
     assert_eq!(s.state(), State::Established);
 }
 
@@ -1397,7 +1903,21 @@ fn test_tsval_disabled_in_local_client() {
             ..SEND_TEMPL
         },
     );
-    recv(&mut s, 0, &[Repr { timestamp: Some((0, 500)), ..ours(0, 0) }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            timestamp: Some((0, 500)),
+            ..ours(0, 0)
+        }],
+    );
     s.send_slice(b"abcdef").unwrap();
-    recv(&mut s, 0, &[Repr { timestamp: Some((0, 500)), ..text(0, b"abcdef") }]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            timestamp: Some((0, 500)),
+            ..text(0, b"abcdef")
+        }],
+    );
 }

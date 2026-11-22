@@ -70,8 +70,8 @@ pub const fn invalid_remote(network: &Network) -> bool {
 pub const EPHEMERAL_FIRST: u16 = 49152;
 
 /// The ephemeral port of an active OPEN that names no local port, from the
-/// random value `draw` (RFC 6056 section 3.3.1, Algorithm 1: "next_ephemeral
-/// = min_ephemeral + (random() % num_ephemeral)").
+/// random value `draw` (RFC 6056 section 3.3.1, Algorithm 1:
+/// "`next_ephemeral = min_ephemeral + (random() % num_ephemeral)`").
 #[must_use]
 pub const fn ephemeral_port(draw: u32) -> u16 {
     EPHEMERAL_FIRST + (draw % 16384) as u16

@@ -27,8 +27,8 @@ pub use arrive::{ACK, FIN, PSH, RST, Reply, SYN, Seg, URG, acceptable, has, seg_
 pub use assemble::{Early, RUNS};
 pub use congestion::{Congestion, Recovery};
 pub use conn::{
-    Agreed, Bound, Conn, Ends, Fin, Idle, MSL_MS, Nagle, Opened, Reset, Scaling, Stamps, State,
-    Timers,
+    Agreed, Answered, Bound, Conn, Ends, Fin, Idle, KeepAlive, MSL_MS, Nagle, Opened, Reset,
+    Scaling, Stamps, State, Timers,
 };
 pub use output::{Built, Plan, shift_for};
 pub use ring::Ring;

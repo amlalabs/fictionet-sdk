@@ -133,7 +133,13 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
 
     /// Appends a datagram of `len` octets whose data is written in place
     /// after: answers where it lies, or `None` when there is no room.
-    pub fn reserve(&mut self, local: Address, remote: Address, port: u16, len: usize) -> Option<usize> {
+    pub fn reserve(
+        &mut self,
+        local: Address,
+        remote: Address,
+        port: u16,
+        len: usize,
+    ) -> Option<usize> {
         let Some(at) = self.place(len) else {
             return None;
         };

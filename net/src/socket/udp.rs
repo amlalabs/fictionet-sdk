@@ -291,7 +291,7 @@ impl<'a> Socket<'a> {
     /// The local and remote addresses a datagram to `meta` goes with: its
     /// own local address, else the socket's, else unspecified (the
     /// interface's, chosen when it goes).
-    fn addresses_for(&self, meta: &UdpMetadata) -> Result<(Address, Address), SendError> {
+    const fn addresses_for(&self, meta: &UdpMetadata) -> Result<(Address, Address), SendError> {
         if (self.row.port == 0) | (meta.endpoint.port == 0) | meta.endpoint.addr.is_unspecified() {
             return Err(SendError::Unaddressable);
         }
