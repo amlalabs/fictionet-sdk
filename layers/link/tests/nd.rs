@@ -198,7 +198,7 @@ fn drain(l: &mut Link<Arrays>, now: u64) -> Vec<Vec<u8>> {
     frames
 }
 
-fn hop(address: u128) -> Frame<usize> {
+fn hop(address: u128) -> Frame<u32> {
     Frame {
         next_hop: Address::V6(address.to_be_bytes()),
         bytes: 40,

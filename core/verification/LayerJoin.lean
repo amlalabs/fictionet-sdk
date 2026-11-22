@@ -106,7 +106,9 @@ structure Lawful (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (bo
       ((∃ ls : List (Told Ab A N), Inv s' (h ++ .below b :: answer a ++ ls.map Ev.lost) ∧
           (a = .Held → HeldOn m backUp Inv s' (h ++ .below b :: answer a ++ ls.map Ev.lost) now)) ∨
         (a = .Done ∧ Inv s' (h ++ [.offered b])))
-  call : ∀ {s h} (now : U64) (q : Q), Inv s h →
+  pull : ∀ {s h} (now : U64), Inv s h →
+    ∃ p s', m.pull s now = ok (p, s') ∧ Inv s' (h ++ pulled p)
+  call : ∀ {s h} (now : U64) (q : Q), api.admits s q → Inv s h →
     ∃ x s', api.call s now q = ok (x, s') ∧ Inv s' (h ++ [.above (.call q), .up (.answer x)])
   header : ∀ {s h} (rq : Rq), Inv s h → ∃ o, m.LayerInst.header s rq = ok o ∧
     (∀ hd, o = .Now hd → hd.len.val ≤ bound ∧ hd.least.val ≤ bound ∧
@@ -139,6 +141,10 @@ structure Answers (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (backUp : Ur → Ab 
     Inv s h → m.arrive s now b = ok (.Up x, s') → backUp why x →
     ∃ s'', m.refused s' now why = ok s'' ∧
       Inv s'' (h ++ [.below b, .up (.record x), .above (.refusal why)])
+  pulled : ∀ {s h s'} (now : U64) (x : Ab) (why : Ur),
+    Inv s h → m.pull s now = ok (.Up x, s') → backUp why x →
+    ∃ s'', m.refused s' now why = ok s'' ∧
+      Inv s'' (h ++ [.up (.record x), .above (.refusal why)])
 
 variable {E B U W D : Type} {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A}
   {r : Rfc E B U W D} {rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)}
@@ -175,9 +181,13 @@ theorem MeetsRfc.lawful (hm : MeetsRfc m api r rd bound back backUp Rel) :
       subst ha
       simpa [answer] using this
     · exact Or.inr ⟨da, _, r'⟩
+  pull := by
+    rintro s h now ⟨l, rel⟩
+    obtain ⟨p, s', es, e, r', -⟩ := hm.pull now rel
+    exact ⟨p, s', e, _, r'⟩
   call := by
-    rintro s h now q ⟨l, rel⟩
-    obtain ⟨x, s', es, e, r', -⟩ := hm.call now q rel
+    rintro s h now q ha ⟨l, rel⟩
+    obtain ⟨x, s', es, e, r', -⟩ := hm.call now q ha rel
     exact ⟨x, s', e, _, r'⟩
   header := by
     rintro s h rq ⟨l, rel⟩
@@ -223,6 +233,14 @@ theorem MeetsRfc.answers (hm : MeetsRfc m api r rd bound back backUp Rel) :
     · obtain ⟨s'', es', er, r'', -⟩ := k x rfl why hb
       exact ⟨s'', er, _, by simpa [answer] using r''⟩
     · cases c
+  pulled := by
+    rintro s h s' now x why ⟨l, rel⟩ ep hb
+    obtain ⟨p, s₁, es, e, -, -, -, k⟩ := hm.pull now rel
+    rw [ep] at e
+    simp only [ok.injEq, Prod.mk.injEq] at e
+    obtain ⟨rfl, rfl⟩ := e
+    obtain ⟨s'', es', er, r'', -⟩ := k x rfl why hb
+    exact ⟨s'', er, _, r''⟩
 
 end Contract
 
@@ -317,6 +335,7 @@ def chainApi (api : Api U Q' A') :
   call s now q := do
     let (x, u) ← api.call s.upper now q
     ok (x, { s with upper := u })
+  admits s q := api.admits s.upper q
 
 /-- Two parts joined by calls: the records the lower layer handed up are
 what was offered to the upper layer from below, taken or not, and what the
@@ -504,13 +523,68 @@ theorem chain_arrive (hl : Lawful lo api₁ b₁ back backM I₁) (ha : Answers 
     · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁]
     all_goals simp [lk.up, lk.down, eb, ev, ed, eu, ea, eh]
 
+/-- One step of what a chain owes up: a record its lower layer owes goes to
+the upper layer, which takes it, refuses it (the lower layer answers),
+holds it (and lets it go) or hands up its own record; when the lower layer
+owes none, the upper layer's own. -/
+theorem chain_pull (hl : Lawful lo api₁ b₁ back backM I₁) (ha : Answers lo backM I₁)
+    (hu : Lawful up api₂ b₂ backM backU I₂)
+    {s : layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq N KU Rq'}
+    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (inv : ChainInv lo I₁ I₂ s H) :
+    ∃ p s', (chainT up lo).pull s now = ok (p, s') ∧ ChainInv lo I₁ I₂ s' (H ++ pulled p) := by
+  obtain ⟨h₁, h₂, i₁, i₂, lk, eb, ev, ed, eu, ea, eh⟩ := inv
+  obtain ⟨p₁, s₁, e₁, j₁⟩ := hl.pull now i₁
+  cases p₁ with
+  | Nothing =>
+    obtain ⟨p₂, s₂, e₂, j₂⟩ := hu.pull now i₂
+    refine ⟨p₂, { s with lower := s₁, upper := s₂ }, ?_, _, _, j₁, j₂,
+      ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂]
+    all_goals cases p₂ <;> simp [pulled, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
+  | Taken =>
+    refine ⟨.Taken, { s with lower := s₁ }, ?_, _, h₂, j₁, i₂,
+      ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁]
+    all_goals simp [pulled, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
+  | Up x =>
+    obtain ⟨a₂, s₂, e₂, hb₂, j₂⟩ := hu.arrive now x i₂
+    rcases j₂ with ⟨ls₂, j₂, hk₂⟩ | ⟨rfl, j₂⟩
+    · cases a₂ with
+      | Done =>
+        refine ⟨.Taken, { s with lower := s₁, upper := s₂ }, ?_, _, _, j₁, j₂,
+          ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂]
+        all_goals simp [pulled, answer, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
+      | Refused why =>
+        obtain ⟨s₃, e₃, j₃⟩ := ha.pulled now x why i₁ e₁ hb₂
+        refine ⟨.Taken, { s with lower := s₃, upper := s₂ }, ?_, _, _, j₃, j₂,
+          ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂, e₃]
+        all_goals simp [pulled, answer, Item.asked, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
+      | Held =>
+        obtain ⟨s₂', er₂, j₂'⟩ := (hk₂ rfl).drop
+        refine ⟨.Taken, { s with lower := s₁, upper := s₂' }, ?_, _, _, j₁, j₂',
+          ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂, er₂]
+        all_goals simp [pulled, answer, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
+      | Up y =>
+        refine ⟨.Up y, { s with lower := s₁, upper := s₂ }, ?_, _, _, j₁, j₂,
+          ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂]
+        all_goals simp [pulled, answer, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
+    · refine ⟨.Taken, { s with lower := s₁, upper := s₂ }, ?_, _, _, j₁, j₂,
+        ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂]
+      all_goals simp [pulled, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
+
 theorem chain_call (hu : Lawful up api₂ b₂ backM backU I₂)
     {s : layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq N KU Rq'}
-    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (q : Q') (inv : ChainInv lo I₁ I₂ s H) :
+    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (q : Q') (ha : api₂.admits s.upper q)
+    (inv : ChainInv lo I₁ I₂ s H) :
     ∃ x s', (chainApi (L := L) (Bl := Bl) (Rf := Rf) (Rd := Rd) api₂).call s now q = ok (x, s') ∧
       ChainInv lo I₁ I₂ s' (H ++ [.above (.call q), .up (.answer x)]) := by
   obtain ⟨h₁, h₂, i₁, i₂, lk, eb, ev, ed, eu, ea, eh⟩ := inv
-  obtain ⟨x, s₂, e₂, j₂⟩ := hu.call now q i₂
+  obtain ⟨x, s₂, e₂, j₂⟩ := hu.call now q ha i₂
   refine ⟨x, { s with upper := s₂ }, ?_, h₁, _, i₁, j₂, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp [chainApi, e₂]
   all_goals simp [lk.up, lk.down, eb, ev, ed, eu, ea, eh, eh]
@@ -887,7 +961,8 @@ theorem chain_lawful (hl : Lawful lo api₁ b₁ back backM I₁) (ha : Answers 
     Lawful (chainT up lo) (chainApi (L := L) (Bl := Bl) (Rf := Rf) (Rd := Rd) api₂) (b₁ + b₂)
       back backU (ChainInv lo I₁ I₂) where
   arrive now b inv := chain_arrive hl ha hu now b inv
-  call now q inv := chain_call hu now q inv
+  pull now inv := chain_pull hl ha hu now inv
+  call now q ha inv := chain_call hu now q ha inv
   header rq inv := chain_header hl hu hpu hb rq inv
   want now rq inv := chain_want hl hu now rq inv
   prepare now inv := chain_prepare hl hu hb now inv
@@ -941,6 +1016,43 @@ theorem chain_answers (hl : Lawful lo api₁ b₁ back backM I₁)
         · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁,
             e₂] at ea
     · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁] at ea
+  pulled := by
+    intro s H s' now y why inv ep hb
+    obtain ⟨h₁, h₂, i₁, i₂, lk, eb, ev, ed, eu, ea', eh⟩ := inv
+    obtain ⟨p₁, s₁, e₁, j₁⟩ := hl.pull now i₁
+    cases p₁ with
+    | Nothing =>
+      obtain ⟨p₂, s₂, e₂, j₂⟩ := hu.pull now i₂
+      cases p₂ with
+      | Up y' =>
+        simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂] at ep
+        obtain ⟨rfl, rfl⟩ := ep
+        obtain ⟨s₃, er, j₃⟩ := hau.pulled now y' why i₂ e₂ hb
+        refine ⟨{ s with lower := s₁, upper := s₃ }, by simp [layer.Chain.Insts.Fictionet_coreLayerTakes.refused, er], _, _,
+          (by simpa [pulled] using j₁), j₃, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        all_goals simp [pulled, lk.up, lk.down, eb, ev, ed, eu, ea', eh]
+      | Taken => simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂] at ep
+      | Nothing => simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂] at ep
+    | Taken => simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁] at ep
+    | Up x =>
+      obtain ⟨a₂, s₂, e₂, hb₂, j₂⟩ := hu.arrive now x i₂
+      rcases j₂ with ⟨ls₂, j₂, hk₂⟩ | ⟨rfl, j₂⟩
+      · cases a₂ with
+        | Done => simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂] at ep
+        | Held =>
+          obtain ⟨s₂', er₂, -⟩ := (hk₂ rfl).drop
+          simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂, er₂] at ep
+        | Refused w =>
+          obtain ⟨s₃, e₃, -⟩ := ha.pulled now x w i₁ e₁ hb₂
+          simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂, e₃] at ep
+        | Up y' =>
+          simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂] at ep
+          obtain ⟨rfl, rfl⟩ := ep
+          obtain ⟨s₃, er, j₃⟩ := hau.refused now x y' why i₂ e₂ hb
+          refine ⟨{ s with lower := s₁, upper := s₃ }, by simp [layer.Chain.Insts.Fictionet_coreLayerTakes.refused, er], _, _, j₁, j₃,
+            ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          all_goals simp [pulled, answer, lk.up, lk.down, eb, ev, ed, eu, ea', eh]
+      · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂] at ep
 
 /-- A chain pads nothing behind its header when neither of its layers
 does: its least length is its lower layer's, or its upper layer's behind
@@ -1058,6 +1170,9 @@ def pairApi (a₁ : Api A Q₁ X₁) (a₂ : Api B Q₂ X₂) :
     | .Second q => do
       let (x, t) ← a₂.call s.second now q
       ok (.Second x, { s with second := t })
+  admits s
+    | .First q => a₁.admits s.first q
+    | .Second q => a₂.admits s.second q
 
 /-- The record a pair's refusal holds: `Neither` holds the record itself;
 a refusal of either layer holds what that layer's refusal holds. -/
@@ -1343,23 +1458,58 @@ theorem pair_arrive (hA : Lawful la a₁ bA back u₁ IA) (hB : Lawful lb a₂ b
     · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c1, c2]
     · simpa [answer] using Merge.neither b n mg en c1 c2
 
+/-- One step of what a pair owes up: its first layer's, else its
+second's, tagged. -/
+theorem pair_pull (hA : Lawful la a₁ bA back u₁ IA) (hB : Lawful lb a₂ bB back u₂ IB)
+    {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
+    {H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
+      (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)}
+    (now : U64) (inv : PairInv num IA IB s H) :
+    ∃ p s', (pairT num lb la).pull s now = ok (p, s') ∧ PairInv num IA IB s' (H ++ pulled p) := by
+  obtain ⟨h₁, h₂, i₁, i₂, mg⟩ := inv
+  obtain ⟨p₁, t₁, e₁, j₁⟩ := hA.pull now i₁
+  cases p₁ with
+  | Up a =>
+    refine ⟨.Up (.First a), { s with first := t₁ }, by simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull, e₁], _, h₂, j₁, i₂, ?_⟩
+    simpa [pulled, Ev.lift, Told.lift] using Merge.first [.up (.record a)] mg (by simp)
+  | Taken =>
+    refine ⟨.Taken, { s with first := t₁ }, by simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull, e₁], h₁, h₂,
+      by simpa [pulled] using j₁, i₂, by simpa [pulled] using mg⟩
+  | Nothing =>
+    simp only [pulled, List.append_nil] at j₁
+    obtain ⟨p₂, t₂, e₂, j₂⟩ := hB.pull now i₂
+    cases p₂ with
+    | Up b =>
+      refine ⟨.Up (.Second b), { s with first := t₁, second := t₂ }, by simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull, e₁, e₂],
+        h₁, _, j₁, j₂, ?_⟩
+      simpa [pulled, Ev.lift, Told.lift] using Merge.second [.up (.record b)] mg (by simp)
+    | Taken =>
+      refine ⟨.Taken, { s with first := t₁, second := t₂ }, by simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull, e₁, e₂], h₁, h₂,
+        j₁, by simpa [pulled] using j₂, by simpa [pulled] using mg⟩
+    | Nothing =>
+      refine ⟨.Nothing, { s with first := t₁, second := t₂ }, by simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull, e₁, e₂], h₁, h₂,
+        j₁, by simpa [pulled] using j₂, by simpa [pulled] using mg⟩
+
 theorem pair_call (hA : Lawful la a₁ bA back u₁ IA) (hB : Lawful lb a₂ bB back u₂ IB)
     {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
     {H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
       (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)}
-    (now : U64) (q : layer.Either Q₁ Q₂) (inv : PairInv num IA IB s H) :
+    (now : U64) (q : layer.Either Q₁ Q₂)
+    (ha : (pairApi (Bl := Bl) (Ab₁ := Ab₁) (Rf := Rf) (Ur₁ := Ur₁) (Rq₁ := Rq₁) (Rd := Rd)
+        (Ab₂ := Ab₂) (Ur₂ := Ur₂) (Rq₂ := Rq₂) a₁ a₂).admits s q)
+    (inv : PairInv num IA IB s H) :
     ∃ x s', (pairApi (Bl := Bl) (Ab₁ := Ab₁) (Rf := Rf) (Ur₁ := Ur₁) (Rq₁ := Rq₁) (Rd := Rd)
         (Ab₂ := Ab₂) (Ur₂ := Ur₂) (Rq₂ := Rq₂) a₁ a₂).call s now q = ok (x, s') ∧
       PairInv num IA IB s' (H ++ [.above (.call q), .up (.answer x)]) := by
   obtain ⟨h₁, h₂, i₁, i₂, mg⟩ := inv
   cases q with
   | First q =>
-    obtain ⟨x, t, e, j⟩ := hA.call now q i₁
+    obtain ⟨x, t, e, j⟩ := hA.call now q ha i₁
     refine ⟨.First x, { s with first := t }, by simp [pairApi, e], _, h₂, j, i₂, ?_⟩
     simpa [Ev.lift, Asked.lift, Told.lift] using
       Merge.first [.above (.call q), .up (.answer x)] mg (by simp)
   | Second q =>
-    obtain ⟨x, t, e, j⟩ := hB.call now q i₂
+    obtain ⟨x, t, e, j⟩ := hB.call now q ha i₂
     refine ⟨.Second x, { s with second := t }, by simp [pairApi, e], h₁, _, i₁, j, ?_⟩
     simpa [Ev.lift, Asked.lift, Told.lift] using
       Merge.second [.above (.call q), .up (.answer x)] mg (by simp)
@@ -1579,7 +1729,8 @@ theorem pair_lawful (hA : Lawful la a₁ bA back u₁ IA) (hB : Lawful lb a₂ b
         (Ab₂ := Ab₂) (Ur₂ := Ur₂) (Rq₂ := Rq₂) a₁ a₂)
       (max bA bB) (pairBack back) (pairBackUp u₁ u₂) (PairInv num IA IB) where
   arrive now b inv := pair_arrive hA hB total now b inv
-  call now q inv := pair_call hA hB now q inv
+  pull now inv := pair_pull hA hB now inv
+  call now q ha inv := pair_call hA hB now q ha inv
   header rq inv := pair_header hA hB rq inv
   want now rq inv := pair_want hA hB now rq inv
   prepare now inv := pair_prepare hA hB now inv
@@ -1650,6 +1801,39 @@ theorem pair_answers
         | First w => exact absurd hb (by simp [pairBackUp])
     · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive,
         en, c1, c2] at ea
+  pulled := by
+    intro s H s' now x why inv ep hb
+    obtain ⟨h₁, h₂, i₁, i₂, mg⟩ := inv
+    obtain ⟨p₁, t₁, e₁, j₁⟩ := hA.pull now i₁
+    cases p₁ with
+    | Up a =>
+      simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull, e₁] at ep
+      obtain ⟨rfl, rfl⟩ := ep
+      cases why with
+      | First w =>
+        obtain ⟨t₂, er, j₂⟩ := aA.pulled now a w i₁ e₁ hb
+        refine ⟨{ s with first := t₂ }, by simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.refused, er], _, h₂, j₂, i₂, ?_⟩
+        simpa [Ev.lift, Told.lift, Asked.lift] using
+          Merge.first [.up (.record a), .above (.refusal w)] mg (by simp)
+      | Second w => exact absurd hb (by simp [pairBackUp])
+    | Taken => simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull, e₁] at ep
+    | Nothing =>
+      simp only [pulled, List.append_nil] at j₁
+      obtain ⟨p₂, t₂, e₂, j₂⟩ := hB.pull now i₂
+      cases p₂ with
+      | Up b =>
+        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull, e₁, e₂] at ep
+        obtain ⟨rfl, rfl⟩ := ep
+        cases why with
+        | Second w =>
+          obtain ⟨t₃, er, j₃⟩ := aB.pulled now b w i₂ e₂ hb
+          refine ⟨{ s with first := t₁, second := t₃ }, by simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.refused, er], h₁, _, j₁,
+            j₃, ?_⟩
+          simpa [Ev.lift, Told.lift, Asked.lift] using
+            Merge.second [.up (.record b), .above (.refusal w)] mg (by simp)
+        | First w => exact absurd hb (by simp [pairBackUp])
+      | Taken => simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull, e₁, e₂] at ep
+      | Nothing => simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull, e₁, e₂] at ep
 
 /-- A pair pads nothing behind its header when neither of its layers
 does. -/
@@ -1698,6 +1882,20 @@ theorem Lawful.reach {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A}
     simp only [ok.injEq] at er'
     subst er'
     exact ⟨_, j⟩
+  | pull _ e ih =>
+    obtain ⟨h₁, i₁⟩ := ih
+    obtain ⟨p, s', e', j⟩ := hm.pull _ i₁
+    rw [e] at e'
+    simp only [ok.injEq, Prod.mk.injEq] at e'
+    obtain ⟨rfl, rfl⟩ := e'
+    exact ⟨_, j⟩
+  | pulledRefused _ ep hb er ih =>
+    obtain ⟨h₁, i₁⟩ := ih
+    obtain ⟨s₂, er', j⟩ := ha.pulled _ _ _ i₁ ep hb
+    rw [er] at er'
+    simp only [ok.injEq] at er'
+    subst er'
+    exact ⟨_, j⟩
   | release _ ea er ih =>
     obtain ⟨h₁, i₁⟩ := ih
     obtain ⟨a, s', e', -, j⟩ := hm.arrive _ _ i₁
@@ -1732,9 +1930,9 @@ theorem Lawful.reach {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A}
       subst er'
       exact ⟨_, j'⟩
     · cases c
-  | call _ e ih =>
+  | call _ ha e ih =>
     obtain ⟨h₁, i₁⟩ := ih
-    obtain ⟨x, s', e', j⟩ := hm.call _ _ i₁
+    obtain ⟨x, s', e', j⟩ := hm.call _ _ ha i₁
     rw [e] at e'
     simp only [ok.injEq, Prod.mk.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'

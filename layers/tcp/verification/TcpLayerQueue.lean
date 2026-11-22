@@ -358,9 +358,9 @@ theorem arrive_queue (s : Tcp M Bf Rw Ow) (now : U64)
       (fictionet_interface_datagrams.TransportError (Slice U8)
         fictionet_interface_datagrams.IcmpMessage)) a s'
     (hq : HostOk lw s)
-    (h : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageNoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendUsizeTupleSendRefusalTuple.arrive
+    (h : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageNoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
       mem s now b = ok (a, s')) : HostOk lw s' := by
-  unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageNoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendUsizeTupleSendRefusalTuple.arrive at h
+  unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageNoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive at h
   split at h
   · split at h
     · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h

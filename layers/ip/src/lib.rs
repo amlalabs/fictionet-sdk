@@ -34,9 +34,9 @@ pub use v4::{HEADER as HEADER4, V4, header_ok4};
 pub use v6::{HEADER as HEADER6, Problem, V6, Walked, walk};
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Sending, Takes};
+use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::{
-    Datagram, IcmpMessage, IpSend, PortUnreachable, SendRefusal, TransportError, Up, Upward,
+    Datagram, IcmpMessage, IpSend, PortUnreachable, SendRefusal, TransportError, Up, Upward, length,
 };
 use fictionet_interface_packets::{Frame, IpInput, LinkCast, Taken};
 
@@ -80,7 +80,7 @@ const fn refusal_of(why: Refusal<'_>) -> Option<(Datagram<&[u8]>, Refused)> {
 
 /// A transport's SEND, its payload written in place behind the header:
 /// the record carries the payload's length (RFC 1122 3.4 SEND's `len`).
-pub type Send = IpSend<usize, ()>;
+pub type Send = IpSend<u32, ()>;
 
 /// The most octets a 16-bit length field says.
 ///
@@ -92,16 +92,18 @@ pub const LENGTH_MAX: usize = 65_535;
 /// The longest payload of an IPv4 and an IPv6 datagram on a link of `mtu`:
 /// the length field's limit, and the MTU less the header.
 #[must_use]
-pub const fn payload_max(mtu: usize) -> (usize, usize) {
-    let v4 = mtu.saturating_sub(v4::HEADER);
-    let v6 = mtu.saturating_sub(v6::HEADER);
+pub const fn payload_limits(mtu: usize) -> (u32, u32) {
+    // Not named `v4` and `v6`: in the Lean translation a local named like
+    // a module hides the module.
+    let four = mtu.saturating_sub(v4::HEADER);
+    let six = mtu.saturating_sub(v6::HEADER);
     (
-        if v4 < LENGTH_MAX - v4::HEADER {
-            v4
+        length(if four < LENGTH_MAX - v4::HEADER {
+            four
         } else {
             LENGTH_MAX - v4::HEADER
-        },
-        if v6 < LENGTH_MAX { v6 } else { LENGTH_MAX },
+        }),
+        length(if six < LENGTH_MAX { six } else { LENGTH_MAX }),
     )
 }
 
@@ -228,7 +230,7 @@ pub struct Host<M: Memory> {
     /// The longest payload an IPv4 and an IPv6 datagram this host sends may
     /// carry: within the length field (RFC 791 3.1, RFC 8200 3) and the
     /// link's MTU less the header. Kept by `configured`.
-    pub payload_max: (usize, usize),
+    pub payload_max: (u32, u32),
 }
 
 impl<M: Memory> Host<M> {
@@ -248,7 +250,7 @@ impl<M: Memory> Host<M> {
             identification: 0,
             limit: Limit::new(),
             icmp: owed,
-            payload_max: payload_max(config.mtu),
+            payload_max: payload_limits(config.mtu),
         };
         host.v4.as_mut().fill(NO_CIDR4);
         host.v6.as_mut().fill(NO_CIDR6);
@@ -402,7 +404,7 @@ impl<M: Memory> Host<M> {
         &self,
         send: &Send,
         destination: u128,
-    ) -> Result<Option<Address>, Sending<Frame<usize>, SendRefusal>> {
+    ) -> Result<Option<Address>, Sending<Frame<u32>, SendRefusal>> {
         let Address::V6(s) = send.source else {
             return Err(Sending::Never(SendRefusal::Arguments));
         };
@@ -433,7 +435,7 @@ impl<M: Memory> Host<M> {
         reason = "asked twice for every unit sent: out of line it costs a call and the answer's copies"
     )]
     #[inline(always)]
-    pub fn header_for(&self, send: &Send) -> Sending<Frame<usize>, SendRefusal> {
+    pub fn header_for(&self, send: &Send) -> Sending<Frame<u32>, SendRefusal> {
         let (len, most, hop) = match send.destination {
             Address::V4(d) => {
                 let Address::V4(s) = send.source else {
@@ -463,7 +465,7 @@ impl<M: Memory> Host<M> {
             len,
             requested: Frame {
                 next_hop,
-                bytes: len + send.payload,
+                bytes: length(len) + send.payload,
                 tos: send.tos,
             },
             least: 0,
@@ -507,7 +509,7 @@ impl<M: Memory> Ip<M> {
     /// Forgets the routes looked up, after a change to the configuration.
     pub const fn configured(&mut self) {
         self.host.last4 = (0, None);
-        self.host.payload_max = payload_max(self.host.config.mtu);
+        self.host.payload_max = payload_limits(self.host.config.mtu);
     }
 
     /// Ends every reassembly whose deadline has come by `now` (RFC 1122
@@ -586,22 +588,32 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
             None => None,
         }
     }
+
+    /// IP owes its transports no record with no datagram.
+    #[allow(
+        clippy::inline_always,
+        reason = "asked before every prepare: it answers nothing and must cost nothing"
+    )]
+    #[inline(always)]
+    fn pull(&mut self, _now: u64) -> Pulled<Above<'a>> {
+        Pulled::Nothing
+    }
 }
 
 impl<M: Memory> Layer for Ip<M> {
     type Request = Send;
-    type Requested = Frame<usize>;
+    type Requested = Frame<u32>;
     type Unsendable = SendRefusal;
 
     #[inline]
-    fn header(&self, request: &Send) -> Sending<Frame<usize>, SendRefusal> {
+    fn header(&self, request: &Send) -> Sending<Frame<u32>, SendRefusal> {
         self.host.header_for(request)
     }
 
     fn want(&mut self, _now: u64, _request: &Send) {}
 
     #[inline]
-    fn prepare(&mut self, now: u64) -> Option<Header<Frame<usize>>> {
+    fn prepare(&mut self, now: u64) -> Option<Header<Frame<u32>>> {
         if self.reasm.wake() <= now {
             self.expire(now);
         }

@@ -378,6 +378,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// The state after the built segment went at `now`: the window it
     /// offered is the one offered from now on.
+    #[allow(
+        clippy::inline_always,
+        reason = "once for every segment sent: a second caller (a segment IP refused) must not take it out of the path"
+    )]
+    #[inline(always)]
     pub fn sent(&mut self, built: &Built, now: u64) {
         let plan = &built.plan;
         if matches!(self.resend, Resend::First) & (plan.seq == self.send.una) {

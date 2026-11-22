@@ -22,7 +22,7 @@ pub mod nd;
 pub mod ndwire;
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Header, Holds, Layer, Sending, Takes};
+use fictionet_core::layer::{Arrival, Header, Holds, Layer, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_frames::{Device, Wire};
 use fictionet_interface_packets::{Frame, IpInput, LinkCast, Taken};
@@ -42,7 +42,7 @@ pub const MIN_FRAME: usize = 60;
 /// The longest IP datagram an Ethernet frame carries (RFC 894: "the
 /// maximum length of an IP datagram sent over an Ethernet is 1500
 /// octets").
-pub const MTU: usize = 1500;
+pub const MTU: u32 = 1500;
 /// IPv4's `EtherType`.
 const IPV4: u16 = 0x0800;
 /// ARP's `EtherType`.
@@ -623,10 +623,20 @@ impl<'a, M: Memory> Takes<'a> for Link<M> {
     }
 
     fn held_refused(&self, _why: Taken) {}
+
+    /// The link owes IP no record with no frame.
+    #[allow(
+        clippy::inline_always,
+        reason = "asked before every prepare: it answers nothing and must cost nothing"
+    )]
+    #[inline(always)]
+    fn pull(&mut self, _now: u64) -> Pulled<IpInput<&'a [u8]>> {
+        Pulled::Nothing
+    }
 }
 
 impl<M: Memory> Layer for Link<M> {
-    type Request = Frame<usize>;
+    type Request = Frame<u32>;
     type Requested = Device;
     type Unsendable = SendRefusal;
 
@@ -636,7 +646,7 @@ impl<M: Memory> Layer for Link<M> {
     /// cannot resolve because the interface has no IPv4 address to ask
     /// from (RFC 826: a request carries the sender's protocol address).
     #[inline]
-    fn header(&self, request: &Frame<usize>) -> Sending<Device, SendRefusal> {
+    fn header(&self, request: &Frame<u32>) -> Sending<Device, SendRefusal> {
         if matches!(self.medium, Medium::Ip) {
             return Sending::Now(Header {
                 len: 0,
@@ -660,7 +670,7 @@ impl<M: Memory> Layer for Link<M> {
         Sending::Later
     }
 
-    fn want(&mut self, now: u64, request: &Frame<usize>) {
+    fn want(&mut self, now: u64, request: &Frame<u32>) {
         if matches!(self.medium, Medium::Ip) {
             return;
         }
@@ -712,7 +722,7 @@ impl<M: Memory> Layer for Link<M> {
         reason = "the header of every frame sent: part of the fused pass, not a call"
     )]
     #[inline(always)]
-    fn wrap(&mut self, now: u64, request: &Frame<usize>, out: &mut [u8]) {
+    fn wrap(&mut self, now: u64, request: &Frame<u32>, out: &mut [u8]) {
         if matches!(self.medium, Medium::Ip) {
             return;
         }

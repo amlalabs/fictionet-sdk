@@ -4,6 +4,7 @@
 
 use fictionet_core::Address;
 use fictionet_core::layer::Header;
+use fictionet_interface_datagrams::length;
 use fictionet_interface_packets::Frame;
 
 use crate::memory::{Layout, Memory};
@@ -100,7 +101,7 @@ impl<M: Memory> Icmp<M> {
     /// The first message's length and next hop.
     #[must_use]
     #[inline]
-    pub fn front(&self) -> Option<Header<Frame<usize>>> {
+    pub fn front(&self) -> Option<Header<Frame<u32>>> {
         if self.len == 0 {
             return None;
         }
@@ -110,13 +111,13 @@ impl<M: Memory> Icmp<M> {
     /// The first message's length and next hop, one being owed. Out of
     /// line: `front` is asked in every pull, and a message is rarely owed.
     #[inline(never)]
-    fn first(&self) -> Header<Frame<usize>> {
+    fn first(&self) -> Header<Frame<u32>> {
         let m = self.queue.as_ref()[self.start];
         Header {
             len: m.len,
             requested: Frame {
                 next_hop: m.hop,
-                bytes: m.len,
+                bytes: length(m.len),
                 tos: 0,
             },
             least: 0,
