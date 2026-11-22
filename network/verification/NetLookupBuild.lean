@@ -850,9 +850,9 @@ theorem prefix_valid (address : fictionet_core.addresses.Address) (length : U8) 
     (specRoute (⟨address, length⟩, port)).network.Valid := by
   refine ⟨?_, h⟩
   cases address with
-  | V4 v => have := v.hBounds; simp_all [specRoute, NetHeader.specAddress, NetworkSpec.Address.Valid,
+  | V4 v => have := (core.num.U32.from_be_bytes v).hBounds; simp_all [specRoute, NetHeader.specAddress, NetworkSpec.Address.Valid,
       NetworkSpec.Address.value, NetworkSpec.Address.width]
-  | V6 v => have := v.hBounds; simp_all [specRoute, NetHeader.specAddress, NetworkSpec.Address.Valid,
+  | V6 v => have := (core.num.U128.from_be_bytes v).hBounds; simp_all [specRoute, NetHeader.specAddress, NetworkSpec.Address.Valid,
       NetworkSpec.Address.value, NetworkSpec.Address.width]
 
 /-! ## The routing table -/
@@ -1046,7 +1046,7 @@ theorem port_for_route (r : NetLookup.Routing) (h : Answers r) (wanted : fiction
     have ha : (NetHeader.specAddress (.V4 v)).Valid := by
       simp only [NetHeader.specAddress, NetworkSpec.Address.Valid, NetworkSpec.Address.value,
         NetworkSpec.Address.width]
-      have := v.hBounds; simp_all
+      have := (core.num.U32.from_be_bytes v).hBounds; simp_all
     rw [hp, ← deepest_route]
     simp only [treeOf, widthOf]
     rw [best_tree hw4, ← alignedOf_spec]
@@ -1056,7 +1056,7 @@ theorem port_for_route (r : NetLookup.Routing) (h : Answers r) (wanted : fiction
     have ha : (NetHeader.specAddress (.V6 v)).Valid := by
       simp only [NetHeader.specAddress, NetworkSpec.Address.Valid, NetworkSpec.Address.value,
         NetworkSpec.Address.width]
-      have := v.hBounds; simp_all
+      have := (core.num.U128.from_be_bytes v).hBounds; simp_all
     rw [hp, ← deepest_route]
     simp only [treeOf, widthOf]
     rw [best_tree hw6, ← alignedOf_spec]

@@ -50,9 +50,10 @@ def Icmp.answer6
       let m1 ← Slice.update m 0#usize 129#u8
       let m2 ← Slice.update m1 1#usize 0#u8
       let m3 ← sign m2 (some (source, sender))
+      let a ← fictionet_core.addresses.Address.v6 source
+      let a1 ← fictionet_core.addresses.Address.v6 sender
       let message1 := as_mut_back m3
-      Icmp.reply MemoryInst self (fictionet_core.addresses.Address.V6 source)
-        (fictionet_core.addresses.Address.V6 sender) 58#u8
+      Icmp.reply MemoryInst self a a1 58#u8
         fictionet_interface_datagrams.Leading.NONE message1
 
 end fictionet_engine_icmp

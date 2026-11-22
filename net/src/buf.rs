@@ -129,19 +129,6 @@ impl Buf {
     pub const fn len(&self) -> usize {
         self.end - self.start
     }
-
-    /// The same storage, showing the octets from `start` up to `end` of the
-    /// ones this shows, cut to them. Nothing is copied.
-    #[must_use]
-    pub fn part(&self, start: usize, end: usize) -> Self {
-        let end = end.min(self.len());
-        let start = start.min(end);
-        Self {
-            data: self.data.clone(),
-            start: self.start + start,
-            end: self.start + end,
-        }
-    }
 }
 
 /// A packet the engines read and narrow: `part` keeps the storage and

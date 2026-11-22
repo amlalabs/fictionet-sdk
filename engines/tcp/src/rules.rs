@@ -10,7 +10,6 @@
 use fictionet_codec::parse::Bytewise;
 use fictionet_core::Address;
 
-use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::pool::Packets;
 use fictionet_core::rtt::{Tcp as Estimator, TcpSample};
 
@@ -35,7 +34,7 @@ use crate::types::{
 };
 use crate::wire::{Reading, segment_of};
 use crate::{
-    Call, Command, Datagram, IcmpMessage, IpSend, IpUp, Mptcp, Reply, TcpConnection,
+    Call, Command, Datagram, IcmpMessage, IpSend, IpUp, Mptcp, Opening, Reply, TcpConnection,
     TransportError, Upward, carries, send_of,
 };
 use fictionet_proto_tcp::segment::Decoded;
@@ -2686,21 +2685,28 @@ impl<M: Memory> TcpConnection<M> {
         }
     }
 
-    /// `stepCore` for the application's commands (the many-streams
-    /// interface's `Command`): OPEN, active and passive, a call on the
-    /// stream, and STATUS. Returns the R2 refresh flag.
-    pub(crate) fn command_core(&mut self, command: Command<M>) -> bool {
-        match command {
-            streams::Command::Open {
+    /// `stepCore` for the application's OPEN, active and passive (the
+    /// many-streams interface's `Opening`). Returns the R2 refresh flag.
+    pub(crate) fn opening_core(&mut self, opening: Opening<M>) -> bool {
+        match opening {
+            streams::Opening::Open {
                 endpoint,
                 receive,
                 send,
             } => self.open(endpoint, receive, send),
-            streams::Command::Listen {
+            streams::Opening::Listen {
                 endpoint,
                 receive,
                 send,
             } => self.listen(endpoint, receive, send),
+        }
+    }
+
+    /// `stepCore` for the application's commands (the many-streams
+    /// interface's `Command`): a call on the stream, STATUS and the
+    /// settings. Returns the R2 refresh flag.
+    pub(crate) fn command_core(&mut self, command: Command) -> bool {
+        match command {
             streams::Command::Stream { call, .. } => self.call(call),
             streams::Command::Status { .. } => {
                 self.status();
@@ -2713,12 +2719,11 @@ impl<M: Memory> TcpConnection<M> {
     /// A call on the connection's stream (RFC 9293 sections 3.9.1.2 to
     /// 3.9.1.4 and 3.9.1.6). A SEND's timeout and settings go first, so
     /// they hold for its octets, whether or not the SEND is refused.
-    fn call(&mut self, call: Call<M>) -> bool {
+    fn call(&mut self, call: Call) -> bool {
         match call {
-            streams::Call::Send { mut data, params } => {
+            streams::Call::Send { count, params } => {
                 self.time_out(params.timeout_ms);
-                data.normalize_bounds();
-                self.write(&data, params.urgent, params.push);
+                self.write(count, params.urgent, params.push);
                 false
             }
             streams::Call::Receive { count } => {
@@ -3055,12 +3060,14 @@ impl<M: Memory> TcpConnection<M> {
         self.report(Report::Aborted);
     }
 
-    /// `stepCore`'s SEND (RFC 9293 sections 3.9.1.2 and 3.10.2). Every
+    /// `stepCore`'s SEND (RFC 9293 sections 3.9.1.2 and 3.10.2) of the
+    /// `length` octets the application wrote in the free room of the send
+    /// buffer (`TcpConnection::writable_front_mut`). Every
     /// segment that ends the queued text carries PSH (`TcpSpec.PushOk`),
     /// which is what a set PUSH flag asks; an unset one asks nothing more,
     /// so `push` changes nothing here. A SEND of no octets sends nothing,
     /// so it has no urgent pointer to set either.
-    fn write(&mut self, data: &Octets<M::Packet>, urgent: bool, push: bool) {
+    fn write(&mut self, length: u64, urgent: bool, push: bool) {
         let _ = push;
         let state = self.tcb.state;
         if state == State::Listen {
@@ -3076,7 +3083,6 @@ impl<M: Memory> TcpConnection<M> {
             self.refuse(error);
             return;
         }
-        let length = data.len() as u64;
         // A SEND of no octets is carried out with nothing to queue, URGENT
         // or not: RFC 9293 section 3.10.2 has no error for it
         // (`TcpProtoSpec.RefusedOk`).
@@ -3092,8 +3098,8 @@ impl<M: Memory> TcpConnection<M> {
             return;
         }
         // The send buffer retains at most `unsent + flight` octets of its
-        // `send_capacity`, so the copy is taken.
-        if self.send_buffer.push(data.bytes()) {
+        // `send_capacity`, so the octets written after them are taken.
+        if self.send_buffer.commit(length) {
             if urgent {
                 self.tcb.snd_up = Some(self.tcb.snd_next + self.unsent + length);
             }
@@ -3190,7 +3196,7 @@ impl<M: Memory> TcpConnection<M> {
                 _ => false,
             },
             Upward::Error { e, .. } => {
-                self.receive_icmp(icmp_reading(&e.error.control.source, &e.error.message));
+                self.receive_icmp(icmp_reading(&e.source(), &e.message()));
                 false
             }
             Upward::None => false,

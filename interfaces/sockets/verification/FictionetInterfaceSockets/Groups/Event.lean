@@ -5,6 +5,8 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetInterfaceStreams.Groups.Notice
 public import FictionetInterfaceSockets.Groups.CallError
+public import FictionetInterfaceSockets.Groups.Opening
+public import FictionetInterfaceSockets.Groups.Asked
 public import FictionetInterfaceSockets.Groups.Command
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,30 +29,30 @@ namespace fictionet_interface_sockets
     Source: 'interfaces/sockets/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
-inductive Event (E : Type _) (P : Type _) (F : Type _) (B : Type _) (D :
-  Type _) (M : Type _) (I : Type _) (X : Type _) (R : Type _) (C : Type _)
-  where
-| Bound : fictionet_core.pool.Id → Event E P F B D M I X R C
-| Refused : Command E F B D X → CallError → Event E P F B D M I X R C
-| NewConnection : fictionet_core.pool.Id → P → Event E P F B D M I X R C
+inductive Event (P : Type _) (F : Type _) (D : Type _) (M : Type _) (I :
+  Type _) (X : Type _) (R : Type _) (C : Type _) where
+| Bound : fictionet_core.pool.Id → Event P F D M I X R C
+| Refused : Command D X → CallError → Event P F D M I X R C
+| RefusedOpening : Asked → F → F → CallError → Event P F D M I X R C
+| NewConnection : fictionet_core.pool.Id → P → Event P F D M I X R C
 | Accepted :
   fictionet_core.pool.Id →
   fictionet_core.pool.Id →
   P →
-  Event E P F B D M I X R C
-| Opening : fictionet_core.pool.Id → Event E P F B D M I X R C
-| Opened : fictionet_core.pool.Id → P → Event E P F B D M I X R C
+  Event P F D M I X R C
+| Opening : fictionet_core.pool.Id → Event P F D M I X R C
+| Opened : fictionet_core.pool.Id → P → Event P F D M I X R C
 | Stream :
   fictionet_core.pool.Id →
   fictionet_interface_streams.Notice R C →
-  Event E P F B D M I X R C
-| Closed : fictionet_core.pool.Id → F → F → Event E P F B D M I X R C
-| Released : fictionet_core.pool.Id → F → F → Event E P F B D M I X R C
-| Status : fictionet_core.pool.Id → I → Event E P F B D M I X R C
-| Writable : fictionet_core.pool.Id → Std.Usize → Event E P F B D M I X R C
+  Event P F D M I X R C
+| Closed : fictionet_core.pool.Id → F → F → Event P F D M I X R C
+| Released : fictionet_core.pool.Id → F → F → Event P F D M I X R C
+| Status : fictionet_core.pool.Id → I → Event P F D M I X R C
+| Writable : fictionet_core.pool.Id → Std.Usize → Event P F D M I X R C
 | Udp :
   fictionet_interface_datagrams_with_ports.FromUdp fictionet_core.pool.Id D M
     →
-  Event E P F B D M I X R C
+  Event P F D M I X R C
 
 end fictionet_interface_sockets

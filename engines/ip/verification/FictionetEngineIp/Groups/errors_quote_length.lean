@@ -102,8 +102,7 @@ def errors.build_error
                 core.array.Array.index_mut (core.ops.index.IndexMutSlice
                   (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) pseudo
                   { «end» := 16#usize }
-              let a ← lift (core.num.U128.to_be_bytes s3)
-              let s6 ← lift (Array.to_slice a)
+              let s6 ← lift (Array.to_slice s3)
               let s7 ←
                 core.slice.Slice.copy_from_slice core.marker.CopyU8 s5 s6
               let pseudo1 := index_mut_back1 s7
@@ -111,8 +110,7 @@ def errors.build_error
                 core.array.Array.index_mut (core.ops.index.IndexMutSlice
                   (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) pseudo1
                   { start := 16#usize, «end» := 32#usize }
-              let a1 ← lift (core.num.U128.to_be_bytes d)
-              let s9 ← lift (Array.to_slice a1)
+              let s9 ← lift (Array.to_slice d)
               let s10 ←
                 core.slice.Slice.copy_from_slice core.marker.CopyU8 s8 s9
               let pseudo2 := index_mut_back2 s10
@@ -121,8 +119,8 @@ def errors.build_error
                   (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) pseudo2
                   { start := 32#usize, «end» := 36#usize }
               let i10 ← lift (UScalar.cast .U32 size)
-              let a2 ← lift (core.num.U32.to_be_bytes i10)
-              let s12 ← lift (Array.to_slice a2)
+              let a ← lift (core.num.U32.to_be_bytes i10)
+              let s12 ← lift (Array.to_slice a)
               let s13 ←
                 core.slice.Slice.copy_from_slice core.marker.CopyU8 s11 s12
               let pseudo3 := index_mut_back3 s13
