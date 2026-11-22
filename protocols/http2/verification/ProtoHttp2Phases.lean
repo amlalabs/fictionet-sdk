@@ -11,6 +11,7 @@ open Aeneas Aeneas.Std Result fictionet_proto_http2
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 set_option linter.unnecessarySeqFocus false
+set_option linter.unreachableTactic false
 
 namespace ProtoHttp2
 
@@ -85,17 +86,17 @@ theorem hpStep_last (pre : List U8) (hk : pre.length = 8) (b : U8) :
     rw [u32_val, Nat.mod_mod_of_dvd _ (by decide)]
 
 /-- A parser that has read the header octets `pre`, at most eight. -/
-def hdrCfg (pre : List U8) : Cfg := { c0 with hp := hpOf pre, read := pre.length }
+def hdrCfg (mx : U32) (pre : List U8) : Cfg := { c0 mx with hp := hpOf pre, read := pre.length }
 
-theorem hdrCfg_nil : hdrCfg [] = c0 := rfl
+theorem hdrCfg_nil (mx : U32) : hdrCfg mx [] = c0 mx := rfl
 
-theorem fullC_hdr (pre : List U8) : fullC (hdrCfg pre) = false := rfl
+theorem fullC_hdr (mx : U32) (pre : List U8) : fullC (hdrCfg mx pre) = false := rfl
 
 theorem max_big : 2 ^ 32 - 1 ≤ Usize.max := by
   have := usize_big; rw [usize_max_eq]; omega
 
-theorem hdr_step (pre : List U8) (hk : pre.length ≤ 7) (b : U8) :
-    byteC (hdrCfg pre) b = hdrCfg (pre ++ [b]) := by
+theorem hdr_step (mx : U32) (pre : List U8) (hk : pre.length ≤ 7) (b : U8) :
+    byteC (hdrCfg mx pre) b = hdrCfg mx (pre ++ [b]) := by
   have := max_big
   have hn : ¬ Usize.max < pre.length + 1 := by omega
   simp only [byteC, fullC_hdr, Bool.false_eq_true, ↓reduceIte]
@@ -108,15 +109,13 @@ theorem hdr_step (pre : List U8) (hk : pre.length ≤ 7) (b : U8) :
 /-- The nine header octets as the frame header the parser reads. -/
 def hdrFull (h9 : List U8) : http2.FrameHeader := hdrOf h9
 
-theorem hdr_last (pre : List U8) (hk : pre.length = 8) (b : U8) :
-    byteC (hdrCfg pre) b =
-      match fieldsN (hdrOf (pre ++ [b])).length.val (hdrOf (pre ++ [b])).kind.val
+theorem hdr_last (mx : U32) (pre : List U8) (hk : pre.length = 8) (b : U8) :
+    byteC (hdrCfg mx pre) b =
+      match fieldsN mx.val (hdrOf (pre ++ [b])).length.val (hdrOf (pre ++ [b])).kind.val
           (hdrOf (pre ++ [b])).flags.val (hdrOf (pre ++ [b])).stream.val with
-      | .Err e => refusal e
+      | .Err e => refusal mx e
       | .Ok w =>
-        match advanceC { c0 with hp := hp9 (pre ++ [b]), seen := hdrOf (pre ++ [b]), state := .Fields, read := 9, want := w } with
-        | .ok c' => c'
-        | .error e => refusal e := by
+        settleC mx (advanceC { c0 mx with hp := hp9 (pre ++ [b]), seen := hdrOf (pre ++ [b]), state := .Fields, read := 9, want := w }) := by
   have := max_big
   have hn : ¬ Usize.max < pre.length + 1 := by omega
   simp only [byteC, fullC_hdr, Bool.false_eq_true, ↓reduceIte]
@@ -124,10 +123,10 @@ theorem hdr_last (pre : List U8) (hk : pre.length = 8) (b : U8) :
   simp only [hpOf] at e
   simp only [advByteC, hdrCfg, c0, hpOf]
   simp only [hn, ↓reduceIte, e, fedFound]
-  cases fieldsN (hdrOf (pre ++ [b])).length.val (hdrOf (pre ++ [b])).kind.val
+  cases fieldsN mx.val (hdrOf (pre ++ [b])).length.val (hdrOf (pre ++ [b])).kind.val
       (hdrOf (pre ++ [b])).flags.val (hdrOf (pre ++ [b])).stream.val with
   | Err e => rfl
-  | Ok w => simp [hp9, hk]; rfl
+  | Ok w => simp [hp9, hk]
 
 /-! ## The fixed fields, the content and the padding -/
 
@@ -148,24 +147,18 @@ theorem fields_shift (c : Cfg) (hs : c.state = .Fields) (ho : c.out = none)
 theorem fields_shift_last (c : Cfg) (hs : c.state = .Fields) (ho : c.out = none)
     (hp : ¬ (c.fieldsRead = 0 ∧ paddedN c.seen.kind.val c.seen.flags.val = true))
     (hr : c.read + 1 ≤ Usize.max) (hf : c.fieldsRead + 1 ≤ Usize.max) (b : U8) :
-    byteC c b = (match advanceC { c with fields := (c.fields * 256 + b.val) % 2 ^ 64, fieldsRead := c.fieldsRead + 1, read := c.read + 1 } with
-      | .ok c1 => c1
-      | .error e => refusal e) := by
+    byteC c b = settleC c.mx (advanceC { c with fields := (c.fields * 256 + b.val) % 2 ^ 64, fieldsRead := c.fieldsRead + 1, read := c.read + 1 }) := by
   simp only [byteC, fullC_open c (by rw [hs]; simp) ho, Bool.false_eq_true, ↓reduceIte]
   have hp' : ¬ (c.fieldsRead = 0 ∧ paddedN c.seen.kind.val c.seen.flags.val = true) := hp
   simp only [advByteC, show ¬ Usize.max < c.read + 1 by omega, ↓reduceIte, hs, hp',
     show ¬ Usize.max < c.fieldsRead + 1 by omega]
-  rfl
 
 theorem fields_pad (c : Cfg) (hs : c.state = .Fields) (ho : c.out = none)
     (h0 : c.fieldsRead = 0) (hp : paddedN c.seen.kind.val c.seen.flags.val = true)
     (hr : c.read + 1 ≤ Usize.max) (b : U8) :
     byteC c b = (match padFaultN c.seen.length.val c.want b.val with
-      | some e => refusal e
-      | none =>
-        match advanceC { c with fieldsRead := 0 + 1, read := c.read + 1, pad := b.val } with
-        | .ok c1 => c1
-        | .error e => refusal e) := by
+      | some e => refusal c.mx e
+      | none => settleC c.mx (advanceC { c with fieldsRead := 0 + 1, read := c.read + 1, pad := b.val })) := by
   have := max_big
   simp only [byteC, fullC_open c (by rw [hs]; simp) ho, Bool.false_eq_true, ↓reduceIte]
   simp only [advByteC, show ¬ Usize.max < c.read + 1 by omega, ↓reduceIte, hs, h0, hp, and_self,
@@ -194,7 +187,7 @@ theorem settings_last (c : Cfg) (hs : c.state = .Body) (ho : c.out = none)
     (h5 : c.settingRead = 5) (b : U8) :
     byteC c b = (match faultOf ((c.setting * 256 + b.val) % 2 ^ 64 / 2 ^ 32 % 2 ^ 16)
         ((c.setting * 256 + b.val) % 2 ^ 64 % 2 ^ 32) with
-      | some e => refusal e
+      | some e => refusal c.mx e
       | none => tailC { c with setting := 0, settingRead := 0, read := c.read + 1, left := c.left - 1 }) := by
   simp only [byteC, fullC_open c (by rw [hs]; simp) ho, Bool.false_eq_true, ↓reduceIte]
   simp only [advByteC, show ¬ Usize.max < c.read + 1 by omega, ↓reduceIte, hs, hk, h5]
@@ -205,7 +198,7 @@ theorem settings_last (c : Cfg) (hs : c.state = .Body) (ho : c.out = none)
 
 theorem pad_step (c : Cfg) (hs : c.state = .Padding) (ho : c.out = none)
     (hp : c.pad ≠ 0) (hr : c.read + 1 ≤ Usize.max) (b : U8) :
-    byteC c b = if b.val ≠ 0 then refusal .PaddingOctets
+    byteC c b = if b.val ≠ 0 then refusal c.mx .PaddingOctets
       else tailC { c with read := c.read + 1, pad := c.pad - 1 } := by
   simp only [byteC, fullC_open c (by rw [hs]; simp) ho, Bool.false_eq_true, ↓reduceIte]
   simp only [advByteC, show ¬ Usize.max < c.read + 1 by omega, ↓reduceIte, hs, hp]

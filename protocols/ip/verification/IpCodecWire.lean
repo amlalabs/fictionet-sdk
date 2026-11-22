@@ -76,11 +76,14 @@ theorem header_at (s : ip.ReadIpv4) (i : Usize) (h : i.val < 60) :
   simp only [Array.index_usize, Array.getElem?_Usize_eq, List.getElem?_eq_getElem hl,
     getElem!_pos s.header.val i.val hl]
 
-/-- With a complete, framed header, the translated finish operation accepts
-exactly when the IPv4 wire checksum verifies over those header bytes. -/
+/-- With a complete, framed header whose options pass the contents check
+(`check_v4_option_contents`; `Ipv4HeaderRfc.finish_last` covers the header
+whose options do not), the translated finish operation accepts exactly when
+the IPv4 wire checksum verifies over those header bytes. -/
 theorem ipv4_finish_checksum (s : ip.ReadIpv4) (last : s.at.val + 1 = s.length.val)
     (fits : s.length.val ≤ 60) (total : s.length.val ≤ totalLength s)
-    (optionsDone : s.option_length = false) (optionBytes : s.option_left = 0#usize) :
+    (optionsDone : s.option_length = false) (optionBytes : s.option_left = 0#usize)
+    (contents : ip.check_v4_option_contents s.header s.length .Receive ⦃ r => r = .Ok () ⦄) :
     ip.ReadIpv4.finish_byte s ⦃ result =>
       (result.1 = .Ok () ↔ FictionetSpec.Ip.ChecksumVerifies
         (octets (s.header.val.take s.length.val))) ∧
@@ -107,7 +110,11 @@ theorem ipv4_finish_checksum (s : ip.ReadIpv4) (last : s.at.val + 1 = s.length.v
     unfold ip.ReadIpv4.finish_byte
     simp only [lift, add, bind_ok, core.option.Option.ok_or_some,
       core.result.Result.Insts.CoreOpsTry.branch, bne_self_eq_false, Bool.false_eq_true,
-      ite_false, optionsDone, optionBytes, i2, i3, shl8]
+      ite_false, optionsDone, optionBytes]
+    apply WP.spec_bind contents
+    intro r hr
+    subst hr
+    simp only [bind_ok, i2, i3, shl8]
     dsimp only [wide, field] at subtract
     simp only [subtract, core.option.Option.ok_or_some, bind_ok]
     have headerFits : s.length ≤ (Array.to_slice s.header).length := by

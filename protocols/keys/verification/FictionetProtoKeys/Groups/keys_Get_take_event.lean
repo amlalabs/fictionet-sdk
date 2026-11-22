@@ -8,7 +8,7 @@ public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
 public import FictionetCore.Groups.piece_Piece_is_empty
 public import FictionetProtoAsn1.Groups.asn1_Event
-public import FictionetProtoAsn1.Groups.asn1_Value_Insts_Fictionet_coreSourceResultFedEventError_next
+public import FictionetProtoAsn1.Groups.asn1_Open
 public import FictionetProtoKeys.Groups.Shared0T_Insts_CoreConvertAsRef_as_ref
 public import FictionetProtoKeys.Groups.Slice_Insts_CoreConvertAsRefSlice_as_ref
 public import FictionetProtoKeys.Groups.keys_Error

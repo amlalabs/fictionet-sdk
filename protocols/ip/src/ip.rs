@@ -158,6 +158,7 @@ impl ReadIpv4 {
         if self.option_length || self.option_left != 0 {
             return Err(Error::Option);
         }
+        check_v4_option_contents(&self.header, self.length, Direction::Receive)?;
         let total = (u16::from(self.header[2]) << 8) | u16::from(self.header[3]);
         self.payload_length = usize::from(total)
             .checked_sub(self.length)
@@ -466,6 +467,234 @@ fn check_v4_options(bytes: &[u8]) -> Result<(), Error> {
     }
 }
 
+/// Which end of a datagram reads its options: the receiver of one that
+/// arrived, or the sender about to send it.
+#[derive(Clone, Copy)]
+enum Direction {
+    Receive,
+    Send,
+}
+
+/// RFC 791 3.1, the contents of the options of a header of `length` octets
+/// whose options are framed: `Option` for an option that breaks a rule of
+/// its definition (`option_breaks`) and, before sending, for an option that
+/// appears twice or a second source route (`check_once`). Options after End
+/// of Option List are padding.
+fn check_v4_option_contents(
+    header: &[u8; 60],
+    length: usize,
+    direction: Direction,
+) -> Result<(), Error> {
+    let mut at = 20usize;
+    let mut seen = 0u8;
+    while at < length {
+        let bit = once_bit(octet(header, at), octet(header, at + 1));
+        seen = check_once(direction, seen, bit)?;
+        at = next_v4_option(header, at, length, direction)?;
+    }
+    Ok(())
+}
+
+/// The position after the option at `at`: `length` at End of Option List,
+/// whose remainder is padding.
+fn next_v4_option(
+    header: &[u8; 60],
+    at: usize,
+    length: usize,
+    direction: Direction,
+) -> Result<usize, Error> {
+    let kind = octet(header, at);
+    if kind == 0 {
+        return Ok(length);
+    }
+    if kind == 1 {
+        return Ok(at + 1);
+    }
+    let size = octet(header, at + 1);
+    let pointer = octet(header, at + 2);
+    let flags = octet(header, at + 3);
+    if size < 2 {
+        return Err(Error::Option);
+    }
+    if option_breaks(kind, size, pointer, flags, direction) {
+        return Err(Error::Option);
+    }
+    Ok(at + usize::from(size))
+}
+
+/// The bit of an option of type `kind` and length `size` that "appears at
+/// most once in a datagram" (RFC 791 3.1): Security (length 11), Loose and
+/// Strict Source Route, Record Route, Stream ID (length 4) and Internet
+/// Timestamp. Zero for any other option.
+const fn once_bit(kind: u8, size: u8) -> u8 {
+    match kind {
+        130 => {
+            if size == 11 {
+                1
+            } else {
+                0
+            }
+        }
+        131 => 2,
+        137 => 4,
+        7 => 8,
+        136 => {
+            if size == 4 {
+                16
+            } else {
+                0
+            }
+        }
+        68 => 32,
+        _ => 0,
+    }
+}
+
+/// The once bits seen after one more option whose bit is `bit`. Before
+/// sending, `Option` when that option appeared before (RFC 791 3.1) or
+/// both source routes are there (RFC 1122 3.2.1.8 (c): "MUST NOT be
+/// sent"). A receiver may accept either (RFC 791 3.2), so it keeps none.
+const fn check_once(direction: Direction, seen: u8, bit: u8) -> Result<u8, Error> {
+    if matches!(direction, Direction::Receive) {
+        return Ok(seen);
+    }
+    if seen & bit != 0 {
+        return Err(Error::Option);
+    }
+    let all = seen | bit;
+    if all & 6 == 6 {
+        return Err(Error::Option);
+    }
+    Ok(all)
+}
+
+/// The octet at `at` of the header, zero past its sixty.
+const fn octet(header: &[u8; 60], at: usize) -> u8 {
+    if at < 60 { header[at] } else { 0 }
+}
+
+/// Whether an option of type `kind` and length `size`, whose third and
+/// fourth octets are `pointer` and `flags`, breaks a rule of its definition
+/// (RFC 791 3.1): Internet Timestamp, the route options, and Router Alert
+/// (RFC 2113 2.1, length four). Every such rule is one a receiver must
+/// reject for. Before sending, Security must also have length 11 and one of
+/// the sixteen levels (`security_level`). Other types have no rule on their
+/// contents (RFC 1122 3.2.1.8).
+const fn option_breaks(kind: u8, size: u8, pointer: u8, flags: u8, direction: Direction) -> bool {
+    match kind {
+        68 => timestamp_breaks(size, pointer, flags, direction),
+        7 | 131 | 137 => route_breaks(size, pointer),
+        148 => size != 4,
+        130 => security_breaks(size, pointer, flags, direction),
+        _ => false,
+    }
+}
+
+/// Security (RFC 791 3.1), before sending: length 11 (the RFC 1108 form of
+/// other lengths is not sent) and a Security field, the third and fourth
+/// octets, that is one of the sixteen levels. A receiver reads any.
+const fn security_breaks(size: u8, high: u8, low: u8, direction: Direction) -> bool {
+    if matches!(direction, Direction::Receive) {
+        return false;
+    }
+    if size != 11 {
+        return true;
+    }
+    !security_level(((high as u16) << 8) | low as u16)
+}
+
+/// The sixteen Security field values of RFC 791 3.1 ("Specifies one of 16
+/// levels of security").
+const fn security_level(level: u16) -> bool {
+    matches!(
+        level,
+        0x0000
+            | 0xf135
+            | 0x789a
+            | 0xbc4d
+            | 0x5e26
+            | 0xaf13
+            | 0xd788
+            | 0x6bc5
+            | 0x35e2
+            | 0x9af1
+            | 0x4d78
+            | 0x24bd
+            | 0x135e
+            | 0x89af
+            | 0xc4d6
+            | 0xe26b
+    )
+}
+
+/// Record Route, Loose and Strict Source Route (RFC 791 3.1): length three
+/// plus a whole number of addresses, a pointer of at least four on an
+/// address boundary, and room for a whole address where the pointer is
+/// inside the option.
+const fn route_breaks(size: u8, pointer: u8) -> bool {
+    if size < 3 {
+        return true;
+    }
+    if !(size - 3).is_multiple_of(4) {
+        return true;
+    }
+    if pointer < 4 {
+        return true;
+    }
+    if pointer > size {
+        return false;
+    }
+    if !pointer.is_multiple_of(4) {
+        return true;
+    }
+    pointer > size - 3
+}
+
+/// Internet Timestamp (RFC 791 3.1): length at least four, a pointer of at
+/// least five, flag 0, 1 or 3; inside the option, a pointer on an entry
+/// boundary with room for a whole entry (four octets for flag 0, eight for
+/// 1 and 3); past it, an overflow count below fifteen. Room for the next
+/// entry and the overflow count are rules on the node that stamps next: a
+/// sender may send the option with its last entry stamped or its count at
+/// fifteen.
+const fn timestamp_breaks(size: u8, pointer: u8, flags: u8, direction: Direction) -> bool {
+    if size < 4 {
+        return true;
+    }
+    if pointer < 5 {
+        return true;
+    }
+    let entry = timestamp_entry(flags);
+    if entry == 0 {
+        return true;
+    }
+    if pointer > size {
+        if matches!(direction, Direction::Send) {
+            return false;
+        }
+        return flags >> 4 == 15;
+    }
+    if !(pointer as u16 - 5).is_multiple_of(entry) {
+        return true;
+    }
+    if matches!(direction, Direction::Send) {
+        return false;
+    }
+    pointer as u16 + entry - 1 > size as u16
+}
+
+/// The octets of one Internet Timestamp entry for the flag in the low four
+/// bits of `flags` (RFC 791 3.1): four for flag 0 (timestamps only), eight
+/// for 1 and 3 (each with an address), and zero for a flag the RFC does not
+/// define.
+const fn timestamp_entry(flags: u8) -> u16 {
+    match flags & 15 {
+        0 => 4,
+        1 | 3 => 8,
+        _ => 0,
+    }
+}
+
 /// An emitter holding only the at-most sixty header octets.
 pub struct PutIpv4 {
     bytes: [u8; 60],
@@ -482,6 +711,11 @@ impl PutIpv4 {
         let options = header.options.of(backing).ok_or(Error::Span)?;
         if options.len() > 40 || !options.len().is_multiple_of(4) || header.fragment_offset > 0x1fff
         {
+            return Err(Error::Length);
+        }
+        // RFC 791 3.2: with More Fragments, "its data portion must be broken
+        // on 8 octet boundaries".
+        if header.more_fragments & !header.payload_length.is_multiple_of(8) {
             return Err(Error::Length);
         }
         check_v4_options(options)?;
@@ -510,6 +744,7 @@ impl PutIpv4 {
             return Err(Error::Length);
         };
         target.copy_from_slice(options);
+        check_v4_option_contents(&b, length, Direction::Send)?;
         let sum = internet(b.get(..length).ok_or(Error::Length)?);
         b[10..12].copy_from_slice(&sum.to_be_bytes());
         Ok(Self {
@@ -1222,6 +1457,158 @@ mod tests {
                 },
             ),
         ]
+    }
+
+    /// `options` padded with End of Option List to a whole word.
+    fn padded(options: &[u8]) -> std::vec::Vec<u8> {
+        let mut backing = std::vec::Vec::from(options);
+        while !backing.len().is_multiple_of(4) {
+            backing.push(0);
+        }
+        backing
+    }
+
+    /// A header with no data carrying `options` (a whole number of words),
+    /// written here rather than by `PutIpv4`, which refuses some of them.
+    fn raw_ipv4(options: &[u8]) -> std::vec::Vec<u8> {
+        let length = 20 + options.len();
+        let mut bytes = std::vec![
+            0x40 | (length / 4) as u8,
+            0,
+            0,
+            length as u8,
+            0,
+            1,
+            0,
+            0,
+            64,
+            protocol::UDP,
+            0,
+            0,
+            192,
+            0,
+            2,
+            1,
+            192,
+            0,
+            2,
+            2,
+        ];
+        bytes.extend_from_slice(options);
+        let sum = internet(&bytes).to_be_bytes();
+        bytes[10] = sum[0];
+        bytes[11] = sum[1];
+        bytes
+    }
+
+    /// A header for `PutIpv4` with `options` taken from the start of the
+    /// backing.
+    const fn sent_header(options: usize, more_fragments: bool, payload_length: u16) -> Ipv4 {
+        Ipv4 {
+            traffic_class: 0,
+            payload_length,
+            identification: 1,
+            dont_fragment: false,
+            more_fragments,
+            fragment_offset: 0,
+            ttl: 64,
+            protocol: protocol::UDP,
+            source: [192, 0, 2, 1],
+            destination: [192, 0, 2, 2],
+            options: Span {
+                start: 0,
+                end: options,
+            },
+        }
+    }
+
+    /// Reads a header carrying `options`, padded with End of Option List to
+    /// a whole word.
+    fn read_with_options(options: &[u8]) -> Result<bool, Error> {
+        let bytes = raw_ipv4(&padded(options));
+        match same_however_cut(ReadIpv4::new, &bytes) {
+            Ok(_) => Ok(true),
+            Err(Error::Option) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    #[test]
+    fn ipv4_option_contents_are_checked() -> Result<(), Error> {
+        let cases: [(&[u8], bool); 24] = [
+            // Record Route (7): one address, pointer at it, past it, or off.
+            (&[7, 7, 4, 0, 0, 0, 0], true),
+            (&[7, 7, 8, 9, 9, 9, 9], true),
+            (&[7, 7, 3, 0, 0, 0, 0], false),
+            (&[7, 7, 5, 0, 0, 0, 0], false),
+            (&[7, 6, 4, 0, 0, 0], false),
+            (&[7, 2], false),
+            (&[7, 3, 4], true),
+            // Loose (131) and Strict (137) Source Route, two addresses.
+            (&[131, 11, 8, 1, 2, 3, 4, 5, 6, 7, 8], true),
+            (&[137, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8], true),
+            (&[137, 11, 10, 1, 2, 3, 4, 5, 6, 7, 8], false),
+            // Internet Timestamp (68): flag 0 entries of four octets.
+            (&[68, 12, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0], true),
+            (&[68, 12, 13, 0, 0, 0, 0, 0, 0, 0, 0, 0], true),
+            (&[68, 12, 13, 0xf0, 0, 0, 0, 0, 0, 0, 0, 0], false),
+            (&[68, 12, 13, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0], true),
+            (&[68, 12, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0], false),
+            (&[68, 12, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0], false),
+            (&[68, 12, 5, 2, 0, 0, 0, 0, 0, 0, 0, 0], false),
+            // Flags 1 and 3: entries of eight octets.
+            (&[68, 12, 5, 1, 0, 0, 0, 0, 0, 0, 0, 0], true),
+            (&[68, 12, 5, 3, 0, 0, 0, 0, 0, 0, 0, 0], true),
+            (&[68, 8, 5, 1, 0, 0, 0, 0], false),
+            (&[68, 3, 5], false),
+            // Router Alert (148, RFC 2113): length four.
+            (&[148, 4, 0, 0], true),
+            (&[148, 6, 0, 0, 0, 0], false),
+            // Types with no rule on their contents.
+            (&[200, 3, 9, 130, 5, 1, 2, 3, 1, 0, 0, 0], true),
+        ];
+        for (options, valid) in cases {
+            assert!(read_with_options(options)? == valid, "{options:?}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn ipv4_emitter_refuses_what_may_not_be_sent() -> Result<(), Error> {
+        let cases: [(&[u8], bool); 12] = [
+            // Each of these "appears at most once in a datagram".
+            (&[7, 7, 4, 0, 0, 0, 0, 7, 7, 4, 0, 0, 0, 0], false),
+            (&[136, 4, 0, 1, 136, 4, 0, 2], false),
+            (&[68, 8, 5, 0, 0, 0, 0, 0, 68, 8, 5, 0, 0, 0, 0, 0], false),
+            // Stream ID of another length is no Stream ID.
+            (&[136, 5, 0, 0, 0, 136, 5, 0, 0, 0], true),
+            // Loose and Strict Source Route together (RFC 1122 3.2.1.8 (c)).
+            (&[131, 7, 4, 0, 0, 0, 0, 137, 7, 4, 0, 0, 0, 0], false),
+            // Security: length 11 and one of the sixteen levels.
+            (&[130, 11, 0xf1, 0x35, 0, 0, 0, 0, 0, 0, 0], true),
+            (&[130, 11, 0x12, 0x34, 0, 0, 0, 0, 0, 0, 0], false),
+            (&[130, 4, 0, 0], false),
+            // Timestamp: full with the overflow count at fifteen, or no room
+            // for the next entry, is the next node's to refuse.
+            (&[68, 8, 9, 0xf0, 0, 0, 0, 0], true),
+            (&[68, 10, 9, 0, 0, 0, 0, 0, 0, 0], true),
+            // What a receiver refuses, a sender refuses too.
+            (&[7, 7, 5, 0, 0, 0, 0], false),
+            (&[148, 6, 0, 0, 0, 0], false),
+        ];
+        for (options, sent) in cases {
+            let backing = padded(options);
+            let header = sent_header(backing.len(), false, 0);
+            assert!(
+                PutIpv4::new(header, &backing).is_ok() == sent,
+                "{options:?}"
+            );
+        }
+        for (payload_length, sent) in [(13, false), (16, true)] {
+            let header = sent_header(0, true, payload_length);
+            assert!(PutIpv4::new(header, &[]).is_ok() == sent);
+        }
+        Ok(())
     }
 
     #[test]

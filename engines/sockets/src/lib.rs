@@ -52,6 +52,7 @@ mod calls;
 mod holding;
 mod in_place;
 mod names;
+mod told;
 mod transport;
 mod unbind;
 
@@ -118,6 +119,7 @@ pub type FromUdp<M> = udp::FromUdp<Id, <M as Memory>::Datagram, <M as Memory>::M
 /// What an OPEN names, the many-streams interface's: the socket layer
 /// reads only whether a remote socket is named.
 pub use fictionet_interface_streams::Endpoint;
+pub use told::{Told, ToldOf};
 
 /// The socket layer's memory: the interfaces' types, and the pools and
 /// table the caller gives it once, when it is built.
@@ -329,8 +331,14 @@ pub struct Sockets<M: Memory> {
     awaiting: Option<Id>,
     /// The newest.
     awaiting_last: Option<Id>,
-    /// What the user is told, oldest first.
-    up: Queue<Event<M>, QUEUE>,
+    /// What the user is owed, oldest first, each built when pulled.
+    up: Queue<ToldOf<M>, QUEUE>,
+    /// The commands of the refusals owed the user, in the same order.
+    refusals: Queue<(Command<M>, CallError), QUEUE>,
+    /// UDP's items owed the user, in their events, oldest first.
+    from_udp: Queue<Event<M>, QUEUE>,
+    /// Bit `i`: the `i`-th oldest thing owed the user is UDP's item.
+    order: u8,
     /// The OPENs TCP is given, oldest first.
     tcp_open: Queue<TcpOpening<M>, QUEUE>,
     /// The commands TCP is given, oldest first.
@@ -354,6 +362,9 @@ impl<M: Memory> Sockets<M> {
             awaiting: None,
             awaiting_last: None,
             up: Queue::new(),
+            refusals: Queue::new(),
+            from_udp: Queue::new(),
+            order: 0,
             tcp_open: Queue::new(),
             tcp: Queue::new(),
             udp: Queue::new(),
@@ -364,7 +375,7 @@ impl<M: Memory> Sockets<M> {
 
     /// Whether a step now has room for what one input makes.
     const fn output_room(&self) -> bool {
-        self.up.len() + UP_ROOM <= QUEUE
+        self.owed_len() + UP_ROOM <= QUEUE
             && self.tcp.len() < QUEUE
             && self.udp.len() < QUEUE
             && self.draining.is_none()
@@ -380,11 +391,6 @@ impl<M: Memory> Sockets<M> {
     /// Whether a step now takes a call of the user.
     const fn call_room(&self) -> bool {
         self.unbinding.is_none() && self.output_room()
-    }
-
-    fn say(&mut self, event: Event<M>) {
-        // Room was checked before the input was taken (`output_room`).
-        let _ = self.up.push(event);
     }
 
     fn tell(&mut self, command: TcpCommand<M>) {
@@ -551,22 +557,26 @@ impl<M: Memory> Sockets<M> {
     }
 }
 
-/// From above: the user's calls, one at a time while the outputs have room,
-/// no binding is being unbound and nothing held is going up.
+/// From above: one of the user's calls per step, when the outputs have
+/// room, no binding is being unbound and nothing held is going up. A source
+/// that holds more is stepped on again.
 impl<M: Memory> SM<Down<Command<M>>> for Sockets<M> {
     fn step<S: Source<Down<Command<M>>>>(&mut self, now: Time, inputs: &mut S) -> Option<Time> {
-        let mut did = self.work();
-        while self.call_room() {
-            let Some(Down(command)) = inputs.next() else {
-                break;
-            };
+        let worked = self.work();
+        let took = if self.call_room()
+            && let Some(Down(command)) = inputs.next()
+        {
             self.call(command);
-            did = true;
-            if self.work() {
-                did = true;
-            }
+            self.work();
+            true
+        } else {
+            false
+        };
+        if worked | took {
+            Some(now)
+        } else {
+            self.wake()
         }
-        if did { Some(now) } else { self.wake() }
     }
 }
 
@@ -589,45 +599,59 @@ impl<M: Memory> SM<Down<Opening<M>>> for Sockets<M> {
     }
 }
 
-/// From TCP: its many-streams events, one at a time while the outputs have
-/// room.
+/// From TCP: one of its many-streams events per step, when the outputs have
+/// room. A source that holds more is stepped on again.
 impl<M: Memory> SM<Up<TcpEvent<M>>> for Sockets<M> {
     fn step<S: Source<Up<TcpEvent<M>>>>(&mut self, now: Time, inputs: &mut S) -> Option<Time> {
-        let mut did = self.work();
-        loop {
-            if !self.output_room() {
-                break;
+        let worked = self.work();
+        let took = if self.output_room() & !self.refuses_shown(inputs) {
+            match inputs.next() {
+                Some(Up(event)) => {
+                    self.tcp_event(event);
+                    self.work();
+                    true
+                }
+                None => false,
             }
-            if let Some(Up(front)) = inputs.front()
-                && !self.takes(front)
-            {
-                break;
-            }
-            let Some(Up(event)) = inputs.next() else {
-                break;
-            };
-            self.tcp_event(event);
-            did = true;
-            if self.work() {
-                did = true;
-            }
+        } else {
+            false
+        };
+        if worked | took {
+            Some(now)
+        } else {
+            self.wake()
         }
-        if did { Some(now) } else { self.wake() }
     }
 }
 
-/// From UDP: what it gives, one at a time while the user has room.
+impl<M: Memory> Sockets<M> {
+    /// Whether `inputs` shows an event of TCP's the layer does not take now.
+    fn refuses_shown<S: Source<Up<TcpEvent<M>>>>(&self, inputs: &S) -> bool {
+        if let Some(Up(front)) = inputs.front() {
+            return !self.takes(front);
+        }
+        false
+    }
+}
+
+/// From UDP: one item it gives per step, when the user has room. A source
+/// that holds more is stepped on again.
 impl<M: Memory> SM<Up<FromUdp<M>>> for Sockets<M> {
     fn step<S: Source<Up<FromUdp<M>>>>(&mut self, now: Time, inputs: &mut S) -> Option<Time> {
-        let mut did = self.work();
-        while self.output_room() {
-            let Some(Up(item)) = inputs.next() else {
-                break;
-            };
-            self.say(sockets::Event::Udp(item));
-            did = true;
+        let worked = self.work();
+        let took = if self.output_room()
+            && let Some(Up(item)) = inputs.next()
+        {
+            self.say_udp(item);
+            true
+        } else {
+            false
+        };
+        if worked | took {
+            Some(now)
+        } else {
+            self.wake()
         }
-        if did { Some(now) } else { self.wake() }
     }
 }
 
@@ -658,11 +682,16 @@ impl<M: Memory> Room<Up<FromUdp<M>>> for Sockets<M> {
         self.output_room()
     }
 }
-
+/// Up: what the user is told, oldest first, built from what is owed.
 /// Up: what the user is told, oldest first.
 impl<M: Memory> Source<Up<Event<M>>> for Sockets<M> {
     fn next(&mut self) -> Option<Up<Event<M>>> {
-        match self.up.next() {
+        let event = if self.udp_next() {
+            self.from_udp.pop()
+        } else {
+            self.told()
+        };
+        match event {
             Some(event) => Some(Up(event)),
             None => None,
         }
@@ -701,7 +730,7 @@ impl<M: Memory> Source<Down<ToUdp<M>>> for Sockets<M> {
 
 impl<M: Memory> Holds<Up<Event<M>>> for Sockets<M> {
     fn holds(&self) -> bool {
-        !self.up.is_empty()
+        !self.up.is_empty() | !self.from_udp.is_empty()
     }
 }
 
@@ -728,7 +757,7 @@ impl<M: Memory> Holds<Down<ToUdp<M>>> for Sockets<M> {
 impl<M: Memory> Wake for Sockets<M> {
     fn wake(&self) -> Option<Time> {
         let busy = self.unbinding.is_some() || self.draining.is_some();
-        if busy && self.up.len() < QUEUE && self.tcp.len() < QUEUE {
+        if busy && self.owed_len() < QUEUE && self.tcp.len() < QUEUE {
             Some(Time(0))
         } else {
             None

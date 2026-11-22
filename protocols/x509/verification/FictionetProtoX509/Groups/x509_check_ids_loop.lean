@@ -9,7 +9,7 @@ public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
 public import FictionetCore.Groups.piece_Piece_is_empty
 public import FictionetProtoAsn1.Groups.asn1_Class
-public import FictionetProtoAsn1.Groups.asn1_Header_emitter_closure
+public import FictionetProtoAsn1.Groups.asn1_Header_first_octet
 public import FictionetProtoAsn1.Groups.asn1_PutHeader_Insts_CoreCloneClone_clone
 public import FictionetProtoAsn1.Groups.asn1_PutHeader_Insts_Fictionet_codecEmitEmit_emit_loop
 public import FictionetProtoAsn1.Groups.asn1_Rules

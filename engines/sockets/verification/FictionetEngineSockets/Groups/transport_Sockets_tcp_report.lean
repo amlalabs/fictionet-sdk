@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetInterfaceStreams.Groups.Event
-public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.told_Told
 public import FictionetEngineSockets.Groups.Writing
 public import FictionetEngineSockets.Groups.transport_Kind
 @[expose] public section
@@ -53,7 +53,7 @@ def transport.Sockets.tcp_report
     let o ← transport.user_event MemoryInst record event
     match o with
     | none => ok self
-    | some up => Sockets.say MemoryInst self up
+    | some up => told.Sockets.say MemoryInst self up
   | transport.Kind.Releasing _ => ok self
   | transport.Kind.Other => ok self
 

@@ -36,6 +36,15 @@ public import FictionetProtoIp.Groups.ip_protocol_DEST_OPTIONS
 public import FictionetProtoIp.Groups.ip_Error
 public import FictionetProtoIp.Groups.ip_Ipv4
 public import FictionetProtoIp.Groups.ip_ReadIpv4
+public import FictionetProtoIp.Groups.ip_octet
+public import FictionetProtoIp.Groups.ip_Direction
+public import FictionetProtoIp.Groups.ip_once_bit
+public import FictionetProtoIp.Groups.ip_timestamp_entry
+public import FictionetProtoIp.Groups.ip_route_breaks
+public import FictionetProtoIp.Groups.ip_security_level
+public import FictionetProtoIp.Groups.ip_ReadIpv4_header_byte
+public import FictionetProtoIp.Groups.ip_ReadIpv4_impl_header
+public import FictionetProtoIp.Groups.ip_ReadIpv4_Insts_Fictionet_codecParseBytewise_full
 public import FictionetProtoIp.Groups.ip_FIXED_RUN
 public import FictionetProtoIp.Groups.ip_WHOLE_RUN
 public import FictionetProtoIp.Groups.ip_ReadIpv4_Insts_CoreDefaultDefault_default
@@ -46,6 +55,7 @@ public import FictionetProtoIp.Groups.ip_ReadIpv4_Insts_Fictionet_codecParsePars
 public import FictionetProtoIp.Groups.ip_ReadIpv4_Insts_Fictionet_codecParseParseIpv4Error_reset
 public import FictionetProtoIp.Groups.ip_ReadIpv4_Insts_Fictionet_codecParseParseIpv4Error_end
 public import FictionetProtoIp.Groups.ip_check_v4_options_loop
+public import FictionetProtoIp.Groups.ip_Direction_Insts_CoreCloneClone_clone
 public import FictionetProtoIp.Groups.ip_PutIpv4
 public import FictionetProtoIp.Groups.ip_Ipv6
 public import FictionetProtoIp.Groups.ip_ExtensionKind

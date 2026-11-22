@@ -4,6 +4,7 @@ import TlsCiphertext13
 import TlsExtensions
 import TlsHellos
 import TlsFixed
+import TlsStatusRequest
 
 /-! # TLS: the acceptance test against RFC 8446 (`rfc/tls`)
 
@@ -295,6 +296,35 @@ theorem plaintext_unparsed : ∀ (s : Slice U8),
     simp [anyRecord] at h)
   (pin := 6707502789000758907)
 
+/-- The rule `Tls.PlainRecordFault` as far as a record reader can see it: the reader has no
+connection state. For every valid `tlsPlaintextG` encoding followed by anything: if some
+receive state outside early-data skipping gives the record no MUST fault, it is read back with
+the rest; if every receive state gives it a MUST fault (a type RFC 8446 does not define, a
+fragment over the limit, an empty handshake fragment, an alert record of other than one alert,
+or a change_cipher_spec record other than the single octet 0x01), it is refused. -/
+theorem plaintext_rfc : ∀ (r : Tls.TLSPlaintext), Tls.tlsPlaintextG.syn r →
+    ∀ (s : Slice U8) (tail : List U8), wire(s.val) = Tls.tlsPlaintextG.enc r ++ wire(tail) →
+    ((∃ ctx : Tls.RecordCtx, ctx.skippingEarlyCiphertext = false ∧
+        ∀ a, ¬ Tls.PlainRecordFault ctx r .must a) →
+      ∃ r' rest, tls.PlaintextRecord.Insts.Fictionet_pzReadAError.read s = ok (.Ok (r', rest)) ∧
+        plain(r') = r ∧ rest.val = tail) ∧
+    ((∀ ctx, ∃ a, Tls.PlainRecordFault ctx r .must a) →
+      ∃ e, tls.PlaintextRecord.Insts.Fictionet_pzReadAError.read s = ok (.Err e)) :=
+  fun r hs s tail hb =>
+    ⟨fun ⟨ctx, hk, hf⟩ => TlsRecord.plain_complete ctx hk r hf s tail hb,
+     fun hall => TlsRecord.plain_refuses_faulty r hs s tail hb hall⟩
+
+#rfc_acceptance plaintext_rfc
+  (witness := ⟨hsRecordSpec, by simp [Tls.tlsPlaintextG, hsRecordSpec], hsRecordS, [],
+    hsRecord_enc, trivial⟩)
+  (mutant tls.PlaintextRecord.Insts.Fictionet_pzReadAError.read := anyRecord 0#u8)
+  (refutes := fun claim => by
+    have h := claim badRecordSpec (by simp [Tls.tlsPlaintextG, badRecordSpec]) badRecordS []
+      badRecord_enc
+    obtain ⟨e, he⟩ := h.2 (fun _ => ⟨_, .undefinedType undefined25⟩)
+    simp [anyRecord] at he)
+  (pin := 9402487339918236442)
+
 /-- Encode (`Tls.PlainRecordOk`): for a record a sender may put on the wire
 unprotected, `header` writes five octets that, then the fragment, are the
 record's `tlsPlaintextG` encoding. -/
@@ -443,7 +473,12 @@ theorem handshake_roundtrip : ∀ (m : tls.Handshake), Tls.handshakeG.syn msg(m)
     simp at hh)
   (pin := 6895619233303924807)
 
-/-! ## A certificate entry's status (RFC 8446 section 4.4.2.1, RFC 6066 section 8) -/
+/-! ## A certificate entry's status (RFC 8446 section 4.4.2.1, RFC 6066 section 8)
+
+The reader keeps the stapled OCSP response as a span and does not decode its DER, so it
+accepts responses that are not one complete DER OCSPResponse
+(`X509Spec.Ocsp.OcspResponseDer`, part of `Tls.certificateStatusG.syn`). The theorems below
+state the TLS framing only, and `Tls.certificateStatusG` is listed as not covered. -/
 
 /-- Decode: a status `read` gives is, at the front of the octets, the
 `certificateStatusG` encoding of an OCSP response of `<1..2^24-1>` octets;
@@ -606,6 +641,118 @@ theorem ciphertext_unparsed : ∀ (b : Slice U8),
     obtain ⟨e, he⟩ := h
     simp at he)
   (pin := 4464640379401569263)
+
+/-! ### RFC 8446 sections 5.2 to 5.4, `Tls.ProtectedRecordFault`: the faults of a protected record. -/
+
+/-- A receiver that skips records that fail to deprotect (section 4.2.10),
+with no other flag set. -/
+def skipping : Tls.RecordCtx := { quiet with skippingEarlyFailures := true }
+
+/-- A read side whose decryption never succeeds. -/
+def noDecrypt : Tls.ReadCrypto :=
+  { decrypt := fun _ _ _ _ => none, iv := fun _ => List.replicate 12 0,
+    nonceMin := fun _ => 12, nonceMax := fun _ => 12,
+    nonceParameters := fun _ _ => by simp [Tls.AeadNonceParametersOk, Tls.ivLength],
+    ivSize := fun _ _ => by simp [Tls.ivLength] }
+
+theorem ctSpec0_no_fault : ∀ a, ¬ Tls.ProtectedRecordFault skipping noDecrypt ctSpec0 .must a := by
+  intro a h
+  cases h <;> simp_all [skipping, quiet, noDecrypt, ctSpec0, Tls.deprotectWith,
+    Tls.ContentType.applicationData, Tls.ContentType.changeCipherSpec]
+
+/-- Decode, the other way (`Tls.ProtectedRecordFault`): every valid encoding
+of an application_data record with the fixed legacy version (which
+Appendix D lets a receiver validate) that has no MUST fault, followed by
+anything, is read back. -/
+theorem protected_complete : ∀ (ctx : Tls.RecordCtx) (rc : Tls.ReadCrypto) (c : Tls.TLSCiphertext),
+    c.opaqueType = Tls.ContentType.applicationData → c.legacyRecordVersion = Tls.Version.tls12 →
+    (∀ a, ¬ Tls.ProtectedRecordFault ctx rc c .must a) →
+    ∀ (b : Slice U8) (tail : List U8), wire(b.val) = Tls.tlsCiphertextG.enc c ++ wire(tail) →
+    tls.Ciphertext13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∃ v, out = .Ok v ∧ cipher(b, v) = c ∧ r.at.val = b.length - tail.length ⦄ := by
+  intro ctx rc c ht hv hf b tail hb
+  have hlen : c.encryptedRecord.length ≤ 2 ^ 14 + 256 := by
+    by_contra hc
+    exact hf _ (.overflow ht (by omega))
+  exact ciphertext_complete c ht hv hlen b tail hb
+
+#rfc_acceptance protected_complete
+  (witness := ⟨skipping, noDecrypt, ctSpec0, rfl, rfl, ctSpec0_no_fault, ctS, [], ct_enc0, trivial⟩)
+  (mutant tls.Ciphertext13.Insts.Fictionet_proto_tlsTlsWireWire.read_from :=
+    fun rd => ok (.Err .Value, rd))
+  (refutes := fun claim => by
+    have h := claim skipping noDecrypt ctSpec0 rfl rfl ctSpec0_no_fault ctS [] ct_enc0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨v, hv, -⟩ := h
+    cases hv)
+  (pin := 5697839190559007227)
+
+/-- An application_data record of at most 2^14 + 256 octets has no MUST fault for a receiver
+that skips records that fail to deprotect, at read sequence 0, with a read side that never
+decrypts. -/
+theorem skipping_no_fault (c : Tls.TLSCiphertext) (ht : c.opaqueType = Tls.ContentType.applicationData)
+    (hl : c.encryptedRecord.length ≤ 2 ^ 14 + 256) :
+    ∀ a, ¬ Tls.ProtectedRecordFault skipping noDecrypt c .must a := by
+  intro a h
+  cases h <;> simp_all [skipping, quiet, noDecrypt, Tls.deprotectWith,
+    Tls.ContentType.applicationData, Tls.ContentType.changeCipherSpec]
+  omega
+
+/-- The rule `Tls.ProtectedRecordFault` as far as a record reader can see it: the reader has
+neither the connection state nor the read keys. For every valid `tlsCiphertextG` encoding
+followed by anything: if the record is application_data with the fixed legacy version
+(which Appendix D lets a receiver validate) and some connection state and read keys give it
+no MUST fault, it is read back exactly; if every connection state and read keys give it a
+MUST fault (an outer type other than application_data and change_cipher_spec, a
+change_cipher_spec other than the single octet 0x01, or more than 2^14 + 256 octets), it is
+refused. -/
+theorem protected_rfc : ∀ (c : Tls.TLSCiphertext), Tls.tlsCiphertextG.syn c →
+    ∀ (b : Slice U8) (tail : List U8), wire(b.val) = Tls.tlsCiphertextG.enc c ++ wire(tail) →
+    tls.Ciphertext13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ((c.opaqueType = Tls.ContentType.applicationData ∧
+          c.legacyRecordVersion = Tls.Version.tls12 ∧
+          ∃ ctx rc, ∀ a, ¬ Tls.ProtectedRecordFault ctx rc c .must a) →
+        ∃ v, out = .Ok v ∧ cipher(b, v) = c ∧ r.at.val = b.length - tail.length) ∧
+      ((∀ ctx rc, ∃ a, Tls.ProtectedRecordFault ctx rc c .must a) → ∃ e, out = .Err e) ⦄ := by
+  intro c hs b tail hb
+  by_cases hok : c.opaqueType = Tls.ContentType.applicationData ∧
+      c.legacyRecordVersion = Tls.Version.tls12 ∧ c.encryptedRecord.length ≤ 2 ^ 14 + 256
+  · obtain ⟨ht, hv, hl⟩ := hok
+    refine WP.spec_mono (ciphertext_complete c ht hv hl b tail hb) ?_
+    rintro ⟨out, r⟩ h
+    rw [WP.uncurry'_pair] at h ⊢
+    refine ⟨fun _ => h, fun hall => ?_⟩
+    obtain ⟨a, ha⟩ := hall skipping noDecrypt
+    exact absurd ha (skipping_no_fault c ht hl a)
+  · have hbad : c.opaqueType ≠ Tls.ContentType.applicationData ∨
+        c.legacyRecordVersion ≠ Tls.Version.tls12 ∨ 2 ^ 14 + 256 < c.encryptedRecord.length := by
+      by_contra hc
+      simp only [not_or, not_not, not_lt] at hc
+      exact hok hc
+    refine WP.spec_mono (ciphertext_refuses c hs b tail hb hbad) ?_
+    rintro ⟨out, r⟩ h
+    rw [WP.uncurry'_pair] at h ⊢
+    refine ⟨fun ⟨ht, hv, ctx, rc, hf⟩ => ?_, fun _ => h⟩
+    have hl : c.encryptedRecord.length ≤ 2 ^ 14 + 256 := by
+      by_contra hc
+      exact hf _ (.overflow ht (by omega))
+    exact absurd ⟨ht, hv, hl⟩ hok
+
+theorem ctBad_fault : ∀ (ctx : Tls.RecordCtx) (rc : Tls.ReadCrypto),
+    ∃ a, Tls.ProtectedRecordFault ctx rc ctBad .must a :=
+  fun _ _ => ⟨_, .outerType (by simp only [ctBad]; decide) (by simp only [ctBad]; decide)⟩
+
+#rfc_acceptance protected_rfc
+  (witness := ⟨ctSpec0, by simp [Tls.tlsCiphertextG, ctSpec0], ctS, [], ct_enc0, trivial⟩)
+  (mutant tls.Ciphertext13.Insts.Fictionet_proto_tlsTlsWireWire.read_from := anyCipher)
+  (refutes := fun claim => by
+    have h := claim ctBad (by simp [Tls.tlsCiphertextG, ctBad]) ctBadS [] ctBad_enc
+    simp only [anyCipher, WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h.2 ctBad_fault
+    simp at he)
+  (pin := 13375636979287953757)
 
 /-! ## Extension data and handshake bodies (`TlsBodies`, `TlsExtensions`) -/
 
@@ -2634,19 +2781,1000 @@ theorem finished_complete : ∀ (h : Tls.HashAlg) (vd : Tls.Bytes), (Tls.finishe
     cases hv)
   (pin := 16487210200659244761)
 
+/-! ### RFC 7685 section 3, `padding`: "The padding extension MUST be filled with zero bytes". The
+reader takes every octet of the extension data. -/
+
+/-- Decode: padding `read_from` gives is all zero octets, the whole data. -/
+theorem padding_decode : ∀ (b : Slice U8),
+    tls.Padding.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∀ v, out = .Ok v → Tls.PaddingBody (wire(b.val)) ∧ spanOf(b, v.zeros.span) = wire(b.val) ∧
+        r.at.val = b.length ⦄ := by
+  intro b
+  refine WP.spec_mono (TlsHellos.padding_sound _ (TlsWireRead.wf_start b)) ?_
+  rintro ⟨out, r⟩ h
+  rw [WP.uncurry'_pair] at h ⊢
+  obtain ⟨hm, hv⟩ := h
+  intro v hv'
+  obtain ⟨hp, hs⟩ := hv v hv'
+  rw [TlsWireRead.win_start] at hp hs
+  refine ⟨hp, hs, ?_⟩
+  rw [hm.2.2, TlsWireRead.win_start]; simp [Slice.length]
+
+def oneOneS : Slice U8 := sl [1#u8] (by simp; scalar_tac)
+
+theorem oneOne_not : ¬ Tls.PaddingBody (wire(oneOneS.val)) := by
+  intro h
+  have h1 := h (UInt8.ofBitVec (1#u8).bv) (by simp [oneOneS])
+  exact absurd h1 (by decide)
+
+#rfc_acceptance padding_decode
+  (witness := ⟨none0, trivial⟩)
+  (mutant tls.Padding.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok { zeros := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } }, rd))
+  (refutes := fun claim => by
+    have h := claim oneOneS
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    exact oneOne_not (h _ rfl).1)
+  (pin := 2591572758010501627)
+
+/-- Decode, the other way: zero octets are read whole as padding. -/
+theorem padding_complete : ∀ (b : Slice U8), Tls.PaddingBody (wire(b.val)) →
+    tls.Padding.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∃ v, out = .Ok v ∧ spanOf(b, v.zeros.span) = wire(b.val) ∧ r.at.val = b.length ⦄ := by
+  intro b hb
+  refine WP.spec_mono (TlsHellos.padding_complete _ (TlsWireRead.wf_start b)
+    (by rw [TlsWireRead.win_start]; exact hb)) ?_
+  rintro ⟨out, r⟩ h
+  rw [WP.uncurry'_pair] at h ⊢
+  obtain ⟨v, hv, hm, hs⟩ := h
+  rw [TlsWireRead.win_start] at hs
+  refine ⟨v, hv, hs, ?_⟩
+  rw [hm.2.2, TlsWireRead.win_start]; simp [Slice.length]
+
+theorem none0_padding : Tls.PaddingBody (wire(none0.val)) := by simp [Tls.PaddingBody, none0]
+
+#rfc_acceptance padding_complete
+  (witness := ⟨none0, none0_padding, trivial⟩)
+  (mutant tls.Padding.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Err .Cut, rd))
+  (refutes := fun claim => by
+    have h := claim none0 none0_padding
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨v, hv, -⟩ := h
+    cases hv)
+  (pin := 3641584044783671492)
+
+/-- Rejection: padding with an octet other than zero is refused. -/
+theorem padding_refuses : ∀ (b : Slice U8), ¬ Tls.PaddingBody (wire(b.val)) →
+    tls.Padding.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ := by
+  intro b hb
+  refine WP.spec_mono (padding_decode b) ?_
+  rintro ⟨out, r⟩ h
+  rw [WP.uncurry'_pair] at h ⊢
+  cases out with
+  | Ok v => exact absurd (h v rfl).1 hb
+  | Err e => exact ⟨e, rfl⟩
+
+#rfc_acceptance padding_refuses
+  (witness := ⟨oneOneS, oneOne_not, trivial⟩)
+  (mutant tls.Padding.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok { zeros := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } }, rd))
+  (refutes := fun claim => by
+    have h := claim oneOneS oneOne_not
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 16462768949726559236)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem cookie_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.cookieG.Parses (wire(b.val.take n)) x) →
+    tls.Cookie.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsBodies.cookie_sound b h
+
+theorem cookie_none0 : ∀ n x, ¬ Tls.cookieG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he
+
+#rfc_acceptance cookie_unparsed
+  (witness := ⟨none0, cookie_none0, trivial⟩)
+  (mutant tls.Cookie.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ cookie := { start := 0#usize, «end» := 0#usize } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 cookie_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 10142109084085114776)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem supportedVersions_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.supportedVersionsCH.Parses (wire(b.val.take n)) x) →
+    tls.SupportedVersions.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsBodies.supportedVersions_sound b h
+
+theorem supportedVersions_none0 : ∀ n x, ¬ Tls.supportedVersionsCH.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he
+
+#rfc_acceptance supportedVersions_unparsed
+  (witness := ⟨none0, supportedVersions_none0, trivial⟩)
+  (mutant tls.SupportedVersions.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ versions := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 supportedVersions_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 14952914279361864228)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem signatureSchemes_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.signatureSchemeListG.Parses (wire(b.val.take n)) x) →
+    tls.Algorithms.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsBodies.algorithms_sound b h
+
+theorem signatureSchemes_none0 : ∀ n x, ¬ Tls.signatureSchemeListG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he
+
+#rfc_acceptance signatureSchemes_unparsed
+  (witness := ⟨none0, signatureSchemes_none0, trivial⟩)
+  (mutant tls.Algorithms.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ algorithms := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 signatureSchemes_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 2595631283507701555)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem namedGroups_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.namedGroupListG.Parses (wire(b.val.take n)) x) →
+    tls.Algorithms.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsBodies.namedGroups_sound b h
+
+theorem namedGroups_none0 : ∀ n x, ¬ Tls.namedGroupListG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he
+
+#rfc_acceptance namedGroups_unparsed
+  (witness := ⟨none0, namedGroups_none0, trivial⟩)
+  (mutant tls.Algorithms.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ algorithms := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 namedGroups_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 17996034888227449973)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem certificateTypes_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.certificateTypesG.Parses (wire(b.val.take n)) x) →
+    tls.CertificateTypes.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsBodies.certificateTypes_sound b h
+
+theorem certificateTypes_none0 : ∀ n x, ¬ Tls.certificateTypesG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he
+
+#rfc_acceptance certificateTypes_unparsed
+  (witness := ⟨none0, certificateTypes_none0, trivial⟩)
+  (mutant tls.CertificateTypes.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ types := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 certificateTypes_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 1203556480759019196)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem pskModes_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.pskModesG.Parses (wire(b.val.take n)) x) →
+    tls.PskModes.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsBodies.pskModes_sound b h
+
+theorem pskModes_none0 : ∀ n x, ¬ Tls.pskModesG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he
+
+#rfc_acceptance pskModes_unparsed
+  (witness := ⟨none0, pskModes_none0, trivial⟩)
+  (mutant tls.PskModes.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ modes := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 pskModes_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 13648954224623017604)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem certificateType_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.certificateTypeG.Parses (wire(b.val.take n)) x) →
+    tls.SelectedCertificateType.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsBodies.selectedCertificateType_sound b h
+
+theorem certificateType_none0 : ∀ n x, ¬ Tls.certificateTypeG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact List.cons_ne_nil _ _ he
+
+#rfc_acceptance certificateType_unparsed
+  (witness := ⟨none0, certificateType_none0, trivial⟩)
+  (mutant tls.SelectedCertificateType.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ certificate_type := 9#u8 }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 certificateType_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 17811484957569887711)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem keyUpdate_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.keyUpdateG.Parses (wire(b.val.take n)) x) →
+    tls.KeyUpdate.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsBodies.keyUpdate_sound b h
+
+theorem keyUpdate_none0 : ∀ n x, ¬ Tls.keyUpdateG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact List.cons_ne_nil _ _ he
+
+#rfc_acceptance keyUpdate_unparsed
+  (witness := ⟨none0, keyUpdate_none0, trivial⟩)
+  (mutant tls.KeyUpdate.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ request_update := 9#u8 }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 keyUpdate_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 10816554629056790069)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem certificateVerify_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.certificateVerifyG.Parses (wire(b.val.take n)) x) →
+    tls.CertificateVerify.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsBodies.certificateVerify_sound b h
+
+theorem certificateVerify_none0 : ∀ n x, ¬ Tls.certificateVerifyG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).2
+
+#rfc_acceptance certificateVerify_unparsed
+  (witness := ⟨none0, certificateVerify_none0, trivial⟩)
+  (mutant tls.CertificateVerify.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ algorithm := 0#u16, signature := { start := 0#usize, «end» := 0#usize } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 certificateVerify_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 16833061714353420694)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem extension_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.extensionG.Parses (wire(b.val.take n)) x) →
+    tls.Extension.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsBodies.extension_sound b h
+
+theorem extension_none0 : ∀ n x, ¬ Tls.extensionG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).2
+
+#rfc_acceptance extension_unparsed
+  (witness := ⟨none0, extension_none0, trivial⟩)
+  (mutant tls.Extension.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ kind := 0#u16, data := { start := 0#usize, «end» := 0#usize } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 extension_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 2849432493704478815)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem keyShareEntry_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.keyShareEntryG.Parses (wire(b.val.take n)) x) →
+    tls.KeyShare.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsBodies.keyShare_sound b h
+
+theorem keyShareEntry_none0 : ∀ n x, ¬ Tls.keyShareEntryG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).2
+
+#rfc_acceptance keyShareEntry_unparsed
+  (witness := ⟨none0, keyShareEntry_none0, trivial⟩)
+  (mutant tls.KeyShare.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ group := 0#u16, key_exchange := { start := 0#usize, «end» := 0#usize } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 keyShareEntry_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 838117166297365664)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem keyShareServer_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.keyShareSH.Parses (wire(b.val.take n)) x) →
+    tls.KeyShare.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsBodies.keyShare_sound b h
+
+theorem keyShareServer_none0 : ∀ n x, ¬ Tls.keyShareSH.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).2
+
+#rfc_acceptance keyShareServer_unparsed
+  (witness := ⟨none0, keyShareServer_none0, trivial⟩)
+  (mutant tls.KeyShare.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ group := 0#u16, key_exchange := { start := 0#usize, «end» := 0#usize } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 keyShareServer_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 1794876241275829046)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem keyShareClient_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.keyShareCH.Parses (wire(b.val.take n)) x) →
+    tls.KeyShares.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsBodies.keyShares_sound b h
+
+theorem keyShareClient_none0 : ∀ n x, ¬ Tls.keyShareCH.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he
+
+#rfc_acceptance keyShareClient_unparsed
+  (witness := ⟨none0, keyShareClient_none0, trivial⟩)
+  (mutant tls.KeyShares.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ shares := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 keyShareClient_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 13863374120527721956)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem oidFilter_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.oidFilterG.Parses (wire(b.val.take n)) x) →
+    tls.OidFilter.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsBodies.oidFilter_sound b h
+
+theorem oidFilter_none0 : ∀ n x, ¬ Tls.oidFilterG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).2
+
+#rfc_acceptance oidFilter_unparsed
+  (witness := ⟨none0, oidFilter_none0, trivial⟩)
+  (mutant tls.OidFilter.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ oid := { start := 0#usize, «end» := 0#usize }, values := { start := 0#usize, «end» := 0#usize } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 oidFilter_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 17872217870665987180)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem oidFilters_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.oidFiltersG.Parses (wire(b.val.take n)) x) →
+    tls.OidFilters.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsBodies.oidFilters_sound b h
+
+theorem oidFilters_none0 : ∀ n x, ¬ Tls.oidFiltersG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he
+
+#rfc_acceptance oidFilters_unparsed
+  (witness := ⟨none0, oidFilters_none0, trivial⟩)
+  (mutant tls.OidFilters.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ filters := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 oidFilters_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 11935556967339175553)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem certificateAuthorities_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.certificateAuthoritiesG.Parses (wire(b.val.take n)) x) →
+    tls.CertificateAuthorities.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsBodies.certificateAuthorities_sound b h
+
+theorem certificateAuthorities_none0 : ∀ n x, ¬ Tls.certificateAuthoritiesG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he
+
+#rfc_acceptance certificateAuthorities_unparsed
+  (witness := ⟨none0, certificateAuthorities_none0, trivial⟩)
+  (mutant tls.CertificateAuthorities.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ authorities := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 certificateAuthorities_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 17781934192848390080)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem protocolNames_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.protocolNameListG.Parses (wire(b.val.take n)) x) →
+    tls.ProtocolNames.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsBodies.protocolNames_sound b h
+
+theorem protocolNames_none0 : ∀ n x, ¬ Tls.protocolNameListG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he
+
+#rfc_acceptance protocolNames_unparsed
+  (witness := ⟨none0, protocolNames_none0, trivial⟩)
+  (mutant tls.ProtocolNames.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ protocols := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 protocolNames_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 14723465618557170740)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem scts_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.sctListG.Parses (wire(b.val.take n)) x) →
+    tls.SignedCertificateTimestamps.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsBodies.scts_sound b h
+
+theorem scts_none0 : ∀ n x, ¬ Tls.sctListG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he
+
+#rfc_acceptance scts_unparsed
+  (witness := ⟨none0, scts_none0, trivial⟩)
+  (mutant tls.SignedCertificateTimestamps.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ timestamps := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 scts_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 340378714518892704)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem pskIdentity_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.pskIdentityG.Parses (wire(b.val.take n)) x) →
+    tls.PskIdentity.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsBodies.pskIdentity_sound b h
+
+theorem pskIdentity_none0 : ∀ n x, ¬ Tls.pskIdentityG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).1
+
+#rfc_acceptance pskIdentity_unparsed
+  (witness := ⟨none0, pskIdentity_none0, trivial⟩)
+  (mutant tls.PskIdentity.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ identity := { start := 0#usize, «end» := 0#usize }, obfuscated_ticket_age := 0#u32 }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 pskIdentity_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 9323325659542481433)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem offeredPsks_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.offeredPsksG.Parses (wire(b.val.take n)) x) →
+    tls.OfferedPsks.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsBodies.offeredPsks_sound b h
+
+theorem offeredPsks_none0 : ∀ n x, ¬ Tls.offeredPsksG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).1
+
+#rfc_acceptance offeredPsks_unparsed
+  (witness := ⟨none0, offeredPsks_none0, trivial⟩)
+  (mutant tls.OfferedPsks.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ identities := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () }, binders := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 offeredPsks_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 2977330553052857023)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem serverName_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.serverNameG.Parses (wire(b.val.take n)) x) →
+    tls.ServerName.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsBodies.serverName_sound b h
+
+theorem serverName_none0 : ∀ n x, ¬ Tls.serverNameG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).2
+
+#rfc_acceptance serverName_unparsed
+  (witness := ⟨none0, serverName_none0, trivial⟩)
+  (mutant tls.ServerName.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok (.HostName { «name» := { start := 0#usize, «end» := 0#usize } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 serverName_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 16442574151561466934)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem serverNameList_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.serverNameListG.Parses (wire(b.val.take n)) x) →
+    tls.ServerNames.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsBodies.serverNames_sound b h
+
+theorem serverNameList_none0 : ∀ n x, ¬ Tls.serverNameListG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he
+
+#rfc_acceptance serverNameList_unparsed
+  (witness := ⟨none0, serverNameList_none0, trivial⟩)
+  (mutant tls.ServerNames.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ names := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 serverNameList_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 5383467073745758295)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem extensions_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ (Tls.extsG ⟨0, 2 ^ 16 - 1⟩).Parses (wire(b.val.take n)) x) →
+    tls.Extensions.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsExtensions.extensions_sound b h
+
+theorem extensions_none0 : ∀ n x, ¬ (Tls.extsG ⟨0, 2 ^ 16 - 1⟩).Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he
+
+#rfc_acceptance extensions_unparsed
+  (witness := ⟨none0, extensions_none0, trivial⟩)
+  (mutant tls.Extensions.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ entries := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 extensions_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 6246437978121780976)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem encryptedExtensions_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.encryptedExtensionsG.Parses (wire(b.val.take n)) x) →
+    tls.EncryptedExtensions.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsMessages.encryptedExtensions_sound b h
+
+theorem encryptedExtensions_none0 : ∀ n x, ¬ Tls.encryptedExtensionsG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he
+
+#rfc_acceptance encryptedExtensions_unparsed
+  (witness := ⟨none0, encryptedExtensions_none0, trivial⟩)
+  (mutant tls.EncryptedExtensions.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ extensions := { entries := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 encryptedExtensions_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 11814982355748739727)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem certificateEntry_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.certificateEntryG.Parses (wire(b.val.take n)) x) →
+    tls.CertificateEntry13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsMessages.certificateEntry_sound b h
+
+theorem certificateEntry_none0 : ∀ n x, ¬ Tls.certificateEntryG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).1
+
+#rfc_acceptance certificateEntry_unparsed
+  (witness := ⟨none0, certificateEntry_none0, trivial⟩)
+  (mutant tls.CertificateEntry13.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ certificate := { start := 0#usize, «end» := 0#usize }, extensions := { entries := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 certificateEntry_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 8679413492863378790)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem certificate_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.certificateG.Parses (wire(b.val.take n)) x) →
+    tls.Certificate13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsMessages.certificate_sound b h
+
+theorem certificate_none0 : ∀ n x, ¬ Tls.certificateG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).1
+
+#rfc_acceptance certificate_unparsed
+  (witness := ⟨none0, certificate_none0, trivial⟩)
+  (mutant tls.Certificate13.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ request_context := { start := 0#usize, «end» := 0#usize }, certificates := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 certificate_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 16081435348404571592)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem certificateRequest_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.certificateRequestG.Parses (wire(b.val.take n)) x) →
+    tls.CertificateRequest13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsMessages.certificateRequest_sound b h
+
+theorem certificateRequest_none0 : ∀ n x, ¬ Tls.certificateRequestG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).1
+
+#rfc_acceptance certificateRequest_unparsed
+  (witness := ⟨none0, certificateRequest_none0, trivial⟩)
+  (mutant tls.CertificateRequest13.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ request_context := { start := 0#usize, «end» := 0#usize }, extensions := { entries := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 certificateRequest_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 14746244428895756177)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem clientHello_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.clientHelloG.Parses (wire(b.val.take n)) x) →
+    tls.ClientHello13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsHellos.clientHello_sound b h
+
+theorem clientHello_none0 : ∀ n x, ¬ Tls.clientHelloG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp he).1).1).1).2
+
+#rfc_acceptance clientHello_unparsed
+  (witness := ⟨none0, clientHello_none0, trivial⟩)
+  (mutant tls.ClientHello13.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ legacy_version := 0#u16, random := Std.Array.repeat 32#usize 0#u8, legacy_session_id := { start := 0#usize, «end» := 0#usize }, cipher_suites := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () }, compression_length := 0#u8, compression_method := 0#u8, extensions := { entries := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 clientHello_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 10035273894049720128)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem serverHello_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.serverHelloG.Parses (wire(b.val.take n)) x) →
+    tls.ServerHello13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsHellos.serverHello_sound b h
+
+theorem serverHello_none0 : ∀ n x, ¬ Tls.serverHelloG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp he).1).1).1).2
+
+#rfc_acceptance serverHello_unparsed
+  (witness := ⟨none0, serverHello_none0, trivial⟩)
+  (mutant tls.ServerHello13.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ legacy_version := 0#u16, random := Std.Array.repeat 32#usize 0#u8, legacy_session_id_echo := { start := 0#usize, «end» := 0#usize }, cipher_suite := 0#u16, legacy_compression_method := 0#u8, extensions := { entries := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 serverHello_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 16927211066683436146)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem newSessionTicket_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.newSessionTicketG.Parses (wire(b.val.take n)) x) →
+    tls.NewSessionTicket13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsHellos.ticket_sound b h
+
+theorem newSessionTicket_none0 : ∀ n x, ¬ Tls.newSessionTicketG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp he).1).1).2
+
+#rfc_acceptance newSessionTicket_unparsed
+  (witness := ⟨none0, newSessionTicket_none0, trivial⟩)
+  (mutant tls.NewSessionTicket13.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ lifetime := 0#u32, age_add := 0#u32, nonce := { start := 0#usize, «end» := 0#usize }, ticket := { start := 0#usize, «end» := 0#usize }, extensions := { entries := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 newSessionTicket_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 12727935540779444265)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem keyShareRetry_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.keyShareHRR.Parses (wire(b.val.take n)) x) →
+    tls.RetryKeyShare.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsFixed.retryKeyShare_sound b h
+
+theorem keyShareRetry_none0 : ∀ n x, ¬ Tls.keyShareHRR.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact absurd (congrArg List.length he) (by simp [Tls.keyShareHRR, Tls.u16G, Tls.u16, TlsWireRead.be_length])
+
+#rfc_acceptance keyShareRetry_unparsed
+  (witness := ⟨none0, keyShareRetry_none0, trivial⟩)
+  (mutant tls.RetryKeyShare.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ selected_group := Std.Array.repeat 2#usize 0#u8 }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 keyShareRetry_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 5304894601781167150)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem preSharedKeyServer_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.preSharedKeySH.Parses (wire(b.val.take n)) x) →
+    tls.SelectedPsk.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsFixed.selectedPsk_sound b h
+
+theorem preSharedKeyServer_none0 : ∀ n x, ¬ Tls.preSharedKeySH.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact absurd (congrArg List.length he) (by simp [Tls.preSharedKeySH, Tls.u16G, Tls.u16, TlsWireRead.be_length])
+
+#rfc_acceptance preSharedKeyServer_unparsed
+  (witness := ⟨none0, preSharedKeyServer_none0, trivial⟩)
+  (mutant tls.SelectedPsk.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ identity := Std.Array.repeat 2#usize 0#u8 }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 preSharedKeyServer_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 1039167967019275837)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem earlyDataTicket_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.earlyDataNST.Parses (wire(b.val.take n)) x) →
+    tls.EarlyDataLimit.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsFixed.earlyDataLimit_sound b h
+
+theorem earlyDataTicket_none0 : ∀ n x, ¬ Tls.earlyDataNST.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact absurd (congrArg List.length he) (by simp [Tls.earlyDataNST, Tls.u32G, Tls.u32, TlsWireRead.be_length])
+
+#rfc_acceptance earlyDataTicket_unparsed
+  (witness := ⟨none0, earlyDataTicket_none0, trivial⟩)
+  (mutant tls.EarlyDataLimit.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ max_early_data_size := Std.Array.repeat 4#usize 0#u8 }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 earlyDataTicket_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 10639804250030506811)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem supportedVersionServer_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.supportedVersionsSH.Parses (wire(b.val.take n)) x) →
+    tls.SelectedVersion.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsFixed.selectedVersion_sound b h
+
+theorem supportedVersionServer_none0 : ∀ n x, ¬ Tls.supportedVersionsSH.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact absurd (congrArg List.length he) (by simp [Tls.supportedVersionsSH, Tls.u16G, Tls.u16, TlsWireRead.be_length])
+
+#rfc_acceptance supportedVersionServer_unparsed
+  (witness := ⟨none0, supportedVersionServer_none0, trivial⟩)
+  (mutant tls.SelectedVersion.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ version := Std.Array.repeat 2#usize 0#u8 }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 supportedVersionServer_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 175143524315916970)
+
+/-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
+which is a valid encoding are refused. -/
+theorem alert_unparsed : ∀ (b : Slice U8), (∀ n x, ¬ Tls.alertG.Parses (wire(b.val.take n)) x) →
+    tls.Alert.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ :=
+  fun b h => TlsWireRead.top_unparsed TlsFixed.alert_sound b h
+
+theorem alert_none0 : ∀ n x, ¬ Tls.alertG.Parses (wire(none0.val.take n)) x := by
+  intro n x hx
+  obtain ⟨-, he⟩ := hx
+  rw [nil_take] at he
+  exact List.cons_ne_nil _ _ he
+
+#rfc_acceptance alert_unparsed
+  (witness := ⟨none0, alert_none0, trivial⟩)
+  (mutant tls.Alert.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ level := 1#u8, description := 0#u8 }), rd))
+  (refutes := fun claim => by
+    have h := claim none0 alert_none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨e, he⟩ := h
+    cases he)
+  (pin := 13290463646194646071)
+
 /-! ## Coverage of the RFC spec's codec rules -/
+
+/-! ### RFC 6066 section 8, `CertificateStatusRequest` in a ClientHello (`Tls.statusRequestCH`):
+the status type, then for OCSP `ResponderID responder_id_list<0..2^16-1>` (each `opaque
+ResponderID<1..2^16-1>`) and `opaque Extensions<0..2^16-1>`, and for another type the rest
+of the data. The reader keeps the responder IDs and the extensions as spans: the DER content
+RFC 6066 asks of them (`Tls.OcspResponderId`, `Tls.OcspRequestExtensions`) is not read. -/
+
+/-- Decode: a status request `read_from` gives is, at the front of the octets, the encoding
+of a status request with the framing of `Tls.statusRequestCH`, carrying what the reader gives.
+It does not state the DER conditions of `Tls.statusRequestCH.syn`, which the reader does not
+check, so `Tls.statusRequestCH` is listed as not covered. -/
+theorem statusRequest_decode : ∀ (b : Slice U8),
+    tls.StatusRequest.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∀ v, out = .Ok v → ∃ x, Tls.statusRequestCH.enc x = wire(b.val.take r.at.val) ∧
+        (match x with
+         | .ocsp ids exts => (Tls.listVec ⟨0, 2 ^ 16 - 1⟩ (Tls.opaqueVec ⟨1, 2 ^ 16 - 1⟩)).syn ids ∧
+             (Tls.Bound.mk 0 (2 ^ 16 - 1)).Holds exts
+         | .other t _ => t ≠ Tls.statusTypeOcsp) ∧
+        (match v, x with
+         | .Ocsp o, .ocsp ids exts =>
+             (spanOf(b, o.responders.span) = ids.flatMap (Tls.opaqueVec ⟨1, 2 ^ 16 - 1⟩).enc ∧
+               o.responders.count.val = ids.length) ∧ spanOf(b, o.request_extensions) = exts
+         | .Other t s, .other t' d => t'.toNat = t.val ∧ spanOf(b, s) = d
+         | _, _ => False) ⦄ := by
+  intro b
+  refine WP.spec_mono (TlsWireRead.top_sound TlsStatusRequest.statusRequest_sound b) ?_
+  rintro ⟨out, r⟩ h
+  rw [WP.uncurry'_pair] at h ⊢
+  intro v hv
+  obtain ⟨x, ⟨hs, he⟩, -, hr⟩ := h v hv
+  refine ⟨x, he, ?_, ?_⟩
+  · cases x <;> exact hs
+  · cases v <;> cases x <;> exact hr
+
+#rfc_acceptance statusRequest_decode
+  (witness := ⟨none0, trivial⟩)
+  (mutant tls.StatusRequest.Insts.Fictionet_proto_tlsTlsWireWire.read_from :=
+    fun rd => ok (.Ok (.Other 1#u8 { start := 0#usize, «end» := 0#usize }), rd))
+  (refutes := fun claim => by
+    have h := claim none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨x, he, -⟩ := h _ rfl
+    rw [nil_take] at he
+    cases x <;> simp [Tls.statusRequestCH, Tls.u8] at he)
+  (pin := 5220597080801467458)
+
+/-- An OCSP request with no responder IDs and no extensions: `1, 0 0, 0 0`. -/
+def statusRequestS : Slice U8 := sl [1#u8, 0#u8, 0#u8, 0#u8, 0#u8] (by simp; scalar_tac)
+
+theorem statusRequest_syn : Tls.statusRequestCH.syn (.ocsp [] []) := by
+  simp [Tls.statusRequestCH, Tls.listVec, Tls.opaqueVec, Tls.Bound.Holds, Tls.OcspRequestExtensions]
+
+theorem statusRequest_enc : wire(statusRequestS.val) = Tls.statusRequestCH.enc (.ocsp [] []) := by
+  simp only [statusRequestS, sl_val]; decide
+
+/-- Decode, the other way: the whole data of every valid status request (RFC 6066's DER
+conditions included) is read back, with what it carries, to its end. -/
+theorem statusRequest_complete : ∀ (x : Tls.StatusRequest), Tls.statusRequestCH.syn x →
+    ∀ (b : Slice U8), wire(b.val) = Tls.statusRequestCH.enc x →
+    tls.StatusRequest.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∃ v, out = .Ok v ∧
+        (match v, x with
+         | .Ocsp o, .ocsp ids exts =>
+             (spanOf(b, o.responders.span) = ids.flatMap (Tls.opaqueVec ⟨1, 2 ^ 16 - 1⟩).enc ∧
+               o.responders.count.val = ids.length) ∧ spanOf(b, o.request_extensions) = exts
+         | .Other t s, .other t' d => t'.toNat = t.val ∧ spanOf(b, s) = d
+         | _, _ => False) ∧ r.at.val = b.length ⦄ := by
+  intro x hx b hb
+  have hf : TlsStatusRequest.statusFrame.syn x := by
+    cases x with
+    | ocsp ids exts => exact ⟨hx.1, hx.2.1⟩
+    | other t d => exact hx
+  refine WP.spec_mono (TlsStatusRequest.statusRequest_top_complete x hf b hb) ?_
+  rintro ⟨out, r⟩ h
+  rw [WP.uncurry'_pair] at h ⊢
+  obtain ⟨v, hv, hr, hat⟩ := h
+  refine ⟨v, hv, ?_, hat⟩
+  cases v <;> cases x <;> exact hr
+
+#rfc_acceptance statusRequest_complete
+  (witness := ⟨.ocsp [] [], statusRequest_syn, statusRequestS, statusRequest_enc, trivial⟩)
+  (mutant tls.StatusRequest.Insts.Fictionet_proto_tlsTlsWireWire.read_from :=
+    fun rd => ok (.Err .Cut, rd))
+  (refutes := fun claim => by
+    have h := claim (.ocsp [] []) statusRequest_syn statusRequestS statusRequest_enc
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨v, hv, -⟩ := h
+    cases hv)
+  (pin := 9501936775297284124)
 
 #rfc_coverage (spec := TlsProtoSpec)
   Tls.tlsPlaintextG => plaintext_decode
   Tls.ContentType.Defined => plaintext_decode
-  Tls.PlainRecordFault => plaintext_complete
+  Tls.PlainRecordFault => plaintext_rfc
   Tls.PlainRecordOk => plaintext_encode
   Tls.handshakeG => handshake_decode
-  Tls.certificateStatusG => status_decode
+  Tls.certificateStatusG => not covered
   Tls.statusTypeOcsp => status_refuses
   X509Spec.Ocsp.OcspResponseDer => not covered
   Tls.tlsCiphertextG => ciphertext_decode
-  Tls.ProtectedRecordFault => not covered
+  Tls.ProtectedRecordFault => protected_rfc
   Tls.alertG => alert_decode
   Tls.clientHelloG => clientHello_decode
   Tls.serverHelloG => serverHello_decode
@@ -2661,6 +3789,7 @@ theorem finished_complete : ∀ (h : Tls.HashAlg) (vd : Tls.Bytes), (Tls.finishe
   Tls.keyUpdateG => keyUpdate_decode
   Tls.extensionG => extension_decode
   Tls.NoDupExts => extensions_decode
+  Tls.PaddingBody => padding_decode
   Tls.extsG => extensions_decode
   Tls.supportedVersionsCH => supportedVersions_decode
   Tls.supportedVersionsSH => supportedVersionServer_decode
@@ -2690,6 +3819,8 @@ theorem finished_complete : ∀ (h : Tls.HashAlg) (vd : Tls.Bytes), (Tls.finishe
   Tls.serverNameEE => serverNameEE_decode
   Tls.protocolNameListG => protocolNames_decode
   Tls.statusRequestCH => not covered
+  Tls.OcspResponderId => not covered
+  Tls.OcspRequestExtensions => not covered
   Tls.statusRequestCR => statusRequestCR_decode
   Tls.sctListG => scts_decode
 

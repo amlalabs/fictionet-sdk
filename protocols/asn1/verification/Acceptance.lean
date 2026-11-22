@@ -4,6 +4,7 @@ import Asn1Encode
 import Asn1Prim
 import Asn1Time
 import Asn1Utf8
+import Asn1SetOrder
 
 /-! # ASN.1 DER: the RFC acceptance test
 
@@ -19,6 +20,21 @@ namespace Asn1Acceptance
 /-- The header the mutant `claimsNull` reports after any octet: universal 5. -/
 def null5 : asn1.Header := ⟨⟨.Universal, false, 5#u32⟩, .Definite 0#usize⟩
 
+/-- A universal SET tag, constructed. -/
+def set17 : asn1.Tag := ⟨.Universal, true, 17#u32⟩
+
+/-- A frame holding a SET's components in canonical order, whose previous
+child was universal 1 (BOOLEAN). -/
+def setFrame : asn1.Open :=
+  ⟨set17, 0#usize, none,
+    ⟨.Ok (), set17, 0#usize, 0#u8, 0#u8, false, 0#u32, 0#u8, 0#u32, false, 0#u64, 0#usize, 0#u8,
+      0#usize, 0#u32, 0#usize⟩,
+    true, some ⟨.Universal, false, 1#u32⟩, 0#u8⟩
+
+theorem set17_string : asn1.Tag.string set17 = ok false := by
+  simp [asn1.Tag.string, set17, asn1.Class.Insts.CoreCmpPartialEqClass.eq]
+  match_lit
+
 /-- The start state of `Header::parser(Der)`. -/
 def start : asn1.GetHeader :=
   Asn1HeaderSteps.ghAt 0#u8 ⟨.Universal, false, 0#u32⟩ (Asn1HeaderSteps.numAt 0#u128 false)
@@ -27,7 +43,7 @@ def start : asn1.GetHeader :=
 #rfc_acceptance Asn1Header.header_decode_sound
   (witness := by
     obtain ⟨s, s', h, hrun, hnext, _⟩ := Asn1Header.header_decode_complete [1#u8, 1#u8]
-      ⟨.universal, 1⟩ false [1] [] 1 rfl rfl (by decide) (by decide)
+      ⟨.universal, 1⟩ false [1] [] 1 rfl rfl (by decide) (by scalar_tac)
     exact ⟨[1#u8, 1#u8], s, s', h, hrun, hnext, trivial⟩)
   (mutant asn1.GetHeader.Insts.Fictionet_codecParseBytewise.byte :=
     fun s _ => ok { s with out := some (.Ok (.Last null5)) })
@@ -47,18 +63,18 @@ def start : asn1.GetHeader :=
   (pin := 10426867679389180613)
 
 #rfc_acceptance Asn1Header.header_decode_complete
-  (witness := ⟨[1#u8, 1#u8], ⟨.universal, 1⟩, false, [1], [], 1, rfl, rfl, by decide, by decide,
-    trivial⟩)
+  (witness := ⟨[1#u8, 1#u8], ⟨.universal, 1⟩, false, [1], [], 1, rfl, rfl, by decide,
+    by scalar_tac, trivial⟩)
   (mutant asn1.GetHeader.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
   (refutes := fun claim => by
     obtain ⟨s, s', h, hrun, hnext, _⟩ := claim [1#u8, 1#u8] ⟨.universal, 1⟩ false [1] [] 1
-      rfl rfl (by decide) (by decide)
+      rfl rfl (by decide) (by scalar_tac)
     rw [Asn1HeaderSteps.parser_der] at hrun
     simp [List.foldlM_cons] at hrun
     subst hrun
     rw [Asn1Header.next_eq] at hnext
     simp [Asn1HeaderSteps.ghAt] at hnext)
-  (pin := 5941647263292542795)
+  (pin := 4614056301105639166)
 
 #rfc_acceptance Asn1Header.header_decode_rejects
   (witness := ⟨[1#u8, 128#u8], .indefiniteLength, by decide, Or.inr ⟨_, _, _, rfl, rfl⟩,
@@ -75,20 +91,20 @@ def start : asn1.GetHeader :=
   (pin := 15570448007506997110)
 
 #rfc_acceptance Asn1Encode.header_encode_rfc
-  (witness := ⟨⟨.Universal, false, 1#u32⟩, 1#usize, by simp, by simp, trivial⟩)
+  (witness := ⟨⟨.Universal, false, 1#u32⟩, 1#usize, trivial⟩)
   (mutant asn1.Header.emitter := fun _ _ => ok (.Err .Tag))
   (refutes := fun claim => by
-    obtain ⟨p, hp, _⟩ := claim ⟨.Universal, false, 1#u32⟩ 1#usize (by simp) (by simp)
+    obtain ⟨p, hp, _⟩ := claim ⟨.Universal, false, 1#u32⟩ 1#usize
     simp at hp)
-  (pin := 17957588007935298554)
+  (pin := 4172989406641078629)
 
 #rfc_acceptance Asn1Encode.header_round_trip
-  (witness := ⟨⟨.Universal, false, 1#u32⟩, 1#usize, by simp, by simp, [], trivial⟩)
+  (witness := ⟨⟨.Universal, false, 1#u32⟩, 1#usize, [], trivial⟩)
   (mutant asn1.Header.emitter := fun _ _ => ok (.Err .Tag))
   (refutes := fun claim => by
-    obtain ⟨p, s, s', hp, _⟩ := claim ⟨.Universal, false, 1#u32⟩ 1#usize (by simp) (by simp) []
+    obtain ⟨p, s, s', hp, _⟩ := claim ⟨.Universal, false, 1#u32⟩ 1#usize []
     simp at hp)
-  (pin := 10351971315842653195)
+  (pin := 17048092617721319315)
 
 #rfc_acceptance Asn1Prim.contents_decode_rfc
   (witness := ⟨.boolean, Or.inl rfl, ⟨.Universal, false, 1#u32⟩, rfl, rfl, [255#u8], trivial⟩)
@@ -146,6 +162,18 @@ def start : asn1.GetHeader :=
     exact hr' hr.symm)
   (pin := 13524761428155632876)
 
+#rfc_acceptance Asn1SetOrder.set_order_rfc
+  (witness := ⟨setFrame, ⟨.Universal, false, 1#u32⟩, ⟨.Universal, false, 2#u32⟩, set17_string,
+    rfl, rfl, trivial⟩)
+  (mutant asn1.Open.admit := fun s _ _ => ok (.Ok (), s))
+  (refutes := fun claim => by
+    obtain ⟨r, o', hr, hiff, _⟩ := claim setFrame ⟨.Universal, false, 1#u32⟩
+      ⟨.Universal, false, 1#u32⟩ set17_string rfl rfl
+    simp only [ok.injEq, Prod.mk.injEq] at hr
+    have hlt := hiff.mp hr.1.symm
+    simp [Asn1Spec.Tag.lt] at hlt)
+  (pin := 4141331452987149470)
+
 -- `contents_decode_rfc` states `PrimDecodes`, `PrimError`, `StringContent`,
 -- `NoEscapeSequence` and `BitStringContent` for the kinds it lists: BOOLEAN,
 -- INTEGER, ENUMERATED, BIT STRING without named bits, OCTET STRING, NULL,
@@ -154,6 +182,12 @@ def start : asn1.GetHeader :=
 -- UTCTime and GeneralizedTime, `utf8_decode_rfc` for UTF8String. All three
 -- hold for contents of any length. None states them for TeletexString,
 -- UniversalString, BMPString or a BIT STRING with named bits.
+-- `header_decode_complete` states `readIdentifier`, `readLength` and
+-- `readTagNumber` for tag numbers up to `u32::MAX` and lengths up to
+-- `usize::MAX`: the crate holds a tag number in a `u32` and a length in a
+-- `usize`, and refuses larger ones, which X.690 allows.
+-- `header_encode_rfc` states `identifierOctets` and `lengthOctets` for every
+-- tag number and length the crate holds.
 #rfc_coverage (spec := Asn1ProtoSpec)
   Asn1Spec.readIdentifier => Asn1Header.header_decode_sound
   Asn1Spec.readLength => Asn1Header.header_decode_complete
@@ -180,7 +214,7 @@ def start : asn1.GetHeader :=
   Asn1Spec.SetOrderAnyType => not covered
   Asn1Spec.PaddedLe => not covered
   Asn1Spec.lexLe => not covered
-  Asn1Spec.Tag.lt => not covered
+  Asn1Spec.Tag.lt => Asn1SetOrder.set_order_rfc
   Asn1Spec.Decodes => not covered
   Asn1Spec.DecodesPrefix => not covered
   Asn1Spec.OpenPrefix => not covered

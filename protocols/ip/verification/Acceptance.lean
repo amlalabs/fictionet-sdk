@@ -2,6 +2,7 @@ import RfcAcceptance
 import Ipv6HeaderRfc
 import IcmpHeaderRfc
 import Ipv4HeaderRfc
+import Ipv4Encode
 
 /-! # RFC acceptance: the IP, IPv6 and ICMP codecs
 
@@ -88,7 +89,27 @@ def v4Min : List U8 :=
     simp [Ipv4HasError, v4Ihl, v4HeaderLen, v4TotalLength, byteAt, be16, beNat, List.range_succ] at h
     revert h
     decide)
-  (pin := 15302330547792267147)
+  (pin := 11728008958378731484)
+
+/-- Four zero octets: an address. -/
+def zero4 : Std.Array U8 4#usize := Std.Array.make 4#usize [0#u8, 0#u8, 0#u8, 0#u8]
+
+/-- An IPv4 header with every field zero, no data and no options. -/
+def h0 : ip.Ipv4 :=
+  { traffic_class := 0#u8, payload_length := 0#u16, identification := 0#u16,
+    dont_fragment := false, more_fragments := false, fragment_offset := 0#u16, ttl := 0#u8,
+    protocol := 0#u8, source := zero4, destination := zero4, options := ⟨0#usize, 0#usize⟩ }
+
+#rfc_acceptance Ipv4Encode.ipv4_header_encode
+  (witness := ⟨h0, sl [], trivial⟩)
+  (mutant ip.PutIpv4.new := fun _ _ => ok (.Ok ⟨Std.Array.repeat 60#usize 0#u8, 20#usize, 0#usize⟩))
+  (refutes := fun claim => by
+    have hc := claim h0 (sl [])
+    rw [WP.spec_ok] at hc
+    obtain ⟨-, -, enc⟩ := hc _ rfl
+    obtain ⟨d, ⟨valid, -⟩, -⟩ := enc [] (by simp [h0])
+    exact valid .badVersion ⟨by decide, by decide⟩)
+  (pin := 3154865358321429834)
 
 #rfc_coverage (spec := IpProtoSpec)
   -- Covered: each rule with the theorem that states it. The theorems also state the layout
@@ -97,15 +118,17 @@ def v4Min : List U8 :=
   -- flags and messages, not propositions, so they are no rules and are not counted here.
   FictionetSpec.Ip.ChecksumVerifies => Ipv4HeaderRfc.ipv4_header_decode
   FictionetSpec.Ip.V4HeaderTrusted => Ipv4HeaderRfc.ipv4_header_decode
-  -- IPv4: the reader covers the header-level errors (`.truncated` inside the header, `.badVersion`, `.badIhl`, `.badChecksum`, `.badTotalLength`, `.reservedFlag`) and the options framing (`.optionNoLength`, `.optionBadLength`, `.nonzeroPadding`); the contents of each option (pointers, flags, Router Alert length, duplicates), `.fragmentMisaligned` and Total Length against the datagram are not checked by the reader, which ends at the header. The emitter (`PutIpv4`) has no theorem against `Ipv4Encodes` yet: it frames the options but does not check their contents. RFC 1812 5.2.2 (`V4BadIhlReportable`) is a router reporting rule.
+  -- The reader refuses every must-reject option error (framing, padding, and each option's length, pointer, flag and room) and accepts only options with no error but the may-reject repeated option and two source routes.
+  FictionetSpec.Ip.Ipv4OptionsError => Ipv4HeaderRfc.ipv4_header_decode
+  -- The emitter sends only encodings: every header it builds, with data of the length it was given, meets `Ipv4Encodes`, the Security levels included.
+  FictionetSpec.Ip.Ipv4Encodes => Ipv4Encode.ipv4_header_encode
+  FictionetSpec.Ip.Ipv4SecurityLevel => Ipv4Encode.ipv4_header_encode
+  -- IPv4: the reader covers every error of the header itself (`.truncated` inside the header, `.badVersion`, `.badIhl`, `.badChecksum`, `.badTotalLength`, `.reservedFlag` and every option error); a datagram shorter than Total Length (`.truncated`) and `.fragmentMisaligned` (may-reject) need the datagram after the header, which the reader leaves to its caller, so `Ipv4HasError`, `Ipv4MustReject` and `Ipv4Valid` are not stated whole. `Ipv4EncoderContract` also asks that the emitter refuse only what no encoding carries; the theorem states what it sends, not why it refuses. RFC 1812 5.2.2 (`V4BadIhlReportable`) is a router reporting rule.
   FictionetSpec.Ip.V4BadIhlReportable => not covered
-  FictionetSpec.Ip.Ipv4OptionsError => not covered
   FictionetSpec.Ip.Ipv4HasError => not covered
   FictionetSpec.Ip.Ipv4MustReject => not covered
   FictionetSpec.Ip.Ipv4Valid => not covered
-  FictionetSpec.Ip.Ipv4Encodes => not covered
   FictionetSpec.Ip.Ipv4EncoderContract => not covered
-  FictionetSpec.Ip.Ipv4SecurityLevel => not covered
   -- IPv6: the readers cover the fixed header (`.truncated` below forty octets, `.badVersion`); the Payload Length bound and the extension chain walk (`ipv6Walk`) belong to the caller of these per-header codecs.
   FictionetSpec.Ip.Ipv6HasError => not covered
   FictionetSpec.Ip.Ipv6MustReject => not covered
