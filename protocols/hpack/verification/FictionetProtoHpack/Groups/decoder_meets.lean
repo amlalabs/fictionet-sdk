@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHpack.Groups.decoder_DecodeError
-public import FictionetProtoHpack.Groups.decoder_Decoder
+public import FictionetProtoHpack.Groups.table_Row
 public import FictionetProtoHpack.Groups.decoder_Cursor
 public import FictionetProtoHpack.Groups.table_Table_evict_oldest
 public import FictionetProtoHpack.Groups.decoder_read_integer_loop

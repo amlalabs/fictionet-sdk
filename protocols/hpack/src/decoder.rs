@@ -162,6 +162,51 @@ impl Fields {
         &self.octets[row.start..row.start + row.name + row.value]
     }
 
+    /// Appends the field `name: value` after the fields held, never indexed
+    /// when `never` (RFC 7541 section 6.2.3): the header list an
+    /// [`crate::encoder::Encoder`] encodes is built this way.
+    ///
+    /// # Errors
+    ///
+    /// `TooLarge` when the field does not fit the budget; the fields held
+    /// are then as they were.
+    pub fn push_field(
+        &mut self,
+        name: &[u8],
+        value: &[u8],
+        never: bool,
+    ) -> Result<(), DecodeError> {
+        let start = self.end();
+        self.used = start;
+        match self.extend(name) {
+            Ok(()) => {}
+            Err(error) => return Err(error),
+        }
+        match self.extend(value) {
+            Ok(()) => {}
+            Err(error) => {
+                self.used = start;
+                return Err(error);
+            }
+        }
+        match self.close(start, name.len(), never) {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                self.used = start;
+                Err(error)
+            }
+        }
+    }
+
+    /// Where the octets of the fields held end.
+    fn end(&self) -> usize {
+        if self.count == 0 {
+            return 0;
+        }
+        let row = self.rows[self.count - 1];
+        row.start + row.name + row.value
+    }
+
     const fn clear(&mut self) {
         self.used = 0;
         self.count = 0;

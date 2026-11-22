@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetProtoHpack.Groups.decoder_Bound
 public import FictionetProtoHpack.Groups.hpack_ENTRY_OVERHEAD
 public import FictionetProtoHpack.Groups.table_Row
-public import FictionetProtoHpack.Groups.decoder_Decoder
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

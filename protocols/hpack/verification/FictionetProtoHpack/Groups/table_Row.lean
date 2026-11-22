@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHpack.Groups.decoder_DecodeError
+public import FictionetProtoHpack.Groups.decoder_Bound
 public import FictionetProtoHpack.Groups.decoder_FieldRow
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -95,5 +96,15 @@ def decoder.Fields.extend_from
     let s1 ← table.Table.read ring start s
     let v := index_mut_back s1
     ok (core.result.Result.Ok (), { self with octets := v, used := i2 })
+
+/-- [fictionet_proto_hpack::decoder::Decoder]
+    Source: 'protocols/hpack/src/decoder.rs'
+    Visibility: public -/
+structure decoder.Decoder where
+  table : table.Table
+  max_size : Std.Usize
+  limit : Std.Usize
+  pending_min : Option Std.Usize
+  limits : decoder.Limits
 
 end fictionet_proto_hpack
