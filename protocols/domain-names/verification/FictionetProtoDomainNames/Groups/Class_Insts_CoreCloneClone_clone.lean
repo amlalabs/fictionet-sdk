@@ -25,4 +25,18 @@ namespace fictionet_proto_domain_names
 def Class.Insts.CoreCloneClone.clone (self : Class) : Result Class := do
   ok self
 
+/-- Trait implementation: [fictionet_proto_domain_names::{impl core::clone::Clone for fictionet_proto_domain_names::Class}]
+    Source: 'protocols/domain-names/src/lib.rs' -/
+@[reducible]
+def Class.Insts.CoreCloneClone : core.clone.Clone Class := {
+  clone := Class.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_domain_names::{impl core::marker::Copy for fictionet_proto_domain_names::Class}]
+    Source: 'protocols/domain-names/src/lib.rs' -/
+@[reducible]
+def Class.Insts.CoreMarkerCopy : core.marker.Copy Class := {
+  cloneInst := Class.Insts.CoreCloneClone
+}
+
 end fictionet_proto_domain_names

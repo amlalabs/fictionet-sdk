@@ -21,11 +21,17 @@ open fictionet_proto_qpack
 
 namespace QpackRefines
 
-theorem resolve_line_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
+variable {O R S H LO LL : Type} [so : HpackRefines.Store O U8]
+  [sr : HpackRefines.Store R fictionet_proto_hpack.table.Row] [ss : HpackRefines.Store S U8]
+  [sh : HpackRefines.Store H decoder.Held] [lo : HpackRefines.Store LO U8]
+  [ll : HpackRefines.Store LL decoder.Line]
+set_option linter.unusedSectionVars false
+
+theorem resolve_line_spec (d : decoder.Decoder O R S H) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
     (wire : List U8) (rep : decoder.Representation) (spec : Qpack.Rep)
     (hr : RepHolds wire rep spec) (hb : RepBounded (2 ^ 62 - 1) spec)
     (p : decoder.Prefix) (hp : PrefixOk p) :
-    ∃ r, decoder.Decoder.resolve_line d rep p = ok r ∧
+    ∃ r, decoder.Decoder.resolve_line so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m d rep p = ok r ∧
       match r with
       | .Ok (pair, never, n) => ∃ line a,
           Qpack.resolveRep st.table p.required.val p.base.val spec = .ok (line, a) ∧
@@ -68,15 +74,15 @@ theorem resolve_line_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : 
     exact ⟨_, rfl, ⟨n, v, never⟩, none, rfl, hn, hv, rfl, rfl⟩
 
 
-abbrev limsOf (d : decoder.Decoder) : Qpack.Limits := limitsOf d.limits
+abbrev limsOf (d : decoder.Decoder O R S H) : Qpack.Limits := limitsOf d.limits
 
 /-- One representation at `here`. -/
-theorem line_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
+theorem line_spec (d : decoder.Decoder O R S H) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
     (body : Slice U8) (hb : 2 * body.val.length ≤ Usize.max) (here : Usize)
     (hat : here.val < body.val.length) (p : decoder.Prefix)
-    (hp : PrefixOk p) (carrier : decoder.Carrier) (out : decoder.Lines)
+    (hp : PrefixOk p) (carrier : decoder.Carrier) (out : decoder.Lines LO LL)
     (ls : List Qpack.FieldLine) (ho : LinesHolds out ls) :
-    ∃ r out', decoder.Decoder.line d body here p carrier out = ok (r, out') ∧
+    ∃ r out', decoder.Decoder.line so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m lo.r lo.m ll.r ll.m d body here p carrier out = ok (r, out') ∧
       match r with
       | .Ok (next, n) => ∃ rep line a,
           Qpack.parseRep (limsOf d) (octs (body.val.drop here.val)) =
@@ -147,10 +153,10 @@ theorem go_nil (lim : Qpack.Limits) (t : Qpack.DynTable) (ric base : Nat) (req :
     Qpack.decodeLines.go lim t ric base req (fuel + 1) acc need [] = .ok (acc.reverse, need) := by
   rw [Qpack.decodeLines.go]; simp
 
-theorem decode_lines_loop_spec (d : decoder.Decoder) (st : Qpack.DecoderState)
+theorem decode_lines_loop_spec (d : decoder.Decoder O R S H) (st : Qpack.DecoderState)
     (hd : DecoderHolds d st) (body : Slice U8) (hb : 2 * body.val.length ≤ Usize.max) (p : decoder.Prefix) (hp : PrefixOk p)
     (carrier : decoder.Carrier) :
-    ∀ (k : Nat) (here : Usize) (need : U64) (out : decoder.Lines) (acc : List Qpack.FieldLine),
+    ∀ (k : Nat) (here : Usize) (need : U64) (out : decoder.Lines LO LL) (acc : List Qpack.FieldLine),
       here.val ≤ body.val.length → body.val.length - here.val = k → LinesHolds out acc →
       need.val ≤ p.required.val →
       Trail (limsOf d) st.table p.required.val p.base.val (octs body.val) acc
@@ -159,7 +165,7 @@ theorem decode_lines_loop_spec (d : decoder.Decoder) (st : Qpack.DecoderState)
         Qpack.decodeLines (limsOf d) st.table p.required.val p.base.val (octs body.val)
           (isRequest carrier) = Qpack.decodeLines.go (limsOf d) st.table p.required.val
             p.base.val (isRequest carrier) fuel acc.reverse need.val (octs (body.val.drop here.val))) →
-      ∃ r out', decoder.Decoder.decode_lines_loop d body p carrier out here need = ok (r, out') ∧
+      ∃ r out', decoder.Decoder.decode_lines_loop so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m lo.r lo.m ll.r ll.m d body p carrier out here need = ok (r, out') ∧
         out'.budget = out.budget ∧ ∃ ls, LinesHolds out' ls ∧
         LinesOutcome (limsOf d) st.table p.required.val p.base.val (isRequest carrier)
           (octs body.val) out.budget.val ls r := by
@@ -254,10 +260,10 @@ theorem decode_lines_loop_spec (d : decoder.Decoder) (st : Qpack.DecoderState)
 
 
 /-- Section 4.5: the representations of `body`, against `Qpack.decodeLines`. -/
-theorem decode_lines_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
+theorem decode_lines_spec (d : decoder.Decoder O R S H) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
     (body : Slice U8) (hb : 2 * body.val.length ≤ Usize.max) (p : decoder.Prefix) (hp : PrefixOk p) (carrier : decoder.Carrier)
-    (out : decoder.Lines) (hs : Storage out) :
-    ∃ r out', decoder.Decoder.decode_lines d body p carrier out = ok (r, out') ∧
+    (out : decoder.Lines LO LL) (hs : Storage out) :
+    ∃ r out', decoder.Decoder.decode_lines so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m lo.r lo.m ll.r ll.m d body p carrier out = ok (r, out') ∧
       out'.budget = out.budget ∧ ∃ ls, LinesHolds out' ls ∧
       LinesOutcome (limsOf d) st.table p.required.val p.base.val (isRequest carrier)
         (octs body.val) out.budget.val ls r := by
@@ -279,10 +285,10 @@ def BodyOutcome (lim : Qpack.Limits) (pol : Qpack.DecoderPolicy) (t : Qpack.DynT
   | .TooLarge => Exceeds lim t ric base budget bytes
   | _ => False
 
-theorem decode_body_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
+theorem decode_body_spec (d : decoder.Decoder O R S H) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
     (body : Slice U8) (hb : 2 * body.val.length ≤ Usize.max) (p : decoder.Prefix) (hp : PrefixOk p) (carrier : decoder.Carrier)
-    (out : decoder.Lines) (hs : Storage out) :
-    ∃ o out', decoder.Decoder.decode_body d body p carrier out = ok (o, out') ∧
+    (out : decoder.Lines LO LL) (hs : Storage out) :
+    ∃ o out', decoder.Decoder.decode_body so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m lo.r lo.m ll.r ll.m d body p carrier out = ok (o, out') ∧
       out'.budget = out.budget ∧ ∃ ls, LinesHolds out' ls ∧
       BodyOutcome (limsOf d) (policyOf d.excess) st.table p.required.val p.base.val
         (isRequest carrier) (octs body.val) out.budget.val ls o := by

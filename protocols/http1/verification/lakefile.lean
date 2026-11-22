@@ -173,3 +173,9 @@ package protoHttp1 where
 @[default_target] lean_lib Http1RfcContentLength
 
 @[default_target] lean_lib Http1RfcFraming
+
+@[default_target] lean_lib Http1RfcClose
+
+@[default_target] lean_lib Http1RfcChunkExt
+
+@[default_target] lean_lib Http1RfcBodyWitness

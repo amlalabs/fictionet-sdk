@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHpack.Groups.hpack_ENTRY_OVERHEAD
+public import FictionetProtoHpack.Groups.table_Table
 public import FictionetProtoHpack.Groups.table_Row
 public import FictionetProtoHpack.Groups.table_Table_write
 public import FictionetProtoHpack.Groups.table_Table_evict_oldest
@@ -23,63 +24,104 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
-/-- [fictionet_proto_hpack::table::{fictionet_proto_hpack::table::Table}::slot]:
+/-- [fictionet_proto_hpack::table::{fictionet_proto_hpack::table::Table<O, R>}::slot]:
     Source: 'protocols/hpack/src/table.rs' -/
 def table.Table.slot
-  (self : table.Table) (newer : Std.Usize) : Result Std.Usize := do
-  let i := alloc.vec.Vec.len self.rows
+  {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef
+  O (Slice Std.U8)) (coreconvertAsMutOSliceU8Inst : core.convert.AsMut O (Slice
+  Std.U8)) (coreconvertAsRefRSliceRowInst : core.convert.AsRef R (Slice
+  table.Row)) (coreconvertAsMutRSliceRowInst : core.convert.AsMut R (Slice
+  table.Row)) (self : table.Table O R) (newer : Std.Usize) :
+  Result Std.Usize
+  := do
+  let s ← coreconvertAsRefRSliceRowInst.as_ref self.rows
+  let i := Slice.len s
   let room ← i - self.oldest
   if newer < room
   then self.oldest + newer
   else newer - room
 
-/-- [fictionet_proto_hpack::table::{fictionet_proto_hpack::table::Table}::tail]:
+/-- [fictionet_proto_hpack::table::{fictionet_proto_hpack::table::Table<O, R>}::tail]:
     Source: 'protocols/hpack/src/table.rs' -/
-def table.Table.tail (self : table.Table) : Result Std.Usize := do
+def table.Table.tail
+  {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef
+  O (Slice Std.U8)) (coreconvertAsMutOSliceU8Inst : core.convert.AsMut O (Slice
+  Std.U8)) (coreconvertAsRefRSliceRowInst : core.convert.AsRef R (Slice
+  table.Row)) (coreconvertAsMutRSliceRowInst : core.convert.AsMut R (Slice
+  table.Row)) (self : table.Table O R) :
+  Result Std.Usize
+  := do
   if self.count = 0#usize
   then ok 0#usize
   else
+    let s ← coreconvertAsRefRSliceRowInst.as_ref self.rows
     let i ← self.count - 1#usize
-    let i1 ← table.Table.slot self i
-    let newest ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice table.Row)
-        self.rows i1
+    let i1 ←
+      table.Table.slot coreconvertAsRefOSliceU8Inst
+        coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
+        coreconvertAsMutRSliceRowInst self i
+    let newest ← Slice.index_usize s i1
     let i2 ← newest.name + newest.value
-    table.Table.wrap self newest.start i2
+    table.Table.wrap coreconvertAsRefOSliceU8Inst coreconvertAsMutOSliceU8Inst
+      coreconvertAsRefRSliceRowInst coreconvertAsMutRSliceRowInst self
+      newest.start i2
 
-/-- [fictionet_proto_hpack::table::{fictionet_proto_hpack::table::Table}::insert]:
+/-- [fictionet_proto_hpack::table::{fictionet_proto_hpack::table::Table<O, R>}::insert]:
     Source: 'protocols/hpack/src/table.rs'
     Visibility: public -/
 def table.Table.insert
-  (self : table.Table) (max : Std.Usize) (source : Slice Std.U8)
-  (start : Std.Usize) («name» : Std.Usize) (value : Std.Usize) :
-  Result table.Table
+  {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef
+  O (Slice Std.U8)) (coreconvertAsMutOSliceU8Inst : core.convert.AsMut O (Slice
+  Std.U8)) (coreconvertAsRefRSliceRowInst : core.convert.AsRef R (Slice
+  table.Row)) (coreconvertAsMutRSliceRowInst : core.convert.AsMut R (Slice
+  table.Row)) (self : table.Table O R) (max : Std.Usize)
+  (source : Slice Std.U8) (start : Std.Usize) («name» : Std.Usize)
+  (value : Std.Usize) :
+  Result (table.Table O R)
   := do
   let length ← «name» + value
   if length > max
-  then table.Table.evict_to self 0#usize
+  then
+    table.Table.evict_to coreconvertAsRefOSliceU8Inst
+      coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
+      coreconvertAsMutRSliceRowInst self 0#usize
   else
     let left ← max - length
     if left < hpack.ENTRY_OVERHEAD
-    then table.Table.evict_to self 0#usize
+    then
+      table.Table.evict_to coreconvertAsRefOSliceU8Inst
+        coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
+        coreconvertAsMutRSliceRowInst self 0#usize
     else
       let i ← left - hpack.ENTRY_OVERHEAD
-      let self1 ← table.Table.evict_to self i
-      let «at» ← table.Table.tail self1
+      let self1 ←
+        table.Table.evict_to coreconvertAsRefOSliceU8Inst
+          coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
+          coreconvertAsMutRSliceRowInst self i
+      let «at» ←
+        table.Table.tail coreconvertAsRefOSliceU8Inst
+          coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
+          coreconvertAsMutRSliceRowInst self1
       let i1 ← start + length
       let s ←
         core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) source
           { start, «end» := i1 }
-      let self2 ← table.Table.write self1 «at» s
-      let slot ← table.Table.slot self2 self2.count
-      let (_, index_mut_back) ←
-        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-          table.Row) self2.rows slot
+      let self2 ←
+        table.Table.write coreconvertAsRefOSliceU8Inst
+          coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
+          coreconvertAsMutRSliceRowInst self1 «at» s
+      let slot ←
+        table.Table.slot coreconvertAsRefOSliceU8Inst
+          coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
+          coreconvertAsMutRSliceRowInst self2 self2.count
+      let (s1, as_mut_back) ← coreconvertAsMutRSliceRowInst.as_mut self2.rows
+      let s2 ←
+        Slice.update s1 slot ({ start := «at», «name», value } : table.Row)
       let i2 ← self2.count + 1#usize
       let i3 ← length + hpack.ENTRY_OVERHEAD
       let i4 ← self2.size + i3
-      let v := index_mut_back { start := «at», «name», value }
-      ok { self2 with rows := v, count := i2, size := i4 }
+      let t := as_mut_back s2
+      ok { self2 with rows := t, count := i2, size := i4 }
 
 end fictionet_proto_hpack

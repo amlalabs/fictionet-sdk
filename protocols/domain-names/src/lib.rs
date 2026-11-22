@@ -509,6 +509,147 @@ pub const fn same_reg_name(left: &[u8], right: &[u8]) -> bool {
     case_equal(left, right)
 }
 
+/// RFC 3986 section 2.3: an unreserved octet.
+const fn unreserved(byte: u8) -> bool {
+    if alnum(byte) {
+        return true;
+    }
+    matches!(byte, b'-' | b'.' | b'_' | b'~')
+}
+
+/// RFC 3986 section 2.1: the value of a hexadecimal digit, which `hex`
+/// accepted.
+const fn hex_value(byte: u8) -> u8 {
+    if digit(byte) {
+        return byte - b'0';
+    }
+    fold_case(byte) - 87
+}
+
+/// Whether a percent-encoded octet starts at `position`: `%` and two
+/// hexadecimal digits.
+const fn escape_at(bytes: &[u8], position: usize) -> bool {
+    if bytes.len() - position < 3 {
+        return false;
+    }
+    if bytes[position] != b'%' {
+        return false;
+    }
+    if !hex(bytes[position + 1]) {
+        return false;
+    }
+    hex(bytes[position + 2])
+}
+
+/// How far a reading of a kept percent escape has got.
+#[derive(Clone, Copy)]
+enum KeyPhase {
+    /// At the next input octet.
+    Next,
+    /// The `%` of the escape at the position was given; its first digit is next.
+    High,
+    /// Its second digit is next.
+    Low,
+}
+
+/// A position in the percent-normalized comparison key of a registered
+/// name (RFC 3986 section 6.2.2.2).
+#[derive(Clone, Copy)]
+struct KeyCursor {
+    position: usize,
+    phase: KeyPhase,
+}
+
+/// The next octet of the comparison key from `cursor`, and the cursor after
+/// it, or `None` at its end. A percent-encoded unreserved octet is decoded
+/// and case-folded; any other escape keeps its `%` and gives its digits
+/// case-folded; every other octet is case-folded.
+const fn key_next(bytes: &[u8], cursor: KeyCursor) -> Option<(u8, KeyCursor)> {
+    let position = cursor.position;
+    match cursor.phase {
+        KeyPhase::High => Some((
+            fold_case(bytes[position + 1]),
+            KeyCursor {
+                position,
+                phase: KeyPhase::Low,
+            },
+        )),
+        KeyPhase::Low => Some((
+            fold_case(bytes[position + 2]),
+            KeyCursor {
+                position: position + 3,
+                phase: KeyPhase::Next,
+            },
+        )),
+        KeyPhase::Next => key_start(bytes, position),
+    }
+}
+
+/// `key_next` at an input octet.
+const fn key_start(bytes: &[u8], position: usize) -> Option<(u8, KeyCursor)> {
+    if position >= bytes.len() {
+        return None;
+    }
+    if !escape_at(bytes, position) {
+        return Some((
+            fold_case(bytes[position]),
+            KeyCursor {
+                position: position + 1,
+                phase: KeyPhase::Next,
+            },
+        ));
+    }
+    let decoded = 16 * hex_value(bytes[position + 1]) + hex_value(bytes[position + 2]);
+    if unreserved(decoded) {
+        return Some((
+            fold_case(decoded),
+            KeyCursor {
+                position: position + 3,
+                phase: KeyPhase::Next,
+            },
+        ));
+    }
+    Some((
+        b'%',
+        KeyCursor {
+            position,
+            phase: KeyPhase::High,
+        },
+    ))
+}
+
+/// Compare valid registered names after RFC 3986 section 6.2.2 normalization.
+///
+/// Case is ignored, percent-encoded unreserved octets are decoded, and other
+/// escapes are kept with their digits compared without case.
+#[must_use]
+pub const fn same_reg_name_normalized(left: &[u8], right: &[u8]) -> bool {
+    if !reg_name(left) {
+        return false;
+    }
+    if !reg_name(right) {
+        return false;
+    }
+    let mut on_left = KeyCursor {
+        position: 0,
+        phase: KeyPhase::Next,
+    };
+    let mut on_right = on_left;
+    loop {
+        let Some((octet, next_left)) = key_next(left, on_left) else {
+            return key_next(right, on_right).is_none();
+        };
+        let Some((other, next_right)) = key_next(right, on_right) else {
+            return false;
+        };
+        if octet != other {
+            return false;
+        }
+        on_left = next_left;
+        on_right = next_right;
+    }
+}
+
 /// Octet classes of the URI address and port grammar.
 #[derive(Clone, Copy)]
 enum Class {
@@ -846,7 +987,7 @@ mod tests {
         absolute_host_name, case_equal, certificate_dns_name, common_name_match, dns_id_match,
         fold_case, host_identity, host_label, host_name, http_host, http_uri_host, label_valid,
         name_valid, preferred_label, preferred_name, reg_name, same_name, same_reg_name,
-        sni_host_name, sni_list_valid, uncompressed, uri_host,
+        same_reg_name_normalized, sni_host_name, sni_list_valid, uncompressed, uri_host,
     };
 
     #[test]
@@ -1089,6 +1230,37 @@ mod tests {
         assert!(!same_reg_name(b"%2f", b"/"));
         assert!(!same_reg_name(b"%gg", b"%GG"));
     }
+
+    /// RFC 3986 section 6.2.2.2's examples and the escapes it keeps.
+    #[test]
+    fn reg_names_compare_after_percent_normalization() {
+        assert!(same_reg_name_normalized(b"%65XAMPLE.org", b"example.org"));
+        assert!(same_reg_name_normalized(b"%7e%2D%5F", b"~-_"));
+        assert!(same_reg_name_normalized(b"A_B.%aF", b"a_b.%Af"));
+        assert!(!same_reg_name_normalized(b"a%2Fb", b"a/b"));
+        assert!(same_reg_name_normalized(b"a%2Fb", b"A%2fB"));
+        assert!(!same_reg_name_normalized(b"%41", b"%41a"));
+        assert!(!same_reg_name_normalized(b"%41a", b"a"));
+        assert!(!same_reg_name_normalized(b"%gg", b"%GG"));
+        assert!(!same_reg_name_normalized(b"a%", b"a%"));
+        assert!(same_reg_name_normalized(b"", b""));
+        assert!(!same_reg_name_normalized(b"%2F", b"%2"));
+        for byte in 0..=255u8 {
+            let escape = [
+                b'%',
+                HEX[usize::from(byte >> 4)],
+                HEX[usize::from(byte & 15)],
+            ];
+            let kept = !(byte.is_ascii_alphanumeric() || b"-._~".contains(&byte));
+            if kept {
+                assert!(!same_reg_name_normalized(&escape, &[byte]));
+            } else {
+                assert!(same_reg_name_normalized(&escape, &[byte]));
+            }
+        }
+    }
+
+    const HEX: [u8; 16] = *b"0123456789ABCDEF";
 
     #[test]
     fn sni_lists_validate_types_without_interpreting_unknown_payloads() {
