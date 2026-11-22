@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_Content
-public import FictionetProtoSsh.Groups.ssh_KEXINIT_FIXED
+public import FictionetProtoSsh.Groups.ssh_MAX_PAYLOAD
 public import FictionetProtoSsh.Groups.ssh_CUT
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

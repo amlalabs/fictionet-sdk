@@ -545,7 +545,12 @@ pub(super) fn known_field(name: &[u8], value: &[u8]) -> bool {
                 return imf_fixdate(value);
             }
         }
-        5 => return !word(name, b"close"),
+        5 => {
+            if word(name, b"allow") {
+                return token_list(value, false, false);
+            }
+            return !word(name, b"close");
+        }
         6 => return !word(name, b"expect") || expect(value, &single_row(value), 1, true).valid,
         7 => {
             if word(name, b"upgrade") {
@@ -557,6 +562,7 @@ pub(super) fn known_field(name: &[u8], value: &[u8]) -> bool {
         }
         10 => return !word(name, b"connection") || token_list(value, false, false),
         12 => return !word(name, b"content-type") || media_type(value),
+        13 => return !word(name, b"content-range") || content_range(value),
         14 => {
             return !word(name, b"content-length")
                 || (!value.is_empty() & (super::uri::port(value, 0) == value.len()));
@@ -1582,6 +1588,76 @@ pub(super) fn tokens(bytes: &[u8], protocol: bool, recipient: bool) -> Option<Ve
     }
 }
 
+/// The first position at or after `from`, before `to`, that is not a `0`.
+fn skip_zeros(bytes: &[u8], from: usize, to: usize) -> usize {
+    let mut i = from;
+    while (i < to) & (at(bytes, i) == b'0' as u16) {
+        i = i.wrapping_add(1);
+    }
+    i
+}
+
+/// Whether the digits `bytes[a..b]` stand for a smaller number than the
+/// digits `bytes[c..d]` (`decValue`, of any size).
+fn digits_less(bytes: &[u8], a: usize, b: usize, c: usize, d: usize) -> bool {
+    let a = skip_zeros(bytes, a, b);
+    let c = skip_zeros(bytes, c, d);
+    let la = b.wrapping_sub(a);
+    let lc = d.wrapping_sub(c);
+    if la != lc {
+        return la < lc;
+    }
+    let mut i = 0usize;
+    let mut less = false;
+    let mut same = true;
+    while same & (i < la) {
+        let x = at(bytes, a.wrapping_add(i));
+        let y = at(bytes, c.wrapping_add(i));
+        less = x < y;
+        same = x == y;
+        i = i.wrapping_add(1);
+    }
+    less
+}
+
+/// `contentRangeB`: `range-unit SP ( range-resp / unsatisfied-range )`,
+/// with `range-resp = first-pos "-" last-pos "/" ( complete-length / "*" )`
+/// valid: the last position not below the first, the complete length above
+/// the last (RFC 9110 14.4).
+pub(super) fn content_range(bytes: &[u8]) -> bool {
+    let end = bytes.len();
+    let unit = leading_short::<Token>(bytes);
+    if (unit == 0) | (at(bytes, unit) != b' ' as u16) {
+        return false;
+    }
+    let rest = unit.wrapping_add(1);
+    if (at(bytes, rest) == b'*' as u16) & (at(bytes, rest.wrapping_add(1)) == b'/' as u16) {
+        let from = rest.wrapping_add(2);
+        let stop = super::uri::port(bytes, from);
+        return (stop != from) & (stop == end);
+    }
+    let first_end = super::uri::port(bytes, rest);
+    if (first_end == rest) | (at(bytes, first_end) != b'-' as u16) {
+        return false;
+    }
+    let last = first_end.wrapping_add(1);
+    let last_end = super::uri::port(bytes, last);
+    if (last_end == last) | (at(bytes, last_end) != b'/' as u16) {
+        return false;
+    }
+    if digits_less(bytes, last, last_end, rest, first_end) {
+        return false;
+    }
+    let tail = last_end.wrapping_add(1);
+    if (at(bytes, tail) == b'*' as u16) & (tail.wrapping_add(1) == end) {
+        return true;
+    }
+    let complete_end = super::uri::port(bytes, tail);
+    (complete_end != tail)
+        & (complete_end == end)
+        & digits_less(bytes, last, last_end, tail, complete_end)
+}
+
 /// Whether `bytes` is such a list (`tokens` is some), keeping no spans.
 pub(super) fn token_list(bytes: &[u8], protocol: bool, recipient: bool) -> bool {
     let mut members = TokenMembers {
@@ -1790,6 +1866,44 @@ mod tests {
         assert!(!te(b"gzip;q=0.5,gzip;q=0", true, b"gzip").1);
         assert!(!te(b"trailers", true, b"trailers").1);
         assert!(te(b"trailers;q=0.5", true, b"trailers").1);
+    }
+
+    #[test]
+    fn sender_allow_and_content_range_follow_their_grammars() {
+        assert!(known_field(b"Allow", b"GET, HEAD"));
+        assert!(known_field(b"Allow", b""));
+        assert!(!known_field(b"Allow", b"GET,,HEAD"));
+        assert!(!known_field(b"allow", b"GET, /x"));
+        for v in [
+            b"bytes 42-1233/1234".as_slice(),
+            b"bytes 42-1233/*",
+            b"bytes */1234",
+            b"bytes 0-0/1",
+            b"bytes 007-7/08",
+            b"bytes 0-99999999999999999999/100000000000000000000",
+        ] {
+            assert!(content_range(v), "{v:?}");
+            assert!(known_field(b"Content-Range", v), "{v:?}");
+        }
+        for v in [
+            b"bytes 42-41/1234".as_slice(),
+            b"bytes 0-1233/1233",
+            b"bytes 0-1233/12",
+            b"bytes -1/2",
+            b"bytes 1-/2",
+            b"bytes 1-2",
+            b"bytes 1-2/",
+            b"bytes */",
+            b"bytes */*",
+            b" 1-2/3",
+            b"bytes1-2/3",
+            b"bytes 1-2/3 ",
+            b"bytes 1-2/*x",
+            b"bytes 0-99999999999999999999/99999999999999999999",
+        ] {
+            assert!(!content_range(v), "{v:?}");
+            assert!(!known_field(b"content-range", v), "{v:?}");
+        }
     }
 
     #[test]
