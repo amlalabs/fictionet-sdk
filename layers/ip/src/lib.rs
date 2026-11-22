@@ -1,46 +1,79 @@
 #![no_std]
+#![allow(
+    clippy::inline_always,
+    reason = "the fused pass is the design: the datagram path inlines into the stack's one call"
+)]
 //! IP as one layer of Fictionet's fused stack: an IPv4 host (RFC 791, RFC
 //! 1122 section 3) and an IPv6 node (RFC 8200, RFC 4291), with ICMP (RFC
 //! 792, RFC 4443).
 //!
 //! A packet from the link is read where it lies: its header is checked and
 //! the range of its payload goes up with the datagram's addresses and
-//! protocol. ICMP's echo is answered here, and a transport's refusal is
-//! answered with Destination Unreachable. A transport's unit goes down with
-//! the header written in front of it, and the next hop for the link.
+//! protocol. A fragment is copied into the reassembly memory the caller
+//! hands in (RFC 791 section 3.2, RFC 815, RFC 8200 section 4.5), and the
+//! datagram it completes goes up from there ([`Arrival::Held`]). ICMP's
+//! echo is answered here; an ICMP error goes up to the transport whose
+//! datagram it quotes; a transport's refusal is answered with Destination
+//! Unreachable, an option the node must not skip with Parameter Problem,
+//! and a reassembly that times out with Time Exceeded, every error under a
+//! rate limit. A transport's unit goes down with the header written in
+//! front of it, and the next hop for the link.
 
 mod icmp;
+mod reasm;
 mod v4;
 mod v6;
 
-pub use icmp::{Icmp, MESSAGE_MAX, Message, QUEUE};
+pub use icmp::{BURST, Icmp, Limit, MESSAGE_MAX, Message, PER_SECOND, QUEUE};
+pub use reasm::{
+    DATA_MAX, HEAD, Key, Phase, Reasm, SLOTS, Slot, Version, reassembly_bytes, slot_bytes,
+};
 pub use v4::{HEADER as HEADER4, V4, header_ok4};
-pub use v6::{HEADER as HEADER6, V6};
+pub use v6::{HEADER as HEADER6, Problem, V6, Walked, walk};
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Header, Layer, PairRefusal, Takes};
+use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Takes};
 use fictionet_interface_datagrams::{
     Datagram, IcmpMessage, IpSend, PortUnreachable, TransportError, Up, Upward,
 };
 use fictionet_interface_packets::{Frame, IpInput, LinkCast, Taken};
 
-/// What IP hands its transports: a datagram (the packet it came in, read in
-/// place in the frame) or an ICMP error for one, by protocol
-/// (`interfaces/datagrams`).
+/// What IP hands its transports: a datagram or an ICMP error for one.
+///
+/// What IP hands up: a datagram for a transport in the packet it came in
+/// (its octets in the frame, or in IP's reassembly memory for a datagram
+/// that came in fragments), or an ICMP error for the transport of the
+/// datagram it quotes, its octets in its packet.
 pub type Above<'a> = Up<Datagram<&'a [u8]>, TransportError<&'a [u8], IcmpMessage>>;
 
-/// A transport's refusal of a datagram IP handed it, or no transport's,
-/// with the record IP handed up.
+/// A refusal from the transports: no transport takes the protocol (the
+/// record handed back), or the transport has no port for the datagram.
 pub type Refusal<'a> = PairRefusal<Above<'a>, PortUnreachable<Datagram<&'a [u8]>>>;
 
-/// Which transport refused a datagram: none takes its protocol, or the
-/// one that does has no port for it.
+/// Which Destination Unreachable answers a refused datagram.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
-    /// No transport takes the protocol.
+    /// No transport takes its protocol: protocol unreachable.
     Protocol,
-    /// The transport has no port for it.
+    /// The transport has no port for it: port unreachable.
     Port,
+}
+
+/// The datagram a refusal hands back, and which unreachable answers it;
+/// `None` for an ICMP error no transport takes (no error answers an error,
+/// RFC 1122 section 3.2.2).
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "records cross by value: Aeneas reads no field through a reference that holds a borrow"
+)]
+const fn refusal_of(why: Refusal<'_>) -> Option<(Datagram<&[u8]>, Refused)> {
+    match why {
+        PairRefusal::Neither(Up::Upward(Upward::Transport { d, .. })) => {
+            Some((d, Refused::Protocol))
+        }
+        PairRefusal::Refused(PortUnreachable { datagram }) => Some((datagram, Refused::Port)),
+        PairRefusal::Neither(_) => None,
+    }
 }
 
 /// A transport's SEND, its payload written in place behind the header.
@@ -87,10 +120,17 @@ pub struct Config {
     pub hop_limit: u8,
     /// The link's MTU, the largest datagram it carries.
     pub mtu: usize,
+    /// The IPv4 reassembly timeout, in milliseconds: a fixed value (RFC
+    /// 1122 section 3.3.2: "There MUST be a reassembly timeout. The
+    /// reassembly timeout value SHOULD be a fixed value ... It is
+    /// recommended that the value lie between 60 seconds and 120
+    /// seconds"). IPv6's is RFC 8200 section 4.5's sixty seconds.
+    pub reassembly_timeout_ms: u64,
 }
 
 impl Config {
-    /// No addresses, no routes, a hop limit of 64 and the MTU `mtu`.
+    /// No addresses, no routes, a hop limit of 64, the MTU `mtu` and a
+    /// reassembly timeout of sixty seconds.
     #[must_use]
     pub const fn new(mtu: usize) -> Self {
         Self {
@@ -108,6 +148,7 @@ impl Config {
             gateway6: 0,
             hop_limit: 64,
             mtu,
+            reassembly_timeout_ms: 60_000,
         }
     }
 }
@@ -136,9 +177,10 @@ pub const fn mask6(prefix: u8) -> u128 {
     }
 }
 
-/// The IP layer: the configuration, the identification counter, the
-/// ICMP messages owed, and the last IPv4 route looked up.
-pub struct Ip {
+/// The host's IP state apart from reassembly: the configuration, the
+/// identification counter, the ICMP messages owed, the error rate limit,
+/// and the last IPv4 route looked up.
+pub struct Host {
     /// The configuration. A change to it is followed by `configured`.
     pub config: Config,
     /// The last IPv4 destination routed, and its next hop: most datagrams
@@ -146,25 +188,25 @@ pub struct Ip {
     pub last4: (u32, Option<Address>),
     /// The next IPv4 Identification (RFC 6864).
     pub identification: u16,
+    /// The limit on the rate of ICMP errors sent. (Before `icmp`: in the
+    /// Lean translation a field named like the module would shadow the
+    /// module in the fields after it.)
+    pub limit: Limit,
     /// The ICMP messages owed.
     pub icmp: Icmp,
 }
 
-impl Ip {
-    /// The layer on `config`.
+impl Host {
+    /// The host on `config`.
     #[must_use]
     pub const fn new(config: Config) -> Self {
         Self {
             config,
             last4: (0, None),
             identification: 0,
+            limit: Limit::new(),
             icmp: Icmp::new(),
         }
-    }
-
-    /// Forgets the routes looked up, after a change to the configuration.
-    pub const fn configured(&mut self) {
-        self.last4 = (0, None);
     }
 
     /// The IPv4 next hop for `destination`, from the last one looked up
@@ -287,8 +329,55 @@ impl Ip {
     }
 }
 
+/// The IP layer: the host's state, and the datagrams in reassembly in the
+/// memory `B` the caller hands in ([`reassembly_bytes`] says how much).
+pub struct Ip<B> {
+    /// The host's state.
+    pub host: Host,
+    /// The datagrams in reassembly.
+    pub reasm: Reasm<B>,
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>> Ip<B> {
+    /// The layer on `config`, reassembling into `memory`.
+    #[must_use]
+    pub fn new(config: Config, memory: B) -> Self {
+        Self {
+            host: Host::new(config),
+            reasm: Reasm::new(memory),
+        }
+    }
+
+    /// Forgets the routes looked up, after a change to the configuration.
+    pub const fn configured(&mut self) {
+        self.host.last4 = (0, None);
+    }
+
+    /// Ends every reassembly whose deadline has come by `now` (RFC 1122
+    /// section 3.3.2, RFC 8200 section 4.5), owing Time Exceeded for those
+    /// whose first fragment came.
+    #[cold]
+    #[inline(never)]
+    pub fn expire(&mut self, now: u64) {
+        let mut at = 0;
+        while at < SLOTS {
+            if self.reasm.expired(at, now) {
+                let slot = self.reasm.slots[at];
+                if matches!(slot.phase, Phase::Gathering) & (slot.head > 0) {
+                    match slot.key.version {
+                        Version::V4 => v4::timed_out(&mut self.host, &self.reasm, at, now),
+                        Version::V6 => v6::timed_out(&mut self.host, &self.reasm, at, now),
+                    }
+                }
+                self.reasm.free(at);
+            }
+            at += 1;
+        }
+    }
+}
+
 /// IP as a layer between the link and the transports.
-impl<'a> Takes<'a> for Ip {
+impl<'a, B: AsRef<[u8]> + AsMut<[u8]>> Takes<'a> for Ip<B> {
     type Below = IpInput<&'a [u8]>;
     type Above = Above<'a>;
     type Refusal = Taken;
@@ -298,62 +387,88 @@ impl<'a> Takes<'a> for Ip {
     fn arrive(&mut self, now: u64, below: IpInput<&'a [u8]>) -> Arrival<Above<'a>, Taken> {
         match below {
             IpInput::Ipv4 { bytes, link } => v4::arrive(self, now, link, bytes),
-            IpInput::Ipv6 { bytes, multicast } => v6::arrive(self, now, multicast, bytes),
+            IpInput::Ipv6 { bytes, multicast } => v6::arrive(self, now, cast6(multicast), bytes),
             IpInput::Failure(_) => Arrival::Done,
         }
     }
 
+    /// A transport refused a datagram that came in a frame: Destination
+    /// Unreachable about the packet the refusal hands back.
     fn refused(&mut self, now: u64, why: Refusal<'a>) {
-        let (d, which) = match why {
-            PairRefusal::Neither(Up::Upward(Upward::Transport { d, .. })) => (d, Refused::Protocol),
-            PairRefusal::Refused(PortUnreachable { datagram }) => (datagram, Refused::Port),
-            PairRefusal::Neither(_) => return,
+        let Some((d, which)) = refusal_of(why) else {
+            return;
         };
         let packet = d.packet;
         let version = if packet.is_empty() { 0 } else { packet[0] >> 4 };
         if version == 6 {
-            let multicast = !matches!(d.link, LinkCast::Unicast);
-            v6::refused(self, now, multicast, packet, which);
+            v6::refused(&mut self.host, now, d.link, packet, which);
         } else {
-            v4::refused(self, now, d.link, packet, which);
+            v4::refused(&mut self.host, now, d.link, packet, which);
+        }
+    }
+
+    /// The datagram reassembly completed, in IP's reassembly memory.
+    fn held(&'a self) -> Option<Above<'a>> {
+        let at = self.reasm.holding;
+        if at >= SLOTS {
+            return None;
+        }
+        let slot = self.reasm.slots[at];
+        let unit = self.reasm.unit(at);
+        match slot.key.version {
+            Version::V4 => v4::held(&self.host, slot.cast, unit),
+            Version::V6 => v6::held(slot.cast, unit),
+        }
+    }
+
+    /// Which unreachable answers the refused datagram: the datagram is the
+    /// one IP holds, so no more of the refusal is kept.
+    fn held_refused(&self, why: Refusal<'a>) -> Option<Refused> {
+        match refusal_of(why) {
+            Some((_, which)) => Some(which),
+            None => None,
         }
     }
 }
 
-impl Layer for Ip {
+impl<B: AsRef<[u8]> + AsMut<[u8]>> Layer for Ip<B> {
     type Request = Send;
     type Requested = Frame<()>;
 
     #[inline]
     fn header(&self, request: &Send) -> Option<Header<Frame<()>>> {
-        self.header_for(request)
+        self.host.header_for(request)
     }
 
     fn want(&mut self, _now: u64, _request: &Send) {}
 
     #[inline]
-    fn prepare(&mut self, _now: u64) -> Option<Header<Frame<()>>> {
-        self.icmp.front()
+    fn prepare(&mut self, now: u64) -> Option<Header<Frame<()>>> {
+        if self.reasm.wake() <= now {
+            self.expire(now);
+        }
+        self.host.icmp.front()
     }
 
     fn emit(&mut self, _now: u64, out: &mut [u8]) {
-        self.icmp.pop_into(out);
+        self.host.icmp.pop_into(out);
     }
 
     #[inline]
     fn wrap(&mut self, _now: u64, request: &Send, out: &mut [u8]) {
+        let host = &mut self.host;
         let hops = match request.hop_limit {
             Some(h) => h,
-            None => self.config.hop_limit,
+            None => host.config.hop_limit,
         };
         match (request.source, request.destination) {
             (Address::V4(s), Address::V4(d)) => {
                 let destination = u32::from_be_bytes(d);
-                if self.last4.0 != destination {
-                    self.last4 = (destination, self.next_hop4(destination));
+                if host.last4.0 != destination {
+                    host.last4 = (destination, host.next_hop4(destination));
                 }
-                let id = self.identification;
-                self.identification = id.wrapping_add(1);
+                let id = host.identification;
+                host.identification = id.wrapping_add(1);
                 let source = u32::from_be_bytes(s);
                 v4::write_header(out, request.protocol, hops, id, source, destination);
                 out[1] = request.tos;
@@ -368,6 +483,41 @@ impl Layer for Ip {
 
     #[inline]
     fn wake(&self) -> u64 {
-        if self.icmp.len > 0 { 0 } else { u64::MAX }
+        if self.host.icmp.len > 0 {
+            return 0;
+        }
+        self.reasm.wake()
+    }
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>> Holds for Ip<B> {
+    type Answer = Option<Refused>;
+
+    /// The transports are done with the datagram reassembly completed:
+    /// Destination Unreachable about it if they refused it, and the slot
+    /// let go.
+    fn release(&mut self, now: u64, refused: Option<Option<Refused>>) {
+        let at = self.reasm.holding;
+        if at < SLOTS
+            && let Some(Some(which)) = refused
+        {
+            let slot = self.reasm.slots[at];
+            let unit = self.reasm.unit(at);
+            match slot.key.version {
+                Version::V4 => v4::refused(&mut self.host, now, slot.cast, unit, which),
+                Version::V6 => v6::refused(&mut self.host, now, slot.cast, unit, which),
+            }
+        }
+        self.reasm.release();
+    }
+}
+
+/// How the link addressed an IPv6 packet's frame: to a group (broadcast
+/// included) or to this node.
+const fn cast6(multicast: bool) -> LinkCast {
+    if multicast {
+        LinkCast::Multicast
+    } else {
+        LinkCast::Unicast
     }
 }

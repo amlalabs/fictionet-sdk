@@ -257,3 +257,154 @@ fn a_short_frame_is_padded_with_zeros() {
         "the receiver reads IP's length, not the frame's"
     );
 }
+
+/// The ones' complement sum of `parts`, folded (RFC 1071).
+fn ones(parts: &[&[u8]]) -> u16 {
+    let mut sum: u32 = 0;
+    for part in parts {
+        for pair in part.chunks(2) {
+            let word = (u32::from(pair[0]) << 8) | u32::from(*pair.get(1).unwrap_or(&0));
+            sum += word;
+        }
+    }
+    while sum > 0xffff {
+        sum = (sum & 0xffff) + (sum >> 16);
+    }
+    !(sum as u16)
+}
+
+/// An IPv4 header from `source` to `destination` for a datagram or
+/// fragment of `length` octets.
+fn ipv4(
+    protocol: u8,
+    id: u16,
+    flags: u16,
+    source: [u8; 4],
+    destination: [u8; 4],
+    length: usize,
+) -> Vec<u8> {
+    let mut h = vec![0u8; 20];
+    h[0] = 0x45;
+    h[2..4].copy_from_slice(&(length as u16).to_be_bytes());
+    h[4..6].copy_from_slice(&id.to_be_bytes());
+    h[6..8].copy_from_slice(&flags.to_be_bytes());
+    h[8] = 64;
+    h[9] = protocol;
+    h[12..16].copy_from_slice(&source);
+    h[16..20].copy_from_slice(&destination);
+    let sum = ones(&[&h]);
+    h[10..12].copy_from_slice(&sum.to_be_bytes());
+    h
+}
+
+#[test]
+fn a_fragmented_udp_datagram_is_reassembled_end_to_end() {
+    let mut w = World::new(Medium::Ip);
+    let you = [10, 0, 0, 2];
+    let me = [10, 0, 0, 1];
+    let data: Vec<u8> = (0..1200).map(|i| (i % 251) as u8).collect();
+    let mut udp = vec![0x13, 0x89, 0x13, 0x88];
+    udp.extend_from_slice(&((8 + data.len()) as u16).to_be_bytes());
+    udp.extend_from_slice(&[0, 0]);
+    udp.extend_from_slice(&data);
+    let length = (udp.len() as u16).to_be_bytes();
+    let pseudo = [&you[..], &me[..], &[0, 17], &length[..]].concat();
+    let sum = ones(&[&pseudo, &udp]);
+    udp[6..8].copy_from_slice(&sum.to_be_bytes());
+    let mut second = ipv4(17, 0x4242, 100, you, me, 20 + udp.len() - 800);
+    second.extend_from_slice(&udp[800..]);
+    let mut first = ipv4(17, 0x4242, 0x2000, you, me, 20 + 800);
+    first.extend_from_slice(&udp[..800]);
+    w.da.rx.borrow_mut().push_back(second);
+    w.da.rx.borrow_mut().push_back(first);
+    w.settle();
+    let mut sink = vec![0; 4096];
+    let (n, meta) =
+        w.sa.get_mut::<udp::Socket<'_>>(w.ua)
+            .recv_slice(&mut sink)
+            .unwrap();
+    assert_eq!(&sink[..n], &data[..]);
+    assert_eq!(meta.endpoint.port, 5001);
+}
+
+/// The frames the client's interface sends now, taken off the link before
+/// the server sees them.
+fn intercept(w: &mut World) -> Vec<Vec<u8>> {
+    w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
+    w.db.rx.borrow_mut().drain(..).collect()
+}
+
+/// An ICMP Destination Unreachable with `code` and `mtu` from the server's
+/// address, quoting `frame`'s header and eight octets.
+fn unreachable(code: u8, mtu: u16, frame: &[u8]) -> Vec<u8> {
+    let mut icmp = vec![3, code, 0, 0, 0, 0];
+    icmp.extend_from_slice(&mtu.to_be_bytes());
+    icmp.extend_from_slice(&frame[..28]);
+    let sum = ones(&[&icmp]);
+    icmp[2..4].copy_from_slice(&sum.to_be_bytes());
+    let mut p = ipv4(1, 7, 0, [10, 0, 0, 2], [10, 0, 0, 1], 20 + icmp.len());
+    p.extend_from_slice(&icmp);
+    p
+}
+
+#[test]
+fn icmp_errors_reach_the_tcp_connection_they_quote() {
+    let mut w = World::new(Medium::Ip);
+    w.now += 1;
+    w.sa.get_mut::<tcp::Socket<'_>>(w.client)
+        .send_slice(&[1; 100])
+        .unwrap();
+    let sent = intercept(&mut w);
+    assert_eq!(sent.len(), 1);
+    // A soft error (RFC 1122 4.2.3.9): kept for the application, the
+    // connection goes on.
+    w.da.rx.borrow_mut().push_back(unreachable(1, 0, &sent[0]));
+    w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
+    let client = w.sa.get_mut::<tcp::Socket<'_>>(w.client);
+    let error = client.take_icmp_error().expect("a soft error kept");
+    assert_eq!((error.kind, error.code), (3, 1));
+    assert_eq!(client.state(), tcp::State::Established);
+    // Fragmentation needed with an MTU of 576 (RFC 1191): later segments
+    // fit it.
+    w.da.rx
+        .borrow_mut()
+        .push_back(unreachable(4, 576, &sent[0]));
+    w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
+    let more: Vec<u8> = (0..2000).map(|i| i as u8).collect();
+    w.sa.get_mut::<tcp::Socket<'_>>(w.client)
+        .send_slice(&more)
+        .unwrap();
+    w.now += 2000;
+    let frames = intercept(&mut w);
+    assert!(!frames.is_empty());
+    for f in &frames {
+        assert!(
+            f.len() <= 576,
+            "a {}-octet datagram past the path MTU",
+            f.len()
+        );
+    }
+    w.db.rx.borrow_mut().extend(frames);
+    let mut got = Vec::new();
+    let mut sink = vec![0; 65535];
+    for _ in 0..20 {
+        w.settle();
+        let n =
+            w.sb.get_mut::<tcp::Socket<'_>>(w.server)
+                .recv_slice(&mut sink)
+                .unwrap();
+        got.extend_from_slice(&sink[..n]);
+        w.now += 1000;
+    }
+    let mut want = vec![1; 100];
+    want.extend_from_slice(&more);
+    assert_eq!(got, want, "every octet arrives, the lost segment resent");
+    // An error quoting a sequence number not in flight is ignored (RFC
+    // 5927 section 4.1).
+    w.da.rx.borrow_mut().push_back(unreachable(1, 0, &sent[0]));
+    w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
+    assert_eq!(
+        w.sa.get_mut::<tcp::Socket<'_>>(w.client).take_icmp_error(),
+        None
+    );
+}
