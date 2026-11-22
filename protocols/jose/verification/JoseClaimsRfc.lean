@@ -552,6 +552,64 @@ theorem validate_claims_rfc {J : Type} (jsonImpl : json.JsonObject J) (doc : J)
       exact nbfOk i q hi vi
     | _ => simp [NumberValue] at nv
 
+/-- The claims record `validate_claims` returns is the one `parse_claims`
+returns for the same object. -/
+theorem validate_claims_parsed {J : Type} (jsonImpl : json.JsonObject J) (doc : J)
+    (source : Slice U8) (recipient : jwt.Recipient) (text : Slice U8) (r : jwt.RegisteredClaims)
+    (text' : Slice U8)
+    (accepted : jwt.validate_claims jsonImpl doc source recipient text = ok (.Ok r, text')) :
+    jwt.parse_claims jsonImpl doc source = ok (.Ok r) := by
+  unfold jwt.validate_claims at accepted
+  obtain ⟨parsed, parseRun, h⟩ := bind_inv accepted
+  cases parsed with
+  | Err e =>
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at h
+  | Ok spans =>
+  rw [parseRun]
+  replace h := continue_inv h
+  simp only [lift, bind_ok] at h
+  obtain ⟨⟨r1, text1⟩, _, h⟩ := bind_inv h
+  cases r1 with
+  | Err e =>
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at h
+  | Ok u1 =>
+  replace h := continue_inv h
+  obtain ⟨⟨r2, text2⟩, _, h⟩ := bind_inv h
+  cases r2 with
+  | Err e =>
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at h
+  | Ok u2 =>
+  replace h := continue_inv h
+  simp only at h
+  obtain ⟨⟨r3, text3⟩, _, h⟩ := bind_inv h
+  cases r3 with
+  | Err e =>
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at h
+  | Ok u3 =>
+  replace h := continue_inv h
+  simp only at h
+  obtain ⟨r4, _, h⟩ := bind_inv h
+  cases r4 with
+  | Err e =>
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at h
+  | Ok u4 =>
+  replace h := continue_inv h
+  simp only at h
+  obtain ⟨r5, _, h⟩ := bind_inv h
+  cases r5 with
+  | Err e =>
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at h
+  | Ok u5 =>
+  replace h := continue_inv h
+  simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at h
+  rw [h.1]
+
 /-- RFC 7519 §§4.1.4–4.1.5 allow a recipient a small leeway for clock skew;
 the translated `validate_claims` allows none. Under the hypotheses of
 `validate_claims_rfc`, every claims object it accepts meets the claims
