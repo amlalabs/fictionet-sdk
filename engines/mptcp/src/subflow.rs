@@ -1,6 +1,7 @@
 //! Subflow positions supplied by the TCP service.
 
-use fictionet_proto_tcp::tcp::{Header, flags};
+use fictionet_proto_tcp::segment::Fields;
+use fictionet_proto_tcp::tcp::flags;
 
 const CYCLE: u128 = 4_294_967_296;
 const HALF_CYCLE: u128 = 2_147_483_648;
@@ -60,14 +61,14 @@ fn offered_window(syn: bool, raw: u16, scale: u8) -> u32 {
 /// arrival TCP has accepted. MPTCP still uses the original flags, ordered
 /// options and owned payload alongside these coordinates.
 #[inline]
-pub fn project(frame: &Frame, header: &Header) -> Coordinates {
+pub fn project(frame: &Frame, header: &Fields) -> Coordinates {
     let syn = header.flags & flags::SYN != 0;
     let base = if syn { frame.irs } else { frame.receive_next };
     let seq = relative(frame.irs, base, header.sequence);
     let sub_ack = relative(frame.iss, frame.send_next, header.acknowledgment);
     let window = offered_window(syn, header.window, frame.send_scale);
     let urgent = if header.flags & flags::URG != 0 {
-        Some(seq + header.urgent_pointer as u128)
+        Some(seq + header.urgent as u128)
     } else {
         None
     };
@@ -114,25 +115,23 @@ pub fn progress(irs: u64, after: &Counters) -> Progress {
 
 #[cfg(test)]
 mod tests {
-    use fictionet_codec::Parse;
-    use fictionet_codec::parse::Bytewise;
-    use fictionet_proto_tcp::tcp::Error;
-
     use super::*;
 
     #[test]
     fn decoded_ack_and_urgent_position_cross_wire_wrap() {
-        fn decoded(parser: &mut impl Parse<Out = Header, Error = Error>) -> Header {
-            parser.next().unwrap().unwrap().found()
-        }
-
-        let mut parser = Header::parser();
-        for byte in [
-            0x04, 0xd2, 0x01, 0xbb, 0, 0, 0, 9, 0, 0, 0, 20, 0x50, 0x30, 0x20, 0, 0, 0, 0, 64,
-        ] {
-            parser.byte(byte);
-        }
-        let header = decoded(&mut parser);
+        // The header 04 d2 01 bb 00000009 00000014 50 30 2000 0000 0040.
+        let header = Fields {
+            source_port: 1234,
+            destination_port: 443,
+            sequence: 9,
+            acknowledgment: 20,
+            data_offset: 5,
+            reserved: 0,
+            flags: flags::ACK | flags::URG,
+            window: 0x2000,
+            checksum: 0,
+            urgent: 64,
+        };
         let frame = Frame {
             irs: 8_589_934_584,
             iss: 4_294_967_280,

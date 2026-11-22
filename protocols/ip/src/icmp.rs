@@ -11,7 +11,8 @@ use fictionet_codec::parse::Bytewise;
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_core::{SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::Time;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Family {

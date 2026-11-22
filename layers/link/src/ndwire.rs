@@ -2,12 +2,13 @@
 //! packet and written behind its header, through the proved codec of
 //! `fictionet-proto-link` (RFC 4861 sections 4, 6.1, 7.1 and 8.1).
 
+use fictionet_codec::machine::{SM, Source};
 use fictionet_codec::parse::{Borrowed, Fed};
 use fictionet_codec::{Emit, Parse};
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_core::{Piece, Time};
 use fictionet_proto_link::ndp;
 
-use crate::nd::{Nd, OwnState};
+use crate::nd::{Own, OwnState, own_in};
 
 /// The IPv6 fixed header.
 pub const IPV6_HEADER: usize = 40;
@@ -126,8 +127,8 @@ pub const fn envelope(p: &[u8]) -> Option<Envelope> {
 /// and tentative addresses, no proxied ones, no first hops (so no
 /// Redirect is taken) and no configured MTU.
 pub struct View<'a> {
-    /// The state read.
-    pub nd: &'a Nd,
+    /// The interface's addresses held.
+    pub own: &'a [Own],
 }
 
 impl ndp::ReceiverView for View<'_> {
@@ -135,13 +136,13 @@ impl ndp::ReceiverView for View<'_> {
         ndp::Role::Host
     }
     fn valid(&self, target: u128) -> bool {
-        self.nd.own_in(target, OwnState::Assigned)
+        own_in(self.own, target, OwnState::Assigned)
     }
     fn proxied(&self, _: u128) -> bool {
         false
     }
     fn tentative(&self, target: u128) -> bool {
-        self.nd.own_in(target, OwnState::Tentative)
+        own_in(self.own, target, OwnState::Tentative)
     }
     fn first_hop(&self, _: u128) -> Option<u128> {
         None
@@ -214,10 +215,11 @@ const fn gather(got: &mut Gathered, event: ndp::Event) {
     }
 }
 
-/// The message `envelope` locates in `p`, checked by the codec as `nd`'s
-/// interface receives it; `None` when it is to be silently discarded.
+/// The message `envelope` locates in `p`, checked by the codec as the
+/// interface holding the addresses `own` receives it; `None` when it is to
+/// be silently discarded.
 #[must_use]
-pub fn read(p: &[u8], envelope: &Envelope, nd: &Nd) -> Option<Read> {
+pub fn read(p: &[u8], envelope: &Envelope, own: &[Own]) -> Option<Read> {
     let codec = ndp::Envelope {
         source: envelope.source,
         destination: envelope.destination,
@@ -226,7 +228,7 @@ pub fn read(p: &[u8], envelope: &Envelope, nd: &Nd) -> Option<Read> {
         security_overhead: 0,
         checksum_destination: None,
     };
-    let Ok(mut parser) = ndp::Message::receiving(codec, View { nd }) else {
+    let Ok(mut parser) = ndp::Message::receiving(codec, View { own }) else {
         return None;
     };
     let mut input = Piece::new(Borrowed(&p[envelope.start..envelope.end]));

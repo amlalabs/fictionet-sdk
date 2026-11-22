@@ -52,7 +52,7 @@ theorem zeroLine_read (most : U64) :
     ∃ s, http1.chunk_line.ChunkLine.new most (strictChoices.bareCR == .replaceWithSP) = ok s ∧
     ∃ s1, List.foldlM http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise.byte s
         zeroLine = ok s1 ∧
-      http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next s1 =
+      http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next s1 =
         ok (some (.Ok (.Last (Http1ChunkLine.sizeOf most 0))), { s1 with out := none }) := by
   obtain ⟨s, hs, _⟩ := fresh most
   obtain ⟨s1, h1, hr⟩ := Http1Rfc.fresh_after strictChoices most s hs zeroLine
@@ -65,7 +65,7 @@ theorem notLine_read (most : U64) :
     ∃ s, http1.chunk_line.ChunkLine.new most (strictChoices.bareCR == .replaceWithSP) = ok s ∧
     ∃ s1, List.foldlM http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise.byte s
         notLine = ok s1 ∧
-      http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next s1 =
+      http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next s1 =
         ok (some (.Err .Malformed), { s1 with out := none }) := by
   obtain ⟨s, hs, _⟩ := fresh most
   obtain ⟨s1, h1, hr⟩ := Http1Rfc.fresh_after strictChoices most s hs notLine

@@ -880,7 +880,7 @@ theorem leb128_reset_preserves_limits (s : leb128.Leb128) :
   rfl
 
 theorem leb128_output_is_taken_once (s : leb128.Leb128) :
-    leb128.Leb128.Insts.Fictionet_coreSourceResultFedU64Leb128Error.next s =
+    leb128.Leb128.Insts.Fictionet_codecMachineSourceResultFedU64Leb128Error.next s =
       ok (s.out, { s with out := none }) := by
   rfl
 

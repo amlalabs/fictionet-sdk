@@ -10,8 +10,9 @@ public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.Taken
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.reasm_Phase
+public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_HEAD
-public import FictionetLayerIp.Groups.reasm_SLOTS
 public import FictionetLayerIp.Groups.v6_V6
 public import FictionetLayerIp.Groups.v6_be16
 public import FictionetLayerIp.Groups.reasm_Reassembly_unit_mut
@@ -41,31 +42,47 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<B>}::abandon]:
+/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::abandon]:
     Source: 'layers/ip/src/reasm.rs'
     Visibility: public -/
 def reasm.Reassembly.abandon
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : reasm.Reassembly B) («at» : Std.Usize) :
-  Result (reasm.Reassembly B)
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (self : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  («at» : Std.Usize) :
+  Result (reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+    Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   := do
-  let (s, index_mut_back) ← Array.index_mut_usize self.slots «at»
-  let a := index_mut_back { s with phase := reasm.Phase.Abandoned }
-  ok { self with slots := a }
+  let (s, as_mut_back) ←
+    memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut self.slots
+  let (s1, index_mut_back) ← Slice.index_mut_usize s «at»
+  let s2 := index_mut_back { s1 with phase := reasm.Phase.Abandoned }
+  let t := as_mut_back s2
+  ok { self with slots := t }
 
 /-- [fictionet_layer_ip::v6::gather]:
     Source: 'layers/ip/src/v6.rs' -/
 def v6.gather
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (ip : Ip B) (now : Std.U64) (cast : fictionet_interface_packets.LinkCast)
-  (p : Slice Std.U8) (h : v6.V6) :
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (ip : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (now : Std.U64)
+  (cast : fictionet_interface_packets.LinkCast) (p : Slice Std.U8) (h : v6.V6)
+  :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.TransportError (Slice Std.U8)
     fictionet_interface_datagrams.IcmpMessage))
-    fictionet_interface_packets.Taken) × (Ip B))
+    fictionet_interface_packets.Taken) × (Ip M Clause0_Addresses4
+    Clause0_Addresses6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes))
   := do
   let i ← h.start + 2#usize
   let word ← v6.be16 p i
@@ -85,8 +102,7 @@ def v6.gather
     let i6 ← h.start + 4#usize
     let i7 ← v6.be32 p i6
     let («at», r) ←
-      v4.slot_for coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        ip.reasm
+      v4.slot_for memoryMemoryInst ip.reasm
         {
           version := reasm.Version.V6,
           source := h.source,
@@ -94,25 +110,22 @@ def v6.gather
           protocol := 0#u8,
           id := i7
         } now v6.REASSEMBLY_MS
-    if «at» = reasm.SLOTS
+    if «at» = r.count
     then ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r })
     else
       let (b, r1) ←
-        reasm.Reassembly.ends coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst r «at» «end» (i3 != 0#u16)
+        reasm.Reassembly.ends memoryMemoryInst r «at» «end» (i3 != 0#u16)
       if b
       then
         let i8 ← Slice.index_usize p 1#usize
         let i9 ← i8 >>> 4#i32
         let i10 ← lift (i9 &&& 3#u8)
         let (b1, r2) ←
-          reasm.Reassembly.mark_ecn coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst r1 «at» i10
+          reasm.Reassembly.mark_ecn memoryMemoryInst r1 «at» i10
         if b1
         then
           let (p1, r3) ←
-            reasm.Reassembly.place coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst r2 «at» start data
+            reasm.Reassembly.place memoryMemoryInst r2 «at» start data
               reasm.Overlaps.Refused
           let b2 ←
             match p1 with
@@ -120,9 +133,7 @@ def v6.gather
             | reasm.Placed.Overlap => ok true
           if b2
           then
-            let r4 ←
-              reasm.Reassembly.abandon coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst r3 «at»
+            let r4 ← reasm.Reassembly.abandon memoryMemoryInst r3 «at»
             ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r4 })
           else
             let r4 ←
@@ -134,39 +145,35 @@ def v6.gather
                     (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
                     { «end» := h.start }
                 let r5 ←
-                  reasm.Reassembly.keep_headers coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst r3 «at» s
-                let (slot, index_mut_back) ←
-                  Array.index_mut_usize r5.slots «at»
+                  reasm.Reassembly.keep_headers memoryMemoryInst r3 «at» s
+                let (s1, as_mut_back) ←
+                  memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut
+                    r5.slots
+                let (slot, index_mut_back) ← Slice.index_mut_usize s1 «at»
                 let i11 ← Slice.index_usize p h.start
                 let i12 := Slice.len data
-                let a :=
+                let s2 :=
                   index_mut_back
                     {
                       slot
                         with
                         zero := i12, cast, next := i11, field := h.field
                     }
-                ok { r5 with slots := a }
+                let t := as_mut_back s2
+                ok { r5 with slots := t }
               else ok r3
-            let b3 ←
-              reasm.Reassembly.complete coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst r4 «at»
+            let b3 ← reasm.Reassembly.complete memoryMemoryInst r4 «at»
             if b3
             then
-              v6.reassembled coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst { ip with reasm := r4 } now «at»
+              v6.reassembled memoryMemoryInst { ip with reasm := r4 } now
+                «at»
             else
               ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r4 })
         else
-          let r3 ←
-            reasm.Reassembly.abandon coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst r2 «at»
+          let r3 ← reasm.Reassembly.abandon memoryMemoryInst r2 «at»
           ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r3 })
       else
-        let r2 ←
-          reasm.Reassembly.abandon coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst r1 «at»
+        let r2 ← reasm.Reassembly.abandon memoryMemoryInst r1 «at»
         ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r2 })
 
 end fictionet_layer_ip

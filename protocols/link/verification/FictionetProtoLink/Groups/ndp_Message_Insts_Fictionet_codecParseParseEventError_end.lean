@@ -8,7 +8,7 @@ public import FictionetProtoLink.Groups.ndp_Event
 public import FictionetProtoLink.Groups.ndp_checksum_value
 public import FictionetProtoLink.Groups.ndp_Message
 public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_coreSourceResultFedEventError_next
+public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecMachineSourceResultFedEventError_next
 public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseParseEventError_show
 public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseParseEventError_reset
 @[expose] public section
@@ -70,10 +70,11 @@ def ndp.Message.Insts.Fictionet_codecParseParseEventError.end
 def ndp.Message.Insts.Fictionet_codecParseParseEventError {R : Type _}
   (ReceiverViewInst : ndp.ReceiverView R) : fictionet_codec.parse.Parse
   (ndp.Message R) ndp.Event ndp.Error := {
-  fictionet_coreSMSelfU8Inst := ndp.Message.Insts.Fictionet_coreSMU8
+  machineSMSelfU8Inst := ndp.Message.Insts.Fictionet_codecMachineSMU8
     ReceiverViewInst
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    ndp.Message.Insts.Fictionet_coreSourceResultFedEventError ReceiverViewInst
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError
+    ReceiverViewInst
   «end» := ndp.Message.Insts.Fictionet_codecParseParseEventError.end
     ReceiverViewInst
   reset := ndp.Message.Insts.Fictionet_codecParseParseEventError.reset

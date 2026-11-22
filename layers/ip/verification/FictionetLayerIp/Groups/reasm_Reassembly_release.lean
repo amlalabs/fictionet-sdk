@@ -2,11 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Holds
-public import FictionetLayerIp.Groups.Refused
 public import FictionetLayerIp.Groups.reasm_Version
-public import FictionetLayerIp.Groups.reasm_Phase
-public import FictionetLayerIp.Groups.reasm_SLOTS
-public import FictionetLayerIp.Groups.reasm_slot_bytes
+public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.Refused
+public import FictionetLayerIp.Groups.reasm_Reassembly
+public import FictionetLayerIp.Groups.reasm_Reassembly_base
+public import FictionetLayerIp.Groups.reasm_Reassembly_slot
 public import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop
 public import FictionetLayerIp.Groups.v6_be16
 public import FictionetLayerIp.Groups.v4_V4
@@ -27,33 +28,43 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<B>}::release]:
+/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::release]:
     Source: 'layers/ip/src/reasm.rs'
     Visibility: public -/
 def reasm.Reassembly.release
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : reasm.Reassembly B) :
-  Result (reasm.Reassembly B)
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (self : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) :
+  Result (reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+    Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   := do
-  if self.holding >= reasm.SLOTS
+  if self.holding >= self.count
   then ok self
   else
-    reasm.Reassembly.free coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst { self with holding := reasm.SLOTS }
+    reasm.Reassembly.free memoryMemoryInst { self with holding := self.count }
       self.holding
 
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Holds<core::option::Option<fictionet_layer_ip::Refused>> for fictionet_layer_ip::Ip<B>}::release]:
+/-- [fictionet_layer_ip::{impl fictionet_core::layer::Holds<core::option::Option<fictionet_layer_ip::Refused>> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::release]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : Ip B) (now : Std.U64) (refused : Option (Option Refused)) :
-  Result (Ip B)
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (now : Std.U64)
+  (refused : Option (Option Refused)) :
+  Result (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   := do
   let h ←
-    if self.reasm.holding < reasm.SLOTS
+    if self.reasm.holding < self.reasm.count
     then
       match refused with
       | none => ok self.host
@@ -62,28 +73,34 @@ def Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
         | none => ok self.host
         | some which =>
           do
-          let slot ← Array.index_usize self.reasm.slots self.reasm.holding
+          let slot ←
+            reasm.Reassembly.slot memoryMemoryInst self.reasm
+              self.reasm.holding
           let unit ←
-            reasm.Reassembly.unit coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst self.reasm self.reasm.holding
+            reasm.Reassembly.unit memoryMemoryInst self.reasm
+              self.reasm.holding
           match slot.key.version with
-          | reasm.Version.V4 => v4.refused self.host now slot.cast unit which
-          | reasm.Version.V6 => v6.refused self.host now slot.cast unit which
+          | reasm.Version.V4 =>
+            v4.refused memoryMemoryInst self.host now slot.cast unit which
+          | reasm.Version.V6 =>
+            v6.refused memoryMemoryInst self.host now slot.cast unit which
     else ok self.host
-  let r ←
-    reasm.Reassembly.release coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self.reasm
+  let r ← reasm.Reassembly.release memoryMemoryInst self.reasm
   ok { host := h, reasm := r }
 
-/-- Trait implementation: [fictionet_layer_ip::{impl fictionet_core::layer::Holds<core::option::Option<fictionet_layer_ip::Refused>> for fictionet_layer_ip::Ip<B>}]
+/-- Trait implementation: [fictionet_layer_ip::{impl fictionet_core::layer::Holds<core::option::Option<fictionet_layer_ip::Refused>> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}]
     Source: 'layers/ip/src/lib.rs' -/
 @[reducible]
-def Ip.Insts.Fictionet_coreLayerHoldsOptionRefused {B : Type _}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)) :
-  fictionet_core.layer.Holds (Ip B) (Option Refused) := {
+def Ip.Insts.Fictionet_coreLayerHoldsOptionRefused {M : Type _}
+  {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes) : fictionet_core.layer.Holds (Ip M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes) (Option Refused) := {
   release := Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
-    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    memoryMemoryInst
 }
 
 end fictionet_layer_ip

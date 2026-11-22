@@ -7,7 +7,7 @@ public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Part
 public import FictionetCodec.Groups.parse_SeqError
 public import FictionetCodec.Groups.parse_Seq_Insts_Fictionet_codecParseBytewise_full
-public import FictionetCodec.Groups.parse_Seq_Insts_Fictionet_coreSourceResultFedPartSeqError_next
+public import FictionetCodec.Groups.parse_Seq_Insts_Fictionet_codecMachineSourceResultFedPartSeqError_next
 public import FictionetCodec.Groups.parse_Seq_Insts_Fictionet_codecParseParsePartSeqError_show
 public import FictionetCodec.Groups.parse_Seq_Insts_Fictionet_codecParseParsePartSeqError_reset
 @[expose] public section
@@ -68,10 +68,10 @@ def parse.Seq.Insts.Fictionet_codecParseParsePartSeqError {A : Type _} {B :
   Clause2_Out Clause2_Error) (BytewiseInst1 : parse.Bytewise B) : parse.Parse
   (parse.Seq A B) (parse.Part Clause0_Out Clause2_Out) (parse.SeqError
   Clause0_Error Clause2_Error) := {
-  fictionet_coreSMSelfU8Inst := parse.Seq.Insts.Fictionet_coreSMU8 ParseInst
+  machineSMSelfU8Inst := parse.Seq.Insts.Fictionet_codecMachineSMU8 ParseInst
     BytewiseInst ParseInst1 BytewiseInst1
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError ParseInst
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    parse.Seq.Insts.Fictionet_codecMachineSourceResultFedPartSeqError ParseInst
     ParseInst1
   «end» := parse.Seq.Insts.Fictionet_codecParseParsePartSeqError.end
     ParseInst BytewiseInst ParseInst1 BytewiseInst1

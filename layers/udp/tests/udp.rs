@@ -8,26 +8,64 @@ use fictionet_interface_datagrams::{
     Control, Datagram, IcmpMessage, LinkCast, Specific, TransportError, Up, Upward,
 };
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRefusal, BindRequest, FromUdp};
-use fictionet_layer_udp::{FromIp, Meta, Queue, Socket, Udp};
+use fictionet_layer_udp::{Arenas, Config, FromIp, Memory, Meta, Queue, Socket, Udp, layout};
 use fictionet_proto_udp::datagram::{self, Checksum};
 
 type Row = Socket<Vec<Meta>, Vec<u8>>;
+
+/// The layer's arenas in vectors, sized once when it is made.
+struct Heap;
+
+impl Memory for Heap {
+    type Meta = Vec<Meta>;
+    type Payload = Vec<u8>;
+    type Rows = Vec<Row>;
+}
+
+/// Two sockets of four entries and 256 octets a queue.
+const CONFIG: Config = Config {
+    sockets: 2,
+    entries: 4,
+    payload_bytes: 256,
+};
 
 const ME: u32 = 0x0a00_0001;
 const YOU: u32 = 0x0a00_0002;
 
 fn row(port: u16) -> Row {
+    let need = layout(&CONFIG);
     Socket {
         port,
         address: None,
         remote: None,
-        rx: Queue::new(vec![Meta::EMPTY; 4], vec![0; 256]),
-        tx: Queue::new(vec![Meta::EMPTY; 4], vec![0; 256]),
+        rx: Queue::new(vec![Meta::EMPTY; need.entries], vec![0; need.payload_bytes]),
+        tx: Queue::new(vec![Meta::EMPTY; need.entries], vec![0; need.payload_bytes]),
     }
 }
 
-fn layer() -> Udp<Vec<Meta>, Vec<u8>, Vec<Row>> {
-    Udp::new(vec![row(53), row(0)])
+fn layer() -> Udp<Heap> {
+    let rows = vec![row(53), row(0)];
+    Udp::new(&CONFIG, Arenas { rows }).expect("the arenas fit the layout")
+}
+
+/// The layer takes its arenas once and refuses any smaller than the
+/// layout of its configuration: too few sockets, or a queue short of
+/// entries or octets.
+#[test]
+fn arenas_smaller_than_the_layout_are_refused() {
+    let need = layout(&CONFIG);
+    assert_eq!(need.rows, 2);
+    assert_eq!(need.entries_total, 16);
+    assert_eq!(need.payload_total, 1024);
+    let make = |rows: Vec<Row>| Udp::<Heap>::new(&CONFIG, Arenas { rows }).is_some();
+    assert!(make(vec![row(53), row(0)]));
+    assert!(!make(vec![row(53)]));
+    let mut short = row(0);
+    short.rx = Queue::new(vec![Meta::EMPTY; 3], vec![0; 256]);
+    assert!(!make(vec![row(53), short]));
+    let mut short = row(0);
+    short.tx = Queue::new(vec![Meta::EMPTY; 4], vec![0; 255]);
+    assert!(!make(vec![row(53), short]));
 }
 
 fn udp_addresses(source: Address, destination: Address) -> datagram::Addresses {

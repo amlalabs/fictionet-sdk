@@ -8,8 +8,8 @@
     reason = "A derived clone of a type with an Option field calls Option's clone, which Aeneas leaves as an axiom."
 )]
 
-//! TCP on the wire: the messages, with their parsers and
-//! encoders, and no I/O.
+//! TCP on the wire: segments read and written whole, the option emitter,
+//! and no I/O.
 
 #[cfg(test)]
 #[macro_use]

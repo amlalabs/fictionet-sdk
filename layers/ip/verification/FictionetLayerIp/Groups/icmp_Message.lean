@@ -2,9 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetCore.Groups.layer_Header
-public import FictionetInterfacePackets.Groups.Frame
-public import FictionetLayerIp.Groups.icmp_QUEUE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,7 +23,6 @@ namespace fictionet_layer_ip
     Source: 'layers/ip/src/icmp.rs'
     Visibility: public -/
 structure icmp.Message where
-  bytes : Array Std.U8 1500#usize
   len : Std.Usize
   hop : fictionet_core.addresses.Address
 
@@ -51,128 +47,53 @@ def icmp.Message.Insts.CoreMarkerCopy : core.marker.Copy icmp.Message := {
   cloneInst := icmp.Message.Insts.CoreCloneClone
 }
 
-/-- [fictionet_layer_ip::icmp::Icmp]
-    Source: 'layers/ip/src/icmp.rs'
-    Visibility: public -/
-structure icmp.Icmp where
-  queue : Array icmp.Message 2#usize
-  start : Std.Usize
-  len : Std.Usize
-
-/-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Icmp}::new]:
-    Source: 'layers/ip/src/icmp.rs'
-    Visibility: public -/
-def icmp.Icmp.new : Result icmp.Icmp := do
-  let a := Array.repeat 1500#usize 0#u8
-  let a1 := Array.repeat 4#usize 0#u8
-  let a2 :=
-    Array.repeat 2#usize
-      {
-        bytes := a,
-        len := 0#usize,
-        hop := (fictionet_core.addresses.Address.V4 a1)
-      }
-  ok { queue := a2, start := 0#usize, len := 0#usize }
-
-/-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Icmp}::slot]:
-    Source: 'layers/ip/src/icmp.rs'
-    Visibility: public -/
-def icmp.Icmp.slot
-  (self : icmp.Icmp) :
-  Result ((Option icmp.Message) × (Option icmp.Message → icmp.Icmp))
-  := do
-  if self.len = icmp.QUEUE
-  then let back := fun o => self
-       ok (none, back)
-  else
-    let i ← self.start + self.len
-    let «at» ← i % icmp.QUEUE
-    let (m, index_mut_back) ← Array.index_mut_usize self.queue «at»
-    let back :=
-      fun o =>
-        let m1 := match o with
-                  | some m2 => m2
-                  | _ => m
-        let a := index_mut_back m1
-        { self with queue := a }
-    ok (some m, back)
-
-/-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Icmp}::push]:
-    Source: 'layers/ip/src/icmp.rs'
-    Visibility: public -/
-def icmp.Icmp.push (self : icmp.Icmp) : Result icmp.Icmp := do
-  if self.len < icmp.QUEUE
-  then let i ← self.len + 1#usize
-       ok { self with len := i }
-  else ok self
-
-/-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Icmp}::front]:
-    Source: 'layers/ip/src/icmp.rs'
-    Visibility: public -/
-def icmp.Icmp.front
-  (self : icmp.Icmp) :
-  Result (Option (fictionet_core.layer.Header
-    (fictionet_interface_packets.Frame Std.Usize)))
-  := do
-  if self.len = 0#usize
-  then ok none
-  else
-    let m ← Array.index_usize self.queue self.start
-    ok (some
-      {
-        len := m.len,
-        requested := { next_hop := m.hop, bytes := m.len, tos := 0#u8 },
-        least := 0#usize
-      })
-
-/-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Icmp}::pop]:
-    Source: 'layers/ip/src/icmp.rs'
-    Visibility: public -/
-def icmp.Icmp.pop (self : icmp.Icmp) : Result icmp.Icmp := do
-  if self.len = 0#usize
-  then ok self
-  else
-    let i ← self.start + 1#usize
-    let i1 ← i % icmp.QUEUE
-    let i2 ← self.len - 1#usize
-    ok { self with start := i1, len := i2 }
-
-/-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Icmp}::pop_into]:
-    Source: 'layers/ip/src/icmp.rs'
-    Visibility: public -/
-def icmp.Icmp.pop_into
-  (self : icmp.Icmp) (out : Slice Std.U8) :
-  Result (icmp.Icmp × (Slice Std.U8))
-  := do
-  if self.len = 0#usize
-  then ok (self, out)
-  else
-    let m ← Array.index_usize self.queue self.start
-    let i := Slice.len out
-    let out1 ←
-      if i = m.len
-      then
-        do
-        let s ←
-          core.array.Array.index (core.ops.index.IndexSlice
-            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) m.bytes
-            { «end» := m.len }
-        core.slice.Slice.copy_from_slice core.marker.CopyU8 out s
-      else ok out
-    let self1 ← icmp.Icmp.pop self
-    ok (self1, out1)
-
-/-- [fictionet_layer_ip::icmp::{impl core::default::Default for fictionet_layer_ip::icmp::Icmp}::default]:
-    Source: 'layers/ip/src/icmp.rs'
-    Visibility: public -/
-def icmp.Icmp.Insts.CoreDefaultDefault.default : Result icmp.Icmp := do
-  icmp.Icmp.new
-
-/-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::default::Default for fictionet_layer_ip::icmp::Icmp}]
+/-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::icmp::Message}]
     Source: 'layers/ip/src/icmp.rs' -/
 @[reducible]
-def icmp.Icmp.Insts.CoreDefaultDefault : core.default.Default icmp.Icmp := {
-  default := icmp.Icmp.Insts.CoreDefaultDefault.default
+def icmp.Message.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq icmp.Message := {
 }
+
+/-- [fictionet_layer_ip::icmp::{impl core::cmp::PartialEq<fictionet_layer_ip::icmp::Message> for fictionet_layer_ip::icmp::Message}::eq]:
+    Source: 'layers/ip/src/icmp.rs'
+    Visibility: public -/
+def icmp.Message.Insts.CoreCmpPartialEqMessage.eq
+  (self : icmp.Message) (other : icmp.Message) : Result Bool := do
+  if self.len = other.len
+  then
+    fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress.eq 
+      self.hop other.hop
+  else ok false
+
+/-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::cmp::PartialEq<fictionet_layer_ip::icmp::Message> for fictionet_layer_ip::icmp::Message}]
+    Source: 'layers/ip/src/icmp.rs' -/
+@[reducible]
+def icmp.Message.Insts.CoreCmpPartialEqMessage : core.cmp.PartialEq
+  icmp.Message icmp.Message := {
+  eq := icmp.Message.Insts.CoreCmpPartialEqMessage.eq
+}
+
+/-- [fictionet_layer_ip::icmp::{impl core::cmp::Eq for fictionet_layer_ip::icmp::Message}::assert_fields_are_eq]:
+    Source: 'layers/ip/src/icmp.rs'
+    Visibility: public -/
+def icmp.Message.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : icmp.Message) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::cmp::Eq for fictionet_layer_ip::icmp::Message}]
+    Source: 'layers/ip/src/icmp.rs' -/
+@[reducible]
+def icmp.Message.Insts.CoreCmpEq : core.cmp.Eq icmp.Message := {
+  partialEqInst := icmp.Message.Insts.CoreCmpPartialEqMessage
+  assert_fields_are_eq := icmp.Message.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_layer_ip::icmp::NO_MESSAGE]
+    Source: 'layers/ip/src/icmp.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def icmp.NO_MESSAGE : icmp.Message :=
+  let a := Array.repeat 4#usize 0#u8
+  { len := 0#usize, hop := (fictionet_core.addresses.Address.V4 a) }
 
 end fictionet_layer_ip

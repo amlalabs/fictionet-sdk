@@ -2,9 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_NoUnit
-public import FictionetCore.Groups.layer_Rows
-public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.output_Built
+public import FictionetLayerTcp.Groups.memory_Memory
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,16 +21,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<usize, ()>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_tcp::Tcp<B, R>}::wrap]:
+/-- [fictionet_layer_tcp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<usize, ()>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::wrap]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendUsizeTupleSendRefusal.wrap
-  {B : Type _} {R : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (fictionet_corelayerRowsRConnInst : fictionet_core.layer.Rows R
-  (conn.Conn B)) (self : Tcp B R) (_now : Std.U64)
-  (_request : fictionet_core.layer.NoUnit) (_out : Slice Std.U8) :
-  Result ((Tcp B R) × (Slice Std.U8))
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
+  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  (_now : Std.U64) (_request : fictionet_core.layer.NoUnit)
+  (_out : Slice Std.U8) :
+  Result ((Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed) × (Slice Std.U8))
   := do
   ok (self, _out)
 

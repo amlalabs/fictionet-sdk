@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfacePackets.Groups.Frame
+public import FictionetLayerLink.Groups.Neighbour
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
 public import FictionetLayerLink.Groups.Link_resolve4
@@ -24,13 +25,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<usize>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_link::Link}::want]:
+/-- [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<usize>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::want]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal.want
-  (self : Link) (now : Std.U64)
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
   (request : fictionet_interface_packets.Frame Std.Usize) :
-  Result Link
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
   let (m, b) ←
     match self.medium with
@@ -39,13 +47,13 @@ def Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal.want
   if b
   then ok { self with medium := m }
   else
-    let self1 ← Link.advance { self with medium := m } now
+    let self1 ← Link.advance memoryMemoryInst { self with medium := m } now
     match request.next_hop with
     | fictionet_core.addresses.Address.V4 a =>
       let i ← lift (core.num.U32.from_be_bytes a)
-      Link.resolve4 self1 now i
+      Link.resolve4 memoryMemoryInst self1 now i
     | fictionet_core.addresses.Address.V6 a =>
       let i ← lift (core.num.U128.from_be_bytes a)
-      discovery.Link.resolve6 self1 now i
+      discovery.Link.resolve6 memoryMemoryInst self1 now i
 
 end fictionet_layer_link

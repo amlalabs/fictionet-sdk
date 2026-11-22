@@ -15,7 +15,9 @@
 //! queued datagram goes down written in place behind IP's header, unless
 //! UDP may not send it: then it is dropped.
 
-use core::marker::PhantomData;
+mod memory;
+
+pub use memory::{Arenas, Config, Layout, Memory, layout, queues_fit};
 
 use fictionet_core::Address;
 use fictionet_core::layer::Rows;
@@ -575,11 +577,10 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Socket<M, P
 }
 
 /// Whether the datagram to `destination` is for a socket bound to
-/// `address`: any address, or the same one. A datagram to a multicast
-/// group or a broadcast address goes to a socket bound to the host's
-/// equivalent address (RFC 1122 section 3.2.1.3; `rfc/udp`'s
-/// `ReceivePort.Receives`), which IP does not yet hand UDP: until it does,
-/// such a datagram goes only to sockets bound to any address.
+/// `address`: any address, or the same one. For a datagram to a multicast
+/// group or a broadcast address, `destination` is the specific destination
+/// IP hands up with it, the host's equivalent address (RFC 1122 section
+/// 3.2.1.3; `rfc/udp`'s `ReceivePort.Receives`; see `takes`).
 const fn bound_to(address: Option<Address>, destination: &Address) -> bool {
     match (address, destination) {
         (None, _) => true,
@@ -607,10 +608,11 @@ const fn udp_addresses(source: &Address, destination: &Address) -> Option<datagr
     }
 }
 
-/// The UDP layer: the sockets, and which one sends first.
-pub struct Udp<M, P, R> {
+/// The UDP layer: the sockets, and which one sends first, in the arenas
+/// `M` names.
+pub struct Udp<M: Memory> {
     /// The sockets.
-    pub rows: R,
+    pub rows: M::Rows,
     /// The socket a send looks at first.
     pub turn: usize,
     /// The socket `prepare` chose.
@@ -627,23 +629,29 @@ pub struct Udp<M, P, R> {
     pub size4_max: usize,
     /// The same for an IPv6 destination.
     pub size6_max: usize,
-    /// The sockets' queues' types.
-    pub queues: PhantomData<(M, P)>,
 }
 
-impl<M, P, R> Udp<M, P, R> {
-    /// The layer on `rows`.
-    pub const fn new(rows: R) -> Self {
-        Self {
-            rows,
+impl<M: Memory> Udp<M> {
+    /// The layer for `config` on the arenas `arenas`; `None` when an arena
+    /// is smaller than `layout(config)` says.
+    #[must_use]
+    pub fn new(config: &Config, arenas: Arenas<M>) -> Option<Self> {
+        let need = layout(config);
+        if arenas.rows.count() < need.rows {
+            return None;
+        }
+        if !queues_fit(&arenas.rows, &need) {
+            return None;
+        }
+        Some(Self {
+            rows: arenas.rows,
             turn: 0,
             chosen: usize::MAX,
             source4: 0,
             source6: 0,
             size4_max: 0,
             size6_max: 0,
-            queues: PhantomData,
-        }
+        })
     }
 }
 
@@ -892,12 +900,7 @@ const fn send_of(local: Address, remote: Address, len: usize) -> ToIp {
     }
 }
 
-impl<M, P, R> Udp<M, P, R>
-where
-    M: AsRef<[Meta]> + AsMut<[Meta]>,
-    P: AsRef<[u8]> + AsMut<[u8]>,
-    R: Rows<Socket<M, P>>,
-{
+impl<M: Memory> Udp<M> {
     /// The socket bound to `port` that takes datagrams whose specific
     /// destination is `specific`'s from `source`, port `source_port`.
     fn find(
@@ -1100,12 +1103,7 @@ where
     }
 }
 
-impl<'a, M, P, R> Takes<'a> for Udp<M, P, R>
-where
-    M: AsRef<[Meta]> + AsMut<[Meta]>,
-    P: AsRef<[u8]> + AsMut<[u8]>,
-    R: Rows<Socket<M, P>>,
-{
+impl<'a, M: Memory> Takes<'a> for Udp<M> {
     type Below = FromIp<'a>;
     type Above = ToUser<'a>;
     type Refusal = PortUnreachable<Datagram<&'a [u8]>>;
@@ -1140,12 +1138,7 @@ where
     fn held_refused(&self, _why: RecvError) {}
 }
 
-impl<M, P, R> Layer for Udp<M, P, R>
-where
-    M: AsRef<[Meta]> + AsMut<[Meta]>,
-    P: AsRef<[u8]> + AsMut<[u8]>,
-    R: Rows<Socket<M, P>>,
-{
+impl<M: Memory> Layer for Udp<M> {
     type Request = NoUnit;
     type Requested = ToIp;
     type Unsendable = SendRefusal;
@@ -1236,12 +1229,7 @@ where
     }
 }
 
-impl<M, P, R> Holds for Udp<M, P, R>
-where
-    M: AsRef<[Meta]> + AsMut<[Meta]>,
-    P: AsRef<[u8]> + AsMut<[u8]>,
-    R: Rows<Socket<M, P>>,
-{
+impl<M: Memory> Holds for Udp<M> {
     /// UDP holds no unit of its own.
     type Answer = ();
 

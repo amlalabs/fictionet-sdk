@@ -6,7 +6,7 @@ public import FictionetProtoIp.Groups.ip_Error
 public import FictionetProtoIp.Groups.ip_Ipv4
 public import FictionetProtoIp.Groups.ip_ReadIpv4
 public import FictionetProtoIp.Groups.ip_ReadIpv4_Insts_Fictionet_codecParseBytewise_byte
-public import FictionetProtoIp.Groups.ip_ReadIpv4_Insts_Fictionet_coreSourceResultFedIpv4Error_next
+public import FictionetProtoIp.Groups.ip_ReadIpv4_Insts_Fictionet_codecMachineSourceResultFedIpv4Error_next
 public import FictionetProtoIp.Groups.ip_ReadIpv4_Insts_Fictionet_codecParseParseIpv4Error_show
 public import FictionetProtoIp.Groups.ip_ReadIpv4_Insts_Fictionet_codecParseParseIpv4Error_reset
 @[expose] public section
@@ -45,9 +45,9 @@ def ip.ReadIpv4.Insts.Fictionet_codecParseParseIpv4Error.end
 @[reducible]
 def ip.ReadIpv4.Insts.Fictionet_codecParseParseIpv4Error :
   fictionet_codec.parse.Parse ip.ReadIpv4 ip.Ipv4 ip.Error := {
-  fictionet_coreSMSelfU8Inst := ip.ReadIpv4.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    ip.ReadIpv4.Insts.Fictionet_coreSourceResultFedIpv4Error
+  machineSMSelfU8Inst := ip.ReadIpv4.Insts.Fictionet_codecMachineSMU8
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    ip.ReadIpv4.Insts.Fictionet_codecMachineSourceResultFedIpv4Error
   «end» := ip.ReadIpv4.Insts.Fictionet_codecParseParseIpv4Error.end
   reset := ip.ReadIpv4.Insts.Fictionet_codecParseParseIpv4Error.reset
   «show» := fun {V : Type} (fictionet_codecviewViewInst :
