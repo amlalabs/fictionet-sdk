@@ -33,3 +33,13 @@ package protoSsh where
 @[default_target] lean_lib SshTextFacts
 
 @[default_target] lean_lib SshCodec
+
+@[default_target] lean_lib SshReaders
+
+@[default_target] lean_lib SshMessages
+
+@[default_target] lean_lib SshDecodeFacts
+
+@[default_target] lean_lib SshRfcMessages
+
+@[default_target] lean_lib SshRfcMessagesCheck

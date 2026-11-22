@@ -54,9 +54,7 @@ public import FictionetProtoSsh.Groups.ssh_NAME_START
 public import FictionetProtoSsh.Groups.ssh_Utf8State
 public import FictionetProtoSsh.Groups.ssh_ascii8
 public import FictionetProtoSsh.Groups.ssh_Content
-public import FictionetProtoSsh.Groups.ssh_DEBUG_FIXED
 public import FictionetProtoSsh.Groups.ssh_MAX_PAYLOAD
-public import FictionetProtoSsh.Groups.ssh_KEXINIT_FIXED
 public import FictionetProtoSsh.Groups.ssh_Uint32
 public import FictionetProtoSsh.Groups.ssh_CUT
 public import FictionetProtoSsh.Groups.ssh_part
@@ -145,6 +143,8 @@ public import FictionetProtoSsh.Groups.ssh_BLOCK
 public import FictionetProtoSsh.Groups.ssh_MIN_PADDING
 public import FictionetProtoSsh.Groups.ssh_MAX_PACKET
 public import FictionetProtoSsh.Groups.ssh_MIN_PACKET
+public import FictionetProtoSsh.Groups.ssh_KEXINIT_FIXED
+public import FictionetProtoSsh.Groups.ssh_DEBUG_FIXED
 public import FictionetProtoSsh.Groups.ssh_DISCONNECT_FIXED
 public import FictionetProtoSsh.Groups.ssh_MAX_DATA
 public import FictionetProtoSsh.Groups.ssh_msg_DISCONNECT

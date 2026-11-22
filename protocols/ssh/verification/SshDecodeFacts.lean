@@ -1,0 +1,161 @@
+import SshMessageWire
+
+/-! # The transport messages: facts about the spec decoder
+
+Spec-only facts used by `SshRfcMessages.lean`. For each transport message
+number, `decodeMsg` reads the encoding of its fields (the `dec_*` lemmas),
+and a payload it reads in any context is that encoding (the `inv_*`
+lemmas). This file imports no translation. -/
+
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unusedVariables false
+
+namespace SshDecodeFacts
+
+open Ssh Ssh.WireProps Ssh.MessageWireProps
+
+set_option hygiene false in
+/-- Reads the fields of a decoded payload into equations. -/
+local macro "fields_tac" : tactic => `(tactic|
+  (simp only [bind_ok, pure_ok, pEnd_iff, pRest_iff, pU32_iff, pStr_iff, pBool_iff,
+      pNameList_iff, Option.some.injEq, reduceCtorEq, ↓reduceIte] at h
+   casesm* _ ∧ _, ∃ _, _
+   subst_vars))
+
+theorem pBool_cons (c : UInt8) (r : Bytes) : pBool (c :: r) = .ok (c != 0, r) := rfl
+
+theorem pNameList_split (d r : Bytes) (l : List Bytes) (hd : d.length < 2 ^ 32)
+    (h : splitNameList d = some l) : pNameList (encStr d ++ r) = .ok (l, r) := by
+  simp only [pNameList, bind, StateT.bind, pStr_enc d r hd]
+  simp [Except.bind, h, pure, StateT.pure, Except.pure]
+
+/-! ## Reading the encodings -/
+
+theorem dec_disconnect (ctx : Ctx) (c : UInt32) (d l : Bytes) (hd : d.length < 2 ^ 32)
+    (hl : l.length < 2 ^ 32) :
+    decodeMsg ctx (1 :: (encU32 c ++ (encStr d ++ encStr l))) = .ok (.disconnect c d l) := by
+  wire_run
+
+theorem dec_ignore (ctx : Ctx) (d : Bytes) (hd : d.length < 2 ^ 32) :
+    decodeMsg ctx (2 :: encStr d) = .ok (.ignore d) := by
+  wire_run
+
+theorem dec_unimplemented (ctx : Ctx) (s : UInt32) :
+    decodeMsg ctx (3 :: encU32 s) = .ok (.unimplemented s) := by
+  wire_run
+
+theorem dec_debug (ctx : Ctx) (c : UInt8) (m l : Bytes) (hm : m.length < 2 ^ 32)
+    (hl : l.length < 2 ^ 32) :
+    decodeMsg ctx (4 :: c :: (encStr m ++ encStr l)) = .ok (.debug (c != 0) m l) := by
+  rw [decodeMsg_cons]
+  simp (disch := first | omega | decide) only [pBody, UInt8.reduceToNat, StateT.run', bind,
+    StateT.bind, pBool_cons, pStr_enc, pStr_enc', pEnd_ok, Except.bind, pure, StateT.pure,
+    Except.pure, Functor.map, StateT.map, Except.map]
+
+theorem dec_service_request (ctx : Ctx) (s : Bytes) (hs : s.length < 2 ^ 32) :
+    decodeMsg ctx (5 :: encStr s) = .ok (.serviceRequest s) := by
+  wire_run
+
+theorem dec_service_accept (ctx : Ctx) (s : Bytes) (hs : s.length < 2 ^ 32) :
+    decodeMsg ctx (6 :: encStr s) = .ok (.serviceAccept s) := by
+  wire_run
+
+theorem dec_newkeys (ctx : Ctx) : decodeMsg ctx [21] = .ok .newkeys := rfl
+
+theorem pTake_iff (n : Nat) (s a r : Bytes) : pTake n s = .ok (a, r) ↔ s = a ++ r ∧ a.length = n :=
+  ⟨pTake_inv n s a r, fun ⟨h1, h2⟩ => h1 ▸ pTake_append' n a r h2⟩
+
+theorem dec_kexinit (ctx : Ctx) (C : Bytes) (hC : C.length = 16) (d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 : Bytes) (L1 L2 L3 L4 L5 L6 L7 L8 L9 L10 : List Bytes)
+    (hd1 : d1.length < 2 ^ 32) (hs1 : splitNameList d1 = some L1)
+    (hd2 : d2.length < 2 ^ 32) (hs2 : splitNameList d2 = some L2)
+    (hd3 : d3.length < 2 ^ 32) (hs3 : splitNameList d3 = some L3)
+    (hd4 : d4.length < 2 ^ 32) (hs4 : splitNameList d4 = some L4)
+    (hd5 : d5.length < 2 ^ 32) (hs5 : splitNameList d5 = some L5)
+    (hd6 : d6.length < 2 ^ 32) (hs6 : splitNameList d6 = some L6)
+    (hd7 : d7.length < 2 ^ 32) (hs7 : splitNameList d7 = some L7)
+    (hd8 : d8.length < 2 ^ 32) (hs8 : splitNameList d8 = some L8)
+    (hd9 : d9.length < 2 ^ 32) (hs9 : splitNameList d9 = some L9)
+    (hd10 : d10.length < 2 ^ 32) (hs10 : splitNameList d10 = some L10)
+    (c : UInt8) (r : UInt32) :
+    decodeMsg ctx (20 :: (C ++ (encStr d1 ++ (encStr d2 ++ (encStr d3 ++ (encStr d4 ++ (encStr d5 ++ (encStr d6 ++ (encStr d7 ++ (encStr d8 ++ (encStr d9 ++ (encStr d10 ++ (c :: encU32 r))))))))))))) =
+      .ok (.kexinit ⟨C, L1, L2, L3, L4, L5, L6, L7, L8, L9, L10, c != 0, r⟩) := by
+  rw [decodeMsg_cons]
+  simp (disch := first | omega | decide) only [pBody, UInt8.reduceToNat, StateT.run', bind,
+    StateT.bind, pTake_append' 16 C _ hC, pNameList_split d1 _ L1 hd1 hs1, pNameList_split d2 _ L2 hd2 hs2, pNameList_split d3 _ L3 hd3 hs3, pNameList_split d4 _ L4 hd4 hs4, pNameList_split d5 _ L5 hd5 hs5, pNameList_split d6 _ L6 hd6 hs6, pNameList_split d7 _ L7 hd7 hs7, pNameList_split d8 _ L8 hd8 hs8, pNameList_split d9 _ L9 hd9 hs9, pNameList_split d10 _ L10 hd10 hs10,
+    pBool_cons, pU32_enc', pEnd_ok, Except.bind, pure, StateT.pure, Except.pure, Functor.map,
+    StateT.map, Except.map]
+
+theorem inv_disconnect (ctx : Ctx) (body : Bytes) (M : Msg) (h : decodeMsg ctx (1 :: body) = .ok M) :
+    ∃ c d l, M = .disconnect c d l ∧ body = encU32 c ++ (encStr d ++ encStr l) ∧
+      d.length < 2 ^ 32 ∧ l.length < 2 ^ 32 := by
+  rw [decodeMsg_cons, run'_ok] at h
+  obtain ⟨r0, h⟩ := h
+  simp only [pBody, UInt8.reduceToNat] at h
+  fields_tac
+  exact ⟨_, _, _, rfl, by simp only [List.append_nil, List.append_assoc], by assumption, by assumption⟩
+
+theorem inv_ignore (ctx : Ctx) (body : Bytes) (M : Msg) (h : decodeMsg ctx (2 :: body) = .ok M) :
+    ∃ d, M = .ignore d ∧ body = encStr d ∧ d.length < 2 ^ 32 := by
+  rw [decodeMsg_cons, run'_ok] at h
+  obtain ⟨r0, h⟩ := h
+  simp only [pBody, UInt8.reduceToNat] at h
+  fields_tac
+  exact ⟨_, rfl, by simp only [List.append_nil], by assumption⟩
+
+theorem inv_service_request (ctx : Ctx) (body : Bytes) (M : Msg) (h : decodeMsg ctx (5 :: body) = .ok M) :
+    ∃ d, M = .serviceRequest d ∧ body = encStr d ∧ d.length < 2 ^ 32 := by
+  rw [decodeMsg_cons, run'_ok] at h
+  obtain ⟨r0, h⟩ := h
+  simp only [pBody, UInt8.reduceToNat] at h
+  fields_tac
+  exact ⟨_, rfl, by simp only [List.append_nil], by assumption⟩
+
+theorem inv_service_accept (ctx : Ctx) (body : Bytes) (M : Msg) (h : decodeMsg ctx (6 :: body) = .ok M) :
+    ∃ d, M = .serviceAccept d ∧ body = encStr d ∧ d.length < 2 ^ 32 := by
+  rw [decodeMsg_cons, run'_ok] at h
+  obtain ⟨r0, h⟩ := h
+  simp only [pBody, UInt8.reduceToNat] at h
+  fields_tac
+  exact ⟨_, rfl, by simp only [List.append_nil], by assumption⟩
+
+theorem inv_unimplemented (ctx : Ctx) (body : Bytes) (M : Msg) (h : decodeMsg ctx (3 :: body) = .ok M) :
+    ∃ s, M = .unimplemented s ∧ body = encU32 s := by
+  rw [decodeMsg_cons, run'_ok] at h
+  obtain ⟨r0, h⟩ := h
+  simp only [pBody, UInt8.reduceToNat] at h
+  fields_tac
+  exact ⟨_, rfl, by simp only [List.append_nil]⟩
+
+theorem inv_debug (ctx : Ctx) (body : Bytes) (M : Msg) (h : decodeMsg ctx (4 :: body) = .ok M) :
+    ∃ c m l, M = .debug (c != 0) m l ∧ body = c :: (encStr m ++ encStr l) ∧
+      m.length < 2 ^ 32 ∧ l.length < 2 ^ 32 := by
+  rw [decodeMsg_cons, run'_ok] at h
+  obtain ⟨r0, h⟩ := h
+  simp only [pBody, UInt8.reduceToNat] at h
+  fields_tac
+  exact ⟨_, _, _, rfl, by simp only [List.append_nil, List.append_assoc], by assumption, by assumption⟩
+
+theorem inv_newkeys (ctx : Ctx) (body : Bytes) (M : Msg) (h : decodeMsg ctx (21 :: body) = .ok M) :
+    M = .newkeys ∧ body = [] := by
+  rw [decodeMsg_cons, run'_ok] at h
+  obtain ⟨r0, h⟩ := h
+  simp only [pBody, UInt8.reduceToNat] at h
+  fields_tac
+  exact ⟨rfl, rfl⟩
+
+theorem inv_kexinit (ctx : Ctx) (body : Bytes) (M : Msg) (h : decodeMsg ctx (20 :: body) = .ok M) :
+    ∃ (K : KexInit) (c : UInt8), M = .kexinit K ∧ K.firstKexFollows = (c != 0) ∧
+      K.cookie.length = 16 ∧
+      body = K.cookie ++ (encNameList K.kexAlgs ++ (encNameList K.hostKeyAlgs ++ (encNameList K.encC2S ++ (encNameList K.encS2C ++ (encNameList K.macC2S ++ (encNameList K.macS2C ++ (encNameList K.compC2S ++ (encNameList K.compS2C ++ (encNameList K.langC2S ++ (encNameList K.langS2C ++ (c :: encU32 K.reserved))))))))))) ∧
+      (joinWith 44 K.kexAlgs).length < 2 ^ 32 ∧ (joinWith 44 K.hostKeyAlgs).length < 2 ^ 32 ∧ (joinWith 44 K.encC2S).length < 2 ^ 32 ∧ (joinWith 44 K.encS2C).length < 2 ^ 32 ∧ (joinWith 44 K.macC2S).length < 2 ^ 32 ∧ (joinWith 44 K.macS2C).length < 2 ^ 32 ∧ (joinWith 44 K.compC2S).length < 2 ^ 32 ∧ (joinWith 44 K.compS2C).length < 2 ^ 32 ∧ (joinWith 44 K.langC2S).length < 2 ^ 32 ∧ (joinWith 44 K.langS2C).length < 2 ^ 32 := by
+  rw [decodeMsg_cons, run'_ok] at h
+  obtain ⟨r0, h⟩ := h
+  simp only [pBody, UInt8.reduceToNat] at h
+  simp only [bind_ok, pure_ok, pEnd_iff, pU32_iff, pBool_iff, pNameList_iff, pTake_iff] at h
+  casesm* _ ∧ _, ∃ _, _
+  subst_vars
+  refine ⟨_, _, rfl, rfl, by assumption, ?_, by assumption, by assumption, by assumption, by assumption, by assumption, by assumption, by assumption, by assumption, by assumption, by assumption⟩
+  simp only [List.append_nil, List.append_assoc, List.cons_append]
+
+end SshDecodeFacts
