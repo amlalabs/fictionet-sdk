@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoHpack.Groups.decoder_DecodeError
-public import FictionetProtoHpack.Groups.decoder_Bound
 public import FictionetProtoHpack.Groups.decoder_FieldRow
+public import FictionetProtoHpack.Groups.table_Table
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,32 +29,28 @@ structure table.Row where
   «name» : Std.Usize
   value : Std.Usize
 
-/-- [fictionet_proto_hpack::table::Table]
-    Source: 'protocols/hpack/src/table.rs'
-    Visibility: public -/
-structure table.Table where
-  octets : alloc.vec.Vec Std.U8
-  rows : alloc.vec.Vec table.Row
-  oldest : Std.Usize
-  count : Std.Usize
-  size : Std.Usize
-
-/-- [fictionet_proto_hpack::table::{fictionet_proto_hpack::table::Table}::read]:
+/-- [fictionet_proto_hpack::table::{fictionet_proto_hpack::table::Table<O, R>}::read]:
     Source: 'protocols/hpack/src/table.rs'
     Visibility: public -/
 def table.Table.read
-  (self : table.Table) (start : Std.Usize) («to» : Slice Std.U8) :
+  {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef
+  O (Slice Std.U8)) (coreconvertAsMutOSliceU8Inst : core.convert.AsMut O (Slice
+  Std.U8)) (coreconvertAsRefRSliceRowInst : core.convert.AsRef R (Slice
+  table.Row)) (coreconvertAsMutRSliceRowInst : core.convert.AsMut R (Slice
+  table.Row)) (self : table.Table O R) (start : Std.Usize)
+  («to» : Slice Std.U8) :
   Result (Slice Std.U8)
   := do
-  let i := alloc.vec.Vec.len self.octets
+  let octets ← coreconvertAsRefOSliceU8Inst.as_ref self.octets
+  let i := Slice.len octets
   let room ← i - start
   let length := Slice.len «to»
   if length <= room
   then
     let i1 ← start + length
     let s ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
-        self.octets { start, «end» := i1 }
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+        Std.U8) octets { start, «end» := i1 }
     core.slice.Slice.copy_from_slice core.marker.CopyU8 «to» s
   else
     let (s, index_mut_back) ←
@@ -62,8 +58,9 @@ def table.Table.read
         (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) «to»
         { «end» := room }
     let s1 ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexRangeFromUsizeSlice
-        Std.U8) self.octets { start }
+      core.slice.index.Slice.index
+        (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) octets
+        { start }
     let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
     let to1 := index_mut_back s2
     let (s3, index_mut_back1) ←
@@ -72,16 +69,21 @@ def table.Table.read
         { start := room }
     let i1 ← length - room
     let s4 ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
-        self.octets { «end» := i1 }
+      core.slice.index.Slice.index
+        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) octets
+        { «end» := i1 }
     let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
     ok (index_mut_back1 s5)
 
 /-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Fields}::extend_from]:
     Source: 'protocols/hpack/src/decoder.rs' -/
 def decoder.Fields.extend_from
-  (self : decoder.Fields) (ring : table.Table) (start : Std.Usize)
-  (length : Std.Usize) :
+  {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef
+  O (Slice Std.U8)) (coreconvertAsMutOSliceU8Inst : core.convert.AsMut O (Slice
+  Std.U8)) (coreconvertAsRefRSliceRowInst : core.convert.AsRef R (Slice
+  table.Row)) (coreconvertAsMutRSliceRowInst : core.convert.AsMut R (Slice
+  table.Row)) (self : decoder.Fields) (ring : table.Table O R)
+  (start : Std.Usize) (length : Std.Usize) :
   Result ((core.result.Result Unit decoder.DecodeError) × decoder.Fields)
   := do
   let i := alloc.vec.Vec.len self.octets
@@ -93,18 +95,11 @@ def decoder.Fields.extend_from
     let (s, index_mut_back) ←
       alloc.vec.Vec.index_mut (core.slice.index.SliceIndexRangeUsizeSlice
         Std.U8) self.octets { start := self.used, «end» := i2 }
-    let s1 ← table.Table.read ring start s
+    let s1 ←
+      table.Table.read coreconvertAsRefOSliceU8Inst
+        coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
+        coreconvertAsMutRSliceRowInst ring start s
     let v := index_mut_back s1
     ok (core.result.Result.Ok (), { self with octets := v, used := i2 })
-
-/-- [fictionet_proto_hpack::decoder::Decoder]
-    Source: 'protocols/hpack/src/decoder.rs'
-    Visibility: public -/
-structure decoder.Decoder where
-  table : table.Table
-  max_size : Std.Usize
-  limit : Std.Usize
-  pending_min : Option Std.Usize
-  limits : decoder.Limits
 
 end fictionet_proto_hpack

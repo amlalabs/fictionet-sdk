@@ -205,6 +205,8 @@ fn put_integer(
 mod tests {
     use super::*;
     use crate::decoder::{Decoder, Limits};
+    use crate::table::{self, Row};
+    use std::vec;
     use std::vec::Vec;
 
     fn list(entries: &[(&[u8], &[u8], bool)]) -> Fields {
@@ -308,7 +310,19 @@ mod tests {
             (b"", b"", false),
         ]);
         let mut encoder = Encoder::new(4096);
-        let mut decoder = Decoder::new(4096, 4096, Limits::wide()).expect("decoder");
+        let layout = table::layout(4096);
+        let empty = Row {
+            start: 0,
+            name: 0,
+            value: 0,
+        };
+        let mut decoder = Decoder::new(
+            vec![0; layout.octets],
+            vec![empty; layout.rows],
+            4096,
+            Limits::wide(),
+        )
+        .expect("decoder");
         let mut out = [0; 512];
         for limit in [4096, 50, 3000, 0, 4096] {
             encoder.set_limit(limit);

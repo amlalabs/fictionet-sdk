@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHpack.Groups.table_Row
+public import FictionetProtoHpack.Groups.decoder_Decoder
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,11 +20,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
-/-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Decoder}::max_size]:
+/-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Decoder<O, R>}::max_size]:
     Source: 'protocols/hpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Decoder.impl.max_size
-  (self : decoder.Decoder) : Result Std.Usize := do
+  {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef
+  O (Slice Std.U8)) (coreconvertAsMutOSliceU8Inst : core.convert.AsMut O (Slice
+  Std.U8)) (coreconvertAsRefRSliceRowInst : core.convert.AsRef R (Slice
+  table.Row)) (coreconvertAsMutRSliceRowInst : core.convert.AsMut R (Slice
+  table.Row)) (self : decoder.Decoder O R) :
+  Result Std.Usize
+  := do
   ok self.max_size
 
 end fictionet_proto_hpack

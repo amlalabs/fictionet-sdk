@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoHpack.Groups.decoder_DecodeError
 public import FictionetProtoHpack.Groups.table_Row
+public import FictionetProtoHpack.Groups.decoder_Decoder
 public import FictionetProtoHpack.Groups.decoder_Cursor
 public import FictionetProtoHpack.Groups.table_Table_evict_oldest
 public import FictionetProtoHpack.Groups.decoder_read_integer_loop
@@ -31,12 +32,17 @@ def decoder.meets
   | none => ok true
   | some least => ok (size <= least)
 
-/-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Decoder}::size_update]:
+/-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Decoder<O, R>}::size_update]:
     Source: 'protocols/hpack/src/decoder.rs' -/
 def decoder.Decoder.size_update
-  (self : decoder.Decoder) (block : Slice Std.U8) (cursor : decoder.Cursor) :
-  Result ((core.result.Result Unit decoder.DecodeError) × decoder.Decoder ×
-    decoder.Cursor)
+  {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef
+  O (Slice Std.U8)) (coreconvertAsMutOSliceU8Inst : core.convert.AsMut O (Slice
+  Std.U8)) (coreconvertAsRefRSliceRowInst : core.convert.AsRef R (Slice
+  table.Row)) (coreconvertAsMutRSliceRowInst : core.convert.AsMut R (Slice
+  table.Row)) (self : decoder.Decoder O R) (block : Slice Std.U8)
+  (cursor : decoder.Cursor) :
+  Result ((core.result.Result Unit decoder.DecodeError) × (decoder.Decoder O
+    R) × decoder.Cursor)
   := do
   if cursor.started
   then
@@ -58,7 +64,10 @@ def decoder.Decoder.size_update
           if cursor.at = 0#usize
           then decoder.meets self.pending_min size
           else ok cursor.met
-        let t ← table.Table.evict_to self.table size
+        let t ←
+          table.Table.evict_to coreconvertAsRefOSliceU8Inst
+            coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
+            coreconvertAsMutRSliceRowInst self.table size
         ok (core.result.Result.Ok (),
           { self with table := t, max_size := size },
           { cursor with «at» := i1, met := b })

@@ -21,12 +21,18 @@ open fictionet_proto_qpack
 
 namespace QpackRefines
 
-theorem abandon_holds (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
+variable {O R S H LO LL : Type} [so : HpackRefines.Store O U8]
+  [sr : HpackRefines.Store R fictionet_proto_hpack.table.Row] [ss : HpackRefines.Store S U8]
+  [sh : HpackRefines.Store H decoder.Held] [lo : HpackRefines.Store LO U8]
+  [ll : HpackRefines.Store LL decoder.Line]
+set_option linter.unusedSectionVars false
+
+theorem abandon_holds (d : decoder.Decoder O R S H) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
     (stream : U64) :
-    ∃ d', decoder.Decoder.abandon d stream = ok d' ∧ DecoderHolds d' (st.onAbandon stream.val) := by
+    ∃ d', decoder.Decoder.abandon so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m d stream = ok d' ∧ DecoderHolds d' (st.onAbandon stream.val) := by
   obtain ⟨d', ha, hok, hrows, hlen, hsame⟩ := abandon_spec d hd.held stream
   refine ⟨d', ha, ?_⟩
-  have hfields : d'.table = d.table ∧ d'.scratch = d.scratch ∧ d'.capacity = d.capacity ∧
+  have hfields : d'.table = d.table ∧ (ss.view d'.scratch) = (ss.view d.scratch) ∧ d'.capacity = d.capacity ∧
       d'.max_capacity = d.max_capacity ∧ d'.inserted = d.inserted ∧
       d'.blocked_streams = d.blocked_streams ∧ d'.limits = d.limits := by
     rw [← hsame]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -63,11 +69,11 @@ theorem find_none {rs : List decoder.Held} {bs : List Qpack.BlockedSection} (h :
   intro x hx; simp [this x hx]
 
 /-- What `resume` may give, against `Qpack.resumeSection`. -/
-theorem resume_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
+theorem resume_spec (d : decoder.Decoder O R S H) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
     (stream : U64) (body : Slice U8) (hb : 2 * body.val.length ≤ Usize.max)
-    (out : decoder.Lines) (hs : Storage out)
+    (out : decoder.Lines LO LL) (hs : Storage out)
     (kept : ∀ b, st.blocked.find? (·.streamId == stream.val) = some b → octs body.val = b.rest) :
-    ∃ r d' out', decoder.Decoder.resume d stream body out = ok (r, d', out') ∧
+    ∃ r d' out', decoder.Decoder.resume so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m lo.r lo.m ll.r ll.m d stream body out = ok (r, d', out') ∧
       out'.budget = out.budget ∧ ∃ ls, LinesHolds out' ls ∧
       match r with
       | none => Qpack.resumeSection (limsOf d) (policyOf d.excess) st stream.val = none ∧ d' = d
@@ -118,9 +124,9 @@ theorem resume_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : Decode
         omega
       obtain ⟨r, b, hr, hfind, hview⟩ := find_eq hd.rows stream i.val hiv (by rw [hcount]; exact hlt)
       have hheld := hd.held
-      have hlt2 : i.val < d.held.length := by simp only [HeldOk] at hheld; omega
-      obtain ⟨x, hx, hxv⟩ := ok_of_spec (alloc.vec.Vec.index_usize_spec d.held i hlt2)
-      simp only [alloc.vec.Vec.index_slice_index, hx, bind_ok]
+      have hlt2 : i.val < (sh.view d.held).length := by simp only [HeldOk] at hheld; omega
+      obtain ⟨x, hx, hxv⟩ := ok_of_spec (Slice.index_usize_spec (sh.view d.held) i hlt2)
+      simp only [sh.as_ref, hx, bind_ok]
       have hxr : x = r := by
         have : (rows d)[i.val]? = some x := by
           simp only [rows, List.getElem?_take, hlt, ↓reduceIte]
@@ -149,7 +155,7 @@ theorem resume_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : Decode
         obtain ⟨d', hdrop, hok, hrows, hlen, hsame⟩ := drop_held_spec d hd.held i hlt
         simp only [hdrop, bind_ok]
         refine ⟨_, _, _, rfl, by rw [hbud, hb1], ls, hls, b, hunb, hfind, hres, hbo, ?_⟩
-        have hf : d'.table = d.table ∧ d'.scratch = d.scratch ∧ d'.capacity = d.capacity ∧
+        have hf : d'.table = d.table ∧ (ss.view d'.scratch) = (ss.view d.scratch) ∧ d'.capacity = d.capacity ∧
             d'.max_capacity = d.max_capacity ∧ d'.inserted = d.inserted ∧
             d'.blocked_streams = d.blocked_streams ∧ d'.limits = d.limits := by
           rw [← hsame]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
