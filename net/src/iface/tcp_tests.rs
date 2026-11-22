@@ -11,6 +11,12 @@
 //!   TCP that will process SACK options.
 //! - smoltcp's `send!` returns the segment the socket answers with; here
 //!   the answer is queued and taken by the next pull.
+//! - The window offered keeps the right edge RCV.NXT + RCV.WND where it
+//!   was until the room beyond it reaches min(RCV.BUFF / 2, Eff.snd.MSS)
+//!   (RFC 9293 section 3.8.6.2.2, MUST-39, the receiver's SWS avoidance):
+//!   a FIN taken moves RCV.NXT by one and the edge not at all, so a
+//!   64-octet buffer then offers 63 where smoltcp offers 64, and text taken
+//!   but not yet read shrinks the window offered by its length.
 
 #![allow(
     clippy::too_many_lines,
@@ -199,6 +205,7 @@ pub fn socket_time_wait(from_closing: bool) -> TestSocket {
         &[Repr {
             seq_number: LOCAL_SEQ + 1 + 1,
             ack_number: Some(REMOTE_SEQ + 1 + 1),
+            window_len: 63,
             ..RECV_TEMPL
         }],
     );
@@ -223,6 +230,7 @@ pub fn socket_close_wait() -> TestSocket {
         &[Repr {
             seq_number: LOCAL_SEQ + 1,
             ack_number: Some(REMOTE_SEQ + 1 + 1),
+            window_len: 63,
             ..RECV_TEMPL
         }],
     );
@@ -245,6 +253,7 @@ pub fn socket_last_ack() -> TestSocket {
             control: Control::Fin,
             seq_number: LOCAL_SEQ + 1,
             ack_number: Some(REMOTE_SEQ + 1 + 1),
+            window_len: 63,
             ..RECV_TEMPL
         }],
     );
@@ -591,7 +600,7 @@ fn test_syn_received_fin() {
         &[Repr {
             seq_number: LOCAL_SEQ + 1,
             ack_number: Some(REMOTE_SEQ + 1 + 6 + 1),
-            window_len: 58,
+            window_len: 57,
             ..RECV_TEMPL
         }],
     );

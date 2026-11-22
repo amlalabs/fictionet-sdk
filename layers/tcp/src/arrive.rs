@@ -314,12 +314,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.changed = true;
     }
 
-    /// The window this end offers from now on: the free room of the
-    /// receive buffer, scaled, and never shrinking (section 3.8.6.2.2).
+    /// The window this end offers from now on: `window_offered`, scaled,
+    /// and never shrinking (section 3.8.6.2.2).
     pub fn offer_window(&mut self) {
         let shift = self.agreed.receive_shift;
-        let field = min64(self.room() >> shift, 65535);
+        let field = min64(self.window_offered() >> shift, 65535);
         let edge = self.recv.next + (field << shift);
+        self.recv.edge = max64(self.recv.edge, edge);
+    }
+
+    /// The window field `field` went on a segment other than a SYN: the
+    /// window it offers, scaled, is offered from now on, never shrinking.
+    pub fn offered(&mut self, field: u16) {
+        let edge = self.recv.next + (u64::from(field) << self.agreed.receive_shift);
         self.recv.edge = max64(self.recv.edge, edge);
     }
 

@@ -14,6 +14,7 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.arrive_SYN
+public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_ACK
@@ -24,7 +25,8 @@ public import FictionetLayerTcp.Groups.arrive_seg_of
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
-public import FictionetLayerTcp.Groups.ring_Ring_room
+public import FictionetLayerTcp.Groups.ring_Ring_capacity
+public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Early_clear
 public import FictionetLayerTcp.Groups.arrive_Conn_sample
@@ -37,7 +39,6 @@ public import FictionetLayerTcp.Groups.Match
 public import FictionetLayerTcp.Groups.Tcp_owe
 public import FictionetLayerTcp.Groups.output_Conn_retransmit_timeout
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
-public import FictionetLayerTcp.Groups.ring_Ring_capacity
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -209,9 +210,16 @@ def arrive_row
   :
   Result (arrive.Reply × (conn.Conn B))
   := do
+  let i ← if now > row.now
+            then ok now
+            else ok row.now
+  let b ← seq.reached row.timers.wake now
   let row1 ←
-    output.Conn.tick coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      row now
+    if b
+    then
+      output.Conn.tick coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst { row with now := i } now
+    else ok { row with now := i }
   let row2 ←
     alive.Conn.heard coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       row1 now

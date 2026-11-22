@@ -39,7 +39,7 @@ type (CLOSED, no FIN), then the state and FIN each case needs. -/
 
 deriving instance Inhabited for fictionet_core.rtt.Interval, fictionet_core.rtt.Estimate,
   fictionet_core.rtt.TcpConfig, fictionet_core.rtt.Tcp, fictionet_proto_tcp.segment.Network,
-  conn.State, conn.Opened, conn.Ends, conn.Bound, conn.Reset, ring.Ring, conn.Fin,
+  conn.State, conn.Opened, conn.Isn, conn.Ends, conn.Bound, conn.Reset, ring.Ring, conn.Fin,
   conn.Sending, assemble.Early, conn.Receiving, conn.Scaling, conn.Stamps, conn.Agreed,
   conn.Timers, congestion.Recovery, congestion.Congestion, conn.Nagle, conn.KeepAlive,
   conn.Answered, conn.Idle, conn.Resend, conn.Conn

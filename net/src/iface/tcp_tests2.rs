@@ -148,13 +148,18 @@ fn test_peek_slice_buffer_wrap() {
 fn test_established_rfc2018_cases() {
     let mut s = socket_established_with_buffer_sizes(4000, 4000);
     let segment: Vec<u8> = b"abcdefghij".repeat(50);
-    for offset in (0..5000).step_by(500) {
+    // RFC 9293 3.8.6.2.2 (MUST-39): the right edge stays where it was
+    // until the room beyond it reaches min(RCV.BUFF / 2, Eff.snd.MSS)
+    // (536 here: the peer's SYN carried no MSS option, RFC 9293 3.7.1);
+    // smoltcp offers all the room (3500) on every ACK.
+    let windows = [3500, 3000, 3500, 3000, 3500, 3000, 3500, 3000, 3500, 3000];
+    for (offset, window) in (0..5000).step_by(500).zip(windows) {
         s.send(0, &data(offset, &segment));
         recv(
             &mut s,
             0,
             &[Repr {
-                window_len: 3500,
+                window_len: window,
                 ..ours(0, offset + 500)
             }],
         );
@@ -539,7 +544,14 @@ fn test_old_data_ack_not_rate_limited() {
     assert_eq!(s.recv_slice(&mut buf), Ok(6));
     for time in [100, 200] {
         s.send(time, &data(0, b"abcdef"));
-        recv(&mut s, time, &[ours(0, 6)]);
+        recv(
+            &mut s,
+            time,
+            &[Repr {
+                window_len: 58,
+                ..ours(0, 6)
+            }],
+        );
     }
 }
 
@@ -699,7 +711,14 @@ fn test_established_fin() {
             ..ack(0, 256)
         },
     );
-    recv(&mut s, 0, &[ours(0, 1)]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 63,
+            ..ours(0, 1)
+        }],
+    );
     assert_eq!(s.state(), State::CloseWait);
 }
 
@@ -744,6 +763,7 @@ fn test_established_send_fin() {
         0,
         &[Repr {
             payload: b"abcdef".to_vec(),
+            window_len: 63,
             ..ours(0, 1)
         }],
     );
@@ -978,7 +998,14 @@ fn test_fin_wait_2_recv() {
         (3, ())
     })
     .unwrap();
-    recv(&mut s, 0, &[ours(1, 3)]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 61,
+            ..ours(1, 3)
+        }],
+    );
 }
 
 #[test]
@@ -991,7 +1018,14 @@ fn test_fin_wait_2_close() {
 #[test]
 fn test_closing_ack_fin() {
     let mut s = socket_closing();
-    recv(&mut s, 0, &[ours(1, 1)]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 63,
+            ..ours(1, 1)
+        }],
+    );
     s.send(
         1000,
         &Repr {
@@ -1049,7 +1083,14 @@ fn test_time_wait_retransmit() {
             ..ack(1, 256)
         },
     );
-    recv(&mut s, 5_000, &[ours(1, 1)]);
+    recv(
+        &mut s,
+        5_000,
+        &[Repr {
+            window_len: 63,
+            ..ours(1, 1)
+        }],
+    );
     assert_eq!(
         s.conn.timers.time_wait,
         5_000 + 2 * fictionet_layer_tcp::MSL_MS
@@ -1082,6 +1123,7 @@ fn test_close_wait_ack() {
         0,
         &[Repr {
             payload: b"abcdef".to_vec(),
+            window_len: 63,
             ..ours(0, 1)
         }],
     );
@@ -1160,6 +1202,7 @@ fn test_last_ack_partial_ack_no_challenge_ack() {
         &[Repr {
             control: Control::Fin,
             payload: b"x".to_vec(),
+            window_len: 63,
             ..ours(0, 1)
         }],
     );
@@ -1230,13 +1273,21 @@ fn test_remote_close() {
         },
     );
     assert_eq!(s.state(), State::CloseWait);
-    recv(&mut s, 0, &[ours(0, 1)]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 63,
+            ..ours(0, 1)
+        }],
+    );
     s.close();
     recv(
         &mut s,
         0,
         &[Repr {
             control: Control::Fin,
+            window_len: 63,
             ..ours(0, 1)
         }],
     );
@@ -1267,7 +1318,14 @@ fn test_local_close() {
         },
     );
     assert_eq!(s.state(), State::TimeWait);
-    recv(&mut s, 0, &[ours(1, 1)]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 63,
+            ..ours(1, 1)
+        }],
+    );
 }
 
 #[test]
@@ -1283,7 +1341,14 @@ fn test_simultaneous_close() {
         },
     );
     assert_eq!(s.state(), State::Closing);
-    recv(&mut s, 0, &[ours(1, 1)]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 63,
+            ..ours(1, 1)
+        }],
+    );
     s.send(
         0,
         &Repr {
@@ -1308,7 +1373,14 @@ fn test_simultaneous_close_combined_fin_ack() {
         },
     );
     assert_eq!(s.state(), State::TimeWait);
-    recv(&mut s, 0, &[ours(1, 1)]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 63,
+            ..ours(1, 1)
+        }],
+    );
 }
 
 #[test]
@@ -1328,6 +1400,7 @@ fn test_simultaneous_close_raced() {
         0,
         &[Repr {
             control: Control::Fin,
+            window_len: 63,
             ..ours(0, 1)
         }],
     );
@@ -1362,6 +1435,7 @@ fn test_simultaneous_close_raced_with_data() {
         &[Repr {
             control: Control::Fin,
             payload: b"abcdef".to_vec(),
+            window_len: 63,
             ..ours(0, 1)
         }],
     );
@@ -1439,7 +1513,14 @@ fn test_mutual_close_with_data_2() {
             ..ack(7, 256)
         },
     );
-    recv(&mut s, 0, &[ours(7, 1)]);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            window_len: 63,
+            ..ours(7, 1)
+        }],
+    );
     assert_eq!(s.state(), State::TimeWait);
 }
 
