@@ -1,6 +1,8 @@
 import RfcAcceptance
 import DnsFraming
 import DnsName
+import DnsTail
+import DnsChars
 
 /-! # DNS: the RFC acceptance test
 
@@ -211,6 +213,116 @@ theorem extLabel_refused (t : Dns.Table) : ∃ err,
     exact hd rfl)
   (pin := 3582942939976579243)
 
+/-! ## RDATA tails (RFC 4034 4.1.2, RFC 9460 2.2) -/
+
+/-- One window: number 0, one octet of bit map, type 7 set. -/
+def oneWindow : List U8 := [0#u8, 1#u8, 1#u8]
+
+#rfc_acceptance DnsTail.bitmaps_rfc
+  (witness := ⟨[], [], 0, [], rfl, trivial⟩)
+  (mutant dns_message.TailRule.byte := fun t _ => ok (.Ok (), t))
+  (refutes := by
+    intro h
+    obtain ⟨t0, ht0, fin, hf, hiff⟩ :=
+      h oneWindow (List.map (fun b : U8 => UInt8.ofBitVec b.bv) oneWindow) 0 [] (by simp)
+    simp only [dns_message.TailRule.new, ok.injEq] at ht0
+    subst ht0
+    simp [oneWindow, List.foldlM] at hf
+    subst hf
+    have hspec : Dns.typeBitmaps (List.map (fun b : U8 => UInt8.ofBitVec b.bv) oneWindow) 3 0 =
+        true := by
+      rw [Dns.typeBitmaps]
+      simp only [oneWindow, List.map_cons, List.map_nil, List.length_cons, List.length_nil]
+      rw [Dns.typeBitmaps]
+      decide
+    obtain ⟨t, ht, hfin⟩ := hiff.mpr ⟨by simp [oneWindow], by simpa [oneWindow] using hspec⟩
+    simp only [core.result.Result.Ok.injEq] at ht
+    subst ht
+    simp [dns_message.TailRule.finish, dns_message.Bitmaps.whole, dns_message.whole] at hfin)
+  (pin := 2033270348176844263)
+
+/-- One parameter: key 1, length 0, no value. -/
+def oneParam : List U8 := [0#u8, 1#u8, 0#u8, 0#u8]
+
+#rfc_acceptance DnsTail.svc_params_rfc
+  (witness := ⟨[], [], 0, [], rfl, trivial⟩)
+  (mutant dns_message.TailRule.byte := fun _ _ => ok (.Err .Rdata, .Rest))
+  (refutes := by
+    intro h
+    obtain ⟨t0, ht0, fin, hf, hiff⟩ :=
+      h oneParam (List.map (fun b : U8 => UInt8.ofBitVec b.bv) oneParam) 0 [] (by simp)
+    simp only [dns_message.TailRule.new, ok.injEq] at ht0
+    subst ht0
+    simp [oneParam, List.foldlM] at hf
+    subst hf
+    have hspec : Dns.svcParams (List.map (fun b : U8 => UInt8.ofBitVec b.bv) oneParam) 4 0 =
+        true := by
+      rw [Dns.svcParams]
+      simp only [oneParam, List.map_cons, List.map_nil, List.length_cons, List.length_nil]
+      rw [Dns.svcParams]
+      decide
+    obtain ⟨t, ht, -⟩ := hiff.mpr (by simpa [oneParam] using hspec)
+    cases ht)
+  (pin := 3336067261010301571)
+
+/-! ## Character-strings (RFC 1035 3.3.2, 3.3.14) -/
+
+/-- RDATA of empty character-strings: one, or two. -/
+def oneEmpty : List U8 := [0#u8]
+def twoEmpty : List U8 := [0#u8, 0#u8]
+
+theorem txt_one : ∃ v, Dns.decodeRData (List.map (fun b : U8 => UInt8.ofBitVec b.bv) oneEmpty) false []
+    (Dns.rdataFormat 16 0) 0 (0 + oneEmpty.length) = .ok v := by
+  rw [DnsChars.fmt_txt, DnsChars.rdata_txt]
+  refine ⟨by simp [oneEmpty], [[]], ?_⟩
+  rw [DnsChars.dcs_eq]
+  simp only [oneEmpty, List.map_cons, List.map_nil, List.length_cons, List.length_nil]
+  rw [ite_eq_left (by decide), ite_eq_left (by decide), DnsChars.dcs_eq, ite_eq_right (by decide)]
+  rfl
+
+theorem hinfo_two : ∃ v, Dns.decodeRData (List.map (fun b : U8 => UInt8.ofBitVec b.bv) twoEmpty) false []
+    (Dns.rdataFormat 13 0) 0 (0 + twoEmpty.length) = .ok v := by
+  rw [DnsChars.fmt_hinfo, DnsChars.rdata_hinfo, ← DnsChars.two_strings]
+  refine ⟨[[], []], ?_, rfl⟩
+  rw [DnsChars.dcs_eq]
+  simp only [twoEmpty, List.map_cons, List.map_nil, List.length_cons, List.length_nil]
+  rw [ite_eq_left (by decide), ite_eq_left (by decide), DnsChars.dcs_eq, ite_eq_left (by decide),
+    ite_eq_left (by decide), DnsChars.dcs_eq, ite_eq_right (by decide)]
+  rfl
+
+#rfc_acceptance DnsChars.txt_rfc
+  (witness := ⟨[], [], 0, [], rfl, 0#u16, 0#usize, 0#usize, zeros, rows, false, [], by scalar_tac,
+    by simp, trivial⟩)
+  (mutant dns_message.DataRule.byte := fun _ _ _ L B => ok (.Failed .Rdata, L, B))
+  (refutes := by
+    intro h
+    obtain ⟨rule, -, st, hf, hiff⟩ := h oneEmpty (List.map (fun b : U8 => UInt8.ofBitVec b.bv) oneEmpty)
+      0 [] (by simp) 0#u16 0#usize 0#usize zeros rows false [] (by simp [oneEmpty]; scalar_tac)
+      (by simp [oneEmpty]; scalar_tac)
+    obtain ⟨o', ho', -⟩ := DnsName.usize_succ 0#usize (by scalar_tac)
+    simp [oneEmpty, List.foldlM, ho'] at hf
+    subst hf
+    have := hiff.mpr txt_one
+    simp [dns_message.DataRule.finish] at this)
+  (pin := 15988334329449425019)
+
+#rfc_acceptance DnsChars.hinfo_rfc
+  (witness := ⟨[], [], 0, [], rfl, 0#u16, 0#usize, 0#usize, zeros, rows, false, [], by scalar_tac,
+    by simp, trivial⟩)
+  (mutant dns_message.DataRule.byte := fun _ _ _ L B => ok (.Failed .Rdata, L, B))
+  (refutes := by
+    intro h
+    obtain ⟨rule, -, st, hf, hiff⟩ := h twoEmpty (List.map (fun b : U8 => UInt8.ofBitVec b.bv) twoEmpty)
+      0 [] (by simp) 0#u16 0#usize 0#usize zeros rows false [] (by simp [twoEmpty]; scalar_tac)
+      (by simp [twoEmpty]; scalar_tac)
+    obtain ⟨o1, ho1, hv1⟩ := DnsName.usize_succ 0#usize (by scalar_tac)
+    obtain ⟨o2, ho2, -⟩ := DnsName.usize_succ o1 (by simp at hv1; scalar_tac)
+    simp [twoEmpty, List.foldlM, ho1, ho2] at hf
+    subst hf
+    have := hiff.mpr hinfo_two
+    simp [dns_message.DataRule.finish] at this)
+  (pin := 4594996233102738577)
+
 /-! ## Coverage -/
 
 #rfc_coverage (spec := DnsProtoSpec)
@@ -230,15 +342,15 @@ theorem extLabel_refused (t : Dns.Table) : ∃ err,
   Dns.decodeName => DnsName.name_field
   Dns.readLabels => DnsName.name_field
   Dns.suffixEntries => DnsName.name_field
-  Dns.decodeCharString => not covered
-  Dns.decodeCharStrings => not covered
-  Dns.expectEnd => not covered
+  Dns.decodeCharString => DnsChars.hinfo_rfc
+  Dns.decodeCharStrings => DnsChars.txt_rfc
+  Dns.expectEnd => DnsChars.hinfo_rfc
   Dns.rdataFormat => not covered
   Dns.RDataFormat.legacy => not covered
   Dns.extensionLayout => not covered
   Dns.decodeRDataNames => not covered
-  Dns.typeBitmaps => not covered
-  Dns.svcParams => not covered
+  Dns.typeBitmaps => DnsTail.bitmaps_rfc
+  Dns.svcParams => DnsTail.svc_params_rfc
   Dns.decodeExtension => not covered
   Dns.decodeRData => not covered
   Dns.decodeRecord => not covered
