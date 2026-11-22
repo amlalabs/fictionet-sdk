@@ -133,8 +133,11 @@ def rules.TcpConnection.poll
               control.ACK_DUE
           if b5
           then
-            rules.TcpConnection.emit_acknowledgment memoryMemoryInst
-              { self with tcb := { self.tcb with user_deadline := o } }
+            let self1 ←
+              rules.TcpConnection.emit_acknowledgment memoryMemoryInst
+                { self with tcb := { self.tcb with user_deadline := o } }
+            let t ← control.Tcb.set_deadline self1.tcb control.ACK_DUE none
+            ok { self1 with tcb := t }
           else
             let b6 ←
               rules.TcpConnection.persisting memoryMemoryInst

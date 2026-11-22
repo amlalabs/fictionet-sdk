@@ -4,6 +4,7 @@ import DnsName
 import DnsTail
 import DnsChars
 import DnsNameRun
+import DnsData
 
 /-! # DNS: the RFC acceptance test
 
@@ -253,6 +254,24 @@ def ext1 : Slice U8 := sl [64#u8] (by simp; scalar_tac)
     exact hd rfl)
   (pin := 14148096579864337549)
 
+#rfc_acceptance DnsNameRun.name_run_valid
+  (witness := ⟨[], 0#usize, 0, [], zeros, rows, zeros_rep, by simp, by simp, le_refl _, by simp,
+    none0, by simp [none0], trivial⟩)
+  (mutant dns_message.NameScan.run := fun s _ _ L B => ok (0#usize, { s with result := .Ok true }, L, B))
+  (refutes := by
+    intro h
+    obtain ⟨s0, -, t, s, L', B', hrun, hd⟩ := h extLabel 12#usize 13 [] zeros rows zeros_rep
+      (by simp) (by simp) (by simp [extLabel]) (by scalar_tac) ext1 (by simp [ext1, extLabel])
+    obtain ⟨err, herr⟩ := extLabel_refused []
+    simp only [ok.injEq, Prod.mk.injEq] at hrun
+    obtain ⟨-, hs, -, -⟩ := hrun
+    subst hs
+    obtain ⟨n, e, tbl', hdec, -⟩ := hd rfl
+    simp only [show (12#usize).val = 12 from rfl] at hdec
+    rw [herr] at hdec
+    cases hdec)
+  (pin := 10644353759814951958)
+
 /-! ## RDATA tails (RFC 4034 4.1.2, RFC 9460 2.2) -/
 
 /-- One window: number 0, one octet of bit map, type 7 set. -/
@@ -363,6 +382,82 @@ theorem hinfo_two : ∃ v, Dns.decodeRData (List.map (fun b : U8 => UInt8.ofBitV
     simp [dns_message.DataRule.finish] at this)
   (pin := 4594996233102738577)
 
+/-! ## Character-strings through the reader's loop, `ReadMessage::run` -/
+
+/-- Section counts: one answer. -/
+def oneAnswer : Std.Array U16 4#usize :=
+  Std.Array.make 4#usize [0#u16, 1#u16, 0#u16, 0#u16] (by simp)
+
+/-- The reader in its data stage at offset 0, in the answer section, with
+the character-string rule `pair` and RDATA ending at `e`. -/
+def atData (pair : Bool) (e : Usize) : dns_message.ReadMessage :=
+  ⟨zeros, 0#usize, .Data, oneAnswer, 1#usize, ⟨⟨0#usize, 0#usize⟩⟩,
+    ⟨.Ok false, 0#usize, 0#u8, 0#u8, none, 0#usize, .Allowed⟩, rows,
+    Std.Array.make 12#usize (List.replicate 12 0#u8) (by simp), 0#usize,
+    ⟨⟨⟨0#usize, 0#usize⟩⟩, 16#u16, 1#u16, 0#u32, ⟨0#usize, e⟩⟩, .Characters 0#u8 0#usize pair,
+    false, none⟩
+
+theorem atData_count (pair : Bool) (e : Usize) :
+    (atData pair e).counts.val[(atData pair e).section.val]! ≠ 0#u16 := by
+  simp only [atData, oneAnswer]
+  rw [Array.make_val]
+  decide
+
+theorem atData_txt (e : Usize) :
+    dns_message.DataRule.new 16#u16 0#u16 0#usize (atData false e).offset =
+      ok (.Ok (atData false e).data) := by
+  rw [DnsChars.new_chars _ _ _ _ (Or.inl rfl)]
+  rfl
+
+theorem atData_hinfo (e : Usize) :
+    dns_message.DataRule.new 13#u16 0#u16 0#usize (atData true e).offset =
+      ok (.Ok (atData true e).data) := by
+  rw [DnsChars.new_chars _ _ _ _ (Or.inr rfl)]
+  rfl
+
+def oneEmptyS : Slice U8 := sl oneEmpty (by simp [oneEmpty]; scalar_tac)
+def twoEmptyS : Slice U8 := sl twoEmpty (by simp [twoEmpty]; scalar_tac)
+
+#rfc_acceptance DnsData.txt_read
+  (witness := ⟨oneEmpty, List.map (fun b : U8 => UInt8.ofBitVec b.bv) oneEmpty, 0, [], by simp,
+    0#u16, 0#usize, false, [], atData false 1#usize, [], oneEmptyS, rfl, rfl, atData_txt _,
+    by simp [atData, oneEmpty], by simp [oneEmpty], by simp [atData, oneEmpty]; scalar_tac,
+    by simp [atData], by simp [atData], atData_count _ _, by simp [oneEmptyS, oneEmpty], trivial⟩)
+  (mutant dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run :=
+    fun m _ => ok (0#usize, { m with out := some (.Err .Rdata) }))
+  (refutes := by
+    intro h
+    obtain ⟨t, m', hrun, -, hiff, -⟩ := h oneEmpty
+      (List.map (fun b : U8 => UInt8.ofBitVec b.bv) oneEmpty) 0 [] (by simp) 0#u16 0#usize false []
+      (atData false 1#usize) [] oneEmptyS rfl rfl (atData_txt _) (by simp [atData, oneEmpty])
+      (by simp [oneEmpty]) (by simp [atData, oneEmpty]; scalar_tac) (by simp [atData])
+      (by simp [atData]) (atData_count _ _) (by simp [oneEmptyS, oneEmpty])
+    simp only [ok.injEq, Prod.mk.injEq] at hrun
+    obtain ⟨-, rfl⟩ := hrun
+    obtain ⟨f, hf⟩ := hiff.mp txt_one
+    simp at hf)
+  (pin := 2272904519468559158)
+
+#rfc_acceptance DnsData.hinfo_read
+  (witness := ⟨twoEmpty, List.map (fun b : U8 => UInt8.ofBitVec b.bv) twoEmpty, 0, [], by simp,
+    0#u16, 0#usize, false, [], atData true 2#usize, [], twoEmptyS, rfl, rfl, atData_hinfo _,
+    by simp [atData, twoEmpty], by simp [twoEmpty], by simp [atData, twoEmpty]; scalar_tac,
+    by simp [atData], by simp [atData], atData_count _ _, by simp [twoEmptyS, twoEmpty], trivial⟩)
+  (mutant dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run :=
+    fun m _ => ok (0#usize, { m with out := some (.Err .Rdata) }))
+  (refutes := by
+    intro h
+    obtain ⟨t, m', hrun, -, hiff, -⟩ := h twoEmpty
+      (List.map (fun b : U8 => UInt8.ofBitVec b.bv) twoEmpty) 0 [] (by simp) 0#u16 0#usize false []
+      (atData true 2#usize) [] twoEmptyS rfl rfl (atData_hinfo _) (by simp [atData, twoEmpty])
+      (by simp [twoEmpty]) (by simp [atData, twoEmpty]; scalar_tac) (by simp [atData])
+      (by simp [atData]) (atData_count _ _) (by simp [twoEmptyS, twoEmpty])
+    simp only [ok.injEq, Prod.mk.injEq] at hrun
+    obtain ⟨-, rfl⟩ := hrun
+    obtain ⟨f, hf⟩ := hiff.mp hinfo_two
+    simp at hf)
+  (pin := 1471984841630036895)
+
 /-! ## Coverage -/
 
 #rfc_coverage (spec := DnsProtoSpec)
@@ -382,20 +477,23 @@ theorem hinfo_two : ∃ v, Dns.decodeRData (List.map (fun b : U8 => UInt8.ofBitV
   Dns.readLabels => DnsNameRun.name_run
   Dns.suffixEntries => DnsNameRun.name_run
   Dns.Name.wireLength => DnsNameRun.name_run
-  -- The codec: the message decoder and encoder, RDATA.
-  -- `DnsTail` and `DnsChars` prove the one-octet steps (`TailRule::byte`,
-  -- `DataRule::byte`) against these rules, folded by the theorems
-  -- themselves. The reader drives them with its own loop
-  -- (`ReadMessage::run_data`) and picks the rule for each field; no theorem
-  -- yet connects those, so the rules the steps decide are not covered.
+  -- The codec: character-strings. `ReadMessage::run` over TXT and HINFO
+  -- RDATA from the data stage, against decodeRData (`DnsData`).
+  Dns.decodeCharStrings => DnsData.txt_read
+  Dns.decodeCharString => DnsData.hinfo_read
+  Dns.expectEnd => DnsData.hinfo_read
+  -- The codec: the message decoder and encoder, the other RDATA.
+  -- `DnsTail` proves the one-octet step `TailRule::byte` against
+  -- typeBitmaps and svcParams, folded by the theorems themselves; the reader
+  -- reaches those tails inside the `Names` rule, after the RDATA's name
+  -- fields, and no theorem yet connects that rule to decodeRData, so those
+  -- rules are not covered. No theorem yet states the whole message
+  -- (`ReadMessage` from its header through every section) or the writer.
   Dns.decodeWith => not covered
   Dns.decode => not covered
   Dns.decodeLenient => not covered
   Dns.decodeQuestion => not covered
   Dns.decodeQuestions => not covered
-  Dns.decodeCharString => not covered
-  Dns.decodeCharStrings => not covered
-  Dns.expectEnd => not covered
   Dns.rdataFormat => not covered
   Dns.RDataFormat.legacy => not covered
   Dns.extensionLayout => not covered
@@ -422,8 +520,9 @@ theorem hinfo_two : ∃ v, Dns.decodeRData (List.map (fun b : U8 => UInt8.ofBitV
   Dns.TcpEncodes => not covered
   Dns.FullEncoding => not covered
   Dns.CountsFit => not covered
-  Dns.Label.Valid => not covered
-  Dns.Name.Valid => not covered
+  -- What the reader accepts as a name field is a valid name (RFC 1035 2.3.4).
+  Dns.Label.Valid => DnsNameRun.name_run_valid
+  Dns.Name.Valid => DnsNameRun.name_run_valid
   Dns.RR.WireValid => not covered
   Dns.RR.RDataValid => not covered
   -- Rules of the engines, resolvers, caches, zones and transports that use the codec.

@@ -317,6 +317,33 @@ theorem finish_priority (S : http3.ReadFrame)
     simp only [http3.ReadFrame.finish_frame, http3.Payload.fits]
     simp [hk]
 
+/-- What `finish` gives on `PRIORITY_UPDATE`, when it gives a frame: the
+header, and the element ID and the span of the octets after it. -/
+theorem finish_priority_out (S : http3.ReadFrame)
+    (h : S.header.kind.value.val = 984832 ∨ S.header.kind.value.val = 984833)
+    (f : http3.Frame) (S' : http3.ReadFrame) (hf : http3.ReadFrame.finish S = ok (.Ok f, S')) :
+    f.header = S.header ∧ ∃ p : http3.PriorityUpdate,
+      (f.payload = .PriorityUpdateRequest p ∨ f.payload = .PriorityUpdatePush p) ∧
+      p.element = S.id ∧ p.value = ⟨S.start, S.used⟩ := by
+  rcases h with h | h
+  · have hk : S.header.kind.value = 984832#u64 := UScalar.eq_of_val_eq (by rw [h]; rfl)
+    simp only [http3.ReadFrame.finish, hk] at hf
+    split at hf <;> (try (exfalso; simp (config := { decide := true }) at *; done))
+    simp only [http3.ReadFrame.finish_frame, http3.Payload.fits, core.num.U64.is_multiple_of,
+      UScalar.is_multiple_of] at hf
+    by_cases hc : S.id.value.val % 4 = 0
+    · simp [hc, hk] at hf
+      obtain ⟨rfl, -⟩ := hf
+      exact ⟨rfl, _, Or.inl rfl, rfl, rfl⟩
+    · simp [hc, hk] at hf
+  · have hk : S.header.kind.value = 984833#u64 := UScalar.eq_of_val_eq (by rw [h]; rfl)
+    simp only [http3.ReadFrame.finish, hk] at hf
+    split at hf <;> (try (exfalso; simp (config := { decide := true }) at *; done))
+    simp only [http3.ReadFrame.finish_frame, http3.Payload.fits] at hf
+    simp [hk] at hf
+    obtain ⟨rfl, -⟩ := hf
+    exact ⟨rfl, _, Or.inr rfl, rfl, rfl⟩
+
 /-- `finish` on a SETTINGS frame whose payload ends after a whole
 parameter: the settings, their span moved to where the payload is. -/
 theorem finish_settings_whole (S : http3.ReadFrame) (h : S.header.kind.value.val = 4)
