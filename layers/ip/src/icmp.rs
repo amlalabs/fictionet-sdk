@@ -80,6 +80,7 @@ impl Icmp {
                 bytes: (),
                 tos: 0,
             },
+            least: 0,
         })
     }
 

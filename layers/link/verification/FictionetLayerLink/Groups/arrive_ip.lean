@@ -3,11 +3,25 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
 public import FictionetInterfaceFrames.Groups.Device
+public import FictionetInterfaceFrames.Groups.Wire
+public import FictionetInterfacePackets.Groups.Frame
 public import FictionetInterfacePackets.Groups.IpInput
 public import FictionetInterfacePackets.Groups.LinkCast
+public import FictionetInterfacePackets.Groups.Taken
+public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
+public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.IPV4
+public import FictionetLayerLink.Groups.ARP
 public import FictionetLayerLink.Groups.IPV6
+public import FictionetLayerLink.Groups.be16
+public import FictionetLayerLink.Groups.six
+public import FictionetLayerLink.Groups.Insert
+public import FictionetLayerLink.Groups.Link_advance
+public import FictionetLayerLink.Groups.cast_of
 public import FictionetLayerLink.Groups.input_of
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameTupleDevice_header
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameTupleDevice_refused
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -52,5 +66,83 @@ def arrive_ip
       | none => ok fictionet_core.layer.Arrival.Done
       | some input => ok (fictionet_core.layer.Arrival.Up input)
     | _ => ok fictionet_core.layer.Arrival.Done
+
+/-- [fictionet_layer_link::{impl fictionet_core::layer::Takes<'a, fictionet_interface_frames::Wire<&'a [u8]>, fictionet_interface_packets::IpInput<&'a [u8]>, fictionet_interface_frames::Device, fictionet_interface_packets::Taken, fictionet_interface_packets::Frame<()>, fictionet_interface_frames::Device> for fictionet_layer_link::Link}::arrive]:
+    Source: 'layers/link/src/lib.rs'
+    Visibility: public -/
+def
+  Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameTupleDevice.arrive
+  (self : Link) (now : Std.U64)
+  (below : fictionet_interface_frames.Wire (Slice Std.U8)) :
+  Result ((fictionet_core.layer.Arrival (fictionet_interface_packets.IpInput
+    (Slice Std.U8)) fictionet_interface_frames.Device) × Link)
+  := do
+  let (m, b) ←
+    match self.medium with
+    | Medium.Ethernet => ok (Medium.Ethernet, false)
+    | Medium.Ip => ok (Medium.Ip, true)
+  if b
+  then let a ← arrive_ip below.bytes
+       ok (a, { self with medium := m })
+  else
+    let self1 ← Link.advance { self with medium := m } now
+    let i := Slice.len below.bytes
+    if i < HEADER
+    then ok (fictionet_core.layer.Arrival.Done, self1)
+    else
+      let destination ← six below.bytes 0#usize
+      let cast ← cast_of destination
+      let b1 ←
+        match cast with
+        | fictionet_interface_packets.LinkCast.Unicast => ok true
+        | fictionet_interface_packets.LinkCast.Multicast => ok false
+        | fictionet_interface_packets.LinkCast.Broadcast => ok false
+      let b2 ←
+        core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 destination
+          self1.address
+      if b1 && b2
+      then ok (fictionet_core.layer.Arrival.Done, self1)
+      else
+        let kind ← be16 below.bytes 12#usize
+        let data ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) below.bytes
+            { start := HEADER }
+        let o ← input_of kind cast data
+        match o with
+        | none =>
+          if kind = ARP
+          then
+            let self2 ← Link.arp self1 now data
+            ok (fictionet_core.layer.Arrival.Done, self2)
+          else ok (fictionet_core.layer.Arrival.Done, self1)
+        | some input =>
+          let (self2, taken) ←
+            if kind = IPV6
+            then
+              do
+              let (taken1, self3) ← discovery.Link.discovery self1 now data
+              ok (self3, taken1)
+            else ok (self1, false)
+          if taken
+          then ok (fictionet_core.layer.Arrival.Done, self2)
+          else ok (fictionet_core.layer.Arrival.Up input, self2)
+
+/-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Takes<'a, fictionet_interface_frames::Wire<&'a [u8]>, fictionet_interface_packets::IpInput<&'a [u8]>, fictionet_interface_frames::Device, fictionet_interface_packets::Taken, fictionet_interface_packets::Frame<()>, fictionet_interface_frames::Device> for fictionet_layer_link::Link}]
+    Source: 'layers/link/src/lib.rs' -/
+@[reducible]
+def
+  Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameTupleDevice
+  : fictionet_core.layer.Takes Link (fictionet_interface_frames.Wire (Slice
+  Std.U8)) (fictionet_interface_packets.IpInput (Slice Std.U8))
+  fictionet_interface_frames.Device fictionet_interface_packets.Taken
+  (fictionet_interface_packets.Frame Unit) fictionet_interface_frames.Device
+  := {
+  LayerInst := Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice
+  arrive :=
+    Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameTupleDevice.arrive
+  refused :=
+    Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameTupleDevice.refused
+}
 
 end fictionet_layer_link

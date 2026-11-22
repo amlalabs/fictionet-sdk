@@ -28,4 +28,22 @@ def Medium.Insts.CoreCmpPartialEqMedium.eq
   let other1 := read_discriminant other
   ok (self1 = other1)
 
+/-- Trait implementation: [fictionet_layer_link::{impl core::cmp::PartialEq<fictionet_layer_link::Medium> for fictionet_layer_link::Medium}]
+    Source: 'layers/link/src/lib.rs' -/
+@[reducible]
+impl_def Medium.Insts.CoreCmpPartialEqMedium : core.cmp.PartialEq Medium Medium
+  := {
+  eq := Medium.Insts.CoreCmpPartialEqMedium.eq
+  ne := core.cmp.PartialEq.ne.trait_default Medium.Insts.CoreCmpPartialEqMedium
+}
+
+/-- Trait implementation: [fictionet_layer_link::{impl core::cmp::Eq for fictionet_layer_link::Medium}]
+    Source: 'layers/link/src/lib.rs' -/
+@[reducible]
+impl_def Medium.Insts.CoreCmpEq : core.cmp.Eq Medium := {
+  partialEqInst := Medium.Insts.CoreCmpPartialEqMedium
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    Medium.Insts.CoreCmpEq
+}
+
 end fictionet_layer_link
