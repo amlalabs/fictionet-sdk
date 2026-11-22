@@ -123,6 +123,23 @@ theorem transfer_encoding_spec (sec : Slice U8) (rows : Slice http1.lines.Row) (
     · rw [h6]
       simp
 
+/-- `field::transfer_encoding` reports parameters on a chunked or a
+compression coding only for a valid value. -/
+theorem transfer_encoding_flags (sec : Slice U8) (rows : Slice http1.lines.Row) (first : Usize)
+    (v : Bytes) (hj : Joined sec rows first.val v) (sender : Bool) :
+    ∃ found, http1.field.transfer_encoding sec rows first sender = ok found ∧
+      found.chunked_params = (found.valid && found.chunked_params) ∧
+      found.compression_params = (found.valid && found.compression_params) := by
+  unfold http1.field.transfer_encoding
+  have hr := codings_reads sec rows sender
+  obtain ⟨⟨valid, cod⟩, hl, -⟩ := list_spec_on _ _ sec rows (scanTransferCoding (!sender))
+    codingsAbsorb hr (elemScan_first (scanTransferCoding_ok _))
+    (elemScan_empty (scanTransferCoding_ok _)) first v hj
+    ⟨sender, 0#usize, 0#usize, false, false, false⟩ rfl sender
+  rw [hl, bind_ok]
+  refine ⟨_, rfl, ?_⟩
+  cases valid <;> simp
+
 /-- `field::transfer_encoding` as a recipient reads it, over the fields `fs`
 whose combined Transfer-Encoding value the section holds: the reference's
 `transferCodingsOf`, `chunkedFinal`, `chunkedHasParamsB` and
@@ -155,5 +172,6 @@ theorem transfer_encoding_recipient (sec : Slice U8) (rows : Slice http1.lines.R
 #print axioms codingsAbsorb_fold
 #print axioms transfer_encoding_spec
 #print axioms transfer_encoding_recipient
+#print axioms transfer_encoding_flags
 
 end Http1Bridge.Field

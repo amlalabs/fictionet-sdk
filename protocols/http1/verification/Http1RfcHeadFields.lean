@@ -280,8 +280,10 @@ accepts, `field::transfer_encoding` at the section's first Transfer-Encoding
 line (none exactly when the field is absent) finds the combined value valid
 exactly when it is a `TransferEncodingValue`, and then counts its codings and
 its chunked codings, and finds whether chunked is the final coding
-(`chunkedFinal`), as the spec does. The lines, with a comma for each, fit in a
-`usize`. -/
+(`chunkedFinal`), as the spec does; and it finds a chunked coding with
+parameters exactly when `chunkedHasParams` holds (RFC 9112 7.1), and a
+compression coding with parameters exactly when `compressionHasParams` holds
+(RFC 9112 7.2). The lines, with a comma for each, fit in a `usize`. -/
 theorem transfer_encoding_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (count : Usize)
     (ch : Choices) (hch : StrictLines ch) (afterStart : Bool) (fls : List Bytes)
     (hlen : count.val ≤ rows.val.length) (hsmall : count.val < 2 ^ 32)
@@ -301,9 +303,11 @@ theorem transfer_encoding_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (
         ∀ v, combinedValue fs (str "Transfer-Encoding") = some v →
           ∃ found, http1.field.transfer_encoding sec rows' te false = ok found ∧
             (found.valid = true ↔ ∃ tcs, TransferEncodingValue v tcs) ∧
-            ∀ tcs, TransferEncodingValue v tcs →
+            (∀ tcs, TransferEncodingValue v tcs →
               found.chunked_final = chunkedFinal tcs ∧ found.count.val = tcs.length ∧
-              found.chunked.val = (tcs.filter isChunked).length := by
+              found.chunked.val = (tcs.filter isChunked).length) ∧
+            (found.chunked_params = true ↔ chunkedHasParams fs) ∧
+            (found.compression_params = true ↔ compressionHasParams fs) := by
   obtain ⟨out, rows', s, r, hsec, hsi, hra, hfs⟩ :=
     section_spec sec rows count ch hch afterStart fls hlen hsmall hn hrows
   obtain ⟨te, hte, htev⟩ := first_cast out http1.field.TRANSFER_ENCODING
@@ -320,23 +324,39 @@ theorem transfer_encoding_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (
   obtain ⟨found, hf, hm⟩ := Http1Bridge.Field.transfer_encoding_spec sec rows' te v
     (by rw [htev, TRANSFER_ENCODING_val]; exact hj v hv) (by omega) false
   refine ⟨found, hf, ?_⟩
+  obtain ⟨found2, hf2, hfc, hfz⟩ := Http1Bridge.Field.transfer_encoding_flags sec rows' te v
+    (by rw [htev, TRANSFER_ENCODING_val]; exact hj v hv) false
+  rw [hf] at hf2
+  simp only [ok.injEq] at hf2
+  subst hf2
+  have htc : transferCodingsOf fs = parseTransferEncoding v := by
+    unfold transferCodingsOf
+    rw [hv]
+  rw [← chunkedHasParamsB_iff, ← compressionHasParamsB_iff]
+  unfold chunkedHasParamsB compressionHasParamsB
+  rw [htc]
   have hl2 : Http1Bridge.Field.listOf false (scanTransferCoding (!false)) v =
       parseTransferEncoding v := rfl
   rw [hl2] at hm
   cases hp : parseTransferEncoding v with
   | none =>
     rw [hp] at hm
-    refine ⟨⟨fun h => ?_, fun ⟨tcs, ht⟩ => ?_⟩, fun tcs ht => ?_⟩
+    refine ⟨⟨fun h => ?_, fun ⟨tcs, ht⟩ => ?_⟩, fun tcs ht => ?_, ?_, ?_⟩
     · rw [hm] at h
       cases h
     · rw [(parseTransferEncoding_iff v tcs).mpr ht] at hp
       cases hp
     · rw [(parseTransferEncoding_iff v tcs).mpr ht] at hp
       cases hp
+    · rw [hfc, hm]
+      simp
+    · rw [hfz, hm]
+      simp
   | some tcs =>
     rw [hp] at hm
-    obtain ⟨hv1, hv2, hv3, hv4, -, -⟩ := hm
-    refine ⟨⟨fun _ => ⟨tcs, (parseTransferEncoding_iff v tcs).mp hp⟩, fun _ => hv1⟩, ?_⟩
+    obtain ⟨hv1, hv2, hv3, hv4, hv5, hv6⟩ := hm
+    refine ⟨⟨fun _ => ⟨tcs, (parseTransferEncoding_iff v tcs).mp hp⟩, fun _ => hv1⟩, ?_,
+      by rw [hv5], by rw [hv6]⟩
     intro tcs' ht
     rw [(parseTransferEncoding_iff v tcs').mpr ht] at hp
     simp only [Option.some.injEq] at hp
