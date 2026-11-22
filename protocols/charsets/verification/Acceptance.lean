@@ -1,14 +1,142 @@
 import RfcAcceptance
 import Charsets
+import CharsetsRepertoire
 
 /-! # RFC acceptance: character repertoires, preparation, ISO 2022, Punycode and IDNA
 
 The coverage of the rules of the charsets spec (`rfc/charsets`, `Charsets`) by
-the code of `protocols/charsets` (`fictionet-proto-charsets`). The crate
-compiles no code today: `src/lib.rs` declares no item, so its translation
-`FictionetProtoCharsets` is empty and no theorem can state that it meets a
-rule. Every rule is listed below as not covered, with what does or does not
-implement it. See `core/verification/README.md`, "The RFC acceptance test". -/
+the code of `protocols/charsets` (`fictionet-proto-charsets`). The repertoire
+checks of `repertoire.rs` are proved against `Charsets.Repertoire`
+(`CharsetsRepertoire`); each mutant answers wrongly on one character the spec
+classes. The other rules have no code in this crate yet and are listed as not
+covered, with what does or does not implement them. See
+`core/verification/README.md`, "The RFC acceptance test". -/
+
+open Aeneas Aeneas.Std Result fictionet_proto_charsets
+
+#rfc_acceptance CharsetsRepertoire.in_ranges_rfc
+  (witness := ⟨Slice.from [] (by simp), 0#u32, fun i h => by simp at h,
+    fun i j _ hj => by simp at hj, trivial⟩)
+  (mutant repertoire.in_ranges := fun _ _ => ok false)
+  (refutes := by
+    intro h
+    have hc := h (Slice.from [(0#u32, 0#u32)] (by scalar_tac)) 0#u32
+      (fun i hi => by simp at hi; subst hi; simp)
+      (fun i j hij hj => by simp at hj; omega)
+    rw [Result.ok.injEq] at hc
+    revert hc
+    decide +kernel)
+  (pin := 12226026872741305088)
+
+#rfc_acceptance CharsetsRepertoire.is_numeric_spec
+  (witness := ⟨0#u32, trivial⟩)
+  (mutant repertoire.is_numeric := fun _ => ok false)
+  (refutes := fun h => by
+    have hc := h 48#u32
+    rw [Result.ok.injEq] at hc
+    revert hc
+    decide +kernel)
+  (pin := 7904774965745383265)
+
+#rfc_acceptance CharsetsRepertoire.is_printable_spec
+  (witness := ⟨0#u32, trivial⟩)
+  (mutant repertoire.is_printable := fun _ => ok false)
+  (refutes := fun h => by
+    have hc := h 65#u32
+    rw [Result.ok.injEq] at hc
+    revert hc
+    decide +kernel)
+  (pin := 4966983668700912385)
+
+#rfc_acceptance CharsetsRepertoire.is_ia5_spec
+  (witness := ⟨0#u32, trivial⟩)
+  (mutant repertoire.is_ia5 := fun _ => ok true)
+  (refutes := fun h => by
+    have hc := h 128#u32
+    rw [Result.ok.injEq] at hc
+    revert hc
+    decide +kernel)
+  (pin := 15402801175445184979)
+
+#rfc_acceptance CharsetsRepertoire.is_visible_spec
+  (witness := ⟨0#u32, trivial⟩)
+  (mutant repertoire.is_visible := fun _ => ok true)
+  (refutes := fun h => by
+    have hc := h 127#u32
+    rw [Result.ok.injEq] at hc
+    revert hc
+    decide +kernel)
+  (pin := 459193317779794084)
+
+#rfc_acceptance CharsetsRepertoire.is_scalar_spec
+  (witness := ⟨0#u32, trivial⟩)
+  (mutant repertoire.is_scalar := fun _ => ok true)
+  (refutes := fun h => by
+    have hc := h 0xD800#u32
+    rw [Result.ok.injEq] at hc
+    revert hc
+    decide +kernel)
+  (pin := 18366753755599560822)
+
+#rfc_acceptance CharsetsRepertoire.is_noncharacter_spec
+  (witness := ⟨0#u32, trivial⟩)
+  (mutant repertoire.is_noncharacter := fun _ => ok false)
+  (refutes := fun h => by
+    have hc := h 0xFFFE#u32
+    rw [Result.ok.injEq] at hc
+    revert hc
+    decide +kernel)
+  (pin := 1656293753025835096)
+
+#rfc_acceptance CharsetsRepertoire.is_ucs_spec
+  (witness := ⟨0#u32, trivial⟩)
+  (mutant repertoire.is_ucs := fun _ => ok true)
+  (refutes := fun h => by
+    have hc := h 0xD800#u32
+    rw [Result.ok.injEq] at hc
+    revert hc
+    decide +kernel)
+  (pin := 3476566154769306828)
+
+#rfc_acceptance CharsetsRepertoire.is_bmp_spec
+  (witness := ⟨0#u32, trivial⟩)
+  (mutant repertoire.is_bmp := fun _ => ok true)
+  (refutes := fun h => by
+    have hc := h 0x10000#u32
+    rw [Result.ok.injEq] at hc
+    revert hc
+    decide +kernel)
+  (pin := 11947369524967362111)
+
+#rfc_acceptance CharsetsRepertoire.is_private_use_2000_spec
+  (witness := ⟨0#u32, trivial⟩)
+  (mutant repertoire.is_private_use_2000 := fun _ => ok false)
+  (refutes := fun h => by
+    have hc := h 0xF0000#u32
+    rw [Result.ok.injEq] at hc
+    revert hc
+    decide +kernel)
+  (pin := 15740310063807305342)
+
+#rfc_acceptance CharsetsRepertoire.is_ucs_2000_spec
+  (witness := ⟨0#u32, trivial⟩)
+  (mutant repertoire.is_ucs_2000 := fun _ => ok true)
+  (refutes := fun h => by
+    have hc := h 0xD800#u32
+    rw [Result.ok.injEq] at hc
+    revert hc
+    decide +kernel)
+  (pin := 11436595710188204013)
+
+#rfc_acceptance CharsetsRepertoire.is_bmp_2000_spec
+  (witness := ⟨0#u32, trivial⟩)
+  (mutant repertoire.is_bmp_2000 := fun _ => ok true)
+  (refutes := fun h => by
+    have hc := h 0x221#u32
+    rw [Result.ok.injEq] at hc
+    revert hc
+    decide +kernel)
+  (pin := 14557008082846403287)
 
 #rfc_coverage (spec := Charsets.Table, Charsets.Repertoire, Charsets.Data.Ucs,
     Charsets.Data.Normalization, Charsets.Data.NormalizationTest, Charsets.Data.Stringprep,
@@ -16,24 +144,22 @@ implement it. See `core/verification/README.md`, "The RFC acceptance test". -/
     Charsets.Prep, Charsets.PrepFacts, Charsets.PrepAscii, Charsets.Iso2022,
     Charsets.Iso2022Work, Charsets.Iso2022ReadWork, Charsets.Iso2022Properties,
     Charsets.Punycode, Charsets.PunycodeRoundtrip, Charsets.Idna, Charsets.IdnaProperties)
-  -- Repertoires of the ASN.1 string types (X.680 41; ISO/IEC 10646). This crate
-  -- has no code for them. The code that checks string contents against these
-  -- six is in protocols/asn1 (fictionet-proto-asn1), whose Acceptance.lean
-  -- covers `Asn1Spec.StringContent`, which names them.
-  Charsets.IsNumeric => not covered
-  Charsets.IsPrintable => not covered
-  Charsets.IsIa5 => not covered
-  Charsets.IsVisible => not covered
-  Charsets.IsUcs => not covered
-  Charsets.IsBmp => not covered
+  -- Repertoires of the ASN.1 string types (X.680 41; ISO/IEC 10646), in
+  -- repertoire.rs. protocols/asn1 checks string contents with these functions.
+  Charsets.IsNumeric => CharsetsRepertoire.is_numeric_spec
+  Charsets.IsPrintable => CharsetsRepertoire.is_printable_spec
+  Charsets.IsIa5 => CharsetsRepertoire.is_ia5_spec
+  Charsets.IsVisible => CharsetsRepertoire.is_visible_spec
+  Charsets.IsUcs => CharsetsRepertoire.is_ucs_spec
+  Charsets.IsBmp => CharsetsRepertoire.is_bmp_spec
   -- Range tables, scalar values, noncharacters and the repertoire of the 2000
-  -- edition of ISO/IEC 10646-1. This crate has no code for them.
-  Charsets.Ranges.Mem => not covered
-  Charsets.IsScalar => not covered
-  Charsets.IsNoncharacter => not covered
-  Charsets.IsUcs2000 => not covered
-  Charsets.IsBmp2000 => not covered
-  Charsets.IsPrivateUse2000 => not covered
+  -- edition of ISO/IEC 10646-1, in repertoire.rs.
+  Charsets.Ranges.Mem => CharsetsRepertoire.in_ranges_rfc
+  Charsets.IsScalar => CharsetsRepertoire.is_scalar_spec
+  Charsets.IsNoncharacter => CharsetsRepertoire.is_noncharacter_spec
+  Charsets.IsUcs2000 => CharsetsRepertoire.is_ucs_2000_spec
+  Charsets.IsBmp2000 => CharsetsRepertoire.is_bmp_2000_spec
+  Charsets.IsPrivateUse2000 => CharsetsRepertoire.is_private_use_2000_spec
   -- RFC 4518 string preparation and Normalization Form KC (UAX #15). This crate
   -- has no code for them.
   Charsets.map => not covered

@@ -15,5 +15,6 @@ extern crate alloc;
 extern crate std;
 
 pub mod decoder;
+pub mod encoder;
 pub mod hpack;
 pub mod table;
