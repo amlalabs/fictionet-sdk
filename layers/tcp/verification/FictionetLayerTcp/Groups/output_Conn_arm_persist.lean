@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.conn_Timers_settle
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 @[expose] public section
@@ -33,18 +34,31 @@ def output.Conn.arm_persist
   let i ←
     conn.Conn.unsent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self
-  let i1 ←
-    if (((i > 0#u64) && (self.send.window = 0#u64)) && (¬ (self.send.max >
-      self.send.una))) && (self.timers.persist = seq.FAR)
+  if (i > 0#u64) && (self.send.next = self.send.una)
+  then
+    if self.timers.persist = seq.FAR
     then
-      do
-      let i2 ←
+      let i1 ←
         conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst self
-      ok (core.num.U64.saturating_add now i2)
-    else ok self.timers.persist
-  if (i > 0#u64) && (self.send.window = 0#u64)
-  then ok { self with timers := { self.timers with persist := i1 } }
+      let i2 ← lift (core.num.U64.saturating_add now i1)
+      ok { self with timers := { self.timers with persist := i2 } }
+    else ok self
   else ok { self with timers := { self.timers with persist := seq.FAR } }
+
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::hold]:
+    Source: 'layers/tcp/src/output.rs'
+    Visibility: public -/
+def output.Conn.hold
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : conn.Conn B) (now : Std.U64) :
+  Result (conn.Conn B)
+  := do
+  let self1 ←
+    output.Conn.arm_persist coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst self now
+  let t ← conn.Timers.settle self1.timers
+  ok { self1 with timers := t }
 
 end fictionet_layer_tcp

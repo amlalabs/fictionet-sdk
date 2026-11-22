@@ -3,11 +3,12 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
 public import FictionetCodec.Groups.checksum_copy_total_le_loop
-public import FictionetProtoTcp.Groups.segment_fixed_sum
+public import FictionetProtoTcp.Groups.segment_sack_sum_loop
 public import FictionetProtoTcp.Groups.segment_seal
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.ring_Ring
 public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.output_Plan
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -44,7 +45,7 @@ def ring.Ring.run_at
     ok (s1, s2)
   else
     let i ← self.start + offset
-    let «at» ← i % capacity
+    let «at» ← ring.wrap i capacity
     let «end» ← «at» + count
     if «end» <= capacity
     then
