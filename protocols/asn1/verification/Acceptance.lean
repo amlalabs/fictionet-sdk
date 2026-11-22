@@ -91,12 +91,11 @@ def start : asn1.GetHeader :=
   (pin := 10351971315842653195)
 
 #rfc_acceptance Asn1Prim.contents_decode_rfc
-  (witness := ⟨.boolean, Or.inl rfl, ⟨.Universal, false, 1#u32⟩, rfl, rfl, [255#u8], by simp,
-    (fun h => nomatch h), trivial⟩)
+  (witness := ⟨.boolean, Or.inl rfl, ⟨.Universal, false, 1#u32⟩, rfl, rfl, [255#u8], trivial⟩)
   (mutant asn1.Check.advance_byte := fun s _ _ => ok (.Ok (), s))
   (refutes := fun claim => by
     obtain ⟨r, hr, hiff, _⟩ := claim .boolean (Or.inl rfl) ⟨.Universal, false, 1#u32⟩ rfl rfl
-      [255#u8] (by simp) (fun h => nomatch h)
+      [255#u8]
     have hv : ∃ v, Asn1Spec.PrimDecodes .boolean ([255#u8].map fun b => UInt8.ofNat b.val) v :=
       ⟨.boolean true, Or.inr ⟨rfl, rfl⟩⟩
     rw [hiff.2 hv] at hr
@@ -104,17 +103,16 @@ def start : asn1.GetHeader :=
       asn1.boolean_finish] at hr
     change ok (core.result.Result.Err asn1.Error.Boolean) = ok (core.result.Result.Ok ()) at hr
     simp at hr)
-  (pin := 4514512573554234822)
+  (pin := 13946199493643882623)
 
 #rfc_acceptance Asn1Time.time_decode_rfc
   (witness := ⟨.utcTime, Or.inl rfl, ⟨.Universal, false, 23#u32⟩, rfl, rfl,
     [48#u8, 48#u8, 48#u8, 49#u8, 48#u8, 49#u8, 48#u8, 48#u8, 48#u8, 48#u8, 48#u8, 48#u8, 90#u8],
-    by simp, trivial⟩)
+    trivial⟩)
   (mutant asn1.Check.advance_byte := fun s _ _ => ok (.Ok (), s))
   (refutes := fun claim => by
     obtain ⟨r, hr, hiff, _⟩ := claim .utcTime (Or.inl rfl) ⟨.Universal, false, 23#u32⟩ rfl rfl
       [48#u8, 48#u8, 48#u8, 49#u8, 48#u8, 49#u8, 48#u8, 48#u8, 48#u8, 48#u8, 48#u8, 48#u8, 90#u8]
-      (by simp)
     have hv : ∃ v, Asn1Spec.PrimDecodes .utcTime ([48#u8, 48#u8, 48#u8, 49#u8, 48#u8, 49#u8, 48#u8,
         48#u8, 48#u8, 48#u8, 48#u8, 48#u8, 90#u8].map fun b => UInt8.ofNat b.val) v :=
       ⟨_, ⟨0, 1, 1, 0, 0, 0⟩, ⟨by decide, by decide, by unfold Asn1Spec.ValidDate; decide,
@@ -125,15 +123,15 @@ def start : asn1.GetHeader :=
     change asn1.Check.time_finish _ .Der = _ at hr
     rw [Asn1Time.time_finish_eq _ true rfl (by decide) (by decide) (Or.inl rfl)] at hr
     simp [Asn1Time.full] at hr)
-  (pin := 5819361706728740027)
+  (pin := 6906006547672793305)
 
 #rfc_acceptance Asn1Utf8.utf8_decode_rfc
-  (witness := ⟨.string .utf8, rfl, ⟨.Universal, false, 12#u32⟩, rfl, rfl, [65#u8], by simp,
+  (witness := ⟨.string .utf8, rfl, ⟨.Universal, false, 12#u32⟩, rfl, rfl, [65#u8],
     trivial⟩)
   (mutant asn1.Check.advance_byte := fun s _ _ => ok (.Ok (), s))
   (refutes := fun claim => by
     obtain ⟨r, hr, hiff, _⟩ := claim (.string .utf8) rfl ⟨.Universal, false, 12#u32⟩ rfl rfl
-      [255#u8] (by simp)
+      [255#u8]
     have hnot : ¬ ∃ v, Asn1Spec.PrimDecodes (.string .utf8)
         ([255#u8].map fun b => UInt8.ofNat b.val) v := by
       rw [← Asn1Utf8.utf8_spec]
@@ -146,16 +144,16 @@ def start : asn1.GetHeader :=
     rw [Asn1Utf8.text_finish_eq] at hr
     simp at hr
     exact hr' hr.symm)
-  (pin := 3696960972292725067)
+  (pin := 13524761428155632876)
 
 -- `contents_decode_rfc` states `PrimDecodes`, `PrimError`, `StringContent`,
 -- `NoEscapeSequence` and `BitStringContent` for the kinds it lists: BOOLEAN,
 -- INTEGER, ENUMERATED, BIT STRING without named bits, OCTET STRING, NULL,
 -- OBJECT IDENTIFIER, NumericString, PrintableString, IA5String and
 -- VisibleString. `time_decode_rfc` states `PrimDecodes` and `PrimError` for
--- UTCTime and GeneralizedTime, `utf8_decode_rfc` for UTF8String. None states
--- them for TeletexString, UniversalString, BMPString or a BIT STRING with
--- named bits.
+-- UTCTime and GeneralizedTime, `utf8_decode_rfc` for UTF8String. All three
+-- hold for contents of any length. None states them for TeletexString,
+-- UniversalString, BMPString or a BIT STRING with named bits.
 #rfc_coverage (spec := Asn1ProtoSpec)
   Asn1Spec.readIdentifier => Asn1Header.header_decode_sound
   Asn1Spec.readLength => Asn1Header.header_decode_complete

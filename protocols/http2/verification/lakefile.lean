@@ -9,7 +9,6 @@ require protoHpack from "../../hpack/verification"
 require protoHttp1 from "../../http1/verification"
 require protoHuffman from "../../huffman/verification"
 require protoPrefixInt from "../../prefix-int/verification"
-require codecMeaning from "../../../codec/verification/meaning"
 require protoHttp2Spec from "../../../rfc/http2"
 
 package protoHttp2 where

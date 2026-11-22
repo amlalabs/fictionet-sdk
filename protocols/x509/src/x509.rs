@@ -1626,7 +1626,6 @@ pub struct Get {
     second: u8,
     last: u8,
     number: Option<u128>,
-    oid_arc: u128,
     oid_continued: bool,
     bit_string: BitStringContents,
     ascii: bool,
@@ -1761,7 +1760,6 @@ impl Get {
             second: 0,
             last: 0,
             number: Some(0),
-            oid_arc: 0,
             oid_continued: false,
             bit_string: BitStringContents::EMPTY,
             ascii: true,
@@ -1901,7 +1899,6 @@ impl Get {
             self.second = 0;
             self.last = 0;
             self.number = Some(0);
-            self.oid_arc = 0;
             self.oid_continued = false;
             self.bit_string = BitStringContents::EMPTY;
             self.ascii = true;
@@ -1949,7 +1946,7 @@ impl Get {
         }
         self.last = byte;
     }
-    fn general_name_byte(&mut self, number: u32, byte: u8) -> Result<(), Error> {
+    const fn general_name_byte(&mut self, number: u32, byte: u8) -> Result<(), Error> {
         match number {
             8 => return self.registered_id_byte(byte),
             1 | 2 => self.ascii = ia5_byte(self.ascii, byte),
@@ -1961,23 +1958,13 @@ impl Get {
         }
         Ok(())
     }
-    /// One byte of a registeredID name's OID: base-128 arcs, minimally encoded.
-    fn registered_id_byte(&mut self, byte: u8) -> Result<(), Error> {
-        if self.length >= asn1::MAX_OID_LEN {
-            return Err(Error::Value);
-        }
+    /// One byte of a registeredID name's OID: base-128 arcs, minimally
+    /// encoded (X.690 8.19.2), of any number and size.
+    const fn registered_id_byte(&mut self, byte: u8) -> Result<(), Error> {
         if matches!((self.oid_continued, byte), (false, 128)) {
             return Err(Error::Value);
         }
-        self.oid_arc = self
-            .oid_arc
-            .checked_mul(128)
-            .and_then(|n| n.checked_add(u128::from(byte & 127)))
-            .ok_or(Error::Value)?;
         self.oid_continued = byte & 128 != 0;
-        if !self.oid_continued {
-            self.oid_arc = 0;
-        }
         Ok(())
     }
     /// Notes nonzero bits in a `KeyUsage` or `ReasonFlags` BIT STRING.

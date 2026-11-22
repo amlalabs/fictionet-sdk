@@ -9,11 +9,12 @@ public import JoseClaimsRfc
 Stated over the RFC spec alone (`rfc/jose`):
 
 * `verify_compact_jwt_rfc`: every JWT the translated `verify_compact_jwt`
-  accepts meets RFC 7519 §7.2 signed JWT validation
-  (`SignedJwtValidation`, as erratum 8225 corrects it) with the RFC 4648
+  accepts meets RFC 7519 §7.2 signed JWT validation with every RFC-defined
+  input fixed (`RfcEd25519SignedJwtValidation`, as erratum 8225 corrects
+  §7.2) with the RFC 4648
   decoder that refuses nonzero pad bits, RFC 8259 for the header and the
-  claims, duplicate refusal for both, the fully specified `Ed25519`
-  algorithm verified by RFC 8032 §5.1.7, no supported extension, every
+  claims, duplicate refusal for both, the RFC 9864 §2.2 `alg` "Ed25519"
+  verified by RFC 8032 §5.1.7, no supported extension, every
   `crit` choice, the RFC 3986 URI grammar for `StringOrURI`, the
   recipient's audience and clock, and no clock leeway.
 
@@ -107,14 +108,10 @@ theorem verify_compact_jwt_rfc {B P O V : Type} (impl : compact.Base64Url B)
     (accepted : jwt.verify_compact_jwt impl parser verifier wire expected key recipient workspace =
       ok (.Ok verified, final, back))
     (critical : JoseProtoSpec.CriticalChoice) :
-    ∃ claims, JoseProtoSpec.SignedJwtValidation (JoseProtoSpec.decode64 .reject)
-      JoseProtoSpec.JoseObject JoseProtoSpec.JoseObject .reject .reject
-      (· = JoseProtoSpec.utf8 "Ed25519") (fun _ => False) critical
-      (fun members signing signature =>
-        JoseProtoSpec.lookup (JoseProtoSpec.utf8 "alg") members =
-            some (.text (JoseProtoSpec.utf8 "Ed25519")) ∧
-          CryptoSpec.ed25519Verify equation.usesCofactor key.val signing signature = true)
-      recipient.audience.val (recipient.now.val : Rat) 0 0 wire.val claims := by
+    ∃ claims, JoseProtoSpec.RfcEd25519SignedJwtValidation .reject .reject .reject (fun _ => False)
+      critical equation key.val recipient.audience.val (recipient.now.val : Rat) 0 0 wire.val
+      claims := by
+  unfold JoseProtoSpec.RfcEd25519SignedJwtValidation JoseProtoSpec.ed25519FullyValidate
   have headerParses : ∀ (bytes : Slice U8) (limits : fictionet_proto_json.Limits) (doc : O),
       parser.object bytes limits = ok (.Ok doc) →
       ∃ (members : JoseProtoSpec.Object) (value : Usize → JoseProtoSpec.Value),
