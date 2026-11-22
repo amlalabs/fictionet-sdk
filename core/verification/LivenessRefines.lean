@@ -1,11 +1,11 @@
 module
-public import Stack
+public import Refinement
 public import Liveness
 @[expose] public section
 
 /-! # From a translated machine's calls to a course of its spec
 
-`Refines.reach` in `Stack.lean` is the finite form: every state a refining
+`Refines.reach` in `Refinement.lean` is the finite form: every state a refining
 machine reaches is related to a spec state. This file is the infinite form.
 An infinite sequence of calls of a refining machine, from its constructor,
 is a course of its spec, moment for moment (`Refines.course`). A driver that
