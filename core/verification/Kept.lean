@@ -1,26 +1,21 @@
 module
 public import FictionetCore
 public import Machine
-public import Stack
-public import Fork
+public import Refinement
 @[expose] public section
 
 /-! A spec whose steps carry its invariant.
 
-A `Joint`, and so a rank law that gives one (`Calm`, `Answers`), speaks of
-every state, reachable or not. A machine's rank facts often hold only where
-its invariant does: UDP's count of unread deliveries does not rise on a bind
-only because an unbound endpoint has no inbox.
+A machine's rank facts often hold only where its invariant does: UDP's
+count of unread deliveries does not rise on a bind only because an unbound
+endpoint has no inbox.
 
 `Spec.kept` is the same spec with the invariant as a condition of every step
 and pull. Its runs from a start are the spec's own, since a run keeps the
 invariant. It keeps `Laws` and `Progress` (`Spec.kept_laws`,
 `Spec.kept_progress`), a translation that refines the spec refines it
 (`Refines.kept`, over the relation that also holds the invariant), and a
-machine that starts in the spec starts in it (`Starts.kept`). A rank law
-stated of `Sp.kept` has the invariant of the state a step or pull leaves as
-a hypothesis in every field, so `Joint`, `Spec.stack` and `stack_refines`
-are used as they are. -/
+machine that starts in the spec starts in it (`Starts.kept`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core
@@ -245,73 +240,36 @@ theorem Refines.keeps {m : Layer S B U W D} (h : Refines m Sp R) (L : Sp.Laws) :
 
 end Translated
 
-/-! ## At a boundary, and on two faces
+/-! ## Specs built from transitions
 
-A kept spec has the room, wake, outputs held, traces, assumptions and
-guarantees of the spec, so the fits of a boundary are the spec's as they
-stand and its `Free` is the spec's (`Spec.Free.kept`). Two faces of one
-machine, kept, are two faces (`Faces.kept`). -/
+A spec built with `Spec.ofTransitions` steps by taking its inputs one at a
+time and then doing its timer work. A measure that no single input raises,
+and that the timer work does not raise, is not raised by the step. -/
 
-section Boundary
+/-- A step on no input is the timer work alone. -/
+theorem Spec.Takes.ticks {A In Out B : Type} {T : A → In → List Out → A → Prop}
+    {input : U64 → B → In} {room : A → B → Prop} {tick : A → U64 → Bool → A → Prop} {now : U64}
+    {a a' : A} {did : Bool} (h : Spec.Takes T input room tick now a [] did a') :
+    tick a now did a' := by
+  cases h with
+  | done t => exact t
 
-variable {A₁ A₂ B X X' U W Y Y' D : Type}
-  {Sp₁ : Spec A₁ B X Y D} {Sp₂ : Spec A₂ X' U W Y'} {f : X → X'} {g : Y' → Y}
-
-/-- Two machines that never wait on each other do not when both are kept:
-where the pair's invariant holds, a kept outlet fits a taker as it did. -/
-theorem Spec.Free.kept (free : Sp₁.Free Sp₂ f g) : Sp₁.kept.Free Sp₂.kept f g := by
-  intro a inv h₁ n₁ h₂ n₂
-  refine free a inv h₁ (fun c => n₁ ?_) h₂ (fun c => n₂ ?_)
-  · exact (Outlet.map_fits _ f _ _).mpr
-      ((Sp₁.up.kept_fits inv.1 _).mpr ((Outlet.map_fits _ f _ _).mp c))
-  · exact (Outlet.map_fits _ g _ _).mpr
-      ((Sp₂.down.kept_fits inv.2.1 _).mpr ((Outlet.map_fits _ g _ _).mp c))
-
-/-- The same with only the lower machine kept. -/
-theorem Spec.Free.keptLower (free : Sp₁.Free Sp₂ f g) : Sp₁.kept.Free Sp₂ f g := by
-  intro a inv h₁ n₁ h₂ n₂
-  refine free a inv h₁ (fun c => n₁ ?_) h₂ n₂
-  exact (Outlet.map_fits _ f _ _).mpr
-    ((Sp₁.up.kept_fits inv.1 _).mpr ((Outlet.map_fits _ f _ _).mp c))
-
-/-- The same with only the upper machine kept. -/
-theorem Spec.Free.keptUpper (free : Sp₁.Free Sp₂ f g) : Sp₁.Free Sp₂.kept f g := by
-  intro a inv h₁ n₁ h₂ n₂
-  refine free a inv h₁ n₁ h₂ (fun c => n₂ ?_)
-  exact (Outlet.map_fits _ g _ _).mpr
-    ((Sp₂.down.kept_fits inv.2.1 _).mpr ((Outlet.map_fits _ g _ _).mp c))
-
-end Boundary
-
-/-- Two faces of one machine that keep their laws, each kept, are two faces. -/
-theorem Faces.kept {A B X Y Xo Yo D : Type} {Sp : Spec A B X Y D} {So : Spec A B Xo Yo D}
-    (h : Faces Sp So) (L : Sp.Laws) (Lo : So.Laws) : Faces Sp.kept So.kept where
-  init := h.init
-  inv := h.inv
-  takeBelow := ⟨fun k => ⟨h.inv.mp k.1, h.takeBelow.mp k.2⟩,
-    fun k => ⟨h.inv.mpr k.1, h.takeBelow.mpr k.2⟩⟩
-  roomBelow := h.roomBelow
-  wake := h.wake
-  spent := h.spent
-  giveDown := ⟨fun k => ⟨h.inv.mp k.1, h.giveDown.mp k.2⟩,
-    fun k => ⟨h.inv.mpr k.1, h.giveDown.mpr k.2⟩⟩
-  holdsDown := h.holdsDown
-  below := h.below
-  down := h.down
-  assumesBelow := h.assumesBelow
-  guaranteesDown := h.guaranteesDown
-  aboveFirst k := h.aboveFirst k.2
-  upFirst k := h.upFirst k.2
-  aboveSecond k := h.aboveSecond k.2
-  upSecond k := h.upSecond k.2
-  quietFirst k := (h.quietFirst k.2).kept (h.inv.mp k.1) (h.inv.mp (L.inv_takeAbove k.1 k.2))
-  quietSecond k :=
-    (h.quietSecond k.2).kept (h.inv.mpr k.1) (h.inv.mpr (Lo.inv_takeAbove k.1 k.2))
+theorem Spec.Takes.le {A In Out B K : Type} {T : A → In → List Out → A → Prop}
+    {input : U64 → B → In} {room : A → B → Prop} {tick : A → U64 → Bool → A → Prop} {now : U64}
+    {r : Rank K} {μ : A → K} (P : B → Prop)
+    (step : ∀ {a x a₁}, room a x → P x → T a (input now x) [] a₁ → r.le (μ a₁) (μ a))
+    (rest : ∀ {a did a'}, tick a now did a' → r.le (μ a') (μ a))
+    {a a' : A} {xs : List B} {did : Bool} (h : Spec.Takes T input room tick now a xs did a')
+    (all : ∀ x ∈ xs, P x) : r.le (μ a') (μ a) := by
+  induction h with
+  | done t => exact rest t
+  | @take a a₁ a' x xs did room one _ ih =>
+    exact Rank.le_trans (ih (fun y hy => all y (List.mem_cons.mpr (Or.inr hy))))
+      (step room (all x (List.mem_cons.mpr (Or.inl rfl))) one)
 
 /-! ## A step of a spec built from transitions, under an invariant
 
-`Spec.Takes.le` (`Answers.lean`) with an invariant each input and the timer
-work keep: the measure is not raised by a step from a state the invariant
+`Spec.Takes.le` with an invariant each input and the timer work keep: the measure is not raised by a step from a state the invariant
 holds in. -/
 
 theorem Spec.Takes.le_of_inv {A In Out B K : Type} {T : A → In → List Out → A → Prop}
@@ -335,9 +293,8 @@ theorem Spec.Takes.le_of_inv {A In Out B K : Type} {T : A → In → List Out �
 #print axioms Refines.inv
 #print axioms Refines.kept
 #print axioms Refines.keeps
-#print axioms Spec.Free.kept
-#print axioms Faces.kept
 #print axioms Starts.inv
+#print axioms Spec.Takes.le
 #print axioms Spec.Takes.le_of_inv
 
 end Machines
