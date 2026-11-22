@@ -10,12 +10,21 @@ require interfaceDatagrams from "../../../interfaces/datagrams/verification"
 require interfaceDatagramsWithPorts from "../../../interfaces/datagrams-with-ports/verification"
 require protoUdp from "../../../protocols/udp/verification"
 require protoUdpSpec from "../../../rfc/udp"
+require rfcForm from "../../../core/verification/rfc-form"
 
 package layerUdp where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetLayerUdp
+
+-- The layer against rfc/udp: a datagram from IP (`take`, `arrive`) and a
+-- datagram sent (`prepare`, `emit`).
+@[default_target] lean_lib UdpLayerRfc
+
+-- The arrival of `UdpLayerRfc` as one event of `rfc/udp` read as core's `Rfc`
+-- (`core/verification/rfc-form/RfcFormUdp.lean`).
+@[default_target] lean_lib UdpLayerForm
 
 -- What the layer may send, against rfc/udp.
 @[default_target] lean_lib UdpLayerSend
