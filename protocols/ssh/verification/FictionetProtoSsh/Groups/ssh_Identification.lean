@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoSsh.Groups.core_option_Option_Insts_CoreCmpPartialEqOption_eq
 public import FictionetProtoSsh.Groups.ssh_Error
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -21,9 +20,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::Identification]
@@ -57,33 +53,32 @@ def ssh.Identification.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := ssh.Identification.Insts.CoreCloneClone
 }
 
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Identification}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Identification.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq ssh.Identification := {
-}
-
 /-- [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Identification> for fictionet_proto_ssh::ssh::Identification}::eq]:
     Source: 'protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Identification.Insts.CoreCmpPartialEqIdentification.eq
   (self : ssh.Identification) (other : ssh.Identification) : Result Bool := do
   let b ←
-    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.protocol
+    core.cmp.PartialEq.ne.trait_default
+      fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan self.protocol
       other.protocol
   if b
-  then
+  then ok false
+  else
     let b1 ←
-      fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.software
+      core.cmp.PartialEq.ne.trait_default
+        fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan self.software
         other.software
     if b1
-    then
-      core.option.Option.Insts.CoreCmpPartialEqOption.eq
-        fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan self.comments
-        other.comments
-    else ok false
-  else ok false
+    then ok false
+    else
+      match self.comments with
+      | none => ok (core.option.Option.is_none other.comments)
+      | some mine =>
+        match other.comments with
+        | none => ok false
+        | some theirs =>
+          fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq mine theirs
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Identification> for fictionet_proto_ssh::ssh::Identification}]
     Source: 'protocols/ssh/src/ssh.rs' -/

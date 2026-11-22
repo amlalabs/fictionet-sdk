@@ -8,7 +8,9 @@
 //! did. RFC 9204 section 3.2.3 starts it at zero, so each input here
 //! follows a Set Dynamic Table Capacity of 4096, ls-qpack's maximum.
 
-use fictionet_proto_qpack::decoder::{Decoder, Excess, Limits};
+mod memory;
+
+use fictionet_proto_qpack::decoder::{Excess, Limits};
 
 const LIMITS: Limits = Limits {
     octets_max: 9,
@@ -19,7 +21,7 @@ const LIMITS: Limits = Limits {
 const SET_4096: [u8; 3] = [0x3f, 0xe1, 0x1f];
 
 /// The table, oldest entry first.
-fn table(decoder: &Decoder) -> Vec<(String, String)> {
+fn table(decoder: &memory::VecDecoder) -> Vec<(String, String)> {
     let table = decoder.table();
     let mut entries: Vec<_> = (0..table.len())
         .map(|index| {
@@ -40,7 +42,7 @@ fn table(decoder: &Decoder) -> Vec<(String, String)> {
 
 /// Feeds `input` in chunks of `chunk` octets, keeping what an instruction
 /// was cut inside; gives the octets left over.
-fn feed(decoder: &mut Decoder, input: &[u8], chunk: usize) -> usize {
+fn feed(decoder: &mut memory::VecDecoder, input: &[u8], chunk: usize) -> usize {
     let mut pending = Vec::new();
     for part in input.chunks(chunk) {
         pending.extend_from_slice(part);
@@ -56,7 +58,7 @@ fn check(case: u32, input: &[u8], want: &[(&str, &str)]) {
         .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
         .collect();
     for chunk in 1..=input.len() {
-        let mut decoder = Decoder::new(4096, 100, 8, LIMITS, Excess::Reject).expect("decoder");
+        let mut decoder = memory::decoder(4096, 100, 8, LIMITS, Excess::Reject).expect("decoder");
         assert_eq!(decoder.encoder_stream(&SET_4096), Ok(3));
         assert_eq!(
             feed(&mut decoder, input, chunk),
@@ -131,7 +133,7 @@ fn ls_qpack_read_encoder_stream() {
 // Either way the instruction is never applied.
 #[test]
 fn ls_qpack_oversized_insert_is_never_applied() {
-    let mut decoder = Decoder::new(4096, 100, 8, LIMITS, Excess::Reject).expect("decoder");
+    let mut decoder = memory::decoder(4096, 100, 8, LIMITS, Excess::Reject).expect("decoder");
     assert_eq!(decoder.encoder_stream(&SET_4096), Ok(3));
     let insert = b"\x42OK\x01a";
     assert_eq!(decoder.encoder_stream(insert), Ok(insert.len()));

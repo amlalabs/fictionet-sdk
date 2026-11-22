@@ -4,14 +4,11 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_is_empty
-public import FictionetProtoSsh.Groups.core_option_Option_map_or
-public import FictionetProtoSsh.Groups.core_option_OptionShared0T_copied
-public import FictionetProtoSsh.Groups.core_option_Option_Insts_CoreCmpPartialEqOption_eq
 public import FictionetProtoSsh.Groups.ident_version_character
 public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_Identification
+public import FictionetProtoSsh.Groups.ssh_byte_is
 public import FictionetProtoSsh.Groups.ssh_Lines_check_length
-public import FictionetProtoSsh.Groups.ssh_Lines_finish_line_closure_1
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,33 +25,30 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{closure}]
     Source: 'protocols/ssh/src/ssh.rs' -/
 @[reducible]
-def ssh.Lines.finish_line.closure := Unit
+def ssh.Lines.finish_line.closure := Std.Usize
 
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Span,), usize> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{closure}}::call_once]:
+/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{closure}<'_0>}::call_once]:
     Source: 'protocols/ssh/src/ssh.rs' -/
 def
-  ssh.Lines.finish_line.closure.Insts.CoreOpsFunctionFnOnceTupleSpanUsize.call_once
+  ssh.Lines.finish_line.closure.Insts.CoreOpsFunctionFnOnceTupleSpanSpan.call_once
   (c : ssh.Lines.finish_line.closure)
   (tupled_args : fictionet_codec.parse.Span) :
-  Result Std.Usize
+  Result fictionet_codec.parse.Span
   := do
-  ok (core.num.Usize.saturating_sub tupled_args.start 1#usize)
+  ok { tupled_args with «end» := c }
 
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Span,), usize> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{closure}}]
+/-- Trait implementation: [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{closure}<'_0>}]
     Source: 'protocols/ssh/src/ssh.rs' -/
 @[reducible]
-def ssh.Lines.finish_line.closure.Insts.CoreOpsFunctionFnOnceTupleSpanUsize :
+def ssh.Lines.finish_line.closure.Insts.CoreOpsFunctionFnOnceTupleSpanSpan :
   core.ops.function.FnOnce ssh.Lines.finish_line.closure
-  fictionet_codec.parse.Span Std.Usize := {
+  fictionet_codec.parse.Span fictionet_codec.parse.Span := {
   call_once :=
-    ssh.Lines.finish_line.closure.Insts.CoreOpsFunctionFnOnceTupleSpanUsize.call_once
+    ssh.Lines.finish_line.closure.Insts.CoreOpsFunctionFnOnceTupleSpanSpan.call_once
 }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line]:
@@ -80,21 +74,28 @@ def ssh.Lines.finish_line
           if self.software.start >= val
           then ok (core.result.Result.Err ssh.Error.Version, self)
           else
-            let software_end ←
-              core.option.Option.map_or
-                ssh.Lines.finish_line.closure.Insts.CoreOpsFunctionFnOnceTupleSpanUsize
-                self.comments val ()
+            let (o1, software_end) ←
+              match self.comments with
+              | none => ok (none, val)
+              | some span =>
+                do
+                let software_end1 ←
+                  lift (core.num.Usize.saturating_sub span.start 1#usize)
+                ok (self.comments, software_end1)
             if software_end <= self.software.start
-            then ok (core.result.Result.Err ssh.Error.Version, self)
+            then
+              ok (core.result.Result.Err ssh.Error.Version,
+                { self with comments := o1 })
             else
-              let o1 ←
+              let o2 ←
                 core.option.Option.map
-                  ssh.Lines.finish_line.closure_1.Insts.CoreOpsFunctionFnOnceTupleSpanSpan
-                  self.comments val
+                  ssh.Lines.finish_line.closure.Insts.CoreOpsFunctionFnOnceTupleSpanSpan
+                  o1 val
               ok (core.result.Result.Ok (),
                 {
                   self
                     with
+                    comments := o1,
                     done := true,
                     out :=
                       (some
@@ -105,7 +106,7 @@ def ssh.Lines.finish_line
                           protocol := self.protocol,
                           software :=
                             { self.software with «end» := software_end },
-                          comments := o1
+                          comments := o2
                         }))))
                 })
       else
@@ -184,14 +185,7 @@ def ssh.Lines.advance_byte
                 let s ←
                   lift (Array.to_slice
                     (Array.make 4#usize [ 83#u8, 83#u8, 72#u8, 45#u8 ]))
-                let o1 ←
-                  core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-                    Std.U8) s self.used
-                let o2 ←
-                  core.option.OptionShared0T.copied core.marker.CopyU8 o1
-                let b ←
-                  core.option.Option.Insts.CoreCmpPartialEqOption.eq
-                    core.cmp.PartialEqU8 o2 (some byte)
+                let b ← ssh.byte_is s self.used byte
                 ok (core.result.Result.Ok (),
                   {
                     self
@@ -247,44 +241,24 @@ def ssh.Lines.advance_byte
                         let s ←
                           lift (Array.to_slice
                             (Array.make 3#usize [ 50#u8, 46#u8, 48#u8 ]))
-                        let o2 ←
-                          core.slice.Slice.get
-                            (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-                            val1
-                        let o3 ←
-                          core.option.OptionShared0T.copied core.marker.CopyU8
-                            o2
-                        let b1 ←
-                          core.cmp.PartialEq.ne.trait_default
-                            (core.option.Option.Insts.CoreCmpPartialEqOption
-                            core.cmp.PartialEqU8) o3 (some byte)
+                        let b1 ← ssh.byte_is s val1 byte
                         let i ←
                           if b1
-                          then
+                          then ok self.protocol_matches
+                          else
                             do
                             let i1 ← lift (~~~ 1#u8)
                             ok (self.protocol_matches &&& i1)
-                          else ok self.protocol_matches
                         let s1 ←
                           lift (Array.to_slice
                             (Array.make 4#usize [ 49#u8, 46#u8, 57#u8, 57#u8 ]))
-                        let o4 ←
-                          core.slice.Slice.get
-                            (core.slice.index.SliceIndexUsizeSlice Std.U8) s1
-                            val1
-                        let o5 ←
-                          core.option.OptionShared0T.copied core.marker.CopyU8
-                            o4
-                        let b2 ←
-                          core.cmp.PartialEq.ne.trait_default
-                            (core.option.Option.Insts.CoreCmpPartialEqOption
-                            core.cmp.PartialEqU8) o5 (some byte)
+                        let b2 ← ssh.byte_is s1 val1 byte
                         let i1 ←
                           if b2
-                          then do
+                          then ok i
+                          else do
                                let i2 ← lift (~~~ 2#u8)
                                ok (i &&& i2)
-                          else ok i
                         if i1 = 0#u8
                         then
                           ok (core.result.Result.Err ssh.Error.Version,

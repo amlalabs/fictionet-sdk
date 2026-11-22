@@ -1,9 +1,11 @@
-//! Upper machines stacked on one lower machine by protocol number.
+//! Upper machines on one lower machine by protocol number. The demux
+//! pulls what the lower machine gives up, and the lower machine pulls what
+//! the demux gives down.
 
 use core::marker::PhantomData;
 use fictionet_core::{
     At, Demux, Down, FromIter, Holds, Number, Of, On, Outgoing, Room, Routed, Routes, SM, Source,
-    Stack, Time, Up, Wake,
+    Time, Up, Wake,
 };
 use std::collections::VecDeque;
 
@@ -160,88 +162,113 @@ fn feed(packets: &[Up<Packet>]) -> FromIter<std::vec::IntoIter<Up<Packet>>> {
     )
 }
 
+/// Whether a step's answer says it did something at `now`.
+fn busy(answer: Option<Time>, now: Time) -> bool {
+    answer == Some(now)
+}
+
+/// `ip` takes `packets`; then the demux pulls from `ip` and `ip` pulls from
+/// the demux until neither step does anything. Whether any step did.
+fn exchange<R: Routes<Packet, u8>>(
+    ip: &mut Ip,
+    demux: &mut Demux<R>,
+    now: Time,
+    packets: &[Up<Packet>],
+) -> bool {
+    let mut did = busy(ip.step(now, &mut feed(packets)), now);
+    loop {
+        let up = busy(demux.step(now, ip), now);
+        let down = busy(ip.step(now, demux), now);
+        if !(up | down) {
+            return did;
+        }
+        did = true;
+    }
+}
+
 #[test]
 fn three_routes_each_take_their_own_items() {
-    let mut stack = Stack::new(
-        Ip::default(),
-        Demux::new((
-            On::<6, _>(Proto::new(8, &[])),
-            On::<17, _>(Proto::new(8, &[])),
-            On::<1, _>(Proto::new(8, &[])),
-        )),
-    );
-    let mut inputs = feed(&[
-        packet(6, 10),
-        packet(17, 20),
-        packet(1, 30),
-        packet(6, 11),
-        packet(17, 21),
-    ]);
-    assert_eq!(stack.step(Time(5), &mut inputs), Some(Time(5)));
-    let routes = stack.upper().routes();
+    let mut ip = Ip::default();
+    let mut demux = Demux::new((
+        On::<6, _>(Proto::new(8, &[])),
+        On::<17, _>(Proto::new(8, &[])),
+        On::<1, _>(Proto::new(8, &[])),
+    ));
+    assert!(exchange(
+        &mut ip,
+        &mut demux,
+        Time(5),
+        &[
+            packet(6, 10),
+            packet(17, 20),
+            packet(1, 30),
+            packet(6, 11),
+            packet(17, 21),
+        ]
+    ));
+    let routes = demux.routes();
     assert_eq!(routes.0.0.octets(), [10, 11]);
     assert_eq!(routes.1.0.octets(), [20, 21]);
     assert_eq!(routes.2.0.octets(), [30]);
     assert!(routes.0.0.seen.iter().all(|packet| packet.protocol == 6));
-    assert!(stack.lower().up.is_empty());
-    assert_eq!(stack.lower().unclaimed, [] as [u8; 0]);
+    assert!(ip.up.is_empty());
+    assert_eq!(ip.unclaimed, [] as [u8; 0]);
 }
 
 #[test]
 fn an_item_no_route_claims_is_dropped_and_reported() {
-    let mut stack = Stack::new(
-        Ip::default(),
-        Demux::new((
-            On::<6, _>(Proto::new(8, &[])),
-            On::<17, _>(Proto::new(8, &[])),
-        )),
-    );
-    let mut inputs = feed(&[packet(6, 10), packet(99, 1), packet(17, 20), packet(47, 2)]);
-    assert_eq!(stack.step(Time(5), &mut inputs), Some(Time(5)));
-    let routes = stack.upper().routes();
+    let mut ip = Ip::default();
+    let mut demux = Demux::new((
+        On::<6, _>(Proto::new(8, &[])),
+        On::<17, _>(Proto::new(8, &[])),
+    ));
+    assert!(exchange(
+        &mut ip,
+        &mut demux,
+        Time(5),
+        &[packet(6, 10), packet(99, 1), packet(17, 20), packet(47, 2)]
+    ));
+    let routes = demux.routes();
     assert_eq!(routes.0.0.octets(), [10]);
     assert_eq!(routes.1.0.octets(), [20]);
-    assert!(stack.lower().up.is_empty());
-    assert_eq!(stack.lower().unclaimed, [99, 47]);
+    assert!(ip.up.is_empty());
+    assert_eq!(ip.unclaimed, [99, 47]);
 }
 
 #[test]
 fn an_item_for_a_route_with_no_room_stays_where_it_is() {
-    let mut stack = Stack::new(
-        Ip::default(),
-        Demux::new((
-            On::<6, _>(Proto::new(1, &[])),
-            On::<17, _>(Proto::new(8, &[])),
-            On::<1, _>(Proto::new(8, &[])),
-        )),
-    );
-    let mut inputs = feed(&[packet(6, 10), packet(6, 11), packet(17, 20)]);
-    assert_eq!(stack.step(Time(5), &mut inputs), Some(Time(5)));
-    let routes = stack.upper().routes();
+    let mut ip = Ip::default();
+    let mut demux = Demux::new((
+        On::<6, _>(Proto::new(1, &[])),
+        On::<17, _>(Proto::new(8, &[])),
+        On::<1, _>(Proto::new(8, &[])),
+    ));
+    assert!(exchange(
+        &mut ip,
+        &mut demux,
+        Time(5),
+        &[packet(6, 10), packet(6, 11), packet(17, 20)]
+    ));
+    let routes = demux.routes();
     assert_eq!(routes.0.0.octets(), [10]);
     assert_eq!(routes.1.0.octets(), [] as [u8; 0]);
     assert_eq!(
-        stack.lower().up.iter().map(|Up(p)| *p).collect::<Vec<_>>(),
+        ip.up.iter().map(|Up(p)| *p).collect::<Vec<_>>(),
         [packet(6, 11).0, packet(17, 20).0]
     );
-    assert_eq!(stack.lower().unclaimed, [] as [u8; 0]);
+    assert_eq!(ip.unclaimed, [] as [u8; 0]);
 }
 
 #[test]
 fn routes_give_down_in_turn_with_their_numbers() {
-    let mut stack = Stack::new(
-        Ip::default(),
-        Demux::new((
-            On::<6, _>(Proto::new(8, &[1, 2])),
-            On::<17, _>(Proto::new(8, &[3, 4])),
-            On::<1, _>(Proto::new(8, &[5])),
-        )),
-    );
-    assert_eq!(stack.step(Time(5), &mut feed(&[])), Some(Time(5)));
-    assert_eq!(
-        stack.lower().sent,
-        [(6, 1), (17, 3), (1, 5), (6, 2), (17, 4)]
-    );
+    let mut ip = Ip::default();
+    let mut demux = Demux::new((
+        On::<6, _>(Proto::new(8, &[1, 2])),
+        On::<17, _>(Proto::new(8, &[3, 4])),
+        On::<1, _>(Proto::new(8, &[5])),
+    ));
+    assert!(exchange(&mut ip, &mut demux, Time(5), &[]));
+    assert_eq!(ip.sent, [(6, 1), (17, 3), (1, 5), (6, 2), (17, 4)]);
 }
 
 struct Tcp;
@@ -259,22 +286,24 @@ impl Number for Icmp {
 
 #[test]
 fn the_number_as_a_constant_of_a_trait() {
-    let mut stack = Stack::new(
-        Ip::default(),
-        Demux::new((
-            Of(PhantomData::<Tcp>, Proto::new(8, &[1])),
-            Of(PhantomData::<Udp>, Proto::new(8, &[2])),
-            Of(PhantomData::<Icmp>, Proto::new(8, &[3])),
-        )),
-    );
-    let mut inputs = feed(&[packet(1, 30), packet(17, 20), packet(6, 10), packet(2, 0)]);
-    assert_eq!(stack.step(Time(5), &mut inputs), Some(Time(5)));
-    let routes = stack.upper().routes();
+    let mut ip = Ip::default();
+    let mut demux = Demux::new((
+        Of(PhantomData::<Tcp>, Proto::new(8, &[1])),
+        Of(PhantomData::<Udp>, Proto::new(8, &[2])),
+        Of(PhantomData::<Icmp>, Proto::new(8, &[3])),
+    ));
+    assert!(exchange(
+        &mut ip,
+        &mut demux,
+        Time(5),
+        &[packet(1, 30), packet(17, 20), packet(6, 10), packet(2, 0)]
+    ));
+    let routes = demux.routes();
     assert_eq!(routes.0.1.octets(), [10]);
     assert_eq!(routes.1.1.octets(), [20]);
     assert_eq!(routes.2.1.octets(), [30]);
-    assert_eq!(stack.lower().unclaimed, [2]);
-    assert_eq!(stack.lower().sent, [(6, 1), (17, 2), (1, 3)]);
+    assert_eq!(ip.unclaimed, [2]);
+    assert_eq!(ip.sent, [(6, 1), (17, 2), (1, 3)]);
 }
 
 #[test]
@@ -283,49 +312,50 @@ fn the_number_as_a_field() {
         number,
         machine: Proto::new(8, &[octet]),
     };
-    let mut stack = Stack::new(
-        Ip::default(),
-        Demux::new((route(6, 1), route(17, 2), route(1, 3))),
-    );
-    let mut inputs = feed(&[packet(1, 30), packet(17, 20), packet(6, 10), packet(2, 0)]);
-    assert_eq!(stack.step(Time(5), &mut inputs), Some(Time(5)));
-    let routes = stack.upper().routes();
+    let mut ip = Ip::default();
+    let mut demux = Demux::new((route(6, 1), route(17, 2), route(1, 3)));
+    assert!(exchange(
+        &mut ip,
+        &mut demux,
+        Time(5),
+        &[packet(1, 30), packet(17, 20), packet(6, 10), packet(2, 0)]
+    ));
+    let routes = demux.routes();
     assert_eq!(routes.0.machine.octets(), [10]);
     assert_eq!(routes.1.machine.octets(), [20]);
     assert_eq!(routes.2.machine.octets(), [30]);
-    assert_eq!(stack.lower().unclaimed, [2]);
-    assert_eq!(stack.lower().sent, [(6, 1), (17, 2), (1, 3)]);
+    assert_eq!(ip.unclaimed, [2]);
+    assert_eq!(ip.sent, [(6, 1), (17, 2), (1, 3)]);
 }
 
 #[test]
 fn three_routes_nested_in_pairs() {
-    let mut stack = Stack::new(
-        Ip::default(),
-        Demux::new((
-            On::<6, _>(Proto::new(8, &[1, 2])),
-            (
-                On::<17, _>(Proto::new(8, &[3])),
-                On::<1, _>(Proto::new(8, &[5])),
-            ),
-        )),
-    );
-    let mut inputs = feed(&[packet(1, 30), packet(17, 20), packet(6, 10), packet(2, 0)]);
-    assert_eq!(stack.step(Time(5), &mut inputs), Some(Time(5)));
-    let routes = stack.upper().routes();
+    let mut ip = Ip::default();
+    let mut demux = Demux::new((
+        On::<6, _>(Proto::new(8, &[1, 2])),
+        (
+            On::<17, _>(Proto::new(8, &[3])),
+            On::<1, _>(Proto::new(8, &[5])),
+        ),
+    ));
+    assert!(exchange(
+        &mut ip,
+        &mut demux,
+        Time(5),
+        &[packet(1, 30), packet(17, 20), packet(6, 10), packet(2, 0)]
+    ));
+    let routes = demux.routes();
     assert_eq!(routes.0.0.octets(), [10]);
     assert_eq!(routes.1.0.0.octets(), [20]);
     assert_eq!(routes.1.1.0.octets(), [30]);
-    assert_eq!(stack.lower().unclaimed, [2]);
-    assert_eq!(stack.lower().sent, [(6, 1), (17, 3), (1, 5), (6, 2)]);
+    assert_eq!(ip.unclaimed, [2]);
+    assert_eq!(ip.sent, [(6, 1), (17, 3), (1, 5), (6, 2)]);
 }
 
 /// The numbers, named once.
 type TcpOn<M> = On<6, M>;
 type UdpOn<M> = On<17, M>;
 type IcmpOn<M> = On<1, M>;
-
-/// A stack whose two machines pass items as they are: `X` up, `Y` down.
-type Layers<L, U, X, Y> = Stack<L, U, fictionet_core::Convert<X, X, Y, Y>>;
 
 /// The routes as a tuple, written as `number => machine`.
 macro_rules! routes {
@@ -349,60 +379,43 @@ fn holds_any<R: Routes<Packet, u8>>(demux: &Demux<R>) -> bool {
 
 /// Three ways to write one type: aliases, a macro, and in full.
 #[test]
-#[allow(
-    clippy::type_complexity,
-    reason = "the test writes the type of a three-route stack out, to compare its spellings"
-)]
 fn shorter_names_for_the_same_type() {
-    let aliases: Layers<
-        Ip,
-        Demux<(TcpOn<Proto>, UdpOn<Proto>, IcmpOn<Proto>)>,
-        Packet,
-        Outgoing<u8>,
-    > = Stack::new(
-        Ip::default(),
-        Demux::new(routes![
-            6 => Proto::new(8, &[]),
-            17 => Proto::new(8, &[]),
-            1 => Proto::new(8, &[]),
-        ]),
-    );
-    let with_macro: Layers<
-        Ip,
-        Demux<Routes![6 => Proto, 17 => Proto, 1 => Proto]>,
-        Packet,
-        Outgoing<u8>,
-    > = aliases;
-    let mut in_full: Stack<
-        Ip,
-        Demux<(On<6, Proto>, On<17, Proto>, On<1, Proto>)>,
-        fictionet_core::Convert<Packet, Packet, Outgoing<u8>, Outgoing<u8>>,
-    > = with_macro;
-    assert!(!holds_any(in_full.upper()));
-    let mut inputs = feed(&[packet(17, 20)]);
-    assert_eq!(in_full.step(Time(5), &mut inputs), Some(Time(5)));
-    assert_eq!(in_full.upper().routes().1.0.octets(), [20]);
+    let aliases: Demux<(TcpOn<Proto>, UdpOn<Proto>, IcmpOn<Proto>)> = Demux::new(routes![
+        6 => Proto::new(8, &[]),
+        17 => Proto::new(8, &[]),
+        1 => Proto::new(8, &[]),
+    ]);
+    let with_macro: Demux<Routes![6 => Proto, 17 => Proto, 1 => Proto]> = aliases;
+    let mut in_full: Demux<(On<6, Proto>, On<17, Proto>, On<1, Proto>)> = with_macro;
+    assert!(!holds_any(&in_full));
+    let mut ip = Ip::default();
+    assert!(exchange(&mut ip, &mut in_full, Time(5), &[packet(17, 20)]));
+    assert_eq!(in_full.routes().1.0.octets(), [20]);
 }
 
 /// The spin: the item at the front is for a route with no room, and another
-/// route has room. The stack must not say it has work now, since a step
-/// moves nothing.
+/// route has room. The demux must not say it has work now, nor have room
+/// for the item it is shown, since a step moves nothing.
 #[test]
 fn a_full_route_at_the_front_is_not_work_to_do_now() {
-    let mut stack = Stack::new(
-        Ip::default(),
-        Demux::new((
-            On::<6, _>(Proto::new(1, &[])),
-            On::<17, _>(Proto::new(8, &[])),
-            On::<1, _>(Proto::new(8, &[])),
-        )),
-    );
-    let mut inputs = feed(&[packet(6, 10), packet(6, 11), packet(17, 20)]);
-    assert_eq!(stack.step(Time(5), &mut inputs), Some(Time(5)));
+    let mut ip = Ip::default();
+    let mut demux = Demux::new((
+        On::<6, _>(Proto::new(1, &[])),
+        On::<17, _>(Proto::new(8, &[])),
+        On::<1, _>(Proto::new(8, &[])),
+    ));
+    assert!(exchange(
+        &mut ip,
+        &mut demux,
+        Time(5),
+        &[packet(6, 10), packet(6, 11), packet(17, 20)]
+    ));
     // Route 6 is full, its second item is at the front, route 17 has room.
-    assert_eq!(Wake::wake(&stack), None);
+    assert_eq!(Wake::wake(&demux), None);
+    let front = ip.front().expect("route 6's second item is at the front");
+    assert!(!Room::room_for(&demux, front));
     // A step now does nothing.
-    assert_eq!(stack.step(Time(6), &mut feed(&[])), None);
+    assert!(!exchange(&mut ip, &mut demux, Time(6), &[]));
 }
 
 /// An upper machine that moves its items out with `next`, as the TCP and
@@ -451,28 +464,32 @@ impl Wake for Pulls {
 /// offer, and never another route's.
 #[test]
 fn a_route_that_pulls_gets_its_items_and_no_others() {
-    let mut stack = Stack::new(
-        Ip::default(),
-        Demux::new((On::<6, _>(Pulls::default()), On::<17, _>(Pulls::default()))),
-    );
-    let mut inputs = feed(&[packet(6, 10), packet(17, 20), packet(6, 11), packet(17, 21)]);
-    assert_eq!(stack.step(Time(5), &mut inputs), Some(Time(5)));
-    let routes = stack.upper().routes();
+    let mut ip = Ip::default();
+    let mut demux = Demux::new((On::<6, _>(Pulls::default()), On::<17, _>(Pulls::default())));
+    assert!(exchange(
+        &mut ip,
+        &mut demux,
+        Time(5),
+        &[packet(6, 10), packet(17, 20), packet(6, 11), packet(17, 21)]
+    ));
+    let routes = demux.routes();
     assert_eq!(routes.0.0.seen, [packet(6, 10).0, packet(6, 11).0]);
     assert_eq!(routes.1.0.seen, [packet(17, 20).0, packet(17, 21).0]);
-    assert!(stack.lower().up.is_empty());
+    assert!(ip.up.is_empty());
 }
 
 /// Two routes on one number: the first claims every item with it.
 #[test]
 fn the_first_route_on_a_number_claims_it() {
-    let mut stack = Stack::new(
-        Ip::default(),
-        Demux::new((On::<6, _>(Pulls::default()), On::<6, _>(Pulls::default()))),
-    );
-    let mut inputs = feed(&[packet(6, 10), packet(6, 11)]);
-    assert_eq!(stack.step(Time(5), &mut inputs), Some(Time(5)));
-    let routes = stack.upper().routes();
+    let mut ip = Ip::default();
+    let mut demux = Demux::new((On::<6, _>(Pulls::default()), On::<6, _>(Pulls::default())));
+    assert!(exchange(
+        &mut ip,
+        &mut demux,
+        Time(5),
+        &[packet(6, 10), packet(6, 11)]
+    ));
+    let routes = demux.routes();
     assert_eq!(routes.0.0.seen, [packet(6, 10).0, packet(6, 11).0]);
     assert_eq!(routes.1.0.seen, [] as [Packet; 0]);
 }

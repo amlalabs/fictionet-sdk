@@ -6,26 +6,22 @@ public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Fed_found
 public import FictionetCodec.Groups.parse_Fed_is_last
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCore.Groups.FromIter
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.endpoints_One_Insts_Fictionet_coreSource_next
 public import FictionetProtoAsn1.Groups.asn1_Class
 public import FictionetProtoAsn1.Groups.asn1_Event
 public import FictionetProtoAsn1.Groups.asn1_Open
-public import FictionetProtoX509.Groups.core_iter_sources_once_Once
-public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
-public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
-public import FictionetProtoX509.Groups.core_result_Result_is_err
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
+public import FictionetProtoX509.Groups.x509_Field
 public import FictionetProtoX509.Groups.x509_Frame
 public import FictionetProtoX509.Groups.x509_BitStringContents
 public import FictionetProtoX509.Groups.x509_PendingChecks
 public import FictionetProtoX509.Groups.x509_Get_kind_and_slot
-public import FictionetProtoX509.Groups.x509_Get_advance_byte_closure
-public import FictionetProtoX509.Groups.x509_Kind_name
+public import FictionetProtoX509.Groups.x509_Get_finish_byte
 public import FictionetProtoX509.Groups.x509_max_length
-public import FictionetProtoX509.Groups.x509_Frame_field_name
+public import FictionetProtoX509.Groups.x509_Frame_kind_field_name
 public import FictionetProtoX509.Groups.x509_Get_open_extensions_closure
 public import FictionetProtoX509.Groups.x509_Get_check_issuer_name
 public import FictionetProtoX509.Groups.x509_is_time
@@ -51,9 +47,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::select::{closure}]
@@ -310,16 +303,11 @@ def x509.Frame.Insts.Fictionet_coreSMTag.step
   then ok (none, self, inputs)
   else
     let (o, inputs1) ← fictionet_coreSourceITagInst.next inputs
-    let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let (result, self1) ← x509.Frame.field self val
+    match o with
+    | none => ok (none, self, inputs1)
+    | some tag =>
+      let (result, self1) ← x509.Frame.field self tag
       ok (some now, { self1 with out := (some result) }, inputs1)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let o1 ←
-        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-          fictionet_core.Time residual
-      ok (o1, self, inputs1)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::child]:
     Source: 'protocols/x509/src/x509.rs' -/
@@ -345,16 +333,14 @@ def x509.Get.child
       let a := to_slice_mut_back s1
       ok (core.result.Result.Err x509.Error.Shape, { self with frames := a })
     | some parent =>
-      let o1 ← core.iter.sources.once.once tag
       let (_, parent1, _) ←
         x509.Frame.Insts.Fictionet_coreSMTag.step
-          (fictionet_core.FromIter.Insts.Fictionet_coreSource
-          (core.iter.sources.once.Once.Insts.CoreIterTraitsIteratorIterator
-          fictionet_proto_asn1.asn1.Tag)) parent 0#u64 o1
-      let (o2, parent2) ←
+          (fictionet_core.endpoints.One.Insts.Fictionet_coreSource
+          fictionet_proto_asn1.asn1.Tag) parent 0#u64 (some tag)
+      let (o1, parent2) ←
         x509.Frame.Insts.Fictionet_coreSourceResultPairKindUsizeError.next
           parent1
-      let r ← core.option.Option.ok_or o2 x509.Error.Shape
+      let r ← core.option.Option.ok_or o1 x509.Error.Shape
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
       match cf with
       | core.ops.control_flow.ControlFlow.Continue val =>
@@ -375,7 +361,8 @@ def x509.Get.child
 def x509.Get.open
   (self : x509.Get) (header : fictionet_proto_asn1.asn1.Header)
   (span : fictionet_codec.parse.Span) (depth : Std.Usize) :
-  Result ((core.result.Result (x509.Kind × Str) x509.Error) × x509.Get)
+  Result ((core.result.Result (x509.Kind × x509.Label) x509.Error) ×
+    x509.Get)
   := do
   if depth != self.depth
   then ok (core.result.Result.Err x509.Error.Shape, self)
@@ -460,8 +447,8 @@ def x509.Get.open
                           }
                     match parent with
                     | none =>
-                      let «name» ← x509.Kind.name kind
-                      ok (core.result.Result.Ok (kind, «name»), self3)
+                      ok (core.result.Result.Ok (kind, x509.Label.Kind kind),
+                        self3)
                     | some p =>
                       let (parent_kind, _) := p
                       let «name» ←
@@ -470,14 +457,14 @@ def x509.Get.open
                   | core.ops.control_flow.ControlFlow.Break residual =>
                     let r5 ←
                       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        (x509.Kind × Str) (core.convert.FromSame x509.Error)
-                        residual
+                        (x509.Kind × x509.Label) (core.convert.FromSame
+                        x509.Error) residual
                     ok (r5, self2)
                 | core.ops.control_flow.ControlFlow.Break residual =>
                   let r4 ←
                     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (x509.Kind × Str) (core.convert.FromSame x509.Error)
-                      residual
+                      (x509.Kind × x509.Label) (core.convert.FromSame
+                      x509.Error) residual
                   let s1 :=
                     get_mut_back (some
                       {
@@ -494,17 +481,20 @@ def x509.Get.open
           | core.ops.control_flow.ControlFlow.Break residual =>
             let r3 ←
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (x509.Kind × Str) (core.convert.FromSame x509.Error) residual
+                (x509.Kind × x509.Label) (core.convert.FromSame x509.Error)
+                residual
             ok (r3, self1)
         | core.ops.control_flow.ControlFlow.Break residual =>
           let r2 ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (x509.Kind × Str) (core.convert.FromSame x509.Error) residual
+              (x509.Kind × x509.Label) (core.convert.FromSame x509.Error)
+              residual
           ok (r2, self1)
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r1 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            (x509.Kind × Str) (core.convert.FromSame x509.Error) residual
+            (x509.Kind × x509.Label) (core.convert.FromSame x509.Error)
+            residual
         ok (r1, self1)
     | fictionet_codec.ber.Extent.Indefinite =>
       ok (core.result.Result.Err x509.Error.Shape, self)
@@ -527,8 +517,8 @@ def x509.Get.event
         header span depth
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
-    | core.ops.control_flow.ControlFlow.Continue p =>
-      let (kind, «name») := p
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let (kind, «name») := val
       if last
       then
         ok (core.result.Result.Ok (fictionet_codec.parse.Fed.Last
@@ -614,33 +604,27 @@ def x509.Get.Insts.Fictionet_coreSourceResultFedEventError.next
       let (o2, v) ←
         fictionet_proto_asn1.asn1.Value.Insts.Fictionet_coreSourceResultFedEventError.next
           self.der
-      let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o2
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        let event ←
+      match o2 with
+      | none => ok (none, { self with der := v, out := o1 })
+      | some event =>
+        let event1 ←
           core.result.Result.map_err
-            P.Insts.CoreOpsFunctionFnOnceTupleErrorError val
+            P.Insts.CoreOpsFunctionFnOnceTupleErrorError event
             (x509.Error.Insts.CoreConvertFromError.from)
         let (self1, out) ←
-          match event with
-          | core.result.Result.Ok event1 =>
+          match event1 with
+          | core.result.Result.Ok event2 =>
             do
             let (out1, self2) ←
-              x509.Get.event { self with der := v, out := o1 } event1 none
+              x509.Get.event { self with der := v, out := o1 } event2 none
             ok (self2, out1)
           | core.result.Result.Err error =>
             ok ({ self with der := v, out := o1 }, core.result.Result.Err
               error)
-        let b ← core.result.Result.is_err out
-        if b
-        then ok (some out, { self1 with done := true })
-        else ok (some out, self1)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let o3 ←
-          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-            (core.result.Result (fictionet_codec.parse.Fed x509.Event)
-            x509.Error) residual
-        ok (o3, { self with der := v, out := o1 })
+        match out with
+        | core.result.Result.Ok _ => ok (some out, self1)
+        | core.result.Result.Err _ =>
+          ok (some out, { self1 with done := true })
   | some event =>
     let (byte, o2) := core.option.Option.take self.byte
     let (self1, out) ←
@@ -652,9 +636,8 @@ def x509.Get.Insts.Fictionet_coreSourceResultFedEventError.next
         ok (self2, out1)
       | core.result.Result.Err error =>
         ok ({ self with out := o1, byte := o2 }, core.result.Result.Err error)
-    let b ← core.result.Result.is_err out
-    if b
-    then ok (some out, { self1 with done := true })
-    else ok (some out, self1)
+    match out with
+    | core.result.Result.Ok _ => ok (some out, self1)
+    | core.result.Result.Err _ => ok (some out, { self1 with done := true })
 
 end fictionet_proto_x509

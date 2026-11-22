@@ -19,9 +19,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::wire::{impl core::iter::traits::iterator::Iterator<T> for fictionet_proto_quic::quic::wire::Items<'_0, T>}::next]:
     Source: 'protocols/quic/src/quic/wire.rs'
