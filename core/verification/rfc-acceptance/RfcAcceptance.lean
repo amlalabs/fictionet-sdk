@@ -23,7 +23,9 @@ spec such theorems cover. Each package keeps them in its `Acceptance.lean`;
    `<Module>.Groups.*` and `<Module>Pz` of any crate), Aeneas's library
    (with the packages it ships, such as Mathlib), or Lean's core. A
    definition from `core/verification` itself is unfolded and its body
-   checked the same way; each one unfolded is named in the report. A
+   checked the same way, and so is an inductive type from there (a
+   structure such as `Rfc`, `Reading` or `Calls.MeetsRfc`), by its type and
+   its constructors' types; each one unfolded is named in the report. A
    definition written in the acceptance file's own package, or anywhere
    else, is refused, however it is named. Auxiliary definitions Lean makes
    (`match_1`, `casesOn`) are unfolded; proofs inside the statement are
@@ -295,9 +297,9 @@ structure Walk where
   unfolded : Array Name := #[]
   refused : Array String := #[]
 
-/-- Walks the constants of `e`: allowed sources end the walk, definitions of
-`core/verification` and Lean's auxiliary definitions are unfolded, anything
-else is refused with its reason. -/
+/-- Walks the constants of `e`: allowed sources end the walk, definitions and
+inductive types of `core/verification` and Lean's auxiliary definitions are
+unfolded, anything else is refused with its reason. -/
 partial def walk (ctx : Context) (e : Expr) : StateT Walk CoreM Unit := do
   let refuse (reason : String) : StateT Walk CoreM Unit :=
     modify fun w => { w with refused := w.refused.push reason }
@@ -322,6 +324,18 @@ partial def walk (ctx : Context) (e : Expr) : StateT Walk CoreM Unit := do
       modify fun w => { w with unfolded := w.unfolded.push c }
       walk ctx d.type
       walk ctx d.value
+    -- An inductive type of core/verification (a structure such as `Rfc`,
+    -- `Reading` or `Calls.MeetsRfc`) means its type and its constructors'
+    -- types, as the pin reads it; those are checked the same way. Its
+    -- constructors and recursor add nothing past them.
+    | .framework, .inductInfo i =>
+      modify fun w => { w with unfolded := w.unfolded.push c }
+      walk ctx i.type
+      for k in i.ctors do
+        if let some ki := env.find? k then
+          walk ctx ki.type
+    | .framework, .ctorInfo k => walk ctx k.type
+    | .framework, .recInfo r => walk ctx r.type
     | _, .defnInfo d =>
       if auxiliary env c then
         walk ctx d.type
