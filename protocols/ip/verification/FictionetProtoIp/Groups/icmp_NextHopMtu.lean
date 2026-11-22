@@ -120,6 +120,8 @@ inductive icmp.Message where
 | V6ParameterProblem : Std.U8 → Std.U32 → icmp.Message
 | V6EchoRequest : icmp.Echo → icmp.Message
 | V6EchoReply : icmp.Echo → icmp.Message
+| V4Unknown : Std.U8 → Std.U8 → icmp.Message
+| V6Unknown : Std.U8 → Std.U8 → icmp.Message
 
 /-- [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::Message}::clone]:
     Source: 'protocols/ip/src/icmp.rs'
@@ -179,6 +181,8 @@ def icmp.Message.Insts.CoreCmpPartialEqMessage.eq
       | icmp.Message.V6ParameterProblem _ _ => ok true
       | icmp.Message.V6EchoRequest _ => ok true
       | icmp.Message.V6EchoReply _ => ok true
+      | icmp.Message.V4Unknown _ _ => ok true
+      | icmp.Message.V6Unknown _ _ => ok true
     | icmp.Message.V4DestinationUnreachable __self_0 __self_1 =>
       match other with
       | icmp.Message.V4EchoReply _ => ok true
@@ -203,6 +207,8 @@ def icmp.Message.Insts.CoreCmpPartialEqMessage.eq
       | icmp.Message.V6ParameterProblem _ _ => ok true
       | icmp.Message.V6EchoRequest _ => ok true
       | icmp.Message.V6EchoReply _ => ok true
+      | icmp.Message.V4Unknown _ _ => ok true
+      | icmp.Message.V6Unknown _ _ => ok true
     | icmp.Message.V4SourceQuench => ok true
     | icmp.Message.V4Redirect __self_0 __self_1 =>
       match other with
@@ -229,6 +235,8 @@ def icmp.Message.Insts.CoreCmpPartialEqMessage.eq
       | icmp.Message.V6ParameterProblem _ _ => ok true
       | icmp.Message.V6EchoRequest _ => ok true
       | icmp.Message.V6EchoReply _ => ok true
+      | icmp.Message.V4Unknown _ _ => ok true
+      | icmp.Message.V6Unknown _ _ => ok true
     | icmp.Message.V4EchoRequest __self_0 =>
       match other with
       | icmp.Message.V4EchoReply _ => ok true
@@ -249,6 +257,8 @@ def icmp.Message.Insts.CoreCmpPartialEqMessage.eq
       | icmp.Message.V6ParameterProblem _ _ => ok true
       | icmp.Message.V6EchoRequest _ => ok true
       | icmp.Message.V6EchoReply _ => ok true
+      | icmp.Message.V4Unknown _ _ => ok true
+      | icmp.Message.V6Unknown _ _ => ok true
     | icmp.Message.V4TimeExceeded __self_0 =>
       match other with
       | icmp.Message.V4EchoReply _ => ok true
@@ -269,6 +279,8 @@ def icmp.Message.Insts.CoreCmpPartialEqMessage.eq
       | icmp.Message.V6ParameterProblem _ _ => ok true
       | icmp.Message.V6EchoRequest _ => ok true
       | icmp.Message.V6EchoReply _ => ok true
+      | icmp.Message.V4Unknown _ _ => ok true
+      | icmp.Message.V6Unknown _ _ => ok true
     | icmp.Message.V4ParameterProblem __self_0 __self_1 =>
       match other with
       | icmp.Message.V4EchoReply _ => ok true
@@ -292,6 +304,8 @@ def icmp.Message.Insts.CoreCmpPartialEqMessage.eq
       | icmp.Message.V6ParameterProblem _ _ => ok true
       | icmp.Message.V6EchoRequest _ => ok true
       | icmp.Message.V6EchoReply _ => ok true
+      | icmp.Message.V4Unknown _ _ => ok true
+      | icmp.Message.V6Unknown _ _ => ok true
     | icmp.Message.V4TimestampRequest __self_0 =>
       match other with
       | icmp.Message.V4EchoReply _ => ok true
@@ -312,6 +326,8 @@ def icmp.Message.Insts.CoreCmpPartialEqMessage.eq
       | icmp.Message.V6ParameterProblem _ _ => ok true
       | icmp.Message.V6EchoRequest _ => ok true
       | icmp.Message.V6EchoReply _ => ok true
+      | icmp.Message.V4Unknown _ _ => ok true
+      | icmp.Message.V6Unknown _ _ => ok true
     | icmp.Message.V4TimestampReply __self_0 =>
       match other with
       | icmp.Message.V4EchoReply _ => ok true
@@ -332,6 +348,8 @@ def icmp.Message.Insts.CoreCmpPartialEqMessage.eq
       | icmp.Message.V6ParameterProblem _ _ => ok true
       | icmp.Message.V6EchoRequest _ => ok true
       | icmp.Message.V6EchoReply _ => ok true
+      | icmp.Message.V4Unknown _ _ => ok true
+      | icmp.Message.V6Unknown _ _ => ok true
     | icmp.Message.V4InformationRequest __self_0 =>
       match other with
       | icmp.Message.V4EchoReply _ => ok true
@@ -352,6 +370,8 @@ def icmp.Message.Insts.CoreCmpPartialEqMessage.eq
       | icmp.Message.V6ParameterProblem _ _ => ok true
       | icmp.Message.V6EchoRequest _ => ok true
       | icmp.Message.V6EchoReply _ => ok true
+      | icmp.Message.V4Unknown _ _ => ok true
+      | icmp.Message.V6Unknown _ _ => ok true
     | icmp.Message.V4InformationReply __self_0 =>
       match other with
       | icmp.Message.V4EchoReply _ => ok true
@@ -372,6 +392,8 @@ def icmp.Message.Insts.CoreCmpPartialEqMessage.eq
       | icmp.Message.V6ParameterProblem _ _ => ok true
       | icmp.Message.V6EchoRequest _ => ok true
       | icmp.Message.V6EchoReply _ => ok true
+      | icmp.Message.V4Unknown _ _ => ok true
+      | icmp.Message.V6Unknown _ _ => ok true
     | icmp.Message.V6DestinationUnreachable __self_0 =>
       match other with
       | icmp.Message.V4EchoReply _ => ok true
@@ -392,6 +414,8 @@ def icmp.Message.Insts.CoreCmpPartialEqMessage.eq
       | icmp.Message.V6ParameterProblem _ _ => ok true
       | icmp.Message.V6EchoRequest _ => ok true
       | icmp.Message.V6EchoReply _ => ok true
+      | icmp.Message.V4Unknown _ _ => ok true
+      | icmp.Message.V6Unknown _ _ => ok true
     | icmp.Message.V6PacketTooBig __self_0 =>
       match other with
       | icmp.Message.V4EchoReply _ => ok true
@@ -412,6 +436,8 @@ def icmp.Message.Insts.CoreCmpPartialEqMessage.eq
       | icmp.Message.V6ParameterProblem _ _ => ok true
       | icmp.Message.V6EchoRequest _ => ok true
       | icmp.Message.V6EchoReply _ => ok true
+      | icmp.Message.V4Unknown _ _ => ok true
+      | icmp.Message.V6Unknown _ _ => ok true
     | icmp.Message.V6TimeExceeded __self_0 =>
       match other with
       | icmp.Message.V4EchoReply _ => ok true
@@ -432,6 +458,8 @@ def icmp.Message.Insts.CoreCmpPartialEqMessage.eq
       | icmp.Message.V6ParameterProblem _ _ => ok true
       | icmp.Message.V6EchoRequest _ => ok true
       | icmp.Message.V6EchoReply _ => ok true
+      | icmp.Message.V4Unknown _ _ => ok true
+      | icmp.Message.V6Unknown _ _ => ok true
     | icmp.Message.V6ParameterProblem __self_0 __self_1 =>
       match other with
       | icmp.Message.V4EchoReply _ => ok true
@@ -455,6 +483,8 @@ def icmp.Message.Insts.CoreCmpPartialEqMessage.eq
         else ok false
       | icmp.Message.V6EchoRequest _ => ok true
       | icmp.Message.V6EchoReply _ => ok true
+      | icmp.Message.V4Unknown _ _ => ok true
+      | icmp.Message.V6Unknown _ _ => ok true
     | icmp.Message.V6EchoRequest __self_0 =>
       match other with
       | icmp.Message.V4EchoReply _ => ok true
@@ -475,6 +505,8 @@ def icmp.Message.Insts.CoreCmpPartialEqMessage.eq
       | icmp.Message.V6EchoRequest __arg1_0 =>
         icmp.Echo.Insts.CoreCmpPartialEqEcho.eq __self_0 __arg1_0
       | icmp.Message.V6EchoReply _ => ok true
+      | icmp.Message.V4Unknown _ _ => ok true
+      | icmp.Message.V6Unknown _ _ => ok true
     | icmp.Message.V6EchoReply __self_0 =>
       match other with
       | icmp.Message.V4EchoReply _ => ok true
@@ -495,6 +527,58 @@ def icmp.Message.Insts.CoreCmpPartialEqMessage.eq
       | icmp.Message.V6EchoRequest _ => ok true
       | icmp.Message.V6EchoReply __arg1_0 =>
         icmp.Echo.Insts.CoreCmpPartialEqEcho.eq __self_0 __arg1_0
+      | icmp.Message.V4Unknown _ _ => ok true
+      | icmp.Message.V6Unknown _ _ => ok true
+    | icmp.Message.V4Unknown __self_0 __self_1 =>
+      match other with
+      | icmp.Message.V4EchoReply _ => ok true
+      | icmp.Message.V4DestinationUnreachable _ _ => ok true
+      | icmp.Message.V4SourceQuench => ok true
+      | icmp.Message.V4Redirect _ _ => ok true
+      | icmp.Message.V4EchoRequest _ => ok true
+      | icmp.Message.V4TimeExceeded _ => ok true
+      | icmp.Message.V4ParameterProblem _ _ => ok true
+      | icmp.Message.V4TimestampRequest _ => ok true
+      | icmp.Message.V4TimestampReply _ => ok true
+      | icmp.Message.V4InformationRequest _ => ok true
+      | icmp.Message.V4InformationReply _ => ok true
+      | icmp.Message.V6DestinationUnreachable _ => ok true
+      | icmp.Message.V6PacketTooBig _ => ok true
+      | icmp.Message.V6TimeExceeded _ => ok true
+      | icmp.Message.V6ParameterProblem _ _ => ok true
+      | icmp.Message.V6EchoRequest _ => ok true
+      | icmp.Message.V6EchoReply _ => ok true
+      | icmp.Message.V4Unknown __arg1_0 __arg1_1 =>
+        let b ← lift (core.cmp.impls.PartialEqU8.eq __self_0 __arg1_0)
+        if b
+        then lift (core.cmp.impls.PartialEqU8.eq __self_1 __arg1_1)
+        else ok false
+      | icmp.Message.V6Unknown _ _ => ok true
+    | icmp.Message.V6Unknown __self_0 __self_1 =>
+      match other with
+      | icmp.Message.V4EchoReply _ => ok true
+      | icmp.Message.V4DestinationUnreachable _ _ => ok true
+      | icmp.Message.V4SourceQuench => ok true
+      | icmp.Message.V4Redirect _ _ => ok true
+      | icmp.Message.V4EchoRequest _ => ok true
+      | icmp.Message.V4TimeExceeded _ => ok true
+      | icmp.Message.V4ParameterProblem _ _ => ok true
+      | icmp.Message.V4TimestampRequest _ => ok true
+      | icmp.Message.V4TimestampReply _ => ok true
+      | icmp.Message.V4InformationRequest _ => ok true
+      | icmp.Message.V4InformationReply _ => ok true
+      | icmp.Message.V6DestinationUnreachable _ => ok true
+      | icmp.Message.V6PacketTooBig _ => ok true
+      | icmp.Message.V6TimeExceeded _ => ok true
+      | icmp.Message.V6ParameterProblem _ _ => ok true
+      | icmp.Message.V6EchoRequest _ => ok true
+      | icmp.Message.V6EchoReply _ => ok true
+      | icmp.Message.V4Unknown _ _ => ok true
+      | icmp.Message.V6Unknown __arg1_0 __arg1_1 =>
+        let b ← lift (core.cmp.impls.PartialEqU8.eq __self_0 __arg1_0)
+        if b
+        then lift (core.cmp.impls.PartialEqU8.eq __self_1 __arg1_1)
+        else ok false
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::cmp::PartialEq<fictionet_proto_ip::icmp::Message> for fictionet_proto_ip::icmp::Message}]
