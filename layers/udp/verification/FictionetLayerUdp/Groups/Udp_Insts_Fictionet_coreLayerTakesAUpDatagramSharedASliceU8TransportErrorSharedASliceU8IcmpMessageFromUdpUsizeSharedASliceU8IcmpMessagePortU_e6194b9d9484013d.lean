@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
-public import FictionetCore.Groups.layer_Rows
 public import FictionetInterfaceDatagrams.Groups.Control
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.PathNotice
@@ -10,9 +9,8 @@ public import FictionetInterfaceDatagrams.Groups.PortUnreachable
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
-public import FictionetLayerUdp.Groups.Meta
-public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp_take
 public import FictionetLayerUdp.Groups.Udp_report
 @[expose] public section
@@ -32,17 +30,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{impl fictionet_core::layer::Takes<'a, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::TransportError<&'a [u8], fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_datagrams_with_ports::FromUdp<usize, &'a [u8], fictionet_interface_datagrams::IcmpMessage>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>, fictionet_interface_datagrams_with_ports::RecvError, fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<(), ()>, ()> for fictionet_layer_udp::Udp<M, P, R>}::arrive]:
+/-- [fictionet_layer_udp::{impl fictionet_core::layer::Takes<'a, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::TransportError<&'a [u8], fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_datagrams_with_ports::FromUdp<usize, &'a [u8], fictionet_interface_datagrams::IcmpMessage>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>, fictionet_interface_datagrams_with_ports::RecvError, fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<(), ()>, ()> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::arrive]:
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
 def
   Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendTupleTupleTuple.arrive
-  {M : Type _} {P : Type _} {R : Type _} (coreconvertAsRefMSliceMetaInst :
-  core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
-  core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
-  core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
-  core.convert.AsMut P (Slice Std.U8)) (fictionet_corelayerRowsRSocketInst :
-  fictionet_core.layer.Rows R (Socket M P)) (self : Udp M P R) (_now : Std.U64)
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
+  Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
+  (_now : Std.U64)
   (below : fictionet_interface_datagrams.Up
   (fictionet_interface_datagrams.Datagram (Slice Std.U8))
   (fictionet_interface_datagrams.TransportError (Slice Std.U8)
@@ -51,21 +47,16 @@ def
     (fictionet_interface_datagrams_with_ports.FromUdp Std.Usize (Slice Std.U8)
     fictionet_interface_datagrams.IcmpMessage)
     (fictionet_interface_datagrams.PortUnreachable
-    (fictionet_interface_datagrams.Datagram (Slice Std.U8)))) × (Udp M P R))
+    (fictionet_interface_datagrams.Datagram (Slice Std.U8)))) × (Udp M
+    Clause0_Meta Clause0_Payload Clause0_Rows))
   := do
   match below with
   | fictionet_interface_datagrams.Up.Upward u =>
     match u with
     | fictionet_interface_datagrams.Upward.Transport _ d =>
-      Udp.take coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
-        coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
-        fictionet_corelayerRowsRSocketInst self d
+      Udp.take memoryMemoryInst self d
     | fictionet_interface_datagrams.Upward.Error _ te =>
-      let a ←
-        Udp.report coreconvertAsRefMSliceMetaInst
-          coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
-          coreconvertAsMutPSliceU8Inst fictionet_corelayerRowsRSocketInst self
-          te
+      let a ← Udp.report memoryMemoryInst self te
       ok (a, self)
     | fictionet_interface_datagrams.Upward.None =>
       ok (fictionet_core.layer.Arrival.Done, self)

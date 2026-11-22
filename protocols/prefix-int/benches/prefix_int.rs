@@ -7,7 +7,8 @@
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::{Piece, Time};
 use fictionet_proto_prefix_int::prefix_int::{Error, Integer, MAX_BYTES, PutInteger};
 use std::hint::black_box;
 

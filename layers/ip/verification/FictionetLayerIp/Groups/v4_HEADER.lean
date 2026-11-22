@@ -5,6 +5,7 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfacePackets.Groups.Frame
+public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v6_HEADER
 @[expose] public section
@@ -29,11 +30,18 @@ namespace fictionet_layer_ip
     Visibility: public -/
 @[global_simps, irreducible] def v4.HEADER : Std.Usize := 20#usize
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host}::header_for]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::header_for]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Host.header_for
-  (self : Host) (send : fictionet_interface_datagrams.IpSend Unit Unit) :
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (send : fictionet_interface_datagrams.IpSend Unit Unit) :
   Result (Option (fictionet_core.layer.Header
     (fictionet_interface_packets.Frame Unit)))
   := do
@@ -42,12 +50,12 @@ def Host.header_for
     | fictionet_core.addresses.Address.V4 d =>
       do
       let i ← lift (core.num.U32.from_be_bytes d)
-      let o ← Host.route4 self i
+      let o ← Host.route4 memoryMemoryInst self i
       ok (v4.HEADER, o)
     | fictionet_core.addresses.Address.V6 d =>
       do
       let i ← lift (core.num.U128.from_be_bytes d)
-      let o ← Host.hop6 self send.source i
+      let o ← Host.hop6 memoryMemoryInst self send.source i
       ok (v6.HEADER, o)
   match hop with
   | none => ok none

@@ -23,8 +23,10 @@ namespace fictionet_layer_udp
 /-- Trait implementation: [fictionet_layer_udp::{impl core::cmp::Eq for fictionet_layer_udp::Checksummed}]
     Source: 'layers/udp/src/lib.rs' -/
 @[reducible]
-def Checksummed.Insts.CoreCmpEq : core.cmp.Eq Checksummed := {
+impl_def Checksummed.Insts.CoreCmpEq : core.cmp.Eq Checksummed := {
   partialEqInst := Checksummed.Insts.CoreCmpPartialEqChecksummed
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    Checksummed.Insts.CoreCmpEq
 }
 
 end fictionet_layer_udp

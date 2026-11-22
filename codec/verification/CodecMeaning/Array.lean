@@ -24,7 +24,7 @@ theorem array_new :
 /-- The translated `ReadArray<N>`. -/
 def arrayParser : Parser (parse.ReadArray N) (Array U8 N) error.Cut where
   bytes := parse.ReadArray.Insts.Fictionet_codecParseBytewise N
-  next := parse.ReadArray.Insts.Fictionet_coreSourceResultFedArrayU8NCut.next
+  next := parse.ReadArray.Insts.Fictionet_codecMachineSourceResultFedArrayU8NCut.next
   stop := parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.end
 
 /-- What `ReadArray<N>` reads: the first `N` bytes. -/
@@ -171,7 +171,7 @@ theorem array_reads (s : parse.ReadArray N) (hs : parse.ReadArray.new N = ok s) 
     simp only [arrayReads, hN, Nat.zero_le, ↓reduceDIte, Parser.MeetsAt, List.drop_zero]
     refine ⟨by simp, _,
       { held := Array.repeat N 0#u8, «have» := 0#usize, given := true, out := none }, by simp [Parser.feed, feed_full _ _ _ _ hfull], hfull, ?_⟩
-    simp only [arrayParser, parse.ReadArray.Insts.Fictionet_coreSourceResultFedArrayU8NCut.next,
+    simp only [arrayParser, parse.ReadArray.Insts.Fictionet_codecMachineSourceResultFedArrayU8NCut.next,
       hz, ↓reduceIte, Bool.false_eq_true]
     congr
     apply Aeneas.Std.Array.ext
@@ -191,7 +191,7 @@ theorem array_reads (s : parse.ReadArray N) (hs : parse.ReadArray.new N = ok s) 
         rcases t with ⟨held, hv, g, o⟩
         simp only at hg ho
         subst hg ho
-        simp [arrayParser, parse.ReadArray.Insts.Fictionet_coreSourceResultFedArrayU8NCut.next,
+        simp [arrayParser, parse.ReadArray.Insts.Fictionet_codecMachineSourceResultFedArrayU8NCut.next,
           hz, core.option.Option.take]
       have hshort : ¬ N.val ≤ l.length := by omega
       simp only [arrayReads, hshort, ↓reduceDIte, Parser.MeetsAt]
@@ -215,7 +215,7 @@ theorem array_reads (s : parse.ReadArray N) (hs : parse.ReadArray.new N = ok s) 
       have hlong : N.val ≤ l.length := by omega
       simp only [arrayReads, hlong, ↓reduceDIte, Parser.MeetsAt]
       refine ⟨by simp, t, { t with out := none }, hft, by rw [array_full, hg]; rfl, ?_⟩
-      simp only [arrayParser, parse.ReadArray.Insts.Fictionet_coreSourceResultFedArrayU8NCut.next,
+      simp only [arrayParser, parse.ReadArray.Insts.Fictionet_codecMachineSourceResultFedArrayU8NCut.next,
         hg, ↓reduceIte, core.option.Option.take, ho]
       show ok (some (core.result.Result.Ok (parse.Fed.Last t.held)),
         ({ held := t.held, «have» := t.have, given := true, out := none } : parse.ReadArray N)) = _
@@ -261,7 +261,7 @@ theorem array_next_none_repeat (s t : parse.ReadArray N)
     (h : (arrayParser N).next s = ok (none, t)) :
     (arrayParser N).next t = ok (none, t) := by
   rcases s with ⟨held, count, given, out⟩
-  simp only [arrayParser, parse.ReadArray.Insts.Fictionet_coreSourceResultFedArrayU8NCut.next,
+  simp only [arrayParser, parse.ReadArray.Insts.Fictionet_codecMachineSourceResultFedArrayU8NCut.next,
     Library.option_take] at h
   split at h
   · change ok (out, (⟨held, count, given, none⟩ : parse.ReadArray N)) = ok (none, t) at h
@@ -269,7 +269,7 @@ theorem array_next_none_repeat (s t : parse.ReadArray N)
     obtain ⟨ho, ht⟩ := h
     subst t
     subst out
-    simp [arrayParser, parse.ReadArray.Insts.Fictionet_coreSourceResultFedArrayU8NCut.next, *]
+    simp [arrayParser, parse.ReadArray.Insts.Fictionet_codecMachineSourceResultFedArrayU8NCut.next, *]
   · split at h
     · simp at h
     · change ok (out, (⟨held, count, given, none⟩ : parse.ReadArray N)) = ok (none, t) at h
@@ -277,7 +277,7 @@ theorem array_next_none_repeat (s t : parse.ReadArray N)
       obtain ⟨ho, ht⟩ := h
       subst t
       subst out
-      simp [arrayParser, parse.ReadArray.Insts.Fictionet_coreSourceResultFedArrayU8NCut.next, *]
+      simp [arrayParser, parse.ReadArray.Insts.Fictionet_codecMachineSourceResultFedArrayU8NCut.next, *]
 
 #print axioms array_new
 #print axioms array_next_none_repeat

@@ -22,7 +22,7 @@ namespace HuffmanRefines.Work
 noncomputable def drain : Nat → huffman.Decode → Nat
   | 0, _ => 1
   | fuel + 1, d =>
-      6 + match (huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next d).match with
+      6 + match (huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next d).match with
         | .ok (some (.Ok _), next) => drain fuel next
         | _ => 1
 

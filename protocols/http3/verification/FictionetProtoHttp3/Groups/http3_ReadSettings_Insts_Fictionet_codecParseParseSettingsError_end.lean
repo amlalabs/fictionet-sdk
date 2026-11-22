@@ -66,9 +66,9 @@ def http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.end
 def http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError :
   fictionet_codec.parse.Parse http3.ReadSettings http3.Settings http3.Error
   := {
-  fictionet_coreSMSelfU8Inst := http3.ReadSettings.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    http3.ReadSettings.Insts.Fictionet_coreSourceResultFedSettingsError
+  machineSMSelfU8Inst := http3.ReadSettings.Insts.Fictionet_codecMachineSMU8
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    http3.ReadSettings.Insts.Fictionet_codecMachineSourceResultFedSettingsError
   «end» :=
     http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.end
   reset :=

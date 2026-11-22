@@ -8,6 +8,7 @@ public import FictionetInterfacePackets.Groups.Frame
 public import FictionetInterfacePackets.Groups.IpInput
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.Taken
+public import FictionetLayerLink.Groups.Neighbour
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
 public import FictionetLayerLink.Groups.HEADER
@@ -70,15 +71,23 @@ def arrive_ip
       | some input => ok (fictionet_core.layer.Arrival.Up input)
     | _ => ok fictionet_core.layer.Arrival.Done
 
-/-- [fictionet_layer_link::{impl fictionet_core::layer::Takes<'a, fictionet_interface_frames::Wire<&'a [u8]>, fictionet_interface_packets::IpInput<&'a [u8]>, fictionet_interface_frames::Device, fictionet_interface_packets::Taken, fictionet_interface_packets::Frame<()>, fictionet_interface_frames::Device, ()> for fictionet_layer_link::Link}::arrive]:
+/-- [fictionet_layer_link::{impl fictionet_core::layer::Takes<'a, fictionet_interface_frames::Wire<&'a [u8]>, fictionet_interface_packets::IpInput<&'a [u8]>, fictionet_interface_frames::Device, fictionet_interface_packets::Taken, fictionet_interface_packets::Frame<()>, fictionet_interface_frames::Device, ()> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::arrive]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def
   Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameTupleDeviceTuple.arrive
-  (self : Link) (now : Std.U64)
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
   (below : fictionet_interface_frames.Wire (Slice Std.U8)) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_packets.IpInput
-    (Slice Std.U8)) fictionet_interface_frames.Device) × Link)
+    (Slice Std.U8)) fictionet_interface_frames.Device) × (Link M
+    Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+    Clause0_Routers6 Clause0_Owed))
   := do
   let (m, b) ←
     match self.medium with
@@ -88,7 +97,7 @@ def
   then let a ← arrive_ip below.bytes
        ok (a, { self with medium := m })
   else
-    let self1 ← Link.advance { self with medium := m } now
+    let self1 ← Link.advance memoryMemoryInst { self with medium := m } now
     let i := Slice.len below.bytes
     if i < HEADER
     then ok (fictionet_core.layer.Arrival.Done, self1)
@@ -116,7 +125,7 @@ def
         | none =>
           if kind = ARP
           then
-            let self2 ← Link.arp self1 now data
+            let self2 ← Link.arp memoryMemoryInst self1 now data
             ok (fictionet_core.layer.Arrival.Done, self2)
           else ok (fictionet_core.layer.Arrival.Done, self1)
         | some input =>
@@ -124,33 +133,45 @@ def
             if kind = IPV6
             then
               do
-              let (taken1, self3) ← discovery.Link.discovery self1 now data
+              let (taken1, self3) ←
+                discovery.Link.discovery memoryMemoryInst self1 now data
               ok (self3, taken1)
             else ok (self1, false)
           if taken
           then ok (fictionet_core.layer.Arrival.Done, self2)
           else ok (fictionet_core.layer.Arrival.Up input, self2)
 
-/-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Takes<'a, fictionet_interface_frames::Wire<&'a [u8]>, fictionet_interface_packets::IpInput<&'a [u8]>, fictionet_interface_frames::Device, fictionet_interface_packets::Taken, fictionet_interface_packets::Frame<()>, fictionet_interface_frames::Device, ()> for fictionet_layer_link::Link}]
+/-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Takes<'a, fictionet_interface_frames::Wire<&'a [u8]>, fictionet_interface_packets::IpInput<&'a [u8]>, fictionet_interface_frames::Device, fictionet_interface_packets::Taken, fictionet_interface_packets::Frame<()>, fictionet_interface_frames::Device, ()> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}]
     Source: 'layers/link/src/lib.rs' -/
 @[reducible]
 def
   Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameTupleDeviceTuple
-  : fictionet_core.layer.Takes Link (fictionet_interface_frames.Wire (Slice
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed) : fictionet_core.layer.Takes (Link M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed) (fictionet_interface_frames.Wire (Slice
   Std.U8)) (fictionet_interface_packets.IpInput (Slice Std.U8))
   fictionet_interface_frames.Device fictionet_interface_packets.Taken
   (fictionet_interface_packets.Frame Unit) fictionet_interface_frames.Device
   Unit := {
   LayerInst := Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice
-  HoldsInst := Link.Insts.Fictionet_coreLayerHoldsTuple
+    memoryMemoryInst
+  HoldsInst := Link.Insts.Fictionet_coreLayerHoldsTuple memoryMemoryInst
   arrive :=
     Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameTupleDeviceTuple.arrive
+    memoryMemoryInst
   refused :=
     Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameTupleDeviceTuple.refused
+    memoryMemoryInst
   held :=
     Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameTupleDeviceTuple.held
+    memoryMemoryInst
   held_refused :=
     Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameTupleDeviceTuple.held_refused
+    memoryMemoryInst
 }
 
 end fictionet_layer_link

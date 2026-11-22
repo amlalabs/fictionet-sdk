@@ -2,14 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetCore.Groups.layer_Rows
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendOutcome
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRequest
 public import FictionetLayerUdp.Groups.Entry
-public import FictionetLayerUdp.Groups.Meta
 public import FictionetLayerUdp.Groups.Queue_push
-public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.send_of
 public import FictionetLayerUdp.Groups.unspecified
 @[expose] public section
@@ -29,63 +27,53 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, P, R>}::send]: loop 0:
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::send]: loop 0:
     Source: 'layers/udp/src/lib.rs' -/
 @[rust_loop]
 def Udp.send_loop
-  {M : Type _} {P : Type _} {R : Type _} (coreconvertAsRefMSliceMetaInst :
-  core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
-  core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
-  core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
-  core.convert.AsMut P (Slice Std.U8)) (fictionet_corelayerRowsRSocketInst :
-  fictionet_core.layer.Rows R (Socket M P)) (t : R)
-  (a : fictionet_core.addresses.Address) (i : Std.U16) (s : Slice Std.U8)
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
+  Clause0_Rows) (t : Clause0_Rows) (a : fictionet_core.addresses.Address)
+  (i : Std.U16) (s : Slice Std.U8)
   («local» : fictionet_core.addresses.Address) (i1 : Std.U16) (i2 : Std.U8)
   (o : Option Std.U8) (count : Std.Usize) («at» : Std.Usize) :
-  Result R
+  Result Clause0_Rows
   := do
   if «at» < count
   then
     let (o1, row_mut_back) ←
-      fictionet_corelayerRowsRSocketInst.row_mut t «at»
+      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut t
+        «at»
     match o1 with
     | none =>
       let at1 ← «at» + 1#usize
       let t1 := row_mut_back none
-      Udp.send_loop coreconvertAsRefMSliceMetaInst
-        coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
-        coreconvertAsMutPSliceU8Inst fictionet_corelayerRowsRSocketInst t1 a i
-        s «local» i1 i2 o count at1
+      Udp.send_loop memoryMemoryInst t1 a i s «local» i1 i2 o count at1
     | some s1 =>
       let (b, q) ←
-        Queue.push coreconvertAsRefMSliceMetaInst
-          coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
-          coreconvertAsMutPSliceU8Inst s1.tx «local» a i (Entry.Outbound i1
-          i2 o) s
+        Queue.push memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+          memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+          memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+          memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s1.tx
+          «local» a i (Entry.Outbound i1 i2 o) s
       if b
       then ok (row_mut_back (some { s1 with tx := q }))
       else
         let at1 ← «at» + 1#usize
         let t1 := row_mut_back (some { s1 with tx := q })
-        Udp.send_loop coreconvertAsRefMSliceMetaInst
-          coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
-          coreconvertAsMutPSliceU8Inst fictionet_corelayerRowsRSocketInst t1 a
-          i s «local» i1 i2 o count at1
+        Udp.send_loop memoryMemoryInst t1 a i s «local» i1 i2 o count at1
   else ok t
 partial_fixpoint
 
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, P, R>}::send]:
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::send]:
     Source: 'layers/udp/src/lib.rs' -/
 def Udp.send
-  {M : Type _} {P : Type _} {R : Type _} (coreconvertAsRefMSliceMetaInst :
-  core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
-  core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
-  core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
-  core.convert.AsMut P (Slice Std.U8)) (fictionet_corelayerRowsRSocketInst :
-  fictionet_core.layer.Rows R (Socket M P)) (self : Udp M P R)
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
+  Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
   (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice Std.U8)) :
   Result ((fictionet_interface_datagrams_with_ports.SendOutcome Unit) × (Udp M
-    P R))
+    Clause0_Meta Clause0_Payload Clause0_Rows))
   := do
   let (o, «local») ←
     match req.source with
@@ -96,11 +84,10 @@ def Udp.send
   let i ← match req.tos with
             | none => ok 0#u8
             | some t => ok t
-  let count ← fictionet_corelayerRowsRSocketInst.count self.rows
+  let count ←
+    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows
   let t ←
-    Udp.send_loop coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
-      coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
-      fictionet_corelayerRowsRSocketInst self.rows req.destination req.dst_port
+    Udp.send_loop memoryMemoryInst self.rows req.destination req.dst_port
       req.data «local» req.src_port i req.ttl count 0#usize
   let is ←
     send_of «local» req.destination (Entry.Outbound req.src_port i req.ttl)

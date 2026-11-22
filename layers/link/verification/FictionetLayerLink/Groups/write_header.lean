@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.ArpOut
+public import FictionetLayerLink.Groups.Neighbour
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.IPV4
@@ -55,10 +56,17 @@ def write_header
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   ok (index_mut_back2 s8)
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::write_arp]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::write_arp]:
     Source: 'layers/link/src/lib.rs' -/
 def Link.write_arp
-  (self : Link) (arp : ArpOut) (out : Slice Std.U8) :
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (arp : ArpOut)
+  (out : Slice Std.U8) :
   Result (Slice Std.U8)
   := do
   let «to» ←

@@ -9,7 +9,8 @@ use fictionet_codec::Emit;
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Fed, Parse};
 use fictionet_codec::view::{Name, Place, Value, View};
-use fictionet_core::{SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::Time;
 
 /// The prefix octet followed by at most ten base-128 groups: the longest
 /// minimal representation of any `u64`, whatever the prefix size.

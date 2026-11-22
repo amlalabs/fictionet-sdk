@@ -43,9 +43,9 @@ def hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.end
 def hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError :
   fictionet_codec.parse.Parse hpack.LiteralParser hpack.Literal hpack.Error
   := {
-  fictionet_coreSMSelfU8Inst := hpack.LiteralParser.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    hpack.LiteralParser.Insts.Fictionet_coreSourceResultFedLiteralError
+  machineSMSelfU8Inst := hpack.LiteralParser.Insts.Fictionet_codecMachineSMU8
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    hpack.LiteralParser.Insts.Fictionet_codecMachineSourceResultFedLiteralError
   «end» :=
     hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.end
   reset :=

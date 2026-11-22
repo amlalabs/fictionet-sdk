@@ -2,9 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Outgoing
-public import FictionetLayerTcp.Groups.core_marker_PhantomData
 public import FictionetLayerTcp.Groups.output_Plan
-public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,10 +32,10 @@ structure output.Built where
 /-- [fictionet_layer_tcp::Tcp]
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
-structure Tcp (B : Type _) (R : Type _) where
-  rows : R
-  buffers : core.marker.PhantomData B
-  owed : Array Owed 4#usize
+structure Tcp (M : Type _) (Clause0_Buffer : Type _) (Clause0_Rows : Type _)
+  (Clause0_Owed : Type _) where
+  rows : Clause0_Rows
+  owed : Clause0_Owed
   owed_start : Std.Usize
   owed_len : Std.Usize
   key : Array Std.U8 32#usize

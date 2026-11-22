@@ -550,12 +550,14 @@ theorem takes_spec (a o : Option fictionet_core.addresses.Address) :
     · obtain ⟨b, hb, hbv⟩ := bound_to_spec (some x) d
       exact ⟨b, hb, by rw [hbv]; simp⟩
 
-theorem find_loop_spec {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P))
+theorem find_loop_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
+    (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
+    (rowsI : fictionet_core.layer.Rows R (Socket M P))
     (t : R) (port : U16) (dest : Option fictionet_core.addresses.Address)
     (src : fictionet_core.addresses.Address) (sport : U16) (count : Usize)
     (hrow : ∀ i, ∃ o, rowsI.row t i = ok o) :
     ∀ (k : Nat) (at' : Usize), count.val - at'.val = k →
-      ∃ r, Udp.find_loop rowsI t port dest src sport count at' = ok r ∧
+      ∃ r, Udp.find_loop (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R) t port dest src sport count at' = ok r ∧
         match r with
         | some j => at'.val ≤ j.val ∧ j.val < count.val ∧
             ∃ s, rowsI.row t j = ok (some s) ∧ Takes s port dest src sport
@@ -1478,11 +1480,11 @@ theorem checksummed_spec (o : Slice U8) (H : Udp.Header)
       have h7 : b7.val = 0 := by omega
       exact ⟨UScalar.eq_of_val_eq h6, UScalar.eq_of_val_eq h7⟩
 
-theorem take_rfc {M P R : Type}
+theorem take_rfc {X M P R : Type}
     (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
     (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
     (rowsI : fictionet_core.layer.Rows R (Socket M P))
-    (self : Udp M P R) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (self : Udp X M P R) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (octets : Slice U8)
     (st : Udp.Host.State) (a : Udp.Host.Arrival) (n : Usize)
     (hends : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
@@ -1508,7 +1510,7 @@ theorem take_rfc {M P R : Type}
       s.rx.len.val ≤ met.length ∧ s.rx.tail.val ≤ pay.length ∧
       (s.rx.len.val ≠ 0 → s.rx.start.val < met.length ∧
         ∀ m ∈ met.val[s.rx.start.val]?, m.offset.val ≤ pay.length)) :
-    ∃ r self', Udp.take refM mutM refP mutP rowsI self dg =
+    ∃ r self', Udp.take ⟨refM, mutM, refP, mutP, rowsI⟩ self dg =
         ok (r, self') ∧
       ∃ ctx, a.ctx {} = some ctx ∧
       match r with
@@ -1626,9 +1628,9 @@ theorem take_rfc {M P R : Type}
       replace hspc : specific dst dg = ok sp := hspc
       clear_value sp
       clear hspdef
-      obtain ⟨fr, hfr, hfm⟩ := find_loop_spec rowsI self.rows port sp src sport n hrow n.val
+      obtain ⟨fr, hfr, hfm⟩ := find_loop_spec (X := X) refM mutM refP mutP rowsI self.rows port sp src sport n hrow n.val
         0#usize (by simp)
-      have hfind : Udp.find refM mutM refP mutP rowsI self port sp src sport = ok fr := by
+      have hfind : Udp.find ⟨refM, mutM, refP, mutP, rowsI⟩ self port sp src sport = ok fr := by
         unfold Udp.find
         simp [hn, hfr]
       let D : Udp.Delivered := ⟨Udp.replyPort H.srcPort, H.dstPort,
@@ -1725,7 +1727,7 @@ theorem take_rfc {M P R : Type}
           (hports p).2 ⟨j, s, hjn, hsj, hs0', rfl, by rw [remoteOf_eq], by rw [localOf_eq]; exact hpa⟩
         have hrecv : p.Receives D :=
           (hRI s p rfl rfl hpa hs0').2 hT
-        have htake : Udp.take refM mutM refP mutP rowsI self dg =
+        have htake : Udp.take ⟨refM, mutM, refP, mutP, rowsI⟩ self dg =
             ok (.Done, { self with rows := back (some { s with rx := q' }) }) := by
           unfold Udp.take
           simp [hends, hbin, hr, hs0, hc, hsv, fictionet_pz.byteorder.U16.get, ← hportdef,
@@ -1781,14 +1783,14 @@ theorem take_rfc {M P R : Type}
 #print axioms take_rfc
 
 /-- The layer's `arrive` is `take`. -/
-theorem arrive_eq {M P R : Type}
+theorem arrive_eq {X M P R : Type}
     (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
     (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
-    (rowsI : fictionet_core.layer.Rows R (Socket M P)) (self : Udp M P R) (now : U64)
+    (rowsI : fictionet_core.layer.Rows R (Socket M P)) (self : Udp X M P R) (now : U64)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
     Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendTupleTupleTuple.arrive
-      refM mutM refP mutP rowsI self now (.Upward (.Transport proto dg)) =
-      Udp.take refM mutM refP mutP rowsI self dg := rfl
+      ⟨refM, mutM, refP, mutP, rowsI⟩ self now (.Upward (.Transport proto dg)) =
+      Udp.take ⟨refM, mutM, refP, mutP, rowsI⟩ self dg := rfl
 
 /-! ## Sending: the send queue -/
 
@@ -1863,11 +1865,13 @@ theorem reach (turn n i : Nat) (hi : i < n) : ∃ k, k < n ∧ (turn + k) % n = 
     rw [Nat.mul_add, Nat.mul_one]; omega
   rw [this, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hi]
 
-theorem next_sender_loop_spec {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P))
+theorem next_sender_loop_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
+    (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
+    (rowsI : fictionet_core.layer.Rows R (Socket M P))
     (t : R) (count : Usize) (a0 : Nat) (hrow : ∀ i, ∃ o, rowsI.row t i = ok o) :
     ∀ (k : Nat) (at' seen : Usize), count.val - seen.val = k → seen.val ≤ count.val →
       (seen.val < count.val → at'.val = (a0 + seen.val) % count.val) →
-      ∃ r, Udp.next_sender_loop rowsI t count at' seen = ok r ∧
+      ∃ r, Udp.next_sender_loop (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R) t count at' seen = ok r ∧
         match r with
         | some j => j.val < count.val ∧ ∃ s, rowsI.row t j = ok (some s) ∧ s.tx.len ≠ 0#usize
         | none => ∀ k' : Nat, seen.val ≤ k' → k' < count.val → ∀ j : Usize,
@@ -1895,9 +1899,9 @@ theorem next_sender_loop_spec {M P R : Type} (rowsI : fictionet_core.layer.Rows 
       scalar_tac))
     have one : (1#usize).val = 1 := rfl
     rw [one] at hs1v ha1v
-    have hnext : ∃ nx : Usize, (if at1 = count then Udp.next_sender_loop rowsI t count 0#usize seen1
-        else Udp.next_sender_loop rowsI t count at1 seen1) =
-          Udp.next_sender_loop rowsI t count nx seen1 ∧
+    have hnext : ∃ nx : Usize, (if at1 = count then Udp.next_sender_loop (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R) t count 0#usize seen1
+        else Udp.next_sender_loop (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R) t count at1 seen1) =
+          Udp.next_sender_loop (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R) t count nx seen1 ∧
         (seen1.val < count.val → nx.val = (a0 + seen1.val) % count.val) := by
       by_cases he : at1 = count
       · refine ⟨0#usize, by simp [he], fun _ => ?_⟩
@@ -2118,11 +2122,11 @@ theorem fits_family_ok (r : fictionet_core.addresses.Address) (len s4 s6 : Usize
     rw [UdpLayerSend.length6_val] at this
     show _ ≤ 65535; omega
 
-theorem sendable_spec {M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
+theorem sendable_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
     (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
-    (self : Udp M P R) (m : Meta) :
-    ∃ b, Udp.sendable refM mutM refP mutP rowsI self m = ok b ∧
+    (self : Udp X M P R) (m : Meta) :
+    ∃ b, Udp.sendable ⟨refM, mutM, refP, mutP, rowsI⟩ self m = ok b ∧
       (b = true ↔ (source_ok m.local m.remote self.source4 self.source6 = ok true ∧
         fits_family m.remote m.len self.size4_max self.size6_max = ok true)) := by
   obtain ⟨c, hc⟩ := source_ok_ok m.local m.remote self.source4 self.source6
@@ -2133,13 +2137,13 @@ theorem sendable_spec {M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
   · exact ⟨f, by simp [hc, hf], ⟨fun h => ⟨hc, by rw [hf, h]⟩,
       fun ⟨_, h⟩ => by rw [hf, Result.ok.injEq] at h; exact h⟩⟩
 
-theorem refuse_spec {M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
+theorem refuse_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
     (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
-    (self : Udp M P R) (at' : Usize) (s : Socket M P) (back : Option (Socket M P) → R)
+    (self : Udp X M P R) (at' : Usize) (s : Socket M P) (back : Option (Socket M P) → R)
     (hrm : rowsI.row_mut self.rows at' = ok (some s, back)) (q' : Queue M P)
     (hpop : Queue.pop refM mutM refP mutP s.tx = ok q') :
-    Udp.refuse refM mutM refP mutP rowsI self at' =
+    Udp.refuse ⟨refM, mutM, refP, mutP, rowsI⟩ self at' =
       ok { self with rows := back (some { s with tx := q' }) } := by
   unfold Udp.refuse
   simp [hrm, hpop]
@@ -2195,27 +2199,27 @@ theorem dropped_trans {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
 /-- What `prepare`'s loop gives: the layer with the datagrams it may not send
 dropped from the fronts of their queues, and either nothing to send, every
 send queue empty, or the first datagram of a socket it may send. -/
-theorem prepare_loop_spec {M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
+theorem prepare_loop_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
     (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
     (hM : Lawful refM mutM) (hP : Lawful refP mutP) (hlaw : RowsLaw rowsI) (n : Usize) :
-    ∀ (N : Nat) (self : Udp M P R), total rowsI self.rows n.val = N →
+    ∀ (N : Nat) (self : Udp X M P R), total rowsI self.rows n.val = N →
       rowsI.count self.rows = ok n →
       (∀ i s, i.val < n.val → rowsI.row self.rows i = ok (some s) → TxInv refM refP s.tx) →
-      ∃ o self1, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare_loop refM mutM refP mutP rowsI self = ok (o, self1) ∧
+      ∃ o self1, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare_loop ⟨refM, mutM, refP, mutP, rowsI⟩ self = ok (o, self1) ∧
         self1.turn = self.turn ∧ self1.source4 = self.source4 ∧ self1.source6 = self.source6 ∧
         self1.size4_max = self.size4_max ∧ self1.size6_max = self.size6_max ∧
         rowsI.count self1.rows = ok n ∧
         (∀ i s, i.val < n.val → rowsI.row self1.rows i = ok (some s) → TxInv refM refP s.tx) ∧
         (∀ i s0, i.val < n.val → rowsI.row self.rows i = ok (some s0) → ∃ s1,
           rowsI.row self1.rows i = ok (some s1) ∧
-          Dropped refM (fun m => Udp.sendable refM mutM refP mutP rowsI self m = ok false) s0 s1) ∧
+          Dropped refM (fun m => Udp.sendable ⟨refM, mutM, refP, mutP, rowsI⟩ self m = ok false) s0 s1) ∧
         match o with
         | none => ∀ i s, i.val < n.val → rowsI.row self1.rows i = ok (some s) → s.tx.len = 0#usize
         | some h => ∃ at' s met m i addrR rq, self1.chosen = at' ∧ at'.val < n.val ∧
             rowsI.row self1.rows at' = ok (some s) ∧ s.tx.len ≠ 0#usize ∧
             refM.as_ref s.tx.meta = ok met ∧ met.val[s.tx.start.val]? = some m ∧
-            Udp.sendable refM mutM refP mutP rowsI self1 m = ok true ∧
+            Udp.sendable ⟨refM, mutM, refP, mutP, rowsI⟩ self1 m = ok true ∧
             HEADER + m.len = ok i ∧ resolved m.local self1.source4 self1.source6 = ok addrR ∧
             send_of addrR m.remote m.entry = ok rq ∧ h = ⟨i, rq, 0#usize⟩ := by
   intro N
@@ -2226,14 +2230,14 @@ theorem prepare_loop_spec {M P R : Type} (refM : core.convert.AsRef M (Slice Met
     obtain ⟨o, _, h, _⟩ := hlaw.1 self.rows i
     exact ⟨o, h⟩
   set a0 : Usize := if self.turn < n then self.turn else 0#usize with ha0
-  obtain ⟨r, hr, hm⟩ := next_sender_loop_spec rowsI self.rows n a0.val hrow n.val a0 0#usize
+  obtain ⟨r, hr, hm⟩ := next_sender_loop_spec (X := X) refM mutM refP mutP rowsI self.rows n a0.val hrow n.val a0 0#usize
     (by simp) (by simp) (fun h => by
       simp only [show (0#usize).val = 0 from rfl, Nat.add_zero]
       rw [Nat.mod_eq_of_lt]
       rw [ha0]; split
       · scalar_tac
       · simp only [show (0#usize).val = 0 from rfl]; simpa using h)
-  have hns : Udp.next_sender refM mutM refP mutP rowsI self = ok r := by
+  have hns : Udp.next_sender ⟨refM, mutM, refP, mutP, rowsI⟩ self = ok r := by
     unfold Udp.next_sender
     simp only [hn, bind_ok]
     rw [show (if self.turn < n then ok self.turn else ok 0#usize : Result Usize) = ok a0 by
@@ -2255,7 +2259,7 @@ theorem prepare_loop_spec {M P R : Type} (refM : core.convert.AsRef M (Slice Met
     have hne' : s.tx.len.val ≠ 0 := fun e => hne (UScalar.eq_of_val_eq (by simpa using e))
     have hst' := hst hne'
     have hfront := front_spec refM mutM refP mutP s.tx met hmet hne hst'
-    have hfirst : Udp.first refM mutM refP mutP rowsI self at' =
+    have hfirst : Udp.first ⟨refM, mutM, refP, mutP, rowsI⟩ self at' =
         ok (some (met.val[s.tx.start.val]'hst')) := by
       unfold Udp.first
       simp [hs, hfront]
@@ -2267,7 +2271,7 @@ theorem prepare_loop_spec {M P R : Type} (refM : core.convert.AsRef M (Slice Met
       subst hr'
       obtain ⟨q', hpop, hqm, hqp, hql, hqinv, hqst⟩ := pop_spec2 refM mutM refP mutP hM hP s.tx hti hne
       have href := refuse_spec refM mutM refP mutP rowsI self at' s back hrm q' hpop
-      set self' : Udp M P R := { self with rows := back (some { s with tx := q' }) } with hself'
+      set self' : Udp X M P R := { self with rows := back (some { s with tx := q' }) } with hself'
       have hdrop := total_drop rowsI hlaw self.rows at' s back hrm { s with tx := q' } hql n.val hatn
       obtain ⟨hcnt, hback⟩ := hlaw.2 self.rows at' s back hrm { s with tx := q' }
       have hinv' : ∀ i s, i.val < n.val → rowsI.row self'.rows i = ok (some s) →
@@ -2284,8 +2288,8 @@ theorem prepare_loop_spec {M P R : Type} (refM : core.convert.AsRef M (Slice Met
         omega
       obtain ⟨o, self1, hloop, h1, h2, h3, h4, h5, h6, h7, hdr, h8⟩ := ih _ hlt self' rfl
         (by simp only [hself']; rw [hcnt, hn]) hinv'
-      have hsame : ∀ m, Udp.sendable refM mutM refP mutP rowsI self' m =
-          Udp.sendable refM mutM refP mutP rowsI self m := fun m => rfl
+      have hsame : ∀ m, Udp.sendable ⟨refM, mutM, refP, mutP, rowsI⟩ self' m =
+          Udp.sendable ⟨refM, mutM, refP, mutP, rowsI⟩ self m := fun m => rfl
       refine ⟨o, self1, ?_, h1, h2, h3, h4, h5, h6, h7, fun i0 s0 hi0 hs0 => ?_, h8⟩
       · rw [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare_loop]
         simp only [hns, bind_ok, hfirst, hb, Bool.false_eq_true, ↓reduceIte, href]
@@ -2424,10 +2428,10 @@ theorem ipOf_eq (src dst : fictionet_core.addresses.Address) (A : Udp.IpAddrs) :
 
 /-- A datagram `prepare` drops: its source is not one `source_ok` accepts,
 or `rfc/udp`'s `SendFits` fails for it. -/
-theorem unsendable_rfc {M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
+theorem unsendable_rfc {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
     (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
-    (self : Udp M P R) (m : Meta) (h : Udp.sendable refM mutM refP mutP rowsI self m = ok false) :
+    (self : Udp X M P R) (m : Meta) (h : Udp.sendable ⟨refM, mutM, refP, mutP, rowsI⟩ self m = ok false) :
     source_ok m.local m.remote self.source4 self.source6 = ok false ∨
       ∀ (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest),
         req.destination.isV4 = (match (generalizing := false) m.remote with
@@ -2487,16 +2491,16 @@ scoped notation:max "hostAddr " x:max =>
 theorem hostAddr_eq (x : fictionet_core.addresses.Address) : (hostAddr x) = toAddress x := by
   rcases x with _ | _ <;> rfl
 
-theorem send_rfc {M P R : Type}
+theorem send_rfc {X M P R : Type}
     (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
     (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
     (rowsI : fictionet_core.layer.Rows R (Socket M P))
-    (self : Udp M P R) (now : U64) (n : Usize)
+    (self : Udp X M P R) (now : U64) (n : Usize)
     (hM : lawful refM mutM) (hP : lawful refP mutP) (hRows : rowsLaw rowsI)
     (hn : rowsI.count self.rows = ok n)
     (hq : ∀ i s, i.val < n.val → rowsI.row self.rows i = ok (some s) → txInv refM refP s.tx) :
     ∃ o self1,
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare refM mutM refP mutP rowsI self now = ok (o, self1) ∧
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare ⟨refM, mutM, refP, mutP, rowsI⟩ self now = ok (o, self1) ∧
       (∀ i s0, i.val < n.val → rowsI.row self.rows i = ok (some s0) → ∃ s1,
         rowsI.row self1.rows i = ok (some s1) ∧ s1.port = s0.port ∧ s1.address = s0.address ∧
         s1.rx = s0.rx ∧ s1.tx.meta = s0.tx.meta ∧ s1.tx.payload = s0.tx.payload ∧
@@ -2540,7 +2544,7 @@ theorem send_rfc {M P R : Type}
             ∃ A : Udp.IpAddrs, ipOf h.requested.source h.requested.destination A ∧
             ∀ out : Slice U8, out.length = h.len.val →
               ∃ self2 out',
-                Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.emit refM mutM refP mutP rowsI self1 now out = ok (self2, out') ∧
+                Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.emit ⟨refM, mutM, refP, mutP, rowsI⟩ self1 now out = ok (self2, out') ∧
                 octs out'.val = Udp.layout ⟨sp.val, m.port.val,
                     octs ((pay.val.drop m.offset.val).take m.len.val)⟩
                   (Udp.transmittedChecksum (Udp.computedChecksum A (Udp.layout ⟨sp.val,
@@ -2670,9 +2674,9 @@ theorem send_rfc {M P R : Type}
       obtain ⟨q', hq'⟩ := pop_spec refM mutM refP mutP s.tx met hmet hne hst'
       obtain ⟨t1, ht1', -⟩ := ok_of_spec (Usize.add_spec (x := self1.chosen) (y := 1#usize) (by
         rw [hch]; have := n.hBounds; scalar_tac))
-      have hemit : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.emit refM mutM refP mutP rowsI self1 now out =
+      have hemit : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.emit ⟨refM, mutM, refP, mutP, rowsI⟩ self1 now out =
           ok ((⟨back (some ⟨s.port, s.address, s.remote, s.rx, q'⟩), t1, core.num.Usize.MAX, self1.source4,
-            self1.source6, self1.size4_max, self1.size6_max, self1.queues⟩ : Udp M P R), out2) := by
+            self1.source6, self1.size4_max, self1.size6_max⟩ : Udp X M P R), out2) := by
         unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.emit
         have hlenout : Slice.len out = i := UScalar.eq_of_val_eq (by rw [slice_len_val, hout])
         rw [← hs4, ← hs6] at haddrR
