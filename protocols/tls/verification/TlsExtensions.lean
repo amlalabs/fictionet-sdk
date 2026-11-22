@@ -286,4 +286,295 @@ theorem loop_sound :
       refine ⟨rfl, at_end r hw hnil, rfl, fun hf => ⟨hf, [], by simp, ?_, by simp, by simpa⟩⟩
       simp [List.eq_nil_of_length_eq_zero hnil, octs]
 
+/-- `Extensions::entry` on a valid extension of a new type. -/
+def EntryDone (r : Rd) (n : Nat) (prev : List Tls.Extension) (x : Tls.Extension)
+    (out : core.result.Result Unit tls.Error) (r' : Rd) (seen' : Std.Array U64 1024#usize) : Prop :=
+  out = .Ok () ∧ Moved r r' n ∧ Marks seen' (prev ++ [x])
+
+theorem entry_complete (r : Rd) (hw : Wf r) (seen : Std.Array U64 1024#usize)
+    (prev : List Tls.Extension) (hm : Marks seen prev) (pre tail : List U8) (x : Tls.Extension)
+    (hwin : win r = pre ++ tail) (hx : Tls.extensionG.Parses (octs pre) x)
+    (hnew : ∀ y ∈ prev, y.etype ≠ x.etype) :
+    tls.Extensions.entry r seen ⦃ out r' seen' => EntryDone r pre.length prev x out r' seen' ⦄ := by
+  unfold tls.Extensions.entry
+  step with extension_complete r hw pre tail x hwin hx trivial as ⟨out, r1, h⟩
+  obtain ⟨v, hv, hm1, hr, -⟩ := h
+  subst hv
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  step with mark_spec seen v.kind as ⟨out2, seen1, h2⟩
+  have hnot : ¬ Has seen v.kind.val := by
+    intro hh
+    obtain ⟨y, hy, hyn⟩ := (hm v.kind.val (by have := v.kind.hBounds; simpa using this)).mp hh
+    apply hnew y hy
+    apply UInt16.toNat_inj.mp
+    rw [hyn, hr]
+  rw [ite_eq_right hnot] at h2
+  obtain ⟨rfl, h2⟩ := h2
+  try simp only [WP.spec_ok, WP.uncurry'_pair]
+  exact ⟨rfl, hm1, marks_snoc seen seen1 prev x v.kind hr hm h2⟩
+
+theorem loop_complete :
+    ∀ (xs : List Tls.Extension) (r : Rd) (seen : Std.Array U64 1024#usize) (count : Usize)
+      (prev : List Tls.Extension), Wf r → (∀ x ∈ xs, Tls.extensionG.syn x) →
+      octs (win r) = xs.flatMap Tls.extensionG.enc → count.val + (win r).length ≤ Usize.max →
+      Marks seen prev → ((prev ++ xs).map (·.etype)).Nodup →
+      tls.Extensions.impl.entries_loop r seen count none ⦃ b a e c f =>
+        LoopDone count xs.length c f ⦄ := by
+  intro xs
+  induction xs with
+  | nil =>
+    intro r seen count prev hw _ hflat hmax hm hnd
+    have hnil : (win r).length = 0 := by
+      have := congrArg List.length hflat; simpa using this
+    rw [tls.Extensions.impl.entries_loop]
+    unfold tls.wire.Reader.left
+    simp only [bind_ok]
+    have h0 : ¬ (core.num.Usize.saturating_sub r.end r.at != 0#usize) = true := by
+      intro h; have := win_pos r hw h; omega
+    simp only [h0, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, WP.uncurry'_pair]
+    exact ⟨rfl, by simp⟩
+  | cons x xs ih =>
+    intro r seen count prev hw hxs hflat hmax hm hnd
+    rw [List.flatMap_cons] at hflat
+    have hlen : (Tls.extensionG.enc x).length ≤ (win r).length := by
+      have := congrArg List.length hflat; simp only [octs_length, List.length_append] at this
+      omega
+    have hsplit : octs (win r) = octs ((win r).take (Tls.extensionG.enc x).length) ++
+        octs ((win r).drop (Tls.extensionG.enc x).length) := by
+      rw [← octs_append, List.take_append_drop]
+    have hlt : (octs ((win r).take (Tls.extensionG.enc x).length)).length =
+        (Tls.extensionG.enc x).length := by
+      rw [octs_length, List.length_take]; omega
+    have hpre : octs ((win r).take (Tls.extensionG.enc x).length) = Tls.extensionG.enc x := by
+      rw [hsplit] at hflat; exact (List.append_inj hflat hlt).1
+    have htail : octs ((win r).drop (Tls.extensionG.enc x).length) = xs.flatMap Tls.extensionG.enc := by
+      rw [hsplit] at hflat; exact (List.append_inj hflat hlt).2
+    have hne' : 4 ≤ (Tls.extensionG.enc x).length := ext_len x
+    have hl := left_val r hw
+    have hnew : ∀ y ∈ prev, y.etype ≠ x.etype := by
+      intro y hy he
+      rw [List.map_append, List.nodup_append] at hnd
+      obtain ⟨-, -, hd⟩ := hnd
+      exact hd _ (List.mem_map_of_mem hy) _ (by simp) he
+    rw [tls.Extensions.impl.entries_loop]
+    unfold tls.wire.Reader.left
+    simp only [bind_ok]
+    have h0 : (core.num.Usize.saturating_sub r.end r.at != 0#usize) = true := by
+      simp only [bne_iff_ne, ne_eq]
+      intro e; have := congrArg UScalar.val e; rw [hl] at this
+      have h00 : (0#usize).val = 0 := rfl
+      omega
+    simp only [h0, ↓reduceIte]
+    have hpl : ((win r).take (Tls.extensionG.enc x).length).length = (Tls.extensionG.enc x).length := by
+      rw [List.length_take]; omega
+    step with entry_complete r hw seen prev hm _ _ x (List.take_append_drop _ _).symm
+      ⟨hxs x (List.mem_cons_self ..), hpre.symm⟩ hnew as ⟨out, r1, seen1, h⟩
+    obtain ⟨rfl, hm1, hmarks⟩ := h
+    simp only
+    rw [hpl] at hm1
+    have hw1 : Wf r1 := wf_moved hw hm1 hlen
+    have hl1 : (win r1).length = (win r).length - (Tls.extensionG.enc x).length :=
+      length_moved hw hm1 hlen
+    step as ⟨c1, hc1⟩
+    refine WP.spec_mono (ih r1 seen1 c1 (prev ++ [x]) hw1
+      (fun y hy => hxs y (List.mem_cons_of_mem _ hy)) (by rw [win_moved hm1]; exact htail)
+      (by omega) hmarks (by simpa using hnd)) ?_
+    rintro ⟨b, a, e, c, f⟩ h
+    simp only [WP.uncurry'_pair] at h ⊢
+    obtain ⟨hf, hc⟩ := h
+    refine ⟨hf, ?_⟩
+    rw [hc, hc1, List.length_cons]; omega
+
+/-- What `Extensions::entries` gives: the extensions to the end of the
+part, no type twice, and the reader at its end. -/
+def EntriesPost (r : Rd) (out : core.result.Result Usize tls.Error) (r' : Rd) : Prop :=
+  r'.at = r.end ∧ ∀ c, out = .Ok c → ∃ xs : List Tls.Extension,
+    (∀ x ∈ xs, Tls.extensionG.syn x) ∧ xs.flatMap Tls.extensionG.enc = octs (win r) ∧
+    c.val = xs.length ∧ Tls.NoDupExts xs
+
+theorem entries_sound (r : Rd) (hw : Wf r) :
+    tls.Extensions.impl.entries r ⦃ out r' => EntriesPost r out r' ⦄ := by
+  unfold tls.Extensions.impl.entries
+  step with loop_sound _ r (Std.Array.repeat 1024#usize 0#u64) 0#usize none [] (le_refl _) hw
+    (by have := win_max r hw; simp; omega) marks_nil (by simp) as ⟨b, a, e, c, f, h⟩
+  obtain ⟨-, ha, -, hf⟩ := h
+  cases f with
+  | none =>
+    simp only [WP.spec_ok, WP.uncurry'_pair]
+    refine ⟨ha, fun c' hc' => ?_⟩
+    cases hc'
+    obtain ⟨-, xs, hxs, hflat, hc, hnd⟩ := hf rfl
+    exact ⟨xs, hxs, hflat, by simp at hc; exact hc, by simpa [Tls.NoDupExts] using hnd⟩
+  | some err =>
+    simp only [WP.spec_ok, WP.uncurry'_pair]
+    exact ⟨ha, fun c' hc' => by cases hc'⟩
+
+/-- `Extensions::entries` on valid extensions, no type twice. -/
+def EntriesDone (r : Rd) (n : Nat) (out : core.result.Result Usize tls.Error) (r' : Rd) : Prop :=
+  r'.at = r.end ∧ ∃ c, out = .Ok c ∧ c.val = n
+
+theorem loop_end :
+    ∀ (n : Nat) (r : Rd) (seen : Std.Array U64 1024#usize) (count : Usize)
+      (failed : Option tls.Error) (prev : List Tls.Extension), (win r).length ≤ n → Wf r →
+      count.val + (win r).length ≤ Usize.max → Marks seen prev → (prev.map (·.etype)).Nodup →
+      tls.Extensions.impl.entries_loop r seen count failed ⦃ b a e c f => a = r.end ⦄ := by
+  intro n r seen count failed prev hn hw hmax hm hnd
+  refine WP.spec_mono (loop_sound n r seen count failed prev hn hw hmax hm hnd) ?_
+  rintro ⟨b, a, e, c, f⟩ h
+  simp only [WP.uncurry'_pair] at h ⊢
+  exact h.2.1
+
+/-- The loop on valid extensions: it stops at the end with every one read. -/
+def LoopEnd (r : Rd) (n : Nat) (b : Slice U8) (a e c : Usize) (f : Option tls.Error) : Prop :=
+  a = r.end ∧ LoopDone 0#usize n c f
+
+theorem entries_complete (r : Rd) (hw : Wf r) (xs : List Tls.Extension)
+    (hxs : ∀ x ∈ xs, Tls.extensionG.syn x) (hflat : octs (win r) = xs.flatMap Tls.extensionG.enc)
+    (hnd : Tls.NoDupExts xs) :
+    tls.Extensions.impl.entries r ⦃ out r' => EntriesDone r xs.length out r' ⦄ := by
+  have hmax : (0#usize).val + (win r).length ≤ Usize.max := by have := win_max r hw; simp; omega
+  have hb : tls.Extensions.impl.entries_loop r (Std.Array.repeat 1024#usize 0#u64) 0#usize none
+      ⦃ b a e c f => LoopEnd r xs.length b a e c f ⦄ := by
+    refine WP.spec_mono (WP.spec_and (loop_complete xs r (Std.Array.repeat 1024#usize 0#u64) 0#usize
+      [] hw hxs hflat hmax marks_nil (by simpa [Tls.NoDupExts] using hnd))
+      (loop_end _ r (Std.Array.repeat 1024#usize 0#u64) 0#usize none [] (le_refl _) hw hmax
+        marks_nil (by simp))) ?_
+    rintro ⟨b, a, e, c, f⟩ ⟨h1, h2⟩
+    simp only [WP.uncurry'_pair] at h1 h2 ⊢
+    exact ⟨h2, h1⟩
+  unfold tls.Extensions.impl.entries
+  step with hb as ⟨b, a, e, c, f, h⟩
+  obtain ⟨h2, rfl, hc⟩ := h
+  simp only [WP.spec_ok, WP.uncurry'_pair]
+  exact ⟨h2, c, rfl, by simp at hc; exact hc⟩
+
+/-- `part`: a reader over the next `n` octets, with the same positions; the
+reader past them. -/
+theorem part_spec (r : Rd) (n : Usize) (hw : Wf r) :
+    tls.wire.Reader.part r n ⦃ out r' =>
+      if (win r).length < n.val then out = .Err .Cut ∧ r' = r
+      else out = .Ok { bytes := r.bytes, «at» := r.at, «end» := r'.at } ∧ Moved r r' n.val ⦄ := by
+  unfold tls.wire.Reader.part
+  step with span_spec r n hw as ⟨out, r1, h⟩
+  split_ifs at h with hc
+  · obtain ⟨rfl, rfl⟩ := h
+    simp only [WP.spec_ok, WP.uncurry'_pair, hc, ↓reduceIte, and_self]
+  · obtain ⟨rfl, hm⟩ := h
+    simp only [WP.spec_ok, WP.uncurry'_pair, hc, ↓reduceIte]
+    refine ⟨?_, hm⟩
+    rw [hm.1]
+
+theorem extensions_sound :
+    Sound tls.Extensions.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      (Tls.extsG ⟨0, 2 ^ 16 - 1⟩) Tls.NoDupExts
+      (fun b v es => listIs Tls.extensionG b v.entries es) := by
+  intro r hw
+  have hl := win_length r hw
+  unfold tls.Extensions.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  step with number_spec r 2#usize hw (by rw [v2]; omega) as ⟨out, r1, h⟩
+  have hv2 := v2
+  split_ifs at h with hc1
+  · obtain ⟨rfl, rfl⟩ := h
+    err_simp
+    exact ⟨0, by omega, moved_refl _, fun v hv => by cases hv⟩
+  · obtain ⟨⟨v, rfl, hv⟩, hm, hlt⟩ := h
+    have hn : (UScalar.cast .Usize v).val = v.val := cast_usize_val v (by
+      rw [hv]; calc _ < 256 ^ (2#usize).val := hlt
+        _ ≤ 2 ^ 32 := by rw [v2]; norm_num)
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, lift]
+    have hwf1 : Wf r1 := wf_moved hw hm (by omega)
+    have hl1 : (win r1).length = (win r).length - (2#usize).val := length_moved hw hm (by omega)
+    step with part_spec r1 (UScalar.cast .Usize v) hwf1 as ⟨out2, r2, h2⟩
+    split_ifs at h2 with hc2
+    · obtain ⟨rfl, rfl⟩ := h2
+      err_simp
+      exact ⟨_, by omega, hm, fun v hv => by cases hv⟩
+    · obtain ⟨rfl, hm2⟩ := h2
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, tls.wire.Reader.impl.at]
+      have hwq : Wf { bytes := r1.bytes, «at» := r1.at, «end» := r2.at } := by
+        have := hwf1.1; have := hwf1.2; have := win_length r1 hwf1
+        refine ⟨?_, ?_⟩
+        · show r1.at.val ≤ r2.at.val; rw [hm2.2.2]; omega
+        · show r2.at.val ≤ r1.bytes.val.length; rw [hm2.2.2]; omega
+      have hwinq : win { bytes := r1.bytes, «at» := r1.at, «end» := r2.at } =
+          (win r1).take (UScalar.cast .Usize v).val := by
+        have := hwf1.1; have := win_length r1 hwf1
+        rw [take_win r1 _ (by omega)]; simp only [win, hm2.2.2]
+      step with entries_sound _ hwq as ⟨out3, r3, h3⟩
+      obtain ⟨hat3, hv3⟩ := h3
+      cases out3 with
+      | Err e =>
+        err_simp
+        exact ⟨_, by omega, moved_trans hm hm2, fun v hv => by cases hv⟩
+      | Ok c =>
+        obtain ⟨xs, hxs, hflat, hc, hnd⟩ := hv3 c rfl
+        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, tls.wire.List.new,
+          WP.spec_ok, WP.uncurry'_pair]
+        refine ⟨_, by omega, moved_trans hm hm2, fun v' hv' => ?_⟩
+        cases hv'
+        rw [hn] at hc2 hm2 hwinq
+        refine ⟨xs, ?_, hnd, ?_, hc⟩
+        · have hp := list_parse Tls.extensionG 0 (2 ^ 16 - 1) r r1 (2#usize).val v.val
+            (by rw [v2]; decide) hm (by omega) hv.symm (by omega)
+            (by have : v.val < 256 ^ (2#usize).val := by rw [hv]; exact hlt
+                rw [v2] at this; omega) hwf1 (by omega) xs hxs (by rw [hflat, hwinq])
+          rw [hn]
+          exact hp
+        · show octs (seg r.bytes.val r1.at.val r3.at.val) = _
+          rw [hat3, ← hm.1, hflat]
+          simp only [win]
+
+theorem extensions_complete :
+    Complete tls.Extensions.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      (Tls.extsG ⟨0, 2 ^ 16 - 1⟩) Tls.NoDupExts
+      (fun b v es => listIs Tls.extensionG b v.entries es) := by
+  intro r hw pre tail xs hwin hx hnd
+  have hl := win_length r hw
+  obtain ⟨hpre, hsyn, -, hle⟩ := listVec_parts Tls.extensionG 0 (2 ^ 16 - 1) 2 (by decide) pre xs hx
+  obtain ⟨hn, hlen, hbody⟩ := vec_back (win r) pre tail 2 _ hwin hpre (by omega)
+  have hL : pre.length ≤ (win r).length := by rw [hwin, List.length_append]; omega
+  unfold tls.Extensions.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  step with number_spec r 2#usize hw (by rw [v2]; omega) as ⟨out, r1, h⟩
+  try rw [v2] at h
+  have hc1 : ¬ (win r).length < 2 := by omega
+  simp only [hc1, ↓reduceIte] at h
+  obtain ⟨⟨v, rfl, hv⟩, hm, hlt⟩ := h
+  rw [hn] at hv
+  have hcn : (UScalar.cast .Usize v).val = (xs.flatMap Tls.extensionG.enc).length := by
+    rw [cast_usize_val v (by rw [hv]; omega), hv]
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, lift]
+  have hwf1 : Wf r1 := wf_moved hw hm (by omega)
+  have hl1 : (win r1).length = (win r).length - 2 := length_moved hw hm (by omega)
+  step with part_spec r1 (UScalar.cast .Usize v) hwf1 as ⟨out2, r2, h2⟩
+  have hc2 : ¬ (win r1).length < (UScalar.cast .Usize v).val := by omega
+  simp only [hc2, ↓reduceIte] at h2
+  obtain ⟨rfl, hm2⟩ := h2
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, tls.wire.Reader.impl.at]
+  have hwq : Wf { bytes := r1.bytes, «at» := r1.at, «end» := r2.at } := by
+    have := hwf1.1; have := hwf1.2; have := win_length r1 hwf1
+    refine ⟨?_, ?_⟩
+    · show r1.at.val ≤ r2.at.val; rw [hm2.2.2]; omega
+    · show r2.at.val ≤ r1.bytes.val.length; rw [hm2.2.2]; omega
+  have hwinq : win { bytes := r1.bytes, «at» := r1.at, «end» := r2.at } =
+      (win r1).take (UScalar.cast .Usize v).val := by
+    have := hwf1.1; have := win_length r1 hwf1
+    rw [take_win r1 _ (by omega)]; simp only [win, hm2.2.2]
+  step with entries_complete _ hwq xs hsyn (by rw [hwinq, hcn, win_moved hm, hbody]) hnd
+    as ⟨out3, r3, h3⟩
+  obtain ⟨hat3, c, hc3, hcount⟩ := h3
+  subst hc3
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, tls.wire.List.new,
+    WP.spec_ok, WP.uncurry'_pair]
+  refine ⟨_, rfl, ?_, ?_, hcount⟩
+  · have := moved_trans hm hm2
+    rw [hcn, hlen] at this
+    exact this
+  · show octs (seg r.bytes.val r1.at.val r3.at.val) = _
+    rw [hat3, ← hm.1]
+    have : octs (win { bytes := r1.bytes, «at» := r1.at, «end» := r2.at }) =
+        xs.flatMap Tls.extensionG.enc := by rw [hwinq, hcn, win_moved hm, hbody]
+    rw [← this]
+    simp only [win]
+
+
 end TlsExtensions
