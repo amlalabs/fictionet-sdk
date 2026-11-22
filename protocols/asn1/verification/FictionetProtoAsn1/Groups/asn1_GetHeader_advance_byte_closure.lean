@@ -183,14 +183,18 @@ def asn1.GetHeader.advance_byte
             else
               if self.tag.constructed
               then
-                asn1.GetHeader.finish_header
-                  { self with length := l1, octets := val } length
+                let (h, self1) ←
+                  asn1.GetHeader.finish_header
+                    { self with length := l1, octets := val } length
+                ok (core.result.Result.Ok (some h), self1)
               else
                 ok (core.result.Result.Err asn1.Error.Indefinite,
                   { self with length := l1, octets := val })
           else
-            asn1.GetHeader.finish_header
-              { self with length := l1, octets := val } length
+            let (h, self1) ←
+              asn1.GetHeader.finish_header
+                { self with length := l1, octets := val } length
+            ok (core.result.Result.Ok (some h), self1)
         | core.ops.control_flow.ControlFlow.Break residual =>
           let r2 ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
