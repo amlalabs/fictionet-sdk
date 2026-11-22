@@ -764,6 +764,10 @@ theorem join_early_val (y d : conn.Conn B) (h : arrive.Conn.join_early iR iM y =
     ∃ e, assemble.Early.reached y.recv.early y.recv.next = ok e ∧
       d.recv.next.val = max e.1.val y.recv.next.val ∧ d.recv.fin = y.recv.fin ∧ d.state = y.state := by
   unfold arrive.Conn.join_early at h
+  split at h
+  · rename_i h0
+    refine ⟨(y.recv.next, y.recv.early), by unfold assemble.Early.reached; simp [h0], ?_⟩
+    rw [← ok_inj h]; exact ⟨by simp, rfl, rfl⟩
   obtain ⟨⟨en, e⟩, he, h⟩ := bind_ok_inv h
   refine ⟨(en, e), he, ?_⟩
   simp only [uncurry_apply_pair] at h
