@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoKeys.Groups.keys_Error
 public import FictionetProtoKeys.Groups.keys_Kind
-public import FictionetProtoKeys.Groups.keys_Frame
+public import FictionetProtoKeys.Groups.keys_RsaPhase
+public import FictionetProtoKeys.Groups.keys_RsaPublic_new
 public import FictionetProtoKeys.Groups.keys_ParseGetEventError_end_closure
 public import FictionetProtoKeys.Groups.keys_Get_Insts_Fictionet_coreSMU8
 public import FictionetProtoKeys.Groups.keys_Get_Insts_Fictionet_coreSourceResultFedEventError_next

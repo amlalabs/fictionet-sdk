@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Span_of
+public import FictionetProtoHttp2.Groups.http2_Role
 public import FictionetProtoHttp2.Groups.http2_Error
 public import FictionetProtoHttp2.Groups.http2_Payload
 public import FictionetProtoHttp2.Groups.http2_PutFrame
@@ -118,7 +119,7 @@ def http2.Frame.emit_padding
     Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Frame.emitter
-  (self : http2.Frame) (storage : Slice Std.U8) :
+  (self : http2.Frame) (role : http2.Role) (storage : Slice Std.U8) :
   Result (core.result.Result http2.PutFrame http2.Error)
   := do
   let fields := Array.repeat 8#usize 0#u8
@@ -128,7 +129,7 @@ def http2.Frame.emitter
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     let (r1, fields2, len1) ←
-      http2.Frame.emit_payload self storage fields1 len
+      http2.Frame.emit_payload self role storage fields1 len
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>

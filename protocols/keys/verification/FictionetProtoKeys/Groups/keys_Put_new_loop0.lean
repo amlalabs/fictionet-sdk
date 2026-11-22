@@ -12,7 +12,8 @@ public import FictionetProtoAsn1.Groups.asn1_Rules
 public import FictionetProtoKeys.Groups.keys_Error
 public import FictionetProtoKeys.Groups.keys_Kind
 public import FictionetProtoKeys.Groups.keys_PrivateKeyInfo
-public import FictionetProtoKeys.Groups.keys_Frame
+public import FictionetProtoKeys.Groups.keys_RsaPhase
+public import FictionetProtoKeys.Groups.keys_RsaPublic_new
 public import FictionetProtoKeys.Groups.keys_Put_new_closure_2
 public import FictionetProtoKeys.Groups.keys_Put_new_closure_1
 public import FictionetProtoKeys.Groups.keys_Put_new_closure

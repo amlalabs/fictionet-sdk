@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.emit_PutBytes
+public import FictionetProtoHttp2.Groups.http2_MAX_FRAME_SIZE
 public import FictionetProtoHttp2.Groups.http2_Error
 public import FictionetProtoHttp2.Groups.http2_FrameHeader_emitter
 public import FictionetProtoHttp2.Groups.http2_stream_allowed
@@ -76,9 +77,11 @@ def http2.Frame.finish_emitter
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf with
       | core.ops.control_flow.ControlFlow.Continue val =>
+        let i2 ← lift (UScalar.cast .U32 http2.MAX_FRAME_SIZE)
         let r2 ←
           http2.FrameHeader.fields
             { length := val, kind, flags := self.flags, stream := self.stream }
+            i2
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
         match cf1 with
         | core.ops.control_flow.ControlFlow.Continue _ =>

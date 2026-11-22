@@ -48,8 +48,8 @@ pub use entropy::{ChaCha20, Generator, Stream};
 pub use piece::Piece;
 pub use queue::{Queue, Ring};
 pub use stack::{
-    Adapter, Ascend, At, Convert, Crossing, Demux, Descend, Down, Downward, Face, Fork, Number, Of,
-    On, Outgoing, Over, Part, Pass, Routed, Routes, Stack, Up,
+    Adapter, Ascend, At, Convert, Crossed, Crossing, Demux, Descend, Down, Downward, Face, Fork,
+    Number, Of, On, Outgoing, Over, Part, Pass, Routed, Routes, Stack, Up,
 };
 pub use table::{Fold, Matches, Table};
 pub use timers::{TimerArmError, TimerTable};

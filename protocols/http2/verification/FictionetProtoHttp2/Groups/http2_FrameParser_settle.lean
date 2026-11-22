@@ -29,7 +29,7 @@ def http2.FrameParser.settle
   match outcome with
   | core.result.Result.Ok _ => ok self
   | core.result.Result.Err error =>
-    let self1 ← http2.Frame.parser
+    let self1 ← http2.Frame.parser self.payload_bytes_max
     ok
       {
         self1

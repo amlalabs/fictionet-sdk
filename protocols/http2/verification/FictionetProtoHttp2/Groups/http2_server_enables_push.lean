@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
+public import FictionetPz.Groups.byteorder_U16_get
+public import FictionetPz.Groups.byteorder_U32_get
+public import FictionetProtoHttp2.Groups.http2_Role
 public import FictionetProtoHttp2.Groups.http2_Error
 public import FictionetProtoHttp2.Groups.http2_Setting
 @[expose] public section
@@ -21,11 +24,24 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
+/-- [fictionet_proto_http2::http2::server_enables_push]:
+    Source: 'protocols/http2/src/http2.rs' -/
+def http2.server_enables_push
+  (role : http2.Role) (setting : http2.Setting) : Result Bool := do
+  let id ← fictionet_pz.byteorder.U16.get setting.id
+  let value ← fictionet_pz.byteorder.U32.get setting.value
+  let b ←
+    match role with
+    | http2.Role.Client => ok false
+    | http2.Role.Server => ok true
+  ok ((b && (id = 2#u16)) && (value != 0#u32))
+
 /-- [fictionet_proto_http2::http2::check_settings]: loop 0:
     Source: 'protocols/http2/src/http2.rs' -/
 @[rust_loop]
 def http2.check_settings_loop
-  (count : Std.Usize) (left : Slice Std.U8) (found : Std.Usize) :
+  (count : Std.Usize) (role : http2.Role) (left : Slice Std.U8)
+  (found : Std.Usize) :
   Result (core.result.Result Unit http2.Error)
   := do
   let b ← core.slice.Slice.is_empty left
@@ -40,9 +56,13 @@ def http2.check_settings_loop
     let r ← http2.Setting.parse left
     match r with
     | core.result.Result.Ok p =>
-      let (_, after) := p
-      let found1 ← lift (core.num.Usize.saturating_add found 1#usize)
-      http2.check_settings_loop count after found1
+      let (setting, after) := p
+      let b1 ← http2.server_enables_push role setting
+      if b1
+      then ok (core.result.Result.Err http2.Error.Setting)
+      else
+        let found1 ← lift (core.num.Usize.saturating_add found 1#usize)
+        http2.check_settings_loop count role after found1
     | core.result.Result.Err e => ok (core.result.Result.Err e)
 partial_fixpoint
 
@@ -50,9 +70,9 @@ partial_fixpoint
     Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def http2.check_settings
-  (entries : Slice Std.U8) (count : Std.Usize) :
+  (entries : Slice Std.U8) (count : Std.Usize) (role : http2.Role) :
   Result (core.result.Result Unit http2.Error)
   := do
-  http2.check_settings_loop count entries 0#usize
+  http2.check_settings_loop count role entries 0#usize
 
 end fictionet_proto_http2

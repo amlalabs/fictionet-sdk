@@ -76,6 +76,7 @@ def http2.FrameParser.read_header
     let r ←
       http2.FrameHeader.fields
         { length := word, kind := i23, flags := i24, stream := i25 }
+        self.payload_bytes_max
     let (self1, outcome) ←
       match r with
       | core.result.Result.Ok want =>

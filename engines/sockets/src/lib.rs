@@ -582,45 +582,59 @@ impl<M: Memory> SM<Down<Opening<M>>> for Sockets<M> {
     }
 }
 
-/// From TCP: its many-streams events, one at a time while the outputs have
-/// room.
+/// From TCP: one of its many-streams events per step, when the outputs have
+/// room. A source that holds more is stepped on again.
 impl<M: Memory> SM<Up<TcpEvent<M>>> for Sockets<M> {
     fn step<S: Source<Up<TcpEvent<M>>>>(&mut self, now: Time, inputs: &mut S) -> Option<Time> {
-        let mut did = self.work();
-        loop {
-            if !self.output_room() {
-                break;
+        let worked = self.work();
+        let took = if self.output_room() & !self.refuses_shown(inputs) {
+            match inputs.next() {
+                Some(Up(event)) => {
+                    self.tcp_event(event);
+                    self.work();
+                    true
+                }
+                None => false,
             }
-            if let Some(Up(front)) = inputs.front()
-                && !self.takes(front)
-            {
-                break;
-            }
-            let Some(Up(event)) = inputs.next() else {
-                break;
-            };
-            self.tcp_event(event);
-            did = true;
-            if self.work() {
-                did = true;
-            }
+        } else {
+            false
+        };
+        if worked | took {
+            Some(now)
+        } else {
+            self.wake()
         }
-        if did { Some(now) } else { self.wake() }
     }
 }
 
-/// From UDP: what it gives, one at a time while the user has room.
+impl<M: Memory> Sockets<M> {
+    /// Whether `inputs` shows an event of TCP's the layer does not take now.
+    fn refuses_shown<S: Source<Up<TcpEvent<M>>>>(&self, inputs: &S) -> bool {
+        if let Some(Up(front)) = inputs.front() {
+            return !self.takes(front);
+        }
+        false
+    }
+}
+
+/// From UDP: one item it gives per step, when the user has room. A source
+/// that holds more is stepped on again.
 impl<M: Memory> SM<Up<FromUdp<M>>> for Sockets<M> {
     fn step<S: Source<Up<FromUdp<M>>>>(&mut self, now: Time, inputs: &mut S) -> Option<Time> {
-        let mut did = self.work();
-        while self.output_room() {
-            let Some(Up(item)) = inputs.next() else {
-                break;
-            };
+        let worked = self.work();
+        let took = if self.output_room()
+            && let Some(Up(item)) = inputs.next()
+        {
             self.say_udp(item);
-            did = true;
+            true
+        } else {
+            false
+        };
+        if worked | took {
+            Some(now)
+        } else {
+            self.wake()
         }
-        if did { Some(now) } else { self.wake() }
     }
 }
 

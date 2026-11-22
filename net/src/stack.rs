@@ -16,7 +16,9 @@
 
 use fictionet_core::endpoints::Ip as View;
 use fictionet_core::pool::Id;
-use fictionet_core::{Address, Demux, Down, Holds, On, Room, SM, Source, Stream, Time, Up, Wake};
+use fictionet_core::{
+    Address, Demux, Down, Downward, Face, Holds, On, Over, Room, SM, Source, Stream, Time, Up, Wake,
+};
 use fictionet_engine_sockets::{Sockets, sockets, streams};
 use fictionet_engine_tcp::host::{Fact, HostConfig, Readiness, Tcp};
 use fictionet_engine_tcp::{
@@ -89,8 +91,19 @@ type ToUdp = fictionet_engine_sockets::ToUdp<LayerMemory<'static>>;
 /// What UDP gives the layer.
 type FromUdp = fictionet_engine_sockets::FromUdp<LayerMemory<'static>>;
 
-/// The transports under the demux.
-type Routes<'a> = Demux<(On<6, TcpHost<'a>>, On<17, UdpEngine>)>;
+/// The socket layer over the transports, joined by core's `Over`, as the
+/// demux's routes: TCP's events and commands and its OPENs, and UDP's items
+/// each way, cross between the layer and each transport.
+type Transports<'a> = Over<
+    On<6, TcpHost<'a>>,
+    On<17, UdpEngine>,
+    Layer<'a>,
+    (Face<TcpEvent<'a>, TcpCommand<'a>>, Downward<TcpOpening<'a>>),
+    Face<FromUdp, ToUdp>,
+>;
+
+/// The transports and the layer above them, under the demux.
+type Routes<'a> = Demux<Transports<'a>>;
 
 /// The most IPv4 addresses the views hold, as an interface does.
 const ADDRESSES: usize = crate::iface::IFACE_MAX_ADDR_COUNT;
@@ -220,15 +233,9 @@ pub struct Sizes {
 /// The stack of one socket set.
 pub struct Net<'a> {
     routes: Routes<'a>,
-    layer: Layer<'a>,
     /// The time of the last poll.
     pub now: Time,
     addresses: Addresses,
-    open_tcp: Moving<Down<TcpOpening<'a>>>,
-    to_tcp: Moving<Down<TcpCommand<'a>>>,
-    from_tcp: Moving<Up<TcpEvent<'a>>>,
-    to_udp: Moving<Down<ToUdp>>,
-    from_udp: Moving<Up<FromUdp>>,
     from_ip: Moving<Up<IpUp>>,
     /// The answer to the last call that has one.
     answer: Option<Answer<'a>>,
@@ -268,15 +275,9 @@ impl<'a> Net<'a> {
         let udp = udp_route(records, packets, &mut entropy);
         let layer = fictionet_heap::sockets::sockets(2 * records, 2 * records, 2 * records);
         Self {
-            routes: Demux::new((On(tcp), On(udp))),
-            layer,
+            routes: Demux::new(Over::new(On(tcp), On(udp), layer)),
             now: Time(0),
             addresses: Addresses::NONE,
-            open_tcp: Moving(None),
-            to_tcp: Moving(None),
-            from_tcp: Moving(None),
-            to_udp: Moving(None),
-            from_udp: Moving(None),
             from_ip: Moving(None),
             answer: None,
             accepted: Vec::with_capacity(2 * records),
@@ -293,7 +294,11 @@ impl<'a> Net<'a> {
             return;
         }
         self.addresses = addresses;
-        self.routes.routes_mut().1.0.set_ip(UdpView(addresses));
+        self.routes
+            .routes_mut()
+            .right_mut()
+            .0
+            .set_ip(UdpView(addresses));
     }
 
     /// IP's verdict that `address` is a directed broadcast of one of the
@@ -321,35 +326,39 @@ impl<'a> Net<'a> {
 
     /// STATUS's answer for `connection`, as it stands (RFC 9293 3.9.1.5).
     pub fn status(&self, connection: Id) -> Option<Status> {
-        self.layer.status_now(&self.routes.routes().0.0, connection)
+        let over = self.routes.routes();
+        over.upper().status_now(&over.left().0, connection)
     }
 
     /// How many octets are ready to read on `connection`.
     pub fn ready(&self, connection: Id) -> u64 {
-        self.layer.ready(&self.routes.routes().0.0, connection)
+        let over = self.routes.routes();
+        over.upper().ready(&over.left().0, connection)
     }
 
     /// How many more octets a SEND on `connection` can give now.
     pub fn room(&self, connection: Id) -> usize {
-        self.layer.room(&self.routes.routes().0.0, connection)
+        let over = self.routes.routes();
+        over.upper().room(&over.left().0, connection)
     }
 
     /// The octets ready to read on `connection`, where they sit.
     pub fn readable(&self, connection: Id) -> (&[u8], &[u8]) {
-        self.layer.readable(&self.routes.routes().0.0, connection)
+        let over = self.routes.routes();
+        over.upper().readable(&over.left().0, connection)
     }
 
     /// The first part of the octets ready to read on `connection`, in
     /// place.
     pub fn readable_front_mut(&mut self, connection: Id) -> Option<&mut [u8]> {
-        self.layer
-            .readable_front_mut(&mut self.routes.routes_mut().0.0, connection)
+        let (tcp, _, layer) = self.routes.routes_mut().parts_mut();
+        layer.readable_front_mut(&mut tcp.0, connection)
     }
 
     /// Where the octets of the next SEND on `connection` go.
     pub fn writable_front_mut(&mut self, connection: Id) -> Option<&mut [u8]> {
-        self.layer
-            .writable_front_mut(&mut self.routes.routes_mut().0.0, connection)
+        let (tcp, _, layer) = self.routes.routes_mut().parts_mut();
+        layer.writable_front_mut(&mut tcp.0, connection)
     }
 
     /// Whether a SEND on `connection` written in place now is taken at
@@ -363,20 +372,23 @@ impl<'a> Net<'a> {
             count: 0,
             params: SendParams::flags(false, true),
         };
-        if self
-            .layer
-            .takes_call(&self.routes.routes().0.0, connection, &probe)
-        {
+        if self.takes(connection, &probe) {
             return true;
         }
-        self.settle();
-        self.layer
-            .takes_call(&self.routes.routes().0.0, connection, &probe)
+        self.settle_after();
+        self.takes(connection, &probe)
+    }
+
+    /// Whether `call` on `connection` is taken now
+    /// (`fictionet_engine_sockets::Sockets::takes_call`).
+    fn takes(&self, connection: Id, call: &streams::Call<SendParams>) -> bool {
+        let over = self.routes.routes();
+        over.upper().takes_call(&over.left().0, connection, call)
     }
 
     /// Whether the layer takes a bind, listen or open of the user now.
     fn opening_room(&self) -> bool {
-        Room::<Down<Opening<'a>>>::room(&self.layer)
+        Room::<Down<Opening<'a>>>::room(self.routes.routes())
     }
 
     /// Gives the layer the user's bind, listen or open and carries it out,
@@ -394,7 +406,7 @@ impl<'a> Net<'a> {
             return Err(opening);
         }
         let mut one = Moving(Some(Down(opening)));
-        let _ = SM::<Down<Opening<'a>>>::step(&mut self.layer, self.now, &mut one);
+        let _ = SM::<Down<Opening<'a>>>::step(self.routes.routes_mut(), self.now, &mut one);
         self.settle();
         match one.0 {
             Some(Down(opening)) => Err(opening),
@@ -411,36 +423,46 @@ impl<'a> Net<'a> {
     /// again.
     pub fn call(&mut self, command: Command<'a>) -> bool {
         let now = self.now;
-        let back = self
-            .layer
-            .call(&mut self.routes.routes_mut().0.0, now, command);
-        let taken = match back {
+        let taken = match self.call_now(now, command) {
             None => true,
             Some(command) => {
-                self.settle();
-                self.layer
-                    .call(&mut self.routes.routes_mut().0.0, now, command)
-                    .is_none()
+                self.settle_after();
+                self.call_now(now, command).is_none()
             }
         };
         if self.owes() {
-            self.settle();
+            self.settle_after();
         }
         taken
+    }
+
+    /// The user's call through the layer, carried out at once: the call
+    /// back when the layer or TCP cannot take it now.
+    fn call_now(&mut self, now: Time, command: Command<'a>) -> Option<Command<'a>> {
+        let (tcp, _, layer) = self.routes.routes_mut().parts_mut();
+        layer.call(&mut tcp.0, now, command)
+    }
+
+    /// Settles the layer and the transports after a call made on them
+    /// directly, and keeps what the layer tells.
+    fn settle_after(&mut self) {
+        let _ = self.routes.routes_mut().settle(self.now);
+        let _ = self.settle();
     }
 
     /// Whether the layer or the transports hold something for each other
     /// or for the user, or the layer has work of its own: what a settle
     /// moves.
     fn owes(&self) -> bool {
-        let (tcp, udp) = self.routes.routes();
-        Holds::<Up<Event<'a>>>::holds(&self.layer)
-            || Holds::<Down<TcpCommand<'a>>>::holds(&self.layer)
-            || Holds::<Down<TcpOpening<'a>>>::holds(&self.layer)
-            || Holds::<Down<ToUdp>>::holds(&self.layer)
-            || Holds::<Up<TcpEvent<'a>>>::holds(&tcp.0)
-            || Holds::<Up<FromUdp>>::holds(&udp.0)
-            || Time::due(Wake::wake(&self.layer), self.now)
+        let over = self.routes.routes();
+        let layer = over.upper();
+        Holds::<Up<Event<'a>>>::holds(layer)
+            || Holds::<Down<TcpCommand<'a>>>::holds(layer)
+            || Holds::<Down<TcpOpening<'a>>>::holds(layer)
+            || Holds::<Down<ToUdp>>::holds(layer)
+            || Holds::<Up<TcpEvent<'a>>>::holds(&over.left().0)
+            || Holds::<Up<FromUdp>>::holds(&over.right().0)
+            || Time::due(Wake::wake(layer), self.now)
     }
 
     /// The answer to the last call that has one.
@@ -470,110 +492,40 @@ impl<'a> Net<'a> {
         Some((receive, send))
     }
 
-    /// Moves items between the layer and the transports until neither has
-    /// one the other takes, and keeps what the layer tells. Whether any
-    /// item moved.
+    /// Keeps what the layer tells, and settles the layer and the
+    /// transports after each pull of it: what is pulled leaves room in the
+    /// layer. A step of the joined machines from above or below leaves them
+    /// settled, so this is all a call needs after its step. Whether anything
+    /// was told.
+    #[inline]
     pub fn settle(&mut self) -> bool {
-        let now = self.now;
-        let mut any = false;
-        loop {
-            let mut moved = false;
-            if Time::due(Wake::wake(&self.layer), now) {
-                let mut none = Moving::<Down<Opening<'a>>>(None);
-                moved |= busy(
-                    SM::<Down<Opening<'a>>>::step(&mut self.layer, now, &mut none),
-                    now,
-                );
-            }
-            if self.open_tcp.0.is_some() || Holds::<Down<TcpOpening<'a>>>::holds(&self.layer) {
-                moved |= self.open_to_tcp(now);
-            }
-            moved |= self.down_to_tcp(now);
-            moved |= self.up_from_tcp(now);
-            moved |= self.down_to_udp(now);
-            moved |= self.up_from_udp(now);
-            while Holds::<Up<Event<'a>>>::holds(&self.layer)
-                && let Some(Up(event)) = Source::<Up<Event<'a>>>::next(&mut self.layer)
-            {
-                self.told(event);
-                moved = true;
-            }
-            if !moved {
-                return any;
-            }
-            any = true;
+        if !Holds::<Up<Event<'a>>>::holds(self.routes.routes()) {
+            return false;
         }
+        self.settle_told()
     }
 
-    /// Gives TCP the layer's OPENs, which come only from the user's binds,
-    /// listens and opens: rare beside the calls, so kept out of the loop
-    /// that moves those.
-    #[cold]
+    /// A settle when the layer holds something to tell.
     #[inline(never)]
-    fn open_to_tcp(&mut self, now: Time) -> bool {
-        if self.open_tcp.0.is_none() {
-            self.open_tcp.0 = Source::<Down<TcpOpening<'a>>>::next(&mut self.layer);
+    fn settle_told(&mut self) -> bool {
+        let mut any = false;
+        while self.tell() {
+            any = true;
+            self.routes.routes_mut().settle(self.now);
         }
-        if self.open_tcp.0.is_none() {
-            return false;
-        }
-        let part = &mut self.routes.routes_mut().0.0;
-        let _ = SM::<Down<TcpOpening<'a>>>::step(part, now, &mut self.open_tcp);
-        self.open_tcp.0.is_none()
+        any
     }
 
-    fn down_to_tcp(&mut self, now: Time) -> bool {
-        if self.to_tcp.0.is_none() && Holds::<Down<TcpCommand<'a>>>::holds(&self.layer) {
-            self.to_tcp.0 = Source::<Down<TcpCommand<'a>>>::next(&mut self.layer);
+    /// Keeps what the layer tells. Whether it told anything.
+    fn tell(&mut self) -> bool {
+        let mut told = false;
+        while Holds::<Up<Event<'a>>>::holds(self.routes.routes())
+            && let Some(Up(event)) = Source::<Up<Event<'a>>>::next(self.routes.routes_mut())
+        {
+            self.told(event);
+            told = true;
         }
-        if self.to_tcp.0.is_none() {
-            return false;
-        }
-        let part = &mut self.routes.routes_mut().0.0;
-        let _ = SM::<Down<TcpCommand<'a>>>::step(part, now, &mut self.to_tcp);
-        self.to_tcp.0.is_none()
-    }
-
-    fn up_from_tcp(&mut self, now: Time) -> bool {
-        if self.from_tcp.0.is_none() {
-            let part = &mut self.routes.routes_mut().0.0;
-            if !Holds::<Up<TcpEvent<'a>>>::holds(part) {
-                return false;
-            }
-            self.from_tcp.0 = Source::<Up<TcpEvent<'a>>>::next(part);
-        }
-        if self.from_tcp.0.is_none() {
-            return false;
-        }
-        let _ = SM::<Up<TcpEvent<'a>>>::step(&mut self.layer, now, &mut self.from_tcp);
-        self.from_tcp.0.is_none()
-    }
-
-    fn down_to_udp(&mut self, now: Time) -> bool {
-        if self.to_udp.0.is_none() && Holds::<Down<ToUdp>>::holds(&self.layer) {
-            self.to_udp.0 = Source::<Down<ToUdp>>::next(&mut self.layer);
-        }
-        if self.to_udp.0.is_none() {
-            return false;
-        }
-        let udp = &mut self.routes.routes_mut().1.0;
-        let _ = SM::<Down<ToUdp>>::step(udp, now, &mut self.to_udp);
-        self.to_udp.0.is_none()
-    }
-
-    fn up_from_udp(&mut self, now: Time) -> bool {
-        if self.from_udp.0.is_none() {
-            let udp = &mut self.routes.routes_mut().1.0;
-            if !Holds::<Up<FromUdp>>::holds(udp) {
-                return false;
-            }
-            self.from_udp.0 = Source::<Up<FromUdp>>::next(udp);
-        }
-        if self.from_udp.0.is_none() {
-            return false;
-        }
-        let _ = SM::<Up<FromUdp>>::step(&mut self.layer, now, &mut self.from_udp);
-        self.from_udp.0.is_none()
+        told
     }
 
     /// Keeps what the layer tells that a socket reads later: the answers
@@ -651,24 +603,19 @@ impl<'a> Net<'a> {
     // ---- With IP below.
 
     /// Moves items between IP and the transports, and above them, until
-    /// none moves. Whether any did. The layer and the transports settle
-    /// on the first pass and after each pass that moved something between
-    /// IP and the transports; a settle leaves nothing for the next one but
-    /// what such a move brings.
+    /// none moves. Whether any did. A datagram the demux gives a transport
+    /// leaves the transports and the layer settled; what IP takes from a
+    /// transport, and the transports' own work when it comes, are settled
+    /// after IP's pull, as the transports' timers have always run.
     pub fn exchange<L: Below>(&mut self, ip: &mut L) -> bool {
         let now = self.now;
         let mut any = false;
-        let mut first = true;
         loop {
-            let mut moved = self.down_to_ip(ip, now);
-            moved |= self.up_from_ip(ip, now);
-            if Time::due(Wake::wake(&self.routes), now) {
-                let mut none = Moving::<Up<IpUp>>(None);
-                moved |= busy(SM::<Up<IpUp>>::step(&mut self.routes, now, &mut none), now);
-            }
-            let settled = (moved | first) && self.settle();
-            first = false;
-            if !(moved | settled) {
+            let down = self.down_to_ip(ip, now);
+            let up = self.up_from_ip(ip, now);
+            let stepped = self.routes.routes_mut().settle(now);
+            let told = self.settle();
+            if !(down | up | stepped | told) {
                 return any;
             }
             any = true;
@@ -708,7 +655,7 @@ impl<'a> Net<'a> {
     /// The earliest moment the transports or the layer have work with no
     /// input.
     pub fn wake(&self) -> Option<Time> {
-        Time::earliest(Wake::wake(&self.routes), Wake::wake(&self.layer))
+        Wake::wake(&self.routes)
     }
 
     /// Whether the transports hold something for IP.

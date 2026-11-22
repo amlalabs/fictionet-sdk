@@ -18,6 +18,8 @@ set_option linter.unreachableTactic false
 
 namespace ProtoHttp2
 
+variable {role : http2.Role}
+
 set_option quotPrecheck false in
 /-- The spec's octets for translated octets. -/
 local notation:max "octs " l:max => List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) l
@@ -39,15 +41,15 @@ def SpansIn (st : List U8) (f : http2.Frame) : Prop :=
 
 /-- The send rules of §5.1.1, §6.1 to §6.10 that a frame shows by itself:
 a frame of a stream on a stream other than 0, padding that fits and is
-zero, priority fields in their widths, the settings a client may send, a
-promised stream other than 0, an increment other than 0. -/
-def SendRules : Http2.Frame → Prop
+zero, priority fields in their widths, the settings a `role` endpoint may
+send, a promised stream other than 0, an increment other than 0. -/
+def SendRules (role : http2.Role) : Http2.Frame → Prop
   | .data s _ pad _ => s ≠ 0 ∧ Http2.padSendViolations pad = []
   | .headers s _ _ pad pri _ => s ≠ 0 ∧ Http2.padSendViolations pad = [] ∧
       (match pri with | some p => Http2.prioritySendViolations p | none => []) = []
   | .priority s p => s ≠ 0 ∧ Http2.prioritySendViolations p = []
   | .rstStream s _ => s ≠ 0
-  | .settings _ ps => ps.flatMap (Http2.settingSendViolations .client) = []
+  | .settings _ ps => ps.flatMap (Http2.settingSendViolations (roleOf role)) = []
   | .pushPromise s _ pad promised _ => s ≠ 0 ∧ Http2.padSendViolations pad = [] ∧ promised ≠ 0
   | .ping _ _ => True
   | .goaway _ _ _ => True
@@ -55,14 +57,14 @@ def SendRules : Http2.Frame → Prop
   | .continuation s _ _ => s ≠ 0
   | .unknown _ _ _ _ => True
 
-/-- A frame a sender may write, as `Frame::emitter` is given it: its spans
-in the storage, its flags and stream the ones the spec writes for its
+/-- A frame a `role` sender may write, as `Frame::emitter` is given it: its
+spans in the storage, its flags and stream the ones the spec writes for its
 meaning, a header `sendValid` allows at the largest
 SETTINGS_MAX_FRAME_SIZE, fields in their widths, and the send rules. -/
-def Sendable (st : List U8) (f : http2.Frame) : Prop :=
+def Sendable (role : http2.Role) (st : List U8) (f : http2.Frame) : Prop :=
   SpansIn st f ∧ f.flags.val = (meaning st f).flagBits ∧ f.stream.val = (meaning st f).streamId ∧
     (meaning st f).header.sendValid Http2.maxMaxFrameSize = true ∧
-    Http2.Properties.WellFormed (meaning st f) ∧ SendRules (meaning st f)
+    Http2.Properties.WellFormed (meaning st f) ∧ SendRules role (meaning st f)
 
 /-! ## Octets and numbers -/
 
@@ -227,12 +229,12 @@ theorem hdrOk_iff (l k fl s : Nat) (hk : k < 256) (hf : fl < 256) :
 
 theorem write_data (stream : U32) (flags : U8) (d : fictionet_codec.parse.Span)
     (pad : Option fictionet_codec.parse.Span) (st : List U8) :
-    match writeN ⟨stream, flags, .Data d pad⟩ st with
-    | some (kind, fb, c, padb) => Sendable st ⟨stream, flags, .Data d pad⟩ ∧
+    match writeN role ⟨stream, flags, .Data d pad⟩ st with
+    | some (kind, fb, c, padb) => Sendable role st ⟨stream, flags, .Data d pad⟩ ∧
         octs (fb ++ c ++ padb) = (meaning st ⟨stream, flags, .Data d pad⟩).payload ∧
         (⟨fb.length + c.length + padb.length, kind, flags.val, false, stream.val⟩ : Http2.FrameHeader) =
           (meaning st ⟨stream, flags, .Data d pad⟩).header
-    | none => ¬ Sendable st ⟨stream, flags, .Data d pad⟩ := by
+    | none => ¬ Sendable role st ⟨stream, flags, .Data d pad⟩ := by
   have hfl := u8_lt flags
   have hs := u32_lt stream
   simp only [writeN, padN, payN, contentN, padSpanOf, Sendable, SpansIn, meaning, SendRules,
@@ -342,12 +344,12 @@ theorem write_data (stream : U32) (flags : U8) (d : fictionet_codec.parse.Span)
 /-! ## CONTINUATION -/
 
 theorem write_cont (stream : U32) (flags : U8) (frag : fictionet_codec.parse.Span) (st : List U8) :
-    match writeN ⟨stream, flags, .Continuation frag⟩ st with
-    | some (kind, fb, c, padb) => Sendable st ⟨stream, flags, .Continuation frag⟩ ∧
+    match writeN role ⟨stream, flags, .Continuation frag⟩ st with
+    | some (kind, fb, c, padb) => Sendable role st ⟨stream, flags, .Continuation frag⟩ ∧
         octs (fb ++ c ++ padb) = (meaning st ⟨stream, flags, .Continuation frag⟩).payload ∧
         (⟨fb.length + c.length + padb.length, kind, flags.val, false, stream.val⟩ : Http2.FrameHeader) =
           (meaning st ⟨stream, flags, .Continuation frag⟩).header
-    | none => ¬ Sendable st ⟨stream, flags, .Continuation frag⟩ := by
+    | none => ¬ Sendable role st ⟨stream, flags, .Continuation frag⟩ := by
   have hfl := u8_lt flags
   have hs := u32_lt stream
   simp only [writeN, padN, payN, contentN, padSpanOf, Sendable, SpansIn, meaning, SendRules,
@@ -385,12 +387,12 @@ theorem definedN_big {k : Nat} (h : 10 ≤ k) : definedN k = 255 := by
   unfold definedN; split_ifs <;> omega
 
 theorem write_unknown (stream : U32) (flags : U8) (k : U8) (b : fictionet_codec.parse.Span) (st : List U8) :
-    match writeN ⟨stream, flags, .Unknown k b⟩ st with
-    | some (kind, fb, c, padb) => Sendable st ⟨stream, flags, .Unknown k b⟩ ∧
+    match writeN role ⟨stream, flags, .Unknown k b⟩ st with
+    | some (kind, fb, c, padb) => Sendable role st ⟨stream, flags, .Unknown k b⟩ ∧
         octs (fb ++ c ++ padb) = (meaning st ⟨stream, flags, .Unknown k b⟩).payload ∧
         (⟨fb.length + c.length + padb.length, kind, flags.val, false, stream.val⟩ : Http2.FrameHeader) =
           (meaning st ⟨stream, flags, .Unknown k b⟩).header
-    | none => ¬ Sendable st ⟨stream, flags, .Unknown k b⟩ := by
+    | none => ¬ Sendable role st ⟨stream, flags, .Unknown k b⟩ := by
   have hfl := u8_lt flags
   have hs := u32_lt stream
   have hk := u8_lt k
@@ -431,12 +433,12 @@ theorem write_unknown (stream : U32) (flags : U8) (k : U8) (b : fictionet_codec.
 /-! ## PING -/
 
 theorem write_ping (stream : U32) (flags : U8) (a : Std.Array U8 8#usize) (st : List U8) :
-    match writeN ⟨stream, flags, .Ping a⟩ st with
-    | some (kind, fb, c, padb) => Sendable st ⟨stream, flags, .Ping a⟩ ∧
+    match writeN role ⟨stream, flags, .Ping a⟩ st with
+    | some (kind, fb, c, padb) => Sendable role st ⟨stream, flags, .Ping a⟩ ∧
         octs (fb ++ c ++ padb) = (meaning st ⟨stream, flags, .Ping a⟩).payload ∧
         (⟨fb.length + c.length + padb.length, kind, flags.val, false, stream.val⟩ : Http2.FrameHeader) =
           (meaning st ⟨stream, flags, .Ping a⟩).header
-    | none => ¬ Sendable st ⟨stream, flags, .Ping a⟩ := by
+    | none => ¬ Sendable role st ⟨stream, flags, .Ping a⟩ := by
   have hfl := u8_lt flags
   have hs := u32_lt stream
   have ha : a.val.length = 8 := by simp
@@ -468,12 +470,12 @@ theorem write_ping (stream : U32) (flags : U8) (a : Std.Array U8 8#usize) (st : 
 /-! ## RST_STREAM -/
 
 theorem write_reset (stream : U32) (flags : U8) (code : U32) (st : List U8) :
-    match writeN ⟨stream, flags, .Reset code⟩ st with
-    | some (kind, fb, c, padb) => Sendable st ⟨stream, flags, .Reset code⟩ ∧
+    match writeN role ⟨stream, flags, .Reset code⟩ st with
+    | some (kind, fb, c, padb) => Sendable role st ⟨stream, flags, .Reset code⟩ ∧
         octs (fb ++ c ++ padb) = (meaning st ⟨stream, flags, .Reset code⟩).payload ∧
         (⟨fb.length + c.length + padb.length, kind, flags.val, false, stream.val⟩ : Http2.FrameHeader) =
           (meaning st ⟨stream, flags, .Reset code⟩).header
-    | none => ¬ Sendable st ⟨stream, flags, .Reset code⟩ := by
+    | none => ¬ Sendable role st ⟨stream, flags, .Reset code⟩ := by
   have hfl := u8_lt flags
   have hs := u32_lt stream
   have hc := u32_lt code
@@ -505,12 +507,12 @@ theorem write_reset (stream : U32) (flags : U8) (code : U32) (st : List U8) :
 /-! ## WINDOW_UPDATE -/
 
 theorem write_window (stream : U32) (flags : U8) (n : U32) (st : List U8) :
-    match writeN ⟨stream, flags, .WindowUpdate n⟩ st with
-    | some (kind, fb, c, padb) => Sendable st ⟨stream, flags, .WindowUpdate n⟩ ∧
+    match writeN role ⟨stream, flags, .WindowUpdate n⟩ st with
+    | some (kind, fb, c, padb) => Sendable role st ⟨stream, flags, .WindowUpdate n⟩ ∧
         octs (fb ++ c ++ padb) = (meaning st ⟨stream, flags, .WindowUpdate n⟩).payload ∧
         (⟨fb.length + c.length + padb.length, kind, flags.val, false, stream.val⟩ : Http2.FrameHeader) =
           (meaning st ⟨stream, flags, .WindowUpdate n⟩).header
-    | none => ¬ Sendable st ⟨stream, flags, .WindowUpdate n⟩ := by
+    | none => ¬ Sendable role st ⟨stream, flags, .WindowUpdate n⟩ := by
   have hfl := u8_lt flags
   have hs := u32_lt stream
   have hn := u32_lt n
@@ -545,12 +547,12 @@ theorem write_window (stream : U32) (flags : U8) (n : U32) (st : List U8) :
 /-! ## PRIORITY -/
 
 theorem write_priority (stream : U32) (flags : U8) (d : http2.Dependency) (st : List U8) :
-    match writeN ⟨stream, flags, .Priority d⟩ st with
-    | some (kind, fb, c, padb) => Sendable st ⟨stream, flags, .Priority d⟩ ∧
+    match writeN role ⟨stream, flags, .Priority d⟩ st with
+    | some (kind, fb, c, padb) => Sendable role st ⟨stream, flags, .Priority d⟩ ∧
         octs (fb ++ c ++ padb) = (meaning st ⟨stream, flags, .Priority d⟩).payload ∧
         (⟨fb.length + c.length + padb.length, kind, flags.val, false, stream.val⟩ : Http2.FrameHeader) =
           (meaning st ⟨stream, flags, .Priority d⟩).header
-    | none => ¬ Sendable st ⟨stream, flags, .Priority d⟩ := by
+    | none => ¬ Sendable role st ⟨stream, flags, .Priority d⟩ := by
   have hfl := u8_lt flags
   have hs := u32_lt stream
   have hw := u8_lt d.weight
@@ -590,12 +592,12 @@ theorem write_priority (stream : U32) (flags : U8) (d : http2.Dependency) (st : 
 
 theorem write_goaway (stream : U32) (flags : U8) (last code : U32) (dbg : fictionet_codec.parse.Span)
     (st : List U8) :
-    match writeN ⟨stream, flags, .GoAway last code dbg⟩ st with
-    | some (kind, fb, c, padb) => Sendable st ⟨stream, flags, .GoAway last code dbg⟩ ∧
+    match writeN role ⟨stream, flags, .GoAway last code dbg⟩ st with
+    | some (kind, fb, c, padb) => Sendable role st ⟨stream, flags, .GoAway last code dbg⟩ ∧
         octs (fb ++ c ++ padb) = (meaning st ⟨stream, flags, .GoAway last code dbg⟩).payload ∧
         (⟨fb.length + c.length + padb.length, kind, flags.val, false, stream.val⟩ : Http2.FrameHeader) =
           (meaning st ⟨stream, flags, .GoAway last code dbg⟩).header
-    | none => ¬ Sendable st ⟨stream, flags, .GoAway last code dbg⟩ := by
+    | none => ¬ Sendable role st ⟨stream, flags, .GoAway last code dbg⟩ := by
   have hfl := u8_lt flags
   have hs := u32_lt stream
   have hl := u32_lt last
@@ -689,25 +691,18 @@ theorem decode_nil_iff (b : List U8) (h : b.length % 6 = 0) :
     rw [List.length_eq_zero_iff.mp h0]
     rfl
 
-theorem sendRules_settings_iff (b : List U8) :
-    (Http2.decodeSettings (octs b)).flatMap (Http2.settingSendViolations .client) = [] ↔
-      ∀ p ∈ Http2.decodeSettings (octs b), Http2.settingValueViolations .server p = [] := by
-  rw [List.flatMap_eq_nil_iff]
-  constructor
-  · intro h p hp
-    obtain ⟨hi, hv⟩ := decode_bounds _ p hp
-    exact (value_send_iff p hi hv).mpr (h p hp)
-  · intro h p hp
-    obtain ⟨hi, hv⟩ := decode_bounds _ p hp
-    exact (value_send_iff p hi hv).mp (h p hp)
+theorem sendRules_settings_iff (r : Http2.Role) (b : List U8) :
+    (Http2.decodeSettings (octs b)).flatMap (Http2.settingSendViolations r) = [] ↔
+      ∀ p ∈ Http2.decodeSettings (octs b), Http2.settingSendViolations r p = [] :=
+  List.flatMap_eq_nil_iff
 
 theorem write_settings (stream : U32) (flags : U8) (l : http2.SettingList) (st : List U8) :
-    match writeN ⟨stream, flags, .Settings l⟩ st with
-    | some (kind, fb, c, padb) => Sendable st ⟨stream, flags, .Settings l⟩ ∧
+    match writeN role ⟨stream, flags, .Settings l⟩ st with
+    | some (kind, fb, c, padb) => Sendable role st ⟨stream, flags, .Settings l⟩ ∧
         octs (fb ++ c ++ padb) = (meaning st ⟨stream, flags, .Settings l⟩).payload ∧
         (⟨fb.length + c.length + padb.length, kind, flags.val, false, stream.val⟩ : Http2.FrameHeader) =
           (meaning st ⟨stream, flags, .Settings l⟩).header
-    | none => ¬ Sendable st ⟨stream, flags, .Settings l⟩ := by
+    | none => ¬ Sendable role st ⟨stream, flags, .Settings l⟩ := by
   have hfl := u8_lt flags
   have hs := u32_lt stream
   simp only [writeN, padN, payN, contentN, padSpanOf, Sendable, SpansIn, meaning, SendRules,
@@ -715,11 +710,11 @@ theorem write_settings (stream : U32) (flags : U8) (l : http2.SettingList) (st :
     Http2.Frame.payload, Http2.Frame.frameType, Http2.FrameType.toNat, spanOf_eq, Http2.flagIf, Http2.flagAck,
     List.length_nil, zero_add, add_zero, List.nil_append, List.append_nil,
     List.length_map, true_and, and_true]
-  by_cases hok : Inside l.span st ∧ SettingsOk (bytesOf l.span st) l.count.val
+  by_cases hok : Inside l.span st ∧ SettingsOk (roleOf role) (bytesOf l.span st) l.count.val
   · obtain ⟨hin, hb6, hval, hcnt⟩ := hok
     have hpay := settings_payload _ (bytesOf l.span st) rfl hb6
     have hbl := bytesOf_length l.span st hin
-    simp only [hin, show SettingsOk (bytesOf l.span st) l.count.val from ⟨hb6, hval, hcnt⟩, and_self,
+    simp only [hin, show SettingsOk (roleOf role) (bytesOf l.span st) l.count.val from ⟨hb6, hval, hcnt⟩, and_self,
       ↓reduceIte, hpay, List.length_map, true_and, List.length_nil, zero_add, add_zero]
     have hsv := sendValid_eq (bytesOf l.span st).length 4 (if bitN flags.val 0 = true then 1 else 0) 0
       (by omega) (by split <;> omega)
@@ -728,7 +723,7 @@ theorem write_settings (stream : U32) (flags : U8) (l : http2.SettingList) (st :
       obtain ⟨⟨h1, h2, h3, h5, h7⟩, h6⟩ := (hdrOk_iff _ _ _ _ (by omega) hfl).mp hh
       have hfe := (flags_one flags.val hfl).mp (by simpa [definedN] using h6)
       have hs0 : stream.val = 0 := by simpa [streamOkN] using h2
-      refine ⟨⟨by omega, hfe, hs0, ?_, ⟨?_, decode_bounds _⟩, (sendRules_settings_iff _).mpr hval⟩, by simp, ?_⟩
+      refine ⟨⟨by omega, hfe, hs0, ?_, ⟨?_, decode_bounds _⟩, (sendRules_settings_iff _ _).mpr hval⟩, by simp, ?_⟩
       · rw [hsv]; simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
         refine ⟨⟨h5, by omega⟩, ?_⟩
         rw [← hfe]; simpa [definedN] using h6
@@ -755,18 +750,18 @@ theorem write_settings (stream : U32) (flags : U8) (l : http2.SettingList) (st :
     rintro ⟨⟨hin, hc6⟩, -, -, -, -, hsr⟩
     apply hok
     have hbl := bytesOf_length l.span st hin
-    exact ⟨hin, by omega, (sendRules_settings_iff _).mp hsr, by omega⟩
+    exact ⟨hin, by omega, (sendRules_settings_iff _ _).mp hsr, by omega⟩
 
 /-! ## PUSH_PROMISE -/
 
 theorem write_push (stream : U32) (flags : U8) (pr : U32) (frag : fictionet_codec.parse.Span)
     (pad : Option fictionet_codec.parse.Span) (st : List U8) :
-    match writeN ⟨stream, flags, .PushPromise pr frag pad⟩ st with
-    | some (kind, fb, c, padb) => Sendable st ⟨stream, flags, .PushPromise pr frag pad⟩ ∧
+    match writeN role ⟨stream, flags, .PushPromise pr frag pad⟩ st with
+    | some (kind, fb, c, padb) => Sendable role st ⟨stream, flags, .PushPromise pr frag pad⟩ ∧
         octs (fb ++ c ++ padb) = (meaning st ⟨stream, flags, .PushPromise pr frag pad⟩).payload ∧
         (⟨fb.length + c.length + padb.length, kind, flags.val, false, stream.val⟩ : Http2.FrameHeader) =
           (meaning st ⟨stream, flags, .PushPromise pr frag pad⟩).header
-    | none => ¬ Sendable st ⟨stream, flags, .PushPromise pr frag pad⟩ := by
+    | none => ¬ Sendable role st ⟨stream, flags, .PushPromise pr frag pad⟩ := by
   have hfl := u8_lt flags
   have hs := u32_lt stream
   have hp := u32_lt pr
@@ -929,12 +924,12 @@ theorem pri_ok (pri : Option http2.Dependency) :
 
 theorem write_headers (stream : U32) (flags : U8) (frag : fictionet_codec.parse.Span)
     (pri : Option http2.Dependency) (pad : Option fictionet_codec.parse.Span) (st : List U8) :
-    match writeN ⟨stream, flags, .Headers frag pri pad⟩ st with
-    | some (kind, fb, c, padb) => Sendable st ⟨stream, flags, .Headers frag pri pad⟩ ∧
+    match writeN role ⟨stream, flags, .Headers frag pri pad⟩ st with
+    | some (kind, fb, c, padb) => Sendable role st ⟨stream, flags, .Headers frag pri pad⟩ ∧
         octs (fb ++ c ++ padb) = (meaning st ⟨stream, flags, .Headers frag pri pad⟩).payload ∧
         (⟨fb.length + c.length + padb.length, kind, flags.val, false, stream.val⟩ : Http2.FrameHeader) =
           (meaning st ⟨stream, flags, .Headers frag pri pad⟩).header
-    | none => ¬ Sendable st ⟨stream, flags, .Headers frag pri pad⟩ := by
+    | none => ¬ Sendable role st ⟨stream, flags, .Headers frag pri pad⟩ := by
   have hfl := u8_lt flags
   have hs := u32_lt stream
   rcases pri with _ | d <;>
@@ -1203,12 +1198,12 @@ theorem write_headers (stream : U32) (flags : U8) (frag : fictionet_codec.parse.
 /-- `Frame::emitter`'s layout against the spec's sender, for every frame:
 it lays a frame out exactly when a sender may write its meaning, and then
 its octets are that meaning's payload under that meaning's header. -/
-theorem write_rfc (f : http2.Frame) (st : List U8) :
-    match writeN f st with
-    | some (kind, fb, c, padb) => Sendable st f ∧ octs (fb ++ c ++ padb) = (meaning st f).payload ∧
+theorem write_rfc (role : http2.Role) (f : http2.Frame) (st : List U8) :
+    match writeN role f st with
+    | some (kind, fb, c, padb) => Sendable role st f ∧ octs (fb ++ c ++ padb) = (meaning st f).payload ∧
         (⟨fb.length + c.length + padb.length, kind, f.flags.val, false, f.stream.val⟩ : Http2.FrameHeader) =
           (meaning st f).header
-    | none => ¬ Sendable st f := by
+    | none => ¬ Sendable role st f := by
   obtain ⟨stream, flags, payload⟩ := f
   cases payload with
   | Data d pad => exact write_data stream flags d pad st

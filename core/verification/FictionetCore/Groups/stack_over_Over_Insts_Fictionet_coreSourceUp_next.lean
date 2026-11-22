@@ -3,7 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.stack_Up
-public import FictionetCore.Groups.stack_over_Over
+public import FictionetCore.Groups.stack_over_Wakes
+public import FictionetCore.Groups.stack_over_UPPER
+public import FictionetCore.Groups.stack_over_Over_change
 public import FictionetCore.Groups.stack_over_Over_Insts_Fictionet_coreSourceUp_octets
 public import FictionetCore.Groups.stack_over_Over_Insts_Fictionet_coreSourceUp_discard
 public import FictionetCore.Groups.stack_over_Over_Insts_Fictionet_coreSourceUp_front
@@ -37,8 +39,9 @@ def stack.over.Over.Insts.Fictionet_coreSourceUp.next
   (SourceUUpInst : Source U (stack.Up O)) (self : stack.over.Over L R U F G) :
   Result ((Option (stack.Up O)) × (stack.over.Over L R U F G))
   := do
-  let (o, t) ← SourceUUpInst.next self.upper
-  ok (o, { self with upper := t })
+  let self1 ← stack.over.Over.change self stack.over.UPPER
+  let (o, t) ← SourceUUpInst.next self1.upper
+  ok (o, { self1 with upper := t })
 
 /-- Trait implementation: [fictionet_core::stack::over::{impl fictionet_core::Source<fictionet_core::stack::Up<O>> for fictionet_core::stack::over::Over<L, R, U, F, G>}]
     Source: 'core/src/stack/over.rs' -/
