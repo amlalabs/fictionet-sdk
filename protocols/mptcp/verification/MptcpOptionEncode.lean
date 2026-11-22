@@ -201,6 +201,50 @@ theorem emits_capable (c : mptcp.Capable) (bytes : Slice U8) : Emits bytes (.Cap
       rcases keys <;> split_ifs at hs <;> cases ack <;>
         simp_all [MptcpSpec.capableSenderOk, MptcpOptionDecode.flags0, MptcpOptionDecode.flags1]
 
+/-- A version-0 MP_CAPABLE without one key or both has no form on any
+segment, and `Capable::sendable` refuses it. -/
+theorem capable_v0_refused (csr nns : Bool) (alg : U8) (keys : mptcp.Keys) (bytes : Slice U8)
+    (hk : ∀ ctx, ¬ Fits ctx (.Capable ⟨0#u8, csr, nns, alg, keys⟩)) :
+    mptcp.MptcpOption.emitter (.Capable ⟨0#u8, csr, nns, alg, keys⟩) bytes = ok (.Err .Value) := by
+  rcases keys with _ | k | ⟨k, r⟩ | ⟨k, r, n, cs⟩
+  · capable_refusal_run
+  · exact absurd (hk ⟨true, false, false⟩) (by simp [Fits])
+  · exact absurd (hk ⟨false, true, false⟩) (by simp [Fits])
+  · capable_refusal_run
+
+/-- Every value the emitter writes has a segment its form belongs to and
+whose flags keep the spec's segment rules. -/
+theorem writes_segment {v : mptcp.MptcpOption} {bytes : Slice U8} (h : Writes v bytes) :
+    ∃ ctx, Fits ctx v ∧ MptcpSpec.senderSegmentOk ctx (abs ctx bytes.val v) := by
+  obtain ⟨l, hrun, -, -⟩ := h
+  cases v with
+  | Capable c =>
+    rcases c with ⟨ver, csr, nns, alg, keys⟩
+    by_cases h0 : ver.val = 0
+    · have hv : ver = 0#u8 := UScalar.eq_of_val_eq (by simpa using h0)
+      subst hv
+      by_cases hk : ∃ ctx, Fits ctx (.Capable ⟨0#u8, csr, nns, alg, keys⟩)
+      · obtain ⟨⟨syn, ack, rst⟩, hf⟩ := hk
+        refine ⟨⟨syn, ack, false⟩, ?_, ?_⟩
+        · rcases keys <;> exact hf
+        · simp [MptcpOptionDecode.abs, MptcpSpec.senderSegmentOk]
+      · rw [capable_v0_refused csr nns alg keys bytes (fun ctx h => hk ⟨ctx, h⟩)] at hrun
+        simp at hrun
+    · rcases keys with _ | k | ⟨k, r⟩ | ⟨k, r, n, cs⟩
+      · exact ⟨⟨true, false, false⟩, by simp [Fits, h0], by simp [MptcpOptionDecode.abs, MptcpSpec.senderSegmentOk]⟩
+      · exact ⟨⟨true, true, false⟩, by simp [Fits, h0], by simp [MptcpOptionDecode.abs, MptcpSpec.senderSegmentOk]⟩
+      · exact ⟨⟨false, true, false⟩, by simp [Fits], by simp [MptcpOptionDecode.abs, MptcpSpec.senderSegmentOk]⟩
+      · exact ⟨⟨false, true, false⟩, by simp [Fits, h0], by simp [MptcpOptionDecode.abs, MptcpSpec.senderSegmentOk]⟩
+  | Join j =>
+    rcases j with ⟨b, id, tok, rnd⟩ | ⟨b, id, hm, rnd⟩ | ⟨hm⟩
+    · exact ⟨⟨true, false, false⟩, by simp [Fits], by simp [MptcpOptionDecode.abs, MptcpSpec.senderSegmentOk]⟩
+    · exact ⟨⟨true, true, false⟩, by simp [Fits], by simp [MptcpOptionDecode.abs, MptcpSpec.senderSegmentOk]⟩
+    · exact ⟨⟨false, true, false⟩, by simp [Fits], by simp [MptcpOptionDecode.abs, MptcpSpec.senderSegmentOk]⟩
+  | TcpRst t r =>
+    exact ⟨⟨false, false, true⟩, by simp [Fits], by simp [MptcpOptionDecode.abs, MptcpSpec.senderSegmentOk]⟩
+  | Dss _ | AddAddr _ | RemoveAddr _ | Prio _ | Fail _ | FastClose _ | Experimental _ _ =>
+    exact ⟨⟨false, true, false⟩, by simp [Fits], by simp [MptcpOptionDecode.abs, MptcpSpec.senderSegmentOk]⟩
+
 /-- Every value: the emitter writes it, or refuses a value it may refuse. -/
 theorem emits (v : mptcp.MptcpOption) (bytes : Slice U8) : Emits bytes v := by
   cases v with

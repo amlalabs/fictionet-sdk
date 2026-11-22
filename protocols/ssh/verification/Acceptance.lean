@@ -6,6 +6,7 @@ import SshRfcWriteCheck
 import SshModesCheck
 import SshAuthWriteCheck
 import SshGreeting
+import SshHostKeyCheck
 
 /-! # RFC acceptance: the SSH codec
 
@@ -50,7 +51,7 @@ open fictionet_proto_ssh
   (witness := SshRfcMessagesCheck.message_witness)
   (mutant ssh.Message.parse := SshRfcMessagesCheck.parseNever)
   (refutes := fun claim => SshRfcMessagesCheck.never_refutes _ (fun _ h => h) claim)
-  (pin := 3890190825687729567)
+  (pin := 9658511728508326663)
 
 #rfc_acceptance SshRfcMessages.check_mpint_rfc
   (witness := SshRfcMessagesCheck.mpint_witness)
@@ -62,7 +63,7 @@ open fictionet_proto_ssh
   (witness := SshRfcWriteCheck.write_witness)
   (mutant ssh.Message.write := SshRfcWriteCheck.writeNever)
   (refutes := fun claim => SshRfcWriteCheck.never_refuted _ (fun _ _ h => h) claim)
-  (pin := 16048561694169258648)
+  (pin := 11245839107744793801)
 
 #rfc_acceptance SshModes.check_modes_rfc
   (witness := SshModesCheck.modes_witness)
@@ -84,6 +85,30 @@ open fictionet_proto_ssh
     (fun _ _ _ _ h => ⟨_, h.1 _ rfl .client⟩) claim)
   (pin := 12701667906749525567)
 
+#rfc_acceptance SshHostKey.rsa_key_parse_rfc
+  (witness := SshHostKeyCheck.parse_witness)
+  (mutant ssh_host.RsaKey.parse := SshHostKeyCheck.keyNever)
+  (refutes := fun claim => SshHostKeyCheck.key_parse_refuted _ (fun _ h => h) claim)
+  (pin := 2555829196037987891)
+
+#rfc_acceptance SshHostKey.rsa_key_write_rfc
+  (witness := SshHostKeyCheck.write_key_witness)
+  (mutant ssh_host.RsaKey.write := SshHostKeyCheck.keyWriteNever)
+  (refutes := fun claim => SshHostKeyCheck.key_write_refuted _ (fun _ _ h => h) claim)
+  (pin := 16515474286480480874)
+
+#rfc_acceptance SshHostKey.rsa_signature_parse_rfc
+  (witness := SshHostKeyCheck.parse_witness)
+  (mutant ssh_host.RsaSignature.parse := SshHostKeyCheck.sigNever)
+  (refutes := fun claim => SshHostKeyCheck.sig_parse_refuted _ (fun _ h => h) claim)
+  (pin := 13591090082894707116)
+
+#rfc_acceptance SshHostKey.rsa_signature_write_rfc
+  (witness := SshHostKeyCheck.write_sig_witness)
+  (mutant ssh_host.RsaSignature.write := SshHostKeyCheck.sigWriteNever)
+  (refutes := fun claim => SshHostKeyCheck.sig_write_refuted _ (fun _ _ h => h) claim)
+  (pin := 10713945993047416011)
+
 #rfc_coverage (spec := SshProtoSpec)
   Ssh.SendPacket => SshRfc.seal_rfc
   Ssh.RecvPacketForm => SshRfc.open_rfc
@@ -95,9 +120,9 @@ open fictionet_proto_ssh
   Ssh.encodeMsg => SshRfcWrite.message_write_rfc
   Ssh.RecvAllowed => SshRfcMessages.message_parse_rfc
   Ssh.Msg.SendValid => SshRfcWrite.message_write_rfc
-  Ssh.decodeHostKey => not covered
-  Ssh.decodeSignature => not covered
-  Ssh.encSignature => not covered
+  Ssh.decodeHostKey => SshHostKey.rsa_key_parse_rfc
+  Ssh.decodeSignature => SshHostKey.rsa_signature_parse_rfc
+  Ssh.encSignature => SshHostKey.rsa_signature_write_rfc
   Ssh.decodeModes => SshModes.check_modes_rfc
   Ssh.encModes => SshModes.check_modes_rfc
   Ssh.AuthSigSendOk => not covered
@@ -117,7 +142,7 @@ open fictionet_proto_ssh
   Ssh.MpintRep => SshRfcMessages.check_mpint_rfc
   Ssh.NatPrime => not covered
   Ssh.PeerIdentOk => not covered
-  Ssh.PublicKeyBlobOk => not covered
+  Ssh.PublicKeyBlobOk => SshHostKey.rsa_key_write_rfc
   Ssh.RecvLimits => not covered
   Ssh.RsaVerifies => not covered
   Ssh.SafePrime => not covered
@@ -131,7 +156,7 @@ open fictionet_proto_ssh
   Ssh.SignatureSendValid => not covered
   Ssh.SignatureVerifies => not covered
   Ssh.ecdhPrivateOk => not covered
-  Ssh.signatureFormatMatches => not covered
+  Ssh.signatureFormatMatches => SshHostKey.rsa_signature_parse_rfc
   Ssh.AuthMethod.SendValid => not covered
   Ssh.ChanReq.SendValid => not covered
   Ssh.ChanType.SendValid => not covered

@@ -155,7 +155,7 @@ theorem frames_rfc (s0 : http3.ReadFrame) (input : List U8) (hlen : input.length
   · rename_i r rest hsplit
     rw [Frames.splitFrames_some _ _ _ hsplit]
     intro h1 h2
-    have hc := hc h1 h2
+    have hc := hc.1 h1 h2
     rcases ho : s.out with _ | ⟨fed | e⟩
     · simp only [ho] at hc
     · rcases fed with f | f
