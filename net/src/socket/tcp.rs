@@ -47,7 +47,6 @@
 //!   segment of text, whichever comes first.
 //! - The hop limit is kept but segments go with the interface's.
 
-use fictionet_layer_boundary::Addresses;
 use fictionet_layer_tcp::{Bound, CallError, Conn, Ends, Nagle, Receive, State as Row};
 use fictionet_proto_tcp::segment::Network;
 
@@ -667,11 +666,5 @@ impl<'a> Socket<'a> {
         let b = second.len().min(data.len() - a);
         data[a..a + b].copy_from_slice(&second[..b]);
         a + b
-    }
-
-    /// The addresses of the connection as IP takes them.
-    #[must_use]
-    pub const fn addresses(&self) -> Addresses {
-        fictionet_layer_tcp::addresses_of(&self.conn.ends.network)
     }
 }

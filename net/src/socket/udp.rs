@@ -13,7 +13,7 @@
 //! of the destination's family, chosen at the poll that sends it; the hop
 //! limit is kept but datagrams go with the interface's.
 
-use fictionet_layer_boundary::Addresses;
+use fictionet_core::Address;
 use fictionet_layer_udp::{Meta, Queue, Socket as Row};
 
 use crate::phy::PacketMeta;
@@ -130,56 +130,28 @@ impl core::fmt::Debug for Socket<'_> {
     }
 }
 
-/// An entry's addresses and port as the remote endpoint and the local
-/// address.
-const fn metadata_of(m: &Meta) -> UdpMetadata {
-    let (remote, local) = match m.addresses {
-        Addresses::V4 {
-            source,
-            destination,
-        } => (
-            IpAddress::Ipv4(Ipv4Address::from_bits(source)),
-            IpAddress::Ipv4(Ipv4Address::from_bits(destination)),
-        ),
-        Addresses::V6 {
-            source,
-            destination,
-        } => (
-            IpAddress::Ipv6(Ipv6Address::from_bits(source)),
-            IpAddress::Ipv6(Ipv6Address::from_bits(destination)),
-        ),
-    };
-    UdpMetadata {
-        endpoint: IpEndpoint::new(remote, m.port),
-        local_address: Some(local),
-        meta: PacketMeta {},
+/// Core's address under smoltcp's name.
+const fn ip_of(a: Address) -> IpAddress {
+    match a {
+        Address::V4(o) => IpAddress::Ipv4(Ipv4Address::from_octets(o)),
+        Address::V6(o) => IpAddress::Ipv6(Ipv6Address::from_octets(o)),
     }
 }
 
-/// The source of a datagram as a half-filled address pair: the
-/// datagram's own, else the socket's, else unspecified (the interface's,
-/// chosen at the poll), of the destination's family.
-const fn source_of(own: Option<IpAddress>, bound: Option<Addresses>, to: IpAddress) -> Addresses {
-    match (own, bound) {
-        (Some(IpAddress::Ipv4(a)), _) => Addresses::V4 {
-            source: a.to_bits(),
-            destination: 0,
-        },
-        (Some(IpAddress::Ipv6(a)), _) => Addresses::V6 {
-            source: a.to_bits(),
-            destination: 0,
-        },
-        (None, Some(bound)) => bound,
-        (None, None) => match to {
-            IpAddress::Ipv4(_) => Addresses::V4 {
-                source: 0,
-                destination: 0,
-            },
-            IpAddress::Ipv6(_) => Addresses::V6 {
-                source: 0,
-                destination: 0,
-            },
-        },
+/// smoltcp's address under core's name.
+const fn address_of(a: IpAddress) -> Address {
+    match a {
+        IpAddress::Ipv4(a) => Address::V4(a.octets()),
+        IpAddress::Ipv6(a) => Address::V6(a.octets()),
+    }
+}
+
+/// An entry's remote endpoint and local address.
+const fn metadata_of(m: &Meta) -> UdpMetadata {
+    UdpMetadata {
+        endpoint: IpEndpoint::new(ip_of(m.remote), m.port),
+        local_address: Some(ip_of(m.local)),
+        meta: PacketMeta {},
     }
 }
 
@@ -215,14 +187,7 @@ impl<'a> Socket<'a> {
         }
         self.row.port = endpoint.port;
         self.row.address = match endpoint.addr {
-            Some(IpAddress::Ipv4(a)) => Some(Addresses::V4 {
-                source: a.to_bits(),
-                destination: 0,
-            }),
-            Some(IpAddress::Ipv6(a)) => Some(Addresses::V6 {
-                source: a.to_bits(),
-                destination: 0,
-            }),
+            Some(a) => Some(address_of(a)),
             None => None,
         };
         Ok(())
@@ -240,8 +205,7 @@ impl<'a> Socket<'a> {
     #[must_use]
     pub const fn endpoint(&self) -> IpListenEndpoint {
         let addr = match self.row.address {
-            Some(Addresses::V4 { source, .. }) => Some(IpAddress::Ipv4(Ipv4Address::from_bits(source))),
-            Some(Addresses::V6 { source, .. }) => Some(IpAddress::Ipv6(Ipv6Address::from_bits(source))),
+            Some(a) => Some(ip_of(a)),
             None => None,
         };
         IpListenEndpoint {
@@ -324,21 +288,26 @@ impl<'a> Socket<'a> {
         self.hop_limit = hop_limit;
     }
 
-    /// The addresses a datagram to `meta` goes with.
-    fn addresses_for(&self, meta: &UdpMetadata) -> Result<Addresses, SendError> {
+    /// The local and remote addresses a datagram to `meta` goes with: its
+    /// own local address, else the socket's, else unspecified (the
+    /// interface's, chosen when it goes).
+    fn addresses_for(&self, meta: &UdpMetadata) -> Result<(Address, Address), SendError> {
         if (self.row.port == 0) | (meta.endpoint.port == 0) | meta.endpoint.addr.is_unspecified() {
             return Err(SendError::Unaddressable);
         }
-        let source = source_of(meta.local_address, self.row.address, meta.endpoint.addr);
-        match (source, meta.endpoint.addr) {
-            (Addresses::V4 { source, .. }, IpAddress::Ipv4(d)) => Ok(Addresses::V4 {
-                source,
-                destination: d.to_bits(),
-            }),
-            (Addresses::V6 { source, .. }, IpAddress::Ipv6(d)) => Ok(Addresses::V6 {
-                source,
-                destination: d.to_bits(),
-            }),
+        let remote = address_of(meta.endpoint.addr);
+        let local = match (meta.local_address, self.row.address) {
+            (Some(a), _) => address_of(a),
+            (None, Some(bound)) => bound,
+            (None, None) => match remote {
+                Address::V4(_) => Address::V4([0; 4]),
+                Address::V6(_) => Address::V6([0; 16]),
+            },
+        };
+        match (local, remote) {
+            (Address::V4(_), Address::V4(_)) | (Address::V6(_), Address::V6(_)) => {
+                Ok((local, remote))
+            }
             _ => Err(SendError::Unaddressable),
         }
     }
@@ -356,8 +325,8 @@ impl<'a> Socket<'a> {
         meta: T,
     ) -> Result<&mut [u8], SendError> {
         let meta = meta.into();
-        let addresses = self.addresses_for(&meta)?;
-        let Some(at) = self.row.tx.reserve(addresses, meta.endpoint.port, size) else {
+        let (local, remote) = self.addresses_for(&meta)?;
+        let Some(at) = self.row.tx.reserve(local, remote, meta.endpoint.port, size) else {
             return Err(SendError::BufferFull);
         };
         Ok(&mut self.row.tx.payload.as_mut()[at..at + size])
@@ -390,8 +359,8 @@ impl<'a> Socket<'a> {
         meta: T,
     ) -> Result<(), SendError> {
         let meta = meta.into();
-        let addresses = self.addresses_for(&meta)?;
-        if self.row.tx.push(addresses, meta.endpoint.port, data) {
+        let (local, remote) = self.addresses_for(&meta)?;
+        if self.row.tx.push(local, remote, meta.endpoint.port, data) {
             Ok(())
         } else {
             Err(SendError::BufferFull)

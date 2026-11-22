@@ -2,10 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Range
-public import FictionetLayerBoundary.Groups.Blank
-public import FictionetLayerBoundary.Groups.Cast
-public import FictionetLayerBoundary.Groups.Frame
-public import FictionetLayerBoundary.Groups.Version
+public import FictionetInterfaceFrames.Groups.Wire
+public import FictionetInterfacePackets.Groups.IpInput
+public import FictionetInterfacePackets.Groups.LinkCast
+public import FictionetLayerLink.Groups.IPV4
+public import FictionetLayerLink.Groups.IPV6
+public import FictionetLayerLink.Groups.input_of
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,8 +29,8 @@ namespace fictionet_layer_link
     Source: 'layers/link/src/lib.rs' -/
 def arrive_ip
   (octets : Slice Std.U8) :
-  Result (fictionet_core.layer.Arrival fictionet_layer_boundary.Frame
-    fictionet_layer_boundary.Blank)
+  Result (fictionet_core.layer.Arrival (fictionet_interface_packets.IpInput
+    Unit) fictionet_interface_frames.Wire)
   := do
   let b ← core.slice.Slice.is_empty octets
   if b
@@ -38,29 +40,21 @@ def arrive_ip
     let i1 ← i >>> 4#i32
     match i1 with
     | 4#uscalar =>
-      let i2 := Slice.len octets
-      ok (fictionet_core.layer.Arrival.Up
-        {
-          start := 0#usize,
-          «end» := i2,
-          said :=
-            {
-              version := fictionet_layer_boundary.Version.V4,
-              cast := fictionet_layer_boundary.Cast.Unicast
-            }
-        })
+      let o ← input_of IPV4 fictionet_interface_packets.LinkCast.Unicast
+      match o with
+      | none => ok fictionet_core.layer.Arrival.Done
+      | some input =>
+        let i2 := Slice.len octets
+        ok (fictionet_core.layer.Arrival.Up
+          { start := 0#usize, «end» := i2, said := input })
     | 6#uscalar =>
-      let i2 := Slice.len octets
-      ok (fictionet_core.layer.Arrival.Up
-        {
-          start := 0#usize,
-          «end» := i2,
-          said :=
-            {
-              version := fictionet_layer_boundary.Version.V6,
-              cast := fictionet_layer_boundary.Cast.Unicast
-            }
-        })
+      let o ← input_of IPV6 fictionet_interface_packets.LinkCast.Unicast
+      match o with
+      | none => ok fictionet_core.layer.Arrival.Done
+      | some input =>
+        let i2 := Slice.len octets
+        ok (fictionet_core.layer.Arrival.Up
+          { start := 0#usize, «end» := i2, said := input })
     | _ => ok fictionet_core.layer.Arrival.Done
 
 end fictionet_layer_link
