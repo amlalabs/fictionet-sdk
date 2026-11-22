@@ -240,20 +240,79 @@ theorem decode_split (l : List U8) (h : 6 ≤ l.length) :
   | a0 :: a1 :: a2 :: a3 :: a4 :: a5 :: r, _ =>
     simp [Http2.decodeSettings]
 
-/-- The settings octets `b` and count `c` that `check_settings` accepts:
-whole settings, each of a value §6.5.2 allows from a client, `c` of them. -/
-def SettingsOk (b : List U8) (c : Nat) : Prop :=
-  b.length % 6 = 0 ∧ (∀ p ∈ Http2.decodeSettings (octs b), Http2.settingValueViolations .server p = []) ∧
+/-- The spec's role for a writer's `Role`. -/
+def roleOf : http2.Role → Http2.Role
+  | .Client => .client
+  | .Server => .server
+
+/-- Whether a writer's `Role` is the server's. -/
+def isServer : http2.Role → Bool
+  | .Client => false
+  | .Server => true
+
+/-- `server_enables_push`, on the setting's numbers. -/
+theorem server_push_eq (role : http2.Role) (st : http2.Setting) :
+    http2.server_enables_push role st = ok (isServer role &&
+      decide ((core.num.U16.from_be_bytes st.id).val = 2) &&
+      decide ((core.num.U32.from_be_bytes st.value).val ≠ 0)) := by
+  unfold http2.server_enables_push
+  simp only [Pz.u16_get, Pz.u32_get, bind_ok]
+  have e1 : ∀ x : U16, decide (x = 2#u16) = decide (x.val = 2) := by
+    intro x
+    by_cases h : x.val = 2
+    · have : x = 2#u16 := UScalar.eq_of_val_eq (by simp [h])
+      simp [this]
+    · have : x ≠ 2#u16 := fun e => h (by rw [e]; rfl)
+      simp [this, h]
+  cases role <;> simp [isServer, e1, bne_u32]
+
+/-- §6.5.1, §6.5.2: a setting a `role` writer may send, on a setting in its
+fields' widths: one the value rules of a server receiver allow
+(`Setting::parse`), and not ENABLE_PUSH other than 0 from a server
+(`server_enables_push`). -/
+theorem send_iff (role : http2.Role) (p : Http2.Setting) (hi : p.id < 2 ^ 16) (hv : p.value < 2 ^ 32) :
+    Http2.settingSendViolations (roleOf role) p = [] ↔
+      Http2.settingValueViolations .server p = [] ∧ ¬ (isServer role = true ∧ p.id = 2 ∧ p.value ≠ 0) := by
+  have hi' : p.id < 65536 := hi
+  have hv' : p.value < 4294967296 := hv
+  unfold Http2.settingValueViolations Http2.settingSendViolations
+  cases h : Http2.SettingId.ofNat p.id with
+  | enablePush =>
+    have h2 := ofNat_push h
+    cases role <;> simp [roleOf, isServer, hi', hv', h2] <;> omega
+  | _ =>
+    have h2 : p.id ≠ 2 := by
+      intro e
+      rw [e] at h
+      simp [Http2.SettingId.ofNat] at h
+    cases role <;> simp [roleOf, isServer, hi', hv', h2]
+
+/-- The settings octets `b` and count `c` that `check_settings` accepts from
+a writer of role `r`: whole settings, each one §6.5.1 and §6.5.2 let a `r`
+endpoint send, `c` of them. -/
+def SettingsOk (r : Http2.Role) (b : List U8) (c : Nat) : Prop :=
+  b.length % 6 = 0 ∧ (∀ p ∈ Http2.decodeSettings (octs b), Http2.settingSendViolations r p = []) ∧
     b.length / 6 = c
 
-instance (b : List U8) (c : Nat) : Decidable (SettingsOk b c) := by
+instance (r : Http2.Role) (b : List U8) (c : Nat) : Decidable (SettingsOk r b c) := by
   unfold SettingsOk; infer_instance
 
-theorem check_loop_spec (count : Usize) : ∀ (n : Nat) (left : Slice U8) (found : Usize),
+theorem decode_bounds6 : ∀ (bs : Http2.Bytes), ∀ p ∈ Http2.decodeSettings bs,
+    p.id < 2 ^ 16 ∧ p.value < 2 ^ 32
+  | i0 :: i1 :: v0 :: v1 :: v2 :: v3 :: rest, p, hp => by
+    simp only [Http2.decodeSettings, List.mem_cons] at hp
+    rcases hp with rfl | hp
+    · exact ⟨by have := Http2.Properties.beNat_lt [i0, i1]; simpa using this,
+        by have := Http2.Properties.beNat_lt [v0, v1, v2, v3]; simpa using this⟩
+    · exact decode_bounds6 rest p hp
+  | [], p, hp | [_], p, hp | [_, _], p, hp | [_, _, _], p, hp | [_, _, _, _], p, hp
+  | [_, _, _, _, _], p, hp => by simp [Http2.decodeSettings] at hp
+
+theorem check_loop_spec (count : Usize) (role : http2.Role) : ∀ (n : Nat) (left : Slice U8) (found : Usize),
     left.val.length = n → found.val + left.val.length / 6 ≤ Usize.max →
-    http2.check_settings_loop count left found ⦃ r =>
+    http2.check_settings_loop count role left found ⦃ r =>
       (r = .Ok () ↔ left.val.length % 6 = 0 ∧
-        (∀ p ∈ Http2.decodeSettings (octs left.val), Http2.settingValueViolations .server p = []) ∧
+        (∀ p ∈ Http2.decodeSettings (octs left.val), Http2.settingSendViolations (roleOf role) p = []) ∧
         found.val + left.val.length / 6 = count.val) ⦄ := by
   intro n
   induction n using Nat.strong_induction_on with
@@ -276,19 +335,50 @@ theorem check_loop_spec (count : Usize) : ∀ (n : Nat) (left : Slice U8) (found
     rw [hr, bind_ok]
     rcases r with ⟨st, after⟩ | e
     · obtain ⟨h6, hafter, hdec, hval⟩ := hm
-      simp only [lift, bind_ok]
-      have hsv : (core.num.Usize.saturating_add found 1#usize).val = found.val + 1 := by
-        rw [Library.usize_sat_add_val]
-        have : 1 ≤ left.val.length / 6 := by omega
-        scalar_tac
-      apply WP.spec_mono (ih (left.val.length - 6) (by omega) after _ (by rw [hafter]; simp)
-        (by rw [hafter, hsv]; simp only [List.length_drop]; omega))
-      intro r hr'
-      rw [hafter, hsv] at hr'
-      rw [decode_split left.val h6, hdec]
-      simp only [List.length_drop, List.cons_append, List.nil_append, List.mem_cons, forall_eq_or_imp,
-        hval, true_and] at hr' ⊢
-      exact hr'.trans ⟨fun ⟨a, b, c⟩ => ⟨by omega, b, by omega⟩, fun ⟨a, b, c⟩ => ⟨by omega, b, by omega⟩⟩
+      have hb := decode_bounds6 (octs (left.val.take 6))
+        ⟨(core.num.U16.from_be_bytes st.id).val, (core.num.U32.from_be_bytes st.value).val⟩
+        (by rw [hdec]; simp)
+      simp only [lift, bind_ok, server_push_eq]
+      show WP.spec (if (isServer role && decide ((core.num.U16.from_be_bytes st.id).val = 2) &&
+          decide ((core.num.U32.from_be_bytes st.value).val ≠ 0)) = true then
+          ok (core.result.Result.Err http2.Error.Setting)
+        else http2.check_settings_loop count role after (core.num.Usize.saturating_add found 1#usize)) _
+      by_cases hsp : isServer role = true ∧ (core.num.U16.from_be_bytes st.id).val = 2 ∧
+          (core.num.U32.from_be_bytes st.value).val ≠ 0
+      · obtain ⟨hs1, hs2, hs3⟩ := hsp
+        have hcond : (isServer role && decide ((core.num.U16.from_be_bytes st.id).val = 2) &&
+            decide ((core.num.U32.from_be_bytes st.value).val ≠ 0)) = true := by
+          simp [hs1, hs2, hs3]
+        simp only [hcond, ↓reduceIte]
+        rw [WP.spec_ok]
+        constructor
+        · intro h
+          cases h
+        rintro ⟨-, h2, -⟩
+        have := h2 ⟨(core.num.U16.from_be_bytes st.id).val, (core.num.U32.from_be_bytes st.value).val⟩
+          (by rw [decode_split left.val h6, hdec]; simp)
+        rw [send_iff role _ hb.1 hb.2] at this
+        exact (this.2 ⟨hs1, hs2, hs3⟩).elim
+      · have hsp' : (isServer role && decide ((core.num.U16.from_be_bytes st.id).val = 2) &&
+            decide ((core.num.U32.from_be_bytes st.value).val ≠ 0)) = false := by
+          rw [Bool.eq_false_iff]
+          intro hc
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+          exact hsp ⟨hc.1.1, hc.1.2, hc.2⟩
+        have hhead := (send_iff role _ hb.1 hb.2).mpr ⟨hval, hsp⟩
+        simp only [hsp', Bool.false_eq_true, ↓reduceIte]
+        have hsv : (core.num.Usize.saturating_add found 1#usize).val = found.val + 1 := by
+          rw [Library.usize_sat_add_val]
+          have : 1 ≤ left.val.length / 6 := by omega
+          scalar_tac
+        apply WP.spec_mono (ih (left.val.length - 6) (by omega) after _ (by rw [hafter]; simp)
+          (by rw [hafter, hsv]; simp only [List.length_drop]; omega))
+        intro r hr'
+        rw [hafter, hsv] at hr'
+        rw [decode_split left.val h6, hdec]
+        simp only [List.length_drop, List.cons_append, List.nil_append, List.mem_cons, forall_eq_or_imp,
+          hhead, true_and] at hr' ⊢
+        exact hr'.trans ⟨fun ⟨a, b, c⟩ => ⟨by omega, b, by omega⟩, fun ⟨a, b, c⟩ => ⟨by omega, b, by omega⟩⟩
     · simp only [WP.spec_ok]
       have hl0 : left.val.length ≠ 0 := h0
       cases e <;> simp only at hm
@@ -297,7 +387,10 @@ theorem check_loop_spec (count : Usize) : ∀ (n : Nat) (left : Slice U8) (found
       all_goals rintro ⟨-, h2, -⟩
       all_goals obtain ⟨h6, p, hp, hw⟩ := hm
       all_goals obtain ⟨w, hw1, -⟩ := hw .server
-      all_goals rw [h2 p (by rw [decode_split _ h6, hp]; simp)] at hw1
+      all_goals have hb := decode_bounds6 _ p (by rw [hp]; simp)
+      all_goals have hp2 := h2 p (by rw [decode_split _ h6, hp]; simp)
+      all_goals rw [send_iff role p hb.1 hb.2] at hp2
+      all_goals rw [hp2.1] at hw1
       all_goals cases hw1
 
 /-! ## The fixed fields of each payload -/
@@ -318,7 +411,7 @@ theorem put_dependency_spec (fields : Std.Array U8 8#usize) (len : Usize) (d : h
 
 /-- What `emit_payload` accepts, from the storage `st` and the fixed fields
 `fb` so far: the frame type, the content span, and the fixed fields. -/
-def payN (f : http2.Frame) (st : List U8) (fb : List U8) :
+def payN (role : http2.Role) (f : http2.Frame) (st : List U8) (fb : List U8) :
     Option (Nat × Option fictionet_codec.parse.Span × List U8) :=
   match f.payload with
   | .Data d _ => some (0, some d, fb)
@@ -329,7 +422,8 @@ def payN (f : http2.Frame) (st : List U8) (fb : List U8) :
   | .Priority d => some (2, none, fb ++ http2.Dependency.bytes d)
   | .Reset c => some (3, none, fb ++ (core.num.U32.to_be_bytes c).val)
   | .Settings l =>
-    if Inside l.span st ∧ SettingsOk (bytesOf l.span st) l.count.val then some (4, some l.span, fb)
+    if Inside l.span st ∧ SettingsOk (roleOf role) (bytesOf l.span st) l.count.val then
+      some (4, some l.span, fb)
     else none
   | .PushPromise pr frag _ =>
     if pr.val = 0 ∨ 2147483647 < pr.val then none
@@ -344,10 +438,11 @@ def payN (f : http2.Frame) (st : List U8) (fb : List U8) :
   | .Continuation sp => some (9, some sp, fb)
   | .Unknown k b => if k.val ≤ 9 then none else some (k.val, some b, fb)
 
-theorem emit_payload_spec (f : http2.Frame) (st : Slice U8) (fields : Std.Array U8 8#usize)
+theorem emit_payload_spec (role : http2.Role) (f : http2.Frame) (st : Slice U8)
+    (fields : Std.Array U8 8#usize)
     (len : Usize) (hlen : len.val ≤ (if padSpanOf f.payload = none then 0 else 1)) :
-    http2.Frame.emit_payload f st fields len ⦃ r fields' len' =>
-      match payN f st.val (fields.val.take len.val), r with
+    http2.Frame.emit_payload f role st fields len ⦃ r fields' len' =>
+      match payN role f st.val (fields.val.take len.val), r with
       | some (kind, sp, fb), .Ok (k, sp') => k.val = kind ∧ sp' = sp ∧ len'.val = fb.length ∧
           fields'.val.take len'.val = fb
       | none, .Err _ => True
@@ -469,15 +564,15 @@ theorem emit_payload_spec (f : http2.Frame) (st : Slice U8) (fields : Std.Array 
     · obtain ⟨hin, hv⟩ := hm
       simp only [ok_or_some, branch_ok, bind_ok, http2.check_settings]
       have hvl : v.val.length ≤ Usize.max := by scalar_tac
-      step with check_loop_spec l.count v.val.length v 0#usize rfl (by simp; omega) as ⟨r1, hr1⟩
+      step with check_loop_spec l.count role v.val.length v 0#usize rfl (by simp; omega) as ⟨r1, hr1⟩
       rcases r1 with _ | e
       · have hc := hr1.mp rfl
         simp only [branch_ok, bind_ok, WP.spec_ok, WP.uncurry'_pair]
-        have hok : SettingsOk (bytesOf l.span st.val) l.count.val := by
+        have hok : SettingsOk (roleOf role) (bytesOf l.span st.val) l.count.val := by
           rw [← hv]; simpa [SettingsOk] using hc
         simp only [hin, hok, and_self, ↓reduceIte]
         simp <;> omega
-      · have hc : ¬ SettingsOk (bytesOf l.span st.val) l.count.val := by
+      · have hc : ¬ SettingsOk (roleOf role) (bytesOf l.span st.val) l.count.val := by
           rw [← hv]; intro h; have := hr1.mpr (by simpa [SettingsOk] using h); cases this
         simp [hc, branch_err, residual_err, bind_ok, WP.spec_ok]
   all_goals done
@@ -488,12 +583,16 @@ theorem emit_payload_spec (f : http2.Frame) (st : Slice U8) (fields : Std.Array 
 it (`fieldsN`) and the sender's (`sendValid`, the largest
 SETTINGS_MAX_FRAME_SIZE, the reserved bit unset). -/
 def HdrOk (l k fl s : Nat) : Prop :=
-  (∃ w, fieldsN l k fl s = .Ok w) ∧ Http2.FrameHeader.sendValid Http2.maxMaxFrameSize ⟨l, k, fl, false, s⟩ = true
+  (∃ w, fieldsN 16777215 l k fl s = .Ok w) ∧ Http2.FrameHeader.sendValid Http2.maxMaxFrameSize ⟨l, k, fl, false, s⟩ = true
 
 theorem hdrOk_small {l k fl s : Nat} (h : HdrOk l k fl s) : l ≤ 16777215 := by
   obtain ⟨⟨w, hw⟩, -⟩ := h
   unfold fieldsN at hw
   split_ifs at hw <;> first | omega | cases hw
+
+theorem max_frame_cast : (UScalar.cast .U32 http2.MAX_FRAME_SIZE).val = 16777215 := by
+  unfold http2.MAX_FRAME_SIZE
+  simp [UScalar.cast_val_eq]
 
 theorem finish_spec (f : http2.Frame) (kind : U8) (fields : Std.Array U8 8#usize) (len : Usize)
     (content padding : Slice U8) :
@@ -523,8 +622,8 @@ theorem finish_spec (f : http2.Frame) (kind : U8) (fields : Std.Array U8 8#usize
       rw [hv2] at hr0a hr0b
       by_cases h3 : len.val + content.val.length + padding.val.length ≤ U32.max
       · obtain ⟨x, rfl, hx⟩ := hr0a h3
-        simp only [core.result.Result.map_err, bind_ok, branch_ok, fields_eq]
-        cases hfN : fieldsN x.val kind.val f.flags.val f.stream.val with
+        simp only [core.result.Result.map_err, bind_ok, branch_ok, fields_eq, max_frame_cast]
+        cases hfN : fieldsN 16777215 x.val kind.val f.flags.val f.stream.val with
         | Err e =>
           simp only [fieldsR, hfN, branch_err, residual_err, bind_ok, WP.spec_ok]
           rintro ⟨⟨w, hw⟩, -⟩
@@ -726,7 +825,7 @@ theorem putFrame_emit (e : http2.PutFrame) (hha : e.header.at.val = 0) (hat : e.
 
 instance (l k fl s : Nat) : Decidable (HdrOk l k fl s) := by
   unfold HdrOk
-  cases h : fieldsN l k fl s with
+  cases h : fieldsN 16777215 l k fl s with
   | Ok w =>
     exact if hs : Http2.FrameHeader.sendValid Http2.maxMaxFrameSize ⟨l, k, fl, false, s⟩ = true
       then isTrue ⟨⟨w, rfl⟩, hs⟩ else isFalse (fun ⟨_, h2⟩ => hs h2)
@@ -740,11 +839,12 @@ def contentN (sp : Option fictionet_codec.parse.Span) (st : List U8) : Option (L
 
 /-- What `Frame::emitter` writes for a frame from the storage `st`: its
 type, fixed fields, content and padding, or `none` for a refusal. -/
-def writeN (f : http2.Frame) (st : List U8) : Option (Nat × List U8 × List U8 × List U8) :=
+def writeN (role : http2.Role) (f : http2.Frame) (st : List U8) :
+    Option (Nat × List U8 × List U8 × List U8) :=
   match padN f st with
   | none => none
   | some (fb, pad) =>
-    match payN f st fb with
+    match payN role f st fb with
     | none => none
     | some (kind, sp, fb') =>
       match contentN sp st with
@@ -774,14 +874,15 @@ theorem padN_len {f : http2.Frame} {st fb pad : List U8} (h : padN f st = some (
         obtain ⟨rfl, -⟩ := h
         simp
 
-theorem finish_post (f : http2.Frame) (st : List U8) (k : U8) (fields2 : Std.Array U8 8#usize)
+theorem finish_post (role : http2.Role) (f : http2.Frame) (st : List U8) (k : U8)
+    (fields2 : Std.Array U8 8#usize)
     (len1 : Usize) (content v : Slice U8) (fb pad fb' c : List U8) (kind : Nat)
     (sp : Option fictionet_codec.parse.Span)
-    (hpad : padN f st = some (fb, pad)) (hpay : payN f st fb = some (kind, sp, fb'))
+    (hpad : padN f st = some (fb, pad)) (hpay : payN role f st fb = some (kind, sp, fb'))
     (hc : contentN sp st = some c) (hk : k.val = kind) (hl1 : len1.val = fb'.length)
     (hf2 : fields2.val.take len1.val = fb') (hcv : content.val = c) (hv : v.val = pad) :
     http2.Frame.finish_emitter f k fields2 len1 content v ⦃ r =>
-      match writeN f st, r with
+      match writeN role f st, r with
       | some (kind, fb, c, pad), .Ok e =>
         HdrOk (fb.length + c.length + pad.length) kind f.flags.val f.stream.val ∧
         octs e.header.bytes.val =
@@ -792,7 +893,7 @@ theorem finish_post (f : http2.Frame) (st : List U8) (k : U8) (fields2 : Std.Arr
       | _, _ => False ⦄ := by
   apply WP.spec_mono (finish_spec f k fields2 len1 content v)
   intro r hr
-  have hw : writeN f st = if HdrOk (fb'.length + c.length + pad.length) kind f.flags.val f.stream.val
+  have hw : writeN role f st = if HdrOk (fb'.length + c.length + pad.length) kind f.flags.val f.stream.val
       then some (kind, fb', c, pad) else none := by
     simp only [writeN, hpad, hpay, hc]
   have hL : len1.val + content.val.length + v.val.length = fb'.length + c.length + pad.length := by
@@ -805,9 +906,9 @@ theorem finish_post (f : http2.Frame) (st : List U8) (k : U8) (fields2 : Std.Arr
   · rw [hw, ite_eq_right_of_eq_false _ _ (eq_false hr)]
     trivial
 
-theorem emitter_spec (f : http2.Frame) (st : Slice U8) :
-    http2.Frame.emitter f st ⦃ r =>
-      match writeN f st.val, r with
+theorem emitter_spec (role : http2.Role) (f : http2.Frame) (st : Slice U8) :
+    http2.Frame.emitter f role st ⦃ r =>
+      match writeN role f st.val, r with
       | some (kind, fb, c, pad), .Ok e =>
         HdrOk (fb.length + c.length + pad.length) kind f.flags.val f.stream.val ∧
         octs e.header.bytes.val =
@@ -830,10 +931,10 @@ theorem emitter_spec (f : http2.Frame) (st : Slice U8) :
     rcases r with v | e
     · obtain ⟨hv, hlen, hfb⟩ := hp
       simp only [branch_ok, bind_ok]
-      step with emit_payload_spec f st fields1 len (by rw [hlen]; exact padN_len hpad) as
+      step with emit_payload_spec role f st fields1 len (by rw [hlen]; exact padN_len hpad) as
         ⟨r1, fields2, len1, hq⟩
       rw [hfb] at hq
-      cases hpay : payN f st.val fb with
+      cases hpay : payN role f st.val fb with
       | none =>
         simp only [hpay] at hq
         rcases r1 with v1 | e1
@@ -848,7 +949,7 @@ theorem emitter_spec (f : http2.Frame) (st : Slice U8) :
           simp only [branch_ok, bind_ok]
           rcases sp' with _ | sp
           · step*
-            exact finish_post f st.val k fields2 len1 content v fb pad fb' [] kind none hpad hpay rfl hk hl1 hf2
+            exact finish_post role f st.val k fields2 len1 content v fb pad fb' [] kind none hpad hpay rfl hk hl1 hf2
               (by rw [content_post]; exact empty_val) hv
           · obtain ⟨o, ho, hm⟩ := span_of_eq sp st
             step*
@@ -862,7 +963,7 @@ theorem emitter_spec (f : http2.Frame) (st : Slice U8) :
               subst ho'
               obtain ⟨hin, hcv⟩ := hm
               simp only [ok_or_some, branch_ok, bind_ok]
-              exact finish_post f st.val k fields2 len1 cv v fb pad fb' (bytesOf sp st.val) kind (some sp)
+              exact finish_post role f st.val k fields2 len1 cv v fb pad fb' (bytesOf sp st.val) kind (some sp)
                 hpad hpay (by simp [contentN, hin]) hk hl1 hf2 hcv hv
         · exact hq.elim
     · exact hp.elim

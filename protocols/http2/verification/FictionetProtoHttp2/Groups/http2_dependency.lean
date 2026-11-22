@@ -406,7 +406,7 @@ def http2.FrameParser.advance_byte
         match cf1 with
         | core.ops.control_flow.ControlFlow.Continue val1 =>
           let fh ← fictionet_codec.parse.Fed.found val1
-          let r1 ← http2.FrameHeader.fields fh
+          let r1 ← http2.FrameHeader.fields fh self.payload_bytes_max
           let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf2 with
           | core.ops.control_flow.ControlFlow.Continue val2 =>

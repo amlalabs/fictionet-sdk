@@ -33,6 +33,8 @@ structure Cfg where
   pad : Nat
   payload : http2.Payload
   out : Option (core.result.Result (fictionet_codec.parse.Fed http2.Frame) http2.Error)
+  /-- The receiver's SETTINGS_MAX_FRAME_SIZE, `payload_bytes_max`. -/
+  mx : U32
 
 /-- The translated parser a `Cfg` stands for. -/
 def Cfg.toP (c : Cfg) : http2.FrameParser where
@@ -49,6 +51,7 @@ def Cfg.toP (c : Cfg) : http2.FrameParser where
   pad := uz c.pad
   payload := c.payload
   out := c.out
+  payload_bytes_max := c.mx
 
 /-- Every number fits its field. -/
 structure Cfg.Fits (c : Cfg) : Prop where
@@ -66,19 +69,21 @@ def hp0 : http2.HeaderParser :=
   { header := { length := 0#u32, kind := 0#u8, flags := 0#u8, stream := 0#u32 },
     read := 0#u8, given := false, out := none }
 
-/-- The frame parser before any octet. -/
-def c0 : Cfg :=
+/-- The frame parser with limit `mx` before any octet. -/
+def c0 (mx : U32) : Cfg :=
   { hp := hp0, seen := { length := 0#u32, kind := 0#u8, flags := 0#u8, stream := 0#u32 },
     fields := 0, fieldsRead := 0, setting := 0, settingRead := 0, state := .Header,
     read := 0, want := 0, left := 0, pad := 0,
-    payload := .Ping (Array.repeat 8#usize 0#u8), out := none }
+    payload := .Ping (Array.repeat 8#usize 0#u8), out := none, mx := mx }
 
-theorem parser_eq : http2.Frame.parser = ok c0.toP := by
+theorem parser_eq (mx : U32) : http2.Frame.parser mx = ok (c0 mx).toP := by
   simp only [http2.Frame.parser, http2.FrameHeader.parser, bind_ok, Cfg.toP, c0, hp0]
   congr
 
-/-- A parser that holds the refusal `e` alone. -/
-def refusal (e : http2.Error) : Cfg := { c0 with state := .Given, out := some (.Err e) }
+@[simp] theorem c0_mx (mx : U32) : (c0 mx).mx = mx := rfl
+
+/-- A parser with limit `mx` that holds the refusal `e` alone. -/
+def refusal (mx : U32) (e : http2.Error) : Cfg := { c0 mx with state := .Given, out := some (.Err e) }
 
 /-! ## The header parser -/
 
@@ -182,13 +187,14 @@ def fixedN (kind flags : Nat) : Nat :=
   else if kind = 6 ∨ kind = 7 then 8
   else 0
 
-/-- `FrameHeader::fields`: the octets of fixed fields a frame header
-promises, the Pad Length octet included, or the refusal of the header. -/
-def fieldsN (len kind flags stream : Nat) : core.result.Result Nat http2.Error :=
+/-- `FrameHeader::fields` with limit `mx`: the octets of fixed fields a
+frame header promises, the Pad Length octet included, or the refusal of the
+header. -/
+def fieldsN (mx len kind flags stream : Nat) : core.result.Result Nat http2.Error :=
   if 2147483647 < stream then .Err .Stream
   else if ¬ streamOkN kind stream then .Err .Stream
   else if ¬ lengthOkN kind flags len then .Err .Length
-  else if 16777215 < len then .Err .Length
+  else if mx < len then .Err .Length
   else if len < (if paddedN kind flags then 1 else fixedN kind flags) then .Err .Length
   else .Ok (fixedN kind flags)
 
@@ -319,21 +325,19 @@ theorem fixed_fields_eq (kind flags : U8) :
     split_ifs <;> simp_all [uz_add]
 
 /-- What `FrameHeader::fields` gives, as a translated result. -/
-def fieldsR (len kind flags stream : Nat) : core.result.Result Usize http2.Error :=
-  match fieldsN len kind flags stream with
+def fieldsR (mx len kind flags stream : Nat) : core.result.Result Usize http2.Error :=
+  match fieldsN mx len kind flags stream with
   | .Ok n => .Ok (uz n)
   | .Err e => .Err e
 
 theorem fixedN_le (kind flags : Nat) : fixedN kind flags ≤ 8 := by
   unfold fixedN; split_ifs <;> omega
 
-theorem fields_eq (H : http2.FrameHeader) :
-    http2.FrameHeader.fields H = ok (fieldsR H.length.val H.kind.val H.flags.val H.stream.val) := by
+theorem fields_eq (H : http2.FrameHeader) (mx : U32) :
+    http2.FrameHeader.fields H mx =
+      ok (fieldsR mx.val H.length.val H.kind.val H.flags.val H.stream.val) := by
   obtain ⟨len, kind, flags, stream⟩ := H
   have hl := u32_lt len
-  have cmax : UScalar.cast .U32 http2.MAX_FRAME_SIZE = u32 16777215 := by
-    unfold http2.MAX_FRAME_SIZE
-    apply UScalar.eq_of_val_eq; rw [u32_val]; simp [UScalar.cast_val_eq]
   have clen : UScalar.cast .Usize len = uz len.val := by
     apply UScalar.eq_of_val_eq; rw [UScalar.cast_val_eq, uz_val_lt _ hl]
     exact Nat.mod_eq_of_lt (lt_of_lt_of_le hl usize_big)
@@ -345,7 +349,7 @@ theorem fields_eq (H : http2.FrameHeader) :
     uz_val_lt _ (by have := fixedN_le kind.val flags.val; omega)
   have hfx := fixedN_le kind.val flags.val
   unfold http2.FrameHeader.fields fieldsR fieldsN
-  simp only [stream_allowed_eq, length_allowed_eq, fixed_fields_eq, padded_eq, cmax, clen, lift,
+  simp only [stream_allowed_eq, length_allowed_eq, fixed_fields_eq, padded_eq, clen, lift,
     bind_ok]
   by_cases a : 2147483647 < stream.val
   · have : stream > http2.MAX_WINDOW := by
@@ -358,12 +362,10 @@ theorem fields_eq (H : http2.FrameHeader) :
     · simp only [b, ↓reduceIte, not_true_eq_false]
       by_cases c : lengthOkN kind.val flags.val len.val = true
       · simp only [c, ↓reduceIte, not_true_eq_false]
-        by_cases d : 16777215 < len.val
-        · have : len > u32 16777215 := by
-            show (u32 16777215).val < len.val; rw [u32_val]; omega
+        by_cases d : mx.val < len.val
+        · have : len > mx := d
           simp [this, d]
-        · have : ¬ len > u32 16777215 := by
-            show ¬ (u32 16777215).val < len.val; rw [u32_val]; omega
+        · have : ¬ len > mx := d
           simp only [this, ↓reduceIte, d]
           by_cases p : paddedN kind.val flags.val = true
           · simp only [p, ↓reduceIte, h1]
