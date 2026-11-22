@@ -134,7 +134,7 @@ fn ipv4_fragments_are_reassembled_and_handed_up_from_the_layer() {
     let r = held_range(l.arrive(5, &V4, &frag4(17, 7, 2, false, 0, &data[16..])));
     assert_eq!((r.start, r.end), (20, 44));
     assert_eq!(r.said.protocol, 17);
-    assert_eq!(r.said.kind, Kind::Unit);
+    assert_eq!(r.said.kind, Kind::Payload);
     let d = l.held().to_vec();
     let h = header_ok4(&d).expect("the whole datagram's header, its checksum right");
     assert_eq!((h.total, h.fragment, h.protocol), (44, false, 17));

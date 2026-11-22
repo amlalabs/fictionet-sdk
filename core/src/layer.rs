@@ -228,7 +228,6 @@ where
             match upper.arrive(now, &range.said, &octets[start..range.end]) {
                 Arrival::Up(inner) => {
                     *passed = Some(range);
-                    *holder = Holder::Arrival;
                     Arrival::Up(Range {
                         start: start + inner.start,
                         end: start + inner.end,
@@ -255,7 +254,8 @@ where
 /// The upper layer's arrival on the range `range` of the unit the lower
 /// layer holds: the lower layer lets the unit go once the upper is done
 /// with it, unless the upper hands it on up from there.
-#[inline(always)]
+#[cold]
+#[inline(never)]
 fn arrive_held<L, U>(
     lower: &mut L,
     upper: &mut U,

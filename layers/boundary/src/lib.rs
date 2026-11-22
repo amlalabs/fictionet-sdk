@@ -69,8 +69,9 @@ pub struct Datagram {
 /// What the octets IP hands a transport are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
-    /// A unit of the transport: a segment, a datagram.
-    Unit,
+    /// The transport's own unit: a segment, a datagram. (Not `Unit`, a
+    /// name Lean's prelude holds.)
+    Payload,
     /// An ICMP or `ICMPv6` error about a unit this host sent, for the
     /// transport that sent it (RFC 1122 sections 3.2.2 and 4.1.3.3, RFC
     /// 4443 section 2.4 (a)): the octets are the quoted unit, from its

@@ -373,7 +373,7 @@ fn deliver(host: &mut Host, now: u64, h: &V6, d: &[u8]) -> Arrival<Datagram, Bla
                 destination: h.destination,
             },
             protocol: h.protocol,
-            kind: Kind::Unit,
+            kind: Kind::Payload,
         },
     })
 }
@@ -543,6 +543,8 @@ fn echo(host: &mut Host, h: &V6, p: &[u8]) {
 
 /// A fragment `p` of a packet to this node (RFC 8200 section 4.5), its
 /// Fragment header at `h.start`.
+#[cold]
+#[inline(never)]
 fn fragment<B: AsRef<[u8]> + AsMut<[u8]>>(
     ip: &mut Ip<B>,
     now: u64,

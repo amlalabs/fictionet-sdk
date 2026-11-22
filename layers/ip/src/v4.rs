@@ -227,7 +227,7 @@ fn deliver(host: &mut Host, now: u64, h: &V4, cast: Cast4, d: &[u8]) -> Arrival<
                 destination: h.destination,
             },
             protocol: h.protocol,
-            kind: Kind::Unit,
+            kind: Kind::Payload,
         },
     })
 }
@@ -347,6 +347,8 @@ fn echo(host: &mut Host, h: &V4, p: &[u8]) {
 /// A fragment `p` of a datagram to this host (RFC 791 section 3.2): its
 /// data placed in the slot of its key, and the datagram it completes
 /// handed up from the slot.
+#[cold]
+#[inline(never)]
 fn fragment<B: AsRef<[u8]> + AsMut<[u8]>>(
     ip: &mut Ip<B>,
     now: u64,

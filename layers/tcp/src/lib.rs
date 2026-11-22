@@ -1,4 +1,8 @@
 #![no_std]
+#![allow(
+    clippy::inline_always,
+    reason = "the fused pass is the design: the arrival inlines into the stack's one call"
+)]
 //! TCP as one layer of Fictionet's fused stack (RFC 9293, with RFC 7323's
 //! window scaling and timestamps, RFC 6298's retransmission timer, RFC
 //! 5681's congestion control and RFC 5961's checks).
@@ -279,6 +283,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
         }
     }
 
+    /// The row holding the connection with `ends`, synchronizing or
+    /// synchronized; a listener does not count.
+    #[must_use]
+    pub fn connection(&self, ends: &Ends) -> Option<usize> {
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(row) = self.rows.row(at)
+                && matches!(matches_row(row, ends), Match::Connection)
+            {
+                return Some(at);
+            }
+            at += 1;
+        }
+        None
+    }
+
     /// Queues a reset for `ends`, unless the queue is full.
     const fn owe(&mut self, ends: Ends, reply: Reply) {
         if self.owed_len == OWED_MAX {
@@ -310,6 +331,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
     /// an ICMP error message passed up from the IP layer, directing it to
     /// the connection that created the error"). The quote must hold the
     /// ports and the sequence number (RFC 792 quotes eight octets).
+    #[cold]
+    #[inline(never)]
     pub fn report(&mut self, network: &Network, message: Message, quoted: &[u8]) {
         if quoted.len() < 8 {
             return;
@@ -325,17 +348,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
             local_port: source_port,
             remote_port: destination_port,
         };
-        let Some(at) = self.find(&ends) else {
+        let Some(at) = self.connection(&ends) else {
             return;
         };
         let effect = match self.rows.row_mut(at) {
-            Some(row) => {
-                if matches!(matches_row(row, &ends), Match::Connection) {
-                    row.icmp_error(message, seq)
-                } else {
-                    Effect::Kept
-                }
-            }
+            Some(row) => row.icmp_error(message, seq),
             None => Effect::Kept,
         };
         if matches!(effect, Effect::Abort) {
@@ -606,7 +623,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Layer for Tcp<B, R> {
     type Refusal = PortRefusal;
     type UpperRefusal = Blank;
 
-    #[inline]
+    // The transports are where a frame's call ends: inlined at the one
+    // hot site, though a held unit's cold path calls them too.
+    #[inline(always)]
     fn arrive(&mut self, now: u64, below: &Datagram, octets: &[u8]) -> Arrival<Blank, PortRefusal> {
         let network = network_of(&below.addresses);
         if let Kind::Error(message) = below.kind {
@@ -641,7 +660,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Layer for Tcp<B, R> {
                 requested: Datagram {
                     addresses: addresses_of(&network),
                     protocol: PROTOCOL,
-                    kind: Kind::Unit,
+                    kind: Kind::Payload,
                 },
             }),
             None => None,
