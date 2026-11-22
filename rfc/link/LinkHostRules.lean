@@ -578,6 +578,22 @@ inductive Ipv4Sent where
   | request (wire : Bytes)
 deriving DecidableEq, Repr
 
+/-
+RFC 894, Address Mappings, verbatim:
+
+   Broadcast Address
+
+      The broadcast Internet address (the address on that network with a
+      host part of all binary ones) should be mapped to the broadcast
+      Ethernet address (of all binary ones, FF-FF-FF-FF-FF-FF hex).
+
+RFC 1112 section 6.4, verbatim:
+
+   An IP host group address is mapped to an Ethernet multicast address
+   by placing the low-order 23-bits of the IP address into the low-order
+   23 bits of the Ethernet multicast address 01-00-5E-00-00-00 (hex).
+-/
+
 /-- The outcomes RFC 826 and RFC 894 allow an Ethernet station for the frame
 `f` IP sends: the IPv4 datagram `f.bytes` to the next hop `f.nextHop`, with
 its TOS `f.tos`. The TOS is taken, as RFC 1122 section 2.4 requires of the
@@ -588,22 +604,29 @@ it, and RFC 1122 section 3.2.1.6 says RFC 795's link-layer mappings of TOS
   pad), from the station's own address, to the Ethernet address the
   translation table gives the pair <0800, next hop> ("If it finds the pair,
   it gives the corresponding 48.bit Ethernet address back to the caller
-  (hardware driver) which then transmits the packet"), or, for the limited
-  broadcast address 255.255.255.255, whose host part is all ones under any
-  mask, to the broadcast Ethernet address (RFC 894: "should be mapped"),
-  or, for an IP host group address (class D: its first four bits 1110), to
-  the Ethernet multicast address 01-00-5E-00-00-00 with the low-order 23
-  bits of the IP address in its low-order 23 bits (RFC 1112 section 6.4).
-* A request: the pair is not in the table, and the station broadcasts the
-  ARP request for it (`Arp.EthRequestEncodes`). -/
-def SendsIpv4 (st : Arp.Station) (tbl : Arp.Table) (f : StackBoundary.Frame) : Ipv4Sent → Prop
+  (hardware driver) which then transmits the packet"), or, for a broadcast
+  IP address (`isBroadcast`, defaulting to the limited broadcast address
+  255.255.255.255, whose host part is all ones under any mask, and allowing
+  subnet-directed broadcasts when parameterized), to the broadcast Ethernet
+  address (RFC 894: "should be mapped"), or, for an IP host group address
+  (class D: its first four bits 1110), to the Ethernet multicast address
+  01-00-5E-00-00-00 with the low-order 23 bits of the IP address in its
+  low-order 23 bits (RFC 1112 section 6.4).
+* A request: the next hop is neither broadcast nor an IP host group
+  (which map directly without ARP), the pair is not in the table, and the
+  station broadcasts the ARP request for it (`Arp.EthRequestEncodes`). -/
+def SendsIpv4 (st : Arp.Station) (tbl : Arp.Table) (f : StackBoundary.Frame) (out : Ipv4Sent)
+    (isBroadcast : Bytes → Prop := fun p => p = [255, 255, 255, 255]) : Prop :=
+  match out with
   | .frame wire => st.hrd = Arp.hrdEthernet ∧ ∃ dst src : Mac, src.toList = st.hw ∧
       (Arp.Resolves st tbl etherTypeIPv4 f.nextHop (.inl dst.toList) ∨
-        (f.nextHop = [255, 255, 255, 255] ∧ dst = broadcast) ∨
+        (isBroadcast f.nextHop ∧ dst = broadcast) ∨
         (∃ a b c d : UInt8, f.nextHop = [a, b, c, d] ∧ a.toNat / 16 = 14 ∧
           dst = #v[0x01, 0x00, 0x5E, b % 128, c, d])) ∧
       Ipv4Encodes dst src none f.bytes wire
-  | .request wire => ∃ p r, Arp.EthRequestEncodes st tbl etherTypeIPv4 f.nextHop p r wire
+  | .request wire => ¬ isBroadcast f.nextHop ∧
+      ¬ (∃ a b c d : UInt8, f.nextHop = [a, b, c, d] ∧ a.toNat / 16 = 14) ∧
+      ∃ p r, Arp.EthRequestEncodes st tbl etherTypeIPv4 f.nextHop p r wire
 
 end Eth
 
@@ -1053,10 +1076,10 @@ inductive Opened {layer : Ipv6Layer} {packet icmp : Bytes} {sending : Bool} :
       (tail : Link.Nd.ExtensionChain layer packet icmp sending false
         (Link.byteAt h 0) rest headers extra route) (opened : Opened tail) :
       Opened (.options first kind h rest headers extra route kindOk hopFirst size tail)
-  | routing (first h rest headers extra route here size destination)
+  | routing (first h rest headers extra route here size rcvZero destination)
       (tail : Link.Nd.ExtensionChain layer packet icmp sending false
         (Link.byteAt h 0) rest headers extra route) (opened : Opened tail) :
-      Opened (.routing first h rest headers extra route here size destination tail)
+      Opened (.routing first h rest headers extra route here size rcvZero destination tail)
 
 /-- Plain ICMPv6 is unauthenticated regardless of what the provider would
 return if called on bytes outside the actual Next Header chain. -/
@@ -1152,12 +1175,12 @@ example : Opened optionsChain :=
 /-- Routing headers are traversed as well (RFC 8200 section 4.4). -/
 theorem routingChain : Link.Nd.ExtensionChain ahProvider (optionsHeader ++ ahHeader) []
     false true 43 (optionsHeader ++ ahHeader) (optionsHeader ++ ahHeader) 0 none :=
-  .routing true optionsHeader ahHeader ahHeader 0 none none (by decide) (by decide)
-    (ahTail (optionsHeader ++ ahHeader) false)
+  .routing true optionsHeader ahHeader ahHeader 0 none none (by decide) (fun _ => by decide)
+    (by decide) (ahTail (optionsHeader ++ ahHeader) false)
 
 example : Opened routingChain :=
-  .routing true optionsHeader ahHeader ahHeader 0 none none (by decide) (by decide)
-    (ahTail (optionsHeader ++ ahHeader) false) (.security _ (Or.inr rfl))
+  .routing true optionsHeader ahHeader ahHeader 0 none none (by decide) (fun _ => by decide)
+    (by decide) (ahTail (optionsHeader ++ ahHeader) false) (.security _ (Or.inr rfl))
 
 /-- Authentication changes only the short remaining lifetime branch of
 RFC 4862 section 5.5.3 paragraph e. It never bypasses the other branches. -/

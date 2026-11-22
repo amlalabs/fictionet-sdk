@@ -641,7 +641,12 @@ def Busy (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (s : S) (now : U64) : Prop :=
     ∃ hd s', m.LayerInst.prepare s now = ok (some hd, s')
 
 /-- The layer owes an output at `now`: either down (`prepare` answers one)
-or up (`pull` hands one up). -/
+or up (`pull` hands one up). Note: `arrive` may leave an incoming record
+untaken (`.offered`) only while `Owes` holds (analogous to
+`Spec.RequiredBy.roomBelow` when a bounded output queue is full). Every
+`RefinesRfc` instantiation should also be audited on its `api.admits` and
+`sized` predicates to verify they admit all valid RFC calls and datagram
+sizes within the configured arena bounds. -/
 def Owes (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (s : S) (now : U64) : Prop :=
   (∃ hd s', m.LayerInst.prepare s now = ok (some hd, s')) ∨
     ∃ x s', m.pull s now = ok (.Up x, s')
@@ -784,6 +789,27 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
   before, unless a deadline was already missed. -/
   wake : ∀ {s l h}, Rel s l h → ∃ w : U64, m.LayerInst.wake s = ok w ∧
     (r.Recoverable l (r.latest l) → ∀ t, ¬ r.Recoverable l t → w.val ≠ U64.max ∧ w.val < t)
+  /-- `pull` cannot loop forever returning `.Taken`: there is a well-founded
+  rank that strictly decreases on every `.Taken` step, ruling out a broken
+  layer that evades `prepare`'s `Finished` check by never returning `.Nothing`. -/
+  pullProgress : ∃ rank : S → Nat, ∀ {s l h} (now : U64) s', Rel s l h →
+    m.pull s now = ok (.Taken, s') → rank s' < rank s
+  /-- A finite wake after a quiet poll (`prepare = none` and `pull = .Nothing`)
+  must lie strictly in the future (when the clock is below `U64.max / 2`, so no
+  protocol timer duration saturates `u64::MAX`) and make real progress when
+  polled at `w`: producing a down output, producing an up record, clearing the
+  wake to `U64.max`, or strictly decreasing a well-founded rank. This rules out
+  spurious `wake = 0` or constant-wake stalls that would otherwise bypass
+  `Busy` and `Finished`. -/
+  wakeProgress : ∃ rank : S → Nat, ∀ {s l h} (now : U64) s' s'' (w : U64),
+    Rel s l h → m.LayerInst.prepare s now = ok (none, s') →
+    m.pull s' now = ok (.Nothing, s'') →
+    m.LayerInst.wake s' = ok w → w.val ≠ U64.max → r.clock l now < U64.max / 2 →
+    r.clock l now < w.val ∧
+      ∃ o'' s3, m.LayerInst.prepare s' w = ok (o'', s3) ∧
+        (o''.isSome = true ∨ (∃ x s4, m.pull s3 w = ok (.Up x, s4)) ∨
+          (∃ w'', m.LayerInst.wake s3 = ok w'' ∧ w''.val = U64.max) ∨
+          rank s3 < rank s')
 
 /-- The layer built by `new` refines the RFC spec `r cfg`: for every
 configuration the constructor returns normally, the layer it builds meets
@@ -1212,6 +1238,62 @@ theorem nothing_only_drops (wake : U64) {api : Api S Q A} {r : Rfc E B U W D}
     rw [← same] at rec' ⊢
     exact onP rec'
 
+/-- A layer that returns `pull = .Taken` without advancing state meets no RFC
+spec on any relation that relates some state: `pullProgress` rules out
+infinite `.Taken` loops. -/
+def takenLoop (S Bl Ab Rf Ur Rq Rd N : Type) (wake : U64) : layer.Takes S Bl Ab Rf Ur Rq Rd N Unit :=
+  { nothing S Bl Ab Rf Ur Rq Rd N wake with pull := fun s _ => ok (.Taken, s) }
+
+theorem taken_loop_fails (api : Api S Q A) (r : Rfc E B U W D)
+    (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)) (bound : Nat)
+    (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop)
+    (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
+    (sized : Rq → Nat → Prop) (sizedDown : Rd → Nat → Prop) (s : S) (l : List E)
+    (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (rel : Rel s l h) (wake : U64) :
+    ¬ MeetsRfc (takenLoop S Bl Ab Rf Ur Rq Rd N wake) api r rd bound back backUp Rel sized sizedDown := by
+  intro hm
+  obtain ⟨rank, hdec⟩ := hm.pullProgress
+  exact Nat.lt_irrefl (rank s) (hdec 0#u64 s rel rfl)
+
+/-- The layer that does nothing with `wake = 0` meets no RFC spec from any
+related state whose clock at `0` is below `U64.max / 2`: `wakeProgress` rules
+out returning `wake = 0` when neither `prepare` nor `pull` has work ready. -/
+theorem wake_zero_fails (api : Api S Q A) (r : Rfc E B U W D)
+    (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)) (bound : Nat)
+    (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop)
+    (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
+    (sized : Rq → Nat → Prop) (sizedDown : Rd → Nat → Prop) (s : S) (l : List E)
+    (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (rel : Rel s l h)
+    (hclk : r.clock l 0#u64 < U64.max / 2) :
+    ¬ MeetsRfc (nothing S Bl Ab Rf Ur Rq Rd N 0#u64) api r rd bound back backUp Rel sized sizedDown := by
+  intro hm
+  obtain ⟨rank, hprog⟩ := hm.wakeProgress
+  have hlt := (hprog 0#u64 s s 0#u64 rel rfl rfl rfl (by simp [U64.max, U64.numBits]) hclk).1
+  exact Nat.not_lt_zero _ hlt
+
+/-- The layer that does nothing with ANY finite constant `wake ≠ U64.max`
+meets no RFC spec from any related state whose clock at `0` is below
+`U64.max / 2`: at `w`, `prepare` produces nothing, `pull` produces nothing,
+`wake` stays finite, and `rank s < rank s` is impossible. -/
+theorem wake_const_fails (api : Api S Q A) (r : Rfc E B U W D)
+    (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)) (bound : Nat)
+    (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop)
+    (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
+    (sized : Rq → Nat → Prop) (sizedDown : Rd → Nat → Prop) (s : S) (l : List E)
+    (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (rel : Rel s l h) (wake : U64)
+    (hfin : wake.val ≠ U64.max) (hclk : r.clock l 0#u64 < U64.max / 2) :
+    ¬ MeetsRfc (nothing S Bl Ab Rf Ur Rq Rd N wake) api r rd bound back backUp Rel sized sizedDown := by
+  intro hm
+  obtain ⟨rank, hprog⟩ := hm.wakeProgress
+  obtain ⟨-, o'', s3, ep, hcase⟩ := hprog 0#u64 s s wake rel rfl rfl rfl hfin hclk
+  simp only [nothing, ok.injEq, Prod.mk.injEq] at ep
+  obtain ⟨rfl, rfl⟩ := ep
+  rcases hcase with hs | ⟨x, s4, hp⟩ | ⟨w'', ew, hmax⟩ | hlt
+  · simp at hs
+  · simp [nothing] at hp
+  · simp only [nothing, ok.injEq] at ew; subst ew; exact hfin hmax
+  · exact Nat.lt_irrefl _ hlt
+
 end Nothing
 
 #print axioms Kept.gave
@@ -1221,6 +1303,9 @@ end Nothing
 #print axioms RefinesRfc.reach
 #print axioms nothing_fails
 #print axioms nothing_only_drops
+#print axioms taken_loop_fails
+#print axioms wake_zero_fails
+#print axioms wake_const_fails
 
 end Calls
 end Machines

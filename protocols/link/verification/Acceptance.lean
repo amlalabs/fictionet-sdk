@@ -222,7 +222,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     subst hr
     obtain ⟨H, os, he, -⟩ := hm
     simp at he)
-  (pin := 10154927275244001562)
+  (pin := 5296879719575547135)
 
 #rfc_acceptance LinkRfc.nd_rejects_rfc
   (witness := ⟨Unit, viewU, (), rxU, rxU_wf, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
@@ -243,7 +243,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
       core.option.Option.take] at hr
     subst hr
     exact hm .hostReceivedRs ⟨rxU_wf, .routerSolicitation, rfl, by simp [Link.Nd.broken, rxU]⟩)
-  (pin := 7957669208879888916)
+  (pin := 5124031976811620061)
 
 #rfc_coverage (spec := LinkProtoSpec)
   Link.Arp.decode => LinkRfc.arp_decode_rfc

@@ -515,18 +515,25 @@ def naReply (isRouter : Bool) (mac : Eth.Mac) (source destination target : Ip6)
     target
     tlla }
 
-/-- A node's sends answer its received solicitations: for each valid
-Neighbor Solicitation received at time `t` whose target is an assigned,
-non-tentative address, an advertisement `naReply` gives is sent at a time
-`t'` no earlier than `t` and, for an anycast or proxied target, at most
-MAX_ANYCAST_DELAY_TIME later. `received` lists the solicitations with their
-fields; `sent` the advertisements sent, with their times. -/
+/-- A node's sends answer its received solicitations: there is an injective
+pairing matching each valid Neighbor Solicitation received at time `t` whose
+target is an assigned, non-tentative address to a distinct advertisement
+`naReply` gives, sent at a time `t'` no earlier than `t` and, for an anycast
+or proxied target, at most MAX_ANYCAST_DELAY_TIME later. `received` lists the
+solicitations with their fields; `sent` the advertisements sent, with their
+times. Note that `naReply` implements RFC 4861 section 7.2.4's recommended
+Override flag setting (`SHOULD` be 0 for anycast/no-TLLA, 1 otherwise;
+`MUST` be 0 for proxy in section 7.2.8). -/
 def Answers (isRouter : Bool) (mac : Eth.Mac) (anycast proxied : Ip6 → Bool)
     (received : List (Nat × Ip6 × Ip6 × Ip6)) (sent : List (Nat × Reply)) : Prop :=
-  ∀ r ∈ received, ∃ s ∈ sent, r.1 ≤ s.1
-    ∧ (anycast r.2.2.2 || proxied r.2.2.2 → s.1 ≤ r.1 + maxAnycastDelayTime)
-    ∧ ∃ includeTlla, s.2 = naReply isRouter mac r.2.1 r.2.2.1 r.2.2.2
-        (anycast r.2.2.2) (proxied r.2.2.2) includeTlla
+  ∃ f : Fin received.length → Fin sent.length, Function.Injective f ∧
+    ∀ i : Fin received.length,
+      let r := received[i]
+      let s := sent[f i]
+      r.1 ≤ s.1
+      ∧ (anycast r.2.2.2 || proxied r.2.2.2 → s.1 ≤ r.1 + maxAnycastDelayTime)
+      ∧ ∃ includeTlla, s.2 = naReply isRouter mac r.2.1 r.2.2.1 r.2.2.2
+          (anycast r.2.2.2) (proxied r.2.2.2) includeTlla
 
 /-! ## Receipt of Neighbor Advertisements (RFC 4861 sections 7.2.5 and 7.3.3) -/
 
@@ -649,9 +656,17 @@ RFC 4861, verbatim:
 
 /-- The effect of a valid Neighbor Advertisement with flags R, S and O and
 Target Link-Layer Address `tlla` on the target's entry, with what the node
-then does. A router that becomes a host is detected on every received
-advertisement (section 7.3.3: "MUST compare the Router flag field in all
-received Neighbor Advertisement messages"). -/
+then does (RFC 4861 section 7.2.5):
+* If `INCOMPLETE` with no TLLA on a link layer with addresses (Ethernet),
+  silently discard the advertisement without updating the entry or emitting
+  actions (section 7.2.5: "SHOULD silently discard").
+* Rule I (`!override && changed`): set `REACHABLE` to `STALE` and "do not
+  update the entry in any other way" (I.a) / "MUST NOT update the cache"
+  (I.b), so `isRouter` is not updated and `Action.removeRouter` is not emitted.
+* Updating cases (`INCOMPLETE` with TLLA, and Rule II): update `isRouter` to
+  `router`, and "In those cases where the IsRouter flag changes from TRUE to
+  FALSE as a result of this update", emit `Action.removeRouter` (section 7.2.5
+  Rule II and section 7.3.3). -/
 def naUpdate (router solicited override : Bool) (tlla : Option Eth.Mac) :
     Option Entry → Option Entry × List Action
   | none => (none, [])
@@ -660,14 +675,14 @@ def naUpdate (router solicited override : Bool) (tlla : Option Eth.Mac) :
     match en.reach with
     | .incomplete =>
       match tlla with
-      | none => (some en, demoted)
+      | none => (some en, [])
       | some m =>
         (some ⟨if solicited then .reachable else .stale, some m, router⟩,
           demoted ++ [.sendQueued])
     | _ =>
       let changed := tlla.isSome && tlla != en.linkAddr
       if !override && changed then
-        (some (if en.reach = .reachable then { en with reach := .stale } else en), demoted)
+        (some (if en.reach = .reachable then { en with reach := .stale } else en), [])
       else
         (some { reach := if solicited then .reachable else if changed then .stale else en.reach
                 linkAddr := tlla.or en.linkAddr
@@ -945,14 +960,30 @@ RFC 4861, verbatim:
    address, choosing instead to probe the cached address.
 -/
 
+/-
+RFC 4861 sections 6.3.2 and 10, verbatim (note: RFC 4861 Verified Erratum 2046
+corrects "RetransTimer seconds" in section 7.2.6 above to "RetransTimer
+milliseconds", matching sections 6.3.2 and 10):
+
+   RetransTimer   The time between retransmitted Neighbor Solicitation
+                  messages.  Used by address resolution and the Neighbor
+                  Unreachability Detection algorithm (see Sections 7.2
+                  and 7.3).
+
+                  Default: RETRANS_TIMER milliseconds
+
+   Protocol Constants (section 10):
+
+            RETRANS_TIMER                 1,000 milliseconds
+-/
+
 /-- The times of a node's unsolicited advertisements for one target after a
 link-layer address change: at most MAX_NEIGHBOR_ADVERTISEMENT, each at least
-RetransTimer seconds after the one before. The section says seconds,
-although RetransTimer is in milliseconds (section 6.3.2); this states the
-section as written. Each is sent to all-nodes with Solicited zero and Router
-per role (`Link.Nd.Encodes`). -/
+RetransTimer milliseconds after the one before (RFC 4861 section 7.2.6 with
+Verified Erratum 2046, sections 6.3.2 and 10). Each is sent to all-nodes with
+Solicited zero and Router per role (`Link.Nd.Encodes`). -/
 def UnsolicitedNaTimes (retransTimer : Nat) (times : List Nat) : Prop :=
-  times.length ≤ maxNeighborAdvertisement ∧ times.Pairwise fun a b => a + 1000 * retransTimer ≤ b
+  times.length ≤ maxNeighborAdvertisement ∧ times.Pairwise fun a b => a + retransTimer ≤ b
 
 /-! ## Response delays and Router Advertisement spacing (RFC 4861 sections 6.2.6, 7.2.4 and 10) -/
 
@@ -1963,32 +1994,53 @@ instance (own : List OwnAddress) (joined : Ip6 → Bool) (a : Ip6) :
 def without (own : List OwnAddress) (a : Ip6) : List OwnAddress :=
   own.filter (fun o => o.address != a)
 
+/-
+RFC 4291 sections 2.5.2 and 2.5.3, verbatim:
+
+2.5.2.  The Unspecified Address
+
+   The address 0:0:0:0:0:0:0:0 is called the unspecified address.  It
+   must never be assigned to any node.
+
+2.5.3.  The Loopback Address
+
+   The unicast address 0:0:0:0:0:0:0:1 is called the loopback address.
+   It may be used by a node to send an IPv6 packet to itself.  It must
+   not be assigned to any physical interface.
+-/
+
 /-- What the link does with IP's request `r`, its addresses going from `own` to
 `own'`, with the reports `reports` to IP.
 
-* Install: the address gets the deadlines of the lifetimes IP gives, counted
-  from `now` (`expiration`). An address that needs the test (`NeedsDad`: every unicast address,
-  unless DupAddrDetectTransmits is zero; never an anycast address) becomes
-  tentative, with no test sent yet, and nothing is reported: it is not
-  "assigned to an interface" until the test completes (`TestEnds`). An
-  address that needs no test is assigned at once and reported assigned. An
-  earlier entry for the same address is replaced.
+* Install: only valid unicast/anycast interface addresses (128 bits, excluding
+  the unspecified address `::`, the loopback address `::1`, and multicast
+  `FF00::/8`; RFC 4291 sections 2.5.2, 2.5.3, and 2.7) are installed. The
+  address gets the deadlines of the lifetimes IP gives, counted from `now`
+  (`expiration`). An address that needs the test (`NeedsDad`: every unicast
+  address, unless DupAddrDetectTransmits is zero; never an anycast address)
+  becomes tentative, with no test sent yet, and nothing is reported: it is not
+  "assigned to an interface" until the test completes (`TestEnds`). An address
+  that needs no test is assigned at once and reported assigned. An earlier
+  entry for the same address is replaced.
 * Withdraw: the address leaves the interface, tentative or assigned, and is
   then an invalid address, "not assigned to any interface" (RFC 4862 2).
   Nothing is reported: IP asked.
-* A request whose address is not 128 bits names no IPv6 address; nothing
-  changes. -/
+* A request whose address is not 128 bits, or an install of `::`, `::1`, or a
+  multicast address, is ignored and changes nothing. -/
 def AddressRequestAllowed (dupAddrDetectTransmits now : Nat) (own : List OwnAddress) :
     StackBoundary.AddressRequest → List OwnAddress → List StackBoundary.AddressReport → Prop
   | .install a anycast preferred valid, own', reports =>
     (∃ addr : Ip6, addr.toList = a ∧
+      isUnspecified addr = false ∧ isLoopback addr = false ∧ isMulticast addr = false ∧
       let entry := fun status => (⟨addr, anycast, status, expiration now (lifetimeOf valid),
         expiration now (lifetimeOf preferred)⟩ : OwnAddress)
       if NeedsDad dupAddrDetectTransmits anycast then
         own' = without own addr ++ [entry (.tentative ⟨0, 0⟩)] ∧ reports = []
       else
         own' = without own addr ++ [entry (.assigned false)] ∧ reports = [.assigned a]) ∨
-    ((¬ ∃ addr : Ip6, addr.toList = a) ∧ own' = own ∧ reports = [])
+    ((¬ ∃ addr : Ip6, addr.toList = a ∧
+      isUnspecified addr = false ∧ isLoopback addr = false ∧ isMulticast addr = false) ∧
+      own' = own ∧ reports = [])
   | .withdraw a, own', reports =>
     (∃ addr : Ip6, addr.toList = a ∧ own' = without own addr ∧ reports = []) ∨
     ((¬ ∃ addr : Ip6, addr.toList = a) ∧ own' = own ∧ reports = [])
@@ -2481,6 +2533,18 @@ theorem na_conflict (m m' : Eth.Mac) (ne : m ≠ m') :
 theorem na_demotes (m : Eth.Mac) :
     (naUpdate false false true (some m) (some ⟨.stale, some m, true⟩)).2 = [.removeRouter] := by
   simp [naUpdate]
+
+/-- RFC 4861 section 7.2.5 Rule I and INCOMPLETE without TLLA: neither updates
+`IsRouter` nor removes the neighbor from the Default Router List. -/
+theorem na_conflict_keeps_router (m m' : Eth.Mac) (ne : m ≠ m') :
+    naUpdate false false false (some m') (some ⟨.reachable, some m, true⟩)
+      = (some ⟨.stale, some m, true⟩, [])
+    ∧ naUpdate false false false (some m') (some ⟨.stale, some m, true⟩)
+      = (some ⟨.stale, some m, true⟩, [])
+    ∧ naUpdate false false false none (some ⟨.incomplete, none, true⟩)
+      = (some ⟨.incomplete, none, true⟩, []) := by
+  have : (some m' != some m) = true := by simpa [bne_iff_ne] using fun h => ne h.symm
+  exact ⟨by simp [naUpdate, this], by simp [naUpdate, this], by simp [naUpdate]⟩
 
 /-- The Router Solicitation rule is satisfiable: three solicitations at 500,
 4500 and 8500 milliseconds after enabling at 0 meet it. -/

@@ -149,7 +149,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
   | .ip b f out, q' => Eth.Receives b (.ok f) ∧ Arp.ofFrame f = none ∧ HandsUp c.recog f out ∧
       q' = q
   | .arp b f t chk p, q' => Eth.Receives b (.ok f) ∧ c.recog.Recognizes f.dst ∧
-      Arp.ofFrame f = some (.ok p) ∧ q.clock ≤ t ∧
+      chk.hln = true ∧ Arp.ofFrame f = some (.ok p) ∧ q.clock ≤ t ∧
       q' = { q with
         table := stamp (Merges c.st chk p) p t q.table (Arp.receive c.st chk q.tbl p).1
         owed := q.owed ++ ((Arp.receive c.st chk q.tbl p).2.map fun rp =>
@@ -257,7 +257,7 @@ def afterTook : State :=
     [], 0⟩
 
 theorem step_took : Step y ⟨[], [], [], 0⟩ took afterTook := by
-  refine ⟨⟨.envelope, false, request_decodes⟩, ?_, request_packet, Nat.le_refl _, ?_⟩
+  refine ⟨⟨.envelope, false, request_decodes⟩, ?_, rfl, request_packet, Nat.le_refl _, ?_⟩
   · exact .inr (.inr (.inl rfl))
   · show afterTook = { (⟨[], [], [], 0⟩ : State) with
         table := stamp (Merges yStation checks arpRequest) arpRequest 0 []
@@ -318,7 +318,7 @@ send the reply. -/
 theorem took_not_finished : ¬ (rfc y).Finished [took] := by
   rintro ⟨q, run, owed, -⟩
   have s := runs_single run
-  obtain ⟨-, -, -, -, rfl⟩ := s
+  obtain ⟨-, -, -, -, -, rfl⟩ := s
   simp only [show y.st = yStation from rfl, State.tbl, List.map_nil, receive_request] at owed
   simp at owed
 
