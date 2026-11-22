@@ -304,6 +304,39 @@ const fn point_length(width: usize, first: u8) -> Result<usize, Error> {
     Ok(length)
 }
 
+/// RFC 5958 Section 2 with RFC 5480 Section 2.2 and RFC 8410 Section 7:
+/// the publicKey of a OneAsymmetricKey is in its algorithm's format. For
+/// id-ecPublicKey (`algorithm` 2) the BIT STRING contents of `length`
+/// octets, whose second octet is `second`, hold an ECPoint on the curve
+/// whose coordinates take `curve_len` octets; for id-Ed25519 (3) they hold
+/// the 32-octet public key.
+const fn public_key_check(
+    algorithm: u8,
+    curve_len: usize,
+    length: usize,
+    second: u8,
+) -> Result<(), Error> {
+    match algorithm {
+        2 => {
+            let wanted = match point_length(curve_len, second) {
+                Ok(wanted) => wanted,
+                Err(error) => return Err(error),
+            };
+            if length != wanted {
+                return Err(Error::Length);
+            }
+            Ok(())
+        }
+        3 => {
+            if length != 33 {
+                return Err(Error::Length);
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Frame {
     result: Result<(), Error>,
@@ -542,6 +575,18 @@ impl Get {
                     };
                 }
                 Kind::Parameters => parent.curve_len = frame.curve_len,
+                Kind::AlgorithmIdentifier if parent.kind == Kind::PrivateKeyInfo => {
+                    parent.algorithm = frame.algorithm;
+                    parent.curve_len = frame.curve_len;
+                }
+                Kind::ImplicitBits if parent.kind == Kind::PrivateKeyInfo => {
+                    public_key_check(
+                        parent.algorithm,
+                        parent.curve_len,
+                        frame.length,
+                        frame.second,
+                    )?;
+                }
                 Kind::Bits if parent.kind == Kind::PublicKey => {
                     parent.length = frame.length;
                     parent.first = frame.second;
@@ -1151,9 +1196,18 @@ mod tests {
             (oid::EC_PUBLIC_KEY, oid_bytes(oid::PRIME256V1)?),
         ] {
             let key = octets(&octets(&[7; 32])?)?;
+            let mut point = vec![0];
+            if oid == oid::ED25519 {
+                point.extend([7; 32]);
+            } else if oid == oid::EC_PUBLIC_KEY {
+                point.push(4);
+                point.extend([7; 64]);
+            } else {
+                point.push(7);
+            }
             for public in [false, true] {
                 let bits = if public {
-                    tlv(Tag::context(1), &[&[0, 7]])?
+                    tlv(Tag::context(1), &[&point])?
                 } else {
                     Vec::new()
                 };
@@ -1177,9 +1231,11 @@ mod tests {
     }
     #[test]
     fn versions_match_optional_public_and_prime_fields() -> Result<(), Error> {
+        let mut seed_public = vec![0];
+        seed_public.extend([7; 32]);
         for (version, public) in [(0, true), (1, false), (2, false)] {
             let bits = if public {
-                tlv(Tag::context(1), &[&[0, 7]])?
+                tlv(Tag::context(1), &[&seed_public])?
             } else {
                 Vec::new()
             };
@@ -1284,6 +1340,53 @@ mod tests {
                 )?,
             ])?;
             assert!(read(Kind::EcPrivateKey, &wire).is_err());
+        }
+        Ok(())
+    }
+    #[test]
+    fn public_keys_follow_their_algorithm() -> Result<(), Error> {
+        let info = |oid: &[u8], params: &[u8], bits: &[u8]| -> Result<Vec<u8>, Error> {
+            sequence(&[
+                &integer(1)?,
+                &algorithm(oid, params)?,
+                &octets(&[7])?,
+                &tlv(Tag::context(1), &[bits])?,
+            ])
+        };
+        let p256 = oid_bytes(oid::PRIME256V1)?;
+        let p384 = oid_bytes(oid::SECP384R1)?;
+        for (length, good) in [(31, false), (32, true), (33, false)] {
+            let mut bits = vec![0];
+            bits.extend(vec![7; length]);
+            let wire = info(oid::ED25519, &[], &bits)?;
+            if good {
+                cuts(Kind::PrivateKeyInfo, &wire)?;
+            } else {
+                assert!(matches!(
+                    read(Kind::PrivateKeyInfo, &wire),
+                    Err(Error::Length)
+                ));
+            }
+        }
+        for (params, width) in [(&p256, 32usize), (&p384, 48)] {
+            for (form, coordinates, good) in [
+                (4, 2 * width, true),
+                (2, width, true),
+                (3, width, true),
+                (4, width, false),
+                (2, 2 * width, false),
+                (6, 2 * width, false),
+                (0, width, false),
+            ] {
+                let mut bits = vec![0, form];
+                bits.extend(vec![7; coordinates]);
+                let wire = info(oid::EC_PUBLIC_KEY, params, &bits)?;
+                if good {
+                    cuts(Kind::PrivateKeyInfo, &wire)?;
+                } else {
+                    assert!(read(Kind::PrivateKeyInfo, &wire).is_err());
+                }
+            }
         }
         Ok(())
     }

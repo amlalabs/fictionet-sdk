@@ -74,13 +74,18 @@ theorem ed25519_node : Asn1Spec.OidNode (.prim (Asn1Spec.Tag.univ 6) ed25519) Ke
   (pin := 6454617649927528676)
 
 /-- BIT STRING contents with no unused bits hold the bits of their octets. -/
-theorem octets_bits (rest : List UInt8) :
-    Asn1Spec.BitStr .der .universal 3 (.prim ⟨.universal, 3⟩ (0 :: rest))
-      (rest.flatMap Asn1Spec.octetBits) :=
+theorem octets_bits_tagged (c : Asn1Spec.TagClass) (n : Nat) (rest : List UInt8) :
+    Asn1Spec.BitStr .der c n (.prim ⟨c, n⟩ (0 :: rest)) (rest.flatMap Asn1Spec.octetBits) :=
   .prim ⟨0, rest, rfl, by decide, fun _ => rfl, fun _ _ => by show _ % 1 = 0; exact Nat.mod_one _,
     by rw [show UInt8.toNat 0 = 0 from rfl, Nat.sub_zero, ← KeysChecks.octetBits_length,
       List.take_length],
     fun h => absurd h (by decide)⟩
+
+/-- `octets_bits_tagged` for the universal BIT STRING tag. -/
+theorem octets_bits (rest : List UInt8) :
+    Asn1Spec.BitStr .der .universal 3 (.prim ⟨.universal, 3⟩ (0 :: rest))
+      (rest.flatMap Asn1Spec.octetBits) :=
+  octets_bits_tagged .universal 3 rest
 
 /-- An uncompressed P-256 point: the form octet 4 and two coordinates. -/
 def point : List UInt8 := 4 :: List.replicate 64 0
@@ -166,8 +171,47 @@ theorem version_node (a : UInt8) (h : a.toNat < 128) :
     simp [Keys.RsaKeyMust, rsaKey] at this)
   (pin := 10111003751752182628)
 
+#rfc_acceptance KeysChecks.ec_public_key_rfc
+  (witness := ⟨0 :: point, point.flatMap Asn1Spec.octetBits, .p256, 32#usize, 0#usize,
+    by have := usize_max_ge; simp [point]; omega, by simp [Keys.Curve.fieldBytes],
+    octets_bits_tagged .contextSpecific 1 point, trivial⟩)
+  (mutant keys.public_key_check := fun _ _ _ _ => ok (.Err .Length))
+  (refutes := fun claim => by
+    obtain ⟨f, _, h⟩ := claim (0 :: point) (point.flatMap Asn1Spec.octetBits) .p256 32#usize
+      0#usize (by have := usize_max_ge; simp [point]; omega) (by simp [Keys.Curve.fieldBytes])
+      (octets_bits_tagged .contextSpecific 1 point)
+    have := (h.mpr point_ok).2
+    simp at this)
+  (pin := 16539048109731605843)
+
+/-- The Ed25519 public key of the RFC 8410 Section 10.3 example. -/
+def edPublic : List UInt8 :=
+  [0x19, 0xbf, 0x44, 0x09, 0x69, 0x84, 0xcd, 0xfe, 0x85, 0x41, 0xba, 0xc1, 0x67, 0xdc, 0x3b, 0x96,
+   0xc8, 0x50, 0x86, 0xaa, 0x30, 0xb6, 0xb6, 0xcb, 0x0c, 0x5c, 0x38, 0xad, 0x70, 0x31, 0x66, 0xe1]
+
+theorem edPublic_ok : ∀ e, ¬ Keys.CurvePublicMust .ed25519 (edPublic.flatMap Asn1Spec.octetBits) e := by
+  have hl := KeysChecks.octetBits_length edPublic
+  have h32 : edPublic.length = 32 := rfl
+  intro e
+  cases e <;> simp only [Keys.CurvePublicMust, Keys.CurveAlg.publicKeyLength, hl, h32,
+    not_false_eq_true, ne_eq, not_true_eq_false, not_not]
+
+#rfc_acceptance KeysChecks.ed25519_public_key_rfc
+  (witness := ⟨0 :: edPublic, edPublic.flatMap Asn1Spec.octetBits, 0#usize, 0#usize,
+    by have := usize_max_ge; simp [edPublic]; omega,
+    octets_bits_tagged .contextSpecific 1 edPublic, trivial⟩)
+  (mutant keys.public_key_check := fun _ _ _ _ => ok (.Err .Length))
+  (refutes := fun claim => by
+    obtain ⟨f, _, h⟩ := claim (0 :: edPublic) (edPublic.flatMap Asn1Spec.octetBits) 0#usize
+      0#usize (by have := usize_max_ge; simp [edPublic]; omega)
+      (octets_bits_tagged .contextSpecific 1 edPublic)
+    have := (h.mpr edPublic_ok).2
+    simp at this)
+  (pin := 7864332954801977299)
+
 #rfc_coverage (spec := KeysProtoSpec)
   Keys.CurveKeyMust => KeysChecks.ed25519_private_key_rfc
+  Keys.CurvePublicMust => KeysChecks.ed25519_public_key_rfc
   Keys.RsaKeyMust => KeysChecks.rsa_versions_rfc
   Keys.EcPointLengthOk => KeysChecks.ec_point_rfc
   Keys.EcPointPrefixOk => KeysChecks.ec_point_rfc
@@ -179,7 +223,6 @@ theorem version_node (a : UInt8) (h : a.toNat < 128) :
   Keys.AttributesTlv => not covered
   Keys.AttrsEquiv => not covered
   Keys.CurvePublicMay => not covered
-  Keys.CurvePublicMust => not covered
   Keys.EcAffineValid => not covered
   Keys.EcInnerDer => not covered
   Keys.EcKeyMay => not covered
