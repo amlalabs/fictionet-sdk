@@ -4,11 +4,9 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
-public import FictionetProtoKeys.Groups.core_option_Option_and_then
 public import FictionetProtoKeys.Groups.keys_Error
 public import FictionetProtoKeys.Groups.keys_Kind
 public import FictionetProtoKeys.Groups.keys_Frame
-public import FictionetProtoKeys.Groups.keys_Frame_advance_byte_closure_1
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,30 +27,19 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_keys
-/-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::advance_byte::{closure}]
+/-- [fictionet_proto_keys::keys::oid_step]:
     Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-def keys.Frame.advance_byte.closure := Unit
-
-/-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::advance_byte::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::advance_byte::{closure}}::call_once]:
-    Source: 'protocols/keys/src/keys.rs' -/
-def
-  keys.Frame.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128.call_once
-  (c : keys.Frame.advance_byte.closure) (tupled_args : Std.U128) :
-  Result (Option Std.U128)
-  := do
-  ok (U128.checked_mul tupled_args 256#u128)
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::advance_byte::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::advance_byte::{closure}}]
-    Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-def
-  keys.Frame.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128
-  : core.ops.function.FnOnce keys.Frame.advance_byte.closure Std.U128 (Option
-  Std.U128) := {
-  call_once :=
-    keys.Frame.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128.call_once
-}
+def keys.oid_step
+  (oid : Option Std.U128) (byte : Std.U8) : Result (Option Std.U128) := do
+  match oid with
+  | none => ok none
+  | some value =>
+    let o ← lift (U128.checked_mul value 256#u128)
+    match o with
+    | none => ok none
+    | some shifted =>
+      let i ← lift (UScalar.cast .U128 byte)
+      ok (U128.checked_add shifted i)
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::advance_byte]:
     Source: 'protocols/keys/src/keys.rs' -/
@@ -71,18 +58,9 @@ def keys.Frame.advance_byte
              then ok (self.nonzero || (byte != 0#u8))
              else ok self.nonzero
   let b2 ← keys.Kind.Insts.CoreCmpPartialEqKind.eq self.kind keys.Kind.Oid
-  let o ←
-    if b2
-    then
-      do
-      let o1 ←
-        core.option.Option.and_then
-          keys.Frame.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128
-          self.oid ()
-      core.option.Option.and_then
-        keys.Frame.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128
-        o1 byte
-    else ok self.oid
+  let o ← if b2
+            then keys.oid_step self.oid byte
+            else ok self.oid
   let o1 ← lift (Usize.checked_add self.length 1#usize)
   let r ← core.option.Option.ok_or o1 keys.Error.Length
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
