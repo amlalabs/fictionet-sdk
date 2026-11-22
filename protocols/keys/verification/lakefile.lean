@@ -17,3 +17,5 @@ package protoKeys where
 @[default_target] lean_lib KeysCodec
 
 @[default_target] lean_lib KeysChecks
+
+@[default_target] lean_lib KeysParse

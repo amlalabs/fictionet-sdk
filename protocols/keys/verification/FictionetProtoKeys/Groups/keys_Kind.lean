@@ -35,6 +35,9 @@ inductive keys.Kind where
 | RsaPrivateKey : keys.Kind
 | OtherPrimeInfo : keys.Kind
 | Ed25519PrivateKey : keys.Kind
+| X25519PrivateKey : keys.Kind
+| X448PrivateKey : keys.Kind
+| Ed448PrivateKey : keys.Kind
 | AlgorithmIdentifier : keys.Kind
 | Attributes : keys.Kind
 | Attribute : keys.Kind

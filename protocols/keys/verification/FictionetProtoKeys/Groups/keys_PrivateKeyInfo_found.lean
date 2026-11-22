@@ -100,6 +100,9 @@ def keys.PrivateKeyInfo.found
     | keys.Kind.RsaPrivateKey => ok none
     | keys.Kind.OtherPrimeInfo => ok none
     | keys.Kind.Ed25519PrivateKey => ok none
+    | keys.Kind.X25519PrivateKey => ok none
+    | keys.Kind.X448PrivateKey => ok none
+    | keys.Kind.Ed448PrivateKey => ok none
     | keys.Kind.AlgorithmIdentifier => ok none
     | keys.Kind.Attributes => ok none
     | keys.Kind.Attribute => ok none

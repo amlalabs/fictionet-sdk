@@ -3,7 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.stack_Up
-public import FictionetCore.Groups.stack_over_Over
+public import FictionetCore.Groups.stack_over_Wakes
+public import FictionetCore.Groups.stack_over_UPPER
+public import FictionetCore.Groups.stack_over_Over_change
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,6 +35,6 @@ def stack.over.Over.Insts.Fictionet_coreSourceUp.discard
   Result (stack.over.Over L R U F G)
   := do
   let t ← SourceUUpInst.discard self.upper
-  ok { self with upper := t }
+  stack.over.Over.change { self with upper := t } stack.over.UPPER
 
 end fictionet_core

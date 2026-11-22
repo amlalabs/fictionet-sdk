@@ -8,7 +8,7 @@ mod over;
 
 pub use demux::{Ascend, At, Demux, Descend, Number, Of, On, Outgoing, Pass, Routed, Routes};
 pub use fork::Fork;
-pub use over::{Crossing, Downward, Face, Over};
+pub use over::{Crossed, Crossing, Downward, Face, Over};
 
 /// An item on its way up a stack.
 pub struct Up<T>(pub T);

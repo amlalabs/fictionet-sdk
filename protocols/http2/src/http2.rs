@@ -21,6 +21,16 @@ pub const DEFAULT_FRAME_SIZE: usize = 16384;
 /// Largest flow-control window or stream identifier.
 pub const MAX_WINDOW: u32 = 0x7fff_ffff;
 
+/// Which end of the connection writes a frame (RFC 9113 section 3.4: the
+/// client sends the connection preface). Some send rules differ by role.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    /// The endpoint that opened the connection.
+    Client,
+    /// The endpoint that accepted it.
+    Server,
+}
+
 /// Registered HTTP/2 error codes from RFC 9113 §7.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
@@ -341,13 +351,27 @@ impl SettingList {
         Self { span, count }
     }
 }
-/// Checks that `entries` are exactly `count` settings, each allowed.
-fn check_settings(entries: &[u8], count: usize) -> Result<(), Error> {
+/// Whether `setting` is an `ENABLE_PUSH` other than 0 sent by a server,
+/// which RFC 9113 section 6.5.2 forbids: "A server MUST NOT explicitly set
+/// this value to 1."
+const fn server_enables_push(role: Role, setting: Setting) -> bool {
+    let id = setting.id.get();
+    let value = setting.value.get();
+    matches!(role, Role::Server) & (id == 2) & (value != 0)
+}
+/// Checks that `entries` are exactly `count` settings, each one a `role`
+/// endpoint may send.
+fn check_settings(entries: &[u8], count: usize, role: Role) -> Result<(), Error> {
     let mut left = entries;
     let mut found = 0usize;
     while !left.is_empty() {
         match Setting::parse(left) {
-            Ok((_, after)) => left = after,
+            Ok((setting, after)) => {
+                if server_enables_push(role, setting) {
+                    return Err(Error::Setting);
+                }
+                left = after;
+            }
             Err(e) => return Err(e),
         }
         found = found.saturating_add(1);
@@ -440,8 +464,9 @@ impl FrameHeader {
     }
     /// The octets of fixed fields the header promises, its Pad Length
     /// octet included, or the refusal of the header alone (RFC 9113
-    /// sections 4.2 and 6).
-    const fn fields(&self) -> Result<usize, Error> {
+    /// sections 4.2 and 6), for a payload of at most `payload_bytes_max`
+    /// octets.
+    const fn fields(&self, payload_bytes_max: u32) -> Result<usize, Error> {
         if self.stream > MAX_WINDOW {
             return Err(Error::Stream);
         }
@@ -451,7 +476,7 @@ impl FrameHeader {
         if !length_allowed(self.kind, self.flags, self.length) {
             return Err(Error::Length);
         }
-        if self.length > MAX_FRAME_SIZE as u32 {
+        if self.length > payload_bytes_max {
             return Err(Error::Length);
         }
         let fields = fixed_fields(self.kind, self.flags);
@@ -705,11 +730,17 @@ pub struct FrameParser {
     pad: usize,
     payload: Payload,
     out: Option<Result<Fed<Frame>, Error>>,
+    payload_bytes_max: u32,
 }
 impl Frame {
-    /// Creates a reader for one complete frame.
+    /// Creates a reader for one complete frame whose payload is at most
+    /// `payload_bytes_max` octets: the receiver's `SETTINGS_MAX_FRAME_SIZE`
+    /// (RFC 9113 section 4.2: "An endpoint MUST send an error code of
+    /// `FRAME_SIZE_ERROR` if a frame exceeds the size defined in
+    /// `SETTINGS_MAX_FRAME_SIZE`"). A longer frame is refused with `Length`
+    /// from its header.
     #[must_use]
-    pub const fn parser() -> FrameParser {
+    pub const fn parser(payload_bytes_max: u32) -> FrameParser {
         FrameParser {
             header: FrameHeader::parser(),
             seen: FrameHeader {
@@ -729,6 +760,7 @@ impl Frame {
             pad: 0,
             payload: Payload::Ping([0; 8]),
             out: None,
+            payload_bytes_max,
         }
     }
 }
@@ -833,7 +865,7 @@ impl FrameParser {
                 self.header.advance_byte(byte);
                 if let Some(header) = self.header.next() {
                     self.seen = header?.found();
-                    self.want = self.seen.fields()?;
+                    self.want = self.seen.fields(self.payload_bytes_max)?;
                     self.state = State::Fields;
                 }
             }
@@ -916,7 +948,7 @@ impl FrameParser {
     /// next.
     const fn settle(&mut self, outcome: Result<(), Error>) {
         if let Err(error) = outcome {
-            *self = Frame::parser();
+            *self = Frame::parser(self.payload_bytes_max);
             self.state = State::Given;
             self.out = Some(Err(error));
         }
@@ -944,7 +976,7 @@ impl FrameParser {
             stream: stream & MAX_WINDOW,
         };
         self.header.header = self.seen;
-        let outcome = match self.seen.fields() {
+        let outcome = match self.seen.fields(self.payload_bytes_max) {
             Ok(want) => {
                 self.want = want;
                 self.state = State::Fields;
@@ -1059,7 +1091,7 @@ impl Parse for FrameParser {
         }
     }
     fn reset(&mut self) {
-        *self = Frame::parser();
+        *self = Frame::parser(self.payload_bytes_max);
     }
     fn show<V: View>(&self, found: &Frame, place: Place<'_>, view: &mut V) {
         let bytes = rest(place.input, place.fed);
@@ -1221,12 +1253,12 @@ impl Frame {
     /// # Errors
     ///
     /// Returns an error if the flags, stream, payload fields, or their backing spans
-    /// cannot form a valid frame.
-    pub fn emitter<'a>(&self, storage: &'a [u8]) -> Result<PutFrame<'a>, Error> {
+    /// cannot form a valid frame, or if a `role` endpoint must not send it.
+    pub fn emitter<'a>(&self, role: Role, storage: &'a [u8]) -> Result<PutFrame<'a>, Error> {
         let mut fields = [0; 8];
         let mut len = 0usize;
         let padding = self.emit_padding(storage, &mut fields, &mut len)?;
-        let (kind, span) = self.emit_payload(storage, &mut fields, &mut len)?;
+        let (kind, span) = self.emit_payload(role, storage, &mut fields, &mut len)?;
         let content = match span {
             Some(span) => span.of(storage).ok_or(Error::Shape(Flaw::Span))?,
             None => &[],
@@ -1272,6 +1304,7 @@ impl Frame {
 
     fn emit_payload(
         &self,
+        role: Role,
         storage: &[u8],
         fields: &mut [u8; 8],
         len: &mut usize,
@@ -1301,6 +1334,7 @@ impl Frame {
                 check_settings(
                     entries.span.of(storage).ok_or(Error::Shape(Flaw::Span))?,
                     entries.count,
+                    role,
                 )?;
                 (4, Some(entries.span))
             }
@@ -1366,7 +1400,7 @@ impl Frame {
             flags: self.flags,
             stream: self.stream,
         };
-        header.fields()?;
+        header.fields(MAX_FRAME_SIZE as u32)?;
         Ok(PutFrame {
             header: header.emitter()?,
             fields,
@@ -1429,7 +1463,7 @@ mod tests {
         Ok(out)
     }
     fn read(bytes: &[u8], cut: usize) -> Result<Frame, Error> {
-        let mut parser = Frame::parser();
+        let mut parser = Frame::parser(DEFAULT_FRAME_SIZE as u32);
         let (before, after) = bytes.split_at(cut);
         parser.step(Time(0), &mut Piece::new(before));
         parser.step(Time(0), &mut Piece::new(after));
@@ -1465,7 +1499,7 @@ mod tests {
                 let frame = read(&bytes, cut)?;
                 assert_eq!(frame.stream, stream);
                 let mut encoded = [0; 64];
-                let (n, done) = frame.emitter(&bytes)?.emit(&mut encoded);
+                let (n, done) = frame.emitter(Role::Client, &bytes)?.emit(&mut encoded);
                 assert!(done && n == bytes.len());
                 let rebuilt = read(encoded.get(..n).ok_or(Error::Length)?, 0)?;
                 assert_eq!(rebuilt, frame);
@@ -1518,7 +1552,7 @@ mod tests {
         let mut pair = bytes.clone();
         pair.extend_from_slice(&bytes);
         let mut input = Piece::new(pair);
-        let mut parser = Frame::parser();
+        let mut parser = Frame::parser(DEFAULT_FRAME_SIZE as u32);
         parser.step(Time(0), &mut input);
         assert_eq!(input.as_ref().len(), bytes.len());
         assert!(parser.step(Time(0), &mut input).is_none());
@@ -1534,7 +1568,7 @@ mod tests {
     /// whether it then ends cleanly, given the whole slice (`run` reads what
     /// it can from it) or one octet at a time (`byte` only).
     fn outcome(wire: &[u8], whole: bool) -> (Option<Result<Fed<Frame>, Error>>, usize, bool) {
-        let mut parser = Frame::parser();
+        let mut parser = Frame::parser(DEFAULT_FRAME_SIZE as u32);
         let taken = if whole {
             let mut piece = Piece::new(wire);
             parser.step(Time(0), &mut piece);
@@ -1606,5 +1640,62 @@ mod tests {
             }
         }
         assert!(cases > 300, "{cases} cases");
+    }
+
+    /// A payload one octet over the receiver's `SETTINGS_MAX_FRAME_SIZE` is
+    /// refused from the header, at the default limit and at a larger one,
+    /// and a reset or refused reader keeps its limit (RFC 9113 section 4.2).
+    #[test]
+    fn a_frame_over_the_receivers_limit_is_refused() -> Result<(), Error> {
+        for limit in [DEFAULT_FRAME_SIZE as u32, 20000] {
+            let mut header = wire(
+                FrameHeader {
+                    length: limit + 1,
+                    kind: 0,
+                    flags: 0,
+                    stream: 1,
+                },
+                &[],
+            )?;
+            let mut parser = Frame::parser(limit);
+            for _ in 0..2 {
+                for &octet in &header {
+                    parser.byte(octet);
+                }
+                assert!(matches!(parser.next(), Some(Err(Error::Length))));
+                parser.reset();
+            }
+            header = wire(
+                FrameHeader {
+                    length: limit,
+                    kind: 0,
+                    flags: 0,
+                    stream: 1,
+                },
+                &[],
+            )?;
+            for &octet in &header {
+                parser.byte(octet);
+            }
+            assert!(parser.next().is_none());
+            assert!(!parser.full());
+        }
+        Ok(())
+    }
+
+    /// A server never writes `ENABLE_PUSH` other than 0; a client may write
+    /// 0 or 1 (RFC 9113 section 6.5.2).
+    #[test]
+    fn a_server_never_enables_push() {
+        for (value, client, server) in [(0u8, true, true), (1, true, false), (2, false, false)] {
+            let storage = [0, 2, 0, 0, 0, value];
+            let frame = Frame {
+                stream: 0,
+                flags: 0,
+                payload: Payload::Settings(SettingList::new(Span { start: 0, end: 6 }, 1)),
+            };
+            assert_eq!(frame.emitter(Role::Client, &storage).is_ok(), client);
+            assert_eq!(frame.emitter(Role::Server, &storage).is_ok(), server);
+        }
     }
 }
