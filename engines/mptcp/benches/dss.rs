@@ -10,7 +10,8 @@ use fictionet_engine_mptcp::dss::{
 use fictionet_engine_mptcp::ingress::ignore_segment;
 use fictionet_engine_mptcp::subflow::{Coordinates, Counters, Frame, Progress, progress, project};
 use fictionet_proto_mptcp::mptcp::{Dss, Mapping, Sequence};
-use fictionet_proto_tcp::tcp::{Header, TcpOption, flags};
+use fictionet_proto_tcp::segment::Fields;
+use fictionet_proto_tcp::tcp::{TcpOption, flags};
 
 fn measure(name: &str, iterations: u32, mut operation: impl FnMut(u32)) {
     let start = Instant::now();
@@ -191,7 +192,7 @@ fn main() {
     println!("DSS declaration: {} bytes", size_of::<Declaration>());
     println!("TCP payload range: {} bytes", size_of::<SegmentRange>());
     println!("TCP option descriptor: {} bytes", size_of::<TcpOption>());
-    println!("TCP decoded header: {} bytes", size_of::<Header>());
+    println!("TCP decoded header: {} bytes", size_of::<Fields>());
     println!("MPTCP arrival frame: {} bytes", size_of::<Frame>());
     println!(
         "MPTCP arrival coordinates: {} bytes",
@@ -234,9 +235,9 @@ fn measure_projection(iterations: u32) {
         send_next: 0x1_0000_0800,
         send_scale: 7,
     };
-    let arrivals: [Header; 32] = std::array::from_fn(|row| Header {
-        source: 443,
-        destination: 49152,
+    let arrivals: [Fields; 32] = std::array::from_fn(|row| Fields {
+        source_port: 443,
+        destination_port: 49152,
         sequence: 0xffff_f000u32.wrapping_add(row as u32 * 145),
         acknowledgment: 0xffff_f100u32.wrapping_add(row as u32 * 146),
         flags: if row % 16 == 15 {
@@ -244,10 +245,11 @@ fn measure_projection(iterations: u32) {
         } else {
             flags::ACK
         },
+        data_offset: 5,
+        reserved: 0,
         window: 8192 + row as u16,
         checksum: 0,
-        urgent_pointer: 64,
-        options: Span { start: 20, end: 20 },
+        urgent: 64,
     });
     measure("TCP arrival coordinate projection", iterations, |index| {
         let (frame, header) = black_box((&frame, &arrivals[index as usize % arrivals.len()]));

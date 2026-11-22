@@ -140,35 +140,38 @@ def layer.Pending.Insts.CoreCmpEq {R : Type _} (corecmpEqInst : core.cmp.Eq R)
 structure layer.Chain (L : Type _) (U : Type _) (Clause0_Below : Type _)
   (Clause0_Above : Type _) (Clause0_Refusal : Type _) (Clause0_UpperRefusal :
   Type _) (Clause0_Clause0_Request : Type _) (Clause0_Clause0_Requested :
-  Type _) (Clause0_Clause1_Answer : Type _) (Clause1_Above : Type _)
-  (Clause1_UpperRefusal : Type _) (Clause1_Clause0_Request : Type _)
-  (Clause1_Clause0_Requested : Type _) (Clause1_Clause1_Answer : Type _)
+  Type _) (Clause0_Clause0_Unsendable : Type _) (Clause0_Clause1_Answer :
+  Type _) (Clause1_Above : Type _) (Clause1_UpperRefusal : Type _)
+  (Clause1_Clause0_Request : Type _) (Clause1_Clause0_Requested : Type _)
+  (Clause1_Clause0_Unsendable : Type _) (Clause1_Clause1_Answer : Type _)
   (Clause2_Request : Type _) where
   lower : L
   upper : U
   pending : layer.Pending Clause0_Clause0_Request
 
-/-- [fictionet_core::layer::{fictionet_core::layer::Chain<L, U, Clause2_Below, Clause2_Above, Clause2_Refusal, Clause2_UpperRefusal, Clause2_Clause0_Request, Clause2_Clause0_Requested, Clause2_Clause1_Answer, Clause0_Above, Clause0_UpperRefusal, Clause0_Clause0_Request, Clause0_Clause0_Requested, Clause0_Clause1_Answer, Clause1_Request>}::new]:
+/-- [fictionet_core::layer::{fictionet_core::layer::Chain<L, U, Clause1_Below, Clause1_Above, Clause1_Refusal, Clause1_UpperRefusal, Clause1_Clause0_Request, Clause1_Clause0_Requested, Clause1_Clause0_Unsendable, Clause1_Clause1_Answer, Clause2_Above, Clause2_UpperRefusal, Clause2_Clause0_Request, Clause2_Clause0_Requested, Clause2_Clause0_Unsendable, Clause2_Clause1_Answer, Clause0_Request>}::new]:
     Source: 'core/src/layer.rs'
     Visibility: public -/
 def layer.Chain.new
-  {L : Type _} {U : Type _} {Clause0_Above : Type _} {Clause0_UpperRefusal :
-  Type _} {Clause0_Clause0_Request : Type _} {Clause0_Clause0_Requested :
-  Type _} {Clause0_Clause1_Answer : Type _} {Clause1_Request : Type _}
-  {Clause2_Below : Type _} {Clause2_Above : Type _} {Clause2_Refusal : Type _}
-  {Clause2_UpperRefusal : Type _} {Clause2_Clause0_Request : Type _}
-  {Clause2_Clause0_Requested : Type _} {Clause2_Clause1_Answer : Type _}
-  (TakesInst : layer.Takes U Clause2_Above Clause0_Above Clause2_UpperRefusal
-  Clause0_UpperRefusal Clause0_Clause0_Request Clause0_Clause0_Requested
-  Clause0_Clause1_Answer) (LayerInst : layer.Layer U Clause1_Request
-  Clause2_Clause0_Request) (TakesInst1 : layer.Takes L Clause2_Below
-  Clause2_Above Clause2_Refusal Clause2_UpperRefusal Clause2_Clause0_Request
-  Clause2_Clause0_Requested Clause2_Clause1_Answer) (lower : L) (upper : U) :
-  Result (layer.Chain L U Clause2_Below Clause2_Above Clause2_Refusal
+  {L : Type _} {U : Type _} {Clause0_Request : Type _} {Clause1_Below : Type _}
+  {Clause1_Above : Type _} {Clause1_Refusal : Type _} {Clause1_UpperRefusal :
+  Type _} {Clause1_Clause0_Request : Type _} {Clause1_Clause0_Requested :
+  Type _} {Clause1_Clause0_Unsendable : Type _} {Clause1_Clause1_Answer :
+  Type _} {Clause2_Above : Type _} {Clause2_UpperRefusal : Type _}
+  {Clause2_Clause0_Request : Type _} {Clause2_Clause0_Requested : Type _}
+  {Clause2_Clause0_Unsendable : Type _} {Clause2_Clause1_Answer : Type _}
+  (LayerInst : layer.Layer U Clause0_Request Clause1_Clause0_Request
+  Clause1_Clause0_Unsendable) (TakesInst : layer.Takes L Clause1_Below
+  Clause1_Above Clause1_Refusal Clause1_UpperRefusal Clause1_Clause0_Request
+  Clause1_Clause0_Requested Clause1_Clause0_Unsendable Clause1_Clause1_Answer)
+  (TakesInst1 : layer.Takes U Clause1_Above Clause2_Above Clause1_UpperRefusal
+  Clause2_UpperRefusal Clause2_Clause0_Request Clause2_Clause0_Requested
+  Clause2_Clause0_Unsendable Clause2_Clause1_Answer) (lower : L) (upper : U) :
+  Result (layer.Chain L U Clause1_Below Clause1_Above Clause1_Refusal
+    Clause1_UpperRefusal Clause1_Clause0_Request Clause1_Clause0_Requested
+    Clause1_Clause0_Unsendable Clause1_Clause1_Answer Clause2_Above
     Clause2_UpperRefusal Clause2_Clause0_Request Clause2_Clause0_Requested
-    Clause2_Clause1_Answer Clause0_Above Clause0_UpperRefusal
-    Clause0_Clause0_Request Clause0_Clause0_Requested Clause0_Clause1_Answer
-    Clause1_Request)
+    Clause2_Clause0_Unsendable Clause2_Clause1_Answer Clause0_Request)
   := do
   ok { lower, upper, pending := layer.Pending.Nothing }
 

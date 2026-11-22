@@ -1,8 +1,8 @@
 //! Fictionet behind one name. Clients and demos depend on this crate only.
 //!
-//! The core state-machine names are at the top level (`fictionet::SM`).
+//! Core's names are at the top level (`fictionet::Address`).
 //! Parsers and encoders for each protocol are under [`proto`], the codec
-//! building blocks under [`codec`], the protocol engines under [`engines`],
+//! building blocks and the byte machines (`codec::SM`) under [`codec`], the protocol engines under [`engines`],
 //! SIMD byte lanes under [`simd`], the network's packet pool under
 //! [`packets`], and the stack behind smoltcp's interface under [`net`].
 #![no_std]

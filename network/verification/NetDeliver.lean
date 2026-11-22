@@ -22,6 +22,7 @@ The first part is about the spec alone.
 
 open Aeneas Aeneas.Std Result ControlFlow WP
 open fictionet_core NetBasic NetSetup NetHeap NetRanked NetModel
+open fictionet_codec.machine
 
 namespace NetDeliver
 
@@ -521,7 +522,7 @@ theorem deliver_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
 /-- The network's `Source::next` pulls at the port the machine is set to. -/
 theorem next_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
     (inv : Inv c m s) (r : NetReach.Reach c s) :
-    (fictionet_network.Network.Insts.Fictionet_coreSourceDelivery mem).next m ⦃ x =>
+    (fictionet_network.Network.Insts.Fictionet_codecMachineSourceDelivery mem).next m ⦃ x =>
       Inv c x.2 (NetworkSpec.next s m.«at».val).1 ∧
       x.1.map deliveryOf = (NetworkSpec.next s m.«at».val).2.map NetworkSpec.Delivery.erase ∧
       x.2.config = m.config ∧ x.2.«at» = m.«at» ⦄ :=

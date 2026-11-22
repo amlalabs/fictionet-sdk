@@ -47,9 +47,9 @@ def qpack.Words.Insts.Fictionet_codecParseParseLiteralError.end
 def qpack.Words.Insts.Fictionet_codecParseParseLiteralError :
   fictionet_codec.parse.Parse qpack.Words fictionet_proto_hpack.hpack.Literal
   qpack.Error := {
-  fictionet_coreSMSelfU8Inst := qpack.Words.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    qpack.Words.Insts.Fictionet_coreSourceResultFedLiteralError
+  machineSMSelfU8Inst := qpack.Words.Insts.Fictionet_codecMachineSMU8
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    qpack.Words.Insts.Fictionet_codecMachineSourceResultFedLiteralError
   «end» := qpack.Words.Insts.Fictionet_codecParseParseLiteralError.end
   reset := qpack.Words.Insts.Fictionet_codecParseParseLiteralError.reset
   «show» := fun {V : Type} (fictionet_codecviewViewInst :

@@ -27,27 +27,30 @@ namespace fictionet_core
     Visibility: public -/
 def layer.wrap_through
   {L : Type _} {U : Type _} {Clause0_Request : Type _} {Clause0_Requested :
-  Type _} {Clause1_Request : Type _} (LayerInst : layer.Layer L Clause0_Request
-  Clause0_Requested) (LayerInst1 : layer.Layer U Clause1_Request
-  Clause0_Request) (lower : L) (upper : U) (now : Std.U64)
+  Type _} {Clause0_Unsendable : Type _} {Clause1_Request : Type _} (LayerInst :
+  layer.Layer L Clause0_Request Clause0_Requested Clause0_Unsendable)
+  (LayerInst1 : layer.Layer U Clause1_Request Clause0_Request
+  Clause0_Unsendable) (lower : L) (upper : U) (now : Std.U64)
   (request : Clause1_Request) (out : Slice Std.U8) :
   Result (L × U × (Slice Std.U8))
   := do
-  let o ← LayerInst1.header upper request
-  match o with
-  | none => ok (lower, upper, out)
-  | some inner =>
-    let o1 ← LayerInst.header lower inner.requested
-    match o1 with
-    | none => ok (lower, upper, out)
-    | some outer =>
-      let (s, index_mut_back) ←
+  let s ← LayerInst1.header upper request
+  match s with
+  | layer.Sending.Now inner =>
+    let s1 ← LayerInst.header lower inner.requested
+    match s1 with
+    | layer.Sending.Now outer =>
+      let (s2, index_mut_back) ←
         core.slice.index.Slice.index_mut
           (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out
           { start := outer.len }
-      let (upper1, s1) ← LayerInst1.wrap upper now request s
-      let out1 := index_mut_back s1
+      let (upper1, s3) ← LayerInst1.wrap upper now request s2
+      let out1 := index_mut_back s3
       let (lower1, out2) ← LayerInst.wrap lower now inner.requested out1
       ok (lower1, upper1, out2)
+    | layer.Sending.Later => ok (lower, upper, out)
+    | layer.Sending.Never _ => ok (lower, upper, out)
+  | layer.Sending.Later => ok (lower, upper, out)
+  | layer.Sending.Never _ => ok (lower, upper, out)
 
 end fictionet_core

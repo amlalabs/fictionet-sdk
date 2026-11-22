@@ -2,12 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
-public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
 public import FictionetCore.Groups.piece_Piece_impl_start
 public import FictionetCore.Groups.piece_Piece_is_empty
 public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Borrowed
+public import FictionetCodec.Groups.fictionet_core_piece_Piece_Insts_Fictionet_codecMachineSourceU8_next
 public import FictionetCodec.Groups.parse_Fed_is_last
 public import FictionetCodec.Groups.parse_Fed_found
 @[expose] public section
@@ -44,13 +44,12 @@ def view.read_loop
   then ok (result, parser, output)
   else
     let (progress, parser1, piece) ←
-      parseParseInst.fictionet_coreSMSelfU8Inst.step
-        (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+      parseParseInst.machineSMSelfU8Inst.step
+        (fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
         parse.Borrowed.Insts.CoreConvertAsRefSliceU8) parser 0#u64
         { bytes := s, start := i, «end» := i1 }
     let (o, parser2) ←
-      parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
-        parser1
+      parseParseInst.machineSourceSelfResultFedSelf_ErrorInst.next parser1
     let (parser3, piece1, ended1, done2, result1, out) ←
       match o with
       | none =>
@@ -71,7 +70,7 @@ def view.read_loop
                 | core.result.Result.Ok _ =>
                   do
                   let (out1, parser5) ←
-                    parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
+                    parseParseInst.machineSourceSelfResultFedSelf_ErrorInst.next
                       parser4
                   ok (parser5, done1, result, out1)
                 | core.result.Result.Err error =>

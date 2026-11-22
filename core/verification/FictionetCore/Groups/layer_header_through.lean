@@ -27,23 +27,26 @@ namespace fictionet_core
     Visibility: public -/
 def layer.header_through
   {L : Type _} {U : Type _} {Clause0_Request : Type _} {Clause0_Requested :
-  Type _} {Clause1_Request : Type _} (LayerInst : layer.Layer L Clause0_Request
-  Clause0_Requested) (LayerInst1 : layer.Layer U Clause1_Request
-  Clause0_Request) (lower : L) (upper : U) (request : Clause1_Request) :
-  Result (Option (layer.Header Clause0_Requested))
+  Type _} {Clause0_Unsendable : Type _} {Clause1_Request : Type _} (LayerInst :
+  layer.Layer L Clause0_Request Clause0_Requested Clause0_Unsendable)
+  (LayerInst1 : layer.Layer U Clause1_Request Clause0_Request
+  Clause0_Unsendable) (lower : L) (upper : U) (request : Clause1_Request) :
+  Result (layer.Sending Clause0_Requested Clause0_Unsendable)
   := do
-  let o ← LayerInst1.header upper request
-  match o with
-  | none => ok none
-  | some inner =>
-    let o1 ← LayerInst.header lower inner.requested
-    match o1 with
-    | none => ok none
-    | some outer =>
+  let s ← LayerInst1.header upper request
+  match s with
+  | layer.Sending.Now inner =>
+    let s1 ← LayerInst.header lower inner.requested
+    match s1 with
+    | layer.Sending.Now outer =>
       let inner_least ← outer.len + inner.least
       let i ← outer.len + inner.len
       if outer.least < inner_least
-      then ok (some { outer with len := i, least := inner_least })
-      else ok (some { outer with len := i })
+      then ok (layer.Sending.Now { outer with len := i, least := inner_least })
+      else ok (layer.Sending.Now { outer with len := i })
+    | layer.Sending.Later => ok layer.Sending.Later
+    | layer.Sending.Never _ => ok s1
+  | layer.Sending.Later => ok layer.Sending.Later
+  | layer.Sending.Never why => ok (layer.Sending.Never why)
 
 end fictionet_core

@@ -7,7 +7,8 @@
 
 use fictionet_core::Routed;
 use fictionet_core::layer::{
-    Arrival, Chain, Either, Header, Holds, Layer, Pair, PairRefusal, Takes, arrive_through,
+    Arrival, Chain, Either, Header, Holds, Layer, Pair, PairRefusal, Pulled, Sending, Takes,
+    arrive_through,
 };
 
 /// The frame the lower layer takes.
@@ -36,6 +37,8 @@ struct Lower {
     refusals: usize,
     owed: bool,
     least: usize,
+    /// Records it owes up with no frame: a number and octets.
+    owes_up: Vec<(u8, &'static [u8])>,
 }
 
 impl<'a> Takes<'a> for Lower {
@@ -58,14 +61,26 @@ impl<'a> Takes<'a> for Lower {
         None
     }
     fn held_refused(&self, _: PairRefusal<Tagged<'a>, Tagged<'a>>) {}
+    fn pull(&mut self, _: u64) -> Pulled<Tagged<'a>> {
+        if self.owes_up.is_empty() {
+            return Pulled::Nothing;
+        }
+        let (number, bytes) = self.owes_up.remove(0);
+        Pulled::Up(Tagged { number, bytes })
+    }
 }
 
 impl Layer for Lower {
     type Request = u8;
     type Requested = ();
+    type Unsendable = u8;
 
-    fn header(&self, _: &u8) -> Option<Header<()>> {
-        Some(Header {
+    /// A unit for number 99 can never go.
+    fn header(&self, number: &u8) -> Sending<(), u8> {
+        if *number == 99 {
+            return Sending::Never(99);
+        }
+        Sending::Now(Header {
             len: 1,
             requested: (),
             least: self.least,
@@ -85,6 +100,9 @@ impl Layer for Lower {
     }
     fn emit(&mut self, _: u64, out: &mut [u8]) {
         out[0] = 0xee;
+        self.owed = false;
+    }
+    fn unsent(&mut self, _: u64, _: u8) {
         self.owed = false;
     }
     fn wrap(&mut self, _: u64, number: &u8, out: &mut [u8]) {
@@ -107,6 +125,7 @@ struct Upper {
     got: Vec<u8>,
     owes: usize,
     octet: u8,
+    unsent: Vec<u8>,
 }
 
 impl<'a> Takes<'a> for Upper {
@@ -127,14 +146,18 @@ impl<'a> Takes<'a> for Upper {
         None
     }
     fn held_refused(&self, _: ()) {}
+    fn pull(&mut self, _: u64) -> Pulled<()> {
+        Pulled::Nothing
+    }
 }
 
 impl Layer for Upper {
     type Request = ();
     type Requested = u8;
+    type Unsendable = u8;
 
-    fn header(&self, _: &()) -> Option<Header<u8>> {
-        None
+    fn header(&self, _: &()) -> Sending<u8, u8> {
+        Sending::Later
     }
     fn want(&mut self, _: u64, _: &()) {}
     fn prepare(&mut self, _: u64) -> Option<Header<u8>> {
@@ -151,6 +174,11 @@ impl Layer for Upper {
     fn emit(&mut self, _: u64, out: &mut [u8]) {
         assert_eq!(out.len(), 1, "the unit alone, without padding");
         out[0] = self.octet;
+        self.owes -= 1;
+    }
+    /// The unit is dropped, the error kept.
+    fn unsent(&mut self, _: u64, why: u8) {
+        self.unsent.push(why);
         self.owes -= 1;
     }
     fn wrap(&mut self, _: u64, _: &(), _: &mut [u8]) {}
@@ -170,6 +198,7 @@ fn upper(number: u8, owes: usize, octet: u8) -> Upper {
         got: Vec::new(),
         owes,
         octet,
+        unsent: Vec::new(),
     }
 }
 
@@ -255,14 +284,18 @@ impl<'a> Takes<'a> for Pass {
         None
     }
     fn held_refused(&self, _: Tagged<'a>) {}
+    fn pull(&mut self, _: u64) -> Pulled<Tagged<'a>> {
+        Pulled::Nothing
+    }
 }
 
 impl Layer for Pass {
     type Request = ();
     type Requested = u8;
+    type Unsendable = u8;
 
-    fn header(&self, _: &()) -> Option<Header<u8>> {
-        Some(Header {
+    fn header(&self, _: &()) -> Sending<u8, u8> {
+        Sending::Now(Header {
             len: 0,
             requested: 6,
             least: 0,
@@ -273,6 +306,7 @@ impl Layer for Pass {
         None
     }
     fn emit(&mut self, _: u64, _: &mut [u8]) {}
+    fn unsent(&mut self, _: u64, _: u8) {}
     fn wrap(&mut self, _: u64, _: &(), _: &mut [u8]) {}
     fn wake(&self) -> u64 {
         u64::MAX
@@ -325,10 +359,14 @@ fn a_short_output_is_padded_with_zeros_to_the_least_length_its_header_asks() {
 fn a_chain_header_asks_the_larger_least_length() {
     let mut chain: Chain<Lower, Pass> = Chain::new(Lower::default(), Pass::default());
     chain.lower.least = 60;
-    let h = chain.header(&()).expect("a header");
+    let Sending::Now(h) = chain.header(&()) else {
+        panic!("a header")
+    };
     assert_eq!((h.len, h.least), (1, 60));
     chain.lower.least = 0;
-    let h = chain.header(&()).expect("a header");
+    let Sending::Now(h) = chain.header(&()) else {
+        panic!("a header")
+    };
     assert_eq!((h.len, h.least), (1, 1));
 }
 
@@ -382,20 +420,25 @@ impl<'a> Takes<'a> for Gather {
     /// The unit refused is the one held: whether it was refused is all
     /// that is kept.
     fn held_refused(&self, _: PairRefusal<Tagged<'a>, Tagged<'a>>) {}
+    fn pull(&mut self, _: u64) -> Pulled<Tagged<'a>> {
+        Pulled::Nothing
+    }
 }
 
 impl Layer for Gather {
     type Request = u8;
     type Requested = u8;
+    type Unsendable = u8;
 
-    fn header(&self, _: &u8) -> Option<Header<u8>> {
-        None
+    fn header(&self, _: &u8) -> Sending<u8, u8> {
+        Sending::Later
     }
     fn want(&mut self, _: u64, _: &u8) {}
     fn prepare(&mut self, _: u64) -> Option<Header<u8>> {
         None
     }
     fn emit(&mut self, _: u64, _: &mut [u8]) {}
+    fn unsent(&mut self, _: u64, _: u8) {}
     fn wrap(&mut self, _: u64, _: &u8, _: &mut [u8]) {}
     fn wake(&self) -> u64 {
         u64::MAX
@@ -458,4 +501,62 @@ fn a_unit_held_inside_a_chain_goes_up_in_the_same_call() {
     assert!(matches!(done, Arrival::Done));
     assert_eq!(chain.upper.upper.first.got, b"xy");
     assert_eq!(chain.upper.lower.released, 1);
+}
+
+#[test]
+fn a_unit_the_layer_below_can_never_send_is_dropped_with_its_error() {
+    let mut s: Stack = Chain::new(
+        Lower::default(),
+        Pair::new(upper(99, 1, b'a'), 6, upper(17, 1, b'b'), 17),
+    );
+    assert!(
+        drain(&mut s).is_empty(),
+        "the call that drops a unit sends none"
+    );
+    assert_eq!(s.upper.first.unsent, vec![99], "dropped, with the error");
+    assert_eq!(s.wake(), 0, "the other unit is still owed");
+    assert_eq!(drain(&mut s), vec![vec![17, b'b']]);
+    assert_eq!(s.upper.first.owes, 0);
+    assert!(s.upper.second.unsent.is_empty());
+}
+
+#[test]
+fn a_chain_answers_never_for_a_unit_its_lower_layer_can_never_send() {
+    let chain: Chain<Lower, Pass> = Chain::new(Lower::default(), Pass::default());
+    assert!(matches!(chain.header(&()), Sending::Now(_)));
+    let lower = Lower::default();
+    assert_eq!(lower.header(&99), Sending::Never(99));
+}
+
+#[test]
+fn records_the_lower_layer_owes_up_go_to_the_layer_their_number_names() {
+    let mut s = stack(0, 0);
+    s.lower.owes_up = vec![(17, b"up"), (6, b"no"), (99, b"x")];
+    assert_eq!(s.pull(0), Pulled::Taken, "kept above");
+    assert_eq!(s.pull(0), Pulled::Taken, "refused by its layer");
+    assert_eq!(s.pull(0), Pulled::Taken, "refused by none");
+    assert_eq!(s.pull(0), Pulled::Nothing);
+    assert_eq!(s.upper.second.got, b"up".to_vec());
+    assert_eq!(s.lower.refusals, 2);
+}
+
+#[test]
+fn a_record_owed_up_through_a_chain_comes_out_of_it() {
+    let mut chain: Chain<Lower, Pass> = Chain::new(Lower::default(), Pass::default());
+    chain.lower.owes_up = vec![(6, b"one"), (6, b"two")];
+    assert_eq!(
+        chain.pull(0),
+        Pulled::Up(Tagged {
+            number: 6,
+            bytes: b"one"
+        })
+    );
+    assert_eq!(
+        chain.pull(0),
+        Pulled::Up(Tagged {
+            number: 6,
+            bytes: b"two"
+        })
+    );
+    assert_eq!(chain.pull(0), Pulled::Nothing);
 }

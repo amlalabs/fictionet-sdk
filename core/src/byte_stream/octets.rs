@@ -1,7 +1,7 @@
 //! Octets as they cross a byte-stream port: a range of a buffer the world
 //! made, or a few octets held in the item itself.
 
-use crate::{Piece, Source};
+use crate::Piece;
 
 /// The most octets a `Short` holds.
 pub const SHORT: usize = 64;
@@ -158,7 +158,7 @@ impl<B: AsRef<[u8]> + Clone> Octets<B> {
         match self {
             Self::Range(whole) => {
                 let mut range = whole.clone();
-                Source::<u8>::skip(&mut range, start);
+                range.skip(start);
                 let length = if start < end { end - start } else { 0 };
                 range.truncate(length);
                 Self::Range(range)

@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_PemEvent
 public import FictionetProtoX509.Groups.x509_PemBlocks_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoX509.Groups.x509_PemBlocks_Insts_Fictionet_coreSourceResultFedPemEventError_next
+public import FictionetProtoX509.Groups.x509_PemBlocks_Insts_Fictionet_codecMachineSourceResultFedPemEventError_next
 public import FictionetProtoX509.Groups.x509_PemBlocks_Insts_Fictionet_codecParseParsePemEventError_show
 public import FictionetProtoX509.Groups.x509_PemBlocks_Insts_Fictionet_codecParseParsePemEventError_reset
 @[expose] public section
@@ -47,9 +47,9 @@ def x509.PemBlocks.Insts.Fictionet_codecParseParsePemEventError.end
 @[reducible]
 def x509.PemBlocks.Insts.Fictionet_codecParseParsePemEventError :
   fictionet_codec.parse.Parse x509.PemBlocks x509.PemEvent x509.Error := {
-  fictionet_coreSMSelfU8Inst := x509.PemBlocks.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    x509.PemBlocks.Insts.Fictionet_coreSourceResultFedPemEventError
+  machineSMSelfU8Inst := x509.PemBlocks.Insts.Fictionet_codecMachineSMU8
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    x509.PemBlocks.Insts.Fictionet_codecMachineSourceResultFedPemEventError
   «end» := x509.PemBlocks.Insts.Fictionet_codecParseParsePemEventError.end
   reset := x509.PemBlocks.Insts.Fictionet_codecParseParsePemEventError.reset
   «show» := fun {V : Type} (fictionet_codecviewViewInst :

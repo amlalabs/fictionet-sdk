@@ -7,7 +7,7 @@ public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_Error_Insts_CoreConvertFromFlaw_from
 public import FictionetProtoSsh.Groups.ssh_Identification
 public import FictionetProtoSsh.Groups.ssh_Lines_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoSsh.Groups.ssh_Lines_Insts_Fictionet_coreSourceResultFedLineError_next
+public import FictionetProtoSsh.Groups.ssh_Lines_Insts_Fictionet_codecMachineSourceResultFedLineError_next
 public import FictionetProtoSsh.Groups.ssh_span_at
 public import FictionetProtoSsh.Groups.ssh_Lines_Insts_Fictionet_codecParseParseLineError_reset
 @[expose] public section
@@ -53,9 +53,9 @@ def ssh.Lines.Insts.Fictionet_codecParseParseLineError.end
 @[reducible]
 def ssh.Lines.Insts.Fictionet_codecParseParseLineError :
   fictionet_codec.parse.Parse ssh.Lines ssh.Line ssh.Error := {
-  fictionet_coreSMSelfU8Inst := ssh.Lines.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    ssh.Lines.Insts.Fictionet_coreSourceResultFedLineError
+  machineSMSelfU8Inst := ssh.Lines.Insts.Fictionet_codecMachineSMU8
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    ssh.Lines.Insts.Fictionet_codecMachineSourceResultFedLineError
   «end» := ssh.Lines.Insts.Fictionet_codecParseParseLineError.end
   reset := ssh.Lines.Insts.Fictionet_codecParseParseLineError.reset
   «show» := fun {V : Type} (fictionet_codecviewViewInst :

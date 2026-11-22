@@ -7,7 +7,7 @@ public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLineError
 public import FictionetProtoHttp1.Groups.http1_chunk_line_is_start
 public import FictionetProtoHttp1.Groups.http1_numeral_Numeral
 public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLine_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLine_Insts_Fictionet_coreSourceResultFedChunkSizeChunkLineError_next
+public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLine_Insts_Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError_next
 public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLine_Insts_Fictionet_codecParseParseChunkSizeChunkLineError_show
 public import FictionetProtoHttp1.Groups.http1_numeral_Numeral_impl_most
 @[expose] public section
@@ -55,10 +55,10 @@ def
   http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseParseChunkSizeChunkLineError
   : fictionet_codec.parse.Parse http1.chunk_line.ChunkLine
   http1.chunk_line.ChunkSize http1.chunk_line.ChunkLineError := {
-  fictionet_coreSMSelfU8Inst :=
-    http1.chunk_line.ChunkLine.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError
+  machineSMSelfU8Inst :=
+    http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSMU8
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError
   «end» :=
     http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseParseChunkSizeChunkLineError.end
   reset :=

@@ -176,7 +176,7 @@ theorem default_eq :
     quic.varint.Integer.Insts.CoreDefaultDefault.default = ok quic.varint.Integer.EMPTY := rfl
 
 theorem int_next_eq (s : quic.varint.Integer) :
-    quic.varint.Integer.Insts.Fictionet_coreSourceResultFedVarIntFlaw.next s =
+    quic.varint.Integer.Insts.Fictionet_codecMachineSourceResultFedVarIntFlaw.next s =
       ok (s.out, { s with out := none }) := rfl
 
 theorem u8_bne (x y : U8) : (x != y) = decide (x.val ≠ y.val) := by
