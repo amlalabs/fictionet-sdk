@@ -20,10 +20,19 @@ The host's events (`HostEv`):
   or gives a segment, and for an OPEN what the OPEN names.
 * `closed`: a segment processed in CLOSED, with its reply.
 * `listen`: a segment a record in LISTEN took and ignored or answered with
-  a reset, outside the record's connection log. A segment a record in
+  a reset. It is the record's, but no connection's: a connection is "defined
+  by a pair of sockets" (RFC 9293 §3.4.1), and a record in LISTEN has none
+  until the SYN it takes fills it in (§3.10.7.2: "If the listen was not fully
+  specified (i.e., the remote socket was not fully specified), then the
+  unspecified fields should be filled in now"; §3.9.1.1: "a passive OPEN
+  will await an incoming connection request to any local IP address and
+  then bind the local IP address of the connection to the particular
+  address that is used"). So it never enters the record's connection log,
+  whose ports (`ConnectionPortsOk`) and local address (MUST-45,
+  `LocalAddressOk`) are the connection's. Only the segment a record in
   LISTEN takes to open a connection is an event of that record: "A
   connection starts; its log begins with this segment"
-  (`ListenOutcome.opens`); one it ignores or answers may be too.
+  (`ListenOutcome.opens`).
 * `ignored`: a SYN the address rules have TCP ignore, dropped before any
   record sees it (MUST-57, MUST-63; `Lookup.Went.ignored`).
 * `discarded`: octets IP handed TCP that are not a segment, dropped before
@@ -286,8 +295,8 @@ def OpensOk (p : Pair Address) : Option Opens → Option UserCall → Prop
   | _, _ => False
 
 /-- An event fits the pair `p`: a segment it takes or gives is for the
-pair's ports (§3.3.1, "A pair of sockets uniquely identifies each
-connection") and its local address, and what an OPEN names fits. -/
+pair's ports (§3.4.1, "A connection is defined by a pair of sockets") and
+its local address, and what an OPEN names fits. -/
 def Fits (p : Pair Address) (x : Tagged Message) : Prop :=
   (∀ lp rp la, x.ev.ends = some (lp, rp, la) →
     lp = p.localSocket.port ∧ rp = p.remoteSocket.port ∧
@@ -438,17 +447,15 @@ record's pair and the segment's ports. -/
 def pairOf (p : Pair Address) (x : Rx) : Pair Address :=
   ⟨⟨p.localSocket.address, x.seg.header.dstPort⟩, ⟨p.remoteSocket.address, x.seg.header.srcPort⟩⟩
 
-/-- What a record's log did with a segment it took in LISTEN meets
-`ListenOk`: dropped with no reply, the outcome `ignore`; dropped with a reset
-owed, the outcome `reply` (the reset itself is the log's, `RstFormOk` by its
-reply rules); processed, the outcome `opens`. No other action is a LISTEN
-outcome. -/
+/-- A segment a record in LISTEN took into its connection log opens the
+connection: it is processed, with the outcome `opens` of `ListenOk` ("A
+connection starts; its log begins with this segment"). A segment the record
+ignores or answers with a reset is no connection's (RFC 9293 §3.4.1: "A
+connection is defined by a pair of sockets"; the pair is filled in by the
+SYN it takes, §3.10.7.2) and is the host's `listen` event, and a SYN the
+address rules silence is the host's `ignored` event (MUST-57, MUST-63). -/
 def ListenLogged (x : Rx) : Prop :=
-  match x.d.action with
-  | .dropSilent => ListenOk x.arrival .ignore
-  | .replyRst => ∃ r, ListenOk x.arrival (.reply r)
-  | .process => ListenOk x.arrival .opens
-  | _ => False
+  x.d.action = .process ∧ ListenOk x.arrival .opens
 
 /-- The host rules of one event after the events `pre`: a segment a record
 received went there by `Lookup.Dispatch`, and if it went to a record in
