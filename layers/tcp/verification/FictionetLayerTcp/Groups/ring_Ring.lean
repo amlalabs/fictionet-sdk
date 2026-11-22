@@ -26,15 +26,4 @@ structure ring.Ring (B : Type _) where
   start : Std.Usize
   len : Std.Usize
 
-/-- [fictionet_layer_tcp::conn::Receiving]
-    Source: 'layers/tcp/src/conn.rs'
-    Visibility: public -/
-structure conn.Receiving (B : Type _) where
-  irs : Std.U64
-  next : Std.U64
-  edge : Std.U64
-  urgent : Std.U64
-  fin : Bool
-  buffer : ring.Ring B
-
 end fictionet_layer_tcp

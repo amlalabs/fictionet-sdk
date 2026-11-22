@@ -44,15 +44,9 @@ def Udp.find_loop
       Udp.find_loop fictionet_layer_boundaryRowsRSocketInst t port destination
         count at1
     | some s =>
-      if (s.port = port) && (port != 0#u16)
-      then
-        let b ← bound_to s.address destination
-        if b
-        then ok (some «at»)
-        else
-          let at1 ← «at» + 1#usize
-          Udp.find_loop fictionet_layer_boundaryRowsRSocketInst t port
-            destination count at1
+      let b ← bound_to s.address destination
+      if ((s.port = port) && (port != 0#u16)) && b
+      then ok (some «at»)
       else
         let at1 ← «at» + 1#usize
         Udp.find_loop fictionet_layer_boundaryRowsRSocketInst t port

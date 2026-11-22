@@ -33,7 +33,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// The sending side from ISS `iss` (wire value), lifted.
     fn start_sending(&mut self, iss: u32) {
-        let start = CYCLE + iss as u64;
+        let start = CYCLE + u64::from(iss);
         self.send.iss = start;
         self.send.una = start;
         self.send.next = start;
@@ -44,6 +44,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.send.fin = Fin::None;
         self.send.buffer.clear();
         self.recv.buffer.clear();
+        self.recv.early.clear();
+        self.recv.unacknowledged = 0;
         self.recv.fin = false;
         self.timers = Timers::NONE;
         self.ack_owed = false;
@@ -54,6 +56,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// An active OPEN to `ends` with ISS `iss` at `now` (section 3.10.1):
     /// SYN-SENT; the SYN goes at the next pull.
+    ///
+    /// # Errors
+    ///
+    /// `State` when the row is not CLOSED.
     pub fn open_active(&mut self, ends: Ends, iss: u32, now: u64) -> Result<(), CallError> {
         self.owes = true;
         if !matches!(self.state, State::Closed) {
@@ -74,7 +80,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     }
 
     /// A passive OPEN on the local port `port` (section 3.10.1): LISTEN.
-    pub fn open_passive(&mut self, port: u16) -> Result<(), CallError> {
+    ///
+    /// # Errors
+    ///
+    /// `State` when the row is not CLOSED.
+    pub const fn open_passive(&mut self, port: u16) -> Result<(), CallError> {
         if !matches!(self.state, State::Closed) {
             return Err(CallError::State);
         }
@@ -94,13 +104,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.now = now;
         self.start_sending(iss);
         let shift = self.agreed.receive_shift;
-        self.recv.irs = CYCLE + seg.seq as u64;
+        self.recv.irs = CYCLE + u64::from(seg.seq);
         self.recv.next = self.recv.irs + 1;
         self.recv.urgent = self.recv.next;
         self.recv.edge = self.recv.next;
         self.last_ack_sent = self.recv.next;
         self.agree(decoded, shift);
-        self.send.window = seg.window as u64;
+        self.send.window = u64::from(seg.window);
         self.send.max_window = self.send.window;
         self.send.wl1 = self.recv.irs;
         self.state = State::SynReceived;
@@ -159,7 +169,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// # Errors
     ///
     /// `State` in CLOSED, and `Closing` after an earlier CLOSE.
-    pub fn close(&mut self) -> Result<(), CallError> {
+    pub const fn close(&mut self) -> Result<(), CallError> {
         self.owes = true;
         match self.state {
             State::Closed => Err(CallError::State),
@@ -182,7 +192,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// ABORT (section 3.10.5): the row CLOSED. Answers the sequence number
     /// of the reset to send, `<SEQ=SND.NXT><CTL=RST>`, in the states that
     /// send one.
-    pub fn abort(&mut self) -> Option<u32> {
+    pub const fn abort(&mut self) -> Option<u32> {
         self.owes = true;
         let sends = matches!(
             self.state,
@@ -213,5 +223,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     #[must_use]
     pub const fn send_queue(&self) -> usize {
         self.send.buffer.len
+    }
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+    /// Turns Nagle's algorithm off: small segments go at once.
+    pub const fn set_nagle_off(&mut self) {
+        self.nagle = crate::conn::Nagle::Off;
     }
 }

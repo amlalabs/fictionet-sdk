@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetLayerTcp.Groups.conn_Stamps
-public import FictionetLayerTcp.Groups.ring_Ring
+public import FictionetLayerTcp.Groups.assemble_Early
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Timers
 public import FictionetLayerTcp.Groups.conn_Ends

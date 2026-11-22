@@ -26,7 +26,10 @@ fn host(seed: u32) -> Host {
 }
 
 fn main() {
-    let len: usize = std::env::var("LEN").ok().and_then(|v| v.parse().ok()).unwrap_or(64);
+    let len: usize = std::env::var("LEN")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(64);
     let calls: u64 = 20_000;
     let counter = Counter::open().expect("perf counter");
     counter.enable();
@@ -37,12 +40,27 @@ fn main() {
         let b = read();
         overhead = overhead.min(b - a);
     }
-    let up = Network::V4 { source: 0x0a00_0001, destination: 0x0a00_0002 };
-    let down = Network::V4 { source: 0x0a00_0002, destination: 0x0a00_0001 };
+    let up = Network::V4 {
+        source: 0x0a00_0001,
+        destination: 0x0a00_0002,
+    };
+    let down = Network::V4 {
+        source: 0x0a00_0002,
+        destination: 0x0a00_0001,
+    };
     let mut a = host(1000);
     let mut b = host(5000);
     b.rows[0].open_passive(80).unwrap();
-    a.connect(0, Ends { network: up, local_port: 10000, remote_port: 80 }, 1).unwrap();
+    a.connect(
+        0,
+        Ends {
+            network: up,
+            local_port: 10000,
+            remote_port: 80,
+        },
+        1,
+    )
+    .unwrap();
     let mut wire = vec![0u8; 1600];
     for _ in 0..3 {
         while let Some(w) = a.pull(&mut wire, 1) {
@@ -98,7 +116,9 @@ fn main() {
             }
         }
     }
-    println!("== layer events, {len}-octet text, {calls} calls, counter overhead {overhead} removed");
+    println!(
+        "== layer events, {len}-octet text, {calls} calls, counter overhead {overhead} removed"
+    );
     let mut total = 0.0;
     for i in 0..6 {
         let v = sums[i] as f64 / calls as f64;

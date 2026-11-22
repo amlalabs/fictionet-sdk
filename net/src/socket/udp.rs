@@ -182,7 +182,7 @@ impl<'a> Socket<'a> {
     }
 
     /// Unbinds the socket and empties its buffers.
-    pub fn close(&mut self) {
+    pub const fn close(&mut self) {
         self.row.port = 0;
         self.row.address = None;
         self.row.rx.clear();
@@ -234,7 +234,11 @@ impl<'a> Socket<'a> {
     ///
     /// `Unaddressable` for an unbound socket or an unspecified
     /// destination, `BufferFull` when it does not fit.
-    pub fn send_slice<T: Into<UdpMetadata>>(&mut self, data: &[u8], meta: T) -> Result<(), SendError> {
+    pub fn send_slice<T: Into<UdpMetadata>>(
+        &mut self,
+        data: &[u8],
+        meta: T,
+    ) -> Result<(), SendError> {
         let meta = meta.into();
         if (self.row.port == 0) | (meta.endpoint.port == 0) | meta.endpoint.addr.is_unspecified() {
             return Err(SendError::Unaddressable);

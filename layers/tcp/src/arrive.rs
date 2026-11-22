@@ -54,7 +54,7 @@ pub struct Seg {
     pub at: usize,
     /// The text's length.
     pub text: usize,
-    /// TSval and TSecr, when the segment carries the option.
+    /// `TSval` and `TSecr`, when the segment carries the option.
     pub stamps: Option<(u32, u32)>,
 }
 
@@ -65,6 +65,7 @@ pub const fn has(flags: u8, bit: u8) -> bool {
 }
 
 /// SEG.LEN (section 3.4): the text, and one each for SYN and FIN.
+#[inline]
 #[must_use]
 pub const fn segment_length(seg: &Seg) -> u64 {
     let syn = if has(seg.flags, SYN) { 1 } else { 0 };
@@ -95,6 +96,7 @@ pub const fn seg_of(decoded: &Decoded, len: usize) -> Seg {
 
 /// Section 3.10.7.4, Table 6: the acceptability test, on RCV.NXT `next`
 /// and RCV.WND `window`.
+#[inline]
 #[must_use]
 pub const fn acceptable(next: u64, window: u64, sequence: u32, length: u64) -> bool {
     let position = lift_seq(next, sequence);
@@ -129,7 +131,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// section 3.7.1, RFC 7323 sections 2.2 and 3.2): Eff.snd.MSS from the
     /// peer's MSS option or the default, window scaling when both sides
     /// sent the option, timestamps when both did.
-    pub fn agree(&mut self, decoded: &Decoded, offered_shift: u8) {
+    pub const fn agree(&mut self, decoded: &Decoded, offered_shift: u8) {
         let v6 = matches!(
             self.ends.network,
             fictionet_proto_tcp::segment::Network::V6 { .. }
@@ -145,15 +147,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         };
         self.agreed.send_mss = min64(peer, ours);
         self.agreed.receive_mss = ours;
-        match decoded.options.window_scale {
-            Some(shift) => {
-                self.agreed.send_shift = if shift > 14 { 14 } else { shift };
-                self.agreed.receive_shift = offered_shift;
-            }
-            None => {
-                self.agreed.send_shift = 0;
-                self.agreed.receive_shift = 0;
-            }
+        if let Some(shift) = decoded.options.window_scale {
+            self.agreed.send_shift = if shift > 14 { 14 } else { shift };
+            self.agreed.receive_shift = offered_shift;
+        } else {
+            self.agreed.send_shift = 0;
+            self.agreed.receive_shift = 0;
         }
         let stamps = decoded.options.timestamps;
         if let Some(t) = stamps {
@@ -169,14 +168,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// SEGMENT ARRIVES in SYN-SENT (section 3.10.7.3).
     pub fn arrive_syn_sent(&mut self, decoded: &Decoded, seg: &Seg, shift: u8) -> Reply {
         self.owes = true;
-        let mut acceptable_ack = false;
-        if has(seg.flags, ACK) {
+        let acceptable_ack = if has(seg.flags, ACK) {
             let ack = lift_seq(self.send.una, seg.ack);
             if (ack <= self.send.iss) | (ack > self.send.next) {
                 return reset_for(seg);
             }
-            acceptable_ack = (self.send.una < ack) & (ack <= self.send.next);
-        }
+            (self.send.una < ack) & (ack <= self.send.next)
+        } else {
+            false
+        };
         if has(seg.flags, RST) {
             if acceptable_ack {
                 self.reset();
@@ -186,12 +186,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if !has(seg.flags, SYN) {
             return Reply::None;
         }
-        self.recv.irs = CYCLE + seg.seq as u64;
+        self.recv.irs = CYCLE + u64::from(seg.seq);
         self.recv.next = self.recv.irs + 1;
         self.recv.urgent = self.recv.next;
         self.last_ack_sent = self.recv.next;
         self.agree(decoded, shift);
-        self.send.window = (seg.window as u64) << self.agreed.send_shift;
+        self.send.window = u64::from(seg.window) << self.agreed.send_shift;
         self.send.max_window = self.send.window;
         self.send.wl1 = self.recv.irs;
         if acceptable_ack {
@@ -199,7 +199,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             self.send.una = ack;
             self.send.wl2 = ack;
             // The SYN,ACK's window field is not scaled (RFC 7323 2.2).
-            self.send.window = seg.window as u64;
+            self.send.window = u64::from(seg.window);
             self.send.max_window = self.send.window;
             self.syn_acked(seg);
             self.state = State::Established;
@@ -210,7 +210,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
         self.state = State::SynReceived;
         self.send.next = self.send.iss;
-        self.send.window = seg.window as u64;
+        self.send.window = u64::from(seg.window);
         self.ack_owed = true;
         Reply::None
     }
@@ -236,7 +236,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// clock.
     fn sample(&mut self, echo: u32) {
         let now = self.now & 0xffff_ffff;
-        let sent = echo as u64;
+        let sent = u64::from(echo);
         if sent > now {
             return;
         }
@@ -251,8 +251,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// A reset taken (section 3.10.7.4, second check): back to LISTEN from
     /// a passive SYN-RECEIVED, else CLOSED.
-    pub fn reset(&mut self) {
-        let back = matches!(self.state, State::SynReceived) & matches!(self.opened, Opened::Passive);
+    pub const fn reset(&mut self) {
+        let back =
+            matches!(self.state, State::SynReceived) & matches!(self.opened, Opened::Passive);
         if back {
             self.listen_again();
         } else {
@@ -262,10 +263,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     }
 
     /// The row back in LISTEN on its port, its buffers empty.
-    pub fn listen_again(&mut self) {
+    pub const fn listen_again(&mut self) {
         self.state = State::Listen;
         self.send.buffer.clear();
         self.recv.buffer.clear();
+        self.recv.early.clear();
         self.send.fin = Fin::None;
         self.recv.fin = false;
         self.timers = crate::conn::Timers::NONE;
@@ -273,7 +275,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     }
 
     /// The row CLOSED: the TCB deleted (section 3.10.7.4).
-    pub fn close_row(&mut self) {
+    pub const fn close_row(&mut self) {
         self.state = State::Closed;
         self.timers = crate::conn::Timers::NONE;
         self.ack_owed = false;
@@ -290,7 +292,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.recv.edge = max64(self.recv.edge, edge);
     }
 
-    /// PAWS (RFC 7323 section 5.3): a segment whose TSval is older than
+    /// PAWS (RFC 7323 section 5.3): a segment whose `TSval` is older than
     /// TS.Recent is not acceptable. A reset is exempt.
     const fn paws_rejects(&self, seg: &Seg) -> bool {
         if has(seg.flags, RST) {
@@ -349,7 +351,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// The second check, a reset (RFC 5961 section 3.2): taken when SEG.SEQ
     /// is exactly RCV.NXT, else answered with a challenge ACK.
-    fn arrive_reset(&mut self, seg: &Seg) {
+    const fn arrive_reset(&mut self, seg: &Seg) {
         let position = lift_seq(self.recv.next, seg.seq);
         if position == self.recv.next {
             self.reset();
@@ -358,9 +360,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
     }
 
-    /// RFC 7323 section 4.3: TS.Recent takes the segment's TSval when the
+    /// RFC 7323 section 4.3: TS.Recent takes the segment's `TSval` when the
     /// segment covers Last.ACK.sent.
-    fn note_timestamp(&mut self, seg: &Seg) {
+    const fn note_timestamp(&mut self, seg: &Seg) {
         if let Some((value, _)) = seg.stamps {
             let position = lift_seq(self.recv.next, seg.seq);
             if position <= self.last_ack_sent {
@@ -390,7 +392,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             if (self.send.una < ack) & (ack <= self.send.next) {
                 self.state = State::Established;
                 self.changed = true;
-                self.send.window = (seg.window as u64) << self.agreed.send_shift;
+                self.send.window = u64::from(seg.window) << self.agreed.send_shift;
                 self.send.max_window = self.send.window;
                 self.send.wl1 = lift_seq(self.recv.next, seg.seq);
                 self.send.wl2 = ack;
@@ -423,7 +425,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// The states' own steps after an ACK (section 3.10.7.4, fifth check):
     /// FIN-WAIT-1 to FIN-WAIT-2 once the FIN is acknowledged, CLOSING to
     /// TIME-WAIT, LAST-ACK to CLOSED.
-    fn after_ack(&mut self) -> Step {
+    const fn after_ack(&mut self) -> Step {
         let fin_acked = match self.send.fin {
             Fin::Sent(at) => self.send.una > at,
             _ => false,
@@ -485,7 +487,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// A duplicate ACK (RFC 5681 section 3.2): the third sends the first
     /// unacknowledged segment again.
-    fn duplicate(&mut self, seg: &Seg) {
+    const fn duplicate(&mut self, seg: &Seg) {
         let advertised = (seg.window as u64) << self.agreed.send_shift;
         if advertised != self.send.window {
             return;
@@ -500,7 +502,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// The send window's update (section 3.10.7.4): when the segment is
     /// newer than the last update.
-    fn update_window(&mut self, position: u64, ack: u64, field: u16) {
+    const fn update_window(&mut self, position: u64, ack: u64, field: u16) {
         let s = &mut self.send;
         let newer = (s.wl1 < position) | ((s.wl1 == position) & (s.wl2 <= ack));
         if newer {
@@ -523,13 +525,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         );
         let position = lift_seq(self.recv.next, seg.seq);
         if has(seg.flags, URG) & takes_text {
-            let up = lift_seq(self.recv.next, seg.seq.wrapping_add(seg.urgent as u32));
+            let up = lift_seq(self.recv.next, seg.seq.wrapping_add(u32::from(seg.urgent)));
             self.recv.urgent = max64(self.recv.urgent, up);
         }
-        let mut whole = true;
-        if takes_text & (seg.text > 0) {
-            whole = self.take_text(seg, bytes, position);
-        }
+        let whole = if takes_text & (seg.text > 0) {
+            self.take_text(seg, bytes, position)
+        } else {
+            true
+        };
         if has(seg.flags, FIN) & whole {
             self.arrive_fin();
         }
@@ -542,26 +545,76 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// RCV.NXT on that fits the window and the buffer is appended. Answers
     /// whether all of it was, so a FIN after it is in order.
     fn take_text(&mut self, seg: &Seg, bytes: &[u8], position: u64) -> bool {
-        self.ack_owed = true;
         if position > self.recv.next {
+            self.hold_early(seg, bytes, position);
             return false;
         }
         let skip = (self.recv.next - position) as usize;
         if skip >= seg.text {
+            self.ack_owed = true;
             return skip == seg.text;
         }
-        let window = self.receive_window() as usize;
+        let window = self.receive_window();
         let offered = seg.text - skip;
-        let count = min64(min64(offered as u64, window as u64), self.room()) as usize;
+        let count = min64(min64(offered as u64, window), self.room()) as usize;
         let from = seg.at + skip;
         let taken = self.recv.buffer.write(&bytes[from..from + count]);
         self.recv.next += taken as u64;
+        self.join_early();
         self.changed = true;
+        self.text_taken();
         taken == offered
     }
 
+    /// Text that came ahead of RCV.NXT: written at its place in the
+    /// buffer's room, as much as the window and room hold, and recorded;
+    /// answered at once with an ACK (RFC 5681 section 4.2: "an immediate
+    /// duplicate ACK").
+    fn hold_early(&mut self, seg: &Seg, bytes: &[u8], position: u64) {
+        self.ack_owed = true;
+        let offset = position - self.recv.next;
+        let window = self.receive_window();
+        let room = self.room();
+        let limit = min64(window, room);
+        if offset >= limit {
+            return;
+        }
+        let count = min64(seg.text as u64, limit - offset);
+        if self.recv.early.add(position, position + count) {
+            let count = count as usize;
+            self.recv
+                .buffer
+                .write_at(offset as usize, &bytes[seg.at..seg.at + count]);
+        }
+    }
+
+    /// RCV.NXT moved: early text it now reaches joins the held text.
+    fn join_early(&mut self) {
+        let next = self.recv.next;
+        let end = self.recv.early.reached(next);
+        if end > next {
+            self.recv.buffer.extend((end - next) as usize);
+            self.recv.next = end;
+        }
+    }
+
+    /// Text was taken in order: an ACK is owed now with no delay set or
+    /// for the second segment since the last one, else after the delay
+    /// (RFC 9293 section 3.8.6.3).
+    const fn text_taken(&mut self) {
+        self.recv.unacknowledged = self.recv.unacknowledged.saturating_add(1);
+        if (self.ack_delay_ms == 0) | (self.recv.unacknowledged >= 2) {
+            self.ack_owed = true;
+            return;
+        }
+        if self.timers.ack == FAR {
+            let at = self.now.saturating_add(self.ack_delay_ms);
+            self.set_ack(at);
+        }
+    }
+
     /// The eighth check, a FIN in order (section 3.10.7.4).
-    fn arrive_fin(&mut self) {
+    const fn arrive_fin(&mut self) {
         if self.recv.fin {
             if matches!(self.state, State::TimeWait) {
                 let now = self.now;

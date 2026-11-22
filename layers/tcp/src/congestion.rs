@@ -71,6 +71,10 @@ impl Congestion {
 /// RTT; an ACK in fast recovery deflates cwnd to ssthresh (section 3.2,
 /// step 6).
 #[must_use]
+#[allow(
+    clippy::manual_checked_ops,
+    reason = "`checked_div` is an axiom in Aeneas's library"
+)]
 pub const fn new_ack(c: Congestion, bytes: u64, una: u64, next: u64) -> Congestion {
     let mut out = c;
     out.duplicate_acks = 0;

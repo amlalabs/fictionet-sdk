@@ -68,7 +68,10 @@ fn iface(device: &mut Pipe, last: u8) -> Interface {
         _ => HardwareAddress::Ip,
     };
     let mut iface = Interface::new(Config::new(hardware), device, Instant::from_millis(0));
-    iface.update_ip_addrs(|a| a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24)).unwrap());
+    iface.update_ip_addrs(|a| {
+        a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24))
+            .unwrap()
+    });
     iface
 }
 
@@ -91,28 +94,63 @@ impl World {
         let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let n = Rc::new(RefCell::new(0));
-        let mut da = Pipe { rx: x.clone(), tx: y.clone(), medium, sent: n.clone() };
-        let mut db = Pipe { rx: y, tx: x, medium, sent: n };
+        let mut da = Pipe {
+            rx: x.clone(),
+            tx: y.clone(),
+            medium,
+            sent: n.clone(),
+        };
+        let mut db = Pipe {
+            rx: y,
+            tx: x,
+            medium,
+            sent: n,
+        };
         let mut a = iface(&mut da, 1);
         let b = iface(&mut db, 2);
         let mut sa = SocketSet::new(vec![]);
         let mut sb = SocketSet::new(vec![]);
-        let mut s = tcp::Socket::new(tcp::SocketBuffer::new(vec![0; 65535]), tcp::SocketBuffer::new(vec![0; 65535]));
+        let mut s = tcp::Socket::new(
+            tcp::SocketBuffer::new(vec![0; 65535]),
+            tcp::SocketBuffer::new(vec![0; 65535]),
+        );
         s.set_ack_delay(None);
         s.listen(80).unwrap();
         let server = sb.add(s);
-        let mut c = tcp::Socket::new(tcp::SocketBuffer::new(vec![0; 65535]), tcp::SocketBuffer::new(vec![0; 65535]));
+        let mut c = tcp::Socket::new(
+            tcp::SocketBuffer::new(vec![0; 65535]),
+            tcp::SocketBuffer::new(vec![0; 65535]),
+        );
         c.set_ack_delay(None);
-        c.connect(a.context(), (IpAddress::v4(10, 0, 0, 2), 80), 10000).unwrap();
+        c.connect(a.context(), (IpAddress::v4(10, 0, 0, 2), 80), 10000)
+            .unwrap();
         let client = sa.add(c);
         let meta = || vec![udp::PacketMetadata::EMPTY; 8];
-        let mut u1 = udp::Socket::new(udp::PacketBuffer::new(meta(), vec![0; 8192]), udp::PacketBuffer::new(meta(), vec![0; 8192]));
+        let mut u1 = udp::Socket::new(
+            udp::PacketBuffer::new(meta(), vec![0; 8192]),
+            udp::PacketBuffer::new(meta(), vec![0; 8192]),
+        );
         u1.bind(5000).unwrap();
-        let mut u2 = udp::Socket::new(udp::PacketBuffer::new(meta(), vec![0; 8192]), udp::PacketBuffer::new(meta(), vec![0; 8192]));
+        let mut u2 = udp::Socket::new(
+            udp::PacketBuffer::new(meta(), vec![0; 8192]),
+            udp::PacketBuffer::new(meta(), vec![0; 8192]),
+        );
         u2.bind(5001).unwrap();
         let ua = sa.add(u1);
         let ub = sb.add(u2);
-        let mut w = World { a, b, da, db, sa, sb, client, server, ua, ub, now: 0 };
+        let mut w = World {
+            a,
+            b,
+            da,
+            db,
+            sa,
+            sb,
+            client,
+            server,
+            ua,
+            ub,
+            now: 0,
+        };
         for _ in 0..4 {
             w.settle();
         }
@@ -134,22 +172,41 @@ impl World {
 
 fn exchange(medium: Medium) {
     let mut w = World::new(medium);
-    assert!(w.sa.get::<tcp::Socket<'_>>(w.client).may_send(), "connected");
-    assert_eq!(w.sb.get::<tcp::Socket<'_>>(w.server).state(), tcp::State::Established);
+    assert!(
+        w.sa.get::<tcp::Socket<'_>>(w.client).may_send(),
+        "connected"
+    );
+    assert_eq!(
+        w.sb.get::<tcp::Socket<'_>>(w.server).state(),
+        tcp::State::Established
+    );
     let mut sink = vec![0; 65535];
     for round in 0..50 {
         w.now += 1;
         let data: Vec<u8> = (0..1000).map(|i| (i + round) as u8).collect();
-        assert_eq!(w.sa.get_mut::<tcp::Socket<'_>>(w.client).send_slice(&data).unwrap(), 1000);
+        assert_eq!(
+            w.sa.get_mut::<tcp::Socket<'_>>(w.client)
+                .send_slice(&data)
+                .unwrap(),
+            1000
+        );
         w.settle();
-        let n = w.sb.get_mut::<tcp::Socket<'_>>(w.server).recv_slice(&mut sink).unwrap();
+        let n =
+            w.sb.get_mut::<tcp::Socket<'_>>(w.server)
+                .recv_slice(&mut sink)
+                .unwrap();
         assert_eq!(&sink[..n], &data[..]);
         w.settle();
     }
     w.now += 1;
-    w.sa.get_mut::<udp::Socket<'_>>(w.ua).send_slice(&[9; 64], (IpAddress::v4(10, 0, 0, 2), 5001)).unwrap();
+    w.sa.get_mut::<udp::Socket<'_>>(w.ua)
+        .send_slice(&[9; 64], (IpAddress::v4(10, 0, 0, 2), 5001))
+        .unwrap();
     w.settle();
-    let (n, meta) = w.sb.get_mut::<udp::Socket<'_>>(w.ub).recv_slice(&mut sink).unwrap();
+    let (n, meta) =
+        w.sb.get_mut::<udp::Socket<'_>>(w.ub)
+            .recv_slice(&mut sink)
+            .unwrap();
     assert_eq!(n, 64);
     assert_eq!(meta.endpoint.port, 5000);
 }

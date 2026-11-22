@@ -41,7 +41,7 @@ pub struct Built {
 impl Built {
     /// The whole segment's length.
     #[must_use]
-    pub const fn len(&self) -> usize {
+    pub const fn length(&self) -> usize {
         self.header + self.plan.text as usize
     }
 }
@@ -63,7 +63,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// window, cwnd and one segment allow, held back while a smaller
     /// segment would go with data unacknowledged (Nagle).
     #[must_use]
-    pub fn sendable(&self) -> u64 {
+    pub const fn sendable(&self) -> u64 {
         let s = &self.send;
         let window = min64(s.window, self.congestion.cwnd);
         let room = sub0(s.una + window, s.next);
@@ -78,7 +78,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// Whether the FIN goes on a segment at SND.NXT carrying `text`
     /// octets: CLOSE was called, the text is the last, and the window has
     /// room for it.
-    fn fin_goes(&self, text: u64) -> bool {
+    const fn fin_goes(&self, text: u64) -> bool {
         let queued = match self.send.fin {
             Fin::Queued => true,
             Fin::Sent(at) => self.send.next <= at,
@@ -89,7 +89,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// What a pull sends now, if anything.
     #[must_use]
-    pub fn plan(&self) -> Option<Plan> {
+    pub const fn plan(&self) -> Option<Plan> {
         match self.state {
             State::Closed | State::Listen | State::TimeWait => self.plan_ack(),
             State::SynSent => self.plan_syn(SYN),
@@ -99,7 +99,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     }
 
     /// The SYN or SYN,ACK while it is not yet sent or is due again.
-    fn plan_syn(&self, flags: u8) -> Option<Plan> {
+    const fn plan_syn(&self, flags: u8) -> Option<Plan> {
         if self.send.next == self.send.iss {
             return Some(Plan {
                 flags,
@@ -111,7 +111,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     }
 
     /// An owed acknowledgment alone.
-    fn plan_ack(&self) -> Option<Plan> {
+    const fn plan_ack(&self) -> Option<Plan> {
         if self.ack_owed & !matches!(self.state, State::Closed | State::Listen | State::SynSent) {
             return Some(Plan {
                 flags: ACK,
@@ -123,7 +123,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     }
 
     /// Text, the FIN, or an owed acknowledgment, in a synchronized state.
-    fn plan_open(&self) -> Option<Plan> {
+    const fn plan_open(&self) -> Option<Plan> {
         let text = self.sendable();
         let fin = self.fin_goes(text);
         if (text > 0) | fin {
@@ -153,7 +153,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// The options of a segment with control bits `flags`: on a SYN, the
     /// MSS, the window scale and timestamps this end offers (on a SYN,ACK
     /// only those the peer's SYN offered); else timestamps when agreed.
-    fn options(&self, flags: u8) -> Summary {
+    const fn options(&self, flags: u8) -> Summary {
         let mut options = Summary::absent();
         let stamps_on = matches!(self.agreed.stamps, Stamps::On);
         let syn = flags & SYN != 0;
@@ -232,9 +232,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if out.len() != header + text {
             return false;
         }
-        let Some(mut sum) =
-            segment::begin(&self.ends.network, &built.outgoing, &[], &mut out[..header], text)
-        else {
+        let Some(mut sum) = segment::begin(
+            &self.ends.network,
+            &built.outgoing,
+            &[],
+            &mut out[..header],
+            text,
+        ) else {
             return false;
         };
         let offset = sub0(built.plan.seq, self.send.una) as usize;
@@ -249,7 +253,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         let (first, second) = self.send.buffer.run_at(offset, out.len());
         let split = first.len();
         let _ = sum.copy(first, &mut out[..split]);
-        let _ = sum.copy(second, &mut out[split..]);
+        if !second.is_empty() {
+            let _ = sum.copy(second, &mut out[split..]);
+        }
     }
 
     /// The state after the planned segment went at `now`.
@@ -270,12 +276,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if plan.flags & ACK != 0 {
             self.last_ack_sent = self.recv.next;
             self.ack_owed = false;
+            self.recv.unacknowledged = 0;
             self.timers.ack = FAR;
             self.offer_window();
         }
         if plan.text > 0 {
             if sub0(now, self.last_send) > self.rto_ms() {
-                self.congestion = congestion::idle_restart(self.congestion, now - self.last_send, self.rto_ms());
+                self.congestion =
+                    congestion::idle_restart(self.congestion, now - self.last_send, self.rto_ms());
             }
             self.last_send = now;
             self.timers.persist = FAR;
@@ -302,7 +310,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// The persist timer runs while text waits on a zero window and
     /// nothing is outstanding (section 3.8.6.1).
-    fn arm_persist(&mut self, now: u64) {
+    const fn arm_persist(&mut self, now: u64) {
         let stalled = (self.unsent() > 0) & (self.send.window == 0);
         let outstanding = self.send.max > self.send.una;
         if stalled & !outstanding & (self.timers.persist == FAR) {
@@ -315,13 +323,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// The timers due at `now` (RFC 6298 section 5, RFC 9293 sections
     /// 3.8.6.1, 3.8.6.3 and 3.10.8).
+    #[inline]
     pub fn tick(&mut self, now: u64) {
         if now > self.now {
             self.now = now;
         }
-        if reached(self.timers.wake, now) {
-            self.owes = true;
+        if !reached(self.timers.wake, now) {
+            return;
         }
+        self.owes = true;
         if reached(self.timers.time_wait, now) {
             self.close_row();
             return;

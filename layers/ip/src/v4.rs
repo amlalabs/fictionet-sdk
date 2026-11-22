@@ -1,8 +1,8 @@
-//! IPv4 (RFC 791, RFC 1122 section 3.2) and ICMPv4 (RFC 792).
+//! IPv4 (RFC 791, RFC 1122 section 3.2) and `ICMPv4` (RFC 792).
 
 use fictionet_codec::checksum::internet;
 use fictionet_core::layer::{Arrival, PairRefusal, Range};
-use fictionet_layer_boundary::{Addresses, Cast, Datagram, Frame, Blank, PortRefusal};
+use fictionet_layer_boundary::{Addresses, Blank, Cast, Datagram, Frame, PortRefusal};
 
 use crate::{Ip, mask4};
 
@@ -18,7 +18,10 @@ const fn be16(b: &[u8], at: usize) -> u16 {
 
 /// Big-endian 32 bits at `at`.
 const fn be32(b: &[u8], at: usize) -> u32 {
-    ((b[at] as u32) << 24) | ((b[at + 1] as u32) << 16) | ((b[at + 2] as u32) << 8) | (b[at + 3] as u32)
+    ((b[at] as u32) << 24)
+        | ((b[at + 1] as u32) << 16)
+        | ((b[at + 2] as u32) << 8)
+        | (b[at + 3] as u32)
 }
 
 /// Writes `value` big-endian at `at`.
@@ -48,8 +51,9 @@ pub struct V4 {
     pub destination: u32,
 }
 
-/// The header of `p` when its form is one RFC 791 allows: at least twenty
-/// octets, version 4, IHL at least five and within the packet, Total
+/// The header of `p` when its form is one RFC 791 allows.
+///
+/// That is: at least twenty octets, version 4, IHL at least five and within the packet, Total
 /// Length at least the header and at most the packet, the header checksum
 /// right (RFC 1122 section 3.2.1.1 and 3.2.1.2: "MUST silently discard"),
 /// and options of a form RFC 791 allows.
@@ -91,7 +95,7 @@ pub fn header_ok4(p: &[u8]) -> Option<V4> {
 /// option one octet (End of Option List, No Operation) or a type, a length
 /// of at least two within the area, and its data; no source route, which a
 /// host that does not forward cannot follow on (RFC 1122 section 3.2.1.8).
-fn options_ok(area: &[u8]) -> bool {
+const fn options_ok(area: &[u8]) -> bool {
     let mut at = 0;
     while at < area.len() {
         let kind = area[at];
@@ -125,7 +129,7 @@ impl Ip {
     /// limited broadcast, a directed broadcast of one of its prefixes, or
     /// the all-hosts group (RFC 1122 section 3.3.6, RFC 1112).
     #[must_use]
-    pub fn for_us4(&self, destination: u32) -> Cast4 {
+    pub const fn for_us4(&self, destination: u32) -> Cast4 {
         if destination == u32::MAX {
             return Cast4::Broadcast;
         }
@@ -171,7 +175,7 @@ const fn source_ok(source: u32) -> bool {
 
 /// An IPv4 packet from the link (RFC 791 section 3.2, RFC 1122 section
 /// 3.2.1): its header checked, its payload handed up, ICMP answered here.
-pub fn arrive(ip: &mut Ip, now: u64, below: &Frame, p: &[u8]) -> Arrival<Datagram, Blank> {
+pub fn arrive(ip: &mut Ip, now: u64, below: Frame, p: &[u8]) -> Arrival<Datagram, Blank> {
     let _ = now;
     let Some(h) = header_ok4(p) else {
         return Arrival::Done;
@@ -250,7 +254,7 @@ fn echo(ip: &mut Ip, h: &V4, p: &[u8]) {
 /// transport has no port for it (RFC 1122 sections 3.2.2.1 and 4.1.3.1),
 /// unless RFC 1122 section 3.2.2 forbids an error for it: a broadcast or
 /// multicast destination, a fragment other than the first, an ICMP error.
-pub fn refused(ip: &mut Ip, now: u64, below: &Frame, p: &[u8], why: PairRefusal<PortRefusal>) {
+pub fn refused(ip: &mut Ip, now: u64, below: Frame, p: &[u8], why: PairRefusal<PortRefusal>) {
     let _ = now;
     if !matches!(below.cast, Cast::Unicast) {
         return;
@@ -306,6 +310,7 @@ fn unreachable(ip: &mut Ip, h: &V4, p: &[u8], code: u8) {
 /// `out.len()` octets: version 4, IHL 5, no type of service, Total Length,
 /// `id`, no flags and offset 0, `ttl`, `protocol`, the addresses and the
 /// header checksum (RFC 791 section 3.1).
+#[inline]
 pub fn write_header(out: &mut [u8], protocol: u8, ttl: u8, id: u16, source: u32, destination: u32) {
     let total = out.len() as u16;
     out[0] = 0x45;

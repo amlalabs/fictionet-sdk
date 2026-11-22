@@ -89,28 +89,29 @@ def output.Conn.tick
             then ok now
             else ok self.now
   let b ← seq.reached self.timers.wake now
-  let b1 ← if b
-             then ok true
-             else ok self.owes
-  let b2 ← seq.reached self.timers.time_wait now
-  if b2
+  if b
   then
-    arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst { self with now := i, owes := b1 }
-  else
-    let b3 ← seq.reached self.timers.retransmit now
-    let self1 ←
-      if b3
-      then
-        output.Conn.retransmit_timeout coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst { self with now := i, owes := b1 } now
-      else ok { self with now := i, owes := b1 }
-    let b4 ← seq.reached self1.timers.ack now
-    let (i1, b5) ←
-      if b4
-      then ok (seq.FAR, true)
-      else ok (self1.timers.ack, self1.ack_owed)
-    let t ← conn.Timers.settle { self1.timers with ack := i1 }
-    ok { self1 with timers := t, ack_owed := b5 }
+    let b1 ← seq.reached self.timers.time_wait now
+    if b1
+    then
+      arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst { self with now := i, owes := true }
+    else
+      let b2 ← seq.reached self.timers.retransmit now
+      let self1 ←
+        if b2
+        then
+          output.Conn.retransmit_timeout coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst { self with now := i, owes := true }
+            now
+        else ok { self with now := i, owes := true }
+      let b3 ← seq.reached self1.timers.ack now
+      let (i1, b4) ←
+        if b3
+        then ok (seq.FAR, true)
+        else ok (self1.timers.ack, self1.ack_owed)
+      let t ← conn.Timers.settle { self1.timers with ack := i1 }
+      ok { self1 with timers := t, ack_owed := b4 }
+  else ok { self with now := i }
 
 end fictionet_layer_tcp

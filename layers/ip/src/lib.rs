@@ -18,7 +18,7 @@ pub use v4::{V4, header_ok4};
 pub use v6::V6;
 
 use fictionet_core::layer::{Arrival, Header, Layer, PairRefusal};
-use fictionet_layer_boundary::{Addresses, Datagram, Frame, Hop, Blank, PortRefusal, Version};
+use fictionet_layer_boundary::{Addresses, Blank, Datagram, Frame, Hop, PortRefusal, Version};
 
 /// The most addresses of each version an interface holds.
 pub const ADDRESSES: usize = 4;
@@ -144,7 +144,7 @@ impl Ip {
     /// The IPv4 next hop for `destination`, from the last one looked up
     /// when it went to the same place.
     #[must_use]
-    pub fn route4(&self, destination: u32) -> Option<Hop> {
+    pub const fn route4(&self, destination: u32) -> Option<Hop> {
         let (last, hop) = self.last4;
         if (last == destination) & hop.is_some() {
             return hop;
@@ -156,7 +156,7 @@ impl Ip {
     /// the link of one of the interface's prefixes (or a broadcast or
     /// multicast), else the gateway; `None` without one.
     #[must_use]
-    pub fn next_hop4(&self, destination: u32) -> Option<Hop> {
+    pub const fn next_hop4(&self, destination: u32) -> Option<Hop> {
         if destination == u32::MAX {
             return Some(Hop::Broadcast);
         }
@@ -185,7 +185,7 @@ impl Ip {
     /// link-local, multicast or on one of the interface's prefixes, else
     /// the default router; `None` without one (RFC 4861 section 5.2).
     #[must_use]
-    pub fn next_hop6(&self, destination: u128) -> Option<Hop> {
+    pub const fn next_hop6(&self, destination: u128) -> Option<Hop> {
         if destination >> 120 == 0xff {
             return Some(Hop::Group6(destination));
         }
@@ -209,7 +209,7 @@ impl Ip {
 
     /// The header for a transport's unit sent with `datagram`.
     #[must_use]
-    pub fn header_for(&self, datagram: &Datagram) -> Option<Header<Hop>> {
+    pub const fn header_for(&self, datagram: &Datagram) -> Option<Header<Hop>> {
         match datagram.addresses {
             Addresses::V4 { destination, .. } => match self.route4(destination) {
                 Some(hop) => Some(Header {
@@ -241,15 +241,15 @@ impl Layer for Ip {
     #[inline]
     fn arrive(&mut self, now: u64, below: &Frame, octets: &[u8]) -> Arrival<Datagram, Blank> {
         match below.version {
-            Version::V4 => v4::arrive(self, now, below, octets),
-            Version::V6 => v6::arrive(self, now, below, octets),
+            Version::V4 => v4::arrive(self, now, *below, octets),
+            Version::V6 => v6::arrive(self, now, *below, octets),
         }
     }
 
     fn refused(&mut self, now: u64, below: &Frame, octets: &[u8], why: PairRefusal<PortRefusal>) {
         match below.version {
-            Version::V4 => v4::refused(self, now, below, octets, why),
-            Version::V6 => v6::refused(self, now, below, octets, why),
+            Version::V4 => v4::refused(self, now, *below, octets, why),
+            Version::V6 => v6::refused(self, now, *below, octets, why),
         }
     }
 

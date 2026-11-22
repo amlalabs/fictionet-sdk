@@ -12,7 +12,7 @@
 use core::marker::PhantomData;
 
 use fictionet_core::layer::{Arrival, Header, Layer};
-use fictionet_layer_boundary::{Addresses, Datagram, Blank, PortRefusal, Rows};
+use fictionet_layer_boundary::{Addresses, Blank, Datagram, PortRefusal, Rows};
 use fictionet_proto_udp::datagram::{self, Checksum};
 
 /// UDP's header.
@@ -93,7 +93,11 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
             }
             return if len < head { Some(0) } else { None };
         }
-        if self.tail + len < head { Some(self.tail) } else { None }
+        if self.tail + len < head {
+            Some(self.tail)
+        } else {
+            None
+        }
     }
 
     /// Appends a datagram whose data is `data`. Answers whether there was
@@ -172,21 +176,11 @@ pub struct Socket<M, P> {
 
 /// Whether the datagram to `destination` is for a socket bound to
 /// `address`: any address, or the same one.
-fn bound_to(address: &Option<Addresses>, destination: &Addresses) -> bool {
+const fn bound_to(address: Option<Addresses>, destination: &Addresses) -> bool {
     match (address, destination) {
         (None, _) => true,
-        (
-            Some(Addresses::V4 { source, .. }),
-            Addresses::V4 {
-                destination: d, ..
-            },
-        ) => *source == *d,
-        (
-            Some(Addresses::V6 { source, .. }),
-            Addresses::V6 {
-                destination: d, ..
-            },
-        ) => *source == *d,
+        (Some(Addresses::V4 { source, .. }), Addresses::V4 { destination: d, .. }) => source == *d,
+        (Some(Addresses::V6 { source, .. }), Addresses::V6 { destination: d, .. }) => source == *d,
         _ => false,
     }
 }
@@ -267,7 +261,7 @@ const fn resolved(a: Addresses, source4: u32, source6: u128) -> Addresses {
 /// Whether a datagram's checksum checks: zero is no checksum, which IPv4
 /// allows and IPv6 does not (RFC 768, RFC 8200 section 8.1).
 fn checksum_ok(addresses: &Addresses, octets: &[u8]) -> bool {
-    let field = ((octets[6] as u16) << 8) | (octets[7] as u16);
+    let field = (u16::from(octets[6]) << 8) | u16::from(octets[7]);
     if field == 0 {
         return matches!(addresses, Addresses::V4 { .. });
     }
@@ -285,10 +279,10 @@ where
         let count = self.rows.count();
         let mut at = 0;
         while at < count {
-            if let Some(s) = self.rows.row(at) {
-                if (s.port == port) & (port != 0) && bound_to(&s.address, destination) {
-                    return Some(at);
-                }
+            if let Some(s) = self.rows.row(at)
+                && (s.port == port) & (port != 0) & bound_to(s.address, destination)
+            {
+                return Some(at);
             }
             at += 1;
         }
@@ -311,7 +305,8 @@ where
             return Arrival::Refused(PortRefusal::Unreachable);
         };
         if let Some(s) = self.rows.row_mut(at) {
-            let _ = s.rx.push(below.addresses, source_port, &octets[HEADER..length]);
+            let _ =
+                s.rx.push(below.addresses, source_port, &octets[HEADER..length]);
         }
         Arrival::Done
     }
@@ -322,10 +317,10 @@ where
         let mut seen = 0;
         while seen < count {
             let at = (self.turn + seen) % count;
-            if let Some(s) = self.rows.row(at) {
-                if s.tx.len > 0 {
-                    return Some(at);
-                }
+            if let Some(s) = self.rows.row(at)
+                && s.tx.len > 0
+            {
+                return Some(at);
             }
             seen += 1;
         }
@@ -347,7 +342,12 @@ where
     type UpperRefusal = Blank;
 
     #[inline]
-    fn arrive(&mut self, _now: u64, below: &Datagram, octets: &[u8]) -> Arrival<Blank, PortRefusal> {
+    fn arrive(
+        &mut self,
+        _now: u64,
+        below: &Datagram,
+        octets: &[u8],
+    ) -> Arrival<Blank, PortRefusal> {
         self.take(below, octets)
     }
 
@@ -399,7 +399,13 @@ where
         out[HEADER..].copy_from_slice(s.tx.front_data());
         let port = s.port;
         let addresses = resolved(m.addresses, source4, source6);
-        let _ = datagram::write(&udp_addresses(&addresses), port, m.port, Checksum::Computed, out);
+        let _ = datagram::write(
+            &udp_addresses(&addresses),
+            port,
+            m.port,
+            Checksum::Computed,
+            out,
+        );
         s.tx.pop();
         self.turn = at + 1;
     }

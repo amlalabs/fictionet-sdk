@@ -17,9 +17,15 @@ fn main() {
         let b = read();
         overhead = overhead.min(b - a);
     }
-    let net = Network::V4 { source: 0x0a00_0001, destination: 0x0a00_0002 };
+    let net = Network::V4 {
+        source: 0x0a00_0001,
+        destination: 0x0a00_0002,
+    };
     let mut options = Summary::absent();
-    options.timestamps = Some(Timestamps { value: 1234, echo: 5678 });
+    options.timestamps = Some(Timestamps {
+        value: 1234,
+        echo: 5678,
+    });
     let out = Outgoing {
         source_port: 10000,
         destination_port: 80,
@@ -53,7 +59,15 @@ fn main() {
             sums[3] += t4 - t3 - overhead;
         }
     }
-    for (name, s) in ["header_len", "begin+copy64+seal", "decode 96", "decode 32 (bad sum)"].iter().zip(sums) {
+    for (name, s) in [
+        "header_len",
+        "begin+copy64+seal",
+        "decode 96",
+        "decode 32 (bad sum)",
+    ]
+    .iter()
+    .zip(sums)
+    {
         println!("{name:<22}{:>8.1}", s as f64 / calls as f64);
     }
 }

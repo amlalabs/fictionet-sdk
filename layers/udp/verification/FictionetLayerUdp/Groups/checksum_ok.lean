@@ -28,10 +28,10 @@ def checksum_ok
   Result Bool
   := do
   let i ← Slice.index_usize octets 6#usize
-  let i1 ← lift (UScalar.cast .U16 i)
+  let i1 ← lift (core.convert.num.FromU16U8.from i)
   let i2 ← i1 <<< 8#i32
   let i3 ← Slice.index_usize octets 7#usize
-  let i4 ← lift (UScalar.cast .U16 i3)
+  let i4 ← lift (core.convert.num.FromU16U8.from i3)
   let field ← lift (i2 ||| i4)
   if field = 0#u16
   then
