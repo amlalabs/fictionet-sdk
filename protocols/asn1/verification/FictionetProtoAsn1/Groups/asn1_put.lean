@@ -53,6 +53,49 @@ def asn1.put
       let bytes1 := get_mut_back (some byte)
       ok (r1, bytes1, used)
 
+/-- [fictionet_proto_asn1::asn1::put_tag_number]: loop 0:
+    Source: 'protocols/asn1/src/asn1.rs' -/
+@[rust_loop]
+def asn1.put_tag_number_loop
+  (bytes : Slice Std.U8) (used : Std.Usize) (number : Std.U32)
+  (remaining : Std.U32) :
+  Result ((core.result.Result Unit asn1.Error) × (Slice Std.U8) × Std.Usize)
+  := do
+  if remaining != 0#u32
+  then
+    let remaining1 ← remaining - 1#u32
+    let i ← remaining1 * 7#u32
+    let i1 ← number >>> i
+    let i2 ← lift (UScalar.cast .U8 i1)
+    let group ← lift (i2 &&& 127#u8)
+    let octet ←
+      if remaining1 = 0#u32
+      then ok group
+      else ok (group ||| 128#u8)
+    let (r, bytes1, used1) ← asn1.put bytes used octet
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      asn1.put_tag_number_loop bytes1 used1 number remaining1
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame asn1.Error) residual
+      ok (r1, bytes1, used1)
+  else ok (core.result.Result.Ok (), bytes, used)
+partial_fixpoint
+
+/-- [fictionet_proto_asn1::asn1::put_tag_number]:
+    Source: 'protocols/asn1/src/asn1.rs' -/
+def asn1.put_tag_number
+  (bytes : Slice Std.U8) (used : Std.Usize) (number : Std.U32) :
+  Result ((core.result.Result Unit asn1.Error) × (Slice Std.U8) × Std.Usize)
+  := do
+  let i ← lift (core.num.U32.leading_zeros number)
+  let i1 ← core.num.U32.BITS - i
+  let remaining ← core.num.U32.div_ceil i1 7#u32
+  asn1.put_tag_number_loop bytes used number remaining
+
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Header}::finish_emitter]: loop 0:
     Source: 'protocols/asn1/src/asn1.rs' -/
 @[rust_loop]
