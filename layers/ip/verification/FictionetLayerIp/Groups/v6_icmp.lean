@@ -15,6 +15,7 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v6_ICMP6
 public import FictionetLayerIp.Groups.v6_multicast
+public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.v6_quoted
 public import FictionetLayerIp.Groups.v6_error_kind
 public import FictionetLayerIp.Groups.v6_message_of
@@ -175,14 +176,18 @@ def v6.icmp
             | none => ok (fictionet_core.layer.Arrival.Done, host)
             | some e => ok (fictionet_core.layer.Arrival.Up e, host)
           else ok (fictionet_core.layer.Arrival.Done, host)
-        | fictionet_proto_ip.icmp.Message.V6PacketTooBig _ =>
+        | fictionet_proto_ip.icmp.Message.V6PacketTooBig mtu =>
           let b ← v6.error_kind message
           if b
           then
-            let o1 ← v6.quoted h «at» fragments d
-            match o1 with
-            | none => ok (fictionet_core.layer.Arrival.Done, host)
-            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+            let i ← lift (UScalar.cast .Usize mtu)
+            if i < v6.MTU_MIN
+            then ok (fictionet_core.layer.Arrival.Done, host)
+            else
+              let o1 ← v6.quoted h «at» fragments d
+              match o1 with
+              | none => ok (fictionet_core.layer.Arrival.Done, host)
+              | some e => ok (fictionet_core.layer.Arrival.Up e, host)
           else ok (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ =>
           let b ← v6.error_kind message

@@ -916,7 +916,14 @@ zero, no More Fragments). The datagram encodes (`Ipv4Encodes`) and obeys the
 host send rules (`Ipv4HostMaySend`: TTL not zero, an allowed source, no loopback
 address leaving the host). The Identification is the host's choice, under
 `Ipv4IdentificationUnique`. -/
-def Ipv4Built (cfg : HostConfig) (clockMs : Nat) (req : Send) (d : Ipv4Datagram) : Prop :=
+/- RFC text (verbatim):
+RFC 1122 3.3.6:
+  A host MUST NOT send a datagram to a link-layer broadcast
+  address unless its IP destination address is an IP broadcast or
+  IP multicast address.
+-/
+def Ipv4Built (cfg : HostConfig) (clockMs : Nat) (req : Send) (d : Ipv4Datagram)
+    (toLinkBroadcast : Bool := false) : Prop :=
   req.ipv6 = false ∧ req.source.length = 4 ∧ req.destination.length = 4 ∧
     d.header.src = addr4 req.source ∧ d.header.dst = addr4 req.destination ∧
     d.header.protocol.toNat = req.protocol ∧ d.header.tos.toNat = req.tos ∧
@@ -926,7 +933,8 @@ def Ipv4Built (cfg : HostConfig) (clockMs : Nat) (req : Send) (d : Ipv4Datagram)
     (∃ supplied time, requestOptions4 req.options = some supplied ∧
       Ipv4OriginatedOptions (addr4 req.source) clockMs time supplied d.header.options) ∧
     (∃ b, Ipv4Encodes d b) ∧
-    Ipv4HostMaySend (hostAddresses cfg) req.initializing (!loopback4 req.destination) false d
+    Ipv4HostMaySend (hostAddresses cfg) req.initializing (!loopback4 req.destination)
+      toLinkBroadcast d
 
 /- RFC text (verbatim):
 RFC 1191 3.1:
@@ -1057,6 +1065,16 @@ RFC 791 3.3:
 
     where:
 
+      src = source address
+      dst = destination address
+      prot = protocol
+      TOS = type of service
+      TTL = time to live
+      BufPTR = buffer pointer
+      len = length of buffer
+      Id  = Identifier
+      DF = Don't Fragment
+      opt = option data
       result = response
         OK = datagram sent ok
         Error = error in arguments or local network error
@@ -1180,16 +1198,88 @@ def Ipv6DontFragmentHonored (req : Send) (frames : List StackBoundary.Frame)
     (u = .refused .tooLarge ∧ frames = []) ∨
     (u = .refused .localNetwork ∧ frames = [])
 
+/- RFC text (verbatim):
+RFC 4291 2.5.2:
+  The address 0:0:0:0:0:0:0:0 is called the unspecified address.  It
+  must never be assigned to any node.  It indicates the absence of an
+  address.  One example of its use is in the Source Address field of
+  any IPv6 packets sent by an initializing host before it has learned
+  its own address.
+
+RFC 4291 2.5.3:
+  The loopback address must not be used as the source address in IPv6
+  packets that are sent outside of a single node.  An IPv6 packet with
+  a destination address of loopback must never be sent outside of a
+  single node and must never be forwarded by an IPv6 router.
+
+RFC 4291 2.7:
+  Multicast addresses must not be used as source addresses in IPv6
+  packets or appear in any Routing header.
+
+RFC 4291 2.7:
+  Nodes must not originate a packet to a multicast address whose scop
+  field contains the reserved value 0; if such a packet is received, it
+  must be silently dropped.
+-/
+/-- An IPv6 packet a host builds for SEND request `req`, meeting the wire
+encoding rules (`Ipv6Encodes`) and node send address rules (`Ipv6NodeMaySend`,
+RFC 4291 2.5.2, 2.5.3, 2.7; the unspecified source `::` is allowed only during
+address initialization). -/
+def Ipv6Built (cfg : HostConfig) (req : Send) (f : StackBoundary.Frame) : Prop :=
+  req.ipv6 = true ∧ req.source.length = 16 ∧ req.destination.length = 16 ∧
+  (unspecified6 req.source = true → req.initializing = true) ∧
+  ∃ pk off, FictionetSpec.Ip.Ipv6Encodes (protocolConfig6 cfg) pk f.bytes ∧
+    FictionetSpec.Ip.Ipv6NodeMaySend (nodeAddresses cfg) true pk.header ∧
+    pk.tail = .upper req.protocol off ∧
+    pk.header.src = addr6 req.source ∧ pk.header.dst = addr6 req.destination ∧
+    pk.header.trafficClass.toNat = req.tos ∧
+    pk.header.hopLimit.toNat = req.hopLimit.getD cfg.defaultHopLimit ∧
+    pk.body = req.payload ∧ f.tos = req.tos
+
+/- RFC text (verbatim):
+RFC 6980 5:
+  Nodes MUST NOT employ IPv6 fragmentation for sending any of the
+  following Neighbor Discovery and SEcure Neighbor Discovery messages:
+
+  o  Neighbor Solicitation
+
+  o  Neighbor Advertisement
+
+  o  Router Solicitation
+
+  o  Router Advertisement
+
+  o  Redirect
+
+  o  Certification Path Solicitation
+-/
+/-- RFC 6980 section 5: Neighbor Discovery and SEND messages (types 133-137,
+148; `neighborMessage6`) MUST NOT be fragmented when sent. -/
+def Ipv6NdNoFragment (req : Send) (frames : List StackBoundary.Frame) : Prop :=
+  req.ipv6 = true → neighborMessage6 req = true →
+    ∀ f ∈ frames, FictionetSpec.Ip.chainHasFragment (FictionetSpec.Ip.v6NextHeader f.bytes)
+      (FictionetSpec.Ip.v6Payload f.bytes) = false
+
 /-- The result IP hands back to the transport for an IPv6 SEND `req` for which
 it handed the link `frames` (the shared boundary record
 `StackBoundary.SendResult`, one per SEND, RFC 791 3.3): `sent` exactly when a
-packet went to the link, and otherwise a refusal, `noRoute` only when the
-path has no first hop. -/
+packet went to the link, and otherwise a refusal whose reason is true of the
+request:
+* `arguments`: no packet for `req` meets `Ipv6Built` (RFC 4291 / RFC 8200);
+* `noRoute`: the path has no first hop (`FirstHop`);
+* `tooLarge`: a valid packet and first hop exist, and every built packet exceeds
+  `st.sendLimit cfg (sendKey req)`;
+* `localNetwork`: a local network error from the link below. -/
 def SendResultUp6 (cfg : HostConfig) (st : HostPaths) (req : Send)
     (frames : List StackBoundary.Frame) (u : StackBoundary.SendResult) : Prop :=
   (frames ≠ [] ∧ u = .sent) ∨
-  (frames = [] ∧ ∃ r, u = .refused r ∧
-    (r = .noRoute → ¬ ∃ hop, FirstHop cfg st (sendKey req) hop))
+  (frames = [] ∧
+    ((u = .refused .arguments ∧ ¬ ∃ f, Ipv6Built cfg req f) ∨
+     (u = .refused .noRoute ∧ ¬ ∃ hop, FirstHop cfg st (sendKey req) hop) ∨
+     (u = .refused .tooLarge ∧ (∃ f, Ipv6Built cfg req f) ∧
+       (∃ hop, FirstHop cfg st (sendKey req) hop) ∧
+       ∀ f, Ipv6Built cfg req f → st.sendLimit cfg (sendKey req) < f.bytes.length) ∨
+     u = .refused .localNetwork))
 
 /- RFC text (verbatim):
 RFC 1122 3.3.2:

@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetProtoIp.Groups.ipv6_HEADER
 public import FictionetProtoIp.Groups.ipv6_HOP_BY_HOP
 public import FictionetProtoIp.Groups.ipv6_JUMBO
+public import FictionetProtoIp.Groups.ipv6_PAYLOAD_MAX
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -89,9 +90,12 @@ def ipv6.find_jumbo_loop
         else
           if kind = ipv6.JUMBO
           then
-            let i4 ← «at» + 2#usize
-            let i5 ← ipv6.jumbo_value p i4 «to»
-            ok (some i5)
+            if data = 4#usize
+            then
+              let i4 ← «at» + 2#usize
+              let i5 ← ipv6.jumbo_value p i4 «to»
+              ok (some i5)
+            else ok none
           else
             let i4 ← 2#usize + data
             let at1 ← «at» + i4
@@ -141,6 +145,10 @@ def ipv6.payload_length
     let o ← ipv6.jumbo_field p
     match o with
     | none => ok 0#usize
-    | some length => ok (UScalar.cast .Usize length)
+    | some length =>
+      let value ← lift (UScalar.cast .Usize length)
+      if value > ipv6.PAYLOAD_MAX
+      then ok value
+      else ok 0#usize
 
 end fictionet_proto_ip

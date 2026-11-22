@@ -171,7 +171,10 @@ const fn find_jumbo(p: &[u8], at: usize, to: usize) -> Option<u32> {
                 return None;
             }
             if kind == JUMBO {
-                return Some(jumbo_value(p, at + 2, to));
+                if data == 4 {
+                    return Some(jumbo_value(p, at + 2, to));
+                }
+                return None;
             }
             at += 2 + data;
         }
@@ -218,7 +221,10 @@ const fn payload_length(p: &[u8], base: usize) -> usize {
         return base;
     }
     match jumbo_field(p) {
-        Some(length) => length as usize,
+        Some(length) => {
+            let value = length as usize;
+            if value > PAYLOAD_MAX { value } else { 0 }
+        }
         None => 0,
     }
 }
@@ -671,6 +677,14 @@ pub const fn decode(p: &[u8]) -> Result<Packet, Error> {
         return Err(Error::BadVersion);
     }
     let base = be16(p, 4) as usize;
+    if (base == 0) & (p[6] == HOP_BY_HOP) & (p.len() >= HEADER + 8) {
+        let hbh_end = HEADER + 8 + 8 * (p[HEADER + 1] as usize);
+        if p.len() >= hbh_end
+            && let Err(error) = options(p, HEADER + 2, hbh_end, Carrier::HopByHop, 0)
+        {
+            return Err(error);
+        }
+    }
     let payload = payload_length(p, base);
     if p.len() - HEADER < payload {
         return Err(Error::Truncated);

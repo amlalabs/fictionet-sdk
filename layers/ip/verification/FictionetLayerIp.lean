@@ -99,6 +99,8 @@ public import FictionetLayerIp.Groups.reasm_Reassembly_abandon
 public import FictionetLayerIp.Groups.v6_icmp
 public import FictionetLayerIp.Groups.v6_ends
 public import FictionetLayerIp.Groups.v6_source_ok
+public import FictionetLayerIp.Groups.v6_ALL_NODES_2
+public import FictionetLayerIp.Groups.v6_ALL_NODES_1
 public import FictionetLayerIp.Groups.v6_solicited_node
 public import FictionetLayerIp.Groups.v4_echo
 public import FictionetLayerIp.Groups.v4_is_fragment

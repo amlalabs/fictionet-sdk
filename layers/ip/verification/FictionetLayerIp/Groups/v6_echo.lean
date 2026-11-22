@@ -41,7 +41,7 @@ def v6.echo
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   := do
-  if h.source = 0#u128
+  if (h.source = 0#u128) || (h.source = 1#u128)
   then ok host
   else
     let i ← «at» + 8#usize

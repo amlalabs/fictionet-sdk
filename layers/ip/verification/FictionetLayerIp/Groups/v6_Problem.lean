@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetProtoIp.Groups.icmp_NextHopMtu
 public import FictionetProtoIp.Groups.ipv6_Fixed
+public import FictionetProtoIp.Groups.ipv6_fragment_offset
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.Host
@@ -61,16 +62,66 @@ def v6.parameter
         core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p { «end» }
       else ok p
-    let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
-    let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
-    v6.report memoryMemoryInst host now cast
-      (Array.make 3#usize [ invoking, s, s1 ])
-      {
-        error :=
-          (fictionet_proto_ip.icmp.Message.V6ParameterProblem
-            problem.code
-            problem.pointer),
-        group := problem.group
-      }
+    let o1 ←
+      fictionet_proto_ip.ipv6.upper invoking fixed.next_header v6.HEADER
+    match o1 with
+    | none =>
+      let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
+      let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+      v6.report memoryMemoryInst host now cast
+        (Array.make 3#usize [ invoking, s, s1 ])
+        {
+          error :=
+            (fictionet_proto_ip.icmp.Message.V6ParameterProblem
+              problem.code
+              problem.pointer),
+          group := problem.group
+        }
+    | some p1 =>
+      let (i2, upper) := p1
+      match i2 with
+      | 58#uscalar =>
+        let i3 := Slice.len invoking
+        if upper < i3
+        then
+          let i4 ← Slice.index_usize invoking upper
+          if (i4 < 128#u8) || (i4 = 137#u8)
+          then ok host
+          else
+            let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
+            let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+            v6.report memoryMemoryInst host now cast
+              (Array.make 3#usize [ invoking, s, s1 ])
+              {
+                error :=
+                  (fictionet_proto_ip.icmp.Message.V6ParameterProblem
+                    problem.code
+                    problem.pointer),
+                group := problem.group
+              }
+        else
+          let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
+          let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+          v6.report memoryMemoryInst host now cast
+            (Array.make 3#usize [ invoking, s, s1 ])
+            {
+              error :=
+                (fictionet_proto_ip.icmp.Message.V6ParameterProblem
+                  problem.code
+                  problem.pointer),
+              group := problem.group
+            }
+      | _ =>
+        let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
+        let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+        v6.report memoryMemoryInst host now cast
+          (Array.make 3#usize [ invoking, s, s1 ])
+          {
+            error :=
+              (fictionet_proto_ip.icmp.Message.V6ParameterProblem
+                problem.code
+                problem.pointer),
+            group := problem.group
+          }
 
 end fictionet_layer_ip

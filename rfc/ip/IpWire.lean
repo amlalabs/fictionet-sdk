@@ -86,7 +86,10 @@ theorem sentError_receiveOnly {b : Bytes} {e : Ipv4Error} (valid : Ipv4Valid b t
     · exact absurd ((hasError_option k).mpr ⟨trusted, Or.inl f⟩) (valid e)
     · refine ⟨(optionErrors_kind p r false e err).2, p, r, mem, err, fun sentErr => ?_⟩
       exact valid e ((hasError_option k).mpr ⟨trusted, Or.inr (Or.inl ⟨p, r, mem, sentErr⟩)⟩)
-    · exact absurd ((hasError_option k).mpr ⟨trusted, Or.inr (Or.inr (Or.inl dup))⟩) (valid e)
+    · obtain ⟨i, j, p1, p2, r1, r2, k', h1, h2, h3, h4, h5, _, h6⟩ := dup
+      exact absurd ((hasError_option k).mpr ⟨trusted,
+        Or.inr (Or.inr (Or.inl ⟨i, j, p1, p2, r1, r2, k', h1, h2, h3, h4, h5, Or.inr rfl, h6⟩))⟩)
+        (valid e)
     · exact absurd ((hasError_option k).mpr ⟨trusted, Or.inr (Or.inr (Or.inr (Or.inl two)))⟩)
         (valid e)
     · exact absurd ((hasError_option k).mpr ⟨trusted, Or.inr (Or.inr (Or.inr (Or.inr pad)))⟩)

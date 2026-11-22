@@ -346,7 +346,7 @@ theorem te_error (st : State) (hst : st.errors = [] ∧ st.sent4 = []) :
   · show Icmp4ErrorResponse (ctx4 cfg) (arr4 a2) (.ttlExpired 1) te (.timeExceeded 0 (udp 1))
     unfold Icmp4ErrorResponse
     rw [arr4_a2]
-    refine ⟨Or.inl ?_, ?_, ?_, rfl, ?_, ⟨rfl, rfl⟩, ⟨_, te_encodes⟩, rfl, by decide, icmpTe_encodes,
+    refine ⟨Or.inl ?_, ?_, ?_, id, rfl, ?_, ⟨rfl, rfl⟩, ⟨_, te_encodes⟩, rfl, by decide, icmpTe_encodes,
       ?_, ?_⟩
     · unfold V4HeaderTrusted ChecksumVerifies; decide +kernel
     · intro _ h; exact absurd h (by decide +kernel)
@@ -632,7 +632,7 @@ theorem congestion_with_room_refused (st' : State) :
 theorem redirect_refused (a : Arrival) (c : Nat) (g : BitVec 32) (out : Ipv4Datagram)
     (x : Icmp4Message) : ¬ RouterIcmp4 cfg a (.rfc (.redirect c g)) out x := by
   intro h
-  exact h.2.2.2.2.2.2.2.2.2.2.1.2.1
+  exact h.2.2.2.2.2.2.2.2.2.2.2.1.2.1
 
 /-- RFC 4443 2.4(f): a burst of eleven errors at one tick breaks a bucket of
 ten. -/
