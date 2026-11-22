@@ -36,14 +36,15 @@ use core::marker::PhantomData;
 
 use fictionet_core::Address;
 use fictionet_core::layer::Rows;
-use fictionet_core::layer::{Arrival, Header, Layer, NoUnit};
+use fictionet_core::layer::{Arrival, Header, Layer, NoUnit, Takes};
 use fictionet_interface_datagrams::{
     Datagram, IcmpMessage, IpSend, PortUnreachable, TransportError, Up, Upward,
 };
 use fictionet_interface_streams::{Call, Notice};
 
-/// What IP hands TCP: a datagram, its octets beside it, or an ICMP error.
-pub type FromIp = Up<Datagram<()>, TransportError<(), IcmpMessage>>;
+/// What IP hands TCP: a datagram in the packet it came in, or an ICMP
+/// error.
+pub type FromIp<'a> = Up<Datagram<&'a [u8]>, TransportError<&'a [u8], IcmpMessage>>;
 
 /// TCP's SEND to IP, the segment written in place behind IP's header.
 pub type ToIp = IpSend<(), ()>;
@@ -51,7 +52,7 @@ pub type ToIp = IpSend<(), ()>;
 /// What TCP tells the layer above of a stream (`interfaces/streams`): the
 /// octets ready where they sit, its reports, a refused call. The rows'
 /// calls carry it today; nothing goes up through the trait.
-pub type ToUser = Notice<(), CallError>;
+pub type ToUser<'a> = Notice<&'a [u8], CallError>;
 
 /// A call on a stream from the layer above (`interfaces/streams`, RFC 9293
 /// 3.9.1): SEND and RECEIVE of octets written and read in place, CLOSE,
@@ -624,12 +625,10 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>>(
 /// addresses and keeps what they carry; it sends its segments down with
 /// the addresses to send them with. It is the top of the chain: its user
 /// calls go to its rows.
-impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Layer for Tcp<B, R> {
-    type Below = FromIp;
-    type Above = ToUser;
-    type Request = NoUnit;
-    type Requested = ToIp;
-    type Refusal = PortUnreachable<()>;
+impl<'a, B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Takes<'a> for Tcp<B, R> {
+    type Below = FromIp<'a>;
+    type Above = ToUser<'a>;
+    type Refusal = PortUnreachable<Datagram<&'a [u8]>>;
     type UpperRefusal = CallError;
 
     /// A datagram from IP: the segment it carries, read where it lies in
@@ -639,20 +638,26 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Layer for Tcp<B, R> {
     fn arrive(
         &mut self,
         now: u64,
-        below: &FromIp,
-        octets: &[u8],
-    ) -> Arrival<ToUser, PortUnreachable<()>> {
+        below: FromIp<'a>,
+    ) -> Arrival<ToUser<'a>, PortUnreachable<Datagram<&'a [u8]>>> {
         let Up::Upward(Upward::Transport { d, .. }) = below else {
             return Arrival::Done;
         };
-        let (source, destination) = d.ends_in(octets);
+        let (source, destination) = d.addresses();
         if let Some(network) = network_of(source, destination) {
-            let _ = self.take(&network, d.bytes_in(octets), now);
+            let _ = self.take(&network, d.datagram(), now);
         }
         Arrival::Done
     }
 
-    fn refused(&mut self, _now: u64, _below: &FromIp, _octets: &[u8], _why: CallError) {}
+    fn refused(&mut self, _now: u64, _why: CallError) {}
+}
+
+/// TCP's output: its segments, sent down with the addresses to send them
+/// with.
+impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Layer for Tcp<B, R> {
+    type Request = NoUnit;
+    type Requested = ToIp;
 
     fn header(&self, _request: &NoUnit) -> Option<Header<ToIp>> {
         None

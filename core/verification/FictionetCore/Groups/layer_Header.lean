@@ -28,4 +28,19 @@ structure layer.Header (R : Type _) where
   len : Std.Usize
   requested : R
 
+/-- Trait declaration: [fictionet_core::layer::Layer]
+    Source: 'core/src/layer.rs'
+    Visibility: public -/
+structure layer.Layer (Self : Type _) (Self_Request : Type _) (Self_Requested :
+  Type _) where
+  header : Self → Self_Request → Result (Option (layer.Header
+    Self_Requested))
+  want : Self → Std.U64 → Self_Request → Result Self
+  prepare : Self → Std.U64 → Result ((Option (layer.Header Self_Requested))
+    × Self)
+  emit : Self → Std.U64 → Slice Std.U8 → Result (Self × (Slice Std.U8))
+  wrap : Self → Std.U64 → Self_Request → Slice Std.U8 → Result (Self ×
+    (Slice Std.U8))
+  wake : Self → Result Std.U64
+
 end fictionet_core

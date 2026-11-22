@@ -1,19 +1,30 @@
 //! Core's joins on two toy layers: a lower one that puts one octet of
 //! header on what it carries, two upper ones that keep what they get and
 //! send one octet each. The chain takes a unit up in one call, read in
-//! place, and writes a unit down top first.
+//! place in records that carry their octets, and writes a unit down top
+//! first.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Routed;
-use fictionet_core::layer::{Arrival, Chain, Either, Header, Layer, Pair, PairRefusal, Range};
+use fictionet_core::layer::{
+    Arrival, Chain, Either, Header, Layer, Pair, PairRefusal, Takes, arrive_through,
+};
 
-/// What the lower says of a unit: the number in its header.
+/// The frame the lower layer takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Tag(u8);
+struct Frame<'a>(&'a [u8]);
 
-impl Routed for Tag {
+/// What the lower hands up: the octets after its header and the number in
+/// it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Tagged<'a> {
+    number: u8,
+    bytes: &'a [u8],
+}
+
+impl Routed for Tagged<'_> {
     fn protocol(&self) -> u8 {
-        self.0
+        self.number
     }
 }
 
@@ -25,28 +36,28 @@ struct Lower {
     owed: bool,
 }
 
-impl Layer for Lower {
-    type Below = ();
-    type Above = Tag;
-    type Request = u8;
-    type Requested = ();
+impl<'a> Takes<'a> for Lower {
+    type Below = Frame<'a>;
+    type Above = Tagged<'a>;
     type Refusal = ();
-    type UpperRefusal = PairRefusal<()>;
+    type UpperRefusal = PairRefusal<Tagged<'a>, Tagged<'a>>;
 
-    fn arrive(&mut self, _: u64, _: &(), octets: &[u8]) -> Arrival<Tag, ()> {
-        if octets.is_empty() {
+    fn arrive(&mut self, _: u64, below: Frame<'a>) -> Arrival<Tagged<'a>, ()> {
+        let Some((&number, bytes)) = below.0.split_first() else {
             return Arrival::Done;
-        }
-        Arrival::Up(Range {
-            start: 1,
-            end: octets.len(),
-            said: Tag(octets[0]),
-        })
+        };
+        Arrival::Up(Tagged { number, bytes })
     }
-    fn refused(&mut self, _: u64, _: &(), _: &[u8], _: PairRefusal<()>) {
+    fn refused(&mut self, _: u64, _: PairRefusal<Tagged<'a>, Tagged<'a>>) {
         self.refusals += 1;
         self.owed = true;
     }
+}
+
+impl Layer for Lower {
+    type Request = u8;
+    type Requested = ();
+
     fn header(&self, _: &u8) -> Option<Header<()>> {
         Some(Header {
             len: 1,
@@ -84,22 +95,26 @@ struct Upper {
     octet: u8,
 }
 
-impl Layer for Upper {
-    type Below = Tag;
+impl<'a> Takes<'a> for Upper {
+    type Below = Tagged<'a>;
     type Above = ();
-    type Request = ();
-    type Requested = u8;
-    type Refusal = ();
+    type Refusal = Tagged<'a>;
     type UpperRefusal = ();
 
-    fn arrive(&mut self, _: u64, _: &Tag, octets: &[u8]) -> Arrival<(), ()> {
-        if octets == b"no" {
-            return Arrival::Refused(());
+    fn arrive(&mut self, _: u64, below: Tagged<'a>) -> Arrival<(), Tagged<'a>> {
+        if below.bytes == b"no" {
+            return Arrival::Refused(below);
         }
-        self.got.extend_from_slice(octets);
+        self.got.extend_from_slice(below.bytes);
         Arrival::Done
     }
-    fn refused(&mut self, _: u64, _: &Tag, _: &[u8], _: ()) {}
+    fn refused(&mut self, _: u64, _: ()) {}
+}
+
+impl Layer for Upper {
+    type Request = ();
+    type Requested = u8;
+
     fn header(&self, _: &()) -> Option<Header<u8>> {
         None
     }
@@ -156,8 +171,8 @@ fn drain(s: &mut Stack) -> Vec<Vec<u8>> {
 #[test]
 fn a_unit_goes_up_to_the_layer_its_number_names() {
     let mut s = stack(0, 0);
-    assert_eq!(s.arrive(0, &(), &[17, 1, 2, 3]), Arrival::Done);
-    assert_eq!(s.arrive(0, &(), &[6, 9]), Arrival::Done);
+    assert_eq!(s.arrive(0, Frame(&[17, 1, 2, 3])), Arrival::Done);
+    assert_eq!(s.arrive(0, Frame(&[6, 9])), Arrival::Done);
     assert_eq!(s.upper.second.got, vec![1, 2, 3]);
     assert_eq!(s.upper.first.got, vec![9]);
 }
@@ -165,8 +180,8 @@ fn a_unit_goes_up_to_the_layer_its_number_names() {
 #[test]
 fn a_refusal_from_above_is_answered_below() {
     let mut s = stack(0, 0);
-    s.arrive(0, &(), &[6, b'n', b'o']);
-    s.arrive(0, &(), &[99, 1]);
+    s.arrive(0, Frame(&[6, b'n', b'o']));
+    s.arrive(0, Frame(&[99, 1]));
     assert_eq!(s.lower.refusals, 2);
     assert_eq!(drain(&mut s), vec![vec![0xee]]);
 }
@@ -194,25 +209,29 @@ struct Pass {
     refused: usize,
 }
 
-impl Layer for Pass {
-    type Below = Tag;
-    type Above = Tag;
-    type Request = ();
-    type Requested = u8;
-    type Refusal = PairRefusal<()>;
-    type UpperRefusal = ();
+impl<'a> Takes<'a> for Pass {
+    type Below = Tagged<'a>;
+    type Above = Tagged<'a>;
+    type Refusal = PairRefusal<Tagged<'a>, Tagged<'a>>;
+    type UpperRefusal = Tagged<'a>;
 
-    fn arrive(&mut self, _: u64, below: &Tag, octets: &[u8]) -> Arrival<Tag, PairRefusal<()>> {
-        Arrival::Up(Range {
-            start: 0,
-            end: octets.len(),
-            said: *below,
-        })
+    fn arrive(
+        &mut self,
+        _: u64,
+        below: Tagged<'a>,
+    ) -> Arrival<Tagged<'a>, PairRefusal<Tagged<'a>, Tagged<'a>>> {
+        Arrival::Up(below)
     }
-    fn refused(&mut self, _: u64, _: &Tag, octets: &[u8], _: ()) {
-        assert_eq!(octets, b"no", "the octets this layer handed on");
+    fn refused(&mut self, _: u64, handed: Tagged<'a>) {
+        assert_eq!(handed.bytes, b"no", "the record this layer handed on");
         self.refused += 1;
     }
+}
+
+impl Layer for Pass {
+    type Request = ();
+    type Requested = u8;
+
     fn header(&self, _: &()) -> Option<Header<u8>> {
         Some(Header {
             len: 0,
@@ -234,27 +253,22 @@ impl Layer for Pass {
 fn a_refusal_from_above_a_chain_reaches_the_layer_that_handed_the_unit_on() {
     let mut chain: Chain<Lower, Pass> = Chain::new(Lower::default(), Pass::default());
     let mut top = upper(6, 0, 0);
-    let mut passed = None;
-    let answer = fictionet_core::layer::arrive_through(
-        &mut chain,
-        &mut top,
-        &mut passed,
-        0,
-        &(),
-        &[6, b'n', b'o'],
-    );
+    let answer = arrive_through(&mut chain, &mut top, 0, Frame(&[6, b'n', b'o']));
     assert_eq!(answer, Arrival::Done);
     assert_eq!(chain.upper.refused, 1);
     assert_eq!(chain.lower.refusals, 0);
 }
 
 #[test]
-fn a_pair_hands_a_refusal_to_the_layer_the_unit_went_to_and_drops_one_naming_the_other() {
+fn a_pair_hands_a_refusal_to_the_layer_that_handed_the_record_up() {
     let mut pair = Pair::new(Pass::default(), 6, Pass::default(), 17);
-    pair.refused(0, &Tag(6), b"no", Either::First(()));
-    pair.refused(0, &Tag(6), b"no", Either::Second(()));
-    pair.refused(0, &Tag(17), b"no", Either::Second(()));
-    pair.refused(0, &Tag(17), b"no", Either::First(()));
+    let no = Tagged {
+        number: 6,
+        bytes: b"no",
+    };
+    pair.refused(0, Either::First(no));
+    pair.refused(0, Either::Second(no));
+    pair.refused(0, Either::Second(no));
     assert_eq!(pair.first.refused, 1);
-    assert_eq!(pair.second.refused, 1);
+    assert_eq!(pair.second.refused, 2);
 }
