@@ -1,5 +1,5 @@
 import Http1RfcHeadFields
-import Http1RfcContentLength
+import Http1RfcFraming
 import Http1RfcFieldWitness
 
 /-! # Witnesses for the head-field theorems
@@ -164,5 +164,15 @@ theorem ab_no_connection : combinedValue abFields (str "Connection") = none := b
 theorem ab_no_expect : combinedValue abFields (str "Expect") = none := by decide +kernel
 
 theorem ab_no_cl : combinedValue abFields (str "Content-Length") = none := by decide +kernel
+
+/-- A request with neither Transfer-Encoding nor Content-Length has no body
+(RFC 9112 6.3 item 7). -/
+theorem ab_framing : framingF strictChoices ⟨true, [], 200, abFields⟩ = .ok .none := by
+  decide +kernel
+
+/-- What a broken `head::framing` reports: an invalid Content-Length. -/
+def badFramed : http1.head.Framed :=
+  { kind := .Err .InvalidContentLength, exceeds := false, codings := 0#usize, unknown := false,
+    chunked_params := false, chunked := 0#usize, compression_params := false }
 
 end Http1Rfc.Witness
