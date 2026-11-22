@@ -1,6 +1,6 @@
 module
 
-import CodecMeaning.ChecksumSimd
+import CodecChecksumSimd
 
 open Aeneas Aeneas.Std Result Wire fictionet_codec Library
 
