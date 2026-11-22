@@ -101,6 +101,17 @@ fn looped_rows(counter: &Counter, net: &Network, out: &Outgoing) {
             }),
         ));
     }
+    let mut to = vec![0u8; 1500];
+    for len in [64usize, 100, 536, 1460] {
+        rows.push((
+            format!("copy {len}"),
+            looped(&mut || {
+                let mut sum = fictionet_codec::checksum::Internet::new();
+                black_box(sum.copy(black_box(&data[..len]), &mut to[..len]));
+                black_box(sum.value());
+            }),
+        ));
+    }
     println!("{:<22}{:>8}{:>8}", "looped", "instr", "cycles");
     for (name, (i, c)) in rows {
         println!("{name:<22}{i:>8.1}{c:>8.1}");
