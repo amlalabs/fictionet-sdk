@@ -8,6 +8,7 @@ import HttpsigInterface.StringDecode
 import HttpsigInterface.QueryRfc
 import HttpsigInterface.DisplayDecodeRfc
 import HttpsigInterface.LowercaseRfc
+import HttpsigInterface.SchemeRfc
 import StructuredFields
 import StructuredFields.Ascii
 import StructuredFields.Bare
@@ -269,6 +270,24 @@ def upperA : Slice U8 := Slice.from [65#u8] (fits _ (by simp))
     decide +kernel)
   (pin := 6770389418733255942)
 
+/-- No octets: the adapter's span for a request with no scheme. -/
+def noOctets : Slice U8 := Slice.from [] (fits _ (by simp))
+
+#rfc_acceptance HttpsigInterface.scheme_value_rfc
+  (witness := ⟨SignatureBase.noStructuredFields,
+    { control := .request { method := "GET", scheme := some "A" } },
+    { method := "GET", scheme := some "A" }, rfl, upperA, oneOut,
+    by simp [upperA], trivial⟩)
+  (mutant signature.value.write_lowercase := fun value _ => ok (.Ok 1#usize, value))
+  (refutes := fun claim => by
+    have resolved := HttpsigInterface.scheme_resolve SignatureBase.noStructuredFields
+      { control := .request { method := "GET" } } { method := "GET" } rfl
+    simp only at resolved
+    have h := (claim SignatureBase.noStructuredFields { control := .request { method := "GET" } }
+      { method := "GET" } rfl noOctets oneOut (by simp [noOctets])).1 .unavailable resolved
+    simp at h)
+  (pin := 6455580959194237606)
+
 #rfc_coverage (spec := StructuredFields, StructuredFields.Ascii, StructuredFields.Bare,
     StructuredFields.Collections, StructuredFields.Display, StructuredFields.Emission,
     StructuredFields.Examples, StructuredFields.ItemRoundTrip, StructuredFields.Minimums,
@@ -335,7 +354,7 @@ def upperA : Slice U8 := Slice.from [65#u8] (fits _ (by simp))
   -- (FieldNormalization.lean).
   SignatureBase.unfold => not covered
   SignatureBase.trimOWS => not covered
-  SignatureBase.lowercase => HttpsigInterface.lowercase_write_rfc
+  SignatureBase.lowercase => HttpsigInterface.scheme_value_rfc
   -- Accept-Signature (RFC 9421 §5): the crate has no code for it.
   SignatureBase.parseAcceptSignature => not covered
   SignatureBase.decodeRequest => not covered
