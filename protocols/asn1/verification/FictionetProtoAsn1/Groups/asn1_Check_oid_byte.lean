@@ -109,4 +109,17 @@ def asn1.Check.advance_byte
           Unit (core.convert.FromSame asn1.Error) residual
       ok (r1, self1)
 
+/-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::feed]:
+    Source: 'protocols/asn1/src/asn1.rs' -/
+def asn1.Check.feed
+  (self : asn1.Check) (byte : Std.U8) (rules : asn1.Rules) :
+  Result asn1.Check
+  := do
+  let b ← core.result.Result.is_ok self.result
+  if b
+  then
+    let (r, self1) ← asn1.Check.advance_byte self byte rules
+    ok { self1 with result := r }
+  else ok self
+
 end fictionet_proto_asn1
