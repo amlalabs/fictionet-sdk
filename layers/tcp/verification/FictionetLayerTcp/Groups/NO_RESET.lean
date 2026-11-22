@@ -46,7 +46,7 @@ def Tcp.new
   {B : Type _} {R : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (fictionet_corelayerRowsRConnInst : fictionet_core.layer.Rows R
-  (conn.Conn B)) (rows : R) (seed : Std.U32) :
+  (conn.Conn B)) (rows : R) (key : Array Std.U8 32#usize) :
   Result (Tcp B R)
   := do
   let a := Array.repeat 4#usize NO_RESET
@@ -57,7 +57,7 @@ def Tcp.new
       owed := a,
       owed_start := 0#usize,
       owed_len := 0#usize,
-      iss := seed,
+      key,
       turn := 0#usize,
       prepared := Prepared.Nothing
     }

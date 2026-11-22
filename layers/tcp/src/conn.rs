@@ -246,8 +246,9 @@ pub const MSS_V6: u64 = 1440;
 pub const DEFAULT_MSS_V4: u64 = 536;
 /// The same on IPv6 (RFC 8200 section 8.3).
 pub const DEFAULT_MSS_V6: u64 = 1220;
-/// The maximum segment lifetime, in milliseconds (RFC 9293 section 3.4.2).
-pub const MSL_MS: u64 = 60_000;
+/// The maximum segment lifetime, in milliseconds: "In this specification
+/// the MSL is taken to be 2 minutes" (RFC 9293 section 3.4.1).
+pub const MSL_MS: u64 = 120_000;
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// A closed row on the buffers `rx` and `tx`.

@@ -31,14 +31,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
     }
 
-    /// The sending side from ISS `iss` (wire value), lifted.
-    fn start_sending(&mut self, iss: u32) {
-        let start = CYCLE + u64::from(iss);
-        self.send.iss = start;
-        self.send.una = start;
-        self.send.next = start;
-        self.send.max = start;
-        self.send.wl2 = start;
+    /// The sending side, its ISS chosen when the first SYN is built
+    /// (`seat_iss`).
+    fn start_sending(&mut self) {
+        self.seat_iss(0);
         self.send.window = 0;
         self.send.max_window = 0;
         self.send.fin = Fin::None;
@@ -54,13 +50,35 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.agreed.receive_shift = shift_for(self.recv.buffer.capacity());
     }
 
-    /// An active OPEN to `ends` with ISS `iss` at `now` (section 3.10.1):
-    /// SYN-SENT; the SYN goes at the next pull.
+    /// Whether the row's first SYN is still to go: SYN-SENT or
+    /// SYN-RECEIVED with nothing sent (SND.NXT never past ISS).
+    #[must_use]
+    pub const fn syn_unsent(&self) -> bool {
+        if !matches!(self.state, State::SynSent | State::SynReceived) {
+            return false;
+        }
+        self.send.max == self.send.iss
+    }
+
+    /// Seats the ISS `iss` (wire value), lifted, while the first SYN has
+    /// not gone (`syn_unsent`): the ISN is the clock's at the time that SYN
+    /// is sent (RFC 9293 section 3.4.1).
+    pub fn seat_iss(&mut self, iss: u32) {
+        let start = CYCLE + u64::from(iss);
+        self.send.iss = start;
+        self.send.una = start;
+        self.send.next = start;
+        self.send.max = start;
+        self.send.wl2 = start;
+    }
+
+    /// An active OPEN to `ends` at `now` (section 3.10.1): SYN-SENT; the
+    /// SYN goes at the next pull, with the ISN chosen then.
     ///
     /// # Errors
     ///
     /// `State` when the row is not CLOSED.
-    pub fn open_active(&mut self, ends: Ends, iss: u32, now: u64) -> Result<(), CallError> {
+    pub fn open_active(&mut self, ends: Ends, now: u64) -> Result<(), CallError> {
         self.owes = true;
         if !matches!(self.state, State::Closed) {
             return Err(CallError::State);
@@ -68,7 +86,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.ends = ends;
         self.opened = Opened::Active;
         self.now = now;
-        self.start_sending(iss);
+        self.start_sending();
         let mss = Self::mss_for(&ends.network);
         self.agreed.receive_mss = mss.0;
         self.agreed.send_mss = mss.1;
@@ -96,13 +114,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     }
 
     /// A SYN in LISTEN (section 3.10.7.2, fourth check), from the peer at
-    /// `ends`: SYN-RECEIVED with ISS `iss`; the SYN,ACK goes at the next
-    /// pull.
-    pub fn accept_syn(&mut self, decoded: &Decoded, seg: &Seg, ends: Ends, iss: u32, now: u64) {
+    /// `ends`: SYN-RECEIVED; the SYN,ACK goes at the next pull, with the
+    /// ISN chosen then.
+    pub fn accept_syn(&mut self, decoded: &Decoded, seg: &Seg, ends: Ends, now: u64) {
         self.owes = true;
         self.ends = ends;
         self.now = now;
-        self.start_sending(iss);
+        self.start_sending();
         let shift = self.agreed.receive_shift;
         self.recv.irs = CYCLE + u64::from(seg.seq);
         self.recv.next = self.recv.irs + 1;
@@ -110,6 +128,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.recv.edge = self.recv.next;
         self.last_ack_sent = self.recv.next;
         self.agree(decoded, shift);
+        // RFC 7323 section 2.2: a SYN,ACK carries Window Scale only with a
+        // shift of this end's (`options`); without it scaling is in effect
+        // neither way.
+        if shift == 0 {
+            self.agreed.send_shift = 0;
+        }
         self.send.window = u64::from(seg.window);
         self.send.max_window = self.send.window;
         self.send.wl1 = self.recv.irs;

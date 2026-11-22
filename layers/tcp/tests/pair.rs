@@ -7,11 +7,18 @@ use fictionet_proto_tcp::segment::Network;
 
 type Host = Tcp<Vec<u8>, Vec<Conn<Vec<u8>>>>;
 
+/// The ISN key of a host seeded with `seed`.
+fn key_of(seed: u32) -> [u8; 32] {
+    let mut key = [0; 32];
+    key[..4].copy_from_slice(&seed.to_le_bytes());
+    key
+}
+
 fn host(rows: usize, seed: u32) -> Host {
     let rows = (0..rows)
         .map(|_| Conn::closed(vec![0; 4096], vec![0; 4096]))
         .collect();
-    Tcp::new(rows, seed)
+    Tcp::new(rows, key_of(seed))
 }
 
 const A: u32 = 0x0a00_0001;
@@ -102,7 +109,10 @@ fn handshake_text_and_close() {
     settle(&mut a, &mut b, 4);
     assert_eq!(a.rows[0].state, State::TimeWait);
     assert_eq!(b.rows[0].state, State::Closed);
-    a.tick(4 + 2 * 60_000);
+    // TIME-WAIT lasts 2 MSL, the MSL 2 minutes (RFC 9293 3.4.1, 3.10.7.4).
+    a.tick(4 + 2 * 120_000 - 1);
+    assert_eq!(a.rows[0].state, State::TimeWait);
+    a.tick(4 + 2 * 120_000);
     assert_eq!(a.rows[0].state, State::Closed);
 }
 
@@ -225,4 +235,84 @@ fn delayed_ack_waits_for_its_time_or_a_second_segment() {
     b.take(&up, &out[..n], 4);
     assert!(b.pull(&mut out, 4).is_none());
     assert!(b.pull(&mut out, 14).is_some(), "the delay ran out");
+}
+
+/// The sequence number of the segment in `out`.
+fn seq_of(out: &[u8]) -> u32 {
+    u32::from_be_bytes([out[4], out[5], out[6], out[7]])
+}
+
+/// RFC 9293 3.4.1 and RFC 6528 3: the ISN is M + F(4-tuple, key), M the
+/// 4-microsecond clock when the SYN is sent; it does not depend on what
+/// the host did before, and a SYN,ACK's ISN is the passive side's own.
+#[test]
+fn isn_is_clock_plus_keyed_function() {
+    let mut a = host(1, 1000);
+    let mut b = host(1, 900_000);
+    b.rows[0].open_passive(80).unwrap();
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 10000,
+        remote_port: 80,
+    };
+    a.connect(0, ends, 1).unwrap();
+    let mut out = vec![0u8; 1600];
+    let (len, _) = a.pull(&mut out, 7).unwrap();
+    assert_eq!(
+        seq_of(&out[..len]),
+        fictionet_layer_tcp::isn(&a.key, &ends, 7)
+    );
+    let net = Network::V4 {
+        source: A,
+        destination: B,
+    };
+    let _ = b.take(&net, &out[..len], 9);
+    let (len, _) = b.pull(&mut out, 9).unwrap();
+    let back = Ends {
+        network: Network::V4 {
+            source: B,
+            destination: A,
+        },
+        local_port: 80,
+        remote_port: 10000,
+    };
+    assert_eq!(
+        seq_of(&out[..len]),
+        fictionet_layer_tcp::isn(&b.key, &back, 9)
+    );
+    assert_ne!(
+        fictionet_layer_tcp::isn(&a.key, &ends, 7),
+        fictionet_layer_tcp::isn(&b.key, &ends, 7)
+    );
+}
+
+/// RFC 7323 2.2: a passive end that sends no Window Scale on its SYN,ACK
+/// (its own shift 0) does not scale the peer's window either, though the
+/// peer's SYN offered a shift.
+#[test]
+fn window_scale_in_effect_only_if_both_sent_it() {
+    let mut a: Host = Tcp::new(
+        vec![Conn::closed(vec![0; 1 << 20], vec![0; 4096])],
+        key_of(1000),
+    );
+    let mut b = host(1, 900_000);
+    b.rows[0].open_passive(80).unwrap();
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 10000,
+        remote_port: 80,
+    };
+    a.connect(0, ends, 1).unwrap();
+    settle(&mut a, &mut b, 1);
+    assert_eq!(b.rows[0].state, State::Established);
+    assert_eq!(b.rows[0].agreed.send_shift, 0);
+    assert_eq!(a.rows[0].agreed.send_shift, 0);
+    assert_eq!(a.rows[0].agreed.receive_shift, 0);
+    assert!(b.rows[0].send.window <= 65_535);
 }

@@ -76,7 +76,7 @@ structure Tcp (B : Type _) (R : Type _) where
   owed : Array Owed 4#usize
   owed_start : Std.Usize
   owed_len : Std.Usize
-  iss : Std.U32
+  key : Array Std.U8 32#usize
   turn : Std.Usize
   prepared : Prepared
 

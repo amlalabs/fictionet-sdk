@@ -6,8 +6,11 @@ public import FictionetProtoTcp.Groups.segment_FIXED_LEN
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.output_Plan
+public import FictionetLayerTcp.Groups.addresses_of
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.output_Conn_retransmit_timeout
+public import FictionetLayerTcp.Groups.user_Conn_seat_iss
+public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.output_Conn_options
 public import FictionetLayerTcp.Groups.output_Conn_plan_syn
 @[expose] public section
@@ -42,8 +45,8 @@ def Tcp.choose_loop
   {B : Type _} {R : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (fictionet_corelayerRowsRConnInst : fictionet_core.layer.Rows R
-  (conn.Conn B)) (t : R) (i : Std.Usize) (now : Std.U64) (count : Std.Usize)
-  (seen : Std.Usize) :
+  (conn.Conn B)) (t : R) (a : Array Std.U8 32#usize) (i : Std.Usize)
+  (now : Std.U64) (count : Std.Usize) (seen : Std.Usize) :
   Result ((Option (Std.Usize × fictionet_proto_tcp.segment.Network)) × R ×
     Prepared)
   := do
@@ -57,7 +60,7 @@ def Tcp.choose_loop
       let seen1 ← seen + 1#usize
       let t1 := row_mut_back none
       Tcp.choose_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        fictionet_corelayerRowsRConnInst t1 i now count seen1
+        fictionet_corelayerRowsRConnInst t1 a i now count seen1
     | some row =>
       let b ← seq.reached row.timers.wake now
       let row1 ←
@@ -68,39 +71,50 @@ def Tcp.choose_loop
         else ok row
       if row1.owes
       then
+        let b1 ←
+          user.Conn.syn_unsent coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst row1
+        let row2 ←
+          if b1
+          then
+            do
+            let i2 ← isn a row1.ends now
+            user.Conn.seat_iss coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst row1 i2
+          else ok row1
         let o1 ←
           output.Conn.plan coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst row1
+            coreconvertAsMutBSliceU8Inst row2
         match o1 with
         | none =>
           let seen1 ← seen + 1#usize
-          let t1 := row_mut_back (some { row1 with owes := false })
+          let t1 := row_mut_back (some { row2 with owes := false })
           Tcp.choose_loop coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst fictionet_corelayerRowsRConnInst t1 i
-            now count seen1
+            coreconvertAsMutBSliceU8Inst fictionet_corelayerRowsRConnInst t1 a
+            i now count seen1
         | some plan =>
-          let i2 ← if now > row1.now
+          let i2 ← if now > row2.now
                      then ok now
-                     else ok row1.now
+                     else ok row2.now
           let o2 ←
             output.Conn.build coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst { row1 with now := i2 } plan
+              coreconvertAsMutBSliceU8Inst { row2 with now := i2 } plan
           match o2 with
           | none =>
             let seen1 ← seen + 1#usize
-            let t1 := row_mut_back (some { row1 with now := i2 })
+            let t1 := row_mut_back (some { row2 with now := i2 })
             Tcp.choose_loop coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst fictionet_corelayerRowsRConnInst t1
-              i now count seen1
+              a i now count seen1
           | some built =>
             let i3 ← output.Built.length built
-            let t1 := row_mut_back (some { row1 with now := i2 })
-            ok (some (i3, row1.ends.network), t1, Prepared.Row «at» built)
+            let t1 := row_mut_back (some { row2 with now := i2 })
+            ok (some (i3, row2.ends.network), t1, Prepared.Row «at» built)
       else
         let seen1 ← seen + 1#usize
         let t1 := row_mut_back (some row1)
         Tcp.choose_loop coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst fictionet_corelayerRowsRConnInst t1 i
+          coreconvertAsMutBSliceU8Inst fictionet_corelayerRowsRConnInst t1 a i
           now count seen1
   else ok (none, t, Prepared.Nothing)
 partial_fixpoint
@@ -125,7 +139,8 @@ def Tcp.choose
     let count ← fictionet_corelayerRowsRConnInst.count self.rows
     let (o, t, p) ←
       Tcp.choose_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        fictionet_corelayerRowsRConnInst self.rows self.turn now count 0#usize
+        fictionet_corelayerRowsRConnInst self.rows self.key self.turn now count
+        0#usize
     ok (o, { self with rows := t, prepared := p })
 
 end fictionet_layer_tcp

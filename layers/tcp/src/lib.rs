@@ -35,6 +35,8 @@ pub use user::CallError;
 use core::marker::PhantomData;
 
 use fictionet_core::Address;
+use fictionet_core::ChaCha20;
+use fictionet_core::endpoints::isn_hash;
 use fictionet_core::layer::Rows;
 use fictionet_core::layer::{Arrival, Header, Layer, NoRequest};
 use fictionet_interface_datagrams::{
@@ -119,9 +121,9 @@ pub struct Tcp<B, R> {
     pub owed_start: usize,
     /// How many.
     pub owed_len: usize,
-    /// The next ISS (RFC 9293 section 3.4.1): a clock-driven counter the
-    /// caller seeds from its entropy, moved on by each connection.
-    pub iss: u32,
+    /// The secret key of the ISN's keyed function `F()` (RFC 6528 section
+    /// 3, RFC 9293 section 3.4.1), from the caller's entropy.
+    pub key: [u8; 32],
     /// The row a pull looks at first.
     pub turn: usize,
     /// What `prepare` chose.
@@ -186,9 +188,46 @@ pub const fn same_ends(a: &Ends, b: &Ends) -> bool {
     }
 }
 
-/// The ISS step between connections: RFC 9293 section 3.4.1's clock ticks
-/// every 4 microseconds, 250 per millisecond.
+/// The ticks of the ISN clock M in a millisecond: RFC 9293 section 3.4.1's
+/// clock ticks every 4 microseconds.
 const ISS_PER_MS: u32 = 250;
+
+/// The local and remote addresses of `network`, a network as a segment
+/// this host sends reads it (local source).
+#[must_use]
+pub const fn addresses_of(network: &Network) -> (Address, Address) {
+    match *network {
+        Network::V4 {
+            source,
+            destination,
+        } => (Address::v4(source), Address::v4(destination)),
+        Network::V6 {
+            source,
+            destination,
+        } => (Address::v6(source), Address::v6(destination)),
+    }
+}
+
+/// The ISN of the connection with `ends` sending its first SYN at `now`.
+///
+/// "ISN = M + F(localip, localport, remoteip, remoteport, secretkey)" (RFC
+/// 6528 section 3, RFC 9293 section 3.4.1, MUST-8 and MUST-9), in
+/// milliseconds: M is the clock that ticks every 4 microseconds, taken
+/// modulo 2^32; `F()` is the keyed pseudorandom function of `key` (core's
+/// `isn_hash`).
+#[must_use]
+pub fn isn(key: &[u8; 32], ends: &Ends, now: u64) -> u32 {
+    let (local, remote) = addresses_of(&ends.network);
+    let offset = isn_hash(
+        &ChaCha20,
+        key,
+        &local,
+        ends.local_port,
+        &remote,
+        ends.remote_port,
+    );
+    offset.wrapping_add((now as u32).wrapping_mul(ISS_PER_MS))
+}
 
 /// The addresses of an IP header as TCP's pseudo-header reads them; `None`
 /// when the two are of different families.
@@ -207,28 +246,22 @@ pub const fn network_of(source: Address, destination: Address) -> Option<Network
     }
 }
 
-/// The SEND of a segment over `network` (RFC 1122 3.4; RFC 9293 3.9.2):
-/// its addresses and protocol, the default TOS and hop limit, DF clear,
+/// The SEND of a segment over `network` (RFC 1122 3.4; RFC 9293 3.9.2).
+///
+/// Its addresses and protocol, the default TOS and hop limit, DF set (RFC
+/// 7323 section 5.7: "The only way to protect against incorrect IP
+/// fragment reassembly is to not allow the segments to be fragmented"),
 /// no options.
 #[must_use]
 pub const fn send_of(network: &Network) -> ToIp {
-    let (source, destination) = match *network {
-        Network::V4 {
-            source,
-            destination,
-        } => (Address::v4(source), Address::v4(destination)),
-        Network::V6 {
-            source,
-            destination,
-        } => (Address::v6(source), Address::v6(destination)),
-    };
+    let (source, destination) = addresses_of(network);
     IpSend {
         source,
         destination,
         protocol: PROTOCOL,
         tos: 0,
         hop_limit: None,
-        dont_fragment: false,
+        dont_fragment: true,
         options: (),
         payload: (),
         receiver_limit: None,
@@ -255,25 +288,18 @@ const NO_RESET: Owed = Owed {
 pub const PROTOCOL: u8 = 6;
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
-    /// A host on `rows`, its first ISS `seed`.
-    pub const fn new(rows: R, seed: u32) -> Self {
+    /// A host on `rows`, the key of its ISNs `key`.
+    pub const fn new(rows: R, key: [u8; 32]) -> Self {
         Self {
             rows,
             buffers: PhantomData,
             owed: [NO_RESET; OWED_MAX],
             owed_start: 0,
             owed_len: 0,
-            iss: seed,
+            key,
             turn: 0,
             prepared: Prepared::Nothing,
         }
-    }
-
-    /// An ISS for a connection opened at `now`.
-    pub const fn next_iss(&mut self, now: u64) -> u32 {
-        let iss = self.iss.wrapping_add((now as u32).wrapping_mul(ISS_PER_MS));
-        self.iss = self.iss.wrapping_add(64_000);
-        iss
     }
 
     /// The row whose connection the segment with `ends` belongs to: a
@@ -345,9 +371,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
             self.owe(ends, arrive::reset_for(&seg));
             return Arrived::Closed;
         };
-        let iss = self.next_iss(now);
         let reply = match self.rows.row_mut(at) {
-            Some(row) => arrive_row(row, &decoded, &seg, bytes, ends, iss, now),
+            Some(row) => arrive_row(row, &decoded, &seg, bytes, ends, now),
             None => Reply::None,
         };
         self.owe(ends, reply);
@@ -373,6 +398,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
                 if !row.owes {
                     seen += 1;
                     continue;
+                }
+                if row.syn_unsent() {
+                    row.seat_iss(isn(&self.key, &row.ends, now));
                 }
                 let Some(plan) = row.plan() else {
                     row.owes = false;
@@ -474,9 +502,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
     ///
     /// `State` when the row is not CLOSED or there is no such row.
     pub fn connect(&mut self, at: usize, ends: Ends, now: u64) -> Result<(), CallError> {
-        let iss = self.next_iss(now);
         match self.rows.row_mut(at) {
-            Some(row) => row.open_active(ends, iss, now),
+            Some(row) => row.open_active(ends, now),
             None => Err(CallError::State),
         }
     }
@@ -543,12 +570,11 @@ fn arrive_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     seg: &Seg,
     bytes: &[u8],
     ends: Ends,
-    iss: u32,
     now: u64,
 ) -> Reply {
     row.tick(now);
     match row.state {
-        State::Listen => listen(row, decoded, seg, ends, iss, now),
+        State::Listen => listen(row, decoded, seg, ends, now),
         State::SynSent => {
             let shift = row.agreed.receive_shift;
             row.arrive_syn_sent(decoded, seg, shift)
@@ -565,7 +591,6 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>>(
     decoded: &segment::Decoded,
     seg: &Seg,
     ends: Ends,
-    iss: u32,
     now: u64,
 ) -> Reply {
     if has(seg.flags, RST) {
@@ -575,7 +600,7 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>>(
         return Reply::Reset(seg.ack);
     }
     if has(seg.flags, SYN) {
-        row.accept_syn(decoded, seg, ends, iss, now);
+        row.accept_syn(decoded, seg, ends, now);
     }
     Reply::None
 }

@@ -11,6 +11,7 @@ public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.seq_wire
+public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
@@ -59,6 +60,29 @@ def arrive.Conn.sample
         }
     ok { self with rtt := t }
 
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::sample_from]:
+    Source: 'layers/tcp/src/arrive.rs' -/
+def arrive.Conn.sample_from
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : conn.Conn B) (seg : arrive.Seg) :
+  Result (conn.Conn B)
+  := do
+  let (s, on) ←
+    match self.agreed.stamps with
+    | conn.Stamps.Off => ok (conn.Stamps.Off, false)
+    | conn.Stamps.On => ok (conn.Stamps.On, true)
+  match seg.stamps with
+  | none => ok { self with agreed := { self.agreed with stamps := s } }
+  | some p =>
+    let (_, echo) := p
+    if on
+    then
+      arrive.Conn.sample coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst
+        { self with agreed := { self.agreed with stamps := s } } echo
+    else ok { self with agreed := { self.agreed with stamps := s } }
+
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::syn_acked]:
     Source: 'layers/tcp/src/arrive.rs' -/
 def arrive.Conn.syn_acked
@@ -68,12 +92,8 @@ def arrive.Conn.syn_acked
   Result (conn.Conn B)
   := do
   let self1 ←
-    match seg.stamps with
-    | none => ok self
-    | some p =>
-      let (_, echo) := p
-      arrive.Conn.sample coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self echo
+    arrive.Conn.sample_from coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst self seg
   let t ← fictionet_core.rtt.Tcp.begin_data self1.rtt
   if self1.send.una >= self1.send.next
   then
