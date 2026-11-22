@@ -220,3 +220,40 @@ fn over_ip() {
 fn over_ethernet() {
     exchange(Medium::Ethernet);
 }
+
+#[test]
+fn a_short_frame_is_padded_with_zeros() {
+    let mut w = World::new(Medium::Ethernet);
+    w.now += 1;
+    w.sa.get_mut::<udp::Socket<'_>>(w.ua)
+        .send_slice(&[9; 4], (IpAddress::v4(10, 0, 0, 2), 5001))
+        .unwrap();
+    w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
+    let f =
+        w.db.rx
+            .borrow_mut()
+            .pop_front()
+            .expect("the datagram's frame");
+    assert_eq!(
+        f.len(),
+        60,
+        "RFC 894: 14 + 20 + 8 + 4 octets padded to the minimum frame"
+    );
+    assert_eq!(u16::from_be_bytes([f[16], f[17]]), 32, "IP's total length");
+    assert!(
+        f[46..].iter().all(|&b| b == 0),
+        "padded with octets of zero"
+    );
+    w.db.rx.borrow_mut().push_front(f);
+    w.settle();
+    let mut sink = [0; 16];
+    let (n, _) =
+        w.sb.get_mut::<udp::Socket<'_>>(w.ub)
+            .recv_slice(&mut sink)
+            .unwrap();
+    assert_eq!(
+        &sink[..n],
+        &[9; 4],
+        "the receiver reads IP's length, not the frame's"
+    );
+}

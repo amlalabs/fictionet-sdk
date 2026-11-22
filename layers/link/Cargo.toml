@@ -3,7 +3,7 @@ name = "fictionet-layer-link"
 version.workspace = true
 edition = "2024"
 rust-version.workspace = true
-description = "The link (Ethernet with ARP, or a bare IP link) as one layer of Fictionet's fused stack, with no I/O."
+description = "The link (Ethernet with ARP and IPv6 Neighbor Discovery, or a bare IP link) as one layer of Fictionet's fused stack, with no I/O."
 license = "MIT OR Apache-2.0"
 publish = false
 
@@ -14,5 +14,7 @@ workspace = true
 fictionet-core = { path = "../../core" }
 fictionet-interface-frames = { path = "../../interfaces/frames" }
 fictionet-interface-packets = { path = "../../interfaces/packets" }
+fictionet-codec = { path = "../../codec" }
+fictionet-proto-link = { path = "../../protocols/link" }
 
 [dev-dependencies]

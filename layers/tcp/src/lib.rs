@@ -778,6 +778,7 @@ impl<M: Memory> Layer for Tcp<M> {
             Some((len, network)) => Some(Header {
                 len,
                 requested: send_of(&network),
+                least: 0,
             }),
             None => None,
         }
