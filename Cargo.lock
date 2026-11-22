@@ -1227,8 +1227,10 @@ dependencies = [
 name = "fictionet-layer-link"
 version = "0.1.0"
 dependencies = [
+ "fictionet-codec",
  "fictionet-core",
  "fictionet-layer-boundary",
+ "fictionet-proto-link",
 ]
 
 [[package]]

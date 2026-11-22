@@ -4,7 +4,7 @@
 
 use fictionet_core::layer::{Arrival, Layer};
 use fictionet_layer_boundary::{Blank, Cast, Hop, Version};
-use fictionet_layer_link::{BROADCAST, HEADER, Link, Medium};
+use fictionet_layer_link::{BROADCAST, HEADER, Insert, KEEP_MS, Link, MIN_FRAME, Medium};
 
 const OURS: [u8; 6] = [2, 0, 0, 0, 0, 1];
 const PEER: [u8; 6] = [2, 0, 0, 0, 0, 2];
@@ -12,7 +12,7 @@ const ME: u32 = 0x0a00_0001;
 const YOU: u32 = 0x0a00_0002;
 
 fn link() -> Link {
-    let mut l = Link::new(Medium::Ethernet, OURS);
+    let mut l = Link::new(Medium::Ethernet, OURS, 1);
     l.addresses[0] = ME;
     l.addresses_len = 1;
     l
@@ -25,6 +25,26 @@ fn frame(to: [u8; 6], from: [u8; 6], kind: u16, payload: &[u8]) -> Vec<u8> {
     f.extend_from_slice(&kind.to_be_bytes());
     f.extend_from_slice(payload);
     f
+}
+
+/// `frame` padded with zero octets to Ethernet's minimum of 60 (RFC 894).
+fn padded(to: [u8; 6], from: [u8; 6], kind: u16, payload: &[u8]) -> Vec<u8> {
+    let mut f = frame(to, from, kind, payload);
+    if f.len() < MIN_FRAME {
+        f.resize(MIN_FRAME, 0);
+    }
+    f
+}
+
+/// Every frame the link owes at `now`.
+fn drain(l: &mut Link, now: u64) -> Vec<Vec<u8>> {
+    let mut frames = Vec::new();
+    while let Some(h) = l.prepare(now) {
+        let mut out = vec![0xaa; h.len];
+        l.emit(now, &mut out);
+        frames.push(out);
+    }
+    frames
 }
 
 fn arp(op: u16, sender_link: [u8; 6], sender: u32, target_link: [u8; 6], target: u32) -> Vec<u8> {
@@ -76,11 +96,11 @@ fn an_arp_request_for_us_is_answered_and_its_sender_learned() {
     let req = frame(BROADCAST, PEER, 0x0806, &arp(1, PEER, YOU, [0; 6], ME));
     assert_eq!(l.arrive(5, &Blank::Empty, &req), Arrival::Done);
     assert_eq!(l.lookup(YOU, 5), Some(PEER));
-    let h = l.prepare(5).expect("a reply is owed");
-    let mut out = vec![0u8; h.len];
-    l.emit(5, &mut out);
-    assert_eq!(out, frame(PEER, OURS, 0x0806, &arp(2, OURS, ME, PEER, YOU)));
-    assert!(l.prepare(5).is_none());
+    assert_eq!(
+        drain(&mut l, 5),
+        vec![padded(PEER, OURS, 0x0806, &arp(2, OURS, ME, PEER, YOU))],
+        "RFC 826's reply, padded to 60 octets with zeros (RFC 894)"
+    );
 }
 
 #[test]
@@ -106,12 +126,14 @@ fn an_unresolved_hop_asks_once_a_second_then_frames_once_answered() {
     let mut l = link();
     assert!(l.header(&Hop::V4(YOU)).is_none());
     l.want(10, &Hop::V4(YOU));
-    let h = l.prepare(10).expect("an ARP request");
-    let mut out = vec![0u8; h.len];
-    l.emit(10, &mut out);
     assert_eq!(
-        out,
-        frame(BROADCAST, OURS, 0x0806, &arp(1, OURS, ME, [0; 6], YOU))
+        drain(&mut l, 10),
+        vec![padded(
+            BROADCAST,
+            OURS,
+            0x0806,
+            &arp(1, OURS, ME, [0; 6], YOU)
+        )]
     );
     l.want(500, &Hop::V4(YOU));
     assert!(
@@ -119,13 +141,11 @@ fn an_unresolved_hop_asks_once_a_second_then_frames_once_answered() {
         "RFC 1122 2.3.2.1: at most one request a second"
     );
     l.want(1010, &Hop::V4(YOU));
-    assert!(l.prepare(1010).is_some());
-    let mut drop = vec![0u8; 42];
-    l.emit(1010, &mut drop);
+    assert_eq!(drain(&mut l, 1010).len(), 1);
     let reply = frame(OURS, PEER, 0x0806, &arp(2, PEER, YOU, OURS, ME));
     l.arrive(1011, &Blank::Empty, &reply);
     let h = l.header(&Hop::V4(YOU)).expect("resolved");
-    assert_eq!(h.len, HEADER);
+    assert_eq!((h.len, h.least), (HEADER, MIN_FRAME));
     let mut packet = vec![0u8; HEADER + 20];
     l.wrap(1011, &Hop::V4(YOU), &mut packet);
     assert_eq!(&packet[..HEADER], &frame(PEER, OURS, 0x0800, &[])[..]);
@@ -133,7 +153,7 @@ fn an_unresolved_hop_asks_once_a_second_then_frames_once_answered() {
 
 #[test]
 fn an_ip_link_passes_packets_as_they_are() {
-    let mut l = Link::new(Medium::Ip, [0; 6]);
+    let mut l = Link::new(Medium::Ip, [0; 6], 1);
     match l.arrive(1, &Blank::Empty, &[0x45, 0, 0, 20]) {
         Arrival::Up(r) => assert_eq!((r.start, r.end, r.said.version), (0, 4, Version::V4)),
         _ => panic!("up"),
@@ -144,13 +164,81 @@ fn an_ip_link_passes_packets_as_they_are() {
 #[test]
 fn group_and_broadcast_hops_need_no_resolution() {
     let l = link();
-    assert_eq!(l.destination(&Hop::Broadcast, 0), Some(BROADCAST));
+    assert_eq!(l.destination(&Hop::Broadcast), Some(BROADCAST));
     assert_eq!(
-        l.destination(&Hop::Group4(0xe000_00fb), 0),
+        l.destination(&Hop::Group4(0xe000_00fb)),
         Some([1, 0, 0x5e, 0, 0, 0xfb])
     );
     assert_eq!(
-        l.destination(&Hop::Group6(0xff02_0000_0000_0000_0000_0000_0000_0001), 0),
+        l.destination(&Hop::Group6(0xff02_0000_0000_0000_0000_0000_0000_0001)),
         Some([0x33, 0x33, 0, 0, 0, 1])
     );
+}
+
+#[test]
+fn requests_for_two_addresses_are_spaced_per_address() {
+    let mut l = link();
+    let other = 0x0a00_0003;
+    l.want(0, &Hop::V4(YOU));
+    l.want(10, &Hop::V4(other));
+    l.want(20, &Hop::V4(YOU));
+    l.want(30, &Hop::V4(other));
+    let frames = drain(&mut l, 30);
+    assert_eq!(
+        frames.len(),
+        2,
+        "RFC 1122 2.3.2.1: at most one request a second per destination"
+    );
+    l.want(1000, &Hop::V4(YOU));
+    l.want(1010, &Hop::V4(other));
+    assert_eq!(drain(&mut l, 1010).len(), 2);
+}
+
+#[test]
+fn a_learned_address_expires_after_the_timeout_it_is_set_to() {
+    let mut l = link();
+    let reply = frame(OURS, PEER, 0x0806, &arp(2, PEER, YOU, OURS, ME));
+    l.arrive(0, &Blank::Empty, &reply);
+    assert_eq!(l.lookup(YOU, KEEP_MS - 1), Some(PEER));
+    assert_eq!(
+        l.lookup(YOU, KEEP_MS),
+        None,
+        "RFC 1122 2.3.2.1: out-of-date entries are flushed"
+    );
+    l.keep_ms = 5_000;
+    l.arrive(100, &Blank::Empty, &reply);
+    assert_eq!(l.lookup(YOU, 5_099), Some(PEER));
+    assert_eq!(l.lookup(YOU, 5_100), None, "the timeout is configurable");
+    l.advance(5_100);
+    assert!(l.header(&Hop::V4(YOU)).is_none());
+}
+
+#[test]
+fn a_broadcast_refreshes_a_kept_entry_whatever_its_target() {
+    let mut l = link();
+    let reply = frame(OURS, PEER, 0x0806, &arp(2, PEER, YOU, OURS, ME));
+    l.arrive(0, &Blank::Empty, &reply);
+    let other = [2, 0, 0, 0, 0, 7];
+    let elsewhere = frame(
+        BROADCAST,
+        other,
+        0x0806,
+        &arp(1, other, YOU, [0; 6], 0x0a00_0009),
+    );
+    l.arrive(50_000, &Blank::Empty, &elsewhere);
+    assert_eq!(
+        l.lookup(YOU, 50_000 + KEEP_MS - 1),
+        Some(other),
+        "RFC 826's merge, and RFC 1122 2.3.2.1: the timeout restarts"
+    );
+}
+
+#[test]
+fn an_arp_probe_takes_no_place() {
+    let mut l = link();
+    let probe = frame(BROADCAST, PEER, 0x0806, &arp(1, PEER, 0, [0; 6], ME));
+    l.arrive(0, &Blank::Empty, &probe);
+    assert_eq!(l.place_of(0), fictionet_layer_link::NEIGHBOURS);
+    assert!(!l.learn(0, PEER, 0, Insert::Yes));
+    assert_eq!(drain(&mut l, 0).len(), 1, "the probe is still answered");
 }
