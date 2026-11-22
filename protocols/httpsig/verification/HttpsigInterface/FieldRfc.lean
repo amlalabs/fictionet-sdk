@@ -3,6 +3,7 @@ module
 public import HttpsigInterface.RoundTrip
 public import HttpsigInterface.RawBase64
 public import StructuredFields.Minimums
+public import HttpsigInterface.ByteSequenceDecode
 
 @[expose] public section
 
@@ -107,6 +108,40 @@ theorem minimum_rfc (limits : StructuredFields.Limits) (_minimum : StructuredFie
       | .item => .Item | .list => .List | .dictionary => .Dictionary) nodes = .ok (.Ok used, stored) := by
   obtain ⟨used, stored, _, run, _⟩ := (field_rfc input nodes kind room).2 value parsed
   exact ⟨used, stored, run⟩
+
+/-- The public payload decoder on the content of a Byte Sequence (the
+    octets between its colons) returns the RFC 9651 §4.2.7 base64 decoding
+    of that content, writing it at the start of the output and leaving the
+    rest as it was, or refuses with `Syntax`, before writing, exactly where
+    the RFC decoding fails. A short output takes the prefix that fits and
+    reports `Capacity`. -/
+theorem byte_sequence_decode_rfc (input out : Slice U8) (span : sf.Span)
+    (ordered : span.start.val ≤ span.end.val) (inside : span.end.val ≤ input.val.length) :
+    match StructuredFields.decode64 (((input.val.drop span.start.val).take
+        (span.end.val - span.start.val)).map fun b => Char.ofNat b.val) with
+    | none => sf.payload.decode_payload input (.Bytes span) out = .ok (.Err .Syntax, out)
+    | some value =>
+      ∃ status after, sf.payload.decode_payload input (.Bytes span) out = .ok (status, after) ∧
+        after.val.length = out.val.length ∧
+        after.val.map (fun b => UInt8.ofNat b.val) =
+          value.take out.val.length ++ (out.val.map fun b => UInt8.ofNat b.val).drop value.length ∧
+        if value.length ≤ out.val.length then ∃ count, status = .Ok count ∧ count.val = value.length
+        else status = .Err .Capacity := by
+  have stores := byte_sequence_decode_refines input out span
+  rw [ite_eq_left (And.intro ordered inside)] at stores
+  unfold StoresByteSequence at stores
+  simp only [List.slice] at stores
+  split
+  · rename_i refused
+    have refused' : StructuredFields.decode64 (((input.val.drop span.start.val).take
+        (span.end.val - span.start.val)).map charOf) = none := refused
+    rw [refused'] at stores
+    exact stores
+  · rename_i value decoded
+    have decoded' : StructuredFields.decode64 (((input.val.drop span.start.val).take
+        (span.end.val - span.start.val)).map charOf) = some value := decoded
+    rw [decoded'] at stores
+    exact stores
 
 /-- The public Byte Sequence writer emits the RFC 9651 §4.1.8 serialization
     of the octets it is given, and leaves the rest of the output as it was. -/
