@@ -1,0 +1,119 @@
+import RfcAcceptance
+import Http3Rfc.Basics
+import Http3Rfc.StreamHeader
+import Http3Rfc.FrameRfc
+
+/-! # RFC acceptance of the HTTP/3 codec
+
+The top theorems of `protocols/http3` against the HTTP/3 RFC spec
+(`rfc/http3`, `Http3ProtoSpec`, RFC 9114), each checked by
+`#rfc_acceptance`, and the coverage of the spec's codec rules. See
+`core/verification/README.md`, "The RFC acceptance test". -/
+
+open Aeneas Aeneas.Std Result fictionet_proto_http3
+
+namespace Http3Acceptance
+
+/-! ## Values on the wire (Sections 7.2.8, 8.1) -/
+
+#rfc_acceptance Http3Rfc.is_reserved_rfc
+  (witness := ⟨0#u64, trivial⟩)
+  (mutant http3.is_reserved := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := claim 33#u64
+    simp only [ok.injEq] at h
+    revert h
+    decide)
+  (pin := 16713969060897614686)
+
+#rfc_acceptance Http3Rfc.allowed_kind_rfc
+  (witness := ⟨0#u64, trivial⟩)
+  (mutant http3.allowed_kind := fun _ => ok true)
+  (refutes := fun claim => by
+    have h := claim 2#u64
+    simp only [ok.injEq] at h
+    revert h
+    decide)
+  (pin := 16526552867578758536)
+
+/-! ## The stream header (Sections 6.2 and 6.2.2)
+
+The refutation is a reader that ignores every octet, on the control stream
+type 0x00, which the spec reads as a whole header. -/
+
+#rfc_acceptance Http3Rfc.stream_header_rfc
+  (witness := ⟨[], trivial⟩)
+  (mutant http3.ReadStreamHeader.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
+  (refutes := fun claim => by
+    obtain ⟨s, o, s', hrun, hnext, hm⟩ := claim [0#u8]
+    have hdec : Http3Spec.decodeVarint
+        (List.map (fun b : U8 => UInt8.ofBitVec (UScalar.bv b)) [0#u8]) = some (0, []) := by
+      decide
+    rw [hdec] at hm
+    have hs : s.out = none := by
+      unfold http3.StreamHeader.parser http3.ReadStreamHeader.EMPTY at hrun
+      simp [Http3Rfc.parser_eq, List.foldlM_cons] at hrun
+      subst hrun
+      rfl
+    have ho : o = none := by
+      simp [http3.ReadStreamHeader.Insts.Fictionet_coreSourceResultFedStreamHeaderFlaw.next,
+        hs] at hnext
+      exact hnext.1.symm
+    simp only [Http3Spec.StreamType.push, show ¬ (0 : Nat) = 1 by decide, ↓reduceIte] at hm
+    obtain ⟨h, hoh, -⟩ := hm
+    rw [ho] at hoh
+    cases hoh)
+  (pin := 18039112794815355149)
+
+/-! ## The frame reader (Sections 7.1, 7.2, 7.2.4, 7.2.4.1)
+
+The refutation is a reader that ignores every octet, on an empty DATA
+frame (type 0x00, length 0), which the spec reads whole with no error: the
+claim needs an output for it, and that reader gives none. -/
+
+#rfc_acceptance Http3Rfc.frame_rfc
+  (witness := ⟨[], by have := Http3Rfc.usize_big; simp; omega, trivial⟩)
+  (mutant http3.ReadFrame.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
+  (refutes := fun claim => by
+    obtain ⟨s, o, s', hrun, hnext, hm⟩ :=
+      claim [0#u8, 0#u8] (by have := Http3Rfc.usize_big; simp; omega)
+    have hsplit : Http3Spec.splitFrame
+        (List.map (fun b : U8 => UInt8.ofBitVec (UScalar.bv b)) [0#u8, 0#u8]) =
+        some (⟨0, []⟩, []) := by decide
+    rw [hsplit] at hm
+    have hs : s.out = none := by
+      obtain ⟨s0, hs0, hat⟩ := Http3Rfc.Frame.parser_at
+      rw [hs0] at hrun
+      simp [List.foldlM_cons] at hrun
+      subst hrun
+      exact hat.out
+    have ho : o = none := by
+      simp [http3.ReadFrame.Insts.Fictionet_coreSourceResultFedFrameError.next, hs] at hnext
+      exact hnext.1.symm
+    subst ho
+    exact hm (by decide) (by decide))
+  (pin := 296038008798018414)
+
+#rfc_coverage (spec := Http3ProtoSpec)
+  Http3Spec.decodeVarint => Http3Rfc.stream_header_rfc
+  Http3Spec.isGrease => Http3Rfc.is_reserved_rfc
+  Http3Spec.isReservedH2FrameType => Http3Rfc.allowed_kind_rfc
+  Http3Spec.isDefinedFrameType => not covered
+  Http3Spec.splitFrame => Http3Rfc.frame_rfc
+  Http3Spec.splitFrames => not covered
+  Http3Spec.exactlyOneVarint => Http3Rfc.frame_rfc
+  Http3Spec.settingsParams => Http3Rfc.frame_rfc
+  Http3Spec.hasDup => Http3Rfc.frame_rfc
+  Http3Spec.isReservedH2Setting => Http3Rfc.frame_rfc
+  Http3Spec.checkPayload => Http3Rfc.frame_rfc
+  Http3Spec.VarintEncoding => not covered
+  Http3Spec.SettingsEncoding => not covered
+  Http3Spec.PayloadEncoding => not covered
+  Http3Spec.EncodesFrame => not covered
+  Http3Spec.EncodesUniHeader => not covered
+  Http3Spec.SendableFrame => not covered
+  Http3Spec.H3Error.code => not covered
+  Http3Spec.CanSendCode => not covered
+  Http3Spec.NoErrorCodeChoice => not covered
+
+end Http3Acceptance

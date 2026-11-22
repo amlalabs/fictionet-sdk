@@ -25,8 +25,10 @@ def lookup.aligned
   (address : fictionet_core.addresses.Address) : Result Std.U128 := do
   match address with
   | fictionet_core.addresses.Address.V4 value =>
-    let i ← lift (UScalar.cast .U128 value)
-    i <<< 96#i32
-  | fictionet_core.addresses.Address.V6 value => ok value
+    let i ← lift (core.num.U32.from_be_bytes value)
+    let i1 ← lift (UScalar.cast .U128 i)
+    i1 <<< 96#i32
+  | fictionet_core.addresses.Address.V6 value =>
+    ok (core.num.U128.from_be_bytes value)
 
 end fictionet_network

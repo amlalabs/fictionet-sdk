@@ -6,7 +6,7 @@
 mod support;
 
 use fictionet_engine_mptcp::ingress::ignore_segment;
-use fictionet_proto_mptcp::mptcp::{Capable, MptcpOption};
+use fictionet_proto_mptcp::mptcp::Error;
 use support::{Rng, parse, tcp_options};
 
 /// RFC 6824 §3.1 (v0): "If receiving a message with the 'B' flag set to 1,
@@ -61,16 +61,12 @@ fn drops(syn: bool, area: &[u8]) -> bool {
 
 /// v1_bind_tcpfallback_flagB.pkt: a SYN with `mpcapable v1 flags 0x41
 /// nokey` is answered with a plain SYN/ACK. The segment is not dropped; the
-/// codec keeps B so the MP_CAPABLE itself can be ignored.
+/// codec refuses the MP_CAPABLE, so it is ignored.
 #[test]
 fn v1_flag_b_syn_falls_back_to_tcp() {
     let area = syn_area(&[30, 4, 0x01, 0x41]);
     assert!(!drops(true, &area));
-    match parse(&[30, 4, 0x01, 0x41]) {
-        Ok(MptcpOption::Capable(Capable { extensibility, .. })) => assert!(extensibility),
-        Ok(other) => panic!("decoded {other:?}"),
-        Err(_) => {}
-    }
+    assert_eq!(parse(&[30, 4, 0x01, 0x41]), Err(Error::Extensibility));
 }
 
 /// v1_bind_tcpfallback_wrongver.pkt sends `mpcapable v0 flags[flag_h]

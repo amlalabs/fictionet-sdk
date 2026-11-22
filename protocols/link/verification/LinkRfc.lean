@@ -341,10 +341,11 @@ local macro_rules
 
 /-- An option encoder, on every option: `PutOption::new` returns an emitter
 that writes one framed option, which meets RFC 4861 section 4.6's sender
-rules (`Link.Nd.optionSenderOk`; a Prefix Information option exactly when
-its fields do) and which a receiver reads back as the option it was given
-(`Link.Nd.interpret`). A Redirected Header or an option of an unknown type
-is refused only when no option a sender may send means it. -/
+rules (`Link.Nd.optionSenderOk`) and which a receiver reads back as the
+option it was given (`Link.Nd.interpret`). It refuses a Prefix
+Information option, a Redirected Header or an option of an unknown type
+only when no option a sender may send means it, and never refuses the
+others. -/
 theorem nd_put_option_rfc (option : ndp.NdOption) (bytes : Slice U8) :
     ∃ r, ndp.PutOption.new option bytes = ok r ∧
       match r with
@@ -356,16 +357,13 @@ theorem nd_put_option_rfc (option : ndp.NdOption) (bytes : Slice U8) :
               Link.Nd.interpret o = .sourceLinkAddr (mac.val.map Link.ofWire)
           | .TargetLinkLayer mac => Link.Nd.optionSenderOk o ∧
               Link.Nd.interpret o = .targetLinkAddr (mac.val.map Link.ofWire)
-          | .PrefixInformation p =>
-              (Link.Nd.optionSenderOk o ↔ p.prefix_len.val ≤ 128 ∧
-                Link.Nd.maskPrefix addr⟦p.prefix⟧ p.prefix_len.val = addr⟦p.prefix⟧ ∧
-                p.preferred_lifetime.val ≤ p.valid_lifetime.val) ∧
-              (p.prefix_len.val ≤ 128 → Link.Nd.interpret o = .prefixInfo
+          | .PrefixInformation p => Link.Nd.optionSenderOk o ∧
+              Link.Nd.interpret o = .prefixInfo
                 { prefixLength := p.prefix_len.val, onLink := p.on_link,
                   autonomous := p.autonomous,
                   validLifetime := Link.Nd.lifetimeOf p.valid_lifetime.val,
                   preferredLifetime := Link.Nd.lifetimeOf p.preferred_lifetime.val,
-                  prefixAddr := Link.Nd.maskPrefix addr⟦p.prefix⟧ p.prefix_len.val })
+                  prefixAddr := addr⟦p.prefix⟧ }
           | .RedirectedHeader s => Link.Nd.optionSenderOk o ∧
               Link.Nd.interpret o = .redirectedHeader span⟦s, bytes⟧
           | .Mtu m => Link.Nd.optionSenderOk o ∧ Link.Nd.interpret o = .mtu m.val
@@ -373,6 +371,13 @@ theorem nd_put_option_rfc (option : ndp.NdOption) (bytes : Slice U8) :
               Link.Nd.interpret o = .unrecognized k.val span⟦s, bytes⟧
       | .Err _ =>
           match option with
+          | .PrefixInformation p => ∀ o, Link.Nd.optionSenderOk o →
+              Link.Nd.interpret o ≠ .prefixInfo
+                { prefixLength := p.prefix_len.val, onLink := p.on_link,
+                  autonomous := p.autonomous,
+                  validLifetime := Link.Nd.lifetimeOf p.valid_lifetime.val,
+                  preferredLifetime := Link.Nd.lifetimeOf p.preferred_lifetime.val,
+                  prefixAddr := addr⟦p.prefix⟧ }
           | .RedirectedHeader s => s.start.val ≤ s.end.val → s.end.val ≤ bytes.val.length →
               ∀ o, Link.Nd.optionSenderOk o →
                 Link.Nd.interpret o ≠ .redirectedHeader span⟦s, bytes⟧

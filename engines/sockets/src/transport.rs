@@ -36,7 +36,7 @@ impl<M: Memory> Sockets<M> {
             Some(Record::Waiting { binding, .. }) => Kind::Waiting(*binding),
             Some(Record::Connection { .. }) => Kind::Connection,
             Some(Record::Releasing { binding }) => Kind::Releasing(*binding),
-            Some(Record::Binding(_) | Record::Opening { .. }) | None => Kind::Other,
+            Some(Record::Binding(_) | Record::Opening) | None => Kind::Other,
         }
     }
 
@@ -136,7 +136,7 @@ impl<M: Memory> Sockets<M> {
                     self.release(record, binding, streams::Call::Close);
                 }
             }
-            Some(Record::Opening { .. }) => {
+            Some(Record::Opening) => {
                 self.set_record(
                     record,
                     Record::Connection {
@@ -154,7 +154,8 @@ impl<M: Memory> Sockets<M> {
     /// (`Step.refusedListen`, `Step.refusedReleasing`, `Step.refusedOpen`):
     /// the record goes, a LISTEN record's binding holds one fewer and the
     /// buffers come back to the user, an active OPEN is refused with
-    /// "error: insufficient resources" and its buffers come back in it.
+    /// "error: insufficient resources" and its buffers come back with the
+    /// refusal.
     fn refused(&mut self, receive: M::Buffer, send: M::Buffer) {
         let Some(record) = self.next_awaiting() else {
             return;
@@ -170,13 +171,9 @@ impl<M: Memory> Sockets<M> {
                     send,
                 });
             }
-            Some(Record::Opening { endpoint }) => {
-                let command = sockets::Command::Open {
-                    endpoint,
-                    receive,
-                    send,
-                };
-                self.refuse(command, CallError::InsufficientResources);
+            Some(Record::Opening) => {
+                let asked = sockets::Asked::Open;
+                self.refuse_opening(asked, receive, send, CallError::InsufficientResources);
             }
             _ => {}
         }

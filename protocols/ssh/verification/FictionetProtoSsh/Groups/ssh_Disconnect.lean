@@ -181,27 +181,31 @@ def ssh.Disconnect.write
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue _ =>
-    let i ← ssh.DisconnectReason.code self.reason
-    let (r1, out1) ← ssh.put_uint32 out «at» i
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let (r2, out2) ←
-        ssh.put_field input self.description out1 val ssh.Content.Utf8
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        ssh.put_field input self.language out2 val1 ssh.Content.Language
+    let b ← ssh.DisconnectReason.sendable self.reason
+    if b
+    then
+      let i ← ssh.DisconnectReason.code self.reason
+      let (r1, out1) ← ssh.put_uint32 out «at» i
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val =>
+        let (r2, out2) ←
+          ssh.put_field input self.description out1 val ssh.Content.Utf8
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          ssh.put_field input self.language out2 val1 ssh.Content.Language
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r3 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Std.Usize (core.convert.FromSame ssh.Error) residual
+          ok (r3, out2)
       | core.ops.control_flow.ControlFlow.Break residual =>
-        let r3 ←
+        let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             Std.Usize (core.convert.FromSame ssh.Error) residual
-        ok (r3, out2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Std.Usize (core.convert.FromSame ssh.Error) residual
-      ok (r2, out1)
+        ok (r2, out1)
+    else ok (core.result.Result.Err ssh.Error.Reserved, out)
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual

@@ -27,3 +27,33 @@ package protoSsh where
 @[default_target] lean_lib SshRfc
 
 @[default_target] lean_lib SshRfcCheck
+
+@[default_target] lean_lib SshNameFacts
+
+@[default_target] lean_lib SshTextFacts
+
+@[default_target] lean_lib SshCodec
+
+@[default_target] lean_lib SshReaders
+
+@[default_target] lean_lib SshMessages
+
+@[default_target] lean_lib SshDecodeFacts
+
+@[default_target] lean_lib SshRfcMessages
+
+@[default_target] lean_lib SshRfcMessagesCheck
+
+@[default_target] lean_lib SshWriters
+
+@[default_target] lean_lib SshMessageWriters
+
+@[default_target] lean_lib SshKexWriter
+
+@[default_target] lean_lib SshRfcWrite
+
+@[default_target] lean_lib SshRfcWriteCheck
+
+@[default_target] lean_lib SshModes
+
+@[default_target] lean_lib SshModesCheck

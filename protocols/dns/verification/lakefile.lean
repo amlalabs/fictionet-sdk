@@ -27,3 +27,6 @@ package protoDns where
 
 -- RDATA tails: the translated checkers against typeBitmaps and svcParams.
 @[default_target] lean_lib DnsTail
+
+-- Character-strings: TXT and HINFO RDATA against decodeRData.
+@[default_target] lean_lib DnsChars
