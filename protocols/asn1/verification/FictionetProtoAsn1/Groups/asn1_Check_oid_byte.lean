@@ -13,8 +13,8 @@ public import FictionetProtoAsn1.Groups.asn1_text_byte
 public import FictionetProtoAsn1.Groups.asn1_bits_byte
 public import FictionetProtoAsn1.Groups.asn1_integer_byte
 public import FictionetProtoAsn1.Groups.asn1_boolean_byte
-public import FictionetProtoAsn1.Groups.asn1_Check_time_digit
-public import FictionetProtoAsn1.Groups.asn1_scalar
+public import FictionetProtoAsn1.Groups.asn1_Check_date_digit
+public import FictionetProtoAsn1.Groups.ucs_ASSIGNED
 public import FictionetProtoAsn1.Groups.asn1_Check_escape_char
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
