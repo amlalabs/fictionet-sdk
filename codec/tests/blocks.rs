@@ -442,3 +442,50 @@ fn checksum_runs_and_byte_sources_agree_across_words_and_fold_boundaries() {
         crc::<{ u32::MAX }>(&bytes);
     }
 }
+
+#[test]
+fn checksum_copies_and_runs_of_every_length_to_300_match_bytes_one_at_a_time() {
+    // Across both short-run thresholds (64-byte chains, 128 bytes) and
+    // every tail, from a start with nothing pending and with a byte
+    // pending, whole and cut in two.
+    let mut varied = Varied(71);
+    let bytes = varied.bytes(301);
+    for length in 0..=300 {
+        let data = &bytes[1..=length];
+        let mut byte = Internet::new();
+        byte.step(Time(0), &mut FromIter(data.iter().copied()));
+        assert_eq!(checksum::internet(data), byte.value());
+        let mut run = Internet::new();
+        run.step(Time(0), &mut Piece::new(data));
+        assert_eq!(run.value(), byte.value());
+        let mut copied = Internet::new();
+        let mut to = vec![0u8; length];
+        assert_eq!(copied.copy(data, &mut to), length);
+        assert_eq!(to.as_slice(), data);
+        assert_eq!(copied.value(), byte.value());
+        let mut odd_bytes = Internet::new();
+        odd_bytes.step(Time(0), &mut FromIter(bytes[..=length].iter().copied()));
+        let mut odd = Internet::new();
+        odd.step(Time(0), &mut Piece::new(&bytes[..1]));
+        let mut to = vec![0u8; length];
+        assert_eq!(odd.copy(data, &mut to), length);
+        assert_eq!(to.as_slice(), data);
+        assert_eq!(odd.value(), odd_bytes.value());
+        for cut in [0, 1, 7, length / 2, length] {
+            if let Some((first, last)) = data.split_at_checked(cut) {
+                let mut split = Internet::new();
+                let mut to = vec![0u8; length];
+                let (to_first, to_last) = to.split_at_mut(cut);
+                assert_eq!(split.copy(first, to_first), first.len());
+                assert_eq!(split.copy(last, to_last), last.len());
+                assert_eq!(to.as_slice(), data);
+                assert_eq!(split.value(), byte.value());
+            }
+        }
+        let mut short = vec![0u8; length + 1];
+        let mut refused = Internet::new();
+        assert_eq!(refused.copy(data, &mut short), 0);
+        assert!(short.iter().all(|&b| b == 0));
+        assert_eq!(refused.value(), Internet::new().value());
+    }
+}
