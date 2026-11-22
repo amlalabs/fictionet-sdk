@@ -5,6 +5,7 @@ import Http1RfcFieldWitness
 import Http1RfcHeadWitness
 import Http1RfcFoldWitness
 import Http1RfcBodyWitness
+import Http1RfcScheme
 
 /-! # HTTP/1.1: the RFC acceptance test
 
@@ -493,6 +494,22 @@ covered either, for these reasons, group by group:
   what is delivered, status treatment, `Server*` and `Client*`): decided by
   `engines/http1` over a connection, not by this codec. -/
 
+/-! ## The scheme reader (RFC 3986 3.1) -/
+
+#rfc_acceptance scheme_rfc
+  (witness := ⟨Http1Rfc.SchemeWitness.httpW, 0#usize, trivial⟩)
+  (mutant http1.uri.scheme := fun _ frm => ok frm)
+  (refutes := fun claim => by
+    obtain ⟨r, hr, -, hmax⟩ := claim Http1Rfc.SchemeWitness.httpW 0#usize
+    change ok (0#usize) = ok r at hr
+    simp only [ok.injEq] at hr
+    subst hr
+    have h4 := hmax 4 (by decide)
+      (by rw [Http1Rfc.SchemeWitness.httpW, Http1Rfc.SchemeWitness.slice_val]; decide)
+      Http1Rfc.SchemeWitness.http_scheme
+    simp at h4)
+  (pin := 18281069963536695668)
+
 #rfc_coverage (spec := Http1ProtoSpec)
   Http1Spec.ChunkSizeLine => chunk_line_bytes_decode
   Http1Spec.ChunkSizeLine => chunk_line_bytes_refuse
@@ -585,7 +602,7 @@ covered either, for these reasons, group by group:
   Http1Spec.RWS => not covered
   Http1Spec.BWS => not covered
   -- parts of start-lines and URIs
-  Http1Spec.scheme => not covered
+  Http1Spec.scheme => scheme_rfc
   Http1Spec.userinfo => not covered
   Http1Spec.host => not covered
   Http1Spec.port => not covered
