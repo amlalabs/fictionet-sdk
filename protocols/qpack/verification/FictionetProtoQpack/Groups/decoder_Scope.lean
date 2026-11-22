@@ -2,11 +2,13 @@
 module
 public import Aeneas
 public import FictionetProtoHpack.Groups.table_Row
+public import FictionetProtoHpack.Groups.table_Table
 public import FictionetProtoQpack.Groups.decoder_OVERHEAD
 public import FictionetProtoQpack.Groups.decoder_Piece
 public import FictionetProtoQpack.Groups.qpack_STATIC_BYTES
 public import FictionetProtoQpack.Groups.decoder_Pair
 public import FictionetProtoQpack.Groups.decoder_Line
+public import FictionetProtoQpack.Groups.decoder_Lines
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,12 +43,22 @@ inductive decoder.Fault where
 | Failed : decoder.Scope → decoder.Fault
 | TooLarge : decoder.Fault
 
-/-- [fictionet_proto_qpack::decoder::{fictionet_proto_qpack::decoder::Lines}::put]:
+/-- [fictionet_proto_qpack::decoder::{fictionet_proto_qpack::decoder::Lines<O, L>}::put]:
     Source: 'protocols/qpack/src/decoder.rs' -/
 def decoder.Lines.put
-  (self : decoder.Lines) (pair : decoder.Pair) (never : Bool)
-  (wire : Slice Std.U8) (table : fictionet_proto_hpack.table.Table) :
-  Result ((core.result.Result Unit decoder.Fault) × decoder.Lines)
+  {O : Type _} {L : Type _} {TO : Type _} {TR : Type _}
+  (coreconvertAsRefOSliceU8Inst : core.convert.AsRef O (Slice Std.U8))
+  (coreconvertAsMutOSliceU8Inst : core.convert.AsMut O (Slice Std.U8))
+  (coreconvertAsRefLSliceLineInst : core.convert.AsRef L (Slice decoder.Line))
+  (coreconvertAsMutLSliceLineInst : core.convert.AsMut L (Slice decoder.Line))
+  (coreconvertAsRefTOSliceU8Inst : core.convert.AsRef TO (Slice Std.U8))
+  (coreconvertAsMutTOSliceU8Inst : core.convert.AsMut TO (Slice Std.U8))
+  (coreconvertAsRefTRSliceRowInst : core.convert.AsRef TR (Slice
+  fictionet_proto_hpack.table.Row)) (coreconvertAsMutTRSliceRowInst :
+  core.convert.AsMut TR (Slice fictionet_proto_hpack.table.Row))
+  (self : decoder.Lines O L) (pair : decoder.Pair) (never : Bool)
+  (wire : Slice Std.U8) (table : fictionet_proto_hpack.table.Table TO TR) :
+  Result ((core.result.Result Unit decoder.Fault) × (decoder.Lines O L))
   := do
   let «name» ← decoder.piece_length pair.name
   let value ← decoder.piece_length pair.value
@@ -62,38 +74,53 @@ def decoder.Lines.put
       if value > i1
       then ok (core.result.Result.Err decoder.Fault.TooLarge, self)
       else
-        let i2 := alloc.vec.Vec.len self.rows
+        let s ← coreconvertAsRefLSliceLineInst.as_ref self.rows
+        let i2 := Slice.len s
         if self.count >= i2
         then ok (core.result.Result.Err decoder.Fault.TooLarge, self)
         else
           let middle ← self.used + «name»
           let «end» ← middle + value
-          let (s, index_mut_back) ←
-            alloc.vec.Vec.index_mut (core.slice.index.SliceIndexRangeUsizeSlice
-              Std.U8) self.octets { start := self.used, «end» := middle }
-          let s1 ← decoder.fill pair.name wire table s
-          let v := index_mut_back s1
-          let (s2, index_mut_back1) ←
-            alloc.vec.Vec.index_mut (core.slice.index.SliceIndexRangeUsizeSlice
-              Std.U8) v { start := middle, «end» }
-          let s3 ← decoder.fill pair.value wire table s2
-          let (_, index_mut_back2) ←
-            alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-              decoder.Line) self.rows self.count
+          let (s1, as_mut_back) ←
+            coreconvertAsMutOSliceU8Inst.as_mut self.octets
+          let (s2, index_mut_back) ←
+            core.slice.index.Slice.index_mut
+              (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s1
+              { start := self.used, «end» := middle }
+          let s3 ←
+            decoder.fill coreconvertAsRefTOSliceU8Inst
+              coreconvertAsMutTOSliceU8Inst coreconvertAsRefTRSliceRowInst
+              coreconvertAsMutTRSliceRowInst pair.name wire table s2
+          let s4 := index_mut_back s3
+          let t := as_mut_back s4
+          let (s5, as_mut_back1) ← coreconvertAsMutOSliceU8Inst.as_mut t
+          let (s6, index_mut_back1) ←
+            core.slice.index.Slice.index_mut
+              (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s5
+              { start := middle, «end» }
+          let s7 ←
+            decoder.fill coreconvertAsRefTOSliceU8Inst
+              coreconvertAsMutTOSliceU8Inst coreconvertAsRefTRSliceRowInst
+              coreconvertAsMutTRSliceRowInst pair.value wire table s6
+          let (s8, as_mut_back2) ←
+            coreconvertAsMutLSliceLineInst.as_mut self.rows
+          let s9 ←
+            Slice.update s8 self.count
+              ({ start := self.used, «name», value, never } : decoder.Line)
           let i3 ← self.count + 1#usize
           let i4 ← «name» + value
           let i5 ← i4 + decoder.OVERHEAD
           let i6 ← self.charged + i5
-          let v1 := index_mut_back1 s3
-          let v2 :=
-            index_mut_back2 { start := self.used, «name», value, never }
+          let s10 := index_mut_back1 s7
+          let t1 := as_mut_back1 s10
+          let t2 := as_mut_back2 s9
           ok (core.result.Result.Ok (),
             {
               self
                 with
-                octets := v1,
+                octets := t1,
                 used := «end»,
-                rows := v2,
+                rows := t2,
                 count := i3,
                 charged := i6
             })
