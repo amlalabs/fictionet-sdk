@@ -35,7 +35,7 @@
 //! }
 //!
 //! type Transports = Pair<Tcp<Streams>, Udp<Datagrams>>;
-//! fn stack(_: Chain<Ip, Transports>) {}
+//! fn stack(_: Chain<Ip<Vec<u8>>, Transports>) {}
 //! ```
 //!
 //! UDP under IP is not:
@@ -53,7 +53,7 @@
 //! }
 //!
 //! type Datagrams = Udp<Heap>;
-//! fn stack(_: Chain<Datagrams, Ip>) {}
+//! fn stack(_: Chain<Datagrams, Ip<Vec<u8>>>) {}
 //! ```
 
 pub mod iface;

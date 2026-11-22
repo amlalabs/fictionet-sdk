@@ -129,4 +129,52 @@ def Tcp.find
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
   Tcp.find_loop memoryMemoryInst self.rows ends count count 0#usize
 
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::connection]: loop 0:
+    Source: 'layers/tcp/src/lib.rs'
+    Visibility: public -/
+@[rust_loop]
+def Tcp.connection_loop
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
+  Clause0_Owed) (t : Clause0_Rows) (ends : conn.Ends) (count : Std.Usize)
+  («at» : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  if «at» < count
+  then
+    let o ←
+      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row t «at»
+    match o with
+    | none =>
+      let at1 ← «at» + 1#usize
+      Tcp.connection_loop memoryMemoryInst t ends count at1
+    | some row =>
+      let m ← matches_row row ends
+      let b ←
+        match m with
+        | Match.Connection => ok true
+        | Match.Listener => ok false
+        | Match.No => ok false
+      if b
+      then ok (some «at»)
+      else
+        let at1 ← «at» + 1#usize
+        Tcp.connection_loop memoryMemoryInst t ends count at1
+  else ok none
+partial_fixpoint
+
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::connection]:
+    Source: 'layers/tcp/src/lib.rs'
+    Visibility: public -/
+def Tcp.connection
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
+  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  (ends : conn.Ends) :
+  Result (Option Std.Usize)
+  := do
+  let count ←
+    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
+  Tcp.connection_loop memoryMemoryInst self.rows ends count 0#usize
+
 end fictionet_layer_tcp

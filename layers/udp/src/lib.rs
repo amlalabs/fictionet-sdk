@@ -21,7 +21,7 @@ pub use memory::{Arenas, Config, Layout, Memory, layout, queues_fit};
 
 use fictionet_core::Address;
 use fictionet_core::layer::Rows;
-use fictionet_core::layer::{Arrival, Header, Layer, NoUnit, Takes};
+use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Takes};
 use fictionet_interface_datagrams::{
     Control, Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, Specific, TransportError,
     Up, Upward,
@@ -985,6 +985,8 @@ impl<M: Memory> Udp<M> {
     /// (RFC 6633 5), when no socket sent the quoted datagram, or when it
     /// reports a zero-checksum IPv6 datagram whose source is not this
     /// host's (RFC 6936 section 4, item 10).
+    #[cold]
+    #[inline(never)]
     pub fn report(&mut self, e: TransportError<&[u8], IcmpMessage>) {
         let header = e.control.header;
         let bytes = e.control.bytes;
@@ -1106,7 +1108,11 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
     type Refusal = PortUnreachable<Datagram<&'a [u8]>>;
     type UpperRefusal = RecvError;
 
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "a transport's arrival is one body with IP's: out of line it costs a call and spills every poll"
+    )]
+    #[inline(always)]
     fn arrive(
         &mut self,
         _now: u64,
@@ -1123,6 +1129,12 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
     }
 
     fn refused(&mut self, _now: u64, _why: RecvError) {}
+
+    fn held(&'a self) -> Option<ToUser<'a>> {
+        None
+    }
+
+    fn held_refused(&self, _why: RecvError) {}
 }
 
 impl<M: Memory> Layer for Udp<M> {
@@ -1197,4 +1209,11 @@ impl<M: Memory> Layer for Udp<M> {
             None => u64::MAX,
         }
     }
+}
+
+impl<M: Memory> Holds for Udp<M> {
+    /// UDP holds no unit of its own.
+    type Answer = ();
+
+    fn release(&mut self, _now: u64, _refused: Option<()>) {}
 }

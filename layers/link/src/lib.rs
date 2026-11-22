@@ -22,7 +22,7 @@ pub mod nd;
 pub mod ndwire;
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Header, Layer, Takes};
+use fictionet_core::layer::{Arrival, Header, Holds, Layer, Takes};
 use fictionet_interface_frames::{Device, Wire};
 use fictionet_interface_packets::{Frame, IpInput, LinkCast, Taken};
 
@@ -612,6 +612,12 @@ impl<'a, M: Memory> Takes<'a> for Link<M> {
     }
 
     fn refused(&mut self, _now: u64, _why: Taken) {}
+
+    fn held(&'a self) -> Option<IpInput<&'a [u8]>> {
+        None
+    }
+
+    fn held_refused(&self, _why: Taken) {}
 }
 
 impl<M: Memory> Layer for Link<M> {
@@ -705,6 +711,13 @@ impl<M: Memory> Layer for Link<M> {
     fn wake(&self) -> u64 {
         if self.owed_len > 0 { 0 } else { self.due }
     }
+}
+
+impl<M: Memory> Holds for Link<M> {
+    /// The link holds no unit of its own.
+    type Answer = ();
+
+    fn release(&mut self, _now: u64, _refused: Option<()>) {}
 }
 
 /// A packet on a bare IP link: IP's input by the version in its first
