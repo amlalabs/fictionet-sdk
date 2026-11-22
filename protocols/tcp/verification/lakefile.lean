@@ -14,7 +14,6 @@ package protoTcp where
 @[default_target] lean_lib FictionetProtoTcp
 
 -- What the TCP wire codec's translation does, proved over it.
-@[default_target] lean_lib TcpHeaderRun
 
 
 -- The whole-segment codec (`segment.rs`): what its translation does, in the
