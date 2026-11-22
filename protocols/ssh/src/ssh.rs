@@ -1273,21 +1273,36 @@ pub enum Message {
     Other(u8, Unknown),
 }
 
-/// Whether `number` names one of the messages of [`Message`].
-const fn transport_number(number: u8) -> bool {
-    matches!(number, 1..=6 | 20 | 21)
+/// Whether `number` has a meaning that RFC 4253 section 12, RFC 4252
+/// section 6 and RFC 4254 section 9 fix whatever method is in progress: the
+/// messages of [`Message`], and the generic user authentication, connection
+/// and channel messages.
+const fn fixed_number(number: u8) -> bool {
+    matches!(number, 1..=6 | 20 | 21 | 50..=53 | 80..=82 | 90..=100)
 }
 
 impl Message {
-    /// Reads the message at the start of a payload; the message and the
-    /// offset after it. Its spans count from the start of `source`.
+    /// Reads the message that makes up a payload; the message and the
+    /// offset after it, the end of the payload. Its spans count from the
+    /// start of `source`.
     ///
     /// # Errors
     ///
-    /// `Shape(Cut)` for an empty payload, and the errors of the message's
-    /// body.
+    /// `Shape(Cut)` for an empty payload, the errors of the message's body,
+    /// and `Shape(Spare)` when octets follow a message of fixed format (RFC
+    /// 4253 sections 7.1, 10 and 11 list every field of these messages).
     #[inline]
     pub fn parse(source: &[u8]) -> Result<(Self, usize), Error> {
+        let (message, at) = Self::read(source)?;
+        if at < source.len() {
+            return Err(Error::Shape(Flaw::Spare));
+        }
+        Ok((message, at))
+    }
+
+    /// Reads the message at the start of `source`; the message and the
+    /// offset after it.
+    fn read(source: &[u8]) -> Result<(Self, usize), Error> {
         let (number, at) = byte(source, 0)?;
         match number {
             1 => {
@@ -1348,11 +1363,13 @@ impl Message {
     /// # Errors
     ///
     /// The errors of the body's `write`, and `Shape(Tag)` for an `Other`
-    /// whose number names a message of this enum, or is 0 (RFC 4251 section
-    /// 7: "SSH packets have message numbers in the range 1 to 255").
+    /// whose number is 0 (RFC 4251 section 7: "SSH packets have message
+    /// numbers in the range 1 to 255") or has a meaning the RFCs fix in
+    /// every context (RFC 4253 section 12, RFC 4252 section 6, RFC 4254
+    /// section 9), which its octets would not follow.
     pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
         let number = self.number();
-        if matches!(self, Self::Other(..)) & (transport_number(number) | (number == 0)) {
+        if matches!(self, Self::Other(..)) & (fixed_number(number) | (number == 0)) {
             return Err(Error::Shape(Flaw::Tag));
         }
         let at = put_byte(out, at, number)?;
@@ -1830,14 +1847,18 @@ pub(crate) mod tests {
         assert_eq!(&found, value);
         assert_eq!(end, wire.len());
         if bounded {
-            for cut in 0..wire.len() {
-                assert!(parse(&wire[..cut]).is_err(), "a cut message is refused");
-            }
+            refuses_every_cut(&parse, wire);
             let mut twice = wire.to_vec();
             twice.extend_from_slice(wire);
             let (found, end) = parse(&twice).expect("the first of two messages reads");
             assert_eq!(&found, value);
             assert_eq!(end, wire.len(), "the second message is left");
+        }
+    }
+
+    fn refuses_every_cut<T>(parse: impl Fn(&[u8]) -> Result<(T, usize), Error>, wire: &[u8]) {
+        for cut in 0..wire.len() {
+            assert!(parse(&wire[..cut]).is_err(), "a cut message is refused");
         }
     }
 
@@ -1978,18 +1999,34 @@ pub(crate) mod tests {
         Ok(())
     }
 
+    /// RFC 4253 sections 7.1, 10 and 11 list every field of the transport
+    /// messages: a payload is the message, every cut of it is refused, and
+    /// so are octets after it.
     #[test]
-    fn messages_read_back_and_bounded_ones_refuse_every_cut() {
+    fn messages_read_back_and_fixed_ones_refuse_cuts_and_spare_octets() {
         for (message, source) in messages() {
             let wire = written(|out, at| message.write(&source, out, at));
-            let bounded = !matches!(message, Message::Other(..));
-            reads_back(Message::parse, &wire, &message, bounded);
+            reads_back(Message::parse, &wire, &message, false);
+            if !matches!(message, Message::Other(..)) {
+                refuses_every_cut(Message::parse, &wire);
+                let mut twice = wire.clone();
+                twice.extend_from_slice(&wire);
+                assert_eq!(Message::parse(&twice), Err(Error::Shape(Flaw::Spare)));
+            }
         }
+        assert_eq!(Message::parse(&[21, 0]), Err(Error::Shape(Flaw::Spare)));
+        assert_eq!(
+            Message::parse(&[2, 0, 0, 0, 0, 0xff]),
+            Err(Error::Shape(Flaw::Spare))
+        );
     }
 
+    /// RFC 4253 section 12, RFC 4252 section 6 and RFC 4254 section 9 fix
+    /// what these numbers mean in every context.
     #[test]
     fn other_refuses_a_number_that_names_a_message() {
-        for number in [0, 1, 2, 3, 4, 5, 6, 20, 21] {
+        let fixed = [0, 1, 2, 3, 4, 5, 6, 20, 21, 50, 51, 52, 53, 80, 81, 82];
+        for number in fixed.into_iter().chain(90..=100) {
             let message = Message::Other(number, Unknown { data: Span::EMPTY });
             assert_eq!(
                 message.write(&[], &mut [0; 8], 0),

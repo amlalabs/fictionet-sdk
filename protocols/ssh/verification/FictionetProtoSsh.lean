@@ -205,8 +205,8 @@ public import FictionetProtoSsh.Groups.ssh_algorithms
 public import FictionetProtoSsh.Groups.ssh_put_algorithms
 public import FictionetProtoSsh.Groups.ssh_KexInit_fits
 public import FictionetProtoSsh.Groups.ssh_Message
-public import FictionetProtoSsh.Groups.ssh_transport_number
-public import FictionetProtoSsh.Groups.ssh_Message_parse
+public import FictionetProtoSsh.Groups.ssh_fixed_number
+public import FictionetProtoSsh.Groups.ssh_Message_read
 public import FictionetProtoSsh.Groups.ssh_Message_number
 public import FictionetProtoSsh.Groups.ssh_Identification
 public import FictionetProtoSsh.Groups.ssh_version_part_loop
