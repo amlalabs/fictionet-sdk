@@ -21,9 +21,14 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_x509
-/-- [fictionet_proto_x509::x509::MAX_PEM_LABEL]
-    Source: 'protocols/x509/src/x509.rs'
-    Visibility: public -/
-@[global_simps, irreducible] def x509.MAX_PEM_LABEL : Std.Usize := 64#usize
+/-- [fictionet_proto_x509::x509::byte_at]:
+    Source: 'protocols/x509/src/x509.rs' -/
+def x509.byte_at
+  (bytes : Slice Std.U8) («at» : Std.Usize) : Result (Option Std.U8) := do
+  let i := Slice.len bytes
+  if «at» < i
+  then let i1 ← Slice.index_usize bytes «at»
+       ok (some i1)
+  else ok none
 
 end fictionet_proto_x509

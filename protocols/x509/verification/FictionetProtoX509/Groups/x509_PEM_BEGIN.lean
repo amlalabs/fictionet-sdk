@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.base64_padded_byte
 public import FictionetCodec.Groups.emit_Emit
-public import FictionetProtoX509.Groups.core_option_OptionShared0T_copied
 public import FictionetProtoX509.Groups.core_slice_raw_from_mut
 public import FictionetProtoX509.Groups.x509_PutPem
+public import FictionetProtoX509.Groups.x509_byte_at
 public import FictionetProtoX509.Groups.x509_PEM_END
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,42 +41,22 @@ def x509.PutPem.part (self : x509.PutPem) : Result (Option Std.U8) := do
   match self.state with
   | 0#uscalar =>
     let s ← lift (Array.to_slice x509.PEM_BEGIN)
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        self.offset
-    core.option.OptionShared0T.copied core.marker.CopyU8 o
-  | 1#uscalar =>
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
-        self.label self.offset
-    core.option.OptionShared0T.copied core.marker.CopyU8 o
-  | 5#uscalar =>
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
-        self.label self.offset
-    core.option.OptionShared0T.copied core.marker.CopyU8 o
+    x509.byte_at s self.offset
+  | 1#uscalar => x509.byte_at self.label self.offset
+  | 5#uscalar => x509.byte_at self.label self.offset
   | 2#uscalar =>
     let s ←
       lift (Array.to_slice
         (Array.make 6#usize [ 45#u8, 45#u8, 45#u8, 45#u8, 45#u8, 10#u8 ]))
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        self.offset
-    core.option.OptionShared0T.copied core.marker.CopyU8 o
+    x509.byte_at s self.offset
   | 6#uscalar =>
     let s ←
       lift (Array.to_slice
         (Array.make 6#usize [ 45#u8, 45#u8, 45#u8, 45#u8, 45#u8, 10#u8 ]))
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        self.offset
-    core.option.OptionShared0T.copied core.marker.CopyU8 o
+    x509.byte_at s self.offset
   | 4#uscalar =>
     let s ← lift (Array.to_slice x509.PEM_END)
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        self.offset
-    core.option.OptionShared0T.copied core.marker.CopyU8 o
+    x509.byte_at s self.offset
   | _ => ok none
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::emit::Emit for fictionet_proto_x509::x509::PutPem<'_0>}::emit]: loop 0:
