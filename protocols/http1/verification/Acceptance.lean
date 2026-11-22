@@ -114,6 +114,17 @@ open Http1Spec Http1Rfc
   (refutes := fun claim => Witness.host_value_refuted claim)
   (pin := 10225481760371590340)
 
+#rfc_acceptance content_range_rfc
+  (witness := ⟨Witness.rangeB, trivial⟩)
+  (mutant http1.send.content_range := fun _ => ok false)
+  (refutes := fun claim => by
+    obtain ⟨b, hb, hiff⟩ := claim Witness.rangeB
+    simp only [ok.injEq] at hb
+    subst hb
+    have := hiff.mpr Witness.rangeB_valid
+    cases this)
+  (pin := 7612974420383951798)
+
 #rfc_acceptance connect_port_rfc
   (witness := ⟨Witness.port80, 0#usize, 2#usize, by decide, Witness.port80_bound,
     Witness.port80_digits, trivial⟩)
@@ -429,12 +440,12 @@ covered either, for these reasons, group by group:
   `hasTeTrailers`) and no reader or writer of Date (`HttpDateRecv`,
   `ImfFixdate`, `HttpDate.*`, `RefreshResponseDate`).
 * What a sender generates (`SenderList`, `SenderTransferEncoding`,
-  `KnownFieldsGrammar`, `ContentRangeValue`, `ContentRange.Valid`,
-  `NoForbiddenRepeats`, `ConnectionOptionsOk`, `SpareFields`, `ChunkedSend`,
-  `Request/ResponseSendWith`, `Request/ResponseSendRecommended`,
-  `upgradeList`, `acceptableCoding`): the checks in `send.rs`
-  (`known_field`, `content_range`, `repeats`, `connection_options`) have no
-  proof yet, as for `RequestSendOk`.
+  `KnownFieldsGrammar`, `NoForbiddenRepeats`, `ConnectionOptionsOk`,
+  `SpareFields`, `ChunkedSend`, `Request/ResponseSendWith`,
+  `Request/ResponseSendRecommended`, `upgradeList`, `acceptableCoding`): the
+  checks in `send.rs` (`known_field`, `repeats`, `connection_options`) have
+  no proof yet, as for `RequestSendOk`. Its check of Content-Range is covered
+  (`content_range_rfc`).
 * The head from raw octets and its size limits (`HeadSplitAny`, `LineEnd`,
   `headPart`, `RecvFieldSectionL`, `FieldLinesWithin`, `FieldLineTooLong`,
   `SectionWithin`, `ResponseWithin`, `ChunkedTrailerLines`,
@@ -458,6 +469,8 @@ covered either, for these reasons, group by group:
   Http1Spec.StatusLine.Valid => status_line_encode
   Http1Spec.hostValue => host_value_rfc
   Http1Spec.connectPortValid => connect_port_rfc
+  Http1Spec.ContentRangeValue => content_range_rfc
+  Http1Spec.ContentRange.Valid => content_range_rfc
   Http1Spec.mediaType => media_type_rfc
   Http1Spec.ProtocolMatches => protocol_matches_rfc
   Http1Spec.FieldLine => field_encode
@@ -593,8 +606,6 @@ covered either, for these reasons, group by group:
   Http1Spec.SenderList1 => not covered
   Http1Spec.SenderTransferEncoding => not covered
   Http1Spec.KnownFieldsGrammar => not covered
-  Http1Spec.ContentRangeValue => not covered
-  Http1Spec.ContentRange.Valid => not covered
   Http1Spec.NoForbiddenRepeats => not covered
   Http1Spec.ConnectionOptionsOk => not covered
   Http1Spec.SpareFields => not covered
