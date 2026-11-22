@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetProtoDns.Groups.core_option_OptionShared0T_copied
-public import FictionetProtoDns.Groups.core_option_Option_Insts_CoreCmpPartialEqOption_eq
 public import FictionetProtoDns.Groups.dns_message_OptFault
 public import FictionetProtoDns.Groups.dns_message_Name
 public import FictionetProtoDns.Groups.dns_message_Compressed
@@ -44,17 +42,18 @@ def dns_message.ReadMessage.advance_loop
     dns_message.Event) dns_message.Error)))
   := do
   let s ← lift (Array.to_slice self.counts)
-  let o ←
-    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U16) s
-      self.section
-  let o1 ← core.option.OptionShared0T.copied core.marker.CopyU16 o
-  let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq core.cmp.PartialEqU16 o1
-      (some 0#u16)
-  if b
+  let i := Slice.len s
+  if self.section < i
   then
-    let i ← lift (core.num.Usize.saturating_add self.section 1#usize)
-    dns_message.ReadMessage.advance_loop { self with «section» := i }
+    let i1 ← Array.index_usize self.counts self.section
+    if i1 = 0#u16
+    then
+      let i2 ← lift (core.num.Usize.saturating_add self.section 1#usize)
+      dns_message.ReadMessage.advance_loop { self with «section» := i2 }
+    else
+      ok (self.lengths, self.offset, self.counts, self.section, self.name,
+        self.labels, self.fixed, self.record, self.data, self.opt_seen,
+        self.out)
   else
     ok (self.lengths, self.offset, self.counts, self.section, self.name,
       self.labels, self.fixed, self.record, self.data, self.opt_seen, 

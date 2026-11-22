@@ -332,32 +332,41 @@ theorem hinfo_two : ∃ v, Dns.decodeRData (List.map (fun b : U8 => UInt8.ofBitV
   Dns.tcpFrame => DnsFraming.write_tcpFrame
   Dns.frameOf => DnsFraming.write_frameOf
   Dns.decodeOptions => DnsFraming.options_step
+  -- The Rust header keeps ID and the flag octets as read and has no flag
+  -- accessors: `header_read` shows that decodeHeader of what it keeps is
+  -- decodeHeader of the message.
   Dns.decodeHeader => DnsFraming.header_read
   -- The codec: the message decoder and encoder, names, RDATA.
+  -- `DnsName`, `DnsTail` and `DnsChars` prove the one-octet steps
+  -- (`NameScan::byte`, `TailRule::byte`, `DataRule::byte`) against these
+  -- rules, folded by the theorems themselves. The reader drives them with
+  -- its own loops (`NameScan::run`, `ReadMessage::run_data`) and picks the
+  -- rule for each field; no theorem yet connects those, so the rules the
+  -- steps decide are not covered.
   Dns.decodeWith => not covered
   Dns.decode => not covered
   Dns.decodeLenient => not covered
   Dns.decodeQuestion => not covered
   Dns.decodeQuestions => not covered
-  Dns.decodeName => DnsName.name_field
-  Dns.readLabels => DnsName.name_field
-  Dns.suffixEntries => DnsName.name_field
-  Dns.decodeCharString => DnsChars.hinfo_rfc
-  Dns.decodeCharStrings => DnsChars.txt_rfc
-  Dns.expectEnd => DnsChars.hinfo_rfc
+  Dns.decodeName => not covered
+  Dns.readLabels => not covered
+  Dns.suffixEntries => not covered
+  Dns.decodeCharString => not covered
+  Dns.decodeCharStrings => not covered
+  Dns.expectEnd => not covered
   Dns.rdataFormat => not covered
   Dns.RDataFormat.legacy => not covered
   Dns.extensionLayout => not covered
   Dns.decodeRDataNames => not covered
-  Dns.typeBitmaps => DnsTail.bitmaps_rfc
-  Dns.svcParams => DnsTail.svc_params_rfc
+  Dns.typeBitmaps => not covered
+  Dns.svcParams => not covered
   Dns.decodeExtension => not covered
   Dns.decodeRData => not covered
   Dns.decodeRecord => not covered
   Dns.decodeRecords => not covered
   Dns.plainRRs => not covered
   Dns.optCount => not covered
-  Dns.Name.wireLength => DnsName.name_field
+  Dns.Name.wireLength => not covered
   Dns.optScan => not covered
   Dns.scanSection => not covered
   Dns.receivedQuestions => not covered

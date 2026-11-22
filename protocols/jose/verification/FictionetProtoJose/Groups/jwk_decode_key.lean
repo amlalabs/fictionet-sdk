@@ -32,7 +32,7 @@ def jwk.decode_key
   := do
   let text := Array.repeat 43#usize 0#u8
   let (s, to_slice_mut_back) ← lift (Array.to_slice_mut text)
-  let (r, s1) ← jsonJsonObjectInst.copy_string doc source value s
+  let (r, s1) ← jsonJsonObjectInst.copy_text doc source value s
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>

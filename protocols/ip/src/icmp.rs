@@ -91,6 +91,21 @@ pub enum Message {
     },
     V6EchoRequest(Echo),
     V6EchoReply(Echo),
+    /// Any other ICMP type: read so that the caller can discard it (RFC
+    /// 1122 3.2.2), never sent. Its header is the type, code and checksum;
+    /// the rest of the message is its data.
+    V4Unknown {
+        kind: u8,
+        code: u8,
+    },
+    /// Any other ICMPv6 type: an error message below 128, which goes to
+    /// the upper layer (RFC 4443 2.4 (a)), or an informational message
+    /// from 128, which is discarded (2.4 (b)). Its header is the type,
+    /// code and checksum; the rest of the message is its data.
+    V6Unknown {
+        kind: u8,
+        code: u8,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -136,10 +151,11 @@ impl Header {
     ///
     /// # Errors
     ///
-    /// `Type` for a Source Quench, which is never sent (RFC 6633 3); `Code`
-    /// for a code no RFC defines for the message, or a Next-Hop MTU given
-    /// with a Destination Unreachable code other than 4 or left out of
-    /// code 4.
+    /// `Type` for a Source Quench, which is never sent (RFC 6633 3), an
+    /// unknown ICMP type, or an unknown ICMPv6 type whose number is one
+    /// RFC 4443 defines; `Code` for a code no RFC defines for the message,
+    /// or a Next-Hop MTU given with a Destination Unreachable code other
+    /// than 4 or left out of code 4.
     pub fn emitter(&self) -> Result<PutHeader, Error> {
         let (family, kind, code) = kind_and_code(self.message);
         check_sent_code(family, kind, code)?;
@@ -176,6 +192,8 @@ const fn kind_and_code(message: Message) -> (Family, u8, u8) {
         Message::V6ParameterProblem { code, .. } => (Family::V6, 4, code),
         Message::V6EchoRequest(_) => (Family::V6, 128, 0),
         Message::V6EchoReply(_) => (Family::V6, 129, 0),
+        Message::V4Unknown { kind, code } => (Family::V4, kind, code),
+        Message::V6Unknown { kind, code } => (Family::V6, kind, code),
     }
 }
 
@@ -219,6 +237,14 @@ fn put_fields(message: Message, bytes: &mut [u8; HEADER_MAX]) -> Result<usize, E
         | Message::V4TimeExceeded { .. }
         | Message::V6DestinationUnreachable { .. }
         | Message::V6TimeExceeded { .. } => Ok(8),
+        Message::V4Unknown { .. } => Err(Error::Type),
+        Message::V6Unknown { kind, .. } => {
+            if header_length(Family::V6, kind) == 4 {
+                Ok(4)
+            } else {
+                Err(Error::Type)
+            }
+        }
     }
 }
 
@@ -251,14 +277,16 @@ fn put_next_hop_mtu(
     }
 }
 
-/// The header length of a type the reader knows: eight octets, twenty for
-/// the ICMP Timestamp and Timestamp Reply (RFC 792, RFC 4443 3 and 4).
-fn header_length(family: Family, kind: u8) -> Result<usize, Error> {
+/// The header length of a type: eight octets, twenty for the ICMP
+/// Timestamp and Timestamp Reply (RFC 792, RFC 4443 3 and 4), and four
+/// (type, code and checksum) for a type RFC 792 or RFC 4443 does not
+/// define.
+const fn header_length(family: Family, kind: u8) -> usize {
     match (family, kind) {
-        (Family::V4, 13 | 14) => Ok(20),
+        (Family::V4, 13 | 14) => 20,
         (Family::V4, 0 | 3 | 4 | 5 | 8 | 11 | 12 | 15 | 16)
-        | (Family::V6, 1 | 2 | 3 | 4 | 128 | 129) => Ok(8),
-        _ => Err(Error::Type),
+        | (Family::V6, 1 | 2 | 3 | 4 | 128 | 129) => 8,
+        _ => 4,
     }
 }
 
@@ -284,8 +312,9 @@ fn check_received_code(family: Family, kind: u8, code: u8) -> Result<(), Error> 
 /// RFC 1122 3.2.2.1, RFC 1812 5.2.7.1), Redirect 0-3, Time Exceeded 0-1,
 /// Parameter Problem 0-1 (RFC 1122 3.2.2.5); ICMPv6 Destination
 /// Unreachable 0-6, Time Exceeded 0-1, Parameter Problem 0-3 (RFC 4443,
-/// RFC 7112); code 0 for every other message. Source Quench is never sent
-/// (RFC 6633 3).
+/// RFC 7112); code 0 for every other message RFC 792 and RFC 4443 define,
+/// and any code for another ICMPv6 type. Source Quench is never sent (RFC
+/// 6633 3), nor is an unknown ICMP type.
 fn check_sent_code(family: Family, kind: u8, code: u8) -> Result<(), Error> {
     let most = match (family, kind) {
         (Family::V4, 3) => 15,
@@ -293,7 +322,8 @@ fn check_sent_code(family: Family, kind: u8, code: u8) -> Result<(), Error> {
         (Family::V4, 11 | 12) | (Family::V6, 3) => 1,
         (Family::V6, 1) => 6,
         (Family::V4, 0 | 8 | 13 | 14 | 15 | 16) | (Family::V6, 2 | 128 | 129) => 0,
-        _ => return Err(Error::Type),
+        (Family::V6, _) => 255,
+        (Family::V4, _) => return Err(Error::Type),
     };
     if code <= most {
         Ok(())
@@ -324,7 +354,7 @@ impl ReadHeader {
     }
     fn header_byte(&mut self, byte: u8) -> Result<(), Error> {
         if self.have == 0 {
-            self.length = header_length(self.family, byte)?;
+            self.length = header_length(self.family, byte);
         } else if self.have == 1 {
             check_received_code(self.family, self.bytes[0], byte)?;
         }
@@ -335,7 +365,7 @@ impl ReadHeader {
         if self.have != self.length {
             return Ok(());
         }
-        let message = read_message(self.family, &self.bytes)?;
+        let message = read_message(self.family, &self.bytes);
         let checksum = u16::from_be_bytes([self.bytes[2], self.bytes[3]]);
         self.done = true;
         self.out = Some(Ok(Fed::Last(Header { checksum, message })));
@@ -344,7 +374,7 @@ impl ReadHeader {
 }
 
 /// The message a whole header's octets hold.
-fn read_message(family: Family, b: &[u8; HEADER_MAX]) -> Result<Message, Error> {
+fn read_message(family: Family, b: &[u8; HEADER_MAX]) -> Message {
     let code = b[1];
     let echo = Echo {
         identifier: u16::from_be_bytes([b[4], b[5]]),
@@ -357,7 +387,7 @@ fn read_message(family: Family, b: &[u8; HEADER_MAX]) -> Result<Message, Error> 
         receive: u32::from_be_bytes([b[12], b[13], b[14], b[15]]),
         transmit: u32::from_be_bytes([b[16], b[17], b[18], b[19]]),
     };
-    let message = match (family, b[0]) {
+    match (family, b[0]) {
         (Family::V4, 0) => Message::V4EchoReply(echo),
         (Family::V4, 3) => Message::V4DestinationUnreachable {
             code,
@@ -387,9 +417,9 @@ fn read_message(family: Family, b: &[u8; HEADER_MAX]) -> Result<Message, Error> 
         },
         (Family::V6, 128) => Message::V6EchoRequest(echo),
         (Family::V6, 129) => Message::V6EchoReply(echo),
-        _ => return Err(Error::Type),
-    };
-    Ok(message)
+        (Family::V4, kind) => Message::V4Unknown { kind, code },
+        (Family::V6, kind) => Message::V6Unknown { kind, code },
+    }
 }
 
 /// RFC 1191 4: octets 6 and 7 of a Destination Unreachable are the
@@ -674,6 +704,20 @@ impl Parse for ReadHeader {
                 );
                 view.close();
             }
+            Message::V4Unknown { kind, code } | Message::V6Unknown { kind, code } => {
+                view.open(Name::Is("unknown"), place.at);
+                view.field(
+                    Name::Is("type"),
+                    place.at,
+                    ViewValue::Number(u128::from(*kind)),
+                );
+                view.field(
+                    Name::Is("code"),
+                    place.at,
+                    ViewValue::Number(u128::from(*code)),
+                );
+                view.close();
+            }
             Message::V6ParameterProblem { code, pointer } => {
                 view.open(Name::Is("parameter_problem"), place.at);
                 view.field(
@@ -775,6 +819,11 @@ mod tests {
                 messages.push((Family::V4, Message::V4ParameterProblem { code, pointer }));
             }
         }
+        for kind in [0, 5, 127, 130, 200, 255] {
+            for code in [0, 9, 255] {
+                messages.push((Family::V6, Message::V6Unknown { kind, code }));
+            }
+        }
         for value in [0, 1280, u32::MAX] {
             messages.push((Family::V6, Message::V6PacketTooBig { mtu: value }));
             for code in 0..=3 {
@@ -863,6 +912,45 @@ mod tests {
             message: Message::V4SourceQuench,
         };
         assert!(quench.emitter().err() == Some(Error::Type));
+        for (family, message) in [
+            (Family::V4, Message::V4Unknown { kind: 0, code: 0 }),
+            (Family::V4, Message::V4Unknown { kind: 1, code: 0 }),
+            (Family::V6, Message::V6Unknown { kind: 1, code: 0 }),
+            (Family::V6, Message::V6Unknown { kind: 129, code: 0 }),
+        ] {
+            let header = Header {
+                checksum: 0,
+                message,
+            };
+            assert!(header.emitter().err() == Some(Error::Type), "{family:?}");
+        }
+        for (family, kind) in [
+            (Family::V4, 1),
+            (Family::V4, 128),
+            (Family::V6, 0),
+            (Family::V6, 200),
+        ] {
+            let bytes = [kind, 7, 0x12, 0x34, 9, 9];
+            let mut piece = Piece::new(bytes.to_vec());
+            let mut parser = Header::parser(family);
+            parser.step(Time(0), &mut piece);
+            assert!(piece.len() == 2);
+            let unknown = match family {
+                Family::V4 => Message::V4Unknown { kind, code: 7 },
+                Family::V6 => Message::V6Unknown { kind, code: 7 },
+            };
+            let header = Header {
+                checksum: 0x1234,
+                message: unknown,
+            };
+            assert!(parser.next() == Some(Ok(Fed::Last(header))));
+            let mut short = Header::parser(family);
+            short.step(
+                Time(0),
+                &mut Piece::new(bytes.get(..3).ok_or(Error::Length)?),
+            );
+            assert!(short.end() == Err(Error::Cut));
+        }
         for (code, next_hop_mtu) in [(4, NextHopMtu::Unused), (3, NextHopMtu::Mtu(1280))] {
             let header = Header {
                 checksum: 0,
