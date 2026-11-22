@@ -16,7 +16,7 @@ public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.wire_Framed
 public import FictionetEngineTcp.Groups.types_put_route_loop
-public import FictionetEngineTcp.Groups.wire_summary_of_loop
+public import FictionetEngineTcp.Groups.wire_wire_of
 public import FictionetEngineTcp.Groups.types_Mptcp_is_empty
 public import FictionetEngineTcp.Groups.rules_TcpConnection_stamps
 public import FictionetEngineTcp.Groups.rules_receiver_limit

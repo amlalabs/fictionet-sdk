@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
+public import FictionetProtoTcp.Groups.segment_Permitted
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,5 +28,19 @@ inductive types.Payload (B : Type _) where
 | Empty : types.Payload B
 | Range : fictionet_core.piece.Piece B → types.Payload B
 | Sent : Std.U64 → Std.U64 → types.Payload B
+
+/-- [fictionet_engine_tcp::types::Segment]
+    Source: 'engines/tcp/src/types.rs'
+    Visibility: public -/
+structure types.Segment (B : Type _) where
+  source_port : Std.U16
+  destination_port : Std.U16
+  seq : Std.U32
+  ack : Std.U32
+  flags : Std.U8
+  window : Std.U16
+  urgent : Std.U16
+  options : fictionet_proto_tcp.segment.Summary
+  payload : types.Payload B
 
 end fictionet_engine_tcp

@@ -1073,8 +1073,8 @@ impl<M: Memory> TcpConnection<M> {
             return false;
         }
         match reading {
-            Reading::Segment(decoded) => {
-                let f = &decoded.fields;
+            Reading::Segment(arrival) => {
+                let f = &arrival.decoded.fields;
                 if (f.flags & flags::URG == 0) | !self.tells.urgent_owed() {
                     return true;
                 }

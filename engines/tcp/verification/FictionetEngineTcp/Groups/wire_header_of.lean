@@ -4,9 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetProtoTcp.Groups.segment_Header
 public import FictionetProtoTcp.Groups.segment_put_header_loop0
-public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.wire_network_of
-public import FictionetEngineTcp.Groups.wire_summary_of_loop
 public import FictionetEngineTcp.Groups.types_Payload_bytes
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -39,8 +38,7 @@ def wire.header_of
   match o with
   | none => ok none
   | some network =>
-    let s1 ← wire.summary_of s.options
-    let s2 ← types.Payload.bytes coreconvertAsRefBSliceU8Inst s.payload
+    let s1 ← types.Payload.bytes coreconvertAsRefBSliceU8Inst s.payload
     fictionet_proto_tcp.segment.encode_with network
       {
         source_port := s.source_port,
@@ -50,7 +48,7 @@ def wire.header_of
         flags := s.flags,
         window := s.window,
         urgent := s.urgent,
-        options := s1
-      } extra s2
+        options := s.options
+      } extra s1
 
 end fictionet_engine_tcp
