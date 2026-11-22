@@ -170,7 +170,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             self.agreed.stamps = Stamps::Off;
             0
         };
-        self.agreed.send_mss = min64(peer, ours) - options;
+        self.agreed.send_mss = sub0(min64(peer, ours), options);
         self.congestion = congestion::Congestion::new(self.agreed.send_mss);
     }
 
@@ -179,10 +179,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.owes = true;
         let acceptable_ack = if has(seg.flags, ACK) {
             let ack = lift_seq(self.send.una, seg.ack);
-            if (ack <= self.send.iss) | (ack > self.send.next) {
+            if (ack <= self.send.iss) | (ack > self.send.max) {
                 return reset_for(seg);
             }
-            (self.send.una < ack) & (ack <= self.send.next)
+            (self.send.una < ack) & (ack <= self.send.max)
         } else {
             false
         };
@@ -206,6 +206,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if acceptable_ack {
             let ack = lift_seq(self.send.una, seg.ack);
             self.send.una = ack;
+            if self.send.next < ack {
+                self.send.next = ack;
+            }
             self.send.wl2 = ack;
             // The SYN,ACK's window field is not scaled (RFC 7323 2.2).
             self.send.window = u64::from(seg.window);
@@ -230,7 +233,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     fn syn_acked(&mut self, seg: &Seg) {
         self.sample_from(seg);
         self.rtt = Estimator::begin_data(self.rtt);
-        if self.send.una >= self.send.next {
+        if self.send.una >= self.send.max {
             self.set_retransmit(FAR);
         } else {
             let at = self.now.saturating_add(self.rto_ms());
@@ -407,7 +410,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     pub fn arrive_ack(&mut self, seg: &Seg) -> Step {
         let ack = lift_seq(self.send.una, seg.ack);
         if matches!(self.state, State::SynReceived) {
-            if (self.send.una < ack) & (ack <= self.send.next) {
+            if (self.send.una < ack) & (ack <= self.send.max) {
                 self.state = State::Established;
                 self.changed = true;
                 self.send.window = u64::from(seg.window) << self.agreed.send_shift;
@@ -419,9 +422,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             }
         }
         // RFC 5961 section 5.2: SEG.ACK below SND.UNA - MAX.SND.WND or
-        // past SND.NXT is answered with an ACK and dropped.
+        // past SND.NXT is answered with an ACK and dropped. SND.NXT is the
+        // highest position sent (`send.max`): `send.next` is where the next
+        // segment goes, back at SND.UNA after a retransmission.
         let low = sub0(self.send.una, self.send.max_window);
-        if (ack < low) | (ack > self.send.next) {
+        if (ack < low) | (ack > self.send.max) {
             self.ack_owed = true;
             return Step::Drop;
         }
@@ -429,12 +434,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             return Step::Go;
         }
         let una = self.send.una;
-        if (una < ack) & (ack <= self.send.next) {
+        if (una < ack) & (ack <= self.send.max) {
             self.advance_una(ack, seg);
-        } else if (ack == una) & (seg.text == 0) & (self.send.next > una) {
+        } else if (ack == una) & (seg.text == 0) & (self.send.max > una) {
             self.duplicate(seg);
         }
-        if (una <= ack) & (ack <= self.send.next) {
+        if (una <= ack) & (ack <= self.send.max) {
             self.update_window(lift_seq(self.recv.next, seg.seq), ack, seg.window);
         }
         self.after_ack()
@@ -486,11 +491,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         let acked = sub0(text_end, text_start);
         self.send.buffer.consume(acked as usize);
         self.send.una = ack;
-        if self.send.max < ack {
-            self.send.max = ack;
+        if self.send.next < ack {
+            self.send.next = ack;
         }
         self.sample_from(seg);
-        let next = self.send.next;
+        let next = self.send.max;
         self.congestion = congestion::new_ack(self.congestion, acked, una, next);
         if ack >= self.send.max {
             self.set_retransmit(FAR);

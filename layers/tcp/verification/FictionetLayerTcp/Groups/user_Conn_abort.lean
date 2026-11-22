@@ -49,7 +49,7 @@ def user.Conn.abort
     | conn.State.Closing => ok (conn.State.Closing, false)
     | conn.State.LastAck => ok (conn.State.LastAck, false)
     | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-  let seq ← seq.wire self.send.next
+  let seq ← seq.wire self.send.max
   let self1 ←
     arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst { self with state := s, owes := true }

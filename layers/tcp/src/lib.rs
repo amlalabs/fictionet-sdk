@@ -468,7 +468,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
                 {
                     conn.sent(&self.built.plan, now);
                 }
-                self.turn = row;
+                // The row after it is looked at first next: a row that
+                // always has a segment holds up no other row's.
+                let next = row + 1;
+                self.turn = if next < self.rows.count() { next } else { 0 };
             }
             Prepared::Nothing => {}
         }

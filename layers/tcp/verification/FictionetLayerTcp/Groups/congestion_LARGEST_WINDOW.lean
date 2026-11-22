@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
+public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V6
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
@@ -90,7 +91,7 @@ def arrive.Conn.agree
     | none => ok (conn.Stamps.Off, self.ts_recent, 0#u64)
     | some t => ok (conn.Stamps.On, t.value, arrive.TIMESTAMPS_LEN)
   let i3 ← seq.min64 peer ours
-  let i4 ← i3 - options
+  let i4 ← seq.sub0 i3 options
   let c ← congestion.Congestion.new i4
   ok
     {
