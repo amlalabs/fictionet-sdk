@@ -35,6 +35,7 @@ def layer.Arrival.Insts.CoreCloneClone.clone
   | layer.Arrival.Up __self_0 =>
     let t ← corecloneCloneInst.clone __self_0
     ok (layer.Arrival.Up t)
+  | layer.Arrival.Held => ok layer.Arrival.Held
   | layer.Arrival.Refused __self_0 =>
     let t ← corecloneCloneInst1.clone __self_0
     ok (layer.Arrival.Refused t)

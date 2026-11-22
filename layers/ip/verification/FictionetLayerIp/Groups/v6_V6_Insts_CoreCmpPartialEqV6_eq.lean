@@ -31,7 +31,10 @@ def v6.V6.Insts.CoreCmpPartialEqV6.eq
       if self.destination = other.destination
       then
         if self.start = other.start
-        then ok (self.end = other.end)
+        then
+          if self.end = other.end
+          then ok (self.field = other.field)
+          else ok false
         else ok false
       else ok false
     else ok false

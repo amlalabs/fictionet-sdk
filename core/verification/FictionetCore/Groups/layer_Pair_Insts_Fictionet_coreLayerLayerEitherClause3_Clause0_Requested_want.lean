@@ -26,31 +26,35 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_core
-/-- [fictionet_core::layer::{impl fictionet_core::layer::Layer<fictionet_core::layer::Either<Clause3_Clause0_Request, Clause2_Request>, Clause3_Clause0_Requested> for fictionet_core::layer::Pair<A, B, Clause3_Below, Clause3_Above, Clause3_Refusal, Clause3_UpperRefusal, Clause3_Clause0_Request, Clause3_Clause0_Requested, Clause1_Above, Clause1_UpperRefusal, Clause1_Clause0_Request, Clause1_Clause0_Requested, Clause2_Request>}::want]:
+/-- [fictionet_core::layer::{impl fictionet_core::layer::Layer<fictionet_core::layer::Either<Clause3_Clause0_Request, Clause2_Request>, Clause3_Clause0_Requested> for fictionet_core::layer::Pair<A, B, Clause3_Below, Clause3_Above, Clause3_Refusal, Clause3_UpperRefusal, Clause3_Clause0_Request, Clause3_Clause0_Requested, Clause3_Clause1_Answer, Clause1_Above, Clause1_UpperRefusal, Clause1_Clause0_Request, Clause1_Clause0_Requested, Clause1_Clause1_Answer, Clause2_Request>}::want]:
     Source: 'core/src/layer.rs'
     Visibility: public -/
 def
   layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause3_Clause0_Requested.want
   {A : Type _} {B : Type _} {Clause1_Above : Type _} {Clause1_UpperRefusal :
   Type _} {Clause1_Clause0_Request : Type _} {Clause1_Clause0_Requested :
-  Type _} {Clause2_Request : Type _} {Clause3_Below : Type _} {Clause3_Above :
-  Type _} {Clause3_Refusal : Type _} {Clause3_UpperRefusal : Type _}
-  {Clause3_Clause0_Request : Type _} {Clause3_Clause0_Requested : Type _}
+  Type _} {Clause1_Clause1_Answer : Type _} {Clause2_Request : Type _}
+  {Clause3_Below : Type _} {Clause3_Above : Type _} {Clause3_Refusal : Type _}
+  {Clause3_UpperRefusal : Type _} {Clause3_Clause0_Request : Type _}
+  {Clause3_Clause0_Requested : Type _} {Clause3_Clause1_Answer : Type _}
   (RoutedInst : layer.Routed Clause3_Below) (TakesInst : layer.Takes B
   Clause3_Below Clause1_Above Clause3_Refusal Clause1_UpperRefusal
-  Clause1_Clause0_Request Clause1_Clause0_Requested) (LayerInst : layer.Layer B
-  Clause2_Request Clause3_Clause0_Requested) (TakesInst1 : layer.Takes A
-  Clause3_Below Clause3_Above Clause3_Refusal Clause3_UpperRefusal
-  Clause3_Clause0_Request Clause3_Clause0_Requested)
+  Clause1_Clause0_Request Clause1_Clause0_Requested Clause1_Clause1_Answer)
+  (LayerInst : layer.Layer B Clause2_Request Clause3_Clause0_Requested)
+  (TakesInst1 : layer.Takes A Clause3_Below Clause3_Above Clause3_Refusal
+  Clause3_UpperRefusal Clause3_Clause0_Request Clause3_Clause0_Requested
+  Clause3_Clause1_Answer)
   (self : layer.Pair A B Clause3_Below Clause3_Above Clause3_Refusal
   Clause3_UpperRefusal Clause3_Clause0_Request Clause3_Clause0_Requested
-  Clause1_Above Clause1_UpperRefusal Clause1_Clause0_Request
-  Clause1_Clause0_Requested Clause2_Request) (now : Std.U64)
+  Clause3_Clause1_Answer Clause1_Above Clause1_UpperRefusal
+  Clause1_Clause0_Request Clause1_Clause0_Requested Clause1_Clause1_Answer
+  Clause2_Request) (now : Std.U64)
   (request : layer.Either Clause3_Clause0_Request Clause2_Request) :
   Result (layer.Pair A B Clause3_Below Clause3_Above Clause3_Refusal
     Clause3_UpperRefusal Clause3_Clause0_Request Clause3_Clause0_Requested
-    Clause1_Above Clause1_UpperRefusal Clause1_Clause0_Request
-    Clause1_Clause0_Requested Clause2_Request)
+    Clause3_Clause1_Answer Clause1_Above Clause1_UpperRefusal
+    Clause1_Clause0_Request Clause1_Clause0_Requested Clause1_Clause1_Answer
+    Clause2_Request)
   := do
   match request with
   | layer.Either.First r =>

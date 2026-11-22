@@ -92,36 +92,49 @@ impl_def layer.Turn.Insts.CoreCmpEq : core.cmp.Eq layer.Turn := {
 structure layer.Pair (A : Type _) (B : Type _) (Clause0_Below : Type _)
   (Clause0_Above : Type _) (Clause0_Refusal : Type _) (Clause0_UpperRefusal :
   Type _) (Clause0_Clause0_Request : Type _) (Clause0_Clause0_Requested :
-  Type _) (Clause2_Above : Type _) (Clause2_UpperRefusal : Type _)
-  (Clause2_Clause0_Request : Type _) (Clause2_Clause0_Requested : Type _)
+  Type _) (Clause0_Clause1_Answer : Type _) (Clause2_Above : Type _)
+  (Clause2_UpperRefusal : Type _) (Clause2_Clause0_Request : Type _)
+  (Clause2_Clause0_Requested : Type _) (Clause2_Clause1_Answer : Type _)
   (Clause3_Request : Type _) where
   first : A
   first_number : Std.U8
   second : B
   second_number : Std.U8
   turn : layer.Turn
+  holder : layer.Turn
 
-/-- [fictionet_core::layer::{fictionet_core::layer::Pair<A, B, Clause3_Below, Clause3_Above, Clause3_Refusal, Clause3_UpperRefusal, Clause3_Clause0_Request, Clause3_Clause0_Requested, Clause1_Above, Clause1_UpperRefusal, Clause1_Clause0_Request, Clause1_Clause0_Requested, Clause2_Request>}::new]:
+/-- [fictionet_core::layer::{fictionet_core::layer::Pair<A, B, Clause3_Below, Clause3_Above, Clause3_Refusal, Clause3_UpperRefusal, Clause3_Clause0_Request, Clause3_Clause0_Requested, Clause3_Clause1_Answer, Clause1_Above, Clause1_UpperRefusal, Clause1_Clause0_Request, Clause1_Clause0_Requested, Clause1_Clause1_Answer, Clause2_Request>}::new]:
     Source: 'core/src/layer.rs'
     Visibility: public -/
 def layer.Pair.new
   {A : Type _} {B : Type _} {Clause1_Above : Type _} {Clause1_UpperRefusal :
   Type _} {Clause1_Clause0_Request : Type _} {Clause1_Clause0_Requested :
-  Type _} {Clause2_Request : Type _} {Clause3_Below : Type _} {Clause3_Above :
-  Type _} {Clause3_Refusal : Type _} {Clause3_UpperRefusal : Type _}
-  {Clause3_Clause0_Request : Type _} {Clause3_Clause0_Requested : Type _}
+  Type _} {Clause1_Clause1_Answer : Type _} {Clause2_Request : Type _}
+  {Clause3_Below : Type _} {Clause3_Above : Type _} {Clause3_Refusal : Type _}
+  {Clause3_UpperRefusal : Type _} {Clause3_Clause0_Request : Type _}
+  {Clause3_Clause0_Requested : Type _} {Clause3_Clause1_Answer : Type _}
   (RoutedInst : layer.Routed Clause3_Below) (TakesInst : layer.Takes B
   Clause3_Below Clause1_Above Clause3_Refusal Clause1_UpperRefusal
-  Clause1_Clause0_Request Clause1_Clause0_Requested) (LayerInst : layer.Layer B
-  Clause2_Request Clause3_Clause0_Requested) (TakesInst1 : layer.Takes A
-  Clause3_Below Clause3_Above Clause3_Refusal Clause3_UpperRefusal
-  Clause3_Clause0_Request Clause3_Clause0_Requested) (first : A)
-  (first_number : Std.U8) (second : B) (second_number : Std.U8) :
+  Clause1_Clause0_Request Clause1_Clause0_Requested Clause1_Clause1_Answer)
+  (LayerInst : layer.Layer B Clause2_Request Clause3_Clause0_Requested)
+  (TakesInst1 : layer.Takes A Clause3_Below Clause3_Above Clause3_Refusal
+  Clause3_UpperRefusal Clause3_Clause0_Request Clause3_Clause0_Requested
+  Clause3_Clause1_Answer) (first : A) (first_number : Std.U8) (second : B)
+  (second_number : Std.U8) :
   Result (layer.Pair A B Clause3_Below Clause3_Above Clause3_Refusal
     Clause3_UpperRefusal Clause3_Clause0_Request Clause3_Clause0_Requested
-    Clause1_Above Clause1_UpperRefusal Clause1_Clause0_Request
-    Clause1_Clause0_Requested Clause2_Request)
+    Clause3_Clause1_Answer Clause1_Above Clause1_UpperRefusal
+    Clause1_Clause0_Request Clause1_Clause0_Requested Clause1_Clause1_Answer
+    Clause2_Request)
   := do
-  ok { first, first_number, second, second_number, turn := layer.Turn.First }
+  ok
+    {
+      first,
+      first_number,
+      second,
+      second_number,
+      turn := layer.Turn.First,
+      holder := layer.Turn.First
+    }
 
 end fictionet_core

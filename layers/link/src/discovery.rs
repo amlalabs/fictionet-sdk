@@ -30,6 +30,7 @@ impl Link {
     /// An IPv6 packet `p` from the link: true when it holds a Neighbor
     /// Discovery message, which is taken here (acted on when valid and for
     /// this interface, else silently discarded) and not handed up.
+    #[inline(never)]
     pub fn discovery(&mut self, now: u64, p: &[u8]) -> bool {
         let Some(envelope) = ndwire::envelope(p) else {
             return false;
@@ -389,6 +390,7 @@ impl Link {
 
     /// A packet goes to the neighbour `address` (RFC 4861 section 7.3.3):
     /// a STALE entry turns DELAY.
+    #[inline(never)]
     pub fn sending6(&mut self, now: u64, address: u128) {
         let at = self.nd.place(address);
         if at == NEIGHBOURS6 {

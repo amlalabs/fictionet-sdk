@@ -25,7 +25,7 @@
 //!     Tcp<Vec<u8>, Vec<Conn<Vec<u8>>>>,
 //!     Udp<Vec<Meta>, Vec<u8>, Vec<Socket<Vec<Meta>, Vec<u8>>>>,
 //! >;
-//! fn stack(_: Chain<Ip, Transports>) {}
+//! fn stack(_: Chain<Ip<Vec<u8>>, Transports>) {}
 //! ```
 //!
 //! UDP under IP is not:
@@ -36,7 +36,7 @@
 //! use fictionet_layer_udp::{Meta, Socket, Udp};
 //!
 //! type Datagrams = Udp<Vec<Meta>, Vec<u8>, Vec<Socket<Vec<Meta>, Vec<u8>>>>;
-//! fn stack(_: Chain<Datagrams, Ip>) {}
+//! fn stack(_: Chain<Datagrams, Ip<Vec<u8>>>) {}
 //! ```
 
 pub mod iface;
