@@ -30,11 +30,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Blank, fictionet_layer_boundary::Blank, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::PortRefusal, fictionet_layer_boundary::Blank> for fictionet_layer_udp::Udp<M, P, R>}::emit]:
+/-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Blank, fictionet_layer_boundary::NoRequest, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::PortRefusal, fictionet_layer_boundary::Blank> for fictionet_layer_udp::Udp<M, P, R>}::emit]:
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
 def
-  Udp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.emit
+  Udp.Insts.Fictionet_coreLayerLayerDatagramBlankNoRequestDatagramPortRefusalBlank.emit
   {M : Type _} {P : Type _} {R : Type _} (coreconvertAsRefMSliceMetaInst :
   core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
   core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :

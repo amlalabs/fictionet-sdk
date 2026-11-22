@@ -4,19 +4,20 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Range
 public import FictionetLayerBoundary.Groups.Blank
 public import FictionetLayerBoundary.Groups.Datagram
+public import FictionetLayerBoundary.Groups.NoRequest
 public import FictionetLayerBoundary.Groups.PortRefusal
 public import FictionetLayerBoundary.Groups.Rows
 public import FictionetLayerUdp.Groups.Meta
 public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_wake
-public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_wrap
-public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_emit
-public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_prepare
-public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_want
-public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_header
-public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_refused
-public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_arrive
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankNoRequestDatagramPortRefusalBlank_wake
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankNoRequestDatagramPortRefusalBlank_wrap
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankNoRequestDatagramPortRefusalBlank_emit
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankNoRequestDatagramPortRefusalBlank_prepare_loop
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankNoRequestDatagramPortRefusalBlank_want
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankNoRequestDatagramPortRefusalBlank_header
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankNoRequestDatagramPortRefusalBlank_refused
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankNoRequestDatagramPortRefusalBlank_arrive
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,11 +35,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- Trait implementation: [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Blank, fictionet_layer_boundary::Blank, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::PortRefusal, fictionet_layer_boundary::Blank> for fictionet_layer_udp::Udp<M, P, R>}]
+/-- Trait implementation: [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Blank, fictionet_layer_boundary::NoRequest, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::PortRefusal, fictionet_layer_boundary::Blank> for fictionet_layer_udp::Udp<M, P, R>}]
     Source: 'layers/udp/src/lib.rs' -/
 @[reducible]
 def
-  Udp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank
+  Udp.Insts.Fictionet_coreLayerLayerDatagramBlankNoRequestDatagramPortRefusalBlank
   {M : Type _} {P : Type _} {R : Type _} (coreconvertAsRefMSliceMetaInst :
   core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
   core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
@@ -46,45 +47,45 @@ def
   core.convert.AsMut P (Slice Std.U8)) (fictionet_layer_boundaryRowsRSocketInst
   : fictionet_layer_boundary.Rows R (Socket M P)) : fictionet_core.layer.Layer
   (Udp M P R) fictionet_layer_boundary.Datagram fictionet_layer_boundary.Blank
-  fictionet_layer_boundary.Blank fictionet_layer_boundary.Datagram
+  fictionet_layer_boundary.NoRequest fictionet_layer_boundary.Datagram
   fictionet_layer_boundary.PortRefusal fictionet_layer_boundary.Blank := {
   arrive :=
-    Udp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.arrive
+    Udp.Insts.Fictionet_coreLayerLayerDatagramBlankNoRequestDatagramPortRefusalBlank.arrive
     coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
     coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
     fictionet_layer_boundaryRowsRSocketInst
   refused :=
-    Udp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.refused
+    Udp.Insts.Fictionet_coreLayerLayerDatagramBlankNoRequestDatagramPortRefusalBlank.refused
     coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
     coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
     fictionet_layer_boundaryRowsRSocketInst
   header :=
-    Udp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.header
+    Udp.Insts.Fictionet_coreLayerLayerDatagramBlankNoRequestDatagramPortRefusalBlank.header
     coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
     coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
     fictionet_layer_boundaryRowsRSocketInst
   want :=
-    Udp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.want
+    Udp.Insts.Fictionet_coreLayerLayerDatagramBlankNoRequestDatagramPortRefusalBlank.want
     coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
     coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
     fictionet_layer_boundaryRowsRSocketInst
   prepare :=
-    Udp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.prepare
+    Udp.Insts.Fictionet_coreLayerLayerDatagramBlankNoRequestDatagramPortRefusalBlank.prepare
     coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
     coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
     fictionet_layer_boundaryRowsRSocketInst
   emit :=
-    Udp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.emit
+    Udp.Insts.Fictionet_coreLayerLayerDatagramBlankNoRequestDatagramPortRefusalBlank.emit
     coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
     coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
     fictionet_layer_boundaryRowsRSocketInst
   wrap :=
-    Udp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.wrap
+    Udp.Insts.Fictionet_coreLayerLayerDatagramBlankNoRequestDatagramPortRefusalBlank.wrap
     coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
     coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
     fictionet_layer_boundaryRowsRSocketInst
   wake :=
-    Udp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.wake
+    Udp.Insts.Fictionet_coreLayerLayerDatagramBlankNoRequestDatagramPortRefusalBlank.wake
     coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
     coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
     fictionet_layer_boundaryRowsRSocketInst

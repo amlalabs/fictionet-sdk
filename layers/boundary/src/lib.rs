@@ -129,6 +129,12 @@ pub enum Blank {
     Empty,
 }
 
+/// No request: the request type of a layer that no layer above sends
+/// through, a transport whose units come from its sockets. It has no
+/// value, so no layer above can ask for a header.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoRequest {}
+
 /// The rows of a layer that keeps one row per endpoint (a transport's
 /// sockets), wherever the caller keeps them: a place that holds no row of
 /// this kind answers `None`.
