@@ -2,6 +2,7 @@ import FictionetLayerUdp
 import UdpDatagram
 import UdpHostSpec
 import UdpLayerSend
+import UdpRing
 
 /-! # The UDP layer against `rfc/udp`
 
@@ -653,7 +654,10 @@ theorem place_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
     ∃ o, Queue.place refM mutM refP mutP q len = ok o ∧
       match o with
       | none => q.len.val ≠ 0 ∨ met.length = 0 ∨ pay.length < len.val
-      | some at' => at'.val + len.val ≤ pay.length ∧ q.len.val < met.length := by
+      | some at' => at'.val + len.val ≤ pay.length ∧ q.len.val < met.length ∧
+          (q.len.val = 0 → UdpRing.Placed pay.length q.tail.val len.val 0 false at'.val) ∧
+          ∀ m, q.len.val ≠ 0 → met.val[q.start.val]? = some m →
+            UdpRing.Placed pay.length q.tail.val len.val m.offset.val true at'.val := by
   unfold Queue.place
   simp only [hp, hm, bind_ok]
   have hpl := slice_len_val pay
@@ -673,9 +677,10 @@ theorem place_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
     by_cases h0 : q.len = 0#usize
     · simp only [h0, ↓reduceIte]
       by_cases h2 : len ≤ Slice.len pay
-      · refine ⟨some 0#usize, by simp [h2], ?_, ?_⟩
-        · have : len.val ≤ (Slice.len pay).val := h2
-          rw [z0]; omega
+      · have hle : len.val ≤ (Slice.len pay).val := h2
+        refine ⟨some 0#usize, by simp [h2], ?_, ?_, fun _ => Or.inl ⟨rfl, rfl, by omega⟩,
+          fun _ hm => (hm (by simp)).elim⟩
+        · rw [z0]; omega
         · rw [h0] at hlt; exact hlt
       · refine ⟨none, by simp [h2], Or.inr (Or.inr ?_)⟩
         have : ¬ len.val ≤ (Slice.len pay).val := h2
@@ -685,29 +690,42 @@ theorem place_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
       obtain ⟨m, hmv, hmeq⟩ := ok_of_spec (Slice.index_usize_spec met q.start hst)
       have hmoff : m.offset.val ≤ pay.length := hoff m (by
         rw [hmeq]; simp [List.getElem?_eq_getElem hst])
+      have hhead : ∀ m', met.val[q.start.val]? = some m' → m' = m := by
+        intro m' hm'
+        rw [List.getElem?_eq_getElem hst, Option.some.injEq] at hm'
+        rw [hmeq]; exact hm'.symm
       simp only [h0, ↓reduceIte, hmv, bind_ok]
       have hlen : len.val ≤ Usize.max := by scalar_tac
       by_cases h3 : q.tail > m.offset
       · simp only [h3, ↓reduceIte]
         obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := q.tail) (y := len) (by scalar_tac))
         rw [hi, bind_ok]
+        have h3' : m.offset.val < q.tail.val := h3
         by_cases h4 : i ≤ Slice.len pay
-        · refine ⟨some q.tail, by simp [h4], ?_, hlt⟩
-          have : i.val ≤ (Slice.len pay).val := h4
-          omega
+        · have : i.val ≤ (Slice.len pay).val := h4
+          refine ⟨some q.tail, by simp [h4], by omega, hlt, fun h => absurd h h0',
+            fun m' _ hm' => ?_⟩
+          rw [hhead m' hm']
+          exact Or.inr (Or.inl ⟨rfl, h3', by omega, rfl⟩)
         · simp only [h4, ↓reduceIte]
+          have h4' : ¬ i.val ≤ (Slice.len pay).val := h4
           by_cases h5 : len < m.offset
-          · refine ⟨some 0#usize, by simp [h5], ?_, hlt⟩
-            have : len.val < m.offset.val := h5
-            rw [z0]; omega
+          · have : len.val < m.offset.val := h5
+            refine ⟨some 0#usize, by simp [h5], by rw [z0]; omega, hlt, fun h => absurd h h0',
+              fun m' _ hm' => ?_⟩
+            rw [hhead m' hm']
+            exact Or.inr (Or.inr (Or.inl ⟨rfl, h3', by omega, this, rfl⟩))
           · exact ⟨none, by simp [h5], Or.inl h0'⟩
       · simp only [h3, ↓reduceIte]
         obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := q.tail) (y := len) (by scalar_tac))
         rw [hi, bind_ok]
+        have h3' : ¬ m.offset.val < q.tail.val := h3
         by_cases h4 : i < m.offset
-        · refine ⟨some q.tail, by simp [h4], ?_, hlt⟩
-          have : i.val < m.offset.val := h4
-          omega
+        · have : i.val < m.offset.val := h4
+          refine ⟨some q.tail, by simp [h4], by omega, hlt, fun h => absurd h h0',
+            fun m' _ hm' => ?_⟩
+          rw [hhead m' hm']
+          exact Or.inr (Or.inr (Or.inr ⟨rfl, by omega, by omega, rfl⟩))
         · exact ⟨none, by simp [h4], Or.inl h0'⟩
 
 theorem lawful_of {X T : Type} {r : core.convert.AsRef X (Slice T)}
@@ -800,6 +818,9 @@ theorem push_parts_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
         pay.length < first.length + second.length)) ∧
       (b = true → ∃ at' len : Usize, len.val = first.length + second.length ∧
         at'.val + len.val ≤ pay.length ∧
+        (q.len.val = 0 → UdpRing.Placed pay.length q.tail.val len.val 0 false at'.val) ∧
+        (∀ m, q.len.val ≠ 0 → met.val[q.start.val]? = some m →
+          UdpRing.Placed pay.length q.tail.val len.val m.offset.val true at'.val) ∧
         refM.as_ref q'.meta = ok (met.set
           ⟨BitVec.ofNat _ ((q.start.val + q.len.val) % met.length)⟩
           { m with offset := at', len := len }) ∧
@@ -834,7 +855,7 @@ theorem push_parts_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
   rcases o with _ | at'
   · refine ⟨false, q, by unfold Queue.push_parts; simp only [hp, bind_ok, htot, ho],
       fun _ => ⟨rfl, by rw [← hlenf]; exact hom⟩, fun h => by simp at h⟩
-  obtain ⟨hat, hqlt⟩ := hom
+  obtain ⟨hat, hqlt, hpl0, hpl1⟩ := hom
   obtain ⟨n1, q1, hput1, hn1, hq1m, hq1s, hq1l, hq1t, pay1, hp1, hp1v⟩ :=
     put_spec refM mutM refP mutP hP q at' first pay hp (by omega)
   have hp1l : pay1.length = pay.length := by
@@ -861,7 +882,8 @@ theorem push_parts_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
       ok (true, { q2 with «meta» := backM s5, len := i5, tail := n2 }) := by
     unfold Queue.push_parts
     simp [hp, htot, ho, hput1, hput2, hm2, hi3, hslot, hmutM, hs5, hi5]
-  refine ⟨true, _, heq, fun h => by simp at h, fun _ => ⟨at', len, hlenf, by omega, ?_, ?_, ?_, ?_, ?_⟩⟩
+  refine ⟨true, _, heq, fun h => by simp at h, fun _ => ⟨at', len, hlenf, by omega, hpl0, hpl1,
+    ?_, ?_, ?_, ?_, ?_⟩⟩
   · show refM.as_ref (backM s5) = _
     rw [hbM s5 (by rw [hs5v]; simp [Slice.length])]
     rw [hs5v]
@@ -1722,7 +1744,7 @@ theorem take_rfc {M P R : Type}
             ⟨ctx, hctx, hD, hpmem, hrecv, ?_⟩, hnorej⟩
           exact hwait j s p hjn hsj hne hpmem rfl (by rw [remoteOf_eq])
             (by rw [localOf_eq]; exact hpa)
-        · obtain ⟨at', len, hlenv, hat, hmq, ⟨pay', hpq, hpv⟩, hst, hln, htl⟩ := htrue rfl
+        · obtain ⟨at', len, hlenv, hat, -, -, hmq, ⟨pay', hpq, hpv⟩, hst, hln, htl⟩ := htrue rfl
           refine Or.inr ⟨j, s, back, p, D, q', hrm, rfl, rfl, by rw [localOf_eq]; exact hpa,
             ⟨ctx, hctx, hD, hpmem, hrecv, rfl, Or.inl rfl⟩, hnorej, met, pay, at',
             opts.val ++ s2.val, hmet, hpay, ?_, ?_, ?_, ⟨pay', hpq, hpv⟩, hst, hln, ?_⟩
