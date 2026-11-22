@@ -9,6 +9,7 @@ public import FictionetProtoIp.Groups.ipv4_options_checked
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Refused
 public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_broadcast_of
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -57,16 +58,19 @@ def v4.refused
   match o with
   | none => ok host
   | some h =>
-    let code ←
-      match why with
-      | Refused.Protocol => ok 2#u8
-      | Refused.Port => ok 3#u8
-    let s ←
-      core.slice.index.Slice.index
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
-        { «end» := h.total_len }
-    v4.report memoryMemoryInst host now cast h s
-      (fictionet_proto_ip.icmp.Message.V4DestinationUnreachable code
-      fictionet_proto_ip.icmp.NextHopMtu.Unused)
+    if h.protocol = v4.ICMP
+    then ok host
+    else
+      let code ←
+        match why with
+        | Refused.Protocol => ok 2#u8
+        | Refused.Port => ok 3#u8
+      let s ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
+          { «end» := h.total_len }
+      v4.report memoryMemoryInst host now cast h s
+        (fictionet_proto_ip.icmp.Message.V4DestinationUnreachable code
+        fictionet_proto_ip.icmp.NextHopMtu.Unused)
 
 end fictionet_layer_ip

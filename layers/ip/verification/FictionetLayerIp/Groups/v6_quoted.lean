@@ -39,72 +39,76 @@ def v6.quoted
     fictionet_interface_datagrams.IcmpMessage)))
   := do
   let i ← «at» + 8#usize
-  let q ←
-    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-      Std.U8) d { start := i, «end» := h.end }
-  let o ← fictionet_proto_ip.ipv6.fixed q
-  match o with
-  | none => ok none
-  | some original =>
-    let o1 ← fictionet_proto_ip.ipv6.upper q original.next_header v6.HEADER
-    match o1 with
+  if h.end < i
+  then ok none
+  else
+    let q ←
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+        Std.U8) d { start := i, «end» := h.end }
+    let o ← fictionet_proto_ip.ipv6.fixed q
+    match o with
     | none => ok none
-    | some p =>
-      let (protocol, upper) := p
-      let i1 := Slice.len q
-      if upper > i1
-      then ok none
-      else
-        let o2 ← fictionet_proto_ip.ipv6.fixed d
-        match o2 with
-        | none => ok none
-        | some fixed =>
-          let message ←
-            core.slice.index.Slice.index
-              (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
-              { start := «at», «end» := h.end }
-          let destination ← fictionet_core.addresses.Address.v6 h.destination
-          let a ← fictionet_core.addresses.Address.v6 h.source
-          let s ←
-            core.slice.index.Slice.index
-              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
-              { «end» := «at» }
-          let s1 ←
-            core.slice.index.Slice.index
-              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) q
-              { «end» := upper }
-          let s2 ←
-            core.slice.index.Slice.index
-              (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) q
-              { start := upper }
-          let i2 ← Slice.index_usize message 0#usize
-          let i3 ← Slice.index_usize message 1#usize
-          let i4 ← Slice.index_usize message 4#usize
-          let i5 ← Slice.index_usize message 5#usize
-          let i6 ← Slice.index_usize message 6#usize
-          let i7 ← Slice.index_usize message 7#usize
-          ok (some (fictionet_interface_datagrams.Up.Upward
-            (fictionet_interface_datagrams.Upward.Error protocol
-            {
-              control :=
-                {
-                  source := a,
-                  destination,
-                  hop_limit := fixed.hop_limit,
-                  fragment_header := fragments,
-                  header := s,
-                  spec_dest := (some destination),
-                  bytes := message
-                },
-              protocol,
-              original_header := s1,
-              quoted := s2,
-              message :=
-                {
-                  kind := i2,
-                  code := i3,
-                  rest := (Array.make 4#usize [ i4, i5, i6, i7 ])
-                }
-            })))
+    | some original =>
+      let o1 ← fictionet_proto_ip.ipv6.upper q original.next_header v6.HEADER
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (protocol, upper) := p
+        let i1 := Slice.len q
+        if upper > i1
+        then ok none
+        else
+          let o2 ← fictionet_proto_ip.ipv6.fixed d
+          match o2 with
+          | none => ok none
+          | some fixed =>
+            let message ←
+              core.slice.index.Slice.index
+                (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
+                { start := «at», «end» := h.end }
+            let destination ←
+              fictionet_core.addresses.Address.v6 h.destination
+            let a ← fictionet_core.addresses.Address.v6 h.source
+            let s ←
+              core.slice.index.Slice.index
+                (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
+                { «end» := «at» }
+            let s1 ←
+              core.slice.index.Slice.index
+                (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) q
+                { «end» := upper }
+            let s2 ←
+              core.slice.index.Slice.index
+                (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) q
+                { start := upper }
+            let i2 ← Slice.index_usize message 0#usize
+            let i3 ← Slice.index_usize message 1#usize
+            let i4 ← Slice.index_usize message 4#usize
+            let i5 ← Slice.index_usize message 5#usize
+            let i6 ← Slice.index_usize message 6#usize
+            let i7 ← Slice.index_usize message 7#usize
+            ok (some (fictionet_interface_datagrams.Up.Upward
+              (fictionet_interface_datagrams.Upward.Error protocol
+              {
+                control :=
+                  {
+                    source := a,
+                    destination,
+                    hop_limit := fixed.hop_limit,
+                    fragment_header := fragments,
+                    header := s,
+                    spec_dest := (some destination),
+                    bytes := message
+                  },
+                protocol,
+                original_header := s1,
+                quoted := s2,
+                message :=
+                  {
+                    kind := i2,
+                    code := i3,
+                    rest := (Array.make 4#usize [ i4, i5, i6, i7 ])
+                  }
+              })))
 
 end fictionet_layer_ip

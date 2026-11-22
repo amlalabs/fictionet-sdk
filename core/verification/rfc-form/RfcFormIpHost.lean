@@ -13,6 +13,9 @@ takes or gives is an input or output of an event the RFC allows:
 * a whole IPv4 datagram that is not an ICMP message the host accepts goes up
   by `Recv4` (RFC 791 3.3, RFC 1122 3.4), an IPv6 packet by `Recv6` (RFC 8200
   4), as in `RfcFormIp`;
+* a malformed IPv6 packet addressed to this node may be answered by a
+  Parameter Problem as `Icmp6RejectionReport` allows (RFC 8200 4, 4.2, 4.4,
+  4.5; RFC 4443 2.4 (e), (f));
 * an accepted ICMP message is passed to the transport its quote names by
   `RecvIcmp4` and `RecvIcmp6` (RECV_ICMP, RFC 1122 3.2.2, 3.4; RFC 4443 2.4
   (d)) and answered by the protocol spec's receive actions,
@@ -26,13 +29,16 @@ takes or gives is an input or output of an event the RFC allows:
   only as `Icmp4ErrorResponse` and `Icmp6ReportFor` allow (RFC 1122 3.2.2,
   RFC 4443 2.4 (e), (f));
 * a transport's SEND of an IPv4 datagram is sent or refused by `Ipv4Send`,
-  its frames by `HandsLink4` (RFC 1122 2.4, 3.3.3, 3.4); of an IPv6 packet,
-  by `HandsLink6`, `SendResultUp6` and `Ipv6DontFragmentHonored`, the packet
-  an encoding (`Ipv6Encodes`) of the request's SEND parameters (RFC 1122
-  3.4, RFC 8200 3);
+  its frames by `HandsLink4`, and its SEND result by `SendResultUp4` (RFC
+  1122 2.4, 3.3.3, 3.4; RFC 791 3.3); of an IPv6 packet, by `HandsLink6`,
+  `SendResultUp6` and `Ipv6DontFragmentHonored`, the packet an encoding
+  (`Ipv6Encodes`) of the request's SEND parameters (RFC 1122 3.4, RFC 8200
+  3). When the link below refuses a SEND, IP passes that error up as a local
+  network error (`send4Unsent`, `send6Unsent`);
 * an ICMP message the host decided to send leaves later, to a first hop of
   its path (`out`: `FirstHop`, `CacheAfterSend`, RFC 1122 3.3.1; within the
-  link MTU, RFC 791 3.2);
+  link MTU, RFC 791 3.2), or is dropped if the link below refuses it
+  (`outUnsent`, RFC 1122 3.2.2);
 * advice, a link failure and the host's own path changes as in `RfcFormIp`.
 
 Nothing is owed when no decided ICMP message is still to be sent
@@ -54,8 +60,9 @@ open Machines
 namespace FictionetSpec.Ip.Host.Whole
 
 open FictionetSpec.Ip (Ipv4Datagram Icmp4Action Icmp6Action Icmp4ErrorContext Ipv4Arrival
-  Ipv6Arrival Icmp4ErrorResponse Icmp6ReportFor Icmp4AllowedAction Icmp6AllowedAction Icmp4Cause
-  Icmp6Cause Ipv4Encodes Ipv6Encodes ipv4Meaning icmp4Meaning natBytes)
+  Ipv6Arrival Icmp4ErrorResponse Icmp6ReportFor Icmp6RejectionReport Icmp4AllowedAction
+  Icmp6AllowedAction Icmp4Cause Icmp6Cause Ipv4Encodes Ipv6Encodes Ipv6Error ipv4Meaning
+  icmp4Meaning natBytes)
 
 /-- The host's state as `rfc/ip` reads it: its paths (`HostPaths`), the ICMP
 messages it decided to send and has not sent, in order, and when it sent its
@@ -78,12 +85,30 @@ inductive HandBack where
   | noPort
   deriving DecidableEq
 
+/-- What IP takes from below: a link-layer arrival/failure, or a SEND refusal
+from the link below. -/
+inductive Below where
+  | input (i : StackBoundary.IpInput (List UInt8))
+  | unsent (why : StackBoundary.SendRefusal)
+
+/-- What IP hands up: a received datagram or ICMP error for a transport, or a
+SEND refusal (RFC 791 3.3, RFC 1122 3.4). -/
+inductive Up where
+  | upward (u : Upward)
+  | refused (why : StackBoundary.SendRefusal)
+
 /-- What the transports hand IP: a SEND, advice, or a datagram IP passed up
 (its octets as IP had them), handed back. -/
 inductive FromTransport where
   | send (req : Send)
   | advice (sense : Advice) (k : PathKey)
   | handBack (p : List UInt8) (why : HandBack)
+
+/-- What IP hands down to the link: a frame, or a frame request the link
+refused before octets were written. -/
+inductive Down where
+  | frame (f : StackBoundary.Frame)
+  | request (nextHop : List UInt8) (bytes tos : Nat)
 
 /-- What RFC 1122 and RFC 4443 leave to the host and the host fixes once:
 whether it implements Timestamp (RFC 1122 3.2.2.8, MAY; "a fixed node
@@ -159,18 +184,33 @@ def Answer6 (cfg : HostConfig) (ch : Choices) (p : List UInt8) (position : Nat)
   | .reply out => ∃ f, owe = some f ∧ f.bytes = out ∧ f.tos = trafficClass6 out
   | _ => owe = none
 
+/-- The IPv6 answer to a rejected packet `p` addressed to this node that failed
+with error `e` at `now`, after errors sent at `past`: what
+`Icmp6RejectionReport` allows (RFC 8200 4, 4.2, 4.4, 4.5; RFC 4443 2.4). -/
+def Reject6 (cfg : HostConfig) (ch : Choices) (now : Nat) (past : List Nat) (p : List UInt8)
+    (group : Bool) (e : Ipv6Error) (owe : Option StackBoundary.Frame) : Prop :=
+  Addressed6 cfg p ∧
+  ∃ report, Icmp6RejectionReport (protocolConfig6 cfg) (nodeAddresses cfg)
+    ⟨p, group, cfg.anycast6 (source6 p)⟩ e ch.burst ch.perSecond now past report ∧
+    match report, owe with
+    | none, none => True
+    | some (out, _), some f => f.bytes = out ∧ f.tos = trafficClass6 out
+    | _, _ => False
+
 /-- The IPv4 answer to a datagram `p` handed back for `why`: none, or a
 Protocol or Port Unreachable `Icmp4ErrorResponse` allows (RFC 1122 3.2.2
 forbids one for a broadcast, a link broadcast, an ICMP error, a source that
 is not one host). The transports above have the datagram's protocol exactly
-when `why` is not `noTransport`. -/
+when `why` is not `noTransport`. The offending datagram is read as
+`Ipv4Arrival.octets` states it: "as received, up to Total Length"
+(`datagram4`, as `rfc/ip`'s own RECV builds its error context). -/
 def HandBack4 (cfg : HostConfig) (p : List UInt8) (link : StackBoundary.LinkCast) (why : HandBack)
     (owe : Option StackBoundary.Frame) : Prop :=
   match owe with
   | none => True
   | some f => ∃ out x, Carries4 out f ∧
       Icmp4ErrorResponse (errorContext4 cfg (fun n => decide (n ≠ v4Protocol p ∨ why ≠ .noTransport)))
-        ⟨p, link, broadcastTo4 cfg (destination4 p)⟩
+        ⟨datagram4 p, link, broadcastTo4 cfg (destination4 p)⟩
         (match why with
           | .noTransport => Icmp4Cause.protocolUnreachable
           | .noPort => Icmp4Cause.portUnreachable) out x
@@ -212,6 +252,8 @@ def Sends6 (cfg : HostConfig) (req : Send) (f : StackBoundary.Frame) : Prop :=
 inductive Ev where
   | recv4 (p : List UInt8) (link : StackBoundary.LinkCast) (out : Upward)
   | recv6 (p : List UInt8) (group : Bool) (out : Upward)
+  | reject6 (now : Nat) (p : List UInt8) (group : Bool) (e : Ipv6Error)
+      (owe : Option StackBoundary.Frame)
   | icmp4 (p : List UInt8) (link : StackBoundary.LinkCast) (out : Upward) (act : Icmp4Action)
       (owe : Option StackBoundary.Frame)
   | icmp6 (p : List UInt8) (group : Bool) (out : Upward) (act : Icmp6Action)
@@ -221,8 +263,14 @@ inductive Ev where
   | handBack6 (now : Nat) (p : List UInt8) (group : Bool) (why : HandBack)
       (owe : Option StackBoundary.Frame)
   | send4 (now clockMs : Nat) (req : Send) (r : Ipv4SendResult) (frames : List StackBoundary.Frame)
+      (u : StackBoundary.SendResult)
+  | send4Unsent (now clockMs : Nat) (req : Send) (why : StackBoundary.SendRefusal)
+      (nextHop : List UInt8) (bytes tos : Nat)
   | send6 (now : Nat) (req : Send) (frames : List StackBoundary.Frame) (u : StackBoundary.SendResult)
+  | send6Unsent (now : Nat) (req : Send) (why : StackBoundary.SendRefusal)
+      (nextHop : List UInt8) (bytes tos : Nat)
   | out (f : StackBoundary.Frame)
+  | outUnsent (f : StackBoundary.Frame) (why : StackBoundary.SendRefusal)
   | advice (sense : Advice) (k : PathKey)
   | linkFailure (f : StackBoundary.LinkFailure)
   | raise (now : Nat) (k : PathKey) (pmtu : Nat)
@@ -234,12 +282,16 @@ def State.owe (q : State) (paths : HostPaths) (owe : Option StackBoundary.Frame)
 
 /-- One event, over the state, by the rules of `rfc/ip`. An IPv4 datagram of
 protocol 1 the host accepts goes to ICMP processing (`icmp4`), any other to
-RECV (`recv4`); an IPv6 packet whose upper-layer header is ICMPv6 likewise. -/
+RECV (`recv4`); an IPv6 packet whose upper-layer header is ICMPv6 likewise,
+and a rejected IPv6 packet may earn a Parameter Problem (`reject6`). -/
 def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
   | .recv4 p link out, q' =>
       Recv4 cfg p link out ∧ ¬ (FictionetSpec.Ip.v4Protocol p = 1 ∧ Accepted4 cfg p link) ∧ q' = q
   | .recv6 p group out, q' =>
       Recv6 cfg p group out ∧ (¬ ∃ position, Accepted6 cfg p 58 position) ∧ q' = q
+  | .reject6 now p group e owe, q' =>
+      Reject6 cfg ch now q.errors6 p group e owe ∧
+        q' = { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now)).toList }
   | .icmp4 p link out act owe, q' =>
       FictionetSpec.Ip.v4Protocol p = 1 ∧ Accepted4 cfg p link ∧ RecvIcmp4 cfg p link out ∧
         ∃ paths, Answer4 cfg ch q.paths p link act owe paths ∧ q' = q.owe paths owe
@@ -250,38 +302,51 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
   | .handBack6 now p group why owe, q' =>
       HandBack6 cfg ch now q.errors6 p group why owe ∧
         q' = { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now)).toList }
-  | .send4 now clockMs req r frames, q' =>
-      ∃ paths, Ipv4Send cfg q.paths now clockMs req r paths ∧ HandsLink4 cfg r frames ∧
-        q' = { q with paths := paths }
+  | .send4 now clockMs req r frames u, q' =>
+      r ≠ .localError ∧
+        ∃ paths, Ipv4Send cfg q.paths now clockMs req r paths ∧ HandsLink4 cfg r frames ∧
+          SendResultUp4 cfg q.paths clockMs req r u ∧ q' = { q with paths := paths }
+  | .send4Unsent now clockMs req _ nextHop _ _, q' =>
+      Ipv4Send cfg q.paths now clockMs req .localError q.paths ∧
+        SendResultUp4 cfg q.paths clockMs req .localError (.refused .localNetwork) ∧
+        FirstHop cfg q.paths (sendKey req) nextHop ∧ q' = q
   | .send6 now req frames u, q' =>
       req.ipv6 = true ∧ SendResultUp6 cfg q.paths req frames u ∧
         Ipv6DontFragmentHonored req frames u ∧ (∀ f ∈ frames, Sends6 cfg req f) ∧
         ∃ paths, (frames = [] ∧ paths = q.paths ∨
           ∃ f, frames = [f] ∧ HandsLink6 cfg q.paths now f paths) ∧ q' = { q with paths := paths }
+  | .send6Unsent _ req _ nextHop _ _, q' =>
+      req.ipv6 = true ∧ SendResultUp6 cfg q.paths req [] (.refused .localNetwork) ∧
+        Ipv6DontFragmentHonored req [] (.refused .localNetwork) ∧
+        FirstHop cfg q.paths (sendKey req) nextHop ∧ q' = q
   | .out f, q' =>
       ∃ rest paths, q.owed = f :: rest ∧ f.bytes.length ≤ (if f.bytes.length ≥ 40 ∧
           FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6 then cfg.mtu6 else cfg.mtu4) ∧
         (let k := if FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6 then key6 f.bytes else key4 f.bytes
          FirstHop cfg q.paths k f.nextHop ∧ CacheAfterSend cfg q.paths k f.nextHop paths) ∧
         q' = { q with owed := rest, paths := paths }
+  | .outUnsent f _, q' =>
+      ∃ rest, q.owed = f :: rest ∧ q' = { q with owed := rest }
   | .advice sense k, q' => ∃ paths, AdviceReceived cfg q.paths sense k paths ∧ q' = { q with paths := paths }
   | .linkFailure f, q' => ∃ paths, LinkFailureReceived q.paths f paths ∧ q' = { q with paths := paths }
   | .raise now k pmtu, q' => ∃ paths, PmtuRaised cfg q.paths now k pmtu paths ∧ q' = { q with paths := paths }
   | .forget now k, q' => ∃ paths, PathForgotten q.paths now k paths ∧ q' = { q with paths := paths }
 
 /-- The host rules of `rfc/ip` as core reads an RFC spec, for a whole host.
-Below is what the link hands IP, above what the transports hand it, up a
-datagram or an ICMP error for a transport, down a frame to the link. -/
-def whole (cfg : HostConfig) (ch : Choices) :
-    Rfc Ev (StackBoundary.IpInput (List UInt8)) Upward FromTransport StackBoundary.Frame :=
+Below is what the link hands IP (an arrival/failure, or a SEND refusal),
+above what the transports hand it, up a datagram, ICMP error or SEND refusal
+for a transport, down a frame or frame request to the link. -/
+def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down :=
   Rfc.ofSteps State.Initial (Step cfg ch) (fun q => q.owed = [])
     (fun
-      | .recv4 p link _ | .icmp4 p link .. => [.ipv4 p link]
-      | .recv6 p group _ | .icmp6 p group .. => [.ipv6 p group]
-      | .linkFailure f => [.failure f]
+      | .recv4 p link _ | .icmp4 p link .. => [.input (.ipv4 p link)]
+      | .recv6 p group _ | .reject6 _ p group .. | .icmp6 p group .. => [.input (.ipv6 p group)]
+      | .linkFailure f => [.input (.failure f)]
+      | .send4Unsent _ _ _ why .. | .send6Unsent _ _ why .. | .outUnsent _ why => [.unsent why]
       | _ => [])
     (fun
-      | .send4 _ _ req .. | .send6 _ req .. => [.send req]
+      | .send4 _ _ req .. | .send4Unsent _ _ req .. | .send6 _ req .. | .send6Unsent _ req .. =>
+          [.send req]
       | .advice sense k => [.advice sense k]
       | .handBack4 p _ why _ | .handBack6 _ p _ why _ => [.handBack p why]
       | _ => [])
@@ -289,14 +354,20 @@ def whole (cfg : HostConfig) (ch : Choices) :
       | .recv4 _ _ out | .recv6 _ _ out | .icmp4 _ _ out .. | .icmp6 _ _ out .. =>
           match out with
           | .none => []
-          | o => [o]
+          | o => [.upward o]
+      | .send4 _ _ _ _ _ (.refused why) | .send6 _ _ _ (.refused why) => [.refused why]
+      | .send4Unsent _ _ _ why .. | .send6Unsent _ _ why .. => [.refused why]
       | _ => [])
     (fun
-      | .send4 _ _ _ _ frames | .send6 _ _ frames _ => frames
-      | .out f => [f]
+      | .send4 _ _ _ _ frames _ | .send6 _ _ frames _ => frames.map .frame
+      | .send4Unsent _ _ _ _ nh bytes tos | .send6Unsent _ _ _ nh bytes tos =>
+          [.request nh bytes tos]
+      | .out f => [.frame f]
+      | .outUnsent f _ => [.request f.nextHop f.bytes.length f.tos]
       | _ => [])
     (fun
-      | .send4 now .. | .send6 now .. | .handBack6 now .. | .raise now .. | .forget now .. => some now
+      | .reject6 now .. | .handBack6 now .. | .send4 now .. | .send4Unsent now ..
+      | .send6 now .. | .send6Unsent now .. | .raise now .. | .forget now .. => some now
       | _ => none)
 
 end FictionetSpec.Ip.Host.Whole

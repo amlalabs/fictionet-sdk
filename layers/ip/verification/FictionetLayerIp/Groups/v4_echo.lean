@@ -25,12 +25,10 @@ public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop
 public import FictionetLayerIp.Groups.v4_taken
-public import FictionetLayerIp.Groups.v4_quoted
+public import FictionetLayerIp.Groups.v4_Arrived
 public import FictionetLayerIp.Groups.v4_error_kind
 public import FictionetLayerIp.Groups.v4_message_of
 public import FictionetLayerIp.Groups.v4_specific
-public import FictionetLayerIp.Groups.v4_Arrived
-public import FictionetLayerIp.Groups.v4_held
 public import FictionetLayerIp.Groups.reasm_ecn_of
 public import FictionetLayerIp.Groups.reasm_Reassembly_hold
 public import FictionetLayerIp.Groups.reasm_Reassembly_unit_mut
@@ -336,7 +334,7 @@ def v4.icmp
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted h arrived.fragments d
+          let o2 ← v4.quoted memoryMemoryInst host h arrived d
           match o2 with
           | none => ok (fictionet_core.layer.Arrival.Done, host)
           | some e => ok (fictionet_core.layer.Arrival.Up e, host)
@@ -345,7 +343,7 @@ def v4.icmp
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted h arrived.fragments d
+          let o2 ← v4.quoted memoryMemoryInst host h arrived d
           match o2 with
           | none => ok (fictionet_core.layer.Arrival.Done, host)
           | some e => ok (fictionet_core.layer.Arrival.Up e, host)
@@ -354,7 +352,7 @@ def v4.icmp
         let b ← v4.error_kind fictionet_proto_ip.icmp.Message.V4SourceQuench
         if b
         then
-          let o2 ← v4.quoted h arrived.fragments d
+          let o2 ← v4.quoted memoryMemoryInst host h arrived d
           match o2 with
           | none => ok (fictionet_core.layer.Arrival.Done, host)
           | some e => ok (fictionet_core.layer.Arrival.Up e, host)
@@ -363,19 +361,28 @@ def v4.icmp
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted h arrived.fragments d
+          let o2 ← v4.quoted memoryMemoryInst host h arrived d
           match o2 with
           | none => ok (fictionet_core.layer.Arrival.Done, host)
           | some e => ok (fictionet_core.layer.Arrival.Up e, host)
         else ok (fictionet_core.layer.Arrival.Done, host)
       | fictionet_proto_ip.icmp.Message.V4EchoRequest request =>
-        let host1 ← v4.echo memoryMemoryInst host h request d
-        ok (fictionet_core.layer.Arrival.Done, host1)
+        let b ←
+          match arrived.cast with
+          | v4.Cast4.Ours => ok true
+          | v4.Cast4.Broadcast => ok false
+          | v4.Cast4.Multicast => ok false
+          | v4.Cast4.Not => ok false
+        if b
+        then
+          let host1 ← v4.echo memoryMemoryInst host h request d
+          ok (fictionet_core.layer.Arrival.Done, host1)
+        else ok (fictionet_core.layer.Arrival.Done, host)
       | fictionet_proto_ip.icmp.Message.V4TimeExceeded _ =>
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted h arrived.fragments d
+          let o2 ← v4.quoted memoryMemoryInst host h arrived d
           match o2 with
           | none => ok (fictionet_core.layer.Arrival.Done, host)
           | some e => ok (fictionet_core.layer.Arrival.Up e, host)
@@ -384,7 +391,7 @@ def v4.icmp
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted h arrived.fragments d
+          let o2 ← v4.quoted memoryMemoryInst host h arrived d
           match o2 with
           | none => ok (fictionet_core.layer.Arrival.Done, host)
           | some e => ok (fictionet_core.layer.Arrival.Up e, host)
@@ -393,7 +400,7 @@ def v4.icmp
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted h arrived.fragments d
+          let o2 ← v4.quoted memoryMemoryInst host h arrived d
           match o2 with
           | none => ok (fictionet_core.layer.Arrival.Done, host)
           | some e => ok (fictionet_core.layer.Arrival.Up e, host)
@@ -402,7 +409,7 @@ def v4.icmp
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted h arrived.fragments d
+          let o2 ← v4.quoted memoryMemoryInst host h arrived d
           match o2 with
           | none => ok (fictionet_core.layer.Arrival.Done, host)
           | some e => ok (fictionet_core.layer.Arrival.Up e, host)
@@ -411,7 +418,7 @@ def v4.icmp
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted h arrived.fragments d
+          let o2 ← v4.quoted memoryMemoryInst host h arrived d
           match o2 with
           | none => ok (fictionet_core.layer.Arrival.Done, host)
           | some e => ok (fictionet_core.layer.Arrival.Up e, host)
@@ -420,7 +427,7 @@ def v4.icmp
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted h arrived.fragments d
+          let o2 ← v4.quoted memoryMemoryInst host h arrived d
           match o2 with
           | none => ok (fictionet_core.layer.Arrival.Done, host)
           | some e => ok (fictionet_core.layer.Arrival.Up e, host)
@@ -429,7 +436,7 @@ def v4.icmp
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted h arrived.fragments d
+          let o2 ← v4.quoted memoryMemoryInst host h arrived d
           match o2 with
           | none => ok (fictionet_core.layer.Arrival.Done, host)
           | some e => ok (fictionet_core.layer.Arrival.Up e, host)
@@ -438,7 +445,7 @@ def v4.icmp
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted h arrived.fragments d
+          let o2 ← v4.quoted memoryMemoryInst host h arrived d
           match o2 with
           | none => ok (fictionet_core.layer.Arrival.Done, host)
           | some e => ok (fictionet_core.layer.Arrival.Up e, host)
@@ -447,7 +454,7 @@ def v4.icmp
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted h arrived.fragments d
+          let o2 ← v4.quoted memoryMemoryInst host h arrived d
           match o2 with
           | none => ok (fictionet_core.layer.Arrival.Done, host)
           | some e => ok (fictionet_core.layer.Arrival.Up e, host)
@@ -456,7 +463,7 @@ def v4.icmp
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted h arrived.fragments d
+          let o2 ← v4.quoted memoryMemoryInst host h arrived d
           match o2 with
           | none => ok (fictionet_core.layer.Arrival.Done, host)
           | some e => ok (fictionet_core.layer.Arrival.Up e, host)
@@ -465,7 +472,7 @@ def v4.icmp
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted h arrived.fragments d
+          let o2 ← v4.quoted memoryMemoryInst host h arrived d
           match o2 with
           | none => ok (fictionet_core.layer.Arrival.Done, host)
           | some e => ok (fictionet_core.layer.Arrival.Up e, host)
@@ -474,7 +481,7 @@ def v4.icmp
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted h arrived.fragments d
+          let o2 ← v4.quoted memoryMemoryInst host h arrived d
           match o2 with
           | none => ok (fictionet_core.layer.Arrival.Done, host)
           | some e => ok (fictionet_core.layer.Arrival.Up e, host)
@@ -483,7 +490,7 @@ def v4.icmp
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted h arrived.fragments d
+          let o2 ← v4.quoted memoryMemoryInst host h arrived d
           match o2 with
           | none => ok (fictionet_core.layer.Arrival.Done, host)
           | some e => ok (fictionet_core.layer.Arrival.Up e, host)
@@ -492,7 +499,7 @@ def v4.icmp
         let b ← v4.error_kind message
         if b
         then
-          let o2 ← v4.quoted h arrived.fragments d
+          let o2 ← v4.quoted memoryMemoryInst host h arrived d
           match o2 with
           | none => ok (fictionet_core.layer.Arrival.Done, host)
           | some e => ok (fictionet_core.layer.Arrival.Up e, host)
@@ -519,16 +526,7 @@ def v4.deliver
     Clause0_MessageBytes))
   := do
   if h.protocol = v4.ICMP
-  then
-    let (c, b) ←
-      match arrived.cast with
-      | v4.Cast4.Ours => ok (v4.Cast4.Ours, true)
-      | v4.Cast4.Broadcast => ok (v4.Cast4.Broadcast, false)
-      | v4.Cast4.Multicast => ok (v4.Cast4.Multicast, false)
-      | v4.Cast4.Not => ok (v4.Cast4.Not, false)
-    if b
-    then v4.icmp memoryMemoryInst host now { arrived with cast := c } d
-    else ok (fictionet_core.layer.Arrival.Done, host)
+  then v4.icmp memoryMemoryInst host now arrived d
   else
     let s ←
       core.slice.index.Slice.index
