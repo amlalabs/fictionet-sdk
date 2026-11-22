@@ -48,12 +48,22 @@ def
     Clause1_Requested Clause1_Refusal Clause1_UpperRefusal Clause0_Above
     Clause0_Request Clause0_UpperRefusal)
   := do
+  let number ← stackdemuxRoutedInst.protocol below
   match why with
   | layer.Either.First w =>
-    let t ← LayerInst1.refused self.first now below octets w
-    ok { self with first := t }
+    if number = self.first_number
+    then
+      let t ← LayerInst1.refused self.first now below octets w
+      ok { self with first := t }
+    else ok self
   | layer.Either.Second w =>
-    let t ← LayerInst.refused self.second now below octets w
-    ok { self with second := t }
+    if number = self.first_number
+    then ok self
+    else
+      if number = self.second_number
+      then
+        let t ← LayerInst.refused self.second now below octets w
+        ok { self with second := t }
+      else ok self
 
 end fictionet_core
