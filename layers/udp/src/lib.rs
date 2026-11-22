@@ -20,7 +20,7 @@ use core::marker::PhantomData;
 
 use fictionet_core::Address;
 use fictionet_core::layer::Rows;
-use fictionet_core::layer::{Arrival, Header, Layer, NoUnit, Takes};
+use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Takes};
 use fictionet_interface_datagrams::{
     Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, Query, Reply, Specific,
     TransportError, Up, Upward,
@@ -931,6 +931,8 @@ where
     /// when it is a Source Quench (RFC 6633 5), when no socket sent the
     /// quoted datagram, or when it reports a zero-checksum IPv6 datagram
     /// whose source is not this host's (RFC 6936 section 4, item 10).
+    #[cold]
+    #[inline(never)]
     pub fn report<'a>(
         &self,
         e: TransportError<&'a [u8], IcmpMessage>,
@@ -1224,7 +1226,11 @@ where
     type Refusal = PortUnreachable<Datagram<&'a [u8]>>;
     type UpperRefusal = RecvError;
 
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "a transport's arrival is one body with IP's: out of line it costs a call and spills every poll"
+    )]
+    #[inline(always)]
     fn arrive(
         &mut self,
         _now: u64,
@@ -1238,6 +1244,12 @@ where
     }
 
     fn refused(&mut self, _now: u64, _why: RecvError) {}
+
+    fn held(&'a self) -> Option<ToUser<'a>> {
+        None
+    }
+
+    fn held_refused(&self, _why: RecvError) {}
 }
 
 impl<M, P, R> Layer for Udp<M, P, R>
@@ -1324,4 +1336,16 @@ where
             None => u64::MAX,
         }
     }
+}
+
+impl<M, P, R> Holds for Udp<M, P, R>
+where
+    M: AsRef<[Meta]> + AsMut<[Meta]>,
+    P: AsRef<[u8]> + AsMut<[u8]>,
+    R: Rows<Socket<M, P>>,
+{
+    /// UDP holds no unit of its own.
+    type Answer = ();
+
+    fn release(&mut self, _now: u64, _refused: Option<()>) {}
 }

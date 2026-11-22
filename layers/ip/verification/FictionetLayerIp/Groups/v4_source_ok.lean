@@ -2,26 +2,16 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
-public import FictionetCore.Groups.layer_PairRefusal
 public import FictionetInterfaceDatagrams.Groups.Control
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.PathNotice
-public import FictionetInterfaceDatagrams.Groups.PortUnreachable
 public import FictionetInterfaceDatagrams.Groups.Specific
-public import FictionetInterfaceDatagrams.Groups.Upward
-public import FictionetInterfacePackets.Groups.Frame
-public import FictionetInterfacePackets.Groups.IpInput
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.Taken
-public import FictionetLayerIp.Groups.Ip
-public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple_header
-public import FictionetLayerIp.Groups.v4_ICMP
+public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.v4_Cast4
-public import FictionetLayerIp.Groups.v4_be16
-public import FictionetLayerIp.Groups.v6_solicited_node
+public import FictionetLayerIp.Groups.v4_V4
 public import FictionetLayerIp.Groups.v4_echo
-public import FictionetLayerIp.Groups.v4_datagram
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -49,13 +39,15 @@ def v4.source_ok (source : Std.U32) : Result Bool := do
     Source: 'layers/ip/src/v4.rs'
     Visibility: public -/
 def v4.arrive
-  (ip : Ip) (now : Std.U64) (link : fictionet_interface_packets.LinkCast)
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (ip : Ip B) (now : Std.U64) (link : fictionet_interface_packets.LinkCast)
   (p : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.TransportError (Slice Std.U8)
     fictionet_interface_datagrams.IcmpMessage))
-    fictionet_interface_packets.Taken) × Ip)
+    fictionet_interface_packets.Taken) × (Ip B))
   := do
   let o ← v4.header_ok4 p
   match o with
@@ -64,7 +56,7 @@ def v4.arrive
     let b ← v4.source_ok h.source
     if b
     then
-      let cast ← v4.Ip.for_us4 ip h.destination
+      let cast ← v4.Host.for_us4 ip.host h.destination
       let b1 ←
         match cast with
         | v4.Cast4.Ours => ok false
@@ -75,77 +67,13 @@ def v4.arrive
       then ok (fictionet_core.layer.Arrival.Done, ip)
       else
         if h.fragment
-        then ok (fictionet_core.layer.Arrival.Done, ip)
+        then
+          v4.fragment coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            ip now link p
         else
-          if h.protocol = v4.ICMP
-          then
-            let b2 ←
-              match cast with
-              | v4.Cast4.Ours => ok true
-              | v4.Cast4.Broadcast => ok false
-              | v4.Cast4.Multicast => ok false
-              | v4.Cast4.Not => ok false
-            if b2
-            then
-              let ip1 ← v4.echo ip h p
-              ok (fictionet_core.layer.Arrival.Done, ip1)
-            else ok (fictionet_core.layer.Arrival.Done, ip)
-          else
-            let s ←
-              core.slice.index.Slice.index
-                (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
-                { «end» := h.total }
-            let d ← v4.datagram ip h cast link s
-            ok (fictionet_core.layer.Arrival.Up
-              (fictionet_interface_datagrams.Up.Upward
-              (fictionet_interface_datagrams.Upward.Transport h.protocol d)),
-              ip)
+          let (a, h1) ←
+            v4.deliver ip.host now h { cast, link, fragments := false } p
+          ok (a, { ip with host := h1 })
     else ok (fictionet_core.layer.Arrival.Done, ip)
-
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Takes<'a, fictionet_interface_packets::IpInput<&'a [u8]>, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::TransportError<&'a [u8], fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_packets::Taken, fictionet_core::layer::PairRefusal<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::TransportError<&'a [u8], fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>>, fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>> for fictionet_layer_ip::Ip}::arrive]:
-    Source: 'layers/ip/src/lib.rs'
-    Visibility: public -/
-def
-  Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageTakenPairRefusalUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8IpSendTupleTupleFrameTuple.arrive
-  (self : Ip) (now : Std.U64)
-  (below : fictionet_interface_packets.IpInput (Slice Std.U8)) :
-  Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
-    (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-    (fictionet_interface_datagrams.TransportError (Slice Std.U8)
-    fictionet_interface_datagrams.IcmpMessage))
-    fictionet_interface_packets.Taken) × Ip)
-  := do
-  match below with
-  | fictionet_interface_packets.IpInput.Ipv4 bytes link =>
-    v4.arrive self now link bytes
-  | fictionet_interface_packets.IpInput.Ipv6 bytes multicast =>
-    v6.arrive self now multicast bytes
-  | fictionet_interface_packets.IpInput.Failure _ =>
-    ok (fictionet_core.layer.Arrival.Done, self)
-
-/-- Trait implementation: [fictionet_layer_ip::{impl fictionet_core::layer::Takes<'a, fictionet_interface_packets::IpInput<&'a [u8]>, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::TransportError<&'a [u8], fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_packets::Taken, fictionet_core::layer::PairRefusal<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::TransportError<&'a [u8], fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>>, fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>> for fictionet_layer_ip::Ip}]
-    Source: 'layers/ip/src/lib.rs' -/
-@[reducible]
-def
-  Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageTakenPairRefusalUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8IpSendTupleTupleFrameTuple
-  : fictionet_core.layer.Takes Ip (fictionet_interface_packets.IpInput (Slice
-  Std.U8)) (fictionet_interface_datagrams.Up
-  (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-  (fictionet_interface_datagrams.TransportError (Slice Std.U8)
-  fictionet_interface_datagrams.IcmpMessage)) fictionet_interface_packets.Taken
-  (fictionet_core.layer.PairRefusal (fictionet_interface_datagrams.Up
-  (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-  (fictionet_interface_datagrams.TransportError (Slice Std.U8)
-  fictionet_interface_datagrams.IcmpMessage))
-  (fictionet_interface_datagrams.PortUnreachable
-  (fictionet_interface_datagrams.Datagram (Slice Std.U8))))
-  (fictionet_interface_datagrams.IpSend Unit Unit)
-  (fictionet_interface_packets.Frame Unit) := {
-  LayerInst := Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple
-  arrive :=
-    Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageTakenPairRefusalUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8IpSendTupleTupleFrameTuple.arrive
-  refused :=
-    Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageTakenPairRefusalUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8IpSendTupleTupleFrameTuple.refused
-}
 
 end fictionet_layer_ip

@@ -2,12 +2,43 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_complement
+public import FictionetCore.Groups.layer_Arrival
+public import FictionetInterfaceDatagrams.Groups.Control
+public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetInterfaceDatagrams.Groups.PathNotice
+public import FictionetInterfaceDatagrams.Groups.Specific
+public import FictionetInterfaceDatagrams.Groups.Upward
+public import FictionetInterfacePackets.Groups.LinkCast
+public import FictionetInterfacePackets.Groups.Taken
 public import FictionetLayerIp.Groups.icmp_Message
-public import FictionetLayerIp.Groups.Ip
+public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v4_HEADER
+public import FictionetLayerIp.Groups.reasm_Version
+public import FictionetLayerIp.Groups.reasm_Phase
+public import FictionetLayerIp.Groups.reasm_SLOTS
+public import FictionetLayerIp.Groups.reasm_slot_bytes
 public import FictionetLayerIp.Groups.v4_put16
-public import FictionetLayerIp.Groups.v4_V4
 public import FictionetLayerIp.Groups.v4_ICMP
+public import FictionetLayerIp.Groups.v4_Cast4
+public import FictionetLayerIp.Groups.v4_be32
+public import FictionetLayerIp.Groups.v4_be16
+public import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop
+public import FictionetLayerIp.Groups.v4_V4
+public import FictionetLayerIp.Groups.v4_quoted
+public import FictionetLayerIp.Groups.v4_error_kind
+public import FictionetLayerIp.Groups.v4_specific
+public import FictionetLayerIp.Groups.v4_Arrived
+public import FictionetLayerIp.Groups.v4_held
+public import FictionetLayerIp.Groups.reasm_ecn_of
+public import FictionetLayerIp.Groups.reasm_Reassembly_hold
+public import FictionetLayerIp.Groups.reasm_Reassembly_unit_mut
+public import FictionetLayerIp.Groups.reasm_same_key
+public import FictionetLayerIp.Groups.reasm_Reassembly_mark_ecn
+public import FictionetLayerIp.Groups.reasm_Reassembly_ends
+public import FictionetLayerIp.Groups.reasm_all_marked_loop
+public import FictionetLayerIp.Groups.reasm_Reassembly_keep_headers
+public import FictionetLayerIp.Groups.reasm_Overlaps
+public import FictionetLayerIp.Groups.reasm_Placed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,71 +58,339 @@ set_option maxRecDepth 8192
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::echo]:
     Source: 'layers/ip/src/v4.rs' -/
-def v4.echo (ip : Ip) (h : v4.V4) (p : Slice Std.U8) : Result Ip := do
+def v4.echo (host : Host) (h : v4.V4) (p : Slice Std.U8) : Result Host := do
   let message ←
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
       Std.U8) p { start := h.header, «end» := h.total }
   let i := Slice.len message
+  let length ← v4.HEADER + i
+  let o ← Host.next_hop4 host h.source
+  match o with
+  | none => ok host
+  | some hop =>
+    let i1 ← lift (core.num.U16.wrapping_add host.identification 1#u16)
+    let (o1, slot_back) ← icmp.Icmp.slot host.icmp
+    match o1 with
+    | none =>
+      let i2 := slot_back none
+      ok { host with identification := i1, icmp := i2 }
+    | some slot =>
+      let s ← lift (Array.to_slice slot.bytes)
+      let i2 := Slice.len s
+      if length > i2
+      then
+        let i3 := slot_back o1
+        ok { host with identification := i1, icmp := i3 }
+      else
+        let (out, index_mut_back) ←
+          core.array.Array.index_mut (core.ops.index.IndexMutSlice
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) slot.bytes
+            { «end» := length }
+        let (s1, index_mut_back1) ←
+          core.slice.index.Slice.index_mut
+            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out
+            { start := v4.HEADER }
+        let s2 ←
+          core.slice.Slice.copy_from_slice core.marker.CopyU8 s1 message
+        let out1 := index_mut_back1 s2
+        let out2 ← Slice.update out1 v4.HEADER 0#u8
+        let i3 ← v4.HEADER + 2#usize
+        let out3 ← Slice.update out2 i3 0#u8
+        let i4 ← v4.HEADER + 3#usize
+        let out4 ← Slice.update out3 i4 0#u8
+        let s3 ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out4
+            { start := v4.HEADER }
+        let sum ← fictionet_codec.checksum.internet s3
+        let out5 ← v4.put16 out4 i3 sum
+        let out6 ←
+          v4.write_header out5 v4.ICMP host.config.hop_limit
+            host.identification h.destination h.source
+        let a := index_mut_back out6
+        let i5 := slot_back (some { bytes := a, len := length, hop })
+        let i6 ← icmp.Icmp.push i5
+        ok { host with identification := i1, icmp := i6 }
+
+/-- [fictionet_layer_ip::v4::echo_whole]:
+    Source: 'layers/ip/src/v4.rs' -/
+def v4.echo_whole
+  (host : Host) (h : v4.V4) (d : Slice Std.U8) : Result Host := do
+  let message ←
+    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+      Std.U8) d { start := h.header, «end» := h.total }
+  let i := Slice.len message
   if i < 8#usize
-  then ok ip
+  then ok host
   else
     let i1 ← fictionet_codec.checksum.internet message
     if i1 != 0#u16
-    then ok ip
+    then ok host
     else
       let i2 ← Slice.index_usize message 0#usize
       let i3 ← Slice.index_usize message 1#usize
-      if (i2 != 8#u8) || (i3 != 0#u8)
-      then ok ip
+      if (i2 = 8#u8) && (i3 = 0#u8)
+      then v4.echo host h d
+      else ok host
+
+/-- [fictionet_layer_ip::v4::reassembled]:
+    Source: 'layers/ip/src/v4.rs' -/
+def v4.reassembled
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (ip : Ip B) (now : Std.U64) («at» : Std.Usize) :
+  Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
+    (fictionet_interface_datagrams.Datagram (Slice Std.U8))
+    (fictionet_interface_datagrams.TransportError (Slice Std.U8)
+    fictionet_interface_datagrams.IcmpMessage))
+    fictionet_interface_packets.Taken) × (Ip B))
+  := do
+  let slot ← Array.index_usize ip.reasm.slots «at»
+  let (unit, unit_mut_back) ←
+    reasm.Reassembly.unit_mut coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst ip.reasm «at»
+  let i := Slice.len unit
+  let total ← lift (UScalar.cast .U16 i)
+  let unit1 ← v4.put16 unit 2#usize total
+  let i1 ← v4.be16 unit1 6#usize
+  let df ← lift (i1 &&& 16384#u16)
+  let unit2 ← v4.put16 unit1 6#usize df
+  let i2 ← Slice.index_usize unit2 1#usize
+  let i3 ← lift (i2 &&& 252#u8)
+  let i4 ← reasm.ecn_of slot.ecn i2
+  let i5 ← lift (i3 ||| i4)
+  let unit3 ← Slice.update unit2 1#usize i5
+  let unit4 ← v4.put16 unit3 10#usize 0#u16
+  let s ←
+    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice
+      Std.U8) unit4 { «end» := slot.head }
+  let sum ← fictionet_codec.checksum.internet s
+  let unit5 ← v4.put16 unit4 10#usize sum
+  let i6 := Slice.len unit5
+  let i7 ← Slice.index_usize unit5 9#usize
+  let i8 ← v4.be32 unit5 12#usize
+  let i9 ← v4.be32 unit5 16#usize
+  let c ← v4.Host.for_us4 ip.host i9
+  let r := unit_mut_back unit5
+  let s1 ←
+    reasm.Reassembly.unit coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst r «at»
+  let o ← v4.held ip.host slot.cast s1
+  let b := core.option.Option.is_some o
+  if b
+  then
+    let r1 ←
+      reasm.Reassembly.hold coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst r «at»
+    ok (fictionet_core.layer.Arrival.Held, { ip with reasm := r1 })
+  else
+    let b1 ←
+      match c with
+      | v4.Cast4.Ours => ok true
+      | v4.Cast4.Broadcast => ok false
+      | v4.Cast4.Multicast => ok false
+      | v4.Cast4.Not => ok false
+    let h ←
+      if (i7 = v4.ICMP) && b1
+      then
+        v4.echo_whole ip.host
+          {
+            header := slot.head,
+            total := i6,
+            fragment := false,
+            protocol := i7,
+            source := i8,
+            destination := i9
+          } s1
+      else ok ip.host
+    let r1 ←
+      reasm.Reassembly.free coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst r «at»
+    ok (fictionet_core.layer.Arrival.Done, { host := h, reasm := r1 })
+
+/-- [fictionet_layer_ip::v4::fragment]:
+    Source: 'layers/ip/src/v4.rs' -/
+def v4.fragment
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (ip : Ip B) (now : Std.U64) (link : fictionet_interface_packets.LinkCast)
+  (p : Slice Std.U8) :
+  Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
+    (fictionet_interface_datagrams.Datagram (Slice Std.U8))
+    (fictionet_interface_datagrams.TransportError (Slice Std.U8)
+    fictionet_interface_datagrams.IcmpMessage))
+    fictionet_interface_packets.Taken) × (Ip B))
+  := do
+  let o ← v4.header_ok4 p
+  match o with
+  | none => ok (fictionet_core.layer.Arrival.Done, ip)
+  | some h =>
+    let flags ← v4.be16 p 6#usize
+    let i ← lift (flags &&& 8192#u16)
+    let i1 ← lift (flags &&& 8191#u16)
+    let i2 ← lift (UScalar.cast .Usize i1)
+    let start ← i2 * 8#usize
+    let data ←
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+        Std.U8) p { start := h.header, «end» := h.total }
+    let i3 := Slice.len data
+    let b ← core.num.Usize.is_multiple_of i3 8#usize
+    if (i != 0#u16) && (¬ b)
+    then ok (fictionet_core.layer.Arrival.Done, ip)
+    else
+      let i4 := Slice.len data
+      let «end» ← start + i4
+      if «end» > ip.reasm.data_max
+      then ok (fictionet_core.layer.Arrival.Done, ip)
       else
-        let i4 := Slice.len message
-        let length ← v4.HEADER + i4
-        let o ← Ip.next_hop4 ip h.source
-        match o with
-        | none => ok ip
-        | some hop =>
-          let i5 ← lift (core.num.U16.wrapping_add ip.identification 1#u16)
-          let (o1, slot_back) ← icmp.Icmp.slot ip.icmp
-          match o1 with
-          | none =>
-            let i6 := slot_back none
-            ok { ip with identification := i5, icmp := i6 }
-          | some slot =>
-            let s ← lift (Array.to_slice slot.bytes)
-            let i6 := Slice.len s
-            if length > i6
+        let i5 ← lift (core.convert.num.FromU128U32.from h.source)
+        let i6 ← lift (core.convert.num.FromU128U32.from h.destination)
+        let i7 ← v4.be16 p 4#usize
+        let i8 ← lift (core.convert.num.FromU32U16.from i7)
+        let («at», r) ←
+          v4.slot_for coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            ip.reasm
+            {
+              version := reasm.Version.V4,
+              source := i5,
+              destination := i6,
+              protocol := h.protocol,
+              id := i8
+            } now ip.host.config.reassembly_timeout_ms
+        if «at» = reasm.SLOTS
+        then ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r })
+        else
+          let (b1, r1) ←
+            reasm.Reassembly.ends coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst r «at» «end» (i != 0#u16)
+          if b1
+          then
+            let i9 ← Slice.index_usize p 1#usize
+            let i10 ← lift (i9 &&& 3#u8)
+            let (b2, r2) ←
+              reasm.Reassembly.mark_ecn coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst r1 «at» i10
+            if b2
             then
-              let i7 := slot_back o1
-              ok { ip with identification := i5, icmp := i7 }
+              let (_, r3) ←
+                reasm.Reassembly.place coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst r2 «at» start data
+                  reasm.Overlaps.Allowed
+              let r4 ←
+                if start = 0#usize
+                then
+                  do
+                  let s ←
+                    core.slice.index.Slice.index
+                      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
+                      { «end» := h.header }
+                  let r5 ←
+                    reasm.Reassembly.keep_headers coreconvertAsRefBSliceU8Inst
+                      coreconvertAsMutBSliceU8Inst r3 «at» s
+                  let i11 := Slice.len data
+                  let (s1, index_mut_back) ←
+                    Array.index_mut_usize r5.slots «at»
+                  let a := index_mut_back { s1 with zero := i11 }
+                  let (s2, index_mut_back1) ← Array.index_mut_usize a «at»
+                  let a1 := index_mut_back1 { s2 with cast := link }
+                  ok { r5 with slots := a1 }
+                else ok r3
+              let b3 ←
+                reasm.Reassembly.complete coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst r4 «at»
+              if b3
+              then
+                v4.reassembled coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst { ip with reasm := r4 } now
+                  «at»
+              else
+                ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r4 })
             else
-              let (out, index_mut_back) ←
-                core.array.Array.index_mut (core.ops.index.IndexMutSlice
-                  (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8))
-                  slot.bytes { «end» := length }
-              let (s1, index_mut_back1) ←
-                core.slice.index.Slice.index_mut
-                  (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out
-                  { start := v4.HEADER }
-              let s2 ←
-                core.slice.Slice.copy_from_slice core.marker.CopyU8 s1 message
-              let out1 := index_mut_back1 s2
-              let out2 ← Slice.update out1 v4.HEADER 0#u8
-              let i7 ← v4.HEADER + 2#usize
-              let out3 ← Slice.update out2 i7 0#u8
-              let i8 ← v4.HEADER + 3#usize
-              let out4 ← Slice.update out3 i8 0#u8
-              let s3 ←
-                core.slice.index.Slice.index
-                  (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out4
-                  { start := v4.HEADER }
-              let sum ← fictionet_codec.checksum.internet s3
-              let out5 ← v4.put16 out4 i7 sum
-              let out6 ←
-                v4.write_header out5 v4.ICMP ip.config.hop_limit
-                  ip.identification h.destination h.source
-              let a := index_mut_back out6
-              let i9 := slot_back (some { bytes := a, len := length, hop })
-              let i10 ← icmp.Icmp.push i9
-              ok { ip with identification := i5, icmp := i10 }
+              let r3 ←
+                reasm.Reassembly.free coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst r2 «at»
+              ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r3 })
+          else
+            let r2 ←
+              reasm.Reassembly.free coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst r1 «at»
+            ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r2 })
+
+/-- [fictionet_layer_ip::v4::icmp]:
+    Source: 'layers/ip/src/v4.rs' -/
+def v4.icmp
+  (host : Host) (now : Std.U64) (arrived : v4.Arrived) (d : Slice Std.U8) :
+  Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
+    (fictionet_interface_datagrams.Datagram (Slice Std.U8))
+    (fictionet_interface_datagrams.TransportError (Slice Std.U8)
+    fictionet_interface_datagrams.IcmpMessage))
+    fictionet_interface_packets.Taken) × Host)
+  := do
+  let o ← v4.header_ok4 d
+  match o with
+  | none => ok (fictionet_core.layer.Arrival.Done, host)
+  | some h =>
+    let message ←
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+        Std.U8) d { start := h.header, «end» := h.total }
+    let i := Slice.len message
+    if i < 8#usize
+    then ok (fictionet_core.layer.Arrival.Done, host)
+    else
+      let i1 ← fictionet_codec.checksum.internet message
+      if i1 != 0#u16
+      then ok (fictionet_core.layer.Arrival.Done, host)
+      else
+        let kind ← Slice.index_usize message 0#usize
+        if kind = 8#u8
+        then
+          let i2 ← Slice.index_usize message 1#usize
+          if i2 = 0#u8
+          then
+            let host1 ← v4.echo host h d
+            ok (fictionet_core.layer.Arrival.Done, host1)
+          else ok (fictionet_core.layer.Arrival.Done, host)
+        else
+          let b ← v4.error_kind kind
+          if b
+          then
+            let o1 ← v4.quoted h arrived.fragments d
+            match o1 with
+            | none => ok (fictionet_core.layer.Arrival.Done, host)
+            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+          else ok (fictionet_core.layer.Arrival.Done, host)
+
+/-- [fictionet_layer_ip::v4::deliver]:
+    Source: 'layers/ip/src/v4.rs' -/
+def v4.deliver
+  (host : Host) (now : Std.U64) (h : v4.V4) (arrived : v4.Arrived)
+  (d : Slice Std.U8) :
+  Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
+    (fictionet_interface_datagrams.Datagram (Slice Std.U8))
+    (fictionet_interface_datagrams.TransportError (Slice Std.U8)
+    fictionet_interface_datagrams.IcmpMessage))
+    fictionet_interface_packets.Taken) × Host)
+  := do
+  if h.protocol = v4.ICMP
+  then
+    let (c, b) ←
+      match arrived.cast with
+      | v4.Cast4.Ours => ok (v4.Cast4.Ours, true)
+      | v4.Cast4.Broadcast => ok (v4.Cast4.Broadcast, false)
+      | v4.Cast4.Multicast => ok (v4.Cast4.Multicast, false)
+      | v4.Cast4.Not => ok (v4.Cast4.Not, false)
+    if b
+    then v4.icmp host now { arrived with cast := c } d
+    else ok (fictionet_core.layer.Arrival.Done, host)
+  else
+    let s ←
+      core.slice.index.Slice.index
+        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
+        { «end» := h.total }
+    let datagram ← v4.datagram host h arrived.cast arrived.link s
+    ok (fictionet_core.layer.Arrival.Up
+      (fictionet_interface_datagrams.Up.Upward
+      (fictionet_interface_datagrams.Upward.Transport h.protocol datagram)),
+      host)
 
 end fictionet_layer_ip
