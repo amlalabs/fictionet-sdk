@@ -166,6 +166,8 @@ package protoHttp1 where
 
 @[default_target] lean_lib Http1RfcHeadWitness
 
+@[default_target] lean_lib Http1RfcHeadVerdict
+
 @[default_target] lean_lib Http1RfcClList
 
 @[default_target] lean_lib Http1RfcCl
