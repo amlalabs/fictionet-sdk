@@ -5,9 +5,9 @@ public import FictionetLayerLink.Groups.Want
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.Link_neighbours_len
-public import FictionetLayerLink.Groups.Link_wanted_loop
 public import FictionetLayerLink.Groups.Link_next_arp_loop
-public import FictionetLayerLink.Groups.write_header
+public import FictionetLayerLink.Groups.Link_wanted_loop
+public import FictionetLayerLink.Groups.Link_write_arp
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

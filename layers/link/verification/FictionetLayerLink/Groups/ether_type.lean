@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetLayerLink.Groups.IPV4
 public import FictionetLayerLink.Groups.IPV6
+public import FictionetLayerLink.Groups.IPV4
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -84,14 +84,32 @@ def discovery.Link.advertised
     let s ←
       memoryMemoryInst.coreconvertAsRefSelf_OwnSliceOwnInst.as_ref self.nd.own
     let o ← Slice.index_usize s «at»
-    let b ←
+    let (state, b) ←
       match o.state with
-      | nd.OwnState.Tentative => ok true
-      | nd.OwnState.Assigned => ok false
-      | nd.OwnState.Duplicate => ok false
+      | nd.OwnState.Tentative => ok (nd.OwnState.Tentative, true)
+      | nd.OwnState.Assigned => ok (nd.OwnState.Assigned, false)
+      | nd.OwnState.Duplicate => ok (nd.OwnState.Duplicate, false)
     if b
     then discovery.Link.found_duplicate memoryMemoryInst self «at»
-    else ok self
+    else
+      let b1 ←
+        match state with
+        | nd.OwnState.Tentative => ok false
+        | nd.OwnState.Assigned => ok true
+        | nd.OwnState.Duplicate => ok false
+      if b1
+      then ok self
+      else
+        let (router, solicited, overrides) := flags
+        let before ← nd.Nd.entry memoryMemoryInst self.nd target
+        let (after1, actions) ←
+          nd.na_update router solicited overrides tlla before
+        let confirmed ←
+          if solicited
+          then ok discovery.Confirmed.Yes
+          else ok discovery.Confirmed.No
+        discovery.Link.apply6 memoryMemoryInst self now target after1 actions
+          confirmed
   else
     let (router, solicited, overrides) := flags
     let before ← nd.Nd.entry memoryMemoryInst self.nd target

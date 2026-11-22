@@ -423,6 +423,7 @@ impl<M: Memory> Link<M> {
         }
         self.addresses_len -= 1;
         places[self.addresses_len] = 0;
+        self.arp_due = self.next_arp();
     }
 
     /// The places of the ARP cache.
@@ -885,6 +886,7 @@ impl<M: Memory> Link<M> {
     #[inline]
     fn client<'b>(
         &mut self,
+        from: [u8; 6],
         kind: u16,
         cast: LinkCast,
         data: &'b [u8],
@@ -897,7 +899,7 @@ impl<M: Memory> Link<M> {
         };
         if kind == IPV6 {
             let now = self.now;
-            if self.discovery(now, data) {
+            if self.discovery(now, from, data) {
                 return Arrival::Done;
             }
         }
@@ -909,11 +911,16 @@ impl<M: Memory> Link<M> {
     /// and a frame with it is discarded.
     #[cold]
     #[inline(never)]
-    fn tagged<'b>(&mut self, octets: &'b [u8], cast: LinkCast) -> Arrival<ToIp<&'b [u8]>, Device> {
+    fn tagged<'b>(
+        &mut self,
+        from: [u8; 6],
+        octets: &'b [u8],
+        cast: LinkCast,
+    ) -> Arrival<ToIp<&'b [u8]>, Device> {
         if be16(octets, 14) & VID_RESERVED == VID_RESERVED {
             return Arrival::Done;
         }
-        self.client(be16(octets, 16), cast, &octets[HEADER + 4..])
+        self.client(from, be16(octets, 16), cast, &octets[HEADER + 4..])
     }
 
     /// IP's IPv6 packet in `out`, behind the header, goes to the neighbour
@@ -922,11 +929,14 @@ impl<M: Memory> Link<M> {
     #[cold]
     #[inline(never)]
     fn wrapping6(&mut self, now: u64, hop: u128, out: &[u8]) {
-        let destination = if out.len() >= HEADER + ndwire::IPV6_HEADER {
-            ndwire::be128(out, HEADER + 24)
-        } else {
-            0
-        };
+        let mut destination = 0u128;
+        let mut i = 0;
+        while i < 16 {
+            let at = HEADER + 24 + i;
+            let byte = if at < out.len() { out[at] } else { 0 };
+            destination = (destination << 8) | u128::from(byte);
+            i += 1;
+        }
         self.sending6(now, hop, destination);
     }
 
@@ -1060,11 +1070,12 @@ impl<'a, M: Memory> Takes<'a> for Link<M> {
         if matches!(cast, LinkCast::Unicast) & (destination != self.address) {
             return Arrival::Done;
         }
+        let from = six(octets, 6);
         let kind = be16(octets, 12);
         if kind == TPID_C {
-            return self.tagged(octets, cast);
+            return self.tagged(from, octets, cast);
         }
-        self.client(kind, cast, &octets[HEADER..])
+        self.client(from, kind, cast, &octets[HEADER..])
     }
 
     fn refused(&mut self, _now: u64, _why: Taken) {}
@@ -1156,11 +1167,22 @@ impl<M: Memory> Layer for Link<M> {
     #[inline]
     fn prepare(&mut self, now: u64) -> Option<Header<Device>> {
         self.advance(now);
+        let now = self.now;
         if now >= self.due {
             self.timers(now);
         }
         if self.owed_len == 0 {
-            if self.now < self.arp_due {
+            if now >= self.due {
+                let len = self.nd_ready_len(now);
+                if len > 0 {
+                    return Some(Header {
+                        len,
+                        requested: Device,
+                        least: 0,
+                    });
+                }
+            }
+            if now < self.arp_due {
                 return None;
             }
             return self.request_header();
@@ -1174,7 +1196,11 @@ impl<M: Memory> Layer for Link<M> {
 
     fn emit(&mut self, now: u64, out: &mut [u8]) {
         self.advance(now);
+        let now = self.now;
         if self.owed_len == 0 {
+            if self.write_nd_ready(now, out) {
+                return;
+            }
             self.write_request(out);
             return;
         }

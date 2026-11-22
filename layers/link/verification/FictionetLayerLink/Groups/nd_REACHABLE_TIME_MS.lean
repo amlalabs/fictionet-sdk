@@ -90,6 +90,7 @@ def nd.Nd.new
       dests := a,
       enabled := nd.Enabled.No,
       enabled_at := 0#u64,
+      ns_unheld := core.num.U64.MAX,
       dest_next := 0#usize
     }
 

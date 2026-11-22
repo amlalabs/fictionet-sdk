@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.discovery_Link_next_due_loop0
 public import FictionetLayerLink.Groups.nd_Nd_own_place
 public import FictionetLayerLink.Groups.nd_NO_OWN
 @[expose] public section
@@ -73,11 +74,19 @@ def discovery.Link.withdraw
     let s1 ← Slice.update s i nd.NO_OWN
     let i1 ← self.nd.generation + 1#u64
     let t1 := as_mut_back s1
+    let i2 ←
+      discovery.Link.next_due memoryMemoryInst
+        {
+          self
+            with
+            nd := { self.nd with own := t1, own_len := i, generation := i1 }
+        }
     ok
       {
         self
           with
-          nd := { self.nd with own := t1, own_len := i, generation := i1 }
+          nd := { self.nd with own := t1, own_len := i, generation := i1 },
+          due := i2
       }
 
 end fictionet_layer_link

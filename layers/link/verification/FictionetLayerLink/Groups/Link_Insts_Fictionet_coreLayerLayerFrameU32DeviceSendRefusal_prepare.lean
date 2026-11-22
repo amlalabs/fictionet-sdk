@@ -6,6 +6,7 @@ public import FictionetInterfaceFrames.Groups.Device
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Verdict
+public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.ndwire_fixed_len
 public import FictionetLayerLink.Groups.Link_request_header
@@ -44,14 +45,24 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
   := do
   let self1 ← Link.advance memoryMemoryInst self now
   let self2 ←
-    if now >= self1.due
-    then discovery.Link.timers memoryMemoryInst self1 now
+    if self1.now >= self1.due
+    then discovery.Link.timers memoryMemoryInst self1 self1.now
     else ok self1
   if self2.owed_len = 0#usize
   then
-    if self2.now < self2.arp_due
-    then ok (none, self2)
-    else Link.request_header memoryMemoryInst self2
+    if self1.now >= self2.due
+    then
+      let len ← discovery.Link.nd_ready_len memoryMemoryInst self2 self1.now
+      if len > 0#usize
+      then ok (some { len, requested := (), least := 0#usize }, self2)
+      else
+        if self1.now < self2.arp_due
+        then ok (none, self2)
+        else Link.request_header memoryMemoryInst self2
+    else
+      if self1.now < self2.arp_due
+      then ok (none, self2)
+      else Link.request_header memoryMemoryInst self2
   else
     let s ←
       memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self2.owed

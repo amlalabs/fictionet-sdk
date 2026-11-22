@@ -7,10 +7,10 @@ public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.ToIp
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
+public import FictionetLayerLink.Groups.Link_owe
 public import FictionetLayerLink.Groups.HEADER
-public import FictionetLayerLink.Groups.ARP
 public import FictionetLayerLink.Groups.IPV6
+public import FictionetLayerLink.Groups.ARP
 public import FictionetLayerLink.Groups.VID_RESERVED
 public import FictionetLayerLink.Groups.be16
 public import FictionetLayerLink.Groups.Link_unheld
@@ -61,7 +61,8 @@ def Link.client
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
   Clause0_Routers6 Clause0_Owed)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (kind : Std.U16)
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+  («from» : Array Std.U8 6#usize) (kind : Std.U16)
   (cast : fictionet_interface_packets.LinkCast) (data : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp
     (Slice Std.U8)) fictionet_interface_frames.Device) × (Link M
@@ -80,7 +81,7 @@ def Link.client
     if kind = IPV6
     then
       let (b, self1) ←
-        discovery.Link.discovery memoryMemoryInst self self.now data
+        discovery.Link.discovery memoryMemoryInst self self.now «from» data
       if b
       then ok (fictionet_core.layer.Arrival.Done, self1)
       else
@@ -99,7 +100,8 @@ def Link.tagged
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
   Clause0_Routers6 Clause0_Owed)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (octets : Slice Std.U8)
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+  («from» : Array Std.U8 6#usize) (octets : Slice Std.U8)
   (cast : fictionet_interface_packets.LinkCast) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp
     (Slice Std.U8)) fictionet_interface_frames.Device) × (Link M
@@ -117,6 +119,6 @@ def Link.tagged
       core.slice.index.Slice.index
         (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) octets
         { start := i3 }
-    Link.client memoryMemoryInst self i2 cast s
+    Link.client memoryMemoryInst self «from» i2 cast s
 
 end fictionet_layer_link
