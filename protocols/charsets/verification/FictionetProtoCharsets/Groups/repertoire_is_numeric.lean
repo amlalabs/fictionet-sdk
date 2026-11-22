@@ -17,10 +17,11 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-namespace fictionet_proto_asn1
-/-- [fictionet_proto_asn1::asn1::numeric]:
-    Source: 'protocols/asn1/src/asn1.rs' -/
-def asn1.numeric (byte : Std.U8) : Result Bool := do
-  ok (((byte >= 48#u8) && (byte <= 57#u8)) || (byte = 32#u8))
+namespace fictionet_proto_charsets
+/-- [fictionet_proto_charsets::repertoire::is_numeric]:
+    Source: 'protocols/charsets/src/repertoire.rs'
+    Visibility: public -/
+def repertoire.is_numeric (code : Std.U32) : Result Bool := do
+  ok (((code >= 48#u32) && (code <= 57#u32)) || (code = 32#u32))
 
-end fictionet_proto_asn1
+end fictionet_proto_charsets
