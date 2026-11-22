@@ -5,10 +5,9 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetProtoAsn1.Groups.asn1_Class
-public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
-public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
+public import FictionetProtoX509.Groups.x509_Field
 public import FictionetProtoX509.Groups.x509_PendingChecks
 public import FictionetProtoX509.Groups.x509_Put
 public import FictionetProtoX509.Groups.x509_check_ids_loop
@@ -164,37 +163,10 @@ def x509.AuthorityKeyIdentifier.found
     | x509.Kind.IssuerAltName => ok none
     | x509.Kind.SubjectKeyIdentifier => ok none
     | x509.Kind.AuthorityKeyIdentifier =>
-      let s ← lift (Array.to_slice fields)
-      let o ←
-        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s 0#usize
-      let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        let s1 ← lift (Array.to_slice fields)
-        let o1 ←
-          core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-            fictionet_codec.parse.Span) s1 1#usize
-        let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s2 ← lift (Array.to_slice fields)
-          let o2 ←
-            core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-              fictionet_codec.parse.Span) s2 2#usize
-          let cf2 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o2
-          match cf2 with
-          | core.ops.control_flow.ControlFlow.Continue val2 =>
-            ok (some { key := val, issuer := val1, serial := val2 })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-              x509.AuthorityKeyIdentifier residual
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-            x509.AuthorityKeyIdentifier residual
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-          x509.AuthorityKeyIdentifier residual
+      let s ← Array.index_usize fields 0#usize
+      let s1 ← Array.index_usize fields 1#usize
+      let s2 ← Array.index_usize fields 2#usize
+      ok (some { key := s, issuer := s1, serial := s2 })
     | x509.Kind.DistributionPoint => ok none
     | x509.Kind.DistributionPointName => ok none
     | x509.Kind.CrlDistributionPoints => ok none

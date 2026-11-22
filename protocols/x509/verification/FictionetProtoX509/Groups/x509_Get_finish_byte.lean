@@ -3,7 +3,13 @@ module
 public import Aeneas
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
+public import FictionetProtoX509.Groups.x509_Frame
 public import FictionetProtoX509.Groups.x509_PendingChecks
+public import FictionetProtoX509.Groups.x509_oid_number
+public import FictionetProtoX509.Groups.x509_is_digit
+public import FictionetProtoX509.Groups.x509_Get_bits_byte
+public import FictionetProtoX509.Groups.x509_Get_registered_id_byte
+public import FictionetProtoX509.Groups.x509_Get_keep_byte
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,6 +42,132 @@ def x509.Get.finish_byte
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     ok (core.result.Result.Ok kind, { self with length := val })
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        x509.Kind (core.convert.FromSame x509.Error) residual
+    ok (r1, self)
+
+/-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::advance_byte]:
+    Source: 'protocols/x509/src/x509.rs' -/
+def x509.Get.advance_byte
+  (self : x509.Get) (byte : Std.U8) :
+  Result ((core.result.Result x509.Kind x509.Error) × x509.Get)
+  := do
+  let s ← lift (Array.to_slice self.frames)
+  let o ← lift (Usize.checked_sub self.depth 1#usize)
+  let r ← core.option.Option.ok_or o x509.Error.Shape
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let o1 ←
+      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice x509.Frame) s
+        val
+    let r1 ← core.option.Option.ok_or o1 x509.Error.Shape
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      let self1 ← x509.Get.keep_byte self byte
+      match val1.kind with
+      | x509.Kind.Certificate =>
+        x509.Get.finish_byte self1 x509.Kind.Certificate
+      | x509.Kind.TbsCertificate =>
+        x509.Get.finish_byte self1 x509.Kind.TbsCertificate
+      | x509.Kind.Crl => x509.Get.finish_byte self1 x509.Kind.Crl
+      | x509.Kind.TbsCertList =>
+        x509.Get.finish_byte self1 x509.Kind.TbsCertList
+      | x509.Kind.RevokedCertificate =>
+        x509.Get.finish_byte self1 x509.Kind.RevokedCertificate
+      | x509.Kind.AlgorithmIdentifier =>
+        x509.Get.finish_byte self1 x509.Kind.AlgorithmIdentifier
+      | x509.Kind.PublicKeyInfo =>
+        x509.Get.finish_byte self1 x509.Kind.PublicKeyInfo
+      | x509.Kind.Name => x509.Get.finish_byte self1 x509.Kind.Name
+      | x509.Kind.Rdn => x509.Get.finish_byte self1 x509.Kind.Rdn
+      | x509.Kind.Attribute => x509.Get.finish_byte self1 x509.Kind.Attribute
+      | x509.Kind.Value => x509.Get.finish_byte self1 x509.Kind.Value
+      | x509.Kind.Time =>
+        let (r2, self2) ← x509.Get.year_byte self1 byte
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          x509.Get.finish_byte self2 x509.Kind.Time
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r3 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              x509.Kind (core.convert.FromSame x509.Error) residual
+          ok (r3, self2)
+      | x509.Kind.Validity => x509.Get.finish_byte self1 x509.Kind.Validity
+      | x509.Kind.Extension => x509.Get.finish_byte self1 x509.Kind.Extension
+      | x509.Kind.Extensions => x509.Get.finish_byte self1 x509.Kind.Extensions
+      | x509.Kind.BasicConstraints =>
+        x509.Get.finish_byte self1 x509.Kind.BasicConstraints
+      | x509.Kind.KeyUsage =>
+        let self2 ← x509.Get.bits_byte self1 byte
+        x509.Get.finish_byte self2 x509.Kind.KeyUsage
+      | x509.Kind.ReasonFlags =>
+        let self2 ← x509.Get.bits_byte self1 byte
+        x509.Get.finish_byte self2 x509.Kind.ReasonFlags
+      | x509.Kind.ExtendedKeyUsage =>
+        x509.Get.finish_byte self1 x509.Kind.ExtendedKeyUsage
+      | x509.Kind.GeneralName =>
+        let (r2, self2) ←
+          x509.Get.general_name_byte self1 val1.tag.number byte
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          x509.Get.finish_byte self2 x509.Kind.GeneralName
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r3 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              x509.Kind (core.convert.FromSame x509.Error) residual
+          ok (r3, self2)
+      | x509.Kind.SubjectAltName =>
+        x509.Get.finish_byte self1 x509.Kind.SubjectAltName
+      | x509.Kind.IssuerAltName =>
+        x509.Get.finish_byte self1 x509.Kind.IssuerAltName
+      | x509.Kind.SubjectKeyIdentifier =>
+        x509.Get.finish_byte self1 x509.Kind.SubjectKeyIdentifier
+      | x509.Kind.AuthorityKeyIdentifier =>
+        x509.Get.finish_byte self1 x509.Kind.AuthorityKeyIdentifier
+      | x509.Kind.DistributionPoint =>
+        x509.Get.finish_byte self1 x509.Kind.DistributionPoint
+      | x509.Kind.DistributionPointName =>
+        x509.Get.finish_byte self1 x509.Kind.DistributionPointName
+      | x509.Kind.CrlDistributionPoints =>
+        x509.Get.finish_byte self1 x509.Kind.CrlDistributionPoints
+      | x509.Kind.AccessDescription =>
+        x509.Get.finish_byte self1 x509.Kind.AccessDescription
+      | x509.Kind.AuthorityInfoAccess =>
+        x509.Get.finish_byte self1 x509.Kind.AuthorityInfoAccess
+      | x509.Kind.CrlNumber => x509.Get.finish_byte self1 x509.Kind.CrlNumber
+      | x509.Kind.CrlReason => x509.Get.finish_byte self1 x509.Kind.CrlReason
+      | x509.Kind.Oid =>
+        let o2 ← x509.oid_number self1.number byte
+        x509.Get.finish_byte { self1 with number := o2 } x509.Kind.Oid
+      | x509.Kind.Integer => x509.Get.finish_byte self1 x509.Kind.Integer
+      | x509.Kind.Bits => x509.Get.finish_byte self1 x509.Kind.Bits
+      | x509.Kind.Boolean => x509.Get.finish_byte self1 x509.Kind.Boolean
+      | x509.Kind.Octets => x509.Get.finish_byte self1 x509.Kind.Octets
+      | x509.Kind.Version => x509.Get.finish_byte self1 x509.Kind.Version
+      | x509.Kind.ExplicitVersion =>
+        x509.Get.finish_byte self1 x509.Kind.ExplicitVersion
+      | x509.Kind.CertificateExtensions =>
+        x509.Get.finish_byte self1 x509.Kind.CertificateExtensions
+      | x509.Kind.CrlExtensions =>
+        x509.Get.finish_byte self1 x509.Kind.CrlExtensions
+      | x509.Kind.Revoked => x509.Get.finish_byte self1 x509.Kind.Revoked
+      | x509.Kind.GeneralNames =>
+        x509.Get.finish_byte self1 x509.Kind.GeneralNames
+      | x509.Kind.RelativeName =>
+        x509.Get.finish_byte self1 x509.Kind.RelativeName
+      | x509.Kind.OtherValue => x509.Get.finish_byte self1 x509.Kind.OtherValue
+      | x509.Kind.Raw => x509.Get.finish_byte self1 x509.Kind.Raw
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          x509.Kind (core.convert.FromSame x509.Error) residual
+      ok (r2, self)
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
