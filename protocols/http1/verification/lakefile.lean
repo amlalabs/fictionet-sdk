@@ -166,3 +166,5 @@ package protoHttp1 where
 @[default_target] lean_lib Http1RfcCl
 
 @[default_target] lean_lib Http1RfcContentLength
+
+@[default_target] lean_lib Http1RfcFraming

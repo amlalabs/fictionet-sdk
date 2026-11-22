@@ -1,5 +1,6 @@
 import RfcAcceptance
 import QuicCodecRfc
+import QuicFrameRfc
 import QuicWire
 import QuicPacketWire
 
@@ -50,6 +51,22 @@ def r0 : quic.wire.Reader := { bytes := sl [], «at» := 0#usize, «end» := 0#u
     simp [QuicSpec.varintMinLen, Wire.Varint.minWidth, Wire.Varint.minTag] at h)
   (pin := 16776691215845732363)
 
+/-- A reader over the one octet 0x01, a PING frame (RFC 9000 section 19.2). -/
+def rPing : quic.wire.Reader := { bytes := sl [1#u8], «at» := 0#usize, «end» := 1#usize }
+
+#rfc_acceptance QuicFrameRfc.frame_read_rfc
+  (witness := ⟨r0, by simp [r0], by simp [r0, sl, Slice.length], trivial⟩)
+  (mutant quic.Frame.Insts.Fictionet_proto_quicQuicWireWire.read_from :=
+    fun r => ok (.Ok .Ping, r))
+  (refutes := fun claim => by
+    have h := claim rPing (by simp [rPing]) (by simp [rPing, sl, Slice.length])
+    rw [spec_ok] at h
+    obtain ⟨-, -, -, -, F, ⟨t, tb, body, hbs, ⟨k, hk, -⟩, -⟩, -⟩ := h
+    simp at hbs
+    rw [hbs.1] at hk
+    simp at hk)
+  (pin := 7949788865178292660)
+
 end QuicAcceptance
 
 #rfc_coverage (spec := QuicProtoSpec, WireVarint, QuicWire, QuicPacketWire)
@@ -60,20 +77,20 @@ end QuicAcceptance
   QuicSpec.varintMinLen => QuicCodecRfc.varint_new_rfc
   QuicSpec.varintMax => QuicCodecRfc.varint_new_rfc
   QuicSpec.VarintMinEnc => not covered
-  QuicSpec.VarintsEnc => not covered
+  QuicSpec.VarintsEnc => QuicFrameRfc.frame_read_rfc
   Wire.Varint.write => not covered
   Wire.Varint.Partial.Valid => not covered
   Wire.Varint.Partial.feed => not covered
   Wire.Varint.Result.Meaning => not covered
   Wire.Varint.Result.Suffix => not covered
   -- RFC 9000 sections 12.4 and 19: frames.
-  QuicSpec.BodyEnc => not covered
-  QuicSpec.FrameWire => not covered
+  QuicSpec.BodyEnc => QuicFrameRfc.frame_read_rfc
+  QuicSpec.FrameWire => QuicFrameRfc.frame_read_rfc
   QuicSpec.FrameEnc => not covered
   QuicSpec.PrefixParse => not covered
   QuicSpec.NoFrameAt => not covered
   QuicSpec.FramesEnc => not covered
-  QuicSpec.AckNegative => not covered
+  QuicSpec.AckNegative => QuicFrameRfc.frame_read_rfc
   QuicSpec.AckAcknowledges => not covered
   QuicSpec.WireProofs.FieldsOk => not covered
   QuicSpec.WireProofs.LongLastStream => not covered
