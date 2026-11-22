@@ -5,17 +5,12 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_of
 public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Value
-public import FictionetCore.Groups.piece_Piece
-public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
-public import FictionetCore.Groups.piece_Piece_impl_start
-public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_coreSMU8_step
+public import FictionetProtoPrefixInt.Groups.prefix_int_Integer
+public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise_byte
+public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise_full
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_new
-public import FictionetProtoQpack.Groups.Shared0T_Insts_CoreConvertAsRef_as_ref
-public import FictionetProtoQpack.Groups.Slice_Insts_CoreConvertAsRefSlice_as_ref
-public import FictionetProtoQpack.Groups.core_option_Option_unwrap_or_default
-public import FictionetProtoQpack.Groups.Shared0Slice_Insts_CoreDefaultDefault_default
-public import FictionetProtoQpack.Groups.qpack_static_entry
-public import FictionetProtoQpack.Groups.qpack_owned_text_loop
+public import FictionetProtoQpack.Groups.qpack_STATIC_ENTRIES
+public import FictionetProtoQpack.Groups.qpack_show_octets
 public import FictionetProtoQpack.Groups.qpack_EncoderInstruction
 public import FictionetProtoQpack.Groups.qpack_Encoding
 @[expose] public section
@@ -34,10 +29,46 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_qpack
+/-- [fictionet_proto_qpack::qpack::index_length]: loop 0:
+    Source: 'protocols/qpack/src/qpack.rs' -/
+@[rust_loop]
+def qpack.index_length_loop
+  (input : Slice Std.U8)
+  (reader : fictionet_proto_prefix_int.prefix_int.Integer) (used : Std.Usize) :
+  Result Std.Usize
+  := do
+  let i := Slice.len input
+  if used < i
+  then
+    let b ←
+      fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecParseBytewise.full
+        reader
+    if b
+    then ok used
+    else
+      let i1 ← Slice.index_usize input used
+      let reader1 ←
+        fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecParseBytewise.byte
+          reader i1
+      let used1 ← used + 1#usize
+      qpack.index_length_loop input reader1 used1
+  else ok used
+partial_fixpoint
+
+/-- [fictionet_proto_qpack::qpack::index_length]:
+    Source: 'protocols/qpack/src/qpack.rs' -/
+def qpack.index_length
+  («prefix» : Std.U8) («at» : fictionet_codec.view.Place) :
+  Result Std.Usize
+  := do
+  let o ← fictionet_codec.parse.Span.of «at».at «at».input
+  match o with
+  | none => ok 0#usize
+  | some input =>
+    let reader ← fictionet_proto_prefix_int.prefix_int.Integer.new «prefix»
+    qpack.index_length_loop input reader 0#usize
+
 /-- [fictionet_proto_qpack::qpack::show_index]:
     Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.show_index
@@ -46,47 +77,32 @@ def qpack.show_index
   («at» : fictionet_codec.view.Place) (view : V) :
   Result V
   := do
-  let o ← fictionet_codec.parse.Span.of «at».at «at».input
-  let s ←
-    core.option.Option.unwrap_or_default (Shared0Slice.Insts.CoreDefaultDefault
-      Std.U8) o
-  let bytes ←
-    fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
-      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) s
-  let i ← fictionet_proto_prefix_int.prefix_int.Integer.new «prefix»
-  let (_, _, bytes1) ←
-    fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_coreSMU8.step
-      (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-      (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
-      Std.U8))) i 0#u64 bytes
-  let i1 ←
-    fictionet_core.piece.Piece.impl.start (Shared0T.Insts.CoreConvertAsRef
-      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) bytes1
-  let i2 ← lift (core.num.Usize.saturating_add «at».at.start i1)
+  let i ← qpack.index_length «prefix» «at»
+  let i1 ← lift (core.num.Usize.saturating_add «at».at.start i)
   let view1 ←
     fictionet_codecviewViewInst.field view (fictionet_codec.view.Name.Is (toStr
-      "static")) { «at».at with «end» := i2 }
+      "static")) { «at».at with «end» := i1 }
       (fictionet_codec.view.Value.Flag is_static)
-  let i3 ← core.convert.IntoFrom.into core.convert.FromU128U64 index
+  let i2 ← core.convert.IntoFrom.into core.convert.FromU128U64 index
   let view2 ←
     fictionet_codecviewViewInst.field view1 (fictionet_codec.view.Name.Is
-      (toStr "index")) { «at».at with «end» := i2 }
-      (fictionet_codec.view.Value.Number i3)
+      (toStr "index")) { «at».at with «end» := i1 }
+      (fictionet_codec.view.Value.Number i2)
   if is_static
   then
-    let o1 ← qpack.static_entry index
-    match o1 with
+    let o ← qpack.static_entry index
+    match o with
     | none => ok view2
     | some p =>
       let («name», value) := p
       let view3 ←
         fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is
-          (toStr "name")) { «at».at with «end» := i2 }
+          (toStr "name")) { «at».at with «end» := i1 }
           (fictionet_codec.view.Value.Text «name»)
       if both
       then
         fictionet_codecviewViewInst.field view3 (fictionet_codec.view.Name.Is
-          (toStr "value")) { «at».at with «end» := i2 }
+          (toStr "value")) { «at».at with «end» := i1 }
           (fictionet_codec.view.Value.Text value)
       else ok view3
   else ok view2

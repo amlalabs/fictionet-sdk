@@ -18,9 +18,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::EncoderInstruction]
     Source: 'protocols/qpack/src/qpack.rs'
@@ -62,13 +59,6 @@ def qpack.EncoderInstruction.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := qpack.EncoderInstruction.Insts.CoreCloneClone
 }
 
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::EncoderInstruction}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.EncoderInstruction.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq qpack.EncoderInstruction := {
-}
-
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::EncoderInstruction> for fictionet_proto_qpack::qpack::EncoderInstruction}::eq]:
     Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
@@ -76,57 +66,48 @@ def qpack.EncoderInstruction.Insts.CoreCmpPartialEqEncoderInstruction.eq
   (self : qpack.EncoderInstruction) (other : qpack.EncoderInstruction) :
   Result Bool
   := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | qpack.EncoderInstruction.SetCapacity __self_0 =>
-      match other with
-      | qpack.EncoderInstruction.SetCapacity __arg1_0 =>
-        lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
-      | qpack.EncoderInstruction.InsertWithNameRef _ _ _ => fail panic
-      | qpack.EncoderInstruction.InsertWithLiteralName _ _ => fail panic
-      | qpack.EncoderInstruction.Duplicate _ => fail panic
-    | qpack.EncoderInstruction.InsertWithNameRef __self_0 __self_1 __self_2 =>
-      match other with
-      | qpack.EncoderInstruction.SetCapacity _ => fail panic
-      | qpack.EncoderInstruction.InsertWithNameRef __arg1_0 __arg1_1 __arg1_2
-        =>
-        let b ← core.cmp.impls.PartialEqBool.eq __self_0 __arg1_0
-        if b
-        then
-          let b1 ← lift (core.cmp.impls.PartialEqU64.eq __self_1 __arg1_1)
-          if b1
-          then
-            fictionet_proto_hpack.hpack.Literal.Insts.CoreCmpPartialEqLiteral.eq
-              __self_2 __arg1_2
-          else ok false
-        else ok false
-      | qpack.EncoderInstruction.InsertWithLiteralName _ _ => fail panic
-      | qpack.EncoderInstruction.Duplicate _ => fail panic
-    | qpack.EncoderInstruction.InsertWithLiteralName __self_0 __self_1 =>
-      match other with
-      | qpack.EncoderInstruction.SetCapacity _ => fail panic
-      | qpack.EncoderInstruction.InsertWithNameRef _ _ _ => fail panic
-      | qpack.EncoderInstruction.InsertWithLiteralName __arg1_0 __arg1_1 =>
-        let b ←
-          fictionet_proto_hpack.hpack.Literal.Insts.CoreCmpPartialEqLiteral.eq
-            __self_0 __arg1_0
-        if b
+  match self with
+  | qpack.EncoderInstruction.SetCapacity a =>
+    match other with
+    | qpack.EncoderInstruction.SetCapacity b => ok (a = b)
+    | qpack.EncoderInstruction.InsertWithNameRef _ _ _ => ok false
+    | qpack.EncoderInstruction.InsertWithLiteralName _ _ => ok false
+    | qpack.EncoderInstruction.Duplicate _ => ok false
+  | qpack.EncoderInstruction.InsertWithNameRef is_static index value =>
+    match other with
+    | qpack.EncoderInstruction.SetCapacity _ => ok false
+    | qpack.EncoderInstruction.InsertWithNameRef other_static other_index
+      other_value =>
+      if is_static = other_static
+      then
+        if index = other_index
         then
           fictionet_proto_hpack.hpack.Literal.Insts.CoreCmpPartialEqLiteral.eq
-            __self_1 __arg1_1
+            value other_value
         else ok false
-      | qpack.EncoderInstruction.Duplicate _ => fail panic
-    | qpack.EncoderInstruction.Duplicate __self_0 =>
-      match other with
-      | qpack.EncoderInstruction.SetCapacity _ => fail panic
-      | qpack.EncoderInstruction.InsertWithNameRef _ _ _ => fail panic
-      | qpack.EncoderInstruction.InsertWithLiteralName _ _ => fail panic
-      | qpack.EncoderInstruction.Duplicate __arg1_0 =>
-        lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
-  else ok false
+      else ok false
+    | qpack.EncoderInstruction.InsertWithLiteralName _ _ => ok false
+    | qpack.EncoderInstruction.Duplicate _ => ok false
+  | qpack.EncoderInstruction.InsertWithLiteralName «name» value =>
+    match other with
+    | qpack.EncoderInstruction.SetCapacity _ => ok false
+    | qpack.EncoderInstruction.InsertWithNameRef _ _ _ => ok false
+    | qpack.EncoderInstruction.InsertWithLiteralName other_name other_value =>
+      let b ←
+        fictionet_proto_hpack.hpack.Literal.Insts.CoreCmpPartialEqLiteral.eq
+          «name» other_name
+      if b
+      then
+        fictionet_proto_hpack.hpack.Literal.Insts.CoreCmpPartialEqLiteral.eq
+          value other_value
+      else ok false
+    | qpack.EncoderInstruction.Duplicate _ => ok false
+  | qpack.EncoderInstruction.Duplicate a =>
+    match other with
+    | qpack.EncoderInstruction.SetCapacity _ => ok false
+    | qpack.EncoderInstruction.InsertWithNameRef _ _ _ => ok false
+    | qpack.EncoderInstruction.InsertWithLiteralName _ _ => ok false
+    | qpack.EncoderInstruction.Duplicate b => ok (a = b)
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::EncoderInstruction> for fictionet_proto_qpack::qpack::EncoderInstruction}]
     Source: 'protocols/qpack/src/qpack.rs' -/

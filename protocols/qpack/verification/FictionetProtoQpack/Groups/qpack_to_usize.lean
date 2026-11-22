@@ -17,18 +17,14 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_qpack
-/-- [core::option::{core::option::Option<T>}::and_then]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::option::Option<@T>}::and_then]
-    Visibility: public -/
-@[rust_fun "core::option::{core::option::Option<@T>}::and_then"]
-axiom core.option.Option.and_then
-  {T : Type _} {U : Type _} {F : Type _} (opsfunctionFnOnceFTupleTOptionInst :
-  core.ops.function.FnOnce F T (Option U)) :
-  Option T → F → Result (Option U)
+/-- [fictionet_proto_qpack::qpack::to_usize]:
+    Source: 'protocols/qpack/src/qpack.rs' -/
+def qpack.to_usize (value : Std.U64) : Result (Option Std.Usize) := do
+  let i ← lift (UScalar.cast .U64 core.num.Usize.MAX)
+  if value > i
+  then ok none
+  else let i1 ← lift (UScalar.cast .Usize value)
+       ok (some i1)
 
 end fictionet_proto_qpack
