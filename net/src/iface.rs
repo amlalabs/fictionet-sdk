@@ -19,10 +19,7 @@
 //! - Fragments are dropped: reassembly is not yet in the IP layer.
 //! - The layers count whole milliseconds.
 
-use fictionet_core::layer::{
-    Arrival, Chain, Holds, Layer, Pair, Pending, Rows, Takes, arrive_through, emit_through,
-    prepare_through,
-};
+use fictionet_core::layer::{Arrival, Chain, Holds, Layer, Pair, Rows, Takes, arrive_through};
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{AddressReport, AddressRequest};
 use fictionet_layer_ip::{
@@ -559,8 +556,82 @@ impl Interface {
         (v4, v6)
     }
 
+    /// Emits any frames owed by the link layer (ARP / Neighbor Discovery)
+    /// and advances link timers when due.
+    #[cold]
+    #[inline(never)]
+    fn drain_link<D: Device + ?Sized>(
+        link: &mut Link<LinkArrays>,
+        timestamp: Instant,
+        now: u64,
+        device: &mut D,
+    ) -> bool {
+        let mut sent = false;
+        while let Some(next) = link.prepare(now) {
+            let Some(tx) = device.transmit(timestamp) else {
+                break;
+            };
+            let len = if next.len < next.least {
+                next.least
+            } else {
+                next.len
+            };
+            tx.consume(len, |buf| {
+                link.emit(now, &mut buf[..next.len]);
+                if next.len < len {
+                    buf[next.len..].fill(0);
+                }
+            });
+            sent = true;
+        }
+        sent
+    }
+
+    /// Emits any packets owed by the IP layer (ICMP echo / errors) and
+    /// expires reassembly timers when due, wrapping each through `link`.
+    #[cold]
+    #[inline(never)]
+    fn drain_ip<D: Device + ?Sized>(
+        link: &mut Link<LinkArrays>,
+        ip: &mut Ip<IpArena>,
+        timestamp: Instant,
+        now: u64,
+        device: &mut D,
+    ) -> bool {
+        let mut sent = false;
+        while let Some(unit) = ip.prepare(now) {
+            let Some(link_hdr) = link.header(&unit.requested) else {
+                link.want(now, &unit.requested);
+                sent |= Self::drain_link(link, timestamp, now, device);
+                break;
+            };
+            let Some(tx) = device.transmit(timestamp) else {
+                break;
+            };
+            let total = link_hdr.len + unit.len;
+            let len = if total < link_hdr.least {
+                link_hdr.least
+            } else {
+                total
+            };
+            tx.consume(len, |buf| {
+                ip.emit(now, &mut buf[link_hdr.len..total]);
+                link.wrap(now, &unit.requested, &mut buf[..total]);
+                if total < len {
+                    buf[total..].fill(0);
+                }
+            });
+            sent = true;
+        }
+        sent
+    }
+
     /// Brings the interface and `sockets` to `timestamp`: each frame the
     /// device received goes up, and each frame the layers owe goes down.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "right-associated RX/TX loop stays in one body so LLVM fuses layers without Pending spills"
+    )]
     pub fn poll<D: Device + ?Sized>(
         &mut self,
         timestamp: Instant,
@@ -575,9 +646,17 @@ impl Interface {
         let upper = &mut sockets.transports;
         if upper.second.rows.count() > 0 {
             let (v4, v6) = self.sources;
-            upper.second.source4 = v4;
-            upper.second.source6 = v6;
-            (upper.second.size4_max, upper.second.size6_max) = self.sizes;
+            let (s4, s6) = self.sizes;
+            if (upper.second.source4 != v4)
+                | (upper.second.size4_max != s4)
+                | (upper.second.source6 != v6)
+                | (upper.second.size6_max != s6)
+            {
+                upper.second.source4 = v4;
+                upper.second.source6 = v6;
+                upper.second.size4_max = s4;
+                upper.second.size6_max = s6;
+            }
         }
         if !sockets.seeded {
             upper.first.key = self.inner.tcp_key;
@@ -610,15 +689,65 @@ impl Interface {
             });
             changed = true;
         }
-        let mut pending = Pending::Nothing;
         loop {
-            while let Some(next) = prepare_through(&mut self.lower, upper, &mut pending, now) {
+            loop {
+                let link = &mut self.lower.lower;
+                let ip = &mut self.lower.upper;
+                link.advance(now);
+                if (link.owed_len > 0) | (now >= link.due) {
+                    if Self::drain_link(link, timestamp, now, device) {
+                        changed = true;
+                    }
+                    if link.owed_len > 0 {
+                        break;
+                    }
+                }
+                if (ip.host.icmp.len > 0) | (ip.reasm.wake() <= now) {
+                    if Self::drain_ip(link, ip, timestamp, now, device) {
+                        changed = true;
+                    }
+                    if ip.host.icmp.len > 0 {
+                        break;
+                    }
+                }
+                let Some(unit) = upper.prepare(now) else {
+                    break;
+                };
+                let Some(ip_hdr) = ip.header(&unit.requested) else {
+                    ip.want(now, &unit.requested);
+                    break;
+                };
+                let (link_len, dst_mac, min_frame) = if matches!(link.medium, LinkMedium::Ip) {
+                    (0, [0u8; 6], 0)
+                } else {
+                    let Some(mac) = link.destination(&ip_hdr.requested.next_hop) else {
+                        link.want(now, &ip_hdr.requested);
+                        if link.owed_len > 0 {
+                            continue;
+                        }
+                        break;
+                    };
+                    (
+                        fictionet_layer_link::HEADER,
+                        mac,
+                        fictionet_layer_link::MIN_FRAME,
+                    )
+                };
                 let Some(tx) = device.transmit(timestamp) else {
                     break;
                 };
-                let lower = &mut self.lower;
-                tx.consume(next.len, |buf| {
-                    emit_through(lower, upper, &mut pending, now, buf);
+                let hdr_len = link_len + ip_hdr.len;
+                let total = hdr_len + unit.len;
+                let frame_len = if total < min_frame { min_frame } else { total };
+                tx.consume(frame_len, |buf| {
+                    upper.emit(now, &mut buf[hdr_len..total]);
+                    ip.wrap(now, &unit.requested, &mut buf[link_len..total]);
+                    if link_len > 0 {
+                        link.wrap_resolved(now, &ip_hdr.requested, dst_mac, &mut buf[..total]);
+                        if total < frame_len {
+                            buf[total..].fill(0);
+                        }
+                    }
                 });
                 changed = true;
             }

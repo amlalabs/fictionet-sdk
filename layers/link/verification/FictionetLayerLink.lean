@@ -136,10 +136,11 @@ public import FictionetLayerLink.Groups.Link_destination
 public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.ndwire_fixed_len
 public import FictionetLayerLink.Groups.write_header
+public import FictionetLayerLink.Groups.ether_type
+public import FictionetLayerLink.Groups.Link_write_arp
 public import FictionetLayerLink.Groups.Insert_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.Insert_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerLink.Groups.Insert_Insts_CoreCmpPartialEqInsert_eq
-public import FictionetLayerLink.Groups.ether_type
 public import FictionetLayerLink.Groups.cast_of
 public import FictionetLayerLink.Groups.input_of
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerHoldsTuple_release

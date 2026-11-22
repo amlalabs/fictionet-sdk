@@ -360,8 +360,8 @@ theorem wrap_eth (s : Link M A N O N6 R6 W) (now : U64) (rq : fictionet_interfac
     owed_len, now', due⟩ := s
   simp only at eth
   subst eth
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.wrap
-  simp only [hop, Std.bind_tc_ok, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+  unfold Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.wrap Link.wrap_resolved
+  simp [hop, Std.bind_tc_ok, Std.bind_ok]
   rfl
 
 end Memory

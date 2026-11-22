@@ -15,6 +15,7 @@ public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.IPV6
 public import FictionetLayerLink.Groups.after
 public import FictionetLayerLink.Groups.write_header
+public import FictionetLayerLink.Groups.Link_write_arp
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
