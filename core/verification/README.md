@@ -123,7 +123,10 @@ and every Lean package that requires it.
   exactly the inputs, read, and made exactly the outputs handed over, in
   order (nothing is held between layers). Each call returns and is timed at
   the call; `arrive` takes its record, or leaves it only while the layer
-  owes an output (`Calls.Owes`, the step form's `roomBelow`); its refusals
+  owes an output (`Calls.Owes`, the step form's `roomBelow`); a unit the
+  layer gathers from several arrivals and holds in its own memory
+  (`Arrival::Held`) goes on as `Calls.HeldThen` says: handed up (`held`),
+  refused (`held_refused`) and let go (`release`), each keeping the form; its refusals
   hold the record refused (`back`); `refused` right after an `Up`, of a
   refusal that holds the record handed up (`backUp`), takes it; a call of
   the layer's API (`Calls.Api`, a translated function over the shared
@@ -150,7 +153,13 @@ and every Lean package that requires it.
   either side. `Calls.pair_lawful`: a `Pair` keeps a `Merge` of its parts
   by number (`Merge.arrivals_first`, `Merge.arrivals_second`: each upper
   layer was offered exactly the records whose number is its own); its API
-  is either layer's (`pairApi`); `Calls.pair_answers`: a refusal from above
+  is either layer's (`pairApi`). A unit the lower layer of a chain holds
+  reaches the upper layer by `held_through` (`chain_held`); a record the
+  upper layer hands up from it has no layer above to go to and is let go,
+  which the chain's log shows (`Ev.lost`); a unit a chain's or pair's upper
+  layer holds is the chain's or pair's (`chain_heldOn`,
+  `pair_heldOn_first`, `pair_heldOn_second`). `Calls.pair_answers`: a
+  refusal from above
   goes to the layer it names, which handed up the record it holds
   (`pairBackUp`). Adjacent layers read the refusals they exchange by one
   relation on the shared record (the upper's `back` is the lower's
