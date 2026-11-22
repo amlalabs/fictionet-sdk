@@ -12,7 +12,7 @@ public import FictionetProtoTcp.Groups.segment_Header
 public import FictionetProtoTcp.Groups.segment_Outgoing
 public import FictionetProtoTcp.Groups.segment_put16
 public import FictionetProtoTcp.Groups.segment_header_len
-public import FictionetProtoTcp.Groups.segment_put_header_loop0
+public import FictionetProtoTcp.Groups.segment_put_header_loop
 public import FictionetProtoTcp.Groups.segment_fixed_sum
 public import FictionetProtoTcp.Groups.segment_weigh
 public import FictionetProtoTcp.Groups.segment_MSS_HEAD

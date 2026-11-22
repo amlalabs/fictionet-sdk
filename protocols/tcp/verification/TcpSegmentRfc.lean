@@ -1380,6 +1380,81 @@ theorem put32_spec (bytes : Slice U8) (at' : Usize) (v : U32) (h : at'.val + 4 �
   simp only [Array.to_slice, Slice.from_val]
   rw [u32_to_be_bytes, setSlice_wr _ _ _ (by simp [Wire.beBytes]; omega)]
 
+theorem u64_to_be_bytes (x : U64) :
+    (core.num.U64.to_be_bytes x).val = Wire.beBytes 8 x.val := by
+  have number : Wire.beNat (core.num.U64.to_be_bytes x).val = x.val := by
+    have digits := core.num.U64.to_be_bytes.step_spec x
+    simp only [lift, WP.spec_ok] at digits
+    have mapped : (x.bv.toBEBytes.map (@UScalar.mk .U8)).map U8.bv = x.bv.toBEBytes := by
+      rw [List.map_map]
+      exact List.map_id _
+    rw [digits, ← fromBEBytes_toNat, mapped]
+    rw [BitVec.fromBEBytes, BitVec.toNat_cast, BitVec.toBEBytes, List.reverse_reverse]
+    rw [BitVec.fromLEBytes_toLEBytes (w := 64) (by decide)]
+    rfl
+  have bytes := Wire.beBytes_beNat (core.num.U64.to_be_bytes x).val
+  have size : (core.num.U64.to_be_bytes x).val.length = 8 := by simp
+  rw [size, number] at bytes
+  exact bytes.symm
+
+theorem put64_spec (bytes : Slice U8) (at' : Usize) (v : U64) (h : at'.val + 8 ≤ bytes.length) :
+    segment.put64 bytes at' v ⦃ b => b.val = wr bytes.val at'.val (Wire.beBytes 8 v.val) ⦄ := by
+  have hav : bytes.val.length = bytes.length := rfl
+  unfold segment.put64
+  simp only [lift, bind_ok]
+  step as ⟨i, hi⟩
+  step as ⟨s, back, hs, hsl, hback⟩
+  step with core.slice.Slice.copy_from_slice.step_spec _ s (Array.to_slice (core.num.U64.to_be_bytes v))
+    (by simp [hsl, hi, Array.to_slice, Slice.length]) as ⟨s2, hs2⟩
+  rw [hback, hs2, Slice.setSlice!_val]
+  simp only [Array.to_slice, Slice.from_val]
+  rw [u64_to_be_bytes, setSlice_wr _ _ _ (by simp [Wire.beBytes]; omega)]
+
+/-- The `a + b` big-endian octets of a number are those of its high part,
+then those of its low part. -/
+theorem be_split : ∀ (a b x y : Nat), y < 256 ^ b →
+    Wire.beBytes (a + b) (x * 256 ^ b + y) = Wire.beBytes a x ++ Wire.beBytes b y
+  | 0, b, x, y, hy => by
+    rw [Nat.zero_add, show Wire.beBytes 0 x = [] from rfl, List.nil_append,
+      ← Wire.beBytes_beNat.beBytes_mod b (x * 256 ^ b + y), ← Wire.beBytes_beNat.beBytes_mod b y,
+      Nat.add_comm, Nat.add_mul_mod_self_right]
+  | a + 1, b, x, y, hy => by
+    have hp : 0 < 256 ^ b := pow_pos (by norm_num) _
+    have hd : (x * 256 ^ b + y) / 256 ^ b = x := by
+      rw [Nat.add_comm, Nat.add_mul_div_right _ _ hp, Nat.div_eq_of_lt hy, Nat.zero_add]
+    have e1 : Wire.beBytes (a + 1 + b) (x * 256 ^ b + y) =
+        Wire.byte ((x * 256 ^ b + y) / 256 ^ (a + b)) :: Wire.beBytes (a + b) (x * 256 ^ b + y) := by
+      rw [show a + 1 + b = (a + b) + 1 by omega]; rfl
+    rw [e1, be_split a b x y hy]
+    show _ = (Wire.byte (x / 256 ^ a) :: Wire.beBytes a x) ++ Wire.beBytes b y
+    rw [pow_add, Nat.mul_comm (256 ^ a), ← Nat.div_div_eq_div_mul, hd]
+    rfl
+
+theorem be_one (b : U8) : Wire.beBytes 1 b.val = [b] := by
+  simp [Wire.beBytes, Wire.byte_val_self]
+
+theorem be_one_nat (n : Nat) : Wire.beBytes 1 n = [Wire.byte n] := by
+  simp [Wire.beBytes]
+
+/-- A header's last four octets zeroed first, then octets from 0 written
+over all but fewer than four of them: the octets, then zeros. -/
+theorem wr_pad (l : List U8) (hl : Nat) (W : List U8) (h4 : 4 ≤ hl) (hW1 : hl - 4 ≤ W.length)
+    (hW2 : W.length ≤ hl) (hll : hl ≤ l.length) :
+    wr (wr l (hl - 4) [0#u8, 0#u8, 0#u8, 0#u8]) 0 W = wr l 0 (W ++ List.replicate (hl - W.length) 0#u8) := by
+  have hz : ([0#u8, 0#u8, 0#u8, 0#u8] : List U8) = List.replicate 4 0#u8 := rfl
+  rw [hz]
+  unfold wr
+  have ht : (l.take (hl - 4)).length = hl - 4 := by simp; omega
+  simp only [List.take_zero, List.nil_append, List.length_append, List.length_replicate, Nat.zero_add]
+  rw [List.append_assoc W]
+  congr 1
+  rw [List.append_assoc, List.drop_append, List.drop_eq_nil_of_le (by rw [ht]; omega), List.nil_append, ht,
+    List.drop_append, List.drop_replicate, List.length_replicate,
+    show W.length - (hl - 4) - 4 = 0 by omega, List.drop_zero]
+  congr 1
+  · congr 1; omega
+  · congr 1; omega
+
 /-! ## The options as sent -/
 
 def mssR (s : segment.Summary) : List U8 :=
@@ -1489,38 +1564,54 @@ theorem put_ts_spec (b : Slice U8) (at' : Usize) (s : segment.Summary)
     (match s.timestamps with
       | none => ok (b, at')
       | some stamps => do
-        let bytes4 ← Slice.update b at' segment.TIMESTAMPS
-        let i ← at' + 1#usize
-        let bytes5 ← Slice.update bytes4 i 10#u8
-        let i1 ← at' + 2#usize
-        let bytes6 ← segment.put32 bytes5 i1 stamps.value
-        let i2 ← at' + 6#usize
-        let bytes7 ← segment.put32 bytes6 i2 stamps.echo
+        let i ← lift (core.convert.num.FromU16U8.from segment.TIMESTAMPS)
+        let i1 ← i <<< 8#i32
+        let i2 ← i1 + 10#u16
+        let bytes4 ← segment.put16 b at' i2
+        let i3 ← at' + 2#usize
+        let i4 ← lift (core.convert.num.FromU64U32.from stamps.value)
+        let i5 ← i4 <<< 32#i32
+        let i6 ← lift (core.convert.num.FromU64U32.from stamps.echo)
+        let i7 ← i5 + i6
+        let bytes5 ← segment.put64 bytes4 i3 i7
         let at3 ← at' + 10#usize
-        ok (bytes7, at3)) ⦃ p => p.1.val = wr b.val at'.val (tsR s) ∧ p.2.val = at'.val + (tsR s).length ⦄ := by
+        ok (bytes5, at3)) ⦃ p => p.1.val = wr b.val at'.val (tsR s) ∧ p.2.val = at'.val + (tsR s).length ⦄ := by
   have hav : b.val.length = b.length := rfl
   cases hm : s.timestamps with
   | none => simp [tsR, hm, wr_nil]
   | some t =>
     simp only [tsR, hm] at h ⊢
     simp [Wire.beBytes] at h
-    step with upd b at' _ (by omega) as ⟨b1, hb1⟩
-    step as ⟨a1, ha1⟩
-    step with upd b1 a1 _ (by rw [hb1]; simp; omega) as ⟨b2, hb2⟩
+    have hv : t.value.val < 4294967296 := by scalar_tac
+    have he : t.echo.val < 4294967296 := by scalar_tac
+    simp only [lift, bind_ok]
+    step as ⟨i1, hi1, _⟩
+    step as ⟨i2, hi2⟩
+    have e16 : U16.size = 65536 := by rw [U16.size_def, U16.numBits_def]; rfl
+    have hi2v : i2.val = 2058 := by
+      rw [hi2, hi1, Nat.shiftLeft_eq, e16, core.convert.num.FromU16U8.from_val_eq]; simp [segment.TIMESTAMPS]
+    step with put16_spec b at' i2 (by omega) as ⟨b1, hb1⟩
     step as ⟨a2, ha2⟩
-    step with put32_spec b2 a2 _ (by rw [hb2, hb1]; simp; omega) as ⟨b3, hb3⟩
-    step as ⟨a3, ha3⟩
-    have hb3l : b3.length = b.length := by
-      have e := congrArg List.length hb3
-      rw [wr_length _ _ _ (by rw [hb2, hb1]; simp [Wire.beBytes]; omega), hb2, hb1] at e
-      simp at e
+    step as ⟨i5, hi5, _⟩
+    have hi5v : i5.val = t.value.val * 4294967296 := by
+      rw [hi5, Nat.shiftLeft_eq, core.convert.num.FromU64U32.from_val_eq]
+      have e2 : U64.size = 18446744073709551616 := by rw [U64.size_def, U64.numBits_def]; rfl
+      rw [e2, show (2 : Nat) ^ 32 = 4294967296 from rfl]
+      exact Nat.mod_eq_of_lt (by omega)
+    step as ⟨i7, hi7⟩
+    have hb1l : b1.length = b.length := by
+      have e := congrArg List.length hb1
+      rw [wr_length _ _ _ (by simp [Wire.beBytes]; omega)] at e
       exact e
-    step with put32_spec b3 a3 _ (by rw [hb3l]; omega) as ⟨b4, hb4⟩
-    step as ⟨a4, ha4⟩
+    step with put64_spec b1 a2 i7 (by rw [hb1l]; omega) as ⟨b2, hb2⟩
+    step as ⟨a3, ha3⟩
     refine ⟨?_, by simp [Wire.beBytes]; omega⟩
-    rw [hb4, hb3, hb2, Slice.set_val_eq, hb1, Slice.set_val_eq, ha1, ha2, ha3,
-      set2 _ _ _ _ (by omega), wr_wr' b.val at'.val (at'.val + 2) _ _ (by simp) (by simp [Wire.beBytes]; omega),
-      wr_wr' b.val at'.val (at'.val + 6) _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)]
+    have hw16 : Wire.beBytes 2 i2.val = [8#u8, 10#u8] := by rw [hi2v]; rfl
+    have hw64 : Wire.beBytes 8 i7.val = Wire.beBytes 4 t.value.val ++ Wire.beBytes 4 t.echo.val := by
+      rw [hi7, hi5v, core.convert.num.FromU64U32.from_val_eq]
+      exact be_split 4 4 t.value.val t.echo.val (by norm_num; omega)
+    rw [hb2, hb1, ha2, hw16, hw64,
+      wr_wr' b.val at'.val (at'.val + 2) _ _ (by simp) (by simp [Wire.beBytes]; omega)]
     simp [segment.TIMESTAMPS]
 
 theorem slice_len_set (b : Slice U8) (i : Usize) (x : U8) : (b.set i x).length = b.length := by
@@ -1750,13 +1841,13 @@ theorem header_len_spec (net : segment.Network) (o : segment.Outgoing) (extra pa
 
 theorem copy_loop_spec (extra : Slice U8) (e : Usize) :
     ∀ k (bytes : Slice U8) (at' : Usize), at'.val + k = extra.length → e.val + extra.length ≤ bytes.length →
-      segment.put_header_loop0 bytes extra e at' ⦃ b =>
+      segment.put_header_loop bytes extra e at' ⦃ b =>
         b.val = wr bytes.val (e.val + at'.val) (extra.val.drop at'.val) ⦄ := by
   intro k
   induction k with
   | zero =>
     intro bytes at' hk hl
-    rw [segment.put_header_loop0]
+    rw [segment.put_header_loop]
     have : ¬ at' < Slice.len extra := by scalar_tac
     simp only [this, ↓reduceIte, WP.spec_ok]
     have : extra.val.drop at'.val = [] := by simp; have : extra.val.length = extra.length := rfl; omega
@@ -1765,7 +1856,7 @@ theorem copy_loop_spec (extra : Slice U8) (e : Usize) :
     intro bytes at' hk hl
     have hev : extra.val.length = extra.length := rfl
     have hav : bytes.val.length = bytes.length := rfl
-    rw [segment.put_header_loop0]
+    rw [segment.put_header_loop]
     have : at' < Slice.len extra := by scalar_tac
     simp only [this, ↓reduceIte]
     step as ⟨x, hx⟩
@@ -1777,29 +1868,6 @@ theorem copy_loop_spec (extra : Slice U8) (e : Usize) :
     rw [wr_wr' _ _ _ _ _ (by simp; omega) (by simp; omega)]
     rw [drop_cons_bang extra.val at'.val (by omega)]
     simp [hx, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : at'.val < extra.val.length)]
-
-theorem pad_loop_spec (hl : Usize) :
-    ∀ k (bytes : Slice U8) (pad : Usize), pad.val + k = hl.val → hl.val ≤ bytes.length →
-      segment.put_header_loop1 bytes hl pad ⦃ b =>
-        b.val = wr bytes.val pad.val (List.replicate k 0#u8) ⦄ := by
-  intro k
-  induction k with
-  | zero =>
-    intro bytes pad hk hl'
-    rw [segment.put_header_loop1]
-    have : ¬ pad < hl := by scalar_tac
-    simp [this, wr_nil]
-  | succ k ih =>
-    intro bytes pad hk hl'
-    rw [segment.put_header_loop1]
-    have : pad < hl := by scalar_tac
-    simp only [this, ↓reduceIte]
-    step with upd bytes pad _ (by omega) as ⟨b1, hb1⟩
-    step as ⟨p1, hp1⟩
-    step with ih b1 p1 (by omega) (by rw [hb1, slice_len_set]; omega) as ⟨b2, hb2⟩
-    rw [hb2, hb1, Slice.set_val_eq, hp1, set_wr _ _ _ (by have : bytes.val.length = bytes.length := rfl; omega)]
-    rw [wr_wr' _ _ _ _ _ (by simp) (by simp; have : bytes.val.length = bytes.length := rfl; omega)]
-    simp [List.replicate_succ]
 
 /-- The twenty octets of the fixed header `put_header` writes, checksum zero. -/
 def h20 (o : segment.Outgoing) (hl : Nat) : List U8 :=
@@ -1817,82 +1885,132 @@ theorem wr_set' (l : List U8) (a i : Nat) (w : List U8) (x : U8) (hi : i = a + w
 
 theorem put_header_spec (bytes : Slice U8) (o : segment.Outgoing) (extra : Slice U8) (hl : Usize)
     (hs : o.options.sack_len.val ≤ 4)
-    (hfit : 20 + (optBytesR o.options).length + extra.length ≤ hl.val) (hlb : hl.val ≤ bytes.length) :
+    (hfit : 20 + (optBytesR o.options).length + extra.length ≤ hl.val)
+    (hpad : hl.val < 24 + (optBytesR o.options).length + extra.length) (h64 : hl.val < 64)
+    (hlb : hl.val ≤ bytes.length) :
     segment.put_header bytes o extra hl ⦃ b =>
       b.val = wr bytes.val 0 (h20 o hl.val ++ optBytesR o.options ++ extra.val ++
         List.replicate (hl.val - 20 - (optBytesR o.options).length - extra.length) 0#u8) ⦄ := by
   have hav : bytes.val.length = bytes.length := rfl
   have hev : extra.val.length = extra.length := rfl
-  have hlen : ∀ (b : Slice U8) (w : List U8) (a : Nat), b.val = wr bytes.val a w → a + w.length ≤ bytes.length →
-      b.length = bytes.length := by
-    intro b w a hb ha
+  have hlen : ∀ (b : Slice U8) (z : List U8) (w : List U8) (a : Nat), z.length = bytes.length →
+      b.val = wr z a w → a + w.length ≤ bytes.length → b.length = bytes.length := by
+    intro b z w a hz hb ha
     have e := congrArg List.length hb
     rw [wr_length _ _ _ (by omega)] at e
-    exact e
+    show b.val.length = _
+    rw [e, hz]
+  have e2 : U64.size = 18446744073709551616 := by rw [U64.size_def, U64.numBits_def]; rfl
+  have hsp : o.source_port.val < 65536 := by scalar_tac
+  have hdp : o.destination_port.val < 65536 := by scalar_tac
+  have hsq : o.sequence.val < 4294967296 := by scalar_tac
+  have hak : o.acknowledgment.val < 4294967296 := by scalar_tac
+  have hfl : o.flags.val < 256 := by scalar_tac
+  have hwn : o.window.val < 65536 := by scalar_tac
+  have hur : o.urgent.val < 65536 := by scalar_tac
   unfold segment.put_header
-  step with put16_spec bytes 0#usize o.source_port (by simp; omega) as ⟨b1, hb1⟩
-  step with put16_spec b1 2#usize o.destination_port (by rw [hlen b1 _ _ hb1 (by simp [Wire.beBytes]; omega)]; simp; omega) as ⟨b2, hb2⟩
-  rw [hb1, wr_wr' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)] at hb2
-  step with put32_spec b2 4#usize o.sequence (by rw [hlen b2 _ _ hb2 (by simp [Wire.beBytes]; omega)]; simp; omega) as ⟨b3, hb3⟩
-  rw [hb2, wr_wr' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)] at hb3
-  step with put32_spec b3 8#usize o.acknowledgment (by rw [hlen b3 _ _ hb3 (by simp [Wire.beBytes]; omega)]; simp; omega) as ⟨b4, hb4⟩
-  rw [hb3, wr_wr' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)] at hb4
-  have hb4l := hlen b4 _ _ hb4 (by simp [Wire.beBytes]; omega)
+  simp only [lift, bind_ok]
+  -- The last word zero.
   step as ⟨i, hi⟩
-  step as ⟨i1, hi1⟩
-  step as ⟨i2, hi2⟩
-  step with upd b4 12#usize i2 (by rw [hb4l]; simp; omega) as ⟨b5, hb5⟩
-  have hb5v : b5.val = wr bytes.val 0 (Wire.beBytes 2 o.source_port.val ++ Wire.beBytes 2 o.destination_port.val ++
-      Wire.beBytes 4 o.sequence.val ++ Wire.beBytes 4 o.acknowledgment.val ++ [i2]) := by
-    rw [hb5, Slice.set_val_eq, hb4, wr_set' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)]
-  have hb5l := hlen b5 _ _ hb5v (by simp [Wire.beBytes]; omega)
-  step with upd b5 13#usize o.flags (by rw [hb5l]; simp; omega) as ⟨b6, hb6⟩
-  have hb6v : b6.val = wr bytes.val 0 (Wire.beBytes 2 o.source_port.val ++ Wire.beBytes 2 o.destination_port.val ++
-      Wire.beBytes 4 o.sequence.val ++ Wire.beBytes 4 o.acknowledgment.val ++ [i2] ++ [o.flags]) := by
-    rw [hb6, Slice.set_val_eq, hb5v, wr_set' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)]
-  have hb6l := hlen b6 _ _ hb6v (by simp [Wire.beBytes]; omega)
-  step with put16_spec b6 14#usize o.window (by rw [hb6l]; simp; omega) as ⟨b7, hb7⟩
-  rw [hb6v, wr_wr' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)] at hb7
-  have hb7l := hlen b7 _ _ hb7 (by simp [Wire.beBytes]; omega)
-  step with upd b7 16#usize 0#u8 (by rw [hb7l]; simp; omega) as ⟨b8, hb8⟩
-  have hb8v : b8.val = wr bytes.val 0 (Wire.beBytes 2 o.source_port.val ++ Wire.beBytes 2 o.destination_port.val ++
-      Wire.beBytes 4 o.sequence.val ++ Wire.beBytes 4 o.acknowledgment.val ++ [i2] ++ [o.flags] ++
-      Wire.beBytes 2 o.window.val ++ [0#u8]) := by
-    rw [hb8, Slice.set_val_eq, hb7, wr_set' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)]
-  have hb8l := hlen b8 _ _ hb8v (by simp [Wire.beBytes]; omega)
-  step with upd b8 17#usize 0#u8 (by rw [hb8l]; simp; omega) as ⟨b9, hb9⟩
-  have hb9v : b9.val = wr bytes.val 0 (Wire.beBytes 2 o.source_port.val ++ Wire.beBytes 2 o.destination_port.val ++
-      Wire.beBytes 4 o.sequence.val ++ Wire.beBytes 4 o.acknowledgment.val ++ [i2] ++ [o.flags] ++
-      Wire.beBytes 2 o.window.val ++ [0#u8] ++ [0#u8]) := by
-    rw [hb9, Slice.set_val_eq, hb8v, wr_set' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)]
-  have hb9l := hlen b9 _ _ hb9v (by simp [Wire.beBytes]; omega)
-  step with put16_spec b9 18#usize o.urgent (by rw [hb9l]; simp; omega) as ⟨b10, hb10⟩
-  rw [hb9v, wr_wr' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)] at hb10
-  have hi2v : i2 = Wire.byte (hl.val / 4 * 16) := by
-    apply UScalar.eq_of_val_eq
-    rw [hi2, Wire.byte_val, hi1]
-    simp [hi, Nat.shiftLeft_eq, U8.size]
-    rw [show U8.numBits = 8 by simp [U8.numBits]]
-    omega
-  have hW : Wire.beBytes 2 o.source_port.val ++ Wire.beBytes 2 o.destination_port.val ++
-      Wire.beBytes 4 o.sequence.val ++ Wire.beBytes 4 o.acknowledgment.val ++ [i2] ++ [o.flags] ++
-      Wire.beBytes 2 o.window.val ++ [0#u8] ++ [0#u8] ++ Wire.beBytes 2 o.urgent.val = h20 o hl.val := by
-    rw [hi2v]; simp [h20]
-  rw [hW] at hb10
-  have hb10l := hlen b10 _ _ hb10 (by simp; omega)
-  step with put_options_spec b10 o.options hs (by rw [hb10l]; omega) as ⟨e, b11, he, hb11⟩
+  step with put32_spec bytes i 0#u32 (by omega) as ⟨b0, hb0⟩
+  have hz : Wire.beBytes 4 0 = [0#u8, 0#u8, 0#u8, 0#u8] := by simp [Wire.beBytes]; rfl
+  rw [hz] at hb0
+  have hZl : (wr bytes.val (hl.val - 4) [0#u8, 0#u8, 0#u8, 0#u8]).length = bytes.length := by
+    rw [wr_length _ _ _ (by simp; omega)]
+  have hb0l : b0.length = bytes.length := hlen b0 bytes.val _ _ hav (by rw [hb0, hi]) (by simp; omega)
+  have hb0v : b0.val.length = bytes.length := hb0l
+  -- The ports and Sequence Number.
+  step as ⟨i2, hi2, _⟩
+  step as ⟨i4, hi4, _⟩
+  have hi2v : i2.val = o.source_port.val * 281474976710656 := by
+    rw [hi2, Nat.shiftLeft_eq, core.convert.num.FromU64U16.from_val_eq, e2,
+      show (2 : Nat) ^ 48 = 281474976710656 from rfl]
+    exact Nat.mod_eq_of_lt (by omega)
+  have hi4v : i4.val = o.destination_port.val * 4294967296 := by
+    rw [hi4, Nat.shiftLeft_eq, core.convert.num.FromU64U16.from_val_eq, e2,
+      show (2 : Nat) ^ 32 = 4294967296 from rfl]
+    exact Nat.mod_eq_of_lt (by omega)
+  step as ⟨i5, hi5⟩
+  step as ⟨i7, hi7⟩
+  step with put64_spec b0 0#usize i7 (by rw [hb0l]; simp; omega) as ⟨b1, hb1⟩
+  have hW0 : Wire.beBytes 8 i7.val = Wire.beBytes 2 o.source_port.val ++ Wire.beBytes 2 o.destination_port.val ++
+      Wire.beBytes 4 o.sequence.val := by
+    rw [hi7, hi5, hi2v, hi4v, core.convert.num.FromU64U32.from_val_eq, List.append_assoc,
+      show o.source_port.val * 281474976710656 + o.destination_port.val * 4294967296 + o.sequence.val =
+        o.source_port.val * 256 ^ 6 + (o.destination_port.val * 256 ^ 4 + o.sequence.val) by ring,
+      ← be_split 2 4 _ _ (by norm_num; omega)]
+    exact be_split 2 6 _ _ (by norm_num; omega)
+  rw [hW0] at hb1
+  have hb1l : b1.length = bytes.length := hlen b1 _ _ _ hZl (by rw [hb1, hb0, hi]) (by simp [Wire.beBytes]; omega)
+  -- Acknowledgment Number, Data Offset, the control bits and Window.
+  step as ⟨i9, hi9, _⟩
+  have hi9v : i9.val = o.acknowledgment.val * 4294967296 := by
+    rw [hi9, Nat.shiftLeft_eq, core.convert.num.FromU64U32.from_val_eq, e2,
+      show (2 : Nat) ^ 32 = 4294967296 from rfl]
+    exact Nat.mod_eq_of_lt (by omega)
+  step as ⟨i10, hi10⟩
+  step as ⟨i12, hi12, _⟩
+  have hi11v : (UScalar.cast UScalarTy.U64 i10).val = hl.val / 4 := by
+    rw [UScalar.cast_val_eq, hi10]
+    rw [show (2 : Nat) ^ UScalarTy.U64.numBits = 18446744073709551616 from rfl]
+    exact Nat.mod_eq_of_lt (by omega)
+  have hi12v : i12.val = hl.val / 4 * 268435456 := by
+    rw [hi12, hi11v, Nat.shiftLeft_eq, e2, show (2 : Nat) ^ 28 = 268435456 from rfl]
+    exact Nat.mod_eq_of_lt (by omega)
+  step as ⟨i13, hi13⟩
+  step as ⟨i15, hi15, _⟩
+  have hi15v : i15.val = o.flags.val * 65536 := by
+    rw [hi15, Nat.shiftLeft_eq, core.convert.num.FromU64U8.from_val_eq, e2,
+      show (2 : Nat) ^ 16 = 65536 from rfl]
+    exact Nat.mod_eq_of_lt (by omega)
+  step as ⟨i16, hi16⟩
+  step as ⟨i18, hi18⟩
+  step with put64_spec b1 8#usize i18 (by rw [hb1l]; simp; omega) as ⟨b2, hb2⟩
+  have hW1 : Wire.beBytes 8 i18.val = Wire.beBytes 4 o.acknowledgment.val ++
+      ([Wire.byte (hl.val / 4 * 16), o.flags] ++ Wire.beBytes 2 o.window.val) := by
+    rw [hi18, hi16, hi13, hi9v, hi12v, hi15v, core.convert.num.FromU64U16.from_val_eq,
+      show o.acknowledgment.val * 4294967296 + hl.val / 4 * 268435456 + o.flags.val * 65536 + o.window.val =
+        o.acknowledgment.val * 256 ^ 4 + ((hl.val / 4 * 16) * 256 ^ 3 + (o.flags.val * 256 ^ 2 + o.window.val)) by
+        ring,
+      be_split 4 4 _ _ (by norm_num; omega),
+      show (4 : Nat) = 1 + 3 from rfl, be_split 1 3 _ _ (by norm_num; omega),
+      show (3 : Nat) = 1 + 2 from rfl, be_split 1 2 _ _ (by norm_num; omega)]
+    simp [be_one_nat, Wire.byte_val_self]
+  rw [hW1] at hb2
+  rw [hb1, wr_wr' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)] at hb2
+  have hb2l : b2.length = bytes.length := hlen b2 _ _ _ hZl (by rw [hb2, hb0, hi]) (by simp [Wire.beBytes]; omega)
+  -- A zero checksum and Urgent Pointer.
+  step with put32_spec b2 16#usize _ (by rw [hb2l]; simp; omega) as ⟨b3, hb3⟩
+  have h00 : Wire.beBytes 2 0 = [0#u8, 0#u8] := by simp [Wire.beBytes]; rfl
+  have hW2 : Wire.beBytes 4 (core.convert.num.FromU32U16.from o.urgent).val =
+      [0#u8, 0#u8] ++ Wire.beBytes 2 o.urgent.val := by
+    have hsp := be_split 2 2 0 o.urgent.val (by norm_num; omega)
+    rw [Nat.zero_mul, Nat.zero_add, h00] at hsp
+    rw [core.convert.num.FromU32U16.from_val_eq]
+    exact hsp
+  rw [hW2] at hb3
+  rw [hb2, wr_wr' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)] at hb3
+  have hH : Wire.beBytes 2 o.source_port.val ++ Wire.beBytes 2 o.destination_port.val ++
+      Wire.beBytes 4 o.sequence.val ++ (Wire.beBytes 4 o.acknowledgment.val ++
+      ([Wire.byte (hl.val / 4 * 16), o.flags] ++ Wire.beBytes 2 o.window.val)) ++
+      ([0#u8, 0#u8] ++ Wire.beBytes 2 o.urgent.val) = h20 o hl.val := by
+    simp [h20]
+  rw [hH] at hb3
+  have hb3l : b3.length = bytes.length := hlen b3 _ _ _ hZl (by rw [hb3, hb0, hi]) (by simp; omega)
+  -- The options and `extra`.
+  step with put_options_spec b3 o.options hs (by rw [hb3l]; omega) as ⟨e, b4, he, hb4⟩
   have he' : e.val = 20 + (optBytesR o.options).length := he
-  rw [hb10, wr_wr' _ _ _ _ _ (by simp) (by simp; omega)] at hb11
-  have hb11l := hlen b11 _ _ hb11 (by simp; omega)
-  step with copy_loop_spec extra e extra.length b11 0#usize (by simp) (by rw [hb11l]; omega) as ⟨b12, hb12⟩
-  rw [hb11, he, Nat.add_zero, List.drop_zero, wr_wr' _ _ _ _ _ (by simp) (by simp; omega)] at hb12
-  have hb12l := hlen b12 _ _ hb12 (by simp; omega)
-  step as ⟨pad, hpad⟩
-  have hxl : extra.len.val = extra.length := by simp
-  step with pad_loop_spec hl (hl.val - pad.val) b12 pad (by omega) (by rw [hb12l]; omega) as ⟨b13, hb13⟩
-  rw [hb13, hb12, wr_wr' _ _ _ _ _ (by simp; omega) (by simp; omega)]
-  have hpv : hl.val - pad.val = hl.val - 20 - (optBytesR o.options).length - extra.length := by omega
-  rw [hpv]
+  rw [hb3, wr_wr' _ _ _ _ _ (by simp) (by simp; omega)] at hb4
+  have hb4l : b4.length = bytes.length := hlen b4 _ _ _ hZl (by rw [hb4, hb0, hi]) (by simp; omega)
+  step with copy_loop_spec extra e extra.length b4 0#usize (by simp) (by rw [hb4l]; omega) as ⟨b5, hb5⟩
+  rw [hb4, he, Nat.add_zero, List.drop_zero, wr_wr' _ _ _ _ _ (by simp) (by simp; omega)] at hb5
+  rw [hb5, hb0, hi]
+  rw [wr_pad bytes.val hl.val _ (by omega) (by simp; omega) (by simp; omega) (by omega)]
+  have hc : hl.val - (h20 o hl.val ++ optBytesR o.options ++ extra.val).length =
+      hl.val - 20 - (optBytesR o.options).length - extra.length := by
+    simp only [List.length_append, h20_length, hev]
+    omega
+  rw [hc]
 
 /-- `fixed_sum` is the sum of the fixed header's words, modulo 65535. -/
 theorem fixed_sum_spec (o : segment.Outgoing) (hl : Usize) (h64 : hl.val < 64) :
@@ -2670,7 +2788,7 @@ theorem encode_with_spec (net : segment.Network) (o : segment.Outgoing) (extra p
     have hsll : sl.length = 60 := by
       show sl.val.length = 60
       rw [hsl, Array.repeat_val]; simp
-    step with put_header_spec sl o extra hl hs (by omega) (by omega) as ⟨s1, hs1⟩
+    step with put_header_spec sl o extra hl hs (by omega) (by omega) (by omega) (by omega) as ⟨s1, hs1⟩
     generalize hR : h20 o hl.val ++ optBytesR o.options ++ extra.val ++
       List.replicate (hl.val - 20 - (optBytesR o.options).length - extra.length) 0#u8 = R at hs1
     have hRl : R.length = hl.val := by rw [← hR]; simp; omega
@@ -2752,7 +2870,8 @@ theorem begin_spec (net : segment.Network) (o : segment.Outgoing) (extra header 
       have hfit : 20 + (optBytesR o.options).length + extra.length ≤ (Slice.len header).val := by
         simp only [Slice.len_val]; omega
       have hlb : (Slice.len header).val ≤ header.length := by simp
-      step with put_header_spec header o extra (Slice.len header) hs hfit hlb as ⟨h1, hh1⟩
+      step with put_header_spec header o extra (Slice.len header) hs hfit (by simp only [Slice.len_val]; omega)
+        (by simp only [Slice.len_val]; omega) hlb as ⟨h1, hh1⟩
       have hmx : TcpProtoSpec.maxSegmentLen (netOf net) ≤ 65535 := by
         cases net <;> simp [netOf, TcpProtoSpec.maxSegmentLen]
       have hlv : (Slice.len header).val = header.length := by simp
