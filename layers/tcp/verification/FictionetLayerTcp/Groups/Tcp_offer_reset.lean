@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_FIXED_LEN
 public import FictionetProtoTcp.Groups.segment_Network
-public import FictionetLayerTcp.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
-public import FictionetLayerTcp.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.arrive_Reply
@@ -30,9 +28,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::offer_reset]:
@@ -179,9 +174,9 @@ def Tcp.choose
     Clause0_Buffer Clause0_Rows Clause0_Owed))
   := do
   let (o, self1) ← Tcp.choose_len memoryMemoryInst self now
-  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
+  match o with
+  | none => ok (none, self1)
+  | some len =>
     match self1.prepared with
     | Prepared.Nothing => ok (none, self1)
     | Prepared.Reset =>
@@ -189,18 +184,13 @@ def Tcp.choose
         memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
           self1.owed
       let o1 ← Slice.index_usize s self1.owed_start
-      ok (some (val, o1.ends.network), self1)
+      ok (some (len, o1.ends.network), self1)
     | Prepared.Row «at» =>
       let o1 ←
         memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row
           self1.rows «at»
       match o1 with
       | none => ok (none, self1)
-      | some row => ok (some (val, row.ends.network), self1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let o1 ←
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-        (Std.Usize × fictionet_proto_tcp.segment.Network) residual
-    ok (o1, self1)
+      | some row => ok (some (len, row.ends.network), self1)
 
 end fictionet_layer_tcp

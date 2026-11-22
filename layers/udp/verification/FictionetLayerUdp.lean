@@ -29,6 +29,7 @@ public import FictionetLayerUdp.Groups.Meta_options
 public import FictionetLayerUdp.Groups.Queue
 public import FictionetLayerUdp.Groups.Queue_new
 public import FictionetLayerUdp.Groups.Queue_place
+public import FictionetLayerUdp.Groups.wrap_slot
 public import FictionetLayerUdp.Groups.Queue_reserve
 public import FictionetLayerUdp.Groups.Queue_push
 public import FictionetLayerUdp.Groups.Queue_shorten_last

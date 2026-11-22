@@ -356,10 +356,26 @@ theorem sack_loop_spec (area : Slice U8) (e : Usize) (h40 : area.length ≤ 40) 
     step with be64_in_spec area q (by omega) as ⟨v, hv⟩
     step as ⟨sh, hsh, _⟩
     simp only [lift, bind_ok]
-    step as ⟨arr, harr⟩
+    have hcv : count.val = s.sack_len.val := by simp [hcount]
+    apply WP.spec_bind (show _ ⦃ arr =>
+      arr = s.sack.set count ({ left := UScalar.cast .U32 sh, right := UScalar.cast .U32 v } : segment.SackBlock) ⦄ by
+      rcases (show s.sack_len.val = 0 ∨ s.sack_len.val = 1 ∨ s.sack_len.val = 2 ∨ s.sack_len.val = 3 by omega)
+        with h | h | h | h
+      · have hs : s.sack_len = 0#u8 := UScalar.eq_of_val_eq h
+        have hc0 : count = 0#usize := UScalar.eq_of_val_eq (by rw [hcv, hs]; rfl)
+        rw [hs, hc0]; change s.sack.update 0#usize _ ⦃ _ ⦄; step; assumption
+      · have hs : s.sack_len = 1#u8 := UScalar.eq_of_val_eq h
+        have hc1 : count = 1#usize := UScalar.eq_of_val_eq (by rw [hcv, hs]; rfl)
+        rw [hs, hc1]; change s.sack.update 1#usize _ ⦃ _ ⦄; step; assumption
+      · have hs : s.sack_len = 2#u8 := UScalar.eq_of_val_eq h
+        have hc2 : count = 2#usize := UScalar.eq_of_val_eq (by rw [hcv, hs]; rfl)
+        rw [hs, hc2]; change s.sack.update 2#usize _ ⦃ _ ⦄; step; assumption
+      · have hs : s.sack_len = 3#u8 := UScalar.eq_of_val_eq h
+        have hc3 : count = 3#usize := UScalar.eq_of_val_eq (by rw [hcv, hs]; rfl)
+        rw [hs, hc3]; change s.sack.update 3#usize _ ⦃ _ ⦄; step; assumption)
+    intro arr harr
     step as ⟨len1, hlen1⟩
     step as ⟨s', h1, h2, h3, h4, h5, h6⟩
-    have hcv : count.val = s.sack_len.val := by simp [hcount]
     refine ⟨h1, h2, h3, h4, by omega, ?_⟩
     rw [h6, harr, hlen1, sackBlocks_cons8 _ _ _ (by omega)]
     have hsl : s.sack.val.length = 4 := by simp

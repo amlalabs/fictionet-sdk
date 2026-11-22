@@ -19,9 +19,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::ring::{fictionet_layer_tcp::ring::Ring<B>}::read_at]:
     Source: 'layers/tcp/src/ring.rs'
@@ -53,17 +50,20 @@ def ring.Ring.read_at
       core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
         Std.U8) s { start := «at», «end» := i2 }
     let s3 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s1 s2
-    let out1 := index_mut_back s3
-    let (s4, index_mut_back1) ←
-      core.slice.index.Slice.index_mut
-        (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out1
-        { start := first }
-    let i3 ← count - first
-    let s5 ←
-      core.slice.index.Slice.index
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s
-        { «end» := i3 }
-    let s6 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s4 s5
-    ok (index_mut_back1 s6)
+    if first < count
+    then
+      let out1 := index_mut_back s3
+      let (s4, index_mut_back1) ←
+        core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out1
+          { start := first }
+      let i3 ← count - first
+      let s5 ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s
+          { «end» := i3 }
+      let s6 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s4 s5
+      ok (index_mut_back1 s6)
+    else ok (index_mut_back s3)
 
 end fictionet_layer_tcp

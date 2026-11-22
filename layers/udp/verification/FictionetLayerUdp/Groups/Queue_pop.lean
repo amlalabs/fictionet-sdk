@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerUdp.Groups.Meta
 public import FictionetLayerUdp.Groups.Queue
+public import FictionetLayerUdp.Groups.wrap_slot
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,13 +35,14 @@ def Queue.pop
   if self.len = 0#usize
   then ok self
   else
-    let s ← coreconvertAsRefMSliceMetaInst.as_ref self.meta
-    let entries := Slice.len s
-    let i ← self.start + 1#usize
-    let i1 ← i % entries
-    let i2 ← self.len - 1#usize
-    if i2 = 0#usize
-    then ok { self with start := 0#usize, len := i2, tail := 0#usize }
-    else ok { self with start := i1, len := i2 }
+    let i ← self.len - 1#usize
+    if i = 0#usize
+    then ok { self with start := 0#usize, len := i, tail := 0#usize }
+    else
+      let s ← coreconvertAsRefMSliceMetaInst.as_ref self.meta
+      let entries := Slice.len s
+      let i1 ← self.start + 1#usize
+      let i2 ← wrap_slot i1 entries
+      ok { self with start := i2, len := i }
 
 end fictionet_layer_udp

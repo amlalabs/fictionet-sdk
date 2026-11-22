@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
-public import FictionetLayerTcp.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
-public import FictionetLayerTcp.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
@@ -26,9 +24,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<(), ()>> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::prepare]:
     Source: 'layers/tcp/src/lib.rs'
@@ -43,9 +38,9 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare
     Clause0_Rows Clause0_Owed))
   := do
   let (o, self1) ← Tcp.choose_len memoryMemoryInst self now
-  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
+  match o with
+  | none => ok (none, self1)
+  | some len =>
     match self1.prepared with
     | Prepared.Nothing => ok (none, self1)
     | Prepared.Reset =>
@@ -54,7 +49,7 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare
           self1.owed
       let o1 ← Slice.index_usize s self1.owed_start
       let requested ← send_of o1.ends.network
-      ok (some { len := val, requested, least := 0#usize }, self1)
+      ok (some { len, requested, least := 0#usize }, self1)
     | Prepared.Row «at» =>
       let o1 ←
         memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row
@@ -63,12 +58,6 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare
       | none => ok (none, self1)
       | some row =>
         let requested ← send_of row.ends.network
-        ok (some { len := val, requested, least := 0#usize }, self1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let o1 ←
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-        (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend Unit
-        Unit)) residual
-    ok (o1, self1)
+        ok (some { len, requested, least := 0#usize }, self1)
 
 end fictionet_layer_tcp

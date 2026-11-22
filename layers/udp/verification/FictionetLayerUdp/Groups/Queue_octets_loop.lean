@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerUdp.Groups.Meta
 public import FictionetLayerUdp.Groups.Queue
+public import FictionetLayerUdp.Groups.wrap_slot
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,7 +35,7 @@ def Queue.octets_loop
   then
     let s ← coreconvertAsRefMSliceMetaInst.as_ref t
     let i2 ← i + seen
-    let i3 ← i2 % entries
+    let i3 ← wrap_slot i2 entries
     let m ← Slice.index_usize s i3
     let total2 ← total1 + m.len
     let seen1 ← seen + 1#usize
