@@ -9,7 +9,7 @@ public import FictionetProtoJose.Groups.json_Kind
 public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_number_order
 public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_element_loop
 public import FictionetProtoJose.Groups.indexed_utf8_width
-public import FictionetProtoJose.Groups.indexed_hex
+public import FictionetProtoJose.Groups.indexed_utf8_eq_loop
 public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_strings_loop
 public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_span
 public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_kind
@@ -52,12 +52,7 @@ def indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.member_loop
       | none => ok none
       | some span =>
         let i ← span.start + 1#usize
-        let i1 ← span.end - 1#usize
-        let s ←
-          core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) source
-            { start := i, «end» := i1 }
-        let b ← indexed.ascii_eq s «name»
+        let b ← indexed.text_eq source i «name»
         if b
         then ok cursor
         else
@@ -95,8 +90,6 @@ def indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject (VALUES :
     indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.strings
   string_eq :=
     indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.string_eq
-  copy_string :=
-    indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.copy_string
   has_string :=
     indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.has_string
   copy_text :=
