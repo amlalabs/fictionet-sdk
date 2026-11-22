@@ -193,12 +193,9 @@ def transport.Sockets.takes
       then holding.Sockets.hold_room MemoryInst self
       else ok true
 
-/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_streams::Event<fictionet_core::pool::Id, Clause0_Peer, Clause0_Buffer, Clause0_Info, Clause0_Report, Clause0_Error>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::step]: loop 0:
-    Source: 'engines/sockets/src/lib.rs'
-    Visibility: public -/
-@[rust_loop]
-def
-  Sockets.Insts.Fictionet_coreSMUpEventIdClause0_PeerClause0_BufferClause0_InfoClause0_ReportClause0_Error.step_loop
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::refuses_shown]:
+    Source: 'engines/sockets/src/lib.rs' -/
+def Sockets.refuses_shown
   {M : Type _} {S : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
   {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
   Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
@@ -213,66 +210,16 @@ def
   Clause0_Buffer Clause0_Info Clause0_Report Clause0_Error)))
   (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
   Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
-  Clause0_Message Clause0_Records Clause0_Held Clause0_Links) (inputs : S)
-  (did : Bool) :
-  Result ((Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer
-    Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
-    Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
-    Clause0_Links) × S × Bool)
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links) (inputs : S) :
+  Result Bool
   := do
-  let b ← Sockets.output_room MemoryInst self
-  if b
-  then
-    let o ←
-      fictionet_coreSourceSUpEventIdClause0_PeerClause0_BufferClause0_InfoClause0_ReportClause0_ErrorInst.front
-        inputs
-    match o with
-    | none =>
-      let (o1, inputs1) ←
-        fictionet_coreSourceSUpEventIdClause0_PeerClause0_BufferClause0_InfoClause0_ReportClause0_ErrorInst.next
-          inputs
-      match o1 with
-      | none => ok (self, inputs1, did)
-      | some u =>
-        let self1 ← transport.Sockets.tcp_event MemoryInst self u
-        let (b1, self2) ← Sockets.work MemoryInst self1
-        if b1
-        then
-          Sockets.Insts.Fictionet_coreSMUpEventIdClause0_PeerClause0_BufferClause0_InfoClause0_ReportClause0_Error.step_loop
-            MemoryInst
-            fictionet_coreSourceSUpEventIdClause0_PeerClause0_BufferClause0_InfoClause0_ReportClause0_ErrorInst
-            self2 inputs1 true
-        else
-          Sockets.Insts.Fictionet_coreSMUpEventIdClause0_PeerClause0_BufferClause0_InfoClause0_ReportClause0_Error.step_loop
-            MemoryInst
-            fictionet_coreSourceSUpEventIdClause0_PeerClause0_BufferClause0_InfoClause0_ReportClause0_ErrorInst
-            self2 inputs1 true
-    | some u =>
-      let b1 ← transport.Sockets.takes MemoryInst self u
-      if b1
-      then
-        let (o1, inputs1) ←
-          fictionet_coreSourceSUpEventIdClause0_PeerClause0_BufferClause0_InfoClause0_ReportClause0_ErrorInst.next
-            inputs
-        match o1 with
-        | none => ok (self, inputs1, did)
-        | some u1 =>
-          let self1 ← transport.Sockets.tcp_event MemoryInst self u1
-          let (b2, self2) ← Sockets.work MemoryInst self1
-          if b2
-          then
-            Sockets.Insts.Fictionet_coreSMUpEventIdClause0_PeerClause0_BufferClause0_InfoClause0_ReportClause0_Error.step_loop
-              MemoryInst
-              fictionet_coreSourceSUpEventIdClause0_PeerClause0_BufferClause0_InfoClause0_ReportClause0_ErrorInst
-              self2 inputs1 true
-          else
-            Sockets.Insts.Fictionet_coreSMUpEventIdClause0_PeerClause0_BufferClause0_InfoClause0_ReportClause0_Error.step_loop
-              MemoryInst
-              fictionet_coreSourceSUpEventIdClause0_PeerClause0_BufferClause0_InfoClause0_ReportClause0_ErrorInst
-              self2 inputs1 true
-      else ok (self, inputs, did)
-  else ok (self, inputs, did)
-partial_fixpoint
+  let o ←
+    fictionet_coreSourceSUpEventIdClause0_PeerClause0_BufferClause0_InfoClause0_ReportClause0_ErrorInst.front
+      inputs
+  match o with
+  | none => ok false
+  | some u => let b ← transport.Sockets.takes MemoryInst self u
+              ok (¬ b)
 
 /-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_streams::Event<fictionet_core::pool::Id, Clause0_Peer, Clause0_Buffer, Clause0_Info, Clause0_Report, Clause0_Error>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::step]:
     Source: 'engines/sockets/src/lib.rs'
@@ -300,13 +247,30 @@ def
     Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
     Clause0_Records Clause0_Held Clause0_Links) × S)
   := do
-  let (did, self1) ← Sockets.work MemoryInst self
-  let (self2, inputs1, did1) ←
-    Sockets.Insts.Fictionet_coreSMUpEventIdClause0_PeerClause0_BufferClause0_InfoClause0_ReportClause0_Error.step_loop
-      MemoryInst
+  let (worked, self1) ← Sockets.work MemoryInst self
+  let b ← Sockets.output_room MemoryInst self1
+  let b1 ←
+    Sockets.refuses_shown MemoryInst
       fictionet_coreSourceSUpEventIdClause0_PeerClause0_BufferClause0_InfoClause0_ReportClause0_ErrorInst
-      self1 inputs did
-  if did1
+      self1 inputs
+  let (self2, inputs1, took) ←
+    if b && (¬ b1)
+    then
+      do
+      let (o, inputs2) ←
+        fictionet_coreSourceSUpEventIdClause0_PeerClause0_BufferClause0_InfoClause0_ReportClause0_ErrorInst.next
+          inputs
+      let (s, b2) ←
+        match o with
+        | none => ok (self1, false)
+        | some u =>
+          do
+          let self3 ← transport.Sockets.tcp_event MemoryInst self1 u
+          let (_, self4) ← Sockets.work MemoryInst self3
+          ok (self4, true)
+      ok (s, inputs2, b2)
+    else ok (self1, inputs, false)
+  if worked || took
   then ok (some now, self2, inputs1)
   else
     let o ← Sockets.Insts.Fictionet_coreWake.wake MemoryInst self2
