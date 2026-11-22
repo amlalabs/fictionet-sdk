@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.LinkCast
+public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Refused
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.Host
@@ -64,9 +65,17 @@ def v6.walk (p : Slice Std.U8) : Result v6.Walked := do
     Source: 'layers/ip/src/v6.rs'
     Visibility: public -/
 def v6.refused
-  (host : Host) (now : Std.U64) (cast : fictionet_interface_packets.LinkCast)
-  (p : Slice Std.U8) (why : Refused) :
-  Result Host
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (now : Std.U64)
+  (cast : fictionet_interface_packets.LinkCast) (p : Slice Std.U8)
+  (why : Refused) :
+  Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   := do
   let w ← v6.walk p
   match w with
@@ -87,7 +96,7 @@ def v6.refused
           { «end» := h.end }
       let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
       let s2 ← lift (Array.to_slice (Std.Array.empty Std.U8))
-      v6.report host now cast s s1 s2
+      v6.report memoryMemoryInst host now cast s s1 s2
         { error := { kind := i, code := i1, rest := i2 }, group := false }
   | v6.Walked.Discard => ok host
   | v6.Walked.Problem _ => ok host

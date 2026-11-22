@@ -110,7 +110,7 @@ theorem frames_rfc (s0 : http3.ReadFrame) (input : List U8) (hlen : input.length
     ∃ s o s', (do
         let p ← http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.reset s0
         input.foldlM http3.ReadFrame.Insts.Fictionet_codecParseBytewise.byte p) = ok s ∧
-      http3.ReadFrame.Insts.Fictionet_coreSourceResultFedFrameError.next s = ok (o, s') ∧
+      http3.ReadFrame.Insts.Fictionet_codecMachineSourceResultFedFrameError.next s = ok (o, s') ∧
       match Http3Spec.splitFrames (OCTS input) with
       | ([], _) => (∀ v, o ≠ some (.Ok v)) ∧
           (input ≠ [] → o = none → ∃ e s'',

@@ -2,7 +2,8 @@
 use crate::parse::{Bytewise, pull};
 use crate::view::{Name, Place, Value, View};
 use crate::{Emit, Fed, Parse};
-use fictionet_core::{SM, Source, Time};
+use crate::{SM, Source};
+use fictionet_core::Time;
 
 /// Why bytes are not an unsigned LEB128 number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfacePackets.Groups.LinkCast
+public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_V4
@@ -26,15 +27,24 @@ namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::specific]:
     Source: 'layers/ip/src/v4.rs' -/
 def v4.specific
-  (host : Host) (ours : Bool) :
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (ours : Bool) :
   Result fictionet_interface_datagrams.Specific
   := do
   if ours
   then ok fictionet_interface_datagrams.Specific.Destination
   else
-    if host.config.v4_len > 0#usize
+    if host.v4_len > 0#usize
     then
-      let c ← Array.index_usize host.config.v4 0#usize
+      let s ←
+        memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref
+          host.v4
+      let c ← Slice.index_usize s 0#usize
       let a ← lift (core.num.U32.to_be_bytes c.address)
       ok (fictionet_interface_datagrams.Specific.Own4 a)
     else ok fictionet_interface_datagrams.Specific.Unknown
@@ -42,8 +52,15 @@ def v4.specific
 /-- [fictionet_layer_ip::v4::datagram]:
     Source: 'layers/ip/src/v4.rs' -/
 def v4.datagram
-  (host : Host) (h : v4.V4) (cast : v4.Cast4)
-  (link : fictionet_interface_packets.LinkCast) (packet : Slice Std.U8) :
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (h : v4.V4)
+  (cast : v4.Cast4) (link : fictionet_interface_packets.LinkCast)
+  (packet : Slice Std.U8) :
   Result (fictionet_interface_datagrams.Datagram (Slice Std.U8))
   := do
   let ours ←
@@ -58,7 +75,7 @@ def v4.datagram
     | v4.Cast4.Broadcast => ok true
     | v4.Cast4.Multicast => ok false
     | v4.Cast4.Not => ok false
-  let c ← v4.Host.for_us4 host h.source
+  let c ← v4.Host.for_us4 memoryMemoryInst host h.source
   let source_directed ←
     match c with
     | v4.Cast4.Ours => ok false
@@ -67,7 +84,7 @@ def v4.datagram
     | v4.Cast4.Not => ok false
   let i ← lift (UScalar.cast .U32 h.header)
   let i1 ← lift (UScalar.cast .U32 h.total)
-  let s ← v4.specific host ours
+  let s ← v4.specific memoryMemoryInst host ours
   let b1 ←
     match link with
     | fictionet_interface_packets.LinkCast.Unicast => ok true

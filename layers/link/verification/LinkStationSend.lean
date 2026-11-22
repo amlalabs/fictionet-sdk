@@ -174,57 +174,62 @@ theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P �
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
 
-/-- The address at place `j` of the cache. -/
-def addrAt (self : Link) (j : Nat) : Option U32 := (self.neighbours.val[j]?).map (·.address)
+section Memory
 
-theorem place_of_loop_spec (self : Link) (addr : U32) (a : Usize) (ha : a.val ≤ 8)
-    (before : ∀ j, j < a.val → addrAt self j ≠ some addr) :
-    self.place_of_loop addr a ⦃ k => k.val ≤ 8 ∧ (k.val < 8 → addrAt self k.val = some addr) ∧
-      ∀ j, j < k.val → addrAt self j ≠ some addr ⦄ := by
-  have hn := self.neighbours.property
-  generalize hm : 8 - a.val = m
+variable {M A N O N6 R6 W : Type} (mi : memory.Memory M A N O N6 R6 W)
+
+/-- The address at place `j` of the cache `v`. -/
+def addrAt (v : Slice Neighbour) (j : Nat) : Option U32 := (v.val[j]?).map (·.address)
+
+theorem place_of_loop_spec (v : Slice Neighbour) (addr : U32) (a : Usize) (ha : a.val ≤ v.length)
+    (before : ∀ j, j < a.val → addrAt v j ≠ some addr) :
+    Link.place_of_loop addr v a ⦃ k => k.val ≤ v.length ∧
+      (k.val < v.length → addrAt v k.val = some addr) ∧ ∀ j, j < k.val → addrAt v j ≠ some addr ⦄ := by
+  have hl := Slice.len_val v
+  generalize hm : v.length - a.val = m
   induction m generalizing a with
   | zero =>
     rw [Link.place_of_loop.eq_1]
-    have : a.val = 8 := by omega
-    have : ¬ a < NEIGHBOURS := by simp only [NEIGHBOURS]; scalar_tac
+    have : ¬ a < Slice.len v := by scalar_tac
     simp only [this, ↓reduceIte, WP.spec_ok]
-    simp only [NEIGHBOURS]
-    refine ⟨by decide, fun h => absurd h (by decide), fun j hj => before j (by simp at hj; omega)⟩
+    refine ⟨by omega, fun h => absurd h (by omega), fun j hj => before j (by omega)⟩
   | succ m ih =>
     rw [Link.place_of_loop.eq_1]
-    have hlt : a < NEIGHBOURS := by simp only [NEIGHBOURS]; scalar_tac
+    have hlt : a < Slice.len v := by scalar_tac
     simp only [hlt, ↓reduceIte]
     step*
     · rename_i h
-      have hA : addrAt self a.val = some addr := by
-        simp [addrAt, List.getElem?_eq_getElem (by scalar_tac : a.val < self.neighbours.val.length), ← n_post, h]
+      have hA : addrAt v a.val = some addr := by
+        simp [addrAt, List.getElem?_eq_getElem (by scalar_tac : a.val < v.val.length), ← n_post, h]
       refine ⟨ha, fun _ => hA, before⟩
     · rename_i h
       intro j hj
       by_cases e : j = a.val
       · subst e
-        simp [addrAt, List.getElem?_eq_getElem (by scalar_tac : a.val < self.neighbours.val.length), ← n_post, h]
+        simp [addrAt, List.getElem?_eq_getElem (by scalar_tac : a.val < v.val.length), ← n_post, h]
       · exact before j (by scalar_tac)
-    · scalar_tac
 
-/-- `lookup` finds only a kept neighbour of that address, live at `now`. -/
-theorem lookup_spec (self : Link) (addr : U32) (now : U64) :
-    self.lookup addr now ⦃ r => ∀ dst, r = some dst → addr.val ≠ 0 ∧
-      ∃ n ∈ self.neighbours.val, n.address = addr ∧ now.val < n.until.val ∧ n.link = dst ⦄ := by
-  unfold Link.lookup
-  split
-  · simp
-  · rename_i h0
-    obtain ⟨k, ek, hk1, hk2, -⟩ := ok_of_spec (place_of_loop_spec self addr 0#usize (by simp) (by simp))
-    simp only [Link.place_of, ek, Std.bind_tc_ok, Std.bind_ok]
+/-- `lookup` finds only a kept neighbour of that address in the cache `v`
+its arena holds, live at `now`. -/
+theorem lookup_spec (s : Link M A N O N6 R6 W) (v : Slice Neighbour)
+    (hv : mi.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok v)
+    (addr : U32) (now : U64) :
+    Link.lookup mi s addr now ⦃ r => ∀ dst, r = some dst → addr.val ≠ 0 ∧
+      ∃ n ∈ v.val, n.address = addr ∧ now.val < n.until.val ∧ n.link = dst ⦄ := by
+  have hl := Slice.len_val v
+  unfold Link.lookup Link.place_of
+  simp only [hv, Std.bind_tc_ok, Std.bind_ok]
+  by_cases h0 : addr = 0#u32
+  · simp [h0]
+  · simp only [h0, ↓reduceIte]
+    obtain ⟨k, ek, hk1, hk2, -⟩ := ok_of_spec (place_of_loop_spec v addr 0#usize (by simp) (by simp))
+    simp only [ek, Std.bind_tc_ok, Std.bind_ok]
     split
     · simp
     · rename_i hne
-      have hk : k.val < 8 := by
-        have : k.val ≠ 8 := fun e => hne (by simp only [NEIGHBOURS]; scalar_tac)
+      have hk : k.val < v.length := by
+        have : k.val ≠ v.length := fun e => hne (by scalar_tac)
         omega
-      have hn := self.neighbours.property
       step*
       rename_i hlive
       intro dst hto
@@ -233,45 +238,22 @@ theorem lookup_spec (self : Link) (addr : U32) (now : U64) :
       refine ⟨fun e => h0 (UScalar.eq_of_val_eq (by simpa using e)), n, ?_, ?_, by scalar_tac, rfl⟩
       · rw [n_post]; exact List.getElem_mem _
       · have := hk2 hk
-        simp only [addrAt, List.getElem?_eq_getElem (by scalar_tac : k.val < self.neighbours.val.length),
+        simp only [addrAt, List.getElem?_eq_getElem (by scalar_tac : k.val < v.val.length),
           Option.map_some, Option.some.injEq] at this
         rw [n_post]; exact this
 
-/-- `lookup` at an earlier time finds what it finds later. -/
-theorem lookup_earlier (self : Link) (addr : U32) (t t' : U64) (x : Std.Array U8 6#usize)
-    (le : t'.val ≤ t.val) (h : self.lookup addr t = ok (some x)) : self.lookup addr t' = ok (some x) := by
-  unfold Link.lookup at h ⊢
-  split at h
-  · simp at h
-  · rename_i h0
-    simp only [h0, ↓reduceIte]
-    obtain ⟨k, ek, hk1, -, -⟩ := ok_of_spec (place_of_loop_spec self addr 0#usize (by simp) (by simp))
-    simp only [Link.place_of, ek, Std.bind_tc_ok, Std.bind_ok] at h ⊢
-    split at h
-    · simp at h
-    · rename_i hne
-      simp only [hne, ↓reduceIte]
-      have hk : k.val < 8 := by
-        have : k.val ≠ 8 := fun e => hne (by simp only [NEIGHBOURS]; scalar_tac)
-        omega
-      have hn := self.neighbours.property
-      obtain ⟨n, en, -⟩ := ok_of_spec (Array.index_usize_spec self.neighbours k (by scalar_tac))
-      simp only [en, Std.bind_tc_ok, Std.bind_ok] at h ⊢
-      split at h
-      · have : t' < n.until := by scalar_tac
-        simp only [this, ↓reduceIte]; exact h
-      · simp at h
-
 /-- Where `destination` sends a frame to the IPv4 next hop `a`: broadcast
 for 255.255.255.255, the group's Ethernet address for a host group, else
-the live neighbour of that address. -/
-theorem destination_v4_spec (s : Link) (a : Std.Array U8 4#usize) (t : U64) :
-    s.destination (.V4 a) t ⦃ r => ∀ dst, r = some dst →
+the neighbour of that address in the cache `v`, live at the link's time. -/
+theorem destination_v4_spec (s : Link M A N O N6 R6 W) (v : Slice Neighbour)
+    (hv : mi.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok v)
+    (a : Std.Array U8 4#usize) :
+    Link.destination mi s (.V4 a) ⦃ r => ∀ dst, r = some dst →
       (a.val = [255#u8, 255#u8, 255#u8, 255#u8] ∧ dst = BROADCAST) ∨
       ((a.val.getD 0 0#u8).val / 16 = 14 ∧
         dst.val = [1#u8, 0#u8, 94#u8, a.val.getD 1 0#u8 &&& 127#u8, a.val.getD 2 0#u8, a.val.getD 3 0#u8]) ∨
-      (∃ n ∈ s.neighbours.val, n.address = core.num.U32.from_be_bytes a ∧ n.address.val ≠ 0 ∧
-        t.val < n.until.val ∧ n.link = dst) ⦄ := by
+      (∃ n ∈ v.val, n.address = core.num.U32.from_be_bytes a ∧ n.address.val ≠ 0 ∧
+        s.now.val < n.until.val ∧ n.link = dst) ⦄ := by
   unfold Link.destination
   have ha := a.property
   obtain ⟨x0, x1, x2, x3, hx⟩ : ∃ x0 x1 x2 x3, a.val = [x0, x1, x2, x3] := by
@@ -297,7 +279,7 @@ theorem destination_v4_spec (s : Link) (a : Std.Array U8 4#usize) (t : U64) :
       simp only [UScalar.val, i5_post]
       rfl
     subst e
-    obtain ⟨r, er, hr⟩ := ok_of_spec (lookup_spec s (core.num.U32.from_be_bytes a) t)
+    obtain ⟨r, er, hr⟩ := ok_of_spec (lookup_spec mi s v hv (core.num.U32.from_be_bytes a) s.now)
     rw [er]
     simp only [WP.spec_ok]
     intro dst hd
@@ -305,10 +287,10 @@ theorem destination_v4_spec (s : Link) (a : Std.Array U8 4#usize) (t : U64) :
     exact .inr (.inr ⟨n, hn, hna, by rw [hna]; exact h0, hnt, hnl⟩)
 
 /-- `destination` sends a frame to 255.255.255.255 to broadcast. -/
-theorem destination_broadcast (s : Link) (a : Std.Array U8 4#usize) (t : U64)
+theorem destination_broadcast (s : Link M A N O N6 R6 W) (a : Std.Array U8 4#usize)
     (hb : a.val = [255#u8, 255#u8, 255#u8, 255#u8]) :
-    s.destination (.V4 a) t = ok (some BROADCAST) := by
-  have sp : s.destination (.V4 a) t ⦃ r => r = some BROADCAST ⦄ := by
+    Link.destination mi s (.V4 a) = ok (some BROADCAST) := by
+  have sp : Link.destination mi s (.V4 a) ⦃ r => r = some BROADCAST ⦄ := by
     unfold Link.destination
     have ha := a.property
     step*
@@ -317,6 +299,8 @@ theorem destination_broadcast (s : Link) (a : Std.Array U8 4#usize) (t : U64)
     all_goals simp_all
   obtain ⟨r, er, rfl⟩ := ok_of_spec sp
   exact er
+
+end Memory
 
 theorem ofWire_toNat (x : U8) : (Link.ofWire x).toNat = x.val := rfl
 
@@ -341,72 +325,84 @@ theorem header_bytes (dst src : Link.Eth.Mac) (d : Link.Bytes) :
   have e : (IPV4 : U16).val = Link.Eth.etherTypeIPv4 := by simp [IPV4, Link.Eth.etherTypeIPv4]
   simp only [Link.Eth.header, Link.Eth.Client.lengthType, List.append_nil, Link.u16, to_be16, e]
 
-theorem header_eth (s : Link) (rq : fictionet_interface_packets.Frame Unit)
+section Memory
+
+variable {M A N O N6 R6 W : Type} (mi : memory.Memory M A N O N6 R6 W)
+
+theorem header_eth (s : Link M A N O N6 R6 W) (rq : fictionet_interface_packets.Frame Unit)
     (eth : s.medium = .Ethernet) :
-    Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.header s rq =
+    Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.header mi s rq =
       (do
-        let o ← s.destination rq.next_hop s.now
+        let o ← Link.destination mi s rq.next_hop
         match o with
         | none => ok none
-        | some _ => ok (some { len := HEADER, requested := () })) := by
-  obtain ⟨medium, address, addresses, addresses_len, neighbours, asked, asked_at, owed, owed_start,
-    owed_len, now⟩ := s
+        | some _ => ok (some { len := HEADER, requested := (), least := MIN_FRAME })) := by
+  obtain ⟨medium, address, addresses, addresses_len, neighbours, keep_ms, nd, owed, owed_start,
+    owed_len, now, due⟩ := s
   simp only at eth
   subst eth
   unfold Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.header
   simp only [Std.bind_tc_ok, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
   rfl
 
-theorem wrap_eth (s : Link) (now : U64) (rq : fictionet_interface_packets.Frame Unit) (out : Slice U8)
-    (eth : s.medium = .Ethernet) :
-    Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.wrap s now rq out =
+theorem wrap_eth (s : Link M A N O N6 R6 W) (now : U64) (rq : fictionet_interface_packets.Frame Unit)
+    (out : Slice U8) (a : Std.Array U8 4#usize) (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V4 a) :
+    Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.wrap mi s now rq out =
       (do
-        let o ← s.destination rq.next_hop now
+        let o ← Link.destination mi s (.V4 a)
         match o with
         | none => ok (s, out)
         | some dst => do
-          let i ← ether_type rq.next_hop
+          let i ← ether_type (.V4 a)
           let out1 ← write_header out dst s.address i
           ok (s, out1)) := by
-  obtain ⟨medium, address, addresses, addresses_len, neighbours, asked, asked_at, owed, owed_start,
-    owed_len, now⟩ := s
+  obtain ⟨medium, address, addresses, addresses_len, neighbours, keep_ms, nd, owed, owed_start,
+    owed_len, now', due⟩ := s
   simp only at eth
   subst eth
   unfold Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.wrap
-  simp only [Std.bind_tc_ok, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+  simp only [hop, Std.bind_tc_ok, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
   rfl
 
-/-- On the Ethernet medium, `wrap` for a unit to an IPv4 next hop that
-`header` answered for, at the link's own time, writes the Ethernet header in
-front of the unit; the frame, padded with zero octets to 60 as core's join
-pads it, is one `Eth.SendsIpv4` allows for the datagram over every RFC 826
-table holding the link's live cache entries. -/
-theorem wrap_sends (s : Link) (rq : fictionet_interface_packets.Frame Unit)
+end Memory
+
+/-- On the Ethernet medium, `wrap` at any time `now` for a unit to an IPv4
+next hop that `header` answered for writes the Ethernet header in front of
+the unit; `header` asks for at least 60 octets, and the frame, padded with
+zero octets to that least length as core's join pads it, is one
+`Eth.SendsIpv4` allows for the datagram over every RFC 826 table holding
+the cache entries live at the link's own time: the cache `v` that its
+neighbour arena holds, in any memory `mi`. -/
+theorem wrap_sends {M A N O N6 R6 W : Type} (mi : memory.Memory M A N O N6 R6 W)
+    (s : Link M A N O N6 R6 W) (v : Slice Neighbour)
+    (hv : mi.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok v)
+    (now : U64) (rq : fictionet_interface_packets.Frame Unit)
     (a : Std.Array U8 4#usize) (out : Slice U8) (st : Link.Arp.Station) (tbl : Link.Arp.Table)
     (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
     (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V4 a)
-    (answered : Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.header s rq =
+    (answered : Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.header mi s rq =
       ok (some hd))
     (room : hd.len.val ≤ out.length) (fits : out.length ≤ 1514)
     (hrd : st.hrd = Link.Arp.hrdEthernet) (hw : st.hw = s.address.val.map Link.ofWire)
     (individual : (s.address.val.getD 0 0#u8).val % 2 = 0)
-    (cache : ∀ n ∈ s.neighbours.val, n.address.val ≠ 0 → s.now.val < n.until.val →
+    (cache : ∀ n ∈ v.val, n.address.val ≠ 0 → s.now.val < n.until.val →
       ∀ b : Std.Array U8 4#usize, core.num.U32.from_be_bytes b = n.address →
         (⟨Link.Eth.etherTypeIPv4, b.val.map Link.ofWire, n.link.val.map Link.ofWire⟩ : Link.Arp.Entry) ∈ tbl) :
-    ∃ out', Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.wrap s s.now rq out =
-        ok (s, out') ∧ hd.len.val = 14 ∧ out'.length = out.length ∧
+    ∃ out', Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.wrap mi s now rq out =
+        ok (s, out') ∧ hd.len.val = 14 ∧ hd.least.val = 60 ∧ out'.length = out.length ∧
       out'.val.drop 14 = out.val.drop 14 ∧
       Link.Eth.SendsIpv4 st tbl ⟨a.val.map Link.ofWire, (out.val.drop 14).map Link.ofWire, rq.tos.val⟩
-        (.frame (out'.val.map Link.ofWire ++ List.replicate (60 - out.length) 0)) := by
-  obtain ⟨r, er, hr⟩ := ok_of_spec (destination_v4_spec s a s.now)
-  rw [header_eth s rq eth, hop, er] at answered
+        (.frame (out'.val.map Link.ofWire ++ List.replicate (hd.least.val - out.length) 0)) := by
+  obtain ⟨r, er, hr⟩ := ok_of_spec (destination_v4_spec mi s v hv a)
+  rw [header_eth mi s rq eth, hop, er] at answered
   cases r with
   | none => simp at answered
   | some x =>
     simp only [Std.bind_tc_ok, Std.bind_ok, Result.ok.injEq, Option.some.injEq] at answered
     subst answered
     have h14 : (HEADER : Usize).val = 14 := by simp [HEADER]
-    simp only [h14] at room ⊢
+    have h60 : (MIN_FRAME : Usize).val = 60 := by simp [MIN_FRAME]
+    simp only [h14, h60] at room ⊢
     obtain ⟨out', ew, hw'⟩ := ok_of_spec (write_header_spec out x s.address IPV4 room)
     have hx6 : x.val.length = 6 := x.property
     have ha6 : s.address.val.length = 6 := s.address.property
@@ -417,8 +413,8 @@ theorem wrap_sends (s : Link) (rq : fictionet_interface_packets.Frame Unit)
     have hdrop : out'.val.drop 14 = out.val.drop 14 := by
       rw [hw', List.drop_append, List.drop_append, List.drop_append]
       simp [hx6, ha6, hb2]
-    refine ⟨out', ?_, by simp, hlen, hdrop, ?_⟩
-    · rw [wrap_eth s s.now rq out eth, hop, er]
+    refine ⟨out', ?_, by simp, by simp, hlen, hdrop, ?_⟩
+    · rw [wrap_eth mi s now rq out a eth hop, er]
       simp only [ether_type, Std.bind_tc_ok, Std.bind_ok, ew]
     · refine ⟨hrd, macOf x, macOf s.address, by rw [macOf_toList, hw], ?_, ?_⟩
       · obtain ⟨x0, x1, x2, x3, hx⟩ : ∃ x0 x1 x2 x3, a.val = [x0, x1, x2, x3] := by

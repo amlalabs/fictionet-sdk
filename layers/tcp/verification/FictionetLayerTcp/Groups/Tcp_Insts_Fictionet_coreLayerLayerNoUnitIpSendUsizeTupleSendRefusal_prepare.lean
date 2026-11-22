@@ -2,10 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
-public import FictionetCore.Groups.layer_Rows
 public import FictionetInterfaceDatagrams.Groups.IpSend
-public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.output_Built
+public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.PROTOCOL
 public import FictionetLayerTcp.Groups.Tcp_offer_reset
 @[expose] public section
@@ -25,20 +24,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<usize, ()>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_tcp::Tcp<B, R>}::prepare]:
+/-- [fictionet_layer_tcp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<usize, ()>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::prepare]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendUsizeTupleSendRefusal.prepare
-  {B : Type _} {R : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (fictionet_corelayerRowsRConnInst : fictionet_core.layer.Rows R
-  (conn.Conn B)) (self : Tcp B R) (now : Std.U64) :
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
+  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  (now : Std.U64) :
   Result ((Option (fictionet_core.layer.Header
-    (fictionet_interface_datagrams.IpSend Std.Usize Unit))) × (Tcp B R))
+    (fictionet_interface_datagrams.IpSend Std.Usize Unit))) × (Tcp M
+    Clause0_Buffer Clause0_Rows Clause0_Owed))
   := do
-  let (o, self1) ←
-    Tcp.choose coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      fictionet_corelayerRowsRConnInst self now
+  let (o, self1) ← Tcp.choose memoryMemoryInst self now
   match o with
   | none => ok (none, self1)
   | some p =>

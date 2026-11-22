@@ -61,7 +61,7 @@ def zero16 : Std.Array U8 16#usize := Std.Array.make 16#usize (List.replicate 16
     simp [Icmp4HasError, icmp4MinLength, icmpType, byteAt] at h
     revert h
     decide)
-  (pin := 17288507944745989334)
+  (pin := 9684262325834656242)
 
 #rfc_acceptance IcmpHeaderRfc.icmp6_header_decode
   (witness := ⟨[], trivial⟩)
@@ -73,7 +73,7 @@ def zero16 : Std.Array U8 16#usize := Std.Array.make 16#usize (List.replicate 16
     simp [Icmp6HasError, icmp6IsKnown, icmpType, byteAt] at this
     revert this
     decide)
-  (pin := 11483154907179667704)
+  (pin := 17591772814293438178)
 
 /-- A twenty-octet IPv4 header: version 4, IHL 5, Total Length 20. -/
 def v4Min : List U8 :=
@@ -89,7 +89,7 @@ def v4Min : List U8 :=
     simp [Ipv4HasError, v4Ihl, v4HeaderLen, v4TotalLength, byteAt, be16, beNat, List.range_succ] at h
     revert h
     decide)
-  (pin := 11728008958378731484)
+  (pin := 1778864215942654519)
 
 /-- Four zero octets: an address. -/
 def zero4 : Std.Array U8 4#usize := Std.Array.make 4#usize [0#u8, 0#u8, 0#u8, 0#u8]

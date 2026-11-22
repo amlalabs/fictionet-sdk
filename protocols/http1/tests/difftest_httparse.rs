@@ -19,7 +19,8 @@ mod heads;
 mod httparse_cases;
 
 use fictionet_codec::parse::Fed;
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::{Piece, Time};
 use fictionet_proto_http1::http1::{Asked, ChunkLine, ChunkLineError, ChunkSize};
 pub use heads::Side;
 use heads::{Fields, Head, head_at_every_cut, with_host};

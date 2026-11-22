@@ -238,7 +238,7 @@ theorem settings_emitter_sound (st : http3.Settings) (bytes : Slice U8)
       simp only [List.append_nil] at heq
       obtain ⟨hend, -⟩ := set_end_whole s' ps e hs'
       simp only [hend, Library.result_branch_ok, bind_ok, uncurry_apply_pair,
-        http3.ReadSettings.Insts.Fictionet_coreSourceResultFedSettingsError.next,
+        http3.ReadSettings.Insts.Fictionet_codecMachineSourceResultFedSettingsError.next,
         Library.option_take, core.option.Option.ok_or, fictionet_codec.parse.Fed.found] at h
       split at h
       · simp at h
@@ -254,7 +254,7 @@ theorem settings_emitter_sound (st : http3.Settings) (bytes : Slice U8)
   · have hend : http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.end s' =
         ok (.Ok (), s') := by
       simp [http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.end, hd]
-    simp [hend, http3.ReadSettings.Insts.Fictionet_coreSourceResultFedSettingsError.next,
+    simp [hend, http3.ReadSettings.Insts.Fictionet_codecMachineSourceResultFedSettingsError.next,
       Library.option_take, herr, core.option.Option.ok_or,
       core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,

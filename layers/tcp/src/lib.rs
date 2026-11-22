@@ -19,6 +19,7 @@ mod assemble;
 mod congestion;
 mod conn;
 mod icmp;
+mod memory;
 mod output;
 mod ring;
 mod seq;
@@ -32,6 +33,7 @@ pub use conn::{
     Scaling, Stamps, State, Timers,
 };
 pub use icmp::{Effect, MTU_MIN_V4, MTU_MIN_V6};
+pub use memory::{Arenas, Config, Layout, Memory, layout};
 pub use output::{Built, Plan, Planned, shift_for};
 pub use ring::Ring;
 pub use seq::reached;
@@ -39,8 +41,6 @@ pub use seq::{CYCLE, FAR, lift_seq, wire};
 pub use user::{
     CallError, EPHEMERAL_FIRST, Receive, ephemeral_port, invalid_remote, unspecified_remote,
 };
-
-use core::marker::PhantomData;
 
 use fictionet_core::Address;
 use fictionet_core::ChaCha20;
@@ -87,10 +87,9 @@ pub struct Owed {
     pub flags: u8,
 }
 
-/// How many resets the host holds for sending at once. One more is not
-/// sent, as if lost (RFC 9293 section 3.10.7.1 makes no promise of
-/// delivery).
-pub const OWED_MAX: usize = 4;
+/// The resets a host holds for sending at once by default
+/// ([`Config::resets`]).
+pub const RESETS: usize = 4;
 
 /// What became of a segment from IP.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,14 +113,13 @@ pub enum Prepared {
     Row(usize),
 }
 
-/// The host: its rows, and the resets it owes.
-pub struct Tcp<B, R> {
+/// The host: its rows, and the resets it owes, in the arenas `M` names.
+pub struct Tcp<M: Memory> {
     /// The rows.
-    pub rows: R,
-    /// The rows' buffers' type.
-    pub buffers: PhantomData<B>,
-    /// The resets owed, `owed_len` from `owed_start` round.
-    pub owed: [Owed; OWED_MAX],
+    pub rows: M::Rows,
+    /// The resets owed, `owed_len` from `owed_start` round, in the owed
+    /// arena.
+    pub owed: M::Owed,
     /// Where the first owed lies.
     pub owed_start: usize,
     /// How many.
@@ -308,8 +306,9 @@ pub const fn send_of(network: &Network, len: usize) -> ToIp {
     }
 }
 
-/// A reset owed for nothing.
-const NO_RESET: Owed = Owed {
+/// A reset owed for nothing: the value of an empty place of the owed
+/// arena.
+pub const NO_RESET: Owed = Owed {
     ends: Ends {
         network: Network::V4 {
             source: 0,
@@ -326,20 +325,36 @@ const NO_RESET: Owed = Owed {
 /// TCP's protocol number.
 pub const PROTOCOL: u8 = 6;
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
-    /// A host on `rows`, the key of its ISNs `key`.
-    pub const fn new(rows: R, key: [u8; 32]) -> Self {
-        Self {
-            rows,
-            buffers: PhantomData,
-            owed: [NO_RESET; OWED_MAX],
+/// The place after `at` in a ring of `size` places.
+const fn after(at: usize, size: usize) -> usize {
+    if at + 1 < size { at + 1 } else { 0 }
+}
+
+impl<M: Memory> Tcp<M> {
+    /// A host for `config` on the arenas `arenas`, the key of its ISNs
+    /// `key`; `None` when an arena is smaller than `layout(config)` says.
+    #[must_use]
+    pub fn new(config: &Config, arenas: Arenas<M>, key: [u8; 32]) -> Option<Self> {
+        let need = layout(config);
+        if arenas.rows.count() < need.rows {
+            return None;
+        }
+        if arenas.owed.as_ref().len() < need.owed {
+            return None;
+        }
+        if !memory::buffers_fit(&arenas.rows, &need) {
+            return None;
+        }
+        Some(Self {
+            rows: arenas.rows,
+            owed: arenas.owed,
             owed_start: 0,
             owed_len: 0,
             key,
             turn: 0,
             prepared: Prepared::Nothing,
             built: Built::NONE,
-        }
+        })
     }
 
     /// The row whose connection the segment with `ends` belongs to: a
@@ -431,8 +446,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
     }
 
     /// Queues a reset for `ends`, unless the queue is full.
-    const fn owe(&mut self, ends: Ends, reply: Reply) {
-        if self.owed_len == OWED_MAX {
+    fn owe(&mut self, ends: Ends, reply: Reply) {
+        let places = self.owed.as_mut();
+        let size = places.len();
+        if self.owed_len >= size {
             return;
         }
         let owed = match reply {
@@ -450,7 +467,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
                 flags: RST | ACK,
             },
         };
-        self.owed[(self.owed_start + self.owed_len) % OWED_MAX] = owed;
+        let mut at = self.owed_start + self.owed_len;
+        if at >= size {
+            at -= size;
+        }
+        places[at] = owed;
         self.owed_len += 1;
     }
 
@@ -489,7 +510,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
     pub fn choose(&mut self, now: u64) -> Option<(usize, Network)> {
         if self.owed_len > 0 {
             self.prepared = Prepared::Reset;
-            return Some((segment::FIXED_LEN, self.owed[self.owed_start].ends.network));
+            return Some((
+                segment::FIXED_LEN,
+                self.owed.as_ref()[self.owed_start].ends.network,
+            ));
         }
         let count = self.rows.count();
         let mut at = if self.turn < count { self.turn } else { 0 };
@@ -613,9 +637,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
     }
 
     /// The first reset owed, taken off the queue.
-    const fn take_owed(&mut self) -> Owed {
-        let owed = self.owed[self.owed_start];
-        self.owed_start = (self.owed_start + 1) % OWED_MAX;
+    fn take_owed(&mut self) -> Owed {
+        let places = self.owed.as_ref();
+        let owed = places[self.owed_start];
+        self.owed_start = after(self.owed_start, places.len());
         self.owed_len -= 1;
         owed
     }
@@ -825,7 +850,7 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>>(
 /// addresses and keeps what they carry; it sends its segments down with
 /// the addresses to send them with. It is the top of the chain: its user
 /// calls go to its rows.
-impl<'a, B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Takes<'a> for Tcp<B, R> {
+impl<'a, M: Memory> Takes<'a> for Tcp<M> {
     type Below = FromIp<'a>;
     type Above = ToUser<'a>;
     type Refusal = PortUnreachable<Datagram<&'a [u8]>>;
@@ -868,7 +893,7 @@ impl<'a, B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Takes<'a> for Tcp<B, R>
 
 /// TCP's output: its segments, sent down with the addresses to send them
 /// with.
-impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Layer for Tcp<B, R> {
+impl<M: Memory> Layer for Tcp<M> {
     type Request = NoUnit;
     type Requested = ToIp;
     type Unsendable = SendRefusal;
@@ -912,7 +937,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Layer for Tcp<B, R> {
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Holds for Tcp<B, R> {
+impl<M: Memory> Holds for Tcp<M> {
     /// TCP holds no unit of its own.
     type Answer = ();
 

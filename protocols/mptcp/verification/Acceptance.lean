@@ -20,20 +20,20 @@ namespace MptcpAcceptance
   (mutant mptcp.Parser.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
   (refutes := fun claim => by
     have h := claim [30#u8, 4#u8, 1#u8, 1#u8]
-    simp [mptcp.MptcpOption.parser, mptcp.Parser.Insts.Fictionet_coreSourceResultFedMptcpOptionError.next,
+    simp [mptcp.MptcpOption.parser, mptcp.Parser.Insts.Fictionet_codecMachineSourceResultFedMptcpOptionError.next,
       core.option.Option.take] at h
     exact h ⟨true, false, false⟩ 4 (.capable (.synV1 1 ⟨false, false, 1⟩)) (by rfl))
-  (pin := 104316298034812855)
+  (pin := 14579746405514245879)
 
 #rfc_acceptance MptcpOptionRfc.valid_rfc
   (witness := ⟨[], trivial⟩)
   (mutant mptcp.Parser.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
   (refutes := fun claim => by
     have h := claim [30#u8, 4#u8, 1#u8, 1#u8]
-    simp [mptcp.MptcpOption.parser, mptcp.Parser.Insts.Fictionet_coreSourceResultFedMptcpOptionError.next,
+    simp [mptcp.MptcpOption.parser, mptcp.Parser.Insts.Fictionet_codecMachineSourceResultFedMptcpOptionError.next,
       core.option.Option.take] at h
     exact h ⟨true, false, false⟩ 4 ⟨.capable (.synV1 1 ⟨false, false, 1⟩), by rfl⟩)
-  (pin := 12376798112373242006)
+  (pin := 15911179152065822293)
 
 #rfc_acceptance MptcpOptionRfc.encode_rfc
   (witness := ⟨.Prio false, Array.to_slice (Array.repeat 40#usize 0#u8),

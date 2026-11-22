@@ -39,7 +39,7 @@ two symbols and then possibly EOS, so three calls drain it. -/
 noncomputable def drain : Nat → huffman.Decode → List UInt8 → Except HuffmanError (List UInt8 × huffman.Decode)
   | 0, d, acc => .ok (acc, d)
   | k + 1, d, acc =>
-    match (huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next d).match with
+    match (huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next d).match with
     | .ok (some (.Ok s), d') => drain k d' (acc ++ [oct s])
     | .ok (some (.Err e), _) => .error (errorOf e)
     | .ok (none, d') => .ok (acc, d')
@@ -61,7 +61,7 @@ output produced by previous input bytes. -/
 noncomputable def drainReversed : Nat → huffman.Decode → List UInt8 → Except HuffmanError (List UInt8 × huffman.Decode)
   | 0, d, acc => .ok (acc, d)
   | k + 1, d, acc =>
-    match (huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next d).match with
+    match (huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next d).match with
     | .ok (some (.Ok s), d') => drainReversed k d' (oct s :: acc)
     | .ok (some (.Err e), _) => .error (errorOf e)
     | .ok (none, d') => .ok (acc, d')

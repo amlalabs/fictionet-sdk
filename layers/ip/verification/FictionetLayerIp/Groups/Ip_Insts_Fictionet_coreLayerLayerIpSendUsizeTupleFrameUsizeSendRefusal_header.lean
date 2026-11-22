@@ -5,8 +5,9 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfacePackets.Groups.Frame
+public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
-public import FictionetLayerIp.Groups.reasm_Phase
+public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_wake
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendUsizeTupleFrameUsizeSendRefusal_wrap
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendUsizeTupleFrameUsizeSendRefusal_unsent
@@ -30,50 +31,58 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<usize, ()>, fictionet_interface_packets::Frame<usize>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_ip::Ip<B>}::header]:
+/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<usize, ()>, fictionet_interface_packets::Frame<usize>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::header]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def
   Ip.Insts.Fictionet_coreLayerLayerIpSendUsizeTupleFrameUsizeSendRefusal.header
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : Ip B) (request : fictionet_interface_datagrams.IpSend Std.Usize Unit)
-  :
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (request : fictionet_interface_datagrams.IpSend Std.Usize Unit) :
   Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
     Std.Usize) fictionet_interface_datagrams.SendRefusal)
   := do
-  Host.header_for self.host request
+  Host.header_for memoryMemoryInst self.host request
 
-/-- Trait implementation: [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<usize, ()>, fictionet_interface_packets::Frame<usize>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_ip::Ip<B>}]
+/-- Trait implementation: [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<usize, ()>, fictionet_interface_packets::Frame<usize>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}]
     Source: 'layers/ip/src/lib.rs' -/
 @[reducible]
-def Ip.Insts.Fictionet_coreLayerLayerIpSendUsizeTupleFrameUsizeSendRefusal {B :
-  Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)) :
-  fictionet_core.layer.Layer (Ip B) (fictionet_interface_datagrams.IpSend
+def Ip.Insts.Fictionet_coreLayerLayerIpSendUsizeTupleFrameUsizeSendRefusal {M :
+  Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes) : fictionet_core.layer.Layer (Ip M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes) (fictionet_interface_datagrams.IpSend
   Std.Usize Unit) (fictionet_interface_packets.Frame Std.Usize)
   fictionet_interface_datagrams.SendRefusal := {
   header :=
     Ip.Insts.Fictionet_coreLayerLayerIpSendUsizeTupleFrameUsizeSendRefusal.header
-    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    memoryMemoryInst
   want :=
     Ip.Insts.Fictionet_coreLayerLayerIpSendUsizeTupleFrameUsizeSendRefusal.want
-    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    memoryMemoryInst
   prepare :=
     Ip.Insts.Fictionet_coreLayerLayerIpSendUsizeTupleFrameUsizeSendRefusal.prepare
-    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    memoryMemoryInst
   emit :=
     Ip.Insts.Fictionet_coreLayerLayerIpSendUsizeTupleFrameUsizeSendRefusal.emit
-    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    memoryMemoryInst
   unsent :=
     Ip.Insts.Fictionet_coreLayerLayerIpSendUsizeTupleFrameUsizeSendRefusal.unsent
-    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    memoryMemoryInst
   wrap :=
     Ip.Insts.Fictionet_coreLayerLayerIpSendUsizeTupleFrameUsizeSendRefusal.wrap
-    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    memoryMemoryInst
   wake :=
     Ip.Insts.Fictionet_coreLayerLayerIpSendUsizeTupleFrameUsizeSendRefusal.wake
-    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    memoryMemoryInst
 }
 
 end fictionet_layer_ip

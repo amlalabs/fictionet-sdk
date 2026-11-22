@@ -5,7 +5,8 @@ use fictionet_codec::emit::PutBytes;
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Fed, Parse, Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
-use fictionet_core::{SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::Time;
 use fictionet_proto_hpack::hpack::Literal;
 use fictionet_proto_huffman::huffman::{self, Decode, Encode};
 use fictionet_proto_prefix_int::prefix_int::{self, Integer, PutInteger};
@@ -2414,7 +2415,7 @@ mod tests {
         let first = EncoderInstruction::SetCapacity(128);
         let second = EncoderInstruction::SetCapacity(64);
         let mut inputs =
-            fictionet_core::FromIter([(&first, &[][..]), (&second, &[][..])].into_iter());
+            fictionet_codec::FromIter([(&first, &[][..]), (&second, &[][..])].into_iter());
         assert!(table.step(Time(0), &mut inputs).is_some());
         let remaining = inputs.0.len();
         let before = (table.capacity(), table.size(), table.insert_count());
@@ -2436,7 +2437,7 @@ mod tests {
             {
                 table.step(
                     Time(0),
-                    &mut fictionet_core::FromIter(core::iter::once((
+                    &mut fictionet_codec::FromIter(core::iter::once((
                         &EncoderInstruction::SetCapacity(100),
                         &[][..],
                     ))),
@@ -2459,7 +2460,7 @@ mod tests {
             {
                 table.step(
                     Time(0),
-                    &mut fictionet_core::FromIter(core::iter::once((
+                    &mut fictionet_codec::FromIter(core::iter::once((
                         &instruction,
                         wire.as_slice(),
                     ))),
@@ -2488,7 +2489,7 @@ mod tests {
             {
                 table.step(
                     Time(0),
-                    &mut fictionet_core::FromIter(core::iter::once((
+                    &mut fictionet_codec::FromIter(core::iter::once((
                         &EncoderInstruction::Duplicate(
                             table
                                 .insert_count()
@@ -2505,7 +2506,7 @@ mod tests {
             {
                 table.step(
                     Time(0),
-                    &mut fictionet_core::FromIter(core::iter::once((
+                    &mut fictionet_codec::FromIter(core::iter::once((
                         &EncoderInstruction::SetCapacity(41),
                         &[][..],
                     ))),
@@ -2516,7 +2517,7 @@ mod tests {
             {
                 table.step(
                     Time(0),
-                    &mut fictionet_core::FromIter(core::iter::once((
+                    &mut fictionet_codec::FromIter(core::iter::once((
                         &EncoderInstruction::Duplicate(
                             table
                                 .insert_count()
@@ -2535,7 +2536,7 @@ mod tests {
                 {
                     table.step(
                         Time(0),
-                        &mut fictionet_core::FromIter(core::iter::once((
+                        &mut fictionet_codec::FromIter(core::iter::once((
                             [b'n'; 30].as_slice(),
                             [b'v'; 39].as_slice(),
                         ))),
@@ -2549,7 +2550,7 @@ mod tests {
                 {
                     table.step(
                         Time(0),
-                        &mut fictionet_core::FromIter(core::iter::once((
+                        &mut fictionet_codec::FromIter(core::iter::once((
                             &EncoderInstruction::SetCapacity(101),
                             &[][..],
                         ))),
@@ -2567,7 +2568,7 @@ mod tests {
         {
             table.step(
                 Time(0),
-                &mut fictionet_core::FromIter(core::iter::once((
+                &mut fictionet_codec::FromIter(core::iter::once((
                     &EncoderInstruction::SetCapacity(200),
                     &[][..],
                 ))),
@@ -2578,7 +2579,7 @@ mod tests {
             {
                 table.step(
                     Time(0),
-                    &mut fictionet_core::FromIter(core::iter::once((
+                    &mut fictionet_codec::FromIter(core::iter::once((
                         (b"name").as_slice(),
                         (value).as_slice(),
                     ))),
@@ -2616,7 +2617,7 @@ mod tests {
         {
             table.step(
                 Time(0),
-                &mut fictionet_core::FromIter(core::iter::once((
+                &mut fictionet_codec::FromIter(core::iter::once((
                     &EncoderInstruction::SetCapacity(80),
                     &[][..],
                 ))),
@@ -2856,7 +2857,7 @@ mod tests {
             let result = {
                 encoder.step(
                     Time(0),
-                    &mut fictionet_core::FromIter(core::iter::once((
+                    &mut fictionet_codec::FromIter(core::iter::once((
                         &instruction,
                         source.as_slice(),
                     ))),
@@ -2871,7 +2872,10 @@ mod tests {
                 {
                     decoder.step(
                         Time(0),
-                        &mut fictionet_core::FromIter(core::iter::once((&parsed, wire.as_slice()))),
+                        &mut fictionet_codec::FromIter(core::iter::once((
+                            &parsed,
+                            wire.as_slice(),
+                        ))),
                     );
                     decoder.next().ok_or(Error::Cut)?
                 }?;
@@ -2959,7 +2963,7 @@ mod tests {
         {
             table.step(
                 Time(0),
-                &mut fictionet_core::FromIter(core::iter::once((
+                &mut fictionet_codec::FromIter(core::iter::once((
                     &EncoderInstruction::SetCapacity(128),
                     &[][..],
                 ))),
@@ -2971,7 +2975,7 @@ mod tests {
         {
             table.step(
                 Time(0),
-                &mut fictionet_core::FromIter(core::iter::once((
+                &mut fictionet_codec::FromIter(core::iter::once((
                     (name).as_slice(),
                     (value).as_slice(),
                 ))),
@@ -2984,7 +2988,7 @@ mod tests {
             {
                 table.step(
                     Time(0),
-                    &mut fictionet_core::FromIter(core::iter::once((
+                    &mut fictionet_codec::FromIter(core::iter::once((
                         (b"other").as_slice(),
                         (b"field").as_slice(),
                     ))),

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_complement
 public import FictionetInterfacePackets.Groups.LinkCast
+public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Refused
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Host
@@ -116,15 +117,23 @@ def v4.header_ok4 (p : Slice Std.U8) : Result (Option v4.V4) := do
     Source: 'layers/ip/src/v4.rs'
     Visibility: public -/
 def v4.refused
-  (host : Host) (now : Std.U64) (cast : fictionet_interface_packets.LinkCast)
-  (p : Slice Std.U8) (why : Refused) :
-  Result Host
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (now : Std.U64)
+  (cast : fictionet_interface_packets.LinkCast) (p : Slice Std.U8)
+  (why : Refused) :
+  Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   := do
   let o ← v4.header_ok4 p
   match o with
   | none => ok host
   | some h =>
-    let c ← v4.Host.for_us4 host h.destination
+    let c ← v4.Host.for_us4 memoryMemoryInst host h.destination
     let b ←
       match c with
       | v4.Cast4.Ours => ok true
@@ -141,7 +150,8 @@ def v4.refused
         core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
           { «end» := h.total }
-      v4.report host now cast s h.header { kind := 3#u8, code, rest := 0#u32 }
+      v4.report memoryMemoryInst host now cast s h.header
+        { kind := 3#u8, code, rest := 0#u32 }
     else ok host
 
 end fictionet_layer_ip

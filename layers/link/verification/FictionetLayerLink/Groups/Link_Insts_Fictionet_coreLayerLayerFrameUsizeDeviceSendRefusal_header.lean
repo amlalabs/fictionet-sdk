@@ -6,6 +6,7 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfaceFrames.Groups.Device
 public import FictionetInterfacePackets.Groups.Frame
+public import FictionetLayerLink.Groups.Neighbour
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.MIN_FRAME
@@ -34,11 +35,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<usize>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_link::Link}::header]:
+/-- [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<usize>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::header]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal.header
-  (self : Link) (request : fictionet_interface_packets.Frame Std.Usize) :
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+  (request : fictionet_interface_packets.Frame Std.Usize) :
   Result (fictionet_core.layer.Sending fictionet_interface_frames.Device
     fictionet_interface_datagrams.SendRefusal)
   := do
@@ -56,7 +64,9 @@ def Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal.header
       ok (fictionet_core.layer.Sending.Never
         fictionet_interface_datagrams.SendRefusal.TooLarge)
     else
-      let o ← Link.destination { self with medium := m } request.next_hop
+      let o ←
+        Link.destination memoryMemoryInst { self with medium := m }
+          request.next_hop
       let b1 := core.option.Option.is_some o
       if b1
       then
@@ -73,23 +83,36 @@ def Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal.header
             fictionet_interface_datagrams.SendRefusal.LocalNetwork)
         else ok fictionet_core.layer.Sending.Later
 
-/-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<usize>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_link::Link}]
+/-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<usize>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}]
     Source: 'layers/link/src/lib.rs' -/
 @[reducible]
-def Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal :
-  fictionet_core.layer.Layer Link (fictionet_interface_packets.Frame Std.Usize)
+def Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal {M : Type _}
+  {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _} {Clause0_Own :
+  Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 : Type _}
+  {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses
+  Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
+  Clause0_Owed) : fictionet_core.layer.Layer (Link M Clause0_Addresses
+  Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
+  Clause0_Owed) (fictionet_interface_packets.Frame Std.Usize)
   fictionet_interface_frames.Device fictionet_interface_datagrams.SendRefusal
   := {
   header :=
     Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal.header
+    memoryMemoryInst
   want := Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal.want
+    memoryMemoryInst
   prepare :=
     Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal.prepare
+    memoryMemoryInst
   emit := Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal.emit
+    memoryMemoryInst
   unsent :=
     Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal.unsent
+    memoryMemoryInst
   wrap := Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal.wrap
+    memoryMemoryInst
   wake := Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal.wake
+    memoryMemoryInst
 }
 
 end fictionet_layer_link
