@@ -22,10 +22,10 @@ pub use memory::{Arenas, Config, Layout, Memory, layout, queues_fit};
 
 use fictionet_core::Address;
 use fictionet_core::layer::Rows;
-use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Takes};
+use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::{
-    Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, Query, Reply, Specific,
-    TransportError, Up, Upward,
+    Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, Query, Reply, SendRefusal, Specific,
+    TransportError, Up, Upward, length,
 };
 use fictionet_interface_datagrams_with_ports::{
     BindOutcome, BindRefusal, BindRequest, Delivered, FromUdp, Held, IpAddrs, ReceivePort,
@@ -36,8 +36,9 @@ use fictionet_interface_datagrams_with_ports::{
 /// error.
 pub type FromIp<'a> = Up<Datagram<&'a [u8]>, TransportError<&'a [u8], IcmpMessage>>;
 
-/// UDP's SEND to IP, the datagram written in place behind IP's header.
-pub type ToIp = IpSend<(), ()>;
+/// UDP's SEND to IP, the datagram written in place behind IP's header: the
+/// record carries the datagram's length (RFC 1122 3.4 SEND's `len`).
+pub type ToIp = IpSend<u32, ()>;
 
 /// What UDP gives the layer above (`interfaces/datagrams-with-ports`),
 /// each port named by its row. An ICMP error goes up through the trait as
@@ -828,9 +829,9 @@ const fn fits_family(remote: &Address, len: usize, size4_max: usize, size6_max: 
     }
 }
 
-/// The SEND of a datagram from `local` to `remote` with the TOS and TTL
-/// its entry carries (RFC 1122 3.4, 4.1.4).
-const fn send_of(local: Address, remote: Address, entry: Entry) -> ToIp {
+/// The SEND of a datagram of `len` octets from `local` to `remote` with
+/// the TOS and TTL its entry carries (RFC 1122 3.4, 4.1.4).
+const fn send_of(local: Address, remote: Address, entry: Entry, len: usize) -> ToIp {
     let (tos, hop_limit) = match entry {
         Entry::Outbound { tos, hop_limit, .. } => (tos, hop_limit),
         Entry::Datagram { .. } => (0, None),
@@ -843,7 +844,7 @@ const fn send_of(local: Address, remote: Address, entry: Entry) -> ToIp {
         hop_limit,
         dont_fragment: false,
         options: (),
-        payload: (),
+        payload: length(len),
         receiver_limit: None,
         initializing: false,
     }
@@ -1118,12 +1119,13 @@ impl<M: Memory> Udp<M> {
             Some(a) => a,
             None => unspecified(&req.destination),
         };
+        let tos = match req.tos {
+            Some(t) => t,
+            None => 0,
+        };
         let entry = Entry::Outbound {
             source_port: req.src_port,
-            tos: match req.tos {
-                Some(t) => t,
-                None => 0,
-            },
+            tos,
             hop_limit: req.ttl,
         };
         let count = self.rows.count();
@@ -1138,7 +1140,18 @@ impl<M: Memory> Udp<M> {
             at += 1;
         }
         SendOutcome::Sent {
-            o: send_of(local, req.destination, entry),
+            o: IpSend {
+                source: local,
+                destination: req.destination,
+                protocol: PROTOCOL,
+                tos,
+                hop_limit: req.ttl,
+                dont_fragment: false,
+                options: (),
+                payload: (),
+                receiver_limit: None,
+                initializing: false,
+            },
             reported_source: req.source,
         }
     }
@@ -1248,14 +1261,26 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
     }
 
     fn held_refused(&self, _why: RecvError) {}
+
+    /// What UDP hands up with no datagram, it answers to calls.
+    #[allow(
+        clippy::inline_always,
+        reason = "asked before every prepare: it answers nothing and must cost nothing"
+    )]
+    #[inline(always)]
+    fn pull(&mut self, _now: u64) -> Pulled<ToUser<'a>> {
+        Pulled::Nothing
+    }
 }
 
 impl<M: Memory> Layer for Udp<M> {
     type Request = NoUnit;
     type Requested = ToIp;
+    type Unsendable = SendRefusal;
 
-    fn header(&self, _request: &NoUnit) -> Option<Header<ToIp>> {
-        None
+    /// No layer above sends a unit through UDP: there is no request.
+    fn header(&self, _request: &NoUnit) -> Sending<ToIp, SendRefusal> {
+        Sending::Later
     }
 
     fn want(&mut self, _now: u64, _request: &NoUnit) {}
@@ -1284,6 +1309,7 @@ impl<M: Memory> Layer for Udp<M> {
                         resolved(m.local, self.source4, self.source6),
                         m.remote,
                         m.entry,
+                        HEADER + m.len,
                     ),
                     least: 0,
                 });
@@ -1317,6 +1343,17 @@ impl<M: Memory> Layer for Udp<M> {
             let _ = datagram::write(&addresses, port, m.port, Checksum::Computed, out);
         }
         s.tx.pop();
+        self.turn = at + 1;
+    }
+
+    /// The datagram `prepare` chose can never go: IP answered its SEND with
+    /// an error (RFC 1122 3.4). It is dropped, as one UDP may not send
+    /// (RFC 768: UDP does not guarantee delivery), and the next socket's
+    /// turn comes, as after `emit`.
+    fn unsent(&mut self, _now: u64, _why: SendRefusal) {
+        let at = self.chosen;
+        self.chosen = usize::MAX;
+        self.refuse(at);
         self.turn = at + 1;
     }
 

@@ -25,7 +25,7 @@ theorem pads_nothing {X M P R : Type}
     (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
     (rowsI : fictionet_core.layer.Rows R (Socket M P)) (Pr : Udp X M P R → Prop) :
     PadsNothing
-      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendTupleTupleTuple
+      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
         ⟨refM, mutM, refP, mutP, rowsI⟩) Pr :=
   fun _ rq _ _ _ => nomatch rq
 

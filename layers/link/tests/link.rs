@@ -3,7 +3,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Layer, Takes};
+use fictionet_core::layer::{Arrival, Layer, Sending, Takes};
+use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{Frame, IpInput, LinkCast};
 use fictionet_layer_link::{
@@ -21,10 +22,10 @@ const PEER: [u8; 6] = [2, 0, 0, 0, 0, 2];
 const ME: u32 = 0x0a00_0001;
 const YOU: u32 = 0x0a00_0002;
 
-fn hop(to: u32) -> Frame<()> {
+fn hop(to: u32) -> Frame<u32> {
     Frame {
         next_hop: Address::v4(to),
-        bytes: (),
+        bytes: 40,
         tos: 0,
     }
 }
@@ -148,7 +149,7 @@ fn an_arp_request_for_another_host_teaches_nothing_new() {
 #[test]
 fn an_unresolved_hop_asks_once_a_second_then_frames_once_answered() {
     let mut l = link();
-    assert!(l.header(&hop(YOU)).is_none());
+    assert!(matches!(l.header(&hop(YOU)), Sending::Later));
     l.want(10, &hop(YOU));
     assert_eq!(
         drain(&mut l, 10),
@@ -168,7 +169,9 @@ fn an_unresolved_hop_asks_once_a_second_then_frames_once_answered() {
     assert_eq!(drain(&mut l, 1010).len(), 1);
     let reply = frame(OURS, PEER, 0x0806, &arp(2, PEER, YOU, OURS, ME));
     l.arrive(1011, Wire { bytes: &reply });
-    let h = l.header(&hop(YOU)).expect("resolved");
+    let Sending::Now(h) = l.header(&hop(YOU)) else {
+        panic!("resolved")
+    };
     assert_eq!((h.len, h.least), (HEADER, MIN_FRAME));
     let mut packet = vec![0u8; HEADER + 20];
     l.wrap(1011, &hop(YOU), &mut packet);
@@ -195,7 +198,7 @@ fn an_ip_link_passes_packets_as_they_are() {
         }
         _ => panic!("up"),
     }
-    assert_eq!(l.header(&hop(YOU)).map(|h| h.len), Some(0));
+    assert!(matches!(l.header(&hop(YOU)), Sending::Now(h) if h.len == 0));
 }
 
 #[test]
@@ -247,7 +250,7 @@ fn a_learned_address_expires_after_the_timeout_it_is_set_to() {
     assert_eq!(l.lookup(YOU, 5_099), Some(PEER));
     assert_eq!(l.lookup(YOU, 5_100), None, "the timeout is configurable");
     l.advance(5_100);
-    assert!(l.header(&hop(YOU)).is_none());
+    assert!(matches!(l.header(&hop(YOU)), Sending::Later));
 }
 
 #[test]
@@ -369,4 +372,29 @@ fn the_cache_and_the_ring_are_the_arenas_sizes() {
     assert_eq!(l.lookup(peers[1].1, 20), Some(peers[1].0));
     assert_eq!(l.lookup(peers[2].1, 20), Some(peers[2].0));
     assert_eq!(drain(&mut l, 20).len(), 2, "two places owed");
+}
+
+#[test]
+fn a_frame_the_link_can_never_send_is_refused_with_sends_error() {
+    let mut l = link();
+    let mut big = hop(0xffff_ffff);
+    big.bytes = 1501;
+    assert!(
+        matches!(l.header(&big), Sending::Never(SendRefusal::TooLarge)),
+        "RFC 894: at most 1500 octets"
+    );
+    big.bytes = 1500;
+    assert!(matches!(l.header(&big), Sending::Now(_)));
+    l.addresses_len = 0;
+    assert!(
+        matches!(
+            l.header(&hop(YOU)),
+            Sending::Never(SendRefusal::LocalNetwork)
+        ),
+        "no IPv4 address to ask ARP from"
+    );
+    assert!(
+        matches!(l.header(&hop(0xffff_ffff)), Sending::Now(_)),
+        "broadcast needs no resolution"
+    );
 }

@@ -1788,7 +1788,7 @@ theorem arrive_eq {X M P R : Type}
     (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
     (rowsI : fictionet_core.layer.Rows R (Socket M P)) (self : Udp X M P R) (now : U64)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
-    Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendTupleTupleTuple.arrive
+    Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
       ⟨refM, mutM, refP, mutP, rowsI⟩ self now (.Upward (.Transport proto dg)) =
       Udp.take ⟨refM, mutM, refP, mutP, rowsI⟩ self dg := rfl
 
@@ -2206,7 +2206,7 @@ theorem prepare_loop_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice M
     ∀ (N : Nat) (self : Udp X M P R), total rowsI self.rows n.val = N →
       rowsI.count self.rows = ok n →
       (∀ i s, i.val < n.val → rowsI.row self.rows i = ok (some s) → TxInv refM refP s.tx) →
-      ∃ o self1, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare_loop ⟨refM, mutM, refP, mutP, rowsI⟩ self = ok (o, self1) ∧
+      ∃ o self1, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare_loop ⟨refM, mutM, refP, mutP, rowsI⟩ self = ok (o, self1) ∧
         self1.turn = self.turn ∧ self1.source4 = self.source4 ∧ self1.source6 = self.source6 ∧
         self1.size4_max = self.size4_max ∧ self1.size6_max = self.size6_max ∧
         rowsI.count self1.rows = ok n ∧
@@ -2221,7 +2221,7 @@ theorem prepare_loop_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice M
             refM.as_ref s.tx.meta = ok met ∧ met.val[s.tx.start.val]? = some m ∧
             Udp.sendable ⟨refM, mutM, refP, mutP, rowsI⟩ self1 m = ok true ∧
             HEADER + m.len = ok i ∧ resolved m.local self1.source4 self1.source6 = ok addrR ∧
-            send_of addrR m.remote m.entry = ok rq ∧ h = ⟨i, rq, 0#usize⟩ := by
+            send_of addrR m.remote m.entry i = ok rq ∧ h = ⟨i, rq, 0#usize⟩ := by
   intro N
   induction N using Nat.strong_induction_on with
   | _ N ih =>
@@ -2246,7 +2246,7 @@ theorem prepare_loop_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice M
   · refine ⟨none, { self with chosen := core.num.Usize.MAX }, ?_, rfl, rfl, rfl, rfl, rfl, hn, hinv,
       fun i s0 hi hs0 => ⟨s0, hs0, dropped_refl refM refP (fun x => by
         obtain ⟨y, -, hy, -⟩ := hP x; exact ⟨y, hy⟩) _ s0 (hinv i s0 hi hs0)⟩, ?_⟩
-    · rw [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare_loop]
+    · rw [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare_loop]
       simp [hns]
     · intro i s hi hs
       obtain ⟨k, hk, hkv⟩ := reach a0.val n.val i.val hi
@@ -2291,7 +2291,7 @@ theorem prepare_loop_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice M
       have hsame : ∀ m, Udp.sendable ⟨refM, mutM, refP, mutP, rowsI⟩ self' m =
           Udp.sendable ⟨refM, mutM, refP, mutP, rowsI⟩ self m := fun m => rfl
       refine ⟨o, self1, ?_, h1, h2, h3, h4, h5, h6, h7, fun i0 s0 hi0 hs0 => ?_, h8⟩
-      · rw [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare_loop]
+      · rw [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare_loop]
         simp only [hns, bind_ok, hfirst, hb, Bool.false_eq_true, ↓reduceIte, href]
         exact hloop
       · by_cases hia : i0 = at'
@@ -2322,15 +2322,17 @@ theorem prepare_loop_spec {X M P R : Type} (refM : core.convert.AsRef M (Slice M
       obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len) (by
         simp only [Udp.maxLength] at hsmall; simp only [HEADER]; scalar_tac))
       obtain ⟨addrR, haddrR⟩ := resolved_spec m.local self.source4 self.source6
-      obtain ⟨rq, hrq⟩ : ∃ rq, send_of addrR m.remote m.entry = ok rq := by
-        unfold send_of; split <;> exact ⟨_, rfl⟩
+      obtain ⟨l, hl⟩ : ∃ l, fictionet_interface_datagrams.length i = ok l := by
+        unfold fictionet_interface_datagrams.length; simp only [lift, bind_ok]; split <;> exact ⟨_, rfl⟩
+      obtain ⟨rq, hrq⟩ : ∃ rq, send_of addrR m.remote m.entry i = ok rq := by
+        unfold send_of; split <;> simp [hl]
       refine ⟨some ⟨i, rq, 0#usize⟩,
         { self with chosen := at' }, ?_, rfl, rfl, rfl, rfl, rfl, hn, hinv,
         fun i s0 hi hs0 => ⟨s0, hs0, dropped_refl refM refP (fun x => by
           obtain ⟨y, -, hy, -⟩ := hP x; exact ⟨y, hy⟩) _ s0 (hinv i s0 hi hs0)⟩,
         at', s, met, m, i, addrR, rq, rfl, hatn, hs, hne, hmet,
         by rw [hmdef]; simp [List.getElem?_eq_getElem hst'], ?_, hi, haddrR, hrq, rfl⟩
-      · rw [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare_loop]
+      · rw [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare_loop]
         simp [hns, hfirst, hb, hi, haddrR, hrq]
       · obtain ⟨b', hb', hbv'⟩ := sendable_spec refM mutM refP mutP rowsI { self with chosen := at' } m
         rw [hb']
@@ -2500,7 +2502,7 @@ theorem send_rfc {X M P R : Type}
     (hn : rowsI.count self.rows = ok n)
     (hq : ∀ i s, i.val < n.val → rowsI.row self.rows i = ok (some s) → txInv refM refP s.tx) :
     ∃ o self1,
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare ⟨refM, mutM, refP, mutP, rowsI⟩ self now = ok (o, self1) ∧
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare ⟨refM, mutM, refP, mutP, rowsI⟩ self now = ok (o, self1) ∧
       (∀ i s0, i.val < n.val → rowsI.row self.rows i = ok (some s0) → ∃ s1,
         rowsI.row self1.rows i = ok (some s1) ∧ s1.port = s0.port ∧ s1.address = s0.address ∧
         s1.rx = s0.rx ∧ s1.tx.meta = s0.tx.meta ∧ s1.tx.payload = s0.tx.payload ∧
@@ -2544,7 +2546,7 @@ theorem send_rfc {X M P R : Type}
             ∃ A : Udp.IpAddrs, ipOf h.requested.source h.requested.destination A ∧
             ∀ out : Slice U8, out.length = h.len.val →
               ∃ self2 out',
-                Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.emit ⟨refM, mutM, refP, mutP, rowsI⟩ self1 now out = ok (self2, out') ∧
+                Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit ⟨refM, mutM, refP, mutP, rowsI⟩ self1 now out = ok (self2, out') ∧
                 octs out'.val = Udp.layout ⟨sp.val, m.port.val,
                     octs ((pay.val.drop m.offset.val).take m.len.val)⟩
                   (Udp.transmittedChecksum (Udp.computedChecksum A (Udp.layout ⟨sp.val,
@@ -2576,8 +2578,10 @@ theorem send_rfc {X M P R : Type}
       rw [List.getElem?_eq_getElem hst', Option.some.injEq] at hmm; exact hmm.symm
     obtain ⟨hfit, sp, tos, hl, hent⟩ := hk 0 (by omega) m
       (by rw [Nat.add_zero, Nat.mod_eq_of_lt hst']; exact hmm)
+    obtain ⟨l, hl'⟩ : ∃ l, fictionet_interface_datagrams.length i = ok l := by
+      unfold fictionet_interface_datagrams.length; simp only [lift, bind_ok]; split <;> exact ⟨_, rfl⟩
     rw [hent] at hrq
-    simp only [send_of, Result.ok.injEq] at hrq
+    simp [send_of, hl'] at hrq
     subst hrq
     have hsmall : m.len.val + 8 ≤ Udp.maxLength := by
       obtain ⟨b2, hb2, hb2v⟩ := fits_family_ok m.remote m.len self1.size4_max self1.size6_max
@@ -2674,10 +2678,10 @@ theorem send_rfc {X M P R : Type}
       obtain ⟨q', hq'⟩ := pop_spec refM mutM refP mutP s.tx met hmet hne hst'
       obtain ⟨t1, ht1', -⟩ := ok_of_spec (Usize.add_spec (x := self1.chosen) (y := 1#usize) (by
         rw [hch]; have := n.hBounds; scalar_tac))
-      have hemit : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.emit ⟨refM, mutM, refP, mutP, rowsI⟩ self1 now out =
+      have hemit : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit ⟨refM, mutM, refP, mutP, rowsI⟩ self1 now out =
           ok ((⟨back (some ⟨s.port, s.address, s.remote, s.rx, q'⟩), t1, core.num.Usize.MAX, self1.source4,
             self1.source6, self1.size4_max, self1.size6_max⟩ : Udp X M P R), out2) := by
-        unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.emit
+        unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
         have hlenout : Slice.len out = i := UScalar.eq_of_val_eq (by rw [slice_len_val, hout])
         rw [← hs4, ← hs6] at haddrR
         rw [hch] at ht1' ⊢
