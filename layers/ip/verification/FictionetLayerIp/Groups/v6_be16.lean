@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_PairRefusal
-public import FictionetLayerBoundary.Groups.Cast
-public import FictionetLayerBoundary.Groups.PortRefusal
+public import FictionetInterfaceDatagrams.Groups.PortUnreachable
+public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.v6_ICMP6
@@ -65,10 +65,10 @@ def v6.walk (p : Slice Std.U8) : Result v6.Walked := do
     Source: 'layers/ip/src/v6.rs'
     Visibility: public -/
 def v6.refused
-  (host : Host) (now : Std.U64) (cast : fictionet_layer_boundary.Cast)
+  (host : Host) (now : Std.U64) (cast : fictionet_interface_packets.LinkCast)
   (p : Slice Std.U8)
-  (why : fictionet_core.layer.PairRefusal fictionet_layer_boundary.PortRefusal)
-  :
+  (why : fictionet_core.layer.PairRefusal
+  (fictionet_interface_datagrams.PortUnreachable Unit)) :
   Result Host
   := do
   let w ← v6.walk p

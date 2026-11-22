@@ -6,12 +6,12 @@
 
 use fictionet_codec::checksum::{Internet, internet};
 use fictionet_codec::parse::Bytewise;
+use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, PairRefusal, Range};
-use fictionet_layer_boundary::{
-    Addresses, Cast, Datagram, Frame, Kind, Message, PortRefusal, Version,
-};
+use fictionet_interface_datagrams::{Datagram, PortUnreachable, Up, Upward};
+use fictionet_interface_packets::{IpInput, LinkCast, Taken};
 use fictionet_layer_ip::{
-    BURST, Cidr4, Cidr6, Config, Ip, Phase, Walked, header_ok4, reassembly_bytes, walk,
+    Above, BURST, Cidr4, Cidr6, Config, Ip, Phase, Walked, header_ok4, reassembly_bytes, walk,
 };
 
 const ME: u32 = 0x0a00_0001;
@@ -37,13 +37,13 @@ fn ip() -> Layer4 {
     Ip::new(c, vec![0; reassembly_bytes(1504)])
 }
 
-const V4: Frame = Frame {
-    version: Version::V4,
-    cast: Cast::Unicast,
+const V4: IpInput<()> = IpInput::Ipv4 {
+    bytes: (),
+    link: LinkCast::Unicast,
 };
-const V6: Frame = Frame {
-    version: Version::V6,
-    cast: Cast::Unicast,
+const V6: IpInput<()> = IpInput::Ipv6 {
+    bytes: (),
+    multicast: false,
 };
 
 /// An IPv4 fragment: offset in eight-octet units, More Fragments, TOS.
@@ -111,11 +111,23 @@ fn drain(l: &mut Layer4, now: u64) -> Vec<Vec<u8>> {
     out
 }
 
-fn held_range(a: Arrival<Datagram, fictionet_layer_boundary::Blank>) -> Range<Datagram> {
+fn held_range(a: Arrival<Above, Taken>) -> Range<Above> {
     match a {
         Arrival::Held(r) => r,
         other => panic!("held, not {other:?}"),
     }
+}
+
+/// The datagram and its protocol a range goes up with.
+fn transport(r: &Range<Above>) -> (u8, Datagram<()>) {
+    match r.said {
+        Up::Upward(Upward::Transport { protocol, d }) => (protocol, d),
+        _ => panic!("a datagram for a transport"),
+    }
+}
+
+fn done(a: Arrival<Above, Taken>) -> bool {
+    matches!(a, Arrival::Done)
 }
 
 /// Octets 0, 1, 2, ... of `n` octets.
@@ -127,14 +139,15 @@ fn counting(n: usize) -> Vec<u8> {
 fn ipv4_fragments_are_reassembled_and_handed_up_from_the_layer() {
     let mut l = ip();
     let data = counting(24);
-    assert_eq!(
-        l.arrive(0, &V4, &frag4(17, 7, 0, true, 0, &data[..16])),
-        Arrival::Done
-    );
+    assert!(done(l.arrive(
+        0,
+        &V4,
+        &frag4(17, 7, 0, true, 0, &data[..16])
+    )));
     let r = held_range(l.arrive(5, &V4, &frag4(17, 7, 2, false, 0, &data[16..])));
-    assert_eq!((r.start, r.end), (20, 44));
-    assert_eq!(r.said.protocol, 17);
-    assert_eq!(r.said.kind, Kind::Payload);
+    assert_eq!((r.start, r.end), (0, 44));
+    let (protocol, d) = transport(&r);
+    assert_eq!((protocol, d.start, d.end), (17, 20, 44));
     let d = l.held().to_vec();
     let h = header_ok4(&d).expect("the whole datagram's header, its checksum right");
     assert_eq!((h.total, h.fragment, h.protocol), (44, false, 17));
@@ -152,7 +165,7 @@ fn ipv4_fragments_in_any_order_with_overlaps_keep_the_later_copy() {
     l.arrive(0, &V4, &frag4(6, 9, 1, true, 0, &[0xaa; 16]));
     l.arrive(0, &V4, &frag4(6, 9, 2, true, 0, &data[16..24]));
     let r = held_range(l.arrive(0, &V4, &frag4(6, 9, 0, true, 0, &data[..16])));
-    assert_eq!((r.start, r.end), (20, 52));
+    assert_eq!((r.start, r.end, transport(&r).1.start), (0, 52, 20));
     assert_eq!(&l.held()[20..], &data[..], "the offset-zero copy came last");
     l.release();
 }
@@ -161,27 +174,18 @@ fn ipv4_fragments_in_any_order_with_overlaps_keep_the_later_copy() {
 fn ipv4_fragments_that_break_the_rules_are_not_reassembled() {
     let mut l = ip();
     // More Fragments set on a length not a multiple of eight.
-    assert_eq!(
-        l.arrive(0, &V4, &frag4(17, 1, 0, true, 0, &[1; 12])),
-        Arrival::Done
-    );
+    assert!(done(l.arrive(0, &V4, &frag4(17, 1, 0, true, 0, &[1; 12]))));
     assert!(l.reasm.slots.iter().all(|s| s.phase == Phase::Free));
     // Two last fragments that end in different places.
     l.arrive(0, &V4, &frag4(17, 2, 0, true, 0, &[1; 8]));
     l.arrive(0, &V4, &frag4(17, 2, 1, false, 0, &[1; 8]));
     l.release();
     l.arrive(0, &V4, &frag4(17, 3, 1, false, 0, &[1; 8]));
-    assert_eq!(
-        l.arrive(0, &V4, &frag4(17, 3, 2, false, 0, &[1; 8])),
-        Arrival::Done
-    );
+    assert!(done(l.arrive(0, &V4, &frag4(17, 3, 2, false, 0, &[1; 8]))));
     assert!(l.reasm.slots.iter().all(|s| s.phase == Phase::Free));
     // CE with Not-ECT (RFC 3168 section 5.3).
     l.arrive(0, &V4, &frag4(17, 4, 0, true, 3, &[1; 8]));
-    assert_eq!(
-        l.arrive(0, &V4, &frag4(17, 4, 1, false, 0, &[1; 8])),
-        Arrival::Done
-    );
+    assert!(done(l.arrive(0, &V4, &frag4(17, 4, 1, false, 0, &[1; 8]))));
 }
 
 #[test]
@@ -201,7 +205,7 @@ fn a_576_octet_datagram_in_fragments_is_reassembled() {
     while offset + 64 < data.len() {
         let part = &data[offset..offset + 64];
         let a = l.arrive(0, &V4, &frag4(17, 11, (offset / 8) as u16, true, 0, part));
-        assert_eq!(a, Arrival::Done);
+        assert!(done(a));
         offset += 64;
     }
     let last = frag4(17, 11, (offset / 8) as u16, false, 0, &data[offset..]);
@@ -219,10 +223,11 @@ fn a_reassembled_echo_is_answered() {
     let sum = internet(&echo);
     echo[2..4].copy_from_slice(&sum.to_be_bytes());
     l.arrive(0, &V4, &frag4(1, 12, 0, true, 0, &echo[..16]));
-    assert_eq!(
-        l.arrive(0, &V4, &frag4(1, 12, 2, false, 0, &echo[16..])),
-        Arrival::Done
-    );
+    assert!(done(l.arrive(
+        0,
+        &V4,
+        &frag4(1, 12, 2, false, 0, &echo[16..])
+    )));
     let out = drain(&mut l, 0);
     assert_eq!(out.len(), 1);
     assert_eq!(out[0][20], 0, "an Echo Reply");
@@ -256,7 +261,7 @@ fn a_refused_reassembled_datagram_is_answered_with_port_unreachable() {
     l.arrive(0, &V4, &frag4(17, 15, 0, true, 0, &counting(16)));
     held_range(l.arrive(0, &V4, &frag4(17, 15, 2, false, 0, &[7; 8])));
     let quoted = l.held()[..28].to_vec();
-    l.refused_held(0, PairRefusal::Refused(PortRefusal::Unreachable));
+    l.refused_held(0, PairRefusal::Refused(PortUnreachable { datagram: () }));
     l.release();
     let out = drain(&mut l, 0);
     assert_eq!(out.len(), 1);
@@ -269,12 +274,10 @@ fn ipv6_fragments_are_reassembled_into_the_original_packet() {
     let mut l = ip();
     let mut udp = vec![0x10, 0x00, 0x00, 0x35, 0, 24, 0, 0];
     udp.extend_from_slice(&counting(16));
-    assert_eq!(
-        l.arrive(0, &V6, &frag6(7, 0, true, 17, &udp[..16])),
-        Arrival::Done
-    );
+    assert!(done(l.arrive(0, &V6, &frag6(7, 0, true, 17, &udp[..16]))));
     let r = held_range(l.arrive(0, &V6, &frag6(7, 2, false, 17, &udp[16..])));
-    assert_eq!((r.start, r.end, r.said.protocol), (40, 64, 17));
+    let (protocol, d) = transport(&r);
+    assert_eq!((r.start, r.end, protocol, d.start), (0, 64, 17, 40));
     let d = l.held().to_vec();
     assert_eq!(
         d,
@@ -289,7 +292,10 @@ fn an_atomic_ipv6_fragment_goes_up_in_place() {
     let mut l = ip();
     let p = frag6(8, 0, false, 17, &[0; 8]);
     match l.arrive(0, &V6, &p) {
-        Arrival::Up(r) => assert_eq!((r.start, r.end, r.said.protocol), (48, 56, 17)),
+        Arrival::Up(r) => {
+            let (protocol, d) = transport(&r);
+            assert_eq!((r.end, protocol, d.start, d.end), (56, 17, 48, 56));
+        }
         other => panic!("up, not {other:?}"),
     }
 }
@@ -298,14 +304,10 @@ fn an_atomic_ipv6_fragment_goes_up_in_place() {
 fn overlapping_ipv6_fragments_abandon_the_packet_silently() {
     let mut l = ip();
     l.arrive(0, &V6, &frag6(9, 0, true, 17, &[1; 16]));
-    assert_eq!(
-        l.arrive(0, &V6, &frag6(9, 1, true, 17, &[2; 16])),
-        Arrival::Done
-    );
+    assert!(done(l.arrive(0, &V6, &frag6(9, 1, true, 17, &[2; 16]))));
     assert_eq!(l.reasm.slots[0].phase, Phase::Abandoned);
-    assert_eq!(
-        l.arrive(0, &V6, &frag6(9, 2, false, 17, &[3; 8])),
-        Arrival::Done,
+    assert!(
+        done(l.arrive(0, &V6, &frag6(9, 2, false, 17, &[3; 8]))),
         "RFC 5722: later fragments of it are dropped too"
     );
     assert!(drain(&mut l, 1).is_empty(), "no ICMP error");
@@ -383,10 +385,7 @@ fn an_icmp_error_goes_up_to_the_transport_it_quotes() {
     sent[12..16].copy_from_slice(&ME.to_be_bytes());
     sent[16..20].copy_from_slice(&YOU.to_be_bytes());
     sent[20..28].copy_from_slice(&[0x10, 0, 0, 0x35, 0, 8, 0, 0]);
-    for (code, rest, message) in [
-        (3u8, 0u32, Message::Unreachable(3)),
-        (4, 1400, Message::TooBig(1400)),
-    ] {
+    for (code, rest) in [(3u8, 0u32), (4, 1400)] {
         let mut icmp = vec![3, code, 0, 0];
         icmp.extend_from_slice(&rest.to_be_bytes());
         icmp.extend_from_slice(&sent);
@@ -395,18 +394,19 @@ fn an_icmp_error_goes_up_to_the_transport_it_quotes() {
         let p = frag4(1, 99, 0, false, 0, &icmp);
         match l.arrive(0, &V4, &p) {
             Arrival::Up(r) => {
-                assert_eq!(&p[r.start..r.end], &sent[20..], "the quoted UDP header");
+                let Up::Upward(Upward::Error { protocol, e }) = r.said else {
+                    panic!("an error for a transport");
+                };
+                assert_eq!(protocol, 17);
+                let packet = &p[r.start..r.end];
+                assert_eq!(e.quoted_in(packet), &sent[20..], "the quoted UDP header");
+                assert_eq!(e.original_header_in(packet), &sent[..20]);
                 assert_eq!(
-                    r.said,
-                    Datagram {
-                        addresses: Addresses::V4 {
-                            source: ME,
-                            destination: YOU
-                        },
-                        protocol: 17,
-                        kind: Kind::Error(message),
-                    }
+                    e.original_ends_in(packet),
+                    (Address::v4(ME), Address::v4(YOU))
                 );
+                let m = e.message_in(packet);
+                assert_eq!((m.kind, m.code, m.rest), (3, code, rest.to_be_bytes()));
             }
             other => panic!("up, not {other:?}"),
         }
@@ -425,9 +425,14 @@ fn an_icmpv6_packet_too_big_goes_up_to_the_transport_it_quotes() {
     let p = v6(58, YOU6, ME6, &icmp);
     match l.arrive(0, &V6, &p) {
         Arrival::Up(r) => {
-            assert_eq!(&p[r.start..r.end], &sent[40..]);
-            assert_eq!(r.said.kind, Kind::Error(Message::TooBig(1280)));
-            assert_eq!(r.said.protocol, 6);
+            let Up::Upward(Upward::Error { protocol, e }) = r.said else {
+                panic!("an error for a transport");
+            };
+            assert_eq!(protocol, 6);
+            assert_eq!(e.quoted_in(&p), &sent[40..]);
+            let m = e.message_in(&p);
+            assert_eq!((m.kind, m.rest), (2, 1280u32.to_be_bytes()));
+            assert!(e.ipv6_in(&p));
         }
         other => panic!("up, not {other:?}"),
     }

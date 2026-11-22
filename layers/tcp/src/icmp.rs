@@ -1,12 +1,56 @@
 //! ICMP errors about a connection's segments (RFC 1122 section 4.2.3.9,
 //! RFC 5461, RFC 5927, RFC 1191 and RFC 8201).
 
-use fictionet_layer_boundary::Message;
+use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_proto_tcp::segment::Network;
 
 use crate::arrive::TIMESTAMPS_LEN;
 use crate::conn::{Conn, Stamps, State};
 use crate::seq::lift_seq;
+
+/// What an ICMP or `ICMPv6` message says, as TCP acts on it (RFC 792,
+/// RFC 1191 section 4, RFC 4443 sections 3.1 to 3.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reading {
+    /// Source Quench (ICMP type 4).
+    Quench,
+    /// Fragmentation needed and DF set (ICMP type 3, code 4, the Next-Hop
+    /// MTU in the low sixteen of the four octets), or Packet Too Big
+    /// (`ICMPv6` type 2, all thirty-two): the MTU reported.
+    TooBig(u32),
+    /// Protocol or Port Unreachable (ICMP type 3, codes 2 and 3; `ICMPv6`
+    /// type 1, code 4): the hard errors of RFC 1122 section 4.2.3.9.
+    Hard,
+    /// Any other error: soft.
+    Soft,
+}
+
+/// What `message`, an ICMP message (`v6` false) or an `ICMPv6` one, says.
+const fn reading(message: IcmpMessage, v6: bool) -> Reading {
+    let r = message.rest;
+    if v6 {
+        if message.kind == 2 {
+            let mtu = ((r[0] as u32) << 24) | ((r[1] as u32) << 16) | ((r[2] as u32) << 8);
+            return Reading::TooBig(mtu | r[3] as u32);
+        }
+        if (message.kind == 1) & (message.code == 4) {
+            return Reading::Hard;
+        }
+        return Reading::Soft;
+    }
+    if message.kind == 4 {
+        return Reading::Quench;
+    }
+    if message.kind == 3 {
+        if message.code == 4 {
+            return Reading::TooBig(((r[2] as u32) << 8) | r[3] as u32);
+        }
+        if (message.code == 2) | (message.code == 3) {
+            return Reading::Hard;
+        }
+    }
+    Reading::Soft
+}
 
 /// What an ICMP error does to its connection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,8 +73,8 @@ pub const MTU_MIN_V4: u32 = 68;
 pub const MTU_MIN_V6: u32 = 1280;
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
-    /// An ICMP error `message` about this connection's segment whose
-    /// sequence number was `seq`.
+    /// An ICMP error `message` (an `ICMPv6` one when `v6`) about this
+    /// connection's segment whose sequence number was `seq`.
     ///
     /// The error counts only when the quoted sequence number is one this
     /// end sent and has not seen acknowledged, SND.UNA up to SND.NXT (RFC
@@ -45,8 +89,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// the application (RFC 1122 section 4.2.3.9: "TCP MUST NOT abort the
     /// connection, and it SHOULD make the information available to the
     /// application").
-    pub fn icmp_error(&mut self, message: Message, seq: u32) -> Effect {
-        if matches!(message, Message::Quench) {
+    pub fn icmp_error(&mut self, message: IcmpMessage, v6: bool, seq: u32) -> Effect {
+        let said = reading(message, v6);
+        if matches!(said, Reading::Quench) {
             return Effect::Kept;
         }
         let position = lift_seq(self.send.una, seq);
@@ -56,14 +101,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if position >= self.send.next {
             return Effect::Kept;
         }
-        if let Message::TooBig(mtu) = message {
+        if let Reading::TooBig(mtu) = said {
             self.path_mtu(mtu);
             return Effect::Kept;
         }
-        let hard = match message {
-            Message::Unreachable(code) => (code == 2) | (code == 3),
-            _ => false,
-        };
+        let hard = matches!(said, Reading::Hard);
         let opening = matches!(self.state, State::SynSent);
         if hard & opening {
             return Effect::Abort;

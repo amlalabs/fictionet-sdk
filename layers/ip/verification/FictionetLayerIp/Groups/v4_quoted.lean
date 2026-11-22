@@ -2,13 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Range
-public import FictionetLayerBoundary.Groups.Addresses
-public import FictionetLayerBoundary.Groups.Blank
-public import FictionetLayerBoundary.Groups.Datagram
-public import FictionetLayerBoundary.Groups.Kind
-public import FictionetLayerBoundary.Groups.Message
+public import FictionetInterfaceDatagrams.Groups.Errored
+public import FictionetInterfaceDatagrams.Groups.PathNotice
+public import FictionetInterfaceDatagrams.Groups.Specific
+public import FictionetInterfaceDatagrams.Groups.Upward
+public import FictionetInterfacePackets.Groups.Taken
 public import FictionetLayerIp.Groups.v4_HEADER
-public import FictionetLayerIp.Groups.v4_be32
 public import FictionetLayerIp.Groups.v4_V4
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -30,46 +29,58 @@ namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::quoted]:
     Source: 'layers/ip/src/v4.rs' -/
 def v4.quoted
-  (h : v4.V4) (message : Slice Std.U8) (m : fictionet_layer_boundary.Message) :
-  Result (fictionet_core.layer.Arrival fictionet_layer_boundary.Datagram
-    fictionet_layer_boundary.Blank)
+  (h : v4.V4) (fragments : Bool) (d : Slice Std.U8) :
+  Result (fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
+    (fictionet_interface_datagrams.Datagram Unit)
+    (fictionet_interface_datagrams.Errored Unit))
+    fictionet_interface_packets.Taken)
   := do
+  let i ← h.header + 8#usize
   let quote ←
-    core.slice.index.Slice.index
-      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) message
-      { start := 8#usize }
-  let i := Slice.len quote
-  if i < v4.HEADER
+    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+      Std.U8) d { start := i, «end» := h.total }
+  let i1 := Slice.len quote
+  if i1 < v4.HEADER
   then ok fictionet_core.layer.Arrival.Done
   else
-    let i1 ← Slice.index_usize quote 0#usize
-    let i2 ← i1 >>> 4#i32
-    if i2 != 4#u8
+    let i2 ← Slice.index_usize quote 0#usize
+    let i3 ← i2 >>> 4#i32
+    if i3 != 4#u8
     then ok fictionet_core.layer.Arrival.Done
     else
-      let i3 ← lift (i1 &&& 15#u8)
-      let i4 ← lift (UScalar.cast .Usize i3)
-      let header ← i4 * 4#usize
-      let i5 ← header + 8#usize
-      let i6 := Slice.len quote
-      if (header < v4.HEADER) || (i5 > i6)
+      let i4 ← lift (i2 &&& 15#u8)
+      let i5 ← lift (UScalar.cast .Usize i4)
+      let header ← i5 * 4#usize
+      let i6 ← header + 8#usize
+      let i7 := Slice.len quote
+      if (header < v4.HEADER) || (i6 > i7)
       then ok fictionet_core.layer.Arrival.Done
       else
-        let i7 ← h.header + 8#usize
-        let start ← i7 + header
-        let i8 ← v4.be32 quote 12#usize
-        let i9 ← v4.be32 quote 16#usize
-        let i10 ← Slice.index_usize quote 9#usize
+        let protocol ← Slice.index_usize quote 9#usize
+        let i8 ← lift (UScalar.cast .U32 h.header)
+        let i9 ← i + header
+        let i10 ← lift (UScalar.cast .U32 i9)
+        let i11 ← lift (UScalar.cast .U32 h.total)
+        let i12 ← Slice.index_usize d 8#usize
         ok (fictionet_core.layer.Arrival.Up
           {
-            start,
+            start := 0#usize,
             «end» := h.total,
             said :=
-              {
-                addresses := (fictionet_layer_boundary.Addresses.V4 i8 i9),
-                protocol := i10,
-                kind := (fictionet_layer_boundary.Kind.Error m)
-              }
+              (fictionet_interface_datagrams.Up.Upward
+                (fictionet_interface_datagrams.Upward.Error
+                protocol
+                {
+                  packet := (),
+                  start := i8,
+                  upper := i10,
+                  «end» := i11,
+                  protocol,
+                  hop_limit := i12,
+                  fragment_header := fragments,
+                  specific :=
+                    fictionet_interface_datagrams.Specific.Destination
+                }))
           })
 
 end fictionet_layer_ip

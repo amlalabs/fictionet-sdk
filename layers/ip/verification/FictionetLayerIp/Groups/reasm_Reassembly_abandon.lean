@@ -2,17 +2,19 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Range
-public import FictionetLayerBoundary.Groups.Blank
-public import FictionetLayerBoundary.Groups.Cast
-public import FictionetLayerBoundary.Groups.Datagram
-public import FictionetLayerBoundary.Groups.Version
+public import FictionetInterfaceDatagrams.Groups.Errored
+public import FictionetInterfaceDatagrams.Groups.PathNotice
+public import FictionetInterfaceDatagrams.Groups.Specific
+public import FictionetInterfacePackets.Groups.LinkCast
+public import FictionetInterfacePackets.Groups.Taken
+public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.reasm_HEAD
 public import FictionetLayerIp.Groups.reasm_SLOTS
 public import FictionetLayerIp.Groups.v6_V6
 public import FictionetLayerIp.Groups.v6_be16
-public import FictionetLayerIp.Groups.v6_be32
 public import FictionetLayerIp.Groups.reasm_Reassembly_unit_mut
+public import FictionetLayerIp.Groups.v6_be32
 public import FictionetLayerIp.Groups.v6_REASSEMBLY_MS
 public import FictionetLayerIp.Groups.reasm_same_key
 public import FictionetLayerIp.Groups.reasm_Reassembly_mark_ecn
@@ -56,10 +58,12 @@ def reasm.Reassembly.abandon
 def v6.gather
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (ip : Ip B) (now : Std.U64) (cast : fictionet_layer_boundary.Cast)
+  (ip : Ip B) (now : Std.U64) (cast : fictionet_interface_packets.LinkCast)
   (p : Slice Std.U8) (h : v6.V6) :
-  Result ((fictionet_core.layer.Arrival fictionet_layer_boundary.Datagram
-    fictionet_layer_boundary.Blank) × (Ip B))
+  Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
+    (fictionet_interface_datagrams.Datagram Unit)
+    (fictionet_interface_datagrams.Errored Unit))
+    fictionet_interface_packets.Taken) × (Ip B))
   := do
   let i ← h.start + 2#usize
   let word ← v6.be16 p i
@@ -82,7 +86,7 @@ def v6.gather
       v4.slot_for coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         ip.reasm
         {
-          version := fictionet_layer_boundary.Version.V6,
+          version := reasm.Version.V6,
           source := h.source,
           destination := h.destination,
           protocol := 0#u8,

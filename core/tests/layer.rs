@@ -4,17 +4,16 @@
 //! place, and writes a unit down top first.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::layer::{
-    Arrival, Chain, Header, Holder, Layer, Number, Pair, PairRefusal, Range,
-};
+use fictionet_core::Routed;
+use fictionet_core::layer::{Arrival, Chain, Header, Holder, Layer, Pair, PairRefusal, Range};
 
 /// What the lower says of a unit: the number in its header.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Tag(u8);
 
-impl Number for Tag {
-    fn number(&self) -> u32 {
-        u32::from(self.0)
+impl Routed for Tag {
+    fn protocol(&self) -> u8 {
+        self.0
     }
 }
 
@@ -144,7 +143,7 @@ fn upper(number: u8, owes: usize, octet: u8) -> Upper {
     }
 }
 
-type Stack = Chain<Lower, Pair<Upper, Upper>, u8, Tag>;
+type Stack = Chain<Lower, Pair<Upper, Upper>>;
 
 fn stack(a_owes: usize, b_owes: usize) -> Stack {
     Chain::new(
@@ -248,7 +247,7 @@ impl Layer for Pass {
 
 #[test]
 fn a_refusal_from_above_a_chain_reaches_the_layer_that_handed_the_unit_on() {
-    let mut chain: Chain<Lower, Pass, u8, Tag> = Chain::new(Lower::default(), Pass::default());
+    let mut chain: Chain<Lower, Pass> = Chain::new(Lower::default(), Pass::default());
     let mut top = upper(6, 0, 0);
     let mut passed = None;
     let mut holder = Holder::Arrival;
@@ -341,7 +340,7 @@ impl Layer for Gather {
 
 #[test]
 fn a_unit_a_layer_holds_goes_up_from_its_memory_and_is_released() {
-    let mut s: Chain<Gather, Pair<Upper, Upper>, u8, Tag> = Chain::new(
+    let mut s: Chain<Gather, Pair<Upper, Upper>> = Chain::new(
         Gather::default(),
         Pair::new(upper(6, 0, 0), 6, upper(17, 0, 0), 17),
     );
@@ -355,7 +354,7 @@ fn a_unit_a_layer_holds_goes_up_from_its_memory_and_is_released() {
 
 #[test]
 fn a_refusal_of_a_held_unit_is_answered_by_the_layer_that_holds_it() {
-    let mut s: Chain<Gather, Pair<Upper, Upper>, u8, Tag> = Chain::new(
+    let mut s: Chain<Gather, Pair<Upper, Upper>> = Chain::new(
         Gather::default(),
         Pair::new(upper(6, 0, 0), 6, upper(17, 0, 0), 17),
     );
@@ -373,7 +372,7 @@ fn a_refusal_of_a_held_unit_is_answered_by_the_layer_that_holds_it() {
 
 #[test]
 fn a_held_unit_handed_on_up_a_chain_stays_held_until_the_top_releases_it() {
-    let mut chain: Chain<Gather, Pass, u8, Tag> = Chain::new(Gather::default(), Pass::default());
+    let mut chain: Chain<Gather, Pass> = Chain::new(Gather::default(), Pass::default());
     assert_eq!(chain.arrive(0, &(), &[6, 0, b'n']), Arrival::Done);
     let answer = chain.arrive(0, &(), &[6, 1, b'o']);
     assert_eq!(
@@ -399,11 +398,11 @@ fn a_held_unit_handed_on_up_a_chain_stays_held_until_the_top_releases_it() {
 
 #[test]
 fn a_held_unit_reaches_the_top_through_arrive_through() {
-    let mut chain: Chain<Gather, Pass, u8, Tag> = Chain::new(Gather::default(), Pass::default());
+    let mut chain: Chain<Gather, Pass> = Chain::new(Gather::default(), Pass::default());
     let mut top = upper(6, 0, 0);
     let mut passed = None;
     let mut holder = Holder::Arrival;
-    let mut go = |chain: &mut Chain<Gather, Pass, u8, Tag>, octets: &[u8]| {
+    let mut go = |chain: &mut Chain<Gather, Pass>, octets: &[u8]| {
         fictionet_core::layer::arrive_through(
             chain,
             &mut top,

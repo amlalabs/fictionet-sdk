@@ -40,8 +40,27 @@ pub use user::CallError;
 
 use core::marker::PhantomData;
 
+use fictionet_core::Address;
+use fictionet_core::layer::Rows;
 use fictionet_core::layer::{Arrival, Header, Layer};
-use fictionet_layer_boundary::{Addresses, Blank, Datagram, Kind, Message, PortRefusal, Rows};
+use fictionet_interface_datagrams::{Datagram, Errored, IpSend, PortUnreachable, Up, Upward};
+use fictionet_interface_streams::{Call, Notice};
+
+/// What IP hands TCP: a datagram or an ICMP error, its octets beside it.
+pub type FromIp = Up<Datagram<()>, Errored<()>>;
+
+/// TCP's SEND to IP, the segment written in place behind IP's header.
+pub type ToIp = IpSend<(), ()>;
+
+/// What TCP tells the layer above of a stream (`interfaces/streams`): the
+/// octets ready where they sit, its reports, a refused call. The rows'
+/// calls carry it today; nothing goes up through the trait.
+pub type ToUser = Notice<(), CallError>;
+
+/// A call on a stream from the layer above (`interfaces/streams`, RFC 9293
+/// 3.9.1): SEND and RECEIVE of octets written and read in place, CLOSE,
+/// ABORT. The rows take them as calls today.
+pub type FromUser = Call<()>;
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
 /// A reset the host owes for a segment no connection took.
@@ -172,45 +191,49 @@ pub const fn same_ends(a: &Ends, b: &Ends) -> bool {
 /// every 4 microseconds, 250 per millisecond.
 const ISS_PER_MS: u32 = 250;
 
-/// IP's addresses as TCP's pseudo-header reads them.
+/// The addresses of an IP header as TCP's pseudo-header reads them; `None`
+/// when the two are of different families.
 #[must_use]
-pub const fn network_of(addresses: &Addresses) -> Network {
-    match *addresses {
-        Addresses::V4 {
-            source,
-            destination,
-        } => Network::V4 {
-            source,
-            destination,
-        },
-        Addresses::V6 {
-            source,
-            destination,
-        } => Network::V6 {
-            source,
-            destination,
-        },
+pub const fn network_of(source: Address, destination: Address) -> Option<Network> {
+    match (source, destination) {
+        (Address::V4(s), Address::V4(d)) => Some(Network::V4 {
+            source: u32::from_be_bytes(s),
+            destination: u32::from_be_bytes(d),
+        }),
+        (Address::V6(s), Address::V6(d)) => Some(Network::V6 {
+            source: u128::from_be_bytes(s),
+            destination: u128::from_be_bytes(d),
+        }),
+        _ => None,
     }
 }
 
-/// TCP's pseudo-header addresses as IP's.
+/// The SEND of a segment over `network` (RFC 1122 3.4; RFC 9293 3.9.2):
+/// its addresses and protocol, the default TOS and hop limit, DF clear,
+/// no options.
 #[must_use]
-pub const fn addresses_of(network: &Network) -> Addresses {
-    match *network {
+pub const fn send_of(network: &Network) -> ToIp {
+    let (source, destination) = match *network {
         Network::V4 {
             source,
             destination,
-        } => Addresses::V4 {
-            source,
-            destination,
-        },
+        } => (Address::v4(source), Address::v4(destination)),
         Network::V6 {
             source,
             destination,
-        } => Addresses::V6 {
-            source,
-            destination,
-        },
+        } => (Address::v6(source), Address::v6(destination)),
+    };
+    IpSend {
+        source,
+        destination,
+        protocol: PROTOCOL,
+        tos: 0,
+        hop_limit: None,
+        dont_fragment: false,
+        options: (),
+        payload: (),
+        receiver_limit: None,
+        initializing: false,
     }
 }
 
@@ -300,6 +323,47 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
         None
     }
 
+    /// An ICMP error `e` about a segment this host sent, read in `packet`,
+    /// the packet it came in: for the connection that sent it (RFC 1122
+    /// section 4.2.3.9: "TCP MUST act on an ICMP error message passed up
+    /// from the IP layer, directing it to the connection that created the
+    /// error"), found by the quoted header's addresses and the quoted
+    /// segment's ports. The quote must hold the ports and the sequence
+    /// number (RFC 792 quotes eight octets).
+    #[cold]
+    #[inline(never)]
+    pub fn report(&mut self, e: &Errored<()>, packet: &[u8]) {
+        let quoted = e.quoted_in(packet);
+        if quoted.len() < 8 {
+            return;
+        }
+        let (source, destination) = e.original_ends_in(packet);
+        let Some(network) = network_of(source, destination) else {
+            return;
+        };
+        let ends = Ends {
+            network,
+            local_port: (u16::from(quoted[0]) << 8) | u16::from(quoted[1]),
+            remote_port: (u16::from(quoted[2]) << 8) | u16::from(quoted[3]),
+        };
+        let seq = (u32::from(quoted[4]) << 24)
+            | (u32::from(quoted[5]) << 16)
+            | (u32::from(quoted[6]) << 8)
+            | u32::from(quoted[7]);
+        let Some(at) = self.connection(&ends) else {
+            return;
+        };
+        let message = e.message_in(packet);
+        let v6 = e.ipv6_in(packet);
+        let effect = match self.rows.row_mut(at) {
+            Some(row) => row.icmp_error(message, v6, seq),
+            None => Effect::Kept,
+        };
+        if matches!(effect, Effect::Abort) {
+            self.abort(at);
+        }
+    }
+
     /// Queues a reset for `ends`, unless the queue is full.
     const fn owe(&mut self, ends: Ends, reply: Reply) {
         if self.owed_len == OWED_MAX {
@@ -322,42 +386,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
         };
         self.owed[(self.owed_start + self.owed_len) % OWED_MAX] = owed;
         self.owed_len += 1;
-    }
-
-    /// An ICMP error `message` about a segment this host sent over
-    /// `network` (this host's address the source), `quoted` the segment
-    /// from its TCP header on, as much as the message quoted: for the
-    /// connection that sent it (RFC 1122 section 4.2.3.9: "TCP MUST act on
-    /// an ICMP error message passed up from the IP layer, directing it to
-    /// the connection that created the error"). The quote must hold the
-    /// ports and the sequence number (RFC 792 quotes eight octets).
-    #[cold]
-    #[inline(never)]
-    pub fn report(&mut self, network: &Network, message: Message, quoted: &[u8]) {
-        if quoted.len() < 8 {
-            return;
-        }
-        let source_port = (u16::from(quoted[0]) << 8) | u16::from(quoted[1]);
-        let destination_port = (u16::from(quoted[2]) << 8) | u16::from(quoted[3]);
-        let seq = (u32::from(quoted[4]) << 24)
-            | (u32::from(quoted[5]) << 16)
-            | (u32::from(quoted[6]) << 8)
-            | u32::from(quoted[7]);
-        let ends = Ends {
-            network: *network,
-            local_port: source_port,
-            remote_port: destination_port,
-        };
-        let Some(at) = self.connection(&ends) else {
-            return;
-        };
-        let effect = match self.rows.row_mut(at) {
-            Some(row) => row.icmp_error(message, seq),
-            None => Effect::Kept,
-        };
-        if matches!(effect, Effect::Abort) {
-            self.abort(at);
-        }
     }
 
     /// A segment's octets `bytes` from IP, over `network` (the peer's
@@ -616,52 +644,60 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>>(
 /// the addresses to send them with. It is the top of the chain: its user
 /// calls go to its rows.
 impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Layer for Tcp<B, R> {
-    type Below = Datagram;
-    type Above = Blank;
-    type Request = Blank;
-    type Requested = Datagram;
-    type Refusal = PortRefusal;
-    type UpperRefusal = Blank;
+    type Below = FromIp;
+    type Above = ToUser;
+    type Request = FromUser;
+    type Requested = ToIp;
+    type Refusal = PortUnreachable<()>;
+    type UpperRefusal = CallError;
 
-    // The transports are where a frame's call ends: inlined at the one
-    // hot site, though a held unit's cold path calls them too.
+    /// A datagram from IP: the segment it carries, read where it lies in
+    /// the packet, over the addresses of its header; or an ICMP error, for
+    /// the connection it reports on.
+    // The transports are where a frame's call ends: inlined at the one hot
+    // site, though a held unit's cold path calls them too.
     #[inline(always)]
-    fn arrive(&mut self, now: u64, below: &Datagram, octets: &[u8]) -> Arrival<Blank, PortRefusal> {
-        let network = network_of(&below.addresses);
-        if let Kind::Error(message) = below.kind {
-            self.report(&network, message, octets);
-            return Arrival::Done;
+    fn arrive(
+        &mut self,
+        now: u64,
+        below: &FromIp,
+        octets: &[u8],
+    ) -> Arrival<ToUser, PortUnreachable<()>> {
+        match below {
+            Up::Upward(Upward::Transport { d, .. }) => {
+                let (source, destination) = d.ends_in(octets);
+                if let Some(network) = network_of(source, destination) {
+                    let _ = self.take(&network, d.bytes_in(octets), now);
+                }
+            }
+            Up::Upward(Upward::Error { e, .. }) => self.report(e, octets),
+            _ => {}
         }
-        let _ = self.take(&network, octets, now);
         Arrival::Done
     }
 
-    fn refused(&mut self, _now: u64, _below: &Datagram, _octets: &[u8], _why: Blank) {}
+    fn refused(&mut self, _now: u64, _below: &FromIp, _octets: &[u8], _why: CallError) {}
 
     fn held(&self) -> &[u8] {
         &[]
     }
 
-    fn refused_held(&mut self, _now: u64, _why: Blank) {}
+    fn refused_held(&mut self, _now: u64, _why: CallError) {}
 
     fn release(&mut self) {}
 
-    fn header(&self, _request: &Blank) -> Option<Header<Datagram>> {
+    fn header(&self, _request: &FromUser) -> Option<Header<ToIp>> {
         None
     }
 
-    fn want(&mut self, _now: u64, _request: &Blank) {}
+    fn want(&mut self, _now: u64, _request: &FromUser) {}
 
     #[inline]
-    fn prepare(&mut self, now: u64) -> Option<Header<Datagram>> {
+    fn prepare(&mut self, now: u64) -> Option<Header<ToIp>> {
         match self.choose(now) {
             Some((len, network)) => Some(Header {
                 len,
-                requested: Datagram {
-                    addresses: addresses_of(&network),
-                    protocol: PROTOCOL,
-                    kind: Kind::Payload,
-                },
+                requested: send_of(&network),
             }),
             None => None,
         }
@@ -672,7 +708,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Layer for Tcp<B, R> {
         self.write_chosen(now, out);
     }
 
-    fn wrap(&mut self, _now: u64, _request: &Blank, _out: &mut [u8]) {}
+    fn wrap(&mut self, _now: u64, _request: &FromUser, _out: &mut [u8]) {}
 
     fn wake(&self) -> u64 {
         self.earliest()

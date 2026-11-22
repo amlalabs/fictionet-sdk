@@ -36,11 +36,11 @@ def reasm.Reassembly.held
     reasm.Reassembly.unit coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst self self.holding
 
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_layer_boundary::Frame, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Hop, fictionet_layer_boundary::Blank, fictionet_core::layer::PairRefusal<fictionet_layer_boundary::PortRefusal>> for fictionet_layer_ip::Ip<B>}::held]:
+/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_packets::IpInput<()>, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<()>, fictionet_interface_datagrams::Errored<()>>, fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>, fictionet_interface_packets::Taken, fictionet_core::layer::PairRefusal<fictionet_interface_datagrams::PortUnreachable<()>>> for fictionet_layer_ip::Ip<B>}::held]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def
-  Ip.Insts.Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal.held
+  Ip.Insts.Fictionet_coreLayerLayerIpInputTupleUpDatagramTupleErroredTupleIpSendTupleTupleFrameTupleTakenPairRefusalPortUnreachableTuple.held
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (self : Ip B) :

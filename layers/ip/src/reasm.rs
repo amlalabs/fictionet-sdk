@@ -10,7 +10,7 @@
 //! length is known (a fragment with More Fragments clear came), its
 //! headers came, and every block up to the end did.
 
-use fictionet_layer_boundary::{Cast, Version};
+use fictionet_interface_packets::LinkCast;
 
 /// How many datagrams are reassembled at once.
 pub const SLOTS: usize = 4;
@@ -54,6 +54,15 @@ pub enum Phase {
     Held,
 }
 
+/// The IP version of a datagram in reassembly.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Version {
+    /// IPv4.
+    V4,
+    /// IPv6.
+    V6,
+}
+
 /// What fragments of one datagram share.
 ///
 /// RFC 791 section 3.2: "source, destination, protocol, and
@@ -74,7 +83,7 @@ pub struct Key {
 }
 
 /// One datagram in reassembly.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Slot {
     /// Where it stands.
     pub phase: Phase,
@@ -93,7 +102,7 @@ pub struct Slot {
     /// The ECN codepoints seen, one bit each (RFC 3168 section 5.3).
     pub ecn: u8,
     /// How the link addressed the fragment at offset zero.
-    pub cast: Cast,
+    pub cast: LinkCast,
     /// IPv6: the Next Header of that fragment's Fragment header.
     pub next: u8,
     /// IPv6: where in its headers the Next Header field naming the
@@ -117,7 +126,7 @@ const FREE: Slot = Slot {
     total: UNKNOWN,
     reach: 0,
     ecn: 0,
-    cast: Cast::Unicast,
+    cast: LinkCast::Unicast,
     next: 0,
     field: 0,
 };

@@ -3,13 +3,12 @@
 use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::Bytewise;
 use fictionet_core::layer::{Arrival, PairRefusal, Range};
-use fictionet_layer_boundary::{
-    Addresses, Blank, Cast, Datagram, Frame, Kind, Message, PortRefusal, Version,
-};
+use fictionet_interface_datagrams::{Datagram, Errored, PortUnreachable, Specific, Up, Upward};
+use fictionet_interface_packets::{LinkCast, Taken};
 
-use crate::reasm::{HEAD, Key, Overlaps, Placed, Reasm, ecn_of};
+use crate::reasm::{HEAD, Key, Overlaps, Placed, Reasm, Version, ecn_of};
 use crate::v4::{Error, slot_for};
-use crate::{Host, Ip, SLOTS};
+use crate::{Above, Host, Ip, SLOTS};
 
 /// The fixed header.
 pub const HEADER: usize = 40;
@@ -320,14 +319,16 @@ const fn multicast(address: u128) -> bool {
     address >> 120 == 0xff
 }
 
-/// An IPv6 packet from the link: its headers walked, a fragment
-/// reassembled, its payload handed up, `ICMPv6` answered here.
+/// An IPv6 packet from the link, its frame addressed as `link`: its
+/// headers walked, a fragment reassembled, the whole packet handed up with
+/// IP's facts about it (`interfaces/datagrams`' `Datagram`, its octets
+/// read in place), `ICMPv6` answered here.
 pub fn arrive<B: AsRef<[u8]> + AsMut<[u8]>>(
     ip: &mut Ip<B>,
     now: u64,
-    below: Frame,
+    link: LinkCast,
     p: &[u8],
-) -> Arrival<Datagram, Blank> {
+) -> Arrival<Above, Taken> {
     let walked = walk(p);
     if matches!(walked, Walked::Discard) {
         return Arrival::Done;
@@ -341,20 +342,27 @@ pub fn arrive<B: AsRef<[u8]> + AsMut<[u8]>>(
     let h = match walked {
         Walked::Packet(h) => h,
         Walked::Problem(problem) => {
-            parameter(&mut ip.host, now, below.cast, p, problem);
+            parameter(&mut ip.host, now, link, p, problem);
             return Arrival::Done;
         }
         Walked::Discard => return Arrival::Done,
     };
     if h.protocol == FRAGMENT {
-        return fragment(ip, now, below.cast, p, &h);
+        return fragment(ip, now, link, p, &h);
     }
-    deliver(&mut ip.host, now, &h, p)
+    deliver(&mut ip.host, now, &h, link, false, p)
 }
 
 /// A whole packet `d` for this node: `ICMPv6` answered here, an `ICMPv6`
 /// error handed to the transport it quotes, anything else handed up.
-fn deliver(host: &mut Host, now: u64, h: &V6, d: &[u8]) -> Arrival<Datagram, Blank> {
+fn deliver(
+    host: &mut Host,
+    now: u64,
+    h: &V6,
+    link: LinkCast,
+    fragments: bool,
+    d: &[u8],
+) -> Arrival<Above, Taken> {
     if h.protocol == NO_NEXT {
         return Arrival::Done;
     }
@@ -362,19 +370,28 @@ fn deliver(host: &mut Host, now: u64, h: &V6, d: &[u8]) -> Arrival<Datagram, Bla
         return Arrival::Done;
     }
     if h.protocol == ICMP6 {
-        return icmp(host, now, h, d);
+        return icmp(host, now, h, fragments, d);
     }
+    let group = multicast(h.destination);
+    let unicast = matches!(link, LinkCast::Unicast);
     Arrival::Up(Range {
-        start: h.start,
+        start: 0,
         end: h.end,
-        said: Datagram {
-            addresses: Addresses::V6 {
-                source: h.source,
-                destination: h.destination,
-            },
+        said: Up::Upward(Upward::Transport {
             protocol: h.protocol,
-            kind: Kind::Payload,
-        },
+            d: Datagram {
+                packet: (),
+                start: h.start as u32,
+                end: h.end as u32,
+                specific: Specific::Destination,
+                link,
+                reply_allowed: !group & unicast,
+                directed_broadcast: false,
+                source_directed_broadcast: false,
+                from_outside: true,
+                source_anycast: false,
+            },
+        }),
     })
 }
 
@@ -397,7 +414,7 @@ fn checksum6(source: u128, destination: u128, message: &[u8]) -> u16 {
 /// Echo Request to a unicast address answered, an error handed to the
 /// transport whose packet it quotes (RFC 4443 section 2.4 (a)), anything
 /// else dropped.
-fn icmp(host: &mut Host, now: u64, h: &V6, d: &[u8]) -> Arrival<Datagram, Blank> {
+fn icmp(host: &mut Host, now: u64, h: &V6, fragments: bool, d: &[u8]) -> Arrival<Above, Taken> {
     let message = &d[h.start..h.end];
     if message.len() < 8 {
         return Arrival::Done;
@@ -413,18 +430,12 @@ fn icmp(host: &mut Host, now: u64, h: &V6, d: &[u8]) -> Arrival<Datagram, Blank>
         }
         return Arrival::Done;
     }
-    let code = message[1];
-    let m = match kind {
-        1 => Message::Unreachable(code),
-        2 => Message::TooBig(be32(message, 4)),
-        3 => Message::TimeExceeded(code),
-        4 => Message::Problem {
-            code,
-            pointer: be32(message, 4),
-        },
-        _ => return Arrival::Done,
-    };
-    quoted(h, message, m)
+    // Destination Unreachable, Packet Too Big, Time Exceeded and Parameter
+    // Problem go to the transport (RFC 4443 sections 3.1 to 3.4, 2.4 (a)).
+    if (kind == 0) | (kind > 4) {
+        return Arrival::Done;
+    }
+    quoted(h, fragments, d)
 }
 
 /// An `ICMPv6` error `message` in the packet `h` describes: the quoted
@@ -433,8 +444,8 @@ fn icmp(host: &mut Host, now: u64, h: &V6, d: &[u8]) -> Arrival<Datagram, Blank>
 /// an upper-layer header (RFC 4443 section 2.4 (d): "In cases where it is
 /// not possible to retrieve the upper-layer protocol type from the `ICMPv6`
 /// message, the `ICMPv6` message is silently dropped").
-fn quoted(h: &V6, message: &[u8], m: Message) -> Arrival<Datagram, Blank> {
-    let q = &message[8..];
+fn quoted(h: &V6, fragments: bool, d: &[u8]) -> Arrival<Above, Taken> {
+    let q = &d[h.start + 8..h.end];
     if q.len() < HEADER {
         return Arrival::Done;
     }
@@ -453,16 +464,21 @@ fn quoted(h: &V6, message: &[u8], m: Message) -> Arrival<Datagram, Blank> {
         return Arrival::Done;
     }
     Arrival::Up(Range {
-        start: h.start + 8 + at,
+        start: 0,
         end: h.end,
-        said: Datagram {
-            addresses: Addresses::V6 {
-                source: be128(q, 8),
-                destination: be128(q, 24),
-            },
+        said: Up::Upward(Upward::Error {
             protocol: next,
-            kind: Kind::Error(m),
-        },
+            e: Errored {
+                packet: (),
+                start: h.start as u32,
+                upper: (h.start + 8 + at) as u32,
+                end: h.end as u32,
+                protocol: next,
+                hop_limit: d[7],
+                fragment_header: fragments,
+                specific: Specific::Destination,
+            },
+        }),
     })
 }
 
@@ -548,10 +564,10 @@ fn echo(host: &mut Host, h: &V6, p: &[u8]) {
 fn fragment<B: AsRef<[u8]> + AsMut<[u8]>>(
     ip: &mut Ip<B>,
     now: u64,
-    cast: Cast,
+    cast: LinkCast,
     p: &[u8],
     h: &V6,
-) -> Arrival<Datagram, Blank> {
+) -> Arrival<Above, Taken> {
     let at = h.start;
     if at + 8 > h.end {
         return Arrival::Done;
@@ -564,7 +580,7 @@ fn fragment<B: AsRef<[u8]> + AsMut<[u8]>>(
     // its packet goes on from the header after the Fragment header.
     if (start == 0) & !more {
         return match walk_from(p, h.end, next, at + 8, at, false) {
-            Walked::Packet(inner) => deliver(&mut ip.host, now, &inner, p),
+            Walked::Packet(inner) => deliver(&mut ip.host, now, &inner, cast, false, p),
             Walked::Problem(problem) => {
                 parameter(&mut ip.host, now, cast, p, problem);
                 Arrival::Done
@@ -691,10 +707,10 @@ const fn upper_size(p: &[u8], next: u8, at: usize) -> usize {
 fn gather<B: AsRef<[u8]> + AsMut<[u8]>>(
     ip: &mut Ip<B>,
     now: u64,
-    cast: Cast,
+    cast: LinkCast,
     p: &[u8],
     h: &V6,
-) -> Arrival<Datagram, Blank> {
+) -> Arrival<Above, Taken> {
     let at_f = h.start;
     let word = be16(p, at_f + 2);
     let start = ((word >> 3) as usize) * 8;
@@ -757,7 +773,7 @@ fn reassembled<B: AsRef<[u8]> + AsMut<[u8]>>(
     ip: &mut Ip<B>,
     now: u64,
     at: usize,
-) -> Arrival<Datagram, Blank> {
+) -> Arrival<Above, Taken> {
     let slot = ip.reasm.slots[at];
     let unit = ip.reasm.unit_mut(at);
     unit[slot.field] = slot.next;
@@ -766,7 +782,7 @@ fn reassembled<B: AsRef<[u8]> + AsMut<[u8]>>(
     let code = ecn_of(slot.ecn, (unit[1] >> 4) & 3);
     unit[1] = (unit[1] & 0xcf) | (code << 4);
     let answer = match walk(ip.reasm.unit(at)) {
-        Walked::Packet(h) => deliver(&mut ip.host, now, &h, ip.reasm.unit(at)),
+        Walked::Packet(h) => deliver(&mut ip.host, now, &h, slot.cast, true, ip.reasm.unit(at)),
         Walked::Problem(problem) => {
             parameter(&mut ip.host, now, slot.cast, ip.reasm.unit(at), problem);
             Arrival::Done
@@ -816,7 +832,13 @@ pub fn timed_out<B: AsRef<[u8]> + AsMut<[u8]>>(
 /// Problem, code 1 (unrecognized Next Header) pointing to the Next Header
 /// field that named it, when no transport takes it (RFC 4443 sections 3.1
 /// and 3.4, RFC 8200 section 4).
-pub fn refused(host: &mut Host, now: u64, cast: Cast, p: &[u8], why: PairRefusal<PortRefusal>) {
+pub fn refused(
+    host: &mut Host,
+    now: u64,
+    cast: LinkCast,
+    p: &[u8],
+    why: PairRefusal<PortUnreachable<()>>,
+) {
     let Walked::Packet(h) = walk(p) else {
         return;
     };
@@ -844,7 +866,7 @@ pub fn refused(host: &mut Host, now: u64, cast: Cast, p: &[u8], why: PairRefusal
 
 /// A Parameter Problem `problem` about the packet `p`, which came as
 /// `cast`.
-fn parameter(host: &mut Host, now: u64, cast: Cast, p: &[u8], problem: Problem) {
+fn parameter(host: &mut Host, now: u64, cast: LinkCast, p: &[u8], problem: Problem) {
     let end = HEADER + be16(p, 4) as usize;
     let error = Error {
         kind: 4,
@@ -880,7 +902,7 @@ pub struct Report6 {
 fn report(
     host: &mut Host,
     now: u64,
-    cast: Cast,
+    cast: LinkCast,
     head: &[u8],
     middle: &[u8],
     tail: &[u8],
@@ -892,7 +914,7 @@ fn report(
     if (source == 0) | multicast(source) {
         return;
     }
-    let to_group = multicast(destination) | !matches!(cast, Cast::Unicast);
+    let to_group = multicast(destination) | !matches!(cast, LinkCast::Unicast);
     if to_group & !report.group {
         return;
     }
