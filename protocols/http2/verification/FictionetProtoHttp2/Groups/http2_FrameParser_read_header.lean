@@ -9,11 +9,12 @@ public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
 public import FictionetProtoHttp2.Groups.http2_HEADER_LEN
 public import FictionetProtoHttp2.Groups.http2_MAX_WINDOW
-public import FictionetProtoHttp2.Groups.http2_FrameHeader_fields
+public import FictionetProtoHttp2.Groups.http2_stream_allowed
 public import FictionetProtoHttp2.Groups.http2_State
 public import FictionetProtoHttp2.Groups.http2_dependency
-public import FictionetProtoHttp2.Groups.http2_FrameParser_Insts_Fictionet_codecParseBytewise_full
 public import FictionetProtoHttp2.Groups.http2_FrameParser_settle
+public import FictionetProtoHttp2.Groups.http2_FrameParser_Insts_Fictionet_codecParseBytewise_full
+public import FictionetProtoHttp2.Groups.http2_FrameParser_read_settings_loop
 public import FictionetProtoHttp2.Groups.http2_FrameParser_read_fields_loop0
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
