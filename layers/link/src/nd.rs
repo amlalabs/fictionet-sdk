@@ -1,0 +1,979 @@
+//! IPv6 Neighbor Discovery for a host on Ethernet (RFC 4861) and the
+//! duplicate address detection of its addresses (RFC 4862 section 5.4).
+//!
+//! The rules that change one Neighbor Cache entry are small functions of
+//! the entry and the message, each the RFC's own table: [`ns_learn`]
+//! (section 7.2.3), [`na_update`] (section 7.2.5), [`ra_learn`] (section
+//! 6.3.4), [`nud_step`] (sections 7.2.2 and 7.3.3, Appendix C), and the
+//! advertisement a solicitation is answered with, [`na_reply`] (section
+//! 7.2.4). A tentative address is tested by [`dad_on_ns`] and
+//! [`dad_done`] (RFC 4862 sections 5.4.3 and 5.4.5). [`Nd`] keeps the
+//! state they change: the Neighbor Cache with each entry's timer, the
+//! interface's addresses under test, the Default Router List and the host
+//! variables of section 6.3.2.
+//!
+//! No packet waits here for an address to be resolved: the layer above
+//! keeps its unit until the link can frame it (core's `want`), so the
+//! queue section 7.2.2 asks for ("MUST hold at least one packet") is the
+//! upper layer's own, and it holds every packet, not only the latest.
+
+use fictionet_proto_link::ndp;
+
+/// How many neighbours the IPv6 Neighbor Cache holds.
+pub const NEIGHBOURS6: usize = 8;
+/// How many IPv6 addresses the interface holds.
+pub const ADDRESSES6: usize = 4;
+/// How many default routers are kept: "A host MUST retain at least two
+/// router addresses" (RFC 4861 section 6.3.4).
+pub const ROUTERS6: usize = 2;
+
+/// `MAX_RTR_SOLICITATION_DELAY`, 1 second (RFC 4861 section 10).
+pub const MAX_RTR_SOLICITATION_DELAY_MS: u64 = 1000;
+/// `RTR_SOLICITATION_INTERVAL`, 4 seconds.
+pub const RTR_SOLICITATION_INTERVAL_MS: u64 = 4000;
+/// `MAX_RTR_SOLICITATIONS`, 3 transmissions.
+pub const MAX_RTR_SOLICITATIONS: u8 = 3;
+/// `MAX_MULTICAST_SOLICIT`, 3 transmissions.
+pub const MAX_MULTICAST_SOLICIT: u8 = 3;
+/// `MAX_UNICAST_SOLICIT`, 3 transmissions.
+pub const MAX_UNICAST_SOLICIT: u8 = 3;
+/// `REACHABLE_TIME`, 30,000 milliseconds.
+pub const REACHABLE_TIME_MS: u64 = 30_000;
+/// `RETRANS_TIMER`, 1,000 milliseconds.
+pub const RETRANS_TIMER_MS: u64 = 1_000;
+/// `DELAY_FIRST_PROBE_TIME`, 5 seconds.
+pub const DELAY_FIRST_PROBE_TIME_MS: u64 = 5_000;
+/// The least IPv6 link MTU (RFC 8200 section 5).
+pub const MIN_LINK_MTU: u32 = 1280;
+/// Ethernet's largest IPv6 MTU (RFC 2464 section 2).
+pub const MAX_ETHERNET_MTU: u32 = 1500;
+/// `DupAddrDetectTransmits`' default, 1 (RFC 4862 section 5.1).
+pub const DUP_ADDR_DETECT_TRANSMITS: u8 = 1;
+
+/// The all-nodes group (RFC 4291 section 2.7.1).
+pub const ALL_NODES: u128 = ndp::ALL_NODES;
+/// The all-routers group.
+pub const ALL_ROUTERS: u128 = ndp::ALL_ROUTERS;
+
+/// The solicited-node group of `address`: `FF02::1:FF00:0/104` and the
+/// address's low 24 bits (RFC 4291 section 2.7.1).
+#[must_use]
+pub const fn solicited_node(address: u128) -> u128 {
+    0xff02_0000_0000_0000_0000_0001_ff00_0000 | (address & 0x00ff_ffff)
+}
+
+/// Whether `address` is multicast (RFC 4291 section 2.7).
+#[must_use]
+pub const fn is_multicast(address: u128) -> bool {
+    address >> 120 == 0xff
+}
+
+/// The Ethernet address of the IPv6 group `group`: 33-33 and its last four
+/// octets (RFC 2464 section 7).
+#[must_use]
+pub const fn group_link(group: u128) -> [u8; 6] {
+    let g = group.to_be_bytes();
+    [0x33, 0x33, g[12], g[13], g[14], g[15]]
+}
+
+/// Whether two link addresses are the same.
+#[must_use]
+pub const fn same_link(a: [u8; 6], b: [u8; 6]) -> bool {
+    (a[0] == b[0])
+        & (a[1] == b[1])
+        & (a[2] == b[2])
+        & (a[3] == b[3])
+        & (a[4] == b[4])
+        & (a[5] == b[5])
+}
+
+/// The five reachability states of a Neighbor Cache entry (RFC 4861
+/// section 7.3.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reach {
+    /// Address resolution is being performed.
+    Incomplete,
+    /// Confirmed within the last `ReachableTime`.
+    Reachable,
+    /// Not confirmed lately; nothing happens until a packet is sent.
+    Stale,
+    /// A packet was sent lately; a probe follows unless confirmed.
+    Delay,
+    /// Probed by unicast solicitations.
+    Probe,
+}
+
+/// An entry's `IsRouter` flag (RFC 4861 section 5.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IsRouter {
+    /// A host.
+    No,
+    /// A router.
+    Yes,
+}
+
+/// A Neighbor Cache entry: its state, its link-layer address (none, and
+/// not read, while `Incomplete`) and its `IsRouter` flag.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Entry {
+    /// The reachability state.
+    pub reach: Reach,
+    /// The link-layer address, read only when not `Incomplete`.
+    pub link: [u8; 6],
+    /// The `IsRouter` flag.
+    pub router: IsRouter,
+}
+
+/// What a step makes the node send: a solicitation, and nothing else
+/// (RFC 4861 Appendix C).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Solicit {
+    /// Nothing.
+    Nothing,
+    /// A Neighbor Solicitation to the target's solicited-node group.
+    Multicast,
+    /// A Neighbor Solicitation to the cached link-layer address.
+    Unicast,
+}
+
+/// What a step does with the packets waiting for the neighbour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Queued {
+    /// Nothing.
+    Keep,
+    /// They may go: the address is resolved.
+    Send,
+    /// Resolution failed: Destination Unreachable, code 3, for each.
+    Unreachable,
+}
+
+/// What a step does with the Default Router List.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Routers {
+    /// Nothing.
+    Keep,
+    /// The neighbour is no longer a router: it leaves the list.
+    Remove,
+}
+
+/// What a step makes the node do besides changing the entry (RFC 4861
+/// section 7, Appendix C).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Actions {
+    /// The Default Router List.
+    pub routers: Routers,
+    /// A solicitation to send.
+    pub solicit: Solicit,
+    /// The waiting packets.
+    pub queued: Queued,
+}
+
+/// Nothing to do.
+pub const NO_ACTIONS: Actions = Actions {
+    routers: Routers::Keep,
+    solicit: Solicit::Nothing,
+    queued: Queued::Keep,
+};
+
+/// Whether an entry holds the link-layer address `link`.
+#[must_use]
+pub const fn holds(en: Entry, link: [u8; 6]) -> bool {
+    !matches!(en.reach, Reach::Incomplete) & same_link(en.link, link)
+}
+
+/// The effect of a valid Neighbor Solicitation from `source`, whose target
+/// is assigned, on the entry for `source` (RFC 4861 section 7.2.3).
+///
+/// `slla` is the solicitation's Source Link-Layer Address. From the
+/// unspecified address nothing; with an address, a new entry is STALE with
+/// `IsRouter` FALSE, and a changed address is replaced and the entry made
+/// STALE, its `IsRouter` flag kept.
+#[must_use]
+pub const fn ns_learn(source: u128, slla: Option<[u8; 6]>, e: Option<Entry>) -> Option<Entry> {
+    if source == 0 {
+        return e;
+    }
+    let Some(link) = slla else {
+        return e;
+    };
+    match e {
+        None => Some(Entry {
+            reach: Reach::Stale,
+            link,
+            router: IsRouter::No,
+        }),
+        Some(en) => {
+            if holds(en, link) {
+                Some(en)
+            } else {
+                Some(Entry {
+                    reach: Reach::Stale,
+                    link,
+                    router: en.router,
+                })
+            }
+        }
+    }
+}
+
+/// The router flag of an advertisement as an entry keeps it.
+#[must_use]
+pub const fn router_of(router: bool) -> IsRouter {
+    if router { IsRouter::Yes } else { IsRouter::No }
+}
+
+/// The effect of a valid Neighbor Advertisement on the target's entry, with
+/// what the node then does (RFC 4861 sections 7.2.5 and 7.3.3).
+///
+/// The advertisement has the flags `router`, `solicited` and `overrides`
+/// and the Target Link-Layer Address `tlla`.
+/// No entry: discarded. INCOMPLETE: without an address
+/// discarded, else the address recorded, REACHABLE if solicited else
+/// STALE, and the waiting packets sent. Otherwise section 7.2.5's I and
+/// II. A router that becomes a host leaves the Default Router List.
+#[must_use]
+pub const fn na_update(
+    router: bool,
+    solicited: bool,
+    overrides: bool,
+    tlla: Option<[u8; 6]>,
+    e: Option<Entry>,
+) -> (Option<Entry>, Actions) {
+    let Some(en) = e else {
+        return (None, NO_ACTIONS);
+    };
+    let demoted = matches!(en.router, IsRouter::Yes) & !router;
+    let routers = if demoted {
+        Routers::Remove
+    } else {
+        Routers::Keep
+    };
+    if matches!(en.reach, Reach::Incomplete) {
+        return na_incomplete(router, solicited, tlla, en, routers);
+    }
+    na_complete(router, solicited, overrides, tlla, en, routers)
+}
+
+/// `na_update` on an INCOMPLETE entry.
+const fn na_incomplete(
+    router: bool,
+    solicited: bool,
+    tlla: Option<[u8; 6]>,
+    en: Entry,
+    routers: Routers,
+) -> (Option<Entry>, Actions) {
+    let Some(link) = tlla else {
+        return (
+            Some(en),
+            Actions {
+                routers,
+                solicit: Solicit::Nothing,
+                queued: Queued::Keep,
+            },
+        );
+    };
+    let reach = if solicited {
+        Reach::Reachable
+    } else {
+        Reach::Stale
+    };
+    (
+        Some(Entry {
+            reach,
+            link,
+            router: router_of(router),
+        }),
+        Actions {
+            routers,
+            solicit: Solicit::Nothing,
+            queued: Queued::Send,
+        },
+    )
+}
+
+/// `na_update` on an entry that is not INCOMPLETE: section 7.2.5's I
+/// (Override clear and a different address: REACHABLE becomes STALE,
+/// nothing else changes) and II (the entry updated).
+const fn na_complete(
+    router: bool,
+    solicited: bool,
+    overrides: bool,
+    tlla: Option<[u8; 6]>,
+    en: Entry,
+    routers: Routers,
+) -> (Option<Entry>, Actions) {
+    let actions = Actions {
+        routers,
+        solicit: Solicit::Nothing,
+        queued: Queued::Keep,
+    };
+    let changed = match tlla {
+        Some(link) => !same_link(link, en.link),
+        None => false,
+    };
+    let link = match tlla {
+        Some(link) => link,
+        None => en.link,
+    };
+    if !overrides & changed {
+        if matches!(en.reach, Reach::Reachable) {
+            return (
+                Some(Entry {
+                    reach: Reach::Stale,
+                    link: en.link,
+                    router: en.router,
+                }),
+                actions,
+            );
+        }
+        return (Some(en), actions);
+    }
+    let reach = if solicited {
+        Reach::Reachable
+    } else if changed {
+        Reach::Stale
+    } else {
+        en.reach
+    };
+    (
+        Some(Entry {
+            reach,
+            link,
+            router: router_of(router),
+        }),
+        actions,
+    )
+}
+
+/// The effect of a valid Router Advertisement with Source Link-Layer
+/// Address `slla` on the entry for its source (RFC 4861 section 6.3.4):
+/// `IsRouter` set, a new or changed address recorded STALE.
+#[must_use]
+pub const fn ra_learn(slla: Option<[u8; 6]>, e: Option<Entry>) -> Option<Entry> {
+    match e {
+        None => match slla {
+            Some(link) => Some(Entry {
+                reach: Reach::Stale,
+                link,
+                router: IsRouter::Yes,
+            }),
+            None => None,
+        },
+        Some(en) => match slla {
+            None => Some(Entry {
+                reach: en.reach,
+                link: en.link,
+                router: IsRouter::Yes,
+            }),
+            Some(link) => {
+                if holds(en, link) {
+                    Some(Entry {
+                        reach: en.reach,
+                        link: en.link,
+                        router: IsRouter::Yes,
+                    })
+                } else {
+                    Some(Entry {
+                        reach: Reach::Stale,
+                        link,
+                        router: IsRouter::Yes,
+                    })
+                }
+            }
+        },
+    }
+}
+
+/// An event of Neighbor Unreachability Detection for one neighbour (RFC
+/// 4861 section 7.3.3, Appendix C).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    /// A unicast packet to send; a created entry takes this `IsRouter`.
+    Send(IsRouter),
+    /// Reachability confirmed from above (section 7.3.1).
+    UpperConfirm,
+    /// `ReachableTime` passed since the last confirmation.
+    ReachableTimeout,
+    /// `DELAY_FIRST_PROBE_TIME` passed in DELAY.
+    DelayTimeout,
+    /// The retransmit timer expired after this many solicitations.
+    RetransTimeout(u8),
+    /// Link-specific information says the path failed.
+    LinkFailure,
+}
+
+/// The entry `e` unchanged, nothing done.
+const fn same(e: Option<Entry>) -> (Option<Entry>, Actions) {
+    (e, NO_ACTIONS)
+}
+
+/// `en` in state `reach`.
+const fn in_state(en: Entry, reach: Reach) -> Entry {
+    Entry {
+        reach,
+        link: en.link,
+        router: en.router,
+    }
+}
+
+/// `actions` that only solicit.
+const fn soliciting(solicit: Solicit) -> Actions {
+    Actions {
+        routers: Routers::Keep,
+        solicit,
+        queued: Queued::Keep,
+    }
+}
+
+/// The effect of an event on the entry, with what the node does (RFC 4861
+/// sections 7.2.2, 7.3.1 and 7.3.3, summarised in Appendix C).
+///
+/// Resolution
+/// and probing fail after `MAX_MULTICAST_SOLICIT` and
+/// `MAX_UNICAST_SOLICIT` solicitations: the entry is deleted.
+#[must_use]
+pub const fn nud_step(e: Option<Entry>, ev: Event) -> (Option<Entry>, Actions) {
+    let Some(en) = e else {
+        return match ev {
+            Event::Send(router) => (
+                Some(Entry {
+                    reach: Reach::Incomplete,
+                    link: [0; 6],
+                    router,
+                }),
+                soliciting(Solicit::Multicast),
+            ),
+            _ => (None, NO_ACTIONS),
+        };
+    };
+    match ev {
+        Event::Send(_) => {
+            if matches!(en.reach, Reach::Stale) {
+                (Some(in_state(en, Reach::Delay)), NO_ACTIONS)
+            } else {
+                same(e)
+            }
+        }
+        Event::UpperConfirm => {
+            if matches!(en.reach, Reach::Incomplete) {
+                same(e)
+            } else {
+                (Some(in_state(en, Reach::Reachable)), NO_ACTIONS)
+            }
+        }
+        Event::ReachableTimeout => {
+            if matches!(en.reach, Reach::Reachable) {
+                (Some(in_state(en, Reach::Stale)), NO_ACTIONS)
+            } else {
+                same(e)
+            }
+        }
+        Event::DelayTimeout => {
+            if matches!(en.reach, Reach::Delay) {
+                (
+                    Some(in_state(en, Reach::Probe)),
+                    soliciting(Solicit::Unicast),
+                )
+            } else {
+                same(e)
+            }
+        }
+        Event::RetransTimeout(sent) => retrans_timeout(en, sent),
+        Event::LinkFailure => (None, NO_ACTIONS),
+    }
+}
+
+/// `nud_step` on a retransmit timeout after `sent` solicitations.
+const fn retrans_timeout(en: Entry, sent: u8) -> (Option<Entry>, Actions) {
+    match en.reach {
+        Reach::Incomplete => {
+            if sent < MAX_MULTICAST_SOLICIT {
+                (Some(en), soliciting(Solicit::Multicast))
+            } else {
+                (
+                    None,
+                    Actions {
+                        routers: Routers::Keep,
+                        solicit: Solicit::Nothing,
+                        queued: Queued::Unreachable,
+                    },
+                )
+            }
+        }
+        Reach::Probe => {
+            if sent < MAX_UNICAST_SOLICIT {
+                (Some(en), soliciting(Solicit::Unicast))
+            } else {
+                (None, NO_ACTIONS)
+            }
+        }
+        _ => (Some(en), NO_ACTIONS),
+    }
+}
+
+/// A Neighbor Advertisement a node sends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reply {
+    /// Its IP destination.
+    pub destination: u128,
+    /// The Router flag.
+    pub router: bool,
+    /// The Solicited flag.
+    pub solicited: bool,
+    /// The Override flag.
+    pub overrides: bool,
+    /// The Target Address.
+    pub target: u128,
+    /// The Target Link-Layer Address option, if included.
+    pub tlla: Option<[u8; 6]>,
+}
+
+/// The advertisement answering a valid Neighbor Solicitation from `source`
+/// to `destination` for `target` (RFC 4861 section 7.2.4).
+///
+/// The node is a router or not and has the link-layer address `link`; `anycast` and
+/// `proxied` say what the target is to the node. The Target Link-Layer
+/// Address option is included when the solicitation went to a multicast
+/// address, and when `include` says so; the Override flag is set unless
+/// the target is anycast or proxied or the option is left out; to the
+/// unspecified source the answer goes to all-nodes with Solicited clear,
+/// else back to the source with Solicited set.
+#[must_use]
+#[allow(
+    clippy::too_many_arguments,
+    clippy::fn_params_excessive_bools,
+    reason = "the section's own inputs, one each"
+)]
+pub const fn na_reply(
+    router: bool,
+    link: [u8; 6],
+    source: u128,
+    destination: u128,
+    target: u128,
+    anycast: bool,
+    proxied: bool,
+    include: bool,
+) -> Reply {
+    let included = is_multicast(destination) | include;
+    let tlla = if included { Some(link) } else { None };
+    let unspecified = source == 0;
+    Reply {
+        destination: if unspecified { ALL_NODES } else { source },
+        router,
+        solicited: !unspecified,
+        overrides: !(anycast | proxied | !included),
+        target,
+        tlla,
+    }
+}
+
+/// One tentative address's test: solicitations sent and solicitations
+/// from the unspecified source received for it (RFC 4862 section 5.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Dad {
+    /// Solicitations sent.
+    pub sent: u32,
+    /// Solicitations received from the unspecified source.
+    pub received: u32,
+}
+
+/// How a test stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    /// Not decided.
+    Pending,
+    /// Another node uses the address.
+    Duplicate,
+    /// No other node answered.
+    Unique,
+}
+
+/// Whether the interface loops back its own multicast.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Loopback {
+    /// It does not.
+    No,
+    /// It does.
+    Yes,
+}
+
+/// A valid Neighbor Solicitation for the tentative address from `source`
+/// (RFC 4862 section 5.4.3).
+///
+/// From a unicast source, address resolution,
+/// ignored; from the unspecified source counted, and the address is a
+/// duplicate if none was sent yet or more came than the interface loops
+/// back.
+#[must_use]
+pub const fn dad_on_ns(loopback: Loopback, source: u128, d: Dad) -> (Dad, Verdict) {
+    if source != 0 {
+        return (d, Verdict::Pending);
+    }
+    let received = d.received + 1;
+    let expected = match loopback {
+        Loopback::Yes => d.sent,
+        Loopback::No => 0,
+    };
+    let after = Dad {
+        sent: d.sent,
+        received,
+    };
+    if (d.sent == 0) | (received > expected) {
+        (after, Verdict::Duplicate)
+    } else {
+        (after, Verdict::Pending)
+    }
+}
+
+/// The test's end (RFC 4862 section 5.4): unique once `transmits`
+/// solicitations are sent and `retrans_ms` passed after the last, at
+/// `last_ms`, with no duplicate found.
+#[must_use]
+pub const fn dad_done(transmits: u32, retrans_ms: u64, last_ms: u64, now: u64, d: Dad) -> Verdict {
+    if d.sent != transmits {
+        return Verdict::Pending;
+    }
+    if now < last_ms {
+        return Verdict::Pending;
+    }
+    if now - last_ms >= retrans_ms {
+        Verdict::Unique
+    } else {
+        Verdict::Pending
+    }
+}
+
+/// What became of an address the interface holds (RFC 4862 section 5.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OwnState {
+    /// Under test: not yet assigned.
+    Tentative,
+    /// Unique: assigned.
+    Assigned,
+    /// Another node uses it: never assigned.
+    Duplicate,
+}
+
+/// One of the interface's IPv6 addresses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Own {
+    /// The address.
+    pub address: u128,
+    /// What became of it.
+    pub state: OwnState,
+    /// Its test.
+    pub dad: Dad,
+    /// When its test next acts.
+    pub deadline: u64,
+    /// When its last solicitation went.
+    pub last: u64,
+}
+
+/// No address.
+pub const NO_OWN: Own = Own {
+    address: 0,
+    state: OwnState::Duplicate,
+    dad: Dad {
+        sent: 0,
+        received: 0,
+    },
+    deadline: u64::MAX,
+    last: 0,
+};
+
+/// One Neighbor Cache place: the neighbour (zero for an empty place), its
+/// entry, when its timer runs out and the solicitations sent since its
+/// state last changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Neighbour6 {
+    /// The neighbour's address; zero for an empty place.
+    pub address: u128,
+    /// The entry.
+    pub entry: Entry,
+    /// When its timer runs out; `u64::MAX` for none.
+    pub deadline: u64,
+    /// Solicitations sent in INCOMPLETE or PROBE.
+    pub sent: u8,
+}
+
+/// An empty Neighbor Cache place.
+pub const NO_NEIGHBOUR6: Neighbour6 = Neighbour6 {
+    address: 0,
+    entry: Entry {
+        reach: Reach::Incomplete,
+        link: [0; 6],
+        router: IsRouter::No,
+    },
+    deadline: u64::MAX,
+    sent: 0,
+};
+
+/// One Default Router List entry: the router and when its lifetime ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Router6 {
+    /// The router's address; zero for an empty place.
+    pub address: u128,
+    /// When its lifetime ends.
+    pub until: u64,
+}
+
+/// An empty router place.
+pub const NO_ROUTER6: Router6 = Router6 {
+    address: 0,
+    until: 0,
+};
+
+/// A host's Neighbor Discovery state on one interface.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Nd {
+    /// The interface's addresses, first `own_len`.
+    pub own: [Own; ADDRESSES6],
+    /// How many.
+    pub own_len: usize,
+    /// The Neighbor Cache.
+    pub cache: [Neighbour6; NEIGHBOURS6],
+    /// The Default Router List.
+    pub routers: [Router6; ROUTERS6],
+    /// `BaseReachableTime` (section 6.3.2).
+    pub base_reachable_ms: u64,
+    /// `ReachableTime`.
+    pub reachable_ms: u64,
+    /// `RetransTimer`.
+    pub retrans_ms: u64,
+    /// `CurHopLimit`; zero while no advertisement gave one.
+    pub cur_hop_limit: u8,
+    /// `LinkMTU`.
+    pub link_mtu: u32,
+    /// `DupAddrDetectTransmits` (RFC 4862 section 5.1).
+    pub dad_transmits: u8,
+    /// Whether the interface loops back its own multicast.
+    pub loopback: Loopback,
+    /// Router Solicitations sent.
+    pub solicitations: u8,
+    /// When the next goes; `u64::MAX` for never.
+    pub solicit_at: u64,
+    /// The state of the random draws.
+    pub seed: u64,
+    /// Counts the changes to the addresses' states and the routers.
+    pub generation: u64,
+}
+
+impl Nd {
+    /// No addresses, no neighbours, the protocol's default variables, and
+    /// random draws from `seed`.
+    #[must_use]
+    pub const fn new(seed: u64) -> Self {
+        let mut nd = Self {
+            own: [NO_OWN; ADDRESSES6],
+            own_len: 0,
+            cache: [NO_NEIGHBOUR6; NEIGHBOURS6],
+            routers: [NO_ROUTER6; ROUTERS6],
+            base_reachable_ms: REACHABLE_TIME_MS,
+            reachable_ms: REACHABLE_TIME_MS,
+            retrans_ms: RETRANS_TIMER_MS,
+            cur_hop_limit: 0,
+            link_mtu: MAX_ETHERNET_MTU,
+            dad_transmits: DUP_ADDR_DETECT_TRANSMITS,
+            loopback: Loopback::No,
+            solicitations: 0,
+            solicit_at: u64::MAX,
+            seed: seed | 1,
+            generation: 0,
+        };
+        nd.reachable_ms = nd.sample_reachable(REACHABLE_TIME_MS);
+        nd
+    }
+
+    /// A random draw between zero and `most`, both included.
+    pub const fn draw(&mut self, most: u64) -> u64 {
+        let mut x = self.seed;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.seed = x;
+        if most == u64::MAX {
+            return x;
+        }
+        x % (most + 1)
+    }
+
+    /// A random `ReachableTime` for `base`: between 0.5 and 1.5 times it
+    /// (RFC 4861 section 6.3.2).
+    pub const fn sample_reachable(&mut self, base: u64) -> u64 {
+        let least = base.div_ceil(2);
+        let most = (base / 2).saturating_add(base);
+        least + self.draw(most - least)
+    }
+
+    /// Where the interface's address `address` is, or `ADDRESSES6`.
+    #[must_use]
+    pub const fn own_place(&self, address: u128) -> usize {
+        let mut at = 0;
+        while at < self.own_len {
+            if self.own[at].address == address {
+                return at;
+            }
+            at += 1;
+        }
+        ADDRESSES6
+    }
+
+    /// Whether `address` is one of the interface's addresses in `state`.
+    #[must_use]
+    pub const fn own_in(&self, address: u128, state: OwnState) -> bool {
+        let at = self.own_place(address);
+        if at == ADDRESSES6 {
+            return false;
+        }
+        let kept = self.own[at].state;
+        matches!(
+            (kept, state),
+            (OwnState::Tentative, OwnState::Tentative)
+                | (OwnState::Assigned, OwnState::Assigned)
+                | (OwnState::Duplicate, OwnState::Duplicate)
+        )
+    }
+
+    /// Whether a packet to `destination` is for this interface's Neighbor
+    /// Discovery: all-nodes, an assigned address, or the solicited-node
+    /// group of an address it holds or tests (RFC 4861 section 7.2.1).
+    #[must_use]
+    pub const fn listens(&self, destination: u128) -> bool {
+        if destination == ALL_NODES {
+            return true;
+        }
+        let mut at = 0;
+        while at < self.own_len {
+            let own = self.own[at];
+            let kept = !matches!(own.state, OwnState::Duplicate);
+            if kept & (solicited_node(own.address) == destination) {
+                return true;
+            }
+            if matches!(own.state, OwnState::Assigned) & (own.address == destination) {
+                return true;
+            }
+            at += 1;
+        }
+        false
+    }
+
+    /// The first assigned address, or zero.
+    #[must_use]
+    pub const fn assigned_source(&self) -> u128 {
+        let mut at = 0;
+        while at < self.own_len {
+            if matches!(self.own[at].state, OwnState::Assigned) {
+                return self.own[at].address;
+            }
+            at += 1;
+        }
+        0
+    }
+
+    /// Where the neighbour `address` is kept, or `NEIGHBOURS6`.
+    #[must_use]
+    pub const fn place(&self, address: u128) -> usize {
+        if address == 0 {
+            return NEIGHBOURS6;
+        }
+        let mut at = 0;
+        while at < NEIGHBOURS6 {
+            if self.cache[at].address == address {
+                return at;
+            }
+            at += 1;
+        }
+        NEIGHBOURS6
+    }
+
+    /// The entry for `address`, if any.
+    #[must_use]
+    pub const fn entry(&self, address: u128) -> Option<Entry> {
+        let at = self.place(address);
+        if at == NEIGHBOURS6 {
+            return None;
+        }
+        Some(self.cache[at].entry)
+    }
+
+    /// The link-layer address of the neighbour `address`, when its entry
+    /// has one: any state but INCOMPLETE (RFC 4861 section 7.3.3:
+    /// "While reasserting a neighbor's reachability, a node continues
+    /// sending packets to that neighbor using the cached link-layer
+    /// address").
+    #[must_use]
+    #[inline(never)]
+    pub const fn resolved(&self, address: u128) -> Option<[u8; 6]> {
+        match self.entry(address) {
+            Some(en) => {
+                if matches!(en.reach, Reach::Incomplete) {
+                    None
+                } else {
+                    Some(en.link)
+                }
+            }
+            None => None,
+        }
+    }
+
+    /// The place a new neighbour takes: an empty one, else a STALE one,
+    /// else the one whose timer runs out first (RFC 4861 section 5.3
+    /// leaves the choice to the node).
+    #[must_use]
+    pub const fn victim(&self) -> usize {
+        let mut stale = NEIGHBOURS6;
+        let mut best = 0;
+        let mut best_deadline = u64::MAX;
+        let mut at = 0;
+        while at < NEIGHBOURS6 {
+            let n = self.cache[at];
+            if n.address == 0 {
+                return at;
+            }
+            if matches!(n.entry.reach, Reach::Stale) & (stale == NEIGHBOURS6) {
+                stale = at;
+            }
+            if n.deadline < best_deadline {
+                best = at;
+                best_deadline = n.deadline;
+            }
+            at += 1;
+        }
+        if stale < NEIGHBOURS6 { stale } else { best }
+    }
+
+    /// Whether `address` is on the Default Router List.
+    #[must_use]
+    pub const fn is_router(&self, address: u128) -> bool {
+        let mut at = 0;
+        while at < ROUTERS6 {
+            if (self.routers[at].address == address) & (address != 0) {
+                return true;
+            }
+            at += 1;
+        }
+        false
+    }
+
+    /// A default router (RFC 4861 section 6.3.6): one whose entry is not
+    /// INCOMPLETE (known reachable or probably reachable) first, else any;
+    /// zero for none.
+    #[must_use]
+    pub const fn default_router(&self) -> u128 {
+        let mut any = 0;
+        let mut at = 0;
+        while at < ROUTERS6 {
+            let r = self.routers[at].address;
+            if r != 0 {
+                if self.resolved(r).is_some() {
+                    return r;
+                }
+                if any == 0 {
+                    any = r;
+                }
+            }
+            at += 1;
+        }
+        any
+    }
+}

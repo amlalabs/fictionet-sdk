@@ -207,24 +207,59 @@ impl Ip {
         Some(Hop::V6(self.config.gateway6))
     }
 
-    /// The header for a transport's unit sent with `datagram`.
+    /// Whether `address` is one of the interface's IPv6 addresses: an
+    /// address assigned to it. A tentative address is not, and is not used
+    /// as a source until its test ends (RFC 4862 section 5.4: "A tentative
+    /// address is not considered "assigned to an interface" in the
+    /// traditional sense").
     #[must_use]
+    pub const fn holds6(&self, address: u128) -> bool {
+        let mut at = 0;
+        while at < self.config.v6_len {
+            if self.config.v6[at].address == address {
+                return true;
+            }
+            at += 1;
+        }
+        false
+    }
+
+    /// The IPv6 header from `source` to `destination`: none from an address
+    /// the interface does not hold, or without a next hop.
+    #[must_use]
+    #[inline(never)]
+    pub const fn header6(&self, source: u128, destination: u128) -> Option<Header<Hop>> {
+        if !self.holds6(source) {
+            return None;
+        }
+        match self.next_hop6(destination) {
+            Some(hop) => Some(Header {
+                len: v6::HEADER,
+                requested: hop,
+                least: 0,
+            }),
+            None => None,
+        }
+    }
+
+    /// The header for a transport's unit sent with `datagram`; for IPv6,
+    /// only from one of the interface's addresses.
+    #[must_use]
+    #[inline]
     pub const fn header_for(&self, datagram: &Datagram) -> Option<Header<Hop>> {
         match datagram.addresses {
             Addresses::V4 { destination, .. } => match self.route4(destination) {
                 Some(hop) => Some(Header {
                     len: v4::HEADER,
                     requested: hop,
+                    least: 0,
                 }),
                 None => None,
             },
-            Addresses::V6 { destination, .. } => match self.next_hop6(destination) {
-                Some(hop) => Some(Header {
-                    len: v6::HEADER,
-                    requested: hop,
-                }),
-                None => None,
-            },
+            Addresses::V6 {
+                source,
+                destination,
+            } => self.header6(source, destination),
         }
     }
 }

@@ -75,6 +75,7 @@ impl Icmp {
         Some(Header {
             len: m.len,
             requested: m.hop,
+            least: 0,
         })
     }
 

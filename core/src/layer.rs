@@ -59,9 +59,9 @@ pub trait Layer {
     fn refused(&mut self, now: u64, below: &Self::Below, octets: &[u8], why: Self::UpperRefusal);
 
     /// The header this layer writes in front of a unit the layer above
-    /// sends with `request`, its length and what it asks of the layer
-    /// below; `None` while it cannot send it now (an address not yet
-    /// resolved).
+    /// sends with `request`: its length, what it asks of the layer below,
+    /// and the least length of the output it starts; `None` while it
+    /// cannot send it now (an address not yet resolved).
     fn header(&self, request: &Self::Request) -> Option<Header<Self::Requested>>;
 
     /// The layer above has a unit for `request` that `header` refused:
@@ -115,6 +115,13 @@ pub struct Header<R> {
     pub len: usize,
     /// What the layer asks of the layer below.
     pub requested: R,
+    /// For a header: the least length of an output that starts with it,
+    /// the header itself included; a join pads a shorter one with octets
+    /// of zero after its unit (a medium's minimum frame, RFC 894: "the
+    /// data field should be padded (with octets of zero) to meet the
+    /// Ethernet minimum frame size"). Zero for none, and for a whole
+    /// output, which `prepare` answers at its full length.
+    pub least: usize,
 }
 
 /// Which output a chain prepared.
@@ -125,12 +132,15 @@ pub enum Pending<R> {
     /// The lower layer's own.
     Lower,
     /// The upper layer's, under the lower layer's header of `header`
-    /// octets, sent with `request`.
+    /// octets, sent with `request`, the two ending at `end`; zero octets
+    /// pad the output from there.
     Upper {
         /// The lower layer's header length.
         header: usize,
         /// What the upper layer asks of the lower.
         request: R,
+        /// Where the upper layer's unit ends.
+        end: usize,
     },
 }
 
@@ -209,6 +219,9 @@ where
 /// The header two layers write in front of a unit the upper one's upper
 /// sends with `request`: the upper layer's, then the lower layer's for what
 /// the upper asks of it.
+///
+/// The least output is the larger of the lower layer's and the upper
+/// layer's behind the lower header.
 #[inline(always)]
 pub fn header_through<L, U>(
     lower: &L,
@@ -225,14 +238,21 @@ where
     let Some(outer) = lower.header(&inner.requested) else {
         return None;
     };
+    let inner_least = outer.len + inner.least;
     Some(Header {
         len: outer.len + inner.len,
         requested: outer.requested,
+        least: if outer.least < inner_least {
+            inner_least
+        } else {
+            outer.least
+        },
     })
 }
 
 /// The next output of two layers: the lower layer's own first, else the
-/// upper layer's under the lower layer's header.
+/// upper layer's under the lower layer's header, padded to the least
+/// length that header asks.
 ///
 /// When the lower layer
 /// cannot send the upper's output yet, it is told (`want`), and its own
@@ -257,13 +277,16 @@ where
         return None;
     };
     if let Some(outer) = lower.header(&unit.requested) {
+        let end = outer.len + unit.len;
         *pending = Pending::Upper {
             header: outer.len,
             request: unit.requested,
+            end,
         };
         return Some(Header {
-            len: outer.len + unit.len,
+            len: if end < outer.least { outer.least } else { end },
             requested: outer.requested,
+            least: 0,
         });
     }
     lower.want(now, &unit.requested);
@@ -289,7 +312,7 @@ fn prepare_lower<L: Layer, R>(
 
 /// Writes the output `prepare_through` chose into `out`: the lower
 /// layer's own, or the upper layer's unit behind the lower layer's header,
-/// then that header.
+/// then that header, then zero octets to the end of `out`.
 #[inline(always)]
 pub fn emit_through<L, U>(
     lower: &mut L,
@@ -303,9 +326,17 @@ pub fn emit_through<L, U>(
 {
     match pending {
         Pending::Lower => lower.emit(now, out),
-        Pending::Upper { header, request } => {
-            upper.emit(now, &mut out[*header..]);
-            lower.wrap(now, request, out);
+        Pending::Upper {
+            header,
+            request,
+            end,
+        } => {
+            let end = *end;
+            upper.emit(now, &mut out[*header..end]);
+            lower.wrap(now, request, &mut out[..end]);
+            if end < out.len() {
+                out[end..].fill(0);
+            }
         }
         Pending::Nothing => {}
     }

@@ -17,11 +17,13 @@ impl Number for Tag {
 }
 
 /// One octet of header: the upper's number. Answers a refusal by owing a
-/// one-octet unit of its own, 0xee.
+/// one-octet unit of its own, 0xee. Asks outputs of at least `least`
+/// octets, as a medium with a minimum frame does.
 #[derive(Default)]
 struct Lower {
     refusals: usize,
     owed: bool,
+    least: usize,
 }
 
 impl Layer for Lower {
@@ -50,6 +52,7 @@ impl Layer for Lower {
         Some(Header {
             len: 1,
             requested: (),
+            least: self.least,
         })
     }
     fn want(&mut self, _: u64, _: &u8) {}
@@ -58,6 +61,7 @@ impl Layer for Lower {
             Some(Header {
                 len: 1,
                 requested: (),
+                least: 0,
             })
         } else {
             None
@@ -68,6 +72,7 @@ impl Layer for Lower {
         self.owed = false;
     }
     fn wrap(&mut self, _: u64, number: &u8, out: &mut [u8]) {
+        assert_eq!(out.len(), 2, "the header and the unit, without padding");
         out[0] = *number;
     }
     fn wake(&self) -> u64 {
@@ -108,12 +113,14 @@ impl Layer for Upper {
             Some(Header {
                 len: 1,
                 requested: self.number,
+                least: 0,
             })
         } else {
             None
         }
     }
     fn emit(&mut self, _: u64, out: &mut [u8]) {
+        assert_eq!(out.len(), 1, "the unit alone, without padding");
         out[0] = self.octet;
         self.owes -= 1;
     }
@@ -216,6 +223,7 @@ impl Layer for Pass {
         Some(Header {
             len: 0,
             requested: 6,
+            least: 0,
         })
     }
     fn want(&mut self, _: u64, _: &()) {}
@@ -245,4 +253,28 @@ fn a_refusal_from_above_a_chain_reaches_the_layer_that_handed_the_unit_on() {
     assert_eq!(answer, Arrival::Done);
     assert_eq!(chain.upper.refused, 1);
     assert_eq!(chain.lower.refusals, 0);
+}
+
+#[test]
+fn a_short_output_is_padded_with_zeros_to_the_least_length_its_header_asks() {
+    let mut s = stack(1, 1);
+    s.lower.least = 4;
+    let first = s.prepare(0).expect("a unit");
+    assert_eq!(first.len, 4);
+    let mut out = vec![0xaa; first.len];
+    s.emit(0, &mut out);
+    assert_eq!(out, vec![6, b'a', 0, 0]);
+    s.lower.least = 2;
+    assert_eq!(drain(&mut s), vec![vec![17, b'b']]);
+}
+
+#[test]
+fn a_chain_header_asks_the_larger_least_length() {
+    let mut chain: Chain<Lower, Pass, u8, Tag> = Chain::new(Lower::default(), Pass::default());
+    chain.lower.least = 60;
+    let h = chain.header(&()).expect("a header");
+    assert_eq!((h.len, h.least), (1, 60));
+    chain.lower.least = 0;
+    let h = chain.header(&()).expect("a header");
+    assert_eq!((h.len, h.least), (1, 1));
 }
