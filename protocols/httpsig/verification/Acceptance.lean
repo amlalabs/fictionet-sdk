@@ -259,7 +259,7 @@ def upperA : Slice U8 := Slice.from [65#u8] (fits _ (by simp))
 #rfc_acceptance HttpsigInterface.lowercase_write_rfc
   (witness := ⟨upperA, oneOut, by simp [upperA], ⟨by simp [upperA], by simp [upperA], by simp [upperA],
     by simp [upperA, oneOut], trivial⟩⟩)
-  (mutant signature.value.write_lowercase := fun value out => ok (.Ok 1#usize, value))
+  (mutant signature.value.write_lowercase := fun value _ => ok (.Ok 1#usize, value))
   (refutes := fun claim => by
     obtain ⟨_, _, run, _, chars, _⟩ := claim upperA oneOut (by simp [upperA]) (by simp [upperA])
       (by simp [upperA]) (by simp [upperA]) (by simp [upperA, oneOut])
