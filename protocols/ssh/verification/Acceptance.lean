@@ -48,6 +48,12 @@ open fictionet_proto_ssh
   (refutes := fun claim => SshRfcMessagesCheck.never_refutes _ (fun _ h => h) claim)
   (pin := 3890190825687729567)
 
+#rfc_acceptance SshRfcMessages.check_mpint_rfc
+  (witness := SshRfcMessagesCheck.mpint_witness)
+  (mutant ssh.check_mpint := SshRfcMessagesCheck.mpintAlways)
+  (refutes := fun claim => SshRfcMessagesCheck.mpint_refuted _ (fun _ h => h.1) claim)
+  (pin := 3624611253359024339)
+
 #rfc_coverage (spec := SshProtoSpec)
   Ssh.SendPacket => SshRfc.seal_rfc
   Ssh.RecvPacketForm => SshRfc.open_rfc
@@ -78,7 +84,7 @@ open fictionet_proto_ssh
   Ssh.MaySend => not covered
   Ssh.MaySendIn => not covered
   Ssh.ModesSendValid => not covered
-  Ssh.MpintRep => not covered
+  Ssh.MpintRep => SshRfcMessages.check_mpint_rfc
   Ssh.NatPrime => not covered
   Ssh.PeerIdentOk => not covered
   Ssh.PublicKeyBlobOk => not covered

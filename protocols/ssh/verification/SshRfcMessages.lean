@@ -609,4 +609,24 @@ theorem message_parse_rfc (source : Slice U8) :
           (∃ M, Ssh.RecvAllowed ctx (source.val.map (fun b => UInt8.ofBitVec b.bv)) (.rejectContent M)) ⦄ :=
   message_parse_spec source
 
+/-- The mpint check against RFC 4251 section 5: `check_mpint` accepts exactly
+the strings that represent an integer, minimal two's complement with zero as
+the empty string, and refuses the rest with `Mpint`. -/
+theorem check_mpint_rfc (data : Slice U8) :
+    ssh.check_mpint data ⦃ r =>
+      (r = .Ok () ↔ ∃ v, Ssh.MpintRep v (data.val.map (fun b => UInt8.ofBitVec b.bv))) ∧
+      (r ≠ .Ok () → r = .Err .Mpint) ⦄ := by
+  apply WP.spec_mono (check_mpint_spec data)
+  intro r hr
+  rw [hr]
+  change ((if mpintMinimal (octs data.val) = true then core.result.Result.Ok () else .Err ssh.Error.Mpint) = .Ok () ↔
+      ∃ v, MpintRep v (octs data.val)) ∧ _
+  by_cases hm : mpintMinimal (octs data.val) = true
+  · rw [ite_pos' hm]
+    exact ⟨Iff.intro (fun _ => ⟨twosVal (octs data.val), hm, rfl⟩) (fun _ => rfl), fun h => absurd rfl h⟩
+  · rw [ite_neg' hm]
+    refine ⟨Iff.intro (fun h => by cases h) (fun h => ?_), fun _ => rfl⟩
+    obtain ⟨v, hv, -⟩ := h
+    exact absurd hv hm
+
 end SshRfcMessages
