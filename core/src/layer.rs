@@ -88,6 +88,13 @@ pub trait Layer {
     fn wake(&self) -> u64;
 }
 
+/// The request of a layer that no layer above sends a unit through.
+///
+/// Such a layer is the top of a stack: a transport, whose rows take the
+/// calls of the layer above as calls of their own. The type has no value,
+/// so no `header`, `want` or `wrap` is ever asked of such a layer.
+pub enum NoUnit {}
+
 /// What a layer did with octets from below.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Arrival<A, R> {
@@ -571,11 +578,26 @@ where
         Arrival::Refused(PairRefusal::Neither)
     }
 
+    /// A refusal from above the pair: the layer `arrive` routed the unit to
+    /// answers it, by the same number. A refusal that names the other layer
+    /// refuses nothing that layer handed up, and is dropped.
     #[inline(always)]
     fn refused(&mut self, now: u64, below: &A::Below, octets: &[u8], why: Self::UpperRefusal) {
+        let number = below.protocol();
         match why {
-            Either::First(w) => self.first.refused(now, below, octets, w),
-            Either::Second(w) => self.second.refused(now, below, octets, w),
+            Either::First(w) => {
+                if number == self.first_number {
+                    self.first.refused(now, below, octets, w);
+                }
+            }
+            Either::Second(w) => {
+                if number == self.first_number {
+                    return;
+                }
+                if number == self.second_number {
+                    self.second.refused(now, below, octets, w);
+                }
+            }
         }
     }
 

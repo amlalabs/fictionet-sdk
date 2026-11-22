@@ -643,6 +643,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// RCV.NXT moved: early text it now reaches joins the held text.
     fn join_early(&mut self) {
+        if self.recv.early.len == 0 {
+            return;
+        }
         let next = self.recv.next;
         let end = self.recv.early.reached(next);
         if end > next {

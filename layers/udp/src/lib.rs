@@ -5,17 +5,19 @@
 //! The layer is the host's datagram sockets. A datagram from IP is checked
 //! where it lies (`fictionet_proto_udp::datagram`, proved against
 //! `rfc/udp`), and its data copied into the receive queue of the socket
-//! bound to its port; a datagram for no socket is refused, and IP answers
-//! it with Port Unreachable. A socket's queued datagram goes down written
-//! in place behind IP's header.
+//! bound to its port; a datagram from a source no host sends from is
+//! dropped, and one for no socket is refused, for IP to answer with Port
+//! Unreachable, unless no ICMP error may be sent about it. A socket's
+//! queued datagram goes down written in place behind IP's header, unless
+//! UDP may not send it: then it is dropped.
 
 use core::marker::PhantomData;
 
 use fictionet_core::Address;
 use fictionet_core::layer::Rows;
-use fictionet_core::layer::{Arrival, Header, Layer};
+use fictionet_core::layer::{Arrival, Header, Layer, NoUnit};
 use fictionet_interface_datagrams::{
-    Datagram, IcmpMessage, IpSend, PortUnreachable, TransportError, Up, Upward,
+    Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, Specific, TransportError, Up, Upward,
 };
 use fictionet_interface_datagrams_with_ports::{FromUdp, RecvError, ToUdp};
 
@@ -39,6 +41,12 @@ use fictionet_proto_udp::datagram::{self, Checksum};
 pub const HEADER: usize = 8;
 /// UDP's protocol number.
 pub const PROTOCOL: u8 = 17;
+/// The largest UDP datagram IPv4 carries with no options: the Total Length
+/// field's 65,535 octets less the 20-octet header (RFC 791 section 3.1).
+pub const LENGTH4_MAX: usize = 65_515;
+/// The largest UDP datagram IPv6 carries: the Payload Length field's 65,535
+/// octets (RFC 8200 section 3).
+pub const LENGTH6_MAX: usize = 65_535;
 
 /// One datagram in a queue: the other end, and where its data lies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -295,6 +303,12 @@ pub struct Udp<M, P, R> {
     pub source4: u32,
     /// The same for IPv6.
     pub source6: u128,
+    /// The largest datagram, header included, IP sends whole to an IPv4
+    /// destination: `MMS_S` (RFC 1122 section 3.3.3: a host that does not
+    /// fragment sends no larger one).
+    pub size4_max: usize,
+    /// The same for an IPv6 destination.
+    pub size6_max: usize,
     /// The sockets' queues' types.
     pub queues: PhantomData<(M, P)>,
 }
@@ -308,6 +322,8 @@ impl<M, P, R> Udp<M, P, R> {
             chosen: usize::MAX,
             source4: 0,
             source6: 0,
+            size4_max: 0,
+            size6_max: 0,
             queues: PhantomData,
         }
     }
@@ -347,6 +363,129 @@ fn checksum_ok(source: &Address, destination: &Address, octets: &[u8]) -> bool {
     }
 }
 
+/// Whether an IPv4 address is a group address: multicast, class D (RFC
+/// 1122 section 3.2.1.3), or the limited broadcast.
+const fn group4(a: u32) -> bool {
+    ((a >> 28) == 0xe) | (a == u32::MAX)
+}
+
+/// Whether an IPv6 address is multicast (RFC 4291 section 2.7).
+const fn group6(a: u128) -> bool {
+    (a >> 120) == 0xff
+}
+
+/// Whether a datagram's source is invalid (RFC 1122 sections 4.1.3.6 and
+/// 3.2.1.3; RFC 4291 sections 2.5.3 and 2.7): a broadcast or multicast
+/// address, an IPv4 directed broadcast (IP's verdict), or a loopback
+/// address from outside the host. Such a datagram is dropped.
+const fn source_invalid(source: &Address, d: &Datagram<()>) -> bool {
+    match *source {
+        Address::V4(a) => {
+            let n = u32::from_be_bytes(a);
+            group4(n) | d.source_directed_broadcast | (d.from_outside & ((n >> 24) == 127))
+        }
+        Address::V6(a) => {
+            let n = u128::from_be_bytes(a);
+            group6(n) | (d.from_outside & (n == 1))
+        }
+    }
+}
+
+/// Whether the source names no single host (RFC 1122 section 3.2.2: "a
+/// zero address, a loopback address, a broadcast address, a multicast
+/// address, or a Class E address"; RFC 4443 section 2.4 (e.6): the
+/// unspecified address, a multicast address, or an anycast address).
+const fn not_single_host(source: &Address, d: &Datagram<()>) -> bool {
+    match *source {
+        Address::V4(a) => {
+            let n = u32::from_be_bytes(a);
+            (n == 0)
+                | ((n >> 24) == 127)
+                | group4(n)
+                | d.source_directed_broadcast
+                | ((n >> 28) == 0xf)
+        }
+        Address::V6(a) => {
+            let n = u128::from_be_bytes(a);
+            (n == 0) | group6(n) | d.source_anycast
+        }
+    }
+}
+
+/// Whether no ICMP error may be sent about a datagram (RFC 1122 section
+/// 3.2.2; RFC 4443 section 2.4 (e)): it went to a broadcast or multicast
+/// address, or a directed broadcast, came as a link-layer broadcast or
+/// multicast, or came from an address that names no single host.
+const fn unanswerable(source: &Address, destination: &Address, d: &Datagram<()>) -> bool {
+    let group = match *destination {
+        Address::V4(a) => group4(u32::from_be_bytes(a)),
+        Address::V6(a) => group6(u128::from_be_bytes(a)),
+    };
+    let link = !matches!(d.link, LinkCast::Unicast);
+    group | d.directed_broadcast | link | not_single_host(source, d)
+}
+
+/// A datagram's specific destination as IP hands it up (RFC 1122 section
+/// 3.2.1.3): its destination, the host's own IPv4 address for a broadcast
+/// or multicast destination, or `None` when the arrival interface has no
+/// address.
+const fn specific(destination: &Address, d: &Datagram<()>) -> Option<Address> {
+    match d.specific {
+        Specific::Destination => Some(*destination),
+        Specific::Own4(a) => Some(Address::V4(a)),
+        Specific::Unknown => None,
+    }
+}
+
+/// Whether a socket bound to `address` takes a datagram whose specific
+/// destination is `specific`'s: any address takes every one, a named
+/// address only its own.
+const fn takes(address: Option<Address>, specific: Option<Address>) -> bool {
+    match (address, specific) {
+        (None, _) => true,
+        (Some(_), None) => false,
+        (Some(_), Some(d)) => bound_to(address, &d),
+    }
+}
+
+/// Whether UDP may send a datagram queued from `local` to `remote` from
+/// the interface addresses `source4` and `source6`: the two are of one
+/// family, and the source, named or the interface's, is the interface's
+/// address and that address is a host's (RFC 768; RFC 1122 sections
+/// 4.1.3.6 and 3.2.1.3).
+const fn source_ok(local: &Address, remote: &Address, source4: u32, source6: u128) -> bool {
+    match (*local, *remote) {
+        (Address::V4(a), Address::V4(_)) => {
+            let n = u32::from_be_bytes(a);
+            (source4 != 0) & !group4(source4) & ((n == 0) | (n == source4))
+        }
+        (Address::V6(a), Address::V6(_)) => {
+            let n = u128::from_be_bytes(a);
+            (source6 != 0) & !group6(source6) & ((n == 0) | (n == source6))
+        }
+        _ => false,
+    }
+}
+
+/// Whether a datagram of `len` data octets fits: the UDP Length field and
+/// IP's length field (`length_max`), and `size_max`, IP's `MMS_S` (RFC
+/// 768; RFC 1122 section 3.3.3).
+const fn fits(len: usize, length_max: usize, size_max: usize) -> bool {
+    if len > length_max - HEADER {
+        return false;
+    }
+    HEADER + len <= size_max
+}
+
+/// Whether a datagram of `len` data octets to `remote` fits (`fits`),
+/// with `size4_max` or `size6_max` as its family's `MMS_S`.
+const fn fits_family(remote: &Address, len: usize, size4_max: usize, size6_max: usize) -> bool {
+    match *remote {
+        Address::V4(_) => fits(len, LENGTH4_MAX, size4_max),
+        Address::V6(_) => fits(len, LENGTH6_MAX, size6_max),
+    }
+}
+
 /// The SEND of a datagram from `local` to `remote` (RFC 1122 3.4, 4.1.4).
 const fn send_of(local: Address, remote: Address) -> ToIp {
     IpSend {
@@ -369,13 +508,14 @@ where
     P: AsRef<[u8]> + AsMut<[u8]>,
     R: Rows<Socket<M, P>>,
 {
-    /// The socket bound to `port` that takes datagrams to `destination`.
-    fn find(&self, port: u16, destination: &Address) -> Option<usize> {
+    /// The socket bound to `port` that takes datagrams whose specific
+    /// destination is `specific`'s.
+    fn find(&self, port: u16, specific: Option<Address>) -> Option<usize> {
         let count = self.rows.count();
         let mut at = 0;
         while at < count {
             if let Some(s) = self.rows.row(at)
-                && (s.port == port) & (port != 0) & bound_to(s.address, destination)
+                && (s.port == port) & (port != 0) & takes(s.address, specific)
             {
                 return Some(at);
             }
@@ -386,7 +526,8 @@ where
 
     /// A datagram from IP: checked where it lies in its packet, and its
     /// data queued for the socket bound to its port; refused when there is
-    /// none (RFC 1122 4.1.3.1). ICMP errors are not yet acted on.
+    /// none (RFC 1122 4.1.3.1), unless no ICMP error may be sent about it.
+    /// ICMP errors are not yet acted on.
     pub fn take(&mut self, below: &FromIp, octets: &[u8]) -> Arrival<ToUser, PortUnreachable<()>> {
         let Up::Upward(Upward::Transport { d, .. }) = below else {
             return Arrival::Done;
@@ -400,9 +541,15 @@ where
         if !checksum_ok(&source, &destination, &bytes[..length]) {
             return Arrival::Done;
         }
+        if source_invalid(&source, d) {
+            return Arrival::Done;
+        }
         let source_port = u.header.source.get();
         let port = u.header.destination.get();
-        let Some(at) = self.find(port, &destination) else {
+        let Some(at) = self.find(port, specific(&destination, d)) else {
+            if unanswerable(&source, &destination, d) {
+                return Arrival::Done;
+            }
             return Arrival::Refused(PortUnreachable { datagram: () });
         };
         if let Some(s) = self.rows.row_mut(at) {
@@ -415,17 +562,47 @@ where
     /// The next socket with a datagram to send, from `turn` on.
     fn next_sender(&self) -> Option<usize> {
         let count = self.rows.count();
+        let mut at = if self.turn < count { self.turn } else { 0 };
         let mut seen = 0;
         while seen < count {
-            let at = (self.turn + seen) % count;
             if let Some(s) = self.rows.row(at)
                 && s.tx.len > 0
             {
                 return Some(at);
             }
             seen += 1;
+            at += 1;
+            if at == count {
+                at = 0;
+            }
         }
         None
+    }
+
+    /// The entry of the first datagram queued on the socket at `at`.
+    fn first(&self, at: usize) -> Option<Meta> {
+        let Some(s) = self.rows.row(at) else {
+            return None;
+        };
+        s.tx.front()
+    }
+
+    /// Whether UDP may send the datagram queued with `m`: its addresses
+    /// are the interface's (`source_ok`) and it fits (`fits_family`).
+    const fn sendable(&self, m: &Meta) -> bool {
+        if !source_ok(&m.local, &m.remote, self.source4, self.source6) {
+            return false;
+        }
+        fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
+    }
+
+    /// Drops the first datagram queued on the socket at `at`.
+    #[cold]
+    #[inline(never)]
+    fn refuse(&mut self, at: usize) {
+        if let Some(s) = self.rows.row_mut(at) {
+            s.tx.pop();
+        }
     }
 }
 
@@ -437,7 +614,7 @@ where
 {
     type Below = FromIp;
     type Above = ToUser;
-    type Request = FromUser;
+    type Request = NoUnit;
     type Requested = ToIp;
     type Refusal = PortUnreachable<()>;
     type UpperRefusal = RecvError;
@@ -454,29 +631,37 @@ where
 
     fn refused(&mut self, _now: u64, _below: &FromIp, _octets: &[u8], _why: RecvError) {}
 
-    fn header(&self, _request: &FromUser) -> Option<Header<ToIp>> {
+    fn header(&self, _request: &NoUnit) -> Option<Header<ToIp>> {
         None
     }
 
-    fn want(&mut self, _now: u64, _request: &FromUser) {}
+    fn want(&mut self, _now: u64, _request: &NoUnit) {}
 
-    #[inline]
+    /// The next datagram a socket queued that UDP may send; each one before
+    /// it that UDP may not send is dropped.
+    #[allow(
+        clippy::inline_always,
+        reason = "the loop keeps it out of the fused pass otherwise: about 100 more instructions a round trip"
+    )]
+    #[inline(always)]
     fn prepare(&mut self, _now: u64) -> Option<Header<ToIp>> {
-        let Some(at) = self.next_sender() else {
-            self.chosen = usize::MAX;
-            return None;
-        };
-        let Some(s) = self.rows.row(at) else {
-            return None;
-        };
-        let Some(m) = s.tx.front() else {
-            return None;
-        };
-        self.chosen = at;
-        Some(Header {
-            len: HEADER + m.len,
-            requested: send_of(resolved(m.local, self.source4, self.source6), m.remote),
-        })
+        loop {
+            let Some(at) = self.next_sender() else {
+                self.chosen = usize::MAX;
+                return None;
+            };
+            let Some(m) = self.first(at) else {
+                return None;
+            };
+            if self.sendable(&m) {
+                self.chosen = at;
+                return Some(Header {
+                    len: HEADER + m.len,
+                    requested: send_of(resolved(m.local, self.source4, self.source6), m.remote),
+                });
+            }
+            self.refuse(at);
+        }
     }
 
     fn emit(&mut self, _now: u64, out: &mut [u8]) {
@@ -504,7 +689,7 @@ where
         self.turn = at + 1;
     }
 
-    fn wrap(&mut self, _now: u64, _request: &FromUser, _out: &mut [u8]) {}
+    fn wrap(&mut self, _now: u64, _request: &NoUnit, _out: &mut [u8]) {}
 
     #[inline]
     fn wake(&self) -> u64 {
