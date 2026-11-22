@@ -28,8 +28,8 @@ pub use icmp::{BURST, Icmp, Limit, MESSAGE_MAX, Message, PER_SECOND, QUEUE};
 pub use reasm::{
     DATA_MAX, HEAD, Key, Phase, Reasm, SLOTS, Slot, Version, reassembly_bytes, slot_bytes,
 };
-pub use v4::{V4, header_ok4};
-pub use v6::{Problem, V6, Walked, walk};
+pub use v4::{HEADER as HEADER4, V4, header_ok4};
+pub use v6::{HEADER as HEADER6, Problem, V6, Walked, walk};
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Header, Layer, PairRefusal};

@@ -5,7 +5,9 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Routed;
-use fictionet_core::layer::{Arrival, Chain, Header, Holder, Layer, Pair, PairRefusal, Range};
+use fictionet_core::layer::{
+    Arrival, Chain, Either, Header, Holder, Layer, Pair, PairRefusal, Range,
+};
 
 /// What the lower says of a unit: the number in its header.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -263,6 +265,17 @@ fn a_refusal_from_above_a_chain_reaches_the_layer_that_handed_the_unit_on() {
     assert_eq!(answer, Arrival::Done);
     assert_eq!(chain.upper.refused, 1);
     assert_eq!(chain.lower.refusals, 0);
+}
+
+#[test]
+fn a_pair_hands_a_refusal_to_the_layer_the_unit_went_to_and_drops_one_naming_the_other() {
+    let mut pair = Pair::new(Pass::default(), 6, Pass::default(), 17);
+    pair.refused(0, &Tag(6), b"no", Either::First(()));
+    pair.refused(0, &Tag(6), b"no", Either::Second(()));
+    pair.refused(0, &Tag(17), b"no", Either::Second(()));
+    pair.refused(0, &Tag(17), b"no", Either::First(()));
+    assert_eq!(pair.first.refused, 1);
+    assert_eq!(pair.second.refused, 1);
 }
 
 /// Gathers a unit from two arrivals into its own memory, as reassembly

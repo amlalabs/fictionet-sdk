@@ -47,12 +47,22 @@ def
     Clause1_Requested Clause1_Refusal Clause1_UpperRefusal Clause0_Above
     Clause0_Request Clause0_UpperRefusal)
   := do
+  let (t, first_holds) ←
+    match self.holder with
+    | layer.Turn.First => ok (layer.Turn.First, true)
+    | layer.Turn.Second => ok (layer.Turn.Second, false)
   match why with
   | layer.Either.First w =>
-    let t ← LayerInst1.refused_held self.first now w
-    ok { self with first := t }
+    if first_holds
+    then
+      let t1 ← LayerInst1.refused_held self.first now w
+      ok { self with first := t1, holder := t }
+    else ok { self with holder := t }
   | layer.Either.Second w =>
-    let t ← LayerInst.refused_held self.second now w
-    ok { self with second := t }
+    if first_holds
+    then ok { self with holder := t }
+    else
+      let t1 ← LayerInst.refused_held self.second now w
+      ok { self with second := t1, holder := t }
 
 end fictionet_core

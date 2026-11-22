@@ -13,6 +13,14 @@ pub struct Ring<B> {
     pub len: usize,
 }
 
+/// The place `at` of a ring of `capacity` octets, where `at` is less than
+/// twice the capacity: every place a ring works out is its start (below
+/// the capacity) plus at most the capacity.
+#[inline]
+const fn wrap(at: usize, capacity: usize) -> usize {
+    if at < capacity { at } else { at - capacity }
+}
+
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
     /// An empty ring on `storage`.
     #[must_use]
@@ -50,7 +58,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
         }
         let room = capacity - self.len;
         let count = if data.len() < room { data.len() } else { room };
-        let at = (self.start + self.len) % capacity;
+        let at = wrap(self.start + self.len, capacity);
         let first = if count < capacity - at {
             count
         } else {
@@ -70,7 +78,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
         if count == 0 {
             return;
         }
-        let at = (self.start + self.len + offset) % capacity;
+        let at = wrap(self.start + self.len + offset, capacity);
         let first = if count < capacity - at {
             count
         } else {
@@ -95,7 +103,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
         if count == 0 {
             return;
         }
-        let at = (self.start + offset) % capacity;
+        let at = wrap(self.start + offset, capacity);
         let first = if count < capacity - at {
             count
         } else {
@@ -131,7 +139,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
         if count == 0 {
             return (&[], &[]);
         }
-        let at = (self.start + offset) % capacity;
+        let at = wrap(self.start + offset, capacity);
         let end = at + count;
         if end <= capacity {
             return (&self.storage.as_ref()[at..end], &[]);
@@ -147,7 +155,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
         let capacity = self.storage.as_ref().len();
         let taken = if count < self.len { count } else { self.len };
         if capacity > 0 {
-            self.start = (self.start + taken) % capacity;
+            self.start = wrap(self.start + taken, capacity);
         }
         self.len -= taken;
     }
@@ -159,7 +167,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
         let at = if capacity == 0 {
             0
         } else {
-            (self.start + self.len) % capacity
+            wrap(self.start + self.len, capacity)
         };
         let room = capacity - self.len;
         let end = if room < capacity - at {

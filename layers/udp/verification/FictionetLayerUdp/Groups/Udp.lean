@@ -28,6 +28,8 @@ structure Udp (M : Type _) (P : Type _) (R : Type _) where
   chosen : Std.Usize
   source4 : Std.U32
   source6 : Std.U128
+  size4_max : Std.Usize
+  size6_max : Std.Usize
   queues : core.marker.PhantomData (M × P)
 
 end fictionet_layer_udp
