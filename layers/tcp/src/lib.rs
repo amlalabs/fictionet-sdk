@@ -463,7 +463,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
     }
 
     /// The earliest moment the host has work with no new input: now, when
-    /// a segment is owed; else the earliest deadline of its rows.
+    /// a segment is owed or held text waits for its persist timer to
+    /// start; else the earliest deadline of its rows.
     #[must_use]
     pub fn earliest(&self) -> u64 {
         if self.owed_len > 0 {
@@ -474,7 +475,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
         let mut at = 0;
         while at < count {
             if let Some(row) = self.rows.row(at) {
-                if row.owes && matches!(row.plan(), Planned::Segment(_)) {
+                // A segment owed, or text held whose persist timer the next
+                // pull starts (`offer`): work now.
+                if row.owes && !matches!(row.plan(), Planned::Nothing) {
                     return 0;
                 }
                 if row.timers.wake < wake {
