@@ -28,3 +28,5 @@ package layerIp where
 @[default_target] lean_lib IpLayerHost
 @[default_target] lean_lib IpLayerQueue
 @[default_target] lean_lib IpLayerSend
+
+@[default_target] lean_lib IpLayerV4
