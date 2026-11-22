@@ -140,6 +140,66 @@ def dots : Slice U8 := Slice.from [JoseProtoSpec.dot, JoseProtoSpec.dot] (by
     simp at hc)
   (pin := 11635185167103997072)
 
+/-- The RFC 8037 A.4 protected header. -/
+def hdrA4 : Slice U8 := Slice.from JoseProtoSpec.Satisfiable.header (by
+  have : 4294967295 ≤ Usize.max := by scalar_tac
+  have : JoseProtoSpec.Satisfiable.header.length = 15 := by decide +kernel
+  omega)
+
+/-- The RFC 8037 A.4 payload. -/
+def payloadA4 : Slice U8 := Slice.from JoseProtoSpec.Satisfiable.payload (by
+  have : 4294967295 ≤ Usize.max := by scalar_tac
+  have : JoseProtoSpec.Satisfiable.payload.length = 26 := by decide +kernel
+  omega)
+
+/-- RFC 8032 §5.1.6 signing of the A.4 signing input with the A.1 key. -/
+def sigA4 : Array U8 64#usize :=
+  Array.make 64#usize (CryptoSpec.ed25519Sign JoseProtoSpec.Satisfiable.privateKey
+    (JoseProtoSpec.signingInput JoseProtoSpec.base64url JoseProtoSpec.Satisfiable.header
+      JoseProtoSpec.Satisfiable.payload))
+    (by simp [CryptoSpec.ed25519Sign, CryptoSpec.length_edEncode])
+
+/-- Room for the A.4 compact JWS. -/
+def roomA4 : Slice U8 := Slice.from (List.replicate 150 0#u8) (by
+  have : 4294967295 ≤ Usize.max := by scalar_tac
+  rw [List.length_replicate]; omega)
+
+theorem a4_fits : (JoseProtoSpec.compact JoseProtoSpec.base64url hdrA4.val payloadA4.val
+    sigA4.val).length ≤ roomA4.val.length := by
+  have h : JoseProtoSpec.Satisfiable.header.length = 15 := by decide +kernel
+  have p : JoseProtoSpec.Satisfiable.payload.length = 26 := by decide +kernel
+  have hv : hdrA4.val = JoseProtoSpec.Satisfiable.header := rfl
+  have pv : payloadA4.val = JoseProtoSpec.Satisfiable.payload := rfl
+  have sv : sigA4.val.length = 64 := by simp
+  have rv : roomA4.val.length = 150 := by simp [roomA4]
+  rw [hv, pv, rv]
+  simp only [JoseProtoSpec.compact, JoseProtoSpec.signingInput, List.length_append,
+    JoseProtoSpec.base64url_length, h, p, sv, List.length_cons, List.length_nil]
+  omega
+
+theorem a4_header : ∃ members, JoseProtoSpec.JoseObject hdrA4.val members ∧
+    JoseProtoSpec.NamesUnique members ∧
+    JoseProtoSpec.lookup (JoseProtoSpec.utf8 "alg") members =
+      some (.text (JoseProtoSpec.utf8 "EdDSA")) ∧
+    JoseProtoSpec.CriticalProducer (fun _ => True) members := by
+  simpa [hdrA4] using (JoseProtoSpec.Satisfiable.rfc8037_creation (fun _ => True)).protectedHeader
+
+theorem a4_signed : sigA4.val = CryptoSpec.ed25519Sign JoseProtoSpec.Satisfiable.privateKey
+    (JoseProtoSpec.signingInput JoseProtoSpec.base64url hdrA4.val payloadA4.val) := by
+  simp [sigA4, hdrA4, payloadA4]
+
+#rfc_acceptance JoseCodecRfc.encode_jws_creation_rfc
+  (witness := ⟨Unit, model, model_encodes, fun _ => True, JoseProtoSpec.Satisfiable.privateKey,
+    hdrA4, payloadA4, roomA4, sigA4, a4_header, a4_signed, a4_fits, trivial⟩)
+  (mutant compact.encode_jws := fun _ _ _ _ out => ok (.Ok 0#usize, out))
+  (refutes := fun claim => by
+    obtain ⟨stop, final, run, creation⟩ := claim model model_encodes (fun _ => True)
+      JoseProtoSpec.Satisfiable.privateKey hdrA4 payloadA4 roomA4 sigA4 a4_header a4_signed a4_fits
+    simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at run
+    obtain ⟨rfl, rfl⟩ := run
+    exact JoseProtoSpec.Satisfiable.emptyWire_fails _ _ _ _ (by simpa using creation))
+  (pin := 15706528807243920908)
+
 #rfc_acceptance JoseCodecRfc.decode_jws_rfc
   (witness := ⟨Unit, model, model_decodes, [], [], sig0.val, wire0s, none0, none0,
     by simp [wire0s, wire0], by simp [sig0], by simp, by simp, trivial⟩)
@@ -157,7 +217,6 @@ def emptyJson : json.JsonObject Unit where
   span _ _ := ok ⟨0#usize, 0#usize⟩
   strings _ _ := ok false
   string_eq _ _ _ _ := ok false
-  copy_string _ _ _ output := ok (.Err .Json, output)
   has_string _ _ _ _ := ok false
   copy_text _ _ _ output := ok (.Err .Json, output)
   element _ _ _ := ok none
@@ -251,7 +310,7 @@ theorem model_decodes_only (text output final : Slice U8) (n : Usize)
 
 /-- The empty view copies no string. -/
 theorem emptyJson_copies (i : Usize) (output final : Slice U8) (n : Usize)
-    (h : emptyJson.copy_string () none0 i output = ok (.Ok n, final)) :
+    (h : emptyJson.copy_text () none0 i output = ok (.Ok n, final)) :
     final.length = output.length ∧ n.val ≤ output.length ∧
       (fun _ => JoseProtoSpec.Value.other) i = .text (final.val.take n.val) := by
   simp [emptyJson] at h
@@ -289,12 +348,11 @@ def jwkJson : json.JsonObject Unit where
   span _ _ := ok ⟨0#usize, 0#usize⟩
   strings _ _ := ok false
   string_eq _ _ i query := ok (decide (jwkValue i = .text query.val))
-  copy_string _ _ i output :=
+  has_string _ _ _ _ := ok false
+  copy_text _ _ i output :=
     match jwkValue i with
     | .text t => put t output
     | _ => ok (.Err .Json, output)
-  has_string _ _ _ _ := ok false
-  copy_text _ _ _ output := ok (.Err .Json, output)
   element _ _ _ := ok none
   number_order _ _ _ _ := ok (.Err .Json)
 
@@ -316,7 +374,7 @@ theorem jwk_found (n : Bytes) : (jwkHandle n).map jwkValue = JoseProtoSpec.looku
   simp only [JoseProtoSpec.lookup, jwkMembers, List.find?, a', b', c', d', Option.map_none]
 
 theorem jwk_copies (i : Usize) (output final : Slice U8) (n : Usize)
-    (h : jwkJson.copy_string () none0 i output = ok (.Ok n, final)) :
+    (h : jwkJson.copy_text () none0 i output = ok (.Ok n, final)) :
     final.length = output.length ∧ n.val ≤ output.length ∧ jwkValue i = .text (final.val.take n.val) := by
   simp only [jwkJson] at h
   cases hv : jwkValue i with
@@ -351,7 +409,7 @@ theorem jwk_decode_x : jwk.decode_key model jwkJson () none0 3#usize = ok (.Ok k
     have := x0_length
     simp [text0, Array.to_slice]
     omega)
-  have copy : jwkJson.copy_string () none0 3#usize text0 = ok (.Ok n, out) := by
+  have copy : jwkJson.copy_text () none0 3#usize text0 = ok (.Ok n, out) := by
     simp only [jwkJson, v3]
     exact copyRun
   have outSize : out.val.length = (43#usize : Usize).val := by
@@ -449,9 +507,9 @@ theorem emptyJson_string (i : Usize) (query : Slice U8) :
     have h := claim model emptyJson () none0 [] (fun _ => .other) (fun _ => none)
       (by simp [JoseProtoSpec.NamesUnique]) (fun _ => rfl) (fun _ => by simp [JoseProtoSpec.lookup])
       emptyJson_string emptyJson_copies model_decodes_only ⟨key0, none⟩ rfl
-    simp [JoseProtoSpec.JwkValidation, JoseProtoSpec.resolveMembers, JoseProtoSpec.Ed25519Okp,
-      JoseProtoSpec.lookup] at h)
-  (pin := 3088784600258490036)
+    simp [JoseProtoSpec.RfcJwkValidation, JoseProtoSpec.JwkValidation,
+      JoseProtoSpec.resolveMembers, JoseProtoSpec.Ed25519Okp, JoseProtoSpec.lookup] at h)
+  (pin := 7806055394626510114)
 
 #rfc_acceptance JoseJwkRfc.public_key_members_rfc
   (witness := ⟨Unit, Unit, model, jwkJson, (), none0, jwkMembers, jwkValue, jwkHandle, jwk_unique,
@@ -462,9 +520,9 @@ theorem emptyJson_string (i : Usize) (query : Slice U8) :
     have h := claim model emptyJson () none0 [] (fun _ => .other) (fun _ => none)
       (by simp [JoseProtoSpec.NamesUnique]) (fun _ => rfl) (fun _ => by simp [JoseProtoSpec.lookup])
       emptyJson_string emptyJson_copies model_decodes_only key0 rfl
-    simp [JoseProtoSpec.JwkValidation, JoseProtoSpec.resolveMembers, JoseProtoSpec.Ed25519Okp,
-      JoseProtoSpec.lookup] at h)
-  (pin := 7795553124465619120)
+    simp [JoseProtoSpec.RfcJwkValidation, JoseProtoSpec.JwkValidation,
+      JoseProtoSpec.resolveMembers, JoseProtoSpec.Ed25519Okp, JoseProtoSpec.lookup] at h)
+  (pin := 16641569925450383504)
 
 /-- The model decoder always returns. -/
 theorem model_progress (text output : Slice U8) :
@@ -497,7 +555,6 @@ def hdrJson : json.JsonObject Unit where
   span _ _ := ok ⟨0#usize, 0#usize⟩
   strings _ _ := ok false
   string_eq _ _ i query := ok (decide (hdrValue i = .text query.val))
-  copy_string _ _ _ output := ok (.Err .Json, output)
   has_string _ _ _ _ := ok false
   copy_text _ _ _ output := ok (.Err .Json, output)
   element _ _ _ := ok none
@@ -619,7 +676,7 @@ theorem verify_accepted : ∃ n final back,
     obtain ⟨_, _, _, _, _, _, _, _, _, _, onWire, _⟩ := h
     have len := congrArg List.length onWire
     simp [none0] at len)
-  (pin := 18031472511181569951)
+  (pin := 8000472725081163755)
 
 /-- `s:`, the shortest URI. -/
 def sColon : Slice U8 := Slice.from [115#u8, 58#u8] (by
@@ -737,7 +794,6 @@ def expiredJson : json.JsonObject Unit where
   span _ _ := ok ⟨0#usize, 0#usize⟩
   strings _ _ := ok false
   string_eq _ _ i query := ok (decide (expiredValue i = .text query.val))
-  copy_string _ _ _ output := ok (.Err .Json, output)
   has_string _ _ _ _ := ok false
   copy_text _ _ _ output := ok (.Err .Json, output)
   element _ _ _ := ok none
@@ -848,7 +904,6 @@ def jwtJson : json.JsonObject Bool where
   strings _ _ := ok false
   string_eq doc _ i query :=
     ok (decide ((if doc then hdrValue i else .other) = .text query.val))
-  copy_string _ _ _ output := ok (.Err .Json, output)
   has_string _ _ _ _ := ok false
   copy_text _ _ _ output := ok (.Err .Json, output)
   element _ _ _ := ok none
@@ -1078,9 +1133,19 @@ theorem jwt_accepted : ∃ verified final back,
         (fun w => w) rfl .acceptViolations
     have len := congrArg List.length onWire
     simp [none0] at len)
-  (pin := 4789279876686280793)
+  (pin := 16807447482584362836)
 
-#rfc_coverage (spec := JoseProtoSpec)
+#rfc_coverage (spec := JoseProtoSpec, JoseRfc)
+  JoseProtoSpec.decode64 => JoseVerifyRfc.verify_compact_rfc
+  JoseProtoSpec.JoseObject => JoseVerifyRfc.verify_compact_rfc
+  JoseProtoSpec.ed25519FullyValidate => JoseVerifyRfc.verify_compact_rfc
+  JoseProtoSpec.RfcEd25519CompactValidation => JoseVerifyRfc.verify_compact_rfc
+  JoseProtoSpec.RfcEd25519SignedJwtValidation => JoseJwtRfc.verify_compact_jwt_rfc
+  JoseProtoSpec.RfcJwkValidation => JoseJwkRfc.key_members_rfc
+  JoseProtoSpec.CompactCreation => JoseCodecRfc.encode_jws_creation_rfc
+  JoseProtoSpec.ed25519Validate => not covered
+  JoseProtoSpec.RfcCompactValidation => not covered
+  JoseProtoSpec.RfcSignedJwtValidation => not covered
   JoseProtoSpec.dot => JoseCodecRfc.split_rfc
   JoseProtoSpec.compact => JoseCodecRfc.encode_jws_rfc
   JoseProtoSpec.signingInput => JoseCodecRfc.decode_jws_rfc

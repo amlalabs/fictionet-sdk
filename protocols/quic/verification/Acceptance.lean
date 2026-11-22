@@ -5,6 +5,7 @@ import QuicWriterRfc
 import QuicParamRfc
 import QuicFrameReject
 import QuicIntegerRfc
+import QuicPacketRfc
 import QuicWire
 import QuicPacketWire
 
@@ -158,6 +159,17 @@ theorem none31 : QuicSpec.NoFrameAt
     simp [quic.varint.Integer.EMPTY] at hx)
   (pin := 3169090274642065834)
 
+#rfc_acceptance QuicPacketRfc.packet_read_rfc
+  (witness := ⟨sl [], 0#usize, trivial⟩)
+  (mutant quic.Packet.read := fun _ _ =>
+    ok (.Ok (.Short false false ⟨0#usize, 0#usize⟩ ⟨0#u32, 1#u8⟩ ⟨0#usize, 0#usize⟩, 0#usize)))
+  (refutes := fun claim => by
+    have h := claim (sl []) 0#usize
+    rw [spec_ok] at h
+    obtain ⟨-, pnOff, -, -, -, -, -, -, hp, -, -⟩ := h
+    simp at hp)
+  (pin := 15318277180803051113)
+
 end QuicAcceptance
 
 #rfc_coverage (spec := QuicProtoSpec, WireVarint, QuicWire, QuicPacketWire)
@@ -188,12 +200,12 @@ end QuicAcceptance
   -- RFC 9000 section 17, RFC 9001 section 5: packets.
   QuicSpec.IsLong => not covered
   QuicSpec.FixedBit => not covered
-  QuicSpec.LongPrefix => not covered
+  QuicSpec.LongPrefix => QuicPacketRfc.packet_read_rfc
   QuicSpec.FirstPacket => not covered
   QuicSpec.DatagramPackets => not covered
   QuicSpec.DatagramSlices => not covered
-  QuicSpec.PacketImage => not covered
-  QuicSpec.LongPnImage => not covered
+  QuicSpec.PacketImage => QuicPacketRfc.packet_read_rfc
+  QuicSpec.LongPnImage => QuicPacketRfc.packet_read_rfc
   QuicSpec.WireDcid => not covered
   QuicSpec.PnOffsetOf => not covered
   QuicSpec.PnDecode => not covered
