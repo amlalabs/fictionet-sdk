@@ -28,7 +28,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_sockets::Command<Clause0_Datagram, Clause0_Params>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::step]: loop 0:
+/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_sockets::Command<Clause0_Datagram, Clause0_Params, Clause0_Settings>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::step]: loop 0:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
@@ -43,7 +43,7 @@ def Sockets.Insts.Fictionet_coreSMDownCommand.step_loop
   Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   (fictionet_coreSourceSDownCommandInst : fictionet_core.Source S
   (fictionet_core.stack.Down (fictionet_interface_sockets.Command
-  Clause0_Datagram Clause0_Params)))
+  Clause0_Datagram Clause0_Params Clause0_Settings)))
   (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
   Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
   Clause0_Message Clause0_Records Clause0_Held Clause0_Links) (inputs : S)
@@ -72,7 +72,7 @@ def Sockets.Insts.Fictionet_coreSMDownCommand.step_loop
   else ok (self, inputs, did)
 partial_fixpoint
 
-/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_sockets::Command<Clause0_Datagram, Clause0_Params>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::step]:
+/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_sockets::Command<Clause0_Datagram, Clause0_Params, Clause0_Settings>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::step]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 def Sockets.Insts.Fictionet_coreSMDownCommand.step
@@ -86,7 +86,7 @@ def Sockets.Insts.Fictionet_coreSMDownCommand.step
   Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   (fictionet_coreSourceSDownCommandInst : fictionet_core.Source S
   (fictionet_core.stack.Down (fictionet_interface_sockets.Command
-  Clause0_Datagram Clause0_Params)))
+  Clause0_Datagram Clause0_Params Clause0_Settings)))
   (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
   Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
   Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
@@ -106,7 +106,7 @@ def Sockets.Insts.Fictionet_coreSMDownCommand.step
     let o ← Sockets.Insts.Fictionet_coreWake.wake MemoryInst self2
     ok (o, self2, inputs1)
 
-/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_sockets::Command<Clause0_Datagram, Clause0_Params>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}]
+/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_sockets::Command<Clause0_Datagram, Clause0_Params, Clause0_Settings>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}]
     Source: 'engines/sockets/src/lib.rs' -/
 @[reducible]
 def Sockets.Insts.Fictionet_coreSMDownCommand {M : Type _} {Clause0_Endpoint :
@@ -121,12 +121,12 @@ def Sockets.Insts.Fictionet_coreSMDownCommand {M : Type _} {Clause0_Endpoint :
   Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
   Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   (fictionet_core.stack.Down (fictionet_interface_sockets.Command
-  Clause0_Datagram Clause0_Params)) := {
+  Clause0_Datagram Clause0_Params Clause0_Settings)) := {
   step := fun {I : Type} (fictionet_coreSourcePDownCommandInst :
     fictionet_core.Source I (fictionet_core.stack.Down
-    (fictionet_interface_sockets.Command Clause0_Datagram Clause0_Params))) =>
-    Sockets.Insts.Fictionet_coreSMDownCommand.step MemoryInst
-    fictionet_coreSourcePDownCommandInst
+    (fictionet_interface_sockets.Command Clause0_Datagram Clause0_Params
+    Clause0_Settings))) => Sockets.Insts.Fictionet_coreSMDownCommand.step
+    MemoryInst fictionet_coreSourcePDownCommandInst
 }
 
 end fictionet_engine_sockets
