@@ -22,8 +22,8 @@ gives) and every `Rows` whose `row` and `row_mut` see the same socket.
   `Upward::Transport`, `arrive_eq`). The layer's host is `rfc/udp`'s host
   with no receive settings (`{}`: no application asked to discard datagrams
   without a checksum, no zero-checksum tunnel port), whose receive ports are
-  the bound sockets (port not zero, `remote` none, the socket's local
-  address or every one), and in which a socket with a queued datagram has
+  the bound sockets (port not zero, the socket's local address or every one,
+  and the remote it filters on, if any), and in which a socket with a queued datagram has
   one waiting (`State.Waiting`). For every datagram IP hands up
   (`Datagram<&[u8]>` of `interfaces/datagrams`, its addresses and octets read
   in its packet by `addresses` and `datagram`, IP's verdicts and specific
@@ -35,15 +35,18 @@ gives) and every `Rows` whose `row` and `row_mut` see the same socket.
     (`InvalidSource`: broadcast, multicast, a directed broadcast, loopback
     from outside);
   - when the datagram is acceptable and no receive port takes it, matching
-    sockets against IP's specific destination (RFC 1122 3.2.1.3, 4.1.3.5), it
+    sockets against IP's specific destination (RFC 1122 3.2.1.3, 4.1.3.5) and
+    the remote a socket filters on (RFC 8085 5), it
     refuses (`Refused`, handing the datagram back for IP to answer with Port
     Unreachable) exactly when RFC 1122 3.2.2 and RFC 4443 2.4 (e) allow an
     ICMP error (`ArrivalRecommended ... (.unclaimed true)`), and otherwise
     drops it silently (`ArrivalRecommended ... (.unclaimed false)`);
   - otherwise it gives the datagram to the first socket that takes it:
-    `deliver`, the queue then holding exactly the datagram's data, its
-    destination as `local`, its source as `remote`, and its source port
-    (zero for none, `replyPort`) appended at the back, or, when that
+    `deliver` with the IP options IP handed up (RFC 1122 4.1.3.2), the
+    queue then holding exactly those options then the datagram's data, its
+    destination as `local`, its source as `remote`, its source port (zero
+    for none, `replyPort`), its specific destination and whether it carried a
+    checksum, appended at the back, or, when that
     socket's queue has no room, `lost`, which `rfc/udp` allows only for a
     receive buffer that still holds data the application has not received
     (RFC 8085 5).
@@ -53,10 +56,12 @@ gives) and every `Rows` whose `row` and `row_mut` see the same socket.
   RFC 791 3.1, RFC 8200 3, RFC 1122 3.3.3, with the layer's `MMS_S`); then it
   gives none exactly when every send queue is empty, or the first datagram
   of the next socket with one (round robin from `turn`). Its SEND asks IP for
-  protocol 17, to the entry's `remote`, from the interface's address of that
+  protocol 17 with the TOS and TTL the entry carries, to the entry's
+  `remote`, from the interface's address of that
   family (not zero, not a group address, so `SourceOk`, RFC 1122 4.1.3.6,
   holds for a host that has it), and its length is that of the datagram
-  `rfc/udp`'s `layout` makes of the queued data and the two ports, which
+  `rfc/udp`'s `layout` makes of the queued data, the entry's Source Port and
+  its destination port, which
   fits (`SendFits`). `emit` on an output of that length writes exactly that
   datagram with the Checksum field `transmittedChecksum (computedChecksum A
   ...)` over the addresses `A` it gave IP: never zero, never omitted, and an
@@ -70,19 +75,20 @@ What the statements assume, beyond the storage reading back:
   those of the record's fields. IP's own consistency of the specific
   destination with the arrival interface (`Udp.IpDelivery`, RFC 1122
   3.2.1.3: an IP-layer rule).
-* No IP options came with the datagram (`hopt`): the record carries none,
-  so `take` passes none up (RFC 1122 4.1.3.2).
-* Each receive queue has at least one entry and room for the largest data
-  (65527 octets): `rfc/udp` allows a loss only when the receive buffer
-  still holds data, so an empty queue must take any datagram. With a
-  smaller arena `take` drops a datagram into an empty queue, which
-  `rfc/udp` does not allow.
-* Each queued datagram to send lies inside its queue's octets (`txInv`).
+* The IP options are the record's (`hopt`, `optionsOf`): the octets of its
+  packet after the fixed IPv4 or IPv6 header up to the datagram.
+* Each receive queue has at least one entry and room for this datagram's
+  options and the largest data (65527 octets): `rfc/udp` allows a loss only
+  when the receive buffer still holds data, so an empty queue must take any
+  datagram. With a smaller arena `take` drops a datagram into an empty
+  queue, which `rfc/udp` does not allow.
+* Each queued datagram to send lies inside its queue's octets and is a send
+  (`Entry::Outbound`, `txInv`).
 * The receive queue positions stay within `usize`.
 
-Not covered here: IP options, TTL and TOS on a send, the SHOULD to log a
-zero IPv6 checksum discard, ICMP errors (`arrive` does not act on them yet),
-receive operations and binds (in `net/`). -/
+Not covered here: IP options on a send (the shared `IpSend<(), ()>` carries
+none), the SHOULD to log a zero IPv6 checksum discard, ICMP errors, and the
+API calls (`Udp::call`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp
 
@@ -1380,7 +1386,9 @@ theorem options_in_spec (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         (by show _ ≤ dg.packet.length; rw [hst]; exact hin.2))
     refine ⟨o, ?_, ?_⟩
     · unfold options_in
-      simp [octet0_spec, hz, hfx, lift, hc, ho]
+      rw [octet0_spec, bind_ok, hz, bind_ok, hfx, bind_ok]
+      simp only [lift, bind_ok, hc, Bool.false_eq_true, ↓reduceIte]
+      exact ho
     · rw [hov]
       simp only []
       rw [← hfv]
@@ -1399,7 +1407,9 @@ theorem options_in_spec (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         ({ «end» := 0#usize } : core.ops.range.RangeTo Usize) dg.packet (by simp))
     refine ⟨o, ?_, ?_⟩
     · unfold options_in
-      simp [octet0_spec, hz, hfx, lift, hc, ho]
+      rw [octet0_spec, bind_ok, hz, bind_ok, hfx, bind_ok]
+      simp only [lift, bind_ok, hc, ↓reduceIte]
+      exact ho
     · rw [hov]
       simp only []
       rw [← hfv]
@@ -1419,19 +1429,22 @@ theorem checksummed_spec (o : Slice U8) (H : Udp.Header)
   rw [ho] at hp
   · simp only [List.map_cons, Udp.parseHeader, Option.some.injEq] at hp
     subst hp
-    have hl : 7 < o.length := by simp [Slice.length, ho]
+    have hl : 7 < o.length := by
+      show 7 < o.val.length
+      rw [ho]; simp
     obtain ⟨x6, hx6, hx6v⟩ := ok_of_spec' (Slice.index_usize_spec o 6#usize (by scalar_tac))
     obtain ⟨x7, hx7, hx7v⟩ := ok_of_spec' (Slice.index_usize_spec o 7#usize (by scalar_tac))
-    simp only [ho] at hx6v hx7v
-    simp only [List.getElem_cons_succ, List.getElem_cons_zero] at hx6v hx7v
-    subst hx6v hx7v
+    simp [ho] at hx6v hx7v
+    rw [hx6v] at hx6
+    rw [hx7v] at hx7
     have hb : Udp.be16 ⟨b6.bv⟩ ⟨b7.bv⟩ = b6.val * 256 + b7.val := be16_val b6 b7
     unfold checksummed
     simp only [hx6, hx7, bind_ok]
     by_cases hz : b6 = 0#u8 ∧ b7 = 0#u8
     · obtain ⟨h6, h7⟩ := hz
       refine ⟨.Absent, by simp [h6, h7], ?_⟩
-      simp only [hb, h6, h7]
+      show Checksummed.Absent = .Checked ↔ Udp.be16 ⟨b6.bv⟩ ⟨b7.bv⟩ ≠ 0
+      rw [hb, h6, h7]
       simp
     · refine ⟨.Checked, by
         simp only [Bool.and_eq_true, decide_eq_true_eq]
@@ -1478,6 +1491,7 @@ theorem take_rfc {M P R : Type}
       ∃ ctx, a.ctx {} = some ctx ∧
       match r with
       | .Up _ => False
+      | .Held => False
       | .Refused pu => pu.datagram = dg ∧ self' = self ∧
           Udp.Host.ArrivalRecommended st {} a (.unclaimed true) ∧
           ∀ e, ¬ Udp.RejectAllowed ctx a.bytes e
@@ -1616,16 +1630,16 @@ theorem take_rfc {M P R : Type}
         · subst hut
           refine ⟨.Done, self, ?_, ctx, hctx, Or.inr (Or.inl ⟨rfl, ?_, hnorej⟩)⟩
           · unfold Udp.take
-            simp [hends, hbin, hr, hs0, hc, hsv, fictionet_pz.byteorder.U16.get, ← hportdef, hspc,
-              hfind, hu]
+            simp [hends, hbin, hr, hs0, hc, hsv, fictionet_pz.byteorder.U16.get, ← hportdef,
+              ← hsportdef, hspc, hfind, hu]
           · exact ⟨ctx, hctx, ⟨⟨D, hD, hun⟩, fun h => by cases h⟩,
               fun hnf => absurd (huv.1 rfl) hnf⟩
         have huf : u = false := by simpa using hut
         subst huf
         refine ⟨.Refused { datagram := dg }, self, ?_, ctx, hctx, rfl, rfl, ?_, hnorej⟩
         · unfold Udp.take
-          simp [hends, hbin, hr, hs0, hc, hsv, fictionet_pz.byteorder.U16.get, ← hportdef, hspc,
-            hfind, hu]
+          simp [hends, hbin, hr, hs0, hc, hsv, fictionet_pz.byteorder.U16.get, ← hportdef,
+            ← hsportdef, hspc, hfind, hu]
         · have hnf : ¬ Udp.Host.IcmpErrorForbidden a ctx.addrs := fun h => by
             have := huv.2 h; cases this
           exact ⟨ctx, hctx, ⟨⟨D, hD, hun⟩, fun _ => hnf⟩, fun _ => rfl⟩
@@ -1676,12 +1690,11 @@ theorem take_rfc {M P R : Type}
         obtain ⟨opts, hopts, hoptsv⟩ := options_in_spec dg
         rw [← hopt] at hoptsv
         obtain ⟨c, hcs, hcsv⟩ := checksummed_spec octets H (by rw [← hbytes]; exact hp)
-        let m0 : Meta := ⟨dst, src, sport, 0#usize, 0#usize,
-          .Datagram sp c (Slice.len opts)⟩
         have hoptl : opts.length = a.options.length := by
           rw [← hoptsv, octs_length]
         obtain ⟨b, q', hpush, hfalse, htrue⟩ := push_parts_spec refM mutM refP mutP hM hP s.rx
-          m0 opts s2 met pay hmet hpay hlq hsq htq hpover hdouble
+          ⟨dst, src, sport, 0#usize, 0#usize, .Datagram sp c (Slice.len opts)⟩ opts s2 met pay hmet
+          hpay hlq hsq htq hpover hdouble
         have hs0' : s.port ≠ 0#u16 := by rw [hT.1]; exact hT.2.1
         let p : Udp.Host.ReceivePort := ⟨s.address.map toAddress, s.port.val, remoteOf s.remote⟩
         have hpa : p.address.map Udp.Host.Address.octets = localOcts s.address :=
@@ -1703,8 +1716,8 @@ theorem take_rfc {M P R : Type}
             rcases hfull with h | h | h
             · exact h (by rw [h0]; rfl)
             · omega
-            · rw [hoptl, hopt] at h
-              simp only [Udp.maxLength, Udp.headerLen] at hpbig hs2small; omega
+            · have e1 : opts.length = (optionsOf dg).length := by rw [hoptl, hopt]
+              omega
           refine Or.inl ⟨j, s, back, p, D, hrm, rfl, rfl, by rw [localOf_eq]; exact hpa,
             ⟨ctx, hctx, hD, hpmem, hrecv, ?_⟩, hnorej⟩
           exact hwait j s p hjn hsj hne hpmem rfl (by rw [remoteOf_eq])
@@ -1714,9 +1727,10 @@ theorem take_rfc {M P R : Type}
             ⟨ctx, hctx, hD, hpmem, hrecv, rfl, Or.inl rfl⟩, hnorej, met, pay, at',
             opts.val ++ s2.val, hmet, hpay, ?_, ?_, ?_, ⟨pay', hpq, hpv⟩, hst, hln, ?_⟩
           · rw [List.map_append, hoptsv, hs2data]
-          · simp only [List.length_append]; simp only [Slice.length] at hlenv hat; omega
-          · refine ⟨_, { m0 with offset := at', len := len }, sp, c, Slice.len opts, hmq, ?_, rfl,
-              rfl, rfl, by simp only [List.length_append]; simp only [Slice.length] at hlenv; omega,
+          · simp only [List.length_append, Slice.length] at hlenv hat ⊢; omega
+          · refine ⟨_, ⟨dst, src, sport, at', len, .Datagram sp c (Slice.len opts)⟩, sp, c,
+              Slice.len opts, hmq, ?_, rfl,
+              rfl, rfl, by simp only [List.length_append, Slice.length] at hlenv ⊢; omega,
               rfl, rfl, by rw [slice_len_val, hoptl], ?_, ?_⟩
             · rw [Slice.set_val_eq]
               congr 1
@@ -1734,7 +1748,7 @@ theorem take_rfc {M P R : Type}
             · rw [hcsv]
               show H.checksum ≠ 0 ↔ (if H.checksum = 0 then false else true) = true
               by_cases h0 : H.checksum = 0 <;> simp [h0]
-          · simp only [Slice.length] at hlenv; omega
+          · rw [htl]; simp only [List.length_append, Slice.length] at hlenv ⊢; omega
   · obtain ⟨hno, e', he'⟩ := hm
     refine ⟨.Done, self, ?_, ctx, hctx, Or.inl ⟨rfl, ⟨e', ctx, hctx, ?_⟩, ?_⟩⟩
     · unfold Udp.take
@@ -1750,7 +1764,7 @@ theorem arrive_eq {M P R : Type}
     (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
     (rowsI : fictionet_core.layer.Rows R (Socket M P)) (self : Udp M P R) (now : U64)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
-    Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendTupleTuple.arrive
+    Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendTupleTupleTuple.arrive
       refM mutM refP mutP rowsI self now (.Upward (.Transport proto dg)) =
       Udp.take refM mutM refP mutP rowsI self dg := rfl
 
@@ -1792,7 +1806,7 @@ theorem front_data_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
   have hgt : ¬ (0#usize > (met.val[q.start.val]'hst).len) := by
     intro h; have : (met.val[q.start.val]'hst).len.val < (0#usize).val := h; simp at this
   refine ⟨d, ?_, ?_⟩
-  · simp [hne, hm, hmv, hp, hi, hd, hout, hgt, hi0]
+  · simp [hne, hm, hmv, hp, hi, hd, hout, hi0]
   · rw [hdv]
     simp only [List.slice, hiv]
     congr 1
@@ -1931,7 +1945,7 @@ def TxInv {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
   ∀ met pay, refM.as_ref q.meta = ok met → refP.as_ref q.payload = ok pay →
     q.len.val ≤ met.length ∧ (q.len.val ≠ 0 → q.start.val < met.length) ∧
     ∀ k, k < q.len.val → ∀ m ∈ met.val[(q.start.val + k) % met.length]?,
-      m.offset.val + m.len.val ≤ pay.length ∧ Meta.options m = ok 0#usize
+      m.offset.val + m.len.val ≤ pay.length ∧ ∃ sp t hl, m.entry = .Outbound sp t hl
 
 theorem pop_spec2 {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
     (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
@@ -2176,12 +2190,12 @@ theorem prepare_loop_spec {M P R : Type} (refM : core.convert.AsRef M (Slice Met
           Dropped refM (fun m => Udp.sendable refM mutM refP mutP rowsI self m = ok false) s0 s1) ∧
         match o with
         | none => ∀ i s, i.val < n.val → rowsI.row self1.rows i = ok (some s) → s.tx.len = 0#usize
-        | some h => ∃ at' s met m i addrR, self1.chosen = at' ∧ at'.val < n.val ∧
+        | some h => ∃ at' s met m i addrR rq, self1.chosen = at' ∧ at'.val < n.val ∧
             rowsI.row self1.rows at' = ok (some s) ∧ s.tx.len ≠ 0#usize ∧
             refM.as_ref s.tx.meta = ok met ∧ met.val[s.tx.start.val]? = some m ∧
             Udp.sendable refM mutM refP mutP rowsI self1 m = ok true ∧
             HEADER + m.len = ok i ∧ resolved m.local self1.source4 self1.source6 = ok addrR ∧
-            h = ⟨i, ⟨addrR, m.remote, PROTOCOL, 0#u8, none, false, (), (), none, false⟩⟩ := by
+            send_of addrR m.remote m.entry = ok rq ∧ h = ⟨i, rq, 0#usize⟩ := by
   intro N
   induction N using Nat.strong_induction_on with
   | _ N ih =>
@@ -2282,14 +2296,16 @@ theorem prepare_loop_spec {M P R : Type} (refM : core.convert.AsRef M (Slice Met
       obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len) (by
         simp only [Udp.maxLength] at hsmall; simp only [HEADER]; scalar_tac))
       obtain ⟨addrR, haddrR⟩ := resolved_spec m.local self.source4 self.source6
-      refine ⟨some ⟨i, ⟨addrR, m.remote, PROTOCOL, 0#u8, none, false, (), (), none, false⟩⟩,
+      obtain ⟨rq, hrq⟩ : ∃ rq, send_of addrR m.remote m.entry = ok rq := by
+        unfold send_of; split <;> exact ⟨_, rfl⟩
+      refine ⟨some ⟨i, rq, 0#usize⟩,
         { self with chosen := at' }, ?_, rfl, rfl, rfl, rfl, rfl, hn, hinv,
         fun i s0 hi hs0 => ⟨s0, hs0, dropped_refl refM refP (fun x => by
           obtain ⟨y, -, hy, -⟩ := hP x; exact ⟨y, hy⟩) _ s0 (hinv i s0 hi hs0)⟩,
-        at', s, met, m, i, addrR, rfl, hatn, hs, hne, hmet,
-        by rw [hmdef]; simp [List.getElem?_eq_getElem hst'], ?_, hi, haddrR, rfl⟩
+        at', s, met, m, i, addrR, rq, rfl, hatn, hs, hne, hmet,
+        by rw [hmdef]; simp [List.getElem?_eq_getElem hst'], ?_, hi, haddrR, hrq, rfl⟩
       · rw [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare_loop]
-        simp [hns, hfirst, hb, hi, haddrR, send_of]
+        simp [hns, hfirst, hb, hi, haddrR, hrq]
       · obtain ⟨b', hb', hbv'⟩ := sendable_spec refM mutM refP mutP rowsI { self with chosen := at' } m
         rw [hb']
         have : b' = true := hbv'.2 (hbv.1 rfl)
@@ -2436,7 +2452,8 @@ scoped notation:max "txInv " rm:max rp:max q:max =>
     (Queue.len q).val ≤ Slice.length met ∧
     ((Queue.len q).val ≠ 0 → (Queue.start q).val < Slice.length met) ∧
     ∀ k, k < (Queue.len q).val → ∀ m ∈ met.val[((Queue.start q).val + k) % Slice.length met]?,
-      (Meta.offset m).val + (Meta.len m).val ≤ Slice.length pay ∧ Meta.options m = ok 0#usize
+      (Meta.offset m).val + (Meta.len m).val ≤ Slice.length pay ∧
+        ∃ sp t hl, Meta.entry m = Entry.Outbound sp t hl
 
 set_option quotPrecheck false in
 /-- Core's address as `rfc/udp`'s host address. -/
@@ -2478,9 +2495,10 @@ theorem send_rfc {M P R : Type}
       match o with
       | none => ∀ i s, i.val < n.val → rowsI.row self1.rows i = ok (some s) → s.tx.len = 0#usize
       | some h => h.requested.protocol.val = Udp.protocolNumber.toNat ∧
-          ∃ i s met pay m, i.val < n.val ∧ rowsI.row self1.rows i = ok (some s) ∧
+          ∃ i s met pay m sp tos hl, i.val < n.val ∧ rowsI.row self1.rows i = ok (some s) ∧
             s.tx.len ≠ 0#usize ∧ refM.as_ref s.tx.meta = ok met ∧
             refP.as_ref s.tx.payload = ok pay ∧ met.val[s.tx.start.val]? = some m ∧
+            m.entry = .Outbound sp tos hl ∧ h.requested.tos = tos ∧ h.requested.hop_limit = hl ∧
             h.requested.destination = m.remote ∧
             resolved m.local self.source4 self.source6 = ok h.requested.source ∧
             (match (generalizing := false) h.requested.source with
@@ -2495,17 +2513,17 @@ theorem send_rfc {M P R : Type}
               f.mmsS = (match m.remote with
                 | .V4 _ => self.size4_max.val | .V6 _ => self.size6_max.val) →
               Udp.Host.SendFits f req) ∧
-            h.len.val = (Udp.layout ⟨s.port.val, m.port.val,
+            h.len.val = (Udp.layout ⟨sp.val, m.port.val,
               octs ((pay.val.drop m.offset.val).take m.len.val)⟩ 0).length ∧
             ∃ A : Udp.IpAddrs, ipOf h.requested.source h.requested.destination A ∧
             ∀ out : Slice U8, out.length = h.len.val →
               ∃ self2 out',
                 Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.emit refM mutM refP mutP rowsI self1 now out = ok (self2, out') ∧
-                octs out'.val = Udp.layout ⟨s.port.val, m.port.val,
+                octs out'.val = Udp.layout ⟨sp.val, m.port.val,
                     octs ((pay.val.drop m.offset.val).take m.len.val)⟩
-                  (Udp.transmittedChecksum (Udp.computedChecksum A (Udp.layout ⟨s.port.val,
+                  (Udp.transmittedChecksum (Udp.computedChecksum A (Udp.layout ⟨sp.val,
                     m.port.val, octs ((pay.val.drop m.offset.val).take m.len.val)⟩ 0))) ∧
-                Udp.Encodes { addrs := A } ⟨s.port.val, m.port.val,
+                Udp.Encodes { addrs := A } ⟨sp.val, m.port.val,
                   octs ((pay.val.drop m.offset.val).take m.len.val)⟩ (octs out'.val) := by
   have hlaw : RowsLaw rowsI := hRows
   obtain ⟨o, self1, hloop, ht1, hs4, hs6, hz4, hz6, hcnt, hinv1, hdr, hm⟩ :=
@@ -2518,7 +2536,8 @@ theorem send_rfc {M P R : Type}
     exact unsendable_rfc refM mutM refP mutP rowsI self m ((d7 met hmet).2 k hk m hmm)
   rcases o with _ | h
   · exact hm
-  · obtain ⟨at', s, met, m, i, addrR, hch, hatn, hs, hne, hmet, hmm, hsend, hi, haddrR, rfl⟩ := hm
+  · obtain ⟨at', s, met, m, i, addrR, rq, hch, hatn, hs, hne, hmet, hmm, hsend, hi, haddrR, hrq,
+      rfl⟩ := hm
     obtain ⟨b, hb, hbv⟩ := sendable_spec refM mutM refP mutP rowsI self1 m
     rw [hsend, Result.ok.injEq] at hb
     subst hb
@@ -2529,9 +2548,11 @@ theorem send_rfc {M P R : Type}
     have hst' := hst hne'
     have hmeq : m = met.val[s.tx.start.val]'hst' := by
       rw [List.getElem?_eq_getElem hst', Option.some.injEq] at hmm; exact hmm.symm
-    have hfit : m.offset.val + m.len.val ≤ pay.length := by
-      apply hk 0 (by omega) m
-      rw [Nat.add_zero, Nat.mod_eq_of_lt hst']; exact hmm
+    obtain ⟨hfit, sp, tos, hl, hent⟩ := hk 0 (by omega) m
+      (by rw [Nat.add_zero, Nat.mod_eq_of_lt hst']; exact hmm)
+    rw [hent] at hrq
+    simp only [send_of, Result.ok.injEq] at hrq
+    subst hrq
     have hsmall : m.len.val + 8 ≤ Udp.maxLength := by
       obtain ⟨b2, hb2, hb2v⟩ := fits_family_ok m.remote m.len self1.size4_max self1.size6_max
       rw [hfam, Result.ok.injEq] at hb2
@@ -2553,7 +2574,8 @@ theorem send_rfc {M P R : Type}
       subst hi'
       rw [hiv', hHv]
     refine ⟨by show PROTOCOL.val = 17; simp only [PROTOCOL]; rfl,
-      at', s, met, pay, m, hatn, hs, hne, hmet, hpay, hmm, rfl, haddrR, hnum, ?_, ?_, ?_, A, ?_, ?_⟩
+      at', s, met, pay, m, sp, tos, hl, hatn, hs, hne, hmet, hpay, hmm, hent, rfl, rfl, rfl, haddrR,
+      hnum, ?_, ?_, ?_, A, ?_, ?_⟩
     · intro f hmem
       rw [hostAddr_eq] at hmem ⊢
       exact Or.inl ⟨hmem, hgrp⟩
@@ -2585,7 +2607,7 @@ theorem send_rfc {M P R : Type}
       have hfit' : (met.val[s.tx.start.val]'hst').offset.val +
           (met.val[s.tx.start.val]'hst').len.val ≤ pay.length := by rw [← hmeq]; exact hfit
       obtain ⟨d, hd, hdv⟩ := front_data_spec refM mutM refP mutP s.tx met pay hmet hpay hne hst'
-        hfit'
+        hfit' (by rw [← hmeq]; simp [Meta.options, hent])
       rw [← hmeq] at hdv
       have hdl : d.length = m.len.val := by
         show d.val.length = _; rw [hdv]; exact hdatalen
@@ -2595,7 +2617,7 @@ theorem send_rfc {M P R : Type}
       have hAc : SameIp addrR m.remote ({ addrs := A } : Udp.SendCtx).checksumAddrs := by
         rw [checksumAddrs_eq]; exact hA
       obtain ⟨x, hx, hsame⟩ := udp_addresses_spec addrR m.remote _ hAc
-      obtain ⟨w, out2, hw, hwiff, hwenc, -⟩ := UdpDatagram.write_rfc x { addrs := A } hsame s.port
+      obtain ⟨w, out2, hw, hwiff, hwenc, -⟩ := UdpDatagram.write_rfc x { addrs := A } hsame sp
         m.port .Computed (fun h => by cases h) (imb d)
       have hout1 : (imb d).val = out.val.take 8 ++ d.val := by
         rw [himb]
@@ -2627,13 +2649,13 @@ theorem send_rfc {M P R : Type}
       obtain ⟨t1, ht1', -⟩ := ok_of_spec (Usize.add_spec (x := self1.chosen) (y := 1#usize) (by
         rw [hch]; have := n.hBounds; scalar_tac))
       have hemit : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.emit refM mutM refP mutP rowsI self1 now out =
-          ok ((⟨back (some ⟨s.port, s.address, s.rx, q'⟩), t1, core.num.Usize.MAX, self1.source4,
+          ok ((⟨back (some ⟨s.port, s.address, s.remote, s.rx, q'⟩), t1, core.num.Usize.MAX, self1.source4,
             self1.source6, self1.size4_max, self1.size6_max, self1.queues⟩ : Udp M P R), out2) := by
         unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.emit
         have hlenout : Slice.len out = i := UScalar.eq_of_val_eq (by rw [slice_len_val, hout])
         rw [← hs4, ← hs6] at haddrR
         rw [hch] at ht1' ⊢
-        simp [hrm, hfront, hi, hlenout, hs1, hd, hs3, haddrR, hx, hw, hq', ht1']
+        simp [hrm, hfront, hi, hlenout, hs1, hd, hs3, hent, haddrR, hx, hw, hq', ht1']
       refine ⟨_, out2, hemit, ?_, ?_⟩
       · obtain ⟨y, hy, hyc⟩ := henc.2.2.2
         rw [hy, checksumAddrs_eq] at *

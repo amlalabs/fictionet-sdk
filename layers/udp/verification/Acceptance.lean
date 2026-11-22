@@ -94,7 +94,7 @@ def bigRx : Queue (Slice Meta) (Slice U8) :=
 def emptyTx : Queue (Slice Meta) (Slice U8) := ⟨sl [Meta.EMPTY], sl [], 0#usize, 0#usize, 0#usize⟩
 
 /-- A socket bound to port 53 on every local address. -/
-def sock53 : Sock := ⟨53#u16, none, bigRx, emptyTx⟩
+def sock53 : Sock := ⟨53#u16, none, none, bigRx, emptyTx⟩
 
 def exLayer : Udp (Slice Meta) (Slice U8) (Option Sock) :=
   ⟨some sock53, 0#usize, 0#usize, 0#u32, 0#u128, 1500#usize, 1500#usize, ()⟩
@@ -105,6 +105,10 @@ def port53 : Udp.Host.ReceivePort := ⟨none, 53, none⟩
 def exState : Udp.Host.State := { ports := [port53] }
 
 theorem ex_bytes : exArrival.bytes = octs (sl exBytes).val := by decide
+
+/-- No IP options: the datagram starts right after the twenty-octet header. -/
+theorem ex_opt : exArrival.options = (optionsOf exDg) := by
+  simp [exArrival, exDg, sl, exPacket, exBytes]
 
 theorem ex_addr : (fromIp src4 dst4 exArrival) := ⟨rfl, rfl⟩
 
@@ -138,7 +142,7 @@ theorem oneRow_some {r : Option Sock} {i : Usize} {s : Sock} (hi : i.val < (1#us
 
 theorem ex_ports : ∀ p, p ∈ exState.ports ↔ ∃ i s, i.val < (1#usize).val ∧
     oneRow.row exLayer.rows i = ok (some s) ∧ s.port ≠ 0#u16 ∧ p.port = s.port.val ∧
-    p.remote = none ∧ p.address.map Udp.Host.Address.octets = localOf s.address := by
+    p.remote = (remoteOfN s.remote) ∧ p.address.map Udp.Host.Address.octets = localOf s.address := by
   intro p
   constructor
   · intro hp
@@ -159,7 +163,7 @@ theorem ex_ports : ∀ p, p ∈ exState.ports ↔ ∃ i s, i.val < (1#usize).val
     | some _ => simp at hpa
 
 theorem ex_wait : ∀ i s p, i.val < (1#usize).val → oneRow.row exLayer.rows i = ok (some s) →
-    s.rx.len ≠ 0#usize → p ∈ exState.ports → p.port = s.port.val →
+    s.rx.len ≠ 0#usize → p ∈ exState.ports → p.port = s.port.val → p.remote = (remoteOfN s.remote) →
     p.address.map Udp.Host.Address.octets = localOf s.address → exState.Waiting p := by
   intro i s p hi hrow hne
   obtain ⟨-, hs⟩ := oneRow_some hi hrow
@@ -169,8 +173,8 @@ theorem ex_wait : ∀ i s p, i.val < (1#usize).val → oneRow.row exLayer.rows i
 
 theorem ex_queues : ∀ i s, i.val < (1#usize).val → oneRow.row exLayer.rows i = ok (some s) →
     ∀ met pay, (refS Meta).as_ref s.rx.meta = ok met → (refS U8).as_ref s.rx.payload = ok pay →
-    0 < met.length ∧ Udp.maxLength - Udp.headerLen ≤ pay.length ∧
-    pay.length + Udp.maxLength ≤ Usize.max ∧ met.length + met.length ≤ Usize.max ∧
+    0 < met.length ∧ (optionsOf exDg).length + (Udp.maxLength - Udp.headerLen) ≤ pay.length ∧
+    pay.length + pay.length ≤ Usize.max ∧ met.length + met.length ≤ Usize.max ∧
     s.rx.len.val ≤ met.length ∧ s.rx.tail.val ≤ pay.length ∧
     (s.rx.len.val ≠ 0 → s.rx.start.val < met.length ∧
       ∀ m ∈ met.val[s.rx.start.val]?, m.offset.val ≤ pay.length) := by
@@ -181,8 +185,10 @@ theorem ex_queues : ∀ i s, i.val < (1#usize).val → oneRow.row exLayer.rows i
   simp only [refS, Result.ok.injEq] at hm hp
   subst hm hp
   have hmx : 4294967295 ≤ Usize.max := by scalar_tac
+  rw [← ex_opt]
   simp only [sock53, bigRx, sl, Slice.length, Slice.from_val, List.length_replicate,
     List.length_cons, List.length_nil, Udp.maxLength, Udp.headerLen]
+  have h0 : exArrival.options.length = 0 := rfl
   refine ⟨by omega, by omega, by omega, by omega, by simp, by simp, fun h => absurd rfl h⟩
 
 /-- A datagram the layer refuses to deliver to the socket bound to its port
@@ -199,31 +205,31 @@ theorem port53_receives (ctx : Udp.RecvCtx) (d : Udp.Delivered)
 #rfc_acceptance take_rfc
   (witness := ⟨Slice Meta, Slice U8, Option Sock, refS Meta, mutS Meta, refS U8, mutS U8, oneRow,
     exLayer, exDg, src4, dst4, sl exBytes, exState, exArrival, 1#usize, ex_ends, ex_bin, ex_bytes,
-    ex_addr, ex_facts, ex_del, rfl, lawfulS Meta, lawfulS U8, oneRow_R exLayer.rows, rfl, ex_ports,
+    ex_addr, ex_facts, ex_del, ex_opt, lawfulS Meta, lawfulS U8, oneRow_R exLayer.rows, rfl, ex_ports,
     ex_wait, ex_queues, trivial⟩)
   (mutant Udp.take := fun {M P R} _ _ _ _ _ self d => ok (.Refused { datagram := d }, self))
   (refutes := fun claim => by
     obtain ⟨r, self', hr, ctx, -, hm⟩ := claim (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow
       exLayer exDg src4 dst4 (sl exBytes) exState exArrival 1#usize ex_ends ex_bin ex_bytes ex_addr
-      ex_facts ex_del rfl (lawfulS Meta) (lawfulS U8) (oneRow_R exLayer.rows) rfl ex_ports ex_wait
+      ex_facts ex_del ex_opt (lawfulS Meta) (lawfulS U8) (oneRow_R exLayer.rows) rfl ex_ports ex_wait
       ex_queues
     rw [Result.ok.injEq, Prod.mk.injEq] at hr
     obtain ⟨rfl, rfl⟩ := hr
     obtain ⟨-, -, ⟨c, -, ⟨⟨d, hd, hun⟩, -⟩, -⟩, -⟩ := hm
     exact hun port53 (List.mem_singleton.2 rfl) (port53_receives c d hd))
-  (pin := 6101733462355692134)
+  (pin := 15990779225180614919)
 
 /-! ## Send -/
 
 /-- The worked datagram queued to send: to 198.51.100.2 port 53, from
 192.0.2.1, three octets of data at the start of the queue's octets. -/
-def exMeta : Meta := ⟨src4, dst4, 53#u16, 0#usize, 3#usize⟩
+def exMeta : Meta := ⟨src4, dst4, 53#u16, 0#usize, 3#usize, .Outbound 1234#u16 0#u8 none⟩
 
 def exTx : Queue (Slice Meta) (Slice U8) :=
   ⟨sl [exMeta], sl [97#u8, 98#u8, 99#u8], 0#usize, 1#usize, 3#usize⟩
 
 /-- A socket bound to port 1234 with the datagram queued. -/
-def sock1234 : Sock := ⟨1234#u16, none, emptyTx, exTx⟩
+def sock1234 : Sock := ⟨1234#u16, none, none, emptyTx, exTx⟩
 
 /-- The interface's IPv4 address is 192.0.2.1; MMS_S 1500 octets. -/
 def sendLayer : Udp (Slice Meta) (Slice U8) (Option Sock) :=
@@ -321,18 +327,28 @@ theorem no_zeros (n : Nat) (d : Udp.Datagram) (x : Nat)
             data := [97, 98, 99] } rfl rfl rfl (by decide) (by decide) rfl rfl
         simp [Udp.Host.SendFits, Udp.Datagram.Fits, Udp.Host.lengthLimit, Udp.headerLen,
           Udp.maxLength, Udp.Host.Address.isV4]
-    · obtain ⟨-, i, s, met, pay, m, hi, hrow, -, -, -, -, -, -, -, -, -, -, A, -, hall⟩ := hm
+    · obtain ⟨-, i, s, met, pay, m, sp, tos, hl, hi, hrow, -, hmet, -, hmm, hent, -, -, -, -, -, -,
+        -, -, A, -, hall⟩ := hm
       obtain ⟨-, hs⟩ := oneRow_some hi hrow
       rw [hs] at hs1
       simp only [oneRow, ↓reduceIte, Result.ok.injEq, Option.some.injEq] at hs1
       subst hs1
+      rw [hmet1] at hmet
+      simp only [refS, Result.ok.injEq, sock1234, exTx] at hmet
+      subst hmet
+      have hm1 : m = exMeta := by
+        have := List.mem_of_getElem? hmm
+        simpa [sl] using this
+      subst hm1
+      simp only [exMeta, Entry.Outbound.injEq] at hent
+      obtain ⟨hsp, -, -⟩ := hent
       obtain ⟨self2, out', hem, hlay, -⟩ := hall
         (Slice.from (List.replicate h.len.val 0#u8) (by rw [List.length_replicate]; scalar_tac))
         (by simp [Slice.length])
       rw [Result.ok.injEq, Prod.mk.injEq] at hem
       obtain ⟨-, rfl⟩ := hem
       rw [Slice.from_val] at hlay
-      exact no_zeros _ _ _ hlay (by simp [hp1, sock1234]))
-  (pin := 8195346371583720535)
+      exact no_zeros _ _ _ hlay (by rw [← hsp]; rfl))
+  (pin := 3425106927617718060)
 
 end UdpLayerAcceptance
