@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Outgoing
-public import FictionetProtoTcp.Groups.segment_put16
 public import FictionetProtoTcp.Groups.segment_put32
+public import FictionetProtoTcp.Groups.segment_put64
 public import FictionetProtoTcp.Groups.segment_put_options_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,7 +25,7 @@ namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::put_header]: loop 0:
     Source: 'protocols/tcp/src/segment.rs' -/
 @[rust_loop]
-def segment.put_header_loop0
+def segment.put_header_loop
   (bytes : Slice Std.U8) (extra : Slice Std.U8) («end» : Std.Usize)
   («at» : Std.Usize) :
   Result (Slice Std.U8)
@@ -37,22 +37,7 @@ def segment.put_header_loop0
     let i2 ← «end» + «at»
     let s ← Slice.update bytes i2 i1
     let at1 ← «at» + 1#usize
-    segment.put_header_loop0 s extra «end» at1
-  else ok bytes
-partial_fixpoint
-
-/-- [fictionet_proto_tcp::segment::put_header]: loop 1:
-    Source: 'protocols/tcp/src/segment.rs' -/
-@[rust_loop]
-def segment.put_header_loop1
-  (bytes : Slice Std.U8) (header_len : Std.Usize) (pad : Std.Usize) :
-  Result (Slice Std.U8)
-  := do
-  if pad < header_len
-  then
-    let s ← Slice.update bytes pad 0#u8
-    let pad1 ← pad + 1#usize
-    segment.put_header_loop1 s header_len pad1
+    segment.put_header_loop s extra «end» at1
   else ok bytes
 partial_fixpoint
 
@@ -63,23 +48,31 @@ def segment.put_header
   (header_len : Std.Usize) :
   Result (Slice Std.U8)
   := do
-  let bytes1 ← segment.put16 bytes 0#usize outgoing.source_port
-  let bytes2 ← segment.put16 bytes1 2#usize outgoing.destination_port
-  let bytes3 ← segment.put32 bytes2 4#usize outgoing.sequence
-  let bytes4 ← segment.put32 bytes3 8#usize outgoing.acknowledgment
-  let i ← header_len / 4#usize
-  let i1 ← lift (UScalar.cast .U8 i)
-  let i2 ← i1 <<< 4#i32
-  let bytes5 ← Slice.update bytes4 12#usize i2
-  let bytes6 ← Slice.update bytes5 13#usize outgoing.flags
-  let bytes7 ← segment.put16 bytes6 14#usize outgoing.window
-  let bytes8 ← Slice.update bytes7 16#usize 0#u8
-  let bytes9 ← Slice.update bytes8 17#usize 0#u8
-  let bytes10 ← segment.put16 bytes9 18#usize outgoing.urgent
-  let («end», bytes11) ← segment.put_options bytes10 outgoing.options
-  let bytes12 ← segment.put_header_loop0 bytes11 extra «end» 0#usize
-  let i3 := Slice.len extra
-  let pad ← «end» + i3
-  segment.put_header_loop1 bytes12 header_len pad
+  let i ← header_len - 4#usize
+  let bytes1 ← segment.put32 bytes i 0#u32
+  let i1 ← lift (core.convert.num.FromU64U16.from outgoing.source_port)
+  let i2 ← i1 <<< 48#i32
+  let i3 ← lift (core.convert.num.FromU64U16.from outgoing.destination_port)
+  let i4 ← i3 <<< 32#i32
+  let i5 ← i2 + i4
+  let i6 ← lift (core.convert.num.FromU64U32.from outgoing.sequence)
+  let i7 ← i5 + i6
+  let bytes2 ← segment.put64 bytes1 0#usize i7
+  let i8 ← lift (core.convert.num.FromU64U32.from outgoing.acknowledgment)
+  let i9 ← i8 <<< 32#i32
+  let i10 ← header_len / 4#usize
+  let i11 ← lift (UScalar.cast .U64 i10)
+  let i12 ← i11 <<< 28#i32
+  let i13 ← i9 + i12
+  let i14 ← lift (core.convert.num.FromU64U8.from outgoing.flags)
+  let i15 ← i14 <<< 16#i32
+  let i16 ← i13 + i15
+  let i17 ← lift (core.convert.num.FromU64U16.from outgoing.window)
+  let i18 ← i16 + i17
+  let bytes3 ← segment.put64 bytes2 8#usize i18
+  let i19 ← lift (core.convert.num.FromU32U16.from outgoing.urgent)
+  let bytes4 ← segment.put32 bytes3 16#usize i19
+  let («end», bytes5) ← segment.put_options bytes4 outgoing.options
+  segment.put_header_loop bytes5 extra «end» 0#usize
 
 end fictionet_proto_tcp
