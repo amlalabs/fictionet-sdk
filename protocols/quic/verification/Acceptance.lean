@@ -4,6 +4,9 @@ import QuicFrameRfc
 import QuicWriterRfc
 import QuicParamRfc
 import QuicFrameReject
+import QuicIntegerRfc
+import QuicPacketRfc
+import QuicPacketSplit
 import QuicWire
 import QuicPacketWire
 
@@ -144,6 +147,61 @@ theorem none31 : QuicSpec.NoFrameAt
     cases he)
   (pin := 16722993209061323139)
 
+#rfc_acceptance QuicIntegerRfc.integer_feed_rfc
+  (witness := ⟨[], trivial⟩)
+  (mutant quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
+  (refutes := fun claim => by
+    have h := claim [37#u8]
+    simp only [List.foldlM, pure_tc_eq, bind_tc_ok, spec_ok] at h
+    have hf : Wire.Varint.Partial.feed Wire.Varint.Partial.first [37#u8] = .value 37 [] := by
+      decide
+    rw [hf] at h
+    obtain ⟨x, hx, -⟩ := h
+    simp [quic.varint.Integer.EMPTY] at hx)
+  (pin := 3169090274642065834)
+
+#rfc_acceptance QuicPacketRfc.packet_read_rfc
+  (witness := ⟨sl [], 0#usize, trivial⟩)
+  (mutant quic.Packet.read := fun _ _ =>
+    ok (.Ok (.Short false false ⟨0#usize, 0#usize⟩ ⟨0#u32, 1#u8⟩ ⟨0#usize, 0#usize⟩, 0#usize)))
+  (refutes := fun claim => by
+    have h := claim (sl []) 0#usize
+    rw [spec_ok] at h
+    obtain ⟨-, pnOff, -, -, -, -, -, -, hp, -, -⟩ := h
+    simp at hp)
+  (pin := 15318277180803051113)
+
+#rfc_acceptance QuicPacketSplit.packet_split_rfc
+  (witness := ⟨sl [], 0#usize, trivial⟩)
+  (mutant quic.Packet.read := fun _ _ =>
+    ok (.Ok (.Short false false ⟨0#usize, 0#usize⟩ ⟨0#u32, 1#u8⟩ ⟨0#usize, 0#usize⟩, 0#usize)))
+  (refutes := fun claim => by
+    have h := claim (sl [64#u8]) 0#usize
+    rw [spec_ok] at h
+    obtain ⟨hf, -⟩ := h
+    have hb : QuicSpec.byte0 (List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) (sl [64#u8]).val) = 64 := by
+      decide
+    have hnl : ¬ QuicSpec.IsLong (List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) (sl [64#u8]).val) := by
+      unfold QuicSpec.IsLong; rw [hb]; decide
+    rcases hf with ⟨-, hp, -⟩ | ⟨hl, -⟩ | ⟨_, _, _, _, _, _, _, _, hl, -⟩
+    · simp [sl] at hp
+    · exact hnl hl
+    · exact hnl hl)
+  (pin := 16568574844224268311)
+
+#rfc_acceptance QuicPacketSplit.vn_decode_rfc
+  (witness := ⟨sl [], 0#usize, trivial⟩)
+  (mutant quic.Packet.read := fun _ _ =>
+    ok (.Ok (.VersionNegotiation 0#u8 ⟨0#u32, ⟨0#usize, 0#usize⟩, ⟨0#usize, 0#usize⟩⟩
+      ⟨⟨0#usize, 0#usize⟩, 0#usize, ()⟩, 0#usize)))
+  (refutes := fun claim => by
+    have h := claim (sl []) 0#usize
+    rw [spec_ok] at h
+    obtain ⟨vs, -, hl, -⟩ := h
+    unfold QuicSpec.IsLong QuicSpec.byte0 at hl
+    simp [sl] at hl)
+  (pin := 10332901023857952855)
+
 end QuicAcceptance
 
 #rfc_coverage (spec := QuicProtoSpec, WireVarint, QuicWire, QuicPacketWire)
@@ -157,7 +215,7 @@ end QuicAcceptance
   QuicSpec.VarintsEnc => QuicFrameRfc.frame_read_rfc
   Wire.Varint.write => QuicWriterRfc.varint_write_rfc
   Wire.Varint.Partial.Valid => not covered
-  Wire.Varint.Partial.feed => not covered
+  Wire.Varint.Partial.feed => QuicIntegerRfc.integer_feed_rfc
   Wire.Varint.Result.Meaning => not covered
   Wire.Varint.Result.Suffix => not covered
   -- RFC 9000 sections 12.4 and 19: frames.
@@ -174,17 +232,17 @@ end QuicAcceptance
   -- RFC 9000 section 17, RFC 9001 section 5: packets.
   QuicSpec.IsLong => not covered
   QuicSpec.FixedBit => not covered
-  QuicSpec.LongPrefix => not covered
-  QuicSpec.FirstPacket => not covered
+  QuicSpec.LongPrefix => QuicPacketRfc.packet_read_rfc
+  QuicSpec.FirstPacket => QuicPacketSplit.packet_split_rfc
   QuicSpec.DatagramPackets => not covered
   QuicSpec.DatagramSlices => not covered
-  QuicSpec.PacketImage => not covered
-  QuicSpec.LongPnImage => not covered
-  QuicSpec.WireDcid => not covered
+  QuicSpec.PacketImage => QuicPacketRfc.packet_read_rfc
+  QuicSpec.LongPnImage => QuicPacketRfc.packet_read_rfc
+  QuicSpec.WireDcid => QuicPacketSplit.packet_split_rfc
   QuicSpec.PnOffsetOf => not covered
   QuicSpec.PnDecode => not covered
   QuicSpec.PnLenOk => not covered
-  QuicSpec.VnDecode => not covered
+  QuicSpec.VnDecode => QuicPacketSplit.vn_decode_rfc
   QuicSpec.StatelessResetEnc => not covered
   QuicSpec.ReservedVersion => not covered
   QuicSpec.VersionSupported => not covered

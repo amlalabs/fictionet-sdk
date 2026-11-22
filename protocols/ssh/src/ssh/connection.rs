@@ -543,22 +543,30 @@ impl ExitSignal {
     }
 }
 
-/// Checks encoded terminal modes (RFC 4254 section 8): [`TerminalMode`]s
-/// up to an opcode of 0 or of 160 and above, which ends them. Octets after
-/// that opcode are not read.
+/// Checks encoded terminal modes (RFC 4254 section 8); the offset where
+/// they end.
+///
+/// The modes are [`TerminalMode`]s up to an opcode of 0 or of 160 and
+/// above. They end after an opcode of 0, `TTY_OP_END`; octets after it are
+/// not read. An opcode of 160 and above stops the parsing, so the octets
+/// from it to the end of `data` are part of the modes and they end at the
+/// end of `data`.
 ///
 /// # Errors
 ///
 /// `Shape(Cut)` when the modes end inside a mode or before that opcode.
-pub fn check_modes(data: &[u8]) -> Result<(), Error> {
+pub fn check_modes(data: &[u8]) -> Result<usize, Error> {
     let mut at = 0usize;
     loop {
-        let (opcode, _) = byte(data, at)?;
-        if (opcode == 0) | (opcode >= 160) {
-            return Ok(());
+        let (opcode, next) = byte(data, at)?;
+        if opcode == 0 {
+            return Ok(next);
         }
-        let (_, next) = fixed::<TerminalMode>(data, at)?;
-        at = next;
+        if opcode >= 160 {
+            return Ok(data.len());
+        }
+        let (_, after) = fixed::<TerminalMode>(data, at)?;
+        at = after;
     }
 }
 
@@ -597,10 +605,13 @@ impl Pty {
     ///
     /// # Errors
     ///
-    /// The errors of [`Self::parse`], `Shape(Span)`, and `Room`.
+    /// The errors of [`Self::parse`], `Shape(Span)`, `Shape(Spare)` for
+    /// modes with octets after `TTY_OP_END`, and `Room`.
     pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
         let modes = part(input, self.modes)?;
-        check_modes(modes)?;
+        if check_modes(modes)? != modes.len() {
+            return Err(Error::Shape(Flaw::Spare));
+        }
         let at = put_field(input, self.terminal, out, at, Content::Binary)?;
         let at = put(out, at, &self.dimensions.pz_write())?;
         put_string(out, at, modes, Content::Binary)
@@ -1950,10 +1961,45 @@ mod tests {
             let mut data = vec![53];
             data.extend_from_slice(&u32::MAX.to_be_bytes());
             data.extend_from_slice(&[opcode, 99, 1]);
-            assert_eq!(check_modes(&data), Ok(()));
+            let end = if opcode == 0 { 6 } else { data.len() };
+            assert_eq!(check_modes(&data), Ok(end));
         }
         for data in [&b""[..], &[53], &[53, 1, 2, 3], &[53, 1, 2, 3, 4]] {
             assert_eq!(check_modes(data), Err(Error::Shape(Flaw::Cut)));
+        }
+    }
+
+    /// RFC 4254 section 8: "The stream is terminated by opcode `TTY_OP_END`
+    /// (0x00)", so a pty request is not written with octets after it; after
+    /// an opcode of 160 and above the octets are not parsed and may follow.
+    #[test]
+    fn pty_modes_are_written_only_up_to_their_end() {
+        for (settings, sendable) in [
+            (&[0u8][..], true),
+            (&[0, 99][..], false),
+            (&[53, 0, 0, 0, 1, 0][..], true),
+            (&[53, 0, 0, 0, 1, 0, 7][..], false),
+            (&[160, 1, 2][..], true),
+        ] {
+            let mut source = Vec::new();
+            let terminal = field(&mut source, b"vt100");
+            let modes = field(&mut source, settings);
+            let pty = Pty {
+                terminal,
+                dimensions: Dimensions {
+                    columns: U32::new(80),
+                    rows: U32::new(24),
+                    pixel_width: U32::new(0),
+                    pixel_height: U32::new(0),
+                },
+                modes,
+            };
+            let written = pty.write(&source, &mut [0; 64], 0);
+            if sendable {
+                assert!(written.is_ok());
+            } else {
+                assert_eq!(written, Err(Error::Shape(Flaw::Spare)));
+            }
         }
     }
 
