@@ -26,7 +26,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_interface_sockets::Event<Clause0_Peer, Clause0_Buffer, Clause0_Datagram, Clause0_Message, Clause0_Info, Clause0_Params, Clause0_Report, Clause0_Error>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::next]:
+/-- [fictionet_engine_sockets::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_interface_sockets::Event<Clause0_Peer, Clause0_Buffer, Clause0_Datagram, Clause0_Message, Clause0_Info, Clause0_Params, Clause0_Settings, Clause0_Report, Clause0_Error>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::next]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 def Sockets.Insts.Fictionet_coreSourceUpEvent.next
@@ -43,8 +43,8 @@ def Sockets.Insts.Fictionet_coreSourceUpEvent.next
   Clause0_Message Clause0_Records Clause0_Held Clause0_Links) :
   Result ((Option (fictionet_core.stack.Up (fictionet_interface_sockets.Event
     Clause0_Peer Clause0_Buffer Clause0_Datagram Clause0_Message Clause0_Info
-    Clause0_Params Clause0_Report Clause0_Error))) × (Sockets M
-    Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+    Clause0_Params Clause0_Settings Clause0_Report Clause0_Error))) × (Sockets
+    M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
     Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
     Clause0_Message Clause0_Records Clause0_Held Clause0_Links))
   := do
@@ -54,7 +54,7 @@ def Sockets.Insts.Fictionet_coreSourceUpEvent.next
   | none => ok (none, { self with up := q })
   | some event => ok (some event, { self with up := q })
 
-/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_interface_sockets::Event<Clause0_Peer, Clause0_Buffer, Clause0_Datagram, Clause0_Message, Clause0_Info, Clause0_Params, Clause0_Report, Clause0_Error>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}]
+/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_interface_sockets::Event<Clause0_Peer, Clause0_Buffer, Clause0_Datagram, Clause0_Message, Clause0_Info, Clause0_Params, Clause0_Settings, Clause0_Report, Clause0_Error>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}]
     Source: 'engines/sockets/src/lib.rs' -/
 @[reducible]
 def Sockets.Insts.Fictionet_coreSourceUpEvent {M : Type _} {Clause0_Endpoint :
@@ -70,28 +70,28 @@ def Sockets.Insts.Fictionet_coreSourceUpEvent {M : Type _} {Clause0_Endpoint :
   Clause0_Error Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
   Clause0_Links) (fictionet_core.stack.Up (fictionet_interface_sockets.Event
   Clause0_Peer Clause0_Buffer Clause0_Datagram Clause0_Message Clause0_Info
-  Clause0_Params Clause0_Report Clause0_Error)) := {
+  Clause0_Params Clause0_Settings Clause0_Report Clause0_Error)) := {
   next := Sockets.Insts.Fictionet_coreSourceUpEvent.next MemoryInst
   ready := fictionet_core.Source.ready.default (fictionet_core.stack.Up
     (fictionet_interface_sockets.Event Clause0_Peer Clause0_Buffer
-    Clause0_Datagram Clause0_Message Clause0_Info Clause0_Params Clause0_Report
-    Clause0_Error))
+    Clause0_Datagram Clause0_Message Clause0_Info Clause0_Params
+    Clause0_Settings Clause0_Report Clause0_Error))
   skip := fictionet_core.Source.skip.default (fictionet_core.stack.Up
     (fictionet_interface_sockets.Event Clause0_Peer Clause0_Buffer
-    Clause0_Datagram Clause0_Message Clause0_Info Clause0_Params Clause0_Report
-    Clause0_Error))
+    Clause0_Datagram Clause0_Message Clause0_Info Clause0_Params
+    Clause0_Settings Clause0_Report Clause0_Error))
   front := fictionet_core.Source.front.default (fictionet_core.stack.Up
     (fictionet_interface_sockets.Event Clause0_Peer Clause0_Buffer
-    Clause0_Datagram Clause0_Message Clause0_Info Clause0_Params Clause0_Report
-    Clause0_Error))
+    Clause0_Datagram Clause0_Message Clause0_Info Clause0_Params
+    Clause0_Settings Clause0_Report Clause0_Error))
   discard := fictionet_core.Source.discard.default (fictionet_core.stack.Up
     (fictionet_interface_sockets.Event Clause0_Peer Clause0_Buffer
-    Clause0_Datagram Clause0_Message Clause0_Info Clause0_Params Clause0_Report
-    Clause0_Error))
+    Clause0_Datagram Clause0_Message Clause0_Info Clause0_Params
+    Clause0_Settings Clause0_Report Clause0_Error))
   octets := fictionet_core.Source.octets.default (fictionet_core.stack.Up
     (fictionet_interface_sockets.Event Clause0_Peer Clause0_Buffer
-    Clause0_Datagram Clause0_Message Clause0_Info Clause0_Params Clause0_Report
-    Clause0_Error))
+    Clause0_Datagram Clause0_Message Clause0_Info Clause0_Params
+    Clause0_Settings Clause0_Report Clause0_Error))
 }
 
 end fictionet_engine_sockets

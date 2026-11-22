@@ -205,11 +205,13 @@ impl Host {
     }
 
     /// `text` sent on `connection`: written in place in the free room of
-    /// its send buffer where TCP holds it (its slot's
-    /// `writable_front_mut`), then given with SEND.
+    /// its send buffer where TCP holds it, through the layer
+    /// (`writable_front_mut`), then given with SEND.
     fn send(&mut self, now: u64, connection: Id, text: &[u8]) {
-        let slot = self.layer.slot_of(connection).expect("TCP named the slot");
-        let room = self.tcp.writable_front_mut(&slot).expect("a send buffer");
+        let room = self
+            .layer
+            .writable_front_mut(&mut *self.tcp, connection)
+            .expect("a send buffer");
         room[..text.len()].copy_from_slice(text);
         self.call(
             now,
@@ -357,10 +359,9 @@ impl Host {
     }
 
     /// The octets ready on `connection`, read in place where TCP holds
-    /// them (its slot's `readable`), then taken with RECEIVE.
+    /// them, through the layer (`readable`), then taken with RECEIVE.
     fn read(&mut self, now: u64, connection: Id) -> Vec<u8> {
-        let slot = self.layer.slot_of(connection).expect("TCP named the slot");
-        let (first, second) = self.tcp.readable(&slot);
+        let (first, second) = self.layer.readable(&*self.tcp, connection);
         let mut text = first.to_vec();
         text.extend_from_slice(second);
         let count = text.len() as u64;

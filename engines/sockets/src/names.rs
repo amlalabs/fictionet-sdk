@@ -7,10 +7,8 @@ use fictionet_core::pool::Id;
 use crate::{Memory, Sockets};
 
 impl<M: Memory> Sockets<M> {
-    /// The TCP slot of the record `record`, once TCP has named it: for a
-    /// connection, where the user reads its received octets in place (TCP's
-    /// own `readable` on that slot) before it takes them with RECEIVE.
-    pub fn slot_of(&self, record: Id) -> Option<Id> {
+    /// The TCP slot of the record `record`, once TCP has named it.
+    pub(crate) fn slot_of(&self, record: Id) -> Option<Id> {
         match self.links.as_ref().get(record.index()) {
             Some(link) => match link.by_record {
                 Some((r, slot)) => {

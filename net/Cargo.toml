@@ -18,12 +18,15 @@ workspace = true
 fictionet-codec = { path = "../codec" }
 fictionet-core = { path = "../core" }
 fictionet-engine-ip = { path = "../engines/ip" }
+fictionet-engine-link = { path = "../engines/link" }
+fictionet-interface-frames = { path = "../interfaces/frames" }
 fictionet-interface-datagrams = { path = "../interfaces/datagrams" }
 fictionet-interface-packets = { path = "../interfaces/packets" }
 fictionet-engine-sockets = { path = "../engines/sockets" }
 fictionet-engine-tcp = { path = "../engines/tcp" }
 fictionet-engine-udp = { path = "../engines/udp" }
 fictionet-heap = { path = "../heap" }
+fictionet-packets = { path = "../packets" }
 
 [dev-dependencies]
 divan = "0.1"

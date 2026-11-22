@@ -1,0 +1,362 @@
+//! Whole UDP datagrams after RFC 768.
+//!
+//! The octets IP delivered are read as a header and its data. The checksum
+//! is over the IP pseudo-header (RFC 768 Fields; RFC 8200 section 8.1). A
+//! datagram is written with its checksum.
+//!
+//! The receive and send rules over the IP context (which ports take a zero
+//! checksum, the application's choices) are the caller's: [`read`] and
+//! [`verify`] give what the octets say, and [`write`] writes the Checksum
+//! field it is asked for.
+
+use crate::udp::{self, HEADER_LEN, Header};
+use fictionet_codec::checksum::internet;
+
+/// UDP's protocol number in IPv4 and its Next Header value in IPv6, in the
+/// pseudo-header (RFC 768 Fields; RFC 8200 section 8.1).
+const PROTOCOL: u8 = 17;
+
+/// The largest Length: the field has 16 bits (RFC 768 Format).
+pub const LENGTH_MAX: usize = 65535;
+
+/// The Source and Destination Address fields of the IP header the
+/// pseudo-header carries (RFC 768 Fields; RFC 8200 section 8.1, where the
+/// destination is the final one).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Addresses {
+    /// IPv4 source and destination.
+    V4 {
+        /// The source address.
+        source: [u8; 4],
+        /// The destination address.
+        destination: [u8; 4],
+    },
+    /// IPv6 source and final destination.
+    V6 {
+        /// The source address.
+        source: [u8; 16],
+        /// The final destination address.
+        destination: [u8; 16],
+    },
+}
+
+/// Why the octets IP delivered are not a datagram (RFC 768 Format and
+/// Fields).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// Fewer than 8 octets: no whole header.
+    Short,
+    /// Length is below 8: "the minimum value of the length is eight".
+    Length,
+    /// Length is past the octets IP delivered: the datagram is not whole.
+    Exceeds,
+}
+
+/// A datagram read from the octets IP delivered.
+///
+/// Its octets are the first Length octets: "Length is the length in octets
+/// of this user datagram including this header and the data" (RFC 768
+/// Fields). Its data is those octets after the header. Octets past Length
+/// are not part of it.
+pub struct Datagram<'a> {
+    /// The header.
+    pub header: Header,
+    /// The header and the data, Length octets.
+    pub octets: &'a [u8],
+    /// The data.
+    pub data: &'a [u8],
+}
+
+/// The checksum field to write (RFC 768 Fields).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Checksum {
+    /// The computed checksum, all ones for a computed zero.
+    Computed,
+    /// Zero: "the transmitter generated no checksum". Whether that is
+    /// allowed is the sender's rule (RFC 768; RFC 1122 4.1.3.4; RFC 8200
+    /// section 8.1; RFC 6936).
+    Omitted,
+}
+
+/// The datagram at the front of `bytes`, the octets IP delivered.
+///
+/// # Errors
+///
+/// [`Refusal::Short`] below 8 octets, [`Refusal::Length`] for a Length below
+/// 8, [`Refusal::Exceeds`] for a Length past the octets.
+pub fn read(bytes: &[u8]) -> Result<Datagram<'_>, Refusal> {
+    let header = match Header::parse(bytes) {
+        Ok((header, _)) => header,
+        Err(udp::Error::Short) => return Err(Refusal::Short),
+        Err(udp::Error::Length) => return Err(Refusal::Length),
+    };
+    let length = usize::from(header.length.get());
+    if bytes.len() < length {
+        return Err(Refusal::Exceeds);
+    }
+    Ok(Datagram {
+        header,
+        octets: &bytes[..length],
+        data: &bytes[HEADER_LEN..length],
+    })
+}
+
+/// The one's complement sum of the pseudo-header of the datagram `octets`
+/// between `addresses` and of its header with the Checksum field zero.
+///
+/// The pseudo-header is for IPv4 source, destination, a zero octet, the
+/// protocol and the 16-bit length, and for IPv6 source, destination, the
+/// 32-bit length, three zero octets and the Next Header value (RFC 768
+/// Fields; RFC 8200 section 8.1). `octets` holds at least the 8 octets of a
+/// header.
+fn head_sum(addresses: &Addresses, octets: &[u8]) -> u16 {
+    let [l3, l2, l1, l0] = (octets.len() as u32).to_be_bytes();
+    let [h0, h1, h2, h3, h4, h5] = [
+        octets[0], octets[1], octets[2], octets[3], octets[4], octets[5],
+    ];
+    match addresses {
+        Addresses::V4 {
+            source,
+            destination,
+        } => {
+            let [s0, s1, s2, s3] = *source;
+            let [d0, d1, d2, d3] = *destination;
+            !internet(&[
+                s0, s1, s2, s3, d0, d1, d2, d3, 0, PROTOCOL, l1, l0, h0, h1, h2, h3, h4, h5, 0, 0,
+            ])
+        }
+        Addresses::V6 {
+            source,
+            destination,
+        } => {
+            let [
+                s0,
+                s1,
+                s2,
+                s3,
+                s4,
+                s5,
+                s6,
+                s7,
+                s8,
+                s9,
+                s10,
+                s11,
+                s12,
+                s13,
+                s14,
+                s15,
+            ] = *source;
+            let [
+                d0,
+                d1,
+                d2,
+                d3,
+                d4,
+                d5,
+                d6,
+                d7,
+                d8,
+                d9,
+                d10,
+                d11,
+                d12,
+                d13,
+                d14,
+                d15,
+            ] = *destination;
+            !internet(&[
+                s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, d0, d1, d2,
+                d3, d4, d5, d6, d7, d8, d9, d10, d11, d12, d13, d14, d15, l3, l2, l1, l0, 0, 0, 0,
+                PROTOCOL, h0, h1, h2, h3, h4, h5, 0, 0,
+            ])
+        }
+    }
+}
+
+/// The checksum of the datagram `octets` between `addresses`.
+///
+/// It is the 16-bit one's complement of the one's complement sum of the
+/// pseudo-header, the header and the data, padded at the end, with the
+/// Checksum field taken as zero (RFC 768 Fields; RFC 9293 section 3.1).
+/// The pseudo-header and the header take an even number of octets, so the
+/// data's sum adds to theirs (RFC 1071 section 2(C)): two 16-bit sums add
+/// to at most 17 bits, and one fold takes the carry back in.
+///
+/// `octets` holds at least the 8 octets of a header.
+#[must_use]
+pub fn computed(addresses: &Addresses, octets: &[u8]) -> u16 {
+    let head = u32::from(head_sum(addresses, octets));
+    let data = u32::from(!internet(&octets[HEADER_LEN..]));
+    let total = head + data;
+    !(((total & 0xffff) + (total >> 16)) as u16)
+}
+
+/// The Checksum field for a computed checksum.
+///
+/// "If the computed checksum is zero, it is transmitted as all ones" (RFC
+/// 768 Fields; RFC 8200 section 8.1).
+#[must_use]
+pub const fn transmitted(computed: u16) -> u16 {
+    if computed == 0 { 0xffff } else { computed }
+}
+
+/// Whether the datagram `octets` between `addresses` carries its checksum.
+///
+/// That is, its Checksum field is the one a sender places for it. A zero
+/// field never is: it says no checksum was generated. `octets` holds at
+/// least the 8 octets of a header.
+#[must_use]
+pub fn verify(addresses: &Addresses, octets: &[u8]) -> bool {
+    let field = u16::from_be_bytes([octets[6], octets[7]]);
+    field == transmitted(computed(addresses, octets))
+}
+
+/// Writes a datagram's header in front of its data.
+///
+/// The datagram is from port `source` to port `destination` between
+/// `addresses`. The header goes into the first 8 of `octets`, whose other
+/// octets are its data. Length is the length of `octets`, and the Checksum
+/// field is as `checksum` says (RFC 768 Format and Fields).
+///
+/// `false`, and nothing is written, when `octets` is shorter than a header
+/// or longer than Length can say.
+#[must_use]
+pub fn write(
+    addresses: &Addresses,
+    source: u16,
+    destination: u16,
+    checksum: Checksum,
+    octets: &mut [u8],
+) -> bool {
+    let length = octets.len();
+    if length < HEADER_LEN {
+        return false;
+    }
+    if LENGTH_MAX < length {
+        return false;
+    }
+    let [s0, s1] = source.to_be_bytes();
+    let [d0, d1] = destination.to_be_bytes();
+    let [l0, l1] = (length as u16).to_be_bytes();
+    octets[..HEADER_LEN].copy_from_slice(&[s0, s1, d0, d1, l0, l1, 0, 0]);
+    let field = match checksum {
+        Checksum::Computed => transmitted(computed(addresses, octets)),
+        Checksum::Omitted => 0,
+    };
+    let [c0, c1] = field.to_be_bytes();
+    octets[6] = c0;
+    octets[7] = c1;
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fictionet_pz::IntoBytes;
+
+    /// The IPv4 addresses of the tests.
+    const V4: Addresses = Addresses::V4 {
+        source: [192, 0, 2, 1],
+        destination: [198, 51, 100, 7],
+    };
+
+    /// The IPv6 addresses of the tests.
+    const V6: Addresses = Addresses::V6 {
+        source: [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+        destination: [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2],
+    };
+
+    fn etherparse_checksum(addresses: &Addresses, header: Header, data: &[u8]) -> u16 {
+        let theirs = etherparse::UdpHeader {
+            source_port: header.source.get(),
+            destination_port: header.destination.get(),
+            length: header.length.get(),
+            checksum: 0,
+        };
+        let sum = match addresses {
+            Addresses::V4 {
+                source,
+                destination,
+            } => theirs.calc_checksum_ipv4_raw(*source, *destination, data),
+            Addresses::V6 {
+                source,
+                destination,
+            } => theirs.calc_checksum_ipv6_raw(*source, *destination, data),
+        };
+        sum.unwrap_or(0)
+    }
+
+    #[test]
+    fn written_datagrams_read_back_with_etherparse_checksums() {
+        for addresses in [V4, V6] {
+            for size in [0usize, 1, 2, 7, 64, 1471] {
+                let mut octets = std::vec![0u8; HEADER_LEN + size];
+                for (i, b) in octets[HEADER_LEN..].iter_mut().enumerate() {
+                    *b = (i * 37 + 11) as u8;
+                }
+                assert!(write(&addresses, 5353, 53, Checksum::Computed, &mut octets));
+                let found = read(&octets).ok();
+                let Some(found) = found else {
+                    panic!("a written datagram reads back");
+                };
+                assert_eq!(found.octets, &octets[..]);
+                assert_eq!(found.data, &octets[HEADER_LEN..]);
+                assert_eq!(usize::from(found.header.length.get()), octets.len());
+                let theirs = etherparse_checksum(&addresses, found.header, found.data);
+                assert_eq!(found.header.checksum.get(), theirs);
+                assert!(verify(&addresses, found.octets));
+                let flipped = HEADER_LEN.min(octets.len() - 1);
+                octets[flipped] ^= 1;
+                assert!(!verify(&addresses, &octets));
+            }
+        }
+    }
+
+    #[test]
+    fn octets_past_length_are_not_the_datagram() {
+        let mut octets = [9u8; 20];
+        assert!(write(&V4, 1, 2, Checksum::Computed, &mut octets[..12]));
+        let Ok(found) = read(&octets) else {
+            panic!("the datagram reads");
+        };
+        assert_eq!(found.octets, &octets[..12]);
+        assert_eq!(found.data, &[9; 4]);
+        assert!(verify(&V4, found.octets));
+    }
+
+    #[test]
+    fn refusals() {
+        assert!(matches!(read(&[0; 7]), Err(Refusal::Short)));
+        assert!(matches!(
+            read(&Header::new(1, 2, 7, 0).as_bytes()),
+            Err(Refusal::Length)
+        ));
+        let mut octets = std::vec::Vec::from(Header::new(1, 2, 9, 0).as_bytes());
+        assert!(matches!(read(&octets), Err(Refusal::Exceeds)));
+        octets.push(0);
+        assert!(read(&octets).is_ok());
+        assert!(!write(&V4, 1, 2, Checksum::Computed, &mut [0; 7]));
+        assert!(!write(
+            &V4,
+            1,
+            2,
+            Checksum::Computed,
+            &mut std::vec![0; LENGTH_MAX + 1]
+        ));
+    }
+
+    #[test]
+    fn an_omitted_checksum_is_zero_and_never_verifies() {
+        let mut octets = [5u8; 13];
+        assert!(write(&V6, 7, 8, Checksum::Omitted, &mut octets));
+        assert_eq!(&octets[..HEADER_LEN], &[0, 7, 0, 8, 0, 13, 0, 0]);
+        assert!(!verify(&V6, &octets));
+    }
+
+    #[test]
+    fn a_computed_zero_goes_out_as_all_ones() {
+        assert_eq!(transmitted(0), 0xffff);
+        assert_eq!(transmitted(0x1234), 0x1234);
+    }
+}
