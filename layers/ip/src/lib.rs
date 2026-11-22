@@ -427,7 +427,14 @@ impl<M: Memory> Host<M> {
         if matches!(send.protocol, 0 | 43 | 44 | 46 | 50 | 51 | 59 | 60) {
             return Err(Sending::Never(SendRefusal::Arguments));
         }
+        let scope = ((destination >> 112) as u8) & 0x0f;
+        if (destination == 0) | (destination == 1) | ((destination >> 120 == 0xff) & (scope == 0)) {
+            return Err(Sending::Never(SendRefusal::Arguments));
+        }
         let source = u128::from_be_bytes(s);
+        if (source == 1) | (source >> 120 == 0xff) {
+            return Err(Sending::Never(SendRefusal::Arguments));
+        }
         if source == 0 {
             if !send.initializing {
                 return Err(Sending::Never(SendRefusal::Arguments));

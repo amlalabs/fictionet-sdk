@@ -158,27 +158,103 @@ def ipv6.decode
     else
       let i3 ← ipv6.be16 p 4#usize
       let base ← lift (UScalar.cast .Usize i3)
-      let payload ← ipv6.payload_length p base
-      let i4 := Slice.len p
-      let i5 ← i4 - ipv6.HEADER
-      if i5 < payload
-      then ok (core.result.Result.Err ipv6.Error.Truncated)
-      else
-        let i6 ← Slice.index_usize p 6#usize
-        if ((base = 0#usize) && (i6 = ipv6.HOP_BY_HOP)) && (payload <=
-          ipv6.PAYLOAD_MAX)
-        then let e ← ipv6.missing_jumbo p
-             ok (core.result.Result.Err e)
-        else
-          let i7 ← ipv6.HEADER + payload
-          let r ← ipv6.walk p { «end» := i7, payload, base }
+      let i4 ← Slice.index_usize p 6#usize
+      let i5 := Slice.len p
+      let i6 ← ipv6.HEADER + 8#usize
+      if ((base = 0#usize) && (i4 = ipv6.HOP_BY_HOP)) && (i5 >= i6)
+      then
+        let i7 ← ipv6.HEADER + 1#usize
+        let i8 ← Slice.index_usize p i7
+        let i9 ← lift (UScalar.cast .Usize i8)
+        let i10 ← 8#usize * i9
+        let hbh_end ← i6 + i10
+        let i11 := Slice.len p
+        if i11 >= hbh_end
+        then
+          let i12 ← ipv6.HEADER + 2#usize
+          let r ← ipv6.options p i12 hbh_end ipv6.Carrier.HopByHop 0#usize
           match r with
-          | core.result.Result.Ok p1 =>
-            let (tail, field) := p1
-            let i8 ← ipv6.be128 p 8#usize
-            let i9 ← ipv6.be128 p 24#usize
-            ok (core.result.Result.Ok
-              { «end» := i7, tail, field, source := i8, destination := i9 })
+          | core.result.Result.Ok _ =>
+            let payload ← ipv6.payload_length p base
+            let i13 := Slice.len p
+            let i14 ← i13 - ipv6.HEADER
+            if i14 < payload
+            then ok (core.result.Result.Err ipv6.Error.Truncated)
+            else
+              if ((base = 0#usize) && (i4 = ipv6.HOP_BY_HOP)) && (payload <=
+                ipv6.PAYLOAD_MAX)
+              then let e ← ipv6.missing_jumbo p
+                   ok (core.result.Result.Err e)
+              else
+                let i15 ← ipv6.HEADER + payload
+                let r1 ← ipv6.walk p { «end» := i15, payload, base }
+                match r1 with
+                | core.result.Result.Ok p1 =>
+                  let (tail, field) := p1
+                  let i16 ← ipv6.be128 p 8#usize
+                  let i17 ← ipv6.be128 p 24#usize
+                  ok (core.result.Result.Ok
+                    {
+                      «end» := i15,
+                      tail,
+                      field,
+                      source := i16,
+                      destination := i17
+                    })
+                | core.result.Result.Err error =>
+                  ok (core.result.Result.Err error)
           | core.result.Result.Err error => ok (core.result.Result.Err error)
+        else
+          let payload ← ipv6.payload_length p base
+          let i12 := Slice.len p
+          let i13 ← i12 - ipv6.HEADER
+          if i13 < payload
+          then ok (core.result.Result.Err ipv6.Error.Truncated)
+          else
+            if ((base = 0#usize) && (i4 = ipv6.HOP_BY_HOP)) && (payload <=
+              ipv6.PAYLOAD_MAX)
+            then let e ← ipv6.missing_jumbo p
+                 ok (core.result.Result.Err e)
+            else
+              let i14 ← ipv6.HEADER + payload
+              let r ← ipv6.walk p { «end» := i14, payload, base }
+              match r with
+              | core.result.Result.Ok p1 =>
+                let (tail, field) := p1
+                let i15 ← ipv6.be128 p 8#usize
+                let i16 ← ipv6.be128 p 24#usize
+                ok (core.result.Result.Ok
+                  {
+                    «end» := i14,
+                    tail,
+                    field,
+                    source := i15,
+                    destination := i16
+                  })
+              | core.result.Result.Err error =>
+                ok (core.result.Result.Err error)
+      else
+        let payload ← ipv6.payload_length p base
+        let i7 := Slice.len p
+        let i8 ← i7 - ipv6.HEADER
+        if i8 < payload
+        then ok (core.result.Result.Err ipv6.Error.Truncated)
+        else
+          if ((base = 0#usize) && (i4 = ipv6.HOP_BY_HOP)) && (payload <=
+            ipv6.PAYLOAD_MAX)
+          then let e ← ipv6.missing_jumbo p
+               ok (core.result.Result.Err e)
+          else
+            let i9 ← ipv6.HEADER + payload
+            let r ← ipv6.walk p { «end» := i9, payload, base }
+            match r with
+            | core.result.Result.Ok p1 =>
+              let (tail, field) := p1
+              let i10 ← ipv6.be128 p 8#usize
+              let i11 ← ipv6.be128 p 24#usize
+              ok (core.result.Result.Ok
+                { «end» := i9, tail, field, source := i10, destination := i11
+                })
+            | core.result.Result.Err error => ok (core.result.Result.Err error)
 
 end fictionet_proto_ip

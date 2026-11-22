@@ -43,7 +43,7 @@ def v6Zero : Slice U8 := sl (96#u8 :: List.replicate 39 0#u8) (by simp)
     rcases h with ⟨-, short, -⟩ | ⟨bad, -⟩
     · simp [v6Zero] at short
     · cases bad)
-  (pin := 8997443222923822266)
+  (pin := 8904484351615927781)
 
 /-- Sixteen zero octets: an address. -/
 def zero16 : Std.Array U8 16#usize := Std.Array.make 16#usize (List.replicate 16 0#u8) (by simp)
@@ -110,7 +110,7 @@ def v4Example : Slice U8 :=
     simp [v4Example, Ipv4HasError, v4Ihl, v4HeaderLen, v4TotalLength, be16, beNat, byteAt,
       List.range_succ]
     decide)
-  (pin := 658808896557259120)
+  (pin := 4575999412120802285)
 
 /-- Four zero octets: an address. -/
 def zero4 : Std.Array U8 4#usize := Std.Array.make 4#usize [0#u8, 0#u8, 0#u8, 0#u8]
@@ -130,7 +130,7 @@ def h0 : ip.Ipv4 :=
     obtain ⟨-, -, enc⟩ := hc _ rfl
     obtain ⟨d, ⟨valid, -⟩, -⟩ := enc [] (by simp [h0])
     exact valid .badVersion ⟨by decide, by decide⟩)
-  (pin := 3154865358321429834)
+  (pin := 9270775389627438827)
 
 /-- The fields of `example4` as a sender gives them: TTL 64, protocol 17,
 from 192.0.2.1 to 192.0.2.2. -/
@@ -148,7 +148,7 @@ def twenty : Slice U8 := sl (List.replicate 20 0#u8) (by simp)
     have h := claim twenty v4Out
     rw [WP.spec_ok] at h
     exact h.2 ⟨by simp [twenty, Slice.length], by simp [twenty, Slice.length]⟩)
-  (pin := 4035316252413567313)
+  (pin := 17416992236818991460)
 
 /-- `rfc/ip`'s `example6` (RFC 3849 documentation addresses): forty octets of
 header, Payload Length 10, Next Header 58, Hop Limit 64, from 2001:db8::1 to
@@ -170,7 +170,7 @@ def v6Example : Slice U8 :=
     simp [v6Example, Ipv6HasError, v6PacketPayloadLength, v6PayloadLength, be16, beNat, byteAt,
       List.range_succ]
     decide)
-  (pin := 13757699206964977550)
+  (pin := 17331768959908751905)
 
 #rfc_acceptance Ipv4Rejoin.ipv4_quoted
   (witness := ⟨v4Example, trivial⟩)
@@ -222,7 +222,7 @@ def forty : Slice U8 := sl (List.replicate 40 0#u8) (by simp)
     have h := claim plain forty v6Out
     rw [WP.spec_ok] at h
     exact h.2 ⟨by simp [forty, Slice.length], by simp [forty, Slice.length], by decide⟩)
-  (pin := 11457611054866505017)
+  (pin := 10964459327557341526)
 
 #rfc_acceptance Ipv6Write.ipv6_fixed_read
   (witness := ⟨plain, v6Zero, trivial⟩)
@@ -235,7 +235,7 @@ def forty : Slice U8 := sl (List.replicate 40 0#u8) (by simp)
     · revert bad
       simp [v6Zero, Ipv6HasError, v6Version, byteAt]
       decide)
-  (pin := 4097511298848516367)
+  (pin := 16238653202309603352)
 
 #rfc_acceptance Ipv6Write.ipv6_ecn_read
   (witness := ⟨v6Zero, by simp [v6Zero, Slice.length], trivial⟩)
@@ -527,6 +527,7 @@ def echo6Hd : icmp.Header :=
   FictionetSpec.Ip.v4IsMulticast => not covered
   FictionetSpec.Ip.v4IsThisNetwork => not covered
   FictionetSpec.Ip.v4IsZeroBroadcast => not covered
+  FictionetSpec.Ip.v4ReplyTargetForbidden => not covered
   FictionetSpec.Ip.v6IsAllNodes => not covered
   FictionetSpec.Ip.Icmp4ErrorContext.arrivalNetwork => not covered
   FictionetSpec.Ip.Icmp4ErrorContext.requiredOptionAbsent => not covered

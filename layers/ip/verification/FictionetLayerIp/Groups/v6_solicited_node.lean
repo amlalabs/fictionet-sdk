@@ -20,6 +20,8 @@ public import FictionetLayerIp.Groups.reasm_Reassembly_abandon
 public import FictionetLayerIp.Groups.v6_icmp
 public import FictionetLayerIp.Groups.v6_ends
 public import FictionetLayerIp.Groups.v6_source_ok
+public import FictionetLayerIp.Groups.v6_ALL_NODES_2
+public import FictionetLayerIp.Groups.v6_ALL_NODES_1
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -79,7 +81,7 @@ def v6.Host.for_us6
   (destination : Std.U128) :
   Result Bool
   := do
-  if destination = 338963523518870617245727861364146307073#u128
+  if (destination = v6.ALL_NODES_1) || (destination = v6.ALL_NODES_2)
   then ok true
   else
     let addresses ←

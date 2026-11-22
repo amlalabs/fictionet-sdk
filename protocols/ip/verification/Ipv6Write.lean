@@ -689,7 +689,9 @@ private theorem ipv6_encodes_of_fields (cfg : Ipv6Config) (b body : List UInt8)
   have hvj : v6ValidJumboField b = none := by
     simp [v6ValidJumboField, hj]
   have hppl : v6PacketPayloadLength b = pl := by
-    unfold v6PacketPayloadLength; rw [hpl, hj]; simp only [Option.map_none, Option.getD_none]; split <;> omega
+    unfold v6PacketPayloadLength; rw [hpl, hvj]; simp only [Option.map_none, Option.getD_none]; split <;> omega
+  have hearly : v6EarlyHbhError cfg b = none := by
+    unfold v6EarlyHbhError; rw [hnh]; simp [n0]
   have hwalk : ipv6Walk cfg b = { exts := [], soft := [], result := .ok (.upper nh 40) } := by
     unfold ipv6Walk
     rw [hnh]
@@ -700,7 +702,7 @@ private theorem ipv6_encodes_of_fields (cfg : Ipv6Config) (b body : List UInt8)
     simp [n0, n43, n44, n50, n51, n59, n60, hrec]
   have hvalid : Ipv6Valid cfg b := by
     intro e he
-    cases e <;> simp [Ipv6HasError, hppl, hv, hwalk] at he
+    cases e <;> simp [Ipv6HasError, hppl, hv, hwalk, hearly] at he
     omega
   have hbody : slice b 40 (40 + v6PacketPayloadLength b - 40) = body := by
     unfold slice

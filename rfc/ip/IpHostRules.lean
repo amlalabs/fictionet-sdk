@@ -970,7 +970,8 @@ def jumboFieldFrom (p : List UInt8) : Nat → Nat → Nat → Option Nat
     if finish ≤ position then none
     else if byteAt p position = 0 then jumboFieldFrom p fuel (position + 1) finish
     else if position + 2 + byteAt p (position + 1) > finish then none
-    else if byteAt p position = 194 then some (be32 p (position + 2))
+    else if byteAt p position = 194 then
+      if byteAt p (position + 1) = 4 then some (be32 p (position + 2)) else none
     else jumboFieldFrom p fuel (position + 2 + byteAt p (position + 1)) finish
 
 /- RFC text (verbatim):
@@ -1424,6 +1425,10 @@ structure Fragment where
   more : Bool
   /-- ECN from this fragment's IP header (RFC 3168 section 5.3). -/
   ecn : Nat := 0
+  /-- Fragment header's Next Header (for offset-0 IPv6 duplicate comparison, RFC 8200 4.5). -/
+  nextHeader : Nat := 0
+  /-- Per-Fragment headers carried by this fragment (for offset-0 IPv6 duplicate comparison). -/
+  headers : List UInt8 := []
   deriving DecidableEq
 
 /- RFC text (verbatim):
@@ -1461,10 +1466,23 @@ RFC 8200 4.5:
   detect this case and drop exact duplicate fragments while
   keeping the other fragments belonging to the same packet.
 -/
-/-- Duplicate fragment identity excludes mutable IP-header ECN metadata.
+/- RFC text (verbatim):
+RFC 8200 4.5:
+  The Per-Fragment headers of the reassembled packet consists of all
+  headers up to, but not including, the Fragment header of the first
+  fragment packet (that is, the packet whose Fragment Offset is zero).
+
+RFC 8200 4.5:
+  Only the value from the Offset zero fragment packet is used for
+  reassembly.
+-/
+/-- Duplicate fragment identity excludes mutable IP-header ECN/Hop Limit
+metadata, but for offset-0 fragments requires matching `nextHeader` and
+unfragmentable extension headers past the 40-octet IPv6 base header.
 A discarded duplicate does not contribute bytes to the reassembly. -/
 def SameFragment (a b : Fragment) : Prop :=
-  a.start = b.start ∧ a.bytes = b.bytes ∧ a.more = b.more
+  a.start = b.start ∧ a.bytes = b.bytes ∧ a.more = b.more ∧
+  (a.start = 0 → a.nextHeader = b.nextHeader ∧ a.headers.drop 40 = b.headers.drop 40)
 
 /- RFC text (verbatim):
 RFC 5722 4:
@@ -2012,12 +2030,31 @@ ICMPv6 informational message of unknown type is received, it MUST be silently
 discarded": Echo (128, 129) and the MLD messages are known here (Multicast
 Listener Query 130, Report 131 and Done 132, RFC 2710 3; Version 2 Report 143,
 RFC 3810 4). Neighbor Discovery goes to the link service. -/
+/- RFC text (verbatim):
+RFC 6980 5:
+  Nodes MUST silently ignore the following Neighbor Discovery and
+  SEcure Neighbor Discovery messages if the packets carrying them
+  include an IPv6 Fragmentation Header:
+
+  o  Neighbor Solicitation
+
+  o  Neighbor Advertisement
+
+  o  Router Solicitation
+
+  o  Router Advertisement
+
+  o  Redirect
+
+  o  Certification Path Solicitation
+-/
 def ValidIcmp (c : Control) : Prop :=
   ValidChecksum c ∧ 8 ≤ c.bytes.length ∧
   let kind := byteAt c.bytes 0
   if c.ipv6 then
-    kind < 128 ∨ kind = 128 ∨ kind = 129 ∨
-    kind = 130 ∨ kind = 131 ∨ kind = 132 ∨ kind = 143
+    (c.fragmentHeader = true → FictionetSpec.Ip.icmp6NdNoFragmentType kind = false) ∧
+    (kind < 128 ∨ kind = 128 ∨ kind = 129 ∨
+     kind = 130 ∨ kind = 131 ∨ kind = 132 ∨ kind = 143)
   else
     (icmpError4 kind = true ∧ kind ≠ 4) ∨ kind = 0 ∨ kind = 8 ∨
     ((kind = 13 ∨ kind = 14) ∧ 20 ≤ c.bytes.length) ∨
@@ -2175,11 +2212,19 @@ RFC 4443 2.4:
         multicast address, or an address known by the ICMP message
         originator to be an IPv6 anycast address.
 -/
-/-- RFC 4443 2.4(e): no error about an ICMPv6 error or Redirect, a multicast
-destination or link-group packet except the specified exceptions, or a source
-that does not identify a single node. -/
+/- RFC text (verbatim):
+RFC 4291 2.7:
+  Nodes must not originate a packet to a multicast address whose scop
+  field contains the reserved value 0; if such a packet is received, it
+  must be silently dropped.
+-/
+/-- RFC 4443 2.4(e) and RFC 4291 2.7: no error about an ICMPv6 error or
+Redirect, a scope-0 multicast destination (even under an option-10 exception),
+a multicast destination or link-group packet except the specified exceptions,
+or a source that does not identify a single node. -/
 def mayReport6 (cfg : HostConfig) (p : List UInt8) (limit : Nat) (linkMulticast exempt : Bool) : Bool :=
   !icmpErrorPacket cfg p (errorLimit6 p limit) &&
+  !(multicast6 (destination6 p) && byteAt (destination6 p) 1 % 16 == 0) &&
   (exempt || (!multicast6 (destination6 p) && !linkMulticast)) &&
   !unspecified6 (source6 p) && !multicast6 (source6 p) && !cfg.anycast6 (source6 p)
 
@@ -3760,9 +3805,44 @@ RFC 4302 3.4.3:
   additional, heuristic checks for re-synchronization of the receiver's
   sequence number counter MAY be employed, as described in Appendix B.)
 -/
+/- RFC text (verbatim):
+RFC 4302 B2.2:
+  Because only `Seql' will be transmitted with the packet, the receiver
+  must deduce and track the sequence number subspace into which each
+  packet falls, i.e., determine the value of Seqh.  The following
+  equations define how to select Seqh under "normal" conditions; see
+  Appendix B3 for a discussion of how to recover from extreme packet
+  loss.
+
+     + Under Case A (Figure 1):
+       If Seql >= Bl (where Bl = Tl - W + 1), then Seqh = Th
+       If Seql <  Bl (where Bl = Tl - W + 1), then Seqh = Th + 1
+
+     + Under Case B (Figure 2):
+       If Seql >= Bl (where Bl = Tl - W + 1), then Seqh = Th - 1
+       If Seql <  Bl (where Bl = Tl - W + 1), then Seqh = Th
+-/
+/-- RFC 4302 Appendix B2.2 / RFC 4303 Appendix A2.2 deterministic 64-bit ESN
+reconstruction from `highest`, `window`, and the 32-bit wire sequence number
+`wireSeq`. When `window = 0` (no anti-replay window), uses `highest`'s subspace
+(`Th` if `wireSeq ≥ Tl`, else `Th + 1`). -/
+def esnReconstruct (highest window wireSeq : Nat) : Nat :=
+  let th := highest / 2^32
+  let tl := highest % 2^32
+  let w := max 1 window
+  let seqh :=
+    if tl ≥ w - 1 then
+      let bl := tl - (w - 1)
+      if wireSeq ≥ bl then th else th + 1
+    else
+      let bl := tl + 2^32 - (w - 1)
+      if wireSeq ≥ bl then th - 1 else th
+  seqh * 2^32 + wireSeq
+
 def IpsecSequenceFits (a : IpsecSa) (d : Delivery) (sequence : Nat) : Prop :=
+  let wireSeq := be32 d.payload (if d.protocol = 51 then 8 else 4)
   sequence < (if a.esn then 2^64 else 2^32) ∧
-  sequence % 2^32 = be32 d.payload (if d.protocol = 51 then 8 else 4) ∧
+  (if a.esn then sequence = esnReconstruct a.highest a.window wireSeq else sequence = wireSeq) ∧
   (a.replay = true → 0 < sequence ∧ a.highest < sequence + a.window ∧ sequence ∉ a.seen)
 
 /- RFC text (verbatim):

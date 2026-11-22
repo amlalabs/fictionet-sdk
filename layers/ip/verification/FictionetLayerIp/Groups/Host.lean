@@ -463,23 +463,39 @@ def Host.hop6_for
       ok (core.result.Result.Err (fictionet_core.layer.Sending.Never
         fictionet_interface_datagrams.SendRefusal.Arguments))
     else
-      let source ← lift (core.num.U128.from_be_bytes s)
-      if source = 0#u128
+      let i ← destination >>> 112#i32
+      let i1 ← lift (UScalar.cast .U8 i)
+      let scope ← lift (i1 &&& 15#u8)
+      let i2 ← destination >>> 120#i32
+      if ((destination = 0#u128) || (destination = 1#u128)) || ((i2 = 255#u128)
+        && (scope = 0#u8))
       then
-        if send.initializing
+        ok (core.result.Result.Err (fictionet_core.layer.Sending.Never
+          fictionet_interface_datagrams.SendRefusal.Arguments))
+      else
+        let source ← lift (core.num.U128.from_be_bytes s)
+        let i3 ← source >>> 120#i32
+        if (source = 1#u128) || (i3 = 255#u128)
         then
-          let o ← Host.next_hop6 memoryMemoryInst self destination
-          ok (core.result.Result.Ok o)
-        else
           ok (core.result.Result.Err (fictionet_core.layer.Sending.Never
             fictionet_interface_datagrams.SendRefusal.Arguments))
-      else
-        let b1 ← Host.holds6 memoryMemoryInst self source
-        if b1
-        then
-          let o ← Host.next_hop6 memoryMemoryInst self destination
-          ok (core.result.Result.Ok o)
-        else ok (core.result.Result.Err fictionet_core.layer.Sending.Later)
+        else
+          if source = 0#u128
+          then
+            if send.initializing
+            then
+              let o ← Host.next_hop6 memoryMemoryInst self destination
+              ok (core.result.Result.Ok o)
+            else
+              ok (core.result.Result.Err (fictionet_core.layer.Sending.Never
+                fictionet_interface_datagrams.SendRefusal.Arguments))
+          else
+            let b1 ← Host.holds6 memoryMemoryInst self source
+            if b1
+            then
+              let o ← Host.next_hop6 memoryMemoryInst self destination
+              ok (core.result.Result.Ok o)
+            else ok (core.result.Result.Err fictionet_core.layer.Sending.Later)
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::header_for]:
     Source: 'layers/ip/src/lib.rs'

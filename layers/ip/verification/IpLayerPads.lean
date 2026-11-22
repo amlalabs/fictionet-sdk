@@ -37,19 +37,38 @@ private theorem hop6_for_not_now (self : Host M A4 A6 Sl Re Ms Mb)
     split at h <;> simp only [bind_ok] at h
     all_goals try (simp at h; done)
     simp only [Bool.false_eq_true, ↓reduceIte, lift, bind_ok] at h
-    split at h
-    · split at h
-      · cases hr : Host.next_hop6 mem self d <;> rw [hr] at h <;> simp at h
-      · simp at h
-    · cases hb : Host.holds6 mem self (core.num.U128.from_be_bytes s) with
-      | ret b =>
-        rw [hb] at h
-        cases b with
-        | false => simp at h
-        | true =>
-          cases hr : Host.next_hop6 mem self d <;> rw [hr] at h <;> simp at h
-      | vis _ _ => rw [hb] at h; simp at h
-      | div => rw [hb] at h; simp at h
+    cases hs1 : d >>> 112#i32 with
+    | ret sh1 =>
+      rw [hs1] at h; simp only [bind_ok] at h
+      cases hs2 : d >>> 120#i32 with
+      | ret sh2 =>
+        rw [hs2] at h; simp only [bind_ok] at h
+        split at h
+        · simp at h
+        · cases hs3 : core.num.U128.from_be_bytes s >>> 120#i32 with
+          | ret sh3 =>
+            rw [hs3] at h; simp only [bind_ok] at h
+            split at h
+            · simp at h
+            · split at h
+              · split at h
+                · cases hr : Host.next_hop6 mem self d <;> rw [hr] at h <;> simp at h
+                · simp at h
+              · cases hb : Host.holds6 mem self (core.num.U128.from_be_bytes s) with
+                | ret b =>
+                  rw [hb] at h
+                  cases b with
+                  | false => simp at h
+                  | true =>
+                    cases hr : Host.next_hop6 mem self d <;> rw [hr] at h <;> simp at h
+                | vis _ _ => rw [hb] at h; simp at h
+                | div => rw [hb] at h; simp at h
+          | vis _ _ => rw [hs3] at h; simp at h
+          | div => rw [hs3] at h; simp at h
+      | vis _ _ => rw [hs2] at h; simp at h
+      | div => rw [hs2] at h; simp at h
+    | vis _ _ => rw [hs1] at h; simp at h
+    | div => rw [hs1] at h; simp at h
 
 private theorem now_branch_least (hdr : Usize) (most : U32)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)

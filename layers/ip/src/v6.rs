@@ -77,13 +77,18 @@ pub const fn solicited_node(address: u128) -> u128 {
     0xff02_0000_0000_0000_0000_0001_ff00_0000 | (address & 0x00ff_ffff)
 }
 
+/// The interface-local all-nodes address `ff01::1` (RFC 4291 section 2.7.1).
+const ALL_NODES_1: u128 = 0xff01_0000_0000_0000_0000_0000_0000_0001;
+/// The link-local all-nodes address `ff02::1` (RFC 4291 section 2.7.1).
+const ALL_NODES_2: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0001;
+
 impl<M: Memory> Host<M> {
     /// Whether `destination` is this node: one of its addresses, the
-    /// all-nodes group, or the solicited-node group of one of them (RFC
-    /// 4291 section 2.8).
+    /// all-nodes groups `ff01::1` and `ff02::1`, or the solicited-node
+    /// group of one of them (RFC 4291 section 2.8).
     #[must_use]
     pub fn for_us6(&self, destination: u128) -> bool {
-        if destination == 0xff02_0000_0000_0000_0000_0000_0000_0001 {
+        if (destination == ALL_NODES_1) | (destination == ALL_NODES_2) {
             return true;
         }
         let addresses = self.v6.as_ref();
@@ -113,10 +118,11 @@ impl<M: Memory> Host<M> {
     }
 }
 
-/// Whether `source` may be a packet's source: not a multicast address (RFC
-/// 4291 section 2.7).
+/// Whether `source` may be a packet's source on the network: not a multicast
+/// address (RFC 4291 section 2.7) and not the loopback address `::1`
+/// (RFC 4291 section 2.5.3).
 const fn source_ok(source: u128) -> bool {
-    source >> 120 != 0xff
+    (source >> 120 != 0xff) & (source != 1)
 }
 
 /// Whether `address` is a multicast address (RFC 4291 section 2.7).
@@ -216,7 +222,7 @@ fn transport<'a>(h: &V6, protocol: u8, at: usize, link: LinkCast, d: &'a [u8]) -
             end: h.end as u32,
             specific: Specific::Destination,
             link,
-            reply_allowed: !group & unicast,
+            reply_allowed: !group & unicast & (h.source != 0),
             directed_broadcast: false,
             source_directed_broadcast: false,
             from_outside: true,
@@ -286,6 +292,11 @@ fn icmp<'a, M: Memory>(
         return Arrival::Done;
     }
     if !error_kind(message) {
+        return Arrival::Done;
+    }
+    if let icmp::Message::V6PacketTooBig { mtu } = message
+        && (mtu as usize) < MTU_MIN
+    {
         return Arrival::Done;
     }
     match quoted(&h, at, fragments, d) {
@@ -400,8 +411,8 @@ fn send<M: Memory>(
 /// section 4.2).
 fn echo<M: Memory>(host: &mut Host<M>, h: &V6, at: usize, request: Echo, p: &[u8]) {
     // RFC 4443 4.2: the reply goes to the request's source; the unspecified
-    // address is never a destination (RFC 4291 2.5.2).
-    if h.source == 0 {
+    // and loopback addresses are never network destinations (RFC 4291 2.5.2, 2.5.3).
+    if (h.source == 0) | (h.source == 1) {
         return;
     }
     let data = &p[at + 8..h.end];
@@ -607,13 +618,20 @@ pub fn refused<M: Memory>(host: &mut Host<M>, now: u64, cast: LinkCast, p: &[u8]
 }
 
 /// A Parameter Problem `problem` about the packet `p`, which came as
-/// `cast`, quoting it through its Payload Length.
+/// `cast`, quoting it through its Payload Length, unless the packet carries
+/// an `ICMPv6` error or Redirect (RFC 4443 section 2.4 (e.1), (e.2)).
 fn parameter<M: Memory>(host: &mut Host<M>, now: u64, cast: LinkCast, p: &[u8], problem: Problem) {
     let Some(fixed) = ipv6::fixed(p) else {
         return;
     };
     let end = HEADER + fixed.payload_length as usize;
     let invoking = if end < p.len() { &p[..end] } else { p };
+    if let Some((ICMP6, upper)) = ipv6::upper(invoking, fixed.next_header, HEADER)
+        && upper < invoking.len()
+        && ((invoking[upper] < 128) | (invoking[upper] == 137))
+    {
+        return;
+    }
     let report6 = Report6 {
         error: icmp::Message::V6ParameterProblem {
             code: problem.code,
@@ -656,7 +674,7 @@ fn report<M: Memory>(
         return;
     };
     let (source, destination) = (fixed.source, fixed.destination);
-    if (source == 0) | multicast(source) {
+    if (source == 0) | (source == 1) | multicast(source) {
         return;
     }
     let to_group = multicast(destination) | !matches!(cast, LinkCast::Unicast);

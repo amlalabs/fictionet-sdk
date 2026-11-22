@@ -954,7 +954,7 @@ RFC 4443 2.4:
 -/
 /-- The arrival as `rfc/ip`'s ICMPv6 rules read it; the router knows no
 anycast address. -/
-def arr6 (a : Arrival) : Ipv6Arrival := ⟨a.octets, a.link != .unicast, false⟩
+def arr6 (a : Arrival) : Ipv6Arrival := ⟨a.octets, a.link != .unicast, false, false⟩
 
 /- RFC text (verbatim):
   None: this definition states no RFC rule (the packets of a list on one port).
@@ -2397,7 +2397,7 @@ theorem envelope4_response (cfg : Config) (a : Arrival) (pointer : Nat) (c : Icm
     Icmp4ErrorResponse (ctx4 cfg) (arr4 a) c out x := by
   obtain ⟨⟨trusted, hl⟩, notSup, src, maySend, whole, enc, proto, dst, encx, q, hx, quote⟩ := h
   subst hx
-  refine ⟨Or.inl trusted, fun _ short => absurd hl (Nat.not_le.mpr short), notSup, src, maySend,
+  refine ⟨Or.inl trusted, fun _ short => absurd hl (Nat.not_le.mpr short), notSup, id, src, maySend,
     whole, enc, proto, dst, encx, hc, quote⟩
 
 /- RFC text (verbatim):

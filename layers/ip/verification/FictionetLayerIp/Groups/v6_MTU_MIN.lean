@@ -54,7 +54,7 @@ def v6.report
   | none => ok host
   | some fixed =>
     let b ← v6.multicast fixed.source
-    if (fixed.source = 0#u128) || b
+    if ((fixed.source = 0#u128) || (fixed.source = 1#u128)) || b
     then ok host
     else
       let b1 ← v6.multicast fixed.destination

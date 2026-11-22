@@ -442,7 +442,13 @@ RFC 4443 2.4:
       identified (see Section 2.4, (d)).
 
 RFC 4443 2.4:
-  (d) In cases where it is not possible to retrieve the upper-layer
+  (d) In cases where the internet-layer protocol is required to pass an
+      ICMPv6 error message to the upper-layer process, the upper-layer
+      protocol type is extracted from the original packet (contained in
+      the body of the ICMPv6 error message) and used to select the
+      appropriate upper-layer process to handle the error.
+
+      In cases where it is not possible to retrieve the upper-layer
       protocol type from the ICMPv6 message, the ICMPv6 message is
       silently dropped after any IPv6-layer processing.  One example of
       such a case is an ICMPv6 message with an unusually large amount
@@ -450,8 +456,8 @@ RFC 4443 2.4:
       type due to truncation of the original packet to meet the minimum
       IPv6 MTU [IPv6] limit.  Another example is an ICMPv6 message with
       an ESP extension header for which it is not possible to decrypt
-      the original packet due to either truncation or the unavailability
-      of the state necessary to decrypt the packet.
+      the original packet due to either truncation or the
+      unavailability of the state necessary to decrypt the packet.
 -/
 /-- The invoking packet an ICMPv6 error carries: Destination Unreachable,
 Packet Too Big, Time Exceeded and Parameter Problem (RFC 4443 3), and an

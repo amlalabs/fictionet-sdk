@@ -9,6 +9,7 @@ require interfacePackets from "../../../interfaces/packets/verification"
 require interfaceDatagrams from "../../../interfaces/datagrams/verification"
 require protoIpSpec from "../../../rfc/ip"
 require protoIp from "../../../protocols/ip/verification"
+require rfcForm from "../../../core/verification/rfc-form"
 
 package layerIp where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -21,3 +22,8 @@ package layerIp where
 
 -- IP asks the link for no padding (Calls.PadsNothing).
 @[default_target] lean_lib IpLayerPads
+
+-- Foundation for IP's whole-host refinement against rfc/ip.
+@[default_target] lean_lib IpLayerWire
+@[default_target] lean_lib IpLayerHost
+@[default_target] lean_lib IpLayerQueue
