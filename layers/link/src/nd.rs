@@ -643,6 +643,13 @@ pub const fn dad_done(transmits: u32, retrans_ms: u64, last_ms: u64, now: u64, d
     }
 }
 
+/// Whether an address is tested (RFC 4862 section 5.4): every unicast
+/// address, unless `DupAddrDetectTransmits` is zero; never an anycast one.
+#[must_use]
+pub const fn needs_dad(transmits: u8, anycast: bool) -> bool {
+    (transmits != 0) & !anycast
+}
+
 /// What became of an address the interface holds (RFC 4862 section 5.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OwnState {

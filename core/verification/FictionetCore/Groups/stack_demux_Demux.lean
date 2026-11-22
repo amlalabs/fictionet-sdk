@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.stack_demux_Routed
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.Source_front_default
 public import FictionetCore.Groups.Source_discard_default
@@ -9,7 +10,6 @@ public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Holds
 public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.Wake
-public import FictionetCore.Groups.stack_demux_Routed
 public import FictionetCore.Groups.stack_demux_Outgoing
 public import FictionetCore.Groups.stack_Up
 public import FictionetCore.Groups.stack_demux_Descend

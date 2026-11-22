@@ -29,6 +29,8 @@
     reason = "the joins must inline: the fused pass is the design"
 )]
 
+use crate::Routed;
+
 /// A layer of a stack, as calls. Times are milliseconds; `u64::MAX` is
 /// never.
 pub trait Layer {
@@ -146,22 +148,32 @@ pub enum Pending<R> {
 
 /// A lower and an upper layer, joined, as one layer.
 ///
-/// `R` is what the upper layer asks of the lower with a unit it sends, and
-/// `A` what the lower layer says of the octets it hands up.
-pub struct Chain<L, U, R, A> {
+/// The two must fit, and the type says so where the chain is written: the
+/// upper layer takes what the lower hands up, asks of it what it takes
+/// from above, and refuses with what it answers. Two layers in the wrong
+/// order are no chain.
+pub struct Chain<L, U>
+where
+    L: Layer,
+    U: Layer<Below = L::Above, Requested = L::Request, Refusal = L::UpperRefusal>,
+{
     /// The lower layer.
     pub lower: L,
     /// The upper layer.
     pub upper: U,
     /// What `prepare` chose.
-    pub pending: Pending<R>,
+    pub pending: Pending<U::Requested>,
     /// The range of the last arrival the upper layer handed on up, and what
     /// the lower layer said of it: where a refusal from above the chain is
     /// answered.
-    pub passed: Option<Range<A>>,
+    pub passed: Option<Range<L::Above>>,
 }
 
-impl<L, U, R, A> Chain<L, U, R, A> {
+impl<L, U> Chain<L, U>
+where
+    L: Layer,
+    U: Layer<Below = L::Above, Requested = L::Request, Refusal = L::UpperRefusal>,
+{
     /// The two layers joined.
     pub const fn new(lower: L, upper: U) -> Self {
         Self {
@@ -366,7 +378,7 @@ pub fn wrap_through<L, U>(
     lower.wrap(now, &inner.requested, out);
 }
 
-impl<L, U> Layer for Chain<L, U, U::Requested, L::Above>
+impl<L, U> Layer for Chain<L, U>
 where
     L: Layer,
     U: Layer<Below = L::Above, Requested = L::Request, Refusal = L::UpperRefusal>,
@@ -447,11 +459,28 @@ where
     }
 }
 
-/// What the layer below says of a unit, read as the number that names the
-/// layer above it is for (IP's protocol number).
-pub trait Number {
-    /// The number.
-    fn number(&self) -> u32;
+/// The rows of a layer that keeps one row per endpoint (a transport's
+/// sockets), wherever the caller keeps them: a place that holds no row of
+/// this kind answers `None`.
+pub trait Rows<T> {
+    /// How many places.
+    fn count(&self) -> usize;
+    /// The row at `at`.
+    fn row(&self, at: usize) -> Option<&T>;
+    /// The row at `at`, to change.
+    fn row_mut(&mut self, at: usize) -> Option<&mut T>;
+}
+
+impl<T, S: AsRef<[T]> + AsMut<[T]>> Rows<T> for S {
+    fn count(&self) -> usize {
+        self.as_ref().len()
+    }
+    fn row(&self, at: usize) -> Option<&T> {
+        self.as_ref().get(at)
+    }
+    fn row_mut(&mut self, at: usize) -> Option<&mut T> {
+        self.as_mut().get_mut(at)
+    }
 }
 
 /// Why a pair of upper layers refused a unit: no layer of the two takes
@@ -474,25 +503,40 @@ pub enum Turn {
 }
 
 /// Two upper layers over one lower layer, each named by a number; an
-/// arrival goes to the layer its number ([`Number`]) names, and their
+/// arrival goes to the layer whose number is the protocol its item names
+/// ([`Routed`], core's demux rule), and their
 /// outputs go down in turn.
-pub struct Pair<A, B> {
+///
+/// The two must fit the same lower layer, and the type says so where the
+/// pair is written: both take what it hands up, ask the same of it, and
+/// refuse with the same answer.
+pub struct Pair<A, B>
+where
+    A: Layer,
+    B: Layer<Below = A::Below, Requested = A::Requested, Refusal = A::Refusal>,
+    A::Below: Routed,
+{
     /// The first layer.
     pub first: A,
     /// The first layer's number.
-    pub first_number: u32,
+    pub first_number: u8,
     /// The second layer.
     pub second: B,
     /// The second layer's number.
-    pub second_number: u32,
+    pub second_number: u8,
     /// Whose output `prepare` chose, and whose turn is first next.
     pub turn: Turn,
 }
 
-impl<A, B> Pair<A, B> {
+impl<A, B> Pair<A, B>
+where
+    A: Layer,
+    B: Layer<Below = A::Below, Requested = A::Requested, Refusal = A::Refusal>,
+    A::Below: Routed,
+{
     /// The two layers side by side, named `first_number` and
     /// `second_number`.
-    pub const fn new(first: A, first_number: u32, second: B, second_number: u32) -> Self {
+    pub const fn new(first: A, first_number: u8, second: B, second_number: u8) -> Self {
         Self {
             first,
             first_number,
@@ -515,11 +559,11 @@ pub enum Either<X, Y> {
 impl<A, B> Layer for Pair<A, B>
 where
     A: Layer,
-    B: Layer<Below = A::Below, Above = A::Above, Requested = A::Requested, Refusal = A::Refusal>,
-    A::Below: Number,
+    B: Layer<Below = A::Below, Requested = A::Requested, Refusal = A::Refusal>,
+    A::Below: Routed,
 {
     type Below = A::Below;
-    type Above = A::Above;
+    type Above = Either<A::Above, B::Above>;
     type Request = Either<A::Request, B::Request>;
     type Requested = A::Requested;
     type Refusal = PairRefusal<A::Refusal>;
@@ -531,20 +575,31 @@ where
         now: u64,
         below: &A::Below,
         octets: &[u8],
-    ) -> Arrival<A::Above, PairRefusal<A::Refusal>> {
-        let number = below.number();
-        let answer = if number == self.first_number {
-            self.first.arrive(now, below, octets)
-        } else if number == self.second_number {
-            self.second.arrive(now, below, octets)
-        } else {
-            return Arrival::Refused(PairRefusal::Neither);
-        };
-        match answer {
-            Arrival::Up(range) => Arrival::Up(range),
-            Arrival::Refused(why) => Arrival::Refused(PairRefusal::Refused(why)),
-            Arrival::Done => Arrival::Done,
+    ) -> Arrival<Either<A::Above, B::Above>, PairRefusal<A::Refusal>> {
+        let number = below.protocol();
+        if number == self.first_number {
+            return match self.first.arrive(now, below, octets) {
+                Arrival::Up(range) => Arrival::Up(Range {
+                    start: range.start,
+                    end: range.end,
+                    said: Either::First(range.said),
+                }),
+                Arrival::Refused(why) => Arrival::Refused(PairRefusal::Refused(why)),
+                Arrival::Done => Arrival::Done,
+            };
         }
+        if number == self.second_number {
+            return match self.second.arrive(now, below, octets) {
+                Arrival::Up(range) => Arrival::Up(Range {
+                    start: range.start,
+                    end: range.end,
+                    said: Either::Second(range.said),
+                }),
+                Arrival::Refused(why) => Arrival::Refused(PairRefusal::Refused(why)),
+                Arrival::Done => Arrival::Done,
+            };
+        }
+        Arrival::Refused(PairRefusal::Neither)
     }
 
     #[inline(always)]
