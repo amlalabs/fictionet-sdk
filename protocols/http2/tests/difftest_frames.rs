@@ -315,11 +315,25 @@ fn h2spec_6_2_headers_pad_length_past_the_payload() {
     let mut body = vec![u8::try_from(block.len()).expect("short block") + 2];
     body.extend_from_slice(&block);
     assert_eq!(refused(&frame(1, 0x0d, 1, &body)), Error::Padding);
-    // With PRIORITY, the five priority octets count against the payload.
+    // With PRIORITY, the five priority octets count against the payload:
+    // one octet of padding shorter than the payload, with the Pad Length
+    // and priority octets, needs seven octets, so the frame of six is too
+    // small to contain them (section 4.2, FRAME_SIZE_ERROR).
     assert_eq!(
         refused(&frame(1, 8 | 32 | 4, 1, &[1, 0, 0, 0, 0, 0])),
+        Error::Length
+    );
+    // A pad length as long as that payload is the PROTOCOL_ERROR of 6.2.
+    assert_eq!(
+        refused(&frame(1, 8 | 32 | 4, 1, &[6, 0, 0, 0, 0, 0])),
         Error::Padding
     );
+    // Padded with PRIORITY and three octets: the pad length decides.
+    assert_eq!(
+        refused(&frame(1, 8 | 32 | 4, 1, &[3, 0, 0])),
+        Error::Padding
+    );
+    assert_eq!(refused(&frame(1, 8 | 32 | 4, 1, &[1, 0, 0])), Error::Length);
 }
 
 // HEADERS with PRIORITY too short for the priority fields (section 4.2).
@@ -468,8 +482,7 @@ fn h2spec_6_5_length_not_a_multiple_of_six() {
 
 // h2spec http2/6.5.2/1 to 6.5.2/4 (section 6.5.2): ENABLE_PUSH other than
 // 0 or 1, INITIAL_WINDOW_SIZE above 2^31-1, MAX_FRAME_SIZE outside
-// 2^14..2^24-1 are refused; the edges of each range are accepted. RFC 8441
-// section 3: ENABLE_CONNECT_PROTOCOL other than 0 or 1.
+// 2^14..2^24-1 are refused; the edges of each range are accepted.
 #[test]
 fn h2spec_6_5_2_setting_values() {
     // INITIAL_WINDOW_SIZE has its own refusal (FLOW_CONTROL_ERROR); see
@@ -481,7 +494,6 @@ fn h2spec_6_5_2_setting_values() {
         (5, 16383, Error::Setting),
         (5, 0x0100_0000, Error::Setting),
         (5, 0, Error::Setting),
-        (8, 2, Error::Setting),
     ] {
         let mut body = id.to_be_bytes().to_vec();
         body.extend_from_slice(&value.to_be_bytes());
@@ -501,6 +513,9 @@ fn h2spec_6_5_2_setting_values() {
         (3, 0),
         (6, u32::MAX),
         (8, 1),
+        // Unknown identifiers are ignored, whatever their value (6.5.2).
+        (8, 2),
+        (0xffff, u32::MAX),
     ] {
         let mut body = id.to_be_bytes().to_vec();
         body.extend_from_slice(&value.to_be_bytes());
