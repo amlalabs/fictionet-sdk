@@ -88,7 +88,7 @@ def v4Min : List U8 :=
     simp [Ipv4HasError, v4Ihl, v4HeaderLen, v4TotalLength, byteAt, be16, beNat, List.range_succ] at h
     revert h
     decide)
-  (pin := 15302330547792267147)
+  (pin := 11728008958378731484)
 
 #rfc_coverage (spec := IpProtoSpec)
   -- Covered: each rule with the theorem that states it. The theorems also state the layout
@@ -97,9 +97,10 @@ def v4Min : List U8 :=
   -- flags and messages, not propositions, so they are no rules and are not counted here.
   FictionetSpec.Ip.ChecksumVerifies => Ipv4HeaderRfc.ipv4_header_decode
   FictionetSpec.Ip.V4HeaderTrusted => Ipv4HeaderRfc.ipv4_header_decode
-  -- IPv4: the reader covers the header-level errors (`.truncated` inside the header, `.badVersion`, `.badIhl`, `.badChecksum`, `.badTotalLength`, `.reservedFlag`) and the options framing (`.optionNoLength`, `.optionBadLength`, `.nonzeroPadding`); the contents of each option (pointers, flags, Router Alert length, duplicates), `.fragmentMisaligned` and Total Length against the datagram are not checked by the reader, which ends at the header. The emitter (`PutIpv4`) has no theorem against `Ipv4Encodes` yet: it frames the options but does not check their contents. RFC 1812 5.2.2 (`V4BadIhlReportable`) is a router reporting rule.
+  -- The reader refuses every must-reject option error (framing, padding, and each option's length, pointer, flag and room) and accepts only options with no error but the may-reject repeated option and two source routes.
+  FictionetSpec.Ip.Ipv4OptionsError => Ipv4HeaderRfc.ipv4_header_decode
+  -- IPv4: the reader covers every error of the header itself (`.truncated` inside the header, `.badVersion`, `.badIhl`, `.badChecksum`, `.badTotalLength`, `.reservedFlag` and every option error); a datagram shorter than Total Length (`.truncated`) and `.fragmentMisaligned` (may-reject) need the datagram after the header, which the reader leaves to its caller, so `Ipv4HasError`, `Ipv4MustReject` and `Ipv4Valid` are not stated whole. The emitter (`PutIpv4`) has no theorem against `Ipv4Encodes` yet: it frames the options but does not check their contents. RFC 1812 5.2.2 (`V4BadIhlReportable`) is a router reporting rule.
   FictionetSpec.Ip.V4BadIhlReportable => not covered
-  FictionetSpec.Ip.Ipv4OptionsError => not covered
   FictionetSpec.Ip.Ipv4HasError => not covered
   FictionetSpec.Ip.Ipv4MustReject => not covered
   FictionetSpec.Ip.Ipv4Valid => not covered

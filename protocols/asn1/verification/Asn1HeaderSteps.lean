@@ -29,9 +29,10 @@ macro "match_lit" : tactic => `(tactic| (split <;> first
 /-! ## The codec's length reader -/
 
 /-- A length reader with no output waiting, in the DER setting
-`Header::parser(Der)` makes: at most four length octets, shortest form. -/
+`Header::parser(Der)` makes: at most 126 length octets (X.690 8.1.3.5),
+shortest form. -/
 def lenAt (left : U8) (first : Bool) (value : Usize) : ber.Length :=
-  ⟨4#u8, true, left, first, value, false, none⟩
+  ⟨126#u8, true, left, first, value, false, none⟩
 
 theorem len_full (left : U8) (first : Bool) (value : Usize) :
     ber.Length.Insts.Fictionet_codecParseBytewise.full (lenAt left first value) = ok false := rfl
@@ -39,7 +40,7 @@ theorem len_full (left : U8) (first : Bool) (value : Usize) :
 /-- The length reader's final answer, as the `Bytewise` driver stores it. -/
 def lenDone (left : U8) (first : Bool) (value : Usize)
     (out : core.result.Result (parse.Fed ber.Extent) ber.LengthError) : ber.Length :=
-  ⟨4#u8, true, left, first, value, true, some out⟩
+  ⟨126#u8, true, left, first, value, true, some out⟩
 
 theorem len_short (b : U8) (hb : b.val < 128) :
     ∃ n : Usize, n.val = b.val ∧
@@ -78,28 +79,9 @@ private theorem and127_val (b : U8) : (b &&& 127#u8).val = b.val % 128 := by
   rw [UScalar.val_and]
   exact Nat.and_two_pow_sub_one_eq_mod b.val 7
 
-/-- A long-form initial octet with more than four subsequent octets. -/
-theorem len_octets (b : U8) (hlo : 128 < b.val) (hhi : b.val < 255) (hk : 4 < b.val - 128) :
-    ber.Length.Insts.Fictionet_codecParseBytewise.byte (lenAt 0#u8 false 0#usize) b =
-      ok (lenDone 0#u8 false 0#usize (.Err .Octets)) := by
-  have h0 : 0#u8 ≤ b := by scalar_tac
-  have h1 : ¬ b ≤ 127#u8 := by scalar_tac
-  have h128 : b ≠ 128#u8 := by intro h; subst h; simp at hlo
-  have h255 : b ≠ 255#u8 := by intro h; subst h; simp at hhi
-  have hgt : (b &&& 127#u8) > 4#u8 := by
-    have := and127_val b
-    scalar_tac
-  simp only [ber.Length.Insts.Fictionet_codecParseBytewise.byte,
-    ber.Length.Insts.Fictionet_codecParseBytewise.full, bind_ok,
-    Bool.false_eq_true, ↓reduceIte, ber.Length.advance_byte, lenAt, h0, h1, lift]
-  split
-  · exact absurd rfl h128
-  · exact absurd rfl h255
-  · simp only [hgt, ↓reduceIte, bind_ok]
-    rfl
-
-/-- A long-form initial octet announcing `k` subsequent octets, `k` from 1 to 4. -/
-theorem len_long (b : U8) (hlo : 128 < b.val) (hk : b.val - 128 ≤ 4) :
+/-- A long-form initial octet announcing `k` subsequent octets, `k` from 1 to
+126: every initial octet but 80 (indefinite) and FF (reserved). -/
+theorem len_long (b : U8) (hlo : 128 < b.val) (hk : b.val < 255) :
     ∃ k : U8, k.val = b.val - 128 ∧
       ber.Length.Insts.Fictionet_codecParseBytewise.byte (lenAt 0#u8 false 0#usize) b =
         ok (lenAt k true 0#usize) := by
@@ -108,7 +90,7 @@ theorem len_long (b : U8) (hlo : 128 < b.val) (hk : b.val - 128 ≤ 4) :
   have h128 : b ≠ 128#u8 := by intro h; subst h; simp at hlo
   have h255 : b ≠ 255#u8 := by intro h; subst h; simp at hk
   have hv := and127_val b
-  have hle : ¬ (b &&& 127#u8) > 4#u8 := by scalar_tac
+  have hle : ¬ (b &&& 127#u8) > 126#u8 := by scalar_tac
   refine ⟨b &&& 127#u8, by omega, ?_⟩
   simp only [ber.Length.Insts.Fictionet_codecParseBytewise.byte,
     ber.Length.Insts.Fictionet_codecParseBytewise.full, bind_ok,
@@ -130,10 +112,58 @@ theorem len_padded (k : U8) (hk : k.val ≠ 0) :
   rfl
 
 
+/-- A subsequent length octet that takes the value past `usize::MAX`: the
+reader refuses the length as too large. -/
+theorem len_cont_large (k : U8) (first : Bool) (v : Usize) (b : U8) (hk : k.val ≠ 0)
+    (hb : first = true → b.val ≠ 0) (hbig : Usize.max < v.val * 256 + b.val) :
+    ber.Length.Insts.Fictionet_codecParseBytewise.byte (lenAt k first v) b =
+      ok (lenDone k false v (.Err .Large)) := by
+  have hk' : k ≠ 0#u8 := by intro h; subst h; simp at hk
+  have hb256 : b.val < 256 := b.bv.isLt
+  have hadd : ∀ sh : Usize, sh.val = v.val * 256 →
+      Usize.checked_add sh (core.convert.num.FromUsizeU8.from b) = none := by
+    intro sh hsh
+    have h := Usize.checked_add_bv_spec sh (core.convert.num.FromUsizeU8.from b)
+    split at h
+    · exfalso
+      have h1 := h.1
+      simp at h1
+      omega
+    · rename_i hz
+      exact hz
+  have hmul := Usize.checked_mul_bv_spec v 256#usize
+  cases hm : Usize.checked_mul v 256#usize with
+  | none =>
+    cases first
+    · simp only [ber.Length.Insts.Fictionet_codecParseBytewise.byte,
+        ber.Length.Insts.Fictionet_codecParseBytewise.full, bind_ok, Bool.false_eq_true,
+        ↓reduceIte, ber.Length.advance_byte, lenAt, hk', lift, hm]
+      rfl
+    · have hb0 : b ≠ 0#u8 := by
+        intro h; subst h; exact hb rfl (by simp)
+      simp only [ber.Length.Insts.Fictionet_codecParseBytewise.byte,
+        ber.Length.Insts.Fictionet_codecParseBytewise.full, bind_ok, Bool.false_eq_true,
+        ↓reduceIte, ber.Length.advance_byte, lenAt, hk', lift, hm, hb0]
+      rfl
+  | some sh =>
+    rw [hm] at hmul
+    have hn := hadd sh hmul.2.1
+    cases first
+    · simp only [ber.Length.Insts.Fictionet_codecParseBytewise.byte,
+        ber.Length.Insts.Fictionet_codecParseBytewise.full, bind_ok, Bool.false_eq_true,
+        ↓reduceIte, ber.Length.advance_byte, lenAt, hk', lift, hm, hn]
+      rfl
+    · have hb0 : b ≠ 0#u8 := by
+        intro h; subst h; exact hb rfl (by simp)
+      simp only [ber.Length.Insts.Fictionet_codecParseBytewise.byte,
+        ber.Length.Insts.Fictionet_codecParseBytewise.full, bind_ok, Bool.false_eq_true,
+        ↓reduceIte, ber.Length.advance_byte, lenAt, hk', lift, hm, hn, hb0]
+      rfl
+
 /-- A subsequent length octet: the value grows by that octet, and after the
 last one the reader answers. -/
 theorem len_cont (k : U8) (first : Bool) (v : Usize) (b : U8) (hk : k.val ≠ 0)
-    (hv : v.val < 2 ^ 24) (hb : first = true → b.val ≠ 0) :
+    (hfit : v.val * 256 + b.val ≤ Usize.max) (hb : first = true → b.val ≠ 0) :
     ∃ w : Usize, w.val = v.val * 256 + b.val ∧
       ber.Length.Insts.Fictionet_codecParseBytewise.byte (lenAt k first v) b =
         ok (if k.val = 1 then
@@ -148,8 +178,7 @@ theorem len_cont (k : U8) (first : Bool) (v : Usize) (b : U8) (hk : k.val ≠ 0)
     split at hmul
     · rename_i z hz
       exact ⟨z, hz, hmul.2.1⟩
-    · have : 4294967295 ≤ Usize.max := by scalar_tac
-      simp at hmul
+    · simp at hmul
       omega
   have hadd := Usize.checked_add_bv_spec sh (core.convert.num.FromUsizeU8.from b)
   obtain ⟨w, hw, hwv⟩ : ∃ w : Usize,
@@ -160,9 +189,7 @@ theorem len_cont (k : U8) (first : Bool) (v : Usize) (b : U8) (hk : k.val ≠ 0)
       refine ⟨z, hz, ?_⟩
       rw [hadd.2.1, hshv]
       simp
-    · have : 4294967295 ≤ Usize.max := by scalar_tac
-      simp at hadd
-      have : b.val < 256 := b.bv.isLt
+    · simp at hadd
       omega
   have hsub : (core.num.U8.saturating_sub k 1#u8).val = k.val - 1 := by
     have hk256 : k.val < 256 := k.bv.isLt
@@ -240,8 +267,7 @@ def lengthAnswer (tag : asn1.Tag) :
   | .Err .Large => .Err .TooLong
   | .Err _ => .Err .Length
   | .Ok (.More .Indefinite) | .Ok (.Last .Indefinite) => .Err .Indefinite
-  | .Ok (.More (.Definite n)) | .Ok (.Last (.Definite n)) =>
-    if n.val > 1048576 then .Err .TooLong else .Ok (.Last ⟨tag, .Definite n⟩)
+  | .Ok (.More (.Definite n)) | .Ok (.Last (.Definite n)) => .Ok (.Last ⟨tag, .Definite n⟩)
 
 /-- One octet of the length field. -/
 theorem gh_length (tag : asn1.Tag) (number : ber.Base128) (L : ber.Length) (octets : Usize)
@@ -281,12 +307,9 @@ theorem gh_length (tag : asn1.Tag) (number : ber.Base128) (L : ber.Length) (octe
     · rcases f with x | x <;> rcases x with n | _
       all_goals simp only [core.result.Result.map_err_ok, bind_ok, Library.result_branch_ok,
           parse.Fed.found, fictionet_codec.ber.Extent.Insts.CoreCmpPartialEqExtent.eq,
-          lengthAnswer, asn1.GetHeader.finish_header, max_input,
+          lengthAnswer, asn1.GetHeader.finish_header,
           asn1.Rules.Insts.CoreCmpPartialEqRules.eq]
-      all_goals first
-        | (by_cases hn' : 1048576 < n.val <;>
-            simp [hn', ber.Extent.read_discriminant, Library.result_branch_ok])
-        | simp [ber.Extent.read_discriminant, Library.result_branch_ok]
+      all_goals simp [ber.Extent.read_discriminant, Library.result_branch_ok]
     · rcases e <;>
         simp [Library.result_branch_err, lengthAnswer, Library.result_residual_same,
           asn1.GetHeader.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleLengthErrorError.call_once]
@@ -599,7 +622,7 @@ theorem parser_der :
     asn1.Header.parser .Der =
       ok (ghAt 0#u8 ⟨.Universal, false, 0#u32⟩ (numAt 0#u128 false) (lenAt 0#u8 false 0#usize)
         0#usize) := by
-  have h4 : UScalar.cast .U8 asn1.MAX_LENGTH_OCTETS = 4#u8 := by
+  have h4 : UScalar.cast .U8 asn1.MAX_LENGTH_OCTETS = 126#u8 := by
     unfold asn1.MAX_LENGTH_OCTETS
     apply UScalar.eq_of_val_eq
     rw [UScalar.cast_val_mod_pow_of_inBounds_eq] <;> simp

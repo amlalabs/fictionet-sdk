@@ -3,6 +3,7 @@ import Http3Rfc.Basics
 import Http3Rfc.StreamHeader
 import Http3Rfc.FrameRfc
 import Http3Rfc.StreamEmit
+import Http3Rfc.FrameEmitRfc
 
 /-! # RFC acceptance of the HTTP/3 codec
 
@@ -36,6 +37,16 @@ namespace Http3Acceptance
     revert h
     decide)
   (pin := 16526552867578758536)
+
+#rfc_acceptance Http3Rfc.known_kind_rfc
+  (witness := ⟨0#u64, trivial⟩)
+  (mutant http3.known_kind := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := claim 0#u64
+    simp only [ok.injEq] at h
+    revert h
+    decide)
+  (pin := 13789540557693476739)
 
 /-! ## The stream header (Sections 6.2 and 6.2.2)
 
@@ -125,11 +136,58 @@ def pushBare : http3.StreamHeader := ⟨⟨1#u64, 1#u8⟩, none⟩
     simp at this)
   (pin := 17134200901309492725)
 
+/-! ## Writing a frame (Sections 7.1, 7.2, 7.2.4, 7.2.8)
+
+The witness is an empty DATA frame, type 0x00 and length 0 in one octet
+each, over no octets. The refutation is an emitter that refuses every
+frame, on that frame. -/
+
+/-- An empty DATA frame: type 0 and length 0 in one octet each. -/
+def emptyData : http3.Frame := ⟨⟨⟨0#u64, 1#u8⟩, ⟨0#u64, 1#u8⟩⟩, .Data ⟨0#usize, 0#usize⟩⟩
+
+/-- No octets. -/
+def noBytes : Slice U8 := Slice.new U8
+
+theorem emptyData_send : Http3Spec.SendableFrame (.data []) :=
+  ⟨⟨[0, 0], [0], [0], [], by decide, rfl, by decide, rfl⟩, trivial⟩
+
+theorem emptyData_type : emptyData.header.kind.value.val = (Http3Spec.Frame.data []).type := rfl
+
+theorem emptyData_pri : (Http3Spec.Frame.data []).type ≠ 984832 ∧
+    (Http3Spec.Frame.data []).type ≠ 984833 := by decide
+
+
+#rfc_acceptance Http3Rfc.frame_emit_rfc
+  (witness := ⟨emptyData, noBytes, .data [], emptyData_send, emptyData_type, emptyData_pri,
+    ⟨0, by decide, by decide⟩, ⟨0, by decide, by decide⟩, by simp [emptyData],
+    ⟨by decide, by decide, rfl, rfl⟩, trivial⟩)
+  (mutant http3.Frame.emitter := fun _ _ => ok (.Err .Length))
+  (refutes := fun claim => by
+    obtain ⟨put, hput, -⟩ := claim emptyData noBytes (.data []) emptyData_send emptyData_type
+      emptyData_pri ⟨0, by decide, by decide⟩ ⟨0, by decide, by decide⟩ (by simp [emptyData])
+      ⟨by decide, by decide, rfl, rfl⟩
+    simp at hput)
+  (pin := 10282214379066301376)
+
+/-! ## Coverage
+
+Rules still not covered, and why:
+
+* `splitFrames`: the crate reads one frame per reader (`frame_rfc`, which
+  leaves the octets after the frame unread); reading a stream of frames is
+  its caller's loop over `ReadFrame::reset`, which no theorem here states.
+* `H3Error.code`: the crate holds the codes only as the constants of
+  `error_code`, and no function of it maps an outcome to a code.
+  `error_codes_rfc` proves each constant is its `H3Error.code`, but the
+  test counts only statements about a translated function.
+* `CanSendCode`, `NoErrorCodeChoice`: which error code an endpoint sends is
+  the endpoint's choice; the crate has no code that chooses one. -/
+
 #rfc_coverage (spec := Http3ProtoSpec)
   Http3Spec.decodeVarint => Http3Rfc.stream_header_rfc
   Http3Spec.isGrease => Http3Rfc.is_reserved_rfc
   Http3Spec.isReservedH2FrameType => Http3Rfc.allowed_kind_rfc
-  Http3Spec.isDefinedFrameType => not covered
+  Http3Spec.isDefinedFrameType => Http3Rfc.known_kind_rfc
   Http3Spec.splitFrame => Http3Rfc.frame_rfc
   Http3Spec.splitFrames => not covered
   Http3Spec.exactlyOneVarint => Http3Rfc.frame_rfc
@@ -138,11 +196,11 @@ def pushBare : http3.StreamHeader := ⟨⟨1#u64, 1#u8⟩, none⟩
   Http3Spec.isReservedH2Setting => Http3Rfc.frame_rfc
   Http3Spec.checkPayload => Http3Rfc.frame_rfc
   Http3Spec.VarintEncoding => Http3Rfc.stream_header_emit_rfc
-  Http3Spec.SettingsEncoding => not covered
-  Http3Spec.PayloadEncoding => not covered
-  Http3Spec.EncodesFrame => not covered
+  Http3Spec.SettingsEncoding => Http3Rfc.frame_emit_rfc
+  Http3Spec.PayloadEncoding => Http3Rfc.frame_emit_rfc
+  Http3Spec.EncodesFrame => Http3Rfc.frame_emit_rfc
   Http3Spec.EncodesUniHeader => Http3Rfc.stream_header_emit_rfc
-  Http3Spec.SendableFrame => not covered
+  Http3Spec.SendableFrame => Http3Rfc.frame_emit_rfc
   Http3Spec.H3Error.code => not covered
   Http3Spec.CanSendCode => not covered
   Http3Spec.NoErrorCodeChoice => not covered
