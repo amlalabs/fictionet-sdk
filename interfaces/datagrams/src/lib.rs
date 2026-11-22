@@ -83,6 +83,7 @@ pub struct Datagram<P> {
 /// interface (RFC 1122 3.2.1.3), or none when that interface has no address
 /// yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
 pub enum Specific {
     /// The destination in the IP header.
     Destination,

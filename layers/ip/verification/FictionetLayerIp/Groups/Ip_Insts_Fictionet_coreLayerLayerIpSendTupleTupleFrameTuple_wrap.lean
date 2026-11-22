@@ -7,7 +7,7 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.v6_write_header
-public import FictionetLayerIp.Groups.v4_put16
+public import FictionetLayerIp.Groups.v4_put32
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -62,15 +62,14 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple.wrap
       let i2 ← lift (core.num.U16.wrapping_add host.identification 1#u16)
       let source ← lift (core.num.U32.from_be_bytes s)
       let out1 ←
-        v4.write_header out request.protocol hops host.identification source
-          destination
-      let out2 ← Slice.update out1 1#usize request.tos
+        v4.write_header_tos out request.tos request.protocol hops
+          host.identification source destination
       ok
         ({
            self
              with
              host := { host with last4 := (i1, o), identification := i2 }
-         }, out2)
+         }, out1)
     | fictionet_core.addresses.Address.V6 _ => ok ({ self with host }, out)
   | fictionet_core.addresses.Address.V6 s =>
     match request.destination with

@@ -36,9 +36,13 @@ public import FictionetProtoUdp.Groups.udp_Header_pz_read
 public import FictionetProtoUdp.Groups.udp_Header_parse
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetProtoUdp.Groups.datagram_read
-public import FictionetProtoUdp.Groups.datagram_head_sum
-public import FictionetProtoUdp.Groups.datagram_computed
+public import FictionetProtoUdp.Groups.datagram_quad_be
+public import FictionetProtoUdp.Groups.datagram_quads16_be
+public import FictionetProtoUdp.Groups.datagram_pseudo_sum
+public import FictionetProtoUdp.Groups.datagram_begin
 public import FictionetProtoUdp.Groups.datagram_transmitted
+public import FictionetProtoUdp.Groups.datagram_seal
+public import FictionetProtoUdp.Groups.datagram_computed
 public import FictionetProtoUdp.Groups.datagram_verify
 public import FictionetProtoUdp.Groups.datagram_write
 public import FictionetProtoUdp.Groups.udp_Error_Insts_CoreCloneClone_clone

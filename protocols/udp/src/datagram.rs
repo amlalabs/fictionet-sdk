@@ -10,7 +10,8 @@
 //! field it is asked for.
 
 use crate::udp::{self, HEADER_LEN, Header};
-use fictionet_codec::checksum::internet;
+use fictionet_codec::checksum::Internet;
+use fictionet_codec::parse::Bytewise;
 
 /// UDP's protocol number in IPv4 and its Next Header value in IPv6, in the
 /// pseudo-header (RFC 768 Fields; RFC 8200 section 8.1).
@@ -23,6 +24,7 @@ pub const LENGTH_MAX: usize = 65535;
 /// pseudo-header carries (RFC 768 Fields; RFC 8200 section 8.1, where the
 /// destination is the final one).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
 pub enum Addresses {
     /// IPv4 source and destination.
     V4 {
@@ -101,77 +103,82 @@ pub fn read(bytes: &[u8]) -> Result<Datagram<'_>, Refusal> {
     })
 }
 
-/// The one's complement sum of the pseudo-header of the datagram `octets`
-/// between `addresses` and of its header with the Checksum field zero.
-///
-/// The pseudo-header is for IPv4 source, destination, a zero octet, the
-/// protocol and the 16-bit length, and for IPv6 source, destination, the
-/// 32-bit length, three zero octets and the Next Header value (RFC 768
-/// Fields; RFC 8200 section 8.1). `octets` holds at least the 8 octets of a
-/// header.
-fn head_sum(addresses: &Addresses, octets: &[u8]) -> u16 {
-    let [l3, l2, l1, l0] = (octets.len() as u32).to_be_bytes();
-    let [h0, h1, h2, h3, h4, h5] = [
-        octets[0], octets[1], octets[2], octets[3], octets[4], octets[5],
-    ];
+/// Four big-endian octets as a 32-bit number widened to `u64`.
+const fn quad_be(b: [u8; 4]) -> u64 {
+    u32::from_be_bytes(b) as u64
+}
+
+/// Sixteen big-endian octets as the sum of their four 32-bit words, equal
+/// modulo 65535 to the sum of their eight 16-bit words.
+const fn quads16_be(b: [u8; 16]) -> u64 {
+    quad_be([b[0], b[1], b[2], b[3]])
+        + quad_be([b[4], b[5], b[6], b[7]])
+        + quad_be([b[8], b[9], b[10], b[11]])
+        + quad_be([b[12], b[13], b[14], b[15]])
+}
+
+/// The pseudo-header of a UDP datagram of `length` octets between
+/// `addresses`, as a number equal modulo 65535 to the sum of its 16-bit
+/// words (RFC 768 Fields; RFC 8200 section 8.1).
+const fn pseudo_sum(addresses: &Addresses, length: usize) -> u64 {
     match addresses {
         Addresses::V4 {
             source,
             destination,
         } => {
-            let [s0, s1, s2, s3] = *source;
-            let [d0, d1, d2, d3] = *destination;
-            !internet(&[
-                s0, s1, s2, s3, d0, d1, d2, d3, 0, PROTOCOL, l1, l0, h0, h1, h2, h3, h4, h5, 0, 0,
-            ])
+            quad_be(*source) + quad_be(*destination) + (PROTOCOL as u64) + ((length as u16) as u64)
         }
         Addresses::V6 {
             source,
             destination,
         } => {
-            let [
-                s0,
-                s1,
-                s2,
-                s3,
-                s4,
-                s5,
-                s6,
-                s7,
-                s8,
-                s9,
-                s10,
-                s11,
-                s12,
-                s13,
-                s14,
-                s15,
-            ] = *source;
-            let [
-                d0,
-                d1,
-                d2,
-                d3,
-                d4,
-                d5,
-                d6,
-                d7,
-                d8,
-                d9,
-                d10,
-                d11,
-                d12,
-                d13,
-                d14,
-                d15,
-            ] = *destination;
-            !internet(&[
-                s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, d0, d1, d2,
-                d3, d4, d5, d6, d7, d8, d9, d10, d11, d12, d13, d14, d15, l3, l2, l1, l0, 0, 0, 0,
-                PROTOCOL, h0, h1, h2, h3, h4, h5, 0, 0,
-            ])
+            quads16_be(*source)
+                + quads16_be(*destination)
+                + (PROTOCOL as u64)
+                + ((length as u32) as u64)
         }
     }
+}
+
+/// The checksum state over the pseudo-header and UDP header (with zero
+/// Checksum field) for a datagram of `length` octets from `source` to
+/// `destination` between `addresses`.
+#[inline]
+#[must_use]
+pub const fn begin(
+    addresses: &Addresses,
+    source: u16,
+    destination: u16,
+    length: usize,
+) -> Internet {
+    Internet::of_total(
+        pseudo_sum(addresses, length)
+            + (source as u64)
+            + (destination as u64)
+            + ((length as u16) as u64),
+    )
+}
+
+/// Writes the 8-octet UDP header into the front of `out` in one 64-bit
+/// store, using `sum` for the Checksum field when `checksum` is `Computed`.
+#[inline]
+pub fn seal(
+    source: u16,
+    destination: u16,
+    length: u16,
+    checksum: Checksum,
+    sum: &Internet,
+    out: &mut [u8],
+) {
+    let field = match checksum {
+        Checksum::Computed => transmitted(sum.value()),
+        Checksum::Omitted => 0,
+    };
+    let word = (u64::from(source) << 48)
+        + (u64::from(destination) << 32)
+        + (u64::from(length) << 16)
+        + u64::from(field);
+    out[..HEADER_LEN].copy_from_slice(&word.to_be_bytes());
 }
 
 /// The checksum of the datagram `octets` between `addresses`.
@@ -179,17 +186,17 @@ fn head_sum(addresses: &Addresses, octets: &[u8]) -> u16 {
 /// It is the 16-bit one's complement of the one's complement sum of the
 /// pseudo-header, the header and the data, padded at the end, with the
 /// Checksum field taken as zero (RFC 768 Fields; RFC 9293 section 3.1).
-/// The pseudo-header and the header take an even number of octets, so the
-/// data's sum adds to theirs (RFC 1071 section 2(C)): two 16-bit sums add
-/// to at most 17 bits, and one fold takes the carry back in.
 ///
 /// `octets` holds at least the 8 octets of a header.
+#[inline]
 #[must_use]
 pub fn computed(addresses: &Addresses, octets: &[u8]) -> u16 {
-    let head = u32::from(head_sum(addresses, octets));
-    let data = u32::from(!internet(&octets[HEADER_LEN..]));
-    let total = head + data;
-    !(((total & 0xffff) + (total >> 16)) as u16)
+    let w0 = u64::from(u16::from_be_bytes([octets[0], octets[1]]));
+    let w1 = u64::from(u16::from_be_bytes([octets[2], octets[3]]));
+    let w2 = u64::from(u16::from_be_bytes([octets[4], octets[5]]));
+    let mut sum = Internet::of_total(pseudo_sum(addresses, octets.len()) + w0 + w1 + w2);
+    sum.run(&octets[HEADER_LEN..]);
+    sum.value()
 }
 
 /// The Checksum field for a computed checksum.
@@ -206,6 +213,7 @@ pub const fn transmitted(computed: u16) -> u16 {
 /// That is, its Checksum field is the one a sender places for it. A zero
 /// field never is: it says no checksum was generated. `octets` holds at
 /// least the 8 octets of a header.
+#[inline]
 #[must_use]
 pub fn verify(addresses: &Addresses, octets: &[u8]) -> bool {
     let field = u16::from_be_bytes([octets[6], octets[7]]);
@@ -236,17 +244,11 @@ pub fn write(
     if LENGTH_MAX < length {
         return false;
     }
-    let [s0, s1] = source.to_be_bytes();
-    let [d0, d1] = destination.to_be_bytes();
-    let [l0, l1] = (length as u16).to_be_bytes();
-    octets[..HEADER_LEN].copy_from_slice(&[s0, s1, d0, d1, l0, l1, 0, 0]);
-    let field = match checksum {
-        Checksum::Computed => transmitted(computed(addresses, octets)),
-        Checksum::Omitted => 0,
-    };
-    let [c0, c1] = field.to_be_bytes();
-    octets[6] = c0;
-    octets[7] = c1;
+    let mut sum = begin(addresses, source, destination, length);
+    if matches!(checksum, Checksum::Computed) {
+        sum.run(&octets[HEADER_LEN..]);
+    }
+    seal(source, destination, length as u16, checksum, &sum, octets);
     true
 }
 

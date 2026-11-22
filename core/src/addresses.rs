@@ -8,6 +8,7 @@
 /// "IPv6 addresses are 128-bit identifiers"). Every part of Fictionet that
 /// names a host by its IP address uses this one type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
 pub enum Address {
     /// An IPv4 address.
     V4([u8; 4]),

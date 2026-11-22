@@ -538,8 +538,15 @@ impl<M: Memory> Layer for Ip<M> {
                 let id = host.identification;
                 host.identification = id.wrapping_add(1);
                 let source = u32::from_be_bytes(s);
-                v4::write_header(out, request.protocol, hops, id, source, destination);
-                out[1] = request.tos;
+                v4::write_header_tos(
+                    out,
+                    request.tos,
+                    request.protocol,
+                    hops,
+                    id,
+                    source,
+                    destination,
+                );
             }
             (Address::V6(s), Address::V6(d)) => {
                 let (source, destination) = (u128::from_be_bytes(s), u128::from_be_bytes(d));
