@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Rows
-public import FictionetInterfaceDatagramsWithPorts.Groups.ToUdp
 public import FictionetLayerUdp.Groups.Meta
 public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.Udp_next_sender_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,20 +23,25 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<()>, fictionet_interface_datagrams::TransportError<(), fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_datagrams_with_ports::FromUdp<usize, (), fictionet_interface_datagrams::IcmpMessage>, fictionet_interface_datagrams_with_ports::ToUdp<usize, ()>, fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_datagrams::PortUnreachable<()>, fictionet_interface_datagrams_with_ports::RecvError> for fictionet_layer_udp::Udp<M, P, R>}::want]:
+/-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<()>, fictionet_interface_datagrams::TransportError<(), fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_datagrams_with_ports::FromUdp<usize, (), fictionet_interface_datagrams::IcmpMessage>, fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_datagrams::PortUnreachable<()>, fictionet_interface_datagrams_with_ports::RecvError> for fictionet_layer_udp::Udp<M, P, R>}::wake]:
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
 def
-  Udp.Insts.Fictionet_coreLayerLayerUpDatagramTupleTransportErrorTupleIcmpMessageFromUdpUsizeTupleIcmpMessageToUdpUsizeTupleIpSendTupleTuplePortUnreachableTupleRecvError.want
+  Udp.Insts.Fictionet_coreLayerLayerUpDatagramTupleTransportErrorTupleIcmpMessageFromUdpUsizeTupleIcmpMessageNoUnitIpSendTupleTuplePortUnreachableTupleRecvError.wake
   {M : Type _} {P : Type _} {R : Type _} (coreconvertAsRefMSliceMetaInst :
   core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
   core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
   core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
   core.convert.AsMut P (Slice Std.U8)) (fictionet_corelayerRowsRSocketInst :
-  fictionet_core.layer.Rows R (Socket M P)) (self : Udp M P R) (_now : Std.U64)
-  (_request : fictionet_interface_datagrams_with_ports.ToUdp Std.Usize Unit) :
-  Result (Udp M P R)
+  fictionet_core.layer.Rows R (Socket M P)) (self : Udp M P R) :
+  Result Std.U64
   := do
-  ok self
+  let o ←
+    Udp.next_sender coreconvertAsRefMSliceMetaInst
+      coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
+      coreconvertAsMutPSliceU8Inst fictionet_corelayerRowsRSocketInst self
+  match o with
+  | none => ok core.num.U64.MAX
+  | some _ => ok 0#u64
 
 end fictionet_layer_udp
