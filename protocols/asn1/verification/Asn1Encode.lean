@@ -374,7 +374,7 @@ theorem header_round_trip (tag : asn1.Tag) (n : Usize) (hnum : tag.number.val �
   have hlen := Asn1Spec.readLength_build n.val henc (rest.map (fun b => UInt8.ofNat b.val))
   obtain ⟨s, s', h, hrun, hnext, ht, hc, ⟨m, hm, hmv⟩, hdrop⟩ :=
     Asn1Header.header_decode_complete _ t tag.constructed _ _ n.val hid hlen
-      (by simp [t]; omega) hn
+      (by simp [t]; omega) (by scalar_tac)
   have hclass : h.tag.class = tag.class := by
     have := congrArg Asn1Spec.Tag.cls ht
     exact (class_of_bits_inj _ _ this).symm

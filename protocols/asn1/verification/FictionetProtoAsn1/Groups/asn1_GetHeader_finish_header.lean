@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ber_Extent
-public import FictionetProtoAsn1.Groups.asn1_MAX_INPUT
-public import FictionetProtoAsn1.Groups.asn1_Error
 public import FictionetProtoAsn1.Groups.asn1_Class
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -29,20 +27,8 @@ namespace fictionet_proto_asn1
     Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.GetHeader.finish_header
   (self : asn1.GetHeader) (length : fictionet_codec.ber.Extent) :
-  Result ((core.result.Result (Option asn1.Header) asn1.Error) ×
-    asn1.GetHeader)
+  Result (asn1.Header × asn1.GetHeader)
   := do
-  let b ←
-    match length with
-    | fictionet_codec.ber.Extent.Definite n =>
-      if n > asn1.MAX_INPUT
-      then ok true
-      else ok false
-    | fictionet_codec.ber.Extent.Indefinite => ok false
-  if b
-  then ok (core.result.Result.Err asn1.Error.TooLong, self)
-  else
-    ok (core.result.Result.Ok (some { tag := self.tag, length }),
-      { self with phase := 3#u8 })
+  ok ({ tag := self.tag, length }, { self with phase := 3#u8 })
 
 end fictionet_proto_asn1
