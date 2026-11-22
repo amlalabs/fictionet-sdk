@@ -1100,6 +1100,33 @@ impl<M: Memory> Udp<M> {
             s.tx.pop();
         }
     }
+
+    /// The next sendable datagram when at least one UDP socket exists.
+    #[allow(
+        clippy::inline_always,
+        reason = "the loop keeps it out of the fused pass otherwise: about 100 more instructions a round trip"
+    )]
+    #[inline(always)]
+    fn prepare_some(&mut self) -> Option<Header<ToIp>> {
+        loop {
+            let Some(at) = self.next_sender() else {
+                self.chosen = usize::MAX;
+                return None;
+            };
+            let Some(m) = self.first(at) else {
+                return None;
+            };
+            if self.sendable(&m) {
+                self.chosen = at;
+                return Some(Header {
+                    len: HEADER + m.len,
+                    requested: send_of(resolved(m.local, self.source4, self.source6), m.remote),
+                    least: 0,
+                });
+            }
+            self.refuse(at);
+        }
+    }
 }
 
 impl<'a, M: Memory> Takes<'a> for Udp<M> {
@@ -1151,28 +1178,14 @@ impl<M: Memory> Layer for Udp<M> {
     /// it that UDP may not send is dropped.
     #[allow(
         clippy::inline_always,
-        reason = "the loop keeps it out of the fused pass otherwise: about 100 more instructions a round trip"
+        reason = "two instructions when no UDP sockets exist; keeps UDP's send path fused"
     )]
     #[inline(always)]
     fn prepare(&mut self, _now: u64) -> Option<Header<ToIp>> {
-        loop {
-            let Some(at) = self.next_sender() else {
-                self.chosen = usize::MAX;
-                return None;
-            };
-            let Some(m) = self.first(at) else {
-                return None;
-            };
-            if self.sendable(&m) {
-                self.chosen = at;
-                return Some(Header {
-                    len: HEADER + m.len,
-                    requested: send_of(resolved(m.local, self.source4, self.source6), m.remote),
-                    least: 0,
-                });
-            }
-            self.refuse(at);
+        if self.rows.count() == 0 {
+            return None;
         }
+        self.prepare_some()
     }
 
     fn emit(&mut self, _now: u64, out: &mut [u8]) {

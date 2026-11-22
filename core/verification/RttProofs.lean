@@ -87,15 +87,29 @@ theorem plus_spec (a b : U128) (fits : a.val + b.val < 2^128) :
     simp only [UScalar.size, UScalarTy.U128_numBits_eq]
   exact Nat.mod_eq_of_lt (by rw [size]; exact fits)
 
+theorem shl_u128_eq (x : U128) (k : I32) (hk : 0 ≤ k.val) (hk' : k.val < 128)
+    (hfit : x.val * 2 ^ k.val.toNat < 2 ^ 128) :
+    x <<< k ⦃ y => y.val = x.val * 2 ^ k.val.toNat ⦄ := by
+  step as ⟨y, hy, _⟩
+  have hsize : U128.size = 2 ^ 128 := by rw [U128.size_def, U128.numBits_def]; rfl
+  rw [hy, Nat.shiftLeft_eq, hsize, Nat.mod_eq_of_lt hfit]
+
+theorem shr_u128_eq (x : U128) (k : I32) (hk : 0 ≤ k.val) (hk' : k.val < 128) :
+    x >>> k ⦃ y => y.val = x.val / 2 ^ k.val.toNat ⦄ := by
+  step as ⟨y, hy, _⟩
+  rw [hy, Nat.shiftRight_eq_div_pow]
+
 theorem first_spec (value : U64) :
     rtt.first value ⦃ result => estimate result = RttSpec.Precision.first value.val ⦄ := by
-  obtain ⟨scaled, hs, hsv⟩ := TableProofs.ok_of_spec
-    (U128.mul_spec (x := UScalar.cast .U128 value) (y := rtt.SCALE) (by
-      simp only [rtt.SCALE]; scalar_tac))
-  obtain ⟨half, hh, hhv⟩ := TableProofs.ok_of_spec (U128.div_spec scaled (y := 2#u128) (by decide))
-  simp only [rtt.first, lift, bind_ok, hs, hh, spec_ok]
-  have scaled_value : scaled.val = value.val * 65536 := by simpa [rtt.SCALE] using hsv
-  have half_value : half.val = scaled.val / 2 := by simpa using hhv
+  unfold rtt.first
+  simp only [lift, bind_ok]
+  have hv : (UScalar.cast UScalarTy.U128 value).val = value.val := by scalar_tac
+  step with shl_u128_eq (UScalar.cast .U128 value) 16#i32 (by decide) (by decide) (by rw [hv]; scalar_tac) as ⟨scaled, hs⟩
+  step with shr_u128_eq scaled 1#i32 (by decide) (by decide) as ⟨half, hh⟩
+  have scaled_value : scaled.val = value.val * 65536 := by
+    rw [hs, hv]; norm_num
+  have half_value : half.val = scaled.val / 2 := by
+    rw [hh]; norm_num
   have rounding : value.val * 65536 / 2 = (value.val * 65536 + 2 - 1) / 2 := by omega
   simp only [estimate, interval, RttSpec.Precision.first, RttSpec.Precision.scale,
     RttSpec.ceilDiv, half_value, scaled_value, rounding]
@@ -120,11 +134,37 @@ theorem next_spec (before : rtt.Estimate) (value : U64)
   simp only [RttSpec.Precision.Estimate.Bounded, estimate, interval,
     RttSpec.Precision.endpointLimit, RttSpec.Precision.scale] at bounded
   unfold rtt.next
-  simp only [rtt.SCALE, from_u64]
-  step* by scalar_tac
-  all_goals simp_all [estimate, interval, RttSpec.Precision.next,
-    RttSpec.Precision.average, RttSpec.Precision.point, RttSpec.Precision.deviation,
-    RttSpec.Precision.scale, RttSpec.ceilDiv, ceilDiv_eq]
+  simp only [from_u64, lift, bind_ok]
+  have hv : (UScalar.cast UScalarTy.U128 value).val = value.val := by scalar_tac
+  step with shl_u128_eq (UScalar.cast .U128 value) 16#i32 (by decide) (by decide) (by rw [hv]; scalar_tac) as ⟨val, hval⟩
+  have hval' : val.val = value.val * 65536 := by rw [hval, hv]; norm_num
+  step as ⟨i1, hi1⟩
+  step as ⟨i2, hi2⟩
+  step as ⟨lower, hlower⟩
+  have hlower_ub : lower.val < 2 ^ 82 := by scalar_tac
+  step as ⟨i3, hi3⟩
+  step as ⟨i4, hi4⟩
+  step as ⟨upper, hupper⟩
+  have hupper_ub : upper.val < 2 ^ 82 := by scalar_tac
+  step as ⟨i5, hi5⟩
+  step as ⟨i6, hi6⟩
+  step with shr_u128_eq i6 3#i32 (by decide) (by decide) as ⟨i7, hi7⟩
+  step as ⟨i8, hi8⟩
+  step as ⟨i9, hi9⟩
+  step as ⟨i10, hi10⟩
+  step with shr_u128_eq i10 3#i32 (by decide) (by decide) as ⟨i11, hi11⟩
+  step as ⟨i12, hi12⟩
+  step as ⟨i13, hi13⟩
+  step with shr_u128_eq i13 2#i32 (by decide) (by decide) as ⟨i14, hi14⟩
+  step as ⟨i15, hi15⟩
+  step as ⟨i16, hi16⟩
+  step as ⟨i17, hi17⟩
+  step with shr_u128_eq i17 2#i32 (by decide) (by decide) as ⟨i18, hi18⟩
+  simp only [estimate, interval, RttSpec.Precision.next, RttSpec.Precision.average,
+    RttSpec.Precision.point, RttSpec.Precision.deviation, RttSpec.Precision.scale,
+    RttSpec.ceilDiv, hi7, hi11, hi14, hi18, hi6, hi10, hi13, hi17,
+    hi5, hi9, hi12, hi16, hi8, hi15, hlower, hupper, hi1, hi2, hi3, hi4, hval']
+  norm_num
 
 theorem limit_duration_spec (cfg : rtt.TcpConfig) (duration : U128) :
     rtt.limit_duration cfg duration ⦃ result =>
@@ -145,11 +185,27 @@ theorem timeout_spec (cfg : rtt.TcpConfig) (bounds : rtt.Estimate)
   simp only [RttSpec.Precision.Estimate.Bounded, estimate, interval,
     RttSpec.Precision.endpointLimit, RttSpec.Precision.scale] at bounded
   unfold rtt.timeout
-  simp only [rtt.SCALE, from_u64]
-  step* by scalar_tac
-  all_goals cases h : cfg.maximum <;>
-    simp_all [RttSpec.Precision.timeout, config, estimate, interval,
-      RttSpec.Precision.scale, RttSpec.ceilDiv, ceilDiv_eq]
+  simp only [rtt.SCALE, from_u64, lift, bind_ok]
+  have hg : (UScalar.cast UScalarTy.U128 cfg.granularity).val = cfg.granularity.val := by scalar_tac
+  step with shl_u128_eq (UScalar.cast .U128 cfg.granularity) 16#i32 (by decide) (by decide)
+    (by rw [hg]; scalar_tac) as ⟨i1, hi1⟩
+  have hi1' : i1.val = cfg.granularity.val * 65536 := by rw [hi1, hg]; norm_num
+  step with shl_u128_eq bounds.variation.upper 2#i32 (by decide) (by decide)
+    (by scalar_tac) as ⟨i2, hi2⟩
+  have hi2' : i2.val = 4 * bounds.variation.upper.val := by rw [hi2]; norm_num; ring
+  step as ⟨variation, hvar⟩
+  have hvar_ub : variation.val < 2 ^ 84 := by scalar_tac
+  step as ⟨i3, hi3⟩
+  step as ⟨i4, hi4⟩
+  step as ⟨i5, hi5⟩
+  step with shr_u128_eq i5 16#i32 (by decide) (by decide) as ⟨duration, hdur⟩
+  step as ⟨res, hres⟩
+  have hdur' : duration.val =
+      (bounds.smoothed.upper.val + max (cfg.granularity.val * 65536) (4 * bounds.variation.upper.val) + 65536 - 1) / 65536 := by
+    rw [hdur, hi5, hi4, hi3, hvar, hi1', hi2']; omega
+  cases h : cfg.maximum <;>
+    simp only [h, hres, hdur', RttSpec.Precision.timeout, config, estimate, interval,
+      RttSpec.Precision.scale, RttSpec.ceilDiv, Option.map_none, Option.map_some]
 
 theorem config_new_spec (granularity initial floor : U64) (ceiling : Option U64) :
     rtt.TcpConfig.new granularity initial floor ceiling ⦃ result =>

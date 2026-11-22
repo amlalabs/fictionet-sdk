@@ -29,11 +29,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<(), ()>> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::prepare]: loop 0:
-    Source: 'layers/udp/src/lib.rs'
-    Visibility: public -/
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::prepare_some]: loop 0:
+    Source: 'layers/udp/src/lib.rs' -/
 @[rust_loop]
-def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare_loop
+def Udp.prepare_some_loop
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
   : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
   Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows) :
@@ -59,24 +58,20 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare_loop
           { self with chosen := «at» })
       else
         let self1 ← Udp.refuse memoryMemoryInst self «at»
-        Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare_loop
-          memoryMemoryInst self1
+        Udp.prepare_some_loop memoryMemoryInst self1
 partial_fixpoint
 
-/-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<(), ()>> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::prepare]:
-    Source: 'layers/udp/src/lib.rs'
-    Visibility: public -/
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::prepare_some]:
+    Source: 'layers/udp/src/lib.rs' -/
 @[reducible]
-def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare
+def Udp.prepare_some
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
   : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
-  (_now : Std.U64) :
+  Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows) :
   Result ((Option (fictionet_core.layer.Header
     (fictionet_interface_datagrams.IpSend Unit Unit))) × (Udp M Clause0_Meta
     Clause0_Payload Clause0_Rows))
   := do
-  Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare_loop
-    memoryMemoryInst self
+  Udp.prepare_some_loop memoryMemoryInst self
 
 end fictionet_layer_udp

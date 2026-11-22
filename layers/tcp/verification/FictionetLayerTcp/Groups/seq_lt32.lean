@@ -6,8 +6,6 @@ public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
-public import FictionetLayerTcp.Groups.seq_HALF
-public import FictionetLayerTcp.Groups.seq_CYCLE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,12 +27,8 @@ namespace fictionet_layer_tcp
     Source: 'layers/tcp/src/seq.rs'
     Visibility: public -/
 def seq.lt32 (s : Std.U32) (t : Std.U32) : Result Bool := do
-  let i ← lift (UScalar.cast .U64 t)
-  let i1 ← i + seq.CYCLE
-  let i2 ← lift (UScalar.cast .U64 s)
-  let i3 ← i1 - i2
-  let d ← lift (i3 &&& 4294967295#u64)
-  ok ((0#u64 < d) && (d < seq.HALF))
+  let d ← lift (core.num.U32.wrapping_sub t s)
+  ok ((0#u32 < d) && (d < 2147483648#u32))
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::paws_rejects]:
     Source: 'layers/tcp/src/arrive.rs' -/

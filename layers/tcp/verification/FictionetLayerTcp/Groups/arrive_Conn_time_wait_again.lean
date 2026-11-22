@@ -42,7 +42,8 @@ namespace fictionet_layer_tcp
 def arrive.Conn.time_wait_again
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (seg : arrive.Seg) :
+  (self : conn.Conn B) (flags : Std.U8) (sequence : Std.U32) (text : Std.Usize)
+  :
   Result (conn.Conn B)
   := do
   let (s, b) ←
@@ -58,12 +59,12 @@ def arrive.Conn.time_wait_again
     | conn.State.Closing => ok (conn.State.Closing, false)
     | conn.State.LastAck => ok (conn.State.LastAck, false)
     | conn.State.TimeWait => ok (conn.State.TimeWait, true)
-  let b1 ← arrive.has seg.flags arrive.FIN
-  let b2 ← arrive.has seg.flags arrive.SYN
+  let b1 ← arrive.has flags arrive.FIN
+  let b2 ← arrive.has flags arrive.SYN
   if ((b && b1) && (¬ b2)) && self.recv.fin
   then
-    let i ← seq.lift_seq self.recv.next seg.seq
-    let i1 ← lift (UScalar.cast .U64 seg.text)
+    let i ← seq.lift_seq self.recv.next sequence
+    let i1 ← lift (UScalar.cast .U64 text)
     let fin_at ← i + i1
     let i2 ← fin_at + 1#u64
     if i2 = self.recv.next
@@ -102,7 +103,8 @@ def arrive.Conn.arrive_open
         let self1 ←
           arrive.Conn.time_wait_again coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst
-            { self with ack_owed := true, owes := true } seg
+            { self with ack_owed := true, owes := true } seg.flags seg.seq
+            seg.text
         ok (arrive.Reply.None, self1)
   else
     let b1 ← arrive.has seg.flags arrive.RST
@@ -110,7 +112,7 @@ def arrive.Conn.arrive_open
     then
       let self1 ←
         arrive.Conn.arrive_reset coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst { self with owes := true } seg
+          coreconvertAsMutBSliceU8Inst { self with owes := true } seg.seq
       ok (arrive.Reply.None, self1)
     else
       let b2 ← arrive.has seg.flags arrive.SYN

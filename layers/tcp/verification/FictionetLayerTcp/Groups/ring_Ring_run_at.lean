@@ -10,6 +10,7 @@ public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.output_Built
+public import FictionetLayerTcp.Groups.output_Conn_options
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -115,35 +116,44 @@ def output.Conn.write
   if i != i1
   then ok (false, out)
   else
+    let outgoing ←
+      output.Conn.outgoing coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst self built.plan built.window
     let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
     let (s1, index_mut_back) ←
       core.slice.index.Slice.index_mut
         (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) out
         { «end» := built.header }
     let (o, s2) ←
-      fictionet_proto_tcp.segment.begin self.ends.network built.outgoing s s1
-        text
+      fictionet_proto_tcp.segment.begin self.ends.network outgoing s s1 text
     match o with
     | none => let out1 := index_mut_back s2
               ok (false, out1)
     | some sum =>
-      let i2 ← seq.sub0 built.plan.seq self.send.una
-      let offset ← lift (UScalar.cast .Usize i2)
-      let out1 := index_mut_back s2
+      let (out1, sum1) ←
+        if text > 0#usize
+        then
+          do
+          let i2 ← seq.sub0 built.plan.seq self.send.una
+          let offset ← lift (UScalar.cast .Usize i2)
+          let out2 := index_mut_back s2
+          let (s3, index_mut_back1) ←
+            core.slice.index.Slice.index_mut
+              (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out2
+              { start := built.header }
+          let (sum2, s4) ←
+            output.Conn.copy_text coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst self sum offset s3
+          let out3 := index_mut_back1 s4
+          ok (out3, sum2)
+        else let out2 := index_mut_back s2
+             ok (out2, sum)
       let (s3, index_mut_back1) ←
         core.slice.index.Slice.index_mut
-          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out1
-          { start := built.header }
-      let (sum1, s4) ←
-        output.Conn.copy_text coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst self sum offset s3
-      let out2 := index_mut_back1 s4
-      let (s5, index_mut_back2) ←
-        core.slice.index.Slice.index_mut
-          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) out2
+          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) out1
           { «end» := built.header }
-      let s6 ← fictionet_proto_tcp.segment.seal s5 sum1
-      let out3 := index_mut_back2 s6
-      ok (true, out3)
+      let s4 ← fictionet_proto_tcp.segment.seal s3 sum1
+      let out2 := index_mut_back1 s4
+      ok (true, out2)
 
 end fictionet_layer_tcp

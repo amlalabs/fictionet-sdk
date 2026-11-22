@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.congestion_Recovery
-public import FictionetLayerTcp.Groups.conn_Conn_unsent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,17 +25,12 @@ namespace fictionet_layer_tcp
 def output.Conn.fin_goes
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (text : Std.U64) :
+  (self : conn.Conn B) (text : Std.U64) (unsent : Std.U64) :
   Result Bool
   := do
-  let (f, queued) ←
-    match self.send.fin with
-    | conn.Fin.None => ok (conn.Fin.None, false)
-    | conn.Fin.Queued => ok (conn.Fin.Queued, true)
-    | conn.Fin.Sent «at» => ok (self.send.fin, self.send.next <= «at»)
-  let i ←
-    conn.Conn.unsent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      { self with send := { self.send with fin := f } }
-  ok (queued && (text = i))
+  match self.send.fin with
+  | conn.Fin.None => ok false
+  | conn.Fin.Queued => ok (true && (text = unsent))
+  | conn.Fin.Sent «at» => ok ((self.send.next <= «at») && (text = unsent))
 
 end fictionet_layer_tcp

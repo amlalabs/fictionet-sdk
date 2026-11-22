@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.congestion_Recovery
-public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.congestion_flight
 @[expose] public section
@@ -71,10 +70,10 @@ def congestion.duplicate_ack
 def arrive.Conn.duplicate
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (seg : arrive.Seg) :
+  (self : conn.Conn B) (window : Std.U16) :
   Result (conn.Conn B)
   := do
-  let i ← lift (UScalar.cast .U64 seg.window)
+  let i ← lift (UScalar.cast .U64 window)
   let advertised ← i <<< self.agreed.send_shift
   if advertised != self.send.window
   then ok self

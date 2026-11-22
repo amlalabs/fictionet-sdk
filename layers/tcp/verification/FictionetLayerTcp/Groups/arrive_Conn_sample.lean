@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
-public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
@@ -124,7 +123,7 @@ def arrive.Conn.syn_acked
 def arrive.Conn.arrive_syn_sent
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (decoded : fictionet_proto_tcp.segment.Decoded)
+  (self : conn.Conn B) (mss : Option Std.U16) (window_scale : Option Std.U8)
   (seg : arrive.Seg) (shift : Std.U8) :
   Result (arrive.Reply × (conn.Conn B))
   := do
@@ -163,7 +162,7 @@ def arrive.Conn.arrive_syn_sent
                     { self.recv with irs := i1, next := i2, urgent := i2 },
                   last_ack_sent := i2,
                   owes := true
-              } decoded shift
+              } mss window_scale seg.stamps shift
           let i3 ← lift (core.convert.num.FromU64U16.from seg.window)
           let i4 ← i3 <<< self1.agreed.send_shift
           if (self.send.una < ack) && (ack <= self.send.max)
@@ -242,7 +241,7 @@ def arrive.Conn.arrive_syn_sent
                 recv := { self.recv with irs := i1, next := i2, urgent := i2 },
                 last_ack_sent := i2,
                 owes := true
-            } decoded shift
+            } mss window_scale seg.stamps shift
         let i3 ← lift (core.convert.num.FromU64U16.from seg.window)
         let i4 ← i3 <<< self1.agreed.send_shift
         let i5 ← lift (core.convert.num.FromU64U16.from seg.window)

@@ -236,7 +236,7 @@ def arrive.Conn.arrive_ack
                             fin := f
                         },
                       changed := true
-                  } seg
+                  } seg.window
               else
                 ok
                   {
@@ -326,7 +326,7 @@ def arrive.Conn.arrive_ack
                   self
                     with
                     state := s, send := { self.send with max_window := i1 }
-                } seg
+                } seg.window
             else
               ok
                 {

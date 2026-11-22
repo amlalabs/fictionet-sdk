@@ -30,15 +30,13 @@ namespace fictionet_layer_tcp
     Source: 'layers/tcp/src/seq.rs'
     Visibility: public -/
 def seq.lift_seq (base : Std.U64) (s : Std.U32) : Result Std.U64 := do
-  let i ← lift (UScalar.cast .U64 s)
-  let i1 ← i + seq.CYCLE
-  let i2 ← lift (base &&& 4294967295#u64)
-  let i3 ← i1 - i2
-  let d ← lift (i3 &&& 4294967295#u64)
+  let i ← lift (UScalar.cast .U32 base)
+  let i1 ← lift (core.num.U32.wrapping_sub s i)
+  let d ← lift (UScalar.cast .U64 i1)
   if d < seq.HALF
-  then base + d
-  else let i4 ← base + d
-       seq.sub0 i4 seq.CYCLE
+  then ok (core.num.U64.wrapping_add base d)
+  else let i2 ← lift (core.num.U64.wrapping_sub seq.CYCLE d)
+       seq.sub0 base i2
 
 /-- [fictionet_layer_tcp::arrive::acceptable]:
     Source: 'layers/tcp/src/arrive.rs'

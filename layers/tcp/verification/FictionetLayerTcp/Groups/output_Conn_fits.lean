@@ -5,7 +5,6 @@ public import FictionetLayerTcp.Groups.conn_Nagle
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.seq_sub0
-public import FictionetLayerTcp.Groups.conn_Conn_unsent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,18 +36,14 @@ def output.Conn.fits
   let i1 ← seq.min64 room unsent
   seq.min64 i1 self.agreed.send_mss
 
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::sendable]:
-    Source: 'layers/tcp/src/output.rs'
-    Visibility: public -/
-def output.Conn.sendable
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::sendable_unsent]:
+    Source: 'layers/tcp/src/output.rs' -/
+def output.Conn.sendable_unsent
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
+  (self : conn.Conn B) (unsent : Std.U64) :
   Result Std.U64
   := do
-  let unsent ←
-    conn.Conn.unsent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      self
   let i ← self.send.una + self.send.window
   let usable ← seq.sub0 i self.send.next
   let both ← seq.min64 unsent usable

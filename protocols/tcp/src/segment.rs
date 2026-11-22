@@ -293,6 +293,7 @@ fn be64_in(area: &[u8], at: usize) -> u64 {
 }
 
 /// Adds the blocks of a SACK option's data, from `at` up to `end`, to `summary`.
+#[inline]
 fn sack_blocks(summary: &mut Summary, area: &[u8], at: usize, end: usize) {
     let mut at = at;
     while at + 8 <= end {
@@ -339,6 +340,7 @@ fn record(summary: &mut Summary, kind: u8, area: &[u8], at: usize, end: usize) {
 }
 
 /// Whether every octet of `area` from `at` on is zero.
+#[inline]
 const fn zeros(area: &[u8], at: usize) -> bool {
     let mut at = at;
     while at < area.len() {
@@ -357,6 +359,7 @@ const fn zeros(area: &[u8], at: usize) -> bool {
 ///
 /// The first illegal option-length, or nonzero padding after End of Option
 /// List.
+#[inline]
 pub fn options(area: &[u8]) -> Result<Summary, DecodeError> {
     let mut summary = Summary::absent();
     let mut at = 0;
@@ -394,6 +397,7 @@ pub fn options(area: &[u8]) -> Result<Summary, DecodeError> {
 ///
 /// The first error `TcpProtoSpec.decode` finds, in its order: length, Data
 /// Offset, checksum, options.
+#[inline]
 pub fn decode(network: &Network, bytes: &[u8]) -> Result<Decoded, DecodeError> {
     if bytes.len() < FIXED_LEN {
         return Err(DecodeError::TooShort);
@@ -461,6 +465,7 @@ fn put32(bytes: &mut [u8], at: usize, value: u32) {
 
 /// How many octets the options take before padding: MSS 4, Window Scale 3,
 /// Timestamps 10, SACK-Permitted 2, and 2 plus 8 per block for SACK.
+#[inline]
 const fn options_len(options: &Summary) -> usize {
     let mut length = 0;
     if options.mss.is_some() {
@@ -483,6 +488,7 @@ const fn options_len(options: &Summary) -> usize {
 
 /// Writes the options from octet 20 on, in the order MSS, Window Scale,
 /// Timestamps, SACK-Permitted, SACK, and returns where they end.
+#[inline]
 fn put_options(bytes: &mut [u8], options: &Summary) -> usize {
     let mut at = FIXED_LEN;
     if let Some(mss) = options.mss {
@@ -534,6 +540,7 @@ fn put_options(bytes: &mut [u8], options: &Summary) -> usize {
 ///
 /// `None` when the options and `extra` do not fit forty octets, a summary
 /// holds more than four blocks, or the segment does not fit the IP layer.
+#[inline]
 #[must_use]
 pub const fn header_len(
     network: &Network,
@@ -561,6 +568,7 @@ pub const fn header_len(
 /// Writes the header and option area of `outgoing`, `extra` after its own
 /// options, into the first `header_len` octets of `bytes`, the checksum
 /// field zero.
+#[inline]
 fn put_header(bytes: &mut [u8], outgoing: &Outgoing, extra: &[u8], header_len: usize) {
     // The padding, fewer than four zeros, ends the header: its last word
     // zero first, the options and `extra` written over the rest of it.
@@ -636,6 +644,8 @@ const SACK_HEAD: u64 = 0x0500;
 /// The SACK option of `options`, which holds `count` blocks, 1 to 4, as a
 /// number equal, modulo 65535, to the sum of its 16-bit words from an even
 /// octet: its kind and length, and each block's edges added whole.
+#[cold]
+#[inline(never)]
 const fn sack_sum(options: &Summary, count: usize) -> u64 {
     let mut sum = SACK_HEAD + 2 + 8 * (count as u64);
     let mut block = 0;
@@ -652,6 +662,7 @@ const fn sack_sum(options: &Summary, count: usize) -> u64 {
 /// an even octet, and weighed by where it starts (`weigh`). Nothing is
 /// read back from the octets written. `options` holds at most four SACK
 /// blocks.
+#[inline]
 const fn options_sum(options: &Summary) -> (u64, usize) {
     // Each field copied out before it is matched: no borrow of `options`
     // is held across the steps.
@@ -697,6 +708,7 @@ const fn options_sum(options: &Summary) -> (u64, usize) {
 /// zeros adding nothing. Nothing is read back from the header. `length`
 /// is a multiple of 4 below 64 that holds the options and `extra`, and with
 /// the payload at most `max_segment_len(network)`.
+#[inline]
 fn header_sum(
     network: &Network,
     outgoing: &Outgoing,
@@ -764,6 +776,7 @@ pub fn encode_with(
 ///
 /// `None`, and nothing is written, when `header` is not as long as
 /// `outgoing`'s header with `extra` before this payload.
+#[inline]
 #[must_use]
 pub fn begin(
     network: &Network,
@@ -787,6 +800,7 @@ pub fn begin(
 
 /// Writes the checksum `sum`, over the pseudo-header, the header and the
 /// payload (`begin`), into the header `header`.
+#[inline]
 pub fn seal(header: &mut [u8], sum: &Internet) {
     put16(header, 16, sum.value());
 }
