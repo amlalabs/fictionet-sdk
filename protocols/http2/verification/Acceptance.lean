@@ -88,6 +88,28 @@ a refusal for it, and that reader gives neither. -/
     exact hm)
   (pin := 4914376246700724604)
 
+/-- The first four octets of a SETTINGS frame header: its type is known, the
+frame is not complete. -/
+def settingsStart : List U8 := [0#u8, 0#u8, 0#u8, 4#u8]
+
+/-! The refutation is a reader that ignores every octet: on the start of a
+SETTINGS frame it gives nothing, and ending the input is then fine. -/
+
+#rfc_acceptance ProtoHttp2.incomplete_settings_rfc
+  (witness := ⟨settingsStart, by decide, trivial⟩)
+  (mutant http2.FrameParser.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
+  (refutes := fun claim => by
+    obtain ⟨s, o, s', hrun, hnext, -, hend⟩ := claim settingsStart (by decide)
+    simp [ProtoHttp2.parser_eq, settingsStart, List.foldlM_cons] at hrun
+    subst hrun
+    rw [ProtoHttp2.next_eq] at hnext
+    simp only [Result.ok.injEq, Prod.mk.injEq] at hnext
+    obtain ⟨ho, -⟩ := hnext
+    obtain ⟨e, s'', he⟩ := hend ho.symm
+    rw [ProtoHttp2.stop_eq _ ProtoHttp2.fits_c0] at he
+    simp [ProtoHttp2.c0] at he)
+  (pin := 1708537262489411657)
+
 end ProtoHttp2Acceptance
 
 #rfc_coverage (spec := Http2ProtoSpec, Http2Wire)
@@ -124,7 +146,7 @@ end ProtoHttp2Acceptance
   Http2.padSendViolations => not covered
   Http2.prioritySendViolations => not covered
   Http2.settingSendViolations => not covered
-  Http2.incompleteSettings => not covered
+  Http2.incompleteSettings => ProtoHttp2.incomplete_settings_rfc
   Http2.ErrorCode.ofNat => ProtoHttp2.frame_reader_rfc
   Http2.ErrorCode.toNat => not covered
   Http2.ErrorCode.valid => not covered
