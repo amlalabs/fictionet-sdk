@@ -2,9 +2,10 @@
 module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Header
-public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.nd_Reach
+public import FictionetLayerLink.Groups.When
+public import FictionetLayerLink.Groups.ndwire_TargetLink
 public import FictionetLayerLink.Groups.ndwire_LinkOption
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_solicited_node
@@ -77,7 +78,8 @@ def discovery.Link.emit_rs
         destination := nd.ALL_ROUTERS,
         «to» := a,
         option,
-        anycast_at := When.Never
+        anycast_at := When.Never,
+        target_link := ndwire.TargetLink.Known
       } self.address s
   let i ← self.nd.solicitations + 1#u8
   let (out2, i1) ←
@@ -158,7 +160,8 @@ def discovery.Link.emit_ns
         destination,
         «to»,
         option := ndwire.LinkOption.Source,
-        anycast_at := When.Never
+        anycast_at := When.Never,
+        target_link := ndwire.TargetLink.Known
       } self.address s1
   let (out2, deadline) ←
     match e.reach with
@@ -245,7 +248,8 @@ def discovery.Link.emit_dad
         destination := group,
         «to» := a,
         option := ndwire.LinkOption.Nothing,
-        anycast_at := When.Never
+        anycast_at := When.Never,
+        target_link := ndwire.TargetLink.Known
       } self.address s1
   let i ← lift (core.num.U64.saturating_add now self.nd.retrans_ms)
   let deadline ← discovery.active_at i

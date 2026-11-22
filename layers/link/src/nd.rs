@@ -269,14 +269,7 @@ const fn na_incomplete(
     routers: Routers,
 ) -> (Option<Entry>, Actions) {
     let Some(link) = tlla else {
-        return (
-            Some(en),
-            Actions {
-                routers,
-                solicit: Solicit::Nothing,
-                queued: Queued::Keep,
-            },
-        );
+        return (Some(en), NO_ACTIONS);
     };
     let reach = if solicited {
         Reach::Reachable
@@ -299,7 +292,8 @@ const fn na_incomplete(
 
 /// `na_update` on an entry that is not INCOMPLETE: section 7.2.5's I
 /// (Override clear and a different address: REACHABLE becomes STALE,
-/// nothing else changes) and II (the entry updated).
+/// nothing else changes, and IsRouter/Default Router List are not changed)
+/// and II (the entry updated).
 const fn na_complete(
     router: bool,
     solicited: bool,
@@ -308,11 +302,6 @@ const fn na_complete(
     en: Entry,
     routers: Routers,
 ) -> (Option<Entry>, Actions) {
-    let actions = Actions {
-        routers,
-        solicit: Solicit::Nothing,
-        queued: Queued::Keep,
-    };
     let changed = match tlla {
         Some(link) => !same_link(link, en.link),
         None => false,
@@ -324,6 +313,15 @@ const fn na_complete(
     // I: Override clear and a different address: nothing changes, but a
     // REACHABLE entry turns STALE. II: the entry is updated.
     let ignored = !overrides & changed;
+    let actions = if ignored {
+        NO_ACTIONS
+    } else {
+        Actions {
+            routers,
+            solicit: Solicit::Nothing,
+            queued: Queued::Keep,
+        }
+    };
     let reach = if ignored {
         if matches!(en.reach, Reach::Reachable) {
             Reach::Stale
@@ -864,6 +862,63 @@ pub const fn first_hop_in(dests: &[Dest6], destination: u128) -> Option<u128> {
     Some(dests[at].hop)
 }
 
+/// Whether `address` is on the Default Router List `routers`.
+#[must_use]
+pub const fn router_in(routers: &[Router6], address: u128) -> bool {
+    if address == 0 {
+        return false;
+    }
+    let mut at = 0;
+    while at < routers.len() {
+        if routers[at].address == address {
+            return true;
+        }
+        at += 1;
+    }
+    false
+}
+
+/// Whether `address` is in the Neighbor Cache `cache` with `IsRouter` set.
+#[must_use]
+pub const fn cache_is_router_in(cache: &[Neighbour6], address: u128) -> bool {
+    if address == 0 {
+        return false;
+    }
+    let mut at = 0;
+    while at < cache.len() {
+        let entry = cache[at];
+        if (entry.address == address) & matches!(entry.entry.router, IsRouter::Yes) {
+            return true;
+        }
+        at += 1;
+    }
+    false
+}
+
+/// The current first-hop router for `destination` (RFC 4861 section 8.1).
+///
+/// Returns a Destination Cache hop distinct from `destination` that is known
+/// to be a router (on the Default Router List or with `IsRouter` set).
+#[must_use]
+pub const fn first_hop_router_in(
+    dests: &[Dest6],
+    cache: &[Neighbour6],
+    routers: &[Router6],
+    destination: u128,
+) -> Option<u128> {
+    let Some(hop) = first_hop_in(dests, destination) else {
+        return None;
+    };
+    if hop == destination {
+        return None;
+    }
+    if router_in(routers, hop) | cache_is_router_in(cache, hop) {
+        Some(hop)
+    } else {
+        None
+    }
+}
+
 /// A host's Neighbor Discovery state on one interface, its tables in the
 /// arenas `M` names.
 pub struct Nd<M: Memory> {
@@ -1137,9 +1192,32 @@ impl<M: Memory> Nd<M> {
         }
     }
 
+    /// How many Neighbor Cache entries are active (`Incomplete`, `Delay`, or
+    /// `Probe`): entries that cannot be garbage-collected (RFC 4861 sections
+    /// 5.3 and 7.2.2).
+    #[must_use]
+    pub fn active_count(&self) -> usize {
+        let cache = self.cache.as_ref();
+        let mut count = 0;
+        let mut at = 0;
+        while at < cache.len() {
+            let n = cache[at];
+            if (n.address != 0)
+                & matches!(
+                    n.entry.reach,
+                    Reach::Incomplete | Reach::Delay | Reach::Probe
+                )
+            {
+                count += 1;
+            }
+            at += 1;
+        }
+        count
+    }
+
     /// The place a new neighbour takes: an empty one, else a STALE one,
-    /// else the one whose timer runs out first (RFC 4861 section 5.3
-    /// leaves the choice to the node).
+    /// else the earliest REACHABLE one (RFC 4861 section 5.3). Active
+    /// entries (`Incomplete`, `Delay`, `Probe`) are never evicted.
     #[must_use]
     pub fn victim(&self) -> usize {
         let count = self.cache_len();
@@ -1151,7 +1229,7 @@ impl<M: Memory> Nd<M> {
         if stale < count {
             return stale;
         }
-        self.earliest()
+        self.earliest_inactive()
     }
 
     /// The first empty place, or `cache_len()`.
@@ -1174,9 +1252,8 @@ impl<M: Memory> Nd<M> {
         let cache = self.cache.as_ref();
         let mut at = 0;
         while at < cache.len() {
-            if matches!(cache[at].entry.reach, Reach::Stale)
-                & matches!(cache[at].want_ns, Solicit::Nothing)
-            {
+            let n = cache[at];
+            if matches!(n.entry.reach, Reach::Stale) & matches!(n.want_ns, Solicit::Nothing) {
                 return at;
             }
             at += 1;
@@ -1184,17 +1261,20 @@ impl<M: Memory> Nd<M> {
         cache.len()
     }
 
-    /// The place with no pending solicitation whose timer runs out first, or
-    /// `cache_len()` when every place has a solicitation owed.
+    /// The REACHABLE or STALE place with no pending solicitation whose timer
+    /// runs out first, or `cache_len()` when none is inactive.
     #[must_use]
-    pub fn earliest(&self) -> usize {
+    pub fn earliest_inactive(&self) -> usize {
         let cache = self.cache.as_ref();
         let mut best = cache.len();
         let mut best_deadline = u64::MAX;
         let mut at = 0;
         while at < cache.len() {
-            if matches!(cache[at].want_ns, Solicit::Nothing) {
-                let deadline = cache[at].deadline;
+            let n = cache[at];
+            if matches!(n.entry.reach, Reach::Stale | Reach::Reachable)
+                & matches!(n.want_ns, Solicit::Nothing)
+            {
+                let deadline = n.deadline;
                 if (best == cache.len()) | (deadline < best_deadline) {
                     best = at;
                     best_deadline = deadline;

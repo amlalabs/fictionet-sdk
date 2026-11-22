@@ -2,15 +2,16 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.discovery_Confirmed
-public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.nd_Reach
+public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.OWED_UP
 public import FictionetLayerLink.Groups.nd_DESTS6
+public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
 public import FictionetLayerLink.Groups.nd_NO_ROUTER6
 public import FictionetLayerLink.Groups.elapsed
@@ -195,7 +196,7 @@ def discovery.Link.apply6
           | nd.Reach.Stale => ok (nd.Reach.Stale, false)
           | nd.Reach.Delay => ok (nd.Reach.Delay, false)
           | nd.Reach.Probe => ok (nd.Reach.Probe, false)
-        let (self4, i1, i2, i3) ←
+        let (self4, r1, i1, i2, i3) ←
           if ((«at» = i) || (¬ b2)) || (b4 && b5)
           then
             do
@@ -221,37 +222,66 @@ def discovery.Link.apply6
                 let i7 ← discovery.active_at i6
                 ok (self3, i7)
               | nd.Reach.Probe => ok (self3, core.num.U64.MAX)
-            ok (l, now, i5, i4)
-          else ok (self3, before.since, before.deadline, before.sent)
-        let (s1, as_mut_back) ←
-          memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
-            self4.nd.cache
-        let s2 ←
-          Slice.update s1 at1
-            ({
-               address,
-               entry := en,
-               since := i1,
-               deadline := i2,
-               sent := i3,
-               want_ns := want_ns1,
-               last_ns
-             } : nd.Neighbour6)
-        let t := as_mut_back s2
-        let self5 ←
-          Link.schedule memoryMemoryInst
-            { self4 with nd := { self4.nd with cache := t } } i2
+            ok (l, r, now, i5, i4)
+          else ok (self3, r, before.since, before.deadline, before.sent)
         let b6 ←
           match want_ns1 with
           | nd.Solicit.Nothing => ok true
           | nd.Solicit.Multicast => ok false
           | nd.Solicit.Unicast => ok false
-        if b6
+        let i4 ← nd.Nd.assigned_source memoryMemoryInst self4.nd
+        let (n, i5, i6, i7, s1) ←
+          if (¬ b6) && (i4 = 0#u128)
+          then
+            do
+            let i8 ← lift (core.num.U8.saturating_add i3 1#u8)
+            let b7 ←
+              match r1 with
+              | nd.Reach.Incomplete => ok true
+              | nd.Reach.Reachable => ok false
+              | nd.Reach.Stale => ok false
+              | nd.Reach.Delay => ok false
+              | nd.Reach.Probe => ok true
+            let (n1, i9) ←
+              if b7
+              then
+                do
+                let i10 ←
+                  lift (core.num.U64.saturating_add now self4.nd.retrans_ms)
+                let i11 ← discovery.active_at i10
+                ok (self4.nd, i11)
+              else ok (self4.nd, i2)
+            ok (n1, now, i9, i8, nd.Solicit.Nothing)
+          else ok (self4.nd, i1, i2, i3, want_ns1)
+        let (s2, as_mut_back) ←
+          memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
+            n.cache
+        let s3 ←
+          Slice.update s2 at1
+            ({
+               address,
+               entry := en,
+               since := i5,
+               deadline := i6,
+               sent := i7,
+               want_ns := s1,
+               last_ns
+             } : nd.Neighbour6)
+        let t := as_mut_back s3
+        let self5 ←
+          Link.schedule memoryMemoryInst
+            { self4 with nd := { n with cache := t } } i6
+        let b7 ←
+          match s1 with
+          | nd.Solicit.Nothing => ok true
+          | nd.Solicit.Multicast => ok false
+          | nd.Solicit.Unicast => ok false
+        if b7
         then ok self5
         else
-          let i4 ← discovery.Link.ns_ready_at memoryMemoryInst self5 last_ns
-          let i5 ← discovery.active_at i4
-          Link.schedule memoryMemoryInst self5 i5
+          let i8 ← discovery.Link.ns_ready_at memoryMemoryInst self5 last_ns
+          let i9 ← discovery.active_at i8
+          Link.schedule memoryMemoryInst self5 i9
     else
       let s ←
         memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
@@ -288,7 +318,7 @@ def discovery.Link.apply6
         | nd.Reach.Stale => ok (nd.Reach.Stale, false)
         | nd.Reach.Delay => ok (nd.Reach.Delay, false)
         | nd.Reach.Probe => ok (nd.Reach.Probe, false)
-      let (self4, i1, i2, i3) ←
+      let (self4, r1, i1, i2, i3) ←
         if ((«at» = i) || (¬ b2)) || (b4 && b5)
         then
           do
@@ -314,37 +344,66 @@ def discovery.Link.apply6
               let i7 ← discovery.active_at i6
               ok (self3, i7)
             | nd.Reach.Probe => ok (self3, core.num.U64.MAX)
-          ok (l, now, i5, i4)
-        else ok (self3, before.since, before.deadline, before.sent)
-      let (s1, as_mut_back) ←
-        memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
-          self4.nd.cache
-      let s2 ←
-        Slice.update s1 «at»
-          ({
-             address,
-             entry := en,
-             since := i1,
-             deadline := i2,
-             sent := i3,
-             want_ns := want_ns1,
-             last_ns
-           } : nd.Neighbour6)
-      let t := as_mut_back s2
-      let self5 ←
-        Link.schedule memoryMemoryInst
-          { self4 with nd := { self4.nd with cache := t } } i2
+          ok (l, r, now, i5, i4)
+        else ok (self3, r, before.since, before.deadline, before.sent)
       let b6 ←
         match want_ns1 with
         | nd.Solicit.Nothing => ok true
         | nd.Solicit.Multicast => ok false
         | nd.Solicit.Unicast => ok false
-      if b6
+      let i4 ← nd.Nd.assigned_source memoryMemoryInst self4.nd
+      let (n, i5, i6, i7, s1) ←
+        if (¬ b6) && (i4 = 0#u128)
+        then
+          do
+          let i8 ← lift (core.num.U8.saturating_add i3 1#u8)
+          let b7 ←
+            match r1 with
+            | nd.Reach.Incomplete => ok true
+            | nd.Reach.Reachable => ok false
+            | nd.Reach.Stale => ok false
+            | nd.Reach.Delay => ok false
+            | nd.Reach.Probe => ok true
+          let (n1, i9) ←
+            if b7
+            then
+              do
+              let i10 ←
+                lift (core.num.U64.saturating_add now self4.nd.retrans_ms)
+              let i11 ← discovery.active_at i10
+              ok (self4.nd, i11)
+            else ok (self4.nd, i2)
+          ok (n1, now, i9, i8, nd.Solicit.Nothing)
+        else ok (self4.nd, i1, i2, i3, want_ns1)
+      let (s2, as_mut_back) ←
+        memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
+          n.cache
+      let s3 ←
+        Slice.update s2 «at»
+          ({
+             address,
+             entry := en,
+             since := i5,
+             deadline := i6,
+             sent := i7,
+             want_ns := s1,
+             last_ns
+           } : nd.Neighbour6)
+      let t := as_mut_back s3
+      let self5 ←
+        Link.schedule memoryMemoryInst
+          { self4 with nd := { n with cache := t } } i6
+      let b7 ←
+        match s1 with
+        | nd.Solicit.Nothing => ok true
+        | nd.Solicit.Multicast => ok false
+        | nd.Solicit.Unicast => ok false
+      if b7
       then ok self5
       else
-        let i4 ← discovery.Link.ns_ready_at memoryMemoryInst self5 last_ns
-        let i5 ← discovery.active_at i4
-        Link.schedule memoryMemoryInst self5 i5
+        let i8 ← discovery.Link.ns_ready_at memoryMemoryInst self5 last_ns
+        let i9 ← discovery.active_at i8
+        Link.schedule memoryMemoryInst self5 i9
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::neighbour_timer]:
     Source: 'layers/link/src/discovery.rs' -/

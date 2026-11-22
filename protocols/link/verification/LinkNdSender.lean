@@ -173,14 +173,27 @@ theorem sent_header_refuses (hop : U8) (managed other : Bool) (lifetime : U16)
     have h3 : lifetime ≤ 3#u16 := by scalar_tac
     simp [ndp.sent_header, h1, h2, h3]
 
-/-- Only a Router Advertisement header has bounds of its own to check. -/
+/-- A Neighbor Solicitation header with the unspecified target `::` is refused
+(RFC 4291 section 2.5.2, RFC 4861 section 4.3). -/
+theorem sent_header_ns_refuses :
+    ndp.sent_header (.NeighborSolicitation 0#u128) = ok (.Err .Target) := rfl
+
+/-- Only a Router Advertisement header (and an unspecified Neighbor Solicitation
+target) has bounds of its own to check. -/
 theorem sent_header_others (header : ndp.Header)
     (h : ∀ hop managed other lifetime reachable retrans,
-      header ≠ .RouterAdvertisement hop managed other lifetime reachable retrans) :
+      header ≠ .RouterAdvertisement hop managed other lifetime reachable retrans)
+    (hns : header ≠ .NeighborSolicitation 0#u128) :
     ndp.sent_header header = ok (.Ok ()) := by
   cases header with
   | RouterAdvertisement hop managed other lifetime reachable retrans =>
     exact absurd rfl (h hop managed other lifetime reachable retrans)
+  | NeighborSolicitation target =>
+    have ht : target ≠ 0#u128 := fun ht => hns (by subst ht; rfl)
+    dsimp only [ndp.sent_header]
+    split
+    · exact absurd rfl ht
+    · rfl
   | _ => rfl
 
 /-- `sent_prefix` returns on every body. -/

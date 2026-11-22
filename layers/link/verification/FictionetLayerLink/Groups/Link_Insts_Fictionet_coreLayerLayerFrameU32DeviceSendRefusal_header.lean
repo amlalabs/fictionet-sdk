@@ -13,6 +13,7 @@ public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.MTU
 public import FictionetLayerLink.Groups.Link_destination
+public import FictionetLayerLink.Groups.Link_stale_would_fill_active
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_wake
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_wrap
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_unsent
@@ -76,8 +77,14 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
       let b1 := core.option.Option.is_some o
       if b1
       then
-        ok (fictionet_core.layer.Sending.Now
-          { len := HEADER, requested := (), least := MIN_FRAME })
+        let b2 ←
+          Link.stale_would_fill_active memoryMemoryInst
+            { self with medium := m, nd := n } a
+        if b2
+        then ok fictionet_core.layer.Sending.Later
+        else
+          ok (fictionet_core.layer.Sending.Now
+            { len := HEADER, requested := (), least := MIN_FRAME })
       else
         match a with
         | fictionet_core.addresses.Address.V4 _ =>

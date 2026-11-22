@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.discovery_Link_ready_owed_offset_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,7 +34,8 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) :
   Result Std.U64
   := do
-  if (self.owed_len > 0#usize) || (self.owed_up_len > 0#usize)
+  let i ← discovery.Link.ready_owed_offset memoryMemoryInst self
+  if (i < self.owed_len) || (self.owed_up_len > 0#usize)
   then ok 0#u64
   else if self.arp_due < self.due
        then ok self.arp_due

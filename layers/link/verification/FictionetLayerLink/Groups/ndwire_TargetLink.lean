@@ -18,8 +18,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::TPID_C]
-    Source: 'layers/link/src/lib.rs' -/
-@[global_simps, irreducible] def TPID_C : Std.U16 := 33024#u16
+/-- [fictionet_layer_link::ndwire::TargetLink]
+    Source: 'layers/link/src/ndwire.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive ndwire.TargetLink where
+| Known : ndwire.TargetLink
+| Resolve : ndwire.TargetLink
 
 end fictionet_layer_link

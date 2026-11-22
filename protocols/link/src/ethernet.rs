@@ -274,10 +274,142 @@ pub fn encode<'a>(request: &Request<'a>) -> Option<FrameEmitter<'a>> {
     }
 }
 
+/// Errors when decoding an Ethernet frame that carries its 4-octet FCS.
+#[derive(Debug)]
+pub enum FcsError {
+    /// A frame framing or length error (IEEE 802.3 / 802.1Q).
+    Frame(Error),
+    /// The 4-octet Frame Check Sequence does not match the CRC-32 (IEEE 802.3 clause 3.2.9).
+    BadFcs,
+}
+
+/// Reflected IEEE 802.3 CRC-32 generator polynomial (bits reversed from `0x04C11DB7`).
+const CRC32_POLY: u32 = 0xedb8_8320;
+
+/// Updates a running inverted IEEE 802.3 CRC-32 state with `bytes`
+/// (IEEE 802.3 clause 3.2.9, LSB-first octet transmission order).
+#[must_use]
+pub fn fcs_update(mut crc: u32, bytes: &[u8]) -> u32 {
+    let mut i = 0;
+    while i < bytes.len() {
+        crc ^= bytes[i] as u32;
+        let mut bit = 0;
+        while bit < 8 {
+            let low = crc & 1;
+            crc >>= 1;
+            if low != 0 {
+                crc ^= CRC32_POLY;
+            }
+            bit += 1;
+        }
+        i += 1;
+    }
+    crc
+}
+
+/// The four IEEE 802.3 clause 3.2.9 Frame Check Sequence octets for `bytes`
+/// (destination address through the end of the pad), in wire transmission order.
+#[must_use]
+pub fn fcs(bytes: &[u8]) -> [u8; 4] {
+    let final_crc = fcs_update(0xffff_ffff, bytes) ^ 0xffff_ffff;
+    final_crc.to_le_bytes()
+}
+
+/// Decodes a whole Ethernet frame ending with its 4-octet FCS, at the envelope
+/// capacity (1996 octets without FCS, 2000 with FCS; IEEE 802.3 clauses 3.2.7,
+/// 3.2.9, 4.2.4.2.1, and 4.2.9).
+pub fn decode_with_fcs(bytes: &[u8]) -> Result<Frame, FcsError> {
+    if bytes.len() < 64 {
+        return Err(FcsError::Frame(Error::TooShort));
+    }
+    let body_len = bytes.len() - 4;
+    if body_len > 1996 {
+        return Err(FcsError::Frame(Error::TooLong));
+    }
+    let body = &bytes[..body_len];
+    let expected = fcs(body);
+    if (bytes[body_len] != expected[0])
+        | (bytes[body_len + 1] != expected[1])
+        | (bytes[body_len + 2] != expected[2])
+        | (bytes[body_len + 3] != expected[3])
+    {
+        return Err(FcsError::BadFcs);
+    }
+    match decode(body) {
+        Ok(frame) => Ok(frame),
+        Err(e) => Err(FcsError::Frame(e)),
+    }
+}
+
+/// An Ethernet frame emitter followed by its 4-octet IEEE 802.3 FCS.
+pub struct FcsFrameEmitter<'a>(Seq<FrameEmitter<'a>, PutArray<4>>);
+
+impl Emit for FcsFrameEmitter<'_> {
+    fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
+        self.0.emit(out)
+    }
+}
+
+/// Refuse invalid requests before writing; pad short frames to 60 octets and
+/// append the 4-octet IEEE 802.3 CRC-32 FCS (64 octets minimum).
+pub fn encode_with_fcs<'a>(request: &Request<'a>) -> Option<FcsFrameEmitter<'a>> {
+    let prepared = match prepare(request) {
+        Some(prepared) => prepared,
+        None => return None,
+    };
+    let hdr_bytes = prepared.header.pz_write();
+    let mut crc = fcs_update(0xffff_ffff, &hdr_bytes);
+    let pad_slice = &PAD[..prepared.padding];
+    let tail = Seq::new(PutBytes::new(request.data), PutBytes::new(pad_slice));
+    let first = PutArray::new(hdr_bytes);
+    let frame_emitter = match prepared.tag {
+        Some(extra) => {
+            let tag_bytes = extra.pz_write();
+            crc = fcs_update(crc, &tag_bytes);
+            let second = PutArray::new(tag_bytes);
+            FrameEmitter::Tagged(Seq::new(first, Seq::new(second, tail)))
+        }
+        None => FrameEmitter::Plain(Seq::new(first, tail)),
+    };
+    crc = fcs_update(crc, request.data);
+    crc = fcs_update(crc, pad_slice);
+    let fcs_bytes = (crc ^ 0xffff_ffff).to_le_bytes();
+    Some(FcsFrameEmitter(Seq::new(
+        frame_emitter,
+        PutArray::new(fcs_bytes),
+    )))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::drive::emit_in;
+
+    #[test]
+    fn fcs_matches_ieee_802_3_vectors_and_round_trips() {
+        assert_eq!(fcs(b"123456789"), [0x26, 0x39, 0xf4, 0xcb]);
+        assert_eq!(fcs(&[0u8; 60]), [0x08, 0x89, 0x12, 0x04]);
+        let req = Request {
+            destination: [0xff; 6],
+            source: [2, 0, 0, 0, 0, 1],
+            tag: None,
+            body: Client::Typed(0x0800),
+            data: &[0x45; 20],
+        };
+        let wire = emit_in(encode_with_fcs(&req).unwrap(), 1);
+        assert_eq!(wire.len(), 64);
+        assert_eq!(&wire[60..64], &fcs(&wire[..60]));
+        let decoded = decode_with_fcs(&wire).unwrap();
+        assert_eq!(decoded.destination, req.destination);
+        assert_eq!(decoded.source, req.source);
+        let mut bad = wire.clone();
+        bad[63] ^= 1;
+        assert!(matches!(decode_with_fcs(&bad), Err(FcsError::BadFcs)));
+        assert!(matches!(
+            decode_with_fcs(&wire[..63]),
+            Err(FcsError::Frame(Error::TooShort))
+        ));
+    }
 
     #[test]
     fn raw_headers_preserve_every_source_and_length_type() {

@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.AddressReport
 public import FictionetInterfacePackets.Groups.AddressRequest
+public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Enabled
-public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
@@ -14,6 +14,7 @@ public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATION_DELAY_MS
 public import FictionetLayerLink.Groups.discovery_active_at
 public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.Link_schedule
+public import FictionetLayerLink.Groups.nd_is_multicast
 public import FictionetLayerLink.Groups.nd_NO_OWN
 public import FictionetLayerLink.Groups.discovery_Link_withdraw_loop
 public import FictionetLayerLink.Groups.nd_Nd_own_capacity
@@ -89,79 +90,86 @@ def discovery.Link.install
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
-  let self1 ← discovery.Link.withdraw memoryMemoryInst self address
-  let i ← nd.Nd.own_capacity memoryMemoryInst self1.nd
-  if self1.nd.own_len = i
-  then ok self1
+  let b ← nd.is_multicast address
+  if ((address = 0#u128) || (address = 1#u128)) || b
+  then ok self
   else
-    let (m, ethernet) ←
-      match self1.medium with
-      | Medium.Ethernet => ok (Medium.Ethernet, true)
-      | Medium.Ip => ok (Medium.Ip, false)
-    let (e, b) ←
-      match self1.nd.enabled with
-      | nd.Enabled.No => ok (nd.Enabled.No, true)
-      | nd.Enabled.Yes => ok (nd.Enabled.Yes, false)
-    let self2 ←
-      if ethernet && b
+    let self1 ← discovery.Link.withdraw memoryMemoryInst self address
+    let i ← nd.Nd.own_capacity memoryMemoryInst self1.nd
+    if self1.nd.own_len = i
+    then ok self1
+    else
+      let (m, ethernet) ←
+        match self1.medium with
+        | Medium.Ethernet => ok (Medium.Ethernet, true)
+        | Medium.Ip => ok (Medium.Ip, false)
+      let (e, b1) ←
+        match self1.nd.enabled with
+        | nd.Enabled.No => ok (nd.Enabled.No, true)
+        | nd.Enabled.Yes => ok (nd.Enabled.Yes, false)
+      let self2 ←
+        if ethernet && b1
+        then
+          do
+          let (delay, n) ←
+            nd.Nd.draw memoryMemoryInst
+              { self1.nd with enabled := nd.Enabled.Yes, enabled_at := now }
+              nd.MAX_RTR_SOLICITATION_DELAY_MS
+          let i1 ← lift (core.num.U64.saturating_add now delay)
+          let i2 ← discovery.active_at i1
+          Link.schedule memoryMemoryInst
+            {
+              self1
+                with
+                medium := m,
+                nd :=
+                  {
+                    n
+                      with
+                      solicitations := 0#u8,
+                      solicit_at := i2,
+                      rs_delay := delay,
+                      last_rs := When.Never
+                  }
+            } i2
+        else
+          ok { self1 with medium := m, nd := { self1.nd with enabled := e } }
+      let (own, self3) ←
+        discovery.Link.new_own memoryMemoryInst self2 now address anycast
+      let (os, assigned_now) ←
+        match own.state with
+        | nd.OwnState.Tentative => ok (nd.OwnState.Tentative, false)
+        | nd.OwnState.Assigned => ok (nd.OwnState.Assigned, true)
+        | nd.OwnState.Duplicate => ok (nd.OwnState.Duplicate, false)
+      let (s, as_mut_back) ←
+        memoryMemoryInst.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut
+          self3.nd.own
+      let (_, index_mut_back) ← Slice.index_mut_usize s self3.nd.own_len
+      let i1 ← self3.nd.own_len + 1#usize
+      let i2 ← self3.nd.generation + 1#u64
+      if assigned_now
       then
-        do
-        let (delay, n) ←
-          nd.Nd.draw memoryMemoryInst
-            { self1.nd with enabled := nd.Enabled.Yes, enabled_at := now }
-            nd.MAX_RTR_SOLICITATION_DELAY_MS
-        let i1 ← lift (core.num.U64.saturating_add now delay)
-        let i2 ← discovery.active_at i1
-        Link.schedule memoryMemoryInst
-          {
-            self1
-              with
-              medium := m,
-              nd :=
-                {
-                  n
-                    with
-                    solicitations := 0#u8,
-                    solicit_at := i2,
-                    rs_delay := delay,
-                    last_rs := When.Never
-                }
-          } i2
-      else ok { self1 with medium := m, nd := { self1.nd with enabled := e } }
-    let (own, self3) ←
-      discovery.Link.new_own memoryMemoryInst self2 now address anycast
-    let (os, assigned_now) ←
-      match own.state with
-      | nd.OwnState.Tentative => ok (nd.OwnState.Tentative, false)
-      | nd.OwnState.Assigned => ok (nd.OwnState.Assigned, true)
-      | nd.OwnState.Duplicate => ok (nd.OwnState.Duplicate, false)
-    let (s, as_mut_back) ←
-      memoryMemoryInst.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut self3.nd.own
-    let (_, index_mut_back) ← Slice.index_mut_usize s self3.nd.own_len
-    let i1 ← self3.nd.own_len + 1#usize
-    let i2 ← self3.nd.generation + 1#u64
-    if assigned_now
-    then
-      let s1 := index_mut_back { own with state := os }
-      let t := as_mut_back s1
-      let (_, self4) ←
-        Link.owe_up memoryMemoryInst
+        let s1 := index_mut_back { own with state := os }
+        let t := as_mut_back s1
+        let (_, self4) ←
+          Link.owe_up memoryMemoryInst
+            {
+              self3
+                with
+                nd :=
+                  { self3.nd with own := t, own_len := i1, generation := i2 }
+            } (OwedUp.Address
+            (fictionet_interface_packets.AddressReport.Assigned address))
+        ok self4
+      else
+        let s1 := index_mut_back { own with state := os }
+        let t := as_mut_back s1
+        ok
           {
             self3
               with
               nd := { self3.nd with own := t, own_len := i1, generation := i2 }
-          } (OwedUp.Address (fictionet_interface_packets.AddressReport.Assigned
-          address))
-      ok self4
-    else
-      let s1 := index_mut_back { own with state := os }
-      let t := as_mut_back s1
-      ok
-        {
-          self3
-            with
-            nd := { self3.nd with own := t, own_len := i1, generation := i2 }
-        }
+          }
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::request]:
     Source: 'layers/link/src/discovery.rs'

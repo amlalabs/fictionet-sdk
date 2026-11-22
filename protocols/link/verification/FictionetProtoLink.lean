@@ -19,6 +19,9 @@ public import FictionetProtoLink.Groups.ethernet_frame_width
 public import FictionetProtoLink.Groups.ethernet_client_type
 public import FictionetProtoLink.Groups.ethernet_minimum_padding
 public import FictionetProtoLink.Groups.ethernet_outer_type
+public import FictionetProtoLink.Groups.ethernet_FcsError
+public import FictionetProtoLink.Groups.ethernet_CRC32_POLY
+public import FictionetProtoLink.Groups.ethernet_FcsFrameEmitter
 public import FictionetProtoLink.Groups.ndp_fixed_Solicitation
 public import FictionetProtoLink.Groups.ndp_fixed_Advertisement
 public import FictionetProtoLink.Groups.ndp_fixed_Neighbor

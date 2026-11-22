@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.When
-public import FictionetLayerLink.Groups.nd_Reach
+public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
-public import FictionetLayerLink.Groups.nd_Nd_earliest_loop
+public import FictionetLayerLink.Groups.nd_Nd_earliest_inactive_loop
 public import FictionetLayerLink.Groups.nd_Nd_first_stale_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -80,6 +80,6 @@ def nd.Nd.victim
     let stale ← nd.Nd.first_stale memoryMemoryInst self
     if stale < count
     then ok stale
-    else nd.Nd.earliest memoryMemoryInst self
+    else nd.Nd.earliest_inactive memoryMemoryInst self
 
 end fictionet_layer_link

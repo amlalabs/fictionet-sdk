@@ -29,23 +29,6 @@ namespace LinkStationSend
 theorem getD_eq {α} (l : List α) (i : Nat) (d : α) (h : i < l.length) : l.getD i d = l[i] := by
   simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h]
 
-theorem be16_spec (b : Slice U8) (a : Usize) (h : a.val + 1 < b.length) :
-    be16 b a ⦃ v => v.val = (b.val.getD a.val 0#u8).val * 256 + (b.val.getD (a.val+1) 0#u8).val ⦄ := by
-  unfold be16
-  step*
-  have hx : i.val < 256 := by scalar_tac
-  have hy : i4.val < 256 := by scalar_tac
-  rw [getD_eq _ _ _ (by scalar_tac), getD_eq _ _ _ (by scalar_tac), ← i_post]
-  have : (b.val)[a.val + 1] = i4 := by rw [i4_post]; simp [i3_post]
-  rw [this]
-  simp only [UScalar.val_or, i2_post, i5_post, i1_post, UScalar.cast_val_eq]
-  simp only [UScalarTy.numBits, U16.size, U16.numBits]
-  rw [Nat.mod_eq_of_lt (by omega : i.val < 2^16), Nat.mod_eq_of_lt (by omega : i4.val < 2^16)]
-  rw [Nat.shiftLeft_eq, Nat.mod_eq_of_lt (by omega)]
-  have e := Nat.shiftLeft_add_eq_or_of_lt (a := i.val) (by omega : i4.val < 2^8)
-  rw [Nat.shiftLeft_eq] at e
-  rw [← e]
-
 theorem six_spec (b : Slice U8) (a : Usize) (h : a.val + 5 < b.length) :
     six b a ⦃ v => v.val = (b.val.drop a.val).take 6 ⦄ := by
   unfold six

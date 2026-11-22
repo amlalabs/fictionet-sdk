@@ -18,6 +18,8 @@ public import FictionetProtoLink.Groups.ndp_fixed_Fixed
 public import FictionetProtoLink.Groups.ndp_option_fixed_Fields
 public import FictionetLayerLink.Groups.ndwire_Gathered
 public import FictionetLayerLink.Groups.nd_Dest6
+public import FictionetLayerLink.Groups.nd_Router6
+public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.ndwire_View_Insts_Fictionet_proto_linkNdpReceiverView_role
 public import FictionetLayerLink.Groups.ndwire_Read
@@ -77,7 +79,8 @@ partial_fixpoint
     Visibility: public -/
 def ndwire.read
   (p : Slice Std.U8) (envelope : ndwire.Envelope) (own : Slice nd.Own)
-  (dests : Slice nd.Dest6) :
+  (dests : Slice nd.Dest6) (cache : Slice nd.Neighbour6)
+  (routers : Slice nd.Router6) :
   Result (Option ndwire.Read)
   := do
   let i ← envelope.start - ndwire.IPV6_HEADER
@@ -91,7 +94,7 @@ def ndwire.read
         extension_length := i,
         security_overhead := 0#usize,
         checksum_destination := none
-      } { own, dests }
+      } { own, dests, cache, routers }
   match r with
   | core.result.Result.Ok m =>
     let s ←
