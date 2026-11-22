@@ -2441,7 +2441,11 @@ impl<M: Memory> TcpConnection<M> {
         } else if self.due(RETRANSMIT) & (self.tcb.snd_una < self.tcb.snd_next) {
             self.timeout();
         } else if self.due(ACK_DUE) {
+            // RFC 9293 section 3.8.6.3: the delay has run out, so the ACK is
+            // owed now and the delayed-ACK timer stops; it is not waiting for
+            // anything more while the ACK waits to be built.
             self.emit_acknowledgment();
+            self.tcb.set_deadline(ACK_DUE, None);
         } else if self.persisting() & self.due(PROBE) {
             self.zero_window_probe();
         } else if self.due(OVERRIDE) {
