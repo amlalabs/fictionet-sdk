@@ -2,6 +2,7 @@ import Asn1ProtoSpec
 import Asn1Properties
 import Library
 import Asn1Header
+import CharsetsRepertoire
 
 /-!
 # The translated contents check meets X.690
@@ -322,42 +323,6 @@ theorem text_byte_eq (a : Bool) :
     asn1.text_byte a = ok (if a then .Ok () else .Err .Charset) := by
   cases a <;> rfl
 
-theorem numeric_eq (b : U8) :
-    asn1.numeric b = ok (decide (Charsets.IsNumeric b.val)) := by
-  unfold asn1.numeric Charsets.IsNumeric
-  simp only [ok.injEq]
-  rw [Bool.eq_iff_iff]
-  simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
-  constructor
-  · intro h; rcases h with ⟨h1, h2⟩ | h3
-    · left; constructor <;> scalar_tac
-    · right; scalar_tac
-  · intro h; rcases h with ⟨h1, h2⟩ | h3
-    · left; constructor <;> scalar_tac
-    · right; scalar_tac
-
-theorem visible_eq (b : U8) :
-    asn1.visible b = ok (decide (Charsets.IsVisible b.val)) := by
-  unfold asn1.visible Charsets.IsVisible
-  simp only [ok.injEq]
-  rw [Bool.eq_iff_iff]
-  simp only [Bool.and_eq_true, decide_eq_true_eq]
-  constructor
-  · intro ⟨h1, h2⟩; constructor <;> scalar_tac
-  · intro ⟨h1, h2⟩; constructor <;> scalar_tac
-
-theorem printable_eq (b : U8) :
-    asn1.printable b = ok (decide (Charsets.IsPrintable b.val)) := by
-  unfold asn1.printable Charsets.IsPrintable
-  simp only [ok.injEq]
-  rw [Bool.eq_iff_iff]
-  simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, List.mem_cons,
-    List.not_mem_nil, or_false]
-  have h := b.bv.isLt
-  constructor
-  · intro h; scalar_tac
-  · intro h; scalar_tac
-
 /-! ## Each type's step and end, from the tag number -/
 
 section Tags
@@ -393,17 +358,29 @@ theorem content_null (hn : s.tag.number = 5#u32) :
 
 theorem content_numeric (hn : s.tag.number = 18#u32) :
     asn1.Check.content_byte s b .Der =
-      (do let a ← asn1.numeric b; let r ← asn1.text_byte a; ok (r, s)) := by
+      (do
+        let i ← lift (core.convert.num.FromU32U8.from b)
+        let a ← fictionet_proto_charsets.repertoire.is_numeric i
+        let r ← asn1.text_byte a
+        ok (r, s)) := by
   unfold asn1.Check.content_byte; rw [hn]; rfl
 
 theorem content_printable (hn : s.tag.number = 19#u32) :
     asn1.Check.content_byte s b .Der =
-      (do let a ← asn1.printable b; let r ← asn1.text_byte a; ok (r, s)) := by
+      (do
+        let i ← lift (core.convert.num.FromU32U8.from b)
+        let a ← fictionet_proto_charsets.repertoire.is_printable i
+        let r ← asn1.text_byte a
+        ok (r, s)) := by
   unfold asn1.Check.content_byte; rw [hn]; rfl
 
 theorem content_visible (hn : s.tag.number = 26#u32) :
     asn1.Check.content_byte s b .Der =
-      (do let a ← asn1.visible b; let r ← asn1.text_byte a; ok (r, s)) := by
+      (do
+        let i ← lift (core.convert.num.FromU32U8.from b)
+        let a ← fictionet_proto_charsets.repertoire.is_visible i
+        let r ← asn1.text_byte a
+        ok (r, s)) := by
   unfold asn1.Check.content_byte; rw [hn]; rfl
 
 theorem content_oid (hn : s.tag.number = 6#u32) :
@@ -769,20 +746,23 @@ theorem text_run (t : asn1.Tag) (hcls : t.class = .Universal) (P : Nat → Prop)
 theorem numeric_content (s : asn1.Check) (b : U8) (hn : s.tag.number = 18#u32) :
     asn1.Check.content_byte s b .Der =
       ok (if Charsets.IsNumeric b.val then .Ok () else .Err .Charset, s) := by
-  rw [content_numeric s b hn, numeric_eq]
-  simp only [bind_tc_ok, bind_ok, text_byte_eq, decide_eq_true_eq]
+  rw [content_numeric s b hn]
+  simp only [lift, bind_tc_ok, bind_ok, CharsetsRepertoire.is_numeric_spec,
+    core.convert.num.FromU32U8.from_val_eq, text_byte_eq, decide_eq_true_eq]
 
 theorem printable_content (s : asn1.Check) (b : U8) (hn : s.tag.number = 19#u32) :
     asn1.Check.content_byte s b .Der =
       ok (if Charsets.IsPrintable b.val then .Ok () else .Err .Charset, s) := by
-  rw [content_printable s b hn, printable_eq]
-  simp only [bind_tc_ok, bind_ok, text_byte_eq, decide_eq_true_eq]
+  rw [content_printable s b hn]
+  simp only [lift, bind_tc_ok, bind_ok, CharsetsRepertoire.is_printable_spec,
+    core.convert.num.FromU32U8.from_val_eq, text_byte_eq, decide_eq_true_eq]
 
 theorem visible_content (s : asn1.Check) (b : U8) (hn : s.tag.number = 26#u32) :
     asn1.Check.content_byte s b .Der =
       ok (if Charsets.IsVisible b.val then .Ok () else .Err .Charset, s) := by
-  rw [content_visible s b hn, visible_eq]
-  simp only [bind_tc_ok, bind_ok, text_byte_eq, decide_eq_true_eq]
+  rw [content_visible s b hn]
+  simp only [lift, bind_tc_ok, bind_ok, CharsetsRepertoire.is_visible_spec,
+    core.convert.num.FromU32U8.from_val_eq, text_byte_eq, decide_eq_true_eq]
 
 theorem text_spec (P : Nat → Prop) (k : Asn1Spec.StringKind)
     (hk : ∀ (c : Asn1Spec.Bytes) chars, Asn1Spec.StringContent k c chars ↔
@@ -1243,12 +1223,12 @@ theorem ia5_byte_eq (s : asn1.Check) (b : U8) :
       ok (if 128 ≤ b.val ∨ (s.escape = true ∧ Final b.val) then (.Err .Charset, s)
         else (.Ok (), { s with escape := escStep s.escape b.val })) := by
   unfold asn1.Check.ia5_byte
+  simp only [lift, bind_tc_ok, bind_ok, CharsetsRepertoire.is_ia5_spec,
+    core.convert.num.FromU32U8.from_val_eq, Charsets.IsIa5]
   by_cases h : 128 ≤ b.val
-  · have : b ≥ 128#u8 := by scalar_tac
-    simp [this, h]
-  · have : ¬ b ≥ 128#u8 := by scalar_tac
-    simp only [this, ↓reduceIte, lift, bind_tc_ok, bind_ok, escape_char_eq,
-      core.convert.num.FromU32U8.from_val_eq, h, false_or, Final]
+  · simp [h, show ¬ b.val < 128 by omega]
+  · simp only [show b.val < 128 by omega, decide_true, ↓reduceIte, lift, bind_tc_ok, bind_ok,
+      escape_char_eq, core.convert.num.FromU32U8.from_val_eq, h, false_or, Final]
 
 /-- An IA5String contents octet is refused when it is above 7F or is the
 final character of an escape sequence. -/
