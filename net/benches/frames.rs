@@ -1,11 +1,13 @@
 //! Diagnostic: every frame of one conversation, on smoltcp and on this
 //! crate, decoded field by field, for comparison. Ethernet link; ARP; the
 //! TCP handshake; two writes of 64 octets and their ACKs; the close from
-//! both ends; a UDP datagram, and one to a port nobody binds.
+//! both ends; a UDP datagram, and one to a port nobody binds. Then the
+//! same conversation over IPv6 link-local addresses, with neighbour
+//! discovery in place of ARP.
 #![allow(warnings, missing_docs, clippy::all, clippy::pedantic, clippy::nursery)]
 
 macro_rules! program {
-    ($name:ident, $net:ident) => {
+    ($name:ident, $net:ident, $v6:expr, $addr:expr) => {
         pub mod $name {
             use std::cell::RefCell;
             use std::collections::VecDeque;
@@ -59,6 +61,10 @@ macro_rules! program {
                 }
             }
 
+            fn addr(last: u8) -> IpAddress {
+                $addr(last)
+            }
+
             pub fn run() -> Vec<(char, Vec<u8>)> {
                 let log: Log = Rc::new(RefCell::new(Vec::new()));
                 let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
@@ -79,7 +85,7 @@ macro_rules! program {
                     let hw = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
                     let mut i = Interface::new(Config::new(hw), d, Instant::from_millis(0));
                     i.update_ip_addrs(|a| {
-                        a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24))
+                        a.push(IpCidr::new(addr(last), if $v6 { 64 } else { 24 }))
                             .unwrap()
                     });
                     i
@@ -100,8 +106,7 @@ macro_rules! program {
                     tcp::SocketBuffer::new(vec![0; 65535]),
                 );
                 c.set_ack_delay(None);
-                c.connect(a.context(), (IpAddress::v4(10, 0, 0, 2), 80), 10000)
-                    .unwrap();
+                c.connect(a.context(), (addr(2), 80), 10000).unwrap();
                 let cli = sa.add(c);
                 let meta = || vec![udp::PacketMetadata::EMPTY; 8];
                 let mut u1 = udp::Socket::new(
@@ -134,9 +139,9 @@ macro_rules! program {
                         }
                     }};
                 }
-                for _ in 0..3 {
+                for _ in 0..(if $v6 { 60 } else { 3 }) {
                     settle!();
-                    now += 1;
+                    now += if $v6 { 50 } else { 1 };
                 }
                 for _ in 0..2 {
                     now += 1;
@@ -153,12 +158,12 @@ macro_rules! program {
                 settle!();
                 now += 1;
                 sa.get_mut::<udp::Socket<'_>>(ua)
-                    .send_slice(&[9; 16], (IpAddress::v4(10, 0, 0, 2), 5001))
+                    .send_slice(&[9; 16], (addr(2), 5001))
                     .unwrap();
                 settle!();
                 now += 1;
                 sa.get_mut::<udp::Socket<'_>>(ua)
-                    .send_slice(&[9; 16], (IpAddress::v4(10, 0, 0, 2), 5999))
+                    .send_slice(&[9; 16], (addr(2), 5999))
                     .unwrap();
                 settle!();
                 let out = log.borrow().clone();
@@ -168,14 +173,106 @@ macro_rules! program {
     };
 }
 
-program!(smol, smoltcp);
-program!(ours, fictionet_net);
+program!(smol, smoltcp, false, |last| IpAddress::v4(10, 0, 0, last));
+program!(ours, fictionet_net, false, |last| IpAddress::v4(
+    10, 0, 0, last
+));
+// smoltcp is built here without IPv6 (the reference of the `against`
+// bench), so the IPv6 conversation runs on this crate alone.
+program!(ours6, fictionet_net, true, |last| IpAddress::v6(
+    0xfe80,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    u16::from(last)
+));
 
 fn be16(b: &[u8], i: usize) -> u16 {
     u16::from_be_bytes([b[i], b[i + 1]])
 }
 fn be32(b: &[u8], i: usize) -> u32 {
     u32::from_be_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]])
+}
+
+fn transport(proto: u8, t: &[u8], side: usize, iss: &mut [Option<u32>; 2]) -> String {
+    let mut s = String::new();
+    if proto == 6 {
+        let flags = t[13];
+        let seq = be32(t, 4);
+        let ack = be32(t, 8);
+        if flags & 2 != 0 {
+            iss[side] = Some(seq);
+        }
+        let rel =
+            |x: u32, base: Option<u32>| base.map(|b| x.wrapping_sub(b) as i64).unwrap_or(x as i64);
+        let names = [
+            (0x02, "S"),
+            (0x10, "."),
+            (0x08, "P"),
+            (0x01, "F"),
+            (0x04, "R"),
+        ];
+        let fl: String = names
+            .iter()
+            .filter(|(b, _)| flags & b != 0)
+            .map(|(_, n)| *n)
+            .collect();
+        let off = ((t[12] >> 4) as usize) * 4;
+        let mut opts = Vec::new();
+        let mut i = 20;
+        while i < off {
+            match t[i] {
+                0 => {
+                    opts.push("eol".to_string());
+                    i += 1;
+                }
+                1 => {
+                    opts.push("nop".to_string());
+                    i += 1;
+                }
+                k => {
+                    let l = t[i + 1] as usize;
+                    let v = &t[i + 2..i + l];
+                    opts.push(match k {
+                        2 => format!("mss {}", be16(v, 0)),
+                        3 => format!("ws {}", v[0]),
+                        4 => "sackok".into(),
+                        8 => "ts".into(),
+                        _ => format!("opt{k}"),
+                    });
+                    i += l;
+                }
+            }
+        }
+        s += &format!(
+            " TCP {}->{} [{fl}] seq {} ack {} win {} data {} opts {:?}",
+            be16(t, 0),
+            be16(t, 2),
+            rel(seq, iss[side]),
+            if flags & 0x10 != 0 {
+                rel(ack, iss[1 - side])
+            } else {
+                0
+            },
+            be16(t, 14),
+            t.len() - off,
+            opts
+        );
+    } else if proto == 17 {
+        s += &format!(
+            " UDP {}->{} len {} sum {:#x}",
+            be16(t, 0),
+            be16(t, 2),
+            be16(t, 4),
+            be16(t, 6)
+        );
+    } else if proto == 1 {
+        s += &format!(" ICMP type {} code {} quoted {}", t[0], t[1], t.len() - 8);
+    }
+    s
 }
 
 fn describe(frames: &[(char, Vec<u8>)]) -> Vec<String> {
@@ -204,79 +301,44 @@ fn describe(frames: &[(char, Vec<u8>)]) -> Vec<String> {
                 p[9]
             );
             let t = &p[ihl..be16(p, 2) as usize];
-            if p[9] == 6 {
-                let flags = t[13];
-                let seq = be32(t, 4);
-                let ack = be32(t, 8);
-                if flags & 2 != 0 {
-                    iss[side] = Some(seq);
+            s += &transport(p[9], t, side, &mut iss);
+        } else if kind == 0x86dd {
+            let p = &f[14..];
+            let end = 40 + be16(p, 4) as usize;
+            s += &format!(
+                " IPv6 {:x}->{:x} next {} hop {} plen {}",
+                u128::from_be_bytes(p[8..24].try_into().unwrap()),
+                u128::from_be_bytes(p[24..40].try_into().unwrap()),
+                p[6],
+                p[7],
+                be16(p, 4)
+            );
+            let t = &p[40..end];
+            if p[6] == 58 {
+                s += &format!(" ICMPv6 type {} code {}", t[0], t[1]);
+                if (135..=136).contains(&t[0]) {
+                    s += &format!(
+                        " flags {:#x} target {:x}",
+                        t[4],
+                        u128::from_be_bytes(t[8..24].try_into().unwrap())
+                    );
                 }
-                let rel = |x: u32, base: Option<u32>| {
-                    base.map(|b| x.wrapping_sub(b) as i64).unwrap_or(x as i64)
+                let fixed = match t[0] {
+                    133 => 8,
+                    134 => 16,
+                    _ => 24,
                 };
-                let names = [
-                    (0x02, "S"),
-                    (0x10, "."),
-                    (0x08, "P"),
-                    (0x01, "F"),
-                    (0x04, "R"),
-                ];
-                let fl: String = names
-                    .iter()
-                    .filter(|(b, _)| flags & b != 0)
-                    .map(|(_, n)| *n)
-                    .collect();
-                let off = ((t[12] >> 4) as usize) * 4;
-                let mut opts = Vec::new();
-                let mut i = 20;
-                while i < off {
-                    match t[i] {
-                        0 => {
-                            opts.push("eol".to_string());
-                            i += 1;
-                        }
-                        1 => {
-                            opts.push("nop".to_string());
-                            i += 1;
-                        }
-                        k => {
-                            let l = t[i + 1] as usize;
-                            let v = &t[i + 2..i + l];
-                            opts.push(match k {
-                                2 => format!("mss {}", be16(v, 0)),
-                                3 => format!("ws {}", v[0]),
-                                4 => "sackok".into(),
-                                8 => "ts".into(),
-                                _ => format!("opt{k}"),
-                            });
-                            i += l;
-                        }
-                    }
+                let mut i = if (133..=137).contains(&t[0]) {
+                    fixed
+                } else {
+                    t.len()
+                };
+                while i + 2 <= t.len() {
+                    s += &format!(" opt{}:{:?}", t[i], &t[i + 2..i + 8 * t[i + 1] as usize]);
+                    i += 8 * (t[i + 1] as usize).max(1);
                 }
-                s += &format!(
-                    " TCP {}->{} [{fl}] seq {} ack {} win {} data {} opts {:?}",
-                    be16(t, 0),
-                    be16(t, 2),
-                    rel(seq, iss[side]),
-                    if flags & 0x10 != 0 {
-                        rel(ack, iss[1 - side])
-                    } else {
-                        0
-                    },
-                    be16(t, 14),
-                    t.len() - off,
-                    opts
-                );
-            } else if p[9] == 17 {
-                s += &format!(
-                    " UDP {}->{} len {} sum {:#x}",
-                    be16(t, 0),
-                    be16(t, 2),
-                    be16(t, 4),
-                    be16(t, 6)
-                );
-            } else if p[9] == 1 {
-                s += &format!(" ICMP type {} code {} quoted {}", t[0], t[1], t.len() - 8);
+            } else {
+                s += &transport(p[6], t, side, &mut iss);
             }
         }
         out.push(s);
@@ -285,7 +347,11 @@ fn describe(frames: &[(char, Vec<u8>)]) -> Vec<String> {
 }
 
 fn main() {
-    for (name, frames) in [("smoltcp", smol::run()), ("fictionet", ours::run())] {
+    for (name, frames) in [
+        ("smoltcp", smol::run()),
+        ("fictionet", ours::run()),
+        ("fictionet IPv6", ours6::run()),
+    ] {
         println!("== {name}");
         for l in describe(&frames) {
             println!("  {l}");

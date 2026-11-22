@@ -32,7 +32,8 @@ def layer.Header.Insts.CoreCloneClone.clone
   := do
   let i ← lift (core.clone.impls.CloneUsize.clone self.len)
   let t ← corecloneCloneInst.clone self.requested
-  ok { len := i, requested := t }
+  let i1 ← lift (core.clone.impls.CloneUsize.clone self.least)
+  ok { len := i, requested := t, least := i1 }
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::Header<R>}]
     Source: 'core/src/layer.rs' -/

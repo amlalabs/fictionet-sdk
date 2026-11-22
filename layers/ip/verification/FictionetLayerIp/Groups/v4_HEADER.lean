@@ -47,11 +47,16 @@ def Ip.header_for
     | fictionet_core.addresses.Address.V6 d =>
       do
       let i ← lift (core.num.U128.from_be_bytes d)
-      let o ← Ip.next_hop6 self i
+      let o ← Ip.hop6 self send.source i
       ok (v6.HEADER, o)
   match hop with
   | none => ok none
   | some next_hop =>
-    ok (some { len, requested := { next_hop, bytes := (), tos := send.tos } })
+    ok (some
+      {
+        len,
+        requested := { next_hop, bytes := (), tos := send.tos },
+        least := 0#usize
+      })
 
 end fictionet_layer_ip

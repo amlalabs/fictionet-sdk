@@ -1162,6 +1162,7 @@ where
                 return Some(Header {
                     len: HEADER + m.len,
                     requested: send_of(resolved(m.local, self.source4, self.source6), m.remote),
+                    least: 0,
                 });
             }
             self.refuse(at);

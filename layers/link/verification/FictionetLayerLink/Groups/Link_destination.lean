@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.nd_Nd_resolved
 public import FictionetLayerLink.Groups.BROADCAST
-public import FictionetLayerLink.Groups.Link
 public import FictionetLayerLink.Groups.Link_lookup
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -26,7 +27,7 @@ namespace fictionet_layer_link
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.destination
-  (self : Link) (hop : fictionet_core.addresses.Address) (now : Std.U64) :
+  (self : Link) (hop : fictionet_core.addresses.Address) :
   Result (Option (Array Std.U8 6#usize))
   := do
   match hop with
@@ -45,7 +46,7 @@ def Link.destination
         ok (some (Array.make 6#usize [ 1#u8, 0#u8, 94#u8, i5, i2, i3 ]))
       else
         let i5 ← lift (core.num.U32.from_be_bytes a)
-        Link.lookup self i5 now
+        Link.lookup self i5 self.now
   | fictionet_core.addresses.Address.V6 a =>
     let i ← Array.index_usize a 0#usize
     if i = 255#u8
@@ -56,9 +57,7 @@ def Link.destination
       let i4 ← Array.index_usize a 15#usize
       ok (some (Array.make 6#usize [ 51#u8, 51#u8, i1, i2, i3, i4 ]))
     else
-      let i1 ← Array.index_usize a 13#usize
-      let i2 ← Array.index_usize a 14#usize
-      let i3 ← Array.index_usize a 15#usize
-      ok (some (Array.make 6#usize [ 51#u8, 51#u8, 255#u8, i1, i2, i3 ]))
+      let i1 ← lift (core.num.U128.from_be_bytes a)
+      nd.Nd.resolved self.nd i1
 
 end fictionet_layer_link

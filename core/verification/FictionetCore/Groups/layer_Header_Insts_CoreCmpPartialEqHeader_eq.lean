@@ -31,7 +31,11 @@ def layer.Header.Insts.CoreCmpPartialEqHeader.eq
   Result Bool
   := do
   if self.len = other.len
-  then corecmpPartialEqInst.eq self.requested other.requested
+  then
+    let b ← corecmpPartialEqInst.eq self.requested other.requested
+    if b
+    then ok (self.least = other.least)
+    else ok false
   else ok false
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::Header<R>> for fictionet_core::layer::Header<R>}]
