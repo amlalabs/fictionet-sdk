@@ -69,16 +69,28 @@ def rules.TcpConnection.open_route
           self
             with
             tcb :=
-              { self.tcb with source_route := none, route_from_user := false }
+              {
+                self.tcb
+                  with
+                  source_route := none,
+                  route_from_user := false,
+                  path_stale := true
+              }
         }
-    else ok self
+    else ok { self with tcb := { self.tcb with path_stale := true } }
   | some _ =>
     ok
       {
         self
           with
           tcb :=
-            { self.tcb with source_route := route, route_from_user := true }
+            {
+              self.tcb
+                with
+                source_route := route,
+                route_from_user := true,
+                path_stale := true
+            }
       }
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::active_open]:

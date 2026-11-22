@@ -152,6 +152,7 @@ structure control.Tcb where
   timer_slack : Std.U64
   initial_rto : Std.U64
   path_mtu : Std.U64
+  path_stale : Bool
   ts_offset : Std.U32
   iss_offset : Std.U32
   keep_idle : Std.U64

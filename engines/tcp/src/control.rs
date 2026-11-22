@@ -587,6 +587,11 @@ pub struct Tcb {
     pub timer_slack: u64,
     pub initial_rto: u64,
     pub path_mtu: u64,
+    /// An input of Eff.snd.MSS (`effective_mss`: the peer's MSS, the
+    /// family, the path MTU, the route's IP options, the Timestamps
+    /// option) changed since `congestion.mss` was last worked out from
+    /// them: the next segment works it out again (`update_path`).
+    pub path_stale: bool,
     pub ts_offset: u32,
     /// RFC 6528 section 3: `F()` of the connection's socket pair.
     pub iss_offset: u32,

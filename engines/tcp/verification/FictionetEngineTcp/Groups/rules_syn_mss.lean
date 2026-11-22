@@ -17,6 +17,7 @@ public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
 public import FictionetEngineTcp.Groups.rules_TcpConnection_ip_option_bytes
 public import FictionetEngineTcp.Groups.rules_has
+public import FictionetEngineTcp.Groups.rules_TcpConnection_near
 public import FictionetEngineTcp.Groups.rules_syn_scale
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -105,7 +106,7 @@ def rules.TcpConnection.negotiate
     else ok 0#u8
   let i2 ← 65535#u64 <<< receive_scale
   let i3 ← control.min64 self.tcb.receive_capacity i2
-  ok
+  rules.TcpConnection.near memoryMemoryInst
     {
       self
         with
@@ -124,7 +125,8 @@ def rules.TcpConnection.negotiate
               receive_scale,
               peer_mss := o,
               ts_recent := o2,
-              last_peer_timestamp := o3
+              last_peer_timestamp := o3,
+              path_stale := true
           },
         marks :=
           {
@@ -133,7 +135,7 @@ def rules.TcpConnection.negotiate
               reduced :=
                 (self.marks.reduced || (iw < self.tcb.congestion.cwnd))
           }
-    }
+    } iw
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::take_syn]:
     Source: 'engines/tcp/src/rules.rs' -/

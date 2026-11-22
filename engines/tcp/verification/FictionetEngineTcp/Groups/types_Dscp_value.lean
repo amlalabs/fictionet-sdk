@@ -146,6 +146,7 @@ def initial_tcb
       timer_slack := c.timer_slack,
       initial_rto := c.initial_rto,
       path_mtu := c.path_mtu,
+      path_stale := true,
       ts_offset := c.ts_offset,
       iss_offset := c.iss_offset,
       keep_idle := c.keep_idle,

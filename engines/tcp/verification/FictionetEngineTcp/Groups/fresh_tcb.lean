@@ -104,7 +104,8 @@ def fresh_tcb (old : control.Tcb) : Result control.Tcb := do
         remote_port := 0#u16,
         source_wait := false,
         send_capacity := 0#u64,
-        receive_capacity := 0#u64
+        receive_capacity := 0#u64,
+        path_stale := true
     }
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::renew]:

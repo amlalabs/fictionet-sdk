@@ -12,7 +12,7 @@ public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.rules_TcpConnection_set_congestion
+public import FictionetEngineTcp.Groups.rules_TcpConnection_near
 public import FictionetEngineTcp.Groups.rules_AckBefore
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

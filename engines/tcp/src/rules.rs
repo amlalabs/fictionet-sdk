@@ -19,11 +19,11 @@ use fictionet_proto_tcp::segment;
 
 use crate::Hold;
 use crate::control::{
-    ACK_DUE, APPLICATION, CYCLE, HALF, KEEP, LARGEST_WINDOW, OVERRIDE, PROBE, RECEIVE_BASE,
-    RETRANSMIT, TIME_WAIT, Tcb, ack_delay_allowed, chosen_threshold, congestion_timeout,
-    duplicate_ack, effective_mss, idle_restart, in_window, initial_window, later, lift_seq,
-    lift_signed, max64, min64, new_ack, older_timestamp, pick, reached, readable, retry_below,
-    sub0, synchronized, wire, writable,
+    ACK_DUE, APPLICATION, CYCLE, HALF, HORIZON, KEEP, LARGEST_WINDOW, OVERRIDE, PROBE,
+    RECEIVE_BASE, RETRANSMIT, TIME_WAIT, Tcb, ack_delay_allowed, chosen_threshold,
+    congestion_timeout, duplicate_ack, effective_mss, idle_restart, in_window, initial_window,
+    later, lift_seq, lift_signed, max64, min64, new_ack, older_timestamp, pick, reached, readable,
+    retry_below, sub0, synchronized, wire, writable,
 };
 use crate::host::rows::Cover;
 use crate::memory::Memory;
@@ -396,6 +396,37 @@ impl<M: Memory> TcpConnection<M> {
             self.marks.reduced = true;
         }
         self.tcb.congestion = c;
+        self.near_congestion();
+    }
+
+    // ---- The spent test's marks (`Tcb::spent`): a rule that moves a
+    // position or counter the test reads marks the test owed when the new
+    // value is within the limit's margin, and the event's end runs it
+    // (`abort_if_spent`).
+
+    /// `value`, a position or counter `Tcb::spent` reads, just moved.
+    pub(crate) const fn near(&mut self, value: u64) {
+        if value >= HORIZON - CYCLE {
+            self.spent_test_owed = true;
+        }
+    }
+
+    /// The congestion counters `Tcb::spent` reads just moved.
+    const fn near_congestion(&mut self) {
+        let c = self.tcb.congestion;
+        self.near(c.cwnd);
+        self.near(c.duplicate_acks);
+        self.near(c.bytes_acked);
+        self.near(c.ssthresh);
+        self.near(c.limited_sent);
+    }
+
+    /// `probe_interval` just moved: `Tcb::spent` reads it against half of
+    /// `HORIZON`.
+    const fn near_probe_interval(&mut self) {
+        if self.tcb.probe_interval >= HORIZON / 2 {
+            self.spent_test_owed = true;
+        }
     }
 
     // ---- Lifted positions.
@@ -580,6 +611,7 @@ impl<M: Memory> TcpConnection<M> {
         t.send_scale = 0;
         t.receive_scale = 0;
         t.timestamps_active = false;
+        t.path_stale = true;
         t.ts_recent = None;
         t.sack_history_len = 0;
         t.sack_peer = false;
@@ -641,6 +673,7 @@ impl<M: Memory> TcpConnection<M> {
         t.send_scale = 0;
         t.receive_scale = 0;
         t.timestamps_active = false;
+        t.path_stale = true;
         t.ts_recent = None;
         t.sack_history_len = 0;
         t.sack_peer = false;
@@ -733,6 +766,7 @@ impl<M: Memory> TcpConnection<M> {
         t.receive_scale = receive_scale;
         t.peer_mss = syn_mss(p);
         t.timestamps_active = stamps;
+        t.path_stale = true;
         t.ts_recent = match p.options.timestamps {
             Some(ts) => Some((ts.value, t.now)),
             None => None,
@@ -761,6 +795,7 @@ impl<M: Memory> TcpConnection<M> {
         t.congestion.cwnd = iw;
         t.congestion.initial = iw;
         self.marks.reduced |= lowered;
+        self.near(iw);
     }
 
     /// The fields a received SYN sets (`receiveSegment`'s LISTEN and
@@ -869,6 +904,7 @@ impl<M: Memory> TcpConnection<M> {
             let fuel = min64(held, sub0(fin_at, old_next));
             self.window.drain(fuel)
         };
+        self.near(old_next + drained);
         let t = &mut self.tcb;
         t.rcv_next = old_next + drained;
         t.rcv_window = sub0(t.rcv_window, drained);
@@ -904,6 +940,9 @@ impl<M: Memory> TcpConnection<M> {
         t.held_fin = None;
         t.rcv_next += 1;
         t.rcv_window = sub0(t.rcv_window, 1);
+        let next = t.rcv_next;
+        self.near(next);
+        let t = &mut self.tcb;
         t.state = match t.state {
             State::Established => State::CloseWait,
             State::FinWaitOne => State::Closing,
@@ -1986,6 +2025,8 @@ impl<M: Memory> TcpConnection<M> {
                 let now = self.tcb.now;
                 self.tcb = old.tcb;
                 self.tcb.now = now;
+                // Every word of the TCB changed: the test runs.
+                self.spent_test_owed = true;
                 self.unsent = 0;
                 self.sent.clear();
                 self.peer.clear();
@@ -2171,6 +2212,7 @@ impl<M: Memory> TcpConnection<M> {
             _ => State::FinWaitOne,
         };
         let _ = self.sent.push_back(s);
+        self.near(start + 1);
         // The FIN is owed: a new entry of the queue.
         self.logged = true;
         self.marks.sent = true;
@@ -2191,6 +2233,7 @@ impl<M: Memory> TcpConnection<M> {
         if self.tcb.congestion.cwnd < saved.cwnd {
             self.marks.reduced = true;
         }
+        self.near_congestion();
         self.send_text(count);
     }
 
@@ -2223,6 +2266,9 @@ impl<M: Memory> TcpConnection<M> {
         }
         self.unsent -= count;
         let _ = self.sent.push_back(s);
+        self.near(start + count);
+        let limited = self.tcb.congestion.limited_sent;
+        self.near(limited);
         // The text is owed: a new entry of the queue.
         self.logged = true;
         self.marks.sent = true;
@@ -2277,6 +2323,7 @@ impl<M: Memory> TcpConnection<M> {
             resent.ts = None;
         }
         resent.transmissions = s.transmissions + 1;
+        self.near(resent.transmissions);
         resent.sent_at = now;
         resent.rto = self.tcb.rto();
         let _ = self.sent.push_front(resent);
@@ -2309,6 +2356,7 @@ impl<M: Memory> TcpConnection<M> {
             let interval = later(t.probe_interval, t.probe_interval);
             t.set_deadline(PROBE, Some(later(now, interval)));
             t.probe_interval = interval;
+            self.near_probe_interval();
             // A segment at SND.NXT - 1 with no text is a keep-alive
             // (`TcpProtoSpec.keepAliveForm`), allowed only with keep-alives
             // on and the connection idle (`KeepAliveOk`); a probe carries an
@@ -2333,6 +2381,7 @@ impl<M: Memory> TcpConnection<M> {
             ..Sent::EMPTY
         };
         self.tcb.snd_next = start + 1;
+        self.near(start + 1);
         self.unsent -= 1;
         self.tcb.last_sent_at = now;
         self.tcb.set_deadline(PROBE, None);
@@ -2540,6 +2589,8 @@ impl<M: Memory> TcpConnection<M> {
         let passed = self.tcb.rcv_next - fin - rest;
         let before = self.tcb.rcv_next - fin - ready;
         self.tcb.delivered += taken;
+        let delivered = self.tcb.delivered;
+        self.near(delivered);
         self.tcb.rcv_window = window;
         if let Some(up) = self.tcb.rcv_up {
             if self.tcb.report_errors {
@@ -2622,6 +2673,7 @@ impl<M: Memory> TcpConnection<M> {
         let stamps = if t.timestamps_active { 12 } else { 0 };
         let mss = effective_mss(t.peer_mss, t.ipv6, mtu, ip_options, stamps);
         t.path_mtu = mtu;
+        t.path_stale = false;
         let old = t.congestion.mss;
         let cwnd = t.congestion.cwnd;
         if mss < old {
@@ -2655,12 +2707,16 @@ impl<M: Memory> TcpConnection<M> {
             return;
         }
         let path = self.tcb.path_mtu;
+        let stale = self.tcb.path_stale;
         let mss = self.tcb.congestion.mss;
         let cwnd = self.tcb.congestion.cwnd;
         self.update_path(mtu);
         let limit = self.payload_limit();
         self.dispatch(limit);
         self.tcb.path_mtu = path;
+        // The size and path are as before the probe: stale as they were,
+        // or when the dispatch changed an input.
+        self.tcb.path_stale |= stale;
         self.tcb.congestion.mss = mss;
         self.tcb.congestion.cwnd = min64(cwnd, self.tcb.congestion.cwnd);
         if self.tcb.congestion.cwnd < cwnd {
@@ -2946,6 +3002,7 @@ impl<M: Memory> TcpConnection<M> {
     /// route the connection saved (MUST-53).
     fn open_route(&mut self, route: Option<Route>) {
         let t = &mut self.tcb;
+        t.path_stale = true;
         match route {
             Some(r) => {
                 t.source_route = Some(r);
@@ -2973,6 +3030,7 @@ impl<M: Memory> TcpConnection<M> {
                 // A new connection: no route of an earlier one's
                 // (MUST-53).
                 self.tcb.source_route = None;
+                self.tcb.path_stale = true;
                 self.tcb.route_from_user = false;
                 if let Some(address) = endpoint.address {
                     self.tcb.local_address = Some(address);
@@ -3339,9 +3397,15 @@ impl<M: Memory> TcpConnection<M> {
         let t = &mut self.tcb;
         if !t.route_from_user & route.is_some() {
             t.source_route = *route;
+            t.path_stale = true;
         }
-        let mtu = self.tcb.path_mtu;
-        self.update_path(mtu);
+        // Eff.snd.MSS (`TcpSpec.updatePath`), worked out again only when
+        // one of its inputs changed since: with the same inputs it gives
+        // the same size, and the update changes nothing.
+        if self.tcb.path_stale {
+            let mtu = self.tcb.path_mtu;
+            self.update_path(mtu);
+        }
         let ce = facts.ce;
         let refresh = self.receive_segment(p, ce);
         let now = self.tcb.now;
@@ -3766,12 +3830,21 @@ impl<M: Memory> TcpConnection<M> {
     /// The end of every event: a connection the event left spent aborts
     /// itself (`abort_spent`), its reset and its notices owed like
     /// any event's, and starts a fresh TCB (`renew`).
+    /// The test runs only when a rule of the event marked it owed (`near`):
+    /// every position and counter it reads is below its limit's margin
+    /// after the last event, and only a marked move brings one within it.
     pub(crate) fn abort_if_spent(&mut self) {
+        if !self.spent_test_owed {
+            return;
+        }
+        self.spent_test_owed = false;
         if self.spent() {
             self.begin_event();
             self.abort_spent();
             self.finish_event(false);
             self.renew();
+            // The fresh TCB's words are far from their limits.
+            self.spent_test_owed = false;
         }
     }
 
@@ -3843,6 +3916,7 @@ impl<M: Memory> TcpConnection<M> {
         let interval = self.persist_interval(rto);
         self.tcb.set_deadline(PROBE, probe);
         self.tcb.probe_interval = interval;
+        self.near_probe_interval();
         let keep = self.keep_deadline();
         self.tcb.set_deadline(KEEP, keep);
         let override_at = self.override_deadline();
@@ -4178,6 +4252,7 @@ fn syn_state(t: &mut Tcb, passive: bool) {
     }
     t.scaling &= passive;
     t.timestamps_active &= passive;
+    t.path_stale = true;
     t.ecn_active &= passive;
     t.echo_ce = false;
     t.cwr_pending = false;

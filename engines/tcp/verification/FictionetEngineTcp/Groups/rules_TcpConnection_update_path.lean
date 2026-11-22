@@ -67,7 +67,8 @@ def rules.TcpConnection.update_path
               self.tcb
                 with
                 congestion := { self.tcb.congestion with cwnd := i, mss },
-                path_mtu := mtu
+                path_mtu := mtu,
+                path_stale := false
             },
           marks := { self.marks with reduced := true }
       }
@@ -81,7 +82,8 @@ def rules.TcpConnection.update_path
               self.tcb
                 with
                 congestion := { self.tcb.congestion with cwnd := i, mss },
-                path_mtu := mtu
+                path_mtu := mtu,
+                path_stale := false
             }
       }
 

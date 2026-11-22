@@ -94,7 +94,8 @@ def rules.syn_state
         echo_ce := false,
         cwr_pending := false,
         sack_trigger := none,
-        sack_history_len := 0#usize
+        sack_history_len := 0#usize,
+        path_stale := true
     }
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::start_syn]:

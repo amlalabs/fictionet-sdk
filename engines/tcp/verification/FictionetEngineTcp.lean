@@ -217,6 +217,7 @@ public import FictionetEngineTcp.Groups.rules_TcpConnection_override_deadline
 public import FictionetEngineTcp.Groups.rules_TcpConnection_keep_alive_eligible
 public import FictionetEngineTcp.Groups.rules_TcpConnection_persist_interval
 public import FictionetEngineTcp.Groups.rules_TcpConnection_persisting
+public import FictionetEngineTcp.Groups.rules_TcpConnection_near_probe_interval
 public import FictionetEngineTcp.Groups.tells_Tells_moment
 public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
 public import FictionetEngineTcp.Groups.tells_Tells_impl_closed
@@ -263,7 +264,7 @@ public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.TcpConnection_spent
 public import FictionetEngineTcp.Groups.rules_TcpConnection_deliver
 public import FictionetEngineTcp.Groups.send_texts
-public import FictionetEngineTcp.Groups.rules_TcpConnection_set_congestion
+public import FictionetEngineTcp.Groups.rules_TcpConnection_near
 public import FictionetEngineTcp.Groups.TcpConnection_tick_due
 public import FictionetEngineTcp.Groups.TcpConnection_end
 public import FictionetEngineTcp.Groups.rules_TcpConnection_r2_count_reached

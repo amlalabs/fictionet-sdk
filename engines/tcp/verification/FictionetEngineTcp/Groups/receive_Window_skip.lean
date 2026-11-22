@@ -9,6 +9,7 @@ public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.receive_Window_impl_ready
 public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
+public import FictionetEngineTcp.Groups.rules_TcpConnection_near
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit_acknowledgment
 public import FictionetEngineTcp.Groups.rules_TcpConnection_receive_window
 @[expose] public section
@@ -84,63 +85,36 @@ def rules.TcpConnection.consume
     let i ← self.tcb.rcv_next - fin
     let passed ← i - rest
     let before ← i - ready
-    let i1 ← self.tcb.delivered + taken
+    let delivered ← self.tcb.delivered + taken
     let self1 ←
-      match self.tcb.rcv_up with
+      rules.TcpConnection.near memoryMemoryInst
+        { self with tcb := { self.tcb with delivered }, window := w } delivered
+    let self2 ←
+      match self1.tcb.rcv_up with
       | none =>
-        ok
-          {
-            self
-              with
-              tcb := { self.tcb with rcv_window := window, delivered := i1 },
-              window := w
-          }
+        ok { self1 with tcb := { self1.tcb with rcv_window := window } }
       | some up =>
-        if self.tcb.report_errors
+        if self1.tcb.report_errors
         then
           if passed < up
           then
             do
-            let i2 ← up - passed
+            let i1 ← up - passed
             rules.TcpConnection.report memoryMemoryInst
-              {
-                self
-                  with
-                  tcb :=
-                    { self.tcb with rcv_window := window, delivered := i1 },
-                  window := w
-              } (types.Report.Urgent i2)
+              { self1 with tcb := { self1.tcb with rcv_window := window } }
+              (types.Report.Urgent i1)
           else
             if before < up
             then
               rules.TcpConnection.report memoryMemoryInst
-                {
-                  self
-                    with
-                    tcb :=
-                      { self.tcb with rcv_window := window, delivered := i1 },
-                    window := w
-                } (types.Report.Urgent 0#u64)
+                { self1 with tcb := { self1.tcb with rcv_window := window } }
+                (types.Report.Urgent 0#u64)
             else
-              ok
-                {
-                  self
-                    with
-                    tcb :=
-                      { self.tcb with rcv_window := window, delivered := i1 },
-                    window := w
-                }
-        else
-          ok
-            {
-              self
-                with
-                tcb := { self.tcb with rcv_window := window, delivered := i1 },
-                window := w
-            }
-    let i2 ← control.Tcb.advertised self1.tcb
-    if i2 > old_advertised
-    then rules.TcpConnection.emit_acknowledgment memoryMemoryInst self1
-    else ok self1
+              ok { self1 with tcb := { self1.tcb with rcv_window := window } }
+        else ok { self1 with tcb := { self1.tcb with rcv_window := window } }
+    let i1 ← control.Tcb.advertised self2.tcb
+    if i1 > old_advertised
+    then rules.TcpConnection.emit_acknowledgment memoryMemoryInst self2
+    else ok self2
 
 end fictionet_engine_tcp
