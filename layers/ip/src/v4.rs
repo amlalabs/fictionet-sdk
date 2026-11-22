@@ -1,6 +1,6 @@
 //! IPv4 (RFC 791, RFC 1122 section 3.2) and `ICMPv4` (RFC 792).
 
-use fictionet_codec::checksum::internet;
+use fictionet_codec::checksum::{Internet, internet};
 use fictionet_core::layer::Arrival;
 use fictionet_interface_datagrams::{Datagram, Errored, Specific, Up, Upward};
 use fictionet_interface_packets::{LinkCast, Taken};
@@ -36,6 +36,11 @@ fn put32(b: &mut [u8], at: usize, value: u32) {
     b[at..at + 4].copy_from_slice(&value.to_be_bytes());
 }
 
+/// Writes `value` big-endian at `at`.
+fn put64(b: &mut [u8], at: usize, value: u64) {
+    b[at..at + 8].copy_from_slice(&value.to_be_bytes());
+}
+
 /// What an IPv4 header says, once its form is checked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct V4 {
@@ -65,10 +70,29 @@ pub fn header_ok4(p: &[u8]) -> Option<V4> {
         return None;
     }
     let first = p[0];
-    if first >> 4 != 4 {
-        return None;
-    }
-    let header = ((first & 15) as usize) * 4;
+    let header = if first == 0x45 {
+        let total = be16(p, 2) as usize;
+        if (total < HEADER) | (total > p.len()) {
+            return None;
+        }
+        if internet(&p[..HEADER]) != 0 {
+            return None;
+        }
+        let flags = be16(p, 6);
+        return Some(V4 {
+            header: HEADER,
+            total,
+            fragment: (flags & 0x3fff) != 0,
+            protocol: p[9],
+            source: be32(p, 12),
+            destination: be32(p, 16),
+        });
+    } else {
+        if first >> 4 != 4 {
+            return None;
+        }
+        ((first & 15) as usize) * 4
+    };
     if (header < HEADER) | (header > p.len()) {
         return None;
     }
@@ -97,6 +121,8 @@ pub fn header_ok4(p: &[u8]) -> Option<V4> {
 /// option one octet (End of Option List, No Operation) or a type, a length
 /// of at least two within the area, and its data; no source route, which a
 /// host that does not forward cannot follow on (RFC 1122 section 3.2.1.8).
+#[cold]
+#[inline(never)]
 const fn options_ok(area: &[u8]) -> bool {
     let mut at = 0;
     while at < area.len() {
@@ -265,7 +291,13 @@ fn datagram<'a, M: Memory>(
 ) -> Datagram<&'a [u8]> {
     let ours = matches!(cast, Cast4::Ours);
     let directed = matches!(cast, Cast4::Broadcast) & (h.destination != u32::MAX);
-    let source_directed = matches!(host.for_us4(h.source), Cast4::Broadcast);
+    // Every IPv4 broadcast address (limited 255.255.255.255, or directed with
+    // prefix < 31) has its low two bits set.
+    let source_directed = if (h.source & 3) == 3 {
+        matches!(host.for_us4(h.source), Cast4::Broadcast)
+    } else {
+        false
+    };
     Datagram {
         packet,
         start: h.header as u32,
@@ -713,23 +745,52 @@ fn send<M: Memory>(host: &mut Host<M>, to: u32, from: u32, d: &[u8], header: usi
 }
 
 /// Writes a twenty-octet header into the front of `out`, a datagram of
+/// `out.len()` octets: version 4, IHL 5, `tos`, Total Length, `id`, no
+/// flags and offset 0, `ttl`, `protocol`, the addresses and the header
+/// checksum (RFC 791 section 3.1). The checksum is computed directly from
+/// the header fields without reading `out` back, and the header is written
+/// in three wide stores.
+#[inline(always)]
+pub fn write_header_tos(
+    out: &mut [u8],
+    tos: u8,
+    protocol: u8,
+    ttl: u8,
+    id: u16,
+    source: u32,
+    destination: u32,
+) {
+    let total = out.len() as u16;
+    let ver_tos = 0x4500u16 | u16::from(tos);
+    let ttl_proto = (u16::from(ttl) << 8) | u16::from(protocol);
+    let sum = Internet::of_total(
+        u64::from(ver_tos)
+            + u64::from(total)
+            + u64::from(id)
+            + u64::from(ttl_proto)
+            + u64::from(source)
+            + u64::from(destination),
+    )
+    .value();
+    put64(
+        out,
+        0,
+        (u64::from(ver_tos) << 48) | (u64::from(total) << 32) | (u64::from(id) << 16),
+    );
+    put64(
+        out,
+        8,
+        (u64::from(ttl_proto) << 48) | (u64::from(sum) << 32) | u64::from(source),
+    );
+    put32(out, 16, destination);
+}
+
+/// Writes a twenty-octet header into the front of `out`, a datagram of
 /// `out.len()` octets: version 4, IHL 5, no type of service, Total Length,
 /// `id`, no flags and offset 0, `ttl`, `protocol`, the addresses and the
 /// header checksum (RFC 791 section 3.1). Written in every datagram
 /// sent: part of the fused pass, not a call.
 #[inline(always)]
 pub fn write_header(out: &mut [u8], protocol: u8, ttl: u8, id: u16, source: u32, destination: u32) {
-    let total = out.len() as u16;
-    out[0] = 0x45;
-    out[1] = 0;
-    put16(out, 2, total);
-    put16(out, 4, id);
-    put16(out, 6, 0);
-    out[8] = ttl;
-    out[9] = protocol;
-    put16(out, 10, 0);
-    put32(out, 12, source);
-    put32(out, 16, destination);
-    let sum = internet(&out[..HEADER]);
-    put16(out, 10, sum);
+    write_header_tos(out, 0, protocol, ttl, id, source, destination);
 }

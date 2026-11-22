@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoUdp.Groups.datagram_Addresses
-public import FictionetProtoUdp.Groups.datagram_computed
 public import FictionetProtoUdp.Groups.datagram_transmitted
+public import FictionetProtoUdp.Groups.datagram_computed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -1190,11 +1190,14 @@ impl<M: Memory> Layer for Udp<M> {
         if out.len() != length {
             return;
         }
-        out[HEADER..].copy_from_slice(s.tx.front_data());
         let port = s.port;
         let local = resolved(m.local, source4, source6);
         if let Some(addresses) = udp_addresses(&local, &m.remote) {
-            let _ = datagram::write(&addresses, port, m.port, Checksum::Computed, out);
+            let mut sum = datagram::begin(&addresses, port, m.port, length);
+            let _ = sum.copy(s.tx.front_data(), &mut out[HEADER..]);
+            datagram::seal(port, m.port, length as u16, Checksum::Computed, &sum, out);
+        } else {
+            out[HEADER..].copy_from_slice(s.tx.front_data());
         }
         s.tx.pop();
         self.turn = at + 1;

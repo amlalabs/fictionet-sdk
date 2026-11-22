@@ -53,6 +53,7 @@ public import FictionetLayerIp.Groups.v6_Host_own6_loop
 public import FictionetLayerIp.Groups.v6_be128_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly_base
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot
+public import FictionetLayerIp.Groups.v4_put64
 public import FictionetLayerIp.Groups.v4_put32
 public import FictionetLayerIp.Groups.v4_put16
 public import FictionetLayerIp.Groups.v4_ICMP

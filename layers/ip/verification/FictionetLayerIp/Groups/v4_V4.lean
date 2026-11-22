@@ -48,40 +48,87 @@ def v4.header_ok4 (p : Slice Std.U8) : Result (Option v4.V4) := do
   then ok none
   else
     let first ← Slice.index_usize p 0#usize
-    let i1 ← first >>> 4#i32
-    if i1 != 4#u8
-    then ok none
-    else
-      let i2 ← lift (first &&& 15#u8)
-      let i3 ← lift (UScalar.cast .Usize i2)
-      let header ← i3 * 4#usize
-      let i4 := Slice.len p
-      if (header < v4.HEADER) || (header > i4)
+    if first = 69#u8
+    then
+      let i1 ← v4.be16 p 2#usize
+      let total ← lift (UScalar.cast .Usize i1)
+      let i2 := Slice.len p
+      if (total < v4.HEADER) || (total > i2)
       then ok none
       else
-        let i5 ← v4.be16 p 2#usize
-        let total ← lift (UScalar.cast .Usize i5)
-        let i6 := Slice.len p
-        if (total < header) || (total > i6)
+        let s ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
+            { «end» := v4.HEADER }
+        let i3 ← fictionet_codec.checksum.internet s
+        if i3 != 0#u16
         then ok none
         else
-          let s ←
-            core.slice.index.Slice.index
-              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
-              { «end» := header }
-          let i7 ← fictionet_codec.checksum.internet s
-          if i7 != 0#u16
+          let flags ← v4.be16 p 6#usize
+          let i4 ← lift (flags &&& 16383#u16)
+          let i5 ← Slice.index_usize p 9#usize
+          let i6 ← v4.be32 p 12#usize
+          let i7 ← v4.be32 p 16#usize
+          ok (some
+            {
+              header := v4.HEADER,
+              total,
+              fragment := (i4 != 0#u16),
+              protocol := i5,
+              source := i6,
+              destination := i7
+            })
+    else
+      let i1 ← first >>> 4#i32
+      if i1 != 4#u8
+      then ok none
+      else
+        let i2 ← lift (first &&& 15#u8)
+        let i3 ← lift (UScalar.cast .Usize i2)
+        let header ← i3 * 4#usize
+        let i4 := Slice.len p
+        if (header < v4.HEADER) || (header > i4)
+        then ok none
+        else
+          let i5 ← v4.be16 p 2#usize
+          let total ← lift (UScalar.cast .Usize i5)
+          let i6 := Slice.len p
+          if (total < header) || (total > i6)
           then ok none
           else
-            if header > v4.HEADER
-            then
-              let s1 ←
-                core.slice.index.Slice.index
-                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) p
-                  { start := v4.HEADER, «end» := header }
-              let b ← v4.options_ok s1
-              if b
+            let s ←
+              core.slice.index.Slice.index
+                (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
+                { «end» := header }
+            let i7 ← fictionet_codec.checksum.internet s
+            if i7 != 0#u16
+            then ok none
+            else
+              if header > v4.HEADER
               then
+                let s1 ←
+                  core.slice.index.Slice.index
+                    (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) p
+                    { start := v4.HEADER, «end» := header }
+                let b ← v4.options_ok s1
+                if b
+                then
+                  let flags ← v4.be16 p 6#usize
+                  let i8 ← lift (flags &&& 16383#u16)
+                  let i9 ← Slice.index_usize p 9#usize
+                  let i10 ← v4.be32 p 12#usize
+                  let i11 ← v4.be32 p 16#usize
+                  ok (some
+                    {
+                      header,
+                      total,
+                      fragment := (i8 != 0#u16),
+                      protocol := i9,
+                      source := i10,
+                      destination := i11
+                    })
+                else ok none
+              else
                 let flags ← v4.be16 p 6#usize
                 let i8 ← lift (flags &&& 16383#u16)
                 let i9 ← Slice.index_usize p 9#usize
@@ -96,22 +143,6 @@ def v4.header_ok4 (p : Slice Std.U8) : Result (Option v4.V4) := do
                     source := i10,
                     destination := i11
                   })
-              else ok none
-            else
-              let flags ← v4.be16 p 6#usize
-              let i8 ← lift (flags &&& 16383#u16)
-              let i9 ← Slice.index_usize p 9#usize
-              let i10 ← v4.be32 p 12#usize
-              let i11 ← v4.be32 p 16#usize
-              ok (some
-                {
-                  header,
-                  total,
-                  fragment := (i8 != 0#u16),
-                  protocol := i9,
-                  source := i10,
-                  destination := i11
-                })
 
 /-- [fictionet_layer_ip::v4::refused]:
     Source: 'layers/ip/src/v4.rs'

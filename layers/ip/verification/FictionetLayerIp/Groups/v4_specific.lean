@@ -75,15 +75,20 @@ def v4.datagram
     | v4.Cast4.Broadcast => ok true
     | v4.Cast4.Multicast => ok false
     | v4.Cast4.Not => ok false
-  let c ← v4.Host.for_us4 memoryMemoryInst host h.source
+  let i ← lift (h.source &&& 3#u32)
   let source_directed ←
-    match c with
-    | v4.Cast4.Ours => ok false
-    | v4.Cast4.Broadcast => ok true
-    | v4.Cast4.Multicast => ok false
-    | v4.Cast4.Not => ok false
-  let i ← lift (UScalar.cast .U32 h.header)
-  let i1 ← lift (UScalar.cast .U32 h.total)
+    if i = 3#u32
+    then
+      do
+      let c ← v4.Host.for_us4 memoryMemoryInst host h.source
+      match c with
+      | v4.Cast4.Ours => ok false
+      | v4.Cast4.Broadcast => ok true
+      | v4.Cast4.Multicast => ok false
+      | v4.Cast4.Not => ok false
+    else ok false
+  let i1 ← lift (UScalar.cast .U32 h.header)
+  let i2 ← lift (UScalar.cast .U32 h.total)
   let s ← v4.specific memoryMemoryInst host ours
   let b1 ←
     match link with
@@ -93,8 +98,8 @@ def v4.datagram
   ok
     {
       packet,
-      start := i,
-      «end» := i1,
+      start := i1,
+      «end» := i2,
       specific := s,
       link,
       reply_allowed := ((ours && b1) && (¬ source_directed)),
