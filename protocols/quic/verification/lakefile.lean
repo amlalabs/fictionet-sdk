@@ -54,3 +54,15 @@ package protoQuic where
 @[default_target] lean_lib QuicPacketRfc
 
 @[default_target] lean_lib QuicPacketSplit
+
+@[default_target] lean_lib QuicPacketBits
+
+@[default_target] lean_lib QuicFrameFields
+
+@[default_target] lean_lib QuicWriteFacts
+
+@[default_target] lean_lib QuicWriteBodies
+
+@[default_target] lean_lib QuicFrameWriteRfc
+
+@[default_target] lean_lib QuicIntegerMeaning

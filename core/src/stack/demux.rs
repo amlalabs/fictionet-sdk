@@ -144,7 +144,13 @@ where
         None => false,
     };
     let given = claimed & fits::<P, M, S>(machine, inputs);
-    let did = if Time::due(machine.wake(), now) | given {
+    // A route given the item steps on it; only one given none reads its wake.
+    let stepped = if given {
+        true
+    } else {
+        Time::due(machine.wake(), now)
+    };
+    let did = if stepped {
         let mut item = One(if given { inputs.next() } else { None });
         busy(machine.step(now, &mut item), now)
     } else {
@@ -212,6 +218,57 @@ impl<const N: u8, M: Wake> Wake for On<N, M> {
     }
 }
 
+/// A route's other sides are its machine's: from above, the route takes
+/// what its machine takes.
+impl<const N: u8, I, M: SM<Down<I>>> SM<Down<I>> for On<N, M> {
+    fn step<S: Source<Down<I>>>(&mut self, now: Time, inputs: &mut S) -> Option<Time> {
+        self.0.step(now, inputs)
+    }
+}
+
+impl<const N: u8, I, M: Room<Down<I>>> Room<Down<I>> for On<N, M> {
+    fn room(&self) -> bool {
+        self.0.room()
+    }
+
+    fn room_for(&self, item: &Down<I>) -> bool {
+        self.0.room_for(item)
+    }
+}
+
+/// Upward, the route gives what its machine gives up.
+impl<const N: u8, O, M: Source<Up<O>>> Source<Up<O>> for On<N, M> {
+    fn next(&mut self) -> Option<Up<O>> {
+        self.0.next()
+    }
+
+    fn ready(&self) -> &[Up<O>] {
+        self.0.ready()
+    }
+
+    fn skip(&mut self, n: usize) {
+        self.0.skip(n);
+    }
+
+    fn front(&self) -> Option<&Up<O>> {
+        self.0.front()
+    }
+
+    fn discard(&mut self) {
+        self.0.discard();
+    }
+
+    fn octets(&self) -> (&[u8], &[u8]) {
+        self.0.octets()
+    }
+}
+
+impl<const N: u8, O, M: Holds<Up<O>>> Holds<Up<O>> for On<N, M> {
+    fn holds(&self) -> bool {
+        self.0.holds()
+    }
+}
+
 /// A type that names a protocol number. The second form of a route takes
 /// its number from one.
 pub trait Number {
@@ -273,6 +330,55 @@ impl<K, M: Wake> Wake for Of<K, M> {
     }
 }
 
+/// The second form's other sides are its machine's, as the first form's.
+impl<K, I, M: SM<Down<I>>> SM<Down<I>> for Of<K, M> {
+    fn step<S: Source<Down<I>>>(&mut self, now: Time, inputs: &mut S) -> Option<Time> {
+        self.1.step(now, inputs)
+    }
+}
+
+impl<K, I, M: Room<Down<I>>> Room<Down<I>> for Of<K, M> {
+    fn room(&self) -> bool {
+        self.1.room()
+    }
+
+    fn room_for(&self, item: &Down<I>) -> bool {
+        self.1.room_for(item)
+    }
+}
+
+impl<K, O, M: Source<Up<O>>> Source<Up<O>> for Of<K, M> {
+    fn next(&mut self) -> Option<Up<O>> {
+        self.1.next()
+    }
+
+    fn ready(&self) -> &[Up<O>] {
+        self.1.ready()
+    }
+
+    fn skip(&mut self, n: usize) {
+        self.1.skip(n);
+    }
+
+    fn front(&self) -> Option<&Up<O>> {
+        self.1.front()
+    }
+
+    fn discard(&mut self) {
+        self.1.discard();
+    }
+
+    fn octets(&self) -> (&[u8], &[u8]) {
+        self.1.octets()
+    }
+}
+
+impl<K, O, M: Holds<Up<O>>> Holds<Up<O>> for Of<K, M> {
+    fn holds(&self) -> bool {
+        self.1.holds()
+    }
+}
+
 /// The machine `M` as the route that claims the items whose number is
 /// `number`. The third form: the number is a field, set at construction.
 pub struct At<M> {
@@ -327,6 +433,55 @@ where
 impl<M: Wake> Wake for At<M> {
     fn wake(&self) -> Option<Time> {
         self.machine.wake()
+    }
+}
+
+/// The third form's other sides are its machine's, as the first form's.
+impl<I, M: SM<Down<I>>> SM<Down<I>> for At<M> {
+    fn step<S: Source<Down<I>>>(&mut self, now: Time, inputs: &mut S) -> Option<Time> {
+        self.machine.step(now, inputs)
+    }
+}
+
+impl<I, M: Room<Down<I>>> Room<Down<I>> for At<M> {
+    fn room(&self) -> bool {
+        self.machine.room()
+    }
+
+    fn room_for(&self, item: &Down<I>) -> bool {
+        self.machine.room_for(item)
+    }
+}
+
+impl<O, M: Source<Up<O>>> Source<Up<O>> for At<M> {
+    fn next(&mut self) -> Option<Up<O>> {
+        self.machine.next()
+    }
+
+    fn ready(&self) -> &[Up<O>] {
+        self.machine.ready()
+    }
+
+    fn skip(&mut self, n: usize) {
+        self.machine.skip(n);
+    }
+
+    fn front(&self) -> Option<&Up<O>> {
+        self.machine.front()
+    }
+
+    fn discard(&mut self) {
+        self.machine.discard();
+    }
+
+    fn octets(&self) -> (&[u8], &[u8]) {
+        self.machine.octets()
+    }
+}
+
+impl<O, M: Holds<Up<O>>> Holds<Up<O>> for At<M> {
+    fn holds(&self) -> bool {
+        self.machine.holds()
     }
 }
 
@@ -516,21 +671,18 @@ impl<T, R: Descend<T>> Source<Down<Outgoing<T>>> for Demux<R> {
             return Some(Down(Outgoing::Unclaimed(number)));
         }
         let count = self.routes.count();
-        let mut found = None;
         let mut at = self.turn;
         let mut tried = 0;
-        while (tried < count) & found.is_none() {
-            found = self.routes.pull(at);
-            at = if at + 1 < count { at + 1 } else { 0 };
+        while tried < count {
+            let after = if at + 1 < count { at + 1 } else { 0 };
+            if let Some(item) = self.routes.pull(at) {
+                self.turn = after;
+                return Some(Down(item));
+            }
+            at = after;
             tried += 1;
         }
-        match found {
-            Some(item) => {
-                self.turn = at;
-                Some(Down(item))
-            }
-            None => None,
-        }
+        None
     }
 }
 

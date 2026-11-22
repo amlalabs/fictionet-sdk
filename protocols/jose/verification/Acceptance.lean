@@ -835,7 +835,7 @@ theorem expired_orders (i : Usize) (q : Rat) (now : U64) (h : expiredValue i = .
     fun _ => ⟨0#usize, 0#usize⟩, by simp [JoseProtoSpec.NamesUnique], fun _ => rfl,
     fun _ => by simp [JoseProtoSpec.lookup], fun _ => ⟨.Other, rfl, by simp⟩,
     fun _ h => by simp [emptyJson] at h, fun _ => rfl, fun _ _ => by simp [emptyJson],
-    fun _ _ h => by simp [emptyJson] at h, fun _ _ _ _ h => by simp [emptyJson] at h,
+    fun _ _ _ _ h => by simp [emptyJson] at h, fun _ _ _ _ h => by simp [emptyJson] at h,
     fun _ _ wrong => by simp at wrong, fun _ _ _ wrong => by simp at wrong,
     recipient1, none0, noClaims, none0, empty_claims_valid, trivial⟩)
   (mutant jwt.validate_claims := fun _ _ _ _ text => ok (.Ok noClaims, text))
@@ -846,7 +846,7 @@ theorem expired_orders (i : Usize) (q : Rat) (now : U64) (h : expiredValue i = .
         (fun _ => rfl) expired_found expired_kind
         (fun i h => by
           by_cases zero : i = 0#usize <;> simp [expiredJson, zero] at h)
-        (fun _ => rfl) (fun _ _ => rfl) (fun _ _ h => by simp [expiredJson] at h)
+        (fun _ => rfl) (fun _ _ => rfl) (fun _ _ _ _ h => by simp [expiredJson] at h)
         (fun _ _ _ _ h => by simp [expiredJson] at h)
         (fun i ss h => by
           by_cases zero : i = 0#usize <;> simp [expiredValue, zero] at h)
@@ -860,14 +860,14 @@ theorem expired_orders (i : Usize) (q : Rat) (now : U64) (h : expiredValue i = .
     rw [← hq] at this
     revert this
     norm_num [recipient1])
-  (pin := 10553380997531883859)
+  (pin := 17816382277848900092)
 
 #rfc_acceptance JoseClaimsRfc.validate_claims_leeway_rfc
   (witness := ⟨Unit, emptyJson, (), none0, [], fun _ => .other, fun _ => none,
     fun _ => ⟨0#usize, 0#usize⟩, by simp [JoseProtoSpec.NamesUnique], fun _ => rfl,
     fun _ => by simp [JoseProtoSpec.lookup], fun _ => ⟨.Other, rfl, by simp⟩,
     fun _ h => by simp [emptyJson] at h, fun _ => rfl, fun _ _ => by simp [emptyJson],
-    fun _ _ h => by simp [emptyJson] at h, fun _ _ _ _ h => by simp [emptyJson] at h,
+    fun _ _ _ _ h => by simp [emptyJson] at h, fun _ _ _ _ h => by simp [emptyJson] at h,
     fun _ _ wrong => by simp at wrong, fun _ _ _ wrong => by simp at wrong,
     recipient1, none0, noClaims, none0, empty_claims_valid, trivial⟩)
   (mutant jwt.validate_claims := fun _ _ _ _ text => ok (.Ok noClaims, text))
@@ -878,7 +878,7 @@ theorem expired_orders (i : Usize) (q : Rat) (now : U64) (h : expiredValue i = .
         (fun _ => rfl) expired_found expired_kind
         (fun i h => by
           by_cases zero : i = 0#usize <;> simp [expiredJson, zero] at h)
-        (fun _ => rfl) (fun _ _ => rfl) (fun _ _ h => by simp [expiredJson] at h)
+        (fun _ => rfl) (fun _ _ => rfl) (fun _ _ _ _ h => by simp [expiredJson] at h)
         (fun _ _ _ _ h => by simp [expiredJson] at h)
         (fun i ss h => by
           by_cases zero : i = 0#usize <;> simp [expiredValue, zero] at h)
@@ -893,7 +893,7 @@ theorem expired_orders (i : Usize) (q : Rat) (now : U64) (h : expiredValue i = .
     rw [← hq] at this
     revert this
     norm_num [recipient1])
-  (pin := 16095979861405040659)
+  (pin := 13572326436366950328)
 
 /-- A JSON view of the example JWT's two objects: `true` is the header and
 `false` the empty claims set. -/
@@ -948,9 +948,8 @@ theorem jwt_parses (bytes : Slice U8) (limits : fictionet_proto_json.Limits) (do
       (∀ i, jwtParser.JsonObjectInst.span doc i = ok (range i)) ∧
       (∀ (i : Usize) (query : Slice U8), jwtParser.JsonObjectInst.string_eq doc bytes i query =
         ok (decide (value i = .text query.val))) ∧
-      (∀ (i : Usize) (query : Slice U8),
-        jwtParser.JsonObjectInst.has_string doc bytes i query = ok true →
-        ∃ ss, value i = .texts ss ∧ query.val ∈ ss) ∧
+      (∀ (i : Usize) (query : Slice U8) (ss : List Bytes), value i = .texts ss →
+        jwtParser.JsonObjectInst.has_string doc bytes i query = ok true → query.val ∈ ss) ∧
       (∀ (i : Usize) (output final : Slice U8) (n : Usize),
         jwtParser.JsonObjectInst.copy_text doc bytes i output = ok (.Ok n, final) →
         final.length = output.length ∧ n.val ≤ output.length ∧
@@ -967,7 +966,7 @@ theorem jwt_parses (bytes : Slice U8) (limits : fictionet_proto_json.Limits) (do
       by rw [hb]; exact JoseVerifyExample.header_object, hdr_unique,
       fun _ => by simp [jwtParser, jwtJson], hdr_found, fun i => ?_, fun i k => ?_,
       fun _ => rfl, fun _ _ => by simp [jwtParser, jwtJson],
-      fun _ _ k => by simp [jwtParser, jwtJson] at k,
+      fun _ _ _ _ k => by simp [jwtParser, jwtJson] at k,
       fun _ _ _ _ k => by simp [jwtParser, jwtJson] at k, fun i ss k => ?_, fun i q now k => ?_⟩
     · rcases hdr_value_cases i with ⟨z, v⟩ | ⟨o, v⟩ | ⟨z, o, v⟩
       · exact ⟨.String, by simp [jwtParser, jwtJson, z], by rw [v]⟩
@@ -993,7 +992,7 @@ theorem jwt_parses (bytes : Slice U8) (limits : fictionet_proto_json.Limits) (do
       fun _ => by simp [jwtParser, jwtJson], fun _ => by simp [JoseProtoSpec.lookup],
       fun _ => ⟨.Other, by simp [jwtParser, jwtJson], by simp⟩,
       fun _ k => by simp [jwtParser, jwtJson] at k, fun _ => rfl,
-      fun _ _ => by simp [jwtParser, jwtJson], fun _ _ k => by simp [jwtParser, jwtJson] at k,
+      fun _ _ => by simp [jwtParser, jwtJson], fun _ _ _ _ k => by simp [jwtParser, jwtJson] at k,
       fun _ _ _ _ k => by simp [jwtParser, jwtJson] at k, fun _ _ k => by simp at k,
       fun _ _ _ k => by simp at k⟩
   · simp [jwtParser, hb, hc] at h
@@ -1127,13 +1126,13 @@ theorem jwt_accepted : ∃ verified final back,
   (mutant jwt.verify_compact_jwt :=
     fun _ _ _ _ _ _ _ workspace => ok (.Ok ⟨0#usize, noClaims⟩, workspace, fun w => w))
   (refutes := fun claim => by
-    obtain ⟨_, _, _, _, ⟨_, _, _, _, _, _, _, _, _, _, onWire, _⟩, _⟩ :=
+    obtain ⟨_, ⟨_, _, _, ⟨_, _, _, _, _, _, _, _, _, _, onWire, _⟩, _⟩, _⟩ :=
       claim model jwtParser edVerifier .cofactored model_decodes model_progress model_decodes_only
         jwt_parses ed_verifies none0 typJwt pk0 recipient1 ws1 ⟨0#usize, noClaims⟩ ws1
         (fun w => w) rfl .acceptViolations
     have len := congrArg List.length onWire
     simp [none0] at len)
-  (pin := 16807447482584362836)
+  (pin := 1324524935434232253)
 
 #rfc_coverage (spec := JoseProtoSpec, JoseRfc)
   JoseProtoSpec.decode64 => JoseVerifyRfc.verify_compact_rfc

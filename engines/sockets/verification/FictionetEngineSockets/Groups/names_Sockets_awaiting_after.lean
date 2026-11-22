@@ -5,7 +5,7 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetInterfaceSockets.Groups.Asked
 public import FictionetInterfaceSockets.Groups.CallError
 public import FictionetInterfaceSockets.Groups.Event
-public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.told_Told
 public import FictionetEngineSockets.Groups.Link
 public import FictionetEngineSockets.Groups.Writing
 @[expose] public section
@@ -134,7 +134,7 @@ def transport.Sockets.refused
             | Record.Connection _ _ => ok (get_mut_back o2)
             | Record.Releasing _ => ok (get_mut_back o2)
             | Record.Opening => ok (get_mut_back o2)
-        Sockets.say MemoryInst { self1 with records := t1 }
+        told.Sockets.say MemoryInst { self1 with records := t1 }
           (fictionet_interface_sockets.Event.Released binding receive send)
       | Record.Waiting _ _ _ _ _ => ok { self1 with records := t }
       | Record.Connection _ _ => ok { self1 with records := t }

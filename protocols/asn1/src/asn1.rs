@@ -13,8 +13,10 @@ use fictionet_core::{Piece, SM, Source, Time};
 pub const MAX_INPUT: usize = 1_048_576;
 /// Maximum nesting depth for constructed elements.
 pub const MAX_DEPTH: usize = 32;
-/// Maximum number of octets in the long form of a definite length.
-pub const MAX_LENGTH_OCTETS: usize = 4;
+/// Maximum number of octets in the long form of a definite length: X.690
+/// 8.1.3.5 c) leaves 126 once the initial octet FF is reserved. A length
+/// that does not fit a `usize` is refused as too long.
+pub const MAX_LENGTH_OCTETS: usize = 126;
 /// Capacity of the header emitter buffer, in bytes.
 pub const HEADER_ROOM: usize = 16;
 pub use fictionet_codec::ber::Extent as Length;
@@ -242,19 +244,7 @@ impl Header {
         let mut used = 0usize;
         put(&mut bytes, &mut used, self.first_octet())?;
         if self.tag.number >= 31 {
-            let mut number = fictionet_codec::ber::PutBase128::new(
-                u128::from(self.tag.number),
-                u128::from(u32::MAX),
-            )
-            .map_err(|_| Error::Tag)?;
-            let Some(output) = bytes.get_mut(used..) else {
-                return Err(Error::TooLong);
-            };
-            let (n, done) = number.emit(output);
-            if !done {
-                return Err(Error::Tag);
-            }
-            used = used.checked_add(n).ok_or(Error::TooLong)?;
+            put_tag_number(&mut bytes, &mut used, self.tag.number)?;
         }
         self.finish_emitter(bytes, used)
     }
@@ -275,16 +265,13 @@ impl Header {
         match self.length {
             Length::Indefinite => put(&mut bytes, &mut used, 128)?,
             Length::Definite(n) => {
-                if n > MAX_INPUT {
-                    return Err(Error::TooLong);
-                }
                 if n < 128 {
                     put(&mut bytes, &mut used, n as u8)?;
                 } else {
                     let width = (usize::BITS - n.leading_zeros()).div_ceil(8);
                     put(&mut bytes, &mut used, 128 | width as u8)?;
-                    // n is at most MAX_INPUT, so it has at most three
-                    // octets and every shift below is under 24 bits.
+                    // width is at most usize::BITS / 8, so every shift
+                    // below is under usize::BITS.
                     let mut remaining = width;
                     while remaining != 0 {
                         remaining -= 1;
@@ -299,6 +286,20 @@ impl Header {
             at: 0,
         })
     }
+}
+/// Writes the subsequent identifier octets of a tag number from 31 up
+/// (X.690 8.1.2.4.2): the number in base 128, most significant group
+/// first, bit 8 set on every group but the last. A u32 has at most five
+/// groups, so every shift is under 32 bits.
+fn put_tag_number(bytes: &mut [u8], used: &mut usize, number: u32) -> Result<(), Error> {
+    let mut remaining = (u32::BITS - number.leading_zeros()).div_ceil(7);
+    while remaining != 0 {
+        remaining -= 1;
+        let group = (number >> (remaining * 7)) as u8 & 0x7f;
+        let octet = if remaining == 0 { group } else { group | 0x80 };
+        put(bytes, used, octet)?;
+    }
+    Ok(())
 }
 fn put(bytes: &mut [u8], used: &mut usize, byte: u8) -> Result<(), Error> {
     let Some(slot) = bytes.get_mut(*used) else {
@@ -373,21 +374,18 @@ impl GetHeader {
                 {
                     return Err(Error::Indefinite);
                 }
-                self.finish_header(length)
+                Ok(Some(self.finish_header(length)))
             }
             _ => Ok(None),
         }
     }
 
-    const fn finish_header(&mut self, length: Length) -> Result<Option<Header>, Error> {
-        if matches!(length, Length::Definite(n) if n > MAX_INPUT) {
-            return Err(Error::TooLong);
-        }
+    const fn finish_header(&mut self, length: Length) -> Header {
         self.phase = 3;
-        Ok(Some(Header {
+        Header {
             tag: self.tag,
             length,
-        }))
+        }
     }
 }
 impl Bytewise for GetHeader {
@@ -1666,6 +1664,30 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn header_lengths_take_any_usize() -> Result<(), Error> {
+        // X.690 8.1.3.5 sets no limit on a definite length but the 126
+        // subsequent octets; the reader takes every length a usize holds.
+        let header = |length| Header {
+            tag: Tag::OCTET_STRING,
+            length: Length::Definite(length),
+        };
+        let found = same_however_cut(|| Header::parser(Rules::Der), &[4, 131, 16, 0, 1])?;
+        assert_eq!(found, [Fed::Last(header(MAX_INPUT + 1))]);
+        let mut wire = vec![4, 0x88];
+        wire.extend_from_slice(&usize::MAX.to_be_bytes());
+        if usize::BITS == 64 {
+            let found = same_however_cut(|| Header::parser(Rules::Der), &wire)?;
+            assert_eq!(found, [Fed::Last(header(usize::MAX))]);
+        }
+        let mut wire = vec![4, 0xFE, 1];
+        wire.extend_from_slice(&[0; 125]);
+        assert_eq!(
+            same_however_cut(|| Header::parser(Rules::Der), &wire),
+            Err(Error::TooLong)
+        );
+        Ok(())
+    }
+    #[test]
     fn headers_roundtrip_all_classes_and_widths() -> Result<(), Error> {
         for class in [
             Class::Universal,
@@ -1680,6 +1702,8 @@ mod tests {
                         Length::Definite(127),
                         Length::Definite(128),
                         Length::Definite(MAX_INPUT),
+                        Length::Definite(MAX_INPUT + 1),
+                        Length::Definite(usize::MAX),
                         Length::Indefinite,
                     ] {
                         for rules in [Rules::Ber, Rules::Der] {

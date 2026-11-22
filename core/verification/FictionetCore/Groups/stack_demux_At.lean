@@ -160,4 +160,154 @@ def stack.demux.At.Insts.Fictionet_coreWake {M : Type _} (WakeInst : Wake M) :
   wake := stack.demux.At.Insts.Fictionet_coreWake.wake WakeInst
 }
 
+/-- [fictionet_core::stack::demux::{impl fictionet_core::SM<fictionet_core::stack::Down<I>> for fictionet_core::stack::demux::At<M>}::step]:
+    Source: 'core/src/stack/demux.rs'
+    Visibility: public -/
+def stack.demux.At.Insts.Fictionet_coreSMDown.step
+  {I : Type _} {M : Type _} {S : Type _} (SMMDownInst : SM M (stack.Down I))
+  (SourceSDownInst : Source S (stack.Down I)) (self : stack.demux.At M)
+  (now : Time) (inputs : S) :
+  Result ((Option Time) × (stack.demux.At M) × S)
+  := do
+  let (o, t, inputs1) ←
+    SMMDownInst.step SourceSDownInst self.machine now inputs
+  ok (o, { self with machine := t }, inputs1)
+
+/-- Trait implementation: [fictionet_core::stack::demux::{impl fictionet_core::SM<fictionet_core::stack::Down<I>> for fictionet_core::stack::demux::At<M>}]
+    Source: 'core/src/stack/demux.rs' -/
+@[reducible]
+def stack.demux.At.Insts.Fictionet_coreSMDown {I : Type _} {M : Type _}
+  (SMMDownInst : SM M (stack.Down I)) : SM (stack.demux.At M) (stack.Down I)
+  := {
+  step := fun {I1 : Type} (SourcePDownInst : Source I1 (stack.Down I)) =>
+    stack.demux.At.Insts.Fictionet_coreSMDown.step SMMDownInst SourcePDownInst
+}
+
+/-- [fictionet_core::stack::demux::{impl fictionet_core::Room<fictionet_core::stack::Down<I>> for fictionet_core::stack::demux::At<M>}::room_for]:
+    Source: 'core/src/stack/demux.rs'
+    Visibility: public -/
+def stack.demux.At.Insts.Fictionet_coreRoomDown.room_for
+  {I : Type _} {M : Type _} (RoomMDownInst : Room M (stack.Down I))
+  (self : stack.demux.At M) (item : stack.Down I) :
+  Result Bool
+  := do
+  RoomMDownInst.room_for self.machine item
+
+/-- [fictionet_core::stack::demux::{impl fictionet_core::Room<fictionet_core::stack::Down<I>> for fictionet_core::stack::demux::At<M>}::room]:
+    Source: 'core/src/stack/demux.rs'
+    Visibility: public -/
+def stack.demux.At.Insts.Fictionet_coreRoomDown.room
+  {I : Type _} {M : Type _} (RoomMDownInst : Room M (stack.Down I))
+  (self : stack.demux.At M) :
+  Result Bool
+  := do
+  RoomMDownInst.room self.machine
+
+/-- Trait implementation: [fictionet_core::stack::demux::{impl fictionet_core::Room<fictionet_core::stack::Down<I>> for fictionet_core::stack::demux::At<M>}]
+    Source: 'core/src/stack/demux.rs' -/
+@[reducible]
+def stack.demux.At.Insts.Fictionet_coreRoomDown {I : Type _} {M : Type _}
+  (RoomMDownInst : Room M (stack.Down I)) : Room (stack.demux.At M) (stack.Down
+  I) := {
+  room := stack.demux.At.Insts.Fictionet_coreRoomDown.room RoomMDownInst
+  room_for := stack.demux.At.Insts.Fictionet_coreRoomDown.room_for
+    RoomMDownInst
+}
+
+/-- [fictionet_core::stack::demux::{impl fictionet_core::Source<fictionet_core::stack::Up<O>> for fictionet_core::stack::demux::At<M>}::octets]:
+    Source: 'core/src/stack/demux.rs'
+    Visibility: public -/
+def stack.demux.At.Insts.Fictionet_coreSourceUp.octets
+  {O : Type _} {M : Type _} (SourceMUpInst : Source M (stack.Up O))
+  (self : stack.demux.At M) :
+  Result ((Slice Std.U8) × (Slice Std.U8))
+  := do
+  SourceMUpInst.octets self.machine
+
+/-- [fictionet_core::stack::demux::{impl fictionet_core::Source<fictionet_core::stack::Up<O>> for fictionet_core::stack::demux::At<M>}::discard]:
+    Source: 'core/src/stack/demux.rs'
+    Visibility: public -/
+def stack.demux.At.Insts.Fictionet_coreSourceUp.discard
+  {O : Type _} {M : Type _} (SourceMUpInst : Source M (stack.Up O))
+  (self : stack.demux.At M) :
+  Result (stack.demux.At M)
+  := do
+  let t ← SourceMUpInst.discard self.machine
+  ok { self with machine := t }
+
+/-- [fictionet_core::stack::demux::{impl fictionet_core::Source<fictionet_core::stack::Up<O>> for fictionet_core::stack::demux::At<M>}::front]:
+    Source: 'core/src/stack/demux.rs'
+    Visibility: public -/
+def stack.demux.At.Insts.Fictionet_coreSourceUp.front
+  {O : Type _} {M : Type _} (SourceMUpInst : Source M (stack.Up O))
+  (self : stack.demux.At M) :
+  Result (Option (stack.Up O))
+  := do
+  SourceMUpInst.front self.machine
+
+/-- [fictionet_core::stack::demux::{impl fictionet_core::Source<fictionet_core::stack::Up<O>> for fictionet_core::stack::demux::At<M>}::skip]:
+    Source: 'core/src/stack/demux.rs'
+    Visibility: public -/
+def stack.demux.At.Insts.Fictionet_coreSourceUp.skip
+  {O : Type _} {M : Type _} (SourceMUpInst : Source M (stack.Up O))
+  (self : stack.demux.At M) (n : Std.Usize) :
+  Result (stack.demux.At M)
+  := do
+  let t ← SourceMUpInst.skip self.machine n
+  ok { self with machine := t }
+
+/-- [fictionet_core::stack::demux::{impl fictionet_core::Source<fictionet_core::stack::Up<O>> for fictionet_core::stack::demux::At<M>}::ready]:
+    Source: 'core/src/stack/demux.rs'
+    Visibility: public -/
+def stack.demux.At.Insts.Fictionet_coreSourceUp.ready
+  {O : Type _} {M : Type _} (SourceMUpInst : Source M (stack.Up O))
+  (self : stack.demux.At M) :
+  Result (Slice (stack.Up O))
+  := do
+  SourceMUpInst.ready self.machine
+
+/-- [fictionet_core::stack::demux::{impl fictionet_core::Source<fictionet_core::stack::Up<O>> for fictionet_core::stack::demux::At<M>}::next]:
+    Source: 'core/src/stack/demux.rs'
+    Visibility: public -/
+def stack.demux.At.Insts.Fictionet_coreSourceUp.next
+  {O : Type _} {M : Type _} (SourceMUpInst : Source M (stack.Up O))
+  (self : stack.demux.At M) :
+  Result ((Option (stack.Up O)) × (stack.demux.At M))
+  := do
+  let (o, t) ← SourceMUpInst.next self.machine
+  ok (o, { self with machine := t })
+
+/-- Trait implementation: [fictionet_core::stack::demux::{impl fictionet_core::Source<fictionet_core::stack::Up<O>> for fictionet_core::stack::demux::At<M>}]
+    Source: 'core/src/stack/demux.rs' -/
+@[reducible]
+def stack.demux.At.Insts.Fictionet_coreSourceUp {O : Type _} {M : Type _}
+  (SourceMUpInst : Source M (stack.Up O)) : Source (stack.demux.At M) (stack.Up
+  O) := {
+  next := stack.demux.At.Insts.Fictionet_coreSourceUp.next SourceMUpInst
+  ready := stack.demux.At.Insts.Fictionet_coreSourceUp.ready SourceMUpInst
+  skip := stack.demux.At.Insts.Fictionet_coreSourceUp.skip SourceMUpInst
+  front := stack.demux.At.Insts.Fictionet_coreSourceUp.front SourceMUpInst
+  discard := stack.demux.At.Insts.Fictionet_coreSourceUp.discard SourceMUpInst
+  octets := stack.demux.At.Insts.Fictionet_coreSourceUp.octets SourceMUpInst
+}
+
+/-- [fictionet_core::stack::demux::{impl fictionet_core::Holds<fictionet_core::stack::Up<O>> for fictionet_core::stack::demux::At<M>}::holds]:
+    Source: 'core/src/stack/demux.rs'
+    Visibility: public -/
+def stack.demux.At.Insts.Fictionet_coreHoldsUp.holds
+  {O : Type _} {M : Type _} (HoldsMUpInst : Holds M (stack.Up O))
+  (self : stack.demux.At M) :
+  Result Bool
+  := do
+  HoldsMUpInst.holds self.machine
+
+/-- Trait implementation: [fictionet_core::stack::demux::{impl fictionet_core::Holds<fictionet_core::stack::Up<O>> for fictionet_core::stack::demux::At<M>}]
+    Source: 'core/src/stack/demux.rs' -/
+@[reducible]
+def stack.demux.At.Insts.Fictionet_coreHoldsUp {O : Type _} {M : Type _}
+  (HoldsMUpInst : Holds M (stack.Up O)) : Holds (stack.demux.At M) (stack.Up O)
+  := {
+  holds := stack.demux.At.Insts.Fictionet_coreHoldsUp.holds HoldsMUpInst
+}
+
 end fictionet_core

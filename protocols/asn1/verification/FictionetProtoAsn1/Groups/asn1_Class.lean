@@ -128,7 +128,6 @@ impl_def asn1.Class.Insts.CoreCmpOrd : core.cmp.Ord asn1.Class := {
   eqInst := asn1.Class.Insts.CoreCmpEq
   partialOrdInst := asn1.Class.Insts.CoreCmpPartialOrdClass
   cmp := asn1.Class.Insts.CoreCmpOrd.cmp
-  max := core.cmp.Ord.max.trait_default asn1.Class.Insts.CoreCmpOrd
   min := core.cmp.Ord.min.trait_default asn1.Class.Insts.CoreCmpOrd
 }
 
