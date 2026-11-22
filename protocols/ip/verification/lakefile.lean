@@ -26,3 +26,5 @@ package protoIp where
 @[default_target] lean_lib Ipv4HeaderRfc
 
 @[default_target] lean_lib Ipv4Options
+
+@[default_target] lean_lib Ipv4Encode
