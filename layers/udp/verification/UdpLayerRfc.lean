@@ -817,7 +817,7 @@ theorem push_parts_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
       (b = false → q' = q ∧ (q.len.val ≠ 0 ∨ met.length = 0 ∨
         pay.length < first.length + second.length)) ∧
       (b = true → ∃ at' len : Usize, len.val = first.length + second.length ∧
-        at'.val + len.val ≤ pay.length ∧
+        at'.val + len.val ≤ pay.length ∧ q.len.val < met.length ∧
         (q.len.val = 0 → UdpRing.Placed pay.length q.tail.val len.val 0 false at'.val) ∧
         (∀ m, q.len.val ≠ 0 → met.val[q.start.val]? = some m →
           UdpRing.Placed pay.length q.tail.val len.val m.offset.val true at'.val) ∧
@@ -882,7 +882,7 @@ theorem push_parts_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
       ok (true, { q2 with «meta» := backM s5, len := i5, tail := n2 }) := by
     unfold Queue.push_parts
     simp [hp, htot, ho, hput1, hput2, hm2, hi3, hslot, hmutM, hs5, hi5]
-  refine ⟨true, _, heq, fun h => by simp at h, fun _ => ⟨at', len, hlenf, by omega, hpl0, hpl1,
+  refine ⟨true, _, heq, fun h => by simp at h, fun _ => ⟨at', len, hlenf, by omega, hqlt, hpl0, hpl1,
     ?_, ?_, ?_, ?_, ?_⟩⟩
   · show refM.as_ref (backM s5) = _
     rw [hbM s5 (by rw [hs5v]; simp [Slice.length])]
@@ -1744,7 +1744,7 @@ theorem take_rfc {M P R : Type}
             ⟨ctx, hctx, hD, hpmem, hrecv, ?_⟩, hnorej⟩
           exact hwait j s p hjn hsj hne hpmem rfl (by rw [remoteOf_eq])
             (by rw [localOf_eq]; exact hpa)
-        · obtain ⟨at', len, hlenv, hat, -, -, hmq, ⟨pay', hpq, hpv⟩, hst, hln, htl⟩ := htrue rfl
+        · obtain ⟨at', len, hlenv, hat, -, -, -, hmq, ⟨pay', hpq, hpv⟩, hst, hln, htl⟩ := htrue rfl
           refine Or.inr ⟨j, s, back, p, D, q', hrm, rfl, rfl, by rw [localOf_eq]; exact hpa,
             ⟨ctx, hctx, hD, hpmem, hrecv, rfl, Or.inl rfl⟩, hnorej, met, pay, at',
             opts.val ++ s2.val, hmet, hpay, ?_, ?_, ?_, ⟨pay', hpq, hpv⟩, hst, hln, ?_⟩
