@@ -2,11 +2,6 @@
 module
 public import Aeneas
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
-public import FictionetProtoHttp3.Groups.Shared0U8_Insts_CoreOpsBitBitAndU8U8_bitand
-public import FictionetProtoHttp3.Groups.Shared0U8_Insts_CoreOpsBitShrI32U8_shr
-public import FictionetProtoHttp3.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
-public import FictionetProtoHttp3.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
-public import FictionetProtoHttp3.Groups.core_slice_Slice_first
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -52,28 +47,23 @@ def http3.varint_at
   (bytes : Slice Std.U8) :
   Result (Option fictionet_proto_quic.quic.varint.VarInt)
   := do
-  let o ← core.slice.Slice.first bytes
-  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let i ← Shared0U8.Insts.CoreOpsBitShrI32U8.shr val 6#i32
+  let b ← core.slice.Slice.is_empty bytes
+  if b
+  then ok none
+  else
+    let first ← Slice.index_usize bytes 0#usize
+    let i ← first >>> 6#i32
     let width ← 1#usize <<< i
-    let o1 ←
+    let o ←
       core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice
         Std.U8) bytes { «end» := width }
-    let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let i1 ← Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand val 63#u8
+    match o with
+    | none => ok none
+    | some octets =>
+      let i1 ← lift (first &&& 63#u8)
       let value ← lift (core.convert.num.FromU64U8.from i1)
-      let value1 ← http3.varint_at_loop val1 value 1#usize
+      let value1 ← http3.varint_at_loop octets value 1#usize
       let i2 ← lift (UScalar.cast .U8 width)
       ok (some { value := value1, width := i2 })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-        fictionet_proto_quic.quic.varint.VarInt residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-      fictionet_proto_quic.quic.varint.VarInt residual
 
 end fictionet_proto_http3

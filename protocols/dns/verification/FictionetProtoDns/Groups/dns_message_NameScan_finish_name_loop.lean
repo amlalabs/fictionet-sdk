@@ -3,6 +3,13 @@ module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_OptFault
 public import FictionetProtoDns.Groups.dns_message_Compressed
+public import FictionetProtoDns.Groups.dns_message_Octet
+public import FictionetProtoDns.Groups.dns_message_NameScan_at_tag
+public import FictionetProtoDns.Groups.dns_message_NameScan_take
+public import FictionetProtoDns.Groups.dns_message_Bitmaps
+public import FictionetProtoDns.Groups.dns_message_DataRule_name_taken
+public import FictionetProtoDns.Groups.dns_message_Bitmaps_byte
+public import FictionetProtoDns.Groups.dns_message_NameScan_record
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -104,5 +111,217 @@ def dns_message.NameScan.finish_name
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Bool (core.convert.FromSame dns_message.Error) residual
     ok (valid, lengths)
+
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::NameScan}::octet]:
+    Source: 'protocols/dns/src/dns/message.rs' -/
+def dns_message.NameScan.octet
+  (self : dns_message.NameScan) (byte : Std.U8)
+  (lengths : Array Std.U8 16384#usize)
+  (labels : Array (Std.U16 × Std.U8) 128#usize) :
+  Result ((core.result.Result Bool dns_message.Error) × dns_message.NameScan
+    × (Array Std.U8 16384#usize))
+  := do
+  let (r, self1) ← dns_message.NameScan.take self byte
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    match val with
+    | dns_message.Octet.Payload =>
+      ok (core.result.Result.Ok false, self1, lengths)
+    | dns_message.Octet.Tag => ok (core.result.Result.Ok false, self1, lengths)
+    | dns_message.Octet.Root =>
+      let (r1, lengths1) ←
+        dns_message.NameScan.finish_name self1 0#u8 lengths labels
+      ok (r1, self1, lengths1)
+    | dns_message.Octet.Pointer target =>
+      let s ← lift (Array.to_slice lengths)
+      let o ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
+          target
+      let r1 ← core.option.Option.ok_or o dns_message.Error.Pointer
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        if val1 = 0#u8
+        then
+          ok (core.result.Result.Err dns_message.Error.Pointer, self1, lengths)
+        else
+          let (r2, lengths1) ←
+            dns_message.NameScan.finish_name self1 val1 lengths labels
+          ok (r2, self1, lengths1)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Bool (core.convert.FromSame dns_message.Error) residual
+        ok (r2, self1, lengths)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Bool (core.convert.FromSame dns_message.Error) residual
+    ok (r1, self1, lengths)
+
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::NameScan}::advance_byte]:
+    Source: 'protocols/dns/src/dns/message.rs' -/
+def dns_message.NameScan.advance_byte
+  (self : dns_message.NameScan) (byte : Std.U8) (offset : Std.Usize)
+  (lengths : Array Std.U8 16384#usize)
+  (labels : Array (Std.U16 × Std.U8) 128#usize) :
+  Result ((core.result.Result Bool dns_message.Error) × dns_message.NameScan
+    × (Array Std.U8 16384#usize) × (Array (Std.U16 × Std.U8) 128#usize))
+  := do
+  let b ← dns_message.NameScan.at_tag self
+  if b
+  then
+    let s ← lift (Array.to_slice lengths)
+    let i := Slice.len s
+    if offset < i
+    then
+      let (r, self1, labels1) ←
+        dns_message.NameScan.record self offset labels
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let (r1, self2, lengths1) ←
+          dns_message.NameScan.octet self1 byte lengths labels1
+        ok (r1, self2, lengths1, labels1)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r1 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Bool (core.convert.FromSame dns_message.Error) residual
+        ok (r1, self1, lengths, labels1)
+    else
+      let (r, self1, lengths1) ←
+        dns_message.NameScan.octet self byte lengths labels
+      ok (r, self1, lengths1, labels)
+  else
+    let (r, self1, lengths1) ←
+      dns_message.NameScan.octet self byte lengths labels
+    ok (r, self1, lengths1, labels)
+
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::NameScan}::byte]:
+    Source: 'protocols/dns/src/dns/message.rs' -/
+def dns_message.NameScan.byte
+  (self : dns_message.NameScan) (byte : Std.U8) (offset : Std.Usize)
+  (lengths : Array Std.U8 16384#usize)
+  (labels : Array (Std.U16 × Std.U8) 128#usize) :
+  Result (dns_message.NameScan × (Array Std.U8 16384#usize) × (Array (Std.U16
+    × Std.U8) 128#usize))
+  := do
+  let (r, b) ←
+    match self.result with
+    | core.result.Result.Ok b1 =>
+      do
+      let b2 ← if b1
+                 then ok false
+                 else ok true
+      ok (self.result, b2)
+    | core.result.Result.Err _ => ok (self.result, false)
+  if b
+  then
+    let (r1, self1, lengths1, labels1) ←
+      dns_message.NameScan.advance_byte { self with result := r } byte offset
+        lengths labels
+    ok ({ self1 with result := r1 }, lengths1, labels1)
+  else ok ({ self with result := r }, lengths, labels)
+
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::DataRule}::advance_byte]:
+    Source: 'protocols/dns/src/dns/message.rs' -/
+def dns_message.DataRule.advance_byte
+  (self : dns_message.DataRule) (byte : Std.U8) (offset : Std.Usize)
+  (lengths : Array Std.U8 16384#usize)
+  (labels : Array (Std.U16 × Std.U8) 128#usize) :
+  Result ((core.result.Result Unit dns_message.Error) × dns_message.DataRule
+    × (Array Std.U8 16384#usize) × (Array (Std.U16 × Std.U8) 128#usize))
+  := do
+  match self with
+  | dns_message.DataRule.Failed _ =>
+    let (r, self1) ← dns_message.DataRule.plain_byte self byte offset
+    ok (r, self1, lengths, labels)
+  | dns_message.DataRule.Opaque =>
+    let (r, self1) ←
+      dns_message.DataRule.plain_byte dns_message.DataRule.Opaque byte offset
+    ok (r, self1, lengths, labels)
+  | dns_message.DataRule.Characters _ _ _ =>
+    let (r, self1) ← dns_message.DataRule.plain_byte self byte offset
+    ok (r, self1, lengths, labels)
+  | dns_message.DataRule.Naptr _ _ _ =>
+    let (r, self1) ← dns_message.DataRule.plain_byte self byte offset
+    ok (r, self1, lengths, labels)
+  | dns_message.DataRule.A6 =>
+    let (r, self1) ←
+      dns_message.DataRule.plain_byte dns_message.DataRule.A6 byte offset
+    ok (r, self1, lengths, labels)
+  | dns_message.DataRule.Names i left tr scan =>
+    match i with
+    | 0#uscalar =>
+      if left != 0#u8
+      then
+        let (scan1, lengths1, labels1) ←
+          dns_message.NameScan.byte scan byte offset lengths labels
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch scan1.result
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue val =>
+          if val
+          then
+            let o ← lift (Usize.checked_add offset 1#usize)
+            let r ← core.option.Option.ok_or o dns_message.Error.Length
+            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r
+            match cf1 with
+            | core.ops.control_flow.ControlFlow.Continue val1 =>
+              let self1 ←
+                dns_message.DataRule.name_taken (dns_message.DataRule.Names i
+                  left tr scan1) val1
+              ok (core.result.Result.Ok (), self1, lengths1, labels1)
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r1 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  Unit (core.convert.FromSame dns_message.Error) residual
+              ok (r1, dns_message.DataRule.Names i left tr scan1, lengths1,
+                labels1)
+          else
+            ok (core.result.Result.Ok (), dns_message.DataRule.Names i left tr
+              scan1, lengths1, labels1)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame dns_message.Error) residual
+          ok (r, dns_message.DataRule.Names i left tr scan1, lengths1, labels1)
+      else
+        let (r, self1) ← dns_message.DataRule.plain_byte self byte offset
+        ok (r, self1, lengths, labels)
+    | _ =>
+      let (r, self1) ← dns_message.DataRule.plain_byte self byte offset
+      ok (r, self1, lengths, labels)
+  | dns_message.DataRule.Options _ _ _ =>
+    let (r, self1) ← dns_message.DataRule.plain_byte self byte offset
+    ok (r, self1, lengths, labels)
+
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::DataRule}::byte]:
+    Source: 'protocols/dns/src/dns/message.rs' -/
+def dns_message.DataRule.byte
+  (self : dns_message.DataRule) (byte : Std.U8) (offset : Std.Usize)
+  (lengths : Array Std.U8 16384#usize)
+  (labels : Array (Std.U16 × Std.U8) 128#usize) :
+  Result (dns_message.DataRule × (Array Std.U8 16384#usize) × (Array (Std.U16
+    × Std.U8) 128#usize))
+  := do
+  let b ←
+    match self with
+    | dns_message.DataRule.Failed _ => ok true
+    | dns_message.DataRule.Opaque => ok false
+    | dns_message.DataRule.Characters _ _ _ => ok false
+    | dns_message.DataRule.Naptr _ _ _ => ok false
+    | dns_message.DataRule.A6 => ok false
+    | dns_message.DataRule.Names _ _ _ _ => ok false
+    | dns_message.DataRule.Options _ _ _ => ok false
+  if b
+  then ok (self, lengths, labels)
+  else
+    let (r, self1, lengths1, labels1) ←
+      dns_message.DataRule.advance_byte self byte offset lengths labels
+    match r with
+    | core.result.Result.Ok _ => ok (self1, lengths1, labels1)
+    | core.result.Result.Err error =>
+      ok (dns_message.DataRule.Failed error, lengths1, labels1)
 
 end fictionet_proto_dns
