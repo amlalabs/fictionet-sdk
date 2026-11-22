@@ -7,8 +7,8 @@ public import FictionetCore.Groups.endpoints_Address_is_v4
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.Upward
-public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.wire_Reading
 public import FictionetEngineTcp.Groups.rules_valid_envelope
@@ -41,21 +41,21 @@ def rules.icmp_reading
   let b ← fictionet_core.endpoints.Address.is_v4 source
   ok { ipv6 := (¬ b), kind := message.kind, code := message.code }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::upward]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::upward]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.upward
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User)
+  Clause0_Bitmap Clause0_Sent)
   (upward : fictionet_interface_datagrams.Upward
   (fictionet_interface_datagrams.Datagram Clause0_Packet)
   (fictionet_interface_datagrams.Errored Clause0_Packet
   fictionet_codec.parse.Span)) (reading : wire.Reading) :
   Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User))
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent))
   := do
   match upward with
   | fictionet_interface_datagrams.Upward.Transport _ d =>

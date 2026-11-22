@@ -23,19 +23,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::met]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::met]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.met
   {M : Type _} {B : Type _} {Clause0_Packet : Type _} {Clause0_Packets :
   Type _} {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent :
-  Type _} {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent
-  Clause0_User)
+  Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User)
-  (source : fictionet_core.addresses.Address) (segment : types.Segment B) :
+  Clause0_Bitmap Clause0_Sent) (source : fictionet_core.addresses.Address)
+  (segment : types.Segment B) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_User)
+    Clause0_Bitmap Clause0_Sent)
   := do
   let «open» ←
     match self.tcb.state with

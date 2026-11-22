@@ -7,7 +7,6 @@ namespace DhcpDirection
 
 open Dhcp
 set_option linter.unusedSimpArgs false
-set_option maxHeartbeats 4000000
 set_option maxRecDepth 4096
 
 syntax "direction_simp" "[" Lean.Parser.Tactic.simpLemma,* "]" : tactic

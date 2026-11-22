@@ -235,11 +235,12 @@ def echoRequestType : icmp.Family → U8
 /-- The translated code check accepts a request exactly when its code is
 zero, as used by the wire specification for conforming echo requests. -/
 theorem echo_request_code (family : icmp.Family) (code : U8) :
-    icmp.check_code family (echoRequestType family) code =
+    icmp.check_received_code family (echoRequestType family) code =
       .ok (if code.val = 0 then .Ok () else .Err .Code) := by
-  have zero : code ≤ (0#u8 : U8) ↔ code.val = 0 := by scalar_tac
+  have zero : code = (0#u8 : U8) ↔ code.val = 0 :=
+    ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq (by rw [h]; rfl)⟩
   cases family <;>
-    change (if code ≤ (0#u8 : U8) then ok (core.result.Result.Ok ()) else ok (core.result.Result.Err icmp.Error.Code)) = _ <;>
+    change (if code = (0#u8 : U8) then ok (core.result.Result.Ok ()) else ok (core.result.Result.Err icmp.Error.Code)) = _ <;>
     simp only [zero] <;> split <;> rfl
 
 #print axioms checksum_verifies

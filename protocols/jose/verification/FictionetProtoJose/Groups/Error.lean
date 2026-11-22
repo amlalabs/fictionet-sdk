@@ -35,6 +35,7 @@ inductive Error where
 | Audience : Error
 | Expired : Error
 | NotYetValid : Error
+| Uri : Error
 
 /-- Trait declaration: [fictionet_proto_jose::compact::Base64Url]
     Source: 'protocols/jose/src/compact.rs'

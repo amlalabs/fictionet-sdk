@@ -5,6 +5,7 @@ public import FictionetProtoX509.Groups.x509_MAX_PEM_LABEL
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_PemEvent
 public import FictionetProtoX509.Groups.x509_PemBlocks_prefix_byte
+public import FictionetProtoX509.Groups.x509_pem_blank
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -73,13 +74,7 @@ def x509.PemBlocks.impl.boundary
   | none =>
     if self.boundary.suffix
     then
-      let b ←
-        match byte with
-        | 32#uscalar => ok true
-        | 9#uscalar => ok true
-        | 11#uscalar => ok true
-        | 12#uscalar => ok true
-        | _ => ok false
+      let b ← x509.pem_blank byte
       if b
       then ok (core.result.Result.Ok false, self)
       else ok (core.result.Result.Err x509.Error.Pem, self)

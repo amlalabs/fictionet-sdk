@@ -9,7 +9,7 @@ public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 public import FictionetEngineTcp.Groups.TcpConnection_deliverable
-public import FictionetEngineTcp.Groups.TcpConnection_send_has_room
+public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 public import FictionetEngineTcp.Groups.Dispatch
 public import FictionetEngineTcp.Groups.rules_TcpConnection_begin_event
 public import FictionetEngineTcp.Groups.TcpConnection_spent
@@ -32,17 +32,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::set_congestion]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::set_congestion]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.set_congestion
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) (c : control.Congestion) :
+  Clause0_Bitmap Clause0_Sent) (c : control.Congestion) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_User)
+    Clause0_Bitmap Clause0_Sent)
   := do
   if c.cwnd < self.tcb.congestion.cwnd
   then
@@ -55,17 +55,17 @@ def rules.TcpConnection.set_congestion
       }
   else ok { self with tcb := { self.tcb with congestion := c } }
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::dispatch_event]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::dispatch_event]:
     Source: 'engines/tcp/src/lib.rs' -/
 def TcpConnection.dispatch_event
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) (plan : Dispatch) :
+  Clause0_Bitmap Clause0_Sent) (plan : Dispatch) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_User)
+    Clause0_Bitmap Clause0_Sent)
   := do
   let self1 ← rules.TcpConnection.begin_event memoryMemoryInst self
   let self2 ←
@@ -81,22 +81,22 @@ def TcpConnection.dispatch_event
       rules.TcpConnection.send_text memoryMemoryInst self3 count
   rules.TcpConnection.finalize memoryMemoryInst self2 false
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::settle]: loop 0:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::settle]: loop 0:
     Source: 'engines/tcp/src/lib.rs' -/
 @[rust_loop]
-def TcpConnection.settle_loop0
+def TcpConnection.settle_loop
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) (going : Bool) :
+  Clause0_Bitmap Clause0_Sent) (going : Bool) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_User)
+    Clause0_Bitmap Clause0_Sent)
   := do
   if going
   then
-    let b ← TcpConnection.send_has_room memoryMemoryInst self
+    let b ← TcpConnection.may_send memoryMemoryInst self
     if b
     then
       let (plan, self1) ← TcpConnection.dispatch_plan memoryMemoryInst self
@@ -106,65 +106,43 @@ def TcpConnection.settle_loop0
         | Dispatch.Fin => ok false
         | Dispatch.Text _ => ok false
       if b1
-      then TcpConnection.settle_loop0 memoryMemoryInst self1 false
+      then TcpConnection.settle_loop memoryMemoryInst self1 false
       else
         let self2 ← TcpConnection.dispatch_event memoryMemoryInst self1 plan
-        TcpConnection.settle_loop0 memoryMemoryInst self2 (self2.tcb.snd_next >
+        TcpConnection.settle_loop memoryMemoryInst self2 (self2.tcb.snd_next >
           self1.tcb.snd_next)
-    else TcpConnection.settle_loop0 memoryMemoryInst self false
+    else TcpConnection.settle_loop memoryMemoryInst self false
   else ok self
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::settle]: loop 1:
-    Source: 'engines/tcp/src/lib.rs' -/
-@[rust_loop]
-def TcpConnection.settle_loop1
-  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
-  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) (delivering : Bool) :
-  Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_User)
-  := do
-  if delivering
-  then
-    let delivering1 ← TcpConnection.delivery_has_room memoryMemoryInst self
-    if delivering1
-    then
-      let self1 ← TcpConnection.deliver_event memoryMemoryInst self
-      TcpConnection.settle_loop1 memoryMemoryInst self1 delivering1
-    else TcpConnection.settle_loop1 memoryMemoryInst self delivering1
-  else ok self
-partial_fixpoint
-
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::settle]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::settle]:
     Source: 'engines/tcp/src/lib.rs' -/
 def TcpConnection.settle
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) :
+  Clause0_Bitmap Clause0_Sent) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_User)
+    Clause0_Bitmap Clause0_Sent)
   := do
   let (o, quiet) ←
     match self.tcb.quiet_until with
     | none => ok (none, false)
     | some d => ok (self.tcb.quiet_until, self.tcb.now < d)
   let self1 ←
-    TcpConnection.settle_loop0 memoryMemoryInst
+    TcpConnection.settle_loop memoryMemoryInst
       { self with tcb := { self.tcb with quiet_until := o } } (¬ quiet)
-  let self2 ← TcpConnection.settle_loop1 memoryMemoryInst self1 true
-  let b ← TcpConnection.work_waits memoryMemoryInst self2
+  let b ← TcpConnection.deliverable memoryMemoryInst self1
+  let self2 ←
+    if b
+    then TcpConnection.deliver_event memoryMemoryInst self1
+    else ok self1
   if quiet
-  then ok { self2 with owed := b, tick_at := none }
+  then ok { self2 with tick_at := none }
   else
-    let (o1, self3) ←
-      TcpConnection.next_tick memoryMemoryInst { self2 with owed := b }
+    let (o1, self3) ← TcpConnection.next_tick memoryMemoryInst self2
     ok { self3 with tick_at := o1 }
 
 end fictionet_engine_tcp

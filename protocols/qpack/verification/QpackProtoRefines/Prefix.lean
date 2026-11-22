@@ -136,4 +136,43 @@ theorem required_insert_count_spec (encoded max_entries inserted : U64) (cap : N
       simp only [hz, ↓reduceIte]
       exact ⟨_, rfl, by rw [hspec]; simp [hover', hz']⟩
 
+/-- RFC 9204 section 4.5.1.2, decoder: the Base a sign and Delta Base give
+from the Required Insert Count, or none when it would be negative. The
+Rust refuses a sum past 64 bits, which the spec, over the naturals, never
+does; below that the two agree. -/
+theorem base_of_spec (required delta : U64) (sign : Bool)
+    (hbound : required.val + delta.val ≤ U64.max) :
+    ∃ r, fictionet_proto_qpack.qpack.base_of required sign delta = ok r ∧
+      match r with
+      | .Ok v => Qpack.decodeBase required.val sign delta.val = some v.val
+      | .Err _ => Qpack.decodeBase required.val sign delta.val = none := by
+  unfold fictionet_proto_qpack.qpack.base_of
+  cases sign with
+  | true =>
+    by_cases hle : required ≤ delta
+    · have hle' : required.val ≤ delta.val := hle
+      simp only [hle, ↓reduceIte]
+      exact ⟨_, rfl, by simp [Qpack.decodeBase, hle']⟩
+    · have hlt : ¬ required.val ≤ delta.val := hle
+      simp only [hle, ↓reduceIte]
+      obtain ⟨i, hi, hiv, -⟩ := ok_of_spec (U64.sub_spec (x := required) (y := delta) (by omega))
+      obtain ⟨i1, hi1, hi1v, -⟩ := ok_of_spec (U64.sub_spec (x := i) (y := 1#u64)
+        (by simp; omega))
+      simp only [hi, hi1, bind_ok]
+      refine ⟨_, rfl, ?_⟩
+      simp only [Qpack.decodeBase, hlt, ↓reduceIte, Option.some.injEq]
+      simp at hi1v
+      omega
+  | false =>
+    have ha := U64.checked_add_bv_spec required delta
+    cases hao : U64.checked_add required delta with
+    | none =>
+      rw [hao] at ha
+      simp at ha; omega
+    | some b =>
+      rw [hao] at ha
+      obtain ⟨-, hbv, -⟩ := ha
+      simp only [Bool.false_eq_true, ↓reduceIte, lift_ok, bind_ok]
+      exact ⟨_, rfl, by simp [Qpack.decodeBase, hbv]⟩
+
 end QpackProtoRefines

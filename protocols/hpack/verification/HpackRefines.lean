@@ -13,3 +13,4 @@ public import HpackRefines.Rep
 public import HpackRefines.Decode
 public import HpackRefines.Work
 public import HpackRefines.Top
+public import HpackRefines.Encode

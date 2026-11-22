@@ -41,9 +41,10 @@ theorem AsciiJsonAgreement.member_eq {J : Type} {impl : json.JsonObject J} {doc 
   | some handle => simp [json.member_eq, runs, agrees.string handle query asciiQuery]
 
 private theorem header_name_ascii {fieldName : Slice U8}
-    (used : fieldName.val ∈ [utf8 "alg", utf8 "typ", utf8 "crit", utf8 "b64"]) : IsAscii fieldName.val := by
+    (used : fieldName.val ∈ [utf8 "alg", utf8 "typ", utf8 "crit", utf8 "b64", utf8 "cty"]) :
+    IsAscii fieldName.val := by
   simp only [List.mem_cons, List.not_mem_nil, or_false] at used
-  rcases used with alg | typ | crit | b64 <;>
+  rcases used with alg | typ | crit | b64 | cty <;>
     rw [‹fieldName.val = _›] <;> exact IsAscii.of_all (by decide)
 
 /-- Each occupied string handle is related to its complete decoded text
