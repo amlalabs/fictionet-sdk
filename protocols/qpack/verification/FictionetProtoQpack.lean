@@ -28,6 +28,8 @@ public import FictionetProtoQpack.Groups.decoder_Pair
 public import FictionetProtoQpack.Groups.qpack_STATIC_ROWS
 public import FictionetProtoQpack.Groups.decoder_ring_pair
 public import FictionetProtoQpack.Groups.decoder_Line
+public import FictionetProtoQpack.Groups.decoder_LinesLayout
+public import FictionetProtoQpack.Groups.decoder_Lines
 public import FictionetProtoQpack.Groups.decoder_Scope
 public import FictionetProtoQpack.Groups.decoder_Carrier
 public import FictionetProtoQpack.Groups.decoder_Prefix
@@ -38,6 +40,7 @@ public import FictionetProtoQpack.Groups.decoder_Held
 public import FictionetProtoQpack.Groups.decoder_Outcome
 public import FictionetProtoQpack.Groups.decoder_ParsedInstruction
 public import FictionetProtoQpack.Groups.decoder_EncoderStreamError
+public import FictionetProtoQpack.Groups.decoder_Layout
 public import FictionetProtoQpack.Groups.decoder_Decoder
 public import FictionetProtoQpack.Groups.qpack_ENTRY_OVERHEAD
 public import FictionetProtoQpack.Groups.qpack_error_code_DECOMPRESSION_FAILED

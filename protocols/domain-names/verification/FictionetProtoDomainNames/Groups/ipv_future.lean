@@ -3,7 +3,9 @@ module
 public import Aeneas
 public import FictionetProtoDomainNames.Groups.boundary_loop_body
 public import FictionetProtoDomainNames.Groups.Class
-public import FictionetProtoDomainNames.Groups.all_in_loop_body
+public import FictionetProtoDomainNames.Groups.hex
+public import FictionetProtoDomainNames.Groups.reg_name_loop_body
+public import FictionetProtoDomainNames.Groups.double_colon_loop_body
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -55,5 +57,40 @@ def ipv_future (bytes : Slice Std.U8) : Result Bool := do
                 { start := i3 }
             all_in s1 Class.Future
         else ok false
+
+/-- [fictionet_proto_domain_names::ip_literal]:
+    Source: 'protocols/domain-names/src/lib.rs' -/
+def ip_literal (bytes : Slice Std.U8) : Result Bool := do
+  let i := Slice.len bytes
+  if i < 2#usize
+  then ok false
+  else
+    let i1 := Slice.len bytes
+    let last ← i1 - 1#usize
+    let i2 ← Slice.index_usize bytes 0#usize
+    if i2 != 91#u8
+    then ok false
+    else
+      let i3 ← Slice.index_usize bytes last
+      if i3 != 93#u8
+      then ok false
+      else
+        let inner ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes
+            { start := 1#usize, «end» := last }
+        let b ← ipv6 inner
+        if b
+        then ok true
+        else ipv_future inner
+
+/-- [fictionet_proto_domain_names::uri_host]:
+    Source: 'protocols/domain-names/src/lib.rs'
+    Visibility: public -/
+def uri_host (bytes : Slice Std.U8) : Result Bool := do
+  let b ← reg_name bytes
+  if b
+  then ok true
+  else ip_literal bytes
 
 end fictionet_proto_domain_names

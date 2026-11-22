@@ -12,7 +12,7 @@
 //! block.
 
 use crate::hpack::{ENTRY_OVERHEAD, Indexing, static_entry};
-use crate::table::Table;
+use crate::table::{Row, Table};
 use alloc::vec;
 use alloc::vec::Vec;
 use fictionet_codec::parse::{Bytewise, Fed};
@@ -162,6 +162,51 @@ impl Fields {
         &self.octets[row.start..row.start + row.name + row.value]
     }
 
+    /// Appends the field `name: value` after the fields held, never indexed
+    /// when `never` (RFC 7541 section 6.2.3): the header list an
+    /// [`crate::encoder::Encoder`] encodes is built this way.
+    ///
+    /// # Errors
+    ///
+    /// `TooLarge` when the field does not fit the budget; the fields held
+    /// are then as they were.
+    pub fn push_field(
+        &mut self,
+        name: &[u8],
+        value: &[u8],
+        never: bool,
+    ) -> Result<(), DecodeError> {
+        let start = self.end();
+        self.used = start;
+        match self.extend(name) {
+            Ok(()) => {}
+            Err(error) => return Err(error),
+        }
+        match self.extend(value) {
+            Ok(()) => {}
+            Err(error) => {
+                self.used = start;
+                return Err(error);
+            }
+        }
+        match self.close(start, name.len(), never) {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                self.used = start;
+                Err(error)
+            }
+        }
+    }
+
+    /// Where the octets of the fields held end.
+    fn end(&self) -> usize {
+        if self.count == 0 {
+            return 0;
+        }
+        let row = self.rows[self.count - 1];
+        row.start + row.name + row.value
+    }
+
     const fn clear(&mut self) {
         self.used = 0;
         self.count = 0;
@@ -190,9 +235,9 @@ impl Fields {
     }
 
     /// Appends `length` octets of the table `ring` from position `start`.
-    fn extend_from(
+    fn extend_from<O: AsRef<[u8]> + AsMut<[u8]>, R: AsRef<[Row]> + AsMut<[Row]>>(
         &mut self,
-        ring: &Table,
+        ring: &Table<O, R>,
         start: usize,
         length: usize,
     ) -> Result<(), DecodeError> {
@@ -234,10 +279,11 @@ impl Fields {
 ///
 /// It holds the dynamic table, its maximum size, the protocol's limit on
 /// it, the smallest limit signalled since the last block when that fell
-/// below the maximum, and the integer limits.
+/// below the maximum, and the integer limits. The table is on the octets
+/// `O` and rows `R` the caller provides (`crate::table::layout`).
 #[derive(Debug)]
-pub struct Decoder {
-    table: Table,
+pub struct Decoder<O, R> {
+    table: Table<O, R>,
     max_size: usize,
     limit: usize,
     pending_min: Option<usize>,
@@ -253,23 +299,28 @@ struct Cursor {
     met: bool,
 }
 
-impl Decoder {
-    /// An empty context (`Ctx.initial limit`) whose table never needs more
-    /// than `room` octets: `limit` and every later limit are at most
-    /// `room`. `None` when `limit` is above `room`, or when the name index
-    /// limits admit no one-octet integer: a literal with a new name carries
-    /// a zero index in one octet, which RFC 7541 section 6.2 never subjects
-    /// to a limit.
+impl<O: AsRef<[u8]> + AsMut<[u8]>, R: AsRef<[Row]> + AsMut<[Row]>> Decoder<O, R> {
+    /// An empty context (`Ctx.initial limit`) whose table is on `octets`
+    /// and `rows` and so never needs more than `octets.len()` octets, the
+    /// room: `limit` and every later limit are at most the room. `None`
+    /// when `rows` is not the length `crate::table::layout` gives for the
+    /// room, when `limit` is above the room, or when the name index limits
+    /// admit no one-octet integer: a literal with a new name carries a zero
+    /// index in one octet, which RFC 7541 section 6.2 never subjects to a
+    /// limit.
     #[must_use]
-    pub fn new(room: usize, limit: usize, limits: Limits) -> Option<Self> {
-        if limit > room {
+    pub fn new(octets: O, rows: R, limit: usize, limits: Limits) -> Option<Self> {
+        let Some(ring) = Table::new(octets, rows) else {
+            return None;
+        };
+        if limit > ring.room() {
             return None;
         }
         if limits.name_index.octets_max == 0 {
             return None;
         }
         Some(Self {
-            table: Table::new(room),
+            table: ring,
             max_size: limit,
             limit,
             pending_min: None,
@@ -279,7 +330,7 @@ impl Decoder {
 
     /// The dynamic table.
     #[must_use]
-    pub const fn table(&self) -> &Table {
+    pub const fn table(&self) -> &Table<O, R> {
         &self.table
     }
 
@@ -307,7 +358,7 @@ impl Decoder {
     /// the next block to start with a size update no larger than the
     /// smallest limit since. A limit above the room the table was made with
     /// is refused and changes nothing.
-    pub const fn set_limit(&mut self, limit: usize) -> bool {
+    pub fn set_limit(&mut self, limit: usize) -> bool {
         if limit > self.table.room() {
             return false;
         }

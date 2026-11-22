@@ -30,6 +30,8 @@ open fictionet_proto_huffman
 
 namespace HpackRefines.Work
 
+variable {O R : Type} [so : Store O U8] [sr : Store R table.Row]
+
 theorem bind_ok_inv {α β : Type} {x : Result α} {f : α → Result β} {r : β}
     (h : (x >>= f) = ok r) : ∃ a, x = ok a ∧ f a = ok r := by
   cases x with
@@ -128,35 +130,36 @@ theorem IntRun.of_ok (block : Slice U8) : ∀ (k : Nat) (s : fictionet_proto_pre
 /-! ## The table's `evict_to_loop` -/
 
 /-- The iterations of `evict_to_loop`, the final check included. -/
-inductive EvictRun (max : Usize) : table.Table → Nat →
-    (alloc.vec.Vec U8 × alloc.vec.Vec table.Row × Usize × Usize × Usize) → Prop
-  | done (t : table.Table) (h : ¬ t.size > max) :
+inductive EvictRun (max : Usize) : table.Table O R → Nat →
+    (O × R × Usize × Usize × Usize) → Prop
+  | done (t : table.Table O R) (h : ¬ t.size > max) :
       EvictRun max t 1 (t.octets, t.rows, t.oldest, t.count, t.size)
-  | step {t t1 : table.Table} {n : Nat}
-      {r : alloc.vec.Vec U8 × alloc.vec.Vec table.Row × Usize × Usize × Usize}
-      (h : t.size > max) (he : table.Table.evict_oldest t = ok t1) (rest : EvictRun max t1 n r) :
+  | step {t t1 : table.Table O R} {n : Nat}
+      {r : O × R × Usize × Usize × Usize}
+      (h : t.size > max) (he : table.Table.evict_oldest so.r so.m sr.r sr.m t = ok t1) (rest : EvictRun max t1 n r) :
       EvictRun max t (n + 1) r
 
-theorem EvictRun.realizes {max : Usize} {t : table.Table} {n : Nat}
-    {r : alloc.vec.Vec U8 × alloc.vec.Vec table.Row × Usize × Usize × Usize}
-    (run : EvictRun max t n r) : table.Table.evict_to_loop t max = ok r := by
+theorem EvictRun.realizes {max : Usize} {t : table.Table O R} {n : Nat}
+    {r : O × R × Usize × Usize × Usize}
+    (run : EvictRun max t n r) : table.Table.evict_to_loop so.r so.m sr.r sr.m t max = ok r := by
   induction run with
   | done t h => rw [table.Table.evict_to_loop]; simp [h]
   | step h he rest ih => rw [table.Table.evict_to_loop]; simp [h, he, ih]
 
 
 /-- Evicting from an empty table changes nothing. -/
-theorem evict_oldest_empty (t t1 : table.Table) (hc : t.count = 0#usize)
-    (he : table.Table.evict_oldest t = ok t1) : t1 = t := by
+theorem evict_oldest_empty (t t1 : table.Table O R) (hc : t.count = 0#usize)
+    (he : table.Table.evict_oldest so.r so.m sr.r sr.m t = ok t1) : t1 = t := by
   unfold table.Table.evict_oldest at he
   simp only [hc, ↓reduceIte] at he
   exact (Result.ok_injective he).symm
 
 /-- Evicting from a table with entries drops one. -/
-theorem evict_oldest_count (t t1 : table.Table) (hc : t.count ≠ 0#usize)
-    (he : table.Table.evict_oldest t = ok t1) : t1.count.val + 1 = t.count.val := by
+theorem evict_oldest_count (t t1 : table.Table O R) (hc : t.count ≠ 0#usize)
+    (he : table.Table.evict_oldest so.r so.m sr.r sr.m t = ok t1) : t1.count.val + 1 = t.count.val := by
   unfold table.Table.evict_oldest at he
   simp only [hc, ↓reduceIte] at he
+  obtain ⟨_, -, he⟩ := bind_ok_inv he
   obtain ⟨_, -, he⟩ := bind_ok_inv he
   obtain ⟨_, -, he⟩ := bind_ok_inv he
   obtain ⟨_, -, he⟩ := bind_ok_inv he
@@ -181,8 +184,8 @@ theorem evict_oldest_count (t t1 : table.Table) (hc : t.count ≠ 0#usize)
 
 /-- A run never reaches an empty table that is over the maximum: evicting
 from it would change nothing, forever. -/
-theorem EvictRun.stops {max : Usize} {t : table.Table} {n : Nat}
-    {r : alloc.vec.Vec U8 × alloc.vec.Vec table.Row × Usize × Usize × Usize}
+theorem EvictRun.stops {max : Usize} {t : table.Table O R} {n : Nat}
+    {r : O × R × Usize × Usize × Usize}
     (run : EvictRun max t n r) (hc : t.count = 0#usize) : ¬ t.size > max := by
   induction run with
   | done t h => exact h
@@ -192,8 +195,8 @@ theorem EvictRun.stops {max : Usize} {t : table.Table} {n : Nat}
     exact absurd h (ih hc)
 
 /-- Each iteration but the last evicts one entry. -/
-theorem EvictRun.count {max : Usize} {t : table.Table} {n : Nat}
-    {r : alloc.vec.Vec U8 × alloc.vec.Vec table.Row × Usize × Usize × Usize}
+theorem EvictRun.count {max : Usize} {t : table.Table O R} {n : Nat}
+    {r : O × R × Usize × Usize × Usize}
     (run : EvictRun max t n r) : r.2.2.2.1.val ≤ t.count.val ∧
       n = t.count.val - r.2.2.2.1.val + 1 := by
   induction run with
@@ -206,9 +209,9 @@ theorem EvictRun.count {max : Usize} {t : table.Table} {n : Nat}
     · have := evict_oldest_count t t1 hc he
       omega
 
-theorem EvictRun.of_ok (max : Usize) : ∀ (k : Nat) (t : table.Table) (es : List Hpack.Field)
-    (r : alloc.vec.Vec U8 × alloc.vec.Vec table.Row × Usize × Usize × Usize),
-    es.length = k → TableHolds t es → table.Table.evict_to_loop t max = ok r →
+theorem EvictRun.of_ok (max : Usize) : ∀ (k : Nat) (t : table.Table O R) (es : List Hpack.Field)
+    (r : O × R × Usize × Usize × Usize),
+    es.length = k → TableHolds t es → table.Table.evict_to_loop so.r so.m sr.r sr.m t max = ok r →
     ∃ n, EvictRun max t n r := by
   intro k
   induction k with
@@ -415,26 +418,26 @@ theorem HufRun.of_ok (block : Slice U8) (e : Usize) : ∀ (k : Nat) (out : decod
 /-! ## `decode_loop` -/
 
 /-- The iterations of `decode_loop`, the final check included. -/
-inductive DecodeIter (block : Slice U8) : decoder.Decoder → decoder.Fields → decoder.Cursor → Nat →
-    Status × decoder.Decoder × decoder.Fields → Prop
-  | met {d : decoder.Decoder} {out : decoder.Fields} {c : decoder.Cursor}
+inductive DecodeIter (block : Slice U8) : decoder.Decoder O R → decoder.Fields → decoder.Cursor → Nat →
+    Status × decoder.Decoder O R × decoder.Fields → Prop
+  | met {d : decoder.Decoder O R} {out : decoder.Fields} {c : decoder.Cursor}
       (h : ¬ c.at < Slice.len block) (hm : c.met = true) :
       DecodeIter block d out c 1 (.Ok (), { d with pending_min := none }, out)
-  | unmet {d : decoder.Decoder} {out : decoder.Fields} {c : decoder.Cursor}
+  | unmet {d : decoder.Decoder O R} {out : decoder.Fields} {c : decoder.Cursor}
       (h : ¬ c.at < Slice.len block) (hm : c.met = false) :
       DecodeIter block d out c 1 (.Err .Compression, d, out)
-  | fail {d d1 : decoder.Decoder} {out o1 : decoder.Fields} {c c1 : decoder.Cursor}
+  | fail {d d1 : decoder.Decoder O R} {out o1 : decoder.Fields} {c c1 : decoder.Cursor}
       {x : decoder.DecodeError} (h : c.at < Slice.len block)
-      (hr : decoder.Decoder.representation d block c out = ok (.Err x, d1, c1, o1)) :
+      (hr : decoder.Decoder.representation so.r so.m sr.r sr.m d block c out = ok (.Err x, d1, c1, o1)) :
       DecodeIter block d out c 1 (.Err x, d1, o1)
-  | step {d d1 : decoder.Decoder} {out o1 : decoder.Fields} {c c1 : decoder.Cursor} {n : Nat}
-      {r : Status × decoder.Decoder × decoder.Fields} (h : c.at < Slice.len block)
-      (hr : decoder.Decoder.representation d block c out = ok (.Ok (), d1, c1, o1))
+  | step {d d1 : decoder.Decoder O R} {out o1 : decoder.Fields} {c c1 : decoder.Cursor} {n : Nat}
+      {r : Status × decoder.Decoder O R × decoder.Fields} (h : c.at < Slice.len block)
+      (hr : decoder.Decoder.representation so.r so.m sr.r sr.m d block c out = ok (.Ok (), d1, c1, o1))
       (rest : DecodeIter block d1 o1 c1 n r) : DecodeIter block d out c (n + 1) r
 
-theorem DecodeIter.realizes {block : Slice U8} {d : decoder.Decoder} {out : decoder.Fields}
-    {c : decoder.Cursor} {n : Nat} {r : Status × decoder.Decoder × decoder.Fields}
-    (run : DecodeIter block d out c n r) : decoder.Decoder.decode_loop d block out c = ok r := by
+theorem DecodeIter.realizes {block : Slice U8} {d : decoder.Decoder O R} {out : decoder.Fields}
+    {c : decoder.Cursor} {n : Nat} {r : Status × decoder.Decoder O R × decoder.Fields}
+    (run : DecodeIter block d out c n r) : decoder.Decoder.decode_loop so.r so.m sr.r sr.m d block out c = ok r := by
   induction run with
   | met h hm => rw [decoder.Decoder.decode_loop]; simp [h, hm]
   | unmet h hm => rw [decoder.Decoder.decode_loop]; simp [h, hm]
@@ -443,7 +446,7 @@ theorem DecodeIter.realizes {block : Slice U8} {d : decoder.Decoder} {out : deco
 
 /-- The decoding loop iterates at most once per octet of the block, plus
 one: every representation reads at least one octet. -/
-theorem decode_iterations (block : Slice U8) : ∀ (k : Nat) (d : decoder.Decoder)
+theorem decode_iterations (block : Slice U8) : ∀ (k : Nat) (d : decoder.Decoder O R)
     (cursor : decoder.Cursor) (out : decoder.Fields) (done : List Hpack.Decoded),
     block.length - cursor.at.val = k → cursor.at.val ≤ block.length → BlockHolds d →
     (cursor.met = true → d.max_size.val ≤ d.limit.val) → Arena out done [] →
