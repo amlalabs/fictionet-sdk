@@ -223,8 +223,9 @@ theorem internet_ok (b : Slice U8) : ∃ c, fictionet_codec.checksum.internet b 
 
 /-- The option contents check has nothing to read once it is at the end of
 the header. -/
-theorem contents_end (header : Std.Array U8 60#usize) (L p : Usize) (h : L.val ≤ p.val) :
-    ip.check_v4_option_contents_loop header L p = ok (.Ok ()) := by
+theorem contents_end (header : Std.Array U8 60#usize) (L : Usize) (d : ip.Direction) (p : Usize)
+    (seen : U8) (h : L.val ≤ p.val) :
+    ip.check_v4_option_contents_loop header L d p seen = ok (.Ok ()) := by
   rw [ip.check_v4_option_contents_loop]
   have : ¬ p < L := by scalar_tac
   simp only [this, ↓reduceIte]
