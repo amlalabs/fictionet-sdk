@@ -31,7 +31,10 @@ def conn.Timers.Insts.CoreCmpPartialEqTimers.eq
       if self.time_wait = other.time_wait
       then
         if self.ack = other.ack
-        then ok (self.wake = other.wake)
+        then
+          if self.idle = other.idle
+          then ok (self.wake = other.wake)
+          else ok false
         else ok false
       else ok false
     else ok false

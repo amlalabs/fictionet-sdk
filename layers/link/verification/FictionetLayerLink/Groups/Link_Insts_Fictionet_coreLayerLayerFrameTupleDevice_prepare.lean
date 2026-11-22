@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceFrames.Groups.Device
-public import FictionetLayerLink.Groups.HEADER
-public import FictionetLayerLink.Groups.ARP_LEN
-public import FictionetLayerLink.Groups.Link
+public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.nd_Verdict
 public import FictionetLayerLink.Groups.Link_advance
+public import FictionetLayerLink.Groups.ndwire_fixed_len
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,10 +33,15 @@ def Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.prepare
     fictionet_interface_frames.Device)) × Link)
   := do
   let self1 ← Link.advance self now
-  if self1.owed_len = 0#usize
-  then ok (none, self1)
+  let self2 ←
+    if now >= self1.due
+    then discovery.Link.timers self1 now
+    else ok self1
+  if self2.owed_len = 0#usize
+  then ok (none, self2)
   else
-    let i ← HEADER + ARP_LEN
-    ok (some { len := i, requested := () }, self1)
+    let o ← Array.index_usize self2.owed self2.owed_start
+    let i ← Link.owed_len_of o
+    ok (some { len := i, requested := (), least := 0#usize }, self2)
 
 end fictionet_layer_link

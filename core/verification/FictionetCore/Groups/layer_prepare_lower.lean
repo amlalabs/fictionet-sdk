@@ -63,9 +63,14 @@ def layer.prepare_through
           layer.prepare_lower LayerInst lower2 pending now
         ok (o3, lower3, upper1, pending1)
       | some outer =>
-        let i ← outer.len + unit.len
-        ok (some { outer with len := i }, lower1, upper1, layer.Pending.Upper
-          outer.len unit.requested)
+        let «end» ← outer.len + unit.len
+        if «end» < outer.least
+        then
+          ok (some { outer with len := outer.least, least := 0#usize }, lower1,
+            upper1, layer.Pending.Upper outer.len unit.requested «end»)
+        else
+          ok (some { outer with len := «end», least := 0#usize }, lower1,
+            upper1, layer.Pending.Upper outer.len unit.requested «end»)
   | some _ => ok (o, lower1, upper, layer.Pending.Lower)
 
 end fictionet_core

@@ -26,6 +26,7 @@ namespace fictionet_layer_udp
 structure Socket (M : Type _) (P : Type _) where
   port : Std.U16
   address : Option fictionet_core.addresses.Address
+  remote : Option (fictionet_core.addresses.Address × Std.U16)
   rx : Queue M P
   tx : Queue M P
 

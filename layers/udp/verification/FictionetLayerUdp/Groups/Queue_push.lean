@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerUdp.Groups.Meta
 public import FictionetLayerUdp.Groups.Queue
-public import FictionetLayerUdp.Groups.Queue_place
+public import FictionetLayerUdp.Groups.Queue_reserve
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,13 +37,14 @@ def Queue.push
   Result (Bool × (Queue M P))
   := do
   let i := Slice.len data
-  let o ←
-    Queue.place coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
-      coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self i
+  let (o, self1) ←
+    Queue.reserve coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
+      coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local»
+      remote port i
   match o with
-  | none => ok (false, self)
+  | none => ok (false, self1)
   | some «at» =>
-    let (s, as_mut_back) ← coreconvertAsMutPSliceU8Inst.as_mut self.payload
+    let (s, as_mut_back) ← coreconvertAsMutPSliceU8Inst.as_mut self1.payload
     let i1 := Slice.len data
     let i2 ← «at» + i1
     let (s1, index_mut_back) ←
@@ -51,22 +52,8 @@ def Queue.push
         (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s
         { start := «at», «end» := i2 }
     let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s1 data
-    let s3 ← coreconvertAsRefMSliceMetaInst.as_ref self.meta
-    let entries := Slice.len s3
-    let i3 ← self.start + self.len
-    let slot ← i3 % entries
-    let i4 := Slice.len data
-    let (s4, as_mut_back1) ← coreconvertAsMutMSliceMetaInst.as_mut self.meta
-    let s5 ←
-      Slice.update s4 slot
-        ({ «local», remote, port, offset := «at», len := i4 } : Meta)
-    let i5 ← self.len + 1#usize
-    let i6 := Slice.len data
-    let i7 ← «at» + i6
-    let t := as_mut_back1 s5
-    let s6 := index_mut_back s2
-    let t1 := as_mut_back s6
-    ok (true,
-      { self with «meta» := t, payload := t1, len := i5, tail := i7 })
+    let s3 := index_mut_back s2
+    let t := as_mut_back s3
+    ok (true, { self1 with payload := t })
 
 end fictionet_layer_udp

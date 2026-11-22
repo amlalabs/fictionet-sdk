@@ -10,8 +10,12 @@
 //! buffer by another.
 //!
 //! What differs from smoltcp:
-//! - IPv6 neighbours are reached through their solicited-node group's
-//!   link address: neighbour discovery is not yet in the link layer.
+//! - An IPv6 address on Ethernet is tested for duplicates before it is
+//!   used (RFC 4862 section 5.4): IP holds only the addresses the link
+//!   found unique, and the link's Router Advertisements give the default
+//!   router when no IPv6 route is set.
+//! - Frames shorter than Ethernet's minimum are padded to 60 octets (RFC
+//!   894).
 //! - Fragments are dropped: reassembly is not yet in the IP layer.
 //! - The layers count whole milliseconds.
 
@@ -19,13 +23,14 @@ use fictionet_core::layer::{
     Chain, Layer, Pair, Pending, Rows, arrive_through, emit_through, prepare_through,
 };
 use fictionet_interface_frames::Wire;
+use fictionet_interface_packets::{AddressReport, AddressRequest};
 use fictionet_layer_ip::{Cidr4, Cidr6, Config as IpConfig, Ip};
 use fictionet_layer_link::{Link, Medium as LinkMedium};
 use fictionet_layer_tcp::{Conn, Tcp, ToIp};
 use fictionet_layer_udp::{Meta, Socket as UdpRow, Udp};
 
 use crate::phy::{Device, Medium, RxToken, TxToken};
-use crate::socket::{AnySocket, Socket, tcp, udp};
+use crate::socket::{AnySocket, Socket};
 use crate::storage::ManagedSlice;
 use crate::time::{Duration, Instant};
 use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
@@ -167,8 +172,24 @@ pub struct Context {
     now: Instant,
     addrs: IpAddrs,
     routes: Routes,
-    /// The state of the initial sequence numbers of active opens.
-    iss: u64,
+    /// The secret key of TCP's ISNs (RFC 6528 section 3): the
+    /// interface's seed.
+    tcp_key: [u8; 32],
+    /// The state of the random stream of ephemeral ports (RFC 6056).
+    draw: u64,
+}
+
+/// The secret key of TCP's ISNs from the interface's seed: its eight
+/// octets, little-endian, then zeros.
+const fn key_of_seed(seed: u64) -> [u8; 32] {
+    let mut key = [0; 32];
+    let octets = seed.to_le_bytes();
+    let mut at = 0;
+    while at < 8 {
+        key[at] = octets[at];
+        at += 1;
+    }
+    key
 }
 
 impl Context {
@@ -217,18 +238,22 @@ impl Context {
             .map(IpCidr::address)
     }
 
-    /// The initial sequence number of an active open now (RFC 9293
-    /// section 3.4.1): the 4-microsecond clock, offset by a value drawn
-    /// from the interface's seed.
-    pub(crate) const fn next_iss(&mut self) -> u32 {
-        // xorshift64*: a new offset for each open.
-        let mut x = self.iss;
+    /// The next value of the interface's random stream, drawn from its
+    /// seed (xorshift64*).
+    const fn rand_u32(&mut self) -> u32 {
+        let mut x = self.draw;
         x ^= x >> 12;
         x ^= x << 25;
         x ^= x >> 27;
-        self.iss = x;
-        let offset = (x.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 32) as u32;
-        offset.wrapping_add((self.now_ms() as u32).wrapping_mul(250))
+        self.draw = x;
+        (x.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 32) as u32
+    }
+
+    /// An ephemeral port for an active open that names none (RFC 6056
+    /// section 3.3.1).
+    pub(crate) const fn ephemeral_port(&mut self) -> u16 {
+        let draw = self.rand_u32();
+        fictionet_layer_tcp::ephemeral_port(draw)
     }
 }
 
@@ -256,6 +281,8 @@ pub struct Interface {
     /// IP's `MMS_S` to an IPv4 and an IPv6 destination: the MTU less the
     /// header IP writes (RFC 1122 section 3.3.3).
     sizes: (usize, usize),
+    /// The link's count of address and router changes IP last took.
+    generation: u64,
 }
 
 impl core::fmt::Debug for Interface {
@@ -279,20 +306,22 @@ impl Interface {
             ),
             _ => (LinkMedium::Ip, [0; 6], caps.max_transmission_unit),
         };
-        let link = Link::new(medium, address);
+        let link = Link::new(medium, address, config.random_seed);
         let ip = Ip::new(IpConfig::new(mtu));
         let mut iface = Self {
             inner: Context {
                 now,
                 addrs: IpAddrs::new(),
                 routes: Routes::default(),
-                iss: config.random_seed | 1,
+                tcp_key: key_of_seed(config.random_seed),
+                draw: config.random_seed | 1,
             },
             hardware: config.hardware_addr,
             lower: Chain::new(link, ip),
             pending: Pending::Nothing,
             sources: (0, 0),
             sizes: (0, 0),
+            generation: 0,
         };
         iface.configure();
         iface
@@ -351,11 +380,14 @@ impl Interface {
         &mut self.inner.routes
     }
 
-    /// Gives the link and IP layers the addresses and routes.
+    /// Gives the link and IP layers the addresses and routes: IPv4's to
+    /// both, IPv6's to the link as `AddressRequest`s (each new one
+    /// installed, each dropped one withdrawn), and to IP once the link
+    /// reports it assigned (`configure6`).
     fn configure(&mut self) {
+        let now = self.inner.now_ms();
         let config = &mut self.lower.upper.config;
         config.v4_len = 0;
-        config.v6_len = 0;
         let link = &mut self.lower.lower;
         link.addresses_len = 0;
         for cidr in self.inner.addrs.iter() {
@@ -373,19 +405,64 @@ impl Interface {
                         link.addresses_len += 1;
                     }
                 }
-                IpAddress::Ipv6(a) => {
-                    if config.v6_len < config.v6.len() {
-                        config.v6[config.v6_len] = Cidr6 {
-                            address: a.to_bits(),
-                            prefix: cidr.prefix_len(),
-                        };
-                        config.v6_len += 1;
-                    }
-                }
+                IpAddress::Ipv6(a) => link.request(
+                    now,
+                    AddressRequest::Install {
+                        address: a.to_bits(),
+                        anycast: false,
+                        preferred_lifetime: None,
+                        valid_lifetime: None,
+                    },
+                ),
+            }
+        }
+        let mut at = 0;
+        while at < link.nd.own_len {
+            let held = link.nd.own[at].address;
+            let kept = self
+                .inner
+                .addrs
+                .iter()
+                .any(|c| matches!(c.address(), IpAddress::Ipv6(a) if a.to_bits() == held));
+            if kept {
+                at += 1;
+            } else {
+                link.request(now, AddressRequest::Withdraw(held));
             }
         }
         config.gateway4 = self.inner.routes.ipv4.map_or(0, Ipv4Address::to_bits);
-        config.gateway6 = self.inner.routes.ipv6.map_or(0, Ipv6Address::to_bits);
+        self.configure6();
+        self.inner.routes.changed = false;
+    }
+
+    /// Gives IP the IPv6 addresses the link reports assigned (RFC 4862
+    /// section 5.4) and the default router: the route set, else one the
+    /// link learned from Router Advertisements (RFC 4861 section 6.3.6).
+    fn configure6(&mut self) {
+        let link = &self.lower.lower;
+        let config = &mut self.lower.upper.config;
+        config.v6_len = 0;
+        for cidr in self.inner.addrs.iter() {
+            let IpAddress::Ipv6(a) = cidr.address() else {
+                continue;
+            };
+            let address = a.to_bits();
+            if !matches!(link.report(address), Some(AddressReport::Assigned(_))) {
+                continue;
+            }
+            if config.v6_len < config.v6.len() {
+                config.v6[config.v6_len] = Cidr6 {
+                    address,
+                    prefix: cidr.prefix_len(),
+                };
+                config.v6_len += 1;
+            }
+        }
+        config.gateway6 = match self.inner.routes.ipv6 {
+            Some(router) => router.to_bits(),
+            None => link.nd.default_router(),
+        };
+        self.generation = link.nd.generation;
         self.lower.upper.configured();
         self.sources = self.first_addresses();
         let mtu = self.lower.upper.config.mtu;
@@ -393,7 +470,16 @@ impl Interface {
             mtu.saturating_sub(fictionet_layer_ip::HEADER4),
             mtu.saturating_sub(fictionet_layer_ip::HEADER6),
         );
-        self.inner.routes.changed = false;
+    }
+
+    /// Takes the link's new address states and routers to IP, if any
+    /// changed; answers whether they did.
+    fn sync6(&mut self) -> bool {
+        if self.lower.lower.nd.generation == self.generation {
+            return false;
+        }
+        self.configure6();
+        true
     }
 
     /// The interface's first address of each family, the source of a
@@ -432,7 +518,7 @@ impl Interface {
         upper.second.source6 = v6;
         (upper.second.size4_max, upper.second.size6_max) = self.sizes;
         if !sockets.seeded {
-            upper.first.iss = self.inner.next_iss();
+            upper.first.key = self.inner.tcp_key;
             sockets.seeded = true;
         }
         let mut changed = false;
@@ -443,17 +529,25 @@ impl Interface {
             });
             changed = true;
         }
-        while let Some(next) = prepare_through(&mut self.lower, upper, &mut self.pending, now) {
-            let Some(tx) = device.transmit(timestamp) else {
-                self.pending = Pending::Nothing;
+        loop {
+            while let Some(next) = prepare_through(&mut self.lower, upper, &mut self.pending, now) {
+                let Some(tx) = device.transmit(timestamp) else {
+                    self.pending = Pending::Nothing;
+                    break;
+                };
+                let lower = &mut self.lower;
+                let pending = &mut self.pending;
+                tx.consume(next.len, |buf| {
+                    emit_through(lower, upper, pending, now, buf);
+                });
+                changed = true;
+            }
+            // An address the link found unique, or a router it learned,
+            // lets units wait no longer: IP takes them and the layers send
+            // again.
+            if !self.sync6() {
                 break;
-            };
-            let lower = &mut self.lower;
-            let pending = &mut self.pending;
-            tx.consume(next.len, |buf| {
-                emit_through(lower, upper, pending, now, buf);
-            });
-            changed = true;
+            }
         }
         if changed {
             PollResult::SocketStateChanged
@@ -500,7 +594,9 @@ impl SocketStorage<'_> {
     };
 }
 
-/// A socket's name in its set.
+/// A socket's name in its set: the place of its row, the TCP rows at even
+/// numbers and the UDP rows at odd ones. A removed socket's handle names
+/// the next socket of its kind added.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct SocketHandle(usize);
 
@@ -510,19 +606,29 @@ impl core::fmt::Display for SocketHandle {
     }
 }
 
-/// Where a handle's socket is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Place {
-    /// The TCP row at this index.
-    Tcp(usize),
-    /// The UDP row at this index.
-    Udp(usize),
-    /// Removed.
-    Gone,
+impl SocketHandle {
+    /// The handle of the TCP row at `at`.
+    const fn tcp(at: usize) -> Self {
+        Self(2 * at)
+    }
+
+    /// The handle of the UDP row at `at`.
+    const fn udp(at: usize) -> Self {
+        Self(2 * at + 1)
+    }
+
+    /// The row it names: its place, and whether that is among the UDP
+    /// rows.
+    const fn place(self) -> (usize, bool) {
+        (self.0 / 2, self.0 % 2 == 1)
+    }
 }
 
+/// The places of one transport's rows: each a socket, or empty.
+type Places<'a> = Vec<Option<Socket<'a>>>;
+
 /// The TCP layer's rows: the set's TCP sockets.
-pub(crate) struct TcpRows<'a>(Vec<Option<tcp::Socket<'a>>>);
+pub(crate) struct TcpRows<'a>(Places<'a>);
 
 impl<'a> Rows<Conn<ManagedSlice<'a, u8>>> for TcpRows<'a> {
     #[inline]
@@ -532,21 +638,21 @@ impl<'a> Rows<Conn<ManagedSlice<'a, u8>>> for TcpRows<'a> {
     #[inline]
     fn row(&self, at: usize) -> Option<&Conn<ManagedSlice<'a, u8>>> {
         match self.0.get(at) {
-            Some(Some(s)) => Some(&s.conn),
+            Some(Some(Socket::Tcp(s))) => Some(&s.conn),
             _ => None,
         }
     }
     #[inline]
     fn row_mut(&mut self, at: usize) -> Option<&mut Conn<ManagedSlice<'a, u8>>> {
         match self.0.get_mut(at) {
-            Some(Some(s)) => Some(&mut s.conn),
+            Some(Some(Socket::Tcp(s))) => Some(&mut s.conn),
             _ => None,
         }
     }
 }
 
 /// The UDP layer's rows: the set's UDP sockets.
-pub(crate) struct UdpRows<'a>(Vec<Option<udp::Socket<'a>>>);
+pub(crate) struct UdpRows<'a>(Places<'a>);
 
 /// A UDP row of the set.
 type UdpQueues<'a> = UdpRow<ManagedSlice<'a, Meta>, ManagedSlice<'a, u8>>;
@@ -559,14 +665,14 @@ impl<'a> Rows<UdpQueues<'a>> for UdpRows<'a> {
     #[inline]
     fn row(&self, at: usize) -> Option<&UdpQueues<'a>> {
         match self.0.get(at) {
-            Some(Some(s)) => Some(&s.row),
+            Some(Some(Socket::Udp(s))) => Some(&s.row),
             _ => None,
         }
     }
     #[inline]
     fn row_mut(&mut self, at: usize) -> Option<&mut UdpQueues<'a>> {
         match self.0.get_mut(at) {
-            Some(Some(s)) => Some(&mut s.row),
+            Some(Some(Socket::Udp(s))) => Some(&mut s.row),
             _ => None,
         }
     }
@@ -579,8 +685,12 @@ type Transports<'a> = Pair<
 >;
 
 /// A set of sockets: the transports' rows.
+///
+/// What differs from smoltcp: a set grows as sockets are added and keeps
+/// no storage of the caller's; `iter` and `iter_mut` give the sockets in
+/// the order of their handles, as smoltcp's do; a socket put in the place
+/// of one of the other kind through `iter_mut` is kept but not run.
 pub struct SocketSet<'a> {
-    places: Vec<Place>,
     transports: Transports<'a>,
     seeded: bool,
 }
@@ -588,9 +698,21 @@ pub struct SocketSet<'a> {
 impl core::fmt::Debug for SocketSet<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("SocketSet")
-            .field("sockets", &self.places.len())
+            .field("tcp", &self.transports.first.rows.0.len())
+            .field("udp", &self.transports.second.rows.0.len())
             .finish_non_exhaustive()
     }
+}
+
+/// Puts `socket` in the first empty place of `places`, or a new one at the
+/// end. Answers its place.
+fn put<'a>(places: &mut Places<'a>, socket: Socket<'a>) -> usize {
+    if let Some(at) = places.iter().position(Option::is_none) {
+        places[at] = Some(socket);
+        return at;
+    }
+    places.push(Some(socket));
+    places.len() - 1
 }
 
 impl<'a> SocketSet<'a> {
@@ -599,9 +721,8 @@ impl<'a> SocketSet<'a> {
     pub fn new<S: Into<ManagedSlice<'a, SocketStorage<'a>>>>(sockets: S) -> Self {
         let _ = sockets.into();
         Self {
-            places: Vec::new(),
             transports: Pair::new(
-                Tcp::new(TcpRows(Vec::new()), 0),
+                Tcp::new(TcpRows(Vec::new()), [0; 32]),
                 fictionet_layer_tcp::PROTOCOL,
                 Udp::new(UdpRows(Vec::new())),
                 fictionet_layer_udp::PROTOCOL,
@@ -612,87 +733,115 @@ impl<'a> SocketSet<'a> {
 
     /// Adds `socket`; gives its handle.
     pub fn add<T: AnySocket<'a>>(&mut self, socket: T) -> SocketHandle {
-        socket.add_to(self)
-    }
-
-    pub(crate) fn add_tcp(&mut self, socket: tcp::Socket<'a>) -> SocketHandle {
-        let rows = &mut self.transports.first.rows.0;
-        rows.push(Some(socket));
-        self.places.push(Place::Tcp(rows.len() - 1));
-        SocketHandle(self.places.len() - 1)
-    }
-
-    pub(crate) fn add_udp(&mut self, socket: udp::Socket<'a>) -> SocketHandle {
-        let rows = &mut self.transports.second.rows.0;
-        rows.push(Some(socket));
-        self.places.push(Place::Udp(rows.len() - 1));
-        SocketHandle(self.places.len() - 1)
-    }
-
-    pub(crate) fn tcp(&self, handle: SocketHandle) -> Option<&tcp::Socket<'a>> {
-        match self.places.get(handle.0) {
-            Some(Place::Tcp(at)) => self.transports.first.rows.0[*at].as_ref(),
-            _ => None,
+        match socket.upcast() {
+            s @ Socket::Tcp(_) => SocketHandle::tcp(put(&mut self.transports.first.rows.0, s)),
+            s @ Socket::Udp(_) => SocketHandle::udp(put(&mut self.transports.second.rows.0, s)),
         }
     }
 
-    pub(crate) fn tcp_mut(&mut self, handle: SocketHandle) -> Option<&mut tcp::Socket<'a>> {
-        match self.places.get(handle.0) {
-            Some(Place::Tcp(at)) => self.transports.first.rows.0[*at].as_mut(),
-            _ => None,
-        }
+    /// The place `handle` names.
+    fn place(&self, handle: SocketHandle) -> Option<&Socket<'a>> {
+        let (at, udp) = handle.place();
+        let places = if udp {
+            &self.transports.second.rows.0
+        } else {
+            &self.transports.first.rows.0
+        };
+        places.get(at).and_then(Option::as_ref)
     }
 
-    pub(crate) fn udp(&self, handle: SocketHandle) -> Option<&udp::Socket<'a>> {
-        match self.places.get(handle.0) {
-            Some(Place::Udp(at)) => self.transports.second.rows.0[*at].as_ref(),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn udp_mut(&mut self, handle: SocketHandle) -> Option<&mut udp::Socket<'a>> {
-        match self.places.get(handle.0) {
-            Some(Place::Udp(at)) => self.transports.second.rows.0[*at].as_mut(),
-            _ => None,
-        }
+    /// The place `handle` names, to change.
+    fn place_mut(&mut self, handle: SocketHandle) -> &mut Option<Socket<'a>> {
+        let (at, udp) = handle.place();
+        let places = if udp {
+            &mut self.transports.second.rows.0
+        } else {
+            &mut self.transports.first.rows.0
+        };
+        places
+            .get_mut(at)
+            .expect("handle does not refer to a valid socket")
     }
 
     /// The socket at `handle`.
     ///
     /// # Panics
     ///
-    /// When `handle` names no socket of this kind.
+    /// When `handle` names no socket, or one of another kind.
     #[must_use]
     pub fn get<T: AnySocket<'a>>(&self, handle: SocketHandle) -> &T {
-        T::downcast(self, handle).expect("handle names a socket of this kind")
+        let socket = self
+            .place(handle)
+            .expect("handle does not refer to a valid socket");
+        T::downcast(socket).expect("handle refers to a socket of a wrong type")
     }
 
     /// The socket at `handle`, to change.
     ///
     /// # Panics
     ///
-    /// When `handle` names no socket of this kind.
+    /// When `handle` names no socket, or one of another kind.
     pub fn get_mut<T: AnySocket<'a>>(&mut self, handle: SocketHandle) -> &mut T {
-        T::downcast_mut(self, handle).expect("handle names a socket of this kind")
+        let socket = self
+            .place_mut(handle)
+            .as_mut()
+            .expect("handle does not refer to a valid socket");
+        T::downcast_mut(socket).expect("handle refers to a socket of a wrong type")
     }
 
-    /// Removes the socket at `handle` and gives it back.
+    /// Removes the socket at `handle` and gives it back, as it is. A reset
+    /// its ABORT still owes is not sent.
     ///
     /// # Panics
     ///
     /// When `handle` names no socket.
     pub fn remove(&mut self, handle: SocketHandle) -> Socket<'a> {
-        let place = self.places.get(handle.0).copied().unwrap_or(Place::Gone);
-        let socket = match place {
-            Place::Tcp(at) => self.transports.first.rows.0[at]
-                .take()
-                .map(|s| Socket::Tcp(Box::new(s))),
-            Place::Udp(at) => self.transports.second.rows.0[at]
-                .take()
-                .map(|s| Socket::Udp(Box::new(s))),
-            Place::Gone => None,
-        };
-        self.places[handle.0] = Place::Gone;
-        socket.expect("handle names a socket")
+        self.place_mut(handle)
+            .take()
+            .expect("handle does not refer to a valid socket")
+    }
+
+    /// The sockets with their handles, in the order of the handles.
+    pub fn iter(&self) -> impl Iterator<Item = (SocketHandle, &Socket<'a>)> {
+        let tcp = &self.transports.first.rows.0;
+        let udp = &self.transports.second.rows.0;
+        let places = tcp.len().max(udp.len());
+        (0..places).flat_map(move |at| {
+            let t = tcp.get(at).and_then(Option::as_ref);
+            let u = udp.get(at).and_then(Option::as_ref);
+            [
+                t.map(|s| (SocketHandle::tcp(at), s)),
+                u.map(|s| (SocketHandle::udp(at), s)),
+            ]
+            .into_iter()
+            .flatten()
+        })
+    }
+
+    /// The sockets with their handles, to change, in the order of the
+    /// handles.
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = (SocketHandle, &mut Socket<'a>)> {
+        let mut tcp = self.transports.first.rows.0.iter_mut();
+        let mut udp = self.transports.second.rows.0.iter_mut();
+        let places = tcp.len().max(udp.len());
+        (0..places).flat_map(move |at| {
+            let t = tcp.next().and_then(Option::as_mut);
+            let u = udp.next().and_then(Option::as_mut);
+            [
+                t.map(|s| (SocketHandle::tcp(at), s)),
+                u.map(|s| (SocketHandle::udp(at), s)),
+            ]
+            .into_iter()
+            .flatten()
+        })
     }
 }
+
+#[cfg(test)]
+mod harness;
+#[cfg(test)]
+mod tcp_tests;
+#[cfg(test)]
+mod tcp_tests2;
+#[cfg(test)]
+mod tcp_tests3;

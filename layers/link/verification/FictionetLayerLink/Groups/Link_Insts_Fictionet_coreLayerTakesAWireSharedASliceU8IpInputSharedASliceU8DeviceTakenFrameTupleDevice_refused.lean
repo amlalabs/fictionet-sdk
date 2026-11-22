@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.Taken
-public import FictionetLayerLink.Groups.Link
+public import FictionetLayerLink.Groups.Medium
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -13,6 +13,7 @@
 //! checksum in one pass. The user's calls read and write the buffers in
 //! place.
 
+mod alive;
 mod arrive;
 mod assemble;
 mod congestion;
@@ -25,16 +26,23 @@ mod user;
 pub use arrive::{ACK, FIN, PSH, RST, Reply, SYN, Seg, URG, acceptable, has, seg_of};
 pub use assemble::{Early, RUNS};
 pub use congestion::{Congestion, Recovery};
-pub use conn::{Agreed, Conn, Ends, Fin, MSL_MS, Nagle, Opened, Stamps, State, Timers};
+pub use conn::{
+    Agreed, Answered, Bound, Conn, Ends, Fin, Idle, Isn, KeepAlive, MSL_MS, Nagle, Opened, Reset,
+    Scaling, Stamps, State, Timers,
+};
 pub use output::{Built, Plan, Planned, shift_for};
 pub use ring::Ring;
 pub use seq::reached;
 pub use seq::{CYCLE, FAR, lift_seq, wire};
-pub use user::CallError;
+pub use user::{
+    CallError, EPHEMERAL_FIRST, Receive, ephemeral_port, invalid_remote, unspecified_remote,
+};
 
 use core::marker::PhantomData;
 
 use fictionet_core::Address;
+use fictionet_core::ChaCha20;
+use fictionet_core::endpoints::isn_hash;
 use fictionet_core::layer::Rows;
 use fictionet_core::layer::{Arrival, Header, Layer, NoUnit, Takes};
 use fictionet_interface_datagrams::{
@@ -54,9 +62,12 @@ pub type ToIp = IpSend<(), ()>;
 /// calls carry it today; nothing goes up through the trait.
 pub type ToUser<'a> = Notice<&'a [u8], CallError>;
 
-/// A call on a stream from the layer above (`interfaces/streams`, RFC 9293
-/// 3.9.1): SEND and RECEIVE of octets written and read in place, CLOSE,
-/// ABORT. The rows take them as calls today.
+/// A call on a stream from the layer above (`interfaces/streams`).
+///
+/// RFC 9293 3.9.1: SEND and RECEIVE of octets written and read in place,
+/// CLOSE, ABORT. The rows take them as calls, outside the layer's trait:
+/// nothing above TCP sends a unit through it (its `Request` is
+/// `NoRequest`).
 pub type FromUser = Call<()>;
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
@@ -112,9 +123,9 @@ pub struct Tcp<B, R> {
     pub owed_start: usize,
     /// How many.
     pub owed_len: usize,
-    /// The next ISS (RFC 9293 section 3.4.1): a clock-driven counter the
-    /// caller seeds from its entropy, moved on by each connection.
-    pub iss: u32,
+    /// The secret key of the ISN's keyed function `F()` (RFC 6528 section
+    /// 3, RFC 9293 section 3.4.1), from the caller's entropy.
+    pub key: [u8; 32],
     /// The row a pull looks at first.
     pub turn: usize,
     /// What `prepare` chose.
@@ -182,9 +193,46 @@ pub const fn same_ends(a: &Ends, b: &Ends) -> bool {
     }
 }
 
-/// The ISS step between connections: RFC 9293 section 3.4.1's clock ticks
-/// every 4 microseconds, 250 per millisecond.
+/// The ticks of the ISN clock M in a millisecond: RFC 9293 section 3.4.1's
+/// clock ticks every 4 microseconds.
 const ISS_PER_MS: u32 = 250;
+
+/// The local and remote addresses of `network`, a network as a segment
+/// this host sends reads it (local source).
+#[must_use]
+pub const fn addresses_of(network: &Network) -> (Address, Address) {
+    match *network {
+        Network::V4 {
+            source,
+            destination,
+        } => (Address::v4(source), Address::v4(destination)),
+        Network::V6 {
+            source,
+            destination,
+        } => (Address::v6(source), Address::v6(destination)),
+    }
+}
+
+/// The ISN of the connection with `ends` sending its first SYN at `now`.
+///
+/// "ISN = M + F(localip, localport, remoteip, remoteport, secretkey)" (RFC
+/// 6528 section 3, RFC 9293 section 3.4.1, MUST-8 and MUST-9), in
+/// milliseconds: M is the clock that ticks every 4 microseconds, taken
+/// modulo 2^32; `F()` is the keyed pseudorandom function of `key` (core's
+/// `isn_hash`).
+#[must_use]
+pub fn isn(key: &[u8; 32], ends: &Ends, now: u64) -> u32 {
+    let (local, remote) = addresses_of(&ends.network);
+    let offset = isn_hash(
+        &ChaCha20,
+        key,
+        &local,
+        ends.local_port,
+        &remote,
+        ends.remote_port,
+    );
+    offset.wrapping_add((now as u32).wrapping_mul(ISS_PER_MS))
+}
 
 /// The addresses of an IP header as TCP's pseudo-header reads them; `None`
 /// when the two are of different families.
@@ -203,28 +251,22 @@ pub const fn network_of(source: Address, destination: Address) -> Option<Network
     }
 }
 
-/// The SEND of a segment over `network` (RFC 1122 3.4; RFC 9293 3.9.2):
-/// its addresses and protocol, the default TOS and hop limit, DF clear,
+/// The SEND of a segment over `network` (RFC 1122 3.4; RFC 9293 3.9.2).
+///
+/// Its addresses and protocol, the default TOS and hop limit, DF set (RFC
+/// 7323 section 5.7: "The only way to protect against incorrect IP
+/// fragment reassembly is to not allow the segments to be fragmented"),
 /// no options.
 #[must_use]
 pub const fn send_of(network: &Network) -> ToIp {
-    let (source, destination) = match *network {
-        Network::V4 {
-            source,
-            destination,
-        } => (Address::v4(source), Address::v4(destination)),
-        Network::V6 {
-            source,
-            destination,
-        } => (Address::v6(source), Address::v6(destination)),
-    };
+    let (source, destination) = addresses_of(network);
     IpSend {
         source,
         destination,
         protocol: PROTOCOL,
         tos: 0,
         hop_limit: None,
-        dont_fragment: false,
+        dont_fragment: true,
         options: (),
         payload: (),
         receiver_limit: None,
@@ -251,26 +293,19 @@ const NO_RESET: Owed = Owed {
 pub const PROTOCOL: u8 = 6;
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
-    /// A host on `rows`, its first ISS `seed`.
-    pub const fn new(rows: R, seed: u32) -> Self {
+    /// A host on `rows`, the key of its ISNs `key`.
+    pub const fn new(rows: R, key: [u8; 32]) -> Self {
         Self {
             rows,
             buffers: PhantomData,
             owed: [NO_RESET; OWED_MAX],
             owed_start: 0,
             owed_len: 0,
-            iss: seed,
+            key,
             turn: 0,
             prepared: Prepared::Nothing,
             built: Built::NONE,
         }
-    }
-
-    /// An ISS for a connection opened at `now`.
-    pub const fn next_iss(&mut self, now: u64) -> u32 {
-        let iss = self.iss.wrapping_add((now as u32).wrapping_mul(ISS_PER_MS));
-        self.iss = self.iss.wrapping_add(64_000);
-        iss
     }
 
     /// The row whose connection the segment with `ends` belongs to: a
@@ -342,9 +377,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
             self.owe(ends, arrive::reset_for(&seg));
             return Arrived::Closed;
         };
-        let iss = self.next_iss(now);
         let reply = match self.rows.row_mut(at) {
-            Some(row) => arrive_row(row, &decoded, &seg, bytes, ends, iss, now),
+            Some(row) => arrive_row(row, &decoded, &seg, bytes, ends, now),
             None => Reply::None,
         };
         self.owe(ends, reply);
@@ -354,6 +388,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
     /// The next segment owed at `now`, chosen and kept for `emit`: a reset
     /// the host owes, else a row's, each row in turn. Its length and
     /// addresses.
+    #[allow(
+        clippy::inline_always,
+        reason = "the walk over clear rows is a few instructions, made in every pull"
+    )]
+    #[inline(always)]
     pub fn choose(&mut self, now: u64) -> Option<(usize, Network)> {
         if self.owed_len > 0 {
             self.prepared = Prepared::Reset;
@@ -379,6 +418,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
     /// The segment the row at `at` owes at `now`, if any, chosen and kept
     /// for `emit`: its length and addresses. A row found to owe none is
     /// marked so, and passed over until something makes it owe one.
+    #[allow(
+        clippy::inline_always,
+        reason = "the walk over clear rows is a few instructions, made in every pull"
+    )]
+    #[inline(always)]
     fn offer(&mut self, at: usize, now: u64) -> Option<(usize, Network)> {
         let Some(row) = self.rows.row_mut(at) else {
             return None;
@@ -389,27 +433,31 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
         if !row.owes {
             return None;
         }
-        let plan = match row.plan() {
-            Planned::Segment(plan) => plan,
-            Planned::Held => {
-                row.owes = false;
-                row.hold(now);
-                return None;
-            }
-            Planned::Nothing => {
-                row.owes = false;
-                return None;
-            }
-        };
-        if now > row.now {
-            row.now = now;
+        if !matches!(row.reset, Reset::None) {
+            return self.offer_reset(at);
         }
-        let Some(built) = row.build(&plan) else {
+        if !plan_row(row, &self.key, &mut self.built, now) {
+            return None;
+        }
+        self.prepared = Prepared::Row(at);
+        Some((self.built.length(), row.ends.network))
+    }
+
+    /// The reset an ABORT left owed on the row at `at`, moved to the host's
+    /// owed segments and chosen. Out of line: an abort is rare, and the walk
+    /// over rows stays a few instructions where it is made.
+    #[inline(never)]
+    fn offer_reset(&mut self, at: usize) -> Option<(usize, Network)> {
+        let Some(row) = self.rows.row_mut(at) else {
             return None;
         };
-        self.built = built;
-        self.prepared = Prepared::Row(at);
-        Some((built.length(), row.ends.network))
+        let Reset::Owed { ends, seq } = row.reset else {
+            return None;
+        };
+        row.reset = Reset::None;
+        self.owe(ends, Reply::Reset(seq));
+        self.prepared = Prepared::Reset;
+        Some((segment::FIXED_LEN, ends.network))
     }
 
     /// Chooses the next segment and writes it into the start of `out`.
@@ -436,9 +484,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
                 if let Some(conn) = self.rows.row_mut(row)
                     && conn.write(&self.built, out)
                 {
-                    conn.sent(&self.built.plan, now);
+                    conn.sent(&self.built, now);
                 }
-                self.turn = row;
+                // The row after it is looked at first next: a row that
+                // always has a segment holds up no other row's.
+                let next = row + 1;
+                self.turn = if next < self.rows.count() { next } else { 0 };
             }
             Prepared::Nothing => {}
         }
@@ -464,7 +515,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
     }
 
     /// The earliest moment the host has work with no new input: now, when
-    /// a segment is owed; else the earliest deadline of its rows.
+    /// a segment is owed or held text waits for its persist timer to
+    /// start; else the earliest deadline of its rows.
     #[must_use]
     pub fn earliest(&self) -> u64 {
         if self.owed_len > 0 {
@@ -475,7 +527,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
         let mut at = 0;
         while at < count {
             if let Some(row) = self.rows.row(at) {
-                if row.owes && matches!(row.plan(), Planned::Segment(_)) {
+                // A reset or segment owed, or text held whose persist timer
+                // the next pull starts (`offer`): work now.
+                if row.owes
+                    && (matches!(row.reset, Reset::Owed { .. })
+                        | !matches!(row.plan(), Planned::Nothing))
+                {
                     return 0;
                 }
                 if row.timers.wake < wake {
@@ -491,23 +548,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
     ///
     /// # Errors
     ///
-    /// `State` when the row is not CLOSED or there is no such row.
+    /// As `Conn::open_active`; `ConnectionDoesNotExist` when there is no
+    /// such row.
     pub fn connect(&mut self, at: usize, ends: Ends, now: u64) -> Result<(), CallError> {
-        let iss = self.next_iss(now);
         match self.rows.row_mut(at) {
-            Some(row) => row.open_active(ends, iss, now),
-            None => Err(CallError::State),
-        }
-    }
-
-    /// Aborts the row at `at`, owing its reset where one is sent.
-    pub fn abort(&mut self, at: usize) {
-        let Some(row) = self.rows.row_mut(at) else {
-            return;
-        };
-        let ends = row.ends;
-        if let Some(seq) = row.abort() {
-            self.owe(ends, Reply::Reset(seq));
+            Some(row) => row.open_active(ends, now),
+            None => Err(CallError::ConnectionDoesNotExist),
         }
     }
 
@@ -540,7 +586,7 @@ enum Match {
 const fn matches_row<B>(row: &Conn<B>, ends: &Ends) -> Match {
     let state = row.state;
     if matches!(state, State::Listen) {
-        if row.ends.local_port == ends.local_port {
+        if (row.ends.local_port == ends.local_port) & bound_to(row.bound, &ends.network) {
             return Match::Listener;
         }
         return Match::No;
@@ -555,6 +601,54 @@ const fn matches_row<B>(row: &Conn<B>, ends: &Ends) -> Match {
     }
 }
 
+/// Whether a row in LISTEN bound to `bound` takes a segment whose ends,
+/// seen from this host, are `network` (the local address the source).
+const fn bound_to(bound: Bound, network: &Network) -> bool {
+    match (bound, network) {
+        (Bound::Any, _) => true,
+        (Bound::V4(a), Network::V4 { source, .. }) => a == *source,
+        (Bound::V6(a), Network::V6 { source, .. }) => a == *source,
+        _ => false,
+    }
+}
+
+/// Plans the segment `row`, marked as owing one, owes at `now`, and builds
+/// it into `built`: answers whether there is one. A row found to owe none
+/// is marked so. A row whose first SYN is still to go has its ISS chosen
+/// first, from the ISN key `key`. Out of line, so a pull that finds every
+/// row clear is a few instructions where it is made.
+#[inline(never)]
+fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>>(
+    row: &mut Conn<B>,
+    key: &[u8; 32],
+    built: &mut Built,
+    now: u64,
+) -> bool {
+    if row.syn_unsent() {
+        row.seat_iss(isn(key, &row.ends, now));
+    }
+    let plan = match row.plan() {
+        Planned::Segment(plan) => plan,
+        Planned::Held => {
+            row.owes = false;
+            row.hold(now);
+            return false;
+        }
+        Planned::Nothing => {
+            row.owes = false;
+            return false;
+        }
+    };
+    if now > row.now {
+        row.now = now;
+    }
+    let Some(b) = row.build(&plan) else {
+        return false;
+    };
+    *built = b;
+    true
+}
+
 /// The segment for `row`, by its state.
 fn arrive_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     row: &mut Conn<B>,
@@ -562,12 +656,19 @@ fn arrive_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     seg: &Seg,
     bytes: &[u8],
     ends: Ends,
-    iss: u32,
     now: u64,
 ) -> Reply {
-    row.tick(now);
+    // The row's clock steps to `now`; its timers run only when one is due
+    // (`Conn::tick` does both).
+    if now > row.now {
+        row.now = now;
+    }
+    if reached(row.timers.wake, now) {
+        row.tick(now);
+    }
+    row.heard(now);
     match row.state {
-        State::Listen => listen(row, decoded, seg, ends, iss, now),
+        State::Listen => listen(row, decoded, seg, ends, now),
         State::SynSent => {
             let shift = row.agreed.receive_shift;
             row.arrive_syn_sent(decoded, seg, shift)
@@ -584,7 +685,6 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>>(
     decoded: &segment::Decoded,
     seg: &Seg,
     ends: Ends,
-    iss: u32,
     now: u64,
 ) -> Reply {
     if has(seg.flags, RST) {
@@ -594,7 +694,7 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>>(
         return Reply::Reset(seg.ack);
     }
     if has(seg.flags, SYN) {
-        row.accept_syn(decoded, seg, ends, iss, now);
+        row.accept_syn(decoded, seg, ends, now);
     }
     Reply::None
 }
@@ -643,12 +743,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Layer for Tcp<B, R> {
 
     fn want(&mut self, _now: u64, _request: &NoUnit) {}
 
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "the check that every row is clear is a few instructions, made in every pull"
+    )]
+    #[inline(always)]
     fn prepare(&mut self, now: u64) -> Option<Header<ToIp>> {
         match self.choose(now) {
             Some((len, network)) => Some(Header {
                 len,
                 requested: send_of(&network),
+                least: 0,
             }),
             None => None,
         }

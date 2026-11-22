@@ -5,8 +5,9 @@ public import FictionetCore.Groups.layer_Rows
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
-public import FictionetLayerTcp.Groups.output_Plan
+public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.same_ends
+public import FictionetLayerTcp.Groups.bound_to
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -51,7 +52,8 @@ def matches_row
     | conn.State.TimeWait => ok (conn.State.TimeWait, false)
   if b
   then
-    if row.ends.local_port = ends.local_port
+    let b1 ← bound_to row.bound ends.network
+    if (row.ends.local_port = ends.local_port) && b1
     then ok Match.Listener
     else ok Match.No
   else

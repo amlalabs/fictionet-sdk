@@ -7,8 +7,14 @@ public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.assemble_Early
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Timers
+public import FictionetLayerTcp.Groups.conn_Idle
+public import FictionetLayerTcp.Groups.conn_Resend
+public import FictionetLayerTcp.Groups.conn_Answered
+public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_Ends
+public import FictionetLayerTcp.Groups.conn_Bound
 public import FictionetLayerTcp.Groups.conn_Nagle
+public import FictionetLayerTcp.Groups.conn_Isn
 public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 @[expose] public section
@@ -54,7 +60,10 @@ structure congestion.Congestion where
 structure conn.Conn (B : Type _) where
   state : conn.State
   opened : conn.Opened
+  isn : conn.Isn
   ends : conn.Ends
+  bound : conn.Bound
+  reset : conn.Reset
   send : conn.Sending B
   recv : conn.Receiving B
   agreed : conn.Agreed
@@ -71,5 +80,30 @@ structure conn.Conn (B : Type _) where
   now : Std.U64
   changed : Bool
   owes : Bool
+  keep_alive_ms : Std.U64
+  user_timeout_ms : Std.U64
+  last_heard : Std.U64
+  keep_alive_from : Std.U64
+  probes_unanswered : Std.U8
+  keep_alive_owed : conn.KeepAlive
+  outstanding_since : Std.U64
+  probe_answered : conn.Answered
+  idle : conn.Idle
+  resend : conn.Resend
+  keep_alive_at : Std.U64
+  user_timeout_at : Std.U64
+
+/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B>}::idle_on]:
+    Source: 'layers/tcp/src/alive.rs'
+    Visibility: public -/
+def alive.Conn.idle_on
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : conn.Conn B) :
+  Result Bool
+  := do
+  match self.idle with
+  | conn.Idle.Off => ok false
+  | conn.Idle.On => ok true
 
 end fictionet_layer_tcp

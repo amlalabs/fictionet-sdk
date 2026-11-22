@@ -1,21 +1,41 @@
 #![no_std]
 //! The link as one layer of Fictionet's fused stack: Ethernet (RFC 894 for
-//! IPv4, RFC 2464 for IPv6) with ARP (RFC 826, RFC 1122 section 2.3.2), or
-//! a bare IP link whose frames are IP packets.
+//! IPv4, RFC 2464 for IPv6) with ARP (RFC 826, RFC 1122 section 2.3.2) and
+//! a host's IPv6 Neighbor Discovery (RFC 4861) with duplicate address
+//! detection (RFC 4862 section 5.4), or a bare IP link whose frames are IP
+//! packets.
 //!
 //! A frame is read where it lies: its header checked and the range of its
-//! payload handed up with its type and how it was addressed. ARP is
-//! answered here. A packet from IP goes down behind the header for its next
+//! payload handed up with its type and how it was addressed. ARP and
+//! Neighbor Discovery are answered here: a Neighbor Discovery message is
+//! read in place in its IPv6 packet, through the proved codec, and not
+//! handed up. A packet from IP goes down behind the header for its next
 //! hop, once that hop's address is resolved; until then IP's unit waits
-//! where it is, and an ARP request goes instead.
+//! where it is, in the layer above, and an ARP request or a Neighbor
+//! Solicitation goes instead. A frame shorter than Ethernet's minimum is
+//! padded with zero octets to 60 (RFC 894): the link's own here, the
+//! others by core's join from the least length the header asks.
+
+mod discovery;
+pub mod nd;
+pub mod ndwire;
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Header, Layer, Takes};
 use fictionet_interface_frames::{Device, Wire};
 use fictionet_interface_packets::{Frame, IpInput, LinkCast, Taken};
 
+pub use nd::{Nd, OwnState};
+pub use ndwire::{LinkOption, NdOut};
+
 /// Ethernet's header: two addresses and the type.
 pub const HEADER: usize = 14;
+/// The least Ethernet frame without its frame check sequence.
+///
+/// RFC 894: "the data field should be padded (with octets of zero) to meet
+/// the Ethernet minimum frame size"; 64 octets with the four of the FCS
+/// (IEEE 802.3 clause 4.4.2).
+pub const MIN_FRAME: usize = 60;
 /// IPv4's `EtherType`.
 const IPV4: u16 = 0x0800;
 /// ARP's `EtherType`.
@@ -26,12 +46,15 @@ const IPV6: u16 = 0x86dd;
 const ARP_LEN: usize = 28;
 /// The broadcast address.
 pub const BROADCAST: [u8; 6] = [0xff; 6];
-/// How many neighbours the cache holds.
+/// How many IPv4 neighbours the ARP cache holds.
 pub const NEIGHBOURS: usize = 8;
-/// How long a learned address is kept, in milliseconds.
+/// How long a learned IPv4 address is kept by default, in milliseconds:
+/// the timeout that flushes out-of-date entries, "on the order of a
+/// minute" (RFC 1122 section 2.3.2.1). [`Link::keep_ms`] sets it.
 pub const KEEP_MS: u64 = 60_000;
 /// The least time between two ARP requests for one address (RFC 1122
-/// section 2.3.2.1: "no more than one ARP request per second").
+/// section 2.3.2.1: "The recommended maximum rate is 1 per second per
+/// destination").
 pub const RETRY_MS: u64 = 1_000;
 /// The most IPv4 addresses the link answers ARP for.
 pub const ADDRESSES: usize = 4;
@@ -45,21 +68,23 @@ pub enum Medium {
     Ip,
 }
 
-/// One neighbour: its IPv4 address, its link address, and until when it
-/// is kept.
+/// One IPv4 neighbour: its address, its link address and until when that
+/// is kept, and when it was last asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Neighbour {
     /// The IPv4 address; zero for an empty place.
     pub address: u32,
-    /// Its link address.
+    /// Its link address, while `until` is ahead.
     pub link: [u8; 6],
-    /// Kept until this time.
+    /// The link address is kept until this time; zero while unresolved.
     pub until: u64,
+    /// When an ARP request last went for it; `u64::MAX` for never.
+    pub asked_at: u64,
 }
 
 /// An ARP packet this host owes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Owed {
+pub struct ArpOut {
     /// Request (1) or reply (2).
     pub operation: u16,
     /// The target's link address (zeros in a request) and the frame's
@@ -71,9 +96,18 @@ pub struct Owed {
     pub sender: u32,
 }
 
-/// How many ARP packets are kept owed at once. One more is not sent, as
-/// one lost on the way.
-pub const OWED_MAX: usize = 2;
+/// A frame of the link's own that it owes.
+#[derive(Clone, Copy, Debug)]
+pub enum Owed {
+    /// An ARP packet.
+    Arp(ArpOut),
+    /// A Neighbor Discovery message in its IPv6 packet.
+    Nd(NdOut),
+}
+
+/// How many frames of its own the link keeps owed at once. One more is
+/// not sent, as one lost on the way.
+pub const OWED_MAX: usize = 8;
 
 /// The link layer.
 pub struct Link {
@@ -85,21 +119,24 @@ pub struct Link {
     pub addresses: [u32; ADDRESSES],
     /// How many.
     pub addresses_len: usize,
-    /// The neighbour cache.
+    /// The ARP cache.
     pub neighbours: [Neighbour; NEIGHBOURS],
-    /// The address last asked for.
-    pub asked: u32,
-    /// When it was asked for; `u64::MAX` for never.
-    pub asked_at: u64,
-    /// The ARP packets owed, `owed_len` from `owed_start` round.
+    /// How long a learned IPv4 address is kept, in milliseconds.
+    pub keep_ms: u64,
+    /// IPv6 Neighbor Discovery.
+    pub nd: Nd,
+    /// The frames owed, `owed_len` from `owed_start` round.
     pub owed: [Owed; OWED_MAX],
     /// Where the first owed lies.
     pub owed_start: usize,
     /// How many.
     pub owed_len: usize,
-    /// The latest time the link was called at: the time its cache is read
-    /// at when asked for a header.
+    /// The latest time the link was called at: the time its caches are
+    /// read at when asked for a header.
     pub now: u64,
+    /// The earliest time a timer of the link runs out; `u64::MAX` for
+    /// none.
+    pub due: u64,
 }
 
 /// Big-endian 16 bits at `at`.
@@ -125,32 +162,36 @@ const NONE: Neighbour = Neighbour {
     address: 0,
     link: [0; 6],
     until: 0,
+    asked_at: u64::MAX,
 };
 
 /// An empty owed place.
-const NOTHING_OWED: Owed = Owed {
+const NOTHING_OWED: Owed = Owed::Arp(ArpOut {
     operation: 0,
     target_link: [0; 6],
     target: 0,
     sender: 0,
-};
+});
 
 impl Link {
-    /// A link of `medium` with the Ethernet address `address`.
+    /// A link of `medium` with the Ethernet address `address`, its random
+    /// draws (Neighbor Discovery's delays and `ReachableTime`) from
+    /// `seed`.
     #[must_use]
-    pub const fn new(medium: Medium, address: [u8; 6]) -> Self {
+    pub const fn new(medium: Medium, address: [u8; 6], seed: u64) -> Self {
         Self {
             medium,
             address,
             addresses: [0; ADDRESSES],
             addresses_len: 0,
             neighbours: [NONE; NEIGHBOURS],
-            asked: 0,
-            asked_at: u64::MAX,
+            keep_ms: KEEP_MS,
+            nd: Nd::new(seed),
             owed: [NOTHING_OWED; OWED_MAX],
             owed_start: 0,
             owed_len: 0,
             now: 0,
+            due: u64::MAX,
         }
     }
 
@@ -168,9 +209,12 @@ impl Link {
     }
 
     /// Where the neighbour `address` is kept, or `NEIGHBOURS` when it is
-    /// not.
+    /// not. Zero, the mark of an empty place, is never kept.
     #[must_use]
     pub const fn place_of(&self, address: u32) -> usize {
+        if address == 0 {
+            return NEIGHBOURS;
+        }
         let mut at = 0;
         while at < NEIGHBOURS {
             let kept = self.neighbours[at].address;
@@ -182,9 +226,14 @@ impl Link {
         NEIGHBOURS
     }
 
-    /// The place kept the shortest: the one a new neighbour takes.
+    /// The place a new neighbour takes: an empty one, else the one kept
+    /// the shortest.
     #[must_use]
     pub const fn oldest(&self) -> usize {
+        let empty = self.place_of_empty();
+        if empty < NEIGHBOURS {
+            return empty;
+        }
         let mut best = 0;
         let mut best_until = self.neighbours[0].until;
         let mut at = 1;
@@ -199,12 +248,24 @@ impl Link {
         best
     }
 
-    /// The link address of the neighbour `address` at `now`, if known.
+    /// The first empty place, or `NEIGHBOURS`.
+    #[must_use]
+    pub const fn place_of_empty(&self) -> usize {
+        let mut at = 0;
+        while at < NEIGHBOURS {
+            if self.neighbours[at].address == 0 {
+                return at;
+            }
+            at += 1;
+        }
+        NEIGHBOURS
+    }
+
+    /// The link address of the neighbour `address` at `now`, if known:
+    /// an entry past its time is out of date and not used (RFC 1122
+    /// section 2.3.2.1).
     #[must_use]
     pub const fn lookup(&self, address: u32, now: u64) -> Option<[u8; 6]> {
-        if address == 0 {
-            return None;
-        }
         let at = self.place_of(address);
         if at == NEIGHBOURS {
             return None;
@@ -215,13 +276,18 @@ impl Link {
 
     /// Learns or refreshes `address` at `link` (RFC 826's merge): in its
     /// place, or, when `insert`, in the place kept the shortest. Answers
-    /// whether it was kept already.
+    /// whether it was kept already. The sender zero (an ARP probe, RFC
+    /// 5227) names no neighbour and is not kept.
     pub const fn learn(&mut self, address: u32, link: [u8; 6], now: u64, insert: Insert) -> bool {
-        let until = now.saturating_add(KEEP_MS);
+        if address == 0 {
+            return false;
+        }
+        let until = now.saturating_add(self.keep_ms);
         let at = self.place_of(address);
         if at < NEIGHBOURS {
             self.neighbours[at].link = link;
             self.neighbours[at].until = until;
+            self.neighbours[at].asked_at = u64::MAX;
             return true;
         }
         if matches!(insert, Insert::Yes) {
@@ -230,27 +296,31 @@ impl Link {
                 address,
                 link,
                 until,
+                asked_at: u64::MAX,
             };
         }
         false
     }
 
-    /// Queues an ARP packet, unless the queue is full.
-    const fn owe(&mut self, owed: Owed) {
+    /// Queues a frame of the link's own, unless the queue is full; answers
+    /// whether it was queued.
+    pub const fn owe(&mut self, owed: Owed) -> bool {
         if self.owed_len < OWED_MAX {
             self.owed[(self.owed_start + self.owed_len) % OWED_MAX] = owed;
             self.owed_len += 1;
+            return true;
         }
+        false
     }
 
     /// An ARP packet (RFC 826, "Packet Reception"): the sender merged into
     /// the cache; when this host is the target, added if new, and a request
-    /// answered with a reply.
+    /// answered with a reply to the sender's hardware address.
     pub const fn arp(&mut self, now: u64, p: &[u8]) {
         if p.len() < ARP_LEN {
             return;
         }
-        if (be16(p, 0) != 1) | (be16(p, 2) != IPV4) || (p[4] != 6) || (p[5] != 4) {
+        if (be16(p, 0) != 1) | (be16(p, 2) != IPV4) | (p[4] != 6) | (p[5] != 4) {
             return;
         }
         let sender_link = six(p, 8);
@@ -264,21 +334,59 @@ impl Link {
             let _ = self.learn(sender, sender_link, now, Insert::Yes);
         }
         if be16(p, 6) == 1 {
-            self.owe(Owed {
+            let _ = self.owe(Owed::Arp(ArpOut {
                 operation: 2,
                 target_link: sender_link,
                 target: sender,
                 sender: target,
-            });
+            }));
         }
     }
 
-    /// The link address an Ethernet frame to the next hop `hop` goes to,
-    /// at `now`: the broadcast address for the limited broadcast, the
-    /// group's address for a group (RFC 1112 6.4, RFC 2464 7), the
-    /// resolved address of an IPv4 neighbour (RFC 826).
+    /// Resolves the IPv4 neighbour `address` (RFC 826, "Packet
+    /// Generation"): an ARP request, broadcast, unless one went for the
+    /// same address within the last second (RFC 1122 section 2.3.2.1). The
+    /// unit that waits for it stays in the layer above, so the latest
+    /// packet for the address is kept (RFC 1122 section 2.3.2.2).
+    pub const fn resolve4(&mut self, now: u64, address: u32) {
+        if self.addresses_len == 0 {
+            return;
+        }
+        if self.lookup(address, now).is_some() {
+            return;
+        }
+        let mut at = self.place_of(address);
+        if at < NEIGHBOURS {
+            let asked = self.neighbours[at].asked_at;
+            if (asked != u64::MAX) & (now.saturating_sub(asked) < RETRY_MS) {
+                return;
+            }
+        } else {
+            if address == 0 {
+                return;
+            }
+            at = self.oldest();
+            self.neighbours[at] = NONE;
+            self.neighbours[at].address = address;
+        }
+        let sender = self.addresses[0];
+        if self.owe(Owed::Arp(ArpOut {
+            operation: 1,
+            target_link: [0; 6],
+            target: address,
+            sender,
+        })) {
+            self.neighbours[at].asked_at = now;
+        }
+    }
+
+    /// The link address an Ethernet frame to the next hop `hop` goes to, at
+    /// the link's time: the broadcast address for the limited broadcast,
+    /// the group's address for a group (RFC 1112 6.4, RFC 2464 7), the
+    /// resolved address of a neighbour (RFC 826, RFC 4861 7.2).
     #[must_use]
-    pub const fn destination(&self, hop: &Address, now: u64) -> Option<[u8; 6]> {
+    #[inline]
+    pub const fn destination(&self, hop: &Address) -> Option<[u8; 6]> {
         match *hop {
             Address::V4(a) => {
                 if (a[0] == 255) & (a[1] == 255) & (a[2] == 255) & (a[3] == 255) {
@@ -287,15 +395,13 @@ impl Link {
                 if a[0] >> 4 == 14 {
                     return Some([0x01, 0x00, 0x5e, a[1] & 0x7f, a[2], a[3]]);
                 }
-                self.lookup(u32::from_be_bytes(a), now)
+                self.lookup(u32::from_be_bytes(a), self.now)
             }
             Address::V6(a) => {
                 if a[0] == 0xff {
                     return Some([0x33, 0x33, a[12], a[13], a[14], a[15]]);
                 }
-                // Neighbour discovery is not yet in this layer: an IPv6
-                // neighbour is reached through its solicited-node group.
-                Some([0x33, 0x33, 0xff, a[13], a[14], a[15]])
+                self.nd.resolved(u128::from_be_bytes(a))
             }
         }
     }
@@ -305,6 +411,44 @@ impl Link {
         if now > self.now {
             self.now = now;
         }
+    }
+
+    /// Makes `at` the earliest timer if it is earlier.
+    pub const fn schedule(&mut self, at: u64) {
+        if at < self.due {
+            self.due = at;
+        }
+    }
+
+    /// The length of the frame `owed` makes.
+    #[must_use]
+    pub const fn owed_len_of(owed: &Owed) -> usize {
+        match owed {
+            Owed::Arp(_) => MIN_FRAME,
+            Owed::Nd(out) => HEADER + ndwire::packet_len(out),
+        }
+    }
+
+    /// Writes the ARP packet `arp` in its frame into `out`, padded with
+    /// zero octets to the minimum frame (RFC 894, RFC 826).
+    fn write_arp(&self, arp: &ArpOut, out: &mut [u8]) {
+        let to = if arp.operation == 1 {
+            BROADCAST
+        } else {
+            arp.target_link
+        };
+        write_header(out, to, self.address, ARP);
+        let p = &mut out[HEADER..HEADER + ARP_LEN];
+        p[0..2].copy_from_slice(&1u16.to_be_bytes());
+        p[2..4].copy_from_slice(&IPV4.to_be_bytes());
+        p[4] = 6;
+        p[5] = 4;
+        p[6..8].copy_from_slice(&arp.operation.to_be_bytes());
+        p[8..14].copy_from_slice(&self.address);
+        p[14..18].copy_from_slice(&arp.sender.to_be_bytes());
+        p[18..24].copy_from_slice(&arp.target_link);
+        p[24..28].copy_from_slice(&arp.target.to_be_bytes());
+        out[HEADER + ARP_LEN..].fill(0);
     }
 }
 
@@ -388,6 +532,14 @@ impl<'a> Takes<'a> for Link {
             }
             return Arrival::Done;
         };
+        let taken = if kind == IPV6 {
+            self.discovery(now, data)
+        } else {
+            false
+        };
+        if taken {
+            return Arrival::Done;
+        }
         Arrival::Up(input)
     }
 
@@ -404,49 +556,43 @@ impl Layer for Link {
             return Some(Header {
                 len: 0,
                 requested: Device,
+                least: 0,
             });
         }
-        match self.destination(&request.next_hop, self.now) {
+        match self.destination(&request.next_hop) {
             Some(_) => Some(Header {
                 len: HEADER,
                 requested: Device,
+                least: MIN_FRAME,
             }),
             None => None,
         }
     }
 
     fn want(&mut self, now: u64, request: &Frame<()>) {
-        let Address::V4(octets) = request.next_hop else {
-            return;
-        };
-        let address = u32::from_be_bytes(octets);
-        let recent = (self.asked_at != u64::MAX) & (now < self.asked_at.saturating_add(RETRY_MS));
-        if (self.asked == address) & recent {
+        if matches!(self.medium, Medium::Ip) {
             return;
         }
-        if self.addresses_len == 0 {
-            return;
+        self.advance(now);
+        match request.next_hop {
+            Address::V4(a) => self.resolve4(now, u32::from_be_bytes(a)),
+            Address::V6(a) => self.resolve6(now, u128::from_be_bytes(a)),
         }
-        self.asked = address;
-        self.asked_at = now;
-        let sender = self.addresses[0];
-        self.owe(Owed {
-            operation: 1,
-            target_link: [0; 6],
-            target: address,
-            sender,
-        });
     }
 
     #[inline]
     fn prepare(&mut self, now: u64) -> Option<Header<Device>> {
         self.advance(now);
+        if now >= self.due {
+            self.timers(now);
+        }
         if self.owed_len == 0 {
             return None;
         }
         Some(Header {
-            len: HEADER + ARP_LEN,
+            len: Self::owed_len_of(&self.owed[self.owed_start]),
             requested: Device,
+            least: 0,
         })
     }
 
@@ -457,22 +603,13 @@ impl Layer for Link {
         let owed = self.owed[self.owed_start];
         self.owed_start = (self.owed_start + 1) % OWED_MAX;
         self.owed_len -= 1;
-        let to = if owed.operation == 1 {
-            BROADCAST
-        } else {
-            owed.target_link
-        };
-        write_header(out, to, self.address, ARP);
-        let p = &mut out[HEADER..HEADER + ARP_LEN];
-        p[0..2].copy_from_slice(&1u16.to_be_bytes());
-        p[2..4].copy_from_slice(&IPV4.to_be_bytes());
-        p[4] = 6;
-        p[5] = 4;
-        p[6..8].copy_from_slice(&owed.operation.to_be_bytes());
-        p[8..14].copy_from_slice(&self.address);
-        p[14..18].copy_from_slice(&owed.sender.to_be_bytes());
-        p[18..24].copy_from_slice(&owed.target_link);
-        p[24..28].copy_from_slice(&owed.target.to_be_bytes());
+        match owed {
+            Owed::Arp(arp) => self.write_arp(&arp, out),
+            Owed::Nd(message) => {
+                write_header(out, message.to, self.address, IPV6);
+                ndwire::write(&message, self.address, &mut out[HEADER..]);
+            }
+        }
     }
 
     #[inline]
@@ -480,16 +617,20 @@ impl Layer for Link {
         if matches!(self.medium, Medium::Ip) {
             return;
         }
-        let Some(to) = self.destination(&request.next_hop, now) else {
+        let hop = request.next_hop;
+        let Some(to) = self.destination(&hop) else {
             return;
         };
+        if let Address::V6(a) = hop {
+            self.sending6(now, u128::from_be_bytes(a));
+        }
         let address = self.address;
-        write_header(out, to, address, ether_type(&request.next_hop));
+        write_header(out, to, address, ether_type(&hop));
     }
 
     #[inline]
     fn wake(&self) -> u64 {
-        if self.owed_len > 0 { 0 } else { u64::MAX }
+        if self.owed_len > 0 { 0 } else { self.due }
     }
 }
 

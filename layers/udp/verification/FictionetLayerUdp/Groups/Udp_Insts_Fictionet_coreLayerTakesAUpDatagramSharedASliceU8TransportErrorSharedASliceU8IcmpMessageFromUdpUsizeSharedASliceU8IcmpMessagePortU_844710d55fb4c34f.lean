@@ -14,6 +14,7 @@ public import FictionetLayerUdp.Groups.Meta
 public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_take
+public import FictionetLayerUdp.Groups.Udp_report
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -59,8 +60,13 @@ def
       Udp.take coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
         coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
         fictionet_corelayerRowsRSocketInst self d
-    | fictionet_interface_datagrams.Upward.Error _ _ =>
-      ok (fictionet_core.layer.Arrival.Done, self)
+    | fictionet_interface_datagrams.Upward.Error _ te =>
+      let self1 ←
+        Udp.report coreconvertAsRefMSliceMetaInst
+          coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
+          coreconvertAsMutPSliceU8Inst fictionet_corelayerRowsRSocketInst self
+          te
+      ok (fictionet_core.layer.Arrival.Done, self1)
     | fictionet_interface_datagrams.Upward.None =>
       ok (fictionet_core.layer.Arrival.Done, self)
   | fictionet_interface_datagrams.Up.Done _ _ =>

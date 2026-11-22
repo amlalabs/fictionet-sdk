@@ -1,0 +1,340 @@
+import RfcRefines
+import LinkNdHost
+
+/-! # `rfc/link`'s Ethernet station read as core's `Rfc`, for a layer of calls
+
+`RfcFormLink.lean` reads the station rules of `rfc/link` with frames already
+decoded and a reply sent in the event that receives its request. A layer of
+calls (`core/src/layer.rs`, `LayerRfc.lean`) takes the octets of a frame from
+below in one call and writes its own frames in later calls (`prepare`,
+`emit`), and the unit IP sends crosses only when the link can send it
+(`header`, `wrap`). This file reads the same rules of `rfc/link` for such a
+layer, as they are; nothing here restates a rule.
+
+* **Below** are the octets of a frame as the medium carries it, without FCS
+  (`interfaces/frames::Wire`; IEEE 802.3 clause 3.1.1). They are decoded as
+  `Eth.Receives` says: one that does not decode (`Eth.Error`, a frame shorter
+  than minFrameSize among them) is discarded (`bad`).
+* A decoded frame that carries no ARP packet goes to IP as `Eth.HandsUp` says
+  (`ip`): only a frame the station's MAC recognizes, as IPv4 or IPv6.
+* A decoded frame the station recognizes that carries an ARP packet (RFC 894
+  type 0806) is processed as `Arp.receive` says (`arp`): the table changes,
+  and the reply it makes is owed. One whose packet does not decode is
+  discarded (`arpBad`). A frame the MAC does not recognize goes nowhere, ARP
+  included (IEEE 802.3 clause 4.2.9: the frame is disassembled and passed on
+  only when its destination is recognized), and an ARP packet in an RFC 1042
+  packet is one a host "SHOULD be able to receive" (RFC 1122 section 2.3.3),
+  so it may go nowhere too (`arpIgnored`).
+* An owed reply is sent as `Arp.EthReplyEncodes` says, for the very reception
+  step that made it (`reply`). The log is finished only when no reply is
+  owed: RFC 826 "Send the packet".
+* An ARP request goes out as `Arp.EthRequestEncodes` says over the current
+  table (a pair not in it), at most one per second per target address
+  (`Arp.RequestSpacing`, RFC 1122 section 2.3.2.1) (`request`). It takes
+  nothing from IP: the unit IP sends waits in IP while its next hop is
+  resolved.
+* IP's send of an IPv4 datagram (the shared `StackBoundary.Frame`) goes out
+  as the frame `Eth.SendsIpv4` allows over the current table (`send`).
+* Out-of-date entries are flushed by a timeout (`Arp.Flush.timeout`, with
+  `Arp.FlushOk`; RFC 1122 section 2.3.2.1): an entry merged or added at `a`
+  is out of date from `a + timeout`, and is flushed then or later (`flush`).
+  The timeout restarts when the entry is refreshed by the source fields of a
+  packet the station processes (RFC 1122 section 2.3.2.1, IMPLEMENTATION
+  (1)). The log is finished only when no entry is out of date at its latest
+  time.
+* IP's refusal of a packet the link handed up (`Taken`: IP takes every one)
+  is taken and changes nothing (`taken`).
+
+**Not read here.** IPv6 Neighbor Discovery (RFC 4861, RFC 4862: `rfc/link`'s
+`Nd` and `Nd.Host`) is not in this reading: an IPv6 frame goes to IP as
+`Eth.HandsUp` says, and IP's send to an IPv6 next hop has no event. A link
+that answers Neighbor Discovery itself, or sends IPv6, is not described by
+this reading. -/
+
+open Machines Aeneas.Std
+
+namespace Link
+namespace Station
+
+open Link.Eth
+
+/-- A station: RFC 826's station (its hardware type and address, and the
+protocol addresses it answers for), what its MAC recognizes, and the timeout
+of its flushing mechanism. -/
+structure Config where
+  /-- RFC 826's station. -/
+  st : Arp.Station
+  /-- IEEE 802.3 clause 4.2.4.1.1. -/
+  recog : Recognition
+  /-- The flush timeout, in milliseconds. -/
+  timeout : Nat
+  /-- RFC 1122 section 2.3.2.1: a flushing mechanism, a timeout here. -/
+  flushes : Arp.FlushOk [.timeout timeout]
+
+/-- A reply RFC 826 has the station send, with the reception step that made
+it: the optional checks, the tables before and after, and the request. -/
+structure Owed where
+  chk : Arp.OptionalChecks
+  before : Arp.Table
+  after : Arp.Table
+  request : Arp.Packet
+  reply : Arp.Reply
+
+/-- The station's state: RFC 826's translation table, each entry with the
+time it was last merged or added; the replies owed, in order; the ARP
+requests sent, each with its target and time; and the latest time an event
+happened at. -/
+structure State where
+  table : List (Arp.Entry × Nat)
+  owed : List Owed
+  asked : List (Bytes × Nat)
+  clock : Nat
+
+/-- RFC 826's table. -/
+def State.tbl (q : State) : Arp.Table := q.table.map (·.1)
+
+/-- Whether RFC 826's reception reaches its merge step for `p`: run on a
+table that holds the sender's pair with another hardware address, it
+updates that address. -/
+def Merges (st : Arp.Station) (chk : Arp.OptionalChecks) (p : Arp.Packet) : Prop :=
+  ((Arp.receive st chk [⟨p.pro, p.spa, p.sha ++ [0]⟩] p).1.head?.map (·.sha)) = some p.sha
+
+instance (st : Arp.Station) (chk : Arp.OptionalChecks) (p : Arp.Packet) :
+    Decidable (Merges st chk p) := by
+  unfold Merges; infer_instance
+
+/-- The table after a reception at `t`: RFC 826's new table `tbl'` (the old
+entries in their places, a new one last), each entry with the time it was
+last merged or added: `t` for the sender's pair when the reception merged or
+added it, the old time otherwise. -/
+def stamp (merges : Prop) [Decidable merges] (p : Arp.Packet) (t : Nat)
+    (old : List (Arp.Entry × Nat)) (tbl' : Arp.Table) : List (Arp.Entry × Nat) :=
+  tbl'.mapIdx fun i e =>
+    (e, if merges ∧ e.pro = p.pro ∧ e.spa = p.spa then t else ((old[i]?).map (·.2)).getD t)
+
+/-- What happens at the station's sides. -/
+inductive Ev where
+  /-- Octets that do not decode as a frame. -/
+  | bad (b : Bytes) (e : Eth.Error)
+  /-- A frame that carries no ARP packet, and what goes to IP. -/
+  | ip (b : Bytes) (f : Frame) (out : Option (StackBoundary.IpInput Bytes))
+  /-- A recognized frame that carries an ARP packet, at `t`, with the
+  optional checks the station used. -/
+  | arp (b : Bytes) (f : Frame) (t : Nat) (chk : Arp.OptionalChecks) (p : Arp.Packet)
+  /-- A recognized frame whose ARP packet does not decode. -/
+  | arpBad (b : Bytes) (f : Frame) (e : Arp.Error)
+  /-- A frame that carries an ARP packet the station does not take. -/
+  | arpIgnored (b : Bytes) (f : Frame)
+  /-- The first owed reply, sent in the frame `r`, octets `w`. -/
+  | reply (r : Request) (w : Bytes)
+  /-- An ARP request for `target`, at `t`, in the frame `r`, octets `w`. -/
+  | request (t : Nat) (target : Bytes) (p : Arp.Packet) (r : Request) (w : Bytes)
+  /-- IP's send of an IPv4 datagram, as the frame `w`. -/
+  | send (f : StackBoundary.Frame) (w : Bytes)
+  /-- A flush of an out-of-date entry at `t`. -/
+  | flush (t : Nat) (e : Arp.Entry) (a : Nat)
+  /-- IP's answer to a packet handed up. -/
+  | taken
+
+/-- What IP hands the link: a datagram to send, or its answer to a packet
+the link handed up. -/
+inductive FromIp where
+  | send (f : StackBoundary.Frame)
+  | taken
+
+/-- One event, over the station's state, by the rules of `rfc/link`. -/
+def Step (c : Config) (q : State) : Ev → State → Prop
+  | .bad b e, q' => Eth.Receives b (.error e) ∧ q' = q
+  | .ip b f out, q' => Eth.Receives b (.ok f) ∧ Arp.ofFrame f = none ∧ HandsUp c.recog f out ∧
+      q' = q
+  | .arp b f t chk p, q' => Eth.Receives b (.ok f) ∧ c.recog.Recognizes f.dst ∧
+      Arp.ofFrame f = some (.ok p) ∧ q.clock ≤ t ∧
+      q' = { q with
+        table := stamp (Merges c.st chk p) p t q.table (Arp.receive c.st chk q.tbl p).1
+        owed := q.owed ++ ((Arp.receive c.st chk q.tbl p).2.map fun rp =>
+          ⟨chk, q.tbl, (Arp.receive c.st chk q.tbl p).1, p, rp⟩).toList
+        clock := t }
+  | .arpBad b f e, q' => Eth.Receives b (.ok f) ∧ c.recog.Recognizes f.dst ∧
+      Arp.ofFrame f = some (.error e) ∧ q' = q
+  | .arpIgnored b f, q' => Eth.Receives b (.ok f) ∧ (∃ x, Arp.ofFrame f = some x) ∧
+      (¬ c.recog.Recognizes f.dst ∨ ∃ llc, f.payload = .llc llc) ∧ q' = q
+  | .reply r w, q' => ∃ o rest, q.owed = o :: rest ∧
+      Arp.EthReplyEncodes c.st o.chk o.before o.after o.request o.reply r w ∧
+      q' = { q with owed := rest }
+  | .request t target p r w, q' => q.clock ≤ t ∧
+      Arp.EthRequestEncodes c.st q.tbl etherTypeIPv4 target p r w ∧
+      Arp.RequestSpacing (((q.asked.filter (·.1 = target)).map (·.2)) ++ [t]) ∧
+      q' = { q with asked := q.asked ++ [(target, t)], clock := t }
+  | .send f w, q' => SendsIpv4 c.st q.tbl f (.frame w) ∧ q' = q
+  | .flush t e a, q' => q.clock ≤ t ∧ (e, a) ∈ q.table ∧ a + c.timeout ≤ t ∧
+      q' = { q with table := q.table.erase (e, a), clock := t }
+  | .taken, q' => q' = q
+
+/-- Nothing owed: every reply sent, and no entry out of date at the latest
+time. -/
+def Done (c : Config) (q : State) : Prop :=
+  q.owed = [] ∧ ∀ ea ∈ q.table, q.clock < ea.2 + c.timeout
+
+/-- The station rules of `rfc/link` for a layer of calls, as core reads an
+RFC spec: below the octets of frames, up what goes to IP, above what IP
+hands the link, down the octets of frames sent. -/
+def rfc (c : Config) : Rfc Ev Bytes (StackBoundary.IpInput Bytes) FromIp Bytes :=
+  Rfc.ofSteps (fun q => q = ⟨[], [], [], 0⟩) (Step c) (Done c)
+    (fun | .bad b _ | .ip b _ _ | .arp b _ _ _ _ | .arpBad b _ _ | .arpIgnored b _ => [b]
+         | _ => [])
+    (fun | .send f _ => [.send f] | .taken => [.taken] | _ => [])
+    (fun | .ip _ _ out => out.toList | _ => [])
+    (fun | .reply _ w | .request _ _ _ _ w | .send _ w => [w] | _ => [])
+    (fun | .arp _ _ t _ _ | .request t _ _ _ _ | .flush t _ _ => some t | _ => none)
+
+/-! ## Checks: the reading is not vacuous
+
+Station Y of `rfc/link`'s examples (`yMac`, answering ARP for `yIp`) takes
+X's broadcast request for `yIp` (RFC 826's example packet `arpRequest`, in a
+frame padded to the minimum). The log that takes it is allowed and not
+finished: the reply is owed. Sending RFC 826's reply (`arpReply`, to X's
+hardware address) finishes it. -/
+
+namespace Checks
+
+open Link.Examples
+
+/-- Y as RFC 826 sees it: Ethernet hardware at `yMac`, answering ARP for
+`yIp`. -/
+def yStation : Arp.Station := ⟨Arp.hrdEthernet, yMac.toList, [(etherTypeIPv4, yIp)]⟩
+
+/-- Y's MAC: its own address and broadcast, no group, not promiscuous. -/
+def yRecognition : Recognition where
+  station := yMac
+  station_individual := by decide
+  active _ := false
+  active_group _ h := Bool.noConfusion h
+  promiscuous := false
+
+/-- Y, with the one-minute flush timeout of RFC 1122 section 2.3.2.1. -/
+def y : Config := ⟨yStation, yRecognition, 60000, ⟨by simp, by simp⟩⟩
+
+/-- X's request, broadcast, padded with 18 zero octets to the minimum. -/
+def requestFrame : Bytes :=
+  broadcast.toList ++ xMac.toList ++ [8, 6] ++ requestWire ++ List.replicate 18 0
+
+/-- That frame, decoded. -/
+def requestDecoded : Frame :=
+  ⟨broadcast, xMac, none, .typed etherTypeArp (requestWire ++ List.replicate 18 0)⟩
+
+/-- Both optional length checks. -/
+def checks : Arp.OptionalChecks := ⟨true, true⟩
+
+/-- The reply's frame: to X, from Y, type 0806. -/
+def replyRequest : Request := ⟨xMac, yMac, none, .typed etherTypeArp (Arp.bytes arpReply)⟩
+
+/-- The reply's octets, padded with 18 zero octets to the minimum. -/
+def replyFrame : Bytes := header replyRequest ++ Arp.bytes arpReply ++ List.replicate 18 0
+
+set_option maxRecDepth 4096 in
+theorem request_decodes : Eth.decodeFor .envelope false requestFrame = .ok requestDecoded := by
+  rfl
+
+theorem request_packet : Arp.ofFrame requestDecoded = some (.ok arpRequest) := by
+  rfl
+
+theorem receive_request :
+    Arp.receive yStation checks [] arpRequest =
+      ([⟨etherTypeIPv4, xIp, xMac.toList⟩], some ⟨xMac.toList, arpReply⟩) := by
+  decide
+
+/-- The reception of X's request. -/
+def took : Ev := .arp requestFrame requestDecoded 0 checks arpRequest
+
+/-- The reply to it. -/
+def answered : Ev := .reply replyRequest replyFrame
+
+/-- The state after the reception. -/
+def afterTook : State :=
+  ⟨stamp (Merges yStation checks arpRequest) arpRequest 0 [] [⟨etherTypeIPv4, xIp, xMac.toList⟩],
+    [⟨checks, [], [⟨etherTypeIPv4, xIp, xMac.toList⟩], arpRequest, ⟨xMac.toList, arpReply⟩⟩],
+    [], 0⟩
+
+theorem step_took : Step y ⟨[], [], [], 0⟩ took afterTook := by
+  refine ⟨⟨.envelope, false, request_decodes⟩, ?_, request_packet, Nat.le_refl _, ?_⟩
+  · exact .inr (.inr (.inl rfl))
+  · show afterTook = { (⟨[], [], [], 0⟩ : State) with
+        table := stamp (Merges yStation checks arpRequest) arpRequest 0 []
+          (Arp.receive yStation checks [] arpRequest).1
+        owed := [] ++ ((Arp.receive yStation checks [] arpRequest).2.map fun rp =>
+          (⟨checks, [], (Arp.receive yStation checks [] arpRequest).1, arpRequest, rp⟩ : Owed)).toList
+        clock := 0 }
+    rw [receive_request]
+    rfl
+
+set_option maxRecDepth 4096 in
+theorem reply_encodes : Arp.EthReplyEncodes yStation checks [] [⟨etherTypeIPv4, xIp, xMac.toList⟩]
+    arpRequest ⟨xMac.toList, arpReply⟩ replyRequest replyFrame := by
+  refine ⟨rfl, ?_, receive_request, ?_, ⟨rfl, rfl, rfl⟩, ?_⟩
+  · unfold Arp.WellFormed; decide
+  · unfold Arp.WellFormed; decide
+  · refine ⟨by decide, by decide, ?_, ?_, ?_, ?_, ⟨List.replicate 18 0, by unfold padLengthOk; decide, rfl⟩⟩
+    · intro d h
+      simp [replyRequest] at h
+    · intro et d h
+      simp only [replyRequest, Client.typed.injEq] at h
+      obtain ⟨rfl, -⟩ := h
+      decide
+    · intro _ d h
+      simp only [replyRequest, Client.typed.injEq] at h
+      exact absurd h.1 (by decide)
+    · intro t h
+      cases h
+
+/-- The run of a one-event log: the state the event leaves. -/
+theorem runs_single {c : Config} {e : Ev} {q : State}
+    (h : Rfc.Runs (fun q => q = ⟨[], [], [], 0⟩) (Step c) [e] q) :
+    Step c ⟨[], [], [], 0⟩ e q := by
+  generalize hl : [e] = l at h
+  cases h with
+  | nil _ => cases hl
+  | snoc r s =>
+    rename_i log q₀ e'
+    obtain ⟨rfl, rfl⟩ : log = [] ∧ e' = e := by
+      rcases log with _ | ⟨x, xs⟩
+      · simp only [List.nil_append, List.cons.injEq, and_true] at hl
+        exact ⟨rfl, hl.symm⟩
+      · have := congrArg List.length hl
+        simp at this
+    generalize hl' : ([] : List Ev) = l' at r
+    cases r with
+    | nil h0 => subst h0; exact s
+    | snoc _ _ =>
+      have := congrArg List.length hl'
+      simp at this
+
+/-- Taking X's request is allowed. -/
+theorem took_allowed : (rfc y).Allowed [took] :=
+  ⟨afterTook, .snoc (log := []) (.nil rfl) step_took⟩
+
+/-- Taking it and sending nothing does not finish the log: RFC 826 has Y
+send the reply. -/
+theorem took_not_finished : ¬ (rfc y).Finished [took] := by
+  rintro ⟨q, run, owed, -⟩
+  have s := runs_single run
+  obtain ⟨-, -, -, -, rfl⟩ := s
+  simp only [show y.st = yStation from rfl, State.tbl, List.map_nil, receive_request] at owed
+  simp at owed
+
+/-- Sending the reply finishes it. -/
+theorem answered_finished : (rfc y).Finished [took, answered] := by
+  refine ⟨⟨afterTook.table, [], [], 0⟩, .snoc (log := [took]) (.snoc (log := []) (.nil rfl) step_took)
+    ⟨_, [], rfl, reply_encodes, rfl⟩, rfl, ?_⟩
+  intro ea hea
+  simp only [afterTook, stamp, List.mapIdx_cons, List.mapIdx_nil, List.mem_singleton] at hea
+  subst hea
+  split <;> simp [y]
+
+end Checks
+
+end Station
+end Link
+
+#print axioms Link.Station.Checks.took_allowed
+#print axioms Link.Station.Checks.took_not_finished
+#print axioms Link.Station.Checks.answered_finished

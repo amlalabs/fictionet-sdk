@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.Neighbour
+public import FictionetLayerLink.Groups.Neighbour_Insts_CoreCmpPartialEqNeighbour_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,5 +26,13 @@ namespace fictionet_layer_link
 def Neighbour.Insts.CoreCmpEq.assert_fields_are_eq
   (self : Neighbour) : Result Unit := do
   ok ()
+
+/-- Trait implementation: [fictionet_layer_link::{impl core::cmp::Eq for fictionet_layer_link::Neighbour}]
+    Source: 'layers/link/src/lib.rs' -/
+@[reducible]
+def Neighbour.Insts.CoreCmpEq : core.cmp.Eq Neighbour := {
+  partialEqInst := Neighbour.Insts.CoreCmpPartialEqNeighbour
+  assert_fields_are_eq := Neighbour.Insts.CoreCmpEq.assert_fields_are_eq
+}
 
 end fictionet_layer_link
