@@ -12,7 +12,7 @@ public import FictionetEngineTcp.Groups.memory_Parts
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_Dscp
 public import FictionetEngineTcp.Groups.host_Asker
-public import FictionetEngineTcp.Groups.host_HostConfig
+public import FictionetEngineTcp.Groups.host_Readiness
 public import FictionetEngineTcp.Groups.host_timers_Wheel
 public import FictionetEngineTcp.Groups.host_rows_All
 public import FictionetEngineTcp.Groups.host_rows_Line

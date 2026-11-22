@@ -9,7 +9,7 @@ public import FictionetCore.Groups.queue_Ring_filled_loop_body
 public import FictionetEngineTcp.Groups.host_index_Index_new
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_Dscp
-public import FictionetEngineTcp.Groups.host_HostConfig
+public import FictionetEngineTcp.Groups.host_Readiness
 public import FictionetEngineTcp.Groups.host_Arenas
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_Answer

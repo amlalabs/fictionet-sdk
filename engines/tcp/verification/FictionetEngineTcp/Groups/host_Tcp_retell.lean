@@ -51,7 +51,8 @@ def host.Tcp.retell
             ok { self with rows := t }
   | some row =>
     let state ← TcpConnection.state MemoryInst.memoryMemoryInst row.engine
-    let (owed, row1) ← host.owes MemoryInst.memoryMemoryInst row state
+    let (owed, row1) ←
+      host.owes MemoryInst.memoryMemoryInst row state self.config.readiness
     let sends ←
       TcpConnection.Insts.Fictionet_coreHoldsDownRequestDatagramOutgoing.holds
         MemoryInst.memoryMemoryInst row1.engine

@@ -10,10 +10,12 @@
 //!
 //! Above is the many-streams interface (`upper`): OPEN with its parameters,
 //! RFC 9293 3.9.1's SEND, RECEIVE, CLOSE and ABORT on a slot, and STATUS,
-//! answered from the connection's state and windows. A slot tells
-//! `Opened` once its connection is synchronized, `Readable` when its octets
-//! ready to read rise, `Writable` when its room to write grows, its
-//! connection's reports and refused calls, and `Closed` with its buffers.
+//! answered from the connection's state and windows; the calls come as
+//! commands or are made at once (`streams::Calls`). A slot tells `Opened`
+//! once its connection is synchronized, `Readable` when its octets ready
+//! to read rise and `Writable` when its room to write grows (unless the
+//! application reads both in place, `Readiness`), its connection's reports
+//! and refused calls, and `Closed` with its buffers.
 //! IP's calls that pass through TCP are a separate input (`Query`), and
 //! a loss of the host's memory a call of its own (`Tcp::recover`).
 //!
@@ -57,8 +59,9 @@ use fictionet_proto_tcp::segment::Decoded;
 use crate::rules::{receiver_limit, reset_reply};
 use crate::wire::{self, Reading};
 use crate::{
-    CallError, Datagram, Endpoint, IpRequest, IpUp, Leading, Mptcp, Outgoing, PROTOCOL, Parts,
-    PathNotice, Socket, SocketPair, State, Status, TcpConnection, TransportError, Upward, flags,
+    CallError, Changes, Datagram, Endpoint, IpRequest, IpUp, Leading, Mptcp, Outgoing, PROTOCOL,
+    Parts, PathNotice, SendParams, Socket, SocketPair, State, Status, TcpConnection,
+    TransportError, Upward, flags,
 };
 
 pub use index::{Bucket, Index};
@@ -349,6 +352,18 @@ fn send_options(call: &Call) -> (Mptcp, u64) {
     }
 }
 
+/// What a call or a settings call on a slot meets now (`Tcp::fate`).
+#[derive(Clone, Copy)]
+enum Fate {
+    /// The slot names no record, or a retired one: "error: connection does
+    /// not exist" (RFC 9293 section 3.10).
+    Gone,
+    /// Its record cannot take it now.
+    Waits,
+    /// Its record takes it.
+    Takes,
+}
+
 /// The record an arriving segment reaches (`Tcp::route`).
 #[derive(Clone, Copy)]
 enum Reaches<H> {
@@ -441,6 +456,23 @@ pub struct HostConfig {
     /// sequence numbers, so it keeps quiet for one MSL from time 0
     /// (`TcpSpec.HostRun.initial`: `quietUntil = some (seconds 120)`).
     pub recovery: bool,
+    /// How the application learns how many octets are ready to read and
+    /// how much room there is to write.
+    pub readiness: Readiness,
+}
+
+/// How the application learns how many octets a connection has ready to
+/// read (RFC 9293 3.9.1.3, RECEIVE's byte count) and how much room it has
+/// to write (3.9.1.2, "a SEND later elicits some kind of SIGNAL").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Readiness {
+    /// It is told: `Readable` when the octets ready rise, `Writable` when
+    /// the room grows.
+    Told,
+    /// It reads both in place when it asks (`streams::InPlace::ready`,
+    /// `streams::InPlace::room`), and is told neither: no such event is
+    /// built.
+    InPlace,
 }
 
 /// The memory a host is built on, all of it the caller's: one value of
@@ -565,10 +597,15 @@ fn release<M: crate::Memory, H>(row: &mut Row<TcpConnection<M>, H>, state: State
 
 /// Whether the record `row`, whose connection is in `state`, owes the
 /// application an event of the host's own: `Opened` once its connection
-/// has finished its handshake, then `Readable` when its octets ready to
-/// read rise and `Writable` when its room to write grows. What RECEIVE took
-/// and SEND filled lowers the counts last told, so the next rise is told.
-fn owes<M: crate::Memory, H>(row: &mut Row<TcpConnection<M>, H>, state: State) -> bool {
+/// has finished its handshake, then, when the application is told of them
+/// (`readiness`), `Readable` when its octets ready to read rise and
+/// `Writable` when its room to write grows. What RECEIVE took and SEND
+/// filled lowers the counts last told, so the next rise is told.
+fn owes<M: crate::Memory, H>(
+    row: &mut Row<TcpConnection<M>, H>,
+    state: State,
+    readiness: Readiness,
+) -> bool {
     release(row, state);
     let told = row.told;
     let fact = !row.mptcp_up.is_empty() & !matches!(told, Told::Closed);
@@ -583,6 +620,9 @@ fn owes<M: crate::Memory, H>(row: &mut Row<TcpConnection<M>, H>, state: State) -
         }
         Told::Due => true,
         Told::Open => {
+            if matches!(readiness, Readiness::InPlace) {
+                return fact;
+            }
             let ready = row.engine.ready();
             if ready < row.ready_told {
                 row.ready_told = ready;
@@ -638,13 +678,15 @@ enum Origin {
 }
 
 /// The next event of the record `row` on `slot`, written into `out`: the
-/// host's own first (`Opened`, `Readable`, `Writable`), then its
-/// connection's notices in their order, the buffers given back (`Closed`)
-/// last of all. `out` is left as it is when there is none. Written in
-/// place: an event is large, and each move of it a copy.
+/// host's own first (`Opened`, and `Readable` and `Writable` when the
+/// application is told of them, `readiness`), then its connection's
+/// notices in their order, the buffers given back (`Closed`) last of all.
+/// `out` is left as it is when there is none. Written in place: an event
+/// is large, and each move of it a copy.
 fn event_of<M: crate::Memory, H: Copy>(
     row: &mut Row<TcpConnection<M>, H>,
     slot: H,
+    readiness: Readiness,
     out: &mut Option<streams::Event<H, SocketPair, M::Buffer, Status, Fact, CallError>>,
 ) -> Origin {
     let told = row.told;
@@ -664,7 +706,7 @@ fn event_of<M: crate::Memory, H: Copy>(
         *out = Some(streams::Event::Stream { slot, notice });
         return Origin::Host;
     }
-    if matches!(told, Told::Open) {
+    if matches!(told, Told::Open) & matches!(readiness, Readiness::Told) {
         let ready = row.engine.ready();
         if ready > row.ready_told {
             row.ready_told = ready;
@@ -1075,6 +1117,7 @@ impl<M: Memory> Tcp<M> {
     /// Every step that can change it reads it anew, and a record that owes
     /// anything is in that list.
     fn read_after(&mut self, id: M::Handle, look: Look) {
+        let readiness = self.config.readiness;
         let (state, sends, tells, wake, retired, relisten, queued, timed) =
             match self.rows.get_mut(&id) {
                 Some(row) => {
@@ -1086,7 +1129,7 @@ impl<M: Memory> Tcp<M> {
                     let timed = keeps(&row.timer, wake);
                     row.deadline = wake;
                     let owed = match look {
-                        Look::Owed => owes(row, state),
+                        Look::Owed => owes(row, state, readiness),
                         Look::Queued => row.telling,
                     };
                     (
@@ -1134,10 +1177,11 @@ impl<M: Memory> Tcp<M> {
     /// queued again for the application if it has more to tell, and its
     /// slot goes back once it is retired and holds nothing.
     fn retell(&mut self, id: M::Handle) {
+        let readiness = self.config.readiness;
         let (sends, tells, retired) = match self.rows.get_mut(&id) {
             Some(row) => {
                 let state = row.engine.state();
-                let owed = owes(row, state);
+                let owed = owes(row, state, readiness);
                 (
                     Holds::<Down<crate::Request<M>>>::holds(&row.engine),
                     Holds::<Up<crate::Event<M>>>::holds(&row.engine) | owed,
@@ -1438,13 +1482,14 @@ impl<M: Memory> Tcp<M> {
             *out = Some(answered(answer));
             return;
         }
+        let readiness = self.config.readiness;
         while out.is_none() {
             let Some(id) = self.telling.pop(&mut self.rows) else {
                 return;
             };
             let (origin, gone) = match self.rows.get_mut(&id) {
                 Some(row) => {
-                    let origin = event_of(row, id, out);
+                    let origin = event_of(row, id, readiness, out);
                     // A record with nothing to tell waits for no telling:
                     // nothing was owed (`event_of` looked at each event
                     // `owes` counts) and its connection held no notice. Its
@@ -2241,14 +2286,15 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    /// Whether the record `slot` holds a live connection or a record in
-    /// LISTEN that cannot take `call` now: its engine has no room for it,
-    /// or it is a SEND that waits for room in the send buffer alone.
-    fn waits(&self, slot: &M::Handle, call: &Call) -> bool {
+    /// What `call` on the record `slot` meets now: no live record; a live
+    /// connection or record in LISTEN that cannot take it (its engine has
+    /// no room for it, or it is a SEND that waits for room in the send
+    /// buffer alone); or one that takes it.
+    fn fate(&self, slot: &M::Handle, call: &Call) -> Fate {
         match self.rows.get(slot) {
             Some(row) => {
                 if row.retired {
-                    return false;
+                    return Fate::Gone;
                 }
                 let write = match call {
                     streams::Call::Send { count, params } => {
@@ -2257,9 +2303,37 @@ impl<M: Memory> Tcp<M> {
                     }
                     _ => false,
                 };
-                write | !Room::<Down<crate::Command>>::room(&row.engine)
+                if write | !Room::<Down<crate::Command>>::room(&row.engine) {
+                    Fate::Waits
+                } else {
+                    Fate::Takes
+                }
             }
-            None => false,
+            None => Fate::Gone,
+        }
+    }
+
+    /// Whether the record `slot` holds a live connection or a record in
+    /// LISTEN that cannot take `call` now (`fate`).
+    fn waits(&self, slot: &M::Handle, call: &Call) -> bool {
+        matches!(self.fate(slot, call), Fate::Waits)
+    }
+
+    /// What a settings call on the record `slot` meets now: no live record;
+    /// a live one whose engine has no room for a command; or one that takes
+    /// it.
+    fn set_fate(&self, slot: &M::Handle) -> Fate {
+        match self.rows.get(slot) {
+            Some(row) => {
+                if row.retired {
+                    Fate::Gone
+                } else if Room::<Down<crate::Command>>::room(&row.engine) {
+                    Fate::Takes
+                } else {
+                    Fate::Waits
+                }
+            }
+            None => Fate::Gone,
         }
     }
 
@@ -2268,7 +2342,7 @@ impl<M: Memory> Tcp<M> {
     fn command_waits(&self, command: &Command<M>) -> bool {
         match command {
             streams::Command::Stream { slot, call } => self.waits(slot, call),
-            streams::Command::Set { slot, .. } => self.no_room(slot),
+            streams::Command::Set { slot, .. } => matches!(self.set_fate(slot), Fate::Waits),
             streams::Command::Status { .. } => false,
         }
     }
@@ -2341,50 +2415,72 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    /// A call or a settings call on a slot, as its connection takes it
-    /// (`command`, the slot `()`). A slot with no record, or a retired one,
-    /// is answered "error: connection does not exist" (RFC 9293 section
-    /// 3.10); one its record cannot take yet is parked.
-    fn on_slot(&mut self, now: Time, slot: M::Handle, command: crate::Command) {
-        if !self.live(&slot) {
-            return self.gone(slot);
-        }
-        if self.slot_waits(&slot, &command) {
-            self.parked = Some((slot, command));
-            return;
-        }
-        let back = match command {
-            streams::Command::Stream { call, .. } => match self.above_stream(slot, now, call) {
-                Some(call) => Some(streams::Command::Stream { slot: (), call }),
-                None => None,
+    /// A call on the record `slot` (RFC 9293 sections 3.9.1.2 to 3.9.1.4
+    /// and 3.9.1.6), at `now`: taken by its connection; handed back when
+    /// its record cannot take it now; answered "error: connection does not
+    /// exist" (RFC 9293 section 3.10) when the slot names no live record.
+    fn stream_call(
+        &mut self,
+        now: Time,
+        slot: M::Handle,
+        call: Call,
+    ) -> streams::Called<Call, CallError> {
+        match self.fate(&slot, &call) {
+            Fate::Gone => streams::Called::Gone(CallError::ConnectionDoesNotExist),
+            Fate::Waits => streams::Called::Waits(call),
+            Fate::Takes => match self.above_stream(slot, now, call) {
+                Some(call) => streams::Called::Waits(call),
+                None => streams::Called::Taken,
             },
-            other => self.above(slot, now, other),
+        }
+    }
+
+    /// The settings `settings` for the record `slot`, at `now`, as
+    /// `stream_call` takes a call.
+    fn set_call(
+        &mut self,
+        now: Time,
+        slot: M::Handle,
+        settings: Changes,
+    ) -> streams::Called<Changes, CallError> {
+        match self.set_fate(&slot) {
+            Fate::Gone => streams::Called::Gone(CallError::ConnectionDoesNotExist),
+            Fate::Waits => streams::Called::Waits(settings),
+            Fate::Takes => {
+                let command: crate::Command = streams::Command::Set { slot: (), settings };
+                match self.above(slot, now, command) {
+                    Some(streams::Command::Set { settings, .. }) => {
+                        streams::Called::Waits(settings)
+                    }
+                    // The connection gives back only the command it was given.
+                    _ => streams::Called::Taken,
+                }
+            }
+        }
+    }
+
+    /// A call or a settings call on a slot from the commands (`command`,
+    /// the slot `()`), as `stream_call` and `set_call` take it: one the
+    /// record cannot take yet is parked; one on a slot with no live record
+    /// is answered (`gone`).
+    fn on_slot(&mut self, now: Time, slot: M::Handle, command: crate::Command) {
+        let back = match command {
+            streams::Command::Stream { call, .. } => match self.stream_call(now, slot, call) {
+                streams::Called::Taken => None,
+                streams::Called::Waits(call) => Some(streams::Command::Stream { slot: (), call }),
+                streams::Called::Gone(_) => return self.gone(slot),
+            },
+            streams::Command::Set { settings, .. } => match self.set_call(now, slot, settings) {
+                streams::Called::Taken => None,
+                streams::Called::Waits(settings) => {
+                    Some(streams::Command::Set { slot: (), settings })
+                }
+                streams::Called::Gone(_) => return self.gone(slot),
+            },
+            streams::Command::Status { .. } => return self.answer_status(now, slot),
         };
         if let Some(back) = back {
             self.parked = Some((slot, back));
-        }
-    }
-
-    /// Whether the record `slot` cannot take `command` now: a call
-    /// (`waits`), or a settings call while its engine has no room.
-    fn slot_waits(&self, slot: &M::Handle, command: &crate::Command) -> bool {
-        match command {
-            streams::Command::Stream { call, .. } => self.waits(slot, call),
-            _ => self.no_room(slot),
-        }
-    }
-
-    /// Whether the record `slot` holds a live connection with no room for
-    /// a command.
-    fn no_room(&self, slot: &M::Handle) -> bool {
-        match self.rows.get(slot) {
-            Some(row) => {
-                if row.retired {
-                    return false;
-                }
-                !Room::<Down<crate::Command>>::room(&row.engine)
-            }
-            None => false,
         }
     }
 
@@ -2393,19 +2489,27 @@ impl<M: Memory> Tcp<M> {
         self.answer = Some(Answer::Gone(slot));
     }
 
-    /// RFC 9293 section 3.9.1.5: STATUS on `slot`, answered from its
-    /// connection's state and windows once its
-    /// timers are serviced up to `now`; "error: connection does not exist"
-    /// for a slot with no record.
-    fn status(&mut self, now: Time, slot: M::Handle) {
+    /// RFC 9293 section 3.9.1.5: STATUS's answer for `slot`, from its
+    /// connection's state and windows once its timers are serviced up to
+    /// `now`; "error: connection does not exist" for a slot with no live
+    /// record.
+    fn status_call(&mut self, now: Time, slot: M::Handle) -> Result<Status, CallError> {
         if !self.live(&slot) {
-            return self.gone(slot);
+            return Err(CallError::ConnectionDoesNotExist);
         }
         self.serve(slot, now);
         match self.status_now(&slot) {
-            Some(info) => self.answer = Some(Answer::Status(slot, info)),
-            None => self.gone(slot),
+            Some(info) => Ok(info),
+            None => Err(CallError::ConnectionDoesNotExist),
         }
+    }
+
+    /// STATUS on `slot` from the commands, answered (`status_call`).
+    fn answer_status(&mut self, now: Time, slot: M::Handle) {
+        self.answer = match self.status_call(now, slot) {
+            Ok(info) => Some(Answer::Status(slot, info)),
+            Err(_) => Some(Answer::Gone(slot)),
+        };
     }
 
     /// STATUS's answer for the record `slot`, if it is live.
@@ -2484,7 +2588,7 @@ impl<M: Memory> Tcp<M> {
             streams::Command::Stream { slot, call } => {
                 self.on_slot(now, slot, streams::Command::Stream { slot: (), call });
             }
-            streams::Command::Status { slot } => self.status(now, slot),
+            streams::Command::Status { slot } => self.answer_status(now, slot),
             streams::Command::Set { slot, settings } => {
                 self.on_slot(now, slot, streams::Command::Set { slot: (), settings });
             }
@@ -2868,5 +2972,41 @@ impl<M: Memory> streams::InPlace<M::Handle> for Tcp<M> {
 
     fn status(&self, slot: &M::Handle) -> Option<Status> {
         self.status_now(slot)
+    }
+}
+
+/// The many-streams interface's calls made at once: a call, a settings
+/// call or STATUS on a slot, carried out by its record when it is made,
+/// at the latest time the host was given (`advance`). The record's timers
+/// whose time has come are serviced first; no other record's are. What the
+/// call makes the record tell comes up as its events.
+impl<M: Memory> streams::Calls<M::Handle, SendParams, Changes, Status, CallError> for Tcp<M> {
+    fn takes(&self, slot: &M::Handle, call: &Call) -> bool {
+        !self.waits(slot, call)
+    }
+
+    fn call(
+        &mut self,
+        now: Time,
+        slot: &M::Handle,
+        call: Call,
+    ) -> streams::Called<Call, CallError> {
+        let now = self.advance(now);
+        self.stream_call(now, *slot, call)
+    }
+
+    fn set(
+        &mut self,
+        now: Time,
+        slot: &M::Handle,
+        settings: Changes,
+    ) -> streams::Called<Changes, CallError> {
+        let now = self.advance(now);
+        self.set_call(now, *slot, settings)
+    }
+
+    fn status(&mut self, now: Time, slot: &M::Handle) -> Result<Status, CallError> {
+        let now = self.advance(now);
+        self.status_call(now, *slot)
     }
 }
