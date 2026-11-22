@@ -34,9 +34,9 @@ pub use v4::{HEADER as HEADER4, V4, header_ok4};
 pub use v6::{HEADER as HEADER6, Problem, V6, Walked, walk};
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Takes};
+use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::{
-    Datagram, IcmpMessage, IpSend, PortUnreachable, TransportError, Up, Upward,
+    Datagram, IcmpMessage, IpSend, PortUnreachable, SendRefusal, TransportError, Up, Upward, length,
 };
 use fictionet_interface_packets::{Frame, IpInput, LinkCast, Taken};
 
@@ -78,8 +78,34 @@ const fn refusal_of(why: Refusal<'_>) -> Option<(Datagram<&[u8]>, Refused)> {
     }
 }
 
-/// A transport's SEND, its payload written in place behind the header.
-pub type Send = IpSend<(), ()>;
+/// A transport's SEND, its payload written in place behind the header:
+/// the record carries the payload's length (RFC 1122 3.4 SEND's `len`).
+pub type Send = IpSend<u32, ()>;
+
+/// The most octets a 16-bit length field says.
+///
+/// RFC 791 3.1: "Total Length is the length of the datagram ... in octets,
+/// including internet header and data"; RFC 8200 3: "Payload Length 16-bit
+/// unsigned integer".
+pub const LENGTH_MAX: usize = 65_535;
+
+/// The longest payload of an IPv4 and an IPv6 datagram on a link of `mtu`:
+/// the length field's limit, and the MTU less the header.
+#[must_use]
+pub const fn payload_limits(mtu: usize) -> (u32, u32) {
+    // Not named `v4` and `v6`: in the Lean translation a local named like
+    // a module hides the module.
+    let four = mtu.saturating_sub(v4::HEADER);
+    let six = mtu.saturating_sub(v6::HEADER);
+    (
+        length(if four < LENGTH_MAX - v4::HEADER {
+            four
+        } else {
+            LENGTH_MAX - v4::HEADER
+        }),
+        length(if six < LENGTH_MAX { six } else { LENGTH_MAX }),
+    )
+}
 
 /// How many addresses of each version an interface holds by default
 /// (`Limits::addresses4`, `Limits::addresses6`).
@@ -201,6 +227,10 @@ pub struct Host<M: Memory> {
     pub limit: Limit,
     /// The ICMP messages owed.
     pub icmp: Icmp<M>,
+    /// The longest payload an IPv4 and an IPv6 datagram this host sends may
+    /// carry: within the length field (RFC 791 3.1, RFC 8200 3) and the
+    /// link's MTU less the header. Kept by `configured`.
+    pub payload_max: (u32, u32),
 }
 
 impl<M: Memory> Host<M> {
@@ -220,6 +250,7 @@ impl<M: Memory> Host<M> {
             identification: 0,
             limit: Limit::new(),
             icmp: owed,
+            payload_max: payload_limits(config.mtu),
         };
         host.v4.as_mut().fill(NO_CIDR4);
         host.v6.as_mut().fill(NO_CIDR6);
@@ -362,26 +393,83 @@ impl<M: Memory> Host<M> {
         self.next_hop6(destination)
     }
 
-    /// The header for a transport's unit sent with `send`: its length and
-    /// the next hop the link takes it to, with its TOS (RFC 1122 2.4).
-    #[must_use]
-    pub fn header_for(&self, send: &Send) -> Option<Header<Frame<()>>> {
-        let (len, hop) = match send.destination {
-            Address::V4(d) => (v4::HEADER, self.route4(u32::from_be_bytes(d))),
-            Address::V6(d) => (v6::HEADER, self.hop6(&send.source, u128::from_be_bytes(d))),
+    /// The IPv6 next hop for `send` to `destination`, or what `header_for`
+    /// answers instead: never for a source of the other family or the
+    /// unspecified source outside address initialization; later for a
+    /// source the interface does not hold yet, which is tentative while
+    /// Duplicate Address Detection runs (RFC 4862 5.4). Out of line, so the
+    /// IPv4 header stays a few instructions where it is asked.
+    #[inline(never)]
+    fn hop6_for(
+        &self,
+        send: &Send,
+        destination: u128,
+    ) -> Result<Option<Address>, Sending<Frame<u32>, SendRefusal>> {
+        let Address::V6(s) = send.source else {
+            return Err(Sending::Never(SendRefusal::Arguments));
         };
-        match hop {
-            Some(next_hop) => Some(Header {
-                len,
-                requested: Frame {
-                    next_hop,
-                    bytes: (),
-                    tos: send.tos,
-                },
-                least: 0,
-            }),
-            None => None,
+        let source = u128::from_be_bytes(s);
+        if source == 0 {
+            if !send.initializing {
+                return Err(Sending::Never(SendRefusal::Arguments));
+            }
+        } else if !self.holds6(source) {
+            return Err(Sending::Later);
         }
+        Ok(self.next_hop6(destination))
+    }
+
+    /// The header for a transport's unit sent with `send`: its length and
+    /// the next hop the link takes it to, with the datagram's length and its
+    /// TOS (RFC 1122 2.4). Never, with SEND's error (RFC 1122 3.4; RFC 791
+    /// 3.3: "Error = error in arguments or local network error"), for a
+    /// send that breaks IP's rules (a source of the other family, or the
+    /// unspecified source outside address initialization, RFC 1122 3.2.1.3
+    /// (a)), a destination with no route, or a datagram longer than its
+    /// length field says or the link carries (this host does not fragment
+    /// what it sends). Later for an IPv6 source the interface does not
+    /// hold yet.
+    #[must_use]
+    #[allow(
+        clippy::inline_always,
+        reason = "asked twice for every unit sent: out of line it costs a call and the answer's copies"
+    )]
+    #[inline(always)]
+    pub fn header_for(&self, send: &Send) -> Sending<Frame<u32>, SendRefusal> {
+        let (len, most, hop) = match send.destination {
+            Address::V4(d) => {
+                let Address::V4(s) = send.source else {
+                    return Sending::Never(SendRefusal::Arguments);
+                };
+                if (u32::from_be_bytes(s) == 0) & !send.initializing {
+                    return Sending::Never(SendRefusal::Arguments);
+                }
+                (
+                    v4::HEADER,
+                    self.payload_max.0,
+                    self.route4(u32::from_be_bytes(d)),
+                )
+            }
+            Address::V6(d) => match self.hop6_for(send, u128::from_be_bytes(d)) {
+                Ok(hop) => (v6::HEADER, self.payload_max.1, hop),
+                Err(answer) => return answer,
+            },
+        };
+        let Some(next_hop) = hop else {
+            return Sending::Never(SendRefusal::NoRoute);
+        };
+        if send.payload > most {
+            return Sending::Never(SendRefusal::TooLarge);
+        }
+        Sending::Now(Header {
+            len,
+            requested: Frame {
+                next_hop,
+                bytes: length(len) + send.payload,
+                tos: send.tos,
+            },
+            least: 0,
+        })
     }
 }
 
@@ -421,6 +509,7 @@ impl<M: Memory> Ip<M> {
     /// Forgets the routes looked up, after a change to the configuration.
     pub const fn configured(&mut self) {
         self.host.last4 = (0, None);
+        self.host.payload_max = payload_limits(self.host.config.mtu);
     }
 
     /// Ends every reassembly whose deadline has come by `now` (RFC 1122
@@ -499,21 +588,32 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
             None => None,
         }
     }
+
+    /// IP owes its transports no record with no datagram.
+    #[allow(
+        clippy::inline_always,
+        reason = "asked before every prepare: it answers nothing and must cost nothing"
+    )]
+    #[inline(always)]
+    fn pull(&mut self, _now: u64) -> Pulled<Above<'a>> {
+        Pulled::Nothing
+    }
 }
 
 impl<M: Memory> Layer for Ip<M> {
     type Request = Send;
-    type Requested = Frame<()>;
+    type Requested = Frame<u32>;
+    type Unsendable = SendRefusal;
 
     #[inline]
-    fn header(&self, request: &Send) -> Option<Header<Frame<()>>> {
+    fn header(&self, request: &Send) -> Sending<Frame<u32>, SendRefusal> {
         self.host.header_for(request)
     }
 
     fn want(&mut self, _now: u64, _request: &Send) {}
 
     #[inline]
-    fn prepare(&mut self, now: u64) -> Option<Header<Frame<()>>> {
+    fn prepare(&mut self, now: u64) -> Option<Header<Frame<u32>>> {
         if self.reasm.wake() <= now {
             self.expire(now);
         }
@@ -522,6 +622,13 @@ impl<M: Memory> Layer for Ip<M> {
 
     fn emit(&mut self, _now: u64, out: &mut [u8]) {
         self.host.icmp.pop_into(out);
+    }
+
+    /// The ICMP message `prepare` answered can never go: it is dropped, as
+    /// one lost on the way (no ICMP message answers an ICMP error, and an
+    /// echo reply is not owed again, RFC 1122 3.2.2).
+    fn unsent(&mut self, _now: u64, _why: SendRefusal) {
+        self.host.icmp.pop();
     }
 
     #[inline]

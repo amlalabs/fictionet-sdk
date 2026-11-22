@@ -35,10 +35,10 @@ def reasm.Reassembly.wake
   := do
   ok self.earliest
 
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::wake]:
+/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_packets::Frame<u32>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::wake]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
-def Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple.wake
+def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
   Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M

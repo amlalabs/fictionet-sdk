@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
+public import FictionetInterfaceDatagrams.Groups.length
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.Cidr4
@@ -32,16 +33,18 @@ def icmp.Icmp.first
   Clause0_Messages Clause0_MessageBytes)
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) :
-  Result (fictionet_core.layer.Header (fictionet_interface_packets.Frame Unit))
+  Result (fictionet_core.layer.Header (fictionet_interface_packets.Frame
+    Std.U32))
   := do
   let s ←
     memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref
       self.queue
   let m ← Slice.index_usize s self.start
+  let i ← fictionet_interface_datagrams.length m.len
   ok
     {
       len := m.len,
-      requested := { next_hop := m.hop, bytes := (), tos := 0#u8 },
+      requested := { next_hop := m.hop, bytes := i, tos := 0#u8 },
       least := 0#usize
     }
 
@@ -57,7 +60,7 @@ def icmp.Icmp.front
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) :
   Result (Option (fictionet_core.layer.Header
-    (fictionet_interface_packets.Frame Unit)))
+    (fictionet_interface_packets.Frame Std.U32)))
   := do
   if self.len = 0#usize
   then ok none

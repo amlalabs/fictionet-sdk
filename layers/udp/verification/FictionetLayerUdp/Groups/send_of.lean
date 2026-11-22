@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.length
 public import FictionetLayerUdp.Groups.PROTOCOL
-public import FictionetLayerUdp.Groups.Entry
+public import FictionetLayerUdp.Groups.Checksummed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,37 +27,27 @@ namespace fictionet_layer_udp
     Source: 'layers/udp/src/lib.rs' -/
 def send_of
   («local» : fictionet_core.addresses.Address)
-  (remote : fictionet_core.addresses.Address) (entry : Entry) :
-  Result (fictionet_interface_datagrams.IpSend Unit Unit)
+  (remote : fictionet_core.addresses.Address) (entry : Entry) (len : Std.Usize)
+  :
+  Result (fictionet_interface_datagrams.IpSend Std.U32 Unit)
   := do
-  match entry with
-  | Entry.Outbound _ tos hop_limit =>
-    ok
-      {
-        source := «local»,
-        destination := remote,
-        protocol := PROTOCOL,
-        tos,
-        hop_limit,
-        dont_fragment := false,
-        options := (),
-        payload := (),
-        receiver_limit := none,
-        initializing := false
-      }
-  | Entry.Datagram _ _ _ =>
-    ok
-      {
-        source := «local»,
-        destination := remote,
-        protocol := PROTOCOL,
-        tos := 0#u8,
-        hop_limit := none,
-        dont_fragment := false,
-        options := (),
-        payload := (),
-        receiver_limit := none,
-        initializing := false
-      }
+  let (tos, hop_limit) ←
+    match entry with
+    | Entry.Outbound _ tos1 hop_limit1 => ok (tos1, hop_limit1)
+    | Entry.Datagram _ _ _ => ok (0#u8, none)
+  let i ← fictionet_interface_datagrams.length len
+  ok
+    {
+      source := «local»,
+      destination := remote,
+      protocol := PROTOCOL,
+      tos,
+      hop_limit,
+      dont_fragment := false,
+      options := (),
+      payload := i,
+      receiver_limit := none,
+      initializing := false
+    }
 
 end fictionet_layer_udp

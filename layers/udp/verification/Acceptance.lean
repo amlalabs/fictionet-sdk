@@ -310,7 +310,7 @@ theorem no_zeros (n : Nat) (d : Udp.Datagram) (x : Nat)
 #rfc_acceptance send_rfc
   (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, refS Meta, mutS Meta, refS U8, mutS U8, oneRow,
     sendLayer, 0#u64, 1#usize, lawfulS Meta, lawfulS U8, oneRow_law, rfl, send_queues, trivial⟩)
-  (mutant Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.emit :=
+  (mutant Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit :=
     fun {X M P R} _ self _ out => ok (self, out))
   (refutes := fun claim => by
     obtain ⟨o, self1, -, hdrop, hm⟩ := claim (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow
@@ -349,6 +349,6 @@ theorem no_zeros (n : Nat) (d : Udp.Datagram) (x : Nat)
       obtain ⟨-, rfl⟩ := hem
       rw [Slice.from_val] at hlay
       exact no_zeros _ _ _ hlay (by rw [← hsp]; rfl))
-  (pin := 1164567580150966479)
+  (pin := 6309425309445292184)
 
 end UdpLayerAcceptance

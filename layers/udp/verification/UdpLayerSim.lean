@@ -48,13 +48,15 @@ abbrev Rf := fictionet_interface_datagrams.PortUnreachable
 /-- A refusal from above. -/
 abbrev Ur := fictionet_interface_datagrams_with_ports.RecvError
 /-- What UDP asks of IP. -/
-abbrev Rd := fictionet_interface_datagrams.IpSend Unit Unit
+abbrev Rd := fictionet_interface_datagrams.IpSend U32 Unit
+/-- The error IP answers a SEND it can never carry out with. -/
+abbrev Nr := fictionet_interface_datagrams.SendRefusal
 /-- A call of the API, with the buffer a receive copies into. -/
 abbrev Qy := fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8
 /-- The answer to a call, with the buffer after it. -/
 abbrev An := Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize Msg) × Slice U8
 /-- What UDP hands up. -/
-abbrev Up' := Told Ab An
+abbrev Up' := Told Ab An Nr
 
 /-! ## Reading the items as `rfc/udp`'s -/
 

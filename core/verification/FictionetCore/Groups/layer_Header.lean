@@ -29,17 +29,27 @@ structure layer.Header (R : Type _) where
   requested : R
   least : Std.Usize
 
+/-- [fictionet_core::layer::Sending]
+    Source: 'core/src/layer.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive layer.Sending (R : Type _) (F : Type _) where
+| Now : layer.Header R → layer.Sending R F
+| Later : layer.Sending R F
+| Never : F → layer.Sending R F
+
 /-- Trait declaration: [fictionet_core::layer::Layer]
     Source: 'core/src/layer.rs'
     Visibility: public -/
 structure layer.Layer (Self : Type _) (Self_Request : Type _) (Self_Requested :
-  Type _) where
-  header : Self → Self_Request → Result (Option (layer.Header
-    Self_Requested))
+  Type _) (Self_Unsendable : Type _) where
+  header : Self → Self_Request → Result (layer.Sending Self_Requested
+    Self_Unsendable)
   want : Self → Std.U64 → Self_Request → Result Self
   prepare : Self → Std.U64 → Result ((Option (layer.Header Self_Requested))
     × Self)
   emit : Self → Std.U64 → Slice Std.U8 → Result (Self × (Slice Std.U8))
+  unsent : Self → Std.U64 → Self_Unsendable → Result Self
   wrap : Self → Std.U64 → Self_Request → Slice Std.U8 → Result (Self ×
     (Slice Std.U8))
   wake : Self → Result Std.U64
