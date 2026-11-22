@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.emit_Emit
-public import FictionetProtoAsn1.Groups.core_option_OptionShared0T_copied
 public import FictionetProtoAsn1.Groups.asn1_PutHeader
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -45,16 +44,15 @@ def asn1.PutHeader.Insts.Fictionet_codecEmitEmit.emit_loop
         let o ←
           core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
             self.at
-        let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
-        match o1 with
+        match o with
         | none =>
           asn1.PutHeader.Insts.Fictionet_codecEmitEmit.emit_loop self out
             written true
         | some _ =>
-          let (o2, get_mut_back) ←
+          let (o1, get_mut_back) ←
             core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
               Std.U8) out written
-          match o2 with
+          match o1 with
           | none =>
             let out1 := get_mut_back none
             asn1.PutHeader.Insts.Fictionet_codecEmitEmit.emit_loop self out1
@@ -63,7 +61,7 @@ def asn1.PutHeader.Insts.Fictionet_codecEmitEmit.emit_loop
             let i1 ← lift (core.num.Usize.saturating_add self.at 1#usize)
             let written1 ←
               lift (core.num.Usize.saturating_add written 1#usize)
-            let out1 := get_mut_back o1
+            let out1 := get_mut_back o
             asn1.PutHeader.Insts.Fictionet_codecEmitEmit.emit_loop
               { self with «at» := i1 } out1 written1 exhausted
     else ok (self, out, written)

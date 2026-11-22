@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoIp.Groups.ip_Error
 public import FictionetProtoIp.Groups.ip_ReadIpv4
-public import FictionetProtoIp.Groups.ip_octet
+public import FictionetProtoIp.Groups.ip_security_level
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
