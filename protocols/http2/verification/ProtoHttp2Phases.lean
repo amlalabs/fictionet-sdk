@@ -115,9 +115,7 @@ theorem hdr_last (pre : List U8) (hk : pre.length = 8) (b : U8) :
           (hdrOf (pre ++ [b])).flags.val (hdrOf (pre ++ [b])).stream.val with
       | .Err e => refusal e
       | .Ok w =>
-        match advanceC { c0 with hp := hp9 (pre ++ [b]), seen := hdrOf (pre ++ [b]), state := .Fields, read := 9, want := w } with
-        | .ok c' => c'
-        | .error e => refusal e := by
+        settleC (advanceC { c0 with hp := hp9 (pre ++ [b]), seen := hdrOf (pre ++ [b]), state := .Fields, read := 9, want := w }) := by
   have := max_big
   have hn : ¬ Usize.max < pre.length + 1 := by omega
   simp only [byteC, fullC_hdr, Bool.false_eq_true, ↓reduceIte]
@@ -128,7 +126,7 @@ theorem hdr_last (pre : List U8) (hk : pre.length = 8) (b : U8) :
   cases fieldsN (hdrOf (pre ++ [b])).length.val (hdrOf (pre ++ [b])).kind.val
       (hdrOf (pre ++ [b])).flags.val (hdrOf (pre ++ [b])).stream.val with
   | Err e => rfl
-  | Ok w => simp [hp9, hk]; rfl
+  | Ok w => simp [hp9, hk]
 
 /-! ## The fixed fields, the content and the padding -/
 
@@ -149,24 +147,18 @@ theorem fields_shift (c : Cfg) (hs : c.state = .Fields) (ho : c.out = none)
 theorem fields_shift_last (c : Cfg) (hs : c.state = .Fields) (ho : c.out = none)
     (hp : ¬ (c.fieldsRead = 0 ∧ paddedN c.seen.kind.val c.seen.flags.val = true))
     (hr : c.read + 1 ≤ Usize.max) (hf : c.fieldsRead + 1 ≤ Usize.max) (b : U8) :
-    byteC c b = (match advanceC { c with fields := (c.fields * 256 + b.val) % 2 ^ 64, fieldsRead := c.fieldsRead + 1, read := c.read + 1 } with
-      | .ok c1 => c1
-      | .error e => refusal e) := by
+    byteC c b = settleC (advanceC { c with fields := (c.fields * 256 + b.val) % 2 ^ 64, fieldsRead := c.fieldsRead + 1, read := c.read + 1 }) := by
   simp only [byteC, fullC_open c (by rw [hs]; simp) ho, Bool.false_eq_true, ↓reduceIte]
   have hp' : ¬ (c.fieldsRead = 0 ∧ paddedN c.seen.kind.val c.seen.flags.val = true) := hp
   simp only [advByteC, show ¬ Usize.max < c.read + 1 by omega, ↓reduceIte, hs, hp',
     show ¬ Usize.max < c.fieldsRead + 1 by omega]
-  rfl
 
 theorem fields_pad (c : Cfg) (hs : c.state = .Fields) (ho : c.out = none)
     (h0 : c.fieldsRead = 0) (hp : paddedN c.seen.kind.val c.seen.flags.val = true)
     (hr : c.read + 1 ≤ Usize.max) (b : U8) :
     byteC c b = (match padFaultN c.seen.length.val c.want b.val with
       | some e => refusal e
-      | none =>
-        match advanceC { c with fieldsRead := 0 + 1, read := c.read + 1, pad := b.val } with
-        | .ok c1 => c1
-        | .error e => refusal e) := by
+      | none => settleC (advanceC { c with fieldsRead := 0 + 1, read := c.read + 1, pad := b.val })) := by
   have := max_big
   simp only [byteC, fullC_open c (by rw [hs]; simp) ho, Bool.false_eq_true, ↓reduceIte]
   simp only [advByteC, show ¬ Usize.max < c.read + 1 by omega, ↓reduceIte, hs, h0, hp, and_self,
