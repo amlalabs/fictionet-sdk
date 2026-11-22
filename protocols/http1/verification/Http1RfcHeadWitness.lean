@@ -188,4 +188,51 @@ def badFramed : http1.head.Framed :=
   { kind := .Err .InvalidContentLength, exceeds := false, codings := 0#usize, unknown := false,
     chunked_params := false, chunked := 0#usize, compression_params := false }
 
+/-! ## A response with no length fields -/
+
+/-- The method of the request answered, empty: neither HEAD nor CONNECT. -/
+def noMethod : Slice U8 := slice [] (by simp)
+
+/-- A response with neither Transfer-Encoding nor Content-Length runs until
+the close (RFC 9112 6.3 item 8): `head::framing` on the `a:b` section says so. -/
+theorem ab_response_kind (out : http1.head.Section) (rows' : Slice http1.lines.Row)
+    (hsec : http1.head.field_section abSec abRows 1#usize = ok (out, rows'))
+    (framed : http1.head.Framed)
+    (hf : http1.head.framing abSec rows' out false false 65536#u64 = ok framed) :
+    framed.kind = .Ok .UntilClose ∧ framed.exceeds = false := by
+  have hplain : (([] : Bytes) == str "HEAD" || isInformational 200 || (200 : Nat) == 204 ||
+      (200 : Nat) == 304) = false ∧ (([] : Bytes) == str "CONNECT" && isSuccessful 200) = false :=
+    by decide
+  obtain ⟨out2, rows2, hsec2, hall⟩ := framing_recv abSec abRows 1#usize strictChoices
+    strict_lines rfl rfl rfl true [spec abL] (oneRows_length _) (by decide) rfl
+    (one_rows abL abL_len 3#u32 (by simp [abL])) (one_fit abL (by simp [abL])) 65536#u64 false [] 200
+    (fun _ => hplain)
+  rw [hsec] at hsec2
+  simp only [ok.injEq, Prod.mk.injEq] at hsec2
+  obtain ⟨rfl, rfl⟩ := hsec2
+  obtain ⟨framed2, hf2, hag⟩ := hall abFields ab_section
+  rw [hf] at hf2
+  simp only [ok.injEq] at hf2
+  subst hf2
+  have hfr : framingF strictChoices ⟨false, [], 200, abFields⟩ = .ok (.untilClose []) := by
+    decide +kernel
+  have := hag _ ((framingF_iff _ _ _).mpr hfr.symm)
+  cases hk : framed.kind with
+  | Err e => rw [hk] at this; exact absurd this (by simp)
+  | Ok k =>
+    rw [hk] at this
+    obtain ⟨h1, h2⟩ := this
+    cases he : framed.exceeds with
+    | true => obtain ⟨n, hn, -⟩ := h1 he; cases hn
+    | false =>
+      have h3 := h2 he
+      cases k <;> simp_all
+
+/-- A 204 response has no body, whatever its fields (RFC 9112 6.3 item 1). -/
+theorem no_content_framing :
+    Framing strictChoices ⟨false, noMethod.val.map (fun b : U8 => UInt8.ofNat b.val),
+      (204#u16).val, abFields⟩ (.ok .none) := by
+  rw [show noMethod.val = [] from slice_val _ _, framingF_iff]
+  decide +kernel
+
 end Http1Rfc.Witness
