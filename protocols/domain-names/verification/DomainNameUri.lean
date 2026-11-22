@@ -28,6 +28,38 @@ theorem hex_spec (b : U8) : fictionet_proto_domain_names.hex b = ok (DomainNames
       congr 2
       scalar_tac
 
+/-- RFC 3986 section 2.1: the value of a validated hexadecimal digit, which
+`hex` accepts; the translated `hex_value` reads it with no overflow. -/
+theorem hex_value_spec (b : U8) (h : DomainNames.hex b = true) :
+    ∃ v : U8, fictionet_proto_domain_names.hex_value b = ok v ∧
+      v.val = DomainNames.hexValue b := by
+  unfold fictionet_proto_domain_names.hex_value
+  rw [DomainNameSyntax.digit_spec]
+  simp only [bind_ok]
+  by_cases hd : DomainNames.digit b = true
+  · have hdb : 48 ≤ b.val ∧ b.val ≤ 57 := by
+      simpa [DomainNames.digit] using hd
+    obtain ⟨v, hv, hvv⟩ : ∃ v, b - 48#u8 = ok v ∧ v.val = b.val - 48 := by
+      have hs := U8.sub_spec (x := b) (y := 48#u8) (by scalar_tac)
+      cases he : b - 48#u8 <;> simp_all
+    refine ⟨v, ?_, ?_⟩
+    · simp only [hd, ↓reduceIte, hv]
+    · rw [hvv]
+      simp [DomainNames.hexValue, hd]
+  · have hr : 97 ≤ (DomainNames.foldCase b).val ∧ (DomainNames.foldCase b).val ≤ 102 := by
+      rw [DomainNameUriFacts.hex_fold] at h
+      simp only [hd, Bool.false_or, Bool.and_eq_true, decide_eq_true_eq] at h
+      exact h
+    simp only [DomainNameProofs.fold_case_spec, bind_ok]
+    obtain ⟨v, hv, hvv⟩ : ∃ v, DomainNames.foldCase b - 87#u8 = ok v ∧
+        v.val = (DomainNames.foldCase b).val - 87 := by
+      have hs := U8.sub_spec (x := DomainNames.foldCase b) (y := 87#u8) (by scalar_tac)
+      cases he : DomainNames.foldCase b - 87#u8 <;> simp_all
+    refine ⟨v, ?_, ?_⟩
+    · simp only [hd, Bool.false_eq_true, ↓reduceIte, hv]
+    · rw [hvv]
+      simp [DomainNames.hexValue, hd]
+
 theorem reg_name_character_spec (b : U8) :
     fictionet_proto_domain_names.reg_name_character b =
       ok (DomainNames.unreserved b || DomainNames.subDelimiter b) := by

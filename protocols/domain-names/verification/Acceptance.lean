@@ -14,10 +14,10 @@ name.
 Not covered: `OutputCase` and `InputCase` constrain DNS compression and the
 case kept by a name store, which this crate has neither of (the DNS message
 encoder and the zone store own them); `AsciiBoundary` is the IDNA owner's
-obligation before names reach this ASCII interface; `percentKey` and
-`hexValue` define percent-normalized reg-name comparison, which RFC 3986
-section 6.2.2.2 makes optional and this crate does not select (it compares
-case only, `sameRegName .caseOnly`). -/
+obligation before names reach this ASCII interface; `percentKey` defines
+percent-normalized reg-name comparison, which RFC 3986 section 6.2.2.2 makes
+optional and this crate does not select (it compares case only,
+`sameRegName .caseOnly`). `hexValue` is covered by `DomainNameUri.hex_value_spec`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_domain_names
@@ -37,7 +37,7 @@ def rootName : Slice fictionet_proto_domain_names.Label := Slice.from [] (by sim
     have h := (claim true).octetCase 65#u8
     revert h
     decide +kernel)
-  (pin := 8355391281339712172)
+  (pin := 9760809424493938335)
 
 #rfc_acceptance DomainNameProofs.label_valid_spec
   (witness := ⟨ascii "A", trivial⟩)
@@ -68,7 +68,7 @@ def rootName : Slice fictionet_proto_domain_names.Label := Slice.from [] (by sim
     subst ha
     revert hm
     decide +kernel)
-  (pin := 18194597033052876232)
+  (pin := 11626319308520318225)
 
 #rfc_acceptance DomainNameProofs.fold_case_spec
   (witness := ⟨65#u8, trivial⟩)
@@ -283,6 +283,17 @@ def rootName : Slice fictionet_proto_domain_names.Label := Slice.from [] (by sim
     decide +kernel)
   (pin := 18226982248034913915)
 
+#rfc_acceptance DomainNameUri.hex_value_spec
+  (witness := ⟨97#u8, by decide +kernel, trivial⟩)
+  (mutant fictionet_proto_domain_names.hex_value := fun _ => ok 0#u8)
+  (refutes := fun claim => by
+    obtain ⟨v, hv, hval⟩ := claim 97#u8 (by decide +kernel)
+    simp only [ok.injEq] at hv
+    subst hv
+    revert hval
+    decide +kernel)
+  (pin := 13331247845629744229)
+
 #rfc_acceptance DomainNameUri.reg_name_character_spec
   (witness := ⟨45#u8, trivial⟩)
   (mutant fictionet_proto_domain_names.reg_name_character := fun _ => ok false)
@@ -444,7 +455,7 @@ def rootName : Slice fictionet_proto_domain_names.Label := Slice.from [] (by sim
   DomainNames.uriHost => DomainNameHost.uri_host_spec
   DomainNames.httpHost => DomainNameHost.http_host_spec
   DomainNames.httpUriHost => DomainNameHost.http_uri_host_spec
-  DomainNames.hexValue => not covered
+  DomainNames.hexValue => DomainNameUri.hex_value_spec
   DomainNames.percentKey => not covered
   DomainNames.sameRegName => DomainNameUri.same_reg_name_spec
   DomainNames.Conforms => DomainNameRfc.conforms_rfc

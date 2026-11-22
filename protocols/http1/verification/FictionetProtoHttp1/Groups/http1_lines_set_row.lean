@@ -73,23 +73,8 @@ def http1.lines.Scanner.close
     then
       if «end» = self.line
       then
-        let size ← if bounds.counts_end
-                     then ok next
-                     else ok self.line
-        let i2 ← lift (core.num.Usize.wrapping_sub size self.section)
-        if i2 > bounds.max_section
+        if bounds.whole
         then
-          ok (http1.lines.Found.EndOver next,
-            {
-              self
-                with
-                «at» := next,
-                line := next,
-                phase := http1.lines.Phase.Plain,
-                dirty := false,
-                bare := false
-            }, rows)
-        else
           ok (http1.lines.Found.End next,
             {
               self
@@ -100,6 +85,34 @@ def http1.lines.Scanner.close
                 dirty := false,
                 bare := false
             }, rows)
+        else
+          let size ← if bounds.counts_end
+                       then ok next
+                       else ok self.line
+          let i2 ← lift (core.num.Usize.wrapping_sub size self.section)
+          if i2 > bounds.max_section
+          then
+            ok (http1.lines.Found.EndOver next,
+              {
+                self
+                  with
+                  «at» := next,
+                  line := next,
+                  phase := http1.lines.Phase.Plain,
+                  dirty := false,
+                  bare := false
+              }, rows)
+          else
+            ok (http1.lines.Found.End next,
+              {
+                self
+                  with
+                  «at» := next,
+                  line := next,
+                  phase := http1.lines.Phase.Plain,
+                  dirty := false,
+                  bare := false
+              }, rows)
       else
         let i2 ← lift (UScalar.cast .U16 32#u8)
         let i3 ← lift (UScalar.cast .U16 9#u8)
