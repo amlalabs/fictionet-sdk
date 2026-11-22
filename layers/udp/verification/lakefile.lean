@@ -30,3 +30,6 @@ package layerUdp where
 
 -- The layer in the call form (pieces of the top theorem).
 @[default_target] lean_lib UdpLayerTop
+
+-- How a queue lays its runs out in its ring of octets.
+@[default_target] lean_lib UdpRing
