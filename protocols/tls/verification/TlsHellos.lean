@@ -578,4 +578,189 @@ theorem serverHello_complete :
     rw [harr', h2]
 
 
+/-! ## `NewSessionTicket` (section 4.6.1) -/
+
+/-- What a reader takes of a NewSessionTicket: a lifetime of at most
+604800 seconds (section 4.6.1: "Servers MUST NOT use any value greater than
+604800 seconds"), and an extension block with no type twice. -/
+def Ticket13 (t : Tls.NewSessionTicket) : Prop :=
+  t.ticketLifetime.toNat ≤ 604800 ∧ Tls.NoDupExts t.extensions
+
+/-- A NewSessionTicket as the spec's. -/
+def ticketIs (b : List U8) (v : tls.NewSessionTicket13) (t : Tls.NewSessionTicket) : Prop :=
+  t.ticketLifetime.toNat = v.lifetime.val ∧ t.ticketAgeAdd.toNat = v.age_add.val ∧
+    spanIs b v.nonce t.ticketNonce ∧ spanIs b v.ticket t.ticket ∧
+    listIs Tls.extensionG b v.extensions.entries t.extensions
+
+theorem exts_enc_eq (es : List Tls.Extension) :
+    (Tls.extsG ⟨0, 2 ^ 16 - 2⟩).enc es = (Tls.extsG ⟨0, 2 ^ 16 - 1⟩).enc es := by
+  show Tls.be (Tls.lenWidth (2 ^ 16 - 2)) _ ++ _ = Tls.be (Tls.lenWidth (2 ^ 16 - 1)) _ ++ _
+  rw [lenWidth_16m2, lenWidth_16]
+
+theorem ticket_enc (a b : UInt32) (n tk : Tls.Bytes) (es : List Tls.Extension) :
+    Tls.newSessionTicketG.enc ⟨a, b, n, tk, es⟩ =
+      Tls.u32 a ++ (Tls.u32 b ++ (Tls.vec ⟨0, 255⟩ n ++ (Tls.vec ⟨1, 2 ^ 16 - 1⟩ tk ++
+        (Tls.extsG ⟨0, 2 ^ 16 - 1⟩).enc es))) := by
+  show Tls.u32 a ++ Tls.u32 b ++ Tls.vec ⟨0, 255⟩ n ++ Tls.vec ⟨1, 2 ^ 16 - 1⟩ tk ++
+    (Tls.extsG ⟨0, 2 ^ 16 - 2⟩).enc es = _
+  rw [exts_enc_eq]
+  simp only [List.append_assoc]
+
+theorem ticket_sound :
+    Sound tls.NewSessionTicket13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      Tls.newSessionTicketG Ticket13 ticketIs := by
+  intro r hw
+  have hmaxv : (65534#usize).val = 65534 := by simp
+  have hlifev : (604800#u32).val = 604800 := by simp
+  unfold tls.NewSessionTicket13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  step with u32_sound r hw as ⟨o1, r1, h⟩
+  obtain ⟨k1, hk1, hm1, hv1⟩ := h
+  rcases o1 with a | e
+  swap
+  · err_simp; exact ⟨k1, hk1, hm1, fun v hv => by cases hv⟩
+  obtain ⟨x1, hx1, -, hr1⟩ := hv1 a rfl
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  have hw1 := wf_moved hw hm1 hk1
+  have hl1 := length_moved hw hm1 hk1
+  by_cases hlife : 604800 < a.val
+  · have : a > 604800#u32 := by show (604800#u32).val < a.val; omega
+    simp only [this, ↓reduceIte, WP.spec_ok, WP.uncurry'_pair]
+    exact ⟨k1, hk1, hm1, fun v hv => by cases hv⟩
+  have : ¬ a > 604800#u32 := by show ¬ (604800#u32).val < a.val; omega
+  simp only [this, ↓reduceIte]
+  step with u32_sound r1 hw1 as ⟨o2, r2, h2⟩
+  obtain ⟨k2, hk2, hm2, hv2⟩ := h2
+  rcases o2 with b' | e
+  swap
+  · err_simp; exact ⟨k1 + k2, by omega, moved_trans hm1 hm2, fun v hv => by cases hv⟩
+  obtain ⟨x2, hx2, -, hr2⟩ := hv2 b' rfl
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  have hw2 := wf_moved hw1 hm2 hk2
+  have hl2 := length_moved hw1 hm2 hk2
+  have h3 := vector1_sound r2 hw2
+  beta_reduce at h3
+  step with h3 as ⟨o3, r3, hh3⟩
+  obtain ⟨k3, hk3, hm3, hv3⟩ := hh3
+  rcases o3 with nn | e
+  swap
+  · err_simp; exact ⟨k1 + (k2 + k3), by omega, moved_trans hm1 (moved_trans hm2 hm3),
+      fun v hv => by cases hv⟩
+  obtain ⟨x3, hx3, -, hr3⟩ := hv3 nn rfl
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  have hw3 := wf_moved hw2 hm3 hk3
+  have hl3 := length_moved hw2 hm3 hk3
+  have h4 := nonempty2_sound r3 hw3
+  beta_reduce at h4
+  step with h4 as ⟨o4, r4, hh4⟩
+  obtain ⟨k4, hk4, hm4, hv4⟩ := hh4
+  rcases o4 with tk | e
+  swap
+  · err_simp; exact ⟨k1 + (k2 + (k3 + k4)), by omega,
+      moved_trans hm1 (moved_trans hm2 (moved_trans hm3 hm4)), fun v hv => by cases hv⟩
+  obtain ⟨x4, hx4, -, hr4⟩ := hv4 tk rfl
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  have hw4 := wf_moved hw3 hm4 hk4
+  have hl4 := length_moved hw3 hm4 hk4
+  step with extensions_sound2 r4 hw4 as ⟨o5, r5, hh5⟩
+  obtain ⟨k5, hk5, hm5, hv5⟩ := hh5
+  have hmall := moved_trans hm1 (moved_trans hm2 (moved_trans hm3 (moved_trans hm4 hm5)))
+  rcases o5 with ext | e
+  swap
+  · err_simp; exact ⟨_, by omega, hmall, fun v hv => by cases hv⟩
+  obtain ⟨x5, hx5, hp5, hr5, hlen5⟩ := hv5 ext rfl
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, fictionet_codec.parse.Span.len]
+  by_cases hbig : 65534 < (x5.flatMap Tls.extensionG.enc).length
+  · have : core.num.Usize.saturating_sub ext.entries.span.end ext.entries.span.start > 65534#usize := by
+      show (65534#usize).val < (core.num.Usize.saturating_sub _ _).val
+      rw [span_len_val, hlen5, hmaxv]; exact hbig
+    simp only [this, ↓reduceIte, WP.spec_ok, WP.uncurry'_pair]
+    exact ⟨_, by omega, hmall, fun v hv => by cases hv⟩
+  have : ¬ core.num.Usize.saturating_sub ext.entries.span.end ext.entries.span.start > 65534#usize := by
+    show ¬ (65534#usize).val < (core.num.Usize.saturating_sub _ _).val
+    rw [span_len_val, hlen5, hmaxv]; exact hbig
+  simp only [this, ↓reduceIte, WP.spec_ok, WP.uncurry'_pair]
+  refine ⟨_, by omega, hmall, fun v hv => ?_⟩
+  cases hv
+  have hx5' := (exts_iff 0 (2 ^ 16 - 2) (by decide) (by decide) _ x5).mpr
+    ⟨hx5, Nat.zero_le _, by omega⟩
+  refine ⟨⟨x1, x2, x3, x4, x5⟩, ⟨⟨hx3.1, hx4.1, hx5'.1⟩, ?_⟩, ⟨by rw [hr1]; omega, hp5⟩,
+    ⟨hr1, hr2, by rw [← hm1.1, ← hm2.1]; exact hr3,
+    by rw [← hm1.1, ← hm2.1, ← hm3.1]; exact hr4,
+    by rw [← hm1.1, ← hm2.1, ← hm3.1, ← hm4.1]; exact hr5⟩⟩
+  rw [ticket_enc, take_moved hm1 hk1, take_moved hm2 hk2, take_moved hm3 hk3, take_moved hm4 hk4]
+  simp only [octs_append]
+  rw [← hx1.2, ← hx2.2, ← hx3.2, ← hx4.2, ← hx5.2]
+  rfl
+
+theorem ticket_complete :
+    Complete tls.NewSessionTicket13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      Tls.newSessionTicketG Ticket13 ticketIs := by
+  intro r hw pre tail x hwin hx hq
+  have hmaxv : (65534#usize).val = 65534 := by simp
+  have hlifev : (604800#u32).val = 604800 := by simp
+  obtain ⟨lt, aa, nn, tk, es⟩ := x
+  obtain ⟨hlt, hnd⟩ := hq
+  simp only at hlt hnd
+  obtain ⟨⟨hsyn3, hsyn4, hsyn5⟩, henc⟩ := hx
+  simp only at hsyn3 hsyn4 hsyn5
+  obtain ⟨hx5, -, hbig⟩ := (exts_iff 0 (2 ^ 16 - 2) (by decide) (by decide) _ es).mp
+    ⟨hsyn5, rfl⟩
+  rw [ticket_enc] at henc
+  obtain ⟨p1, q1, hp1, h1, hq1⟩ := octs_split pre _ _ henc.symm
+  obtain ⟨p2, q2, hp2, h2, hq2⟩ := octs_split q1 _ _ hq1
+  obtain ⟨p3, q3, hp3, h3, hq3⟩ := octs_split q2 _ _ hq2
+  obtain ⟨p4, p5, hp4, h4, h5⟩ := octs_split q3 _ _ hq3
+  subst hp1; subst hp2; subst hp3; subst hp4
+  simp only [List.append_assoc] at hwin
+  unfold tls.NewSessionTicket13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+  step with u32_complete r hw p1 _ lt hwin ⟨trivial, h1.symm⟩ trivial as ⟨o1, r1, h⟩
+  obtain ⟨a, ha, hm1, hr1⟩ := h
+  subst ha
+  have : ¬ a > 604800#u32 := by
+    show ¬ (604800#u32).val < a.val
+    have : lt.toNat = a.val := hr1
+    omega
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, this, ↓reduceIte]
+  have hw1 := wf_moved hw hm1 (len_le hwin)
+  have hwin1 := split_win hwin hm1
+  step with u32_complete r1 hw1 p2 _ aa hwin1 ⟨trivial, h2.symm⟩ trivial as ⟨o2, r2, hh2⟩
+  obtain ⟨b', hb, hm2, hr2⟩ := hh2
+  subst hb
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  have hw2 := wf_moved hw1 hm2 (len_le hwin1)
+  have hwin2 := split_win hwin1 hm2
+  have h3' := vector1_complete r2 hw2 p3 _ nn hwin2 ⟨hsyn3, h3.symm⟩ trivial
+  beta_reduce at h3'
+  step with h3' as ⟨o3, r3, hh3⟩
+  obtain ⟨s3, hs3, hm3, hr3⟩ := hh3
+  subst hs3
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  have hw3 := wf_moved hw2 hm3 (len_le hwin2)
+  have hwin3 := split_win hwin2 hm3
+  have h4' := nonempty2_complete r3 hw3 p4 _ tk hwin3 ⟨hsyn4, h4.symm⟩ trivial
+  beta_reduce at h4'
+  step with h4' as ⟨o4, r4, hh4⟩
+  obtain ⟨s4, hs4, hm4, hr4⟩ := hh4
+  subst hs4
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  have hw4 := wf_moved hw3 hm4 (len_le hwin3)
+  have hwin4 := split_win hwin3 hm4
+  step with extensions_complete2 r4 hw4 p5 tail es hwin4 ⟨hx5.1, h5.symm⟩ hnd as ⟨o5, r5, hh5⟩
+  obtain ⟨ext, he5, hm5, hr5, hlen5⟩ := hh5
+  subst he5
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, fictionet_codec.parse.Span.len]
+  have : ¬ core.num.Usize.saturating_sub ext.entries.span.end ext.entries.span.start > 65534#usize := by
+    show ¬ (65534#usize).val < (core.num.Usize.saturating_sub _ _).val
+    rw [span_len_val, hlen5, hmaxv]
+    have : (es.flatMap Tls.extensionG.enc).length ≤ 2 ^ 16 - 2 := hbig
+    omega
+  simp only [this, ↓reduceIte, WP.spec_ok, WP.uncurry'_pair]
+  refine ⟨_, rfl, ?_, ⟨hr1, hr2, by rw [← hm1.1, ← hm2.1]; exact hr3,
+    by rw [← hm1.1, ← hm2.1, ← hm3.1]; exact hr4,
+    by rw [← hm1.1, ← hm2.1, ← hm3.1, ← hm4.1]; exact hr5⟩⟩
+  have := moved_trans hm1 (moved_trans hm2 (moved_trans hm3 (moved_trans hm4 hm5)))
+  simp only [List.length_append] at this ⊢
+  exact this
+
+
 end TlsHellos
