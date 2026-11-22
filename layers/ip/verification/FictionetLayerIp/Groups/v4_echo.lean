@@ -13,8 +13,8 @@ public import FictionetInterfacePackets.Groups.Taken
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.icmp_Icmp_next
-public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v4_HEADER
+public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_base
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot

@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Refused
-public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v6_HEADER
+public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v6_ICMP6
 public import FictionetLayerIp.Groups.v6_be128_loop
 public import FictionetLayerIp.Groups.v6_V6

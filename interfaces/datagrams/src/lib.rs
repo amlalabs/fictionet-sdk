@@ -348,7 +348,10 @@ pub struct IpSend<B, O = B> {
     pub dont_fragment: bool,
     /// `options`: opt.
     pub options: O,
-    /// `payload`: the transport's datagram.
+    /// `payload`: the transport's datagram; when the datagram is written in
+    /// place behind IP's header, its length in octets, which SEND carries
+    /// beside the buffer (RFC 1122 3.4: `SEND(src, dst, prot, TOS, TTL,
+    /// BufPTR, len, Id, DF, opt)`).
     pub payload: B,
     /// `receiverLimit`: the receiver's assurance of a larger datagram (RFC
     /// 1191 section 3, RFC 8200 section 5); none leaves IP's conservative

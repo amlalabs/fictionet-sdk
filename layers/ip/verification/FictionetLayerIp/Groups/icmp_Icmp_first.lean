@@ -32,7 +32,8 @@ def icmp.Icmp.first
   Clause0_Messages Clause0_MessageBytes)
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) :
-  Result (fictionet_core.layer.Header (fictionet_interface_packets.Frame Unit))
+  Result (fictionet_core.layer.Header (fictionet_interface_packets.Frame
+    Std.Usize))
   := do
   let s ←
     memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref
@@ -41,7 +42,7 @@ def icmp.Icmp.first
   ok
     {
       len := m.len,
-      requested := { next_hop := m.hop, bytes := (), tos := 0#u8 },
+      requested := { next_hop := m.hop, bytes := m.len, tos := 0#u8 },
       least := 0#usize
     }
 
@@ -57,7 +58,7 @@ def icmp.Icmp.front
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) :
   Result (Option (fictionet_core.layer.Header
-    (fictionet_interface_packets.Frame Unit)))
+    (fictionet_interface_packets.Frame Std.Usize)))
   := do
   if self.len = 0#usize
   then ok none

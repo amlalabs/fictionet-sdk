@@ -28,9 +28,10 @@ namespace fictionet_core
     Visibility: public -/
 def layer.emit_through
   {L : Type _} {U : Type _} {Clause0_Request : Type _} {Clause0_Requested :
-  Type _} {Clause1_Request : Type _} (LayerInst : layer.Layer L Clause0_Request
-  Clause0_Requested) (LayerInst1 : layer.Layer U Clause1_Request
-  Clause0_Request) (lower : L) (upper : U)
+  Type _} {Clause0_Unsendable : Type _} {Clause1_Request : Type _} (LayerInst :
+  layer.Layer L Clause0_Request Clause0_Requested Clause0_Unsendable)
+  (LayerInst1 : layer.Layer U Clause1_Request Clause0_Request
+  Clause0_Unsendable) (lower : L) (upper : U)
   (pending : layer.Pending Clause0_Request) (now : Std.U64)
   (out : Slice Std.U8) :
   Result (L × U × (layer.Pending Clause0_Request) × (Slice Std.U8))
