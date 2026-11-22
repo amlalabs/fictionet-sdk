@@ -1,6 +1,6 @@
 use fictionet_proto_json::Order;
 
-use crate::indexed::{IndexedParser, object};
+use crate::indexed::IndexedParser;
 use crate::json::{ParseObject, member_eq};
 use crate::uri::string_or_uri;
 use crate::{
@@ -33,7 +33,8 @@ pub enum Verification {
 /// Checks an already parsed protected header against a caller-selected JWT type.
 ///
 /// Both the algorithm and the explicit type are compared exactly.
-/// This profile has no critical extensions and uses base64url payloads.
+/// This profile has no critical extensions, uses base64url payloads and
+/// has no nested content (`cty`).
 ///
 /// # Errors
 ///
@@ -57,6 +58,11 @@ pub fn check_header<J: JsonObject>(
     }
     if let Some(_value) = doc.member(source, b"b64") {
         return Err(Error::Critical);
+    }
+    // RFC 7519 §§5.2 and 7.2 step 8: a `cty` names the content of a nested
+    // JWT, which this profile does not process.
+    if let Some(_value) = doc.member(source, b"cty") {
+        return Err(Error::Type);
     }
     Ok(())
 }
@@ -341,9 +347,27 @@ pub fn verify_jwt<const VALUES: usize, V: VerifyEd25519>(
     recipient: &Recipient<'_>,
     workspace: &mut Workspace<'_>,
 ) -> Result<VerifiedJwt, Error> {
-    let payload_bytes = verify_jws::<VALUES, V>(wire, expected_type, public_key, workspace)?;
+    verify_compact_jwt::<JsonBase64, IndexedParser<VALUES>, V>(
+        wire,
+        expected_type,
+        public_key,
+        recipient,
+        workspace,
+    )
+}
+
+/// Verifies a compact JWS as [`verify_compact`] does, parses its payload
+/// with `P` as the JWT claims and applies the recipient's checks.
+fn verify_compact_jwt<B: Base64Url, P: ParseObject, V: VerifyEd25519>(
+    wire: &[u8],
+    expected_type: &[u8],
+    public_key: &[u8; PUBLIC_KEY_BYTES],
+    recipient: &Recipient<'_>,
+    workspace: &mut Workspace<'_>,
+) -> Result<VerifiedJwt, Error> {
+    let payload_bytes = verify_compact::<B, P, V>(wire, expected_type, public_key, workspace)?;
     let payload = &workspace.payload[..payload_bytes];
-    let document = object::<VALUES>(payload, workspace.json_limits)?;
+    let document = P::object(payload, workspace.json_limits)?;
     let claims = validate_claims(&document, payload, recipient, workspace.text)?;
     Ok(VerifiedJwt {
         payload_bytes,

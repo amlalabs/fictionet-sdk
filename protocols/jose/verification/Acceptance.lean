@@ -194,7 +194,7 @@ def thumb0 : Array U8 79#usize := Array.make 79#usize (List.replicate 79 0#u8) (
       (fun _ => ⟨none, rfl, by simp [JoseProtoSpec.lookup]⟩)
       (fun _ _ => by simp [emptyJson])).mp rfl
     simp [JoseProtoSpec.CompactHeader, JoseProtoSpec.lookup] at h)
-  (pin := 1037454601803835301)
+  (pin := 4442878044053513195)
 
 #rfc_acceptance JoseFieldsRfc.parse_claims_rfc
   (witness := ⟨Unit, emptyJson, (), none0, [], fun _ => .other, fun _ => none,
@@ -595,10 +595,13 @@ theorem verify_accepted : ∃ n final back,
       some (.text (JoseProtoSpec.utf8 "Ed25519")) := by decide
   have crit : JoseProtoSpec.lookup (JoseProtoSpec.utf8 "crit") JoseVerifyExample.members = none := by
     decide
+  have noCty : JoseProtoSpec.lookup (JoseProtoSpec.utf8 "cty") JoseVerifyExample.members = none := by
+    decide
   refine (JoseFieldsRfc.check_header_rfc hdrJson () bytes typJwt JoseVerifyExample.members hdrValue
     hdr_unique (fun fieldName => ⟨_, rfl, hdr_found _⟩) (fun _ _ => rfl)).mpr
     ⟨⟨hdr_unique, ⟨_, alg, rfl⟩, by simp [JoseProtoSpec.CriticalRecipient, crit]⟩, fun critical => ?_,
-      Or.inl (by decide), by decide, by decide, crit, by decide⟩
+      Or.inl (by decide), by decide, by decide, crit, by decide,
+      by simp [JoseProtoSpec.DirectJwtContent, noCty], noCty⟩
   cases critical <;> simp [JoseProtoSpec.CriticalChoice.Holds, JoseProtoSpec.CriticalProducer, crit]
 
 #rfc_acceptance JoseVerifyRfc.verify_compact_rfc
@@ -862,7 +865,7 @@ theorem expired_orders (i : Usize) (q : Rat) (now : U64) (h : expiredValue i = .
   JoseProtoSpec.JwkSetEd25519Key => not covered
   JoseProtoSpec.ClaimsValidWithLeeway => JoseClaimsRfc.validate_claims_leeway_rfc
   JoseProtoSpec.DateValidWithLeeway => JoseClaimsRfc.validate_claims_leeway_rfc
-  JoseProtoSpec.DirectJwtContent => not covered
+  JoseProtoSpec.DirectJwtContent => JoseFieldsRfc.check_header_rfc
   JoseProtoSpec.jwtMediaType => not covered
   JoseProtoSpec.Uri3986 => JoseUriRfc.is_uri_rfc
   JoseProtoSpec.StringOrURI => JoseUriRfc.string_or_uri_rfc
