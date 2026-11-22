@@ -364,6 +364,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// changes with the room read.
     pub fn consume(&mut self, count: usize) {
         self.recv.buffer.consume(count);
+        if (self.recv.buffer.len == 0) & (self.recv.early.len == 0) {
+            self.recv.buffer.start = 0;
+        }
         let room = self.room();
         let offered = self.receive_window();
         let step = self.update_step();

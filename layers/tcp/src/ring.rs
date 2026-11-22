@@ -160,13 +160,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
     }
 
     /// Drops the first `count` octets, at most all.
+    ///
+    /// Preserves the base position of any unextended octets written past
+    /// `start + len` via [`write_at`](Self::write_at). Callers that know no
+    /// out-of-order octets lie past `start + len` may reset `start` to zero
+    /// once `len == 0`.
+    #[inline]
     pub fn consume(&mut self, count: usize) {
         let capacity = self.storage.as_ref().len();
         let taken = if count < self.len { count } else { self.len };
         self.len -= taken;
-        if self.len == 0 {
-            self.start = 0;
-        } else if capacity > 0 {
+        if capacity > 0 {
             self.start = wrap(self.start + taken, capacity);
         }
     }
@@ -193,5 +197,27 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
     pub fn commit(&mut self, count: usize) {
         let room = self.storage.as_ref().len() - self.len;
         self.len += if count < room { count } else { room };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Ring;
+
+    #[test]
+    fn consume_to_empty_preserves_early_write_at_offset() {
+        let mut ring = Ring::new([0u8; 16]);
+        assert_eq!(ring.write(b"abcd"), 4);
+        // Out-of-order segment written 4 bytes past start + len.
+        ring.write_at(4, b"ijkl");
+        // Application drains all in-order bytes while early data waits.
+        ring.consume(4);
+        assert_eq!(ring.len, 0);
+        // Missing gap arrives and joins the early run.
+        assert_eq!(ring.write(b"efgh"), 4);
+        ring.extend(4);
+        let mut out = [0u8; 8];
+        ring.read_at(0, &mut out);
+        assert_eq!(&out, b"efghijkl");
     }
 }

@@ -713,6 +713,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         let text_end = min64(ack, fin_at);
         let acked = sub0(text_end, text_start);
         self.send.buffer.consume(acked as usize);
+        if self.send.buffer.len == 0 {
+            self.send.buffer.start = 0;
+        }
         self.send.una = ack;
         if self.send.next < ack {
             self.send.next = ack;

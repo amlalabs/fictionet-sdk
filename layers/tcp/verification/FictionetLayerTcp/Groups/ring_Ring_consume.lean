@@ -35,14 +35,11 @@ def ring.Ring.consume
                 then ok count
                 else ok self.len
   let i ← self.len - taken
-  if i = 0#usize
-  then ok { self with start := 0#usize, len := i }
-  else
-    if capacity > 0#usize
-    then
-      let i1 ← self.start + taken
-      let i2 ← ring.wrap i1 capacity
-      ok { self with start := i2, len := i }
-    else ok { self with len := i }
+  if capacity > 0#usize
+  then
+    let i1 ← self.start + taken
+    let i2 ← ring.wrap i1 capacity
+    ok { self with start := i2, len := i }
+  else ok { self with len := i }
 
 end fictionet_layer_tcp

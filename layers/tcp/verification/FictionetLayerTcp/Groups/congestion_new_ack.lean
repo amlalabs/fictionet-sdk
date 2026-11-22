@@ -120,7 +120,10 @@ def arrive.Conn.advance_una
   let r ←
     ring.Ring.consume coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self.send.buffer i1
-  let i2 ← if self.send.next < ack
+  let i2 ← if r.len = 0#usize
+             then ok 0#usize
+             else ok r.start
+  let i3 ← if self.send.next < ack
              then ok ack
              else ok self.send.next
   let self1 ←
@@ -130,7 +133,14 @@ def arrive.Conn.advance_una
         self
           with
           send :=
-            { self.send with una := ack, next := i2, buffer := r, fin := f }
+            {
+              self.send
+                with
+                una := ack,
+                next := i3,
+                buffer := { r with start := i2 },
+                fin := f
+            }
       } stamps
   let c ←
     congestion.new_ack self1.congestion acked self.send.una self1.send.max
@@ -141,10 +151,10 @@ def arrive.Conn.advance_una
         coreconvertAsMutBSliceU8Inst { self1 with congestion := c } seq.FAR
     ok { self2 with changed := true }
   else
-    let i3 ←
+    let i4 ←
       conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst { self1 with congestion := c }
-    let «at» ← lift (core.num.U64.saturating_add self1.now i3)
+    let «at» ← lift (core.num.U64.saturating_add self1.now i4)
     let self2 ←
       conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst { self1 with congestion := c } «at»
