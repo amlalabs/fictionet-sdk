@@ -246,7 +246,13 @@ impl TestSocket {
     /// Fixes this end's ISS at `LOCAL_SEQ` after an active open, before
     /// the SYN goes (smoltcp's tests draw it as 10000).
     pub fn fix_iss(&mut self) {
-        let start = fictionet_layer_tcp::CYCLE + u64::from(LOCAL_SEQ);
+        self.fix_iss_at(LOCAL_SEQ);
+    }
+
+    /// Fixes this end's ISS at `iss` after an active open, before the SYN
+    /// goes.
+    pub fn fix_iss_at(&mut self, iss: u32) {
+        let start = fictionet_layer_tcp::CYCLE + u64::from(iss);
         let conn = &mut self.set.get_mut::<Socket<'static>>(self.handle).conn;
         conn.send.iss = start;
         conn.send.una = start;

@@ -337,6 +337,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         {
             if !has(seg.flags, RST) {
                 self.ack_owed = true;
+                self.time_wait_again(seg);
             }
             return Reply::None;
         }
@@ -366,6 +367,25 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.note_timestamp(seg);
         self.arrive_text(seg, bytes);
         Reply::None
+    }
+
+    /// A retransmission of the peer's FIN in TIME-WAIT, answered with an ACK
+    /// as an old segment, restarts the 2 MSL timer (RFC 9293 section
+    /// 3.10.7.4, TIME-WAIT STATE: "Acknowledge it, and restart the 2 MSL
+    /// timeout"; `TcpProtoSpec.restartsTimeWait`).
+    const fn time_wait_again(&mut self, seg: &Seg) {
+        let again = matches!(self.state, State::TimeWait)
+            & has(seg.flags, FIN)
+            & !has(seg.flags, SYN)
+            & self.recv.fin;
+        if !again {
+            return;
+        }
+        let fin_at = lift_seq(self.recv.next, seg.seq) + seg.text as u64;
+        if fin_at + 1 == self.recv.next {
+            let now = self.now;
+            self.enter_time_wait(now);
+        }
     }
 
     /// The second check, a reset (RFC 5961 section 3.2): taken when SEG.SEQ
@@ -408,7 +428,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     pub fn arrive_ack(&mut self, seg: &Seg) -> Step {
         let ack = lift_seq(self.send.una, seg.ack);
         if matches!(self.state, State::SynReceived) {
-            if (self.send.una < ack) & (ack <= self.send.next) {
+            if (self.send.una < ack) & (ack <= self.send.max) {
                 // A CLOSE queued in SYN-RECEIVED is processed now (RFC 9293
                 // section 3.10.4): FIN-WAIT-1.
                 self.state = if matches!(self.send.fin, Fin::None) {
@@ -426,9 +446,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             }
         }
         // RFC 5961 section 5.2: SEG.ACK below SND.UNA - MAX.SND.WND or
-        // past SND.NXT is answered with an ACK and dropped.
+        // past SND.NXT is answered with an ACK and dropped. SND.NXT is the
+        // highest position sent (`send.max`): a retransmission timeout moves
+        // `send.next` back to resend, not the RFC's SND.NXT.
         let low = sub0(self.send.una, self.send.max_window);
-        if (ack < low) | (ack > self.send.next) {
+        if (ack < low) | (ack > self.send.max) {
             self.ack_owed = true;
             return Step::Drop;
         }
@@ -436,12 +458,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             return Step::Go;
         }
         let una = self.send.una;
-        if (una < ack) & (ack <= self.send.next) {
+        if (una < ack) & (ack <= self.send.max) {
             self.advance_una(ack, seg);
-        } else if (ack == una) & (seg.text == 0) & (self.send.next > una) {
+        } else if (ack == una) & (seg.text == 0) & (self.send.max > una) {
             self.duplicate(seg);
         }
-        if (una <= ack) & (ack <= self.send.next) {
+        if (una <= ack) & (ack <= self.send.max) {
             self.update_window(lift_seq(self.recv.next, seg.seq), ack, seg.window);
         }
         if self.idle_on() {
@@ -496,8 +518,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         let acked = sub0(text_end, text_start);
         self.send.buffer.consume(acked as usize);
         self.send.una = ack;
-        if self.send.max < ack {
-            self.send.max = ack;
+        if self.send.next < ack {
+            self.send.next = ack;
         }
         if let Some((_, echo)) = seg.stamps {
             self.sample(echo);

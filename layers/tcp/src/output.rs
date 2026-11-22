@@ -71,7 +71,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         let count = min64(min64(room, unsent), self.agreed.send_mss);
         let flight = s.next > s.una;
         let small = count < self.agreed.send_mss;
-        let nagle = matches!(self.nagle, Nagle::On) & flight & small & (count < unsent);
+        let nagle = matches!(self.nagle, Nagle::On) & flight & small;
         if nagle { 0 } else { count }
     }
 
