@@ -354,6 +354,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
     /// The next segment owed at `now`, chosen and kept for `emit`: a reset
     /// the host owes, else a row's, each row in turn. Its length and
     /// addresses.
+    #[allow(
+        clippy::inline_always,
+        reason = "the walk over clear rows is a few instructions, made in every pull"
+    )]
+    #[inline(always)]
     pub fn choose(&mut self, now: u64) -> Option<(usize, Network)> {
         if self.owed_len > 0 {
             self.prepared = Prepared::Reset;
