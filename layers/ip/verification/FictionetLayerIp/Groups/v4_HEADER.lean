@@ -25,18 +25,18 @@ namespace fictionet_layer_ip
     Visibility: public -/
 @[global_simps, irreducible] def v4.HEADER : Std.Usize := 20#usize
 
-/-- [fictionet_layer_ip::payload_max]:
+/-- [fictionet_layer_ip::payload_limits]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
-def payload_max (mtu : Std.Usize) : Result (Std.Usize × Std.Usize) := do
-  let v4 ← lift (core.num.Usize.saturating_sub mtu v4.HEADER)
-  let v6 ← lift (core.num.Usize.saturating_sub mtu v6.HEADER)
+def payload_limits (mtu : Std.Usize) : Result (Std.Usize × Std.Usize) := do
+  let four ← lift (core.num.Usize.saturating_sub mtu v4.HEADER)
+  let six ← lift (core.num.Usize.saturating_sub mtu v6.HEADER)
   let i ← LENGTH_MAX - v4.HEADER
-  let i1 ← if v4 < i
-             then ok v4
+  let i1 ← if four < i
+             then ok four
              else ok i
-  if v6 < LENGTH_MAX
-  then ok (i1, v6)
+  if six < LENGTH_MAX
+  then ok (i1, six)
   else ok (i1, LENGTH_MAX)
 
 end fictionet_layer_ip

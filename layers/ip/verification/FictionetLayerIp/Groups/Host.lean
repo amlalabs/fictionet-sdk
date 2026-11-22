@@ -70,7 +70,7 @@ def Host.new
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   := do
   let l ← icmp.Limit.new
-  let p ← payload_max config.mtu
+  let p ← payload_limits config.mtu
   let (s, as_mut_back) ←
     memoryMemoryInst.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut v4
   let s1 ← core.slice.Slice.fill Cidr4.Insts.CoreCloneClone s NO_CIDR4
