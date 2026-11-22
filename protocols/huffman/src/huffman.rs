@@ -14,7 +14,8 @@ use core::fmt;
 
 use fictionet_codec::Emit;
 use fictionet_codec::emit::PutBytes;
-use fictionet_core::{SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::Time;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {

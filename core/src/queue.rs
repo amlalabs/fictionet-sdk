@@ -218,22 +218,6 @@ impl<T, const N: usize> Queue<T, N> {
     }
 }
 
-/// A queue gives its items oldest first, moved out by `next` or read where
-/// they sit by `front` and dropped by `discard`.
-impl<T, const N: usize> crate::Source<T> for Queue<T, N> {
-    fn next(&mut self) -> Option<T> {
-        self.pop()
-    }
-
-    fn front(&self) -> Option<&T> {
-        Self::front(self)
-    }
-
-    fn discard(&mut self) {
-        Self::discard(self);
-    }
-}
-
 /// A first-in, first-out queue over the caller's slots `S`.
 ///
 /// The slots are a slice of `Option<T>` (an array, or a slice cut from
@@ -485,22 +469,6 @@ const fn filled_len<T>(rows: &[Option<T>]) -> usize {
         len += 1;
     }
     len
-}
-
-/// A ring gives its items oldest first, moved out by `next` or read where
-/// they sit by `front` and dropped by `discard`.
-impl<T, S: AsRef<[Option<T>]> + AsMut<[Option<T>]>> crate::Source<T> for Ring<T, S> {
-    fn next(&mut self) -> Option<T> {
-        self.pop()
-    }
-
-    fn front(&self) -> Option<&T> {
-        Self::front(self)
-    }
-
-    fn discard(&mut self) {
-        Self::discard(self);
-    }
 }
 
 #[cfg(test)]

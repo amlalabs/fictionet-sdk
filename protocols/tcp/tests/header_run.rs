@@ -2,7 +2,8 @@
 //! their byte paths do.
 
 use fictionet_codec::Parse;
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::{Piece, Time};
 use fictionet_proto_tcp::tcp::{Header, HeaderParser, Options};
 
 /// Bytes one at a time, with no run ever visible.

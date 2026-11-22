@@ -2,7 +2,8 @@
 use crate::parse::{Bytewise, pull};
 use crate::view::{Name, Place, Value, View};
 use crate::{Emit, Fed, Parse};
-use fictionet_core::{SM, Source, Time};
+use crate::{SM, Source};
+use fictionet_core::Time;
 
 /// What a BER length says about the contents that follow it (X.690
 /// section 8.1.3).

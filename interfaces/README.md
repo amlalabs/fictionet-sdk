@@ -29,22 +29,10 @@ spells the parameters again.
    pub type SendRequest<M> = ports::SendRequest<<M as Memory>::Packet>;
    ```
 
-   UDP has `Datagram<M>`, `Errored<M>`, `IcmpError<M>`, `IpUp<M>`,
-   `IpRequest<M>`, `IpSend<M>`, `SendRequest<M>`, `Held<M>`,
-   `Command<M>` and `HostUp<M>`. The socket layer has `Command<M>`, `Event<M>`,
-   `TcpCommand<M>`, `TcpEvent<M>`, `Call<M>`, `ToUdp<M>` and
-   `FromUdp<M>`. The link has `Frame<M>`, `FromIp<M>`, `ToIp<M>` and
-   `IpFrame<M>`. TCP has `Datagram<M>`, `TransportError<M>`,
-   `IpUp<M>`, `IpSend<M>`, `Request<M>`, `IpRequest<M>` (a segment as
-   its octets, read and written in place), `Command<M>`,
-   `Call<M>` and `Event<M>` for one connection, and the host's
-   `host::Command<M>`, `host::Call<M>` and `host::Event<M>`.
-
 3. Everything uses the aliases: the engine's own code, its memory trait
    and its memories (`Pool<IcmpError<Self>, Handle = Id>`), its
    internal records (`Held<M>`, `Record<M>` rather than one parameter
-   per type), its tests, its benches, `fictionet-heap` and
-   `fictionet-net`. A test or bench names its memory once,
+   per type), its tests and its benches. A test or bench names its memory once,
    `type Mem = ...;`, and writes `Datagram<Mem>`, `Command<Mem>`.
    Changing a record then changes one alias per engine.
 
@@ -61,7 +49,3 @@ needs to know the record's type, which an associated type alone does
 not say. Aliases are erased before translation, so Aeneas sees the
 interface's records with the engine's types filled in, and adds no
 axioms.
-
-A memory that allocates (sized at run time on the heap) lives in
-`fictionet-heap`, so the engines never link `alloc`. An engine crate
-ships its fixed memory, sized in its type.

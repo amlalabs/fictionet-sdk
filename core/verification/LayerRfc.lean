@@ -5,9 +5,8 @@ public import RfcRefines
 
 /-! # A layer of calls refines its RFC spec
 
-`RfcRefines.lean` says what it is for a translated machine to meet its RFC
-spec when the machine holds items and its neighbors pull them
-(`Layer.MeetsRfc`). The layers of `core/src/layer.rs` hold nothing between
+`RfcRefines.lean` says what it is for an engine spec to refine its RFC
+spec (`Spec.RefinesRfc`). The layers of `core/src/layer.rs` hold nothing between
 two layers: an arrival goes up through every layer in one call, read where
 it lies, and an output is sized (`prepare`) and then written top layer
 first (`emit` of the upper into `out[header..]`, then `wrap` of the lower).
@@ -39,9 +38,8 @@ with what had been handed the other way before it.
 
 **Allowed and given (`Kept`).** In every related state the RFC allows the
 log, the log's events took exactly the inputs, read, and made exactly the
-outputs handed, item by item and in order. This is `Layer.MeetsRfc`'s
-`allowed` and `given` together with `Spec.AllowedBy.below` and `.above`
-stated of the whole log. With calls nothing is held between two layers, so
+outputs handed, item by item and in order: `Rfc.Allowed` and `Rfc.Gave`
+together with `Spec.AllowedBy.below` and `.above` stated of the whole log. With calls nothing is held between two layers, so
 `given` is an equality: an output an event made is handed over in the call
 that made it (`Rfc.Gave` with its order fixed to the log's; `Kept.gave`).
 Since each call appends to the log and to `h`, `Kept` at both ends of a
@@ -404,7 +402,7 @@ variable {E B U W D Bl Ab Rq Rd Rf Ur : Type} {r : Rfc E B U W D}
   {rd : Reading B U W D (Bl × List U8) (Ab × List U8) (Item Rq Ur) (Item Rd Rf)}
 
 /-- What crossed handed over what a log the RFC allows shows each side
-(`Rfc.Gave`): `Kept` is `Layer.MeetsRfc`'s `given`, with the order fixed. -/
+(`Rfc.Gave`), with the order fixed. -/
 theorem Kept.gave {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf)} (k : Kept r rd l h) :
     r.Gave rd l (ups h) (downs h) :=
   ⟨r.madeUp l, r.madeDown l, k.up, k.down,
