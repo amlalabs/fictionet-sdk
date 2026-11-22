@@ -291,6 +291,127 @@ theorem front_run_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
     show List.take (m.offset.val + m.len.val - m.offset.val) (List.drop m.offset.val pay.val) = _
     rw [Nat.add_sub_cancel_left]
 
+/-- `push` appends one entry holding `data`, or, when `place` finds no room,
+changes nothing. -/
+theorem push_tx_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (hM : Lawful refM mutM) (hP : Lawful refP mutP)
+    {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
+    (v : View refM refP q es met pay)
+    (loc rem : fictionet_core.addresses.Address) (port : U16) (entry : Entry) (data : Slice U8)
+    (hover : pay.length + data.length ≤ Usize.max) :
+    ∃ b q', Queue.push refM mutM refP mutP q loc rem port entry data = ok (b, q') ∧
+      (b = false → q' = q ∧ Queue.place refM mutM refP mutP q (Slice.len data) = ok none) ∧
+      (b = true → ∃ (at' : Usize) (met' : Slice Meta) (pay' : Slice U8),
+        View refM refP q' (es ++ [⟨loc, rem, port, at', Slice.len data, entry⟩]) met' pay' ∧
+        (∀ e ∈ es, octetsOf pay'.val e = octetsOf pay.val e) ∧
+        octetsOf pay'.val ⟨loc, rem, port, at', Slice.len data, entry⟩ = data.val) := by
+  have hst := v.start
+  have hs : q.len.val ≠ 0 → q.start.val < met.length ∧
+      ∀ m ∈ met.val[q.start.val]?, m.offset.val ≤ pay.length := by
+    intro h0
+    refine ⟨hst, fun m' hm' => ?_⟩
+    have hne : 0 < es.length := by have := v.len; omega
+    have h0' := v.slots 0 hne
+    rw [Nat.add_zero, Nat.mod_eq_of_lt hst, Option.mem_def] at *
+    rw [hm', Option.some.injEq] at h0'
+    have := UdpRing.layout_bounds v.layout (run es[0]) (List.mem_map.2 ⟨_, List.getElem_mem _, rfl⟩)
+    subst h0'
+    simp only [run] at this
+    omega
+  have hdl := slice_len_val data
+  obtain ⟨o, hplace, hpo⟩ := place_spec refM mutM refP mutP q (Slice.len data) met pay
+    v.hmeta v.hpay v.room hs (layout_tail v.layout) (by rw [hdl]; exact hover)
+  rcases o with _ | at'
+  · refine ⟨false, q, ?_, fun _ => ⟨rfl, hplace⟩, fun h => by cases h⟩
+    unfold Queue.push Queue.reserve
+    simp [hplace]
+  · obtain ⟨hat, hqlt, hpl0, hpl1⟩ := hpo
+    have hlen : (Slice.len data).val = data.length := hdl
+    obtain ⟨backM, hmutM, hbM⟩ := lawful_of hM v.hmeta
+    obtain ⟨backP, hmutP, hbP⟩ := lawful_of hP v.hpay
+    have hn : es.length < met.length := by have := v.len; omega
+    obtain ⟨s1, hs1, hs1v⟩ := ok_of_spec (Usize.add_spec (x := q.start) (y := q.len) (by
+      have := v.fitsM; omega))
+    obtain ⟨slot, hslot, hslotv⟩ := ok_of_spec (Usize.rem_spec (x := s1) (y := Slice.len met) (by
+      rw [slice_len_val]; have := v.entries; omega))
+    have hslot_eq : slot.val = (q.start.val + es.length) % met.length := by
+      rw [hslotv, hs1v, slice_len_val, v.len]
+    have hslotlt : slot.val < met.length := by
+      rw [hslot_eq]; exact Nat.mod_lt _ v.entries
+    set m' : Meta := ⟨loc, rem, port, at', Slice.len data, entry⟩ with hm'def
+    obtain ⟨met', hupd, hmet'v⟩ := ok_of_spec (Slice.update_spec met slot m' hslotlt)
+    have hml : met'.length = met.length := by
+      show met'.val.length = met.val.length
+      rw [hmet'v, Slice.set_val_eq, List.length_set]
+    obtain ⟨len1, hlen1, hlen1v⟩ := ok_of_spec (Usize.add_spec (x := q.len) (y := 1#usize) (by
+      have := v.fitsM; scalar_tac))
+    obtain ⟨tail1, htail1, htail1v⟩ := ok_of_spec (Usize.add_spec (x := at') (y := Slice.len data) (by
+      have := v.fitsP; omega))
+    have hres : Queue.reserve refM mutM refP mutP q loc rem port entry (Slice.len data) =
+        ok (some at', { q with «meta» := backM met', len := len1, tail := tail1 }) := by
+      unfold Queue.reserve
+      simp [hplace, v.hmeta, hs1, hslot, hmutM, ← hm'def, hupd, hlen1, htail1]
+    obtain ⟨⟨sp, imb⟩, hsp, hspv, hspl, himb⟩ := ok_of_spec
+      (core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec
+        ({ start := at', «end» := tail1 } : core.ops.range.Range Usize) pay
+        (by show at'.val ≤ tail1.val; omega) (by show tail1.val ≤ pay.length; omega))
+    obtain ⟨s2, hs2, hs2e⟩ := ok_of_spec (core.slice.Slice.copy_from_slice.step_spec
+      core.marker.CopyU8 sp data (by rw [hspl]; show tail1.val - at'.val = data.length; omega))
+    set pay' : Slice U8 := imb s2 with hpay'def
+    have hpay'v : pay'.val = pay.val.setSlice! at'.val data.val := by
+      rw [hpay'def, himb, Slice.setSlice!_val, hs2e]
+    have hcap : pay'.length = pay.length := by
+      show pay'.val.length = pay.val.length
+      rw [hpay'v, List.length_setSlice!]
+    have hpush : Queue.push refM mutM refP mutP q loc rem port entry data =
+        ok (true, { q with «meta» := backM met', payload := backP pay', len := len1, tail := tail1 }) := by
+      unfold Queue.push
+      simp [hres, hmutP, htail1, Slice.index_mut_SliceIndexRangeUsizeSliceInst, hsp, hs2, hpay'def]
+    have hplaced : UdpRing.Placed pay.length q.tail.val (Slice.len data).val
+        (((es.map run).head?.map Prod.fst).getD 0) (!(es.map run).isEmpty) at'.val := by
+      cases es with
+      | nil => exact hpl0 (by have := v.len; simpa using this)
+      | cons e es' =>
+        have h0 := v.slots 0 (by simp)
+        rw [Nat.add_zero, Nat.mod_eq_of_lt hst] at h0
+        exact hpl1 e (by have := v.len; simp at this; omega) h0
+    obtain ⟨hdis, hlay⟩ := UdpRing.place_layout v.layout hplaced
+    refine ⟨true, _, hpush, (fun h => by cases h), fun _ => ⟨at', met', pay',
+      ⟨hbM met' hml, hbP pay' hcap, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩⟩
+    · rw [hml]; exact v.entries
+    · rw [hlen1v, v.len]; simp
+    · rw [hlen1v, hml, v.len]; simp; omega
+    · rw [hml]; exact hst
+    · intro k hk
+      simp only [List.length_append, List.length_singleton] at hk
+      rw [hml, hmet'v, Slice.set_val_eq]
+      by_cases hke : k = es.length
+      · subst hke
+        rw [← hslot_eq, List.getElem?_set_self (by simpa [Slice.length] using hslotlt)]
+        simp [hm'def]
+      · have hk' : k < es.length := by omega
+        rw [List.getElem?_set_ne (by rw [hslot_eq]; exact fun e => mod_ne hk' hn e.symm),
+          v.slots k hk', List.getElem_append_left hk']
+    · show UdpRing.Layout pay'.length tail1.val ((es ++ [m']).map run)
+      rw [htail1v, hcap, List.map_append]
+      simpa [run, hm'def] using hlay
+    · rw [hcap]; exact v.fitsP
+    · rw [hml]; exact v.fitsM
+    · intro e he
+      have hd := hdis (run e) (List.mem_map.2 ⟨e, he, rfl⟩)
+      unfold octetsOf
+      rw [hpay'v]
+      apply setSlice_keeps
+      · simp only [Slice.length] at hat hlen ⊢; omega
+      · show UdpRing.Disjoint (at'.val, data.length) (run e)
+        rw [← hlen]; exact hd
+    · unfold octetsOf
+      rw [hpay'v]
+      show ((pay.val.setSlice! at'.val data.val).drop at'.val).take (Slice.len data).val = data.val
+      rw [hlen]
+      exact setSlice_reads _ _ _ (by simp only [Slice.length] at hat hlen ⊢; omega)
+
 /-- `clear` leaves no entry. -/
 theorem clear_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
     (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
@@ -303,6 +424,7 @@ theorem clear_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
     fun k hk => by simp at hk, by simp [UdpRing.Layout], v.fitsP, v.fitsM⟩⟩
 
 #print axioms push_view
+#print axioms push_tx_view
 #print axioms pop_view
 #print axioms front_view
 #print axioms front_run_view
