@@ -7,7 +7,7 @@ public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.wire_Reading
+public import FictionetEngineTcp.Groups.wire_Arrival
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 public import FictionetEngineTcp.Groups.rules_TcpConnection_dispatch
 public import FictionetEngineTcp.Groups.rules_syn_state

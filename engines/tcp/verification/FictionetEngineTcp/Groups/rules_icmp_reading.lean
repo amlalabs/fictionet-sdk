@@ -10,8 +10,8 @@ public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.wire_Reading
-public import FictionetEngineTcp.Groups.rules_valid_envelope
+public import FictionetEngineTcp.Groups.wire_Arrival
+public import FictionetEngineTcp.Groups.rules_TcpConnection_met
 public import FictionetEngineTcp.Groups.rules_TcpConnection_receive_icmp
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -60,8 +60,8 @@ def rules.TcpConnection.upward
   match upward with
   | fictionet_interface_datagrams.Upward.Transport _ d =>
     match reading with
-    | wire.Reading.Segment decoded =>
-      rules.TcpConnection.arrived memoryMemoryInst self d decoded
+    | wire.Reading.Segment arrival =>
+      rules.TcpConnection.arrived memoryMemoryInst self d arrival
     | wire.Reading.Nothing => ok (false, self)
     | wire.Reading.Other => ok (false, self)
     | wire.Reading.Dropped => ok (false, self)

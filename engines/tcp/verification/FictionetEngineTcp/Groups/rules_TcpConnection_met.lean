@@ -2,10 +2,17 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.send_Sent
-public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.wire_Arrival
+public import FictionetEngineTcp.Groups.rules_TcpConnection_addressed
+public import FictionetEngineTcp.Groups.wire_ce
+public import FictionetEngineTcp.Groups.types_piece_of
+public import FictionetEngineTcp.Groups.types_Payload_normalize_bounds
+public import FictionetEngineTcp.Groups.rules_sack_within
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -66,5 +73,47 @@ def rules.TcpConnection.met
             }
       }
   else ok self
+
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::arrived]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.TcpConnection.arrived
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent)
+  (d : fictionet_interface_datagrams.Datagram Clause0_Packet)
+  (arrival : wire.Arrival) :
+  Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent))
+  := do
+  let b ← wire.ce memoryMemoryInst d
+  let segment ←
+    wire.segment_of
+      memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+      d.packet d.start d.end arrival.decoded
+  let p ←
+    types.Payload.normalize_bounds
+      memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+      segment.payload
+  let self1 ←
+    rules.TcpConnection.addressed memoryMemoryInst self arrival.destination
+  let self2 ←
+    rules.TcpConnection.met memoryMemoryInst self1 arrival.source
+      { segment with payload := p }
+  let (refresh, self3, segment1) ←
+    rules.TcpConnection.segment memoryMemoryInst self2
+      { segment with payload := p } { envelope := arrival.envelope, ce := b }
+      none
+  let b1 ←
+    match self3.holding with
+    | Hold.Nothing => ok false
+    | Hold.Syn => ok true
+  if b1
+  then
+    ok (refresh,
+      { self3 with retained_syn := (some segment1), holding := Hold.Nothing })
+  else ok (refresh, self3)
 
 end fictionet_engine_tcp

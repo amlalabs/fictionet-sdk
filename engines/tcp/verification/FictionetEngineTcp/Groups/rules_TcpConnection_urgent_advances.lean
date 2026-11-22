@@ -13,7 +13,7 @@ public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_Answer
 public import FictionetEngineTcp.Groups.host_due_at
 public import FictionetEngineTcp.Groups.host_Tcp_retire
-public import FictionetEngineTcp.Groups.wire_Reading
+public import FictionetEngineTcp.Groups.wire_Arrival
 public import FictionetEngineTcp.Groups.TcpConnection_end
 public import FictionetEngineTcp.Groups.POLLS
 public import FictionetEngineTcp.Groups.TcpConnection_begin
@@ -81,16 +81,17 @@ def TcpConnection.room_for
   then ok false
   else
     match reading with
-    | wire.Reading.Segment decoded =>
+    | wire.Reading.Segment arrival =>
       let i ←
-        lift (decoded.fields.flags &&& fictionet_proto_tcp.tcp.flags.URG)
+        lift (arrival.decoded.fields.flags &&&
+          fictionet_proto_tcp.tcp.flags.URG)
       let b1 ← tells.Tells.urgent_owed self.tells
       if (i = 0#u8) || (¬ b1)
       then ok true
       else
         let b2 ←
           rules.TcpConnection.urgent_advances memoryMemoryInst self
-            decoded.fields.sequence decoded.fields.urgent
+            arrival.decoded.fields.sequence arrival.decoded.fields.urgent
         ok (¬ b2)
     | wire.Reading.Nothing =>
       match input with

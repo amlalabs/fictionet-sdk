@@ -9,7 +9,7 @@ public import FictionetEngineTcp.Groups.rules_Header
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.types_put_route_loop
-public import FictionetEngineTcp.Groups.wire_summary_of_loop
+public import FictionetEngineTcp.Groups.wire_wire_of
 public import FictionetEngineTcp.Groups.rules_TcpConnection_header_room
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
