@@ -359,15 +359,19 @@ where
     /// The next socket with a datagram to send, from `turn` on.
     fn next_sender(&self) -> Option<usize> {
         let count = self.rows.count();
+        let mut at = if self.turn < count { self.turn } else { 0 };
         let mut seen = 0;
         while seen < count {
-            let at = (self.turn + seen) % count;
             if let Some(s) = self.rows.row(at)
                 && s.tx.len > 0
             {
                 return Some(at);
             }
             seen += 1;
+            at += 1;
+            if at == count {
+                at = 0;
+            }
         }
         None
     }

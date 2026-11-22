@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.output_Plan
+public import FictionetLayerTcp.Groups.output_Planned
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,6 +37,34 @@ def output.Plan.Insts.CoreCmpPartialEqPlan.eq
 def output.Plan.Insts.CoreCmpPartialEqPlan : core.cmp.PartialEq output.Plan
   output.Plan := {
   eq := output.Plan.Insts.CoreCmpPartialEqPlan.eq
+}
+
+/-- [fictionet_layer_tcp::output::{impl core::cmp::PartialEq<fictionet_layer_tcp::output::Planned> for fictionet_layer_tcp::output::Planned}::eq]:
+    Source: 'layers/tcp/src/output.rs'
+    Visibility: public -/
+def output.Planned.Insts.CoreCmpPartialEqPlanned.eq
+  (self : output.Planned) (other : output.Planned) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | output.Planned.Segment __self_0 =>
+      match other with
+      | output.Planned.Segment __arg1_0 =>
+        output.Plan.Insts.CoreCmpPartialEqPlan.eq __self_0 __arg1_0
+      | output.Planned.Held => ok true
+      | output.Planned.Nothing => ok true
+    | output.Planned.Held => ok true
+    | output.Planned.Nothing => ok true
+  else ok false
+
+/-- Trait implementation: [fictionet_layer_tcp::output::{impl core::cmp::PartialEq<fictionet_layer_tcp::output::Planned> for fictionet_layer_tcp::output::Planned}]
+    Source: 'layers/tcp/src/output.rs' -/
+@[reducible]
+def output.Planned.Insts.CoreCmpPartialEqPlanned : core.cmp.PartialEq
+  output.Planned output.Planned := {
+  eq := output.Planned.Insts.CoreCmpPartialEqPlanned.eq
 }
 
 end fictionet_layer_tcp

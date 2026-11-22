@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Outgoing
 public import FictionetLayerTcp.Groups.core_marker_PhantomData
 public import FictionetLayerTcp.Groups.Owed
+public import FictionetLayerTcp.Groups.Prepared
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,36 +38,6 @@ structure output.Built where
   outgoing : fictionet_proto_tcp.segment.Outgoing
   header : Std.Usize
 
-/-- [fictionet_layer_tcp::Prepared]
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
-@[discriminant isize]
-inductive Prepared where
-| Nothing : Prepared
-| Reset : Prepared
-| Row : Std.Usize → output.Built → Prepared
-
-/-- [fictionet_layer_tcp::{impl core::clone::Clone for fictionet_layer_tcp::Prepared}::clone]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
-def Prepared.Insts.CoreCloneClone.clone
-  (self : Prepared) : Result Prepared := do
-  ok self
-
-/-- Trait implementation: [fictionet_layer_tcp::{impl core::clone::Clone for fictionet_layer_tcp::Prepared}]
-    Source: 'layers/tcp/src/lib.rs' -/
-@[reducible]
-def Prepared.Insts.CoreCloneClone : core.clone.Clone Prepared := {
-  clone := Prepared.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_layer_tcp::{impl core::marker::Copy for fictionet_layer_tcp::Prepared}]
-    Source: 'layers/tcp/src/lib.rs' -/
-@[reducible]
-def Prepared.Insts.CoreMarkerCopy : core.marker.Copy Prepared := {
-  cloneInst := Prepared.Insts.CoreCloneClone
-}
-
 /-- [fictionet_layer_tcp::Tcp]
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
@@ -79,5 +50,6 @@ structure Tcp (B : Type _) (R : Type _) where
   iss : Std.U32
   turn : Std.Usize
   prepared : Prepared
+  built : output.Built
 
 end fictionet_layer_tcp
