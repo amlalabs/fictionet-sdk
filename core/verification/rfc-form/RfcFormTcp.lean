@@ -249,6 +249,7 @@ def Reads {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (ne
     Prop :=
   (∃ c rest, cs = c :: rest ∧ c.start = .fresh ∧ c.carried = []) ∧
   Linked none cs ∧ Reopens cfgOf secret net tolPpm cs ∧
+  (∀ c, cs.getLast? = some c → ended c.proto = true → nextStart c = .fresh) ∧
   log = (cs.map Conn.own).flatten ∧
   (∀ e ∈ log, e.Ok net) ∧
   ∀ c ∈ cs, EndpointTrace cfgOf secret net tolPpm cfg c.agreed (entries c.log)
@@ -276,13 +277,28 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
   50).
 -/
 
+/-- The IP options passed up on any incoming segment event (`.received`,
+`.dropped`, or `.reset`). -/
+def Ev.ipOptions? : Ev Message → Option (List (Nat × Bytes))
+  | .entry (.received _ m) => some m.ipOptions
+  | .dropped _ s _ | .reset _ s _ => some s.ip.ipOptions
+  | _ => none
+
+/-- Replace the IP options on an incoming segment event. -/
+def Ev.setIpOptions (opts : List (Nat × Bytes)) : Ev Message → Ev Message
+  | .entry (.received x m) => .entry (.received x { m with ipOptions := opts })
+  | .dropped t s e => .dropped t { s with ip := { s.ip with ipOptions := opts } } e
+  | .reset t s e => .reset t { s with ip := { s.ip with ipOptions := opts } } e
+  | ev => ev
+
 /-- MUST-50 safety hyperproperty on `Ev` logs (lifted from `IpOptionsIgnored`):
 changing, adding, or removing IP options TCP does not understand on any
-received segment leaves a log the implementation can produce. -/
+incoming segment (`.received`, `.dropped`, or `.reset`) leaves a log the
+implementation can produce. -/
 def FormIpOptionsIgnored (runs : List (Ev Message) → Prop) : Prop :=
-  ∀ log i x m opts, runs log → log[i]? = some (.entry (.received x m)) →
-    opts.filter ipOptionUnderstood = m.ipOptions.filter ipOptionUnderstood →
-    runs (log.set i (.entry (.received x { m with ipOptions := opts })))
+  ∀ log i ev old opts, runs log → log[i]? = some ev → ev.ipOptions? = some old →
+    opts.filter ipOptionUnderstood = old.filter ipOptionUnderstood →
+    runs (log.set i (ev.setIpOptions opts))
 
 /-- Endless-run liveness MUST obligations of `rfc/tcp` that accompany `form`:
 MUST-60 (`NoIndefiniteBuffering`), MUST-35/MUST-36 (`ZeroWindowProbed`),
@@ -311,11 +327,15 @@ theorem form_allowed_nil {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
     {net : Network} {tolPpm : Nat} {cfg : EndpointConfig} (a : Agreed)
     (h : EndpointTrace cfgOf secret net tolPpm cfg a ([] : List (Entry Message))) :
     (form Message cfgOf secret net tolPpm cfg).Allowed [] := by
-  refine ⟨[⟨.fresh, a, [], []⟩], ⟨⟨_, [], rfl, rfl, rfl⟩, trivial, trivial, rfl,
+  refine ⟨[⟨.fresh, a, [], []⟩], ⟨⟨_, [], rfl, rfl, rfl⟩, trivial, trivial, ?_, rfl,
     fun _ he => by simp at he, fun c hc => ?_⟩⟩
-  simp only [List.mem_singleton] at hc
-  subst hc
-  exact h
+  · intro d hd hend
+    simp only [List.getLast?_singleton, Option.some.injEq] at hd
+    subst hd
+    cases hend
+  · simp only [List.mem_singleton] at hc
+    subst hc
+    exact h
 
 /-- A new connection log may start where one is deleted: after a log that
 ended other than by returning to LISTEN or reopening, the part may go on
@@ -325,16 +345,21 @@ theorem reads_fresh {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : S
     {c : Conn Message} (b : Agreed) (more : List (Ev Message))
     (h : Reads cfgOf secret net tolPpm cfg log [c]) (over : ended c.proto = true)
     (deleted : nextStart c = .fresh) (ok : ∀ e ∈ more, e.Ok net)
-    (trace : EndpointTrace cfgOf secret net tolPpm cfg b (entries more)) :
+    (trace : EndpointTrace cfgOf secret net tolPpm cfg b (entries more))
+    (hlast : ended (proj (entries more)) = true → nextStart ⟨.fresh, b, [], more⟩ = .fresh) :
     Reads cfgOf secret net tolPpm cfg (log ++ more) [c, ⟨.fresh, b, [], more⟩] := by
-  obtain ⟨⟨c', rest, hc, fresh, carried⟩, -, -, hlog, okLog, traces⟩ := h
+  obtain ⟨⟨c', rest, hc, fresh, carried⟩, -, -, -, hlog, okLog, traces⟩ := h
   simp only [List.cons.injEq] at hc
   obtain ⟨rfl, rfl⟩ := hc
   have linked : Linked none [c, (⟨.fresh, b, [], more⟩ : Conn Message)] :=
     ⟨⟨over, deleted.symm, rfl⟩, trivial⟩
   have reopens : Reopens cfgOf secret net tolPpm [c, (⟨.fresh, b, [], more⟩ : Conn Message)] :=
     ⟨fun h => Start.noConfusion h, trivial⟩
-  refine ⟨⟨c, _, rfl, fresh, carried⟩, linked, reopens, ?_, ?_, ?_⟩
+  refine ⟨⟨c, _, rfl, fresh, carried⟩, linked, reopens, ?_, ?_, ?_, ?_⟩
+  · intro d hd hend
+    simp only [List.getLast?_cons_cons, List.getLast?_singleton, Option.some.injEq] at hd
+    subst hd
+    exact hlast hend
   · simp [hlog]
   · intro e he
     rcases List.mem_append.mp he with he | he
