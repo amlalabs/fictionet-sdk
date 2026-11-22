@@ -917,3 +917,45 @@ fn resets_owed_fill_the_owed_arena() {
     }
     assert_eq!(sent, 2);
 }
+
+/// RFC 9293 section 3.9.2.2: an ICMP Protocol or Port Unreachable (type 3,
+/// codes 2 and 3) is a hard error and aborts a connection in SYN-SENT; RFC
+/// 9293 names no `ICMPv6` hard error, so an `ICMPv6` Destination Unreachable
+/// (type 1, code 4) leaves the connection opening, kept as a soft error.
+#[test]
+fn only_rfc_9293_hard_errors_abort() {
+    use fictionet_interface_datagrams::IcmpMessage;
+    use fictionet_layer_tcp::Effect;
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 10000,
+        remote_port: 81,
+    };
+    let opening = || {
+        let mut a = host(1, 5);
+        a.connect(0, ends, 1).unwrap();
+        let mut out = vec![0u8; 1600];
+        let (n, _) = a.pull(&mut out, 1).unwrap();
+        let seq = seq_of(&out[..n]);
+        (a, seq)
+    };
+    let (mut a, seq) = opening();
+    let v6_port = IcmpMessage {
+        kind: 1,
+        code: 4,
+        rest: [0; 4],
+    };
+    assert_eq!(a.rows[0].icmp_error(v6_port, true, seq), Effect::Kept);
+    assert_eq!(a.rows[0].state, State::SynSent);
+    assert_eq!(a.rows[0].soft_error, Some(v6_port));
+    let (mut a, seq) = opening();
+    let v4_port = IcmpMessage {
+        kind: 3,
+        code: 3,
+        rest: [0; 4],
+    };
+    assert_eq!(a.rows[0].icmp_error(v4_port, false, seq), Effect::Abort);
+}
