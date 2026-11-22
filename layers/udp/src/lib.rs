@@ -255,20 +255,17 @@ pub struct Socket<M, P> {
 
 /// Whether the datagram to `destination` is for a socket bound to
 /// `address`: any address, or the same one. A datagram to a multicast
-/// group or the limited broadcast address goes to a socket bound to any
-/// address, as smoltcp's do (no RFC says which bound sockets take one).
+/// group or a broadcast address goes to a socket bound to the host's
+/// equivalent address (RFC 1122 section 3.2.1.3; `rfc/udp`'s
+/// `ReceivePort.Receives`), which IP does not yet hand UDP: until it does,
+/// such a datagram goes only to sockets bound to any address.
 const fn bound_to(address: Option<Address>, destination: &Address) -> bool {
     match (address, destination) {
         (None, _) => true,
         (Some(Address::V4(a)), Address::V4(d)) => {
-            let same = (a[0] == d[0]) & (a[1] == d[1]) & (a[2] == d[2]) & (a[3] == d[3]);
-            let group = (d[0] >> 4) == 0xe;
-            let all = (d[0] == 0xff) & (d[1] == 0xff) & (d[2] == 0xff) & (d[3] == 0xff);
-            same | group | all
+            (a[0] == d[0]) & (a[1] == d[1]) & (a[2] == d[2]) & (a[3] == d[3])
         }
-        (Some(Address::V6(a)), Address::V6(d)) => {
-            (u128::from_be_bytes(a) == u128::from_be_bytes(*d)) | (d[0] == 0xff)
-        }
+        (Some(Address::V6(a)), Address::V6(d)) => u128::from_be_bytes(a) == u128::from_be_bytes(*d),
         _ => false,
     }
 }
