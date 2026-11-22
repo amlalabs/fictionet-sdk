@@ -30,11 +30,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<()>, fictionet_interface_datagrams::TransportError<(), fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_datagrams_with_ports::FromUdp<usize, (), fictionet_interface_datagrams::IcmpMessage>, fictionet_interface_datagrams_with_ports::ToUdp<usize, ()>, fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_datagrams::PortUnreachable<()>, fictionet_interface_datagrams_with_ports::RecvError> for fictionet_layer_udp::Udp<M, P, R>}::emit]:
+/-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<()>, fictionet_interface_datagrams::TransportError<(), fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_datagrams_with_ports::FromUdp<usize, (), fictionet_interface_datagrams::IcmpMessage>, fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_datagrams::PortUnreachable<()>, fictionet_interface_datagrams_with_ports::RecvError> for fictionet_layer_udp::Udp<M, P, R>}::emit]:
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
 def
-  Udp.Insts.Fictionet_coreLayerLayerUpDatagramTupleTransportErrorTupleIcmpMessageFromUdpUsizeTupleIcmpMessageToUdpUsizeTupleIpSendTupleTuplePortUnreachableTupleRecvError.emit
+  Udp.Insts.Fictionet_coreLayerLayerUpDatagramTupleTransportErrorTupleIcmpMessageFromUdpUsizeTupleIcmpMessageNoUnitIpSendTupleTuplePortUnreachableTupleRecvError.emit
   {M : Type _} {P : Type _} {R : Type _} (coreconvertAsRefMSliceMetaInst :
   core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
   core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :

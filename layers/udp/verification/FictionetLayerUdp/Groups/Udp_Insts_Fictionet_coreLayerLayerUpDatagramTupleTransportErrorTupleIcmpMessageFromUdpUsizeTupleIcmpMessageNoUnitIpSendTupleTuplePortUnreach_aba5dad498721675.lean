@@ -31,12 +31,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<()>, fictionet_interface_datagrams::TransportError<(), fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_datagrams_with_ports::FromUdp<usize, (), fictionet_interface_datagrams::IcmpMessage>, fictionet_interface_datagrams_with_ports::ToUdp<usize, ()>, fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_datagrams::PortUnreachable<()>, fictionet_interface_datagrams_with_ports::RecvError> for fictionet_layer_udp::Udp<M, P, R>}::prepare]: loop 0:
+/-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<()>, fictionet_interface_datagrams::TransportError<(), fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_datagrams_with_ports::FromUdp<usize, (), fictionet_interface_datagrams::IcmpMessage>, fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_datagrams::PortUnreachable<()>, fictionet_interface_datagrams_with_ports::RecvError> for fictionet_layer_udp::Udp<M, P, R>}::prepare]: loop 0:
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def
-  Udp.Insts.Fictionet_coreLayerLayerUpDatagramTupleTransportErrorTupleIcmpMessageFromUdpUsizeTupleIcmpMessageToUdpUsizeTupleIpSendTupleTuplePortUnreachableTupleRecvError.prepare_loop
+  Udp.Insts.Fictionet_coreLayerLayerUpDatagramTupleTransportErrorTupleIcmpMessageFromUdpUsizeTupleIcmpMessageNoUnitIpSendTupleTuplePortUnreachableTupleRecvError.prepare_loop
   {M : Type _} {P : Type _} {R : Type _} (coreconvertAsRefMSliceMetaInst :
   core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
   core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
@@ -77,18 +77,18 @@ def
             coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
             coreconvertAsMutPSliceU8Inst fictionet_corelayerRowsRSocketInst
             self «at»
-        Udp.Insts.Fictionet_coreLayerLayerUpDatagramTupleTransportErrorTupleIcmpMessageFromUdpUsizeTupleIcmpMessageToUdpUsizeTupleIpSendTupleTuplePortUnreachableTupleRecvError.prepare_loop
+        Udp.Insts.Fictionet_coreLayerLayerUpDatagramTupleTransportErrorTupleIcmpMessageFromUdpUsizeTupleIcmpMessageNoUnitIpSendTupleTuplePortUnreachableTupleRecvError.prepare_loop
           coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
           coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
           fictionet_corelayerRowsRSocketInst self1
 partial_fixpoint
 
-/-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<()>, fictionet_interface_datagrams::TransportError<(), fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_datagrams_with_ports::FromUdp<usize, (), fictionet_interface_datagrams::IcmpMessage>, fictionet_interface_datagrams_with_ports::ToUdp<usize, ()>, fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_datagrams::PortUnreachable<()>, fictionet_interface_datagrams_with_ports::RecvError> for fictionet_layer_udp::Udp<M, P, R>}::prepare]:
+/-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<()>, fictionet_interface_datagrams::TransportError<(), fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_datagrams_with_ports::FromUdp<usize, (), fictionet_interface_datagrams::IcmpMessage>, fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_datagrams::PortUnreachable<()>, fictionet_interface_datagrams_with_ports::RecvError> for fictionet_layer_udp::Udp<M, P, R>}::prepare]:
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
 @[reducible]
 def
-  Udp.Insts.Fictionet_coreLayerLayerUpDatagramTupleTransportErrorTupleIcmpMessageFromUdpUsizeTupleIcmpMessageToUdpUsizeTupleIpSendTupleTuplePortUnreachableTupleRecvError.prepare
+  Udp.Insts.Fictionet_coreLayerLayerUpDatagramTupleTransportErrorTupleIcmpMessageFromUdpUsizeTupleIcmpMessageNoUnitIpSendTupleTuplePortUnreachableTupleRecvError.prepare
   {M : Type _} {P : Type _} {R : Type _} (coreconvertAsRefMSliceMetaInst :
   core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
   core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
@@ -99,7 +99,7 @@ def
   Result ((Option (fictionet_core.layer.Header
     (fictionet_interface_datagrams.IpSend Unit Unit))) × (Udp M P R))
   := do
-  Udp.Insts.Fictionet_coreLayerLayerUpDatagramTupleTransportErrorTupleIcmpMessageFromUdpUsizeTupleIcmpMessageToUdpUsizeTupleIpSendTupleTuplePortUnreachableTupleRecvError.prepare_loop
+  Udp.Insts.Fictionet_coreLayerLayerUpDatagramTupleTransportErrorTupleIcmpMessageFromUdpUsizeTupleIcmpMessageNoUnitIpSendTupleTuplePortUnreachableTupleRecvError.prepare_loop
     coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
     coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
     fictionet_corelayerRowsRSocketInst self
