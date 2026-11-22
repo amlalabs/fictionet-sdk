@@ -1,9 +1,11 @@
-//! Whole Ethernet frames without FCS, after IEEE 802.3 clause 3 and
-//! IEEE 802.1Q clause 9. Receive uses the envelope capacity. Addresses,
-//! tags and client data are preserved; length frames exclude padding.
+//! Whole Ethernet frames, after IEEE 802.3 clause 3 and IEEE 802.1Q
+//! clause 9, without their FCS or with it (IEEE 802.3 clause 3.2.9).
+//! Receive uses the envelope capacity. Addresses, tags and client data are
+//! preserved; length frames exclude padding.
 
-use fictionet_codec::emit::{Emit, PutArray, PutBytes};
-use fictionet_codec::parse::{Seq, Span};
+use fictionet_codec::checksum::Crc32;
+use fictionet_codec::emit::{Emit, PutArray, PutBytes, room};
+use fictionet_codec::parse::{Bytewise, Seq, Span};
 use fictionet_pz::network_endian::U16;
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
@@ -274,6 +276,138 @@ pub fn encode<'a>(request: &Request<'a>) -> Option<FrameEmitter<'a>> {
     }
 }
 
+/// The DEI bit of a tag's control field (IEEE 802.1Q clause 9.6).
+const DEI: u16 = 0x1000;
+
+/// `control` with its DEI bit set to `dei`.
+const fn with_dei(control: u16, dei: bool) -> u16 {
+    if dei { control | DEI } else { control & !DEI }
+}
+
+/// The client a request names, as a value of its own.
+const fn client_of(client: &Client) -> Client {
+    match client {
+        Client::Typed(kind) => Client::Typed(*kind),
+        Client::Llc => Client::Llc,
+    }
+}
+
+/// Encode at a port whose Use_DEI parameter is `use_dei`, for a service
+/// request whose drop_eligible parameter is `drop_eligible` (IEEE 802.1Q
+/// clause 6.9.3): when Use_DEI is true the DEI of the tag carries
+/// drop_eligible, and when it is false the DEI is sent as zero. The DEI bit
+/// of `request.tag` is not used. Otherwise as [`encode`].
+pub fn encode_at_port<'a>(
+    request: &Request<'a>,
+    use_dei: bool,
+    drop_eligible: bool,
+) -> Option<FrameEmitter<'a>> {
+    let dei = if use_dei { drop_eligible } else { false };
+    let given = request.tag;
+    let tag = match given {
+        Some(control) => Some(with_dei(control, dei)),
+        None => None,
+    };
+    let at_port = Request {
+        destination: request.destination,
+        source: request.source,
+        tag,
+        body: client_of(&request.body),
+        data: request.data,
+    };
+    encode(&at_port)
+}
+
+/// The FCS of the frame `frame`, destination address to pad: the CRC-32 of
+/// IEEE 802.3 clause 3.2.9, its x^31 term in the first bit sent. Octets
+/// are sent least significant bit first (clause 3.3), so these are the
+/// CRC's value in little-endian order.
+#[must_use]
+pub fn fcs(frame: &[u8]) -> [u8; 4] {
+    let mut crc = Crc32::new();
+    crc.run(frame);
+    crc.value().to_le_bytes()
+}
+
+/// Why a frame that ends with its FCS is refused.
+#[derive(Debug)]
+pub enum FcsError {
+    /// The frame before the FCS is refused, or the whole frame is too short
+    /// or too long (IEEE 802.3 clauses 3.2.7, 4.2.4.2.1 and 4.2.4.2.2).
+    Frame(Error),
+    /// The FCS is not the CRC of the fields before it (IEEE 802.3 clause
+    /// 3.2.9).
+    BadFcs,
+}
+
+/// Decode a frame that ends with its 4-octet FCS, at the envelope capacity:
+/// a frame shorter than 64 octets, or longer than 1996 before its FCS, is
+/// refused first; then one whose FCS does not match (IEEE 802.3 clauses
+/// 3.2.9 and 4.2.9); then the frame before the FCS decodes as [`decode`]
+/// decodes it. Spans are positions in `bytes`, all before the FCS.
+pub fn decode_with_fcs(bytes: &[u8]) -> Result<Frame, FcsError> {
+    if bytes.len() < 64 {
+        return Err(FcsError::Frame(Error::TooShort));
+    }
+    let end = bytes.len() - 4;
+    if end > 1996 {
+        return Err(FcsError::Frame(Error::TooLong));
+    }
+    let body = &bytes[..end];
+    let sent = u32::from_le_bytes([bytes[end], bytes[end + 1], bytes[end + 2], bytes[end + 3]]);
+    let mut crc = Crc32::new();
+    crc.run(body);
+    if crc.value() != sent {
+        return Err(FcsError::BadFcs);
+    }
+    match decode(body) {
+        Ok(frame) => Ok(frame),
+        Err(error) => Err(FcsError::Frame(error)),
+    }
+}
+
+/// A frame and then its FCS. The CRC is taken over the frame's octets as
+/// they are written, and its four octets follow them.
+pub struct FcsEmitter<'a> {
+    frame: FrameEmitter<'a>,
+    crc: Crc32,
+    fcs: PutArray<4>,
+    on_fcs: bool,
+}
+
+impl Emit for FcsEmitter<'_> {
+    fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
+        let mut written = 0;
+        if !self.on_fcs {
+            let (count, done) = self.frame.emit(out);
+            if let Some(frame) = out.get(..count) {
+                self.crc.run(frame);
+            }
+            if !done {
+                return (count, false);
+            }
+            written = count;
+            self.fcs = PutArray::new(self.crc.value().to_le_bytes());
+            self.on_fcs = true;
+        }
+        let (count, done) = self.fcs.emit(room(out, written));
+        (written.saturating_add(count), done)
+    }
+}
+
+/// [`encode`], with the FCS after the frame (IEEE 802.3 clause 3.2.9).
+pub fn encode_with_fcs<'a>(request: &Request<'a>) -> Option<FcsEmitter<'a>> {
+    match encode(request) {
+        Some(frame) => Some(FcsEmitter {
+            frame,
+            crc: Crc32::new(),
+            fcs: PutArray::new([0; 4]),
+            on_fcs: false,
+        }),
+        None => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -382,6 +516,182 @@ mod tests {
         assert!(matches!(decode(&bytes), Err(Error::UndefinedLengthType)));
         bytes.resize(1997, 0);
         assert!(matches!(decode(&bytes), Err(Error::TooLong)));
+    }
+
+    /// IEEE 802.3 clause 3.2.9 steps a) to e), one bit at a time: the bits
+    /// in transmission order (each octet least significant bit first), the
+    /// first 32 complemented, times x^32, divided by G(x), the remainder
+    /// complemented; the x^31 term is the first bit of the first FCS octet.
+    fn clause_fcs(frame: &[u8]) -> [u8; 4] {
+        const G: u64 = 0x1_04c1_1db7;
+        let mut bits = std::vec::Vec::new();
+        for byte in frame {
+            for i in 0..8 {
+                bits.push((byte >> i) & 1 == 1);
+            }
+        }
+        for bit in bits.iter_mut().take(32) {
+            *bit = !*bit;
+        }
+        bits.extend([false; 32]);
+        let mut remainder = 0u64;
+        for bit in bits {
+            remainder = (remainder << 1) | u64::from(bit);
+            if remainder & (1 << 32) != 0 {
+                remainder ^= G;
+            }
+        }
+        let crc = !(remainder as u32);
+        let mut octets = [0u8; 4];
+        for (k, octet) in octets.iter_mut().enumerate() {
+            for i in 0..8 {
+                if crc >> (31 - (8 * k + i)) & 1 == 1 {
+                    *octet |= 1 << i;
+                }
+            }
+        }
+        octets
+    }
+
+    /// Octets that are no simple pattern.
+    fn octets(count: usize, seed: u32) -> std::vec::Vec<u8> {
+        let mut state = seed;
+        (0..count)
+            .map(|_| {
+                state = state.wrapping_mul(1_103_515_245).wrapping_add(12345);
+                (state >> 16) as u8
+            })
+            .collect()
+    }
+
+    #[test]
+    fn fcs_is_the_crc_clause_3_2_9_defines() {
+        // The CRC-32 check value: "123456789" gives 0xCBF43926.
+        assert_eq!(fcs(b"123456789"), 0xcbf4_3926u32.to_le_bytes());
+        // The clause complements the first 32 bits: frames of at least four
+        // octets, as every frame is.
+        for count in [4, 7, 8, 9, 60, 64, 1514, 1996] {
+            for seed in [1, 2, 3] {
+                let frame = octets(count, seed);
+                assert_eq!(fcs(&frame), clause_fcs(&frame));
+                // A frame followed by its FCS leaves the CRC register at the
+                // residue 0xC704DD7B: its CRC is that complemented and
+                // reflected, 0x2144DF1C.
+                let mut whole = frame.clone();
+                whole.extend(fcs(&frame));
+                assert_eq!(fcs(&whole), 0x2144_df1cu32.to_le_bytes());
+            }
+        }
+    }
+
+    #[test]
+    fn decode_with_fcs_checks_lengths_then_the_fcs_then_the_frame() {
+        let request = Request {
+            destination: [255; 6],
+            source: [2; 6],
+            tag: None,
+            body: Client::Typed(0x0800),
+            data: &[7; 46],
+        };
+        let frame = emit_in(encode(&request).unwrap(), 1);
+        let mut bytes = frame.clone();
+        bytes.extend(fcs(&frame));
+        let found = decode_with_fcs(&bytes).unwrap();
+        assert_eq!(found.source, [2; 6]);
+        assert_eq!(client_span(found).end, 60);
+        for bit in 0..8 * bytes.len() {
+            let mut damaged = bytes.clone();
+            damaged[bit / 8] ^= 1 << (bit % 8);
+            assert!(matches!(decode_with_fcs(&damaged), Err(FcsError::BadFcs)));
+        }
+        for cut in 0..64 {
+            assert!(matches!(
+                decode_with_fcs(&bytes[..cut]),
+                Err(FcsError::Frame(Error::TooShort))
+            ));
+        }
+        let mut long = vec![0; 1997];
+        long.extend(fcs(&long.clone()));
+        assert!(matches!(
+            decode_with_fcs(&long),
+            Err(FcsError::Frame(Error::TooLong))
+        ));
+        let mut undefined = frame;
+        undefined[12..14].copy_from_slice(&1501u16.to_be_bytes());
+        let sum = fcs(&undefined);
+        undefined.extend(sum);
+        assert!(matches!(
+            decode_with_fcs(&undefined),
+            Err(FcsError::Frame(Error::UndefinedLengthType))
+        ));
+    }
+
+    #[test]
+    fn encode_with_fcs_writes_the_frame_then_its_fcs_in_any_rooms() {
+        let data = octets(1600, 9);
+        for control in [None, Some(0x2005)] {
+            for size in [0, 1, 46, 47, 1500] {
+                let request = Request {
+                    destination: [1, 2, 3, 4, 5, 6],
+                    source: [2; 6],
+                    tag: control,
+                    body: Client::Typed(0x86dd),
+                    data: &data[..size],
+                };
+                let frame = emit_in(encode(&request).unwrap(), 1);
+                let mut expected = frame.clone();
+                expected.extend(clause_fcs(&frame));
+                for room in [1, 3, 4, 5, 64, 2000] {
+                    let written = emit_in(encode_with_fcs(&request).unwrap(), room);
+                    assert_eq!(written, expected);
+                }
+                assert!(decode_with_fcs(&expected).is_ok());
+            }
+        }
+        let refused = Request {
+            destination: [0; 6],
+            source: [1; 6],
+            tag: None,
+            body: Client::Llc,
+            data: &[],
+        };
+        assert!(encode_with_fcs(&refused).is_none());
+    }
+
+    #[test]
+    fn encode_at_port_sends_dei_only_when_use_dei_is_true() {
+        for control in [0x0000, 0x1000, 0xe005, 0xf005] {
+            for use_dei in [false, true] {
+                for drop_eligible in [false, true] {
+                    let request = Request {
+                        destination: [255; 6],
+                        source: [2; 6],
+                        tag: Some(control),
+                        body: Client::Typed(0x0800),
+                        data: &[0; 46],
+                    };
+                    let emitter = encode_at_port(&request, use_dei, drop_eligible).unwrap();
+                    let bytes = emit_in(emitter, 1);
+                    let sent = u16::from_be_bytes([bytes[14], bytes[15]]);
+                    assert_eq!(sent & 0x1000 != 0, use_dei && drop_eligible);
+                    assert_eq!(sent & !0x1000, control & !0x1000);
+                }
+            }
+        }
+        let untagged = Request {
+            destination: [255; 6],
+            source: [2; 6],
+            tag: None,
+            body: Client::Llc,
+            data: &[0; 10],
+        };
+        let bytes = emit_in(encode_at_port(&untagged, true, true).unwrap(), 1);
+        assert_eq!(bytes, emit_in(encode(&untagged).unwrap(), 1));
+        let reserved = Request {
+            tag: Some(0x1fff),
+            ..untagged
+        };
+        assert!(encode_at_port(&reserved, true, true).is_none());
     }
 
     #[test]

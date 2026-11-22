@@ -12,7 +12,6 @@ public import FictionetEngineLink.Groups.table_Table_push_loop
 public import FictionetEngineLink.Groups.rows_Waiting_EMPTY
 public import FictionetEngineLink.Groups.ipv4_Link_enqueue_loop
 public import FictionetEngineLink.Groups.ipv4_source4
-public import FictionetEngineLink.Groups.wire_BROADCAST
 public import FictionetEngineLink.Groups.ipv4_Link_arp_mut
 public import FictionetEngineLink.Groups.wire_write_arp
 @[expose] public section
@@ -73,8 +72,8 @@ def ipv4.Link.request4
     else
       let self1 := arp_mut_back (some { arp with quiet_until := i })
       let self2 ←
-        ipv4.Link.send_arp memoryMemoryInst self1 wire.BROADCAST source
-          arp.address 1#u16 none
+        ipv4.Link.send_arp memoryMemoryInst self1 none source arp.address 1#u16
+          none
       let t ←
         table.Table.arm
           memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
