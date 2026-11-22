@@ -98,6 +98,14 @@ def start : asn1.GetHeader :=
     simp at hp)
   (pin := 4172989406641078629)
 
+#rfc_acceptance Asn1Encode.header_encode_length_rfc
+  (witness := ⟨⟨.Universal, false, 1#u32⟩, 1#usize, trivial⟩)
+  (mutant asn1.Header.emitter := fun _ _ => ok (.Err .Tag))
+  (refutes := fun claim => by
+    obtain ⟨p, hp, _⟩ := claim ⟨.Universal, false, 1#u32⟩ 1#usize
+    simp at hp)
+  (pin := 9438173573500471912)
+
 #rfc_acceptance Asn1Encode.header_round_trip
   (witness := ⟨⟨.Universal, false, 1#u32⟩, 1#usize, [], trivial⟩)
   (mutant asn1.Header.emitter := fun _ _ => ok (.Err .Tag))
@@ -203,7 +211,7 @@ def start : asn1.GetHeader :=
   Asn1Spec.StringContent => Asn1Prim.contents_decode_rfc
   Asn1Spec.NoEscapeSequence => Asn1Prim.contents_decode_rfc
   Asn1Spec.readTlv => not covered
-  Asn1Spec.LengthEncodable => not covered
+  Asn1Spec.LengthEncodable => Asn1Encode.header_encode_length_rfc
   Asn1Spec.UtcTimeContent => Asn1Time.time_decode_rfc
   Asn1Spec.GenTimeContent => Asn1Time.time_decode_rfc
   Asn1Spec.ValidDate => Asn1Time.time_decode_rfc
