@@ -46,8 +46,8 @@ impl Address {
     #[must_use]
     pub const fn same(&self, other: &Self) -> bool {
         match (self, other) {
-            (Self::V4(a), Self::V4(b)) => *a == *b,
-            (Self::V6(a), Self::V6(b)) => *a == *b,
+            (Self::V4(a), Self::V4(b)) => u32::from_be_bytes(*a) == u32::from_be_bytes(*b),
+            (Self::V6(a), Self::V6(b)) => u128::from_be_bytes(*a) == u128::from_be_bytes(*b),
             _ => false,
         }
     }
@@ -58,14 +58,15 @@ impl Address {
     pub const fn is_group(&self) -> bool {
         match self {
             Self::V4(a) => {
+                let a = u32::from_be_bytes(*a);
                 // Class D is 224.0.0.0 to 239.255.255.255: the top four bits
                 // are 1110.
-                if *a >> 28 == 0xe {
+                if a >> 28 == 0xe {
                     return true;
                 }
-                *a == u32::MAX
+                a == u32::MAX
             }
-            Self::V6(a) => *a >> 120 == 0xff,
+            Self::V6(a) => u128::from_be_bytes(*a) >> 120 == 0xff,
         }
     }
 }
@@ -400,7 +401,7 @@ const fn put_address(out: &mut [u8; PRF_MESSAGE], at: usize, address: &Address) 
             out[at] = 4;
             let mut i = 0;
             while i < 4 {
-                out[at + 1 + i] = (*a >> (8 * (3 - i))) as u8;
+                out[at + 1 + i] = a[i];
                 i += 1;
             }
             at + 5
@@ -409,7 +410,7 @@ const fn put_address(out: &mut [u8; PRF_MESSAGE], at: usize, address: &Address) 
             out[at] = 16;
             let mut i = 0;
             while i < 16 {
-                out[at + 1 + i] = (*a >> (8 * (15 - i))) as u8;
+                out[at + 1 + i] = a[i];
                 i += 1;
             }
             at + 17
@@ -514,17 +515,17 @@ mod tests {
     fn exact_before_wildcard() {
         let mut e: Endpoints<u8, 4> = Endpoints::new();
         let one = Binding {
-            address: Some(Address::V4(1)),
+            address: Some(Address::v4(1)),
             port: 80,
         };
         assert!(e.insert(any(80), 1).is_ok());
-        let named = e.bind_result(Some(Address::V4(1)), 80, false, RANGE, 0, 0);
+        let named = e.bind_result(Some(Address::v4(1)), 80, false, RANGE, 0, 0);
         assert_eq!(named.0, Err(BindError::InUse));
         let at = e.table.insert(one, 2).unwrap();
-        assert_eq!(e.lookup(&Address::V4(1), 80), Some(at));
-        assert_eq!(e.lookup(&Address::V4(2), 80), Some(0));
-        assert_eq!(e.lookup(&Address::V4(2), 81), None);
-        let foreign = e.bind_result(Some(Address::V4(9)), 1, true, RANGE, 0, 0);
+        assert_eq!(e.lookup(&Address::v4(1), 80), Some(at));
+        assert_eq!(e.lookup(&Address::v4(2), 80), Some(0));
+        assert_eq!(e.lookup(&Address::v4(2), 81), None);
+        let foreign = e.bind_result(Some(Address::v4(9)), 1, true, RANGE, 0, 0);
         assert_eq!(foreign.0, Err(BindError::AddressNotLocal));
     }
 

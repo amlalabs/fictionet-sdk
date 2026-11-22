@@ -23,8 +23,10 @@ namespace fictionet_interface_sockets
 /-- Trait implementation: [fictionet_interface_sockets::{impl core::cmp::Eq for fictionet_interface_sockets::CallError}]
     Source: 'interfaces/sockets/src/lib.rs' -/
 @[reducible]
-def CallError.Insts.CoreCmpEq : core.cmp.Eq CallError := {
+impl_def CallError.Insts.CoreCmpEq : core.cmp.Eq CallError := {
   partialEqInst := CallError.Insts.CoreCmpPartialEqCallError
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    CallError.Insts.CoreCmpEq
 }
 
 end fictionet_interface_sockets

@@ -2,30 +2,33 @@
 
 //! Sockets: what the socket layer and the user's code give each other.
 //!
-//! Down: the user's calls ([`Command`]). Up: what the socket layer tells the
-//! user ([`Event`]). The Lean is `Sockets.Command` and `Sockets.Event` in
-//! `rfc/sockets/SocketsSpec.lean`, constructor for constructor, written from
+//! Down: the user's binds, listens and opens ([`Opening`]), and the calls
+//! made on what they made ([`Command`]). An opening carries buffers and
+//! what it names; it is a type of its own, so the calls made many times on
+//! each connection stay small. Up: what the socket layer tells the user
+//! ([`Event`]). The Lean is `Sockets.Opening`, `Sockets.Command` and
+//! `Sockets.Event` in `rfc/sockets/SocketsSpec.lean`, constructor for
+//! constructor, written from
 //! RFC 9293 3.9.1 and 3.10, RFC 1122 4.1.4 and 4.2.4, and RFC 768's User
 //! Interface. Like it, this crate holds types and no rules.
 //!
 //! A binding is a passive OPEN with a backlog. Each of its connection
-//! records has two buffers, the first given with [`Command::Bind`], each
-//! further one with [`Command::Listen`], as smoltcp's `Socket::new(rx, tx)`
+//! records has two buffers, the first given with [`Opening::Bind`], each
+//! further one with [`Opening::Listen`], as smoltcp's `Socket::new(rx, tx)`
 //! takes them. The socket layer completes connections itself and tells the
 //! user with [`Event::NewConnection`]; [`Command::Accept`] gives the user
-//! the connection's [`Name`]. An active [`Command::Open`] is named at once.
+//! the connection's [`Name`]. An active [`Opening::Open`] is named at once.
 //! What TCP tells of a connection comes up as the socket layer is stepped.
 //! Buffers come back when a connection closes ([`Event::Closed`]), when an
-//! unbound binding's record closes ([`Event::Released`]), or in the call
-//! that is refused ([`Event::Refused`]).
+//! unbound binding's record closes ([`Event::Released`]), or with the
+//! opening that is refused ([`Event::RefusedOpening`]).
 //!
 //! The type parameters: `E` what an OPEN names (RFC 9293 3.9.1.1: local
 //! port, remote socket, local IP address), `P` what an opened connection is
-//! (its socket pair), `F` a buffer, `B` the owner of the octets a SEND
-//! gives, `D` the owner of a UDP datagram's octets, `M` the ICMP message
-//! type of an ICMP error, `I` TCP's answer to STATUS, `X` SEND's other
-//! parameters, `R` TCP's reports and `C` the errors it answers a call
-//! with.
+//! (its socket pair), `F` a buffer, `D` the owner of a UDP datagram's
+//! octets, `M` the ICMP message type of an ICMP error, `I` TCP's answer to
+//! STATUS, `X` SEND's other parameters, `R` TCP's reports and `C` the
+//! errors it answers a call with.
 //!
 //! UDP's calls and what UDP gives are UDP's own records,
 //! `fictionet-interface-datagrams-with-ports`'s `ToUdp` and `FromUdp`, and a
@@ -59,8 +62,9 @@ pub enum CallError {
     Closing,
 }
 
-/// A call of the user, `Sockets.Command`.
-pub enum Command<E, F, B, D, X> {
+/// A bind, listen or open of the user, `Sockets.Opening`: each carries a
+/// connection record's two buffers.
+pub enum Opening<E, F> {
     /// `bind`: a passive OPEN (RFC 9293 3.9.1.1) that holds up to `backlog`
     /// connection records, listening or opened and not yet accepted
     /// ("cloning" of LISTEN-state connections, RFC 1122 4.2.2.18), with the
@@ -85,6 +89,36 @@ pub enum Command<E, F, B, D, X> {
         /// `send`: the record's buffer for octets to send.
         send: F,
     },
+    /// `open`: an active OPEN (RFC 9293 3.9.1.1), with its buffers.
+    /// Answered with [`Event::Opening`].
+    Open {
+        /// `endpoint`: where to open it.
+        endpoint: E,
+        /// `receive`: the buffer for octets received.
+        receive: F,
+        /// `send`: the buffer for octets to send.
+        send: F,
+    },
+}
+
+/// Which opening a refusal answers, `Sockets.Asked`: the opening without
+/// its buffers, which come back beside it, and without what it names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Asked {
+    /// `bind`: a bind.
+    Bind,
+    /// `listen`: a listen for `binding`.
+    Listen {
+        /// `binding`: the binding.
+        binding: Name,
+    },
+    /// `open`: an active open.
+    Open,
+}
+
+/// A call of the user on a binding, a connection or UDP,
+/// `Sockets.Command`.
+pub enum Command<D, X> {
     /// `accept`: take the binding's oldest opened connection, now or when
     /// one opens. Answered with [`Event::Accepted`].
     Accept {
@@ -96,16 +130,6 @@ pub enum Command<E, F, B, D, X> {
         /// `binding`: the binding.
         binding: Name,
     },
-    /// `open`: an active OPEN (RFC 9293 3.9.1.1), with its buffers.
-    /// Answered with [`Event::Opening`].
-    Open {
-        /// `endpoint`: where to open it.
-        endpoint: E,
-        /// `receive`: the buffer for octets received.
-        receive: F,
-        /// `send`: the buffer for octets to send.
-        send: F,
-    },
     /// `stream`: SEND, RECEIVE (of octets read in place), CLOSE or ABORT on
     /// a connection (RFC 9293 3.9.1.2, 3.9.1.3, 3.9.1.4, 3.9.1.6), the
     /// many-streams interface's `Call`.
@@ -113,7 +137,7 @@ pub enum Command<E, F, B, D, X> {
         /// `connection`: the connection.
         connection: Name,
         /// `call`: the call.
-        call: streams::Call<B, X>,
+        call: streams::Call<X>,
     },
     /// `status`: STATUS (RFC 9293 3.9.1.5). Answered with
     /// [`Event::Status`].
@@ -129,17 +153,28 @@ pub enum Command<E, F, B, D, X> {
 }
 
 /// What the socket layer tells the user, `Sockets.Event`.
-pub enum Event<E, P, F, B, D, M, I, X, R, C> {
-    /// `bound`: the name of a binding, the answer to [`Command::Bind`].
+pub enum Event<P, F, D, M, I, X, R, C> {
+    /// `bound`: the name of a binding, the answer to [`Opening::Bind`].
     Bound {
         /// `binding`: its name.
         binding: Name,
     },
-    /// `refused`: the call, not serviced, and why. Its buffers come back in
-    /// it.
+    /// `refused`: the call, not serviced, and why.
     Refused {
         /// `command`: the call.
-        command: Command<E, F, B, D, X>,
+        command: Command<D, X>,
+        /// `error`: why.
+        error: CallError,
+    },
+    /// `refusedOpening`: a bind, listen or open, not serviced, and why,
+    /// with its buffers back.
+    RefusedOpening {
+        /// `asked`: which it was.
+        asked: Asked,
+        /// `receive`: the buffer it gave for octets received.
+        receive: F,
+        /// `send`: the buffer it gave for octets to send.
+        send: F,
         /// `error`: why.
         error: CallError,
     },
@@ -162,7 +197,7 @@ pub enum Event<E, P, F, B, D, M, I, X, R, C> {
         /// `peer`: the connection's socket pair.
         peer: P,
     },
-    /// `opening`: the answer to [`Command::Open`]: the connection's name.
+    /// `opening`: the answer to [`Opening::Open`]: the connection's name.
     Opening {
         /// `connection`: its name.
         connection: Name,

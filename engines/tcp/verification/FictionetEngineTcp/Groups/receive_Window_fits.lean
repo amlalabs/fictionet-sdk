@@ -11,6 +11,9 @@ public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
 public import FictionetEngineTcp.Groups.TcpConnection_has_buffers
 public import FictionetEngineTcp.Groups.tells_Tells_impl_refused
+public import FictionetEngineTcp.Groups.rules_TcpConnection_set_user_timeout
+public import FictionetEngineTcp.Groups.rules_TcpConnection_retries_below
+public import FictionetEngineTcp.Groups.types_OpenOptions
 public import FictionetEngineTcp.Groups.tells_Tells_impl_returned
 public import FictionetEngineTcp.Groups.send_Scoreboard_capacity
 public import FictionetEngineTcp.Groups.send_SendBuffer_attach
@@ -176,5 +179,35 @@ def rules.TcpConnection.take_buffers
             window := w,
             peer := s2
         })
+
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::listen]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.TcpConnection.listen
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent) (endpoint : types.Endpoint)
+  (receive : Clause0_Buffer) (send : Clause0_Buffer) :
+  Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent))
+  := do
+  let (refresh, self1) ←
+    rules.TcpConnection.change memoryMemoryInst self endpoint.options.changes
+  let (b, self2) ←
+    rules.TcpConnection.take_buffers memoryMemoryInst self1 receive send
+  let (self3, refresh1) ←
+    if b
+    then
+      do
+      let (b1, self4) ←
+        rules.TcpConnection.passive_open memoryMemoryInst self2 endpoint
+      ok (self4, refresh || b1)
+    else ok (self2, refresh)
+  let self4 ←
+    rules.TcpConnection.time_out memoryMemoryInst self3
+      endpoint.options.changes.timeout_ms
+  ok (refresh1, self4)
 
 end fictionet_engine_tcp

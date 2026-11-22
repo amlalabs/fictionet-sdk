@@ -33,7 +33,7 @@
 mod reflect;
 
 use fictionet_codec::checksum::Internet;
-use fictionet_codec::parse::{Bytewise, Span};
+use fictionet_codec::parse::Bytewise;
 use fictionet_core::pool::Packet;
 use fictionet_core::{Address, Down, Holds, Room, SM, Source, Time, Up, Wake};
 use fictionet_interface_datagrams::{
@@ -49,7 +49,7 @@ pub type Message<B> = Datagram<B>;
 /// What IP hands the part: only its own family's ICMP messages, errors
 /// about ICMP messages, and the answers and results of what it asked reach
 /// it through a demux.
-pub type Above<B> = FromIp<Message<B>, Errored<B, Span>>;
+pub type Above<B> = FromIp<Message<B>, Errored<B>>;
 
 /// What the part asks of IP.
 pub type Below<B> = Request<Message<B>, B>;
@@ -109,7 +109,7 @@ impl Config {
 }
 
 /// What the part hands the user, in the packet it came in.
-pub type Heard<B> = IcmpHeard<Message<B>, Errored<B, Span>>;
+pub type Heard<B> = IcmpHeard<Message<B>, Errored<B>>;
 
 /// What the user asks of the part.
 pub type Ask<B> = IcmpAsk<B>;
@@ -261,12 +261,12 @@ impl<M: Memory> Icmp<M> {
         let kind = byte_at(d.packet.as_ref(), d.start as usize);
         match (d.source(), d.destination()) {
             (Address::V4(sender), Address::V4(_)) => match kind {
-                8 => self.echo4(d, sender, 0),
-                13 => self.echo4(d, sender, 14),
+                8 => self.echo4(d, u32::from_be_bytes(sender), 0),
+                13 => self.echo4(d, u32::from_be_bytes(sender), 14),
                 _ => self.up = Some(IcmpHeard::Reply(d)),
             },
             (Address::V6(sender), Address::V6(to)) => match kind {
-                128 => self.echo6(d, sender, to),
+                128 => self.echo6(d, u128::from_be_bytes(sender), u128::from_be_bytes(to)),
                 // Multicast Listener Discovery is not this part's.
                 130 | 131 | 132 | 143 => {}
                 _ => self.up = Some(IcmpHeard::Reply(d)),
@@ -288,7 +288,8 @@ impl<M: Memory> Icmp<M> {
             return;
         };
         let passed = Options4::passed(d.options());
-        let (options, destination) = echo_options4(passed.bytes(), sender, me, self.now);
+        let (options, destination) =
+            echo_options4(passed.bytes(), sender, u32::from_be_bytes(me), self.now);
         let start = d.start as usize;
         let end = d.end as usize;
         // The reflected options go just before the message, where the
@@ -319,7 +320,7 @@ impl<M: Memory> Icmp<M> {
         sign(m, None);
         self.reply(
             Address::V4(me),
-            Address::V4(destination),
+            Address::v4(destination),
             1,
             Leading { len: n as u8 },
             message,
@@ -343,7 +344,7 @@ impl<M: Memory> Icmp<M> {
         }
         self.pending = Some(d);
         self.down = Some(Request::Query(Query::SrcAddr {
-            remote: Address::V6(sender),
+            remote: Address::v6(sender),
             tos: 0,
         }));
     }
@@ -358,7 +359,7 @@ impl<M: Memory> Icmp<M> {
             return;
         };
         if let Some(Address::V6(source)) = local {
-            self.answer6(d, sender, source);
+            self.answer6(d, u128::from_be_bytes(sender), u128::from_be_bytes(source));
         }
     }
 
@@ -378,8 +379,8 @@ impl<M: Memory> Icmp<M> {
         m[1] = 0;
         sign(m, Some((source, sender)));
         self.reply(
-            Address::V6(source),
-            Address::V6(sender),
+            Address::v6(source),
+            Address::v6(sender),
             58,
             Leading::NONE,
             message,
@@ -403,7 +404,11 @@ impl<M: Memory> Icmp<M> {
                 }
                 let (kind, protocol, pseudo) = match (source, destination) {
                     (Address::V4(_), Address::V4(_)) => (8, 1, None),
-                    (Address::V6(s), Address::V6(d)) => (128, 58, Some((s, d))),
+                    (Address::V6(s), Address::V6(d)) => (
+                        128,
+                        58,
+                        Some((u128::from_be_bytes(s), u128::from_be_bytes(d))),
+                    ),
                     _ => return,
                 };
                 m[0] = kind;

@@ -25,7 +25,11 @@ namespace fictionet_engine_link
 def groups.member_key
   (group : fictionet_core.addresses.Address) : Result table.Key := do
   match group with
-  | fictionet_core.addresses.Address.V4 a => ok (table.Key.Member4 a)
-  | fictionet_core.addresses.Address.V6 a => ok (table.Key.Member6 a)
+  | fictionet_core.addresses.Address.V4 a =>
+    let i ← lift (core.num.U32.from_be_bytes a)
+    ok (table.Key.Member4 i)
+  | fictionet_core.addresses.Address.V6 a =>
+    let i ← lift (core.num.U128.from_be_bytes a)
+    ok (table.Key.Member6 i)
 
 end fictionet_engine_link

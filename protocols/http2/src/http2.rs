@@ -438,47 +438,96 @@ impl FrameHeader {
             a, b, c, self.kind, self.flags, s0, s1, s2, s3,
         ]))
     }
-    fn fields(&self) -> Result<usize, Error> {
+    /// The octets of fixed fields the header promises, its Pad Length
+    /// octet included, or the refusal of the header alone (RFC 9113
+    /// sections 4.2 and 6).
+    const fn fields(&self) -> Result<usize, Error> {
         if self.stream > MAX_WINDOW {
             return Err(Error::Stream);
         }
-        let stream = match self.kind {
-            0..=3 | 5 | 9 if self.stream == 0 => Err(Error::Stream),
-            4 | 6 | 7 if self.stream != 0 => Err(Error::Stream),
-            _ => Ok(()),
-        };
-        stream?;
-        let shape = match self.kind {
-            2 if self.length != 5 => Err(Error::Length),
-            3 | 8 if self.length != 4 => Err(Error::Length),
-            4 if self.flags & 1 != 0 && self.length != 0 => Err(Error::Length),
-            4 if self.flags & 1 == 0 && !self.length.is_multiple_of(6) => Err(Error::Length),
-            6 if self.length != 8 => Err(Error::Length),
-            7 if self.length < 8 => Err(Error::Length),
-            _ => Ok(()),
-        };
-        shape?;
+        if !stream_allowed(self.kind, self.stream) {
+            return Err(Error::Stream);
+        }
+        if !length_allowed(self.kind, self.flags, self.length) {
+            return Err(Error::Length);
+        }
         if self.length > MAX_FRAME_SIZE as u32 {
             return Err(Error::Length);
         }
-        let pad = usize::from(matches!(self.kind, 0 | 1 | 5) && self.flags & 8 != 0);
-        let fields = match self.kind {
-            0 => pad,
-            1 => pad.saturating_add(if self.flags & 32 != 0 { 5 } else { 0 }),
-            2 => 5,
-            3 | 8 => 4,
-            5 => pad.saturating_add(4),
-            6 | 7 => 8,
-            _ => 0,
-        };
+        let fields = fixed_fields(self.kind, self.flags);
         // A padded frame needs room here for its Pad Length octet only:
         // whether it holds its other fields and its padding is known once
         // that octet is read (`pad_fault`).
-        let least = if pad == 1 { 1 } else { fields };
+        let least = if padded(self.kind, self.flags) {
+            1
+        } else {
+            fields
+        };
         if (self.length as usize) < least {
             return Err(Error::Length);
         }
         Ok(fields)
+    }
+}
+
+/// Whether frame type `kind` allows stream identifier `stream` (RFC 9113
+/// sections 6.1 to 6.10): DATA, HEADERS, PRIORITY, `RST_STREAM`,
+/// `PUSH_PROMISE` and CONTINUATION need a stream, SETTINGS, PING and GOAWAY
+/// the connection (stream 0); `WINDOW_UPDATE` and unknown types take either.
+const fn stream_allowed(kind: u8, stream: u32) -> bool {
+    match kind {
+        0 | 1 | 2 | 3 | 5 | 9 => stream != 0,
+        4 | 6 | 7 => stream == 0,
+        _ => true,
+    }
+}
+
+/// Whether a frame of type `kind` with `flags` may have a payload of
+/// `length` octets, by the fixed lengths of RFC 9113 sections 6.3 to 6.9.
+const fn length_allowed(kind: u8, flags: u8, length: u32) -> bool {
+    match kind {
+        2 => length == 5,
+        3 | 8 => length == 4,
+        4 => {
+            if flags & 1 != 0 {
+                length == 0
+            } else {
+                length.is_multiple_of(6)
+            }
+        }
+        6 => length == 8,
+        7 => length >= 8,
+        _ => true,
+    }
+}
+
+/// Whether a frame of type `kind` with `flags` starts with a Pad Length
+/// octet (RFC 9113 sections 6.1, 6.2 and 6.6).
+const fn padded(kind: u8, flags: u8) -> bool {
+    match kind {
+        0 | 1 | 5 => flags & 8 != 0,
+        _ => false,
+    }
+}
+
+/// The octets of fixed fields before the content of a frame of type `kind`
+/// with `flags`, its Pad Length octet included (RFC 9113 section 6).
+const fn fixed_fields(kind: u8, flags: u8) -> usize {
+    let pad = if padded(kind, flags) { 1 } else { 0 };
+    match kind {
+        0 => pad,
+        1 => {
+            if flags & 32 != 0 {
+                pad + 5
+            } else {
+                pad
+            }
+        }
+        2 => 5,
+        3 | 8 => 4,
+        5 => pad + 4,
+        6 | 7 => 8,
+        _ => 0,
     }
 }
 
@@ -702,7 +751,7 @@ impl FrameParser {
             start,
             end: content_end,
         };
-        let padding = if matches!(self.seen.kind, 0 | 1 | 5) && self.seen.flags & 8 != 0 {
+        let padding = if padded(self.seen.kind, self.seen.flags) {
             Some(Span {
                 start: content_end,
                 end,
@@ -789,10 +838,7 @@ impl FrameParser {
                 }
             }
             State::Fields => {
-                if self.fields_read == 0
-                    && matches!(self.seen.kind, 0 | 1 | 5)
-                    && self.seen.flags & 8 != 0
-                {
+                if self.fields_read == 0 && padded(self.seen.kind, self.seen.flags) {
                     self.pad = usize::from(byte);
                     if let Some(fault) = pad_fault(self.seen.length, self.want, self.pad) {
                         return Err(fault);
@@ -807,13 +853,14 @@ impl FrameParser {
                     self.setting = self.setting << 8 | u64::from(byte);
                     self.setting_read = self.setting_read.saturating_add(1);
                     if self.setting_read == 6 {
-                        if let Some(fault) =
-                            setting_fault((self.setting >> 32) as u16, self.setting as u32)
-                        {
-                            return Err(fault);
-                        }
+                        // The entry is read whatever its value: the octet
+                        // path and `read_settings` leave the same state.
+                        let fault = setting_fault((self.setting >> 32) as u16, self.setting as u32);
                         self.setting = 0;
                         self.setting_read = 0;
+                        if let Some(fault) = fault {
+                            return Err(fault);
+                        }
                     }
                 }
                 self.left = self.left.checked_sub(1).ok_or(Error::Length)?;
@@ -839,10 +886,8 @@ impl Bytewise for FrameParser {
             return;
         }
 
-        if let Err(error) = self.advance_byte(byte) {
-            self.state = State::Given;
-            self.out = Some(Err(error));
-        }
+        let outcome = self.advance_byte(byte);
+        self.settle(outcome);
     }
 
     /// The frame header, its fixed fields and whole SETTINGS entries from
@@ -866,9 +911,12 @@ impl Bytewise for FrameParser {
 }
 
 impl FrameParser {
-    /// What `byte` does with an octet's outcome.
+    /// What an octet's outcome leaves: a refusal leaves a parser that
+    /// holds the refusal alone, takes no more octets, and gives the refusal
+    /// next.
     const fn settle(&mut self, outcome: Result<(), Error>) {
         if let Err(error) = outcome {
+            *self = Frame::parser();
             self.state = State::Given;
             self.out = Some(Err(error));
         }
@@ -913,8 +961,7 @@ impl FrameParser {
     /// Length octet comes first and goes through `byte`, which checks it
     /// against the payload.
     fn read_fields(&mut self, bytes: &[u8]) -> usize {
-        if self.fields_read == 0 && matches!(self.seen.kind, 0 | 1 | 5) && self.seen.flags & 8 != 0
-        {
+        if self.fields_read == 0 && padded(self.seen.kind, self.seen.flags) {
             return 0;
         }
         let count = self.want - self.fields_read;
