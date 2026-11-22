@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerUdp.Groups.Checksummed
-public import FictionetLayerUdp.Groups.Reported
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,6 +31,5 @@ inductive Entry where
   Checksummed →
   Std.Usize →
   Entry
-| Error : Reported → Entry
 
 end fictionet_layer_udp

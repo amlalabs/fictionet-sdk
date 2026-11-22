@@ -84,26 +84,5 @@ def Socket.copied
           options,
           tos := none
         }))
-  | Entry.Error r =>
-    let i ← m.len - r.header
-    let i1 ← i - r.bytes
-    let i2 ← i1 - r.original
-    ok (fictionet_interface_datagrams_with_ports.FromUdp.Icmp handle port
-      {
-        control :=
-          {
-            source := m.remote,
-            destination := m.local,
-            hop_limit := r.hop_limit,
-            fragment_header := r.fragment_header,
-            header := r.header,
-            spec_dest := r.specific,
-            bytes := r.bytes
-          },
-        protocol := r.protocol,
-        original_header := r.original,
-        quoted := i2,
-        message := r.message
-      })
 
 end fictionet_layer_udp

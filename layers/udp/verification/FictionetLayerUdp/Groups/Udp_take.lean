@@ -106,8 +106,6 @@ def Udp.take
               core.slice.index.Slice.index
                 (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes
                 { start := HEADER, «end» := length }
-            let s3 ← lift (Array.to_slice (Std.Array.empty Std.U8))
-            let s4 ← lift (Array.to_slice (Std.Array.empty Std.U8))
             let (_, q) ←
               Queue.push_parts coreconvertAsRefMSliceMetaInst
                 coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
@@ -119,7 +117,7 @@ def Udp.take
                   offset := 0#usize,
                   len := 0#usize,
                   entry := (Entry.Datagram specific1 c i)
-                } options s2 s3 s4
+                } options s2
             let t := row_mut_back (some { s1 with rx := q })
             ok (fictionet_core.layer.Arrival.Done, { self with rows := t })
     else ok (fictionet_core.layer.Arrival.Done, self)

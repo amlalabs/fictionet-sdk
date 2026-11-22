@@ -11,7 +11,8 @@
 //! `rfc/udp`), and its data copied into the receive queue of the socket
 //! bound to its port; a datagram from a source no host sends from is
 //! dropped, and one for no socket is refused, for IP to answer with Port
-//! Unreachable, unless no ICMP error may be sent about it. A socket's
+//! Unreachable, unless no ICMP error may be sent about it. An ICMP error
+//! about a datagram a socket sent goes up as it arrives. A socket's
 //! queued datagram goes down written in place behind IP's header, unless
 //! UDP may not send it: then it is dropped.
 
@@ -21,8 +22,7 @@ use fictionet_core::Address;
 use fictionet_core::layer::Rows;
 use fictionet_core::layer::{Arrival, Header, Layer, NoUnit, Takes};
 use fictionet_interface_datagrams::{
-    Control, Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, Specific, TransportError,
-    Up, Upward,
+    Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, Specific, TransportError, Up, Upward,
 };
 use fictionet_interface_datagrams_with_ports::{
     BindOutcome, BindRefusal, BindRequest, Delivered, FromUdp, Held, IpAddrs, ReceivePort,
@@ -37,8 +37,8 @@ pub type FromIp<'a> = Up<Datagram<&'a [u8]>, TransportError<&'a [u8], IcmpMessag
 pub type ToIp = IpSend<(), ()>;
 
 /// What UDP gives the layer above (`interfaces/datagrams-with-ports`),
-/// each port named by its row. The rows' calls carry it today; nothing
-/// goes up through the trait.
+/// each port named by its row. An ICMP error goes up through the trait as
+/// it arrives; the rows' calls carry the rest.
 pub type ToUser<'a> = FromUdp<usize, &'a [u8], IcmpMessage>;
 
 /// What the layer above asks of UDP (`interfaces/datagrams-with-ports`).
@@ -72,32 +72,6 @@ pub enum Checksummed {
     Absent,
 }
 
-/// An ICMP error queued for a socket: the `TransportError` record IP handed
-/// up (`interfaces/datagrams`).
-///
-/// Its octets are kept in the entry's run in field order: the ICMP message's IP header (`header` octets), the ICMP message
-/// (`bytes` octets), the quoted original header (`original` octets), then
-/// the quoted octets after it (the rest).
-#[derive(Copy, Debug)]
-pub struct Reported {
-    /// The octets of `control.header`.
-    pub header: usize,
-    /// The octets of `control.bytes`.
-    pub bytes: usize,
-    /// The octets of `original_header`.
-    pub original: usize,
-    /// `control.hop_limit`.
-    pub hop_limit: u8,
-    /// `control.fragment_header`.
-    pub fragment_header: bool,
-    /// `control.spec_dest`.
-    pub specific: Option<Address>,
-    /// `protocol`.
-    pub protocol: u8,
-    /// `message`.
-    pub message: IcmpMessage,
-}
-
 /// What a queue entry holds.
 #[derive(Copy, Debug)]
 pub enum Entry {
@@ -115,8 +89,6 @@ pub enum Entry {
         /// The octets of IP options in front of the data.
         options: usize,
     },
-    /// An ICMP error about a datagram the socket sent (RFC 1122 4.1.3.3).
-    Error(Reported),
 }
 
 /// One entry in a queue: the other end, and where its octets lie.
@@ -124,10 +96,9 @@ pub enum Entry {
 pub struct Meta {
     /// This host's address: the destination in the IP header of a
     /// received datagram, the source of one to send (unspecified, all
-    /// zeros, for the interface's first of the family), the destination of
-    /// an ICMP error's message.
+    /// zeros, for the interface's first of the family).
     pub local: Address,
-    /// The other end's address; the source of an ICMP error's message.
+    /// The other end's address.
     pub remote: Address,
     /// The other end's port.
     pub port: u16,
@@ -155,19 +126,13 @@ impl Meta {
     pub const fn options(&self) -> usize {
         match self.entry {
             Entry::Datagram { options, .. } => options,
-            _ => 0,
+            Entry::Outbound => 0,
         }
     }
 }
 
 // Clones written out as copies: a derived clone would call `Option`'s
 // clone, which Aeneas's library leaves as an axiom.
-
-impl Clone for Reported {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
 
 impl Clone for Entry {
     fn clone(&self) -> Self {
@@ -311,24 +276,11 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
     }
 
     /// Appends the entry `m` (its `offset` and `len` set here) whose run is
-    /// the octets of the four parts, one after another. Answers
-    /// whether there was room.
-    pub fn push_parts(
-        &mut self,
-        m: Meta,
-        first: &[u8],
-        second: &[u8],
-        third: &[u8],
-        fourth: &[u8],
-    ) -> bool {
+    /// the octets of the two parts, one after the other. Answers whether
+    /// there was room.
+    pub fn push_parts(&mut self, m: Meta, first: &[u8], second: &[u8]) -> bool {
         let capacity = self.payload.as_ref().len();
-        let Some(len) = total(
-            capacity,
-            first.len(),
-            second.len(),
-            third.len(),
-            fourth.len(),
-        ) else {
+        let Some(len) = total(capacity, first.len(), second.len()) else {
             return false;
         };
         let Some(at) = self.place(len) else {
@@ -336,8 +288,6 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
         };
         let mut next = self.put(at, first);
         next = self.put(next, second);
-        next = self.put(next, third);
-        next = self.put(next, fourth);
         let entries = self.meta.as_ref().len();
         let slot = (self.start + self.len) % entries;
         self.meta.as_mut()[slot] = Meta {
@@ -385,7 +335,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
     }
 
     /// The first entry's whole run: a received datagram's IP options then
-    /// its data, or an ICMP error's octets.
+    /// its data.
     #[must_use]
     pub fn front_run(&self) -> &[u8] {
         if self.len == 0 {
@@ -417,24 +367,15 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
     }
 }
 
-/// `a + b + c + d`, when it is at most `capacity`.
-const fn total(capacity: usize, a: usize, b: usize, c: usize, d: usize) -> Option<usize> {
+/// `a + b`, when it is at most `capacity`.
+const fn total(capacity: usize, a: usize, b: usize) -> Option<usize> {
     if a > capacity {
         return None;
     }
-    let mut sum = a;
-    if b > capacity - sum {
+    if b > capacity - a {
         return None;
     }
-    sum += b;
-    if c > capacity - sum {
-        return None;
-    }
-    sum += c;
-    if d > capacity - sum {
-        return None;
-    }
-    Some(sum + d)
+    Some(a + b)
 }
 
 /// One socket: the port it is bound to (zero for none), the local address
@@ -496,10 +437,9 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Socket<M, P
     /// "receive operations on the receive ports that return the data octets
     /// and an indication of source port and source address"; RFC 1122 3.4
     /// RECV and 4.1.4): the oldest entry it holds, taken, its octets copied
-    /// to the front of `out` in the order of the record's fields: a
-    /// datagram's data then its IP options (`Held`), an ICMP error's
-    /// `control.header`, `control.bytes`, `original_header` and `quoted`
-    /// (`TransportError`). Each octets field of the record is its length.
+    /// to the front of `out` in the order of the record's fields: the
+    /// datagram's data then its IP options (`Held`). Each octets field of
+    /// the record is its length.
     /// `handle` names the receive port in the answer. `None`, with nothing
     /// taken, when `out` is too short for the oldest entry.
     pub fn receive(&mut self, handle: usize, out: &mut [u8]) -> Option<ToUserCopied> {
@@ -526,25 +466,6 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Socket<M, P
     const fn copied(&self, handle: usize, m: &Meta) -> ToUserCopied {
         let port = self.receive_port();
         match m.entry {
-            Entry::Error(r) => FromUdp::Icmp {
-                handle,
-                port,
-                e: TransportError {
-                    control: Control {
-                        source: m.remote,
-                        destination: m.local,
-                        hop_limit: r.hop_limit,
-                        fragment_header: r.fragment_header,
-                        header: r.header,
-                        spec_dest: r.specific,
-                        bytes: r.bytes,
-                    },
-                    protocol: r.protocol,
-                    original_header: r.original,
-                    quoted: m.len - r.header - r.bytes - r.original,
-                    message: r.message,
-                },
-            },
             Entry::Datagram {
                 specific,
                 checksummed,
@@ -966,63 +887,50 @@ where
             entry,
         };
         if let Some(s) = self.rows.row_mut(at) {
-            let _ =
-                s.rx.push_parts(m, options, &bytes[HEADER..length], &[], &[]);
+            let _ = s.rx.push_parts(m, options, &bytes[HEADER..length]);
         }
         Arrival::Done
     }
 
     /// An ICMP error IP handed up about a datagram a socket sent, its
-    /// record carrying its octets (`control.header`, `control.bytes`,
-    /// `original_header`, `quoted`): queued whole for that socket, to go up
-    /// through its receive calls (RFC 1122 4.1.3.3: "UDP MUST pass to the
+    /// record carrying its octets: handed up whole, with the socket that
+    /// sent the quoted datagram (RFC 1122 4.1.3.3: "UDP MUST pass to the
     /// application layer all ICMP error messages that it receives from the
-    /// IP layer"; RFC 4443 2.4 (a)). Discarded when it is a Source Quench
-    /// (RFC 6633 5), when no socket sent the quoted datagram, or when it
-    /// reports a zero-checksum IPv6 datagram whose source is not this
-    /// host's (RFC 6936 section 4, item 10).
-    pub fn report(&mut self, e: TransportError<&[u8], IcmpMessage>) {
-        let header = e.control.header;
-        let bytes = e.control.bytes;
-        let original = e.original_header;
+    /// IP layer. Conceptually at least, this may be accomplished with an
+    /// upcall to the `ERROR_REPORT` routine"; RFC 4443 2.4 (a)). Discarded
+    /// when it is a Source Quench (RFC 6633 5), when no socket sent the
+    /// quoted datagram, or when it reports a zero-checksum IPv6 datagram
+    /// whose source is not this host's (RFC 6936 section 4, item 10).
+    pub fn report<'a>(
+        &self,
+        e: TransportError<&'a [u8], IcmpMessage>,
+    ) -> Arrival<ToUser<'a>, PortUnreachable<Datagram<&'a [u8]>>> {
         let quoted = e.quoted;
         let v4 = matches!(e.control.source, Address::V4(_));
-        if v4 & (octet(bytes, 0) == 4) {
-            return;
+        if v4 & (octet(e.control.bytes, 0) == 4) {
+            return Arrival::Done;
         }
-        let Some(source) = quoted_source(v4, original) else {
-            return;
+        let Some(source) = quoted_source(v4, e.original_header) else {
+            return Arrival::Done;
         };
         if quoted.len() < 4 {
-            return;
+            return Arrival::Done;
         }
         let port = (u16::from(quoted[0]) << 8) | u16::from(quoted[1]);
         let Some(at) = self.sender(port, &source) else {
-            return;
+            return Arrival::Done;
         };
         if !v4 & zero_checksum(quoted) & !self.own6(&source) {
-            return;
+            return Arrival::Done;
         }
-        let m = Meta {
-            local: e.control.destination,
-            remote: e.control.source,
-            port: 0,
-            offset: 0,
-            len: 0,
-            entry: Entry::Error(Reported {
-                header: header.len(),
-                bytes: bytes.len(),
-                original: original.len(),
-                hop_limit: e.control.hop_limit,
-                fragment_header: e.control.fragment_header,
-                specific: e.control.spec_dest,
-                protocol: e.protocol,
-                message: e.message,
-            }),
+        let Some(s) = self.rows.row(at) else {
+            return Arrival::Done;
         };
-        if let Some(s) = self.rows.row_mut(at) {
-            let _ = s.rx.push_parts(m, header, bytes, original, quoted);
-        }
+        Arrival::Up(FromUdp::Icmp {
+            handle: at,
+            port: s.receive_port(),
+            e,
+        })
     }
 
     /// The socket that sent a datagram from `source`, port `port`: bound
@@ -1115,10 +1023,7 @@ where
     ) -> Arrival<ToUser<'a>, PortUnreachable<Datagram<&'a [u8]>>> {
         match below {
             Up::Upward(Upward::Transport { d, .. }) => self.take(d),
-            Up::Upward(Upward::Error { e, .. }) => {
-                self.report(e);
-                Arrival::Done
-            }
+            Up::Upward(Upward::Error { e, .. }) => self.report(e),
             _ => Arrival::Done,
         }
     }

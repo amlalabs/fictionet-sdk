@@ -61,12 +61,12 @@ def
         coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
         fictionet_corelayerRowsRSocketInst self d
     | fictionet_interface_datagrams.Upward.Error _ te =>
-      let self1 ←
+      let a ←
         Udp.report coreconvertAsRefMSliceMetaInst
           coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
           coreconvertAsMutPSliceU8Inst fictionet_corelayerRowsRSocketInst self
           te
-      ok (fictionet_core.layer.Arrival.Done, self1)
+      ok (a, self)
     | fictionet_interface_datagrams.Upward.None =>
       ok (fictionet_core.layer.Arrival.Done, self)
   | fictionet_interface_datagrams.Up.Done _ _ =>

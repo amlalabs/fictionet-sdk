@@ -27,6 +27,5 @@ def Meta.options (self : Meta) : Result Std.Usize := do
   match self.entry with
   | Entry.Outbound => ok 0#usize
   | Entry.Datagram _ _ options => ok options
-  | Entry.Error _ => ok 0#usize
 
 end fictionet_layer_udp
