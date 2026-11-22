@@ -161,7 +161,7 @@ def prefixInfo : ndp.PrefixInformation := ⟨0#u8, false, false, 0#u32, 0#u32, 1
     rw [ok.injEq] at hr
     subst hr
     exact hm)
-  (pin := 1805341992576842729)
+  (pin := 17105557800892159136)
 
 #rfc_coverage (spec := LinkProtoSpec)
   Link.Arp.decode => LinkRfc.arp_decode_rfc
@@ -179,9 +179,9 @@ def prefixInfo : ndp.PrefixInformation := ⟨0#u8, false, false, 0#u32, 0#u32, 1
   Link.Eth.ZeroPadded => LinkRfc.eth_encode_rfc
   Link.Eth.EncodesFor => LinkRfc.eth_encode_rfc
   Link.Eth.Ipv4Encodes => LinkRfc.eth_encode_rfc
-  Link.Nd.maskPrefix => LinkRfc.nd_received_prefix_rfc
-  Link.Nd.bodyOf => LinkRfc.nd_fixed_emit_rfc
-  Link.Nd.kindOf => LinkRfc.nd_fixed_emit_rfc
+  Link.Nd.maskPrefix => not covered
+  Link.Nd.bodyOf => not covered
+  Link.Nd.kindOf => not covered
   Link.Nd.interpret => LinkRfc.nd_put_option_rfc
   Link.Nd.RawOption.bytes => LinkRfc.nd_put_option_rfc
   Link.Arp.EthFrameFor => not covered

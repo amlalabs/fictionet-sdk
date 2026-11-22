@@ -18,11 +18,12 @@ encoding it inverts, the parser by the RFC 8259 object it reads
 RFC 8032 §5.1.7 (`CryptoSpec.ed25519Verify`).
 
 * `verify_compact_rfc`: every JWS `verify_compact` accepts meets RFC 7515
-  §5.2 compact validation (`CompactValidation`) with the RFC 4648 decoder
-  that refuses nonzero pad bits, the RFC 8259 header object, duplicate
-  refusal, the fully specified `Ed25519` algorithm verified by RFC 8032, no
-  supported extension and every `crit` choice; and the payload it returns
-  is the validated payload.
+  §5.2 compact validation with every RFC-defined input fixed
+  (`RfcEd25519CompactValidation`): the RFC 4648 decoder that refuses
+  nonzero pad bits, the RFC 8259 header object, duplicate refusal, and the
+  RFC 9864 §2.2 `alg` "Ed25519" verified by RFC 8032 §5.1.7; with no
+  supported extension and every `crit` choice. The payload it returns is
+  the validated payload.
 -/
 
 @[expose] public section
@@ -72,13 +73,9 @@ theorem verify_compact_rfc {B P O V : Type} (impl : compact.Base64Url B)
     (accepted : jwt.verify_compact impl parser verifier wire expected key workspace =
       ok (.Ok n, final, back))
     (critical : JoseProtoSpec.CriticalChoice) :
-    JoseProtoSpec.CompactValidation (JoseProtoSpec.decode64 .reject) JoseProtoSpec.JoseObject
-      .reject (· = JoseProtoSpec.utf8 "Ed25519") (fun _ => False) critical
-      (fun members signing signature =>
-        JoseProtoSpec.lookup (JoseProtoSpec.utf8 "alg") members =
-            some (.text (JoseProtoSpec.utf8 "Ed25519")) ∧
-          CryptoSpec.ed25519Verify equation.usesCofactor key.val signing signature = true)
-      wire.val (final.payload.val.take n.val) := by
+    JoseProtoSpec.RfcEd25519CompactValidation .reject .reject (fun _ => False) critical equation
+      key.val wire.val (final.payload.val.take n.val) := by
+  unfold JoseProtoSpec.RfcEd25519CompactValidation JoseProtoSpec.ed25519FullyValidate
   have sound : DecodesOnly64 impl base64url := ⟨progress, decodesOnly⟩
   unfold jwt.verify_compact at accepted
   obtain ⟨⟨r, header', payload'⟩, decodeRun, accepted⟩ := bind_inv accepted

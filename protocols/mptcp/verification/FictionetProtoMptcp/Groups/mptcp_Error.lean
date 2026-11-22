@@ -32,6 +32,8 @@ inductive mptcp.Error where
 | Subtype : mptcp.Error
 | Value : mptcp.Error
 | Span : mptcp.Error
+| Extensibility : mptcp.Error
+| Version : mptcp.Error
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Error}::clone]:
     Source: 'protocols/mptcp/src/mptcp.rs'

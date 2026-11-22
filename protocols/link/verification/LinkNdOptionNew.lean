@@ -1,4 +1,5 @@
 import LinkNdOptionWrites
+import LinkNdSender
 import PzProofs
 
 /-! # What `PutOption::new` builds
@@ -64,24 +65,47 @@ def prefixBody (p : ndp.PrefixInformation) : ndp.option_fixed.PrefixBody :=
     reserved := core.num.U32.to_be_bytes 0#u32,
     «prefix» := core.num.U128.to_be_bytes p.prefix }
 
+/-- `new` checks the Prefix Information body with `sent_prefix` and, when
+it passes, writes it; otherwise it refuses with `sent_prefix`'s error. -/
 theorem new_prefix (p : ndp.PrefixInformation) (bytes : Slice U8) :
-    ∃ e, ndp.PutOption.new (.PrefixInformation p) bytes = ok (.Ok e) ∧
-      Left e ([3#u8, 4#u8] ++ ([p.prefix_len, LinkNdFixed.raFlags p.on_link p.autonomous] ++
-        (beBytes 4 p.valid_lifetime.val ++ (beBytes 4 p.preferred_lifetime.val ++
-          (beBytes 4 0 ++ beBytes 16 p.prefix.val))))) := by
-  refine ⟨.Prefix ⟨⟨Std.Array.make 2#usize [3#u8, 4#u8], 0#usize⟩,
-    ⟨ndp.option_fixed.PrefixBody.toBytes (prefixBody p), 0#usize⟩, false, false, false⟩, ?_, ?_⟩
-  · rcases p with ⟨len, onl, aut, v, pr, pre⟩
-    cases onl <;> cases aut <;>
-      dsimp [ndp.PutOption.new, ndp.option_fixed.header, emit.PutArray.new,
-        ndp.option.PREFIX_INFORMATION, lift, core.convert.num.FromU8Bool.from,
-        HShiftLeft.hShiftLeft, UScalar.shiftLeft_IScalar, UScalar.shiftLeft, UScalar.or] <;>
-      simp only [bind_ok, Pz.u32_new, ndp.option_fixed.PrefixBody.pz_write_eq,
-        parse.Seq.new, ndp.option.PREFIX_INFORMATION, prefixBody] <;>
-      congr
-  · show Writes (seqI 30#usize) _ _
+    ∃ r, ndp.PutOption.new (.PrefixInformation p) bytes = ok r ∧
+      match r with
+      | .Ok e => ndp.option_fixed.sent_prefix (prefixBody p) = ok (.Ok ()) ∧
+          Left e ([3#u8, 4#u8] ++ ([p.prefix_len, LinkNdFixed.raFlags p.on_link p.autonomous] ++
+            (beBytes 4 p.valid_lifetime.val ++ (beBytes 4 p.preferred_lifetime.val ++
+              (beBytes 4 0 ++ beBytes 16 p.prefix.val)))))
+      | .Err err => ndp.option_fixed.sent_prefix (prefixBody p) = ok (.Err err) := by
+  obtain ⟨sr, hsr⟩ := LinkNdSender.sent_prefix_total (prefixBody p)
+  have hsr' : ndp.option_fixed.sent_prefix
+      { prefix_len := p.prefix_len, flags := LinkNdFixed.raFlags p.on_link p.autonomous,
+        valid_lifetime := core.num.U32.to_be_bytes p.valid_lifetime,
+        preferred_lifetime := core.num.U32.to_be_bytes p.preferred_lifetime,
+        reserved := core.num.U32.to_be_bytes 0#u32,
+        «prefix» := core.num.U128.to_be_bytes p.prefix } = ok sr := hsr
+  have hnew : ndp.PutOption.new (.PrefixInformation p) bytes =
+      (match sr with
+        | .Ok _ => ok (.Ok (.Prefix ⟨⟨Std.Array.make 2#usize [3#u8, 4#u8], 0#usize⟩,
+            ⟨ndp.option_fixed.PrefixBody.toBytes (prefixBody p), 0#usize⟩, false, false, false⟩))
+        | .Err e => ok (.Err e)) := by
+    simp only [ndp.PutOption.new]
+    rw [LinkNdFixed.ra_flags_continuation]
+    simp only [Pz.u32_new, lift, bind_ok, hsr']
+    cases sr with
+    | Ok v =>
+      simp only [Library.result_branch_ok, bind_ok, ndp.option_fixed.header, emit.PutArray.new,
+        ndp.option_fixed.PrefixBody.pz_write_eq, parse.Seq.new, ndp.option.PREFIX_INFORMATION,
+        prefixBody]
+    | Err e =>
+      simp only [Library.result_branch_err, bind_ok, Library.result_residual_same]
+  rw [hnew]
+  cases sr with
+  | Ok v =>
+    cases v
+    refine ⟨_, rfl, hsr, ?_⟩
+    show Writes (seqI 30#usize) _ _
     simpa [ndp.option_fixed.PrefixBody.bytes, prefixBody, u32_to_be_bytes, u128_to_be_bytes] using
       left_seq 3#u8 4#u8 (ndp.option_fixed.PrefixBody.toBytes (prefixBody p))
+  | Err e => exact ⟨_, rfl, hsr⟩
 
 /-- The octets of the span `s` of `bytes`. -/
 abbrev spanOf (s : parse.Span) (bytes : Slice U8) : List U8 :=
