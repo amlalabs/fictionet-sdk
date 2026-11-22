@@ -36,7 +36,7 @@ use core::marker::PhantomData;
 
 use fictionet_core::Address;
 use fictionet_core::layer::Rows;
-use fictionet_core::layer::{Arrival, Header, Layer};
+use fictionet_core::layer::{Arrival, Header, Layer, NoUnit};
 use fictionet_interface_datagrams::{
     Datagram, IcmpMessage, IpSend, PortUnreachable, TransportError, Up, Upward,
 };
@@ -605,7 +605,7 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>>(
 impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Layer for Tcp<B, R> {
     type Below = FromIp;
     type Above = ToUser;
-    type Request = FromUser;
+    type Request = NoUnit;
     type Requested = ToIp;
     type Refusal = PortUnreachable<()>;
     type UpperRefusal = CallError;
@@ -632,11 +632,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Layer for Tcp<B, R> {
 
     fn refused(&mut self, _now: u64, _below: &FromIp, _octets: &[u8], _why: CallError) {}
 
-    fn header(&self, _request: &FromUser) -> Option<Header<ToIp>> {
+    fn header(&self, _request: &NoUnit) -> Option<Header<ToIp>> {
         None
     }
 
-    fn want(&mut self, _now: u64, _request: &FromUser) {}
+    fn want(&mut self, _now: u64, _request: &NoUnit) {}
 
     #[inline]
     fn prepare(&mut self, now: u64) -> Option<Header<ToIp>> {
@@ -654,7 +654,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Layer for Tcp<B, R> {
         self.write_chosen(now, out);
     }
 
-    fn wrap(&mut self, _now: u64, _request: &FromUser, _out: &mut [u8]) {}
+    fn wrap(&mut self, _now: u64, _request: &NoUnit, _out: &mut [u8]) {}
 
     fn wake(&self) -> u64 {
         self.earliest()
