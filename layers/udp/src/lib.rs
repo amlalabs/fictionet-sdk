@@ -751,21 +751,34 @@ fn options_in(d: Datagram<&[u8]>) -> &[u8] {
     let packet = d.packet;
     let fixed = if (octet(packet, 0) >> 4) == 6 { 40 } else { 20 };
     let start = d.start as usize;
-    if (fixed > start) | (start > packet.len()) {
+    let end = d.end as usize;
+    if (fixed > start) | (start > end) | (end > packet.len()) {
+        return &packet[..0];
+    }
+    if end - fixed > LENGTH6_MAX {
         return &packet[..0];
     }
     &packet[fixed..start]
 }
 
 /// A datagram's specific destination as IP hands it up (RFC 1122 section
-/// 3.2.1.3): its destination, the host's own IPv4 address for a broadcast
-/// or multicast destination, or `None` when the arrival interface has no
-/// address.
+/// 3.2.1.3): its destination for unicast IPv4 and IPv6, and for an IPv4
+/// broadcast or multicast destination the host's own IPv4 address on the
+/// arrival interface or `None` when that interface has none.
 const fn specific(destination: &Address, d: Datagram<&[u8]>) -> Option<Address> {
-    match d.specific {
-        Specific::Destination => Some(*destination),
-        Specific::Own4(a) => Some(Address::V4(a)),
-        Specific::Unknown => None,
+    match *destination {
+        Address::V4(dst) => {
+            if group4(u32::from_be_bytes(dst)) | d.directed_broadcast {
+                match d.specific {
+                    Specific::Destination => Some(*destination),
+                    Specific::Own4(a) => Some(Address::V4(a)),
+                    Specific::Unknown => None,
+                }
+            } else {
+                Some(*destination)
+            }
+        }
+        Address::V6(_) => Some(*destination),
     }
 }
 
