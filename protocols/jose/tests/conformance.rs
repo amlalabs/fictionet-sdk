@@ -89,6 +89,7 @@ fn openssl_signed_jwt_round_trips_exact_wire() {
     let mut workspace = Workspace {
         header: &mut header,
         payload: &mut claims,
+        text: &mut [0; 128],
         json_limits: LIMITS,
     };
     let jwt =
@@ -123,6 +124,7 @@ fn recipient_audience_expiry_and_not_before() {
     let mut workspace = Workspace {
         header: &mut header,
         payload: &mut claims,
+        text: &mut [0; 128],
         json_limits: LIMITS,
     };
     let wire = wire();
@@ -148,6 +150,7 @@ fn typed_and_compact_refusals() {
     let mut workspace = Workspace {
         header: &mut header,
         payload: &mut claims,
+        text: &mut [0; 128],
         json_limits: LIMITS,
     };
     let wire = wire();
@@ -189,6 +192,7 @@ fn protected_header_refusals() {
     let mut workspace = Workspace {
         header: &mut header,
         payload: &mut claims,
+        text: &mut [0; 128],
         json_limits: LIMITS,
     };
     let cases: &[(&[u8], Error)] = &[
@@ -350,6 +354,7 @@ fn valid_signature_does_not_accept_a_mixed_audience() {
     let mut workspace = Workspace {
         header: &mut [0; 128],
         payload: &mut [0; 128],
+        text: &mut [0; 128],
         json_limits: LIMITS,
     };
     assert!(verify_jws::<24, Verify>(wire, TYPE, &PUBLIC_KEY, &mut workspace).is_ok());
@@ -370,6 +375,7 @@ fn valid_signature_does_not_accept_duplicate_decoded_claim_names() {
     let mut workspace = Workspace {
         header: &mut [0; 128],
         payload: &mut [0; 128],
+        text: &mut [0; 128],
         json_limits: LIMITS,
     };
     let payload_bytes = verify_jws::<24, Verify>(wire, TYPE, &PUBLIC_KEY, &mut workspace).unwrap();
@@ -380,5 +386,69 @@ fn valid_signature_does_not_accept_duplicate_decoded_claim_names() {
     assert_eq!(
         verify_jwt::<24, Verify>(wire, TYPE, &PUBLIC_KEY, &RECIPIENT, &mut workspace).unwrap_err(),
         Error::Json
+    );
+}
+
+#[test]
+fn string_or_uri_claims() {
+    // RFC 7519 2: a StringOrURI value that contains ':' must be a URI.
+    let refused_issuer = concat!(
+        "eyJhbGciOiJFZDI1NTE5IiwidHlwIjoiYWEtYWdlbnQrand0In0.",
+        "eyJpc3MiOiIxOngiLCJhdWQiOiJwcm94eSJ9.",
+        "QgnfToX4mkjcbHpL7_37IvRstXvqrz_rI_cJ_zQhbF_sb0TF7XPv59-t5594p3nBHjZP585Hn0W7ixBzP8yOAA",
+    )
+    .as_bytes();
+    let accepted = concat!(
+        "eyJhbGciOiJFZDI1NTE5IiwidHlwIjoiYWEtYWdlbnQrand0In0.",
+        "eyJpc3MiOiJodHRwczovL2lzc3Vlci5leGFtcGxlIiwic3ViIjoiY2Fmw6kiLCJhdWQiOlsicHJveHkiLCJ1cm46YTpiIl19.",
+        "I3JaXp5wI8qvCCKIySXo54VN4AgwRA4IkLcSJ67WXOy7OE0yZSmkUHOqhNjqVQbO4n2SVOgri-NyH0uWJHxPBQ",
+    )
+    .as_bytes();
+    let refused_audience = concat!(
+        "eyJhbGciOiJFZDI1NTE5IiwidHlwIjoiYWEtYWdlbnQrand0In0.",
+        "eyJhdWQiOlsicHJveHkiLCJhIGI6YyJdfQ.",
+        "4D8imsjG0GFYw_XYTKk30Gbj3nwf6LsS97qFId9KAQ4lImRZTqUzW6dXTWHebsTqgBrSKpjRpvlquAqCbtSvDw",
+    )
+    .as_bytes();
+    let mut workspace = Workspace {
+        header: &mut [0; 128],
+        payload: &mut [0; 128],
+        text: &mut [0; 128],
+        json_limits: LIMITS,
+    };
+    assert_eq!(
+        verify_jwt::<24, Verify>(
+            refused_issuer,
+            TYPE,
+            &PUBLIC_KEY,
+            &RECIPIENT,
+            &mut workspace
+        )
+        .unwrap_err(),
+        Error::Uri
+    );
+    assert!(
+        verify_jwt::<24, Verify>(accepted, TYPE, &PUBLIC_KEY, &RECIPIENT, &mut workspace).is_ok()
+    );
+    assert_eq!(
+        verify_jwt::<24, Verify>(
+            refused_audience,
+            TYPE,
+            &PUBLIC_KEY,
+            &RECIPIENT,
+            &mut workspace
+        )
+        .unwrap_err(),
+        Error::Uri
+    );
+    let mut small = Workspace {
+        header: &mut [0; 128],
+        payload: &mut [0; 128],
+        text: &mut [0; 4],
+        json_limits: LIMITS,
+    };
+    assert_eq!(
+        verify_jwt::<24, Verify>(accepted, TYPE, &PUBLIC_KEY, &RECIPIENT, &mut small).unwrap_err(),
+        Error::Capacity
     );
 }
