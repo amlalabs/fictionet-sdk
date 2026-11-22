@@ -8,12 +8,20 @@ import JoseUriRfc
 import JoseClaimsRfc
 import JoseJwtRfc
 import JoseSatisfiable
+import JosePublicRfc
+import JosePublicExample
 
 /-! # JOSE compact JWS: the RFC acceptance test
 
 The top theorems of this package, each checked by `#rfc_acceptance`
 against `rfc/jose` (`JoseProtoSpec`), and the coverage of the spec's codec
 rules. See `core/verification/README.md`, "The RFC acceptance test".
+
+The public functions `verify_jws`, `verify_jwt`, `decode_jwk` and
+`decode_public_jwk` are stated in `JosePublicRfc` with the shipped codec and
+parser (proved from `protocols/json` in `JoseBase64Instance` and
+`JoseIndexedParser`); their witnesses (`JosePublicExample`) are runs of the
+shipped decoder on the RFC 8037 A.1 key, a JWS, a JWT and a JWK.
 
 The base64url implementation the encoder and decoder theorems quantify
 over is shown to exist by `model`, which encodes with
@@ -1134,13 +1142,75 @@ theorem jwt_accepted : ∃ verified final back,
     simp [none0] at len)
   (pin := 1324524935434232253)
 
+#rfc_acceptance JosePublicRfc.verify_jws_rfc
+  (witness := by
+    obtain ⟨n, final, back, run⟩ := JosePublicExample.jws_accepted
+    exact ⟨Unit, JosePublicExample.values, JosePublicExample.exVerifier, .cofactored,
+      JosePublicExample.ex_verifies, JosePublicExample.jwsSlice, JosePublicExample.exTyp,
+      JosePublicExample.exKey, JosePublicExample.exWorkspace, n, final, back, run, .acceptViolations,
+      trivial⟩)
+  (mutant jwt.verify_jws := fun _ _ _ _ _ workspace => ok (.Ok 0#usize, workspace, fun w => w))
+  (refutes := fun claim => by
+    have h := claim JosePublicExample.values JosePublicExample.exVerifier .cofactored
+      JosePublicExample.ex_verifies none0 JosePublicExample.exTyp JosePublicExample.exKey
+      JosePublicExample.exWorkspace 0#usize JosePublicExample.exWorkspace (fun w => w) rfl
+      .acceptViolations
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, onWire, _⟩ := h
+    have len := congrArg List.length onWire
+    simp [none0] at len)
+  (pin := 9476960081452518288)
+
+#rfc_acceptance JosePublicRfc.verify_jwt_rfc
+  (witness := by
+    obtain ⟨verified, final, back, run⟩ := JosePublicExample.jwt_accepted
+    exact ⟨Unit, JosePublicExample.values, JosePublicExample.exVerifier, .cofactored,
+      JosePublicExample.ex_verifies, JosePublicExample.jwtSlice, JosePublicExample.exTyp,
+      JosePublicExample.exKey, JosePublicExample.exRecipient, JosePublicExample.exWorkspace, verified,
+      final, back, run, .acceptViolations, trivial⟩)
+  (mutant jwt.verify_jwt := fun _ _ _ _ _ _ workspace =>
+    ok (.Ok ⟨0#usize, JosePublicExample.noClaims⟩, workspace, fun w => w))
+  (refutes := fun claim => by
+    obtain ⟨_, ⟨_, _, _, ⟨_, _, _, _, _, _, _, _, _, _, onWire, _⟩, _⟩, _⟩ :=
+      claim JosePublicExample.values JosePublicExample.exVerifier .cofactored
+        JosePublicExample.ex_verifies none0 JosePublicExample.exTyp JosePublicExample.exKey
+        JosePublicExample.exRecipient JosePublicExample.exWorkspace
+        ⟨0#usize, JosePublicExample.noClaims⟩ JosePublicExample.exWorkspace (fun w => w) rfl
+        .acceptViolations
+    have len := congrArg List.length onWire
+    simp [none0] at len)
+  (pin := 12869954070965967733)
+
+#rfc_acceptance JosePublicRfc.decode_jwk_rfc
+  (witness := by
+    obtain ⟨key, run⟩ := JosePublicExample.jwk_accepted.1
+    exact ⟨JosePublicExample.values, JosePublicExample.jwkSlice, JosePublicExample.limitsJ, key, run,
+      trivial⟩)
+  (mutant jwk.decode_jwk := fun _ _ _ => ok (.Ok ⟨⟨Array.repeat 32#usize 0#u8⟩, none⟩))
+  (refutes := fun claim => by
+    obtain ⟨members, object, _⟩ := claim JosePublicExample.values none0 JosePublicExample.limitsJ
+      ⟨⟨Array.repeat 32#usize 0#u8⟩, none⟩ rfl
+    exact JosePublicExample.no_empty_object members (by simpa [none0] using object))
+  (pin := 11928499146569273814)
+
+#rfc_acceptance JosePublicRfc.decode_public_jwk_rfc
+  (witness := by
+    obtain ⟨key, run⟩ := JosePublicExample.jwk_accepted.2
+    exact ⟨JosePublicExample.values, JosePublicExample.jwkSlice, JosePublicExample.limitsJ, key, run,
+      trivial⟩)
+  (mutant jwk.decode_public_jwk := fun _ _ _ => ok (.Ok ⟨Array.repeat 32#usize 0#u8⟩))
+  (refutes := fun claim => by
+    obtain ⟨members, object, _⟩ := claim JosePublicExample.values none0 JosePublicExample.limitsJ
+      ⟨Array.repeat 32#usize 0#u8⟩ rfl
+    exact JosePublicExample.no_empty_object members (by simpa [none0] using object))
+  (pin := 3529708981252174076)
+
 #rfc_coverage (spec := JoseProtoSpec, JoseRfc)
-  JoseProtoSpec.decode64 => JoseVerifyRfc.verify_compact_rfc
-  JoseProtoSpec.JoseObject => JoseVerifyRfc.verify_compact_rfc
-  JoseProtoSpec.ed25519FullyValidate => JoseVerifyRfc.verify_compact_rfc
-  JoseProtoSpec.RfcEd25519CompactValidation => JoseVerifyRfc.verify_compact_rfc
-  JoseProtoSpec.RfcEd25519SignedJwtValidation => JoseJwtRfc.verify_compact_jwt_rfc
-  JoseProtoSpec.RfcJwkValidation => JoseJwkRfc.key_members_rfc
+  JoseProtoSpec.decode64 => JosePublicRfc.verify_jws_rfc
+  JoseProtoSpec.JoseObject => JosePublicRfc.decode_jwk_rfc
+  JoseProtoSpec.ed25519FullyValidate => JosePublicRfc.verify_jws_rfc
+  JoseProtoSpec.RfcEd25519CompactValidation => JosePublicRfc.verify_jws_rfc
+  JoseProtoSpec.RfcEd25519SignedJwtValidation => JosePublicRfc.verify_jwt_rfc
+  JoseProtoSpec.RfcJwkValidation => JosePublicRfc.decode_jwk_rfc
   JoseProtoSpec.CompactCreation => JoseCodecRfc.encode_jws_creation_rfc
   JoseProtoSpec.ed25519Validate => not covered
   JoseProtoSpec.RfcCompactValidation => not covered
@@ -1164,7 +1234,7 @@ theorem jwt_accepted : ∃ verified final back,
   JoseProtoSpec.OptionalClaim => JoseFieldsRfc.parse_claims_rfc
   JoseProtoSpec.Ed25519Okp => JoseJwkRfc.key_members_rfc
   JoseProtoSpec.UseKeyOpsConsistent => JoseJwkRfc.key_members_rfc
-  JoseProtoSpec.NamesUnique => not covered
+  JoseProtoSpec.NamesUnique => JosePublicRfc.decode_jwk_rfc
   JoseProtoSpec.KeyUseProducer => not covered
   JoseProtoSpec.TypRecommendation => not covered
   JoseProtoSpec.JwkSetValidation => not covered
