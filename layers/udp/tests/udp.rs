@@ -4,7 +4,10 @@
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, Takes};
-use fictionet_interface_datagrams::{Datagram, LinkCast, Specific, Up, Upward};
+use fictionet_interface_datagrams::{
+    Control, Datagram, IcmpMessage, LinkCast, Specific, TransportError, Up, Upward,
+};
+use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRefusal, BindRequest, FromUdp};
 use fictionet_layer_udp::{FromIp, Meta, Queue, Socket, Udp};
 use fictionet_proto_udp::datagram::{self, Checksum};
 
@@ -17,6 +20,7 @@ fn row(port: u16) -> Row {
     Socket {
         port,
         address: None,
+        remote: None,
         rx: Queue::new(vec![Meta::EMPTY; 4], vec![0; 256]),
         tx: Queue::new(vec![Meta::EMPTY; 4], vec![0; 256]),
     }
@@ -320,4 +324,208 @@ fn a_datagram_udp_may_not_send_is_dropped_and_the_next_goes() {
     u.emit(0, &mut out);
     assert_eq!(out, udp(me, you, 53, 4000, &[7; 28], Checksum::Computed));
     assert!(u.prepare(0).is_none());
+}
+
+#[test]
+fn a_receive_gives_the_data_options_addresses_and_specific_destination() {
+    let (you, me, all) = (Address::v4(YOU), Address::v4(ME), Address::v4(u32::MAX));
+    let mut u = layer();
+    let o = udp(you, all, 4000, 53, b"hello", Checksum::Omitted);
+    let mut p = packet(you, all, &o);
+    // Four octets of IPv4 options (a Router Alert, RFC 2113) after the
+    // fixed header.
+    p.splice(20..20, [148, 4, 0, 0]);
+    p[0] = 0x46;
+    let d = Datagram {
+        packet: &p[..],
+        start: 24,
+        end: p.len() as u32,
+        specific: Specific::Own4([10, 0, 0, 1]),
+        link: LinkCast::Broadcast,
+        reply_allowed: false,
+        directed_broadcast: false,
+        source_directed_broadcast: false,
+        from_outside: true,
+        source_anycast: false,
+    };
+    let below: FromIp<'_> = Up::Upward(Upward::Transport { protocol: 17, d });
+    assert!(matches!(u.arrive(0, below), Arrival::Done));
+    assert_eq!(u.rows[0].rx.front_data(), b"hello");
+    let mut out = [0u8; 64];
+    let Some(FromUdp::Received {
+        handle: 7,
+        held: Some(h),
+    }) = u.rows[0].receive(7, &mut out)
+    else {
+        panic!("a datagram is held");
+    };
+    assert_eq!((h.datagram.data, h.options), (5, 4));
+    assert_eq!(&out[..9], b"hello\x94\x04\x00\x00");
+    assert_eq!(h.datagram.src_port, Some(4000));
+    assert_eq!(h.datagram.dst_port, 53);
+    assert_eq!((h.datagram.addrs.src, h.datagram.addrs.dst), (you, all));
+    assert_eq!(
+        h.datagram.specific_destination,
+        Some(me),
+        "RFC 1122 4.1.3.5"
+    );
+    assert!(!h.datagram.checksummed);
+    assert_eq!(u.rows[0].rx.len, 0);
+    assert!(matches!(
+        u.rows[0].receive(7, &mut out),
+        Some(FromUdp::Received { held: None, .. })
+    ));
+}
+
+#[test]
+fn a_receive_into_too_short_a_buffer_takes_nothing() {
+    let (you, me) = (Address::v4(YOU), Address::v4(ME));
+    let mut u = layer();
+    let p = packet(
+        you,
+        me,
+        &udp(you, me, 4000, 53, b"hello", Checksum::Computed),
+    );
+    u.arrive(0, below(&p));
+    assert!(u.rows[0].receive(0, &mut [0u8; 4]).is_none());
+    assert_eq!(u.rows[0].rx.len, 1);
+}
+
+/// The octets of an ICMPv4 error of type `kind` quoting a datagram from
+/// `me`, port `from`, to `you`, port `to`: the ICMP message's IP header,
+/// the message, the quoted header, the quoted octets.
+fn error_octets(kind: u8, me: [u8; 4], you: [u8; 4], from: u16, to: u16) -> [Vec<u8>; 4] {
+    let mut header = vec![0u8; 20];
+    header[0] = 0x45;
+    header[12..16].copy_from_slice(&you);
+    header[16..20].copy_from_slice(&me);
+    let mut original = vec![0u8; 20];
+    original[0] = 0x45;
+    original[9] = 17;
+    original[12..16].copy_from_slice(&me);
+    original[16..20].copy_from_slice(&you);
+    let mut quoted = vec![0u8; 8];
+    quoted[..2].copy_from_slice(&from.to_be_bytes());
+    quoted[2..4].copy_from_slice(&to.to_be_bytes());
+    let mut bytes = vec![kind, 3, 0, 0, 0, 0, 0, 0];
+    bytes.extend_from_slice(&original);
+    bytes.extend_from_slice(&quoted);
+    [header, bytes, original, quoted]
+}
+
+/// The record of that error, carrying its octets `parts`, as IP hands it
+/// up.
+fn error(
+    kind: u8,
+    me: [u8; 4],
+    you: [u8; 4],
+    parts: &[Vec<u8>; 4],
+) -> TransportError<&[u8], IcmpMessage> {
+    let [header, bytes, original, quoted] = parts;
+    TransportError {
+        control: Control {
+            source: Address::V4(you),
+            destination: Address::V4(me),
+            hop_limit: 60,
+            fragment_header: false,
+            header,
+            spec_dest: Some(Address::V4(me)),
+            bytes,
+        },
+        protocol: 17,
+        original_header: original,
+        quoted,
+        message: IcmpMessage {
+            kind,
+            code: 3,
+            rest: [0; 4],
+        },
+    }
+}
+
+/// What IP hands up with the error `e`.
+fn below_error<'a>(e: TransportError<&'a [u8], IcmpMessage>) -> FromIp<'a> {
+    Up::Upward(Upward::Error { protocol: 17, e })
+}
+
+#[test]
+fn an_icmp_error_goes_up_whole_to_the_socket_that_sent_the_datagram() {
+    let (me, you) = (ME.to_be_bytes(), YOU.to_be_bytes());
+    let mut u = layer();
+    let parts = error_octets(3, me, you, 53, 4000);
+    let e = error(3, me, you, &parts);
+    assert!(matches!(u.arrive(0, below_error(e)), Arrival::Done));
+    let mut out = [0u8; 128];
+    let Some(FromUdp::Icmp {
+        handle: 0,
+        port,
+        e: got,
+    }) = u.rows[0].receive(0, &mut out)
+    else {
+        panic!("RFC 1122 4.1.3.3: the error goes up");
+    };
+    assert_eq!(port.port, 53);
+    assert_eq!(
+        (
+            got.control.header,
+            got.control.bytes,
+            got.original_header,
+            got.quoted
+        ),
+        (20, 36, 20, 8)
+    );
+    let whole: Vec<u8> = parts.concat();
+    assert_eq!(&out[..84], &whole[..]);
+    assert_eq!(got.message, e.message);
+    assert_eq!(
+        (got.control.source, got.control.destination),
+        (e.control.source, e.control.destination)
+    );
+    assert_eq!(got.control.spec_dest, e.control.spec_dest);
+}
+
+#[test]
+fn a_source_quench_or_an_error_no_socket_sent_is_discarded() {
+    let (me, you) = (ME.to_be_bytes(), YOU.to_be_bytes());
+    let mut u = layer();
+    let parts = error_octets(4, me, you, 53, 4000);
+    u.arrive(0, below_error(error(4, me, you, &parts)));
+    assert_eq!(u.rows[0].rx.len, 0, "RFC 6633 5");
+    let parts = error_octets(3, me, you, 54, 4000);
+    u.arrive(0, below_error(error(3, me, you, &parts)));
+    assert_eq!(u.rows[0].rx.len + u.rows[1].rx.len, 0, "no socket on 54");
+}
+
+#[test]
+fn a_socket_with_a_remote_takes_only_from_it_and_port_zero_is_refused() {
+    let (you, me, other) = (Address::v4(YOU), Address::v4(ME), Address::v4(0x0a00_0003));
+    let mut u = layer();
+    assert!(matches!(
+        u.rows[1].bind(&BindRequest {
+            address: None,
+            port: 0,
+            remote: None
+        }),
+        BindOutcome::Refused(BindRefusal::PortZero)
+    ));
+    u.rows[0].close();
+    assert!(matches!(
+        u.rows[0].bind(&BindRequest {
+            address: None,
+            port: 53,
+            remote: Some((you, 4000))
+        }),
+        BindOutcome::Bound(_)
+    ));
+    let p = packet(
+        other,
+        me,
+        &udp(other, me, 4000, 53, b"x", Checksum::Computed),
+    );
+    assert!(matches!(u.arrive(0, below(&p)), Arrival::Refused(_)));
+    let p = packet(you, me, &udp(you, me, 4001, 53, b"x", Checksum::Computed));
+    assert!(matches!(u.arrive(0, below(&p)), Arrival::Refused(_)));
+    let p = packet(you, me, &udp(you, me, 4000, 53, b"x", Checksum::Computed));
+    assert!(matches!(u.arrive(0, below(&p)), Arrival::Done));
+    assert_eq!(u.rows[0].rx.len, 1);
 }

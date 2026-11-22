@@ -14,7 +14,8 @@
 //! limit is kept but datagrams go with the interface's.
 
 use fictionet_core::Address;
-use fictionet_layer_udp::{Meta, Queue, Socket as Row};
+use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest};
+use fictionet_layer_udp::{Entry, Meta, Queue, Socket as Row};
 
 use crate::phy::PacketMeta;
 use crate::storage::ManagedSlice;
@@ -163,6 +164,7 @@ impl<'a> Socket<'a> {
             row: Row {
                 port: 0,
                 address: None,
+                remote: None,
                 rx: Queue::new(rx_buffer.meta, rx_buffer.payload),
                 tx: Queue::new(tx_buffer.meta, tx_buffer.payload),
             },
@@ -185,20 +187,34 @@ impl<'a> Socket<'a> {
         if self.row.port != 0 {
             return Err(BindError::InvalidState);
         }
-        self.row.port = endpoint.port;
-        self.row.address = match endpoint.addr {
+        let address = match endpoint.addr {
             Some(a) => Some(address_of(a)),
             None => None,
         };
-        Ok(())
+        match self.row.bind(&BindRequest {
+            address,
+            port: endpoint.port,
+            remote: None,
+        }) {
+            BindOutcome::Bound(_) => Ok(()),
+            BindOutcome::Refused(_) => Err(BindError::Unaddressable),
+        }
     }
 
     /// Unbinds the socket and empties its buffers.
     pub const fn close(&mut self) {
-        self.row.port = 0;
-        self.row.address = None;
-        self.row.rx.clear();
-        self.row.tx.clear();
+        self.row.close();
+    }
+
+    /// Discards the ICMP errors at the front of the receive queue: this
+    /// smoltcp-shaped interface reads datagrams only.
+    fn skip_errors(&mut self) {
+        while let Some(m) = self.row.rx.front() {
+            if !matches!(m.entry, Entry::Error(_)) {
+                return;
+            }
+            self.row.rx.pop();
+        }
     }
 
     /// The endpoint the socket is bound to.
@@ -374,6 +390,7 @@ impl<'a> Socket<'a> {
     ///
     /// `Exhausted` when none waits.
     pub fn recv(&mut self) -> Result<(&[u8], UdpMetadata), RecvError> {
+        self.skip_errors();
         let Some(m) = self.row.rx.front() else {
             return Err(RecvError::Exhausted);
         };
@@ -388,6 +405,7 @@ impl<'a> Socket<'a> {
     /// `Exhausted` when none waits; `Truncated` when it is longer than
     /// `data` (it is taken all the same, as smoltcp does).
     pub fn recv_slice(&mut self, data: &mut [u8]) -> Result<(usize, UdpMetadata), RecvError> {
+        self.skip_errors();
         let Some(m) = self.row.rx.front() else {
             return Err(RecvError::Exhausted);
         };
@@ -411,6 +429,7 @@ impl<'a> Socket<'a> {
     ///
     /// `Exhausted` when none waits.
     pub fn peek(&mut self) -> Result<(&[u8], &UdpMetadata), RecvError> {
+        self.skip_errors();
         let Some(m) = self.row.rx.front() else {
             return Err(RecvError::Exhausted);
         };

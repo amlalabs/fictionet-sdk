@@ -19,3 +19,6 @@ package layerUdp where
 
 -- What the layer may send, against rfc/udp.
 @[default_target] lean_lib UdpLayerSend
+
+-- The layer's own calls (bind), against rfc/udp.
+@[default_target] lean_lib UdpLayerCalls
