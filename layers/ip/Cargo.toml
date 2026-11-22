@@ -1,0 +1,16 @@
+[package]
+name = "fictionet-layer-ip"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "IP (IPv4 and IPv6, with ICMP) as one layer of Fictionet's fused stack: a host's datagrams between the link and its transports, with no I/O."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fictionet-codec = { path = "../../codec" }
+fictionet-core = { path = "../../core" }
+fictionet-layer-boundary = { path = "../boundary" }

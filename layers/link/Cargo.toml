@@ -1,0 +1,15 @@
+[package]
+name = "fictionet-layer-link"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "The link (Ethernet with ARP, or a bare IP link) as one layer of Fictionet's fused stack, with no I/O."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fictionet-core = { path = "../../core" }
+fictionet-layer-boundary = { path = "../boundary" }

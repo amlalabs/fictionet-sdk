@@ -6,8 +6,6 @@
 
 use core::fmt;
 
-use fictionet_core::Address;
-
 /// An IPv4 address: the standard library's, as smoltcp 0.14 uses it.
 pub type Ipv4Address = core::net::Ipv4Addr;
 
@@ -88,22 +86,6 @@ impl IpAddress {
         match self {
             Self::Ipv4(a) => a.is_unspecified(),
             Self::Ipv6(a) => a.is_unspecified(),
-        }
-    }
-
-    /// The address as the engines name it.
-    pub(crate) const fn to_engine(self) -> Address {
-        match self {
-            Self::Ipv4(a) => Address::V4(a.octets()),
-            Self::Ipv6(a) => Address::V6(a.octets()),
-        }
-    }
-
-    /// An engine's address under this name.
-    pub(crate) const fn from_engine(address: Address) -> Self {
-        match address {
-            Address::V4(a) => Self::Ipv4(Ipv4Address::from_octets(a)),
-            Address::V6(a) => Self::Ipv6(Ipv6Address::from_octets(a)),
         }
     }
 }

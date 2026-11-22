@@ -1,0 +1,326 @@
+//! What a connection sends, and its timers.
+//!
+//! A pull writes at most one segment: the SYN or SYN,ACK while the
+//! handshake is not done, else the text the windows allow (RFC 9293
+//! section 3.8.6.2.1, RFC 5681 section 3.1, Nagle in section 3.7.4), the
+//! FIN after the last of it, or an owed acknowledgment alone. The text is
+//! copied from the send buffer behind the header and summed into the
+//! checksum in the same pass.
+
+use fictionet_codec::checksum::Internet;
+use fictionet_core::rtt::Tcp as Estimator;
+use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, Summary, Timestamps};
+
+use crate::arrive::{ACK, FIN, PSH, SYN};
+use crate::congestion;
+use crate::conn::{Conn, Fin, Nagle, Stamps, State};
+use crate::seq::{FAR, LIMIT, min64, reached, sub0, wire};
+
+/// The window scale this end offers: the receive buffer's capacity over
+/// 65535, rounded up to a power of two (RFC 7323 section 2.2).
+#[must_use]
+pub const fn shift_for(capacity: usize) -> u8 {
+    let mut shift = 0u8;
+    while (shift < 14) & ((65535usize << shift) < capacity) {
+        shift += 1;
+    }
+    shift
+}
+
+/// The segment a pull writes: its control bits, sequence number and how
+/// much text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Plan {
+    /// The control bits.
+    pub flags: u8,
+    /// The first position it covers.
+    pub seq: u64,
+    /// The octets of text.
+    pub text: u64,
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+    /// The text a segment may carry now from SND.NXT: as much as the send
+    /// window, cwnd and one segment allow, held back while a smaller
+    /// segment would go with data unacknowledged (Nagle).
+    #[must_use]
+    pub fn sendable(&self) -> u64 {
+        let s = &self.send;
+        let window = min64(s.window, self.congestion.cwnd);
+        let room = sub0(s.una + window, s.next);
+        let unsent = self.unsent();
+        let count = min64(min64(room, unsent), self.agreed.send_mss);
+        let flight = s.next > s.una;
+        let small = count < self.agreed.send_mss;
+        let nagle = matches!(self.nagle, Nagle::On) & flight & small & (count < unsent);
+        if nagle { 0 } else { count }
+    }
+
+    /// Whether the FIN goes on a segment at SND.NXT carrying `text`
+    /// octets: CLOSE was called, the text is the last, and the window has
+    /// room for it.
+    fn fin_goes(&self, text: u64) -> bool {
+        let queued = match self.send.fin {
+            Fin::Queued => true,
+            Fin::Sent(at) => self.send.next <= at,
+            Fin::None => false,
+        };
+        queued & (text == self.unsent())
+    }
+
+    /// What a pull sends now, if anything.
+    #[must_use]
+    pub fn plan(&self) -> Option<Plan> {
+        match self.state {
+            State::Closed | State::Listen | State::TimeWait => self.plan_ack(),
+            State::SynSent => self.plan_syn(SYN),
+            State::SynReceived => self.plan_syn(SYN | ACK),
+            _ => self.plan_open(),
+        }
+    }
+
+    /// The SYN or SYN,ACK while it is not yet sent or is due again.
+    fn plan_syn(&self, flags: u8) -> Option<Plan> {
+        if self.send.next == self.send.iss {
+            return Some(Plan {
+                flags,
+                seq: self.send.iss,
+                text: 0,
+            });
+        }
+        self.plan_ack()
+    }
+
+    /// An owed acknowledgment alone.
+    fn plan_ack(&self) -> Option<Plan> {
+        if self.ack_owed & !matches!(self.state, State::Closed | State::Listen | State::SynSent) {
+            return Some(Plan {
+                flags: ACK,
+                seq: self.send.next,
+                text: 0,
+            });
+        }
+        None
+    }
+
+    /// Text, the FIN, or an owed acknowledgment, in a synchronized state.
+    fn plan_open(&self) -> Option<Plan> {
+        let text = self.sendable();
+        let fin = self.fin_goes(text);
+        if (text > 0) | fin {
+            let mut flags = ACK;
+            if text > 0 {
+                flags |= PSH;
+            }
+            if fin {
+                flags |= FIN;
+            }
+            return Some(Plan {
+                flags,
+                seq: self.send.next,
+                text,
+            });
+        }
+        if reached(self.timers.persist, self.now) & (self.unsent() > 0) {
+            return Some(Plan {
+                flags: ACK | PSH,
+                seq: self.send.next,
+                text: 1,
+            });
+        }
+        self.plan_ack()
+    }
+
+    /// The options of a segment with control bits `flags`: on a SYN, the
+    /// MSS, the window scale and timestamps this end offers (on a SYN,ACK
+    /// only those the peer's SYN offered); else timestamps when agreed.
+    fn options(&self, flags: u8) -> Summary {
+        let mut options = Summary::absent();
+        let stamps_on = matches!(self.agreed.stamps, Stamps::On);
+        let syn = flags & SYN != 0;
+        let active_syn = syn & (flags & ACK == 0);
+        if stamps_on | active_syn {
+            options.timestamps = Some(Timestamps {
+                value: wire(self.now),
+                echo: if active_syn { 0 } else { self.ts_recent },
+            });
+        }
+        if syn {
+            options.mss = Some(self.agreed.receive_mss as u16);
+            let scaled = self.agreed.receive_shift > 0;
+            if active_syn | scaled {
+                options.window_scale = Some(self.agreed.receive_shift);
+            }
+            options.sack_permitted = Permitted::No;
+        }
+        options
+    }
+
+    /// The window field of a segment with control bits `flags`: the room
+    /// offered, scaled except on a SYN (RFC 7323 section 2.2).
+    fn window_field(&self, flags: u8) -> u16 {
+        if flags & SYN != 0 {
+            return min64(self.room(), 65535) as u16;
+        }
+        let edge = sub0(self.recv.edge, self.recv.next);
+        let room = self.room();
+        let offered = if room > edge { room } else { edge };
+        min64(offered >> self.agreed.receive_shift, 65535) as u16
+    }
+
+    /// The header of the planned segment.
+    fn outgoing(&self, plan: &Plan) -> Outgoing {
+        let ack = if plan.flags & ACK != 0 {
+            wire(self.recv.next)
+        } else {
+            0
+        };
+        Outgoing {
+            source_port: self.ends.local_port,
+            destination_port: self.ends.remote_port,
+            sequence: wire(plan.seq),
+            acknowledgment: ack,
+            flags: plan.flags,
+            window: self.window_field(plan.flags),
+            urgent: 0,
+            options: self.options(plan.flags),
+        }
+    }
+
+    /// The length of the planned segment: its header and text.
+    #[must_use]
+    pub fn length(&self, plan: &Plan) -> usize {
+        let outgoing = self.outgoing(plan);
+        let text = plan.text as usize;
+        match segment::header_len(&self.ends.network, &outgoing, 0, text) {
+            Some(header) => header + text,
+            None => 0,
+        }
+    }
+
+    /// Writes the planned segment into the start of `out`: the header,
+    /// then the text from its place in the send buffer, copied and summed
+    /// in one pass. Answers its length, or zero when `out` is too short.
+    pub fn write(&self, plan: &Plan, out: &mut [u8]) -> usize {
+        let outgoing = self.outgoing(plan);
+        let text = plan.text as usize;
+        let Some(header) = segment::header_len(&self.ends.network, &outgoing, 0, text) else {
+            return 0;
+        };
+        let length = header + text;
+        if out.len() < length {
+            return 0;
+        }
+        let Some(mut sum) =
+            segment::begin(&self.ends.network, &outgoing, &[], &mut out[..header], text)
+        else {
+            return 0;
+        };
+        let offset = sub0(plan.seq, self.send.una) as usize;
+        self.copy_text(&mut sum, offset, &mut out[header..length]);
+        segment::seal(&mut out[..header], &sum);
+        length
+    }
+
+    /// Copies the text at `offset` past SND.UNA into `out`, as long, adding
+    /// it to `sum`.
+    fn copy_text(&self, sum: &mut Internet, offset: usize, out: &mut [u8]) {
+        let (first, second) = self.send.buffer.run_at(offset, out.len());
+        let split = first.len();
+        let _ = sum.copy(first, &mut out[..split]);
+        let _ = sum.copy(second, &mut out[split..]);
+    }
+
+    /// The state after the planned segment went at `now`.
+    pub fn sent(&mut self, plan: &Plan, now: u64) {
+        let fin = u64::from(plan.flags & FIN != 0);
+        let syn = u64::from(plan.flags & SYN != 0);
+        if plan.flags & FIN != 0 {
+            self.send.fin = Fin::Sent(plan.seq + plan.text);
+            self.after_fin_sent();
+        }
+        let end = plan.seq + plan.text + syn + fin;
+        if end > self.send.next {
+            self.send.next = end;
+        }
+        if end > self.send.max {
+            self.send.max = end;
+        }
+        if plan.flags & ACK != 0 {
+            self.last_ack_sent = self.recv.next;
+            self.ack_owed = false;
+            self.timers.ack = FAR;
+            self.offer_window();
+        }
+        if plan.text > 0 {
+            if sub0(now, self.last_send) > self.rto_ms() {
+                self.congestion = congestion::idle_restart(self.congestion, now - self.last_send, self.rto_ms());
+            }
+            self.last_send = now;
+            self.timers.persist = FAR;
+        }
+        let occupies = (plan.text + syn + fin) > 0;
+        if occupies & (self.timers.retransmit == FAR) {
+            self.timers.retransmit = now.saturating_add(self.rto_ms());
+        }
+        self.arm_persist(now);
+        self.timers.settle();
+        if self.send.next >= LIMIT {
+            self.close_row();
+        }
+    }
+
+    /// The state a FIN's going moves to (section 3.10.4).
+    const fn after_fin_sent(&mut self) {
+        match self.state {
+            State::Established | State::SynReceived => self.state = State::FinWait1,
+            State::CloseWait => self.state = State::LastAck,
+            _ => {}
+        }
+    }
+
+    /// The persist timer runs while text waits on a zero window and
+    /// nothing is outstanding (section 3.8.6.1).
+    fn arm_persist(&mut self, now: u64) {
+        let stalled = (self.unsent() > 0) & (self.send.window == 0);
+        let outstanding = self.send.max > self.send.una;
+        if stalled & !outstanding & (self.timers.persist == FAR) {
+            self.timers.persist = now.saturating_add(self.rto_ms());
+        }
+        if !stalled {
+            self.timers.persist = FAR;
+        }
+    }
+
+    /// The timers due at `now` (RFC 6298 section 5, RFC 9293 sections
+    /// 3.8.6.1, 3.8.6.3 and 3.10.8).
+    pub fn tick(&mut self, now: u64) {
+        if now > self.now {
+            self.now = now;
+        }
+        if reached(self.timers.time_wait, now) {
+            self.close_row();
+            return;
+        }
+        if reached(self.timers.retransmit, now) {
+            self.retransmit_timeout(now);
+        }
+        if reached(self.timers.ack, now) {
+            self.ack_owed = true;
+            self.timers.ack = FAR;
+        }
+        self.timers.settle();
+    }
+
+    /// The retransmission timer expired (RFC 6298 5.4 to 5.7, RFC 5681
+    /// section 3.1): the first unacknowledged segment goes again, the RTO
+    /// backs off, and cwnd falls to the loss window.
+    fn retransmit_timeout(&mut self, now: u64) {
+        let syn = matches!(self.state, State::SynSent | State::SynReceived);
+        let flight = congestion::flight(self.send.una, self.send.max);
+        self.congestion = congestion::timeout(self.congestion, flight);
+        self.rtt = Estimator::expire(&self.rtt_config, self.rtt, syn);
+        self.send.next = if syn { self.send.iss } else { self.send.una };
+        self.timers.retransmit = now.saturating_add(self.rto_ms());
+    }
+}

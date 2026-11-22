@@ -1,0 +1,14 @@
+[package]
+name = "fictionet-layer-boundary"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "What the layers of Fictionet's fused stack say to each other: the records that cross between link and IP, and IP and its transports."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fictionet-core = { path = "../../core" }
