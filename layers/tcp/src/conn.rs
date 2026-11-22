@@ -136,6 +136,16 @@ pub enum Answered {
     Yes,
 }
 
+/// Whether to send the first unacknowledged segment again now (RFC 5681
+/// section 3.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Resend {
+    /// No.
+    No,
+    /// Yes: fast retransmit (RFC 5681 section 3.2, step 2).
+    First,
+}
+
 /// Whether a row keeps its idle timer: keep-alives or the user timeout are
 /// on (`alive.rs`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -340,7 +350,7 @@ pub struct Conn<B> {
     pub idle: Idle,
     /// The first unacknowledged segment is owed again now: fast
     /// retransmit (RFC 5681 section 3.2, step 3).
-    pub resend: crate::congestion::Resend,
+    pub resend: Resend,
     /// When the next keep-alive is due.
     pub keep_alive_at: u64,
     /// When the user timeout expires.
@@ -428,7 +438,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             outstanding_since: 0,
             probe_answered: Answered::No,
             idle: Idle::Off,
-            resend: crate::congestion::Resend::No,
+            resend: Resend::No,
             keep_alive_at: FAR,
             user_timeout_at: FAR,
         }
