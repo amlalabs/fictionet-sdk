@@ -36,8 +36,6 @@ pub const MAX_REVOKED: usize = 65_536;
 pub const MAX_PEM_DATA: usize = asn1::MAX_INPUT;
 /// Maximum PEM input line length in bytes.
 pub const MAX_PEM_LINE: usize = 64 * 1024;
-/// Maximum PEM label length in bytes.
-pub const MAX_PEM_LABEL: usize = 64;
 /// PEM label for a certificate.
 pub const PEM_CERTIFICATE: &str = "CERTIFICATE";
 /// PEM label for a certificate revocation list.
@@ -1083,13 +1081,7 @@ mod tests {
                 assert!(pem(bad, &<[&[u8]; 2]>::from(chunks)).is_err());
             }
         }
-        for label in [
-            b" leading".as_slice(),
-            b"trailing ",
-            b"A--B",
-            b"A  B",
-            &[b'a'; 65],
-        ] {
+        for label in [b" leading".as_slice(), b"trailing ", b"A--B", b"A  B"] {
             assert!(PemBlock { label, data: &[] }.emitter().is_err());
         }
     }
@@ -1101,6 +1093,8 @@ mod tests {
             b"PRIVATE KEY",
             b"A-B C",
             b"A B-C",
+            &[b'A'; 65],
+            &[b'A'; 300],
             b"",
         ] {
             for length in [0_u8, 1, 2, 3, 47, 48, 49, 128] {
@@ -2678,9 +2672,6 @@ const MAX_PEM_CHARS: usize = MAX_PEM_DATA.div_ceil(3) * 4;
 /// Maximum encoded length of a PEM frame, including its boundaries.
 pub const MAX_PEM_FRAME: usize = 2 * MAX_PEM_CHARS + 2 * MAX_PEM_LINE;
 fn valid_label(label: &[u8]) -> bool {
-    if label.len() > MAX_PEM_LABEL {
-        return false;
-    }
     let mut index = 0usize;
     let mut separator = true;
     while let Some(&byte) = label.get(index) {
@@ -2883,9 +2874,6 @@ impl PemBlocks {
             return Err(Error::Pem);
         }
         self.boundary.label_len = self.boundary.label_len.checked_add(1).ok_or(Error::Limit)?;
-        if self.boundary.label_len > MAX_PEM_LABEL {
-            return Err(Error::Limit);
-        }
         self.boundary.separator = separated;
         Ok(false)
     }

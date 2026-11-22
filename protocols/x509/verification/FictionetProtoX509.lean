@@ -38,7 +38,6 @@ public import FictionetProtoX509.Groups.x509_MAX_ACCESS_DESCRIPTIONS
 public import FictionetProtoX509.Groups.x509_MAX_REVOKED
 public import FictionetProtoX509.Groups.x509_MAX_PEM_DATA
 public import FictionetProtoX509.Groups.x509_MAX_PEM_LINE
-public import FictionetProtoX509.Groups.x509_MAX_PEM_LABEL
 public import FictionetProtoX509.Groups.x509_PEM_CERTIFICATE
 public import FictionetProtoX509.Groups.x509_PEM_CRL
 public import FictionetProtoX509.Groups.x509_ED25519_BYTES
