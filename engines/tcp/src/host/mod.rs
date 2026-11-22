@@ -272,15 +272,16 @@ fn written_reset<M: crate::Memory>(
     reset: &crate::Segment<M::Packet>,
     route: &Option<crate::Route>,
 ) -> Option<(M::Packet, Leading)> {
-    let h = crate::rules::Header {
-        seq: reset.seq,
-        ack: reset.ack,
+    let fields = crate::rules::Header {
+        source_port: reset.source_port,
+        destination_port: reset.destination_port,
+        sequence: reset.seq,
+        acknowledgment: reset.ack,
         flags: reset.flags,
         window: reset.window,
         urgent: reset.urgent,
         options: reset.options,
     };
-    let fields = wire::wire_of(reset.source_port, reset.destination_port, &h);
     // Room for the longest header and the route's option.
     let room = fictionet_proto_tcp::segment::HEADER_MAX + crate::types::route_len(route);
     let Some(packet) = fictionet_core::pool::Packets::take(packets, room) else {

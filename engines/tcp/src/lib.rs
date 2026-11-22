@@ -1638,9 +1638,9 @@ enum Next<B> {
     Nothing,
     /// The reset, built when it became owed.
     Reset(send::Reset),
-    /// A segment to build now: `new` when it is a new entry of the
-    /// retransmission queue.
-    Segment(Raw<B>, bool),
+    /// A segment to build now, with the retransmission queue entry it is
+    /// when it is a new entry, by its place in the queue.
+    Segment(Raw<B>, Option<usize>),
     /// Negative advice (`ADVISE_DELIVPROB`).
     Advice(datagrams::Query<fictionet_core::Address>),
 }
@@ -1661,7 +1661,7 @@ impl<M: Memory> TcpConnection<M> {
                     Some(send) => Some((send, false)),
                     None => None,
                 },
-                Next::Segment(raw, new) => self.built(&raw, new, held, cover),
+                Next::Segment(raw, entry) => self.built(&raw, entry, held, cover),
                 Next::Advice(query) => return Some((datagrams::Request::Query(query), false)),
             };
             if let Some((send, carried)) = built {
@@ -1686,26 +1686,26 @@ impl<M: Memory> TcpConnection<M> {
         if self.owes.reply {
             self.owes.reply = false;
             self.owes.reply_first = false;
-            return Next::Segment(self.acknowledgment(), false);
+            return Next::Segment(self.acknowledgment(), None);
         }
         if let Some(part) = self.owes.resend.take() {
             if let Some(part) = self.unacknowledged_part(part) {
-                return Next::Segment(self.render(&part), false);
+                return Next::Segment(self.render(&part), None);
             }
         }
-        if let Some(entry) = self.next_entry() {
-            return Next::Segment(self.render(&entry), true);
+        if let Some((entry, j)) = self.next_entry() {
+            return Next::Segment(self.render(&entry), Some(j));
         }
         if self.owes.keep_alive {
             self.owes.keep_alive = false;
             // RFC 9293 section 3.8.4: a keep-alive at SND.NXT - 1;
             // `decorate` gives it RCV.NXT and the window.
             let seq = control::wire(self.tcb.snd_next.wrapping_sub(1));
-            return Next::Segment(rules::message(seq, Some(0), 0, 0, Payload::empty()), false);
+            return Next::Segment(rules::message(seq, Some(0), 0, 0, Payload::empty()), None);
         }
         if self.owes.ack {
             self.owes.ack = false;
-            return Next::Segment(self.acknowledgment(), false);
+            return Next::Segment(self.acknowledgment(), None);
         }
         if self.owes.advice {
             self.owes.advice = false;
@@ -1738,8 +1738,9 @@ impl<M: Memory> TcpConnection<M> {
 
     /// The next new entry of the retransmission queue owed (`Owes::next`),
     /// from where the last one built ended, or from SND.UNA when that is
-    /// acknowledged; none when every entry is built.
-    fn next_entry(&mut self) -> Option<send::Sent> {
+    /// acknowledged, with its place in the queue; none when every entry is
+    /// built.
+    fn next_entry(&mut self) -> Option<(send::Sent, usize)> {
         let una = self.tcb.snd_una;
         if self.owes.next < una {
             self.owes.next = una;
@@ -1753,9 +1754,9 @@ impl<M: Memory> TcpConnection<M> {
                 let entry = self.sent.get(j);
                 self.owes.next = entry.end();
                 if entry.start < at {
-                    Some(entry.after(at))
+                    Some((entry.after(at), j))
                 } else {
-                    Some(entry)
+                    Some((entry, j))
                 }
             }
             None => {
