@@ -7,6 +7,9 @@ import TcpSegmentCheck
 import TcpLayerHost
 import TcpLayerIcmp
 import TcpLayerDispatch
+import TcpLayerSynSent
+import TcpLayerCongestion
+import TcpLayerCalls
 
 /-! # RFC acceptance: the TCP layer
 
@@ -843,5 +846,280 @@ theorem testHost_count : testMem.fictionet_corelayerRowsSelf_RowsConnInst.count 
       simp [this])
     exact hd.1 (by simp [row]))
   (pin := 6704705503949784160)
+
+/-! ## SYN-SENT arrival (`TcpLayerSynSent`) -/
+
+def synSentRow : conn.Conn (Slice U8) :=
+  { row with
+    state := .SynSent,
+    send :=
+      { row.send with
+        iss := 4294967296#u64, una := 4294967296#u64,
+        «next» := 4294967297#u64, «max» := 4294967297#u64 } }
+
+def testAgreed : TcpProtoSpec.Agreed where
+  sendMss := 536
+  rcvShift := 0
+  sndShift := 0
+  tsOk := false
+
+def testLocalCfg : TcpProtoSpec.LocalConfig where
+  mmsR := 1460
+  rcvShiftWanted := 0
+  clock := { ticks := id, offset := 0 }
+  isnClock := fun t => 250 * t
+  isnOffset := fun _ _ _ => 0
+  rfc5961Rst := false
+  rfc5961Syn := false
+  rfc5961Ack := false
+  maxSndWndCap := none
+
+def synTx : TcpProtoSpec.Tx where
+  t := 0
+  bytes := []
+  seg := synSeg
+  ect := false
+  loc := { rcvWnd := 0, mmsS := 536, ipOptionSize := 0, sndUp := none, held := fun _ => false }
+
+def synSentLog : List TcpProtoSpec.Event := [.sent synTx]
+
+def badAckRx : TcpProtoSpec.Rx where
+  t := 1
+  bytes := []
+  arrival := plainAckArr
+  d :=
+    { rcvNxt := 0, rcvWnd := 0, inWindow := true, tsVal := none, invalidate := false,
+      verdict := .accept, action := .replyRst, ceHonored := false }
+
+theorem syn_sent_bad_ack :
+    arrive.Conn.arrive_syn_sent asRef asMut synSentRow dummyDecoded ackSegR 0#u8 =
+      ok (.Reset 0#u32, { synSentRow with owes := true }) := by
+  unfold arrive.Conn.arrive_syn_sent
+  rw [TcpLayerArrive.has_ack, bind_ok]
+  have h1 : (TcpProtoSpec.Flags.ofNat ackSegR.flags.val).ack = true := by decide
+  rw [h1]
+  simp only [↓reduceIte]
+  obtain ⟨p, hp, hpv⟩ := TcpLayerAcceptable.ok_of_spec
+    (TcpLayerAcceptable.lift_seq_spec synSentRow.send.una ackSegR.ack (by decide))
+  rw [hp, bind_ok]
+  have hp_eq : p = 4294967296#u64 := UScalar.eq_of_val_eq (by rw [hpv]; decide)
+  rw [hp_eq]
+  have hle : ((4294967296#u64 <= synSentRow.send.iss) || (4294967296#u64 > synSentRow.send.max)) = true := by
+    decide
+  rw [hle]
+  simp only [↓reduceIte, ack_reset_for, bind_ok]
+
+#rfc_acceptance TcpLayerSynSent.arrive_syn_sent_rfc
+  (witness := ⟨Slice U8, asRef, asMut, synSentRow, { synSentRow with owes := true },
+    dummyDecoded, ackSegR, 0#u8, .Reset 0#u32, testLocalCfg, testAgreed, synSentLog, badAckRx,
+    by decide, by decide, rfl, by decide, by decide, rfl, by decide, by decide, by decide,
+    rfl, rfl, by decide, by simp [ackSegR, badAckRx, plainAckArr, emptyAck], by simp [ackSegR],
+    syn_sent_bad_ack, trivial⟩)
+  (mutant arrive.Conn.arrive_syn_sent := fun _ _ c _ _ _ => ok (.None, { c with owes := true }))
+  (refutes := fun claim => by
+    obtain ⟨act, hact, _, hrst, _, _⟩ := claim asRef asMut synSentRow { synSentRow with owes := true }
+      dummyDecoded ackSegR 0#u8 .None testLocalCfg testAgreed synSentLog badAckRx
+      (by decide) (by decide) rfl (by decide) (by decide) rfl (by decide) (by decide) (by decide)
+      rfl rfl (by decide) (by simp [ackSegR, badAckRx, plainAckArr, emptyAck]) (by simp [ackSegR])
+      rfl
+    have h1 : TcpProtoSpec.rstEchoAccepted testLocalCfg testAgreed synSentLog
+        { badAckRx with d := { badAckRx.d with action := act } } = true := by
+      cases act <;> decide
+    have hp : TcpProtoSpec.phase testAgreed synSentLog = .synSent := by decide
+    have hcond : ({ badAckRx with d := { badAckRx.d with action := act } }.seg.header.flags.ack = true ∧
+        (TcpProtoSpec.le32 { badAckRx with d := { badAckRx.d with action := act } }.seg.header.ack
+            ((TcpProtoSpec.sndState testAgreed synSentLog).iss.getD 0) = true ∨
+         TcpProtoSpec.lt32 (TcpProtoSpec.sndState testAgreed synSentLog).nxt
+            { badAckRx with d := { badAckRx.d with action := act } }.seg.header.ack = true)) := by
+      cases act <;> decide
+    have hr : ({ badAckRx with d := { badAckRx.d with action := act } }.seg.header.flags.rst = false) := by
+      cases act <;> decide
+    unfold TcpProtoSpec.ActionOk at hact
+    simp only [h1, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hp, hcond, hr] at hact
+    exact absurd (hrst hact).1 (by simp))
+  (pin := 5870069500950408984)
+
+/-! ## Congestion control (`TcpLayerCongestion`) -/
+
+def testCong : congestion.Congestion where
+  cwnd := 4380#u64
+  ssthresh := 65535#u64
+  mss := 1460#u64
+  duplicate_acks := 0#u64
+  recovery := .None
+  round_end := 0#u64
+
+theorem iw_1460 : congestion.initial_window 1460#u64 = ok 4380#u64 := by
+  unfold congestion.initial_window
+  simp only [show ¬ (1460#u64 > 2190#u64) from by decide, ↓reduceIte,
+    show (1460#u64 > 1095#u64) from by decide]
+  obtain ⟨z, hz, hzv⟩ := TcpLayerAcceptable.ok_of_spec
+    (UScalar.mul_spec (x := 3#u64) (y := 1460#u64) (by scalar_tac))
+  rw [hz]
+  exact congrArg ok (UScalar.eq_of_val_eq (by rw [hzv]; decide))
+
+theorem lt_10000 : congestion.loss_threshold 10000#u64 1460#u64 = ok 5000#u64 := by
+  unfold congestion.loss_threshold
+  obtain ⟨q, hq, hqv⟩ := UScalar.div_spec 10000#u64 (y := 2#u64) (by decide)
+  obtain ⟨m, hm, hmv⟩ := TcpLayerAcceptable.ok_of_spec
+    (UScalar.mul_spec (x := 2#u64) (y := 1460#u64) (by scalar_tac))
+  rw [hq, bind_ok, hm, bind_ok]
+  unfold seq.max64
+  have hq5 : q = 5000#u64 := UScalar.eq_of_val_eq (by rw [hqv]; decide)
+  have hm2 : m = 2920#u64 := UScalar.eq_of_val_eq (by rw [hmv]; decide)
+  rw [hq5, hm2]
+  simp only [show ¬ (5000#u64 < 2920#u64) from by decide, ↓reduceIte]
+
+#rfc_acceptance TcpLayerCongestion.initial_window_rfc
+  (witness := ⟨1460#u64, 4380#u64, iw_1460, trivial⟩)
+  (mutant congestion.initial_window := fun _ => ok 0#u64)
+  (refutes := fun claim => by
+    have h := claim 1460#u64 0#u64 rfl
+    revert h
+    decide)
+  (pin := 3269002867043456279)
+
+#rfc_acceptance TcpLayerCongestion.loss_threshold_rfc
+  (witness := ⟨10000#u64, 1460#u64, 5000#u64, lt_10000, trivial⟩)
+  (mutant congestion.loss_threshold := fun _ _ => ok 0#u64)
+  (refutes := fun claim => by
+    have h := claim 10000#u64 1460#u64 0#u64 rfl
+    revert h
+    decide)
+  (pin := 2925855562146988475)
+
+#rfc_acceptance TcpLayerCongestion.congestion_step_rfc
+  (witness := ⟨Unit, testAgreed, testCong, trivial⟩)
+  (mutant congestion.timeout := fun c _ => ok { c with cwnd := 100000#u64 })
+  (refutes := fun claim => by
+    have h := (claim testAgreed testCong).2.2.1 0#u64 { testCong with cwnd := 100000#u64 }
+      ([TcpProtoSpec.Entry.timerExpired (Message := Unit) 1]) 1 rfl (by decide) (by decide) rfl
+    have hcwnd := h.2.1
+    revert hcwnd
+    decide)
+  (pin := 1622449436584672495)
+
+/-! ## Host API, ingress dispatch, and reset egress (`TcpLayerCalls`) -/
+
+def missingName : Name := { row := 1#usize, generation := 0#u64 }
+
+theorem missing_row_mut :
+    testMem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut testHost.rows 1#usize =
+      ok (none, fun _ => testHost.rows) := by
+  simp [testMem, sliceRows, testHost, sl1]
+
+theorem call_missing :
+    Tcp.call testMem testHost 0#u64 missingName .Close =
+      ok (.Gone .ConnectionDoesNotExist, testHost) := by
+  unfold Tcp.call
+  simp [missingName, missing_row_mut]
+
+theorem connect_missing :
+    Tcp.connect testMem testHost 1#usize groupEnds 0#u64 =
+      ok (.Err .InsufficientResources, testHost) := by
+  unfold Tcp.connect
+  simp [missing_row_mut]
+
+theorem listen_missing :
+    Tcp.listen testMem testHost 1#usize 80#u16 .Any =
+      ok (.Err .InsufficientResources, testHost) := by
+  unfold Tcp.listen
+  simp [missing_row_mut]
+
+theorem take_full :
+    Tcp.take testMem testHost v4 (sl []) .Taken 0#u64 = ok (.Untaken, testHost) := by
+  unfold Tcp.take
+  simp [testMem, asRefOwed, testHost, sl1]
+  have heq : 1#usize = Slice.len (sl1 owedRst) := UScalar.eq_of_val_eq (by simp [sl1])
+  simp [heq]
+
+theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by
+  simp [syns_of, plainDatagram]
+
+#rfc_acceptance TcpLayerCalls.call_rfc
+  (witness := ⟨Unit, Slice U8, Slice (Option (conn.Conn (Slice U8))), Slice Owed, Unit, testMem,
+    testHost, testHost, 0#u64, missingName, .Close, .Gone .ConnectionDoesNotExist,
+    .ipv4 0 0, [], 0, [], none, fun _ => testHost.rows, missing_row_mut, call_missing, trivial⟩)
+  (mutant Tcp.call := fun _ s _ _ _ => ok (.Taken, s))
+  (refutes := fun claim => by
+    have h := (claim (mem := testMem) testHost testHost 0#u64 missingName .Close .Taken
+      (.ipv4 0 0) ([] : List (TcpProtoSpec.Entry Unit)) 0 [] none (fun _ => testHost.rows)
+      missing_row_mut rfl).1 rfl
+    exact absurd h (by simp))
+  (pin := 16463843779581427759)
+
+#rfc_acceptance TcpLayerCalls.connect_rfc
+  (witness := ⟨Unit, Slice U8, Slice (Option (conn.Conn (Slice U8))), Slice Owed, Unit, testMem,
+    testHost, testHost, 1#usize, groupEnds, 0#u64, .Err .InsufficientResources,
+    .ipv4 1 3758096385, [], 0, none, none, fun _ => testHost.rows,
+    missing_row_mut, connect_missing, no_refusals _, trivial⟩)
+  (mutant Tcp.connect := fun _ s _ _ _ => ok (.Ok { row := 0#usize, generation := 0#u64 }, s))
+  (refutes := fun claim => by
+    have h := (claim (mem := testMem) testHost testHost 1#usize groupEnds 0#u64
+      (.Ok { row := 0#usize, generation := 0#u64 }) (.ipv4 1 3758096385)
+      ([] : List (TcpProtoSpec.Entry Unit)) 0 none none (fun _ => testHost.rows)
+      missing_row_mut rfl (no_refusals _)).1 rfl
+    exact absurd h.1 (by simp))
+  (pin := 2759847478297060008)
+
+#rfc_acceptance TcpLayerCalls.listen_call_rfc
+  (witness := ⟨Unit, Slice U8, Slice (Option (conn.Conn (Slice U8))), Slice Owed, Unit, testMem,
+    testHost, testHost, 1#usize, 80#u16, .Any, .Err .InsufficientResources,
+    .ipv4 0 0, [], 0, none, none, fun _ => testHost.rows,
+    missing_row_mut, listen_missing, no_refusals _, trivial⟩)
+  (mutant Tcp.listen := fun _ s _ _ _ => ok (.Ok { row := 0#usize, generation := 0#u64 }, s))
+  (refutes := fun claim => by
+    have h := (claim (mem := testMem) testHost testHost 1#usize 80#u16 .Any
+      (.Ok { row := 0#usize, generation := 0#u64 }) (.ipv4 0 0)
+      ([] : List (TcpProtoSpec.Entry Unit)) 0 none none (fun _ => testHost.rows)
+      missing_row_mut rfl (no_refusals _)).1 rfl
+    exact absurd h.1 (by simp))
+  (pin := 14551695300485177966)
+
+#rfc_acceptance TcpLayerCalls.take_dispatch_rfc
+  (witness := ⟨Unit, Slice U8, Slice (Option (conn.Conn (Slice U8))), Slice Owed, testMem,
+    lawfulOwed, testHost, testHost, [some row], 1#usize, plainDatagram, v4, sl [], .Taken, 0#u64,
+    .Untaken, testHost_count, rfl, fun _ _ => by simp [testMem, sliceRows, testHost, sl1],
+    plain_syns_of, take_full, trivial⟩)
+  (mutant Tcp.take := fun _ s _ _ _ _ => ok (.Dropped, s))
+  (refutes := fun claim => by
+    have h := (claim (mem := testMem) lawfulOwed testHost testHost [some row] 1#usize
+      plainDatagram v4 (sl []) .Taken 0#u64 .Dropped testHost_count rfl
+      (fun _ _ => by simp [testMem, sliceRows, testHost, sl1]) plain_syns_of rfl).1
+      (by simp [testHost, lawfulOwed, sl1])
+    exact absurd h.1 (by simp))
+  (pin := 9547175053687898289)
+
+#rfc_acceptance TcpLayerCalls.prepare_emit_reset_rfc
+  (witness := ⟨Unit, Slice U8, Slice (Option (conn.Conn (Slice U8))), Slice Owed, testMem,
+    lawfulOwed, testHost, 0#u64, sl (List.replicate 20 0#u8), ackSegR, emptyAck, .Reset 0#u32,
+    by simp [testHost, lawfulOwed, sl1], by simp [testHost, lawfulOwed, sl1],
+    by simp [testHost], by simp [sl, Slice.length], rfl, rfl, by decide,
+    by simp [ackSegR, emptyAck], by simp [ackSegR], by decide, ack_reset_for,
+    ⟨by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck],
+     by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck]⟩,
+    ⟨by simp [testHost, lawfulOwed, sl1, owedRst],
+     by simp [testHost, lawfulOwed, sl1, owedRst],
+     by simp [testHost, lawfulOwed, sl1, owedRst]⟩, trivial⟩)
+  (mutant Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit :=
+    fun _ s _ out => ok (s, out))
+  (refutes := fun claim => by
+    obtain ⟨-, hdr, s1, -, -, -, -, s2, out', r, hemit, -, henc, -⟩ :=
+      claim (mem := testMem) lawfulOwed testHost 0#u64 (sl (List.replicate 20 0#u8)) ackSegR
+        emptyAck (.Reset 0#u32) (by simp [testHost, lawfulOwed, sl1])
+        (by simp [testHost, lawfulOwed, sl1]) (by simp [testHost]) (by simp [sl, Slice.length])
+        rfl rfl (by decide) (by simp [ackSegR, emptyAck]) (by simp [ackSegR]) (by decide)
+        ack_reset_for
+        ⟨by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck],
+         by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck]⟩
+        ⟨by simp [testHost, lawfulOwed, sl1, owedRst],
+         by simp [testHost, lawfulOwed, sl1, owedRst],
+         by simp [testHost, lawfulOwed, sl1, owedRst]⟩
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hemit)
+    have hdec := henc.1
+    revert hdec
+    simp [testHost, lawfulOwed, sl1, owedRst, v4, sl, TcpProtoSpec.decode, TcpProtoSpec.parseHeader,
+      TcpProtoSpec.byteAt, TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
+  (pin := 12359919992349437530)
 
 end TcpLayerAcceptance

@@ -45,3 +45,12 @@ package layerTcp where
 
 -- RFC 9293 sections 3.3.1, 3.5.2, 3.9.1.1, 3.10.7.1-2: host dispatch, CLOSED and LISTEN.
 @[default_target] lean_lib TcpLayerDispatch
+
+-- RFC 9293 section 3.10.7.3 and RFC 7323 section 2.2: SYN-SENT arrival against rfc/tcp.
+@[default_target] lean_lib TcpLayerSynSent
+
+-- RFC 5681 sections 3.1, 3.2 and 4.1: congestion control against rfc/tcp.
+@[default_target] lean_lib TcpLayerCongestion
+
+-- Host-level API, ingress dispatch, and egress reset pipeline against rfc/tcp.
+@[default_target] lean_lib TcpLayerCalls
