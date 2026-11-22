@@ -60,7 +60,7 @@ def zero16 : Std.Array U8 16#usize := Std.Array.make 16#usize (List.replicate 16
     simp [Icmp4HasError, icmp4MinLength, icmpType, byteAt] at h
     revert h
     decide)
-  (pin := 12626206579245049960)
+  (pin := 17288507944745989334)
 
 #rfc_acceptance IcmpHeaderRfc.icmp6_header_decode
   (witness := ⟨[], trivial⟩)
@@ -72,7 +72,7 @@ def zero16 : Std.Array U8 16#usize := Std.Array.make 16#usize (List.replicate 16
     simp [Icmp6HasError, icmp6IsKnown, icmpType, byteAt] at this
     revert this
     decide)
-  (pin := 5865496233910951387)
+  (pin := 11483154907179667704)
 
 /-- A twenty-octet IPv4 header: version 4, IHL 5, Total Length 20. -/
 def v4Min : List U8 :=
@@ -88,43 +88,15 @@ def v4Min : List U8 :=
     simp [Ipv4HasError, v4Ihl, v4HeaderLen, v4TotalLength, byteAt, be16, beNat, List.range_succ] at h
     revert h
     decide)
-  (pin := 11616318367916051975)
+  (pin := 15302330547792267147)
 
 #rfc_coverage (spec := IpProtoSpec)
-  -- Covered: each rule with the theorem that states it.
-  FictionetSpec.Ip.v6Version => Ipv6HeaderRfc.ipv6_header_decode
-  FictionetSpec.Ip.v6TrafficClass => Ipv6HeaderRfc.ipv6_header_decode
-  FictionetSpec.Ip.v6FlowLabel => Ipv6HeaderRfc.ipv6_header_decode
-  FictionetSpec.Ip.v6PayloadLength => Ipv6HeaderRfc.ipv6_header_decode
-  FictionetSpec.Ip.v6NextHeader => Ipv6HeaderRfc.ipv6_header_decode
-  FictionetSpec.Ip.v6HopLimit => Ipv6HeaderRfc.ipv6_header_decode
-  FictionetSpec.Ip.v6Src => Ipv6HeaderRfc.ipv6_header_decode
-  FictionetSpec.Ip.v6Dst => Ipv6HeaderRfc.ipv6_header_decode
-  FictionetSpec.Ip.beNat => Ipv6HeaderRfc.ipv6_header_encode
-  FictionetSpec.Ip.icmpType => IcmpHeaderRfc.icmp4_header_decode
-  FictionetSpec.Ip.icmpCode => IcmpHeaderRfc.icmp4_header_decode
-  FictionetSpec.Ip.icmp4MinLength => IcmpHeaderRfc.icmp4_header_decode
-  FictionetSpec.Ip.icmp4CodeZeroTypes => IcmpHeaderRfc.icmp4_header_decode
-  FictionetSpec.Ip.icmp4Meaning => IcmpHeaderRfc.icmp4_header_decode
-  FictionetSpec.Ip.icmp6IsKnown => IcmpHeaderRfc.icmp6_header_decode
-  FictionetSpec.Ip.icmp6Meaning => IcmpHeaderRfc.icmp6_header_decode
+  -- Covered: each rule with the theorem that states it. The theorems also state the layout
+  -- the rules are written in (`v4Version` to `v4Dst`, `frameIpv4Options`, `v6Version` to
+  -- `v6Dst`, `icmpType`, `icmpCode`, `icmp4Meaning`, `icmp6Meaning`, ...): those return numbers,
+  -- flags and messages, not propositions, so they are no rules and are not counted here.
   FictionetSpec.Ip.ChecksumVerifies => Ipv4HeaderRfc.ipv4_header_decode
   FictionetSpec.Ip.V4HeaderTrusted => Ipv4HeaderRfc.ipv4_header_decode
-  FictionetSpec.Ip.v4Version => Ipv4HeaderRfc.ipv4_header_decode
-  FictionetSpec.Ip.v4Ihl => Ipv4HeaderRfc.ipv4_header_decode
-  FictionetSpec.Ip.v4HeaderLen => Ipv4HeaderRfc.ipv4_header_decode
-  FictionetSpec.Ip.v4Tos => Ipv4HeaderRfc.ipv4_header_decode
-  FictionetSpec.Ip.v4TotalLength => Ipv4HeaderRfc.ipv4_header_decode
-  FictionetSpec.Ip.v4Identification => Ipv4HeaderRfc.ipv4_header_decode
-  FictionetSpec.Ip.v4ReservedFlag => Ipv4HeaderRfc.ipv4_header_decode
-  FictionetSpec.Ip.v4DF => Ipv4HeaderRfc.ipv4_header_decode
-  FictionetSpec.Ip.v4MF => Ipv4HeaderRfc.ipv4_header_decode
-  FictionetSpec.Ip.v4FragmentOffset => Ipv4HeaderRfc.ipv4_header_decode
-  FictionetSpec.Ip.v4Ttl => Ipv4HeaderRfc.ipv4_header_decode
-  FictionetSpec.Ip.v4Protocol => Ipv4HeaderRfc.ipv4_header_decode
-  FictionetSpec.Ip.v4Src => Ipv4HeaderRfc.ipv4_header_decode
-  FictionetSpec.Ip.v4Dst => Ipv4HeaderRfc.ipv4_header_decode
-  FictionetSpec.Ip.frameIpv4Options => Ipv4HeaderRfc.ipv4_header_decode
   -- IPv4: the reader covers the header-level errors (`.truncated` inside the header, `.badVersion`, `.badIhl`, `.badChecksum`, `.badTotalLength`, `.reservedFlag`) and the options framing (`.optionNoLength`, `.optionBadLength`, `.nonzeroPadding`); the contents of each option (pointers, flags, Router Alert length, duplicates), `.fragmentMisaligned` and Total Length against the datagram are not checked by the reader, which ends at the header. The emitter (`PutIpv4`) has no theorem against `Ipv4Encodes` yet: it frames the options but does not check their contents. RFC 1812 5.2.2 (`V4BadIhlReportable`) is a router reporting rule.
   FictionetSpec.Ip.V4BadIhlReportable => not covered
   FictionetSpec.Ip.Ipv4OptionsError => not covered
