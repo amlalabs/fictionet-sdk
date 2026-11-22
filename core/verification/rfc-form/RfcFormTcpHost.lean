@@ -1,0 +1,923 @@
+import RfcFormTcp
+import TcpProtoSpec.Lookup
+import AddressesRoutes
+
+/-! # `rfc/tcp` read as core's `Rfc`, for a whole host
+
+`TcpProtoSpec.form` (`RfcFormTcp.lean`) reads one TCP part: one
+connection's incarnations, over one fixed `Network`. A host holds many
+connection records, and `rfc/tcp` states what happens between them: which
+record an arriving segment reaches (`Lookup.Dispatch`), what a segment no
+connection takes is answered with (`ClosedOk`, §3.10.7.1), what a record in
+LISTEN does with one (`ListenOk`, §3.10.7.2), and what a passive OPEN may do
+to the records already there (`HostOpenOk`, MUST-41 and MUST-42). This file
+reads these together with every record's connection logs.
+
+The host's events (`HostEv`):
+
+* `conn nm x`: an event of the connection record named `nm` (an event of
+  the connection form, `Ev`), with the socket pair it is for when it takes
+  or gives a segment, and for an OPEN what the OPEN names.
+* `closed`: a segment processed in CLOSED, with its reply.
+* `listen`: a segment a record in LISTEN took and ignored or answered with
+  a reset, outside the record's connection log. A segment a record in
+  LISTEN takes to open a connection is an event of that record: "A
+  connection starts; its log begins with this segment"
+  (`ListenOutcome.opens`); one it ignores or answers may be too.
+* `ignored`: a SYN the address rules have TCP ignore, dropped before any
+  record sees it (MUST-57, MUST-63; `Lookup.Went.ignored`).
+* `discarded`: octets IP handed TCP that are not a segment, dropped before
+  any record sees them (`Received net bs (.drop e)`, MUST-3).
+* `refused`: a passive OPEN that returned an error (`HostEntry.refused`).
+
+`Allowed` (`HostReads`): each record's events are read as connection logs,
+each checked by `rfc/tcp`'s endpoint rules (`EndpointTrace`) for the pair it
+is for, as `TcpProtoSpec.form` reads them (`RecReads`); every arriving
+segment went where `Lookup.Dispatch` says, given the records the host held
+at that point of the log (`held`); every CLOSED reply meets `ClosedOk` (in
+`Dispatch`); every LISTEN outcome meets `ListenOk`; and the host's OPEN log
+meets `HostOpenOk`. `Finished`: every record's connection logs are finished
+as the connection form says (`EndpointFinished`).
+
+A record's connection logs need not all be for one pair. A record in LISTEN
+has no remote socket until a SYN fills it in (§3.10.7.2: "If the listen was
+not fully specified (i.e., the remote socket was not fully specified), then
+the unspecified fields should be filled in now"), and a connection from a
+passive OPEN may return to LISTEN (§3.10.7.4: "If this connection was
+initiated with a passive OPEN (i.e., came from the LISTEN state), then
+return this connection to LISTEN state and return") and be filled in again
+by a SYN from another socket. So each connection log of a record carries its
+own pair (`Inc`), kept from one log to the next except by a log that starts
+afresh or in LISTEN and has events of its own (`PairsLinked`). With one pair for all of a record's events, the
+record's reading is the connection form's (`record_iff_form`,
+`record_finished_iff`), and so is a host of one record
+(`allowed_one_record_iff`, `finished_one_record_iff`).
+
+* Below: a segment from IP with its source and destination addresses, and
+  what else IP hands a record (`FromIp`).
+* Above: an OPEN, with what it names, and the other calls on a record.
+* Up: the name an OPEN returned, what TCP tells a record's application, and
+  a refused passive OPEN.
+* Down: a record's segments and advice to IP, from its local address to its
+  remote one, and the host's resets for segments no connection took.
+-/
+
+/- RFC 9293 §3.9.1.1, verbatim:
+
+     A local connection name will be returned to the user by the TCP
+     implementation.  The local connection name can then be used as a
+     shorthand term for the connection defined by the <local socket,
+     remote socket> pair.
+-/
+
+/- RFC 9293 §3.9.2, verbatim:
+
+     Any lower-level protocol will have to provide the source address,
+     destination address, and protocol fields, and some way to determine
+     the "TCP length", both to provide the functional equivalent service
+     of IP and to be used in the TCP checksum.
+-/
+
+open Machines
+
+namespace TcpProtoSpec
+
+variable {Message : Type}
+
+/-- The event takes or gives a segment, or advice for its path: what goes
+below or down with the addresses of its pair. -/
+def Ev.addressed : Ev Message → Bool
+  | .entry (.sent ..) | .entry (.received ..) | .entry (.negativeAdvice _) => true
+  | .dropped .. | .reset .. => true
+  | _ => false
+
+/-- The local port, remote port and local address of the segment the event
+takes or gives: of a segment sent, of one received, and as the header reads
+of octets dropped or reset. -/
+def Ev.ends : Ev Message → Option (UInt16 × UInt16 × Nat)
+  | .entry (.sent x m) => some (x.seg.header.srcPort, x.seg.header.dstPort, m.localAddress)
+  | .entry (.received x m) => some (x.seg.header.dstPort, x.seg.header.srcPort, m.localAddress)
+  | .dropped _ s _ | .reset _ s _ =>
+    some ((parseHeader s.bytes).dstPort, (parseHeader s.bytes).srcPort, s.ip.localAddress)
+  | _ => none
+
+/-- The OPEN call of the event: an OPEN carried out or refused. -/
+def Ev.openCall : Ev Message → Option UserCall
+  | .entry (.user _ c) | .entry (.refused _ c _) =>
+    match c with
+    | .openActive .. | .openPassive .. => some c
+    | _ => none
+  | _ => none
+
+/-- The event is an OPEN carried out: it returns a local connection name. -/
+def Ev.isOpen : Ev Message → Bool
+  | .entry (.user _ (.openActive ..)) | .entry (.user _ (.openPassive ..)) => true
+  | _ => false
+
+namespace HostForm
+
+open Lookup
+
+/-- An IP address: 32 bits for IPv4, 128 for IPv6 (the shared
+`AddressesRoutes.Address`). -/
+abbrev Address := AddressesRoutes.Address
+
+/-- The IP layer of a socket pair: its local address is the `Network`'s
+source (`Network.localAddress`), its remote address the destination. None
+when the two addresses are of different IP versions. -/
+def network (p : Pair Address) : Option Network :=
+  match p.localSocket.address, p.remoteSocket.address with
+  | .v4 l, .v4 r => some (.ipv4 l r)
+  | .v6 l, .v6 r => some (.ipv6 l r)
+  | _, _ => none
+
+/-- What an OPEN names beside its `UserCall` (RFC 9293 §3.9.1.1, "OPEN
+(local port, remote socket, active/passive ...)"): an active OPEN its local
+port and remote socket; a passive OPEN what it awaits (`Lookup.Awaits`). -/
+inductive Opens where
+  | active (localPort : UInt16) (remote : Socket Address)
+  | passive (l : Awaits Address)
+
+/-- An event of a connection record: the connection form's event, the
+pair it is for when it takes or gives a segment, and what an OPEN names. -/
+structure Tagged (Message : Type) where
+  pair : Option (Pair Address)
+  opens : Option Opens
+  ev : Ev Message
+
+/-- A segment that arrived and that no record logged: its addresses, its
+octets with IP's facts, and the segment they decode as. -/
+structure Arriving where
+  source : Address
+  destination : Address
+  s : SegmentIn
+  seg : Segment
+
+/-- What IP handed up with it. -/
+def Arriving.arrival (a : Arriving) : Arrival :=
+  ⟨a.seg, a.s.facts.broadcastDestination, a.s.facts.sourceValid, a.s.facts.more, a.s.facts.ce,
+    a.s.facts.returnRoute⟩
+
+/-- The pair it arrived for: its destination is the local socket. -/
+def Arriving.pair (a : Arriving) : Pair Address :=
+  ⟨⟨a.destination, a.seg.header.dstPort⟩, ⟨a.source, a.seg.header.srcPort⟩⟩
+
+/-- Its octets are the segment: `Received` accepts them over the IP layer
+of its addresses. -/
+def Arriving.Accepted (a : Arriving) : Prop :=
+  ∃ net, network a.pair = some net ∧ Received net a.s.bytes (.accept a.seg)
+
+/-- A reply the host sends for it: octets that are the segment over the
+same IP layer (`Encodes`). -/
+def ReplyOk (a : Arriving) : Option (Segment × Bytes) → Prop
+  | none => True
+  | some (r, bs) => ∃ net, network a.pair = some net ∧ Encodes net r bs
+
+/-- The LISTEN outcome of a reply or none. -/
+def outcome : Option (Segment × Bytes) → ListenOutcome
+  | none => .ignore
+  | some (r, _) => .reply r
+
+/-- An event of the host. -/
+inductive HostEv (Message : Type) where
+  /-- An event of the connection record `nm`. -/
+  | conn (nm : Nat) (x : Tagged Message)
+  /-- A segment processed in CLOSED, with the reply, if any (§3.10.7.1). -/
+  | closed (t : Nat) (a : Arriving) (reply : Option (Segment × Bytes))
+  /-- A segment the record `nm` in LISTEN took, ignored or answered with
+  the reply (§3.10.7.2). -/
+  | listen (t : Nat) (nm : Nat) (a : Arriving) (reply : Option (Segment × Bytes))
+  /-- A SYN dropped before any record saw it (MUST-57, MUST-63). -/
+  | ignored (t : Nat) (a : Arriving)
+  /-- Octets dropped before any record saw them, for the error they have. -/
+  | discarded (t : Nat) (source destination : Address) (s : SegmentIn) (e : DecodeError)
+  /-- A passive OPEN that returned an error. -/
+  | refused (t : Nat) (l : Awaits Address) (localAddress : Option Nat) (why : OpenRefusal)
+
+/-- What IP hands the host. -/
+inductive Below (Message : Type) where
+  /-- A segment, with its source and destination addresses. -/
+  | segment (source destination : Address) (s : SegmentIn)
+  /-- What else IP hands the record `nm`. -/
+  | conn (nm : Nat) (x : FromIp Message)
+
+/-- What the application asks of the host. -/
+inductive Above where
+  /-- An OPEN: it names no record; the host returns one. -/
+  | opens (o : Opens) (c : UserCall)
+  /-- Another call, on the record `nm`. -/
+  | call (nm : Nat) (c : UserCall)
+
+/-- What the host tells the application. -/
+inductive Up where
+  /-- The local connection name an OPEN returned. -/
+  | named (nm : Nat)
+  /-- What TCP tells the application of the record `nm`. -/
+  | user (nm : Nat) (u : ToUser)
+  /-- A passive OPEN returned an error. -/
+  | openRefused (why : OpenRefusal)
+
+/-- What the host gives IP. -/
+inductive Down where
+  /-- A record's segment or advice, with its source and destination
+  addresses. -/
+  | conn (source destination : Address) (d : ToIp)
+  /-- A reset the host sends for a segment no connection took, with its
+  source and destination addresses. -/
+  | reply (source destination : Address) (bytes : Bytes)
+
+def Tagged.below (nm : Nat) (x : Tagged Message) : List (Below Message) :=
+  x.ev.below.flatMap fun b => match b, x.pair with
+    | .segment s, some p => [.segment p.remoteSocket.address p.localSocket.address s]
+    | .segment _, none => []
+    | b, _ => [.conn nm b]
+
+def Tagged.above (nm : Nat) (x : Tagged Message) : List Above :=
+  x.ev.above.map fun c => match x.opens with
+    | some o => .opens o c
+    | none => .call nm c
+
+def Tagged.up (nm : Nat) (x : Tagged Message) : List Up :=
+  (if x.ev.isOpen then [.named nm] else []) ++ x.ev.up.map (.user nm)
+
+def Tagged.down (x : Tagged Message) : List Down :=
+  match x.pair with
+  | some p => x.ev.down.map (.conn p.localSocket.address p.remoteSocket.address)
+  | none => []
+
+def HostEv.below : HostEv Message → List (Below Message)
+  | .conn nm x => x.below nm
+  | .closed _ a _ | .listen _ _ a _ | .ignored _ a => [.segment a.source a.destination a.s]
+  | .discarded _ src dst s _ => [.segment src dst s]
+  | .refused .. => []
+
+def HostEv.above : HostEv Message → List Above
+  | .conn nm x => x.above nm
+  | .refused _ l la _ => [.opens (.passive l) (.openPassive la)]
+  | _ => []
+
+def HostEv.up : HostEv Message → List Up
+  | .conn nm x => x.up nm
+  | .refused _ _ _ why => [.openRefused why]
+  | _ => []
+
+def HostEv.down : HostEv Message → List Down
+  | .conn _ x => x.down
+  | .closed _ a r | .listen _ _ a r =>
+    match r with
+    | some (_, bs) => [.reply a.destination a.source bs]
+    | none => []
+  | _ => []
+
+def HostEv.time : HostEv Message → Option Nat
+  | .conn _ x => x.ev.time
+  | .closed t .. | .listen t .. | .ignored t _ | .discarded t .. | .refused t .. => some t
+
+/-! ## A record's connection logs -/
+
+/-- What an OPEN names fits the pair of its connection log: an active OPEN
+its local port and remote socket; a passive OPEN's local address is the one
+its `UserCall` gives. An event that is no OPEN names nothing. -/
+def OpensOk (p : Pair Address) : Option Opens → Option UserCall → Prop
+  | none, none => True
+  | some (.active port remote), some (.openActive ..) =>
+    p.localSocket.port = port ∧ p.remoteSocket = remote
+  | some (.passive l), some (.openPassive la) => la = l.address.map AddressesRoutes.Address.value
+  | _, _ => False
+
+/-- An event fits the pair `p`: a segment it takes or gives is for the
+pair's ports (§3.3.1, "A pair of sockets uniquely identifies each
+connection") and its local address, and what an OPEN names fits. -/
+def Fits (p : Pair Address) (x : Tagged Message) : Prop :=
+  (∀ lp rp la, x.ev.ends = some (lp, rp, la) →
+    lp = p.localSocket.port ∧ rp = p.remoteSocket.port ∧
+      la = p.localSocket.address.value) ∧
+  OpensOk p x.opens x.ev.openCall
+
+/-- An event of a connection log for `p`: the pair it names, if any, is
+`p`; one that takes or gives a segment names it; and it fits `p`. -/
+def TagOk (p : Pair Address) (x : Tagged Message) : Prop :=
+  (∀ q, x.pair = some q → q = p) ∧ (x.ev.addressed = true → x.pair = some p) ∧ Fits p x
+
+/-- One connection log of a record (`Conn`), and the pair it is for. -/
+structure Inc (Message : Type) extends Conn Message where
+  pair : Pair Address
+
+/-- The connection log the `k`-th of the record's own events is in. -/
+def incAt : List (Inc Message) → Nat → Option (Inc Message)
+  | [], _ => none
+  | c :: rest, k => if k < c.own.length then some c else incAt rest (k - c.own.length)
+
+/-- The connection log a record is in after its first `k` own events, and
+that log so far. At the end of one log the record is in the next, which
+starts where the one before ended (`Follows`). -/
+def current : List (Inc Message) → Nat → Option (Inc Message × List (Ev Message))
+  | [], _ => none
+  | [c], k => some (c, c.carried ++ c.own.take k)
+  | c :: d :: rest, k =>
+    if k < c.own.length then some (c, c.carried ++ c.own.take k)
+    else current (d :: rest) (k - c.own.length)
+
+/-- Each log keeps the pair of the one before, except one that starts
+afresh or in LISTEN with events of its own: those may be for another pair. -/
+def PairsLinked : List (Inc Message) → Prop
+  | c :: d :: rest =>
+    (d.pair = c.pair ∨ ((d.start = .listen ∨ d.start = .fresh) ∧ d.own ≠ [])) ∧
+      PairsLinked (d :: rest)
+  | _ => True
+
+/-- `ReopenOk` of each reopened log and the log before it, over the IP
+layer of their pair, as `Reopens`. -/
+def IncReopens {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (tolPpm : Nat) :
+    List (Inc Message) → Prop
+  | b :: c :: rest =>
+    (c.start = .reopened → ∀ net, network b.pair = some net →
+      ReopenOk cfgOf secret net tolPpm b.agreed b.proto c.agreed c.proto
+        (proj (entries (resumedOwn (rest.map Inc.toConn))))) ∧
+      IncReopens cfgOf secret tolPpm (c :: rest)
+  | _ => True
+
+/-- A connection log is correct for its pair: the events it adds meet
+`Ev.Ok` and it is a correct endpoint log (`EndpointTrace`), both over the IP
+layer of its pair. -/
+def Inc.Ok {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (tolPpm : Nat)
+    (cfg : EndpointConfig) (c : Inc Message) : Prop :=
+  ∃ net, network c.pair = some net ∧ (∀ e ∈ c.own, e.Ok net) ∧
+    EndpointTrace cfgOf secret net tolPpm cfg c.agreed (entries c.log)
+
+/-- A connection log is finished for its pair (`EndpointFinished`). -/
+def Inc.Finished {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (tolPpm : Nat)
+    (cfg : EndpointConfig) (c : Inc Message) : Prop :=
+  ∃ net, network c.pair = some net ∧
+    EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)
+
+/-- A record's events `log` read as the connection logs `cs`, as `Reads`
+reads a part's: the first starts fresh, each later one follows the one
+before, the reopened ones meet `ReopenOk`, the record's events are the
+logs' own events in order, each for the pair of its log, and every log is
+correct for its pair. -/
+def RecReads {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (tolPpm : Nat)
+    (cfg : EndpointConfig) (log : List (Tagged Message)) (cs : List (Inc Message)) : Prop :=
+  (∃ c rest, cs = c :: rest ∧ c.start = .fresh ∧ c.carried = []) ∧
+  Linked none (cs.map Inc.toConn) ∧ PairsLinked cs ∧ IncReopens cfgOf secret tolPpm cs ∧
+  log.map Tagged.ev = (cs.map fun c => c.own).flatten ∧
+  (∀ k x, log[k]? = some x → ∃ c, incAt cs k = some c ∧ TagOk c.pair x) ∧
+  ∀ c ∈ cs, c.Ok cfgOf secret tolPpm cfg
+
+/-- `P` holds of every log not superseded, as `AllLive`. -/
+def IncLive (P : Inc Message → Prop) : List (Inc Message) → Prop
+  | [] => True
+  | c :: rest => (¬ Superseded (rest.map Inc.toConn) → P c) ∧ IncLive P rest
+
+/-! ## The records a host holds -/
+
+/-- The records named in the log. -/
+def names : List (HostEv Message) → List Nat
+  | [] => []
+  | .conn nm _ :: rest => nm :: names rest
+  | _ :: rest => names rest
+
+/-- The events of the record `nm`. -/
+def subLog (nm : Nat) : List (HostEv Message) → List (Tagged Message)
+  | [] => []
+  | .conn n x :: rest => if n = nm then x :: subLog nm rest else subLog nm rest
+  | _ :: rest => subLog nm rest
+
+/-- What the latest passive OPEN of the record awaits. -/
+def awaitsAt (nm : Nat) (pre : List (HostEv Message)) : Option (Awaits Address) :=
+  ((subLog nm pre).filterMap fun x =>
+    if x.ev.isOpen then
+      match x.opens with
+      | some (.passive l) => some l
+      | _ => none
+    else none).getLast?
+
+/-- The connection log has a passive OPEN. -/
+def listens (l : List (Ev Message)) : Bool :=
+  (entries l).any fun e => match e with
+    | .user _ (.openPassive _) => true
+    | _ => false
+
+/-- What a record holds after its first `k` own events: a TCB of its pair
+when its connection log has not ended and is past LISTEN (`Phase.start`);
+a record in LISTEN that awaits `aw` when its log is a passive OPEN's that
+has not ended and is in LISTEN; else nothing. -/
+def stateOf (cs : List (Inc Message)) (k : Nat) (aw : Option (Awaits Address)) :
+    Records Address :=
+  match current cs k with
+  | none => ⟨[], []⟩
+  | some (c, l) =>
+    if ended (proj (entries l)) then ⟨[], []⟩
+    else if phase c.agreed (proj (entries l)) == .start then
+      match aw with
+      | some w => if listens l then ⟨[], [w]⟩ else ⟨[], []⟩
+      | none => ⟨[], []⟩
+    else ⟨[c.pair], []⟩
+
+/-- What the record `nm` holds after the events `pre`, its events read as
+`cs nm`. -/
+def recordAt (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) (nm : Nat) :
+    Records Address :=
+  stateOf (cs nm) (subLog nm pre).length (awaitsAt nm pre)
+
+/-- The records the host holds after the events `pre` (`Lookup.Records`). -/
+def held (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) : Records Address :=
+  ⟨(names pre).flatMap fun nm => (recordAt cs pre nm).tcbs,
+    (names pre).flatMap fun nm => (recordAt cs pre nm).listening⟩
+
+/-- The record `nm` is where the segment went: the TCB of the pair, or the
+record in LISTEN that awaits it. -/
+def Holds (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) (nm : Nat) :
+    Went Address → Prop
+  | .tcb p => (recordAt cs pre nm).tcbs = [p]
+  | .listen l => (recordAt cs pre nm).listening = [l]
+  | _ => False
+
+/-- The pair a segment a record received arrived for: the addresses of the
+record's pair and the segment's ports. -/
+def pairOf (p : Pair Address) (x : Rx) : Pair Address :=
+  ⟨⟨p.localSocket.address, x.seg.header.dstPort⟩, ⟨p.remoteSocket.address, x.seg.header.srcPort⟩⟩
+
+/-- What a record's log did with a segment it took in LISTEN meets
+`ListenOk`: dropped with no reply, the outcome `ignore`; dropped with a reset
+owed, the outcome `reply` (the reset itself is the log's, `RstFormOk` by its
+reply rules); processed, the outcome `opens`. No other action is a LISTEN
+outcome. -/
+def ListenLogged (x : Rx) : Prop :=
+  match x.d.action with
+  | .dropSilent => ListenOk x.arrival .ignore
+  | .replyRst => ∃ r, ListenOk x.arrival (.reply r)
+  | .process => ListenOk x.arrival .opens
+  | _ => False
+
+/-- The host rules of one event after the events `pre`: a segment a record
+received went there by `Lookup.Dispatch`, and if it went to a record in
+LISTEN what the record did meets `ListenOk` (`ListenLogged`); octets a record dropped or reset
+went to the TCB of their pair; a segment processed in CLOSED went there by
+`Dispatch`, with the reply `ClosedOk` allows; a segment a record in LISTEN
+ignored or answered went there by `Dispatch`, with an outcome `ListenOk`
+allows; a SYN dropped before any record is one `Dispatch` lets the host
+drop; octets dropped before any record have the error (`Received`); a
+refused passive OPEN gives the local address it awaits. -/
+def EvOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) : HostEv Message → Prop
+  | .conn nm x =>
+    match x.ev, x.pair with
+    | .entry (.received r _), some p =>
+      ∃ w, Dispatch (held cs pre) (pairOf p r) r.arrival w ∧ Holds cs pre nm w ∧
+        ∀ l, w = .listen l → ListenLogged r
+    | .dropped .., some p | .reset .., some p => Holds cs pre nm (.tcb p)
+    | _, _ => True
+  | .closed _ a reply =>
+    a.Accepted ∧ ReplyOk a reply ∧
+      Dispatch (held cs pre) a.pair a.arrival (.closed (reply.map Prod.fst))
+  | .listen _ nm a reply =>
+    a.Accepted ∧ ReplyOk a reply ∧
+      ∃ l, Dispatch (held cs pre) a.pair a.arrival (.listen l) ∧ Holds cs pre nm (.listen l) ∧
+        ListenOk a.arrival (outcome reply)
+  | .ignored _ a => a.Accepted ∧ Dispatch (held cs pre) a.pair a.arrival .ignored
+  | .discarded _ src dst s e =>
+    ∃ net, network ⟨⟨dst, (parseHeader s.bytes).dstPort⟩, ⟨src, (parseHeader s.bytes).srcPort⟩⟩ =
+      some net ∧ Received net s.bytes (.drop e)
+  | .refused _ l la _ => la = l.address.map AddressesRoutes.Address.value
+
+/-- The host's log as `rfc/tcp`'s `HostEntry` log: each record's endpoint
+log entries, and the refused passive OPENs. -/
+def hostEntries : List (HostEv Message) → List (HostEntry Message)
+  | [] => []
+  | .conn nm x :: rest => (entries [x.ev]).map (HostEntry.conn nm) ++ hostEntries rest
+  | .refused t l _ why :: rest => HostEntry.refused t l.port why :: hostEntries rest
+  | _ :: rest => hostEntries rest
+
+/-- The host rules of the log: every event's after the events before it,
+and `HostOpenOk` of its OPEN log, with each record's agreed values those of
+its first connection log. -/
+def HostRules (log : List (HostEv Message)) (cs : Nat → List (Inc Message)) : Prop :=
+  (∀ i e, log[i]? = some e → EvOk cs (log.take i) e) ∧
+  ∀ agreedOf : Nat → Agreed,
+    (∀ nm ∈ names log, ∀ c rest, cs nm = c :: rest → agreedOf nm = c.agreed) →
+      HostOpenOk agreedOf (hostEntries log)
+
+/-- The host's events `log` read with each record's events as the
+connection logs `cs nm`. -/
+def HostReads {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (tolPpm : Nat)
+    (cfg : EndpointConfig) (log : List (HostEv Message)) (cs : Nat → List (Inc Message)) : Prop :=
+  (∀ nm ∈ names log, RecReads cfgOf secret tolPpm cfg (subLog nm log) (cs nm)) ∧ HostRules log cs
+
+/-- `rfc/tcp` as core reads an RFC spec, for a whole TCP host: the endpoint
+rules of every record's connection logs, and the host rules between them. -/
+def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secret : Secret)
+    (tolPpm : Nat) (cfg : EndpointConfig) : Rfc (HostEv Message) (Below Message) Up Above Down where
+  Allowed log := ∃ cs, HostReads cfgOf secret tolPpm cfg log cs
+  Finished log := ∃ cs, HostReads cfgOf secret tolPpm cfg log cs ∧
+    ∀ nm ∈ names log, IncLive (Inc.Finished cfgOf secret tolPpm cfg) (cs nm)
+  below := HostEv.below
+  above := HostEv.above
+  up := HostEv.up
+  down := HostEv.down
+  time := HostEv.time
+
+/-! ## Facts -/
+
+section Facts
+
+variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+  {cfg : EndpointConfig}
+
+/-- A finished log is an allowed one. -/
+theorem form_finished_allowed {log : List (HostEv Message)}
+    (h : (form Message cfgOf secret tolPpm cfg).Finished log) :
+    (form Message cfgOf secret tolPpm cfg).Allowed log := by
+  obtain ⟨cs, r, -⟩ := h
+  exact ⟨cs, r⟩
+
+/-- The empty log is allowed: a host that has done nothing holds no record. -/
+theorem form_allowed_nil : (form Message cfgOf secret tolPpm cfg).Allowed [] :=
+  ⟨fun _ => [], ⟨fun _ h => by simp [names] at h, ⟨fun _ _ h => by simp at h,
+    fun _ _ => ⟨fun _ _ _ _ h => by simp [hostEntries] at h,
+      fun _ _ _ h => by simp [hostEntries] at h⟩⟩⟩⟩
+
+/-- The empty log is finished. -/
+theorem form_finished_nil : (form Message cfgOf secret tolPpm cfg).Finished [] := by
+  obtain ⟨cs, h⟩ := (form_allowed_nil : (form Message cfgOf secret tolPpm cfg).Allowed [])
+  exact ⟨cs, h, fun _ hn => by simp [names] at hn⟩
+
+theorem ended_nil : ended ([] : List Event) = false := rfl
+
+theorem incAt_of_mem : ∀ (cs : List (Inc Message)) (c : Inc Message), c ∈ cs → c.own ≠ [] →
+    ∃ k, k < ((cs.map fun c => c.own).flatten).length ∧ incAt cs k = some c
+  | [], _, h, _ => by cases h
+  | d :: rest, c, h, hne => by
+    rcases List.mem_cons.mp h with rfl | hr
+    · have hpos := List.length_pos_of_ne_nil hne
+      refine ⟨0, ?_, ?_⟩
+      · simp only [List.map_cons, List.flatten_cons, List.length_append]
+        omega
+      · simp [incAt, hpos]
+    · obtain ⟨k, hk, hi⟩ := incAt_of_mem rest c hr hne
+      refine ⟨d.own.length + k, ?_, ?_⟩
+      · simp only [List.map_cons, List.flatten_cons, List.length_append]
+        omega
+      · simp only [incAt]
+        have hn : ¬ (d.own.length + k < d.own.length) := by omega
+        simp only [hn, ↓reduceIte, Nat.add_sub_cancel_left]
+        exact hi
+
+theorem incAt_lt : ∀ (cs : List (Inc Message)) (k : Nat),
+    k < ((cs.map fun c => c.own).flatten).length → ∃ c, incAt cs k = some c
+  | [], _, h => by simp at h
+  | d :: rest, k, h => by
+    simp only [incAt]
+    by_cases hk : k < d.own.length
+    · exact ⟨d, by simp only [hk, ↓reduceIte]⟩
+    · simp only [hk, ↓reduceIte]
+      apply incAt_lt rest
+      simp only [List.map_cons, List.flatten_cons, List.length_append] at h
+      omega
+
+theorem incAt_mem : ∀ (cs : List (Inc Message)) (k : Nat) (c : Inc Message),
+    incAt cs k = some c → c ∈ cs
+  | [], _, _, h => by simp [incAt] at h
+  | d :: rest, k, c, h => by
+    simp only [incAt] at h
+    split at h
+    · cases h
+      exact List.mem_cons_self
+    · exact List.mem_cons_of_mem _ (incAt_mem rest _ c h)
+
+/-- Along linked logs, every log is for the first log's pair when every
+log with events of its own is. -/
+theorem pairs_eq (p : Pair Address) : ∀ (cs : List (Inc Message)) (c : Inc Message),
+    PairsLinked (c :: cs) → c.pair = p → (∀ d ∈ cs, d.own ≠ [] → d.pair = p) →
+      ∀ d ∈ c :: cs, d.pair = p
+  | [], c, _, hc, _, d, hd => by
+    rw [List.mem_singleton] at hd
+    rw [hd]
+    exact hc
+  | e :: rest, c, hl, hc, hown, d, hd => by
+    have hep : e.pair = p := by
+      rcases hl.1 with h | ⟨-, hne⟩
+      · rw [h, hc]
+      · exact hown e List.mem_cons_self hne
+    rcases List.mem_cons.mp hd with rfl | hd'
+    · exact hc
+    · exact pairs_eq p rest e hl.2 hep
+        (fun d hd hne => hown d (List.mem_cons_of_mem _ hd) hne) d hd'
+
+theorem pairsLinked_of_eq (p : Pair Address) : ∀ (cs : List (Inc Message)),
+    (∀ c ∈ cs, c.pair = p) → PairsLinked cs
+  | [], _ => trivial
+  | [_], _ => trivial
+  | c :: d :: rest, h =>
+    ⟨Or.inl (by rw [h d (by simp), h c (by simp)]),
+      pairsLinked_of_eq p (d :: rest) (fun e he => h e (List.mem_cons_of_mem _ he))⟩
+
+theorem reopens_of_inc {p : Pair Address} {net : Network} (hnet : network p = some net) :
+    ∀ (cs : List (Inc Message)), (∀ c ∈ cs, c.pair = p) → IncReopens cfgOf secret tolPpm cs →
+      Reopens cfgOf secret net tolPpm (cs.map Inc.toConn)
+  | [], _, _ => trivial
+  | [_], _, _ => trivial
+  | b :: c :: rest, hp, h =>
+    ⟨fun hs => h.1 hs net (by rw [hp b (by simp)]; exact hnet),
+      reopens_of_inc hnet (c :: rest) (fun d hd => hp d (List.mem_cons_of_mem _ hd)) h.2⟩
+
+theorem incReopens_of {p : Pair Address} {net : Network} (hnet : network p = some net) :
+    ∀ (cs : List (Inc Message)), (∀ c ∈ cs, c.pair = p) →
+      Reopens cfgOf secret net tolPpm (cs.map Inc.toConn) → IncReopens cfgOf secret tolPpm cs
+  | [], _, _ => trivial
+  | [_], _, _ => trivial
+  | b :: c :: rest, hp, h =>
+    ⟨fun hs n hn => by
+      rw [hp b (by simp), hnet] at hn
+      cases hn
+      exact h.1 hs,
+      incReopens_of hnet (c :: rest) (fun d hd => hp d (List.mem_cons_of_mem _ hd)) h.2⟩
+
+theorem own_flatten (cs : List (Inc Message)) :
+    ((cs.map Inc.toConn).map Conn.own).flatten = (cs.map fun c => c.own).flatten := by
+  rw [List.map_map]
+  rfl
+
+/-- A record's reading, with one pair `p` named by all its events, gives
+the connection form's reading over `p`'s IP layer, with the same logs: all
+its logs are for `p`, and its events fit `p`. -/
+theorem reads_of_recReads {tl : List (Tagged Message)} {cs : List (Inc Message)}
+    {p : Pair Address} {net : Network} (hnet : network p = some net) (hne : tl ≠ [])
+    (hp : ∀ x ∈ tl, x.pair = some p) (h : RecReads cfgOf secret tolPpm cfg tl cs) :
+    (∀ c ∈ cs, c.pair = p) ∧
+      Reads cfgOf secret net tolPpm cfg (tl.map Tagged.ev) (cs.map Inc.toConn) ∧
+      ∀ x ∈ tl, Fits p x := by
+  obtain ⟨⟨c, rest, rfl, fresh, carried⟩, linked, pl, reopens, hlog, tags, oks⟩ := h
+  have hlen : tl.length = (((c :: rest).map fun c => c.own).flatten).length := by
+    rw [← hlog, List.length_map]
+  have hown : ∀ d ∈ c :: rest, d.own ≠ [] → d.pair = p := by
+    intro d hd hne'
+    obtain ⟨k, hk, hi⟩ := incAt_of_mem _ d hd hne'
+    have hk' : k < tl.length := by rw [hlen]; exact hk
+    have hx : tl[k]? = some tl[k] := List.getElem?_eq_getElem hk'
+    obtain ⟨d', hd', tok⟩ := tags k tl[k] hx
+    rw [hi] at hd'
+    cases hd'
+    exact (tok.1 p (hp tl[k] (List.getElem_mem hk'))).symm
+  have hc : c.pair = p := by
+    by_cases hcn : c.own = []
+    · exfalso
+      cases rest with
+      | nil =>
+        have h0 : tl = [] := by simpa [hcn] using hlog
+        exact hne h0
+      | cons d rest =>
+        have hend := linked.1.1
+        simp only [Conn.proto, Conn.log, carried, hcn, List.append_nil] at hend
+        have h0 : proj (entries ([] : List (Ev Message))) = [] := rfl
+        rw [h0, ended_nil] at hend
+        cases hend
+    · exact hown c List.mem_cons_self hcn
+  have hall := pairs_eq p rest c pl hc (fun d hd hne' => hown d (List.mem_cons_of_mem _ hd) hne')
+  have hnetOf : ∀ d ∈ c :: rest, ∀ n, network d.pair = some n → n = net := by
+    intro d hd n hn
+    rw [hall d hd, hnet] at hn
+    exact (Option.some.inj hn).symm
+  refine ⟨hall, ⟨⟨c.toConn, rest.map Inc.toConn, rfl, fresh, carried⟩, linked,
+    reopens_of_inc hnet _ hall reopens, ?_, ?_, ?_⟩, ?_⟩
+  · rw [hlog, own_flatten]
+  · intro e he
+    rw [hlog] at he
+    obtain ⟨l, hl, hel⟩ := List.mem_flatten.mp he
+    obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hl
+    obtain ⟨n, hn, hok, -⟩ := oks d hd
+    rw [← hnetOf d hd n hn]
+    exact hok e hel
+  · intro c' hc'
+    obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hc'
+    obtain ⟨n, hn, -, htr⟩ := oks d hd
+    rw [← hnetOf d hd n hn]
+    exact htr
+  · intro x hx
+    obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hx
+    obtain ⟨d, hd, tok⟩ := tags k tl[k] (List.getElem?_eq_getElem hk)
+    rw [← hall d (incAt_mem _ k d hd)]
+    exact tok.2.2
+
+/-- Conversely, connection logs all for `p` that the connection form reads
+over `p`'s IP layer are a record's reading, when its events name `p` and
+fit it. -/
+theorem recReads_of_reads {tl : List (Tagged Message)} {cs : List (Inc Message)}
+    {p : Pair Address} {net : Network} (hnet : network p = some net)
+    (hp : ∀ x ∈ tl, x.pair = some p) (hall : ∀ c ∈ cs, c.pair = p)
+    (h : Reads cfgOf secret net tolPpm cfg (tl.map Tagged.ev) (cs.map Inc.toConn))
+    (fits : ∀ x ∈ tl, Fits p x) : RecReads cfgOf secret tolPpm cfg tl cs := by
+  obtain ⟨⟨c, rest, hcs, fresh, carried⟩, linked, reopens, hlog, okLog, traces⟩ := h
+  rw [own_flatten] at hlog
+  have first : ∃ c rest, cs = c :: rest ∧ c.start = .fresh ∧ c.carried = [] := by
+    cases cs with
+    | nil => simp at hcs
+    | cons c' rest' =>
+      simp only [List.map_cons, List.cons.injEq] at hcs
+      obtain ⟨rfl, -⟩ := hcs
+      exact ⟨c', rest', rfl, fresh, carried⟩
+  refine ⟨first, linked, pairsLinked_of_eq p cs hall, incReopens_of hnet cs hall reopens, hlog,
+    ?_, ?_⟩
+  · intro k x hx
+    have hxm : x ∈ tl := List.mem_of_getElem? hx
+    obtain ⟨hk, -⟩ := List.getElem?_eq_some_iff.mp hx
+    have hk' : k < ((cs.map fun c => c.own).flatten).length := by
+      rw [← hlog, List.length_map]
+      exact hk
+    obtain ⟨d, hd⟩ := incAt_lt cs k hk'
+    refine ⟨d, hd, ?_⟩
+    rw [hall d (incAt_mem cs k d hd)]
+    exact ⟨fun q hq => by rw [hp x hxm] at hq; exact (Option.some.inj hq).symm,
+      fun _ => hp x hxm, fits x hxm⟩
+  · intro d hd
+    refine ⟨net, by rw [hall d hd]; exact hnet, fun e he => okLog e ?_,
+      traces d.toConn (List.mem_map_of_mem hd)⟩
+    rw [hlog]
+    exact List.mem_flatten.mpr ⟨d.own, List.mem_map_of_mem hd, he⟩
+
+/-- A record's events read as connection logs for one pair `p`: the
+connection logs for `p` the connection form reads over `p`'s IP layer. -/
+def incsOf (p : Pair Address) (cs : List (Conn Message)) : List (Inc Message) :=
+  cs.map fun c => ⟨c, p⟩
+
+theorem incsOf_toConn (p : Pair Address) (cs : List (Conn Message)) :
+    (incsOf p cs).map Inc.toConn = cs := by
+  unfold incsOf
+  rw [List.map_map]
+  exact List.map_id cs
+
+theorem incsOf_pair (p : Pair Address) (cs : List (Conn Message)) :
+    ∀ c ∈ incsOf p cs, c.pair = p := by
+  intro c hc
+  obtain ⟨d, -, rfl⟩ := List.mem_map.mp hc
+  rfl
+
+/-- A record whose events all name one pair `p` is read as the connection
+form reads its events over `p`'s IP layer, both ways: nothing of the
+endpoint rules is left out or added, and the record adds only that its
+events fit `p`. -/
+theorem record_iff_form {tl : List (Tagged Message)} {p : Pair Address} {net : Network}
+    (hnet : network p = some net) (hne : tl ≠ []) (hp : ∀ x ∈ tl, x.pair = some p) :
+    (∃ cs, RecReads cfgOf secret tolPpm cfg tl cs) ↔
+      (TcpProtoSpec.form Message cfgOf secret net tolPpm cfg).Allowed (tl.map Tagged.ev) ∧
+        ∀ x ∈ tl, Fits p x := by
+  constructor
+  · rintro ⟨cs, h⟩
+    obtain ⟨-, r, f⟩ := reads_of_recReads hnet hne hp h
+    exact ⟨⟨_, r⟩, f⟩
+  · rintro ⟨⟨cs, r⟩, f⟩
+    refine ⟨incsOf p cs, recReads_of_reads hnet hp (incsOf_pair p cs) ?_ f⟩
+    rw [incsOf_toConn]
+    exact r
+
+theorem incLive_iff {p : Pair Address} {net : Network} (hnet : network p = some net) :
+    ∀ (cs : List (Inc Message)), (∀ c ∈ cs, c.pair = p) →
+      (IncLive (Inc.Finished cfgOf secret tolPpm cfg) cs ↔
+        AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log))
+          (cs.map Inc.toConn))
+  | [], _ => Iff.rfl
+  | c :: rest, hp => by
+    have hc : Inc.Finished cfgOf secret tolPpm cfg c ↔
+        EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log) := by
+      constructor
+      · rintro ⟨n, hn, h⟩
+        rw [hp c List.mem_cons_self, hnet] at hn
+        cases hn
+        exact h
+      · intro h
+        exact ⟨net, by rw [hp c List.mem_cons_self]; exact hnet, h⟩
+    have ih := incLive_iff hnet rest (fun d hd => hp d (List.mem_cons_of_mem _ hd))
+    simp only [IncLive, List.map_cons, AllLive, hc, ih]
+
+/-- The same for finished logs. -/
+theorem record_finished_iff {tl : List (Tagged Message)} {p : Pair Address} {net : Network}
+    (hnet : network p = some net) (hne : tl ≠ []) (hp : ∀ x ∈ tl, x.pair = some p) :
+    (∃ cs, RecReads cfgOf secret tolPpm cfg tl cs ∧
+        IncLive (Inc.Finished cfgOf secret tolPpm cfg) cs) ↔
+      (TcpProtoSpec.form Message cfgOf secret net tolPpm cfg).Finished (tl.map Tagged.ev) ∧
+        ∀ x ∈ tl, Fits p x := by
+  constructor
+  · rintro ⟨cs, h, live⟩
+    obtain ⟨hall, r, f⟩ := reads_of_recReads hnet hne hp h
+    exact ⟨⟨_, r, (incLive_iff hnet cs hall).mp live⟩, f⟩
+  · rintro ⟨⟨cs, r, live⟩, f⟩
+    refine ⟨incsOf p cs, recReads_of_reads hnet hp (incsOf_pair p cs) ?_ f, ?_⟩
+    · rw [incsOf_toConn]
+      exact r
+    · rw [incLive_iff hnet _ (incsOf_pair p cs), incsOf_toConn]
+      exact live
+
+/-! ## A host of one record -/
+
+theorem names_conn (nm : Nat) : ∀ tl : List (Tagged Message),
+    names (tl.map (HostEv.conn nm)) = tl.map fun _ => nm
+  | [] => rfl
+  | _ :: rest => by simp [names, names_conn nm rest]
+
+theorem subLog_conn (nm : Nat) : ∀ tl : List (Tagged Message),
+    subLog nm (tl.map (HostEv.conn nm)) = tl
+  | [] => rfl
+  | x :: rest => by simp [subLog, subLog_conn nm rest]
+
+theorem mem_names_conn {nm n : Nat} {tl : List (Tagged Message)} (hne : tl ≠ []) :
+    n ∈ names (tl.map (HostEv.conn nm)) ↔ n = nm := by
+  rw [names_conn]
+  constructor
+  · intro h
+    obtain ⟨_, -, rfl⟩ := List.mem_map.mp h
+    rfl
+  · rintro rfl
+    obtain ⟨x, hx⟩ := List.exists_mem_of_ne_nil tl hne
+    exact List.mem_map.mpr ⟨x, hx, rfl⟩
+
+/-- A host log of one record, with no CLOSED, LISTEN or refused events, all
+its events naming one pair `p`, is allowed exactly when its events, read as
+connection logs all for `p`, are read by the connection form over `p`'s IP
+layer, its events fit `p`, and the host rules hold. -/
+theorem allowed_one_record_iff {nm : Nat} {tl : List (Tagged Message)} {p : Pair Address}
+    {net : Network} (hnet : network p = some net) (hne : tl ≠ [])
+    (hp : ∀ x ∈ tl, x.pair = some p) :
+    (form Message cfgOf secret tolPpm cfg).Allowed (tl.map (HostEv.conn nm)) ↔
+      ∃ cs : Nat → List (Inc Message), (∀ c ∈ cs nm, c.pair = p) ∧
+        Reads cfgOf secret net tolPpm cfg (tl.map Tagged.ev) ((cs nm).map Inc.toConn) ∧
+        (∀ x ∈ tl, Fits p x) ∧ HostRules (tl.map (HostEv.conn nm)) cs := by
+  constructor
+  · rintro ⟨cs, recs, rules⟩
+    have h := recs nm ((mem_names_conn hne).mpr rfl)
+    rw [subLog_conn] at h
+    obtain ⟨hall, r, f⟩ := reads_of_recReads hnet hne hp h
+    exact ⟨cs, hall, r, f, rules⟩
+  · rintro ⟨cs, hall, r, f, rules⟩
+    refine ⟨cs, fun n hn => ?_, rules⟩
+    rw [(mem_names_conn hne).mp hn, subLog_conn]
+    exact recReads_of_reads hnet hp hall r f
+
+/-- The same for finished logs. -/
+theorem finished_one_record_iff {nm : Nat} {tl : List (Tagged Message)} {p : Pair Address}
+    {net : Network} (hnet : network p = some net) (hne : tl ≠ [])
+    (hp : ∀ x ∈ tl, x.pair = some p) :
+    (form Message cfgOf secret tolPpm cfg).Finished (tl.map (HostEv.conn nm)) ↔
+      ∃ cs : Nat → List (Inc Message), (∀ c ∈ cs nm, c.pair = p) ∧
+        Reads cfgOf secret net tolPpm cfg (tl.map Tagged.ev) ((cs nm).map Inc.toConn) ∧
+        AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log))
+          ((cs nm).map Inc.toConn) ∧
+        (∀ x ∈ tl, Fits p x) ∧ HostRules (tl.map (HostEv.conn nm)) cs := by
+  constructor
+  · rintro ⟨cs, ⟨recs, rules⟩, live⟩
+    have h := recs nm ((mem_names_conn hne).mpr rfl)
+    rw [subLog_conn] at h
+    obtain ⟨hall, r, f⟩ := reads_of_recReads hnet hne hp h
+    exact ⟨cs, hall, r, (incLive_iff hnet _ hall).mp (live nm ((mem_names_conn hne).mpr rfl)),
+      f, rules⟩
+  · rintro ⟨cs, hall, r, live, f, rules⟩
+    refine ⟨cs, ⟨fun n hn => ?_, rules⟩, fun n hn => ?_⟩
+    · rw [(mem_names_conn hne).mp hn, subLog_conn]
+      exact recReads_of_reads hnet hp hall r f
+    · rw [(mem_names_conn hne).mp hn]
+      exact (incLive_iff hnet _ hall).mpr live
+
+/-! ## Nothing of the endpoint rules is lost -/
+
+theorem subLog_ne_nil {nm : Nat} : ∀ (log : List (HostEv Message)), nm ∈ names log →
+    subLog nm log ≠ []
+  | [], h => by simp [names] at h
+  | .conn n x :: rest, h => by
+    simp only [subLog]
+    by_cases hn : n = nm
+    · simp [hn]
+    · simp only [hn, ↓reduceIte]
+      have hr : nm ∈ names rest := by
+        simp only [names] at h
+        rcases List.mem_cons.mp h with h | h
+        · exact absurd h.symm hn
+        · exact h
+      exact subLog_ne_nil rest hr
+  | .closed .. :: rest, h | .listen .. :: rest, h | .ignored .. :: rest, h
+  | .discarded .. :: rest, h | .refused .. :: rest, h => by
+    simp only [names] at h
+    simp only [subLog]
+    exact subLog_ne_nil rest h
+
+/-- In an allowed host log, the events of a record all naming one pair
+`p` are allowed by the connection form over `p`'s IP layer. -/
+theorem allowed_record {log : List (HostEv Message)}
+    (h : (form Message cfgOf secret tolPpm cfg).Allowed log) {nm : Nat} (hn : nm ∈ names log)
+    {p : Pair Address} {net : Network} (hnet : network p = some net)
+    (hp : ∀ x ∈ subLog nm log, x.pair = some p) :
+    (TcpProtoSpec.form Message cfgOf secret net tolPpm cfg).Allowed
+      ((subLog nm log).map Tagged.ev) := by
+  obtain ⟨cs, recs, -⟩ := h
+  exact ((record_iff_form hnet (subLog_ne_nil log hn) hp).mp ⟨cs nm, recs nm hn⟩).1
+
+end Facts
+
+#print axioms form_allowed_nil
+#print axioms form_finished_nil
+#print axioms record_iff_form
+#print axioms record_finished_iff
+#print axioms allowed_one_record_iff
+#print axioms finished_one_record_iff
+#print axioms allowed_record
+
+end HostForm
+
+end TcpProtoSpec
