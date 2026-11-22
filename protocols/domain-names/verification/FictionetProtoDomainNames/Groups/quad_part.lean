@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetProtoDomainNames.Groups.decimal_label_loop_body
+public import FictionetProtoDomainNames.Groups.Quad
+public import FictionetProtoDomainNames.Groups.digits
+public import FictionetProtoDomainNames.Groups.dec_octet
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,21 +24,10 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::quad_part]:
     Source: 'protocols/domain-names/src/lib.rs' -/
-def quad_part (bytes : Slice Std.U8) (uri : Bool) : Result Bool := do
-  if uri
-  then
-    let i := Slice.len bytes
-    if i > 3#usize
-    then ok false
-    else
-      let i1 := Slice.len bytes
-      if i1 > 1#usize
-      then
-        let i2 ← Slice.index_usize bytes 0#usize
-        if i2 = 48#u8
-        then ok false
-        else decimal_label bytes
-      else decimal_label bytes
-  else decimal_label bytes
+def quad_part (bytes : Slice Std.U8) (quad : Quad) : Result Bool := do
+  match quad with
+  | Quad.Form => digits bytes
+  | Quad.Address => decimal_label bytes
+  | Quad.UriOctet => dec_octet bytes
 
 end fictionet_proto_domain_names

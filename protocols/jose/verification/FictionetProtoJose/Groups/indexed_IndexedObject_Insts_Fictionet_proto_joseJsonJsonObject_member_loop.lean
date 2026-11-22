@@ -6,6 +6,9 @@ public import FictionetProtoJson.Groups.Node_impl_name
 public import FictionetProtoJson.Groups.Node_next_sibling
 public import FictionetProtoJose.Groups.indexed_IndexedObject
 public import FictionetProtoJose.Groups.json_Kind
+public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_number_order
+public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_element_loop
+public import FictionetProtoJose.Groups.indexed_utf8_width
 public import FictionetProtoJose.Groups.indexed_hex
 public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_strings_loop
 public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_span
@@ -96,6 +99,12 @@ def indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject (VALUES :
     indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.copy_string
   has_string :=
     indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.has_string
+  copy_text :=
+    indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.copy_text
+  element :=
+    indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.element
+  number_order :=
+    indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.number_order
 }
 
 end fictionet_proto_jose

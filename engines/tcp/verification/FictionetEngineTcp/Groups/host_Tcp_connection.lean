@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.host_rows_Line
+public import FictionetEngineTcp.Groups.host_Answer
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,25 +20,23 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}::connection]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}::connection]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def host.Tcp.connection
   {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
-  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
-  {Clause0_Clause0_User : Type _} (MemoryInst : host.Memory M Clause0_Handle
-  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
-  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
-  Clause0_Clause0_Sent Clause0_Clause0_User)
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _} (MemoryInst
+  : host.Memory M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent)
   (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User)
-  (slot : Clause0_Handle) :
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent) (slot : Clause0_Handle) :
   Result (Option (TcpConnection M Clause0_Clause0_Packet
     Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
-    Clause0_Clause0_Sent Clause0_Clause0_User))
+    Clause0_Clause0_Sent))
   := do
   let o ←
     MemoryInst.fictionet_corepoolPoolSelf_RowsRowTcpConnectionSelf_HandleSelf_HandleInst.get

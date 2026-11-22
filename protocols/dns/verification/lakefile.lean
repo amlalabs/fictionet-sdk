@@ -17,3 +17,13 @@ package protoDns where
 @[default_target] lean_lib FictionetProtoDnsPz
 
 @[default_target] lean_lib DnsSrvReceive
+
+-- The translated TCP framing, EDNS options and header against the RFC spec
+-- (RFC 1035 4.1.1, 4.2.2, RFC 6891 6.1.2, RFC 7766 8).
+@[default_target] lean_lib DnsFraming
+
+-- A name field: the translated scan against decodeName (RFC 1035 3.1, 4.1.4).
+@[default_target] lean_lib DnsName
+
+-- RDATA tails: the translated checkers against typeBitmaps and svcParams.
+@[default_target] lean_lib DnsTail

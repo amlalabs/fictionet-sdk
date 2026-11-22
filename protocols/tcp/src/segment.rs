@@ -291,7 +291,7 @@ const fn ones_eq(a: u16, b: u16) -> bool {
 
 /// An option-length its kind's format does not allow
 /// (`TcpProtoSpec.wrongLength`).
-const fn wrong_length(kind: u8, length: usize) -> bool {
+pub(crate) const fn wrong_length(kind: u8, length: usize) -> bool {
     match kind {
         MSS => length != 4,
         WINDOW_SCALE => length != 3,
@@ -638,12 +638,52 @@ pub fn encode_with(
     })
 }
 
+/// As `encode_with`, written in place in front of a payload not yet there.
+///
+/// The header goes into `header`, its checksum field zero, and the answer
+/// is the checksum so far, over the pseudo-header and the header, for a
+/// payload of `payload` octets. The payload's octets are taken into it as
+/// they are copied in behind the header (`Internet::copy`), and `seal`
+/// writes it.
+///
+/// `None`, and nothing is written, when `header` is not as long as
+/// `outgoing`'s header with `extra` before this payload.
+#[must_use]
+pub fn begin(
+    network: &Network,
+    outgoing: &Outgoing,
+    extra: &[u8],
+    header: &mut [u8],
+    payload: usize,
+) -> Option<Internet> {
+    let length = header.len();
+    match header_len(network, outgoing, extra.len(), payload) {
+        Some(n) => {
+            if n != length {
+                return None;
+            }
+        }
+        None => return None,
+    }
+    put_header(header, outgoing, extra, length);
+    let mut sum = Internet::new();
+    pseudo_header(&mut sum, network, length + payload);
+    sum.run(header);
+    Some(sum)
+}
+
+/// Writes the checksum `sum`, over the pseudo-header, the header and the
+/// payload (`begin`), into the header `header`.
+pub fn seal(header: &mut [u8], sum: &Internet) {
+    put16(header, 16, sum.value());
+}
+
 /// As `encode_with`, written in place in front of the payload.
 ///
 /// `octets` is the whole segment, the header's `length` octets
 /// (`header_len`) and then the payload, which is there already. The header
-/// goes in front of the payload with its checksum over both, and nothing
-/// is copied.
+/// goes in front of the payload with its checksum over both (`begin`, the
+/// payload taken in place, `seal`), and nothing is copied.
 ///
 /// `false`, and nothing is written, when `length` is not the length of
 /// `outgoing`'s header with `extra` before this payload or the segment is
@@ -660,19 +700,11 @@ pub fn write(
         return false;
     }
     let payload = octets.len() - length;
-    match header_len(network, outgoing, extra.len(), payload) {
-        Some(n) => {
-            if n != length {
-                return false;
-            }
-        }
-        None => return false,
-    }
-    put_header(octets, outgoing, extra, length);
-    let mut sum = Internet::new();
-    pseudo_header(&mut sum, network, octets.len());
-    sum.run(octets);
-    put16(octets, 16, sum.value());
+    let Some(mut sum) = begin(network, outgoing, extra, &mut octets[..length], payload) else {
+        return false;
+    };
+    let _ = sum.run(&octets[length..]);
+    seal(octets, &sum);
     true
 }
 

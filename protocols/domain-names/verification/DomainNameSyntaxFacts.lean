@@ -103,10 +103,6 @@ def decimalLabel (s : Bytes) : Bool :=
   !s.isEmpty && s.all digit &&
     decide (s.foldl (fun acc b => acc * 10 + (b.val - 48)) 0 ≤ 255)
 
-/-- One part of a dotted quad: a URI dec-octet, or the SNI exclusion's decimal label. -/
-def quadPart (uri : Bool) (s : Bytes) : Bool :=
-  if uri then decOctet s else decimalLabel s
-
 theorem decOctet_decimal (s : Bytes) :
     decOctet s = (decide (s.length ≤ 3) &&
       (decide (s.length ≤ 1) || s.head? != some (byte 48)) && decimalLabel s) := by
@@ -133,11 +129,11 @@ theorem decOctet_decimal (s : Bytes) :
 
 /-- RFC 6066 section 3 and RFC 3986 section 3.2.2: both dotted forms share one scanner. -/
 theorem quad_dotted (s : Bytes) :
-    dottedIPv4 s = ((labels s).length == 4 && (labels s).all (quadPart false)) := by
+    dottedIPv4 s = ((labels s).length == 4 && (labels s).all decimalLabel) := by
   rfl
 
 theorem quad_ipv4 (s : Bytes) :
-    ipv4 s = ((labels s).length == 4 && (labels s).all (quadPart true)) := by
+    ipv4 s = ((labels s).length == 4 && (labels s).all decOctet) := by
   rfl
 
 end DomainNameSyntaxFacts

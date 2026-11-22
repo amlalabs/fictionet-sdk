@@ -85,7 +85,7 @@ def x509.PutPem.part (self : x509.PutPem) : Result (Option Std.U8) := do
 @[rust_loop]
 def x509.PutPem.Insts.Fictionet_codecEmitEmit.emit_loop
   (s : Slice Std.U8) (s1 : Slice Std.U8) (a : Array Std.U8 4#usize)
-  (i : Std.U8) (i1 : Std.U8) (i2 : Std.Usize) (i3 : Std.U8) (b : Bool)
+  (i : Std.U8) (i1 : Std.U8) (i2 : Std.Usize) (i3 : Std.U8)
   (out : Slice Std.U8) (used : Std.Usize) (stopped : Bool) :
   Result ((Slice Std.U8) × (Array Std.U8 4#usize) × Std.U8 × Std.U8 ×
     Std.Usize × Std.U8 × (Slice Std.U8) × Std.Usize)
@@ -105,7 +105,7 @@ def x509.PutPem.Insts.Fictionet_codecEmitEmit.emit_loop
         | none =>
           let out1 := get_mut_back none
           x509.PutPem.Insts.Fictionet_codecEmitEmit.emit_loop s s1 a i i1 i2 i3
-            b out1 used stopped
+            out1 used stopped
         | some slot =>
           if i1 = 3#u8
           then
@@ -114,7 +114,7 @@ def x509.PutPem.Insts.Fictionet_codecEmitEmit.emit_loop
               let used1 ← lift (core.num.Usize.saturating_add used 1#usize)
               let out1 := get_mut_back (some 10#u8)
               x509.PutPem.Insts.Fictionet_codecEmitEmit.emit_loop s s1 a i i1
-                i2 0#u8 b out1 used1 stopped
+                i2 0#u8 out1 used1 stopped
             else
               let (s2, from_mut_back) ← core.slice.raw.from_mut slot
               let ((n, done1), e, s3) ←
@@ -131,28 +131,25 @@ def x509.PutPem.Insts.Fictionet_codecEmitEmit.emit_loop
                   ok (i6, used2, slot2)
                 else let slot2 := from_mut_back s3
                      ok (i3, used, slot2)
-              let i6 ←
-                if done1
-                then if b
-                     then ok 4#u8
-                     else ok 8#u8
-                else ok i1
+              let i6 ← if done1
+                         then ok 8#u8
+                         else ok i1
               if n = 0#usize
               then
                 let out1 := get_mut_back (some slot1)
                 x509.PutPem.Insts.Fictionet_codecEmitEmit.emit_loop s 
-                  e.rest e.group e.at i6 i2 i5 b out1 used1 (¬ done1)
+                  e.rest e.group e.at i6 i2 i5 out1 used1 (¬ done1)
               else
                 let out1 := get_mut_back (some slot1)
                 x509.PutPem.Insts.Fictionet_codecEmitEmit.emit_loop s 
-                  e.rest e.group e.at i6 i2 i5 b out1 used1 false
+                  e.rest e.group e.at i6 i2 i5 out1 used1 false
           else
             if i1 = 8#u8
             then
               let used1 ← lift (core.num.Usize.saturating_add used 1#usize)
               let out1 := get_mut_back (some 10#u8)
               x509.PutPem.Insts.Fictionet_codecEmitEmit.emit_loop s s1 a i 4#u8
-                i2 0#u8 b out1 used1 stopped
+                i2 0#u8 out1 used1 stopped
             else
               let o1 ←
                 x509.PutPem.part
@@ -161,21 +158,20 @@ def x509.PutPem.Insts.Fictionet_codecEmitEmit.emit_loop
                     data := { rest := s1, group := a, «at» := i },
                     state := i1,
                     offset := i2,
-                    column := i3,
-                    empty := b
+                    column := i3
                   }
               match o1 with
               | none =>
                 let i5 ← lift (core.num.U8.saturating_add i1 1#u8)
                 let out1 := get_mut_back o
                 x509.PutPem.Insts.Fictionet_codecEmitEmit.emit_loop s s1 a i i5
-                  0#usize i3 b out1 used stopped
+                  0#usize i3 out1 used stopped
               | some _ =>
                 let i5 ← lift (core.num.Usize.saturating_add i2 1#usize)
                 let used1 ← lift (core.num.Usize.saturating_add used 1#usize)
                 let out1 := get_mut_back o1
                 x509.PutPem.Insts.Fictionet_codecEmitEmit.emit_loop s s1 a i i1
-                  i5 i3 b out1 used1 stopped
+                  i5 i3 out1 used1 stopped
     else ok (s1, a, i, i1, i2, i3, out, used)
   else ok (s1, a, i, i1, i2, i3, out, used)
 partial_fixpoint
@@ -190,7 +186,7 @@ def x509.PutPem.Insts.Fictionet_codecEmitEmit.emit
   let (s, a, i, i1, i2, i3, out1, used) ←
     x509.PutPem.Insts.Fictionet_codecEmitEmit.emit_loop self.label
       self.data.rest self.data.group self.data.at self.state self.offset
-      self.column self.empty out 0#usize false
+      self.column out 0#usize false
   let i4 ←
     if i1 = 6#u8
     then
