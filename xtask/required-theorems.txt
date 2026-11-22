@@ -49,6 +49,7 @@ protocols/json/verification JsonBase64Rfc.decode_rfc
 protocols/json/verification JsonBase64Rfc.roundtrip_rfc
 protocols/json/verification JsonRfc.decode_ijson
 protocols/json/verification JsonRfc.decode_canonical_ijson
+protocols/json/verification JsonRfc.decode_complete
 codec/verification CodecInputProofs.pull_refines
 codec/verification/meaning CodecMeaning.ChecksumSimd.internet_simd_spec
 codec/verification/meaning CodecMeaning.ChecksumSimd.work_partition
