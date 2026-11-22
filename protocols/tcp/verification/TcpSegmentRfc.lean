@@ -14,14 +14,18 @@ Aeneas translation, stated with the TCP spec's own functions
   SACK block (`Rep`).
 * `decode_spec`: `decode` gives `decode`'s answer on every octet string:
   the same first error, or the same header (`hdrOf`), data and options. The
-  checksum is the codec's Internet checksum over the pseudo-header and the
-  segment with its checksum field passed over (`computed_spec`), which is
-  `computedChecksum`.
+  checksum test sums the pseudo-header and the whole segment, its checksum
+  field included, and asks for a multiple of 65535 (`checksum_ok_spec`),
+  which is `checksumOk`: the field and `computedChecksum` are the same
+  number in ones' complement (`onesEq_mod`).
 * `encode_with_spec`, `begin_spec`, `write_spec`: the octets written are
   `WireRoundTrip.encode` of the segment with the summary's options in the
   order MSS, Window Scale, Timestamps, SACK-Permitted, SACK, then the
   options of `extra` (`segOf`, `encode_eq`), whenever `header_len` finds
-  that they fit (`HlOut`).
+  that they fit (`HlOut`). The checksum starts from the pseudo-header and
+  the fixed header added as the numbers they hold, equal modulo 65535 to
+  the sums of their words (`pseudo_sum_spec`, `fixed_sum_spec`), and the
+  option octets summed where they are (`header_sum_spec`).
 
 `TcpSegment` states the top theorems from these with the spec's terms only. -/
 
@@ -257,6 +261,68 @@ theorem take_set_succ {α : Type} (l : List α) (n : Nat) (x : α) (h : n < l.le
   simp [List.getElem?_set, h, List.take_set]
   exact List.set_eq_of_length_le (by simp)
 
+/-- Two octets from `at'`, read at once. -/
+theorem be16_in_spec (bytes : Slice U8) (at' : Usize) (h : at'.val + 2 ≤ bytes.length) :
+    segment.be16_in bytes at' ⦃ v =>
+      v.val = bytes.val[at'.val]!.val * 256 + bytes.val[(at'.val + 1)]!.val ⦄ := by
+  have hav : bytes.val.length = bytes.length := rfl
+  unfold segment.be16_in
+  step as ⟨i, hi⟩
+  step as ⟨s, hs, hsl⟩
+  step as ⟨r, hr⟩
+  rcases r with a | e
+  · simp only [WP.spec_ok]
+    have hsv : s.val = [bytes.val[at'.val]!, bytes.val[at'.val + 1]!] := by
+      rw [hs, List.slice, show i.val - at'.val = 0 + 1 + 1 by omega, take_drop_cons _ _ _ (by omega),
+        take_drop_cons _ _ _ (by omega)]
+      simp
+    rw [u16_from_be_bytes, hr.1, hsv]
+    simp [Wire.beNat]
+  · exfalso
+    apply hr
+    scalar_tac
+
+/-- Eight octets from `at'`, read at once: two 32-bit numbers. -/
+theorem be64_in_spec (bytes : Slice U8) (at' : Usize) (h : at'.val + 8 ≤ bytes.length) :
+    segment.be64_in bytes at' ⦃ v =>
+      v.val = 4294967296 * (((bytes.val[at'.val]!.val * 256 + bytes.val[at'.val + 1]!.val) * 256 +
+          bytes.val[at'.val + 2]!.val) * 256 + bytes.val[at'.val + 3]!.val) +
+        (((bytes.val[at'.val + 4]!.val * 256 + bytes.val[at'.val + 5]!.val) * 256 +
+          bytes.val[at'.val + 6]!.val) * 256 + bytes.val[at'.val + 7]!.val) ⦄ := by
+  have hav : bytes.val.length = bytes.length := rfl
+  unfold segment.be64_in
+  step as ⟨i, hi⟩
+  step as ⟨s, hs, hsl⟩
+  step as ⟨r, hr⟩
+  rcases r with a | e
+  · simp only [WP.spec_ok]
+    have hsv : s.val = [bytes.val[at'.val]!, bytes.val[at'.val + 1]!, bytes.val[at'.val + 2]!,
+        bytes.val[at'.val + 3]!, bytes.val[at'.val + 4]!, bytes.val[at'.val + 5]!, bytes.val[at'.val + 6]!,
+        bytes.val[at'.val + 7]!] := by
+      rw [hs, List.slice, show i.val - at'.val = 0 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 by omega]
+      repeat rw [take_drop_cons _ _ _ (by omega)]
+      simp [Nat.add_assoc]
+    rw [u64_from_be_bytes, hr.1, hsv]
+    simp only [Wire.beNat, List.foldl_cons, List.foldl_nil]
+    ring
+  · exfalso
+    apply hr
+    scalar_tac
+
+theorem div_shift32 (x : Nat) : x >>> 32 = x / 4294967296 := by
+  rw [Nat.shiftRight_eq_div_pow]
+
+theorem pow_u32 : (2 : Nat) ^ UScalarTy.U32.numBits = 4294967296 := by rfl
+
+/-- The two 32-bit halves of a number `be64_in` reads. -/
+theorem halves (v a0 a1 a2 a3 b0 b1 b2 b3 : Nat) (ha0 : a0 < 256) (ha1 : a1 < 256) (ha2 : a2 < 256)
+    (ha3 : a3 < 256) (hb0 : b0 < 256) (hb1 : b1 < 256) (hb2 : b2 < 256) (hb3 : b3 < 256)
+    (hv : v = 4294967296 * (((a0 * 256 + a1) * 256 + a2) * 256 + a3) + (((b0 * 256 + b1) * 256 + b2) * 256 + b3)) :
+    v / 4294967296 % 4294967296 = ((a0 * 256 + a1) * 256 + a2) * 256 + a3 ∧
+      v % 4294967296 = ((b0 * 256 + b1) * 256 + b2) * 256 + b3 := by
+  subst hv
+  constructor <;> omega
+
 theorem sack_loop_spec (area : Slice U8) (e : Usize) (h40 : area.length ≤ 40) :
     ∀ k (s : segment.Summary) (q : Usize), q.val + 8 * k = e.val → e.val ≤ area.length →
       s.sack_len.val + k ≤ 4 →
@@ -285,22 +351,32 @@ theorem sack_loop_spec (area : Slice U8) (e : Usize) (h40 : area.length ≤ 40) 
     have hcc : count < segment.SACK_MAX := by
       simp only [segment.SACK_MAX, hcount]; scalar_tac
     simp only [hcc, ↓reduceIte]
-    step with be32_spec as ⟨a, ha⟩
-    step as ⟨q4, hq4⟩
-    step with be32_spec as ⟨b, hb⟩
+    have hav : area.val.length = area.length := rfl
+    step with be64_in_spec area q (by omega) as ⟨v, hv⟩
+    step as ⟨sh, hsh, _⟩
+    simp only [lift, bind_ok]
     step as ⟨arr, harr⟩
     step as ⟨len1, hlen1⟩
     step as ⟨s', h1, h2, h3, h4, h5, h6⟩
     have hcv : count.val = s.sack_len.val := by simp [hcount]
-    have hav : area.val.length = area.length := rfl
     refine ⟨h1, h2, h3, h4, by omega, ?_⟩
     rw [h6, harr, hlen1, sackBlocks_cons8 _ _ _ (by omega)]
     have hsl : s.sack.val.length = 4 := by simp
     rw [Array.set_val_eq, hcv, take_set_succ _ _ _ (by omega)]
     simp only [List.map_append, List.map_cons, List.map_nil, List.append_assoc, List.cons_append,
       List.nil_append]
+    obtain ⟨hl, hr⟩ := halves v.val _ _ _ _ _ _ _ _ (u8_lt _) (u8_lt _) (u8_lt _) (u8_lt _) (u8_lt _)
+      (u8_lt _) (u8_lt _) (u8_lt _) hv
+    have hlv : (UScalar.cast UScalarTy.U32 sh).val = ((area.val[q.val]!.val * 256 + area.val[q.val + 1]!.val) * 256 +
+        area.val[q.val + 2]!.val) * 256 + area.val[q.val + 3]!.val := by
+      rw [UScalar.cast_val_eq, hsh, div_shift32, pow_u32]
+      exact hl
+    have hrv : (UScalar.cast UScalarTy.U32 v).val = ((area.val[q.val + 4]!.val * 256 + area.val[q.val + 5]!.val) * 256 +
+        area.val[q.val + 6]!.val) * 256 + area.val[q.val + 7]!.val := by
+      rw [UScalar.cast_val_eq, pow_u32]
+      exact hr
     congr 2
-    · simp only [blk, ha, hb, hq4, hi]
+    · simp only [blk, hlv, hrv]
     · simp [hi]
 
 /-! ## One option recorded -/
@@ -428,7 +504,7 @@ theorem record_spec (s : segment.Summary) (pre : List TcpProtoSpec.TcpOption) (k
     cases hm : s.mss with
     | none =>
       simp only [core.option.Option.is_none, hm, Option.isNone_none, ↓reduceIte]
-      step with be16_spec
+      step with be16_in_spec
       refine ⟨rep_mss_none hr hm ?_, hmono _ hi⟩
       simp only [TcpProtoSpec.be16At, byteAt_win _ _ _ _ (by omega : 0 < 2) (by omega),
         byteAt_win _ _ _ _ (by omega : 1 < 2) (by omega)]
@@ -468,9 +544,11 @@ theorem record_spec (s : segment.Summary) (pre : List TcpProtoSpec.TcpOption) (k
     cases hm : s.timestamps with
     | none =>
       simp only [core.option.Option.is_none, hm, Option.isNone_none, ↓reduceIte]
-      step with be32_spec as ⟨v, hv⟩
-      step as ⟨a4, ha4⟩
-      step with be32_spec as ⟨w, hw'⟩
+      step with be64_in_spec as ⟨v, hv⟩
+      step as ⟨sh, hsh, _⟩
+      simp only [lift, bind_ok, WP.spec_ok]
+      obtain ⟨hl, hr'⟩ := halves v.val _ _ _ _ _ _ _ _ (u8_lt _) (u8_lt _) (u8_lt _) (u8_lt _) (u8_lt _)
+        (u8_lt _) (u8_lt _) (u8_lt _) hv
       refine ⟨rep_ts_none hr hm ?_, hmono _ hi⟩
       simp only [tsPair, TcpProtoSpec.be32At, TcpProtoSpec.be16At]
       simp only [byteAt_win _ _ _ _ (by omega : 0 < 8) (by omega),
@@ -478,7 +556,8 @@ theorem record_spec (s : segment.Summary) (pre : List TcpProtoSpec.TcpOption) (k
         byteAt_win _ _ _ _ (by omega : 3 < 8) (by omega), byteAt_win _ _ _ _ (by omega : 4 < 8) (by omega),
         byteAt_win _ _ _ _ (by omega : 5 < 8) (by omega), byteAt_win _ _ _ _ (by omega : 6 < 8) (by omega),
         byteAt_win _ _ _ _ (by omega : 7 < 8) (by omega), Nat.reduceAdd, Nat.reduceSub]
-      rw [hv, hw', ha4, hat2]
+      rw [UScalar.cast_val_eq, UScalar.cast_val_eq, hsh, div_shift32, pow_u32, hl, hr',
+        hat2]
       simp only [Nat.add_zero, Nat.add_assoc, Nat.reduceAdd]
       exact Prod.ext (congrArg UInt32.ofNat (by ring)) (congrArg UInt32.ofNat (by ring))
     | some m =>
@@ -772,86 +851,6 @@ theorem pseudoBytes_tb (net : segment.Network) (len : Nat) :
 theorem pseudoBytes_even (net : segment.Network) (len : Nat) : (pseudoBytes net len).length % 2 = 0 := by
   cases net <;> simp [pseudoBytes, Wire.beBytes]
 
-theorem pseudo_header_spec (t : checksum.Internet) (l : List U8) (h : Holds t l) (net : segment.Network)
-    (len : Usize) :
-    segment.pseudo_header t net len ⦃ t' => Holds t' (l ++ pseudoBytes net len.val) ⦄ := by
-  unfold segment.pseudo_header
-  have hbe4 : ∀ x : U32, List.map (fun b => (UScalar.mk b : U8)) x.bv.toBEBytes = Wire.beBytes 4 x.val := by
-    intro x
-    have := core.num.U32.to_be_bytes.step_spec x
-    simp only [lift, WP.spec_ok] at this
-    rw [← u32_to_be_bytes, this]
-  have hbe16 : ∀ x : U128, List.map (fun b => (UScalar.mk b : U8)) x.bv.toBEBytes = Wire.beBytes 16 x.val := by
-    intro x
-    have := core.num.U128.to_be_bytes.step_spec x
-    simp only [lift, WP.spec_ok] at this
-    rw [← u128_to_be_bytes, this]
-  have hrun : ∀ (t0 : checksum.Internet) (l0 : List U8) (sl : Slice U8), Holds t0 l0 →
-      (do
-        let (_, sum1) ← checksum.Internet.Insts.Fictionet_codecParseBytewise.run t0 sl
-        ok sum1) ⦃ t' => Holds t' (l0 ++ sl.val) ⦄ := by
-    intro t0 l0 sl h0
-    obtain ⟨⟨n, t1⟩, hp, -, hp2⟩ := ok_of_spec (run_spec t0 sl)
-    simp only at hp2
-    subst hp2
-    rw [hp]
-    simp only [bind_ok]
-    show (ok (List.foldl ibyte t0 sl.val)) ⦃ fun t' => Holds t' (l0 ++ sl.val) ⦄
-    simp only [WP.spec_ok]
-    exact holds_foldl _ _ _ h0
-  have hbyte : ∀ x : Usize, (UScalar.cast UScalarTy.U8 x).val = x.val % 256 := by
-    intro x; simp [UScalar.cast_val_eq]
-  cases net with
-  | V4 src dst =>
-    simp only [lift, bind_ok]
-    step as ⟨s0, h0⟩
-    step as ⟨s1, h1⟩
-    step as ⟨s2, h2⟩
-    step as ⟨s3, h3⟩
-    step as ⟨d0, h4⟩
-    step as ⟨d1, h5⟩
-    step as ⟨d2, h6⟩
-    step as ⟨d3, h7⟩
-    step as ⟨i, hi, hi1⟩
-    · rcases System.Platform.numBits_eq with e | e <;> simp [e]
-    apply WP.spec_mono (hrun t l _ h)
-    intro t' ht'
-    convert ht' using 2
-    simp only [Array.to_slice, Array.make, pseudoBytes, Slice.from_val, Array.from_val]
-    rw [h0, h1, h2, h3, h4, h5, h6, h7]
-    simp only [u32_to_be_bytes]
-    have hc1 : UScalar.cast UScalarTy.U8 i = Wire.byte (len.val / 256 ^ 1) := by
-      apply UScalar.eq_of_val_eq; rw [hbyte, Wire.byte_val, hi, Nat.shiftRight_eq_div_pow]; rfl
-    have hc2 : UScalar.cast UScalarTy.U8 len = Wire.byte (len.val / 256 ^ 0) := by
-      apply UScalar.eq_of_val_eq; rw [hbyte, Wire.byte_val]; simp
-    rw [hc1, hc2]
-    simp [Wire.beBytes, segment.PROTOCOL]
-  | V6 src dst =>
-    simp only [lift, bind_ok]
-    step with run_spec as ⟨n1, t1, hn1, ht1⟩
-    step with run_spec as ⟨n2, t2, hn2, ht2⟩
-    step as ⟨i, hi, hi1⟩
-    · rcases System.Platform.numBits_eq with e | e <;> simp [e]
-    step as ⟨i3, hi3, hi31⟩
-    · rcases System.Platform.numBits_eq with e | e <;> simp [e]
-    step as ⟨i5, hi5, hi51⟩
-    · rcases System.Platform.numBits_eq with e | e <;> simp [e]
-    have hh1 := holds_foldl (core.num.U128.to_be_bytes src).to_slice.val _ _ h
-    rw [← ht1] at hh1
-    have hh2 := holds_foldl (core.num.U128.to_be_bytes dst).to_slice.val _ _ hh1
-    rw [← ht2] at hh2
-    apply WP.spec_mono (hrun _ _ _ hh2)
-    intro t' ht'
-    convert ht' using 1
-    simp only [Array.to_slice, Array.make, pseudoBytes, Slice.from_val, Array.from_val, List.append_assoc]
-    simp only [u128_to_be_bytes]
-    have hc : ∀ (x : Usize) (k : Nat), x.val = len.val / 256 ^ k →
-        UScalar.cast UScalarTy.U8 x = Wire.byte (len.val / 256 ^ k) := by
-      intro x k hx; apply UScalar.eq_of_val_eq; rw [hbyte, Wire.byte_val, hx]
-    rw [hc i 3 (by rw [hi, Nat.shiftRight_eq_div_pow]; rfl), hc i3 2 (by rw [hi3, Nat.shiftRight_eq_div_pow]; rfl),
-      hc i5 1 (by rw [hi5, Nat.shiftRight_eq_div_pow]; rfl), hc len 0 (by simp)]
-    simp [Wire.beBytes, segment.PROTOCOL]
-
 theorem zeroField_tb (b : List U8) (h : 18 ≤ b.length) :
     TcpProtoSpec.zeroChecksumField (tb b) = tb (b.take 16 ++ [0#u8, 0#u8] ++ b.drop 18) := by
   obtain ⟨A, x, y, C, rfl, hA⟩ : ∃ A x y C, b = A ++ x :: y :: C ∧ A.length = 16 := by
@@ -871,33 +870,172 @@ theorem words16_zero_field (P b : List U8) (hP : P.length % 2 = 0) (h : 18 ≤ b
     Wire.words16_sum_append _ _ hP, Wire.words16_sum_append _ _ (by rw [h16])]
   simp [Wire.words16]
 
-theorem computed_spec (net : segment.Network) (bytes : Slice U8) (h18 : 18 ≤ bytes.length) :
-    segment.computed net bytes ⦃ c =>
-      c.val = TcpProtoSpec.computedChecksum (netOf net) (tb bytes.val) ⦄ := by
-  have hav : bytes.val.length = bytes.length := rfl
-  unfold segment.computed
-  rw [new_spec, bind_ok]
-  step with pseudo_header_spec _ [] holds_new as ⟨t1, ht1⟩
-  step as ⟨s16, hs16⟩
-  step with run_spec as ⟨n2, t2, hn2, ht2⟩
-  step as ⟨s18, hs18⟩
-  step with run_spec as ⟨n3, t3, hn3, ht3⟩
-  have hh2 := holds_foldl s16.val _ _ ht1
-  rw [← ht2] at hh2
-  have hh3 := holds_foldl s18.val _ _ hh2
-  rw [← ht3] at hh3
-  apply WP.spec_mono (value_holds _ _ hh3)
-  intro c hc
-  rw [hc, hs16, hs18, List.nil_append]
-  have hsl : List.slice 0 16 bytes.val = bytes.val.take 16 := by simp [List.slice]
-  have hlv : bytes.len.val = bytes.val.length := by simp
-  rw [hsl, hlv]
-  unfold TcpProtoSpec.computedChecksum TcpProtoSpec.onesComplement Wire.internetChecksum
-  rw [zeroField_tb _ (by omega), tb_length, ← pseudoBytes_tb,
-    show ∀ A B : List U8, tb A ++ tb B = tb (A ++ B) from fun A B => by simp [tb], onesSum_tb]
-  congr 1
-  unfold Wire.onesSum
-  rw [words16_zero_field _ _ (pseudoBytes_even _ _) (by omega)]
+/-- The words of `2 k` big-endian octets of `n` add up, modulo 65535, to
+`n` modulo `65536 ^ k`: each word is a digit base 65536, and 65536 is 1
+more than 65535. -/
+theorem words16_beBytes_mod : ∀ (k n : Nat),
+    (Wire.words16 (Wire.beBytes (2 * k) n)).sum % 65535 = n % 65536 ^ k % 65535
+  | 0, n => by simp [Wire.beBytes, Wire.words16, Nat.mod_one]
+  | k + 1, n => by
+    have ih := words16_beBytes_mod k n
+    rw [show 2 * (k + 1) = 2 * k + 1 + 1 by ring, Wire.beBytes, Wire.beBytes, Wire.words16, List.sum_cons,
+      Wire.byte_val, Wire.byte_val]
+    have hq : (256 : Nat) ^ (2 * k) = 65536 ^ k := by rw [pow_mul]; norm_num
+    have hp : (256 : Nat) ^ (2 * k + 1) = 65536 ^ k * 256 := by rw [pow_succ, hq]
+    rw [hp, hq, ← Nat.div_div_eq_div_mul]
+    have hP : 65536 ^ k % 65535 = 1 := by rw [Nat.pow_mod]; norm_num
+    have hmod : n % 65536 ^ (k + 1) = n % 65536 ^ k + 65536 ^ k * (n / 65536 ^ k % 65536) := by
+      rw [pow_succ, Nat.mod_mul]
+    rw [hmod]
+    generalize n / 65536 ^ k = m
+    have hy : (65536 ^ k * (m % 65536)) % 65535 = (m % 65536) % 65535 := by
+      rw [Nat.mul_mod, hP, one_mul, Nat.mod_mod]
+    generalize 65536 ^ k * (m % 65536) = y at hy ⊢
+    generalize (Wire.words16 (Wire.beBytes (2 * k) n)).sum = S at ih ⊢
+    generalize n % 65536 ^ k = r at ih ⊢
+    omega
+
+/-- The four 32-bit words of a 128-bit number add up, modulo 65535, to the
+number, since 2^32 is 1 more than a multiple of 65535. -/
+theorem quad_mod (A : Nat) (h : A < 340282366920938463463374607431768211456) :
+    (A / 79228162514264337593543950336 % 4294967296 + A / 18446744073709551616 % 4294967296 +
+        A / 4294967296 % 4294967296 + A % 4294967296) % 65535 = A % 65535 ∧
+      A / 79228162514264337593543950336 % 4294967296 + A / 18446744073709551616 % 4294967296 +
+        A / 4294967296 % 4294967296 + A % 4294967296 < 17179869184 := by
+  have e1 := Nat.mod_add_div A 4294967296
+  have e2 := Nat.mod_add_div (A / 4294967296) 4294967296
+  have e3 := Nat.mod_add_div (A / 18446744073709551616) 4294967296
+  have d2 : A / 4294967296 / 4294967296 = A / 18446744073709551616 := by rw [Nat.div_div_eq_div_mul]
+  have d3 : A / 18446744073709551616 / 4294967296 = A / 79228162514264337593543950336 := by
+    rw [Nat.div_div_eq_div_mul]
+  have b3 : A / 79228162514264337593543950336 < 4294967296 := Nat.div_lt_of_lt_mul (by omega)
+  rw [d2] at e2
+  rw [d3] at e3
+  have br0 := Nat.mod_lt A (by norm_num : 0 < 4294967296)
+  have br1 := Nat.mod_lt (A / 4294967296) (by norm_num : 0 < 4294967296)
+  have br2 := Nat.mod_lt (A / 18446744073709551616) (by norm_num : 0 < 4294967296)
+  generalize A / 79228162514264337593543950336 = q3 at *
+  generalize A / 18446744073709551616 = q2 at *
+  generalize A / 4294967296 = q1 at *
+  generalize A % 4294967296 = r0 at *
+  generalize q1 % 4294967296 = r1 at *
+  generalize q2 % 4294967296 = r2 at *
+  rw [Nat.mod_eq_of_lt b3]
+  have hA : A = (q3 + r2 + r1 + r0) +
+      65535 * (65537 * r1 + 281479271743489 * r2 + 1208944266640182156001281 * q3) := by omega
+  constructor
+  · rw [hA, Nat.add_mul_mod_self_left]
+  · omega
+
+/-- The four 32-bit words of an address add up, modulo 65535, to the
+address. -/
+theorem quads_spec (a : U128) :
+    segment.quads a ⦃ v => v.val % 65535 = a.val % 65535 ∧ v.val < 17179869184 ⦄ := by
+  unfold segment.quads
+  simp only [lift, bind_ok]
+  have ha : a.val < 340282366920938463463374607431768211456 := by scalar_tac
+  step as ⟨i, hi, _⟩
+  step as ⟨i3, hi3, _⟩
+  step as ⟨i6, hi6⟩
+  step as ⟨i7, hi7, _⟩
+  step as ⟨i10, hi10⟩
+  step as ⟨v, hv⟩
+  simp only [U32.cast_U64_val_eq, UScalar.cast_val_eq, Nat.shiftRight_eq_div_pow] at hi hi3 hi7 hi6 hi10 hv
+  have p32 : (2 : Nat) ^ UScalarTy.U32.numBits = 4294967296 := by rfl
+  have p64 : (2 : Nat) ^ UScalarTy.U64.numBits = 18446744073709551616 := by rfl
+  have m64 : ∀ x : Nat, x % 4294967296 % 18446744073709551616 = x % 4294967296 :=
+    fun x => Nat.mod_eq_of_lt (by omega)
+  simp only [p32, p64, m64] at hi6 hi10 hv
+  have e96 : (2 : Nat) ^ 96 = 79228162514264337593543950336 := by rfl
+  have e64 : (2 : Nat) ^ 64 = 18446744073709551616 := by rfl
+  have e32 : (2 : Nat) ^ 32 = 4294967296 := by rfl
+  rw [e96] at hi
+  rw [e64] at hi3
+  rw [e32] at hi7
+  rw [hi, hi3] at hi6
+  rw [hi7, hi6] at hi10
+  rw [hi10] at hv
+  rw [hv]
+  exact quad_mod a.val ha
+
+/-- `pseudo_sum` is the sum of the pseudo-header's words modulo 65535, and
+both are at least the protocol number, 6. -/
+theorem pseudo_sum_spec (net : segment.Network) (len : Usize) (hl : len.val < 65536) :
+    segment.pseudo_sum net len ⦃ v =>
+      v.val % 65535 = (Wire.words16 (pseudoBytes net len.val)).sum % 65535 ∧ 6 ≤ v.val ∧
+        6 ≤ (Wire.words16 (pseudoBytes net len.val)).sum ∧ v.val < 68719476736 ⦄ := by
+  have hlu : (UScalar.cast UScalarTy.U64 len).val = len.val := by
+    rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by have : (2 : Nat) ^ UScalarTy.U64.numBits = 18446744073709551616 := rfl; omega)
+  have hpr : (UScalar.cast UScalarTy.U64 segment.PROTOCOL).val = 6 := by simp [segment.PROTOCOL]
+  unfold segment.pseudo_sum
+  cases net with
+  | V4 s d =>
+    have hs : s.val < 4294967296 := by scalar_tac
+    have hd : d.val < 4294967296 := by scalar_tac
+    have m1 := words16_beBytes_mod 2 s.val
+    have m2 := words16_beBytes_mod 2 d.val
+    have m3 := words16_beBytes_mod 1 len.val
+    simp only [show 2 * 2 = 4 from rfl, show 2 * 1 = 2 from rfl, show (65536 : Nat) ^ 2 = 4294967296 from rfl,
+      pow_one] at m1 m2 m3
+    have hw : (Wire.words16 (pseudoBytes (.V4 s d) len.val)).sum = (Wire.words16 (Wire.beBytes 4 s.val)).sum +
+        (Wire.words16 (Wire.beBytes 4 d.val)).sum + 6 + (Wire.words16 (Wire.beBytes 2 len.val)).sum := by
+      simp only [pseudoBytes]
+      rw [Wire.words16_sum_append _ _ (by simp [Wire.beBytes]), Wire.words16_sum_append _ _ (by simp [Wire.beBytes]),
+        Wire.words16_sum_append _ _ (by simp [Wire.beBytes])]
+      simp [Wire.words16]
+    simp only [lift, bind_ok]
+    step as ⟨i2, hi2⟩
+    step as ⟨i4, hi4⟩
+    step as ⟨v, hv⟩
+    simp only [U32.cast_U64_val_eq, hlu, hpr] at hi2 hi4 hv
+    refine ⟨?_, ?_, ?_, ?_⟩ <;> omega
+  | V6 s d =>
+    have m1 := words16_beBytes_mod 8 s.val
+    have m2 := words16_beBytes_mod 8 d.val
+    have m3 := words16_beBytes_mod 2 len.val
+    have hs : s.val < 65536 ^ 8 := by
+      have : s.val < 340282366920938463463374607431768211456 := by scalar_tac
+      norm_num; omega
+    have hd : d.val < 65536 ^ 8 := by
+      have : d.val < 340282366920938463463374607431768211456 := by scalar_tac
+      norm_num; omega
+    rw [Nat.mod_eq_of_lt hs] at m1
+    rw [Nat.mod_eq_of_lt hd] at m2
+    rw [Nat.mod_eq_of_lt (by norm_num; omega : len.val < 65536 ^ 2)] at m3
+    simp only [show 2 * 8 = 16 from rfl, show 2 * 2 = 4 from rfl] at m1 m2 m3
+    have hw : (Wire.words16 (pseudoBytes (.V6 s d) len.val)).sum = (Wire.words16 (Wire.beBytes 16 s.val)).sum +
+        (Wire.words16 (Wire.beBytes 16 d.val)).sum + (Wire.words16 (Wire.beBytes 4 len.val)).sum + 6 := by
+      simp only [pseudoBytes]
+      rw [Wire.words16_sum_append _ _ (by simp [Wire.beBytes]), Wire.words16_sum_append _ _ (by simp [Wire.beBytes]),
+        Wire.words16_sum_append _ _ (by simp [Wire.beBytes])]
+      simp [Wire.words16]
+    step with quads_spec s as ⟨qs, hqs1, hqs2⟩
+    step with quads_spec d as ⟨qd, hqd1, hqd2⟩
+    simp only [lift, bind_ok]
+    step as ⟨i2, hi2⟩
+    step as ⟨i4, hi4⟩
+    step as ⟨v, hv⟩
+    simp only [hlu, hpr] at hi4 hv
+    refine ⟨?_, ?_, ?_, ?_⟩ <;> omega
+
+/-- A sum with its carries folded is the sum, modulo 65535. -/
+theorem foldCarries_mod65535 (x : Nat) : Wire.foldCarries x % 65535 = x % 65535 := by
+  rw [Wire.foldCarries_eq]
+  split <;> omega
+
+/-- Two 16-bit values are the same number in ones' complement exactly when
+the first and the ones' sum of `A`, a positive sum of words, add up to a
+multiple of 65535: the check RFC 1071 section 3 describes for a sum that
+covers the checksum field. -/
+theorem onesEq_mod (A c : Nat) (hA : 0 < A) (hc : c < 65536) :
+    TcpProtoSpec.onesEq c (65535 - Wire.foldCarries A) = decide ((A + c) % 65535 = 0) := by
+  rw [Wire.foldCarries_eq]
+  split
+  · omega
+  · unfold TcpProtoSpec.onesEq
+    rw [Bool.eq_iff_iff]
+    simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]
+    omega
 
 /-! ## The fixed header -/
 
@@ -960,22 +1098,72 @@ theorem fields_spec (bytes : Slice U8) (h20 : 20 ≤ bytes.length) :
   · rw [hx, be16At_tb _ _ (by omega)]
   · rw [hy, be16At_tb _ _ (by omega)]
 
-theorem ones_eq_spec (a b : U16) :
-    segment.ones_eq a b ⦃ r => r = TcpProtoSpec.onesEq a.val b.val ⦄ := by
-  unfold segment.ones_eq TcpProtoSpec.onesEq
-  have hb0 : (b = 0#u16) ↔ b.val = 0 := ⟨fun h => by simp [h], fun h => UScalar.eq_of_val_eq (by simp [h])⟩
-  split
-  · simp_all
-  · split
-    · split
-      · simp_all
-      · split <;> simp_all
-    · split
-      · simp_all
-        rw [Bool.eq_iff_iff]; simp [hb0]; omega
-      · simp_all
-
 /-! ## The whole segment -/
+
+/-- `checksum_ok` is the spec's checksum test, `checksumOk`: the
+pseudo-header and every octet of the segment, its checksum field included,
+add up to a multiple of 65535 exactly when the field and the checksum the
+spec computes are the same number in ones' complement (`onesEq_mod`). -/
+theorem checksum_ok_spec (net : segment.Network) (bytes : Slice U8) (h20 : 20 ≤ bytes.length)
+    (hmax : bytes.length ≤ TcpProtoSpec.maxSegmentLen (netOf net)) :
+    segment.checksum_ok net bytes ⦃ b => b = TcpProtoSpec.checksumOk (netOf net) (tb bytes.val) ⦄ := by
+  have hav : bytes.val.length = bytes.length := rfl
+  have hmx : TcpProtoSpec.maxSegmentLen (netOf net) ≤ 65535 := by
+    cases net <;> simp [netOf, TcpProtoSpec.maxSegmentLen]
+  have hlv : (Slice.len bytes).val = bytes.length := by simp
+  unfold segment.checksum_ok
+  step with pseudo_sum_spec net (Slice.len bytes) (by omega) as ⟨p, hp1, hp2, hp3, hp4⟩
+  rw [hlv] at hp1 hp3
+  step with internet_spec bytes as ⟨c, hc⟩
+  simp only [lift, bind_ok]
+  have hnot : (~~~c).val = 65535 - c.val := by
+    show (~~~c.bv).toNat = _
+    rw [BitVec.toNat_not]; rfl
+  have hfrom := core.convert.num.FromU64U16.from_val_eq (~~~c)
+  have hos : Wire.onesSum bytes.val = Wire.foldCarries (Wire.words16 bytes.val).sum := rfl
+  have hos1 := Wire.foldCarries_lt (Wire.words16 bytes.val).sum
+  have hic : Wire.internetChecksum bytes.val = 65535 - Wire.onesSum bytes.val := rfl
+  step as ⟨sum, hsum⟩
+  simp only [core.num.U64.is_multiple_of, UScalar.is_multiple_of, WP.spec_ok]
+  have hB : (Wire.words16 bytes.val).sum = (Wire.words16 (bytes.val.take 16 ++ bytes.val.drop 18)).sum +
+      (bytes.val[16]!.val * 256 + bytes.val[17]!.val) := by
+    have hd : bytes.val.drop 16 = bytes.val[16]! :: bytes.val[17]! :: bytes.val.drop 18 := by
+      rw [drop_cons_bang _ 16 (by omega), drop_cons_bang _ 17 (by omega)]
+    conv_lhs => rw [← List.take_append_drop 16 bytes.val, hd]
+    have h16 : (bytes.val.take 16).length = 16 := by simp; omega
+    rw [Wire.words16_sum_append _ _ (by rw [h16]), Wire.words16_sum_append _ _ (by rw [h16])]
+    simp only [Wire.words16, List.sum_cons]
+    omega
+  have hcomp : TcpProtoSpec.computedChecksum (netOf net) (tb bytes.val) =
+      65535 - Wire.foldCarries ((Wire.words16 (pseudoBytes net bytes.length)).sum +
+        (Wire.words16 (bytes.val.take 16 ++ bytes.val.drop 18)).sum) := by
+    unfold TcpProtoSpec.computedChecksum TcpProtoSpec.onesComplement
+    rw [zeroField_tb _ (by omega), tb_length, ← pseudoBytes_tb,
+      show ∀ A B : List U8, tb A ++ tb B = tb (A ++ B) from fun A B => by simp [tb], onesSum_tb]
+    unfold Wire.onesSum
+    rw [words16_zero_field _ _ (pseudoBytes_even _ _) (by omega), List.append_assoc,
+      Wire.words16_sum_append _ _ (pseudoBytes_even _ _), hav]
+  have h16 := u8_lt bytes.val[16]!
+  have h17 := u8_lt bytes.val[17]!
+  have hck : (TcpProtoSpec.parseHeader (tb bytes.val)).checksum.toNat =
+      bytes.val[16]!.val * 256 + bytes.val[17]!.val := by
+    simp only [TcpProtoSpec.parseHeader]
+    rw [be16At_tb _ _ (by omega)]
+    show (UInt16.ofNat (bytes.val[16]!.val * 256 + bytes.val[17]!.val)).toNat = _
+    rw [UInt16.toNat_ofNat_of_lt' (by simp only [UInt16.size]; omega)]
+  rw [hic, hos] at hc
+  rw [TcpProtoSpec.checksumOk, hck, hcomp, onesEq_mod _ _ (by omega) (by omega)]
+  have hf := foldCarries_mod65535 (Wire.words16 bytes.val).sum
+  have hsumv : sum.val = p.val + Wire.foldCarries (Wire.words16 bytes.val).sum := by
+    rw [hsum, hfrom, hnot, hc]; omega
+  have hm : sum.val % 65535 = ((Wire.words16 (pseudoBytes net bytes.length)).sum +
+      (Wire.words16 (bytes.val.take 16 ++ bytes.val.drop 18)).sum +
+        (bytes.val[16]!.val * 256 + bytes.val[17]!.val)) % 65535 := by
+    rw [hsumv, Nat.add_mod, hp1, hf, ← Nat.add_mod, hB, Nat.add_assoc]
+  rw [Bool.eq_iff_iff]
+  simp only [beq_iff_eq, decide_eq_true_eq]
+  have h65 : (65535#u64 : U64).val = 65535 := by rfl
+  rw [h65, hm]
 
 theorem options_spec (area : Slice U8) (h40 : area.length ≤ 40) :
     segment.options area ⦃ r => OptOut [] r (TcpProtoSpec.parseOptions (tb area.val)) ⦄ := by
@@ -1050,13 +1238,8 @@ theorem decode_spec (net : segment.Network) (bytes : Slice U8) :
           simp [DecOut, errOf]
         · have : ¬ Slice.len bytes < hl := by scalar_tac
           simp only [this, ↓reduceIte, hbey]
-          step with computed_spec net bytes (by omega) as ⟨c, hc⟩
-          step with ones_eq_spec as ⟨b, hb⟩
-          have hck : TcpProtoSpec.checksumOk (netOf net) (tb bytes.val) = b := by
-            rw [hb, hc, TcpProtoSpec.checksumOk, ← hh]
-            simp only [hdrOf]
-            rw [UInt16.toNat_ofNat_of_lt' (by have := f.checksum.hBounds; simp [UInt16.size] at *; omega)]
-          rw [hck]
+          step with checksum_ok_spec net bytes (by omega) (by omega) as ⟨b, hb⟩
+          rw [← hb]
           cases b
           · simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok, Bool.not_false]
             simp [DecOut, errOf]
@@ -1167,20 +1350,21 @@ theorem upd (s : Slice U8) (i : Usize) (x : U8) (h : i.val < s.length) :
   have := Slice.update_spec s i x h
   exact this
 
+theorem setSlice_wr (l w : List U8) (a : Nat) (h : a + w.length ≤ l.length) : l.setSlice! a w = wr l a w := by
+  simp [List.setSlice!, wr, Nat.min_eq_left (by omega : w.length ≤ l.length - a)]
+
 theorem put16_spec (bytes : Slice U8) (at' : Usize) (v : U16) (h : at'.val + 2 ≤ bytes.length) :
     segment.put16 bytes at' v ⦃ b => b.val = wr bytes.val at'.val (Wire.beBytes 2 v.val) ⦄ := by
   have hav : bytes.val.length = bytes.length := rfl
   unfold segment.put16
   simp only [lift, bind_ok]
   step as ⟨i, hi⟩
-  step with upd bytes at' _ (by omega) as ⟨b1, hb1⟩
-  step as ⟨i1, hi1⟩
-  step as ⟨a1, ha1⟩
-  step with upd b1 a1 _ (by rw [hb1]; simp; omega) as ⟨b2, hb2⟩
-  rw [hb2, Slice.set_val_eq, hb1, Slice.set_val_eq, ha1, set2 _ _ _ _ (by omega)]
-  congr 1
-  simp only [hi, hi1, u16_to_be_bytes]
-  rfl
+  step as ⟨s, back, hs, hsl, hback⟩
+  step with core.slice.Slice.copy_from_slice.step_spec _ s (Array.to_slice (core.num.U16.to_be_bytes v))
+    (by simp [hsl, hi, Array.to_slice, Slice.length]) as ⟨s2, hs2⟩
+  rw [hback, hs2, Slice.setSlice!_val]
+  simp only [Array.to_slice, Slice.from_val]
+  rw [u16_to_be_bytes, setSlice_wr _ _ _ (by simp [Wire.beBytes]; omega)]
 
 theorem put32_spec (bytes : Slice U8) (at' : Usize) (v : U32) (h : at'.val + 4 ≤ bytes.length) :
     segment.put32 bytes at' v ⦃ b => b.val = wr bytes.val at'.val (Wire.beBytes 4 v.val) ⦄ := by
@@ -1188,21 +1372,12 @@ theorem put32_spec (bytes : Slice U8) (at' : Usize) (v : U32) (h : at'.val + 4 �
   unfold segment.put32
   simp only [lift, bind_ok]
   step as ⟨i, hi⟩
-  step with upd bytes at' _ (by omega) as ⟨b1, hb1⟩
-  step as ⟨i1, hi1⟩
-  step as ⟨a1, ha1⟩
-  step with upd b1 a1 _ (by rw [hb1]; simp; omega) as ⟨b2, hb2⟩
-  step as ⟨i3, hi3⟩
-  step as ⟨a2, ha2⟩
-  step with upd b2 a2 _ (by rw [hb2, hb1]; simp; omega) as ⟨b3, hb3⟩
-  step as ⟨i5, hi5⟩
-  step as ⟨a3, ha3⟩
-  step with upd b3 a3 _ (by rw [hb3, hb2, hb1]; simp; omega) as ⟨b4, hb4⟩
-  rw [hb4, Slice.set_val_eq, hb3, Slice.set_val_eq, hb2, Slice.set_val_eq, hb1, Slice.set_val_eq, ha1, ha2, ha3,
-    set4 _ _ _ _ _ _ (by omega)]
-  congr 1
-  simp only [hi, hi1, hi3, hi5, u32_to_be_bytes]
-  rfl
+  step as ⟨s, back, hs, hsl, hback⟩
+  step with core.slice.Slice.copy_from_slice.step_spec _ s (Array.to_slice (core.num.U32.to_be_bytes v))
+    (by simp [hsl, hi, Array.to_slice, Slice.length]) as ⟨s2, hs2⟩
+  rw [hback, hs2, Slice.setSlice!_val]
+  simp only [Array.to_slice, Slice.from_val]
+  rw [u32_to_be_bytes, setSlice_wr _ _ _ (by simp [Wire.beBytes]; omega)]
 
 /-! ## The options as sent -/
 
@@ -1718,6 +1893,115 @@ theorem put_header_spec (bytes : Slice U8) (o : segment.Outgoing) (extra : Slice
   have hpv : hl.val - pad.val = hl.val - 20 - (optBytesR o.options).length - extra.length := by omega
   rw [hpv]
 
+/-- `fixed_sum` is the sum of the fixed header's words, modulo 65535. -/
+theorem fixed_sum_spec (o : segment.Outgoing) (hl : Usize) (h64 : hl.val < 64) :
+    segment.fixed_sum o hl ⦃ v =>
+      v.val % 65535 = (Wire.words16 (h20 o hl.val)).sum % 65535 ∧ v.val < 17179869184 ⦄ := by
+  have m1 := words16_beBytes_mod 1 o.source_port.val
+  have m2 := words16_beBytes_mod 1 o.destination_port.val
+  have m3 := words16_beBytes_mod 2 o.sequence.val
+  have m4 := words16_beBytes_mod 2 o.acknowledgment.val
+  have m5 := words16_beBytes_mod 1 o.window.val
+  have m6 := words16_beBytes_mod 1 o.urgent.val
+  simp only [show 2 * 2 = 4 from rfl, show 2 * 1 = 2 from rfl, show (65536 : Nat) ^ 2 = 4294967296 from rfl,
+    pow_one] at m1 m2 m3 m4 m5 m6
+  have hw : (Wire.words16 (h20 o hl.val)).sum = (Wire.words16 (Wire.beBytes 2 o.source_port.val)).sum +
+      (Wire.words16 (Wire.beBytes 2 o.destination_port.val)).sum + (Wire.words16 (Wire.beBytes 4 o.sequence.val)).sum +
+      (Wire.words16 (Wire.beBytes 4 o.acknowledgment.val)).sum + (hl.val / 4 * 16 * 256 + o.flags.val) +
+      (Wire.words16 (Wire.beBytes 2 o.window.val)).sum + (Wire.words16 (Wire.beBytes 2 o.urgent.val)).sum := by
+    simp only [h20]
+    rw [Wire.words16_sum_append _ _ (by simp [Wire.beBytes]), Wire.words16_sum_append _ _ (by simp [Wire.beBytes]),
+      Wire.words16_sum_append _ _ (by simp [Wire.beBytes]), Wire.words16_sum_append _ _ (by simp [Wire.beBytes]),
+      Wire.words16_sum_append _ _ (by simp [Wire.beBytes]), Wire.words16_sum_append _ _ (by simp [Wire.beBytes]),
+      Wire.words16_sum_append _ _ (by simp [Wire.beBytes])]
+    simp only [Wire.words16, List.sum_cons, List.sum_nil, Wire.byte_val]
+    have : hl.val / 4 * 16 % 256 = hl.val / 4 * 16 := Nat.mod_eq_of_lt (by omega)
+    rw [this]
+    simp
+  unfold segment.fixed_sum
+  simp only [lift, bind_ok]
+  step as ⟨i, hi⟩
+  step as ⟨off, hoff, _⟩
+  step as ⟨i4, hi4⟩
+  step as ⟨i6, hi6⟩
+  step as ⟨i8, hi8⟩
+  step as ⟨i10, hi10, _⟩
+  step as ⟨i11, hi11⟩
+  step as ⟨i13, hi13⟩
+  step as ⟨i15, hi15⟩
+  step as ⟨v, hv⟩
+  have hiv : i.val = hl.val / 4 := by simp [hi]
+  have hoffv : off.val = hl.val / 4 * 16 := by
+    rw [hoff, UScalar.cast_val_eq, Nat.shiftLeft_eq, hiv]
+    have e1 : (2 : Nat) ^ UScalarTy.U8.numBits = 256 := rfl
+    have e2 : (2 : Nat) ^ 4 = 16 := rfl
+    have e3 : U8.size = 256 := by rw [U8.size_def, U8.numBits_def]; rfl
+    rw [e1, e2, e3]
+    omega
+  have h10 : i10.val = hl.val / 4 * 16 * 256 := by
+    rw [hi10, U8.cast_U64_val_eq, Nat.shiftLeft_eq, hoffv]
+    have e1 : (2 : Nat) ^ 8 = 256 := rfl
+    have e2 : U64.size = 18446744073709551616 := by rw [U64.size_def, U64.numBits_def]; rfl
+    rw [e1, e2]
+    omega
+  simp only [U16.cast_U64_val_eq, U32.cast_U64_val_eq, U8.cast_U64_val_eq] at hi4 hi6 hi8 hi11 hi13 hi15 hv
+  have b1 : o.source_port.val < 65536 := by scalar_tac
+  have b2 : o.destination_port.val < 65536 := by scalar_tac
+  have b3 : o.window.val < 65536 := by scalar_tac
+  have b4 : o.urgent.val < 65536 := by scalar_tac
+  have b5 : o.sequence.val < 4294967296 := by scalar_tac
+  have b6 : o.acknowledgment.val < 4294967296 := by scalar_tac
+  have b7 : o.flags.val < 256 := by scalar_tac
+  refine ⟨?_, ?_⟩ <;> omega
+
+/-- `header_sum` holds the pseudo-header and every octet of a header whose
+first twenty octets are the fixed header `put_header` writes. -/
+theorem header_sum_spec (net : segment.Network) (o : segment.Outgoing) (header : Slice U8) (payload : Usize)
+    (hh : header.val.take 20 = h20 o header.length) (h20l : 20 ≤ header.length) (h4 : header.length % 4 = 0)
+    (h64 : header.length < 64) (hmax : header.length + payload.val ≤ TcpProtoSpec.maxSegmentLen (netOf net)) :
+    segment.header_sum net o header payload ⦃ t =>
+      Holds t (pseudoBytes net (header.length + payload.val) ++ header.val) ⦄ := by
+  have hav : header.val.length = header.length := rfl
+  have hmx : TcpProtoSpec.maxSegmentLen (netOf net) ≤ 65535 := by
+    cases net <;> simp [netOf, TcpProtoSpec.maxSegmentLen]
+  have hlv : (Slice.len header).val = header.length := by simp
+  unfold segment.header_sum
+  step as ⟨s, hs, hsl⟩
+  · simp [segment.FIXED_LEN]; omega
+  step with internet_spec s as ⟨c, hc⟩
+  simp only [lift, bind_ok]
+  have hnot : (~~~c).val = 65535 - c.val := by
+    show (~~~c.bv).toNat = _
+    rw [BitVec.toNat_not]; rfl
+  have hfrom := core.convert.num.FromU64U16.from_val_eq (~~~c)
+  have hos1 := Wire.foldCarries_lt (Wire.words16 s.val).sum
+  have hic : Wire.internetChecksum s.val = 65535 - Wire.foldCarries (Wire.words16 s.val).sum := rfl
+  step as ⟨i2, hi2⟩
+  step with pseudo_sum_spec net i2 (by simp [hi2]; omega) as ⟨p, hp1, hp2, hp3, hp4⟩
+  step with fixed_sum_spec o (Slice.len header) (by omega) as ⟨f, hf1, hf2⟩
+  step as ⟨i5, hi5⟩
+  step as ⟨i6, hi6⟩
+  have hi2v : i2.val = header.length + payload.val := by simp [hi2]
+  rw [hi2v] at hp1 hp3
+  rw [hlv] at hf1
+  have hsv : s.val = header.val.drop 20 := by rw [hs]; simp [segment.FIXED_LEN]
+  have hW : (Wire.words16 (pseudoBytes net (header.length + payload.val) ++ header.val)).sum =
+      (Wire.words16 (pseudoBytes net (header.length + payload.val))).sum + (Wire.words16 (h20 o header.length)).sum +
+        (Wire.words16 s.val).sum := by
+    rw [Wire.words16_sum_append _ _ (pseudoBytes_even _ _), ← List.take_append_drop 20 header.val,
+      Wire.words16_sum_append _ _ (by simp; omega), hh, hsv]
+    omega
+  apply holds_of_total
+  · rw [List.length_append]
+    have := pseudoBytes_even net (header.length + payload.val)
+    omega
+  · apply foldCarries_congr
+    · rw [hW, hi6, hi5, hfrom, hnot, hc, hic]
+      have := foldCarries_mod65535 (Wire.words16 s.val).sum
+      omega
+    · rw [hW]
+      omega
+
 /-! ## The segment as the spec encodes it -/
 
 /-- The options a summary sends, in the order `put_options` writes them. -/
@@ -1944,9 +2228,6 @@ theorem encode_with_spec (net : segment.Network) (o : segment.Outgoing) (extra p
       show sl.val.length = 60
       rw [hsl, Array.repeat_val]; simp
     step with put_header_spec sl o extra hl hs (by omega) (by omega) as ⟨s1, hs1⟩
-    rw [new_spec, bind_ok]
-    step as ⟨i3, hi3⟩
-    step with pseudo_header_spec _ [] holds_new as ⟨t1, ht1⟩
     generalize hR : h20 o hl.val ++ optBytesR o.options ++ extra.val ++
       List.replicate (hl.val - 20 - (optBytesR o.options).length - extra.length) 0#u8 = R at hs1
     have hRl : R.length = hl.val := by rw [← hR]; simp; omega
@@ -1962,11 +2243,16 @@ theorem encode_with_spec (net : segment.Network) (o : segment.Outgoing) (extra p
       simp only [Array.to_slice, Slice.from_val, hback s1 hs1l, hs1, List.slice, wr, List.take_zero,
         List.nil_append, List.drop_zero, Nat.sub_zero]
       rw [List.take_append_of_le_length (by omega), List.take_of_length_le (by omega)]
-    step with run_spec as ⟨n2, t2, hn2, ht2⟩
+    have hs2len : s2.length = hl.val := by
+      show s2.val.length = hl.val
+      rw [hs2v, hRl]
+    have hR20 : s2.val.take 20 = h20 o s2.length := by
+      rw [hs2v, hs2len, ← hR]
+      simp
+    step with header_sum_spec net o s2 (Slice.len payload) hR20 (by omega) (by rw [hs2len]; omega)
+      (by rw [hs2len]; omega) (by rw [hs2len]; simp; omega) as ⟨t1, ht1⟩
     step with run_spec as ⟨n3, t3, hn3, ht3⟩
-    have hh2 := holds_foldl s2.val _ _ ht1
-    rw [← ht2] at hh2
-    have hh3 := holds_foldl payload.val _ _ hh2
+    have hh3 := holds_foldl payload.val _ _ ht1
     rw [← ht3] at hh3
     step as ⟨s3, back1, hs3, hback1⟩
     step with value_holds _ _ hh3 as ⟨c, hc⟩
@@ -1984,8 +2270,8 @@ theorem encode_with_spec (net : segment.Network) (o : segment.Outgoing) (extra p
     have hwr : (wr (wr sl.val 0 R) 16 (Wire.beBytes 2 c.val)).take hl.val = wr R 16 (Wire.beBytes 2 c.val) := by
       have e0 : wr sl.val 0 R = R ++ sl.val.drop R.length := by simp [wr]
       rw [e0, ← hRl, take_wr_append _ _ _ (by simp [Wire.beBytes]; omega)]
-    rw [hwr, hc, hs2v, List.nil_append, hi3]
-    have hpl' : payload.len.val = payload.val.length := by simp
+    rw [hwr, hc, hs2v, hs2len]
+    have hpl' : (Slice.len payload).val = payload.val.length := by simp
     rw [hpl', ← hR]
     exact encode_eq net o xs extra.val payload.val hx hs (by rw [hxl]; omega) hl.val (by rw [hxl]; omega)
 
@@ -2041,16 +2327,9 @@ theorem begin_spec (net : segment.Network) (o : segment.Outgoing) (extra header 
         simp only [Slice.len_val]; omega
       have hlb : (Slice.len header).val ≤ header.length := by simp
       step with put_header_spec header o extra (Slice.len header) hs hfit hlb as ⟨h1, hh1⟩
-      rw [new_spec, bind_ok]
       have hmx : TcpProtoSpec.maxSegmentLen (netOf net) ≤ 65535 := by
         cases net <;> simp [netOf, TcpProtoSpec.maxSegmentLen]
-      have hum : 4294967295 ≤ Usize.max := by scalar_tac
       have hlv : (Slice.len header).val = header.length := by simp
-      step with Usize.add_spec (x := Slice.len header) (y := payload) (by omega) as ⟨i1, hi1⟩
-      step with pseudo_header_spec _ [] holds_new as ⟨t1, ht1⟩
-      step with run_spec as ⟨n2, t2, hn2, ht2⟩
-      have hh2 := holds_foldl h1.val _ _ ht1
-      rw [← ht2] at hh2
       have hR : h1.val = hdrR o extra.val header.length := by
         rw [hh1]; simp only [Slice.len_val, hxl]
         have hRl : (hdrR o extra.val header.length).length = header.length := by
@@ -2058,13 +2337,15 @@ theorem begin_spec (net : segment.Network) (o : segment.Outgoing) (extra header 
         unfold hdrR at hRl ⊢
         simp only [wr, List.take_zero, List.nil_append, hRl]
         rw [List.drop_of_length_le (by omega), List.append_nil]
+      have hh1l : h1.length = header.length := by
+        show h1.val.length = header.val.length
+        rw [hR]; simp [hdrR]; omega
+      step with header_sum_spec net o h1 payload (by rw [hR, hh1l]; simp [hdrR]) (by omega) (by rw [hh1l]; omega)
+        (by rw [hh1l]; omega) (by rw [hh1l]; omega) as ⟨t, ht⟩
       have hnv : n = Slice.len header := UScalar.eq_of_val_eq (by simp [hn])
       refine ⟨hnv ▸ hr', hR, ?_⟩
-      rw [List.nil_append, hR] at hh2
-      rw [hR]
-      have : i1.val = header.length + payload.val := by rw [hi1]; simp
-      rw [this] at hh2
-      exact hh2
+      rw [hh1l] at ht
+      exact ht
     · have hne : (n != Slice.len header) = true := by
         simp; intro e; apply hn; rw [e]
       simp only [hne, ↓reduceIte, WP.spec_ok]

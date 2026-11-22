@@ -21,10 +21,10 @@ public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.segment_max_segment_len
 public import FictionetProtoTcp.Groups.segment_be16
 public import FictionetProtoTcp.Groups.segment_be32
-public import FictionetProtoTcp.Groups.segment_pseudo_header
-public import FictionetProtoTcp.Groups.segment_ones_eq
+public import FictionetProtoTcp.Groups.segment_quads
 public import FictionetProtoTcp.Groups.segment_wrong_length
-public import FictionetProtoTcp.Groups.segment_sack_blocks_loop
+public import FictionetProtoTcp.Groups.segment_be16_in
+public import FictionetProtoTcp.Groups.segment_be64_in
 public import FictionetProtoTcp.Groups.segment_zeros_loop
 public import FictionetProtoTcp.Groups.segment_Header
 public import FictionetProtoTcp.Groups.segment_Outgoing
@@ -34,6 +34,7 @@ public import FictionetProtoTcp.Groups.segment_options_len
 public import FictionetProtoTcp.Groups.segment_put_options_loop
 public import FictionetProtoTcp.Groups.segment_header_len
 public import FictionetProtoTcp.Groups.segment_put_header_loop0
+public import FictionetProtoTcp.Groups.segment_fixed_sum
 public import FictionetProtoTcp.Groups.segment_seal
 public import FictionetProtoTcp.Groups.tcp_HEADER_LEN
 public import FictionetProtoTcp.Groups.tcp_MAX_OPTIONS

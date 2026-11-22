@@ -5,11 +5,9 @@ public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.send_Ends
-public import FictionetEngineTcp.Groups.rules_Header
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.types_put_route_loop
-public import FictionetEngineTcp.Groups.wire_wire_of
 public import FictionetEngineTcp.Groups.rules_TcpConnection_header_room
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -69,9 +67,6 @@ def rules.TcpConnection.built_reset
     Clause0_Packet) fictionet_interface_datagrams.Leading)) × (TcpConnection M
     Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent))
   := do
-  let fields ←
-    wire.wire_of reset.ends.source_port reset.ends.destination_port
-      reset.header
   let room ← rules.TcpConnection.header_room memoryMemoryInst self
   let (o, t) ←
     memoryMemoryInst.fictionet_corepoolPacketsInst.take self.packets room
@@ -80,7 +75,7 @@ def rules.TcpConnection.built_reset
   | some packet =>
     let o1 ←
       wire.sent memoryMemoryInst.fictionet_corepoolPacketInst packet room
-        (reset.ends.source, reset.ends.destination) fields reset.route
+        (reset.ends.source, reset.ends.destination) reset.header reset.route
     match o1 with
     | none => ok (none, { self with packets := t })
     | some p =>

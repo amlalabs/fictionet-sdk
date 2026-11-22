@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.checksum_Internet
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_Outgoing
 public import FictionetProtoTcp.Groups.segment_put16
-public import FictionetProtoTcp.Groups.segment_put_header_loop0
+public import FictionetProtoTcp.Groups.segment_fixed_sum
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

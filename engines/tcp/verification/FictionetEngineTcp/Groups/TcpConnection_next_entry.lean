@@ -32,8 +32,8 @@ def TcpConnection.next_entry
   Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
   Clause0_Bitmap Clause0_Sent) :
-  Result ((Option send.Sent) × (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent))
+  Result ((Option (send.Sent × Std.Usize)) × (TcpConnection M Clause0_Packet
+    Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent))
   := do
   let «at» ←
     if self.owes.next < self.tcb.snd_una
@@ -60,7 +60,9 @@ def TcpConnection.next_entry
       if entry.start < «at»
       then
         let s ← send.Sent.after entry «at»
-        ok (some s, { self with owes := { self.owes with next := i1 } })
-      else ok (some entry, { self with owes := { self.owes with next := i1 } })
+        ok (some (s, j), { self with owes := { self.owes with next := i1 } })
+      else
+        ok (some (entry, j),
+          { self with owes := { self.owes with next := i1 } })
 
 end fictionet_engine_tcp

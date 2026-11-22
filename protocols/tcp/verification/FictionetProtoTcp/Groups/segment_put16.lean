@@ -24,11 +24,14 @@ def segment.put16
   (bytes : Slice Std.U8) («at» : Std.Usize) (value : Std.U16) :
   Result (Slice Std.U8)
   := do
-  let octets ← lift (core.num.U16.to_be_bytes value)
-  let i ← Array.index_usize octets 0#usize
-  let bytes1 ← Slice.update bytes «at» i
-  let i1 ← Array.index_usize octets 1#usize
-  let i2 ← «at» + 1#usize
-  Slice.update bytes1 i2 i1
+  let i ← «at» + 2#usize
+  let (s, index_mut_back) ←
+    core.slice.index.Slice.index_mut
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes
+      { start := «at», «end» := i }
+  let a ← lift (core.num.U16.to_be_bytes value)
+  let s1 ← lift (Array.to_slice a)
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  ok (index_mut_back s2)
 
 end fictionet_proto_tcp

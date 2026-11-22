@@ -14,7 +14,7 @@ public import FictionetEngineTcp.Groups.tells_Ended
 public import FictionetEngineTcp.Groups.send_Scoreboard
 public import FictionetEngineTcp.Groups.send_SentRing
 public import FictionetEngineTcp.Groups.send_SendBuffer
-public import FictionetEngineTcp.Groups.rules_Header
+public import FictionetEngineTcp.Groups.send_Ends
 public import FictionetEngineTcp.Groups.rules_Marks
 public import FictionetEngineTcp.Groups.receive_Window
 @[expose] public section

@@ -9,10 +9,9 @@ public import FictionetProtoTcp.Groups.segment_DecodeError
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.segment_max_segment_len
 public import FictionetProtoTcp.Groups.segment_be32
-public import FictionetProtoTcp.Groups.segment_pseudo_header
-public import FictionetProtoTcp.Groups.segment_ones_eq
+public import FictionetProtoTcp.Groups.segment_quads
 public import FictionetProtoTcp.Groups.segment_wrong_length
-public import FictionetProtoTcp.Groups.segment_sack_blocks_loop
+public import FictionetProtoTcp.Groups.segment_be64_in
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -150,8 +149,7 @@ def segment.decode
           ok (core.result.Result.Err
             segment.DecodeError.DataOffsetBeyondSegment)
         else
-          let i5 ← segment.computed network bytes
-          let b ← segment.ones_eq fields.checksum i5
+          let b ← segment.checksum_ok network bytes
           if b
           then
             let s ←

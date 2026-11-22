@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetProtoTcp.Groups.segment_Header
-public import FictionetProtoTcp.Groups.segment_put_header_loop0
+public import FictionetProtoTcp.Groups.segment_fixed_sum
 public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.wire_network_of
 public import FictionetEngineTcp.Groups.types_Payload_bytes
