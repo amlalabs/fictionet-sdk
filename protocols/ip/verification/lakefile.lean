@@ -30,3 +30,5 @@ package protoIp where
 @[default_target] lean_lib Ipv4Decode
 
 @[default_target] lean_lib Ipv4Write
+
+@[default_target] lean_lib Ipv6Walk

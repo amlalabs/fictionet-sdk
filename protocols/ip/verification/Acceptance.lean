@@ -4,6 +4,7 @@ import IcmpHeaderRfc
 import Ipv4Decode
 import Ipv4Encode
 import Ipv4Write
+import Ipv6Walk
 
 /-! # RFC acceptance: the IP, IPv6 and ICMP codecs
 
@@ -145,6 +146,28 @@ def twenty : Slice U8 := sl (List.replicate 20 0#u8) (by simp)
     exact h.2 ⟨by simp [twenty, Slice.length], by simp [twenty, Slice.length]⟩)
   (pin := 4035316252413567313)
 
+/-- `rfc/ip`'s `example6` (RFC 3849 documentation addresses): forty octets of
+header, Payload Length 10, Next Header 58, Hop Limit 64, from 2001:db8::1 to
+2001:db8::2, and an ICMPv6 Echo Request (identifier 1, sequence 1, data
+"hi") with its checksum. -/
+def v6Example : Slice U8 :=
+  sl [96#u8, 0#u8, 0#u8, 0#u8, 0#u8, 10#u8, 58#u8, 64#u8, 32#u8, 1#u8, 13#u8, 184#u8, 0#u8, 0#u8,
+    0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8, 32#u8, 1#u8, 13#u8, 184#u8, 0#u8,
+    0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 2#u8, 128#u8, 0#u8, 187#u8, 218#u8,
+    0#u8, 1#u8, 0#u8, 1#u8, 104#u8, 105#u8]
+
+#rfc_acceptance Ipv6Walk.ipv6_packet_decode
+  (witness := ⟨v6Example, trivial⟩)
+  (mutant ipv6.decode := fun _ => ok (.Err .Truncated))
+  (refutes := fun claim => by
+    have h := claim v6Example
+    rw [WP.spec_ok] at h
+    revert h
+    simp [v6Example, Ipv6HasError, v6PacketPayloadLength, v6PayloadLength, be16, beNat, byteAt,
+      List.range_succ]
+    decide)
+  (pin := 13757699206964977550)
+
 #rfc_coverage (spec := IpProtoSpec)
   -- Covered: each rule with the theorem that states it. The theorems also state the layout
   -- the rules are written in (`v4Version` to `v4Dst`, `frameIpv4Options`, `v6Version` to
@@ -165,8 +188,9 @@ def twenty : Slice U8 := sl (List.replicate 20 0#u8) (by simp)
   FictionetSpec.Ip.V4BadIhlReportable => not covered
   FictionetSpec.Ip.Ipv4Valid => not covered
   FictionetSpec.Ip.Ipv4EncoderContract => not covered
-  -- IPv6: the readers cover the fixed header (`.truncated` below forty octets, `.badVersion`); the Payload Length bound and the extension chain walk (`ipv6Walk`) belong to the caller of these per-header codecs.
-  FictionetSpec.Ip.Ipv6HasError => not covered
+  -- IPv6: the packet decoder refuses only a packet that breaks a rule, naming it (`Ipv6HasError`: a cut packet, the version, and each error the header walk `ipv6Walk` stops at or records), and accepts a packet only with its meaning (`ipv6Meaning`).
+  FictionetSpec.Ip.Ipv6HasError => Ipv6Walk.ipv6_packet_decode
+  -- `Ipv6MustReject` and `Ipv6Valid` are not named: the theorem says an accepted packet has its meaning, so the walk found no error that stops it, but not that its recorded may-reject errors (PadN data, option alignment) are the only ones.
   FictionetSpec.Ip.Ipv6MustReject => not covered
   FictionetSpec.Ip.Ipv6Valid => not covered
   FictionetSpec.Ip.Ipv6Encodes => not covered
