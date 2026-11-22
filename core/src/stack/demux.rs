@@ -28,14 +28,8 @@
 
 use super::{Down, Up, busy};
 use crate::endpoints::One;
-use crate::{Holds, Room, SM, Source, Time, Wake};
+use crate::{Holds, Room, Routed, SM, Source, Time, Wake};
 use core::marker::PhantomData;
-
-/// An item that carries the number of the protocol it belongs to.
-pub trait Routed {
-    /// The number of the protocol this item belongs to.
-    fn protocol(&self) -> u8;
-}
 
 /// What a demux gives down.
 pub enum Outgoing<T> {

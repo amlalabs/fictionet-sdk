@@ -26,7 +26,7 @@ namespace fictionet_layer_udp
     Source: 'layers/udp/src/lib.rs' -/
 def source_invalid
   (source : fictionet_core.addresses.Address)
-  (d : fictionet_interface_datagrams.Datagram Unit) :
+  (d : fictionet_interface_datagrams.Datagram (Slice Std.U8)) :
   Result Bool
   := do
   match source with

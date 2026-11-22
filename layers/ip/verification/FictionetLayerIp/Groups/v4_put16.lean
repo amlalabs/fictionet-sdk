@@ -67,11 +67,10 @@ def v4.write_header
   let sum ← fictionet_codec.checksum.internet s
   v4.put16 out10 10#usize sum
 
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_packets::IpInput<()>, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<()>, fictionet_interface_datagrams::TransportError<(), fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>, fictionet_interface_packets::Taken, fictionet_core::layer::PairRefusal<fictionet_interface_datagrams::PortUnreachable<()>>> for fictionet_layer_ip::Ip}::wrap]:
+/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>> for fictionet_layer_ip::Ip}::wrap]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
-def
-  Ip.Insts.Fictionet_coreLayerLayerIpInputTupleUpDatagramTupleTransportErrorTupleIcmpMessageIpSendTupleTupleFrameTupleTakenPairRefusalPortUnreachableTuple.wrap
+def Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple.wrap
   (self : Ip) (_now : Std.U64)
   (request : fictionet_interface_datagrams.IpSend Unit Unit)
   (out : Slice Std.U8) :
