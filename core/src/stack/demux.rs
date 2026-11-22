@@ -144,7 +144,13 @@ where
         None => false,
     };
     let given = claimed & fits::<P, M, S>(machine, inputs);
-    let did = if Time::due(machine.wake(), now) | given {
+    // A route given the item steps on it; only one given none reads its wake.
+    let stepped = if given {
+        true
+    } else {
+        Time::due(machine.wake(), now)
+    };
+    let did = if stepped {
         let mut item = One(if given { inputs.next() } else { None });
         busy(machine.step(now, &mut item), now)
     } else {
@@ -516,21 +522,18 @@ impl<T, R: Descend<T>> Source<Down<Outgoing<T>>> for Demux<R> {
             return Some(Down(Outgoing::Unclaimed(number)));
         }
         let count = self.routes.count();
-        let mut found = None;
         let mut at = self.turn;
         let mut tried = 0;
-        while (tried < count) & found.is_none() {
-            found = self.routes.pull(at);
-            at = if at + 1 < count { at + 1 } else { 0 };
+        while tried < count {
+            let after = if at + 1 < count { at + 1 } else { 0 };
+            if let Some(item) = self.routes.pull(at) {
+                self.turn = after;
+                return Some(Down(item));
+            }
+            at = after;
             tried += 1;
         }
-        match found {
-            Some(item) => {
-                self.turn = at;
-                Some(Down(item))
-            }
-            None => None,
-        }
+        None
     }
 }
 
