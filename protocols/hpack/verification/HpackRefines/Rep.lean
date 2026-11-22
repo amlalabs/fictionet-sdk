@@ -24,6 +24,8 @@ open PrefixIntRefines (oct)
 
 namespace HpackRefines
 
+variable {O R : Type} [so : Store O U8] [sr : Store R table.Row]
+
 theorem tableSize_evictTo_le (m : Nat) (es : List Hpack.Field) :
     Hpack.tableSize (Hpack.evictTo m es) ≤ m :=
   Hpack.evictTo_fits m es
@@ -105,11 +107,11 @@ theorem cast_usize_le (x : U64) (y : Usize) (h : x.val ≤ y.val) : (UScalar.cas
   cast_usize_u64 x (by have : y.val ≤ Usize.max := by scalar_tac
                        omega)
 
-theorem size_update_spec (d : decoder.Decoder) (hd : BlockHolds d) (block : Slice U8)
+theorem size_update_spec (d : decoder.Decoder O R) (hd : BlockHolds d) (block : Slice U8)
     (cursor : decoder.Cursor) (out : decoder.Fields) {done : List Hpack.Decoded}
     (ha : Arena out done []) (hat : cursor.at.val < block.length)
     (hb1 : 32 ≤ block.val[cursor.at.val].val) (hb2 : block.val[cursor.at.val].val < 64) :
-    ∃ r d' cursor', decoder.Decoder.size_update d block cursor = ok (r, d', cursor') ∧
+    ∃ r d' cursor', decoder.Decoder.size_update so.r so.m sr.r sr.m d block cursor = ok (r, d', cursor') ∧
       RepResult (limitsOf d.limits) (decide (cursor.at.val = 0)) cursor.started cursor.met (ctxOf d)
         (octs (block.val.drop cursor.at.val)) out.budget.val done (ctxOf d')
         (octs (block.val.drop cursor'.at.val)) cursor'.started cursor'.met out r ∧
@@ -185,10 +187,10 @@ theorem size_update_spec (d : decoder.Decoder) (hd : BlockHolds d) (block : Slic
         refine ⟨hht.self, ?_, ?_, ?_, hd.pending_le, hd.one⟩
         · show Hpack.tableSize (tableOf t') ≤ (UScalar.cast .Usize v).val
           rw [hte, hsz]; exact tableSize_evictTo_le _ _
-        · show (UScalar.cast .Usize v).val ≤ t'.octets.val.length
-          have := hd.limit_room; simp only [alloc.vec.Vec.length] at hlen; omega
-        · show d.limit.val ≤ t'.octets.val.length
-          have := hd.limit_room; simp only [alloc.vec.Vec.length] at hlen; omega
+        · show (UScalar.cast .Usize v).val ≤ (so.view t'.octets).val.length
+          have := hd.limit_room; simp only [Slice.length] at hlen; omega
+        · show d.limit.val ≤ (so.view t'.octets).val.length
+          have := hd.limit_room; simp only [Slice.length] at hlen; omega
       by_cases h0 : cursor.at.val = 0
       · have c0 : cursor.at = 0#usize := UScalar.val_eq_imp _ _ (by rw [h0]; rfl)
         simp only [c0, ↓reduceIte, hmeets, het, bind_ok]
@@ -215,11 +217,11 @@ theorem lookup_zero (dyn : List Hpack.Field) : Hpack.lookup dyn 0 = none := by
 theorem flat_le_charge (done : List Hpack.Decoded) : (flat done).length ≤ charge done := by
   have := flat_length_add done; omega
 
-theorem indexed_spec (d : decoder.Decoder) (hd : BlockHolds d) (block : Slice U8)
+theorem indexed_spec (d : decoder.Decoder O R) (hd : BlockHolds d) (block : Slice U8)
     (cursor : decoder.Cursor) (out : decoder.Fields) {done : List Hpack.Decoded}
     (ha : Arena out done []) (hat : cursor.at.val < block.length)
     (hb : 128 ≤ block.val[cursor.at.val].val) (s0 : Bool) (hst : cursor.started = true) :
-    ∃ r cursor' out', decoder.Decoder.indexed d block cursor out = ok (r, cursor', out') ∧
+    ∃ r cursor' out', decoder.Decoder.indexed so.r so.m sr.r sr.m d block cursor out = ok (r, cursor', out') ∧
       out'.budget = out.budget ∧ FieldsHolds out' ∧
       RepResult (limitsOf d.limits) (decide (cursor.at.val = 0)) s0 cursor.met (ctxOf d)
         (octs (block.val.drop cursor.at.val)) out.budget.val done (ctxOf d)
@@ -399,10 +401,10 @@ def NameResult (L : Hpack.Limits) (dyn : List Hpack.Field) (i : Nat) (block : Sl
   | .Err .TooLarge => nameRead L dyn i (octs (block.val.drop p1)) = none ∨
       ∃ nm A, nameRead L dyn i (octs (block.val.drop p1)) = some (nm, A) ∧ budget < used + nm.length
 
-theorem name_spec (d : decoder.Decoder) (hd : BlockHolds d) (block : Slice U8) (i : U64) (p1 : Usize)
+theorem name_spec (d : decoder.Decoder O R) (hd : BlockHolds d) (block : Slice U8) (i : U64) (p1 : Usize)
     (out : decoder.Fields) {done : List Hpack.Decoded} (ha : Arena out done [])
     (hp1 : p1.val ≤ block.length) :
-    ∃ r out', decoder.Decoder.name d block i p1 out = ok (r, out') ∧ out'.budget = out.budget ∧
+    ∃ r out', decoder.Decoder.name so.r so.m sr.r sr.m d block i p1 out = ok (r, out') ∧ out'.budget = out.budget ∧
       FieldsHolds out' ∧
       NameResult (limitsOf d.limits) (tableOf d.table) i.val block p1.val out.budget.val
         (flat done).length done out' r := by
@@ -498,13 +500,13 @@ theorem lit_too_large (L : Hpack.Limits) (k : Hpack.LitKind) (c : Hpack.Ctx) (he
   obtain ⟨rep, hr, hs, -⟩ := lit_read L k c here i R1 hi nm A v last hn hv
   exact ⟨rep, last, _, _, by rw [hrep, hr], hs, big⟩
 
-theorem literal_spec (d : decoder.Decoder) (hd : BlockHolds d) (block : Slice U8)
+theorem literal_spec (d : decoder.Decoder O R) (hd : BlockHolds d) (block : Slice U8)
     (cursor : decoder.Cursor) (p : U8) (k : Hpack.LitKind) (hp : p.val = k.prefixBits)
     (out : decoder.Fields) {done : List Hpack.Decoded} (ha : Arena out done [])
     (hat : cursor.at.val < block.length) (s0 : Bool) (hst : cursor.started = true)
     (hrep : Hpack.Reference.readRep (limitsOf d.limits) s0 (octs (block.val.drop cursor.at.val)) =
       Hpack.Reference.readLiteral (limitsOf d.limits) k (octs (block.val.drop cursor.at.val))) :
-    ∃ r d' cursor' out', decoder.Decoder.literal d block cursor p (ixOf k) out =
+    ∃ r d' cursor' out', decoder.Decoder.literal so.r so.m sr.r sr.m d block cursor p (ixOf k) out =
         ok (r, d', cursor', out') ∧
       out'.budget = out.budget ∧ FieldsHolds out' ∧
       RepResult (limitsOf d.limits) (decide (cursor.at.val = 0)) s0 cursor.met (ctxOf d)
@@ -602,10 +604,10 @@ theorem literal_spec (d : decoder.Decoder) (hd : BlockHolds d) (block : Slice U8
               cases rep <;> simp_all [Hpack.Rep.isSizeUpdate]
             · show Hpack.tableSize (tableOf t) ≤ d.max_size.val
               rw [hte]; exact tableSize_insertEntry_le _ _ _
-            · show d.max_size.val ≤ t.octets.val.length
-              have := hd.max_room; simp only [alloc.vec.Vec.length] at htl; omega
-            · show d.limit.val ≤ t.octets.val.length
-              have := hd.limit_room; simp only [alloc.vec.Vec.length] at htl; omega
+            · show d.max_size.val ≤ (so.view t.octets).val.length
+              have := hd.max_room; simp only [Slice.length] at htl; omega
+            · show d.limit.val ≤ (so.view t.octets).val.length
+              have := hd.limit_room; simp only [Slice.length] at htl; omega
             · show cursor.at.val < e.val; omega
           · refine ⟨_, _, _, _, rfl, ?_⟩
             exact ⟨hbt, ha2.holds, Or.inr (hbig (by rw [hbt] at hov; exact hov)),
@@ -689,11 +691,11 @@ theorem literal_spec (d : decoder.Decoder) (hd : BlockHolds d) (block : Slice U8
 
 /-! ## One representation -/
 
-theorem representation_spec (d : decoder.Decoder) (hd : BlockHolds d) (block : Slice U8)
+theorem representation_spec (d : decoder.Decoder O R) (hd : BlockHolds d) (block : Slice U8)
     (cursor : decoder.Cursor) (out : decoder.Fields) {done : List Hpack.Decoded}
     (ha : Arena out done []) (hat : cursor.at.val < block.length)
     (hmet : cursor.met = true → d.max_size.val ≤ d.limit.val) :
-    ∃ r d' cursor' out', decoder.Decoder.representation d block cursor out =
+    ∃ r d' cursor' out', decoder.Decoder.representation so.r so.m sr.r sr.m d block cursor out =
         ok (r, d', cursor', out') ∧
       out'.budget = out.budget ∧ FieldsHolds out' ∧
       RepResult (limitsOf d.limits) (decide (cursor.at.val = 0)) cursor.started cursor.met (ctxOf d)
@@ -711,7 +713,7 @@ theorem representation_spec (d : decoder.Decoder) (hd : BlockHolds d) (block : S
   have hb' : block.val[cursor.at.val] = b := hbv.symm
   have hlit : ∀ (k : Hpack.LitKind) (p : U8), p.val = k.prefixBits → b.val < 128 →
       (64 ≤ b.val ∨ b.val < 32) → kindOf b.val = k →
-      ∃ r d' cursor' out', decoder.Decoder.literal d block { cursor with started := true } p
+      ∃ r d' cursor' out', decoder.Decoder.literal so.r so.m sr.r sr.m d block { cursor with started := true } p
           (ixOf k) out = ok (r, d', cursor', out') ∧
         out'.budget = out.budget ∧ FieldsHolds out' ∧
         RepResult (limitsOf d.limits) (decide (cursor.at.val = 0)) cursor.started cursor.met

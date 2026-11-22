@@ -125,7 +125,10 @@ impl ReadRoute {
         }
         self.have = self.have.saturating_add(1);
         if self.have == self.width {
-            self.left = usize::try_from(self.integer).or(Err(Error::Length))?;
+            let Some(left) = fictionet_codec::parse::count_of(self.integer) else {
+                return Err(Error::Length);
+            };
+            self.left = left;
             if self.left > MAX_DATAGRAM.saturating_sub(self.route.end) {
                 return Err(Error::Length);
             }

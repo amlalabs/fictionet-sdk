@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoX509.Groups.x509_Error
-public import FictionetProtoX509.Groups.x509_Kind
+public import FictionetProtoX509.Groups.x509_Field
 public import FictionetProtoX509.Groups.x509_PendingChecks
 public import FictionetProtoX509.Groups.x509_Get_Insts_Fictionet_codecParseParseEventError_end
 public import FictionetProtoX509.Groups.x509_Get_Insts_Fictionet_coreSMU8
@@ -24,9 +24,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Parse<fictionet_proto_x509::x509::Event, fictionet_proto_x509::x509::Error> for fictionet_proto_x509::x509::Get}::reset]:

@@ -22,6 +22,24 @@
 
 use fictionet_engine_http2::hpack::{Fields as EngineFields, Table};
 use fictionet_proto_hpack::decoder::{Decoder, Fields as ProtoFields, Limits};
+use fictionet_proto_hpack::table::{self, Row};
+
+/// A protocol decoder on rings of the length `table::layout` gives for
+/// `room` octets.
+fn proto_decoder(room: usize, limit: usize, limits: Limits) -> Option<Decoder<Vec<u8>, Vec<Row>>> {
+    let layout = table::layout(room);
+    let empty = Row {
+        start: 0,
+        name: 0,
+        value: 0,
+    };
+    Decoder::new(
+        vec![0; layout.octets],
+        vec![empty; layout.rows],
+        limit,
+        limits,
+    )
+}
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -97,7 +115,7 @@ fn proto_list(fields: &ProtoFields) -> Vec<Header> {
 }
 
 /// The protocol decoder's dynamic table, newest first.
-fn proto_table(decoder: &Decoder) -> Vec<Header> {
+fn proto_table(decoder: &Decoder<Vec<u8>, Vec<Row>>) -> Vec<Header> {
     let table = decoder.table();
     (0..table.len())
         .map(|index| {
@@ -151,7 +169,7 @@ fn run_story(label: &str, cases: &[Case], failures: &mut Vec<String>) -> usize {
         .max()
         .expect("a size");
     let mut engine = Table::new(room, 4096).expect("engine table");
-    let mut proto = Decoder::new(room, 4096, Limits::wide()).expect("protocol decoder");
+    let mut proto = proto_decoder(room, 4096, Limits::wide()).expect("protocol decoder");
     let mut engine_out = EngineFields::with_budget(1 << 20);
     let mut proto_out = ProtoFields::with_budget(1 << 20);
     let mut checked = 0;

@@ -426,6 +426,46 @@ impl Parse for ReadIpv4 {
         view.close();
     }
 }
+/// One IPv4 datagram as the link delivered it (RFC 791 3.1): `bytes` start
+/// with the header, and octets past Total Length are link padding, not
+/// part of the datagram. Gives the header, or the error the header gives
+/// (`ReadIpv4`), or `Cut` when the octets end before the header or before
+/// Total Length: "Total Length is the length of the datagram", so a
+/// datagram shorter than it is not whole. The data is
+/// `bytes[header.options.end..header.options.end + header.payload_length]`.
+pub fn read_ipv4(bytes: &[u8]) -> Result<Ipv4, Error> {
+    let reader = feed_ipv4(ReadIpv4::new(), bytes, 0);
+    match reader.out {
+        Some(Ok(())) => whole_ipv4(reader.header(), bytes.len()),
+        Some(Err(error)) => Err(error),
+        None => Err(Error::Cut),
+    }
+}
+
+/// `reader` after it is given `bytes` from `at` on, one at a time, until
+/// it is full (the header is read or refused) or the bytes end.
+fn feed_ipv4(mut reader: ReadIpv4, bytes: &[u8], at: usize) -> ReadIpv4 {
+    let mut at = at;
+    while at < bytes.len() {
+        if reader.full() {
+            return reader;
+        }
+        reader.byte(bytes[at]);
+        at += 1;
+    }
+    reader
+}
+
+/// `header` when the `length` octets delivered hold all of its Total
+/// Length (the header's octets and its data); `Cut` when they do not.
+fn whole_ipv4(header: Ipv4, length: usize) -> Result<Ipv4, Error> {
+    let total = usize::from(header.payload_length) + header.options.end;
+    if total > length {
+        return Err(Error::Cut);
+    }
+    Ok(header)
+}
+
 fn check_v4_options(bytes: &[u8]) -> Result<(), Error> {
     let mut at = 0usize;
     let mut left = 0usize;
@@ -1531,6 +1571,53 @@ mod tests {
             Err(Error::Option) => Ok(false),
             Err(error) => Err(error),
         }
+    }
+
+    /// A header with no options, `data` after it and Total Length `total`.
+    fn datagram(total: u16, data: &[u8]) -> std::vec::Vec<u8> {
+        let mut bytes = raw_ipv4(&[]);
+        bytes[2..4].copy_from_slice(&total.to_be_bytes());
+        bytes[10] = 0;
+        bytes[11] = 0;
+        let sum = internet(&bytes).to_be_bytes();
+        bytes[10] = sum[0];
+        bytes[11] = sum[1];
+        bytes.extend_from_slice(data);
+        bytes
+    }
+
+    #[test]
+    fn whole_ipv4_datagrams_hold_their_total_length() -> Result<(), Error> {
+        // Total Length 24: the header and four octets of data, then two
+        // octets of link padding, which are not the datagram's.
+        let whole = datagram(24, &[1, 2, 3, 4, 0, 0]);
+        let header = read_ipv4(&whole)?;
+        assert_eq!(header.payload_length, 4);
+        assert_eq!(header.options, Span { start: 20, end: 20 });
+        assert_eq!(read_ipv4(&whole[..24]), Ok(header));
+        // RFC 791 3.1: "Total Length is the length of the datagram". Two
+        // octets of the four are missing: the datagram is not whole. The
+        // header reader alone took it, so a caller that went by its
+        // payload length read past the octets it was given.
+        let short = &whole[..22];
+        let mut reader = ReadIpv4::new();
+        for &byte in short {
+            reader.byte(byte);
+        }
+        assert_eq!(
+            reader
+                .next()
+                .map(|fed| fed.map(|fed| fed.found().payload_length)),
+            Some(Ok(4))
+        );
+        assert_eq!(read_ipv4(short), Err(Error::Cut));
+        assert_eq!(read_ipv4(&whole[..19]), Err(Error::Cut));
+        assert_eq!(read_ipv4(&[]), Err(Error::Cut));
+        // A refused header gives its own error, whatever follows it.
+        let mut bad = whole;
+        bad[0] = 0x65;
+        assert_eq!(read_ipv4(&bad), Err(Error::Version));
+        Ok(())
     }
 
     #[test]

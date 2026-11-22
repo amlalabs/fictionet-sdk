@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span_EMPTY
-public import FictionetProtoX509.Groups.core_slice_Slice_first_mut
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
 public import FictionetProtoX509.Groups.x509_Put
@@ -24,9 +23,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Value}::emitter]:
     Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
@@ -36,13 +32,7 @@ def x509.Value.emitter
   Result (core.result.Result x509.Put x509.Error)
   := do
   let parts := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
-  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut parts)
-  let (o, first_mut_back) ← core.slice.Slice.first_mut s
-  match o with
-  | none => ok (core.result.Result.Err x509.Error.Shape)
-  | some _ =>
-    let s1 := first_mut_back (some self.contents)
-    let parts1 := to_slice_mut_back s1
-    x509.Put.new x509.Kind.Value self.tag source parts1 1#usize
+  let parts1 ← Array.update parts 0#usize self.contents
+  x509.Put.new x509.Kind.Value self.tag source parts1 1#usize
 
 end fictionet_proto_x509
