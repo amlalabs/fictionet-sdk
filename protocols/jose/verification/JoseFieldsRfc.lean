@@ -16,7 +16,8 @@ processing) and a map from the trait's handles to RFC `Value`s.
 * `check_header_rfc`: `check_header` accepts a protected header exactly
   when it meets RFC 7515 §§4.1.1 and 5.2 (`CompactHeader`) for the
   fully specified `Ed25519` algorithm with no supported extension, names
-  the caller's type, and has neither `crit` nor `b64`.
+  the caller's type, and has no `crit`, `b64` or `cty`, so its content is
+  the direct JWT RFC 7519 §7.2 reads (`DirectJwtContent`).
 * `parse_claims_rfc`: `parse_claims` succeeds exactly when the claims meet
   the RFC 7519 §4.1 grammar (`ClaimsGrammar`), and returns the source span
   of each registered claim that is present.
@@ -51,8 +52,9 @@ For a JSON object view whose member lookups and string comparisons are
 those of the RFC object `members`, which has unique names, the translated
 `check_header` accepts exactly the headers that meet `CompactHeader` for
 the `Ed25519` algorithm with no supported critical extension, under every
-`crit` choice, with the encoded payload, that name the caller's nonempty
-type in `typ`, and that have neither `crit` nor `b64`. -/
+`crit` choice, with the encoded payload and direct (not nested) JWT
+content (RFC 7519 §§5.2 and 7.2), that name the caller's nonempty type in
+`typ`, and that have no `crit`, `b64` or `cty`. -/
 theorem check_header_rfc {J : Type} (jsonImpl : json.JsonObject J) (doc : J)
     (source expected : Slice U8) (members : JoseProtoSpec.Object)
     (value : Usize → JoseProtoSpec.Value)
@@ -68,17 +70,19 @@ theorem check_header_rfc {J : Type} (jsonImpl : json.JsonObject J) (doc : J)
       JoseProtoSpec.JwtEncodedPayload members ∧ expected.val ≠ [] ∧
       JoseProtoSpec.lookup (JoseProtoSpec.utf8 "typ") members = some (.text expected.val) ∧
       JoseProtoSpec.lookup (JoseProtoSpec.utf8 "crit") members = none ∧
-      JoseProtoSpec.lookup (JoseProtoSpec.utf8 "b64") members = none := by
+      JoseProtoSpec.lookup (JoseProtoSpec.utf8 "b64") members = none ∧
+      JoseProtoSpec.DirectJwtContent members ∧
+      JoseProtoSpec.lookup (JoseProtoSpec.utf8 "cty") members = none := by
   rw [translated_check_header_of_queries jsonImpl doc source expected members value unique
     (fun fieldName _ => member fieldName) (fun handle query _ => string handle query)]
   unfold HeaderGrammar EncodedPayload
   constructor
-  · rintro ⟨u, ne, alg, typ, crit, b64⟩
+  · rintro ⟨u, ne, alg, typ, crit, b64, cty⟩
     refine ⟨⟨u, ⟨_, alg, rfl⟩, by simp [CriticalRecipient, crit]⟩, fun critical => ?_,
-      Or.inl b64, ne, typ, crit, b64⟩
+      Or.inl b64, ne, typ, crit, b64, by simp [DirectJwtContent, cty], cty⟩
     cases critical <;> simp [CriticalChoice.Holds, CriticalProducer, crit]
-  · rintro ⟨⟨u, ⟨alg, hl, rfl⟩, _⟩, _, _, ne, typ, crit, b64⟩
-    exact ⟨u, ne, hl, typ, crit, b64⟩
+  · rintro ⟨⟨u, ⟨alg, hl, rfl⟩, _⟩, _, _, ne, typ, crit, b64, _, cty⟩
+    exact ⟨u, ne, hl, typ, crit, b64, cty⟩
 
 /-- Each projected claim either succeeds with the span of its handle, and
 the claim has the shape RFC 7519 §4.1 asks for, or fails, and it does not. -/

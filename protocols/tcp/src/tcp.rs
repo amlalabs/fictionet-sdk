@@ -24,6 +24,8 @@ use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Parse};
 use fictionet_core::{SM, Source, Time};
 
+use crate::segment;
+
 /// The fixed header length.
 pub const HEADER_LEN: usize = 20;
 /// The most option bytes in a header.
@@ -239,6 +241,13 @@ impl Header {
                 }
                 if echo != 0 {
                     return Err(Error::Value);
+                }
+                Ok(())
+            }
+            // SACK-Permitted and SACK have a length rule (RFC 2018).
+            TcpOption::Other { kind, data } => {
+                if segment::wrong_length(kind, data.len().saturating_add(2)) {
+                    return Err(Error::Length);
                 }
                 Ok(())
             }
@@ -578,6 +587,10 @@ impl TcpOption {
                 let data = data.of(bytes).ok_or(Error::Span)?;
                 let length = data.len().checked_add(2).ok_or(Error::Length)?;
                 if length > MAX_OPTIONS {
+                    return Err(Error::Length);
+                }
+                // SACK-Permitted and SACK have a length rule (RFC 2018).
+                if segment::wrong_length(kind, length) {
                     return Err(Error::Length);
                 }
                 // At most forty, so it fits a byte.
@@ -1269,5 +1282,41 @@ mod tests {
         assert!(header.emitter(&[2, 4, 5, 180]).is_err());
         assert!(header.emitter(&[3, 3, 14, 0]).is_err());
         Ok(())
+    }
+
+    #[test]
+    fn sack_permitted_and_sack_are_sent_only_with_their_lengths() {
+        // RFC 2018: SACK-Permitted is two octets, SACK eight per block and two.
+        let permitted = |end| TcpOption::Other {
+            kind: 4,
+            data: Span { start: 0, end },
+        };
+        let sack = |end| TcpOption::Other {
+            kind: 5,
+            data: Span { start: 0, end },
+        };
+        let data = [7; 32];
+        assert!(permitted(0).emitter(&data).is_ok());
+        assert!(permitted(1).emitter(&data).is_err());
+        for blocks in 1..=4 {
+            assert!(sack(8 * blocks).emitter(&data).is_ok());
+        }
+        for end in [0, 1, 7, 9, 15, 17] {
+            assert!(sack(end).emitter(&data).is_err());
+        }
+        let header = Header {
+            source: 1,
+            destination: 2,
+            sequence: 0,
+            acknowledgment: 0,
+            flags: flags::SYN,
+            window: 0,
+            checksum: 0,
+            urgent_pointer: 0,
+            options: Span { start: 0, end: 4 },
+        };
+        assert!(header.emitter(&[4, 2, 1, 1]).is_ok());
+        assert!(header.emitter(&[4, 3, 0, 0]).is_err());
+        assert!(header.emitter(&[5, 4, 0, 0]).is_err());
     }
 }
