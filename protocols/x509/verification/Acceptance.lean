@@ -231,8 +231,8 @@ open X509CodecTags in
 #rfc_acceptance X509CodecPem.pem_label_rfc
   (witness := ⟨X509CodecPem.dash, trivial⟩)
   (mutant x509.valid_label := fun _ => ok true)
-  (refutes := fun claim => X509CodecPem.dash_not_label ((claim X509CodecPem.dash).mp rfl).2)
-  (pin := 17245206132605729571)
+  (refutes := fun claim => X509CodecPem.dash_not_label ((claim X509CodecPem.dash).mp rfl))
+  (pin := 15550602969733376113)
 
 /-! ## Field selection in tagged SEQUENCEs (`X509CodecFields`) -/
 
@@ -298,11 +298,11 @@ open X509CodecFields in
   (pin := 4609042389500912421)
 
 #rfc_acceptance X509CodecPemParse.pem_label_both_rfc
-  (witness := ⟨X509CodecPem.dash, X509CodecPemParse.begun,
+  (witness := ⟨X509CodecPem.dash, X509CodecPemParse.dash_fits, X509CodecPemParse.begun,
     Or.inr ⟨X509CodecPemParse.begun_state, rfl⟩, rfl, rfl, rfl, rfl, 0#usize, trivial⟩)
   (mutant x509.PemBlocks.impl.boundary := fun s _ _ => ok (.Ok true, s))
   (refutes := fun claim => X509CodecPemParse.label_mutant_refuted claim)
-  (pin := 2778313165561465637)
+  (pin := 8280168056779841465)
 
 #rfc_coverage (spec := X509ProtoSpec, X509Pem, X509CrlSpec)
   X509Spec.isIA5 => X509CodecNames.ia5_rfc

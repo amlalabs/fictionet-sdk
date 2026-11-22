@@ -7,8 +7,7 @@ import FictionetProtoX509.Groups.x509_valid_label_loop
 
 `x509::valid_label` is what `PemBlock::emitter` checks before it writes a
 label into the boundaries. The theorem below says it accepts exactly the
-labels of the RFC 7468 section 3 grammar (`X509Spec.Pem.Label`) of at most
-64 bytes, the crate's label limit (`MAX_PEM_LABEL`).
+labels of the RFC 7468 section 3 grammar (`X509Spec.Pem.Label`).
 -/
 
 open Aeneas Aeneas.Std Result fictionet_proto_x509 X509Spec.Pem
@@ -153,19 +152,12 @@ theorem loop_spec (l : Slice U8) (i : Usize) (s : Bool) (hi : i.val ≤ l.val.le
 /-- RFC 7468 section 3 (`label = [ labelchar *( ["-" / SP] labelchar ) ]`,
 `labelchar = %x21-2C / %x2E-7E`), section 2 (no consecutive, leading or
 trailing spaces or hyphen-minuses): the translated label check accepts a
-label exactly when it is an RFC 7468 label of at most 64 bytes, the crate's
-label limit. -/
+label exactly when it is an RFC 7468 label. -/
 theorem pem_label_rfc (l : Slice U8) :
-    x509.valid_label l = ok true ↔
-      l.val.length ≤ 64 ∧ Label (l.val.map fun b => UInt8.ofNat b.val) := by
-  simp only [x509.valid_label, x509.MAX_PEM_LABEL]
-  by_cases hlen : l.val.length ≤ 64
-  · have hn : ¬ Slice.len l > 64#usize := by scalar_tac
-    simp only [hn, ↓reduceIte, loop_spec l 0#usize true (by simp), hlen, true_and, label_iff]
-    change _ ↔ bytes l = [] ∨ run true (bytes l) = true
-    by_cases he : l.val = [] <;> simp [he, bytes]
-  · have hn : Slice.len l > 64#usize := by scalar_tac
-    simp [hn, hlen]
+    x509.valid_label l = ok true ↔ Label (l.val.map fun b => UInt8.ofNat b.val) := by
+  simp only [x509.valid_label, loop_spec l 0#usize true (by simp), label_iff]
+  change _ ↔ bytes l = [] ∨ run true (bytes l) = true
+  by_cases he : l.val = [] <;> simp [he, bytes]
 
 /-- A single hyphen-minus, which is no label. -/
 def dash : Slice U8 := Slice.from [45#u8] (by scalar_tac)

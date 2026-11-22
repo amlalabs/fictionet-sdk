@@ -10,8 +10,8 @@ Two steps of the PEM parser `PemBlocks`, each stated against RFC 7468:
 * `pem_label_parser_rfc`: once a boundary line's `-----BEGIN ` or
   `-----END ` prefix has been read, `PemBlocks::boundary`, run over the
   label and the five closing hyphen-minuses, finishes the boundary at the
-  last of them exactly when the label is an RFC 7468 `label` of at most 64
-  bytes, the crate's label limit (`MAX_PEM_LABEL`). `pem_label_both_rfc` joins
+  last of them exactly when the label is an RFC 7468 `label`.
+  `pem_label_both_rfc` joins
   it to the emitter's check of the same rule (`X509CodecPem.pem_label_rfc`).
 * `base64_digit_rfc`: on a byte other than the pad, before any pad,
   `PemBlocks::base64_digit` returns the value the RFC 4648 table gives the
@@ -166,7 +166,6 @@ def dash (σ : AS) : Option AS :=
 def char (σ : AS) (c : UInt8) : Option (Bool × AS) :=
   if (σ.len = 0 ∧ c.toNat = 32) ∨ (σ.sep = true ∧ c.toNat = 32) ∨ c.toNat ≤ 31 ∨ 127 ≤ c.toNat then
     none
-  else if 64 < σ.len + 1 then none
   else some (false, { σ with len := σ.len + 1, sep := decide (c.toNat = 32) })
 
 /-- One byte of the boundary after its prefix: `none` is a refusal, `true`
@@ -189,9 +188,9 @@ def afold : Option (Bool × AS) → List UInt8 → Option (Bool × AS)
   | some p, [] => some p
   | some (_, σ), c :: r => afold (astep σ c) r
 
-/-- What `astep` keeps true: the label limit, and at most four hyphen-minuses
-in a row before the boundary ends. -/
-def Inv (σ : AS) : Prop := σ.len ≤ 64 ∧ (σ.suffix = true ∨ σ.dashes ≤ 4)
+/-- What `astep` keeps true: at most four hyphen-minuses in a row before the
+boundary ends. -/
+def Inv (σ : AS) : Prop := σ.suffix = true ∨ σ.dashes ≤ 4
 
 theorem afold_none (r : List UInt8) : afold none r = none := by
   cases r <;> rfl
@@ -213,8 +212,7 @@ theorem afold_append (x : Option (Bool × AS)) (l m : List UInt8) :
 theorem astep_inv (σ : AS) (c : UInt8) (h : Inv σ) {t : Bool} {σ' : AS}
     (e : astep σ c = some (t, σ')) : Inv σ' := by
   obtain ⟨len, d, sep, suf⟩ := σ
-  obtain ⟨hl, hd⟩ := h
-  simp only at hl hd
+  have hd : suf = true ∨ d ≤ 4 := h
   revert e
   cases suf with
   | true =>
@@ -223,7 +221,7 @@ theorem astep_inv (σ : AS) (c : UInt8) (h : Inv σ) {t : Bool} {σ' : AS}
     · intro e
       simp only [Option.some.injEq, Prod.mk.injEq] at e
       obtain ⟨-, rfl⟩ := e
-      exact ⟨hl, hd⟩
+      exact hd
     · intro e
       cases e
   | false =>
@@ -236,8 +234,8 @@ theorem astep_inv (σ : AS) (c : UInt8) (h : Inv σ) {t : Bool} {σ' : AS}
            unfold Inv
            dsimp only
            first
-             | exact ⟨hl, Or.inl rfl⟩
-             | exact ⟨by omega, Or.inr (by omega)⟩)
+             | exact Or.inl rfl
+             | exact Or.inr (by omega))
         | cases e
 
 theorem afold_inv : ∀ (r : List UInt8) (t : Bool) (σ : AS), Inv σ →
@@ -343,7 +341,6 @@ theorem char_refused (n : Nat) (sep : Bool) (c : UInt8) :
     char ⟨n, 0, sep, false⟩ c =
       if (n = 0 ∧ c.toNat = 32) ∨ (sep = true ∧ c.toNat = 32) ∨ c.toNat ≤ 31 ∨ 127 ≤ c.toNat then
         none
-      else if 64 < n + 1 then none
       else some (false, ⟨n + 1, 0, decide (c.toNat = 32), false⟩) := rfl
 
 theorem step_plain (n : Nat) (sep : Bool) (c : UInt8) (h45 : c.toNat ≠ 45) :
@@ -365,22 +362,22 @@ theorem step_dash1 (n : Nat) (sep : Bool) (c : UInt8) (h45 : c.toNat = 45) :
 theorem toNat_lt (c : UInt8) : c.toNat < 256 := c.toNat_lt
 
 /-- After a label character the rest is good exactly when it is the RFC's
-`*( ["-" / SP] labelchar )` within the limit. -/
-theorem good_C : ∀ (m : Nat) (r : List UInt8), r.length = m → ∀ n, 1 ≤ n → n ≤ 64 →
-    (G (C n) r ↔ labelTail r = true ∧ n + r.length ≤ 64) := by
+`*( ["-" / SP] labelchar )`. -/
+theorem good_C : ∀ (m : Nat) (r : List UInt8), r.length = m → ∀ n, 1 ≤ n →
+    (G (C n) r ↔ labelTail r = true) := by
   intro m
   induction m using Nat.strong_induction_on with
   | _ m ih =>
-  intro r hr n h1 h64
-  have IH : ∀ (r' : List UInt8) (k : Nat), r'.length < m → 1 ≤ k → k ≤ 64 →
-      (G ⟨k, 0, false, false⟩ r' ↔ labelTail r' = true ∧ k + r'.length ≤ 64) :=
-    fun r' k hl hk1 hk64 => ih r'.length hl r' rfl k hk1 hk64
+  intro r hr n h1
+  have IH : ∀ (r' : List UInt8) (k : Nat), r'.length < m → 1 ≤ k →
+      (G ⟨k, 0, false, false⟩ r' ↔ labelTail r' = true) :=
+    fun r' k hl hk1 => ih r'.length hl r' rfl k hk1
   show G ⟨n, 0, false, false⟩ r ↔ _
   cases r with
-  | nil => simp [G, afold, labelTail_nil, h64]
+  | nil => simp [G, afold, labelTail_nil]
   | cons c rest =>
     have hc := toNat_lt c
-    simp only [List.length_cons] at hr ⊢
+    simp only [List.length_cons] at hr
     by_cases h45 : c.toNat = 45
     · -- a hyphen-minus: the next byte must be a label character
       have hl' : ¬ LabelChar c := by rw [labelChar_iff]; omega
@@ -391,7 +388,7 @@ theorem good_C : ∀ (m : Nat) (r : List UInt8), r.length = m → ∀ n, 1 ≤ n
       | cons d rest' =>
         have hd := toNat_lt d
         rw [labelTail_two]
-        simp only [List.length_cons] at hr ⊢
+        simp only [List.length_cons] at hr
         by_cases hd45 : d.toNat = 45
         · rw [good_cons_some _ d rest' (step_dash1 n false d hd45)]
           have : ¬ LabelChar d := by rw [labelChar_iff]; omega
@@ -410,19 +407,11 @@ theorem good_C : ∀ (m : Nat) (r : List UInt8), r.length = m → ∀ n, 1 ≤ n
             have hbn := hbad
             simp only [eq_self_iff_true, true_and, Bool.false_eq_true, false_and, false_or] at hbn
             have hl : LabelChar d := by rw [labelChar_iff]; omega
-            by_cases hlim : 64 < n + 1 + 1
-            · rw [ite_eq_left hlim] at hs
-              simp only [good_cons_none _ d rest' hs, false_iff, not_and]
-              intro _
-              omega
-            · rw [ite_eq_right hlim] at hs
-              have h32 : decide (d.toNat = 32) = false := by simp; omega
-              rw [h32] at hs
-              rw [good_cons_some _ d rest' hs, IH rest' (n + 1 + 1) (by omega) (by omega)
-                (by omega)]
-              simp only [hl, hl', hj, decide_true, decide_false, Bool.false_and, Bool.true_and,
-                Bool.false_or]
-              constructor <;> rintro ⟨a, b⟩ <;> exact ⟨a, by omega⟩
+            have h32 : decide (d.toNat = 32) = false := by simp; omega
+            rw [h32] at hs
+            rw [good_cons_some _ d rest' hs, IH rest' (n + 1 + 1) (by omega) (by omega)]
+            simp only [hl, hl', hj, decide_true, decide_false, Bool.false_and, Bool.true_and,
+              Bool.false_or]
     · have hs := step_plain n false c h45
       rw [char_refused] at hs
       by_cases hbad : (n = 0 ∧ c.toNat = 32) ∨ (false = true ∧ c.toNat = 32) ∨
@@ -436,7 +425,7 @@ theorem good_C : ∀ (m : Nat) (r : List UInt8), r.length = m → ∀ n, 1 ≤ n
           · rfl
           · exact absurd ((joins_iff c).mp e) (by omega)
         rw [iff_false_left (good_cons_none _ c rest hs)]
-        rintro ⟨h, -⟩
+        intro h
         cases rest with
         | nil => simp [labelTail_one, hl'] at h
         | cons d rest' =>
@@ -445,81 +434,65 @@ theorem good_C : ∀ (m : Nat) (r : List UInt8), r.length = m → ∀ n, 1 ≤ n
       · rw [ite_eq_right hbad] at hs
         have hbn := hbad
         simp only [eq_self_iff_true, true_and, Bool.false_eq_true, false_and, false_or] at hbn
-        by_cases hlim : 64 < n + 1
-        · rw [ite_eq_left hlim] at hs
-          rw [iff_false_left (good_cons_none _ c rest hs)]
-          rintro ⟨-, h⟩
-          omega
-        · rw [ite_eq_right hlim] at hs
-          by_cases h32 : c.toNat = 32
-          · -- a space: the next byte must be a label character
-            have hsep : decide (c.toNat = 32) = true := by simp [h32]
-            rw [hsep] at hs
-            rw [good_cons_some _ c rest hs]
-            have hl' : ¬ LabelChar c := by rw [labelChar_iff]; omega
-            have hj : (c == 0x2D || c == 0x20) = true := (joins_iff c).mpr (Or.inr h32)
-            cases rest with
-            | nil => simp [G, afold, labelTail_one, hl']
-            | cons d rest' =>
-              have hd := toNat_lt d
-              rw [labelTail_two]
-              simp only [List.length_cons] at hr ⊢
-              by_cases hd45 : d.toNat = 45
-              · rw [good_cons_some _ d rest' (step_dash (n + 1) true d hd45)]
+        by_cases h32 : c.toNat = 32
+        · -- a space: the next byte must be a label character
+          have hsep : decide (c.toNat = 32) = true := by simp [h32]
+          rw [hsep] at hs
+          rw [good_cons_some _ c rest hs]
+          have hl' : ¬ LabelChar c := by rw [labelChar_iff]; omega
+          have hj : (c == 0x2D || c == 0x20) = true := (joins_iff c).mpr (Or.inr h32)
+          cases rest with
+          | nil => simp [G, afold, labelTail_one, hl']
+          | cons d rest' =>
+            have hd := toNat_lt d
+            rw [labelTail_two]
+            simp only [List.length_cons] at hr
+            by_cases hd45 : d.toNat = 45
+            · rw [good_cons_some _ d rest' (step_dash (n + 1) true d hd45)]
+              have : ¬ LabelChar d := by rw [labelChar_iff]; omega
+              have hng := ng_pending rest' ⟨n + 1, 1, true, false⟩ rfl rfl (Or.inr rfl)
+              simp [hng, hl', this]
+            · have hs2 := step_plain (n + 1) true d hd45
+              rw [char_refused] at hs2
+              by_cases hbad2 : (n + 1 = 0 ∧ d.toNat = 32) ∨ (true = true ∧ d.toNat = 32) ∨
+                  d.toNat ≤ 31 ∨ 127 ≤ d.toNat
+              · rw [ite_eq_left hbad2] at hs2
+                have hbn := hbad2
+                simp only [eq_self_iff_true, true_and, Bool.false_eq_true, false_and, false_or] at hbn
                 have : ¬ LabelChar d := by rw [labelChar_iff]; omega
-                have hng := ng_pending rest' ⟨n + 1, 1, true, false⟩ rfl rfl (Or.inr rfl)
-                simp [hng, hl', this]
-              · have hs2 := step_plain (n + 1) true d hd45
-                rw [char_refused] at hs2
-                by_cases hbad2 : (n + 1 = 0 ∧ d.toNat = 32) ∨ (true = true ∧ d.toNat = 32) ∨
-                    d.toNat ≤ 31 ∨ 127 ≤ d.toNat
-                · rw [ite_eq_left hbad2] at hs2
-                  have hbn := hbad2
-                  simp only [eq_self_iff_true, true_and, Bool.false_eq_true, false_and, false_or] at hbn
-                  have : ¬ LabelChar d := by rw [labelChar_iff]; omega
-                  simp [good_cons_none _ d rest' hs2, hl', this]
-                · rw [ite_eq_right hbad2] at hs2
-                  have hbn := hbad2
-                  simp only [eq_self_iff_true, true_and, Bool.false_eq_true, false_and, false_or] at hbn
-                  have hl : LabelChar d := by rw [labelChar_iff]; omega
-                  by_cases hlim2 : 64 < n + 1 + 1
-                  · rw [ite_eq_left hlim2] at hs2
-                    simp only [good_cons_none _ d rest' hs2, false_iff, not_and]
-                    intro _
-                    omega
-                  · rw [ite_eq_right hlim2] at hs2
-                    have hd32 : decide (d.toNat = 32) = false := by simp; omega
-                    rw [hd32] at hs2
-                    rw [good_cons_some _ d rest' hs2, IH rest' (n + 1 + 1) (by omega)
-                      (by omega) (by omega)]
-                    simp only [hl, hl', hj, decide_true, decide_false, Bool.false_and,
-                      Bool.true_and, Bool.false_or]
-                    constructor <;> rintro ⟨a, b⟩ <;> exact ⟨a, by omega⟩
-          · -- a label character
-            have hl : LabelChar c := by rw [labelChar_iff]; omega
-            have hj : (c == 0x2D || c == 0x20) = false := by
-              cases e : (c == 0x2D || c == 0x20)
-              · rfl
-              · exact absurd ((joins_iff c).mp e) (by omega)
-            have hsep : decide (c.toNat = 32) = false := by simp [h32]
-            rw [hsep] at hs
-            rw [good_cons_some _ c rest hs, IH rest (n + 1) (by omega) (by omega) (by omega)]
-            cases rest with
-            | nil => simp [labelTail_nil, labelTail_one, hl]
-            | cons d rest' =>
-              rw [labelTail_two]
-              simp only [hl, decide_true, Bool.true_and, hj, Bool.false_and, Bool.or_false,
-                List.length_cons]
-              constructor <;> rintro ⟨a, b⟩ <;> exact ⟨a, by omega⟩
+                simp [good_cons_none _ d rest' hs2, hl', this]
+              · rw [ite_eq_right hbad2] at hs2
+                have hbn := hbad2
+                simp only [eq_self_iff_true, true_and, Bool.false_eq_true, false_and, false_or] at hbn
+                have hl : LabelChar d := by rw [labelChar_iff]; omega
+                have hd32 : decide (d.toNat = 32) = false := by simp; omega
+                rw [hd32] at hs2
+                rw [good_cons_some _ d rest' hs2, IH rest' (n + 1 + 1) (by omega) (by omega)]
+                simp only [hl, hl', hj, decide_true, decide_false, Bool.false_and,
+                  Bool.true_and, Bool.false_or]
+        · -- a label character
+          have hl : LabelChar c := by rw [labelChar_iff]; omega
+          have hj : (c == 0x2D || c == 0x20) = false := by
+            cases e : (c == 0x2D || c == 0x20)
+            · rfl
+            · exact absurd ((joins_iff c).mp e) (by omega)
+          have hsep : decide (c.toNat = 32) = false := by simp [h32]
+          rw [hsep] at hs
+          rw [good_cons_some _ c rest hs, IH rest (n + 1) (by omega) (by omega)]
+          cases rest with
+          | nil => simp [labelTail_nil, labelTail_one, hl]
+          | cons d rest' =>
+            rw [labelTail_two]
+            simp only [hl, decide_true, Bool.true_and, hj, Bool.false_and, Bool.or_false]
 
 /-- From the start of the label the bytes are good exactly when they are an
-RFC 7468 label within the limit. -/
-theorem good_start (r : List UInt8) : G ⟨0, 0, false, false⟩ r ↔ Label r ∧ r.length ≤ 64 := by
+RFC 7468 label. -/
+theorem good_start (r : List UInt8) : G ⟨0, 0, false, false⟩ r ↔ Label r := by
   cases r with
   | nil => simp [G, afold, Label]
   | cons c rest =>
     have hc := toNat_lt c
-    simp only [Label, List.length_cons]
+    simp only [Label]
     by_cases h45 : c.toNat = 45
     · rw [good_cons_some _ c rest (step_dash 0 false c h45)]
       have : ¬ LabelChar c := by rw [labelChar_iff]; omega
@@ -534,7 +507,7 @@ theorem good_start (r : List UInt8) : G ⟨0, 0, false, false⟩ r ↔ Label r �
         simp only [eq_self_iff_true, true_and, Bool.false_eq_true, false_and, false_or] at hbn
         have : ¬ LabelChar c := by rw [labelChar_iff]; omega
         simp [good_cons_none _ c rest hs, this]
-      · rw [ite_eq_right hbad, ite_eq_right (by omega)] at hs
+      · rw [ite_eq_right hbad] at hs
         have hbn := hbad
         simp only [eq_self_iff_true, true_and, Bool.false_eq_true, false_and, false_or] at hbn
         have hl : LabelChar c := by rw [labelChar_iff]; omega
@@ -542,9 +515,8 @@ theorem good_start (r : List UInt8) : G ⟨0, 0, false, false⟩ r ↔ Label r �
         rw [hsep] at hs
         rw [good_cons_some _ c rest hs,
           show (⟨0 + 1, 0, false, false⟩ : AS) = C 1 from rfl,
-          good_C rest.length rest rfl 1 (by omega) (by omega)]
+          good_C rest.length rest rfl 1 (by omega)]
         simp only [hl, true_and]
-        constructor <;> rintro ⟨a, b⟩ <;> exact ⟨a, by omega⟩
 
 /-- The five closing hyphen-minuses end the boundary at the last of them
 exactly from a good state. -/
@@ -552,8 +524,8 @@ theorem closing (t : Bool) (σ : AS) (h : Inv σ) :
     (∃ σ', afold (some (t, σ)) [45, 45, 45, 45, 45] = some (true, σ')) ↔
       σ.dashes = 0 ∧ σ.sep = false ∧ σ.suffix = false := by
   obtain ⟨len, d, sep, suf⟩ := σ
-  obtain ⟨-, hd⟩ := h
-  simp only at hd ⊢
+  have hd : suf = true ∨ d ≤ 4 := h
+  simp only
   cases suf with
   | true => simp [afold, astep]
   | false =>
@@ -565,14 +537,14 @@ theorem closing (t : Bool) (σ : AS) (h : Inv σ) :
 five closing hyphen-minuses. -/
 theorem abstract_label (L : List UInt8) :
     (∃ σ', afold (some (false, ⟨0, 0, false, false⟩)) (L ++ [45, 45, 45, 45, 45]) =
-        some (true, σ')) ↔ Label L ∧ L.length ≤ 64 := by
+        some (true, σ')) ↔ Label L := by
   rw [afold_append, ← good_start]
   unfold G
   cases e : afold (some (false, ⟨0, 0, false, false⟩)) L with
   | none => simp [afold_none]
   | some p =>
     obtain ⟨t, σ⟩ := p
-    rw [closing t σ (afold_inv L false _ ⟨by simp, by simp⟩ e)]
+    rw [closing t σ (afold_inv L false _ (Or.inr (by simp)) e)]
     simp
 
 /-! ### The translated step -/
@@ -606,7 +578,7 @@ theorem prefix_done (s : x509.PemBlocks) (h : Done s) :
     simp only [this, ↓reduceIte, bind_ok]
     exact ⟨_, rfl⟩
 
-theorem add_one (x : Usize) (h : x.val ≤ 100) :
+theorem add_one (x : Usize) (h : x.val < Usize.max) :
     ∃ z : Usize, Usize.checked_add x 1#usize = some z ∧ z.val = x.val + 1 := by
   have spec := Usize.checked_add_bv_spec x 1#usize
   cases e : Usize.checked_add x 1#usize with
@@ -614,7 +586,6 @@ theorem add_one (x : Usize) (h : x.val ≤ 100) :
     rw [e] at spec
     simp only at spec
     have : (1#usize).val = 1 := rfl
-    have : 4294967295 ≤ Usize.max := by scalar_tac
     omega
   | some z =>
     rw [e] at spec
@@ -652,7 +623,7 @@ def R (o : Option (Bool × AS)) (r : core.result.Result Bool x509.Error) (s' : x
   | none => ∃ e, r = .Err e
   | some (t, σ) => r = .Ok t ∧ α s' = σ ∧ Done s'
 
-theorem label_dash_spec (s : x509.PemBlocks) (hl : s.boundary.label_len.val ≤ 64) :
+theorem label_dash_spec (s : x509.PemBlocks) (hl : s.boundary.label_len.val < Usize.max) :
     ∃ r s₁, x509.PemBlocks.label_dash s = ok (r, s₁) ∧
       match dash (α s) with
       | none => ∃ e, r = .Err e
@@ -683,7 +654,7 @@ theorem label_dash_spec (s : x509.PemBlocks) (hl : s.boundary.label_len.val ≤ 
     simp only [this, ↓reduceIte]
     exact ⟨_, _, rfl, by simp [dash, α, h1']⟩
 
-theorem dash_len (σ σ₁ : AS) (h : dash σ = some σ₁) : σ₁.len ≤ σ.len + 1 := by
+theorem dash_len (σ σ₁ : AS) (h : dash σ = some σ₁) : σ₁.len ≤ σ.len + σ.dashes := by
   revert h
   unfold dash
   split_ifs <;> intro h <;>
@@ -693,17 +664,46 @@ theorem dash_len (σ σ₁ : AS) (h : dash σ = some σ₁) : σ₁.len ≤ σ.l
          first | omega | (dsimp only; omega))
       | cases h
 
+/-- A step adds at most one to the label length plus the pending
+hyphen-minuses. -/
+theorem astep_measure (σ : AS) (c : UInt8) {t : Bool} {σ' : AS}
+    (e : astep σ c = some (t, σ')) : σ'.len + σ'.dashes ≤ σ.len + σ.dashes + 1 := by
+  obtain ⟨len, d, sep, suf⟩ := σ
+  revert e
+  cases suf with
+  | true =>
+    simp only [astep, ↓reduceIte]
+    split_ifs
+    · intro e
+      simp only [Option.some.injEq, Prod.mk.injEq] at e
+      obtain ⟨-, rfl⟩ := e
+      dsimp only
+      omega
+    · intro e
+      cases e
+  | false =>
+    simp only [astep, dash, Bool.false_eq_true, ↓reduceIte]
+    split_ifs <;> (try simp only [char]) <;> (try split_ifs) <;> intro e <;>
+      first
+        | (simp only [Option.some.injEq, Prod.mk.injEq] at e
+           obtain ⟨-, rfl⟩ := e
+           dsimp only
+           omega)
+        | cases e
+
 theorem R_some {t : Bool} {σ : AS} {r : core.result.Result Bool x509.Error}
     {s' : x509.PemBlocks} (h1 : r = .Ok t) (h2 : α s' = σ) (h3 : Done s') :
     R (some (t, σ)) r s' := ⟨h1, h2, h3⟩
 
 /-- One step of the translated boundary after its prefix is `astep`. -/
-theorem sim (s : x509.PemBlocks) (b : U8) («at» : Usize) (hd : Done s) (hi : Inv (α s)) :
+theorem sim (s : x509.PemBlocks) (b : U8) («at» : Usize) (hd : Done s) (hi : Inv (α s))
+    (hm : (α s).len + (α s).dashes < Usize.max) :
     ∃ r s', x509.PemBlocks.impl.boundary s b «at» = ok (r, s') ∧
       R (astep (α s) (UInt8.ofNat b.val)) r s' := by
   obtain ⟨n, hn⟩ := prefix_done s hd
-  obtain ⟨hlen, hdash⟩ := hi
-  simp only [α] at hlen hdash
+  have hdash : s.boundary.suffix = true ∨ s.boundary.dashes.val ≤ 4 := hi
+  have hlen : s.boundary.label_len.val < Usize.max := by simp only [α] at hm; omega
+  simp only [α] at hm
   have hc := toNat_u8 b
   by_cases hsuf : s.boundary.suffix = true
   · by_cases hbl : b.val = 32 ∨ b.val = 9 ∨ b.val = 11 ∨ b.val = 12
@@ -795,7 +795,7 @@ theorem sim (s : x509.PemBlocks) (b : U8) («at» : Usize) (hd : Done s) (hi : I
             unfold Done
             rw [hst₁, hpre]
             exact hd
-          have hlen₁ : s₁.boundary.label_len.val ≤ 65 := by
+          have hlen₁ : s₁.boundary.label_len.val < Usize.max := by
             have h1 := dash_len _ _ hda
             have e1 : s₁.boundary.label_len.val = σ₁.len := by rw [← hα]; rfl
             simp only [α] at h1
@@ -823,39 +823,20 @@ theorem sim (s : x509.PemBlocks) (b : U8) («at» : Usize) (hd : Done s) (hi : I
               rw [refused_spec]
               simp only [decide_eq_false hbad]
             obtain ⟨z, hz, hzv⟩ := add_one s₁.boundary.label_len (by omega)
-            have hmax : (x509.MAX_PEM_LABEL).val = 64 := by
-              simp only [x509.MAX_PEM_LABEL]
-              rfl
-            by_cases hlim : 64 < s₁.boundary.label_len.val + 1
-            · have hgtz : z > x509.MAX_PEM_LABEL := by scalar_tac
-              have hgtv : x509.MAX_PEM_LABEL.val < z.val := by omega
-              have hb : x509.PemBlocks.impl.boundary s b «at» =
-                  ok (.Err .Limit, { s₁ with boundary := { s₁.boundary with label_len := z } }) := by
-                simp [x509.PemBlocks.impl.boundary, hn, hsuf', hb45, hgt, hr,
-                  Library.result_branch_ok, href, lift, hz, hgtz, hgtv]
-              have hch : char (α s₁) (UInt8.ofNat b.val) = none := by
-                simp only [char, α, hc]
-                rw [ite_eq_right hbad, ite_eq_left hlim]
-              exact ⟨_, _, hb, by
-                show R (char (α s₁) (UInt8.ofNat b.val)) _ _
-                rw [hch]
-                exact ⟨_, rfl⟩⟩
-            · have hgtz : ¬ z > x509.MAX_PEM_LABEL := by scalar_tac
-              have hgtv : z.val ≤ x509.MAX_PEM_LABEL.val := by omega
-              have hb : x509.PemBlocks.impl.boundary s b «at» =
-                  ok (.Ok false, { s₁ with boundary :=
-                    { s₁.boundary with label_len := z, separator := decide (b = 32#u8) } }) := by
-                simp [x509.PemBlocks.impl.boundary, hn, hsuf', hb45, hgt, hr,
-                  Library.result_branch_ok, href, lift, hz, hgtz, hgtv]
-              have hch : char (α s₁) (UInt8.ofNat b.val) =
-                  some (false, ⟨s₁.boundary.label_len.val + 1, s₁.boundary.dashes.val,
-                    decide (b.val = 32), s₁.boundary.suffix⟩) := by
-                simp only [char, α, hc]
-                rw [ite_eq_right hbad, ite_eq_right hlim]
-              refine ⟨_, _, hb, ?_⟩
-              show R (char (α s₁) (UInt8.ofNat b.val)) _ _
-              rw [hch]
-              exact R_some rfl (by simp [α, hzv, litU b 32#u8, v32]) hd₁
+            have hb : x509.PemBlocks.impl.boundary s b «at» =
+                ok (.Ok false, { s₁ with boundary :=
+                  { s₁.boundary with label_len := z, separator := decide (b = 32#u8) } }) := by
+              simp [x509.PemBlocks.impl.boundary, hn, hsuf', hb45, hgt, hr,
+                Library.result_branch_ok, href, lift, hz]
+            have hch : char (α s₁) (UInt8.ofNat b.val) =
+                some (false, ⟨s₁.boundary.label_len.val + 1, s₁.boundary.dashes.val,
+                  decide (b.val = 32), s₁.boundary.suffix⟩) := by
+              simp only [char, α, hc]
+              rw [ite_eq_right hbad]
+            refine ⟨_, _, hb, ?_⟩
+            show R (char (α s₁) (UInt8.ofNat b.val)) _ _
+            rw [hch]
+            exact R_some rfl (by simp [α, hzv, litU b 32#u8, v32]) hd₁
 
 /-- The step the parser runs per byte, stopping at the first refusal. -/
 def cstep («at» : Usize) (acc : core.result.Result Bool x509.Error × x509.PemBlocks) (b : U8) :
@@ -871,10 +852,10 @@ theorem cfold_err («at» : Usize) (l : List U8) (e : x509.Error) (s : x509.PemB
   | cons b l ih => simp only [List.foldlM_cons, cstep, bind_tc_ok, ih]
 
 theorem fold_sim («at» : Usize) : ∀ (l : List U8) (s : x509.PemBlocks) (t : Bool), Done s →
-    Inv (α s) →
+    Inv (α s) → (α s).len + (α s).dashes + l.length ≤ Usize.max →
     ((∃ s', l.foldlM (cstep «at») (.Ok t, s) = ok (.Ok true, s')) ↔
       ∃ σ', afold (some (t, α s)) (l.map fun b => UInt8.ofNat b.val) = some (true, σ'))
-  | [], s, t, _, _ => by
+  | [], s, t, _, _, _ => by
     simp only [List.foldlM_nil, pure_tc_eq, ok.injEq, Prod.mk.injEq, List.map_nil, afold,
       Option.some.injEq]
     constructor
@@ -884,8 +865,9 @@ theorem fold_sim («at» : Usize) : ∀ (l : List U8) (s : x509.PemBlocks) (t : 
     · rintro ⟨σ', h, -⟩
       cases h
       exact ⟨_, rfl, rfl⟩
-  | b :: l, s, t, hd, hi => by
-    obtain ⟨r, s', hb, hR⟩ := sim s b «at» hd hi
+  | b :: l, s, t, hd, hi, hm => by
+    simp only [List.length_cons] at hm
+    obtain ⟨r, s', hb, hR⟩ := sim s b «at» hd hi (by omega)
     simp only [List.foldlM_cons, cstep, hb, bind_tc_ok, List.map_cons, afold]
     cases ho : astep (α s) (UInt8.ofNat b.val) with
     | none =>
@@ -897,7 +879,11 @@ theorem fold_sim («at» : Usize) : ∀ (l : List U8) (s : x509.PemBlocks) (t : 
       rw [ho] at hR
       obtain ⟨rfl, hα, hd'⟩ := hR
       have hi' : Inv (α s') := hα ▸ astep_inv _ _ hi ho
-      rw [fold_sim «at» l s' t' hd' hi', hα]
+      have hm' : (α s').len + (α s').dashes + l.length ≤ Usize.max := by
+        have := astep_measure _ _ ho
+        rw [hα]
+        omega
+      rw [fold_sim «at» l s' t' hd' hi' hm', hα]
 
 /-- RFC 7468 section 3 (`label = [ labelchar *( ["-" / SP] labelchar ) ]`,
 `labelchar = %x21-2C / %x2E-7E`, `preeb = "-----BEGIN " label "-----"`,
@@ -906,50 +892,51 @@ hyphen-minuses end a boundary; labels have no consecutive, leading or
 trailing spaces or hyphen-minuses): once the parser has read a boundary's
 prefix, its boundary step, run over a label and five hyphen-minuses,
 finishes the boundary at the last of them exactly when the label is an
-RFC 7468 label of at most 64 bytes, the crate's label limit. -/
+RFC 7468 label. The one bound is that the bytes fit in memory: the step
+counts them in a `usize`. -/
 theorem pem_label_parser_rfc (s : x509.PemBlocks)
     (hprefix : (s.state = 2#u8 ∧ s.boundary.«prefix» = 9#usize) ∨
       (s.state ≠ 2#u8 ∧ s.boundary.«prefix» = 11#usize))
     (hsuffix : s.boundary.suffix = false) (hdashes : s.boundary.dashes = 0#usize)
     (hlen : s.boundary.label_len = 0#usize) (hsep : s.boundary.separator = false)
-    («at» : Usize) (l : List U8) :
+    («at» : Usize) (l : List U8) (hfit : l.length + 5 ≤ Usize.max) :
     (∃ s', (l ++ [45#u8, 45#u8, 45#u8, 45#u8, 45#u8]).foldlM
         (fun (acc : core.result.Result Bool x509.Error × x509.PemBlocks) (b : U8) =>
           match acc.1 with
           | .Ok _ => x509.PemBlocks.impl.boundary acc.2 b «at»
           | .Err e => ok (.Err e, acc.2))
         (.Ok false, s) = ok (.Ok true, s')) ↔
-      l.length ≤ 64 ∧ Label (l.map fun b => UInt8.ofNat b.val) := by
+      Label (l.map fun b => UInt8.ofNat b.val) := by
   have hα : α s = ⟨0, 0, false, false⟩ := by
     simp only [α, hsuffix, hsep, hdashes, hlen]
     rfl
   change (∃ s', (l ++ _).foldlM (cstep «at») _ = _) ↔ _
-  rw [fold_sim «at» _ s false hprefix (by rw [hα]; exact ⟨by simp, by simp⟩), hα,
+  rw [fold_sim «at» _ s false hprefix (by rw [hα]; exact Or.inr (by simp))
+    (by rw [hα]; simp only [List.length_append, List.length_cons, List.length_nil]; omega), hα,
     List.map_append]
   have h5 : [45#u8, 45#u8, 45#u8, 45#u8, 45#u8].map (fun b : U8 => UInt8.ofNat b.val) =
       [45, 45, 45, 45, 45] := by decide
-  rw [h5, abstract_label, List.length_map, and_comm]
+  rw [h5, abstract_label]
 
 /-- The emitter (`valid_label`) and the parser (`pem_label_parser_rfc`) both
-hold labels to RFC 7468: each accepts exactly the RFC 7468 labels of at
-most 64 bytes, the crate's label limit. -/
-theorem pem_label_both_rfc (l : Slice U8) (s : x509.PemBlocks)
+hold labels to RFC 7468: each accepts exactly the RFC 7468 labels. -/
+theorem pem_label_both_rfc (l : Slice U8) (hfit : l.val.length + 5 ≤ Usize.max)
+    (s : x509.PemBlocks)
     (hprefix : (s.state = 2#u8 ∧ s.boundary.«prefix» = 9#usize) ∨
       (s.state ≠ 2#u8 ∧ s.boundary.«prefix» = 11#usize))
     (hsuffix : s.boundary.suffix = false) (hdashes : s.boundary.dashes = 0#usize)
     (hlen : s.boundary.label_len = 0#usize) (hsep : s.boundary.separator = false)
     («at» : Usize) :
-    (x509.valid_label l = ok true ↔
-      l.val.length ≤ 64 ∧ Label (l.val.map fun b => UInt8.ofNat b.val)) ∧
+    (x509.valid_label l = ok true ↔ Label (l.val.map fun b => UInt8.ofNat b.val)) ∧
     ((∃ s', (l.val ++ [45#u8, 45#u8, 45#u8, 45#u8, 45#u8]).foldlM
         (fun (acc : core.result.Result Bool x509.Error × x509.PemBlocks) (b : U8) =>
           match acc.1 with
           | .Ok _ => x509.PemBlocks.impl.boundary acc.2 b «at»
           | .Err e => ok (.Err e, acc.2))
         (.Ok false, s) = ok (.Ok true, s')) ↔
-      l.val.length ≤ 64 ∧ Label (l.val.map fun b => UInt8.ofNat b.val)) :=
+      Label (l.val.map fun b => UInt8.ofNat b.val)) :=
   ⟨X509CodecPem.pem_label_rfc l,
-    pem_label_parser_rfc s hprefix hsuffix hdashes hlen hsep «at» l.val⟩
+    pem_label_parser_rfc s hprefix hsuffix hdashes hlen hsep «at» l.val hfit⟩
 
 /-! ### Witness and mutant -/
 
@@ -976,19 +963,30 @@ theorem begun_state : begun.state ≠ 2#u8 := by
 /-- A one-byte label of a space is no label. -/
 def space : Slice U8 := Slice.from [32#u8] (by scalar_tac)
 
+/-- The one-byte space label fits in memory. -/
+theorem space_fits : space.val.length + 5 ≤ Usize.max := by
+  rw [show space.val = [32#u8] from Slice.from_val _ _]
+  simp only [List.length_cons, List.length_nil]
+  scalar_tac
+
+/-- A one-byte label fits. -/
+theorem dash_fits : X509CodecPem.dash.val.length + 5 ≤ Usize.max := by
+  rw [show X509CodecPem.dash.val = [45#u8] from Slice.from_val _ _]
+  simp only [List.length_cons, List.length_nil]
+  scalar_tac
+
 theorem space_not_label : ¬ Label (space.val.map fun b => UInt8.ofNat b.val) := by
   rw [show space.val = [32#u8] from Slice.from_val _ _]
   decide
 
 theorem label_mutant_refuted
-    (claim : ∀ (l : Slice U8) (s : x509.PemBlocks)
+    (claim : ∀ (l : Slice U8) (_ : l.val.length + 5 ≤ Usize.max) (s : x509.PemBlocks)
       (_ : (s.state = 2#u8 ∧ s.boundary.«prefix» = 9#usize) ∨
         (s.state ≠ 2#u8 ∧ s.boundary.«prefix» = 11#usize))
       (_ : s.boundary.suffix = false) (_ : s.boundary.dashes = 0#usize)
       (_ : s.boundary.label_len = 0#usize) (_ : s.boundary.separator = false)
       («at» : Usize),
-      (x509.valid_label l = ok true ↔
-        l.val.length ≤ 64 ∧ Label (l.val.map fun b => UInt8.ofNat b.val)) ∧
+      (x509.valid_label l = ok true ↔ Label (l.val.map fun b => UInt8.ofNat b.val)) ∧
       ((∃ s', (l.val ++ [45#u8, 45#u8, 45#u8, 45#u8, 45#u8]).foldlM
           (fun (acc : core.result.Result Bool x509.Error × x509.PemBlocks) (b : U8) =>
             match acc.1 with
@@ -997,9 +995,9 @@ theorem label_mutant_refuted
                   x509.PemBlocks))) acc.2 b «at»
             | .Err e => ok (.Err e, acc.2))
           (.Ok false, s) = ok (.Ok true, s')) ↔
-        l.val.length ≤ 64 ∧ Label (l.val.map fun b => UInt8.ofNat b.val))) : False := by
-  have h := ((claim space begun (Or.inr ⟨begun_state, rfl⟩) rfl rfl rfl rfl 0#usize).2.mp
-    ⟨begun, by rw [show space.val = [32#u8] from Slice.from_val _ _]; simp⟩).2
+        Label (l.val.map fun b => UInt8.ofNat b.val))) : False := by
+  have h := (claim space space_fits begun (Or.inr ⟨begun_state, rfl⟩) rfl rfl rfl rfl
+    0#usize).2.mp ⟨begun, by rw [show space.val = [32#u8] from Slice.from_val _ _]; simp⟩
   exact space_not_label h
 
 end X509CodecPemParse
