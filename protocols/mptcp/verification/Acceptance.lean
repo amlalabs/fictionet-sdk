@@ -68,7 +68,7 @@ namespace MptcpAcceptance
   MptcpSpec.senderValueOk => MptcpOptionRfc.encode_rfc
   MptcpSpec.capableSenderOk => MptcpOptionRfc.encode_rfc
   MptcpSpec.IpAddr.Valid => MptcpOptionRfc.encode_rfc
-  MptcpSpec.senderSegmentOk => not covered
+  MptcpSpec.senderSegmentOk => MptcpOptionRfc.encode_rfc
   MptcpSpec.EncodesOptions => not covered
   MptcpSpec.dssChecksumValid => not covered
 
