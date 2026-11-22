@@ -5,7 +5,7 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetInterfaceSockets.Groups.Event
 public import FictionetInterfaceStreams.Groups.Call
 public import FictionetInterfaceStreams.Groups.Command
-public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.told_Told
 public import FictionetEngineSockets.Groups.Writing
 public import FictionetEngineSockets.Groups.unbind_Sockets_release
 public import FictionetEngineSockets.Groups.Sockets_unlink_listening_loop
@@ -77,15 +77,15 @@ def transport.Sockets.listener_opened
       else ok self1.records
     let t1 ← MemoryInst.corecloneCloneInst.clone peer
     let self2 ←
-      Sockets.say MemoryInst { self1 with records := t }
+      told.Sockets.say MemoryInst { self1 with records := t }
         (fictionet_interface_sockets.Event.NewConnection binding t1)
     if accepted
     then
       let self3 ←
         Sockets.set_record MemoryInst self2 slot (Record.Connection
           Writing.Open none)
-      Sockets.say MemoryInst self3 (fictionet_interface_sockets.Event.Accepted
-        binding slot peer)
+      told.Sockets.say MemoryInst self3
+        (fictionet_interface_sockets.Event.Accepted binding slot peer)
     else
       let self3 ←
         Sockets.set_record MemoryInst self2 slot (Record.Waiting binding peer
@@ -124,14 +124,14 @@ def transport.Sockets.listener_opened
         else ok self1.records
       let t1 ← MemoryInst.corecloneCloneInst.clone peer
       let self2 ←
-        Sockets.say MemoryInst { self1 with records := t }
+        told.Sockets.say MemoryInst { self1 with records := t }
           (fictionet_interface_sockets.Event.NewConnection binding t1)
       if accepted
       then
         let self3 ←
           Sockets.set_record MemoryInst self2 slot (Record.Connection
             Writing.Open none)
-        Sockets.say MemoryInst self3
+        told.Sockets.say MemoryInst self3
           (fictionet_interface_sockets.Event.Accepted binding slot peer)
       else
         let self3 ←
@@ -164,8 +164,8 @@ def transport.Sockets.opened
     transport.Sockets.listener_opened MemoryInst self binding slot peer
   | transport.Kind.Waiting _ => ok self
   | transport.Kind.Connection =>
-    Sockets.say MemoryInst self (fictionet_interface_sockets.Event.Opened slot
-      peer)
+    told.Sockets.say MemoryInst self (fictionet_interface_sockets.Event.Opened
+      slot peer)
   | transport.Kind.Releasing _ =>
     let o ← names.Sockets.slot_of MemoryInst self slot
     match o with

@@ -6,7 +6,7 @@
 //! Host keys and signatures remain spans of the input.
 
 use crate::ssh::{
-    Content, Error, byte, check_positive, field, fits, part, put_byte, put_field, put_string,
+    Content, Error, byte, check_positive, field, fits, part, put_byte, put_field, put_string, whole,
 };
 use fictionet_codec::Flaw;
 use fictionet_codec::parse::Span;
@@ -147,14 +147,23 @@ pub enum Message {
 }
 
 impl Message {
-    /// Reads the message at the start of a payload; the message and the
-    /// offset after it.
+    /// Reads the message that makes up a payload; the message and the
+    /// offset after it, the end of the payload.
     ///
     /// # Errors
     ///
     /// `Shape(Cut)` for an empty payload, `Shape(Tag)` for a number with no
-    /// message here, and the errors of the message's body.
+    /// message here, the errors of the message's body, and `Shape(Spare)`
+    /// when octets follow a message whose format lists every field.
     pub fn parse(source: &[u8]) -> Result<(Self, usize), Error> {
+        let (message, at) = Self::read(source)?;
+        let at = whole(source, at)?;
+        Ok((message, at))
+    }
+
+    /// Reads the message at the start of `source`; the message and the
+    /// offset after it.
+    fn read(source: &[u8]) -> Result<(Self, usize), Error> {
         let (number, at) = byte(source, 0)?;
         match number {
             KEX_INIT => {
