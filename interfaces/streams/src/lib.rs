@@ -237,3 +237,40 @@ pub enum Event<S, P, F, I, R, C> {
         room: usize,
     },
 }
+
+/// What the provider shows of the stream on a slot in place, with no call.
+///
+/// Where its received octets sit and where the next octets to send go (the
+/// interface reads and writes them in place, the calls say how many), the
+/// room its send buffer has, and STATUS's answer as it stands
+/// (`Command::Status`, RFC 9293 3.9.1.5). A slot with no stream shows
+/// nothing.
+pub trait InPlace<S> {
+    /// The provider's answer to STATUS (its `I`).
+    type Info;
+
+    /// The octets ready to read, in order, where they sit: the part up to
+    /// the receive buffer's end, then the part from its start (RFC 9293
+    /// 3.9.1.3). A RECEIVE says how many the reader took.
+    fn readable(&self, slot: &S) -> (&[u8], &[u8]);
+
+    /// The first part of the octets ready to read, to read and change in
+    /// place; `None` when none are ready.
+    fn readable_front_mut(&mut self, slot: &S) -> Option<&mut [u8]>;
+
+    /// The free room of the send buffer after the octets it holds, where
+    /// the writer puts the octets of its next SEND (RFC 9293 3.9.1.2); `None`
+    /// when it has none.
+    fn writable_front_mut(&mut self, slot: &S) -> Option<&mut [u8]>;
+
+    /// How many more octets the send buffer has room for: the `room` of
+    /// [`Event::Writable`].
+    fn room(&self, slot: &S) -> usize;
+
+    /// How many octets are ready to read: the `ready` of
+    /// [`Notice::Readable`].
+    fn ready(&self, slot: &S) -> u64;
+
+    /// STATUS's answer, as it stands now.
+    fn status(&self, slot: &S) -> Option<Self::Info>;
+}
