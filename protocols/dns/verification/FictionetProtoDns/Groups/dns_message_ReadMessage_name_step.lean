@@ -7,7 +7,7 @@ public import FictionetProtoDns.Groups.dns_message_Stage
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_advance_loop
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_fixed_size
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_fixed_done
-public import FictionetProtoDns.Groups.dns_message_NameScan_advance_byte_closure
+public import FictionetProtoDns.Groups.dns_message_NameScan_finish_name_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -1,5 +1,6 @@
 import RfcAcceptance
 import DnsFraming
+import DnsName
 
 /-! # DNS: the RFC acceptance test
 
@@ -16,6 +17,8 @@ covers. -/
 open Aeneas Aeneas.Std Result fictionet_proto_dns
 
 namespace DnsAcceptance
+
+set_option linter.unusedSimpArgs false
 
 /-! ## Values for the witnesses and the refutations -/
 
@@ -140,6 +143,74 @@ def empty : dns_framing.StreamMessage := { message := none0 }
     cases hh)
   (pin := 5310321436927404437)
 
+/-! ## Name fields (RFC 1035 3.1, 4.1.4; RFC 3597 4) -/
+
+/-- No prior occurrences: every suffix length zero. -/
+def zeros : Std.Array U8 16384#usize :=
+  Std.Array.make 16384#usize (List.replicate 16384 0#u8) (by simp only [List.length_replicate]; rfl)
+
+/-- Rows for the label positions of a field. -/
+def rows : Std.Array (U16 × U8) 128#usize :=
+  Std.Array.make 128#usize (List.replicate 128 (0#u16, 0#u8)) (by simp only [List.length_replicate]; rfl)
+
+theorem zeros_val : zeros.val = List.replicate 16384 0#u8 := by
+  unfold zeros; exact Array.make_val _ _ _
+
+theorem zeros_rep : ∀ k < 16384, (zeros.val[k]!).val =
+    match List.lookup k ([] : Dns.Table) with | some n => Dns.Name.wireLength n | none => 0 := by
+  intro k hk
+  rw [zeros_val, List.getElem!_eq_getElem?_getD, List.getElem?_replicate]
+  simp only [hk, decide_true, ↓reduceIte, Option.getD_some, List.lookup]
+  rfl
+
+/-- A header's twelve zero octets, then a length octet of an extended label
+type (0x40, RFC 6891 5), at offset 12. -/
+def extLabel : List U8 :=
+  [0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 64#u8]
+
+theorem extLabel_refused (t : Dns.Table) : ∃ err,
+    Dns.decodeName (List.map (fun b : U8 => UInt8.ofBitVec b.bv) extLabel) t 13 12 = .error err := by
+  rw [DnsName.decodeName_eq]
+  obtain ⟨err, h⟩ := DnsName.rl_ext (List.map (fun b : U8 => UInt8.ofBitVec b.bv) extLabel) t 13 12 64
+    (by decide) (by simp [Dns.octet, extLabel]; rfl) (by decide) (by decide)
+  exact ⟨err, by rw [h]⟩
+
+#rfc_acceptance DnsName.name_field
+  (witness := ⟨[], 0#usize, 0, [], zeros, rows, zeros_rep, by simp, le_refl _, by simp, trivial⟩)
+  (mutant dns_message.NameScan.byte := fun s _ _ L B => ok ({ s with result := .Ok true }, L, B))
+  (refutes := by
+    intro h
+    obtain ⟨s0, hs0, st, hf, hd⟩ := h extLabel 12#usize 13 [] zeros rows zeros_rep (by simp)
+      (by simp [extLabel]) (by scalar_tac)
+    simp only [dns_message.NameScan.new, ok.injEq] at hs0
+    subst hs0
+    obtain ⟨err, herr⟩ := extLabel_refused []
+    simp only [show (12#usize).val = 12 from rfl] at hd
+    rw [herr] at hd
+    obtain ⟨o', ho', -⟩ := DnsName.usize_succ 12#usize (by scalar_tac)
+    simp [extLabel, List.foldlM, ho'] at hf
+    subst hf
+    exact hd rfl)
+  (pin := 13563638875210143672)
+
+#rfc_acceptance DnsName.name_field_literal
+  (witness := ⟨[], 0#usize, 0, [], zeros, rows, zeros_rep, by simp, le_refl _, by simp, trivial⟩)
+  (mutant dns_message.NameScan.byte := fun s _ _ L B => ok ({ s with result := .Ok true }, L, B))
+  (refutes := by
+    intro h
+    obtain ⟨s0, hs0, st, hf, hd⟩ := h extLabel 12#usize 13 [] zeros rows zeros_rep (by simp)
+      (by simp [extLabel]) (by scalar_tac)
+    simp only [dns_message.NameScan.new, ok.injEq] at hs0
+    subst hs0
+    obtain ⟨err, herr⟩ := extLabel_refused []
+    simp only [show (12#usize).val = 12 from rfl] at hd
+    rw [herr] at hd
+    obtain ⟨o', ho', -⟩ := DnsName.usize_succ 12#usize (by scalar_tac)
+    simp [extLabel, List.foldlM, ho'] at hf
+    subst hf
+    exact hd rfl)
+  (pin := 3582942939976579243)
+
 /-! ## Coverage -/
 
 #rfc_coverage (spec := DnsProtoSpec)
@@ -156,9 +227,9 @@ def empty : dns_framing.StreamMessage := { message := none0 }
   Dns.decodeLenient => not covered
   Dns.decodeQuestion => not covered
   Dns.decodeQuestions => not covered
-  Dns.decodeName => not covered
-  Dns.readLabels => not covered
-  Dns.suffixEntries => not covered
+  Dns.decodeName => DnsName.name_field
+  Dns.readLabels => DnsName.name_field
+  Dns.suffixEntries => DnsName.name_field
   Dns.decodeCharString => not covered
   Dns.decodeCharStrings => not covered
   Dns.expectEnd => not covered
@@ -174,7 +245,7 @@ def empty : dns_framing.StreamMessage := { message := none0 }
   Dns.decodeRecords => not covered
   Dns.plainRRs => not covered
   Dns.optCount => not covered
-  Dns.Name.wireLength => not covered
+  Dns.Name.wireLength => DnsName.name_field
   Dns.optScan => not covered
   Dns.scanSection => not covered
   Dns.receivedQuestions => not covered

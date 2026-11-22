@@ -85,16 +85,39 @@ theorem is_letter_spec (b : U8) :
     X509Spec.isAlpha, X509Spec.isUpper, X509Spec.isLower]
   omega
 
+theorem is_digit_spec (b : U8) : x509.is_digit b = ok (decide (X509Spec.isDigit b.val)) := by
+  unfold x509.is_digit
+  congr 1
+
+/-- RFC 5234 B.1 (`ALPHA = %x41-5A / %x61-7A`), used by RFC 3986 3.1: the
+translated letter test holds exactly for ALPHA. -/
+theorem is_letter_rfc (b : U8) : x509.is_letter b = ok true ↔ X509Spec.isAlpha b.val := by
+  rw [is_letter_spec]
+  simp
+
+/-- RFC 5234 B.1 (`DIGIT = %x30-39`), used by RFC 3986 3.1: the translated
+digit test holds exactly for DIGIT. -/
+theorem is_digit_rfc (b : U8) : x509.is_digit b = ok true ↔ X509Spec.isDigit b.val := by
+  rw [is_digit_spec]
+  simp
+
+theorem letter_mutant_refuted
+    (claim : ∀ b : U8, (ok true : Result Bool) = ok true ↔ X509Spec.isAlpha b.val) : False := by
+  have := (claim 0#u8).mp rfl
+  simp [X509Spec.isAlpha, X509Spec.isUpper, X509Spec.isLower] at this
+
+theorem digit_mutant_refuted
+    (claim : ∀ b : U8, (ok true : Result Bool) = ok true ↔ X509Spec.isDigit b.val) : False := by
+  have := (claim 0#u8).mp rfl
+  simp [X509Spec.isDigit] at this
+
 theorem scheme_char_spec (b : U8) :
     (do
       let l ← x509.is_letter b
       let d ← x509.is_digit b
       if (((l || d) || (b = 43#u8)) || (b = 45#u8)) || (b = 46#u8) then ok 1#u8 else ok 4#u8 :
         Result U8) = ok (if schemeChar b.val then 1#u8 else 4#u8) := by
-  have hd : x509.is_digit b = ok (decide (X509Spec.isDigit b.val)) := by
-    unfold x509.is_digit
-    congr 1
-  simp only [is_letter_spec, bind_ok, bind_tc_ok, hd]
+  simp only [is_letter_spec, bind_ok, bind_tc_ok, is_digit_spec]
   have hc : ((((decide (X509Spec.isAlpha b.val) || decide (X509Spec.isDigit b.val)) ||
       decide (b = 43#u8)) || decide (b = 45#u8)) || decide (b = 46#u8)) =
         decide (schemeChar b.val) := by

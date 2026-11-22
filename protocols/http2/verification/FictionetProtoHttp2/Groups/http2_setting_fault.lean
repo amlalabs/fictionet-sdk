@@ -31,10 +31,6 @@ def http2.setting_fault
     if value > 1#u32
     then ok (some http2.Error.Setting)
     else ok none
-  | 8#uscalar =>
-    if value > 1#u32
-    then ok (some http2.Error.Setting)
-    else ok none
   | 4#uscalar =>
     if value > http2.MAX_WINDOW
     then ok (some http2.Error.SettingWindow)
