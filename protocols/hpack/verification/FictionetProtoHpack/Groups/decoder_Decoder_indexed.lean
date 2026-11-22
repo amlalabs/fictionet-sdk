@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetProtoHpack.Groups.decoder_DecodeError
 public import FictionetProtoHpack.Groups.decoder_FieldRow
+public import FictionetProtoHpack.Groups.decoder_Fields_close
 public import FictionetProtoHpack.Groups.decoder_Fields_clear
 public import FictionetProtoHpack.Groups.table_Row
-public import FictionetProtoHpack.Groups.decoder_Fields_close
 public import FictionetProtoHpack.Groups.decoder_Decoder
 public import FictionetProtoHpack.Groups.decoder_Cursor
 public import FictionetProtoHpack.Groups.decoder_unconstrained
