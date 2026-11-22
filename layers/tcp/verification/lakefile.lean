@@ -37,5 +37,8 @@ package layerTcp where
 -- The host: SYNs the address rules ignore, no room while resets fill the queue, no padding.
 @[default_target] lean_lib TcpLayerHost
 
--- The reset queue stays in its array.
+-- The reset queue stays in its arena; every call of the host keeps it.
 @[default_target] lean_lib TcpLayerQueue
+
+-- RFC 9293 section 3.9.2.2: an ICMP error on a connection against rfc/tcp.
+@[default_target] lean_lib TcpLayerIcmp

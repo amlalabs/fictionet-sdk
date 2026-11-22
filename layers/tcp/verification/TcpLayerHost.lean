@@ -3,6 +3,7 @@ import TcpProtoSpec.Lookup
 import TcpProtoSpec.Endpoint
 import LayerRfc
 import AddressOctets
+import TcpLayerQueue
 
 /-! # The host's arrival rules, against rfc/tcp and the call form
 
@@ -211,53 +212,60 @@ theorem syn_ignored_rfc (d : fictionet_interface_datagrams.Datagram (Slice U8))
 /-! ## No room while resets fill the queue -/
 
 section room
-variable {B R : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-  (iRows : fictionet_core.layer.Rows R (conn.Conn B))
+variable {M Bf Rw Ow : Type} (mem : memory.Memory M Bf Rw Ow)
+  (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
+    mem.coreconvertAsMutSelf_OwedSliceOwedInst)
 
 /-- The TCP layer's two traits. -/
-local notation "tcpTakes " a:max b:max c:max =>
-  Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageNoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendTupleTupleTuple
-    a b c
+local notation "tcpTakes " a:max =>
+  Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageNoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendUsizeTupleSendRefusalTuple
+    a
 
-theorem send_of_ok (n : fictionet_proto_tcp.segment.Network) : ∃ r, send_of n = ok r := by
+theorem send_of_ok (n : fictionet_proto_tcp.segment.Network) (len : Usize) :
+    ∃ r, send_of n len = ok r := by
   cases n with
   | V4 s d => exact ⟨_, by unfold send_of; rw [addresses_of_v4, bind_ok]; rfl⟩
   | V6 s d => exact ⟨_, by unfold send_of; rw [addresses_of_v6, bind_ok]; rfl⟩
 
 /-- The call form's room rule (`MeetsRfc.arrive`, its second case) for TCP:
-while the host holds as many resets as it can (`OWED_MAX`), `Tcp::take`
-takes no segment and leaves the host as it was, whatever the octets, and
-the host owes an output: `prepare` answers one (`Owes`), the first reset.
-Hypothesis: the first reset's place is inside the queue (`owed_start` is
-kept modulo `OWED_MAX`). -/
-theorem untaken_while_owed (s : Tcp B R) (n : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (syns : Syns) (now : U64) (hfull : s.owed_len = OWED_MAX)
-    (hstart : s.owed_start.val < 4) :
-    Tcp.take iR iM iRows s n bytes syns now = ok (.Untaken, s) ∧
-      Machines.Calls.Owes (tcpTakes iR iM iRows) s now := by
-  refine ⟨by unfold Tcp.take; simp [hfull], ?_⟩
+while the host holds as many resets as its owed arena has places,
+`Tcp::take` takes no segment and leaves the host as it was, whatever the
+octets, and the host owes an output: `prepare` answers one (`Owes`), the
+first reset. Hypothesis: the queue's invariant (`TcpLayerQueue.HostOk`,
+which every call of the host keeps and `Tcp::new` sets). -/
+theorem untaken_while_owed (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (syns : Syns) (now : U64) (hq : TcpLayerQueue.HostOk lw s)
+    (hfull : s.owed_len.val = (lw.view s.owed).length) :
+    Tcp.take mem s n bytes syns now = ok (.Untaken, s) ∧
+      Machines.Calls.Owes (tcpTakes mem) s now := by
+  have heq : s.owed_len = Slice.len (lw.view s.owed) :=
+    UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact hfull)
+  refine ⟨by unfold Tcp.take; rw [lw.as_ref, bind_ok]; simp [heq], ?_⟩
   have hpos : s.owed_len > 0#usize := by
-    rw [hfull]; simp [OWED_MAX]
-  obtain ⟨o, ho, -⟩ := ok_of_spec (Std.Array.index_usize_spec s.owed s.owed_start (by simpa using hstart))
-  obtain ⟨r, hr⟩ := send_of_ok o.ends.network
-  have hc : Tcp.choose iR iM iRows s now =
+    have h0 : (0#usize).val = 0 := by simp
+    have := hq.1
+    show (0#usize).val < s.owed_len.val
+    omega
+  obtain ⟨o, ho, -⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hq.1)
+  obtain ⟨r, hr⟩ := send_of_ok o.ends.network fictionet_proto_tcp.segment.FIXED_LEN
+  have hc : Tcp.choose mem s now =
       ok (some (fictionet_proto_tcp.segment.FIXED_LEN, o.ends.network),
         { s with prepared := Prepared.Reset }) := by
     unfold Tcp.choose
-    simp only [hpos, ↓reduceIte, ho, bind_ok]
+    simp only [hpos, ↓reduceIte, lw.as_ref, ho, bind_ok]
   refine ⟨{ len := fictionet_proto_tcp.segment.FIXED_LEN, requested := r, least := 0#usize },
     { s with prepared := Prepared.Reset }, ?_⟩
-  show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare iR iM iRows s now = _
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare
+  show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendUsizeTupleSendRefusal.prepare mem s now = _
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendUsizeTupleSendRefusal.prepare
   rw [hc, bind_ok]
   simp [hr]
 
 /-- TCP pads nothing: its `header` answers no header, so no least length
 (`PadsNothing`, which the whole-stack joins take of each layer above the
 link). -/
-theorem pads_nothing : Machines.Calls.PadsNothing (tcpTakes iR iM iRows) (fun _ => True) := by
+theorem pads_nothing : Machines.Calls.PadsNothing (tcpTakes mem) (fun _ => True) := by
   intro s rq hd _ h
-  simp [Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.header] at h
+  simp [Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendUsizeTupleSendRefusal.header] at h
 
 end room
 
