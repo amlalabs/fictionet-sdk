@@ -68,6 +68,9 @@ public import FictionetProtoSsh.Groups.ssh_Boolean_is_true
 public import FictionetProtoSsh.Groups.ssh_put_byte
 public import FictionetProtoSsh.Groups.ssh_authentication_names_none
 public import FictionetProtoSsh.Groups.ssh_authentication_Failure
+public import FictionetProtoSsh.Groups.ssh_whole
+public import FictionetProtoSsh.Groups.ssh_authentication_Message_read
+public import FictionetProtoSsh.Groups.ssh_authentication_Message_write
 public import FictionetProtoSsh.Groups.ssh_connection_STDERR
 public import FictionetProtoSsh.Groups.ssh_connection_HOSTKEYS
 public import FictionetProtoSsh.Groups.ssh_connection_HOSTKEYS_PROVE

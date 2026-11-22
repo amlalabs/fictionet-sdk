@@ -683,6 +683,18 @@ theorem parse_whole (source : Slice U8) (m : ssh.Message) (n : Usize)
   simp only [ht] at hp
   exact ⟨by omega, hp.2⟩
 
+/-- What `whole` gives: the end, when no octets follow it. -/
+theorem whole_spec (source : Slice U8) (a : Usize) :
+    ssh.whole source a ⦃ r => match r with
+      | .Ok n => n = a ∧ source.length ≤ a.val
+      | .Err e => e = .Shape .Spare ∧ a.val < source.length ⦄ := by
+  unfold ssh.whole
+  by_cases h : a < Slice.len source
+  · simp only [h, ↓reduceIte, WP.spec_ok, true_and]
+    scalar_tac
+  · simp only [h, ↓reduceIte, WP.spec_ok, true_and]
+    scalar_tac
+
 theorem message_parse_spec (source : Slice U8) :
     ssh.Message.parse source ⦃ r => ParsePost source r ⦄ := by
   unfold ssh.Message.parse
@@ -690,11 +702,16 @@ theorem message_parse_spec (source : Slice U8) :
   rintro r ⟨hp, hh⟩
   rcases r with ⟨m, n⟩ | e
   · tryok
-    by_cases hn : n < Slice.len source
-    · simp only [hn, ↓reduceIte, WP.spec_ok]
-      exact parse_trailing source m n _ hp hh (by scalar_tac)
-    · simp only [hn, ↓reduceIte, WP.spec_ok]
-      exact parse_whole source m n hp (by scalar_tac)
+    apply WP.spec_bind (whole_spec source n)
+    rintro r hw
+    rcases r with n' | e'
+    · obtain ⟨hn', hle⟩ := hw
+      tryok
+      rw [WP.spec_ok, hn']
+      exact parse_whole source m n hp (by omega)
+    · obtain ⟨-, hlt⟩ := hw
+      tryerr
+      exact parse_trailing source m n _ hp hh hlt
   · tryerr
     exact hp
 
