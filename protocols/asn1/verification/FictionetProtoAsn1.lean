@@ -50,7 +50,7 @@ public import FictionetProtoAsn1.Groups.asn1_Check_zone_mark
 public import FictionetProtoAsn1.Groups.asn1_Check_fraction_mark
 public import FictionetProtoAsn1.Groups.asn1_Check_offset_digit
 public import FictionetProtoAsn1.Groups.asn1_Check_date_digit
-public import FictionetProtoAsn1.Groups.asn1_scalar
+public import FictionetProtoAsn1.Groups.ucs_ASSIGNED
 public import FictionetProtoAsn1.Groups.asn1_Check_escape_char
 public import FictionetProtoAsn1.Groups.asn1_Check_oid_byte
 public import FictionetProtoAsn1.Groups.asn1_leap_year
