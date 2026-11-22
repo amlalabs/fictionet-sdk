@@ -10,8 +10,15 @@ use fictionet_interface_datagrams::{IpSend, PortUnreachable, SendRefusal, Up, Up
 use fictionet_interface_packets::{Frame, IpInput, LinkCast};
 use fictionet_layer_ip::{
     Above, Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
-    NO_MESSAGE, Slot, header_ok4, layout,
+    NO_MESSAGE, Slot, layout,
 };
+use fictionet_proto_ip::ip::Direction;
+use fictionet_proto_ip::ipv4;
+
+/// The header the IPv4 codec reads of `p`, as a host it is for reads it.
+fn header4(p: &[u8]) -> Option<ipv4::Header> {
+    ipv4::decode(p, Direction::Deliver).ok()
+}
 
 const ME: u32 = 0x0a00_0001;
 const YOU: u32 = 0x0a00_0002;
@@ -191,12 +198,12 @@ fn malformed_or_misaddressed_datagrams_are_dropped() {
     ] {
         assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
     }
-    assert!(header_ok4(&good).is_some());
+    assert!(header4(&good).is_some());
 }
 
 /// IPv4 from the link as `link`.
 fn arrive4_as<'a>(
-    l: &mut Ip<Vec<u8>>,
+    l: &mut Ip<Heap>,
     link: LinkCast,
     p: &'a [u8],
 ) -> Arrival<Above<'a>, fictionet_interface_packets::Taken> {
@@ -261,7 +268,10 @@ fn a_send_with_mixed_versions_gets_no_header() {
     let l = ip();
     let mut d = send(ME, YOU);
     d.source = Address::v6(ME6);
-    assert!(l.header(&d).is_none());
+    assert!(matches!(
+        l.header(&d),
+        Sending::Never(SendRefusal::Arguments)
+    ));
 }
 
 #[test]
@@ -289,7 +299,7 @@ fn an_echo_is_answered_with_its_data() {
     assert_eq!(h.requested.next_hop, Address::v4(YOU));
     let mut out = vec![0u8; h.len];
     l.emit(0, &mut out);
-    let reply = header_ok4(&out).expect("a well-formed reply");
+    let reply = header4(&out).expect("a well-formed reply");
     assert_eq!(
         (reply.source, reply.destination, reply.protocol),
         (ME, YOU, 1)
@@ -306,6 +316,55 @@ fn an_echo_is_answered_with_its_data() {
             r
         }[..]
     );
+}
+
+/// An Echo Request of `data` with its checksum.
+fn echo_request(data: &[u8]) -> Vec<u8> {
+    let mut echo = vec![8, 0, 0, 0, 0x12, 0x34, 0, 1];
+    echo.extend_from_slice(data);
+    let sum = internet(&echo);
+    echo[2..4].copy_from_slice(&sum.to_be_bytes());
+    echo
+}
+
+#[test]
+fn an_echo_from_this_network_is_not_answered() {
+    // RFC 1122 3.2.1.3: {0, n} is a source only, never a reply's
+    // destination.
+    let mut l = ip();
+    let p = v4(1, 0x0000_0005, ME, &echo_request(b"hi"));
+    assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
+    assert!(l.prepare(0).is_none());
+}
+
+#[test]
+fn an_echo_too_long_to_send_whole_is_answered_cut() {
+    // RFC 1122 3.2.2.6: a reply that would need fragmentation is
+    // "truncated to maximum transmission size ... and sent".
+    let limits = Limits::new(1500, 1504);
+    let mut l = Ip::new(Config::new(68), &limits, heap(&limits)).expect("the arenas fit");
+    assert!(l.host.add4(Cidr4 {
+        address: ME,
+        prefix: 24,
+    }));
+    let data: Vec<u8> = (0..100u8).collect();
+    let p = v4(1, YOU, ME, &echo_request(&data));
+    assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
+    let h = l.prepare(0).expect("a reply is owed");
+    assert_eq!(h.len, 68);
+    let mut out = vec![0u8; h.len];
+    l.emit(0, &mut out);
+    let reply = header4(&out).expect("a well-formed reply");
+    assert_eq!(
+        (reply.total_len, reply.source, reply.destination),
+        (68, ME, YOU)
+    );
+    assert_eq!(
+        (out[20], out[21], &out[24..28]),
+        (0, 0, &[0x12, 0x34, 0, 1][..])
+    );
+    assert_eq!(&out[28..], &data[..40]);
+    assert_eq!(internet(&out[20..]), 0);
 }
 
 #[test]
@@ -353,9 +412,9 @@ fn headers_are_written_for_the_transports() {
     );
     let mut out = vec![0u8; 40];
     l.wrap(0, &d, &mut out);
-    let w = header_ok4(&out).unwrap();
+    let w = header4(&out).unwrap();
     assert_eq!(
-        (w.total, w.protocol, w.source, w.destination),
+        (w.total_len, w.protocol, w.source, w.destination),
         (40, 6, ME, YOU)
     );
     let far = send(ME, 0x0808_0808);
