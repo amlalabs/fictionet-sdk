@@ -520,11 +520,10 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Socket<M, P
 }
 
 /// Whether the datagram to `destination` is for a socket bound to
-/// `address`: any address, or the same one. A datagram to a multicast
-/// group or a broadcast address goes to a socket bound to the host's
-/// equivalent address (RFC 1122 section 3.2.1.3; `rfc/udp`'s
-/// `ReceivePort.Receives`), which IP does not yet hand UDP: until it does,
-/// such a datagram goes only to sockets bound to any address.
+/// `address`: any address, or the same one. For a datagram to a multicast
+/// group or a broadcast address, `destination` is the specific destination
+/// IP hands up with it, the host's equivalent address (RFC 1122 section
+/// 3.2.1.3; `rfc/udp`'s `ReceivePort.Receives`; see `takes`).
 const fn bound_to(address: Option<Address>, destination: &Address) -> bool {
     match (address, destination) {
         (None, _) => true,
