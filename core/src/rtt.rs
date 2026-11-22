@@ -50,15 +50,15 @@ struct Estimate {
 }
 
 const fn first(sample: u64) -> Estimate {
-    let value = sample as u128 * SCALE;
+    let value = (sample as u128) << 16;
     Estimate {
         smoothed: Interval {
             lower: value,
             upper: value,
         },
         variation: Interval {
-            lower: value / 2,
-            upper: value / 2,
+            lower: value >> 1,
+            upper: value >> 1,
         },
     }
 }
@@ -68,7 +68,7 @@ const fn first(sample: u64) -> Estimate {
 /// (the proofs' `Bounded`), below 2^80, so no product or sum here comes
 /// near 2^128.
 fn next(estimate: &mut Estimate, sample: u64) {
-    let value = u128::from(sample) * SCALE;
+    let value = u128::from(sample) << 16;
     let smoothed = estimate.smoothed;
     let lower = maximum(
         subtract(smoothed.lower, value),
@@ -78,10 +78,10 @@ fn next(estimate: &mut Estimate, sample: u64) {
         subtract(smoothed.upper, value),
         subtract(value, smoothed.lower),
     );
-    estimate.smoothed.lower = plus(times(7, smoothed.lower), value) / 8;
-    estimate.smoothed.upper = plus(times(7, smoothed.upper), value).div_ceil(8);
-    estimate.variation.lower = plus(times(3, estimate.variation.lower), lower) / 4;
-    estimate.variation.upper = plus(times(3, estimate.variation.upper), upper).div_ceil(4);
+    estimate.smoothed.lower = plus(times(7, smoothed.lower), value) >> 3;
+    estimate.smoothed.upper = plus(plus(times(7, smoothed.upper), value), 7) >> 3;
+    estimate.variation.lower = plus(times(3, estimate.variation.lower), lower) >> 2;
+    estimate.variation.upper = plus(plus(times(3, estimate.variation.upper), upper), 3) >> 2;
 }
 
 /// Checked RFC 6298 timer settings, in milliseconds.
@@ -153,10 +153,10 @@ fn limit_duration(cfg: &TcpConfig, duration: u128) -> u128 {
 /// near 2^128.
 fn timeout(cfg: &TcpConfig, estimate: &Estimate) -> u128 {
     let variation = maximum(
-        times(u128::from(cfg.granularity), SCALE),
-        times(4, estimate.variation.upper),
+        u128::from(cfg.granularity) << 16,
+        estimate.variation.upper << 2,
     );
-    let duration = plus(estimate.smoothed.upper, variation).div_ceil(SCALE);
+    let duration = plus(plus(estimate.smoothed.upper, variation), SCALE - 1) >> 16;
     limit_duration(cfg, duration)
 }
 

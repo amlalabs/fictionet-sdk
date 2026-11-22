@@ -79,11 +79,11 @@ def output.Conn.sent
   let fin ← lift (core.convert.num.FromU64Bool.from (i != 0#u8))
   let i1 ← lift (built.plan.flags &&& arrive.SYN)
   let syn ← lift (core.convert.num.FromU64Bool.from (i1 != 0#u8))
-  let b1 ←
+  let idle ←
     alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst { self with resend := r1 }
   let self1 ←
-    if b1
+    if idle
     then
       alive.Conn.idle_sent coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst { self with resend := r1 } built.plan now
@@ -136,22 +136,22 @@ def output.Conn.sent
               last_ack_sent := self2.recv.next,
               timers := { self2.timers with ack := seq.FAR },
               ack_owed := false
-          } built.outgoing.window
+          } built.window
     else ok { self2 with send := { self2.send with next := i5, max := i6 } }
+  let rto ←
+    conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      self3
   let self4 ←
     if built.plan.text > 0#u64
     then
       do
       let i8 ← seq.sub0 now self3.last_send
-      let i9 ←
-        conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst self3
       let c ←
-        if i8 > i9
+        if i8 > rto
         then
           do
-          let i10 ← now - self3.last_send
-          congestion.idle_restart self3.congestion i10 i9
+          let i9 ← now - self3.last_send
+          congestion.idle_restart self3.congestion i9 rto
         else ok self3.congestion
       ok
         {
@@ -166,22 +166,14 @@ def output.Conn.sent
   let i9 ← i8 + fin
   let i10 ←
     if (i9 > 0#u64) && (self4.timers.retransmit = seq.FAR)
-    then
-      do
-      let i11 ←
-        conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst self4
-      ok (core.num.U64.saturating_add now i11)
+    then ok (core.num.U64.saturating_add now rto)
     else ok self4.timers.retransmit
   let self5 ←
     output.Conn.arm_persist coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst
       { self4 with timers := { self4.timers with retransmit := i10 } } now
-  let b2 ←
-    alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self5
   let self6 ←
-    if b2
+    if idle
     then
       alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst self5

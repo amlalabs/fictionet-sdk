@@ -325,6 +325,7 @@ const fn multicast(address: u128) -> bool {
 /// headers walked, a fragment reassembled, the whole packet handed up with
 /// IP's facts about it (`interfaces/datagrams`' `Datagram`, its octets
 /// read in place), `ICMPv6` answered here.
+#[inline(never)]
 pub fn arrive<'a, M: Memory>(
     ip: &mut Ip<M>,
     now: u64,
@@ -841,6 +842,8 @@ fn echo_whole<M: Memory>(host: &mut Host<M>, h: &V6, d: &[u8]) {
 /// what `deliver` handed up when it completed (`reassembled`), read again.
 /// An Echo Request is answered when it completes and goes no further, so
 /// what is read here is a packet for a transport or an `ICMPv6` error.
+#[cold]
+#[inline(never)]
 pub fn held(cast: LinkCast, unit: &[u8]) -> Option<Above<'_>> {
     let Walked::Packet(h) = walk(unit) else {
         return None;
@@ -869,6 +872,8 @@ pub fn held(cast: LinkCast, unit: &[u8]) -> Option<Above<'_>> {
 /// Exceeded, code 1, to that fragment's source, quoting it (RFC 8200
 /// section 4.5: "an ICMP Time Exceeded -- Fragment Reassembly Time
 /// Exceeded message should be sent to the source of that fragment").
+#[cold]
+#[inline(never)]
 pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, now: u64) {
     let slot = gathered.slot(at);
     let unit = gathered.unit(at);
@@ -895,6 +900,8 @@ pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, 
 /// Problem, code 1 (unrecognized Next Header) pointing to the Next Header
 /// field that named it, when no transport takes it (RFC 4443 sections 3.1
 /// and 3.4, RFC 8200 section 4).
+#[cold]
+#[inline(never)]
 pub fn refused<M: Memory>(host: &mut Host<M>, now: u64, cast: LinkCast, p: &[u8], why: Refused) {
     let Walked::Packet(h) = walk(p) else {
         return;
@@ -1041,6 +1048,7 @@ fn copy_run(out: &mut [u8], at: usize, run: &[u8]) -> usize {
 /// Writes the forty-octet header into the front of `out`, a packet of
 /// `out.len()` octets: version 6, no traffic class or flow label, Payload
 /// Length, `next`, `hops` and the addresses (RFC 8200 section 3).
+#[inline(never)]
 pub fn write_header(out: &mut [u8], next: u8, hops: u8, source: u128, destination: u128) {
     let payload = (out.len() - HEADER) as u16;
     out[0..4].copy_from_slice(&0x6000_0000u32.to_be_bytes());

@@ -5,7 +5,6 @@ public import FictionetCore.Groups.rtt_SCALE
 public import FictionetCore.Groups.rtt_HORIZON
 public import FictionetCore.Groups.rtt_minimum
 public import FictionetCore.Groups.rtt_maximum
-public import FictionetCore.Groups.rtt_times
 public import FictionetCore.Groups.rtt_plus
 public import FictionetCore.Groups.rtt_Interval
 @[expose] public section
@@ -134,11 +133,13 @@ def rtt.limit_duration
 def rtt.timeout
   (cfg : rtt.TcpConfig) (estimate : rtt.Estimate) : Result Std.U128 := do
   let i ← lift (core.convert.num.FromU128U64.from cfg.granularity)
-  let i1 ← rtt.times i rtt.SCALE
-  let i2 ← rtt.times 4#u128 estimate.variation.upper
+  let i1 ← i <<< 16#i32
+  let i2 ← estimate.variation.upper <<< 2#i32
   let variation ← rtt.maximum i1 i2
   let i3 ← rtt.plus estimate.smoothed.upper variation
-  let duration ← core.num.U128.div_ceil i3 rtt.SCALE
+  let i4 ← rtt.SCALE - 1#u128
+  let i5 ← rtt.plus i3 i4
+  let duration ← i5 >>> 16#i32
   rtt.limit_duration cfg duration
 
 end fictionet_core

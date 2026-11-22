@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
-public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.segment_zeros_loop
 public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Stamps
@@ -138,7 +137,7 @@ def user.Conn.start_sending
 def user.Conn.accept_syn
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (decoded : fictionet_proto_tcp.segment.Decoded)
+  (self : conn.Conn B) (mss : Option Std.U16) (window_scale : Option Std.U8)
   (seg : arrive.Seg) (ends : conn.Ends) (now : Std.U64) :
   Result (conn.Conn B)
   := do
@@ -156,7 +155,7 @@ def user.Conn.accept_syn
           recv :=
             { self1.recv with irs := i1, next := i2, edge := i2, urgent := i2 },
           last_ack_sent := i2
-      } decoded self1.agreed.receive_shift
+      } mss window_scale seg.stamps self1.agreed.receive_shift
   let i3 ← lift (core.convert.num.FromU64U16.from seg.window)
   let self3 ←
     arrive.Conn.offer_window coreconvertAsRefBSliceU8Inst
@@ -179,7 +178,7 @@ def user.Conn.accept_syn
 def listen
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (row : conn.Conn B) (decoded : fictionet_proto_tcp.segment.Decoded)
+  (row : conn.Conn B) (mss : Option Std.U16) (window_scale : Option Std.U8)
   (seg : arrive.Seg) (ends : conn.Ends) (now : Std.U64) :
   Result (arrive.Reply × (conn.Conn B))
   := do
@@ -196,7 +195,7 @@ def listen
       then
         let row1 ←
           user.Conn.accept_syn coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst row decoded seg ends now
+            coreconvertAsMutBSliceU8Inst row mss window_scale seg ends now
         ok (arrive.Reply.None, row1)
       else ok (arrive.Reply.None, row)
 
@@ -205,7 +204,7 @@ def listen
 def arrive_row
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (row : conn.Conn B) (decoded : fictionet_proto_tcp.segment.Decoded)
+  (row : conn.Conn B) (mss : Option Std.U16) (window_scale : Option Std.U8)
   (seg : arrive.Seg) (bytes : Slice Std.U8) (ends : conn.Ends) (now : Std.U64)
   :
   Result (arrive.Reply × (conn.Conn B))
@@ -227,11 +226,12 @@ def arrive_row
   | conn.State.Closed => let r ← arrive.reset_for seg
                          ok (r, row2)
   | conn.State.Listen =>
-    listen coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst row2
-      decoded seg ends now
+    listen coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst row2 mss
+      window_scale seg ends now
   | conn.State.SynSent =>
     arrive.Conn.arrive_syn_sent coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst row2 decoded seg row2.agreed.receive_shift
+      coreconvertAsMutBSliceU8Inst row2 mss window_scale seg
+      row2.agreed.receive_shift
   | conn.State.SynReceived =>
     arrive.Conn.arrive_open coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst row2 seg bytes
@@ -295,7 +295,8 @@ def Tcp.take
           let (reply1, row1) ←
             arrive_row memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row
-              decoded seg bytes ends now
+              decoded.options.mss decoded.options.window_scale seg bytes ends
+              now
           let t1 := row_mut_back (some row1)
           ok (t1, reply1)
       let self1 ← Tcp.owe memoryMemoryInst { self with rows := t } ends reply

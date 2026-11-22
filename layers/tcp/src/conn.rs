@@ -543,6 +543,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// Sets the 2 MSL deadline and stops the others (section 3.10.7.4,
     /// eighth check: "turn off the other timers").
+    #[cold]
+    #[inline(never)]
     pub const fn enter_time_wait(&mut self, now: u64) {
         self.state = State::TimeWait;
         self.timers = Timers::NONE;

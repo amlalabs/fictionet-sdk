@@ -189,8 +189,8 @@ public import FictionetLayerTcp.Groups.output_shift_for_loop
 public import FictionetLayerTcp.Groups.output_Built_length
 public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.output_Conn_arm_persist
-public import FictionetLayerTcp.Groups.output_Conn_window_field
 public import FictionetLayerTcp.Groups.output_Conn_options
+public import FictionetLayerTcp.Groups.output_Conn_window_field
 public import FictionetLayerTcp.Groups.output_Conn_plan_resend
 public import FictionetLayerTcp.Groups.output_Conn_plan_ack
 public import FictionetLayerTcp.Groups.output_Conn_fin_goes
@@ -232,6 +232,7 @@ public import FictionetLayerTcp.Groups.output_Planned_Insts_CoreCmpEq_assert_fie
 public import FictionetLayerTcp.Groups.output_Plan_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.output_Plan_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.output_Plan_Insts_CoreCmpEq_assert_fields_are_eq
+public import FictionetLayerTcp.Groups.output_Conn_sendable
 public import FictionetLayerTcp.Groups.ring_Ring_read_at
 public import FictionetLayerTcp.Groups.ring_Ring_front
 public import FictionetLayerTcp.Groups.ring_Ring_free_mut

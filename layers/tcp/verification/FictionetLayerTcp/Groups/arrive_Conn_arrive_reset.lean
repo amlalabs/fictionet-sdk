@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Recovery
-public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.assemble_Early_clear
 @[expose] public section
@@ -27,10 +26,10 @@ namespace fictionet_layer_tcp
 def arrive.Conn.arrive_reset
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (seg : arrive.Seg) :
+  (self : conn.Conn B) (sequence : Std.U32) :
   Result (conn.Conn B)
   := do
-  let position ← seq.lift_seq self.recv.next seg.seq
+  let position ← seq.lift_seq self.recv.next sequence
   if position = self.recv.next
   then
     arrive.Conn.reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst

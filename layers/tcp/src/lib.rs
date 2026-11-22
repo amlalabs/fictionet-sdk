@@ -219,6 +219,8 @@ pub const fn addresses_of(network: &Network) -> (Address, Address) {
 /// modulo 2^32; `F()` is the keyed pseudorandom function of `key` (core's
 /// `isn_hash`).
 #[must_use]
+#[cold]
+#[inline(never)]
 pub fn isn(key: &[u8; 32], ends: &Ends, now: u64) -> u32 {
     let (local, remote) = addresses_of(&ends.network);
     let offset = isn_hash(
@@ -356,6 +358,11 @@ impl<M: Memory> Tcp<M> {
     /// The row whose connection the segment with `ends` belongs to: a
     /// synchronizing or synchronized row with those ends, or else a row in
     /// LISTEN on the local port.
+    #[allow(
+        clippy::inline_always,
+        reason = "inlining into Tcp::take keeps Ends in registers and avoids stack STLF"
+    )]
+    #[inline(always)]
     #[must_use]
     pub fn find(&self, ends: &Ends) -> Option<usize> {
         let count = self.rows.count();
@@ -443,6 +450,8 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// Queues a reset for `ends`, unless the queue is full.
+    #[cold]
+    #[inline(never)]
     fn owe(&mut self, ends: Ends, reply: Reply) {
         let places = self.owed.as_mut();
         let size = places.len();
@@ -485,11 +494,19 @@ impl<M: Memory> Tcp<M> {
             decoded.fields.destination_port,
         );
         let Some(at) = self.find(&ends) else {
-            self.owe(ends, arrive::reset_for(&seg));
+            self.owe(ends, arrive::reset_for(seg));
             return Arrived::Closed;
         };
         let reply = match self.rows.row_mut(at) {
-            Some(row) => arrive_row(row, &decoded, &seg, bytes, ends, now),
+            Some(row) => arrive_row(
+                row,
+                decoded.options.mss,
+                decoded.options.window_scale,
+                seg,
+                bytes,
+                ends,
+                now,
+            ),
             None => Reply::None,
         };
         self.owe(ends, reply);
@@ -560,6 +577,7 @@ impl<M: Memory> Tcp<M> {
     /// The reset an ABORT left owed on the row at `at`, moved to the host's
     /// owed segments and chosen. Out of line: an abort is rare, and the walk
     /// over rows stays a few instructions where it is made.
+    #[cold]
     #[inline(never)]
     fn offer_reset(&mut self, at: usize) -> Option<(usize, Network)> {
         let Some(row) = self.rows.row_mut(at) else {
@@ -611,6 +629,8 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// Writes the first reset owed into `out`, twenty octets.
+    #[cold]
+    #[inline(never)]
     fn write_reset(&mut self, out: &mut [u8]) {
         let places = self.owed.as_ref();
         let owed = places[self.owed_start];
@@ -765,10 +785,16 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>>(
 }
 
 /// The segment for `row`, by its state.
+#[allow(
+    clippy::inline_always,
+    reason = "inlining into Tcp::take lets DSE eliminate the 88-byte Decoded stack copy"
+)]
+#[inline(always)]
 fn arrive_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     row: &mut Conn<B>,
-    decoded: &segment::Decoded,
-    seg: &Seg,
+    mss: Option<u16>,
+    window_scale: Option<u8>,
+    seg: Seg,
     bytes: &[u8],
     ends: Ends,
     now: u64,
@@ -783,22 +809,25 @@ fn arrive_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     }
     row.heard(now);
     match row.state {
-        State::Listen => listen(row, decoded, seg, ends, now),
+        State::Listen => listen(row, mss, window_scale, seg, ends, now),
         State::SynSent => {
             let shift = row.agreed.receive_shift;
-            row.arrive_syn_sent(decoded, seg, shift)
+            row.arrive_syn_sent(mss, window_scale, seg, shift)
         }
         State::Closed => arrive::reset_for(seg),
-        _ => row.arrive_open(seg, bytes),
+        _ => row.arrive_open(&seg, bytes),
     }
 }
 
 /// A segment for a row in LISTEN (section 3.10.7.2): a reset ignored, an
 /// ACK answered with a reset, a SYN taken.
+#[cold]
+#[inline(never)]
 fn listen<B: AsRef<[u8]> + AsMut<[u8]>>(
     row: &mut Conn<B>,
-    decoded: &segment::Decoded,
-    seg: &Seg,
+    mss: Option<u16>,
+    window_scale: Option<u8>,
+    seg: Seg,
     ends: Ends,
     now: u64,
 ) -> Reply {
@@ -809,7 +838,7 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>>(
         return Reply::Reset(seg.ack);
     }
     if has(seg.flags, SYN) {
-        row.accept_syn(decoded, seg, ends, now);
+        row.accept_syn(mss, window_scale, seg, ends, now);
     }
     Reply::None
 }

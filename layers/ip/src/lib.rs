@@ -275,6 +275,8 @@ impl<M: Memory> Host<M> {
     /// the link of one of the interface's prefixes (or a broadcast or
     /// multicast), else the gateway; `None` without one.
     #[must_use]
+    #[cold]
+    #[inline(never)]
     pub fn next_hop4(&self, destination: u32) -> Option<Address> {
         if destination == u32::MAX {
             return Some(Address::v4(u32::MAX));
@@ -305,6 +307,7 @@ impl<M: Memory> Host<M> {
     /// link-local, multicast or on one of the interface's prefixes, else
     /// the default router; `None` without one (RFC 4861 section 5.2).
     #[must_use]
+    #[inline(never)]
     pub fn next_hop6(&self, destination: u128) -> Option<Address> {
         if destination >> 120 == 0xff {
             return Some(Address::v6(destination));
@@ -462,6 +465,8 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
 
     /// A transport refused a datagram that came in a frame: Destination
     /// Unreachable about the packet the refusal hands back.
+    #[cold]
+    #[inline(never)]
     fn refused(&mut self, now: u64, why: Refusal<'a>) {
         let Some((d, which)) = refusal_of(why) else {
             return;
@@ -518,6 +523,8 @@ impl<M: Memory> Layer for Ip<M> {
         self.host.icmp.front()
     }
 
+    #[cold]
+    #[inline(never)]
     fn emit(&mut self, _now: u64, out: &mut [u8]) {
         self.host.icmp.pop_into(out);
     }
@@ -571,6 +578,8 @@ impl<M: Memory> Holds for Ip<M> {
     /// The transports are done with the datagram reassembly completed:
     /// Destination Unreachable about it if they refused it, and the slot
     /// let go.
+    #[cold]
+    #[inline(never)]
     fn release(&mut self, now: u64, refused: Option<Option<Refused>>) {
         let at = self.reasm.holding;
         if at < self.reasm.count

@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
-public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.congestion_Recovery
@@ -60,8 +59,8 @@ def congestion.Congestion.new
 def arrive.Conn.agree
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (decoded : fictionet_proto_tcp.segment.Decoded)
-  (offered_shift : Std.U8) :
+  (self : conn.Conn B) (mss : Option Std.U16) (window_scale : Option Std.U8)
+  (stamps : Option (Std.U32 × Std.U32)) (offered_shift : Std.U8) :
   Result (conn.Conn B)
   := do
   let (n, v6) ←
@@ -75,11 +74,11 @@ def arrive.Conn.agree
     then ok (conn.DEFAULT_MSS_V6, conn.MSS_V6)
     else ok (conn.DEFAULT_MSS_V4, conn.MSS_V4)
   let peer ←
-    match decoded.options.mss with
+    match mss with
     | none => ok default
     | some m => ok (UScalar.cast .U64 m)
   let (i, i1, s) ←
-    match decoded.options.window_scale with
+    match window_scale with
     | none => ok (0#u8, 0#u8, conn.Scaling.Off)
     | some shift =>
       do
@@ -88,9 +87,11 @@ def arrive.Conn.agree
                  else ok shift
       ok (i2, offered_shift, conn.Scaling.On)
   let (s1, i2, options) ←
-    match decoded.options.timestamps with
+    match stamps with
     | none => ok (conn.Stamps.Off, self.ts_recent, 0#u64)
-    | some t => ok (conn.Stamps.On, t.value, arrive.TIMESTAMPS_LEN)
+    | some p =>
+      let (value, _) := p
+      ok (conn.Stamps.On, value, arrive.TIMESTAMPS_LEN)
   let i3 ← seq.min64 peer ours
   let i4 ← seq.sub0 i3 options
   let c ← congestion.Congestion.new i4

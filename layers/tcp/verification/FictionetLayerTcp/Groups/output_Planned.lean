@@ -17,7 +17,7 @@ public import FictionetLayerTcp.Groups.addresses_of
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.output_Conn_arm_persist
-public import FictionetLayerTcp.Groups.output_Conn_options
+public import FictionetLayerTcp.Groups.output_Conn_window_field
 public import FictionetLayerTcp.Groups.output_Conn_plan_resend
 public import FictionetLayerTcp.Groups.output_Conn_plan_ack
 public import FictionetLayerTcp.Groups.output_Conn_fin_goes
@@ -89,12 +89,12 @@ def output.Conn.plan_open
       let text ←
         if unsent > 0#u64
         then
-          output.Conn.sendable coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst { self with resend := r }
+          output.Conn.sendable_unsent coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst { self with resend := r } unsent
         else ok 0#u64
       let fin ←
         output.Conn.fin_goes coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst { self with resend := r } text
+          coreconvertAsMutBSliceU8Inst { self with resend := r } text unsent
       if (text > 0#u64) || fin
       then
         let flags ←

@@ -80,7 +80,6 @@ def Tcp.new
           need
       if b
       then
-        let b1 ← output.Built.NONE
         ok (some
           {
             rows := arenas.rows,
@@ -90,7 +89,7 @@ def Tcp.new
             key,
             turn := 0#usize,
             prepared := Prepared.Nothing,
-            built := b1
+            built := output.Built.NONE
           })
       else ok none
 
