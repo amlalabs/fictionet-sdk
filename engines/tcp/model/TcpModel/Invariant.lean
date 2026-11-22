@@ -1049,4 +1049,32 @@ theorem core_fresh (a : Agreed) (v : View) (log : Log)
   · rw [hp]; intro ps hps; simp [peerSyn, rxs] at hps
   · intro _; rw [hp, hsnd]; rfl
 
+/-- Once our SYN is acknowledged, the send-side fields of the view may move
+freely. -/
+theorem core_snd {a : Agreed} {v v' : View} {log : Log} (h : Core a v log) (hsa : v.synAcked = true)
+    (h1 : v'.phase = v.phase) (h2 : v'.synAcked = v.synAcked) (h3 : v'.irs = v.irs)
+    (h4 : v'.rcvNxt = v.rcvNxt) (h5 : v'.rcvBuf = v.rcvBuf) (h6 : v'.rcvCap = v.rcvCap)
+    (h7 : v'.peerFin = v.peerFin) : Core a v' log := by
+  have hw : v'.rcvWnd = v.rcvWnd := by simp only [View.rcvWnd, h5, h6]
+  have hst : stream log v' = stream log v := by simp only [stream, h5]
+  have hrst : rstate v' = rstate v := by simp only [rstate, h4, h7]
+  obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11⟩ := h
+  refine ⟨r1, r2, by rw [h2]; exact r3, fun hf => ?_, by rw [h1, h2]; exact r5, by rw [h1, h2]; exact r6,
+    by rw [h1, h2]; exact r7, by rw [h1, h7]; exact r8, ?_, ?_, by rw [h1]; exact r11⟩
+  · rw [h2, hsa] at hf; cases hf
+  · intro hn
+    obtain ⟨q1, q2, q3, q4, q5⟩ := r9 hn
+    exact ⟨q1, by rw [h5]; exact q2, q3, q4, q5⟩
+  · intro ps hps
+    obtain ⟨q1, q2, q3, q4, q5, q6⟩ := r10 ps hps
+    refine ⟨by rw [h3]; exact q1, by rw [hrst]; exact q2, by rw [hst]; exact q3,
+      by rw [hst, h4, h3, h7]; exact q4, ?_, ?_⟩
+    · intro k hk
+      rw [hst] at hk ⊢
+      rw [h3]
+      exact q5 k hk
+    · intro w hw'
+      obtain ⟨k, hk, e1, e2⟩ := q6 w hw'
+      exact ⟨k, hk, by rw [e1, h4], by rw [hw]; exact e2⟩
+
 end TcpModel.Inv
