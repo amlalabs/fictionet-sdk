@@ -31,25 +31,17 @@ inductive uri.Class where
 | Hex : uri.Class
 | Future : uri.Class
 
-/-- [fictionet_proto_jose::uri::{impl core::clone::Clone for fictionet_proto_jose::uri::Class}::clone]:
-    Source: 'protocols/jose/src/uri.rs'
-    Visibility: public -/
-def uri.Class.Insts.CoreCloneClone.clone
-  (self : uri.Class) : Result uri.Class := do
-  ok self
-
-/-- Trait implementation: [fictionet_proto_jose::uri::{impl core::clone::Clone for fictionet_proto_jose::uri::Class}]
+/-- [fictionet_proto_jose::uri::escapes]:
     Source: 'protocols/jose/src/uri.rs' -/
-@[reducible]
-def uri.Class.Insts.CoreCloneClone : core.clone.Clone uri.Class := {
-  clone := uri.Class.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_proto_jose::uri::{impl core::marker::Copy for fictionet_proto_jose::uri::Class}]
-    Source: 'protocols/jose/src/uri.rs' -/
-@[reducible]
-def uri.Class.Insts.CoreMarkerCopy : core.marker.Copy uri.Class := {
-  cloneInst := uri.Class.Insts.CoreCloneClone
-}
+def uri.escapes («class» : uri.Class) : Result Bool := do
+  match «class» with
+  | uri.Class.Scheme => ok false
+  | uri.Class.Userinfo => ok true
+  | uri.Class.RegName => ok true
+  | uri.Class.Path => ok true
+  | uri.Class.Query => ok true
+  | uri.Class.Digit => ok false
+  | uri.Class.Hex => ok false
+  | uri.Class.Future => ok false
 
 end fictionet_proto_jose
