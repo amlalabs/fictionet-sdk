@@ -752,7 +752,7 @@ theorem Encodes.commonBroken {s : Sender} {cause : Cause} {body : Body} {opts : 
     obtain ⟨-, ll, -⟩ := rules
     simp [ll]
   | ns target =>
-    obtain ⟨-, -, notMc, unspec, -⟩ := rules
+    obtain ⟨-, -, notMc, -, unspec, -⟩ := rules
     cases hu : isUnspecified ip.src
     · simp [notMc]
     · obtain ⟨noSlla, sn⟩ := unspec hu

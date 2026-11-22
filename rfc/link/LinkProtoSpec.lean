@@ -2042,8 +2042,45 @@ abbrev Ip6 := Vector UInt8 16
 /-- The sixteen octets at index `i`. -/
 def ip6At (b : Bytes) (i : Nat) : Ip6 := Vector.ofFn fun j => b.getD (i + j.val) 0
 
+-- RFC 4291 sections 2.5.2 and 2.5.3, verbatim:
+--
+-- 2.5.2.  The Unspecified Address
+--
+--    The address 0:0:0:0:0:0:0:0 is called the unspecified address.  It
+--    must never be assigned to any node.  It indicates the absence of an
+--    address.  One example of its use is in the Source Address field of
+--    any IPv6 packets sent by an initializing host before it has learned
+--    its own address.
+--
+--    The unspecified address must not be used as the destination address
+--    of IPv6 packets or in IPv6 Routing headers.  An IPv6 packet with a
+--    source address of unspecified must never be forwarded by an IPv6
+--    router.
+--
+-- 2.5.3.  The Loopback Address
+--
+--    The unicast address 0:0:0:0:0:0:0:1 is called the loopback address.
+--    It may be used by a node to send an IPv6 packet to itself.  It must
+--    not be assigned to any physical interface.  It is treated as having
+--    Link-Local scope, and may be thought of as the Link-Local unicast
+--    address of a virtual interface (typically called the "loopback
+--    interface") to an imaginary link that goes nowhere.
+--
+--    The loopback address must not be used as the source address in IPv6
+--    packets that are sent outside of a single node.  An IPv6 packet with
+--    a destination address of loopback must never be sent outside of a
+--    single node and must never be forwarded by an IPv6 router.  A packet
+--    received on an interface with a destination address of loopback must
+--    be dropped.
+
 /-- The unspecified address :: (RFC 4291 section 2.5.2). -/
 def isUnspecified (a : Ip6) : Bool := a.toList.all (· == 0)
+
+/-- The loopback address ::1 (RFC 4291 section 2.5.3). -/
+def loopback : Ip6 := #v[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+
+/-- Whether `a` is the loopback address ::1 (RFC 4291 section 2.5.3). -/
+def isLoopback (a : Ip6) : Bool := a == loopback
 
 /-- Multicast: FF00::/8 (RFC 4291 section 2.7). -/
 def isMulticast (a : Ip6) : Bool := a[0] == 0xFF
@@ -3796,9 +3833,17 @@ inductive ExtensionChain (layer : Ipv6Layer) (packet icmp : Bytes) (sending : Bo
       (tail : ExtensionChain layer packet icmp sending false (byteAt h 0)
         rest headers extra route) :
       ExtensionChain layer packet icmp sending first kind (h ++ rest) (h ++ headers) extra route
+-- RFC 8200 section 4.4, verbatim:
+--
+--       Segments Left       8-bit unsigned integer.  Number of route
+--                           segments remaining, i.e., number of explicitly
+--                           listed intermediate nodes still to be visited
+--                           before reaching the final destination.
+--
   | routing (first : Bool) (h rest headers : Bytes) (extra : Nat)
       (route here : Option Ip6)
       (size : h.length = 8 * (byteAt h 1 + 1))
+      (rcvZero : sending = false → byteAt h 3 = 0)
       (destination : if byteAt h 3 = 0 then here = none
         else byteAt h 2 ≠ 0 ∧
           ∃ final, layer.routingFinal h = some final ∧ here = some final)
@@ -4212,13 +4257,13 @@ structure Receiver where
   configuredMtu : Option Nat
 
 /-- Consistency of the receiver's actual interface view (RFC 4861 section
-7.2.3; RFC 4291 sections 2.5.2 and 2.7; RFC 4862 section 2). Unspecified
-and multicast addresses cannot be valid, tentative or proxied unicast or
-anycast addresses. A tentative address is not yet valid. These constrain
-the environment, not the contents of an incoming packet. -/
+7.2.3; RFC 4291 sections 2.5.2, 2.5.3 and 2.7; RFC 4862 section 2). Unspecified,
+loopback and multicast addresses cannot be valid, tentative or proxied unicast or
+anycast addresses on a physical interface. A tentative address is not yet valid.
+These constrain the environment, not the contents of an incoming packet. -/
 def Receiver.WellFormed (rx : Receiver) : Prop :=
   (∀ a, rx.valid a || rx.proxied a || rx.tentative a →
-    isUnspecified a = false ∧ isMulticast a = false)
+    isUnspecified a = false ∧ isLoopback a = false ∧ isMulticast a = false)
   ∧ (∀ a, rx.tentative a → rx.valid a = false)
 
 /-- `cond` as a one-element list of the broken rule. -/
@@ -4271,19 +4316,34 @@ def commonBroken (k : Kind) (ip : IpFields) (icmp : Bytes)
   ++ brokenIf short .tooShort
   ++ optErrs ++ specific
 
+-- RFC 4861 section 4.5, verbatim:
+--
+--    ICMP Fields:
+--
+--       Type           137
+--
+--       Code           0
+--
+--       Checksum       The ICMP checksum.  See [ICMPv6].
+--
+--       Reserved       This field is unused.  It MUST be initialized to
+--                      zero by the sender and MUST be ignored by the
+--                      receiver.
+
 /-- Every applicable validation rule a received message of kind `k`
 breaks. Hosts discard Router Solicitations (6.1.1). The Redirect address
 checks of 8.1 apply to hosts; routers may inspect a Redirect but cannot
-update routing tables (8.2). The general packet and option checks remain
-(4.5, 4.6, 11.2; RFC 4443 section 2.3). -/
+update routing tables (8.2). The general packet, fixed-format and option
+checks remain (4.5, 4.6, 11.2; RFC 4443 section 2.3). -/
 def broken (rx : Receiver) (k : Kind) (ip : IpFields) (icmp : Bytes) : List Error :=
   if rx.role = .host ∧ k = .routerSolicitation then [.hostReceivedRs] else
   if rx.role = .router ∧ k = .redirect then
-    -- Section 8.1's full validity list is for hosts. Universal ND hop,
-    -- checksum and zero-length-option checks still apply (11.2, 4.6;
-    -- RFC 4443 section 2.3). Other bytes may be inspected privately.
+    -- Section 8.1's host address checks do not apply to routers; universal
+    -- ND hop, checksum, ICMP code, fixed length and option-framing checks
+    -- still apply (4.5, 4.6, 11.2; RFC 4443 section 2.3).
     (commonBroken k ip icmp false).filter fun e =>
-      e == .hopLimit || e == .checksum || e == .zeroLengthOption
+      e == .hopLimit || e == .checksum || e == .code || e == .tooShort ||
+      e == .zeroLengthOption || e == .truncatedOption
   else
   commonBroken k ip icmp (rx.role == .host)
   ++ (if icmp.length < k.fixedLen then [] else
@@ -5371,14 +5431,14 @@ structure Sender where
 /-- An Ethernet IPv6 sender's configuration cannot evade the packet-size
 or source-address rules: the MTU is between the IPv6 minimum and Ethernet
 maximum (RFC 8200 section 5; RFC 2464 section 2), and assigned unicast or
-anycast addresses exclude unspecified and multicast addresses (RFC 4291
-sections 2.5.2, 2.6 and 2.7). The interface responds to an individual MAC
-address (IEEE 802.3 clause 3.2.3; RFC 2464 section 6). -/
+anycast addresses exclude unspecified, loopback and multicast addresses
+(RFC 4291 sections 2.5.2, 2.5.3, 2.6 and 2.7). The interface responds to
+an individual MAC address (IEEE 802.3 clause 3.2.3; RFC 2464 section 6). -/
 def Sender.WellFormed (s : Sender) : Prop :=
   minLinkMtu ≤ s.linkMtu ∧ s.linkMtu ≤ maxEthernetMtu
   ∧ Eth.isGroup s.mac = false
   ∧ (∀ a, s.assigned a ∨ s.proxied a ∨ s.dadInProgress a →
-      isUnspecified a = false ∧ isMulticast a = false)
+      isUnspecified a = false ∧ isLoopback a = false ∧ isMulticast a = false)
   ∧ (∀ a, s.dadInProgress a → ¬ s.assigned a)
 
 /-- The better first hop a Redirect names (4.5, 8.2). -/
@@ -5563,8 +5623,12 @@ def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
       -- Destination: the solicited-node address of the target, or the
       -- target (4.3).
       ∧ (ip.dst = solicitedNode target ∨ ip.dst = target)
-      -- Target "MUST NOT be a multicast address" (4.3).
+      -- Target "MUST NOT be a multicast address" (4.3), and the
+      -- unspecified address "must never be assigned to any node" and
+      -- "must not be used as the destination address of IPv6 packets"
+      -- (RFC 4291 section 2.5.2).
       ∧ isMulticast target = false
+      ∧ isUnspecified target = false
       -- From the unspecified address: no SLLA (4.3) and a solicited-node
       -- destination (7.1.1).
       ∧ (isUnspecified ip.src → has optSourceLinkAddr = false ∧ isSolicitedNode ip.dst)
