@@ -6,8 +6,8 @@ public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Holds
 public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.stack_Down
-public import FictionetCore.Groups.stack_offers
 public import FictionetCore.Groups.stack_over_Crossed
+public import FictionetCore.Groups.stack_over_offers
 public import FictionetCore.Groups.stack_over_Downward
 public import FictionetCore.Groups.stack_over_Downward_Insts_Fictionet_coreStackOverCrossing_fall
 public import FictionetCore.Groups.stack_over_Downward_Insts_Fictionet_coreStackOverCrossing_rise
@@ -41,7 +41,7 @@ def stack.over.Downward.Insts.Fictionet_coreStackOverCrossing.ready
   (lower : L) :
   Result Bool
   := do
-  stack.offers HoldsUDownInst SourceUDownInst RoomLDownInst upper lower
+  stack.over.offers HoldsUDownInst SourceUDownInst RoomLDownInst upper lower
 
 /-- Trait implementation: [fictionet_core::stack::over::{impl fictionet_core::stack::over::Crossing<U, L> for fictionet_core::stack::over::Downward<Y>}]
     Source: 'core/src/stack/over.rs' -/
