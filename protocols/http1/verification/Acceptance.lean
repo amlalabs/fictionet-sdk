@@ -275,6 +275,43 @@ open Http1Spec Http1Rfc
     cases hm)
   (pin := 10903839343819932555)
 
+#rfc_acceptance framing_recv
+  (witness := ⟨Witness.abSec, Witness.abRows, 1#usize, strictChoices, Witness.strict_lines, rfl, rfl,
+    rfl, true, [Witness.spec Witness.abL], Witness.oneRows_length _, by decide, rfl,
+    Witness.one_rows Witness.abL Witness.abL_len 3#u32 (by simp [Witness.abL]),
+    Witness.one_fit Witness.abL (by simp [Witness.abL]), 65536#u64, true, [], 200,
+    (fun h => by cases h), trivial⟩)
+  (mutant http1.head.framing := fun _ _ _ _ _ _ => ok Witness.badFramed)
+  (refutes := fun claim => by
+    obtain ⟨out, rows', -, hall⟩ := claim Witness.abSec Witness.abRows 1#usize strictChoices
+      Witness.strict_lines rfl rfl rfl true [Witness.spec Witness.abL] (Witness.oneRows_length _)
+      (by decide) rfl (Witness.one_rows Witness.abL Witness.abL_len 3#u32 (by simp [Witness.abL]))
+      (Witness.one_fit Witness.abL (by simp [Witness.abL])) 65536#u64 true [] 200
+      (fun h => by cases h)
+    obtain ⟨framed, hf, hagree⟩ := hall _ Witness.ab_section
+    simp only [ok.injEq] at hf
+    subst hf
+    have := hagree _ ((Ref.framingF_iff _ _ _).mpr Witness.ab_framing.symm)
+    simp [Witness.badFramed] at this)
+  (pin := 11637676384387176835)
+
+#rfc_acceptance persists_recv
+  (witness := ⟨Witness.abSec, Witness.abRows, 1#usize, Witness.keepChoices, Witness.keep_lines, rfl,
+    true, [Witness.spec Witness.abL], Witness.oneRows_length _, by decide, rfl,
+    Witness.one_rows Witness.abL Witness.abL_len 3#u32 (by simp [Witness.abL]), ⟨1#u8, 1#u8⟩,
+    trivial⟩)
+  (mutant http1.head.persists := fun _ _ => ok false)
+  (refutes := fun claim => by
+    obtain ⟨out, rows', fi, -, -, hall⟩ := claim Witness.abSec Witness.abRows 1#usize
+      Witness.keepChoices Witness.keep_lines rfl true [Witness.spec Witness.abL]
+      (Witness.oneRows_length _) (by decide) rfl
+      (Witness.one_rows Witness.abL Witness.abL_len 3#u32 (by simp [Witness.abL])) ⟨1#u8, 1#u8⟩
+    obtain ⟨cn, b, -, hb, hiff⟩ := hall _ Witness.ab_section_keep
+    simp only [ok.injEq] at hb
+    subst hb
+    exact absurd (hiff.mpr Witness.ab_persists) (by simp))
+  (pin := 13138058624925618366)
+
 /-! ## Coverage of `Http1ProtoSpec`
 
 The rules the codec is responsible for: what a recipient reads (the grammar
@@ -322,7 +359,8 @@ refuse, and what a sender generates. -/
   Http1Spec.UpgradeValue => upgrade_recv
   Http1Spec.expectation => expect_recv
   Http1Spec.hasExpect100 => expect_recv
-  Http1Spec.Framing => not covered
+  Http1Spec.Framing => framing_recv
+  Http1Spec.persists => persists_recv
   Http1Spec.HostOk => host_ok_recv
   Http1Spec.ReadBody => not covered
   Http1Spec.RecvRequest => not covered

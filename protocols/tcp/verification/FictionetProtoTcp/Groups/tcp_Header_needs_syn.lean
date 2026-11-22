@@ -6,7 +6,9 @@ public import FictionetCodec.Groups.emit_PutBytes
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Seq_new
+public import FictionetCodec.Groups.parse_Span_len
 public import FictionetCodec.Groups.parse_Span_of
+public import FictionetProtoTcp.Groups.segment_wrong_length
 public import FictionetProtoTcp.Groups.tcp_HEADER_LEN
 public import FictionetProtoTcp.Groups.tcp_MAX_OPTIONS
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
@@ -78,7 +80,13 @@ def tcp.Header.check_event
             if echo != 0#u32
             then ok (core.result.Result.Err tcp.Error.Value)
             else ok (core.result.Result.Ok ())
-        | tcp.TcpOption.Other _ _ => ok (core.result.Result.Ok ())
+        | tcp.TcpOption.Other kind data =>
+          let i ← fictionet_codec.parse.Span.len data
+          let i1 ← lift (core.num.Usize.saturating_add i 2#usize)
+          let b ← segment.wrong_length kind i1
+          if b
+          then ok (core.result.Result.Err tcp.Error.Length)
+          else ok (core.result.Result.Ok ())
       | tcp.OptionEvent.End => ok (core.result.Result.Ok ())
     | fictionet_codec.parse.Fed.Last _ => ok (core.result.Result.Ok ())
   | core.ops.control_flow.ControlFlow.Break residual =>

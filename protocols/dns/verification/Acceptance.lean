@@ -1,6 +1,7 @@
 import RfcAcceptance
 import DnsFraming
 import DnsName
+import DnsTail
 
 /-! # DNS: the RFC acceptance test
 
@@ -211,6 +212,58 @@ theorem extLabel_refused (t : Dns.Table) : ∃ err,
     exact hd rfl)
   (pin := 3582942939976579243)
 
+/-! ## RDATA tails (RFC 4034 4.1.2, RFC 9460 2.2) -/
+
+/-- One window: number 0, one octet of bit map, type 7 set. -/
+def oneWindow : List U8 := [0#u8, 1#u8, 1#u8]
+
+#rfc_acceptance DnsTail.bitmaps_rfc
+  (witness := ⟨[], [], 0, [], rfl, trivial⟩)
+  (mutant dns_message.TailRule.byte := fun t _ => ok (.Ok (), t))
+  (refutes := by
+    intro h
+    obtain ⟨t0, ht0, fin, hf, hiff⟩ :=
+      h oneWindow (List.map (fun b : U8 => UInt8.ofBitVec b.bv) oneWindow) 0 [] (by simp)
+    simp only [dns_message.TailRule.new, ok.injEq] at ht0
+    subst ht0
+    simp [oneWindow, List.foldlM] at hf
+    subst hf
+    have hspec : Dns.typeBitmaps (List.map (fun b : U8 => UInt8.ofBitVec b.bv) oneWindow) 3 0 =
+        true := by
+      rw [Dns.typeBitmaps]
+      simp only [oneWindow, List.map_cons, List.map_nil, List.length_cons, List.length_nil]
+      rw [Dns.typeBitmaps]
+      decide
+    obtain ⟨t, ht, hfin⟩ := hiff.mpr ⟨by simp [oneWindow], by simpa [oneWindow] using hspec⟩
+    simp only [core.result.Result.Ok.injEq] at ht
+    subst ht
+    simp [dns_message.TailRule.finish, dns_message.Bitmaps.whole, dns_message.whole] at hfin)
+  (pin := 2033270348176844263)
+
+/-- One parameter: key 1, length 0, no value. -/
+def oneParam : List U8 := [0#u8, 1#u8, 0#u8, 0#u8]
+
+#rfc_acceptance DnsTail.svc_params_rfc
+  (witness := ⟨[], [], 0, [], rfl, trivial⟩)
+  (mutant dns_message.TailRule.byte := fun _ _ => ok (.Err .Rdata, .Rest))
+  (refutes := by
+    intro h
+    obtain ⟨t0, ht0, fin, hf, hiff⟩ :=
+      h oneParam (List.map (fun b : U8 => UInt8.ofBitVec b.bv) oneParam) 0 [] (by simp)
+    simp only [dns_message.TailRule.new, ok.injEq] at ht0
+    subst ht0
+    simp [oneParam, List.foldlM] at hf
+    subst hf
+    have hspec : Dns.svcParams (List.map (fun b : U8 => UInt8.ofBitVec b.bv) oneParam) 4 0 =
+        true := by
+      rw [Dns.svcParams]
+      simp only [oneParam, List.map_cons, List.map_nil, List.length_cons, List.length_nil]
+      rw [Dns.svcParams]
+      decide
+    obtain ⟨t, ht, -⟩ := hiff.mpr (by simpa [oneParam] using hspec)
+    cases ht)
+  (pin := 3336067261010301571)
+
 /-! ## Coverage -/
 
 #rfc_coverage (spec := DnsProtoSpec)
@@ -237,8 +290,8 @@ theorem extLabel_refused (t : Dns.Table) : ∃ err,
   Dns.RDataFormat.legacy => not covered
   Dns.extensionLayout => not covered
   Dns.decodeRDataNames => not covered
-  Dns.typeBitmaps => not covered
-  Dns.svcParams => not covered
+  Dns.typeBitmaps => DnsTail.bitmaps_rfc
+  Dns.svcParams => DnsTail.svc_params_rfc
   Dns.decodeExtension => not covered
   Dns.decodeRData => not covered
   Dns.decodeRecord => not covered
