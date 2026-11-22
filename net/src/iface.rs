@@ -20,7 +20,8 @@
 //! - The layers count whole milliseconds.
 
 use fictionet_core::layer::{
-    Chain, Layer, Pair, Pending, Rows, arrive_through, emit_through, prepare_through,
+    Arrival, Chain, Holds, Layer, Pair, Pending, Rows, Takes, arrive_through, emit_through,
+    prepare_through,
 };
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{AddressReport, AddressRequest};
@@ -581,9 +582,28 @@ impl Interface {
         }
         let mut changed = false;
         while let Some((rx, _)) = device.receive(timestamp) {
-            let lower = &mut self.lower;
-            rx.consume(|frame| {
-                let _ = arrive_through(lower, upper, now, Wire { bytes: frame });
+            let link = &mut self.lower.lower;
+            let ip = &mut self.lower.upper;
+            rx.consume(|frame| match link.arrive(now, Wire { bytes: frame }) {
+                Arrival::Up(packet) => {
+                    if let Arrival::Refused(why) = arrive_through(ip, upper, now, packet) {
+                        link.refused(now, why);
+                    }
+                }
+                Arrival::Held => {
+                    let refused = match link.held() {
+                        Some(packet) => match arrive_through(ip, upper, now, packet) {
+                            Arrival::Refused(why) => {
+                                link.held_refused(why);
+                                Some(())
+                            }
+                            Arrival::Up(_) | Arrival::Held | Arrival::Done => None,
+                        },
+                        None => None,
+                    };
+                    link.release(now, refused);
+                }
+                Arrival::Refused(_) | Arrival::Done => {}
             });
             changed = true;
         }

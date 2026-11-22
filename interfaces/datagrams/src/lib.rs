@@ -38,6 +38,7 @@ pub use fictionet_interface_packets::LinkCast;
 /// hold. A fact is true because IP, which fills it in, is proved against
 /// its RFC spec; the type alone holds no rule.
 #[derive(Copy, Debug)]
+#[repr(C)]
 #[allow(
     clippy::struct_excessive_bools,
     reason = "Field for field with StackBoundary.Received: independent verdicts of IP."
@@ -500,6 +501,7 @@ pub struct PortUnreachable<D> {
 /// header and used to select the appropriate transport protocol entity to
 /// handle the error."
 #[derive(Clone, Copy, Debug)]
+#[repr(C)]
 pub enum Upward<D, E> {
     /// `transport`: a received datagram for the transport `protocol` names.
     Transport {
@@ -675,6 +677,7 @@ impl Leading {
 /// rest are IP's facts. A fact is true because IP, which fills it in, is
 /// proved against its RFC spec; the type alone holds no rule.
 #[derive(Copy, Debug)]
+#[repr(C)]
 pub struct Errored<P> {
     /// The packet: the IP header, then the ICMP message.
     pub packet: P,
@@ -829,6 +832,7 @@ pub struct PathNotice {
 /// What IP hands up. Each item names the protocol it is for, so a demux
 /// takes it to that protocol's machine (`Routed`).
 #[derive(Debug)]
+#[repr(C)]
 pub enum Up<D, E> {
     /// A datagram or an ICMP error for a transport (`StackBoundary.Upward`).
     Upward(Upward<D, E>),
