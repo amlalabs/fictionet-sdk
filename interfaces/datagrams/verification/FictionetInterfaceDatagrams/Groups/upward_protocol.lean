@@ -28,7 +28,6 @@ def upward_protocol
   match u with
   | Upward.Transport protocol _ => ok protocol
   | Upward.Error protocol _ => ok protocol
-  | Upward.None => ok 0#u8
 
 /-- [fictionet_interface_datagrams::{impl fictionet_core::layer::Routed for fictionet_interface_datagrams::Up<D, E>}::protocol]:
     Source: 'interfaces/datagrams/src/lib.rs'
@@ -37,11 +36,8 @@ def Up.Insts.Fictionet_coreLayerRouted.protocol
   {D : Type _} {E : Type _} (self : Up D E) : Result Std.U8 := do
   match self with
   | Up.Upward u => upward_protocol u
-  | Up.Done protocol _ => ok protocol
-  | Up.Answer protocol _ => ok protocol
   | Up.PathMtu protocol _ => ok protocol
   | Up.ProbeDue protocol _ => ok protocol
-  | Up.RefusedSetting protocol _ => ok protocol
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl fictionet_core::layer::Routed for fictionet_interface_datagrams::Up<D, E>}]
     Source: 'interfaces/datagrams/src/lib.rs' -/

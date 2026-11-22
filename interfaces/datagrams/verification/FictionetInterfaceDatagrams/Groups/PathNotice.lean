@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.Reply
-public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfaceDatagrams.Groups.Upward
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -108,10 +106,7 @@ def PathNotice.Insts.CoreCmpEq : core.cmp.Eq PathNotice := {
 @[discriminant isize]
 inductive Up (D : Type _) (E : Type _) where
 | Upward : Upward D E → Up D E
-| Done : Std.U8 → SendResult → Up D E
-| Answer : Std.U8 → Reply fictionet_core.addresses.Address → Up D E
 | PathMtu : Std.U8 → PathNotice → Up D E
 | ProbeDue : Std.U8 → PathNotice → Up D E
-| RefusedSetting : Std.U8 → Std.U32 → Up D E
 
 end fictionet_interface_datagrams

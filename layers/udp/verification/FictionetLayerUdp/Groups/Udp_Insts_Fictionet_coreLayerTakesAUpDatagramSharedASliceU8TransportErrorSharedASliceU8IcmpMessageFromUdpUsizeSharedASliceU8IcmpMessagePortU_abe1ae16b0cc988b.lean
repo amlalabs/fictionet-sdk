@@ -2,17 +2,27 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
+public import FictionetCore.Groups.layer_NoUnit
 public import FictionetInterfaceDatagrams.Groups.Control
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
+public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
+public import FictionetInterfaceDatagramsWithPorts.Groups.RecvError
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.Udp_take
-public import FictionetLayerUdp.Groups.Udp_report
+public import FictionetLayerUdp.Groups.Udp_find_loop
+public import FictionetLayerUdp.Groups.Udp_sender_loop
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerHoldsTuple_release
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_header
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortU_213a3346d0c3babb
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortU_842031cf481a25b4
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortU_3fe83c0c220a4bdb
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortU_fa1b98eb54aa350c
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -56,19 +66,52 @@ def
     | fictionet_interface_datagrams.Upward.Transport _ d =>
       Udp.take memoryMemoryInst self d
     | fictionet_interface_datagrams.Upward.Error _ te =>
-      let self1 ← Udp.report memoryMemoryInst self te
-      ok (fictionet_core.layer.Arrival.Done, self1)
-    | fictionet_interface_datagrams.Upward.None =>
-      ok (fictionet_core.layer.Arrival.Done, self)
-  | fictionet_interface_datagrams.Up.Done _ _ =>
-    ok (fictionet_core.layer.Arrival.Done, self)
-  | fictionet_interface_datagrams.Up.Answer _ _ =>
-    ok (fictionet_core.layer.Arrival.Done, self)
-  | fictionet_interface_datagrams.Up.PathMtu _ _ =>
-    ok (fictionet_core.layer.Arrival.Done, self)
+      let a ← Udp.report memoryMemoryInst self te
+      ok (a, self)
+  | fictionet_interface_datagrams.Up.PathMtu _ notice =>
+    ok (fictionet_core.layer.Arrival.Up
+      (fictionet_interface_datagrams_with_ports.FromUdp.PathMtu notice), self)
   | fictionet_interface_datagrams.Up.ProbeDue _ _ =>
     ok (fictionet_core.layer.Arrival.Done, self)
-  | fictionet_interface_datagrams.Up.RefusedSetting _ _ =>
-    ok (fictionet_core.layer.Arrival.Done, self)
+
+/-- Trait implementation: [fictionet_layer_udp::{impl fictionet_core::layer::Takes<'a, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::TransportError<&'a [u8], fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_datagrams_with_ports::FromUdp<usize, &'a [u8], fictionet_interface_datagrams::IcmpMessage>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>, fictionet_interface_datagrams_with_ports::RecvError, fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal, ()> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}]
+    Source: 'layers/udp/src/lib.rs' -/
+@[reducible]
+def
+  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
+  Clause0_Rows) : fictionet_core.layer.Takes (Udp M Clause0_Meta
+  Clause0_Payload Clause0_Rows) (fictionet_interface_datagrams.Up
+  (fictionet_interface_datagrams.Datagram (Slice Std.U8))
+  (fictionet_interface_datagrams.TransportError (Slice Std.U8)
+  fictionet_interface_datagrams.IcmpMessage))
+  (fictionet_interface_datagrams_with_ports.FromUdp Std.Usize (Slice Std.U8)
+  fictionet_interface_datagrams.IcmpMessage)
+  (fictionet_interface_datagrams.PortUnreachable
+  (fictionet_interface_datagrams.Datagram (Slice Std.U8)))
+  fictionet_interface_datagrams_with_ports.RecvError
+  fictionet_core.layer.NoUnit (fictionet_interface_datagrams.IpSend Std.U32
+  Unit) fictionet_interface_datagrams.SendRefusal Unit := {
+  LayerInst :=
+    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal
+    memoryMemoryInst
+  HoldsInst := Udp.Insts.Fictionet_coreLayerHoldsTuple memoryMemoryInst
+  arrive :=
+    Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+    memoryMemoryInst
+  refused :=
+    Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.refused
+    memoryMemoryInst
+  held :=
+    Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.held
+    memoryMemoryInst
+  held_refused :=
+    Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.held_refused
+    memoryMemoryInst
+  pull :=
+    Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageFromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+    memoryMemoryInst
+}
 
 end fictionet_layer_udp

@@ -379,7 +379,6 @@ theorem arrive_queue (s : Tcp M Bf Rw Ow) (now : U64)
       have e := (Prod.mk.inj (ok_inj h)).2
       subst e
       exact report_queue lw _ _ _ hq h1
-    · finp
   all_goals finp
 
 theorem call_queue (s : Tcp M Bf Rw Ow) (now : U64) (nm : Name)

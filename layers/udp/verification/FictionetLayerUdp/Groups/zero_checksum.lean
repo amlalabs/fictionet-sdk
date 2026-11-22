@@ -23,7 +23,7 @@ namespace fictionet_layer_udp
 def zero_checksum (quoted : Slice Std.U8) : Result Bool := do
   let i := Slice.len quoted
   if i < 8#usize
-  then ok false
+  then ok true
   else
     let i1 ← Slice.index_usize quoted 6#usize
     let i2 ← Slice.index_usize quoted 7#usize

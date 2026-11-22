@@ -25,7 +25,6 @@ namespace fictionet_interface_datagrams
 inductive Upward (D : Type _) (E : Type _) where
 | Transport : Std.U8 → D → Upward D E
 | Error : Std.U8 → E → Upward D E
-| None : Upward D E
 
 /-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Upward<D, E>}::clone]:
     Source: 'interfaces/datagrams/src/lib.rs'
@@ -44,7 +43,6 @@ def Upward.Insts.CoreCloneClone.clone
     let i ← lift (core.clone.impls.CloneU8.clone __self_0)
     let t ← corecloneCloneInst1.clone __self_1
     ok (Upward.Error i t)
-  | Upward.None => ok Upward.None
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Upward<D, E>}]
     Source: 'interfaces/datagrams/src/lib.rs' -/

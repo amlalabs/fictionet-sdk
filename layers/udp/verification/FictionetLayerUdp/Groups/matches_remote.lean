@@ -2,9 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.Specific
-public import FictionetLayerUdp.Groups.group4
-public import FictionetLayerUdp.Groups.group6
+public import FictionetLayerUdp.Groups.bound_to
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,24 +20,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::not_single_host]:
+/-- [fictionet_layer_udp::matches_remote]:
     Source: 'layers/udp/src/lib.rs' -/
-def not_single_host
-  (source : fictionet_core.addresses.Address)
-  (d : fictionet_interface_datagrams.Datagram (Slice Std.U8)) :
+def matches_remote
+  (remote : Option (fictionet_core.addresses.Address × Std.U16))
+  (dest : fictionet_core.addresses.Address) (dst_port : Std.U16) :
   Result Bool
   := do
-  match source with
-  | fictionet_core.addresses.Address.V4 a =>
-    let n ← lift (core.num.U32.from_be_bytes a)
-    let i ← n >>> 24#i32
-    let b ← group4 n
-    let i1 ← n >>> 28#i32
-    ok (((((n = 0#u32) || (i = 127#u32)) || b) || d.source_directed_broadcast)
-      || (i1 = 15#u32))
-  | fictionet_core.addresses.Address.V6 a =>
-    let n ← lift (core.num.U128.from_be_bytes a)
-    let b ← group6 n
-    ok (((n = 0#u128) || b) || d.source_anycast)
+  match remote with
+  | none => ok true
+  | some p =>
+    let (a, port) := p
+    let b ← bound_to (some a) dest
+    ok ((port = dst_port) && b)
 
 end fictionet_layer_udp

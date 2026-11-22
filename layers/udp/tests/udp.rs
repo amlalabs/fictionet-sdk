@@ -3,12 +3,18 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Layer, Takes};
+use fictionet_core::layer::{Arrival, Layer, Pulled, Takes};
 use fictionet_interface_datagrams::{
-    Control, Datagram, IcmpMessage, LinkCast, Specific, TransportError, Up, Upward,
+    Control, Datagram, IcmpMessage, LinkCast, PathNotice, Query, Reply, SendRefusal, SendResult,
+    Specific, TransportError, Up, Upward,
 };
-use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRefusal, BindRequest, FromUdp};
-use fictionet_layer_udp::{Arenas, Config, FromIp, Memory, Meta, Queue, Socket, Udp, layout};
+use fictionet_interface_datagrams_with_ports::{
+    BindOutcome, BindRefusal, BindRequest, FromUdp, SendOutcome, SendRefusal as UdpSendRefusal,
+    SendRequest, ToUdp,
+};
+use fictionet_layer_udp::{
+    Arenas, Config, Entry, FromIp, Memory, Meta, Queue, Socket, Udp, layout,
+};
 use fictionet_proto_udp::datagram::{self, Checksum};
 
 type Row = Socket<Vec<Meta>, Vec<u8>>;
@@ -40,6 +46,16 @@ fn row(port: u16) -> Row {
         remote: None,
         rx: Queue::new(vec![Meta::EMPTY; need.entries], vec![0; need.payload_bytes]),
         tx: Queue::new(vec![Meta::EMPTY; need.entries], vec![0; need.payload_bytes]),
+    }
+}
+
+/// A send's entry from `port`, with IP's TOS and TTL.
+fn out(port: u16) -> Entry {
+    Entry::Outbound {
+        source_port: port,
+        tos: 0,
+        hop_limit: None,
+        dont_fragment: false,
     }
 }
 
@@ -205,7 +221,11 @@ fn queued_datagrams_are_written_with_their_checksum() {
     u.source4 = ME;
     u.size4_max = 1480;
     let (you, me) = (Address::v4(YOU), Address::v4(ME));
-    assert!(u.rows[0].tx.push(Address::V4([0; 4]), you, 4000, b"answer"));
+    assert!(
+        u.rows[0]
+            .tx
+            .push(Address::V4([0; 4]), you, 4000, out(53), b"answer")
+    );
     let h = u.prepare(0).expect("a datagram to send");
     assert_eq!(h.len, 14);
     assert_eq!(
@@ -227,18 +247,18 @@ fn queued_datagrams_are_written_with_their_checksum() {
 fn a_queue_wraps_and_refuses_when_full() {
     let mut q: Queue<Vec<Meta>, Vec<u8>> = Queue::new(vec![Meta::EMPTY; 4], vec![0; 16]);
     let (a, b) = (Address::v4(1), Address::v4(2));
-    assert!(q.push(a, b, 1, &[1; 10]));
+    assert!(q.push(a, b, 1, out(1), &[1; 10]));
     assert!(
-        !q.push(a, b, 1, &[2; 10]),
+        !q.push(a, b, 1, out(1), &[2; 10]),
         "no room for a second run of ten"
     );
     q.pop();
-    assert!(q.push(a, b, 1, &[3; 10]));
+    assert!(q.push(a, b, 1, out(1), &[3; 10]));
     assert_eq!(q.front_data(), &[3; 10]);
     for _ in 0..3 {
-        assert!(q.push(a, b, 1, &[]));
+        assert!(q.push(a, b, 1, out(1), &[]));
     }
-    assert!(!q.push(a, b, 1, &[]), "four entries");
+    assert!(!q.push(a, b, 1, out(1), &[]), "four entries");
 }
 
 /// A change to IP's facts about a datagram.
@@ -340,21 +360,25 @@ fn a_datagram_udp_may_not_send_is_dropped_and_the_next_goes() {
     let none = Address::V4([0; 4]);
     let mut u = layer();
     u.size4_max = 28 + 8;
-    assert!(u.rows[0].tx.push(none, you, 4000, b"no source yet"));
+    assert!(
+        u.rows[0]
+            .tx
+            .push(none, you, 4000, out(53), b"no source yet")
+    );
     assert!(
         u.prepare(0).is_none(),
         "RFC 1122 3.3.4.3: no source address"
     );
     assert_eq!(u.rows[0].tx.len, 0);
     u.source4 = ME;
-    assert!(u.rows[0].tx.push(you, you, 4000, b"not ours"));
+    assert!(u.rows[0].tx.push(you, you, 4000, out(53), b"not ours"));
     assert!(
         u.rows[0]
             .tx
-            .push(none, Address::v6(2), 4000, b"two families")
+            .push(none, Address::v6(2), 4000, out(53), b"two families")
     );
-    assert!(u.rows[0].tx.push(none, you, 4000, &[0; 29]));
-    assert!(u.rows[0].tx.push(me, you, 4000, &[7; 28]));
+    assert!(u.rows[0].tx.push(none, you, 4000, out(53), &[0; 29]));
+    assert!(u.rows[0].tx.push(me, you, 4000, out(53), &[7; 28]));
     let h = u.prepare(0).expect("the last one fits");
     assert_eq!(h.len, 36);
     assert_eq!(u.rows[0].tx.len, 1);
@@ -490,15 +514,14 @@ fn below_error<'a>(e: TransportError<&'a [u8], IcmpMessage>) -> FromIp<'a> {
 fn an_icmp_error_goes_up_whole_to_the_socket_that_sent_the_datagram() {
     let (me, you) = (ME.to_be_bytes(), YOU.to_be_bytes());
     let mut u = layer();
+    u.source4 = ME;
     let parts = error_octets(3, me, you, 53, 4000);
     let e = error(3, me, you, &parts);
-    assert!(matches!(u.arrive(0, below_error(e)), Arrival::Done));
-    let mut out = [0u8; 128];
-    let Some(FromUdp::Icmp {
+    let Arrival::Up(FromUdp::Icmp {
         handle: 0,
         port,
         e: got,
-    }) = u.rows[0].receive(0, &mut out)
+    }) = u.arrive(0, below_error(e))
     else {
         panic!("RFC 1122 4.1.3.3: the error goes up");
     };
@@ -510,16 +533,20 @@ fn an_icmp_error_goes_up_whole_to_the_socket_that_sent_the_datagram() {
             got.original_header,
             got.quoted
         ),
-        (20, 36, 20, 8)
+        (
+            e.control.header,
+            e.control.bytes,
+            e.original_header,
+            e.quoted
+        )
     );
-    let whole: Vec<u8> = parts.concat();
-    assert_eq!(&out[..84], &whole[..]);
     assert_eq!(got.message, e.message);
     assert_eq!(
         (got.control.source, got.control.destination),
         (e.control.source, e.control.destination)
     );
     assert_eq!(got.control.spec_dest, e.control.spec_dest);
+    assert_eq!(u.rows[0].rx.len, 0, "nothing is queued for it");
 }
 
 #[test]
@@ -527,11 +554,21 @@ fn a_source_quench_or_an_error_no_socket_sent_is_discarded() {
     let (me, you) = (ME.to_be_bytes(), YOU.to_be_bytes());
     let mut u = layer();
     let parts = error_octets(4, me, you, 53, 4000);
-    u.arrive(0, below_error(error(4, me, you, &parts)));
-    assert_eq!(u.rows[0].rx.len, 0, "RFC 6633 5");
+    assert!(
+        matches!(
+            u.arrive(0, below_error(error(4, me, you, &parts))),
+            Arrival::Done
+        ),
+        "RFC 6633 5"
+    );
     let parts = error_octets(3, me, you, 54, 4000);
-    u.arrive(0, below_error(error(3, me, you, &parts)));
-    assert_eq!(u.rows[0].rx.len + u.rows[1].rx.len, 0, "no socket on 54");
+    assert!(
+        matches!(
+            u.arrive(0, below_error(error(3, me, you, &parts))),
+            Arrival::Done
+        ),
+        "no socket on 54"
+    );
 }
 
 #[test]
@@ -566,4 +603,372 @@ fn a_socket_with_a_remote_takes_only_from_it_and_port_zero_is_refused() {
     let p = packet(you, me, &udp(you, me, 4000, 53, b"x", Checksum::Computed));
     assert!(matches!(u.arrive(0, below(&p)), Arrival::Done));
     assert_eq!(u.rows[0].rx.len, 1);
+}
+
+/// A send from port `from` to YOU, port 4000.
+fn send_req(from: u16, data: &[u8]) -> ToUdp<usize, &[u8]> {
+    ToUdp::Send(SendRequest {
+        src_port: from,
+        source: None,
+        destination: Address::v4(YOU),
+        dst_port: 4000,
+        data,
+        options: &[],
+        ttl: Some(9),
+        tos: Some(4),
+        dont_fragment: false,
+        checksum_off: false,
+    })
+}
+
+#[test]
+fn bind_takes_a_free_socket_and_refuses_what_overlaps() {
+    let mut u = layer();
+    let mut out = [0u8; 64];
+    let req = |port| BindRequest {
+        address: None,
+        port,
+        remote: None,
+    };
+    assert!(matches!(
+        u.call(0, ToUdp::Bind(req(53)), &mut out),
+        Some(FromUdp::Bound {
+            outcome: BindOutcome::Refused(BindRefusal::InUse),
+            handle: None
+        })
+    ));
+    assert!(matches!(
+        u.call(0, ToUdp::Bind(req(0)), &mut out),
+        Some(FromUdp::Bound {
+            outcome: BindOutcome::Refused(BindRefusal::PortZero),
+            handle: None
+        })
+    ));
+    assert!(matches!(
+        u.call(0, ToUdp::Bind(req(54)), &mut out),
+        Some(FromUdp::Bound {
+            outcome: BindOutcome::Bound(_),
+            handle: Some(1)
+        })
+    ));
+    assert_eq!(u.rows[1].port, 54);
+    assert!(
+        u.call(0, ToUdp::Bind(req(55)), &mut out).is_none(),
+        "no socket is free"
+    );
+}
+
+#[test]
+fn a_send_goes_with_its_own_port_tos_and_ttl_even_after_close() {
+    let mut u = layer();
+    u.source4 = ME;
+    u.size4_max = 1480;
+    let mut out = [0u8; 64];
+    assert!(matches!(
+        u.call(0, send_req(53, b"hi"), &mut out),
+        Some(FromUdp::Sent(_))
+    ));
+    assert!(matches!(
+        u.call(0, ToUdp::Close(0), &mut out),
+        Some(FromUdp::Closed(0))
+    ));
+    assert_eq!(u.rows[0].port, 0);
+    let h = u.prepare(0).expect("the send is still queued");
+    assert_eq!((h.requested.tos, h.requested.hop_limit), (4, Some(9)));
+    let mut frame = vec![0u8; h.len];
+    u.emit(0, &mut frame);
+    assert_eq!(&frame[..2], &53u16.to_be_bytes(), "its own Source Port");
+    assert_eq!(&frame[8..], b"hi");
+}
+
+#[test]
+fn a_receive_through_call_copies_the_datagram() {
+    let (you, me) = (Address::v4(YOU), Address::v4(ME));
+    let mut u = layer();
+    let p = packet(you, me, &udp(you, me, 4000, 53, b"abc", Checksum::Computed));
+    u.arrive(0, below(&p));
+    let mut out = [0u8; 64];
+    assert!(matches!(
+        u.call(0, ToUdp::Receive(0), &mut out),
+        Some(FromUdp::Received {
+            handle: 0,
+            held: Some(_)
+        })
+    ));
+    assert_eq!(&out[..3], b"abc");
+    assert!(matches!(
+        u.call(0, ToUdp::Receive(0), &mut out),
+        Some(FromUdp::Received {
+            handle: 0,
+            held: None
+        })
+    ));
+}
+
+#[test]
+fn queries_answer_for_the_interface() {
+    let mut u = layer();
+    u.source4 = ME;
+    u.size4_max = 1480;
+    let mut out = [0u8; 4];
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Query(Query::SrcAddr {
+                remote: Address::v4(YOU),
+                tos: 0
+            }),
+            &mut out
+        ),
+        Some(FromUdp::Reply(Reply::SrcAddr {
+            local_address: Some(Address::V4(a))
+        })) if a == ME.to_be_bytes()
+    ));
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Query(Query::SrcAddr {
+                remote: Address::v6(2),
+                tos: 0
+            }),
+            &mut out
+        ),
+        Some(FromUdp::Reply(Reply::SrcAddr {
+            local_address: None
+        }))
+    ));
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Query(Query::MaxSizes {
+                local_address: Address::v4(ME),
+                remote: Address::v4(YOU),
+                tos: 0
+            }),
+            &mut out
+        ),
+        Some(FromUdp::Reply(Reply::MaxSizes { send: 1480, .. }))
+    ));
+}
+
+#[test]
+fn explicit_unspecified_source_is_not_sent() {
+    let mut u = layer();
+    u.source4 = ME;
+    u.source6 = 1;
+    u.size4_max = 1480;
+    u.size6_max = 1480;
+    let mut out = [0u8; 64];
+    for (src, dst) in [
+        (Address::V4([0; 4]), Address::v4(YOU)),
+        (Address::V6([0; 16]), Address::v6(2)),
+    ] {
+        let req: ToUdp<usize, &[u8]> = ToUdp::Send(SendRequest {
+            src_port: 53,
+            source: Some(src),
+            destination: dst,
+            dst_port: 4000,
+            data: b"hi",
+            options: &[],
+            ttl: None,
+            tos: None,
+            dont_fragment: false,
+            checksum_off: false,
+        });
+        assert!(matches!(
+            u.call(0, req, &mut out),
+            Some(FromUdp::Sent(SendOutcome::Refused(
+                UdpSendRefusal::SourceNotLocal
+            )))
+        ));
+        assert!(
+            u.prepare(0).is_none(),
+            "RFC 1122 4.1.3.6: explicit unspecified source must not be rewritten and sent"
+        );
+    }
+}
+
+#[test]
+fn icmp_checks_host_address_remote_filter_and_ipv6_zero_or_short_quote() {
+    let (me, you, other) = (
+        ME.to_be_bytes(),
+        YOU.to_be_bytes(),
+        0x0a00_0009u32.to_be_bytes(),
+    );
+    let mut u = layer();
+    u.source4 = ME;
+    u.source6 = 1;
+    // Wildcard socket must reject spoofed source not belonging to this host (C3).
+    let spoofed = error_octets(3, other, you, 53, 4000);
+    assert!(matches!(
+        u.arrive(0, below_error(error(3, other, you, &spoofed))),
+        Arrival::Done
+    ));
+    // Connected socket filters ICMP errors by quoted remote (C3).
+    u.rows[0].close();
+    let _ = u.rows[0].bind(&BindRequest {
+        address: Some(Address::v4(ME)),
+        port: 53,
+        remote: Some((Address::v4(YOU), 4000)),
+    });
+    let wrong_port = error_octets(3, me, you, 53, 4001);
+    assert!(matches!(
+        u.arrive(0, below_error(error(3, me, you, &wrong_port))),
+        Arrival::Done
+    ));
+    let right_remote = error_octets(3, me, you, 53, 4000);
+    assert!(matches!(
+        u.arrive(0, below_error(error(3, me, you, &right_remote))),
+        Arrival::Up(FromUdp::Icmp { handle: 0, .. })
+    ));
+    // Truncated 4-byte or zero-checksum ICMPv6 quote is discarded (C2, RFC 6936 §4 item 10).
+    u.rows[0].close();
+    let _ = u.rows[0].bind(&BindRequest {
+        address: None,
+        port: 53,
+        remote: None,
+    });
+    let mut orig6 = vec![0u8; 40];
+    orig6[0] = 0x60;
+    orig6[6] = 17;
+    orig6[23] = 1;
+    orig6[39] = 2;
+    let icmp6_bytes = [1u8, 4, 0, 0, 0, 0, 0, 0];
+    for q in [
+        &[0u8, 53, 0x0f, 0xa0][..],
+        &[0u8, 53, 0x0f, 0xa0, 0, 8, 0, 0][..],
+    ] {
+        let e6: TransportError<&[u8], IcmpMessage> = TransportError {
+            control: Control {
+                source: Address::v6(9),
+                destination: Address::v6(1),
+                hop_limit: 64,
+                fragment_header: false,
+                header: &[],
+                spec_dest: Some(Address::v6(1)),
+                bytes: &icmp6_bytes,
+            },
+            protocol: 17,
+            original_header: &orig6,
+            quoted: q,
+            message: IcmpMessage {
+                kind: 1,
+                code: 4,
+                rest: [0; 4],
+            },
+        };
+        assert!(matches!(u.arrive(0, below_error(e6)), Arrival::Done));
+    }
+    // Nonzero checksum 8-byte ICMPv6 quote passes up.
+    let good_q = [0u8, 53, 0x0f, 0xa0, 0, 8, 0x12, 0x34];
+    let e6_good: TransportError<&[u8], IcmpMessage> = TransportError {
+        control: Control {
+            source: Address::v6(9),
+            destination: Address::v6(1),
+            hop_limit: 64,
+            fragment_header: false,
+            header: &[],
+            spec_dest: Some(Address::v6(1)),
+            bytes: &icmp6_bytes,
+        },
+        protocol: 17,
+        original_header: &orig6,
+        quoted: &good_q,
+        message: IcmpMessage {
+            kind: 1,
+            code: 4,
+            rest: [0; 4],
+        },
+    };
+    assert!(matches!(
+        u.arrive(0, below_error(e6_good)),
+        Arrival::Up(FromUdp::Icmp { handle: 0, .. })
+    ));
+}
+
+#[test]
+fn bind_refuses_non_local_and_family_mismatch_and_send_propagates_df_and_errors() {
+    let mut u = layer();
+    u.source4 = ME;
+    u.source6 = 1;
+    u.size4_max = 1480;
+    u.size6_max = 1480;
+    let mut out = [0u8; 64];
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Bind(BindRequest {
+                address: Some(Address::v4(YOU)),
+                port: 80,
+                remote: None,
+            }),
+            &mut out
+        ),
+        Some(FromUdp::Bound {
+            outcome: BindOutcome::Refused(BindRefusal::NotLocal),
+            handle: None
+        })
+    ));
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Bind(BindRequest {
+                address: Some(Address::v4(ME)),
+                port: 80,
+                remote: Some((Address::v6(2), 443)),
+            }),
+            &mut out
+        ),
+        Some(FromUdp::Bound {
+            outcome: BindOutcome::Refused(BindRefusal::FamilyMismatch),
+            handle: None
+        })
+    ));
+    let req: ToUdp<usize, &[u8]> = ToUdp::Send(SendRequest {
+        src_port: 53,
+        source: None,
+        destination: Address::v4(YOU),
+        dst_port: 4000,
+        data: b"df",
+        options: &[],
+        ttl: Some(64),
+        tos: Some(0),
+        dont_fragment: true,
+        checksum_off: false,
+    });
+    assert!(matches!(
+        u.call(0, req, &mut out),
+        Some(FromUdp::Sent(SendOutcome::Sent {
+            o,
+            reported_source: Some(src)
+        })) if o.dont_fragment && src == Address::v4(ME)
+    ));
+    let h = u.prepare(0).expect("queued send");
+    assert!(h.requested.dont_fragment);
+    u.unsent(0, SendRefusal::TooLarge);
+    assert!(u.prepare(0).is_none(), "waits for pull");
+    assert!(matches!(
+        u.pull(0),
+        Pulled::Up(FromUdp::IpResult {
+            handle: Some(0),
+            result: SendResult::Refused(SendRefusal::TooLarge)
+        })
+    ));
+    assert!(matches!(u.pull(0), Pulled::Nothing));
+    let notice = PathNotice {
+        source: Address::v4(ME),
+        destination: Address::v4(YOU),
+        tos: 0,
+        mtu: 1200,
+    };
+    assert!(matches!(
+        u.arrive(
+            0,
+            Up::PathMtu {
+                protocol: 17,
+                notice
+            }
+        ),
+        Arrival::Up(FromUdp::PathMtu(n)) if n == notice
+    ));
 }
