@@ -312,7 +312,7 @@ impl<M: Memory> Ip<M> {
         hop: Hop,
     ) -> Result<(), SendRefusal> {
         let (source, destination) = match (head.source, head.destination) {
-            (Address::V6(s), Address::V6(d)) => (s, d),
+            (Address::V6(s), Address::V6(d)) => (u128::from_be_bytes(s), u128::from_be_bytes(d)),
             _ => return Err(SendRefusal::Arguments),
         };
         let emtu = self.emtu_s6(source, destination);

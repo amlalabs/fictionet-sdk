@@ -40,3 +40,9 @@ package protoQuic where
 @[default_target] lean_lib QuicWriterFacts
 
 @[default_target] lean_lib QuicWriterRfc
+
+@[default_target] lean_lib QuicParamFacts
+
+@[default_target] lean_lib QuicParamRfc
+
+@[default_target] lean_lib QuicFrameReject

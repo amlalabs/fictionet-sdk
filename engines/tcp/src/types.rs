@@ -710,10 +710,10 @@ impl OpenOptions {
 /// What an OPEN names (RFC 9293 section 3.9.1.1): the local socket, the
 /// remote socket, and OPEN's other parameters.
 ///
-/// An active OPEN (`streams::Command::Open`) needs the remote socket; port
+/// An active OPEN (`streams::Opening::Open`) needs the remote socket; port
 /// 0 asks for an ephemeral port (RFC 6056 section 3.3.3), and no local
 /// address asks IP for one (MUST-44). A passive OPEN
-/// (`streams::Command::Listen`) needs a port; "A passive OPEN may have
+/// (`streams::Opening::Listen`) needs a port; "A passive OPEN may have
 /// either a fully specified remote socket to wait for a particular
 /// connection or an unspecified remote socket to wait for any call", and
 /// may leave the local address open (MUST-43).

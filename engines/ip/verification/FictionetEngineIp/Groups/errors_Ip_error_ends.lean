@@ -9,6 +9,7 @@ public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.config_Config_first_local4
 public import FictionetEngineIp.Groups.engine_loopback4
 public import FictionetEngineIp.Groups.wire_field
+public import FictionetEngineIp.Groups.wire_be128_past
 public import FictionetEngineIp.Groups.errors_Report
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -61,18 +62,20 @@ def errors.Ip.error_ends
           let b2 ← addresses.Addresses.source self.addresses invoked
           if b2
           then
+            let a ← fictionet_core.addresses.Address.v6 invoked
             let i ← wire.be128 invoking 8#usize
-            ok (some (fictionet_core.addresses.Address.V6 invoked,
-              fictionet_core.addresses.Address.V6 i))
+            let a1 ← fictionet_core.addresses.Address.v6 i
+            ok (some (a, a1))
           else ok none
         else
           let o ← addresses.Addresses.first_source self.addresses
           match o with
           | none => ok none
           | some a =>
+            let a1 ← fictionet_core.addresses.Address.v6 a
             let i ← wire.be128 invoking 8#usize
-            ok (some (fictionet_core.addresses.Address.V6 a,
-              fictionet_core.addresses.Address.V6 i))
+            let a2 ← fictionet_core.addresses.Address.v6 i
+            ok (some (a1, a2))
   else
     let o ← config.Config.first_local4 self.config
     match o with
@@ -84,7 +87,8 @@ def errors.Ip.error_ends
       if (i = 0#u32) || b
       then ok none
       else
-        ok (some (fictionet_core.addresses.Address.V4 source,
-          fictionet_core.addresses.Address.V4 destination))
+        let a ← fictionet_core.addresses.Address.v4 source
+        let a1 ← fictionet_core.addresses.Address.v4 destination
+        ok (some (a, a1))
 
 end fictionet_engine_ip

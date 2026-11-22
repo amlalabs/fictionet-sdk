@@ -193,6 +193,10 @@ impl Tag {
     }
     fn check(self, rules: Rules) -> Result<(), Error> {
         if self.class == Class::Universal {
+            // X.680 8.4 Table 1 reserves universal 15 and 37 up.
+            if (self.number == 15) | (self.number >= 37) {
+                return Err(Error::Tag);
+            }
             if self.constructed
                 && (matches!(self.number, 1 | 2 | 5 | 6 | 10)
                     || rules == Rules::Der && self.string())
@@ -641,12 +645,11 @@ impl Check {
 
     fn utf8(&mut self, byte: u8) -> Result<(), Error> {
         if self.digits == 0 {
-            let (digits, code, minimum) = match byte {
-                0..=127 => return self.escape_char(u32::from(byte)),
-                194..=223 => (1, u32::from(byte & 31), 128),
-                224..=239 => (2, u32::from(byte & 15), 2048),
-                240..=244 => (3, u32::from(byte & 7), 65536),
-                _ => return Err(Error::Charset),
+            if byte < 128 {
+                return self.escape_char(u32::from(byte));
+            }
+            let Some((digits, code, minimum)) = utf8_lead(byte) else {
+                return Err(Error::Charset);
             };
             self.digits = digits;
             self.code = code;
@@ -1018,6 +1021,21 @@ const fn clock_finish(clock: u64, last_day: bool, utc: bool) -> Result<(), Error
         return Ok(());
     }
     Err(Error::Time)
+}
+/// What a UTF-8 lead octet above 7F announces (ISO/IEC 10646 Annex D, RFC 3629
+/// 3): the continuation octets to come, its payload bits, and the smallest code
+/// point that many octets may carry.
+const fn utf8_lead(byte: u8) -> Option<(u8, u32, u32)> {
+    if (byte >= 194) & (byte <= 223) {
+        return Some((1, (byte & 31) as u32, 128));
+    }
+    if (byte >= 224) & (byte <= 239) {
+        return Some((2, (byte & 15) as u32, 2048));
+    }
+    if (byte >= 240) & (byte <= 244) {
+        return Some((3, (byte & 7) as u32, 65536));
+    }
+    None
 }
 /// `UTCTime` writes two digits of the year: 50 to 99 are 1950 to 1999, 00 to 49 are 2000 to 2049.
 const fn full_year(year: u64, utc: bool) -> u64 {
@@ -1933,6 +1951,11 @@ mod tests {
                     continue;
                 }
                 roundtrip(element(tag, bytes), Rules::Der)?;
+            }
+        }
+        for number in [15, 37, 1000] {
+            for rules in [Rules::Ber, Rules::Der] {
+                refused(element(Tag::universal(number), &[]), rules)?;
             }
         }
         // U+0378 is a scalar value ISO/IEC 10646:2003 does not allocate.
