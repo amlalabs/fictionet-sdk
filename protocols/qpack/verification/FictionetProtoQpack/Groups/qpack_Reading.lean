@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetCodec.Groups.parse_Fed_found
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetCodec.Groups.parse_Span_shifted
 public import FictionetCodec.Groups.parse_pull_loop
@@ -17,11 +16,8 @@ public import FictionetProtoPrefixInt.Groups.prefix_int_Integer
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_coreSourceResultFedU64Error_next
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_new
-public import FictionetProtoQpack.Groups.Usize_Insts_CoreConvertTryFromU64TryFromIntError_try_from
-public import FictionetProtoQpack.Groups.core_option_OptionResult_transpose
-public import FictionetProtoQpack.Groups.P_Insts_CoreOpsFunctionFnOnceTupleFedT_call_once
 public import FictionetProtoQpack.Groups.qpack_Error
-public import FictionetProtoQpack.Groups.qpack_Error_Insts_CoreConvertFromError_from
+public import FictionetProtoQpack.Groups.qpack_to_usize
 public import FictionetProtoQpack.Groups.qpack_Words
 public import FictionetProtoQpack.Groups.qpack_Section
 public import FictionetProtoQpack.Groups.qpack_Kind
@@ -40,9 +36,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::Reading]
@@ -240,7 +233,7 @@ def qpack.FieldSection.advance_byte
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    let (parser, parser1, r1, k, b, o1, i) ←
+    let (w, i, r1, k, b, o1, i1) ←
       match self.state with
       | qpack.Reading.Start =>
         ok (self.words, self.number, qpack.Reading.Count, self.kind, 
@@ -250,9 +243,9 @@ def qpack.FieldSection.advance_byte
           self.sign, self.name, self.word_start)
       | qpack.Reading.Sign =>
         do
-        let i1 ← lift (byte &&& 128#u8)
-        let i2 ← fictionet_proto_prefix_int.prefix_int.Integer.new 7#u8
-        ok (self.words, i2, qpack.Reading.Delta, self.kind, i1 != 0#u8,
+        let i2 ← lift (byte &&& 128#u8)
+        let i3 ← fictionet_proto_prefix_int.prefix_int.Integer.new 7#u8
+        ok (self.words, i3, qpack.Reading.Delta, self.kind, i2 != 0#u8,
           self.name, self.word_start)
       | qpack.Reading.Delta =>
         ok (self.words, self.number, qpack.Reading.Delta, self.kind, 
@@ -267,18 +260,18 @@ def qpack.FieldSection.advance_byte
           | qpack.Kind.NameRef _ _ => ok false
           | qpack.Kind.PostBaseName _ => ok false
           | qpack.Kind.LiteralName _ => ok true
-        let (w, i1, r2, i2) ←
+        let (w1, i2, r2, i3) ←
           if b1
           then
             do
-            let w1 ← qpack.Words.new «prefix»
-            ok (w1, self.number, qpack.Reading.Name, self.used)
+            let w2 ← qpack.Words.new «prefix»
+            ok (w2, self.number, qpack.Reading.Name, self.used)
           else
             do
-            let i3 ←
+            let i4 ←
               fictionet_proto_prefix_int.prefix_int.Integer.new «prefix»
-            ok (self.words, i3, qpack.Reading.Index, self.word_start)
-        ok (w, i1, r2, kind, self.sign, none, i2)
+            ok (self.words, i4, qpack.Reading.Index, self.word_start)
+        ok (w1, i2, r2, kind, self.sign, none, i3)
       | qpack.Reading.Index =>
         ok (self.words, self.number, qpack.Reading.Index, self.kind, 
           self.sign, self.name, self.word_start)
@@ -287,8 +280,8 @@ def qpack.FieldSection.advance_byte
           self.name, self.word_start)
       | qpack.Reading.ValueStart =>
         do
-        let w ← qpack.Words.new 7#u8
-        ok (w, self.number, qpack.Reading.Value, self.kind, self.sign,
+        let w1 ← qpack.Words.new 7#u8
+        ok (w1, self.number, qpack.Reading.Value, self.kind, self.sign,
           self.name, self.used)
       | qpack.Reading.Value =>
         ok (self.words, self.number, qpack.Reading.Value, self.kind, 
@@ -302,132 +295,126 @@ def qpack.FieldSection.advance_byte
         {
           self
             with
-            words := parser,
-            number := parser1,
+            words := w,
+            number := i,
             state := qpack.Reading.Start,
             kind := k,
             sign := b,
             «name» := o1,
             used := val,
-            word_start := i
+            word_start := i1
         })
     | qpack.Reading.Count =>
-      let parser2 ←
+      let i2 ←
         fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecParseBytewise.byte
-          parser1 byte
-      let (o2, parser3) ←
+          i byte
+      let (o2, i3) ←
         fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
-          parser2
-      let r2 ← core.option.OptionResult.transpose o2
+          i2
+      let r2 ← qpack.number_found o2
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let o3 ←
-          core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
-            Std.U64) val1 (fictionet_codec.parse.Fed.found)
-        match o3 with
+        match val1 with
         | none =>
           ok (core.result.Result.Ok (),
             {
               self
                 with
-                words := parser,
-                number := parser3,
+                words := w,
+                number := i3,
                 state := qpack.Reading.Count,
                 kind := k,
                 sign := b,
                 «name» := o1,
                 used := val,
-                word_start := i
+                word_start := i1
             })
         | some number =>
           ok (core.result.Result.Ok (),
             {
               self
                 with
-                words := parser,
-                number := parser3,
+                words := w,
+                number := i3,
                 state := qpack.Reading.Sign,
                 kind := k,
                 insert_count := number,
                 sign := b,
                 «name» := o1,
                 used := val,
-                word_start := i
+                word_start := i1
             })
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r3 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit qpack.Error.Insts.CoreConvertFromError residual
+            Unit (core.convert.FromSame qpack.Error) residual
         ok (r3,
           {
             self
               with
-              words := parser,
-              number := parser3,
+              words := w,
+              number := i3,
               state := qpack.Reading.Count,
               kind := k,
               sign := b,
               «name» := o1,
               used := val,
-              word_start := i
+              word_start := i1
           })
     | qpack.Reading.Sign =>
       ok (core.result.Result.Ok (),
         {
           self
             with
-            words := parser,
-            number := parser1,
+            words := w,
+            number := i,
             state := qpack.Reading.Sign,
             kind := k,
             sign := b,
             «name» := o1,
             used := val,
-            word_start := i
+            word_start := i1
         })
     | qpack.Reading.Delta =>
-      let parser2 ←
+      let i2 ←
         fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecParseBytewise.byte
-          parser1 byte
-      let (o2, parser3) ←
+          i byte
+      let (o2, i3) ←
         fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
-          parser2
-      let r2 ← core.option.OptionResult.transpose o2
+          i2
+      let r2 ← qpack.number_found o2
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let o3 ←
-          core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
-            Std.U64) val1 (fictionet_codec.parse.Fed.found)
-        match o3 with
+        match val1 with
         | none =>
           ok (core.result.Result.Ok (),
             {
               self
                 with
-                words := parser,
-                number := parser3,
+                words := w,
+                number := i3,
                 state := qpack.Reading.Delta,
                 kind := k,
                 sign := b,
                 «name» := o1,
                 used := val,
-                word_start := i
+                word_start := i1
             })
         | some number =>
           ok (core.result.Result.Ok (),
             {
               self
                 with
-                words := parser,
-                number := parser3,
+                words := w,
+                number := i3,
                 state := qpack.Reading.Line,
                 kind := k,
                 sign := b,
                 «name» := o1,
                 used := val,
-                word_start := i,
+                word_start := i1,
                 out :=
                   (some
                     (core.result.Result.Ok
@@ -442,62 +429,59 @@ def qpack.FieldSection.advance_byte
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r3 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit qpack.Error.Insts.CoreConvertFromError residual
+            Unit (core.convert.FromSame qpack.Error) residual
         ok (r3,
           {
             self
               with
-              words := parser,
-              number := parser3,
+              words := w,
+              number := i3,
               state := qpack.Reading.Delta,
               kind := k,
               sign := b,
               «name» := o1,
               used := val,
-              word_start := i
+              word_start := i1
           })
     | qpack.Reading.Line =>
       ok (core.result.Result.Ok (),
         {
           self
             with
-            words := parser,
-            number := parser1,
+            words := w,
+            number := i,
             state := qpack.Reading.Line,
             kind := k,
             sign := b,
             «name» := o1,
             used := val,
-            word_start := i
+            word_start := i1
         })
     | qpack.Reading.Index =>
-      let parser2 ←
+      let i2 ←
         fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecParseBytewise.byte
-          parser1 byte
-      let (o2, parser3) ←
+          i byte
+      let (o2, i3) ←
         fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
-          parser2
-      let r2 ← core.option.OptionResult.transpose o2
+          i2
+      let r2 ← qpack.number_found o2
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let o3 ←
-          core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
-            Std.U64) val1 (fictionet_codec.parse.Fed.found)
-        match o3 with
+        match val1 with
         | none =>
           ok (core.result.Result.Ok (),
             {
               self
                 with
-                words := parser,
-                number := parser3,
+                words := w,
+                number := i3,
                 state := qpack.Reading.Index,
                 kind := k,
                 sign := b,
                 «name» := o1,
                 used := val,
-                word_start := i
+                word_start := i1
             })
         | some number =>
           let b1 ←
@@ -514,30 +498,30 @@ def qpack.FieldSection.advance_byte
                 {
                   self
                     with
-                    words := parser,
-                    number := parser3,
+                    words := w,
+                    number := i3,
                     state := qpack.Reading.Line,
                     kind := k,
                     sign := b,
                     index := number,
                     «name» := o1,
                     used := val,
-                    word_start := i
+                    word_start := i1
                 }
                 { value := fictionet_codec.parse.Span.EMPTY, huffman := false }
             ok (core.result.Result.Ok (),
               {
                 self
                   with
-                  words := parser,
-                  number := parser3,
+                  words := w,
+                  number := i3,
                   state := qpack.Reading.Line,
                   kind := k,
                   sign := b,
                   index := number,
                   «name» := o1,
                   used := val,
-                  word_start := i,
+                  word_start := i1,
                   out :=
                     (some
                       (core.result.Result.Ok
@@ -549,65 +533,59 @@ def qpack.FieldSection.advance_byte
               {
                 self
                   with
-                  words := parser,
-                  number := parser3,
+                  words := w,
+                  number := i3,
                   state := qpack.Reading.ValueStart,
                   kind := k,
                   sign := b,
                   index := number,
                   «name» := o1,
                   used := val,
-                  word_start := i
+                  word_start := i1
               })
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r3 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit qpack.Error.Insts.CoreConvertFromError residual
+            Unit (core.convert.FromSame qpack.Error) residual
         ok (r3,
           {
             self
               with
-              words := parser,
-              number := parser3,
+              words := w,
+              number := i3,
               state := qpack.Reading.Index,
               kind := k,
               sign := b,
               «name» := o1,
               used := val,
-              word_start := i
+              word_start := i1
           })
     | qpack.Reading.Name =>
-      let parser2 ←
-        qpack.Words.Insts.Fictionet_codecParseBytewise.byte parser byte
-      let (o2, parser3) ←
-        qpack.Words.Insts.Fictionet_coreSourceResultFedLiteralError.next
-          parser2
-      let r2 ← core.option.OptionResult.transpose o2
+      let w1 ← qpack.Words.Insts.Fictionet_codecParseBytewise.byte w byte
+      let (o2, w2) ←
+        qpack.Words.Insts.Fictionet_coreSourceResultFedLiteralError.next w1
+      let r2 ← qpack.text_found o2
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let o3 ←
-          core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
-            fictionet_proto_hpack.hpack.Literal) val1
-            (fictionet_codec.parse.Fed.found)
-        match o3 with
+        match val1 with
         | none =>
           ok (core.result.Result.Ok (),
             {
               self
                 with
-                words := parser3,
-                number := parser1,
+                words := w2,
+                number := i,
                 state := qpack.Reading.Name,
                 kind := k,
                 sign := b,
                 «name» := o1,
                 used := val,
-                word_start := i
+                word_start := i1
             })
         | some literal =>
-          let o4 ← fictionet_codec.parse.Span.shifted literal.value i
-          let r3 ← core.option.Option.ok_or o4 qpack.Error.TooLong
+          let o3 ← fictionet_codec.parse.Span.shifted literal.value i1
+          let r3 ← core.option.Option.ok_or o3 qpack.Error.TooLong
           let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
           match cf2 with
           | core.ops.control_flow.ControlFlow.Continue val2 =>
@@ -620,14 +598,14 @@ def qpack.FieldSection.advance_byte
                 {
                   self
                     with
-                    words := parser3,
-                    number := parser1,
+                    words := w2,
+                    number := i,
                     state := qpack.Reading.ValueStart,
                     kind := k,
                     sign := b,
                     «name» := (some { literal with value := val2 }),
                     used := val,
-                    word_start := i
+                    word_start := i1
                 })
             else
               let s ←
@@ -635,27 +613,27 @@ def qpack.FieldSection.advance_byte
                   {
                     self
                       with
-                      words := parser3,
-                      number := parser1,
+                      words := w2,
+                      number := i,
                       state := qpack.Reading.Name,
                       kind := k,
                       sign := b,
                       «name» := o1,
                       used := val,
-                      word_start := i
+                      word_start := i1
                   } { literal with value := val2 }
               ok (core.result.Result.Ok (),
                 {
                   self
                     with
-                    words := parser3,
-                    number := parser1,
+                    words := w2,
+                    number := i,
                     state := qpack.Reading.Line,
                     kind := k,
                     sign := b,
                     «name» := o1,
                     used := val,
-                    word_start := i,
+                    word_start := i1,
                     out :=
                       (some
                         (core.result.Result.Ok
@@ -670,14 +648,14 @@ def qpack.FieldSection.advance_byte
               {
                 self
                   with
-                  words := parser3,
-                  number := parser1,
+                  words := w2,
+                  number := i,
                   state := qpack.Reading.Name,
                   kind := k,
                   sign := b,
                   «name» := o1,
                   used := val,
-                  word_start := i
+                  word_start := i1
               })
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r3 ←
@@ -687,61 +665,55 @@ def qpack.FieldSection.advance_byte
           {
             self
               with
-              words := parser3,
-              number := parser1,
+              words := w2,
+              number := i,
               state := qpack.Reading.Name,
               kind := k,
               sign := b,
               «name» := o1,
               used := val,
-              word_start := i
+              word_start := i1
           })
     | qpack.Reading.ValueStart =>
       ok (core.result.Result.Ok (),
         {
           self
             with
-            words := parser,
-            number := parser1,
+            words := w,
+            number := i,
             state := qpack.Reading.ValueStart,
             kind := k,
             sign := b,
             «name» := o1,
             used := val,
-            word_start := i
+            word_start := i1
         })
     | qpack.Reading.Value =>
-      let parser2 ←
-        qpack.Words.Insts.Fictionet_codecParseBytewise.byte parser byte
-      let (o2, parser3) ←
-        qpack.Words.Insts.Fictionet_coreSourceResultFedLiteralError.next
-          parser2
-      let r2 ← core.option.OptionResult.transpose o2
+      let w1 ← qpack.Words.Insts.Fictionet_codecParseBytewise.byte w byte
+      let (o2, w2) ←
+        qpack.Words.Insts.Fictionet_coreSourceResultFedLiteralError.next w1
+      let r2 ← qpack.text_found o2
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let o3 ←
-          core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
-            fictionet_proto_hpack.hpack.Literal) val1
-            (fictionet_codec.parse.Fed.found)
-        match o3 with
+        match val1 with
         | none =>
           ok (core.result.Result.Ok (),
             {
               self
                 with
-                words := parser3,
-                number := parser1,
+                words := w2,
+                number := i,
                 state := qpack.Reading.Value,
                 kind := k,
                 sign := b,
                 «name» := o1,
                 used := val,
-                word_start := i
+                word_start := i1
             })
         | some literal =>
-          let o4 ← fictionet_codec.parse.Span.shifted literal.value i
-          let r3 ← core.option.Option.ok_or o4 qpack.Error.TooLong
+          let o3 ← fictionet_codec.parse.Span.shifted literal.value i1
+          let r3 ← core.option.Option.ok_or o3 qpack.Error.TooLong
           let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
           match cf2 with
           | core.ops.control_flow.ControlFlow.Continue val2 =>
@@ -754,14 +726,14 @@ def qpack.FieldSection.advance_byte
                 {
                   self
                     with
-                    words := parser3,
-                    number := parser1,
+                    words := w2,
+                    number := i,
                     state := qpack.Reading.ValueStart,
                     kind := k,
                     sign := b,
                     «name» := (some { literal with value := val2 }),
                     used := val,
-                    word_start := i
+                    word_start := i1
                 })
             else
               let s ←
@@ -769,27 +741,27 @@ def qpack.FieldSection.advance_byte
                   {
                     self
                       with
-                      words := parser3,
-                      number := parser1,
+                      words := w2,
+                      number := i,
                       state := qpack.Reading.Value,
                       kind := k,
                       sign := b,
                       «name» := o1,
                       used := val,
-                      word_start := i
+                      word_start := i1
                   } { literal with value := val2 }
               ok (core.result.Result.Ok (),
                 {
                   self
                     with
-                    words := parser3,
-                    number := parser1,
+                    words := w2,
+                    number := i,
                     state := qpack.Reading.Line,
                     kind := k,
                     sign := b,
                     «name» := o1,
                     used := val,
-                    word_start := i,
+                    word_start := i1,
                     out :=
                       (some
                         (core.result.Result.Ok
@@ -804,14 +776,14 @@ def qpack.FieldSection.advance_byte
               {
                 self
                   with
-                  words := parser3,
-                  number := parser1,
+                  words := w2,
+                  number := i,
                   state := qpack.Reading.Value,
                   kind := k,
                   sign := b,
                   «name» := o1,
                   used := val,
-                  word_start := i
+                  word_start := i1
               })
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r3 ←
@@ -821,28 +793,28 @@ def qpack.FieldSection.advance_byte
           {
             self
               with
-              words := parser3,
-              number := parser1,
+              words := w2,
+              number := i,
               state := qpack.Reading.Value,
               kind := k,
               sign := b,
               «name» := o1,
               used := val,
-              word_start := i
+              word_start := i1
           })
     | qpack.Reading.Given =>
       ok (core.result.Result.Ok (),
         {
           self
             with
-            words := parser,
-            number := parser1,
+            words := w,
+            number := i,
             state := qpack.Reading.Given,
             kind := k,
             sign := b,
             «name» := o1,
             used := val,
-            word_start := i
+            word_start := i1
         })
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
@@ -906,18 +878,19 @@ def qpack.FieldSection.Insts.Fictionet_codecParseBytewise.run
       then ok (0#usize, { self with state := r })
       else
         let i ← lift (core.num.U64.saturating_sub self.words.left 1#u64)
-        let r1 ← Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from i
-        match r1 with
-        | core.result.Result.Ok left =>
+        let o ← qpack.to_usize i
+        match o with
+        | none => ok (0#usize, { self with state := r })
+        | some left =>
           let i1 := Slice.len bytes
           let i2 ← lift (core.cmp.impls.OrdUsize.min i1 left)
           let i3 ←
             lift (core.num.Usize.saturating_sub core.num.Usize.MAX self.used)
           let available ← lift (core.cmp.impls.OrdUsize.min i2 i3)
-          let o ←
+          let o1 ←
             core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice
               Std.U8) bytes { «end» := available }
-          match o with
+          match o1 with
           | none => ok (0#usize, { self with state := r })
           | some bytes1 =>
             let (count, w) ←
@@ -925,7 +898,6 @@ def qpack.FieldSection.Insts.Fictionet_codecParseBytewise.run
                 bytes1
             let i4 ← lift (core.num.Usize.saturating_add self.used count)
             ok (count, { self with words := w, state := r, used := i4 })
-        | core.result.Result.Err _ => ok (0#usize, { self with state := r })
     else ok (0#usize, { self with state := r })
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::FieldSection}::byte]:

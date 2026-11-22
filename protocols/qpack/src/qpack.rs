@@ -1,5 +1,6 @@
 //! QPACK instructions and field lines, RFC 9204.
-//! Parsers retain positions and Huffman flags; the connection table owns decoded entries.
+//! Parsers retain positions and Huffman flags; the decoder of a connection
+//! (`crate::decoder`) keeps the dynamic table.
 use fictionet_codec::Emit;
 use fictionet_codec::emit::PutBytes;
 use fictionet_codec::parse::Bytewise;
@@ -9,8 +10,6 @@ use fictionet_core::{SM, Source, Time};
 use fictionet_proto_hpack::hpack::Literal;
 use fictionet_proto_huffman::huffman::{self, Decode, Encode};
 use fictionet_proto_prefix_int::prefix_int::{self, Integer, PutInteger};
-extern crate alloc;
-use alloc::vec::Vec;
 /// What each entry adds to the size of the dynamic table, over the bytes
 /// of its name and value (RFC 9204 section 3.2.1).
 pub const ENTRY_OVERHEAD: u64 = 32;
@@ -135,14 +134,24 @@ pub(crate) const STATIC_ROWS: [(u16, u16, u16, u16); 99] = [
 /// The static table (RFC 9204 Appendix A): the name and value at `index`,
 /// if there is one.
 pub fn static_entry(index: u64) -> Option<(&'static [u8], &'static [u8])> {
-    let index = usize::try_from(index).ok()?;
-    let &(name_start, name_len, value_start, value_len) = STATIC_ROWS.get(index)?;
-    let name_start = usize::from(name_start);
-    let name_end = name_start.checked_add(usize::from(name_len))?;
-    let value_start = usize::from(value_start);
-    let value_end = value_start.checked_add(usize::from(value_len))?;
-    let name = STATIC_BYTES.get(name_start..name_end)?;
-    let value = STATIC_BYTES.get(value_start..value_end)?;
+    if index >= STATIC_ENTRIES {
+        return None;
+    }
+    let row = STATIC_ROWS[index as usize];
+    let name_start = usize::from(row.0);
+    let Some(name_end) = name_start.checked_add(usize::from(row.1)) else {
+        return None;
+    };
+    let value_start = usize::from(row.2);
+    let Some(value_end) = value_start.checked_add(usize::from(row.3)) else {
+        return None;
+    };
+    let Some(name) = STATIC_BYTES.get(name_start..name_end) else {
+        return None;
+    };
+    let Some(value) = STATIC_BYTES.get(value_start..value_end) else {
+        return None;
+    };
     Some((name, value))
 }
 
@@ -172,14 +181,6 @@ pub fn static_find_name(name: &[u8]) -> Option<u64> {
     }
 }
 
-fn fixed(index: u64) -> Result<(&'static [u8], &'static [u8]), Error> {
-    static_entry(index).ok_or(Error::StaticIndex(index))
-}
-
-fn below(base: u64, index: u64) -> Option<u64> {
-    base.checked_sub(1)?.checked_sub(index)
-}
-
 fn static_matches(index: u64, name: &[u8], value: &[u8]) -> bool {
     match static_entry(index) {
         Some((entry_name, entry_value)) => entry_name == name && entry_value == value,
@@ -194,9 +195,8 @@ fn static_name_matches(index: u64, name: &[u8]) -> bool {
     }
 }
 
-/// Why bytes are not what a QPACK reader reads, why an instruction cannot
-/// be applied, or why a value cannot be written. An error on the encoder
-/// stream closes the connection with
+/// Why bytes are not what a QPACK reader reads, or why a value cannot be
+/// written. An error on the encoder stream closes the connection with
 /// [`error_code::ENCODER_STREAM_ERROR`], one on the decoder stream with
 /// [`error_code::DECODER_STREAM_ERROR`], and one in a field section with
 /// [`error_code::DECOMPRESSION_FAILED`].
@@ -207,30 +207,18 @@ pub enum Error {
     /// An integer does not fit 64 bits.
     Integer,
     /// The strings of one instruction or field line are longer than the
-    /// position range, or the absolute insert count exceeds 64 bits.
+    /// position range.
     TooLong,
     /// A Huffman-coded string has a bad code or bad padding.
     Huffman,
-    /// A reference to a static entry that does not exist.
-    StaticIndex(u64),
-    /// A reference to a dynamic entry that does not exist, was evicted, or
-    /// is at or past the section's Required Insert Count. The number is
-    /// the index as sent.
-    DynamicIndex(u64),
     /// An encoded Required Insert Count that no count could have.
     InsertCount,
     /// A Base below zero.
     Base,
-    /// A table capacity above the maximum.
-    Capacity(u64),
-    /// An entry larger than the table's capacity.
-    EntryTooLarge,
     /// An Insert Count Increment of 0.
     ZeroIncrement,
     /// For a writer: a text that is not in the bytes it was given with.
     Text,
-    /// Storage for the table could not be allocated.
-    Memory,
 }
 
 impl From<prefix_int::Error> for Error {
@@ -247,22 +235,55 @@ impl core::fmt::Display for Error {
         match self {
             Error::Cut => f.write_str("the input ended inside a QPACK value"),
             Error::Integer => f.write_str("an integer too large"),
-            Error::TooLong => f.write_str("a QPACK position or insert count exceeds its range"),
+            Error::TooLong => f.write_str("a QPACK position exceeds its range"),
             Error::Huffman => f.write_str("a bad Huffman code"),
-            Error::StaticIndex(index) => write!(f, "no static entry {index}"),
-            Error::DynamicIndex(index) => write!(f, "no dynamic entry at index {index}"),
             Error::InsertCount => f.write_str("a bad Required Insert Count"),
             Error::Base => f.write_str("a Base below zero"),
-            Error::Capacity(capacity) => write!(f, "table capacity {capacity} above the maximum"),
-            Error::EntryTooLarge => f.write_str("an entry larger than the table capacity"),
             Error::ZeroIncrement => f.write_str("an Insert Count Increment of 0"),
             Error::Text => f.write_str("a text outside its bytes"),
-            Error::Memory => f.write_str("no memory for the table to grow"),
         }
     }
 }
 
 impl core::error::Error for Error {}
+
+/// The number a prefix-int reader gave, if it gave one.
+fn number_found(next: Option<Result<Fed<u64>, prefix_int::Error>>) -> Result<Option<u64>, Error> {
+    match next {
+        Some(Ok(fed)) => Ok(Some(fed.found())),
+        Some(Err(error)) => Err(Error::from(error)),
+        None => Ok(None),
+    }
+}
+
+/// The string a string reader gave, if it gave one.
+fn text_found(next: Option<Result<Fed<Literal>, Error>>) -> Result<Option<Literal>, Error> {
+    match next {
+        Some(Ok(fed)) => Ok(Some(fed.found())),
+        Some(Err(error)) => Err(error),
+        None => Ok(None),
+    }
+}
+
+/// `value` as a `usize`, if it fits one.
+const fn to_usize(value: u64) -> Option<usize> {
+    if value > usize::MAX as u64 {
+        None
+    } else {
+        Some(value as usize)
+    }
+}
+
+/// Whether the Huffman flag of a string whose length has a `prefix`-bit
+/// prefix is set in `byte`: the bit just above the prefix. A prefix of
+/// eight bits leaves no bit for it.
+const fn huffman_set(byte: u8, prefix: u8) -> bool {
+    if prefix < 8 {
+        byte & (1 << prefix) != 0
+    } else {
+        false
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 struct Words {
@@ -294,46 +315,63 @@ impl Words {
     }
     fn advance_byte(&mut self, byte: u8) -> Result<Option<Literal>, Error> {
         self.used = self.used.checked_add(1).ok_or(Error::TooLong)?;
-        if !self.body {
-            if self.used == 1 {
-                self.coded = 1u8
-                    .checked_shl(u32::from(self.prefix))
-                    .is_some_and(|flag| byte & flag != 0);
-            }
-            if let Some(length) = {
-                let parser = &mut self.length;
-                parser.byte(byte);
-                parser.next().transpose()?.map(Fed::found)
-            } {
-                self.left = length;
-                self.start = self.used;
-                self.body = true;
-                self.used
-                    .checked_add(usize::try_from(length).map_err(|_| Error::TooLong)?)
-                    .ok_or(Error::TooLong)?;
-            }
+        if self.body {
+            self.body_byte(byte)?;
         } else {
-            if self.coded {
-                self.decode.byte(byte);
-                let mut valid = Ok(());
-                let mut reading = true;
-                while reading && valid.is_ok() {
-                    match self.decode.next() {
-                        Some(found) => valid = found.map(|_| ()),
-                        None => reading = false,
-                    }
-                }
-                valid.or(Err(Error::Huffman))?;
-            }
-            self.left = self.left.checked_sub(1).ok_or(Error::TooLong)?;
+            self.length_byte(byte)?;
         }
         self.finish_byte()
+    }
+
+    /// A byte of the length, under the Huffman flag in the first byte.
+    fn length_byte(&mut self, byte: u8) -> Result<(), Error> {
+        if self.used == 1 {
+            self.coded = huffman_set(byte, self.prefix);
+        }
+        self.length.byte(byte);
+        let found = number_found(self.length.next())?;
+        if let Some(length) = found {
+            self.left = length;
+            self.start = self.used;
+            self.body = true;
+            let length = to_usize(length).ok_or(Error::TooLong)?;
+            self.used.checked_add(length).ok_or(Error::TooLong)?;
+        }
+        Ok(())
+    }
+
+    /// A byte of the string, checked through the Huffman decoder if the
+    /// string is coded.
+    fn body_byte(&mut self, byte: u8) -> Result<(), Error> {
+        if self.coded {
+            self.decode.byte(byte);
+            let mut valid = true;
+            let mut reading = true;
+            while reading {
+                match self.decode.next() {
+                    Some(Ok(_)) => {}
+                    Some(Err(_)) => {
+                        valid = false;
+                        reading = false;
+                    }
+                    None => reading = false,
+                }
+            }
+            if !valid {
+                return Err(Error::Huffman);
+            }
+        }
+        self.left = self.left.checked_sub(1).ok_or(Error::TooLong)?;
+        Ok(())
     }
 
     fn finish_byte(&mut self) -> Result<Option<Literal>, Error> {
         if self.body && self.left == 0 {
             if self.coded {
-                self.decode.end().or(Err(Error::Huffman))?;
+                match self.decode.end() {
+                    Ok(()) => {}
+                    Err(_) => return Err(Error::Huffman),
+                }
             }
             return Ok(Some(Literal {
                 value: Span {
@@ -374,23 +412,21 @@ impl Bytewise for Words {
         if self.full() || !self.body || self.coded {
             return 0;
         }
-        let Ok(left) = usize::try_from(self.left) else {
+        let Some(left) = to_usize(self.left) else {
             return 0;
         };
         let count = bytes
             .len()
             .min(left)
             .min(usize::MAX.saturating_sub(self.used));
-        let Some(part) = bytes.get(..count) else {
+        if count == 0 {
             return 0;
-        };
-        let Some((last, before)) = part.split_last() else {
-            return 0;
-        };
-        let skipped = before.len();
+        }
+        let skipped = count - 1;
+        let last = bytes[skipped];
         self.used = self.used.saturating_add(skipped);
         self.left = self.left.saturating_sub(skipped as u64);
-        self.byte(*last);
+        self.byte(last);
         count
     }
 }
@@ -423,7 +459,7 @@ impl Parse for Words {
 }
 /// An instruction on the encoder stream (RFC 9204 section 4.3). Its texts
 /// are wire spans with their Huffman flags.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Eq)]
 pub enum EncoderInstruction {
     /// Set Dynamic Table Capacity.
     SetCapacity(u64),
@@ -447,6 +483,38 @@ pub enum EncoderInstruction {
     /// Duplicate: the dynamic entry that many inserts back, inserted
     /// again.
     Duplicate(u64),
+}
+
+// The comparisons below are written out, not derived: a derived comparison
+// compares bool fields through references, which Aeneas translates to an
+// axiom.
+impl PartialEq for EncoderInstruction {
+    fn eq(&self, other: &Self) -> bool {
+        match (*self, *other) {
+            (Self::SetCapacity(a), Self::SetCapacity(b))
+            | (Self::Duplicate(a), Self::Duplicate(b)) => a == b,
+            (
+                Self::InsertWithNameRef {
+                    is_static,
+                    index,
+                    value,
+                },
+                Self::InsertWithNameRef {
+                    is_static: other_static,
+                    index: other_index,
+                    value: other_value,
+                },
+            ) => is_static == other_static && index == other_index && value == other_value,
+            (
+                Self::InsertWithLiteralName { name, value },
+                Self::InsertWithLiteralName {
+                    name: other_name,
+                    value: other_value,
+                },
+            ) => name == other_name && value == other_value,
+            _ => false,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -516,11 +584,9 @@ impl EncoderStream {
         }
         match self.state {
             Encoding::Capacity | Encoding::Duplicate | Encoding::NameIndex => {
-                if let Some(number) = {
-                    let parser = &mut self.number;
-                    parser.byte(byte);
-                    parser.next().transpose()?.map(Fed::found)
-                } {
+                self.number.byte(byte);
+                let found = number_found(self.number.next())?;
+                if let Some(number) = found {
                     return match self.state {
                         Encoding::Capacity => Ok(Some(EncoderInstruction::SetCapacity(number))),
                         Encoding::Duplicate => Ok(Some(EncoderInstruction::Duplicate(number))),
@@ -533,11 +599,9 @@ impl EncoderStream {
                 }
             }
             Encoding::Name | Encoding::Value => {
-                if let Some(mut text) = {
-                    let parser = &mut self.words;
-                    parser.byte(byte);
-                    parser.next().transpose()?.map(Fed::found)
-                } {
+                self.words.byte(byte);
+                let found = text_found(self.words.next())?;
+                if let Some(mut text) = found {
                     text.value = text.value.shifted(self.word_start).ok_or(Error::TooLong)?;
                     if self.state == Encoding::Name {
                         self.name = Some(text);
@@ -597,7 +661,7 @@ impl Bytewise for EncoderStream {
         {
             return 0;
         }
-        let Ok(left) = usize::try_from(self.words.left.saturating_sub(1)) else {
+        let Some(left) = to_usize(self.words.left.saturating_sub(1)) else {
             return 0;
         };
         let available = bytes
@@ -704,11 +768,9 @@ impl DecoderStream {
                 byte
             }
         };
-        let Some(number) = ({
-            let parser = &mut self.number;
-            parser.byte(byte);
-            parser.next().transpose()?.map(Fed::found)
-        }) else {
+        self.number.byte(byte);
+        let found = number_found(self.number.next())?;
+        let Some(number) = found else {
             return Ok(None);
         };
         Ok(Some(if first & 128 != 0 {
@@ -898,7 +960,7 @@ impl Prefix {
 /// One part of an encoded field section (RFC 9204 section 4.5): its
 /// prefix, a field line, or its end. Literal spans refer to the encoded
 /// section and carry their Huffman flags.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Eq)]
 pub enum Section {
     /// The prefix, which comes first.
     Prefix(Prefix),
@@ -947,8 +1009,69 @@ pub enum Section {
     End,
 }
 
+impl PartialEq for Section {
+    fn eq(&self, other: &Self) -> bool {
+        match (*self, *other) {
+            (Self::Prefix(a), Self::Prefix(b)) => a == b,
+            (
+                Self::Indexed { is_static, index },
+                Self::Indexed {
+                    is_static: other_static,
+                    index: other_index,
+                },
+            ) => is_static == other_static && index == other_index,
+            (Self::IndexedPostBase(a), Self::IndexedPostBase(b)) => a == b,
+            (
+                Self::LiteralWithNameRef {
+                    never_indexed,
+                    is_static,
+                    index,
+                    value,
+                },
+                Self::LiteralWithNameRef {
+                    never_indexed: other_never,
+                    is_static: other_static,
+                    index: other_index,
+                    value: other_value,
+                },
+            ) => {
+                never_indexed == other_never
+                    && is_static == other_static
+                    && index == other_index
+                    && value == other_value
+            }
+            (
+                Self::LiteralWithPostBaseName {
+                    never_indexed,
+                    index,
+                    value,
+                },
+                Self::LiteralWithPostBaseName {
+                    never_indexed: other_never,
+                    index: other_index,
+                    value: other_value,
+                },
+            ) => never_indexed == other_never && index == other_index && value == other_value,
+            (
+                Self::LiteralWithLiteralName {
+                    never_indexed,
+                    name,
+                    value,
+                },
+                Self::LiteralWithLiteralName {
+                    never_indexed: other_never,
+                    name: other_name,
+                    value: other_value,
+                },
+            ) => never_indexed == other_never && name == other_name && value == other_value,
+            (Self::End, Self::End) => true,
+            _ => false,
+        }
+    }
+}
+
 /// The kind of field line being read.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 enum Kind {
     Indexed {
         is_static: bool,
@@ -1121,11 +1244,9 @@ impl FieldSection {
         }
         match self.state {
             Reading::Count | Reading::Delta | Reading::Index => {
-                if let Some(number) = {
-                    let parser = &mut self.number;
-                    parser.byte(byte);
-                    parser.next().transpose()?.map(Fed::found)
-                } {
+                self.number.byte(byte);
+                let found = number_found(self.number.next())?;
+                if let Some(number) = found {
                     match self.state {
                         Reading::Count => {
                             self.insert_count = number;
@@ -1155,11 +1276,9 @@ impl FieldSection {
                 }
             }
             Reading::Name | Reading::Value => {
-                if let Some(mut literal) = {
-                    let parser = &mut self.words;
-                    parser.byte(byte);
-                    parser.next().transpose()?.map(Fed::found)
-                } {
+                self.words.byte(byte);
+                let found = text_found(self.words.next())?;
+                if let Some(mut literal) = found {
                     literal.value = literal
                         .value
                         .shifted(self.word_start)
@@ -1204,7 +1323,7 @@ impl Bytewise for FieldSection {
         {
             return 0;
         }
-        let Ok(left) = usize::try_from(self.words.left.saturating_sub(1)) else {
+        let Some(left) = to_usize(self.words.left.saturating_sub(1)) else {
             return 0;
         };
         let available = bytes
@@ -1535,359 +1654,6 @@ fn put_literal(
         put_text(prefix, flags, text, coded)
     }
 }
-/// One field a field line stands for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Field<'a> {
-    /// The name.
-    pub name: &'a [u8],
-    /// The value.
-    pub value: &'a [u8],
-    /// Whether the field must never be put in a table, here or by anyone
-    /// it is passed on to.
-    pub never_indexed: bool,
-}
-
-/// One owned entry of the dynamic table.
-#[derive(Clone, Debug)]
-struct Slot {
-    name: Vec<u8>,
-    value: Vec<u8>,
-}
-
-impl Slot {
-    fn new(name: &[u8], value: &[u8], capacity: u64) -> Result<Self, Error> {
-        let bytes = name
-            .len()
-            .checked_add(value.len())
-            .ok_or(Error::EntryTooLarge)?;
-        let bytes = u64::try_from(bytes).map_err(|_| Error::EntryTooLarge)?;
-        let size = bytes
-            .checked_add(ENTRY_OVERHEAD)
-            .ok_or(Error::EntryTooLarge)?;
-        if size > capacity {
-            return Err(Error::EntryTooLarge);
-        }
-        let mut owned_name = Vec::new();
-        let mut owned_value = Vec::new();
-        owned_name
-            .try_reserve_exact(name.len())
-            .map_err(|_| Error::Memory)?;
-        owned_value
-            .try_reserve_exact(value.len())
-            .map_err(|_| Error::Memory)?;
-        owned_name.extend_from_slice(name);
-        owned_value.extend_from_slice(value);
-        Ok(Self {
-            name: owned_name,
-            value: owned_value,
-        })
-    }
-
-    fn size(&self) -> u64 {
-        (self.name.len() as u64)
-            .saturating_add(self.value.len() as u64)
-            .saturating_add(ENTRY_OVERHEAD)
-    }
-
-    /// What an evicted place holds: no bytes.
-    fn empty() -> Self {
-        Self {
-            name: Vec::new(),
-            value: Vec::new(),
-        }
-    }
-}
-
-/// The dynamic table kept by each end. Its capacity bounds the names,
-/// values, and entry overhead retained. Dropping it releases its storage.
-#[derive(Clone, Debug)]
-pub struct Table {
-    out: Option<Result<(), Error>>,
-    /// The retained entries are `slots[first..end]`, oldest first. Every
-    /// other place holds an empty slot.
-    slots: Vec<Slot>,
-    first: usize,
-    end: usize,
-    size: u64,
-    capacity: u64,
-    maximum: u64,
-    inserted: u64,
-}
-
-impl Table {
-    fn apply(&mut self, instruction: &EncoderInstruction, wire: &[u8]) -> Result<(), Error> {
-        match *instruction {
-            EncoderInstruction::SetCapacity(capacity) => {
-                if capacity > self.maximum {
-                    return Err(Error::Capacity(capacity));
-                }
-                self.capacity = capacity;
-                self.evict_to(capacity);
-                Ok(())
-            }
-            EncoderInstruction::Duplicate(index) => {
-                let absolute = self.back(index).ok_or(Error::DynamicIndex(index))?;
-                let slot = self.slot(absolute).ok_or(Error::DynamicIndex(index))?;
-                let slot = Slot::new(&slot.name, &slot.value, self.capacity)?;
-                self.place(slot).map(|_| ())
-            }
-            EncoderInstruction::InsertWithLiteralName { name, value } => {
-                let name = owned_text(name, wire, self.capacity)?;
-                let value = owned_text(value, wire, self.capacity)?;
-                self.place_text(name, value)
-            }
-            EncoderInstruction::InsertWithNameRef {
-                is_static,
-                index,
-                value,
-            } => {
-                let source = if is_static {
-                    static_entry(index).ok_or(Error::StaticIndex(index))?.0
-                } else {
-                    let absolute = self.back(index).ok_or(Error::DynamicIndex(index))?;
-                    self.get(absolute).ok_or(Error::DynamicIndex(index))?.0
-                };
-                let name = copy_text(source, self.capacity)?;
-                let value = owned_text(value, wire, self.capacity)?;
-                self.place_text(name, value)
-            }
-        }
-    }
-
-    /// An empty table with capacity zero and the negotiated maximum.
-    pub fn new(maximum: u64) -> Self {
-        Self {
-            out: None,
-            slots: Vec::new(),
-            first: 0,
-            end: 0,
-            size: 0,
-            capacity: 0,
-            maximum,
-            inserted: 0,
-        }
-    }
-
-    /// The most the capacity may be set to.
-    pub fn maximum(&self) -> u64 {
-        self.maximum
-    }
-
-    /// The current capacity.
-    pub fn capacity(&self) -> u64 {
-        self.capacity
-    }
-
-    /// The retained name and value bytes plus the overhead of each entry.
-    pub fn size(&self) -> u64 {
-        self.size
-    }
-
-    /// The number of retained entries.
-    pub fn len(&self) -> usize {
-        self.end.saturating_sub(self.first)
-    }
-
-    /// Whether the table holds no entries.
-    pub fn is_empty(&self) -> bool {
-        self.end <= self.first
-    }
-
-    /// The absolute index assigned to the next insert.
-    pub fn insert_count(&self) -> u64 {
-        self.inserted
-    }
-
-    /// The entry count used to encode the Required Insert Count.
-    pub fn max_entries(&self) -> u64 {
-        self.maximum / ENTRY_OVERHEAD
-    }
-
-    /// The name and value of a retained entry.
-    pub fn get(&self, absolute: u64) -> Option<(&[u8], &[u8])> {
-        let slot = self.slot(absolute)?;
-        Some((&slot.name, &slot.value))
-    }
-
-    /// The absolute index that many inserts before the newest entry.
-    pub fn back(&self, relative: u64) -> Option<u64> {
-        self.inserted.checked_sub(1)?.checked_sub(relative)
-    }
-
-    fn slot(&self, absolute: u64) -> Option<&Slot> {
-        let live = self.len();
-        let count = live as u64;
-        if absolute >= self.inserted || self.inserted < count {
-            return None;
-        }
-        let oldest = self.inserted.saturating_sub(count);
-        if absolute < oldest {
-            return None;
-        }
-        // Below `live`, so the cast keeps the value.
-        let offset = absolute.saturating_sub(oldest) as usize;
-        if offset >= live {
-            return None;
-        }
-        self.slots.get(self.first.saturating_add(offset))
-    }
-
-    /// Drops the oldest entry and releases its bytes. Returns its size.
-    fn evict(&mut self) -> Option<u64> {
-        if self.first >= self.end {
-            return None;
-        }
-        match self.slots.get_mut(self.first) {
-            Some(place) => {
-                let slot = core::mem::replace(place, Slot::empty());
-                self.first = self.first.saturating_add(1);
-                Some(slot.size())
-            }
-            None => None,
-        }
-    }
-
-    fn evict_to(&mut self, room: u64) {
-        while self.size > room {
-            match self.evict() {
-                Some(size) => self.size = self.size.saturating_sub(size),
-                None => {
-                    self.size = 0;
-                    break;
-                }
-            }
-        }
-        self.compact();
-    }
-
-    /// Moves the retained entries to the front once the evicted places are
-    /// at least as many. The storage then never holds more than twice the
-    /// most entries retained together, and each move pays for one eviction.
-    fn compact(&mut self) {
-        let live = self.len();
-        if self.first == 0 || self.first < live {
-            return;
-        }
-        let mut at = 0;
-        while at < live {
-            self.slots.swap(at, self.first.saturating_add(at));
-            at = at.saturating_add(1);
-        }
-        self.first = 0;
-        self.end = live;
-    }
-
-    /// Puts an entry after the newest one, in a free place if there is one.
-    fn store(&mut self, slot: Slot) {
-        if self.end < self.slots.len() {
-            self.slots[self.end] = slot;
-        } else {
-            self.slots.push(slot);
-        }
-        self.end = self.end.saturating_add(1);
-    }
-
-    fn place(&mut self, slot: Slot) -> Result<u64, Error> {
-        let absolute = self.inserted;
-        let inserted = absolute.checked_add(1).ok_or(Error::TooLong)?;
-        let size = slot.size();
-        self.evict_to(self.capacity.saturating_sub(size));
-        self.store(slot);
-        self.size = self.size.saturating_add(size);
-        self.inserted = inserted;
-        Ok(absolute)
-    }
-
-    fn place_text(&mut self, name: Vec<u8>, value: Vec<u8>) -> Result<(), Error> {
-        let slot = Slot { name, value };
-        let name_len = u64::try_from(slot.name.len()).map_err(|_| Error::EntryTooLarge)?;
-        let value_len = u64::try_from(slot.value.len()).map_err(|_| Error::EntryTooLarge)?;
-        let size = name_len
-            .checked_add(value_len)
-            .ok_or(Error::EntryTooLarge)?
-            .checked_add(ENTRY_OVERHEAD)
-            .ok_or(Error::EntryTooLarge)?;
-        if size > self.capacity {
-            return Err(Error::EntryTooLarge);
-        }
-        self.place(slot).map(|_| ())
-    }
-    fn dynamic(
-        &self,
-        required: u64,
-        absolute: Option<u64>,
-        index: u64,
-    ) -> Result<(&[u8], &[u8]), Error> {
-        let absolute = absolute.ok_or(Error::DynamicIndex(index))?;
-        if absolute >= required {
-            return Err(Error::DynamicIndex(index));
-        }
-        self.get(absolute).ok_or(Error::DynamicIndex(index))
-    }
-
-    /// Indexed fields borrow decoded table storage. Literal fields borrow their
-    /// wire spans; their Huffman flags remain on the supplied field line.
-    pub fn field<'a>(
-        &'a self,
-        at: Base,
-        line: &Section,
-        held: &'a [u8],
-    ) -> Result<Option<Field<'a>>, Error> {
-        let (name, value, never_indexed) = match *line {
-            Section::Prefix(_) | Section::End => return Ok(None),
-            Section::Indexed {
-                is_static: true,
-                index,
-            } => {
-                let (name, value) = fixed(index)?;
-                (name, value, false)
-            }
-            Section::Indexed {
-                is_static: false,
-                index,
-            } => {
-                let (name, value) = self.dynamic(at.required, below(at.base, index), index)?;
-                (name, value, false)
-            }
-            Section::IndexedPostBase(index) => {
-                let (name, value) = self.dynamic(at.required, at.base.checked_add(index), index)?;
-                (name, value, false)
-            }
-            Section::LiteralWithNameRef {
-                never_indexed,
-                is_static,
-                index,
-                value,
-            } => {
-                let (name, _) = if is_static {
-                    fixed(index)?
-                } else {
-                    self.dynamic(at.required, below(at.base, index), index)?
-                };
-                (name, text_in(value, held)?, never_indexed)
-            }
-            Section::LiteralWithPostBaseName {
-                never_indexed,
-                index,
-                value,
-            } => {
-                let (name, _) = self.dynamic(at.required, at.base.checked_add(index), index)?;
-                (name, text_in(value, held)?, never_indexed)
-            }
-            Section::LiteralWithLiteralName {
-                never_indexed,
-                name,
-                value,
-            } => (text_in(name, held)?, text_in(value, held)?, never_indexed),
-        };
-        Ok(Some(Field {
-            name,
-            value,
-            never_indexed,
-        }))
-    }
-}
-
 /// Shows an index into the static or the dynamic table: whether it is
 /// static, the index as sent, and for a static entry its name, and its
 /// value too if the line stands for both.
@@ -1899,11 +1665,9 @@ fn show_index<V: View>(
     at: Place<'_>,
     view: &mut V,
 ) {
-    let mut bytes = fictionet_core::Piece::new(at.at.of(at.input).unwrap_or_default());
-    Integer::new(prefix).step(Time(0), &mut bytes);
     let span = Span {
         start: at.at.start,
-        end: at.at.start.saturating_add(bytes.start()),
+        end: at.at.start.saturating_add(index_length(prefix, at)),
     };
     view.field(Name::Is("static"), span, Value::Flag(is_static));
     view.field(Name::Is("index"), span, Value::Number(index.into()));
@@ -1915,119 +1679,58 @@ fn show_index<V: View>(
     }
 }
 
+/// How many bytes the index with a `prefix`-bit prefix at the start of
+/// `at` takes: none when `at` is outside the input.
+fn index_length(prefix: u8, at: Place<'_>) -> usize {
+    let Some(input) = at.at.of(at.input) else {
+        return 0;
+    };
+    let mut reader = Integer::new(prefix);
+    let mut used = 0;
+    while used < input.len() {
+        if reader.full() {
+            break;
+        }
+        reader.byte(input[used]);
+        used += 1;
+    }
+    used
+}
+
+/// Shows a string literal: its octets as text, or for a Huffman-coded
+/// one its coded octets, and its Huffman flag.
 fn show_text<V: View>(name: &'static str, literal: Literal, place: Place<'_>, view: &mut V) {
     let span = literal.value.shifted(place.fed);
-    let decoded = match span {
-        Some(span) if literal.huffman => owned_text(
-            Literal {
-                value: span,
-                ..literal
-            },
-            place.input,
-            u64::MAX,
-        )
-        .ok(),
-        _ => None,
-    };
     let displayed = match span {
         Some(span) => span,
         None => place.at,
     };
-    if literal.huffman {
-        match decoded.as_ref() {
-            Some(bytes) => view.field(Name::Is(name), displayed, Value::Text(bytes.as_slice())),
-            None => view.field(Name::Is(name), displayed, Value::Missing),
-        }
-    } else {
-        let bytes = match span {
-            Some(span) => span.of(place.input),
-            None => None,
-        };
-        match bytes {
-            Some(bytes) => view.field(Name::Is(name), displayed, Value::Text(bytes)),
-            None => view.field(Name::Is(name), displayed, Value::Missing),
-        }
-    }
+    let bytes = match span {
+        Some(span) => span.of(place.input),
+        None => None,
+    };
+    show_octets(name, displayed, bytes, literal.huffman, view);
     view.field(Name::Is("Huffman"), displayed, Value::Flag(literal.huffman));
 }
-fn copy_text(bytes: &[u8], capacity: u64) -> Result<Vec<u8>, Error> {
-    if u64::try_from(bytes.len()).map_err(|_| Error::EntryTooLarge)? > capacity {
-        return Err(Error::EntryTooLarge);
-    }
-    let mut out = Vec::new();
-    out.try_reserve_exact(bytes.len())
-        .map_err(|_| Error::Memory)?;
-    out.extend_from_slice(bytes);
-    Ok(out)
-}
-fn owned_text(literal: Literal, wire: &[u8], capacity: u64) -> Result<Vec<u8>, Error> {
-    let bytes = text_in(literal, wire)?;
-    if !literal.huffman {
-        return copy_text(bytes, capacity);
-    }
-    let mut decoder = Decode::new();
-    let mut input = fictionet_core::Piece::new(bytes);
-    let mut out = Vec::new();
-    let mut failure = None;
-    let mut running = true;
-    while running && failure.is_none() {
-        let progress = decoder.step(Time(0), &mut input).is_some();
-        match decoder.next() {
-            Some(Ok(byte)) => {
-                let length = out
-                    .len()
-                    .checked_add(1)
-                    .and_then(|length| u64::try_from(length).ok());
-                match length {
-                    Some(length) if length <= capacity => match out.try_reserve(1) {
-                        Ok(()) => out.push(byte),
-                        Err(_) => failure = Some(Error::Memory),
-                    },
-                    _ => failure = Some(Error::EntryTooLarge),
-                }
-            }
-            Some(Err(_)) => failure = Some(Error::Huffman),
-            None => running = progress,
-        }
-    }
-    if let Some(error) = failure {
-        return Err(error);
-    }
-    decoder.end().or(Err(Error::Huffman))?;
-    Ok(out)
-}
 
-impl<'a> SM<(&'a EncoderInstruction, &'a [u8])> for Table {
-    fn step<I: Source<(&'a EncoderInstruction, &'a [u8])>>(
-        &mut self,
-        now: Time,
-        inputs: &mut I,
-    ) -> Option<Time> {
-        if self.out.is_some() {
-            return None;
+/// One field holding a string's octets: text, coded octets when
+/// `huffman`, or missing when they are outside the input.
+fn show_octets<V: View>(
+    name: &'static str,
+    span: Span,
+    bytes: Option<&[u8]>,
+    huffman: bool,
+    view: &mut V,
+) {
+    match bytes {
+        Some(bytes) => {
+            if huffman {
+                view.field(Name::Is(name), span, Value::Bytes(bytes));
+            } else {
+                view.field(Name::Is(name), span, Value::Text(bytes));
+            }
         }
-        let (instruction, wire) = inputs.next()?;
-        self.out = Some(self.apply(instruction, wire));
-        Some(now)
-    }
-}
-impl<'a> SM<(&'a [u8], &'a [u8])> for Table {
-    fn step<I: Source<(&'a [u8], &'a [u8])>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.out.is_some() {
-            return None;
-        }
-        let (name, value) = inputs.next()?;
-        let result = match Slot::new(name, value, self.capacity) {
-            Ok(slot) => self.place(slot).map(|_| ()),
-            Err(error) => Err(error),
-        };
-        self.out = Some(result);
-        Some(now)
-    }
-}
-impl Source<Result<(), Error>> for Table {
-    fn next(&mut self) -> Option<Result<(), Error>> {
-        self.out.take()
+        None => view.field(Name::Is(name), span, Value::Missing),
     }
 }
 
@@ -2035,8 +1738,21 @@ impl Source<Result<(), Error>> for Table {
 mod tests {
     use super::*;
     use crate::drive::{self, Tree};
-    use alloc::collections::VecDeque;
     use fictionet_core::Piece;
+    use fictionet_proto_huffman::huffman::{decode_into, decoded_len};
+    use std::vec::Vec;
+    /// The octets a string literal on `wire` stands for, Huffman-decoded if
+    /// it is coded.
+    fn text_of(literal: Literal, wire: &[u8]) -> Result<Vec<u8>, Error> {
+        let bytes = text_in(literal, wire)?;
+        if !literal.huffman {
+            return Ok(bytes.to_vec());
+        }
+        let length = decoded_len(bytes).map_err(|_| Error::Huffman)?;
+        let mut out = vec![0; length];
+        decode_into(bytes, &mut out).map_err(|_| Error::Huffman)?;
+        Ok(out)
+    }
     fn span(bytes: &[u8]) -> Span {
         Span {
             start: 0,
@@ -2158,15 +1874,15 @@ mod tests {
                                     && index == found_index
                                     && value.huffman == coded
                             );
-                            assert!(owned_text(value, &wire, 1024)?.as_slice() == bytes);
+                            assert!(text_of(value, &wire)?.as_slice() == bytes);
                         }
                         (
                             EncoderInstruction::InsertWithLiteralName { .. },
                             EncoderInstruction::InsertWithLiteralName { name, value },
                         ) => {
                             assert!(name.huffman == coded && value.huffman == coded);
-                            assert!(owned_text(name, &wire, 1024)?.as_slice() == bytes);
-                            assert!(owned_text(value, &wire, 1024)?.as_slice() == bytes);
+                            assert!(text_of(name, &wire)?.as_slice() == bytes);
+                            assert!(text_of(value, &wire)?.as_slice() == bytes);
                         }
                         _ => return Err(Error::Cut),
                     }
@@ -2293,7 +2009,7 @@ mod tests {
                                     && index == found
                                     && value.huffman == coded
                             );
-                            assert!(owned_text(value, &wire, 1024)?.as_slice() == bytes);
+                            assert!(text_of(value, &wire)?.as_slice() == bytes);
                         }
                         (
                             Section::LiteralWithPostBaseName {
@@ -2308,7 +2024,7 @@ mod tests {
                             },
                         ) => {
                             assert!(never_indexed == never && index == found);
-                            assert!(owned_text(value, &wire, 1024)?.as_slice() == bytes);
+                            assert!(text_of(value, &wire)?.as_slice() == bytes);
                         }
                         (
                             Section::LiteralWithLiteralName { never_indexed, .. },
@@ -2324,8 +2040,8 @@ mod tests {
                                     && value.huffman == coded
                             );
                             assert!(
-                                owned_text(name, &wire, 1024)?.as_slice() == bytes
-                                    && owned_text(value, &wire, 1024)?.as_slice() == bytes
+                                text_of(name, &wire)?.as_slice() == bytes
+                                    && text_of(value, &wire)?.as_slice() == bytes
                             );
                         }
                         _ => return Err(Error::Cut),
@@ -2347,8 +2063,8 @@ mod tests {
             let wire = drive::emit_in(input.emitter(&bytes, coded)?, 257);
             let found = instruction(&wire, wire.len() / 2)?;
             if let EncoderInstruction::InsertWithLiteralName { name, value } = found {
-                assert!(owned_text(name, &wire, 20000)?.len() == bytes.len());
-                assert!(owned_text(value, &wire, 20000)?.len() == bytes.len());
+                assert!(text_of(name, &wire)?.len() == bytes.len());
+                assert!(text_of(value, &wire)?.len() == bytes.len());
             } else {
                 return Err(Error::Cut);
             }
@@ -2409,510 +2125,6 @@ mod tests {
         Ok(())
     }
     #[test]
-    fn unread_table_results_preserve_the_following_instruction() -> Result<(), Error> {
-        let mut table = Table::new(128);
-        let first = EncoderInstruction::SetCapacity(128);
-        let second = EncoderInstruction::SetCapacity(64);
-        let mut inputs =
-            fictionet_core::FromIter([(&first, &[][..]), (&second, &[][..])].into_iter());
-        assert!(table.step(Time(0), &mut inputs).is_some());
-        let remaining = inputs.0.len();
-        let before = (table.capacity(), table.size(), table.insert_count());
-        assert!(table.step(Time(0), &mut inputs).is_none());
-        assert!(inputs.0.len() == remaining);
-        assert!((table.capacity(), table.size(), table.insert_count()) == before);
-        table.next().ok_or(Error::Cut)??;
-        assert!(table.step(Time(0), &mut inputs).is_some());
-        table.next().ok_or(Error::Cut)??;
-        assert!(inputs.next().is_none());
-        assert!(table.capacity() < before.0);
-        Ok(())
-    }
-
-    #[test]
-    fn dynamic_table_owns_decoded_inserts_and_evicts_by_protocol_size() -> Result<(), Error> {
-        for coded in [false, true] {
-            let mut table = Table::new(100);
-            {
-                table.step(
-                    Time(0),
-                    &mut fictionet_core::FromIter(core::iter::once((
-                        &EncoderInstruction::SetCapacity(100),
-                        &[][..],
-                    ))),
-                );
-                table.next().ok_or(Error::Cut)?
-            }?;
-            let mut source = b"namevalue".to_vec();
-            let input = EncoderInstruction::InsertWithLiteralName {
-                name: Literal {
-                    value: Span { start: 0, end: 4 },
-                    huffman: false,
-                },
-                value: Literal {
-                    value: Span { start: 4, end: 9 },
-                    huffman: false,
-                },
-            };
-            let mut wire = drive::emit_in(input.emitter(&source, coded)?, 2);
-            let instruction = instruction(&wire, 3)?;
-            {
-                table.step(
-                    Time(0),
-                    &mut fictionet_core::FromIter(core::iter::once((
-                        &instruction,
-                        wire.as_slice(),
-                    ))),
-                );
-                table.next().ok_or(Error::Cut)?
-            }?;
-            source.fill(0);
-            wire.fill(0);
-            let (name, value) = table.get(0).ok_or(Error::Cut)?;
-            assert!(name == b"name" && value == b"value");
-            let at = Base {
-                required: table.insert_count(),
-                base: table.insert_count(),
-            };
-            let field = table
-                .field(
-                    at,
-                    &Section::Indexed {
-                        is_static: false,
-                        index: 0,
-                    },
-                    &[],
-                )?
-                .ok_or(Error::Cut)?;
-            assert!(field.name.as_ptr() == name.as_ptr() && field.value.as_ptr() == value.as_ptr());
-            {
-                table.step(
-                    Time(0),
-                    &mut fictionet_core::FromIter(core::iter::once((
-                        &EncoderInstruction::Duplicate(
-                            table
-                                .insert_count()
-                                .checked_sub(1)
-                                .and_then(|last| last.checked_sub(0))
-                                .ok_or(Error::Cut)?,
-                        ),
-                        &[][..],
-                    ))),
-                );
-                table.next().ok_or(Error::Cut)?
-            }?;
-            assert!(table.size() == table.len() as u64 * 41);
-            {
-                table.step(
-                    Time(0),
-                    &mut fictionet_core::FromIter(core::iter::once((
-                        &EncoderInstruction::SetCapacity(41),
-                        &[][..],
-                    ))),
-                );
-                table.next().ok_or(Error::Cut)?
-            }?;
-            assert!(table.len() == 1 && table.get(0).is_none() && table.get(1).is_some());
-            {
-                table.step(
-                    Time(0),
-                    &mut fictionet_core::FromIter(core::iter::once((
-                        &EncoderInstruction::Duplicate(
-                            table
-                                .insert_count()
-                                .checked_sub(1)
-                                .and_then(|last| last.checked_sub(1))
-                                .ok_or(Error::Cut)?,
-                        ),
-                        &[][..],
-                    ))),
-                );
-                table.next().ok_or(Error::Cut)?
-            }?;
-            assert!(table.get(1).is_none() && table.get(2).is_some());
-            let snapshot = (table.len(), table.size(), table.insert_count());
-            assert!(
-                {
-                    table.step(
-                        Time(0),
-                        &mut fictionet_core::FromIter(core::iter::once((
-                            [b'n'; 30].as_slice(),
-                            [b'v'; 39].as_slice(),
-                        ))),
-                    );
-                    table.next().ok_or(Error::Cut)?
-                }
-                .is_err()
-            );
-            assert!((table.len(), table.size(), table.insert_count()) == snapshot);
-            assert!(
-                {
-                    table.step(
-                        Time(0),
-                        &mut fictionet_core::FromIter(core::iter::once((
-                            &EncoderInstruction::SetCapacity(101),
-                            &[][..],
-                        ))),
-                    );
-                    table.next().ok_or(Error::Cut)?
-                }
-                .is_err()
-            );
-        }
-        Ok(())
-    }
-    #[test]
-    fn references_obey_static_table_bounds_and_required_insert_count() -> Result<(), Error> {
-        let mut table = Table::new(200);
-        {
-            table.step(
-                Time(0),
-                &mut fictionet_core::FromIter(core::iter::once((
-                    &EncoderInstruction::SetCapacity(200),
-                    &[][..],
-                ))),
-            );
-            table.next().ok_or(Error::Cut)?
-        }?;
-        for value in [b"a", b"b", b"c"] {
-            {
-                table.step(
-                    Time(0),
-                    &mut fictionet_core::FromIter(core::iter::once((
-                        (b"name").as_slice(),
-                        (value).as_slice(),
-                    ))),
-                );
-                table.next().ok_or(Error::Cut)?
-            }?;
-        }
-        let at = Base {
-            required: 2,
-            base: 2,
-        };
-        for index in 0..=3 {
-            let line = Section::Indexed {
-                is_static: false,
-                index,
-            };
-            assert!(table.field(at, &line, &[]).is_ok() == (index < 2));
-        }
-        assert!(table.field(at, &Section::IndexedPostBase(0), &[]).is_err());
-        for index in 0..=99 {
-            assert!(
-                table
-                    .field(
-                        at,
-                        &Section::Indexed {
-                            is_static: true,
-                            index
-                        },
-                        &[]
-                    )
-                    .is_ok()
-                    == (index < STATIC_ENTRIES)
-            );
-        }
-        {
-            table.step(
-                Time(0),
-                &mut fictionet_core::FromIter(core::iter::once((
-                    &EncoderInstruction::SetCapacity(80),
-                    &[][..],
-                ))),
-            );
-            table.next().ok_or(Error::Cut)?
-        }?;
-        assert!(
-            table
-                .field(
-                    at,
-                    &Section::Indexed {
-                        is_static: false,
-                        index: 1
-                    },
-                    &[]
-                )
-                .is_err()
-        );
-        Ok(())
-    }
-    #[test]
-    fn static_field_sections_agree_with_independent_decoding() -> Result<(), Error> {
-        for coded in [false, true] {
-            let bytes = b"custom value";
-            let prefix = Section::Prefix(Prefix {
-                insert_count: 0,
-                sign: false,
-                delta_base: 0,
-            });
-            let mut wire = drive::emit_in(prefix.emitter(&[], false)?, 1);
-            let inputs = [
-                Section::Indexed {
-                    is_static: true,
-                    index: 17,
-                },
-                Section::LiteralWithNameRef {
-                    never_indexed: false,
-                    is_static: true,
-                    index: 1,
-                    value: literal(bytes),
-                },
-                Section::LiteralWithLiteralName {
-                    never_indexed: true,
-                    name: literal(bytes),
-                    value: literal(bytes),
-                },
-            ];
-            for input in inputs {
-                wire.extend(drive::emit_in(input.emitter(bytes, coded)?, 1));
-            }
-            let other = quiche::h3::qpack::Decoder::new()
-                .decode(&wire, u64::MAX)
-                .map_err(|_| Error::Text)?;
-            let table = Table::new(0);
-            let outputs = section(&wire, 2)?;
-            let mut fields = Vec::new();
-            for output in outputs {
-                let field = table.field(
-                    Base {
-                        required: 0,
-                        base: 0,
-                    },
-                    &output,
-                    &wire,
-                )?;
-                if let Some(field) = field {
-                    let (name, value) = match output {
-                        Section::LiteralWithNameRef { value, .. } => {
-                            (field.name.to_vec(), owned_text(value, &wire, 1024)?)
-                        }
-                        Section::LiteralWithLiteralName { name, value, .. } => (
-                            owned_text(name, &wire, 1024)?,
-                            owned_text(value, &wire, 1024)?,
-                        ),
-                        _ => (field.name.to_vec(), field.value.to_vec()),
-                    };
-                    fields.push((name, value));
-                }
-            }
-            assert!(fields.len() == other.len());
-            for ((name, value), header) in fields.iter().zip(other) {
-                use quiche::h3::NameValue;
-                assert!(name.as_slice() == header.name() && value.as_slice() == header.value());
-            }
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn independently_encoded_fields_resolve_to_the_original_headers() -> Result<(), Error> {
-        let headers = [
-            quiche::h3::Header::new(b":method", b"GET"),
-            quiche::h3::Header::new(b"x-custom", b"a literal value"),
-        ];
-        let mut wire = vec![0; 4096];
-        let size = quiche::h3::qpack::Encoder::new()
-            .encode(&headers, &mut wire)
-            .map_err(|_| Error::Text)?;
-        wire.truncate(size);
-        let table = Table::new(0);
-        for cut in 0..=wire.len() {
-            let lines = section(&wire, cut)?;
-            let mut expected = headers.iter();
-            for line in lines {
-                let Some(field) = table.field(
-                    Base {
-                        required: 0,
-                        base: 0,
-                    },
-                    &line,
-                    &wire,
-                )?
-                else {
-                    continue;
-                };
-                let header = expected.next().ok_or(Error::Text)?;
-                let (name, value) = match line {
-                    Section::LiteralWithNameRef { value, .. } => {
-                        (field.name.to_vec(), owned_text(value, &wire, 4096)?)
-                    }
-                    Section::LiteralWithLiteralName { name, value, .. } => (
-                        owned_text(name, &wire, 4096)?,
-                        owned_text(value, &wire, 4096)?,
-                    ),
-                    _ => (field.name.to_vec(), field.value.to_vec()),
-                };
-                use quiche::h3::NameValue;
-                assert!(name.as_slice() == header.name() && value.as_slice() == header.value());
-            }
-            assert!(expected.next().is_none());
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn tables_follow_an_independent_queue_through_inserts_references_and_eviction()
-    -> Result<(), Error> {
-        let mut encoder = Table::new(300);
-        let mut decoder = Table::new(300);
-        let mut model: VecDeque<(Vec<u8>, Vec<u8>)> = VecDeque::new();
-        let mut capacity = 0u64;
-        let mut inserted = 0u64;
-        let mut seed = 83u64;
-        for round in 0..20000usize {
-            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
-            let length = (seed % 120) as usize;
-            let source = vec![(seed >> 32) as u8; length];
-            let index = (seed >> 16) % 4;
-            let instruction = match round % 6 {
-                0 => EncoderInstruction::SetCapacity(seed % 301),
-                1 => EncoderInstruction::Duplicate(index),
-                2 => EncoderInstruction::InsertWithNameRef {
-                    is_static: true,
-                    index: seed % 99,
-                    value: literal(&source),
-                },
-                3 => EncoderInstruction::InsertWithNameRef {
-                    is_static: false,
-                    index,
-                    value: literal(&source),
-                },
-                _ => EncoderInstruction::InsertWithLiteralName {
-                    name: literal(&source),
-                    value: literal(&source),
-                },
-            };
-            let relative = |index: u64| {
-                model
-                    .len()
-                    .checked_sub(1)
-                    .and_then(|top| top.checked_sub(index as usize))
-                    .and_then(|at| model.get(at))
-                    .cloned()
-            };
-            let pair = match instruction {
-                EncoderInstruction::SetCapacity(_) => None,
-                EncoderInstruction::Duplicate(index) => relative(index),
-                EncoderInstruction::InsertWithNameRef {
-                    is_static: true,
-                    index,
-                    ..
-                } => {
-                    let (name, _) = static_entry(index).ok_or(Error::StaticIndex(index))?;
-                    Some((name.to_vec(), source.clone()))
-                }
-                EncoderInstruction::InsertWithNameRef { index, .. } => {
-                    relative(index).map(|(name, _)| (name, source.clone()))
-                }
-                EncoderInstruction::InsertWithLiteralName { .. } => {
-                    Some((source.clone(), source.clone()))
-                }
-            };
-            let accepted = if let EncoderInstruction::SetCapacity(next) = instruction {
-                capacity = next;
-                true
-            } else if let Some((name, value)) = pair {
-                let size = (name.len() as u64)
-                    .saturating_add(value.len() as u64)
-                    .saturating_add(ENTRY_OVERHEAD);
-                if size > capacity {
-                    false
-                } else {
-                    let current = |model: &VecDeque<(Vec<u8>, Vec<u8>)>| {
-                        model
-                            .iter()
-                            .map(|(name, value)| {
-                                (name.len() as u64)
-                                    .saturating_add(value.len() as u64)
-                                    .saturating_add(ENTRY_OVERHEAD)
-                            })
-                            .sum::<u64>()
-                    };
-                    while current(&model).saturating_add(size) > capacity {
-                        model.pop_front();
-                    }
-                    model.push_back((name, value));
-                    inserted = inserted.checked_add(1).ok_or(Error::InsertCount)?;
-                    true
-                }
-            } else {
-                false
-            };
-            if matches!(instruction, EncoderInstruction::SetCapacity(_)) {
-                while model
-                    .iter()
-                    .map(|(name, value)| {
-                        (name.len() as u64)
-                            .saturating_add(value.len() as u64)
-                            .saturating_add(ENTRY_OVERHEAD)
-                    })
-                    .sum::<u64>()
-                    > capacity
-                {
-                    model.pop_front();
-                }
-            }
-            let result = {
-                encoder.step(
-                    Time(0),
-                    &mut fictionet_core::FromIter(core::iter::once((
-                        &instruction,
-                        source.as_slice(),
-                    ))),
-                );
-                encoder.next().ok_or(Error::Cut)?
-            };
-            assert!(result.is_ok() == accepted);
-            if accepted {
-                let wire =
-                    drive::emit_in(instruction.emitter(&source, round.is_multiple_of(2))?, 3);
-                let parsed = super::tests::instruction(&wire, wire.len() / 2)?;
-                {
-                    decoder.step(
-                        Time(0),
-                        &mut fictionet_core::FromIter(core::iter::once((&parsed, wire.as_slice()))),
-                    );
-                    decoder.next().ok_or(Error::Cut)?
-                }?;
-            }
-            for table in [&encoder, &decoder] {
-                assert!(
-                    table.capacity() == capacity
-                        && table.len() == model.len()
-                        && table.insert_count() == inserted
-                );
-                let size = model
-                    .iter()
-                    .map(|(name, value)| {
-                        (name.len() as u64)
-                            .saturating_add(value.len() as u64)
-                            .saturating_add(ENTRY_OVERHEAD)
-                    })
-                    .sum::<u64>();
-                assert!(table.size() == size && size <= capacity);
-                let first = inserted
-                    .checked_sub(model.len() as u64)
-                    .ok_or(Error::InsertCount)?;
-                for (offset, (name, value)) in model.iter().enumerate() {
-                    assert!(
-                        table.get(first.saturating_add(offset as u64))
-                            == Some((name.as_slice(), value.as_slice()))
-                    );
-                }
-                assert!(table.get(inserted).is_none());
-                assert!(
-                    first
-                        .checked_sub(1)
-                        .is_none_or(|gone| table.get(gone).is_none())
-                );
-                assert!(table.slots.len() as u64 <= table.max_entries().saturating_mul(2));
-            }
-        }
-        Ok(())
-    }
-
-    #[test]
     fn wire_views_use_the_section_origin_for_each_literal() -> Result<(), Error> {
         let bytes = b"field";
         let mut wire = drive::emit_in(
@@ -2951,51 +2163,6 @@ mod tests {
         for leaf in tree.leaves {
             assert!(leaf.span.end <= wire.len());
         }
-        Ok(())
-    }
-    #[test]
-    fn exhausted_insert_count_preserves_the_table() -> Result<(), Error> {
-        let mut table = Table::new(128);
-        {
-            table.step(
-                Time(0),
-                &mut fictionet_core::FromIter(core::iter::once((
-                    &EncoderInstruction::SetCapacity(128),
-                    &[][..],
-                ))),
-            );
-            table.next().ok_or(Error::Cut)?
-        }?;
-        let name = b"name";
-        let value = b"value";
-        {
-            table.step(
-                Time(0),
-                &mut fictionet_core::FromIter(core::iter::once((
-                    (name).as_slice(),
-                    (value).as_slice(),
-                ))),
-            );
-            table.next().ok_or(Error::Cut)?
-        }?;
-        table.inserted = u64::MAX;
-        let before = (table.len(), table.size(), table.insert_count());
-        assert!(matches!(
-            {
-                table.step(
-                    Time(0),
-                    &mut fictionet_core::FromIter(core::iter::once((
-                        (b"other").as_slice(),
-                        (b"field").as_slice(),
-                    ))),
-                );
-                table.next().ok_or(Error::Cut)?
-            },
-            Err(Error::TooLong)
-        ));
-        assert!((table.len(), table.size(), table.insert_count()) == before);
-        let field = table.get(u64::MAX.saturating_sub(1)).ok_or(Error::Text)?;
-        assert!(field.0 == name && field.1 == value);
         Ok(())
     }
 }

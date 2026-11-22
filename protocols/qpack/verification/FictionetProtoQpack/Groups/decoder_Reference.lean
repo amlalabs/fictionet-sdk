@@ -18,9 +18,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::Reference]
     Source: 'protocols/qpack/src/decoder.rs'
@@ -153,13 +150,6 @@ def decoder.Representation.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := decoder.Representation.Insts.CoreCloneClone
 }
 
-/-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::decoder::Representation}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
-@[reducible]
-def decoder.Representation.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq decoder.Representation := {
-}
-
 /-- [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Representation> for fictionet_proto_qpack::decoder::Representation}::eq]:
     Source: 'protocols/qpack/src/decoder.rs'
     Visibility: public -/
@@ -167,47 +157,41 @@ def decoder.Representation.Insts.CoreCmpPartialEqRepresentation.eq
   (self : decoder.Representation) (other : decoder.Representation) :
   Result Bool
   := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | decoder.Representation.Indexed __self_0 =>
-      match other with
-      | decoder.Representation.Indexed __arg1_0 =>
-        decoder.Reference.Insts.CoreCmpPartialEqReference.eq __self_0 __arg1_0
-      | decoder.Representation.NameReference _ _ _ => fail panic
-      | decoder.Representation.Literal _ _ _ => fail panic
-    | decoder.Representation.NameReference __self_0 __self_1 __self_2 =>
-      match other with
-      | decoder.Representation.Indexed _ => fail panic
-      | decoder.Representation.NameReference __arg1_0 __arg1_1 __arg1_2 =>
-        let b ← core.cmp.impls.PartialEqBool.eq __self_0 __arg1_0
+  match self with
+  | decoder.Representation.Indexed a =>
+    match other with
+    | decoder.Representation.Indexed b =>
+      decoder.Reference.Insts.CoreCmpPartialEqReference.eq a b
+    | decoder.Representation.NameReference _ _ _ => ok false
+    | decoder.Representation.Literal _ _ _ => ok false
+  | decoder.Representation.NameReference never «name» value =>
+    match other with
+    | decoder.Representation.Indexed _ => ok false
+    | decoder.Representation.NameReference other_never other_name other_value
+      =>
+      if never = other_never
+      then
+        let b ←
+          decoder.Reference.Insts.CoreCmpPartialEqReference.eq «name»
+            other_name
         if b
-        then
-          let b1 ←
-            decoder.Reference.Insts.CoreCmpPartialEqReference.eq __self_1
-              __arg1_1
-          if b1
-          then decoder.Text.Insts.CoreCmpPartialEqText.eq __self_2 __arg1_2
-          else ok false
+        then decoder.Text.Insts.CoreCmpPartialEqText.eq value other_value
         else ok false
-      | decoder.Representation.Literal _ _ _ => fail panic
-    | decoder.Representation.Literal __self_0 __self_1 __self_2 =>
-      match other with
-      | decoder.Representation.Indexed _ => fail panic
-      | decoder.Representation.NameReference _ _ _ => fail panic
-      | decoder.Representation.Literal __arg1_0 __arg1_1 __arg1_2 =>
-        let b ← core.cmp.impls.PartialEqBool.eq __self_0 __arg1_0
+      else ok false
+    | decoder.Representation.Literal _ _ _ => ok false
+  | decoder.Representation.Literal never «name» value =>
+    match other with
+    | decoder.Representation.Indexed _ => ok false
+    | decoder.Representation.NameReference _ _ _ => ok false
+    | decoder.Representation.Literal other_never other_name other_value =>
+      if never = other_never
+      then
+        let b ←
+          decoder.Text.Insts.CoreCmpPartialEqText.eq «name» other_name
         if b
-        then
-          let b1 ←
-            decoder.Text.Insts.CoreCmpPartialEqText.eq __self_1 __arg1_1
-          if b1
-          then decoder.Text.Insts.CoreCmpPartialEqText.eq __self_2 __arg1_2
-          else ok false
+        then decoder.Text.Insts.CoreCmpPartialEqText.eq value other_value
         else ok false
-  else ok false
+      else ok false
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Representation> for fictionet_proto_qpack::decoder::Representation}]
     Source: 'protocols/qpack/src/decoder.rs' -/

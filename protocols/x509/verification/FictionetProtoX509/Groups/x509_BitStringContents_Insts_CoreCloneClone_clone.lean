@@ -29,4 +29,20 @@ def x509.BitStringContents.Insts.CoreCloneClone.clone
   (self : x509.BitStringContents) : Result x509.BitStringContents := do
   ok self
 
+/-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::BitStringContents}]
+    Source: 'protocols/x509/src/x509.rs' -/
+@[reducible]
+def x509.BitStringContents.Insts.CoreCloneClone : core.clone.Clone
+  x509.BitStringContents := {
+  clone := x509.BitStringContents.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::BitStringContents}]
+    Source: 'protocols/x509/src/x509.rs' -/
+@[reducible]
+def x509.BitStringContents.Insts.CoreMarkerCopy : core.marker.Copy
+  x509.BitStringContents := {
+  cloneInst := x509.BitStringContents.Insts.CoreCloneClone
+}
+
 end fictionet_proto_x509

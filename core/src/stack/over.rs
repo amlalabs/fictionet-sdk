@@ -1,6 +1,5 @@
 //! One upper machine over two lower machines, as the routes of a demux:
-//! `Stack::new(ip, Demux::new(Over::new(On::<6, _>(tcp), On::<17, _>(udp),
-//! sockets)))`.
+//! `Demux::new(Over::new(On::<6, _>(tcp), On::<17, _>(udp), sockets))`.
 //!
 //! The two lower machines are routes, so the demux below gives each the
 //! items its number claims and takes down what each gives. The upper
@@ -20,7 +19,7 @@
 //! machine's wake is read once after it changed, not after every step.
 
 use super::demux::{Ascend, Descend, Outgoing, Pass};
-use super::{Down, Up, busy, offers};
+use super::{Down, Up, busy};
 use crate::{Holds, Room, SM, Source, Time, Wake};
 use core::marker::PhantomData;
 
@@ -67,6 +66,21 @@ pub trait Crossing<U, L> {
     /// its own work is waiting (its wake, `wake`, has come), or `upper`
     /// holds an item.
     fn fall(now: Time, wake: Option<Time>, upper: &mut U, lower: &mut L) -> Crossed;
+}
+
+/// Whether `giver` holds an item that `taker` has room for.
+fn offers<T, G, M>(giver: &G, taker: &M) -> bool
+where
+    G: Holds<T> + Source<T>,
+    M: Room<T>,
+{
+    if !giver.holds() {
+        return false;
+    }
+    match giver.front() {
+        Some(item) => taker.room_for(item),
+        None => taker.room(),
+    }
 }
 
 /// Steps `taker` on `giver`. Out of line, so the checks that decide

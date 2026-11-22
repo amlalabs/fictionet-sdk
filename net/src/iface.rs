@@ -33,10 +33,10 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use fictionet_core::{Stack, Stream, Time, Wake};
+use fictionet_core::{Stream, Time, Wake};
 use fictionet_engine_ip::{Config as IpConfig, List, Local4, Prefix6, Set256};
 
-use crate::lower::{Lower, Wire};
+use crate::lower::{Ethernet, Lower, Wire};
 use crate::phy::{Device, Medium, RxToken};
 use crate::pool::Packets;
 use crate::socket::{AnySocket, Socket};
@@ -380,7 +380,7 @@ fn new_wire(
     Stream::new([seed.to_le_bytes()[0] ^ 0x3c; 32]).fill(&mut link_seed);
     link_seed[..8].copy_from_slice(&seed.to_le_bytes());
     let link = crate::lower::link(mac.0, &v4[..count], link_seed);
-    Wire::Ethernet(Box::new(Stack::new(link, ip)))
+    Wire::Ethernet(Box::new(Ethernet::new(link, ip)))
 }
 
 impl Interface {

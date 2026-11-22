@@ -4,7 +4,7 @@
 use crate::ucs::is_ucs;
 use fictionet_codec::ber::{Base128, Length as GetLength};
 use fictionet_codec::emit::{PutBytes, room};
-use fictionet_codec::parse::{Bytewise, Span};
+use fictionet_codec::parse::{Borrowed, Bytewise, Span};
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 use fictionet_codec::{Emit, Fed, Parse};
 use fictionet_core::{Piece, SM, Source, Time};
@@ -311,7 +311,7 @@ fn put(bytes: &mut [u8], used: &mut usize, byte: u8) -> Result<(), Error> {
 }
 
 /// Incremental parser for one ASN.1 identifier and length.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct GetHeader {
     rules: Rules,
     phase: u8,
@@ -320,6 +320,22 @@ pub struct GetHeader {
     length: GetLength,
     octets: usize,
     out: Option<Result<Fed<Header>, Error>>,
+}
+// Written out rather than derived: the derive clones `out` through
+// `Option::clone` and `Result::clone`, which Aeneas leaves as axioms. Every
+// field is `Copy`, so each is copied.
+impl Clone for GetHeader {
+    fn clone(&self) -> Self {
+        Self {
+            rules: self.rules,
+            phase: self.phase,
+            tag: self.tag,
+            number: self.number,
+            length: self.length,
+            octets: self.octets,
+            out: self.out,
+        }
+    }
 }
 impl GetHeader {
     fn advance_byte(&mut self, byte: u8) -> Result<Option<Header>, Error> {
@@ -1127,7 +1143,7 @@ impl Open {
 ///
 /// Use the universal tag number to constrain the outer element, or
 /// use the default to accept any tag. The ordering flag selects DER SET ordering.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Value<const UNIVERSAL: u32 = { u32::MAX }, const ORDERED: bool = false> {
     rules: Rules,
     header: GetHeader,
@@ -1136,6 +1152,20 @@ pub struct Value<const UNIVERSAL: u32 = { u32::MAX }, const ORDERED: bool = fals
     position: usize,
     given: bool,
     out: Option<Result<Fed<Event>, Error>>,
+}
+// Written out rather than derived, for the reason given at `GetHeader`'s.
+impl<const UNIVERSAL: u32, const ORDERED: bool> Clone for Value<UNIVERSAL, ORDERED> {
+    fn clone(&self) -> Self {
+        Self {
+            rules: self.rules,
+            header: self.header.clone(),
+            open: self.open,
+            depth: self.depth,
+            position: self.position,
+            given: self.given,
+            out: self.out,
+        }
+    }
 }
 /// Parser for a SET whose components are ordered by tag in DER.
 pub type Set = Value<17, true>;
@@ -1400,7 +1430,7 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
         Ok(Some(Fed::More(event)))
     }
     fn validate(&mut self, input: &[u8]) -> Result<(), Error> {
-        let mut piece = Piece::new(input);
+        let mut piece = Piece::new(Borrowed(input));
         let mut done = false;
         let mut result = Ok(());
         while !done && result.is_ok() {

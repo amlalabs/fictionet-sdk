@@ -5,10 +5,9 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetProtoAsn1.Groups.asn1_Class
-public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
-public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
+public import FictionetProtoX509.Groups.x509_Field
 public import FictionetProtoX509.Groups.x509_PendingChecks
 public import FictionetProtoX509.Groups.x509_Put
 public import FictionetProtoX509.Groups.x509_check_ids_loop
@@ -185,129 +184,29 @@ def x509.TbsCertificate.found
     match k with
     | x509.Kind.Certificate => ok none
     | x509.Kind.TbsCertificate =>
-      let s ← lift (Array.to_slice fields)
-      let o ←
-        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-          fictionet_codec.parse.Span) s 0#usize
-      let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        let s1 ← lift (Array.to_slice fields)
-        let o1 ←
-          core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-            fictionet_codec.parse.Span) s1 1#usize
-        let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s2 ← lift (Array.to_slice fields)
-          let o2 ←
-            core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-              fictionet_codec.parse.Span) s2 2#usize
-          let cf2 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o2
-          match cf2 with
-          | core.ops.control_flow.ControlFlow.Continue val2 =>
-            let s3 ← lift (Array.to_slice fields)
-            let o3 ←
-              core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-                fictionet_codec.parse.Span) s3 3#usize
-            let cf3 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o3
-            match cf3 with
-            | core.ops.control_flow.ControlFlow.Continue val3 =>
-              let s4 ← lift (Array.to_slice fields)
-              let o4 ←
-                core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-                  fictionet_codec.parse.Span) s4 4#usize
-              let cf4 ←
-                core.option.Option.Insts.CoreOpsTry_traitTry.branch o4
-              match cf4 with
-              | core.ops.control_flow.ControlFlow.Continue val4 =>
-                let s5 ← lift (Array.to_slice fields)
-                let o5 ←
-                  core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-                    fictionet_codec.parse.Span) s5 5#usize
-                let cf5 ←
-                  core.option.Option.Insts.CoreOpsTry_traitTry.branch o5
-                match cf5 with
-                | core.ops.control_flow.ControlFlow.Continue val5 =>
-                  let s6 ← lift (Array.to_slice fields)
-                  let o6 ←
-                    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-                      fictionet_codec.parse.Span) s6 6#usize
-                  let cf6 ←
-                    core.option.Option.Insts.CoreOpsTry_traitTry.branch o6
-                  match cf6 with
-                  | core.ops.control_flow.ControlFlow.Continue val6 =>
-                    let s7 ← lift (Array.to_slice fields)
-                    let o7 ←
-                      core.slice.Slice.get
-                        (core.slice.index.SliceIndexUsizeSlice
-                        fictionet_codec.parse.Span) s7 7#usize
-                    let cf7 ←
-                      core.option.Option.Insts.CoreOpsTry_traitTry.branch o7
-                    match cf7 with
-                    | core.ops.control_flow.ControlFlow.Continue val7 =>
-                      let s8 ← lift (Array.to_slice fields)
-                      let o8 ←
-                        core.slice.Slice.get
-                          (core.slice.index.SliceIndexUsizeSlice
-                          fictionet_codec.parse.Span) s8 8#usize
-                      let cf8 ←
-                        core.option.Option.Insts.CoreOpsTry_traitTry.branch o8
-                      match cf8 with
-                      | core.ops.control_flow.ControlFlow.Continue val8 =>
-                        let s9 ← lift (Array.to_slice fields)
-                        let o9 ←
-                          core.slice.Slice.get
-                            (core.slice.index.SliceIndexUsizeSlice
-                            fictionet_codec.parse.Span) s9 9#usize
-                        let cf9 ←
-                          core.option.Option.Insts.CoreOpsTry_traitTry.branch
-                            o9
-                        match cf9 with
-                        | core.ops.control_flow.ControlFlow.Continue val9 =>
-                          ok (some
-                            {
-                              version := val,
-                              serial := val1,
-                              signature := val2,
-                              issuer := val3,
-                              validity := val4,
-                              subject := val5,
-                              public_key := val6,
-                              issuer_unique_id := val7,
-                              subject_unique_id := val8,
-                              extensions := val9
-                            })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                            x509.TbsCertificate residual
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                          x509.TbsCertificate residual
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                        x509.TbsCertificate residual
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                      x509.TbsCertificate residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                    x509.TbsCertificate residual
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                  x509.TbsCertificate residual
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                x509.TbsCertificate residual
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-              x509.TbsCertificate residual
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-            x509.TbsCertificate residual
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-          x509.TbsCertificate residual
+      let s ← Array.index_usize fields 0#usize
+      let s1 ← Array.index_usize fields 1#usize
+      let s2 ← Array.index_usize fields 2#usize
+      let s3 ← Array.index_usize fields 3#usize
+      let s4 ← Array.index_usize fields 4#usize
+      let s5 ← Array.index_usize fields 5#usize
+      let s6 ← Array.index_usize fields 6#usize
+      let s7 ← Array.index_usize fields 7#usize
+      let s8 ← Array.index_usize fields 8#usize
+      let s9 ← Array.index_usize fields 9#usize
+      ok (some
+        {
+          version := s,
+          serial := s1,
+          signature := s2,
+          issuer := s3,
+          validity := s4,
+          subject := s5,
+          public_key := s6,
+          issuer_unique_id := s7,
+          subject_unique_id := s8,
+          extensions := s9
+        })
     | x509.Kind.Crl => ok none
     | x509.Kind.TbsCertList => ok none
     | x509.Kind.RevokedCertificate => ok none
