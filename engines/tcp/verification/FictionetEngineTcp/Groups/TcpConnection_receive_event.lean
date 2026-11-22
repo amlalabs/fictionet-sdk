@@ -63,24 +63,14 @@ def TcpConnection.command_event
   Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
   Clause0_Bitmap Clause0_Sent)
-  (command : fictionet_interface_streams.Command Unit types.Endpoint
-  Clause0_Buffer Clause0_Packet types.SendParams types.Changes) :
+  (command : fictionet_interface_streams.Command Unit types.SendParams
+  types.Changes) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
     Clause0_Bitmap Clause0_Sent)
   := do
   let self1 ←
     TcpConnection.time_wait_event memoryMemoryInst { self with logged := true }
   match command with
-  | fictionet_interface_streams.Command.Open _ _ _ =>
-    let self2 ← rules.TcpConnection.begin_event memoryMemoryInst self1
-    let (refresh, self3) ←
-      rules.TcpConnection.command_core memoryMemoryInst self2 command
-    rules.TcpConnection.finalize memoryMemoryInst self3 refresh
-  | fictionet_interface_streams.Command.Listen _ _ _ =>
-    let self2 ← rules.TcpConnection.begin_event memoryMemoryInst self1
-    let (refresh, self3) ←
-      rules.TcpConnection.command_core memoryMemoryInst self2 command
-    rules.TcpConnection.finalize memoryMemoryInst self3 refresh
   | fictionet_interface_streams.Command.Stream _ c =>
     match c with
     | fictionet_interface_streams.Call.Send _ _ =>

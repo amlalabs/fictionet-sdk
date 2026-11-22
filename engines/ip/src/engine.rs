@@ -18,7 +18,7 @@ use crate::table::{Buckets, Chain, Ring, Row, Table, mix};
 pub type Delivery<B> = datagrams::Datagram<B>;
 
 /// An ICMP error IP hands a transport, in the packet it came in.
-pub type Errored<B> = datagrams::Errored<B, Span>;
+pub type Errored<B> = datagrams::Errored<B>;
 
 /// What IP hands up: each item names the protocol it is for.
 pub type Upward<B> = datagrams::Up<Delivery<B>, Errored<B>>;
@@ -228,8 +228,11 @@ impl Key {
 /// The words of an address for hashing.
 pub(crate) const fn address_words(a: &Address) -> (u64, u64) {
     match a {
-        Address::V4(v) => (*v as u64, 4),
-        Address::V6(v) => ((*v >> 64) as u64, *v as u64 ^ 6),
+        Address::V4(v) => (u32::from_be_bytes(*v) as u64, 4),
+        Address::V6(v) => {
+            let v = u128::from_be_bytes(*v);
+            ((v >> 64) as u64, v as u64 ^ 6)
+        }
     }
 }
 

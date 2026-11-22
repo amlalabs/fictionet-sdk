@@ -101,15 +101,18 @@ def send.write_head
         else
           do
           let s ← fictionet_interface_datagrams.Options4.bytes h.options
-          let (end1, out2) ← options4.put_options4 out s now source
+          let i ← lift (core.num.U32.from_be_bytes source)
+          let (end1, out2) ← options4.put_options4 out s now i
           ok (out2, end1)
       if «end» = 20#usize
       then
         let i ← «end» + body
         let i1 ← lift (UScalar.cast .U16 i)
-        let i2 ← send.fixed4_word h i1 source
-        let out2 ← wire.put128 out1 0#usize i2
-        let out3 ← wire.put32 out2 16#usize destination
+        let i2 ← lift (core.num.U32.from_be_bytes source)
+        let i3 ← send.fixed4_word h i1 i2
+        let out2 ← wire.put128 out1 0#usize i3
+        let i4 ← lift (core.num.U32.from_be_bytes destination)
+        let out3 ← wire.put32 out2 16#usize i4
         let s ←
           core.array.Array.index (core.ops.index.IndexSlice
             (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) out3
@@ -136,8 +139,10 @@ def send.write_head
         let out9 ← Array.update out8 9#usize h.protocol
         let out10 ← Array.update out9 10#usize 0#u8
         let out11 ← Array.update out10 11#usize 0#u8
-        let out12 ← wire.put32 out11 12#usize source
-        let out13 ← wire.put32 out12 16#usize destination
+        let i6 ← lift (core.num.U32.from_be_bytes source)
+        let out12 ← wire.put32 out11 12#usize i6
+        let i7 ← lift (core.num.U32.from_be_bytes destination)
+        let out13 ← wire.put32 out12 16#usize i7
         let s ←
           core.array.Array.index (core.ops.index.IndexSlice
             (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) out13
@@ -150,6 +155,8 @@ def send.write_head
     match h.destination with
     | fictionet_core.addresses.Address.V4 _ => ok (0#usize, out)
     | fictionet_core.addresses.Address.V6 destination =>
-      send6.write_head6 out h source destination body
+      let i ← lift (core.num.U128.from_be_bytes source)
+      let i1 ← lift (core.num.U128.from_be_bytes destination)
+      send6.write_head6 out h i i1 body
 
 end fictionet_engine_ip

@@ -180,10 +180,9 @@ def paths.Ip.emtu_s4
   (destination : Std.U32) (tos : Std.U8) :
   Result Std.U64
   := do
-  let o ←
-    paths.Ip.known_mtu engineMemoryInst self
-      (fictionet_core.addresses.Address.V4 source)
-      (fictionet_core.addresses.Address.V4 destination) tos
+  let a ← fictionet_core.addresses.Address.v4 source
+  let a1 ← fictionet_core.addresses.Address.v4 destination
+  let o ← paths.Ip.known_mtu engineMemoryInst self a a1 tos
   match o with
   | none =>
     let b ← config.Config.connected4 self.config source destination
