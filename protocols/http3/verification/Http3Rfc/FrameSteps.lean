@@ -299,10 +299,11 @@ theorem finish_push (S : http3.ReadFrame) (h : S.header.kind.value.val = 5) :
   simp only [http3.ReadFrame.finish, hk]
   fin_lit
 
-/-- `finish` on `PRIORITY_UPDATE` gives an outcome. -/
+/-- `finish` on `PRIORITY_UPDATE` gives an outcome, the octets counted as
+they were. -/
 theorem finish_priority (S : http3.ReadFrame)
     (h : S.header.kind.value.val = 984832 ∨ S.header.kind.value.val = 984833) :
-    ∃ r S', http3.ReadFrame.finish S = ok (r, S') := by
+    ∃ r S', http3.ReadFrame.finish S = ok (r, S') ∧ S'.used = S.used := by
   rcases h with h | h
   · have hk : S.header.kind.value = 984832#u64 := UScalar.eq_of_val_eq (by rw [h]; rfl)
     simp only [http3.ReadFrame.finish, hk]
@@ -324,7 +325,8 @@ theorem finish_settings_whole (S : http3.ReadFrame) (h : S.header.kind.value.val
     ∃ sp : fictionet_codec.parse.Span, sp.start.val = S.body.val ∧
       sp.end.val = S.settings.used.val + S.body.val ∧
       ∃ S', http3.ReadFrame.finish S =
-        ok (.Ok ⟨S.header, .Settings ⟨⟨sp, S.settings.count⟩⟩⟩, S') ∧ S'.at = .Done := by
+        ok (.Ok ⟨S.header, .Settings ⟨⟨sp, S.settings.count⟩⟩⟩, S') ∧ S'.at = .Done ∧
+        S'.used = S.used := by
   have hk : S.header.kind.value = 4#u64 := UScalar.eq_of_val_eq (by rw [h]; rfl)
   obtain ⟨hend, -⟩ := set_end_whole S.settings ps e hs
   obtain ⟨a, ha, hav⟩ := Library.ok_of_spec (Usize.add_spec (x := 0#usize) (y := S.body)
@@ -342,7 +344,7 @@ theorem finish_settings_whole (S : http3.ReadFrame) (h : S.header.kind.value.val
     · rename_i z hz; exact ⟨z, hz, hc.2.1⟩
     · omega
   refine ⟨⟨a, b⟩, by rw [hav]; simp, hbv,
-    { S with settings := { S.settings with done := true, out := none }, «at» := .Done }, ?_, rfl⟩
+    { S with settings := { S.settings with done := true, out := none }, «at» := .Done }, ?_, rfl, rfl⟩
   simp only [http3.ReadFrame.finish, hk]
   split <;> (try (exfalso; simp (config := { decide := true }) at *; done))
   simp only [hend, Library.result_branch_ok, bind_ok, Library.option_take,
