@@ -246,6 +246,11 @@ impl Context {
     }
 }
 
+thread_local! {
+    /// The number the next interface made on this thread gets.
+    static NEXT_ID: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
 /// What a poll did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PollResult {
@@ -259,6 +264,10 @@ pub enum PollResult {
 pub struct Interface {
     inner: Context,
     seed: u64,
+    /// The interface's number on this thread and the version of its
+    /// addresses, up by one at each change: a socket set's stack is told the
+    /// addresses again only when these are not the ones it was told last.
+    addressed: (u64, u64),
     /// The hardware address: an Ethernet address on an Ethernet device.
     hardware: HardwareAddress,
     /// IP, and the link under it on an Ethernet device.
@@ -402,9 +411,15 @@ impl Interface {
             config.random_seed,
             0,
         );
+        let id = NEXT_ID.with(|next| {
+            let id = next.get();
+            next.set(id + 1);
+            id
+        });
         Self {
             inner,
             seed: config.random_seed,
+            addressed: (id, 0),
             hardware: config.hardware_addr,
             wire,
         }
@@ -466,6 +481,7 @@ impl Interface {
 
     fn rebuild(&mut self) {
         self.inner.routes.changed = false;
+        self.addressed.1 += 1;
         let now = self.inner.now_ms();
         self.wire = new_wire(
             self.hardware,
@@ -497,7 +513,10 @@ impl Interface {
         let seed = self.seed;
         let net = shared.net.get_or_insert_with(|| Net::new(sizes, seed));
         net.now = now;
-        net.set_addresses(self.inner.addresses());
+        if net.addressed != Some(self.addressed) {
+            net.set_addresses(self.inner.addresses());
+            net.addressed = Some(self.addressed);
+        }
         let mut changed = false;
         if !shared.pending.is_empty() {
             changed = true;
@@ -570,6 +589,7 @@ fn run<L: Lower, D: Device + ?Sized>(
 ) -> bool {
     let now = net.now;
     let mut changed = lower.tick(now);
+    let mut received_any = false;
     let packets = Packets::thread();
     loop {
         let Some(received) = device
@@ -585,10 +605,15 @@ fn run<L: Lower, D: Device + ?Sized>(
         lower.receive(now, packet);
         net.exchange(lower);
         lower.transmit(now, timestamp, device);
-        changed = true;
+        received_any = true;
     }
-    changed |= net.exchange(lower);
-    changed |= lower.transmit(now, timestamp, device);
+    changed |= received_any;
+    // After a received packet the exchange left nothing to move but what
+    // IP had no room for until it sent.
+    if !received_any || net.holds_for_ip() {
+        changed |= net.exchange(lower);
+        changed |= lower.transmit(now, timestamp, device);
+    }
     changed
 }
 
