@@ -11,6 +11,7 @@ import QuicPacketBits
 import QuicFrameFields
 import QuicFrameWriteRfc
 import QuicIntegerMeaning
+import QuicParamWriteRfc
 import QuicWire
 import QuicPacketWire
 
@@ -280,6 +281,35 @@ theorem none31 : QuicSpec.NoFrameAt
     obtain ⟨hne, -⟩ := h
     exact hne (by simp [sl, QuicSpec.longVersion, QuicSpec.beNat, QuicSpec.toWire, Wire.beNat]))
   (pin := 12352387783995492904)
+
+/-- A run of one or more integers takes at least one octet. -/
+theorem varints_ne {vs : List Nat} {bs : QuicSpec.Bytes} (h : QuicSpec.VarintsEnc vs bs)
+    (hv : vs ≠ []) : bs ≠ [] := by
+  cases h with
+  | nil => exact absurd rfl hv
+  | cons e _ =>
+    obtain ⟨k, hk, -⟩ := e
+    intro hb
+    have hl := congrArg List.length hb
+    simp only [List.length_append, List.length_nil] at hl
+    have : 1 ≤ 2 ^ k.val := Nat.one_le_two_pow
+    omega
+
+/-- An opaque transport parameter with ID 0 and nothing in its value. -/
+def p0 : quic.TransportParameter := ⟨⟨0#u64, 1#u8⟩, 1#u8, .Bytes ⟨0#usize, 0#usize⟩⟩
+
+#rfc_acceptance QuicParamWriteRfc.param_write_rfc
+  (witness := ⟨p0, sl [], w0, by simp [w0, sl, Slice.length], trivial⟩)
+  (mutant quic.TransportParameter.Insts.Fictionet_proto_quicQuicWireWire.write_to :=
+    fun _ _ w => ok (.Ok (), w, fun x => x))
+  (refutes := fun claim => by
+    have h := claim p0 (sl []) w1 (by simp [w1, sl, Slice.length])
+    rw [spec_ok] at h
+    obtain ⟨-, -, -, -, V, ⟨hd, hvs, heq⟩, -⟩ := h
+    have hn := varints_ne hvs (by simp)
+    simp at heq
+    exact hn heq.1)
+  (pin := 3544253246398167323)
 
 end QuicAcceptance
 

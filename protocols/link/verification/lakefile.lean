@@ -81,4 +81,20 @@ package protoLink where
 
 @[default_target] lean_lib LinkNdOptionRfc
 
+@[default_target] lean_lib LinkNdModel
+
+@[default_target] lean_lib LinkNdOptionRead
+
+@[default_target] lean_lib LinkNdDrive
+
+@[default_target] lean_lib LinkNdDriveHeader
+
+@[default_target] lean_lib LinkNdDriveBytes
+
+@[default_target] lean_lib LinkNdDriveFound
+
+@[default_target] lean_lib LinkNdDriveOptions
+
+@[default_target] lean_lib LinkNdReceive
+
 @[default_target] lean_lib LinkRfc
