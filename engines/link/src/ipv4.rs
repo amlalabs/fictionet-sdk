@@ -157,12 +157,12 @@ impl<M: Memory> Link<M> {
         match frame.next_hop {
             Address::V4(hop) => {
                 if version == 4 {
-                    self.send4(hop, frame.bytes);
+                    self.send4(u32::from_be_bytes(hop), frame.bytes);
                 }
             }
             Address::V6(hop) => {
                 if version == 6 {
-                    self.send6(hop, frame.bytes);
+                    self.send6(u128::from_be_bytes(hop), frame.bytes);
                 }
             }
         }
@@ -611,12 +611,12 @@ impl<M: Memory> Link<M> {
     pub(crate) fn delivery_problem(&mut self, neighbor: Address) {
         match neighbor {
             Address::V4(address) => {
-                if let Some(id) = self.table.find(Key::Arp(address)) {
+                if let Some(id) = self.table.find(Key::Arp(u32::from_be_bytes(address))) {
                     self.delete4(id);
                 }
             }
             Address::V6(address) => {
-                if let Some(id) = self.table.find(Key::Neighbor(address)) {
+                if let Some(id) = self.table.find(Key::Neighbor(u128::from_be_bytes(address))) {
                     self.fail_neighbor(id);
                 }
             }

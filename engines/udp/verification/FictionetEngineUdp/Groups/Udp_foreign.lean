@@ -95,16 +95,17 @@ def Udp.bind_port
       let (o, «local», remote) ←
         match req.address with
         | none =>
-          ok (none, fictionet_core.addresses.Address.V4 0#u32,
-            fictionet_core.addresses.Address.V4 0#u32)
+          do
+          let a ← fictionet_core.addresses.Address.v4 0#u32
+          ok (none, a, a)
         | some a =>
           do
           let a1 ←
             match a with
             | fictionet_core.addresses.Address.V4 _ =>
-              ok (fictionet_core.addresses.Address.V4 0#u32)
+              fictionet_core.addresses.Address.v4 0#u32
             | fictionet_core.addresses.Address.V6 _ =>
-              ok (fictionet_core.addresses.Address.V6 0#u128)
+              fictionet_core.addresses.Address.v6 0#u128
           ok (req.address, a, a1)
       let hash ←
         fictionet_core.endpoints.port_hash

@@ -2,9 +2,11 @@
 //! retransmission queue's descriptors, and the peer's SACK coverage.
 //!
 //! The spec keeps queued text as `unsent` and each queue entry's text in
-//! `Sent.data`. Here a write is copied into the send buffer, a ring that
-//! holds every octet from `base` that is sent and not acknowledged or not
-//! yet sent, until it is acknowledged; a descriptor names positions. What
+//! `Sent.data`. Here the application writes a SEND's octets in place, in
+//! the free room of the send buffer, a ring that holds every octet from
+//! `base` that is sent and not acknowledged or not yet sent, until it is
+//! acknowledged; the SEND takes them (`SendBuffer::commit`). A descriptor
+//! names positions. What
 //! the connection owes IP is a few fields (`Owes`), built into a segment
 //! when IP pulls it, its text copied from the send buffer then (`fill`).
 
@@ -159,20 +161,37 @@ impl<R: AsRef<[u8]> + AsMut<[u8]>> SendBuffer<R> {
         self.base = base;
     }
 
-    /// Copies a write after the newest retained octet. Refused, with
-    /// nothing copied, when the buffer cannot hold it.
-    pub fn push(&mut self, data: &[u8]) -> bool {
-        let size = data.len();
-        if size > self.size - self.len {
+    /// The free room after the newest retained octet, up to the end of the
+    /// ring and at most `limit` octets, for the application to write a
+    /// SEND's octets into in place (`commit`). `None` without a buffer.
+    pub fn free_front_mut(&mut self, limit: u64) -> Option<&mut [u8]> {
+        let size = self.size;
+        let len = self.len;
+        let head = self.head;
+        match &mut self.bytes {
+            Some(buffer) => {
+                let tail = ring_index(head, len, size);
+                let room = min64(min64((size - len) as u64, (size - tail) as u64), limit);
+                Some(&mut buffer.as_mut()[tail..tail + room as usize])
+            }
+            None => None,
+        }
+    }
+
+    /// Retains the `count` octets the application wrote in the free room
+    /// after the newest retained octet (`free_front_mut`). Refused, with
+    /// nothing retained, when the room is smaller.
+    pub fn commit(&mut self, count: u64) -> bool {
+        if count > (self.size - self.len) as u64 {
             return false;
         }
-        let Some(buffer) = &mut self.bytes else {
-            return size == 0;
-        };
-        let tail = ring_index(self.head, self.len, self.size);
-        copy_in(buffer.as_mut(), data, tail, self.size);
-        self.len += size;
-        true
+        match &self.bytes {
+            Some(_) => {
+                self.len += count as usize;
+                true
+            }
+            None => count == 0,
+        }
     }
 
     /// Releases every retained octet before `position`.
@@ -216,17 +235,6 @@ fn copy_out(out: &mut [u8], ring: &[u8], start: usize, size: usize, sum: &mut In
     let _ = sum.copy(&ring[start..start + first], &mut out[0..first]);
     if first < total {
         let _ = sum.copy(&ring[0..total - first], &mut out[first..total]);
-    }
-}
-
-/// Copies `data` into the ring of `size` octets `ring` from index `tail`
-/// on and around the end: at most two copies.
-fn copy_in(ring: &mut [u8], data: &[u8], tail: usize, size: usize) {
-    let total = data.len();
-    let first = min64(total as u64, (size - tail) as u64) as usize;
-    ring[tail..tail + first].copy_from_slice(&data[0..first]);
-    if first < total {
-        ring[0..total - first].copy_from_slice(&data[first..total]);
     }
 }
 

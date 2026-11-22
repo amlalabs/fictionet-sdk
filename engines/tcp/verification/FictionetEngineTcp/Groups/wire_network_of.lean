@@ -32,12 +32,16 @@ def wire.network_of
   | fictionet_core.addresses.Address.V4 s =>
     match destination with
     | fictionet_core.addresses.Address.V4 d =>
-      ok (some (fictionet_proto_tcp.segment.Network.V4 s d))
+      let i ← lift (core.num.U32.from_be_bytes s)
+      let i1 ← lift (core.num.U32.from_be_bytes d)
+      ok (some (fictionet_proto_tcp.segment.Network.V4 i i1))
     | fictionet_core.addresses.Address.V6 _ => ok none
   | fictionet_core.addresses.Address.V6 s =>
     match destination with
     | fictionet_core.addresses.Address.V4 _ => ok none
     | fictionet_core.addresses.Address.V6 d =>
-      ok (some (fictionet_proto_tcp.segment.Network.V6 s d))
+      let i ← lift (core.num.U128.from_be_bytes s)
+      let i1 ← lift (core.num.U128.from_be_bytes d)
+      ok (some (fictionet_proto_tcp.segment.Network.V6 i i1))
 
 end fictionet_engine_tcp

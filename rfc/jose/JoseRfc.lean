@@ -22,6 +22,10 @@ both meet it. This file fixes each to what the RFCs define:
 * `ed25519Validate`: RFC 8037 §3.1.2 verification of `alg` "EdDSA" with the
   RFC 8032 §5.1.7 verifier of the crypto specification.
 * `RfcJwkValidation`: a JWK's `x` and `d` are base64url (RFC 8037 §2).
+* `ed25519FullyValidate`, `RfcEd25519CompactValidation` and
+  `RfcEd25519SignedJwtValidation`: the same validations with the fully
+  specified `alg` "Ed25519" that RFC 9864 §2.2 defines for EdDSA with the
+  RFC 8032 Ed25519 parameter set.
 
 RFC 7515 §5.1 ("To create a JWS, the following steps are performed") had no
 rule for the producer; `CompactCreation` states it for EdDSA.
@@ -276,5 +280,98 @@ an `encode64` that maps every key to the same text would accept any `x`. -/
 def RfcJwkValidation (policy : DuplicatePolicy) (rawMembers : Object) (publicKey : Bytes)
     (seed : Option Bytes) : Prop :=
   JwkValidation policy base64url rawMembers publicKey seed
+
+/- RFC text (verbatim):
+RFC 9864 2.2:
+  2.2.  Edwards-curve Digital Signature Algorithm (EdDSA)
+
+     [RFC8037] defines a way to use EdDSA with JOSE, and [RFC9053] defines
+     a way to use it with COSE.  Both register polymorphic EdDSA algorithm
+     identifiers.
+
+     The following fully-specified JOSE and COSE EdDSA algorithms are
+     defined by this specification:
+
+      +=========+=======+================+================+=============+
+      | Name    | COSE  | Description    | JOSE           | COSE        |
+      |         | Value |                | Implementation | Recommended |
+      |         |       |                | Requirements   |             |
+      +=========+=======+================+================+=============+
+      | Ed25519 | -19   | EdDSA using    | Optional       | Yes         |
+      |         |       | the Ed25519    |                |             |
+      |         |       | parameter set  |                |             |
+      |         |       | in Section 5.1 |                |             |
+      |         |       | of [RFC8032]   |                |             |
+      +---------+-------+----------------+----------------+-------------+
+      | Ed448   | -53   | EdDSA using    | Optional       | Yes         |
+      |         |       | the Ed448      |                |             |
+      |         |       | parameter set  |                |             |
+      |         |       | in Section 5.2 |                |             |
+      |         |       | of [RFC8032]   |                |             |
+      +---------+-------+----------------+----------------+-------------+
+
+                        Table 2: EdDSA Algorithm Values
+
+RFC 8037 3.1.2:
+     Verification is performed by applying the verification algorithm
+     defined in [RFC8032] to the public key (as public key), the JWS
+     Signing Input (as message), and the JWS Signature (as signature).
+     All inputs are octet strings.  If the algorithm accepts, the
+     signature is valid; otherwise, the signature is invalid.
+
+RFC 7515 5.2:
+     8.  Validate the JWS Signature against the JWS Signing Input
+         ASCII(BASE64URL(UTF8(JWS Protected Header)) || '.' ||
+         BASE64URL(JWS Payload)) in the manner defined for the algorithm
+         being used, which MUST be accurately represented by the value of
+         the "alg" (algorithm) Header Parameter, which MUST be present.
+-/
+/-- Step 8 for the fully specified algorithm of RFC 9864 §2.2: `alg` is
+"Ed25519", EdDSA with the RFC 8032 §5.1 Ed25519 parameter set, and the
+RFC 8032 §5.1.7 verifier accepts the signature over the signing input. -/
+def ed25519FullyValidate (equation : Equation) (publicKey : Bytes) (members : Object)
+    (signingInput signature : Bytes) : Prop :=
+  lookup (utf8 "alg") members = some (.text (utf8 "Ed25519")) ∧
+    CryptoSpec.ed25519Verify equation.usesCofactor publicKey signingInput signature = true
+
+/- RFC text (verbatim):
+RFC 7515 5.2:
+     5.  Verify that the implementation understands and can process all
+         fields that it is required to support, whether required by this
+         specification, by the algorithm being used, or by the "crit"
+         Header Parameter value, and that the values of those parameters
+         are also understood and supported.
+
+     10. If none of the validations in step 9 succeeded, then the JWS MUST
+         be considered invalid.
+-/
+/-- RFC 7515 §5.2 for a compact JWS signed with the RFC 9864 §2.2 `alg`
+"Ed25519", with the decoder, the JSON reading and the signature check
+fixed as in `RfcCompactValidation`. -/
+def RfcEd25519CompactValidation (pad : JsonProtoSpec.Base64.PadBits) (policy : DuplicatePolicy)
+    (supports : Bytes → Prop) (critical : CriticalChoice) (equation : Equation)
+    (publicKey : Bytes) (wire payload : Bytes) : Prop :=
+  CompactValidation (decode64 pad) JoseObject policy (fun alg => alg = utf8 "Ed25519") supports
+    critical (ed25519FullyValidate equation publicKey) wire payload
+
+/- RFC text (verbatim):
+RFC 7519 7.2:
+  7.2.  Validating a JWT
+
+     When validating a JWT, the following steps are performed.  The order
+     of the steps is not significant in cases where there are no
+     dependencies between the inputs and outputs of the steps.  If any of
+     the listed steps fail, then the JWT MUST be rejected -- that is,
+     treated by the application as an invalid input.
+-/
+/-- RFC 7519 §7.2 for a JWT signed with the RFC 9864 §2.2 `alg` "Ed25519",
+with every RFC-defined input fixed as in `RfcSignedJwtValidation`. -/
+def RfcEd25519SignedJwtValidation (pad : JsonProtoSpec.Base64.PadBits)
+    (headerPolicy claimsPolicy : DuplicatePolicy) (supports : Bytes → Prop)
+    (critical : CriticalChoice) (equation : Equation) (publicKey : Bytes) (recipient : Bytes)
+    (now expLeeway nbfLeeway : Rat) (wire : Bytes) (claims : Claims) : Prop :=
+  SignedJwtValidation (decode64 pad) JoseObject JoseObject headerPolicy claimsPolicy
+    (fun alg => alg = utf8 "Ed25519") supports critical (ed25519FullyValidate equation publicKey)
+    recipient now expLeeway nbfLeeway wire claims
 
 end JoseProtoSpec

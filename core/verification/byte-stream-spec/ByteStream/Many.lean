@@ -1,7 +1,5 @@
 module
 
-public import ByteStream.Service
-
 @[expose] public section
 
 /-!
@@ -10,13 +8,17 @@ streams (TCP's connections, QUIC's streams) and the layer above it
 (sockets, HTTP/3, SSH's channel users). These are types only; this file
 states no rule.
 
-Down: open and listen, and each stream's calls (RFC 9293 3.9.1's SEND,
-RECEIVE, CLOSE and ABORT, and STATUS) naming its slot. Up: the slot an open or listen made
+Down: open and listen (`Opening`), and each stream's calls (RFC 9293
+3.9.1's SEND, RECEIVE, CLOSE and ABORT, and STATUS) naming its slot
+(`Command`). Up: the slot an open or listen made
 (the provider names it: RFC 9293 3.9.1.1, "OPEN (...) -> local connection
 name"), opened, and what the provider tells of each stream: how many
 octets are ready to read where they sit, its reports, and refused calls.
 Received octets are read in place: they stay in the stream's receive buffer
-until the reader says with RECEIVE how many it took. `ByteStream.Service`,
+until the reader says with RECEIVE how many it took. Octets to send are
+written in place: the writer puts them in the free room of the stream's send
+buffer, after the octets it holds, and says with SEND how many it wrote.
+`ByteStream.Service`,
 the byte-stream interface, is a separate interface; an adapter converts a
 stream of this one into it. There is no accept and no backlog here; those are the
 socket layer's.
@@ -61,15 +63,17 @@ namespace ByteStream.Many
 -/
 
 /-- A call on one stream, RFC 9293 §3.9.1's.
-* `send data params`: SEND of the octets `data` with SEND's other
-  parameters `params` (for TCP: URGENT, PUSH, timeout).
+* `send count params`: SEND of the first `count` octets of the free room of
+  the stream's send buffer, which the caller wrote there, with SEND's other
+  parameters `params` (for TCP: URGENT, PUSH, timeout). The SEND's "buffer
+  address" is that room, so the call carries its "byte count".
 * `receive count`: RECEIVE of the first `count` ready octets, which the
   caller has read where they sit in the stream's receive buffer: the call
   says how many it took, and their room is free again.
 * `close`: CLOSE, "I have no more to send" (§3.9.1.4).
 * `abort`: ABORT (§3.9.1.6). -/
 inductive Call (Params : Type) where
-  | send (data : Service.Range) (params : Params)
+  | send (count : Nat) (params : Params)
   | receive (count : Nat)
   | close
   | abort
@@ -88,13 +92,17 @@ inductive Notice (Report Error : Type) where
   | report (r : Report)
   | refused (e : Error)
 
-/-- A command to the provider.
-* `open`: open a stream to the endpoint, with its receive and send buffers;
-  for TCP the active OPEN. The provider answers with the slot it made
-  (`named`) or with the buffers back (`refused`).
-* `listen`: wait for a stream to the endpoint, with its receive and send
-  buffers; for TCP the passive OPEN, a record in the LISTEN state. Answered
-  as `open` is.
+/-- An opening: a new stream, with its receive and send buffers. The
+provider answers with the slot it made (`named`) or with the buffers back
+(`refused`), in the order the openings were given.
+* `open`: open a stream to the endpoint; for TCP the active OPEN.
+* `listen`: wait for a stream to the endpoint; for TCP the passive OPEN, a
+  record in the LISTEN state. -/
+inductive Opening (Endpoint Buffer : Type) where
+  | «open» (endpoint : Endpoint) (receive send : Buffer)
+  | listen (endpoint : Endpoint) (receive send : Buffer)
+
+/-- A command on a stream the provider named.
 * `stream`: a call on the stream on the slot (`Call`).
 * `status`: STATUS on the slot (RFC 9293 §3.9.1.5).
 * `set`: the settings of the stream on the slot, in the provider's terms.
@@ -108,9 +116,7 @@ inductive Notice (Report Error : Type) where
   field for segments that are sent on a connection (MUST-48)" (§3.9.1.9),
   "The TTL value used to send TCP segments MUST be configurable (MUST-49)"
   (§3.9.2), and disabling ERROR_REPORT calls (SHLD-20, §3.9.1.8). -/
-inductive Command (Slot Endpoint Buffer Params Settings : Type) where
-  | «open» (endpoint : Endpoint) (receive send : Buffer)
-  | listen (endpoint : Endpoint) (receive send : Buffer)
+inductive Command (Slot Params Settings : Type) where
   | stream (slot : Slot) (call : Call Params)
   | status (slot : Slot)
   | set (slot : Slot) (settings : Settings)

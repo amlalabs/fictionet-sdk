@@ -40,9 +40,10 @@ def routes.subnets_valid6_loop
     match a with
     | fictionet_core.addresses.Address.V4 _ => ok false
     | fictionet_core.addresses.Address.V6 n =>
+      let i ← lift (core.num.U128.from_be_bytes n)
       let b ←
         routes.holds6 fictionet_coreSourceLU128Inst coremarkerCopyInst anycast
-          n
+          i
       if b
       then
         routes.subnets_valid6_loop fictionet_coreSourceLU128Inst

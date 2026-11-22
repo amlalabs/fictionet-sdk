@@ -196,15 +196,9 @@ fn ours_send(
     let mut p = packets.take(8 + payload.len()).expect("a free slot");
     p.as_mut()[8..].copy_from_slice(payload);
     let (source, destination) = if ipv6 {
-        (
-            Address::V6(u128::from_be_bytes(HOST6)),
-            Address::V6(u128::from_be_bytes(PEER6)),
-        )
+        (Address::V6(HOST6), Address::V6(PEER6))
     } else {
-        (
-            Address::V4(u32::from_be_bytes(HOST4)),
-            Address::V4(u32::from_be_bytes(PEER4)),
-        )
+        (Address::V4(HOST4), Address::V4(PEER4))
     };
     let mut ask = FromIter(core::iter::once(Down(Ask::Echo {
         source,

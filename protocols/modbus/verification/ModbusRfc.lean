@@ -614,6 +614,86 @@ theorem encode_mask_write_encodes_rfc (v : modbus.MaskWrite) :
   obtain ⟨e, he, hw⟩ := encode_mask_write_rfc v
   exact ⟨e, he, _, (ModbusMaskEmit.encodeRequestSound v e he).2, hw⟩
 
+/-! ## Responses the crate writes ([APP] 4.1, 6.16, 7; [TCP] 4.4.1.3) -/
+
+/-- The exception encoder on every function byte and code, against every
+valid request. It refuses only function bytes below 128, which start no
+exception response to any request. Otherwise it writes the two bytes it
+was given, and `decodeResponse` reads them back as an exception response to
+`q` (`EncodesResponse`) exactly when the function byte is the request
+function code plus 0x80 and the code is one a server may give for `q`. -/
+theorem encode_exception_decodes_rfc (q : Modbus.Request) (hq : q.Valid) (fc code : U8) :
+    ∃ out, modbus.encode_exception fc code = ok out ∧ match out with
+      | none => fc.val < 128 ∧ ∀ c : U8, ¬ Modbus.EncodesResponse q (.exception fc.val c) [fc, c]
+      | some e =>
+          (Modbus.EncodesResponse q (.exception fc.val code) [fc, code] ↔
+            fc.val = Modbus.exceptionFunctionCode q.functionCode ∧
+              ∃ x, Modbus.ExceptionCode.ofByte? code = some x ∧ q.raises x = true) ∧
+          ∀ room : Slice U8, 2 ≤ room.length →
+            ∃ (n : Usize) (e' : emit.PutArray 2#usize) (room' : Slice U8),
+              (emit.PutArray.Insts.Fictionet_codecEmitEmit 2#usize).emit e room =
+                ok ((n, true), e', room') ∧
+              room'.val = [fc, code] ++ room.val.drop 2 := by
+  have hfc := Modbus.RoundTrip.functionCode_lt q hq
+  have hdec := Modbus.RoundTrip.decodeRequest_encode q hq
+  have hlen : ∀ c : U8, ¬ ([fc, c].length > Modbus.maxPduLength) := by
+    intro c
+    simp [Modbus.maxPduLength]
+  obtain ⟨out, ho, h⟩ := encode_exception_rfc fc code
+  refine ⟨out, ho, ?_⟩
+  cases out with
+  | none =>
+    refine ⟨h, fun c hc => ?_⟩
+    unfold Modbus.EncodesResponse Modbus.decodeResponse at hc
+    rw [hdec] at hc
+    have hx : ¬ fc.val = Modbus.exceptionFunctionCode q.functionCode := by
+      unfold Modbus.exceptionFunctionCode
+      omega
+    simp only [beq_self_eq_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hlen c,
+      hx] at hc
+    by_cases hn : fc.val = q.functionCode
+    · simp only [hn, ↓reduceIte] at hc
+      cases hd : Modbus.decodeNormal q [fc, c] [c] <;> simp [hd, Except.map] at hc
+    · simp [hn] at hc
+  | some e =>
+    obtain ⟨h128, hw⟩ := h
+    rw [ModbusException.exceptionFcByte_self fc h128] at hw
+    refine ⟨?_, hw⟩
+    unfold Modbus.EncodesResponse Modbus.decodeResponse
+    rw [hdec]
+    have hn : ¬ fc.val = q.functionCode := by omega
+    simp only [beq_self_eq_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hlen code, hn]
+    by_cases hx : fc.val = Modbus.exceptionFunctionCode q.functionCode
+    · simp only [hx, ↓reduceIte, true_and]
+      cases hb : Modbus.ExceptionCode.ofByte? code with
+      | none => simp
+      | some x => by_cases hr : q.raises x = true <;> simp [hr]
+    · simp [hx]
+
+/-- The Mask Write Register encoder (22) also writes the normal response,
+"an echo of the request" ([APP] 6.16): bytes that `decodeResponse` reads
+back, against the request it holds, as that request's normal response
+(`EncodesResponse`). -/
+theorem encode_mask_write_response_rfc (v : modbus.MaskWrite) :
+    ∃ e, modbus.encode_mask_write v = ok (some e) ∧
+      ∃ wire, Modbus.EncodesResponse (.maskWriteRegister
+          (core.num.U16.from_be_bytes v.address).val (core.num.U16.from_be_bytes v.and_mask).val
+          (core.num.U16.from_be_bytes v.or_mask).val)
+        (.normal (.maskWriteRegister
+          (core.num.U16.from_be_bytes v.address).val (core.num.U16.from_be_bytes v.and_mask).val
+          (core.num.U16.from_be_bytes v.or_mask).val)) wire ∧
+        ∀ room : Slice U8, 7 ≤ room.length →
+          ∃ (n : Usize) (e' : emit.PutArray 7#usize) (room' : Slice U8),
+            (emit.PutArray.Insts.Fictionet_codecEmitEmit 7#usize).emit e room =
+              ok ((n, true), e', room') ∧
+            room'.val = wire ++ room.val.drop 7 := by
+  obtain ⟨e, he, hw⟩ := encode_mask_write_rfc v
+  have hq := Modbus.RoundTrip.decodeRequest_valid (ModbusMaskEmit.encodeRequestSound v e he).2
+  exact ⟨e, he, _, Modbus.RoundTrip.encodes_reply _ hq (.maskWriteRegister _ _ _) ⟨rfl, rfl, rfl⟩,
+    hw⟩
+
+#print axioms encode_exception_decodes_rfc
+#print axioms encode_mask_write_response_rfc
 #print axioms encode_adu_encodes_rfc
 #print axioms frame_encode_adu_rfc
 #print axioms frame_stream_rfc

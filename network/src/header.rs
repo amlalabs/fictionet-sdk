@@ -48,7 +48,7 @@ const fn ipv4(bytes: &[u8]) -> Option<Address> {
         value = value * 256 + bytes[at] as u32;
         at += 1;
     }
-    Some(Address::V4(value))
+    Some(Address::v4(value))
 }
 
 /// RFC 8200 section 3: a 40-byte fixed header, then exactly the payload
@@ -68,5 +68,5 @@ const fn ipv6(bytes: &[u8]) -> Option<Address> {
         value = value * 256 + bytes[at] as u128;
         at += 1;
     }
-    Some(Address::V6(value))
+    Some(Address::v6(value))
 }

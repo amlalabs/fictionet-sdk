@@ -3,6 +3,7 @@ module
 public import JoseHeaderCodec
 public import FictionetProtoJose.Groups.jwk_key_use
 public import JoseBase64
+public import JoseRfc
 
 /-!
 # The translated JWK reader meets RFC 7517 and RFC 8037
@@ -13,10 +14,11 @@ RFC's `Object` and a map from the trait's handles to RFC `Value`s, as in
 `JoseFieldsRfc`; base64url decoding by the RFC 7515 §2 encoding it inverts.
 
 * `key_members_rfc`: every key `key_members` returns meets RFC 7517 §4 and
-  RFC 8037 §2 JWK validation (`JwkValidation`) with duplicate refusal and
-  the RFC 7515 §2 base64url, its private seed included when present.
+  RFC 8037 §2 JWK validation with the RFC 7515 §2 base64url
+  (`RfcJwkValidation`) and duplicate refusal, its private seed included
+  when present.
 * `public_key_members_rfc`: every key `public_key_members` returns meets
-  `JwkValidation` with no private seed.
+  `RfcJwkValidation` with no private seed.
 -/
 
 @[expose] public section
@@ -218,8 +220,8 @@ theorem key_members_rfc {B J : Type}
       ∃ raw, text.val = JoseProtoSpec.base64url raw ∧ n.val = raw.length ∧ raw.length ≤ output.length ∧
         final.val = raw ++ output.val.drop n.val)
     (key : jwk.Jwk) (accepted : jwk.key_members impl jsonImpl doc source = ok (.Ok key)) :
-    JoseProtoSpec.JwkValidation .reject JoseProtoSpec.base64url members key.public.x.val
-      (key.d.map (·.val)) := by
+    JoseProtoSpec.RfcJwkValidation .reject members key.public.x.val (key.d.map (·.val)) := by
+  unfold JoseProtoSpec.RfcJwkValidation
   unfold jwk.key_members at accepted
   obtain ⟨r, publicRun, accepted⟩ := bind_inv accepted
   cases r with
@@ -272,7 +274,8 @@ theorem public_key_members_rfc {B J : Type}
         final.val = raw ++ output.val.drop n.val)
     (key : jwk.PublicJwk)
     (accepted : jwk.public_key_members impl jsonImpl doc source = ok (.Ok key)) :
-    JoseProtoSpec.JwkValidation .reject JoseProtoSpec.base64url members key.x.val none := by
+    JoseProtoSpec.RfcJwkValidation .reject members key.x.val none := by
+  unfold JoseProtoSpec.RfcJwkValidation
   unfold jwk.public_key_members at accepted
   simp only [lift, bind_ok, member, literal_d] at accepted
   cases hd : handle (utf8 "d") with
