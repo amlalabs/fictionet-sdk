@@ -721,3 +721,75 @@ fn an_anycast_address_is_not_tested() {
         "RFC 4862 5.4: no test of an anycast address"
     );
 }
+
+fn redirect(target: u128, destination: u128, tlla: Option<[u8; 6]>) -> Vec<u8> {
+    let mut m = vec![137, 0, 0, 0, 0, 0, 0, 0];
+    m.extend_from_slice(&target.to_be_bytes());
+    m.extend_from_slice(&destination.to_be_bytes());
+    if let Some(l) = tlla {
+        m.extend(link_option(2, l));
+    }
+    m
+}
+
+/// A packet from `ME` to `destination` through the router: wrapped by the
+/// link, which keeps the destination's first hop.
+fn send_through_router(l: &mut Link, destination: u128) {
+    let ra = icmp6(
+        OURS,
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 1800, 0, 0, Some(PEER), None),
+    );
+    l.arrive(2100, Wire { bytes: &ra });
+    let mut out = vec![0u8; HEADER + 40];
+    out[HEADER] = 0x60;
+    out[HEADER + 8..HEADER + 24].copy_from_slice(&ME.to_be_bytes());
+    out[HEADER + 24..HEADER + 40].copy_from_slice(&destination.to_be_bytes());
+    assert!(
+        l.header(&hop(ROUTER)).is_some(),
+        "the router's address is known"
+    );
+    l.wrap(2100, &hop(ROUTER), &mut out);
+}
+
+#[test]
+fn a_redirect_from_the_first_hop_is_followed() {
+    let mut l = assigned();
+    let far: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0009;
+    send_through_router(&mut l, far);
+    assert_eq!(l.nd.first_hop(far), Some(ROUTER));
+    let m = redirect(YOU, far, Some(OTHER));
+    let f = icmp6(OURS, PEER, ROUTER, ME, 255, &m);
+    assert!(matches!(l.arrive(2200, Wire { bytes: &f }), Arrival::Done));
+    assert_eq!(
+        l.nd.first_hop(far),
+        Some(YOU),
+        "RFC 4861 8.3: subsequent traffic goes to the target"
+    );
+    let en = l.nd.entry(YOU).expect("RFC 4861 8.3: an entry is created");
+    assert!(matches!(en.reach, Reach::Stale));
+    assert_eq!(en.link, OTHER);
+    assert!(
+        matches!(en.router, IsRouter::Yes),
+        "target differs from destination: a router"
+    );
+}
+
+#[test]
+fn a_redirect_from_another_router_is_discarded() {
+    let mut l = assigned();
+    let far: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0009;
+    send_through_router(&mut l, far);
+    let m = redirect(YOU, far, Some(OTHER));
+    let f = icmp6(OURS, OTHER, YOU, ME, 255, &m);
+    l.arrive(2200, Wire { bytes: &f });
+    assert_eq!(
+        l.nd.first_hop(far),
+        Some(ROUTER),
+        "RFC 4861 8.1: not from the first hop"
+    );
+    assert_eq!(l.nd.entry(YOU), None);
+}

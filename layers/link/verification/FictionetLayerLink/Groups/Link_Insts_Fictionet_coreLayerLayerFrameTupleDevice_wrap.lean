@@ -4,9 +4,9 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.discovery_Link_sending6
 public import FictionetLayerLink.Groups.Link_destination
 public import FictionetLayerLink.Groups.write_header
+public import FictionetLayerLink.Groups.Link_wrapping6
 public import FictionetLayerLink.Groups.ether_type
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -51,7 +51,7 @@ def Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.wrap
         | fictionet_core.addresses.Address.V6 a =>
           do
           let i ← lift (core.num.U128.from_be_bytes a)
-          let self2 ← discovery.Link.sending6 { self with medium := m } now i
+          let self2 ← Link.wrapping6 { self with medium := m } now i out
           ok (self2, request.next_hop)
       let i ← ether_type hop
       let out1 ← write_header out «to» self1.address i

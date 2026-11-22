@@ -732,6 +732,77 @@ pub const NO_ROUTER6: Router6 = Router6 {
     until: 0,
 };
 
+/// How many Destination Cache entries the link keeps.
+pub const DESTS6: usize = 8;
+
+/// One Destination Cache entry (RFC 4861 section 5.1): a destination and
+/// the next hop its packets went to, or a Redirect set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Dest6 {
+    /// The destination; zero, the unspecified address, which is never a
+    /// destination (RFC 4291 section 2.5.2), for an empty place.
+    pub destination: u128,
+    /// Its next hop.
+    pub hop: u128,
+}
+
+/// An empty Destination Cache place.
+pub const NO_DEST6: Dest6 = Dest6 {
+    destination: 0,
+    hop: 0,
+};
+
+/// A Redirect's effect on its target's entry (RFC 4861 section 8.3).
+///
+/// With a Target Link-Layer Address `tlla`, an entry is created STALE, or
+/// updated, STALE when the address changed; `IsRouter` is TRUE when the
+/// target is not the destination, else FALSE for a new entry and unchanged
+/// for one there.
+#[must_use]
+pub const fn redirect_learn(
+    target: u128,
+    destination: u128,
+    tlla: Option<[u8; 6]>,
+    e: Option<Entry>,
+) -> Option<Entry> {
+    let on_link = target == destination;
+    match e {
+        None => match tlla {
+            Some(link) => Some(Entry {
+                reach: Reach::Stale,
+                link,
+                router: if on_link { IsRouter::No } else { IsRouter::Yes },
+            }),
+            None => None,
+        },
+        Some(en) => {
+            let router = if on_link { en.router } else { IsRouter::Yes };
+            match tlla {
+                None => Some(Entry {
+                    reach: en.reach,
+                    link: en.link,
+                    router,
+                }),
+                Some(link) => {
+                    if holds(en, link) {
+                        Some(Entry {
+                            reach: en.reach,
+                            link: en.link,
+                            router,
+                        })
+                    } else {
+                        Some(Entry {
+                            reach: Reach::Stale,
+                            link,
+                            router,
+                        })
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// A host's Neighbor Discovery state on one interface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Nd {
@@ -765,6 +836,11 @@ pub struct Nd {
     pub seed: u64,
     /// Counts the changes to the addresses' states and the routers.
     pub generation: u64,
+    /// The Destination Cache.
+    pub dests: [Dest6; DESTS6],
+    /// The place the next new destination takes when none is empty: old
+    /// entries are collected in turn (RFC 4861 section 5.3).
+    pub dest_next: usize,
 }
 
 impl Nd {
@@ -777,6 +853,8 @@ impl Nd {
             own_len: 0,
             cache: [NO_NEIGHBOUR6; NEIGHBOURS6],
             routers: [NO_ROUTER6; ROUTERS6],
+            dests: [NO_DEST6; DESTS6],
+            dest_next: 0,
             base_reachable_ms: REACHABLE_TIME_MS,
             reachable_ms: REACHABLE_TIME_MS,
             retrans_ms: RETRANS_TIMER_MS,
@@ -1035,5 +1113,48 @@ impl Nd {
             at += 1;
         }
         0
+    }
+
+    /// Where `destination` is in the Destination Cache, or `DESTS6`.
+    #[must_use]
+    pub const fn dest_place(&self, destination: u128) -> usize {
+        let mut at = 0;
+        while at < DESTS6 {
+            if self.dests[at].destination == destination {
+                return at;
+            }
+            at += 1;
+        }
+        DESTS6
+    }
+
+    /// The first hop the Destination Cache holds for `destination`.
+    #[must_use]
+    pub const fn first_hop(&self, destination: u128) -> Option<u128> {
+        if destination == 0 {
+            return None;
+        }
+        let at = self.dest_place(destination);
+        if at == DESTS6 {
+            return None;
+        }
+        Some(self.dests[at].hop)
+    }
+
+    /// `destination`'s next hop becomes `hop`: in its place, an empty one,
+    /// or the next old one collected (RFC 4861 section 5.3).
+    pub const fn set_dest(&mut self, destination: u128, hop: u128) {
+        if destination == 0 {
+            return;
+        }
+        let mut at = self.dest_place(destination);
+        if at == DESTS6 {
+            at = self.dest_place(0);
+        }
+        if at == DESTS6 {
+            at = self.dest_next;
+            self.dest_next = (self.dest_next + 1) % DESTS6;
+        }
+        self.dests[at] = Dest6 { destination, hop };
     }
 }

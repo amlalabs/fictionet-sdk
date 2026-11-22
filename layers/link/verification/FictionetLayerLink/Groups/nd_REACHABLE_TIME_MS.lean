@@ -11,6 +11,7 @@ public import FictionetLayerLink.Groups.nd_NO_OWN
 public import FictionetLayerLink.Groups.KEEP_MS
 public import FictionetLayerLink.Groups.NONE
 public import FictionetLayerLink.Groups.NOTHING_OWED
+public import FictionetLayerLink.Groups.nd_NO_DEST6
 public import FictionetLayerLink.Groups.nd_DUP_ADDR_DETECT_TRANSMITS
 public import FictionetLayerLink.Groups.nd_RETRANS_TIMER_MS
 @[expose] public section
@@ -42,6 +43,7 @@ def nd.Nd.new (seed : Std.U64) : Result nd.Nd := do
   let a := Array.repeat 4#usize nd.NO_OWN
   let a1 := Array.repeat 8#usize nd.NO_NEIGHBOUR6
   let a2 := Array.repeat 2#usize nd.NO_ROUTER6
+  let a3 := Array.repeat 8#usize nd.NO_DEST6
   let i ← lift (seed ||| 1#u64)
   let (i1, nd) ←
     nd.Nd.sample_reachable
@@ -60,7 +62,9 @@ def nd.Nd.new (seed : Std.U64) : Result nd.Nd := do
         solicitations := 0#u8,
         solicit_at := core.num.U64.MAX,
         seed := i,
-        generation := 0#u64
+        generation := 0#u64,
+        dests := a3,
+        dest_next := 0#usize
       } nd.REACHABLE_TIME_MS
   ok { nd with reachable_ms := i1 }
 

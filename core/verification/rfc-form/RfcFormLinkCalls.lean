@@ -349,6 +349,12 @@ inductive Ev where
   | resolve (t : Nat) (a : Ip6)
   /-- IP's send of an IPv6 datagram to the next hop `hop`, as the frame `w`. -/
   | send6 (f : StackBoundary.Frame) (hop : Ip6) (r : Request) (w : Bytes)
+  /-- Garbage collection of the Neighbor Cache entry of `a` (RFC 4861
+  section 5.3). -/
+  | collect (a : Ip6)
+  /-- Garbage collection of the Destination Cache entry of `d` (RFC 4861
+  section 5.3). -/
+  | collectDest (d : Ip6)
   /-- Router `a`'s lifetime ends at `t`. -/
   | routerExpires (t : Nat) (a : Ip6)
   /-- Address lifetimes at `t` (`Ages`). -/
@@ -435,11 +441,14 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       q' = { q.at t with nd := (q.nd.setEntry t a r.1 false).act a r.2 }
   | .send6 f hop r w, q' => hop.toList = f.nextHop ∧ r.src = c.station.recog.station ∧
       Ipv6Encodes q.nd.vars.linkMtu hop f.bytes r w ∧
-      if isMulticast hop then q' = q else
+      let q₁ := { q with nd := { q.nd with dest := q.nd.dest.sent (ip6At f.bytes 24) hop } }
+      if isMulticast hop then q' = q₁ else
       ∃ en m, q.nd.cache hop = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some m ∧
         r.dst = m ∧
         let s := nudStep (some en) (.send en.isRouter)
-        q' = { q with nd := (q.nd.setEntry q.arp.clock hop s.1 false).act hop s.2 }
+        q' = { q₁ with nd := (q₁.nd.setEntry q.arp.clock hop s.1 false).act hop s.2 }
+  | .collect a, q' => q' = { q with nd := q.nd.setEntry q.arp.clock a none false }
+  | .collectDest d, q' => q' = { q with nd := { q.nd with dest := q.nd.dest.collect d } }
   | .routerExpires t a, q' => q.arp.clock ≤ t ∧ ∃ d, q.nd.routers a = some d ∧ d ≤ t ∧
       q' = { q.at t with nd := { q.nd with
         routers := fun x => if x = a then none else q.nd.routers x

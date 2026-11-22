@@ -30,7 +30,9 @@ def xNd : nd.Nd :=
     solicitations := 0#u8
     solicit_at := core.num.U64.MAX
     seed := 1#u64
-    generation := 0#u64 }
+    generation := 0#u64
+    dests := Std.Array.repeat 8#usize nd.NO_DEST6
+    dest_next := 0#usize }
 
 /-- The link as station X: Ethernet at `xMac` (2:0:0:0:0:1), an empty cache. -/
 def x : Link :=

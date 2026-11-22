@@ -8,6 +8,7 @@ public import FictionetLayerLink.Groups.nd_NEIGHBOURS6
 public import FictionetLayerLink.Groups.nd_Event
 public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
+public import FictionetLayerLink.Groups.nd_Nd_set_dest
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,14 +30,17 @@ namespace fictionet_layer_link
     Source: 'layers/link/src/discovery.rs'
     Visibility: public -/
 def discovery.Link.sending6
-  (self : Link) (now : Std.U64) (address : Std.U128) : Result Link := do
-  let «at» ← nd.Nd.place self.nd address
+  (self : Link) (now : Std.U64) (address : Std.U128) (destination : Std.U128) :
+  Result Link
+  := do
+  let n ← nd.Nd.set_dest self.nd destination address
+  let «at» ← nd.Nd.place n address
   if «at» = nd.NEIGHBOURS6
-  then ok self
+  then ok { self with nd := n }
   else
-    let n ← Array.index_usize self.nd.cache «at»
+    let n1 ← Array.index_usize n.cache «at»
     let (r, b) ←
-      match n.entry.reach with
+      match n1.entry.reach with
       | nd.Reach.Incomplete => ok (nd.Reach.Incomplete, false)
       | nd.Reach.Reachable => ok (nd.Reach.Reachable, false)
       | nd.Reach.Stale => ok (nd.Reach.Stale, true)
@@ -45,10 +49,10 @@ def discovery.Link.sending6
     if b
     then
       let (after, actions) ←
-        nd.nud_step (some { n.entry with reach := r }) (nd.Event.Send
-          n.entry.router)
-      discovery.Link.apply6 self now address after actions
+        nd.nud_step (some { n1.entry with reach := r }) (nd.Event.Send
+          n1.entry.router)
+      discovery.Link.apply6 { self with nd := n } now address after actions
         discovery.Confirmed.No
-    else ok self
+    else ok { self with nd := n }
 
 end fictionet_layer_link

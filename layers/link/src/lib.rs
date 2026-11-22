@@ -762,6 +762,20 @@ impl Link {
         self.client(be16(octets, 16), cast, &octets[HEADER + 4..])
     }
 
+    /// IP's IPv6 packet in `out`, behind the header, goes to the neighbour
+    /// `hop`: Neighbor Discovery notes it with the packet's Destination
+    /// Address (RFC 8200 section 3).
+    #[cold]
+    #[inline(never)]
+    fn wrapping6(&mut self, now: u64, hop: u128, out: &[u8]) {
+        let destination = if out.len() >= HEADER + ndwire::IPV6_HEADER {
+            ndwire::be128(out, HEADER + 24)
+        } else {
+            0
+        };
+        self.sending6(now, hop, destination);
+    }
+
     /// An ARP packet from a frame, read at the link's time. While the queue
     /// of frames owed is full the packet is not read: the link owes the
     /// layer below a frame and has no room for a reply, and the packet is
@@ -989,7 +1003,7 @@ impl Layer for Link {
             return;
         };
         if let Address::V6(a) = hop {
-            self.sending6(now, u128::from_be_bytes(a));
+            self.wrapping6(now, u128::from_be_bytes(a), out);
         }
         let address = self.address;
         write_header(out, to, address, ether_type(&hop));

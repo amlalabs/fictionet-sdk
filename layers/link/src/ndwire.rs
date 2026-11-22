@@ -21,7 +21,8 @@ const ROUTING: u8 = 43;
 const DESTINATION: u8 = 60;
 
 /// Big-endian 128 bits at `at`.
-const fn be128(b: &[u8], at: usize) -> u128 {
+#[must_use]
+pub const fn be128(b: &[u8], at: usize) -> u128 {
     let mut value = 0u128;
     let mut i = 0;
     while i < 16 {
@@ -143,8 +144,8 @@ impl ndp::ReceiverView for View<'_> {
     fn tentative(&self, target: u128) -> bool {
         self.nd.own_in(target, OwnState::Tentative)
     }
-    fn first_hop(&self, _: u128) -> Option<u128> {
-        None
+    fn first_hop(&self, destination: u128) -> Option<u128> {
+        self.nd.first_hop(destination)
     }
     fn configured_mtu(&self) -> Option<u32> {
         None

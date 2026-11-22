@@ -6,6 +6,7 @@ public import FictionetLayerLink.Groups.nd_Loopback_Insts_CoreCmpPartialEqLoopba
 public import FictionetLayerLink.Groups.nd_Own_Insts_CoreCmpPartialEqOwn_eq
 public import FictionetLayerLink.Groups.nd_Neighbour6_Insts_CoreCmpPartialEqNeighbour6_eq
 public import FictionetLayerLink.Groups.nd_Router6_Insts_CoreCmpPartialEqRouter6_eq
+public import FictionetLayerLink.Groups.nd_Dest6_Insts_CoreCmpPartialEqDest6_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -67,8 +68,19 @@ def nd.Nd.Insts.CoreCmpPartialEqNd.eq
                                 self.routers other.routers
                             if b2
                             then
-                              nd.Loopback.Insts.CoreCmpPartialEqLoopback.eq
-                                self.loopback other.loopback
+                              let b3 ←
+                                nd.Loopback.Insts.CoreCmpPartialEqLoopback.eq
+                                  self.loopback other.loopback
+                              if b3
+                              then
+                                let b4 ←
+                                  core.array.equality.PartialEqArray.eq
+                                    nd.Dest6.Insts.CoreCmpPartialEqDest6
+                                    self.dests other.dests
+                                if b4
+                                then ok (self.dest_next = other.dest_next)
+                                else ok false
+                              else ok false
                             else ok false
                           else ok false
                         else ok false

@@ -14,7 +14,7 @@ public import FictionetLayerLink.Groups.Link_schedule
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.nd_Nd_entry
 public import FictionetLayerLink.Groups.nd_Nd_draw
-public import FictionetLayerLink.Groups.nd_same_link
+public import FictionetLayerLink.Groups.nd_ra_learn
 public import FictionetLayerLink.Groups.nd_MAX_ETHERNET_MTU
 public import FictionetLayerLink.Groups.nd_MIN_LINK_MTU
 public import FictionetLayerLink.Groups.discovery_Link_router_place_loop
@@ -118,27 +118,29 @@ def discovery.Link.router_advertised
       then ok { self1 with nd := { self1.nd with cur_hop_limit } }
       else ok self1
     let reachable ← lift (core.convert.num.FromU64U32.from reachable_time)
-    let (a, i, a1, a2, i1, i2, i3, i4, i5, i6, l, i7, i8, i9, i10) ←
+    let (a, i, a1, a2, i1, i2, i3, i4, i5, i6, l, i7, i8, i9, i10, a3, i11) ←
       if (reachable != 0#u64) && (reachable != self2.nd.base_reachable_ms)
       then
         do
-        let (i11, n) ←
+        let (i12, n) ←
           nd.Nd.sample_reachable
             { self2.nd with base_reachable_ms := reachable } reachable
-        ok (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, i11,
+        ok (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, i12,
           n.retrans_ms, n.cur_hop_limit, n.link_mtu, n.dad_transmits,
-          n.loopback, n.solicitations, n.solicit_at, n.seed, n.generation)
+          n.loopback, n.solicitations, n.solicit_at, n.seed, n.generation,
+          n.dests, n.dest_next)
       else
         ok (self2.nd.own, self2.nd.own_len, self2.nd.cache, self2.nd.routers,
           self2.nd.base_reachable_ms, self2.nd.reachable_ms,
           self2.nd.retrans_ms, self2.nd.cur_hop_limit, self2.nd.link_mtu,
           self2.nd.dad_transmits, self2.nd.loopback, self2.nd.solicitations,
-          self2.nd.solicit_at, self2.nd.seed, self2.nd.generation)
-    let i11 ←
+          self2.nd.solicit_at, self2.nd.seed, self2.nd.generation,
+          self2.nd.dests, self2.nd.dest_next)
+    let i12 ←
       if retrans_timer != 0#u32
       then ok (core.convert.num.FromU64U32.from retrans_timer)
       else ok i3
-    let i12 ←
+    let i13 ←
       if (read.mtu >= nd.MIN_LINK_MTU) && (read.mtu <= nd.MAX_ETHERNET_MTU)
       then ok read.mtu
       else ok i5
@@ -155,15 +157,17 @@ def discovery.Link.router_advertised
                 routers := a2,
                 base_reachable_ms := i1,
                 reachable_ms := i2,
-                retrans_ms := i11,
+                retrans_ms := i12,
                 cur_hop_limit := i4,
-                link_mtu := i12,
+                link_mtu := i13,
                 dad_transmits := i6,
                 loopback := l,
                 solicitations := i7,
                 solicit_at := i8,
                 seed := i9,
-                generation := i10
+                generation := i10,
+                dests := a3,
+                dest_next := i11
               }
         } now envelope.source router_lifetime
     if router_lifetime != 0#u16
