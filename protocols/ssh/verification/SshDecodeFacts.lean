@@ -158,4 +158,77 @@ theorem inv_kexinit (ctx : Ctx) (body : Bytes) (M : Msg) (h : decodeMsg ctx (20 
   refine ⟨_, _, rfl, rfl, by assumption, ?_, by assumption, by assumption, by assumption, by assumption, by assumption, by assumption, by assumption, by assumption, by assumption, by assumption⟩
   simp only [List.append_nil, List.append_assoc, List.cons_append]
 
+/-! ## Octets after a transport message
+
+A transport message is exactly its listed fields, so octets after them are
+`DecodeError.trailing` (the spec's reading of RFC 4253 sections 7.1, 10 and
+11, stated in its header). -/
+
+theorem pEnd_cons (r : UInt8) (rs : Bytes) : pEnd (r :: rs) = .error .trailing := rfl
+
+set_option hygiene false in
+/-- Reads the fields of `h`, then runs the decoder over them and the octets
+after them. -/
+local macro "trail_tac" : tactic => `(tactic|
+  (rw [decodeMsg_cons, run'_ok] at h
+   obtain ⟨r0, h⟩ := h
+   simp only [pBody, UInt8.reduceToNat] at h
+   simp only [bind_ok, pure_ok, pEnd_iff, pU32_iff, pStr_iff, pBool_iff, pNameList_iff, pTake_iff,
+     Option.some.injEq, reduceCtorEq, ↓reduceIte] at h
+   casesm* _ ∧ _, ∃ _, _
+   subst_vars
+   simp (disch := first | omega | decide | assumption) only [decodeMsg_cons, pBody,
+     UInt8.reduceToNat, StateT.run', bind, StateT.bind, List.append_assoc, List.cons_append,
+     List.nil_append, List.append_nil, pU32_enc, pStr_enc, pNameList_enc, pTake_append', pBool_cons,
+     pEnd_cons, Except.bind, pure, StateT.pure, Except.pure, Functor.map, StateT.map, Except.map]))
+
+theorem trail_disconnect (ctx : Ctx) (X : Bytes) (M : Msg) (r : UInt8) (rs : Bytes)
+    (h : decodeMsg ctx (1 :: X) = .ok M) : decodeMsg ctx (1 :: (X ++ r :: rs)) = .error .trailing := by
+  trail_tac
+
+theorem trail_ignore (ctx : Ctx) (X : Bytes) (M : Msg) (r : UInt8) (rs : Bytes)
+    (h : decodeMsg ctx (2 :: X) = .ok M) : decodeMsg ctx (2 :: (X ++ r :: rs)) = .error .trailing := by
+  trail_tac
+
+theorem trail_unimplemented (ctx : Ctx) (X : Bytes) (M : Msg) (r : UInt8) (rs : Bytes)
+    (h : decodeMsg ctx (3 :: X) = .ok M) : decodeMsg ctx (3 :: (X ++ r :: rs)) = .error .trailing := by
+  trail_tac
+
+theorem trail_debug (ctx : Ctx) (X : Bytes) (M : Msg) (r : UInt8) (rs : Bytes)
+    (h : decodeMsg ctx (4 :: X) = .ok M) : decodeMsg ctx (4 :: (X ++ r :: rs)) = .error .trailing := by
+  trail_tac
+
+theorem trail_service_request (ctx : Ctx) (X : Bytes) (M : Msg) (r : UInt8) (rs : Bytes)
+    (h : decodeMsg ctx (5 :: X) = .ok M) : decodeMsg ctx (5 :: (X ++ r :: rs)) = .error .trailing := by
+  trail_tac
+
+theorem trail_service_accept (ctx : Ctx) (X : Bytes) (M : Msg) (r : UInt8) (rs : Bytes)
+    (h : decodeMsg ctx (6 :: X) = .ok M) : decodeMsg ctx (6 :: (X ++ r :: rs)) = .error .trailing := by
+  trail_tac
+
+theorem trail_kexinit (ctx : Ctx) (X : Bytes) (M : Msg) (r : UInt8) (rs : Bytes)
+    (h : decodeMsg ctx (20 :: X) = .ok M) : decodeMsg ctx (20 :: (X ++ r :: rs)) = .error .trailing := by
+  trail_tac
+
+theorem trail_newkeys (ctx : Ctx) (X : Bytes) (M : Msg) (r : UInt8) (rs : Bytes)
+    (h : decodeMsg ctx (21 :: X) = .ok M) : decodeMsg ctx (21 :: (X ++ r :: rs)) = .error .trailing := by
+  trail_tac
+
+/-- Octets after a transport message make the payload `DecodeError.trailing`
+in every context. -/
+theorem dec_trailing (ctx : Ctx) (k : UInt8) (X R : Bytes) (M : Msg)
+    (hk : k.toNat ∈ [1, 2, 3, 4, 5, 6, 20, 21]) (h : decodeMsg ctx (k :: X) = .ok M) (hR : R ≠ []) :
+    decodeMsg ctx (k :: (X ++ R)) = .error .trailing := by
+  obtain ⟨r, rs, rfl⟩ := List.exists_cons_of_ne_nil hR
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
+  rcases hk with hk | hk | hk | hk | hk | hk | hk | hk <;> rw [u8 hk] at h ⊢
+  · exact trail_disconnect ctx X M r rs h
+  · exact trail_ignore ctx X M r rs h
+  · exact trail_unimplemented ctx X M r rs h
+  · exact trail_debug ctx X M r rs h
+  · exact trail_service_request ctx X M r rs h
+  · exact trail_service_accept ctx X M r rs h
+  · exact trail_kexinit ctx X M r rs h
+  · exact trail_newkeys ctx X M r rs h
+
 end SshDecodeFacts
