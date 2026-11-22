@@ -241,8 +241,9 @@ fn message_of(h: &V6, at: usize, d: &[u8]) -> Option<icmp::Message> {
 }
 
 /// Whether an `ICMPv6` message is an error IP hands to a transport:
-/// Destination Unreachable, Packet Too Big, Time Exceeded and Parameter
-/// Problem (RFC 4443 sections 3.1 to 3.4, 2.4 (a)).
+/// Destination Unreachable, Packet Too Big, Time Exceeded, Parameter
+/// Problem, or any unknown error type below 128 (RFC 4443 sections 3.1 to
+/// 3.4, 2.4 (a)).
 const fn error_kind(message: icmp::Message) -> bool {
     matches!(
         message,
@@ -250,7 +251,7 @@ const fn error_kind(message: icmp::Message) -> bool {
             | icmp::Message::V6PacketTooBig { .. }
             | icmp::Message::V6TimeExceeded { .. }
             | icmp::Message::V6ParameterProblem { .. }
-    )
+    ) || matches!(message, icmp::Message::V6Unknown { kind, .. } if kind < 128)
 }
 
 /// An `ICMPv6` message to this node, checked (RFC 4443 section 2.3): an
@@ -300,6 +301,9 @@ fn icmp<'a, M: Memory>(
 /// not possible to retrieve the upper-layer protocol type from the `ICMPv6`
 /// message, the `ICMPv6` message is silently dropped").
 fn quoted<'a>(h: &V6, at: usize, fragments: bool, d: &'a [u8]) -> Option<Above<'a>> {
+    if h.end < at + 8 {
+        return None;
+    }
     let q = &d[at + 8..h.end];
     let Some(original) = ipv6::fixed(q) else {
         return None;

@@ -465,6 +465,49 @@ fn a_send_ip_can_never_make_is_refused_with_sends_error() {
         matches!(l.header(&mixed), Sending::Never(SendRefusal::Arguments)),
         "two families"
     );
+    let mut zero_ttl = send(ME, YOU);
+    zero_ttl.hop_limit = Some(0);
+    assert!(
+        matches!(l.header(&zero_ttl), Sending::Never(SendRefusal::Arguments)),
+        "RFC 1122 3.2.1.7: TTL must not be zero"
+    );
+    assert!(
+        matches!(
+            l.header(&send(YOU, YOU)),
+            Sending::Never(SendRefusal::Arguments)
+        ),
+        "RFC 1122 3.2.1.3: source must be one of the host's addresses"
+    );
+    assert!(
+        matches!(
+            l.header(&send(ME, 0x7f00_0001)),
+            Sending::Never(SendRefusal::Arguments)
+        ),
+        "RFC 1122 3.2.1.3 (g): loopback destination"
+    );
+}
+
+#[test]
+fn source_quench_is_discarded_and_unknown_icmp6_error_goes_up() {
+    let mut l = ip();
+    // RFC 6633 section 8: ICMP Source Quench (type 4) MUST be silently discarded.
+    let mut sq = vec![4, 0, 0, 0, 0, 0, 0, 0];
+    sq.extend_from_slice(&v4(17, ME, YOU, &[0; 8]));
+    let sum = internet(&sq);
+    sq[2..4].copy_from_slice(&sum.to_be_bytes());
+    assert!(matches!(
+        arrive4(&mut l, &v4(1, YOU, ME, &sq)),
+        Arrival::Done
+    ));
+    // RFC 4443 section 2.4 (a): unknown ICMPv6 error (< 128) MUST go up.
+    let mut err6 = vec![100, 0, 0, 0, 0, 0, 0, 0];
+    err6.extend_from_slice(&v6(17, ME6, YOU6, &[0; 8]));
+    let csum = fictionet_proto_ip::icmp::checksum6(YOU6, ME6, &err6);
+    err6[2..4].copy_from_slice(&csum.to_be_bytes());
+    assert!(matches!(
+        arrive6(&mut l, &v6(58, YOU6, ME6, &err6)),
+        Arrival::Up(Up::Upward(Upward::Error { protocol: 17, .. }))
+    ));
 }
 
 #[test]

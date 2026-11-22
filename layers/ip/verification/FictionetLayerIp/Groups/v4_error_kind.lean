@@ -26,7 +26,7 @@ def v4.error_kind
   match message with
   | fictionet_proto_ip.icmp.Message.V4EchoReply _ => ok false
   | fictionet_proto_ip.icmp.Message.V4DestinationUnreachable _ _ => ok true
-  | fictionet_proto_ip.icmp.Message.V4SourceQuench => ok true
+  | fictionet_proto_ip.icmp.Message.V4SourceQuench => ok false
   | fictionet_proto_ip.icmp.Message.V4Redirect _ _ => ok false
   | fictionet_proto_ip.icmp.Message.V4EchoRequest _ => ok false
   | fictionet_proto_ip.icmp.Message.V4TimeExceeded _ => ok true

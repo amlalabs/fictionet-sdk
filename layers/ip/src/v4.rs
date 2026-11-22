@@ -194,10 +194,7 @@ fn deliver<'a, M: Memory>(
     d: &'a [u8],
 ) -> Arrival<Above<'a>, Taken> {
     if h.protocol == ICMP {
-        if matches!(arrived.cast, Cast4::Ours) {
-            return icmp(host, now, arrived, d);
-        }
-        return Arrival::Done;
+        return icmp(host, now, arrived, d);
     }
     let datagram = datagram(host, h, arrived.cast, arrived.link, &d[..h.total_len]);
     Arrival::Up(Up::Upward(Upward::Transport {
@@ -263,25 +260,24 @@ fn message_of(h: &V4, d: &[u8]) -> Option<icmp::Message> {
 }
 
 /// Whether an ICMP message is an error IP hands to a transport:
-/// Destination Unreachable, Source Quench, Time Exceeded, Parameter
-/// Problem (RFC 1122 sections 3.2.2.1 to 3.2.2.5; RFC 6633 3 lets IP pass a
-/// Source Quench on, for the transport to discard).
+/// Destination Unreachable, Time Exceeded, Parameter Problem (RFC 1122
+/// sections 3.2.2.1, 3.2.2.4, 3.2.2.5; RFC 6633 section 8 requires hosts
+/// to silently discard received Source Quench messages).
 const fn error_kind(message: icmp::Message) -> bool {
     matches!(
         message,
         icmp::Message::V4DestinationUnreachable { .. }
-            | icmp::Message::V4SourceQuench
             | icmp::Message::V4TimeExceeded { .. }
             | icmp::Message::V4ParameterProblem { .. }
     )
 }
 
 /// An ICMP message to this host, checked (RFC 792: its checksum; RFC
-/// 1122 section 3.2.2): an Echo answered, an error handed to the
-/// transport whose datagram it quotes (RFC 1122 section 3.2.2: "the IP
-/// protocol number MUST be extracted from the original header and used to
-/// select the appropriate transport protocol entity"), anything else
-/// dropped.
+/// 1122 section 3.2.2): an Echo to one of this host's addresses answered,
+/// an error handed to the transport whose datagram it quotes (RFC 1122
+/// section 3.2.2: "the IP protocol number MUST be extracted from the
+/// original header and used to select the appropriate transport protocol
+/// entity"), anything else dropped.
 // Off the datagram path: kept out of line so `deliver` stays small enough
 // to inline wherever it is called.
 #[inline(never)]
@@ -301,13 +297,15 @@ fn icmp<'a, M: Memory>(
         return Arrival::Done;
     };
     if let icmp::Message::V4EchoRequest(request) = message {
-        echo(host, &h, request, d);
+        if matches!(arrived.cast, Cast4::Ours) {
+            echo(host, &h, request, d);
+        }
         return Arrival::Done;
     }
     if !error_kind(message) {
         return Arrival::Done;
     }
-    match quoted(&h, arrived.fragments, d) {
+    match quoted(host, &h, arrived, d) {
         Some(e) => Arrival::Up(e),
         None => Arrival::Done,
     }
@@ -315,20 +313,30 @@ fn icmp<'a, M: Memory>(
 
 /// An ICMP error in the datagram `d` that `h` describes: it goes up to the
 /// transport of the quoted datagram's protocol, its octets read in place
-/// (RFC 792: "Internet Header + 64 bits of Original Data Datagram"), when
-/// the quote holds that header and the eight octets after it.
-fn quoted<'a>(h: &V4, fragments: bool, d: &'a [u8]) -> Option<Above<'a>> {
+/// (RFC 1122 section 3.2.2: "the IP protocol number MUST be extracted from
+/// the original header and used to select the appropriate transport
+/// protocol entity").
+fn quoted<'a, M: Memory>(
+    host: &Host<M>,
+    h: &V4,
+    arrived: Arrived,
+    d: &'a [u8],
+) -> Option<Above<'a>> {
     let quote = &d[h.header_len + 8..h.total_len];
     let Some(original) = ipv4::quoted(quote) else {
         return None;
     };
     let header = original.header_len;
-    if header + 8 > quote.len() {
-        return None;
-    }
     let protocol = original.protocol;
     let message = &d[h.header_len..h.total_len];
     let destination = Address::v4(h.destination);
+    let spec_dest = if matches!(arrived.cast, Cast4::Ours) {
+        Some(destination)
+    } else if host.v4_len > 0 {
+        Some(Address::v4(host.v4.as_ref()[0].address))
+    } else {
+        None
+    };
     Some(Up::Upward(Upward::Error {
         protocol,
         e: TransportError {
@@ -336,9 +344,9 @@ fn quoted<'a>(h: &V4, fragments: bool, d: &'a [u8]) -> Option<Above<'a>> {
                 source: Address::v4(h.source),
                 destination,
                 hop_limit: h.ttl,
-                fragment_header: fragments,
+                fragment_header: arrived.fragments,
                 header: &d[..h.header_len],
-                spec_dest: Some(destination),
+                spec_dest,
                 bytes: message,
             },
             protocol,
@@ -571,16 +579,13 @@ pub fn held<'a, M: Memory>(host: &Host<M>, cast: LinkCast, unit: &'a [u8]) -> Op
             d: datagram(host, &h, arrived.cast, arrived.link, &unit[..h.total_len]),
         }));
     }
-    if !matches!(arrived.cast, Cast4::Ours) {
-        return None;
-    }
     let Some(message) = message_of(&h, unit) else {
         return None;
     };
     if !error_kind(message) {
         return None;
     }
-    quoted(&h, true, unit)
+    quoted(host, &h, arrived, unit)
 }
 
 /// Reassembly of slot `at` timed out with its first fragment in hand:
@@ -614,6 +619,9 @@ pub fn refused<M: Memory>(host: &mut Host<M>, now: u64, cast: LinkCast, p: &[u8]
     let Some(h) = taken(p) else {
         return;
     };
+    if h.protocol == ICMP {
+        return;
+    }
     let code = match why {
         Refused::Protocol => 2,
         Refused::Port => 3,
