@@ -232,6 +232,8 @@ public import FictionetProtoHttp1.Groups.http1_send_protocol_matches
 public import FictionetProtoHttp1.Groups.http1_send_digits_loop
 public import FictionetProtoHttp1.Groups.http1_send_imf_fixdate_loop0
 public import FictionetProtoHttp1.Groups.http1_send_token_list
+public import FictionetProtoHttp1.Groups.http1_send_skip_zeros_loop
+public import FictionetProtoHttp1.Groups.http1_send_digits_less_loop
 public import FictionetProtoHttp1.Groups.http1_send_media_type_loop
 public import FictionetProtoHttp1.Groups.http1_send_list_based
 public import FictionetProtoHttp1.Groups.http1_send_Names_impl_repeated

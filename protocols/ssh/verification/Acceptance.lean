@@ -1,6 +1,7 @@
 import RfcAcceptance
 import SshRfc
 import SshRfcCheck
+import SshRfcMessagesCheck
 
 /-! # RFC acceptance: the SSH codec
 
@@ -41,6 +42,18 @@ open fictionet_proto_ssh
   (refutes := SshRfcCheck.ident_line_refuted)
   (pin := 17604468707339112257)
 
+#rfc_acceptance SshRfcMessages.message_parse_rfc
+  (witness := SshRfcMessagesCheck.message_witness)
+  (mutant ssh.Message.parse := SshRfcMessagesCheck.parseNever)
+  (refutes := fun claim => SshRfcMessagesCheck.never_refutes _ (fun _ h => h) claim)
+  (pin := 3890190825687729567)
+
+#rfc_acceptance SshRfcMessages.check_mpint_rfc
+  (witness := SshRfcMessagesCheck.mpint_witness)
+  (mutant ssh.check_mpint := SshRfcMessagesCheck.mpintAlways)
+  (refutes := fun claim => SshRfcMessagesCheck.mpint_refuted _ (fun _ h => h.1) claim)
+  (pin := 3624611253359024339)
+
 #rfc_coverage (spec := SshProtoSpec)
   Ssh.SendPacket => SshRfc.seal_rfc
   Ssh.RecvPacketForm => SshRfc.open_rfc
@@ -48,9 +61,9 @@ open fictionet_proto_ssh
   Ssh.recvServerIdent => SshRfc.recv_server_ident_rfc
   Ssh.identLine => SshRfc.ident_line_rfc
   Ssh.Ident.SendValid => SshRfc.ident_line_rfc
-  Ssh.decodeMsg => not covered
+  Ssh.decodeMsg => SshRfcMessages.message_parse_rfc
   Ssh.encodeMsg => not covered
-  Ssh.RecvAllowed => not covered
+  Ssh.RecvAllowed => SshRfcMessages.message_parse_rfc
   Ssh.Msg.SendValid => not covered
   Ssh.decodeHostKey => not covered
   Ssh.decodeSignature => not covered
@@ -71,7 +84,7 @@ open fictionet_proto_ssh
   Ssh.MaySend => not covered
   Ssh.MaySendIn => not covered
   Ssh.ModesSendValid => not covered
-  Ssh.MpintRep => not covered
+  Ssh.MpintRep => SshRfcMessages.check_mpint_rfc
   Ssh.NatPrime => not covered
   Ssh.PeerIdentOk => not covered
   Ssh.PublicKeyBlobOk => not covered

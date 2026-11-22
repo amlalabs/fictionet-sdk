@@ -18,7 +18,6 @@ public import FictionetProtoSsh.Groups.ssh_connection_Channel
 public import FictionetProtoSsh.Groups.ssh_connection_Global
 public import FictionetProtoSsh.Groups.ssh_connection_OpenKind
 public import FictionetProtoSsh.Groups.ssh_connection_SessionRequest
-public import FictionetProtoSsh.Groups.ssh_Boolean_is_true
 public import FictionetProtoSsh.Groups.ssh_connection_ChannelOpenConfirmation
 public import FictionetProtoSsh.Groups.ssh_connection_ChannelOpenFailure
 public import FictionetProtoSsh.Groups.ssh_connection_Data
