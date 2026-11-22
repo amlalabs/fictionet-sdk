@@ -4,10 +4,12 @@ public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.queue_Queue
 public import FictionetInterfaceDatagramsWithPorts.Groups.ToUdp
+public import FictionetInterfaceSockets.Groups.CallError
+public import FictionetInterfaceSockets.Groups.Command
 public import FictionetInterfaceSockets.Groups.Event
 public import FictionetInterfaceStreams.Groups.Command
 public import FictionetInterfaceStreams.Groups.Opening
-public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.told_Told
 public import FictionetEngineSockets.Groups.Writing
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -47,9 +49,14 @@ def holding.Sockets.drain_work_loop
   Clause0_Message Clause0_Records Clause0_Held Clause0_Links) (did : Bool) :
   Result (Clause0_Records × Clause0_Held × Clause0_Links × (Option
     fictionet_core.pool.Id) × (Option fictionet_core.pool.Id) ×
+    (fictionet_core.queue.Queue (told.Told Clause0_Peer Clause0_Buffer
+    Clause0_Info Clause0_Report Clause0_Error) 4#usize) ×
+    (fictionet_core.queue.Queue ((fictionet_interface_sockets.Command
+    Clause0_Datagram Clause0_Params Clause0_Settings) ×
+    fictionet_interface_sockets.CallError) 4#usize) ×
     (fictionet_core.queue.Queue (fictionet_interface_sockets.Event Clause0_Peer
     Clause0_Buffer Clause0_Datagram Clause0_Message Clause0_Info Clause0_Params
-    Clause0_Settings Clause0_Report Clause0_Error) 4#usize) ×
+    Clause0_Settings Clause0_Report Clause0_Error) 4#usize) × Std.U8 ×
     (fictionet_core.queue.Queue (fictionet_interface_streams.Opening
     Clause0_Endpoint Clause0_Buffer) 4#usize) × (fictionet_core.queue.Queue
     (fictionet_interface_streams.Command fictionet_core.pool.Id Clause0_Params
@@ -61,21 +68,23 @@ def holding.Sockets.drain_work_loop
   match self.draining with
   | none =>
     ok (self.records, self.held, self.links, self.awaiting, self.awaiting_last,
-      self.up, self.tcp_open, self.tcp, self.udp, self.unbinding, none, did)
+      self.up, self.refusals, self.from_udp, self.order, self.tcp_open,
+      self.tcp, self.udp, self.unbinding, none, did)
   | some connection =>
-    let i ← fictionet_core.queue.Queue.impl.len self.up
+    let i ← told.Sockets.owed_len MemoryInst self
     if i >= QUEUE
     then
       ok (self.records, self.held, self.links, self.awaiting,
-        self.awaiting_last, self.up, self.tcp_open, self.tcp, self.udp,
-        self.unbinding, self.draining, did)
+        self.awaiting_last, self.up, self.refusals, self.from_udp, self.order,
+        self.tcp_open, self.tcp, self.udp, self.unbinding, self.draining, did)
     else
       let o ← holding.Sockets.first_held MemoryInst self connection
       match o with
       | none =>
         ok (self.records, self.held, self.links, self.awaiting,
-          self.awaiting_last, self.up, self.tcp_open, self.tcp, self.udp,
-          self.unbinding, none, did)
+          self.awaiting_last, self.up, self.refusals, self.from_udp,
+          self.order, self.tcp_open, self.tcp, self.udp, self.unbinding, none,
+          did)
       | some first =>
         let (o1, t) ←
           MemoryInst.fictionet_corepoolPoolSelf_HeldHeldIdInst.give self.held
@@ -83,8 +92,8 @@ def holding.Sockets.drain_work_loop
         match o1 with
         | none =>
           ok (self.records, t, self.links, self.awaiting, self.awaiting_last,
-            self.up, self.tcp_open, self.tcp, self.udp, self.unbinding, none,
-            did)
+            self.up, self.refusals, self.from_udp, self.order, self.tcp_open,
+            self.tcp, self.udp, self.unbinding, none, did)
         | some node =>
           let (o2, get_mut_back) ←
             MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.get_mut
@@ -120,7 +129,8 @@ def holding.Sockets.drain_work_loop
               { self with records := t1, held := t2 } true
           | some up =>
             let self1 ←
-              Sockets.say MemoryInst { self with records := t1, held := t2 } up
+              told.Sockets.say MemoryInst
+                { self with records := t1, held := t2 } up
             holding.Sockets.drain_work_loop MemoryInst self1 true
 partial_fixpoint
 
@@ -143,7 +153,7 @@ def holding.Sockets.drain_work
     Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
     Clause0_Links))
   := do
-  let (t, t1, t2, o, o1, q, q1, q2, q3, o2, o3, did) ←
+  let (t, t1, t2, o, o1, q, q1, q2, i, q3, q4, q5, o2, o3, did) ←
     holding.Sockets.drain_work_loop MemoryInst self false
   ok (did,
     {
@@ -153,9 +163,12 @@ def holding.Sockets.drain_work
       awaiting := o,
       awaiting_last := o1,
       up := q,
-      tcp_open := q1,
-      tcp := q2,
-      udp := q3,
+      refusals := q1,
+      from_udp := q2,
+      order := i,
+      tcp_open := q3,
+      tcp := q4,
+      udp := q5,
       unbinding := o2,
       draining := o3
     })

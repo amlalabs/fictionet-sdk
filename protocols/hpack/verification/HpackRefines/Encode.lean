@@ -6,6 +6,7 @@ import all Init.Data.List.Control
 public import FictionetProtoHpack
 public import HpackProtoSpec
 public import Refines.Writer
+public import HuffmanRefines.Slice
 
 @[expose] public section
 
@@ -17,7 +18,9 @@ set_option autoImplicit false
 `hpack::Literal::emitter` one for a string literal. A literal's octets are a
 span of the caller's input, written as they are with the `H` flag the
 literal carries; the emitter adds the representation's pattern, its integer
-fields (with prefix-int's `PutInteger`) and the string lengths.
+fields (with prefix-int's `PutInteger`) and the string lengths. A span
+marked Huffman coded that is no Huffman code is refused (`check_coding`,
+with huffman's `decoded_len`).
 
 The lemmas say what one `emit` call of each part writes (`Call`): the first
 bytes of what it has left that fit the room, the rest of the room as it was.
@@ -331,11 +334,50 @@ theorem len_le_u64 (d : Slice U8) : d.val.length ≤ 2 ^ 64 - 1 := by
   have h2 : U64.max = 2 ^ 64 - 1 := by simp [U64.max_eq]
   omega
 
+/-! ## Refusing a span marked Huffman coded that is no Huffman code -/
+
+/-- Why `Literal::emitter` refuses the span `d` of `l`: it is marked Huffman
+coded and either no string has it as its Huffman code (RFC 7541 Section
+5.2), or it is longer than half of `usize` (no Rust slice is). -/
+def Refused (l : hpack.Literal) (d : Slice U8) (e : hpack.Error) : Prop :=
+  l.huffman = true ∧ ((e = .Huffman ∧ ∀ s, ¬ Hpack.HuffDecodes (d.val.map oct) s) ∨
+    (e = .TooLong ∧ Usize.max < 2 * d.val.length))
+
+/-- `check_coding`: a span not marked Huffman coded passes; a marked one
+passes exactly when it is the Huffman code of some string. -/
+theorem check_coding_spec (l : hpack.Literal) (d : Slice U8) :
+    ∃ r, hpack.check_coding l.huffman d = ok r ∧
+      match r with
+      | .Ok _ => l.huffman = true → ∃ s, Hpack.HuffDecodes (d.val.map oct) s
+      | .Err e => Refused l d e := by
+  cases hh : l.huffman with
+  | false => exact ⟨.Ok (), rfl, fun h => absurd h (by simp)⟩
+  | true =>
+    obtain ⟨limit, hlimit, hlimitv⟩ := ok_of_spec (Usize.div_spec
+      (x := core.num.Usize.MAX) (y := 2#usize) (by decide))
+    have hlimitv' : limit.val = Usize.max / 2 := hlimitv
+    simp only [hpack.check_coding, ↓reduceIte, hlimit, bind_ok]
+    by_cases hsmall : d.val.length ≤ Usize.max / 2
+    · have hcmp : ¬ Slice.len d > limit := by scalar_tac
+      simp only [hcmp, ↓reduceIte]
+      obtain ⟨r, hr, hcase⟩ := HuffmanRefines.decoded_len_decodeWith d (by omega)
+      rw [hr, bind_ok]
+      rcases hcase with ⟨n, out, rfl, -, hdw⟩ | ⟨e, rfl, hdw⟩
+      · exact ⟨_, rfl, fun _ => ⟨out, (HuffmanRefines.decode_obligation _ out).mp hdw⟩⟩
+      · refine ⟨_, rfl, hh, Or.inl ⟨rfl, fun s hs => ?_⟩⟩
+        have hok := (HuffmanRefines.decode_obligation (HuffmanRefines.octsOf d.val) s).mpr hs
+        rw [hdw] at hok
+        cases hok
+    · have hcmp : Slice.len d > limit := by scalar_tac
+      simp only [hcmp, ↓reduceIte]
+      exact ⟨_, rfl, hh, Or.inr ⟨rfl, by omega⟩⟩
+
 /-- `Literal::emitter` for a span inside the input: the string length with
 the literal's `H` flag, as prefix-int's encoder writes it, then the span's
 bytes. -/
 theorem literal_emitter_spec (l : hpack.Literal) (input d : Slice U8)
-    (hd : fictionet_codec.parse.Span.of l.value input = ok (some d)) :
+    (hd : fictionet_codec.parse.Span.of l.value input = ok (some d))
+    (hcc : hpack.check_coding l.huffman d = ok (.Ok ())) :
     ∃ s W, hpack.Literal.emitter l input = ok (.Ok s) ∧ Call TextI s W ∧
       ∃ hdr, W = hdr ++ d.val ∧
         hdr.map oct = PrefixInt.rfcEncode N7 (if l.huffman then 1 else 0) d.val.length := by
@@ -368,7 +410,7 @@ theorem literal_emitter_spec (l : hpack.Literal) (input d : Slice U8)
     Wh, rfl, by rw [hWh, hb]⟩
   unfold hpack.Literal.emitter
   simp only [hd, bind_ok, core.option.Option.ok_or, Library.result_branch_ok, lift, hnot,
-    ↓reduceIte]
+    ↓reduceIte, hcc]
   have hif : (if l.huffman = true then ok 128#u8 else ok 0#u8 : Result U8) =
       ok (if l.huffman then 128#u8 else 0#u8) := by
     cases l.huffman <;> rfl
@@ -397,12 +439,13 @@ theorem strWire_emitted (h : Bool) (hdr data s : List UInt8)
 
 abbrev PutI := fictionet_proto_prefix_int.prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit
 
-/-- What one call of `Put::emit` writes, given a room for all of `W`. -/
+/-- What one call of `Put::emit` writes, given a room for all of `W`: all of
+`W`, and the rest of the room as it was. -/
 def PutWhole (p : hpack.Put) (W : List U8) : Prop :=
   ∀ out : Slice U8, W.length ≤ out.val.length →
     ∃ (n : Usize) (p' : hpack.Put) (out' : Slice U8),
       hpack.Put.Insts.Fictionet_codecEmitEmit.emit p out = ok ((n, true), p', out') ∧
-      out'.val.take n.val = W
+      n.val = W.length ∧ out'.val = W ++ out.val.drop W.length
 
 theorem sat_add_val (a b : Usize) (h : a.val + b.val ≤ Usize.max) :
     (core.num.Usize.saturating_add a b).val = a.val + b.val := by
@@ -414,7 +457,7 @@ theorem put_indexed_whole (q : fictionet_proto_prefix_int.prefix_int.PutInteger)
   obtain ⟨n, q', out', h1, hn, ho⟩ := h.whole out hroom
   have h1' : fictionet_proto_prefix_int.prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit.emit
       q out = ok ((n, true), q', out') := h1
-  refine ⟨n, .Indexed q', out', ?_, by rw [ho, hn, List.take_left' rfl]⟩
+  refine ⟨n, .Indexed q', out', ?_, hn, ho⟩
   simp only [hpack.Put.Insts.Fictionet_codecEmitEmit.emit, h1', bind_ok]
   rfl
 
@@ -424,13 +467,13 @@ theorem put_sizeUpdate_whole (q : fictionet_proto_prefix_int.prefix_int.PutInteg
   obtain ⟨n, q', out', h1, hn, ho⟩ := h.whole out hroom
   have h1' : fictionet_proto_prefix_int.prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit.emit
       q out = ok ((n, true), q', out') := h1
-  refine ⟨n, .SizeUpdate q', out', ?_, by rw [ho, hn, List.take_left' rfl]⟩
+  refine ⟨n, .SizeUpdate q', out', ?_, hn, ho⟩
   simp only [hpack.Put.Insts.Fictionet_codecEmitEmit.emit, h1', bind_ok]
   rfl
 
 theorem put_end_whole : PutWhole .End [] := by
   intro out _
-  exact ⟨0#usize, .End, out, rfl, by simp⟩
+  exact ⟨0#usize, .End, out, rfl, rfl, by simp⟩
 
 /-- A literal with an indexed name: the index, then the value. -/
 theorem put_literal_none_whole (q : fictionet_proto_prefix_int.prefix_int.PutInteger)
@@ -453,10 +496,11 @@ theorem put_literal_none_whole (q : fictionet_proto_prefix_int.prefix_int.PutInt
   have hsum := sat_add_val n1 c (by omega)
   simp only [hpack.Put.Insts.Fictionet_codecEmitEmit.emit, h1', bind_ok, ↓reduceIte, hr,
     uncurry_apply_pair, g1', lift]
-  refine ⟨_, _, _, rfl, ?_⟩
+  refine ⟨_, _, _, rfl, by rw [hsum, hn1, gc, List.length_append], ?_⟩
   have hw : out1.val.take n1.val = Wi := by rw [ho1, hn1]; exact List.take_left' rfl
-  rw [hback s3 (by rw [g3]; simp; omega), hsum, hw, g3, hn1, gc, ← List.append_assoc]
-  exact List.take_left' (by simp only [List.length_append])
+  rw [hback s3 (by rw [g3]; simp; omega), hw, g3, hrv, ho1, hn1, List.drop_left' rfl,
+    List.drop_drop, List.length_append]
+  simp only [List.append_assoc]
 
 /-- A literal with a literal name: the index 0, the name, then the value. -/
 theorem put_literal_some_whole (q : fictionet_proto_prefix_int.prefix_int.PutInteger)
@@ -494,12 +538,14 @@ theorem put_literal_some_whole (q : fictionet_proto_prefix_int.prefix_int.PutInt
   have hsum2 := sat_add_val (core.num.Usize.saturating_add n1 c) c1 (by rw [hsum]; omega)
   simp only [hpack.Put.Insts.Fictionet_codecEmitEmit.emit, h1', bind_ok, ↓reduceIte, hr,
     uncurry_apply_pair, g1', lift, hr2, k1']
-  refine ⟨_, _, _, rfl, ?_⟩
-  rw [hback1 s7 (by rw [k3]; simp; omega), hsum2, hsum, kc, k3, ho2, hn1, gc]
+  refine ⟨_, _, _, rfl, by rw [hsum2, hsum, hn1, gc, kc]; simp only [List.length_append], ?_⟩
   have hw : (Wi ++ (Wn ++ rest.val.drop Wn.length)).take (Wi.length + Wn.length) = Wi ++ Wn := by
     rw [← List.append_assoc]; exact List.take_left' (by simp)
-  rw [hw, ← List.append_assoc]
-  exact List.take_left' (by simp only [List.length_append])
+  have hr2 : rest2.val = rest.val.drop (Wn.length) := by
+    rw [hrv2, hsum, ho2, hn1, gc, ← List.append_assoc, List.drop_left' (by simp)]
+  rw [hback1 s7 (by rw [k3]; simp; omega), ho2, hsum, hn1, gc, hw, k3, hr2, hrv, ho1, hn1,
+    List.drop_left' rfl, List.drop_drop, List.drop_drop]
+  simp only [List.append_assoc, List.length_append]
 
 /-! ## The integer fields -/
 
@@ -541,16 +587,51 @@ their Huffman code decodes to. -/
 def StrOf (l : hpack.Literal) (d : Slice U8) (s : List UInt8) : Prop :=
   if l.huffman then Hpack.HuffDecodes (d.val.map oct) s else d.val.map oct = s
 
-/-- `Literal::emitter` for a span inside the input writes a string literal
-that RFC 7541 Section 5.2 allows for every string the span stands for. -/
-theorem literal_emits (l : hpack.Literal) (input d : Slice U8)
+/-- `Literal::emitter` gives `check_coding`'s refusal. -/
+theorem literal_emitter_refused (l : hpack.Literal) (input d : Slice U8)
+    (hd : fictionet_codec.parse.Span.of l.value input = ok (some d)) (e : hpack.Error)
+    (hcc : hpack.check_coding l.huffman d = ok (.Err e)) :
+    hpack.Literal.emitter l input = ok (.Err e) := by
+  have hl64 := len_le_u64 d
+  have hdl : d.length = d.val.length := rfl
+  have hc128 : (UScalar.cast .U128 (Slice.len d)).val = d.val.length := by
+    rw [UScalar.cast_val_eq, Slice.len_val, hdl]
+    exact Nat.mod_eq_of_lt (by have : (2 : Nat) ^ UScalarTy.U128.numBits = 2 ^ 128 := rfl; omega)
+  have hmax : (core.convert.num.FromU128U64.from core.num.U64.MAX).val = 2 ^ 64 - 1 := by
+    rw [core.convert.num.FromU128U64.from_val_eq]; rfl
+  have hnot : ¬ (UScalar.cast .U128 (Slice.len d) > core.convert.num.FromU128U64.from
+      core.num.U64.MAX) := by
+    intro h
+    have := (UScalar.lt_equiv _ _).mp h
+    omega
+  unfold hpack.Literal.emitter
+  simp only [hd, bind_ok, core.option.Option.ok_or, Library.result_branch_ok, lift, hnot,
+    ↓reduceIte, hcc, Library.result_branch_err, Library.result_residual_same]
+
+/-- What `Literal::emitter` gives for a span `d` inside the input: an
+emitter of a string literal RFC 7541 Section 5.2 allows for every string the
+span stands for, of which there is one; or the refusal of a span marked
+Huffman coded that is no Huffman code. -/
+def LitOut (l : hpack.Literal) (d : Slice U8) :
+    core.result.Result (fictionet_codec.parse.Seq fictionet_proto_prefix_int.prefix_int.PutInteger
+      fictionet_proto_huffman.huffman.Body) hpack.Error → Prop
+  | .Ok s => ∃ W, Call TextI s W ∧
+      (l.huffman = true → ∃ str, Hpack.HuffDecodes (d.val.map oct) str) ∧
+      ∀ str, StrOf l d str → Hpack.StrWire Hpack.anyInt str (W.map oct)
+  | .Err e => Refused l d e
+
+theorem literal_result (l : hpack.Literal) (input d : Slice U8)
     (hd : fictionet_codec.parse.Span.of l.value input = ok (some d)) :
-    ∃ s W, hpack.Literal.emitter l input = ok (.Ok s) ∧ Call TextI s W ∧
-      ∀ str, StrOf l d str → Hpack.StrWire Hpack.anyInt str (W.map oct) := by
-  obtain ⟨s, W, he, hc, hdr, rfl, hh⟩ := literal_emitter_spec l input d hd
-  refine ⟨s, _, he, hc, fun str hs => ?_⟩
-  rw [List.map_append]
-  exact strWire_emitted l.huffman _ _ str (by rw [hh, List.length_map]) hs
+    ∃ r, hpack.Literal.emitter l input = ok r ∧ LitOut l d r := by
+  obtain ⟨c, hc, hcase⟩ := check_coding_spec l d
+  cases c with
+  | Ok u =>
+    cases u
+    obtain ⟨s, W, he, hcall, hdr, rfl, hh⟩ := literal_emitter_spec l input d hd hc
+    refine ⟨.Ok s, he, _, hcall, hcase, fun str hs => ?_⟩
+    rw [List.map_append]
+    exact strWire_emitted l.huffman _ _ str (by rw [hh, List.length_map]) hs
+  | Err e => exact ⟨.Err e, literal_emitter_refused l input d hd e hc, hcase⟩
 
 /-! ## What the emitter does for each representation -/
 
@@ -585,52 +666,90 @@ theorem sizeUpdate_emits (m : U64) (input : Slice U8) :
 theorem literal_index_emits (i : U64) (v : hpack.Literal) (ix : hpack.Indexing)
     (input dv : Slice U8) (hdv : fictionet_codec.parse.Span.of v.value input = ok (some dv))
     (h0 : i.val ≠ 0) :
-    ∃ p W, hpack.Representation.emitter (.Literal (.Index i) v ix) input = ok (.Ok p) ∧
-      PutWhole p W ∧ ∀ sv, StrOf v dv sv →
-        Hpack.RepWire Hpack.anyInt (.literal (litKindOf ix) (.index i.val) sv) (W.map oct) := by
+    ∃ r, hpack.Representation.emitter (.Literal (.Index i) v ix) input = ok r ∧
+      match r with
+      | .Ok p => ∃ W, PutWhole p W ∧
+          (v.huffman = true → ∃ sv, Hpack.HuffDecodes (dv.val.map oct) sv) ∧
+          ∀ sv, StrOf v dv sv →
+            Hpack.RepWire Hpack.anyInt (.literal (litKindOf ix) (.index i.val) sv) (W.map oct)
+      | .Err e => Refused v dv e := by
   obtain ⟨N, pf, fl, hpre, hpn, hfm, hbits, hpat, hfit⟩ := indexing_prefix ix
   obtain ⟨q, Wi, hq, hc, hWi⟩ := putInteger_new N pf fl hpn hfm i
-  obtain ⟨s, Wv, he, hcv, hstr⟩ := literal_emits v input dv hdv
-  refine ⟨.Literal q none s, Wi ++ Wv, ?_, put_literal_none_whole q s Wi Wv hc hcv,
-    fun sv hsv => ⟨h0, Wi.map oct, Wv.map oct, List.map_append, ?_, hstr sv hsv⟩⟩
-  · have hi : i ≠ 0#u64 := fun h => h0 (by rw [h]; rfl)
+  obtain ⟨rv, hev, hout⟩ := literal_result v input dv hdv
+  have hi : i ≠ 0#u64 := fun h => h0 (by rw [h]; rfl)
+  cases rv with
+  | Ok s =>
+    obtain ⟨Wv, hcv, hcodes, hstr⟩ := hout
+    refine ⟨.Ok (.Literal q none s), ?_, Wi ++ Wv, put_literal_none_whole q s Wi Wv hc hcv,
+      hcodes, fun sv hsv => ⟨h0, Wi.map oct, Wv.map oct, List.map_append, ?_, hstr sv hsv⟩⟩
+    · simp only [hpack.Representation.emitter, hpre, bind_ok, uncurry_apply_pair]
+      split
+      · exact absurd rfl hi
+      · rw [hq]; simp only [bind_ok, Library.result_branch_ok, hev]
+    · rw [hWi, hpat, ← hbits]
+      exact intIn_rfcEncode N .nameIndex _ i.val (hpat ▸ hfit)
+  | Err e =>
+    refine ⟨.Err e, ?_, hout⟩
     simp only [hpack.Representation.emitter, hpre, bind_ok, uncurry_apply_pair]
     split
     · exact absurd rfl hi
-    · rw [hq]; simp only [bind_ok, Library.result_branch_ok, he]
-  · rw [hWi, hpat, ← hbits]
-    exact intIn_rfcEncode N .nameIndex _ i.val (hpat ▸ hfit)
+    · rw [hq]
+      simp only [bind_ok, Library.result_branch_ok, hev, Library.result_branch_err,
+        Library.result_residual_same]
 
 theorem literal_literal_emits (n v : hpack.Literal) (ix : hpack.Indexing)
     (input dn dv : Slice U8) (hdn : fictionet_codec.parse.Span.of n.value input = ok (some dn))
     (hdv : fictionet_codec.parse.Span.of v.value input = ok (some dv)) :
-    ∃ p W, hpack.Representation.emitter (.Literal (.Literal n) v ix) input = ok (.Ok p) ∧
-      PutWhole p W ∧ ∀ sn sv, StrOf n dn sn → StrOf v dv sv →
-        Hpack.RepWire Hpack.anyInt (.literal (litKindOf ix) (.literal sn) sv) (W.map oct) := by
+    ∃ r, hpack.Representation.emitter (.Literal (.Literal n) v ix) input = ok r ∧
+      match r with
+      | .Ok p => ∃ W, PutWhole p W ∧
+          (n.huffman = true → ∃ sn, Hpack.HuffDecodes (dn.val.map oct) sn) ∧
+          (v.huffman = true → ∃ sv, Hpack.HuffDecodes (dv.val.map oct) sv) ∧
+          ∀ sn sv, StrOf n dn sn → StrOf v dv sv →
+            Hpack.RepWire Hpack.anyInt (.literal (litKindOf ix) (.literal sn) sv) (W.map oct)
+      | .Err e => Refused n dn e ∨ Refused v dv e := by
   obtain ⟨N, pf, fl, hpre, hpn, hfm, hbits, hpat, hfit⟩ := indexing_prefix ix
   obtain ⟨q, Wi, hq, hc, hWi⟩ := putInteger_new N pf fl hpn hfm 0#u64
-  obtain ⟨sn', Wn, hen, hcn, hstrn⟩ := literal_emits n input dn hdn
-  obtain ⟨sv', Wv, hev, hcv, hstrv⟩ := literal_emits v input dv hdv
-  refine ⟨.Literal q (some sn') sv', Wi ++ Wn ++ Wv, ?_,
-    put_literal_some_whole q sn' sv' Wi Wn Wv hc hcn hcv,
-    fun sn sv hsn hsv => ⟨Wi.map oct, Wn.map oct, Wv.map oct, by simp, ?_, hstrn sn hsn,
-      hstrv sv hsv⟩⟩
-  · simp only [hpack.Representation.emitter, hpre, bind_ok, hen, Library.result_branch_ok,
-      uncurry_apply_pair, hq, hev]
-  · rw [hWi, hpat, ← hbits]
-    exact intIn_rfcEncode N .nameIndex _ 0 (hpat ▸ hfit)
+  obtain ⟨rn, hen, houtn⟩ := literal_result n input dn hdn
+  obtain ⟨rv, hev, houtv⟩ := literal_result v input dv hdv
+  cases rn with
+  | Err e =>
+    refine ⟨.Err e, ?_, Or.inl houtn⟩
+    simp only [hpack.Representation.emitter, hpre, bind_ok, hen, Library.result_branch_err,
+      Library.result_residual_same, uncurry_apply_pair]
+  | Ok sn' =>
+    obtain ⟨Wn, hcn, hcodesn, hstrn⟩ := houtn
+    cases rv with
+    | Err e =>
+      refine ⟨.Err e, ?_, Or.inr houtv⟩
+      simp only [hpack.Representation.emitter, hpre, bind_ok, hen, Library.result_branch_ok,
+        uncurry_apply_pair, hq, hev, Library.result_branch_err, Library.result_residual_same]
+    | Ok sv' =>
+      obtain ⟨Wv, hcv, hcodesv, hstrv⟩ := houtv
+      refine ⟨.Ok (.Literal q (some sn') sv'), ?_, Wi ++ Wn ++ Wv,
+        put_literal_some_whole q sn' sv' Wi Wn Wv hc hcn hcv, hcodesn, hcodesv,
+        fun sn sv hsn hsv => ⟨Wi.map oct, Wn.map oct, Wv.map oct, by simp, ?_, hstrn sn hsn,
+          hstrv sv hsv⟩⟩
+      · simp only [hpack.Representation.emitter, hpre, bind_ok, hen, Library.result_branch_ok,
+          uncurry_apply_pair, hq, hev]
+      · rw [hWi, hpat, ← hbits]
+        exact intIn_rfcEncode N .nameIndex _ 0 (hpat ▸ hfit)
 
 /-! ## The top theorems -/
 
 /-- RFC 7541 Section 6 for the encoder: `Representation::emitter`, and one
 `Put::emit` call with room for the whole encoding, write a representation
-the RFC allows an encoder to send (`Hpack.RepWire Hpack.anyInt`): an indexed
-field (refused for index 0, which the RFC reserves), a size update, or a
-literal of the form the Rust names, with an indexed name (refused for
-index 0) or a literal one. A literal's strings are spans of `input`, written
-with the `H` flag the literal carries; the octets stand for every string the
-span stands for (the span itself, or what its Huffman code decodes to).
-The end of a block writes nothing. -/
+the RFC allows an encoder to send (`Hpack.RepWire Hpack.anyInt`), and leave
+the rest of the room as it was: an indexed field (refused for index 0,
+which the RFC reserves), a size update, or a literal of the form the Rust
+names, with an indexed name (refused for index 0) or a literal one. A
+literal's strings are spans of `input`, written with the `H` flag the
+literal carries. A span marked Huffman coded is the Huffman code of some
+string (RFC 7541 Section 5.2), or the emitter refuses it: with
+`Error::Huffman` when no string has it as its code, with `Error::TooLong`
+when it is longer than half of `usize` (no Rust slice is). The octets stand
+for every string the spans stand for (the span itself, or what its Huffman
+code decodes to). The end of a block writes nothing. -/
 theorem encode_rfc (r : hpack.Representation) (input : Slice U8) :
     match r with
     | .Indexed i =>
@@ -639,55 +758,77 @@ theorem encode_rfc (r : hpack.Representation) (input : Slice U8) :
         hpack.Representation.emitter (.Indexed i) input = ok (.Ok p) ∧
         (∀ out : Slice U8, W.length ≤ out.val.length → ∃ n p' out',
           hpack.Put.Insts.Fictionet_codecEmitEmit.emit p out = ok ((n, true), p', out') ∧
-          out'.val.take n.val = W) ∧
+          n.val = W.length ∧ out'.val = W ++ out.val.drop W.length) ∧
         Hpack.RepWire Hpack.anyInt (.indexed i.val) (W.map fun b => UInt8.ofNat b.val))
     | .SizeUpdate m => ∃ (p : hpack.Put) (W : List U8),
         hpack.Representation.emitter (.SizeUpdate m) input = ok (.Ok p) ∧
         (∀ out : Slice U8, W.length ≤ out.val.length → ∃ n p' out',
           hpack.Put.Insts.Fictionet_codecEmitEmit.emit p out = ok ((n, true), p', out') ∧
-          out'.val.take n.val = W) ∧
+          n.val = W.length ∧ out'.val = W ++ out.val.drop W.length) ∧
         Hpack.RepWire Hpack.anyInt (.sizeUpdate m.val) (W.map fun b => UInt8.ofNat b.val)
     | .Literal (.Index i) v ix => ∀ dv : Slice U8,
         fictionet_codec.parse.Span.of v.value input = ok (some dv) →
       (i.val = 0 →
         hpack.Representation.emitter (.Literal (.Index i) v ix) input = ok (.Err .Index)) ∧
-      (i.val ≠ 0 → ∃ (p : hpack.Put) (W : List U8),
-        hpack.Representation.emitter (.Literal (.Index i) v ix) input = ok (.Ok p) ∧
-        (∀ out : Slice U8, W.length ≤ out.val.length → ∃ n p' out',
-          hpack.Put.Insts.Fictionet_codecEmitEmit.emit p out = ok ((n, true), p', out') ∧
-          out'.val.take n.val = W) ∧
-        ∀ sv : List UInt8,
-          (if v.huffman then Hpack.HuffDecodes (dv.val.map fun b => UInt8.ofNat b.val) sv
-            else (dv.val.map fun b => UInt8.ofNat b.val) = sv) →
-          Hpack.RepWire Hpack.anyInt
-            (.literal (match ix with
-              | .Incremental => .incremental
-              | .Without => .withoutIndexing
-              | .Never => .neverIndexed) (.index i.val) sv)
-            (W.map fun b => UInt8.ofNat b.val))
+      (i.val ≠ 0 → ∃ r,
+        hpack.Representation.emitter (.Literal (.Index i) v ix) input = ok r ∧
+        match r with
+        | .Ok p => ∃ W : List U8,
+          (∀ out : Slice U8, W.length ≤ out.val.length → ∃ n p' out',
+            hpack.Put.Insts.Fictionet_codecEmitEmit.emit p out = ok ((n, true), p', out') ∧
+            n.val = W.length ∧ out'.val = W ++ out.val.drop W.length) ∧
+          (v.huffman = true →
+            ∃ sv : List UInt8, Hpack.HuffDecodes (dv.val.map fun b => UInt8.ofNat b.val) sv) ∧
+          ∀ sv : List UInt8,
+            (if v.huffman then Hpack.HuffDecodes (dv.val.map fun b => UInt8.ofNat b.val) sv
+              else (dv.val.map fun b => UInt8.ofNat b.val) = sv) →
+            Hpack.RepWire Hpack.anyInt
+              (.literal (match ix with
+                | .Incremental => .incremental
+                | .Without => .withoutIndexing
+                | .Never => .neverIndexed) (.index i.val) sv)
+              (W.map fun b => UInt8.ofNat b.val)
+        | .Err e => v.huffman = true ∧
+          ((e = .Huffman ∧ ∀ sv : List UInt8,
+              ¬ Hpack.HuffDecodes (dv.val.map fun b => UInt8.ofNat b.val) sv) ∨
+            (e = .TooLong ∧ Usize.max < 2 * dv.val.length)))
     | .Literal (.Literal n) v ix => ∀ dn dv : Slice U8,
         fictionet_codec.parse.Span.of n.value input = ok (some dn) →
         fictionet_codec.parse.Span.of v.value input = ok (some dv) →
-      ∃ (p : hpack.Put) (W : List U8),
-        hpack.Representation.emitter (.Literal (.Literal n) v ix) input = ok (.Ok p) ∧
-        (∀ out : Slice U8, W.length ≤ out.val.length → ∃ n p' out',
-          hpack.Put.Insts.Fictionet_codecEmitEmit.emit p out = ok ((n, true), p', out') ∧
-          out'.val.take n.val = W) ∧
-        ∀ sn sv : List UInt8,
-          (if n.huffman then Hpack.HuffDecodes (dn.val.map fun b => UInt8.ofNat b.val) sn
-            else (dn.val.map fun b => UInt8.ofNat b.val) = sn) →
-          (if v.huffman then Hpack.HuffDecodes (dv.val.map fun b => UInt8.ofNat b.val) sv
-            else (dv.val.map fun b => UInt8.ofNat b.val) = sv) →
-          Hpack.RepWire Hpack.anyInt
-            (.literal (match ix with
-              | .Incremental => .incremental
-              | .Without => .withoutIndexing
-              | .Never => .neverIndexed) (.literal sn) sv)
-            (W.map fun b => UInt8.ofNat b.val)
+      ∃ r, hpack.Representation.emitter (.Literal (.Literal n) v ix) input = ok r ∧
+        match r with
+        | .Ok p => ∃ W : List U8,
+          (∀ out : Slice U8, W.length ≤ out.val.length → ∃ n p' out',
+            hpack.Put.Insts.Fictionet_codecEmitEmit.emit p out = ok ((n, true), p', out') ∧
+            n.val = W.length ∧ out'.val = W ++ out.val.drop W.length) ∧
+          (n.huffman = true →
+            ∃ sn : List UInt8, Hpack.HuffDecodes (dn.val.map fun b => UInt8.ofNat b.val) sn) ∧
+          (v.huffman = true →
+            ∃ sv : List UInt8, Hpack.HuffDecodes (dv.val.map fun b => UInt8.ofNat b.val) sv) ∧
+          ∀ sn sv : List UInt8,
+            (if n.huffman then Hpack.HuffDecodes (dn.val.map fun b => UInt8.ofNat b.val) sn
+              else (dn.val.map fun b => UInt8.ofNat b.val) = sn) →
+            (if v.huffman then Hpack.HuffDecodes (dv.val.map fun b => UInt8.ofNat b.val) sv
+              else (dv.val.map fun b => UInt8.ofNat b.val) = sv) →
+            Hpack.RepWire Hpack.anyInt
+              (.literal (match ix with
+                | .Incremental => .incremental
+                | .Without => .withoutIndexing
+                | .Never => .neverIndexed) (.literal sn) sv)
+              (W.map fun b => UInt8.ofNat b.val)
+        | .Err e =>
+          (n.huffman = true ∧
+            ((e = .Huffman ∧ ∀ sn : List UInt8,
+                ¬ Hpack.HuffDecodes (dn.val.map fun b => UInt8.ofNat b.val) sn) ∨
+              (e = .TooLong ∧ Usize.max < 2 * dn.val.length))) ∨
+          (v.huffman = true ∧
+            ((e = .Huffman ∧ ∀ sv : List UInt8,
+                ¬ Hpack.HuffDecodes (dv.val.map fun b => UInt8.ofNat b.val) sv) ∨
+              (e = .TooLong ∧ Usize.max < 2 * dv.val.length)))
     | .End => ∃ p, hpack.Representation.emitter .End input = ok (.Ok p) ∧
         ∀ out : Slice U8, ∃ n p' out',
           hpack.Put.Insts.Fictionet_codecEmitEmit.emit p out = ok ((n, true), p', out') ∧
-          n.val = 0 := by
+          n.val = 0 ∧ out' = out := by
   have hkind : ∀ ix : hpack.Indexing, (match ix with
       | .Incremental => Hpack.LitKind.incremental
       | .Without => .withoutIndexing
@@ -700,7 +841,7 @@ theorem encode_rfc (r : hpack.Representation) (input : Slice U8) :
     subst this
     rfl
   | SizeUpdate m => exact sizeUpdate_emits m input
-  | End => exact ⟨.End, rfl, fun out => ⟨0#usize, .End, out, rfl, rfl⟩⟩
+  | End => exact ⟨.End, rfl, fun out => ⟨0#usize, .End, out, rfl, rfl, rfl⟩⟩
   | Literal nm v ix =>
     cases nm with
     | Index i =>
@@ -711,35 +852,60 @@ theorem encode_rfc (r : hpack.Representation) (input : Slice U8) :
         obtain ⟨N, pf, fl, hpre, -⟩ := indexing_prefix ix
         simp only [hpack.Representation.emitter, hpre, bind_ok]
         rfl
-      · obtain ⟨p, W, he, hw, hr⟩ := literal_index_emits i v ix input dv hdv h0
-        exact ⟨p, W, he, hw, fun sv hsv => by rw [hkind]; exact hr sv hsv⟩
+      · obtain ⟨r, he, hr⟩ := literal_index_emits i v ix input dv hdv h0
+        refine ⟨r, he, ?_⟩
+        cases r with
+        | Ok p =>
+          obtain ⟨W, hw, hcodes, hrep⟩ := hr
+          exact ⟨W, hw, hcodes, fun sv hsv => by rw [hkind]; exact hrep sv hsv⟩
+        | Err e => exact hr
     | Literal n =>
       intro dn dv hdn hdv
-      obtain ⟨p, W, he, hw, hr⟩ := literal_literal_emits n v ix input dn dv hdn hdv
-      exact ⟨p, W, he, hw, fun sn sv hsn hsv => by rw [hkind]; exact hr sn sv hsn hsv⟩
+      obtain ⟨r, he, hr⟩ := literal_literal_emits n v ix input dn dv hdn hdv
+      refine ⟨r, he, ?_⟩
+      cases r with
+      | Ok p =>
+        obtain ⟨W, hw, hcodesn, hcodesv, hrep⟩ := hr
+        exact ⟨W, hw, hcodesn, hcodesv, fun sn sv hsn hsv => by rw [hkind]; exact hrep sn sv hsn hsv⟩
+      | Err e => exact hr
 
 /-- RFC 7541 Section 5.2 for the encoder: `Literal::emitter`, for a span
 inside `input`, and one `emit` call with room for the whole literal, write a
 string literal the RFC allows (`Hpack.StrWire Hpack.anyInt`) for every
-string the span stands for: its bytes when the literal is raw, what its
-Huffman code decodes to when it is Huffman coded. -/
+string the span stands for (its bytes when the literal is raw, what its
+Huffman code decodes to when it is Huffman coded), and leave the rest of the
+room as it was. A span marked Huffman coded is the Huffman code of some
+string, or the emitter refuses it: with `Error::Huffman` when no string has
+it as its code, with `Error::TooLong` when it is longer than half of
+`usize` (no Rust slice is). A raw span is never refused. -/
 theorem literal_encode_rfc (l : hpack.Literal) (input d : Slice U8)
     (hd : fictionet_codec.parse.Span.of l.value input = ok (some d)) :
-    ∃ (s : fictionet_codec.parse.Seq fictionet_proto_prefix_int.prefix_int.PutInteger
-        fictionet_proto_huffman.huffman.Body) (W : List U8), hpack.Literal.emitter l input = ok (.Ok s) ∧
-      (∀ out : Slice U8, W.length ≤ out.val.length → ∃ n s' out',
-        fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit.emit
-          fictionet_proto_prefix_int.prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit
-          fictionet_proto_huffman.huffman.Body.Insts.Fictionet_codecEmitEmit s out =
-          ok ((n, true), s', out') ∧ out'.val.take n.val = W) ∧
-      ∀ str : List UInt8,
-        (if l.huffman then Hpack.HuffDecodes (d.val.map fun b => UInt8.ofNat b.val) str
-          else (d.val.map fun b => UInt8.ofNat b.val) = str) →
-        Hpack.StrWire Hpack.anyInt str (W.map fun b => UInt8.ofNat b.val) := by
-  obtain ⟨s, W, he, hc, hstr⟩ := literal_emits l input d hd
-  refine ⟨s, W, he, fun out hroom => ?_, hstr⟩
-  obtain ⟨n, s', out', h1, hn, ho⟩ := hc.whole out hroom
-  exact ⟨n, s', out', h1, by rw [ho, hn, List.take_left' rfl]⟩
+    ∃ r, hpack.Literal.emitter l input = ok r ∧
+      match r with
+      | .Ok s => ∃ W : List U8,
+        (∀ out : Slice U8, W.length ≤ out.val.length → ∃ n s' out',
+          fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit.emit
+            fictionet_proto_prefix_int.prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit
+            fictionet_proto_huffman.huffman.Body.Insts.Fictionet_codecEmitEmit s out =
+            ok ((n, true), s', out') ∧
+          n.val = W.length ∧ out'.val = W ++ out.val.drop W.length) ∧
+        (l.huffman = true →
+          ∃ str : List UInt8, Hpack.HuffDecodes (d.val.map fun b => UInt8.ofNat b.val) str) ∧
+        ∀ str : List UInt8,
+          (if l.huffman then Hpack.HuffDecodes (d.val.map fun b => UInt8.ofNat b.val) str
+            else (d.val.map fun b => UInt8.ofNat b.val) = str) →
+          Hpack.StrWire Hpack.anyInt str (W.map fun b => UInt8.ofNat b.val)
+      | .Err e => l.huffman = true ∧
+        ((e = .Huffman ∧ ∀ str : List UInt8,
+            ¬ Hpack.HuffDecodes (d.val.map fun b => UInt8.ofNat b.val) str) ∨
+          (e = .TooLong ∧ Usize.max < 2 * d.val.length)) := by
+  obtain ⟨r, he, hr⟩ := literal_result l input d hd
+  refine ⟨r, he, ?_⟩
+  cases r with
+  | Ok s =>
+    obtain ⟨W, hc, hcodes, hstr⟩ := hr
+    exact ⟨W, fun out hroom => hc.whole out hroom, hcodes, hstr⟩
+  | Err e => exact hr
 
 /-- RFC 7541 Section 5.1, Figures 2 and 3, on the integer-only
 representations the emitter writes: the first octet keeps the
@@ -753,7 +919,7 @@ theorem integer_octets_rfc (input : Slice U8) :
       hpack.Representation.emitter (.Indexed i) input = ok (.Ok p) ∧
       (∀ out : Slice U8, W.length ≤ out.val.length → ∃ n p' out',
         hpack.Put.Insts.Fictionet_codecEmitEmit.emit p out = ok ((n, true), p', out') ∧
-        out'.val.take n.val = W) ∧
+        n.val = W.length ∧ out'.val = W ++ out.val.drop W.length) ∧
       ∃ (b : UInt8) (rest : List UInt8), (W.map fun b => UInt8.ofNat b.val) = b :: rest ∧
         b.toNat / 2 ^ 7 = 1 ∧
         if i.val < 2 ^ 7 - 1 then b.toNat % 2 ^ 7 = i.val ∧ rest = []
@@ -763,7 +929,7 @@ theorem integer_octets_rfc (input : Slice U8) :
       hpack.Representation.emitter (.SizeUpdate m) input = ok (.Ok p) ∧
       (∀ out : Slice U8, W.length ≤ out.val.length → ∃ n p' out',
         hpack.Put.Insts.Fictionet_codecEmitEmit.emit p out = ok ((n, true), p', out') ∧
-        out'.val.take n.val = W) ∧
+        n.val = W.length ∧ out'.val = W ++ out.val.drop W.length) ∧
       ∃ (b : UInt8) (rest : List UInt8), (W.map fun b => UInt8.ofNat b.val) = b :: rest ∧
         b.toNat / 2 ^ 5 = 1 ∧
         if m.val < 2 ^ 5 - 1 then b.toNat % 2 ^ 5 = m.val ∧ rest = []
