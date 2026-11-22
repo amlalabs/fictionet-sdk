@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 fictionet-codec = { path = "../../codec" }
 fictionet-core = { path = "../../core" }
+fictionet-proto-charsets = { path = "../charsets" }
 
 [dev-dependencies]
 der = { version = "0.7.10", features = ["alloc", "oid"] }

@@ -28,6 +28,9 @@ grammar:
 * `connect_port_rfc`: `uri::connect_port` accepts exactly the ports of a
   CONNECT target that are valid: not empty and at most 65535 (RFC 9110 9.3.6,
   `connectPortValid`).
+* `port_rfc`: `uri::port` gives the end of the longest run of digits at a
+  position, and the octets up to a position are a `port` (RFC 3986 3.2.3,
+  `port = *DIGIT`) exactly when the position is at or before that end.
 * `media_type_rfc`: `send::media_type` accepts exactly the octets that are a
   `media-type` (RFC 9110 8.3.1), the check a sender makes of a Content-Type
   it generates.
@@ -133,6 +136,98 @@ theorem connect_port_rfc (bytes : Slice U8) (frm stop : Usize) (h1 : frm.val ≤
   refine ⟨_, Http1Bridge.connect_port_spec bytes frm stop h1 h2 (by rw [hs]; exact hd), ?_⟩
   rw [hs]
   exact Http1Bridge.connectPortB_iff _
+
+/-- A run of `rep n DIGIT` is all digits (RFC 5234 B.1, `DIGIT`). -/
+theorem port_rep_all : ∀ (n : Nat) (s : Http1Spec.Bytes),
+    Http1Spec.rep n Http1Spec.DIGIT s → s.all isDigit = true := by
+  intro n
+  induction n with
+  | zero =>
+    intro s hs
+    change s = [] at hs
+    subst hs
+    rfl
+  | succ n ih =>
+    intro s hs
+    change ∃ x y, s = x ++ y ∧ Http1Spec.DIGIT x ∧ Http1Spec.rep n Http1Spec.DIGIT y at hs
+    obtain ⟨x, y, rfl, ⟨c, rfl, hc⟩, hy⟩ := hs
+    simp [hc, ih y hy]
+
+/-- Every list of digits is `rep n DIGIT` for some `n`. -/
+theorem digits_rep : ∀ (s : Http1Spec.Bytes), s.all isDigit = true →
+    ∃ n, Http1Spec.rep n Http1Spec.DIGIT s := by
+  intro s
+  induction s with
+  | nil =>
+    intro _
+    exact ⟨0, rfl⟩
+  | cons c t ih =>
+    intro h
+    rw [List.all_cons, Bool.and_eq_true] at h
+    obtain ⟨n, hn⟩ := ih h.2
+    refine ⟨n + 1, ?_⟩
+    change ∃ x y, c :: t = x ++ y ∧ Http1Spec.DIGIT x ∧ Http1Spec.rep n Http1Spec.DIGIT y
+    exact ⟨[c], t, rfl, ⟨c, rfl, h.1⟩, hn⟩
+
+/-- RFC 3986 3.2.3: `port = *DIGIT` (`Http1Spec.port`) holds of a run of octets
+exactly when every octet is a digit. -/
+theorem port_iff_digits (s : Http1Spec.Bytes) :
+    Http1Spec.port s ↔ s.all isDigit = true := by
+  constructor
+  · rintro ⟨n, hn⟩
+    exact port_rep_all n s hn
+  · intro h
+    obtain ⟨n, hn⟩ := digits_rep s h
+    exact ⟨n, hn⟩
+
+/-- The first `m` items of `L` all satisfy `p` exactly when `m` is at most the
+length of the longest prefix of `L` that does. -/
+theorem take_all_iff_le {α : Type} (p : α → Bool) : ∀ (L : List α) (m : Nat),
+    m ≤ L.length → ((L.take m).all p = true ↔ m ≤ (L.takeWhile p).length) := by
+  intro L
+  induction L with
+  | nil =>
+    intro m hm
+    simp only [List.length_nil, Nat.le_zero] at hm
+    subst hm
+    simp
+  | cons x L ih =>
+    intro m hm
+    cases m with
+    | zero => simp
+    | succ m =>
+      simp only [List.length_cons] at hm
+      have hm' : m ≤ L.length := by omega
+      cases hpx : p x
+      · simp [hpx]
+      · simpa [List.takeWhile_cons, hpx] using ih m hm'
+
+/-- RFC 3986 3.2.3, `port = *DIGIT`: `uri::port` at `frm` gives the end of the
+longest run of digits there. The octets `frm..stop` of `bytes` are a port
+exactly when `stop` is at or before that end. -/
+theorem port_rfc (bytes : Slice U8) (frm : Usize) :
+    ∃ e, http1.uri.port bytes frm = ok e ∧
+      ∀ stop : Nat, frm.val ≤ stop → stop ≤ bytes.val.length →
+        (Http1Spec.port (((bytes.val.take stop).drop frm.val).map
+          (fun b : U8 => UInt8.ofNat b.val)) ↔ stop ≤ e.val) := by
+  obtain ⟨e, he, hev⟩ := Http1Bridge.port_spec bytes frm
+  refine ⟨e, he, ?_⟩
+  intro stop h1 h2
+  have hs : ((bytes.val.take stop).drop frm.val).map (fun b : U8 => UInt8.ofNat b.val) =
+      (Http1ChunkLine.specBytes (bytes.val.drop frm.val)).take (stop - frm.val) := by
+    rw [List.drop_take, List.map_take]
+    try rfl
+  have hk : stop - frm.val ≤ (Http1ChunkLine.specBytes (bytes.val.drop frm.val)).length := by
+    simp only [Http1ChunkLine.specBytes, List.length_map, List.length_drop]
+    omega
+  have key := take_all_iff_le isDigit (Http1ChunkLine.specBytes (bytes.val.drop frm.val))
+    (stop - frm.val) hk
+  rw [hs, port_iff_digits, key, hev]
+  constructor
+  · intro h
+    omega
+  · intro h
+    omega
 
 /-- RFC 9110 14.4, 2.2: `send::content_range` returns `true` exactly when the
 octets are a Content-Range value, `range-unit SP ( range-resp /
