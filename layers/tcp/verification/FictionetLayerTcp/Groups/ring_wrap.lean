@@ -19,6 +19,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
+/-- [fictionet_layer_tcp::ring::wrap]:
+    Source: 'layers/tcp/src/ring.rs' -/
+def ring.wrap
+  («at» : Std.Usize) (capacity : Std.Usize) : Result Std.Usize := do
+  if «at» < capacity
+  then ok «at»
+  else «at» - capacity
+
 /-- [fictionet_layer_tcp::ring::{fictionet_layer_tcp::ring::Ring<B>}::write]:
     Source: 'layers/tcp/src/ring.rs'
     Visibility: public -/
@@ -39,7 +47,7 @@ def ring.Ring.write
                   then ok (Slice.len data)
                   else ok room
     let i1 ← self.start + self.len
-    let «at» ← i1 % capacity
+    let «at» ← ring.wrap i1 capacity
     let i2 ← capacity - «at»
     let first ← if count < i2
                   then ok count

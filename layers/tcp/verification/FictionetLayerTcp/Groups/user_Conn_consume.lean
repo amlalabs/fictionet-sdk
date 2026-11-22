@@ -39,11 +39,11 @@ def user.Conn.consume
       self.recv.buffer count
   let room ←
     conn.Conn.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      { self with recv := { self.recv with buffer := r }, owes := true }
+      { self with recv := { self.recv with buffer := r } }
   let offered ←
     conn.Conn.receive_window coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst
-      { self with recv := { self.recv with buffer := r }, owes := true }
+      { self with recv := { self.recv with buffer := r } }
   let i ←
     ring.Ring.capacity coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst r
@@ -75,12 +75,6 @@ def user.Conn.consume
           ack_owed := true,
           owes := true
       }
-  else
-    ok
-      {
-        self
-          with
-          state := s, recv := { self.recv with buffer := r }, owes := true
-      }
+  else ok { self with state := s, recv := { self.recv with buffer := r } }
 
 end fictionet_layer_tcp

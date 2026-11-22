@@ -25,3 +25,6 @@ package layerUdp where
 -- The arrival of `UdpLayerRfc` as one event of `rfc/udp` read as core's `Rfc`
 -- (`core/verification/rfc-form/RfcFormUdp.lean`).
 @[default_target] lean_lib UdpLayerForm
+
+-- What the layer may send, against rfc/udp.
+@[default_target] lean_lib UdpLayerSend
