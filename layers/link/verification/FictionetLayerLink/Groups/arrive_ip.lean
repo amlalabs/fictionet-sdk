@@ -3,11 +3,29 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Range
 public import FictionetInterfaceFrames.Groups.Wire
+public import FictionetInterfacePackets.Groups.Frame
 public import FictionetInterfacePackets.Groups.IpInput
 public import FictionetInterfacePackets.Groups.LinkCast
+public import FictionetInterfacePackets.Groups.Taken
+public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
+public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.IPV4
+public import FictionetLayerLink.Groups.ARP
 public import FictionetLayerLink.Groups.IPV6
+public import FictionetLayerLink.Groups.be16
+public import FictionetLayerLink.Groups.six
+public import FictionetLayerLink.Groups.Insert
+public import FictionetLayerLink.Groups.Link_advance
+public import FictionetLayerLink.Groups.cast_of
 public import FictionetLayerLink.Groups.input_of
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerWireIpInputTupleFrameTupleWireWireTaken_wake
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerWireIpInputTupleFrameTupleWireWireTaken_wrap
+public import FictionetLayerLink.Groups.ndwire_write
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerWireIpInputTupleFrameTupleWireWireTaken_prepare
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerWireIpInputTupleFrameTupleWireWireTaken_want
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerWireIpInputTupleFrameTupleWireWireTaken_header
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerWireIpInputTupleFrameTupleWireWireTaken_refused
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -56,5 +74,99 @@ def arrive_ip
         ok (fictionet_core.layer.Arrival.Up
           { start := 0#usize, «end» := i2, said := input })
     | _ => ok fictionet_core.layer.Arrival.Done
+
+/-- [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_frames::Wire, fictionet_interface_packets::IpInput<()>, fictionet_interface_packets::Frame<()>, fictionet_interface_frames::Wire, fictionet_interface_frames::Wire, fictionet_interface_packets::Taken> for fictionet_layer_link::Link}::arrive]:
+    Source: 'layers/link/src/lib.rs'
+    Visibility: public -/
+def
+  Link.Insts.Fictionet_coreLayerLayerWireIpInputTupleFrameTupleWireWireTaken.arrive
+  (self : Link) (now : Std.U64) (_below : fictionet_interface_frames.Wire)
+  (octets : Slice Std.U8) :
+  Result ((fictionet_core.layer.Arrival (fictionet_interface_packets.IpInput
+    Unit) fictionet_interface_frames.Wire) × Link)
+  := do
+  let (m, b) ←
+    match self.medium with
+    | Medium.Ethernet => ok (Medium.Ethernet, false)
+    | Medium.Ip => ok (Medium.Ip, true)
+  if b
+  then let a ← arrive_ip octets
+       ok (a, { self with medium := m })
+  else
+    let self1 ← Link.advance { self with medium := m } now
+    let i := Slice.len octets
+    if i < HEADER
+    then ok (fictionet_core.layer.Arrival.Done, self1)
+    else
+      let destination ← six octets 0#usize
+      let cast ← cast_of destination
+      let b1 ←
+        match cast with
+        | fictionet_interface_packets.LinkCast.Unicast => ok true
+        | fictionet_interface_packets.LinkCast.Multicast => ok false
+        | fictionet_interface_packets.LinkCast.Broadcast => ok false
+      let b2 ←
+        core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 destination
+          self1.address
+      if b1 && b2
+      then ok (fictionet_core.layer.Arrival.Done, self1)
+      else
+        let kind ← be16 octets 12#usize
+        let o ← input_of kind cast
+        match o with
+        | none =>
+          if kind = ARP
+          then
+            let s ←
+              core.slice.index.Slice.index
+                (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) octets
+                { start := HEADER }
+            let self2 ← Link.arp self1 now s
+            ok (fictionet_core.layer.Arrival.Done, self2)
+          else ok (fictionet_core.layer.Arrival.Done, self1)
+        | some input =>
+          let (self2, taken) ←
+            if kind = IPV6
+            then
+              do
+              let s ←
+                core.slice.index.Slice.index
+                  (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)
+                  octets { start := HEADER }
+              let (taken1, self3) ← discovery.Link.discovery self1 now s
+              ok (self3, taken1)
+            else ok (self1, false)
+          if taken
+          then ok (fictionet_core.layer.Arrival.Done, self2)
+          else
+            let i1 := Slice.len octets
+            ok (fictionet_core.layer.Arrival.Up
+              { start := HEADER, «end» := i1, said := input }, self2)
+
+/-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_frames::Wire, fictionet_interface_packets::IpInput<()>, fictionet_interface_packets::Frame<()>, fictionet_interface_frames::Wire, fictionet_interface_frames::Wire, fictionet_interface_packets::Taken> for fictionet_layer_link::Link}]
+    Source: 'layers/link/src/lib.rs' -/
+@[reducible]
+def Link.Insts.Fictionet_coreLayerLayerWireIpInputTupleFrameTupleWireWireTaken
+  : fictionet_core.layer.Layer Link fictionet_interface_frames.Wire
+  (fictionet_interface_packets.IpInput Unit) (fictionet_interface_packets.Frame
+  Unit) fictionet_interface_frames.Wire fictionet_interface_frames.Wire
+  fictionet_interface_packets.Taken := {
+  arrive :=
+    Link.Insts.Fictionet_coreLayerLayerWireIpInputTupleFrameTupleWireWireTaken.arrive
+  refused :=
+    Link.Insts.Fictionet_coreLayerLayerWireIpInputTupleFrameTupleWireWireTaken.refused
+  header :=
+    Link.Insts.Fictionet_coreLayerLayerWireIpInputTupleFrameTupleWireWireTaken.header
+  want :=
+    Link.Insts.Fictionet_coreLayerLayerWireIpInputTupleFrameTupleWireWireTaken.want
+  prepare :=
+    Link.Insts.Fictionet_coreLayerLayerWireIpInputTupleFrameTupleWireWireTaken.prepare
+  emit :=
+    Link.Insts.Fictionet_coreLayerLayerWireIpInputTupleFrameTupleWireWireTaken.emit
+  wrap :=
+    Link.Insts.Fictionet_coreLayerLayerWireIpInputTupleFrameTupleWireWireTaken.wrap
+  wake :=
+    Link.Insts.Fictionet_coreLayerLayerWireIpInputTupleFrameTupleWireWireTaken.wake
+}
 
 end fictionet_layer_link

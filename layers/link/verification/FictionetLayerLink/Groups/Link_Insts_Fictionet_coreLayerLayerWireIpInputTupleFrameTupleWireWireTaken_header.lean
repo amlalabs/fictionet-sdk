@@ -4,9 +4,9 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceFrames.Groups.Wire
 public import FictionetInterfacePackets.Groups.Frame
-public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.Link
+public import FictionetLayerLink.Groups.HEADER
+public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.Link_destination
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -38,12 +38,12 @@ def
     | Medium.Ethernet => ok (Medium.Ethernet, false)
     | Medium.Ip => ok (Medium.Ip, true)
   if b
-  then ok (some { len := 0#usize, requested := () })
+  then ok (some { len := 0#usize, requested := (), least := 0#usize })
   else
-    let o ←
-      Link.destination { self with medium := m } request.next_hop self.now
+    let o ← Link.destination { self with medium := m } request.next_hop
     match o with
     | none => ok none
-    | some _ => ok (some { len := HEADER, requested := () })
+    | some _ =>
+      ok (some { len := HEADER, requested := (), least := MIN_FRAME })
 
 end fictionet_layer_link

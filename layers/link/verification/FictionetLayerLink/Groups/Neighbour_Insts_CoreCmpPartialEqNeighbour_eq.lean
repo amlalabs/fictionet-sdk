@@ -28,9 +28,22 @@ def Neighbour.Insts.CoreCmpPartialEqNeighbour.eq
   then
     if self.until = other.until
     then
-      core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 self.link
-        other.link
+      if self.asked_at = other.asked_at
+      then
+        core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 self.link
+          other.link
+      else ok false
     else ok false
   else ok false
+
+/-- Trait implementation: [fictionet_layer_link::{impl core::cmp::PartialEq<fictionet_layer_link::Neighbour> for fictionet_layer_link::Neighbour}]
+    Source: 'layers/link/src/lib.rs' -/
+@[reducible]
+impl_def Neighbour.Insts.CoreCmpPartialEqNeighbour : core.cmp.PartialEq
+  Neighbour Neighbour := {
+  eq := Neighbour.Insts.CoreCmpPartialEqNeighbour.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    Neighbour.Insts.CoreCmpPartialEqNeighbour
+}
 
 end fictionet_layer_link

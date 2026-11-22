@@ -65,6 +65,7 @@ def
         let i ← HEADER + m.len
         let a ← resolved m.local self.source4 self.source6
         let is ← send_of a m.remote
-        ok (some { len := i, requested := is }, { self with chosen := «at» })
+        ok (some { len := i, requested := is, least := 0#usize },
+          { self with chosen := «at» })
 
 end fictionet_layer_udp

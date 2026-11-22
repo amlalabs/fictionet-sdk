@@ -29,7 +29,7 @@ namespace fictionet_core
 inductive layer.Pending (R : Type _) where
 | Nothing : layer.Pending R
 | Lower : layer.Pending R
-| Upper : Std.Usize → R → layer.Pending R
+| Upper : Std.Usize → R → Std.Usize → layer.Pending R
 
 /-- [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::Pending<R>}::clone]:
     Source: 'core/src/layer.rs'
@@ -42,10 +42,11 @@ def layer.Pending.Insts.CoreCloneClone.clone
   match self with
   | layer.Pending.Nothing => ok layer.Pending.Nothing
   | layer.Pending.Lower => ok layer.Pending.Lower
-  | layer.Pending.Upper __self_0 __self_1 =>
+  | layer.Pending.Upper __self_0 __self_1 __self_2 =>
     let i ← lift (core.clone.impls.CloneUsize.clone __self_0)
     let t ← corecloneCloneInst.clone __self_1
-    ok (layer.Pending.Upper i t)
+    let i1 ← lift (core.clone.impls.CloneUsize.clone __self_2)
+    ok (layer.Pending.Upper i t i1)
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::Pending<R>}]
     Source: 'core/src/layer.rs' -/
@@ -86,16 +87,20 @@ def layer.Pending.Insts.CoreCmpPartialEqPending.eq
     match self with
     | layer.Pending.Nothing => ok true
     | layer.Pending.Lower => ok true
-    | layer.Pending.Upper __self_0 __self_1 =>
+    | layer.Pending.Upper __self_0 __self_1 __self_2 =>
       match other with
       | layer.Pending.Nothing => ok true
       | layer.Pending.Lower => ok true
-      | layer.Pending.Upper __arg1_0 __arg1_1 =>
+      | layer.Pending.Upper __arg1_0 __arg1_1 __arg1_2 =>
         let b ← lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
         if b
         then
-          core.cmp.impls.PartialEqShared.eq corecmpPartialEqInst __self_1
-            __arg1_1
+          let b1 ←
+            core.cmp.impls.PartialEqShared.eq corecmpPartialEqInst __self_1
+              __arg1_1
+          if b1
+          then lift (core.cmp.impls.PartialEqUsize.eq __self_2 __arg1_2)
+          else ok false
         else ok false
   else ok false
 

@@ -47,28 +47,33 @@ pub struct Envelope {
     pub end: usize,
 }
 
+/// No Next Header (RFC 8200 section 4.7): where the walk stops on a
+/// header this link does not pass.
+const NO_NEXT: u8 = 59;
+
+/// Whether `next` is an extension header the walk passes.
+const fn passed(next: u8) -> bool {
+    (next == HOP_BY_HOP) | (next == DESTINATION) | (next == ROUTING)
+}
+
 /// One extension header passed on the way to the message (RFC 8200
-/// section 4): the next header's type and where it starts, or `None` when
-/// the packet carries no Neighbor Discovery message this link takes.
-const fn skip(p: &[u8], end: usize, next: u8, at: usize) -> Option<(u8, usize)> {
-    let known = (next == HOP_BY_HOP) | (next == DESTINATION) | (next == ROUTING);
-    if !known {
-        return None;
-    }
+/// section 4): the next header's type and where it starts, or `NO_NEXT`
+/// when the packet carries no Neighbor Discovery message this link takes.
+const fn skip(p: &[u8], end: usize, next: u8, at: usize) -> (u8, usize) {
     if (next == HOP_BY_HOP) & (at != IPV6_HEADER) {
-        return None;
+        return (NO_NEXT, at);
     }
     if end - at < 8 {
-        return None;
+        return (NO_NEXT, at);
     }
     let length = 8 * (p[at + 1] as usize + 1);
     if end - at < length {
-        return None;
+        return (NO_NEXT, at);
     }
     if (next == ROUTING) & (p[at + 3] != 0) {
-        return None;
+        return (NO_NEXT, at);
     }
-    Some((p[at], at + length))
+    (p[at], at + length)
 }
 
 /// The Neighbor Discovery message of the IPv6 packet `p`.
@@ -96,16 +101,12 @@ pub const fn envelope(p: &[u8]) -> Option<Envelope> {
     }
     let end = IPV6_HEADER + size;
     let mut at = IPV6_HEADER;
-    while next != ICMP6 {
-        match skip(p, end, next, at) {
-            Some((n, a)) => {
-                next = n;
-                at = a;
-            }
-            None => return None,
-        }
+    while passed(next) {
+        let (n, a) = skip(p, end, next, at);
+        next = n;
+        at = a;
     }
-    if at >= end {
+    if (next != ICMP6) | (at >= end) {
         return None;
     }
     let kind = p[at];
@@ -153,7 +154,7 @@ impl ndp::ReceiverView for View<'_> {
 /// A valid message, as the codec gave it: its fixed fields and the options
 /// a host uses (RFC 4861 sections 4 and 9). Of several options of a kind
 /// the first link-layer address is kept, and the last MTU.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Read {
     /// The fixed fields.
     pub header: ndp::Header,
@@ -272,7 +273,7 @@ pub enum LinkOption {
 
 /// A message this host owes: its fixed fields, its IPv6 addresses, the
 /// link address its frame goes to, and its option.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct NdOut {
     /// The fixed fields.
     pub header: ndp::Header,
