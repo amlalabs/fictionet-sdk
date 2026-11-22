@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetProtoIp.Groups.icmp_Family
-public import FictionetProtoIp.Groups.icmp_Error
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,32 +22,30 @@ namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::header_length]:
     Source: 'protocols/ip/src/icmp.rs' -/
 def icmp.header_length
-  (family : icmp.Family) (kind : Std.U8) :
-  Result (core.result.Result Std.Usize icmp.Error)
-  := do
+  (family : icmp.Family) (kind : Std.U8) : Result Std.Usize := do
   match family with
   | icmp.Family.V4 =>
     match kind with
-    | 13#uscalar => ok (core.result.Result.Ok 20#usize)
-    | 14#uscalar => ok (core.result.Result.Ok 20#usize)
-    | 0#uscalar => ok (core.result.Result.Ok 8#usize)
-    | 3#uscalar => ok (core.result.Result.Ok 8#usize)
-    | 4#uscalar => ok (core.result.Result.Ok 8#usize)
-    | 5#uscalar => ok (core.result.Result.Ok 8#usize)
-    | 8#uscalar => ok (core.result.Result.Ok 8#usize)
-    | 11#uscalar => ok (core.result.Result.Ok 8#usize)
-    | 12#uscalar => ok (core.result.Result.Ok 8#usize)
-    | 15#uscalar => ok (core.result.Result.Ok 8#usize)
-    | 16#uscalar => ok (core.result.Result.Ok 8#usize)
-    | _ => ok (core.result.Result.Err icmp.Error.Type)
+    | 13#uscalar => ok 20#usize
+    | 14#uscalar => ok 20#usize
+    | 0#uscalar => ok 8#usize
+    | 3#uscalar => ok 8#usize
+    | 4#uscalar => ok 8#usize
+    | 5#uscalar => ok 8#usize
+    | 8#uscalar => ok 8#usize
+    | 11#uscalar => ok 8#usize
+    | 12#uscalar => ok 8#usize
+    | 15#uscalar => ok 8#usize
+    | 16#uscalar => ok 8#usize
+    | _ => ok 4#usize
   | icmp.Family.V6 =>
     match kind with
-    | 1#uscalar => ok (core.result.Result.Ok 8#usize)
-    | 2#uscalar => ok (core.result.Result.Ok 8#usize)
-    | 3#uscalar => ok (core.result.Result.Ok 8#usize)
-    | 4#uscalar => ok (core.result.Result.Ok 8#usize)
-    | 128#uscalar => ok (core.result.Result.Ok 8#usize)
-    | 129#uscalar => ok (core.result.Result.Ok 8#usize)
-    | _ => ok (core.result.Result.Err icmp.Error.Type)
+    | 1#uscalar => ok 8#usize
+    | 2#uscalar => ok 8#usize
+    | 3#uscalar => ok 8#usize
+    | 4#uscalar => ok 8#usize
+    | 128#uscalar => ok 8#usize
+    | 129#uscalar => ok 8#usize
+    | _ => ok 4#usize
 
 end fictionet_proto_ip

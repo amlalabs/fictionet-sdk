@@ -265,8 +265,50 @@ fn rfc_okp_thumbprint_and_public_exports() {
     assert_eq!(decode_public_jwk::<16>(&emitted, LIMITS).unwrap(), key);
 }
 
+/// RFC 7515 §10.13: names and values compare after escape processing, as
+/// UTF-8, outside ASCII too. A header that passes reaches the signature check.
 #[test]
-fn jwk_decodes_ascii_escapes_and_skips_unicode_extension_names() {
+fn header_values_compare_as_utf8_after_escapes() {
+    let mut header = [0; 128];
+    let mut claims = [0; 256];
+    let mut workspace = Workspace {
+        header: &mut header,
+        payload: &mut claims,
+        text: &mut [0; 128],
+        json_limits: LIMITS,
+    };
+    let expected = "t\u{e9}+jwt";
+    let cases: &[(&[u8], Error)] = &[
+        (
+            br#"{"alg":"Ed25519","typ":"t\u00e9+jwt"}"#,
+            Error::Signature,
+        ),
+        (
+            "{\"alg\":\"Ed25519\",\"typ\":\"t\u{e9}+jwt\"}".as_bytes(),
+            Error::Signature,
+        ),
+        (
+            br#"{"alg":"Ed25519","typ":"t\u00c3\u00a9+jwt"}"#,
+            Error::Type,
+        ),
+        (br#"{"alg":"Ed25519","typ":"te+jwt"}"#, Error::Type),
+    ];
+    let mut output = [0; 512];
+    for (raw, error) in cases {
+        let n = encode_jws::<JsonBase64>(raw, CLAIMS, &[0; 64], &mut output).unwrap();
+        let actual = verify_jwt::<24, Verify>(
+            &output[..n],
+            expected.as_bytes(),
+            &PUBLIC_KEY,
+            &RECIPIENT,
+            &mut workspace,
+        );
+        assert_eq!(actual.unwrap_err(), *error);
+    }
+}
+
+#[test]
+fn jwk_decodes_escapes_and_skips_unicode_extension_names() {
     let escaped = br#"{"kty":"OKP","crv":"Ed25519","alg":"Ed25519","\u0080":null,"x":"\u00311qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"}"#;
     assert_eq!(
         decode_public_jwk::<16>(escaped, LIMITS).unwrap().x,
@@ -275,7 +317,7 @@ fn jwk_decodes_ascii_escapes_and_skips_unicode_extension_names() {
     let non_ascii = br#"{"kty":"OKP","crv":"Ed25519","alg":"Ed25519","x":"\u00801qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"}"#;
     assert_eq!(
         decode_public_jwk::<16>(non_ascii, LIMITS).unwrap_err(),
-        Error::Json
+        Error::Capacity
     );
 }
 

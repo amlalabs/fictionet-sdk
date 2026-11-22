@@ -464,10 +464,15 @@ theorem part_spec (r : Rd) (n : Usize) (hw : Wf r) :
     refine ⟨?_, hm⟩
     rw [hm.1]
 
-theorem extensions_sound :
+/-- An extension block as the spec's: the octets at its span are the
+extensions' encodings, its count theirs, and its span exactly as long. -/
+def extsIs (b : List U8) (v : tls.Extensions) (es : List Tls.Extension) : Prop :=
+  listIs Tls.extensionG b v.entries es ∧
+    v.entries.span.end.val - v.entries.span.start.val = (es.flatMap Tls.extensionG.enc).length
+
+theorem extensions_sound2 :
     Sound tls.Extensions.Insts.Fictionet_proto_tlsTlsWireWire.read_from
-      (Tls.extsG ⟨0, 2 ^ 16 - 1⟩) Tls.NoDupExts
-      (fun b v es => listIs Tls.extensionG b v.entries es) := by
+      (Tls.extsG ⟨0, 2 ^ 16 - 1⟩) Tls.NoDupExts extsIs := by
   intro r hw
   have hl := win_length r hw
   unfold tls.Extensions.Insts.Fictionet_proto_tlsTlsWireWire.read_from
@@ -513,7 +518,7 @@ theorem extensions_sound :
         refine ⟨_, by omega, moved_trans hm hm2, fun v' hv' => ?_⟩
         cases hv'
         rw [hn] at hc2 hm2 hwinq
-        refine ⟨xs, ?_, hnd, ?_, hc⟩
+        refine ⟨xs, ?_, hnd, ⟨?_, hc⟩, ?_⟩
         · have hp := list_parse Tls.extensionG 0 (2 ^ 16 - 1) r r1 (2#usize).val v.val
             (by rw [v2]; decide) hm (by omega) hv.symm (by omega)
             (by have : v.val < 256 ^ (2#usize).val := by rw [hv]; exact hlt
@@ -523,11 +528,27 @@ theorem extensions_sound :
         · show octs (seg r.bytes.val r1.at.val r3.at.val) = _
           rw [hat3, ← hm.1, hflat]
           simp only [win]
+        · show r3.at.val - r1.at.val = _
+          rw [hflat, octs_length, hwinq, take_len r1 _ (by omega), hat3]
+          show r2.at.val - r1.at.val = v.val
+          rw [hm2.2.2]; omega
 
-theorem extensions_complete :
-    Complete tls.Extensions.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+theorem extensions_sound :
+    Sound tls.Extensions.Insts.Fictionet_proto_tlsTlsWireWire.read_from
       (Tls.extsG ⟨0, 2 ^ 16 - 1⟩) Tls.NoDupExts
       (fun b v es => listIs Tls.extensionG b v.entries es) := by
+  intro r hw
+  refine WP.spec_mono (extensions_sound2 r hw) ?_
+  rintro ⟨out, r'⟩ h
+  simp only [WP.uncurry'_pair] at h ⊢
+  obtain ⟨k, hk, hm, hv⟩ := h
+  refine ⟨k, hk, hm, fun v hv' => ?_⟩
+  obtain ⟨x, hx, hp, hr, -⟩ := hv v hv'
+  exact ⟨x, hx, hp, hr⟩
+
+theorem extensions_complete2 :
+    Complete tls.Extensions.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      (Tls.extsG ⟨0, 2 ^ 16 - 1⟩) Tls.NoDupExts extsIs := by
   intro r hw pre tail xs hwin hx hnd
   have hl := win_length r hw
   obtain ⟨hpre, hsyn, -, hle⟩ := listVec_parts Tls.extensionG 0 (2 ^ 16 - 1) 2 (by decide) pre xs hx
@@ -565,7 +586,7 @@ theorem extensions_complete :
   subst hc3
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, tls.wire.List.new,
     WP.spec_ok, WP.uncurry'_pair]
-  refine ⟨_, rfl, ?_, ?_, hcount⟩
+  refine ⟨_, rfl, ?_, ⟨?_, hcount⟩, ?_⟩
   · have := moved_trans hm hm2
     rw [hcn, hlen] at this
     exact this
@@ -575,6 +596,21 @@ theorem extensions_complete :
         xs.flatMap Tls.extensionG.enc := by rw [hwinq, hcn, win_moved hm, hbody]
     rw [← this]
     simp only [win]
+  · show r3.at.val - r1.at.val = _
+    rw [hat3]
+    show r2.at.val - r1.at.val = _
+    rw [hm2.2.2, hcn]; omega
+
+theorem extensions_complete :
+    Complete tls.Extensions.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+      (Tls.extsG ⟨0, 2 ^ 16 - 1⟩) Tls.NoDupExts
+      (fun b v es => listIs Tls.extensionG b v.entries es) := by
+  intro r hw pre tail xs hwin hx hnd
+  refine WP.spec_mono (extensions_complete2 r hw pre tail xs hwin hx hnd) ?_
+  rintro ⟨out, r'⟩ h
+  simp only [WP.uncurry'_pair] at h ⊢
+  obtain ⟨v, hv, hm, hr, -⟩ := h
+  exact ⟨v, hv, hm, hr⟩
 
 
 end TlsExtensions
