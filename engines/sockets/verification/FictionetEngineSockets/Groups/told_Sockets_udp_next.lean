@@ -7,8 +7,9 @@ public import FictionetCore.Groups.Source_front_default
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.stack_Up
 public import FictionetInterfaceSockets.Groups.Event
-public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.told_Told
 public import FictionetEngineSockets.Groups.Writing
+public import FictionetEngineSockets.Groups.told_Sockets_told
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,6 +27,29 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
+/-- [fictionet_engine_sockets::told::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::udp_next]:
+    Source: 'engines/sockets/src/told.rs' -/
+def told.Sockets.udp_next
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
+  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
+  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
+  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
+  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links) :
+  Result (Bool × (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+    Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+    Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
+    Clause0_Links))
+  := do
+  let i ← lift (self.order &&& 1#u8)
+  let i1 ← self.order >>> 1#i32
+  ok (i = 1#u8, { self with order := i1 })
+
 /-- [fictionet_engine_sockets::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_interface_sockets::Event<Clause0_Peer, Clause0_Buffer, Clause0_Datagram, Clause0_Message, Clause0_Info, Clause0_Params, Clause0_Settings, Clause0_Report, Clause0_Error>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::next]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
@@ -48,11 +72,20 @@ def Sockets.Insts.Fictionet_coreSourceUpEvent.next
     Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
     Clause0_Message Clause0_Records Clause0_Held Clause0_Links))
   := do
-  let (o, q) ←
-    fictionet_core.queue.Queue.Insts.Fictionet_coreSource.next self.up
-  match o with
-  | none => ok (none, { self with up := q })
-  | some event => ok (some event, { self with up := q })
+  let (b, self1) ← told.Sockets.udp_next MemoryInst self
+  let (self2, event) ←
+    if b
+    then
+      do
+      let (event1, q) ← fictionet_core.queue.Queue.pop self1.from_udp
+      ok ({ self1 with from_udp := q }, event1)
+    else
+      do
+      let (event1, self3) ← told.Sockets.told MemoryInst self1
+      ok (self3, event1)
+  match event with
+  | none => ok (none, self2)
+  | some event1 => ok (some event1, self2)
 
 /-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_interface_sockets::Event<Clause0_Peer, Clause0_Buffer, Clause0_Datagram, Clause0_Message, Clause0_Info, Clause0_Params, Clause0_Settings, Clause0_Report, Clause0_Error>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}]
     Source: 'engines/sockets/src/lib.rs' -/

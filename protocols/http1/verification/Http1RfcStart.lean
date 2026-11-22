@@ -20,6 +20,9 @@ grammar:
 * `host_value_rfc`: `uri::host_value` accepts exactly the octets that are a
   Host field value, `uri-host [ ":" port ]` (RFC 9110 7.2, RFC 3986 3.2.2,
   3.2.3).
+* `connect_port_rfc`: `uri::connect_port` accepts exactly the ports of a
+  CONNECT target that are valid: not empty and at most 65535 (RFC 9110 9.3.6,
+  `connectPortValid`).
 * `media_type_rfc`: `send::media_type` accepts exactly the octets that are a
   `media-type` (RFC 9110 8.3.1), the check a sender makes of a Content-Type
   it generates.
@@ -108,6 +111,24 @@ theorem host_value_rfc (bytes : Slice U8) (frm stop : Usize) (h1 : frm.val ≤ s
         (fun b : U8 => UInt8.ofNat b.val))) :=
   ⟨_, Http1Bridge.host_value_ref bytes frm stop h1 h2, Ref.hostValueB_iff _⟩
 
+/-- RFC 9110 9.3.6, RFC 9112 3.2.3: `uri::connect_port` on the octets
+`frm..stop` of `bytes`, a `port` (digits), returns `true` exactly when they
+are a valid CONNECT port, not empty and a TCP port number. -/
+theorem connect_port_rfc (bytes : Slice U8) (frm stop : Usize) (h1 : frm.val ≤ stop.val)
+    (h2 : stop.val ≤ bytes.val.length)
+    (hd : (((bytes.val.take stop.val).drop frm.val).map (fun b : U8 => UInt8.ofNat b.val)).all
+      isDigit = true) :
+    ∃ b, http1.uri.connect_port bytes frm stop = ok b ∧
+      (b = true ↔ connectPortValid (((bytes.val.take stop.val).drop frm.val).map
+        (fun b : U8 => UInt8.ofNat b.val))) := by
+  have hs : Http1ChunkLine.specBytes (Http1Bridge.range bytes.val frm.val stop.val) =
+      ((bytes.val.take stop.val).drop frm.val).map (fun b : U8 => UInt8.ofNat b.val) := by
+    simp only [Http1Bridge.range, h1, h2, and_self, ↓reduceIte]
+    rfl
+  refine ⟨_, Http1Bridge.connect_port_spec bytes frm stop h1 h2 (by rw [hs]; exact hd), ?_⟩
+  rw [hs]
+  exact Http1Bridge.connectPortB_iff _
+
 /-- RFC 9110 8.3.1: `send::media_type` returns `true` exactly when the octets
 are a `media-type`. -/
 theorem media_type_rfc (bytes : Slice U8) :
@@ -171,5 +192,6 @@ theorem status_line_recv (line : Slice U8) (clean : Bool)
 #print axioms request_line_rfc
 #print axioms status_line_rfc
 #print axioms host_value_rfc
+#print axioms connect_port_rfc
 
 end Http1Rfc

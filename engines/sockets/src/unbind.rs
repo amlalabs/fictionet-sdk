@@ -10,7 +10,7 @@ impl<M: Memory> Sockets<M> {
     pub(crate) fn unbind_work(&mut self) -> bool {
         let mut did = false;
         while let Some(binding) = self.unbinding {
-            if self.up.len() >= QUEUE || self.tcp.len() >= QUEUE {
+            if self.owed_len() >= QUEUE || self.tcp.len() >= QUEUE {
                 break;
             }
             self.unbind_one(binding);

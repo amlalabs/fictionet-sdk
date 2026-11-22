@@ -17,6 +17,6 @@ package protoHttp3 where
 
 -- The translated code against the HTTP/3 RFC spec (RFC 9114 sections 6.2,
 -- 7.1, 7.2 and 8.1): the integer reader and writer, the stream header, the
--- frame reader and the frame writer.
+-- frame reader, a stream of frames and the frame writer.
 @[default_target] lean_lib Http3Rfc where
   globs := #[.submodules `Http3Rfc]
