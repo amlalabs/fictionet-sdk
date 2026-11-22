@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.icmp_Message
-public import FictionetLayerIp.Groups.Ip
+public import FictionetLayerIp.Groups.reasm_Phase
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,14 +20,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>> for fictionet_layer_ip::Ip}::emit]:
+/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>> for fictionet_layer_ip::Ip<B>}::emit]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple.emit
-  (self : Ip) (_now : Std.U64) (out : Slice Std.U8) :
-  Result (Ip × (Slice Std.U8))
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : Ip B) (_now : Std.U64) (out : Slice Std.U8) :
+  Result ((Ip B) × (Slice Std.U8))
   := do
-  let (i, out1) ← icmp.Icmp.pop_into self.icmp out
-  ok ({ self with icmp := i }, out1)
+  let (i, out1) ← icmp.Icmp.pop_into self.host.icmp out
+  ok ({ self with host := { self.host with icmp := i } }, out1)
 
 end fictionet_layer_ip
