@@ -216,7 +216,7 @@ variable {B R : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.
 
 /-- The TCP layer's two traits. -/
 local notation "tcpTakes " a:max b:max c:max =>
-  Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageNoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendTupleTuple
+  Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageNoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendTupleTupleTuple
     a b c
 
 theorem send_of_ok (n : fictionet_proto_tcp.segment.Network) : ∃ r, send_of n = ok r := by

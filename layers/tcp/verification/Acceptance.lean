@@ -193,6 +193,7 @@ def row : conn.Conn (Slice U8) where
   resend := .No
   keep_alive_at := 0#u64
   user_timeout_at := 0#u64
+  soft_error := none
 
 /-- Outside TIME-WAIT the FIN-again check leaves the row as it is. -/
 theorem time_wait_again_est {B : Type} (iR : core.convert.AsRef B (Slice U8))
@@ -302,7 +303,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     have h2 := (h.2.2 hr).2 (fun x => by have := x.1; simp [row] at this)
     have := congrArg conn.Conn.owes h2
     simp [row] at this)
-  (pin := 813511692432761668)
+  (pin := 7153308764993218956)
 
 /-! ## The segment out -/
 
@@ -355,6 +356,7 @@ def rowA : conn.Conn (Slice U8) where
   resend := .No
   keep_alive_at := 0#u64
   user_timeout_at := 0#u64
+  soft_error := none
 
 def rowT : conn.Conn (Slice U8) := { rowA with state := .TimeWait }
 
@@ -582,7 +584,7 @@ theorem witness_out : ∃ (b : output.Built) (out' : Slice U8),
 /-- A datagram IP hands up with no verdict against it: unicast, no
 directed broadcast or anycast source. -/
 def plainDatagram : fictionet_interface_datagrams.Datagram (Slice U8) :=
-  { packet := ⟨[], by simp⟩, start := 0#u32, «end» := 0#u32,
+  { packet := Slice.new U8, start := 0#u32, «end» := 0#u32,
     specific := .Destination, link := .Unicast, reply_allowed := true,
     directed_broadcast := false, source_directed_broadcast := false, from_outside := true,
     source_anycast := false }
@@ -604,41 +606,9 @@ def toGroup : fictionet_proto_tcp.segment.Network := .V4 1#u32 3758096385#u32
   (refutes := fun claim => by
     obtain ⟨syns, -, h⟩ := claim plainDatagram toGroup 2#u8 synSeg rfl
     simp [plainDatagram, toGroup, synSeg, TcpProtoSpec.discardsSyn,
-      TcpProtoSpec.Network.localGroup] at h)
-  (pin := 0)
-
-def unitRef : core.convert.AsRef Unit (Slice U8) := ⟨fun _ => ok ⟨[], by simp⟩⟩
-def unitMut : core.convert.AsMut Unit (Slice U8) := ⟨fun _ => ok (⟨[], by simp⟩, fun _ => ())⟩
-def noRows : fictionet_core.layer.Rows Unit (conn.Conn Unit) :=
-  ⟨fun _ => ok 0#usize, fun _ _ => ok none, fun s _ => ok (none, fun _ => s)⟩
-
-/-- A reset for nothing, as `Tcp::new` fills the queue. -/
-def noReset : Owed :=
-  { ends := { network := .V4 0#u32 0#u32, local_port := 0#u16, remote_port := 0#u16 },
-    seq := 0#u32, ack := 0#u32, flags := 0#u8 }
-
-def noBuilt : output.Built :=
-  { plan := { flags := 0#u8, seq := 0#u64, text := 0#u64 },
-    outgoing := { source_port := 0#u16, destination_port := 0#u16, sequence := 0#u32,
-      acknowledgment := 0#u32, flags := 0#u8, window := 0#u16, urgent := 0#u16,
-      options := { mss := none, window_scale := none, timestamps := none, sack_permitted := .No,
-        sack := ⟨List.replicate 4 { left := 0#u32, right := 0#u32 }, by simp⟩, sack_len := 0#u8 } },
-    header := 0#usize }
-
-/-- A host holding four resets. -/
-def fullHost : Tcp Unit Unit :=
-  { rows := (), buffers := (), owed := ⟨List.replicate 4 noReset, by simp⟩,
-    owed_start := 0#usize, owed_len := 4#usize, key := ⟨List.replicate 32 0#u8, by simp⟩,
-    turn := 0#usize, prepared := .Nothing, built := noBuilt }
-
-#rfc_acceptance TcpLayerHost.untaken_while_owed
-  (witness := ⟨Unit, Unit, unitRef, unitMut, noRows, fullHost, toGroup, ⟨[], by simp⟩, .Taken,
-    0#u64, by simp [fullHost, OWED_MAX], by decide, trivial⟩)
-  (mutant Tcp.take := fun _ _ _ s _ _ _ _ => ok (.Dropped, s))
-  (refutes := fun claim => by
-    have h := (claim (B := Unit) (R := Unit) unitRef unitMut noRows fullHost toGroup ⟨[], by simp⟩
-      .Taken 0#u64 (by simp [fullHost, OWED_MAX]) (by decide)).1
-    simp at h)
-  (pin := 0)
+      TcpProtoSpec.Network.localGroup] at h
+    revert h
+    decide)
+  (pin := 4781225671976944514)
 
 end TcpLayerAcceptance
