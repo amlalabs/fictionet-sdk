@@ -4,9 +4,10 @@ public import Aeneas
 public import FictionetCodec.Groups.checksum_fold_to_16
 public import FictionetCodec.Groups.checksum_add
 public import FictionetCodec.Groups.checksum_swapped
+public import FictionetCodec.Groups.checksum_span_at
 public import FictionetCodec.Groups.checksum_add_words_loop
-public import FictionetCodec.Groups.checksum_le_pair
 public import FictionetCodec.Groups.checksum_Internet
+public import FictionetCodec.Groups.checksum_copy_tail
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,13 +38,13 @@ def checksum.copy_total_le_loop
   | none => ok («to», total, «at»)
   | some block =>
     let r ←
-      core.array.TryFromArrayCopySlice.try_from 64#usize core.marker.CopyU8
+      core.array.TryFromArrayCopySlice.try_from 128#usize core.marker.CopyU8
         block
     let to1 ←
       match r with
       | core.result.Result.Ok bytes =>
         do
-        let i ← «at» + 64#usize
+        let i ← «at» + 128#usize
         let (s, index_mut_back) ←
           core.slice.index.Slice.index_mut
             (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) «to»
@@ -52,8 +53,8 @@ def checksum.copy_total_le_loop
         let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
         ok (index_mut_back s2)
       | core.result.Result.Err _ => ok «to»
-    let total1 ← checksum.add_words total block 8#usize
-    let at1 ← «at» + 64#usize
+    let total1 ← checksum.add_words total block 16#usize
+    let at1 ← «at» + 128#usize
     checksum.copy_total_le_loop blocks1 to1 total1 at1
 partial_fixpoint
 
@@ -63,31 +64,25 @@ def checksum.copy_total_le
   («from» : Slice Std.U8) («to» : Slice Std.U8) :
   Result (Std.U64 × (Slice Std.U8))
   := do
-  let blocks ← core.slice.Slice.chunks_exact «from» 64#usize
+  let blocks ← core.slice.Slice.chunks_exact «from» 128#usize
   let (to1, total, «at») ←
     checksum.copy_total_le_loop blocks «to» 0#u64 0#usize
-  let i := Slice.len «from»
-  let to2 ←
-    if «at» < i
-    then
+  let o ← checksum.span_at «from» «at» 64#usize
+  let (to2, total1, at1) ←
+    match o with
+    | none => ok (to1, total, «at»)
+    | some span =>
       do
+      let i ← «at» + 64#usize
       let (s, index_mut_back) ←
         core.slice.index.Slice.index_mut
-          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) to1
-          { start := «at» }
-      let s1 ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) «from»
-          { start := «at» }
-      let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-      ok (index_mut_back s2)
-    else ok to1
-  let s ←
-    core.slice.index.Slice.index
-      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) «from»
-      { start := «at» }
-  let i1 ← checksum.sum_rest s total 0#usize
-  ok (i1, to2)
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) to1
+          { start := «at», «end» := i }
+      let s1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s span
+      let total2 ← checksum.add_words total span 8#usize
+      let to3 := index_mut_back s1
+      ok (to3, total2, i)
+  checksum.copy_rest «from» to2 total1 at1
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Internet}::copy]:
     Source: 'codec/src/checksum.rs'
@@ -102,53 +97,59 @@ def checksum.Internet.copy
   if i != i1
   then ok (0#usize, self, «to»)
   else
-    let b := core.option.Option.is_some self.odd
-    let (self1, to1, «at») ←
-      if b
-      then
-        do
-        let o ←
-          core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
-            «from» 0#usize
+    let b ← core.slice.Slice.is_empty «from»
+    if b
+    then ok (0#usize, self, «to»)
+    else
+      let b1 := core.option.Option.is_some self.odd
+      let (self1, to1, «at») ←
+        if b1
+        then
+          do
+          let o ←
+            core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+              «from» 0#usize
+          match o with
+          | none => ok (self, «to», 0#usize)
+          | some byte =>
+            let s ← Slice.update «to» 0#usize byte
+            let self2 ←
+              checksum.Internet.Insts.Fictionet_codecParseBytewise.byte self
+                byte
+            ok (self2, s, 1#usize)
+        else ok (self, «to», 0#usize)
+      let rest ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) «from»
+          { start := «at» }
+      let (s, index_mut_back) ←
+        core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) to1
+          { start := «at» }
+      let (i2, s1) ← checksum.copy_total_le rest s
+      let i3 ← checksum.fold_to_16 i2
+      let i4 ← checksum.swapped i3
+      let i5 ← checksum.add self1.sum i4
+      let i6 := Slice.len rest
+      let i7 := Slice.len rest
+      let i8 ← i7 % 2#usize
+      let i9 ← i6 - i8
+      let o ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+          rest i9
+      let (self2, to2) ←
         match o with
-        | none => ok (self, «to», 0#usize)
+        | none =>
+          let to3 := index_mut_back s1
+          ok ({ self1 with sum := i5 }, to3)
         | some byte =>
-          let s ← Slice.update «to» 0#usize byte
-          let self2 ←
-            checksum.Internet.Insts.Fictionet_codecParseBytewise.byte self byte
-          ok (self2, s, 1#usize)
-      else ok (self, «to», 0#usize)
-    let rest ←
-      core.slice.index.Slice.index
-        (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) «from»
-        { start := «at» }
-    let (s, index_mut_back) ←
-      core.slice.index.Slice.index_mut
-        (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) to1
-        { start := «at» }
-    let (i2, s1) ← checksum.copy_total_le rest s
-    let i3 ← checksum.fold_to_16 i2
-    let i4 ← checksum.swapped i3
-    let i5 ← checksum.add self1.sum i4
-    let i6 := Slice.len rest
-    let i7 := Slice.len rest
-    let i8 ← i7 % 2#usize
-    let i9 ← i6 - i8
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) rest
-        i9
-    let (self2, to2) ←
-      match o with
-      | none => let to3 := index_mut_back s1
-                ok ({ self1 with sum := i5 }, to3)
-      | some byte =>
-        do
-        let self3 ←
-          checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
-            { self1 with sum := i5 } byte
-        let to3 := index_mut_back s1
-        ok (self3, to3)
-    let i10 := Slice.len «from»
-    ok (i10, self2, to2)
+          do
+          let self3 ←
+            checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
+              { self1 with sum := i5 } byte
+          let to3 := index_mut_back s1
+          ok (self3, to3)
+      let i10 := Slice.len «from»
+      ok (i10, self2, to2)
 
 end fictionet_codec

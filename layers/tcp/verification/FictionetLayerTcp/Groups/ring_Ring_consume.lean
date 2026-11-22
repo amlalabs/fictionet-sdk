@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.ring_Ring
+public import FictionetLayerTcp.Groups.ring_wrap
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,7 +38,7 @@ def ring.Ring.consume
     if capacity > 0#usize
     then do
          let i1 ← self.start + taken
-         i1 % capacity
+         ring.wrap i1 capacity
     else ok self.start
   let i1 ← self.len - taken
   ok { self with start := i, len := i1 }

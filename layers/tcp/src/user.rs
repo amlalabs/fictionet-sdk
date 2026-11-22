@@ -171,9 +171,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// RECEIVE (section 3.10.3): the reader took `count` of the ready
     /// octets where they lie. A window update is owed when the room beyond
     /// the window offered reaches the smaller of half the buffer and one
-    /// segment (section 3.8.6.2.2).
+    /// segment (section 3.8.6.2.2). The row owes a segment only then: the
+    /// room read changes nothing else a pull sends.
     pub fn consume(&mut self, count: usize) {
-        self.owes = true;
         self.recv.buffer.consume(count);
         let room = self.room();
         let offered = self.receive_window();
@@ -185,6 +185,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         );
         if synchronized & (room >= offered + step) {
             self.ack_owed = true;
+            self.owes = true;
         }
     }
 
