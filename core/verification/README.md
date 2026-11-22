@@ -231,8 +231,9 @@ fails the package.
    `codec/verification/prelude` or `core/verification/serial-spec`), a
    generated translation (any crate's `<Module>`, `<Module>.Groups.*` or
    `<Module>Pz`), Aeneas's library and the packages it ships, or Lean's
-   core. Definitions of `core/verification` itself (the `Refines`,
-   `RfcRefines` and `LayerRfc` forms an engine or layer theorem uses) are
+   core. Definitions of `core/verification` and of every package under it
+   (the `Refines`, `RfcRefines` and `LayerRfc` forms an engine or layer
+   theorem uses, and `rfc-form`'s readings of the RFC specs as `Rfc`) are
    unfolded, checked the same way, and named in the report; so are its
    inductive types and structures (`Rfc`, `Reading`, `Calls.MeetsRfc`), by
    their type and their constructors' types. Anything else is refused: a definition in

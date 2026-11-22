@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetLayerUdp.Groups.Entry
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,5 +29,6 @@ structure Meta where
   port : Std.U16
   offset : Std.Usize
   len : Std.Usize
+  entry : Entry
 
 end fictionet_layer_udp

@@ -22,6 +22,7 @@ fictionet-layer-ip = { path = "../layers/ip" }
 fictionet-layer-link = { path = "../layers/link" }
 fictionet-layer-tcp = { path = "../layers/tcp" }
 fictionet-layer-udp = { path = "../layers/udp" }
+fictionet-interface-datagrams-with-ports = { path = "../interfaces/datagrams-with-ports" }
 fictionet-proto-tcp = { path = "../protocols/tcp" }
 
 [dev-dependencies]

@@ -27,7 +27,7 @@ namespace fictionet_layer_udp
 def Queue.octets_loop
   {M : Type _} (coreconvertAsRefMSliceMetaInst : core.convert.AsRef M (Slice
   Meta)) (t : M) (i : Std.Usize) (i1 : Std.Usize) (entries : Std.Usize)
-  (total : Std.Usize) (seen : Std.Usize) :
+  (total1 : Std.Usize) (seen : Std.Usize) :
   Result Std.Usize
   := do
   if seen < i1
@@ -36,11 +36,11 @@ def Queue.octets_loop
     let i2 ← i + seen
     let i3 ← i2 % entries
     let m ← Slice.index_usize s i3
-    let total1 ← total + m.len
+    let total2 ← total1 + m.len
     let seen1 ← seen + 1#usize
-    Queue.octets_loop coreconvertAsRefMSliceMetaInst t i i1 entries total1
+    Queue.octets_loop coreconvertAsRefMSliceMetaInst t i i1 entries total2
       seen1
-  else ok total
+  else ok total1
 partial_fixpoint
 
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Queue<M, P>}::octets]:

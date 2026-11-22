@@ -18,15 +18,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-
-/-- Trait implementation: [core::array::equality::{impl core::cmp::PartialEq<[U; N]> for [T; N]}]
-    Source: '/rustc/library/core/src/array/equality.rs'
-    Name pattern: [core::cmp::PartialEq<[@T; @N], [@U; @N]>] -/
-@[reducible, rust_trait_impl "core::cmp::PartialEq<[@T; @N], [@U; @N]>"]
-def Array.Insts.CoreCmpPartialEqArray {T : Type _} {U : Type _} (N : Std.Usize)
-  (cmpPartialEqInst : core.cmp.PartialEq T U) : core.cmp.PartialEq (Array T N)
-  (Array U N) := {
-  eq := core.array.equality.PartialEqArray.eq cmpPartialEqInst
-}
+/-- [fictionet_layer_udp::Checksummed]
+    Source: 'layers/udp/src/lib.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive Checksummed where
+| Checked : Checksummed
+| Absent : Checksummed
 
 end fictionet_layer_udp
