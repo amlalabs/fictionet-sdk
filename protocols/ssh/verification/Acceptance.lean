@@ -50,7 +50,7 @@ open fictionet_proto_ssh
   (witness := SshRfcMessagesCheck.message_witness)
   (mutant ssh.Message.parse := SshRfcMessagesCheck.parseNever)
   (refutes := fun claim => SshRfcMessagesCheck.never_refutes _ (fun _ h => h) claim)
-  (pin := 3890190825687729567)
+  (pin := 9658511728508326663)
 
 #rfc_acceptance SshRfcMessages.check_mpint_rfc
   (witness := SshRfcMessagesCheck.mpint_witness)
@@ -62,7 +62,7 @@ open fictionet_proto_ssh
   (witness := SshRfcWriteCheck.write_witness)
   (mutant ssh.Message.write := SshRfcWriteCheck.writeNever)
   (refutes := fun claim => SshRfcWriteCheck.never_refuted _ (fun _ _ h => h) claim)
-  (pin := 16048561694169258648)
+  (pin := 11245839107744793801)
 
 #rfc_acceptance SshModes.check_modes_rfc
   (witness := SshModesCheck.modes_witness)

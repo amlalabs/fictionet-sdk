@@ -17,26 +17,21 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
+namespace fictionet_proto_ip
+/-- [fictionet_proto_ip::ip::once_bit]:
+    Source: 'protocols/ip/src/ip.rs' -/
+def ip.once_bit (kind : Std.U8) (size : Std.U8) : Result Std.U8 := do
+  match kind with
+  | 130#uscalar => if size = 11#u8
+                   then ok 1#u8
+                   else ok 0#u8
+  | 131#uscalar => ok 2#u8
+  | 137#uscalar => ok 4#u8
+  | 7#uscalar => ok 8#u8
+  | 136#uscalar => if size = 4#u8
+                   then ok 16#u8
+                   else ok 0#u8
+  | 68#uscalar => ok 32#u8
+  | _ => ok 0#u8
 
-namespace fictionet_proto_ssh
-/-- [fictionet_proto_ssh::ssh::transport_number]:
-    Source: 'protocols/ssh/src/ssh.rs' -/
-def ssh.transport_number (number : Std.U8) : Result Bool := do
-  if 1#u8 <= number
-  then
-    if number <= 6#u8
-    then ok true
-    else
-      match number with
-      | 20#uscalar => ok true
-      | 21#uscalar => ok true
-      | _ => ok false
-  else
-    match number with
-    | 20#uscalar => ok true
-    | 21#uscalar => ok true
-    | _ => ok false
-
-end fictionet_proto_ssh
+end fictionet_proto_ip
