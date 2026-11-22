@@ -3,9 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceFrames.Groups.Device
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.MIN_FRAME
-public import FictionetLayerLink.Groups.NEIGHBOURS
+public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_wanted_loop
 public import FictionetLayerLink.Groups.Link_next_arp_loop
 @[expose] public section
@@ -25,20 +26,30 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::request_header]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::request_header]:
     Source: 'layers/link/src/lib.rs' -/
 def Link.request_header
-  (self : Link) :
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) :
   Result ((Option (fictionet_core.layer.Header
-    fictionet_interface_frames.Device)) × Link)
+    fictionet_interface_frames.Device)) × (Link M Clause0_Addresses
+    Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
+    Clause0_Owed))
   := do
   if self.now < self.arp_due
   then ok (none, self)
   else
-    let i ← Link.wanted self self.now
-    if i = NEIGHBOURS
-    then let i1 ← Link.next_arp self
-         ok (none, { self with arp_due := i1 })
+    let i ← Link.wanted memoryMemoryInst self self.now
+    let i1 ← Link.neighbours_len memoryMemoryInst self
+    if i = i1
+    then
+      let i2 ← Link.next_arp memoryMemoryInst self
+      ok (none, { self with arp_due := i2 })
     else
       ok (some { len := MIN_FRAME, requested := (), least := 0#usize }, self)
 

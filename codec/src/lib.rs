@@ -43,9 +43,11 @@ pub mod checksum;
 pub mod emit;
 pub mod error;
 pub mod leb128;
+pub mod machine;
 pub mod parse;
 pub mod view;
 
 pub use emit::Emit;
 pub use error::{Cut, Flaw};
+pub use machine::{Down, FromIter, Holds, Room, SM, Source, Up, Wake};
 pub use parse::{Fed, Parse};

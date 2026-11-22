@@ -5,13 +5,19 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Layer, Takes};
+use fictionet_core::layer::{Arrival, Layer, Sending, Takes};
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{AddressReport, AddressRequest, Frame, IpInput};
 use fictionet_layer_link::nd::{
     ALL_NODES, ALL_ROUTERS, DELAY_FIRST_PROBE_TIME_MS, IsRouter, Reach, solicited_node,
 };
-use fictionet_layer_link::{HEADER, Link, Medium, OwnState};
+use fictionet_layer_link::{Arenas, Arrays, Config, HEADER, Link, Medium, OwnState};
+
+/// A link on arrays of the default sizes.
+fn made(medium: Medium, address: [u8; 6], seed: u64) -> Link<Arrays> {
+    Link::new(&Config::DEFAULT, Arenas::arrays(), medium, address, seed)
+        .expect("the default layout")
+}
 
 const OURS: [u8; 6] = [2, 0, 0, 0, 0, 1];
 const PEER: [u8; 6] = [2, 0, 0, 0, 0, 2];
@@ -170,7 +176,7 @@ fn read(f: &[u8]) -> Sent {
     }
 }
 
-fn install(l: &mut Link, address: u128) {
+fn install(l: &mut Link<Arrays>, address: u128) {
     l.request(
         0,
         AddressRequest::Install {
@@ -182,7 +188,7 @@ fn install(l: &mut Link, address: u128) {
     );
 }
 
-fn drain(l: &mut Link, now: u64) -> Vec<Vec<u8>> {
+fn drain(l: &mut Link<Arrays>, now: u64) -> Vec<Vec<u8>> {
     let mut frames = Vec::new();
     while let Some(h) = l.prepare(now) {
         let mut out = vec![0xaa; h.len];
@@ -192,10 +198,10 @@ fn drain(l: &mut Link, now: u64) -> Vec<Vec<u8>> {
     frames
 }
 
-fn hop(address: u128) -> Frame<()> {
+fn hop(address: u128) -> Frame<u32> {
     Frame {
         next_hop: Address::V6(address.to_be_bytes()),
-        bytes: (),
+        bytes: 40,
         tos: 0,
     }
 }
@@ -215,8 +221,8 @@ fn not_rs(frames: Vec<Vec<u8>>) -> Vec<Sent> {
 }
 
 /// A link whose address `ME` passed its test, at time 2000.
-fn assigned() -> Link {
-    let mut l = Link::new(Medium::Ethernet, OURS, 7);
+fn assigned() -> Link<Arrays> {
+    let mut l = made(Medium::Ethernet, OURS, 7);
     install(&mut l, ME);
     drain(&mut l, 0);
     drain(&mut l, 1000);
@@ -227,7 +233,7 @@ fn assigned() -> Link {
 
 #[test]
 fn a_new_address_is_tested_then_assigned() {
-    let mut l = Link::new(Medium::Ethernet, OURS, 7);
+    let mut l = made(Medium::Ethernet, OURS, 7);
     let generation = l.nd.generation;
     install(&mut l, ME);
     assert!(l.nd.own_in(ME, OwnState::Tentative));
@@ -257,7 +263,7 @@ fn a_new_address_is_tested_then_assigned() {
 
 #[test]
 fn an_advertisement_for_a_tentative_address_makes_it_a_duplicate() {
-    let mut l = Link::new(Medium::Ethernet, OURS, 7);
+    let mut l = made(Medium::Ethernet, OURS, 7);
     install(&mut l, ME);
     drain(&mut l, 0);
     let f = icmp6(
@@ -279,7 +285,7 @@ fn an_advertisement_for_a_tentative_address_makes_it_a_duplicate() {
 
 #[test]
 fn a_solicitation_from_the_unspecified_address_for_a_tentative_address_makes_it_a_duplicate() {
-    let mut l = Link::new(Medium::Ethernet, OURS, 7);
+    let mut l = made(Medium::Ethernet, OURS, 7);
     install(&mut l, ME);
     drain(&mut l, 0);
     let g = solicited_node(ME);
@@ -291,7 +297,7 @@ fn a_solicitation_from_the_unspecified_address_for_a_tentative_address_makes_it_
 
 #[test]
 fn a_solicitation_for_a_tentative_address_from_a_unicast_source_is_not_answered() {
-    let mut l = Link::new(Medium::Ethernet, OURS, 7);
+    let mut l = made(Medium::Ethernet, OURS, 7);
     install(&mut l, ME);
     drain(&mut l, 0);
     let g = solicited_node(ME);
@@ -389,7 +395,7 @@ fn other_ipv6_packets_go_up() {
 #[test]
 fn an_unresolved_neighbour_is_solicited_then_reached() {
     let mut l = assigned();
-    assert!(l.header(&hop(YOU)).is_none());
+    assert!(matches!(l.header(&hop(YOU)), Sending::Later));
     l.want(3000, &hop(YOU));
     let sent = not_rs(drain(&mut l, 3000));
     assert_eq!(
@@ -422,7 +428,9 @@ fn an_unresolved_neighbour_is_solicited_then_reached() {
     l.arrive(3600, Wire { bytes: &f });
     let en = l.nd.entry(YOU).expect("an entry");
     assert_eq!((en.reach, en.link), (Reach::Reachable, PEER));
-    let h = l.header(&hop(YOU)).expect("resolved");
+    let Sending::Now(h) = l.header(&hop(YOU)) else {
+        panic!("resolved")
+    };
     assert_eq!(h.len, HEADER);
     let mut out = vec![0; HEADER + 40];
     l.wrap(3600, &hop(YOU), &mut out);
@@ -479,7 +487,10 @@ fn unreachability_detection_goes_stale_delay_probe_and_deletes() {
     let reachable = l.nd.reachable_ms;
     drain(&mut l, 3000 + reachable);
     assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Stale));
-    assert!(l.header(&hop(YOU)).is_some(), "STALE still sends");
+    assert!(
+        matches!(l.header(&hop(YOU)), Sending::Now(_)),
+        "STALE still sends"
+    );
     let t = 3000 + reachable + 10;
     let mut out = vec![0; HEADER + 40];
     l.wrap(t, &hop(YOU), &mut out);
@@ -568,7 +579,7 @@ fn a_solicited_advertisement_in_probe_confirms() {
 
 #[test]
 fn router_solicitations_go_until_an_advertisement_comes() {
-    let mut l = Link::new(Medium::Ethernet, OURS, 7);
+    let mut l = made(Medium::Ethernet, OURS, 7);
     install(&mut l, ME);
     let mut times = Vec::new();
     for t in (0..20_000).step_by(100) {
@@ -583,7 +594,7 @@ fn router_solicitations_go_until_an_advertisement_comes() {
     assert_eq!(times.len(), 3, "MAX_RTR_SOLICITATIONS");
     assert!(times[0] <= 1000, "within MAX_RTR_SOLICITATION_DELAY");
     assert!(times[1] - times[0] >= 4000 && times[2] - times[1] >= 4000);
-    let mut l = Link::new(Medium::Ethernet, OURS, 7);
+    let mut l = made(Medium::Ethernet, OURS, 7);
     install(&mut l, ME);
     drain(&mut l, 0);
     drain(&mut l, 1000);
@@ -666,7 +677,7 @@ fn a_router_lifetime_ends() {
 
 #[test]
 fn an_ip_link_assigns_at_once() {
-    let mut l = Link::new(Medium::Ip, [0; 6], 7);
+    let mut l = made(Medium::Ip, [0; 6], 7);
     install(&mut l, ME);
     assert!(l.nd.own_in(ME, OwnState::Assigned));
     assert!(l.prepare(0).is_none());
@@ -674,7 +685,7 @@ fn an_ip_link_assigns_at_once() {
 
 #[test]
 fn the_link_reports_what_became_of_an_address() {
-    let mut l = Link::new(Medium::Ethernet, OURS, 7);
+    let mut l = made(Medium::Ethernet, OURS, 7);
     install(&mut l, ME);
     assert_eq!(l.report(ME), None, "tentative: nothing yet");
     drain(&mut l, 0);
@@ -705,7 +716,7 @@ fn the_link_reports_what_became_of_an_address() {
 
 #[test]
 fn an_anycast_address_is_not_tested() {
-    let mut l = Link::new(Medium::Ethernet, OURS, 7);
+    let mut l = made(Medium::Ethernet, OURS, 7);
     l.request(
         0,
         AddressRequest::Install {
@@ -734,7 +745,7 @@ fn redirect(target: u128, destination: u128, tlla: Option<[u8; 6]>) -> Vec<u8> {
 
 /// A packet from `ME` to `destination` through the router: wrapped by the
 /// link, which keeps the destination's first hop.
-fn send_through_router(l: &mut Link, destination: u128) {
+fn send_through_router(l: &mut Link<Arrays>, destination: u128) {
     let ra = icmp6(
         OURS,
         PEER,
@@ -749,7 +760,7 @@ fn send_through_router(l: &mut Link, destination: u128) {
     out[HEADER + 8..HEADER + 24].copy_from_slice(&ME.to_be_bytes());
     out[HEADER + 24..HEADER + 40].copy_from_slice(&destination.to_be_bytes());
     assert!(
-        l.header(&hop(ROUTER)).is_some(),
+        matches!(l.header(&hop(ROUTER)), Sending::Now(_)),
         "the router's address is known"
     );
     l.wrap(2100, &hop(ROUTER), &mut out);

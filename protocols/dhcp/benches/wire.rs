@@ -6,7 +6,8 @@ use dhcproto::{Decodable, Decoder};
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_codec::parse::{Borrowed, Bytewise, pull};
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::{Piece, Time};
 use fictionet_proto_dhcp::dhcp::{self, Area, Stop};
 use std::hint::black_box;
 

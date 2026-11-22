@@ -16,7 +16,8 @@ use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 use fictionet_codec::emit::{PutArray, PutBytes, room};
 use fictionet_codec::parse::Span;
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::{Piece, Time};
 use fictionet_pz::network_endian::{U16, U32};
 
 mod fixed;

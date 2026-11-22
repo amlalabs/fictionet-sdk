@@ -3,8 +3,10 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.reasm_Phase
-public import FictionetLayerIp.Groups.reasm_SLOTS
-public import FictionetLayerIp.Groups.reasm_slot_bytes
+public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.reasm_Reassembly
+public import FictionetLayerIp.Groups.reasm_Reassembly_slot
 public import FictionetLayerIp.Groups.v4_be16
 public import FictionetLayerIp.Groups.reasm_Reassembly_expired
 @[expose] public section
@@ -24,17 +26,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<B>}::recount]: loop 0:
+/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::recount]: loop 0:
     Source: 'layers/ip/src/reasm.rs' -/
 @[rust_loop]
 def reasm.Reassembly.recount_loop
-  {B : Type _} (self : reasm.Reassembly B) (earliest : Std.U64)
+  (i : Std.Usize) (slots : Slice reasm.Slot) (earliest : Std.U64)
   («at» : Std.Usize) :
-  Result ((reasm.Reassembly B) × Std.U64)
+  Result Std.U64
   := do
-  if «at» < reasm.SLOTS
+  if «at» < i
   then
-    let slot ← Array.index_usize self.slots «at»
+    let slot ← Slice.index_usize slots «at»
     let used ←
       match slot.phase with
       | reasm.Phase.Free => ok false
@@ -46,56 +48,77 @@ def reasm.Reassembly.recount_loop
       then ok slot.deadline
       else ok earliest
     let at1 ← «at» + 1#usize
-    reasm.Reassembly.recount_loop self earliest1 at1
-  else ok (self, earliest)
+    reasm.Reassembly.recount_loop i slots earliest1 at1
+  else ok earliest
 partial_fixpoint
 
-/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<B>}::recount]:
+/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::recount]:
     Source: 'layers/ip/src/reasm.rs' -/
 def reasm.Reassembly.recount
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : reasm.Reassembly B) :
-  Result (reasm.Reassembly B)
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (self : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) :
+  Result (reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+    Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   := do
-  let (self1, earliest) ←
-    reasm.Reassembly.recount_loop self core.num.U64.MAX 0#usize
-  ok { self1 with earliest }
+  let slots ←
+    memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref self.slots
+  let earliest ←
+    reasm.Reassembly.recount_loop self.count slots core.num.U64.MAX 0#usize
+  ok { self with earliest }
 
-/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<B>}::free]:
+/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::free]:
     Source: 'layers/ip/src/reasm.rs'
     Visibility: public -/
 def reasm.Reassembly.free
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : reasm.Reassembly B) («at» : Std.Usize) :
-  Result (reasm.Reassembly B)
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (self : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  («at» : Std.Usize) :
+  Result (reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+    Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   := do
-  let (s, index_mut_back) ← Array.index_mut_usize self.slots «at»
-  let a := index_mut_back { s with phase := reasm.Phase.Free }
-  reasm.Reassembly.recount coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst { self with slots := a }
+  let (s, as_mut_back) ←
+    memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut self.slots
+  let (s1, index_mut_back) ← Slice.index_mut_usize s «at»
+  let s2 := index_mut_back { s1 with phase := reasm.Phase.Free }
+  let t := as_mut_back s2
+  reasm.Reassembly.recount memoryMemoryInst { self with slots := t }
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Ip<B>}::expire]: loop 0:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::expire]: loop 0:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Ip.expire_loop
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : Ip B) (now : Std.U64) («at» : Std.Usize) :
-  Result (Ip B)
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (now : Std.U64)
+  («at» : Std.Usize) :
+  Result ((Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) ×
+    Clause0_Reassembly × Clause0_Slots × Std.Usize × Std.Usize × Std.Usize
+    × Std.U64)
   := do
-  if «at» < reasm.SLOTS
+  if «at» < self.reasm.count
   then
-    let b ←
-      reasm.Reassembly.expired coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self.reasm «at» now
+    let b ← reasm.Reassembly.expired memoryMemoryInst self.reasm «at» now
     let (h, r) ←
       if b
       then
         do
-        let slot ← Array.index_usize self.reasm.slots «at»
+        let slot ← reasm.Reassembly.slot memoryMemoryInst self.reasm «at»
         let b1 ←
           match slot.phase with
           | reasm.Phase.Free => ok false
@@ -107,34 +130,48 @@ def Ip.expire_loop
           then
             match slot.key.version with
             | reasm.Version.V4 =>
-              v4.timed_out coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst self.host self.reasm «at» now
+              v4.timed_out memoryMemoryInst self.host self.reasm «at» now
             | reasm.Version.V6 =>
-              v6.timed_out coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst self.host self.reasm «at» now
+              v6.timed_out memoryMemoryInst self.host self.reasm «at» now
           else ok self.host
-        let r1 ←
-          reasm.Reassembly.free coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst self.reasm «at»
+        let r1 ← reasm.Reassembly.free memoryMemoryInst self.reasm «at»
         ok (h1, r1)
       else ok (self.host, self.reasm)
     let at1 ← «at» + 1#usize
-    Ip.expire_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      { host := h, reasm := r } now at1
-  else ok self
+    Ip.expire_loop memoryMemoryInst { host := h, reasm := r } now at1
+  else
+    ok (self.host, self.reasm.memory, self.reasm.slots, self.reasm.count,
+      self.reasm.data_max, self.reasm.holding, self.reasm.earliest)
 partial_fixpoint
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Ip<B>}::expire]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::expire]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
-@[reducible]
 def Ip.expire
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : Ip B) (now : Std.U64) :
-  Result (Ip B)
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (now : Std.U64) :
+  Result (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   := do
-  Ip.expire_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst self
-    now 0#usize
+  let (h, t, t1, i, i1, i2, i3) ←
+    Ip.expire_loop memoryMemoryInst self now 0#usize
+  ok
+    {
+      host := h,
+      reasm :=
+        {
+          memory := t,
+          slots := t1,
+          count := i,
+          data_max := i1,
+          holding := i2,
+          earliest := i3
+        }
+    }
 
 end fictionet_layer_ip

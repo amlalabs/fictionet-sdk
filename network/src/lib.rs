@@ -41,7 +41,8 @@
 extern crate alloc;
 
 use crate::heap::{Before, Ranked};
-use fictionet_core::{Prefix, Source, Time};
+use fictionet_codec::Source;
+use fictionet_core::{Prefix, Time};
 
 mod header;
 mod heap;

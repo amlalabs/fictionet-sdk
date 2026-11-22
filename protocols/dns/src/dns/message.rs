@@ -9,7 +9,8 @@ use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name as ViewName, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse};
-use fictionet_core::{SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::Time;
 use fictionet_pz::network_endian::U16;
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 

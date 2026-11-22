@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.NEIGHBOURS
 public import FictionetLayerLink.Groups.spaced_from
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -22,17 +21,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::freed_at]: loop 0:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::freed_at]: loop 0:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Link.freed_at_loop
-  (self : Link) (earliest : Std.U64) («at» : Std.Usize) :
+  (neighbours : Slice Neighbour) (earliest : Std.U64) («at» : Std.Usize) :
   Result Std.U64
   := do
-  if «at» < NEIGHBOURS
+  let i := Slice.len neighbours
+  if «at» < i
   then
-    let n ← Array.index_usize self.neighbours «at»
+    let n ← Slice.index_usize neighbours «at»
     let free_at ← spaced_from n.asked_at
     let b ←
       match n.kept with
@@ -47,15 +47,26 @@ def Link.freed_at_loop
                       then ok free_at1
                       else ok earliest
     let at1 ← «at» + 1#usize
-    Link.freed_at_loop self earliest1 at1
+    Link.freed_at_loop neighbours earliest1 at1
   else ok earliest
 partial_fixpoint
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::freed_at]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::freed_at]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
-@[reducible]
-def Link.freed_at (self : Link) : Result Std.U64 := do
-  Link.freed_at_loop self core.num.U64.MAX 0#usize
+def Link.freed_at
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) :
+  Result Std.U64
+  := do
+  let neighbours ←
+    memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
+      self.neighbours
+  Link.freed_at_loop neighbours core.num.U64.MAX 0#usize
 
 end fictionet_layer_link

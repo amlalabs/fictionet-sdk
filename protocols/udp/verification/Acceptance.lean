@@ -226,7 +226,7 @@ def exSend : Udp.SendCtx := { addrs := exAddrs }
 Fields, `UdpRfc`) and whole datagrams (`UdpDatagram`): the octets IP
 delivered read as a header, the first Length octets and the data, the
 checksum over the pseudo-header, and a datagram written with its checksum.
-`engines/udp` does the rest of reception and sending through these. So:
+`layers/udp` does the rest of reception and sending through these. So:
 `RejectAllowed` is not covered as a whole. Its header and length reasons
 (`truncatedHeader`, `lengthBelowMinimum`, `lengthExceedsPayload`) are stated
 by `read_rfc` and its `checksumMismatch` by `verify_rfc`. The others
@@ -240,7 +240,7 @@ constants `headerLen`, `be16` and `beBytes` are not rules. None of these is
 counted apart. The receive and send rules over the IP context
 (`AcceptAllowed`, `Receive`, the zero-checksum, tunnel, ICMP and
 specific-destination rules, `MayOmitChecksum`) are host behavior in
-`engines/udp`. -/
+`layers/udp`. -/
 #rfc_coverage (spec := UdpProtoSpec)
   Udp.decodeHeader => UdpRfc.parse_rfc
   Udp.parseHeader => UdpRfc.read_rfc

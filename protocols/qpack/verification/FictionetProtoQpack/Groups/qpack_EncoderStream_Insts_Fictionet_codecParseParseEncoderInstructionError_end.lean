@@ -48,9 +48,9 @@ def
 def qpack.EncoderStream.Insts.Fictionet_codecParseParseEncoderInstructionError
   : fictionet_codec.parse.Parse qpack.EncoderStream qpack.EncoderInstruction
   qpack.Error := {
-  fictionet_coreSMSelfU8Inst := qpack.EncoderStream.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    qpack.EncoderStream.Insts.Fictionet_coreSourceResultFedEncoderInstructionError
+  machineSMSelfU8Inst := qpack.EncoderStream.Insts.Fictionet_codecMachineSMU8
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    qpack.EncoderStream.Insts.Fictionet_codecMachineSourceResultFedEncoderInstructionError
   «end» :=
     qpack.EncoderStream.Insts.Fictionet_codecParseParseEncoderInstructionError.end
   reset :=

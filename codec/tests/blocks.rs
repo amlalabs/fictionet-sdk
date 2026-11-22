@@ -5,6 +5,7 @@
 mod drive;
 
 use drive::{Varied, emit_in, run, same_however_cut, same_in_any_room};
+use fictionet_codec::FromIter;
 use fictionet_codec::ascii::{self, PercentDecode};
 use fictionet_codec::base64::{self, Decode, Encode, Padding};
 use fictionet_codec::ber::{Base128, Base128Error, Extent, Length, LengthError, PutBase128};
@@ -15,8 +16,8 @@ use fictionet_codec::parse::{
     Be, Item, Le, LineError, Part, ReadArray, Repeat, Seq, Span, Uint, UintError, Until,
 };
 use fictionet_codec::{Fed, Parse};
-use fictionet_core::FromIter;
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::{Piece, Time};
 
 macro_rules! numbers {
     ($($width:literal),*) => {

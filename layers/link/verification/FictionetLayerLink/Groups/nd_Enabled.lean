@@ -2,9 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Dest6
-public import FictionetLayerLink.Groups.nd_Router6
-public import FictionetLayerLink.Groups.nd_Reach
-public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Loopback
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,11 +31,13 @@ inductive nd.Enabled where
 /-- [fictionet_layer_link::nd::Nd]
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
-structure nd.Nd where
-  own : Array nd.Own 4#usize
+structure nd.Nd (M : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours :
+  Type _) (Clause0_Own : Type _) (Clause0_Neighbours6 : Type _)
+  (Clause0_Routers6 : Type _) (Clause0_Owed : Type _) where
+  own : Clause0_Own
   own_len : Std.Usize
-  cache : Array nd.Neighbour6 8#usize
-  routers : Array nd.Router6 2#usize
+  cache : Clause0_Neighbours6
+  routers : Clause0_Routers6
   base_reachable_ms : Std.U64
   reachable_ms : Std.U64
   retrans_ms : Std.U64
@@ -53,18 +52,5 @@ structure nd.Nd where
   dests : Array nd.Dest6 8#usize
   enabled : nd.Enabled
   dest_next : Std.Usize
-
-/-- [fictionet_layer_link::ndwire::View]
-    Source: 'layers/link/src/ndwire.rs'
-    Visibility: public -/
-structure ndwire.View where
-  nd : nd.Nd
-
-/-- [fictionet_layer_link::ndwire::{impl fictionet_proto_link::ndp::ReceiverView for fictionet_layer_link::ndwire::View<'_0>}::configured_mtu]:
-    Source: 'layers/link/src/ndwire.rs'
-    Visibility: public -/
-def ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.configured_mtu
-  (self : ndwire.View) : Result (Option Std.U32) := do
-  ok none
 
 end fictionet_layer_link

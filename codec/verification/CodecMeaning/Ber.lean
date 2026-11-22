@@ -1,5 +1,5 @@
 import FictionetCodec.Groups.ber_Length_Insts_Fictionet_codecParseBytewise_full
-import FictionetCodec.Groups.ber_Length_Insts_Fictionet_coreSourceResultFedExtentLengthError_next
+import FictionetCodec.Groups.ber_Length_Insts_Fictionet_codecMachineSourceResultFedExtentLengthError_next
 
 open Aeneas Aeneas.Std Result fictionet_codec
 
@@ -30,7 +30,7 @@ extent and preserves its numerical value. -/
 theorem read_short_length (limit : U8) (shortest : Bool) (b : U8) (hb : b.val < 128) :
     ∃ s t u n, ber.Length.new limit shortest = ok s ∧
       ber.Length.Insts.Fictionet_codecParseBytewise.byte s b = ok t ∧
-      ber.Length.Insts.Fictionet_coreSourceResultFedExtentLengthError.next t =
+      ber.Length.Insts.Fictionet_codecMachineSourceResultFedExtentLengthError.next t =
         ok (some (.Ok (.Last (.Definite n))), u) ∧ n.val = b.val := by
   let s : ber.Length := ⟨limit, shortest, 0#u8, false, 0#usize, false, none⟩
   obtain ⟨n, hn, hstep⟩ := short_length (s := s) rfl b hb

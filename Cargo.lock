@@ -1002,53 +1002,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fictionet-engine-icmp"
-version = "0.1.0"
-dependencies = [
- "divan",
- "etherparse",
- "fictionet-bench-support",
- "fictionet-codec",
- "fictionet-core",
- "fictionet-engine-ip",
- "fictionet-interface-datagrams",
- "fictionet-interface-packets",
- "fictionet-packets",
- "smoltcp",
-]
-
-[[package]]
-name = "fictionet-engine-ip"
-version = "0.1.0"
-dependencies = [
- "divan",
- "etherparse",
- "fictionet-bench-support",
- "fictionet-codec",
- "fictionet-core",
- "fictionet-interface-datagrams",
- "fictionet-interface-packets",
- "fictionet-packets",
- "smoltcp",
-]
-
-[[package]]
-name = "fictionet-engine-link"
-version = "0.1.0"
-dependencies = [
- "divan",
- "fictionet-bench-support",
- "fictionet-codec",
- "fictionet-core",
- "fictionet-heap",
- "fictionet-interface-frames",
- "fictionet-interface-packets",
- "fictionet-packets",
- "fictionet-proto-link",
- "smoltcp",
-]
-
-[[package]]
 name = "fictionet-engine-modbus"
 version = "0.1.0"
 dependencies = [
@@ -1072,54 +1025,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "fictionet-engine-sockets"
-version = "0.1.0"
-dependencies = [
- "fictionet-core",
- "fictionet-engine-tcp",
- "fictionet-interface-byte-stream",
- "fictionet-interface-datagrams",
- "fictionet-interface-datagrams-with-ports",
- "fictionet-interface-sockets",
- "fictionet-interface-streams",
-]
-
-[[package]]
 name = "fictionet-engine-ssh"
 version = "0.1.0"
 dependencies = [
  "fictionet-core",
-]
-
-[[package]]
-name = "fictionet-engine-tcp"
-version = "0.1.0"
-dependencies = [
- "divan",
- "fictionet-bench-support",
- "fictionet-codec",
- "fictionet-core",
- "fictionet-interface-datagrams",
- "fictionet-interface-streams",
- "fictionet-proto-ip",
- "fictionet-proto-tcp",
- "smoltcp",
-]
-
-[[package]]
-name = "fictionet-engine-udp"
-version = "0.1.0"
-dependencies = [
- "divan",
- "etherparse",
- "fictionet-bench-support",
- "fictionet-core",
- "fictionet-heap",
- "fictionet-interface-datagrams",
- "fictionet-interface-datagrams-with-ports",
- "fictionet-proto-ip",
- "fictionet-proto-udp",
- "smoltcp",
 ]
 
 [[package]]
@@ -1137,24 +1046,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "fictionet-heap"
-version = "0.1.0"
-dependencies = [
- "fictionet-core",
- "fictionet-core-examples",
- "fictionet-engine-link",
- "fictionet-engine-sockets",
- "fictionet-engine-tcp",
- "fictionet-engine-udp",
- "fictionet-interface-frames",
- "fictionet-interface-packets",
- "fictionet-packets",
-]
-
-[[package]]
 name = "fictionet-interface-byte-stream"
 version = "0.1.0"
 dependencies = [
+ "fictionet-codec",
  "fictionet-core",
 ]
 
@@ -1223,6 +1118,7 @@ version = "0.1.0"
 dependencies = [
  "fictionet-codec",
  "fictionet-core",
+ "fictionet-interface-datagrams",
  "fictionet-interface-frames",
  "fictionet-interface-packets",
  "fictionet-proto-link",
@@ -1273,6 +1169,7 @@ dependencies = [
 name = "fictionet-network"
 version = "0.1.0"
 dependencies = [
+ "fictionet-codec",
  "fictionet-core",
 ]
 

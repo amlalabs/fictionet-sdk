@@ -3,10 +3,11 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.discovery_Confirmed
 public import FictionetLayerLink.Groups.nd_OwnState
-public import FictionetLayerLink.Groups.nd_ADDRESSES6
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.nd_Nd_entry
+public import FictionetLayerLink.Groups.nd_Nd_own_place
 public import FictionetLayerLink.Groups.nd_router_of
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,45 +26,71 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link}::found_duplicate]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::found_duplicate]:
     Source: 'layers/link/src/discovery.rs' -/
 def discovery.Link.found_duplicate
-  (self : Link) («at» : Std.Usize) : Result Link := do
-  let (o, index_mut_back) ← Array.index_mut_usize self.nd.own «at»
-  let a := index_mut_back { o with state := nd.OwnState.Duplicate }
-  let (o1, index_mut_back1) ← Array.index_mut_usize a «at»
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) («at» : Std.Usize) :
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+  := do
+  let (s, as_mut_back) ←
+    memoryMemoryInst.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut self.nd.own
+  let (o, index_mut_back) ← Slice.index_mut_usize s «at»
+  let s1 := index_mut_back { o with state := nd.OwnState.Duplicate }
+  let t := as_mut_back s1
+  let (s2, as_mut_back1) ←
+    memoryMemoryInst.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut t
+  let (o1, index_mut_back1) ← Slice.index_mut_usize s2 «at»
   let i ← self.nd.generation + 1#u64
-  let a1 := index_mut_back1 { o1 with deadline := core.num.U64.MAX }
-  ok { self with nd := { self.nd with own := a1, generation := i } }
+  let s3 := index_mut_back1 { o1 with deadline := core.num.U64.MAX }
+  let t1 := as_mut_back1 s3
+  ok { self with nd := { self.nd with own := t1, generation := i } }
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link}::advertised]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::advertised]:
     Source: 'layers/link/src/discovery.rs' -/
 def discovery.Link.advertised
-  (self : Link) (now : Std.U64) (target : Std.U128)
-  (flags : (Bool × Bool × Bool)) (tlla : Option (Array Std.U8 6#usize)) :
-  Result Link
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
+  (target : Std.U128) (flags : (Bool × Bool × Bool))
+  (tlla : Option (Array Std.U8 6#usize)) :
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
-  let «at» ← nd.Nd.own_place self.nd target
-  if «at» < nd.ADDRESSES6
+  let «at» ← nd.Nd.own_place memoryMemoryInst self.nd target
+  if «at» < self.nd.own_len
   then
-    let o ← Array.index_usize self.nd.own «at»
+    let s ←
+      memoryMemoryInst.coreconvertAsRefSelf_OwnSliceOwnInst.as_ref self.nd.own
+    let o ← Slice.index_usize s «at»
     let b ←
       match o.state with
       | nd.OwnState.Tentative => ok true
       | nd.OwnState.Assigned => ok false
       | nd.OwnState.Duplicate => ok false
     if b
-    then discovery.Link.found_duplicate self «at»
+    then discovery.Link.found_duplicate memoryMemoryInst self «at»
     else ok self
   else
     let (router, solicited, overrides) := flags
-    let before ← nd.Nd.entry self.nd target
-    let (after, actions) ←
+    let before ← nd.Nd.entry memoryMemoryInst self.nd target
+    let (after1, actions) ←
       nd.na_update router solicited overrides tlla before
     let confirmed ←
       if solicited
       then ok discovery.Confirmed.Yes
       else ok discovery.Confirmed.No
-    discovery.Link.apply6 self now target after actions confirmed
+    discovery.Link.apply6 memoryMemoryInst self now target after1 actions
+      confirmed
 
 end fictionet_layer_link

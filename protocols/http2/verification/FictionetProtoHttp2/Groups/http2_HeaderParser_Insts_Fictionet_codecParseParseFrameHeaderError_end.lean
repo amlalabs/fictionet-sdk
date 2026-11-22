@@ -6,7 +6,7 @@ public import FictionetProtoHttp2.Groups.http2_Error
 public import FictionetProtoHttp2.Groups.http2_FrameHeader
 public import FictionetProtoHttp2.Groups.http2_HeaderParser
 public import FictionetProtoHttp2.Groups.http2_HeaderParser_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoHttp2.Groups.http2_HeaderParser_Insts_Fictionet_coreSourceResultFedFrameHeaderError_next
+public import FictionetProtoHttp2.Groups.http2_HeaderParser_Insts_Fictionet_codecMachineSourceResultFedFrameHeaderError_next
 public import FictionetProtoHttp2.Groups.http2_show_header
 public import FictionetProtoHttp2.Groups.http2_HeaderParser_Insts_Fictionet_codecParseParseFrameHeaderError_reset
 @[expose] public section
@@ -46,9 +46,9 @@ def http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError.end
 def http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError :
   fictionet_codec.parse.Parse http2.HeaderParser http2.FrameHeader http2.Error
   := {
-  fictionet_coreSMSelfU8Inst := http2.HeaderParser.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    http2.HeaderParser.Insts.Fictionet_coreSourceResultFedFrameHeaderError
+  machineSMSelfU8Inst := http2.HeaderParser.Insts.Fictionet_codecMachineSMU8
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    http2.HeaderParser.Insts.Fictionet_codecMachineSourceResultFedFrameHeaderError
   «end» :=
     http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError.end
   reset :=

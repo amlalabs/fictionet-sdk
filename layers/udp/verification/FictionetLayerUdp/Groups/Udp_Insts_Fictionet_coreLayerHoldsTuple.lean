@@ -2,10 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Holds
-public import FictionetCore.Groups.layer_Rows
-public import FictionetLayerUdp.Groups.Meta
-public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerHoldsTuple_release
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,20 +22,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- Trait implementation: [fictionet_layer_udp::{impl fictionet_core::layer::Holds<()> for fictionet_layer_udp::Udp<M, P, R>}]
+/-- Trait implementation: [fictionet_layer_udp::{impl fictionet_core::layer::Holds<()> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}]
     Source: 'layers/udp/src/lib.rs' -/
 @[reducible]
-def Udp.Insts.Fictionet_coreLayerHoldsTuple {M : Type _} {P : Type _} {R :
-  Type _} (coreconvertAsRefMSliceMetaInst : core.convert.AsRef M (Slice Meta))
-  (coreconvertAsMutMSliceMetaInst : core.convert.AsMut M (Slice Meta))
-  (coreconvertAsRefPSliceU8Inst : core.convert.AsRef P (Slice Std.U8))
-  (coreconvertAsMutPSliceU8Inst : core.convert.AsMut P (Slice Std.U8))
-  (fictionet_corelayerRowsRSocketInst : fictionet_core.layer.Rows R (Socket M
-  P)) : fictionet_core.layer.Holds (Udp M P R) Unit := {
-  release := Udp.Insts.Fictionet_coreLayerHoldsTuple.release
-    coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
-    coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
-    fictionet_corelayerRowsRSocketInst
+def Udp.Insts.Fictionet_coreLayerHoldsTuple {M : Type _} {Clause0_Meta :
+  Type _} {Clause0_Payload : Type _} {Clause0_Rows : Type _} (memoryMemoryInst
+  : memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows) :
+  fictionet_core.layer.Holds (Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
+  Unit := {
+  release := Udp.Insts.Fictionet_coreLayerHoldsTuple.release memoryMemoryInst
 }
 
 end fictionet_layer_udp

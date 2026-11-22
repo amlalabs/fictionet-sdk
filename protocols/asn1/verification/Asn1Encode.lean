@@ -712,7 +712,7 @@ theorem header_round_trip (tag : asn1.Tag) (n : Usize) (rest : List U8) :
       (do let q ← asn1.Header.parser .Der
           (p.bytes.val.take p.len.val ++ rest).foldlM
             asn1.GetHeader.Insts.Fictionet_codecParseBytewise.byte q) = ok s ∧
-      asn1.GetHeader.Insts.Fictionet_coreSourceResultFedHeaderError.next s =
+      asn1.GetHeader.Insts.Fictionet_codecMachineSourceResultFedHeaderError.next s =
         ok (some (.Ok (.Last ⟨tag, .Definite n⟩)), s') ∧
       ((p.bytes.val.take p.len.val ++ rest).drop s.octets.val).map (fun b => UInt8.ofNat b.val) =
         rest.map (fun b => UInt8.ofNat b.val) := by

@@ -2,13 +2,9 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
+public import FictionetCodec.Groups.machine_Source
 public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetCodec.Groups.parse_pull_loop
-public import FictionetCore.Groups.SM
-public import FictionetCore.Groups.Source
-public import FictionetCore.Groups.Source_discard_default
-public import FictionetCore.Groups.Source_front_default
 public import FictionetCore.Groups.Time
 public import FictionetProtoQuic.Groups.quic_varint_Integer
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
@@ -71,7 +67,7 @@ def http3.ReadPair.advance_byte
       fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte
         self.integer byte
     let (o1, i1) ←
-      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_coreSourceResultFedVarIntFlaw.next
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecMachineSourceResultFedVarIntFlaw.next
         i
     let r1 ← http3.found o1
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
@@ -178,32 +174,33 @@ def http3.ReadPair.Insts.Fictionet_codecParseBytewise {T : Type _} (PairInst :
   run := fictionet_codec.parse.Bytewise.run.default
 }
 
-/-- [fictionet_proto_http3::http3::{impl fictionet_core::SM<u8> for fictionet_proto_http3::http3::ReadPair<T>}::step]:
+/-- [fictionet_proto_http3::http3::{impl fictionet_codec::machine::SM<u8> for fictionet_proto_http3::http3::ReadPair<T>}::step]:
     Source: 'protocols/http3/src/http3.rs'
     Visibility: public -/
-def http3.ReadPair.Insts.Fictionet_coreSMU8.step
+def http3.ReadPair.Insts.Fictionet_codecMachineSMU8.step
   {T : Type _} {I : Type _} (PairInst : http3.Pair T)
-  (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
-  (self : http3.ReadPair T) (now : fictionet_core.Time) (inputs : I) :
+  (fictionet_codecmachineSourceIU8Inst : fictionet_codec.machine.Source I
+  Std.U8) (self : http3.ReadPair T) (now : fictionet_core.Time) (inputs : I) :
   Result ((Option fictionet_core.Time) × (http3.ReadPair T) × I)
   := do
   fictionet_codec.parse.pull (http3.ReadPair.Insts.Fictionet_codecParseBytewise
-    PairInst) fictionet_coreSourceIU8Inst self now inputs
+    PairInst) fictionet_codecmachineSourceIU8Inst self now inputs
 
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl fictionet_core::SM<u8> for fictionet_proto_http3::http3::ReadPair<T>}]
+/-- Trait implementation: [fictionet_proto_http3::http3::{impl fictionet_codec::machine::SM<u8> for fictionet_proto_http3::http3::ReadPair<T>}]
     Source: 'protocols/http3/src/http3.rs' -/
 @[reducible]
-def http3.ReadPair.Insts.Fictionet_coreSMU8 {T : Type _} (PairInst : http3.Pair
-  T) : fictionet_core.SM (http3.ReadPair T) Std.U8 := {
-  step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
-    Std.U8) => http3.ReadPair.Insts.Fictionet_coreSMU8.step PairInst
-    fictionet_coreSourcePU8Inst
+def http3.ReadPair.Insts.Fictionet_codecMachineSMU8 {T : Type _} (PairInst :
+  http3.Pair T) : fictionet_codec.machine.SM (http3.ReadPair T) Std.U8 := {
+  step := fun {I : Type} (fictionet_codecmachineSourcePU8Inst :
+    fictionet_codec.machine.Source I Std.U8) =>
+    http3.ReadPair.Insts.Fictionet_codecMachineSMU8.step PairInst
+    fictionet_codecmachineSourcePU8Inst
 }
 
-/-- [fictionet_proto_http3::http3::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<T>, fictionet_proto_http3::http3::Error>> for fictionet_proto_http3::http3::ReadPair<T>}::next]:
+/-- [fictionet_proto_http3::http3::{impl fictionet_codec::machine::Source<core::result::Result<fictionet_codec::parse::Fed<T>, fictionet_proto_http3::http3::Error>> for fictionet_proto_http3::http3::ReadPair<T>}::next]:
     Source: 'protocols/http3/src/http3.rs'
     Visibility: public -/
-def http3.ReadPair.Insts.Fictionet_coreSourceResultFedError.next
+def http3.ReadPair.Insts.Fictionet_codecMachineSourceResultFedError.next
   {T : Type _} (self : http3.ReadPair T) :
   Result ((Option (core.result.Result (fictionet_codec.parse.Fed T)
     http3.Error)) × (http3.ReadPair T))
@@ -211,22 +208,22 @@ def http3.ReadPair.Insts.Fictionet_coreSourceResultFedError.next
   let (o, o1) := core.option.Option.take self.out
   ok (o, { self with out := o1 })
 
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<T>, fictionet_proto_http3::http3::Error>> for fictionet_proto_http3::http3::ReadPair<T>}]
+/-- Trait implementation: [fictionet_proto_http3::http3::{impl fictionet_codec::machine::Source<core::result::Result<fictionet_codec::parse::Fed<T>, fictionet_proto_http3::http3::Error>> for fictionet_proto_http3::http3::ReadPair<T>}]
     Source: 'protocols/http3/src/http3.rs' -/
 @[reducible]
-def http3.ReadPair.Insts.Fictionet_coreSourceResultFedError (T : Type _) :
-  fictionet_core.Source (http3.ReadPair T) (core.result.Result
-  (fictionet_codec.parse.Fed T) http3.Error) := {
-  next := http3.ReadPair.Insts.Fictionet_coreSourceResultFedError.next
-  ready := fictionet_core.Source.ready.default (core.result.Result
+def http3.ReadPair.Insts.Fictionet_codecMachineSourceResultFedError (T :
+  Type _) : fictionet_codec.machine.Source (http3.ReadPair T)
+  (core.result.Result (fictionet_codec.parse.Fed T) http3.Error) := {
+  next := http3.ReadPair.Insts.Fictionet_codecMachineSourceResultFedError.next
+  ready := fictionet_codec.machine.Source.ready.default (core.result.Result
     (fictionet_codec.parse.Fed T) http3.Error)
-  skip := fictionet_core.Source.skip.default (core.result.Result
+  skip := fictionet_codec.machine.Source.skip.default (core.result.Result
     (fictionet_codec.parse.Fed T) http3.Error)
-  front := fictionet_core.Source.front.default (core.result.Result
+  front := fictionet_codec.machine.Source.front.default (core.result.Result
     (fictionet_codec.parse.Fed T) http3.Error)
-  discard := fictionet_core.Source.discard.default (core.result.Result
+  discard := fictionet_codec.machine.Source.discard.default (core.result.Result
     (fictionet_codec.parse.Fed T) http3.Error)
-  octets := fictionet_core.Source.octets.default (core.result.Result
+  octets := fictionet_codec.machine.Source.octets.default (core.result.Result
     (fictionet_codec.parse.Fed T) http3.Error)
 }
 

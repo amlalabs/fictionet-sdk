@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.ndwire_IPV6_HEADER
 public import FictionetLayerLink.Groups.ndwire_be128_loop
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.discovery_Link_sending6
 public import FictionetLayerLink.Groups.HEADER
@@ -23,11 +24,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::wrapping6]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::wrapping6]:
     Source: 'layers/link/src/lib.rs' -/
 def Link.wrapping6
-  (self : Link) (now : Std.U64) (hop : Std.U128) (out : Slice Std.U8) :
-  Result Link
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
+  (hop : Std.U128) (out : Slice Std.U8) :
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
   let i := Slice.len out
   let i1 ← HEADER + ndwire.IPV6_HEADER
@@ -37,6 +46,6 @@ def Link.wrapping6
          let i2 ← HEADER + 24#usize
          ndwire.be128 out i2
     else ok 0#u128
-  discovery.Link.sending6 self now hop destination
+  discovery.Link.sending6 memoryMemoryInst self now hop destination
 
 end fictionet_layer_link

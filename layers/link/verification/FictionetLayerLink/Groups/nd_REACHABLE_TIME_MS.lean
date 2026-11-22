@@ -3,16 +3,16 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Loopback
 public import FictionetLayerLink.Groups.nd_Enabled
-public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_NO_ROUTER6
 public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
-public import FictionetLayerLink.Groups.nd_Nd_draw
+public import FictionetLayerLink.Groups.nd_draw_from
 public import FictionetLayerLink.Groups.nd_MAX_ETHERNET_MTU
 public import FictionetLayerLink.Groups.nd_NO_OWN
-public import FictionetLayerLink.Groups.KEEP_MS
-public import FictionetLayerLink.Groups.NONE
-public import FictionetLayerLink.Groups.NOTHING_OWED
 public import FictionetLayerLink.Groups.nd_NO_DEST6
+public import FictionetLayerLink.Groups.nd_Router6_Insts_CoreCloneClone_clone
+public import FictionetLayerLink.Groups.nd_Neighbour6_Insts_CoreCloneClone_clone
+public import FictionetLayerLink.Groups.nd_Own_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_DUP_ADDR_DETECT_TRANSMITS
 public import FictionetLayerLink.Groups.nd_RETRANS_TIMER_MS
 @[expose] public section
@@ -37,66 +37,59 @@ namespace fictionet_layer_link
     Visibility: public -/
 @[global_simps, irreducible] def nd.REACHABLE_TIME_MS : Std.U64 := 30000#u64
 
-/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd}::new]:
+/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::new]:
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
-def nd.Nd.new (seed : Std.U64) : Result nd.Nd := do
-  let a := Array.repeat 4#usize nd.NO_OWN
-  let a1 := Array.repeat 8#usize nd.NO_NEIGHBOUR6
-  let a2 := Array.repeat 2#usize nd.NO_ROUTER6
-  let a3 := Array.repeat 8#usize nd.NO_DEST6
-  let i ← lift (seed ||| 1#u64)
-  let (i1, nd) ←
-    nd.Nd.sample_reachable
-      {
-        own := a,
-        own_len := 0#usize,
-        cache := a1,
-        routers := a2,
-        base_reachable_ms := nd.REACHABLE_TIME_MS,
-        reachable_ms := nd.REACHABLE_TIME_MS,
-        retrans_ms := nd.RETRANS_TIMER_MS,
-        cur_hop_limit := 0#u8,
-        link_mtu := nd.MAX_ETHERNET_MTU,
-        dad_transmits := nd.DUP_ADDR_DETECT_TRANSMITS,
-        loopback := nd.Loopback.No,
-        solicitations := 0#u8,
-        solicit_at := core.num.U64.MAX,
-        seed := i,
-        generation := 0#u64,
-        dests := a3,
-        enabled := nd.Enabled.No,
-        dest_next := 0#usize
-      } nd.REACHABLE_TIME_MS
-  ok { nd with reachable_ms := i1 }
-
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::new]:
-    Source: 'layers/link/src/lib.rs'
-    Visibility: public -/
-def Link.new
-  (medium : Medium) (address : Array Std.U8 6#usize) (seed : Std.U64) :
-  Result Link
+def nd.Nd.new
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed) (seed : Std.U64) (own : Clause0_Own)
+  (cache : Clause0_Neighbours6) (routers : Clause0_Routers6) :
+  Result (nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
-  let a := Array.repeat 4#usize 0#u32
-  let a1 := Array.repeat 8#usize NONE
-  let n ← nd.Nd.new seed
-  let a2 := Array.repeat 8#usize NOTHING_OWED
+  let state ← lift (seed ||| 1#u64)
+  let (reachable_ms, state1) ← nd.sample_from state nd.REACHABLE_TIME_MS
+  let a := Array.repeat 8#usize nd.NO_DEST6
+  let (s, as_mut_back) ←
+    memoryMemoryInst.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut own
+  let s1 ← core.slice.Slice.fill nd.Own.Insts.CoreCloneClone s nd.NO_OWN
+  let (s2, as_mut_back1) ←
+    memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
+      cache
+  let s3 ←
+    core.slice.Slice.fill nd.Neighbour6.Insts.CoreCloneClone s2
+      nd.NO_NEIGHBOUR6
+  let (s4, as_mut_back2) ←
+    memoryMemoryInst.coreconvertAsMutSelf_Routers6SliceRouter6Inst.as_mut
+      routers
+  let s5 ←
+    core.slice.Slice.fill nd.Router6.Insts.CoreCloneClone s4 nd.NO_ROUTER6
+  let own1 := as_mut_back s1
+  let cache1 := as_mut_back1 s3
+  let routers1 := as_mut_back2 s5
   ok
     {
-      medium,
-      address,
-      addresses := a,
-      addresses_len := 0#usize,
-      neighbours := a1,
-      keep_ms := KEEP_MS,
-      nd := n,
-      owed := a2,
-      owed_start := 0#usize,
-      owed_len := 0#usize,
-      now := 0#u64,
-      due := core.num.U64.MAX,
-      unheld_until := 0#u64,
-      arp_due := core.num.U64.MAX
+      own := own1,
+      own_len := 0#usize,
+      cache := cache1,
+      routers := routers1,
+      base_reachable_ms := nd.REACHABLE_TIME_MS,
+      reachable_ms,
+      retrans_ms := nd.RETRANS_TIMER_MS,
+      cur_hop_limit := 0#u8,
+      link_mtu := nd.MAX_ETHERNET_MTU,
+      dad_transmits := nd.DUP_ADDR_DETECT_TRANSMITS,
+      loopback := nd.Loopback.No,
+      solicitations := 0#u8,
+      solicit_at := core.num.U64.MAX,
+      seed := state1,
+      generation := 0#u64,
+      dests := a,
+      enabled := nd.Enabled.No,
+      dest_next := 0#usize
     }
 
 end fictionet_layer_link

@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Enabled
-public import FictionetLayerLink.Groups.ArpOut
-public import FictionetLayerLink.Groups.Kept
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,15 +30,18 @@ inductive Medium where
 /-- [fictionet_layer_link::Link]
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
-structure Link where
+structure Link (M : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours :
+  Type _) (Clause0_Own : Type _) (Clause0_Neighbours6 : Type _)
+  (Clause0_Routers6 : Type _) (Clause0_Owed : Type _) where
   medium : Medium
   address : Array Std.U8 6#usize
-  addresses : Array Std.U32 4#usize
+  addresses : Clause0_Addresses
   addresses_len : Std.Usize
-  neighbours : Array Neighbour 8#usize
+  neighbours : Clause0_Neighbours
   keep_ms : Std.U64
-  nd : nd.Nd
-  owed : Array Owed 8#usize
+  nd : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed
+  owed : Clause0_Owed
   owed_start : Std.Usize
   owed_len : Std.Usize
   now : Std.U64

@@ -3,30 +3,37 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Layer, Takes};
+use fictionet_core::layer::{Arrival, Layer, Sending, Takes};
+use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{
     Address4Request, Frame, IpInput, LinkAnswer, LinkCall, LinkCast,
 };
 use fictionet_layer_link::{
-    BROADCAST, HEADER, KEEP_MS, Link, MIN_FRAME, Medium, NEIGHBOURS, OWED_MAX,
+    Arenas, Arrays, BROADCAST, Config, HEADER, KEEP_MS, Link, MIN_FRAME, Medium, NEIGHBOURS, OWED,
 };
+
+/// A link on arrays of the default sizes.
+fn made(medium: Medium, address: [u8; 6], seed: u64) -> Link<Arrays> {
+    Link::new(&Config::DEFAULT, Arenas::arrays(), medium, address, seed)
+        .expect("the default layout")
+}
 
 const OURS: [u8; 6] = [2, 0, 0, 0, 0, 1];
 const PEER: [u8; 6] = [2, 0, 0, 0, 0, 2];
 const ME: u32 = 0x0a00_0001;
 const YOU: u32 = 0x0a00_0002;
 
-fn hop(to: u32) -> Frame<()> {
+fn hop(to: u32) -> Frame<u32> {
     Frame {
         next_hop: Address::v4(to),
-        bytes: (),
+        bytes: 40,
         tos: 0,
     }
 }
 
-fn link() -> Link {
-    let mut l = Link::new(Medium::Ethernet, OURS, 1);
+fn link() -> Link<Arrays> {
+    let mut l = made(Medium::Ethernet, OURS, 1);
     l.addresses[0] = ME;
     l.addresses_len = 1;
     l
@@ -51,7 +58,7 @@ fn padded(to: [u8; 6], from: [u8; 6], kind: u16, payload: &[u8]) -> Vec<u8> {
 }
 
 /// Every frame the link owes at `now`.
-fn drain(l: &mut Link, now: u64) -> Vec<Vec<u8>> {
+fn drain<M: fictionet_layer_link::Memory>(l: &mut Link<M>, now: u64) -> Vec<Vec<u8>> {
     let mut frames = Vec::new();
     while let Some(h) = l.prepare(now) {
         let mut out = vec![0xaa; h.len];
@@ -148,7 +155,7 @@ fn an_arp_request_for_another_host_teaches_nothing_new() {
 #[test]
 fn an_unresolved_hop_asks_once_a_second_then_frames_once_answered() {
     let mut l = link();
-    assert!(l.header(&hop(YOU)).is_none());
+    assert!(matches!(l.header(&hop(YOU)), Sending::Later));
     l.want(10, &hop(YOU));
     assert_eq!(
         drain(&mut l, 10),
@@ -168,7 +175,9 @@ fn an_unresolved_hop_asks_once_a_second_then_frames_once_answered() {
     assert_eq!(drain(&mut l, 1010).len(), 1);
     let reply = padded(OURS, PEER, 0x0806, &arp(2, PEER, YOU, OURS, ME));
     l.arrive(1011, Wire { bytes: &reply });
-    let h = l.header(&hop(YOU)).expect("resolved");
+    let Sending::Now(h) = l.header(&hop(YOU)) else {
+        panic!("resolved")
+    };
     assert_eq!((h.len, h.least), (HEADER, MIN_FRAME));
     let mut packet = vec![0u8; HEADER + 20];
     l.wrap(1011, &hop(YOU), &mut packet);
@@ -177,7 +186,7 @@ fn an_unresolved_hop_asks_once_a_second_then_frames_once_answered() {
 
 #[test]
 fn an_ip_link_passes_packets_as_they_are() {
-    let mut l = Link::new(Medium::Ip, [0; 6], 1);
+    let mut l = made(Medium::Ip, [0; 6], 1);
     match l.arrive(
         1,
         Wire {
@@ -195,7 +204,7 @@ fn an_ip_link_passes_packets_as_they_are() {
         }
         _ => panic!("up"),
     }
-    assert_eq!(l.header(&hop(YOU)).map(|h| h.len), Some(0));
+    assert!(matches!(l.header(&hop(YOU)), Sending::Now(h) if h.len == 0));
 }
 
 #[test]
@@ -251,7 +260,7 @@ fn a_learned_address_expires_after_the_timeout_it_is_set_to() {
     assert_eq!(l.lookup(YOU, 5_099), Some(PEER));
     assert_eq!(l.lookup(YOU, 5_100), None, "the timeout is configurable");
     l.advance(5_100);
-    assert!(l.header(&hop(YOU)).is_none());
+    assert!(matches!(l.header(&hop(YOU)), Sending::Later));
 }
 
 #[test]
@@ -341,7 +350,7 @@ fn a_tagged_frame_goes_up_by_its_own_type() {
 
 #[test]
 fn with_no_ipv4_address_arp_is_not_spoken() {
-    let mut l = Link::new(Medium::Ethernet, OURS, 1);
+    let mut l = made(Medium::Ethernet, OURS, 1);
     let reply = padded(OURS, PEER, 0x0806, &arp(2, PEER, YOU, OURS, ME));
     l.arrive(0, Wire { bytes: &reply });
     assert_eq!(l.lookup(YOU, 0), None, "RFC 826: it speaks no protocol");
@@ -419,7 +428,7 @@ fn a_request_is_spaced_from_when_it_went_and_not_sent_once_resolved() {
 #[test]
 fn with_its_queue_full_the_link_leaves_arp_unread() {
     let mut l = link();
-    for i in 0..OWED_MAX as u32 {
+    for i in 0..OWED as u32 {
         let peer = [2, 0, 0, 0, 1, i as u8];
         let req = padded(BROADCAST, peer, 0x0806, &arp(1, peer, YOU + i, [0; 6], ME));
         l.arrive(10, Wire { bytes: &req });
@@ -433,12 +442,12 @@ fn with_its_queue_full_the_link_leaves_arp_unread() {
     );
     l.arrive(10, Wire { bytes: &req });
     assert_eq!(l.lookup(0x0a00_0100, 10), None, "not read");
-    assert_eq!(drain(&mut l, 10).len(), OWED_MAX);
+    assert_eq!(drain(&mut l, 10).len(), OWED);
 }
 
 #[test]
 fn ipv4_addresses_come_and_go_through_the_call() {
-    let mut l = Link::new(Medium::Ethernet, OURS, 1);
+    let mut l = made(Medium::Ethernet, OURS, 1);
     let other = 0x0a00_0009;
     for address in [ME, other, ME] {
         assert_eq!(
@@ -467,4 +476,132 @@ fn ipv4_addresses_come_and_go_through_the_call() {
         l.call(10, LinkCall::Parameters),
         LinkAnswer::Parameters(_)
     ));
+}
+
+/// A link's arenas in vectors, sized at run time.
+struct Heap;
+
+impl fictionet_layer_link::Memory for Heap {
+    type Addresses = Vec<u32>;
+    type Neighbours = Vec<fictionet_layer_link::Neighbour>;
+    type Own = Vec<fictionet_layer_link::nd::Own>;
+    type Neighbours6 = Vec<fictionet_layer_link::nd::Neighbour6>;
+    type Routers6 = Vec<fictionet_layer_link::nd::Router6>;
+    type Owed = Vec<fictionet_layer_link::Owed>;
+}
+
+/// Arenas of vectors with the places `layout` gives for `config`, less
+/// one in the arena `short` names (`None`: none short).
+fn heap(config: &Config, short: Option<usize>) -> Arenas<Heap> {
+    let need = fictionet_layer_link::layout(config);
+    let less = |n: usize, i: usize| if short == Some(i) { n - 1 } else { n };
+    Arenas {
+        addresses: vec![0; less(need.addresses, 0)],
+        neighbours: vec![fictionet_layer_link::NO_NEIGHBOUR; less(need.neighbours, 1)],
+        own: vec![fictionet_layer_link::nd::NO_OWN; less(need.addresses6, 2)],
+        neighbours6: vec![fictionet_layer_link::nd::NO_NEIGHBOUR6; less(need.neighbours6, 3)],
+        routers6: vec![fictionet_layer_link::nd::NO_ROUTER6; less(need.routers6, 4)],
+        owed: vec![fictionet_layer_link::NOTHING_OWED; less(need.owed, 5)],
+    }
+}
+
+/// The link takes its arenas once and refuses any smaller than the layout
+/// of its configuration; a cache, the router list and the owed ring have
+/// at least one place.
+#[test]
+fn arenas_smaller_than_the_layout_are_refused() {
+    let config = Config {
+        addresses: 1,
+        neighbours: 2,
+        addresses6: 1,
+        neighbours6: 2,
+        routers6: 2,
+        owed: 2,
+    };
+    let make = |a: Arenas<Heap>| Link::new(&config, a, Medium::Ethernet, OURS, 1).is_some();
+    assert!(make(heap(&config, None)));
+    for arena in 0..6 {
+        assert!(!make(heap(&config, Some(arena))), "arena {arena} short");
+    }
+    let none = Config {
+        addresses: 0,
+        neighbours: 0,
+        addresses6: 0,
+        neighbours6: 0,
+        routers6: 0,
+        owed: 0,
+    };
+    let need = fictionet_layer_link::layout(&none);
+    assert_eq!(
+        (need.neighbours, need.neighbours6, need.routers6, need.owed),
+        (1, 1, 1, 1)
+    );
+}
+
+/// An ARP cache and owed ring of the places their arenas have: with two
+/// places in each, two requests fill both, so a third is left unread while
+/// the ring is full, and once drained its sender is not kept while the
+/// first two are live (RFC 826 drops nothing).
+#[test]
+fn the_cache_and_the_ring_are_the_arenas_sizes() {
+    let config = Config {
+        addresses: 1,
+        neighbours: 2,
+        addresses6: 1,
+        neighbours6: 1,
+        routers6: 1,
+        owed: 2,
+    };
+    let mut l = Link::new(&config, heap(&config, None), Medium::Ethernet, OURS, 1).unwrap();
+    assert_eq!(l.set_addresses(&[ME, 0x0a00_0009]), 1);
+    let peers = [
+        ([2, 0, 0, 0, 0, 2], 0x0a00_0002),
+        ([2, 0, 0, 0, 0, 3], 0x0a00_0003),
+        ([2, 0, 0, 0, 0, 4], 0x0a00_0004),
+    ];
+    for (i, (mac, ip)) in peers.iter().enumerate() {
+        let req = padded(BROADCAST, *mac, 0x0806, &arp(1, *mac, *ip, [0; 6], ME));
+        let _ = l.arrive(10 + i as u64, Wire { bytes: &req });
+    }
+    assert_eq!(l.neighbours_len(), 2);
+    assert_eq!(l.lookup(peers[0].1, 20), Some(peers[0].0));
+    assert_eq!(l.lookup(peers[1].1, 20), Some(peers[1].0));
+    assert_eq!(l.lookup(peers[2].1, 20), None, "ring was full");
+    assert_eq!(drain(&mut l, 20).len(), 2, "two places owed");
+    let third = padded(
+        BROADCAST,
+        peers[2].0,
+        0x0806,
+        &arp(1, peers[2].0, peers[2].1, [0; 6], ME),
+    );
+    let _ = l.arrive(20, Wire { bytes: &third });
+    assert_eq!(l.lookup(peers[0].1, 20), Some(peers[0].0));
+    assert_eq!(l.lookup(peers[1].1, 20), Some(peers[1].0));
+    assert_eq!(l.lookup(peers[2].1, 20), None, "two-place cache is full");
+    assert_eq!(drain(&mut l, 20).len(), 1, "still answered");
+}
+
+#[test]
+fn a_frame_the_link_can_never_send_is_refused_with_sends_error() {
+    let mut l = link();
+    let mut big = hop(0xffff_ffff);
+    big.bytes = 1501;
+    assert!(
+        matches!(l.header(&big), Sending::Never(SendRefusal::TooLarge)),
+        "RFC 894: at most 1500 octets"
+    );
+    big.bytes = 1500;
+    assert!(matches!(l.header(&big), Sending::Now(_)));
+    l.addresses_len = 0;
+    assert!(
+        matches!(
+            l.header(&hop(YOU)),
+            Sending::Never(SendRefusal::LocalNetwork)
+        ),
+        "no IPv4 address to ask ARP from"
+    );
+    assert!(
+        matches!(l.header(&hop(0xffff_ffff)), Sending::Now(_)),
+        "broadcast needs no resolution"
+    );
 }

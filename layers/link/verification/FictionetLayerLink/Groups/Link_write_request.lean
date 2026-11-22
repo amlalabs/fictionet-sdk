@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.Want
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.NEIGHBOURS
+public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_wanted_loop
 public import FictionetLayerLink.Groups.Link_next_arp_loop
 public import FictionetLayerLink.Groups.write_header
@@ -24,30 +25,48 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::write_request]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::write_request]:
     Source: 'layers/link/src/lib.rs' -/
 def Link.write_request
-  (self : Link) (out : Slice Std.U8) : Result (Link × (Slice Std.U8)) := do
-  let «at» ← Link.wanted self self.now
-  if «at» = NEIGHBOURS
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (out : Slice Std.U8) :
+  Result ((Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) × (Slice Std.U8))
+  := do
+  let «at» ← Link.wanted memoryMemoryInst self self.now
+  let i ← Link.neighbours_len memoryMemoryInst self
+  if «at» = i
   then ok (self, out)
   else
-    let n ← Array.index_usize self.neighbours «at»
-    let (n1, index_mut_back) ← Array.index_mut_usize self.neighbours «at»
-    let a := index_mut_back { n1 with want := Want.No }
-    let (n2, index_mut_back1) ← Array.index_mut_usize a «at»
-    let a1 := Array.repeat 6#usize 0#u8
-    let i ← Array.index_usize self.addresses 0#usize
-    let a2 := index_mut_back1 { n2 with asked_at := self.now }
+    let s ←
+      memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
+        self.neighbours
+    let n ← Slice.index_usize s «at»
+    let (s1, as_mut_back) ←
+      memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
+        self.neighbours
+    let (n1, index_mut_back) ← Slice.index_mut_usize s1 «at»
+    let a := Array.repeat 6#usize 0#u8
+    let s2 ←
+      memoryMemoryInst.coreconvertAsRefSelf_AddressesSliceU32Inst.as_ref
+        self.addresses
+    let i1 ← Slice.index_usize s2 0#usize
+    let s3 := index_mut_back { n1 with want := Want.No, asked_at := self.now }
+    let t := as_mut_back s3
     let out1 ←
-      Link.write_arp { self with neighbours := a2 }
+      Link.write_arp memoryMemoryInst { self with neighbours := t }
         {
           operation := 1#u16,
-          target_link := a1,
+          target_link := a,
           target := n.address,
-          sender := i
+          sender := i1
         } out
-    let i1 ← Link.next_arp { self with neighbours := a2 }
-    ok ({ self with neighbours := a2, arp_due := i1 }, out1)
+    let i2 ← Link.next_arp memoryMemoryInst { self with neighbours := t }
+    ok ({ self with neighbours := t, arp_due := i2 }, out1)
 
 end fictionet_layer_link

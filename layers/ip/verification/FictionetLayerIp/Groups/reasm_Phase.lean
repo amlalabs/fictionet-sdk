@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.LinkCast
-public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.reasm_Version
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -46,22 +45,5 @@ structure reasm.Slot where
   cast : fictionet_interface_packets.LinkCast
   next : Std.U8
   field : Std.Usize
-
-/-- [fictionet_layer_ip::reasm::Reassembly]
-    Source: 'layers/ip/src/reasm.rs'
-    Visibility: public -/
-structure reasm.Reassembly (B : Type _) where
-  memory : B
-  slots : Array reasm.Slot 4#usize
-  data_max : Std.Usize
-  holding : Std.Usize
-  earliest : Std.U64
-
-/-- [fictionet_layer_ip::Ip]
-    Source: 'layers/ip/src/lib.rs'
-    Visibility: public -/
-structure Ip (B : Type _) where
-  host : Host
-  reasm : reasm.Reassembly B
 
 end fictionet_layer_ip

@@ -3,12 +3,13 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.discovery_Confirmed
 public import FictionetLayerLink.Groups.nd_Reach
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.nd_NEIGHBOURS6
+public import FictionetLayerLink.Groups.nd_Nd_cache_len
 public import FictionetLayerLink.Groups.nd_Event
 public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
-public import FictionetLayerLink.Groups.nd_Nd_set_dest
+public import FictionetLayerLink.Groups.nd_DESTS6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,19 +27,31 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link}::sending6]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::sending6]:
     Source: 'layers/link/src/discovery.rs'
     Visibility: public -/
 def discovery.Link.sending6
-  (self : Link) (now : Std.U64) (address : Std.U128) (destination : Std.U128) :
-  Result Link
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
+  (address : Std.U128) (destination : Std.U128) :
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
-  let n ← nd.Nd.set_dest self.nd destination address
-  let «at» ← nd.Nd.place n address
-  if «at» = nd.NEIGHBOURS6
+  let n ← nd.Nd.set_dest memoryMemoryInst self.nd destination address
+  let «at» ← nd.Nd.place memoryMemoryInst n address
+  let i ← nd.Nd.cache_len memoryMemoryInst n
+  if «at» = i
   then ok { self with nd := n }
   else
-    let n1 ← Array.index_usize n.cache «at»
+    let s ←
+      memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
+        n.cache
+    let n1 ← Slice.index_usize s «at»
     let (r, b) ←
       match n1.entry.reach with
       | nd.Reach.Incomplete => ok (nd.Reach.Incomplete, false)
@@ -48,11 +61,11 @@ def discovery.Link.sending6
       | nd.Reach.Probe => ok (nd.Reach.Probe, false)
     if b
     then
-      let (after, actions) ←
+      let (after1, actions) ←
         nd.nud_step (some { n1.entry with reach := r }) (nd.Event.Send
           n1.entry.router)
-      discovery.Link.apply6 { self with nd := n } now address after actions
-        discovery.Confirmed.No
+      discovery.Link.apply6 memoryMemoryInst { self with nd := n } now address
+        after1 actions discovery.Confirmed.No
     else ok { self with nd := n }
 
 end fictionet_layer_link

@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetLayerLink.Groups.ndwire_LinkOption
 public import FictionetLayerLink.Groups.ArpOut
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.OWED_MAX
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.nd_group_link
 public import FictionetLayerLink.Groups.nd_ALL_ROUTERS
@@ -29,41 +29,76 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::owe]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::owe]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
-def Link.owe (self : Link) (owed : Owed) : Result (Bool × Link) := do
-  if self.owed_len < OWED_MAX
+def Link.owe
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (owed : Owed) :
+  Result (Bool × (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed))
+  := do
+  let (places, as_mut_back) ←
+    memoryMemoryInst.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut self.owed
+  let size := Slice.len places
+  if self.owed_len < size
   then
-    let i ← self.owed_start + self.owed_len
-    let i1 ← i % OWED_MAX
-    let a ← Array.update self.owed i1 owed
-    let i2 ← self.owed_len + 1#usize
-    ok (true, { self with owed := a, owed_len := i2 })
-  else ok (false, self)
+    let «at» ← self.owed_start + self.owed_len
+    let at1 ← if «at» >= size
+                then «at» - size
+                else ok «at»
+    let places1 ← Slice.update places at1 owed
+    let i ← self.owed_len + 1#usize
+    let t := as_mut_back places1
+    ok (true, { self with owed := t, owed_len := i })
+  else let t := as_mut_back places
+       ok (false, { self with owed := t })
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link}::owe_nd]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::owe_nd]:
     Source: 'layers/link/src/discovery.rs'
     Visibility: public -/
 def discovery.Link.owe_nd
-  (self : Link) (out : ndwire.NdOut) : Result (Bool × Link) := do
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (out : ndwire.NdOut) :
+  Result (Bool × (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed))
+  := do
   let b ← ndwire.writable out self.address
   if b
-  then Link.owe self (Owed.Nd out)
+  then Link.owe memoryMemoryInst self (Owed.Nd out)
   else ok (false, self)
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link}::router_solicitation]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::router_solicitation]:
     Source: 'layers/link/src/discovery.rs' -/
 def discovery.Link.router_solicitation
-  (self : Link) (now : Std.U64) : Result Link := do
-  let source ← nd.Nd.assigned_source self.nd
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64) :
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+  := do
+  let source ← nd.Nd.assigned_source memoryMemoryInst self.nd
   let option ←
     if source = 0#u128
     then ok ndwire.LinkOption.Nothing
     else ok ndwire.LinkOption.Source
   let a ← nd.group_link nd.ALL_ROUTERS
   let (sent, self1) ←
-    discovery.Link.owe_nd self
+    discovery.Link.owe_nd memoryMemoryInst self
       {
         header := fictionet_proto_link.ndp.Header.RouterSolicitation,
         source,

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_resolved
 public import FictionetLayerLink.Groups.BROADCAST
@@ -23,11 +24,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::destination]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::destination]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.destination
-  (self : Link) (hop : fictionet_core.addresses.Address) :
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+  (hop : fictionet_core.addresses.Address) :
   Result (Option (Array Std.U8 6#usize))
   := do
   match hop with
@@ -46,7 +54,7 @@ def Link.destination
         ok (some (Array.make 6#usize [ 1#u8, 0#u8, 94#u8, i5, i2, i3 ]))
       else
         let i5 ← lift (core.num.U32.from_be_bytes a)
-        Link.lookup self i5 self.now
+        Link.lookup memoryMemoryInst self i5 self.now
   | fictionet_core.addresses.Address.V6 a =>
     let i ← Array.index_usize a 0#usize
     if i = 255#u8
@@ -58,6 +66,6 @@ def Link.destination
       ok (some (Array.make 6#usize [ 51#u8, 51#u8, i1, i2, i3, i4 ]))
     else
       let i1 ← lift (core.num.U128.from_be_bytes a)
-      nd.Nd.resolved self.nd i1
+      nd.Nd.resolved memoryMemoryInst self.nd i1
 
 end fictionet_layer_link

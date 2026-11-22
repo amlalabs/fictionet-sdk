@@ -12,7 +12,8 @@ use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::parse::Span;
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::{Piece, Time};
 use fictionet_pz::network_endian::{U16, U32};
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
@@ -1380,8 +1381,9 @@ mod tests {
     #[test]
     fn checksums_are_independent_of_cuts_and_agree_with_an_independent_sum()
     -> Result<(), super::Error> {
+        use fictionet_codec::SM;
         use fictionet_codec::checksum::{Internet, internet};
-        use fictionet_core::{Piece, SM, Time};
+        use fictionet_core::{Piece, Time};
 
         for length in [1, 2, 7, 4095, 4096, 65535] {
             let bytes: std::vec::Vec<u8> = (0..length)

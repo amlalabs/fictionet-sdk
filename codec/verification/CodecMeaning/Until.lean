@@ -23,7 +23,7 @@ variable (D : U8)
 /-- The translated `Until<DELIM>`. -/
 def untilParser : Parser (parse.Until D) parse.Span parse.LineError where
   bytes := parse.Until.Insts.Fictionet_codecParseBytewise D
-  next := parse.Until.Insts.Fictionet_coreSourceResultFedSpanLineError.next
+  next := parse.Until.Insts.Fictionet_codecMachineSourceResultFedSpanLineError.next
   stop := parse.Until.Insts.Fictionet_codecParseParseSpanLineError.end
 
 /-- What `Until<DELIM>` reads. With `k` the count of bytes before the first
@@ -71,12 +71,12 @@ theorem until_next_none (t : parse.Until D) (ho : t.out = none) :
   rcases t with ⟨len, given, out⟩
   simp only at ho
   subst ho
-  simp [untilParser, parse.Until.Insts.Fictionet_coreSourceResultFedSpanLineError.next,
+  simp [untilParser, parse.Until.Insts.Fictionet_codecMachineSourceResultFedSpanLineError.next,
     core.option.Option.take]
 
 theorem until_next_some (t : parse.Until D) (v) (ho : t.out = some v) :
     (untilParser D).next t = ok (some v, { t with out := none }) := by
-  simp [untilParser, parse.Until.Insts.Fictionet_coreSourceResultFedSpanLineError.next,
+  simp [untilParser, parse.Until.Insts.Fictionet_codecMachineSourceResultFedSpanLineError.next,
     core.option.Option.take, ho]
 
 /-- `Until<DELIM>`, from `Until::new()`, reads `untilReads DELIM`: the span

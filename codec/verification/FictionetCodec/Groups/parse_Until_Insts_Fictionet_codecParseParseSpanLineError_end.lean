@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_LineError
 public import FictionetCodec.Groups.parse_Until_Insts_Fictionet_codecParseBytewise_full
-public import FictionetCodec.Groups.parse_Until_Insts_Fictionet_coreSourceResultFedSpanLineError_next
+public import FictionetCodec.Groups.parse_Until_Insts_Fictionet_codecMachineSourceResultFedSpanLineError_next
 public import FictionetCodec.Groups.view_Place_span
 public import FictionetCodec.Groups.parse_Until_Insts_Fictionet_codecParseParseSpanLineError_reset
 @[expose] public section
@@ -43,9 +43,9 @@ def parse.Until.Insts.Fictionet_codecParseParseSpanLineError.end
 @[reducible]
 def parse.Until.Insts.Fictionet_codecParseParseSpanLineError (DELIM : Std.U8) :
   parse.Parse (parse.Until DELIM) parse.Span parse.LineError := {
-  fictionet_coreSMSelfU8Inst := parse.Until.Insts.Fictionet_coreSMU8 DELIM
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    parse.Until.Insts.Fictionet_coreSourceResultFedSpanLineError DELIM
+  machineSMSelfU8Inst := parse.Until.Insts.Fictionet_codecMachineSMU8 DELIM
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    parse.Until.Insts.Fictionet_codecMachineSourceResultFedSpanLineError DELIM
   «end» := parse.Until.Insts.Fictionet_codecParseParseSpanLineError.end
   reset := parse.Until.Insts.Fictionet_codecParseParseSpanLineError.reset
   «show» := fun {V : Type} (viewViewInst : view.View V) =>

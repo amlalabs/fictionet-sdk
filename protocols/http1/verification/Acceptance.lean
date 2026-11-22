@@ -25,29 +25,29 @@ open Http1Spec Http1Rfc
   (witness := by
     obtain ⟨s, hs, s1, h1, hn⟩ := Witness.zeroLine_read 16#u64
     exact ⟨strictChoices, 16#u64, s, s1, _, hs, Witness.zeroLine, h1, _, hn, trivial⟩)
-  (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next :=
+  (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next :=
     fun s => ok (some (.Ok (.Last (.Exact 0#u64))), s))
   (refutes := fun claim => Witness.decode_refuted claim)
-  (pin := 2613173179170723890)
+  (pin := 1817026269336457750)
 
 #rfc_acceptance chunk_line_bytes_refuse
   (witness := by
     obtain ⟨s, hs, s1, h1, hn⟩ := Witness.notLine_read 16#u64
     exact ⟨strictChoices, 16#u64, s, s1, _, hs, Witness.notLine, h1, _, hn, trivial⟩)
-  (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next :=
+  (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next :=
     fun s => ok (some (.Err .Malformed), s))
   (refutes := fun claim => Witness.refuse_refuted claim)
-  (pin := 1662852915172864308)
+  (pin := 14973592839140477684)
 
 #rfc_acceptance chunk_line_bytes_complete
   (witness := by
     obtain ⟨s, hs, -⟩ := Witness.fresh 16#u64
     obtain ⟨h1, h2, h3, h4⟩ := Witness.zeroLine_rfc
     exact ⟨strictChoices, 16#u64, s, hs, Witness.zeroLine, _, _, _, _, _, h1, h2, h3, h4, trivial⟩)
-  (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next :=
+  (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next :=
     fun s => ok (none, s))
   (refutes := fun claim => Witness.complete_refuted claim)
-  (pin := 3775872962519159058)
+  (pin := 602423996136713510)
 
 #rfc_acceptance chunk_size_line_encode
   (witness := by
@@ -71,10 +71,10 @@ open Http1Spec Http1Rfc
     obtain ⟨s, hs, -⟩ := Witness.fresh 16#u64
     exact ⟨Witness.room, 0#u64, len, out', h, strictChoices, 16#u64, s, hs,
       out'.val.take len.val, List.prefix_refl _, trivial⟩)
-  (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next :=
+  (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next :=
     fun s => ok (none, s))
   (refutes := fun claim => Witness.round_trip_refuted claim)
-  (pin := 10136760341984618270)
+  (pin := 2344046260741000794)
 
 /-! ## Start-lines and field grammars (RFC 9112 3, 4; RFC 9110 7.2, 7.8, 8.3.1) -/
 
