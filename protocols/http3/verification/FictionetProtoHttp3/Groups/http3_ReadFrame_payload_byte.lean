@@ -2,21 +2,16 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Bytewise
-public import FictionetCodec.Groups.parse_Fed_found
 public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCodec.Groups.parse_rest
 public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
 public import FictionetProtoQuic.Groups.quic_varint_Integer
-public import FictionetProtoQuic.Groups.quic_varint_VarInt
-public import FictionetProtoHttp3.Groups.Usize_Insts_CoreConvertTryFromU64TryFromIntError_try_from
-public import FictionetProtoHttp3.Groups.core_option_OptionResult_transpose
-public import FictionetProtoHttp3.Groups.core_slice_Slice_split_last
-public import FictionetProtoHttp3.Groups.P_Insts_CoreOpsFunctionFnOnceTupleFedT_call_once
 public import FictionetProtoHttp3.Groups.http3_MAX_PRIORITY_BYTES
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_FrameHeader
+public import FictionetProtoHttp3.Groups.http3_found
 public import FictionetProtoHttp3.Groups.http3_ReadPair
 public import FictionetProtoHttp3.Groups.http3_SettingList
 public import FictionetProtoHttp3.Groups.http3_PriorityUpdate
@@ -55,27 +50,23 @@ def http3.ReadFrame.payload_byte
   | http3.FrameAt.Header =>
     ok (core.result.Result.Err http3.Error.Length, self)
   | http3.FrameAt.Id =>
-    let parser ←
+    let i ←
       fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte
         self.integer byte
-    let (o, parser1) ←
+    let (o, i1) ←
       fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_coreSourceResultFedVarIntFlaw.next
-        parser
-    let r ← core.option.OptionResult.transpose o
+        i
+    let r ← http3.found o
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let o1 ←
-        core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
-          fictionet_proto_quic.quic.varint.VarInt) val
-          (fictionet_codec.parse.Fed.found)
-      match o1 with
+      match val with
       | none =>
         if self.left = 0#u64
         then
           ok (core.result.Result.Err http3.Error.Length,
-            { self with integer := parser1 })
-        else ok (core.result.Result.Ok (), { self with integer := parser1 })
+            { self with integer := i1 })
+        else ok (core.result.Result.Ok (), { self with integer := i1 })
       | some id =>
         let b ←
           match self.header.kind.value with
@@ -88,7 +79,7 @@ def http3.ReadFrame.payload_byte
           if self.left != 0#u64
           then
             ok (core.result.Result.Err http3.Error.Length,
-              { self with integer := parser1, id, start := self.used })
+              { self with integer := i1, id, start := self.used })
           else
             if self.header.kind.value = 984832#u64
             then
@@ -102,17 +93,17 @@ def http3.ReadFrame.payload_byte
                   | _ => ok false
                 if b2
                 then
-                  let i ← lift (UScalar.cast .U64 http3.MAX_PRIORITY_BYTES)
-                  if self.left > i
+                  let i2 ← lift (UScalar.cast .U64 http3.MAX_PRIORITY_BYTES)
+                  if self.left > i2
                   then
                     ok (core.result.Result.Err http3.Error.Limit,
-                      { self with integer := parser1, id, start := self.used })
+                      { self with integer := i1, id, start := self.used })
                   else
                     ok (core.result.Result.Ok (),
                       {
                         self
                           with
-                          integer := parser1,
+                          integer := i1,
                           id,
                           «at» := http3.FrameAt.Bytes,
                           start := self.used
@@ -122,14 +113,14 @@ def http3.ReadFrame.payload_byte
                     {
                       self
                         with
-                        integer := parser1,
+                        integer := i1,
                         id,
                         «at» := http3.FrameAt.Bytes,
                         start := self.used
                     })
               else
                 ok (core.result.Result.Err http3.Error.Id,
-                  { self with integer := parser1, id, start := self.used })
+                  { self with integer := i1, id, start := self.used })
             else
               let b1 ←
                 match self.header.kind.value with
@@ -138,17 +129,17 @@ def http3.ReadFrame.payload_byte
                 | _ => ok false
               if b1
               then
-                let i ← lift (UScalar.cast .U64 http3.MAX_PRIORITY_BYTES)
-                if self.left > i
+                let i2 ← lift (UScalar.cast .U64 http3.MAX_PRIORITY_BYTES)
+                if self.left > i2
                 then
                   ok (core.result.Result.Err http3.Error.Limit,
-                    { self with integer := parser1, id, start := self.used })
+                    { self with integer := i1, id, start := self.used })
                 else
                   ok (core.result.Result.Ok (),
                     {
                       self
                         with
-                        integer := parser1,
+                        integer := i1,
                         id,
                         «at» := http3.FrameAt.Bytes,
                         start := self.used
@@ -158,7 +149,7 @@ def http3.ReadFrame.payload_byte
                   {
                     self
                       with
-                      integer := parser1,
+                      integer := i1,
                       id,
                       «at» := http3.FrameAt.Bytes,
                       start := self.used
@@ -176,17 +167,17 @@ def http3.ReadFrame.payload_byte
                 | _ => ok false
               if b2
               then
-                let i ← lift (UScalar.cast .U64 http3.MAX_PRIORITY_BYTES)
-                if self.left > i
+                let i2 ← lift (UScalar.cast .U64 http3.MAX_PRIORITY_BYTES)
+                if self.left > i2
                 then
                   ok (core.result.Result.Err http3.Error.Limit,
-                    { self with integer := parser1, id, start := self.used })
+                    { self with integer := i1, id, start := self.used })
                 else
                   ok (core.result.Result.Ok (),
                     {
                       self
                         with
-                        integer := parser1,
+                        integer := i1,
                         id,
                         «at» := http3.FrameAt.Bytes,
                         start := self.used
@@ -196,14 +187,14 @@ def http3.ReadFrame.payload_byte
                   {
                     self
                       with
-                      integer := parser1,
+                      integer := i1,
                       id,
                       «at» := http3.FrameAt.Bytes,
                       start := self.used
                   })
             else
               ok (core.result.Result.Err http3.Error.Id,
-                { self with integer := parser1, id, start := self.used })
+                { self with integer := i1, id, start := self.used })
           else
             let b1 ←
               match self.header.kind.value with
@@ -212,17 +203,17 @@ def http3.ReadFrame.payload_byte
               | _ => ok false
             if b1
             then
-              let i ← lift (UScalar.cast .U64 http3.MAX_PRIORITY_BYTES)
-              if self.left > i
+              let i2 ← lift (UScalar.cast .U64 http3.MAX_PRIORITY_BYTES)
+              if self.left > i2
               then
                 ok (core.result.Result.Err http3.Error.Limit,
-                  { self with integer := parser1, id, start := self.used })
+                  { self with integer := i1, id, start := self.used })
               else
                 ok (core.result.Result.Ok (),
                   {
                     self
                       with
-                      integer := parser1,
+                      integer := i1,
                       id,
                       «at» := http3.FrameAt.Bytes,
                       start := self.used
@@ -232,7 +223,7 @@ def http3.ReadFrame.payload_byte
                 {
                   self
                     with
-                    integer := parser1,
+                    integer := i1,
                     id,
                     «at» := http3.FrameAt.Bytes,
                     start := self.used
@@ -241,7 +232,7 @@ def http3.ReadFrame.payload_byte
       let r1 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Unit http3.Error.Insts.CoreConvertFromFlaw residual
-      ok (r1, { self with integer := parser1 })
+      ok (r1, { self with integer := i1 })
   | http3.FrameAt.Bytes =>
     let b ←
       match self.header.kind.value with
@@ -264,25 +255,22 @@ def http3.ReadFrame.payload_byte
       else ok (core.result.Result.Err http3.Error.Priority, self)
     else ok (core.result.Result.Ok (), self)
   | http3.FrameAt.Settings =>
-    let parser ←
+    let rs ←
       http3.ReadSettings.Insts.Fictionet_codecParseBytewise.byte self.settings
         byte
-    let (o, parser1) ←
+    let (o, rs1) ←
       http3.ReadSettings.Insts.Fictionet_coreSourceResultFedSettingsError.next
-        parser
-    let r ← core.option.OptionResult.transpose o
+        rs
+    let r ← http3.found o
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let _ ←
-        core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
-          http3.Settings) val (fictionet_codec.parse.Fed.found)
-      ok (core.result.Result.Ok (), { self with settings := parser1 })
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      ok (core.result.Result.Ok (), { self with settings := rs1 })
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Unit (core.convert.FromSame http3.Error) residual
-      ok (r1, { self with settings := parser1 })
+      ok (r1, { self with settings := rs1 })
   | http3.FrameAt.Done => ok (core.result.Result.Err http3.Error.Length, self)
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadFrame}::advance_byte]:
@@ -302,30 +290,26 @@ def http3.ReadFrame.advance_byte
         http3.FrameAt.Header
     if b
     then
-      let parser ←
+      let rp ←
         http3.ReadPair.Insts.Fictionet_codecParseBytewise.byte
           http3.FrameHeader.Insts.Fictionet_proto_http3Http3Pair self.head byte
-      let (o1, parser1) ←
-        http3.ReadPair.Insts.Fictionet_coreSourceResultFedError.next parser
-      let r1 ← core.option.OptionResult.transpose o1
+      let (o1, rp1) ←
+        http3.ReadPair.Insts.Fictionet_coreSourceResultFedError.next rp
+      let r1 ← http3.found o1
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let o2 ←
-          core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
-            http3.FrameHeader) val1 (fictionet_codec.parse.Fed.found)
-        match o2 with
+        match val1 with
         | none =>
           ok (core.result.Result.Ok none,
-            { self with head := parser1, used := val })
+            { self with head := rp1, used := val })
         | some header =>
-          http3.ReadFrame.begin { self with head := parser1, used := val }
-            header
+          http3.ReadFrame.begin { self with head := rp1, used := val } header
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             (Option http3.Frame) (core.convert.FromSame http3.Error) residual
-        ok (r2, { self with head := parser1, used := val })
+        ok (r2, { self with head := rp1, used := val })
     else
       let o1 ← lift (U64.checked_sub self.left 1#u64)
       let r1 ← core.option.Option.ok_or o1 http3.Error.Length
@@ -391,36 +375,28 @@ def http3.ReadFrame.skip_payload
       if b2
       then ok (0#usize, self)
       else
-        let r ←
-          Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from self.left
+        let i ← lift (UScalar.cast .U64 core.num.Usize.MAX)
         let left ←
-          match r with
-          | core.result.Result.Ok left1 => ok left1
-          | core.result.Result.Err _ => ok core.num.Usize.MAX
-        let i := Slice.len bytes
-        let i1 ← lift (core.cmp.impls.OrdUsize.min i left)
-        let i2 ←
+          if self.left > i
+          then ok core.num.Usize.MAX
+          else ok (UScalar.cast .Usize self.left)
+        let i1 := Slice.len bytes
+        let i2 ← lift (core.cmp.impls.OrdUsize.min i1 left)
+        let i3 ←
           lift (core.num.Usize.saturating_sub core.num.Usize.MAX self.used)
-        let count ← lift (core.cmp.impls.OrdUsize.min i1 i2)
-        let o ←
-          core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice
-            Std.U8) bytes { «end» := count }
-        match o with
-        | none => ok (0#usize, self)
-        | some part =>
-          let o1 ← core.slice.Slice.split_last part
-          match o1 with
-          | none => ok (0#usize, self)
-          | some p =>
-            let (last, before) := p
-            let skipped := Slice.len before
-            let i3 ← lift (core.num.Usize.saturating_add self.used skipped)
-            let i4 ← lift (UScalar.cast .U64 skipped)
-            let i5 ← lift (core.num.U64.saturating_sub self.left i4)
-            let self1 ←
-              http3.ReadFrame.Insts.Fictionet_codecParseBytewise.byte
-                { self with used := i3, left := i5 } last
-            ok (count, self1)
+        let count ← lift (core.cmp.impls.OrdUsize.min i2 i3)
+        if count = 0#usize
+        then ok (0#usize, self)
+        else
+          let skipped ← count - 1#usize
+          let i4 ← lift (core.num.Usize.saturating_add self.used skipped)
+          let i5 ← lift (UScalar.cast .U64 skipped)
+          let i6 ← lift (core.num.U64.saturating_sub self.left i5)
+          let i7 ← Slice.index_usize bytes skipped
+          let self1 ←
+            http3.ReadFrame.Insts.Fictionet_codecParseBytewise.byte
+              { self with used := i4, left := i6 } i7
+          ok (count, self1)
 
 /-- [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::ReadFrame}::run]:
     Source: 'protocols/http3/src/http3.rs'

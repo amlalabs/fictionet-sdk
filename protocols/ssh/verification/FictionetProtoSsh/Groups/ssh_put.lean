@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoSsh.Groups.ssh_authentication_Request
 public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_Content
-public import FictionetProtoSsh.Groups.ssh_KEXINIT_FIXED
+public import FictionetProtoSsh.Groups.ssh_MAX_PAYLOAD
 public import FictionetProtoSsh.Groups.ssh_part
 public import FictionetProtoSsh.Groups.ssh_fits
 @[expose] public section

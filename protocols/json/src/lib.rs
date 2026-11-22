@@ -253,6 +253,19 @@ pub fn compare_number(source: &[u8], start: usize, integer: u64) -> Result<Order
     Ok(lex::compare_integer(&number, source, integer))
 }
 
+/// Decodes the string character that starts at `at` in a string's interior.
+///
+/// A character is one UTF-8 sequence or one escape, a surrogate pair
+/// counting as one. Returns the position after it and its Unicode scalar
+/// value.
+///
+/// # Errors
+///
+/// Returns an error when no string character in the profile starts at `at`.
+pub fn string_scalar(source: &[u8], at: usize) -> Result<(usize, u32), Error> {
+    lex::decode_scalar(source, at)
+}
+
 fn decode_with<const VALUES: usize>(
     input: &[u8],
     limits: Limits,
