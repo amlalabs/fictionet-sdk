@@ -566,42 +566,120 @@ theorem verify_spec (a : datagram.Addresses) (addrs : Udp.IpAddrs) (ha : same a 
       (b = true ↔ ∀ H, Udp.parseHeader (octs o.val) = some H →
         H.checksum = Udp.transmittedChecksum (Udp.computedChecksum addrs (octs o.val))) ⦄ := by
   have h8' : 8 ≤ o.val.length := h8
-  obtain ⟨c, hc, hcv⟩ := computed_rfc a addrs ha o h8
-  obtain ⟨t, ht, htv⟩ := transmitted_rfc c
-  unfold datagram.verify
-  step as ⟨x6, hx6⟩
-  step as ⟨x7, hx7⟩
-  simp only [lift, bind_ok]
-  rw [hc, bind_ok, ht, bind_ok, WP.spec_ok, decide_eq_true_iff]
-  have hfield : (core.num.U16.from_be_bytes (Std.Array.make 2#usize [x6, x7])).val =
-      x6.val * 256 + x7.val := Pz.be16_val x6 x7
   obtain ⟨b0, b1, b2, b3, b4, b5, b6, b7, rest, hl⟩ :
       ∃ b0 b1 b2 b3 b4 b5 b6 b7 rest, o.val = b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: rest := by
     match o.val, h8' with
     | b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: rest, _ =>
       exact ⟨b0, b1, b2, b3, b4, b5, b6, b7, rest, rfl⟩
+  unfold datagram.verify
+  step as ⟨x6, hx6⟩
+  step as ⟨x7, hx7⟩
+  simp only [lift, bind_ok]
   simp only [hl, List.getElem_cons_succ, List.getElem_cons_zero] at hx6 hx7
-  rw [hl] at hcv
-  rw [hl]
   subst x6 x7
-  · have hp : Udp.parseHeader (octs (b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: rest)) =
-        some ⟨Udp.be16 ⟨b0.bv⟩ ⟨b1.bv⟩, Udp.be16 ⟨b2.bv⟩ ⟨b3.bv⟩, Udp.be16 ⟨b4.bv⟩ ⟨b5.bv⟩,
-          Udp.be16 ⟨b6.bv⟩ ⟨b7.bv⟩⟩ := rfl
-    have hbe : Udp.be16 ⟨b6.bv⟩ ⟨b7.bv⟩ = b6.val * 256 + b7.val := by
-      show Wire.beNat (Udp.toWire (octs [b6, b7])) = _
-      rw [toWire_octs]
-      simp [Wire.beNat]
-    rw [hp]
+  have hfield : (core.num.U16.from_be_bytes (Std.Array.make 2#usize [b6, b7])).val =
+      b6.val * 256 + b7.val := Pz.be16_val b6 b7
+  have hp : Udp.parseHeader (octs o.val) =
+      some ⟨Udp.be16 ⟨b0.bv⟩ ⟨b1.bv⟩, Udp.be16 ⟨b2.bv⟩ ⟨b3.bv⟩, Udp.be16 ⟨b4.bv⟩ ⟨b5.bv⟩,
+        Udp.be16 ⟨b6.bv⟩ ⟨b7.bv⟩⟩ := by rw [hl]; rfl
+  have hbe : Udp.be16 ⟨b6.bv⟩ ⟨b7.bv⟩ = b6.val * 256 + b7.val := by
+    show Wire.beNat (Udp.toWire (octs [b6, b7])) = _
+    rw [toWire_octs]
+    simp [Wire.beNat]
+  have hcomp_eq : Udp.computedChecksum addrs (octs o.val) =
+      65535 - Wire.foldCarries ((Wire.words16 (pseudoBytes a o.length)).sum +
+        (Wire.words16 (o.val.take 6 ++ [0#u8, 0#u8] ++ o.val.drop 8)).sum) := by
+    unfold Udp.computedChecksum
+    rw [toWire_append, pseudoBytes_spec a addrs ha, zeroField_octs, List.length_map]
+    simp only [Slice.length, Wire.internetChecksum, Wire.onesSum, List.append_assoc]
+    rw [Wire.words16_sum_append _ _ (pseudoBytes_even _ _)]
+  have htrans_pos : 0 < Udp.transmittedChecksum (Udp.computedChecksum addrs (octs o.val)) := by
+    unfold Udp.transmittedChecksum
+    split <;> omega
+  by_cases hf0 : core.num.U16.from_be_bytes (Array.make 2#usize [b6, b7]) = 0#u16
+  · simp only [hf0, ↓reduceIte, WP.spec_ok, Bool.false_eq_true, false_iff, not_forall]
+    refine ⟨_, hp, ?_⟩
+    show Udp.be16 ⟨b6.bv⟩ ⟨b7.bv⟩ ≠ _
+    have : b6.val * 256 + b7.val = 0 := by rw [← hfield, hf0]; rfl
+    omega
+  · simp only [hf0, ↓reduceIte]
+    have hfnz : 0 < b6.val * 256 + b7.val := by
+      have hne : (core.num.U16.from_be_bytes (Array.make 2#usize [b6, b7])).val ≠ 0 := by
+        intro e; exact hf0 (UScalar.eq_of_val_eq (by simpa using e))
+      omega
+    step with pseudo_sum_spec a (Slice.len o) as ⟨p, hpm, hp0, hpw0, hpb⟩
+    step with CodecMeaning.internet_spec o as ⟨c, hc⟩
+    have hfrom := core.convert.num.FromU64U16.from_val_eq (~~~c)
+    have hnot : (~~~c).val = Wire.foldCarries (Wire.words16 o.val).sum := by
+      rw [not_val, hc, Wire.internetChecksum, Wire.onesSum]
+      have := Wire.foldCarries_lt (Wire.words16 o.val).sum
+      omega
+    have hfc_lt := Wire.foldCarries_lt (Wire.words16 o.val).sum
+    step as ⟨sum, hsum⟩
+    step with CodecMeaning.of_total_spec sum as ⟨st, hodd, hst⟩
+    step with CodecMeaning.value_spec st as ⟨val, hval⟩
+    have hsumv : sum.val = p.val + Wire.foldCarries (Wire.words16 o.val).sum := by
+      rw [hsum, hfrom, hnot]
+    have hval' : val.val = 65535 - Wire.foldCarries sum.val := by
+      rw [hval]; unfold CodecMeaning.pendingSum; rw [hodd, hst]
+    have hW : (Wire.words16 o.val).sum =
+        (Wire.words16 (o.val.take 6 ++ [0#u8, 0#u8] ++ o.val.drop 8)).sum + (b6.val * 256 + b7.val) := by
+      rw [hl]
+      have hz : (0#u8 : U8).val = 0 := rfl
+      simp only [List.take_succ_cons, List.take_zero, List.drop_succ_cons, List.drop_zero,
+        List.cons_append, List.nil_append, Wire.words16, List.sum_cons, hz]
+      omega
+    have hA_lt := Wire.foldCarries_lt ((Wire.words16 (pseudoBytes a o.length)).sum +
+        (Wire.words16 (o.val.take 6 ++ [0#u8, 0#u8] ++ o.val.drop 8)).sum)
+    have hfc_mod : ∀ x : Nat, Wire.foldCarries x % 65535 = x % 65535 := by
+      intro x; rw [Wire.foldCarries_eq]; split <;> omega
+    have hsum_mod : sum.val % 65535 =
+        ((Wire.words16 (pseudoBytes a o.length)).sum +
+          (Wire.words16 (o.val.take 6 ++ [0#u8, 0#u8] ++ o.val.drop 8)).sum +
+          (b6.val * 256 + b7.val)) % 65535 := by
+      rw [hsumv, Nat.add_mod, show (Slice.len o).val = o.length from rfl] at *
+      rw [hpm, hfc_mod, ← Nat.add_mod, hW, Nat.add_assoc]
+    have hsum_pos : 0 < sum.val := by omega
+    have hval0_iff : val = 0#u16 ↔ sum.val % 65535 = 0 := by
+      have hfe := Wire.foldCarries_eq sum.val
+      have hne : sum.val ≠ 0 := by omega
+      simp only [hne, ↓reduceIte] at hfe
+      constructor
+      · intro h0
+        have hv0 : val.val = 0 := by rw [h0]; rfl
+        have := Wire.foldCarries_lt sum.val
+        omega
+      · intro hmod
+        apply UScalar.eq_of_val_eq
+        change val.val = 0
+        omega
+    have hfb : b6.val * 256 + b7.val < 65536 := by
+      have : b6.val < 256 := b6.hBounds
+      have : b7.val < 256 := b7.hBounds
+      omega
+    have hA_pos : 0 < (Wire.words16 (pseudoBytes a o.length)).sum +
+        (Wire.words16 (o.val.take 6 ++ [0#u8, 0#u8] ++ o.val.drop 8)).sum := by
+      have : 0 < (Wire.words16 (pseudoBytes a o.length)).sum := by simpa using hpw0
+      omega
+    have hA_fc := Wire.foldCarries_eq ((Wire.words16 (pseudoBytes a o.length)).sum +
+        (Wire.words16 (o.val.take 6 ++ [0#u8, 0#u8] ++ o.val.drop 8)).sum)
+    have hA_ne : (Wire.words16 (pseudoBytes a o.length)).sum +
+        (Wire.words16 (o.val.take 6 ++ [0#u8, 0#u8] ++ o.val.drop 8)).sum ≠ 0 := by omega
+    simp only [hA_ne, ↓reduceIte] at hA_fc
+    rw [decide_eq_true_iff, hval0_iff, hsum_mod, hp]
     constructor
-    · intro e H hH
+    · intro hmod H hH
       cases hH
       show Udp.be16 ⟨b6.bv⟩ ⟨b7.bv⟩ = _
-      rw [hbe, ← hfield, e, htv, hcv]
+      rw [hbe, hcomp_eq]
+      unfold Udp.transmittedChecksum
+      split <;> omega
     · intro hall
-      have := hall _ rfl
-      simp only at this
-      rw [hbe, ← hfield, ← hcv, ← htv] at this
-      exact UScalar.eq_of_val_eq this
+      have h1 := hall _ rfl
+      simp only at h1
+      rw [hbe, hcomp_eq] at h1
+      unfold Udp.transmittedChecksum at h1
+      split at h1 <;> omega
 
 /-- On a datagram `read` gives, `verify` is the spec's `ChecksumMatches`
 (RFC 768 Fields; RFC 1122 4.1.3.4): its Checksum field is the transmitted

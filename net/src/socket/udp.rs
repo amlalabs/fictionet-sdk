@@ -307,11 +307,25 @@ impl<'a> Socket<'a> {
     /// The local and remote addresses a datagram to `meta` goes with: its
     /// own local address, else the socket's, else unspecified (the
     /// interface's, chosen when it goes).
+    #[inline]
     const fn addresses_for(&self, meta: &UdpMetadata) -> Result<(Address, Address), SendError> {
-        if (self.row.port == 0) | (meta.endpoint.port == 0) | meta.endpoint.addr.is_unspecified() {
+        if (self.row.port == 0) | (meta.endpoint.port == 0) {
             return Err(SendError::Unaddressable);
         }
-        let remote = address_of(meta.endpoint.addr);
+        let remote = match meta.endpoint.addr {
+            IpAddress::Ipv4(a) => {
+                if a.to_bits() == 0 {
+                    return Err(SendError::Unaddressable);
+                }
+                Address::V4(a.octets())
+            }
+            IpAddress::Ipv6(a) => {
+                if a.to_bits() == 0 {
+                    return Err(SendError::Unaddressable);
+                }
+                Address::V6(a.octets())
+            }
+        };
         let local = match (meta.local_address, self.row.address) {
             (Some(a), _) => address_of(a),
             (None, Some(bound)) => bound,
@@ -369,6 +383,7 @@ impl<'a> Socket<'a> {
     /// # Errors
     ///
     /// As `send`.
+    #[inline]
     pub fn send_slice<T: Into<UdpMetadata>>(
         &mut self,
         data: &[u8],

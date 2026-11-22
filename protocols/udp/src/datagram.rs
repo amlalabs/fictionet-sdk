@@ -10,7 +10,7 @@
 //! field it is asked for.
 
 use crate::udp::{self, HEADER_LEN, Header};
-use fictionet_codec::checksum::Internet;
+use fictionet_codec::checksum::{Internet, internet};
 use fictionet_codec::parse::Bytewise;
 
 /// UDP's protocol number in IPv4 and its Next Header value in IPv6, in the
@@ -217,7 +217,11 @@ pub const fn transmitted(computed: u16) -> u16 {
 #[must_use]
 pub fn verify(addresses: &Addresses, octets: &[u8]) -> bool {
     let field = u16::from_be_bytes([octets[6], octets[7]]);
-    field == transmitted(computed(addresses, octets))
+    if field == 0 {
+        return false;
+    }
+    let sum = pseudo_sum(addresses, octets.len()) + u64::from(!internet(octets));
+    Internet::of_total(sum).value() == 0
 }
 
 /// Writes a datagram's header in front of its data.

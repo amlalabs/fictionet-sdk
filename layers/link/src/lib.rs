@@ -500,6 +500,21 @@ impl<M: Memory> Link<M> {
         }
     }
 
+    /// Writes the Ethernet header for `request` using an already-resolved
+    /// destination MAC `to`, updating IPv6 NUD state when needed.
+    #[inline]
+    pub fn wrap_resolved(&mut self, now: u64, request: &Frame<()>, to: [u8; 6], out: &mut [u8]) {
+        if matches!(self.medium, Medium::Ip) {
+            return;
+        }
+        let hop = request.next_hop;
+        if let Address::V6(a) = hop {
+            self.sending6(now, u128::from_be_bytes(a));
+        }
+        let address = self.address;
+        write_header(out, to, address, ether_type(&hop));
+    }
+
     /// Writes the ARP packet `arp` in its frame into `out`, padded with
     /// zero octets to the minimum frame (RFC 894, RFC 826).
     #[cold]
@@ -705,15 +720,10 @@ impl<M: Memory> Layer for Link<M> {
         if matches!(self.medium, Medium::Ip) {
             return;
         }
-        let hop = request.next_hop;
-        let Some(to) = self.destination(&hop) else {
+        let Some(to) = self.destination(&request.next_hop) else {
             return;
         };
-        if let Address::V6(a) = hop {
-            self.sending6(now, u128::from_be_bytes(a));
-        }
-        let address = self.address;
-        write_header(out, to, address, ether_type(&hop));
+        self.wrap_resolved(now, request, to, out);
     }
 
     #[inline]
