@@ -80,7 +80,9 @@ def Udp.new
           source4 := 0#u32,
           source6 := 0#u128,
           size4_max := 0#usize,
-          size6_max := 0#usize
+          size6_max := 0#usize,
+          send_error := none,
+          send_error_at := 0#usize
         })
     else ok none
 

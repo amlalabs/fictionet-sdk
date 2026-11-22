@@ -78,7 +78,7 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
         let s3 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s1 s2
         let (out1, port) ←
           match m.entry with
-          | Entry.Outbound source_port _ _ =>
+          | Entry.Outbound source_port _ _ _ =>
             let out2 := index_mut_back s3
             ok (out2, source_port)
           | Entry.Datagram _ _ _ =>

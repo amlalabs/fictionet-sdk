@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.memory_Memory
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,19 +19,21 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::own6]:
+/-- [fictionet_layer_udp::same_family]:
     Source: 'layers/udp/src/lib.rs' -/
-def Udp.own6
-  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
-  (a : fictionet_core.addresses.Address) :
+def same_family
+  (a : fictionet_core.addresses.Address) (b : fictionet_core.addresses.Address)
+  :
   Result Bool
   := do
   match a with
-  | fictionet_core.addresses.Address.V4 _ => ok false
-  | fictionet_core.addresses.Address.V6 o =>
-    let i ← lift (core.num.U128.from_be_bytes o)
-    ok ((self.source6 != 0#u128) && (i = self.source6))
+  | fictionet_core.addresses.Address.V4 _ =>
+    match b with
+    | fictionet_core.addresses.Address.V4 _ => ok true
+    | fictionet_core.addresses.Address.V6 _ => ok false
+  | fictionet_core.addresses.Address.V6 _ =>
+    match b with
+    | fictionet_core.addresses.Address.V4 _ => ok false
+    | fictionet_core.addresses.Address.V6 _ => ok true
 
 end fictionet_layer_udp

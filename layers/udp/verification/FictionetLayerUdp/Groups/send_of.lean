@@ -31,23 +31,36 @@ def send_of
   :
   Result (fictionet_interface_datagrams.IpSend Std.U32 Unit)
   := do
-  let (tos, hop_limit) ←
-    match entry with
-    | Entry.Outbound _ tos1 hop_limit1 => ok (tos1, hop_limit1)
-    | Entry.Datagram _ _ _ => ok (0#u8, none)
-  let i ← fictionet_interface_datagrams.length len
-  ok
-    {
-      source := «local»,
-      destination := remote,
-      protocol := PROTOCOL,
-      tos,
-      hop_limit,
-      dont_fragment := false,
-      options := (),
-      payload := i,
-      receiver_limit := none,
-      initializing := false
-    }
+  match entry with
+  | Entry.Outbound _ tos hop_limit dont_fragment =>
+    let i ← fictionet_interface_datagrams.length len
+    ok
+      {
+        source := «local»,
+        destination := remote,
+        protocol := PROTOCOL,
+        tos,
+        hop_limit,
+        dont_fragment,
+        options := (),
+        payload := i,
+        receiver_limit := none,
+        initializing := false
+      }
+  | Entry.Datagram _ _ _ =>
+    let i ← fictionet_interface_datagrams.length len
+    ok
+      {
+        source := «local»,
+        destination := remote,
+        protocol := PROTOCOL,
+        tos := 0#u8,
+        hop_limit := none,
+        dont_fragment := false,
+        options := (),
+        payload := i,
+        receiver_limit := none,
+        initializing := false
+      }
 
 end fictionet_layer_udp

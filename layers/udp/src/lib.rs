@@ -24,12 +24,12 @@ use fictionet_core::Address;
 use fictionet_core::layer::Rows;
 use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::{
-    Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, Query, Reply, SendRefusal, Specific,
-    TransportError, Up, Upward, length,
+    Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, Query, Reply, SendRefusal,
+    SendResult, Specific, TransportError, Up, Upward, length,
 };
 use fictionet_interface_datagrams_with_ports::{
     BindOutcome, BindRefusal, BindRequest, Delivered, FromUdp, Held, IpAddrs, ReceivePort,
-    RecvError, SendOutcome, SendRequest, ToUdp,
+    RecvError, SendOutcome, SendRefusal as UdpSendRefusal, SendRequest, ToUdp,
 };
 
 /// What IP hands UDP: a datagram in the packet it came in, or an ICMP
@@ -91,6 +91,8 @@ pub enum Entry {
         tos: u8,
         /// The TTL IP sends it with, or IP's default.
         hop_limit: Option<u8>,
+        /// The IP Don't Fragment flag (RFC 1122 3.4, 4.1.4).
+        dont_fragment: bool,
     },
     /// A received datagram, its IP options (`options` octets) in front of
     /// its data in the run: what RECV passes up with it (RFC 1122 3.4,
@@ -137,6 +139,7 @@ impl Meta {
             source_port: 0,
             tos: 0,
             hop_limit: None,
+            dont_fragment: false,
         },
     };
 
@@ -575,6 +578,11 @@ pub struct Udp<M: Memory> {
     pub size4_max: usize,
     /// The same for an IPv6 destination.
     pub size6_max: usize,
+    /// Pending IP SEND refusal from `unsent`, handed up by `pull`
+    /// (RFC 1122 3.4, 4.1.4).
+    pub send_error: Option<SendRefusal>,
+    /// The socket row whose queued datagram elicited `send_error`.
+    pub send_error_at: usize,
 }
 
 impl<M: Memory> Udp<M> {
@@ -597,6 +605,8 @@ impl<M: Memory> Udp<M> {
             source6: 0,
             size4_max: 0,
             size6_max: 0,
+            send_error: None,
+            send_error_at: 0,
         })
     }
 }
@@ -724,12 +734,34 @@ const fn quoted_source(v4: bool, h: &[u8]) -> Option<Address> {
     Some(Address::V6(a))
 }
 
-/// Whether a quoted UDP header has a zero Checksum field (RFC 768: "An all
-/// zero transmitted checksum value means that the transmitter generated no
-/// checksum").
+/// The destination address in a quoted original IP header: octets 16 to 19 of
+/// an IPv4 header (RFC 791 3.1), 24 to 39 of an IPv6 header (RFC 8200 3);
+/// `None` when the header is shorter.
+const fn quoted_destination(v4: bool, h: &[u8]) -> Option<Address> {
+    if v4 {
+        if h.len() < 20 {
+            return None;
+        }
+        return Some(Address::V4([h[16], h[17], h[18], h[19]]));
+    }
+    if h.len() < 40 {
+        return None;
+    }
+    let mut a = [0u8; 16];
+    let mut i = 0;
+    while i < 16 {
+        a[i] = h[24 + i];
+        i += 1;
+    }
+    Some(Address::V6(a))
+}
+
+/// Whether a quoted UDP header has a zero Checksum field, or is shorter than
+/// 8 octets so the Checksum field cannot be checked (RFC 768; RFC 6936
+/// section 4, item 10).
 const fn zero_checksum(quoted: &[u8]) -> bool {
     if quoted.len() < 8 {
-        return false;
+        return true;
     }
     (quoted[6] == 0) & (quoted[7] == 0)
 }
@@ -842,24 +874,56 @@ const fn fits_family(remote: &Address, len: usize, size4_max: usize, size6_max: 
     }
 }
 
+/// Whether two addresses have the same IP version.
+const fn same_family(a: &Address, b: &Address) -> bool {
+    matches!(
+        (*a, *b),
+        (Address::V4(_), Address::V4(_)) | (Address::V6(_), Address::V6(_))
+    )
+}
+
+/// Whether a socket filtering on `remote` matches an ICMP error's quoted
+/// destination `(dest, dst_port)` (`Udp.Host.ReceivePort.Sent`).
+const fn matches_remote(remote: Option<(Address, u16)>, dest: &Address, dst_port: u16) -> bool {
+    match remote {
+        None => true,
+        Some((a, port)) => (port == dst_port) & bound_to(Some(a), dest),
+    }
+}
+
 /// The SEND of a datagram of `len` octets from `local` to `remote` with
-/// the TOS and TTL its entry carries (RFC 1122 3.4, 4.1.4).
+/// the TOS, TTL, and DF flag its entry carries (RFC 1122 3.4, 4.1.4).
 const fn send_of(local: Address, remote: Address, entry: Entry, len: usize) -> ToIp {
-    let (tos, hop_limit) = match entry {
-        Entry::Outbound { tos, hop_limit, .. } => (tos, hop_limit),
-        Entry::Datagram { .. } => (0, None),
-    };
-    IpSend {
-        source: local,
-        destination: remote,
-        protocol: PROTOCOL,
-        tos,
-        hop_limit,
-        dont_fragment: false,
-        options: (),
-        payload: length(len),
-        receiver_limit: None,
-        initializing: false,
+    match entry {
+        Entry::Outbound {
+            tos,
+            hop_limit,
+            dont_fragment,
+            ..
+        } => IpSend {
+            source: local,
+            destination: remote,
+            protocol: PROTOCOL,
+            tos,
+            hop_limit,
+            dont_fragment,
+            options: (),
+            payload: length(len),
+            receiver_limit: None,
+            initializing: false,
+        },
+        Entry::Datagram { .. } => IpSend {
+            source: local,
+            destination: remote,
+            protocol: PROTOCOL,
+            tos: 0,
+            hop_limit: None,
+            dont_fragment: false,
+            options: (),
+            payload: length(len),
+            receiver_limit: None,
+            initializing: false,
+        },
     }
 }
 
@@ -941,13 +1005,13 @@ impl<M: Memory> Udp<M> {
 
     /// An ICMP error IP handed up about a datagram a socket sent, its
     /// record carrying its octets: handed up whole, with the socket that
-    /// sent the quoted datagram (RFC 1122 4.1.3.3: "UDP MUST pass to the
-    /// application layer all ICMP error messages that it receives from the
-    /// IP layer. Conceptually at least, this may be accomplished with an
-    /// upcall to the `ERROR_REPORT` routine"; RFC 4443 2.4 (a)). Discarded
-    /// when it is a Source Quench (RFC 6633 5), when no socket sent the
-    /// quoted datagram, or when it reports a zero-checksum IPv6 datagram
-    /// whose source is not this host's (RFC 6936 section 4, item 10).
+    /// sent the quoted datagram (RFC 1122 4.1.3.3, 4.1.3.6; RFC 4443 2.4 (a)).
+    /// Discarded when it is a Source Quench (RFC 6633 5), when the quoted
+    /// source is not one of this host's addresses, when no socket sent the
+    /// quoted datagram (checking local address and remote filter), or when it
+    /// is an `ICMPv6` error quoting a zero-checksum or truncated (< 8-octet)
+    /// UDP header, since this layer never sends zero-checksum IPv6 datagrams
+    /// (RFC 6936 section 4, item 10).
     #[cold]
     #[inline(never)]
     pub fn report<'a>(
@@ -962,16 +1026,23 @@ impl<M: Memory> Udp<M> {
         let Some(source) = quoted_source(v4, e.original_header) else {
             return Arrival::Done;
         };
+        let Some(destination) = quoted_destination(v4, e.original_header) else {
+            return Arrival::Done;
+        };
+        if !self.own(&source) {
+            return Arrival::Done;
+        }
         if quoted.len() < 4 {
             return Arrival::Done;
         }
-        let port = (u16::from(quoted[0]) << 8) | u16::from(quoted[1]);
-        let Some(at) = self.sender(port, &source) else {
-            return Arrival::Done;
-        };
-        if !v4 & zero_checksum(quoted) & !self.own6(&source) {
+        if !v4 & zero_checksum(quoted) {
             return Arrival::Done;
         }
+        let src_port = (u16::from(quoted[0]) << 8) | u16::from(quoted[1]);
+        let dst_port = (u16::from(quoted[2]) << 8) | u16::from(quoted[3]);
+        let Some(at) = self.sender(src_port, &source, &destination, dst_port) else {
+            return Arrival::Done;
+        };
         let Some(s) = self.rows.row(at) else {
             return Arrival::Done;
         };
@@ -982,14 +1053,23 @@ impl<M: Memory> Udp<M> {
         })
     }
 
-    /// The socket that sent a datagram from `source`, port `port`: bound
-    /// to that port, and to that address or every one (`Udp.Host.ReceivePort.Sent`).
-    fn sender(&self, port: u16, source: &Address) -> Option<usize> {
+    /// The socket that sent a datagram from `source`, port `port`, to
+    /// `destination`, port `dst_port` (`Udp.Host.ReceivePort.Sent`).
+    fn sender(
+        &self,
+        port: u16,
+        source: &Address,
+        destination: &Address,
+        dst_port: u16,
+    ) -> Option<usize> {
         let count = self.rows.count();
         let mut at = 0;
         while at < count {
             if let Some(s) = self.rows.row(at)
-                && (s.port == port) & (port != 0) & bound_to(s.address, source)
+                && (s.port == port)
+                    & (port != 0)
+                    & bound_to(s.address, source)
+                    & matches_remote(s.remote, destination, dst_port)
             {
                 return Some(at);
             }
@@ -998,11 +1078,20 @@ impl<M: Memory> Udp<M> {
         None
     }
 
-    /// Whether `a` is this host's IPv6 address.
-    const fn own6(&self, a: &Address) -> bool {
+    /// Whether `a` is one of this host's valid local addresses (nonzero and
+    /// not a broadcast or multicast address; RFC 1122 3.2.1.3, 4.1.3.6).
+    const fn own(&self, a: &Address) -> bool {
         match *a {
-            Address::V6(o) => (self.source6 != 0) & (u128::from_be_bytes(o) == self.source6),
-            Address::V4(_) => false,
+            Address::V4(o) => {
+                (self.source4 != 0)
+                    & !group4(self.source4)
+                    & (u32::from_be_bytes(o) == self.source4)
+            }
+            Address::V6(o) => {
+                (self.source6 != 0)
+                    & !group6(self.source6)
+                    & (u128::from_be_bytes(o) == self.source6)
+            }
         }
     }
 
@@ -1069,7 +1158,7 @@ impl<M: Memory> Udp<M> {
                 }
                 Some(FromUdp::Closed(handle))
             }
-            ToUdp::Send(req) => Some(FromUdp::Sent(self.send(req))),
+            ToUdp::Send(req) => self.send(req),
             ToUdp::Query(q) => Some(FromUdp::Reply(self.query(&q))),
             ToUdp::Receive(handle) => match self.rows.row_mut(handle) {
                 Some(s) => s.receive(handle, out),
@@ -1080,8 +1169,9 @@ impl<M: Memory> Udp<M> {
 
     /// Creates the receive port `req` asks for on the first socket that is
     /// none (RFC 768 User Interface: "the creation of new receive ports").
-    /// Refused for port zero (RFC 8085 5.1) and when a receive port already
-    /// takes datagrams the new one would take (`BindRefusal::InUse`).
+    /// Refused for port zero (RFC 8085 5.1), for a non-local address (RFC 1122
+    /// 4.1.5), for mixed local/remote IP families, and when a receive port
+    /// already takes datagrams the new one would take (`BindRefusal::InUse`).
     /// `None` when every socket is a receive port.
     fn bind(&mut self, req: &BindRequest) -> Option<ToUserCopied> {
         if req.port == 0 {
@@ -1089,6 +1179,22 @@ impl<M: Memory> Udp<M> {
                 outcome: BindOutcome::Refused(BindRefusal::PortZero),
                 handle: None,
             });
+        }
+        if let Some(a) = req.address {
+            if !self.own(&a) {
+                return Some(FromUdp::Bound {
+                    outcome: BindOutcome::Refused(BindRefusal::NotLocal),
+                    handle: None,
+                });
+            }
+            if let Some((ra, _)) = req.remote
+                && !same_family(&a, &ra)
+            {
+                return Some(FromUdp::Bound {
+                    outcome: BindOutcome::Refused(BindRefusal::FamilyMismatch),
+                    handle: None,
+                });
+            }
         }
         let count = self.rows.count();
         let mut free = usize::MAX;
@@ -1118,19 +1224,60 @@ impl<M: Memory> Udp<M> {
         })
     }
 
-    /// Queues the application's send on the first socket with room for it,
-    /// its Source Port, TOS and TTL in its entry. Its addresses are the
-    /// send's: the named source, or the unspecified address of the
-    /// destination's family, which `prepare` resolves to the interface's.
-    /// The answer is the SEND UDP will give IP for it. A send no socket has
-    /// room for is lost within this host (RFC 8085 5: "This loss can also
-    /// occur within the sending host, when an application sends data faster
-    /// than the line rate of the outbound network interface"): every queue
-    /// is full only while datagrams wait for the interface.
-    fn send(&mut self, req: SendRequest<&[u8]>) -> SendOutcome<()> {
-        let local = match req.source {
-            Some(a) => a,
-            None => unspecified(&req.destination),
+    /// Resolves and validates the source address for a send request
+    /// (RFC 1122 3.2.1.3, 3.3.4.3, 4.1.3.5, 4.1.3.6).
+    const fn choose_source(
+        &self,
+        source: Option<Address>,
+        destination: &Address,
+    ) -> Result<Address, UdpSendRefusal> {
+        match source {
+            Some(a) => {
+                if !self.own(&a) {
+                    return Err(UdpSendRefusal::SourceNotLocal);
+                }
+                if !same_family(&a, destination) {
+                    return Err(UdpSendRefusal::FamilyMismatch);
+                }
+                Ok(a)
+            }
+            None => match *destination {
+                Address::V4(_) => {
+                    if (self.source4 == 0) | group4(self.source4) {
+                        return Err(UdpSendRefusal::NoSourceAddress);
+                    }
+                    Ok(Address::v4(self.source4))
+                }
+                Address::V6(_) => {
+                    if (self.source6 == 0) | group6(self.source6) {
+                        return Err(UdpSendRefusal::NoSourceAddress);
+                    }
+                    Ok(Address::v6(self.source6))
+                }
+            },
+        }
+    }
+
+    /// Validates and queues the application's send on the first socket with
+    /// room for it. Invalid sends are refused synchronously with the RFC
+    /// refusal reason (`SendOutcome::Refused`). Accepted sends return the
+    /// SEND UDP will give IP and the chosen source (`reported_source`, RFC
+    /// 1122 4.1.3.5). Returns `None` with nothing changed when no socket has
+    /// send-queue room for a valid send.
+    fn send(&mut self, req: SendRequest<&[u8]>) -> Option<ToUserCopied> {
+        if !fits_family(
+            &req.destination,
+            req.data.len(),
+            self.size4_max,
+            self.size6_max,
+        ) {
+            return Some(FromUdp::Sent(SendOutcome::Refused(
+                UdpSendRefusal::DoesNotFit,
+            )));
+        }
+        let local = match self.choose_source(req.source, &req.destination) {
+            Ok(a) => a,
+            Err(why) => return Some(FromUdp::Sent(SendOutcome::Refused(why))),
         };
         let tos = match req.tos {
             Some(t) => t,
@@ -1140,39 +1287,39 @@ impl<M: Memory> Udp<M> {
             source_port: req.src_port,
             tos,
             hop_limit: req.ttl,
+            dont_fragment: req.dont_fragment,
         };
-        let drop_unspec = match req.source {
-            Some(a) => is_unspecified(&a),
-            None => false,
-        };
-        if !drop_unspec {
-            let count = self.rows.count();
-            let mut at = 0;
-            while at < count {
-                if let Some(s) = self.rows.row_mut(at)
-                    && s.tx
-                        .push(local, req.destination, req.dst_port, entry, req.data)
-                {
-                    break;
-                }
-                at += 1;
+        let count = self.rows.count();
+        let mut at = 0;
+        let mut queued = false;
+        while at < count {
+            if let Some(s) = self.rows.row_mut(at)
+                && s.tx
+                    .push(local, req.destination, req.dst_port, entry, req.data)
+            {
+                queued = true;
+                break;
             }
+            at += 1;
         }
-        SendOutcome::Sent {
+        if !queued {
+            return None;
+        }
+        Some(FromUdp::Sent(SendOutcome::Sent {
             o: IpSend {
                 source: local,
                 destination: req.destination,
                 protocol: PROTOCOL,
                 tos,
                 hop_limit: req.ttl,
-                dont_fragment: false,
+                dont_fragment: req.dont_fragment,
                 options: (),
                 payload: (),
                 receiver_limit: None,
                 initializing: false,
             },
-            reported_source: req.source,
-        }
+            reported_source: Some(local),
+        }))
     }
 
     /// IP's answers to the IP/transport queries (RFC 1122 3.4, 4.1.4), for
@@ -1186,14 +1333,14 @@ impl<M: Memory> Udp<M> {
             Query::SrcAddr { remote, .. } => Reply::SrcAddr {
                 local_address: match remote {
                     Address::V4(_) => {
-                        if self.source4 == 0 {
+                        if (self.source4 == 0) | group4(self.source4) {
                             None
                         } else {
                             Some(Address::v4(self.source4))
                         }
                     }
                     Address::V6(_) => {
-                        if self.source6 == 0 {
+                        if (self.source6 == 0) | group6(self.source6) {
                             None
                         } else {
                             Some(Address::v6(self.source6))
@@ -1223,25 +1370,6 @@ impl<M: Memory> Udp<M> {
                 tos,
             },
         }
-    }
-}
-
-/// The unspecified address of `a`'s family.
-const fn unspecified(a: &Address) -> Address {
-    match *a {
-        Address::V4(_) => Address::V4([0; 4]),
-        Address::V6(_) => Address::V6([0; 16]),
-    }
-}
-
-/// Whether `a` is the unspecified address of its family (RFC 1122 3.2.1.3 (a);
-/// RFC 4291 2.5.2). An application that explicitly names it as a send's source
-/// outside an initialization procedure is not naming one of the host's
-/// addresses (RFC 1122 4.1.3.6).
-const fn is_unspecified(a: &Address) -> bool {
-    match *a {
-        Address::V4(o) => u32::from_be_bytes(o) == 0,
-        Address::V6(o) => u128::from_be_bytes(o) == 0,
     }
 }
 
@@ -1280,7 +1408,8 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
         match below {
             Up::Upward(Upward::Transport { d, .. }) => self.take(d),
             Up::Upward(Upward::Error { e, .. }) => self.report(e),
-            _ => Arrival::Done,
+            Up::PathMtu { notice, .. } => Arrival::Up(FromUdp::PathMtu(notice)),
+            Up::ProbeDue { .. } => Arrival::Done,
         }
     }
 
@@ -1292,14 +1421,24 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
 
     fn held_refused(&self, _why: RecvError) {}
 
-    /// What UDP hands up with no datagram, it answers to calls.
+    /// Hands up any pending IP SEND refusal from `unsent` (RFC 1122 3.4,
+    /// 4.1.4); otherwise nothing.
     #[allow(
         clippy::inline_always,
-        reason = "asked before every prepare: it answers nothing and must cost nothing"
+        reason = "asked before every prepare: fast check on an option"
     )]
     #[inline(always)]
     fn pull(&mut self, _now: u64) -> Pulled<ToUser<'a>> {
-        Pulled::Nothing
+        match self.send_error {
+            Some(why) => {
+                self.send_error = None;
+                Pulled::Up(FromUdp::IpResult {
+                    handle: Some(self.send_error_at),
+                    result: SendResult::Refused(why),
+                })
+            }
+            None => Pulled::Nothing,
+        }
     }
 }
 
@@ -1316,13 +1455,18 @@ impl<M: Memory> Layer for Udp<M> {
     fn want(&mut self, _now: u64, _request: &NoUnit) {}
 
     /// The next datagram a socket queued that UDP may send; each one before
-    /// it that UDP may not send is dropped.
+    /// it that UDP may not send is dropped. Returns `None` while a SEND error
+    /// awaits `pull`.
     #[allow(
         clippy::inline_always,
         reason = "the loop keeps it out of the fused pass otherwise: about 100 more instructions a round trip"
     )]
     #[inline(always)]
     fn prepare(&mut self, _now: u64) -> Option<Header<ToIp>> {
+        let None = self.send_error else {
+            self.chosen = usize::MAX;
+            return None;
+        };
         loop {
             let Some(at) = self.next_sender() else {
                 self.chosen = usize::MAX;
@@ -1377,14 +1521,15 @@ impl<M: Memory> Layer for Udp<M> {
     }
 
     /// The datagram `prepare` chose can never go: IP answered its SEND with
-    /// an error (RFC 1122 3.4). It is dropped, as one UDP may not send
-    /// (RFC 768: UDP does not guarantee delivery), and the next socket's
-    /// turn comes, as after `emit`.
-    fn unsent(&mut self, _now: u64, _why: SendRefusal) {
+    /// an error (RFC 1122 3.4, 4.1.4). Drop the queued datagram, advance
+    /// `turn`, and hold the error for `pull` to pass up to the application.
+    fn unsent(&mut self, _now: u64, why: SendRefusal) {
         let at = self.chosen;
         self.chosen = usize::MAX;
         self.refuse(at);
         self.turn = at + 1;
+        self.send_error = Some(why);
+        self.send_error_at = at;
     }
 
     fn wrap(&mut self, _now: u64, _request: &NoUnit, _out: &mut [u8]) {}
