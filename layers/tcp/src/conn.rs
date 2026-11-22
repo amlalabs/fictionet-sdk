@@ -2,7 +2,7 @@
 //! buffers and its timers.
 
 use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
-use fictionet_layer_boundary::Message;
+use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_proto_tcp::segment::Network;
 
 use crate::assemble::Early;
@@ -239,7 +239,7 @@ pub struct Conn<B> {
     pub owes: bool,
     /// The last soft ICMP error about the connection, for the application
     /// (RFC 1122 section 4.2.3.9).
-    pub soft_error: Option<Message>,
+    pub soft_error: Option<IcmpMessage>,
 }
 
 /// The MSS this end offers on IPv4: 1460 octets of a 1500-octet MTU.

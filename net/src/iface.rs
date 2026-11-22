@@ -12,17 +12,16 @@
 //! What differs from smoltcp:
 //! - IPv6 neighbours are reached through their solicited-node group's
 //!   link address: neighbour discovery is not yet in the link layer.
-//! - Fragments are reassembled four datagrams at a time, each of up to
-//!   [`REASSEMBLY_DATA`] octets of data, in memory the interface takes once.
+//! - Fragments are dropped: reassembly is not yet in the IP layer.
 //! - The layers count whole milliseconds.
 
 use fictionet_core::layer::{
-    Chain, Holder, Layer, Pair, Pending, arrive_through, emit_through, prepare_through,
+    Chain, Holder, Layer, Pair, Pending, Rows, arrive_through, emit_through, prepare_through,
 };
-use fictionet_layer_boundary::{Blank, Datagram, Frame, Hop, Rows};
+use fictionet_interface_frames::Wire;
 use fictionet_layer_ip::{Cidr4, Cidr6, Config as IpConfig, Ip};
 use fictionet_layer_link::{Link, Medium as LinkMedium};
-use fictionet_layer_tcp::{Conn, Tcp};
+use fictionet_layer_tcp::{Conn, Tcp, ToIp};
 use fictionet_layer_udp::{Meta, Socket as UdpRow, Udp};
 
 use crate::phy::{Device, Medium, RxToken, TxToken};
@@ -250,7 +249,7 @@ pub enum PollResult {
 }
 
 /// The interface's half of the stack: IP over the link.
-type Lower = Chain<Link, Ip<Vec<u8>>, Hop, Frame>;
+type Lower = Chain<Link, Ip<Vec<u8>>>;
 
 /// A network interface.
 pub struct Interface {
@@ -258,7 +257,7 @@ pub struct Interface {
     hardware: HardwareAddress,
     lower: Lower,
     /// What the last `prepare` chose between the two halves.
-    pending: Pending<Datagram>,
+    pending: Pending<ToIp>,
     /// The first address of each family.
     sources: (u32, u128),
 }
@@ -440,15 +439,7 @@ impl Interface {
             rx.consume(|frame| {
                 let mut passed = None;
                 let mut holder = Holder::Arrival;
-                let _ = arrive_through(
-                    lower,
-                    upper,
-                    &mut passed,
-                    &mut holder,
-                    now,
-                    &Blank::Empty,
-                    frame,
-                );
+                let _ = arrive_through(lower, upper, &mut passed, &mut holder, now, &Wire, frame);
             });
             changed = true;
         }
@@ -611,9 +602,9 @@ impl<'a> SocketSet<'a> {
             places: Vec::new(),
             transports: Pair::new(
                 Tcp::new(TcpRows(Vec::new()), 0),
-                u32::from(fictionet_layer_tcp::PROTOCOL),
+                fictionet_layer_tcp::PROTOCOL,
                 Udp::new(UdpRows(Vec::new())),
-                u32::from(fictionet_layer_udp::PROTOCOL),
+                fictionet_layer_udp::PROTOCOL,
             ),
             seeded: false,
         }

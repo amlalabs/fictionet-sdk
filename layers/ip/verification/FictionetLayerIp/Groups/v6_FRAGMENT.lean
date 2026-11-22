@@ -2,18 +2,21 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Range
-public import FictionetLayerBoundary.Groups.Addresses
-public import FictionetLayerBoundary.Groups.Blank
-public import FictionetLayerBoundary.Groups.Datagram
-public import FictionetLayerBoundary.Groups.Kind
-public import FictionetLayerBoundary.Groups.Message
+public import FictionetInterfaceDatagrams.Groups.Errored
+public import FictionetInterfaceDatagrams.Groups.PathNotice
+public import FictionetInterfaceDatagrams.Groups.Specific
+public import FictionetInterfaceDatagrams.Groups.Upward
+public import FictionetInterfacePackets.Groups.Taken
+public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v6_HEADER
-public import FictionetLayerIp.Groups.v6_be128_loop
+public import FictionetLayerIp.Groups.v6_ICMP6
+public import FictionetLayerIp.Groups.v6_multicast
 public import FictionetLayerIp.Groups.v6_DESTINATION
 public import FictionetLayerIp.Groups.v6_ROUTING
 public import FictionetLayerIp.Groups.v6_HOP_BY_HOP
 public import FictionetLayerIp.Groups.v6_V6
 public import FictionetLayerIp.Groups.v6_be16
+public import FictionetLayerIp.Groups.v6_echo
 public import FictionetLayerIp.Groups.v6_Quote
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -91,21 +94,23 @@ partial_fixpoint
 /-- [fictionet_layer_ip::v6::quoted]:
     Source: 'layers/ip/src/v6.rs' -/
 def v6.quoted
-  (h : v6.V6) (message : Slice Std.U8) (m : fictionet_layer_boundary.Message) :
-  Result (fictionet_core.layer.Arrival fictionet_layer_boundary.Datagram
-    fictionet_layer_boundary.Blank)
+  (h : v6.V6) (fragments : Bool) (d : Slice Std.U8) :
+  Result (fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
+    (fictionet_interface_datagrams.Datagram Unit)
+    (fictionet_interface_datagrams.Errored Unit))
+    fictionet_interface_packets.Taken)
   := do
+  let i ← h.start + 8#usize
   let q ←
-    core.slice.index.Slice.index
-      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) message
-      { start := 8#usize }
-  let i := Slice.len q
-  if i < v6.HEADER
+    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+      Std.U8) d { start := i, «end» := h.end }
+  let i1 := Slice.len q
+  if i1 < v6.HEADER
   then ok fictionet_core.layer.Arrival.Done
   else
-    let i1 ← Slice.index_usize q 0#usize
-    let i2 ← i1 >>> 4#i32
-    if i2 != 6#u8
+    let i2 ← Slice.index_usize q 0#usize
+    let i3 ← i2 >>> 4#i32
+    if i3 != 6#u8
     then ok fictionet_core.layer.Arrival.Done
     else
       let next ← Slice.index_usize q 6#usize
@@ -119,20 +124,68 @@ def v6.quoted
       if b
       then ok fictionet_core.layer.Arrival.Done
       else
-        let i3 ← h.start + 8#usize
-        let i4 ← i3 + «at»
-        let i5 ← v6.be128 q 8#usize
-        let i6 ← v6.be128 q 24#usize
+        let i4 ← lift (UScalar.cast .U32 h.start)
+        let i5 ← h.start + 8#usize
+        let i6 ← i5 + «at»
+        let i7 ← lift (UScalar.cast .U32 i6)
+        let i8 ← lift (UScalar.cast .U32 h.end)
+        let i9 ← Slice.index_usize d 7#usize
         ok (fictionet_core.layer.Arrival.Up
           {
-            start := i4,
+            start := 0#usize,
             «end» := h.end,
             said :=
-              {
-                addresses := (fictionet_layer_boundary.Addresses.V6 i5 i6),
-                protocol := next1,
-                kind := (fictionet_layer_boundary.Kind.Error m)
-              }
+              (fictionet_interface_datagrams.Up.Upward
+                (fictionet_interface_datagrams.Upward.Error
+                next1
+                {
+                  packet := (),
+                  start := i4,
+                  upper := i7,
+                  «end» := i8,
+                  protocol := next1,
+                  hop_limit := i9,
+                  fragment_header := fragments,
+                  specific :=
+                    fictionet_interface_datagrams.Specific.Destination
+                }))
           })
+
+/-- [fictionet_layer_ip::v6::icmp]:
+    Source: 'layers/ip/src/v6.rs' -/
+def v6.icmp
+  (host : Host) (now : Std.U64) (h : v6.V6) (fragments : Bool)
+  (d : Slice Std.U8) :
+  Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
+    (fictionet_interface_datagrams.Datagram Unit)
+    (fictionet_interface_datagrams.Errored Unit))
+    fictionet_interface_packets.Taken) × Host)
+  := do
+  let message ←
+    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+      Std.U8) d { start := h.start, «end» := h.end }
+  let i := Slice.len message
+  if i < 8#usize
+  then ok (fictionet_core.layer.Arrival.Done, host)
+  else
+    let i1 ← v6.checksum6 h.source h.destination message
+    if i1 != 0#u16
+    then ok (fictionet_core.layer.Arrival.Done, host)
+    else
+      let kind ← Slice.index_usize message 0#usize
+      if kind = 128#u8
+      then
+        let i2 ← Slice.index_usize message 1#usize
+        let b ← v6.multicast h.destination
+        if (i2 = 0#u8) && (¬ b)
+        then
+          let host1 ← v6.echo host h d
+          ok (fictionet_core.layer.Arrival.Done, host1)
+        else ok (fictionet_core.layer.Arrival.Done, host)
+      else
+        if (kind = 0#u8) || (kind > 4#u8)
+        then ok (fictionet_core.layer.Arrival.Done, host)
+        else let a ← v6.quoted h fragments d
+             ok (a, host)
 
 end fictionet_layer_ip

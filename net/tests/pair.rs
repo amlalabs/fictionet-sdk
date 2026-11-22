@@ -324,10 +324,8 @@ fn icmp_errors_reach_the_tcp_connection_they_quote() {
     w.da.rx.borrow_mut().push_back(unreachable(1, 0, &sent[0]));
     w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
     let client = w.sa.get_mut::<tcp::Socket<'_>>(w.client);
-    assert_eq!(
-        client.take_icmp_error(),
-        Some(fictionet_layer_boundary::Message::Unreachable(1))
-    );
+    let error = client.take_icmp_error().expect("a soft error kept");
+    assert_eq!((error.kind, error.code), (3, 1));
     assert_eq!(client.state(), tcp::State::Established);
     // Fragmentation needed with an MTU of 576 (RFC 1191): later segments
     // fit it.

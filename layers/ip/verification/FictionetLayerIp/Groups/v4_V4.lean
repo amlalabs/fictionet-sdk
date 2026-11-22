@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_complement
 public import FictionetCore.Groups.layer_PairRefusal
-public import FictionetLayerBoundary.Groups.Cast
-public import FictionetLayerBoundary.Groups.PortRefusal
-public import FictionetLayerBoundary.Groups.Version
+public import FictionetInterfaceDatagrams.Groups.PortUnreachable
+public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v4_HEADER
+public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.reasm_SLOTS
 public import FictionetLayerIp.Groups.reasm_slot_bytes
@@ -122,10 +122,10 @@ def v4.header_ok4 (p : Slice Std.U8) : Result (Option v4.V4) := do
     Source: 'layers/ip/src/v4.rs'
     Visibility: public -/
 def v4.refused
-  (host : Host) (now : Std.U64) (cast : fictionet_layer_boundary.Cast)
+  (host : Host) (now : Std.U64) (cast : fictionet_interface_packets.LinkCast)
   (p : Slice Std.U8)
-  (why : fictionet_core.layer.PairRefusal fictionet_layer_boundary.PortRefusal)
-  :
+  (why : fictionet_core.layer.PairRefusal
+  (fictionet_interface_datagrams.PortUnreachable Unit)) :
   Result Host
   := do
   let o ← v4.header_ok4 p
@@ -152,16 +152,16 @@ def v4.refused
       v4.report host now cast s h.header { kind := 3#u8, code, rest := 0#u32 }
     else ok host
 
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_layer_boundary::Frame, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Hop, fictionet_layer_boundary::Blank, fictionet_core::layer::PairRefusal<fictionet_layer_boundary::PortRefusal>> for fictionet_layer_ip::Ip<B>}::refused_held]:
+/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_packets::IpInput<()>, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<()>, fictionet_interface_datagrams::Errored<()>>, fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>, fictionet_interface_packets::Taken, fictionet_core::layer::PairRefusal<fictionet_interface_datagrams::PortUnreachable<()>>> for fictionet_layer_ip::Ip<B>}::refused_held]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def
-  Ip.Insts.Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal.refused_held
+  Ip.Insts.Fictionet_coreLayerLayerIpInputTupleUpDatagramTupleErroredTupleIpSendTupleTupleFrameTupleTakenPairRefusalPortUnreachableTuple.refused_held
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (self : Ip B) (now : Std.U64)
-  (why : fictionet_core.layer.PairRefusal fictionet_layer_boundary.PortRefusal)
-  :
+  (why : fictionet_core.layer.PairRefusal
+  (fictionet_interface_datagrams.PortUnreachable Unit)) :
   Result (Ip B)
   := do
   if self.reasm.holding >= reasm.SLOTS
@@ -172,10 +172,10 @@ def
       reasm.Reassembly.unit coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst self.reasm self.reasm.holding
     match slot.key.version with
-    | fictionet_layer_boundary.Version.V4 =>
+    | reasm.Version.V4 =>
       let h ← v4.refused self.host now slot.cast unit why
       ok { self with host := h }
-    | fictionet_layer_boundary.Version.V6 =>
+    | reasm.Version.V6 =>
       let h ← v6.refused self.host now slot.cast unit why
       ok { self with host := h }
 

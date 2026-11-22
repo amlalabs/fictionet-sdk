@@ -2,9 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Range
-public import FictionetLayerBoundary.Groups.Blank
-public import FictionetLayerBoundary.Groups.Datagram
-public import FictionetLayerBoundary.Groups.Frame
+public import FictionetInterfaceDatagrams.Groups.Errored
+public import FictionetInterfaceDatagrams.Groups.PathNotice
+public import FictionetInterfaceDatagrams.Groups.Specific
+public import FictionetInterfacePackets.Groups.LinkCast
+public import FictionetInterfacePackets.Groups.Taken
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.v6_be128_loop
@@ -72,10 +74,12 @@ def v6.Host.for_us6 (self : Host) (destination : Std.U128) : Result Bool := do
 def v6.arrive
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (ip : Ip B) (now : Std.U64) (below : fictionet_layer_boundary.Frame)
+  (ip : Ip B) (now : Std.U64) (link : fictionet_interface_packets.LinkCast)
   (p : Slice Std.U8) :
-  Result ((fictionet_core.layer.Arrival fictionet_layer_boundary.Datagram
-    fictionet_layer_boundary.Blank) × (Ip B))
+  Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
+    (fictionet_interface_datagrams.Datagram Unit)
+    (fictionet_interface_datagrams.Errored Unit))
+    fictionet_interface_packets.Taken) × (Ip B))
   := do
   let walked ← v6.walk p
   let b ←
@@ -99,13 +103,13 @@ def v6.arrive
           if h.protocol = v6.FRAGMENT
           then
             v6.fragment coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst ip now below.cast p h
+              coreconvertAsMutBSliceU8Inst ip now link p h
           else
-            let (a, h1) ← v6.deliver ip.host now h p
+            let (a, h1) ← v6.deliver ip.host now h link false p
             ok (a, { ip with host := h1 })
         | v6.Walked.Discard => ok (fictionet_core.layer.Arrival.Done, ip)
         | v6.Walked.Problem problem =>
-          let h ← v6.parameter ip.host now below.cast p problem
+          let h ← v6.parameter ip.host now link p problem
           ok (fictionet_core.layer.Arrival.Done, { ip with host := h })
       else ok (fictionet_core.layer.Arrival.Done, ip)
     else ok (fictionet_core.layer.Arrival.Done, ip)

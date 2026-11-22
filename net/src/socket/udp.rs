@@ -11,7 +11,7 @@
 //! is bound to none, is the interface's first address of the
 //! destination's family, chosen at the poll that sends it.
 
-use fictionet_layer_boundary::Addresses;
+use fictionet_core::Address;
 use fictionet_layer_udp::{Meta, Queue, Socket as Row};
 
 use crate::phy::PacketMeta;
@@ -120,21 +120,22 @@ pub struct Socket<'a> {
 
 /// The remote end of an entry, as an endpoint.
 const fn endpoint_of(m: &Meta) -> (IpEndpoint, IpAddress) {
-    match m.addresses {
-        Addresses::V4 {
-            source,
-            destination,
-        } => (
-            IpEndpoint::new(IpAddress::Ipv4(Ipv4Address::from_bits(source)), m.port),
-            IpAddress::Ipv4(Ipv4Address::from_bits(destination)),
-        ),
-        Addresses::V6 {
-            source,
-            destination,
-        } => (
-            IpEndpoint::new(IpAddress::Ipv6(Ipv6Address::from_bits(source)), m.port),
-            IpAddress::Ipv6(Ipv6Address::from_bits(destination)),
-        ),
+    (IpEndpoint::new(ip_of(m.remote), m.port), ip_of(m.local))
+}
+
+/// Core's address under smoltcp's name.
+const fn ip_of(a: Address) -> IpAddress {
+    match a {
+        Address::V4(o) => IpAddress::Ipv4(Ipv4Address::from_octets(o)),
+        Address::V6(o) => IpAddress::Ipv6(Ipv6Address::from_octets(o)),
+    }
+}
+
+/// smoltcp's address under core's name.
+const fn address_of(a: IpAddress) -> Address {
+    match a {
+        IpAddress::Ipv4(a) => Address::V4(a.octets()),
+        IpAddress::Ipv6(a) => Address::V6(a.octets()),
     }
 }
 
@@ -155,9 +156,18 @@ impl<'a> Socket<'a> {
     }
 
     /// Takes the last ICMP error about a datagram this socket sent (RFC
-    /// 1122 section 4.1.3.3): its message, the datagram's addresses and
-    /// destination port. smoltcp has no such call.
-    pub const fn take_icmp_error(&mut self) -> Option<fictionet_layer_udp::Reported> {
+    /// 1122 section 4.1.3.3): the error's record, the reported datagram's
+    /// destination and its destination port. smoltcp has no such call.
+    pub const fn take_icmp_error(
+        &mut self,
+    ) -> Option<(
+        fictionet_interface_datagrams::TransportError<
+            (),
+            fictionet_interface_datagrams::IcmpMessage,
+        >,
+        Address,
+        u16,
+    )> {
         self.row.error.take()
     }
 
@@ -176,14 +186,7 @@ impl<'a> Socket<'a> {
         }
         self.row.port = endpoint.port;
         self.row.address = match endpoint.addr {
-            Some(IpAddress::Ipv4(a)) => Some(Addresses::V4 {
-                source: a.to_bits(),
-                destination: 0,
-            }),
-            Some(IpAddress::Ipv6(a)) => Some(Addresses::V6 {
-                source: a.to_bits(),
-                destination: 0,
-            }),
+            Some(a) => Some(address_of(a)),
             None => None,
         };
         Ok(())
@@ -251,39 +254,24 @@ impl<'a> Socket<'a> {
         if (self.row.port == 0) | (meta.endpoint.port == 0) | meta.endpoint.addr.is_unspecified() {
             return Err(SendError::Unaddressable);
         }
-        let source = match (meta.local_address, self.row.address) {
-            (Some(IpAddress::Ipv4(a)), _) => Addresses::V4 {
-                source: a.to_bits(),
-                destination: 0,
-            },
-            (Some(IpAddress::Ipv6(a)), _) => Addresses::V6 {
-                source: a.to_bits(),
-                destination: 0,
-            },
+        let remote = address_of(meta.endpoint.addr);
+        // An unspecified local address is the interface's, chosen when the
+        // datagram goes (all zeros of the remote's family).
+        let local = match (meta.local_address, self.row.address) {
+            (Some(a), _) => address_of(a),
             (None, Some(bound)) => bound,
-            (None, None) => match meta.endpoint.addr {
-                IpAddress::Ipv4(_) => Addresses::V4 {
-                    source: 0,
-                    destination: 0,
-                },
-                IpAddress::Ipv6(_) => Addresses::V6 {
-                    source: 0,
-                    destination: 0,
-                },
+            (None, None) => match remote {
+                Address::V4(_) => Address::V4([0; 4]),
+                Address::V6(_) => Address::V6([0; 16]),
             },
         };
-        let addresses = match (source, meta.endpoint.addr) {
-            (Addresses::V4 { source, .. }, IpAddress::Ipv4(d)) => Addresses::V4 {
-                source,
-                destination: d.to_bits(),
-            },
-            (Addresses::V6 { source, .. }, IpAddress::Ipv6(d)) => Addresses::V6 {
-                source,
-                destination: d.to_bits(),
-            },
-            _ => return Err(SendError::Unaddressable),
-        };
-        if self.row.tx.push(addresses, meta.endpoint.port, data) {
+        if matches!(
+            (local, remote),
+            (Address::V4(_), Address::V6(_)) | (Address::V6(_), Address::V4(_))
+        ) {
+            return Err(SendError::Unaddressable);
+        }
+        if self.row.tx.push(local, remote, meta.endpoint.port, data) {
             Ok(())
         } else {
             Err(SendError::BufferFull)

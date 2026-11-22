@@ -2,8 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Range
-public import FictionetLayerBoundary.Groups.Blank
-public import FictionetLayerBoundary.Groups.Datagram
+public import FictionetInterfaceDatagrams.Groups.Errored
+public import FictionetInterfaceDatagrams.Groups.PathNotice
+public import FictionetInterfaceDatagrams.Groups.Specific
+public import FictionetInterfacePackets.Groups.Taken
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.reasm_UNKNOWN
@@ -71,8 +73,10 @@ def v6.reassembled
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (ip : Ip B) (now : Std.U64) («at» : Std.Usize) :
-  Result ((fictionet_core.layer.Arrival fictionet_layer_boundary.Datagram
-    fictionet_layer_boundary.Blank) × (Ip B))
+  Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
+    (fictionet_interface_datagrams.Datagram Unit)
+    (fictionet_interface_datagrams.Errored Unit))
+    fictionet_interface_packets.Taken) × (Ip B))
   := do
   let slot ← Array.index_usize ip.reasm.slots «at»
   let (unit, unit_mut_back) ←
@@ -107,7 +111,7 @@ def v6.reassembled
     match w with
     | v6.Walked.Packet h1 =>
       do
-      let (answer1, h2) ← v6.deliver ip.host now h1 s3
+      let (answer1, h2) ← v6.deliver ip.host now h1 slot.cast true s3
       ok (h2, answer1)
     | v6.Walked.Discard => ok (ip.host, fictionet_core.layer.Arrival.Done)
     | v6.Walked.Problem problem =>

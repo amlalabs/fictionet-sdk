@@ -10,6 +10,35 @@
 //! the rows' own. What differs from smoltcp is listed in [`iface`],
 //! [`socket::tcp`] and [`socket::udp`].
 
+//! Two layers in the wrong order are no chain, and the compiler says so
+//! where the chain is written: `Chain` and `Pair` carry the bounds that make
+//! the upper layer take what the lower hands up. IP under TCP and UDP is a
+//! stack:
+//!
+//! ```
+//! use fictionet_core::layer::{Chain, Pair};
+//! use fictionet_layer_ip::Ip;
+//! use fictionet_layer_tcp::{Conn, Tcp};
+//! use fictionet_layer_udp::{Meta, Socket, Udp};
+//!
+//! type Transports = Pair<
+//!     Tcp<Vec<u8>, Vec<Conn<Vec<u8>>>>,
+//!     Udp<Vec<Meta>, Vec<u8>, Vec<Socket<Vec<Meta>, Vec<u8>>>>,
+//! >;
+//! fn stack(_: Chain<Ip<Vec<u8>>, Transports>) {}
+//! ```
+//!
+//! UDP under IP is not:
+//!
+//! ```compile_fail,E0271
+//! use fictionet_core::layer::Chain;
+//! use fictionet_layer_ip::Ip;
+//! use fictionet_layer_udp::{Meta, Socket, Udp};
+//!
+//! type Datagrams = Udp<Vec<Meta>, Vec<u8>, Vec<Socket<Vec<Meta>, Vec<u8>>>>;
+//! fn stack(_: Chain<Datagrams, Ip<Vec<u8>>>) {}
+//! ```
+
 pub mod iface;
 pub mod phy;
 pub mod socket;

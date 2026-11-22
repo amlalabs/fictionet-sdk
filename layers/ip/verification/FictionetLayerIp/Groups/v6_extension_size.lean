@@ -2,9 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Range
-public import FictionetLayerBoundary.Groups.Blank
-public import FictionetLayerBoundary.Groups.Cast
-public import FictionetLayerBoundary.Groups.Datagram
+public import FictionetInterfaceDatagrams.Groups.Errored
+public import FictionetInterfaceDatagrams.Groups.PathNotice
+public import FictionetInterfaceDatagrams.Groups.Specific
+public import FictionetInterfacePackets.Groups.LinkCast
+public import FictionetInterfacePackets.Groups.Taken
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.v6_Problem
@@ -132,10 +134,12 @@ def v6.fragment_problem
 def v6.fragment
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (ip : Ip B) (now : Std.U64) (cast : fictionet_layer_boundary.Cast)
+  (ip : Ip B) (now : Std.U64) (cast : fictionet_interface_packets.LinkCast)
   (p : Slice Std.U8) (h : v6.V6) :
-  Result ((fictionet_core.layer.Arrival fictionet_layer_boundary.Datagram
-    fictionet_layer_boundary.Blank) × (Ip B))
+  Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
+    (fictionet_interface_datagrams.Datagram Unit)
+    (fictionet_interface_datagrams.Errored Unit))
+    fictionet_interface_packets.Taken) × (Ip B))
   := do
   let i ← h.start + 8#usize
   if i > h.end
@@ -153,7 +157,7 @@ def v6.fragment
       let w ← v6.walk_from p h.end next i h.start false
       match w with
       | v6.Walked.Packet inner =>
-        let (a, h1) ← v6.deliver ip.host now inner p
+        let (a, h1) ← v6.deliver ip.host now inner cast false p
         ok (a, { ip with host := h1 })
       | v6.Walked.Discard => ok (fictionet_core.layer.Arrival.Done, ip)
       | v6.Walked.Problem problem =>

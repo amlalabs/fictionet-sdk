@@ -228,6 +228,30 @@ impl<P: AsRef<[u8]>> Datagram<P> {
     }
 }
 
+impl Datagram<()> {
+    /// `source` and `destination` of the datagram read in `packet`, the
+    /// packet it came in, when the octets cross beside the record rather
+    /// than in it (a layer that reads them where they lie hands up
+    /// `Datagram<()>` with the packet's octets).
+    #[must_use]
+    pub const fn ends_in(&self, packet: &[u8]) -> (Address, Address) {
+        if octet(packet, 0) >> 4 == 6 {
+            (
+                Address::V6(sixteen(packet, 8)),
+                Address::V6(sixteen(packet, 24)),
+            )
+        } else {
+            (Address::V4(four(packet, 12)), Address::V4(four(packet, 16)))
+        }
+    }
+
+    /// `bytes`: the transport's datagram, read in place in `packet`.
+    #[must_use]
+    pub fn bytes_in<'a>(&self, packet: &'a [u8]) -> &'a [u8] {
+        within(packet, self.start as usize, self.end as usize)
+    }
+}
+
 /// IP's delivery of a datagram, with the context an error report or a release
 /// needs, `StackBoundary.IpDelivery`.
 ///
@@ -757,6 +781,101 @@ impl<P: AsRef<[u8]>> Errored<P> {
                 octet(p, at + 6),
                 octet(p, at + 7),
             ],
+        }
+    }
+}
+
+impl Errored<()> {
+    /// `originalHeader`, read in `packet`, the packet the error came in,
+    /// when the octets cross beside the record rather than in it (a layer
+    /// that reads them where they lie hands up `Errored<()>` with the
+    /// packet's octets).
+    #[must_use]
+    pub fn original_header_in<'a>(&self, packet: &'a [u8]) -> &'a [u8] {
+        within(packet, self.start as usize + 8, self.upper as usize)
+    }
+
+    /// `quoted`: the quoted octets after the original header, read in
+    /// `packet`.
+    #[must_use]
+    pub fn quoted_in<'a>(&self, packet: &'a [u8]) -> &'a [u8] {
+        within(packet, self.upper as usize, self.end as usize)
+    }
+
+    /// The source and destination of the quoted packet, read from its
+    /// header in `packet` (RFC 792: the "Internet Header" quoted; RFC 4443
+    /// 2.4 (c): the invoking packet).
+    #[must_use]
+    pub const fn original_ends_in(&self, packet: &[u8]) -> (Address, Address) {
+        let at = self.start as usize + 8;
+        if octet(packet, at) >> 4 == 6 {
+            (
+                Address::V6(sixteen(packet, at + 8)),
+                Address::V6(sixteen(packet, at + 24)),
+            )
+        } else {
+            (
+                Address::V4(four(packet, at + 12)),
+                Address::V4(four(packet, at + 16)),
+            )
+        }
+    }
+
+    /// `message`: the ICMP message's type, code and four type-specific
+    /// octets, read in `packet` (RFC 792; RFC 4443 2.1).
+    #[must_use]
+    pub const fn message_in(&self, packet: &[u8]) -> IcmpMessage {
+        let at = self.start as usize;
+        IcmpMessage {
+            kind: octet(packet, at),
+            code: octet(packet, at + 1),
+            rest: [
+                octet(packet, at + 4),
+                octet(packet, at + 5),
+                octet(packet, at + 6),
+                octet(packet, at + 7),
+            ],
+        }
+    }
+
+    /// Whether the ICMP message came in an IPv6 packet (`ICMPv6`), else
+    /// IPv4, read in `packet`.
+    #[must_use]
+    pub const fn ipv6_in(&self, packet: &[u8]) -> bool {
+        octet(packet, 0) >> 4 == 6
+    }
+
+    /// The `TransportError` record of the error, its fields read in
+    /// `packet` (its octets left out: they lie in the packet).
+    #[must_use]
+    pub const fn record_in(&self, packet: &[u8]) -> TransportError<(), IcmpMessage> {
+        let (source, destination) = if self.ipv6_in(packet) {
+            (
+                Address::V6(sixteen(packet, 8)),
+                Address::V6(sixteen(packet, 24)),
+            )
+        } else {
+            (Address::V4(four(packet, 12)), Address::V4(four(packet, 16)))
+        };
+        let spec_dest = match self.specific {
+            Specific::Destination => Some(destination),
+            Specific::Own4(a) => Some(Address::V4(a)),
+            Specific::Unknown => None,
+        };
+        TransportError {
+            control: Control {
+                source,
+                destination,
+                hop_limit: self.hop_limit,
+                fragment_header: self.fragment_header,
+                header: (),
+                spec_dest,
+                bytes: (),
+            },
+            protocol: self.protocol,
+            original_header: (),
+            quoted: (),
+            message: self.message_in(packet),
         }
     }
 }
