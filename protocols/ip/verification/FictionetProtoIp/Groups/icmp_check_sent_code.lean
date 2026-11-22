@@ -71,31 +71,17 @@ def icmp.check_sent_code
       else ok (core.result.Result.Err icmp.Error.Code)
     | _ => ok (core.result.Result.Err icmp.Error.Type)
   | icmp.Family.V6 =>
-    match kind with
-    | 4#uscalar =>
-      if code <= 3#u8
-      then ok (core.result.Result.Ok ())
-      else ok (core.result.Result.Err icmp.Error.Code)
-    | 3#uscalar =>
-      if code <= 1#u8
-      then ok (core.result.Result.Ok ())
-      else ok (core.result.Result.Err icmp.Error.Code)
-    | 1#uscalar =>
-      if code <= 6#u8
-      then ok (core.result.Result.Ok ())
-      else ok (core.result.Result.Err icmp.Error.Code)
-    | 2#uscalar =>
-      if code <= 0#u8
-      then ok (core.result.Result.Ok ())
-      else ok (core.result.Result.Err icmp.Error.Code)
-    | 128#uscalar =>
-      if code <= 0#u8
-      then ok (core.result.Result.Ok ())
-      else ok (core.result.Result.Err icmp.Error.Code)
-    | 129#uscalar =>
-      if code <= 0#u8
-      then ok (core.result.Result.Ok ())
-      else ok (core.result.Result.Err icmp.Error.Code)
-    | _ => ok (core.result.Result.Err icmp.Error.Type)
+    let most ←
+      match kind with
+      | 4#uscalar => ok 3#u8
+      | 3#uscalar => ok 1#u8
+      | 1#uscalar => ok 6#u8
+      | 2#uscalar => ok 0#u8
+      | 128#uscalar => ok 0#u8
+      | 129#uscalar => ok 0#u8
+      | _ => ok 255#u8
+    if code <= most
+    then ok (core.result.Result.Ok ())
+    else ok (core.result.Result.Err icmp.Error.Code)
 
 end fictionet_proto_ip

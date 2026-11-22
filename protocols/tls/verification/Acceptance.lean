@@ -2,6 +2,8 @@ import RfcAcceptance
 import TlsRecord
 import TlsCiphertext13
 import TlsExtensions
+import TlsHellos
+import TlsFixed
 
 /-! # TLS: the acceptance test against RFC 8446 (`rfc/tls`)
 
@@ -1977,6 +1979,660 @@ theorem statusRequestCR_complete : ∀ (b : Slice U8) (tail : List U8),
     cases hv)
   (pin := 697360071400026062)
 
+/-! ### RFC 8446 section 4.3.1, `EncryptedExtensions`: `Extension extensions<0..2^16-1>`, no type twice. -/
+
+def encryptedExtensionsS : Slice U8 := sl [0#u8, 0#u8] (by simp; scalar_tac)
+
+theorem encryptedExtensions_syn : Tls.encryptedExtensionsG.syn ([] : List Tls.Extension) := by simp [Tls.encryptedExtensionsG, Tls.extsG, Tls.listVec, Tls.Bound.Holds]
+
+theorem encryptedExtensions_enc : wire(encryptedExtensionsS.val) = Tls.encryptedExtensionsG.enc ([] : List Tls.Extension) ++ wire(([] : List U8)) := by
+  simp only [encryptedExtensionsS, sl_val]; decide
+
+/-- Decode: a value `read_from` gives is, at the front of the octets, a
+valid encoding of a spec value it carries. -/
+theorem encryptedExtensions_decode : ∀ (b : Slice U8),
+    tls.EncryptedExtensions.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∀ v, out = .Ok v → ∃ x, Tls.encryptedExtensionsG.Parses (wire(b.val.take r.at.val)) x ∧
+        Tls.NoDupExts x ∧ spanOf(b, v.extensions.entries.span) = x.flatMap Tls.extensionG.enc ∧ v.extensions.entries.count.val = x.length ⦄ := by
+  decode_from TlsMessages.encryptedExtensions_sound
+
+#rfc_acceptance encryptedExtensions_decode
+  (witness := ⟨none0, trivial⟩)
+  (mutant tls.EncryptedExtensions.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ extensions := { entries := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
+    rw [nil_take] at he
+    exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he)
+  (pin := 15620291123380807147)
+
+/-- Decode, the other way: every valid encoding, followed by anything, is
+read back. -/
+theorem encryptedExtensions_complete : ∀ (x : List Tls.Extension), Tls.encryptedExtensionsG.syn x → Tls.NoDupExts x → ∀ (b : Slice U8) (tail : List U8),
+    wire(b.val) = Tls.encryptedExtensionsG.enc x ++ wire(tail) →
+    tls.EncryptedExtensions.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∃ v, out = .Ok v ∧ (spanOf(b, v.extensions.entries.span) = x.flatMap Tls.extensionG.enc ∧ v.extensions.entries.count.val = x.length) ∧ r.at.val = b.length - tail.length ⦄ :=
+  fun x hx hq b tail hb => TlsWireRead.top_complete TlsMessages.encryptedExtensions_complete b x tail hx hq hb
+
+#rfc_acceptance encryptedExtensions_complete
+  (witness := ⟨([] : List Tls.Extension), encryptedExtensions_syn, (by simp [Tls.NoDupExts]), encryptedExtensionsS, [], encryptedExtensions_enc, trivial⟩)
+  (mutant tls.EncryptedExtensions.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Err .Cut, rd))
+  (refutes := fun claim => by
+    have h := claim ([] : List Tls.Extension) encryptedExtensions_syn (by simp [Tls.NoDupExts]) encryptedExtensionsS [] encryptedExtensions_enc
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨v, hv, -⟩ := h
+    cases hv)
+  (pin := 7358971409543580967)
+
+/-! ### RFC 8446 section 4.4.2, `CertificateEntry`: `opaque cert_data<1..2^24-1>; Extension extensions<0..2^16-1>`. -/
+
+def certificateEntryS : Slice U8 := sl [0#u8, 0#u8, 1#u8, 1#u8, 0#u8, 0#u8] (by simp; scalar_tac)
+
+theorem certificateEntry_syn : Tls.certificateEntryG.syn ({ certData := [1], extensions := [] } : Tls.CertificateEntry) := by simp [Tls.certificateEntryG, Tls.extsG, Tls.listVec, Tls.Bound.Holds]
+
+theorem certificateEntry_enc : wire(certificateEntryS.val) = Tls.certificateEntryG.enc ({ certData := [1], extensions := [] } : Tls.CertificateEntry) ++ wire(([] : List U8)) := by
+  simp only [certificateEntryS, sl_val]; decide
+
+/-- Decode: a value `read_from` gives is, at the front of the octets, a
+valid encoding of a spec value it carries. -/
+theorem certificateEntry_decode : ∀ (b : Slice U8),
+    tls.CertificateEntry13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∀ v, out = .Ok v → ∃ x, Tls.certificateEntryG.Parses (wire(b.val.take r.at.val)) x ∧
+        Tls.NoDupExts x.extensions ∧ spanOf(b, v.certificate) = x.certData ∧ (spanOf(b, v.extensions.entries.span) = x.extensions.flatMap Tls.extensionG.enc ∧ v.extensions.entries.count.val = x.extensions.length) ⦄ := by
+  decode_from TlsMessages.certificateEntry_sound
+
+#rfc_acceptance certificateEntry_decode
+  (witness := ⟨none0, trivial⟩)
+  (mutant tls.CertificateEntry13.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ certificate := { start := 0#usize, «end» := 0#usize }, extensions := { entries := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
+    rw [nil_take] at he
+    exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).1)
+  (pin := 11765952934315158934)
+
+/-- Decode, the other way: every valid encoding, followed by anything, is
+read back. -/
+theorem certificateEntry_complete : ∀ (x : Tls.CertificateEntry), Tls.certificateEntryG.syn x → Tls.NoDupExts x.extensions → ∀ (b : Slice U8) (tail : List U8),
+    wire(b.val) = Tls.certificateEntryG.enc x ++ wire(tail) →
+    tls.CertificateEntry13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∃ v, out = .Ok v ∧ (spanOf(b, v.certificate) = x.certData ∧ (spanOf(b, v.extensions.entries.span) = x.extensions.flatMap Tls.extensionG.enc ∧ v.extensions.entries.count.val = x.extensions.length)) ∧ r.at.val = b.length - tail.length ⦄ :=
+  fun x hx hq b tail hb => TlsWireRead.top_complete TlsMessages.certificateEntry_complete b x tail hx hq hb
+
+#rfc_acceptance certificateEntry_complete
+  (witness := ⟨({ certData := [1], extensions := [] } : Tls.CertificateEntry), certificateEntry_syn, (by simp [Tls.NoDupExts]), certificateEntryS, [], certificateEntry_enc, trivial⟩)
+  (mutant tls.CertificateEntry13.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Err .Cut, rd))
+  (refutes := fun claim => by
+    have h := claim ({ certData := [1], extensions := [] } : Tls.CertificateEntry) certificateEntry_syn (by simp [Tls.NoDupExts]) certificateEntryS [] certificateEntry_enc
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨v, hv, -⟩ := h
+    cases hv)
+  (pin := 634839487631684847)
+
+/-! ### RFC 8446 section 4.4.2, `Certificate`: `opaque certificate_request_context<0..2^8-1>; CertificateEntry certificate_list<0..2^24-1>`. -/
+
+def certificateS : Slice U8 := sl [0#u8, 0#u8, 0#u8, 0#u8] (by simp; scalar_tac)
+
+theorem certificate_syn : Tls.certificateG.syn ({ context := [], certificateList := [] } : Tls.Certificate) := by simp [Tls.certificateG, Tls.listVec, Tls.Bound.Holds]
+
+theorem certificate_enc : wire(certificateS.val) = Tls.certificateG.enc ({ context := [], certificateList := [] } : Tls.Certificate) ++ wire(([] : List U8)) := by
+  simp only [certificateS, sl_val]; decide
+
+/-- Decode: a value `read_from` gives is, at the front of the octets, a
+valid encoding of a spec value it carries. -/
+theorem certificate_decode : ∀ (b : Slice U8),
+    tls.Certificate13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∀ v, out = .Ok v → ∃ x, Tls.certificateG.Parses (wire(b.val.take r.at.val)) x ∧
+        (∀ e ∈ x.certificateList, Tls.NoDupExts e.extensions) ∧ spanOf(b, v.request_context) = x.context ∧ (spanOf(b, v.certificates.span) = x.certificateList.flatMap Tls.certificateEntryG.enc ∧ v.certificates.count.val = x.certificateList.length) ⦄ := by
+  decode_from TlsMessages.certificate_sound
+
+#rfc_acceptance certificate_decode
+  (witness := ⟨none0, trivial⟩)
+  (mutant tls.Certificate13.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ request_context := { start := 0#usize, «end» := 0#usize }, certificates := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
+    rw [nil_take] at he
+    exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).1)
+  (pin := 17726047435284267816)
+
+/-- Decode, the other way: every valid encoding, followed by anything, is
+read back. -/
+theorem certificate_complete : ∀ (x : Tls.Certificate), Tls.certificateG.syn x → (∀ e ∈ x.certificateList, Tls.NoDupExts e.extensions) → ∀ (b : Slice U8) (tail : List U8),
+    wire(b.val) = Tls.certificateG.enc x ++ wire(tail) →
+    tls.Certificate13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∃ v, out = .Ok v ∧ (spanOf(b, v.request_context) = x.context ∧ (spanOf(b, v.certificates.span) = x.certificateList.flatMap Tls.certificateEntryG.enc ∧ v.certificates.count.val = x.certificateList.length)) ∧ r.at.val = b.length - tail.length ⦄ :=
+  fun x hx hq b tail hb => TlsWireRead.top_complete TlsMessages.certificate_complete b x tail hx hq hb
+
+#rfc_acceptance certificate_complete
+  (witness := ⟨({ context := [], certificateList := [] } : Tls.Certificate), certificate_syn, (by simp), certificateS, [], certificate_enc, trivial⟩)
+  (mutant tls.Certificate13.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Err .Cut, rd))
+  (refutes := fun claim => by
+    have h := claim ({ context := [], certificateList := [] } : Tls.Certificate) certificate_syn (by simp) certificateS [] certificate_enc
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨v, hv, -⟩ := h
+    cases hv)
+  (pin := 2013544669164132551)
+
+/-! ### RFC 8446 section 4.3.2, `CertificateRequest`: `opaque certificate_request_context<0..2^8-1>; Extension extensions<2..2^16-1>`. -/
+
+def certificateRequestS : Slice U8 := sl [0#u8, 0#u8, 8#u8, 0#u8, 13#u8, 0#u8, 4#u8, 0#u8, 2#u8, 4#u8, 3#u8] (by simp; scalar_tac)
+
+theorem certificateRequest_syn : Tls.certificateRequestG.syn ({ context := [], extensions := [{ etype := 13, data := [0, 2, 4, 3] }] } : Tls.CertificateRequest) := by simp [Tls.certificateRequestG, Tls.extsG, Tls.listVec, Tls.extensionG, Tls.Bound.Holds, Tls.u16, Tls.be, Tls.vec, Tls.lenWidth]
+
+theorem certificateRequest_enc : wire(certificateRequestS.val) = Tls.certificateRequestG.enc ({ context := [], extensions := [{ etype := 13, data := [0, 2, 4, 3] }] } : Tls.CertificateRequest) ++ wire(([] : List U8)) := by
+  simp only [certificateRequestS, sl_val]; decide
+
+/-- Decode: a value `read_from` gives is, at the front of the octets, a
+valid encoding of a spec value it carries. -/
+theorem certificateRequest_decode : ∀ (b : Slice U8),
+    tls.CertificateRequest13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∀ v, out = .Ok v → ∃ x, Tls.certificateRequestG.Parses (wire(b.val.take r.at.val)) x ∧
+        Tls.NoDupExts x.extensions ∧ spanOf(b, v.request_context) = x.context ∧ (spanOf(b, v.extensions.entries.span) = x.extensions.flatMap Tls.extensionG.enc ∧ v.extensions.entries.count.val = x.extensions.length) ⦄ := by
+  decode_from TlsMessages.certificateRequest_sound
+
+#rfc_acceptance certificateRequest_decode
+  (witness := ⟨none0, trivial⟩)
+  (mutant tls.CertificateRequest13.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ request_context := { start := 0#usize, «end» := 0#usize }, extensions := { entries := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
+    rw [nil_take] at he
+    exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).1)
+  (pin := 7989148027826064046)
+
+/-- Decode, the other way: every valid encoding, followed by anything, is
+read back. -/
+theorem certificateRequest_complete : ∀ (x : Tls.CertificateRequest), Tls.certificateRequestG.syn x → Tls.NoDupExts x.extensions → ∀ (b : Slice U8) (tail : List U8),
+    wire(b.val) = Tls.certificateRequestG.enc x ++ wire(tail) →
+    tls.CertificateRequest13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∃ v, out = .Ok v ∧ (spanOf(b, v.request_context) = x.context ∧ (spanOf(b, v.extensions.entries.span) = x.extensions.flatMap Tls.extensionG.enc ∧ v.extensions.entries.count.val = x.extensions.length)) ∧ r.at.val = b.length - tail.length ⦄ :=
+  fun x hx hq b tail hb => TlsWireRead.top_complete TlsMessages.certificateRequest_complete b x tail hx hq hb
+
+#rfc_acceptance certificateRequest_complete
+  (witness := ⟨({ context := [], extensions := [{ etype := 13, data := [0, 2, 4, 3] }] } : Tls.CertificateRequest), certificateRequest_syn, (by simp [Tls.NoDupExts]), certificateRequestS, [], certificateRequest_enc, trivial⟩)
+  (mutant tls.CertificateRequest13.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Err .Cut, rd))
+  (refutes := fun claim => by
+    have h := claim ({ context := [], extensions := [{ etype := 13, data := [0, 2, 4, 3] }] } : Tls.CertificateRequest) certificateRequest_syn (by simp [Tls.NoDupExts]) certificateRequestS [] certificateRequest_enc
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨v, hv, -⟩ := h
+    cases hv)
+  (pin := 1370987145603871134)
+
+/-! ### RFC 8446 section 4.1.2, `ClientHello`, as a TLS 1.3 reader takes it: legacy_version 0x0303, the null compression method alone, and an extension block of at least 8 octets with no type twice. -/
+
+def clientHelloS : Slice U8 := sl [3#u8, 3#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 2#u8, 19#u8, 1#u8, 1#u8, 0#u8, 0#u8, 11#u8, 0#u8, 43#u8, 0#u8, 3#u8, 2#u8, 3#u8, 4#u8, 0#u8, 0#u8, 0#u8, 0#u8] (by simp; scalar_tac)
+
+theorem clientHello_syn : Tls.clientHelloG.syn ({ legacyVersion := 0x0303, random := List.replicate 32 0, legacySessionId := [], cipherSuites := [0x1301], legacyCompressionMethods := [0], extensions := some [{ etype := 43, data := [2, 3, 4] }, { etype := 0, data := [] }] } : Tls.ClientHello) := by simp [Tls.clientHelloG, Tls.extsG, Tls.listVec, Tls.extensionG, Tls.Bound.Holds, Tls.u16, Tls.be, Tls.vec, Tls.lenWidth]
+
+theorem clientHello_enc : wire(clientHelloS.val) = Tls.clientHelloG.enc ({ legacyVersion := 0x0303, random := List.replicate 32 0, legacySessionId := [], cipherSuites := [0x1301], legacyCompressionMethods := [0], extensions := some [{ etype := 43, data := [2, 3, 4] }, { etype := 0, data := [] }] } : Tls.ClientHello) ++ wire(([] : List U8)) := by
+  simp only [clientHelloS, sl_val]; decide
+
+/-- Decode: a value `read_from` gives is, at the front of the octets, a
+valid encoding of a spec value it carries. -/
+theorem clientHello_decode : ∀ (b : Slice U8),
+    tls.ClientHello13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∀ v, out = .Ok v → ∃ x, Tls.clientHelloG.Parses (wire(b.val.take r.at.val)) x ∧
+        (x.legacyVersion = Tls.Version.tls12 ∧ x.legacyCompressionMethods = [0] ∧ ∃ es, x.extensions = some es ∧ Tls.NoDupExts es ∧ 8 ≤ (es.flatMap Tls.extensionG.enc).length) ∧ x.legacyVersion.toNat = v.legacy_version.val ∧ x.random = wire(v.random.val) ∧ spanOf(b, v.legacy_session_id) = x.legacySessionId ∧ (spanOf(b, v.cipher_suites.span) = x.cipherSuites.flatMap Tls.u16 ∧ v.cipher_suites.count.val = x.cipherSuites.length) ∧ ∃ es, x.extensions = some es ∧ (spanOf(b, v.extensions.entries.span) = es.flatMap Tls.extensionG.enc ∧ v.extensions.entries.count.val = es.length) ⦄ := by
+  decode_from TlsHellos.clientHello_sound
+
+#rfc_acceptance clientHello_decode
+  (witness := ⟨none0, trivial⟩)
+  (mutant tls.ClientHello13.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ legacy_version := 0#u16, random := Std.Array.repeat 32#usize 0#u8, legacy_session_id := { start := 0#usize, «end» := 0#usize }, cipher_suites := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () }, compression_length := 0#u8, compression_method := 0#u8, extensions := { entries := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
+    rw [nil_take] at he
+    exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp he).1).1).1).2)
+  (pin := 11497286728348979848)
+
+/-- Decode, the other way: every valid encoding, followed by anything, is
+read back. -/
+theorem clientHello_complete : ∀ (x : Tls.ClientHello), Tls.clientHelloG.syn x → (x.legacyVersion = Tls.Version.tls12 ∧ x.legacyCompressionMethods = [0] ∧ ∃ es, x.extensions = some es ∧ Tls.NoDupExts es ∧ 8 ≤ (es.flatMap Tls.extensionG.enc).length) → ∀ (b : Slice U8) (tail : List U8),
+    wire(b.val) = Tls.clientHelloG.enc x ++ wire(tail) →
+    tls.ClientHello13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∃ v, out = .Ok v ∧ (x.legacyVersion.toNat = v.legacy_version.val ∧ x.random = wire(v.random.val) ∧ spanOf(b, v.legacy_session_id) = x.legacySessionId ∧ (spanOf(b, v.cipher_suites.span) = x.cipherSuites.flatMap Tls.u16 ∧ v.cipher_suites.count.val = x.cipherSuites.length) ∧ ∃ es, x.extensions = some es ∧ (spanOf(b, v.extensions.entries.span) = es.flatMap Tls.extensionG.enc ∧ v.extensions.entries.count.val = es.length)) ∧ r.at.val = b.length - tail.length ⦄ :=
+  fun x hx hq b tail hb => TlsWireRead.top_complete TlsHellos.clientHello_complete b x tail hx hq hb
+
+#rfc_acceptance clientHello_complete
+  (witness := ⟨({ legacyVersion := 0x0303, random := List.replicate 32 0, legacySessionId := [], cipherSuites := [0x1301], legacyCompressionMethods := [0], extensions := some [{ etype := 43, data := [2, 3, 4] }, { etype := 0, data := [] }] } : Tls.ClientHello), clientHello_syn, (⟨rfl, rfl, _, rfl, by simp [Tls.NoDupExts], by decide⟩), clientHelloS, [], clientHello_enc, trivial⟩)
+  (mutant tls.ClientHello13.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Err .Cut, rd))
+  (refutes := fun claim => by
+    have h := claim ({ legacyVersion := 0x0303, random := List.replicate 32 0, legacySessionId := [], cipherSuites := [0x1301], legacyCompressionMethods := [0], extensions := some [{ etype := 43, data := [2, 3, 4] }, { etype := 0, data := [] }] } : Tls.ClientHello) clientHello_syn (⟨rfl, rfl, _, rfl, by simp [Tls.NoDupExts], by decide⟩) clientHelloS [] clientHello_enc
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨v, hv, -⟩ := h
+    cases hv)
+  (pin := 5800476261454752351)
+
+/-! ### RFC 8446 section 4.1.3, `ServerHello`, as a TLS 1.3 reader takes it: legacy_version 0x0303, legacy_compression_method 0, and an extension block of at least 6 octets with no type twice. -/
+
+def serverHelloS : Slice U8 := sl [3#u8, 3#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 19#u8, 1#u8, 0#u8, 0#u8, 10#u8, 0#u8, 43#u8, 0#u8, 2#u8, 3#u8, 4#u8, 0#u8, 0#u8, 0#u8, 0#u8] (by simp; scalar_tac)
+
+theorem serverHello_syn : Tls.serverHelloG.syn ({ legacyVersion := 0x0303, random := List.replicate 32 0, legacySessionIdEcho := [], cipherSuite := 0x1301, legacyCompressionMethod := 0, extensions := some [{ etype := 43, data := [3, 4] }, { etype := 0, data := [] }] } : Tls.ServerHello) := by simp [Tls.serverHelloG, Tls.extsG, Tls.listVec, Tls.extensionG, Tls.Bound.Holds, Tls.u16, Tls.be, Tls.vec, Tls.lenWidth]
+
+theorem serverHello_enc : wire(serverHelloS.val) = Tls.serverHelloG.enc ({ legacyVersion := 0x0303, random := List.replicate 32 0, legacySessionIdEcho := [], cipherSuite := 0x1301, legacyCompressionMethod := 0, extensions := some [{ etype := 43, data := [3, 4] }, { etype := 0, data := [] }] } : Tls.ServerHello) ++ wire(([] : List U8)) := by
+  simp only [serverHelloS, sl_val]; decide
+
+/-- Decode: a value `read_from` gives is, at the front of the octets, a
+valid encoding of a spec value it carries. -/
+theorem serverHello_decode : ∀ (b : Slice U8),
+    tls.ServerHello13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∀ v, out = .Ok v → ∃ x, Tls.serverHelloG.Parses (wire(b.val.take r.at.val)) x ∧
+        (x.legacyVersion = Tls.Version.tls12 ∧ x.legacyCompressionMethod = 0 ∧ ∃ es, x.extensions = some es ∧ Tls.NoDupExts es ∧ 6 ≤ (es.flatMap Tls.extensionG.enc).length) ∧ x.legacyVersion.toNat = v.legacy_version.val ∧ x.random = wire(v.random.val) ∧ spanOf(b, v.legacy_session_id_echo) = x.legacySessionIdEcho ∧ x.cipherSuite.toNat = v.cipher_suite.val ∧ ∃ es, x.extensions = some es ∧ (spanOf(b, v.extensions.entries.span) = es.flatMap Tls.extensionG.enc ∧ v.extensions.entries.count.val = es.length) ⦄ := by
+  decode_from TlsHellos.serverHello_sound
+
+#rfc_acceptance serverHello_decode
+  (witness := ⟨none0, trivial⟩)
+  (mutant tls.ServerHello13.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ legacy_version := 0#u16, random := Std.Array.repeat 32#usize 0#u8, legacy_session_id_echo := { start := 0#usize, «end» := 0#usize }, cipher_suite := 0#u16, legacy_compression_method := 0#u8, extensions := { entries := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
+    rw [nil_take] at he
+    exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp he).1).1).1).2)
+  (pin := 16679125365709731540)
+
+/-- Decode, the other way: every valid encoding, followed by anything, is
+read back. -/
+theorem serverHello_complete : ∀ (x : Tls.ServerHello), Tls.serverHelloG.syn x → (x.legacyVersion = Tls.Version.tls12 ∧ x.legacyCompressionMethod = 0 ∧ ∃ es, x.extensions = some es ∧ Tls.NoDupExts es ∧ 6 ≤ (es.flatMap Tls.extensionG.enc).length) → ∀ (b : Slice U8) (tail : List U8),
+    wire(b.val) = Tls.serverHelloG.enc x ++ wire(tail) →
+    tls.ServerHello13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∃ v, out = .Ok v ∧ (x.legacyVersion.toNat = v.legacy_version.val ∧ x.random = wire(v.random.val) ∧ spanOf(b, v.legacy_session_id_echo) = x.legacySessionIdEcho ∧ x.cipherSuite.toNat = v.cipher_suite.val ∧ ∃ es, x.extensions = some es ∧ (spanOf(b, v.extensions.entries.span) = es.flatMap Tls.extensionG.enc ∧ v.extensions.entries.count.val = es.length)) ∧ r.at.val = b.length - tail.length ⦄ :=
+  fun x hx hq b tail hb => TlsWireRead.top_complete TlsHellos.serverHello_complete b x tail hx hq hb
+
+#rfc_acceptance serverHello_complete
+  (witness := ⟨({ legacyVersion := 0x0303, random := List.replicate 32 0, legacySessionIdEcho := [], cipherSuite := 0x1301, legacyCompressionMethod := 0, extensions := some [{ etype := 43, data := [3, 4] }, { etype := 0, data := [] }] } : Tls.ServerHello), serverHello_syn, (⟨rfl, rfl, _, rfl, by simp [Tls.NoDupExts], by decide⟩), serverHelloS, [], serverHello_enc, trivial⟩)
+  (mutant tls.ServerHello13.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Err .Cut, rd))
+  (refutes := fun claim => by
+    have h := claim ({ legacyVersion := 0x0303, random := List.replicate 32 0, legacySessionIdEcho := [], cipherSuite := 0x1301, legacyCompressionMethod := 0, extensions := some [{ etype := 43, data := [3, 4] }, { etype := 0, data := [] }] } : Tls.ServerHello) serverHello_syn (⟨rfl, rfl, _, rfl, by simp [Tls.NoDupExts], by decide⟩) serverHelloS [] serverHello_enc
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨v, hv, -⟩ := h
+    cases hv)
+  (pin := 12328000980993002916)
+
+/-! ### RFC 8446 section 4.6.1, `NewSessionTicket`: `uint32 ticket_lifetime; uint32 ticket_age_add; opaque ticket_nonce<0..255>; opaque ticket<1..2^16-1>; Extension extensions<0..2^16-2>`, a lifetime of at most 604800 seconds ("Servers MUST NOT use any value greater than 604800 seconds"). -/
+
+def newSessionTicketS : Slice U8 := sl [0#u8, 0#u8, 14#u8, 16#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8, 1#u8, 0#u8, 0#u8] (by simp; scalar_tac)
+
+theorem newSessionTicket_syn : Tls.newSessionTicketG.syn ({ ticketLifetime := 3600, ticketAgeAdd := 0, ticketNonce := [], ticket := [1], extensions := [] } : Tls.NewSessionTicket) := by simp [Tls.newSessionTicketG, Tls.extsG, Tls.listVec, Tls.Bound.Holds]
+
+theorem newSessionTicket_enc : wire(newSessionTicketS.val) = Tls.newSessionTicketG.enc ({ ticketLifetime := 3600, ticketAgeAdd := 0, ticketNonce := [], ticket := [1], extensions := [] } : Tls.NewSessionTicket) ++ wire(([] : List U8)) := by
+  simp only [newSessionTicketS, sl_val]; decide
+
+/-- Decode: a value `read_from` gives is, at the front of the octets, a
+valid encoding of a spec value it carries. -/
+theorem newSessionTicket_decode : ∀ (b : Slice U8),
+    tls.NewSessionTicket13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∀ v, out = .Ok v → ∃ x, Tls.newSessionTicketG.Parses (wire(b.val.take r.at.val)) x ∧
+        (x.ticketLifetime.toNat ≤ 604800 ∧ Tls.NoDupExts x.extensions) ∧ x.ticketLifetime.toNat = v.lifetime.val ∧ x.ticketAgeAdd.toNat = v.age_add.val ∧ spanOf(b, v.nonce) = x.ticketNonce ∧ spanOf(b, v.ticket) = x.ticket ∧ (spanOf(b, v.extensions.entries.span) = x.extensions.flatMap Tls.extensionG.enc ∧ v.extensions.entries.count.val = x.extensions.length) ⦄ := by
+  decode_from TlsHellos.ticket_sound
+
+#rfc_acceptance newSessionTicket_decode
+  (witness := ⟨none0, trivial⟩)
+  (mutant tls.NewSessionTicket13.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ lifetime := 0#u32, age_add := 0#u32, nonce := { start := 0#usize, «end» := 0#usize }, ticket := { start := 0#usize, «end» := 0#usize }, extensions := { entries := { span := { start := 0#usize, «end» := 0#usize }, count := 0#usize, item := () } } }), rd))
+  (refutes := fun claim => by
+    have h := claim none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
+    rw [nil_take] at he
+    exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp he).1).1).2)
+  (pin := 5317407680466597678)
+
+/-- Decode, the other way: every valid encoding, followed by anything, is
+read back. -/
+theorem newSessionTicket_complete : ∀ (x : Tls.NewSessionTicket), Tls.newSessionTicketG.syn x → (x.ticketLifetime.toNat ≤ 604800 ∧ Tls.NoDupExts x.extensions) → ∀ (b : Slice U8) (tail : List U8),
+    wire(b.val) = Tls.newSessionTicketG.enc x ++ wire(tail) →
+    tls.NewSessionTicket13.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∃ v, out = .Ok v ∧ (x.ticketLifetime.toNat = v.lifetime.val ∧ x.ticketAgeAdd.toNat = v.age_add.val ∧ spanOf(b, v.nonce) = x.ticketNonce ∧ spanOf(b, v.ticket) = x.ticket ∧ (spanOf(b, v.extensions.entries.span) = x.extensions.flatMap Tls.extensionG.enc ∧ v.extensions.entries.count.val = x.extensions.length)) ∧ r.at.val = b.length - tail.length ⦄ :=
+  fun x hx hq b tail hb => TlsWireRead.top_complete TlsHellos.ticket_complete b x tail hx hq hb
+
+#rfc_acceptance newSessionTicket_complete
+  (witness := ⟨({ ticketLifetime := 3600, ticketAgeAdd := 0, ticketNonce := [], ticket := [1], extensions := [] } : Tls.NewSessionTicket), newSessionTicket_syn, (⟨by decide, by simp [Tls.NoDupExts]⟩), newSessionTicketS, [], newSessionTicket_enc, trivial⟩)
+  (mutant tls.NewSessionTicket13.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Err .Cut, rd))
+  (refutes := fun claim => by
+    have h := claim ({ ticketLifetime := 3600, ticketAgeAdd := 0, ticketNonce := [], ticket := [1], extensions := [] } : Tls.NewSessionTicket) newSessionTicket_syn (⟨by decide, by simp [Tls.NoDupExts]⟩) newSessionTicketS [] newSessionTicket_enc
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨v, hv, -⟩ := h
+    cases hv)
+  (pin := 17981433019001876566)
+
+/-! ### RFC 8446 section 4.2.8, a HelloRetryRequest’s `key_share`: `NamedGroup selected_group`. -/
+
+def keyShareRetryS : Slice U8 := sl [0#u8, 29#u8] (by simp; scalar_tac)
+
+theorem keyShareRetry_syn : Tls.keyShareHRR.syn (0x001d : UInt16) := trivial
+
+theorem keyShareRetry_enc : wire(keyShareRetryS.val) = Tls.keyShareHRR.enc (0x001d : UInt16) ++ wire(([] : List U8)) := by
+  simp only [keyShareRetryS, sl_val]; decide
+
+/-- Decode: a value `read_from` gives is, at the front of the octets, a
+valid encoding of a spec value it carries. -/
+theorem keyShareRetry_decode : ∀ (b : Slice U8),
+    tls.RetryKeyShare.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∀ v, out = .Ok v → ∃ x, Tls.keyShareHRR.Parses (wire(b.val.take r.at.val)) x ∧
+        Tls.u16 x = wire(v.selected_group.val) ⦄ := by
+  decode_from TlsFixed.retryKeyShare_sound
+
+#rfc_acceptance keyShareRetry_decode
+  (witness := ⟨none0, trivial⟩)
+  (mutant tls.RetryKeyShare.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ selected_group := Std.Array.repeat 2#usize 0#u8 }), rd))
+  (refutes := fun claim => by
+    have h := claim none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
+    rw [nil_take] at he
+    exact absurd (congrArg List.length he) (by simp [Tls.keyShareHRR, Tls.u16G, Tls.u16, TlsWireRead.be_length]))
+  (pin := 8542497334462780502)
+
+/-- Decode, the other way: every valid encoding, followed by anything, is
+read back. -/
+theorem keyShareRetry_complete : ∀ (x : UInt16), Tls.keyShareHRR.syn x → ∀ (b : Slice U8) (tail : List U8),
+    wire(b.val) = Tls.keyShareHRR.enc x ++ wire(tail) →
+    tls.RetryKeyShare.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∃ v, out = .Ok v ∧ (Tls.u16 x = wire(v.selected_group.val)) ∧ r.at.val = b.length - tail.length ⦄ :=
+  fun x hx b tail hb => TlsWireRead.top_complete TlsFixed.retryKeyShare_complete b x tail hx trivial hb
+
+#rfc_acceptance keyShareRetry_complete
+  (witness := ⟨(0x001d : UInt16), keyShareRetry_syn, keyShareRetryS, [], keyShareRetry_enc, trivial⟩)
+  (mutant tls.RetryKeyShare.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Err .Cut, rd))
+  (refutes := fun claim => by
+    have h := claim (0x001d : UInt16) keyShareRetry_syn keyShareRetryS [] keyShareRetry_enc
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨v, hv, -⟩ := h
+    cases hv)
+  (pin := 517283811484017318)
+
+/-! ### RFC 8446 section 4.2.11, a ServerHello’s `pre_shared_key`: `uint16 selected_identity`. -/
+
+def preSharedKeyServerS : Slice U8 := sl [0#u8, 0#u8] (by simp; scalar_tac)
+
+theorem preSharedKeyServer_syn : Tls.preSharedKeySH.syn (0 : UInt16) := trivial
+
+theorem preSharedKeyServer_enc : wire(preSharedKeyServerS.val) = Tls.preSharedKeySH.enc (0 : UInt16) ++ wire(([] : List U8)) := by
+  simp only [preSharedKeyServerS, sl_val]; decide
+
+/-- Decode: a value `read_from` gives is, at the front of the octets, a
+valid encoding of a spec value it carries. -/
+theorem preSharedKeyServer_decode : ∀ (b : Slice U8),
+    tls.SelectedPsk.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∀ v, out = .Ok v → ∃ x, Tls.preSharedKeySH.Parses (wire(b.val.take r.at.val)) x ∧
+        Tls.u16 x = wire(v.identity.val) ⦄ := by
+  decode_from TlsFixed.selectedPsk_sound
+
+#rfc_acceptance preSharedKeyServer_decode
+  (witness := ⟨none0, trivial⟩)
+  (mutant tls.SelectedPsk.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ identity := Std.Array.repeat 2#usize 0#u8 }), rd))
+  (refutes := fun claim => by
+    have h := claim none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
+    rw [nil_take] at he
+    exact absurd (congrArg List.length he) (by simp [Tls.preSharedKeySH, Tls.u16G, Tls.u16, TlsWireRead.be_length]))
+  (pin := 2536917581377628313)
+
+/-- Decode, the other way: every valid encoding, followed by anything, is
+read back. -/
+theorem preSharedKeyServer_complete : ∀ (x : UInt16), Tls.preSharedKeySH.syn x → ∀ (b : Slice U8) (tail : List U8),
+    wire(b.val) = Tls.preSharedKeySH.enc x ++ wire(tail) →
+    tls.SelectedPsk.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∃ v, out = .Ok v ∧ (Tls.u16 x = wire(v.identity.val)) ∧ r.at.val = b.length - tail.length ⦄ :=
+  fun x hx b tail hb => TlsWireRead.top_complete TlsFixed.selectedPsk_complete b x tail hx trivial hb
+
+#rfc_acceptance preSharedKeyServer_complete
+  (witness := ⟨(0 : UInt16), preSharedKeyServer_syn, preSharedKeyServerS, [], preSharedKeyServer_enc, trivial⟩)
+  (mutant tls.SelectedPsk.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Err .Cut, rd))
+  (refutes := fun claim => by
+    have h := claim (0 : UInt16) preSharedKeyServer_syn preSharedKeyServerS [] preSharedKeyServer_enc
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨v, hv, -⟩ := h
+    cases hv)
+  (pin := 4977947409693578826)
+
+/-! ### RFC 8446 section 4.2.10, a NewSessionTicket’s `early_data`: `uint32 max_early_data_size`. -/
+
+def earlyDataTicketS : Slice U8 := sl [0#u8, 0#u8, 64#u8, 0#u8] (by simp; scalar_tac)
+
+theorem earlyDataTicket_syn : Tls.earlyDataNST.syn (16384 : UInt32) := trivial
+
+theorem earlyDataTicket_enc : wire(earlyDataTicketS.val) = Tls.earlyDataNST.enc (16384 : UInt32) ++ wire(([] : List U8)) := by
+  simp only [earlyDataTicketS, sl_val]; decide
+
+/-- Decode: a value `read_from` gives is, at the front of the octets, a
+valid encoding of a spec value it carries. -/
+theorem earlyDataTicket_decode : ∀ (b : Slice U8),
+    tls.EarlyDataLimit.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∀ v, out = .Ok v → ∃ x, Tls.earlyDataNST.Parses (wire(b.val.take r.at.val)) x ∧
+        Tls.u32 x = wire(v.max_early_data_size.val) ⦄ := by
+  decode_from TlsFixed.earlyDataLimit_sound
+
+#rfc_acceptance earlyDataTicket_decode
+  (witness := ⟨none0, trivial⟩)
+  (mutant tls.EarlyDataLimit.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ max_early_data_size := Std.Array.repeat 4#usize 0#u8 }), rd))
+  (refutes := fun claim => by
+    have h := claim none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
+    rw [nil_take] at he
+    exact absurd (congrArg List.length he) (by simp [Tls.earlyDataNST, Tls.u32G, Tls.u32, TlsWireRead.be_length]))
+  (pin := 15717798140134126621)
+
+/-- Decode, the other way: every valid encoding, followed by anything, is
+read back. -/
+theorem earlyDataTicket_complete : ∀ (x : UInt32), Tls.earlyDataNST.syn x → ∀ (b : Slice U8) (tail : List U8),
+    wire(b.val) = Tls.earlyDataNST.enc x ++ wire(tail) →
+    tls.EarlyDataLimit.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∃ v, out = .Ok v ∧ (Tls.u32 x = wire(v.max_early_data_size.val)) ∧ r.at.val = b.length - tail.length ⦄ :=
+  fun x hx b tail hb => TlsWireRead.top_complete TlsFixed.earlyDataLimit_complete b x tail hx trivial hb
+
+#rfc_acceptance earlyDataTicket_complete
+  (witness := ⟨(16384 : UInt32), earlyDataTicket_syn, earlyDataTicketS, [], earlyDataTicket_enc, trivial⟩)
+  (mutant tls.EarlyDataLimit.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Err .Cut, rd))
+  (refutes := fun claim => by
+    have h := claim (16384 : UInt32) earlyDataTicket_syn earlyDataTicketS [] earlyDataTicket_enc
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨v, hv, -⟩ := h
+    cases hv)
+  (pin := 16177621385086545306)
+
+/-! ### RFC 8446 section 4.2.1, a ServerHello’s `supported_versions`: `ProtocolVersion selected_version`, which in TLS 1.3 is 0x0304. -/
+
+def supportedVersionServerS : Slice U8 := sl [3#u8, 4#u8] (by simp; scalar_tac)
+
+theorem supportedVersionServer_syn : Tls.supportedVersionsSH.syn (0x0304 : UInt16) := trivial
+
+theorem supportedVersionServer_enc : wire(supportedVersionServerS.val) = Tls.supportedVersionsSH.enc (0x0304 : UInt16) ++ wire(([] : List U8)) := by
+  simp only [supportedVersionServerS, sl_val]; decide
+
+/-- Decode: a value `read_from` gives is, at the front of the octets, a
+valid encoding of a spec value it carries. -/
+theorem supportedVersionServer_decode : ∀ (b : Slice U8),
+    tls.SelectedVersion.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∀ v, out = .Ok v → ∃ x, Tls.supportedVersionsSH.Parses (wire(b.val.take r.at.val)) x ∧
+        x = Tls.Version.tls13 ∧ Tls.u16 x = wire(v.version.val) ⦄ := by
+  decode_from TlsFixed.selectedVersion_sound
+
+#rfc_acceptance supportedVersionServer_decode
+  (witness := ⟨none0, trivial⟩)
+  (mutant tls.SelectedVersion.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ version := Std.Array.repeat 2#usize 0#u8 }), rd))
+  (refutes := fun claim => by
+    have h := claim none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
+    rw [nil_take] at he
+    exact absurd (congrArg List.length he) (by simp [Tls.supportedVersionsSH, Tls.u16G, Tls.u16, TlsWireRead.be_length]))
+  (pin := 14722687560628660729)
+
+/-- Decode, the other way: every valid encoding, followed by anything, is
+read back. -/
+theorem supportedVersionServer_complete : ∀ (x : UInt16), Tls.supportedVersionsSH.syn x → x = Tls.Version.tls13 → ∀ (b : Slice U8) (tail : List U8),
+    wire(b.val) = Tls.supportedVersionsSH.enc x ++ wire(tail) →
+    tls.SelectedVersion.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∃ v, out = .Ok v ∧ (Tls.u16 x = wire(v.version.val)) ∧ r.at.val = b.length - tail.length ⦄ :=
+  fun x hx hq b tail hb => TlsWireRead.top_complete TlsFixed.selectedVersion_complete b x tail hx hq hb
+
+#rfc_acceptance supportedVersionServer_complete
+  (witness := ⟨(0x0304 : UInt16), supportedVersionServer_syn, (rfl), supportedVersionServerS, [], supportedVersionServer_enc, trivial⟩)
+  (mutant tls.SelectedVersion.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Err .Cut, rd))
+  (refutes := fun claim => by
+    have h := claim (0x0304 : UInt16) supportedVersionServer_syn (rfl) supportedVersionServerS [] supportedVersionServer_enc
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨v, hv, -⟩ := h
+    cases hv)
+  (pin := 9807123052352543519)
+
+/-! ### RFC 8446 section 6, `Alert`: `AlertLevel level; AlertDescription description`, with level warning(1) or fatal(2). -/
+
+def alertS : Slice U8 := sl [2#u8, 40#u8] (by simp; scalar_tac)
+
+theorem alert_syn : Tls.alertG.syn ({ level := 2, description := 40 } : Tls.AlertMsg) := trivial
+
+theorem alert_enc : wire(alertS.val) = Tls.alertG.enc ({ level := 2, description := 40 } : Tls.AlertMsg) ++ wire(([] : List U8)) := by
+  simp only [alertS, sl_val]; decide
+
+/-- Decode: a value `read_from` gives is, at the front of the octets, a
+valid encoding of a spec value it carries. -/
+theorem alert_decode : ∀ (b : Slice U8),
+    tls.Alert.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∀ v, out = .Ok v → ∃ x, Tls.alertG.Parses (wire(b.val.take r.at.val)) x ∧
+        (x.level = Tls.AlertLevel.warning ∨ x.level = Tls.AlertLevel.fatal) ∧ x.level.toNat = v.level.val ∧ x.description.toNat = v.description.val ⦄ := by
+  decode_from TlsFixed.alert_sound
+
+#rfc_acceptance alert_decode
+  (witness := ⟨none0, trivial⟩)
+  (mutant tls.Alert.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok ({ level := 1#u8, description := 0#u8 }), rd))
+  (refutes := fun claim => by
+    have h := claim none0
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
+    rw [nil_take] at he
+    exact List.cons_ne_nil _ _ he)
+  (pin := 9643781757589035644)
+
+/-- Decode, the other way: every valid encoding, followed by anything, is
+read back. -/
+theorem alert_complete : ∀ (x : Tls.AlertMsg), Tls.alertG.syn x → (x.level = Tls.AlertLevel.warning ∨ x.level = Tls.AlertLevel.fatal) → ∀ (b : Slice U8) (tail : List U8),
+    wire(b.val) = Tls.alertG.enc x ++ wire(tail) →
+    tls.Alert.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∃ v, out = .Ok v ∧ (x.level.toNat = v.level.val ∧ x.description.toNat = v.description.val) ∧ r.at.val = b.length - tail.length ⦄ :=
+  fun x hx hq b tail hb => TlsWireRead.top_complete TlsFixed.alert_complete b x tail hx hq hb
+
+#rfc_acceptance alert_complete
+  (witness := ⟨({ level := 2, description := 40 } : Tls.AlertMsg), alert_syn, (Or.inr rfl), alertS, [], alert_enc, trivial⟩)
+  (mutant tls.Alert.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Err .Cut, rd))
+  (refutes := fun claim => by
+    have h := claim ({ level := 2, description := 40 } : Tls.AlertMsg) alert_syn (Or.inr rfl) alertS [] alert_enc
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨v, hv, -⟩ := h
+    cases hv)
+  (pin := 12925967183220799001)
+
+/-! ### RFC 8446 section 4.4.4, `Finished`: `opaque verify_data[Hash.length]`. The reader takes every
+octet of the body (read from its handshake envelope); the length is checked against the negotiated hash
+by the engine. -/
+
+/-- Decode: `Finished` takes every octet as `verify_data`; when that is a hash's length, it is the
+`finishedG` encoding. -/
+theorem finished_decode : ∀ (b : Slice U8),
+    tls.Finished.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∀ v, out = .Ok v → r.at.val = b.length ∧ spanOf(b, v.verify_data) = wire(b.val) ∧
+        ∀ (h : Tls.HashAlg), (wire(b.val)).length = h.length →
+          (Tls.finishedG h).Parses (wire(b.val.take r.at.val)) (spanOf(b, v.verify_data)) ⦄ := by
+  intro b
+  refine WP.spec_mono (TlsMessages.finished_spec _ (TlsWireRead.wf_start b)) ?_
+  rintro ⟨out, r⟩ h
+  rw [WP.uncurry'_pair] at h ⊢
+  intro v hv
+  obtain ⟨v', hv', hspan, hm⟩ := h
+  rw [hv] at hv'
+  cases hv'
+  have hat : r.at.val = b.length := by
+    rw [hm.2.2, TlsWireRead.win_start]; simp [Slice.length]
+  have hsp : spanOf(b, v.verify_data) = wire(b.val) := by
+    rw [hspan]; simp
+  refine ⟨hat, hsp, fun h hl => ⟨?_, ?_⟩⟩
+  · show (spanOf(b, v.verify_data)).length = h.length
+    rw [hsp]; exact hl
+  · show spanOf(b, v.verify_data) = wire(b.val.take r.at.val)
+    rw [hsp, hat]; simp [Slice.length]
+
+def oneS2 : Slice U8 := sl [0#u8] (by simp; scalar_tac)
+
+#rfc_acceptance finished_decode
+  (witness := ⟨none0, trivial⟩)
+  (mutant tls.Finished.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Ok { verify_data := { start := 0#usize, «end» := 0#usize } }, rd))
+  (refutes := fun claim => by
+    have h := claim oneS2
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    have := (h _ rfl).1
+    simp [oneS2, Slice.length] at this)
+  (pin := 18231419230913775073)
+
+def thirtyTwoS : Slice U8 := sl (List.replicate 32 0#u8) (by simp; scalar_tac)
+
+theorem thirtyTwo_syn : (Tls.finishedG .sha256).syn (List.replicate 32 0) := by
+  simp [Tls.finishedG, Tls.HashAlg.length]
+
+theorem thirtyTwo_enc : wire(thirtyTwoS.val) = (Tls.finishedG .sha256).enc (List.replicate 32 0) := by
+  simp only [thirtyTwoS, sl_val]; decide
+
+/-- Decode, the other way: the `finishedG` encoding of every `verify_data` of a hash's length, as the whole
+body, is read as it. -/
+theorem finished_complete : ∀ (h : Tls.HashAlg) (vd : Tls.Bytes), (Tls.finishedG h).syn vd →
+    ∀ (b : Slice U8), wire(b.val) = (Tls.finishedG h).enc vd →
+    tls.Finished.Insts.Fictionet_proto_tlsTlsWireWire.read_from
+        { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r =>
+      ∃ v, out = .Ok v ∧ spanOf(b, v.verify_data) = vd ∧ r.at.val = b.length ⦄ := by
+  intro h vd _ b hb
+  refine WP.spec_mono (TlsMessages.finished_spec _ (TlsWireRead.wf_start b)) ?_
+  rintro ⟨out, r⟩ hh
+  rw [WP.uncurry'_pair] at hh ⊢
+  obtain ⟨v, hv, hspan, hm⟩ := hh
+  refine ⟨v, hv, ?_, ?_⟩
+  · rw [hspan]; simp only [Slice.len_val]
+    show wire((b.val.drop 0).take (b.val.length - 0)) = vd
+    simp only [List.drop_zero, Nat.sub_zero, List.take_length]
+    exact hb
+  · rw [hm.2.2, TlsWireRead.win_start]; simp [Slice.length]
+
+#rfc_acceptance finished_complete
+  (witness := ⟨.sha256, List.replicate 32 0, thirtyTwo_syn, thirtyTwoS, thirtyTwo_enc, trivial⟩)
+  (mutant tls.Finished.Insts.Fictionet_proto_tlsTlsWireWire.read_from := fun rd => ok (.Err .Cut, rd))
+  (refutes := fun claim => by
+    have h := claim .sha256 (List.replicate 32 0) thirtyTwo_syn thirtyTwoS thirtyTwo_enc
+    simp only [WP.spec_ok, WP.uncurry'_pair] at h
+    obtain ⟨v, hv, -⟩ := h
+    cases hv)
+  (pin := 16487210200659244761)
 
 /-! ## Coverage of the RFC spec's codec rules -/
 
@@ -1991,23 +2647,23 @@ theorem statusRequestCR_complete : ∀ (b : Slice U8) (tail : List U8),
   X509Spec.Ocsp.OcspResponseDer => not covered
   Tls.tlsCiphertextG => ciphertext_decode
   Tls.ProtectedRecordFault => not covered
-  Tls.alertG => not covered
-  Tls.clientHelloG => not covered
-  Tls.serverHelloG => not covered
-  Tls.encryptedExtensionsG => not covered
-  Tls.certificateRequestG => not covered
-  Tls.certificateEntryG => not covered
-  Tls.certificateG => not covered
+  Tls.alertG => alert_decode
+  Tls.clientHelloG => clientHello_decode
+  Tls.serverHelloG => serverHello_decode
+  Tls.encryptedExtensionsG => encryptedExtensions_decode
+  Tls.certificateRequestG => certificateRequest_decode
+  Tls.certificateEntryG => certificateEntry_decode
+  Tls.certificateG => certificate_decode
   Tls.certificateVerifyG => certificateVerify_decode
-  Tls.finishedG => not covered
+  Tls.finishedG => finished_decode
   Tls.endOfEarlyDataG => endOfEarlyData_decode
-  Tls.newSessionTicketG => not covered
+  Tls.newSessionTicketG => newSessionTicket_decode
   Tls.keyUpdateG => keyUpdate_decode
   Tls.extensionG => extension_decode
   Tls.NoDupExts => extensions_decode
   Tls.extsG => extensions_decode
   Tls.supportedVersionsCH => supportedVersions_decode
-  Tls.supportedVersionsSH => not covered
+  Tls.supportedVersionsSH => supportedVersionServer_decode
   Tls.cookieG => cookie_decode
   Tls.signatureSchemeListG => signatureSchemes_decode
   Tls.certificateAuthoritiesG => certificateAuthorities_decode
@@ -2017,18 +2673,18 @@ theorem statusRequestCR_complete : ∀ (b : Slice U8) (tail : List U8),
   Tls.namedGroupListG => namedGroups_decode
   Tls.keyShareEntryG => keyShareEntry_decode
   Tls.keyShareCH => keyShareClient_decode
-  Tls.keyShareHRR => not covered
+  Tls.keyShareHRR => keyShareRetry_decode
   Tls.keyShareSH => keyShareServer_decode
   Tls.pskModesG => pskModes_decode
   Tls.earlyDataEmpty => earlyDataEmpty_decode
-  Tls.earlyDataNST => not covered
+  Tls.earlyDataNST => earlyDataTicket_decode
   Tls.certificateTypesG => certificateTypes_decode
   Tls.certificateTypeG => certificateType_decode
   Tls.pskIdentityG => pskIdentity_decode
   Tls.identitiesG => offeredPsks_decode
   Tls.bindersG => offeredPsks_decode
   Tls.offeredPsksG => offeredPsks_decode
-  Tls.preSharedKeySH => not covered
+  Tls.preSharedKeySH => preSharedKeyServer_decode
   Tls.serverNameG => serverName_decode
   Tls.serverNameListG => serverNameList_decode
   Tls.serverNameEE => serverNameEE_decode
