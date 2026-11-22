@@ -75,20 +75,20 @@ def start : asn1.GetHeader :=
   (pin := 15570448007506997110)
 
 #rfc_acceptance Asn1Encode.header_encode_rfc
-  (witness := ⟨⟨.Universal, false, 1#u32⟩, 1#usize, by simp, by simp, trivial⟩)
+  (witness := ⟨⟨.Universal, false, 1#u32⟩, 1#usize, by simp, trivial⟩)
   (mutant asn1.Header.emitter := fun _ _ => ok (.Err .Tag))
   (refutes := fun claim => by
-    obtain ⟨p, hp, _⟩ := claim ⟨.Universal, false, 1#u32⟩ 1#usize (by simp) (by simp)
+    obtain ⟨p, hp, _⟩ := claim ⟨.Universal, false, 1#u32⟩ 1#usize (by simp)
     simp at hp)
-  (pin := 17957588007935298554)
+  (pin := 4858007873863243728)
 
 #rfc_acceptance Asn1Encode.header_round_trip
-  (witness := ⟨⟨.Universal, false, 1#u32⟩, 1#usize, by simp, by simp, [], trivial⟩)
+  (witness := ⟨⟨.Universal, false, 1#u32⟩, 1#usize, by simp, [], trivial⟩)
   (mutant asn1.Header.emitter := fun _ _ => ok (.Err .Tag))
   (refutes := fun claim => by
-    obtain ⟨p, s, s', hp, _⟩ := claim ⟨.Universal, false, 1#u32⟩ 1#usize (by simp) (by simp) []
+    obtain ⟨p, s, s', hp, _⟩ := claim ⟨.Universal, false, 1#u32⟩ 1#usize (by simp) []
     simp at hp)
-  (pin := 10351971315842653195)
+  (pin := 10551125317257630206)
 
 #rfc_acceptance Asn1Prim.contents_decode_rfc
   (witness := ⟨.boolean, Or.inl rfl, ⟨.Universal, false, 1#u32⟩, rfl, rfl, [255#u8], trivial⟩)
@@ -159,7 +159,7 @@ def start : asn1.GetHeader :=
 -- `usize::MAX`: the crate holds a tag number in a `u32` and a length in a
 -- `usize`, and refuses larger ones, which X.690 allows.
 -- `header_encode_rfc` states `identifierOctets` and `lengthOctets` for tag
--- numbers up to 30 and lengths up to `MAX_INPUT` (1 MiB).
+-- numbers up to 30 and every length.
 #rfc_coverage (spec := Asn1ProtoSpec)
   Asn1Spec.readIdentifier => Asn1Header.header_decode_sound
   Asn1Spec.readLength => Asn1Header.header_decode_complete
