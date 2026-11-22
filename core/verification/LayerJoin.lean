@@ -106,7 +106,7 @@ structure Lawful (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (bo
       ((∃ ls : List (Told Ab A N), Inv s' (h ++ .below b :: answer a ++ ls.map Ev.lost) ∧
           (a = .Held → HeldOn m backUp Inv s' (h ++ .below b :: answer a ++ ls.map Ev.lost) now)) ∨
         (a = .Done ∧ Inv s' (h ++ [.offered b])))
-  call : ∀ {s h} (now : U64) (q : Q), Inv s h →
+  call : ∀ {s h} (now : U64) (q : Q), api.admits s q → Inv s h →
     ∃ x s', api.call s now q = ok (x, s') ∧ Inv s' (h ++ [.above (.call q), .up (.answer x)])
   header : ∀ {s h} (rq : Rq), Inv s h → ∃ o, m.LayerInst.header s rq = ok o ∧
     (∀ hd, o = .Now hd → hd.len.val ≤ bound ∧ hd.least.val ≤ bound ∧
@@ -176,8 +176,8 @@ theorem MeetsRfc.lawful (hm : MeetsRfc m api r rd bound back backUp Rel) :
       simpa [answer] using this
     · exact Or.inr ⟨da, _, r'⟩
   call := by
-    rintro s h now q ⟨l, rel⟩
-    obtain ⟨x, s', es, e, r', -⟩ := hm.call now q rel
+    rintro s h now q ha ⟨l, rel⟩
+    obtain ⟨x, s', es, e, r', -⟩ := hm.call now q ha rel
     exact ⟨x, s', e, _, r'⟩
   header := by
     rintro s h rq ⟨l, rel⟩
@@ -317,6 +317,7 @@ def chainApi (api : Api U Q' A') :
   call s now q := do
     let (x, u) ← api.call s.upper now q
     ok (x, { s with upper := u })
+  admits s q := api.admits s.upper q
 
 /-- Two parts joined by calls: the records the lower layer handed up are
 what was offered to the upper layer from below, taken or not, and what the
@@ -506,11 +507,12 @@ theorem chain_arrive (hl : Lawful lo api₁ b₁ back backM I₁) (ha : Answers 
 
 theorem chain_call (hu : Lawful up api₂ b₂ backM backU I₂)
     {s : layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq N KU Rq'}
-    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (q : Q') (inv : ChainInv lo I₁ I₂ s H) :
+    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (q : Q') (ha : api₂.admits s.upper q)
+    (inv : ChainInv lo I₁ I₂ s H) :
     ∃ x s', (chainApi (L := L) (Bl := Bl) (Rf := Rf) (Rd := Rd) api₂).call s now q = ok (x, s') ∧
       ChainInv lo I₁ I₂ s' (H ++ [.above (.call q), .up (.answer x)]) := by
   obtain ⟨h₁, h₂, i₁, i₂, lk, eb, ev, ed, eu, ea, eh⟩ := inv
-  obtain ⟨x, s₂, e₂, j₂⟩ := hu.call now q i₂
+  obtain ⟨x, s₂, e₂, j₂⟩ := hu.call now q ha i₂
   refine ⟨x, { s with upper := s₂ }, ?_, h₁, _, i₁, j₂, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp [chainApi, e₂]
   all_goals simp [lk.up, lk.down, eb, ev, ed, eu, ea, eh, eh]
@@ -887,7 +889,7 @@ theorem chain_lawful (hl : Lawful lo api₁ b₁ back backM I₁) (ha : Answers 
     Lawful (chainT up lo) (chainApi (L := L) (Bl := Bl) (Rf := Rf) (Rd := Rd) api₂) (b₁ + b₂)
       back backU (ChainInv lo I₁ I₂) where
   arrive now b inv := chain_arrive hl ha hu now b inv
-  call now q inv := chain_call hu now q inv
+  call now q ha inv := chain_call hu now q ha inv
   header rq inv := chain_header hl hu hpu hb rq inv
   want now rq inv := chain_want hl hu now rq inv
   prepare now inv := chain_prepare hl hu hb now inv
@@ -1058,6 +1060,9 @@ def pairApi (a₁ : Api A Q₁ X₁) (a₂ : Api B Q₂ X₂) :
     | .Second q => do
       let (x, t) ← a₂.call s.second now q
       ok (.Second x, { s with second := t })
+  admits s
+    | .First q => a₁.admits s.first q
+    | .Second q => a₂.admits s.second q
 
 /-- The record a pair's refusal holds: `Neither` holds the record itself;
 a refusal of either layer holds what that layer's refusal holds. -/
@@ -1347,19 +1352,22 @@ theorem pair_call (hA : Lawful la a₁ bA back u₁ IA) (hB : Lawful lb a₂ bB 
     {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
     {H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
       (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)}
-    (now : U64) (q : layer.Either Q₁ Q₂) (inv : PairInv num IA IB s H) :
+    (now : U64) (q : layer.Either Q₁ Q₂)
+    (ha : (pairApi (Bl := Bl) (Ab₁ := Ab₁) (Rf := Rf) (Ur₁ := Ur₁) (Rq₁ := Rq₁) (Rd := Rd)
+        (Ab₂ := Ab₂) (Ur₂ := Ur₂) (Rq₂ := Rq₂) a₁ a₂).admits s q)
+    (inv : PairInv num IA IB s H) :
     ∃ x s', (pairApi (Bl := Bl) (Ab₁ := Ab₁) (Rf := Rf) (Ur₁ := Ur₁) (Rq₁ := Rq₁) (Rd := Rd)
         (Ab₂ := Ab₂) (Ur₂ := Ur₂) (Rq₂ := Rq₂) a₁ a₂).call s now q = ok (x, s') ∧
       PairInv num IA IB s' (H ++ [.above (.call q), .up (.answer x)]) := by
   obtain ⟨h₁, h₂, i₁, i₂, mg⟩ := inv
   cases q with
   | First q =>
-    obtain ⟨x, t, e, j⟩ := hA.call now q i₁
+    obtain ⟨x, t, e, j⟩ := hA.call now q ha i₁
     refine ⟨.First x, { s with first := t }, by simp [pairApi, e], _, h₂, j, i₂, ?_⟩
     simpa [Ev.lift, Asked.lift, Told.lift] using
       Merge.first [.above (.call q), .up (.answer x)] mg (by simp)
   | Second q =>
-    obtain ⟨x, t, e, j⟩ := hB.call now q i₂
+    obtain ⟨x, t, e, j⟩ := hB.call now q ha i₂
     refine ⟨.Second x, { s with second := t }, by simp [pairApi, e], h₁, _, i₁, j, ?_⟩
     simpa [Ev.lift, Asked.lift, Told.lift] using
       Merge.second [.above (.call q), .up (.answer x)] mg (by simp)
@@ -1579,7 +1587,7 @@ theorem pair_lawful (hA : Lawful la a₁ bA back u₁ IA) (hB : Lawful lb a₂ b
         (Ab₂ := Ab₂) (Ur₂ := Ur₂) (Rq₂ := Rq₂) a₁ a₂)
       (max bA bB) (pairBack back) (pairBackUp u₁ u₂) (PairInv num IA IB) where
   arrive now b inv := pair_arrive hA hB total now b inv
-  call now q inv := pair_call hA hB now q inv
+  call now q ha inv := pair_call hA hB now q ha inv
   header rq inv := pair_header hA hB rq inv
   want now rq inv := pair_want hA hB now rq inv
   prepare now inv := pair_prepare hA hB now inv
@@ -1732,9 +1740,9 @@ theorem Lawful.reach {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A}
       subst er'
       exact ⟨_, j'⟩
     · cases c
-  | call _ e ih =>
+  | call _ ha e ih =>
     obtain ⟨h₁, i₁⟩ := ih
-    obtain ⟨x, s', e', j⟩ := hm.call _ _ i₁
+    obtain ⟨x, s', e', j⟩ := hm.call _ _ ha i₁
     rw [e] at e'
     simp only [ok.injEq, Prod.mk.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'

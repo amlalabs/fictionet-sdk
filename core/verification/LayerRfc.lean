@@ -255,10 +255,17 @@ inductive Ev (Bl Ab Rq Ur Rd Rf Q A N : Type) where
   | lost (t : Told Ab A N)
 
 /-- A layer's API: calls of its own, outside the trait, each on the layer's
-state at a time, with its answer. -/
+state at a time, with its answer, and the calls the layer admits in a state
+(`admits`): those within the resources the layer was configured with, such
+as a free socket for a new receive port, room in a send queue, or a receive
+buffer as long as what it receives. The form asks the call clause only of
+admitted calls; a caller keeps within the configured resources. Every call
+is admitted unless the layer says otherwise. -/
 structure Api (S Q A : Type) where
   /-- A call: the answer and the layer's state after it. -/
   call : S → U64 → Q → Result (A × S)
+  /-- The calls the layer admits in a state. -/
+  admits : S → Q → Prop := fun _ _ => True
 
 /-- No API: no call exists. -/
 def Api.none (S : Type) : Api S Empty Empty where
@@ -685,9 +692,9 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
           OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
        (a = .Done ∧ Owes m s now ∧ ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
-  /-- A call of the API is taken by events at the call, which hand its
-  answer up. -/
-  call : ∀ {s l h} (now : U64) (q : Q), Rel s l h →
+  /-- A call of the API the layer admits is taken by events at the call,
+  which hand its answer up. -/
+  call : ∀ {s l h} (now : U64) (q : Q), api.admits s q → Rel s l h →
     ∃ x s' es, api.call s now q = ok (x, s') ∧
       Rel s' (l ++ es) (h ++ [.above (.call q), .up (.answer x)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
@@ -831,7 +838,8 @@ inductive Reach (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A)
       backUp why x → m.held_refused s' why = ok k →
       m.HoldsInst.release s' now (some k) = ok s'' → Reach m api backUp s₀ s''
   | call {s s' : S} {now : U64} {q : Q} {x : A} :
-      Reach m api backUp s₀ s → api.call s now q = ok (x, s') → Reach m api backUp s₀ s'
+      Reach m api backUp s₀ s → api.admits s q → api.call s now q = ok (x, s') →
+      Reach m api backUp s₀ s'
   | want {s s' : S} {now : U64} {rq : Rq} :
       Reach m api backUp s₀ s → m.LayerInst.want s now rq = ok s' → Reach m api backUp s₀ s'
   | prepare {s s' : S} {now : U64} {o : Option (layer.Header Rd)} :
@@ -923,9 +931,9 @@ theorem MeetsRfc.reach (hm : MeetsRfc m api r rd bound back backUp Rel) {s₀ s 
       · rw [List.append_assoc]; exact List.prefix_append _ _
       · simp only [List.append_assoc]; exact List.prefix_append _ _
     · cases c
-  | call _ e ih =>
+  | call _ ha e ih =>
     obtain ⟨l₁, h₁, r₁, pl, ph⟩ := ih
-    obtain ⟨x, s', es, e', r', -⟩ := hm.call _ _ r₁
+    obtain ⟨x, s', es, e', r', -⟩ := hm.call _ _ ha r₁
     rw [e] at e'
     simp only [ok.injEq, Prod.mk.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'
