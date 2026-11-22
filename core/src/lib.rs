@@ -55,7 +55,7 @@ pub use table::{Fold, Matches, Table};
 pub use timers::{TimerArmError, TimerTable};
 
 /// A moment on the world's clock.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Time(pub u64);
 
 /// How wakes combine. A wake is `Some` moment, or `None` for never.

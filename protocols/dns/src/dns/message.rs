@@ -999,10 +999,10 @@ impl Message<'_> {
         let header = Header::new(
             self.id,
             self.flags,
-            u16::try_from(self.questions.len()).map_err(|_| Error::Length)?,
-            u16::try_from(self.answers.len()).map_err(|_| Error::Length)?,
-            u16::try_from(self.authorities.len()).map_err(|_| Error::Length)?,
-            u16::try_from(self.additionals.len()).map_err(|_| Error::Length)?,
+            section_count(self.questions.len())?,
+            section_count(self.answers.len())?,
+            section_count(self.authorities.len())?,
+            section_count(self.additionals.len())?,
         );
         let chains = &mut scratch.chains;
         chains.build(bytes, 0);
@@ -1037,6 +1037,14 @@ impl Message<'_> {
             at: 0,
         })
     }
+}
+
+// A section's entry count as the header's 16-bit field (RFC 1035 4.1.1).
+const fn section_count(entries: usize) -> Result<u16, Error> {
+    if entries > u16::MAX as usize {
+        return Err(Error::Length);
+    }
+    Ok(entries as u16)
 }
 
 // Each question name expanded.
@@ -2463,7 +2471,10 @@ impl Piece {
                 let part = [k0, k1, c0, c1, t0, t1, t2, t3, l0, l1];
                 Some(copy_fixed(&part, at, out, written))
             }
-            Self::Bytes(span) => Some(copy_part(span.of(bytes)?, at, out, written)),
+            Self::Bytes(span) => match span.of(bytes) {
+                Some(part) => Some(copy_part(part, at, out, written)),
+                None => None,
+            },
         }
     }
 }
@@ -2614,7 +2625,10 @@ impl Pieces {
             2 => authorities,
             _ => additionals,
         };
-        records.get(self.index).copied()
+        match records.get(self.index) {
+            Some(record) => Some(*record),
+            None => None,
+        }
     }
 
     const fn finished(&mut self) {

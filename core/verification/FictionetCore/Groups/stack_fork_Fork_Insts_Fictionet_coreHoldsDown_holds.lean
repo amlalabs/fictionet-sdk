@@ -20,9 +20,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_core
 /-- [fictionet_core::stack::fork::{impl fictionet_core::Holds<fictionet_core::stack::Down<O>> for fictionet_core::stack::fork::Fork<L, P, Q, A, C>}::holds]:
     Source: 'core/src/stack/fork.rs'
