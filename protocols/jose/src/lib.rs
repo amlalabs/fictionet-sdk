@@ -9,6 +9,7 @@ mod indexed;
 mod json;
 mod jwk;
 mod jwt;
+mod uri;
 
 pub use compact::{
     Base64Url, Compact, DecodedJws, SIGNATURE_BYTES, decode_jws, encode_jws, encode_signing_input,
@@ -25,6 +26,7 @@ pub use jwt::{
     Recipient, RegisteredClaims, Verification, VerifiedJwt, VerifyEd25519, Workspace, check_header,
     parse_claims, validate_claims, verify_jws, verify_jwt,
 };
+pub use uri::{is_uri, string_or_uri};
 
 /// A wire or buffer failure.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -53,4 +55,6 @@ pub enum Error {
     Expired,
     /// The current time is before the `nbf` claim.
     NotYetValid,
+    /// A `StringOrURI` claim contains `:` and is not a URI.
+    Uri,
 }

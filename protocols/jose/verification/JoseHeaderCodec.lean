@@ -35,7 +35,7 @@ and the two strings it compares. -/
 theorem translated_check_header_of_queries {J : Type} (jsonImpl : json.JsonObject J) (doc : J)
     (source expected : Slice U8) (members : Object) (value : Usize → Value)
     (unique : NamesUnique members)
-    (member : ∀ fieldName : Slice U8, fieldName.val ∈ [utf8 "alg", utf8 "typ", utf8 "crit", utf8 "b64"] →
+    (member : ∀ fieldName : Slice U8, fieldName.val ∈ [utf8 "alg", utf8 "typ", utf8 "crit", utf8 "b64", utf8 "cty"] →
       ∃ found : Option Usize, jsonImpl.member doc source fieldName = ok found ∧
         found.map value = lookup fieldName.val members)
     (string : ∀ handle (query : Slice U8), query.val = utf8 "Ed25519" ∨ query = expected →
@@ -49,8 +49,10 @@ theorem translated_check_header_of_queries {J : Type} (jsonImpl : json.JsonObjec
   let b64 := Array.to_slice (Array.make 3#usize [98#u8, 54#u8, 52#u8])
   have c : crit.val = utf8 "crit" := by decide
   have b : b64.val = utf8 "b64" := by decide
+  let cty := Array.to_slice (Array.make 3#usize [99#u8, 116#u8, 121#u8])
+  have y : cty.val = utf8 "cty" := by decide
   have memberEq (fieldName query : Slice U8)
-      (nameUsed : fieldName.val ∈ [utf8 "alg", utf8 "typ", utf8 "crit", utf8 "b64"])
+      (nameUsed : fieldName.val ∈ [utf8 "alg", utf8 "typ", utf8 "crit", utf8 "b64", utf8 "cty"])
       (queryUsed : query.val = utf8 "Ed25519" ∨ query = expected) :
       json.member_eq jsonImpl doc source fieldName query =
         ok (decide (lookup fieldName.val members = some (.text query.val))) := by
@@ -66,18 +68,22 @@ theorem translated_check_header_of_queries {J : Type} (jsonImpl : json.JsonObjec
     (by rw [t]; simp) (Or.inr rfl)
   obtain ⟨critical, runsC, mapsC⟩ := member crit (by rw [c]; simp)
   obtain ⟨extension, runsB, mapsB⟩ := member b64 (by rw [b]; simp)
+  obtain ⟨content, runsY, mapsY⟩ := member cty (by rw [y]; simp)
   rw [c] at mapsC
   rw [b] at mapsB
+  rw [y] at mapsY
   unfold jwt.check_header HeaderGrammar EncodedPayload
   simp only [lift, bind_ok, algRun, typRun, a, e, t, unique, true_and,
     core.slice.Slice.is_empty, Slice.length, decide_eq_true_eq]
   dsimp only [crit] at runsC
   dsimp only [b64] at runsB
-  rw [← mapsC, ← mapsB]
+  dsimp only [cty] at runsY
+  rw [← mapsC, ← mapsB, ← mapsY]
   by_cases alg : lookup (utf8 "alg") members = some (.text (utf8 "Ed25519")) <;>
     by_cases empty : expected.val = [] <;>
     by_cases typ : lookup (utf8 "typ") members = some (.text expected.val) <;>
-    cases critical <;> cases extension <;> simp [alg, empty, typ, runsC, runsB]
+    cases critical <;> cases extension <;> cases content <;>
+    simp [alg, empty, typ, runsC, runsB, runsY]
 
 theorem translated_check_header {J : Type} (jsonImpl : json.JsonObject J) (doc : J)
     (source expected : Slice U8) (members : Object) (value : Usize → Value)
