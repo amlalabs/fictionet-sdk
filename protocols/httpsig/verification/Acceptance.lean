@@ -2,6 +2,7 @@ import RfcAcceptance
 import HttpsigInterface.FieldRfc
 import HttpsigInterface.StringWrite
 import HttpsigInterface.RoundDecimal
+import HttpsigInterface.SignatureFieldWrite
 import StructuredFields
 import StructuredFields.Ascii
 import StructuredFields.Bare
@@ -139,6 +140,24 @@ def oneOut : Slice U8 := Slice.from [7#u8] (fits _ (by simp))
     simp [oneOut] at counted)
   (pin := 17390146938729890936)
 
+/-- The label `a`. -/
+def labelA : Slice U8 := Slice.from [97#u8] (fits _ (by simp))
+
+/-- Four octets of output, room for `a=::`. -/
+def four : Slice U8 := Slice.from [0#u8, 0#u8, 0#u8, 0#u8] (fits _ (by simp))
+
+#rfc_acceptance HttpsigInterface.write_signature_rfc
+  (witness := ⟨labelA, empty, four, trivial⟩)
+  (mutant signature.write_signature := fun _ _ out => ok (.Err .Invalid, out))
+  (refutes := fun claim => by
+    obtain ⟨_, _, run, _⟩ := (claim labelA empty four).2
+      (by simp [labelA, SignatureBase.sfKey, StructuredFields.serializeKey,
+        StructuredFields.keyStart, StructuredFields.lower])
+      (by simp [labelA, empty, four, SignatureBase.renderSignature, SignatureBase.joinWith,
+        SignatureBase.byteSequence, StructuredFields.encode64])
+    simp at run)
+  (pin := 4162698889476022333)
+
 #rfc_coverage (spec := StructuredFields, StructuredFields.Ascii, StructuredFields.Bare,
     StructuredFields.Collections, StructuredFields.Display, StructuredFields.Emission,
     StructuredFields.Examples, StructuredFields.ItemRoundTrip, StructuredFields.Minimums,
@@ -152,6 +171,10 @@ def oneOut : Slice U8 := Slice.from [7#u8] (fits _ (by simp))
   StructuredFields.stringEscape => HttpsigInterface.string_write_rfc
   StructuredFields.roundDecimal => HttpsigInterface.round_decimal_rfc
   StructuredFields.decode64 => HttpsigInterface.byte_sequence_decode_rfc
+  SignatureBase.renderSignature => HttpsigInterface.write_signature_rfc
+  SignatureBase.byteSequence => HttpsigInterface.write_signature_rfc
+  SignatureBase.sfKey => HttpsigInterface.write_signature_rfc
+  StructuredFields.serializeKey => HttpsigInterface.write_signature_rfc
   StructuredFields.MeetsMinimum => HttpsigInterface.minimum_rfc
   StructuredFields.FieldWithin => HttpsigInterface.minimum_rfc
   StructuredFields.MemberWithin => HttpsigInterface.minimum_rfc
