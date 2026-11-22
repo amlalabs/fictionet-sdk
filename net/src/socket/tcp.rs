@@ -452,7 +452,7 @@ impl<'a> Socket<'a> {
             return Err(SendError::InvalidState);
         }
         let (n, r) = f(self.conn.send.buffer.free_mut());
-        self.conn.send.buffer.commit(n);
+        self.conn.commit(n);
         Ok(r)
     }
 

@@ -110,11 +110,14 @@ pub const fn mask6(prefix: u8) -> u128 {
     }
 }
 
-/// The IP layer: the configuration, the identification counter, and the
-/// ICMP messages owed.
+/// The IP layer: the configuration, the identification counter, the
+/// ICMP messages owed, and the last IPv4 route looked up.
 pub struct Ip {
-    /// The configuration.
+    /// The configuration. A change to it is followed by `configured`.
     pub config: Config,
+    /// The last IPv4 destination routed, and its next hop: most datagrams
+    /// go where the last one went.
+    pub last4: (u32, Option<Hop>),
     /// The next IPv4 Identification (RFC 6864).
     pub identification: u16,
     /// The ICMP messages owed.
@@ -127,9 +130,26 @@ impl Ip {
     pub const fn new(config: Config) -> Self {
         Self {
             config,
+            last4: (0, None),
             identification: 0,
             icmp: Icmp::new(),
         }
+    }
+
+    /// Forgets the routes looked up, after a change to the configuration.
+    pub const fn configured(&mut self) {
+        self.last4 = (0, None);
+    }
+
+    /// The IPv4 next hop for `destination`, from the last one looked up
+    /// when it went to the same place.
+    #[must_use]
+    pub fn route4(&self, destination: u32) -> Option<Hop> {
+        let (last, hop) = self.last4;
+        if (last == destination) & hop.is_some() {
+            return hop;
+        }
+        self.next_hop4(destination)
     }
 
     /// The IPv4 next hop for `destination`: the destination when it is on
@@ -191,7 +211,7 @@ impl Ip {
     #[must_use]
     pub fn header_for(&self, datagram: &Datagram) -> Option<Header<Hop>> {
         match datagram.addresses {
-            Addresses::V4 { destination, .. } => match self.next_hop4(destination) {
+            Addresses::V4 { destination, .. } => match self.route4(destination) {
                 Some(hop) => Some(Header {
                     len: v4::HEADER,
                     requested: hop,
@@ -256,6 +276,9 @@ impl Layer for Ip {
                 source,
                 destination,
             } => {
+                if self.last4.0 != destination {
+                    self.last4 = (destination, self.next_hop4(destination));
+                }
                 let id = self.identification;
                 self.identification = id.wrapping_add(1);
                 let ttl = self.config.hop_limit;

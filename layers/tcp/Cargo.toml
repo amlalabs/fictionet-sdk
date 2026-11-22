@@ -22,3 +22,7 @@ fictionet-bench-support = { path = "../../bench-support" }
 [[bench]]
 name = "events"
 harness = false
+
+[[bench]]
+name = "codec"
+harness = false

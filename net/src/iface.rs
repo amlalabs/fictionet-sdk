@@ -249,6 +249,8 @@ pub struct Interface {
     lower: Lower,
     /// What the last `prepare` chose between the two halves.
     pending: Pending<Datagram>,
+    /// The first address of each family.
+    sources: (u32, u128),
 }
 
 impl core::fmt::Debug for Interface {
@@ -283,6 +285,7 @@ impl Interface {
             hardware: config.hardware_addr,
             lower: Chain::new(link, ip),
             pending: Pending::Nothing,
+            sources: (0, 0),
         };
         iface.configure();
         iface
@@ -376,12 +379,14 @@ impl Interface {
         }
         config.gateway4 = self.inner.routes.ipv4.map_or(0, Ipv4Address::to_bits);
         config.gateway6 = self.inner.routes.ipv6.map_or(0, Ipv6Address::to_bits);
+        self.lower.upper.configured();
+        self.sources = self.first_addresses();
         self.inner.routes.changed = false;
     }
 
     /// The interface's first address of each family, the source of a
     /// datagram queued with none.
-    fn sources(&self) -> (u32, u128) {
+    fn first_addresses(&self) -> (u32, u128) {
         let config = &self.lower.upper.config;
         let v4 = if config.v4_len > 0 { config.v4[0].address } else { 0 };
         let v6 = if config.v6_len > 0 { config.v6[0].address } else { 0 };
@@ -401,7 +406,7 @@ impl Interface {
             self.configure();
         }
         let now = self.inner.now_ms();
-        let (v4, v6) = self.sources();
+        let (v4, v6) = self.sources;
         let upper = &mut sockets.transports;
         upper.second.source4 = v4;
         upper.second.source6 = v6;

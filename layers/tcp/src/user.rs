@@ -55,6 +55,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// An active OPEN to `ends` with ISS `iss` at `now` (section 3.10.1):
     /// SYN-SENT; the SYN goes at the next pull.
     pub fn open_active(&mut self, ends: Ends, iss: u32, now: u64) -> Result<(), CallError> {
+        self.owes = true;
         if !matches!(self.state, State::Closed) {
             return Err(CallError::State);
         }
@@ -88,6 +89,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// `ends`: SYN-RECEIVED with ISS `iss`; the SYN,ACK goes at the next
     /// pull.
     pub fn accept_syn(&mut self, decoded: &Decoded, seg: &Seg, ends: Ends, iss: u32, now: u64) {
+        self.owes = true;
         self.ends = ends;
         self.now = now;
         self.start_sending(iss);
@@ -114,6 +116,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// `Closing` after CLOSE; `State` in CLOSED, LISTEN and the states
     /// after this end's FIN.
     pub fn send(&mut self, data: &[u8]) -> Result<usize, CallError> {
+        self.owes = true;
         if !matches!(self.send.fin, Fin::None) {
             return Err(CallError::Closing);
         }
@@ -136,6 +139,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// the window offered reaches the smaller of half the buffer and one
     /// segment (section 3.8.6.2.2).
     pub fn consume(&mut self, count: usize) {
+        self.owes = true;
         self.recv.buffer.consume(count);
         let room = self.room();
         let offered = self.receive_window();
@@ -156,6 +160,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     ///
     /// `State` in CLOSED, and `Closing` after an earlier CLOSE.
     pub fn close(&mut self) -> Result<(), CallError> {
+        self.owes = true;
         match self.state {
             State::Closed => Err(CallError::State),
             State::Listen | State::SynSent => {
@@ -178,6 +183,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// of the reset to send, `<SEQ=SND.NXT><CTL=RST>`, in the states that
     /// send one.
     pub fn abort(&mut self) -> Option<u32> {
+        self.owes = true;
         let sends = matches!(
             self.state,
             State::SynReceived
@@ -195,6 +201,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+    /// Counts `count` octets the user wrote in place into the send
+    /// buffer's free room (`Ring::free_mut`) as held (SEND in place).
+    pub fn commit(&mut self, count: usize) {
+        self.owes = true;
+        self.send.buffer.commit(count);
+    }
+
     /// The octets in the send buffer: sent and not acknowledged, and not
     /// yet sent.
     #[must_use]

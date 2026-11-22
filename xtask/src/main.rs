@@ -680,7 +680,7 @@ fn dependencies(manifest: &str) -> Vec<String> {
 
 /// Core, codec, SIMD, fictionet-pz and its check crate, the network, the key
 /// derivations, core's examples, and every crate under
-/// `interfaces/`, `protocols/` and `engines/`, each with the crates it uses,
+/// `interfaces/`, `protocols/`, `engines/` and `layers/`, each with the crates it uses,
 /// read from the manifests. A fixed folder with no manifest (a test fixture) is skipped.
 fn translations(root: &Path) -> io::Result<Vec<Translation>> {
     let mut folders: Vec<PathBuf> = [
@@ -697,7 +697,7 @@ fn translations(root: &Path) -> io::Result<Vec<Translation>> {
     .into_iter()
     .filter(|folder| root.join(folder).join("Cargo.toml").is_file())
     .collect();
-    for parent in ["interfaces", "protocols", "engines"] {
+    for parent in ["interfaces", "protocols", "engines", "layers"] {
         // A tree without the folder has no crates there.
         if !root.join(parent).is_dir() {
             continue;
