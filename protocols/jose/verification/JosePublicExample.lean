@@ -66,7 +66,7 @@ theorem object_parses (bytes : Slice U8) (fields : List (List StringAtom × RfcV
     ∃ doc, (parser values).object bytes limitsJ = ok (.Ok doc) := by
   have text' := text
   rw [list_bytes] at text'
-  obtain ⟨document, decoded⟩ := JsonRfc.decode_complete values bytes limitsJ (.object fields) text'
+  obtain ⟨document, decoded, _⟩ := JsonRfc.decode_complete values bytes limitsJ (.object fields) text'
     within short short
   obtain ⟨root, rootRun, rootKind⟩ := root_object decoded (by rw [← wire_bytes]; exact text.1)
   exact JoseIndexedObject.object_complete bytes limitsJ document decoded
