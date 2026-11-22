@@ -22,7 +22,7 @@ pub mod nd;
 pub mod ndwire;
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Header, Holds, Layer, Sending, Takes};
+use fictionet_core::layer::{Arrival, Header, Holds, Layer, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_frames::{Device, Wire};
 use fictionet_interface_packets::{Frame, IpInput, LinkCast, Taken};
@@ -623,6 +623,16 @@ impl<'a, M: Memory> Takes<'a> for Link<M> {
     }
 
     fn held_refused(&self, _why: Taken) {}
+
+    /// The link owes IP no record with no frame.
+    #[allow(
+        clippy::inline_always,
+        reason = "asked before every prepare: it answers nothing and must cost nothing"
+    )]
+    #[inline(always)]
+    fn pull(&mut self, _now: u64) -> Pulled<IpInput<&'a [u8]>> {
+        Pulled::Nothing
+    }
 }
 
 impl<M: Memory> Layer for Link<M> {

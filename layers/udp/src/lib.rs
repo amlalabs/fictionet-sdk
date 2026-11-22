@@ -21,7 +21,7 @@ pub use memory::{Arenas, Config, Layout, Memory, layout, queues_fit};
 
 use fictionet_core::Address;
 use fictionet_core::layer::Rows;
-use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Sending, Takes};
+use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::{
     Control, Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, SendRefusal, Specific,
     TransportError, Up, Upward, length,
@@ -1136,6 +1136,16 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
     }
 
     fn held_refused(&self, _why: RecvError) {}
+
+    /// What UDP hands up with no datagram, it answers to calls.
+    #[allow(
+        clippy::inline_always,
+        reason = "asked before every prepare: it answers nothing and must cost nothing"
+    )]
+    #[inline(always)]
+    fn pull(&mut self, _now: u64) -> Pulled<ToUser<'a>> {
+        Pulled::Nothing
+    }
 }
 
 impl<M: Memory> Layer for Udp<M> {
