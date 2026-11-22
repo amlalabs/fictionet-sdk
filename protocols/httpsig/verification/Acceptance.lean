@@ -1,0 +1,129 @@
+import RfcAcceptance
+import HttpsigInterface.FieldRfc
+import HttpsigInterface.StringWrite
+import StructuredFields
+import StructuredFields.Ascii
+import StructuredFields.Bare
+import StructuredFields.Collections
+import StructuredFields.Display
+import StructuredFields.Emission
+import StructuredFields.Examples
+import StructuredFields.ItemRoundTrip
+import StructuredFields.Minimums
+import StructuredFields.Numeric
+import StructuredFields.Parameters
+import StructuredFields.ParsedValues
+import StructuredFields.Progress
+import StructuredFields.Properties
+import SignatureBase
+import SignatureBase.Crypto
+import SignatureBase.Examples
+import SignatureBase.Negotiation
+import SignatureBase.Query
+import SignatureBase.QueryUtf8
+import SignatureBase.Satisfiable
+import SignatureBase.Unfolding
+import SignatureBase.Verification
+
+/-! # HTTP Message Signatures and Structured Fields: the RFC acceptance test
+
+The top theorems of this package, each checked by `#rfc_acceptance`
+against `rfc/httpsig` (`StructuredFields` for RFC 9651, `SignatureBase` for
+RFC 9421), and the coverage of the spec's codec rules. See
+`core/verification/README.md`, "The RFC acceptance test". -/
+
+open Aeneas Aeneas.Std Result fictionet_proto_httpsig
+
+namespace HttpsigAcceptance
+
+theorem fits {α : Type} (l : List α) (h : l.length ≤ 4294967295) : l.length ≤ Usize.max :=
+  le_trans h (by scalar_tac)
+
+/-- The Item `1`, RFC 9651 §3.3.1. -/
+def one : Slice U8 := Slice.from [49#u8] (fits _ (by simp))
+
+/-- A node of the arena, before the parser writes it. -/
+def blank : sf.Node := ⟨.Item (.Boolean .True), ⟨0#usize, 0#usize⟩, 0#usize, 0#usize, 0#usize⟩
+
+/-- An arena of three nodes. -/
+def three : Slice sf.Node := Slice.from [blank, blank, blank] (fits _ (by simp))
+
+/-- An empty slice. -/
+def empty : Slice U8 := Slice.from [] (fits _ (by simp))
+
+/-- Two octets of output. -/
+def two : Slice U8 := Slice.from [0#u8, 0#u8] (fits _ (by simp))
+
+theorem one_parses :
+    StructuredFields.Parses .item (one.val.map fun b => UInt8.ofNat b.val) (.item ⟨.integer 1, []⟩) := by
+  have h := StructuredFields.Properties.one_parses
+  simpa [one] using h
+
+#rfc_acceptance HttpsigInterface.field_rfc
+  (witness := ⟨one, three, .item, by simp [one, three], trivial⟩)
+  (mutant sf.parse := fun _ _ nodes => ok (.Err .Syntax, nodes))
+  (refutes := fun claim => by
+    obtain ⟨_, _, _, run, _⟩ := (claim one three .item (by simp [one, three])).2 _ one_parses
+    simp at run)
+  (pin := 7848643300403710607)
+
+#rfc_acceptance HttpsigInterface.byte_sequence_write_rfc
+  (witness := ⟨empty, two, [':', ':'], by simp [empty, StructuredFields.serializeBare,
+    StructuredFields.encode64], by simp [two], trivial⟩)
+  (mutant sf.payload.write_bytes := fun _ out => ok (.Ok 0#usize, out))
+  (refutes := fun claim => by
+    obtain ⟨_, _, run, _, chars, _⟩ := claim empty two [':', ':']
+      (by simp [empty, StructuredFields.serializeBare, StructuredFields.encode64]) (by simp [two])
+    simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at run
+    obtain ⟨rfl, rfl⟩ := run
+    simp at chars)
+  (pin := 14599501950195270308)
+
+#rfc_acceptance HttpsigInterface.string_write_rfc
+  (witness := ⟨empty, two, trivial⟩)
+  (mutant sf.payload.write_string := fun _ out => ok (.Ok 0#usize, out))
+  (refutes := fun claim => by
+    obtain ⟨_, _, run, _, chars, _⟩ := (claim empty two).2 ['"', '"']
+      (by simp [empty, StructuredFields.serializeBare]) (by simp [two])
+    simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at run
+    obtain ⟨rfl, rfl⟩ := run
+    simp at chars)
+  (pin := 10687390497297241290)
+
+theorem one_within : StructuredFields.FieldWithin StructuredFields.rfcMinimum (.item ⟨.integer 1, []⟩) := by
+  simp [StructuredFields.FieldWithin, StructuredFields.ItemWithin, StructuredFields.BareWithin,
+    StructuredFields.ParametersWithin]
+
+#rfc_acceptance HttpsigInterface.minimum_rfc
+  (witness := ⟨StructuredFields.rfcMinimum, StructuredFields.rfcMinimum_meets, one, three, .item,
+    _, one_parses, one_within, by simp [one, three], trivial⟩)
+  (mutant sf.parse := fun _ _ nodes => ok (.Err .Syntax, nodes))
+  (refutes := fun claim => by
+    obtain ⟨_, _, run⟩ := claim StructuredFields.rfcMinimum StructuredFields.rfcMinimum_meets one three
+      .item _ one_parses one_within (by simp [one, three])
+    simp at run)
+  (pin := 261328996830398901)
+
+#rfc_coverage (spec := StructuredFields, StructuredFields.Ascii, StructuredFields.Bare,
+    StructuredFields.Collections, StructuredFields.Display, StructuredFields.Emission,
+    StructuredFields.Examples, StructuredFields.ItemRoundTrip, StructuredFields.Minimums,
+    StructuredFields.Numeric, StructuredFields.Parameters, StructuredFields.ParsedValues,
+    StructuredFields.Progress, StructuredFields.Properties, SignatureBase, SignatureBase.Crypto,
+    SignatureBase.Examples, SignatureBase.Negotiation, SignatureBase.Query, SignatureBase.QueryUtf8,
+    SignatureBase.Satisfiable, SignatureBase.Unfolding, SignatureBase.Verification)
+  StructuredFields.Parses => HttpsigInterface.field_rfc
+  StructuredFields.Serializes => HttpsigInterface.field_rfc
+  StructuredFields.encode64 => HttpsigInterface.byte_sequence_write_rfc
+  StructuredFields.stringEscape => HttpsigInterface.string_write_rfc
+  StructuredFields.MeetsMinimum => HttpsigInterface.minimum_rfc
+  StructuredFields.FieldWithin => HttpsigInterface.minimum_rfc
+  StructuredFields.MemberWithin => HttpsigInterface.minimum_rfc
+  StructuredFields.ItemWithin => HttpsigInterface.minimum_rfc
+  StructuredFields.ParametersWithin => HttpsigInterface.minimum_rfc
+  StructuredFields.BareWithin => HttpsigInterface.minimum_rfc
+  -- A proof helper of the spec (its comment: "States no RFC rule").
+  StructuredFields.BareBoundary => not covered
+  -- A proof helper of the spec (its comment: "States no RFC rule").
+  StructuredFields.ParameterBoundary => not covered
+
+end HttpsigAcceptance

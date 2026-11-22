@@ -272,6 +272,38 @@ impl Kind {
     }
 }
 
+/// One more octet of an identifier's contents in its big-endian value;
+/// `None` once the value no longer fits.
+const fn oid_step(oid: Option<u128>, byte: u8) -> Option<u128> {
+    let Some(value) = oid else {
+        return None;
+    };
+    let Some(shifted) = value.checked_mul(256) else {
+        return None;
+    };
+    shifted.checked_add(byte as u128)
+}
+
+/// The BIT STRING contents length of an EC point (the unused-bits octet,
+/// the form octet and the coordinates) whose first octet is `first`, on a
+/// curve whose coordinates take `width` octets.
+const fn point_length(width: usize, first: u8) -> Result<usize, Error> {
+    let coordinates = match first {
+        2 | 3 => width,
+        4 => {
+            let Some(both) = width.checked_mul(2) else {
+                return Err(Error::Length);
+            };
+            both
+        }
+        _ => return Err(Error::Bits),
+    };
+    let Some(length) = coordinates.checked_add(2) else {
+        return Err(Error::Length);
+    };
+    Ok(length)
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Frame {
     result: Result<(), Error>,
@@ -337,10 +369,7 @@ impl Frame {
             self.nonzero |= byte != 0;
         }
         if self.kind == Kind::Oid {
-            self.oid = self
-                .oid
-                .and_then(|n| n.checked_mul(256))
-                .and_then(|n| n.checked_add(u128::from(byte)));
+            self.oid = oid_step(self.oid, byte);
         }
         self.length = self.length.checked_add(1).ok_or(Error::Length)?;
         Ok(())
@@ -365,14 +394,26 @@ impl Frame {
         }
     }
 
+    /// Whether the contents read so far are `expected`: the same number of
+    /// octets with the same big-endian value. An identifier too long for the
+    /// value never matches.
     fn is_oid(&self, expected: &[u8]) -> bool {
         let mut oid = Some(0u128);
-        for &byte in expected {
-            oid = oid
-                .and_then(|n| n.checked_mul(256))
-                .and_then(|n| n.checked_add(u128::from(byte)));
+        let mut index = 0;
+        while index < expected.len() {
+            let Some(&byte) = expected.get(index) else {
+                return false;
+            };
+            oid = oid_step(oid, byte);
+            index += 1;
         }
-        self.length == expected.len() && self.oid == oid
+        if self.length != expected.len() {
+            return false;
+        }
+        match (self.oid, oid) {
+            (Some(read), Some(wanted)) => read == wanted,
+            _ => false,
+        }
     }
     fn finish(&self) -> Result<(), Error> {
         use Kind::*;
@@ -513,12 +554,7 @@ impl Get {
                         .len()
                         .checked_sub(2)
                         .ok_or(Error::Length)?;
-                    let wanted = match frame.first {
-                        2 | 3 => width.checked_add(2),
-                        4 => width.checked_mul(2).and_then(|n| n.checked_add(2)),
-                        _ => return Err(Error::Bits),
-                    }
-                    .ok_or(Error::Length)?;
+                    let wanted = point_length(width, frame.first)?;
                     if frame.length != wanted {
                         return Err(Error::Length);
                     }

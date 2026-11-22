@@ -18,3 +18,9 @@ package protoTls where
 @[default_target] lean_lib TlsRecord
 
 @[default_target] lean_lib TlsCiphertext13
+
+@[default_target] lean_lib TlsWireRead
+
+@[default_target] lean_lib TlsBodies
+
+@[default_target] lean_lib TlsExtensions
