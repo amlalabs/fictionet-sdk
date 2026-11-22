@@ -6,6 +6,9 @@ import Http1RfcHeadWitness
 import Http1RfcFoldWitness
 import Http1RfcBodyWitness
 import Http1RfcRequestLine
+import Http1RfcH16
+import Http1RfcScheme
+import Http1RfcClass
 
 /-! # HTTP/1.1: the RFC acceptance test
 
@@ -139,6 +142,17 @@ open Http1Spec Http1Rfc
     have := hiff.mpr Witness.port80_valid
     cases this)
   (pin := 15130962290719504123)
+
+#rfc_acceptance port_rfc
+  (witness := ⟨Witness.port80, 0#usize, trivial⟩)
+  (mutant http1.uri.port := fun _ _ => ok 0#usize)
+  (refutes := fun claim => by
+    obtain ⟨e, he, hiff⟩ := claim Witness.port80 0#usize
+    simp only [ok.injEq] at he
+    subst he
+    exact absurd ((hiff 2 (by decide) Witness.port80_bound).mp
+      ((port_iff_digits _).mpr Witness.port80_digits)) (by decide))
+  (pin := 2803512914578882358)
 
 #rfc_acceptance media_type_rfc
   (witness := ⟨Witness.textPlain, trivial⟩)
@@ -438,6 +452,37 @@ open Http1Spec Http1Rfc
     ok { r with version := { r.version with major := 10#u8 } })
   (refutes := fun claim => Witness.version_refuted claim)
   (pin := 15054708861609347225)
+/-! ## The IPv6 pieces (RFC 3986 3.2.2: `h16 ":"`) -/
+
+#rfc_acceptance Http1Rfc.H16.piece_h16c
+  (witness := ⟨Http1Rfc.H16.aColon, trivial⟩)
+  (mutant http1.uri.piece := fun _ _ => ok { «at» := 2#usize, count := 1#usize, compressed := false, «open» := false, done := false, refused := true })
+  (refutes := fun claim => by
+    obtain ⟨r, hr, hiff⟩ := claim Http1Rfc.H16.aColon
+    simp only [ok.injEq] at hr
+    subst hr
+    exact absurd (hiff.mpr Http1Rfc.H16.aColon_h16c).1 (by decide))
+  (pin := 16809107114253632360)
+
+/-! ## The ABNF core rules DIGIT and HEXDIG (RFC 5234 B.1) -/
+
+#rfc_acceptance digit_rfc
+  (witness := ⟨0#u8, trivial⟩)
+  (mutant http1.class.is_digit := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := (claim 48#u8).mpr
+      ((http1_oneOf_single Http1Spec.isDigit (UInt8.ofNat (48#u8).val)).mpr (by decide))
+    simp at h)
+  (pin := 5474130310749356842)
+
+#rfc_acceptance hexdig_rfc
+  (witness := ⟨0#u8, trivial⟩)
+  (mutant http1.class.is_hex := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := (claim 48#u8).mpr
+      ((http1_oneOf_single Http1Spec.isHexdig (UInt8.ofNat (48#u8).val)).mpr (by decide))
+    simp at h)
+  (pin := 4902141695781656714)
 
 /-! ## Coverage of `Http1ProtoSpec`
 
@@ -476,17 +521,18 @@ The rules not covered yet, and what each needs:
 The other rules of `Http1ProtoSpec`, listed after those above, are not
 covered either, for these reasons, group by group:
 
-* ABNF building blocks (`lit`, `alt`, `cat`, `rep`, `star`, `opt`, `DIGIT`,
+* ABNF building blocks (`lit`, `alt`, `cat`, `rep`, `star`, `opt`,
   `RWS`, `BWS` and the like): no rule of their own; the grammars the
   accepted theorems state are built from them.
-* Parts of start-lines and URIs (`scheme`, `host`, `port`, `regName`, the IP
+* Parts of start-lines and URIs (`scheme`, `host`, `regName`, the IP
   address grammars, the paths, `query`, `Authority.Valid`, `AbsUri.Valid`,
   `AbsUri.httpHostOk`, `Target.Valid`, `reasonPhrase`): decided only inside
   `RequestLine.Valid`, `StatusLine.Valid` and `hostValue` (`request_line_rfc`,
   `status_line_rfc`, `host_value_rfc`). The readers of `uri.rs` for each
   part are bridged to this package's scanners, with no theorem stating one
-  part against its rule alone. `Target.fitsMethod` and `Version.Valid` have
-  their own theorems (`request_line_fits_method`, `request_line_version_valid`).
+  part against its rule alone, except `port` (`port_rfc`). `Target.fitsMethod`
+  and `Version.Valid` have their own theorems (`request_line_fits_method`,
+  `request_line_version_valid`).
 * Value grammars: `QuotedString`, `TokenOrQuoted`, `parameter(s)`,
   `TransferParameter` and `TransferCodingParseB` are read only inside
   `TransferEncodingValue` and `RecipientList` (`transfer_encoding_recv`,
@@ -513,6 +559,22 @@ covered either, for these reasons, group by group:
   persistence after errors, `hasObsFold` and the other `Inevitably` errors,
   what is delivered, status treatment, `Server*` and `Client*`): decided by
   `engines/http1` over a connection, not by this codec. -/
+
+/-! ## The scheme reader (RFC 3986 3.1) -/
+
+#rfc_acceptance scheme_rfc
+  (witness := ⟨Http1Rfc.SchemeWitness.httpW, 0#usize, trivial⟩)
+  (mutant http1.uri.scheme := fun _ frm => ok frm)
+  (refutes := fun claim => by
+    obtain ⟨r, hr, -, hmax⟩ := claim Http1Rfc.SchemeWitness.httpW 0#usize
+    change ok (0#usize) = ok r at hr
+    simp only [ok.injEq] at hr
+    subst hr
+    have h4 := hmax 4 (by decide)
+      (by rw [Http1Rfc.SchemeWitness.httpW, Http1Rfc.SchemeWitness.slice_val]; decide)
+      Http1Rfc.SchemeWitness.http_scheme
+    simp at h4)
+  (pin := 18281069963536695668)
 
 #rfc_coverage (spec := Http1ProtoSpec)
   Http1Spec.ChunkSizeLine => chunk_line_bytes_decode
@@ -601,22 +663,22 @@ covered either, for these reasons, group by group:
   Http1Spec.opt => not covered
   Http1Spec.OptElem => not covered
   Http1Spec.ALPHA => not covered
-  Http1Spec.DIGIT => not covered
-  Http1Spec.HEXDIG => not covered
+  Http1Spec.DIGIT => digit_rfc
+  Http1Spec.HEXDIG => hexdig_rfc
   Http1Spec.RWS => not covered
   Http1Spec.BWS => not covered
   -- parts of start-lines and URIs
-  Http1Spec.scheme => not covered
+  Http1Spec.scheme => scheme_rfc
   Http1Spec.userinfo => not covered
   Http1Spec.host => not covered
-  Http1Spec.port => not covered
+  Http1Spec.port => port_rfc
   Http1Spec.regName => not covered
   Http1Spec.ipLiteral => not covered
   Http1Spec.ipv4address => not covered
   Http1Spec.ipv6address => not covered
   Http1Spec.ipvFuture => not covered
   Http1Spec.h16 => not covered
-  Http1Spec.h16c => not covered
+  Http1Spec.h16c => Http1Rfc.H16.piece_h16c
   Http1Spec.h16pre => not covered
   Http1Spec.ls32 => not covered
   Http1Spec.dcolon => not covered
