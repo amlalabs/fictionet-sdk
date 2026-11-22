@@ -20,15 +20,13 @@ set_option maxRecDepth 8192
 /- You can remove the following line by using the CLI option `-all-computable`: -/
 noncomputable section
 
-namespace fictionet_proto_http3
-/-- [core::option::{core::option::Option<T>}::filter]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::option::Option<@T>}::filter]
-    Visibility: public -/
-@[rust_fun "core::option::{core::option::Option<@T>}::filter"]
-axiom core.option.Option.filter
-  {T : Type _} {P : Type _} (opsfunctionFnOncePTupleSharedTBoolInst :
-  core.ops.function.FnOnce P T Bool) :
-  Option T → P → Result (Option T)
+namespace fictionet_proto_ssh
+/-- [fictionet_proto_ssh::ssh::alphanumeric]:
+    Source: 'protocols/ssh/src/ssh.rs' -/
+def ssh.alphanumeric (octet : Std.U8) : Result Bool := do
+  let i ← lift (octet ||| 32#u8)
+  let i1 ← lift (octet ||| 32#u8)
+  ok (((i >= 97#u8) && (i1 <= 122#u8)) || ((octet >= 48#u8) && (octet <=
+    57#u8)))
 
-end fictionet_proto_http3
+end fictionet_proto_ssh

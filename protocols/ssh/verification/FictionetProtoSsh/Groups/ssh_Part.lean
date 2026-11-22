@@ -20,15 +20,20 @@ set_option maxRecDepth 8192
 /- You can remove the following line by using the CLI option `-all-computable`: -/
 noncomputable section
 
-namespace fictionet_proto_http3
-/-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
-    Visibility: public -/
-@[rust_fun
-  "core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch"]
-axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
-  {T : Type _} :
-  Option T → Result (core.ops.control_flow.ControlFlow (Option Never) T)
+namespace fictionet_proto_ssh
+/-- [fictionet_proto_ssh::ssh::Part]
+    Source: 'protocols/ssh/src/ssh.rs' -/
+@[discriminant isize]
+inductive ssh.Part where
+| Local : ssh.Part
+| Domain : ssh.Part
 
-end fictionet_proto_http3
+/-- [fictionet_proto_ssh::ssh::NameState]
+    Source: 'protocols/ssh/src/ssh.rs' -/
+structure ssh.NameState where
+  name_len : Std.Usize
+  part : ssh.Part
+  label_len : Std.Usize
+  last : Std.U8
+
+end fictionet_proto_ssh
