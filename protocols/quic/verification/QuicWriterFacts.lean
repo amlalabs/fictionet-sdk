@@ -1,4 +1,5 @@
 import QuicReaderFacts
+import CodecMeaning.Checksum
 
 /-! # The QUIC writer: the steps
 
@@ -84,45 +85,6 @@ theorem beBytes_drop (n : Nat) : ∀ (m k : Nat), (Wire.beBytes (m + k) n).drop 
     rw [show m + 1 + k = (m + k) + 1 by omega, Wire.beBytes, List.drop_succ_cons]
     exact beBytes_drop n m k
 
-/-! The next three are `CodecMeaning.leBits`, `fromLEBytes_toNat` and
-`fromBEBytes_toNat` of `codec/verification/meaning` (`Checksum.lean`),
-copied: requiring that package here would add a dependency that the
-generated Lake manifests of existing builds do not list. -/
-
-/-- The number whose little-endian bytes are the list. -/
-def leBits : List (BitVec 8) → Nat
-  | [] => 0
-  | b :: l => b.toNat + 256 * leBits l
-
-theorem fromLEBytes_toNat : ∀ (l : List (BitVec 8)),
-    (BitVec.fromLEBytes l).toNat = leBits l
-  | [] => by simp [BitVec.fromLEBytes, leBits]
-  | x :: l => by
-    have ih := fromLEBytes_toNat l
-    have hlt := (BitVec.fromLEBytes l).isLt
-    have hx := x.isLt
-    simp only [BitVec.fromLEBytes, BitVec.toNat_or, BitVec.toNat_setWidth,
-      BitVec.toNat_shiftLeft, leBits, List.length_cons]
-    have h1 : 2 ^ 8 ≤ 2 ^ (8 * (l.length + 1)) := Nat.pow_le_pow_right (by norm_num) (by omega)
-    have h0 : 2 ^ (8 * l.length) ≤ 2 ^ (8 * (l.length + 1)) :=
-      Nat.pow_le_pow_right (by norm_num) (by omega)
-    have h2 : 2 ^ (8 * (l.length + 1)) = 2 ^ (8 * l.length) * 2 ^ 8 := by
-      rw [← pow_add]; ring_nf
-    rw [Nat.mod_eq_of_lt (lt_of_lt_of_le hx h1), Nat.mod_eq_of_lt (lt_of_lt_of_le hlt h0),
-      Nat.shiftLeft_eq, Nat.mod_eq_of_lt (by rw [h2]; exact Nat.mul_lt_mul_of_pos_right hlt (by norm_num)),
-      Nat.lor_comm, ← Nat.shiftLeft_eq, ← Nat.shiftLeft_add_eq_or_of_lt hx, Nat.shiftLeft_eq, ih]
-    ring
-
-theorem leBits_map (l : List U8) : leBits (l.map U8.bv) = Wire.leNat l := by
-  induction l with
-  | nil => rfl
-  | cons b l ih => simp only [List.map_cons, leBits, Wire.leNat, ih]; rfl
-
-theorem fromBEBytes_toNat (l : List U8) :
-    (BitVec.fromBEBytes (l.map U8.bv)).toNat = Wire.beNat l := by
-  rw [BitVec.fromBEBytes, BitVec.toNat_cast, ← List.map_reverse, fromLEBytes_toNat, leBits_map,
-    Wire.leNat_eq_beNat_reverse, List.reverse_reverse]
-
 /-- A 64-bit number's bytes are its eight network-order digits. -/
 theorem u64_to_be_bytes (x : U64) :
     (core.num.U64.to_be_bytes x).val = Wire.beBytes 8 x.val := by
@@ -132,7 +94,7 @@ theorem u64_to_be_bytes (x : U64) :
     have mapped : (x.bv.toBEBytes.map (@UScalar.mk .U8)).map U8.bv = x.bv.toBEBytes := by
       rw [List.map_map]
       exact List.map_id _
-    rw [digits, ← fromBEBytes_toNat, mapped]
+    rw [digits, ← CodecMeaning.fromBEBytes_toNat, mapped]
     rw [BitVec.fromBEBytes, BitVec.toNat_cast, BitVec.toBEBytes, List.reverse_reverse]
     rw [BitVec.fromLEBytes_toLEBytes (w := 64) (by decide)]
     rfl

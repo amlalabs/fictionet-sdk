@@ -276,15 +276,49 @@ open fictionet_proto_modbus ModbusRfcCheck
     simp at he)
   (pin := 15861690034265901231)
 
+#rfc_acceptance ModbusRfc.encode_exception_decodes_rfc
+  (witness := ⟨.readCoils 0 1, by unfold Modbus.Request.Valid Modbus.Request.FieldsValid; decide,
+    0#u8, 0#u8, trivial⟩)
+  (mutant modbus.encode_exception := fun _ _ => ok none)
+  (refutes := by
+    intro h
+    obtain ⟨out, ho, hm⟩ := h (.readCoils 0 1)
+      (by unfold Modbus.Request.Valid Modbus.Request.FieldsValid; decide) 131#u8 2#u8
+    rw [Result.ok.injEq] at ho
+    subst ho
+    exact absurd hm.1 (by decide))
+  (pin := 3632668718950781913)
+
+#rfc_acceptance ModbusRfc.encode_mask_write_response_rfc
+  (witness := ⟨⟨be 0#u8 0#u8, be 0#u8 0#u8, be 0#u8 0#u8⟩, trivial⟩)
+  (mutant modbus.encode_mask_write := fun _ => ok none)
+  (refutes := by
+    intro h
+    obtain ⟨e, he, -⟩ := h ⟨be 0#u8 0#u8, be 0#u8 0#u8, be 0#u8 0#u8⟩
+    simp at he)
+  (pin := 4537924299166325245)
+
 /- `decodeRequest` is covered for the function codes the crate reads:
 1-8, 11, 12, 15-17, 20, 22-24 and 43; Write File Record (21) has no reader
 in the crate. `encodeRequest` is covered for 1-4 and 22, the requests the
-crate encodes. `decodeResponse` is covered for the responses to 1-4, and
-`EncodesResponse` for the exception responses, the only responses the crate
-writes. `Request.Valid` is covered for the read requests (1-4), the only
+crate encodes. `decodeResponse` is covered for the responses to 1-4.
+`EncodesResponse` is covered for the responses the crate writes: the
+exception responses (`encode_exception_decodes_rfc`, on every input, and
+`encode_exception_response_rfc`) and the normal response to Mask Write
+Register (`encode_mask_write_response_rfc`). The exception encoder takes
+the exception function byte from its caller and does not build it from a
+request. `Request.Valid` is covered for the read requests (1-4), the only
 requests the crate refuses to encode.
 
+`exceptionFunctionCode` is a function, not a rule, and is not listed. The
+crate adds 0x80 only in the response reader, which `read_response_rfc`
+checks through `decodeResponse`.
+
 Not covered, with the reason:
+- `RequestFunctionCode`: the crate has no code that reads or chooses a
+  request function code. Each request reader and encoder takes its function
+  as a Rust enum, and the exception encoder takes the exception byte
+  already formed. The dispatch on the function byte is the engine's.
 - `RequestPaddingZero`: the crate writes no Write Multiple Coils request,
   the one request the rule constrains.
 - `UserDefinedCode`: the crate has no reader or encoder for user-defined
@@ -303,13 +337,12 @@ Not covered, with the reason:
   Modbus.encodeRequest => ModbusRfc.encode_read_rfc
   Modbus.EncodesRequest => ModbusRfc.encode_read_rfc
   Modbus.decodeResponse => ModbusRfc.read_response_rfc
-  Modbus.EncodesResponse => ModbusRfc.encode_exception_response_rfc
+  Modbus.EncodesResponse => ModbusRfc.encode_exception_decodes_rfc
   Modbus.EncodesAdu => ModbusRfc.encode_adu_encodes_rfc
   Modbus.readStream => ModbusRfc.frame_stream_rfc
   Modbus.Request.Valid => ModbusRfc.encode_read_valid_rfc
   Modbus.Request.FieldsValid => ModbusRfc.encode_read_valid_rfc
-  Modbus.RequestFunctionCode => ModbusRfc.encode_exception_request_code_rfc
-  Modbus.exceptionFunctionCode => ModbusRfc.encode_exception_request_code_rfc
+  Modbus.RequestFunctionCode => not covered
   Modbus.RequestPaddingZero => not covered
   Modbus.UserDefinedCode => not covered
   Modbus.UnitIdOk => not covered

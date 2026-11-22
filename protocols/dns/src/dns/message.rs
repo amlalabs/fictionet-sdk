@@ -2000,8 +2000,8 @@ impl ReadMessage {
             || (self.section != 0 && self.have >= 2 && self.fixed[0] == 0 && self.fixed[1] == 41)
     }
 
-    fn advance(&mut self) {
-        while self.counts.get(self.section).copied() == Some(0) {
+    const fn advance(&mut self) {
+        while self.section < self.counts.len() && self.counts[self.section] == 0 {
             self.section = self.section.saturating_add(1);
         }
         self.stage = if self.section >= 4 {
@@ -2174,7 +2174,7 @@ impl ReadMessage {
             return 0;
         };
         // TYPE stays in view for `opt_present`.
-        if let (Some(&high), Some(&low)) = (fixed.first(), fixed.get(1)) {
+        if let (Some(&high), Some(&low)) = (fixed.get(0), fixed.get(1)) {
             self.fixed[0] = high;
             self.fixed[1] = low;
         }
@@ -2239,13 +2239,15 @@ impl ReadMessage {
         let Some(part) = bytes.get(..count) else {
             return 0;
         };
-        let Some((last, before)) = part.split_last() else {
+        let Some(skipped) = count.checked_sub(1) else {
             return 0;
         };
-        let skipped = before.len();
+        let Some(&last) = part.get(skipped) else {
+            return 0;
+        };
         self.offset = self.offset.saturating_add(skipped);
         self.data.skip(skipped);
-        self.byte(*last);
+        self.byte(last);
         count
     }
 
@@ -2261,7 +2263,7 @@ impl ReadMessage {
         if taken != 0 {
             return taken;
         }
-        let Some(&byte) = bytes.first() else {
+        let Some(&byte) = bytes.get(0) else {
             return 0;
         };
         self.byte(byte);
@@ -2921,17 +2923,14 @@ impl NameScan {
     ) -> usize {
         let mut taken = 0;
         while matches!(self.result, Ok(false)) {
-            let Some(rest) = bytes.get(taken..) else {
-                return taken;
-            };
-            let Some(&byte) = rest.first() else {
+            let Some(&byte) = bytes.get(taken) else {
                 return taken;
             };
             if self.left == 0 {
                 self.byte(byte, offset.saturating_add(taken), lengths, labels);
                 taken += 1;
             } else {
-                let count = rest.len().min(usize::from(self.left));
+                let count = (bytes.len() - taken).min(usize::from(self.left));
                 self.left = self.left.saturating_sub(count as u8);
                 taken += count;
             }

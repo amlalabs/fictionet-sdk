@@ -10,10 +10,10 @@ public import FictionetProtoIp.Groups.icmp_HEADER_MAX
 public import FictionetProtoIp.Groups.icmp_ReadHeader
 public import FictionetProtoIp.Groups.icmp_PutHeader
 public import FictionetProtoIp.Groups.icmp_check_sent_code
+public import FictionetProtoIp.Groups.icmp_header_length
 public import FictionetProtoIp.Groups.icmp_put_next_hop_mtu
 public import FictionetProtoIp.Groups.icmp_put_echo
 public import FictionetProtoIp.Groups.icmp_kind_and_code
-public import FictionetProtoIp.Groups.icmp_header_length
 public import FictionetProtoIp.Groups.icmp_check_received_code
 public import FictionetProtoIp.Groups.icmp_next_hop_mtu
 public import FictionetProtoIp.Groups.icmp_ReadHeader_header_byte
