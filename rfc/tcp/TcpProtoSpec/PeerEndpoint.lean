@@ -114,7 +114,7 @@ theorem peerWit_closeReport : CloseReportOk peerWit := by
   · intro t c h hc
     peer_at i h
     obtain ⟨rfl, rfl⟩ := h
-    exact ⟨52, rfl⟩
+    exact ⟨19, 52, by decide +kernel, rfl⟩
 
 theorem peerWit_rttClear : RttClearOk ecfg.rto peerAgreed peerWit := by
   unfold RttClearOk
@@ -141,7 +141,7 @@ theorem peerWit_rttSamples : RttSamplesOk peerAgreed peerWit := by
   intro k t r h
   peer_at k h
   · obtain ⟨rfl, rfl⟩ := h
-    refine ⟨helloTaken, peerRecvMore, by decide, rfl, by decide +kernel, 2, synAckSent, peerSendMore,
+    refine ⟨3, helloTaken, peerRecvMore, by decide +kernel, rfl, by decide +kernel, 2, synAckSent, peerSendMore,
       by decide, rfl, by decide +kernel, ⟨5000, by decide +kernel⟩, rfl, .inl ?_⟩
     intro j hj hji z m hz hs
     have hj3 : j < 3 := hj
@@ -150,7 +150,7 @@ theorem peerWit_rttSamples : RttSamplesOk peerAgreed peerWit := by
       exact hz
     peer_at j hz'
   · obtain ⟨rfl, rfl⟩ := h
-    refine ⟨worldAckTaken, peerRecvMore, by decide, rfl, by decide +kernel, 8, worldSent, peerSendMore,
+    refine ⟨9, worldAckTaken, peerRecvMore, by decide +kernel, rfl, by decide +kernel, 8, worldSent, peerSendMore,
       by decide, rfl, by decide +kernel, ⟨5001, by decide +kernel⟩, rfl, .inl ?_⟩
     intro j hj hji z m hz hs
     have hj9 : j < 9 := hj
@@ -162,7 +162,7 @@ theorem peerWit_rttSamples : RttSamplesOk peerAgreed peerWit := by
       obtain ⟨rfl, rfl⟩ := hz'
       exact forall_occupies _ _ (by decide +kernel)
   · obtain ⟨rfl, rfl⟩ := h
-    refine ⟨lastAckTaken, peerRecvMore, by decide, rfl, by decide +kernel, 15, peerFinSent, peerSendMore,
+    refine ⟨16, lastAckTaken, peerRecvMore, by decide +kernel, rfl, by decide +kernel, 15, peerFinSent, peerSendMore,
       by decide, rfl, by decide +kernel, ⟨5007, by decide +kernel⟩, rfl, .inl ?_⟩
     intro j hj hji z m hz hs
     have hj16 : j < 16 := hj
@@ -183,9 +183,9 @@ theorem peerWit_rttPerRtt : RttPerRttOk peerAgreed peerWit := by
   all_goals obtain ⟨rfl, rfl⟩ := hx
   all_goals
     first
-    | exact ⟨4, by decide, by decide, _, _, rfl⟩
-    | exact ⟨10, by decide, by decide, _, _, rfl⟩
-    | exact ⟨17, by decide, by decide, _, _, rfl⟩
+    | (refine ⟨4, by decide, ?_, _, _, rfl⟩; decide +kernel)
+    | (refine ⟨10, by decide, ?_, _, _, rfl⟩; decide +kernel)
+    | (refine ⟨17, by decide, ?_, _, _, rfl⟩; decide +kernel)
 
 /-- No two segments `peerWit` sends occupy a common position. -/
 theorem peerWit_r1 : R1Ok ecfg peerAgreed peerWit := by

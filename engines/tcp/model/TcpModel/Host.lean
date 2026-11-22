@@ -3,7 +3,7 @@ import TcpModel.Conn
 /-! # One TCP host
 
 A host's connection records, each in a slot named by a handle (RFC 9293
-§3.3.1: "A pair of sockets uniquely identifies each connection"), between
+§3.4.1: "A connection is defined by a pair of sockets"), between
 IP below and the applications above, on the shared records of
 `TcpModel.Wire`.
 

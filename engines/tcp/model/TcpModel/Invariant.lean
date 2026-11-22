@@ -18,9 +18,10 @@ record's log in every reachable state.
   taken exactly in CLOSE-WAIT, CLOSING, LAST-ACK and TIME-WAIT.
 * The receive side: RCV.NXT is `rfc/tcp`'s, nothing is queued, `rcvdData`
   counts exactly the octets taken in order (those RECEIVE returned, then
-  those ready), each of them is the octet a segment taken carried at its
-  sequence number (`Prov`), and every window this side announced ends no
-  later than RCV.NXT + RCV.WND (`Acks`). -/
+  those ready), `rfc/tcp`'s receiver octets (`recvOctets`) hold nothing out
+  of order and have exactly those octets as the stream RCV.NXT advanced
+  over (`Octs`), and every window this side announced ends no later than
+  RCV.NXT + RCV.WND (`Acks`). -/
 
 namespace TcpModel.Inv
 
@@ -53,12 +54,12 @@ theorem view_rcvWnd (t : Tcb) : (view t).rcvWnd = t.rcvWnd := rfl
 /-- The octets taken in order: those RECEIVE returned, then those ready. -/
 def stream (log : Log) (v : View) : Octets := receivedStream log ++ v.rcvBuf
 
-/-- Each octet taken in order is the octet a segment taken carried at its
-sequence number. -/
-def Prov (log : Log) (v : View) : Prop :=
-  ∀ k < (stream log v).length, ∃ r ∈ rxs (proj log), r.taken = true ∧ ∃ j < r.seg.data.length,
-    r.seg.firstDataSeq + UInt32.ofNat j = v.irs + 1 + UInt32.ofNat k ∧
-    r.seg.data.getD j 0 = (stream log v).getD k 0
+/-- `rfc/tcp`'s receiver octets after the log (`recvOctets`): nothing held
+out of order, and the stream RCV.NXT advanced over is the octets taken in
+order, each the octet the receiver took at its sequence number while it was
+new. -/
+def Octs (a : Agreed) (log : Log) (v : View) : Prop :=
+  recvOctets a (proj log) = ⟨[], (stream log v).map some⟩
 
 /-- Every window this side announced ends no later than RCV.NXT + RCV.WND,
 and starts at most a segment and a FIN before RCV.NXT. -/
@@ -90,7 +91,7 @@ structure Core (a : Agreed) (v : View) (log : Log) : Prop where
     receiveState a (proj log) = some (rstate v) ∧
     rcvdData a (proj log) = (stream log v).length ∧
     v.rcvNxt = v.irs + 1 + UInt32.ofNat (stream log v).length + (if v.peerFin then 1 else 0) ∧
-    Prov log v ∧ Acks a log v
+    Octs a log v ∧ Acks a log v
   listen : v.phase = .listen → (sndState a (proj log)).iss = none
 
 /-! ## The log grows by entries that are no event and no RECEIVE -/
@@ -130,7 +131,7 @@ theorem core_congr {a : Agreed} {v : View} {log log' : Log} (h : Core a v log)
     · rw [h2]; exact q2
     · rw [h2, hs]; exact q3
     · rw [hs]; exact q4
-    · unfold Prov; rw [hs, h2]; exact q5
+    · unfold Octs; rw [hs, h2]; exact q5
     · unfold Acks; rw [h2]; exact q6
 
 /-- Entries that are no protocol event and no RECEIVE keep the relation. -/
@@ -303,10 +304,9 @@ theorem core_sent_rest {a : Agreed} {v v' : View} {log : Log} (h : Core a v log)
     · rw [rcvdData_concat, hsr.2, hst, q3]
       rfl
     · rw [hst, hrn, hirs, hpf]; exact q4
-    · intro k hk
-      rw [hst] at hk ⊢
-      rw [hp, rxs_sent, hirs]
-      exact q5 k hk
+    · unfold Octs
+      rw [hst, hp]
+      exact octets_sent a (proj log) x _ q5
     · intro w hw'
       rw [hp, sentAcks_sent] at hw'
       split at hw'
@@ -429,20 +429,16 @@ theorem core_receive {a : Agreed} {v : View} {log : Log} (h : Core a v log) (now
   -- The RECEIVE entry is one `ReceiveDataOk` allows.
   have hbody : recvBody a (log, .user now (.receive d)) := by
     show (receivedStream log).length + d.length ≤ rcvdData a (proj log) ∧
-      (d ≠ [] → ∃ ps, peerSyn (proj log) = some ps ∧
-        ∀ i < d.length, ∃ r ∈ rxs (proj log), r.taken = true ∧ ∃ j < r.seg.data.length,
-          r.seg.firstDataSeq + UInt32.ofNat j =
-            ps.seg.header.seq + 1 + UInt32.ofNat ((receivedStream log).length + i) ∧
-          r.seg.data.getD j 0 = d.getD i 0)
+      ∀ i < d.length, (peerOctets a (proj log))[(receivedStream log).length + i]? = some (some (d.getD i 0))
     cases hps : peerSyn (proj log) with
     | none =>
       obtain ⟨-, q2, q3, -, q5⟩ := r9 hps
       have hd0 : d = [] := by rw [hd, q2, List.take_nil]
       rw [hd0, q3, q5]
-      exact ⟨le_refl _, fun h => absurd rfl h⟩
+      exact ⟨le_refl _, fun i hi => absurd hi (by simp)⟩
     | some ps =>
-      obtain ⟨q1, -, q3, -, q5, -⟩ := r10 ps hps
-      refine ⟨?_, fun _ => ⟨ps, rfl, fun i hi => ?_⟩⟩
+      obtain ⟨-, -, q3, -, q5, -⟩ := r10 ps hps
+      refine ⟨?_, fun i hi => ?_⟩
       · rw [q3]
         simp only [stream, List.length_append, hd, List.length_take]
         omega
@@ -450,10 +446,14 @@ theorem core_receive {a : Agreed} {v : View} {log : Log} (h : Core a v log) (now
           simp only [stream, List.length_append]
           simp only [hd, List.length_take] at hi
           omega
-        obtain ⟨r, hr, hrt, j, hj, hseq, hdat⟩ := q5 _ hk
-        refine ⟨r, hr, hrt, j, hj, by rw [hseq, q1], ?_⟩
-        rw [hdat]
-        exact getD_after _ _ i count hi
+        have e : (stream log v).getD ((receivedStream log).length + i) 0 = d.getD i 0 :=
+          getD_after _ _ i count hi
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk, Option.getD_some] at e
+        have hq : peerOctets a (proj log) = (stream log v).map some := by
+          unfold peerOctets
+          rw [show recvOctets a (proj log) = _ from q5]
+        rw [hq, List.getElem?_map, List.getElem?_eq_getElem hk, e]
+        rfl
   refine ⟨(receiveDataOk_concat a log _).2 ⟨r1, hbody⟩, by rw [hp]; exact r2, by rw [hp]; exact r3,
     by rw [hp]; exact r4, by rw [hp]; exact r5, by rw [hp]; exact r6, by rw [hp]; exact r7, r8, ?_, ?_,
     by rw [hp]; exact r11⟩
@@ -466,10 +466,9 @@ theorem core_receive {a : Agreed} {v : View} {log : Log} (h : Core a v log) (now
     intro ps hps
     obtain ⟨q1, q2, q3, q4, q5, q6⟩ := r10 ps hps
     refine ⟨q1, q2, by rw [hst]; exact q3, by rw [hst]; exact q4, ?_, ?_⟩
-    · intro k hk
-      rw [hst] at hk ⊢
-      rw [hp]
-      exact q5 k hk
+    · unfold Octs
+      rw [hst, hp]
+      exact q5
     · intro w hw'
       rw [hp] at hw'
       obtain ⟨k, hk, e1, e2⟩ := q6 w hw'
@@ -549,10 +548,13 @@ theorem core_unprocessed {a : Agreed} {v : View} {log : Log} (h : Core a v log) 
     have hs := stays_sim a (proj log) r v.rcvNxt _ v.peerFin q2 (Or.inl ht) hq
       (fun hf => by simp [hf])
     refine ⟨q1, hs.1, by rw [rcvdData_concat, hs.2, hst, q3]; rfl, by rw [hst]; exact q4, ?_, ?_⟩
-    · intro k hk
-      rw [hst] at hk ⊢
-      obtain ⟨r', hr', rest⟩ := q5 k hk
-      exact ⟨r', by rw [hp, rxs_received]; exact List.mem_append_left _ hr', rest⟩
+    · unfold Octs
+      rw [hst, hp]
+      refine octets_still a (proj log) r _ q5 fun c hc => ?_
+      rw [hs.1, Option.some.injEq] at hc
+      subst hc
+      rw [q2]
+      exact ⟨rfl, rfl⟩
     · intro w hw
       rw [hp] at hw
       obtain ⟨e1, e2⟩ := acks_received r hN (by rw [hps]; rfl) q6 w hw
@@ -764,22 +766,24 @@ theorem core_inorder {a : Agreed} {v v' : View} {log : Log} (h : Core a v log)
     · rw [h'nxt, hst, h'irs, h'pf, List.length_append, hX]
       rw [hpf] at q4
       exact nxt_step _ _ _ _ _ q4
-    · intro k hk
-      rw [hst, List.length_append, hX] at hk
-      rw [hst, hp, rxs_received, h'irs]
-      by_cases hk' : k < (stream log v).length
-      · obtain ⟨r', hr', rest1, j, hj, e1, e2⟩ := q5 k hk'
-        exact ⟨r', List.mem_append_left _ hr', rest1, j, hj, e1,
-          by rw [e2, getD_append_left' _ _ k hk']⟩
-      · obtain ⟨i, rfl⟩ : ∃ i, k = (stream log v).length + i := ⟨k - (stream log v).length, by omega⟩
-        have hi : i < c.1 := by omega
-        have hpos := hposF (by omega)
-        refine ⟨r, List.mem_append_right _ (List.mem_singleton_self r), htaken,
-          (v.rcvNxt - r.seg.firstDataSeq).toNat + i, by omega, ?_, ?_⟩
-        · rw [← off_add, first_add_skip, q4, hpf]
-          simp only [Bool.false_eq_true, ↓reduceIte, UInt32.add_zero]
-          rw [off_add]
-        · rw [getD_append_right', hXdef, getD_drop_take _ _ _ _ hi]
+    · unfold Octs
+      rw [hst, hp, List.map_append, hXdef]
+      have hL : r.seg.data.length ≤ r.seg.segLen := by
+        simp only [Segment.segLen, hsyn]
+        split <;> omega
+      have hfds : r.seg.firstDataSeq = r.seg.header.seq := by simp [Segment.firstDataSeq, hsyn]
+      have hlenc : c.1 ≤ r.seg.data.length - (v.rcvNxt - r.seg.firstDataSeq).toNat := by
+        rcases Nat.eq_zero_or_pos c.1 with h0 | h0
+        · omega
+        · exact hposF h0
+      refine octets_take a (proj log) r _ v.rcvNxt c (v.rcvNxt - r.seg.firstDataSeq).toNat q5
+        (by rw [hrs0]; rfl) htaken hrs (by omega) (fun k hk => ?_) (fun k hk => ?_) hlenc
+      · rw [mem_positions_synced a (proj log) r hps, hN, hW, window_iff a (proj log) v.rcvNxt v.rcvWnd hWb q6,
+          off_sub _ k (by omega)]
+        refine ⟨⟨(v.rcvNxt - r.seg.firstDataSeq).toNat + k, by omega, ?_⟩, by omega⟩
+        rw [← off_add, ← hfds, first_add_skip]
+      · unfold octetAt
+        rw [sub_add_off _ _ k (by omega)]
     · intro w hw
       rw [hp] at hw
       obtain ⟨e1, e2⟩ := acks_received r hN hps q6 w hw
@@ -826,11 +830,13 @@ theorem core_frozen {a : Agreed} {v v' : View} {log : Log} (h : Core a v log)
     · rw [hst, h'nxt, h'irs, h'pf]
       rw [hpf] at q4
       exact q4
-    · intro k hk
-      rw [hst] at hk ⊢
-      rw [hp, rxs_received, h'irs]
-      obtain ⟨r', hr', rest⟩ := q5 k hk
-      exact ⟨r', List.mem_append_left _ hr', rest⟩
+    · unfold Octs
+      rw [hst, hp]
+      refine octets_still a (proj log) r _ q5 fun c hc => ?_
+      rw [hs.1, Option.some.injEq] at hc
+      subst hc
+      rw [q2]
+      exact ⟨rfl, rfl⟩
     · intro w hw'
       rw [hp] at hw'
       obtain ⟨e1, e2⟩ := acks_received r hN hps q6 w hw'
@@ -939,14 +945,35 @@ theorem core_first {a : Agreed} {v v' : View} {log : Log} (h : Core a v log)
         (by rw [off_zero]; simp)
       rw [Nat.zero_add] at this
       exact this
-    · intro k hk
-      rw [hst, hX] at hk
-      rw [hst, hp, rxs_received, h'irs]
-      have hpos := hposF (by omega)
-      refine ⟨r, List.mem_append_right _ (List.mem_singleton_self r), htaken,
-        (r.seg.header.seq + 1 - r.seg.firstDataSeq).toNat + k, by omega, ?_, ?_⟩
-      · rw [← off_add, first_add_skip]
-      · rw [hXdef, getD_drop_take _ _ _ _ hk]
+    · unfold Octs
+      rw [hst, hp, hXdef]
+      have hfds : r.seg.firstDataSeq = r.seg.header.seq + 1 := by simp [Segment.firstDataSeq, hsyn]
+      have hskip : (r.seg.header.seq + 1 - r.seg.firstDataSeq).toNat = 0 := by
+        rw [hfds, UInt32.sub_self]; rfl
+      have hL : r.seg.segLen = 1 + r.seg.data.length + (if r.seg.header.flags.fin then 1 else 0) := by
+        simp [Segment.segLen, hsyn]; omega
+      have hlenc : c.1 ≤ r.seg.data.length - (r.seg.header.seq + 1 - r.seg.firstDataSeq).toNat := by
+        rcases Nat.eq_zero_or_pos c.1 with h0 | h0
+        · omega
+        · exact hposF h0
+      rw [hskip] at hlenc
+      have hWb : v.rcvWnd ≤ 65535 := Nat.min_le_right _ _
+      have hpos : ∀ k < c.1, r.seg.header.seq + 1 + UInt32.ofNat k ∈ receivePositions a (proj log) r := by
+        intro k hk
+        rw [mem_positions_first a (proj log) r hps]
+        refine ⟨⟨k + 1, by rw [hL]; split <;> omega, by rw [one_off]⟩, fun he => ?_⟩
+        have h2 := congrArg (fun z => (z - r.seg.header.seq).toNat) he
+        simp only [one_off, UInt32.sub_self] at h2
+        rw [off_sub _ _ (by omega)] at h2
+        simp at h2
+      have hoct : ∀ k < c.1, octetAt r.seg (r.seg.header.seq + 1 + UInt32.ofNat k) =
+          r.seg.data[(r.seg.header.seq + 1 - r.seg.firstDataSeq).toNat + k]? := by
+        intro k hk
+        unfold octetAt
+        rw [sub_add_off _ _ k (by rw [hskip]; omega)]
+      rw [octets_take a (proj log) r [] (r.seg.header.seq + 1) c
+        (r.seg.header.seq + 1 - r.seg.firstDataSeq).toNat (octets_of_none a _ q1)
+        (by rw [q1]; rfl) htaken hrs (by omega) hpos hoct (by rw [hskip]; exact hlenc), List.nil_append]
     · intro w hw
       rw [hp, sentAcks_first a _ r hps, q4] at hw
       simp at hw
@@ -998,9 +1025,13 @@ theorem core_peerSyn {a : Agreed} {v v' : View} {log : Log} (h : Core a v log)
     · rw [h'rn, hst, h'irs, h'pf]
       simp only [List.length_nil, Bool.false_eq_true, ↓reduceIte, UInt32.add_zero]
       rw [off_zero]
-    · intro k hk
-      rw [hst] at hk
-      simp at hk
+    · unfold Octs
+      rw [hst, hp]
+      refine octets_still a (proj log) r [] (octets_of_none a _ q1) fun c hc => ?_
+      rw [hrs, Option.some.injEq] at hc
+      subst hc
+      rw [q1]
+      exact ⟨rfl, rfl⟩
     · intro w hw
       rw [hp, sentAcks_first a _ r hps, q4] at hw
       simp at hw
@@ -1069,10 +1100,9 @@ theorem core_snd {a : Agreed} {v v' : View} {log : Log} (h : Core a v log) (hsa 
     obtain ⟨q1, q2, q3, q4, q5, q6⟩ := r10 ps hps
     refine ⟨by rw [h3]; exact q1, by rw [hrst]; exact q2, by rw [hst]; exact q3,
       by rw [hst, h4, h3, h7]; exact q4, ?_, ?_⟩
-    · intro k hk
-      rw [hst] at hk ⊢
-      rw [h3]
-      exact q5 k hk
+    · unfold Octs
+      rw [hst]
+      exact q5
     · intro w hw'
       obtain ⟨k, hk, e1, e2⟩ := q6 w hw'
       exact ⟨k, hk, by rw [e1, h4], by rw [hw]; exact e2⟩
