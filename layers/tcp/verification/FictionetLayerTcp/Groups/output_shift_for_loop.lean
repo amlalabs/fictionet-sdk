@@ -20,7 +20,8 @@ public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
-public import FictionetLayerTcp.Groups.ring_Ring_room
+public import FictionetLayerTcp.Groups.ring_Ring_capacity
+public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Early_clear
@@ -32,8 +33,8 @@ public import FictionetLayerTcp.Groups.ends_of
 public import FictionetLayerTcp.Groups.Tcp_next_iss
 public import FictionetLayerTcp.Groups.Match
 public import FictionetLayerTcp.Groups.Tcp_owe
+public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.output_Conn_retransmit_timeout
-public import FictionetLayerTcp.Groups.ring_Ring_capacity
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -206,9 +207,16 @@ def arrive_row
   (now : Std.U64) :
   Result (arrive.Reply × (conn.Conn B))
   := do
+  let i ← if now > row.now
+            then ok now
+            else ok row.now
+  let b ← seq.reached row.timers.wake now
   let row1 ←
-    output.Conn.tick coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      row now
+    if b
+    then
+      output.Conn.tick coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst { row with now := i } now
+    else ok { row with now := i }
   match row1.state with
   | conn.State.Closed => let r ← arrive.reset_for seg
                          ok (r, row1)

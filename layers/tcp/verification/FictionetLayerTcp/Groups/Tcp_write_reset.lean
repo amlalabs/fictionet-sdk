@@ -10,7 +10,7 @@ public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.OWED_MAX
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.output_Plan
-public import FictionetLayerTcp.Groups.output_Built_length
+public import FictionetLayerTcp.Groups.output_segment_or_nothing
 public import FictionetLayerTcp.Groups.output_Conn_after_fin_sent
 public import FictionetLayerTcp.Groups.ring_Ring_run_at
 @[expose] public section
@@ -92,7 +92,7 @@ def Tcp.write_chosen
       then
         let conn1 ←
           output.Conn.sent coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst conn self.built.plan now
+            coreconvertAsMutBSliceU8Inst conn self.built now
         let t := row_mut_back (some conn1)
         ok ({ self with rows := t, turn := row, prepared := Prepared.Nothing },
           out1)
