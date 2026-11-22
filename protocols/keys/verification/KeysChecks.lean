@@ -692,50 +692,17 @@ theorem octetBits_length (l : List UInt8) : (l.flatMap Asn1Spec.octetBits).lengt
   | nil => rfl
   | cons b l ih => simp [List.flatMap_cons, Asn1Spec.octetBits, ih]; ring
 
-/-- RFC 5480 Section 2.2 and RFC 5915 Section 3: the publicKey of an
-ECPrivateKey is the ECPoint as a BIT STRING; its first octet is 2, 3 or 4
-and its length is that of a point on the key's curve. For the DER BIT
-STRING contents `bc` holding the bits `bits`, read as the parser reads
-them, the translated checks (the BIT STRING check of `Frame::finish`, then
-`point_length` on the curve's coordinate width and the point's first
-octet, against the contents length, as `Get::finish_close` applies them)
-accept exactly when `bits` break no MUST rule of `Keys.EcPublicMust` on
-that curve. -/
-theorem ec_point_rfc (bc : Asn1Spec.Bytes) (bits : List Bool) (curve : Keys.Curve) (w : Usize)
-    (slot : Usize) (hl : bc.length ≤ Usize.max) (hw : w.val = curve.fieldBytes)
-    (hb : Asn1Spec.BitStr .der .universal 3 (.prim ⟨.universal, 3⟩ bc) bits) :
-    ∃ f, (do
-        let f ← keys.Frame.new .Bits slot
-        (bc.map (fun b => (⟨b.toBitVec⟩ : U8))).foldlM
-          (fun f b => do
-            let (r, f') ← keys.Frame.advance_byte f b
-            ok { f' with result := r }) f) = ok f ∧
-      ((keys.Frame.finish f = ok (.Ok ()) ∧ keys.point_length w f.second = ok (.Ok f.length)) ↔
-        ∀ e, ¬ Keys.EcPublicMust (some curve) bits e) := by
-  obtain ⟨f, hf, hr⟩ := read .Bits slot (bc.map octet) (by simpa using hl)
-  refine ⟨f, hf, ?_⟩
-  have hfb : curve.fieldBytes ≤ 66 := by cases curve <;> decide
-  obtain ⟨r, hpl, hrv⟩ := point_length_spec w f.second (by omega)
-  have hmust : (∀ e, ¬ Keys.EcPublicMust (some curve) bits e) ↔
-      Keys.EcPointPrefixOk bits ∧ Keys.EcPointLengthOk curve bits := by
-    constructor
-    · intro h
-      have := h .publicKeyFormat
-      simp only [Keys.EcPublicMust, not_or, not_exists, not_and, not_not] at this
-      exact ⟨this.1, this.2 curve rfl⟩
-    · rintro ⟨hp, hlk⟩ e
-      cases e <;> simp [Keys.EcPublicMust, hp, hlk]
-  rw [hmust, hpl]
-  cases hb with
-  | prim hc =>
-  obtain ⟨u, rest, rfl, hu7, hu0, -, hbits, -⟩ := hc
+/-- The BIT STRING check of `Frame::finish` on contents `u :: rest`: at
+least one octet after the unused-bits octet, and no unused bits. -/
+theorem bits_fin {knd : keys.Kind} {slot : Usize} {u : UInt8} {rest : List UInt8} {f : keys.Frame}
+    (hk : knd = .Bits ∨ knd = .ImplicitBits) (hr : Read knd slot ((u :: rest).map octet) f) :
+    keys.Frame.finish f = ok (if rest = [] ∨ u.toNat ≠ 0 then .Err .Bits else .Ok ()) := by
   have hlen : f.length.val = rest.length + 1 := by simpa using hr.length
   have hfirst : f.first = octet u := by simpa using hr.first
-  have hsecond : f.second = (rest.map octet).headD 0#u8 := by simpa using hr.second
-  have hfin : keys.Frame.finish f =
-      ok (if rest = [] ∨ u.toNat ≠ 0 then .Err .Bits else .Ok ()) := by
-    have hk := hr.kind
-    simp only [keys.Frame.finish, hk]
+  have hk' := hr.kind
+  rcases hk with rfl | rfl
+  all_goals
+    simp only [keys.Frame.finish, hk']
     by_cases hr0 : rest = []
     · have : f.length < 2#usize := by
         show f.length.val < 2
@@ -756,7 +723,31 @@ theorem ec_point_rfc (bc : Asn1Spec.Bytes) (bits : List Bool) (curve : Keys.Curv
           rw [hfirst]; intro he; apply hu; have := congrArg UScalar.val he
           rw [octet_val] at this; simpa using this
         simp [this, hu]
-  rw [hfin]
+
+/-- The EC point checks on the frame of a BIT STRING whose DER contents
+`bc` hold `bits`. -/
+theorem point_core {knd : keys.Kind} {slot : Usize} {bc : List UInt8} {bits : List Bool}
+    {f : keys.Frame} (hk : knd = .Bits ∨ knd = .ImplicitBits)
+    (hr : Read knd slot (bc.map octet) f) (hc : Asn1Spec.BitStringContent false bc bits)
+    (curve : Keys.Curve) (w : Usize) (hw : w.val = curve.fieldBytes) :
+    (keys.Frame.finish f = ok (.Ok ()) ∧ keys.point_length w f.second = ok (.Ok f.length)) ↔
+      ∀ e, ¬ Keys.EcPublicMust (some curve) bits e := by
+  have hfb : curve.fieldBytes ≤ 66 := by cases curve <;> decide
+  obtain ⟨r, hpl, hrv⟩ := point_length_spec w f.second (by omega)
+  have hmust : (∀ e, ¬ Keys.EcPublicMust (some curve) bits e) ↔
+      Keys.EcPointPrefixOk bits ∧ Keys.EcPointLengthOk curve bits := by
+    constructor
+    · intro h
+      have := h .publicKeyFormat
+      simp only [Keys.EcPublicMust, not_or, not_exists, not_and, not_not] at this
+      exact ⟨this.1, this.2 curve rfl⟩
+    · rintro ⟨hp, hlk⟩ e
+      cases e <;> simp [Keys.EcPublicMust, hp, hlk]
+  rw [hmust, hpl]
+  obtain ⟨u, rest, rfl, hu7, hu0, -, hbits, -⟩ := hc
+  have hlen : f.length.val = rest.length + 1 := by simpa using hr.length
+  have hsecond : f.second = (rest.map octet).headD 0#u8 := by simpa using hr.second
+  rw [bits_fin hk hr]
   by_cases hr0 : rest = []
   · subst hr0
     simp only [true_or, ↓reduceIte]
@@ -824,6 +815,148 @@ theorem ec_point_rfc (bc : Asn1Spec.Bytes) (bits : List Bool) (curve : Keys.Curv
           | cons _ _ => simp
         have := u.toNat_lt
         omega
+
+/-- RFC 5480 Section 2.2 and RFC 5915 Section 3: the publicKey of an
+ECPrivateKey is the ECPoint as a BIT STRING; its first octet is 2, 3 or 4
+and its length is that of a point on the key's curve. For the DER BIT
+STRING contents `bc` holding the bits `bits`, read as the parser reads
+them, the translated checks (the BIT STRING check of `Frame::finish`, then
+`point_length` on the curve's coordinate width and the point's first
+octet, against the contents length, as `Get::finish_close` applies them)
+accept exactly when `bits` break no MUST rule of `Keys.EcPublicMust` on
+that curve. -/
+theorem ec_point_rfc (bc : Asn1Spec.Bytes) (bits : List Bool) (curve : Keys.Curve) (w : Usize)
+    (slot : Usize) (hl : bc.length ≤ Usize.max) (hw : w.val = curve.fieldBytes)
+    (hb : Asn1Spec.BitStr .der .universal 3 (.prim ⟨.universal, 3⟩ bc) bits) :
+    ∃ f, (do
+        let f ← keys.Frame.new .Bits slot
+        (bc.map (fun b => (⟨b.toBitVec⟩ : U8))).foldlM
+          (fun f b => do
+            let (r, f') ← keys.Frame.advance_byte f b
+            ok { f' with result := r }) f) = ok f ∧
+      ((keys.Frame.finish f = ok (.Ok ()) ∧ keys.point_length w f.second = ok (.Ok f.length)) ↔
+        ∀ e, ¬ Keys.EcPublicMust (some curve) bits e) := by
+  obtain ⟨f, hf, hr⟩ := read .Bits slot (bc.map octet) (by simpa using hl)
+  refine ⟨f, hf, ?_⟩
+  cases hb with
+  | prim hc => exact point_core (Or.inl rfl) hr hc curve w hw
+
+theorem public_key_check_ec (w len : Usize) (x : U8) (hw : w.val ≤ 1000) :
+    keys.public_key_check 2#u8 w len x = ok (.Ok ()) ↔ keys.point_length w x = ok (.Ok len) := by
+  have h2 : keys.public_key_check 2#u8 w len x = (do
+      let r ← keys.point_length w x
+      match r with
+      | .Ok wanted => if len != wanted then ok (.Err .Length) else ok (.Ok ())
+      | .Err error => ok (.Err error)) := by
+    unfold keys.public_key_check
+    match_lit
+  rw [h2]
+  obtain ⟨r, hp, -⟩ := point_length_spec w x hw
+  rw [hp]
+  cases r with
+  | Ok wanted =>
+    by_cases hw : len = wanted
+    · subst hw
+      simp
+    · have hw' : wanted ≠ len := Ne.symm hw
+      simp [hw, hw']
+      exact fun h => hw (UScalar.eq_of_val_eq h)
+  | Err e => simp
+
+/-- RFC 5958 Section 2 with RFC 5480 Section 2.2: the publicKey of a
+OneAsymmetricKey whose algorithm is id-ecPublicKey is the ECPoint of the
+key, on the curve its parameters name (`[1] PublicKey`, a BIT STRING with
+an IMPLICIT tag). For the DER contents `bc` holding the bits `bits`, read
+as the parser reads them, the translated checks (the BIT STRING check of
+`Frame::finish`, then `public_key_check` for id-ecPublicKey on the curve's
+coordinate width, as `Get::finish_close` applies it) accept exactly when
+`bits` break no MUST rule of `Keys.EcPublicMust` on that curve. -/
+theorem ec_public_key_rfc (bc : Asn1Spec.Bytes) (bits : List Bool) (curve : Keys.Curve) (w : Usize)
+    (slot : Usize) (hl : bc.length ≤ Usize.max) (hw : w.val = curve.fieldBytes)
+    (hb : Asn1Spec.BitStr .der .contextSpecific 1 (.prim ⟨.contextSpecific, 1⟩ bc) bits) :
+    ∃ f, (do
+        let f ← keys.Frame.new .ImplicitBits slot
+        (bc.map (fun b => (⟨b.toBitVec⟩ : U8))).foldlM
+          (fun f b => do
+            let (r, f') ← keys.Frame.advance_byte f b
+            ok { f' with result := r }) f) = ok f ∧
+      ((keys.Frame.finish f = ok (.Ok ()) ∧
+          keys.public_key_check 2#u8 w f.length f.second = ok (.Ok ())) ↔
+        ∀ e, ¬ Keys.EcPublicMust (some curve) bits e) := by
+  obtain ⟨f, hf, hr⟩ := read .ImplicitBits slot (bc.map octet) (by simpa using hl)
+  refine ⟨f, hf, ?_⟩
+  have hfb : curve.fieldBytes ≤ 66 := by cases curve <;> decide
+  rw [public_key_check_ec _ _ _ (by omega)]
+  cases hb with
+  | prim hc => exact point_core (Or.inr rfl) hr hc curve w hw
+
+theorem public_key_check_ed25519 (w len : Usize) (x : U8) :
+    keys.public_key_check 3#u8 w len x = ok (.Ok ()) ↔ len.val = 33 := by
+  have h3 : keys.public_key_check 3#u8 w len x =
+      (if len != 33#usize then ok (.Err .Length) else ok (.Ok ())) := by
+    unfold keys.public_key_check
+    match_lit
+  rw [h3]
+  by_cases h : len = 33#usize
+  · subst h
+    simp
+  · have : len.val ≠ 33 := by
+      intro he; apply h; apply UScalar.eq_of_val_eq; simpa using he
+    simp [h, this]
+
+/-- RFC 8410 Section 7: the publicKey of a OneAsymmetricKey whose algorithm
+is id-Ed25519 is the 32-octet public key (`[1] PublicKey`, a BIT STRING
+with an IMPLICIT tag). For the DER contents `bc` holding the bits `bits`,
+read as the parser reads them, the translated checks (the BIT STRING check
+of `Frame::finish`, then `public_key_check` for id-Ed25519, as
+`Get::finish_close` applies it) accept exactly when `bits` break no MUST
+rule of `Keys.CurvePublicMust .ed25519`. -/
+theorem ed25519_public_key_rfc (bc : Asn1Spec.Bytes) (bits : List Bool) (w : Usize)
+    (slot : Usize) (hl : bc.length ≤ Usize.max)
+    (hb : Asn1Spec.BitStr .der .contextSpecific 1 (.prim ⟨.contextSpecific, 1⟩ bc) bits) :
+    ∃ f, (do
+        let f ← keys.Frame.new .ImplicitBits slot
+        (bc.map (fun b => (⟨b.toBitVec⟩ : U8))).foldlM
+          (fun f b => do
+            let (r, f') ← keys.Frame.advance_byte f b
+            ok { f' with result := r }) f) = ok f ∧
+      ((keys.Frame.finish f = ok (.Ok ()) ∧
+          keys.public_key_check 3#u8 w f.length f.second = ok (.Ok ())) ↔
+        ∀ e, ¬ Keys.CurvePublicMust .ed25519 bits e) := by
+  obtain ⟨f, hf, hr⟩ := read .ImplicitBits slot (bc.map octet) (by simpa using hl)
+  refine ⟨f, hf, ?_⟩
+  rw [public_key_check_ed25519]
+  have hmust : (∀ e, ¬ Keys.CurvePublicMust .ed25519 bits e) ↔ bits.length = 256 := by
+    constructor
+    · intro h
+      have := h .publicKeyFormat
+      simp only [Keys.CurvePublicMust, Keys.CurveAlg.publicKeyLength, ne_eq, not_not] at this
+      omega
+    · intro h e
+      cases e <;> simp [Keys.CurvePublicMust, Keys.CurveAlg.publicKeyLength, h]
+  rw [hmust]
+  cases hb with
+  | prim hc =>
+  obtain ⟨u, rest, rfl, hu7, hu0, -, hbits, -⟩ := hc
+  have hlen : f.length.val = rest.length + 1 := by simpa using hr.length
+  rw [bits_fin (Or.inr rfl) hr, hlen, hbits, List.length_take, octetBits_length]
+  have := u.toNat_lt
+  by_cases hr0 : rest = []
+  · subst hr0
+    simp
+  · have hrl : rest.length ≥ 1 := by
+      cases rest with
+      | nil => exact absurd rfl hr0
+      | cons _ _ => simp
+    by_cases hu : u.toNat = 0
+    · simp only [hr0, hu, ne_eq, not_true_eq_false, or_self, ↓reduceIte, true_and]
+      omega
+    · simp only [hr0, hu, ne_eq, not_false_eq_true, or_true, ↓reduceIte, Result.ok.injEq,
+        reduceCtorEq, false_and, false_iff]
+      generalize rest.length = R at hrl ⊢
+      generalize u.toNat = U at hu hu7 ⊢
+      rw [Nat.min_def]
+      split <;> omega
 
 /-! ## RFC 8017 Appendix A.1.2: the RSA private key versions -/
 
