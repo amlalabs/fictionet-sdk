@@ -52,22 +52,20 @@ use fictionet_core::{
 use fictionet_interface_datagrams as datagrams;
 use fictionet_interface_streams as streams;
 
-use fictionet_codec::parse::Span;
 use fictionet_proto_tcp::segment::Decoded;
 
 use crate::rules::{receiver_limit, reset_reply, valid_envelope};
 use crate::wire::{self, Reading};
 use crate::{
     CallError, Datagram, Endpoint, IpRequest, IpUp, Leading, Mptcp, Outgoing, PROTOCOL, Parts,
-    PathNotice, SendParams, Socket, SocketPair, State, Status, TcpConnection, TransportError,
-    Upward, flags,
+    PathNotice, Socket, SocketPair, State, Status, TcpConnection, TransportError, Upward, flags,
 };
 
 pub use index::{Bucket, Index};
 use rows::{All, Cover, Fifo, Line, Told};
 pub use rows::{Key, Listening, Row};
 use timers::Wheel;
-pub use upper::{Call, Command, Event, Fact, Notice, Query, Reply, opened};
+pub use upper::{Call, Command, Event, Fact, Notice, Opening, Query, Reply, opened};
 
 /// The facts of a path a connection is made for (`TcpSpec.Host.configured`):
 /// its family, `MMS_R` (a TCP segment includes its header, RFC 9293
@@ -238,16 +236,16 @@ fn quoted_pair(header: &[u8], quoted: &[u8]) -> Option<SocketPair> {
             return None;
         }
         (
-            Address::V4(big_endian(header, 12, 4) as u32),
-            Address::V4(big_endian(header, 16, 4) as u32),
+            Address::v4(big_endian(header, 12, 4) as u32),
+            Address::v4(big_endian(header, 16, 4) as u32),
         )
     } else if version == 6 {
         if header.len() < 40 {
             return None;
         }
         (
-            Address::V6(big_endian(header, 8, 16)),
-            Address::V6(big_endian(header, 24, 16)),
+            Address::v6(big_endian(header, 8, 16)),
+            Address::v6(big_endian(header, 24, 16)),
         )
     } else {
         return None;
@@ -262,15 +260,6 @@ fn quoted_pair(header: &[u8], quoted: &[u8]) -> Option<SocketPair> {
             port: big_endian(quoted, 2, 2) as u16,
         },
     })
-}
-
-/// The octets of `all` that `span` names; none when they are not all
-/// inside it.
-fn span_of(all: &[u8], span: Span) -> &[u8] {
-    if (span.start > span.end) | (span.end > all.len()) {
-        return &all[..0];
-    }
-    &all[span.start..span.end]
 }
 
 /// The reset `reset` from `source` to `destination` in a packet of
@@ -352,9 +341,9 @@ impl OpenError {
 
 /// A SEND's MPTCP options and the length of its octets; none for any
 /// other call.
-fn send_options<B: AsRef<[u8]>>(call: &streams::Call<B, SendParams>) -> (Mptcp, u64) {
+fn send_options(call: &Call) -> (Mptcp, u64) {
     match call {
-        streams::Call::Send { data, params } => (params.mptcp, data.len() as u64),
+        streams::Call::Send { count, params } => (params.mptcp, *count),
         _ => (Mptcp::empty(), 0),
     }
 }
@@ -515,7 +504,7 @@ pub struct Tcp<M: Memory> {
     /// cannot show its items in place, which its record could not take
     /// yet, as its connection is to take it. No command is taken until it
     /// is.
-    parked: Option<(M::Handle, crate::Command<M>)>,
+    parked: Option<(M::Handle, crate::Command)>,
     /// The reset for a closed port, waiting for IP.
     report: Option<IpRequest<M>>,
     /// The reset goes before a connection's request.
@@ -1292,18 +1281,16 @@ impl<M: Memory> Tcp<M> {
     /// Steps the record `id` from above with `call`, its timers serviced
     /// first, and reads it after (`after`); gives the call back when the
     /// record did not take it.
-    fn above(
-        &mut self,
-        id: M::Handle,
-        now: Time,
-        command: crate::Command<M>,
-    ) -> Option<crate::Command<M>> {
+    fn above<C>(&mut self, id: M::Handle, now: Time, command: C) -> Option<C>
+    where
+        TcpConnection<M>: SM<Down<C>>,
+    {
         let mut one = One(Some(Down(command)));
         let waiting = match self.rows.get_mut(&id) {
             Some(row) => {
                 let waiting = due_at(row.deadline, now);
                 if !waiting {
-                    let _ = SM::<Down<crate::Command<M>>>::step(&mut row.engine, now, &mut one);
+                    let _ = SM::<Down<C>>::step(&mut row.engine, now, &mut one);
                 }
                 waiting
             }
@@ -1312,7 +1299,7 @@ impl<M: Memory> Tcp<M> {
         if waiting {
             self.serve(id, now);
             if let Some(row) = self.rows.get_mut(&id) {
-                let _ = SM::<Down<crate::Command<M>>>::step(&mut row.engine, now, &mut one);
+                let _ = SM::<Down<C>>::step(&mut row.engine, now, &mut one);
             }
         }
         self.after(id);
@@ -1874,10 +1861,7 @@ impl<M: Memory> Tcp<M> {
     /// RFC 9293 section 3.9.2.2: an ICMP error IP passed up goes to the
     /// connection on the pair its quote names (`quoted_pair`).
     fn icmp(&mut self, now: Time, error: TransportError<M>) {
-        let all = error.packet.as_ref();
-        let header = span_of(all, error.error.original_header);
-        let quoted = span_of(all, error.error.quoted);
-        let found = match quoted_pair(header, quoted) {
+        let found = match quoted_pair(error.original_header(), error.quoted()) {
             Some(pair) => self.index.find_pair(&self.rows, &pair),
             None => None,
         };
@@ -1996,7 +1980,7 @@ impl<M: Memory> Tcp<M> {
         let _ = self.above(
             id,
             now,
-            streams::Command::Listen {
+            streams::Opening::Listen {
                 endpoint,
                 receive,
                 send,
@@ -2110,7 +2094,7 @@ impl<M: Memory> Tcp<M> {
         let _ = self.above(
             id,
             now,
-            streams::Command::Open {
+            streams::Opening::Open {
                 endpoint: opened,
                 receive,
                 send,
@@ -2171,7 +2155,7 @@ impl<M: Memory> Tcp<M> {
             }
             Err(error) => {
                 self.refuse(error);
-                let abort = streams::Command::Stream {
+                let abort: crate::Command = streams::Command::Stream {
                     slot: (),
                     call: streams::Call::Abort,
                 };
@@ -2235,9 +2219,9 @@ impl<M: Memory> Tcp<M> {
         remote: Socket,
     ) -> Result<(TcpConnection<M>, SocketPair), OpenError> {
         let unspecified = if remote.address.is_v4() {
-            Address::V4(0)
+            Address::v4(0)
         } else {
-            Address::V6(0)
+            Address::v6(0)
         };
         let pair = SocketPair {
             local: Socket {
@@ -2259,20 +2243,20 @@ impl<M: Memory> Tcp<M> {
     /// Whether the record `slot` holds a live connection or a record in
     /// LISTEN that cannot take `call` now: its engine has no room for it,
     /// or it is a SEND that waits for room in the send buffer alone.
-    fn waits(&self, slot: &M::Handle, call: &Call<M>) -> bool {
+    fn waits(&self, slot: &M::Handle, call: &Call) -> bool {
         match self.rows.get(slot) {
             Some(row) => {
                 if row.retired {
                     return false;
                 }
                 let write = match call {
-                    streams::Call::Send { data, params } => {
-                        row.engine.write_waits(data.len() as u64)
+                    streams::Call::Send { count, params } => {
+                        row.engine.write_waits(*count)
                             | (!params.mptcp.is_empty() & !row.mptcp_down.is_empty())
                     }
                     _ => false,
                 };
-                write | !Room::<Down<crate::Command<M>>>::room(&row.engine)
+                write | !Room::<Down<crate::Command>>::room(&row.engine)
             }
             None => false,
         }
@@ -2284,7 +2268,7 @@ impl<M: Memory> Tcp<M> {
         match command {
             streams::Command::Stream { slot, call } => self.waits(slot, call),
             streams::Command::Set { slot, .. } => self.no_room(slot),
-            _ => false,
+            streams::Command::Status { .. } => false,
         }
     }
 
@@ -2293,14 +2277,14 @@ impl<M: Memory> Tcp<M> {
     /// back the call when the record did not take it. A SEND's MPTCP
     /// options are held for the segments that carry its first octet
     /// (`give_options`).
-    fn above_stream(&mut self, id: M::Handle, now: Time, call: Call<M>) -> Option<Call<M>> {
+    fn above_stream(&mut self, id: M::Handle, now: Time, call: Call) -> Option<Call> {
         let (mptcp, length) = send_options(&call);
         let start = if mptcp.is_empty() {
             None
         } else {
             self.send_end(&id)
         };
-        let command = streams::Command::Stream { slot: (), call };
+        let command: crate::Command = streams::Command::Stream { slot: (), call };
         // The connection gives back only the command it was given.
         if let Some(streams::Command::Stream { call, .. }) = self.above(id, now, command) {
             return Some(call);
@@ -2360,7 +2344,7 @@ impl<M: Memory> Tcp<M> {
     /// (`command`, the slot `()`). A slot with no record, or a retired one,
     /// is answered "error: connection does not exist" (RFC 9293 section
     /// 3.10); one its record cannot take yet is parked.
-    fn on_slot(&mut self, now: Time, slot: M::Handle, command: crate::Command<M>) {
+    fn on_slot(&mut self, now: Time, slot: M::Handle, command: crate::Command) {
         if !self.live(&slot) {
             return self.gone(slot);
         }
@@ -2382,7 +2366,7 @@ impl<M: Memory> Tcp<M> {
 
     /// Whether the record `slot` cannot take `command` now: a call
     /// (`waits`), or a settings call while its engine has no room.
-    fn slot_waits(&self, slot: &M::Handle, command: &crate::Command<M>) -> bool {
+    fn slot_waits(&self, slot: &M::Handle, command: &crate::Command) -> bool {
         match command {
             streams::Command::Stream { call, .. } => self.waits(slot, call),
             _ => self.no_room(slot),
@@ -2397,7 +2381,7 @@ impl<M: Memory> Tcp<M> {
                 if row.retired {
                     return false;
                 }
-                !Room::<Down<crate::Command<M>>>::room(&row.engine)
+                !Room::<Down<crate::Command>>::room(&row.engine)
             }
             None => false,
         }
@@ -2439,6 +2423,33 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
+    /// Whether a command or an OPEN from above waits: the answer to the
+    /// last, a parked call, or an OPEN waiting for IP's source address.
+    const fn held_above(&self) -> bool {
+        self.answer.is_some() | self.parked.is_some() | self.opening.is_some()
+    }
+
+    /// The records' timers serviced up to `now`, and the parked call
+    /// offered again when no answer waits; whether either did anything.
+    fn serviced_above(&mut self, now: Time) -> bool {
+        let mut serviced = self.service(now);
+        if self.parked.is_some() & self.answer.is_none() {
+            serviced |= self.retry(now);
+        }
+        serviced
+    }
+
+    /// The free room of the send buffer of the record `slot`, to write a
+    /// SEND's octets into in place (`TcpConnection::writable_front_mut`);
+    /// `None` for a slot with no record or no buffers. A SEND on the slot
+    /// (`Call::Send`) says how many were written.
+    pub fn writable_front_mut(&mut self, slot: &M::Handle) -> Option<&mut [u8]> {
+        match self.rows.get_mut(slot) {
+            Some(row) => row.engine.writable_front_mut(),
+            None => None,
+        }
+    }
+
     /// The parked call offered again.
     fn retry(&mut self, now: Time) -> bool {
         let Some((slot, command)) = self.parked.take() else {
@@ -2448,27 +2459,27 @@ impl<M: Memory> Tcp<M> {
         true
     }
 
+    fn opening(&mut self, now: Time, opening: Opening<M>) {
+        let answer = match opening {
+            streams::Opening::Listen {
+                endpoint,
+                receive,
+                send,
+            } => match self.listen(now, endpoint, receive, send) {
+                Ok(slot) => Answer::Named(slot),
+                Err((receive, send)) => Answer::Refused(receive, send),
+            },
+            streams::Opening::Open {
+                endpoint,
+                receive,
+                send,
+            } => self.open(now, endpoint, receive, send),
+        };
+        self.answer = Some(answer);
+    }
+
     fn command(&mut self, now: Time, command: Command<M>) {
         match command {
-            streams::Command::Listen {
-                endpoint,
-                receive,
-                send,
-            } => {
-                let answer = match self.listen(now, endpoint, receive, send) {
-                    Ok(slot) => Answer::Named(slot),
-                    Err((receive, send)) => Answer::Refused(receive, send),
-                };
-                self.answer = Some(answer);
-            }
-            streams::Command::Open {
-                endpoint,
-                receive,
-                send,
-            } => {
-                let answer = self.open(now, endpoint, receive, send);
-                self.answer = Some(answer);
-            }
             streams::Command::Stream { slot, call } => {
                 self.on_slot(now, slot, streams::Command::Stream { slot: (), call });
             }
@@ -2650,11 +2661,8 @@ impl<M: Memory> SM<Up<IpUp<M>>> for Tcp<M> {
 impl<M: Memory> SM<Down<Command<M>>> for Tcp<M> {
     fn step<I: Source<Down<Command<M>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let now = self.advance(now);
-        let mut serviced = self.service(now);
-        if self.parked.is_some() & self.answer.is_none() {
-            serviced |= self.retry(now);
-        }
-        if self.answer.is_some() | self.parked.is_some() | self.opening.is_some() {
+        let serviced = self.serviced_above(now);
+        if self.held_above() {
             return if serviced {
                 Some(now)
             } else {
@@ -2682,6 +2690,27 @@ impl<M: Memory> SM<Down<Command<M>>> for Tcp<M> {
                     self.next_wake()
                 }
             }
+        }
+    }
+}
+
+/// OPENs from applications (many streams), one at a time, taken as a
+/// command is: only when no answer, parked call or OPEN waiting for IP's
+/// source address waits.
+impl<M: Memory> SM<Down<Opening<M>>> for Tcp<M> {
+    fn step<I: Source<Down<Opening<M>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let now = self.advance(now);
+        let serviced = self.serviced_above(now);
+        if !self.held_above() {
+            if let Some(Down(opening)) = inputs.next() {
+                self.opening(now, opening);
+                return Some(now);
+            }
+        }
+        if serviced {
+            Some(now)
+        } else {
+            self.next_wake()
         }
     }
 }
@@ -2761,14 +2790,22 @@ impl<M: Memory> Room<Up<IpUp<M>>> for Tcp<M> {
 /// and a call only when its record can take it now (`command_waits`).
 impl<M: Memory> Room<Down<Command<M>>> for Tcp<M> {
     fn room(&self) -> bool {
-        self.answer.is_none() & self.parked.is_none() & self.opening.is_none()
+        !self.held_above()
     }
 
     fn room_for(&self, item: &Down<Command<M>>) -> bool {
-        if self.answer.is_some() | self.parked.is_some() | self.opening.is_some() {
+        if self.held_above() {
             return false;
         }
         !self.command_waits(&item.0)
+    }
+}
+
+/// From above: an OPEN is taken when no answer, no parked call and no OPEN
+/// waiting for IP's source address wait.
+impl<M: Memory> Room<Down<Opening<M>>> for Tcp<M> {
+    fn room(&self) -> bool {
+        !self.held_above()
     }
 }
 
@@ -2793,5 +2830,42 @@ impl<M: Memory> Holds<Up<Event<M>>> for Tcp<M> {
 impl<M: Memory> Wake for Tcp<M> {
     fn wake(&self) -> Option<Time> {
         self.next_wake()
+    }
+}
+
+/// The many-streams interface's reads in place: a record's received
+/// octets, its send buffer's free room, and STATUS's answer as it stands
+/// (RFC 9293 3.9.1.2, 3.9.1.3, 3.9.1.5).
+impl<M: Memory> streams::InPlace<M::Handle> for Tcp<M> {
+    type Info = Status;
+
+    fn readable(&self, slot: &M::Handle) -> (&[u8], &[u8]) {
+        Self::readable(self, slot)
+    }
+
+    fn readable_front_mut(&mut self, slot: &M::Handle) -> Option<&mut [u8]> {
+        Self::readable_front_mut(self, slot)
+    }
+
+    fn writable_front_mut(&mut self, slot: &M::Handle) -> Option<&mut [u8]> {
+        Self::writable_front_mut(self, slot)
+    }
+
+    fn room(&self, slot: &M::Handle) -> usize {
+        match self.rows.get(slot) {
+            Some(row) => row.engine.send_room() as usize,
+            None => 0,
+        }
+    }
+
+    fn ready(&self, slot: &M::Handle) -> u64 {
+        match self.rows.get(slot) {
+            Some(row) => row.engine.ready(),
+            None => 0,
+        }
+    }
+
+    fn status(&self, slot: &M::Handle) -> Option<Status> {
+        self.status_now(slot)
     }
 }

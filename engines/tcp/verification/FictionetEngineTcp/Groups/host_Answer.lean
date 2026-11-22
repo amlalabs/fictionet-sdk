@@ -77,7 +77,6 @@ structure host.Tcp (M : Type _) (Clause0_Handle : Type _) (Clause0_Rows :
   reply : Option (fictionet_interface_datagrams.Reply
     fictionet_core.addresses.Address)
   parked : Option (Clause0_Handle × (fictionet_interface_streams.Command Unit
-    types.Endpoint Clause0_Clause0_Buffer Clause0_Clause0_Packet
     types.SendParams types.Changes))
   report : Option (fictionet_interface_datagrams.Request
     (fictionet_interface_datagrams.Datagram Clause0_Clause0_Packet)

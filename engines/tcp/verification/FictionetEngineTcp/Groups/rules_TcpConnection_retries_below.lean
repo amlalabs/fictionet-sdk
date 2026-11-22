@@ -5,12 +5,11 @@ public import FictionetCore.Groups.rtt_Tcp
 public import FictionetEngineTcp.Groups.control_max64
 public import FictionetEngineTcp.Groups.control_bound_rto_wide
 public import FictionetEngineTcp.Groups.types_Threshold
+public import FictionetEngineTcp.Groups.control_ack_delay_allowed
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.types_Dscp_value
-public import FictionetEngineTcp.Groups.tells_Tells_impl_refused
-public import FictionetEngineTcp.Groups.receive_Window_fits
 public import FictionetEngineTcp.Groups.rules_TcpConnection_set_user_timeout
 public import FictionetEngineTcp.Groups.rules_TcpConnection_set_keep_alive
 @[expose] public section
@@ -135,40 +134,40 @@ def rules.TcpConnection.change
             tcb :=
               { self5.tcb with report_errors := on, report_delivery := on }
         }
-  match changes.r2_syn with
-  | none => ok (refresh, self6)
-  | some r2 =>
-    let (b, self7) ← rules.TcpConnection.set_r2_syn memoryMemoryInst self6 r2
-    ok (refresh || b, self7)
+  let (self7, refresh1) ←
+    match changes.r2_syn with
+    | none => ok (self6, refresh)
+    | some r2 =>
+      do
+      let (b, self8) ←
+        rules.TcpConnection.set_r2_syn memoryMemoryInst self6 r2
+      ok (self8, refresh || b)
+  match changes.ack_delay with
+  | none => ok (refresh1, self7)
+  | some delay =>
+    let b ← control.ack_delay_allowed delay self7.tcb.timer_slack
+    if b
+    then
+      ok (refresh1,
+        { self7 with choice := { self7.choice with ack_delay := delay } })
+    else ok (refresh1, self7)
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::listen]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::set]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.listen
+def rules.TcpConnection.set
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
   (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
   Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent) (endpoint : types.Endpoint)
-  (receive : Clause0_Buffer) (send : Clause0_Buffer) :
+  Clause0_Bitmap Clause0_Sent) (changes : types.Changes) :
   Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
     Clause0_Buffer Clause0_Bitmap Clause0_Sent))
   := do
   let (refresh, self1) ←
-    rules.TcpConnection.change memoryMemoryInst self endpoint.options.changes
-  let (b, self2) ←
-    rules.TcpConnection.take_buffers memoryMemoryInst self1 receive send
-  let (self3, refresh1) ←
-    if b
-    then
-      do
-      let (b1, self4) ←
-        rules.TcpConnection.passive_open memoryMemoryInst self2 endpoint
-      ok (self4, refresh || b1)
-    else ok (self2, refresh)
-  let self4 ←
-    rules.TcpConnection.time_out memoryMemoryInst self3
-      endpoint.options.changes.timeout_ms
-  ok (refresh1, self4)
+    rules.TcpConnection.change memoryMemoryInst self changes
+  let self2 ←
+    rules.TcpConnection.time_out memoryMemoryInst self1 changes.timeout_ms
+  ok (refresh, self2)
 
 end fictionet_engine_tcp

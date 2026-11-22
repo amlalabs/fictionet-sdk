@@ -3,18 +3,19 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Address_is_group
-public import FictionetInterfaceStreams.Groups.Command
+public import FictionetInterfaceStreams.Groups.Opening
 public import FictionetEngineTcp.Groups.host_rows_Key
 public import FictionetEngineTcp.Groups.host_index_Index_unlink_path
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_OpenError
-public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.host_Answer
 public import FictionetEngineTcp.Groups.host_Tcp_refuse
 public import FictionetEngineTcp.Groups.host_rows_Row_new
 public import FictionetEngineTcp.Groups.host_rows_Fifo_push
-public import FictionetEngineTcp.Groups.tells_ANSWER
+public import FictionetEngineTcp.Groups.host_Tcp_above
 public import FictionetEngineTcp.Groups.host_Tcp_quiet
+public import FictionetEngineTcp.Groups.types_OpenOptions
+public import FictionetEngineTcp.Groups.rules_TcpConnection_open_route
 public import FictionetEngineTcp.Groups.host_Tcp_syn_options
 public import FictionetEngineTcp.Groups.TcpConnection_await_sizes
 public import FictionetEngineTcp.Groups.host_Tcp_make_unbound
@@ -142,8 +143,10 @@ def host.Tcp.open
                     row.engine
                 ok (get_mut_back (some { row with engine := tc }))
             let (_, self5) ←
-              host.Tcp.above MemoryInst { self4 with rows := t } id now
-                (fictionet_interface_streams.Command.Open
+              host.Tcp.above MemoryInst
+                (TcpConnection.Insts.Fictionet_coreSMDownOpeningEndpointClause0_Buffer
+                MemoryInst.memoryMemoryInst) { self4 with rows := t } id now
+                (fictionet_interface_streams.Opening.Open
                 {
                   endpoint
                     with

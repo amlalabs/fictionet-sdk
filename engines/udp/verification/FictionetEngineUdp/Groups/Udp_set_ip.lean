@@ -5,6 +5,7 @@ public import FictionetEngineUdp.Groups.kept_Waiting
 public import FictionetEngineUdp.Groups.OwedIp
 public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.DropReason
+public import FictionetEngineUdp.Groups.source_of
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -44,8 +45,10 @@ def Udp.set_ip
       do
       let b ←
         match oi with
-        | OwedIp.Send _ source _ _ _ _ _ _ _ _ =>
-          memoryMemoryInst.fictionet_coreendpointsIpInst.is_local ip source
+        | OwedIp.Send _ addresses _ _ _ _ _ _ _ =>
+          do
+          let a ← source_of addresses
+          memoryMemoryInst.fictionet_coreendpointsIpInst.is_local ip a
         | OwedIp.Advise _ => ok true
       ok (self.pending, b)
   if kept
@@ -56,7 +59,7 @@ def Udp.set_ip
       | none => ok self.sends_held
       | some oi =>
         match oi with
-        | OwedIp.Send _ _ _ _ _ _ _ _ _ _ => self.sends_held - 1#usize
+        | OwedIp.Send _ _ _ _ _ _ _ _ _ => self.sends_held - 1#usize
         | OwedIp.Advise _ => ok self.sends_held
     Udp.drop memoryMemoryInst
       { self with ip, sends_held := i, pending := none }

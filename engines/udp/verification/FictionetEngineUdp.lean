@@ -9,7 +9,6 @@ public import FictionetEngineUdp.Groups.SourceFrom
 public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.DropReason
 public import FictionetEngineUdp.Groups.copied
-public import FictionetEngineUdp.Groups.span_of
 public import FictionetEngineUdp.Groups.Udp_bucket
 public import FictionetEngineUdp.Groups.from_remote
 public import FictionetEngineUdp.Groups.ipv6_at_loop
@@ -18,16 +17,13 @@ public import FictionetEngineUdp.Groups.word
 public import FictionetEngineUdp.Groups.set_entry_next
 public import FictionetEngineUdp.Groups.Udp_options_of
 public import FictionetEngineUdp.Groups.Udp_impl_unreachable
-public import FictionetEngineUdp.Groups.header
 public import FictionetEngineUdp.Groups.zero_checksum_field
-public import FictionetEngineUdp.Groups.fold
-public import FictionetEngineUdp.Groups.address_words
-public import FictionetEngineUdp.Groups.same_family
+public import FictionetEngineUdp.Groups.pseudo_addresses
 public import FictionetEngineUdp.Groups.take_held
 public import FictionetEngineUdp.Groups.Udp_query
 public import FictionetEngineUdp.Groups.Udp_tos_value
 public import FictionetEngineUdp.Groups.OPTIONS_BYTES_MAX
-public import FictionetEngineUdp.Groups.Udp_choose_source
+public import FictionetEngineUdp.Groups.same_family
 public import FictionetEngineUdp.Groups.Udp_owns_loop
 public import FictionetEngineUdp.Groups.Udp_reserve
 public import FictionetEngineUdp.Groups.set_bucket_next
@@ -40,7 +36,9 @@ public import FictionetEngineUdp.Groups.move_up
 public import FictionetEngineUdp.Groups.Udp_take_result
 public import FictionetEngineUdp.Groups.Udp_take_report
 public import FictionetEngineUdp.Groups.Udp_write
-public import FictionetEngineUdp.Groups.Udp_Insts_Fictionet_coreRoomUpUpDatagramErroredClause0_PacketSpan_room
+public import FictionetEngineUdp.Groups.destination_of
+public import FictionetEngineUdp.Groups.source_of
+public import FictionetEngineUdp.Groups.Udp_Insts_Fictionet_coreRoomUpUpDatagramErrored_room
 public import FictionetEngineUdp.Groups.Udp_Insts_Fictionet_coreRoomDownToUdpIdClause0_Packet_room
 public import FictionetEngineUdp.Groups.Udp_up_holds
 public import FictionetEngineUdp.Groups.Udp_Insts_Fictionet_coreHoldsDownRequestDatagramClause0_Packet_holds

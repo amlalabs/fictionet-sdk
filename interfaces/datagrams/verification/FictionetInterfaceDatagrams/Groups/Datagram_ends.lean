@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.octet
-public import FictionetInterfaceDatagrams.Groups.word
+public import FictionetInterfaceDatagrams.Groups.four
+public import FictionetInterfaceDatagrams.Groups.sixteen_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,14 +36,14 @@ def Datagram.ends
   let i1 ← i >>> 4#i32
   if i1 = 6#u8
   then
-    let i2 ← wide p 8#usize
-    let i3 ← wide p 24#usize
-    ok (fictionet_core.addresses.Address.V6 i2,
-      fictionet_core.addresses.Address.V6 i3)
+    let a ← sixteen p 8#usize
+    let a1 ← sixteen p 24#usize
+    ok (fictionet_core.addresses.Address.V6 a,
+      fictionet_core.addresses.Address.V6 a1)
   else
-    let i2 ← word p 12#usize
-    let i3 ← word p 16#usize
-    ok (fictionet_core.addresses.Address.V4 i2,
-      fictionet_core.addresses.Address.V4 i3)
+    let a ← four p 12#usize
+    let a1 ← four p 16#usize
+    ok (fictionet_core.addresses.Address.V4 a,
+      fictionet_core.addresses.Address.V4 a1)
 
 end fictionet_interface_datagrams

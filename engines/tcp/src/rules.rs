@@ -10,7 +10,6 @@
 use fictionet_codec::parse::Bytewise;
 use fictionet_core::Address;
 
-use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::pool::Packets;
 use fictionet_core::rtt::{Tcp as Estimator, TcpSample};
 
@@ -21,9 +20,10 @@ use fictionet_proto_tcp::segment;
 use crate::Hold;
 use crate::control::{
     ACK_DUE, APPLICATION, CYCLE, HALF, KEEP, LARGEST_WINDOW, OVERRIDE, PROBE, RECEIVE_BASE,
-    RETRANSMIT, TIME_WAIT, Tcb, chosen_threshold, congestion_timeout, duplicate_ack, effective_mss,
-    idle_restart, in_window, initial_window, later, lift_seq, lift_signed, max64, min64, new_ack,
-    older_timestamp, pick, reached, readable, retry_below, sub0, synchronized, wire, writable,
+    RETRANSMIT, TIME_WAIT, Tcb, ack_delay_allowed, chosen_threshold, congestion_timeout,
+    duplicate_ack, effective_mss, idle_restart, in_window, initial_window, later, lift_seq,
+    lift_signed, max64, min64, new_ack, older_timestamp, pick, reached, readable, retry_below,
+    sub0, synchronized, wire, writable,
 };
 use crate::host::rows::Cover;
 use crate::memory::Memory;
@@ -35,7 +35,7 @@ use crate::types::{
 };
 use crate::wire::{Reading, segment_of};
 use crate::{
-    Call, Command, Datagram, IcmpMessage, IpSend, IpUp, Mptcp, Reply, TcpConnection,
+    Call, Command, Datagram, IcmpMessage, IpSend, IpUp, Mptcp, Opening, Reply, TcpConnection,
     TransportError, Upward, carries, send_of,
 };
 use fictionet_proto_tcp::segment::Decoded;
@@ -2686,21 +2686,28 @@ impl<M: Memory> TcpConnection<M> {
         }
     }
 
-    /// `stepCore` for the application's commands (the many-streams
-    /// interface's `Command`): OPEN, active and passive, a call on the
-    /// stream, and STATUS. Returns the R2 refresh flag.
-    pub(crate) fn command_core(&mut self, command: Command<M>) -> bool {
-        match command {
-            streams::Command::Open {
+    /// `stepCore` for the application's OPEN, active and passive (the
+    /// many-streams interface's `Opening`). Returns the R2 refresh flag.
+    pub(crate) fn opening_core(&mut self, opening: Opening<M>) -> bool {
+        match opening {
+            streams::Opening::Open {
                 endpoint,
                 receive,
                 send,
             } => self.open(endpoint, receive, send),
-            streams::Command::Listen {
+            streams::Opening::Listen {
                 endpoint,
                 receive,
                 send,
             } => self.listen(endpoint, receive, send),
+        }
+    }
+
+    /// `stepCore` for the application's commands (the many-streams
+    /// interface's `Command`): a call on the stream, STATUS and the
+    /// settings. Returns the R2 refresh flag.
+    pub(crate) fn command_core(&mut self, command: Command) -> bool {
+        match command {
             streams::Command::Stream { call, .. } => self.call(call),
             streams::Command::Status { .. } => {
                 self.status();
@@ -2713,12 +2720,11 @@ impl<M: Memory> TcpConnection<M> {
     /// A call on the connection's stream (RFC 9293 sections 3.9.1.2 to
     /// 3.9.1.4 and 3.9.1.6). A SEND's timeout and settings go first, so
     /// they hold for its octets, whether or not the SEND is refused.
-    fn call(&mut self, call: Call<M>) -> bool {
+    fn call(&mut self, call: Call) -> bool {
         match call {
-            streams::Call::Send { mut data, params } => {
+            streams::Call::Send { count, params } => {
                 self.time_out(params.timeout_ms);
-                data.normalize_bounds();
-                self.write(&data, params.urgent, params.push);
+                self.write(count, params.urgent, params.push);
                 false
             }
             streams::Call::Receive { count } => {
@@ -2773,8 +2779,11 @@ impl<M: Memory> TcpConnection<M> {
     /// Differentiated Services field (MUST-48), the Nagle algorithm
     /// (MUST-17), R2 (MUST-21), keep-alives (MUST-24, MUST-27),
     /// ERROR_REPORTs (SHLD-20), the TTL (section 3.9.2, MUST-49) and R2 for
-    /// a SYN (section 3.8.3, MUST-21 and MUST-23). Whether the timers are to
-    /// be recomputed: R2 changes the retransmission deadline.
+    /// a SYN (section 3.8.3, MUST-21 and MUST-23) and the delayed-ACK time
+    /// (section 3.8.6.3, MUST-40). Whether the timers are to be recomputed:
+    /// R2 changes the retransmission deadline. An acknowledgment already
+    /// delayed keeps its deadline, which the old time set under half a
+    /// second.
     fn change(&mut self, changes: Changes) -> bool {
         if let Some(ttl) = changes.ttl {
             self.tcb.ttl = ttl;
@@ -2799,6 +2808,11 @@ impl<M: Memory> TcpConnection<M> {
         }
         if let Some(r2) = changes.r2_syn {
             refresh |= self.set_r2_syn(r2);
+        }
+        if let Some(delay) = changes.ack_delay {
+            if ack_delay_allowed(delay, self.tcb.timer_slack) {
+                self.choice.ack_delay = delay;
+            }
         }
         refresh
     }
@@ -3055,12 +3069,14 @@ impl<M: Memory> TcpConnection<M> {
         self.report(Report::Aborted);
     }
 
-    /// `stepCore`'s SEND (RFC 9293 sections 3.9.1.2 and 3.10.2). Every
+    /// `stepCore`'s SEND (RFC 9293 sections 3.9.1.2 and 3.10.2) of the
+    /// `length` octets the application wrote in the free room of the send
+    /// buffer (`TcpConnection::writable_front_mut`). Every
     /// segment that ends the queued text carries PSH (`TcpSpec.PushOk`),
     /// which is what a set PUSH flag asks; an unset one asks nothing more,
     /// so `push` changes nothing here. A SEND of no octets sends nothing,
     /// so it has no urgent pointer to set either.
-    fn write(&mut self, data: &Octets<M::Packet>, urgent: bool, push: bool) {
+    fn write(&mut self, length: u64, urgent: bool, push: bool) {
         let _ = push;
         let state = self.tcb.state;
         if state == State::Listen {
@@ -3076,7 +3092,6 @@ impl<M: Memory> TcpConnection<M> {
             self.refuse(error);
             return;
         }
-        let length = data.len() as u64;
         // A SEND of no octets is carried out with nothing to queue, URGENT
         // or not: RFC 9293 section 3.10.2 has no error for it
         // (`TcpProtoSpec.RefusedOk`).
@@ -3092,8 +3107,8 @@ impl<M: Memory> TcpConnection<M> {
             return;
         }
         // The send buffer retains at most `unsent + flight` octets of its
-        // `send_capacity`, so the copy is taken.
-        if self.send_buffer.push(data.bytes()) {
+        // `send_capacity`, so the octets written after them are taken.
+        if self.send_buffer.commit(length) {
             if urgent {
                 self.tcb.snd_up = Some(self.tcb.snd_next + self.unsent + length);
             }
@@ -3190,7 +3205,7 @@ impl<M: Memory> TcpConnection<M> {
                 _ => false,
             },
             Upward::Error { e, .. } => {
-                self.receive_icmp(icmp_reading(&e.error.control.source, &e.error.message));
+                self.receive_icmp(icmp_reading(&e.source(), &e.message()));
                 false
             }
             Upward::None => false,

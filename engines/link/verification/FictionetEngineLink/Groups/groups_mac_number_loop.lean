@@ -63,9 +63,11 @@ def table.Key.of
   | rows.Body.Member a =>
     match a with
     | fictionet_core.addresses.Address.V4 a1 =>
-      ok (some (table.Key.Member4 a1))
+      let i ← lift (core.num.U32.from_be_bytes a1)
+      ok (some (table.Key.Member4 i))
     | fictionet_core.addresses.Address.V6 a1 =>
-      ok (some (table.Key.Member6 a1))
+      let i ← lift (core.num.U128.from_be_bytes a1)
+      ok (some (table.Key.Member6 i))
   | rows.Body.Group mac _ =>
     let i ← groups.mac_number mac
     ok (some (table.Key.Group i))

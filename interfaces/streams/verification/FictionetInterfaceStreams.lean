@@ -3,5 +3,7 @@ module
 public import FictionetInterfaceStreams.Groups.Endpoint
 public import FictionetInterfaceStreams.Groups.Call
 public import FictionetInterfaceStreams.Groups.Notice
+public import FictionetInterfaceStreams.Groups.Opening
 public import FictionetInterfaceStreams.Groups.Command
 public import FictionetInterfaceStreams.Groups.Event
+public import FictionetInterfaceStreams.Groups.InPlace

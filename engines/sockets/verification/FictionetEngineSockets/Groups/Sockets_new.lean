@@ -6,8 +6,9 @@ public import FictionetCore.Groups.queue_Queue
 public import FictionetInterfaceDatagramsWithPorts.Groups.ToUdp
 public import FictionetInterfaceSockets.Groups.Event
 public import FictionetInterfaceStreams.Groups.Command
+public import FictionetInterfaceStreams.Groups.Opening
 public import FictionetEngineSockets.Groups.Sockets
-public import FictionetEngineSockets.Groups.Memory
+public import FictionetEngineSockets.Groups.Writing
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,35 +26,34 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::new]:
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::new]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 def Sockets.new
   {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
-  {Clause0_Settings : Type _} {Clause0_Info : Type _} {Clause0_Report : Type _}
-  {Clause0_Error : Type _} {Clause0_Datagram : Type _} {Clause0_Message :
-  Type _} {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links :
-  Type _} (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
-  Clause0_Octets Clause0_Params Clause0_Settings Clause0_Info Clause0_Report
-  Clause0_Error Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
-  Clause0_Links) (records : Clause0_Records) (held : Clause0_Held)
-  (links : Clause0_Links) :
-  Result (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
-    Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
-    Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
-    Clause0_Links)
+  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
+  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
+  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
+  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
+  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (records : Clause0_Records) (held : Clause0_Held) (links : Clause0_Links) :
+  Result (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+    Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+    Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   := do
   let q ←
     fictionet_core.queue.Queue.new (fictionet_interface_sockets.Event
-      Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
-      Clause0_Datagram Clause0_Message Clause0_Info Clause0_Params
-      Clause0_Report Clause0_Error) 4#usize
+      Clause0_Peer Clause0_Buffer Clause0_Datagram Clause0_Message Clause0_Info
+      Clause0_Params Clause0_Settings Clause0_Report Clause0_Error) 4#usize
   let q1 ←
-    fictionet_core.queue.Queue.new (fictionet_interface_streams.Command
-      fictionet_core.pool.Id Clause0_Endpoint Clause0_Buffer Clause0_Octets
-      Clause0_Params Clause0_Settings) 4#usize
+    fictionet_core.queue.Queue.new (fictionet_interface_streams.Opening
+      Clause0_Endpoint Clause0_Buffer) 4#usize
   let q2 ←
+    fictionet_core.queue.Queue.new (fictionet_interface_streams.Command
+      fictionet_core.pool.Id Clause0_Params Clause0_Settings) 4#usize
+  let q3 ←
     fictionet_core.queue.Queue.new
       (fictionet_interface_datagrams_with_ports.ToUdp fictionet_core.pool.Id
       Clause0_Datagram) 4#usize
@@ -65,8 +65,9 @@ def Sockets.new
       awaiting := none,
       awaiting_last := none,
       up := q,
-      tcp := q1,
-      udp := q2,
+      tcp_open := q1,
+      tcp := q2,
+      udp := q3,
       unbinding := none,
       draining := none
     }

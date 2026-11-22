@@ -23,12 +23,9 @@ namespace fictionet_interface_streams
     Source: 'interfaces/streams/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
-inductive Command (S : Type _) (E : Type _) (F : Type _) (B : Type _) (X :
-  Type _) (T : Type _) where
-| Open : E → F → F → Command S E F B X T
-| Listen : E → F → F → Command S E F B X T
-| Stream : S → Call B X → Command S E F B X T
-| Status : S → Command S E F B X T
-| Set : S → T → Command S E F B X T
+inductive Command (S : Type _) (X : Type _) (T : Type _) where
+| Stream : S → Call X → Command S X T
+| Status : S → Command S X T
+| Set : S → T → Command S X T
 
 end fictionet_interface_streams

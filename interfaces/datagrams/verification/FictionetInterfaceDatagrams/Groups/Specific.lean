@@ -19,14 +19,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
-
 /-- [fictionet_interface_datagrams::Specific]
     Source: 'interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Specific where
 | Destination : Specific
-| Own4 : Std.U32 → Specific
+| Own4 : Array Std.U8 4#usize → Specific
 | Unknown : Specific
 
 /-- [fictionet_interface_datagrams::Datagram]
@@ -112,7 +111,8 @@ def Specific.Insts.CoreCmpPartialEqSpecific.eq
       match other with
       | Specific.Destination => ok true
       | Specific.Own4 __arg1_0 =>
-        lift (core.cmp.impls.PartialEqU32.eq __self_0 __arg1_0)
+        core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 __self_0
+          __arg1_0
       | Specific.Unknown => ok true
     | Specific.Unknown => ok true
   else ok false

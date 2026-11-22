@@ -1048,6 +1048,11 @@ pub enum PutOption<'a> {
 }
 
 impl<'a> PutOption<'a> {
+    /// The encoder of `option`, or why no sender may send it: a Prefix
+    /// Information option with a Prefix Length above 128, a bit set after
+    /// the Prefix Length, or a Preferred Lifetime above the Valid Lifetime
+    /// (RFC 4861 section 4.6.2), a span outside `bytes`, or data that fills
+    /// no whole number of 8-octet units (section 4.6).
     pub fn new(option: NdOption, bytes: &'a [u8]) -> Result<Self, Error> {
         Ok(match option {
             NdOption::SourceLinkLayer(mac) | NdOption::TargetLinkLayer(mac) => {
@@ -1071,20 +1076,21 @@ impl<'a> PutOption<'a> {
                     .pz_write(),
                 ),
             )),
-            NdOption::PrefixInformation(prefix) => Self::Prefix(Seq::new(
-                option_fixed::header(option::PREFIX_INFORMATION, 4),
-                PutArray::new(
-                    option_fixed::PrefixBody {
-                        prefix_len: prefix.prefix_len,
-                        flags: (u8::from(prefix.on_link) << 7) | (u8::from(prefix.autonomous) << 6),
-                        valid_lifetime: U32::new(prefix.valid_lifetime),
-                        preferred_lifetime: U32::new(prefix.preferred_lifetime),
-                        reserved: U32::new(0),
-                        prefix: prefix.prefix.to_be_bytes(),
-                    }
-                    .pz_write(),
-                ),
-            )),
+            NdOption::PrefixInformation(prefix) => {
+                let body = option_fixed::PrefixBody {
+                    prefix_len: prefix.prefix_len,
+                    flags: (u8::from(prefix.on_link) << 7) | (u8::from(prefix.autonomous) << 6),
+                    valid_lifetime: U32::new(prefix.valid_lifetime),
+                    preferred_lifetime: U32::new(prefix.preferred_lifetime),
+                    reserved: U32::new(0),
+                    prefix: prefix.prefix.to_be_bytes(),
+                };
+                option_fixed::sent_prefix(&body)?;
+                Self::Prefix(Seq::new(
+                    option_fixed::header(option::PREFIX_INFORMATION, 4),
+                    PutArray::new(body.pz_write()),
+                ))
+            }
             NdOption::RedirectedHeader(span) => {
                 let data = span.of(bytes).ok_or(Error::Span)?;
                 let size = data.len().checked_add(8).ok_or(Error::Length)?;
@@ -1255,6 +1261,23 @@ mod tests {
         Ok(bytes)
     }
 
+    /// A Prefix Information option's octets as a peer may write them,
+    /// whatever its fields (RFC 4861 section 4.6.2): `PutOption` refuses
+    /// the ones no sender may send.
+    fn peer_prefix(prefix: PrefixInformation) -> Vec<u8> {
+        let mut bytes = vec![
+            option::PREFIX_INFORMATION,
+            4,
+            prefix.prefix_len,
+            (u8::from(prefix.on_link) << 7) | (u8::from(prefix.autonomous) << 6),
+        ];
+        bytes.extend_from_slice(&prefix.valid_lifetime.to_be_bytes());
+        bytes.extend_from_slice(&prefix.preferred_lifetime.to_be_bytes());
+        bytes.extend_from_slice(&[0; 4]);
+        bytes.extend_from_slice(&prefix.prefix.to_be_bytes());
+        bytes
+    }
+
     fn envelope() -> Envelope {
         Envelope {
             source: 0xfe80_0000_0000_0000_0000_0000_0000_0001,
@@ -1399,15 +1422,13 @@ mod tests {
     /// with its own error, and the bounds themselves are sent.
     #[test]
     fn values_a_sender_must_not_send_are_refused() -> Result<(), Error> {
-        let prefix = |prefix_len, valid_lifetime, preferred_lifetime, prefix| {
-            NdOption::PrefixInformation(PrefixInformation {
-                prefix_len,
-                on_link: true,
-                autonomous: true,
-                valid_lifetime,
-                preferred_lifetime,
-                prefix,
-            })
+        let prefix = |prefix_len, valid_lifetime, preferred_lifetime, prefix| PrefixInformation {
+            prefix_len,
+            on_link: true,
+            autonomous: true,
+            valid_lifetime,
+            preferred_lifetime,
+            prefix,
         };
         let refused = [
             (prefix(255, 0, 0, 0), Error::PrefixLength),
@@ -1416,10 +1437,13 @@ mod tests {
             (prefix(64, u32::MAX, 600, 1), Error::PrefixBits),
             (prefix(0, 0, 0, 1 << 127), Error::PrefixBits),
         ];
-        for (option, error) in refused {
-            let bytes = emit_in(PutOption::new(option, &[])?, 1);
+        for (info, error) in refused {
             assert_eq!(
-                PutMessage::new(envelope(), advertisement(0, 0), &bytes).err(),
+                PutOption::new(NdOption::PrefixInformation(info), &[]).err(),
+                Some(error)
+            );
+            assert_eq!(
+                PutMessage::new(envelope(), advertisement(0, 0), &peer_prefix(info)).err(),
                 Some(error)
             );
         }
@@ -1428,8 +1452,9 @@ mod tests {
             prefix(64, 600, 600, 0x2001_0db8_0001_0000_0000_0000_0000_0000),
             prefix(0, 0, 0, 0),
         ];
-        for option in kept {
-            let bytes = emit_in(PutOption::new(option, &[])?, 1);
+        for info in kept {
+            let bytes = emit_in(PutOption::new(NdOption::PrefixInformation(info), &[])?, 1);
+            assert_eq!(bytes, peer_prefix(info));
             assert!(PutMessage::new(envelope(), advertisement(0, 0), &bytes).is_ok());
         }
         for (lifetime, reachable, error) in [
@@ -1701,7 +1726,7 @@ mod tests {
                 preferred_lifetime: 300,
                 prefix: u128::MAX,
             };
-            let options = emit_in(PutOption::new(NdOption::PrefixInformation(prefix), &[])?, 1);
+            let options = peer_prefix(prefix);
             let bytes = peer_message(envelope(), header, &options)?;
             let found = run(
                 Message::receiving(envelope(), receiver(Role::Host))?,
@@ -1735,7 +1760,7 @@ mod tests {
             retrans_timer: 0,
         };
         for prefix_len in [129, 255] {
-            let prefix = NdOption::PrefixInformation(PrefixInformation {
+            let options = peer_prefix(PrefixInformation {
                 prefix_len,
                 on_link: false,
                 autonomous: false,
@@ -1743,7 +1768,6 @@ mod tests {
                 preferred_lifetime: 300,
                 prefix: 0,
             });
-            let options = emit_in(PutOption::new(prefix, &[])?, 1);
             let bytes = peer_message(envelope(), advertisement, &options)?;
             assert_eq!(
                 run(

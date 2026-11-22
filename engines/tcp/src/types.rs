@@ -626,6 +626,12 @@ impl Copy for KeepAlive {}
 /// - `r2_syn`: section 3.8.3: R2 for a SYN, "set large enough to provide
 ///   retransmission of the segment for at least 3 minutes (MUST-23)";
 ///   `Some(None)` is infinity.
+/// - `ack_delay`: section 3.8.6.3: "A TCP SHOULD implement a delayed ACK
+///   (SHLD-18), but an ACK should not be excessively delayed; in
+///   particular, the delay MUST be less than 0.5 seconds (MUST-40)", in
+///   milliseconds; `Some(None)` acknowledges every segment at once. A
+///   delay of zero, or one that with the timer slack could reach half a
+///   second, is not taken, as the host's own setting is not.
 #[derive(Debug)]
 pub struct Changes {
     /// The user timeout, in milliseconds; `Some(None)` takes it away
@@ -645,6 +651,9 @@ pub struct Changes {
     pub ttl: Option<u8>,
     /// R2 for a SYN; `Some(None)` is infinity.
     pub r2_syn: Option<Option<Threshold>>,
+    /// The delayed-ACK time, in milliseconds; `Some(None)` sends every
+    /// ACK at once.
+    pub ack_delay: Option<Option<u64>>,
 }
 
 impl Clone for Changes {
@@ -668,6 +677,7 @@ impl Changes {
             reports: None,
             ttl: None,
             r2_syn: None,
+            ack_delay: None,
         }
     }
 }
@@ -710,10 +720,10 @@ impl OpenOptions {
 /// What an OPEN names (RFC 9293 section 3.9.1.1): the local socket, the
 /// remote socket, and OPEN's other parameters.
 ///
-/// An active OPEN (`streams::Command::Open`) needs the remote socket; port
+/// An active OPEN (`streams::Opening::Open`) needs the remote socket; port
 /// 0 asks for an ephemeral port (RFC 6056 section 3.3.3), and no local
 /// address asks IP for one (MUST-44). A passive OPEN
-/// (`streams::Command::Listen`) needs a port; "A passive OPEN may have
+/// (`streams::Opening::Listen`) needs a port; "A passive OPEN may have
 /// either a fully specified remote socket to wait for a particular
 /// connection or an unspecified remote socket to wait for any call", and
 /// may leave the local address open (MUST-43).

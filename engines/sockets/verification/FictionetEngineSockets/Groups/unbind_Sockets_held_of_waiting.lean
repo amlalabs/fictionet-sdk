@@ -2,9 +2,19 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
+public import FictionetCore.Groups.queue_Queue
+public import FictionetInterfaceDatagramsWithPorts.Groups.ToUdp
+public import FictionetInterfaceSockets.Groups.CallError
+public import FictionetInterfaceSockets.Groups.Command
+public import FictionetInterfaceSockets.Groups.Event
+public import FictionetInterfaceStreams.Groups.Call
+public import FictionetInterfaceStreams.Groups.Command
+public import FictionetInterfaceStreams.Groups.Opening
 public import FictionetEngineSockets.Groups.Sockets
-public import FictionetEngineSockets.Groups.Record
-public import FictionetEngineSockets.Groups.Memory
+public import FictionetEngineSockets.Groups.Writing
+public import FictionetEngineSockets.Groups.QUEUE
+public import FictionetEngineSockets.Groups.holding_Sockets_drop_held_loop
+public import FictionetEngineSockets.Groups.unbind_Sockets_release
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,21 +32,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::unbind::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::held_of_waiting]:
+/-- [fictionet_engine_sockets::unbind::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::held_of_waiting]:
     Source: 'engines/sockets/src/unbind.rs' -/
 def unbind.Sockets.held_of_waiting
   {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
-  {Clause0_Settings : Type _} {Clause0_Info : Type _} {Clause0_Report : Type _}
-  {Clause0_Error : Type _} {Clause0_Datagram : Type _} {Clause0_Message :
-  Type _} {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links :
-  Type _} (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
-  Clause0_Octets Clause0_Params Clause0_Settings Clause0_Info Clause0_Report
-  Clause0_Error Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
-  Clause0_Links)
-  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
+  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
+  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
+  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
+  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
   Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
   Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   (slot : fictionet_core.pool.Id) :
   Result (Option fictionet_core.pool.Id)
   := do
@@ -52,6 +61,215 @@ def unbind.Sockets.held_of_waiting
     | Record.Waiting _ _ _ held _ => ok held
     | Record.Connection _ _ => ok none
     | Record.Releasing _ => ok none
-    | Record.Opening _ => ok none
+    | Record.Opening => ok none
+
+/-- [fictionet_engine_sockets::unbind::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::unbind_one]:
+    Source: 'engines/sockets/src/unbind.rs' -/
+def unbind.Sockets.unbind_one
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
+  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
+  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
+  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
+  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (binding : fictionet_core.pool.Id) :
+  Result (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+    Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+    Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  := do
+  let (o, get_mut_back) ←
+    MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.get_mut
+      self.records binding
+  match o with
+  | none =>
+    let t := get_mut_back none
+    ok { self with records := t, unbinding := none }
+  | some r =>
+    match r with
+    | Record.Binding found =>
+      let i ←
+        if found.accepts > 0#u32
+        then found.accepts - 1#u32
+        else ok found.accepts
+      if found.accepts > 0#u32
+      then
+        let t :=
+          get_mut_back (some (Record.Binding { found with accepts := i }))
+        Sockets.refuse MemoryInst { self with records := t }
+          (fictionet_interface_sockets.Command.Accept binding)
+          fictionet_interface_sockets.CallError.Closing
+      else
+        match found.listening with
+        | none =>
+          let t :=
+            get_mut_back (some (Record.Binding { found with accepts := i }))
+          let (o1, self1) ←
+            Sockets.pop_waiting MemoryInst { self with records := t } binding
+          match o1 with
+          | none =>
+            let (_, t1) ←
+              MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.give
+                self1.records binding
+            ok { self1 with records := t1, unbinding := none }
+          | some slot =>
+            let held ← unbind.Sockets.held_of_waiting MemoryInst self1 slot
+            let self2 ← holding.Sockets.drop_held MemoryInst self1 held
+            unbind.Sockets.release MemoryInst self2 slot binding
+              fictionet_interface_streams.Call.Abort
+        | some slot =>
+          let t :=
+            get_mut_back (some (Record.Binding { found with accepts := i }))
+          let after ←
+            Sockets.next_of MemoryInst { self with records := t } slot
+          let (o1, get_mut_back1) ←
+            MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.get_mut t
+              binding
+          let t1 ←
+            match o1 with
+            | none => ok (get_mut_back1 none)
+            | some r1 =>
+              match r1 with
+              | Record.Binding found1 =>
+                ok (get_mut_back1 (some (Record.Binding
+                  { found1 with listening := after })))
+              | Record.Listening _ _ => ok (get_mut_back1 o1)
+              | Record.Waiting _ _ _ _ _ => ok (get_mut_back1 o1)
+              | Record.Connection _ _ => ok (get_mut_back1 o1)
+              | Record.Releasing _ => ok (get_mut_back1 o1)
+              | Record.Opening => ok (get_mut_back1 o1)
+          unbind.Sockets.release MemoryInst { self with records := t1 } slot
+            binding fictionet_interface_streams.Call.Close
+    | Record.Listening _ _ =>
+      let t := get_mut_back o
+      ok { self with records := t, unbinding := none }
+    | Record.Waiting _ _ _ _ _ =>
+      let t := get_mut_back o
+      ok { self with records := t, unbinding := none }
+    | Record.Connection _ _ =>
+      let t := get_mut_back o
+      ok { self with records := t, unbinding := none }
+    | Record.Releasing _ =>
+      let t := get_mut_back o
+      ok { self with records := t, unbinding := none }
+    | Record.Opening =>
+      let t := get_mut_back o
+      ok { self with records := t, unbinding := none }
+
+/-- [fictionet_engine_sockets::unbind::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::unbind_work]: loop 0:
+    Source: 'engines/sockets/src/unbind.rs' -/
+@[rust_loop]
+def unbind.Sockets.unbind_work_loop
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
+  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
+  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
+  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
+  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links) (did : Bool) :
+  Result (Clause0_Records × Clause0_Held × Clause0_Links × (Option
+    fictionet_core.pool.Id) × (Option fictionet_core.pool.Id) ×
+    (fictionet_core.queue.Queue (fictionet_interface_sockets.Event Clause0_Peer
+    Clause0_Buffer Clause0_Datagram Clause0_Message Clause0_Info Clause0_Params
+    Clause0_Settings Clause0_Report Clause0_Error) 4#usize) ×
+    (fictionet_core.queue.Queue (fictionet_interface_streams.Opening
+    Clause0_Endpoint Clause0_Buffer) 4#usize) × (fictionet_core.queue.Queue
+    (fictionet_interface_streams.Command fictionet_core.pool.Id Clause0_Params
+    Clause0_Settings) 4#usize) × (fictionet_core.queue.Queue
+    (fictionet_interface_datagrams_with_ports.ToUdp fictionet_core.pool.Id
+    Clause0_Datagram) 4#usize) × (Option fictionet_core.pool.Id) × (Option
+    fictionet_core.pool.Id) × Bool)
+  := do
+  match self.unbinding with
+  | none =>
+    ok (self.records, self.held, self.links, self.awaiting, self.awaiting_last,
+      self.up, self.tcp_open, self.tcp, self.udp, none, self.draining, did)
+  | some binding =>
+    let i ← fictionet_core.queue.Queue.impl.len self.up
+    if i >= QUEUE
+    then
+      ok (self.records, self.held, self.links, self.awaiting,
+        self.awaiting_last, self.up, self.tcp_open, self.tcp, self.udp,
+        self.unbinding, self.draining, did)
+    else
+      let i1 ← fictionet_core.queue.Queue.impl.len self.tcp
+      if i1 >= QUEUE
+      then
+        ok (self.records, self.held, self.links, self.awaiting,
+          self.awaiting_last, self.up, self.tcp_open, self.tcp, self.udp,
+          self.unbinding, self.draining, did)
+      else
+        let self1 ← unbind.Sockets.unbind_one MemoryInst self binding
+        unbind.Sockets.unbind_work_loop MemoryInst self1 true
+partial_fixpoint
+
+/-- [fictionet_engine_sockets::unbind::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::unbind_work]:
+    Source: 'engines/sockets/src/unbind.rs' -/
+def unbind.Sockets.unbind_work
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
+  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
+  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
+  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
+  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links) :
+  Result (Bool × (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+    Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+    Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
+    Clause0_Links))
+  := do
+  let (t, t1, t2, o, o1, q, q1, q2, q3, o2, o3, did) ←
+    unbind.Sockets.unbind_work_loop MemoryInst self false
+  ok (did,
+    {
+      records := t,
+      held := t1,
+      links := t2,
+      awaiting := o,
+      awaiting_last := o1,
+      up := q,
+      tcp_open := q1,
+      tcp := q2,
+      udp := q3,
+      unbinding := o2,
+      draining := o3
+    })
+
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::work]:
+    Source: 'engines/sockets/src/lib.rs' -/
+def Sockets.work
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
+  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
+  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
+  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
+  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links) :
+  Result (Bool × (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+    Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+    Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
+    Clause0_Links))
+  := do
+  let (unbound, self1) ← unbind.Sockets.unbind_work MemoryInst self
+  let (drained, self2) ← holding.Sockets.drain_work MemoryInst self1
+  if unbound
+  then ok (true, self2)
+  else ok (drained, self2)
 
 end fictionet_engine_sockets

@@ -43,7 +43,7 @@ fn decode_key<B: Base64Url, J: JsonObject>(
     value: usize,
 ) -> Result<[u8; PUBLIC_KEY_BYTES], Error> {
     let mut text = [0; ENCODED_KEY_BYTES];
-    let written = doc.copy_string(source, value, &mut text)?;
+    let written = doc.copy_text(source, value, &mut text)?;
     if written != ENCODED_KEY_BYTES {
         return Err(Error::Key);
     }
