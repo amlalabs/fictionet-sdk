@@ -258,7 +258,7 @@ const fn pseudo_sum(network: &Network, length: usize) -> u64 {
 /// complement of its Internet checksum.
 fn checksum_ok(network: &Network, bytes: &[u8]) -> bool {
     let sum = pseudo_sum(network, bytes.len()) + u64::from(!internet(bytes));
-    sum.is_multiple_of(65535)
+    Internet::of_total(sum).value() == 0
 }
 
 /// An option-length its kind's format does not allow
@@ -367,6 +367,40 @@ const fn zeros(area: &[u8], at: usize) -> bool {
 /// List.
 #[inline]
 pub fn options(area: &[u8]) -> Result<Summary, DecodeError> {
+    if area.is_empty() {
+        return Ok(Summary::absent());
+    }
+    if area.len() == 12 {
+        // The two standard 12-octet Timestamps-only layouts (RFC 7323):
+        // [TIMESTAMPS, 10, TSval(4), TSecr(4), EOL, 0] and
+        // [NOP, NOP, TIMESTAMPS, 10, TSval(4), TSecr(4)].
+        if (be16(area, 0) == 0x080a) & (be16(area, 10) == 0) {
+            let stamps = be64_in(area, 2);
+            let mut summary = Summary::absent();
+            summary.timestamps = Some(Timestamps {
+                value: (stamps >> 32) as u32,
+                echo: stamps as u32,
+            });
+            return Ok(summary);
+        }
+        if be32(area, 0) == 0x0101_080a {
+            let stamps = be64_in(area, 4);
+            let mut summary = Summary::absent();
+            summary.timestamps = Some(Timestamps {
+                value: (stamps >> 32) as u32,
+                echo: stamps as u32,
+            });
+            return Ok(summary);
+        }
+    }
+    options_general(area)
+}
+
+/// General TLV walk for any option area not handled by the 0-octet or
+/// 12-octet Timestamps-only layouts.
+#[cold]
+#[inline(never)]
+fn options_general(area: &[u8]) -> Result<Summary, DecodeError> {
     let mut summary = Summary::absent();
     let mut at = 0;
     while at < area.len() {
@@ -411,17 +445,18 @@ pub fn decode(network: &Network, bytes: &[u8]) -> Result<Decoded, DecodeError> {
     if max_segment_len(network) < bytes.len() {
         return Err(DecodeError::TooLong);
     }
-    let fields = fields(bytes);
-    if fields.data_offset < 5 {
+    let data_offset = bytes[12] >> 4;
+    if data_offset < 5 {
         return Err(DecodeError::DataOffsetTooSmall);
     }
-    let header_len = 4 * (fields.data_offset as usize);
+    let header_len = 4 * (data_offset as usize);
     if bytes.len() < header_len {
         return Err(DecodeError::DataOffsetBeyondSegment);
     }
     if !checksum_ok(network, bytes) {
         return Err(DecodeError::BadChecksum);
     }
+    let fields = fields(bytes);
     match options(&bytes[FIXED_LEN..header_len]) {
         Ok(options) => Ok(Decoded { fields, options }),
         Err(error) => Err(error),

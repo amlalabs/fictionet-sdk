@@ -59,6 +59,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.arrive_Conn_sample
 public import FictionetLayerTcp.Groups.arrive_Conn_offered
 public import FictionetLayerTcp.Groups.seq_lt32
+public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.conn_MSL_MS
 public import FictionetLayerTcp.Groups.ring_wrap
@@ -153,7 +154,6 @@ public import FictionetLayerTcp.Groups.conn_Agreed_Insts_CoreCmpPartialEqAgreed_
 public import FictionetLayerTcp.Groups.conn_Agreed_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerTcp.Groups.conn_NO_ENDS
 public import FictionetLayerTcp.Groups.ring_Ring_new
-public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_set_persist
 public import FictionetLayerTcp.Groups.icmp_Reading
 public import FictionetLayerTcp.Groups.icmp_Effect
