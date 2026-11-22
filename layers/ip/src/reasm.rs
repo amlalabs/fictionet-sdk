@@ -1,0 +1,452 @@
+//! Reassembly into the caller's memory (RFC 791 section 3.2, RFC 815, RFC
+//! 1122 section 3.3.2, RFC 8200 section 4.5, RFC 5722).
+//!
+//! The memory is cut into [`SLOTS`] slots, one datagram each. A slot holds
+//! the headers of the fragment at offset zero, laid against the data so
+//! that the reassembled datagram is one run of octets, then the data at
+//! the offsets the fragments name, then one octet per eight of data
+//! saying whether a fragment brought them (RFC 791 section 3.2's
+//! fragment block bit table, RCVBT). A datagram is complete when its total
+//! length is known (a fragment with More Fragments clear came), its
+//! headers came, and every block up to the end did.
+
+use fictionet_interface_packets::LinkCast;
+
+/// How many datagrams are reassembled at once.
+pub const SLOTS: usize = 4;
+/// The most octets of headers a slot keeps in front of the data: an IPv4
+/// header (at most sixty) or an IPv6 packet's Per-Fragment headers.
+pub const HEAD: usize = 128;
+/// The most octets of data a slot holds, whatever the memory: the
+/// largest multiple of eight that leaves room for an IPv4 header within
+/// Total Length's 65,535.
+pub const DATA_MAX: usize = 65_472;
+/// The end of a datagram whose last fragment has not come.
+const UNKNOWN: usize = usize::MAX;
+
+/// The octets one slot takes for `data_max` octets of data: the headers,
+/// the data, and an octet for each eight.
+#[must_use]
+pub const fn slot_bytes(data_max: usize) -> usize {
+    HEAD + data_max + data_max.div_ceil(8)
+}
+
+/// The memory the layer needs to reassemble datagrams of up to `data_max`
+/// octets of data, [`SLOTS`] at once.
+#[must_use]
+pub const fn reassembly_bytes(data_max: usize) -> usize {
+    SLOTS * slot_bytes(data_max)
+}
+
+/// Where a slot stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    /// Holds nothing.
+    Free,
+    /// Fragments are coming.
+    Gathering,
+    /// Given up (an IPv6 overlap): the fragments of its key are dropped
+    /// until the deadline (RFC 5722 section 4: "discard the entire
+    /// datagram (and any constituent fragments, including those not yet
+    /// received)").
+    Abandoned,
+    /// Complete, and handed up.
+    Held,
+}
+
+/// The IP version of a datagram in reassembly.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Version {
+    /// IPv4.
+    V4,
+    /// IPv6.
+    V6,
+}
+
+/// What fragments of one datagram share.
+///
+/// RFC 791 section 3.2: "source, destination, protocol, and
+/// identification"; RFC 8200 section 4.5: "the same Source Address,
+/// Destination Address, and Fragment Identification".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Key {
+    /// The IP version.
+    pub version: Version,
+    /// The source address.
+    pub source: u128,
+    /// The destination address.
+    pub destination: u128,
+    /// The protocol (IPv4); zero for IPv6.
+    pub protocol: u8,
+    /// The Identification.
+    pub id: u32,
+}
+
+/// One datagram in reassembly.
+#[derive(Clone, Copy, Debug)]
+pub struct Slot {
+    /// Where it stands.
+    pub phase: Phase,
+    /// Its fragments' key.
+    pub key: Key,
+    /// When it is given up: its first fragment's arrival and the timeout.
+    pub deadline: u64,
+    /// The headers of the fragment at offset zero, kept; zero before it.
+    pub head: usize,
+    /// The data octets that fragment carried.
+    pub zero: usize,
+    /// The data's length, once a fragment with More Fragments clear came.
+    pub total: usize,
+    /// The furthest end of the data held.
+    pub reach: usize,
+    /// The ECN codepoints seen, one bit each (RFC 3168 section 5.3).
+    pub ecn: u8,
+    /// How the link addressed the fragment at offset zero.
+    pub cast: LinkCast,
+    /// IPv6: the Next Header of that fragment's Fragment header.
+    pub next: u8,
+    /// IPv6: where in its headers the Next Header field naming the
+    /// Fragment header lies.
+    pub field: usize,
+}
+
+/// A slot holding nothing.
+const FREE: Slot = Slot {
+    phase: Phase::Free,
+    key: Key {
+        version: Version::V4,
+        source: 0,
+        destination: 0,
+        protocol: 0,
+        id: 0,
+    },
+    deadline: u64::MAX,
+    head: 0,
+    zero: 0,
+    total: UNKNOWN,
+    reach: 0,
+    ecn: 0,
+    cast: LinkCast::Unicast,
+    next: 0,
+    field: 0,
+};
+
+/// What placing a fragment's data did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Placed {
+    /// The data is in.
+    In,
+    /// Some octet of it was already held, and overlaps are refused.
+    Overlap,
+}
+
+/// Whether a fragment may cover octets already held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Overlaps {
+    /// IPv4: the later copy is kept (RFC 791 section 3.2, RFC 1122
+    /// section 3.3.2: "fragments may overlap").
+    Allowed,
+    /// IPv6: refused (RFC 8200 section 4.5, RFC 5722).
+    Refused,
+}
+
+/// The datagrams in reassembly, in the caller's memory.
+pub struct Reassembly<B> {
+    /// The memory: [`SLOTS`] slots of [`slot_bytes`] each.
+    pub memory: B,
+    /// The slots.
+    pub slots: [Slot; SLOTS],
+    /// The most data octets a slot holds.
+    pub data_max: usize,
+    /// The slot handed up, or [`SLOTS`] for none.
+    pub holding: usize,
+    /// The earliest deadline of a slot in use.
+    pub earliest: u64,
+}
+
+/// The name the layer uses.
+pub type Reasm<B> = Reassembly<B>;
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>> Reassembly<B> {
+    /// Reassembly in `memory`: [`SLOTS`] slots, each as much data as fits.
+    #[must_use]
+    pub fn new(memory: B) -> Self {
+        let per = memory.as_ref().len() / SLOTS;
+        let room = per.saturating_sub(HEAD);
+        let fit = room * 8 / 9 / 8 * 8;
+        let data_max = if fit > DATA_MAX { DATA_MAX } else { fit };
+        Self {
+            memory,
+            slots: [FREE; SLOTS],
+            data_max,
+            holding: SLOTS,
+            earliest: u64::MAX,
+        }
+    }
+
+    /// Where slot `at` starts in the memory.
+    const fn base(&self, at: usize) -> usize {
+        at * slot_bytes(self.data_max)
+    }
+
+    /// The slot in use for `key`, or [`SLOTS`].
+    #[must_use]
+    pub const fn find(&self, key: &Key) -> usize {
+        let mut at = 0;
+        while at < SLOTS {
+            let slot = &self.slots[at];
+            let used = matches!(slot.phase, Phase::Gathering | Phase::Abandoned);
+            if used & same_key(&slot.key, key) {
+                return at;
+            }
+            at += 1;
+        }
+        SLOTS
+    }
+
+    /// A free slot opened for `key` until `deadline`, its blocks cleared;
+    /// or [`SLOTS`] when none is free.
+    pub fn open(&mut self, key: Key, deadline: u64) -> usize {
+        if self.data_max == 0 {
+            return SLOTS;
+        }
+        let mut at = 0;
+        while at < SLOTS {
+            if matches!(self.slots[at].phase, Phase::Free) {
+                break;
+            }
+            at += 1;
+        }
+        if at == SLOTS {
+            return SLOTS;
+        }
+        let blocks = self.base(at) + HEAD + self.data_max;
+        let end = blocks + self.data_max.div_ceil(8);
+        self.memory.as_mut()[blocks..end].fill(0);
+        self.slots[at] = Slot {
+            phase: Phase::Gathering,
+            key,
+            deadline,
+            ..FREE
+        };
+        if deadline < self.earliest {
+            self.earliest = deadline;
+        }
+        at
+    }
+
+    /// Frees slot `at`.
+    pub const fn free(&mut self, at: usize) {
+        self.slots[at].phase = Phase::Free;
+        self.recount();
+    }
+
+    /// Gives up slot `at` until its deadline.
+    pub const fn abandon(&mut self, at: usize) {
+        self.slots[at].phase = Phase::Abandoned;
+    }
+
+    /// Recomputes the earliest deadline.
+    const fn recount(&mut self) {
+        let mut earliest = u64::MAX;
+        let mut at = 0;
+        while at < SLOTS {
+            let slot = &self.slots[at];
+            let used = matches!(slot.phase, Phase::Gathering | Phase::Abandoned);
+            if used & (slot.deadline < earliest) {
+                earliest = slot.deadline;
+            }
+            at += 1;
+        }
+        self.earliest = earliest;
+    }
+
+    /// Whether slot `at` is gathering or abandoned and its deadline has
+    /// come by `now`.
+    #[must_use]
+    pub const fn expired(&self, at: usize, now: u64) -> bool {
+        let slot = &self.slots[at];
+        let used = matches!(slot.phase, Phase::Gathering | Phase::Abandoned);
+        used & (slot.deadline <= now)
+    }
+
+    /// The earliest deadline of a slot in use.
+    #[must_use]
+    pub const fn wake(&self) -> u64 {
+        self.earliest
+    }
+
+    /// Places `data`, a fragment's data at octet `start` of the datagram,
+    /// in slot `at`, and marks its blocks: unless `overlaps` refuses it
+    /// and some octet of it is held already.
+    pub fn place(&mut self, at: usize, start: usize, data: &[u8], overlaps: Overlaps) -> Placed {
+        let end = start + data.len();
+        if end == start {
+            return Placed::In;
+        }
+        let first = start / 8;
+        let last = end.div_ceil(8);
+        let blocks = self.base(at) + HEAD + self.data_max;
+        if matches!(overlaps, Overlaps::Refused)
+            && any_marked(&self.memory.as_ref()[blocks + first..blocks + last])
+        {
+            return Placed::Overlap;
+        }
+        let data_at = self.base(at) + HEAD + start;
+        self.memory.as_mut()[data_at..data_at + data.len()].copy_from_slice(data);
+        self.memory.as_mut()[blocks + first..blocks + last].fill(1);
+        if end > self.slots[at].reach {
+            self.slots[at].reach = end;
+        }
+        Placed::In
+    }
+
+    /// Keeps `headers`, the headers of the fragment at offset zero, laid
+    /// against slot `at`'s data.
+    pub fn keep_headers(&mut self, at: usize, headers: &[u8]) {
+        let end = self.base(at) + HEAD;
+        let start = end - headers.len();
+        self.memory.as_mut()[start..end].copy_from_slice(headers);
+        self.slots[at].head = headers.len();
+    }
+
+    /// Whether slot `at` holds its whole datagram: its headers, its end,
+    /// and every block up to the end.
+    #[must_use]
+    pub fn complete(&self, at: usize) -> bool {
+        let slot = &self.slots[at];
+        if slot.head == 0 {
+            return false;
+        }
+        if slot.total == UNKNOWN {
+            return false;
+        }
+        let blocks = self.base(at) + HEAD + self.data_max;
+        all_marked(&self.memory.as_ref()[blocks..blocks + slot.total.div_ceil(8)])
+    }
+
+    /// The datagram slot `at` holds: its kept headers and its data up to
+    /// the end (or up to the furthest end held, before the end is known).
+    #[must_use]
+    pub fn unit(&self, at: usize) -> &[u8] {
+        let slot = &self.slots[at];
+        let start = self.base(at) + HEAD - slot.head;
+        let length = if slot.total == UNKNOWN {
+            slot.reach
+        } else {
+            slot.total
+        };
+        &self.memory.as_ref()[start..self.base(at) + HEAD + length]
+    }
+
+    /// The same, to change.
+    pub fn unit_mut(&mut self, at: usize) -> &mut [u8] {
+        let slot = self.slots[at];
+        let base = self.base(at);
+        let length = if slot.total == UNKNOWN {
+            slot.reach
+        } else {
+            slot.total
+        };
+        &mut self.memory.as_mut()[base + HEAD - slot.head..base + HEAD + length]
+    }
+
+    /// Hands slot `at` up: it is held until `release`.
+    pub const fn hold(&mut self, at: usize) {
+        self.slots[at].phase = Phase::Held;
+        self.holding = at;
+    }
+
+    /// The datagram handed up, or nothing.
+    #[must_use]
+    pub fn held(&self) -> &[u8] {
+        if self.holding >= SLOTS {
+            return &[];
+        }
+        self.unit(self.holding)
+    }
+
+    /// Lets the datagram handed up go.
+    pub const fn release(&mut self) {
+        let at = self.holding;
+        if at >= SLOTS {
+            return;
+        }
+        self.holding = SLOTS;
+        self.free(at);
+    }
+
+    /// Records the last fragment's end `end` in slot `at` (RFC 791 section
+    /// 3.2: "IF MF = 0 THEN TDL <- TL-(IHL*4)+(FO*8)"), or a fragment
+    /// with More Fragments set ending at `end`; answers whether the
+    /// fragments still agree: one end, and nothing past it.
+    pub const fn ends(&mut self, at: usize, end: usize, more: bool) -> bool {
+        let slot = &mut self.slots[at];
+        if more {
+            return (slot.total == UNKNOWN) | (end <= slot.total);
+        }
+        if (slot.total != UNKNOWN) & (slot.total != end) {
+            return false;
+        }
+        if slot.reach > end {
+            return false;
+        }
+        slot.total = end;
+        true
+    }
+
+    /// Records the ECN codepoint `code` of a fragment of slot `at`;
+    /// answers whether the fragments may still be reassembled: not CE with
+    /// Not-ECT (RFC 3168 section 5.3: "If both CE and Not-ECT codepoints
+    /// are present ... the packet MUST be dropped").
+    pub const fn mark_ecn(&mut self, at: usize, code: u8) -> bool {
+        let slot = &mut self.slots[at];
+        slot.ecn |= 1 << (code & 3);
+        (slot.ecn & 9) != 9
+    }
+}
+
+/// Whether two keys are the same datagram's.
+const fn same_key(a: &Key, b: &Key) -> bool {
+    let version = matches!(
+        (a.version, b.version),
+        (Version::V4, Version::V4) | (Version::V6, Version::V6)
+    );
+    version
+        & (a.source == b.source)
+        & (a.destination == b.destination)
+        & (a.protocol == b.protocol)
+        & (a.id == b.id)
+}
+
+/// Whether any block of `blocks` is marked.
+const fn any_marked(blocks: &[u8]) -> bool {
+    let mut at = 0;
+    while at < blocks.len() {
+        if blocks[at] != 0 {
+            return true;
+        }
+        at += 1;
+    }
+    false
+}
+
+/// Whether every block of `blocks` is marked.
+const fn all_marked(blocks: &[u8]) -> bool {
+    let mut at = 0;
+    while at < blocks.len() {
+        if blocks[at] == 0 {
+            return false;
+        }
+        at += 1;
+    }
+    true
+}
+
+/// The ECN codepoint a reassembled datagram carries (RFC 3168 section
+/// 5.3): CE when a fragment carried CE, else `first`'s, the codepoint of
+/// the fragment at offset zero (every fragment's, when they agree).
+#[must_use]
+pub const fn ecn_of(seen: u8, first: u8) -> u8 {
+    if seen & 8 != 0 { 3 } else { first & 3 }
+}

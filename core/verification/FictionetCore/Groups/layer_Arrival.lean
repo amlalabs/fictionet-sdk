@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
+public import FictionetCore.Groups.layer_Holds
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,6 +30,7 @@ namespace fictionet_core
 inductive layer.Arrival (A : Type _) (R : Type _) where
 | Done : layer.Arrival A R
 | Up : A → layer.Arrival A R
+| Held : layer.Arrival A R
 | Refused : R → layer.Arrival A R
 
 /-- Trait declaration: [fictionet_core::layer::Takes]
@@ -36,10 +38,14 @@ inductive layer.Arrival (A : Type _) (R : Type _) where
     Visibility: public -/
 structure layer.Takes (Self : Type _) (Self_Below : Type _) (Self_Above :
   Type _) (Self_Refusal : Type _) (Self_UpperRefusal : Type _)
-  (Self_Clause0_Request : Type _) (Self_Clause0_Requested : Type _) where
+  (Self_Clause0_Request : Type _) (Self_Clause0_Requested : Type _)
+  (Self_Clause1_Answer : Type _) where
   LayerInst : layer.Layer Self Self_Clause0_Request Self_Clause0_Requested
+  HoldsInst : layer.Holds Self Self_Clause1_Answer
   arrive : Self → Std.U64 → Self_Below → Result ((layer.Arrival
     Self_Above Self_Refusal) × Self)
   refused : Self → Std.U64 → Self_UpperRefusal → Result Self
+  held : Self → Result (Option Self_Above)
+  held_refused : Self → Self_UpperRefusal → Result Self_Clause1_Answer
 
 end fictionet_core
