@@ -233,6 +233,37 @@ impl Ip {
         Some(Address::v6(self.config.gateway6))
     }
 
+    /// Whether `address` is one of the interface's IPv6 addresses: an
+    /// address assigned to it. A tentative address is not, and is not used
+    /// as a source until its test ends (RFC 4862 section 5.4: "A tentative
+    /// address is not considered "assigned to an interface" in the
+    /// traditional sense").
+    #[must_use]
+    pub const fn holds6(&self, address: u128) -> bool {
+        let mut at = 0;
+        while at < self.config.v6_len {
+            if self.config.v6[at].address == address {
+                return true;
+            }
+            at += 1;
+        }
+        false
+    }
+
+    /// The IPv6 next hop for a datagram from `source` to `destination`:
+    /// none from an address the interface does not hold.
+    #[must_use]
+    #[inline(never)]
+    pub const fn hop6(&self, source: &Address, destination: u128) -> Option<Address> {
+        let Address::V6(s) = *source else {
+            return None;
+        };
+        if !self.holds6(u128::from_be_bytes(s)) {
+            return None;
+        }
+        self.next_hop6(destination)
+    }
+
     /// The header for a transport's unit sent with `send`: its length and
     /// the next hop the link takes it to, with its TOS (RFC 1122 2.4).
     #[must_use]
@@ -242,7 +273,7 @@ impl Ip {
         let (len, hop) = match (send.source, send.destination) {
             (Address::V4(_), Address::V4(d)) => (v4::HEADER, self.route4(u32::from_be_bytes(d))),
             (Address::V6(_), Address::V6(d)) => {
-                (v6::HEADER, self.next_hop6(u128::from_be_bytes(d)))
+                (v6::HEADER, self.hop6(&send.source, u128::from_be_bytes(d)))
             }
             _ => return None,
         };
@@ -254,6 +285,7 @@ impl Ip {
                     bytes: (),
                     tos: send.tos,
                 },
+                least: 0,
             }),
             None => None,
         }

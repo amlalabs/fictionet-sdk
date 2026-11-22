@@ -4,8 +4,9 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
-public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.user_CallError
+public import FictionetLayerTcp.Groups.user_Conn_close_refusal
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,28 +33,11 @@ def user.Conn.close
   (self : conn.Conn B) :
   Result ((core.result.Result Unit user.CallError) × (conn.Conn B))
   := do
-  match self.state with
-  | conn.State.Closed =>
-    ok (core.result.Result.Err user.CallError.State,
-      { self with owes := true })
-  | conn.State.Listen =>
-    let self1 ←
-      arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst { self with owes := true }
-    ok (core.result.Result.Ok (), self1)
-  | conn.State.SynSent =>
-    let self1 ←
-      arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst { self with owes := true }
-    ok (core.result.Result.Ok (), self1)
-  | conn.State.SynReceived =>
-    let (f, b) ←
-      match self.send.fin with
-      | conn.Fin.None => ok (conn.Fin.None, true)
-      | conn.Fin.Queued => ok (conn.Fin.Queued, false)
-      | conn.Fin.Sent _ => ok (self.send.fin, false)
-    if b
-    then
+  let o ← user.Conn.close_refusal { self with owes := true }
+  match o with
+  | none =>
+    match self.state with
+    | conn.State.Closed =>
       ok (core.result.Result.Ok (),
         {
           self
@@ -62,17 +46,48 @@ def user.Conn.close
             changed := true,
             owes := true
         })
-    else
-      ok (core.result.Result.Err user.CallError.Closing,
-        { self with send := { self.send with fin := f }, owes := true })
-  | conn.State.Established =>
-    let (f, b) ←
-      match self.send.fin with
-      | conn.Fin.None => ok (conn.Fin.None, true)
-      | conn.Fin.Queued => ok (conn.Fin.Queued, false)
-      | conn.Fin.Sent _ => ok (self.send.fin, false)
-    if b
-    then
+    | conn.State.Listen =>
+      let self1 ←
+        arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst { self with owes := true }
+      ok (core.result.Result.Ok (), { self1 with changed := true })
+    | conn.State.SynSent =>
+      let self1 ←
+        arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst { self with owes := true }
+      ok (core.result.Result.Ok (), { self1 with changed := true })
+    | conn.State.SynReceived =>
+      if self.send.buffer.len = 0#usize
+      then
+        ok (core.result.Result.Ok (),
+          {
+            self
+              with
+              state := conn.State.FinWait1,
+              send := { self.send with fin := conn.Fin.Queued },
+              changed := true,
+              owes := true
+          })
+      else
+        ok (core.result.Result.Ok (),
+          {
+            self
+              with
+              send := { self.send with fin := conn.Fin.Queued },
+              changed := true,
+              owes := true
+          })
+    | conn.State.Established =>
+      ok (core.result.Result.Ok (),
+        {
+          self
+            with
+            state := conn.State.FinWait1,
+            send := { self.send with fin := conn.Fin.Queued },
+            changed := true,
+            owes := true
+        })
+    | conn.State.FinWait1 =>
       ok (core.result.Result.Ok (),
         {
           self
@@ -81,23 +96,7 @@ def user.Conn.close
             changed := true,
             owes := true
         })
-    else
-      ok (core.result.Result.Err user.CallError.Closing,
-        { self with send := { self.send with fin := f }, owes := true })
-  | conn.State.FinWait1 =>
-    ok (core.result.Result.Err user.CallError.Closing,
-      { self with owes := true })
-  | conn.State.FinWait2 =>
-    ok (core.result.Result.Err user.CallError.Closing,
-      { self with owes := true })
-  | conn.State.CloseWait =>
-    let (f, b) ←
-      match self.send.fin with
-      | conn.Fin.None => ok (conn.Fin.None, true)
-      | conn.Fin.Queued => ok (conn.Fin.Queued, false)
-      | conn.Fin.Sent _ => ok (self.send.fin, false)
-    if b
-    then
+    | conn.State.FinWait2 =>
       ok (core.result.Result.Ok (),
         {
           self
@@ -106,17 +105,42 @@ def user.Conn.close
             changed := true,
             owes := true
         })
-    else
-      ok (core.result.Result.Err user.CallError.Closing,
-        { self with send := { self.send with fin := f }, owes := true })
-  | conn.State.Closing =>
-    ok (core.result.Result.Err user.CallError.Closing,
-      { self with owes := true })
-  | conn.State.LastAck =>
-    ok (core.result.Result.Err user.CallError.Closing,
-      { self with owes := true })
-  | conn.State.TimeWait =>
-    ok (core.result.Result.Err user.CallError.Closing,
-      { self with owes := true })
+    | conn.State.CloseWait =>
+      ok (core.result.Result.Ok (),
+        {
+          self
+            with
+            send := { self.send with fin := conn.Fin.Queued },
+            changed := true,
+            owes := true
+        })
+    | conn.State.Closing =>
+      ok (core.result.Result.Ok (),
+        {
+          self
+            with
+            send := { self.send with fin := conn.Fin.Queued },
+            changed := true,
+            owes := true
+        })
+    | conn.State.LastAck =>
+      ok (core.result.Result.Ok (),
+        {
+          self
+            with
+            send := { self.send with fin := conn.Fin.Queued },
+            changed := true,
+            owes := true
+        })
+    | conn.State.TimeWait =>
+      ok (core.result.Result.Ok (),
+        {
+          self
+            with
+            send := { self.send with fin := conn.Fin.Queued },
+            changed := true,
+            owes := true
+        })
+  | some e => ok (core.result.Result.Err e, { self with owes := true })
 
 end fictionet_layer_tcp

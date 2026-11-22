@@ -9,8 +9,8 @@ public import FictionetProtoTcp.Groups.segment_seal
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.OWED_MAX
 public import FictionetLayerTcp.Groups.Prepared
-public import FictionetLayerTcp.Groups.output_Plan
-public import FictionetLayerTcp.Groups.output_Built_length
+public import FictionetLayerTcp.Groups.output_Built
+public import FictionetLayerTcp.Groups.Tcp_offer_reset
 public import FictionetLayerTcp.Groups.output_Conn_after_fin_sent
 public import FictionetLayerTcp.Groups.ring_Ring_run_at
 @[expose] public section
@@ -79,27 +79,35 @@ def Tcp.write_chosen
   | Prepared.Row row =>
     let (o, row_mut_back) ←
       fictionet_corelayerRowsRConnInst.row_mut self.rows row
-    match o with
-    | none =>
-      let t := row_mut_back none
-      ok ({ self with rows := t, turn := row, prepared := Prepared.Nothing },
-        out)
-    | some conn =>
-      let (b, out1) ←
-        output.Conn.write coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst conn self.built out
-      if b
-      then
-        let conn1 ←
-          output.Conn.sent coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst conn self.built.plan now
-        let t := row_mut_back (some conn1)
-        ok ({ self with rows := t, turn := row, prepared := Prepared.Nothing },
-          out1)
-      else
-        let t := row_mut_back o
-        ok ({ self with rows := t, turn := row, prepared := Prepared.Nothing },
-          out1)
+    let (t, out1) ←
+      match o with
+      | none => let t1 := row_mut_back none
+                ok (t1, out)
+      | some conn =>
+        do
+        let (b, out2) ←
+          output.Conn.write coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst conn self.built out
+        let t1 ←
+          if b
+          then
+            do
+            let conn1 ←
+              output.Conn.sent coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst conn self.built now
+            ok (row_mut_back (some conn1))
+          else ok (row_mut_back o)
+        ok (t1, out2)
+    let next ← row + 1#usize
+    let i ← fictionet_corelayerRowsRConnInst.count t
+    if next < i
+    then
+      ok ({ self with rows := t, turn := next, prepared := Prepared.Nothing },
+        out1)
+    else
+      ok
+        ({ self with rows := t, turn := 0#usize, prepared := Prepared.Nothing },
+        out1)
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<B, R>}::pull]:
     Source: 'layers/tcp/src/lib.rs'

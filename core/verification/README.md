@@ -112,41 +112,54 @@ and every Lean package that requires it.
   log made.
 - `LayerRfc.lean`: the same form for the layers of `core/src/layer.rs`,
   which hold nothing between two layers and are joined by calls
-  (`Calls.MeetsRfc`, over the translated trait `layer.Layer`). A layer's
-  items are what crossed its four sides in order (`Calls.Ev`): from below
-  what the lower layer said and the octets, up the range it hands up, from
-  above a unit with its request or a refusal of what it handed up, down a
-  unit with its request or its own refusal. `Calls.Kept`: the log is
-  allowed, took exactly the inputs, read, and made exactly the outputs
-  handed over, in order (nothing is held between layers). Each call
-  returns and is timed at the call; `arrive` takes its input, `refused`
-  right after an `Up` takes the refusal, `wrap` takes the unit and writes
-  the header in front of it, `emit` writes exactly the length `prepare`
+  (`Calls.MeetsRfc`, over the translated traits `layer.Takes` and its
+  `layer.Layer`). A layer's items are what crossed its four sides in order
+  (`Calls.Ev`): from below the record the lower layer handed it (its octets
+  in it), taken or, with no room, offered and left; up a record it handed
+  up or the answer to a call of its API (`Calls.Told`); from above a unit
+  with its request, a refusal of the record it handed up, or a call of its
+  API (`Calls.Asked`); down a unit with its request or its own refusal,
+  which holds the record refused. `Calls.Kept`: the log is allowed, took
+  exactly the inputs, read, and made exactly the outputs handed over, in
+  order (nothing is held between layers). Each call returns and is timed at
+  the call; `arrive` takes its record, or leaves it only while the layer
+  owes an output (`Calls.Owes`, the step form's `roomBelow`); its refusals
+  hold the record refused (`back`); `refused` right after an `Up`, of a
+  refusal that holds the record handed up (`backUp`), takes it; a call of
+  the layer's API (`Calls.Api`, a translated function over the shared
+  interfaces' call and answer records; `Api.none` for a layer with none)
+  is taken and its answer handed up; `wrap` takes the unit and writes the
+  header in front of it, `emit` writes exactly the length `prepare`
   answered; `header` answers `none` only while the layer has work
   (`Calls.Busy`); with `prepare` none and no wake the log is `Finished`;
   deadlines are met. `Calls.nothing_fails`: the layer that does nothing
   meets no RFC spec; `Calls.nothing_only_drops`: with any wake it meets only
-  one that lets every input be dropped. `Calls.MeetsRfc.reach` and
-  `Calls.RefinesRfc.reach`: every state the calls a stack makes bring it to
-  (`Calls.Reach`) keeps the form.
+  one that lets every input be dropped (it owes nothing, so it never has
+  the room exception). `Calls.MeetsRfc.reach` and `Calls.RefinesRfc.reach`:
+  every state the calls a stack makes bring it to (`Calls.Reach`, API calls
+  included) keeps the form.
 - `LayerJoin.lean`: the joins of `core/src/layer.rs`, with nothing about
   any protocol and no spec between two layers. `Calls.chain_lawful`: a
-  `Chain` keeps each part's invariant with the parts `Linked` (what the
-  lower handed up is what the upper took, what the lower took from above is
-  what the upper handed down, refusals included). `Calls.chain_answers`: a
-  `Chain` takes a refusal of what it handed up as its upper layer does
-  (`Chain::refused` hands it on for the octets kept in `passed`), so chains
-  nest on either side. `Calls.pair_lawful`: a `Pair` keeps a `Merge` of
-  its parts by number (`Merge.belows_first`, `Merge.belows_second`: each
-  upper layer received exactly the items whose number is its own);
-  `Calls.pair_answers`: a refusal from above goes to the layer the unit
-  went to, and one naming the other layer is dropped (`Merge.dropped`).
-  `chain_reach_joined`, `chain_pair_reach_joined`, `stack_reach_joined`
+  `Chain` keeps each part's invariant with the parts `Linked` (the records
+  the lower handed up are what was offered to the upper, what the lower took
+  from above is what the upper handed down, refusals included); its API is
+  the upper layer's (`chainApi`). `Calls.chain_answers`: a `Chain` takes a
+  refusal of what it handed up as its upper layer does, so chains nest on
+  either side. `Calls.pair_lawful`: a `Pair` keeps a `Merge` of its parts
+  by number (`Merge.arrivals_first`, `Merge.arrivals_second`: each upper
+  layer was offered exactly the records whose number is its own); its API
+  is either layer's (`pairApi`); `Calls.pair_answers`: a refusal from above
+  goes to the layer it names, which handed up the record it holds
+  (`pairBackUp`). Adjacent layers read the refusals they exchange by one
+  relation on the shared record (the upper's `back` is the lower's
+  `backUp`; a pair's is `pairBack`). `chain_reach_joined`,
+  `chain_pair_reach_joined`, `stack_reach_joined`
   (`Chain l₁ (Chain l₂ (Pair u₁ u₂))`) and `iface_reach_joined`
   (`Chain (Chain l₁ l₂) (Pair u₁ u₂)`, the shape `net/src/iface.rs`
   builds): from the per-layer `Calls.MeetsRfc` alone, every state reached
   has each part's log allowed by its own RFC spec and adjacent parts
-  joined, refusals included (`Joined`, `JoinedPair`).
+  joined, refusals and the transports' API calls included (`Joined`,
+  `JoinedPair`).
 - `rfc-form/`: `rfc/link`, `rfc/udp`, `rfc/ip` and `rfc/tcp` read as `Rfc`,
   each as it is, a package of its own (`RfcFormLink.lean` and the others).
   `Link.handsUp_refines`: a worked engine spec, the link's receive path,
@@ -231,8 +244,9 @@ fails the package.
    `codec/verification/prelude` or `core/verification/serial-spec`), a
    generated translation (any crate's `<Module>`, `<Module>.Groups.*` or
    `<Module>Pz`), Aeneas's library and the packages it ships, or Lean's
-   core. Definitions of `core/verification` itself (the `Refines`,
-   `RfcRefines` and `LayerRfc` forms an engine or layer theorem uses) are
+   core. Definitions of `core/verification` and of every package under it
+   (the `Refines`, `RfcRefines` and `LayerRfc` forms an engine or layer
+   theorem uses, and `rfc-form`'s readings of the RFC specs as `Rfc`) are
    unfolded, checked the same way, and named in the report; so are its
    inductive types and structures (`Rfc`, `Reading`, `Calls.MeetsRfc`), by
    their type and their constructors' types. Anything else is refused: a definition in

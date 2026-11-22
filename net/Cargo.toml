@@ -18,10 +18,12 @@ workspace = true
 fictionet-core = { path = "../core" }
 fictionet-interface-datagrams = { path = "../interfaces/datagrams" }
 fictionet-interface-frames = { path = "../interfaces/frames" }
+fictionet-interface-packets = { path = "../interfaces/packets" }
 fictionet-layer-ip = { path = "../layers/ip" }
 fictionet-layer-link = { path = "../layers/link" }
 fictionet-layer-tcp = { path = "../layers/tcp" }
 fictionet-layer-udp = { path = "../layers/udp" }
+fictionet-interface-datagrams-with-ports = { path = "../interfaces/datagrams-with-ports" }
 fictionet-proto-tcp = { path = "../protocols/tcp" }
 
 [dev-dependencies]

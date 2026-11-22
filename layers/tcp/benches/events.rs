@@ -21,8 +21,18 @@ const EVENTS: [&str; 6] = [
     "ACK in (arrive)",
 ];
 
+/// The ISN key of a host seeded with `seed`.
+fn key_of(seed: u32) -> [u8; 32] {
+    let mut key = [0; 32];
+    key[..4].copy_from_slice(&seed.to_le_bytes());
+    key
+}
+
 fn host(seed: u32) -> Host {
-    Tcp::new(vec![Conn::closed(vec![0; 65536], vec![0; 65536])], seed)
+    Tcp::new(
+        vec![Conn::closed(vec![0; 65536], vec![0; 65536])],
+        key_of(seed),
+    )
 }
 
 fn main() {
@@ -50,7 +60,9 @@ fn main() {
     };
     let mut a = host(1000);
     let mut b = host(5000);
-    b.rows[0].open_passive(80).unwrap();
+    b.rows[0]
+        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .unwrap();
     a.connect(
         0,
         Ends {

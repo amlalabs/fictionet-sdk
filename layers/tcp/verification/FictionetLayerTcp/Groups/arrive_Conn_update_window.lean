@@ -32,26 +32,12 @@ def arrive.Conn.update_window
   then
     let i ← lift (UScalar.cast .U64 field)
     let window ← i <<< self.agreed.send_shift
-    if window > self.send.max_window
-    then
-      ok
-        {
-          self
-            with
-            send :=
-              {
-                self.send
-                  with
-                  window, wl1 := position, wl2 := ack, max_window := window
-              }
-        }
-    else
-      ok
-        {
-          self
-            with
-            send := { self.send with window, wl1 := position, wl2 := ack }
-        }
+    ok
+      {
+        self
+          with
+          send := { self.send with window, wl1 := position, wl2 := ack }
+      }
   else ok self
 
 end fictionet_layer_tcp

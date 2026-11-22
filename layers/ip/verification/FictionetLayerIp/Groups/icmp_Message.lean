@@ -121,7 +121,8 @@ def icmp.Icmp.front
     ok (some
       {
         len := m.len,
-        requested := { next_hop := m.hop, bytes := (), tos := 0#u8 }
+        requested := { next_hop := m.hop, bytes := (), tos := 0#u8 },
+        least := 0#usize
       })
 
 /-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Icmp}::pop_into]:

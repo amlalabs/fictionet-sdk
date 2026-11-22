@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
-public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.conn_Timers_settle
+public import FictionetLayerTcp.Groups.seq_min64
+public import FictionetLayerTcp.Groups.conn_Timers_NONE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,7 +26,7 @@ namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::MSL_MS]
     Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
-@[global_simps, irreducible] def conn.MSL_MS : Std.U64 := 60000#u64
+@[global_simps, irreducible] def conn.MSL_MS : Std.U64 := 120000#u64
 
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B>}::enter_time_wait]:
     Source: 'layers/tcp/src/conn.rs'
