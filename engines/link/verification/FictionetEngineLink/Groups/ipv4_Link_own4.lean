@@ -135,8 +135,9 @@ def ipv4.Link.receive_arp
           then
             if packet.operation = 1#u16
             then
-              ipv4.Link.send_arp memoryMemoryInst self1 packet.sender_mac
-                packet.target packet.sender 2#u16 (some packet.sender_mac)
+              ipv4.Link.send_arp memoryMemoryInst self1 (some
+                packet.sender_mac) packet.target packet.sender 2#u16 (some
+                packet.sender_mac)
             else ok self1
           else ok self1
 

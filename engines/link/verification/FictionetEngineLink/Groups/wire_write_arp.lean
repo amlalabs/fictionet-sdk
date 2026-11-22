@@ -4,12 +4,13 @@ public import Aeneas
 public import FictionetCodec.Groups.emit_PutArray
 public import FictionetCodec.Groups.emit_PutBytes
 public import FictionetCodec.Groups.parse_Seq
+public import FictionetProtoLink.Groups.arp_ETHER_TYPE
 public import FictionetProtoLink.Groups.arp_Request
+public import FictionetProtoLink.Groups.ethernet_Client
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.wire_Message
-public import FictionetEngineLink.Groups.machine_Link_send
+public import FictionetEngineLink.Groups.machine_Link_send_from
 public import FictionetEngineLink.Groups.machine_Link_packet
-public import FictionetEngineLink.Groups.wire_ARP
 public import FictionetEngineLink.Groups.wire_IPV4
 public import FictionetEngineLink.Groups.wire_ArpPacket
 @[expose] public section
@@ -80,8 +81,9 @@ def ipv4.Link.send_arp
   Clause0_Timers Clause0_Down Clause0_Up)
   (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
   Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
-  (dst : Array Std.U8 6#usize) (sender : Std.U32) (target : Std.U32)
-  (operation : Std.U16) («to» : Option (Array Std.U8 6#usize)) :
+  (frame_to : Option (Array Std.U8 6#usize)) (sender : Std.U32)
+  (target : Std.U32) (operation : Std.U16)
+  («to» : Option (Array Std.U8 6#usize)) :
   Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
     Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   := do
@@ -110,7 +112,13 @@ def ipv4.Link.send_arp
     if b
     then
       let packet1 := as_mut_back s1
-      machine.Link.send memoryMemoryInst self2 dst wire.ARP packet1
+      let s2 ←
+        memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
+          packet1
+      let frame ←
+        fictionet_proto_link.arp.ethernet_request self2.config.mac frame_to s2
+      machine.Link.send_from memoryMemoryInst self2 frame.destination
+        frame.source fictionet_proto_link.arp.ETHER_TYPE packet1
     else ok self2
 
 end fictionet_engine_link

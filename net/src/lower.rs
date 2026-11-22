@@ -383,3 +383,56 @@ fn frame_len(frame: &Frame) -> usize {
     let tag = if frame.tag.is_some() { 4 } else { 0 };
     (14 + tag + data).max(60)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const OWN: [u8; 6] = [2, 0, 0, 0, 0, 1];
+    const PEER: [u8; 6] = [2, 0, 0, 0, 0, 7];
+    const OWN_IP: [u8; 4] = [192, 0, 2, 1];
+    const PEER_IP: [u8; 4] = [192, 0, 2, 7];
+
+    /// An ARP request from the peer for the station's address, broadcast
+    /// (RFC 826 Packet format), its frame padded to 60 octets.
+    fn request_frame() -> Vec<u8> {
+        let mut bytes = Vec::new();
+        bytes.extend([0xff; 6]);
+        bytes.extend(PEER);
+        bytes.extend([0x08, 0x06, 0, 1, 0x08, 0, 6, 4, 0, 1]);
+        bytes.extend(PEER);
+        bytes.extend(PEER_IP);
+        bytes.extend([0; 6]);
+        bytes.extend(OWN_IP);
+        bytes.resize(60, 0);
+        bytes
+    }
+
+    #[test]
+    fn an_arp_request_for_the_station_is_answered_to_the_requester() {
+        let mut link = link(OWN, &[u32::from_be_bytes(OWN_IP)], [7; 32]);
+        let packet = Packets::thread()
+            .copy_of(&request_frame())
+            .expect("a free slot");
+        let frame = fictionet_engine_link::decode(packet).expect("an Ethernet frame");
+        let mut one = Moving(Some(Up(frame)));
+        let _ = SM::<Up<Frame>>::step(&mut link, Time(0), &mut one);
+        let Some(Down(reply)) = Source::<Down<Frame>>::next(&mut link) else {
+            panic!("the station answers the request");
+        };
+        let mut out = [0u8; 60];
+        let written = fictionet_engine_link::encode(&reply, &mut out);
+        assert_eq!(written, Some(60));
+        // RFC 826 Packet format: to the requester, from the station's own
+        // address, of type ether_type$ADDRESS_RESOLUTION.
+        assert_eq!(out[..6], PEER);
+        assert_eq!(out[6..12], OWN);
+        assert_eq!(out[12..14], [0x08, 0x06]);
+        // A reply (ares_op$REPLY) from the station's pair to the requester's.
+        assert_eq!(out[20..22], [0, 2]);
+        assert_eq!(out[22..28], OWN);
+        assert_eq!(out[28..32], OWN_IP);
+        assert_eq!(out[32..38], PEER);
+        assert_eq!(out[38..42], PEER_IP);
+    }
+}

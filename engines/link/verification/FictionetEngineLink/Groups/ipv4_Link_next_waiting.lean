@@ -11,7 +11,7 @@ public import FictionetEngineLink.Groups.table_Key_Insts_CoreCmpPartialEqKey_eq
 public import FictionetEngineLink.Groups.discovery_alive
 public import FictionetEngineLink.Groups.table_Table_add
 public import FictionetEngineLink.Groups.wire_IPV6
-public import FictionetEngineLink.Groups.machine_Link_send
+public import FictionetEngineLink.Groups.machine_Link_send_from
 public import FictionetEngineLink.Groups.table_Table_remove
 public import FictionetEngineLink.Groups.neighbors_Link_neighbor
 public import FictionetEngineLink.Groups.rows_Waiting_EMPTY
