@@ -9,6 +9,7 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.user_CallError
+public import FictionetLayerTcp.Groups.Name
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.output_shift_for_loop
 public import FictionetLayerTcp.Groups.user_Conn_mss_for
@@ -86,11 +87,20 @@ def user.Conn.open_active
   let o ← user.Conn.open_active_refusal { self with owes := true } ends
   match o with
   | none =>
+    let i ← lift (core.num.U64.wrapping_add self.generation 1#u64)
     let self1 ←
       user.Conn.start_sending coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst
-        { self with opened := conn.Opened.Active, ends, now, owes := true }
-    let (i, i1) ←
+        {
+          self
+            with
+            opened := conn.Opened.Active,
+            ends,
+            now,
+            owes := true,
+            generation := i
+        }
+    let (i1, i2) ←
       user.Conn.mss_for coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst ends.network
     ok (core.result.Result.Ok (),
@@ -99,7 +109,7 @@ def user.Conn.open_active
           with
           state := conn.State.SynSent,
           recv := { self1.recv with next := seq.CYCLE, edge := seq.CYCLE },
-          agreed := { self1.agreed with send_mss := i1, receive_mss := i },
+          agreed := { self1.agreed with send_mss := i2, receive_mss := i1 },
           changed := true
       })
   | some e => ok (core.result.Result.Err e, { self with owes := true })
@@ -113,20 +123,27 @@ def Tcp.connect
   Std.U8)) (fictionet_corelayerRowsRConnInst : fictionet_core.layer.Rows R
   (conn.Conn B)) (self : Tcp B R) («at» : Std.Usize) (ends : conn.Ends)
   (now : Std.U64) :
-  Result ((core.result.Result Unit user.CallError) × (Tcp B R))
+  Result ((core.result.Result Name user.CallError) × (Tcp B R))
   := do
   let (o, row_mut_back) ←
     fictionet_corelayerRowsRConnInst.row_mut self.rows «at»
   match o with
   | none =>
     let t := row_mut_back none
-    ok (core.result.Result.Err user.CallError.ConnectionDoesNotExist,
+    ok (core.result.Result.Err user.CallError.InsufficientResources,
       { self with rows := t })
   | some row =>
     let (r, row1) ←
       user.Conn.open_active coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst row ends now
-    let t := row_mut_back (some row1)
-    ok (r, { self with rows := t })
+    match r with
+    | core.result.Result.Ok _ =>
+      let t := row_mut_back (some row1)
+      ok (core.result.Result.Ok
+        { row := «at», generation := row1.generation },
+        { self with rows := t })
+    | core.result.Result.Err e =>
+      let t := row_mut_back (some row1)
+      ok (core.result.Result.Err e, { self with rows := t })
 
 end fictionet_layer_tcp

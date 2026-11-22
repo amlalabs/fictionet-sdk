@@ -86,6 +86,7 @@ def host.Tcp.on_slot
         }
     | fictionet_interface_streams.Called.Gone _ =>
       host.Tcp.gone MemoryInst self1 slot
+    | fictionet_interface_streams.Called.Refused _ => ok self1
   | fictionet_interface_streams.Command.Status _ =>
     host.Tcp.answer_status MemoryInst self now slot
   | fictionet_interface_streams.Command.Set _ settings =>
@@ -106,5 +107,6 @@ def host.Tcp.on_slot
         }
     | fictionet_interface_streams.Called.Gone _ =>
       host.Tcp.gone MemoryInst self1 slot
+    | fictionet_interface_streams.Called.Refused _ => ok self1
 
 end fictionet_engine_tcp

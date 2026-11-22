@@ -50,7 +50,7 @@ use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Takes};
 use fictionet_interface_datagrams::{
     Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, TransportError, Up, Upward,
 };
-use fictionet_interface_streams::{Call, Notice};
+use fictionet_interface_streams::{Call, Called, Notice};
 
 /// What IP hands TCP: a datagram in the packet it came in, or an ICMP
 /// error.
@@ -129,6 +129,20 @@ const fn syn_ignored_at(syns: Syns, network: &Network) -> bool {
     }
     let (source, destination) = addresses_of(network);
     source.is_group() | destination.is_group()
+}
+
+/// A local connection name, RFC 9293 section 3.9.1.1's.
+///
+/// "A local connection name will be returned to the user by the TCP
+/// implementation": the row that holds the connection and how many OPENs
+/// the row had carried out then. A name from an earlier OPEN of the row names no connection
+/// (MUST-41: every OPEN makes a new connection record).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Name {
+    /// The row's place.
+    pub row: usize,
+    /// The row's OPEN count when it was named.
+    pub generation: u64,
 }
 
 /// A reset the host owes for a segment no connection took.
@@ -710,12 +724,67 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
     ///
     /// # Errors
     ///
-    /// As `Conn::open_active`; `ConnectionDoesNotExist` when there is no
-    /// such row.
-    pub fn connect(&mut self, at: usize, ends: Ends, now: u64) -> Result<(), CallError> {
-        match self.rows.row_mut(at) {
-            Some(row) => row.open_active(ends, now),
-            None => Err(CallError::ConnectionDoesNotExist),
+    /// As `Conn::open_active`; `InsufficientResources` when there is no
+    /// such row to hold the connection.
+    pub fn connect(&mut self, at: usize, ends: Ends, now: u64) -> Result<Name, CallError> {
+        let Some(row) = self.rows.row_mut(at) else {
+            return Err(CallError::InsufficientResources);
+        };
+        match row.open_active(ends, now) {
+            Ok(()) => Ok(Name {
+                row: at,
+                generation: row.generation,
+            }),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// A passive OPEN on the row at `at`, on the local port `port` for
+    /// connections to `bound` (section 3.10.1).
+    ///
+    /// # Errors
+    ///
+    /// As `Conn::open_passive`; `InsufficientResources` when there is no
+    /// such row to hold the connection.
+    pub fn listen(&mut self, at: usize, port: u16, bound: Bound) -> Result<Name, CallError> {
+        let Some(row) = self.rows.row_mut(at) else {
+            return Err(CallError::InsufficientResources);
+        };
+        match row.open_passive(port, bound) {
+            Ok(()) => Ok(Name {
+                row: at,
+                generation: row.generation,
+            }),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// A call of the application on the connection `name` at `now` (RFC
+    /// 9293 sections 3.9.1.2 to 3.9.1.4 and 3.9.1.6, `interfaces/streams`'
+    /// `Call`): SEND of the octets written in place, RECEIVE of the octets
+    /// read in place, CLOSE, ABORT. Answered `Taken` when carried out,
+    /// `Refused` with RFC 9293 section 3.10's error when refused, `Gone`
+    /// when the name names no connection (its row was opened again or
+    /// does not exist).
+    pub fn call(&mut self, now: u64, name: &Name, call: &Call<()>) -> Called<Call<()>, CallError> {
+        let Some(row) = self.rows.row_mut(name.row) else {
+            return Called::Gone(CallError::ConnectionDoesNotExist);
+        };
+        if row.generation != name.generation {
+            return Called::Gone(CallError::ConnectionDoesNotExist);
+        }
+        if now > row.now {
+            row.now = now;
+        }
+        let done = match call {
+            Call::Send { count, .. } => row.send_written(*count as usize),
+            Call::Receive { count } => row.receive_read(*count as usize),
+            Call::Close => row.close(),
+            Call::Abort => row.abort(),
+        };
+        match done {
+            Ok(()) => Called::Taken,
+            Err(e) => Called::Refused(e),
         }
     }
 

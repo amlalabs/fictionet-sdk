@@ -94,6 +94,7 @@ structure conn.Conn (B : Type _) where
   keep_alive_at : Std.U64
   user_timeout_at : Std.U64
   soft_error : Option fictionet_interface_datagrams.IcmpMessage
+  generation : Std.U64
 
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B>}::idle_on]:
     Source: 'layers/tcp/src/alive.rs'

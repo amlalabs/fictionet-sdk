@@ -96,6 +96,9 @@ def calls.Sockets.set
     | fictionet_interface_streams.Called.Gone error =>
       let self1 ← calls.Sockets.tcp_refused MemoryInst self connection error
       ok (none, self1, tcp1)
+    | fictionet_interface_streams.Called.Refused error =>
+      let self1 ← calls.Sockets.tcp_refused MemoryInst self connection error
+      ok (none, self1, tcp1)
 
 /-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::status]:
     Source: 'engines/sockets/src/calls.rs' -/

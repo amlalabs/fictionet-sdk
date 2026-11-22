@@ -148,5 +148,9 @@ def calls.Sockets.stream
           let self2 ←
             calls.Sockets.tcp_refused MemoryInst self1 connection error
           ok (none, self2, tcp1)
+        | fictionet_interface_streams.Called.Refused error =>
+          let self1 ←
+            calls.Sockets.tcp_refused MemoryInst self connection error
+          ok (none, self1, tcp1)
 
 end fictionet_engine_sockets
