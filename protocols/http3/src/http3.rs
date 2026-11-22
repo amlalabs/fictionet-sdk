@@ -10,7 +10,7 @@
 //! encodings. Stream placement, negotiated limits, HTTP field semantics,
 //! QPACK tables and connection state belong to the engine.
 
-use fictionet_codec::emit::{Each, PutBytes};
+use fictionet_codec::emit::PutBytes;
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
@@ -281,6 +281,20 @@ impl Pair for Setting {
     }
 }
 
+/// The value a parser's output holds: `None` before the parser gives one,
+/// the parser's error if it failed.
+///
+/// # Errors
+///
+/// The parser's error.
+fn found<T, E>(out: Option<Result<Fed<T>, E>>) -> Result<Option<T>, E> {
+    match out {
+        None => Ok(None),
+        Some(Ok(fed)) => Ok(Some(fed.found())),
+        Some(Err(error)) => Err(error),
+    }
+}
+
 /// Incremental reader for a [`Pair`]: each integer is checked as soon as
 /// its last octet is read.
 pub struct ReadPair<T> {
@@ -302,11 +316,8 @@ impl<T: Pair> ReadPair<T> {
     }
     fn advance_byte(&mut self, byte: u8) -> Result<Option<T>, Error> {
         self.used = self.used.checked_add(1).ok_or(Flaw::Long)?;
-        let Some(number) = ({
-            let parser = &mut self.integer;
-            parser.byte(byte);
-            parser.next().transpose()?.map(Fed::found)
-        }) else {
+        self.integer.byte(byte);
+        let Some(number) = found(self.integer.next())? else {
             return Ok(None);
         };
         if let Some(first) = self.first {
@@ -508,16 +519,15 @@ pub struct ReadSettings {
 }
 impl ReadSettings {
     fn advance_byte(&mut self, byte: u8) -> Result<Option<Settings>, Error> {
-        self.used = self
-            .used
-            .checked_add(1)
-            .filter(|n| *n <= MAX_SETTINGS_BYTES)
-            .ok_or(Error::Limit)?;
-        if let Some(entry) = {
-            let parser = &mut self.entry;
-            parser.byte(byte);
-            parser.next().transpose()?.map(Fed::found)
-        } {
+        let Some(used) = self.used.checked_add(1) else {
+            return Err(Error::Limit);
+        };
+        if used > MAX_SETTINGS_BYTES {
+            return Err(Error::Limit);
+        }
+        self.used = used;
+        self.entry.byte(byte);
+        if let Some(entry) = found(self.entry.next())? {
             if self
                 .ids
                 .get(..self.count)
@@ -639,7 +649,11 @@ impl Settings {
     pub fn emitter<'a>(value: &Self, bytes: &'a [u8]) -> Result<PutBytes<'a>, Error> {
         let entries = value.entries.span.of(bytes).ok_or(Flaw::Span)?;
         let mut parser = Self::parser();
-        parser.step(Time(0), &mut fictionet_core::Piece::new(entries));
+        let mut i = 0;
+        while i < entries.len() {
+            parser.byte(entries[i]);
+            i += 1;
+        }
         parser.end()?;
         let found = parser.next().ok_or(Flaw::Short)??.found();
         if found.entries.count != value.entries.count {
@@ -957,9 +971,14 @@ impl ReadFrame {
 /// when all of its octets are there (RFC 9000 section 16): the width is in
 /// the first two bits.
 fn varint_at(bytes: &[u8]) -> Option<VarInt> {
-    let first = bytes.first()?;
+    if bytes.is_empty() {
+        return None;
+    }
+    let first = bytes[0];
     let width = 1usize << (first >> 6);
-    let octets = bytes.get(..width)?;
+    let Some(octets) = bytes.get(..width) else {
+        return None;
+    };
     let mut value = u64::from(first & 0x3f);
     let mut i = 1;
     while i < octets.len() {
@@ -1050,35 +1069,30 @@ impl ReadFrame {
             return 0;
         }
         // At most the payload left, which may be more than a `usize` holds.
-        let left = match usize::try_from(self.left) {
-            Ok(left) => left,
-            Err(_) => usize::MAX,
+        let left = if self.left > usize::MAX as u64 {
+            usize::MAX
+        } else {
+            self.left as usize
         };
         let count = bytes
             .len()
             .min(left)
             .min(usize::MAX.saturating_sub(self.used));
-        let Some(part) = bytes.get(..count) else {
+        if count == 0 {
             return 0;
-        };
-        let Some((last, before)) = part.split_last() else {
-            return 0;
-        };
-        let skipped = before.len();
+        }
+        let skipped = count - 1;
         self.used = self.used.saturating_add(skipped);
         self.left = self.left.saturating_sub(skipped as u64);
-        self.byte(*last);
+        self.byte(bytes[skipped]);
         count
     }
 
     fn advance_byte(&mut self, byte: u8) -> Result<Option<Frame>, Error> {
         self.used = self.used.checked_add(1).ok_or(Error::Limit)?;
         if self.at == FrameAt::Header {
-            if let Some(header) = {
-                let parser = &mut self.head;
-                parser.byte(byte);
-                parser.next().transpose()?.map(Fed::found)
-            } {
+            self.head.byte(byte);
+            if let Some(header) = found(self.head.next())? {
                 return self.begin(header);
             }
             return Ok(None);
@@ -1091,11 +1105,8 @@ impl ReadFrame {
     fn payload_byte(&mut self, byte: u8) -> Result<(), Error> {
         match self.at {
             FrameAt::Id => {
-                if let Some(id) = {
-                    let parser = &mut self.integer;
-                    parser.byte(byte);
-                    parser.next().transpose()?.map(Fed::found)
-                } {
+                self.integer.byte(byte);
+                if let Some(id) = found(self.integer.next())? {
                     self.id = id;
                     self.start = self.used;
                     if matches!(self.header.kind.value, 3 | 7 | 0x0d) && self.left != 0 {
@@ -1115,11 +1126,10 @@ impl ReadFrame {
                 }
             }
             FrameAt::Settings => {
-                {
-                    let parser = &mut self.settings;
-                    parser.byte(byte);
-                    parser.next().transpose()?.map(Fed::found)
-                };
+                // The SETTINGS reader gives its value only at the payload's
+                // end (`finish`): what it gives here is a refusal.
+                self.settings.byte(byte);
+                found(self.settings.next())?;
             }
             FrameAt::Bytes => {
                 if matches!(self.header.kind.value, 0x0f_0700 | 0x0f_0701)
@@ -1279,9 +1289,7 @@ impl Frame {
         if !value.payload.fits(value.header.kind.value) {
             return Err(Error::Kind);
         }
-        if value.header.length.value
-            != u64::try_from(value.payload.size()).map_err(|_| Error::Length)?
-        {
+        if value.header.length.value != value.payload.size() as u64 {
             return Err(Error::Length);
         }
         let payload = match &value.payload {
@@ -1397,7 +1405,6 @@ pub struct StreamHeader {
 }
 
 /// Incremental reader for a unidirectional stream prefix.
-#[derive(Default)]
 pub struct ReadStreamHeader {
     integer: Integer,
     kind: Option<VarInt>,
@@ -1405,14 +1412,24 @@ pub struct ReadStreamHeader {
     done: bool,
     out: Option<Result<Fed<StreamHeader>, Flaw>>,
 }
+impl Default for ReadStreamHeader {
+    fn default() -> Self {
+        Self::EMPTY
+    }
+}
 impl ReadStreamHeader {
+    /// The reader before its first octet.
+    const EMPTY: Self = Self {
+        integer: VarInt::parser(),
+        kind: None,
+        used: 0,
+        done: false,
+        out: None,
+    };
     fn advance_byte(&mut self, byte: u8) -> Result<Option<StreamHeader>, Flaw> {
         self.used = self.used.checked_add(1).ok_or(Flaw::Long)?;
-        let Some(number) = ({
-            let parser = &mut self.integer;
-            parser.byte(byte);
-            parser.next().transpose()?.map(Fed::found)
-        }) else {
+        self.integer.byte(byte);
+        let Some(number) = found(self.integer.next())? else {
             return Ok(None);
         };
         if let Some(kind) = self.kind {
@@ -1478,12 +1495,29 @@ impl Parse for ReadStreamHeader {
         }
     }
     fn reset(&mut self) {
-        *self = Self::default();
+        *self = Self::EMPTY;
     }
     fn show<V: View>(&self, found: &StreamHeader, place: Place<'_>, view: &mut V) {
         StreamHeader::show(found, Name::Is("stream header"), place.fed, view);
     }
 }
+/// Incremental emitter for a unidirectional stream prefix.
+pub enum PutStreamHeader {
+    /// The stream type of any stream but push.
+    Kind(PutInteger),
+    /// The push stream type and then the push identifier.
+    Push(Seq<PutInteger, PutInteger>),
+}
+
+impl Emit for PutStreamHeader {
+    fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
+        match self {
+            Self::Kind(p) => p.emit(out),
+            Self::Push(p) => p.emit(out),
+        }
+    }
+}
+
 impl StreamHeader {
     /// A stream of type zero with no push identifier.
     pub const EMPTY: Self = Self {
@@ -1493,8 +1527,8 @@ impl StreamHeader {
 
     /// A reader for one unidirectional stream prefix.
     #[must_use]
-    pub fn parser() -> ReadStreamHeader {
-        ReadStreamHeader::default()
+    pub const fn parser() -> ReadStreamHeader {
+        ReadStreamHeader::EMPTY
     }
 
     /// An emitter that writes `value`'s type and, for a push stream, its
@@ -1504,18 +1538,21 @@ impl StreamHeader {
     ///
     /// Returns [`Flaw::Size`] if a push identifier is present on any type
     /// but push, or missing on push, or an integer does not fit its width.
-    pub fn emitter(
-        value: &Self,
-    ) -> Result<Seq<PutInteger, Each<core::option::IntoIter<PutInteger>>>, Flaw> {
-        if (value.kind.value == 1) != value.push_id.is_some() {
+    pub fn emitter(value: &Self) -> Result<PutStreamHeader, Flaw> {
+        let push = value.kind.value == 1;
+        let Some(id) = value.push_id else {
+            if push {
+                return Err(Flaw::Size);
+            }
+            return Ok(PutStreamHeader::Kind(VarInt::emitter(&value.kind)?));
+        };
+        if !push {
             return Err(Flaw::Size);
         }
-        let kind = VarInt::emitter(&value.kind)?;
-        let push_id = match value.push_id {
-            Some(id) => Some(VarInt::emitter(&id)?),
-            None => None,
-        };
-        Ok(Seq::new(kind, Each::new(push_id.into_iter())))
+        Ok(PutStreamHeader::Push(Seq::new(
+            VarInt::emitter(&value.kind)?,
+            VarInt::emitter(&id)?,
+        )))
     }
 
     /// The octets `value` takes on the wire.
@@ -2168,7 +2205,7 @@ mod tests {
     impl Message for StreamHeader {
         type Error = Flaw;
         type Parser = ReadStreamHeader;
-        type Emitter<'a> = Seq<PutInteger, Each<core::option::IntoIter<PutInteger>>>;
+        type Emitter<'a> = PutStreamHeader;
         fn parser() -> ReadStreamHeader {
             Self::parser()
         }
