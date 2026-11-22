@@ -1,8 +1,9 @@
 import RfcAcceptance
 import Ipv6HeaderRfc
 import IcmpHeaderRfc
-import Ipv4HeaderRfc
+import Ipv4Decode
 import Ipv4Encode
+import Ipv4Write
 
 /-! # RFC acceptance: the IP, IPv6 and ICMP codecs
 
@@ -52,44 +53,59 @@ def zero16 : Std.Array U8 16#usize := Std.Array.make 16#usize (List.replicate 16
     simp at this)
   (pin := 10042426647656232846)
 
+/-- An ICMP Echo header: type 8, code 0, identifier 1, sequence number 1. -/
+def echoHeader4 : Slice U8 := sl [8#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8, 0#u8, 1#u8]
+
 #rfc_acceptance IcmpHeaderRfc.icmp4_header_decode
-  (witness := ⟨[], trivial⟩)
-  (mutant icmp.ReadHeader.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
+  (witness := ⟨echoHeader4, trivial⟩)
+  (mutant icmp.read := fun _ _ => ok (.Err .Cut))
   (refutes := fun claim => by
-    have h := claim [8#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8, 0#u8, 1#u8]
-    simp [icmp.Header.parser, IcmpHeaderRfc.next_eq] at h
-    simp [Icmp4HasError, icmp4MinLength, icmpType, byteAt] at h
-    revert h
-    decide)
-  (pin := 9684262325834656242)
+    have h := claim echoHeader4
+    rw [WP.spec_ok] at h
+    rcases h with ⟨-, t⟩ | ⟨e, -⟩
+    · revert t
+      simp [echoHeader4, Icmp4HasError, icmp4MinLength, icmpType, byteAt]
+      decide
+    · cases e)
+  (pin := 3781432035016049526)
+
+/-- An ICMPv6 Echo Request header: type 128, code 0, identifier 1, sequence
+number 1. -/
+def echoHeader6 : Slice U8 := sl [128#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8, 0#u8, 1#u8]
 
 #rfc_acceptance IcmpHeaderRfc.icmp6_header_decode
-  (witness := ⟨[], trivial⟩)
-  (mutant icmp.ReadHeader.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
+  (witness := ⟨echoHeader6, trivial⟩)
+  (mutant icmp.read := fun _ _ => ok (.Err .Cut))
   (refutes := fun claim => by
-    have h := claim [128#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8, 0#u8, 1#u8]
-    simp [icmp.Header.parser, IcmpHeaderRfc.next_eq] at h
-    have := h 0 0
-    simp [Icmp6HasError, icmp6IsKnown, icmpType, byteAt] at this
-    revert this
-    decide)
-  (pin := 17591772814293438178)
+    have h := claim echoHeader6
+    rw [WP.spec_ok] at h
+    rcases h with ⟨-, t⟩ | ⟨e, -⟩
+    · have := t 0 0
+      revert this
+      simp [echoHeader6, Icmp6HasError, icmp6IsKnown, icmpType, byteAt]
+      decide
+    · cases e)
+  (pin := 12118941005945410756)
 
-/-- A twenty-octet IPv4 header: version 4, IHL 5, Total Length 20. -/
-def v4Min : List U8 :=
-  [69#u8, 0#u8, 0#u8, 20#u8, 0#u8, 0#u8, 0#u8, 0#u8, 64#u8, 17#u8, 0#u8, 0#u8,
+/-- `rfc/ip`'s `example4` (RFC 5737 documentation addresses): twenty
+octets, version 4, IHL 5, Total Length 20, TTL 64, protocol 17, from
+192.0.2.1 to 192.0.2.2, with its header checksum. -/
+def v4Example : Slice U8 :=
+  sl [69#u8, 0#u8, 0#u8, 20#u8, 0#u8, 1#u8, 0#u8, 0#u8, 64#u8, 17#u8, 246#u8, 212#u8,
     192#u8, 0#u8, 2#u8, 1#u8, 192#u8, 0#u8, 2#u8, 2#u8]
 
-#rfc_acceptance Ipv4HeaderRfc.ipv4_header_decode
-  (witness := ⟨[], trivial⟩)
-  (mutant ip.ReadIpv4.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
+#rfc_acceptance Ipv4Decode.ipv4_header_decode
+  (witness := ⟨v4Example, trivial⟩)
+  (mutant ipv4.decode := fun _ _ => ok (.Err .Truncated))
   (refutes := fun claim => by
-    have h := claim v4Min
-    simp [ip.ReadIpv4.new, v4Min, Ipv4HeaderRfc.next_none] at h
-    simp [Ipv4HasError, v4Ihl, v4HeaderLen, v4TotalLength, byteAt, be16, beNat, List.range_succ] at h
-    revert h
+    have h := claim v4Example
+    rw [WP.spec_ok] at h
+    obtain ⟨-, t⟩ := h
+    revert t
+    simp [v4Example, Ipv4HasError, v4Ihl, v4HeaderLen, v4TotalLength, be16, beNat, byteAt,
+      List.range_succ]
     decide)
-  (pin := 1778864215942654519)
+  (pin := 658808896557259120)
 
 /-- Four zero octets: an address. -/
 def zero4 : Std.Array U8 4#usize := Std.Array.make 4#usize [0#u8, 0#u8, 0#u8, 0#u8]
@@ -111,22 +127,42 @@ def h0 : ip.Ipv4 :=
     exact valid .badVersion ⟨by decide, by decide⟩)
   (pin := 3154865358321429834)
 
+/-- The fields of `example4` as a sender gives them: TTL 64, protocol 17,
+from 192.0.2.1 to 192.0.2.2. -/
+def v4Out : ipv4.Outgoing :=
+  { tos := 0#u8, identification := 1#u16, dont_fragment := false, ttl := 64#u8,
+    protocol := 17#u8, source := 3221225985#u32, destination := 3221225986#u32 }
+
+/-- Twenty octets to write a header into. -/
+def twenty : Slice U8 := sl (List.replicate 20 0#u8) (by simp)
+
+#rfc_acceptance Ipv4Write.ipv4_header_write
+  (witness := ⟨twenty, v4Out, trivial⟩)
+  (mutant ipv4.write := fun out _ => ok (false, out))
+  (refutes := fun claim => by
+    have h := claim twenty v4Out
+    rw [WP.spec_ok] at h
+    exact h.2 ⟨by simp [twenty, Slice.length], by simp [twenty, Slice.length]⟩)
+  (pin := 4035316252413567313)
+
 #rfc_coverage (spec := IpProtoSpec)
   -- Covered: each rule with the theorem that states it. The theorems also state the layout
   -- the rules are written in (`v4Version` to `v4Dst`, `frameIpv4Options`, `v6Version` to
   -- `v6Dst`, `icmpType`, `icmpCode`, `icmp4Meaning`, `icmp6Meaning`, ...): those return numbers,
   -- flags and messages, not propositions, so they are no rules and are not counted here.
-  FictionetSpec.Ip.ChecksumVerifies => Ipv4HeaderRfc.ipv4_header_decode
-  FictionetSpec.Ip.V4HeaderTrusted => Ipv4HeaderRfc.ipv4_header_decode
-  -- The reader refuses every must-reject option error (framing, padding, and each option's length, pointer, flag and room) and accepts only options with no error but the may-reject repeated option and two source routes.
-  FictionetSpec.Ip.Ipv4OptionsError => Ipv4HeaderRfc.ipv4_header_decode
+  -- The decoder refuses exactly the octets that break a must-reject rule (`Ipv4MustReject`), naming the rule (`Ipv4HasError`: a cut datagram, the version, the IHL, the checksum, Total Length, and each option that does not frame or breaks a rule of its definition, through `Ipv4OptionsError`), and accepts every other with its meaning and a trusted header; the may-reject rules (the reserved flag, a misaligned fragment, a repeated option, two source routes, padding not zero) are its caller's.
+  FictionetSpec.Ip.Ipv4HasError => Ipv4Decode.ipv4_header_decode
+  FictionetSpec.Ip.Ipv4MustReject => Ipv4Decode.ipv4_header_decode
+  FictionetSpec.Ip.ChecksumVerifies => Ipv4Decode.ipv4_header_decode
+  FictionetSpec.Ip.V4HeaderTrusted => Ipv4Decode.ipv4_header_decode
+  FictionetSpec.Ip.Ipv4OptionsError => Ipv4Decode.ipv4_header_decode
   -- The emitter sends only encodings: every header it builds, with data of the length it was given, meets `Ipv4Encodes`, the Security levels included.
   FictionetSpec.Ip.Ipv4Encodes => Ipv4Encode.ipv4_header_encode
+  -- The slice writer leaves an encoding of the datagram it was asked for, over any data.
+  FictionetSpec.Ip.Ipv4Encodes => Ipv4Write.ipv4_header_write
   FictionetSpec.Ip.Ipv4SecurityLevel => Ipv4Encode.ipv4_header_encode
-  -- IPv4: the reader covers every error of the header itself (`.truncated` inside the header, `.badVersion`, `.badIhl`, `.badChecksum`, `.badTotalLength`, `.reservedFlag` and every option error); a datagram shorter than Total Length (`.truncated`) and `.fragmentMisaligned` (may-reject) need the datagram after the header, which the reader leaves to its caller, so `Ipv4HasError`, `Ipv4MustReject` and `Ipv4Valid` are not stated whole. `Ipv4EncoderContract` also asks that the emitter refuse only what no encoding carries; the theorem states what it sends, not why it refuses. RFC 1812 5.2.2 (`V4BadIhlReportable`) is a router reporting rule.
+  -- `Ipv4Valid` follows from the decoder's theorem (it refuses only octets that break a must-reject rule) but is not named in it. `Ipv4EncoderContract` also asks that the emitter refuse only what no encoding carries; the theorem states what it sends, not why it refuses. RFC 1812 5.2.2 (`V4BadIhlReportable`) is a router reporting rule.
   FictionetSpec.Ip.V4BadIhlReportable => not covered
-  FictionetSpec.Ip.Ipv4HasError => not covered
-  FictionetSpec.Ip.Ipv4MustReject => not covered
   FictionetSpec.Ip.Ipv4Valid => not covered
   FictionetSpec.Ip.Ipv4EncoderContract => not covered
   -- IPv6: the readers cover the fixed header (`.truncated` below forty octets, `.badVersion`); the Payload Length bound and the extension chain walk (`ipv6Walk`) belong to the caller of these per-header codecs.
