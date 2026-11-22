@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDomainNames.Groups.boundary_loop_body
+public import FictionetProtoDomainNames.Groups.Quad
 public import FictionetProtoDomainNames.Groups.quad_part
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,7 +25,7 @@ namespace fictionet_proto_domain_names
     Source: 'protocols/domain-names/src/lib.rs' -/
 @[rust_loop_body]
 def dotted_quad_loop.body
-  (bytes : Slice Std.U8) (uri : Bool) (start : Std.Usize) (groups : Std.Usize)
+  (bytes : Slice Std.U8) (quad : Quad) (start : Std.Usize) (groups : Std.Usize)
   :
   Result (ControlFlow (Std.Usize × Std.Usize) Bool)
   := do
@@ -32,7 +33,7 @@ def dotted_quad_loop.body
   let s ←
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
       Std.U8) bytes { start, «end» }
-  let b ← quad_part s uri
+  let b ← quad_part s quad
   if b
   then
     let i := Slice.len bytes
@@ -51,18 +52,18 @@ def dotted_quad_loop.body
     Source: 'protocols/domain-names/src/lib.rs' -/
 @[rust_loop]
 def dotted_quad_loop
-  (bytes : Slice Std.U8) (uri : Bool) (start : Std.Usize) (groups : Std.Usize)
+  (bytes : Slice Std.U8) (quad : Quad) (start : Std.Usize) (groups : Std.Usize)
   :
   Result Bool
   := do
   loop
-    (fun (start1, groups1) => dotted_quad_loop.body bytes uri start1 groups1)
+    (fun (start1, groups1) => dotted_quad_loop.body bytes quad start1 groups1)
     (start, groups)
 
 /-- [fictionet_proto_domain_names::dotted_quad]:
     Source: 'protocols/domain-names/src/lib.rs' -/
 @[reducible]
-def dotted_quad (bytes : Slice Std.U8) (uri : Bool) : Result Bool := do
-  dotted_quad_loop bytes uri 0#usize 0#usize
+def dotted_quad (bytes : Slice Std.U8) (quad : Quad) : Result Bool := do
+  dotted_quad_loop bytes quad 0#usize 0#usize
 
 end fictionet_proto_domain_names
