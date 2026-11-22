@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Rows
-public import FictionetInterfaceStreams.Groups.Call
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.output_Plan
+public import FictionetLayerTcp.Groups.Tcp_earliest_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,18 +22,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<()>, fictionet_interface_datagrams::TransportError<(), fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_streams::Notice<(), fictionet_layer_tcp::user::CallError>, fictionet_interface_streams::Call<()>, fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_datagrams::PortUnreachable<()>, fictionet_layer_tcp::user::CallError> for fictionet_layer_tcp::Tcp<B, R>}::want]:
+/-- [fictionet_layer_tcp::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<()>, fictionet_interface_datagrams::TransportError<(), fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_streams::Notice<(), fictionet_layer_tcp::user::CallError>, fictionet_core::layer::NoRequest, fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_datagrams::PortUnreachable<()>, fictionet_layer_tcp::user::CallError> for fictionet_layer_tcp::Tcp<B, R>}::wake]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def
-  Tcp.Insts.Fictionet_coreLayerLayerUpDatagramTupleTransportErrorTupleIcmpMessageNoticeTupleCallErrorCallTupleIpSendTupleTuplePortUnreachableTupleCallError.want
+  Tcp.Insts.Fictionet_coreLayerLayerUpDatagramTupleTransportErrorTupleIcmpMessageNoticeTupleCallErrorNoRequestIpSendTupleTuplePortUnreachableTupleCallError.wake
   {B : Type _} {R : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (fictionet_corelayerRowsRConnInst : fictionet_core.layer.Rows R
-  (conn.Conn B)) (self : Tcp B R) (_now : Std.U64)
-  (_request : fictionet_interface_streams.Call Unit) :
-  Result (Tcp B R)
+  (conn.Conn B)) (self : Tcp B R) :
+  Result Std.U64
   := do
-  ok self
+  Tcp.earliest coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    fictionet_corelayerRowsRConnInst self
 
 end fictionet_layer_tcp

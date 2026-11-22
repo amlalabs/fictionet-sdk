@@ -111,7 +111,7 @@ variable {E B U W D : Type} {m : layer.Layer S Bl Ab Rq Rd Rf Ur} {r : Rfc E B U
 
 /-- A layer that meets its RFC spec is lawful on the states related to
 some log. -/
-theorem MeetsRfc.lawful (hm : MeetsRfc m r rd bound Rel) :
+theorem MeetsRfc.lawful (hm : MeetsRfc m r rd bound id Rel) :
     Lawful m bound (fun s h => ∃ l, Rel s l h) where
   arrive := by
     rintro s h now b o ⟨l, rel⟩
@@ -143,7 +143,7 @@ theorem MeetsRfc.lawful (hm : MeetsRfc m r rd bound Rel) :
     exact ⟨w, e⟩
 
 /-- A layer that meets its RFC spec takes a refusal of what it handed up. -/
-theorem MeetsRfc.answers (hm : MeetsRfc m r rd bound Rel) :
+theorem MeetsRfc.answers (hm : MeetsRfc m r rd bound id Rel) :
     Answers m (fun s h => ∃ l, Rel s l h) where
   refused := by
     rintro s h s' now b o rg why ⟨l, rel⟩ ea
@@ -1111,7 +1111,7 @@ theorem chain_reach_joined {lo : layer.Layer L Bl Ab Rq Rd Rf Ur}
     {rd₂ : Reading B₂ U₂ W₂ D₂ (Ab × List U8) (Ab' × List U8) (Item Rq' Ur') (Item Rq Ur)}
     {b₁ b₂ : Nat} {Rel₁ : L → List E₁ → List (Ev Bl Ab Rq Ur Rd Rf) → Prop}
     {Rel₂ : U → List E₂ → List (Ev Ab Ab' Rq' Ur' Rq Ur) → Prop}
-    (m₁ : MeetsRfc lo r₁ rd₁ b₁ Rel₁) (m₂ : MeetsRfc up r₂ rd₂ b₂ Rel₂) (hb : b₁ + b₂ ≤ Usize.max)
+    (m₁ : MeetsRfc lo r₁ rd₁ b₁ id Rel₁) (m₂ : MeetsRfc up r₂ rd₂ b₂ id Rel₂) (hb : b₁ + b₂ ≤ Usize.max)
     {s₀ : layer.Chain L U Rq} (start₁ : Rel₁ s₀.lower [] []) (start₂ : Rel₂ s₀.upper [] [])
     {s : layer.Chain L U Rq} (run : Reach (layer.Chain.Insts.Fictionet_coreLayerLayer up lo) s₀ s) :
     ∃ l₁ h₁ l₂ h₂, Rel₁ s.lower l₁ h₁ ∧ Rel₂ s.upper l₂ h₂ ∧
@@ -1141,7 +1141,7 @@ theorem chain_pair_reach_joined {lo : layer.Layer L Bl Ab Rq Rd Rf (layer.PairRe
     {b b₃ b₄ : Nat} {Rel : L → List E₁ → List (Ev Bl Ab Rq (layer.PairRefusal Rf') Rd Rf) → Prop}
     {Rel₃ : A → List E₃ → List (Ev Ab Ab' Rq₁ Ur₁ Rq Rf') → Prop}
     {Rel₄ : B → List E₄ → List (Ev Ab Ab' Rq₂ Ur₂ Rq Rf') → Prop}
-    (m : MeetsRfc lo r rd b Rel) (m₃ : MeetsRfc la r₃ rd₃ b₃ Rel₃) (m₄ : MeetsRfc lb r₄ rd₄ b₄ Rel₄)
+    (m : MeetsRfc lo r rd b id Rel) (m₃ : MeetsRfc la r₃ rd₃ b₃ id Rel₃) (m₄ : MeetsRfc lb r₄ rd₄ b₄ id Rel₄)
     (total : ∀ x, ∃ n, num.number x = ok n) (hb : b + max b₃ b₄ ≤ Usize.max)
     {s₀ : layer.Chain L (layer.Pair A B) Rq} (start : Rel s₀.lower [] [])
     (start₃ : Rel₃ s₀.upper.first [] []) (start₄ : Rel₄ s₀.upper.second [] [])
@@ -1186,8 +1186,8 @@ theorem stack_reach_joined {l₁ : layer.Layer L Bl Ab Rq Rd Rf Ur}
     {Rel₂ : L₂ → List E₂ → List (Ev Ab Ab₂ Rq₀ (layer.PairRefusal Rf') Rq Ur) → Prop}
     {Rel₃ : A → List E₃ → List (Ev Ab₂ Ab' Rq₁ Ur₁ Rq₀ Rf') → Prop}
     {Rel₄ : B → List E₄ → List (Ev Ab₂ Ab' Rq₂ Ur₂ Rq₀ Rf') → Prop}
-    (m₁ : MeetsRfc l₁ r₁ rd₁ b₁ Rel₁) (m₂ : MeetsRfc l₂ r₂ rd₂ b₂ Rel₂)
-    (m₃ : MeetsRfc u₁ r₃ rd₃ b₃ Rel₃) (m₄ : MeetsRfc u₂ r₄ rd₄ b₄ Rel₄)
+    (m₁ : MeetsRfc l₁ r₁ rd₁ b₁ id Rel₁) (m₂ : MeetsRfc l₂ r₂ rd₂ b₂ id Rel₂)
+    (m₃ : MeetsRfc u₁ r₃ rd₃ b₃ id Rel₃) (m₄ : MeetsRfc u₂ r₄ rd₄ b₄ id Rel₄)
     (total : ∀ x, ∃ n, num.number x = ok n) (hb : b₁ + (b₂ + max b₃ b₄) ≤ Usize.max)
     {s₀ : layer.Chain L (layer.Chain L₂ (layer.Pair A B) Rq₀) Rq}
     (start₁ : Rel₁ s₀.lower [] []) (start₂ : Rel₂ s₀.upper.lower [] [])
@@ -1245,8 +1245,8 @@ theorem iface_reach_joined {l₁ : layer.Layer L Bl Ab Rq Rd Rf Ur}
     {Rel₂ : L₂ → List E₂ → List (Ev Ab Ab₂ Rq₀ (layer.PairRefusal Rf') Rq Ur) → Prop}
     {Rel₃ : A → List E₃ → List (Ev Ab₂ Ab' Rq₁ Ur₁ Rq₀ Rf') → Prop}
     {Rel₄ : B → List E₄ → List (Ev Ab₂ Ab' Rq₂ Ur₂ Rq₀ Rf') → Prop}
-    (m₁ : MeetsRfc l₁ r₁ rd₁ b₁ Rel₁) (m₂ : MeetsRfc l₂ r₂ rd₂ b₂ Rel₂)
-    (m₃ : MeetsRfc u₁ r₃ rd₃ b₃ Rel₃) (m₄ : MeetsRfc u₂ r₄ rd₄ b₄ Rel₄)
+    (m₁ : MeetsRfc l₁ r₁ rd₁ b₁ id Rel₁) (m₂ : MeetsRfc l₂ r₂ rd₂ b₂ id Rel₂)
+    (m₃ : MeetsRfc u₁ r₃ rd₃ b₃ id Rel₃) (m₄ : MeetsRfc u₂ r₄ rd₄ b₄ id Rel₄)
     (total : ∀ x, ∃ n, num.number x = ok n) (hb : b₁ + b₂ + max b₃ b₄ ≤ Usize.max)
     {s₀ : layer.Chain (layer.Chain L L₂ Rq) (layer.Pair A B) Rq₀}
     (start₁ : Rel₁ s₀.lower.lower [] []) (start₂ : Rel₂ s₀.lower.upper [] [])

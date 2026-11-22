@@ -106,9 +106,22 @@ be dropped, with nothing owed from the next moment on
 (`nothing_only_drops`); an RFC spec that requires an answer to some input
 by the time it arrives is met by no such layer.
 
-**Outside the trait.** A layer's own API (sockets on a transport) changes
-its state in calls that are not the trait's; this form says nothing about
-them, and a layer that has one proves them in its own package. -/
+**Outside the trait (`asks`).** A layer's own API (the application's calls
+on a transport's rows: TCP's OPEN, SEND, RECEIVE, CLOSE and ABORT) changes
+its state in calls that are not the trait's. They are what the RFC spec
+takes from above and hands up, so `Kept` must count them: what crossed
+from above is read in a type `Rq'` of its own, and a unit the trait takes
+with the request `rq` crosses as `asks rq`. A layer with no API has
+`Rq' = Rq` and `asks = id` (the joins of `LayerJoin.lean` are stated for
+those). A layer whose application only calls it has a trait `Request` with
+no value (`layer::NoRequest`): `header`, `want` and `wrap` are never
+called, and its package states each API call as this form states a trait
+call: it returns, its events are timed at the call and take exactly the
+call (an `Item.unit` from above, its octets those written in place) and
+hand up exactly its answers (`Ev.up`, the octets read in place), with
+`Rel` kept. Without `asks`, such a layer could meet this form only with
+`Rq' = NoRequest`, so no event of its log could take a call from above:
+every log with an application call would break `Kept`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core
@@ -292,7 +305,7 @@ end Read
 
 section Form
 
-variable {S E B U W D Bl Ab Rq Rd Rf Ur : Type}
+variable {S E B U W D Bl Ab Rq Rq' Rd Rf Ur : Type}
 
 /-- Allowed and given, of a log `l` and what crossed `h`: the RFC allows
 the log, its events took exactly the inputs of `h`, read, and made exactly
@@ -322,10 +335,14 @@ def Busy (m : layer.Layer S Bl Ab Rq Rd Rf Ur) (s : S) (now : U64) : Prop :=
 
 /-- The translated layer `m` meets the RFC spec `r`, its items read by `rd`,
 on the states `Rel` relates to an RFC log and to what crossed, answering
-lengths of at most `bound`. Nothing here names a protocol. -/
+lengths of at most `bound`. A unit the layer takes from above with the
+request `rq` crosses as asked `asks rq` (`Calls`, below: the identity, but
+for a layer whose application calls it outside the trait). Nothing here
+names a protocol. -/
 structure MeetsRfc (m : layer.Layer S Bl Ab Rq Rd Rf Ur) (r : Rfc E B U W D)
-    (rd : Reading B U W D (Bl × List U8) (Ab × List U8) (Item Rq Ur) (Item Rd Rf))
-    (bound : Nat) (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf) → Prop) : Prop where
+    (rd : Reading B U W D (Bl × List U8) (Ab × List U8) (Item Rq' Ur) (Item Rd Rf))
+    (bound : Nat) (asks : Rq → Rq') (Rel : S → List E → List (Ev Bl Ab Rq' Ur Rd Rf) → Prop) :
+    Prop where
   /-- Allowed and given, in every related state. -/
   kept : ∀ {s l h}, Rel s l h → Kept r rd l h
   /-- An arrival is taken by events at the call; what it hands up lies in
@@ -348,7 +365,7 @@ structure MeetsRfc (m : layer.Layer S Bl Ab Rq Rd Rf Ur) (r : Rfc E B U W D)
       ∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
         ∃ s' out' es, m.wrap s now rq out = ok (s', out') ∧ out'.length = out.length ∧
           out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
-          Rel s' (l ++ es) (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
+          Rel s' (l ++ es) (h ++ [.above (.unit (asks rq) (out.val.drop hd.len.val)),
             .down (.unit hd.requested out'.val)]) ∧
           r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧
     (o = none → ∀ (now : U64) s', m.want s now rq = ok s' → Busy m s' now)
@@ -381,10 +398,10 @@ the RFC spec from the empty log with nothing crossed, and it refuses only
 invalid configurations. -/
 def RefinesRfc {Cfg : Type} (new : Cfg → Result (Option S)) (m : layer.Layer S Bl Ab Rq Rd Rf Ur)
     (r : Cfg → Rfc E B U W D)
-    (rd : Reading B U W D (Bl × List U8) (Ab × List U8) (Item Rq Ur) (Item Rd Rf))
-    (bound : Nat) (Valid : Cfg → Prop) : Prop :=
-  ∃ Rel : Cfg → S → List E → List (Ev Bl Ab Rq Ur Rd Rf) → Prop,
-    (∀ cfg, MeetsRfc m (r cfg) rd bound (Rel cfg)) ∧
+    (rd : Reading B U W D (Bl × List U8) (Ab × List U8) (Item Rq' Ur) (Item Rd Rf))
+    (bound : Nat) (asks : Rq → Rq') (Valid : Cfg → Prop) : Prop :=
+  ∃ Rel : Cfg → S → List E → List (Ev Bl Ab Rq' Ur Rd Rf) → Prop,
+    (∀ cfg, MeetsRfc m (r cfg) rd bound asks (Rel cfg)) ∧
     ∀ cfg, ∃ result, new cfg = ok result ∧ match result with
       | some s => Rel cfg s [] []
       | none => ¬ Valid cfg
@@ -464,14 +481,14 @@ inductive Reach (m : layer.Layer S Bl Ab Rq Rd Rf Ur) (s₀ : S) : S → Prop
       Reach m s₀ s → m.header s rq = ok (some hd) → hd.len.val ≤ out.length →
       m.wrap s now rq out = ok (s', out') → Reach m s₀ s'
 
-variable {E B U W D : Type} {m : layer.Layer S Bl Ab Rq Rd Rf Ur} {r : Rfc E B U W D}
-  {rd : Reading B U W D (Bl × List U8) (Ab × List U8) (Item Rq Ur) (Item Rd Rf)} {bound : Nat}
-  {Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf) → Prop}
+variable {E B U W D Rq' : Type} {m : layer.Layer S Bl Ab Rq Rd Rf Ur} {r : Rfc E B U W D}
+  {rd : Reading B U W D (Bl × List U8) (Ab × List U8) (Item Rq' Ur) (Item Rd Rf)} {bound : Nat}
+  {asks : Rq → Rq'} {Rel : S → List E → List (Ev Bl Ab Rq' Ur Rd Rf) → Prop}
 
 /-- Every state the calls bring a layer to, from a state that meets the
 RFC spec, meets it, with the log and what crossed grown. -/
-theorem MeetsRfc.reach (hm : MeetsRfc m r rd bound Rel) {s₀ s : S} (run : Reach m s₀ s)
-    {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf)} (rel : Rel s₀ l h) :
+theorem MeetsRfc.reach (hm : MeetsRfc m r rd bound asks Rel) {s₀ s : S} (run : Reach m s₀ s)
+    {l : List E} {h : List (Ev Bl Ab Rq' Ur Rd Rf)} (rel : Rel s₀ l h) :
     ∃ l' h', Rel s l' h' ∧ l <+: l' ∧ h <+: h' := by
   induction run with
   | start => exact ⟨l, h, rel, List.prefix_refl _, List.prefix_refl _⟩
@@ -540,9 +557,9 @@ for a valid configuration, has an RFC log the RFC allows, whose events took
 exactly what crossed, read, and made exactly what was handed over: a
 statement in the RFC spec's own items. -/
 theorem RefinesRfc.reach {Cfg : Type} {new : Cfg → Result (Option S)} {r : Cfg → Rfc E B U W D}
-    {Valid : Cfg → Prop} (hr : RefinesRfc new m r rd bound Valid) {cfg : Cfg}
+    {Valid : Cfg → Prop} (hr : RefinesRfc new m r rd bound asks Valid) {cfg : Cfg}
     (valid : Valid cfg) : ∃ s₀, new cfg = ok (some s₀) ∧ ∀ s, Reach m s₀ s →
-      ∃ (l : List E) (h : List (Ev Bl Ab Rq Ur Rd Rf)), Kept (r cfg) rd l h := by
+      ∃ (l : List E) (h : List (Ev Bl Ab Rq' Ur Rd Rf)), Kept (r cfg) rd l h := by
   obtain ⟨Rel, meets, starts⟩ := hr
   obtain ⟨result, e, start⟩ := starts cfg
   cases result with
@@ -609,17 +626,18 @@ def nothing (S Bl Ab Rq Rd Rf Ur : Type) (wake : U64) : layer.Layer S Bl Ab Rq R
   wrap s _ _ out := ok (s, out)
   wake _ := ok wake
 
-variable {E B U W D : Type}
+variable {E B U W D Rq' : Type}
 
 /-- The layer that does nothing, with the wake never, meets no RFC spec,
 read with any reading, on any relation that relates some state, with any
 bound, when the layer above can ask it to send something: its `header`
 answers `none`, and it has no work. -/
 theorem nothing_fails [Nonempty Rq] (r : Rfc E B U W D)
-    (rd : Reading B U W D (Bl × List U8) (Ab × List U8) (Item Rq Ur) (Item Rd Rf)) (bound : Nat)
-    (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf) → Prop) (s : S) (l : List E)
-    (h : List (Ev Bl Ab Rq Ur Rd Rf)) (rel : Rel s l h) (wake : U64) (never : wake.val = U64.max) :
-    ¬ MeetsRfc (nothing S Bl Ab Rq Rd Rf Ur wake) r rd bound Rel := by
+    (rd : Reading B U W D (Bl × List U8) (Ab × List U8) (Item Rq' Ur) (Item Rd Rf)) (bound : Nat)
+    (asks : Rq → Rq') (Rel : S → List E → List (Ev Bl Ab Rq' Ur Rd Rf) → Prop) (s : S)
+    (l : List E) (h : List (Ev Bl Ab Rq' Ur Rd Rf)) (rel : Rel s l h) (wake : U64)
+    (never : wake.val = U64.max) :
+    ¬ MeetsRfc (nothing S Bl Ab Rq Rd Rf Ur wake) r rd bound asks Rel := by
   intro hm
   obtain ⟨rq⟩ := ‹Nonempty Rq›
   obtain ⟨o, e, -, busy⟩ := hm.header rq rel
@@ -638,10 +656,10 @@ moment: every arrival is dropped and nothing is owed for it. An RFC spec
 that requires an answer to some input by the time it arrives is met by no
 layer that does nothing. -/
 theorem nothing_only_drops (wake : U64) {r : Rfc E B U W D}
-    {rd : Reading B U W D (Bl × List U8) (Ab × List U8) (Item Rq Ur) (Item Rd Rf)} {bound : Nat}
-    {Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf) → Prop}
-    (hm : MeetsRfc (nothing S Bl Ab Rq Rd Rf Ur wake) r rd bound Rel) {s : S} {l : List E}
-    {h : List (Ev Bl Ab Rq Ur Rd Rf)} (rel : Rel s l h) (now : U64) (b : Bl) (o : Slice U8) :
+    {rd : Reading B U W D (Bl × List U8) (Ab × List U8) (Item Rq' Ur) (Item Rd Rf)} {bound : Nat}
+    {asks : Rq → Rq'} {Rel : S → List E → List (Ev Bl Ab Rq' Ur Rd Rf) → Prop}
+    (hm : MeetsRfc (nothing S Bl Ab Rq Rd Rf Ur wake) r rd bound asks Rel) {s : S} {l : List E}
+    {h : List (Ev Bl Ab Rq' Ur Rd Rf)} (rel : Rel s l h) (now : U64) (b : Bl) (o : Slice U8) :
     ∃ es es', r.Allowed (l ++ es ++ es') ∧
       es.flatMap r.below = [rd.below (downs h) (b, o.val)] ∧ es.flatMap r.above = [] ∧
       es.flatMap r.up = [] ∧ es.flatMap r.down = [] ∧

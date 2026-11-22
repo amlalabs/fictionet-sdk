@@ -88,6 +88,15 @@ pub trait Layer {
     fn wake(&self) -> u64;
 }
 
+/// The request of a layer that nothing above sends a unit through.
+///
+/// Such a layer is a transport whose application calls its rows (TCP's
+/// OPEN, SEND, RECEIVE, CLOSE and ABORT, RFC 9293 3.9.1) and does not write
+/// a unit behind its header. It has no value, so `header`, `want` and
+/// `wrap` are never called on such a layer.
+#[derive(Debug)]
+pub enum NoRequest {}
+
 /// What a layer did with octets from below.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Arrival<A, R> {
