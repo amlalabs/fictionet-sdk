@@ -277,6 +277,7 @@ impl Link {
     /// at `now`: the broadcast address for the limited broadcast, the
     /// group's address for a group (RFC 1112 6.4, RFC 2464 7), the
     /// resolved address of an IPv4 neighbour (RFC 826).
+    #[inline]
     #[must_use]
     pub const fn destination(&self, hop: &Address, now: u64) -> Option<[u8; 6]> {
         match *hop {

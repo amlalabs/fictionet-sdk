@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_Stamps_Insts_CoreCmpPartialEqStamps_eq
+public import FictionetLayerTcp.Groups.conn_Scaling_Insts_CoreCmpPartialEqScaling_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,7 +34,14 @@ def conn.Agreed.Insts.CoreCmpPartialEqAgreed.eq
       then
         if self.receive_shift = other.receive_shift
         then
-          conn.Stamps.Insts.CoreCmpPartialEqStamps.eq self.stamps other.stamps
+          let b ←
+            conn.Stamps.Insts.CoreCmpPartialEqStamps.eq self.stamps
+              other.stamps
+          if b
+          then
+            conn.Scaling.Insts.CoreCmpPartialEqScaling.eq self.scaling
+              other.scaling
+          else ok false
         else ok false
       else ok false
     else ok false

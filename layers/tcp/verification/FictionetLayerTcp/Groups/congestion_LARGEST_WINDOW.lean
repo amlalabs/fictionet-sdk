@@ -3,14 +3,16 @@ module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_Permitted
-public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
+public import FictionetLayerTcp.Groups.conn_Scaling
+public import FictionetLayerTcp.Groups.conn_Stamps
+public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.seq_min64
+public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
+public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V6
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.conn_MSS_V6
 public import FictionetLayerTcp.Groups.conn_MSS_V4
-public import FictionetLayerTcp.Groups.conn_Stamps
-public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_initial_window
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -76,21 +78,21 @@ def arrive.Conn.agree
     match decoded.options.mss with
     | none => ok default
     | some m => ok (UScalar.cast .U64 m)
-  let (i, i1) ←
+  let (i, i1, s) ←
     match decoded.options.window_scale with
-    | none => ok (0#u8, 0#u8)
+    | none => ok (0#u8, 0#u8, conn.Scaling.Off)
     | some shift =>
       do
       let i2 ← if shift > 14#u8
                  then ok 14#u8
                  else ok shift
-      ok (i2, offered_shift)
-  let (s, i2, options) ←
+      ok (i2, offered_shift, conn.Scaling.On)
+  let (s1, i2, options) ←
     match decoded.options.timestamps with
     | none => ok (conn.Stamps.Off, self.ts_recent, 0#u64)
     | some t => ok (conn.Stamps.On, t.value, arrive.TIMESTAMPS_LEN)
   let i3 ← seq.min64 peer ours
-  let i4 ← i3 - options
+  let i4 ← seq.sub0 i3 options
   let c ← congestion.Congestion.new i4
   ok
     {
@@ -103,7 +105,8 @@ def arrive.Conn.agree
             receive_mss := ours,
             send_shift := i,
             receive_shift := i1,
-            stamps := s
+            stamps := s1,
+            scaling := s
           },
         ts_recent := i2,
         congestion := c
