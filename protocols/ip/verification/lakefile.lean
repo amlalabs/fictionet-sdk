@@ -17,8 +17,6 @@ package protoIp where
 
 @[default_target] lean_lib IpCodecWire
 
-@[default_target] lean_lib Ipv4Run
-
 @[default_target] lean_lib Ipv6HeaderRfc
 
 @[default_target] lean_lib IcmpHeaderRfc
@@ -28,3 +26,7 @@ package protoIp where
 @[default_target] lean_lib Ipv4Options
 
 @[default_target] lean_lib Ipv4Encode
+
+@[default_target] lean_lib Ipv4Decode
+
+@[default_target] lean_lib Ipv4Write
