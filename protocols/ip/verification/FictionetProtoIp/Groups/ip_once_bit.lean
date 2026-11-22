@@ -17,17 +17,21 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
+namespace fictionet_proto_ip
+/-- [fictionet_proto_ip::ip::once_bit]:
+    Source: 'protocols/ip/src/ip.rs' -/
+def ip.once_bit (kind : Std.U8) (size : Std.U8) : Result Std.U8 := do
+  match kind with
+  | 130#uscalar => if size = 11#u8
+                   then ok 1#u8
+                   else ok 0#u8
+  | 131#uscalar => ok 2#u8
+  | 137#uscalar => ok 4#u8
+  | 7#uscalar => ok 8#u8
+  | 136#uscalar => if size = 4#u8
+                   then ok 16#u8
+                   else ok 0#u8
+  | 68#uscalar => ok 32#u8
+  | _ => ok 0#u8
 
-namespace fictionet_proto_keys
-/-- [core::option::{core::option::Option<&'_0 T>}::copied]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::option::Option<&'0 @T>}::copied]
-    Visibility: public -/
-@[rust_fun "core::option::{core::option::Option<&'0 @T>}::copied"]
-axiom core.option.OptionShared0T.copied
-  {T : Type _} (markerCopyInst : core.marker.Copy T) :
-  Option T → Result (Option T)
-
-end fictionet_proto_keys
+end fictionet_proto_ip

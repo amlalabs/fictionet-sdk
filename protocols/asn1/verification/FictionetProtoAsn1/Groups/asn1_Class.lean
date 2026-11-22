@@ -113,12 +113,10 @@ def asn1.Class.Insts.CoreCmpPartialOrdClass.partial_cmp
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::PartialOrd<fictionet_proto_asn1::asn1::Class> for fictionet_proto_asn1::asn1::Class}]
     Source: 'protocols/asn1/src/asn1.rs' -/
 @[reducible]
-impl_def asn1.Class.Insts.CoreCmpPartialOrdClass : core.cmp.PartialOrd
-  asn1.Class asn1.Class := {
+def asn1.Class.Insts.CoreCmpPartialOrdClass : core.cmp.PartialOrd asn1.Class
+  asn1.Class := {
   partialEqInst := asn1.Class.Insts.CoreCmpPartialEqClass
   partial_cmp := asn1.Class.Insts.CoreCmpPartialOrdClass.partial_cmp
-  ge := core.cmp.PartialOrd.ge.trait_default
-    asn1.Class.Insts.CoreCmpPartialOrdClass
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::Ord for fictionet_proto_asn1::asn1::Class}]
@@ -128,7 +126,6 @@ impl_def asn1.Class.Insts.CoreCmpOrd : core.cmp.Ord asn1.Class := {
   eqInst := asn1.Class.Insts.CoreCmpEq
   partialOrdInst := asn1.Class.Insts.CoreCmpPartialOrdClass
   cmp := asn1.Class.Insts.CoreCmpOrd.cmp
-  max := core.cmp.Ord.max.trait_default asn1.Class.Insts.CoreCmpOrd
   min := core.cmp.Ord.min.trait_default asn1.Class.Insts.CoreCmpOrd
 }
 
