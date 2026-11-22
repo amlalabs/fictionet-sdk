@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Header
+public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.ndwire_LinkOption
@@ -12,14 +13,15 @@ public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
 public import FictionetLayerLink.Groups.discovery_active_at
 public import FictionetLayerLink.Groups.discovery_Link_next_due_loop0
+public import FictionetLayerLink.Groups.nd_DELAY_FIRST_PROBE_TIME_MS
 public import FictionetLayerLink.Groups.nd_group_link
 public import FictionetLayerLink.Groups.discovery_Link_ready_dad_loop
 public import FictionetLayerLink.Groups.discovery_Link_ready_ns_loop
 public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATIONS
+public import FictionetLayerLink.Groups.nd_RTR_SOLICITATION_INTERVAL_MS
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.ndwire_write
 public import FictionetLayerLink.Groups.nd_ALL_ROUTERS
-public import FictionetLayerLink.Groups.nd_RTR_SOLICITATION_INTERVAL_MS
 public import FictionetLayerLink.Groups.write_header
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -74,7 +76,8 @@ def discovery.Link.emit_rs
         source,
         destination := nd.ALL_ROUTERS,
         «to» := a,
-        option
+        option,
+        anycast_at := When.Never
       } self.address s
   let i ← self.nd.solicitations + 1#u8
   let (out2, i1) ←
@@ -90,12 +93,27 @@ def discovery.Link.emit_rs
          ok (out3, core.num.U64.MAX)
   let i2 ←
     discovery.Link.next_due memoryMemoryInst
-      { self with nd := { self.nd with solicitations := i, solicit_at := i1 } }
+      {
+        self
+          with
+          nd :=
+            {
+              self.nd
+                with
+                solicitations := i, solicit_at := i1, last_rs := (When.At now)
+            }
+      }
   ok
     ({
        self
          with
-         nd := { self.nd with solicitations := i, solicit_at := i1 }, due := i2
+         nd :=
+           {
+             self.nd
+               with
+               solicitations := i, solicit_at := i1, last_rs := (When.At now)
+           },
+         due := i2
      }, out2)
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::emit_ns]:
@@ -139,45 +157,60 @@ def discovery.Link.emit_ns
         source,
         destination,
         «to»,
-        option := ndwire.LinkOption.Source
+        option := ndwire.LinkOption.Source,
+        anycast_at := When.Never
       } self.address s1
-  let i ← lift (core.num.U64.saturating_add now self.nd.retrans_ms)
-  let retrans ← discovery.active_at i
+  let (out2, deadline) ←
+    match e.reach with
+    | nd.Reach.Incomplete =>
+      do
+      let i ← lift (core.num.U64.saturating_add now self.nd.retrans_ms)
+      let deadline1 ← discovery.active_at i
+      let out3 := index_mut_back s2
+      ok (out3, deadline1)
+    | nd.Reach.Reachable =>
+      do
+      let i ← lift (core.num.U64.saturating_add now self.nd.reachable_ms)
+      let deadline1 ← discovery.active_at i
+      let out3 := index_mut_back s2
+      ok (out3, deadline1)
+    | nd.Reach.Stale =>
+      let out3 := index_mut_back s2
+      ok (out3, core.num.U64.MAX)
+    | nd.Reach.Delay =>
+      do
+      let i ←
+        lift (core.num.U64.saturating_add now nd.DELAY_FIRST_PROBE_TIME_MS)
+      let deadline1 ← discovery.active_at i
+      let out3 := index_mut_back s2
+      ok (out3, deadline1)
+    | nd.Reach.Probe =>
+      do
+      let i ← lift (core.num.U64.saturating_add now self.nd.retrans_ms)
+      let deadline1 ← discovery.active_at i
+      let out3 := index_mut_back s2
+      ok (out3, deadline1)
   let (s3, as_mut_back) ←
     memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
       self.nd.cache
   let (entry, index_mut_back1) ← Slice.index_mut_usize s3 place
-  let i1 ← lift (core.num.U8.saturating_add entry.sent 1#u8)
-  let (out2, b) ←
-    match e.reach with
-    | nd.Reach.Incomplete => let out3 := index_mut_back s2
-                             ok (out3, true)
-    | nd.Reach.Reachable => let out3 := index_mut_back s2
-                            ok (out3, false)
-    | nd.Reach.Stale => let out3 := index_mut_back s2
-                        ok (out3, false)
-    | nd.Reach.Delay => let out3 := index_mut_back s2
-                        ok (out3, false)
-    | nd.Reach.Probe => let out3 := index_mut_back s2
-                        ok (out3, true)
-  let i2 ← if b
-             then ok retrans
-             else ok entry.deadline
+  let i ← lift (core.num.U8.saturating_add entry.sent 1#u8)
   let s4 :=
     index_mut_back1
       {
         entry
           with
-          deadline := i2,
-          sent := i1,
+          since := now,
+          deadline,
+          sent := i,
           want_ns := nd.Solicit.Nothing,
-          last_ns := now
+          last_ns := (When.At now)
       }
   let t := as_mut_back s4
-  let i3 ←
+  let i1 ←
     discovery.Link.next_due memoryMemoryInst
       { self with nd := { self.nd with cache := t } }
-  ok ({ self with nd := { self.nd with cache := t }, due := i3 }, out2)
+  ok ({ self with nd := { self.nd with cache := t }, due := i1 }, out2)
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::emit_dad]:
     Source: 'layers/link/src/discovery.rs' -/
@@ -211,7 +244,8 @@ def discovery.Link.emit_dad
         source := 0#u128,
         destination := group,
         «to» := a,
-        option := ndwire.LinkOption.Nothing
+        option := ndwire.LinkOption.Nothing,
+        anycast_at := When.Never
       } self.address s1
   let i ← lift (core.num.U64.saturating_add now self.nd.retrans_ms)
   let deadline ← discovery.active_at i

@@ -7,6 +7,7 @@ public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.ndwire_Envelope
 public import FictionetLayerLink.Groups.ndwire_read_loop
 public import FictionetLayerLink.Groups.ndwire_envelope_loop
+public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.ndwire_LinkOption
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
@@ -19,7 +20,7 @@ public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.nd_Verdict
 public import FictionetLayerLink.Groups.nd_Nd_entry
 public import FictionetLayerLink.Groups.nd_same_link
-public import FictionetLayerLink.Groups.discovery_Link_router_victim_loop
+public import FictionetLayerLink.Groups.discovery_Link_refresh_deadlines_loop0
 public import FictionetLayerLink.Groups.nd_Nd_own_place
 public import FictionetLayerLink.Groups.discovery_Link_found_duplicate
 public import FictionetLayerLink.Groups.nd_Nd_resolved
@@ -175,21 +176,41 @@ def discovery.Link.solicited
           if b2
           then ok ndwire.LinkOption.Target
           else ok ndwire.LinkOption.Nothing
-        let (_, self2) ←
-          discovery.Link.owe_nd memoryMemoryInst self1
-            {
-              header :=
-                (fictionet_proto_link.ndp.Header.NeighborAdvertisement
-                  reply.router
-                  reply.solicited
-                  reply.overrides
-                  target),
-              source := target,
-              destination := reply.destination,
-              «to»,
-              option
-            }
-        ok self2
+        if own.anycast
+        then
+          let (_, self2) ←
+            discovery.Link.owe_nd memoryMemoryInst self1
+              {
+                header :=
+                  (fictionet_proto_link.ndp.Header.NeighborAdvertisement
+                    reply.router
+                    reply.solicited
+                    reply.overrides
+                    target),
+                source := target,
+                destination := reply.destination,
+                «to»,
+                option,
+                anycast_at := (When.At now)
+              }
+          ok self2
+        else
+          let (_, self2) ←
+            discovery.Link.owe_nd memoryMemoryInst self1
+              {
+                header :=
+                  (fictionet_proto_link.ndp.Header.NeighborAdvertisement
+                    reply.router
+                    reply.solicited
+                    reply.overrides
+                    target),
+                source := target,
+                destination := reply.destination,
+                «to»,
+                option,
+                anycast_at := When.Never
+              }
+          ok self2
       else ok self
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::discovery]:

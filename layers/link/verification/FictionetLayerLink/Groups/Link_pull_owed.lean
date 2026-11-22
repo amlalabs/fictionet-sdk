@@ -9,8 +9,8 @@ public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.OWED_UP
 public import FictionetLayerLink.Groups.nd_Verdict
-public import FictionetLayerLink.Groups.EMPTY_PACKET
 public import FictionetLayerLink.Groups.after
+public import FictionetLayerLink.Groups.EMPTY_PACKET
 public import FictionetLayerLink.Groups.Link_advance
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

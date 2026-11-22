@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Dad
-public import FictionetLayerLink.Groups.nd_Enabled
+public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.ArpOut
@@ -42,7 +42,7 @@ structure Neighbour where
   link : Array Std.U8 6#usize
   «until» : Std.U64
   want : Want
-  asked_at : Std.U64
+  asked : When
 
 /-- Trait declaration: [fictionet_layer_link::memory::Memory]
     Source: 'layers/link/src/memory.rs'

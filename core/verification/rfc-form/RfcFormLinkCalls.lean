@@ -388,6 +388,9 @@ inductive Ev where
   /-- Garbage collection of the Destination Cache entry of `d` (RFC 4861
   section 5.3). -/
   | collectDest (d : Ip6)
+  /-- Dropping a Default Router List entry while retaining at least two others
+  (RFC 4861 section 6.3.4, `RouterRetention`). -/
+  | collectRouter (a : Ip6)
   /-- Router `a`'s lifetime ends at `t`. -/
   | routerExpires (t : Nat) (a : Ip6)
   /-- Address lifetimes at `t` (`Ages`). -/
@@ -532,6 +535,12 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         q' = { q₁ with nd := (q₁.nd.setEntry q.arp.clock hop s.1 false).act hop s.2 }
   | .collect a, q' => q' = { q with nd := q.nd.setEntry q.arp.clock a none false }
   | .collectDest d, q' => q' = { q with nd := { q.nd with dest := q.nd.dest.collect d } }
+  | .collectRouter a, q' =>
+      (∃ r₁ r₂, r₁ ≠ r₂ ∧ r₁ ≠ a ∧ r₂ ≠ a ∧
+        (q.nd.routers r₁).isSome = true ∧ (q.nd.routers r₂).isSome = true) ∧
+      q' = { q with nd := { q.nd with
+        routers := fun x => if x = a then none else q.nd.routers x
+        dest := q.nd.dest.dropRouter a } }
   | .routerExpires t a, q' => q.arp.clock ≤ t ∧ ∃ d, q.nd.routers a = some d ∧ d ≤ t ∧
       q' = { q.at t with nd := { q.nd with
         routers := fun x => if x = a then none else q.nd.routers x

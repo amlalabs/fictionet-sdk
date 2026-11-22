@@ -104,9 +104,58 @@ pub enum Want {
     Yes,
 }
 
+/// A timestamp that may not have happened yet, without reserving `u64::MAX`.
+#[derive(Clone, Copy, Debug)]
+pub enum When {
+    /// Never happened.
+    Never,
+    /// Happened at this time.
+    At(u64),
+}
+
+/// Whether at least `duration` milliseconds passed between `since` and `now`,
+/// without `u64` addition overflow.
+#[must_use]
+pub const fn elapsed(now: u64, since: u64, duration: u64) -> bool {
+    (now >= since) & (now.saturating_sub(since) >= duration)
+}
+
+/// Whether `duration` milliseconds passed since `when` (true when `Never`).
+#[must_use]
+pub const fn when_elapsed(when: When, now: u64, duration: u64) -> bool {
+    match when {
+        When::Never => true,
+        When::At(t) => elapsed(now, t, duration),
+    }
+}
+
+/// The later of two timestamps.
+#[must_use]
+pub const fn when_latest(a: When, b: When) -> When {
+    match (a, b) {
+        (When::Never, other) | (other, When::Never) => other,
+        (When::At(x), When::At(y)) => {
+            if x >= y {
+                When::At(x)
+            } else {
+                When::At(y)
+            }
+        }
+    }
+}
+
+/// Earliest time `duration` after `when` (zero for `Never`, saturating at `u64::MAX`).
+#[must_use]
+pub const fn when_ready_at(when: When, duration: u64) -> u64 {
+    match when {
+        When::Never => 0,
+        When::At(t) => t.saturating_add(duration),
+    }
+}
+
 /// One IPv4 neighbour: its address, its link address and until when that
 /// is kept, whether a request is to go for it and when one last went.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Neighbour {
     /// What the place holds.
     pub kept: Kept,
@@ -118,8 +167,8 @@ pub struct Neighbour {
     pub until: u64,
     /// Whether an ARP request is to go for the address.
     pub want: Want,
-    /// When an ARP request last went for it; `u64::MAX` for never.
-    pub asked_at: u64,
+    /// When an ARP request last went for it.
+    pub asked: When,
 }
 
 /// An ARP packet this host owes.
@@ -208,10 +257,10 @@ pub struct Link<M: Memory> {
     /// The earliest time a timer of Neighbor Discovery runs out;
     /// `u64::MAX` for none.
     pub due: u64,
-    /// Until when RFC 826's table may hold a pair the cache had no room
-    /// for: no ARP request goes before then, as one could ask for an
-    /// address the table holds.
-    pub unheld_until: u64,
+    /// Latest time an unheld RFC 826 entry was added or refreshed: no ARP
+    /// request goes until `keep_ms` after it, as one could ask for an
+    /// address RFC 826's table still holds.
+    pub unheld_since: When,
     /// The earliest time an ARP request may be ready to go; `u64::MAX`
     /// for none.
     pub arp_due: u64,
@@ -242,22 +291,18 @@ pub const NO_NEIGHBOUR: Neighbour = Neighbour {
     link: [0; 6],
     until: 0,
     want: Want::No,
-    asked_at: u64::MAX,
+    asked: When::Never,
 };
 
-/// When an ARP request may go again after one at `asked_at`: a second
-/// later; at once when none went (`u64::MAX`).
-const fn spaced_from(asked_at: u64) -> u64 {
-    if asked_at == u64::MAX {
-        0
-    } else {
-        asked_at.saturating_add(RETRY_MS)
-    }
+/// When an ARP request may go again after one at `asked`: a second later;
+/// at once when none went.
+const fn spaced_from(asked: When) -> u64 {
+    when_ready_at(asked, RETRY_MS)
 }
 
-/// Whether a request may go at `now` after one at `asked_at`.
-const fn spaced(asked_at: u64, now: u64) -> bool {
-    now >= spaced_from(asked_at)
+/// Whether a request may go at `now` after one at `asked`.
+const fn spaced(asked: When, now: u64) -> bool {
+    when_elapsed(asked, now, RETRY_MS)
 }
 
 /// An empty owed place.
@@ -314,7 +359,7 @@ impl<M: Memory> Link<M> {
             owed_up_len: 0,
             now: 0,
             due: u64::MAX,
-            unheld_until: 0,
+            unheld_since: When::Never,
             arp_due: u64::MAX,
         };
         link.neighbours.as_mut().fill(NO_NEIGHBOUR);
@@ -471,7 +516,7 @@ impl<M: Memory> Link<M> {
         if self.held(at, now) {
             return false;
         }
-        spaced(self.neighbours.as_ref()[at].asked_at, now)
+        spaced(self.neighbours.as_ref()[at].asked, now)
     }
 
     /// The place a new address takes at `now`: an empty one, else a free
@@ -525,7 +570,7 @@ impl<M: Memory> Link<M> {
         while at < neighbours.len() {
             let n = neighbours[at];
             let kept = n.kept;
-            let mut free_at = spaced_from(n.asked_at);
+            let mut free_at = spaced_from(n.asked);
             if matches!(kept, Kept::Resolved) & (n.until > free_at) {
                 free_at = n.until;
             }
@@ -569,16 +614,16 @@ impl<M: Memory> Link<M> {
         if matches!(insert, Insert::No) {
             return false;
         }
-        let asked_at = if at < count {
-            self.neighbours.as_ref()[at].asked_at
+        let asked = if at < count {
+            self.neighbours.as_ref()[at].asked
         } else {
-            u64::MAX
+            When::Never
         };
         if at == count {
             at = self.free_place(now);
         }
         if at == count {
-            self.unheld(until);
+            self.unheld(now);
             return false;
         }
         self.neighbours.as_mut()[at] = Neighbour {
@@ -587,16 +632,20 @@ impl<M: Memory> Link<M> {
             link,
             until,
             want: Want::No,
-            asked_at,
+            asked,
         };
         false
     }
 
-    /// RFC 826's table may hold a pair the cache does not until `until`.
-    pub const fn unheld(&mut self, until: u64) {
-        if until > self.unheld_until {
-            self.unheld_until = until;
-        }
+    /// RFC 826's table may hold a pair the cache does not, refreshed at `now`.
+    pub const fn unheld(&mut self, now: u64) {
+        self.unheld_since = when_latest(self.unheld_since, When::At(now));
+    }
+
+    /// Whether an unheld RFC 826 entry may still be live at `now`.
+    #[must_use]
+    pub const fn unheld_live(&self, now: u64) -> bool {
+        !when_elapsed(self.unheld_since, now, self.keep_ms)
     }
 
     /// Queues a frame of the link's own, unless the queue is full; answers
@@ -637,10 +686,10 @@ impl<M: Memory> Link<M> {
         let sender = be32(p, 14);
         let target = be32(p, 24);
         let merged = self.learn(sender, sender_link, now, Insert::No);
-        if !merged & (now < self.unheld_until) {
+        if !merged & self.unheld_live(now) {
             // The sender may be a pair the cache had no room for: its
             // timeout restarts in RFC 826's table.
-            self.unheld(now.saturating_add(self.keep_ms));
+            self.unheld(now);
         }
         if !self.ours(target) {
             return;
@@ -707,12 +756,9 @@ impl<M: Memory> Link<M> {
     /// table holds no pair the cache does not.
     #[must_use]
     pub fn ready_at(&self, at: usize) -> u64 {
-        let ready = spaced_from(self.neighbours.as_ref()[at].asked_at);
-        if self.unheld_until > ready {
-            self.unheld_until
-        } else {
-            ready
-        }
+        let ready = spaced_from(self.neighbours.as_ref()[at].asked);
+        let unheld = when_ready_at(self.unheld_since, self.keep_ms);
+        if unheld > ready { unheld } else { ready }
     }
 
     /// The place whose ARP request goes at `now`: the first that wants one
@@ -721,7 +767,7 @@ impl<M: Memory> Link<M> {
     #[must_use]
     pub fn wanted(&self, now: u64) -> usize {
         let count = self.neighbours_len();
-        if self.addresses_len == 0 {
+        if (self.addresses_len == 0) | self.unheld_live(now) {
             return count;
         }
         let mut at = 0;
@@ -729,10 +775,7 @@ impl<M: Memory> Link<M> {
             let n = self.neighbours.as_ref()[at];
             let kept = n.kept;
             let want = n.want;
-            if matches!(kept, Kept::Unresolved)
-                & matches!(want, Want::Yes)
-                & (self.ready_at(at) <= now)
-            {
+            if matches!(kept, Kept::Unresolved) & matches!(want, Want::Yes) & spaced(n.asked, now) {
                 return at;
             }
             at += 1;
@@ -929,6 +972,8 @@ impl<M: Memory> Link<M> {
     #[cold]
     #[inline(never)]
     fn wrapping6(&mut self, now: u64, hop: u128, out: &[u8]) {
+        self.advance(now);
+        let now = self.now;
         let mut destination = 0u128;
         let mut i = 0;
         while i < 16 {
@@ -984,7 +1029,7 @@ impl<M: Memory> Link<M> {
         let target = self.neighbours.as_ref()[at].address;
         let n = &mut self.neighbours.as_mut()[at];
         n.want = Want::No;
-        n.asked_at = now;
+        n.asked = When::At(now);
         let request = ArpOut {
             operation: 1,
             target_link: [0; 6],
@@ -1170,6 +1215,9 @@ impl<M: Memory> Layer for Link<M> {
         let now = self.now;
         if now >= self.due {
             self.timers(now);
+        }
+        if self.owed_len > 0 {
+            self.drop_expired_anycast(now);
         }
         if self.owed_len == 0 {
             if now >= self.due {

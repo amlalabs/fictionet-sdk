@@ -23,6 +23,8 @@ namespace fictionet_layer_link
     Visibility: public -/
 structure nd.Router6 where
   address : Std.U128
+  since : Std.U64
+  lifetime_ms : Std.U64
   «until» : Std.U64
 
 end fictionet_layer_link

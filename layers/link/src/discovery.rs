@@ -13,7 +13,7 @@ use crate::nd::{
     Reach, Routers, Solicit, Verdict,
 };
 use crate::ndwire::{self, Envelope, LinkOption, NdOut, Read};
-use crate::{Link, Medium, Memory, Owed};
+use crate::{Link, Medium, Memory, Owed, When};
 use fictionet_interface_packets::{AddressReport, AddressRequest, Confirm, LinkParameters};
 
 /// Whether a step confirms the neighbour's reachability (RFC 4861 section
@@ -147,6 +147,11 @@ impl<M: Memory> Link<M> {
             destination: reply.destination,
             to,
             option,
+            anycast_at: if own.anycast {
+                When::At(now)
+            } else {
+                When::Never
+            },
         });
     }
 
@@ -207,13 +212,15 @@ impl<M: Memory> Link<M> {
             self.nd.cur_hop_limit = cur_hop_limit;
         }
         let reachable = u64::from(reachable_time);
-        if (reachable != 0) & (reachable != self.nd.base_reachable_ms) {
+        let reachable_changed = (reachable != 0) & (reachable != self.nd.base_reachable_ms);
+        if reachable_changed {
             self.nd.base_reachable_ms = reachable;
             self.nd.reachable_ms = self.nd.sample_reachable(reachable);
         }
         if retrans_timer != 0 {
             self.nd.retrans_ms = u64::from(retrans_timer);
         }
+        let timing_changed = reachable_changed | (retrans_timer != 0);
         if (read.mtu >= MIN_LINK_MTU) & (read.mtu <= MAX_ETHERNET_MTU) {
             self.nd.link_mtu = read.mtu;
         }
@@ -223,6 +230,47 @@ impl<M: Memory> Link<M> {
         self.router_lifetime(now, source, router_lifetime);
         if router_lifetime != 0 {
             self.nd.solicit_at = u64::MAX;
+        }
+        if timing_changed {
+            self.refresh_deadlines();
+            self.due = self.next_due();
+        }
+    }
+
+    /// Recomputes cached `deadline` values after `reachable_ms` or
+    /// `retrans_ms` changes from a Router Advertisement.
+    fn refresh_deadlines(&mut self) {
+        let retrans_ms = self.nd.retrans_ms;
+        let reachable_ms = self.nd.reachable_ms;
+        let own_len = self.nd.own_len;
+        let mut at = 0;
+        while at < own_len {
+            let own = self.nd.own.as_ref()[at];
+            if matches!(own.state, OwnState::Tentative) & (own.dad.sent > 0) {
+                self.nd.own.as_mut()[at].deadline = active_at(own.last.saturating_add(retrans_ms));
+            }
+            at += 1;
+        }
+        let cache_len = self.nd.cache_len();
+        let mut place = 0;
+        while place < cache_len {
+            let n = self.nd.cache.as_ref()[place];
+            if n.address != 0 {
+                let deadline = match n.entry.reach {
+                    Reach::Reachable => active_at(n.since.saturating_add(reachable_ms)),
+                    Reach::Delay => active_at(n.since.saturating_add(DELAY_FIRST_PROBE_TIME_MS)),
+                    Reach::Incomplete | Reach::Probe => {
+                        if matches!(n.want_ns, Solicit::Nothing) {
+                            active_at(n.since.saturating_add(retrans_ms))
+                        } else {
+                            u64::MAX
+                        }
+                    }
+                    Reach::Stale => u64::MAX,
+                };
+                self.nd.cache.as_mut()[place].deadline = deadline;
+            }
+            place += 1;
         }
     }
 
@@ -241,13 +289,20 @@ impl<M: Memory> Link<M> {
             return;
         }
         #[allow(clippy::cast_lossless, reason = "From is not const")]
-        let until = active_at(now.saturating_add(1000 * (seconds as u64)));
+        let lifetime_ms = 1000 * (seconds as u64);
+        let until = active_at(now.saturating_add(lifetime_ms));
         if at == self.nd.routers_len() {
             at = self.router_victim();
+            let evicted = self.nd.routers.as_ref()[at].address;
+            if evicted != 0 {
+                self.nd.drop_router(evicted);
+            }
             self.nd.generation += 1;
         }
         self.nd.routers.as_mut()[at] = nd::Router6 {
             address: router,
+            since: now,
+            lifetime_ms,
             until,
         };
         self.schedule(until);
@@ -350,13 +405,16 @@ impl<M: Memory> Link<M> {
         let fresh = at == self.nd.cache_len();
         if fresh {
             at = self.nd.victim();
+            if at == self.nd.cache_len() {
+                return;
+            }
         }
         let before = self.nd.cache.as_ref()[at];
         if fresh & (before.address != 0) {
             self.note_ns_evicted(before.last_ns);
         }
         let moved = fresh | !same_reach(before.entry.reach, en.reach);
-        let last_ns = if fresh { u64::MAX } else { before.last_ns };
+        let last_ns = if fresh { When::Never } else { before.last_ns };
         let want_ns = if !matches!(actions.solicit, Solicit::Nothing) {
             actions.solicit
         } else if fresh {
@@ -367,6 +425,7 @@ impl<M: Memory> Link<M> {
         let mut place = Neighbour6 {
             address,
             entry: en,
+            since: before.since,
             deadline: before.deadline,
             sent: before.sent,
             want_ns,
@@ -374,7 +433,10 @@ impl<M: Memory> Link<M> {
         };
         let confirms = matches!(confirmed, Confirmed::Yes) & matches!(en.reach, Reach::Reachable);
         if moved | confirms {
-            place.sent = 0;
+            place.since = now;
+            if moved {
+                place.sent = 0;
+            }
             place.deadline = match en.reach {
                 Reach::Reachable => active_at(now.saturating_add(self.nd.reachable_ms)),
                 Reach::Delay => active_at(now.saturating_add(DELAY_FIRST_PROBE_TIME_MS)),
@@ -389,30 +451,24 @@ impl<M: Memory> Link<M> {
     }
 
     /// Records the last solicitation time of a deleted or evicted neighbour.
-    const fn note_ns_evicted(&mut self, last_ns: u64) {
-        if last_ns == u64::MAX {
-            return;
-        }
-        if (self.nd.ns_unheld == u64::MAX) | (last_ns > self.nd.ns_unheld) {
-            self.nd.ns_unheld = last_ns;
-        }
+    const fn note_ns_evicted(&mut self, last_ns: When) {
+        self.nd.ns_unheld = crate::when_latest(self.nd.ns_unheld, last_ns);
     }
 
     /// Earliest time a solicitation for a neighbour whose last went at
     /// `last_ns` may be emitted (RFC 4861 section 7.3.3).
     #[must_use]
-    pub const fn ns_ready_at(&self, last_ns: u64) -> u64 {
-        let unheld = self.nd.ns_unheld;
-        let base = if (unheld != u64::MAX) & ((last_ns == u64::MAX) | (unheld > last_ns)) {
-            unheld
-        } else {
-            last_ns
-        };
-        if base == u64::MAX {
-            0
-        } else {
-            base.saturating_add(self.nd.retrans_ms)
-        }
+    pub const fn ns_ready_at(&self, last_ns: When) -> u64 {
+        let base = crate::when_latest(self.nd.ns_unheld, last_ns);
+        crate::when_ready_at(base, self.nd.retrans_ms)
+    }
+
+    /// Whether a solicitation for a neighbour whose last went at `last_ns`
+    /// meets `NsSpacing` at `now` (RFC 4861 section 7.3.3).
+    #[must_use]
+    pub const fn ns_ready(&self, last_ns: When, now: u64) -> bool {
+        let base = crate::when_latest(self.nd.ns_unheld, last_ns);
+        crate::when_elapsed(base, now, self.nd.retrans_ms)
     }
 
     /// Queues a Neighbor Discovery message, if the codec writes it; answers
@@ -437,6 +493,9 @@ impl<M: Memory> Link<M> {
             return;
         }
         if self.nd.assigned_source() == 0 {
+            return;
+        }
+        if self.nd.victim() == self.nd.cache_len() {
             return;
         }
         let router = if self.nd.is_router(address) {
@@ -518,6 +577,8 @@ impl<M: Memory> Link<M> {
             self.nd.enabled = nd::Enabled::Yes;
             self.nd.enabled_at = now;
             let delay = self.nd.draw(MAX_RTR_SOLICITATION_DELAY_MS);
+            self.nd.rs_delay = delay;
+            self.nd.last_rs = When::Never;
             self.nd.solicitations = 0;
             self.nd.solicit_at = active_at(now.saturating_add(delay));
             self.schedule(self.nd.solicit_at);
@@ -619,7 +680,7 @@ impl<M: Memory> Link<M> {
                     let entry = &mut self.nd.cache.as_mut()[place];
                     entry.want_ns = Solicit::Nothing;
                     if matches!(n.entry.reach, Reach::Incomplete | Reach::Probe) {
-                        entry.deadline = active_at(now.saturating_add(self.nd.retrans_ms));
+                        entry.deadline = active_at(n.since.saturating_add(self.nd.retrans_ms));
                     }
                 } else if matches!(n.want_ns, Solicit::Nothing) & (n.deadline <= now) {
                     self.neighbour_timer(now, n);
@@ -630,7 +691,7 @@ impl<M: Memory> Link<M> {
         let mut r = 0;
         while r < self.nd.routers_len() {
             let router = self.nd.routers.as_ref()[r];
-            if (router.address != 0) & (router.until <= now) {
+            if (router.address != 0) & crate::elapsed(now, router.since, router.lifetime_ms) {
                 self.nd.routers.as_mut()[r] = NO_ROUTER6;
                 self.nd.drop_router(router.address);
                 self.nd.generation += 1;
@@ -639,11 +700,7 @@ impl<M: Memory> Link<M> {
         }
         if (self.nd.solicit_at <= now)
             & (self.nd.solicitations == 0)
-            & (now
-                > self
-                    .nd
-                    .enabled_at
-                    .saturating_add(MAX_RTR_SOLICITATION_DELAY_MS))
+            & crate::elapsed(now, self.nd.enabled_at, MAX_RTR_SOLICITATION_DELAY_MS + 1)
         {
             self.nd.solicit_at = u64::MAX;
         }
@@ -666,18 +723,42 @@ impl<M: Memory> Link<M> {
 
     /// The timer of the neighbour `n` ran out (RFC 4861 section 7.3.3).
     fn neighbour_timer(&mut self, now: u64, n: Neighbour6) {
-        let event = match n.entry.reach {
-            Reach::Reachable => Event::ReachableTimeout,
-            Reach::Delay => Event::DelayTimeout,
-            Reach::Incomplete | Reach::Probe => Event::RetransTimeout(n.sent),
+        let (event, duration) = match n.entry.reach {
+            Reach::Reachable => (Event::ReachableTimeout, self.nd.reachable_ms),
+            Reach::Delay => (Event::DelayTimeout, DELAY_FIRST_PROBE_TIME_MS),
+            Reach::Incomplete | Reach::Probe => (Event::RetransTimeout(n.sent), self.nd.retrans_ms),
             Reach::Stale => return,
         };
+        if !crate::elapsed(now, n.since, duration) {
+            return;
+        }
         let (after, actions) = nd::nud_step(Some(n.entry), event);
         if matches!(actions.queued, nd::Queued::Unreachable) & (self.owed_up_len == crate::OWED_UP)
         {
             return;
         }
         self.apply6(now, n.address, after, actions, Confirmed::No);
+    }
+
+    /// Drops any leading queued anycast NA whose RFC 4861 section 7.2.4
+    /// response window already passed (caller missed `wake = 0`).
+    pub fn drop_expired_anycast(&mut self, now: u64) {
+        let size = self.owed.as_ref().len();
+        while self.owed_len > 0 {
+            let front = self.owed.as_ref()[self.owed_start];
+            let expired = match front {
+                Owed::Nd(out) => match out.anycast_at {
+                    When::At(t) => crate::elapsed(now, t, MAX_RTR_SOLICITATION_DELAY_MS + 1),
+                    When::Never => false,
+                },
+                Owed::Arp(_) => false,
+            };
+            if !expired {
+                return;
+            }
+            self.owed_start = crate::after(self.owed_start, size);
+            self.owed_len -= 1;
+        }
     }
 
     /// The first tentative address whose DAD solicitation is ready at `now`,
@@ -688,10 +769,8 @@ impl<M: Memory> Link<M> {
         let mut at = 0;
         while at < owned.len() {
             let own = owned[at];
-            if matches!(own.state, OwnState::Tentative)
-                & (own.dad.sent < transmits)
-                & (own.deadline <= now)
-            {
+            let ready = (own.dad.sent == 0) | crate::elapsed(now, own.last, self.nd.retrans_ms);
+            if matches!(own.state, OwnState::Tentative) & (own.dad.sent < transmits) & ready {
                 return at;
             }
             at += 1;
@@ -712,7 +791,7 @@ impl<M: Memory> Link<M> {
             let n = cache[place];
             if (n.address != 0)
                 & !matches!(n.want_ns, Solicit::Nothing)
-                & (self.ns_ready_at(n.last_ns) <= now)
+                & self.ns_ready(n.last_ns, now)
             {
                 return place;
             }
@@ -723,7 +802,15 @@ impl<M: Memory> Link<M> {
 
     /// Whether a Router Solicitation is ready to emit at `now`.
     const fn ready_rs(&self, now: u64) -> bool {
-        (self.nd.solicit_at <= now) & (self.nd.solicitations < MAX_RTR_SOLICITATIONS)
+        if (self.nd.solicit_at == u64::MAX) | (self.nd.solicitations >= MAX_RTR_SOLICITATIONS) {
+            return false;
+        }
+        if self.nd.solicitations == 0 {
+            crate::elapsed(now, self.nd.enabled_at, self.nd.rs_delay)
+                & !crate::elapsed(now, self.nd.enabled_at, MAX_RTR_SOLICITATION_DELAY_MS + 1)
+        } else {
+            crate::when_elapsed(self.nd.last_rs, now, RTR_SOLICITATION_INTERVAL_MS)
+        }
     }
 
     /// The length of the next on-demand Neighbor Discovery frame ready at
@@ -773,6 +860,7 @@ impl<M: Memory> Link<M> {
             destination: group,
             to: nd::group_link(group),
             option: LinkOption::Nothing,
+            anycast_at: When::Never,
         };
         crate::write_header(out, msg.to, self.address, crate::IPV6);
         ndwire::write(&msg, self.address, &mut out[crate::HEADER..]);
@@ -801,17 +889,22 @@ impl<M: Memory> Link<M> {
             destination,
             to,
             option: LinkOption::Source,
+            anycast_at: When::Never,
         };
         crate::write_header(out, msg.to, self.address, crate::IPV6);
         ndwire::write(&msg, self.address, &mut out[crate::HEADER..]);
-        let retrans = active_at(now.saturating_add(self.nd.retrans_ms));
+        let deadline = match n.entry.reach {
+            Reach::Incomplete | Reach::Probe => active_at(now.saturating_add(self.nd.retrans_ms)),
+            Reach::Reachable => active_at(now.saturating_add(self.nd.reachable_ms)),
+            Reach::Delay => active_at(now.saturating_add(DELAY_FIRST_PROBE_TIME_MS)),
+            Reach::Stale => u64::MAX,
+        };
         let entry = &mut self.nd.cache.as_mut()[place];
         entry.want_ns = Solicit::Nothing;
         entry.sent = entry.sent.saturating_add(1);
-        entry.last_ns = now;
-        if matches!(n.entry.reach, Reach::Incomplete | Reach::Probe) {
-            entry.deadline = retrans;
-        }
+        entry.since = now;
+        entry.last_ns = When::At(now);
+        entry.deadline = deadline;
         self.due = self.next_due();
     }
 
@@ -829,10 +922,12 @@ impl<M: Memory> Link<M> {
             destination: ALL_ROUTERS,
             to: nd::group_link(ALL_ROUTERS),
             option,
+            anycast_at: When::Never,
         };
         crate::write_header(out, msg.to, self.address, crate::IPV6);
         ndwire::write(&msg, self.address, &mut out[crate::HEADER..]);
         self.nd.solicitations += 1;
+        self.nd.last_rs = When::At(now);
         self.nd.solicit_at = if self.nd.solicitations < MAX_RTR_SOLICITATIONS {
             active_at(now.saturating_add(RTR_SOLICITATION_INTERVAL_MS))
         } else {

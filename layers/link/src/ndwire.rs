@@ -294,6 +294,8 @@ pub struct NdOut {
     pub to: [u8; 6],
     /// The link-layer address option.
     pub option: LinkOption,
+    /// When an anycast solicitation this NA answers arrived (`Never` for non-anycast).
+    pub anycast_at: crate::When,
 }
 
 /// The octets of a message's fixed part (RFC 4861 sections 4.1 to 4.4).
