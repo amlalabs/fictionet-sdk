@@ -55,10 +55,52 @@ impl Addresses {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Datagram {
     /// The addresses: on the way up, the peer's is the source; on the way
-    /// down, this host's.
+    /// down, this host's. For an ICMP error, the reported datagram's: this
+    /// host's is the source.
     pub addresses: Addresses,
-    /// The protocol number (RFC 791 section 3.1, RFC 8200 section 3).
+    /// The protocol number (RFC 791 section 3.1, RFC 8200 section 3); for
+    /// an ICMP error, the reported datagram's.
     pub protocol: u8,
+    /// What the octets are: the transport's unit, or an ICMP error about
+    /// one this host sent. A transport sends only units.
+    pub kind: Kind,
+}
+
+/// What the octets IP hands a transport are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// A unit of the transport: a segment, a datagram.
+    Unit,
+    /// An ICMP or `ICMPv6` error about a unit this host sent, for the
+    /// transport that sent it (RFC 1122 sections 3.2.2 and 4.1.3.3, RFC
+    /// 4443 section 2.4 (a)): the octets are the quoted unit, from its
+    /// transport header on, as many as the message quotes.
+    Error(Message),
+}
+
+/// An ICMP or `ICMPv6` error message, as a transport reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Message {
+    /// Destination Unreachable (RFC 792 type 3, RFC 4443 type 1), with its
+    /// code; fragmentation needed is `TooBig`.
+    Unreachable(u8),
+    /// Fragmentation needed and DF set (RFC 792 type 3 code 4, with RFC
+    /// 1191's Next-Hop MTU, zero when the router gave none), or Packet Too
+    /// Big (RFC 4443 type 2): the MTU it reported.
+    TooBig(u32),
+    /// Time Exceeded (RFC 792 type 11, RFC 4443 type 3), with its code.
+    TimeExceeded(u8),
+    /// Parameter Problem (RFC 792 type 12, RFC 4443 type 4), with its code
+    /// and pointer.
+    Problem {
+        /// The code.
+        code: u8,
+        /// The pointer.
+        pointer: u32,
+    },
+    /// Source Quench (RFC 792 type 4), which every transport discards (RFC
+    /// 6633 sections 3 and 5).
+    Quench,
 }
 
 impl Number for Datagram {

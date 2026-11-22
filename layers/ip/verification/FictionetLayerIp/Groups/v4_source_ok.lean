@@ -3,25 +3,26 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_PairRefusal
 public import FictionetCore.Groups.layer_Range
-public import FictionetLayerBoundary.Groups.Addresses
 public import FictionetLayerBoundary.Groups.Blank
 public import FictionetLayerBoundary.Groups.Datagram
 public import FictionetLayerBoundary.Groups.Frame
 public import FictionetLayerBoundary.Groups.Hop
 public import FictionetLayerBoundary.Groups.PortRefusal
 public import FictionetLayerBoundary.Groups.Version
-public import FictionetLayerIp.Groups.Ip
-public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal_wake
-public import FictionetLayerIp.Groups.v4_put16
+public import FictionetLayerIp.Groups.reasm_Phase
+public import FictionetLayerIp.Groups.v4_Cast4
+public import FictionetLayerIp.Groups.reasm_Reassembly_wake
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal_wrap
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal_emit
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal_prepare
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal_want
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal_header
-public import FictionetLayerIp.Groups.v4_ICMP
-public import FictionetLayerIp.Groups.v4_Cast4
-public import FictionetLayerIp.Groups.v4_be16
+public import FictionetLayerIp.Groups.reasm_Reassembly_release
+public import FictionetLayerIp.Groups.v4_V4
+public import FictionetLayerIp.Groups.reasm_Reassembly_held
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal_refused
 public import FictionetLayerIp.Groups.v6_solicited_node
-public import FictionetLayerIp.Groups.v4_echo
+public import FictionetLayerIp.Groups.v4_error_message
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -49,10 +50,12 @@ def v4.source_ok (source : Std.U32) : Result Bool := do
     Source: 'layers/ip/src/v4.rs'
     Visibility: public -/
 def v4.arrive
-  (ip : Ip) (now : Std.U64) (below : fictionet_layer_boundary.Frame)
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (ip : Ip B) (now : Std.U64) (below : fictionet_layer_boundary.Frame)
   (p : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival fictionet_layer_boundary.Datagram
-    fictionet_layer_boundary.Blank) × Ip)
+    fictionet_layer_boundary.Blank) × (Ip B))
   := do
   let o ← v4.header_ok4 p
   match o with
@@ -61,7 +64,7 @@ def v4.arrive
     let b ← v4.source_ok h.source
     if b
     then
-      let cast ← v4.Ip.for_us4 ip h.destination
+      let cast ← v4.Host.for_us4 ip.host h.destination
       let b1 ←
         match cast with
         | v4.Cast4.Ours => ok false
@@ -72,76 +75,78 @@ def v4.arrive
       then ok (fictionet_core.layer.Arrival.Done, ip)
       else
         if h.fragment
-        then ok (fictionet_core.layer.Arrival.Done, ip)
+        then
+          v4.fragment coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            ip now below.cast p h
         else
-          if h.protocol = v4.ICMP
-          then
-            let b2 ←
-              match cast with
-              | v4.Cast4.Ours => ok true
-              | v4.Cast4.Broadcast => ok false
-              | v4.Cast4.Multicast => ok false
-              | v4.Cast4.Not => ok false
-            if b2
-            then
-              let ip1 ← v4.echo ip h p
-              ok (fictionet_core.layer.Arrival.Done, ip1)
-            else ok (fictionet_core.layer.Arrival.Done, ip)
-          else
-            ok (fictionet_core.layer.Arrival.Up
-              {
-                start := h.header,
-                «end» := h.total,
-                said :=
-                  {
-                    addresses :=
-                      (fictionet_layer_boundary.Addresses.V4
-                        h.source
-                        h.destination),
-                    protocol := h.protocol
-                  }
-              }, ip)
+          let (a, h1) ← v4.deliver ip.host now h cast p
+          ok (a, { ip with host := h1 })
     else ok (fictionet_core.layer.Arrival.Done, ip)
 
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_layer_boundary::Frame, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Hop, fictionet_layer_boundary::Blank, fictionet_core::layer::PairRefusal<fictionet_layer_boundary::PortRefusal>> for fictionet_layer_ip::Ip}::arrive]:
+/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_layer_boundary::Frame, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Hop, fictionet_layer_boundary::Blank, fictionet_core::layer::PairRefusal<fictionet_layer_boundary::PortRefusal>> for fictionet_layer_ip::Ip<B>}::arrive]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def
   Ip.Insts.Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal.arrive
-  (self : Ip) (now : Std.U64) (below : fictionet_layer_boundary.Frame)
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : Ip B) (now : Std.U64) (below : fictionet_layer_boundary.Frame)
   (octets : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival fictionet_layer_boundary.Datagram
-    fictionet_layer_boundary.Blank) × Ip)
+    fictionet_layer_boundary.Blank) × (Ip B))
   := do
   match below.version with
-  | fictionet_layer_boundary.Version.V4 => v4.arrive self now below octets
-  | fictionet_layer_boundary.Version.V6 => v6.arrive self now below octets
+  | fictionet_layer_boundary.Version.V4 =>
+    v4.arrive coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst self
+      now below octets
+  | fictionet_layer_boundary.Version.V6 =>
+    v6.arrive coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst self
+      now below octets
 
-/-- Trait implementation: [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_layer_boundary::Frame, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Hop, fictionet_layer_boundary::Blank, fictionet_core::layer::PairRefusal<fictionet_layer_boundary::PortRefusal>> for fictionet_layer_ip::Ip}]
+/-- Trait implementation: [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_layer_boundary::Frame, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Hop, fictionet_layer_boundary::Blank, fictionet_core::layer::PairRefusal<fictionet_layer_boundary::PortRefusal>> for fictionet_layer_ip::Ip<B>}]
     Source: 'layers/ip/src/lib.rs' -/
 @[reducible]
 def
   Ip.Insts.Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal
-  : fictionet_core.layer.Layer Ip fictionet_layer_boundary.Frame
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  : fictionet_core.layer.Layer (Ip B) fictionet_layer_boundary.Frame
   fictionet_layer_boundary.Datagram fictionet_layer_boundary.Datagram
   fictionet_layer_boundary.Hop fictionet_layer_boundary.Blank
   (fictionet_core.layer.PairRefusal fictionet_layer_boundary.PortRefusal) := {
   arrive :=
     Ip.Insts.Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal.arrive
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
   refused :=
     Ip.Insts.Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal.refused
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+  held :=
+    Ip.Insts.Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal.held
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+  refused_held :=
+    Ip.Insts.Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal.refused_held
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+  release :=
+    Ip.Insts.Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal.release
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
   header :=
     Ip.Insts.Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal.header
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
   want :=
     Ip.Insts.Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal.want
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
   prepare :=
     Ip.Insts.Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal.prepare
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
   emit :=
     Ip.Insts.Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal.emit
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
   wrap :=
     Ip.Insts.Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal.wrap
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
   wake :=
     Ip.Insts.Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal.wake
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
 }
 
 end fictionet_layer_ip

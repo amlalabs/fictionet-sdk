@@ -2,11 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_complement
-public import FictionetLayerBoundary.Groups.Addresses
-public import FictionetLayerBoundary.Groups.Datagram
-public import FictionetLayerIp.Groups.Ip
 public import FictionetLayerIp.Groups.v4_HEADER
-public import FictionetLayerIp.Groups.v6_write_header
 public import FictionetLayerIp.Groups.v4_put32
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -66,34 +62,5 @@ def v4.write_header
       Std.U8) out10 { «end» := v4.HEADER }
   let sum ← fictionet_codec.checksum.internet s
   v4.put16 out10 10#usize sum
-
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_layer_boundary::Frame, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Hop, fictionet_layer_boundary::Blank, fictionet_core::layer::PairRefusal<fictionet_layer_boundary::PortRefusal>> for fictionet_layer_ip::Ip}::wrap]:
-    Source: 'layers/ip/src/lib.rs'
-    Visibility: public -/
-def
-  Ip.Insts.Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal.wrap
-  (self : Ip) (_now : Std.U64) (request : fictionet_layer_boundary.Datagram)
-  (out : Slice Std.U8) :
-  Result (Ip × (Slice Std.U8))
-  := do
-  match request.addresses with
-  | fictionet_layer_boundary.Addresses.V4 source destination =>
-    let (i, _) := self.last4
-    let (i1, o) ←
-      if i != destination
-      then do
-           let o1 ← Ip.next_hop4 self destination
-           ok (destination, o1)
-      else ok self.last4
-    let i2 ← lift (core.num.U16.wrapping_add self.identification 1#u16)
-    let out1 ←
-      v4.write_header out request.protocol self.config.hop_limit
-        self.identification source destination
-    ok ({ self with last4 := (i1, o), identification := i2 }, out1)
-  | fictionet_layer_boundary.Addresses.V6 source destination =>
-    let out1 ←
-      v6.write_header out request.protocol self.config.hop_limit source
-        destination
-    ok (self, out1)
 
 end fictionet_layer_ip

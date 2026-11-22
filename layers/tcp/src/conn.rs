@@ -2,6 +2,7 @@
 //! buffers and its timers.
 
 use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
+use fictionet_layer_boundary::Message;
 use fictionet_proto_tcp::segment::Network;
 
 use crate::assemble::Early;
@@ -236,6 +237,9 @@ pub struct Conn<B> {
     /// (an arrival, a timer, a user call), cleared when a pull finds none
     /// owed. A row with it clear is passed over without planning.
     pub owes: bool,
+    /// The last soft ICMP error about the connection, for the application
+    /// (RFC 1122 section 4.2.3.9).
+    pub soft_error: Option<Message>,
 }
 
 /// The MSS this end offers on IPv4: 1460 octets of a 1500-octet MTU.
@@ -307,6 +311,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             now: 0,
             changed: false,
             owes: false,
+            soft_error: None,
         }
     }
 

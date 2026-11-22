@@ -5,17 +5,25 @@
 //!
 //! A packet from the link is read where it lies: its header is checked and
 //! the range of its payload goes up with the datagram's addresses and
-//! protocol. ICMP's echo is answered here, and a transport's refusal is
-//! answered with Destination Unreachable. A transport's unit goes down with
-//! the header written in front of it, and the next hop for the link.
+//! protocol. A fragment is copied into the reassembly memory the caller
+//! hands in (RFC 791 section 3.2, RFC 815, RFC 8200 section 4.5), and the
+//! datagram it completes goes up from there ([`Arrival::Held`]). ICMP's
+//! echo is answered here; an ICMP error goes up to the transport whose
+//! datagram it quotes; a transport's refusal is answered with Destination
+//! Unreachable, an option the node must not skip with Parameter Problem,
+//! and a reassembly that times out with Time Exceeded, every error under a
+//! rate limit. A transport's unit goes down with the header written in
+//! front of it, and the next hop for the link.
 
 mod icmp;
+mod reasm;
 mod v4;
 mod v6;
 
-pub use icmp::{Icmp, MESSAGE_MAX, Message, QUEUE};
+pub use icmp::{BURST, Icmp, Limit, MESSAGE_MAX, Message, PER_SECOND, QUEUE};
+pub use reasm::{DATA_MAX, HEAD, Key, Phase, Reasm, SLOTS, Slot, reassembly_bytes, slot_bytes};
 pub use v4::{V4, header_ok4};
-pub use v6::V6;
+pub use v6::{Problem, V6, Walked, walk};
 
 use fictionet_core::layer::{Arrival, Header, Layer, PairRefusal};
 use fictionet_layer_boundary::{Addresses, Blank, Datagram, Frame, Hop, PortRefusal, Version};
@@ -61,10 +69,17 @@ pub struct Config {
     pub hop_limit: u8,
     /// The link's MTU, the largest datagram it carries.
     pub mtu: usize,
+    /// The IPv4 reassembly timeout, in milliseconds: a fixed value (RFC
+    /// 1122 section 3.3.2: "There MUST be a reassembly timeout. The
+    /// reassembly timeout value SHOULD be a fixed value ... It is
+    /// recommended that the value lie between 60 seconds and 120
+    /// seconds"). IPv6's is RFC 8200 section 4.5's sixty seconds.
+    pub reassembly_timeout_ms: u64,
 }
 
 impl Config {
-    /// No addresses, no routes, a hop limit of 64 and the MTU `mtu`.
+    /// No addresses, no routes, a hop limit of 64, the MTU `mtu` and a
+    /// reassembly timeout of sixty seconds.
     #[must_use]
     pub const fn new(mtu: usize) -> Self {
         Self {
@@ -82,6 +97,7 @@ impl Config {
             gateway6: 0,
             hop_limit: 64,
             mtu,
+            reassembly_timeout_ms: 60_000,
         }
     }
 }
@@ -110,9 +126,10 @@ pub const fn mask6(prefix: u8) -> u128 {
     }
 }
 
-/// The IP layer: the configuration, the identification counter, the
-/// ICMP messages owed, and the last IPv4 route looked up.
-pub struct Ip {
+/// The host's IP state apart from reassembly: the configuration, the
+/// identification counter, the ICMP messages owed, the error rate limit,
+/// and the last IPv4 route looked up.
+pub struct Host {
     /// The configuration. A change to it is followed by `configured`.
     pub config: Config,
     /// The last IPv4 destination routed, and its next hop: most datagrams
@@ -122,10 +139,12 @@ pub struct Ip {
     pub identification: u16,
     /// The ICMP messages owed.
     pub icmp: Icmp,
+    /// The limit on the rate of ICMP errors sent.
+    pub limit: Limit,
 }
 
-impl Ip {
-    /// The layer on `config`.
+impl Host {
+    /// The host on `config`.
     #[must_use]
     pub const fn new(config: Config) -> Self {
         Self {
@@ -133,12 +152,8 @@ impl Ip {
             last4: (0, None),
             identification: 0,
             icmp: Icmp::new(),
+            limit: Limit::new(),
         }
-    }
-
-    /// Forgets the routes looked up, after a change to the configuration.
-    pub const fn configured(&mut self) {
-        self.last4 = (0, None);
     }
 
     /// The IPv4 next hop for `destination`, from the last one looked up
@@ -229,8 +244,53 @@ impl Ip {
     }
 }
 
+/// The IP layer: the host's state, and the datagrams in reassembly in the
+/// memory `B` the caller hands in ([`reassembly_bytes`] says how much).
+pub struct Ip<B> {
+    /// The host's state.
+    pub host: Host,
+    /// The datagrams in reassembly.
+    pub reasm: Reasm<B>,
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>> Ip<B> {
+    /// The layer on `config`, reassembling into `memory`.
+    #[must_use]
+    pub fn new(config: Config, memory: B) -> Self {
+        Self {
+            host: Host::new(config),
+            reasm: Reasm::new(memory),
+        }
+    }
+
+    /// Forgets the routes looked up, after a change to the configuration.
+    pub const fn configured(&mut self) {
+        self.host.last4 = (0, None);
+    }
+
+    /// Ends every reassembly whose deadline has come by `now` (RFC 1122
+    /// section 3.3.2, RFC 8200 section 4.5), owing Time Exceeded for those
+    /// whose first fragment came.
+    pub fn expire(&mut self, now: u64) {
+        let mut at = 0;
+        while at < SLOTS {
+            if self.reasm.expired(at, now) {
+                let slot = self.reasm.slots[at];
+                if matches!(slot.phase, Phase::Gathering) & (slot.head > 0) {
+                    match slot.key.version {
+                        Version::V4 => v4::timed_out(&mut self.host, &self.reasm, at, now),
+                        Version::V6 => v6::timed_out(&mut self.host, &self.reasm, at, now),
+                    }
+                }
+                self.reasm.free(at);
+            }
+            at += 1;
+        }
+    }
+}
+
 /// IP as a layer between the link and the transports.
-impl Layer for Ip {
+impl<B: AsRef<[u8]> + AsMut<[u8]>> Layer for Ip<B> {
     type Below = Frame;
     type Above = Datagram;
     type Request = Datagram;
@@ -248,47 +308,72 @@ impl Layer for Ip {
 
     fn refused(&mut self, now: u64, below: &Frame, octets: &[u8], why: PairRefusal<PortRefusal>) {
         match below.version {
-            Version::V4 => v4::refused(self, now, *below, octets, why),
-            Version::V6 => v6::refused(self, now, *below, octets, why),
+            Version::V4 => v4::refused(&mut self.host, now, below.cast, octets, why),
+            Version::V6 => v6::refused(&mut self.host, now, below.cast, octets, why),
         }
+    }
+
+    fn held(&self) -> &[u8] {
+        self.reasm.held()
+    }
+
+    fn refused_held(&mut self, now: u64, why: PairRefusal<PortRefusal>) {
+        let at = self.reasm.holding;
+        if at >= SLOTS {
+            return;
+        }
+        let slot = self.reasm.slots[at];
+        let unit = self.reasm.unit(at);
+        match slot.key.version {
+            Version::V4 => v4::refused(&mut self.host, now, slot.cast, unit, why),
+            Version::V6 => v6::refused(&mut self.host, now, slot.cast, unit, why),
+        }
+    }
+
+    fn release(&mut self) {
+        self.reasm.release();
     }
 
     #[inline]
     fn header(&self, request: &Datagram) -> Option<Header<Hop>> {
-        self.header_for(request)
+        self.host.header_for(request)
     }
 
     fn want(&mut self, _now: u64, _request: &Datagram) {}
 
     #[inline]
-    fn prepare(&mut self, _now: u64) -> Option<Header<Hop>> {
-        self.icmp.front()
+    fn prepare(&mut self, now: u64) -> Option<Header<Hop>> {
+        if self.reasm.wake() <= now {
+            self.expire(now);
+        }
+        self.host.icmp.front()
     }
 
     fn emit(&mut self, _now: u64, out: &mut [u8]) {
-        self.icmp.pop_into(out);
+        self.host.icmp.pop_into(out);
     }
 
     #[inline]
     fn wrap(&mut self, _now: u64, request: &Datagram, out: &mut [u8]) {
+        let host = &mut self.host;
         match request.addresses {
             Addresses::V4 {
                 source,
                 destination,
             } => {
-                if self.last4.0 != destination {
-                    self.last4 = (destination, self.next_hop4(destination));
+                if host.last4.0 != destination {
+                    host.last4 = (destination, host.next_hop4(destination));
                 }
-                let id = self.identification;
-                self.identification = id.wrapping_add(1);
-                let ttl = self.config.hop_limit;
+                let id = host.identification;
+                host.identification = id.wrapping_add(1);
+                let ttl = host.config.hop_limit;
                 v4::write_header(out, request.protocol, ttl, id, source, destination);
             }
             Addresses::V6 {
                 source,
                 destination,
             } => {
-                let hops = self.config.hop_limit;
+                let hops = host.config.hop_limit;
                 v6::write_header(out, request.protocol, hops, source, destination);
             }
         }
@@ -296,6 +381,9 @@ impl Layer for Ip {
 
     #[inline]
     fn wake(&self) -> u64 {
-        if self.icmp.len > 0 { 0 } else { u64::MAX }
+        if self.host.icmp.len > 0 {
+            return 0;
+        }
+        self.reasm.wake()
     }
 }

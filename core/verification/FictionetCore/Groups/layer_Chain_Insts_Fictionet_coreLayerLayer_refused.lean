@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Range
-public import FictionetCore.Groups.layer_Pending
+public import FictionetCore.Groups.layer_Holder
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,13 +39,22 @@ def layer.Chain.Insts.Fictionet_coreLayerLayer.refused
   (why : Clause0_UpperRefusal) :
   Result (layer.Chain L U Clause1_Request Clause1_Above)
   := do
-  match self.passed with
-  | none => ok self
-  | some range =>
-    let s ←
-      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-        Std.U8) octets { start := range.start, «end» := range.end }
-    let t ← LayerInst.refused self.upper now range.said s why
-    ok { self with upper := t }
+  let (h, b) ←
+    match self.holder with
+    | layer.Holder.Arrival => ok (layer.Holder.Arrival, true)
+    | layer.Holder.Lower => ok (layer.Holder.Lower, false)
+    | layer.Holder.Upper => ok (layer.Holder.Upper, false)
+  if b
+  then
+    match self.passed with
+    | none => ok { self with holder := h }
+    | some range =>
+      let s ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) octets
+          { start := range.start, «end» := range.end }
+      let t ← LayerInst.refused self.upper now range.said s why
+      ok { self with upper := t, holder := h }
+  else ok { self with holder := h }
 
 end fictionet_core

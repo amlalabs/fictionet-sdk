@@ -15,6 +15,9 @@ public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagra
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_prepare
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_want
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_header
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_release
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_refused_held
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_held
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_refused
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_arrive
 @[expose] public section
@@ -55,6 +58,21 @@ def
     fictionet_layer_boundaryRowsRSocketInst
   refused :=
     Udp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.refused
+    coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
+    coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
+    fictionet_layer_boundaryRowsRSocketInst
+  held :=
+    Udp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.held
+    coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
+    coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
+    fictionet_layer_boundaryRowsRSocketInst
+  refused_held :=
+    Udp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.refused_held
+    coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
+    coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
+    fictionet_layer_boundaryRowsRSocketInst
+  release :=
+    Udp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.release
     coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
     coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
     fictionet_layer_boundaryRowsRSocketInst

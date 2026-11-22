@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetCore.Groups.rtt_TcpConfig
+public import FictionetLayerBoundary.Groups.Message
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.assemble_Early
 public import FictionetLayerTcp.Groups.conn_Fin
@@ -71,5 +72,6 @@ structure conn.Conn (B : Type _) where
   now : Std.U64
   changed : Bool
   owes : Bool
+  soft_error : Option fictionet_layer_boundary.Message
 
 end fictionet_layer_tcp

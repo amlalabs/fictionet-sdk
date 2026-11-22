@@ -4,11 +4,13 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Range
 public import FictionetLayerBoundary.Groups.Blank
 public import FictionetLayerBoundary.Groups.Datagram
+public import FictionetLayerBoundary.Groups.Kind
 public import FictionetLayerBoundary.Groups.PortRefusal
 public import FictionetLayerBoundary.Groups.Rows
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.network_of
+public import FictionetLayerTcp.Groups.user_Conn_abort
 public import FictionetLayerTcp.Groups.output_shift_for_loop
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_wake
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_wrap
@@ -16,6 +18,9 @@ public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerDatagra
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_prepare
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_want
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_header
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_release
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_refused_held
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_held
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank_refused
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -49,10 +54,17 @@ def
     fictionet_layer_boundary.PortRefusal) × (Tcp B R))
   := do
   let network ← network_of below.addresses
-  let (_, self1) ←
-    Tcp.take coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      fictionet_layer_boundaryRowsRConnInst self network octets now
-  ok (fictionet_core.layer.Arrival.Done, self1)
+  match below.kind with
+  | fictionet_layer_boundary.Kind.Unit =>
+    let (_, self1) ←
+      Tcp.take coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        fictionet_layer_boundaryRowsRConnInst self network octets now
+    ok (fictionet_core.layer.Arrival.Done, self1)
+  | fictionet_layer_boundary.Kind.Error message =>
+    let self1 ←
+      Tcp.report coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        fictionet_layer_boundaryRowsRConnInst self network message octets
+    ok (fictionet_core.layer.Arrival.Done, self1)
 
 /-- Trait implementation: [fictionet_layer_tcp::{impl fictionet_core::layer::Layer<fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Blank, fictionet_layer_boundary::Blank, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::PortRefusal, fictionet_layer_boundary::Blank> for fictionet_layer_tcp::Tcp<B, R>}]
     Source: 'layers/tcp/src/lib.rs' -/
@@ -72,6 +84,18 @@ def
     fictionet_layer_boundaryRowsRConnInst
   refused :=
     Tcp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.refused
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    fictionet_layer_boundaryRowsRConnInst
+  held :=
+    Tcp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.held
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    fictionet_layer_boundaryRowsRConnInst
+  refused_held :=
+    Tcp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.refused_held
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    fictionet_layer_boundaryRowsRConnInst
+  release :=
+    Tcp.Insts.Fictionet_coreLayerLayerDatagramBlankBlankDatagramPortRefusalBlank.release
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     fictionet_layer_boundaryRowsRConnInst
   header :=

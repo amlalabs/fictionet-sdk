@@ -2,14 +2,16 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Range
-public import FictionetCore.Groups.layer_Pending
-public import FictionetCore.Groups.layer_arrive_through
+public import FictionetCore.Groups.layer_Holder
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_wake
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_wrap
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_emit
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_prepare
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_want
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_header
+public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_release
+public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_refused_held
+public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_held
 public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_refused
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -47,10 +49,10 @@ def layer.Chain.Insts.Fictionet_coreLayerLayer.arrive
   Result ((layer.Arrival Clause0_Above Clause1_Refusal) × (layer.Chain L U
     Clause1_Request Clause1_Above))
   := do
-  let (a, t, t1, o) ←
+  let (a, t, t1, o, h) ←
     layer.arrive_through LayerInst1 LayerInst self.lower self.upper self.passed
-      now below octets
-  ok (a, { self with lower := t, upper := t1, passed := o })
+      self.holder now below octets
+  ok (a, { self with lower := t, upper := t1, passed := o, holder := h })
 
 /-- Trait implementation: [fictionet_core::layer::{impl fictionet_core::layer::Layer<Clause1_Below, Clause0_Above, Clause0_Request, Clause1_Requested, Clause1_Refusal, Clause0_UpperRefusal> for fictionet_core::layer::Chain<L, U, Clause1_Request, Clause1_Above>}]
     Source: 'core/src/layer.rs' -/
@@ -69,6 +71,11 @@ def layer.Chain.Insts.Fictionet_coreLayerLayer {L : Type _} {U : Type _}
   arrive := layer.Chain.Insts.Fictionet_coreLayerLayer.arrive LayerInst
     LayerInst1
   refused := layer.Chain.Insts.Fictionet_coreLayerLayer.refused LayerInst
+    LayerInst1
+  held := layer.Chain.Insts.Fictionet_coreLayerLayer.held LayerInst LayerInst1
+  refused_held := layer.Chain.Insts.Fictionet_coreLayerLayer.refused_held
+    LayerInst LayerInst1
+  release := layer.Chain.Insts.Fictionet_coreLayerLayer.release LayerInst
     LayerInst1
   header := layer.Chain.Insts.Fictionet_coreLayerLayer.header LayerInst
     LayerInst1

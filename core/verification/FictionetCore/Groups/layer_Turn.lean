@@ -92,6 +92,7 @@ structure layer.Pair (A : Type _) (B : Type _) where
   second : B
   second_number : Std.U32
   turn : layer.Turn
+  holder : layer.Turn
 
 /-- [fictionet_core::layer::{fictionet_core::layer::Pair<A, B>}::new]:
     Source: 'core/src/layer.rs'
@@ -101,6 +102,14 @@ def layer.Pair.new
   (second_number : Std.U32) :
   Result (layer.Pair A B)
   := do
-  ok { first, first_number, second, second_number, turn := layer.Turn.First }
+  ok
+    {
+      first,
+      first_number,
+      second,
+      second_number,
+      turn := layer.Turn.First,
+      holder := layer.Turn.First
+    }
 
 end fictionet_core

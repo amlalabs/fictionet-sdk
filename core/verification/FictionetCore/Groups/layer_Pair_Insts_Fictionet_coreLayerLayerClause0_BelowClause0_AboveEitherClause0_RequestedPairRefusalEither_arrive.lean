@@ -12,6 +12,9 @@ public import FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerClau
 public import FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerClause0_BelowClause0_AboveEitherClause0_RequestedPairRefusalEither_prepare
 public import FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerClause0_BelowClause0_AboveEitherClause0_RequestedPairRefusalEither_want
 public import FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerClause0_BelowClause0_AboveEitherClause0_RequestedPairRefusalEither_header
+public import FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerClause0_BelowClause0_AboveEitherClause0_RequestedPairRefusalEither_release
+public import FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerClause0_BelowClause0_AboveEitherClause0_RequestedPairRefusalEither_refused_held
+public import FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerClause0_BelowClause0_AboveEitherClause0_RequestedPairRefusalEither_held
 public import FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerClause0_BelowClause0_AboveEitherClause0_RequestedPairRefusalEither_refused
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -58,6 +61,14 @@ def
     | layer.Arrival.Done => ok (layer.Arrival.Done, { self with first := t })
     | layer.Arrival.Up range =>
       ok (layer.Arrival.Up range, { self with first := t })
+    | layer.Arrival.Held range =>
+      if number = self.first_number
+      then
+        ok (layer.Arrival.Held range,
+          { self with first := t, holder := layer.Turn.First })
+      else
+        ok (layer.Arrival.Held range,
+          { self with first := t, holder := layer.Turn.Second })
     | layer.Arrival.Refused why =>
       ok (layer.Arrival.Refused (layer.PairRefusal.Refused why),
         { self with first := t })
@@ -70,6 +81,14 @@ def
         ok (layer.Arrival.Done, { self with second := t })
       | layer.Arrival.Up range =>
         ok (layer.Arrival.Up range, { self with second := t })
+      | layer.Arrival.Held range =>
+        if number = self.first_number
+        then
+          ok (layer.Arrival.Held range,
+            { self with second := t, holder := layer.Turn.First })
+        else
+          ok (layer.Arrival.Held range,
+            { self with second := t, holder := layer.Turn.Second })
       | layer.Arrival.Refused why =>
         ok (layer.Arrival.Refused (layer.PairRefusal.Refused why),
           { self with second := t })
@@ -96,6 +115,15 @@ def
     LayerInst LayerInst1 NumberInst
   refused :=
     layer.Pair.Insts.Fictionet_coreLayerLayerClause0_BelowClause0_AboveEitherClause0_RequestedPairRefusalEither.refused
+    LayerInst LayerInst1 NumberInst
+  held :=
+    layer.Pair.Insts.Fictionet_coreLayerLayerClause0_BelowClause0_AboveEitherClause0_RequestedPairRefusalEither.held
+    LayerInst LayerInst1 NumberInst
+  refused_held :=
+    layer.Pair.Insts.Fictionet_coreLayerLayerClause0_BelowClause0_AboveEitherClause0_RequestedPairRefusalEither.refused_held
+    LayerInst LayerInst1 NumberInst
+  release :=
+    layer.Pair.Insts.Fictionet_coreLayerLayerClause0_BelowClause0_AboveEitherClause0_RequestedPairRefusalEither.release
     LayerInst LayerInst1 NumberInst
   header :=
     layer.Pair.Insts.Fictionet_coreLayerLayerClause0_BelowClause0_AboveEitherClause0_RequestedPairRefusalEither.header

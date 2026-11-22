@@ -5,7 +5,7 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetLayerBoundary.Groups.Addresses
 public import FictionetLayerBoundary.Groups.Datagram
 public import FictionetLayerBoundary.Groups.Hop
-public import FictionetLayerIp.Groups.Ip
+public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v6_HEADER
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -29,21 +29,21 @@ namespace fictionet_layer_ip
     Visibility: public -/
 @[global_simps, irreducible] def v4.HEADER : Std.Usize := 20#usize
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Ip}::header_for]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host}::header_for]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
-def Ip.header_for
-  (self : Ip) (datagram : fictionet_layer_boundary.Datagram) :
+def Host.header_for
+  (self : Host) (datagram : fictionet_layer_boundary.Datagram) :
   Result (Option (fictionet_core.layer.Header fictionet_layer_boundary.Hop))
   := do
   match datagram.addresses with
   | fictionet_layer_boundary.Addresses.V4 _ destination =>
-    let o ← Ip.route4 self destination
+    let o ← Host.route4 self destination
     match o with
     | none => ok none
     | some hop => ok (some { len := v4.HEADER, requested := hop })
   | fictionet_layer_boundary.Addresses.V6 _ destination =>
-    let o ← Ip.next_hop6 self destination
+    let o ← Host.next_hop6 self destination
     match o with
     | none => ok none
     | some hop => ok (some { len := v6.HEADER, requested := hop })

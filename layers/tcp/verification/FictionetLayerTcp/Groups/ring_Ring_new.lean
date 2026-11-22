@@ -116,7 +116,8 @@ def conn.Conn.closed
       last_send := 0#u64,
       now := 0#u64,
       changed := false,
-      owes := false
+      owes := false,
+      soft_error := none
     }
 
 end fictionet_layer_tcp

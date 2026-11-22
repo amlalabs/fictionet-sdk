@@ -231,6 +231,13 @@ impl<'a> Socket<'a> {
         state_of(self.conn.state)
     }
 
+    /// Takes the last soft ICMP error about the connection (RFC 1122
+    /// section 4.2.3.9: TCP "SHOULD make the information available to the
+    /// application"). smoltcp has no such call.
+    pub const fn take_icmp_error(&mut self) -> Option<fictionet_layer_boundary::Message> {
+        self.conn.soft_error.take()
+    }
+
     /// Whether the socket is open: neither CLOSED, LISTEN nor TIME-WAIT.
     #[must_use]
     pub const fn is_open(&self) -> bool {

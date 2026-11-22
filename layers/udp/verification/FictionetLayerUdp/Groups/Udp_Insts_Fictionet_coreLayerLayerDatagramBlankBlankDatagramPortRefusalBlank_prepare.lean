@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetLayerBoundary.Groups.Datagram
+public import FictionetLayerBoundary.Groups.Kind
 public import FictionetLayerBoundary.Groups.Rows
 public import FictionetLayerUdp.Groups.HEADER
 public import FictionetLayerUdp.Groups.PROTOCOL
@@ -65,7 +66,14 @@ def
         let i ← HEADER + m.len
         let a ← resolved m.addresses self.source4 self.source6
         ok (some
-          { len := i, requested := { addresses := a, protocol := PROTOCOL } },
-          { self with chosen := «at» })
+          {
+            len := i,
+            requested :=
+              {
+                addresses := a,
+                protocol := PROTOCOL,
+                kind := fictionet_layer_boundary.Kind.Unit
+              }
+          }, { self with chosen := «at» })
 
 end fictionet_layer_udp

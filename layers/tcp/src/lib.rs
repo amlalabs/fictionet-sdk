@@ -17,6 +17,7 @@ mod arrive;
 mod assemble;
 mod congestion;
 mod conn;
+mod icmp;
 mod output;
 mod ring;
 mod seq;
@@ -26,6 +27,7 @@ pub use arrive::{ACK, FIN, PSH, RST, Reply, SYN, Seg, URG, acceptable, has, seg_
 pub use assemble::{Early, RUNS};
 pub use congestion::{Congestion, Recovery};
 pub use conn::{Agreed, Conn, Ends, Fin, MSL_MS, Nagle, Opened, Stamps, State, Timers};
+pub use icmp::{Effect, MTU_MIN_V4, MTU_MIN_V6};
 pub use output::{Built, Plan, shift_for};
 pub use ring::Ring;
 pub use seq::reached;
@@ -35,7 +37,7 @@ pub use user::CallError;
 use core::marker::PhantomData;
 
 use fictionet_core::layer::{Arrival, Header, Layer};
-use fictionet_layer_boundary::{Addresses, Blank, Datagram, PortRefusal, Rows};
+use fictionet_layer_boundary::{Addresses, Blank, Datagram, Kind, Message, PortRefusal, Rows};
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
 /// A reset the host owes for a segment no connection took.
@@ -299,6 +301,46 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Tcp<B, R> {
         };
         self.owed[(self.owed_start + self.owed_len) % OWED_MAX] = owed;
         self.owed_len += 1;
+    }
+
+    /// An ICMP error `message` about a segment this host sent over
+    /// `network` (this host's address the source), `quoted` the segment
+    /// from its TCP header on, as much as the message quoted: for the
+    /// connection that sent it (RFC 1122 section 4.2.3.9: "TCP MUST act on
+    /// an ICMP error message passed up from the IP layer, directing it to
+    /// the connection that created the error"). The quote must hold the
+    /// ports and the sequence number (RFC 792 quotes eight octets).
+    pub fn report(&mut self, network: &Network, message: Message, quoted: &[u8]) {
+        if quoted.len() < 8 {
+            return;
+        }
+        let source_port = (u16::from(quoted[0]) << 8) | u16::from(quoted[1]);
+        let destination_port = (u16::from(quoted[2]) << 8) | u16::from(quoted[3]);
+        let seq = (u32::from(quoted[4]) << 24)
+            | (u32::from(quoted[5]) << 16)
+            | (u32::from(quoted[6]) << 8)
+            | u32::from(quoted[7]);
+        let ends = Ends {
+            network: *network,
+            local_port: source_port,
+            remote_port: destination_port,
+        };
+        let Some(at) = self.find(&ends) else {
+            return;
+        };
+        let effect = match self.rows.row_mut(at) {
+            Some(row) => {
+                if matches!(matches_row(row, &ends), Match::Connection) {
+                    row.icmp_error(message, seq)
+                } else {
+                    Effect::Kept
+                }
+            }
+            None => Effect::Kept,
+        };
+        if matches!(effect, Effect::Abort) {
+            self.abort(at);
+        }
     }
 
     /// A segment's octets `bytes` from IP, over `network` (the peer's
@@ -567,11 +609,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Layer for Tcp<B, R> {
     #[inline]
     fn arrive(&mut self, now: u64, below: &Datagram, octets: &[u8]) -> Arrival<Blank, PortRefusal> {
         let network = network_of(&below.addresses);
+        if let Kind::Error(message) = below.kind {
+            self.report(&network, message, octets);
+            return Arrival::Done;
+        }
         let _ = self.take(&network, octets, now);
         Arrival::Done
     }
 
     fn refused(&mut self, _now: u64, _below: &Datagram, _octets: &[u8], _why: Blank) {}
+
+    fn held(&self) -> &[u8] {
+        &[]
+    }
+
+    fn refused_held(&mut self, _now: u64, _why: Blank) {}
+
+    fn release(&mut self) {}
 
     fn header(&self, _request: &Blank) -> Option<Header<Datagram>> {
         None
@@ -587,6 +641,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Rows<Conn<B>>> Layer for Tcp<B, R> {
                 requested: Datagram {
                     addresses: addresses_of(&network),
                     protocol: PROTOCOL,
+                    kind: Kind::Unit,
                 },
             }),
             None => None,

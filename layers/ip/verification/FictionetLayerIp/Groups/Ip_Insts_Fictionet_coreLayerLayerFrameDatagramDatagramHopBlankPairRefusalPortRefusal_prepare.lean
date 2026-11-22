@@ -4,7 +4,9 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetLayerBoundary.Groups.Hop
 public import FictionetLayerIp.Groups.icmp_Message
-public import FictionetLayerIp.Groups.Ip
+public import FictionetLayerIp.Groups.reasm_Phase
+public import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop
+public import FictionetLayerIp.Groups.reasm_Reassembly_wake
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,16 +24,27 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_layer_boundary::Frame, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Hop, fictionet_layer_boundary::Blank, fictionet_core::layer::PairRefusal<fictionet_layer_boundary::PortRefusal>> for fictionet_layer_ip::Ip}::prepare]:
+/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_layer_boundary::Frame, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Datagram, fictionet_layer_boundary::Hop, fictionet_layer_boundary::Blank, fictionet_core::layer::PairRefusal<fictionet_layer_boundary::PortRefusal>> for fictionet_layer_ip::Ip<B>}::prepare]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def
   Ip.Insts.Fictionet_coreLayerLayerFrameDatagramDatagramHopBlankPairRefusalPortRefusal.prepare
-  (self : Ip) (_now : Std.U64) :
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : Ip B) (now : Std.U64) :
   Result ((Option (fictionet_core.layer.Header fictionet_layer_boundary.Hop))
-    × Ip)
+    × (Ip B))
   := do
-  let o ← icmp.Icmp.front self.icmp
-  ok (o, self)
+  let i ←
+    reasm.Reassembly.wake coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst self.reasm
+  let self1 ←
+    if i <= now
+    then
+      Ip.expire coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst self
+        now
+    else ok self
+  let o ← icmp.Icmp.front self1.host.icmp
+  ok (o, self1)
 
 end fictionet_layer_ip
