@@ -319,4 +319,170 @@ theorem name_run_literal (msg : List U8) (pos : Usize) (limit : Nat) (tbl : Dns.
     name_run_gen msg pos limit .Refused tbl L B hrep hprior hlim hmax bytes hbytes
   exact ⟨t, s, L', B', hrun, by simpa [DnsName.tblRead, DnsName.extra] using hout⟩
 
+/-! ## What the reader accepts is a valid name -/
+
+theorem lookup_mem' (tbl : Dns.Table) (k : Nat) (n : Dns.Name) (h : List.lookup k tbl = some n) :
+    (k, n) ∈ tbl := by
+  induction tbl with
+  | nil => simp [List.lookup] at h
+  | cons e tbl ih =>
+    by_cases hk : k = e.1
+    · have : (k == e.1) = true := by simp [hk]
+      simp only [List.lookup, this, Option.some.injEq] at h
+      subst h
+      obtain ⟨a, b⟩ := e
+      simp only at hk
+      subst hk
+      simp
+    · have : (k == e.1) = false := by simp [hk]
+      simp only [List.lookup, this] at h
+      exact List.mem_cons_of_mem _ (ih h)
+
+/-- The labels `readLabels` reads in line are 1 to 63 octets, and so are
+those of the name a pointer names, when the table's names are valid. -/
+theorem readLabels_valid (M : Dns.Bytes) (tbl : Dns.Table) (limit : Nat) (hlim : limit ≤ M.length)
+    (htv : ∀ p ∈ tbl, Dns.Name.Valid p.2) :
+    ∀ (n pos : Nat), limit - pos = n → ∀ ls tpos tail e,
+      Dns.readLabels M tbl limit pos = .ok (ls, tpos, tail, e) →
+      (∀ x ∈ ls, Dns.Label.Valid x.2) ∧ (∀ l ∈ tail, Dns.Label.Valid l) := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+  intro pos hn ls tpos tail e h
+  by_cases hq : pos < limit
+  · generalize hb : Dns.octet M pos = b
+    by_cases h0 : b = 0
+    · rw [DnsName.rl_root M tbl limit pos hq (by rw [hb, h0])] at h
+      simp only [Except.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, -, rfl, -⟩ := h
+      simp
+    · by_cases h64 : b < 64
+      · rw [DnsName.rl_label M tbl limit pos b hq hb h0 h64] at h
+        by_cases hfit : pos + 1 + b ≤ limit
+        · rw [ite_eq_left hfit] at h
+          revert h
+          cases hr : Dns.readLabels M tbl limit (pos + 1 + b) with
+          | error err => intro h; cases h
+          | ok r =>
+            obtain ⟨ls', tpos', tail', e'⟩ := r
+            intro h
+            simp only [Except.ok.injEq, Prod.mk.injEq] at h
+            obtain ⟨rfl, -, rfl, -⟩ := h
+            obtain ⟨h1, h2⟩ := ih (limit - (pos + 1 + b)) (by omega) (pos + 1 + b) rfl ls' tpos'
+              tail' e' hr
+            refine ⟨?_, h2⟩
+            intro x hx
+            simp only [List.mem_cons] at hx
+            rcases hx with rfl | hx
+            · simp only [Dns.Label.Valid, Dns.slice, List.length_take, List.length_drop]
+              omega
+            · exact h1 x hx
+        · rw [ite_eq_right hfit] at h; cases h
+      · by_cases h192 : 192 ≤ b
+        · rw [DnsName.rl_ptr M tbl limit pos b hq hb h192] at h
+          by_cases hfit : pos + 2 ≤ limit
+          · rw [ite_eq_left hfit] at h
+            revert h
+            cases hl : List.lookup ((b - 192) * 256 + Dns.octet M (pos + 1)) tbl with
+            | none => intro h; cases h
+            | some t =>
+              intro h
+              simp only [Except.ok.injEq, Prod.mk.injEq] at h
+              obtain ⟨rfl, -, rfl, -⟩ := h
+              exact ⟨by simp, (htv _ (lookup_mem' _ _ _ hl)).1⟩
+          · rw [ite_eq_right hfit] at h; cases h
+        · obtain ⟨err, herr⟩ := DnsName.rl_ext M tbl limit pos b hq hb (by omega) (by omega)
+          rw [herr] at h; cases h
+  · rw [Dns.readLabels] at h
+    simp [hq] at h
+
+theorem wireLength_le_append (a b : Dns.Name) :
+    Dns.Name.wireLength b ≤ Dns.Name.wireLength (a ++ b) := by
+  induction a with
+  | nil => simp
+  | cons l a ih => rw [List.cons_append, DnsName.wireLength_cons]; omega
+
+/-- Every entry `suffixEntries` adds is a suffix of the name, so valid when
+the name is. -/
+theorem suffixEntries_valid : ∀ (ls : List (Nat × Dns.Label)) (tail : Dns.Name),
+    Dns.Name.Valid (ls.map Prod.snd ++ tail) →
+    ∀ p ∈ Dns.suffixEntries ls tail, Dns.Name.Valid p.2 := by
+  intro ls
+  induction ls with
+  | nil => intro tail _ p hp; simp [Dns.suffixEntries] at hp
+  | cons x rest ih =>
+    intro tail hv p hp
+    obtain ⟨q, l⟩ := x
+    simp only [Dns.suffixEntries, List.mem_cons] at hp
+    rcases hp with rfl | hp
+    · simpa using hv
+    · refine ih tail ⟨fun l' hl' => hv.1 l' (by simp at hl' ⊢; tauto), ?_⟩ p hp
+      have := hv.2
+      simp only [List.map_cons, List.cons_append, DnsName.wireLength_cons] at this
+      omega
+
+/-- What `decodeName` decodes is a valid name, and its new table holds
+valid names, when the old one does. -/
+theorem decodeName_valid (M : Dns.Bytes) (tbl : Dns.Table) (limit pos : Nat)
+    (hlim : limit ≤ M.length) (htv : ∀ p ∈ tbl, Dns.Name.Valid p.2)
+    (n : Dns.Name) (e : Nat) (tbl' : Dns.Table)
+    (h : Dns.decodeName M tbl limit pos = .ok (n, e, tbl')) :
+    Dns.Name.Valid n ∧ ∀ p ∈ tbl', Dns.Name.Valid p.2 := by
+  unfold Dns.decodeName at h
+  revert h
+  cases hr : Dns.readLabels M tbl limit pos with
+  | error err => intro h; cases h
+  | ok r =>
+    obtain ⟨ls, tpos, tail, e'⟩ := r
+    obtain ⟨hls, htl⟩ := readLabels_valid M tbl limit hlim htv _ pos rfl ls tpos tail e' hr
+    intro h
+    by_cases hlong : Dns.Name.wireLength (ls.map Prod.snd ++ tail) > 255
+    · simp [Bind.bind, Except.bind, hlong, throw, throwThe, MonadExceptOf.throw] at h
+    · simp only [Bind.bind, Except.bind, hlong, ↓reduceIte, Pure.pure, Except.pure,
+        Except.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, -, rfl⟩ := h
+      have hv : Dns.Name.Valid (ls.map Prod.snd ++ tail) :=
+        ⟨fun l hl => by
+          simp only [List.mem_append, List.mem_map] at hl
+          rcases hl with ⟨x, hx, rfl⟩ | hl
+          · exact hls x hx
+          · exact htl l hl, by omega⟩
+      refine ⟨hv, ?_⟩
+      intro p hp
+      simp only [List.mem_append, List.mem_cons] at hp
+      rcases hp with hp | rfl | hp
+      · exact suffixEntries_valid ls tail hv p hp
+      · exact ⟨htl, le_trans (wireLength_le_append _ _) hv.2⟩
+      · exact htv p hp
+
+/-- **The reader accepts only valid names** (RFC 1035 2.3.4, 3.1: labels
+of 63 octets or less, names of 255 octets or less). `NameScan::run` from
+`NameScan::new(pos, Allowed)`, as in `name_run`, with a table of prior
+occurrences that holds valid names: when it accepts the field, the spec's
+`decodeName` decodes a valid name there, and the spec's new table holds
+valid names. -/
+theorem name_run_valid (msg : List U8) (pos : Usize) (limit : Nat) (tbl : Dns.Table)
+    (L : Std.Array U8 16384#usize) (B : Std.Array (U16 × U8) 128#usize)
+    (hrep : ∀ k < 16384, (L.val[k]!).val =
+      match List.lookup k tbl with | some n => Dns.Name.wireLength n | none => 0)
+    (hprior : ∀ e ∈ tbl, 12 ≤ e.1 ∧ e.1 < pos.val) (htv : ∀ e ∈ tbl, Dns.Name.Valid e.2)
+    (hlim : limit ≤ msg.length) (hmax : limit ≤ Usize.max)
+    (bytes : Slice U8) (hbytes : bytes.val = (msg.drop pos.val).take (limit - pos.val)) :
+    ∃ s0, dns_message.NameScan.new pos .Allowed = ok s0 ∧
+    ∃ (t : Usize) (s : dns_message.NameScan) (L' : Std.Array U8 16384#usize)
+      (B' : Std.Array (U16 × U8) 128#usize),
+      dns_message.NameScan.run s0 bytes pos L B = ok (t, s, L', B') ∧
+      (s.result = .Ok true → ∃ n e tbl', Dns.decodeName wire(msg) tbl limit pos.val = .ok (n, e, tbl') ∧
+        Dns.Name.Valid n ∧ ∀ p ∈ tbl', Dns.Name.Valid p.2) := by
+  obtain ⟨s0, hs0, t, s, L', B', hrun, hout⟩ :=
+    name_run msg pos limit tbl L B hrep hprior hlim hmax bytes hbytes
+  refine ⟨s0, hs0, t, s, L', B', hrun, fun hacc => ?_⟩
+  revert hout
+  cases hd : Dns.decodeName wire(msg) tbl limit pos.val with
+  | error err => intro hout; exact absurd hacc hout
+  | ok r =>
+    obtain ⟨n, e, tbl'⟩ := r
+    intro _
+    exact ⟨n, e, tbl', rfl, decodeName_valid _ tbl limit pos.val (by simpa using hlim) htv n e tbl' hd⟩
+
 end DnsNameRun

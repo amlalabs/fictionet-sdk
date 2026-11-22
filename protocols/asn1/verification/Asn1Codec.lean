@@ -75,6 +75,34 @@ theorem short_identifier_emit (h : asn1.Header) (hn : h.tag.number.val < 31) :
     rw [Nat.shiftLeft_eq]
     cases h.tag.constructed <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
 
+/-- For a tag number from 31 up, the translated emitter's first octet is the
+X.690 8.1.2.4.1 leading octet (bits 5 to 1 all one), and the spec's
+identifier octets are that octet followed by the base-128 groups. -/
+theorem high_identifier_first (h : asn1.Header) (hn : 31 ≤ h.tag.number.val) :
+    ∃ b : U8, h.first_octet = ok b ∧
+      Asn1Spec.identifierOctets (tag h.tag) h.tag.constructed =
+        UInt8.ofNat b.val :: Asn1Spec.markContinuation (Asn1Spec.base128 h.tag.number.val) := by
+  have hmin : core.cmp.impls.OrdU32.min h.tag.number 31#u32 = 31#u32 := by
+    apply UScalar.eq_of_val_eq
+    rw [core.cmp.impls.OrdU32.min_val, min_eq_right]
+    scalar_tac
+  have hc : (UScalar.cast .U8 (31#u32 : U32)).val = 31 := by
+    rw [UScalar.cast_val_mod_pow_of_inBounds_eq] <;> simp
+  refine ⟨(classOctet h.tag.class ||| formOctet h.tag.constructed) |||
+    UScalar.cast .U8 (31#u32 : U32), ?_, ?_⟩
+  · cases hc' : h.tag.class <;> cases hf : h.tag.constructed <;>
+      simp only [asn1.Header.first_octet, hc', hf, hmin, lift, bind_ok, classOctet, formOctet,
+        Bool.false_eq_true, ↓reduceIte]
+  · have hlong : ¬ (tag h.tag).number ≤ 30 := by change ¬ h.tag.number.val ≤ 30; omega
+    simp only [Asn1Spec.identifierOctets, hlong, ↓reduceIte, UScalar.val_or, hc]
+    rw [← UScalar.val_or, class_form_value]
+    rw [← Nat.shiftLeft_add_eq_or_of_lt (by omega : 31 < 2 ^ 5)]
+    congr 2
+    change (tagClass h.tag.class).bits * 64 + (if h.tag.constructed then 32 else 0) + 31 =
+      (2 * (tagClass h.tag.class).bits + (if h.tag.constructed then 1 else 0)) <<< 5 + 31
+    rw [Nat.shiftLeft_eq]
+    cases h.tag.constructed <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
+
 private theorem short_identifier_read (cls : Asn1Spec.TagClass) (form : Bool) (n : Nat)
     (hn : n ≤ 30) (rest : Asn1Spec.Bytes) :
     Asn1Spec.readIdentifier (Asn1Spec.identifierOctets ⟨cls, n⟩ form ++ rest) =

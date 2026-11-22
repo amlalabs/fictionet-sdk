@@ -244,19 +244,7 @@ impl Header {
         let mut used = 0usize;
         put(&mut bytes, &mut used, self.first_octet())?;
         if self.tag.number >= 31 {
-            let mut number = fictionet_codec::ber::PutBase128::new(
-                u128::from(self.tag.number),
-                u128::from(u32::MAX),
-            )
-            .map_err(|_| Error::Tag)?;
-            let Some(output) = bytes.get_mut(used..) else {
-                return Err(Error::TooLong);
-            };
-            let (n, done) = number.emit(output);
-            if !done {
-                return Err(Error::Tag);
-            }
-            used = used.checked_add(n).ok_or(Error::TooLong)?;
+            put_tag_number(&mut bytes, &mut used, self.tag.number)?;
         }
         self.finish_emitter(bytes, used)
     }
@@ -277,16 +265,13 @@ impl Header {
         match self.length {
             Length::Indefinite => put(&mut bytes, &mut used, 128)?,
             Length::Definite(n) => {
-                if n > MAX_INPUT {
-                    return Err(Error::TooLong);
-                }
                 if n < 128 {
                     put(&mut bytes, &mut used, n as u8)?;
                 } else {
                     let width = (usize::BITS - n.leading_zeros()).div_ceil(8);
                     put(&mut bytes, &mut used, 128 | width as u8)?;
-                    // n is at most MAX_INPUT, so it has at most three
-                    // octets and every shift below is under 24 bits.
+                    // width is at most usize::BITS / 8, so every shift
+                    // below is under usize::BITS.
                     let mut remaining = width;
                     while remaining != 0 {
                         remaining -= 1;
@@ -301,6 +286,20 @@ impl Header {
             at: 0,
         })
     }
+}
+/// Writes the subsequent identifier octets of a tag number from 31 up
+/// (X.690 8.1.2.4.2): the number in base 128, most significant group
+/// first, bit 8 set on every group but the last. A u32 has at most five
+/// groups, so every shift is under 32 bits.
+fn put_tag_number(bytes: &mut [u8], used: &mut usize, number: u32) -> Result<(), Error> {
+    let mut remaining = (u32::BITS - number.leading_zeros()).div_ceil(7);
+    while remaining != 0 {
+        remaining -= 1;
+        let group = (number >> (remaining * 7)) as u8 & 0x7f;
+        let octet = if remaining == 0 { group } else { group | 0x80 };
+        put(bytes, used, octet)?;
+    }
+    Ok(())
 }
 fn put(bytes: &mut [u8], used: &mut usize, byte: u8) -> Result<(), Error> {
     let Some(slot) = bytes.get_mut(*used) else {
@@ -482,8 +481,8 @@ impl Emit for PutHeader {
         let mut written = 0usize;
         let mut exhausted = false;
         while written < out.len() && self.at < self.len && !exhausted {
-            match self.bytes.get(self.at).copied() {
-                Some(byte) => {
+            match self.bytes.get(self.at) {
+                Some(&byte) => {
                     if let Some(slot) = out.get_mut(written) {
                         *slot = byte;
                         self.at = self.at.saturating_add(1);
@@ -562,6 +561,13 @@ impl Check {
             fraction: 0,
             offset: 0,
             offset_digits: 0,
+        }
+    }
+
+    /// Checks one more contents octet unless an error is already held.
+    fn feed(&mut self, byte: u8, rules: Rules) {
+        if self.result.is_ok() {
+            self.result = self.advance_byte(byte, rules);
         }
     }
 
@@ -1100,8 +1106,14 @@ impl Open {
                 return Err(Error::Bits);
             }
         }
+        // X.680 8.6: universal, application, context-specific, private,
+        // then by number; a repeated tag is out of order too.
         let out_of_order = match self.previous {
-            Some(p) => (p.class, p.number) >= (tag.class, tag.number),
+            Some(p) => {
+                let before = p.class as u8;
+                let after = tag.class as u8;
+                (before > after) | ((before == after) & (p.number >= tag.number))
+            }
             None => false,
         };
         if (rules == Rules::Der) & self.ordered & out_of_order {
@@ -1214,7 +1226,10 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
         let Some(frame) = self.open.get(index) else {
             return false;
         };
-        frame.end == Some(self.position)
+        match frame.end {
+            Some(end) => end == self.position,
+            None => false,
+        }
     }
 
     pub(crate) fn pending(&mut self) -> Result<Option<Fed<Event>>, Error> {
@@ -1260,10 +1275,7 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
         let Some(frame) = self.open.get_mut(top) else {
             return Err(Error::TooDeep);
         };
-        frame.check.step(
-            Time(0),
-            &mut fictionet_core::FromIter(core::iter::once((byte, self.rules))),
-        );
+        frame.check.feed(byte, self.rules);
         frame.check.result?;
         let mut at = 0usize;
         let mut result = Ok(());
@@ -1272,10 +1284,7 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
                 && parent.tag.string()
                 && parent.tag.number != 3
             {
-                parent.check.step(
-                    Time(0),
-                    &mut fictionet_core::FromIter(core::iter::once((byte, self.rules))),
-                );
+                parent.check.feed(byte, self.rules);
                 result = parent.check.result;
             }
             at = at.saturating_add(1);
@@ -1285,8 +1294,12 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
     }
     fn header_byte(&mut self, byte: u8) -> Result<Option<Fed<Event>>, Error> {
         self.header.byte(byte);
-        let Some(header) = self.header.next().transpose()?.map(Fed::found) else {
+        let Some(found) = self.header.next() else {
             return Ok(None);
+        };
+        let header = match found {
+            Ok(fed) => fed.found(),
+            Err(error) => return Err(error),
         };
         let start = self
             .position
@@ -1566,20 +1579,6 @@ impl Emit for PutElement<'_> {
     }
 }
 
-impl SM<(u8, Rules)> for Check {
-    fn step<I: Source<(u8, Rules)>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        while self.result.is_ok() {
-            let Some((byte, rules)) = inputs.next() else {
-                break;
-            };
-            self.result = self.advance_byte(byte, rules);
-            did = true;
-        }
-        if did { Some(now) } else { None }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1703,6 +1702,8 @@ mod tests {
                         Length::Definite(127),
                         Length::Definite(128),
                         Length::Definite(MAX_INPUT),
+                        Length::Definite(MAX_INPUT + 1),
+                        Length::Definite(usize::MAX),
                         Length::Indefinite,
                     ] {
                         for rules in [Rules::Ber, Rules::Der] {
