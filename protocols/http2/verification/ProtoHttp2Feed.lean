@@ -147,9 +147,7 @@ theorem feed_fields (c : Cfg) (hs : c.state = .Fields) (ho : c.out = none)
     (hnp : ¬ (c.fieldsRead = 0 ∧ paddedN c.seen.kind.val c.seen.flags.val = true))
     (xs : List U8) (hx : xs ≠ []) (hl : c.fieldsRead + xs.length = c.want)
     (hr : c.read + xs.length ≤ Usize.max) (hf : c.want ≤ Usize.max) :
-    feedC c xs = ((match advanceC { c with fields := (c.fields * 256 ^ xs.length + Wire.beNat xs) % 2 ^ 64, fieldsRead := c.want, read := c.read + xs.length } with
-      | .ok c1 => c1
-      | .error e => refusal e), []) := by
+    feedC c xs = (settleC (advanceC { c with fields := (c.fields * 256 ^ xs.length + Wire.beNat xs) % 2 ^ 64, fieldsRead := c.want, read := c.read + xs.length }), []) := by
   induction xs generalizing c with
   | nil => exact absurd rfl hx
   | cons b xs ih =>
@@ -161,7 +159,6 @@ theorem feed_fields (c : Cfg) (hs : c.state = .Fields) (ho : c.out = none)
       simp at hl
       rw [hl]
       simp [Wire.beNat]
-      rfl
     · have hxl : 0 < xs.length := List.length_pos_of_ne_nil hxs
       rw [fields_shift c hs ho hnp (by omega) (by omega) (by omega) b]
       rw [ih { c with fields := (c.fields * 256 + b.val) % 2 ^ 64, fieldsRead := c.fieldsRead + 1, read := c.read + 1 }

@@ -40,3 +40,6 @@ package protoHttp2 where
 
 -- The reader over runs of octets.
 @[default_target] lean_lib ProtoHttp2Feed
+
+-- What the reader decides about one frame.
+@[default_target] lean_lib ProtoHttp2Op

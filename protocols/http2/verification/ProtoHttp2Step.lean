@@ -845,13 +845,19 @@ theorem advance_byte_eq (c : Cfg) (hc : c.Fits) (hh : c.state = .Header → c.hp
 def fullC (c : Cfg) : Bool :=
   (match c.state with | .Given => true | _ => false) || c.out.isSome
 
+/-- What `byte` keeps of an octet's outcome: the parser, or one that holds
+the refusal alone. -/
+def settleC : Except http2.Error Cfg → Cfg
+  | .ok c' => c'
+  | .error e => refusal e
+
+@[simp] theorem settleC_ok (c : Cfg) : settleC (.ok c) = c := rfl
+@[simp] theorem settleC_error (e : http2.Error) : settleC (.error e) = refusal e := rfl
+
 /-- `Bytewise::byte`: one octet, a refusal settled into a parser that holds
 it alone. -/
 def byteC (c : Cfg) (b : U8) : Cfg :=
-  if fullC c then c
-  else match advByteC c b with
-    | .ok c' => c'
-    | .error e => refusal e
+  if fullC c then c else settleC (advByteC c b)
 
 theorem full_eq (c : Cfg) :
     http2.FrameParser.Insts.Fictionet_codecParseBytewise.full c.toP = ok (fullC c) := by
@@ -879,7 +885,7 @@ theorem byte_eq (c : Cfg) (hc : c.Fits) (hh : c.state = .Header → c.hp.read.va
     | error e =>
       rw [hr] at ha
       obtain ⟨p, hp⟩ := ha
-      simp [hp, http2.FrameParser.settle, parser_eq, refusal_toP]
+      simp [hp, http2.FrameParser.settle, parser_eq, refusal_toP, settleC]
 
 theorem next_eq (c : Cfg) :
     http2.FrameParser.Insts.Fictionet_coreSourceResultFedFrameError.next c.toP =
