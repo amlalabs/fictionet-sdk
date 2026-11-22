@@ -11,7 +11,8 @@ use fictionet_core::layer::{Arrival, Holds, Layer, PairRefusal, Takes};
 use fictionet_interface_datagrams::{Datagram, PortUnreachable, Up, Upward};
 use fictionet_interface_packets::{IpInput, LinkCast, Taken};
 use fictionet_layer_ip::{
-    Above, BURST, Cidr4, Cidr6, Config, Ip, Phase, Walked, header_ok4, reassembly_bytes, walk,
+    Above, Arenas, BURST, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4,
+    NO_CIDR6, NO_MESSAGE, Phase, Slot, Walked, header_ok4, layout, walk,
 };
 
 const ME: u32 = 0x0a00_0001;
@@ -20,21 +21,51 @@ const ME6: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0001;
 const YOU6: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0002;
 const ALL_NODES: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0001;
 
-type Layer4 = Ip<Vec<u8>>;
+/// The layer's arenas in vectors, sized once when it is made.
+struct Heap;
 
-fn ip() -> Layer4 {
-    let mut c = Config::new(1500);
-    c.v4[0] = Cidr4 {
+impl Memory for Heap {
+    type Addresses4 = Vec<Cidr4>;
+    type Addresses6 = Vec<Cidr6>;
+    type Slots = Vec<Slot>;
+    type Reassembly = Vec<u8>;
+    type Messages = Vec<Message>;
+    type MessageBytes = Vec<u8>;
+}
+
+/// Arenas of vectors with what `layout` says `limits` need.
+fn heap(limits: &Limits) -> Arenas<Heap> {
+    let need = layout(limits);
+    Arenas {
+        addresses4: vec![NO_CIDR4; need.addresses4],
+        addresses6: vec![NO_CIDR6; need.addresses6],
+        slots: vec![FREE; need.slots],
+        reassembly: vec![0; need.reassembly_bytes],
+        messages: vec![NO_MESSAGE; need.messages],
+        message_bytes: vec![0; need.messages_bytes],
+    }
+}
+
+/// The layer for an MTU of 1500, reassembling 1504 data octets: this
+/// host at `ME`/24 and `ME6`/64.
+fn layer() -> Ip<Heap> {
+    let limits = Limits::new(1500, 1504);
+    let mut l = Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit");
+    assert!(l.host.add4(Cidr4 {
         address: ME,
         prefix: 24,
-    };
-    c.v4_len = 1;
-    c.v6[0] = Cidr6 {
+    }));
+    assert!(l.host.add6(Cidr6 {
         address: ME6,
         prefix: 64,
-    };
-    c.v6_len = 1;
-    Ip::new(c, vec![0; reassembly_bytes(1504)])
+    }));
+    l
+}
+
+type Layer4 = Ip<Heap>;
+
+fn ip() -> Layer4 {
+    layer()
 }
 
 /// IPv4 in a frame to this host alone.

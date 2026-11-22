@@ -2,11 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetCore.Groups.layer_Rows
-public import FictionetLayerUdp.Groups.Meta
-public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.bound_to
 public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.memory_Memory
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,49 +22,46 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, P, R>}::sender]: loop 0:
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::sender]: loop 0:
     Source: 'layers/udp/src/lib.rs' -/
 @[rust_loop]
 def Udp.sender_loop
-  {M : Type _} {P : Type _} {R : Type _} (fictionet_corelayerRowsRSocketInst :
-  fictionet_core.layer.Rows R (Socket M P)) (t : R) (port : Std.U16)
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
+  Clause0_Rows) (t : Clause0_Rows) (port : Std.U16)
   (source : fictionet_core.addresses.Address) (count : Std.Usize)
   («at» : Std.Usize) :
   Result (Option Std.Usize)
   := do
   if «at» < count
   then
-    let o ← fictionet_corelayerRowsRSocketInst.row t «at»
+    let o ←
+      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t «at»
     match o with
     | none =>
       let at1 ← «at» + 1#usize
-      Udp.sender_loop fictionet_corelayerRowsRSocketInst t port source count
-        at1
+      Udp.sender_loop memoryMemoryInst t port source count at1
     | some s =>
       let b ← bound_to s.address source
       if ((s.port = port) && (port != 0#u16)) && b
       then ok (some «at»)
       else
         let at1 ← «at» + 1#usize
-        Udp.sender_loop fictionet_corelayerRowsRSocketInst t port source count
-          at1
+        Udp.sender_loop memoryMemoryInst t port source count at1
   else ok none
 partial_fixpoint
 
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, P, R>}::sender]:
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::sender]:
     Source: 'layers/udp/src/lib.rs' -/
 def Udp.sender
-  {M : Type _} {P : Type _} {R : Type _} (coreconvertAsRefMSliceMetaInst :
-  core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
-  core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
-  core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
-  core.convert.AsMut P (Slice Std.U8)) (fictionet_corelayerRowsRSocketInst :
-  fictionet_core.layer.Rows R (Socket M P)) (self : Udp M P R) (port : Std.U16)
-  (source : fictionet_core.addresses.Address) :
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
+  Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
+  (port : Std.U16) (source : fictionet_core.addresses.Address) :
   Result (Option Std.Usize)
   := do
-  let count ← fictionet_corelayerRowsRSocketInst.count self.rows
-  Udp.sender_loop fictionet_corelayerRowsRSocketInst self.rows port source
-    count 0#usize
+  let count ←
+    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows
+  Udp.sender_loop memoryMemoryInst self.rows port source count 0#usize
 
 end fictionet_layer_udp

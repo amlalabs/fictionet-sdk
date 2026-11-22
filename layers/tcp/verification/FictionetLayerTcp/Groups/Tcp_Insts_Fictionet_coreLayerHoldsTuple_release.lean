@@ -2,9 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Holds
-public import FictionetCore.Groups.layer_Rows
-public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.output_Built
+public import FictionetLayerTcp.Groups.memory_Memory
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,29 +21,27 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::{impl fictionet_core::layer::Holds<()> for fictionet_layer_tcp::Tcp<B, R>}::release]:
+/-- [fictionet_layer_tcp::{impl fictionet_core::layer::Holds<()> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::release]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.Insts.Fictionet_coreLayerHoldsTuple.release
-  {B : Type _} {R : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (fictionet_corelayerRowsRConnInst : fictionet_core.layer.Rows R
-  (conn.Conn B)) (self : Tcp B R) (_now : Std.U64) (_refused : Option Unit) :
-  Result (Tcp B R)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
+  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  (_now : Std.U64) (_refused : Option Unit) :
+  Result (Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
   := do
   ok self
 
-/-- Trait implementation: [fictionet_layer_tcp::{impl fictionet_core::layer::Holds<()> for fictionet_layer_tcp::Tcp<B, R>}]
+/-- Trait implementation: [fictionet_layer_tcp::{impl fictionet_core::layer::Holds<()> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}]
     Source: 'layers/tcp/src/lib.rs' -/
 @[reducible]
-def Tcp.Insts.Fictionet_coreLayerHoldsTuple {B : Type _} {R : Type _}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (fictionet_corelayerRowsRConnInst : fictionet_core.layer.Rows R (conn.Conn
-  B)) : fictionet_core.layer.Holds (Tcp B R) Unit := {
-  release := Tcp.Insts.Fictionet_coreLayerHoldsTuple.release
-    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    fictionet_corelayerRowsRConnInst
+def Tcp.Insts.Fictionet_coreLayerHoldsTuple {M : Type _} {Clause0_Buffer :
+  Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Buffer Clause0_Rows Clause0_Owed) :
+  fictionet_core.layer.Holds (Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  Unit := {
+  release := Tcp.Insts.Fictionet_coreLayerHoldsTuple.release memoryMemoryInst
 }
 
 end fictionet_layer_tcp

@@ -8,7 +8,8 @@ public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.Taken
-public import FictionetLayerIp.Groups.reasm_Phase
+public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_V4
 public import FictionetLayerIp.Groups.v4_echo
@@ -39,15 +40,21 @@ def v4.source_ok (source : Std.U32) : Result Bool := do
     Source: 'layers/ip/src/v4.rs'
     Visibility: public -/
 def v4.arrive
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (ip : Ip B) (now : Std.U64) (link : fictionet_interface_packets.LinkCast)
-  (p : Slice Std.U8) :
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (ip : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes) (now : Std.U64)
+  (link : fictionet_interface_packets.LinkCast) (p : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.TransportError (Slice Std.U8)
     fictionet_interface_datagrams.IcmpMessage))
-    fictionet_interface_packets.Taken) × (Ip B))
+    fictionet_interface_packets.Taken) × (Ip M Clause0_Addresses4
+    Clause0_Addresses6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes))
   := do
   let o ← v4.header_ok4 p
   match o with
@@ -56,7 +63,7 @@ def v4.arrive
     let b ← v4.source_ok h.source
     if b
     then
-      let cast ← v4.Host.for_us4 ip.host h.destination
+      let cast ← v4.Host.for_us4 memoryMemoryInst ip.host h.destination
       let b1 ←
         match cast with
         | v4.Cast4.Ours => ok false
@@ -67,12 +74,11 @@ def v4.arrive
       then ok (fictionet_core.layer.Arrival.Done, ip)
       else
         if h.fragment
-        then
-          v4.fragment coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            ip now link p
+        then v4.fragment memoryMemoryInst ip now link p
         else
           let (a, h1) ←
-            v4.deliver ip.host now h { cast, link, fragments := false } p
+            v4.deliver memoryMemoryInst ip.host now h
+              { cast, link, fragments := false } p
           ok (a, { ip with host := h1 })
     else ok (fictionet_core.layer.Arrival.Done, ip)
 

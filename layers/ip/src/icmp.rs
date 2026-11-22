@@ -6,74 +6,113 @@ use fictionet_core::Address;
 use fictionet_core::layer::Header;
 use fictionet_interface_packets::Frame;
 
-/// The longest message kept: one full datagram of a 1500-octet link.
+use crate::memory::{Layout, Memory};
+
+/// The longest message kept by default (`Limits::message_bytes`): one
+/// full datagram of a 1500-octet link.
 pub const MESSAGE_MAX: usize = 1500;
-/// How many messages are kept at once. One more is not sent, as an ICMP
-/// message lost on the way (RFC 1122 section 3.2.2 lets a host limit the
-/// errors it sends; an echo reply lost is a lost reply).
+/// How many messages are kept at once by default (`Limits::messages`).
 pub const QUEUE: usize = 2;
 
-/// One message: its octets and the next hop.
-#[derive(Clone, Copy)]
+/// One message owed: its length and the next hop. Its octets are in the
+/// place of the same number in the messages' byte arena.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Message {
-    /// The datagram's octets, first `len`.
-    pub bytes: [u8; MESSAGE_MAX],
-    /// How many.
+    /// The datagram's octets.
     pub len: usize,
     /// Where it goes.
     pub hop: Address,
 }
 
-/// The messages owed, in order.
-pub struct Icmp {
-    /// The messages, first `len`, from `start` round.
-    pub queue: [Message; QUEUE],
+/// A place holding no message.
+pub const NO_MESSAGE: Message = Message {
+    len: 0,
+    hop: Address::V4([0; 4]),
+};
+
+/// The messages owed, in order, in the arenas `M` names.
+pub struct Icmp<M: Memory> {
+    /// The messages, `len` from `start` round, first `count`.
+    pub queue: M::Messages,
+    /// Their octets, `size` for each place.
+    pub bytes: M::MessageBytes,
+    /// How many places.
+    pub count: usize,
+    /// The octets of each place.
+    pub size: usize,
     /// Where the first lies.
     pub start: usize,
     /// How many.
     pub len: usize,
 }
 
-impl Icmp {
-    /// None owed.
+impl<M: Memory> Icmp<M> {
+    /// None owed: `layout.messages` places of `layout.message_bytes`
+    /// octets in `queue` and `bytes`.
     #[must_use]
-    pub const fn new() -> Self {
-        Self {
-            queue: [Message {
-                bytes: [0; MESSAGE_MAX],
-                len: 0,
-                hop: Address::V4([0; 4]),
-            }; QUEUE],
+    pub fn new(queue: M::Messages, bytes: M::MessageBytes, layout: &Layout) -> Self {
+        let mut icmp = Self {
+            queue,
+            bytes,
+            count: layout.messages,
+            size: layout.message_bytes,
             start: 0,
             len: 0,
+        };
+        icmp.queue.as_mut().fill(NO_MESSAGE);
+        icmp
+    }
+
+    /// The place after the last message owed, or `count` when full.
+    const fn next(&self) -> usize {
+        if self.len >= self.count {
+            return self.count;
+        }
+        let at = self.start + self.len;
+        if at >= self.count {
+            at - self.count
+        } else {
+            at
         }
     }
 
-    /// The place for one more message, or `None` when full. The caller
-    /// writes it and then counts it (`push`).
-    pub const fn slot(&mut self) -> Option<&mut Message> {
-        if self.len == QUEUE {
+    /// The octets of the place for one more message, or `None` when full.
+    /// The caller writes it and then counts it (`push`).
+    pub fn slot(&mut self) -> Option<&mut [u8]> {
+        let at = self.next();
+        if at == self.count {
             return None;
         }
-        let at = (self.start + self.len) % QUEUE;
-        Some(&mut self.queue[at])
+        let from = at * self.size;
+        Some(&mut self.bytes.as_mut()[from..from + self.size])
     }
 
-    /// Counts the message written into `slot`.
-    pub const fn push(&mut self) {
-        if self.len < QUEUE {
-            self.len += 1;
+    /// Counts the message of `len` octets to `hop` written into `slot`.
+    pub fn push(&mut self, len: usize, hop: Address) {
+        let at = self.next();
+        if at == self.count {
+            return;
         }
+        self.queue.as_mut()[at] = Message { len, hop };
+        self.len += 1;
     }
 
     /// The first message's length and next hop.
     #[must_use]
-    pub const fn front(&self) -> Option<Header<Frame<()>>> {
+    #[inline]
+    pub fn front(&self) -> Option<Header<Frame<()>>> {
         if self.len == 0 {
             return None;
         }
-        let m = &self.queue[self.start];
-        Some(Header {
+        Some(self.first())
+    }
+
+    /// The first message's length and next hop, one being owed. Out of
+    /// line: `front` is asked in every pull, and a message is rarely owed.
+    #[inline(never)]
+    fn first(&self) -> Header<Frame<()>> {
+        let m = self.queue.as_ref()[self.start];
+        Header {
             len: m.len,
             requested: Frame {
                 next_hop: m.hop,
@@ -81,7 +120,7 @@ impl Icmp {
                 tos: 0,
             },
             least: 0,
-        })
+        }
     }
 
     /// Copies the first message into `out`, as long, and drops it.
@@ -89,19 +128,17 @@ impl Icmp {
         if self.len == 0 {
             return;
         }
-        let m = &self.queue[self.start];
-        let n = m.len;
+        let n = self.queue.as_ref()[self.start].len;
+        let from = self.start * self.size;
         if out.len() == n {
-            out.copy_from_slice(&m.bytes[..n]);
+            out.copy_from_slice(&self.bytes.as_ref()[from..from + n]);
         }
-        self.start = (self.start + 1) % QUEUE;
+        self.start = if self.start + 1 < self.count {
+            self.start + 1
+        } else {
+            0
+        };
         self.len -= 1;
-    }
-}
-
-impl Default for Icmp {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
