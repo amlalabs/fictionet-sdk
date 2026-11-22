@@ -30,3 +30,5 @@ package protoTls where
 @[default_target] lean_lib TlsHellos
 
 @[default_target] lean_lib TlsFixed
+
+@[default_target] lean_lib TlsStatusRequest
