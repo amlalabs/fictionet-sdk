@@ -267,14 +267,19 @@ pub enum Content {
 }
 
 impl Content {
-    /// The longest content of this kind.
+    /// The longest content of this kind: 64 octets for a name (RFC 4251
+    /// section 6: "MUST NOT be longer than 64 characters"), and a payload
+    /// for the rest, whose message bounds them all.
     #[must_use]
     pub const fn limit(self) -> usize {
         match self {
-            Self::Binary | Self::Mpint => MAX_PAYLOAD,
-            Self::Utf8 => MAX_TEXT,
             Self::Name => MAX_NAME,
-            Self::Names | Self::Language | Self::Languages => MAX_NAME_LIST,
+            Self::Binary
+            | Self::Utf8
+            | Self::Names
+            | Self::Language
+            | Self::Languages
+            | Self::Mpint => MAX_PAYLOAD,
         }
     }
 
