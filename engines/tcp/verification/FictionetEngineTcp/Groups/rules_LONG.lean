@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_Payload
-public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Payload_wide_len
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

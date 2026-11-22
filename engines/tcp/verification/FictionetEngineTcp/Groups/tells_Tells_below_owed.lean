@@ -12,7 +12,7 @@ public import FictionetEngineTcp.Groups.tells_Ended
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.tells_URGENT
 public import FictionetEngineTcp.Groups.tells_ICMP
-public import FictionetEngineTcp.Groups.wire_Reading
+public import FictionetEngineTcp.Groups.wire_Arrival
 public import FictionetEngineTcp.Groups.wire_decode
 public import FictionetEngineTcp.Groups.TcpConnection_end
 public import FictionetEngineTcp.Groups.POLLS

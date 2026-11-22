@@ -6,14 +6,13 @@ public import FictionetInterfaceDatagrams.Groups.Datagram_ends
 public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetProtoTcp.Groups.segment_Permitted
-public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.wire_summary_of_loop
+public import FictionetEngineTcp.Groups.wire_wire_of
 public import FictionetEngineTcp.Groups.host_DropReason
 public import FictionetEngineTcp.Groups.host_Answer
 public import FictionetEngineTcp.Groups.host_Tcp_drop
 public import FictionetEngineTcp.Groups.rules_receiver_limit
-public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.types_piece_of
 public import FictionetEngineTcp.Groups.rules_segment_length
@@ -43,7 +42,7 @@ def rules.Raw.segment
   (destination_port : Std.U16) :
   Result (types.Segment B)
   := do
-  let options ← types.Options.absent
+  let options ← fictionet_proto_tcp.segment.Summary.absent
   ok
     {
       source_port,

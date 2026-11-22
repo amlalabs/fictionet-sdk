@@ -24,11 +24,9 @@ use fictionet_codec::checksum::Internet;
 use fictionet_core::Address;
 use fictionet_core::pool::Packet;
 use fictionet_interface_datagrams as datagrams;
-use fictionet_proto_tcp::segment::{
-    self, DecodeError, Decoded, Network, Outgoing as Wire, Permitted, Summary,
-};
+use fictionet_proto_tcp::segment::{self, DecodeError, Decoded, Network, Outgoing as Wire};
 
-use crate::types::{MAX_SACK, Options, Payload, SackBlock, Segment, Timestamps, piece_of};
+use crate::types::{Payload, Segment, piece_of};
 use crate::types::{Route, put_route, route_len};
 use crate::{Datagram, IpUp, Leading, Memory, Upward};
 
@@ -46,66 +44,6 @@ pub const fn network_of(source: &Address, destination: &Address) -> Option<Netwo
             destination: u128::from_be_bytes(*d),
         }),
         _ => None,
-    }
-}
-
-/// The connection's reading of an option summary.
-#[must_use]
-pub const fn options_of(summary: &Summary) -> Options {
-    let mut sack = [SackBlock { left: 0, right: 0 }; MAX_SACK];
-    let mut index = 0;
-    while index < MAX_SACK {
-        sack[index] = SackBlock {
-            left: summary.sack[index].left,
-            right: summary.sack[index].right,
-        };
-        index += 1;
-    }
-    Options {
-        mss: summary.mss,
-        window_scale: summary.window_scale,
-        timestamps: match summary.timestamps {
-            Some(stamps) => Some(Timestamps {
-                value: stamps.value,
-                echo: stamps.echo,
-            }),
-            None => None,
-        },
-        sack_permitted: matches!(summary.sack_permitted, Permitted::Yes),
-        sack,
-        sack_len: summary.sack_len,
-    }
-}
-
-/// The option summary of the connection's options.
-#[must_use]
-pub const fn summary_of(options: &Options) -> Summary {
-    let mut sack = [segment::SackBlock { left: 0, right: 0 }; segment::SACK_MAX];
-    let mut index = 0;
-    while index < segment::SACK_MAX {
-        sack[index] = segment::SackBlock {
-            left: options.sack[index].left,
-            right: options.sack[index].right,
-        };
-        index += 1;
-    }
-    Summary {
-        mss: options.mss,
-        window_scale: options.window_scale,
-        timestamps: match options.timestamps {
-            Some(stamps) => Some(segment::Timestamps {
-                value: stamps.value,
-                echo: stamps.echo,
-            }),
-            None => None,
-        },
-        sack_permitted: if options.sack_permitted {
-            Permitted::Yes
-        } else {
-            Permitted::No
-        },
-        sack,
-        sack_len: options.sack_len,
     }
 }
 
@@ -129,7 +67,7 @@ pub fn segment_of<B: AsRef<[u8]>>(
         flags: decoded.fields.flags,
         window: decoded.fields.window,
         urgent: decoded.fields.urgent,
-        options: options_of(&decoded.options),
+        options: decoded.options,
         payload: Payload::one(piece_of(packet, at + header_len, end as usize)),
     }
 }
@@ -152,13 +90,41 @@ pub fn decode(
     segment::decode(&network, bytes)
 }
 
+/// A segment's octets as they arrived (`reading`): their decoding, the
+/// addresses of the IP header they came in, and whether the envelope is
+/// valid (`valid_envelope`, RFC 9293 section 3.9.2.3), each read once.
+#[derive(Clone, Copy)]
+pub struct Arrival {
+    pub decoded: Decoded,
+    pub source: Address,
+    pub destination: Address,
+    pub envelope: bool,
+}
+
+/// The arrival of the segment `decoded` from `source` to `destination` in
+/// `d`, its envelope judged with IP's verdicts (`verdicts`).
+pub fn arrival<M: Memory>(
+    d: &Datagram<M>,
+    decoded: Decoded,
+    source: Address,
+    destination: Address,
+) -> Arrival {
+    let (broadcast, source_valid) = verdicts::<M>(d, (&source, &destination));
+    Arrival {
+        envelope: crate::rules::valid_envelope(decoded.fields.flags, broadcast, source_valid),
+        decoded,
+        source,
+        destination,
+    }
+}
+
 /// How the connection reads an input from IP (`reading`): a segment's
 /// octets decoded, a segment that carries nothing for it (an illegal option
 /// length, RFC 9293 section 3.1, MUST-7, or IP's `Upward::None`), anything
 /// else IP hands up, or octets that are dropped (any other decoding error,
 /// as rfc/tcp's `Received` allows).
 pub enum Reading {
-    Segment(Decoded),
+    Segment(Arrival),
     Nothing,
     Other,
     Dropped,
@@ -171,7 +137,7 @@ pub fn reading<M: Memory>(item: &IpUp<M>) -> Reading {
         datagrams::Up::Upward(Upward::Transport { d, .. }) => {
             let (source, destination) = d.ends();
             match decode(&source, &destination, d.bytes()) {
-                Ok(decoded) => Reading::Segment(decoded),
+                Ok(decoded) => Reading::Segment(arrival::<M>(d, decoded, source, destination)),
                 Err(DecodeError::IllegalOptionLength(_)) => Reading::Nothing,
                 Err(_) => Reading::Dropped,
             }
@@ -191,7 +157,7 @@ pub const fn wire_of(source_port: u16, destination_port: u16, h: &crate::rules::
         flags: h.flags,
         window: h.window,
         urgent: h.urgent,
-        options: summary_of(&h.options),
+        options: h.options,
     }
 }
 
@@ -316,7 +282,7 @@ pub fn header_of<B: AsRef<[u8]>>(
         flags: s.flags,
         window: s.window,
         urgent: s.urgent,
-        options: summary_of(&s.options),
+        options: s.options,
     };
     segment::encode_with(&network, &fields, extra, s.payload.bytes())
 }

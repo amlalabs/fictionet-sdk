@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.tcp_flags_ACK
 public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.send_Sent
-public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.rules_TcpConnection_syn_awaited
 public import FictionetEngineTcp.Groups.rules_has
@@ -51,11 +51,11 @@ def rules.TcpConnection.crossing_syn_ack
     if (¬ repeats) || (p.ack != i1)
     then ok { self with retained_syn := o }
     else
-      let (o1, b2, i2, i3) ←
+      let (s, b2, i2, i3) ←
         if (¬ self.tcb.scaling) && self.tcb.scale_enabled
         then
           do
-          let (o2, b3, i4, i5) ←
+          let (o1, b3, i4, i5) ←
             match p.options.window_scale with
             | none =>
               ok (none, self.tcb.scaling, self.tcb.send_scale,
@@ -70,13 +70,13 @@ def rules.TcpConnection.crossing_syn_ack
                 then ok self.tcb.offered_scale
                 else ok 14#u8
               ok (p.options.window_scale, true, shift1, i6)
-          ok ({ p.options with window_scale := o2 }, b3, i4, i5)
+          ok ({ p.options with window_scale := o1 }, b3, i4, i5)
         else
           ok (p.options, self.tcb.scaling, self.tcb.send_scale,
             self.tcb.receive_scale)
       if (¬ self.tcb.timestamps_active) && self.tcb.timestamps_enabled
       then
-        match o1.timestamps with
+        match s.timestamps with
         | none =>
           ok
             {
