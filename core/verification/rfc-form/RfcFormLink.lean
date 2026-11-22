@@ -248,19 +248,19 @@ theorem handsUp_laws (rec : Recognition) : (handsUp rec).Laws where
 theorem handsUp_refines (rec : Recognition) :
     (handsUp rec).RefinesRfc (receive rec)
       (Reading.id Frame (StackBoundary.IpInput Bytes) Empty Empty)
-      (·.log) where
+      (·.log) (fun _ => ()) ((handsUp rec).pulled _) where
   allowedBy :=
     { init := by
         intro a h
         subst h
-        rfl
+        exact ⟨rfl, rfl⟩
       allowed := by
         rintro a ⟨k, -, -⟩ e he
         rw [k e he]
         exact handUp_allowed rec e.1
       below := by
         rintro a now xs did a' - ⟨rfl, -⟩
-        refine ⟨xs.map (fun f => (f, handUp rec f)), rfl, ?_, ?_, ?_⟩
+        refine ⟨xs.map (fun f => (f, handUp rec f)), rfl, ?_, ?_, ?_, rfl⟩
         · show (xs.map (fun f => (f, handUp rec f))).flatMap (fun e => [e.1]) = xs.map (fun x => x)
           rw [List.map_id']
           induction xs with
@@ -271,15 +271,19 @@ theorem handsUp_refines (rec : Recognition) :
           cases h
       above := by
         rintro a now ws did a' - ⟨rfl, -, rfl⟩
-        exact ⟨[], by simp, rfl, rfl, fun _ he => (by cases he)⟩
+        exact ⟨[], by simp, rfl, rfl, fun _ he => (by cases he), (List.append_nil _).symm⟩
       giveUp := by
         rintro a o a' - h
         cases o with
-        | none => obtain ⟨-, rfl⟩ := h; rfl
-        | some x => exact h.2.2.2
+        | none => obtain ⟨-, rfl⟩ := h; exact ⟨rfl, (List.append_nil _).symm⟩
+        | some x =>
+          refine ⟨h.2.2.2, ?_⟩
+          show a'.gave.map _ = a.gave.map _ ++ _
+          rw [h.2.2.1, List.map_append]
+          rfl
       giveDown := by
         rintro a o a' - ⟨-, rfl⟩
-        rfl
+        exact ⟨rfl, rfl⟩
       given := by
         rintro a ⟨k, -, g⟩
         refine Rfc.Gave.id_iff.mpr (Rfc.Shows.inOrder ?_ ⟨a.queue, g⟩ List.nil_prefix)
@@ -292,6 +296,7 @@ theorem handsUp_refines (rec : Recognition) :
       onTimeAbove := fun _ _ _ => Rfc.Recoverable.of_finished trivial _
       holdsUp := by
         rintro a ⟨-, -, g⟩
+        rw [Spec.pulled, List.length_map]
         show a.queue ≠ [] ↔ a.gave.length < (a.log.flatMap (·.2.toList)).length
         rw [← g, List.length_append, Nat.lt_add_right_iff_pos, List.length_pos_iff]
       holdsDown := by
@@ -325,15 +330,17 @@ abbrev receiveRead := Reading.id Frame (StackBoundary.IpInput Bytes) Empty Empty
 rule. -/
 theorem nothing_receive_allowed (rec : Recognition) (rb ra : Prop) (w : Option U64) (sp : Prop) :
     (Spec.nothing Frame (StackBoundary.IpInput Bytes) Empty Empty rb ra w sp).AllowedBy
-      (receive rec) receiveRead (fun _ => []) :=
-  Spec.nothing_allowed _ _ _ _ rb ra w sp (receive rec) receiveRead (fun _ he => (by cases he))
+      (receive rec) receiveRead (fun _ => []) (fun _ => ()) (fun _ => []) :=
+  Spec.nothing_allowed _ _ _ _ rb ra w sp (receive rec) receiveRead (fun _ => ())
+    (fun _ he => (by cases he))
 
-/-- The engine spec that does nothing does not refine the receive rule. -/
+/-- The engine spec that does nothing does not refine the receive rule,
+whatever its log and whatever it says it handed up. -/
 theorem nothing_not_receive (rec : Recognition) (rb ra : Prop) (w : Option U64) (sp : Prop)
-    (log : Unit → List Received) :
+    (log : Unit → List Received) (handed : Unit → List (Option (StackBoundary.IpInput Bytes))) :
     ¬ (Spec.nothing Frame (StackBoundary.IpInput Bytes) Empty Empty rb ra w sp).RefinesRfc
-      (receive rec) receiveRead log :=
-  Spec.nothing_fails _ _ _ _ rb ra w sp (receive rec) receiveRead log
+      (receive rec) receiveRead log (fun _ => ()) handed :=
+  Spec.nothing_fails _ _ _ _ rb ra w sp (receive rec) receiveRead log (fun _ => ()) handed
 
 #print axioms handsUp_refines
 #print axioms nothing_not_receive
