@@ -32,6 +32,7 @@ namespace fictionet_proto_jose
 structure jwt.Workspace where
   header : Slice Std.U8
   payload : Slice Std.U8
+  text : Slice Std.U8
   json_limits : fictionet_proto_json.Limits
 
 /-- [fictionet_proto_jose::jwt::verify_compact]:

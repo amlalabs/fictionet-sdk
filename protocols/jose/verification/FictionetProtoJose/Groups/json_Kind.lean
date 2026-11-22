@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoJson.Groups.Limits
+public import FictionetProtoJson.Groups.Order
 public import FictionetProtoJose.Groups.Error
 public import FictionetProtoJose.Groups.json_Span
 @[expose] public section
@@ -45,6 +46,11 @@ structure json.JsonObject (Self : Type _) where
     ((core.result.Result Std.Usize Error) × (Slice Std.U8))
   has_string : Self → Slice Std.U8 → Std.Usize → Slice Std.U8 → Result
     Bool
+  copy_text : Self → Slice Std.U8 → Std.Usize → Slice Std.U8 → Result
+    ((core.result.Result Std.Usize Error) × (Slice Std.U8))
+  element : Self → Std.Usize → Std.Usize → Result (Option Std.Usize)
+  number_order : Self → Slice Std.U8 → Std.Usize → Std.U64 → Result
+    (core.result.Result fictionet_proto_json.Order Error)
 
 /-- Trait declaration: [fictionet_proto_jose::json::ParseObject]
     Source: 'protocols/jose/src/json.rs'
