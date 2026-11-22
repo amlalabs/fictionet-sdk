@@ -29,20 +29,22 @@ namespace fictionet_codec
 def checksum.complement
   (bytes : Slice Std.U8) (total : Std.U64) : Result Std.U16 := do
   let i := Slice.len bytes
-  let b ← core.num.Usize.is_multiple_of i 2#usize
+  let i1 := Slice.len bytes
+  let i2 ← i1 % 2#usize
+  let i3 ← i - i2
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
+      i3
   let total1 ←
-    if b
-    then ok total
-    else
+    match o with
+    | none => ok total
+    | some byte =>
       do
-      let i1 := Slice.len bytes
-      let i2 ← i1 - 1#usize
-      let i3 ← Slice.index_usize bytes i2
-      let i4 ← lift (core.convert.num.FromU64U8.from i3)
+      let i4 ← lift (core.convert.num.FromU64U8.from byte)
       checksum.add_wide total i4
-  let i1 ← checksum.fold_to_16 total1
-  let i2 ← checksum.swapped i1
-  ok (~~~ i2)
+  let i4 ← checksum.fold_to_16 total1
+  let i5 ← checksum.swapped i4
+  ok (~~~ i5)
 
 /-- [fictionet_codec::checksum::internet_long]:
     Source: 'codec/src/checksum.rs' -/
