@@ -12,7 +12,7 @@ reads (`Array.index_usize owed owed_start`) and what `owe` and
 * `new_queue`: the host `Tcp::new` builds meets it.
 * `owe_queue`, `write_reset_queue`: the two functions that change the queue
   keep it.
-* `call_queue`: an application call changes no reset owed.
+
 * `take_queue`: a segment taken keeps it. -/
 
 open Aeneas Aeneas.Std Result
@@ -81,6 +81,13 @@ theorem write_reset_queue (s s' : Tcp B R) (out out' : Slice U8)
   have h4 : (OWED_MAX).val = 4 := by simp [OWED_MAX]
   rw [h4] at hzv
   refine ⟨by simp only [hzv]; exact Nat.mod_lt _ (by decide), by simp only [d.2]; have := hq.2; omega⟩
+
+theorem new_queue (rows : R) (key : Std.Array U8 32#usize) (s : Tcp B R)
+    (h : Tcp.new iR iM iRows rows key = ok s) : QueueOk s := by
+  unfold Tcp.new at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  rw [← ok_inj h]
+  exact ⟨by simp, by simp⟩
 
 end host
 
