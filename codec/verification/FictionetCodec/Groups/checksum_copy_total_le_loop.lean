@@ -5,8 +5,8 @@ public import FictionetCodec.Groups.checksum_fold_to_16
 public import FictionetCodec.Groups.checksum_add
 public import FictionetCodec.Groups.checksum_swapped
 public import FictionetCodec.Groups.checksum_add_words_loop
-public import FictionetCodec.Groups.checksum_le_pair
 public import FictionetCodec.Groups.checksum_Internet
+public import FictionetCodec.Groups.checksum_copy_tail
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -66,28 +66,7 @@ def checksum.copy_total_le
   let blocks ← core.slice.Slice.chunks_exact «from» 64#usize
   let (to1, total, «at») ←
     checksum.copy_total_le_loop blocks «to» 0#u64 0#usize
-  let i := Slice.len «from»
-  let to2 ←
-    if «at» < i
-    then
-      do
-      let (s, index_mut_back) ←
-        core.slice.index.Slice.index_mut
-          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) to1
-          { start := «at» }
-      let s1 ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) «from»
-          { start := «at» }
-      let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-      ok (index_mut_back s2)
-    else ok to1
-  let s ←
-    core.slice.index.Slice.index
-      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) «from»
-      { start := «at» }
-  let i1 ← checksum.sum_rest s total 0#usize
-  ok (i1, to2)
+  checksum.copy_rest «from» to1 total «at»
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Internet}::copy]:
     Source: 'codec/src/checksum.rs'

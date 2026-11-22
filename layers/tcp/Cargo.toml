@@ -26,3 +26,7 @@ harness = false
 [[bench]]
 name = "codec"
 harness = false
+
+[[bench]]
+name = "codec_looped"
+harness = false
