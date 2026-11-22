@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoAsn1.Groups.asn1_Error
 public import FictionetProtoAsn1.Groups.asn1_Check
-public import FictionetProtoAsn1.Groups.asn1_scalar
+public import FictionetProtoAsn1.Groups.ucs_ASSIGNED
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -243,7 +243,7 @@ def asn1.Check.utf8
                 ok (core.result.Result.Err asn1.Error.Charset,
                   { self with code := code1, digits := val })
               else
-                let b ← asn1.scalar code1
+                let b ← ucs.is_ucs code1
                 if b
                 then
                   asn1.Check.escape_char
