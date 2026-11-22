@@ -331,3 +331,55 @@ fn a_read_reopening_a_small_window_sends_an_update() {
     assert_eq!(settle(&mut a, &mut b, 3), 1, "the window update");
     assert_eq!(a.rows[0].send.window, 4096);
 }
+
+/// RFC 9293 section 3.8.6.1: the first zero-window probe goes once the
+/// window has been zero for the retransmission timeout (SHLD-29), and the
+/// intervals between probes grow exponentially (SHLD-30).
+#[test]
+fn zero_window_probes_back_off() {
+    let (mut a, mut b) = open_pair();
+    assert_eq!(a.rows[0].send(&[7; 4096]).unwrap(), 4096);
+    settle(&mut a, &mut b, 2);
+    assert_eq!(
+        a.rows[0].send.window, 0,
+        "b read nothing: its window is zero"
+    );
+    assert_eq!(a.rows[0].send(&[7; 10]).unwrap(), 10);
+    let closed_at = 2;
+    let rto = a.rows[0].rto_ms();
+    let mut probes = Vec::new();
+    let mut out = vec![0u8; 1600];
+    let mut now = 3;
+    while probes.len() < 5 && now < 2_000_000 {
+        let wake = a.earliest();
+        assert!(
+            wake < u64::MAX,
+            "a timer runs while text waits: {probes:?} at {now}, {:?}",
+            a.rows[0].timers
+        );
+        now = if wake > now { wake } else { now };
+        if let Some((n, net)) = a.pull(&mut out, now) {
+            if n > 32 {
+                probes.push(now);
+            }
+            let _ = b.take(&net, &out[..n], now);
+            let mut back = vec![0u8; 1600];
+            while let Some((m, net2)) = b.pull(&mut back, now) {
+                let _ = a.take(&net2, &back[..m], now);
+            }
+        } else {
+            now += 1;
+        }
+    }
+    assert_eq!(probes.len(), 5, "probes go: {probes:?}");
+    assert!(
+        probes[0] >= closed_at + rto,
+        "the first after an RTO: {probes:?}"
+    );
+    for w in probes.windows(3) {
+        assert!(
+            w[2] - w[1] >= 2 * (w[1] - w[0]),
+            "each interval at least twice the last: {probes:?}"
+        );
+    }
+}
