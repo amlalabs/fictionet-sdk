@@ -2,6 +2,7 @@ module
 
 public import JoseCompactDecode
 public import JoseBase64
+public import JoseRfc
 
 /-!
 # The translated compact JWS codec meets RFC 7515
@@ -15,6 +16,10 @@ Stated over the RFC spec alone (`rfc/jose`, `JoseProtoSpec`):
   serialization `JoseProtoSpec.compact JoseProtoSpec.base64url` of the
   header, payload and signature, for every base64url implementation whose
   `encode` writes `JoseProtoSpec.base64url` (RFC 7515 2, RFC 4648 5).
+* `encode_jws_creation_rfc`: for a protected header that is the RFC 7515
+  §5.1 step 3 JSON object (`alg` "EdDSA", unique names, `crit` as §4.1.11
+  allows) and the RFC 8032 §5.1.6 signature over the RFC 7515 signing input,
+  `encode_jws` writes the JWS of RFC 7515 §5.1 (`CompactCreation`).
 * `decode_jws_rfc`: `decode_jws` reads the header, payload and signature
   back from that serialization, and the signing input it keeps is
   `JoseProtoSpec.signingInput JoseProtoSpec.base64url` (RFC 7515 5.2), for
@@ -124,6 +129,34 @@ theorem encode_jws_rfc {B : Type} (impl : compact.Base64Url B)
     translated_encode_compact impl JoseProtoSpec.base64url encodes header payload output signature cap
   refine ⟨stop, final, run, ?_⟩
   rw [hfinal, hstop, List.take_left]
+
+/-- RFC 7515 5.1, 7.1, 2; RFC 8037 3.1.1; RFC 4648 5. With an `encode` that
+writes `JoseProtoSpec.base64url`, a protected header that meets RFC 7515
+§5.1 step 3 and a signature that is RFC 8032 §5.1.6 Ed25519 signing of the
+signing input, the translated `encode_jws` writes the compact JWS RFC 7515
+§5.1 creates. -/
+theorem encode_jws_creation_rfc {B : Type} (impl : compact.Base64Url B)
+    (encodes : ∀ raw output : Slice U8,
+      (JoseProtoSpec.base64url raw.val).length ≤ output.length →
+      ∃ n output', impl.encode raw output = ok (.Ok n, output') ∧
+        n.val = (JoseProtoSpec.base64url raw.val).length ∧
+        output'.val = JoseProtoSpec.base64url raw.val ++ output.val.drop n.val)
+    (reserved : Bytes → Prop) (privateKey : Bytes) (header payload output : Slice U8)
+    (signature : Array U8 64#usize)
+    (protectedHeader : ∃ members, JoseProtoSpec.JoseObject header.val members ∧
+      JoseProtoSpec.NamesUnique members ∧
+      JoseProtoSpec.lookup (JoseProtoSpec.utf8 "alg") members =
+        some (.text (JoseProtoSpec.utf8 "EdDSA")) ∧
+      JoseProtoSpec.CriticalProducer reserved members)
+    (signed : signature.val = CryptoSpec.ed25519Sign privateKey
+      (JoseProtoSpec.signingInput JoseProtoSpec.base64url header.val payload.val))
+    (cap : (JoseProtoSpec.compact JoseProtoSpec.base64url header.val payload.val
+      signature.val).length ≤ output.val.length) :
+    ∃ stop final, compact.encode_jws impl header payload signature output = ok (.Ok stop, final) ∧
+      JoseProtoSpec.CompactCreation reserved privateKey header.val payload.val
+        (final.val.take stop.val) := by
+  obtain ⟨stop, final, run, wrote⟩ := encode_jws_rfc impl encodes header payload output signature cap
+  exact ⟨stop, final, run, ⟨protectedHeader, by rw [wrote, signed]⟩⟩
 
 /-- RFC 7515 5.2, 7.1, 2; RFC 4648 5. With a `decode` that inverts
 `JoseProtoSpec.base64url`, the translated `decode_jws` reads the compact
