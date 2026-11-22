@@ -222,7 +222,7 @@ end Offer
 inputs show, numbered `p`. When no route claims `p` and no number is held,
 the item is then dropped from the inputs and `p` held; otherwise the inputs
 are what the offer left. -/
-theorem step_of_offer {P S R : Type} (rt : stack.demux.Routed P) (src : Source S (stack.Up P))
+theorem step_of_offer {P S R : Type} (rt : layer.Routed P) (src : Source S (stack.Up P))
     (asc : stack.demux.Ascend R P) (wk : Wake R) (d : stack.demux.Demux R) {now : Time}
     {s s' s₀ : S} {p : U8} {pass : stack.demux.Pass} {t : R}
     (hc : stack.demux.carried rt src s = ok (some p))
@@ -652,7 +652,7 @@ lawful source's does. The routes are offered `x` under `p` and turn as
 it has room for it, and no other route is. Given, `x` leaves the lower
 machine. When no route is registered under `p` and no number is held, `x`
 is dropped and `p` held as the notice. Otherwise `x` stays where it is. -/
-theorem step_spec {P S R : Type} (rt : stack.demux.Routed P) (src : Source S (stack.Up P))
+theorem step_spec {P S R : Type} (rt : layer.Routed P) (src : Source S (stack.Up P))
     {asc : stack.demux.Ascend R P} (L : Lawful asc) (wk : Wake R) {r : R}
     {notice : Option U8} {turn : Usize} {now : Time} {s s₁ s₀ : S} {x : stack.Up P} {p : U8}
     {fo₁ : Option (stack.Up P)}
@@ -697,7 +697,7 @@ theorem step_spec {P S R : Type} (rt : stack.demux.Routed P) (src : Source S (st
 /-- The room question, for an item `x` numbered `p`, is the room of the
 first route registered under `p`, and no other route is asked; when no route
 is, it is whether the notice slot is empty. -/
-theorem room_for_spec {P R : Type} (rt : stack.demux.Routed P) {asc : stack.demux.Ascend R P}
+theorem room_for_spec {P R : Type} (rt : layer.Routed P) {asc : stack.demux.Ascend R P}
     (L : Lawful asc) {r : R} {notice : Option U8} {turn : Usize} {x : stack.Up P} {p : U8}
     (hp : rt.protocol x = ok p) :
     stack.demux.Demux.Insts.Fictionet_coreRoomUp.room_for rt asc ⟨r, notice, turn⟩ x =

@@ -20,11 +20,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_interface_frames
-/-- Trait implementation: [fictionet_interface_frames::{impl core::marker::Copy for fictionet_interface_frames::Wire}]
+/-- Trait implementation: [fictionet_interface_frames::{impl core::marker::Copy for fictionet_interface_frames::Wire<B>}]
     Source: 'interfaces/frames/src/lib.rs' -/
 @[reducible]
-def Wire.Insts.CoreMarkerCopy : core.marker.Copy Wire := {
-  cloneInst := Wire.Insts.CoreCloneClone
+def Wire.Insts.CoreMarkerCopy {B : Type _} (coremarkerCopyInst :
+  core.marker.Copy B) : core.marker.Copy (Wire B) := {
+  cloneInst := Wire.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
 }
 
 end fictionet_interface_frames

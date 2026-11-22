@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
-public import FictionetCore.Groups.stack_demux_Routed
+public import FictionetCore.Groups.layer_Routed
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.Source_front_default
 public import FictionetCore.Groups.Source_discard_default
@@ -71,13 +71,13 @@ def stack.demux.Demux.routes_mut
     Source: 'core/src/stack/demux.rs'
     Visibility: public -/
 def stack.demux.Demux.Insts.Fictionet_coreSMUp.step
-  {P : Type _} {R : Type _} {S : Type _} (RoutedInst : stack.demux.Routed P)
+  {P : Type _} {R : Type _} {S : Type _} (layerRoutedInst : layer.Routed P)
   (AscendInst : stack.demux.Ascend R P) (WakeInst : Wake R) (SourceSUpInst :
   Source S (stack.Up P)) (self : stack.demux.Demux R) (now : Time) (inputs : S)
   :
   Result ((Option Time) × (stack.demux.Demux R) × S)
   := do
-  let protocol ← stack.demux.carried RoutedInst SourceSUpInst inputs
+  let protocol ← stack.demux.carried layerRoutedInst SourceSUpInst inputs
   let (pass, t, inputs1) ←
     AscendInst.offer SourceSUpInst self.routes now protocol inputs
   let b := core.option.Option.is_some protocol
@@ -96,10 +96,10 @@ def stack.demux.Demux.Insts.Fictionet_coreSMUp.step
     Source: 'core/src/stack/demux.rs' -/
 @[reducible]
 def stack.demux.Demux.Insts.Fictionet_coreSMUp {P : Type _} {R : Type _}
-  (RoutedInst : stack.demux.Routed P) (AscendInst : stack.demux.Ascend R P)
+  (layerRoutedInst : layer.Routed P) (AscendInst : stack.demux.Ascend R P)
   (WakeInst : Wake R) : SM (stack.demux.Demux R) (stack.Up P) := {
   step := fun {I : Type} (SourcePUpInst : Source I (stack.Up P)) =>
-    stack.demux.Demux.Insts.Fictionet_coreSMUp.step RoutedInst AscendInst
+    stack.demux.Demux.Insts.Fictionet_coreSMUp.step layerRoutedInst AscendInst
     WakeInst SourcePUpInst
 }
 
@@ -107,11 +107,11 @@ def stack.demux.Demux.Insts.Fictionet_coreSMUp {P : Type _} {R : Type _}
     Source: 'core/src/stack/demux.rs'
     Visibility: public -/
 def stack.demux.Demux.Insts.Fictionet_coreRoomUp.room_for
-  {P : Type _} {R : Type _} (RoutedInst : stack.demux.Routed P) (AscendInst :
+  {P : Type _} {R : Type _} (layerRoutedInst : layer.Routed P) (AscendInst :
   stack.demux.Ascend R P) (self : stack.demux.Demux R) (item : stack.Up P) :
   Result Bool
   := do
-  let i ← RoutedInst.protocol item
+  let i ← layerRoutedInst.protocol item
   let o ← AscendInst.room_for self.routes i item
   match o with
   | none => ok (core.option.Option.is_none self.notice)
@@ -121,7 +121,7 @@ def stack.demux.Demux.Insts.Fictionet_coreRoomUp.room_for
     Source: 'core/src/stack/demux.rs'
     Visibility: public -/
 def stack.demux.Demux.Insts.Fictionet_coreRoomUp.room
-  {P : Type _} {R : Type _} (RoutedInst : stack.demux.Routed P) (AscendInst :
+  {P : Type _} {R : Type _} (layerRoutedInst : layer.Routed P) (AscendInst :
   stack.demux.Ascend R P) (self : stack.demux.Demux R) :
   Result Bool
   := do
@@ -133,12 +133,12 @@ def stack.demux.Demux.Insts.Fictionet_coreRoomUp.room
     Source: 'core/src/stack/demux.rs' -/
 @[reducible]
 def stack.demux.Demux.Insts.Fictionet_coreRoomUp {P : Type _} {R : Type _}
-  (RoutedInst : stack.demux.Routed P) (AscendInst : stack.demux.Ascend R P) :
+  (layerRoutedInst : layer.Routed P) (AscendInst : stack.demux.Ascend R P) :
   Room (stack.demux.Demux R) (stack.Up P) := {
-  room := stack.demux.Demux.Insts.Fictionet_coreRoomUp.room RoutedInst
+  room := stack.demux.Demux.Insts.Fictionet_coreRoomUp.room layerRoutedInst
     AscendInst
-  room_for := stack.demux.Demux.Insts.Fictionet_coreRoomUp.room_for RoutedInst
-    AscendInst
+  room_for := stack.demux.Demux.Insts.Fictionet_coreRoomUp.room_for
+    layerRoutedInst AscendInst
 }
 
 /-- [fictionet_core::stack::demux::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_core::stack::demux::Outgoing<T>>> for fictionet_core::stack::demux::Demux<R>}::next]: loop body 0:
