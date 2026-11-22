@@ -153,48 +153,27 @@ mod tests {
     #[test]
     fn a_socket_layer_on_the_heap_opens_a_connection() {
         use fictionet_core::{Down, FromIter, SM, Source, Time};
-        use fictionet_engine_sockets::{Command, TcpCommand, sockets, streams};
+        use fictionet_engine_sockets::{Opening, TcpOpening, sockets, streams};
 
-        type Mem = super::sockets::Heap<
-            Remote,
-            u32,
-            u8,
-            &'static [u8],
-            (),
-            (),
-            u8,
-            u8,
-            u8,
-            &'static [u8],
-            u8,
-        >;
-        let mut layer = super::sockets::sockets::<
-            Remote,
-            u32,
-            u8,
-            &'static [u8],
-            (),
-            (),
-            u8,
-            u8,
-            u8,
-            &'static [u8],
-            u8,
-        >(1000, 16, 1000);
-        let open: Command<Mem> = sockets::Command::Open {
+        type Mem = super::sockets::Heap<Remote, u32, u8, (), (), u8, u8, u8, &'static [u8], u8>;
+        let mut layer =
+            super::sockets::sockets::<Remote, u32, u8, (), (), u8, u8, u8, &'static [u8], u8>(
+                1000, 16, 1000,
+            );
+        let open: Opening<Mem> = sockets::Opening::Open {
             endpoint: Remote,
             receive: 1,
             send: 2,
         };
-        let _ = SM::<Down<Command<Mem>>>::step(
+        let _ = SM::<Down<Opening<Mem>>>::step(
             &mut layer,
             Time(0),
             &mut FromIter([Down(open)].into_iter()),
         );
-        let sent = Source::<Down<TcpCommand<Mem>>>::next(&mut layer);
+        let sent = Source::<Down<TcpOpening<Mem>>>::next(&mut layer);
         assert!(matches!(
             sent,
-            Some(Down(streams::Command::Open {
+            Some(Down(streams::Opening::Open {
                 receive: 1,
                 send: 2,
                 ..

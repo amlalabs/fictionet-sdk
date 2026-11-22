@@ -46,6 +46,6 @@ def ipv6_at
   Result fictionet_core.addresses.Address
   := do
   let value ← ipv6_at_loop bytes «at» 0#u128 «at»
-  ok (fictionet_core.addresses.Address.V6 value)
+  fictionet_core.addresses.Address.v6 value
 
 end fictionet_engine_udp

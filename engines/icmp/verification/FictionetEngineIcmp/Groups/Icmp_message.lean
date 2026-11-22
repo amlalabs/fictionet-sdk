@@ -51,8 +51,12 @@ def Icmp.message
     match a1 with
     | fictionet_core.addresses.Address.V4 _ =>
       match kind with
-      | 8#uscalar => Icmp.echo4 MemoryInst self d sender 0#u8
-      | 13#uscalar => Icmp.echo4 MemoryInst self d sender 14#u8
+      | 8#uscalar =>
+        let i1 ← lift (core.num.U32.from_be_bytes sender)
+        Icmp.echo4 MemoryInst self d i1 0#u8
+      | 13#uscalar =>
+        let i1 ← lift (core.num.U32.from_be_bytes sender)
+        Icmp.echo4 MemoryInst self d i1 14#u8
       | _ =>
         ok
           {
@@ -66,7 +70,10 @@ def Icmp.message
     | fictionet_core.addresses.Address.V4 _ => ok self
     | fictionet_core.addresses.Address.V6 «to» =>
       match kind with
-      | 128#uscalar => Icmp.echo6 MemoryInst self d sender «to»
+      | 128#uscalar =>
+        let i1 ← lift (core.num.U128.from_be_bytes sender)
+        let i2 ← lift (core.num.U128.from_be_bytes «to»)
+        Icmp.echo6 MemoryInst self d i1 i2
       | 130#uscalar => ok self
       | 131#uscalar => ok self
       | 132#uscalar => ok self

@@ -1,6 +1,7 @@
 //! BER and DER state machines following X.690. All spans are relative to
 //! the first byte of the element. Input bytes remain with their owner.
 
+use crate::ucs::is_ucs;
 use fictionet_codec::ber::{Base128, Length as GetLength};
 use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::parse::{Bytewise, Span};
@@ -192,6 +193,10 @@ impl Tag {
     }
     fn check(self, rules: Rules) -> Result<(), Error> {
         if self.class == Class::Universal {
+            // X.680 8.4 Table 1 reserves universal 15 and 37 up.
+            if (self.number == 15) | (self.number >= 37) {
+                return Err(Error::Tag);
+            }
             if self.constructed
                 && (matches!(self.number, 1 | 2 | 5 | 6 | 10)
                     || rules == Rules::Der && self.string())
@@ -640,12 +645,11 @@ impl Check {
 
     fn utf8(&mut self, byte: u8) -> Result<(), Error> {
         if self.digits == 0 {
-            let (digits, code, minimum) = match byte {
-                0..=127 => return self.escape_char(u32::from(byte)),
-                194..=223 => (1, u32::from(byte & 31), 128),
-                224..=239 => (2, u32::from(byte & 15), 2048),
-                240..=244 => (3, u32::from(byte & 7), 65536),
-                _ => return Err(Error::Charset),
+            if byte < 128 {
+                return self.escape_char(u32::from(byte));
+            }
+            let Some((digits, code, minimum)) = utf8_lead(byte) else {
+                return Err(Error::Charset);
             };
             self.digits = digits;
             self.code = code;
@@ -669,7 +673,7 @@ impl Check {
         if code < self.minimum {
             return Err(Error::Charset);
         }
-        if !scalar(code) {
+        if !is_ucs(code) {
             return Err(Error::Charset);
         }
         self.escape_char(code)
@@ -689,7 +693,7 @@ impl Check {
         if self.digits != width {
             return Ok(());
         }
-        if !scalar(code) {
+        if !is_ucs(code) {
             return Err(Error::Charset);
         }
         if matches!(code, 14 | 15 | 142 | 143) {
@@ -994,10 +998,6 @@ const fn printable(byte: u8) -> bool {
 const fn visible(byte: u8) -> bool {
     (byte >= 0x20) & (byte <= 0x7E)
 }
-/// A Unicode scalar value: at most 10FFFF and not a surrogate.
-const fn scalar(code: u32) -> bool {
-    (code <= 0x10_FFFF) & ((code < 0xD800) | (code > 0xDFFF))
-}
 /// The time of day, `hhmmss`: hours to 23, minutes to 59, and seconds to 59,
 /// or 60 for a positive leap second, which is 23:59:60 on the last day of
 /// a month (ITU-R TF.460-6 Annex 1 2.2) and which `UTCTime` cannot hold.
@@ -1021,6 +1021,21 @@ const fn clock_finish(clock: u64, last_day: bool, utc: bool) -> Result<(), Error
         return Ok(());
     }
     Err(Error::Time)
+}
+/// What a UTF-8 lead octet above 7F announces (ISO/IEC 10646 Annex D, RFC 3629
+/// 3): the continuation octets to come, its payload bits, and the smallest code
+/// point that many octets may carry.
+const fn utf8_lead(byte: u8) -> Option<(u8, u32, u32)> {
+    if (byte >= 194) & (byte <= 223) {
+        return Some((1, (byte & 31) as u32, 128));
+    }
+    if (byte >= 224) & (byte <= 239) {
+        return Some((2, (byte & 15) as u32, 2048));
+    }
+    if (byte >= 240) & (byte <= 244) {
+        return Some((3, (byte & 7) as u32, 65536));
+    }
+    None
 }
 /// `UTCTime` writes two digits of the year: 50 to 99 are 1950 to 1999, 00 to 49 are 2000 to 2049.
 const fn full_year(year: u64, utc: bool) -> u64 {
@@ -1937,6 +1952,19 @@ mod tests {
                 }
                 roundtrip(element(tag, bytes), Rules::Der)?;
             }
+        }
+        for number in [15, 37, 1000] {
+            for rules in [Rules::Ber, Rules::Der] {
+                refused(element(Tag::universal(number), &[]), rules)?;
+            }
+        }
+        // U+0378 is a scalar value ISO/IEC 10646:2003 does not allocate.
+        for (tag, bytes) in [
+            (Tag::UTF8_STRING, &[0xCD, 0xB8][..]),
+            (Tag::BMP_STRING, &[0x03, 0x78]),
+            (Tag::UNIVERSAL_STRING, &[0, 0, 0x03, 0x78]),
+        ] {
+            refused(element(tag, bytes), Rules::Der)?;
         }
         let mut long = std::vec![0x81; 30];
         long.push(1);

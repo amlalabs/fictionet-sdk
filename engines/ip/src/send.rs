@@ -94,11 +94,15 @@ pub(crate) fn write_head(out: &mut [u8; 72], h: &Head, body: usize, now: u64) ->
             let end = if h.options.len == 0 {
                 20
             } else {
-                put_options4(out, h.options.bytes(), now, source)
+                put_options4(out, h.options.bytes(), now, u32::from_be_bytes(source))
             };
             if end == 20 {
-                put128(out, 0, fixed4_word(h, (end + body) as u16, source));
-                put32(out, 16, destination);
+                put128(
+                    out,
+                    0,
+                    fixed4_word(h, (end + body) as u16, u32::from_be_bytes(source)),
+                );
+                put32(out, 16, u32::from_be_bytes(destination));
                 let sum = checksum::internet(&out[..end]);
                 put16(out, 10, sum);
                 return end;
@@ -113,15 +117,19 @@ pub(crate) fn write_head(out: &mut [u8; 72], h: &Head, body: usize, now: u64) ->
             out[9] = h.protocol;
             out[10] = 0;
             out[11] = 0;
-            put32(out, 12, source);
-            put32(out, 16, destination);
+            put32(out, 12, u32::from_be_bytes(source));
+            put32(out, 16, u32::from_be_bytes(destination));
             let sum = checksum::internet(&out[..end]);
             put16(out, 10, sum);
             end
         }
-        (Address::V6(source), Address::V6(destination)) => {
-            write_head6(out, h, source, destination, body)
-        }
+        (Address::V6(source), Address::V6(destination)) => write_head6(
+            out,
+            h,
+            u128::from_be_bytes(source),
+            u128::from_be_bytes(destination),
+            body,
+        ),
         _ => 0,
     }
 }
@@ -300,14 +308,19 @@ impl<M: Memory> Ip<M> {
     fn direct(&self, source: &Address, destination: &Address) -> bool {
         match (source, destination) {
             (Address::V4(s), Address::V4(d)) => {
-                crate::routes::must_send_direct4(*s, *d)
-                    | (*d == u32::MAX)
-                    | multicast4(*d)
-                    | self.config.connected4(*s, *d)
+                let (s, d) = (u32::from_be_bytes(*s), u32::from_be_bytes(*d));
+                crate::routes::must_send_direct4(s, d)
+                    | (d == u32::MAX)
+                    | multicast4(d)
+                    | self.config.connected4(s, d)
             }
-            (_, Address::V6(d)) => multicast6(*d) | self.config.on_link_to6(*d),
+            (_, Address::V6(d)) => {
+                let d = u128::from_be_bytes(*d);
+                multicast6(d) | self.config.on_link_to6(d)
+            }
             (Address::V6(_), Address::V4(d)) => {
-                (*d == u32::MAX) | multicast4(*d) | self.config.broadcast_to4(*d)
+                let d = u32::from_be_bytes(*d);
+                (d == u32::MAX) | multicast4(d) | self.config.broadcast_to4(d)
             }
         }
     }
@@ -502,8 +515,12 @@ impl<M: Memory> Ip<M> {
     /// 3.4: SEND "=> result").
     pub(crate) fn send(&mut self, protocol: u8, r: crate::Send<M>) {
         let outcome = match (r.source, r.destination) {
-            (Address::V4(s), Address::V4(d)) => self.send4(r, s, d),
-            (Address::V6(s), Address::V6(d)) => self.send6(r, s, d),
+            (Address::V4(s), Address::V4(d)) => {
+                self.send4(r, u32::from_be_bytes(s), u32::from_be_bytes(d))
+            }
+            (Address::V6(s), Address::V6(d)) => {
+                self.send6(r, u128::from_be_bytes(s), u128::from_be_bytes(d))
+            }
             _ => Err(SendRefusal::Arguments),
         };
         let result = match outcome {
@@ -602,7 +619,7 @@ impl<M: Memory> Ip<M> {
         hop: Hop,
     ) -> Result<(), SendRefusal> {
         let (source, destination) = match (head.source, head.destination) {
-            (Address::V4(s), Address::V4(d)) => (s, d),
+            (Address::V4(s), Address::V4(d)) => (u32::from_be_bytes(s), u32::from_be_bytes(d)),
             _ => return Err(SendRefusal::Arguments),
         };
         let length = body.as_ref().len() as u64;
@@ -794,13 +811,13 @@ impl<M: Memory> Ip<M> {
                 if (size < header) || (payload != size - header) {
                     return Err(SendRefusal::Arguments);
                 }
-                self.sendable4(r, s, d, size)
+                self.sendable4(r, u32::from_be_bytes(s), u32::from_be_bytes(d), size)
             }
             (Address::V6(s), Address::V6(d)) => {
                 if (size < 40) || (send_payload_length6(r) != size - 40) {
                     return Err(SendRefusal::Arguments);
                 }
-                self.sendable6(r, s, d, size)
+                self.sendable6(r, u128::from_be_bytes(s), u128::from_be_bytes(d), size)
             }
             _ => Err(SendRefusal::Arguments),
         }

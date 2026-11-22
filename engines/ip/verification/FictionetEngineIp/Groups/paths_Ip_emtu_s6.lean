@@ -47,10 +47,9 @@ def paths.Ip.emtu_s6
   (destination : Std.U128) :
   Result Std.U64
   := do
-  let o ←
-    paths.Ip.known_mtu engineMemoryInst self
-      (fictionet_core.addresses.Address.V6 source)
-      (fictionet_core.addresses.Address.V6 destination) 0#u8
+  let a ← fictionet_core.addresses.Address.v6 source
+  let a1 ← fictionet_core.addresses.Address.v6 destination
+  let o ← paths.Ip.known_mtu engineMemoryInst self a a1 0#u8
   match o with
   | none =>
     if self.config.discover6
@@ -88,9 +87,11 @@ def errors.Ip.send_error
     match destination with
     | fictionet_core.addresses.Address.V4 d =>
       let i1 ← 20#u64 + size
-      let i2 ← paths.Ip.emtu_s4 engineMemoryInst self s1 d 0#u8
+      let i2 ← lift (core.num.U32.from_be_bytes s1)
+      let i3 ← lift (core.num.U32.from_be_bytes d)
+      let i4 ← paths.Ip.emtu_s4 engineMemoryInst self i2 i3 0#u8
       let (self1, id) ←
-        if ipv6 || (¬ (i1 <= i2))
+        if ipv6 || (¬ (i1 <= i4))
         then ok (self, some 0#u16)
         else
           do
@@ -101,16 +102,16 @@ def errors.Ip.send_error
             | none => ok none
             | some id1 =>
               do
-              let i3 ← lift (UScalar.cast .U16 id1)
-              ok (some i3)
+              let i5 ← lift (UScalar.cast .U16 id1)
+              ok (some i5)
           ok (self2, o1)
       match id with
       | none => ok self1
       | some id1 =>
-        let i3 ← if ipv6
+        let i5 ← if ipv6
                    then ok 58#u8
                    else ok 1#u8
-        let i4 ← if ipv6
+        let i6 ← if ipv6
                    then ok self1.hop_limit
                    else ok self1.ttl
         let o ←
@@ -119,7 +120,7 @@ def errors.Ip.send_error
         | none => ok self1
         | some hop =>
           let (self2, outcome) ←
-            if i1 <= i2
+            if i1 <= i4
             then
               do
               let (outcome1, self3) ←
@@ -127,9 +128,9 @@ def errors.Ip.send_error
                   {
                     source,
                     destination,
-                    protocol := i3,
+                    protocol := i5,
                     tos := 0#u8,
-                    hop_limit := i4,
+                    hop_limit := i6,
                     dont_fragment := ipv6,
                     id := id1,
                     options := fictionet_interface_datagrams.Options4.NONE,
@@ -143,9 +144,9 @@ def errors.Ip.send_error
                   {
                     source,
                     destination,
-                    protocol := i3,
+                    protocol := i5,
                     tos := 0#u8,
-                    hop_limit := i4,
+                    hop_limit := i6,
                     dont_fragment := ipv6,
                     id := id1,
                     options := fictionet_interface_datagrams.Options4.NONE,
@@ -158,8 +159,8 @@ def errors.Ip.send_error
             | core.result.Result.Err _ => ok false
           if sent && ipv6
           then
-            let i5 ← self2.error_credit - 1000#u64
-            ok { self2 with error_credit := i5 }
+            let i7 ← self2.error_credit - 1000#u64
+            ok { self2 with error_credit := i7 }
           else ok self2
     | fictionet_core.addresses.Address.V6 _ => ok self
   | fictionet_core.addresses.Address.V6 s1 =>
@@ -167,9 +168,11 @@ def errors.Ip.send_error
     | fictionet_core.addresses.Address.V4 _ => ok self
     | fictionet_core.addresses.Address.V6 d =>
       let i1 ← 40#u64 + size
-      let i2 ← paths.Ip.emtu_s6 engineMemoryInst self s1 d
+      let i2 ← lift (core.num.U128.from_be_bytes s1)
+      let i3 ← lift (core.num.U128.from_be_bytes d)
+      let i4 ← paths.Ip.emtu_s6 engineMemoryInst self i2 i3
       let (self1, id) ←
-        if ipv6 || (¬ (i1 <= i2))
+        if ipv6 || (¬ (i1 <= i4))
         then ok (self, some 0#u16)
         else
           do
@@ -180,16 +183,16 @@ def errors.Ip.send_error
             | none => ok none
             | some id1 =>
               do
-              let i3 ← lift (UScalar.cast .U16 id1)
-              ok (some i3)
+              let i5 ← lift (UScalar.cast .U16 id1)
+              ok (some i5)
           ok (self2, o1)
       match id with
       | none => ok self1
       | some id1 =>
-        let i3 ← if ipv6
+        let i5 ← if ipv6
                    then ok 58#u8
                    else ok 1#u8
-        let i4 ← if ipv6
+        let i6 ← if ipv6
                    then ok self1.hop_limit
                    else ok self1.ttl
         let o ←
@@ -198,7 +201,7 @@ def errors.Ip.send_error
         | none => ok self1
         | some hop =>
           let (self2, outcome) ←
-            if i1 <= i2
+            if i1 <= i4
             then
               do
               let (outcome1, self3) ←
@@ -206,9 +209,9 @@ def errors.Ip.send_error
                   {
                     source,
                     destination,
-                    protocol := i3,
+                    protocol := i5,
                     tos := 0#u8,
-                    hop_limit := i4,
+                    hop_limit := i6,
                     dont_fragment := ipv6,
                     id := id1,
                     options := fictionet_interface_datagrams.Options4.NONE,
@@ -222,9 +225,9 @@ def errors.Ip.send_error
                   {
                     source,
                     destination,
-                    protocol := i3,
+                    protocol := i5,
                     tos := 0#u8,
-                    hop_limit := i4,
+                    hop_limit := i6,
                     dont_fragment := ipv6,
                     id := id1,
                     options := fictionet_interface_datagrams.Options4.NONE,
@@ -237,8 +240,8 @@ def errors.Ip.send_error
             | core.result.Result.Err _ => ok false
           if sent && ipv6
           then
-            let i5 ← self2.error_credit - 1000#u64
-            ok { self2 with error_credit := i5 }
+            let i7 ← self2.error_credit - 1000#u64
+            ok { self2 with error_credit := i7 }
           else ok self2
 
 /-- [fictionet_engine_ip::errors::{fictionet_engine_ip::engine::Ip<M, Clause0_Packet, Clause0_Packets, Clause0_Up, Clause0_Down, Clause0_Reassemblies, Clause0_Fragments, Clause0_Routes, Clause0_Paths, Clause0_Failed, Clause0_Ids, Clause0_Sent, Clause0_Buckets>}::report]:

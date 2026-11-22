@@ -181,13 +181,13 @@ impl<M: Memory> Ip<M> {
         let invoking = &w[..length];
         let (source, destination) = if ipv6 {
             (
-                Address::V6(crate::wire::be128(invoking, 8)),
-                Address::V6(crate::wire::be128(invoking, 8)),
+                Address::v6(crate::wire::be128(invoking, 8)),
+                Address::v6(crate::wire::be128(invoking, 8)),
             )
         } else {
             (
-                Address::V4(crate::wire::be32(invoking, 12)),
-                Address::V4(crate::wire::be32(invoking, 12)),
+                Address::v4(crate::wire::be32(invoking, 12)),
+                Address::v4(crate::wire::be32(invoking, 12)),
             )
         };
         let r = Report {

@@ -2,6 +2,7 @@ import RfcAcceptance
 import DnsFraming
 import DnsName
 import DnsTail
+import DnsChars
 
 /-! # DNS: the RFC acceptance test
 
@@ -264,6 +265,64 @@ def oneParam : List U8 := [0#u8, 1#u8, 0#u8, 0#u8]
     cases ht)
   (pin := 3336067261010301571)
 
+/-! ## Character-strings (RFC 1035 3.3.2, 3.3.14) -/
+
+/-- RDATA of empty character-strings: one, or two. -/
+def oneEmpty : List U8 := [0#u8]
+def twoEmpty : List U8 := [0#u8, 0#u8]
+
+theorem txt_one : ∃ v, Dns.decodeRData (List.map (fun b : U8 => UInt8.ofBitVec b.bv) oneEmpty) false []
+    (Dns.rdataFormat 16 0) 0 (0 + oneEmpty.length) = .ok v := by
+  rw [DnsChars.fmt_txt, DnsChars.rdata_txt]
+  refine ⟨by simp [oneEmpty], [[]], ?_⟩
+  rw [DnsChars.dcs_eq]
+  simp only [oneEmpty, List.map_cons, List.map_nil, List.length_cons, List.length_nil]
+  rw [ite_eq_left (by decide), ite_eq_left (by decide), DnsChars.dcs_eq, ite_eq_right (by decide)]
+  rfl
+
+theorem hinfo_two : ∃ v, Dns.decodeRData (List.map (fun b : U8 => UInt8.ofBitVec b.bv) twoEmpty) false []
+    (Dns.rdataFormat 13 0) 0 (0 + twoEmpty.length) = .ok v := by
+  rw [DnsChars.fmt_hinfo, DnsChars.rdata_hinfo, ← DnsChars.two_strings]
+  refine ⟨[[], []], ?_, rfl⟩
+  rw [DnsChars.dcs_eq]
+  simp only [twoEmpty, List.map_cons, List.map_nil, List.length_cons, List.length_nil]
+  rw [ite_eq_left (by decide), ite_eq_left (by decide), DnsChars.dcs_eq, ite_eq_left (by decide),
+    ite_eq_left (by decide), DnsChars.dcs_eq, ite_eq_right (by decide)]
+  rfl
+
+#rfc_acceptance DnsChars.txt_rfc
+  (witness := ⟨[], [], 0, [], rfl, 0#u16, 0#usize, 0#usize, zeros, rows, false, [], by scalar_tac,
+    by simp, trivial⟩)
+  (mutant dns_message.DataRule.byte := fun _ _ _ L B => ok (.Failed .Rdata, L, B))
+  (refutes := by
+    intro h
+    obtain ⟨rule, -, st, hf, hiff⟩ := h oneEmpty (List.map (fun b : U8 => UInt8.ofBitVec b.bv) oneEmpty)
+      0 [] (by simp) 0#u16 0#usize 0#usize zeros rows false [] (by simp [oneEmpty]; scalar_tac)
+      (by simp [oneEmpty]; scalar_tac)
+    obtain ⟨o', ho', -⟩ := DnsName.usize_succ 0#usize (by scalar_tac)
+    simp [oneEmpty, List.foldlM, ho'] at hf
+    subst hf
+    have := hiff.mpr txt_one
+    simp [dns_message.DataRule.finish] at this)
+  (pin := 15988334329449425019)
+
+#rfc_acceptance DnsChars.hinfo_rfc
+  (witness := ⟨[], [], 0, [], rfl, 0#u16, 0#usize, 0#usize, zeros, rows, false, [], by scalar_tac,
+    by simp, trivial⟩)
+  (mutant dns_message.DataRule.byte := fun _ _ _ L B => ok (.Failed .Rdata, L, B))
+  (refutes := by
+    intro h
+    obtain ⟨rule, -, st, hf, hiff⟩ := h twoEmpty (List.map (fun b : U8 => UInt8.ofBitVec b.bv) twoEmpty)
+      0 [] (by simp) 0#u16 0#usize 0#usize zeros rows false [] (by simp [twoEmpty]; scalar_tac)
+      (by simp [twoEmpty]; scalar_tac)
+    obtain ⟨o1, ho1, hv1⟩ := DnsName.usize_succ 0#usize (by scalar_tac)
+    obtain ⟨o2, ho2, -⟩ := DnsName.usize_succ o1 (by simp at hv1; scalar_tac)
+    simp [twoEmpty, List.foldlM, ho1, ho2] at hf
+    subst hf
+    have := hiff.mpr hinfo_two
+    simp [dns_message.DataRule.finish] at this)
+  (pin := 4594996233102738577)
+
 /-! ## Coverage -/
 
 #rfc_coverage (spec := DnsProtoSpec)
@@ -273,16 +332,25 @@ def oneParam : List U8 := [0#u8, 1#u8, 0#u8, 0#u8]
   Dns.tcpFrame => DnsFraming.write_tcpFrame
   Dns.frameOf => DnsFraming.write_frameOf
   Dns.decodeOptions => DnsFraming.options_step
+  -- The Rust header keeps ID and the flag octets as read and has no flag
+  -- accessors: `header_read` shows that decodeHeader of what it keeps is
+  -- decodeHeader of the message.
   Dns.decodeHeader => DnsFraming.header_read
   -- The codec: the message decoder and encoder, names, RDATA.
+  -- `DnsName`, `DnsTail` and `DnsChars` prove the one-octet steps
+  -- (`NameScan::byte`, `TailRule::byte`, `DataRule::byte`) against these
+  -- rules, folded by the theorems themselves. The reader drives them with
+  -- its own loops (`NameScan::run`, `ReadMessage::run_data`) and picks the
+  -- rule for each field; no theorem yet connects those, so the rules the
+  -- steps decide are not covered.
   Dns.decodeWith => not covered
   Dns.decode => not covered
   Dns.decodeLenient => not covered
   Dns.decodeQuestion => not covered
   Dns.decodeQuestions => not covered
-  Dns.decodeName => DnsName.name_field
-  Dns.readLabels => DnsName.name_field
-  Dns.suffixEntries => DnsName.name_field
+  Dns.decodeName => not covered
+  Dns.readLabels => not covered
+  Dns.suffixEntries => not covered
   Dns.decodeCharString => not covered
   Dns.decodeCharStrings => not covered
   Dns.expectEnd => not covered
@@ -290,15 +358,15 @@ def oneParam : List U8 := [0#u8, 1#u8, 0#u8, 0#u8]
   Dns.RDataFormat.legacy => not covered
   Dns.extensionLayout => not covered
   Dns.decodeRDataNames => not covered
-  Dns.typeBitmaps => DnsTail.bitmaps_rfc
-  Dns.svcParams => DnsTail.svc_params_rfc
+  Dns.typeBitmaps => not covered
+  Dns.svcParams => not covered
   Dns.decodeExtension => not covered
   Dns.decodeRData => not covered
   Dns.decodeRecord => not covered
   Dns.decodeRecords => not covered
   Dns.plainRRs => not covered
   Dns.optCount => not covered
-  Dns.Name.wireLength => DnsName.name_field
+  Dns.Name.wireLength => not covered
   Dns.optScan => not covered
   Dns.scanSection => not covered
   Dns.receivedQuestions => not covered

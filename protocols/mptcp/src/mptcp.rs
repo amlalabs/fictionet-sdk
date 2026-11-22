@@ -1,10 +1,12 @@
 //! Messages: MP_CAPABLE, MP_JOIN, DSS, ADD_ADDR, REMOVE_ADDR, MP_PRIO,
-//! MP_FAIL, MP_FASTCLOSE and MP_TCPRST, after RFC 8684. MP_CAPABLE also
-//! reads the key forms of RFC 6824.
+//! MP_FAIL, MP_FASTCLOSE, MP_TCPRST and MP_EXPERIMENTAL, after RFC 8684.
+//! MP_CAPABLE also reads the key forms of RFC 6824.
 //!
 //! Each parser reads one complete TCP option, including Kind and Length.
-//! Fields are assembled as bytes arrive; address identifiers are a codec
-//! span into the original option, suitable for inspecting captured packets.
+//! The octets are kept as they arrive, in the forty a TCP option can have,
+//! and decoded when Length of them are in; address identifiers and the
+//! experimental payload are a codec span into the original option, suitable
+//! for inspecting captured packets.
 //! The emitter derives Length and flags from the fields and clears reserved
 //! bits. Checksums and authentication fields are carried, not calculated:
 //! verifying them needs the connection's keys, mapping and payload.
@@ -87,6 +89,12 @@ pub enum Error {
     Value,
     /// A span is outside the supplied backing bytes.
     Span,
+    /// MP_CAPABLE sets the extensibility bit B, for which no layout is
+    /// defined (RFC 8684 §3.1, RFC 6824 §3.1).
+    Extensibility,
+    /// MP_CAPABLE names a version above 1 outside the SYN's form: only a SYN
+    /// proposes a higher version (RFC 8684 §3.1).
+    Version,
 }
 
 /// Key fields selected by MP_CAPABLE's length.
@@ -106,12 +114,13 @@ pub enum Keys {
     },
 }
 
-/// MP_CAPABLE version, capability bits and keys.
+/// MP_CAPABLE version, capability bits and keys. The extensibility bit B
+/// is no field: an option with B set has no defined layout and is refused
+/// (`Error::Extensibility`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Capable {
     pub version: u8,
     pub checksum_required: bool,
-    pub extensibility: bool,
     pub no_new_subflows: bool,
     pub algorithms: u8,
     pub keys: Keys,
@@ -152,13 +161,6 @@ impl Sequence {
         }
     }
 
-    fn acknowledgment_width(field: Option<Self>) -> u8 {
-        match field {
-            Some(sequence) => sequence.width(),
-            None => 0,
-        }
-    }
-
     fn push_byte(&mut self, byte: u8) {
         match self {
             Self::Short(value) => *value = (*value << 8) | u32::from(byte),
@@ -182,6 +184,21 @@ pub struct Dss {
     pub data_ack: Option<Sequence>,
     pub mapping: Option<Mapping>,
     pub data_fin: bool,
+}
+
+impl Capable {
+    /// Whether a sender may write this MP_CAPABLE (RFC 8684 §3.1, RFC 6824
+    /// §3.1): version 1, or version 0 with one key or both, and only bit H,
+    /// the one algorithm either version defines. Version 0 has no "no new
+    /// subflows" bit: there C is a crypto bit.
+    const fn sendable(&self) -> bool {
+        let v0 = self.version == 0;
+        let v0_keys = matches!(self.keys, Keys::Sender(_) | Keys::Both { .. });
+        (self.version <= VERSION)
+            & (self.algorithms == algorithm::HMAC_SHA256)
+            & !(v0 & self.no_new_subflows)
+            & !(v0 & !v0_keys)
+    }
 }
 
 impl Dss {
@@ -220,20 +237,38 @@ pub enum MptcpOption {
     Join(Join),
     Dss(Dss),
     AddAddr(AddAddr),
-    RemoveAddr { address_ids: Span },
-    Prio { backup: bool },
-    Fail { data_sequence_number: u64 },
-    FastClose { receiver_key: u64 },
-    TcpRst { transient: bool, reason: u8 },
+    RemoveAddr {
+        address_ids: Span,
+    },
+    Prio {
+        backup: bool,
+    },
+    Fail {
+        data_sequence_number: u64,
+    },
+    FastClose {
+        receiver_key: u64,
+    },
+    TcpRst {
+        transient: bool,
+        reason: u8,
+    },
+    /// MP_EXPERIMENTAL (subtype 0xf, RFC 8684 §7.2), reserved for private
+    /// use: the low nibble of the subtype octet and the octets after it,
+    /// counted from Kind. No layout is defined.
+    Experimental {
+        low_nibble: u8,
+        payload: Span,
+    },
 }
 
-/// Reads an option without holding its input or allocating scratch.
+/// Reads an option into the forty octets a TCP option can have, without
+/// holding its input, and decodes it once Length octets have arrived.
 #[derive(Clone, Copy, Debug)]
 pub struct Parser {
     at: u8,
     length: u8,
-    prefix: u8,
-    value: MptcpOption,
+    bytes: [u8; MAX_LEN],
     done: bool,
     out: Option<Result<Fed<MptcpOption>, Error>>,
 }
@@ -244,8 +279,7 @@ impl MptcpOption {
         Parser {
             at: 0,
             length: 0,
-            prefix: 0,
-            value: Self::Prio { backup: false },
+            bytes: [0; MAX_LEN],
             done: false,
             out: None,
         }
@@ -261,24 +295,11 @@ impl MptcpOption {
         out.put(&[KIND, 0])?;
         match *self {
             Self::Capable(c) => {
-                // v0 has no "no new subflows" bit: C is its sixth crypto bit.
-                let all = if c.version == 0 {
-                    algorithm::ALL_V0
-                } else {
-                    algorithm::ALL
-                };
-                if c.version > 15
-                    || c.extensibility
-                    || c.algorithms == 0
-                    || c.algorithms > all
-                    || (c.version == 0 && c.no_new_subflows)
-                    || (c.version == 0 && !matches!(c.keys, Keys::Sender(_) | Keys::Both { .. }))
-                {
+                if !c.sendable() {
                     return Err(Error::Value);
                 }
                 let flags = c.algorithms
                     | if c.checksum_required { CAPABLE_A } else { 0 }
-                    | if c.extensibility { CAPABLE_B } else { 0 }
                     | if c.no_new_subflows { CAPABLE_C } else { 0 };
                 out.put(&[c.version, flags])?;
                 match c.keys {
@@ -390,329 +411,344 @@ impl MptcpOption {
                 out.put(&receiver_key.to_be_bytes())?;
             }
             Self::TcpRst { transient, reason } => out.put(&[0x80 | u8::from(transient), reason])?,
+            Self::Experimental {
+                low_nibble,
+                payload,
+            } => {
+                let payload = payload.of(bytes).ok_or(Error::Span)?;
+                if low_nibble > 15 {
+                    return Err(Error::Value);
+                }
+                out.put(&[0xf0 | low_nibble])?;
+                out.put(payload)?;
+            }
         }
         out.finish()
     }
 }
 
-impl Parser {
-    fn start(&mut self, flags: u8) -> Result<(), Error> {
-        let low = self.prefix & LOW_FLAG != 0;
-        let seq = |long| {
-            if long {
-                Sequence::Long(0)
-            } else {
-                Sequence::Short(0)
-            }
-        };
-        self.value = match self.prefix >> 4 {
-            subtype::MP_CAPABLE => {
-                let version = self.prefix & 15;
-                // RFC 6824 §3.1: in v0, C through H are all crypto bits. RFC
-                // 8684 §3.1 takes C for "no new subflows" and leaves D to H.
-                let (algorithms, no_new_subflows) = if version == 0 {
-                    (flags & algorithm::ALL_V0, false)
-                } else {
-                    (flags & algorithm::ALL, flags & CAPABLE_C != 0)
-                };
-                if algorithms == 0 {
-                    return Err(Error::Value);
-                }
-                let keys = match self.length {
-                    4 => Keys::Absent,
-                    12 => Keys::Sender(0),
-                    20 => Keys::Both {
-                        sender: 0,
-                        receiver: 0,
-                    },
-                    22 | 24 => Keys::Data {
-                        sender: 0,
-                        receiver: 0,
-                        data_level_length: 0,
-                        checksum: if self.length == 24 { Some(0) } else { None },
-                    },
-                    _ => return Err(Error::Length),
-                };
-                if version == 0 && !matches!(keys, Keys::Sender(_) | Keys::Both { .. }) {
-                    return Err(Error::Length);
-                }
-                MptcpOption::Capable(Capable {
-                    version,
-                    checksum_required: flags & CAPABLE_A != 0,
-                    extensibility: flags & CAPABLE_B != 0,
-                    no_new_subflows,
-                    algorithms,
-                    keys,
-                })
-            }
-            subtype::MP_JOIN => MptcpOption::Join(match self.length {
-                12 => Join::Syn {
-                    backup: low,
-                    address_id: flags,
-                    token: 0,
-                    random: 0,
-                },
-                16 => Join::SynAck {
-                    backup: low,
-                    address_id: flags,
-                    hmac: [0; 8],
-                    random: 0,
-                },
-                24 => Join::Ack { hmac: [0; 20] },
-                _ => return Err(Error::Length),
-            }),
-            subtype::DSS => {
-                let data_ack = if flags & DSS_ACK != 0 {
-                    Some(seq(flags & DSS_LONG_ACK != 0))
-                } else {
-                    None
-                };
-                let ack_len = Sequence::acknowledgment_width(data_ack);
-                let has_mapping = flags & DSS_MAPPING != 0;
-                let dsn = seq(flags & DSS_LONG_DSN != 0);
-                let base = 4u8.saturating_add(ack_len);
-                let mapped = base.saturating_add(dsn.width()).saturating_add(6);
-                let checksum = match (has_mapping, self.length) {
-                    (false, n) if n == base => None,
-                    (true, n) if n == mapped => None,
-                    (true, n) if n == mapped.saturating_add(2) => Some(0),
-                    _ => return Err(Error::Length),
-                };
-                // RFC 8684 §3.3: F without M is a valid option, and its Data
-                // ACK stands. It carries no DATA_FIN, since a DATA_FIN needs a
-                // data sequence number to sit at (§3.3.3); only the emitter
-                // refuses to write one (`Dss::valid_fin`).
-                let data_fin = flags & DSS_DATA_FIN != 0;
-                let mapping = if has_mapping {
-                    Some(Mapping {
-                        data_sequence_number: dsn,
-                        subflow_sequence_number: 0,
-                        data_level_length: 0,
-                        checksum,
-                    })
-                } else {
-                    None
-                };
-                MptcpOption::Dss(Dss {
-                    data_ack,
-                    data_fin,
-                    mapping,
-                })
-            }
-            subtype::ADD_ADDR => {
-                let hmac = if low { None } else { Some([0; 8]) };
-                let address_len = self
-                    .length
-                    .checked_sub(if low { 4 } else { 12 })
-                    .ok_or(Error::Length)?;
-                let (address, port) = match address_len {
-                    4 => (Address::V4([0; 4]), None),
-                    6 => (Address::V4([0; 4]), Some(0)),
-                    16 => (Address::V6([0; 16]), None),
-                    18 => (Address::V6([0; 16]), Some(0)),
-                    _ => return Err(Error::Length),
-                };
-                MptcpOption::AddAddr(AddAddr {
-                    address_id: flags,
-                    address,
-                    port,
-                    hmac,
-                })
-            }
-            subtype::REMOVE_ADDR => {
-                if self.length < 4 {
-                    return Err(Error::Length);
-                }
-                MptcpOption::RemoveAddr {
-                    address_ids: Span {
-                        start: 3,
-                        end: usize::from(self.length),
-                    },
-                }
-            }
-            subtype::MP_PRIO => match self.length {
-                3 => MptcpOption::Prio { backup: low },
-                _ => return Err(Error::Length),
-            },
-            subtype::MP_FAIL => match self.length {
-                12 => MptcpOption::Fail {
-                    data_sequence_number: 0,
-                },
-                _ => return Err(Error::Length),
-            },
-            subtype::MP_FASTCLOSE => match self.length {
-                12 => MptcpOption::FastClose { receiver_key: 0 },
-                _ => return Err(Error::Length),
-            },
-            subtype::MP_TCPRST => match self.length {
-                4 => MptcpOption::TcpRst {
-                    transient: low,
-                    reason: flags,
-                },
-                _ => return Err(Error::Length),
-            },
-            _ => return Err(Error::Subtype),
-        };
-        Ok(())
-    }
+/// The octet of `bytes` at `at`; past the buffer, zero.
+const fn octet(bytes: &[u8; MAX_LEN], at: usize) -> u8 {
+    if at < MAX_LEN { bytes[at] } else { 0 }
+}
 
-    fn body(&mut self, byte: u8) -> Result<(), Error> {
-        let pos = self.at.checked_sub(4).ok_or(Error::Length)?;
-        match &mut self.value {
-            MptcpOption::Capable(c) => match &mut c.keys {
-                Keys::Absent => return Err(Error::Length),
-                Keys::Sender(sender) => *sender = (*sender << 8) | u64::from(byte),
-                Keys::Both { sender, receiver } => {
-                    let field = if pos < 8 { sender } else { receiver };
-                    *field = (*field << 8) | u64::from(byte);
-                }
-                Keys::Data {
-                    sender,
-                    receiver,
-                    data_level_length,
-                    checksum,
-                } => match pos {
-                    0..=7 => *sender = (*sender << 8) | u64::from(byte),
-                    8..=15 => *receiver = (*receiver << 8) | u64::from(byte),
-                    16..=17 => *data_level_length = (*data_level_length << 8) | u16::from(byte),
-                    _ => {
-                        let Some(sum) = checksum else {
-                            return Err(Error::Length);
-                        };
-                        *sum = (*sum << 8) | u16::from(byte);
-                    }
-                },
+/// The big-endian value of `width` octets of `bytes` from `start`, at most
+/// eight; octets past the buffer read as zero.
+fn be(bytes: &[u8; MAX_LEN], start: usize, width: usize) -> u64 {
+    let mut value = 0u64;
+    let mut i = 0;
+    while i < width {
+        value = (value << 8) | u64::from(octet(bytes, start.saturating_add(i)));
+        i += 1;
+    }
+    value
+}
+
+/// `N` octets of `bytes` from `start`; octets past the buffer read as zero.
+fn octets<const N: usize>(bytes: &[u8; MAX_LEN], start: usize) -> [u8; N] {
+    let mut out = [0; N];
+    let mut i = 0;
+    while i < N {
+        out[i] = octet(bytes, start.saturating_add(i));
+        i += 1;
+    }
+    out
+}
+
+/// A 4- or 8-octet sequence number from `start` (RFC 8684 §3.3, flags "a"
+/// and "m").
+fn sequence(bytes: &[u8; MAX_LEN], start: usize, long: bool) -> Sequence {
+    if long {
+        Sequence::Long(be(bytes, start, 8))
+    } else {
+        Sequence::Short(be(bytes, start, 4) as u32)
+    }
+}
+
+/// MP_CAPABLE, RFC 8684 §3.1 and RFC 6824 §3.1: the keys its Length
+/// selects.
+fn capable(bytes: &[u8; MAX_LEN], length: u8, version: u8, flags: u8) -> Result<Capable, Error> {
+    // RFC 6824 §3.1: in v0, C through H are all crypto bits. RFC 8684 §3.1
+    // takes C for "no new subflows" and leaves D to H.
+    let v0 = version == 0;
+    let algorithms = flags
+        & if v0 {
+            algorithm::ALL_V0
+        } else {
+            algorithm::ALL
+        };
+    if flags & CAPABLE_B != 0 {
+        return Err(Error::Extensibility);
+    }
+    if algorithms == 0 {
+        return Err(Error::Value);
+    }
+    if (version > VERSION) & (length != 4) {
+        return Err(Error::Version);
+    }
+    let keys = match length {
+        4 => Keys::Absent,
+        12 => Keys::Sender(be(bytes, 4, 8)),
+        20 => Keys::Both {
+            sender: be(bytes, 4, 8),
+            receiver: be(bytes, 12, 8),
+        },
+        22 | 24 => Keys::Data {
+            sender: be(bytes, 4, 8),
+            receiver: be(bytes, 12, 8),
+            data_level_length: be(bytes, 20, 2) as u16,
+            checksum: if length == 24 {
+                Some(be(bytes, 22, 2) as u16)
+            } else {
+                None
             },
-            MptcpOption::Join(Join::Syn { token, random, .. }) => {
-                let field = if pos < 4 { token } else { random };
-                *field = (*field << 8) | u32::from(byte);
-            }
-            MptcpOption::Join(Join::SynAck { hmac, random, .. }) => {
-                if pos < 8 {
-                    let Some(slot) = hmac.get_mut(usize::from(pos)) else {
-                        return Err(Error::Length);
-                    };
-                    *slot = byte;
-                } else {
-                    *random = (*random << 8) | u32::from(byte);
-                }
-            }
-            MptcpOption::Join(Join::Ack { hmac }) => {
-                let Some(slot) = hmac.get_mut(usize::from(pos)) else {
-                    return Err(Error::Length);
-                };
-                *slot = byte;
-            }
-            MptcpOption::Dss(d) => {
-                let ack_len = Sequence::acknowledgment_width(d.data_ack);
-                if pos < ack_len {
-                    let Some(ack) = &mut d.data_ack else {
-                        return Err(Error::Length);
-                    };
-                    ack.push_byte(byte);
-                } else {
-                    let Some(m) = &mut d.mapping else {
-                        return Err(Error::Length);
-                    };
-                    let pos = pos.saturating_sub(ack_len);
-                    let width = m.data_sequence_number.width();
-                    if pos < width {
-                        m.data_sequence_number.push_byte(byte);
-                    } else if pos < width.saturating_add(4) {
-                        m.subflow_sequence_number =
-                            (m.subflow_sequence_number << 8) | u32::from(byte);
-                    } else if pos < width.saturating_add(6) {
-                        m.data_level_length = (m.data_level_length << 8) | u16::from(byte);
-                    } else {
-                        let Some(sum) = &mut m.checksum else {
-                            return Err(Error::Length);
-                        };
-                        *sum = (*sum << 8) | u16::from(byte);
-                    }
-                }
-            }
-            MptcpOption::AddAddr(a) => {
-                let width = match a.address {
-                    Address::V4(_) => 4,
-                    Address::V6(_) => 16,
-                };
-                let pos = usize::from(pos);
-                if pos < width {
-                    match &mut a.address {
-                        Address::V4(octets) => {
-                            let Some(slot) = octets.get_mut(pos) else {
-                                return Err(Error::Length);
-                            };
-                            *slot = byte;
-                        }
-                        Address::V6(octets) => {
-                            let Some(slot) = octets.get_mut(pos) else {
-                                return Err(Error::Length);
-                            };
-                            *slot = byte;
-                        }
-                    }
-                } else {
-                    let pos = pos.saturating_sub(width);
-                    if a.port.is_some() & (pos < 2) {
-                        let Some(port) = &mut a.port else {
-                            return Err(Error::Length);
-                        };
-                        *port = (*port << 8) | u16::from(byte);
-                    } else {
-                        let pos = pos.saturating_sub(if a.port.is_some() { 2 } else { 0 });
-                        let Some(hmac) = &mut a.hmac else {
-                            return Err(Error::Length);
-                        };
-                        let Some(slot) = hmac.get_mut(pos) else {
-                            return Err(Error::Length);
-                        };
-                        *slot = byte;
-                    }
-                }
-            }
-            MptcpOption::Fail {
-                data_sequence_number: value,
-            }
-            | MptcpOption::FastClose {
-                receiver_key: value,
-            } => {
-                *value = (*value << 8) | u64::from(byte);
-            }
-            MptcpOption::RemoveAddr { .. } => {}
-            _ => return Err(Error::Length),
+        },
+        _ => return Err(Error::Length),
+    };
+    capable_keys(version, flags, algorithms, keys)
+}
+
+/// The rest of MP_CAPABLE once its keys are read: v0 has only the one-key
+/// and two-key forms (RFC 6824 §3.1), and no "no new subflows" bit.
+const fn capable_keys(
+    version: u8,
+    flags: u8,
+    algorithms: u8,
+    keys: Keys,
+) -> Result<Capable, Error> {
+    let v0_keys = matches!(keys, Keys::Sender(_) | Keys::Both { .. });
+    if (version == 0) & !v0_keys {
+        return Err(Error::Length);
+    }
+    Ok(Capable {
+        version,
+        checksum_required: flags & CAPABLE_A != 0,
+        no_new_subflows: (version != 0) & (flags & CAPABLE_C != 0),
+        algorithms,
+        keys,
+    })
+}
+
+/// MP_JOIN, RFC 8684 §3.2: the SYN, SYN/ACK or ACK form its Length selects.
+fn join(bytes: &[u8; MAX_LEN], length: u8, backup: bool, address_id: u8) -> Result<Join, Error> {
+    match length {
+        12 => Ok(Join::Syn {
+            backup,
+            address_id,
+            token: be(bytes, 4, 4) as u32,
+            random: be(bytes, 8, 4) as u32,
+        }),
+        16 => Ok(Join::SynAck {
+            backup,
+            address_id,
+            hmac: octets(bytes, 4),
+            random: be(bytes, 12, 4) as u32,
+        }),
+        24 => Ok(Join::Ack {
+            hmac: octets(bytes, 4),
+        }),
+        _ => Err(Error::Length),
+    }
+}
+
+/// DSS, RFC 8684 §3.3 Figure 9: "a" and "m" count only with "A" and "M",
+/// and the checksum is there when Length leaves room for it.
+fn dss(bytes: &[u8; MAX_LEN], length: u8, flags: u8) -> Result<Dss, Error> {
+    let has_ack = flags & DSS_ACK != 0;
+    let long_ack = flags & DSS_LONG_ACK != 0;
+    let ack_width: u8 = if has_ack {
+        if long_ack { 8 } else { 4 }
+    } else {
+        0
+    };
+    let data_ack = if has_ack {
+        Some(sequence(bytes, 4, long_ack))
+    } else {
+        None
+    };
+    // RFC 8684 §3.3: F without M is a valid option, and its Data ACK
+    // stands. It carries no DATA_FIN, since a DATA_FIN needs a data
+    // sequence number to sit at (§3.3.3); only the emitter refuses to write
+    // one (`Dss::valid_fin`).
+    let data_fin = flags & DSS_DATA_FIN != 0;
+    let base = 4 + ack_width;
+    if flags & DSS_MAPPING == 0 {
+        if length != base {
+            return Err(Error::Length);
         }
-        Ok(())
+        return Ok(Dss {
+            data_ack,
+            mapping: None,
+            data_fin,
+        });
+    }
+    let long_dsn = flags & DSS_LONG_DSN != 0;
+    let dsn_width: u8 = if long_dsn { 8 } else { 4 };
+    let mapped = base + dsn_width + 6;
+    if (length != mapped) & (length != mapped + 2) {
+        return Err(Error::Length);
+    }
+    let at = usize::from(base);
+    let dsn_end = at + usize::from(dsn_width);
+    Ok(Dss {
+        data_ack,
+        mapping: Some(Mapping {
+            data_sequence_number: sequence(bytes, at, long_dsn),
+            subflow_sequence_number: be(bytes, dsn_end, 4) as u32,
+            data_level_length: be(bytes, dsn_end + 4, 2) as u16,
+            checksum: if length == mapped {
+                None
+            } else {
+                Some(be(bytes, dsn_end + 6, 2) as u16)
+            },
+        }),
+        data_fin,
+    })
+}
+
+/// ADD_ADDR, RFC 8684 §3.4.1 Figure 12: Length tells the address family
+/// and the port; the truncated HMAC is there unless E marks an echo.
+fn add_addr(
+    bytes: &[u8; MAX_LEN],
+    length: u8,
+    echo: bool,
+    address_id: u8,
+) -> Result<AddAddr, Error> {
+    let hmac_width = if echo { 0 } else { 8 };
+    let Some(address_port) = length.checked_sub(4 + hmac_width) else {
+        return Err(Error::Length);
+    };
+    let v6 = address_port >= 16;
+    let address_width = if v6 { 16 } else { 4 };
+    if (address_port != address_width) & (address_port != address_width + 2) {
+        return Err(Error::Length);
+    }
+    let address = if v6 {
+        Address::V6(octets(bytes, 4))
+    } else {
+        Address::V4(octets(bytes, 4))
+    };
+    let port_at = 4 + usize::from(address_width);
+    let port = if address_port == address_width {
+        None
+    } else {
+        Some(be(bytes, port_at, 2) as u16)
+    };
+    let hmac = if echo {
+        None
+    } else {
+        Some(octets(bytes, 4 + usize::from(address_port)))
+    };
+    Ok(AddAddr {
+        address_id,
+        address,
+        port,
+        hmac,
+    })
+}
+
+/// The option of `length` octets in `bytes`, Kind and Length checked.
+fn decode(bytes: &[u8; MAX_LEN], length: u8) -> Result<MptcpOption, Error> {
+    let prefix = bytes[2];
+    // Length 3 has no fourth octet: the buffer holds 0 there.
+    let flags = bytes[3];
+    let low = prefix & LOW_FLAG != 0;
+    match prefix >> 4 {
+        subtype::MP_CAPABLE => match capable(bytes, length, prefix & 15, flags) {
+            Ok(c) => Ok(MptcpOption::Capable(c)),
+            Err(e) => Err(e),
+        },
+        subtype::MP_JOIN => match join(bytes, length, low, flags) {
+            Ok(j) => Ok(MptcpOption::Join(j)),
+            Err(e) => Err(e),
+        },
+        subtype::DSS => match dss(bytes, length, flags) {
+            Ok(d) => Ok(MptcpOption::Dss(d)),
+            Err(e) => Err(e),
+        },
+        subtype::ADD_ADDR => match add_addr(bytes, length, low, flags) {
+            Ok(a) => Ok(MptcpOption::AddAddr(a)),
+            Err(e) => Err(e),
+        },
+        subtype::REMOVE_ADDR => {
+            if length < 4 {
+                return Err(Error::Length);
+            }
+            Ok(MptcpOption::RemoveAddr {
+                address_ids: Span {
+                    start: 3,
+                    end: usize::from(length),
+                },
+            })
+        }
+        subtype::MP_PRIO => {
+            if length != 3 {
+                return Err(Error::Length);
+            }
+            Ok(MptcpOption::Prio { backup: low })
+        }
+        subtype::MP_FAIL => {
+            if length != 12 {
+                return Err(Error::Length);
+            }
+            Ok(MptcpOption::Fail {
+                data_sequence_number: be(bytes, 4, 8),
+            })
+        }
+        subtype::MP_FASTCLOSE => {
+            if length != 12 {
+                return Err(Error::Length);
+            }
+            Ok(MptcpOption::FastClose {
+                receiver_key: be(bytes, 4, 8),
+            })
+        }
+        subtype::MP_TCPRST => {
+            if length != 4 {
+                return Err(Error::Length);
+            }
+            Ok(MptcpOption::TcpRst {
+                transient: low,
+                reason: flags,
+            })
+        }
+        subtype::MP_EXPERIMENTAL => Ok(MptcpOption::Experimental {
+            low_nibble: prefix & 15,
+            payload: Span {
+                start: 3,
+                end: usize::from(length),
+            },
+        }),
+        _ => Err(Error::Subtype),
     }
 }
 
 impl Parser {
     fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
-        match self.at {
-            0 if byte != KIND => return Err(Error::Kind),
-            0 => {}
-            1 => {
-                if (byte < 3) | (byte > MAX_LEN as u8) {
-                    return Err(Error::Length);
-                }
-                self.length = byte;
+        if self.at == 0 {
+            if byte != KIND {
+                return Err(Error::Kind);
             }
-            2 => {
-                self.prefix = byte;
-                if self.length == 3 {
-                    self.start(0)?;
-                }
+        } else if self.at == 1 {
+            if (byte < 3) | (byte > MAX_LEN as u8) {
+                return Err(Error::Length);
             }
-            3 => self.start(byte)?,
-            _ => self.body(byte)?,
+            self.length = byte;
         }
-        self.finish_byte()
+        self.store(byte)
     }
 
-    fn finish_byte(&mut self) -> Result<(), Error> {
-        self.at = self.at.checked_add(1).ok_or(Error::Length)?;
+    fn store(&mut self, byte: u8) -> Result<(), Error> {
+        let Some(slot) = self.bytes.get_mut(usize::from(self.at)) else {
+            return Err(Error::Length);
+        };
+        *slot = byte;
+        self.at += 1;
         if self.at == self.length {
-            self.out = Some(Ok(Fed::Last(self.value)));
+            self.out = Some(match decode(&self.bytes, self.length) {
+                Ok(value) => Ok(Fed::Last(value)),
+                Err(error) => Err(error),
+            });
             self.done = true;
         }
         Ok(())
@@ -774,11 +810,6 @@ impl Parse for Parser {
                     Name::Is("checksum_required"),
                     place.at,
                     ViewValue::Flag(capable.checksum_required),
-                );
-                view.field(
-                    Name::Is("extensibility"),
-                    place.at,
-                    ViewValue::Flag(capable.extensibility),
                 );
                 view.field(
                     Name::Is("no_new_subflows"),
@@ -1011,6 +1042,18 @@ impl Parse for Parser {
                     ViewValue::Number(u128::from(*reason)),
                 );
             }
+            MptcpOption::Experimental {
+                low_nibble,
+                payload,
+            } => {
+                view.field(
+                    Name::Is("low_nibble"),
+                    place.at,
+                    ViewValue::Number(u128::from(*low_nibble)),
+                );
+                let span = place.span(*payload);
+                view.field(Name::Is("payload"), span, place.bytes(span));
+            }
         }
     }
 }
@@ -1117,7 +1160,6 @@ mod tests {
                     MptcpOption::Capable(Capable {
                         version: VERSION,
                         checksum_required: n != 0,
-                        extensibility: false,
                         no_new_subflows: n == 0,
                         algorithms: algorithm::HMAC_SHA256,
                         keys,
@@ -1235,6 +1277,38 @@ mod tests {
                 source,
             ));
         }
+        for (low_nibble, count) in [(0, 0), (9, 1), (15, MAX_LEN - 3)] {
+            let mut source = vec![0; 3];
+            source.extend((0..count).map(|i| i as u8));
+            values.push((
+                MptcpOption::Experimental {
+                    low_nibble,
+                    payload: Span {
+                        start: 3,
+                        end: source.len(),
+                    },
+                },
+                source,
+            ));
+        }
+        for keys in [
+            Keys::Sender(7),
+            Keys::Both {
+                sender: 7,
+                receiver: 8,
+            },
+        ] {
+            values.push((
+                MptcpOption::Capable(Capable {
+                    version: 0,
+                    checksum_required: true,
+                    no_new_subflows: false,
+                    algorithms: algorithm::HMAC_SHA256,
+                    keys,
+                }),
+                vec![],
+            ));
+        }
         values
     }
 
@@ -1292,17 +1366,31 @@ mod tests {
                 assert!(same_however_cut(MptcpOption::parser, &bad).is_err());
             }
         }
-        for subtype in 9..=15 {
+        // RFC 8684 §7.2: 0x9 to 0xe are unassigned.
+        for subtype in 9..=14 {
             assert!(same_however_cut(MptcpOption::parser, &[KIND, 4, subtype << 4, 0]).is_err());
         }
+        // RFC 8684 §3.1: only a SYN, Length 4, proposes a version above 1.
+        for length in [12u8, 20, 22, 24] {
+            let mut bytes = vec![0; usize::from(length)];
+            bytes[0] = KIND;
+            bytes[1] = length;
+            bytes[2] = 2;
+            bytes[3] = 1;
+            assert!(matches!(
+                same_however_cut(MptcpOption::parser, &bytes),
+                Err(Error::Version)
+            ));
+        }
+        assert!(same_however_cut(MptcpOption::parser, &[KIND, 4, 2, 1]).is_ok());
         Ok(())
     }
 
     #[test]
-    fn reserved_bits_are_ignored_and_capable_extensibility_is_receive_only() -> Result<(), Error> {
+    fn reserved_bits_are_ignored_and_capable_extensibility_is_refused() -> Result<(), Error> {
         for (value, backing) in samples() {
             let mask = match value {
-                MptcpOption::Capable(_) => 0,
+                MptcpOption::Capable(_) | MptcpOption::Experimental { .. } => 0,
                 MptcpOption::Join(_)
                 | MptcpOption::Prio { .. }
                 | MptcpOption::TcpRst { .. }
@@ -1317,65 +1405,63 @@ mod tests {
                     .all(|fed| fed.found() == value)
             );
         }
-        let capable = MptcpOption::Capable(Capable {
-            version: 1,
-            checksum_required: false,
-            extensibility: false,
-            no_new_subflows: false,
-            algorithms: 1,
-            keys: Keys::Absent,
-        });
-        let mut bytes = emit_in(capable.emitter(&[])?, 1);
-        *bytes.get_mut(3).ok_or(Error::Length)? |= CAPABLE_B;
-        for fed in same_however_cut(MptcpOption::parser, &bytes)? {
-            let value = fed.found();
+        // RFC 8684 §3.1 and RFC 6824 §3.1: B = 1 has no defined layout.
+        for (version, keys) in [(1, Keys::Absent), (0, Keys::Sender(7))] {
+            let capable = MptcpOption::Capable(Capable {
+                version,
+                checksum_required: false,
+                no_new_subflows: false,
+                algorithms: 1,
+                keys,
+            });
+            let mut bytes = emit_in(capable.emitter(&[])?, 1);
+            *bytes.get_mut(3).ok_or(Error::Length)? |= CAPABLE_B;
             assert!(matches!(
-                value,
-                MptcpOption::Capable(Capable {
-                    extensibility: true,
-                    ..
-                })
+                same_however_cut(MptcpOption::parser, &bytes),
+                Err(Error::Extensibility)
             ));
-            assert!(value.emitter(&[]).is_err());
         }
         Ok(())
     }
 
     #[test]
     fn capable_and_data_fin_constraints_are_enforced() {
-        for version in [0, 1, 15, 16] {
-            for algorithms in [0, 1, 31, 32] {
+        // RFC 8684 §3.1: a sender writes version 1 and bit H alone.
+        for version in [0, 1, 2, 15, 16] {
+            for algorithms in [0, 1, 3, 31, 32] {
                 let value = MptcpOption::Capable(Capable {
                     version,
                     algorithms,
                     checksum_required: false,
-                    extensibility: false,
                     no_new_subflows: false,
                     keys: Keys::Absent,
                 });
-                assert!(
-                    value.emitter(&[]).is_ok()
-                        == (version > 0 && version < 16 && algorithms > 0 && algorithms <= 31)
-                );
+                assert!(value.emitter(&[]).is_ok() == (version == 1 && algorithms == 1));
             }
         }
-        // RFC 6824 §3.1: v0 has six crypto bits, C to H, and no "no new
-        // subflows" bit.
+        // RFC 6824 §3.1: v0 has no "no new subflows" bit, and its SHA1-only
+        // sender sets H alone.
         for algorithms in [0, 1, 32, 63, 64] {
             for no_new_subflows in [false, true] {
                 let value = MptcpOption::Capable(Capable {
                     version: 0,
                     algorithms,
                     checksum_required: false,
-                    extensibility: false,
                     no_new_subflows,
                     keys: Keys::Sender(7),
                 });
-                assert!(
-                    value.emitter(&[]).is_ok()
-                        == (algorithms > 0 && algorithms <= 63 && !no_new_subflows)
-                );
+                assert!(value.emitter(&[]).is_ok() == (algorithms == 1 && !no_new_subflows));
             }
+        }
+        // RFC 8684 §7.2: the low nibble fits the subtype octet, and the
+        // payload the 40 octets of a TCP option.
+        let source = [0u8; 41];
+        for (low_nibble, end, ok) in [(15, 40, true), (16, 3, false), (0, 41, false)] {
+            let value = MptcpOption::Experimental {
+                low_nibble,
+                payload: Span { start: 3, end },
+            };
+            assert!(value.emitter(&source).is_ok() == ok);
         }
         let value = MptcpOption::Dss(Dss {
             data_ack: None,

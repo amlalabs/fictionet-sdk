@@ -16,6 +16,7 @@ public import FictionetProtoLink.Groups.ndp_option_fixed_PrefixBody
 public import FictionetProtoLink.Groups.ndp_option_fixed_MtuBody
 public import FictionetProtoLink.Groups.ndp_option_fixed_RedirectBody
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
+public import FictionetProtoLink.Groups.ndp_option_fixed_sent_prefix
 public import FictionetProtoLink.Groups.ndp_option_fixed_header
 public import FictionetProtoLink.Groups.ndp_option_SOURCE_LINK_LAYER
 public import FictionetProtoLink.Groups.ndp_option_TARGET_LINK_LAYER
@@ -87,7 +88,6 @@ def ndp.PutOption.new
     let s ← fictionet_codec.parse.Seq.new pa pa1
     ok (core.result.Result.Ok (ndp.PutOption.Link s))
   | ndp.NdOption.PrefixInformation «prefix» =>
-    let pa ← ndp.option_fixed.header ndp.option.PREFIX_INFORMATION 4#u8
     let i ← lift (core.convert.num.FromU8Bool.from «prefix».on_link)
     let i1 ← i <<< 7#i32
     let i2 ← lift (core.convert.num.FromU8Bool.from «prefix».autonomous)
@@ -97,8 +97,8 @@ def ndp.PutOption.new
     let u1 ← fictionet_pz.byteorder.U32.new «prefix».preferred_lifetime
     let u2 ← fictionet_pz.byteorder.U32.new 0#u32
     let a ← lift (core.num.U128.to_be_bytes «prefix».prefix)
-    let a1 ←
-      ndp.option_fixed.PrefixBody.pz_write
+    let r ←
+      ndp.option_fixed.sent_prefix
         {
           prefix_len := «prefix».prefix_len,
           flags := i4,
@@ -107,9 +107,26 @@ def ndp.PutOption.new
           reserved := u2,
           «prefix» := a
         }
-    let pa1 ← fictionet_codec.emit.PutArray.new a1
-    let s ← fictionet_codec.parse.Seq.new pa pa1
-    ok (core.result.Result.Ok (ndp.PutOption.Prefix s))
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let pa ← ndp.option_fixed.header ndp.option.PREFIX_INFORMATION 4#u8
+      let a1 ←
+        ndp.option_fixed.PrefixBody.pz_write
+          {
+            prefix_len := «prefix».prefix_len,
+            flags := i4,
+            valid_lifetime := u,
+            preferred_lifetime := u1,
+            reserved := u2,
+            «prefix» := a
+          }
+      let pa1 ← fictionet_codec.emit.PutArray.new a1
+      let s ← fictionet_codec.parse.Seq.new pa pa1
+      ok (core.result.Result.Ok (ndp.PutOption.Prefix s))
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        ndp.PutOption (core.convert.FromSame ndp.Error) residual
   | ndp.NdOption.RedirectedHeader span =>
     let o ← fictionet_codec.parse.Span.of span bytes
     let r ← core.option.Option.ok_or o ndp.Error.Span
