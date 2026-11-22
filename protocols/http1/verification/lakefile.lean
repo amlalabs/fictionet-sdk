@@ -147,6 +147,7 @@ package protoHttp1 where
 @[default_target] lean_lib Http1RfcStartWitness
 
 @[default_target] lean_lib Http1RfcRequestLine
+@[default_target] lean_lib Http1RfcScheme
 
 @[default_target] lean_lib Http1RfcRefute
 
@@ -169,6 +170,8 @@ package protoHttp1 where
 @[default_target] lean_lib Http1RfcHeadWitness
 
 @[default_target] lean_lib Http1RfcHeadVerdict
+
+@[default_target] lean_lib Http1BridgeLinesStep
 
 @[default_target] lean_lib Http1RfcLinesServer
 
@@ -193,3 +196,9 @@ package protoHttp1 where
 @[default_target] lean_lib Http1RfcChunkExt
 
 @[default_target] lean_lib Http1RfcBodyWitness
+
+@[default_target] lean_lib Http1BridgeH16
+
+@[default_target] lean_lib Http1RfcH16
+
+@[default_target] lean_lib Http1RfcClass

@@ -67,4 +67,10 @@ package protoModbus where
 
 @[default_target] lean_lib ModbusRfc
 
+@[default_target] lean_lib ModbusFileWrite
+
+@[default_target] lean_lib ModbusRequest
+
+@[default_target] lean_lib ModbusCoilsEmit
+
 @[default_target] lean_lib ModbusRfcCheck
