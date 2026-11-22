@@ -21,8 +21,6 @@ enum Expected {
     Invalid,
     /// The layout is defined and decodes to this value.
     Value(MptcpOption),
-    /// The RFC leaves the decoding open; `check` holds whatever is decoded.
-    Open(fn(&[u8], &MptcpOption) -> bool),
 }
 
 fn be64(bytes: &[u8]) -> u64 {
@@ -55,17 +53,8 @@ fn capable(wire: &[u8]) -> Expected {
     let flags = wire[3];
     if flags & 0x40 != 0 {
         // §3.1: with B = 1 "the length of the MP_CAPABLE option, and the
-        // meanings of bits D through H, may be altered". A decoder may refuse
-        // it or decode it, as long as B is not lost.
-        return Expected::Open(
-            |_, option| matches!(option, MptcpOption::Capable(c) if c.extensibility),
-        );
-    }
-    if version >= 2 {
-        // §3.1: a SYN may propose a higher version; no layout is given.
-        return Expected::Open(
-            |wire, option| matches!(option, MptcpOption::Capable(c) if c.version == wire[2] & 15),
-        );
+        // meanings of bits D through H, may be altered": no layout is given.
+        return Expected::Invalid;
     }
     let keys = match (version, length) {
         (0, 12) | (1, 12) => Keys::Sender(be64(&wire[4..])),
@@ -73,7 +62,8 @@ fn capable(wire: &[u8]) -> Expected {
             sender: be64(&wire[4..]),
             receiver: be64(&wire[12..]),
         },
-        (1, 4) => Keys::Absent,
+        // §3.1: only the SYN, Length 4, may propose a higher version.
+        (1..=15, 4) => Keys::Absent,
         (1, 22) | (1, 24) => Keys::Data {
             sender: be64(&wire[4..]),
             receiver: be64(&wire[12..]),
@@ -97,7 +87,6 @@ fn capable(wire: &[u8]) -> Expected {
     Expected::Value(MptcpOption::Capable(Capable {
         version,
         checksum_required: flags & 0x80 != 0,
-        extensibility: false,
         no_new_subflows,
         algorithms,
         keys,
@@ -239,7 +228,16 @@ fn rfc(wire: &[u8]) -> Expected {
             transient: wire[2] & 1 == 1,
             reason: wire[3],
         }),
-        // §7.2: 0x9..0xe unassigned; 0xf private use. Neither has a layout.
+        // §7.2: 0xf is MP_EXPERIMENTAL, private use with no layout: the low
+        // nibble and the octets after the subtype are carried as they are.
+        0xf => Expected::Value(MptcpOption::Experimental {
+            low_nibble: wire[2] & 15,
+            payload: Span {
+                start: 3,
+                end: length,
+            },
+        }),
+        // §7.2: 0x9..0xe are unassigned and have no layout.
         _ => Expected::Invalid,
     }
 }
@@ -249,7 +247,7 @@ fn rfc(wire: &[u8]) -> Expected {
 fn cleared(wire: &[u8], option: &MptcpOption) -> Vec<u8> {
     let mut out = wire.to_vec();
     match option {
-        MptcpOption::Capable(_) => {}
+        MptcpOption::Capable(_) | MptcpOption::Experimental { .. } => {}
         MptcpOption::Join(Join::Ack { .. }) => {
             out[2] &= 0xf0;
             out[3] = 0;
@@ -290,12 +288,6 @@ fn check(wire: &[u8], failures: &mut Vec<String>) {
         (Expected::Value(want), got) => failures.push(format!(
             "{wire:02x?}: RFC decodes {want:?}, codec gave {got:?}"
         )),
-        (Expected::Open(_), Err(_)) => {}
-        (Expected::Open(holds), Ok(value)) => {
-            if !holds(wire, &value) {
-                failures.push(format!("{wire:02x?}: decoded {value:?} loses a field"));
-            }
-        }
     }
 }
 
@@ -308,6 +300,13 @@ fn round_trip(wire: &[u8], value: &MptcpOption, failures: &mut Vec<String>) {
     {
         // §3.3.3: a DATA_FIN occupies one octet of the Data-Level Length;
         // a sender cannot write F without a mapping that has that octet.
+        return;
+    }
+    if let MptcpOption::Capable(c) = value
+        && (c.version > 1 || c.algorithms != 1)
+    {
+        // §3.1: a sender of this specification writes version 1 (or the v0
+        // forms) with bit H alone; other proposals are read, never written.
         return;
     }
     match emit(value, wire) {
@@ -454,7 +453,6 @@ fn packetdrill_option_forms() {
         MptcpOption::Capable(Capable {
             version: 1,
             checksum_required: flags & 0x80 != 0,
-            extensibility: false,
             no_new_subflows: flags & 0x20 != 0,
             algorithms: flags & 0x1f,
             keys,
@@ -748,27 +746,13 @@ fn packetdrill_forms_without_a_v1_layout() {
 }
 
 /// "mpcapable v1 flags 0x41 nokey" (v1_bind_tcpfallback_flagB.pkt): §3.1
-/// says the MP_CAPABLE in this SYN "MUST be silently ignored". The codec
-/// keeps B, so its user can.
+/// says the MP_CAPABLE in this SYN "MUST be silently ignored". B = 1 has no
+/// defined layout, so the codec refuses the option, and its user ignores it.
 #[test]
-fn packetdrill_flag_b_is_visible() {
+fn packetdrill_flag_b_is_refused() {
     for wire in [&[30u8, 4, 0x01, 0x41][..], &[30, 4, 0x01, 0xc1]] {
-        match parse(wire) {
-            Ok(MptcpOption::Capable(c)) => assert!(c.extensibility),
-            Ok(other) => panic!("decoded {other:?}"),
-            Err(_) => {}
-        }
+        assert_eq!(parse(wire), Err(Error::Extensibility));
     }
-    // A sender of this specification never writes B = 1 (§3.1).
-    let capable = Capable {
-        version: 1,
-        checksum_required: false,
-        extensibility: true,
-        no_new_subflows: false,
-        algorithms: 1,
-        keys: Keys::Absent,
-    };
-    assert!(emit(&MptcpOption::Capable(capable), &[]).is_err());
 }
 
 /// REMOVE_ADDR up to the TCP option limit: 37 identifiers (§3.4.2). Linux

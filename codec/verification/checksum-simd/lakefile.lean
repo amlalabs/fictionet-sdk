@@ -1,18 +1,19 @@
 import Lake
 open Lake DSL
 
--- What each codec parser and emitter reads and writes, in the wire
--- prelude's terms, proved over codec's translation. A package of its own,
--- so codec's proofs and the crates that require them are unchanged.
+-- The SIMD Internet checksum (`checksum::vector::internet_simd`) against
+-- RFC 1071, over codec's translation and the SIMD spec. A package of its
+-- own so that codec's proofs, and every package that requires them, do not
+-- depend on the SIMD spec.
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require coreProofs from "../../../core/verification"
 require codecProofs from ".."
 require simdSpec from "../../../simd/verification/spec"
 require wirePrelude from "../prelude"
 
-package codecMeaning where
+package codecChecksumSimd where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
-@[default_target] lean_lib CodecMeaning where
-  globs := #[.andSubmodules `CodecMeaning]
+@[default_target] lean_lib CodecChecksumSimd where
+  roots := #[`CodecChecksumSimd, `CodecChecksumSimdExamples]
