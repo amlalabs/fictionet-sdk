@@ -1,4 +1,4 @@
-import TcpModel.Times
+import TcpModel.Ends
 import TcpModel.Run
 
 /-! # The theorems can fail
@@ -17,7 +17,11 @@ proof of the real model uses.
   `.wire (.sent _)` breaks `ShapeOk`.
 * `sayEarly_fails`, `sayEarly_breaks`: a report stamped one millisecond
   before the step's time breaks `EntryTimesOk` after any entry made at the
-  step's time, and so from a state the model reaches. -/
+  step's time, and so from a state the model reaches.
+* `resetAsClose_breaks`: a reset by the peer reported as a normal close
+  breaks `CloseReportOk`.
+* `abortAsClose_breaks`: an ABORT whose deletion is entered as the user's
+  CLOSE breaks `AbortCallOk`. -/
 
 namespace TcpModel.Mutants
 
@@ -113,9 +117,54 @@ theorem sayEarly_breaks (cfg : HostConfig) (r : TcpProtoSpec.Report) :
   obtain ⟨p, hp, he⟩ := listening5_entry cfg
   exact ⟨_, .stepAbove 5 _ .init, p, hp, sayEarly_fails 5 r p.2.tcb (by decide) he⟩
 
+/-- A mutant reset step: the peer's reset is reported as a normal close. -/
+def resetAsClose (now : Nat) (x : Rx) (m : RecvMore) (t : Tcb) : Log :=
+  t.log ++ [.received x m, .report now .closedNormally]
+
+theorem resetAsClose_fails (now : Nat) (x : Rx) (m : RecvMore) (t : Tcb) (hx : x.d.action = .reset) :
+    ¬ CloseReportOk (resetAsClose now x m t) := by
+  intro h
+  rw [Ends.closeReportOk_iff] at h
+  have hy : (resetAsClose now x m t)[t.log.length]? = some (.received x m) := by
+    simp [resetAsClose]
+  have hz : (resetAsClose now x m t)[t.log.length + 1]? = some (.report now .closedNormally) := by
+    simp [resetAsClose]
+  obtain ⟨t', ht⟩ := (h _ _ _ hy hz).1 x m rfl hx
+  cases ht
+
+/-- The model with the mutant reset step fails `CloseReportOk` from a state
+it reaches. -/
+theorem resetAsClose_breaks (cfg : HostConfig) (now : Nat) (x : Rx) (m : RecvMore) (hx : x.d.action = .reset) :
+    ∃ s, Reach.Reachable cfg s ∧ ∃ p ∈ s.slots, ¬ CloseReportOk (resetAsClose now x m p.2.tcb) := by
+  obtain ⟨p, hp⟩ := List.exists_mem_of_ne_nil _ (listening_slots cfg)
+  exact ⟨_, listening_reachable cfg, p, hp, resetAsClose_fails now x m p.2.tcb hx⟩
+
+/-- A mutant ABORT: the deletion is entered as the user's CLOSE. -/
+def abortAsClose (now : Nat) (t : Tcb) : Log :=
+  t.log ++ [.user now .abort, .wire (.closed now .userClose)]
+
+theorem abortAsClose_fails (now : Nat) (t : Tcb) : ¬ AbortCallOk (abortAsClose now t) := by
+  intro h
+  have hpe : (t.log ++ [.user now .abort], (.wire (.closed now .userClose) : Entry Message)) ∈
+      prefixes (abortAsClose now t) := by
+    rw [show abortAsClose now t = (t.log ++ [.user now .abort]) ++ [.wire (.closed now .userClose)]
+      from by simp [abortAsClose], prefixes_concat]
+    exact List.mem_append_right _ (List.mem_singleton_self _)
+  have := h _ hpe (by simp [Entry.abortCall])
+  cases this
+
+/-- The model with the mutant ABORT fails `AbortCallOk` from a state it
+reaches. -/
+theorem abortAsClose_breaks (cfg : HostConfig) (now : Nat) :
+    ∃ s, Reach.Reachable cfg s ∧ ∃ p ∈ s.slots, ¬ AbortCallOk (abortAsClose now p.2.tcb) := by
+  obtain ⟨p, hp⟩ := List.exists_mem_of_ne_nil _ (listening_slots cfg)
+  exact ⟨_, listening_reachable cfg, p, hp, abortAsClose_fails now p.2.tcb⟩
+
 #print axioms overRead_fails
 #print axioms overRead_breaks
 #print axioms bareSent_breaks
 #print axioms sayEarly_breaks
+#print axioms resetAsClose_breaks
+#print axioms abortAsClose_breaks
 
 end TcpModel.Mutants
