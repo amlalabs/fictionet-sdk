@@ -183,10 +183,74 @@ theorem sent_header_others (header : ndp.Header)
     exact absurd rfl (h hop managed other lifetime reachable retrans)
   | _ => rfl
 
+/-- `sent_prefix` returns on every body. -/
+theorem sent_prefix_total (wire : ndp.option_fixed.PrefixBody) :
+    ∃ r, ndp.option_fixed.sent_prefix wire = ok r := by
+  unfold ndp.option_fixed.sent_prefix
+  simp only [lift, Pz.u32_get, bind_ok]
+  by_cases h4 : wire.prefix_len < 128#u8
+  · obtain ⟨v, hv, -⟩ := host_bits_spec wire h4
+    simp only [h4, ↓reduceIte, hv, bind_ok]
+    split_ifs <;> exact ⟨_, rfl⟩
+  · simp only [h4, ↓reduceIte]
+    split_ifs <;> exact ⟨_, rfl⟩
+
+/-- For a body with zero flag and reserved bits, `sent_prefix` passes
+exactly the bodies RFC 4861 section 4.6.2 lets a sender send: a Prefix
+Length of at most 128, the bits after it clear, and a Preferred Lifetime
+no greater than the Valid Lifetime. -/
+theorem sent_prefix_ok_iff (wire : ndp.option_fixed.PrefixBody)
+    (flags : wire.flags.val % 64 = 0) (reserved : (num32 wire.reserved).val = 0) :
+    ndp.option_fixed.sent_prefix wire = ok (.Ok ()) ↔
+      (wire.prefix_len.val ≤ 128 ∧ prefixValue wire % 2 ^ (128 - wire.prefix_len.val) = 0 ∧
+        (num32 wire.preferred_lifetime).val ≤ (num32 wire.valid_lifetime).val) := by
+  obtain ⟨big, bits, late⟩ := sent_prefix_refuses wire flags reserved
+  constructor
+  · intro h
+    have hlen : wire.prefix_len.val ≤ 128 := by
+      by_contra hc
+      rw [big (by omega)] at h
+      simp at h
+    have hbits : prefixValue wire % 2 ^ (128 - wire.prefix_len.val) = 0 := by
+      by_cases h128 : wire.prefix_len.val < 128
+      · by_contra hc
+        rw [bits h128 hc] at h
+        simp at h
+      · rw [show 128 - wire.prefix_len.val = 0 by omega]
+        exact Nat.mod_one _
+    refine ⟨hlen, hbits, ?_⟩
+    by_contra hc
+    rw [late hlen (fun _ => hbits) (by omega)] at h
+    simp at h
+  · rintro ⟨hlen, hbits, hlife⟩
+    exact sent_prefix_accepts wire flags reserved hlen (fun _ => hbits) hlife
+
+/-- Reading back what `u128::to_be_bytes` wrote gives the number. -/
+theorem be128_from_to (x : Std.U128) :
+    core.num.U128.from_be_bytes (core.num.U128.to_be_bytes x) = x := by
+  rw [UScalar.eq_equiv_bv_eq]
+  unfold core.num.U128.from_be_bytes
+  simp only [BitVec.fromBEBytes]
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_cast, BitVec.toNat_cast]
+  have hv : (core.num.U128.to_be_bytes x).val = x.bv.toBEBytes.map (@UScalar.mk UScalarTy.U8) := by
+    simp only [core.num.U128.to_be_bytes, Std.Array.from_val, UScalarTy.U8_numBits_eq]
+  rw [hv]
+  simp only [BitVec.toBEBytes]
+  have hm : ∀ l : List (BitVec 8), List.map U8.bv (List.map (@UScalar.mk UScalarTy.U8) l) = l := by
+    intro l; induction l with
+    | nil => rfl
+    | cons b l ih => simp only [List.map_cons, ih]
+  rw [hm, List.reverse_reverse]
+  rw [BitVec.fromLEBytes_toLEBytes (by decide), BitVec.toNat_cast]
+
 #print axioms sent_prefix_accepts
 #print axioms sent_prefix_refuses
 #print axioms sent_header_accepts
 #print axioms sent_header_refuses
 #print axioms sent_header_others
+#print axioms sent_prefix_total
+#print axioms sent_prefix_ok_iff
+#print axioms be128_from_to
 
 end LinkNdSender
