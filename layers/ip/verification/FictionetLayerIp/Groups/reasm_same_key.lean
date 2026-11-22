@@ -3,8 +3,10 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.reasm_Phase
-public import FictionetLayerIp.Groups.reasm_SLOTS
-public import FictionetLayerIp.Groups.reasm_Reassembly_open_loop
+public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.reasm_Reassembly
+public import FictionetLayerIp.Groups.reasm_Reassembly_slot
+public import FictionetLayerIp.Groups.reasm_Reassembly_first_free_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,18 +40,18 @@ def reasm.same_key (a : reasm.Key) (b : reasm.Key) : Result Bool := do
   ok ((((version && (a.source = b.source)) && (a.destination = b.destination))
     && (a.protocol = b.protocol)) && (a.id = b.id))
 
-/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<B>}::find]: loop 0:
+/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::find]: loop 0:
     Source: 'layers/ip/src/reasm.rs'
     Visibility: public -/
 @[rust_loop]
 def reasm.Reassembly.find_loop
-  {B : Type _} (self : reasm.Reassembly B) (key : reasm.Key)
-  («at» : Std.Usize) :
+  («at» : Std.Usize) (key : reasm.Key) (slots : Slice reasm.Slot)
+  (at1 : Std.Usize) :
   Result Std.Usize
   := do
-  if «at» < reasm.SLOTS
+  if at1 < «at»
   then
-    let slot ← Array.index_usize self.slots «at»
+    let slot ← Slice.index_usize slots at1
     let used ←
       match slot.phase with
       | reasm.Phase.Free => ok false
@@ -58,40 +60,51 @@ def reasm.Reassembly.find_loop
       | reasm.Phase.Held => ok false
     let b ← reasm.same_key slot.key key
     if used && b
-    then ok «at»
-    else let at1 ← «at» + 1#usize
-         reasm.Reassembly.find_loop self key at1
-  else ok reasm.SLOTS
+    then ok at1
+    else
+      let at2 ← at1 + 1#usize
+      reasm.Reassembly.find_loop «at» key slots at2
+  else ok «at»
 partial_fixpoint
 
-/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<B>}::find]:
+/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::find]:
     Source: 'layers/ip/src/reasm.rs'
     Visibility: public -/
-@[reducible]
 def reasm.Reassembly.find
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : reasm.Reassembly B) (key : reasm.Key) :
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (self : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (key : reasm.Key) :
   Result Std.Usize
   := do
-  reasm.Reassembly.find_loop self key 0#usize
+  let slots ←
+    memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref self.slots
+  reasm.Reassembly.find_loop self.count key slots 0#usize
 
 /-- [fictionet_layer_ip::v4::slot_for]:
     Source: 'layers/ip/src/v4.rs'
     Visibility: public -/
 def v4.slot_for
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (gathered : reasm.Reassembly B) (key : reasm.Key) (now : Std.U64)
-  (timeout_ms : Std.U64) :
-  Result (Std.Usize × (reasm.Reassembly B))
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
+  Type _} {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes)
+  (gathered : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (key : reasm.Key) (now : Std.U64) (timeout_ms : Std.U64) :
+  Result (Std.Usize × (reasm.Reassembly M Clause0_Addresses4
+    Clause0_Addresses6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes))
   := do
-  let found ←
-    reasm.Reassembly.find coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst gathered key
-  if found < reasm.SLOTS
+  let found ← reasm.Reassembly.find memoryMemoryInst gathered key
+  if found < gathered.count
   then
-    let s ← Array.index_usize gathered.slots found
+    let s ← reasm.Reassembly.slot memoryMemoryInst gathered found
     let b ←
       match s.phase with
       | reasm.Phase.Free => ok false
@@ -99,11 +112,10 @@ def v4.slot_for
       | reasm.Phase.Abandoned => ok true
       | reasm.Phase.Held => ok false
     if b
-    then ok (reasm.SLOTS, gathered)
+    then ok (gathered.count, gathered)
     else ok (found, gathered)
   else
     let i ← lift (core.num.U64.saturating_add now timeout_ms)
-    reasm.Reassembly.open coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst gathered key i
+    reasm.Reassembly.open memoryMemoryInst gathered key i
 
 end fictionet_layer_ip

@@ -21,7 +21,8 @@
 
 use fictionet_codec::parse::Span;
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::{Piece, Time};
 use fictionet_proto_http3::http3::{
     Error, Frame, Payload, Setting, StreamHeader, is_reserved, setting,
 };

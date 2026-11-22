@@ -5,6 +5,7 @@ public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetLayerLink.Groups.ndwire_IPV6_HEADER
 public import FictionetLayerLink.Groups.ndwire_LinkOption
 public import FictionetLayerLink.Groups.ArpOut
+public import FictionetLayerLink.Groups.Neighbour
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.MIN_FRAME
@@ -52,10 +53,17 @@ def ndwire.packet_len (out : ndwire.NdOut) : Result Std.Usize := do
   let i1 ← ndwire.IPV6_HEADER + i
   i1 + option
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::owed_len_of]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::owed_len_of]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
-def Link.owed_len_of (owed : Owed) : Result Std.Usize := do
+def Link.owed_len_of
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed) (owed : Owed) :
+  Result Std.Usize
+  := do
   match owed with
   | Owed.Arp _ => ok MIN_FRAME
   | Owed.Nd out => let i ← ndwire.packet_len out

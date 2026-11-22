@@ -38,26 +38,26 @@ def takeN (take : Fed → Result Fed) : Nat → Fed → Result Fed
 /-- One `next` call after an octet: a symbol is appended, an error stops the
 decoding, nothing leaves the symbols as they are. -/
 def takeOk (out : List UInt8) (d : huffman.Decode) : Result Fed := do
-  let (r, d) ← huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next d
+  let (r, d) ← huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next d
   match r with
   | none => ok (.ok (out, d))
   | some (.Ok s) => ok (.ok (out ++ [UInt8.ofNat s.val], d))
   | some (.Err e) => ok (.error (errorOf e))
 
 theorem takeOk_none {out : List UInt8} {d d' : huffman.Decode}
-    (h : huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next d = ok (none, d')) :
+    (h : huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next d = ok (none, d')) :
     takeOk out d = ok (.ok (out, d')) := by
   rw [takeOk, h, bind_ok]
   rfl
 
 theorem takeOk_sym {out : List UInt8} {d d' : huffman.Decode} {s : U8}
-    (h : huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next d = ok (some (.Ok s), d')) :
+    (h : huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next d = ok (some (.Ok s), d')) :
     takeOk out d = ok (.ok (out ++ [oct s], d')) := by
   rw [takeOk, h, bind_ok]
   rfl
 
 theorem takeOk_err {out : List UInt8} {d d' : huffman.Decode} {e : huffman.Error}
-    (h : huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next d = ok (some (.Err e), d')) :
+    (h : huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next d = ok (some (.Err e), d')) :
     takeOk out d = ok (.error (errorOf e)) := by
   rw [takeOk, h, bind_ok]
   rfl
@@ -97,7 +97,7 @@ theorem takeN_error (k : Nat) (e : HuffmanError) : takeN take k (.error e) = ok 
 
 include htake_ok in
 theorem takeN_none (k : Nat) (d : huffman.Decode) (acc : List UInt8)
-    (hn : huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next d = ok (none, d)) :
+    (hn : huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next d = ok (none, d)) :
     takeN take k (.ok (acc, d)) = ok (.ok (acc, d)) := by
   induction k with
   | zero => simp only [takeN, htake_ok, takeOk_none hn]
@@ -255,7 +255,7 @@ theorem decoder_rfc :
         Result (Except HuffmanError (List UInt8 × huffman.Decode)) := fun
       | .error e => ok (.error e)
       | .ok (out, d) => do
-        let (r, d) ← huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next d
+        let (r, d) ← huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next d
         match r with
         | none => ok (.ok (out, d))
         | some (.Ok s) => ok (.ok (out ++ [UInt8.ofNat s.val], d))

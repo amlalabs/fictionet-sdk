@@ -70,7 +70,7 @@ theorem byte_done (s : http3.ReadPair T) (hd : s.done = true) (b : U8) :
     http3.ReadPair.Insts.Fictionet_codecParseBytewise.full, hd]
 
 theorem next_eq (s : http3.ReadPair T) :
-    http3.ReadPair.Insts.Fictionet_coreSourceResultFedError.next s =
+    http3.ReadPair.Insts.Fictionet_codecMachineSourceResultFedError.next s =
       ok (s.out, { s with out := none }) := rfl
 
 /-- One octet of the first integer: still not whole, or whole and then

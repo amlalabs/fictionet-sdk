@@ -12,7 +12,10 @@
 
 use fictionet_interface_packets::LinkCast;
 
-/// How many datagrams are reassembled at once.
+use crate::memory::{Layout, Memory};
+
+/// How many datagrams are reassembled at once by default
+/// (`Limits::slots`).
 pub const SLOTS: usize = 4;
 /// The most octets of headers a slot keeps in front of the data: an IPv4
 /// header (at most sixty) or an IPv6 packet's Per-Fragment headers.
@@ -32,7 +35,7 @@ pub const fn slot_bytes(data_max: usize) -> usize {
 }
 
 /// The memory the layer needs to reassemble datagrams of up to `data_max`
-/// octets of data, [`SLOTS`] at once.
+/// octets of data, [`SLOTS`] at once (`layout` gives it for any number).
 #[must_use]
 pub const fn reassembly_bytes(data_max: usize) -> usize {
     SLOTS * slot_bytes(data_max)
@@ -111,7 +114,7 @@ pub struct Slot {
 }
 
 /// A slot holding nothing.
-const FREE: Slot = Slot {
+pub const FREE: Slot = Slot {
     phase: Phase::Free,
     key: Key {
         version: Version::V4,
@@ -150,38 +153,49 @@ pub enum Overlaps {
     Refused,
 }
 
-/// The datagrams in reassembly, in the caller's memory.
-pub struct Reassembly<B> {
-    /// The memory: [`SLOTS`] slots of [`slot_bytes`] each.
-    pub memory: B,
-    /// The slots.
-    pub slots: [Slot; SLOTS],
+/// The datagrams in reassembly, in the caller's memory: the slots and
+/// their octets, the arenas `M` names.
+pub struct Reassembly<M: Memory> {
+    /// The octets: `count` slots of [`slot_bytes`] each.
+    pub memory: M::Reassembly,
+    /// The slots, first `count`.
+    pub slots: M::Slots,
+    /// How many slots.
+    pub count: usize,
     /// The most data octets a slot holds.
     pub data_max: usize,
-    /// The slot handed up, or [`SLOTS`] for none.
+    /// The slot handed up, or `count` for none.
     pub holding: usize,
     /// The earliest deadline of a slot in use.
     pub earliest: u64,
 }
 
 /// The name the layer uses.
-pub type Reasm<B> = Reassembly<B>;
+pub type Reasm<M> = Reassembly<M>;
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>> Reassembly<B> {
-    /// Reassembly in `memory`: [`SLOTS`] slots, each as much data as fits.
+impl<M: Memory> Reassembly<M> {
+    /// Reassembly of `layout.slots` datagrams of up to `layout.data_max`
+    /// data octets, in `octets` and `slots`, every slot freed. (Not
+    /// `memory`: in the Lean translation a parameter named like a module
+    /// hides the module.)
     #[must_use]
-    pub fn new(memory: B) -> Self {
-        let per = memory.as_ref().len() / SLOTS;
-        let room = per.saturating_sub(HEAD);
-        let fit = room * 8 / 9 / 8 * 8;
-        let data_max = if fit > DATA_MAX { DATA_MAX } else { fit };
-        Self {
-            memory,
-            slots: [FREE; SLOTS],
-            data_max,
-            holding: SLOTS,
+    pub fn new(octets: M::Reassembly, slots: M::Slots, layout: &Layout) -> Self {
+        let mut reassembly = Self {
+            memory: octets,
+            slots,
+            count: layout.slots,
+            data_max: layout.data_max,
+            holding: layout.slots,
             earliest: u64::MAX,
-        }
+        };
+        reassembly.slots.as_mut().fill(FREE);
+        reassembly
+    }
+
+    /// The slot at `at`.
+    #[must_use]
+    pub fn slot(&self, at: usize) -> Slot {
+        self.slots.as_ref()[at]
     }
 
     /// Where slot `at` starts in the memory.
@@ -189,41 +203,49 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Reassembly<B> {
         at * slot_bytes(self.data_max)
     }
 
-    /// The slot in use for `key`, or [`SLOTS`].
+    /// The slot in use for `key`, or `count`.
     #[must_use]
-    pub const fn find(&self, key: &Key) -> usize {
+    pub fn find(&self, key: &Key) -> usize {
+        let slots = self.slots.as_ref();
         let mut at = 0;
-        while at < SLOTS {
-            let slot = &self.slots[at];
+        while at < self.count {
+            let slot = &slots[at];
             let used = matches!(slot.phase, Phase::Gathering | Phase::Abandoned);
             if used & same_key(&slot.key, key) {
                 return at;
             }
             at += 1;
         }
-        SLOTS
+        self.count
     }
 
-    /// A free slot opened for `key` until `deadline`, its blocks cleared;
-    /// or [`SLOTS`] when none is free.
-    pub fn open(&mut self, key: Key, deadline: u64) -> usize {
-        if self.data_max == 0 {
-            return SLOTS;
-        }
+    /// The first free slot, or `count`.
+    fn first_free(&self) -> usize {
+        let slots = self.slots.as_ref();
         let mut at = 0;
-        while at < SLOTS {
-            if matches!(self.slots[at].phase, Phase::Free) {
-                break;
+        while at < self.count {
+            if matches!(slots[at].phase, Phase::Free) {
+                return at;
             }
             at += 1;
         }
-        if at == SLOTS {
-            return SLOTS;
+        self.count
+    }
+
+    /// A free slot opened for `key` until `deadline`, its blocks cleared;
+    /// or `count` when none is free.
+    pub fn open(&mut self, key: Key, deadline: u64) -> usize {
+        if self.data_max == 0 {
+            return self.count;
+        }
+        let at = self.first_free();
+        if at == self.count {
+            return self.count;
         }
         let blocks = self.base(at) + HEAD + self.data_max;
         let end = blocks + self.data_max.div_ceil(8);
         self.memory.as_mut()[blocks..end].fill(0);
-        self.slots[at] = Slot {
+        self.slots.as_mut()[at] = Slot {
             phase: Phase::Gathering,
             key,
             deadline,
@@ -236,22 +258,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Reassembly<B> {
     }
 
     /// Frees slot `at`.
-    pub const fn free(&mut self, at: usize) {
-        self.slots[at].phase = Phase::Free;
+    pub fn free(&mut self, at: usize) {
+        self.slots.as_mut()[at].phase = Phase::Free;
         self.recount();
     }
 
     /// Gives up slot `at` until its deadline.
-    pub const fn abandon(&mut self, at: usize) {
-        self.slots[at].phase = Phase::Abandoned;
+    pub fn abandon(&mut self, at: usize) {
+        self.slots.as_mut()[at].phase = Phase::Abandoned;
     }
 
     /// Recomputes the earliest deadline.
-    const fn recount(&mut self) {
+    fn recount(&mut self) {
+        let slots = self.slots.as_ref();
         let mut earliest = u64::MAX;
         let mut at = 0;
-        while at < SLOTS {
-            let slot = &self.slots[at];
+        while at < self.count {
+            let slot = &slots[at];
             let used = matches!(slot.phase, Phase::Gathering | Phase::Abandoned);
             if used & (slot.deadline < earliest) {
                 earliest = slot.deadline;
@@ -264,8 +287,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Reassembly<B> {
     /// Whether slot `at` is gathering or abandoned and its deadline has
     /// come by `now`.
     #[must_use]
-    pub const fn expired(&self, at: usize, now: u64) -> bool {
-        let slot = &self.slots[at];
+    pub fn expired(&self, at: usize, now: u64) -> bool {
+        let slot = &self.slots.as_ref()[at];
         let used = matches!(slot.phase, Phase::Gathering | Phase::Abandoned);
         used & (slot.deadline <= now)
     }
@@ -295,8 +318,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Reassembly<B> {
         let data_at = self.base(at) + HEAD + start;
         self.memory.as_mut()[data_at..data_at + data.len()].copy_from_slice(data);
         self.memory.as_mut()[blocks + first..blocks + last].fill(1);
-        if end > self.slots[at].reach {
-            self.slots[at].reach = end;
+        let slot = &mut self.slots.as_mut()[at];
+        if end > slot.reach {
+            slot.reach = end;
         }
         Placed::In
     }
@@ -307,14 +331,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Reassembly<B> {
         let end = self.base(at) + HEAD;
         let start = end - headers.len();
         self.memory.as_mut()[start..end].copy_from_slice(headers);
-        self.slots[at].head = headers.len();
+        self.slots.as_mut()[at].head = headers.len();
     }
 
     /// Whether slot `at` holds its whole datagram: its headers, its end,
     /// and every block up to the end.
     #[must_use]
     pub fn complete(&self, at: usize) -> bool {
-        let slot = &self.slots[at];
+        let slot = &self.slots.as_ref()[at];
         if slot.head == 0 {
             return false;
         }
@@ -329,7 +353,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Reassembly<B> {
     /// the end (or up to the furthest end held, before the end is known).
     #[must_use]
     pub fn unit(&self, at: usize) -> &[u8] {
-        let slot = &self.slots[at];
+        let slot = &self.slots.as_ref()[at];
         let start = self.base(at) + HEAD - slot.head;
         let length = if slot.total == UNKNOWN {
             slot.reach
@@ -341,7 +365,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Reassembly<B> {
 
     /// The same, to change.
     pub fn unit_mut(&mut self, at: usize) -> &mut [u8] {
-        let slot = self.slots[at];
+        let slot = self.slots.as_ref()[at];
         let base = self.base(at);
         let length = if slot.total == UNKNOWN {
             slot.reach
@@ -352,27 +376,27 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Reassembly<B> {
     }
 
     /// Hands slot `at` up: it is held until `release`.
-    pub const fn hold(&mut self, at: usize) {
-        self.slots[at].phase = Phase::Held;
+    pub fn hold(&mut self, at: usize) {
+        self.slots.as_mut()[at].phase = Phase::Held;
         self.holding = at;
     }
 
     /// The datagram handed up, or nothing.
     #[must_use]
     pub fn held(&self) -> &[u8] {
-        if self.holding >= SLOTS {
+        if self.holding >= self.count {
             return &[];
         }
         self.unit(self.holding)
     }
 
     /// Lets the datagram handed up go.
-    pub const fn release(&mut self) {
+    pub fn release(&mut self) {
         let at = self.holding;
-        if at >= SLOTS {
+        if at >= self.count {
             return;
         }
-        self.holding = SLOTS;
+        self.holding = self.count;
         self.free(at);
     }
 
@@ -380,8 +404,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Reassembly<B> {
     /// 3.2: "IF MF = 0 THEN TDL <- TL-(IHL*4)+(FO*8)"), or a fragment
     /// with More Fragments set ending at `end`; answers whether the
     /// fragments still agree: one end, and nothing past it.
-    pub const fn ends(&mut self, at: usize, end: usize, more: bool) -> bool {
-        let slot = &mut self.slots[at];
+    pub fn ends(&mut self, at: usize, end: usize, more: bool) -> bool {
+        let slot = &mut self.slots.as_mut()[at];
         if more {
             return (slot.total == UNKNOWN) | (end <= slot.total);
         }
@@ -399,8 +423,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Reassembly<B> {
     /// answers whether the fragments may still be reassembled: not CE with
     /// Not-ECT (RFC 3168 section 5.3: "If both CE and Not-ECT codepoints
     /// are present ... the packet MUST be dropped").
-    pub const fn mark_ecn(&mut self, at: usize, code: u8) -> bool {
-        let slot = &mut self.slots[at];
+    pub fn mark_ecn(&mut self, at: usize, code: u8) -> bool {
+        let slot = &mut self.slots.as_mut()[at];
         slot.ecn |= 1 << (code & 3);
         (slot.ecn & 9) != 9
     }

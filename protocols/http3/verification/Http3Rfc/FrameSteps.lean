@@ -45,7 +45,7 @@ theorem byte_done (s : http3.ReadFrame) (h : s.at = .Done) (b : U8) : frByte s b
   simp [frByte, http3.ReadFrame.Insts.Fictionet_codecParseBytewise.byte, full_eq, h]
 
 theorem next_eq (s : http3.ReadFrame) :
-    http3.ReadFrame.Insts.Fictionet_coreSourceResultFedFrameError.next s =
+    http3.ReadFrame.Insts.Fictionet_codecMachineSourceResultFedFrameError.next s =
       ok (s.out, { s with out := none }) := rfl
 
 theorem settle_none (s : http3.ReadFrame) : http3.ReadFrame.settle s (.Ok none) = ok s := rfl
@@ -375,7 +375,7 @@ theorem finish_settings_whole (S : http3.ReadFrame) (h : S.header.kind.value.val
   simp only [http3.ReadFrame.finish, hk]
   split <;> (try (exfalso; simp (config := { decide := true }) at *; done))
   simp only [hend, Library.result_branch_ok, bind_ok, Library.option_take,
-    http3.ReadSettings.Insts.Fictionet_coreSourceResultFedSettingsError.next, uncurry_apply_pair,
+    http3.ReadSettings.Insts.Fictionet_codecMachineSourceResultFedSettingsError.next, uncurry_apply_pair,
     core.option.Option.ok_or, fictionet_codec.parse.Fed.found, http3.Settings.shifted,
     fictionet_codec.parse.Span.shifted, lift, hca, hcb, http3.SettingList.new,
     http3.ReadFrame.finish_frame, http3.Payload.fits]

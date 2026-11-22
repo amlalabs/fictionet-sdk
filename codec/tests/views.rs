@@ -8,7 +8,8 @@ use fictionet_codec::leb128::{Leb128, PutLeb128};
 use fictionet_codec::parse::{Be, Bytewise, Repeat, Seq, Span, Uint, Until, pull};
 use fictionet_codec::view::{Moved, Name, Place, Print, View, read};
 use fictionet_codec::{Fed, Flaw, Parse};
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_codec::{SM, Source};
+use fictionet_core::{Piece, Time};
 
 /// Every byte to the end of the input: a parser whose only output comes
 /// from `end`, with the span of the bytes it counted.

@@ -565,7 +565,7 @@ theorem found_eq {T : Type} (fed : fictionet_codec.parse.Fed T) :
     fictionet_codec.parse.Fed.found fed = ok (fedFound fed) := by cases fed <;> rfl
 
 theorem hp_next (hp : http2.HeaderParser) :
-    http2.HeaderParser.Insts.Fictionet_coreSourceResultFedFrameHeaderError.next hp =
+    http2.HeaderParser.Insts.Fictionet_codecMachineSourceResultFedFrameHeaderError.next hp =
       ok (hp.out, { hp with out := none }) := rfl
 
 /-- The overflow of `read` refuses every octet with `Length`. -/
@@ -891,7 +891,7 @@ theorem byte_eq (c : Cfg) (hc : c.Fits) (hh : c.state = .Header → c.hp.read.va
       simp [hp, hpm, http2.FrameParser.settle, parser_eq, refusal_toP, settleC]
 
 theorem next_eq (c : Cfg) :
-    http2.FrameParser.Insts.Fictionet_coreSourceResultFedFrameError.next c.toP =
+    http2.FrameParser.Insts.Fictionet_codecMachineSourceResultFedFrameError.next c.toP =
       ok (c.out, ({ c with out := none } : Cfg).toP) := rfl
 
 /-! ## The numbers stay in their fields -/

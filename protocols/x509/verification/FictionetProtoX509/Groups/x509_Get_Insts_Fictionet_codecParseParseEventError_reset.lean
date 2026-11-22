@@ -6,8 +6,8 @@ public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
 public import FictionetProtoX509.Groups.x509_PendingChecks
 public import FictionetProtoX509.Groups.x509_Get_Insts_Fictionet_codecParseParseEventError_end
-public import FictionetProtoX509.Groups.x509_Get_Insts_Fictionet_coreSMU8
-public import FictionetProtoX509.Groups.x509_Get_Insts_Fictionet_coreSourceResultFedEventError
+public import FictionetProtoX509.Groups.x509_Get_Insts_Fictionet_codecMachineSMU8
+public import FictionetProtoX509.Groups.x509_Get_Insts_Fictionet_codecMachineSourceResultFedEventError
 public import FictionetProtoX509.Groups.x509_Get_Insts_Fictionet_codecParseParseEventError_show
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,9 +41,9 @@ def x509.Get.Insts.Fictionet_codecParseParseEventError.reset
 @[reducible]
 def x509.Get.Insts.Fictionet_codecParseParseEventError :
   fictionet_codec.parse.Parse x509.Get x509.Event x509.Error := {
-  fictionet_coreSMSelfU8Inst := x509.Get.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    x509.Get.Insts.Fictionet_coreSourceResultFedEventError
+  machineSMSelfU8Inst := x509.Get.Insts.Fictionet_codecMachineSMU8
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    x509.Get.Insts.Fictionet_codecMachineSourceResultFedEventError
   «end» := x509.Get.Insts.Fictionet_codecParseParseEventError.end
   reset := x509.Get.Insts.Fictionet_codecParseParseEventError.reset
   «show» := fun {V : Type} (fictionet_codecviewViewInst :
