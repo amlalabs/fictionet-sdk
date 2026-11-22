@@ -44,6 +44,6 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare
   | some p =>
     let (len, network) := p
     let is ← send_of network
-    ok (some { len, requested := is }, self1)
+    ok (some { len, requested := is, least := 0#usize }, self1)
 
 end fictionet_layer_tcp

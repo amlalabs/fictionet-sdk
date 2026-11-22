@@ -25,5 +25,6 @@ structure Neighbour where
   address : Std.U32
   link : Array Std.U8 6#usize
   «until» : Std.U64
+  asked_at : Std.U64
 
 end fictionet_layer_link

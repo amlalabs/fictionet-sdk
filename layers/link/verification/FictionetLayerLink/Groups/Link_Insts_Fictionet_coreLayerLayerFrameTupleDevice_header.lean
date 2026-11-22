@@ -4,10 +4,15 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceFrames.Groups.Device
 public import FictionetInterfacePackets.Groups.Frame
-public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.Link
+public import FictionetLayerLink.Groups.HEADER
+public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.Link_destination
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameTupleDevice_wake
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameTupleDevice_wrap
+public import FictionetLayerLink.Groups.ndwire_write
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameTupleDevice_prepare
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameTupleDevice_want
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,12 +43,26 @@ def Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.header
     | Medium.Ethernet => ok (Medium.Ethernet, false)
     | Medium.Ip => ok (Medium.Ip, true)
   if b
-  then ok (some { len := 0#usize, requested := () })
+  then ok (some { len := 0#usize, requested := (), least := 0#usize })
   else
-    let o ←
-      Link.destination { self with medium := m } request.next_hop self.now
+    let o ← Link.destination { self with medium := m } request.next_hop
     match o with
     | none => ok none
-    | some _ => ok (some { len := HEADER, requested := () })
+    | some _ =>
+      ok (some { len := HEADER, requested := (), least := MIN_FRAME })
+
+/-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<()>, fictionet_interface_frames::Device> for fictionet_layer_link::Link}]
+    Source: 'layers/link/src/lib.rs' -/
+@[reducible]
+def Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice :
+  fictionet_core.layer.Layer Link (fictionet_interface_packets.Frame Unit)
+  fictionet_interface_frames.Device := {
+  header := Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.header
+  want := Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.want
+  prepare := Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.prepare
+  emit := Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.emit
+  wrap := Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.wrap
+  wake := Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.wake
+}
 
 end fictionet_layer_link
