@@ -152,10 +152,14 @@ def decoder.put_static
            ok (core.result.Result.Ok i, out1)
     | core.result.Result.Err error => ok (core.result.Result.Err error, out1)
 
-/-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Decoder}::put_indexed]:
+/-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Decoder<O, R>}::put_indexed]:
     Source: 'protocols/hpack/src/decoder.rs' -/
 def decoder.Decoder.put_indexed
-  (self : decoder.Decoder) (index : Std.U64) (whole : Bool)
+  {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef
+  O (Slice Std.U8)) (coreconvertAsMutOSliceU8Inst : core.convert.AsMut O (Slice
+  Std.U8)) (coreconvertAsRefRSliceRowInst : core.convert.AsRef R (Slice
+  table.Row)) (coreconvertAsMutRSliceRowInst : core.convert.AsMut R (Slice
+  table.Row)) (self : decoder.Decoder O R) (index : Std.U64) (whole : Bool)
   (out : decoder.Fields) :
   Result ((core.result.Result Std.Usize decoder.DecodeError) × decoder.Fields)
   := do
@@ -164,26 +168,38 @@ def decoder.Decoder.put_indexed
   else
     let i ← index - decoder.STATIC_LAST
     let newer ← i - 1#u64
-    let i1 ← table.Table.len self.table
+    let i1 ←
+      table.Table.len coreconvertAsRefOSliceU8Inst coreconvertAsMutOSliceU8Inst
+        coreconvertAsRefRSliceRowInst coreconvertAsMutRSliceRowInst self.table
     let i2 ← lift (UScalar.cast .U64 i1)
     if newer >= i2
     then ok (core.result.Result.Err decoder.DecodeError.Compression, out)
     else
       let i3 ← lift (UScalar.cast .Usize newer)
-      let o ← table.Table.row self.table i3
+      let o ←
+        table.Table.row coreconvertAsRefOSliceU8Inst
+          coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
+          coreconvertAsMutRSliceRowInst self.table i3
       match o with
       | none =>
         ok (core.result.Result.Err decoder.DecodeError.Compression, out)
       | some row =>
         let (r, out1) ←
-          decoder.Fields.extend_from out self.table row.start row.name
+          decoder.Fields.extend_from coreconvertAsRefOSliceU8Inst
+            coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
+            coreconvertAsMutRSliceRowInst out self.table row.start row.name
         match r with
         | core.result.Result.Ok _ =>
           if whole
           then
-            let value ← table.Table.value_start self.table row
+            let value ←
+              table.Table.value_start coreconvertAsRefOSliceU8Inst
+                coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
+                coreconvertAsMutRSliceRowInst self.table row
             let (r1, out2) ←
-              decoder.Fields.extend_from out1 self.table value row.value
+              decoder.Fields.extend_from coreconvertAsRefOSliceU8Inst
+                coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
+                coreconvertAsMutRSliceRowInst out1 self.table value row.value
             match r1 with
             | core.result.Result.Ok _ =>
               ok (core.result.Result.Ok row.name, out2)
@@ -193,11 +209,15 @@ def decoder.Decoder.put_indexed
         | core.result.Result.Err error =>
           ok (core.result.Result.Err error, out1)
 
-/-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Decoder}::name]:
+/-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Decoder<O, R>}::name]:
     Source: 'protocols/hpack/src/decoder.rs' -/
 def decoder.Decoder.name
-  (self : decoder.Decoder) (block : Slice Std.U8) (index : Std.U64)
-  («at» : Std.Usize) (out : decoder.Fields) :
+  {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef
+  O (Slice Std.U8)) (coreconvertAsMutOSliceU8Inst : core.convert.AsMut O (Slice
+  Std.U8)) (coreconvertAsRefRSliceRowInst : core.convert.AsRef R (Slice
+  table.Row)) (coreconvertAsMutRSliceRowInst : core.convert.AsMut R (Slice
+  table.Row)) (self : decoder.Decoder O R) (block : Slice Std.U8)
+  (index : Std.U64) («at» : Std.Usize) (out : decoder.Fields) :
   Result ((core.result.Result (Std.Usize × Std.Usize) decoder.DecodeError) ×
     decoder.Fields)
   := do
@@ -211,19 +231,27 @@ def decoder.Decoder.name
       ok (core.result.Result.Ok (i, «end»), out1)
     | core.result.Result.Err error => ok (core.result.Result.Err error, out1)
   else
-    let (r, out1) ← decoder.Decoder.put_indexed self index false out
+    let (r, out1) ←
+      decoder.Decoder.put_indexed coreconvertAsRefOSliceU8Inst
+        coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
+        coreconvertAsMutRSliceRowInst self index false out
     match r with
     | core.result.Result.Ok «name» =>
       ok (core.result.Result.Ok («name», «at»), out1)
     | core.result.Result.Err error => ok (core.result.Result.Err error, out1)
 
-/-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Decoder}::literal]:
+/-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Decoder<O, R>}::literal]:
     Source: 'protocols/hpack/src/decoder.rs' -/
 def decoder.Decoder.literal
-  (self : decoder.Decoder) (block : Slice Std.U8) (cursor : decoder.Cursor)
-  («prefix» : Std.U8) (indexing : hpack.Indexing) (out : decoder.Fields) :
-  Result ((core.result.Result Unit decoder.DecodeError) × decoder.Decoder ×
-    decoder.Cursor × decoder.Fields)
+  {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef
+  O (Slice Std.U8)) (coreconvertAsMutOSliceU8Inst : core.convert.AsMut O (Slice
+  Std.U8)) (coreconvertAsRefRSliceRowInst : core.convert.AsRef R (Slice
+  table.Row)) (coreconvertAsMutRSliceRowInst : core.convert.AsMut R (Slice
+  table.Row)) (self : decoder.Decoder O R) (block : Slice Std.U8)
+  (cursor : decoder.Cursor) («prefix» : Std.U8) (indexing : hpack.Indexing)
+  (out : decoder.Fields) :
+  Result ((core.result.Result Unit decoder.DecodeError) × (decoder.Decoder O
+    R) × decoder.Cursor × decoder.Fields)
   := do
   let r ←
     decoder.read_integer block cursor.at «prefix» self.limits.name_index
@@ -231,7 +259,10 @@ def decoder.Decoder.literal
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     let (i, i1) := val
-    let (r1, out1) ← decoder.Decoder.name self block i i1 out
+    let (r1, out1) ←
+      decoder.Decoder.name coreconvertAsRefOSliceU8Inst
+        coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
+        coreconvertAsMutRSliceRowInst self block i i1 out
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
@@ -250,8 +281,10 @@ def decoder.Decoder.literal
             let value ← i3 - «name»
             let s := alloc.vec.Vec.deref out3.octets
             let t ←
-              table.Table.insert self.table self.max_size s out.used «name»
-                value
+              table.Table.insert coreconvertAsRefOSliceU8Inst
+                coreconvertAsMutOSliceU8Inst coreconvertAsRefRSliceRowInst
+                coreconvertAsMutRSliceRowInst self.table self.max_size s
+                out.used «name» value
             ok (core.result.Result.Ok (), { self with table := t },
               { cursor with «at» := val2 }, out3)
           | core.result.Result.Err _ =>
