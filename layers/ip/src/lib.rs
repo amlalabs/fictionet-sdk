@@ -14,8 +14,8 @@ mod v4;
 mod v6;
 
 pub use icmp::{Icmp, MESSAGE_MAX, Message, QUEUE};
-pub use v4::{V4, header_ok4};
-pub use v6::V6;
+pub use v4::{HEADER as HEADER4, V4, header_ok4};
+pub use v6::{HEADER as HEADER6, V6};
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Header, Layer, PairRefusal};

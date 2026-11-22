@@ -133,17 +133,20 @@ and every Lean package that requires it.
   any protocol and no spec between two layers. `Calls.chain_lawful`: a
   `Chain` keeps each part's invariant with the parts `Linked` (what the
   lower handed up is what the upper took, what the lower took from above is
-  what the upper handed down). `Calls.pair_lawful`: a `Pair` keeps a
-  `Merge` of its parts by number (`Merge.belows_first`,
-  `Merge.belows_second`: each upper layer received exactly the items whose
-  number is its own). `chain_reach_joined`, `chain_pair_reach_joined` and
-  `stack_reach_joined` (`Chain l₁ (Chain l₂ (Pair u₁ u₂))`): from the
-  per-layer `Calls.MeetsRfc` alone, every state reached has each part's
-  log allowed by its own RFC spec and adjacent parts joined (`Joined`,
-  `JoinedPair`). `iface_reach_joined` is the shape `net/src/iface.rs`
-  builds, `Chain (Chain l₁ l₂) (Pair u₁ u₂)`: there `Chain::refused` drops a
-  refusal from the pair (`chain_refused_keeps`), so `l₂` takes from above
-  only the units the pair handed down.
+  what the upper handed down, refusals included). `Calls.chain_answers`: a
+  `Chain` takes a refusal of what it handed up as its upper layer does
+  (`Chain::refused` hands it on for the octets kept in `passed`), so chains
+  nest on either side. `Calls.pair_lawful`: a `Pair` keeps a `Merge` of
+  its parts by number (`Merge.belows_first`, `Merge.belows_second`: each
+  upper layer received exactly the items whose number is its own);
+  `Calls.pair_answers`: a refusal from above goes to the layer the unit
+  went to, and one naming the other layer is dropped (`Merge.dropped`).
+  `chain_reach_joined`, `chain_pair_reach_joined`, `stack_reach_joined`
+  (`Chain l₁ (Chain l₂ (Pair u₁ u₂))`) and `iface_reach_joined`
+  (`Chain (Chain l₁ l₂) (Pair u₁ u₂)`, the shape `net/src/iface.rs`
+  builds): from the per-layer `Calls.MeetsRfc` alone, every state reached
+  has each part's log allowed by its own RFC spec and adjacent parts
+  joined, refusals included (`Joined`, `JoinedPair`).
 - `rfc-form/`: `rfc/link`, `rfc/udp`, `rfc/ip` and `rfc/tcp` read as `Rfc`,
   each as it is, a package of its own (`RfcFormLink.lean` and the others).
   `Link.handsUp_refines`: a worked engine spec, the link's receive path,

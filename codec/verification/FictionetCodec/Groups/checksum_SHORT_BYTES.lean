@@ -20,6 +20,6 @@ set_option maxRecDepth 8192
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::SHORT_BYTES]
     Source: 'codec/src/checksum.rs' -/
-@[global_simps, irreducible] def checksum.SHORT_BYTES : Std.Usize := 72#usize
+@[global_simps, irreducible] def checksum.SHORT_BYTES : Std.Usize := 128#usize
 
 end fictionet_codec

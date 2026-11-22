@@ -11,6 +11,7 @@ public import FictionetProtoTcp.Groups.segment_SackBlock
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.segment_put16
 public import FictionetProtoTcp.Groups.segment_put32
+public import FictionetProtoTcp.Groups.segment_put64
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -83,15 +84,18 @@ def segment.put_options
     | none => ok (bytes2, at1)
     | some stamps =>
       do
-      let bytes4 ← Slice.update bytes2 at1 segment.TIMESTAMPS
-      let i ← at1 + 1#usize
-      let bytes5 ← Slice.update bytes4 i 10#u8
-      let i1 ← at1 + 2#usize
-      let bytes6 ← segment.put32 bytes5 i1 stamps.value
-      let i2 ← at1 + 6#usize
-      let bytes7 ← segment.put32 bytes6 i2 stamps.echo
+      let i ← lift (core.convert.num.FromU16U8.from segment.TIMESTAMPS)
+      let i1 ← i <<< 8#i32
+      let i2 ← i1 + 10#u16
+      let bytes4 ← segment.put16 bytes2 at1 i2
+      let i3 ← at1 + 2#usize
+      let i4 ← lift (core.convert.num.FromU64U32.from stamps.value)
+      let i5 ← i4 <<< 32#i32
+      let i6 ← lift (core.convert.num.FromU64U32.from stamps.echo)
+      let i7 ← i5 + i6
+      let bytes5 ← segment.put64 bytes4 i3 i7
       let at3 ← at1 + 10#usize
-      ok (bytes7, at3)
+      ok (bytes5, at3)
   let b ←
     match options.sack_permitted with
     | segment.Permitted.No => ok false
