@@ -13,7 +13,9 @@ stated against the message layout of `rfc/ip`: `icmp4Meaning`,
 The reader ends at the header: the message's data is the caller's, as is
 the checksum over the whole message (`.badChecksum`), and the octets after
 a fixed-length message (`.trailingOctets`). It reads every type RFC 792 and
-RFC 4443 define; a type the spec decodes as unknown it refuses (`Type`). -/
+RFC 4443 define, and any other type as an unknown message whose header is
+its type, code and checksum, as the spec decodes it (`.unknown`,
+`.otherError`, `.otherInformational`). It refuses no type. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_ip FictionetSpec.Ip
@@ -37,7 +39,7 @@ structure Pre (fam : icmp.Family) (l : List U8) (s : icmp.ReadHeader) : Prop whe
   out : s.out = none
   bytes : ∀ i, i < l.length → s.bytes.val[i]! = l[i]!
   start : l = [] → s.length = 8#usize
-  length : ∀ t, l.head? = some t → icmp.header_length fam t = ok (.Ok s.length)
+  length : ∀ t, l.head? = some t → icmp.header_length fam t = ok s.length
 
 theorem pre_parser (fam : icmp.Family) :
     icmp.Header.parser fam ⦃ s => Pre fam [] s ⦄ := by
@@ -78,9 +80,9 @@ theorem usize_ne (x y : Usize) : (x != y) = !decide (x.val = y.val) := by
   · have hne : x ≠ y := fun e => h (by rw [e])
     simp [hne, h]
 
-/-- The header lengths the reader knows. -/
+/-- The header lengths of the reader. -/
 theorem header_length_cases (fam : icmp.Family) (t : U8) (L : Usize)
-    (h : icmp.header_length fam t = ok (.Ok L)) : L = 8#usize ∨ L = 20#usize := by
+    (h : icmp.header_length fam t = ok L) : L = 4#usize ∨ L = 8#usize ∨ L = 20#usize := by
   unfold icmp.header_length at h
   split at h <;> split at h <;> simp_all
 
@@ -122,21 +124,21 @@ theorem fold_full (s : icmp.ReadHeader) (hs : s.done = true) (l : List U8) :
     simp [this, ih]
 
 theorem length_unique {fam : icmp.Family} {t : U8} {a b : Usize}
-    (ha : icmp.header_length fam t = ok (.Ok a)) (hb : icmp.header_length fam t = ok (.Ok b)) :
+    (ha : icmp.header_length fam t = ok a) (hb : icmp.header_length fam t = ok b) :
     a = b := by
   rw [ha] at hb
   simpa using hb
 
 /-- The first octet of a header the reader knows. -/
 theorem step0 {fam : icmp.Family} {s : icmp.ReadHeader} (hs : Pre fam [] s) (x : U8) {L : Usize}
-    (hL : icmp.header_length fam x = ok (.Ok L)) :
+    (hL : icmp.header_length fam x = ok L) :
     byte s x ⦃ s' => Pre fam [x] s' ⦄ := by
   have h0 : s.have = 0#usize := UScalar.eq_of_val_eq (by simpa using hs.have_eq)
   have hcase := header_length_cases fam x L hL
   unfold byte icmp.ReadHeader.Insts.Fictionet_codecParseBytewise.byte
   simp only [full_pre hs, bind_ok, Bool.false_eq_true, ↓reduceIte]
   rw [advance s x (by rw [h0]; decide)]
-  have hne : (1 : Nat) ≠ L.val := by rcases hcase with rfl | rfl <;> simp
+  have hne : (1 : Nat) ≠ L.val := by rcases hcase with rfl | rfl | rfl <;> simp
   simp [icmp.ReadHeader.header_byte, h0, hs.family, hL, core.result.Result.Insts.CoreOpsTry.branch,
     icmp.ReadHeader.finish_byte, lift, checked_add_one 0#usize (by decide), core.option.Option.ok_or,
     usize_ne, hne]
@@ -178,7 +180,7 @@ theorem step1 {fam : icmp.Family} {t : U8} {s : icmp.ReadHeader} (hs : Pre fam [
     byte s x ⦃ s' => Pre fam [t, x] s' ⦄ := by
   have h1 : s.have = 1#usize := UScalar.eq_of_val_eq (by simpa using hs.have_eq)
   have hcase := header_length_cases fam t s.length (hs.length t rfl)
-  have hne : (2 : Nat) ≠ s.length.val := by rcases hcase with h | h <;> rw [h] <;> simp
+  have hne : (2 : Nat) ≠ s.length.val := by rcases hcase with h | h | h <;> rw [h] <;> simp
   have hidx : Array.index_usize
       (Array.from_slice s.bytes ((Array.to_slice s.bytes).set_opt 1#usize (some x))) 0#usize =
       ok t := by
@@ -208,7 +210,7 @@ theorem stepN {fam : icmp.Family} {l : List U8} {s : icmp.ReadHeader} (hs : Pre 
     | nil => simp at two
     | cons t rest => exact ⟨t, rest, rfl⟩
   have hcase := header_length_cases fam t s.length (hs.length t rfl)
-  have hlen : s.length.val ≤ 20 := by rcases hcase with h | h <;> rw [h] <;> simp
+  have hlen : s.length.val ≤ 20 := by rcases hcase with h | h | h <;> rw [h] <;> simp
   have hl : (t :: rest).length < 20 := by omega
   have hk : s.have.val = (t :: rest).length := hs.have_eq
   have hk2 : 2 ≤ s.have.val := by omega
@@ -227,19 +229,14 @@ theorem stepN {fam : icmp.Family} {l : List U8} {s : icmp.ReadHeader} (hs : Pre 
   rw [← ht]
   exact hs.length t rfl
 
-/-- A type the reader knows gives a message. -/
-theorem read_ok (fam : icmp.Family) (b : Std.Array U8 20#usize) {L : Usize}
-    (hL : icmp.header_length fam b.val[0]! = ok (.Ok L)) :
-    ∃ msg, icmp.read_message fam b = ok (.Ok msg) := by
+/-- Every header gives a message. -/
+theorem read_ok (fam : icmp.Family) (b : Std.Array U8 20#usize) :
+    ∃ msg, icmp.read_message fam b = ok msg := by
   unfold icmp.read_message
   simp (disch := decide) only [lift, bind_ok, Pz.arr_index]
-  generalize ht : b.val[0]! = t at hL
-  have ht' : b.val[(0#usize : Usize).val]! = t := ht
-  rw [ht']
-  unfold icmp.header_length at hL
-  cases fam <;> simp only at hL ⊢ <;> split at hL <;>
+  cases fam <;> simp only <;> split <;>
     first
-    | (simp at hL; done)
+    | (simp; done)
     | (simp [icmp.next_hop_mtu]; done)
     | (simp [icmp.next_hop_mtu]; split <;> simp)
 
@@ -248,7 +245,7 @@ buffer holds. -/
 theorem stepLast {fam : icmp.Family} {l : List U8} {s : icmp.ReadHeader} (hs : Pre fam l s)
     (x : U8) (two : 2 ≤ l.length) (last : l.length + 1 = s.length.val) :
     byte s x ⦃ s' => ∃ msg, (∀ i, i < (l ++ [x]).length → s'.bytes.val[i]! = (l ++ [x])[i]!) ∧
-      icmp.read_message fam s'.bytes = ok (.Ok msg) ∧ s'.done = true ∧
+      icmp.read_message fam s'.bytes = ok msg ∧ s'.done = true ∧
       s'.out = some (.Ok (.Last
         { checksum := core.num.U16.from_be_bytes (Std.Array.make 2#usize [s'.bytes.val[2]!, s'.bytes.val[3]!]),
           message := msg })) ⦄ := by
@@ -258,7 +255,7 @@ theorem stepLast {fam : icmp.Family} {l : List U8} {s : icmp.ReadHeader} (hs : P
     | cons t rest => exact ⟨t, rest, rfl⟩
   have hL := hs.length t rfl
   have hcase := header_length_cases fam t s.length hL
-  have hlen : s.length.val ≤ 20 := by rcases hcase with h | h <;> rw [h] <;> simp
+  have hlen : s.length.val ≤ 20 := by rcases hcase with h | h | h <;> rw [h] <;> simp
   have hl : (t :: rest).length < 20 := by omega
   have hk : s.have.val = (t :: rest).length := hs.have_eq
   have hk2 : 2 ≤ s.have.val := by omega
@@ -268,7 +265,7 @@ theorem stepLast {fam : icmp.Family} {l : List U8} {s : icmp.ReadHeader} (hs : P
   have pre := stored_prefix hs x hl
   have h0 : (Array.from_slice s.bytes ((Array.to_slice s.bytes).set_opt s.have (some x))).val[0]! = t := by
     rw [pre 0 (by simp)]; simp
-  obtain ⟨msg, hmsg⟩ := read_ok fam _ (by rw [h0]; exact hL)
+  obtain ⟨msg, hmsg⟩ := read_ok fam (Array.from_slice s.bytes ((Array.to_slice s.bytes).set_opt s.have (some x)))
   unfold byte icmp.ReadHeader.Insts.Fictionet_codecParseBytewise.byte
   simp only [full_pre hs, bind_ok, Bool.false_eq_true, ↓reduceIte]
   rw [advance s x (by omega)]
@@ -279,17 +276,6 @@ theorem stepLast {fam : icmp.Family} {l : List U8} {s : icmp.ReadHeader} (hs : P
   intro i hi
   have := pre i (by simp; omega)
   simpa [List.getElem!_eq_getElem?_getD] using this
-
-/-- The first octet of a type the reader does not know. -/
-theorem err0 {fam : icmp.Family} {s : icmp.ReadHeader} (hs : Pre fam [] s) (x : U8) {e : icmp.Error}
-    (hL : icmp.header_length fam x = ok (.Err e)) :
-    byte s x ⦃ s' => s'.done = true ∧ s'.out = some (.Err e) ⦄ := by
-  have h0 : s.have = 0#usize := UScalar.eq_of_val_eq (by simpa using hs.have_eq)
-  unfold byte icmp.ReadHeader.Insts.Fictionet_codecParseBytewise.byte
-  simp only [full_pre hs, bind_ok, Bool.false_eq_true, ↓reduceIte]
-  rw [advance s x (by rw [h0]; decide)]
-  simp [icmp.ReadHeader.header_byte, h0, hs.family, hL, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 /-- A code the reader refuses. -/
 theorem err1 {fam : icmp.Family} {t : U8} {s : icmp.ReadHeader} (hs : Pre fam [t] s) (x : U8)
@@ -342,18 +328,13 @@ theorem fold_mid {fam : icmp.Family} (r : List U8) :
     intro s2 ⟨h2, e2⟩
     exact ⟨by simpa using h2, by rw [e2, len]⟩
 
-theorem length_err (fam : icmp.Family) (t : U8) (e : icmp.Error)
-    (h : icmp.header_length fam t = ok (.Err e)) : e = .Type := by
-  unfold icmp.header_length at h
-  split at h <;> split at h <;> simp_all
-
 theorem code_err (fam : icmp.Family) (t c : U8) (e : icmp.Error)
     (h : icmp.check_received_code fam t c = ok (.Err e)) : e = .Code := by
   unfold icmp.check_received_code at h
   split at h <;> split at h <;> (try split at h) <;> simp_all
 
 theorem length_result (fam : icmp.Family) (t : U8) :
-    ∃ r, icmp.header_length fam t = ok r := by
+    ∃ L, icmp.header_length fam t = ok L := by
   unfold icmp.header_length
   split <;> split <;> simp
 
@@ -364,28 +345,27 @@ theorem code_result (fam : icmp.Family) (t c : U8) :
 
 /-- What the reader holds after a whole message. -/
 def Outcome (fam : icmp.Family) (m : List U8) (s : icmp.ReadHeader) : Prop :=
-  (s.out = none ∧ (m = [] ∨ ∃ t L, m.head? = some t ∧ icmp.header_length fam t = ok (.Ok L) ∧
+  (s.out = none ∧ (m = [] ∨ ∃ t L, m.head? = some t ∧ icmp.header_length fam t = ok L ∧
       m.length < L.val ∧ ∀ c, m[1]? = some c → icmp.check_received_code fam t c = ok (.Ok ()))) ∨
-  (s.out = some (.Err .Type) ∧ ∃ t, m.head? = some t ∧ icmp.header_length fam t = ok (.Err .Type)) ∨
   (s.out = some (.Err .Code) ∧ ∃ t c L, m[0]? = some t ∧ m[1]? = some c ∧
-      icmp.header_length fam t = ok (.Ok L) ∧ icmp.check_received_code fam t c = ok (.Err .Code)) ∨
+      icmp.header_length fam t = ok L ∧ icmp.check_received_code fam t c = ok (.Err .Code)) ∨
   (∃ t c L msg, ∃ b : Std.Array U8 20#usize, m[0]? = some t ∧ m[1]? = some c ∧
-      icmp.header_length fam t = ok (.Ok L) ∧ icmp.check_received_code fam t c = ok (.Ok ()) ∧
+      icmp.header_length fam t = ok L ∧ icmp.check_received_code fam t c = ok (.Ok ()) ∧
       L.val ≤ m.length ∧ (∀ i, i < L.val → b.val[i]! = m[i]!) ∧
-      icmp.read_message fam b = ok (.Ok msg) ∧
+      icmp.read_message fam b = ok msg ∧
       s.out = some (.Ok (.Last
         { checksum := core.num.U16.from_be_bytes (Std.Array.make 2#usize [b.val[2]!, b.val[3]!]),
           message := msg })))
 
 /-- The octets after the code: the header ends inside them or they run out. -/
 theorem run_rest {fam : icmp.Family} {t c : U8} {s : icmp.ReadHeader} (hs : Pre fam [t, c] s)
-    (L : Usize) (hL : icmp.header_length fam t = ok (.Ok L))
+    (L : Usize) (hL : icmp.header_length fam t = ok L)
     (hc : icmp.check_received_code fam t c = ok (.Ok ())) (r : List U8) :
     r.foldlM byte s ⦃ s' => Outcome fam (t :: c :: r) s' ⦄ := by
   have eL := length_unique (hs.length t rfl) hL
   have hcase := header_length_cases fam t L hL
-  have hL20 : L.val ≤ 20 := by rcases hcase with h | h <;> rw [h] <;> simp
-  have hL8 : 8 ≤ L.val := by rcases hcase with h | h <;> rw [h] <;> simp
+  have hL20 : L.val ≤ 20 := by rcases hcase with h | h | h <;> rw [h] <;> simp
+  have hL4 : 4 ≤ L.val := by rcases hcase with h | h | h <;> rw [h] <;> simp
   by_cases short : 2 + r.length < L.val
   · apply WP.spec_mono (fold_mid r [t, c] s hs (by simp) (by simp; rw [eL]; omega))
     intro s' ⟨h', _⟩
@@ -402,8 +382,8 @@ theorem run_rest {fam : icmp.Family} {t c : U8} {s : icmp.ReadHeader} (hs : Pre 
   apply WP.spec_bind (stepLast h1 r[L.val - 3] (by simp) (by simp; rw [e1, eL]; omega))
   intro s2 ⟨msg, pre, hmsg, done, out⟩
   rw [fold_full s2 done, WP.spec_ok]
-  refine Or.inr (Or.inr (Or.inr ⟨t, c, L, msg, s2.bytes, rfl, rfl, hL, hc, by simp; omega,
-    fun i hi => ?_, hmsg, out⟩))
+  refine Or.inr (Or.inr ⟨t, c, L, msg, s2.bytes, rfl, rfl, hL, hc, by simp; omega,
+    fun i hi => ?_, hmsg, out⟩)
   have := pre i (by simp; omega)
   rw [this]
   have whole : t :: c :: (r.take (L.val - 3) ++ r[L.val - 3] :: r.drop (L.val - 3 + 1)) =
@@ -424,41 +404,32 @@ theorem run (fam : icmp.Family) (m : List U8) :
     exact Or.inl ⟨hp.out, Or.inl rfl⟩
   | cons t m' =>
     rw [List.foldlM_cons, bind_tc_eq]
-    obtain ⟨r, hr⟩ := length_result fam t
-    cases r with
-    | Err e =>
-      have := length_err fam t e hr
-      subst this
-      apply WP.spec_bind (err0 hp t hr)
-      intro s1 ⟨d1, o1⟩
-      rw [fold_full s1 d1, WP.spec_ok]
-      exact Or.inr (Or.inl ⟨o1, t, rfl, hr⟩)
-    | Ok L =>
-      apply WP.spec_bind (step0 hp t hr)
-      intro s1 h1
-      cases m' with
-      | nil =>
-        show WP.spec (ok s1) _
-        rw [WP.spec_ok]
-        have hcase := header_length_cases fam t L hr
-        refine Or.inl ⟨h1.out, Or.inr ⟨t, L, rfl, hr, ?_, fun c hc => by simp at hc⟩⟩
-        rcases hcase with h | h <;> rw [h] <;> simp
-      | cons c r =>
-        rw [List.foldlM_cons, bind_tc_eq]
-        obtain ⟨q, hq⟩ := code_result fam t c
-        cases q with
-        | Err e =>
-          have := code_err fam t c e hq
-          subst this
-          apply WP.spec_bind (err1 h1 c hq)
-          intro s2 ⟨d2, o2⟩
-          rw [fold_full s2 d2, WP.spec_ok]
-          exact Or.inr (Or.inr (Or.inl ⟨o2, t, c, L, rfl, rfl, hr, hq⟩))
-        | Ok u =>
-          cases u
-          apply WP.spec_bind (step1 h1 c hq)
-          intro s2 h2
-          exact run_rest h2 L hr hq r
+    obtain ⟨L, hr⟩ := length_result fam t
+    apply WP.spec_bind (step0 hp t hr)
+    intro s1 h1
+    cases m' with
+    | nil =>
+      show WP.spec (ok s1) _
+      rw [WP.spec_ok]
+      have hcase := header_length_cases fam t L hr
+      refine Or.inl ⟨h1.out, Or.inr ⟨t, L, rfl, hr, ?_, fun c hc => by simp at hc⟩⟩
+      rcases hcase with h | h | h <;> rw [h] <;> simp
+    | cons c r =>
+      rw [List.foldlM_cons, bind_tc_eq]
+      obtain ⟨q, hq⟩ := code_result fam t c
+      cases q with
+      | Err e =>
+        have := code_err fam t c e hq
+        subst this
+        apply WP.spec_bind (err1 h1 c hq)
+        intro s2 ⟨d2, o2⟩
+        rw [fold_full s2 d2, WP.spec_ok]
+        exact Or.inr (Or.inl ⟨o2, t, c, L, rfl, rfl, hr, hq⟩)
+      | Ok u =>
+        cases u
+        apply WP.spec_bind (step1 h1 c hq)
+        intro s2 h2
+        exact run_rest h2 L hr hq r
 
 /-! ## The octets the reader holds, as the spec reads them -/
 
@@ -538,7 +509,71 @@ def meaning4 (M : Bytes) : icmp.Message → Option Icmp4Message
     some (.informationRequest 0 (BitVec.ofNat 16 e.identifier.val) (BitVec.ofNat 16 e.sequence.val))
   | .V4InformationReply e =>
     some (.informationReply 0 (BitVec.ofNat 16 e.identifier.val) (BitVec.ofNat 16 e.sequence.val))
+  | .V4Unknown k c => some (.unknown (BitVec.ofNat 8 k.val) (BitVec.ofNat 8 c.val) (M.drop 4))
   | _ => none
+
+/-- A type RFC 792 does not define has the four-octet header. -/
+theorem unknown_length4 (t : U8)
+    (hk : ¬ (t.val = 0 ∨ t.val = 3 ∨ t.val = 4 ∨ t.val = 5 ∨ t.val = 8 ∨ t.val = 11 ∨ t.val = 12 ∨
+      t.val = 13 ∨ t.val = 14 ∨ t.val = 15 ∨ t.val = 16)) :
+    icmp.header_length .V4 t = ok 4#usize := by
+  unfold icmp.header_length
+  simp only
+  split <;> first | rfl | (simp [UScalar.val] at hk)
+
+/-- A type RFC 792 defines has its format's header. -/
+theorem known_length4 {t : U8} {L : Usize} (h : icmp.header_length .V4 t = ok L)
+    (k : t.val = 0 ∨ t.val = 3 ∨ t.val = 4 ∨ t.val = 5 ∨ t.val = 8 ∨ t.val = 11 ∨ t.val = 12 ∨
+      t.val = 13 ∨ t.val = 14 ∨ t.val = 15 ∨ t.val = 16) :
+    L.val = icmp4MinLength t.val ∧ 8 ≤ L.val := by
+  rcases k with k | k | k | k | k | k | k | k | k | k | k
+  · rw [show t = (0#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h
+    simp [icmp.header_length] at h; subst h; simp [k, icmp4MinLength]
+  · rw [show t = (3#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h
+    simp [icmp.header_length] at h; subst h; simp [k, icmp4MinLength]
+  · rw [show t = (4#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h
+    simp [icmp.header_length] at h; subst h; simp [k, icmp4MinLength]
+  · rw [show t = (5#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h
+    simp [icmp.header_length] at h; subst h; simp [k, icmp4MinLength]
+  · rw [show t = (8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h
+    simp [icmp.header_length] at h; subst h; simp [k, icmp4MinLength]
+  · rw [show t = (11#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h
+    simp [icmp.header_length] at h; subst h; simp [k, icmp4MinLength]
+  · rw [show t = (12#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h
+    simp [icmp.header_length] at h; subst h; simp [k, icmp4MinLength]
+  · rw [show t = (13#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h
+    simp [icmp.header_length] at h; subst h; simp [k, icmp4MinLength]
+  · rw [show t = (14#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h
+    simp [icmp.header_length] at h; subst h; simp [k, icmp4MinLength]
+  · rw [show t = (15#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h
+    simp [icmp.header_length] at h; subst h; simp [k, icmp4MinLength]
+  · rw [show t = (16#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h
+    simp [icmp.header_length] at h; subst h; simp [k, icmp4MinLength]
+
+/-- The header length is the spec's least length of the type. -/
+theorem len4 {t : U8} {L : Usize} (h : icmp.header_length .V4 t = ok L) :
+    L.val = icmp4MinLength t.val := by
+  by_cases k : t.val = 0 ∨ t.val = 3 ∨ t.val = 4 ∨ t.val = 5 ∨ t.val = 8 ∨ t.val = 11 ∨ t.val = 12 ∨
+      t.val = 13 ∨ t.val = 14 ∨ t.val = 15 ∨ t.val = 16
+  · exact (known_length4 h k).1
+  · rw [unknown_length4 t k] at h
+    simp at h
+    subst h
+    simp only [not_or] at k
+    simp [icmp4MinLength, k]
+
+/-- The message of a header whose type RFC 792 does not define. -/
+theorem read4_unknown (b : Std.Array U8 20#usize)
+    (hk : ¬ (b.val[0]!.val = 0 ∨ b.val[0]!.val = 3 ∨ b.val[0]!.val = 4 ∨ b.val[0]!.val = 5 ∨
+      b.val[0]!.val = 8 ∨ b.val[0]!.val = 11 ∨ b.val[0]!.val = 12 ∨ b.val[0]!.val = 13 ∨
+      b.val[0]!.val = 14 ∨ b.val[0]!.val = 15 ∨ b.val[0]!.val = 16)) :
+    icmp.read_message .V4 b = ok (.V4Unknown b.val[0]! b.val[1]!) := by
+  unfold icmp.read_message
+  simp (disch := decide) only [lift, bind_ok, Pz.arr_index]
+  generalize ht : b.val[0]! = t at hk ⊢
+  have ht' : b.val[(0#usize : Usize).val]! = t := ht
+  rw [ht']
+  split <;> first | rfl | (simp [UScalar.val] at hk)
 
 theorem bv8 (x : U8) (n : Nat) (h : x.val = n) : x.bv = BitVec.ofNat 8 n := by
   subst h; apply BitVec.eq_of_toNat_eq; rw [BitVec.toNat_ofNat]; exact (Nat.mod_eq_of_lt x.bv.isLt).symm
@@ -551,92 +586,90 @@ theorem bv32 (x : U32) (n : Nat) (h : x.val = n) : x.bv = BitVec.ofNat 32 n := b
 
 theorem ok4 {m : List U8} {t c : U8} {L : Usize} {msg : icmp.Message} {b : Std.Array U8 20#usize}
     (h0 : m[0]? = some t) (h1 : m[1]? = some c)
-    (hL : icmp.header_length .V4 t = ok (.Ok L)) (hc : icmp.check_received_code .V4 t c = ok (.Ok ()))
-    (hb : Holds m b L.val) (hmsg : icmp.read_message .V4 b = ok (.Ok msg)) :
+    (hL : icmp.header_length .V4 t = ok L) (hc : icmp.check_received_code .V4 t c = ok (.Ok ()))
+    (hb : Holds m b L.val) (hmsg : icmp.read_message .V4 b = ok msg) :
     icmp4Meaning (wire m) = meaning4 (wire m) msg := by
-  have hcase := header_length_cases .V4 t L hL
-  have hL8 : 8 ≤ L.val := by rcases hcase with h | h <;> rw [h] <;> simp
-  have b0 : b.val[(0#usize : Usize).val]! = t := by
-    show b.val[0]! = t
-    rw [hb.2 0 (by omega)]; simp [List.getElem!_eq_getElem?_getD, h0]
-  have b1 : (b.val[(1#usize : Usize).val]!).val = byteAt (wire m) 1 := held hb 1 (by omega)
-  have ty : byteAt (wire m) 0 = t.val := by rw [← held hb 0 (by omega)]; exact congrArg _ b0
-  have i16 := held16 hb 4 (by omega)
-  have i16' := held16 hb 6 (by omega)
-  have i32 := held32 hb 4 (by omega)
-  simp (disch := decide) only [icmp.read_message, lift, bind_ok, Pz.arr_index] at hmsg
-  rw [b0] at hmsg
-  unfold icmp.header_length at hL
-  simp only at hL
-  have hlen : ¬ (wire m).length < L.val := by simp; exact hb.1
-  have code : byteAt (wire m) 1 = c.val := by
-    rw [byteAt_wire m 1 (by have := hb.1; omega)]; simp [List.getElem!_eq_getElem?_getD, h1]
-  have gw := held_gateway hb hL8
-  have bc : b.val[1]! = c := by
-    rw [hb.2 1 (by omega)]; simp [List.getElem!_eq_getElem?_getD, h1]
-  have k4 := held hb 4 (by omega)
-  split at hL
-  all_goals (try (simp at hL; done))
-  all_goals (simp at hL; subst hL)
-  all_goals (try have i8 := held32 hb 8 (by decide))
-  all_goals (try have i12 := held32 hb 12 (by decide))
-  all_goals (try have i16x := held32 hb 16 (by decide))
-  all_goals (try simp [icmp.check_received_code] at hc)
-  all_goals (simp [icmp.next_hop_mtu] at hmsg)
-  all_goals (simp at i16 i16' i32 gw bc k4)
-  all_goals (have j4 := bv8 _ _ k4)
-  all_goals (try simp at i8)
-  all_goals (try simp at i12)
-  all_goals (try simp at i16x)
-  all_goals (have j16 := bv16 _ _ i16)
-  all_goals (have j16' := bv16 _ _ i16')
-  all_goals (have j32 := bv32 _ _ i32)
-  all_goals (try have j8 := bv32 _ _ i8)
-  all_goals (try have j12 := bv32 _ _ i12)
-  all_goals (try have j16x := bv32 _ _ i16x)
-  all_goals (try (split at hmsg <;> simp at hmsg))
-  all_goals (subst hmsg)
-  all_goals (simp [UScalar.val] at ty)
-  all_goals (simp [meaning4, icmp4Meaning, icmpType, icmpCode, ty, icmp4MinLength, code] at hlen ⊢)
-  all_goals (try have k8 := bv8 c 0 hc)
-  all_goals (try simp [k8])
-  all_goals (try simp [hlen, j16, j16', bc, gw])
-  all_goals (try simp [j4])
-  all_goals (try simp [j8, j12, j16x])
-  all_goals first
-    | done
-    | (rename_i hh; rw [bc] at hh; subst hh; rfl)
-    | (rename_i hh; rw [bc] at hh; intro e; exact hh (UScalar.eq_of_val_eq (by rw [e]; rfl)))
+  have b0 : b.val[0]! = t := by
+    rw [hb.2 0 (by have := header_length_cases .V4 t L hL; rcases this with h | h | h <;> rw [h] <;> simp)]
+    simp [List.getElem!_eq_getElem?_getD, h0]
+  by_cases kn : t.val = 0 ∨ t.val = 3 ∨ t.val = 4 ∨ t.val = 5 ∨ t.val = 8 ∨ t.val = 11 ∨ t.val = 12 ∨
+      t.val = 13 ∨ t.val = 14 ∨ t.val = 15 ∨ t.val = 16
+  · have hL8 : 8 ≤ L.val := (known_length4 hL kn).2
+    have b0 : b.val[(0#usize : Usize).val]! = t := by
+      show b.val[0]! = t
+      rw [hb.2 0 (by omega)]; simp [List.getElem!_eq_getElem?_getD, h0]
+    have b1 : (b.val[(1#usize : Usize).val]!).val = byteAt (wire m) 1 := held hb 1 (by omega)
+    have ty : byteAt (wire m) 0 = t.val := by rw [← held hb 0 (by omega)]; exact congrArg _ b0
+    have i16 := held16 hb 4 (by omega)
+    have i16' := held16 hb 6 (by omega)
+    have i32 := held32 hb 4 (by omega)
+    simp (disch := decide) only [icmp.read_message, lift, bind_ok, Pz.arr_index] at hmsg
+    rw [b0] at hmsg
+    unfold icmp.header_length at hL
+    simp only at hL
+    have hlen : ¬ (wire m).length < L.val := by simp; exact hb.1
+    have code : byteAt (wire m) 1 = c.val := by
+      rw [byteAt_wire m 1 (by have := hb.1; omega)]; simp [List.getElem!_eq_getElem?_getD, h1]
+    have gw := held_gateway hb hL8
+    have bc : b.val[1]! = c := by
+      rw [hb.2 1 (by omega)]; simp [List.getElem!_eq_getElem?_getD, h1]
+    have k4 := held hb 4 (by omega)
+    split at hL
+    all_goals (simp at hL; subst hL)
+    all_goals (try (simp at hL8; done))
+    all_goals (try have i8 := held32 hb 8 (by decide))
+    all_goals (try have i12 := held32 hb 12 (by decide))
+    all_goals (try have i16x := held32 hb 16 (by decide))
+    all_goals (try simp [icmp.check_received_code] at hc)
+    all_goals (simp [icmp.next_hop_mtu] at hmsg)
+    all_goals (simp at i16 i16' i32 gw bc k4)
+    all_goals (have j4 := bv8 _ _ k4)
+    all_goals (try simp at i8)
+    all_goals (try simp at i12)
+    all_goals (try simp at i16x)
+    all_goals (have j16 := bv16 _ _ i16)
+    all_goals (have j16' := bv16 _ _ i16')
+    all_goals (have j32 := bv32 _ _ i32)
+    all_goals (try have j8 := bv32 _ _ i8)
+    all_goals (try have j12 := bv32 _ _ i12)
+    all_goals (try have j16x := bv32 _ _ i16x)
+    all_goals (try (split at hmsg <;> simp at hmsg))
+    all_goals (subst hmsg)
+    all_goals (simp [UScalar.val] at ty)
+    all_goals (simp [meaning4, icmp4Meaning, icmpType, icmpCode, ty, icmp4MinLength, code] at hlen ⊢)
+    all_goals (try have k8 := bv8 c 0 hc)
+    all_goals (try simp [k8])
+    all_goals (try simp [hlen, j16, j16', bc, gw])
+    all_goals (try simp [j4])
+    all_goals (try simp [j8, j12, j16x])
+    all_goals first
+      | done
+      | (rename_i hh; rw [bc] at hh; subst hh; rfl)
+      | (rename_i hh; rw [bc] at hh; intro e; exact hh (UScalar.eq_of_val_eq (by rw [e]; rfl)))
+  · have hL4 : L = 4#usize := by
+      rw [unknown_length4 t kn] at hL
+      simp at hL
+      exact hL.symm
+    have hle : 4 ≤ m.length := by have := hb.1; rw [hL4] at this; simpa using this
+    have bc : b.val[1]! = c := by
+      rw [hb.2 1 (by rw [hL4]; decide)]; simp [List.getElem!_eq_getElem?_getD, h1]
+    rw [read4_unknown b (by rw [b0]; exact kn)] at hmsg
+    simp only [ok.injEq] at hmsg
+    subst hmsg
+    rw [b0, bc]
+    have ty : byteAt (wire m) 0 = t.val := by
+      rw [byteAt_wire m 0 (by omega)]; simp [List.getElem!_eq_getElem?_getD, h0]
+    have code : byteAt (wire m) 1 = c.val := by
+      rw [byteAt_wire m 1 (by omega)]; simp [List.getElem!_eq_getElem?_getD, h1]
+    have hlen : ¬ (wire m).length < 4 := by simp; omega
+    simp only [not_or] at kn
+    simp only [List.length_map, not_lt] at hlen
+    simp [meaning4, icmp4Meaning, icmpType, icmpCode, ty, code, icmp4MinLength, kn]
+    omega
 
 theorem next_eq (s : icmp.ReadHeader) :
     icmp.ReadHeader.Insts.Fictionet_coreSourceResultFedHeaderError.next s =
       ok (s.out, { s with out := none }) := rfl
-
-theorem len4 {t : U8} {L : Usize} (h : icmp.header_length .V4 t = ok (.Ok L)) :
-    L.val = icmp4MinLength t.val := by
-  unfold icmp.header_length at h
-  simp only at h
-  split at h <;> simp at h <;> subst h <;>
-    simp only [show ∀ n, (UScalar.mk n : U8).val = BitVec.toNat n from fun _ => rfl] <;>
-    simp [icmp4MinLength]
-
-/-- The types the IPv4 reader refuses are those the spec decodes as unknown. -/
-theorem type4 {t : U8} {e : icmp.Error} (h : icmp.header_length .V4 t = ok (.Err e)) :
-    ¬ (t.val = 0 ∨ t.val = 3 ∨ t.val = 4 ∨ t.val = 5 ∨ t.val = 8 ∨ t.val = 11 ∨ t.val = 12 ∨
-      t.val = 13 ∨ t.val = 14 ∨ t.val = 15 ∨ t.val = 16) := by
-  intro k
-  rcases k with k | k | k | k | k | k | k | k | k | k | k
-  · rw [show t = (0#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h; simp [icmp.header_length] at h
-  · rw [show t = (3#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h; simp [icmp.header_length] at h
-  · rw [show t = (4#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h; simp [icmp.header_length] at h
-  · rw [show t = (5#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h; simp [icmp.header_length] at h
-  · rw [show t = (8#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h; simp [icmp.header_length] at h
-  · rw [show t = (11#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h; simp [icmp.header_length] at h
-  · rw [show t = (12#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h; simp [icmp.header_length] at h
-  · rw [show t = (13#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h; simp [icmp.header_length] at h
-  · rw [show t = (14#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h; simp [icmp.header_length] at h
-  · rw [show t = (15#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h; simp [icmp.header_length] at h
-  · rw [show t = (16#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h; simp [icmp.header_length] at h
 
 theorem code4 {t c : U8} {e : icmp.Error} (h : icmp.check_received_code .V4 t c = ok (.Err e)) :
     icmp4CodeZeroTypes t.val = true ∧ c.val ≠ 0 := by
@@ -650,11 +683,11 @@ theorem code4 {t c : U8} {e : icmp.Error} (h : icmp.check_received_code .V4 t c 
 /-- RFC 792 and RFC 1122 3.2.2, receiving an ICMP message: the IPv4 header
 reader, fed the message one octet at a time and then read, gives no header
 only when the message is shorter than its type's format (`.truncated`);
-refuses a code other than 0 where the format says "Code 0"
-(`.undefinedCode`, which a receiver may reject) and a type the spec decodes
-as unknown; and otherwise gives the checksum field and a message that is the
-spec's meaning of the octets, field by field, with the data after the
-header. -/
+refuses only a code other than 0 where the format says "Code 0"
+(`.undefinedCode`, which a receiver may reject); and otherwise gives the
+checksum field and a message that is the spec's meaning of the octets,
+field by field, with the data after the header. A type the spec decodes as
+unknown is read as unknown, for the caller to discard. -/
 theorem icmp4_header_decode (m : List U8) :
     (do let p ← icmp.Header.parser .V4; m.foldlM icmp.ReadHeader.Insts.Fictionet_codecParseBytewise.byte p)
       ⦃ s => icmp.ReadHeader.Insts.Fictionet_coreSourceResultFedHeaderError.next s ⦃ r _ =>
@@ -694,17 +727,16 @@ theorem icmp4_header_decode (m : List U8) :
             | .V4InformationReply e =>
               some (.informationReply 0 (BitVec.ofNat 16 e.identifier.val)
                 (BitVec.ofNat 16 e.sequence.val))
+            | .V4Unknown k c =>
+              some (.unknown (BitVec.ofNat 8 k.val) (BitVec.ofNat 8 c.val) ((wire m).drop 4))
             | _ => none)
         | some (.Ok (.More _)) => False
-        | some (.Err e) =>
-          (e = .Code ∧ Icmp4HasError (wire m) .undefinedCode) ∨
-          (e = .Type ∧ (Icmp4HasError (wire m) .truncated ∨
-            ∃ t c body, icmp4Meaning (wire m) = some (.unknown t c body)))
+        | some (.Err e) => e = .Code ∧ Icmp4HasError (wire m) .undefinedCode
         | none => Icmp4HasError (wire m) .truncated ⦄ ⦄ := by
   apply WP.spec_mono (run .V4 m)
   intro s hs
   rw [next_eq, WP.spec_ok, WP.uncurry'_pair]
-  rcases hs with ⟨out, short⟩ | ⟨out, t, ht, hL⟩ | ⟨out, t, c, L, h0, h1, hL, hc⟩ |
+  rcases hs with ⟨out, short⟩ | ⟨out, t, c, L, h0, h1, hL, hc⟩ |
     ⟨t, c, L, msg, b, h0, h1, hL, hc, hle, hb, hmsg, out⟩
   · rw [out]
     show (wire m).length < icmp4MinLength (icmpType (wire m))
@@ -718,30 +750,7 @@ theorem icmp4_header_decode (m : List U8) :
       rw [this, ← len4 hL]
       simpa using hlen
   · rw [out]
-    refine Or.inr ⟨rfl, ?_⟩
-    obtain ⟨rest, rfl⟩ : ∃ rest, m = t :: rest := by
-      cases m with
-      | nil => simp at ht
-      | cons x rest => simp at ht; exact ⟨rest, by rw [ht]⟩
-    have ty : icmpType (wire (t :: rest)) = t.val := by simp [icmpType, byteAt]
-    have unknown := type4 hL
-    by_cases short : (wire (t :: rest)).length < 4
-    · left
-      show _ < icmp4MinLength (icmpType _)
-      rw [ty]
-      unfold icmp4MinLength
-      simp only [not_or] at unknown
-      simp [unknown]
-      simp at short
-      omega
-    · right
-      unfold icmp4Meaning
-      simp only [not_or] at unknown
-      simp only [ty, icmp4MinLength]
-      simp [unknown] at short ⊢
-      omega
-  · rw [out]
-    refine Or.inl ⟨rfl, ?_⟩
+    refine ⟨rfl, ?_⟩
     obtain ⟨z, nz⟩ := code4 hc
     obtain ⟨rest, rfl⟩ : ∃ rest, m = t :: c :: rest := by
       match m, h0, h1 with
@@ -754,8 +763,8 @@ theorem icmp4_header_decode (m : List U8) :
   · rw [out]
     have hold : Holds m b L.val := ⟨hle, hb⟩
     refine ⟨?_, ok4 h0 h1 hL hc hold hmsg⟩
-    have hL8 : 8 ≤ L.val := by
-      rcases header_length_cases .V4 t L hL with h | h <;> rw [h] <;> simp
+    have hL4 : 4 ≤ L.val := by
+      rcases header_length_cases .V4 t L hL with h | h | h <;> rw [h] <;> simp
     exact held16 hold 2 (by omega)
 
 /-! ## ICMPv6 -/
@@ -772,70 +781,119 @@ def meaning6 (M : Bytes) : icmp.Message → Option Icmp6Message
     some (.echoRequest 0 (BitVec.ofNat 16 e.identifier.val) (BitVec.ofNat 16 e.sequence.val) (M.drop 8))
   | .V6EchoReply e =>
     some (.echoReply 0 (BitVec.ofNat 16 e.identifier.val) (BitVec.ofNat 16 e.sequence.val) (M.drop 8))
+  | .V6Unknown k c =>
+    some (if k.val < 128 then .otherError (BitVec.ofNat 8 k.val) (BitVec.ofNat 8 c.val) (M.drop 4)
+      else .otherInformational (BitVec.ofNat 8 k.val) (BitVec.ofNat 8 c.val) (M.drop 4))
   | _ => none
+
+/-- A type RFC 4443 does not define has the four-octet header. -/
+theorem unknown_length6 (t : U8) (hk : ¬ (t.val = 1 ∨ t.val = 2 ∨ t.val = 3 ∨ t.val = 4 ∨ t.val = 128 ∨ t.val = 129)) :
+    icmp.header_length .V6 t = ok 4#usize := by
+  unfold icmp.header_length
+  simp only
+  split <;> first | rfl | (simp [UScalar.val] at hk)
+
+/-- A type RFC 4443 defines has the eight-octet header. -/
+theorem known_length6 {t : U8} {L : Usize} (h : icmp.header_length .V6 t = ok L)
+    (k : t.val = 1 ∨ t.val = 2 ∨ t.val = 3 ∨ t.val = 4 ∨ t.val = 128 ∨ t.val = 129) :
+    L.val = 8 ∧ icmp6IsKnown t.val = true := by
+  rcases k with k | k | k | k | k | k
+  · rw [show t = (1#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h
+    simp [icmp.header_length] at h; subst h; simp [k, icmp6IsKnown]
+  · rw [show t = (2#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h
+    simp [icmp.header_length] at h; subst h; simp [k, icmp6IsKnown]
+  · rw [show t = (3#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h
+    simp [icmp.header_length] at h; subst h; simp [k, icmp6IsKnown]
+  · rw [show t = (4#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h
+    simp [icmp.header_length] at h; subst h; simp [k, icmp6IsKnown]
+  · rw [show t = (128#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h
+    simp [icmp.header_length] at h; subst h; simp [k, icmp6IsKnown]
+  · rw [show t = (129#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h
+    simp [icmp.header_length] at h; subst h; simp [k, icmp6IsKnown]
+
+/-- The ICMPv6 reader's header lengths. -/
+theorem len6 {t : U8} {L : Usize} (h : icmp.header_length .V6 t = ok L) :
+    L.val = (if icmp6IsKnown t.val then 8 else 4) := by
+  by_cases k : t.val = 1 ∨ t.val = 2 ∨ t.val = 3 ∨ t.val = 4 ∨ t.val = 128 ∨ t.val = 129
+  · obtain ⟨e8, kn⟩ := known_length6 h k
+    rw [kn, e8]
+    rfl
+  · rw [unknown_length6 t k] at h
+    simp at h
+    subst h
+    simp only [not_or] at k
+    simp [icmp6IsKnown, k]
+
+/-- The message of a header whose type RFC 4443 does not define. -/
+theorem read6_unknown (b : Std.Array U8 20#usize) (hk : ¬ (b.val[0]!.val = 1 ∨ b.val[0]!.val = 2 ∨ b.val[0]!.val = 3 ∨ b.val[0]!.val = 4 ∨ b.val[0]!.val = 128 ∨ b.val[0]!.val = 129)) :
+    icmp.read_message .V6 b = ok (.V6Unknown b.val[0]! b.val[1]!) := by
+  unfold icmp.read_message
+  simp (disch := decide) only [lift, bind_ok, Pz.arr_index]
+  generalize ht : b.val[0]! = t at hk ⊢
+  have ht' : b.val[(0#usize : Usize).val]! = t := ht
+  rw [ht']
+  split <;> first | rfl | (simp [UScalar.val] at hk)
 
 theorem ok6 {m : List U8} {t c : U8} {L : Usize} {msg : icmp.Message} {b : Std.Array U8 20#usize}
     (h0 : m[0]? = some t) (h1 : m[1]? = some c)
-    (hL : icmp.header_length .V6 t = ok (.Ok L)) (hc : icmp.check_received_code .V6 t c = ok (.Ok ()))
-    (hb : Holds m b L.val) (hmsg : icmp.read_message .V6 b = ok (.Ok msg)) :
+    (hL : icmp.header_length .V6 t = ok L) (hc : icmp.check_received_code .V6 t c = ok (.Ok ()))
+    (hb : Holds m b L.val) (hmsg : icmp.read_message .V6 b = ok msg) :
     icmp6Meaning (wire m) = meaning6 (wire m) msg := by
-  have hcase := header_length_cases .V6 t L hL
-  have hL8 : 8 ≤ L.val := by rcases hcase with h | h <;> rw [h] <;> simp
-  have b0 : b.val[(0#usize : Usize).val]! = t := by
-    show b.val[0]! = t
-    rw [hb.2 0 (by omega)]; simp [List.getElem!_eq_getElem?_getD, h0]
-  have ty : byteAt (wire m) 0 = t.val := by rw [← held hb 0 (by omega)]; exact congrArg _ b0
-  have i16 := held16 hb 4 (by omega)
-  have i16' := held16 hb 6 (by omega)
-  have i32 := held32 hb 4 (by omega)
-  simp (disch := decide) only [icmp.read_message, lift, bind_ok, Pz.arr_index] at hmsg
-  rw [b0] at hmsg
-  unfold icmp.header_length at hL
-  simp only at hL
-  have hlen : ¬ (wire m).length < L.val := by simp; exact hb.1
-  have code : byteAt (wire m) 1 = c.val := by
-    rw [byteAt_wire m 1 (by have := hb.1; omega)]; simp [List.getElem!_eq_getElem?_getD, h1]
-  have bc : b.val[1]! = c := by
-    rw [hb.2 1 (by omega)]; simp [List.getElem!_eq_getElem?_getD, h1]
-  split at hL
-  all_goals (try (simp at hL; done))
-  all_goals (simp at hL; subst hL)
-  all_goals (try simp [icmp.check_received_code] at hc)
-  all_goals (simp at hmsg)
-  all_goals (simp at i16 i16' i32 bc)
-  all_goals (have j16 := bv16 _ _ i16)
-  all_goals (have j16' := bv16 _ _ i16')
-  all_goals (have j32 := bv32 _ _ i32)
-  all_goals (subst hmsg)
-  all_goals (simp [UScalar.val] at ty)
-  all_goals (simp [meaning6, icmp6Meaning, icmpType, icmpCode, ty, icmp6IsKnown, code] at hlen ⊢)
-  all_goals (try have k8 := bv8 c 0 hc)
-  all_goals (try simp [k8])
-  all_goals (try simp [hlen, j16, j16', j32, bc])
-
-/-- The ICMPv6 reader's header lengths. -/
-theorem len6 {t : U8} {L : Usize} (h : icmp.header_length .V6 t = ok (.Ok L)) :
-    L.val = 8 ∧ icmp6IsKnown t.val = true := by
-  unfold icmp.header_length at h
-  simp only at h
-  split at h <;> simp at h <;> subst h <;>
-    simp only [show ∀ n, (UScalar.mk n : U8).val = BitVec.toNat n from fun _ => rfl] <;>
-    simp [icmp6IsKnown]
-
-/-- The types the ICMPv6 reader refuses are those the spec decodes as other
-error or informational messages. -/
-theorem type6 {t : U8} {e : icmp.Error} (h : icmp.header_length .V6 t = ok (.Err e)) :
-    icmp6IsKnown t.val = false := by
-  unfold icmp6IsKnown
-  simp only [decide_eq_false_iff_not]
-  intro k
-  rcases k with k | k | k | k | k | k
-  · rw [show t = (1#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h; simp [icmp.header_length] at h
-  · rw [show t = (2#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h; simp [icmp.header_length] at h
-  · rw [show t = (3#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h; simp [icmp.header_length] at h
-  · rw [show t = (4#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h; simp [icmp.header_length] at h
-  · rw [show t = (128#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h; simp [icmp.header_length] at h
-  · rw [show t = (129#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [k]; rfl)] at h; simp [icmp.header_length] at h
+  have b00 : b.val[0]! = t := by
+    rw [hb.2 0 (by have := header_length_cases .V6 t L hL; rcases this with h | h | h <;> rw [h] <;> simp)]
+    simp [List.getElem!_eq_getElem?_getD, h0]
+  by_cases kn : t.val = 1 ∨ t.val = 2 ∨ t.val = 3 ∨ t.val = 4 ∨ t.val = 128 ∨ t.val = 129
+  · have hL8 : 8 ≤ L.val := by have := (known_length6 hL kn).1; omega
+    have b0 : b.val[(0#usize : Usize).val]! = t := by
+      show b.val[0]! = t
+      rw [hb.2 0 (by omega)]; simp [List.getElem!_eq_getElem?_getD, h0]
+    have ty : byteAt (wire m) 0 = t.val := by rw [← held hb 0 (by omega)]; exact congrArg _ b0
+    have i16 := held16 hb 4 (by omega)
+    have i16' := held16 hb 6 (by omega)
+    have i32 := held32 hb 4 (by omega)
+    simp (disch := decide) only [icmp.read_message, lift, bind_ok, Pz.arr_index] at hmsg
+    rw [b0] at hmsg
+    unfold icmp.header_length at hL
+    simp only at hL
+    have hlen : ¬ (wire m).length < L.val := by simp; exact hb.1
+    have code : byteAt (wire m) 1 = c.val := by
+      rw [byteAt_wire m 1 (by have := hb.1; omega)]; simp [List.getElem!_eq_getElem?_getD, h1]
+    have bc : b.val[1]! = c := by
+      rw [hb.2 1 (by omega)]; simp [List.getElem!_eq_getElem?_getD, h1]
+    split at hL
+    all_goals (simp at hL; subst hL)
+    all_goals (try (simp at hL8; done))
+    all_goals (try simp [icmp.check_received_code] at hc)
+    all_goals (simp at hmsg)
+    all_goals (simp at i16 i16' i32 bc)
+    all_goals (have j16 := bv16 _ _ i16)
+    all_goals (have j16' := bv16 _ _ i16')
+    all_goals (have j32 := bv32 _ _ i32)
+    all_goals (subst hmsg)
+    all_goals (simp [UScalar.val] at ty)
+    all_goals (simp [meaning6, icmp6Meaning, icmpType, icmpCode, ty, icmp6IsKnown, code] at hlen ⊢)
+    all_goals (try have k8 := bv8 c 0 hc)
+    all_goals (try simp [k8])
+    all_goals (try simp [hlen, j16, j16', j32, bc])
+  · have hL4 : L = 4#usize := by
+      rw [unknown_length6 t kn] at hL
+      simp at hL
+      exact hL.symm
+    have hle : 4 ≤ m.length := by have := hb.1; rw [hL4] at this; simpa using this
+    have bc : b.val[1]! = c := by
+      rw [hb.2 1 (by rw [hL4]; decide)]; simp [List.getElem!_eq_getElem?_getD, h1]
+    rw [read6_unknown b (by rw [b00]; exact kn)] at hmsg
+    simp only [ok.injEq] at hmsg
+    subst hmsg
+    rw [b00, bc]
+    have ty : byteAt (wire m) 0 = t.val := by
+      rw [byteAt_wire m 0 (by omega)]; simp [List.getElem!_eq_getElem?_getD, h0]
+    have code : byteAt (wire m) 1 = c.val := by
+      rw [byteAt_wire m 1 (by omega)]; simp [List.getElem!_eq_getElem?_getD, h1]
+    simp only [not_or] at kn
+    have hlen : ¬ m.length < 4 := by omega
+    simp [meaning6, icmp6Meaning, icmpType, icmpCode, ty, code, icmp6IsKnown, kn, hlen]
+    split <;> rfl
 
 theorem code6 {t c : U8} {e : icmp.Error} (h : icmp.check_received_code .V6 t c = ok (.Err e)) :
     (t.val = 128 ∨ t.val = 129) ∧ c.val ≠ 0 := by
@@ -849,12 +907,13 @@ theorem code6 {t c : U8} {e : icmp.Error} (h : icmp.check_received_code .V6 t c 
 /-- RFC 4443 2.4 and sections 3 and 4, receiving an ICMPv6 message: the
 ICMPv6 header reader, fed the message one octet at a time and then read,
 gives no header only when the message is shorter than its type's format
-(`.truncated`, for every source and destination); refuses a code other than
-0 in an Echo Request or Reply (`.undefinedCode`, which a receiver may
-reject) and a type the spec decodes as another error or informational
-message; and otherwise gives the checksum field and a message that is the
-spec's meaning of the octets, field by field, with the data after the
-header. -/
+(`.truncated`, for every source and destination); refuses only a code
+other than 0 in an Echo Request or Reply (`.undefinedCode`, which a
+receiver may reject); and otherwise gives the checksum field and a message
+that is the spec's meaning of the octets, field by field, with the data
+after the header. A type the spec decodes as another error message is read
+as one, for the upper layer (RFC 4443 2.4 (a)), and another informational
+message likewise, for the caller to discard (2.4 (b)). -/
 theorem icmp6_header_decode (m : List U8) :
     (do let p ← icmp.Header.parser .V6; m.foldlM icmp.ReadHeader.Insts.Fictionet_codecParseBytewise.byte p)
       ⦃ s => icmp.ReadHeader.Insts.Fictionet_coreSourceResultFedHeaderError.next s ⦃ r _ =>
@@ -874,18 +933,18 @@ theorem icmp6_header_decode (m : List U8) :
             | .V6EchoReply e =>
               some (.echoReply 0 (BitVec.ofNat 16 e.identifier.val) (BitVec.ofNat 16 e.sequence.val)
                 ((wire m).drop 8))
+            | .V6Unknown k c =>
+              some (if k.val < 128 then
+                  .otherError (BitVec.ofNat 8 k.val) (BitVec.ofNat 8 c.val) ((wire m).drop 4)
+                else .otherInformational (BitVec.ofNat 8 k.val) (BitVec.ofNat 8 c.val) ((wire m).drop 4))
             | _ => none)
         | some (.Ok (.More _)) => False
-        | some (.Err e) =>
-          (e = .Code ∧ ∀ src dst, Icmp6HasError src dst (wire m) .undefinedCode) ∨
-          (e = .Type ∧ ((∀ src dst, Icmp6HasError src dst (wire m) .truncated) ∨
-            ∃ t c body, icmp6Meaning (wire m) = some (.otherError t c body) ∨
-              icmp6Meaning (wire m) = some (.otherInformational t c body)))
+        | some (.Err e) => e = .Code ∧ ∀ src dst, Icmp6HasError src dst (wire m) .undefinedCode
         | none => ∀ src dst, Icmp6HasError src dst (wire m) .truncated ⦄ ⦄ := by
   apply WP.spec_mono (run .V6 m)
   intro s hs
   rw [next_eq, WP.spec_ok, WP.uncurry'_pair]
-  rcases hs with ⟨out, short⟩ | ⟨out, t, ht, hL⟩ | ⟨out, t, c, L, h0, h1, hL, hc⟩ |
+  rcases hs with ⟨out, short⟩ | ⟨out, t, c, L, h0, h1, hL, hc⟩ |
     ⟨t, c, L, msg, b, h0, h1, hL, hc, hle, hb, hmsg, out⟩
   · rw [out]
     intro src dst
@@ -898,46 +957,10 @@ theorem icmp6_header_decode (m : List U8) :
         | nil => simp at ht
         | cons x rest => simp at ht; exact ⟨rest, by rw [ht]⟩
       have : icmpType (wire (t :: rest)) = t.val := by simp [icmpType, byteAt]
-      obtain ⟨e8, known⟩ := len6 hL
-      rw [this, known]
-      simp only [ite_true]
-      rw [← e8]
+      rw [this, ← len6 hL]
       simpa using hlen
   · rw [out]
-    refine Or.inr ⟨rfl, ?_⟩
-    obtain ⟨rest, rfl⟩ : ∃ rest, m = t :: rest := by
-      cases m with
-      | nil => simp at ht
-      | cons x rest => simp at ht; exact ⟨rest, by rw [ht]⟩
-    have ty : icmpType (wire (t :: rest)) = t.val := by simp [icmpType, byteAt]
-    have unknown := type6 hL
-    by_cases short : (wire (t :: rest)).length < 4
-    · left
-      intro src dst
-      show _ < (if icmp6IsKnown (icmpType _) then 8 else 4)
-      rw [ty, unknown]
-      simpa using short
-    · right
-      have known := unknown
-      unfold icmp6IsKnown at unknown
-      simp only [decide_eq_false_iff_not, not_or] at unknown
-      have hm : icmp6Meaning (wire (t :: rest)) =
-          if t.val < 128 then
-            some (.otherError (BitVec.ofNat 8 t.val) (BitVec.ofNat 8 (icmpCode (wire (t :: rest))))
-              ((wire (t :: rest)).drop 4))
-          else
-            some (.otherInformational (BitVec.ofNat 8 t.val)
-              (BitVec.ofNat 8 (icmpCode (wire (t :: rest)))) ((wire (t :: rest)).drop 4)) := by
-        have short' : ¬ rest.length + 1 < 4 := by simpa using short
-        unfold icmp6Meaning
-        simp only [ty, known, Bool.false_eq_true, ↓reduceIte]
-        simp [unknown, short']
-      rw [hm]
-      split
-      · exact ⟨_, _, _, Or.inl rfl⟩
-      · exact ⟨_, _, _, Or.inr rfl⟩
-  · rw [out]
-    refine Or.inl ⟨rfl, ?_⟩
+    refine ⟨rfl, ?_⟩
     obtain ⟨z, nz⟩ := code6 hc
     obtain ⟨rest, rfl⟩ : ∃ rest, m = t :: c :: rest := by
       match m, h0, h1 with
@@ -951,8 +974,8 @@ theorem icmp6_header_decode (m : List U8) :
   · rw [out]
     have hold : Holds m b L.val := ⟨hle, hb⟩
     refine ⟨?_, ok6 h0 h1 hL hc hold hmsg⟩
-    have hL8 : 8 ≤ L.val := by
-      rcases header_length_cases .V6 t L hL with h | h <;> rw [h] <;> simp
+    have hL4 : 4 ≤ L.val := by
+      rcases header_length_cases .V6 t L hL with h | h | h <;> rw [h] <;> simp
     exact held16 hold 2 (by omega)
 
 end IcmpHeaderRfc
