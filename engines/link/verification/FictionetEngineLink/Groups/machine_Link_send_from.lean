@@ -23,6 +23,35 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_link
+/-- [fictionet_engine_link::machine::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::send_from]:
+    Source: 'engines/link/src/machine.rs' -/
+def machine.Link.send_from
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
+  (dst : Array Std.U8 6#usize) (src : Array Std.U8 6#usize)
+  (ether_type : Std.U16) (data : Clause0_Packet) :
+  Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
+  := do
+  let (s, as_mut_back) ←
+    memoryMemoryInst.coreconvertAsMutSelf_DownSliceOptionFrameInst.as_mut
+      self.down_places
+  let (_, s1, r) ←
+    memory.push s self.down
+      ({
+         dst,
+         src,
+         tag := none,
+         payload := (fictionet_interface_frames.Payload.Typed ether_type data)
+       } : fictionet_interface_frames.Frame Clause0_Packet)
+  let t := as_mut_back s1
+  ok { self with down_places := t, down := r }
+
 /-- [fictionet_engine_link::machine::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::send]:
     Source: 'engines/link/src/machine.rs' -/
 def machine.Link.send
@@ -37,18 +66,7 @@ def machine.Link.send
   Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
     Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   := do
-  let (s, as_mut_back) ←
-    memoryMemoryInst.coreconvertAsMutSelf_DownSliceOptionFrameInst.as_mut
-      self.down_places
-  let (_, s1, r) ←
-    memory.push s self.down
-      ({
-         dst,
-         src := self.config.mac,
-         tag := none,
-         payload := (fictionet_interface_frames.Payload.Typed ether_type data)
-       } : fictionet_interface_frames.Frame Clause0_Packet)
-  let t := as_mut_back s1
-  ok { self with down_places := t, down := r }
+  machine.Link.send_from memoryMemoryInst self dst self.config.mac ether_type
+    data
 
 end fictionet_engine_link

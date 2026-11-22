@@ -355,7 +355,7 @@ theorem ones_shape (v : Int) : List.Forall₂ (fun (it : fictionet_proto_asn1.as
   Keys.OakReceiver => not covered
   Keys.OakRecommended => not covered
   Keys.OakTlv => not covered
-  Keys.OtherNamedCurve => not covered
+  Keys.OtherNamedCurve => KeysParse.one_asymmetric_key_rfc
   Keys.OtherPrimeTlv => not covered
   Keys.PackageReceiver => not covered
   Keys.PackageRecommended => not covered

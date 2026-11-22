@@ -10,6 +10,7 @@ use fictionet_interface_packets as packets;
 use crate::memory::Memory;
 use fictionet_interface_frames::Payload;
 use fictionet_interface_packets::{IpInput, LinkCast};
+use fictionet_proto_link::arp;
 
 use crate::discovery::Nd;
 use crate::machine::{Ipv6, Link};
@@ -368,13 +369,21 @@ impl<M: Memory> Link<M> {
             self.table.arm(id, quiet);
             return;
         }
-        self.send_arp(BROADCAST, source, address, 1, None);
+        self.send_arp(None, source, address, 1, None);
         self.table.arm(id, next);
     }
 
-    /// Sends an ARP packet of `operation` to `dst`, about `target`; a
-    /// reply names `target_mac`.
-    fn send_arp(&mut self, dst: Mac, sender: u32, target: u32, operation: u16, to: Option<Mac>) {
+    /// Sends an ARP packet of `operation` about `target`, in the frame the
+    /// ARP codec addresses: broadcast when `frame_to` is `None`, else to
+    /// `frame_to`. A reply names `to` as the target's hardware address.
+    fn send_arp(
+        &mut self,
+        frame_to: Option<Mac>,
+        sender: u32,
+        target: u32,
+        operation: u16,
+        to: Option<Mac>,
+    ) {
         let Some(mut packet) = self.packet(28) else {
             return;
         };
@@ -391,9 +400,13 @@ impl<M: Memory> Link<M> {
             target_mac,
             target,
         };
-        if wire::write_arp(&fields, packet.as_mut()) {
-            self.send(dst, ARP, packet);
+        if !wire::write_arp(&fields, packet.as_mut()) {
+            return;
         }
+        let frame = arp::ethernet_request(self.config.mac, frame_to, packet.as_ref());
+        let dst = frame.destination;
+        let src = frame.source;
+        self.send_from(dst, src, arp::ETHER_TYPE, packet);
     }
 
     /// RFC 826 Packet Reception for Ethernet and IPv4: merge the sender's
@@ -420,7 +433,7 @@ impl<M: Memory> Link<M> {
         }
         if targeted && packet.operation == 1 {
             let to = Some(packet.sender_mac);
-            self.send_arp(packet.sender_mac, packet.target, packet.sender, 2, to);
+            self.send_arp(to, packet.target, packet.sender, 2, to);
         }
     }
 
@@ -577,7 +590,7 @@ impl<M: Memory> Link<M> {
             Some(own) => own,
             None => 0,
         };
-        self.send_arp(mac, sender, address, 1, None);
+        self.send_arp(Some(mac), sender, address, 1, None);
         self.table.arm(id, expires);
     }
 

@@ -97,4 +97,12 @@ package protoLink where
 
 @[default_target] lean_lib LinkNdReceive
 
+@[default_target] lean_lib LinkEthCrc
+
+@[default_target] lean_lib LinkEthFcs
+
+@[default_target] lean_lib LinkEthPort
+
+@[default_target] lean_lib LinkArpFrame
+
 @[default_target] lean_lib LinkRfc

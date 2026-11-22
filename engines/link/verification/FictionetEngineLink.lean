@@ -51,7 +51,7 @@ public import FictionetEngineLink.Groups.machine_Need_NOTHING
 public import FictionetEngineLink.Groups.wire_nd_length
 public import FictionetEngineLink.Groups.wire_write_nd_loop
 public import FictionetEngineLink.Groups.wire_IPV6
-public import FictionetEngineLink.Groups.machine_Link_send
+public import FictionetEngineLink.Groups.machine_Link_send_from
 public import FictionetEngineLink.Groups.machine_Link_packet
 public import FictionetEngineLink.Groups.multicast_mac
 public import FictionetEngineLink.Groups.solicited_node

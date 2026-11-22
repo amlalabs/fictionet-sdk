@@ -245,6 +245,99 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     exact hm .hostReceivedRs ⟨rxU_wf, .routerSolicitation, rfl, by simp [Link.Nd.broken, rxU]⟩)
   (pin := 15359704055403138157)
 
+/-- Four zero octets. -/
+def zeros4 : Slice U8 := sl (List.replicate 4 0#u8)
+
+#rfc_acceptance LinkRfc.eth_fcs_rfc
+  (witness := ⟨zeros4, by simp [zeros4], trivial⟩)
+  (mutant ethernet.fcs := fun _ => ok (Std.Array.repeat 4#usize 0#u8))
+  (refutes := by
+    intro h
+    obtain ⟨a, ha, hv⟩ := h zeros4 (by simp [zeros4])
+    rw [ok.injEq] at ha
+    subst ha
+    revert hv
+    simp only [zeros4, sl_val]
+    decide +kernel)
+  (pin := 9815006041121064314)
+
+#rfc_acceptance LinkRfc.eth_decode_with_fcs_rfc
+  (witness := ⟨sl [], trivial⟩)
+  (mutant ethernet.decode_with_fcs := fun _ => ok (.Err (.Frame .TooShort)))
+  (refutes := by
+    intro h
+    obtain ⟨out, ho, hv⟩ := h (sl (List.replicate 64 0#u8))
+    rw [ok.injEq] at ho
+    subst ho
+    revert hv
+    simp only [sl_val]
+    decide +kernel)
+  (pin := 17415102796432691367)
+
+#rfc_acceptance LinkRfc.eth_receives_with_fcs_rfc
+  (witness := ⟨sl [], trivial⟩)
+  (mutant ethernet.decode_with_fcs := fun _ => ok (.Err (.Frame .TooShort)))
+  (refutes := by
+    intro h
+    obtain ⟨out, ho, limit, enforce, hv⟩ := h (sl (List.replicate 64 0#u8))
+    rw [ok.injEq] at ho
+    subst ho
+    revert hv
+    simp only [sl_val]
+    cases limit <;> cases enforce <;> decide +kernel)
+  (pin := 13572049392939936464)
+
+#rfc_acceptance LinkRfc.eth_encode_with_fcs_rfc
+  (witness := ⟨ethEmpty, trivial⟩)
+  (mutant ethernet.encode_with_fcs := fun _ => ok none)
+  (refutes := by
+    intro h
+    obtain ⟨out, ho, hv⟩ := h ethEmpty
+    rw [ok.injEq] at ho
+    subst ho
+    exact hv _ ⟨_, LinkEthEncode.canonical_encodes ethEmpty ethEmpty_valid, rfl⟩)
+  (pin := 4529772706197585931)
+
+#rfc_acceptance LinkRfc.eth_encode_at_port_rfc
+  (witness := ⟨ethEmpty, false, false, trivial⟩)
+  (mutant ethernet.encode_at_port := fun _ _ _ => ok none)
+  (refutes := by
+    intro h
+    obtain ⟨out, ho, hv⟩ := h ethEmpty false false
+    rw [ok.injEq] at ho
+    subst ho
+    exact hv _ _ ⟨rfl, rfl, rfl, rfl⟩
+      ⟨LinkEthEncode.canonical_encodes ethEmpty ethEmpty_valid, fun t ht => by
+        simp [ethEmpty, LinkEthEncode.requestOf] at ht⟩)
+  (pin := 357617625265652868)
+
+/-- The octets of RFC 826's example request. -/
+def arpOctets : Slice U8 :=
+  sl ((Link.Arp.bytes Link.Examples.arpRequest).map Link.toWire) (by decide)
+
+/-- The mutant `ethernet_request`: always to the broadcast address. -/
+def alwaysBroadcast (s : Std.Array U8 6#usize) (_ : Option (Std.Array U8 6#usize))
+    (p : Slice U8) : Result ethernet.Request :=
+  ok ⟨arp.BROADCAST, s, none, .Typed arp.ETHER_TYPE, p⟩
+
+#rfc_acceptance LinkRfc.arp_eth_frame_rfc
+  (witness := ⟨Std.Array.repeat 6#usize 0#u8, none, sl [], trivial⟩)
+  (mutant arp.ethernet_request := alwaysBroadcast)
+  (refutes := by
+    intro h
+    obtain ⟨r, hr, -, hp⟩ := h (Std.Array.repeat 6#usize 0#u8) (some (Std.Array.repeat 6#usize 0#u8))
+      arpOctets
+    simp only [alwaysBroadcast, ok.injEq] at hr
+    subst hr
+    obtain ⟨-, -, hd⟩ := hp Link.Examples.arpRequest (by
+      simp only [arpOctets, sl_val, List.map_map]
+      simp [Function.comp_def])
+    simp only [Option.map_some] at hd
+    revert hd
+    unfold arp.BROADCAST
+    decide +kernel)
+  (pin := 18224581561783124568)
+
 #rfc_coverage (spec := LinkProtoSpec)
   Link.Arp.decode => LinkRfc.arp_decode_rfc
   Link.Arp.bytes => LinkRfc.arp_encode_rfc
@@ -264,10 +357,14 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
   Link.Nd.kindOf => LinkRfc.nd_receive_rfc
   Link.Nd.interpret => LinkRfc.nd_put_option_rfc
   Link.Nd.RawOption.bytes => LinkRfc.nd_put_option_rfc
-  Link.Arp.EthFrameFor => not covered
-  Link.Eth.EncodesAtPort => not covered
-  Link.Eth.EncodesWithFcs => not covered
-  Link.Eth.ReceivesWithFcs => not covered
+  Link.Arp.EthFrameFor => LinkRfc.arp_eth_frame_rfc
+  Link.Eth.EncodesAtPort => LinkRfc.eth_encode_at_port_rfc
+  Link.Eth.EncodesWithFcs => LinkRfc.eth_encode_with_fcs_rfc
+  Link.Eth.ReceivesWithFcs => LinkRfc.eth_receives_with_fcs_rfc
+  Link.Eth.decodeWithFcs => LinkRfc.eth_decode_with_fcs_rfc
+  Link.Eth.decodeWithFcsFor => LinkRfc.eth_decode_with_fcs_rfc
+  Link.Eth.crcBits => LinkRfc.eth_decode_with_fcs_rfc
+  Link.Eth.fcsOctets => LinkRfc.eth_fcs_rfc
   Link.Nd.Encodes => not covered
   Link.Nd.EncodesInEthernet => not covered
   Link.Nd.EthFrameOk => not covered
