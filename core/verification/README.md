@@ -63,8 +63,13 @@ and every Lean package that requires it.
   header in front of it, its output being the buffer padded with zeros to
   the least length its header asks (`Header.least`, `Calls.pad`: the join
   writes the padding on the layer's behalf), `emit` writes exactly the
-  length `prepare` answered; `header` answers `none` only while the layer has work
-  (`Calls.Busy`); with `prepare` none and no wake the log is `Finished`;
+  length `prepare` answered; `header` answers `Later` only while the layer has work
+  (`Calls.Busy`), and `Never` with the error its SEND returns (RFC 1122
+  3.4) for a unit it can never send, the SEND taken and the error handed up
+  (`Asked.request`, `Told.never`); the layer above then drops that unit
+  (`unsent`), the SEND handed down and the error taken from below
+  (`Item.request`, `Ev.unsent`, `Took.never`); with `prepare` none and no
+  wake the log is `Finished`;
   deadlines are met. `Calls.nothing_fails`: the layer that does nothing
   meets no RFC spec; `Calls.nothing_only_drops`: with any wake it meets only
   one that lets every input be dropped (it owes nothing, so it never has
