@@ -2,10 +2,13 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Range
-public import FictionetLayerBoundary.Groups.Addresses
-public import FictionetLayerBoundary.Groups.Blank
-public import FictionetLayerBoundary.Groups.Datagram
-public import FictionetLayerBoundary.Groups.Frame
+public import FictionetInterfaceDatagrams.Groups.Control
+public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetInterfaceDatagrams.Groups.PathNotice
+public import FictionetInterfaceDatagrams.Groups.Specific
+public import FictionetInterfaceDatagrams.Groups.Upward
+public import FictionetInterfacePackets.Groups.LinkCast
+public import FictionetInterfacePackets.Groups.Taken
 public import FictionetLayerIp.Groups.Ip
 public import FictionetLayerIp.Groups.v6_ICMP6
 public import FictionetLayerIp.Groups.v6_walk_loop
@@ -64,10 +67,12 @@ def v6.Ip.for_us6 (self : Ip) (destination : Std.U128) : Result Bool := do
     Source: 'layers/ip/src/v6.rs'
     Visibility: public -/
 def v6.arrive
-  (ip : Ip) (now : Std.U64) (below : fictionet_layer_boundary.Frame)
-  (p : Slice Std.U8) :
-  Result ((fictionet_core.layer.Arrival fictionet_layer_boundary.Datagram
-    fictionet_layer_boundary.Blank) × Ip)
+  (ip : Ip) (now : Std.U64) (multicast : Bool) (p : Slice Std.U8) :
+  Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
+    (fictionet_interface_datagrams.Datagram Unit)
+    (fictionet_interface_datagrams.TransportError Unit
+    fictionet_interface_datagrams.IcmpMessage))
+    fictionet_interface_packets.Taken) × Ip)
   := do
   let o ← v6.walk p
   match o with
@@ -79,27 +84,42 @@ def v6.arrive
       let b1 ← v6.Ip.for_us6 ip h.destination
       if b1
       then
+        let i ← h.destination >>> 120#i32
         if h.protocol = v6.ICMP6
         then
-          let i ← h.destination >>> 120#i32
-          if i != 255#u128
-          then
+          if i = 255#u128
+          then ok (fictionet_core.layer.Arrival.Done, ip)
+          else
             let ip1 ← v6.echo ip h p
             ok (fictionet_core.layer.Arrival.Done, ip1)
-          else ok (fictionet_core.layer.Arrival.Done, ip)
         else
+          let link ←
+            if multicast
+            then ok fictionet_interface_packets.LinkCast.Multicast
+            else ok fictionet_interface_packets.LinkCast.Unicast
+          let i1 ← lift (UScalar.cast .U32 h.start)
+          let i2 ← lift (UScalar.cast .U32 h.end)
           ok (fictionet_core.layer.Arrival.Up
             {
-              start := h.start,
+              start := 0#usize,
               «end» := h.end,
               said :=
-                {
-                  addresses :=
-                    (fictionet_layer_boundary.Addresses.V6
-                      h.source
-                      h.destination),
-                  protocol := h.protocol
-                }
+                (fictionet_interface_datagrams.Up.Upward
+                  (fictionet_interface_datagrams.Upward.Transport
+                  h.protocol
+                  {
+                    packet := (),
+                    start := i1,
+                    «end» := i2,
+                    specific :=
+                      fictionet_interface_datagrams.Specific.Destination,
+                    link,
+                    reply_allowed := ((¬ (i = 255#u128)) && (¬ multicast)),
+                    directed_broadcast := false,
+                    source_directed_broadcast := false,
+                    from_outside := true,
+                    source_anycast := false
+                  }))
             }, ip)
       else ok (fictionet_core.layer.Arrival.Done, ip)
     else ok (fictionet_core.layer.Arrival.Done, ip)

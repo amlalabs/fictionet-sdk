@@ -131,18 +131,31 @@ def layer.Pending.Insts.CoreCmpEq {R : Type _} (corecmpEqInst : core.cmp.Eq R)
 /-- [fictionet_core::layer::Chain]
     Source: 'core/src/layer.rs'
     Visibility: public -/
-structure layer.Chain (L : Type _) (U : Type _) (R : Type _) (A : Type _) where
+structure layer.Chain (L : Type _) (U : Type _) (Clause0_Below : Type _)
+  (Clause0_Above : Type _) (Clause0_Request : Type _) (Clause0_Requested :
+  Type _) (Clause0_Refusal : Type _) (Clause0_UpperRefusal : Type _)
+  (Clause1_Above : Type _) (Clause1_Request : Type _) (Clause1_UpperRefusal :
+  Type _) where
   lower : L
   upper : U
-  pending : layer.Pending R
-  passed : Option (layer.Range A)
+  pending : layer.Pending Clause0_Request
+  passed : Option (layer.Range Clause0_Above)
 
-/-- [fictionet_core::layer::{fictionet_core::layer::Chain<L, U, R, A>}::new]:
+/-- [fictionet_core::layer::{fictionet_core::layer::Chain<L, U, Clause1_Below, Clause1_Above, Clause1_Request, Clause1_Requested, Clause1_Refusal, Clause1_UpperRefusal, Clause0_Above, Clause0_Request, Clause0_UpperRefusal>}::new]:
     Source: 'core/src/layer.rs'
     Visibility: public -/
 def layer.Chain.new
-  {L : Type _} {U : Type _} (R : Type _) (A : Type _) (lower : L) (upper : U) :
-  Result (layer.Chain L U R A)
+  {L : Type _} {U : Type _} {Clause0_Above : Type _} {Clause0_Request : Type _}
+  {Clause0_UpperRefusal : Type _} {Clause1_Below : Type _} {Clause1_Above :
+  Type _} {Clause1_Request : Type _} {Clause1_Requested : Type _}
+  {Clause1_Refusal : Type _} {Clause1_UpperRefusal : Type _} (LayerInst :
+  layer.Layer U Clause1_Above Clause0_Above Clause0_Request Clause1_Request
+  Clause1_UpperRefusal Clause0_UpperRefusal) (LayerInst1 : layer.Layer L
+  Clause1_Below Clause1_Above Clause1_Request Clause1_Requested Clause1_Refusal
+  Clause1_UpperRefusal) (lower : L) (upper : U) :
+  Result (layer.Chain L U Clause1_Below Clause1_Above Clause1_Request
+    Clause1_Requested Clause1_Refusal Clause1_UpperRefusal Clause0_Above
+    Clause0_Request Clause0_UpperRefusal)
   := do
   ok { lower, upper, pending := layer.Pending.Nothing, passed := none }
 
