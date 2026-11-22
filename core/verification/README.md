@@ -113,16 +113,16 @@ and every Lean package that requires it.
   output is held, with room any offered input can be taken, with nothing
   held and no wake nothing is owed, and deadlines are met.
   `Spec.RefinesRfc.answers`: such an engine spec answers the first input it
-  is offered with an RFC event. `Spec.nothing_fails`:
-  the engine spec that does nothing refines no RFC spec, whatever its room,
-  wake and spent say; `Spec.nothing_allowed`: it meets the allowed half.
+  is offered with an RFC event. `Spec.nothing_fails`: the engine spec that
+  does nothing refines no RFC spec, whatever its room, wake and spent say;
+  `Spec.nothing_allowed`: it meets the allowed half.
   `Layer.MeetsRfc` says the same of the translated machine's own calls,
   with no engine spec in it; `Refines.meetsRfc` and `rfc_refines` join the
   two proofs, given that the Rust's view of its user buffers is the engine
   spec's in every related state, so each part's top theorem is
   `Layer.RefinesRfc`: the Rust refines the RFC spec.
-  `Layer.RefinesRfc.reach`: every state a world brings it to has an RFC log the RFC allows, and what it handed over is what that
-  log made.
+  `Layer.RefinesRfc.reach`: every state a world brings it to has an RFC log
+  the RFC allows, and what it handed over is what that log made.
 - `rfc-form/`: `rfc/link`, `rfc/udp`, `rfc/ip` and `rfc/tcp` read as `Rfc`,
   each as it is, a package of its own (`RfcFormLink.lean` and the others).
   `RfcFormTcpHost.lean` reads `rfc/tcp` for a whole host
