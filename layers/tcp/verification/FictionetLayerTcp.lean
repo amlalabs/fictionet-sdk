@@ -14,6 +14,7 @@ public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_Bound
 public import FictionetLayerTcp.Groups.conn_Nagle
+public import FictionetLayerTcp.Groups.conn_Isn
 public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
@@ -101,6 +102,9 @@ public import FictionetLayerTcp.Groups.conn_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetLayerTcp.Groups.conn_Opened_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.conn_Opened_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.conn_Opened_Insts_CoreCmpPartialEqOpened_eq
+public import FictionetLayerTcp.Groups.conn_Isn_Insts_CoreCloneClone_clone
+public import FictionetLayerTcp.Groups.conn_Isn_Insts_CoreMarkerStructuralPartialEq
+public import FictionetLayerTcp.Groups.conn_Isn_Insts_CoreCmpPartialEqIsn_eq
 public import FictionetLayerTcp.Groups.conn_Fin_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.conn_Fin_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.conn_Fin_Insts_CoreCmpPartialEqFin_eq
@@ -146,6 +150,7 @@ public import FictionetLayerTcp.Groups.conn_Agreed_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.conn_Agreed_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.conn_Agreed_Insts_CoreCmpPartialEqAgreed_eq
 public import FictionetLayerTcp.Groups.conn_Agreed_Insts_CoreCmpEq_assert_fields_are_eq
+public import FictionetLayerTcp.Groups.conn_NO_ENDS
 public import FictionetLayerTcp.Groups.ring_Ring_new
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_set_persist
@@ -158,17 +163,19 @@ public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.ends_of
 public import FictionetLayerTcp.Groups.same_ends
 public import FictionetLayerTcp.Groups.ISS_PER_MS
+public import FictionetLayerTcp.Groups.addresses_of
 public import FictionetLayerTcp.Groups.network_of
 public import FictionetLayerTcp.Groups.PROTOCOL
 public import FictionetLayerTcp.Groups.NO_RESET
 public import FictionetLayerTcp.Groups.output_Built_NONE
-public import FictionetLayerTcp.Groups.Tcp_next_iss
 public import FictionetLayerTcp.Groups.bound_to
 public import FictionetLayerTcp.Groups.Match
 public import FictionetLayerTcp.Groups.Tcp_owe
 public import FictionetLayerTcp.Groups.output_Conn_retransmit_timeout
+public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.output_shift_for_loop
+public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.output_Conn_arm_persist
 public import FictionetLayerTcp.Groups.output_Conn_window_field
 public import FictionetLayerTcp.Groups.output_Conn_options

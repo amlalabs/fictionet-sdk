@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetCore.Groups.rtt_TcpConfig
-public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.ring_Ring
@@ -15,6 +14,7 @@ public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_Bound
 public import FictionetLayerTcp.Groups.conn_Nagle
+public import FictionetLayerTcp.Groups.conn_Isn
 public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
@@ -25,6 +25,7 @@ public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.conn_MSS_V4
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.assemble_Early_EMPTY
+public import FictionetLayerTcp.Groups.conn_NO_ENDS
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -74,12 +75,8 @@ def conn.Conn.closed
     {
       state := conn.State.Closed,
       opened := conn.Opened.Active,
-      ends :=
-        {
-          network := (fictionet_proto_tcp.segment.Network.V4 0#u32 0#u32),
-          local_port := 0#u16,
-          remote_port := 0#u16
-        },
+      isn := conn.Isn.Seated,
+      ends := conn.NO_ENDS,
       bound := conn.Bound.Any,
       reset := conn.Reset.None,
       send :=

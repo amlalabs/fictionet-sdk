@@ -222,6 +222,12 @@ impl TestSocket {
         let now = self.at(time);
         let octets = repr.encode(&inbound());
         let _ = self.set.transports.first.take(&inbound(), &octets, now);
+        // A SYN taken in LISTEN: this end's ISS fixed before the SYN,ACK
+        // goes, as smoltcp's tests have it.
+        let conn = &self.set.get::<Socket<'static>>(self.handle).conn;
+        if conn.syn_unsent() {
+            self.fix_iss();
+        }
     }
 
     /// When the TCP layer next has work (smoltcp's `poll_at`): 0 for now,
@@ -277,13 +283,8 @@ impl TestSocket {
     /// Fixes this end's ISS at `iss` after an active open, before the SYN
     /// goes.
     pub fn fix_iss_at(&mut self, iss: u32) {
-        let start = fictionet_layer_tcp::CYCLE + u64::from(iss);
         let conn = &mut self.set.get_mut::<Socket<'static>>(self.handle).conn;
-        conn.send.iss = start;
-        conn.send.una = start;
-        conn.send.next = start;
-        conn.send.max = start;
-        conn.send.wl2 = start;
+        conn.seat_iss(iss);
     }
 
     /// An active OPEN as smoltcp's `connect`, with this end's ISS fixed.
@@ -346,7 +347,8 @@ pub fn context() -> Context {
         now: Instant::from_millis(0),
         addrs,
         routes: Routes::default(),
-        iss: 1,
+        tcp_key: [0; 32],
+        draw: 1,
     }
 }
 
@@ -359,8 +361,6 @@ pub fn socket_with_buffer_sizes(tx_len: usize, rx_len: usize) -> TestSocket {
     socket.set_ack_delay(None);
     let mut set = SocketSet::new(vec![]);
     let handle = set.add(socket);
-    // The ISS of a passive open at time zero is the host's seed.
-    set.transports.first.iss = LOCAL_SEQ;
     TestSocket {
         set,
         handle,

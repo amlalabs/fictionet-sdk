@@ -44,7 +44,7 @@ def output.Conn.plan_ack
     | conn.State.LastAck => ok false
     | conn.State.TimeWait => ok false
   if self.ack_owed && (¬ b)
-  then ok (some { flags := arrive.ACK, seq := self.send.next, text := 0#u64 })
+  then ok (some { flags := arrive.ACK, seq := self.send.max, text := 0#u64 })
   else ok none
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::plan_syn]:

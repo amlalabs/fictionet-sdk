@@ -26,7 +26,7 @@ namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::MSL_MS]
     Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
-@[global_simps, irreducible] def conn.MSL_MS : Std.U64 := 60000#u64
+@[global_simps, irreducible] def conn.MSL_MS : Std.U64 := 120000#u64
 
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B>}::enter_time_wait]:
     Source: 'layers/tcp/src/conn.rs'

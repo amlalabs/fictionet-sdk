@@ -23,3 +23,6 @@ package layerTcp where
 
 -- The user calls (OPEN, SEND, CLOSE, ABORT) against rfc/sockets and rfc/tcp.
 @[default_target] lean_lib TcpLayerUser
+
+-- The ISN the layer seats: M + F (RFC 9293 3.4.1, RFC 6528 3).
+@[default_target] lean_lib TcpLayerIsn

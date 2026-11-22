@@ -167,8 +167,24 @@ pub struct Context {
     now: Instant,
     addrs: IpAddrs,
     routes: Routes,
-    /// The state of the initial sequence numbers of active opens.
-    iss: u64,
+    /// The secret key of TCP's ISNs (RFC 6528 section 3): the
+    /// interface's seed.
+    tcp_key: [u8; 32],
+    /// The state of the random stream of ephemeral ports (RFC 6056).
+    draw: u64,
+}
+
+/// The secret key of TCP's ISNs from the interface's seed: its eight
+/// octets, little-endian, then zeros.
+const fn key_of_seed(seed: u64) -> [u8; 32] {
+    let mut key = [0; 32];
+    let octets = seed.to_le_bytes();
+    let mut at = 0;
+    while at < 8 {
+        key[at] = octets[at];
+        at += 1;
+    }
+    key
 }
 
 impl Context {
@@ -220,20 +236,12 @@ impl Context {
     /// The next value of the interface's random stream, drawn from its
     /// seed (xorshift64*).
     const fn rand_u32(&mut self) -> u32 {
-        let mut x = self.iss;
+        let mut x = self.draw;
         x ^= x >> 12;
         x ^= x << 25;
         x ^= x >> 27;
-        self.iss = x;
+        self.draw = x;
         (x.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 32) as u32
-    }
-
-    /// The initial sequence number of an active open now (RFC 9293
-    /// section 3.4.1): the 4-microsecond clock, offset by a value drawn
-    /// from the interface's seed.
-    pub(crate) const fn next_iss(&mut self) -> u32 {
-        let offset = self.rand_u32();
-        offset.wrapping_add((self.now_ms() as u32).wrapping_mul(250))
     }
 
     /// An ephemeral port for an active open that names none (RFC 6056
@@ -298,7 +306,8 @@ impl Interface {
                 now,
                 addrs: IpAddrs::new(),
                 routes: Routes::default(),
-                iss: config.random_seed | 1,
+                tcp_key: key_of_seed(config.random_seed),
+                draw: config.random_seed | 1,
             },
             hardware: config.hardware_addr,
             lower: Chain::new(link, ip),
@@ -444,7 +453,7 @@ impl Interface {
         upper.second.source6 = v6;
         (upper.second.size4_max, upper.second.size6_max) = self.sizes;
         if !sockets.seeded {
-            upper.first.iss = self.inner.next_iss();
+            upper.first.key = self.inner.tcp_key;
             sockets.seeded = true;
         }
         let mut changed = false;
@@ -640,7 +649,7 @@ impl<'a> SocketSet<'a> {
         let _ = sockets.into();
         Self {
             transports: Pair::new(
-                Tcp::new(TcpRows(Vec::new()), 0),
+                Tcp::new(TcpRows(Vec::new()), [0; 32]),
                 fictionet_layer_tcp::PROTOCOL,
                 Udp::new(UdpRows(Vec::new())),
                 fictionet_layer_udp::PROTOCOL,

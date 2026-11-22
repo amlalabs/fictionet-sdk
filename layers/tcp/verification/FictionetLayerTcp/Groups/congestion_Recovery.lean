@@ -14,6 +14,7 @@ public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_Bound
 public import FictionetLayerTcp.Groups.conn_Nagle
+public import FictionetLayerTcp.Groups.conn_Isn
 public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 @[expose] public section
@@ -59,6 +60,7 @@ structure congestion.Congestion where
 structure conn.Conn (B : Type _) where
   state : conn.State
   opened : conn.Opened
+  isn : conn.Isn
   ends : conn.Ends
   bound : conn.Bound
   reset : conn.Reset

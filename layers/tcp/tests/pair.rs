@@ -7,11 +7,18 @@ use fictionet_proto_tcp::segment::Network;
 
 type Host = Tcp<Vec<u8>, Vec<Conn<Vec<u8>>>>;
 
+/// The ISN key of a host seeded with `seed`.
+fn key_of(seed: u32) -> [u8; 32] {
+    let mut key = [0; 32];
+    key[..4].copy_from_slice(&seed.to_le_bytes());
+    key
+}
+
 fn host(rows: usize, seed: u32) -> Host {
     let rows = (0..rows)
         .map(|_| Conn::closed(vec![0; 4096], vec![0; 4096]))
         .collect();
-    Tcp::new(rows, seed)
+    Tcp::new(rows, key_of(seed))
 }
 
 const A: u32 = 0x0a00_0001;
@@ -104,7 +111,10 @@ fn handshake_text_and_close() {
     settle(&mut a, &mut b, 4);
     assert_eq!(a.rows[0].state, State::TimeWait);
     assert_eq!(b.rows[0].state, State::Closed);
-    a.tick(4 + 2 * 60_000);
+    // TIME-WAIT lasts 2 MSL, the MSL 2 minutes (RFC 9293 3.4.1, 3.10.7.4).
+    a.tick(4 + 2 * 120_000 - 1);
+    assert_eq!(a.rows[0].state, State::TimeWait);
+    a.tick(4 + 2 * 120_000);
     assert_eq!(a.rows[0].state, State::Closed);
 }
 
@@ -229,6 +239,107 @@ fn delayed_ack_waits_for_its_time_or_a_second_segment() {
     assert!(b.pull(&mut out, 14).is_some(), "the delay ran out");
 }
 
+/// The sequence number of the segment in `out`.
+fn seq_of(out: &[u8]) -> u32 {
+    u32::from_be_bytes([out[4], out[5], out[6], out[7]])
+}
+
+/// RFC 9293 3.4.1 and RFC 6528 3: the ISN is M + F(4-tuple, key), M the
+/// 4-microsecond clock when the SYN is sent; it does not depend on what
+/// the host did before, and a SYN,ACK's ISN is the passive side's own.
+#[test]
+fn isn_is_clock_plus_keyed_function() {
+    let mut a = host(1, 1000);
+    let mut b = host(1, 900_000);
+    b.rows[0]
+        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .unwrap();
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 10000,
+        remote_port: 80,
+    };
+    a.connect(0, ends, 1).unwrap();
+    let mut out = vec![0u8; 1600];
+    let (len, _) = a.pull(&mut out, 7).unwrap();
+    assert_eq!(
+        seq_of(&out[..len]),
+        fictionet_layer_tcp::isn(&a.key, &ends, 7)
+    );
+    let net = Network::V4 {
+        source: A,
+        destination: B,
+    };
+    let _ = b.take(&net, &out[..len], 9);
+    let (len, _) = b.pull(&mut out, 9).unwrap();
+    let back = Ends {
+        network: Network::V4 {
+            source: B,
+            destination: A,
+        },
+        local_port: 80,
+        remote_port: 10000,
+    };
+    assert_eq!(
+        seq_of(&out[..len]),
+        fictionet_layer_tcp::isn(&b.key, &back, 9)
+    );
+    assert_ne!(
+        fictionet_layer_tcp::isn(&a.key, &ends, 7),
+        fictionet_layer_tcp::isn(&b.key, &ends, 7)
+    );
+}
+
+/// RFC 7323 2.2: window scaling is in effect only if both sides sent
+/// Window Scale. A passive end whose own shift is 0 still answers a SYN
+/// that carried the option with Window Scale (shift 0) on its SYN,ACK, so
+/// both sides sent it and each scales the windows the other sends by the
+/// other's shift: the passive end the peer's, the peer none.
+#[test]
+fn window_scale_in_effect_only_if_both_sent_it() {
+    let mut a: Host = Tcp::new(
+        vec![Conn::closed(vec![0; 1 << 20], vec![0; 4096])],
+        key_of(1000),
+    );
+    let mut b = host(1, 900_000);
+    b.rows[0]
+        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .unwrap();
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 10000,
+        remote_port: 80,
+    };
+    let back = Network::V4 {
+        source: B,
+        destination: A,
+    };
+    a.connect(0, ends, 1).unwrap();
+    let mut out = vec![0u8; 1600];
+    let (n, _) = a.pull(&mut out, 1).unwrap();
+    let syn = fictionet_proto_tcp::segment::decode(&ends.network, &out[..n]).unwrap();
+    let offered = syn.options.window_scale.expect("the SYN offers a shift");
+    assert!(offered > 0);
+    let _ = b.take(&ends.network, &out[..n], 1);
+    let (n, _) = b.pull(&mut out, 1).unwrap();
+    let syn_ack = fictionet_proto_tcp::segment::decode(&back, &out[..n]).unwrap();
+    assert_eq!(syn_ack.options.window_scale, Some(0));
+    let _ = a.take(&back, &out[..n], 1);
+    settle(&mut a, &mut b, 1);
+    assert_eq!(b.rows[0].state, State::Established);
+    assert_eq!(b.rows[0].agreed.send_shift, offered);
+    assert_eq!(b.rows[0].agreed.receive_shift, 0);
+    assert_eq!(a.rows[0].agreed.send_shift, 0);
+    assert_eq!(a.rows[0].agreed.receive_shift, offered);
+    assert!(b.rows[0].send.window > 65_535);
+}
+
 /// RFC 9293 sections 3.7.4 and 3.8.6.2.1: with Nagle on, a write of more
 /// than one segment goes as a full segment, and the short rest waits for
 /// the acknowledgment of what is outstanding.
@@ -279,4 +390,105 @@ fn sws_hold_and_override() {
     assert!(a.pull(&mut out, wake - 1).is_none(), "still held");
     let (n, _) = a.pull(&mut out, wake).unwrap();
     assert_eq!(n, 32 + 100, "the override sends what the window takes");
+}
+
+/// RFC 9293 3.10.7.4 (fifth check): an ACK up to SND.NXT, the highest
+/// position sent, is acceptable, also when a retransmission timeout has
+/// moved the point the next segment goes back to SND.UNA.
+#[test]
+fn ack_after_timeout_covers_what_was_sent() {
+    let (mut a, mut b) = open_pair();
+    a.rows[0].set_nagle_off();
+    let up = Network::V4 {
+        source: A,
+        destination: B,
+    };
+    let down = Network::V4 {
+        source: B,
+        destination: A,
+    };
+    let mut out = vec![0u8; 1600];
+    for _ in 0..3 {
+        a.rows[0].send(&[5; 100]).unwrap();
+        let (n, _) = a.pull(&mut out, 2).unwrap();
+        b.take(&up, &out[..n], 2);
+    }
+    let (n, _) = b.pull(&mut out, 2).unwrap();
+    let ack = out[..n].to_vec();
+    let wake = a.earliest();
+    a.tick(wake);
+    a.take(&down, &ack, wake);
+    assert_eq!(a.rows[0].send_queue(), 0, "all 300 octets acknowledged");
+    assert_eq!(a.rows[0].send.una, a.rows[0].send.max);
+}
+
+/// Rows take turns: a row with more to send holds up no other row's
+/// segments (each row's owed segments go, RFC 9293 3.8.6.3's ACK deadline
+/// among them).
+#[test]
+fn rows_take_turns() {
+    let mut a = host(2, 1000);
+    let mut b = host(2, 900_000);
+    b.rows[0]
+        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .unwrap();
+    b.rows[1]
+        .open_passive(81, fictionet_layer_tcp::Bound::Any)
+        .unwrap();
+    for (at, port) in [(0usize, 80u16), (1, 81)] {
+        let ends = Ends {
+            network: Network::V4 {
+                source: A,
+                destination: B,
+            },
+            local_port: 10000 + port,
+            remote_port: port,
+        };
+        a.connect(at, ends, 1).unwrap();
+        settle(&mut a, &mut b, 1);
+    }
+    for at in 0..2 {
+        assert_eq!(a.rows[at].state, State::Established);
+        a.rows[at].set_nagle_off();
+        a.rows[at].send(&[3; 2000]).unwrap();
+    }
+    let mut out = vec![0u8; 1600];
+    let (n, _) = a.pull(&mut out, 2).unwrap();
+    let first = u16::from_be_bytes([out[0], out[1]]);
+    let (m, _) = a.pull(&mut out, 2).unwrap();
+    let second = u16::from_be_bytes([out[0], out[1]]);
+    assert!(n > 20 && m > 20);
+    assert_ne!(first, second, "the second pull is the other row's");
+}
+
+/// RFC 9293 3.10.7.4 (fifth check, TIME-WAIT): the peer's FIN again is
+/// acknowledged and restarts the 2 MSL timeout.
+#[test]
+fn fin_again_restarts_time_wait() {
+    let (mut a, mut b) = open_pair();
+    let up = Network::V4 {
+        source: A,
+        destination: B,
+    };
+    let down = Network::V4 {
+        source: B,
+        destination: A,
+    };
+    a.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 3);
+    b.rows[0].close().unwrap();
+    let mut out = vec![0u8; 1600];
+    let (n, _) = b.pull(&mut out, 4).unwrap();
+    let fin = out[..n].to_vec();
+    a.take(&down, &fin, 4);
+    assert_eq!(a.rows[0].state, State::TimeWait);
+    let (m, _) = a.pull(&mut out, 4).unwrap();
+    b.take(&up, &out[..m], 4);
+    let later = 4 + 200_000;
+    a.take(&down, &fin, later);
+    assert!(a.pull(&mut out, later).is_some(), "the FIN is acknowledged");
+    a.tick(4 + 2 * 120_000);
+    assert_eq!(a.rows[0].state, State::TimeWait, "the timeout restarted");
+    a.tick(later + 2 * 120_000);
+    assert_eq!(a.rows[0].state, State::Closed);
 }

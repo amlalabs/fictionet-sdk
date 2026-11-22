@@ -181,10 +181,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.owes = true;
         let acceptable_ack = if has(seg.flags, ACK) {
             let ack = lift_seq(self.send.una, seg.ack);
-            if (ack <= self.send.iss) | (ack > self.send.next) {
+            if (ack <= self.send.iss) | (ack > self.send.max) {
                 return reset_for(seg);
             }
-            (self.send.una < ack) & (ack <= self.send.next)
+            (self.send.una < ack) & (ack <= self.send.max)
         } else {
             false
         };
@@ -208,6 +208,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if acceptable_ack {
             let ack = lift_seq(self.send.una, seg.ack);
             self.send.una = ack;
+            if self.send.next < ack {
+                self.send.next = ack;
+            }
             self.send.wl2 = ack;
             // The SYN,ACK's window field is not scaled (RFC 7323 2.2).
             self.send.window = u64::from(seg.window);
@@ -230,11 +233,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// the echoed timestamp when one came) and the retransmission timer
     /// stopped while nothing else is outstanding.
     fn syn_acked(&mut self, seg: &Seg) {
-        if let Some((_, echo)) = seg.stamps {
-            self.sample(echo);
-        }
+        self.sample_from(seg);
         self.rtt = Estimator::begin_data(self.rtt);
-        if self.send.una >= self.send.next {
+        if self.send.una >= self.send.max {
             self.set_retransmit(FAR);
         } else {
             let at = self.now.saturating_add(self.rto_ms());
@@ -242,6 +243,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
         if self.idle_on() {
             self.arm_idle();
+        }
+    }
+
+    /// The RTT sample of a segment's echoed timestamp, when Timestamps were
+    /// agreed: without them the option is ignored (RFC 7323 section 3.2).
+    fn sample_from(&mut self, seg: &Seg) {
+        let on = matches!(self.agreed.stamps, Stamps::On);
+        if let Some((_, echo)) = seg.stamps
+            && on
+        {
+            self.sample(echo);
         }
     }
 
@@ -332,12 +344,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     pub fn arrive_open(&mut self, seg: &Seg, bytes: &[u8]) -> Reply {
         self.owes = true;
         let length = segment_length(seg);
-        if self.paws_rejects(seg)
-            | !acceptable(self.recv.next, self.receive_window(), seg.seq, length)
-        {
+        let paws = self.paws_rejects(seg);
+        if paws | !acceptable(self.recv.next, self.receive_window(), seg.seq, length) {
             if !has(seg.flags, RST) {
                 self.ack_owed = true;
-                self.time_wait_again(seg);
+                if !paws {
+                    self.time_wait_again(seg);
+                }
             }
             return Reply::None;
         }
@@ -454,6 +467,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             self.ack_owed = true;
             return Step::Drop;
         }
+        // MAX.SND.WND: "the largest window that the local sender has ever
+        // received from its peer" (RFC 5961 section 5.2), from every ACK
+        // processed, newer than the last window update or not.
+        let offered = u64::from(seg.window) << self.agreed.send_shift;
+        if offered > self.send.max_window {
+            self.send.max_window = offered;
+        }
         if matches!(self.state, State::TimeWait) {
             return Step::Go;
         }
@@ -521,10 +541,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if self.send.next < ack {
             self.send.next = ack;
         }
-        if let Some((_, echo)) = seg.stamps {
-            self.sample(echo);
-        }
-        let next = self.send.next;
+        self.sample_from(seg);
+        let next = self.send.max;
         self.congestion = congestion::new_ack(self.congestion, acked, una, next);
         if ack >= self.send.max {
             self.set_retransmit(FAR);
@@ -563,9 +581,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             s.window = window;
             s.wl1 = position;
             s.wl2 = ack;
-            if window > s.max_window {
-                s.max_window = window;
-            }
         }
     }
 

@@ -1056,15 +1056,16 @@ fn test_time_wait_retransmit() {
     );
 }
 
-/// smoltcp's `test_time_wait_timeout`: TIME-WAIT lasts 2 MSL, 120 s (RFC
-/// 9293 section 3.10.7.4, MUST-13); smoltcp's lasts 10 s.
+/// smoltcp's `test_time_wait_timeout`: TIME-WAIT lasts 2 MSL, 240 s, the
+/// MSL taken to be 2 minutes (RFC 9293 sections 3.4.1 and 3.10.7.4,
+/// MUST-13); smoltcp's lasts 10 s.
 #[test]
 fn test_time_wait_timeout() {
     let mut s = socket_time_wait(false);
     assert_eq!(s.state(), State::TimeWait);
-    recv_nothing(&mut s, 60_000);
+    recv_nothing(&mut s, 2 * fictionet_layer_tcp::MSL_MS - 1);
     assert_eq!(s.state(), State::TimeWait);
-    recv_nothing(&mut s, 120_000);
+    recv_nothing(&mut s, 2 * fictionet_layer_tcp::MSL_MS);
     assert_eq!(s.state(), State::Closed);
 }
 
