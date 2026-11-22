@@ -11,8 +11,8 @@ read with `Source::next`, against `Asn1Spec.readIdentifier` and
 * `header_decode_sound`: every header the reader gives is the one the
   standard reads, and the reader has taken exactly its octets;
 * `header_decode_complete`: every header the standard reads, with a tag
-  number up to `u32::MAX` and a length up to `MAX_INPUT` (1 MiB), the
-  reader gives;
+  number up to `u32::MAX` and a length up to `usize::MAX`, the reader
+  gives;
 * `header_decode_rejects`: every header the standard rejects for a reason
   other than missing octets, the reader rejects.
 -/
@@ -37,6 +37,15 @@ theorem u_toNat (b : U8) : (u b).toNat = b.val := by
 theorem bigEndian_append (l : List UInt8) (x : UInt8) :
     Asn1Spec.bigEndian (l ++ [x]) = Asn1Spec.bigEndian l * 256 + x.toNat := by
   simp [Asn1Spec.bigEndian, List.foldl_append]
+
+theorem bigEndian_le_append (l : List UInt8) : ∀ (m : List UInt8),
+    Asn1Spec.bigEndian l ≤ Asn1Spec.bigEndian (l ++ m) := by
+  intro m
+  induction m using List.reverseRecOn with
+  | nil => simp
+  | append_singleton m x ih =>
+    rw [← List.append_assoc, bigEndian_append]
+    omega
 
 theorem bigEndian_lt : ∀ (l : List UInt8), Asn1Spec.bigEndian l < 256 ^ l.length := by
   intro l
@@ -93,12 +102,12 @@ structure LenCont (tag : asn1.Tag) (o : Nat) (k : Nat) (taken rest : List U8)
   bad : k ≤ rest.length →
     ((taken ++ rest.take k).head?.map (·.val) = some 0 ∨
       Asn1Spec.bigEndian ((taken ++ rest.take k).map u) < 128 ∨
-      1048576 < Asn1Spec.bigEndian ((taken ++ rest.take k).map u)) →
+      Usize.max < Asn1Spec.bigEndian ((taken ++ rest.take k).map u)) →
     ∃ e, g'.out = some (.Err e)
   good : k ≤ rest.length →
     (taken ++ rest.take k).head?.map (·.val) ≠ some 0 →
     128 ≤ Asn1Spec.bigEndian ((taken ++ rest.take k).map u) →
-    Asn1Spec.bigEndian ((taken ++ rest.take k).map u) ≤ 1048576 →
+    Asn1Spec.bigEndian ((taken ++ rest.take k).map u) ≤ Usize.max →
     ∃ m : Usize, m.val = Asn1Spec.bigEndian ((taken ++ rest.take k).map u) ∧
       g'.out = some (.Ok (.Last ⟨tag, .Definite m⟩)) ∧ g'.octets.val = o + k
 
@@ -111,9 +120,9 @@ theorem err_idle (tag : asn1.Tag) (number : ber.Base128) (l : ber.Length) (o : U
 
 theorem len_cont_run (tag : asn1.Tag) (number : ber.Base128) :
     ∀ (rest : List U8) (k : U8) (taken : List U8) (first : Bool) (v : Usize) (o : Usize),
-      1 ≤ k.val → k.val + taken.length ≤ 4 →
+      1 ≤ k.val → k.val + taken.length ≤ 126 →
       v.val = Asn1Spec.bigEndian (taken.map u) → first = taken.isEmpty →
-      (∀ x, taken.head? = some x → x.val ≠ 0) → o.val + k.val < 100 →
+      (∀ x, taken.head? = some x → x.val ≠ 0) → o.val + k.val < 300 →
       ∃ g', rest.foldlM asn1.GetHeader.Insts.Fictionet_codecParseBytewise.byte
           (ghAt 2#u8 tag number (lenAt k first v) o) = ok g' ∧
         LenCont tag o.val k.val taken rest g' := by
@@ -153,14 +162,6 @@ theorem len_cont_run (tag : asn1.Tag) (number : ber.Base128) :
         rw [hj]
         simp
     · have hnz : first = true → b.val ≠ 0 := fun hf hb => hz ⟨hf, hb⟩
-      have hvlt : v.val < 2 ^ 24 := by
-        rw [hv]
-        have := bigEndian_lt (taken.map u)
-        simp only [List.length_map] at this
-        have : 256 ^ taken.length ≤ 256 ^ 3 := Nat.pow_le_pow_right (by decide) (by omega)
-        have : (256 : Nat) ^ 3 = 2 ^ 24 := by norm_num
-        omega
-      obtain ⟨w, hw, hlen⟩ := len_cont k first v b (by omega) hvlt hnz
       have hsub : (core.num.U8.saturating_sub k 1#u8).val = k.val - 1 := by
         have hk256 : k.val < 256 := k.bv.isLt
         change (BitVec.ofNat 8 (max 0 (k.val - 1))).toNat = _
@@ -171,6 +172,23 @@ theorem len_cont_run (tag : asn1.Tag) (number : ber.Base128) :
         obtain ⟨j, hj⟩ : ∃ j, k.val = j + 1 := ⟨k.val - 1, by omega⟩
         rw [hj]
         simp
+      have hwv0 : Asn1Spec.bigEndian ((taken ++ [b]).map u) = v.val * 256 + b.val := by
+        rw [List.map_append, List.map_singleton, bigEndian_append, u_toNat, hv]
+      by_cases hover : Usize.max < v.val * 256 + b.val
+      · -- The value no longer fits a `usize`: the reader refuses it as too large.
+        have hl := len_cont_large k first v b (by omega) hnz hover
+        obtain ⟨o', ho', hstep⟩ := gh_length_some tag number _ o b _ _ hroom hl rfl
+        refine ⟨_, fold_step hstep (gh_idle _ rfl rest), ?_, ?_, ?_⟩
+        · intro _; right; exact ⟨_, rfl⟩
+        · intro _ _; exact ⟨_, rfl⟩
+        · intro _ _ _ h
+          exfalso
+          rw [hds] at h
+          have hle := bigEndian_le_append ((taken ++ [b]).map u) ((rest.take (k.val - 1)).map u)
+          rw [← List.map_append] at hle
+          omega
+      have hfit : v.val * 256 + b.val ≤ Usize.max := by omega
+      obtain ⟨w, hw, hlen⟩ := len_cont k first v b (by omega) hfit hnz
       have hwv : w.val = Asn1Spec.bigEndian ((taken ++ [b]).map u) := by
         rw [hw, List.map_append, List.map_singleton, bigEndian_append, u_toNat, hv]
       have hhead' : ∀ x, (taken ++ [b]).head? = some x → x.val ≠ 0 := by
@@ -197,29 +215,25 @@ theorem len_cont_run (tag : asn1.Tag) (number : ber.Base128) :
           · intro _ _ h; rw [hds1, ← hwv] at h; omega
         · simp only [hsmall, ↓reduceIte] at hlen
           obtain ⟨o', ho', hstep⟩ := gh_length_some tag number _ o b _ _ hroom hlen rfl
-          by_cases hbig : w.val > 1048576
-          · refine ⟨_, fold_step hstep (gh_idle _ rfl rest), ?_, ?_, ?_⟩
-            · intro h; simp at h; omega
-            · intro _ _; exact ⟨.TooLong, by simp [lengthAnswer, hbig]⟩
-            · intro _ _ _ h; rw [hds1, ← hwv] at h; omega
-          · refine ⟨_, fold_step hstep (gh_idle _ rfl rest), ?_, ?_, ?_⟩
-            · intro h; simp at h; omega
-            · intro _ h
-              exfalso
-              rw [hds1, ← hwv] at h
-              rcases h with h | h | h
-              · cases taken with
-                | nil =>
-                  simp at h
-                  exact hnz (by simpa using hfirst) h
-                | cons y ys =>
-                  simp at h
-                  exact hhead y (by simp) h
-              · omega
-              · omega
-            · intro _ _ _ _
-              refine ⟨w, by rw [hds1, hwv], by simp [lengthAnswer, hbig], ?_⟩
-              simp [ghAt, ho', hk]
+          refine ⟨_, fold_step hstep (gh_idle _ rfl rest), ?_, ?_, ?_⟩
+          · intro h; simp at h; omega
+          · intro _ h
+            exfalso
+            rw [hds1, ← hwv] at h
+            rcases h with h | h | h
+            · cases taken with
+              | nil =>
+                simp at h
+                exact hnz (by simpa using hfirst) h
+              | cons y ys =>
+                simp at h
+                exact hhead y (by simp) h
+            · omega
+            · have : w.val ≤ Usize.max := by scalar_tac
+              omega
+          · intro _ _ _ _
+            refine ⟨w, by rw [hds1, hwv], by simp [lengthAnswer], ?_⟩
+            simp [ghAt, ho', hk]
       · -- More length octets to come.
         simp only [hk, ↓reduceIte] at hlen
         obtain ⟨o', ho', hstep⟩ := gh_length_none tag number _ o b _ hroom hlen rfl
@@ -245,9 +259,9 @@ structure LenOk (tag : asn1.Tag) (o : Nat) (bs : List U8) (g' : asn1.GetHeader) 
   sound : ∀ h, g'.out = some (.Ok (.Last h)) →
     ∃ n : Usize, ∃ k, h = ⟨tag, .Definite n⟩ ∧ g'.octets.val = o + k ∧
       Asn1Spec.readLength (bs.map u) = .ok (n.val, (bs.drop k).map u)
-  complete : ∀ n r, Asn1Spec.readLength (bs.map u) = .ok (n, r) → n ≤ 1048576 →
+  complete : ∀ n r, Asn1Spec.readLength (bs.map u) = .ok (n, r) → n ≤ Usize.max →
     ∃ m : Usize, m.val = n ∧ g'.out = some (.Ok (.Last ⟨tag, .Definite m⟩))
-  large : ∀ n r, Asn1Spec.readLength (bs.map u) = .ok (n, r) → 1048576 < n →
+  large : ∀ n r, Asn1Spec.readLength (bs.map u) = .ok (n, r) → Usize.max < n →
     ∃ e, g'.out = some (.Err e)
   rejects : ∀ e, Asn1Spec.readLength (bs.map u) = .error e → e ≠ .truncated →
     ∃ e', g'.out = some (.Err e')
@@ -277,9 +291,8 @@ theorem len_run (tag : asn1.Tag) (number : ber.Base128) (bs : List U8) (o : Usiz
     (ho : o.val < 90) :
     ∃ g', bs.foldlM asn1.GetHeader.Insts.Fictionet_codecParseBytewise.byte
         (ghAt 2#u8 tag number (lenAt 0#u8 false 0#usize) o) = ok g' ∧ LenOk tag o.val bs g' := by
-  have hroom : o.val < Usize.max := by
-    have : 4294967295 ≤ Usize.max := by scalar_tac
-    omega
+  have hmax32 : 4294967295 ≤ Usize.max := by scalar_tac
+  have hroom : o.val < Usize.max := by omega
   cases bs with
   | nil =>
     refine ⟨_, rfl, ?_, ?_, ?_, ?_⟩
@@ -292,12 +305,11 @@ theorem len_run (tag : asn1.Tag) (number : ber.Base128) (bs : List U8) (o : Usiz
     by_cases hs : b.val < 128
     · obtain ⟨n, hn, hl⟩ := len_short b hs
       obtain ⟨o', ho', hstep⟩ := gh_length_some tag number _ o b _ _ hroom hl rfl
-      have hsmall : ¬ n.val > 1048576 := by omega
       have hspec : Asn1Spec.readLength ((b :: bs).map u) = .ok (b.val, bs.map u) := by
         simp [Asn1Spec.readLength, u_toNat, hs]
       refine ⟨_, fold_step hstep (gh_idle _ rfl bs), ?_, ?_, ?_, ?_⟩
       · intro h hh
-        simp only [ghAt, lengthAnswer, hsmall, ↓reduceIte, Option.some.injEq,
+        simp only [ghAt, lengthAnswer, Option.some.injEq,
           core.result.Result.Ok.injEq, parse.Fed.Last.injEq] at hh
         refine ⟨n, 1, hh.symm, by simp [ho', ghAt], ?_⟩
         rw [hspec, hn]
@@ -305,7 +317,7 @@ theorem len_run (tag : asn1.Tag) (number : ber.Base128) (bs : List U8) (o : Usiz
       · intro m r h _
         rw [hspec] at h
         simp only [Except.ok.injEq, Prod.mk.injEq] at h
-        exact ⟨n, by omega, by simp [lengthAnswer, hsmall]⟩
+        exact ⟨n, by omega, by simp [lengthAnswer]⟩
       · intro m r h hm
         rw [hspec] at h
         simp only [Except.ok.injEq, Prod.mk.injEq] at h
@@ -337,97 +349,68 @@ theorem len_run (tag : asn1.Tag) (number : ber.Base128) (bs : List U8) (o : Usiz
           · intro _ _ _; exact ⟨_, rfl⟩
         · have hgt : 128 < b.val := by omega
           have hspec := readLength_long b bs (b.val - 128) hgt h255 rfl
-          by_cases hk : 4 < b.val - 128
-          · obtain ⟨o', ho', hstep⟩ := gh_length_some tag number _ o b _ _ hroom
-              (len_octets b hgt (by omega) hk) rfl
-            refine ⟨_, fold_step hstep (gh_idle _ rfl bs), ?_, ?_, ?_, ?_⟩
-            · intro h hh; simp [lengthAnswer] at hh
-            · intro m r h hm
-              exfalso
-              rw [hspec] at h
-              split at h
+          obtain ⟨K, hK, hl⟩ := len_long b hgt (by omega)
+          obtain ⟨o', ho', hstep⟩ := gh_length_none tag number _ o b _ hroom hl rfl
+          obtain ⟨g', hrun, hc⟩ := len_cont_run tag number bs K [] true 0#usize o'
+            (by omega) (by simp; omega) (by simp [Asn1Spec.bigEndian]) rfl (by simp) (by omega)
+          have hfold := fold_step hstep hrun
+          have hshort := hc.short
+          have hbad := hc.bad
+          have hgood := hc.good
+          simp only [List.nil_append] at hbad hgood
+          have hspec' := readLength_long b bs K.val hgt h255 hK
+          refine ⟨g', hfold, ?_, ?_, ?_, ?_⟩
+          · intro h hh
+            by_cases hlen : bs.length < K.val
+            · rcases hshort hlen with h0 | ⟨e, he⟩
+              · rw [h0] at hh; simp at hh
+              · rw [he] at hh; simp at hh
+            · have hlen' : K.val ≤ bs.length := by omega
+              by_cases hb : (bs.take K.val).head?.map (·.val) = some 0 ∨
+                  Asn1Spec.bigEndian ((bs.take K.val).map u) < 128 ∨
+                  Usize.max < Asn1Spec.bigEndian ((bs.take K.val).map u)
+              · obtain ⟨e, he⟩ := hbad hlen' hb
+                rw [he] at hh; simp at hh
+              · simp only [not_or] at hb
+                obtain ⟨m, hm, hout, hoct⟩ := hgood hlen' hb.1 (by omega) (by omega)
+                rw [hout] at hh
+                simp only [Option.some.injEq, core.result.Result.Ok.injEq,
+                  parse.Fed.Last.injEq] at hh
+                refine ⟨m, K.val + 1, hh.symm, by rw [hoct, ho']; omega, ?_⟩
+                have hnb : ¬ ((bs.take K.val).head?.map (·.val) = some 0 ∨
+                    Asn1Spec.bigEndian ((bs.take K.val).map u) < 128) := by
+                  simp only [not_or]; exact ⟨hb.1, hb.2.1⟩
+                rw [hspec']
+                simp only [hlen, hnb, ↓reduceIte, hm]
+                simp
+          · intro n r h hn
+            rw [hspec'] at h
+            split at h
+            · simp at h
+            · split at h
               · simp at h
-              · split at h
-                · simp at h
-                · simp only [Except.ok.injEq, Prod.mk.injEq] at h
-                  rename_i hlen hmin
-                  have htl : (bs.take (b.val - 128)).length = b.val - 128 := by
-                    simp; omega
-                  have hne : bs.take (b.val - 128) ≠ [] := by
-                    intro he; rw [he] at htl; simp at htl; omega
-                  obtain ⟨x, xs, hx⟩ := List.exists_cons_of_ne_nil hne
-                  rw [hx] at h hmin htl
-                  have hx0 : (u x).toNat ≠ 0 := by
-                    rw [u_toNat]; intro h0; apply hmin; left; simp [h0]
-                  have := bigEndian_ge (xs.map u) (u x) hx0
-                  simp only [List.length_cons] at htl
-                  simp only [List.map_cons, List.length_map] at this h
-                  have : 256 ^ 4 ≤ 256 ^ xs.length := Nat.pow_le_pow_right (by decide) (by omega)
-                  omega
-            · intro _ _ _ _; exact ⟨_, rfl⟩
-            · intro _ _ _; exact ⟨_, rfl⟩
-          · obtain ⟨K, hK, hl⟩ := len_long b hgt (by omega)
-            obtain ⟨o', ho', hstep⟩ := gh_length_none tag number _ o b _ hroom hl rfl
-            obtain ⟨g', hrun, hc⟩ := len_cont_run tag number bs K [] true 0#usize o'
-              (by omega) (by simp; omega) (by simp [Asn1Spec.bigEndian]) rfl (by simp) (by omega)
-            have hfold := fold_step hstep hrun
-            have hshort := hc.short
-            have hbad := hc.bad
-            have hgood := hc.good
-            simp only [List.nil_append] at hbad hgood
-            have hspec' := readLength_long b bs K.val hgt h255 hK
-            refine ⟨g', hfold, ?_, ?_, ?_, ?_⟩
-            · intro h hh
-              by_cases hlen : bs.length < K.val
-              · rcases hshort hlen with h0 | ⟨e, he⟩
-                · rw [h0] at hh; simp at hh
-                · rw [he] at hh; simp at hh
-              · have hlen' : K.val ≤ bs.length := by omega
-                by_cases hb : (bs.take K.val).head?.map (·.val) = some 0 ∨
-                    Asn1Spec.bigEndian ((bs.take K.val).map u) < 128 ∨
-                    1048576 < Asn1Spec.bigEndian ((bs.take K.val).map u)
-                · obtain ⟨e, he⟩ := hbad hlen' hb
-                  rw [he] at hh; simp at hh
-                · simp only [not_or] at hb
-                  obtain ⟨m, hm, hout, hoct⟩ := hgood hlen' hb.1 (by omega) (by omega)
-                  rw [hout] at hh
-                  simp only [Option.some.injEq, core.result.Result.Ok.injEq,
-                    parse.Fed.Last.injEq] at hh
-                  refine ⟨m, K.val + 1, hh.symm, by rw [hoct, ho']; omega, ?_⟩
-                  have hnb : ¬ ((bs.take K.val).head?.map (·.val) = some 0 ∨
-                      Asn1Spec.bigEndian ((bs.take K.val).map u) < 128) := by
-                    simp only [not_or]; exact ⟨hb.1, hb.2.1⟩
-                  rw [hspec']
-                  simp only [hlen, hnb, ↓reduceIte, hm]
-                  simp
-            · intro n r h hn
-              rw [hspec'] at h
-              split at h
+              · simp only [Except.ok.injEq, Prod.mk.injEq] at h
+                rename_i hlen hmin
+                simp only [not_or] at hmin
+                obtain ⟨m, hm, hout, _⟩ := hgood (by omega) hmin.1 (by omega) (by omega)
+                exact ⟨m, by omega, hout⟩
+          · intro n r h hn
+            rw [hspec'] at h
+            split at h
+            · simp at h
+            · split at h
               · simp at h
-              · split at h
-                · simp at h
-                · simp only [Except.ok.injEq, Prod.mk.injEq] at h
-                  rename_i hlen hmin
-                  simp only [not_or] at hmin
-                  obtain ⟨m, hm, hout, _⟩ := hgood (by omega) hmin.1 (by omega) (by omega)
-                  exact ⟨m, by omega, hout⟩
-            · intro n r h hn
-              rw [hspec'] at h
-              split at h
+              · simp only [Except.ok.injEq, Prod.mk.injEq] at h
+                rename_i hlen hmin
+                exact hbad (by omega) (Or.inr (Or.inr (by omega)))
+          · intro e h he
+            rw [hspec'] at h
+            split at h
+            · simp at h; exact absurd h.symm he
+            · split at h
+              · rename_i hlen hmin
+                exact hbad (by omega) (by tauto)
               · simp at h
-              · split at h
-                · simp at h
-                · simp only [Except.ok.injEq, Prod.mk.injEq] at h
-                  rename_i hlen hmin
-                  exact hbad (by omega) (Or.inr (Or.inr (by omega)))
-            · intro e h he
-              rw [hspec'] at h
-              split at h
-              · simp at h; exact absurd h.symm he
-              · split at h
-                · rename_i hlen hmin
-                  exact hbad (by omega) (by tauto)
-                · simp at h
 
 /-! ## The tag number -/
 
@@ -611,7 +594,7 @@ structure HdrOk (input : List U8) (g : asn1.GetHeader) : Prop where
       t = ⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant h.tag.class).val.toNat,
         h.tag.number.val⟩ ∧ c = h.tag.constructed ∧ h.length = .Definite n
   complete : ∀ t c r1 n r2, Asn1Spec.readIdentifier (input.map u) = .ok (t, c, r1) →
-    Asn1Spec.readLength r1 = .ok (n, r2) → t.number ≤ 4294967295 → n ≤ 1048576 →
+    Asn1Spec.readLength r1 = .ok (n, r2) → t.number ≤ 4294967295 → n ≤ Usize.max →
     ∃ h : asn1.Header, ∃ m : Usize, g.out = some (.Ok (.Last h)) ∧
       t = ⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant h.tag.class).val.toNat,
         h.tag.number.val⟩ ∧ c = h.tag.constructed ∧ h.length = .Definite m ∧ m.val = n
@@ -861,13 +844,13 @@ theorem header_decode_sound (input : List U8) (s s' : asn1.GetHeader) (h : asn1.
 
 /-- X.690 8.1.2, 8.1.3, 10.1, receiver side. Every identifier and length
 `Asn1Spec.readIdentifier` and `Asn1Spec.readLength` read, with a tag number
-up to `u32::MAX` and a length up to `MAX_INPUT` (1 MiB), the translated DER
-reader gives, having taken exactly the header's octets. -/
+up to `u32::MAX` and a length up to `usize::MAX`, the translated DER reader
+gives, having taken exactly the header's octets. -/
 theorem header_decode_complete (input : List U8) (t : Asn1Spec.Tag) (c : Bool)
     (r1 r2 : List UInt8) (n : Nat)
     (hid : Asn1Spec.readIdentifier (input.map fun b => UInt8.ofNat b.val) = .ok (t, c, r1))
     (hlen : Asn1Spec.readLength r1 = .ok (n, r2))
-    (ht : t.number ≤ 4294967295) (hn : n ≤ 1048576) :
+    (ht : t.number ≤ 4294967295) (hn : n ≤ Usize.max) :
     ∃ s s' : asn1.GetHeader, ∃ h : asn1.Header,
       (do let p ← asn1.Header.parser .Der
           input.foldlM asn1.GetHeader.Insts.Fictionet_codecParseBytewise.byte p) = ok s ∧

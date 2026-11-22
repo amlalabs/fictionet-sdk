@@ -24,6 +24,7 @@ namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::MAX_LENGTH_OCTETS]
     Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
-@[global_simps, irreducible] def asn1.MAX_LENGTH_OCTETS : Std.Usize := 4#usize
+@[global_simps, irreducible]
+def asn1.MAX_LENGTH_OCTETS : Std.Usize := 126#usize
 
 end fictionet_proto_asn1

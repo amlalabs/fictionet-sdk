@@ -51,20 +51,24 @@ def stack.demux.offer
     | none => ok false
     | some carried => ok (carried = number)
   let b ← stack.demux.fits RoomMUpInst SourceSUpInst machine inputs
-  let o ← WakeInst.wake machine
-  let b1 ← Time.due o now
-  if b1 || (claimed && b)
+  let stepped ←
+    if claimed && b
+    then ok true
+    else do
+         let o ← WakeInst.wake machine
+         Time.due o now
+  if stepped
   then
-    let (inputs1, o1) ←
+    let (inputs1, o) ←
       if claimed && b
       then do
-           let (o2, inputs2) ← SourceSUpInst.next inputs
-           ok (inputs2, o2)
+           let (o1, inputs2) ← SourceSUpInst.next inputs
+           ok (inputs2, o1)
       else ok (inputs, none)
-    let (o2, machine1, _) ←
+    let (o1, machine1, _) ←
       SMMUpInst.step (endpoints.One.Insts.Fictionet_coreSource (stack.Up P))
-        machine now o1
-    let did ← stack.busy o2 now
+        machine now o
+    let did ← stack.busy o1 now
     ok ({ claimed, did }, machine1, inputs1)
   else ok ({ claimed, did := false }, machine, inputs)
 
