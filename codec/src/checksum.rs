@@ -143,6 +143,10 @@ impl Internet {
         if from.len() != to.len() {
             return 0;
         }
+        // No bytes leave the state as it is: nothing to copy, sum or fold.
+        if from.is_empty() {
+            return 0;
+        }
         let mut at = 0usize;
         if self.odd.is_some() {
             if let Some(&byte) = from.get(0) {

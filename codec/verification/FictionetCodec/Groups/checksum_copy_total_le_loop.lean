@@ -81,53 +81,59 @@ def checksum.Internet.copy
   if i != i1
   then ok (0#usize, self, «to»)
   else
-    let b := core.option.Option.is_some self.odd
-    let (self1, to1, «at») ←
-      if b
-      then
-        do
-        let o ←
-          core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
-            «from» 0#usize
+    let b ← core.slice.Slice.is_empty «from»
+    if b
+    then ok (0#usize, self, «to»)
+    else
+      let b1 := core.option.Option.is_some self.odd
+      let (self1, to1, «at») ←
+        if b1
+        then
+          do
+          let o ←
+            core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+              «from» 0#usize
+          match o with
+          | none => ok (self, «to», 0#usize)
+          | some byte =>
+            let s ← Slice.update «to» 0#usize byte
+            let self2 ←
+              checksum.Internet.Insts.Fictionet_codecParseBytewise.byte self
+                byte
+            ok (self2, s, 1#usize)
+        else ok (self, «to», 0#usize)
+      let rest ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) «from»
+          { start := «at» }
+      let (s, index_mut_back) ←
+        core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) to1
+          { start := «at» }
+      let (i2, s1) ← checksum.copy_total_le rest s
+      let i3 ← checksum.fold_to_16 i2
+      let i4 ← checksum.swapped i3
+      let i5 ← checksum.add self1.sum i4
+      let i6 := Slice.len rest
+      let i7 := Slice.len rest
+      let i8 ← i7 % 2#usize
+      let i9 ← i6 - i8
+      let o ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+          rest i9
+      let (self2, to2) ←
         match o with
-        | none => ok (self, «to», 0#usize)
+        | none =>
+          let to3 := index_mut_back s1
+          ok ({ self1 with sum := i5 }, to3)
         | some byte =>
-          let s ← Slice.update «to» 0#usize byte
-          let self2 ←
-            checksum.Internet.Insts.Fictionet_codecParseBytewise.byte self byte
-          ok (self2, s, 1#usize)
-      else ok (self, «to», 0#usize)
-    let rest ←
-      core.slice.index.Slice.index
-        (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) «from»
-        { start := «at» }
-    let (s, index_mut_back) ←
-      core.slice.index.Slice.index_mut
-        (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) to1
-        { start := «at» }
-    let (i2, s1) ← checksum.copy_total_le rest s
-    let i3 ← checksum.fold_to_16 i2
-    let i4 ← checksum.swapped i3
-    let i5 ← checksum.add self1.sum i4
-    let i6 := Slice.len rest
-    let i7 := Slice.len rest
-    let i8 ← i7 % 2#usize
-    let i9 ← i6 - i8
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) rest
-        i9
-    let (self2, to2) ←
-      match o with
-      | none => let to3 := index_mut_back s1
-                ok ({ self1 with sum := i5 }, to3)
-      | some byte =>
-        do
-        let self3 ←
-          checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
-            { self1 with sum := i5 } byte
-        let to3 := index_mut_back s1
-        ok (self3, to3)
-    let i10 := Slice.len «from»
-    ok (i10, self2, to2)
+          do
+          let self3 ←
+            checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
+              { self1 with sum := i5 } byte
+          let to3 := index_mut_back s1
+          ok (self3, to3)
+      let i10 := Slice.len «from»
+      ok (i10, self2, to2)
 
 end fictionet_codec
