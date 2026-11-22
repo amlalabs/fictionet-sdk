@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Reach
+public import FictionetLayerLink.Groups.Neighbour
 public import FictionetLayerLink.Groups.nd_Loopback
 public import FictionetLayerLink.Groups.nd_Nd_entry
 @[expose] public section
@@ -21,14 +22,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd}::resolved]:
+/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::resolved]:
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
 def nd.Nd.resolved
-  (self : nd.Nd) (address : Std.U128) :
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (address : Std.U128) :
   Result (Option (Array Std.U8 6#usize))
   := do
-  let o ← nd.Nd.entry self address
+  let o ← nd.Nd.entry memoryMemoryInst self address
   match o with
   | none => ok none
   | some en =>

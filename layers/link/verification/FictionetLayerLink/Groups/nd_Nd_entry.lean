@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Reach
+public import FictionetLayerLink.Groups.Neighbour
 public import FictionetLayerLink.Groups.nd_Loopback
-public import FictionetLayerLink.Groups.nd_NEIGHBOURS6
 public import FictionetLayerLink.Groups.nd_Nd_place_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -22,15 +22,27 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd}::entry]:
+/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::entry]:
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
 def nd.Nd.entry
-  (self : nd.Nd) (address : Std.U128) : Result (Option nd.Entry) := do
-  let «at» ← nd.Nd.place self address
-  if «at» = nd.NEIGHBOURS6
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (address : Std.U128) :
+  Result (Option nd.Entry)
+  := do
+  let «at» ← nd.Nd.place memoryMemoryInst self address
+  let cache ←
+    memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
+      self.cache
+  let i := Slice.len cache
+  if «at» = i
   then ok none
-  else let n ← Array.index_usize self.cache «at»
+  else let n ← Slice.index_usize cache «at»
        ok (some n.entry)
 
 end fictionet_layer_link

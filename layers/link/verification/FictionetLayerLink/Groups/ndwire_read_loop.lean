@@ -16,12 +16,13 @@ public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_coreSourceRe
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_fixed_Fixed
 public import FictionetProtoLink.Groups.ndp_option_fixed_Fields
+public import FictionetLayerLink.Groups.ndwire_IPV6_HEADER
+public import FictionetLayerLink.Groups.ndwire_Envelope
+public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.ndwire_Gathered
-public import FictionetLayerLink.Groups.nd_Loopback
+public import FictionetLayerLink.Groups.ndwire_View
 public import FictionetLayerLink.Groups.ndwire_View_Insts_Fictionet_proto_linkNdpReceiverView_role
 public import FictionetLayerLink.Groups.ndwire_Read
-public import FictionetLayerLink.Groups.ndwire_Envelope
-public import FictionetLayerLink.Groups.ndwire_IPV6_HEADER
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -75,7 +76,7 @@ partial_fixpoint
     Source: 'layers/link/src/ndwire.rs'
     Visibility: public -/
 def ndwire.read
-  (p : Slice Std.U8) (envelope : ndwire.Envelope) (nd : nd.Nd) :
+  (p : Slice Std.U8) (envelope : ndwire.Envelope) (own : Slice nd.Own) :
   Result (Option ndwire.Read)
   := do
   let i ← envelope.start - ndwire.IPV6_HEADER
@@ -89,7 +90,7 @@ def ndwire.read
         extension_length := i,
         security_overhead := 0#usize,
         checksum_destination := none
-      } { nd }
+      } { own }
   match r with
   | core.result.Result.Ok m =>
     let s ←

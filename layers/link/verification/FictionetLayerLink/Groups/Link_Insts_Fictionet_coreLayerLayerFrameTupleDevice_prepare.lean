@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceFrames.Groups.Device
+public import FictionetLayerLink.Groups.Neighbour
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Verdict
 public import FictionetLayerLink.Groups.Link_advance
@@ -24,24 +25,34 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<()>, fictionet_interface_frames::Device> for fictionet_layer_link::Link}::prepare]:
+/-- [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<()>, fictionet_interface_frames::Device> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::prepare]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.prepare
-  (self : Link) (now : Std.U64) :
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64) :
   Result ((Option (fictionet_core.layer.Header
-    fictionet_interface_frames.Device)) × Link)
+    fictionet_interface_frames.Device)) × (Link M Clause0_Addresses
+    Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
+    Clause0_Owed))
   := do
-  let self1 ← Link.advance self now
+  let self1 ← Link.advance memoryMemoryInst self now
   let self2 ←
     if now >= self1.due
-    then discovery.Link.timers self1 now
+    then discovery.Link.timers memoryMemoryInst self1 now
     else ok self1
   if self2.owed_len = 0#usize
   then ok (none, self2)
   else
-    let o ← Array.index_usize self2.owed self2.owed_start
-    let i ← Link.owed_len_of o
+    let s ←
+      memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self2.owed
+    let o ← Slice.index_usize s self2.owed_start
+    let i ← Link.owed_len_of memoryMemoryInst o
     ok (some { len := i, requested := (), least := 0#usize }, self2)
 
 end fictionet_layer_link

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.LinkParameters
+public import FictionetLayerLink.Groups.Neighbour
 public import FictionetLayerLink.Groups.Medium
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -20,11 +21,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link}::parameters]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::parameters]:
     Source: 'layers/link/src/discovery.rs'
     Visibility: public -/
 def discovery.Link.parameters
-  (self : Link) : Result fictionet_interface_packets.LinkParameters := do
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) :
+  Result fictionet_interface_packets.LinkParameters
+  := do
   ok { link_mtu := self.nd.link_mtu, cur_hop_limit := self.nd.cur_hop_limit }
 
 end fictionet_layer_link

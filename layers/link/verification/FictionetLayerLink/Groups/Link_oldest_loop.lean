@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.Neighbour
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.NEIGHBOURS
 public import FictionetLayerLink.Groups.Link_place_of_empty_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -22,36 +21,50 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::oldest]: loop 0:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::oldest]: loop 0:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Link.oldest_loop
-  (a : Array Neighbour 8#usize) (best : Std.Usize) (best_until : Std.U64)
+  (neighbours : Slice Neighbour) (best : Std.Usize) (best_until : Std.U64)
   («at» : Std.Usize) :
   Result Std.Usize
   := do
-  if «at» < NEIGHBOURS
+  let i := Slice.len neighbours
+  if «at» < i
   then
-    let n ← Array.index_usize a «at»
+    let n ← Slice.index_usize neighbours «at»
     let (best1, best_until1) ←
       if n.until < best_until
       then ok («at», n.until)
       else ok (best, best_until)
     let at1 ← «at» + 1#usize
-    Link.oldest_loop a best1 best_until1 at1
+    Link.oldest_loop neighbours best1 best_until1 at1
   else ok best
 partial_fixpoint
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link}::oldest]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::oldest]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
-def Link.oldest (self : Link) : Result Std.Usize := do
-  let empty ← Link.place_of_empty self
-  if empty < NEIGHBOURS
+def Link.oldest
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) :
+  Result Std.Usize
+  := do
+  let empty ← Link.place_of_empty memoryMemoryInst self
+  let neighbours ←
+    memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
+      self.neighbours
+  let i := Slice.len neighbours
+  if empty < i
   then ok empty
   else
-    let n ← Array.index_usize self.neighbours 0#usize
-    Link.oldest_loop self.neighbours 0#usize n.until 1#usize
+    let n ← Slice.index_usize neighbours 0#usize
+    Link.oldest_loop neighbours 0#usize n.until 1#usize
 
 end fictionet_layer_link

@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_kind_REDIRECT
 public import FictionetProtoLink.Groups.ndp_kind_ROUTER_SOLICITATION
-public import FictionetLayerLink.Groups.ndwire_Envelope
-public import FictionetLayerLink.Groups.ndwire_IPV6_HEADER
 public import FictionetLayerLink.Groups.ndwire_ROUTING
 public import FictionetLayerLink.Groups.ndwire_HOP_BY_HOP
+public import FictionetLayerLink.Groups.ndwire_IPV6_HEADER
 public import FictionetLayerLink.Groups.ndwire_DESTINATION
+public import FictionetLayerLink.Groups.ndwire_Envelope
 public import FictionetLayerLink.Groups.ndwire_be128_loop
 public import FictionetLayerLink.Groups.ndwire_ICMP6
 @[expose] public section

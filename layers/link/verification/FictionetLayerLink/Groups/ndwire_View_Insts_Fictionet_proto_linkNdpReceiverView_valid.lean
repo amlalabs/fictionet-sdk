@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_OwnState
-public import FictionetLayerLink.Groups.nd_Loopback
-public import FictionetLayerLink.Groups.nd_ADDRESSES6
+public import FictionetLayerLink.Groups.ndwire_View
+public import FictionetLayerLink.Groups.nd_own_place_in_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,6 +26,6 @@ namespace fictionet_layer_link
     Visibility: public -/
 def ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.valid
   (self : ndwire.View) (target : Std.U128) : Result Bool := do
-  nd.Nd.own_in self.nd target nd.OwnState.Assigned
+  nd.own_in self.own target nd.OwnState.Assigned
 
 end fictionet_layer_link
