@@ -45,7 +45,11 @@ pub const fn wire(position: u64) -> u32 {
 
 /// RFC 9293 section 3.4 (`TcpSpec.liftSeq`): the position of `s` nearest
 /// `base`, half a cycle away counting as below.
-#[inline]
+#[allow(
+    clippy::inline_always,
+    reason = "a few instructions, on every segment's checks"
+)]
+#[inline(always)]
 #[must_use]
 pub const fn lift_seq(base: u64, s: u32) -> u64 {
     let d = ((s as u64) + CYCLE - (base & 0xffff_ffff)) & 0xffff_ffff;
