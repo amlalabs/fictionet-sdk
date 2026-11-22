@@ -3,17 +3,29 @@ module
 public import JsonProofs.IndexedAcceptance
 public import JsonProofs.ScalarAcceptance
 public import JsonProofs.RfcComplete
+public import JsonProofs.IndexedMeaning
+public import JsonProofs.RfcRefinement
+public import JsonProofs.Meaning
+public import JsonProofs.LexerByte
+public import JsonProofs.SiblingChain
+public import JsonProofs.MemberSearch
 import all JsonProofs.Interface
 import all JsonProofs.IndexedFits
 import all JsonProofs.InterfaceLexical
 import all JsonProofs.CanonicalWireTrace
 import all JsonProtoSpec.Rfc
 import all JsonProtoSpec.Lexical
+public import JsonProtoSpec.Properties
+public import FictionetProtoJson.Groups.string_scalar
+public import FictionetProtoJson.Groups.Node_first_child
+public import FictionetProtoJson.Groups.Node_next_sibling
 
-/-! # The translated JSON decoders accept only I-JSON texts
+/-! # The translated JSON decoders meet RFC 8259 and RFC 7493
 
-Each statement names only the translated decoders and `rfc/json`'s
-`JsonProtoSpec.Rfc.IJsonText` (RFC 8259 §§2–8 with RFC 7493 §2). -/
+The decoders accept only I-JSON texts (`JsonProtoSpec.Rfc.IJsonText`, RFC
+8259 §§2–8 with RFC 7493 §2), accept every I-JSON text within their limits
+(RFC 8259 §9), and return a document that holds the value the text denotes.
+Each statement names only the translated Rust and `rfc/json`. -/
 
 public section
 
@@ -26,24 +38,434 @@ private theorem input_wire (input : Slice U8) :
       (input.val.map (fun byte => UInt8.ofNat byte.val)).toByteArray := by
   simp [JsonProtoSpec.Runtime.inputByteArray, JsonProtoSpec.Runtime.sourceSuffix]
 
-/-- RFC 8259 §§2–8 and RFC 7493 §2: every input the translated general
-decoder accepts is an I-JSON text: UTF-8 without a byte order mark, one JSON
+/-! ## What a returned document holds
+
+A returned `Document` is the input and an index of nodes. Each node has a
+kind, a source span, a name span (for an object member), and links to its
+first child and next sibling. `holds input document value` says that node
+zero holds the RFC value `value`, read through the document's public
+accessors (`Document.node`, `Node.first_child`, `Node.next_sibling`) and the
+crate's string decoder `string_scalar`:
+
+* `null`, `false` and `true` are nodes of that kind;
+* a number is a node whose span is RFC 8259 §6's lexeme of that number
+  (`rfcNumber`);
+* a string is a node whose body, read by `string_scalar` from just after
+  the opening quote to the closing quote, gives the Unicode scalars the RFC
+  string resolves to (`Rfc.decodeAtoms`; RFC 8259 §8.3 compares strings
+  after their escapes are resolved, and RFC 7493 §2.3 names likewise);
+* an array is a node whose children, in order, hold its items;
+* an object is a node whose children hold its members, each child's name
+  span read the same way as a string, in some order: RFC 8259 §4 leaves the
+  order of members without meaning, and the document keeps them sorted by
+  name.
+
+The relation `R` between slots and values is any one closed under these
+rules. RFC values are finite trees and each rule passes to strictly smaller
+values, so `R slot value` holds only when the node at `slot` holds `value`
+in the inductive sense. -/
+
+set_option quotPrecheck false
+
+/-- The scalars `string_scalar` reads from position `start` up to a closing
+quote: each step starts at a byte other than `"`, and the last position
+holds `"`. -/
+local notation "scalarsAt " input:max start:max chars:max =>
+  ∃ positions : List Usize, positions.head?.map UScalar.val = some start ∧
+    List.Forall₂ (fun (step : Usize × Usize) (scalar : Char) =>
+        (input : Slice U8).val[step.1.val]? ≠ some 34#u8 ∧
+        ∃ code : U32, string_scalar input step.1 = ok (.Ok (step.2, code)) ∧
+          code.val = scalar.toNat)
+      (positions.zip positions.tail) chars ∧
+    positions.getLast?.bind (fun last => (input : Slice U8).val[last.val]?) = some 34#u8
+
+/-- `slots` are the children of `node` in order, by `Node.first_child` and
+then `Node.next_sibling`. -/
+local notation "childrenOf " document:max node:max slots:max =>
+  (node : Node).first_child = ok (slots : List Usize).head? ∧
+    ∀ link ∈ List.zip slots (List.map some (List.tail slots) ++ [none]), ∃ row,
+      fictionet_proto_json.Document.node document (Prod.fst link) = ok (some row) ∧
+      row.next_sibling = ok (Prod.snd link)
+
+/-- Node zero of `document` holds the RFC value `root`. -/
+local notation "holds " input:max document:max root:max =>
+  ∃ R : Usize → RfcValue → Prop, R 0#usize root ∧ ∀ slot value, R slot value →
+    ∃ node, fictionet_proto_json.Document.node document slot = ok (some node) ∧
+      match value with
+      | .null => node.kind = .Null
+      | .boolean truth => node.kind = (if truth then .True else .False)
+      | .number number => node.kind = .Number ∧
+          rfcNumber ((((input : Slice U8).val.drop node.span.start.val).take
+            (node.span.end.val - node.span.start.val)).map (fun byte => Char.ofNat byte.val)) =
+            some number
+      | .string atoms => node.kind = .String ∧ ∃ chars, Rfc.decodeAtoms atoms = some chars ∧
+          scalarsAt input (node.span.start.val + 1) chars
+      | .array items => node.kind = .Array ∧ Rfc.IJsonItems items ∧ ∃ slots : List Usize,
+          childrenOf document node slots ∧ List.Forall₂ R slots items
+      | .object members => node.kind = .Object ∧
+          (∃ names, Rfc.IJsonMembers members names ∧ names.Nodup) ∧
+          ∃ (slots : List Usize) (entries : List (List StringAtom × RfcValue)),
+            childrenOf document node slots ∧ entries.Perm members ∧
+            List.Forall₂ (fun child entry => R child entry.2 ∧ ∃ row,
+                fictionet_proto_json.Document.node document child = ok (some row) ∧
+                ∃ chars, Rfc.InteroperableText entry.1 chars ∧
+                  scalarsAt input (row.name.start.val + 1) chars)
+              slots entries
+
+private theorem node_some {capacity : Usize} {document : fictionet_proto_json.Document capacity}
+    {slot : Usize} {node : Node} (occupied : slot.val < document.index.len.val)
+    (read : readNode document.index slot = ok node) :
+    fictionet_proto_json.Document.node document slot = ok (some node) := by
+  have below : ¬ slot ≥ document.index.len := by
+    intro over
+    have := (UScalar.le_equiv _ _).mp over
+    omega
+  simp only [readNode] at read
+  simp [fictionet_proto_json.Document.node, below, read]
+
+private theorem byte_at {input : Slice U8} {position : Usize} {byte : U8}
+    (read : lex.byte input position = ok (.Ok byte)) : input.val[position.val]? = some byte := by
+  by_cases inside : position.val < input.val.length
+  · rw [lexerByteInBounds _ _ inside] at read
+    have same := core.result.Result.Ok.inj (ok_injective read)
+    simp [List.getElem?_eq_getElem inside, same]
+  · rw [lexerByteOutOfBounds _ _ (by omega)] at read
+    simp at read
+
+private theorem scalars_of_names {input : Slice U8} {position : Usize} {chars : List Char}
+    (names : NameScalars input position chars) :
+    ∃ positions : List Usize, positions.head? = some position ∧
+      List.Forall₂ (fun (step : Usize × Usize) (scalar : Char) =>
+          input.val[step.1.val]? ≠ some 34#u8 ∧
+          ∃ code : U32, string_scalar input step.1 = ok (.Ok (step.2, code)) ∧
+            code.val = scalar.toNat)
+        (positions.zip positions.tail) chars ∧
+      positions.getLast?.bind (fun last => input.val[last.val]?) = some 34#u8 := by
+  induction names with
+  | close quote => exact ⟨[_], rfl, by simp, by simp [byte_at quote]⟩
+  | more current unquoted decoded code _ ih =>
+    obtain ⟨positions, head, steps, last⟩ := ih
+    cases positions with
+    | nil => simp at head
+    | cons first rest =>
+      simp only [List.head?_cons, Option.some.injEq] at head
+      subst head
+      refine ⟨_ :: first :: rest, rfl, ?_, ?_⟩
+      · simp only [List.tail_cons, List.zip_cons_cons]
+        refine .cons ⟨?_, _, by simpa [string_scalar] using decoded, code⟩ steps
+        rw [byte_at current]
+        simpa using unquoted
+      · simpa using last
+
+private theorem scalars_after {input : Slice U8} {start first : Usize} {chars : List Char}
+    (advance : start + 1#usize = ok first) (names : NameScalars input first chars) :
+    scalarsAt input (start.val + 1) chars := by
+  have arithmetic := UScalar.add_equiv start 1#usize
+  rw [advance] at arithmetic
+  have value : first.val = start.val + 1 := arithmetic.2.1
+  obtain ⟨positions, head, steps, last⟩ := scalars_of_names names
+  exact ⟨positions, by simp [head, value], steps, last⟩
+
+private theorem links_tail (slot : Usize) (rest : List Usize) :
+    (slot :: rest).zip (rest.map some ++ [none]) =
+      (slot, rest.head?) :: rest.zip (rest.tail.map some ++ [none]) := by
+  cases rest <;> rfl
+
+private theorem first_child_of {node : Node} {slots : List Usize}
+    (linked : (if node.first = NO_NODE then none else some node.first) = slots.head?) :
+    node.first_child = ok slots.head? := by
+  unfold Node.first_child
+  split <;> simp_all
+
+private theorem siblings_of_chain {capacity : Usize}
+    {document : fictionet_proto_json.Document capacity} {first : Usize} {slots : List Usize}
+    (chain : SiblingChain document.index first slots)
+    (occupied : ∀ slot ∈ slots, slot.val < document.index.len.val) :
+    (if first = NO_NODE then none else some first) = slots.head? ∧
+      ∀ link ∈ slots.zip (slots.tail.map some ++ [none]), ∃ row,
+        fictionet_proto_json.Document.node document link.1 = ok (some row) ∧
+        row.next_sibling = ok link.2 := by
+  induction chain with
+  | empty => simp
+  | @child slot node rest present read _ ih =>
+    obtain ⟨linked, later⟩ := ih (fun other listed => occupied other (List.mem_cons_of_mem _ listed))
+    refine ⟨by simp [present], ?_⟩
+    simp only [List.tail_cons]
+    rw [links_tail]
+    intro link listed
+    rcases List.mem_cons.mp listed with same | other
+    · subst same
+      refine ⟨node, node_some (occupied slot (by simp)) read, ?_⟩
+      unfold Node.next_sibling
+      split <;> simp_all
+    · exact later link other
+
+private theorem members_of_chain {capacity : Usize} {input : Slice U8}
+    {document : fictionet_proto_json.Document capacity} {first : Usize}
+    {children : List (Usize × List Char)}
+    (chain : MemberChain input document.index first children)
+    (occupied : ∀ child ∈ children, child.1.val < document.index.len.val) :
+    (if first = NO_NODE then none else some first) = (children.map Prod.fst).head? ∧
+      (∀ link ∈ (children.map Prod.fst).zip ((children.map Prod.fst).tail.map some ++ [none]),
+        ∃ row, fictionet_proto_json.Document.node document link.1 = ok (some row) ∧
+          row.next_sibling = ok link.2) ∧
+      ∀ child ∈ children, ∃ row,
+        fictionet_proto_json.Document.node document child.1 = ok (some row) ∧
+        scalarsAt input (row.name.start.val + 1) child.2 := by
+  induction chain with
+  | empty => simp
+  | @child current node start key rest present lookup advance names _ ih =>
+    obtain ⟨linked, later, named⟩ :=
+      ih (fun other listed => occupied other (List.mem_cons_of_mem _ listed))
+    have here := node_some (occupied (current, key) (by simp)) lookup
+    refine ⟨by simp [present], ?_, ?_⟩
+    · simp only [List.map_cons, List.tail_cons]
+      rw [links_tail]
+      intro link listed
+      rcases List.mem_cons.mp listed with same | other
+      · subst same
+        refine ⟨node, here, ?_⟩
+        unfold Node.next_sibling
+        split <;> simp_all
+      · exact later link other
+    · intro child listed
+      rcases List.mem_cons.mp listed with same | other
+      · subst same
+        exact ⟨node, here, scalars_after advance names⟩
+      · exact named child other
+
+mutual
+
+private theorem equivalent_refl : (value : Value) → Equivalent value value
+  | .null => .null
+  | .boolean _ => .boolean
+  | .number _ => .number
+  | .string _ => .string
+  | .array items => .array (equivalent_items_refl items)
+  | .object members => .object (List.Perm.refl _) (equivalent_members_refl members)
+
+private theorem equivalent_items_refl : (items : List Value) → EquivalentItems items items
+  | [] => .nil
+  | value :: rest => .cons (equivalent_refl value) (equivalent_items_refl rest)
+
+private theorem equivalent_members_refl :
+    (members : List (List Char × Value)) → EquivalentMembers members members
+  | [] => .nil
+  | (_, value) :: rest => .cons (equivalent_refl value) (equivalent_members_refl rest)
+
+end
+
+/-- Reordering the decoded members reorders their RFC counterparts. -/
+private theorem rfc_members_perm {left sorted : List (List Char × Value)}
+    {rfc : List (List StringAtom × RfcValue)} (permutation : left.Perm sorted)
+    (meaning : RfcMembers left rfc) :
+    ∃ reordered, RfcMembers sorted reordered ∧ reordered.Perm rfc := by
+  induction permutation generalizing rfc with
+  | nil => exact ⟨rfc, meaning, .refl _⟩
+  | cons _ _ ih =>
+    cases meaning with
+    | cons atoms value tail =>
+      obtain ⟨reordered, members, perm⟩ := ih tail
+      exact ⟨_, .cons atoms value members, perm.cons _⟩
+  | swap _ _ _ =>
+    cases meaning with
+    | cons atoms value tail =>
+      cases tail with
+      | cons otherAtoms otherValue rest =>
+        exact ⟨_, .cons otherAtoms otherValue (.cons atoms value rest), .swap _ _ _⟩
+  | trans _ _ first second =>
+    obtain ⟨middle, members, perm⟩ := first meaning
+    obtain ⟨reordered, final, perm'⟩ := second members
+    exact ⟨reordered, final, perm'.trans perm⟩
+
+/-- The slot holds the RFC value: the index reads a value there that is
+equivalent to a decoded value whose RFC counterpart it is. -/
+private def Held {capacity : Usize} (input : Slice U8)
+    (document : fictionet_proto_json.Document capacity) (slot : Usize) (rfc : RfcValue) : Prop :=
+  slot.val < document.index.len.val ∧ (∃ indexed value,
+    IndexedValue input document.index slot indexed ∧ Equivalent value indexed ∧ RfcMeaning value rfc) ∧
+  ∃ position, Rfc.IJsonValue position rfc
+
+/-- Every member of an I-JSON object has an interoperable name and an
+I-JSON value (RFC 7493 §2.1). -/
+private theorem members_interoperable : ∀ {members : List (List StringAtom × RfcValue)}
+    {names : List (List Char)}, Rfc.IJsonMembers members names →
+    ∀ entry ∈ members, ∃ chars, Rfc.InteroperableText entry.1 chars ∧ Rfc.IJsonValue .element entry.2
+  | _, _, .nil => by simp
+  | _, _, .cons text value tail => by
+    intro entry listed
+    rcases List.mem_cons.mp listed with same | other
+    · subst same
+      exact ⟨_, text, value⟩
+    · exact members_interoperable tail entry other
+
+private theorem items_held {capacity : Usize} {input : Slice U8}
+    {document : fictionet_proto_json.Document capacity} {children : List Usize}
+    {indexed left : List Value} {rfc : List RfcValue}
+    (decoded : List.Forall₂ (IndexedValue input document.index) children indexed)
+    (equivalent : EquivalentItems left indexed) (meaning : RfcItems left rfc)
+    (ijson : Rfc.IJsonItems rfc)
+    (occupied : ∀ child ∈ children, child.val < document.index.len.val) :
+    List.Forall₂ (Held input document) children rfc := by
+  induction decoded generalizing left rfc with
+  | nil =>
+    cases equivalent
+    cases meaning
+    exact .nil
+  | cons head _ ih =>
+    cases equivalent with
+    | cons same rest =>
+      cases meaning with
+      | cons headMeaning tailMeaning =>
+        cases ijson with
+        | cons headValue tailItems =>
+          exact .cons ⟨occupied _ (by simp), ⟨_, _, head, same, headMeaning⟩, _, headValue⟩
+            (ih rest tailMeaning tailItems
+              (fun child listed => occupied child (List.mem_cons_of_mem _ listed)))
+
+private theorem members_held {capacity : Usize} {input : Slice U8}
+    {document : fictionet_proto_json.Document capacity} :
+    ∀ {children : List (Usize × List Char)} {indexed sorted : List (List Char × Value)}
+      {rfc : List (List StringAtom × RfcValue)},
+    (∀ child ∈ children, ∃ row,
+      fictionet_proto_json.Document.node document child.1 = ok (some row) ∧
+      scalarsAt input (row.name.start.val + 1) child.2) →
+    (∀ child ∈ children, child.1.val < document.index.len.val) →
+    indexed.map Prod.fst = children.map Prod.snd →
+    List.Forall₂ (IndexedValue input document.index) (children.map Prod.fst) (indexed.map Prod.snd) →
+    EquivalentMembers sorted indexed → RfcMembers sorted rfc →
+    (∀ entry ∈ rfc, ∃ chars, Rfc.InteroperableText entry.1 chars ∧
+      Rfc.IJsonValue .element entry.2) →
+    List.Forall₂ (fun child entry => Held input document child entry.2 ∧ ∃ row,
+        fictionet_proto_json.Document.node document child = ok (some row) ∧
+        ∃ chars, Rfc.InteroperableText entry.1 chars ∧
+          scalarsAt input (row.name.start.val + 1) chars)
+      (children.map Prod.fst) rfc
+  | [], indexed, sorted, rfc, _, _, names, _, equivalent, meaning, _ => by
+    cases indexed with
+    | cons _ _ => simp at names
+    | nil =>
+      cases equivalent
+      cases meaning
+      exact .nil
+  | (slot, key) :: children, indexed, sorted, rfc, named, occupied, names, decoded, equivalent,
+      meaning, interoperable => by
+    cases indexed with
+    | nil => simp at names
+    | cons entry indexed =>
+      obtain ⟨label, value⟩ := entry
+      simp only [List.map_cons, List.cons.injEq] at names
+      obtain ⟨sameName, names⟩ := names
+      subst sameName
+      simp only [List.map_cons] at decoded
+      cases decoded with
+      | cons head decoded =>
+        cases equivalent with
+        | cons same equivalent =>
+          cases meaning with
+          | cons atoms headMeaning meaning =>
+            obtain ⟨row, read, scalars⟩ := named _ (List.mem_cons.mpr (Or.inl rfl))
+            obtain ⟨chars, text, headValue⟩ := interoperable _ (List.mem_cons.mpr (Or.inl rfl))
+            have sameChars : chars = _ := Option.some.inj (text.1.symm.trans atoms)
+            subst sameChars
+            exact .cons ⟨⟨occupied _ (List.mem_cons.mpr (Or.inl rfl)),
+                  ⟨_, _, head, same, headMeaning⟩, _, headValue⟩,
+                row, read, _, text, scalars⟩
+              (members_held (fun child listed => named child (List.mem_cons_of_mem _ listed))
+                (fun child listed => occupied child (List.mem_cons_of_mem _ listed))
+                names decoded equivalent meaning
+                (fun entry listed => interoperable entry (List.mem_cons_of_mem _ listed)))
+
+/-- A slot that holds an RFC value meets the rule for that value, with
+`Held` as the relation. -/
+private theorem holds_of_held {capacity : Usize} {input : Slice U8}
+    {document : fictionet_proto_json.Document capacity} {root : RfcValue}
+    (held : Held input document 0#usize root) : holds input document root := by
+  refine ⟨Held input document, held, ?_⟩
+  intro slot rfc ⟨occupied, ⟨indexed, value, found, equivalent, meaning⟩, position, ijson⟩
+  cases found with
+  | scalar read scalar =>
+    have here := node_some occupied read
+    cases scalar with
+    | null kind =>
+      cases equivalent
+      cases meaning
+      exact ⟨_, here, kind⟩
+    | false kind =>
+      cases equivalent
+      cases meaning
+      exact ⟨_, here, by simpa using kind⟩
+    | true kind =>
+      cases equivalent
+      cases meaning
+      exact ⟨_, here, by simpa using kind⟩
+    | number kind read =>
+      cases equivalent
+      cases meaning
+      exact ⟨_, here, kind, generalNumber_refines_rfc read⟩
+    | string kind advance names =>
+      cases equivalent
+      cases meaning with
+      | string decoded =>
+        exact ⟨_, here, kind, _, decoded, scalars_after advance names⟩
+  | array read kind chain owned decoded =>
+    have here := node_some occupied read
+    have within := fun child listed => (owned child listed).2.1
+    obtain ⟨linked, siblings⟩ := siblings_of_chain chain within
+    cases equivalent with
+    | array items =>
+      cases meaning with
+      | array rfcItems =>
+        cases ijson with
+        | array ijsonItems =>
+          exact ⟨_, here, kind, ijsonItems, _, ⟨first_child_of linked, siblings⟩,
+            items_held decoded items rfcItems ijsonItems within⟩
+  | object read kind chain owned names decoded =>
+    have here := node_some occupied read
+    have within := fun child listed => (owned child listed).2.1
+    obtain ⟨linked, siblings, named⟩ := members_of_chain chain within
+    cases equivalent with
+    | object permutation matching =>
+      cases meaning with
+      | object rfcMembers =>
+        obtain ⟨reordered, sortedMeaning, perm⟩ := rfc_members_perm permutation rfcMembers
+        cases ijson with
+        | object ijsonMembers distinct =>
+          exact ⟨_, here, kind, ⟨_, ijsonMembers, distinct⟩, _, reordered,
+            ⟨first_child_of linked, siblings⟩, perm,
+            members_held named within names decoded matching sortedMeaning
+              (fun entry listed => members_interoperable ijsonMembers entry (perm.mem_iff.mp listed))⟩
+
+/-- RFC 8259 §§2–9 and RFC 7493 §2: every input the translated general
+decoder accepts is an I-JSON text (UTF-8 without a byte order mark, one JSON
 value under the RFC grammar, strings and names free of surrogates and
-noncharacters after unescaping, and object names distinct after unescaping. -/
+noncharacters after unescaping, object names distinct after unescaping), and
+the returned document holds the value the text denotes (`DocumentOf`). -/
 theorem decode_ijson (capacity : Usize) (input : Slice U8) (limits : fictionet_proto_json.Limits)
     (document : fictionet_proto_json.Document capacity)
     (decoded : fictionet_proto_json.decode capacity input limits = ok (.Ok document)) :
-    ∃ value, Rfc.IJsonText (input.val.map (fun byte => UInt8.ofNat byte.val)).toByteArray value := by
+    ∃ value, Rfc.IJsonText (input.val.map (fun byte => UInt8.ofNat byte.val)).toByteArray value ∧
+      holds input document value := by
+  obtain ⟨wire, indexed, accepted, found, agreement⟩ := Runtime.general_decode_accepts decoded
+  obtain ⟨rfc, text, meaning⟩ := accepts_refines_ijson accepted
+  have occupied := (Runtime.document_node_bound (spelling := .Alternate)
+    (by simpa [fictionet_proto_json.decode] using decoded)).1
   rw [← input_wire]
-  exact Runtime.decode_refines_ijson (mode := .Alternate) decoded
+  exact ⟨rfc, text, holds_of_held ⟨occupied, ⟨indexed, wire, found, agreement, meaning⟩, _, text.2⟩⟩
 
 /-- The same for the translated canonical decoder. -/
 theorem decode_canonical_ijson (capacity : Usize) (input : Slice U8)
     (limits : fictionet_proto_json.Limits) (document : fictionet_proto_json.Document capacity)
     (decoded : decode_canonical capacity input limits = ok (.Ok document)) :
-    ∃ value, Rfc.IJsonText (input.val.map (fun byte => UInt8.ofNat byte.val)).toByteArray value := by
+    ∃ value, Rfc.IJsonText (input.val.map (fun byte => UInt8.ofNat byte.val)).toByteArray value ∧
+      holds input document value := by
+  obtain ⟨value, accepted, found⟩ := Runtime.canonical_decode_accepts decoded
+  obtain ⟨rfc, text, meaning⟩ := accepts_refines_ijson accepted
+  have occupied := (Runtime.document_node_bound (spelling := .Canonical)
+    (by simpa [decode_canonical] using decoded)).1
   rw [← input_wire]
-  exact Runtime.decode_refines_ijson (mode := .Canonical) decoded
+  exact ⟨rfc, text,
+    holds_of_held ⟨occupied, ⟨value, value, found, equivalent_refl value, meaning⟩, _, text.2⟩⟩
 
 
 private theorem lex_length {Text Number : Type} {trim : List Char → List Char}
@@ -112,7 +534,8 @@ finite binary64 value, RFC 7493 §2.2's interoperable range) and strings
 (names and values that resolve to Unicode scalars, none a noncharacter, and
 no longer in UTF-8 than the string limit). The input also has to fit the
 decoder's value nodes and per-object member limit; these hypotheses bound
-both by the input's length, which is more than enough. -/
+both by the input's length, which is more than enough. The returned document
+holds the value the text denotes ("transformed into the value it denotes"). -/
 theorem decode_complete (capacity : Usize) (input : Slice U8) (limits : fictionet_proto_json.Limits)
     (value : RfcValue)
     (text : Rfc.IJsonText (input.val.map (fun byte => UInt8.ofNat byte.val)).toByteArray value)
@@ -130,7 +553,8 @@ theorem decode_complete (capacity : Usize) (input : Slice U8) (limits : fictione
       (input.val.map (fun byte => UInt8.ofNat byte.val)).toByteArray value)
     (nodes : input.val.length ≤ capacity.val)
     (members : input.val.length ≤ limits.object_members_max.val) :
-    ∃ document, fictionet_proto_json.decode capacity input limits = ok (.Ok document) := by
+    ∃ document, fictionet_proto_json.decode capacity input limits = ok (.Ok document) ∧
+      holds input document value := by
   rw [← input_wire] at text within
   obtain ⟨⟨str, rfcs, utf8, lexed, work, read⟩, ijson⟩ := text
   obtain ⟨sizeOk, depthOk, every⟩ := within
@@ -172,8 +596,11 @@ theorem decode_complete (capacity : Usize) (input : Slice U8) (limits : fictione
     · simpa [Runtime.profileLimits] using sizeOk limits.input_bytes_max.val rfl
     · simp only [Runtime.profileLimits, List.length_nil, Nat.add_zero] at used ⊢
       omega
-  obtain ⟨document, _, decoded, _⟩ := Runtime.general_decode_complete accepted
-  exact ⟨document, decoded⟩
+  obtain ⟨document, indexed, decoded, found, agreement⟩ := Runtime.general_decode_complete accepted
+  have occupied := (Runtime.document_node_bound (spelling := .Alternate)
+    (by simpa [fictionet_proto_json.decode] using decoded)).1
+  exact ⟨document, decoded,
+    holds_of_held ⟨occupied, ⟨indexed, decodedValue, found, agreement, meaning⟩, _, ijson⟩⟩
 
 /-- The four bytes `null`. -/
 def nullText : Slice U8 := Slice.from [110#u8, 117#u8, 108#u8, 108#u8] (by simp; scalar_tac)
@@ -225,22 +652,45 @@ theorem null_within {limits : Rfc.Limits} (size : ∀ n, limits.size = some n �
   have := size n h
   simpa using this
 
-/-- The single byte `x`. -/
-def xText : Slice U8 := Slice.from [120#u8] (by simp; scalar_tac)
+/-- The four bytes `true`. -/
+def trueText : Slice U8 := Slice.from [116#u8, 114#u8, 117#u8, 101#u8] (by simp; scalar_tac)
 
-/-- `x` is no JSON text: RFC 8259 §3 has no such token. -/
-theorem x_not_json :
-    ¬ ∃ value, Rfc.IJsonText (xText.val.map (fun byte => UInt8.ofNat byte.val)).toByteArray value := by
-  rintro ⟨value, ⟨text, tokens, utf8, lexed, _⟩, _⟩
-  have bytes : xText.val.map (fun byte => UInt8.ofNat byte.val) = [120] := rfl
-  rw [bytes] at utf8
-  have same : text = "x" := by
-    have known : String.fromUTF8? [(120 : UInt8)].toByteArray = some "x" := by
-      decide
-    exact Option.some.inj (utf8.symm.trans known)
+/-- `null` is a JSON text of the value `null` and of no other (RFC 8259 §3). -/
+theorem null_only {value : RfcValue}
+    (text : Rfc.JsonText (nullText.val.map (fun byte => UInt8.ofNat byte.val)).toByteArray value) :
+    value = .null := by
+  have bytes : nullText.val.map (fun byte => UInt8.ofNat byte.val) = [110, 117, 108, 108] := rfl
+  rw [bytes] at text
+  exact Properties.jsonText_functional text ⟨"null", [.null], by decide, by decide, 1, .null⟩
+
+/-- `true` is a JSON text of the value `true` and of no other (RFC 8259 §3). -/
+theorem true_only {value : RfcValue}
+    (text : Rfc.JsonText (trueText.val.map (fun byte => UInt8.ofNat byte.val)).toByteArray value) :
+    value = .boolean true := by
+  have bytes : trueText.val.map (fun byte => UInt8.ofNat byte.val) = [116, 114, 117, 101] := rfl
+  rw [bytes] at text
+  exact Properties.jsonText_functional text ⟨"true", [.boolean true], by decide, by decide, 1, .boolean⟩
+
+/-- No document holds both the value of `null` and the value of `true`: a
+decoder that returns the document of `null` for the input `true` breaks
+`decode_ijson`. -/
+theorem null_document_not_true {capacity : Usize} {document : fictionet_proto_json.Document capacity}
+    (real : ∃ value,
+      Rfc.IJsonText (nullText.val.map (fun byte => UInt8.ofNat byte.val)).toByteArray value ∧
+        holds nullText document value)
+    (wrong : ∃ value,
+      Rfc.IJsonText (trueText.val.map (fun byte => UInt8.ofNat byte.val)).toByteArray value ∧
+        holds trueText document value) : False := by
+  obtain ⟨value, ⟨text, _⟩, R, root, step⟩ := real
+  cases null_only text
+  obtain ⟨node, read, kind⟩ := step 0#usize .null root
+  obtain ⟨other, ⟨otherText, _⟩, S, otherRoot, otherStep⟩ := wrong
+  cases true_only otherText
+  obtain ⟨otherNode, otherRead, otherKind⟩ := otherStep 0#usize (.boolean true) otherRoot
+  have same : node = otherNode := Option.some.inj (ok_injective (read.symm.trans otherRead))
   subst same
-  have refused : rfcTokens "x".toList = none := by decide
-  rw [refused] at lexed
-  cases lexed
+  simp only [ite_true] at otherKind
+  rw [kind] at otherKind
+  cases otherKind
 
 end JsonRfc
