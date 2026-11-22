@@ -41,7 +41,10 @@ def bound_to
         let i5 ← Array.index_usize d 2#usize
         let i6 ← Array.index_usize a1 3#usize
         let i7 ← Array.index_usize d 3#usize
-        ok ((((i = i1) && (i2 = i3)) && (i4 = i5)) && (i6 = i7))
+        let i8 ← i1 >>> 4#i32
+        ok ((((((i = i1) && (i2 = i3)) && (i4 = i5)) && (i6 = i7)) || (i8 =
+          14#u8)) || ((((i1 = 255#u8) && (i3 = 255#u8)) && (i5 = 255#u8)) &&
+          (i7 = 255#u8)))
       | fictionet_core.addresses.Address.V6 _ => ok false
     | fictionet_core.addresses.Address.V6 d =>
       match a with
@@ -49,6 +52,7 @@ def bound_to
       | fictionet_core.addresses.Address.V6 a1 =>
         let i ← lift (core.num.U128.from_be_bytes a1)
         let i1 ← lift (core.num.U128.from_be_bytes d)
-        ok (i = i1)
+        let i2 ← Array.index_usize d 0#usize
+        ok ((i = i1) || (i2 = 255#u8))
 
 end fictionet_layer_udp
