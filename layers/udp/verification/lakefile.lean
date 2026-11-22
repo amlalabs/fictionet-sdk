@@ -33,3 +33,6 @@ package layerUdp where
 
 -- How a queue lays its runs out in its ring of octets.
 @[default_target] lean_lib UdpRing
+
+-- A translated queue as a list of entries.
+@[default_target] lean_lib UdpQueue
