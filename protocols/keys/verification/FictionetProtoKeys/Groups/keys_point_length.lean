@@ -8,13 +8,10 @@ public import FictionetProtoX509.Groups.x509_oid_ED25519
 public import FictionetProtoX509.Groups.x509_oid_PRIME256V1
 public import FictionetProtoX509.Groups.x509_oid_RSA_ENCRYPTION
 public import FictionetProtoX509.Groups.x509_oid_SECP384R1
-public import FictionetProtoKeys.Groups.core_option_Option_and_then
-public import FictionetProtoKeys.Groups.core_option_Option_Insts_CoreCmpPartialEqOption_eq
 public import FictionetProtoKeys.Groups.keys_Error
 public import FictionetProtoKeys.Groups.keys_Kind
 public import FictionetProtoKeys.Groups.keys_Frame
-public import FictionetProtoKeys.Groups.keys_Get_finish_close_closure
-public import FictionetProtoKeys.Groups.keys_Frame_is_oid_closure_1
+public import FictionetProtoKeys.Groups.keys_Frame_is_oid_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,66 +32,33 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_keys
-/-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::is_oid::{closure}]
+/-- [fictionet_proto_keys::keys::point_length]:
     Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-def keys.Frame.is_oid.closure := Unit
-
-/-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::is_oid::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::is_oid::{closure}}::call_once]:
-    Source: 'protocols/keys/src/keys.rs' -/
-def
-  keys.Frame.is_oid.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128.call_once
-  (c : keys.Frame.is_oid.closure) (tupled_args : Std.U128) :
-  Result (Option Std.U128)
+def keys.point_length
+  (width : Std.Usize) (first : Std.U8) :
+  Result (core.result.Result Std.Usize keys.Error)
   := do
-  ok (U128.checked_mul tupled_args 256#u128)
-
-/-- Trait implementation: [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::is_oid::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::is_oid::{closure}}]
-    Source: 'protocols/keys/src/keys.rs' -/
-@[reducible]
-def keys.Frame.is_oid.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128 :
-  core.ops.function.FnOnce keys.Frame.is_oid.closure Std.U128 (Option Std.U128)
-  := {
-  call_once :=
-    keys.Frame.is_oid.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128.call_once
-}
-
-/-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::is_oid]: loop 0:
-    Source: 'protocols/keys/src/keys.rs' -/
-@[rust_loop]
-def keys.Frame.is_oid_loop
-  (iter : core.slice.iter.Iter Std.U8) (oid : Option Std.U128) :
-  Result (Option Std.U128)
-  := do
-  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
-  match o with
-  | none => ok oid
-  | some byte =>
-    let o1 ←
-      core.option.Option.and_then
-        keys.Frame.is_oid.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128
-        oid ()
-    let oid1 ←
-      core.option.Option.and_then
-        keys.Frame.is_oid.closure_1.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128
-        o1 byte
-    keys.Frame.is_oid_loop iter1 oid1
-partial_fixpoint
-
-/-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::is_oid]:
-    Source: 'protocols/keys/src/keys.rs' -/
-def keys.Frame.is_oid
-  (self : keys.Frame) (expected : Slice Std.U8) : Result Bool := do
-  let iter ←
-    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
-      expected
-  let oid ← keys.Frame.is_oid_loop iter (some 0#u128)
-  let i := Slice.len expected
-  if self.length = i
-  then
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq core.cmp.PartialEqU128
-      self.oid oid
-  else ok false
+  match first with
+  | 2#uscalar =>
+    let o ← lift (Usize.checked_add width 2#usize)
+    match o with
+    | none => ok (core.result.Result.Err keys.Error.Length)
+    | some length => ok (core.result.Result.Ok length)
+  | 3#uscalar =>
+    let o ← lift (Usize.checked_add width 2#usize)
+    match o with
+    | none => ok (core.result.Result.Err keys.Error.Length)
+    | some length => ok (core.result.Result.Ok length)
+  | 4#uscalar =>
+    let o ← lift (Usize.checked_mul width 2#usize)
+    match o with
+    | none => ok (core.result.Result.Err keys.Error.Length)
+    | some both =>
+      let o1 ← lift (Usize.checked_add both 2#usize)
+      match o1 with
+      | none => ok (core.result.Result.Err keys.Error.Length)
+      | some length => ok (core.result.Result.Ok length)
+  | _ => ok (core.result.Result.Err keys.Error.Bits)
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::finish_close]:
     Source: 'protocols/keys/src/keys.rs' -/
@@ -221,88 +185,28 @@ def keys.Get.finish_close
               let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
               match cf1 with
               | core.ops.control_flow.ControlFlow.Continue val1 =>
-                match frame.first with
-                | 2#uscalar =>
-                  let o5 ← lift (Usize.checked_add val1 2#usize)
-                  let r2 ← core.option.Option.ok_or o5 keys.Error.Length
-                  let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                  match cf2 with
-                  | core.ops.control_flow.ControlFlow.Continue val2 =>
-                    if frame.length != val2
-                    then
-                      let s4 := get_mut_back (some { parent with fields := a })
-                      let a1 := to_slice_mut_back s4
-                      ok (core.result.Result.Err keys.Error.Length,
-                        { self with frames := a1 })
-                    else
-                      let s4 := get_mut_back (some { parent with fields := a })
-                      let a1 := to_slice_mut_back s4
-                      ok (core.result.Result.Ok frame,
-                        { self with frames := a1 })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r3 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        keys.Frame (core.convert.FromSame keys.Error) residual
+                let r2 ← keys.point_length val1 frame.first
+                let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+                match cf2 with
+                | core.ops.control_flow.ControlFlow.Continue val2 =>
+                  if frame.length != val2
+                  then
                     let s4 := get_mut_back (some { parent with fields := a })
                     let a1 := to_slice_mut_back s4
-                    ok (r3, { self with frames := a1 })
-                | 3#uscalar =>
-                  let o5 ← lift (Usize.checked_add val1 2#usize)
-                  let r2 ← core.option.Option.ok_or o5 keys.Error.Length
-                  let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                  match cf2 with
-                  | core.ops.control_flow.ControlFlow.Continue val2 =>
-                    if frame.length != val2
-                    then
-                      let s4 := get_mut_back (some { parent with fields := a })
-                      let a1 := to_slice_mut_back s4
-                      ok (core.result.Result.Err keys.Error.Length,
-                        { self with frames := a1 })
-                    else
-                      let s4 := get_mut_back (some { parent with fields := a })
-                      let a1 := to_slice_mut_back s4
-                      ok (core.result.Result.Ok frame,
-                        { self with frames := a1 })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r3 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        keys.Frame (core.convert.FromSame keys.Error) residual
+                    ok (core.result.Result.Err keys.Error.Length,
+                      { self with frames := a1 })
+                  else
                     let s4 := get_mut_back (some { parent with fields := a })
                     let a1 := to_slice_mut_back s4
-                    ok (r3, { self with frames := a1 })
-                | 4#uscalar =>
-                  let o5 ← lift (Usize.checked_mul val1 2#usize)
-                  let o6 ←
-                    core.option.Option.and_then
-                      keys.Get.finish_close.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                      o5 ()
-                  let r2 ← core.option.Option.ok_or o6 keys.Error.Length
-                  let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                  match cf2 with
-                  | core.ops.control_flow.ControlFlow.Continue val2 =>
-                    if frame.length != val2
-                    then
-                      let s4 := get_mut_back (some { parent with fields := a })
-                      let a1 := to_slice_mut_back s4
-                      ok (core.result.Result.Err keys.Error.Length,
-                        { self with frames := a1 })
-                    else
-                      let s4 := get_mut_back (some { parent with fields := a })
-                      let a1 := to_slice_mut_back s4
-                      ok (core.result.Result.Ok frame,
-                        { self with frames := a1 })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r3 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        keys.Frame (core.convert.FromSame keys.Error) residual
-                    let s4 := get_mut_back (some { parent with fields := a })
-                    let a1 := to_slice_mut_back s4
-                    ok (r3, { self with frames := a1 })
-                | _ =>
+                    ok (core.result.Result.Ok frame,
+                      { self with frames := a1 })
+                | core.ops.control_flow.ControlFlow.Break residual =>
+                  let r3 ←
+                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                      keys.Frame (core.convert.FromSame keys.Error) residual
                   let s4 := get_mut_back (some { parent with fields := a })
                   let a1 := to_slice_mut_back s4
-                  ok (core.result.Result.Err keys.Error.Bits,
-                    { self with frames := a1 })
+                  ok (r3, { self with frames := a1 })
               | core.ops.control_flow.ControlFlow.Break residual =>
                 let r2 ←
                   core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
