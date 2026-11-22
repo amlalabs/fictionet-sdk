@@ -44,3 +44,5 @@ package protoQuic where
 @[default_target] lean_lib QuicParamFacts
 
 @[default_target] lean_lib QuicParamRfc
+
+@[default_target] lean_lib QuicFrameReject
