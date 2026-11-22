@@ -506,10 +506,9 @@ fn internet_long(bytes: &[u8]) -> u16 {
 fn complement(bytes: &[u8], total: u64) -> u16 {
     let mut total = total;
     // An odd last byte is the high byte of a word whose low byte is zero:
-    // little-endian, the byte itself. Tested on the length's low bit, one
-    // test and no address to compute.
-    if !bytes.len().is_multiple_of(2) {
-        total = add_wide(total, u64::from(bytes[bytes.len() - 1]));
+    // little-endian, the byte itself.
+    if let Some(&byte) = bytes.get(bytes.len() - bytes.len() % 2) {
+        total = add_wide(total, u64::from(byte));
     }
     !swapped(fold_to_16(total))
 }
