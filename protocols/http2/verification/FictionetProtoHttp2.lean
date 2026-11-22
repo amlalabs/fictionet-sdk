@@ -5,6 +5,7 @@ public import FictionetProtoHttp2.Groups.http2_HEADER_LEN
 public import FictionetProtoHttp2.Groups.http2_MAX_FRAME_SIZE
 public import FictionetProtoHttp2.Groups.http2_DEFAULT_FRAME_SIZE
 public import FictionetProtoHttp2.Groups.http2_MAX_WINDOW
+public import FictionetProtoHttp2.Groups.http2_Role
 public import FictionetProtoHttp2.Groups.http2_ErrorCode
 public import FictionetProtoHttp2.Groups.http2_Error
 public import FictionetProtoHttp2.Groups.http2_Preface
@@ -14,7 +15,7 @@ public import FictionetProtoHttp2.Groups.http2_span_at
 public import FictionetProtoHttp2.Groups.http2_setting_fault
 public import FictionetProtoHttp2.Groups.http2_Setting
 public import FictionetProtoHttp2.Groups.http2_SettingList
-public import FictionetProtoHttp2.Groups.http2_check_settings_loop
+public import FictionetProtoHttp2.Groups.http2_server_enables_push
 public import FictionetProtoHttp2.Groups.http2_show_settings_loop
 public import FictionetProtoHttp2.Groups.http2_FrameHeader
 public import FictionetProtoHttp2.Groups.http2_defined_flags

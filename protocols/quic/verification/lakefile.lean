@@ -68,3 +68,6 @@ package protoQuic where
 @[default_target] lean_lib QuicIntegerMeaning
 
 @[default_target] lean_lib QuicParamWriteRfc
+
+-- RFC 9002 (`src/rtt.rs`) against the QUIC recovery RFC spec (`rfc/quic`, `QuicRecovery`).
+@[default_target] lean_lib QuicRttRfc

@@ -24,6 +24,6 @@ namespace fictionet_proto_http2
     Visibility: public -/
 def http2.FrameParser.Insts.Fictionet_codecParseParseFrameError.reset
   (self : http2.FrameParser) : Result http2.FrameParser := do
-  http2.Frame.parser
+  http2.Frame.parser self.payload_bytes_max
 
 end fictionet_proto_http2

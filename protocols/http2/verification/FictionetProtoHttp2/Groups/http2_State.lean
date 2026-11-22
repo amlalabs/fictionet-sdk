@@ -107,11 +107,13 @@ structure http2.FrameParser where
   payload : http2.Payload
   out : Option (core.result.Result (fictionet_codec.parse.Fed http2.Frame)
     http2.Error)
+  payload_bytes_max : Std.U32
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::parser]:
     Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
-def http2.Frame.parser : Result http2.FrameParser := do
+def http2.Frame.parser
+  (payload_bytes_max : Std.U32) : Result http2.FrameParser := do
   let hp ← http2.FrameHeader.parser
   let a := Array.repeat 8#usize 0#u8
   ok
@@ -128,7 +130,8 @@ def http2.Frame.parser : Result http2.FrameParser := do
       left := 0#usize,
       pad := 0#usize,
       payload := (http2.Payload.Ping a),
-      out := none
+      out := none,
+      payload_bytes_max
     }
 
 end fictionet_proto_http2

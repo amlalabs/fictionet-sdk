@@ -14,7 +14,10 @@ Three readers in `protocols/tls/src/tls.rs`, each built from one
   that hold in every state, and the rest is what follows; `plain_complete`
   that the encoding of every record with no MUST fault outside early-data
   skipping is read back; `plain_refuses` and `plain_refuses_unparsed` that
-  a record with such a fault, and octets that do not parse, are refused.
+  a record with such a fault, and octets that do not parse, are refused;
+  `plain_refuses_faulty` that every record with a MUST fault whatever the
+  state (an alert record of other than two octets and a change_cipher_spec
+  record other than 0x01 included) is refused.
   `plain_header_spec`: for a record `Tls.PlainRecordOk` lets a sender send,
   the header `header` writes, then the fragment, is the encoding;
   `plain_header_refuses`: it refuses the faulty ones.
@@ -131,13 +134,61 @@ def recOf (s : Slice U8) : tls.PlaintextRecord :=
   { content_type := ctOf s, legacy_version := verOf s,
     fragment := Pz.front (Pz.after s 5) (lenOf s) }
 
+/-- The lengths `check_length` refuses for a content type: a change_cipher_spec record of other
+than one octet, an alert record of other than two, an empty handshake record. -/
+def BadLength (ct n : Nat) : Prop := (ct = 20 ∧ n ≠ 1) ∨ (ct = 21 ∧ n ≠ 2) ∨ (ct = 22 ∧ n = 0)
+
+instance (ct n : Nat) : Decidable (BadLength ct n) := by unfold BadLength; infer_instance
+
 /-- What `PlaintextRecord::read` gives on any slice. -/
 def plainOf (s : Slice U8) : core.result.Result (tls.PlaintextRecord × Slice U8) tls.Error :=
   if s.length < 5 then .Err tls.CUT
   else if (ctOf s).val < 20 ∨ 23 < (ctOf s).val then .Err .Value
-  else if 16384 < lenOf s ∨ (lenOf s = 0 ∧ (ctOf s).val ≠ 23) then .Err .Length
+  else if 16384 < lenOf s ∨ BadLength (ctOf s).val (lenOf s) then .Err .Length
   else if s.length < 5 + lenOf s then .Err tls.CUT
+  else if (ctOf s).val = 20 ∧ (s.val[5]!).val ≠ 1 then .Err .Value
   else .Ok (recOf s, Pz.after s (5 + lenOf s))
+
+theorem u8_mk_val (b : BitVec 8) : (UScalar.mk b : U8).val = b.toNat := rfl
+
+theorem check_length_eq (ct : U8) (n : Std.U16) :
+    tls.PlaintextRecord.check_length ct n =
+      ok (if BadLength ct.val n.val then .Err .Length else .Ok ()) := by
+  unfold tls.PlaintextRecord.check_length BadLength
+  split <;> (try split_ifs) <;> simp_all [UScalar.eq_equiv, u8_mk_val]
+
+/-- What `check_header` gives. -/
+theorem check_header_eq (ct : U8) (n : Std.U16) :
+    tls.PlaintextRecord.check_header ct n =
+      ok (if ct.val < 20 ∨ 23 < ct.val then .Err .Value
+        else if 16384 < n.val ∨ BadLength ct.val n.val then .Err .Length else .Ok ()) := by
+  unfold tls.PlaintextRecord.check_header
+  simp only [check_length_eq]
+  split_ifs <;> first | rfl | (exfalso; scalar_tac)
+
+/-- What `taken` gives on a fragment that is not empty when the type is change_cipher_spec. -/
+theorem taken_eq (ct : U8) (v : Std.U16) (frag after : Slice U8)
+    (hne : ct.val = 20 → frag.val ≠ []) :
+    tls.PlaintextRecord.taken ct v frag after =
+      ok (if ct.val = 20 ∧ (frag.val[0]!).val ≠ 1 then .Err .Value
+        else .Ok ({ content_type := ct, legacy_version := v, fragment := frag }, after)) := by
+  unfold tls.PlaintextRecord.taken
+  by_cases h : ct = 20#u8
+  · have hv : ct.val = 20 := by rw [h]; rfl
+    obtain ⟨x, xs, hf⟩ : ∃ x xs, frag.val = x :: xs := by
+      cases hc : frag.val with
+      | nil => exact absurd hc (hne hv)
+      | cons x xs => exact ⟨x, xs, rfl⟩
+    have hi : Slice.index_usize frag 0#usize = ok x := by
+      simp [Slice.index_usize, Slice.getElem?_Usize_eq, hf]
+    simp only [h, ↓reduceIte, hi, bind_ok, hv, hf, List.getElem!_cons_zero, true_and]
+    by_cases hx : x = 1#u8
+    · have : x.val = 1 := by rw [hx]; rfl
+      simp [hx, this]
+    · have : x.val ≠ 1 := fun e => hx (UScalar.eq_of_val_eq e)
+      simp [hx, this]
+  · have hv : ct.val ≠ 20 := fun e => h (UScalar.eq_of_val_eq e)
+    simp [h, hv]
 
 theorem head_get (s : Slice U8) (N : Usize) (h : ¬ s.length < N.val) (i : Nat) (hi : i < N.val) :
     (Pz.headOf N s h).val[i]! = s.val[i]! := by
@@ -168,9 +219,43 @@ theorem plain_read_eq (s : Slice U8) :
       · intro h; exact UScalar.eq_of_val_eq (by rw [h]; rfl)
     simp only [h5', ↓reduceDIte, bind_ok]
     simp [tls.PlaintextHeader.pz_read_eq, tls.PlaintextHeader.ofBytes, Pz.u16_get,
-      Pz.cover_all_eq, Pz.drop_after, Pz.headOf_val, hs, hb, hz, plainOf, recOf, ctOf, verOf, lenOf,
-      core.convert.num.FromUsizeU16.from_val_eq, lift, h5, after_after]
-    split_ifs <;> simp_all <;> omega
+      Pz.headOf_val, hs, hb, check_header_eq]
+    by_cases g2 : a0.val < 20 ∨ 23 < a0.val
+    · simp [g2, core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        core.convert.FromSame, core.convert.FromSame.from, plainOf, ctOf, hs, h5]
+    by_cases g3 : 16384 < a3.val * 256 + a4.val ∨ BadLength a0.val (a3.val * 256 + a4.val)
+    · simp [g2, g3, core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        core.convert.FromSame, core.convert.FromSame.from, plainOf, ctOf, lenOf, hs, h5]
+    simp only [g2, g3, ↓reduceIte, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    simp [Pz.cover_all_eq, Pz.drop_after, Pz.headOf_val, hs, lift,
+      core.convert.num.FromUsizeU16.from_val_eq, hb]
+    by_cases g4 : tl.length < a3.val * 256 + a4.val
+    · simp [g4, plainOf, ctOf, lenOf, hs, h5, g2, g3, Slice.length]
+      intro h
+      omega
+    have hne : a0.val = 20 → (Pz.front (Pz.after s 5) (a3.val * 256 + a4.val)).val ≠ [] := by
+      intro h20 hnil
+      have h1 : a3.val * 256 + a4.val = 1 := by
+        unfold BadLength at g3
+        omega
+      rw [h1] at hnil g4
+      simp only [Pz.front_val, Pz.after_val, hs, List.drop_succ_cons, List.drop_zero] at hnil
+      cases tl with
+      | nil => simp at g4
+      | cons x tl => simp at hnil
+    simp only [g4, ↓reduceIte]
+    show tls.PlaintextRecord.taken a0 _ (Pz.front (Pz.after s 5) (a3.val * 256 + a4.val)) _ =
+      ok (plainOf s)
+    rw [taken_eq _ _ _ _ hne]
+    simp only [plainOf, ctOf, lenOf, recOf, verOf, hs, h5, g2, g3, ↓reduceIte, Slice.length,
+      List.length_cons, List.getElem!_cons_zero, List.getElem!_cons_succ]
+    have g4' : ¬ tl.length + 5 < 5 + (a3.val * 256 + a4.val) := by omega
+    simp only [Nat.add_comm 5 (tl.length), g4', ↓reduceIte, Pz.drop_after, after_after]
+    cases tl <;>
+      split_ifs <;> simp_all [Pz.front, Pz.after, List.getElem!_cons_zero, BadLength, List.getElem?_take] <;>
+      omega
 
 
 theorem split5 (l : List U8) (h : 5 ≤ l.length) :
@@ -228,7 +313,9 @@ theorem fragment_ne_nil (t : UInt8) (frag : Tls.Bytes) (hdef : Tls.ContentType.D
 `Tls.PlainRecordFault` it does not have, outside early-data skipping. -/
 theorem no_fault_facts (ctx : Tls.RecordCtx) (hskip : ctx.skippingEarlyCiphertext = false)
     (r : Tls.TLSPlaintext) (hf : ∀ a, ¬ Tls.PlainRecordFault ctx r .must a) :
-    Tls.ContentType.Defined r.ctype ∧ r.fragment.length ≤ 2 ^ 14 ∧ r.fragment ≠ [] := by
+    Tls.ContentType.Defined r.ctype ∧ r.fragment.length ≤ 2 ^ 14 ∧ r.fragment ≠ [] ∧
+      (r.ctype = Tls.ContentType.alert → r.fragment.length = 2) ∧
+      (r.ctype = Tls.ContentType.changeCipherSpec → r.fragment = [0x01]) := by
   have hdef : Tls.ContentType.Defined r.ctype := by
     by_contra h; exact hf _ (.undefinedType h)
   have hlen : r.fragment.length ≤ 2 ^ 14 := by
@@ -242,7 +329,7 @@ theorem no_fault_facts (ctx : Tls.RecordCtx) (hskip : ctx.skippingEarlyCiphertex
     by_contra e; exact hf _ (.alertLength h e)
   have hccs : r.ctype = Tls.ContentType.changeCipherSpec → r.fragment = [0x01] := fun h => by
     by_contra e; exact hf _ (.ccsValue h e)
-  exact ⟨hdef, hlen, fragment_ne_nil _ _ hdef happ hhs hal hccs⟩
+  exact ⟨hdef, hlen, fragment_ne_nil _ _ hdef happ hhs hal hccs, hal, hccs⟩
 
 theorem u16_ver (a1 a2 : U8) :
     Tls.u16 ⟨(core.num.U16.from_be_bytes (Std.Array.make 2#usize [a1, a2])).bv⟩ = [oct a1, oct a2] := by
@@ -256,19 +343,25 @@ content type, an accepted length, and the fragment there. -/
 theorem plain_ok (s : Slice U8) (r : tls.PlaintextRecord) (rest : Slice U8)
     (h : plainOf s = .Ok (r, rest)) :
     ¬ s.length < 5 ∧ ¬ ((ctOf s).val < 20 ∨ 23 < (ctOf s).val) ∧
-      ¬ (16384 < lenOf s ∨ (lenOf s = 0 ∧ (ctOf s).val ≠ 23)) ∧ ¬ s.length < 5 + lenOf s ∧
+      ¬ (16384 < lenOf s ∨ BadLength (ctOf s).val (lenOf s)) ∧ ¬ s.length < 5 + lenOf s ∧
+      ¬ ((ctOf s).val = 20 ∧ (s.val[5]!).val ≠ 1) ∧
       r = recOf s ∧ rest = Pz.after s (5 + lenOf s) := by
   unfold plainOf at h
   by_cases h1 : s.length < 5
   · simp [h1] at h
   by_cases h2 : (ctOf s).val < 20 ∨ 23 < (ctOf s).val
   · simp [h1, h2] at h
-  by_cases h3 : 16384 < lenOf s ∨ (lenOf s = 0 ∧ (ctOf s).val ≠ 23)
+  by_cases h3 : 16384 < lenOf s ∨ BadLength (ctOf s).val (lenOf s)
   · simp only [h1, h2, h3, ↓reduceIte] at h; cases h
   by_cases h4 : s.length < 5 + lenOf s
   · simp only [h1, h2, h3, h4, ↓reduceIte] at h; cases h
-  simp only [h1, h2, h3, h4, ↓reduceIte, core.result.Result.Ok.injEq, Prod.mk.injEq] at h
-  exact ⟨h1, h2, h3, h4, h.1.symm, h.2.symm⟩
+  by_cases h5 : (ctOf s).val = 20 ∧ (s.val[5]!).val ≠ 1
+  · rw [ite_eq_right_of_eq_false _ _ (eq_false h1), ite_eq_right_of_eq_false _ _ (eq_false h2),
+      ite_eq_right_of_eq_false _ _ (eq_false h3), ite_eq_right_of_eq_false _ _ (eq_false h4),
+      ite_eq_left_of_eq_true _ _ (eq_true h5)] at h
+    cases h
+  simp only [h1, h2, h3, h4, h5, ↓reduceIte, core.result.Result.Ok.injEq, Prod.mk.injEq] at h
+  exact ⟨h1, h2, h3, h4, h5, h.1.symm, h.2.symm⟩
 
 /-- Decode (RFC 8446 section 5.1): a record `read` gives is a valid
 `tlsPlaintextG` encoding of it at the front of the octets, the rest is what
@@ -282,9 +375,10 @@ theorem plain_sound (s : Slice U8) (r : tls.PlaintextRecord) (rest : Slice U8)
       Tls.ContentType.Defined (specOf r).ctype ∧ (specOf r).fragment.length ≤ 2 ^ 14 ∧
       ((specOf r).ctype = Tls.ContentType.handshake → (specOf r).fragment ≠ []) := by
   rw [plain_read_eq, ok.injEq] at h
-  obtain ⟨h1, h2, h3, h4, rfl, rfl⟩ := plain_ok s r rest h
+  obtain ⟨h1, h2, h3, h4, -, rfl, rfl⟩ := plain_ok s r rest h
   have hlen : 5 ≤ s.val.length := by simp [Slice.length] at h1; omega
   obtain ⟨a0, a1, a2, a3, a4, tl, hs⟩ := split5 _ hlen
+  simp only [BadLength] at h3
   simp only [recOf, ctOf, lenOf, verOf, hs, Slice.length, List.length_cons] at h2 h3 h4 ⊢
   simp only [List.getElem!_cons_zero, List.getElem!_cons_succ] at h2 h3 h4 ⊢
   have hL : a3.val * 256 + a4.val ≤ tl.length := by omega
@@ -358,20 +452,52 @@ theorem plain_enc (r : Tls.TLSPlaintext) (hsyn : r.fragment.length < 2 ^ 16) (s 
 /-- The encoding of a record of a defined type, at most 2^14 octets and not
 empty, followed by anything, is read back. -/
 theorem plain_reads (r : Tls.TLSPlaintext) (hdef : Tls.ContentType.Defined r.ctype)
-    (hlen : r.fragment.length ≤ 2 ^ 14) (hne : r.fragment ≠ []) (s : Slice U8)
+    (hlen : r.fragment.length ≤ 2 ^ 14) (hne : r.fragment ≠ [])
+    (hal : r.ctype = Tls.ContentType.alert → r.fragment.length = 2)
+    (hccs : r.ctype = Tls.ContentType.changeCipherSpec → r.fragment = [0x01]) (s : Slice U8)
     (tail : List U8) (hb : octs s.val = Tls.tlsPlaintextG.enc r ++ octs tail) :
     ∃ r' rest, tls.PlaintextRecord.Insts.Fictionet_pzReadAError.read s = ok (.Ok (r', rest)) ∧
       specOf r' = r ∧ rest.val = tail := by
   obtain ⟨hct, hls, hsl, hrec, hrest⟩ := plain_enc r (by omega) s tail hb
   have hnz : r.fragment.length ≠ 0 := fun h => hne (List.eq_nil_of_length_eq_zero h)
+  have h20 : Tls.ContentType.changeCipherSpec.toNat = 20 := rfl
+  have h21 : Tls.ContentType.alert.toNat = 21 := rfl
+  have hal' : (ctOf s).val = 21 → lenOf s = 2 := fun h => by
+    rw [hls]; exact hal (by rw [← hct, oct_eq_iff, h21]; exact h)
+  have hccs' : (ctOf s).val = 20 → r.fragment = [0x01] := fun h =>
+    hccs (by rw [← hct, oct_eq_iff, h20]; exact h)
   rw [← hct, defined_iff] at hdef
   have hc : plainOf s = .Ok (recOf s, Pz.after s (5 + lenOf s)) := by
     unfold plainOf
     have g1 : ¬ s.length < 5 := by omega
     have g2 : ¬ ((ctOf s).val < 20 ∨ 23 < (ctOf s).val) := by omega
-    have g3 : ¬ (16384 < lenOf s ∨ (lenOf s = 0 ∧ (ctOf s).val ≠ 23)) := by omega
+    have g3 : ¬ (16384 < lenOf s ∨ BadLength (ctOf s).val (lenOf s)) := by
+      unfold BadLength
+      intro hc
+      rcases hc with hc | ⟨hc, hc'⟩ | ⟨hc, hc'⟩ | ⟨hc, hc'⟩
+      · omega
+      · have := congrArg List.length (hccs' hc); simp at this; omega
+      · exact hc' (hal' hc)
+      · omega
     have g4 : ¬ s.length < 5 + lenOf s := by omega
-    simp only [g1, g2, g3, g4, ↓reduceIte]
+    have g5 : ¬ ((ctOf s).val = 20 ∧ (s.val[5]!).val ≠ 1) := by
+      rintro ⟨hc, hc'⟩
+      have hf := hccs' hc
+      have hl1 : lenOf s = 1 := by have := congrArg List.length hf; simp at this; omega
+      have h6 : 6 ≤ s.val.length := by simp [Slice.length] at hsl; omega
+      obtain ⟨a0, a1, a2, a3, a4, tl, hs⟩ := split5 s.val (by omega)
+      cases tl with
+      | nil => simp [hs] at h6
+      | cons x tl =>
+        have hfr : r.fragment = octs (Pz.front (Pz.after s 5) (lenOf s)).val := by rw [← hrec]; rfl
+        rw [hfr, hl1] at hf
+        simp only [Pz.front_val, Pz.after_val, hs, List.drop_succ_cons, List.drop_zero,
+          List.take_succ_cons, List.take_zero, octs, List.map_cons, List.map_nil, List.cons.injEq,
+          and_true] at hf
+        apply hc'
+        simp only [hs, List.getElem!_cons_succ, List.getElem!_cons_zero]
+        rw [← oct_toNat, hf]; rfl
+    simp only [g1, g2, g3, g4, g5, ↓reduceIte]
   exact ⟨_, _, by rw [plain_read_eq, hc], hrec, hrest⟩
 
 /-- Decode, the other way (RFC 8446 section 5.1, `Tls.ReceiveRecord`): every
@@ -383,8 +509,8 @@ theorem plain_complete (ctx : Tls.RecordCtx) (hskip : ctx.skippingEarlyCiphertex
     (tail : List U8) (hb : octs s.val = Tls.tlsPlaintextG.enc r ++ octs tail) :
     ∃ r' rest, tls.PlaintextRecord.Insts.Fictionet_pzReadAError.read s = ok (.Ok (r', rest)) ∧
       specOf r' = r ∧ rest.val = tail := by
-  obtain ⟨hdef, hlen, hne⟩ := no_fault_facts ctx hskip r hf
-  exact plain_reads r hdef hlen hne s tail hb
+  obtain ⟨hdef, hlen, hne, hal, hccs⟩ := no_fault_facts ctx hskip r hf
+  exact plain_reads r hdef hlen hne hal hccs s tail hb
 
 /-- Rejection (RFC 8446 sections 5 and 5.1): `read` refuses the encoding of a
 record, followed by anything, when the record has a fault of
@@ -402,13 +528,80 @@ theorem plain_refuses (r : Tls.TLSPlaintext) (hsyn : Tls.tlsPlaintextG.syn r) (s
   cases hp : plainOf s with
   | Err e => exact ⟨e, rfl⟩
   | Ok p =>
-    obtain ⟨-, g2, g3, -, -, -⟩ := plain_ok s p.1 p.2 hp
+    obtain ⟨-, g2, g3, -, -, -, -⟩ := plain_ok s p.1 p.2 hp
+    unfold BadLength at g3
     rw [← hct, defined_iff, oct_eq_iff, h22] at hfault
     rcases hfault with h | h | ⟨h, h'⟩
     · omega
     · omega
     · have : r.fragment.length = 0 := by rw [h']; rfl
       omega
+
+/-- A receive state in which only the faults of `Tls.PlainRecordFault` that hold whatever the
+state can hold: inside the change_cipher_spec window, skipping early data, no handshake message
+pending. -/
+def openCtx : Tls.RecordCtx :=
+  { readKey := .plaintext, readSeq := 0, ccsWindow := true, statelessServerStart := false,
+    handshakePending := false, skippingEarlyFailures := false, skippingEarlyCiphertext := true }
+
+/-- Rejection (RFC 8446 sections 5 and 5.1, `Tls.PlainRecordFault`): `read` refuses the
+encoding of a record, followed by anything, that has a MUST fault whatever the connection's
+state: a type RFC 8446 does not define, a fragment over the limit, an empty handshake
+fragment, an alert record of other than one alert, or a change_cipher_spec record other than
+the single octet 0x01. -/
+theorem plain_refuses_faulty (r : Tls.TLSPlaintext) (hsyn : Tls.tlsPlaintextG.syn r) (s : Slice U8)
+    (tail : List U8) (hb : octs s.val = Tls.tlsPlaintextG.enc r ++ octs tail)
+    (hall : ∀ ctx, ∃ a, Tls.PlainRecordFault ctx r .must a) :
+    ∃ e, tls.PlaintextRecord.Insts.Fictionet_pzReadAError.read s = ok (.Err e) := by
+  obtain ⟨a, ha⟩ := hall openCtx
+  obtain ⟨hct, hls, hsl, hrec, -⟩ := plain_enc r hsyn s tail hb
+  rw [plain_read_eq]
+  cases hp : plainOf s with
+  | Err e => exact ⟨e, rfl⟩
+  | Ok p =>
+    exfalso
+    obtain ⟨g1, g2, g3, g4, g5, -, -⟩ := plain_ok s p.1 p.2 hp
+    unfold BadLength at g3
+    have h20 : Tls.ContentType.changeCipherSpec.toNat = 20 := rfl
+    have h21 : Tls.ContentType.alert.toNat = 21 := rfl
+    have h22 : Tls.ContentType.handshake.toNat = 22 := rfl
+    have h23 : Tls.ContentType.applicationData.toNat = 23 := rfl
+    cases ha with
+    | undefinedType h => rw [← hct, defined_iff] at h; omega
+    | plainApplicationData _ h => simp [openCtx] at h
+    | overflow h _ => omega
+    | overflowSkipped _ _ h => omega
+    | emptyHandshake _ h h' _ =>
+      rw [← hct, oct_eq_iff, h22] at h
+      have : r.fragment.length = 0 := by rw [h']; rfl
+      omega
+    | alertLength h h' =>
+      rw [← hct, oct_eq_iff, h21] at h
+      omega
+    | ccsValue h h' =>
+      rw [← hct, oct_eq_iff, h20] at h
+      have hl1 : lenOf s = 1 := by omega
+      have h6 : 6 ≤ s.val.length := by simp [Slice.length] at g4; omega
+      obtain ⟨a0, a1, a2, a3, a4, tl, hs⟩ := split5 s.val (by omega)
+      cases tl with
+      | nil => simp [hs] at h6
+      | cons x tl =>
+        apply h'
+        have hfr : r.fragment = octs (Pz.front (Pz.after s 5) (lenOf s)).val := by rw [← hrec]; rfl
+        have hx : x.val = 1 := by
+          by_contra hx
+          apply g5
+          refine ⟨h, ?_⟩
+          simp only [hs, List.getElem!_cons_succ, List.getElem!_cons_zero]
+          exact hx
+        rw [hfr, hl1]
+        simp only [Pz.front_val, Pz.after_val, hs, List.drop_succ_cons, List.drop_zero,
+          List.take_succ_cons, List.take_zero, octs, List.map_cons, List.map_nil, List.cons.injEq,
+          and_true]
+        apply UInt8.toNat_inj.mp
+        rw [oct_toNat, hx]; rfl
+    | ccsOutsideWindow _ h _ => simp [openCtx] at h
+    | interleaved h _ _ => simp [openCtx] at h
 
 /-- Rejection of what does not parse (RFC 8446 section 6, the `decode_error`
 case of `Tls.ReceiveRecord`): when no front of the octets is a valid
@@ -495,7 +688,7 @@ theorem plain_roundtrip (initialClientHello : Bool) (r : tls.PlaintextRecord)
   have hb : octs s.val = Tls.tlsPlaintextG.enc (specOf r) ++ octs tail := by
     rw [hs, octs_append, octs_append, he]
   obtain ⟨hdef, -, hf, happ, hhs, hal, hccs⟩ := ha
-  exact plain_reads _ hdef hf (fragment_ne_nil _ _ hdef happ hhs hal hccs) s tail hb
+  exact plain_reads _ hdef hf (fragment_ne_nil _ _ hdef happ hhs hal hccs) hal hccs s tail hb
 
 /-! ## Handshake messages (`take_prefixed`) -/
 
@@ -956,6 +1149,7 @@ end TlsRecord
 #print axioms TlsRecord.plain_sound
 #print axioms TlsRecord.plain_complete
 #print axioms TlsRecord.plain_refuses
+#print axioms TlsRecord.plain_refuses_faulty
 #print axioms TlsRecord.plain_refuses_unparsed
 #print axioms TlsRecord.plain_header_spec
 #print axioms TlsRecord.plain_header_refuses

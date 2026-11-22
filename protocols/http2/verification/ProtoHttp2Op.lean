@@ -23,9 +23,9 @@ inductive Outcome where
 
 /-- What a feed shows of an outcome: the frame next, with the rest of the
 input left, or the refusal after `k` octets of `q`. -/
-def Shows (r : Cfg × List U8) (q rest : List U8) : Outcome → Prop
+def Shows (mx : U32) (r : Cfg × List U8) (q rest : List U8) : Outcome → Prop
   | .frame f => fullC r.1 = true ∧ r.1.out = some (.Ok (.Last f)) ∧ r.2 = rest
-  | .refused e k => r = (refusal e, (q ++ rest).drop k) ∧ k ≤ q.length
+  | .refused e k => r = (refusal mx e, (q ++ rest).drop k) ∧ k ≤ q.length
 
 /-- The index of the first octet of `l` that is not zero. -/
 def firstNonzero : List U8 → Option Nat
@@ -85,7 +85,7 @@ theorem frameOf_with (c : Cfg) (st : http2.State) (r l p : Nat) :
 
 theorem feed_padding (c : Cfg) (hs : c.state = .Padding) (ho : c.out = none) (hp0 : c.pad ≠ 0)
     (zs rest : List U8) (hl : zs.length = c.pad) (hr : c.read + zs.length ≤ Usize.max) :
-    Shows (feedC c (zs ++ rest)) zs rest
+    Shows c.mx (feedC c (zs ++ rest)) zs rest
       (match firstNonzero zs with
        | some j => .refused .PaddingOctets (j + 1)
        | none => .frame (frameOf c)) := by
@@ -143,7 +143,7 @@ theorem tailC_padding (c : Cfg) (hs : c.state = .Body) (hl : c.left = 0) (hp : c
 content is read in full: the frame, a SETTINGS refusal, or a padding one. -/
 theorem op_after_content (B : Cfg) (hs : B.state = .Body) (ho : B.out = none) (hl : B.left = 0)
     (zs rest : List U8) (hq : zs.length = B.pad) (hr : B.read + zs.length ≤ Usize.max) :
-    Shows (feedC (tailC B) (zs ++ rest)) zs rest
+    Shows B.mx (feedC (tailC B) (zs ++ rest)) zs rest
       (match firstNonzero zs with
        | some j => .refused .PaddingOctets (j + 1)
        | none => .frame (frameOf B)) := by
@@ -161,7 +161,7 @@ theorem op_after_content (B : Cfg) (hs : B.state = .Body) (ho : B.out = none) (h
 theorem op_body (B : Cfg) (hs : B.state = .Body) (ho : B.out = none)
     (hset : B.seen.kind.val = 4 → B.pad = 0 ∧ B.setting = 0 ∧ B.settingRead = 0 ∧ B.left % 6 = 0)
     (q rest : List U8) (hq : q.length = B.left + B.pad) (hr : B.read + q.length ≤ Usize.max) :
-    Shows (feedC (tailC B) (q ++ rest)) q rest (bodyOutcome B q) := by
+    Shows B.mx (feedC (tailC B) (q ++ rest)) q rest (bodyOutcome B q) := by
   by_cases hk : B.seen.kind.val = 4
   · obtain ⟨hp, hz, h0, h6⟩ := hset hk
     have hql : q.length = B.left := by omega
@@ -181,7 +181,7 @@ theorem op_body (B : Cfg) (hs : B.state = .Body) (ho : B.out = none)
         obtain ⟨j, e⟩ := p
         rw [hff] at hfs
         simp only at hfs
-        rw [feedC_stop _ _ _ _ _ hfs (fullC_refusal e)]
+        rw [feedC_stop _ _ _ _ _ hfs (fullC_refusal _ e)]
         have hj := firstFault_len q 0 j e hff
         rw [show j - 0 = j by omega] at hj ⊢
         refine ⟨?_, hj⟩
@@ -251,8 +251,8 @@ theorem beginBodyC_spec {c B : Cfg} (h : beginBodyC c = .ok B) :
 
 /-- The parser once a frame's fixed fields are read: the Pad Length `pl`, the
 fixed fields' number `fv`. -/
-def afterFields (h9 : List U8) (w pl fv : Nat) : Cfg :=
-  { c0 with hp := hp9 h9, seen := hdrOf h9, state := .Fields, read := 9 + w, want := w, fieldsRead := w, fields := fv, pad := pl }
+def afterFields (mx : U32) (h9 : List U8) (w pl fv : Nat) : Cfg :=
+  { c0 mx with hp := hp9 h9, seen := hdrOf h9, state := .Fields, read := 9 + w, want := w, fieldsRead := w, fields := fv, pad := pl }
 
 /-- Shift the payload octets of a refusal by the `w` octets read before. -/
 def Outcome.after (w : Nat) : Outcome → Outcome
@@ -261,8 +261,8 @@ def Outcome.after (w : Nat) : Outcome → Outcome
 
 /-- What the reader comes to on the nine header octets `h9` and the payload
 `p` the header declares. -/
-def rustRead (h9 p : List U8) : Outcome :=
-  match fieldsN (hdrOf h9).length.val (hdrOf h9).kind.val (hdrOf h9).flags.val
+def rustRead (mx : U32) (h9 p : List U8) : Outcome :=
+  match fieldsN mx.val (hdrOf h9).length.val (hdrOf h9).kind.val (hdrOf h9).flags.val
       (hdrOf h9).stream.val with
   | .Err e => .refused e 0
   | .Ok w =>
@@ -270,16 +270,16 @@ def rustRead (h9 p : List U8) : Outcome :=
       match padFaultN (hdrOf h9).length.val w (p.headD 0#u8).val with
       | some e => .refused e 1
       | none =>
-        match beginBodyC (afterFields h9 w (p.headD 0#u8).val (Wire.beNat ((p.drop 1).take (w - 1)))) with
+        match beginBodyC (afterFields mx h9 w (p.headD 0#u8).val (Wire.beNat ((p.drop 1).take (w - 1)))) with
         | .error e => .refused e w
         | .ok B => (bodyOutcome B (p.drop w)).after w
     else
-      match beginBodyC (afterFields h9 w 0 (Wire.beNat (p.take w))) with
+      match beginBodyC (afterFields mx h9 w 0 (Wire.beNat (p.take w))) with
       | .error e => .refused e w
       | .ok B => (bodyOutcome B (p.drop w)).after w
 
-theorem shows_after (r : Cfg × List U8) (pre q rest : List U8) (o : Outcome)
-    (h : Shows r q rest o) : Shows r (pre ++ q) rest (o.after pre.length) := by
+theorem shows_after (mx : U32) (r : Cfg × List U8) (pre q rest : List U8) (o : Outcome)
+    (h : Shows mx r q rest o) : Shows mx r (pre ++ q) rest (o.after pre.length) := by
   cases o with
   | frame f => exact h
   | refused e k =>
@@ -297,8 +297,8 @@ theorem advanceC_body (c : Cfg) (hs : c.state = .Fields) (h : c.fieldsRead = c.w
   simp only [advanceC, hs, h, ↓reduceIte]
   rfl
 
-theorem fieldsN_ok {len kind flags stream w : Nat} (h : fieldsN len kind flags stream = .Ok w) :
-    w = fixedN kind flags ∧ len ≤ 16777215 ∧
+theorem fieldsN_ok {mx len kind flags stream w : Nat} (h : fieldsN mx len kind flags stream = .Ok w) :
+    w = fixedN kind flags ∧ len ≤ mx ∧
       (paddedN kind flags = true → 1 ≤ len) ∧ (paddedN kind flags = false → w ≤ len) ∧
       lengthOkN kind flags len = true ∧ streamOkN kind stream = true ∧ stream ≤ 2147483647 := by
   unfold fieldsN at h
@@ -325,24 +325,32 @@ theorem settings_len {flags len : Nat} (h : lengthOkN 4 flags len = true) : len 
 
 theorem hdrOf_len_lt (h9 : List U8) : (hdrOf h9).length.val < 2 ^ 32 := u32_lt _
 
+/-- The length field of nine header octets has 24 bits. -/
+theorem hdrOf_len24 (h9 : List U8) (h : h9.length = 9) : (hdrOf h9).length.val ≤ 16777215 := by
+  match h9, h with
+  | [a0, a1, a2, a3, a4, a5, a6, a7, a8], _ =>
+    have := u8_lt a0; have := u8_lt a1; have := u8_lt a2
+    simp only [hdrOf, u32_val]
+    omega
+
 theorem max_frame : 9 + 16777215 + 16777215 ≤ Usize.max := by
   have := max_big; omega
 
 /-- From the parser once the fixed fields are read, on the rest `q` of the
 payload: what `begin_body` gives, then the content and the padding. -/
-theorem op_from_fields (h9 : List U8) (w pl fv : Nat) (q rest : List U8)
+theorem op_from_fields (mx : U32) (h9 : List U8) (w pl fv : Nat) (q rest : List U8)
     (hq : w + q.length = (hdrOf h9).length.val) (hlen : (hdrOf h9).length.val ≤ 16777215)
     (hk4 : (hdrOf h9).kind.val = 4 → pl = 0 ∧ (hdrOf h9).length.val % 6 = 0 ∧ w = 0) :
-    Shows (feedC (settleC (advanceC (afterFields h9 w pl fv))) (q ++ rest)) q rest
-      (match beginBodyC (afterFields h9 w pl fv) with
+    Shows mx (feedC (settleC mx (advanceC (afterFields mx h9 w pl fv))) (q ++ rest)) q rest
+      (match beginBodyC (afterFields mx h9 w pl fv) with
        | .error e => .refused e 0
        | .ok B => bodyOutcome B q) := by
   have := max_frame
   rw [advanceC_body _ rfl rfl]
-  cases hb : beginBodyC (afterFields h9 w pl fv) with
+  cases hb : beginBodyC (afterFields mx h9 w pl fv) with
   | error e =>
     simp only [settleC]
-    rw [feedC_full _ _ (fullC_refusal e)]
+    rw [feedC_full _ _ (fullC_refusal _ e)]
     exact ⟨rfl, Nat.zero_le _⟩
   | ok B =>
     simp only [settleC]
@@ -373,27 +381,29 @@ theorem padFaultN_none {len w pl : Nat} (h : padFaultN len w pl = none) : pl < l
 
 /-- The reader on one complete frame: the nine header octets `h9`, the
 payload `p` the header declares, and any octets after it. -/
-theorem op_frame (h9 p rest : List U8) (h9l : h9.length = 9) (hpl : p.length = (hdrOf h9).length.val) :
-    Shows (feedC c0 (h9 ++ p ++ rest)) p rest (rustRead h9 p) := by
+theorem op_frame (mx : U32) (h9 p rest : List U8) (h9l : h9.length = 9)
+    (hpl : p.length = (hdrOf h9).length.val) :
+    Shows mx (feedC (c0 mx) (h9 ++ p ++ rest)) p rest (rustRead mx h9 p) := by
   have hmf := max_frame
+  have hlen := hdrOf_len24 h9 h9l
   match h9, h9l with
   | [a0, a1, a2, a3, a4, a5, a6, a7, a8], _ =>
     have hsplit : [a0, a1, a2, a3, a4, a5, a6, a7, a8] ++ p ++ rest =
         [a0, a1, a2, a3, a4, a5, a6, a7] ++ a8 :: (p ++ rest) := by simp
-    rw [hsplit, feed_hdr9 _ rfl, hdr_last _ rfl a8]
+    rw [hsplit, feed_hdr9 mx _ rfl, hdr_last mx _ rfl a8]
     have h8 : [a0, a1, a2, a3, a4, a5, a6, a7] ++ [a8] = [a0, a1, a2, a3, a4, a5, a6, a7, a8] := rfl
     simp only [h8]
     generalize hH : [a0, a1, a2, a3, a4, a5, a6, a7, a8] = h9 at *
     unfold rustRead
-    cases hf : fieldsN (hdrOf h9).length.val (hdrOf h9).kind.val (hdrOf h9).flags.val
+    cases hf : fieldsN mx.val (hdrOf h9).length.val (hdrOf h9).kind.val (hdrOf h9).flags.val
         (hdrOf h9).stream.val with
     | Err e =>
       simp only
-      rw [feedC_full _ _ (fullC_refusal e)]
+      rw [feedC_full _ _ (fullC_refusal _ e)]
       exact ⟨rfl, Nat.zero_le _⟩
     | Ok w =>
       simp only
-      obtain ⟨hw, hlen, hpad1, hpad0, hlok, -, -⟩ := fieldsN_ok hf
+      obtain ⟨hw, -, hpad1, hpad0, hlok, -, -⟩ := fieldsN_ok hf
       have hfx := fixedN_le (hdrOf h9).kind.val (hdrOf h9).flags.val
       have hmb := max_big
       by_cases pd : paddedN (hdrOf h9).kind.val (hdrOf h9).flags.val = true
@@ -417,7 +427,7 @@ theorem op_frame (h9 p rest : List U8) (h9l : h9.length = 9) (hpl : p.length = (
           cases hpf : padFaultN (hdrOf h9).length.val w pb.val with
           | some e =>
             simp only
-            rw [feedC_full _ _ (fullC_refusal e)]
+            rw [feedC_full _ _ (fullC_refusal _ e)]
             exact ⟨by simp, by simp⟩
           | none =>
             simp only
@@ -426,13 +436,13 @@ theorem op_frame (h9 p rest : List U8) (h9l : h9.length = 9) (hpl : p.length = (
             simp only [Nat.add_sub_cancel]
             by_cases hw0 : w' = 0
             · subst hw0
-              have e : ({ ({ c0 with hp := hp9 h9, seen := hdrOf h9, state := .Fields, read := 9, want := 0 + 1 } : Cfg) with fieldsRead := 0 + 1, read := 9 + 1, pad := pb.val } : Cfg) =
-                  afterFields h9 (0 + 1) pb.val (Wire.beNat (p'.take 0)) := by
+              have e : ({ ({ c0 mx with hp := hp9 h9, seen := hdrOf h9, state := .Fields, read := 9, want := 0 + 1 } : Cfg) with fieldsRead := 0 + 1, read := 9 + 1, pad := pb.val } : Cfg) =
+                  afterFields mx h9 (0 + 1) pb.val (Wire.beNat (p'.take 0)) := by
                 simp [afterFields, c0, Wire.beNat]
               rw [e]
-              have := op_from_fields h9 (0 + 1) pb.val (Wire.beNat (p'.take 0)) p' rest (by omega) hlen
+              have := op_from_fields mx h9 (0 + 1) pb.val (Wire.beNat (p'.take 0)) p' rest (by omega) hlen
                 (hk4' pb.val)
-              have := shows_after _ [pb] p' rest _ this
+              have := shows_after mx _ [pb] p' rest _ this
               rw [after_bb] at this
               simpa using this
             · rw [advanceC_wait _ rfl (by simp; omega)]
@@ -440,21 +450,21 @@ theorem op_frame (h9 p rest : List U8) (h9l : h9.length = 9) (hpl : p.length = (
               have hsplit2 : p' ++ rest = p'.take w' ++ (p'.drop w' ++ rest) := by
                 rw [← List.append_assoc, List.take_append_drop]
               rw [hsplit2]
-              have hff := feed_fields ({ ({ c0 with hp := hp9 h9, seen := hdrOf h9, state := .Fields, read := 9, want := w' + 1 } : Cfg) with fieldsRead := 0 + 1, read := 9 + 1, pad := pb.val } : Cfg)
+              have hff := feed_fields ({ ({ c0 mx with hp := hp9 h9, seen := hdrOf h9, state := .Fields, read := 9, want := w' + 1 } : Cfg) with fieldsRead := 0 + 1, read := 9 + 1, pad := pb.val } : Cfg)
                 rfl rfl (by simp) (p'.take w')
                 (by intro h; have := congrArg List.length h; rw [List.length_take, List.length_nil] at this; omega) (by simp; omega)
                 (by simp; omega) (by simp; omega)
               rw [feedC_append _ _ _ _ hff]
               have hsm := beNat_small (p'.take w') (by simp; omega)
-              have e : ({ ({ ({ c0 with hp := hp9 h9, seen := hdrOf h9, state := .Fields, read := 9, want := w' + 1 } : Cfg) with fieldsRead := 0 + 1, read := 9 + 1, pad := pb.val } : Cfg) with fields := ((({ ({ c0 with hp := hp9 h9, seen := hdrOf h9, state := .Fields, read := 9, want := w' + 1 } : Cfg) with fieldsRead := 0 + 1, read := 9 + 1, pad := pb.val } : Cfg).fields) * 256 ^ (p'.take w').length + Wire.beNat (p'.take w')) % 2 ^ 64, fieldsRead := w' + 1, read := 9 + 1 + (p'.take w').length } : Cfg) =
-                  afterFields h9 (w' + 1) pb.val (Wire.beNat (p'.take w')) := by
+              have e : ({ ({ ({ c0 mx with hp := hp9 h9, seen := hdrOf h9, state := .Fields, read := 9, want := w' + 1 } : Cfg) with fieldsRead := 0 + 1, read := 9 + 1, pad := pb.val } : Cfg) with fields := ((({ ({ c0 mx with hp := hp9 h9, seen := hdrOf h9, state := .Fields, read := 9, want := w' + 1 } : Cfg) with fieldsRead := 0 + 1, read := 9 + 1, pad := pb.val } : Cfg).fields) * 256 ^ (p'.take w').length + Wire.beNat (p'.take w')) % 2 ^ 64, fieldsRead := w' + 1, read := 9 + 1 + (p'.take w').length } : Cfg) =
+                  afterFields mx h9 (w' + 1) pb.val (Wire.beNat (p'.take w')) := by
                 simp only [afterFields, c0, zero_mul, zero_add, Nat.mod_eq_of_lt hsm, List.length_take]
                 congr 1
                 omega
               rw [e]
-              have := op_from_fields h9 (w' + 1) pb.val (Wire.beNat (p'.take w')) (p'.drop w') rest
+              have := op_from_fields mx h9 (w' + 1) pb.val (Wire.beNat (p'.take w')) (p'.drop w') rest
                 (by simp; omega) hlen (hk4' pb.val)
-              have := shows_after _ (pb :: p'.take w') (p'.drop w') rest _ this
+              have := shows_after mx _ (pb :: p'.take w') (p'.drop w') rest _ this
               have hlw : (pb :: p'.take w').length = w' + 1 := by simp; omega
               rw [hlw, after_bb] at this
               have hpp : pb :: p'.take w' ++ p'.drop w' = pb :: p' := by
@@ -471,12 +481,12 @@ theorem op_frame (h9 p rest : List U8) (h9l : h9.length = 9) (hpl : p.length = (
           exact ⟨rfl, settings_len hlok, by rw [hw, fixedN_settings]⟩
         by_cases hw0 : w = 0
         · subst hw0
-          have e : ({ c0 with hp := hp9 h9, seen := hdrOf h9, state := .Fields, read := 9, want := 0 } : Cfg) =
-              afterFields h9 0 0 (Wire.beNat (p.take 0)) := by
+          have e : ({ c0 mx with hp := hp9 h9, seen := hdrOf h9, state := .Fields, read := 9, want := 0 } : Cfg) =
+              afterFields mx h9 0 0 (Wire.beNat (p.take 0)) := by
             simp [afterFields, c0, Wire.beNat]
           rw [e]
-          have := op_from_fields h9 0 0 (Wire.beNat (p.take 0)) p rest (by omega) hlen hk4'
-          have := shows_after _ [] p rest _ this
+          have := op_from_fields mx h9 0 0 (Wire.beNat (p.take 0)) p rest (by omega) hlen hk4'
+          have := shows_after mx _ [] p rest _ this
           rw [after_bb] at this
           simpa using this
         · rw [advanceC_wait _ rfl (by simp [c0]; omega)]
@@ -484,21 +494,21 @@ theorem op_frame (h9 p rest : List U8) (h9l : h9.length = 9) (hpl : p.length = (
           have hsplit2 : p ++ rest = p.take w ++ (p.drop w ++ rest) := by
             rw [← List.append_assoc, List.take_append_drop]
           rw [hsplit2]
-          have hff := feed_fields ({ c0 with hp := hp9 h9, seen := hdrOf h9, state := .Fields, read := 9, want := w } : Cfg)
+          have hff := feed_fields ({ c0 mx with hp := hp9 h9, seen := hdrOf h9, state := .Fields, read := 9, want := w } : Cfg)
             rfl rfl (by simp [pd']) (p.take w)
             (by intro h; have := congrArg List.length h; rw [List.length_take, List.length_nil] at this; omega) (by simp [c0]; omega)
             (by simp; omega) (by simp; omega)
           rw [feedC_append _ _ _ _ hff]
           have hsm := beNat_small (p.take w) (by simp; omega)
-          have e : ({ ({ c0 with hp := hp9 h9, seen := hdrOf h9, state := .Fields, read := 9, want := w } : Cfg) with fields := ((({ c0 with hp := hp9 h9, seen := hdrOf h9, state := .Fields, read := 9, want := w } : Cfg).fields) * 256 ^ (p.take w).length + Wire.beNat (p.take w)) % 2 ^ 64, fieldsRead := w, read := 9 + (p.take w).length } : Cfg) =
-              afterFields h9 w 0 (Wire.beNat (p.take w)) := by
+          have e : ({ ({ c0 mx with hp := hp9 h9, seen := hdrOf h9, state := .Fields, read := 9, want := w } : Cfg) with fields := ((({ c0 mx with hp := hp9 h9, seen := hdrOf h9, state := .Fields, read := 9, want := w } : Cfg).fields) * 256 ^ (p.take w).length + Wire.beNat (p.take w)) % 2 ^ 64, fieldsRead := w, read := 9 + (p.take w).length } : Cfg) =
+              afterFields mx h9 w 0 (Wire.beNat (p.take w)) := by
             simp only [afterFields, c0, zero_mul, zero_add, Nat.mod_eq_of_lt hsm, List.length_take]
             congr 1
             omega
           rw [e]
-          have := op_from_fields h9 w 0 (Wire.beNat (p.take w)) (p.drop w) rest
+          have := op_from_fields mx h9 w 0 (Wire.beNat (p.take w)) (p.drop w) rest
             (by simp; omega) hlen hk4'
-          have := shows_after _ (p.take w) (p.drop w) rest _ this
+          have := shows_after mx _ (p.take w) (p.drop w) rest _ this
           have hlw : (p.take w).length = w := by simp; omega
           rw [hlw, List.take_append_drop, after_bb] at this
           exact this

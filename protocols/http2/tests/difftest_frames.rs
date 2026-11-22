@@ -20,14 +20,27 @@
 
 use fictionet_codec::parse::Span;
 use fictionet_core::{Piece, SM, Source, Time};
-use fictionet_proto_http2::http2::{Error, Frame, Payload, Setting};
+use fictionet_proto_http2::http2::{
+    DEFAULT_FRAME_SIZE, Error, Frame, MAX_FRAME_SIZE, Payload, Setting,
+};
 
 /// The PING h2spec sends after a frame to see the connection still reads.
 const PING: [u8; 17] = [0, 0, 8, 6, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8];
 
-/// What one parser makes of the front of `bytes`, and the octets it took.
+/// `SETTINGS_MAX_FRAME_SIZE` as h2spec leaves it: the initial value
+/// (RFC 9113 section 6.5.2).
+const LIMIT: u32 = DEFAULT_FRAME_SIZE as u32;
+
+/// What one parser makes of the front of `bytes`, and the octets it took,
+/// at the initial `SETTINGS_MAX_FRAME_SIZE`.
 fn parse(bytes: &[u8]) -> (Option<Result<Frame, Error>>, usize) {
-    let mut parser = Frame::parser();
+    parse_within(bytes, LIMIT)
+}
+
+/// What one parser with `SETTINGS_MAX_FRAME_SIZE` `limit` makes of the front
+/// of `bytes`, and the octets it took.
+fn parse_within(bytes: &[u8], limit: u32) -> (Option<Result<Frame, Error>>, usize) {
+    let mut parser = Frame::parser(limit);
     let mut input = Piece::new(bytes);
     parser.step(Time(0), &mut input);
     let out = parser
@@ -137,13 +150,27 @@ fn h2spec_4_2_data_of_two_to_the_fourteen() {
     }
 }
 
-// The 24-bit length field's largest value reads (section 4.1); whether it
-// exceeds SETTINGS_MAX_FRAME_SIZE is the reader's check (section 4.2).
+// h2spec http2/4.2/2 and 4.2/3: a DATA frame and a HEADERS frame of
+// 2^14+1 octets exceed the initial SETTINGS_MAX_FRAME_SIZE, which section
+// 4.2 makes a FRAME_SIZE_ERROR; the reader refuses them from the header.
+#[test]
+fn h2spec_4_2_frames_over_the_limit() {
+    for kind in [0, 1] {
+        let body = vec![b'x'; 16385];
+        let bytes = frame(kind, 4, 1, &body);
+        let (out, used) = parse(&bytes);
+        assert!(matches!(out, Some(Err(Error::Length))), "type {kind}");
+        assert_eq!(used, 9);
+    }
+}
+
+// The 24-bit length field's largest value reads under the largest
+// SETTINGS_MAX_FRAME_SIZE (sections 4.1, 6.5.2).
 #[test]
 fn the_largest_length_field_reads() {
     let body = vec![0u8; 0xff_ffff];
     let bytes = frame(0, 0, 1, &body);
-    let (out, used) = parse(&bytes);
+    let (out, used) = parse_within(&bytes, MAX_FRAME_SIZE as u32);
     assert!(matches!(out, Some(Ok(_))));
     assert_eq!(used, bytes.len());
 }
@@ -780,7 +807,7 @@ fn every_case_gives_the_same_answer_at_every_cut() {
     for bytes in &cases {
         let whole = parse(bytes).0;
         for cut in 0..bytes.len() {
-            let mut parser = Frame::parser();
+            let mut parser = Frame::parser(LIMIT);
             let mut first = Piece::new(&bytes[..cut]);
             parser.step(Time(0), &mut first);
             let early = parser
