@@ -43,6 +43,7 @@ a `Query`, a bind), and what UDP gives in return (an `ArrivalResult`, an
 | 768 User Interface; 8085 5 | The receive ports change only by the application creating or closing one | `Step` |
 | 1122 3.3.3 | Without local fragmentation, no datagram larger than MMS_S is sent | `SendFacts.mmsS`, `SendAllowed` |
 | 1122 3.2.2; 4443 2.4 (e) | No ICMP error for a datagram to a broadcast or multicast address, sent as a link-layer broadcast, or from a source that is not a single host | `IcmpErrorForbidden`, `ArrivalAllowed` (`unclaimed`) |
+| 1191 6.2; 8201 5.2 | The packetization layers must be notified about decreases in the PMTU; a connectionless one may postpone the notification to its next SEND | `PathResult`, `Step` (`pathMtu`) |
 
 ## SHOULD and MAY index
 
@@ -59,6 +60,7 @@ a `Query`, a bind), and what UDP gives in return (an `ArrivalResult`, an
 | 8085 5.1 | A sender SHOULD NOT use source port zero | `SendRecommended` (`Udp.EncodesRecommended`) |
 | 8085 5 | A datagram may be lost at the destination when the receive buffer overflows | `ArrivalAllowed` (`lost`, `State.Waiting`) |
 | 8085 5, 5.1 | A receive port may filter on the one remote address and port the application names | `ReceivePort.remote`, `ReceivePort.FromRemote` |
+| 1191 3; 8201 4 | Hosts may detect increases in the PMTU | `ProbeResult`, `Step` (`probeDue`) |
 ## Left out, with the reason
 
 * RFC 1122 4.1.3.1, "UDP well-known ports follow the same rules as TCP
@@ -1078,6 +1080,50 @@ def ReceiveAllowed (held : List Held) (p : ReceivePort) : Option Held → List H
   | some h, held' => ∃ pre post, held = pre ++ h :: post ∧ h.port = p ∧ held' = pre ++ post
   | none, held' => (∀ h ∈ held, h.port ≠ p) ∧ held' = held
 
+/-! ## Path MTU notices from IP (RFC 1191 3, 6.2; RFC 8201 4, 5.2) -/
+
+/-- IP's notice about a path a datagram of this host used: its source,
+destination, TOS (zero for IPv6) and the PMTU estimate, the shared boundary
+record `PathNotice` (`interfaces/datagrams`). -/
+structure PathNotice where
+  source : Address
+  destination : Address
+  tos : Nat
+  mtu : Nat
+
+/-- What UDP does with IP's notice that a path's PMTU estimate changed.
+
+RFC 1191 6.2: "The packetization layers must be notified about decreases in
+the PMTU." "Alternatively, an implementation can avoid the use of an
+asynchronous notification mechanism for PMTU decreases by postponing
+notification until the next attempt to send a datagram larger than the PMTU
+estimate. In this approach, when an attempt is made to SEND a datagram with
+the DF bit set, and the datagram is larger than the PMTU estimate, the SEND
+function should fail and return a suitable error indication. This approach
+may be more suitable to a connectionless packetization layer (such as one
+using UDP), which (in some implementations) may be hard to "notify" from the
+ICMP layer." RFC 8201 5.2 says the same of ICMPv6 ("may be hard to "notify"
+from the ICMPv6 layer").
+
+* `postponed`: UDP passes nothing up now; the application learns the
+  estimate from GET_MAXSIZES (RFC 1122 4.1.4: "GET_MAXSIZES() can be used to
+  learn the effective maximum UDP maximum datagram size for a particular
+  {interface,remote host,TOS} triplet") and from its next SEND. -/
+inductive PathResult where
+  | postponed
+
+/-- What UDP does with IP's notice that a path's estimate may be probed for
+a larger one. RFC 1191 3: "Hosts MAY detect increases in Path MTU"; RFC 8201
+4: "Nodes may detect increases in PMTU"; RFC 8201 5.4: "A packetization
+layer (e.g., TCP) must use the PMTU for the path(s) in use by a connection".
+UDP holds no connection and sends no datagram of its own, so it may let the
+probe go: probing is the application's, which learns the estimate from
+GET_MAXSIZES.
+
+* `declined`: UDP sends no probe. -/
+inductive ProbeResult where
+  | declined
+
 /-! ## The host across events
 
 The host's state that the rules above read is its receive ports and what is
@@ -1104,6 +1150,8 @@ inductive Event (Message : Type) where
   | bind (hostAddresses : List Address) (f : Ephemeral.Facts) (req : BindRequest)
   | close (p : ReceivePort)
   | receive (p : ReceivePort)
+  | pathMtu (n : PathNotice)
+  | probeDue (n : PathNotice)
 
 /-- What UDP gives back for an event. -/
 inductive Result (Message : Type) where
@@ -1114,6 +1162,8 @@ inductive Result (Message : Type) where
   | bind (r : BindOutcome)
   | closed
   | received (r : Option Held)
+  | path (r : PathResult)
+  | probe (r : ProbeResult)
 
 /-- The state after an arrival's outcome: a delivered datagram is held for its
 receive port. -/
@@ -1136,6 +1186,8 @@ def Step {Message : Type} (st : State) : Event Message → Result Message → St
       st' = { ports := st.ports.erase p, held := st.held.filter (fun h => h.port != p) }
   | .receive p, .received r, st' =>
       ∃ held', ReceiveAllowed st.held p r held' ∧ st' = { st with held := held' }
+  | .pathMtu _, .path .postponed, st' => st' = st
+  | .probeDue _, .probe .declined, st' => st' = st
   | _, _, _ => False
 
 /-! ## Facts about the rules -/

@@ -87,10 +87,13 @@ def RunStep {Message : Type} (q : Run) : Ev Message → Run → Prop
       (∃ pre post, q.sending = pre ++ req :: post ∧ q'.sending = pre ++ post) ∧
         Step q.host (Event.send (Message := Message) f req) (.send r) q'.host
 
-/-- What IP hands UDP. -/
+/-- What IP hands UDP: an arrival, an ICMP error, or a notice about a
+path's PMTU estimate (RFC 1191 3, 6.2; RFC 8201 4, 5.2). -/
 inductive FromIp (Message : Type) where
   | arrival (a : Arrival)
   | icmp (e : IcmpError Message)
+  | pathMtu (n : PathNotice)
+  | probeDue (n : PathNotice)
 
 /-- What the application asks of UDP: the requests of the shared `ToUdp`
 (`interfaces/datagrams-with-ports`), each receive port named by its record.
@@ -119,6 +122,8 @@ inductive ToIp where
 def Ev.below {Message : Type} : Ev Message → List (FromIp Message)
   | .step (.arrival _ a) _ => [.arrival a]
   | .step (.icmp _ err) _ => [.icmp err]
+  | .step (.pathMtu n) _ => [.pathMtu n]
+  | .step (.probeDue n) _ => [.probeDue n]
   | _ => []
 
 /-- What an event takes from the application. -/
@@ -137,6 +142,8 @@ def Ev.up {Message : Type} : Ev Message → List (Up Message)
   | .step (.arrival ..) _ => []
   | .step (.icmp ..) (.icmp (.passedUp p err)) => [.result (.icmp (.passedUp p err))]
   | .step (.icmp ..) _ => []
+  | .step (.pathMtu _) _ => []
+  | .step (.probeDue _) _ => []
   | .step _ r => [.result r]
   | .take req => [.taken req]
   | .send .. => []
