@@ -2,12 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
-public import FictionetCore.Groups.layer_Rows
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetLayerUdp.Groups.HEADER
-public import FictionetLayerUdp.Groups.Meta
-public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.resolved
 public import FictionetLayerUdp.Groups.send_of
 public import FictionetLayerUdp.Groups.Udp_next_sender_loop
@@ -31,39 +29,27 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<(), ()>> for fictionet_layer_udp::Udp<M, P, R>}::prepare]: loop 0:
+/-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<(), ()>> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::prepare]: loop 0:
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare_loop
-  {M : Type _} {P : Type _} {R : Type _} (coreconvertAsRefMSliceMetaInst :
-  core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
-  core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
-  core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
-  core.convert.AsMut P (Slice Std.U8)) (fictionet_corelayerRowsRSocketInst :
-  fictionet_core.layer.Rows R (Socket M P)) (self : Udp M P R) :
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
+  Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows) :
   Result ((Option (fictionet_core.layer.Header
-    (fictionet_interface_datagrams.IpSend Unit Unit))) × (Udp M P R))
+    (fictionet_interface_datagrams.IpSend Unit Unit))) × (Udp M Clause0_Meta
+    Clause0_Payload Clause0_Rows))
   := do
-  let o ←
-    Udp.next_sender coreconvertAsRefMSliceMetaInst
-      coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
-      coreconvertAsMutPSliceU8Inst fictionet_corelayerRowsRSocketInst self
+  let o ← Udp.next_sender memoryMemoryInst self
   match o with
   | none => ok (none, { self with chosen := core.num.Usize.MAX })
   | some «at» =>
-    let o1 ←
-      Udp.first coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
-        coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
-        fictionet_corelayerRowsRSocketInst self «at»
+    let o1 ← Udp.first memoryMemoryInst self «at»
     match o1 with
     | none => ok (none, self)
     | some m =>
-      let b ←
-        Udp.sendable coreconvertAsRefMSliceMetaInst
-          coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
-          coreconvertAsMutPSliceU8Inst fictionet_corelayerRowsRSocketInst self
-          m
+      let b ← Udp.sendable memoryMemoryInst self m
       if b
       then
         let i ← HEADER + m.len
@@ -71,35 +57,25 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare_loop
         let is ← send_of a m.remote
         ok (some { len := i, requested := is }, { self with chosen := «at» })
       else
-        let self1 ←
-          Udp.refuse coreconvertAsRefMSliceMetaInst
-            coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
-            coreconvertAsMutPSliceU8Inst fictionet_corelayerRowsRSocketInst
-            self «at»
+        let self1 ← Udp.refuse memoryMemoryInst self «at»
         Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare_loop
-          coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
-          coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
-          fictionet_corelayerRowsRSocketInst self1
+          memoryMemoryInst self1
 partial_fixpoint
 
-/-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<(), ()>> for fictionet_layer_udp::Udp<M, P, R>}::prepare]:
+/-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<(), ()>> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::prepare]:
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
 @[reducible]
 def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare
-  {M : Type _} {P : Type _} {R : Type _} (coreconvertAsRefMSliceMetaInst :
-  core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
-  core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
-  core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
-  core.convert.AsMut P (Slice Std.U8)) (fictionet_corelayerRowsRSocketInst :
-  fictionet_core.layer.Rows R (Socket M P)) (self : Udp M P R) (_now : Std.U64)
-  :
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
+  Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
+  (_now : Std.U64) :
   Result ((Option (fictionet_core.layer.Header
-    (fictionet_interface_datagrams.IpSend Unit Unit))) × (Udp M P R))
+    (fictionet_interface_datagrams.IpSend Unit Unit))) × (Udp M Clause0_Meta
+    Clause0_Payload Clause0_Rows))
   := do
   Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendTupleTuple.prepare_loop
-    coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
-    coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst
-    fictionet_corelayerRowsRSocketInst self
+    memoryMemoryInst self
 
 end fictionet_layer_udp
