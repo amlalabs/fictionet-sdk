@@ -605,6 +605,55 @@ theorem handle_lookup (ctx : Ctx input limits document obj) :
       rw [h1, h2]
       exact rest
 
+/-- With room for its UTF-8 octets, `copy_text` copies a string value. -/
+theorem copy_text_complete (ctx : Ctx input limits document obj) (i : Usize) (t : Bytes)
+    (text : nodeValue input document.index i = .text t) (output : Slice U8)
+    (room : t.length ≤ output.val.length) :
+    ∃ n final, indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.copy_text obj input i
+      output = ok (.Ok n, final) := by
+  unfold indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.copy_text
+  rcases slot ctx i with ⟨_, _, hv⟩ | ⟨node, v, _, hn, read, meaning, hv⟩
+  · rw [hv] at text; cases text
+  · rw [hv] at text
+    rcases view meaning read with ⟨chars, first, rfl, hk, advance, names⟩ | ⟨_, rfl, _⟩ |
+        ⟨_, items, rfl, _⟩ | ⟨_, _, _, _, jv⟩
+    · simp only [joseOf, textOfChars, JoseProtoSpec.Value.text.injEq] at text
+      subst text
+      obtain ⟨n, final, run⟩ := copy_utf8_loop_ok names output 0#usize (by
+        rw [textOctets]; simpa using room)
+      refine ⟨n, final, ?_⟩
+      simp only [hn, Node.impl.kind, hk, Node.impl.span, bind_ok, ite_true, advance,
+        indexed.copy_utf8, run]
+    · simp [joseOf] at text
+    · rw [joseOf_array] at text
+      cases hm : items.mapM stringText <;> rw [hm] at text <;> cases text
+    · rcases jv with h | ⟨b, h⟩ <;> rw [text] at h <;> cases h
+
+/-- When the decoded value is an object, the root node is one. -/
+theorem root_object {VALUES : Usize} {input : Slice U8} {limits : fictionet_proto_json.Limits}
+    {document : fictionet_proto_json.Document VALUES}
+    (decoded : fictionet_proto_json.decode VALUES input limits = ok (.Ok document))
+    {fields : List (List StringAtom × RfcValue)}
+    (text : Rfc.JsonText (inputByteArray input) (.object fields)) :
+    ∃ root, Document.node document 0#usize = ok (some root) ∧ root.kind = .Object := by
+  obtain ⟨wire, indexed, accepted, rootValue, equiv⟩ := general_decode_accepts decoded
+  obtain ⟨rfc, ijson, meaning⟩ := accepts_refines_ijson accepted
+  have same := json_text_unique ijson.1 text
+  subst same
+  cases meaning with
+  | object rm =>
+  cases equiv with
+  | object perm em =>
+  have lt0 := (document_node_bound decoded).1
+  cases rootValue with
+  | scalar _ scalar => cases scalar
+  | object found kind _ _ _ _ =>
+    refine ⟨_, ?_, kind⟩
+    unfold Document.node
+    have inside : ¬ (0#usize) ≥ document.index.len := by scalar_tac
+    simp only [readNode] at found
+    simp [inside, found]
+
 end
 
 /-- The octets `JoseObject` reads are the decoder's input. -/
@@ -617,45 +666,21 @@ abbrev parser (VALUES : Usize) :
     json.ParseObject (indexed.IndexedParser VALUES) (indexed.IndexedObject VALUES) :=
   indexed.IndexedParser.Insts.Fictionet_proto_joseJsonParseObjectIndexedObject VALUES
 
-/-- RFC 8259 and RFC 7493 through `protocols/json`'s decoder theorems; RFC 7515
-§10.13 (names compared as UTF-8 after escape processing). Every object the
-shipped `IndexedParser::object` returns is the RFC 8259 object `JoseObject`
-of its input, with unique names, and its lookups, kinds, spans, string
-comparisons and copies, array elements and exact number comparisons are that
-object's: the JSON hypotheses of the JOSE theorems hold for it. -/
-theorem indexed_parses {VALUES : Usize} (bytes : Slice U8) (limits : fictionet_proto_json.Limits)
+/-- What an object `IndexedParser::object` returns is: the decoder's nodes
+(`Ctx`), the RFC 8259 object `JoseObject` of the input with unique names,
+and `member` finding a member by name, at a slot whose value is the one
+`lookup` gives. -/
+theorem indexed_view {VALUES : Usize} (bytes : Slice U8) (limits : fictionet_proto_json.Limits)
     (doc : indexed.IndexedObject VALUES)
     (parsed : (parser VALUES).object bytes limits = ok (.Ok doc)) :
-    ∃ (members : JoseProtoSpec.Object) (value : Usize → JoseProtoSpec.Value)
-      (handle : Bytes → Option Usize) (range : Usize → json.Span),
+    ∃ (document : fictionet_proto_json.Document VALUES) (members : JoseProtoSpec.Object)
+      (handle : Bytes → Option Usize),
+      Ctx bytes limits document doc ∧
       JoseProtoSpec.JoseObject bytes.val members ∧ JoseProtoSpec.NamesUnique members ∧
       (∀ fieldName : Slice U8,
         (parser VALUES).JsonObjectInst.member doc bytes fieldName = ok (handle fieldName.val)) ∧
-      (∀ fieldName : Bytes, (handle fieldName).map value = JoseProtoSpec.lookup fieldName members) ∧
-      (∀ i, ∃ k : json.Kind, (parser VALUES).JsonObjectInst.kind doc i = ok k ∧
-        match value i with
-        | .text _ => k = .String
-        | .number _ => k = .Number
-        | .texts _ => k = .Array
-        | .bool _ => k ≠ .String ∧ k ≠ .Number
-        | .other => k ≠ .String ∧ k ≠ .Number) ∧
-      (∀ i, (parser VALUES).JsonObjectInst.kind doc i = ok .Array →
-        (parser VALUES).JsonObjectInst.strings doc i =
-          ok (match value i with | .texts _ => true | _ => false)) ∧
-      (∀ i, (parser VALUES).JsonObjectInst.span doc i = ok (range i)) ∧
-      (∀ (i : Usize) (query : Slice U8), (parser VALUES).JsonObjectInst.string_eq doc bytes i query =
-        ok (decide (value i = .text query.val))) ∧
-      (∀ (i : Usize) (query : Slice U8) (ss : List Bytes), value i = .texts ss →
-        (parser VALUES).JsonObjectInst.has_string doc bytes i query = ok true → query.val ∈ ss) ∧
-      (∀ (i : Usize) (output final : Slice U8) (n : Usize),
-        (parser VALUES).JsonObjectInst.copy_text doc bytes i output = ok (.Ok n, final) →
-        final.length = output.length ∧ n.val ≤ output.length ∧
-          value i = .text (final.val.take n.val)) ∧
-      (∀ i ss, value i = .texts ss → ∀ k : Usize, ∃ r,
-        (parser VALUES).JsonObjectInst.element doc i k = ok r ∧ r.map value = (ss[k.val]?).map .text) ∧
-      (∀ (i : Usize) (q : Rat) (now : U64), value i = .number q →
-        (parser VALUES).JsonObjectInst.number_order doc bytes i now =
-          ok (.Ok (if q < now.val then .Less else if q = now.val then .Equal else .Greater))) := by
+      (∀ fieldName : Bytes, (handle fieldName).map (nodeValue bytes document.index) =
+        JoseProtoSpec.lookup fieldName members) := by
   obtain ⟨document, decoded, ⟨root, rootRun, rootKind⟩, same⟩ :=
     JoseIndexedObject.object_spec bytes limits doc parsed
   have ctx : Ctx bytes limits document doc :=
@@ -700,11 +725,7 @@ theorem indexed_parses {VALUES : Usize} (bytes : Slice U8) (limits : fictionet_p
     exact (perm.map Prod.fst).nodup_iff.mpr idxNames
   have unique := conv_unique distinct
   have inside : ∀ c ∈ children, c.1.val < document.index.len.val := fun c m => (owned c m).2.1
-  refine ⟨wms.map conv, nodeValue bytes document.index, handleOf children,
-    fun i => Classical.choose (span_total ctx i), ⟨fields, ?_, members_rfc rm⟩, unique, ?_, ?_,
-    kind_spec ctx, strings_spec ctx, fun i => Classical.choose_spec (span_total ctx i),
-    string_eq_spec ctx, has_string_spec ctx, copy_text_spec ctx, element_spec ctx,
-    number_order_spec ctx⟩
+  refine ⟨document, wms.map conv, handleOf children, ctx, ⟨fields, ?_, members_rfc rm⟩, unique, ?_, ?_⟩
   · rw [wire_bytes]
     exact ijson.1
   · intro fieldName
@@ -715,5 +736,79 @@ theorem indexed_parses {VALUES : Usize} (bytes : Slice U8) (limits : fictionet_p
   · intro key
     rw [handle_lookup ctx names decodedMembers inside key, ← equiv_members em]
     exact (lookup_perm unique (perm.map conv) key).symm
+
+
+/-- RFC 8259 and RFC 7493 through `protocols/json`'s decoder theorems; RFC 7515
+§10.13 (names compared as UTF-8 after escape processing). Every object the
+shipped `IndexedParser::object` returns is the RFC 8259 object `JoseObject`
+of its input, with unique names, and its lookups, kinds, spans, string
+comparisons and copies, array elements and exact number comparisons are that
+object's: the JSON hypotheses of the JOSE theorems hold for it. -/
+theorem indexed_parses {VALUES : Usize} (bytes : Slice U8) (limits : fictionet_proto_json.Limits)
+    (doc : indexed.IndexedObject VALUES)
+    (parsed : (parser VALUES).object bytes limits = ok (.Ok doc)) :
+    ∃ (members : JoseProtoSpec.Object) (value : Usize → JoseProtoSpec.Value)
+      (handle : Bytes → Option Usize) (range : Usize → json.Span),
+      JoseProtoSpec.JoseObject bytes.val members ∧ JoseProtoSpec.NamesUnique members ∧
+      (∀ fieldName : Slice U8,
+        (parser VALUES).JsonObjectInst.member doc bytes fieldName = ok (handle fieldName.val)) ∧
+      (∀ fieldName : Bytes, (handle fieldName).map value = JoseProtoSpec.lookup fieldName members) ∧
+      (∀ i, ∃ k : json.Kind, (parser VALUES).JsonObjectInst.kind doc i = ok k ∧
+        match value i with
+        | .text _ => k = .String
+        | .number _ => k = .Number
+        | .texts _ => k = .Array
+        | .bool _ => k ≠ .String ∧ k ≠ .Number
+        | .other => k ≠ .String ∧ k ≠ .Number) ∧
+      (∀ i, (parser VALUES).JsonObjectInst.kind doc i = ok .Array →
+        (parser VALUES).JsonObjectInst.strings doc i =
+          ok (match value i with | .texts _ => true | _ => false)) ∧
+      (∀ i, (parser VALUES).JsonObjectInst.span doc i = ok (range i)) ∧
+      (∀ (i : Usize) (query : Slice U8), (parser VALUES).JsonObjectInst.string_eq doc bytes i query =
+        ok (decide (value i = .text query.val))) ∧
+      (∀ (i : Usize) (query : Slice U8) (ss : List Bytes), value i = .texts ss →
+        (parser VALUES).JsonObjectInst.has_string doc bytes i query = ok true → query.val ∈ ss) ∧
+      (∀ (i : Usize) (output final : Slice U8) (n : Usize),
+        (parser VALUES).JsonObjectInst.copy_text doc bytes i output = ok (.Ok n, final) →
+        final.length = output.length ∧ n.val ≤ output.length ∧
+          value i = .text (final.val.take n.val)) ∧
+      (∀ i ss, value i = .texts ss → ∀ k : Usize, ∃ r,
+        (parser VALUES).JsonObjectInst.element doc i k = ok r ∧ r.map value = (ss[k.val]?).map .text) ∧
+      (∀ (i : Usize) (q : Rat) (now : U64), value i = .number q →
+        (parser VALUES).JsonObjectInst.number_order doc bytes i now =
+          ok (.Ok (if q < now.val then .Less else if q = now.val then .Equal else .Greater))) := by
+  obtain ⟨document, members, handle, ctx, object, unique, member, found⟩ :=
+    indexed_view bytes limits doc parsed
+  exact ⟨members, nodeValue bytes document.index, handle,
+    fun i => Classical.choose (span_total ctx i), object, unique, member, found,
+    kind_spec ctx, strings_spec ctx, fun i => Classical.choose_spec (span_total ctx i),
+    string_eq_spec ctx, has_string_spec ctx, copy_text_spec ctx, element_spec ctx,
+    number_order_spec ctx⟩
+
+/-- The JSON facts the JWK readers use, with `copy_text` succeeding when the
+output has room. -/
+theorem indexed_jwk {VALUES : Usize} (bytes : Slice U8) (limits : fictionet_proto_json.Limits)
+    (doc : indexed.IndexedObject VALUES)
+    (parsed : (parser VALUES).object bytes limits = ok (.Ok doc)) :
+    ∃ (members : JoseProtoSpec.Object) (value : Usize → JoseProtoSpec.Value)
+      (handle : Bytes → Option Usize),
+      JoseProtoSpec.JoseObject bytes.val members ∧ JoseProtoSpec.NamesUnique members ∧
+      (∀ fieldName : Slice U8,
+        (parser VALUES).JsonObjectInst.member doc bytes fieldName = ok (handle fieldName.val)) ∧
+      (∀ fieldName : Bytes, (handle fieldName).map value = JoseProtoSpec.lookup fieldName members) ∧
+      (∀ (i : Usize) (query : Slice U8), (parser VALUES).JsonObjectInst.string_eq doc bytes i query =
+        ok (decide (value i = .text query.val))) ∧
+      (∀ (i : Usize) (output final : Slice U8) (n : Usize),
+        (parser VALUES).JsonObjectInst.copy_text doc bytes i output = ok (.Ok n, final) →
+        final.length = output.length ∧ n.val ≤ output.length ∧
+          value i = .text (final.val.take n.val)) ∧
+      (∀ (i : Usize) (t : Bytes) (output : Slice U8), value i = .text t →
+        t.length ≤ output.val.length →
+        ∃ n final, (parser VALUES).JsonObjectInst.copy_text doc bytes i output = ok (.Ok n, final)) := by
+  obtain ⟨document, members, handle, ctx, object, unique, member, found⟩ :=
+    indexed_view bytes limits doc parsed
+  exact ⟨members, nodeValue bytes document.index, handle, object, unique, member, found,
+    string_eq_spec ctx, copy_text_spec ctx, fun i t output text room =>
+      copy_text_complete ctx i t text output room⟩
 
 end JoseIndexedParser
