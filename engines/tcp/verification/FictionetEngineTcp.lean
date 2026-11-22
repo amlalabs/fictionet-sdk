@@ -75,8 +75,6 @@ public import FictionetEngineTcp.Groups.host_Path
 public import FictionetEngineTcp.Groups.memory_Parts
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.types_Payload
-public import FictionetEngineTcp.Groups.types_Timestamps
-public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Status
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.types_IcmpError
@@ -100,7 +98,7 @@ public import FictionetEngineTcp.Groups.wire_Framed
 public import FictionetEngineTcp.Groups.wire_network_of
 public import FictionetEngineTcp.Groups.types_MAX_ROUTE
 public import FictionetEngineTcp.Groups.types_put_route_loop
-public import FictionetEngineTcp.Groups.wire_summary_of_loop
+public import FictionetEngineTcp.Groups.wire_wire_of
 public import FictionetEngineTcp.Groups.host_OpenError
 public import FictionetEngineTcp.Groups.types_SendParams
 public import FictionetEngineTcp.Groups.host_Fate
@@ -204,7 +202,9 @@ public import FictionetEngineTcp.Groups.types_Dscp_value
 public import FictionetEngineTcp.Groups.Storage
 public import FictionetEngineTcp.Groups.valid_segments
 public import FictionetEngineTcp.Groups.host_Tcp_due
-public import FictionetEngineTcp.Groups.wire_Reading
+public import FictionetEngineTcp.Groups.wire_Arrival
+public import FictionetEngineTcp.Groups.wire_verdicts
+public import FictionetEngineTcp.Groups.rules_valid_envelope
 public import FictionetEngineTcp.Groups.wire_decode
 public import FictionetEngineTcp.Groups.rules_TcpConnection_tick_holds
 public import FictionetEngineTcp.Groups.rules_TcpConnection_ip_option_bytes
@@ -246,8 +246,6 @@ public import FictionetEngineTcp.Groups.send_Sent_length
 public import FictionetEngineTcp.Groups.send_SentRing_stamp
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.types_Payload_len
-public import FictionetEngineTcp.Groups.types_SackBlock_Insts_CoreCloneClone_clone
-public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.send_SentRing_scan_probe_loop
 public import FictionetEngineTcp.Groups.send_SentRing_find_distinct_loop
 public import FictionetEngineTcp.Groups.send_SentRing_starts_distinct
@@ -291,8 +289,6 @@ public import FictionetEngineTcp.Groups.send_SendBuffer_rebase
 public import FictionetEngineTcp.Groups.rules_syn_sequence
 public import FictionetEngineTcp.Groups.rules_syn_state
 public import FictionetEngineTcp.Groups.wire_ce
-public import FictionetEngineTcp.Groups.wire_verdicts
-public import FictionetEngineTcp.Groups.types_MAX_SACK
 public import FictionetEngineTcp.Groups.types_Payload_one
 public import FictionetEngineTcp.Groups.types_piece_of
 public import FictionetEngineTcp.Groups.types_Payload_normalize_bounds
@@ -344,10 +340,10 @@ public import FictionetEngineTcp.Groups.rules_TcpConnection_missing_timestamp
 public import FictionetEngineTcp.Groups.rules_TcpConnection_challenge
 public import FictionetEngineTcp.Groups.rules_TcpConnection_peer_is_new
 public import FictionetEngineTcp.Groups.rules_Facts
+public import FictionetEngineTcp.Groups.types_MAX_SACK
 public import FictionetEngineTcp.Groups.rules_sack_extend
 public import FictionetEngineTcp.Groups.rules_sack_within
 public import FictionetEngineTcp.Groups.rules_TcpConnection_met
-public import FictionetEngineTcp.Groups.rules_valid_envelope
 public import FictionetEngineTcp.Groups.rules_TcpConnection_receive_icmp
 public import FictionetEngineTcp.Groups.rules_icmp_reading
 public import FictionetEngineTcp.Groups.rules_TcpConnection_mtu_valid
@@ -539,16 +535,6 @@ public import FictionetEngineTcp.Groups.tells_Kind_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreMarkerStructuralPartialEq
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpEq
-public import FictionetEngineTcp.Groups.types_SackBlock_Insts_CoreMarkerCopy
-public import FictionetEngineTcp.Groups.types_SackBlock_Insts_CoreMarkerStructuralPartialEq
-public import FictionetEngineTcp.Groups.types_SackBlock_Insts_CoreCmpPartialEqSackBlock_eq
-public import FictionetEngineTcp.Groups.types_SackBlock_Insts_CoreCmpEq_assert_fields_are_eq
-public import FictionetEngineTcp.Groups.types_Timestamps_Insts_CoreCloneClone_clone
-public import FictionetEngineTcp.Groups.types_Timestamps_Insts_CoreMarkerStructuralPartialEq
-public import FictionetEngineTcp.Groups.types_Timestamps_Insts_CoreCmpPartialEqTimestamps_eq
-public import FictionetEngineTcp.Groups.types_Timestamps_Insts_CoreCmpEq_assert_fields_are_eq
-public import FictionetEngineTcp.Groups.types_Options_Insts_CoreCloneClone_clone
-public import FictionetEngineTcp.Groups.types_Options_Insts_CoreDefaultDefault_default
 public import FictionetEngineTcp.Groups.types_options_octets
 public import FictionetEngineTcp.Groups.types_Payload_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.types_RouteKind_Insts_CoreCloneClone_clone
@@ -597,4 +583,5 @@ public import FictionetEngineTcp.Groups.types_Endpoint_Insts_Fictionet_interface
 public import FictionetEngineTcp.Groups.types_SendParams_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.types_SendParams_flags
 public import FictionetEngineTcp.Groups.types_Status_Insts_CoreCloneClone_clone
+public import FictionetEngineTcp.Groups.wire_Arrival_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.wire_header_of

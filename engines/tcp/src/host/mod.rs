@@ -56,7 +56,7 @@ use fictionet_interface_streams as streams;
 
 use fictionet_proto_tcp::segment::Decoded;
 
-use crate::rules::{receiver_limit, reset_reply, valid_envelope};
+use crate::rules::{receiver_limit, reset_reply};
 use crate::wire::{self, Reading};
 use crate::{
     CallError, Changes, Datagram, Endpoint, IpRequest, IpUp, Leading, Mptcp, Outgoing, PROTOCOL,
@@ -1641,17 +1641,17 @@ impl<M: Memory> Tcp<M> {
             (Some(row), Some(config)) => row.engine.take_path(&config),
             _ => false,
         };
-        let decoded = if taken {
+        let arrival = if taken {
             let (source, destination) = d.ends();
             match wire::decode(&source, &destination, d.bytes()) {
-                Ok(decoded) => Some(decoded),
+                Ok(decoded) => Some(wire::arrival::<M>(&d, decoded, source, destination)),
                 Err(_) => None,
             }
         } else {
             None
         };
-        match decoded {
-            Some(decoded) => self.segment_to(id, now, d, &decoded),
+        match arrival {
+            Some(arrival) => self.segment_to(id, now, d, arrival),
             None => {
                 self.drop(DropReason::Refused);
                 self.after(id);
@@ -1665,8 +1665,8 @@ impl<M: Memory> Tcp<M> {
     /// told is dropped, as one with no room is: to TCP it is a segment lost
     /// on the way.
     #[inline(always)]
-    fn segment_to(&mut self, id: M::Handle, now: Time, d: Datagram<M>, decoded: &Decoded) {
-        let mptcp = mptcp_of(d.bytes(), decoded);
+    fn segment_to(&mut self, id: M::Handle, now: Time, d: Datagram<M>, arrival: wire::Arrival) {
+        let mptcp = mptcp_of(d.bytes(), &arrival.decoded);
         let options = if mptcp.is_empty() {
             None
         } else {
@@ -1679,7 +1679,7 @@ impl<M: Memory> Tcp<M> {
             protocol: PROTOCOL,
             d,
         });
-        if !self.below(id, now, input, &Reading::Segment(*decoded)) {
+        if !self.below(id, now, input, &Reading::Segment(arrival)) {
             return self.drop(DropReason::Full);
         }
         if let Some(options) = options {
@@ -1797,8 +1797,8 @@ impl<M: Memory> Tcp<M> {
         let Ok(decoded) = wire::decode(&source, &destination, d.bytes()) else {
             return self.drop(DropReason::Malformed);
         };
-        let (broadcast, source_valid) = wire::verdicts::<M>(&d, (&source, &destination));
-        if !valid_envelope(decoded.fields.flags, broadcast, source_valid) {
+        let arrival = wire::arrival::<M>(&d, decoded, source, destination);
+        if !arrival.envelope {
             return self.drop(DropReason::Invalid);
         }
         match self.route(&pair_of((&source, &destination), &decoded)) {
@@ -1809,7 +1809,7 @@ impl<M: Memory> Tcp<M> {
                 if self.parked(&id) {
                     return self.drop(DropReason::Full);
                 }
-                self.segment_to(id, now, d, &decoded);
+                self.segment_to(id, now, d, arrival);
             }
             Reaches::Listen(id) => self.listening(id, d, &decoded),
             Reaches::Closed => self.closed(d, &decoded),

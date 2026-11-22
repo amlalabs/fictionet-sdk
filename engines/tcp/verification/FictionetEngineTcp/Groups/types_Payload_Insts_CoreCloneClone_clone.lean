@@ -2,9 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
+public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetEngineTcp.Groups.types_Payload
-public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.types_Options_Insts_CoreCloneClone_clone
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -54,7 +53,8 @@ def types.Segment.Insts.CoreCloneClone.clone
   let i4 ← lift (core.clone.impls.CloneU8.clone self.flags)
   let i5 ← lift (core.clone.impls.CloneU16.clone self.window)
   let i6 ← lift (core.clone.impls.CloneU16.clone self.urgent)
-  let o ← types.Options.Insts.CoreCloneClone.clone self.options
+  let s ←
+    fictionet_proto_tcp.segment.Summary.Insts.CoreCloneClone.clone self.options
   let p ←
     types.Payload.Insts.CoreCloneClone.clone corecloneCloneInst self.payload
   ok
@@ -66,7 +66,7 @@ def types.Segment.Insts.CoreCloneClone.clone
       flags := i4,
       window := i5,
       urgent := i6,
-      options := o,
+      options := s,
       payload := p
     }
 

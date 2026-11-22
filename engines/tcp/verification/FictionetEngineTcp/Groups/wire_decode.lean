@@ -13,7 +13,8 @@ public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.segment_zeros_loop
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.wire_network_of
-public import FictionetEngineTcp.Groups.wire_Reading
+public import FictionetEngineTcp.Groups.wire_Arrival
+public import FictionetEngineTcp.Groups.rules_valid_envelope
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -74,7 +75,9 @@ def wire.reading
           d
       let r ← wire.decode source destination s
       match r with
-      | core.result.Result.Ok decoded => ok (wire.Reading.Segment decoded)
+      | core.result.Result.Ok decoded =>
+        let a ← wire.arrival memoryMemoryInst d decoded source destination
+        ok (wire.Reading.Segment a)
       | core.result.Result.Err de =>
         match de with
         | fictionet_proto_tcp.segment.DecodeError.TooShort =>
