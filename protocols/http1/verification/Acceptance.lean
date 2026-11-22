@@ -5,6 +5,7 @@ import Http1RfcFieldWitness
 import Http1RfcHeadWitness
 import Http1RfcFoldWitness
 import Http1RfcBodyWitness
+import Http1RfcClass
 
 /-! # HTTP/1.1: the RFC acceptance test
 
@@ -429,6 +430,26 @@ open Http1Spec Http1Rfc
     exact Witness.ab_not_close (hiff.mp rfl))
   (pin := 6462355643247374022)
 
+/-! ## The ABNF core rules DIGIT and HEXDIG (RFC 5234 B.1) -/
+
+#rfc_acceptance digit_rfc
+  (witness := ⟨0#u8, trivial⟩)
+  (mutant http1.class.is_digit := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := (claim 48#u8).mpr
+      ((http1_oneOf_single Http1Spec.isDigit (UInt8.ofNat (48#u8).val)).mpr (by decide))
+    simp at h)
+  (pin := 5474130310749356842)
+
+#rfc_acceptance hexdig_rfc
+  (witness := ⟨0#u8, trivial⟩)
+  (mutant http1.class.is_hex := fun _ => ok false)
+  (refutes := fun claim => by
+    have h := (claim 48#u8).mpr
+      ((http1_oneOf_single Http1Spec.isHexdig (UInt8.ofNat (48#u8).val)).mpr (by decide))
+    simp at h)
+  (pin := 4902141695781656714)
+
 /-! ## Coverage of `Http1ProtoSpec`
 
 The rules the codec is responsible for: what a recipient reads (the grammar
@@ -466,7 +487,7 @@ The rules not covered yet, and what each needs:
 The other rules of `Http1ProtoSpec`, listed after those above, are not
 covered either, for these reasons, group by group:
 
-* ABNF building blocks (`lit`, `alt`, `cat`, `rep`, `star`, `opt`, `DIGIT`,
+* ABNF building blocks (`lit`, `alt`, `cat`, `rep`, `star`, `opt`,
   `RWS`, `BWS` and the like): no rule of their own; the grammars the
   accepted theorems state are built from them.
 * Parts of start-lines and URIs (`scheme`, `host`, `regName`, the IP
@@ -591,8 +612,8 @@ covered either, for these reasons, group by group:
   Http1Spec.opt => not covered
   Http1Spec.OptElem => not covered
   Http1Spec.ALPHA => not covered
-  Http1Spec.DIGIT => not covered
-  Http1Spec.HEXDIG => not covered
+  Http1Spec.DIGIT => digit_rfc
+  Http1Spec.HEXDIG => hexdig_rfc
   Http1Spec.RWS => not covered
   Http1Spec.BWS => not covered
   -- parts of start-lines and URIs
