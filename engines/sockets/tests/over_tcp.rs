@@ -168,6 +168,7 @@ impl Host {
             reset_closed: true,
             recovery: false,
             ttl: 64,
+            readiness: fictionet_engine_tcp::host::Readiness::Told,
         };
         let settings = fictionet_engine_tcp::Config::default();
         let rows: Vec<Slot<Row<Conn, Id>>> = (0..RECORDS).map(|_| Slot::empty()).collect();
@@ -225,10 +226,14 @@ impl Host {
         );
     }
 
-    /// The user's call.
+    /// The user's call, carried out at once (a call on a connection goes
+    /// straight to its slot in `Tcp`), then what it leads to moved.
     fn call(&mut self, now: u64, command: UserCommand) {
-        let mut one = FromIter([Down(command)].into_iter());
-        let _ = SM::<Down<UserCommand>>::step(&mut *self.layer, Time(now), &mut one);
+        assert!(
+            self.layer
+                .call(&mut *self.tcp, Time(now), command)
+                .is_none()
+        );
         self.settle(now);
     }
 

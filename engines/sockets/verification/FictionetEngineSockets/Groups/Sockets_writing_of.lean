@@ -21,43 +21,9 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::holding::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::drop_held]: loop 0:
-    Source: 'engines/sockets/src/holding.rs' -/
-@[rust_loop]
-def holding.Sockets.drop_held_loop
-  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
-  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
-  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
-  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
-  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
-  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
-  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
-  («at» : Option fictionet_core.pool.Id)
-  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
-  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
-  Clause0_Message Clause0_Records Clause0_Held Clause0_Links) :
-  Result (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
-    Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
-    Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
-  := do
-  match «at» with
-  | none => ok self
-  | some node =>
-    let (o, t) ←
-      MemoryInst.fictionet_corepoolPoolSelf_HeldHeldIdInst.give self.held node
-    match o with
-    | none =>
-      holding.Sockets.drop_held_loop MemoryInst none { self with held := t }
-    | some found =>
-      holding.Sockets.drop_held_loop MemoryInst found.next
-        { self with held := t }
-partial_fixpoint
-
-/-- [fictionet_engine_sockets::holding::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::drop_held]:
-    Source: 'engines/sockets/src/holding.rs' -/
-@[reducible]
-def holding.Sockets.drop_held
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::writing_of]:
+    Source: 'engines/sockets/src/lib.rs' -/
+def Sockets.writing_of
   {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
   {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
   Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
@@ -69,11 +35,48 @@ def holding.Sockets.drop_held
   (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
   Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
   Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
-  (first : Option fictionet_core.pool.Id) :
-  Result (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
-    Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
-    Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (connection : fictionet_core.pool.Id) :
+  Result Writing
   := do
-  holding.Sockets.drop_held_loop MemoryInst first self
+  let o ←
+    MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.get self.records
+      connection
+  match o with
+  | none => ok Writing.Aborted
+  | some r =>
+    match r with
+    | Record.Binding _ => ok Writing.Aborted
+    | Record.Listening _ _ => ok Writing.Aborted
+    | Record.Waiting _ _ _ _ _ => ok Writing.Aborted
+    | Record.Connection writing _ => ok writing
+    | Record.Releasing _ => ok Writing.Aborted
+    | Record.Opening => ok Writing.Aborted
+
+/-- [fictionet_engine_sockets::in_place::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::held_slot]:
+    Source: 'engines/sockets/src/in_place.rs' -/
+def in_place.Sockets.held_slot
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
+  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
+  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
+  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
+  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (connection : fictionet_core.pool.Id) :
+  Result (Option fictionet_core.pool.Id)
+  := do
+  let w ← Sockets.writing_of MemoryInst self connection
+  let b ←
+    match w with
+    | Writing.Open => ok false
+    | Writing.Finished => ok false
+    | Writing.Aborted => ok true
+  if b
+  then ok none
+  else names.Sockets.slot_of MemoryInst self connection
 
 end fictionet_engine_sockets

@@ -12,6 +12,7 @@ public import FictionetEngineTcp.Groups.types_Status
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_Mptcp_empty
+public import FictionetEngineTcp.Groups.host_Readiness
 public import FictionetEngineTcp.Groups.types_Mptcp_is_empty
 public import FictionetEngineTcp.Groups.TcpConnection_send_room
 public import FictionetEngineTcp.Groups.receive_Window_impl_ready
@@ -91,6 +92,7 @@ def host.event_of
   core.marker.Copy H)
   (row : host.rows.Row (TcpConnection M Clause0_Packet Clause0_Packets
   Clause0_Buffer Clause0_Bitmap Clause0_Sent) H) (slot : H)
+  (readiness : host.Readiness)
   (out : Option (fictionet_interface_streams.Event H types.SocketPair
   Clause0_Buffer types.Status host.upper.Fact types.CallError)) :
   Result (host.Origin × (host.rows.Row (TcpConnection M Clause0_Packet
@@ -123,46 +125,75 @@ def host.event_of
           (fictionet_interface_streams.Notice.Report (host.upper.Fact.Mptcp
           row.mptcp_up))))
       else
-        let ready ← TcpConnection.ready memoryMemoryInst row.engine
-        if ready > row.ready_told
+        let b2 ←
+          match readiness with
+          | host.Readiness.Told => ok true
+          | host.Readiness.InPlace => ok false
+        if true && b2
         then
-          ok (host.Origin.Host,
-            {
-              row
-                with
-                told := host.rows.Told.Open,
-                ready_told := ready,
-                room_told := i
-            }, some (fictionet_interface_streams.Event.Stream slot
-            (fictionet_interface_streams.Notice.Readable ready)))
-        else
-          if i > i
+          let ready ← TcpConnection.ready memoryMemoryInst row.engine
+          if ready > row.ready_told
           then
-            let room ← lift (UScalar.cast .Usize i)
             ok (host.Origin.Host,
-              { row with told := host.rows.Told.Open, room_told := i }, some
-              (fictionet_interface_streams.Event.Writable slot room))
+              {
+                row
+                  with
+                  told := host.rows.Told.Open,
+                  ready_told := ready,
+                  room_told := i
+              }, some (fictionet_interface_streams.Event.Stream slot
+              (fictionet_interface_streams.Notice.Readable ready)))
           else
-            let (o, tc) ←
-              TcpConnection.Insts.Fictionet_coreSourceUpEventTupleSocketPairClause0_BufferStatusReportCallError.next
-                memoryMemoryInst row.engine
-            match o with
-            | none =>
-              ok (host.Origin.Nothing,
-                {
-                  row
-                    with
-                    engine := tc, told := host.rows.Told.Open, room_told := i
-                }, out)
-            | some u =>
-              let (row1, out1) ←
-                host.connection_event memoryMemoryInst coremarkerCopyInst
+            if i > i
+            then
+              let room ← lift (UScalar.cast .Usize i)
+              ok (host.Origin.Host,
+                { row with told := host.rows.Told.Open, room_told := i }, some
+                (fictionet_interface_streams.Event.Writable slot room))
+            else
+              let (o, tc) ←
+                TcpConnection.Insts.Fictionet_coreSourceUpEventTupleSocketPairClause0_BufferStatusReportCallError.next
+                  memoryMemoryInst row.engine
+              match o with
+              | none =>
+                ok (host.Origin.Nothing,
                   {
                     row
                       with
                       engine := tc, told := host.rows.Told.Open, room_told := i
-                  } slot u out
-              ok (host.Origin.Connection, row1, out1)
+                  }, out)
+              | some u =>
+                let (row1, out1) ←
+                  host.connection_event memoryMemoryInst coremarkerCopyInst
+                    {
+                      row
+                        with
+                        engine := tc,
+                        told := host.rows.Told.Open,
+                        room_told := i
+                    } slot u out
+                ok (host.Origin.Connection, row1, out1)
+        else
+          let (o, tc) ←
+            TcpConnection.Insts.Fictionet_coreSourceUpEventTupleSocketPairClause0_BufferStatusReportCallError.next
+              memoryMemoryInst row.engine
+          match o with
+          | none =>
+            ok (host.Origin.Nothing,
+              {
+                row
+                  with
+                  engine := tc, told := host.rows.Told.Open, room_told := i
+              }, out)
+          | some u =>
+            let (row1, out1) ←
+              host.connection_event memoryMemoryInst coremarkerCopyInst
+                {
+                  row
+                    with
+                    engine := tc, told := host.rows.Told.Open, room_told := i
+                } slot u out
+            ok (host.Origin.Connection, row1, out1)
   else
     let b1 ← types.Mptcp.is_empty row.mptcp_up
     let (told, b2) ←
@@ -185,7 +216,11 @@ def host.event_of
         | host.rows.Told.Due => ok false
         | host.rows.Told.Open => ok true
         | host.rows.Told.Closed => ok false
-      if b3
+      let b4 ←
+        match readiness with
+        | host.Readiness.Told => ok true
+        | host.Readiness.InPlace => ok false
+      if b3 && b4
       then
         let ready ← TcpConnection.ready memoryMemoryInst row.engine
         if ready > row.ready_told

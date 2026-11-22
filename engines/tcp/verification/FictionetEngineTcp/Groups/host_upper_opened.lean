@@ -6,6 +6,7 @@ public import FictionetEngineTcp.Groups.host_rows_Told
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.host_Readiness
 public import FictionetEngineTcp.Groups.types_Mptcp_is_empty
 public import FictionetEngineTcp.Groups.TcpConnection_snd_una
 public import FictionetEngineTcp.Groups.TcpConnection_send_room
@@ -52,7 +53,8 @@ def host.owes
   Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
   Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (row : host.rows.Row (TcpConnection M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent) H) (state : types.State) :
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent) H) (state : types.State)
+  (readiness : host.Readiness) :
   Result (Bool × (host.rows.Row (TcpConnection M Clause0_Packet
     Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent) H))
   := do
@@ -64,32 +66,33 @@ def host.owes
     | host.rows.Told.Due => ok (host.rows.Told.Due, false)
     | host.rows.Told.Open => ok (host.rows.Told.Open, false)
     | host.rows.Told.Closed => ok (host.rows.Told.Closed, true)
-  let (t, i, i1, b2) ←
-    match told with
-    | host.rows.Told.Waiting =>
-      do
-      let b3 ← host.upper.opened state
-      let t1 ← if b3
-                 then ok host.rows.Told.Due
-                 else ok row1.told
-      ok (t1, row1.ready_told, row1.room_told, b3)
-    | host.rows.Told.Due =>
-      ok (row1.told, row1.ready_told, row1.room_told, true)
-    | host.rows.Told.Open =>
-      do
+  match told with
+  | host.rows.Told.Waiting =>
+    let b2 ← host.upper.opened state
+    let t ← if b2
+              then ok host.rows.Told.Due
+              else ok row1.told
+    ok (((¬ b) && (¬ b1)) || b2, { row1 with told := t })
+  | host.rows.Told.Due => ok (((¬ b) && (¬ b1)) || true, row1)
+  | host.rows.Told.Open =>
+    let b2 ←
+      match readiness with
+      | host.Readiness.Told => ok false
+      | host.Readiness.InPlace => ok true
+    if b2
+    then ok ((¬ b) && (¬ b1), row1)
+    else
       let ready ← TcpConnection.ready memoryMemoryInst row1.engine
-      let i2 ←
+      let i ←
         if ready < row1.ready_told
         then ok ready
         else ok row1.ready_told
       let room ← TcpConnection.send_room memoryMemoryInst row1.engine
-      let i3 ← if room < row1.room_told
+      let i1 ← if room < row1.room_told
                  then ok room
                  else ok row1.room_told
-      ok (row1.told, i2, i3, (ready > i2) || (room > i3))
-    | host.rows.Told.Closed =>
-      ok (row1.told, row1.ready_told, row1.room_told, false)
-  ok (((¬ b) && (¬ b1)) || b2,
-    { row1 with told := t, ready_told := i, room_told := i1 })
+      ok (((¬ b) && (¬ b1)) || ((ready > i) || (room > i1)),
+        { row1 with ready_told := i, room_told := i1 })
+  | host.rows.Told.Closed => ok (((¬ b) && (¬ b1)) || false, row1)
 
 end fictionet_engine_tcp

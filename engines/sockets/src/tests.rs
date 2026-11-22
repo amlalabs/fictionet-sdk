@@ -1,6 +1,6 @@
 extern crate std;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::vec::Vec;
 
 use fictionet_core::pool::{FreeList, Pool, Slot};
@@ -43,6 +43,7 @@ const REPORT: streams::Notice<u8, u8> = streams::Notice::Report(3);
 
 fn layer<const N: usize>() -> Layer<N> {
     NEXT_SLOT.with(|n| n.set(40));
+    TAKEN.with(|taken| taken.borrow_mut().clear());
     Sockets::new(
         FreeList::new(core::array::from_fn(|_| Slot::empty())),
         FreeList::new(core::array::from_fn(|_| Slot::empty())),
@@ -54,6 +55,53 @@ std::thread_local! {
     /// The index of the next slot the tests, playing TCP, name: apart from
     /// the layer's own record names, so a mix-up of the two shows.
     static NEXT_SLOT: Cell<usize> = const { Cell::new(40) };
+    /// The calls TCP, as the tests play it, took at once, oldest first, as
+    /// the commands they would have been.
+    static TAKEN: RefCell<Vec<To>> = const { RefCell::new(Vec::new()) };
+}
+
+/// STATUS's answer from TCP as the tests play it.
+const INFO: u8 = 4;
+
+/// TCP as the tests play it for the calls made at once: it takes every
+/// call, answers STATUS with `INFO`, and keeps each call it took (`TAKEN`).
+struct Playing;
+
+impl streams::Calls<Name, (), (), u8, u8> for Playing {
+    fn takes(&self, _: &Name, _: &streams::Call<()>) -> bool {
+        true
+    }
+
+    fn call(
+        &mut self,
+        _: Time,
+        slot: &Name,
+        call: streams::Call<()>,
+    ) -> streams::Called<streams::Call<()>, u8> {
+        let slot = *slot;
+        TAKEN.with(|taken| {
+            taken
+                .borrow_mut()
+                .push(streams::Command::Stream { slot, call });
+        });
+        streams::Called::Taken
+    }
+
+    fn set(&mut self, _: Time, slot: &Name, settings: ()) -> streams::Called<(), u8> {
+        let slot = *slot;
+        TAKEN.with(|taken| {
+            taken
+                .borrow_mut()
+                .push(streams::Command::Set { slot, settings });
+        });
+        streams::Called::Taken
+    }
+
+    fn status(&mut self, _: Time, slot: &Name) -> Result<u8, u8> {
+        let slot = *slot;
+        TAKEN.with(|taken| taken.borrow_mut().push(streams::Command::Status { slot }));
+        Ok(INFO)
+    }
 }
 
 /// A TCP slot with index `index`, as TCP's pool names it.
@@ -112,7 +160,7 @@ fn opening<const N: usize>(layer: &mut Layer<N>, opening: Opn) {
 }
 
 fn call<const N: usize>(layer: &mut Layer<N>, command: Cmd) {
-    let _ = SM::<Down<Cmd>>::step(layer, Time(1), &mut FromIter([Down(command)].into_iter()));
+    assert!(layer.call(&mut Playing, Time(1), command).is_none());
 }
 
 fn give<const N: usize>(layer: &mut Layer<N>, item: From) {
@@ -135,8 +183,10 @@ fn openings<const N: usize>(layer: &mut Layer<N>) -> Vec<ToOpen> {
     out
 }
 
+/// What TCP was given: the calls it took at once, then the commands the
+/// layer gives it of its own.
 fn downs<const N: usize>(layer: &mut Layer<N>) -> Vec<To> {
-    let mut out = Vec::new();
+    let mut out = TAKEN.with(|taken| taken.borrow_mut().split_off(0));
     while let Some(Down(item)) = Source::<Down<To>>::next(layer) {
         out.push(item);
     }
@@ -613,9 +663,8 @@ fn status_and_room_to_write_reach_the_connection() {
     let (connection, tcp) = active(&mut layer);
     call(&mut layer, sockets::Command::Status { connection });
     assert!(matches!(downs(&mut layer)[0], streams::Command::Status { slot } if slot == tcp));
-    give(&mut layer, streams::Event::Status { slot: tcp, info: 4 });
     assert!(
-        matches!(one_up(&mut layer), sockets::Event::Status { connection: c, info: 4 } if c == connection)
+        matches!(one_up(&mut layer), sockets::Event::Status { connection: c, info: INFO } if c == connection)
     );
     give(
         &mut layer,
@@ -753,8 +802,9 @@ const REQUEST: udp::BindRequest = udp::BindRequest {
     remote: None,
 };
 
+/// A UDP call, dropped when the layer has no room for it.
 fn udp_call<const N: usize>(layer: &mut Layer<N>, call: ToU) {
-    self::call(layer, sockets::Command::Udp(call));
+    let _ = layer.call(&mut Playing, Time(1), sockets::Command::Udp(call));
 }
 
 #[allow(
@@ -808,7 +858,7 @@ fn full_outputs_push_back_on_both_sides() {
         udp_call(&mut layer, udp::ToUdp::Bind(REQUEST));
     }
     assert!(Holds::<Down<ToU>>::holds(&layer));
-    assert!(!Room::<Down<Cmd>>::room(&layer));
+    assert!(!layer.call_room());
     assert_eq!(udp_downs(&mut layer).len(), 4);
-    assert!(Room::<Down<Cmd>>::room(&layer));
+    assert!(layer.call_room());
 }

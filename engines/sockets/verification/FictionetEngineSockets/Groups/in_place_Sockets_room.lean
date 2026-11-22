@@ -5,6 +5,7 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetInterfaceStreams.Groups.InPlace
 public import FictionetEngineSockets.Groups.told_Told
 public import FictionetEngineSockets.Groups.Writing
+public import FictionetEngineSockets.Groups.Sockets_writing_of
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

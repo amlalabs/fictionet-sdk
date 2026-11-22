@@ -7,6 +7,7 @@ public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_SendParams
+public import FictionetEngineTcp.Groups.host_Fate
 public import FictionetEngineTcp.Groups.host_Answer
 public import FictionetEngineTcp.Groups.types_Mptcp_is_empty
 public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreRoomDownCommandTupleSendParamsChanges_room
@@ -46,9 +47,9 @@ def TcpConnection.write_waits
   ok (((b && (¬ self.tcb.close_queued)) && (length <= self.tcb.send_capacity))
     && (length > i1))
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}::waits]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}::fate]:
     Source: 'engines/tcp/src/host/mod.rs' -/
-def host.Tcp.waits
+def host.Tcp.fate
   {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
@@ -60,16 +61,16 @@ def host.Tcp.waits
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
   Clause0_Clause0_Bitmap Clause0_Clause0_Sent) (slot : Clause0_Handle)
   (call : fictionet_interface_streams.Call types.SendParams) :
-  Result Bool
+  Result host.Fate
   := do
   let o ←
     MemoryInst.fictionet_corepoolPoolSelf_RowsRowTcpConnectionSelf_HandleSelf_HandleInst.get
       self.rows slot
   match o with
-  | none => ok false
+  | none => ok host.Fate.Gone
   | some row =>
     if row.retired
-    then ok false
+    then ok host.Fate.Gone
     else
       let write ←
         match call with
@@ -87,6 +88,30 @@ def host.Tcp.waits
       let b ←
         TcpConnection.Insts.Fictionet_coreRoomDownCommandTupleSendParamsChanges.room
           MemoryInst.memoryMemoryInst row.engine
-      ok (write || (¬ b))
+      if write || (¬ b)
+      then ok host.Fate.Waits
+      else ok host.Fate.Takes
+
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}::waits]:
+    Source: 'engines/tcp/src/host/mod.rs' -/
+def host.Tcp.waits
+  {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
+  {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
+  Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _} (MemoryInst
+  : host.Memory M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent)
+  (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent) (slot : Clause0_Handle)
+  (call : fictionet_interface_streams.Call types.SendParams) :
+  Result Bool
+  := do
+  let f ← host.Tcp.fate MemoryInst self slot call
+  match f with
+  | host.Fate.Gone => ok false
+  | host.Fate.Waits => ok true
+  | host.Fate.Takes => ok false
 
 end fictionet_engine_tcp
