@@ -3,7 +3,7 @@
 //! in place in the row's buffers, each answered with the RFC's own error
 //! where the RFC refuses it.
 
-use fictionet_proto_tcp::segment::Network;
+use fictionet_proto_tcp::segment::{self, Network};
 
 use crate::arrive::Seg;
 use crate::conn::{
@@ -251,6 +251,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             return Err(e);
         }
         self.ends = ends;
+        self.tx_base_sum = segment::pseudo_const(&ends.network)
+            + u64::from(ends.local_port)
+            + u64::from(ends.remote_port);
+        self.tx_max_len = segment::max_segment_len(&ends.network);
         self.opened = Opened::Active;
         self.now = now;
         self.start_sending();
@@ -299,6 +303,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     ) {
         self.owes = true;
         self.ends = ends;
+        self.tx_base_sum = segment::pseudo_const(&ends.network)
+            + u64::from(ends.local_port)
+            + u64::from(ends.remote_port);
+        self.tx_max_len = segment::max_segment_len(&ends.network);
         self.now = now;
         self.start_sending();
         let shift = self.agreed.receive_shift;

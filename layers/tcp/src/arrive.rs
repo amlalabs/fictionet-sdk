@@ -369,7 +369,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// PAWS (RFC 7323 section 5.3): a segment whose `TSval` is older than
     /// TS.Recent is not acceptable. A reset is exempt.
     #[inline]
-    const fn paws_rejects_fields(&self, flags: u8, stamps: Option<(u32, u32)>) -> bool {
+    pub(crate) const fn paws_rejects_fields(&self, flags: u8, stamps: Option<(u32, u32)>) -> bool {
         if has(flags, RST) {
             return false;
         }
@@ -701,7 +701,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         reason = "inlining into arrive_ack keeps Seg in registers and avoids stack STLF"
     )]
     #[inline(always)]
-    fn advance_una(&mut self, ack: u64, stamps: Option<(u32, u32)>) {
+    pub(crate) fn advance_una(&mut self, ack: u64, stamps: Option<(u32, u32)>) {
         let una = self.send.una;
         let fin_at = match self.send.fin {
             Fin::Sent(at) => at,
@@ -754,7 +754,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// The send window's update (section 3.10.7.4): when the segment is
     /// newer than the last update.
-    const fn update_window(&mut self, position: u64, ack: u64, field: u16) {
+    pub(crate) const fn update_window(&mut self, position: u64, ack: u64, field: u16) {
         let s = &mut self.send;
         let newer = (s.wl1 < position) | ((s.wl1 == position) & (s.wl2 <= ack));
         if newer {
@@ -873,7 +873,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// for the second segment since the last one, else after the delay
     /// (RFC 9293 section 3.8.6.3).
     #[inline]
-    const fn text_taken(&mut self) {
+    pub(crate) const fn text_taken(&mut self) {
         self.recv.unacknowledged = self.recv.unacknowledged.saturating_add(1);
         if (self.ack_delay_ms == 0) | (self.recv.unacknowledged >= 2) {
             self.ack_owed = true;

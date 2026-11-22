@@ -376,11 +376,38 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if out.len() != header + text {
             return false;
         }
-        let outgoing = self.outgoing(&built.plan, built.window);
-        let Some(mut sum) =
-            segment::begin(&self.ends.network, &outgoing, &[], &mut out[..header], text)
-        else {
-            return false;
+        let mut sum = if built.plan.flags & SYN == 0 {
+            let ack = if built.plan.flags & ACK != 0 {
+                wire(self.recv.next)
+            } else {
+                0
+            };
+            let timestamps = if matches!(self.agreed.stamps, Stamps::On) {
+                Some((wire(self.now), self.ts_recent))
+            } else {
+                None
+            };
+            let Some(s) = segment::begin_established(
+                self.tx_base_sum,
+                self.tx_max_len,
+                self.ends.local_port,
+                self.ends.remote_port,
+                wire(built.plan.seq),
+                ack,
+                built.plan.flags,
+                built.window,
+                timestamps,
+                &mut out[..header],
+                text,
+            ) else {
+                return false;
+            };
+            s
+        } else {
+            let Some(s) = self.begin_syn(built, &mut out[..header], text) else {
+                return false;
+            };
+            s
         };
         if text > 0 {
             let offset = sub0(built.plan.seq, self.send.una) as usize;
@@ -388,6 +415,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
         segment::seal(&mut out[..header], &sum);
         true
+    }
+
+    /// Writes a SYN or SYN,ACK header (handshake options), out of line.
+    #[cold]
+    #[inline(never)]
+    fn begin_syn(&self, built: &Built, header: &mut [u8], text: usize) -> Option<Internet> {
+        let outgoing = self.outgoing(&built.plan, built.window);
+        segment::begin(&self.ends.network, &outgoing, &[], header, text)
     }
 
     /// Copies the text at `offset` past SND.UNA into `out`, as long, adding

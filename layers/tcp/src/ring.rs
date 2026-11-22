@@ -1,6 +1,8 @@
 //! A ring of octets on storage the caller gives once: the send buffer and
 //! the receive buffer of a connection.
 
+use fictionet_codec::checksum::Internet;
+
 /// A ring of octets: `len` octets from `start`, wrapping at the storage's
 /// end. The storage `B` is the caller's (an array, a boxed slice).
 #[derive(Debug)]
@@ -191,6 +193,34 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
             capacity
         };
         &mut self.storage.as_mut()[at..end]
+    }
+
+    /// Speculatively copies `data` into the free room past `start + len`
+    /// while folding it into `sum`, without advancing `len`.
+    ///
+    /// Used by speculative fused RX checksum verification: the caller checks
+    /// `data.len() <= self.room()` and `early.len == 0` beforehand, and
+    /// advances `self.len` only if the segment checksum verifies to zero.
+    #[inline]
+    pub fn copy_into_free(&mut self, sum: &mut Internet, data: &[u8]) {
+        let capacity = self.storage.as_ref().len();
+        let count = data.len();
+        if (capacity == 0) | (count == 0) {
+            return;
+        }
+        let at = wrap(self.start + self.len, capacity);
+        let first = if count < capacity - at {
+            count
+        } else {
+            capacity - at
+        };
+        let _ = sum.copy(&data[..first], &mut self.storage.as_mut()[at..at + first]);
+        if first < count {
+            let _ = sum.copy(
+                &data[first..count],
+                &mut self.storage.as_mut()[..count - first],
+            );
+        }
     }
 
     /// Counts `count` octets written into the room in place as held.

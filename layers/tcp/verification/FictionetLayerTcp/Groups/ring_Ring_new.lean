@@ -87,6 +87,8 @@ def conn.Conn.closed
       last_send := 0#u64,
       ack_delay_ms := 0#u64,
       ends := conn.NO_ENDS,
+      tx_base_sum := 0#u64,
+      tx_max_len := 0#usize,
       agreed :=
         {
           send_mss := conn.DEFAULT_MSS_V4,

@@ -227,22 +227,32 @@ const fn quads(address: u128) -> u64 {
         + (address as u32) as u64
 }
 
+/// The constant part of the pseudo-header over `network`.
+///
+/// Sums the addresses and TCP's protocol number modulo 65535; adding the
+/// segment's length yields `pseudo_sum`.
+#[inline]
+#[must_use]
+pub const fn pseudo_const(network: &Network) -> u64 {
+    match network {
+        Network::V4 {
+            source,
+            destination,
+        } => (*source as u64) + (*destination as u64) + (PROTOCOL as u64),
+        Network::V6 {
+            source,
+            destination,
+        } => quads(*source) + quads(*destination) + (PROTOCOL as u64),
+    }
+}
+
 /// The pseudo-header of a segment of `length` octets over `network` (RFC
 /// 9293 section 3.1, Figure 2; RFC 8200 section 8.1), as a number equal,
 /// modulo 65535, to the sum of its 16-bit words: the addresses, the
 /// protocol and the length, each added whole. `length` is at most
 /// `max_segment_len(network)`.
 const fn pseudo_sum(network: &Network, length: usize) -> u64 {
-    match network {
-        Network::V4 {
-            source,
-            destination,
-        } => (*source as u64) + (*destination as u64) + (PROTOCOL as u64) + (length as u64),
-        Network::V6 {
-            source,
-            destination,
-        } => quads(*source) + quads(*destination) + (PROTOCOL as u64) + (length as u64),
-    }
+    pseudo_const(network) + (length as u64)
 }
 
 /// Whether the checksum field of `bytes` checks over `network`
@@ -837,6 +847,72 @@ pub fn begin(
     }
     put_header(header, outgoing, extra, length);
     Some(header_sum(network, outgoing, extra, length, payload))
+}
+
+/// Writes an established (non-SYN, zero-urgent) TCP header in place and
+/// returns its RFC 1624 incremental checksum before `payload` octets.
+///
+/// Uses the precomputed constant `base_sum`
+/// (`pseudo_const(network) + source_port + destination_port`) and
+/// `max_len` (`max_segment_len(network)`), producing the exact same header
+/// octets and checksum state as [`begin`] with `urgent = 0`, `extra = &[]`,
+/// and only optional Timestamps in `options`.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "register-only established TCP header writer avoids building Outgoing/Summary"
+)]
+#[inline]
+#[must_use]
+pub fn begin_established(
+    base_sum: u64,
+    max_len: usize,
+    source_port: u16,
+    destination_port: u16,
+    sequence: u32,
+    acknowledgment: u32,
+    flags: u8,
+    window: u16,
+    timestamps: Option<(u32, u32)>,
+    header: &mut [u8],
+    payload: usize,
+) -> Option<Internet> {
+    let expected = if timestamps.is_some() { 32 } else { 20 };
+    if (header.len() != expected) | (max_len < expected) {
+        return None;
+    }
+    if max_len - expected < payload {
+        return None;
+    }
+    put64(
+        header,
+        0,
+        (u64::from(source_port) << 48) + (u64::from(destination_port) << 32) + u64::from(sequence),
+    );
+    put64(
+        header,
+        8,
+        (u64::from(acknowledgment) << 32)
+            + (((expected / 4) as u64) << 28)
+            + (u64::from(flags) << 16)
+            + u64::from(window),
+    );
+    put32(header, 16, 0);
+    let mut sum = base_sum
+        + ((expected + payload) as u64)
+        + u64::from(sequence)
+        + u64::from(acknowledgment)
+        + ((((expected / 4) as u64) << 12) + u64::from(flags))
+        + u64::from(window);
+    if let Some((value, echo)) = timestamps {
+        put64(
+            header,
+            20,
+            (TIMESTAMPS_HEAD << 48) + (u64::from(value) << 16) + u64::from(echo >> 16),
+        );
+        put32(header, 28, (echo & 0xffff) << 16);
+        sum += TIMESTAMPS_HEAD + u64::from(value) + u64::from(echo);
+    }
+    Some(Internet::of_total(sum))
 }
 
 /// Writes the checksum `sum`, over the pseudo-header, the header and the

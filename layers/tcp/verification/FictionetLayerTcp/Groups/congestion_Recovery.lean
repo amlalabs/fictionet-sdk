@@ -73,6 +73,8 @@ structure conn.Conn (B : Type _) where
   last_send : Std.U64
   ack_delay_ms : Std.U64
   ends : conn.Ends
+  tx_base_sum : Std.U64
+  tx_max_len : Std.Usize
   agreed : conn.Agreed
   timers : conn.Timers
   send : conn.Sending B
