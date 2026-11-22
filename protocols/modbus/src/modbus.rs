@@ -1022,6 +1022,422 @@ pub fn read_response(
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub enum FileWriteError {
+    PduTooLong,
+    LengthMismatch,
+    ByteCountOutOfRange,
+    AddressOutOfRange,
+}
+
+/// The static address check of one file sub-request whose record length
+/// is `sub.quantity` registers: reference type 6, a nonzero file number,
+/// and records 0-9999 ([APP] 6.14, 6.15).
+const fn file_address_ok(sub: FileReadSub) -> bool {
+    let file = sub.file.get();
+    let record = sub.record.get();
+    let length = sub.quantity.get();
+    (sub.reference == 6) & (file != 0) & (record <= 9999) & (record as u32 + length as u32 <= 10000)
+}
+
+/// Decode function 21 data: the byte count, then sub-requests of a
+/// seven-byte head (reference type, file number, record number, record
+/// length, laid out as a read sub-request) and the record's registers.
+/// The written registers stay in the input; the span is the sub-requests.
+pub fn read_file_write(data: &[u8]) -> Result<Span, FileWriteError> {
+    if data.len() > MAX_PDU - 1 {
+        return Err(FileWriteError::PduTooLong);
+    }
+    let count = match byte_at(data, 0) {
+        Some(count) => count,
+        None => return Err(FileWriteError::LengthMismatch),
+    };
+    if count < 9 {
+        return Err(FileWriteError::ByteCountOutOfRange);
+    }
+    if count > 251 {
+        return Err(FileWriteError::ByteCountOutOfRange);
+    }
+    if data.len() != 1 + count as usize {
+        return Err(FileWriteError::LengthMismatch);
+    }
+    let mut at = 1;
+    let mut whole = true;
+    let mut address_ok = true;
+    while whole && at < data.len() {
+        match FileReadSub::read_from_prefix(rest(data, at)) {
+            Ok((sub, _)) => {
+                let end = at + FILE_READ_SUB_LEN + 2 * sub.quantity.get() as usize;
+                if end > data.len() {
+                    whole = false;
+                } else {
+                    address_ok &= file_address_ok(sub);
+                    at = end;
+                }
+            }
+            Err(_) => whole = false,
+        }
+    }
+    if !whole {
+        return Err(FileWriteError::LengthMismatch);
+    }
+    if !address_ok {
+        return Err(FileWriteError::AddressOutOfRange);
+    }
+    Ok(Span {
+        start: 1,
+        end: data.len(),
+    })
+}
+
+/// A request PDU, read by its function code ([APP] 4.1, 5, 6). The data
+/// stays in the PDU: every span is a range of the bytes after the function
+/// code.
+#[derive(Clone, Copy, Debug)]
+pub enum Request {
+    Read {
+        function: ReadFunction,
+        range: ReadRange,
+    },
+    SingleWrite(SingleWriteRequest),
+    Empty(EmptyRequest),
+    Diagnostic(DiagnosticRequest),
+    MultipleWrite {
+        function: MultipleWriteFunction,
+        write: MultipleWrite,
+    },
+    FileRead(Span),
+    FileWrite(Span),
+    MaskWrite(MaskWrite),
+    ReadWrite(ReadWriteRegisters),
+    Fifo(u16),
+    Mei(MeiRequest),
+    /// A user-defined function code, 65-72 or 100-110 ([APP] 5), whose
+    /// data is opaque to this codec.
+    UserDefined {
+        function: u8,
+        data: Span,
+    },
+}
+
+/// Why a request PDU has no reading ([APP] 4.1, 5, 6, Annex A).
+#[derive(Clone, Copy, Debug)]
+pub enum RequestError {
+    Empty,
+    PduTooLong,
+    InvalidFunctionCode(u8),
+    UnassignedFunctionCode,
+    ReservedFunctionCode,
+    LengthMismatch,
+    QuantityOutOfRange,
+    AddressOutOfRange,
+    ByteCountMismatch,
+    ByteCountOutOfRange,
+    ResponseTooLong,
+    IllegalCoilValue,
+    ReservedSubfunction,
+    IllegalDiagnosticData(DiagnosticSubfunction),
+    ReservedMeiType,
+    DevIdLengthMismatch,
+    IllegalReadDevIdCode,
+}
+
+/// Read a whole request PDU. A request function code is 1 to 127 ([APP]
+/// 4.1); each public code is read by its own reader, a user-defined code
+/// keeps its data, and reserved and unassigned codes have no reading.
+pub fn read_pdu(pdu: &[u8]) -> Result<Request, RequestError> {
+    let function = match byte_at(pdu, 0) {
+        Some(function) => function,
+        None => return Err(RequestError::Empty),
+    };
+    if pdu.len() > MAX_PDU {
+        return Err(RequestError::PduTooLong);
+    }
+    if !request_function(function) {
+        return Err(RequestError::InvalidFunctionCode(function));
+    }
+    read_function(function, rest(pdu, 1))
+}
+
+/// "Function code "0" is not valid", and 128-255 are "used for exception
+/// responses" ([APP] 4.1): a request carries 1 to 127.
+#[must_use]
+pub const fn request_function(function: u8) -> bool {
+    (function != 0) & (function < 128)
+}
+
+/// The user-defined function codes, 65-72 and 100-110 ([APP] 5).
+#[must_use]
+pub const fn user_defined_function(function: u8) -> bool {
+    ((function >= 65) & (function <= 72)) | ((function >= 100) & (function <= 110))
+}
+
+/// The function codes reserved for legacy products ([APP] Annex A).
+const fn reserved_function(function: u8) -> bool {
+    (function == 9)
+        | (function == 10)
+        | (function == 13)
+        | (function == 14)
+        | (function == 41)
+        | (function == 42)
+        | (function == 90)
+        | (function == 91)
+        | (function == 125)
+        | (function == 126)
+        | (function == 127)
+}
+
+/// The data after a request function code, read by that code's reader.
+fn read_function(function: u8, data: &[u8]) -> Result<Request, RequestError> {
+    match function {
+        1 => request_read(ReadFunction::Coils, data),
+        2 => request_read(ReadFunction::DiscreteInputs, data),
+        3 => request_read(ReadFunction::HoldingRegisters, data),
+        4 => request_read(ReadFunction::InputRegisters, data),
+        5 => request_single(SingleWriteFunction::Coil, data),
+        6 => request_single(SingleWriteFunction::Register, data),
+        7 => request_empty(EmptyRequest::ReadExceptionStatus, data),
+        8 => request_diagnostic(data),
+        11 => request_empty(EmptyRequest::GetCommEventCounter, data),
+        12 => request_empty(EmptyRequest::GetCommEventLog, data),
+        15 => request_multiple(MultipleWriteFunction::Coils, data),
+        16 => request_multiple(MultipleWriteFunction::Registers, data),
+        17 => request_empty(EmptyRequest::ReportServerId, data),
+        20 => request_file_read(data),
+        21 => request_file_write(data),
+        22 => request_mask(data),
+        23 => request_read_write(data),
+        24 => request_fifo(data),
+        43 => request_mei(data),
+        _ => request_other(function, data),
+    }
+}
+
+/// A code with no public function: user-defined, reserved, or unassigned
+/// ([APP] 5, Annex A).
+const fn request_other(function: u8, data: &[u8]) -> Result<Request, RequestError> {
+    if user_defined_function(function) {
+        return Ok(Request::UserDefined {
+            function,
+            data: Span {
+                start: 0,
+                end: data.len(),
+            },
+        });
+    }
+    if reserved_function(function) {
+        return Err(RequestError::ReservedFunctionCode);
+    }
+    Err(RequestError::UnassignedFunctionCode)
+}
+
+fn request_read(function: ReadFunction, data: &[u8]) -> Result<Request, RequestError> {
+    match read_request(function, data) {
+        Ok(range) => Ok(Request::Read { function, range }),
+        Err(error) => Err(read_error(error)),
+    }
+}
+
+const fn read_error(error: ReadError) -> RequestError {
+    match error {
+        ReadError::PduTooLong => RequestError::PduTooLong,
+        ReadError::LengthMismatch => RequestError::LengthMismatch,
+        ReadError::QuantityOutOfRange => RequestError::QuantityOutOfRange,
+        ReadError::AddressOutOfRange => RequestError::AddressOutOfRange,
+    }
+}
+
+fn request_single(function: SingleWriteFunction, data: &[u8]) -> Result<Request, RequestError> {
+    match read_single_write(function, data) {
+        Ok(write) => Ok(Request::SingleWrite(write)),
+        Err(error) => Err(single_error(error)),
+    }
+}
+
+const fn single_error(error: SingleWriteError) -> RequestError {
+    match error {
+        SingleWriteError::PduTooLong => RequestError::PduTooLong,
+        SingleWriteError::LengthMismatch => RequestError::LengthMismatch,
+        SingleWriteError::IllegalCoilValue => RequestError::IllegalCoilValue,
+    }
+}
+
+fn request_empty(request: EmptyRequest, data: &[u8]) -> Result<Request, RequestError> {
+    match read_empty_request(request, data) {
+        Ok(request) => Ok(Request::Empty(request)),
+        Err(EmptyRequestError::PduTooLong) => Err(RequestError::PduTooLong),
+        Err(EmptyRequestError::LengthMismatch) => Err(RequestError::LengthMismatch),
+    }
+}
+
+fn request_diagnostic(data: &[u8]) -> Result<Request, RequestError> {
+    match read_diagnostic_request(data) {
+        Ok(request) => Ok(Request::Diagnostic(request)),
+        Err(error) => Err(diagnostic_error(error)),
+    }
+}
+
+const fn diagnostic_error(error: DiagnosticRequestError) -> RequestError {
+    match error {
+        DiagnosticRequestError::PduTooLong => RequestError::PduTooLong,
+        DiagnosticRequestError::LengthMismatch => RequestError::LengthMismatch,
+        DiagnosticRequestError::ReservedSubfunction => RequestError::ReservedSubfunction,
+        DiagnosticRequestError::IllegalDiagnosticData(sub) => {
+            RequestError::IllegalDiagnosticData(sub)
+        }
+    }
+}
+
+fn request_multiple(function: MultipleWriteFunction, data: &[u8]) -> Result<Request, RequestError> {
+    match read_multiple_write(function, data) {
+        Ok(write) => Ok(Request::MultipleWrite { function, write }),
+        Err(error) => Err(multiple_error(error)),
+    }
+}
+
+const fn multiple_error(error: MultipleWriteError) -> RequestError {
+    match error {
+        MultipleWriteError::PduTooLong => RequestError::PduTooLong,
+        MultipleWriteError::LengthMismatch => RequestError::LengthMismatch,
+        MultipleWriteError::QuantityOutOfRange => RequestError::QuantityOutOfRange,
+        MultipleWriteError::ByteCountMismatch => RequestError::ByteCountMismatch,
+        MultipleWriteError::AddressOutOfRange => RequestError::AddressOutOfRange,
+    }
+}
+
+fn request_file_read(data: &[u8]) -> Result<Request, RequestError> {
+    match read_file_request(data) {
+        Ok(span) => Ok(Request::FileRead(span)),
+        Err(error) => Err(file_read_error(error)),
+    }
+}
+
+const fn file_read_error(error: FileReadError) -> RequestError {
+    match error {
+        FileReadError::PduTooLong => RequestError::PduTooLong,
+        FileReadError::LengthMismatch => RequestError::LengthMismatch,
+        FileReadError::ByteCountOutOfRange => RequestError::ByteCountOutOfRange,
+        FileReadError::ResponseTooLong => RequestError::ResponseTooLong,
+        FileReadError::AddressOutOfRange => RequestError::AddressOutOfRange,
+    }
+}
+
+fn request_file_write(data: &[u8]) -> Result<Request, RequestError> {
+    match read_file_write(data) {
+        Ok(span) => Ok(Request::FileWrite(span)),
+        Err(error) => Err(file_write_error(error)),
+    }
+}
+
+const fn file_write_error(error: FileWriteError) -> RequestError {
+    match error {
+        FileWriteError::PduTooLong => RequestError::PduTooLong,
+        FileWriteError::LengthMismatch => RequestError::LengthMismatch,
+        FileWriteError::ByteCountOutOfRange => RequestError::ByteCountOutOfRange,
+        FileWriteError::AddressOutOfRange => RequestError::AddressOutOfRange,
+    }
+}
+
+fn request_mask(data: &[u8]) -> Result<Request, RequestError> {
+    match read_mask_write(data) {
+        Ok(write) => Ok(Request::MaskWrite(write)),
+        Err(MaskWriteError::PduTooLong) => Err(RequestError::PduTooLong),
+        Err(MaskWriteError::LengthMismatch) => Err(RequestError::LengthMismatch),
+    }
+}
+
+fn request_read_write(data: &[u8]) -> Result<Request, RequestError> {
+    match read_read_write(data) {
+        Ok(write) => Ok(Request::ReadWrite(write)),
+        Err(error) => Err(read_write_error(error)),
+    }
+}
+
+const fn read_write_error(error: ReadWriteError) -> RequestError {
+    match error {
+        ReadWriteError::PduTooLong => RequestError::PduTooLong,
+        ReadWriteError::LengthMismatch => RequestError::LengthMismatch,
+        ReadWriteError::QuantityOutOfRange => RequestError::QuantityOutOfRange,
+        ReadWriteError::ByteCountMismatch => RequestError::ByteCountMismatch,
+        ReadWriteError::AddressOutOfRange => RequestError::AddressOutOfRange,
+    }
+}
+
+fn request_fifo(data: &[u8]) -> Result<Request, RequestError> {
+    match read_fifo_request(data) {
+        Ok(pointer) => Ok(Request::Fifo(pointer)),
+        Err(FifoRequestError::PduTooLong) => Err(RequestError::PduTooLong),
+        Err(FifoRequestError::LengthMismatch) => Err(RequestError::LengthMismatch),
+    }
+}
+
+fn request_mei(data: &[u8]) -> Result<Request, RequestError> {
+    match read_mei_request(data) {
+        Ok(request) => Ok(Request::Mei(request)),
+        Err(error) => Err(mei_error(error)),
+    }
+}
+
+const fn mei_error(error: MeiRequestError) -> RequestError {
+    match error {
+        MeiRequestError::PduTooLong => RequestError::PduTooLong,
+        MeiRequestError::LengthMismatch => RequestError::LengthMismatch,
+        MeiRequestError::DevIdLengthMismatch => RequestError::DevIdLengthMismatch,
+        MeiRequestError::IllegalReadDevIdCode => RequestError::IllegalReadDevIdCode,
+        MeiRequestError::ReservedMeiType => RequestError::ReservedMeiType,
+    }
+}
+
+/// The function byte, start address, quantity and byte count of a Write
+/// Multiple Coils request, then its packed values with the last byte apart.
+pub type CoilsEmitter<'a> = Seq<Seq<PutArray<6>, PutBytes<'a>>, PutArray<1>>;
+
+/// Emit a Write Multiple Coils request (15). `packed` holds the coil
+/// values, eight to a byte, the lowest coil in the least significant bit
+/// ([APP] 6.11). The bits past `quantity` in the last byte are written as
+/// zero, as "Unused bits in the last data byte should be zero-filled".
+/// Quantities outside 1-1968, address spans past 65535 and a `packed` of
+/// any length but the quantity's byte count produce no bytes.
+pub fn encode_write_coils(start: u16, quantity: u16, packed: &[u8]) -> Option<CoilsEmitter<'_>> {
+    if quantity == 0 {
+        return None;
+    }
+    if quantity > 1968 {
+        return None;
+    }
+    if start as u32 + quantity as u32 > 65536 {
+        return None;
+    }
+    let count = (quantity as usize).div_ceil(8);
+    if packed.len() != count {
+        return None;
+    }
+    let last = match byte_at(packed, count - 1) {
+        Some(last) => last,
+        None => return None,
+    };
+    let full = match packed.get(..count - 1) {
+        Some(full) => full,
+        None => return None,
+    };
+    let [s1, s0] = start.to_be_bytes();
+    let [q1, q0] = quantity.to_be_bytes();
+    let head = [15, s1, s0, q1, q0, count as u8];
+    Some(Seq::new(
+        Seq::new(PutArray::new(head), PutBytes::new(full)),
+        PutArray::new([last & coil_mask(quantity)]),
+    ))
+}
+
+/// The bits of the last packed byte that hold coils, by the quantity mod 8:
+/// all eight, or the low one to seven.
+const COIL_MASKS: [u8; 8] = [0xFF, 0x01, 0x03, 0x07, 0x0F, 0x1F, 0x3F, 0x7F];
+
+/// The bits of the last packed byte that hold coils.
+const fn coil_mask(quantity: u16) -> u8 {
+    COIL_MASKS[(quantity % 8) as usize]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1749,6 +2165,195 @@ mod tests {
                     assert!(matches!(frame(&bytes[..end]), Frame::Adu { end: n, .. } if n == end));
                 }
                 _ => assert!(matches!(frame(&bytes), Frame::LengthTooLarge(n) if n == length)),
+            }
+        }
+    }
+
+    #[test]
+    fn every_function_code_reads_as_the_application_protocol_classes_it() {
+        for function in 0_u8..=255 {
+            let result = read_pdu(&[function]);
+            match function {
+                0 | 128..=255 => {
+                    assert!(
+                        matches!(result, Err(RequestError::InvalidFunctionCode(f)) if f == function)
+                    );
+                }
+                65..=72 | 100..=110 => assert!(matches!(
+                    result,
+                    Ok(Request::UserDefined { function: f, data: Span { start: 0, end: 0 } })
+                        if f == function
+                )),
+                9 | 10 | 13 | 14 | 41 | 42 | 90 | 91 | 125..=127 => {
+                    assert!(matches!(result, Err(RequestError::ReservedFunctionCode)));
+                }
+                1..=8 | 11 | 12 | 15..=17 | 20..=24 | 43 => {
+                    assert!(!matches!(
+                        result,
+                        Err(RequestError::InvalidFunctionCode(_)
+                            | RequestError::ReservedFunctionCode
+                            | RequestError::UnassignedFunctionCode)
+                    ));
+                }
+                _ => assert!(matches!(result, Err(RequestError::UnassignedFunctionCode))),
+            }
+        }
+        assert!(matches!(read_pdu(&[]), Err(RequestError::Empty)));
+        assert!(matches!(read_pdu(&[0; 254]), Err(RequestError::PduTooLong)));
+        assert!(matches!(
+            read_pdu(&[100, 1, 2, 3]),
+            Ok(Request::UserDefined {
+                function: 100,
+                data: Span { start: 0, end: 3 }
+            })
+        ));
+    }
+
+    #[test]
+    fn whole_requests_read_as_their_function_readers_read_them() {
+        // [APP] 6.1, 6.5, 6.16 and 6.18 examples.
+        assert!(matches!(
+            read_pdu(&[1, 0, 0x13, 0, 0x13]),
+            Ok(Request::Read { function: ReadFunction::Coils, range })
+                if range == ReadRange::new(0x13, 0x13)
+        ));
+        assert!(matches!(
+            read_pdu(&[5, 0, 0xAC, 0xFF, 0]),
+            Ok(Request::SingleWrite(SingleWriteRequest::Coil {
+                address: 0xAC,
+                on: true
+            }))
+        ));
+        assert!(matches!(
+            read_pdu(&[5, 0, 0xAC, 0x12, 0]),
+            Err(RequestError::IllegalCoilValue)
+        ));
+        assert!(matches!(
+            read_pdu(&[22, 0, 4, 0, 0xF2, 0, 0x25]),
+            Ok(Request::MaskWrite(write)) if write == MaskWrite::new(4, 0xF2, 0x25)
+        ));
+        assert!(matches!(
+            read_pdu(&[24, 4, 0xDE]),
+            Ok(Request::Fifo(0x04DE))
+        ));
+        assert!(matches!(
+            read_pdu(&[7]),
+            Ok(Request::Empty(EmptyRequest::ReadExceptionStatus))
+        ));
+        assert!(matches!(
+            read_pdu(&[7, 0]),
+            Err(RequestError::LengthMismatch)
+        ));
+    }
+
+    #[test]
+    fn file_writes_read_whole_sub_requests_and_check_their_addresses() {
+        // [APP] 6.15 example: file 4, record 7, three registers.
+        let data = [
+            0x0D, 6, 0, 4, 0, 7, 0, 3, 0x06, 0xAF, 0x04, 0xBE, 0x10, 0x0D,
+        ];
+        assert_eq!(read_file_write(&data).unwrap(), Span { start: 1, end: 14 });
+        let mut pdu = [0; 15];
+        pdu[0] = 21;
+        pdu[1..].copy_from_slice(&data);
+        assert!(matches!(
+            read_pdu(&pdu),
+            Ok(Request::FileWrite(Span { start: 1, end: 14 }))
+        ));
+        // The record length claims four registers: the sub-request runs past the data.
+        let short = [
+            0x0D, 6, 0, 4, 0, 7, 0, 4, 0x06, 0xAF, 0x04, 0xBE, 0x10, 0x0D,
+        ];
+        assert!(matches!(
+            read_file_write(&short),
+            Err(FileWriteError::LengthMismatch)
+        ));
+        // Reference type 5 and file 0 are refused as addresses.
+        let mut bad = data;
+        bad[1] = 5;
+        assert!(matches!(
+            read_file_write(&bad),
+            Err(FileWriteError::AddressOutOfRange)
+        ));
+        let mut zero = data;
+        zero[3] = 0;
+        assert!(matches!(
+            read_file_write(&zero),
+            Err(FileWriteError::AddressOutOfRange)
+        ));
+        // Record 9998 with three registers passes the last record.
+        let mut late = data;
+        late[4] = 0x27;
+        late[5] = 0x0E;
+        assert!(matches!(
+            read_file_write(&late),
+            Err(FileWriteError::AddressOutOfRange)
+        ));
+        assert!(matches!(
+            read_file_write(&[8]),
+            Err(FileWriteError::ByteCountOutOfRange)
+        ));
+        assert!(matches!(
+            read_file_write(&[252]),
+            Err(FileWriteError::ByteCountOutOfRange)
+        ));
+        assert!(matches!(
+            read_file_write(&[]),
+            Err(FileWriteError::LengthMismatch)
+        ));
+        // Two sub-requests, then a trailing head too short to be one.
+        let two = [
+            0x14, 6, 0, 1, 0, 0, 0, 1, 0, 1, 6, 0, 2, 0, 0, 0, 1, 0, 2, 9, 9,
+        ];
+        assert!(matches!(
+            read_file_write(&two),
+            Err(FileWriteError::LengthMismatch)
+        ));
+        let mut whole = [0; 19];
+        whole.copy_from_slice(&two[..19]);
+        whole[0] = 18;
+        assert_eq!(read_file_write(&whole).unwrap(), Span { start: 1, end: 19 });
+    }
+
+    #[test]
+    fn coil_writes_zero_the_unused_bits_of_their_last_byte() {
+        // [APP] 6.11 example: ten coils from coil 20, CD 01.
+        let emitter = encode_write_coils(19, 10, &[0xCD, 0x01]).unwrap();
+        assert_eq!(emit_in(emitter, 64), [15, 0, 0x13, 0, 0x0A, 2, 0xCD, 0x01]);
+        let emitter = encode_write_coils(19, 10, &[0xCD, 0xFF]).unwrap();
+        assert_eq!(emit_in(emitter, 64), [15, 0, 0x13, 0, 0x0A, 2, 0xCD, 0x03]);
+        for room in 1..9 {
+            let emitter = encode_write_coils(19, 10, &[0xCD, 0xFF]).unwrap();
+            assert_eq!(
+                emit_in(emitter, room),
+                [15, 0, 0x13, 0, 0x0A, 2, 0xCD, 0x03]
+            );
+        }
+        let emitter = encode_write_coils(0, 16, &[0xFF, 0xFF]).unwrap();
+        assert_eq!(emit_in(emitter, 64), [15, 0, 0, 0, 16, 2, 0xFF, 0xFF]);
+        assert!(encode_write_coils(0, 0, &[]).is_none());
+        assert!(encode_write_coils(0, 1969, &[0; 247]).is_none());
+        assert!(encode_write_coils(65535, 2, &[0]).is_none());
+        assert!(encode_write_coils(0, 9, &[0]).is_none());
+        for quantity in 1_u16..=1968 {
+            let count = usize::from(quantity).div_ceil(8);
+            let packed = [0xFF; 246];
+            let wire = emit_in(
+                encode_write_coils(7, quantity, &packed[..count]).unwrap(),
+                300,
+            );
+            assert_eq!(wire.len(), 6 + count);
+            let read = read_pdu(&wire);
+            assert!(matches!(
+                read,
+                Ok(Request::MultipleWrite {
+                    function: MultipleWriteFunction::Coils,
+                    write: MultipleWrite { start: 7, quantity: q, .. },
+                }) if q == quantity
+            ));
+            let used = quantity % 8;
+            if used != 0 {
+                assert_eq!(wire[wire.len() - 1], (1_u8 << used) - 1);
             }
         }
     }
