@@ -599,16 +599,106 @@ const fn fixed_sum(outgoing: &Outgoing, header_len: usize) -> u64 {
         + (outgoing.urgent as u64)
 }
 
-/// The checksum so far of `header`, written by `put_header` for
-/// `outgoing`, before a payload of `payload` octets over `network`: the
-/// pseudo-header and the fixed header added as the numbers they hold
-/// (`pseudo_sum`, `fixed_sum`), the octets after the fixed header summed
-/// where they are. `header` is at least 20 octets, and with the payload at
-/// most `max_segment_len(network)`.
-fn header_sum(network: &Network, outgoing: &Outgoing, header: &[u8], payload: usize) -> Internet {
-    let length = header.len();
-    let rest = u64::from(!internet(&header[FIXED_LEN..]));
-    Internet::of_total(pseudo_sum(network, length + payload) + fixed_sum(outgoing, length) + rest)
+/// `sum` as it adds to a checksum when its words start at octet `at`: as
+/// it is from an even octet, and times 256 from an odd one, where each
+/// octet moves to the other half of its word, which is a number equal,
+/// modulo 65535, to the sum of the words there (RFC 1071 section 2(B):
+/// 2^16 is 1 more than a multiple of 65535). `sum` is below 2^48.
+const fn weigh(sum: u64, at: usize) -> u64 {
+    if at.is_multiple_of(2) { sum } else { sum * 256 }
+}
+
+/// The first word of an MSS option: kind 2, length 4.
+const MSS_HEAD: u64 = 0x0204;
+/// The first word of a Window Scale option: kind 3, length 3.
+const WINDOW_SCALE_HEAD: u64 = 0x0303;
+/// The first word of a Timestamps option: kind 8, length 10.
+const TIMESTAMPS_HEAD: u64 = 0x080a;
+/// The only word of a SACK-Permitted option: kind 4, length 2.
+const SACK_PERMITTED_HEAD: u64 = 0x0402;
+/// The first word of a SACK option less its length: kind 5.
+const SACK_HEAD: u64 = 0x0500;
+
+/// The SACK option of `options`, which holds `count` blocks, 1 to 4, as a
+/// number equal, modulo 65535, to the sum of its 16-bit words from an even
+/// octet: its kind and length, and each block's edges added whole.
+const fn sack_sum(options: &Summary, count: usize) -> u64 {
+    let mut sum = SACK_HEAD + 2 + 8 * (count as u64);
+    let mut block = 0;
+    while block < count {
+        sum += (options.sack[block].left as u64) + (options.sack[block].right as u64);
+        block += 1;
+    }
+    sum
+}
+
+/// The options `put_options` writes for `options`, from octet 20 on, as a
+/// number equal, modulo 65535, to the sum of their 16-bit words, and where
+/// they end: each option's kind, length and values added whole, as from
+/// an even octet, and weighed by where it starts (`weigh`). Nothing is
+/// read back from the octets written. `options` holds at most four SACK
+/// blocks.
+const fn options_sum(options: &Summary) -> (u64, usize) {
+    // Each field copied out before it is matched: no borrow of `options`
+    // is held across the steps.
+    let mss = options.mss;
+    let window_scale = options.window_scale;
+    let timestamps = options.timestamps;
+    let sack_permitted = options.sack_permitted;
+    let sack_len = options.sack_len;
+    let mut sum = 0;
+    let mut at = FIXED_LEN;
+    if let Some(mss) = mss {
+        sum += MSS_HEAD + (mss as u64);
+        at += 4;
+    }
+    if let Some(shift) = window_scale {
+        sum += weigh(WINDOW_SCALE_HEAD + (shift as u64) * 256, at);
+        at += 3;
+    }
+    if let Some(stamps) = timestamps {
+        sum += weigh(
+            TIMESTAMPS_HEAD + (stamps.value as u64) + (stamps.echo as u64),
+            at,
+        );
+        at += 10;
+    }
+    if matches!(sack_permitted, Permitted::Yes) {
+        sum += weigh(SACK_PERMITTED_HEAD, at);
+        at += 2;
+    }
+    if sack_len > 0 {
+        let count = sack_len as usize;
+        sum += weigh(sack_sum(options, count), at);
+        at += 2 + 8 * count;
+    }
+    (sum, at)
+}
+
+/// The checksum so far of a header of `length` octets `put_header` writes
+/// for `outgoing` with the option octets `extra` after its own, before a
+/// payload of `payload` octets over `network`: the pseudo-header, the fixed
+/// header and the options added as the numbers they hold (`pseudo_sum`,
+/// `fixed_sum`, `options_sum`), `extra` summed where it is, and the padding
+/// zeros adding nothing. Nothing is read back from the header. `length`
+/// is a multiple of 4 below 64 that holds the options and `extra`, and with
+/// the payload at most `max_segment_len(network)`.
+fn header_sum(
+    network: &Network,
+    outgoing: &Outgoing,
+    extra: &[u8],
+    length: usize,
+    payload: usize,
+) -> Internet {
+    let (options, end) = options_sum(&outgoing.options);
+    let rest = if extra.is_empty() {
+        0
+    } else {
+        weigh(u64::from(!internet(extra)), end)
+    };
+    Internet::of_total(
+        pseudo_sum(network, length + payload) + fixed_sum(outgoing, length) + options + rest,
+    )
 }
 
 /// The header and option area of `outgoing` over `network`, its checksum
@@ -641,7 +731,7 @@ pub fn encode_with(
     };
     let mut bytes = [0u8; HEADER_MAX];
     put_header(&mut bytes, outgoing, extra, header_len);
-    let mut sum = header_sum(network, outgoing, &bytes[..header_len], payload.len());
+    let mut sum = header_sum(network, outgoing, extra, header_len, payload.len());
     sum.run(payload);
     put16(&mut bytes, 16, sum.value());
     Some(Header {
@@ -678,7 +768,7 @@ pub fn begin(
         None => return None,
     }
     put_header(header, outgoing, extra, length);
-    Some(header_sum(network, outgoing, header, payload))
+    Some(header_sum(network, outgoing, extra, length, payload))
 }
 
 /// Writes the checksum `sum`, over the pseudo-header, the header and the

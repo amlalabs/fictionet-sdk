@@ -35,6 +35,13 @@ public import FictionetProtoTcp.Groups.segment_put_options_loop
 public import FictionetProtoTcp.Groups.segment_header_len
 public import FictionetProtoTcp.Groups.segment_put_header_loop0
 public import FictionetProtoTcp.Groups.segment_fixed_sum
+public import FictionetProtoTcp.Groups.segment_weigh
+public import FictionetProtoTcp.Groups.segment_MSS_HEAD
+public import FictionetProtoTcp.Groups.segment_WINDOW_SCALE_HEAD
+public import FictionetProtoTcp.Groups.segment_TIMESTAMPS_HEAD
+public import FictionetProtoTcp.Groups.segment_SACK_PERMITTED_HEAD
+public import FictionetProtoTcp.Groups.segment_SACK_HEAD
+public import FictionetProtoTcp.Groups.segment_sack_sum_loop
 public import FictionetProtoTcp.Groups.segment_seal
 public import FictionetProtoTcp.Groups.tcp_HEADER_LEN
 public import FictionetProtoTcp.Groups.tcp_MAX_OPTIONS
