@@ -281,6 +281,47 @@ theorem a_encoded : (SignatureBase.encodeFormText (SignatureBase.decodeUtf8
   StructuredFields.ItemWithin => HttpsigInterface.minimum_rfc
   StructuredFields.ParametersWithin => HttpsigInterface.minimum_rfc
   StructuredFields.BareWithin => HttpsigInterface.minimum_rfc
+  -- Combining field lines (RFC 9651 §4.2): signature::value::combine_signature_lines does it
+  -- for MessageSignatures::parse, proved only against a model in this folder
+  -- (SignatureSections.lean), not against the spec.
+  StructuredFields.combine => not covered
+  -- Ignoring unknown Dictionary members: the crate has no code for it; callers pick members.
+  StructuredFields.knownMembers => not covered
+  -- Access by key: signature::lookup is proved only against the arena chain model.
+  StructuredFields.byKey => not covered
+  -- Field lines: the crate writes field values, not field lines; no code.
+  StructuredFields.emitFieldLine => not covered
+  -- Signature-Input members (RFC 9421 §4.1): signature::parse_signature_input runs
+  -- sf::parse_unique_dictionary and the metadata and component validators, none proved
+  -- against decodeInput, decodeComponent or validateInput.
+  SignatureBase.decodeInput => not covered
+  SignatureBase.decodeComponent => not covered
+  SignatureBase.validateInput => not covered
+  -- Signature members (RFC 9421 §4.2) and the sections of a message: signature::parse_signature
+  -- and sections::MessageSignatures::parse are not proved against these; the duplicate-label
+  -- refusal of sf::parse_unique_dictionary has no proof.
+  SignatureBase.decodeSignature => not covered
+  SignatureBase.decodeFieldLine => not covered
+  SignatureBase.decodeFieldSection => not covered
+  SignatureBase.pairFields => not covered
+  SignatureBase.parseSignatureSections => not covered
+  -- The Signature-Input value and its parameters: SignatureInputs::write is write_node, covered
+  -- for RFC 9651 by field_rfc, with no proof relating it to these renderings.
+  SignatureBase.renderSignatureInput => not covered
+  SignatureBase.parameterLineValue => not covered
+  SignatureBase.renderComponent => not covered
+  -- The signature base (RFC 9421 §2.5): SignatureInput::write_base is proved only under
+  -- component-resolution hypotheses defined in this folder (SignatureRefinement.lean).
+  SignatureBase.signatureBase => not covered
+  SignatureBase.lines => not covered
+  -- Component value normalization (RFC 9421 §2.1, §2.2): proved only against models in this
+  -- folder (FieldNormalization.lean, SignatureLowercase.lean).
+  SignatureBase.unfold => not covered
+  SignatureBase.trimOWS => not covered
+  SignatureBase.lowercase => not covered
+  -- Accept-Signature (RFC 9421 §5): the crate has no code for it.
+  SignatureBase.parseAcceptSignature => not covered
+  SignatureBase.decodeRequest => not covered
   -- A proof helper of the spec (its comment: "States no RFC rule").
   StructuredFields.BareBoundary => not covered
   -- A proof helper of the spec (its comment: "States no RFC rule").
