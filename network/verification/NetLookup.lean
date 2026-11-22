@@ -191,19 +191,19 @@ theorem from_u8 (x : U8) : core.convert.num.FromU32U8.from x = UScalar.cast .U32
 /-- An IPv4 address sits in the top 32 bits of the 128-bit value the trees
 read; an IPv6 address fills it. -/
 def aligned : fictionet_core.addresses.Address → Nat
-  | .V4 v => v.val * 2 ^ 96
-  | .V6 v => v.val
+  | .V4 v => (core.num.U32.from_be_bytes v).val * 2 ^ 96
+  | .V6 v => (core.num.U128.from_be_bytes v).val
 
 theorem aligned_spec (a : fictionet_core.addresses.Address) :
     fictionet_network.lookup.aligned a ⦃ x => x.val = aligned a ⦄ := by
   unfold fictionet_network.lookup.aligned
   cases a with
   | V4 v =>
-    step as ⟨i, hi⟩
+    simp only [lift, bind_ok]
     step as ⟨i1, hi1, _⟩
-    rw [hi1, hi]
+    rw [hi1]
     simp only [U32.cast_U128_val_eq, Nat.shiftLeft_eq, aligned]
-    have := v.hBounds
+    have := (core.num.U32.from_be_bytes v).hBounds
     apply Nat.mod_eq_of_lt
     simp only [U128.size] at *
     scalar_tac

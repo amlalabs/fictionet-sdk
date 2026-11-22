@@ -29,9 +29,9 @@ def config.Config.gateway
   if ipv6
   then
     let i ← Array.index_usize self.gateways6.items «at»
-    ok (fictionet_core.addresses.Address.V6 i)
+    fictionet_core.addresses.Address.v6 i
   else
     let i ← Array.index_usize self.gateways4.items «at»
-    ok (fictionet_core.addresses.Address.V4 i)
+    fictionet_core.addresses.Address.v4 i
 
 end fictionet_engine_ip

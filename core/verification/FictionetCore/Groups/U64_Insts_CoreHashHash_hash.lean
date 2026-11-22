@@ -21,7 +21,6 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_core
-
 /-- [core::hash::impls::{impl core::hash::Hash for u64}::hash]:
     Source: '/rustc/library/core/src/hash/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/hash/mod.rs'
     Name pattern: [core::hash::impls::{core::hash::Hash<u64>}::hash]

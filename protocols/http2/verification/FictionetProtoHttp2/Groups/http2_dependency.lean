@@ -11,7 +11,8 @@ public import FictionetProtoHttp2.Groups.http2_Error
 public import FictionetProtoHttp2.Groups.http2_Dependency
 public import FictionetProtoHttp2.Groups.http2_setting_fault
 public import FictionetProtoHttp2.Groups.http2_SettingList
-public import FictionetProtoHttp2.Groups.http2_FrameHeader_fields
+public import FictionetProtoHttp2.Groups.http2_padded
+public import FictionetProtoHttp2.Groups.http2_stream_allowed
 public import FictionetProtoHttp2.Groups.http2_pad_fault
 public import FictionetProtoHttp2.Groups.http2_HeaderParser_advance_byte
 public import FictionetProtoHttp2.Groups.http2_HeaderParser_Insts_Fictionet_coreSourceResultFedFrameHeaderError_next
@@ -70,22 +71,12 @@ def http2.FrameParser.begin_body
         let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
         match cf3 with
         | core.ops.control_flow.ControlFlow.Continue val3 =>
-          let b ←
-            match self.seen.kind with
-            | 0#uscalar => ok true
-            | 1#uscalar => ok true
-            | 5#uscalar => ok true
-            | _ => ok false
+          let b ← http2.padded self.seen.kind self.seen.flags
           let padding ←
             if b
             then
-              do
-              let i1 ← lift (self.seen.flags &&& 8#u8)
-              if i1 != 0#u8
-              then
-                ok (some ({ start := val1, «end» := val } :
-                  fictionet_codec.parse.Span))
-              else ok none
+              ok (some ({ start := val1, «end» := val } :
+                fictionet_codec.parse.Span))
             else ok none
           match self.seen.kind with
           | 0#uscalar =>
@@ -442,52 +433,28 @@ def http2.FrameParser.advance_byte
     | http2.State.Fields =>
       if self.fields_read = 0#usize
       then
-        let b ←
-          match self.seen.kind with
-          | 0#uscalar => ok true
-          | 1#uscalar => ok true
-          | 5#uscalar => ok true
-          | _ => ok false
+        let b ← http2.padded self.seen.kind self.seen.flags
         if b
         then
-          let i ← lift (self.seen.flags &&& 8#u8)
-          if i != 0#u8
-          then
-            let i1 ← lift (core.convert.num.FromUsizeU8.from byte)
-            let o1 ← http2.pad_fault self.seen.length self.want i1
-            match o1 with
-            | none =>
-              let o2 ← lift (Usize.checked_add self.fields_read 1#usize)
-              let r1 ← core.option.Option.ok_or o2 http2.Error.Length
-              let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-              match cf1 with
-              | core.ops.control_flow.ControlFlow.Continue val1 =>
-                http2.FrameParser.advance
-                  { self with fields_read := val1, read := val, pad := i1 }
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r2 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    Unit (core.convert.FromSame http2.Error) residual
-                ok (r2, { self with read := val, pad := i1 })
-            | some fault =>
-              ok (core.result.Result.Err fault,
-                { self with read := val, pad := i1 })
-          else
-            let i1 ← self.fields <<< 8#i32
-            let i2 ← lift (core.convert.num.FromU64U8.from byte)
-            let i3 ← lift (i1 ||| i2)
-            let o1 ← lift (Usize.checked_add self.fields_read 1#usize)
-            let r1 ← core.option.Option.ok_or o1 http2.Error.Length
+          let i ← lift (core.convert.num.FromUsizeU8.from byte)
+          let o1 ← http2.pad_fault self.seen.length self.want i
+          match o1 with
+          | none =>
+            let o2 ← lift (Usize.checked_add self.fields_read 1#usize)
+            let r1 ← core.option.Option.ok_or o2 http2.Error.Length
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
             match cf1 with
             | core.ops.control_flow.ControlFlow.Continue val1 =>
               http2.FrameParser.advance
-                { self with fields := i3, fields_read := val1, read := val }
+                { self with fields_read := val1, read := val, pad := i }
             | core.ops.control_flow.ControlFlow.Break residual =>
               let r2 ←
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                   Unit (core.convert.FromSame http2.Error) residual
-              ok (r2, { self with fields := i3, read := val })
+              ok (r2, { self with read := val, pad := i })
+          | some fault =>
+            ok (core.result.Result.Err fault,
+              { self with read := val, pad := i })
         else
           let i ← self.fields <<< 8#i32
           let i1 ← lift (core.convert.num.FromU64U8.from byte)
@@ -532,11 +499,11 @@ def http2.FrameParser.advance_byte
           let i4 ← i2 >>> 32#i32
           let i5 ← lift (UScalar.cast .U16 i4)
           let i6 ← lift (UScalar.cast .U32 i2)
-          let o1 ← http2.setting_fault i5 i6
-          match o1 with
+          let fault ← http2.setting_fault i5 i6
+          match fault with
           | none =>
-            let o2 ← lift (Usize.checked_sub self.left 1#usize)
-            let r1 ← core.option.Option.ok_or o2 http2.Error.Length
+            let o1 ← lift (Usize.checked_sub self.left 1#usize)
+            let r1 ← core.option.Option.ok_or o1 http2.Error.Length
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
             match cf1 with
             | core.ops.control_flow.ControlFlow.Continue val1 =>
@@ -556,9 +523,9 @@ def http2.FrameParser.advance_byte
               ok (r2,
                 { self with setting := 0#u64, setting_read := 0#u8, read := val
                 })
-          | some fault =>
-            ok (core.result.Result.Err fault,
-              { self with setting := i2, setting_read := i3, read := val })
+          | some fault1 =>
+            ok (core.result.Result.Err fault1,
+              { self with setting := 0#u64, setting_read := 0#u8, read := val })
         else
           let o1 ← lift (Usize.checked_sub self.left 1#usize)
           let r1 ← core.option.Option.ok_or o1 http2.Error.Length

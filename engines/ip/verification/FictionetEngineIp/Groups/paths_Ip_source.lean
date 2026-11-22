@@ -46,11 +46,13 @@ def paths.Ip.source
     let o ← config.Config.first_local4 self.config
     match o with
     | none => ok none
-    | some a => ok (some (fictionet_core.addresses.Address.V4 a))
+    | some a => let a1 ← fictionet_core.addresses.Address.v4 a
+                ok (some a1)
   | fictionet_core.addresses.Address.V6 _ =>
     let o ← addresses.Addresses.first_source self.addresses
     match o with
     | none => ok none
-    | some a => ok (some (fictionet_core.addresses.Address.V6 a))
+    | some a => let a1 ← fictionet_core.addresses.Address.v6 a
+                ok (some a1)
 
 end fictionet_engine_ip

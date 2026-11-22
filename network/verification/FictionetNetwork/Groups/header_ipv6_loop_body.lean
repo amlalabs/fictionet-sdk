@@ -69,6 +69,7 @@ def header.ipv6
     then ok none
     else
       let value ← header.ipv6_loop bytes 0#u128 24#usize
-      ok (some (fictionet_core.addresses.Address.V6 value))
+      let a ← fictionet_core.addresses.Address.v6 value
+      ok (some a)
 
 end fictionet_network
