@@ -76,9 +76,14 @@ def Fresh (B : LB) (q : Bytes) (s : MS) : Prop :=
   s.started = false → B.words = true → s.spaces < 2 → bSP ∉ q.drop s.wordsAt
 
 /-- A scanner ready for more octets after `q`: it looked at all of them and
-nothing settles the section yet. -/
+nothing settles the section yet. Between scans it is not in the bare-CR phase
+right after a CR (the loop leaves that phase at the next octet), it found at
+most two SP, and it searched no SP of a start-line it does not judge by its
+words. -/
 def Ready (B : LB) (q : Bytes) (s : MS) : Prop :=
-  Abs B q s ∧ NoDec B q q.length ∧ Fresh B q s
+  Abs B q s ∧ NoDec B q q.length ∧ Fresh B q s ∧
+    (s.phase = .bare → q.getLast? ≠ some bCR) ∧ s.spaces ≤ 2 ∧
+    (s.started = false → B.words = false → s.wordsAt = s.line)
 
 /-- What the model found, in the reference's terms. -/
 def foundOf (B : LB) (r : Out × MS) : Out × Option MRow × List MRow :=
@@ -94,8 +99,8 @@ theorem ready_new (B : LB) : Ready B [] (MS.new B.startLine) := by
   · cases h : B.startLine <;>
       simp [PhaseOk, MS.new, skipped, started, sec, fieldStart, off, proper, fieldLines,
         placed, WordsOk, sps, range, startLength, h]
-  · intro _ _ _
-    simp [MS.new]
+  · refine ⟨fun _ _ _ => by simp [MS.new], fun h => by simp [MS.new] at h, by simp [MS.new],
+      fun _ _ => rfl⟩
 
 #print axioms ready_new
 
