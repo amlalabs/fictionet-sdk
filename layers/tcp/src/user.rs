@@ -58,10 +58,13 @@ pub enum Receive {
 #[must_use]
 pub const fn invalid_remote(network: &Network) -> bool {
     match *network {
+        // 224.0.0.0/4 (multicast) or 255.255.255.255 (limited broadcast).
         Network::V4 { destination, .. } => {
-            ((destination >> 28) == 0xe) | (destination == 0xffff_ffff)
+            ((0xe000_0000 <= destination) & (destination < 0xf000_0000))
+                | (destination == 0xffff_ffff)
         }
-        Network::V6 { destination, .. } => (destination >> 120) == 0xff,
+        // ff00::/8.
+        Network::V6 { destination, .. } => 0xff00_0000_0000_0000_0000_0000_0000_0000 <= destination,
     }
 }
 
@@ -83,6 +86,93 @@ pub const fn unspecified_remote(network: &Network) -> bool {
     match *network {
         Network::V4 { destination, .. } => destination == 0,
         Network::V6 { destination, .. } => destination == 0,
+    }
+}
+
+impl<B> Conn<B> {
+    /// The refusal of an active OPEN to `ends` (section 3.10.1), or `None`
+    /// when it is carried out: "error: connection already exists" in every
+    /// state but CLOSED and LISTEN, "error: remote socket unspecified"
+    /// without a remote socket, and MUST-46's rejection of a broadcast or
+    /// multicast remote.
+    #[must_use]
+    pub const fn open_active_refusal(&self, ends: &Ends) -> Option<CallError> {
+        let state = self.state;
+        if !matches!(state, State::Closed | State::Listen) {
+            return Some(CallError::ConnectionAlreadyExists);
+        }
+        if (ends.remote_port == 0) | unspecified_remote(&ends.network) {
+            return Some(CallError::RemoteSocketUnspecified);
+        }
+        if invalid_remote(&ends.network) {
+            return Some(CallError::InvalidRemote);
+        }
+        None
+    }
+
+    /// The refusal of a passive OPEN (section 3.10.1), or `None` in CLOSED:
+    /// "error: remote socket unspecified" in LISTEN, "error: connection
+    /// already exists" in the states after.
+    #[must_use]
+    pub const fn open_passive_refusal(&self) -> Option<CallError> {
+        let state = self.state;
+        match state {
+            State::Closed => None,
+            State::Listen => Some(CallError::RemoteSocketUnspecified),
+            _ => Some(CallError::ConnectionAlreadyExists),
+        }
+    }
+
+    /// The refusal of a SEND (section 3.10.2), or `None` where it is
+    /// queued: "error: connection closing" after CLOSE and in the states
+    /// after this end's FIN, "error: connection does not exist" in CLOSED,
+    /// "error: remote socket unspecified" in LISTEN.
+    #[must_use]
+    pub const fn send_refusal(&self) -> Option<CallError> {
+        let fin = self.send.fin;
+        if !matches!(fin, Fin::None) {
+            return Some(CallError::ConnectionClosing);
+        }
+        let state = self.state;
+        match state {
+            State::SynSent | State::SynReceived | State::Established | State::CloseWait => None,
+            State::Closed => Some(CallError::ConnectionDoesNotExist),
+            State::Listen => Some(CallError::RemoteSocketUnspecified),
+            _ => Some(CallError::ConnectionClosing),
+        }
+    }
+
+    /// The refusal of a CLOSE (section 3.10.4), or `None` where it is
+    /// carried out: "error: connection closing" after an earlier CLOSE
+    /// and in the states after this end's FIN, "error: connection does not
+    /// exist" in CLOSED.
+    #[must_use]
+    pub const fn close_refusal(&self) -> Option<CallError> {
+        let fin = self.send.fin;
+        if !matches!(fin, Fin::None) {
+            return Some(CallError::ConnectionClosing);
+        }
+        let state = self.state;
+        match state {
+            State::Closed => Some(CallError::ConnectionDoesNotExist),
+            State::Listen
+            | State::SynSent
+            | State::SynReceived
+            | State::Established
+            | State::CloseWait => None,
+            _ => Some(CallError::ConnectionClosing),
+        }
+    }
+
+    /// The refusal of an ABORT (section 3.10.5), or `None`: "error:
+    /// connection does not exist" in CLOSED alone.
+    #[must_use]
+    pub const fn abort_refusal(&self) -> Option<CallError> {
+        let state = self.state;
+        match state {
+            State::Closed => Some(CallError::ConnectionDoesNotExist),
+            _ => None,
+        }
     }
 }
 
@@ -133,14 +223,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// `InvalidRemote` for a broadcast or multicast remote (MUST-46).
     pub fn open_active(&mut self, ends: Ends, iss: u32, now: u64) -> Result<(), CallError> {
         self.owes = true;
-        if !matches!(self.state, State::Closed | State::Listen) {
-            return Err(CallError::ConnectionAlreadyExists);
-        }
-        if (ends.remote_port == 0) | unspecified_remote(&ends.network) {
-            return Err(CallError::RemoteSocketUnspecified);
-        }
-        if invalid_remote(&ends.network) {
-            return Err(CallError::InvalidRemote);
+        if let Some(e) = self.open_active_refusal(&ends) {
+            return Err(e);
         }
         self.ends = ends;
         self.opened = Opened::Active;
@@ -165,10 +249,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// "If the remote socket was not specified, then return "error: remote
     /// socket unspecified""), `ConnectionAlreadyExists` in the states after.
     pub const fn open_passive(&mut self, port: u16, bound: Bound) -> Result<(), CallError> {
-        match self.state {
-            State::Closed => {}
-            State::Listen => return Err(CallError::RemoteSocketUnspecified),
-            _ => return Err(CallError::ConnectionAlreadyExists),
+        if let Some(e) = self.open_passive_refusal() {
+            return Err(e);
         }
         self.ends.local_port = port;
         self.ends.remote_port = 0;
@@ -212,17 +294,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// in LISTEN.
     pub fn send(&mut self, data: &[u8]) -> Result<usize, CallError> {
         self.owes = true;
-        if !matches!(self.send.fin, Fin::None) {
-            return Err(CallError::ConnectionClosing);
+        if let Some(e) = self.send_refusal() {
+            return Err(e);
         }
-        match self.state {
-            State::SynSent | State::SynReceived | State::Established | State::CloseWait => {
-                Ok(self.send.buffer.write(data))
-            }
-            State::Closed => Err(CallError::ConnectionDoesNotExist),
-            State::Listen => Err(CallError::RemoteSocketUnspecified),
-            _ => Err(CallError::ConnectionClosing),
-        }
+        Ok(self.send.buffer.write(data))
     }
 
     /// What a RECEIVE finds now (section 3.10.3).
@@ -281,36 +356,27 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// an earlier CLOSE.
     pub const fn close(&mut self) -> Result<(), CallError> {
         self.owes = true;
-        if !matches!(self.send.fin, Fin::None) {
-            return Err(CallError::ConnectionClosing);
+        if let Some(e) = self.close_refusal() {
+            return Err(e);
         }
-        match self.state {
-            State::Closed => Err(CallError::ConnectionDoesNotExist),
-            State::Listen | State::SynSent => {
-                self.close_row();
-                Ok(())
-            }
-            State::CloseWait => {
-                self.send.fin = Fin::Queued;
-                self.changed = true;
-                Ok(())
-            }
+        let state = self.state;
+        match state {
+            State::Listen | State::SynSent => self.close_row(),
             State::SynReceived => {
                 self.send.fin = Fin::Queued;
                 if self.send.buffer.len == 0 {
                     self.state = State::FinWait1;
                 }
-                self.changed = true;
-                Ok(())
             }
             State::Established => {
                 self.send.fin = Fin::Queued;
                 self.state = State::FinWait1;
-                self.changed = true;
-                Ok(())
             }
-            _ => Err(CallError::ConnectionClosing),
+            // CLOSE-WAIT: the FIN is queued, and LAST-ACK follows it.
+            _ => self.send.fin = Fin::Queued,
         }
+        self.changed = true;
+        Ok(())
     }
 
     /// ABORT (section 3.10.5): the row CLOSED, its buffers flushed. In
@@ -323,15 +389,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// `ConnectionDoesNotExist` in CLOSED.
     pub const fn abort(&mut self) -> Result<(), CallError> {
         self.owes = true;
-        let sends = match self.state {
-            State::Closed => return Err(CallError::ConnectionDoesNotExist),
+        if let Some(e) = self.abort_refusal() {
+            return Err(e);
+        }
+        let state = self.state;
+        let sends = matches!(
+            state,
             State::SynReceived
-            | State::Established
-            | State::FinWait1
-            | State::FinWait2
-            | State::CloseWait => true,
-            _ => false,
-        };
+                | State::Established
+                | State::FinWait1
+                | State::FinWait2
+                | State::CloseWait
+        );
         if sends {
             self.reset = Reset::Owed {
                 ends: self.ends,

@@ -26,6 +26,7 @@ structure conn.Timers where
   persist : Std.U64
   time_wait : Std.U64
   ack : Std.U64
+  idle : Std.U64
   wake : Std.U64
 
 end fictionet_layer_tcp

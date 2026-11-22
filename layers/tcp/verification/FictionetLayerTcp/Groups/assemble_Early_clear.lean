@@ -6,7 +6,7 @@ public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
-public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -94,6 +94,20 @@ def arrive.Conn.reset
     let self1 ←
       arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst { self with state := s, opened := o }
-    ok { self1 with changed := true }
+    let r ←
+      ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        self1.send.buffer
+    let r1 ←
+      ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        self1.recv.buffer
+    let e ← assemble.Early.clear self1.recv.early
+    ok
+      {
+        self1
+          with
+          send := { self1.send with buffer := r },
+          recv := { self1.recv with buffer := r1, early := e },
+          changed := true
+      }
 
 end fictionet_layer_tcp

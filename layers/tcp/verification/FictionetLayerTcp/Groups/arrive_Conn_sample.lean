@@ -3,6 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetProtoTcp.Groups.segment_Permitted
+public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_ACK
@@ -11,13 +15,10 @@ public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.seq_wire
-public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.ring_Ring_room
-public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.assemble_Early_clear
-public import FictionetLayerTcp.Groups.conn_Timers_settle
+public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -75,17 +76,27 @@ def arrive.Conn.syn_acked
       arrive.Conn.sample coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst self echo
   let t ← fictionet_core.rtt.Tcp.begin_data self1.rtt
-  if self1.send.una >= self1.send.next
+  let self2 ←
+    if self1.send.una >= self1.send.next
+    then
+      conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst { self1 with rtt := t } seq.FAR
+    else
+      do
+      let i ←
+        conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst { self1 with rtt := t }
+      let «at» ← lift (core.num.U64.saturating_add self1.now i)
+      conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst { self1 with rtt := t } «at»
+  let b ←
+    alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst self2
+  if b
   then
-    conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst { self1 with rtt := t } seq.FAR
-  else
-    let i ←
-      conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst { self1 with rtt := t }
-    let «at» ← lift (core.num.U64.saturating_add self1.now i)
-    conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst { self1 with rtt := t } «at»
+    alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst self2
+  else ok self2
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B>}::arrive_syn_sent]:
     Source: 'layers/tcp/src/arrive.rs'

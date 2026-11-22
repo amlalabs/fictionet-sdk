@@ -23,7 +23,10 @@ namespace fictionet_layer_tcp
     Visibility: public -/
 @[discriminant isize]
 inductive user.CallError where
-| State : user.CallError
-| Closing : user.CallError
+| ConnectionDoesNotExist : user.CallError
+| ConnectionClosing : user.CallError
+| ConnectionAlreadyExists : user.CallError
+| RemoteSocketUnspecified : user.CallError
+| InvalidRemote : user.CallError
 
 end fictionet_layer_tcp
