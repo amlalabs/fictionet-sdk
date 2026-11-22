@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.emit_Emit
 public import FictionetCodec.Groups.parse_Span_EMPTY
-public import FictionetProtoDns.Groups.core_option_OptionShared0T_copied
 public import FictionetProtoDns.Groups.dns_message_OptFault
 public import FictionetProtoDns.Groups.dns_message_Chains
 public import FictionetProtoDns.Groups.dns_message_Cursor_new
@@ -30,9 +29,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Pieces}::entry::{closure}]
@@ -87,17 +83,23 @@ def dns_message.Pieces.entry
     let o ←
       core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
         dns_message.Record) answers self.index
-    core.option.OptionShared0T.copied dns_message.Record.Insts.CoreMarkerCopy o
+    match o with
+    | none => ok none
+    | some _ => ok o
   | 2 =>
     let o ←
       core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
         dns_message.Record) authorities self.index
-    core.option.OptionShared0T.copied dns_message.Record.Insts.CoreMarkerCopy o
+    match o with
+    | none => ok none
+    | some _ => ok o
   | _ =>
     let o ←
       core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
         dns_message.Record) additionals self.index
-    core.option.OptionShared0T.copied dns_message.Record.Insts.CoreMarkerCopy o
+    match o with
+    | none => ok none
+    | some _ => ok o
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Pieces}::advance]:
     Source: 'protocols/dns/src/dns/message.rs' -/

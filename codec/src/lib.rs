@@ -44,6 +44,7 @@ pub mod emit;
 pub mod error;
 pub mod leb128;
 pub mod parse;
+pub mod utf8;
 pub mod view;
 
 pub use emit::Emit;

@@ -170,6 +170,8 @@ public import FictionetCodec.Groups.parse_Item
 public import FictionetCodec.Groups.parse_RepeatError
 public import FictionetCodec.Groups.parse_Repeat
 public import FictionetCodec.Groups.parse_ParseRepeatItemRepeatError_end_closure
+public import FictionetCodec.Groups.utf8_BadUtf8
+public import FictionetCodec.Groups.utf8_Utf8
 public import FictionetCodec.Groups.view_Name_Insts_CoreCloneClone_clone
 public import FictionetCodec.Groups.view_Value_Insts_CoreCloneClone_clone
 public import FictionetCodec.Groups.view_Moved
