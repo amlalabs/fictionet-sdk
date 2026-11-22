@@ -217,6 +217,8 @@ def send.Ip.fragments4
   | fictionet_core.addresses.Address.V4 s =>
     match head.destination with
     | fictionet_core.addresses.Address.V4 d =>
+      let source ← lift (core.num.U32.from_be_bytes s)
+      let destination ← lift (core.num.U32.from_be_bytes d)
       let s1 ←
         engineMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
           body
@@ -247,7 +249,8 @@ def send.Ip.fragments4
                 options := o,
                 ext6 := send.Ext6.None
             } 0#usize self.now
-        let emtu ← paths.Ip.emtu_s4 engineMemoryInst self s d head.tos
+        let emtu ←
+          paths.Ip.emtu_s4 engineMemoryInst self source destination head.tos
         let first_room ← send.fragment_room emtu first_end
         let later_room ← send.fragment_room emtu later_end
         if (first_room < 8#u64) || (later_room < 8#u64)

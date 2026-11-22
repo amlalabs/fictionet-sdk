@@ -193,6 +193,10 @@ impl Tag {
     }
     fn check(self, rules: Rules) -> Result<(), Error> {
         if self.class == Class::Universal {
+            // X.680 8.4 Table 1 reserves universal 15 and 37 up.
+            if (self.number == 15) | (self.number >= 37) {
+                return Err(Error::Tag);
+            }
             if self.constructed
                 && (matches!(self.number, 1 | 2 | 5 | 6 | 10)
                     || rules == Rules::Der && self.string())
@@ -1947,6 +1951,11 @@ mod tests {
                     continue;
                 }
                 roundtrip(element(tag, bytes), Rules::Der)?;
+            }
+        }
+        for number in [15, 37, 1000] {
+            for rules in [Rules::Ber, Rules::Der] {
+                refused(element(Tag::universal(number), &[]), rules)?;
             }
         }
         // U+0378 is a scalar value ISO/IEC 10646:2003 does not allocate.

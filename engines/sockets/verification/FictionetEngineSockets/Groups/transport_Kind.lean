@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
+public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Writing
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,5 +30,36 @@ inductive transport.Kind where
 | Connection : transport.Kind
 | Releasing : fictionet_core.pool.Id → transport.Kind
 | Other : transport.Kind
+
+/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::kind]:
+    Source: 'engines/sockets/src/transport.rs' -/
+def transport.Sockets.kind
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
+  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
+  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
+  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
+  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (slot : fictionet_core.pool.Id) :
+  Result transport.Kind
+  := do
+  let o ←
+    MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.get self.records
+      slot
+  match o with
+  | none => ok transport.Kind.Other
+  | some r =>
+    match r with
+    | Record.Binding _ => ok transport.Kind.Other
+    | Record.Listening binding _ => ok (transport.Kind.Listening binding)
+    | Record.Waiting binding _ _ _ _ => ok (transport.Kind.Waiting binding)
+    | Record.Connection _ _ => ok transport.Kind.Connection
+    | Record.Releasing binding => ok (transport.Kind.Releasing binding)
+    | Record.Opening => ok transport.Kind.Other
 
 end fictionet_engine_sockets

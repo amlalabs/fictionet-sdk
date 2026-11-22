@@ -293,11 +293,15 @@ def ipv4.Link.send_ip
     match frame.next_hop with
     | fictionet_core.addresses.Address.V4 hop =>
       if version = 4#u8
-      then ipv4.Link.send4 memoryMemoryInst self hop frame.bytes
+      then
+        let i1 ← lift (core.num.U32.from_be_bytes hop)
+        ipv4.Link.send4 memoryMemoryInst self i1 frame.bytes
       else ok self
     | fictionet_core.addresses.Address.V6 hop =>
       if version = 6#u8
-      then neighbors.Link.send6 memoryMemoryInst self hop frame.bytes
+      then
+        let i1 ← lift (core.num.U128.from_be_bytes hop)
+        neighbors.Link.send6 memoryMemoryInst self i1 frame.bytes
       else ok self
 
 end fictionet_engine_link

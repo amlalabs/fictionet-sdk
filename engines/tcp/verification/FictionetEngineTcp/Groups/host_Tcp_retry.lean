@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_Answer
+public import FictionetEngineTcp.Groups.host_timers_LEVELS
 public import FictionetEngineTcp.Groups.host_Tcp_slot_waits
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -47,5 +48,31 @@ def host.Tcp.retry
     let self1 ←
       host.Tcp.on_slot MemoryInst { self with parked := o1 } now slot command
     ok (true, self1)
+
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}::serviced_above]:
+    Source: 'engines/tcp/src/host/mod.rs' -/
+def host.Tcp.serviced_above
+  {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
+  {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
+  Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _} (MemoryInst
+  : host.Memory M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent)
+  (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent) (now : fictionet_core.Time) :
+  Result (Bool × (host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets
+    Clause0_Spare Clause0_Clause0_Packet Clause0_Clause0_Packets
+    Clause0_Clause0_Buffer Clause0_Clause0_Bitmap Clause0_Clause0_Sent))
+  := do
+  let (serviced, self1) ← host.Tcp.service MemoryInst self now
+  let b := core.option.Option.is_some self1.parked
+  let b1 := core.option.Option.is_none self1.answer
+  if b && b1
+  then
+    let (b2, self2) ← host.Tcp.retry MemoryInst self1 now
+    ok (serviced || b2, self2)
+  else ok (serviced, self1)
 
 end fictionet_engine_tcp
