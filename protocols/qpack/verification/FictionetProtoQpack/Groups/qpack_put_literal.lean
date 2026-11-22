@@ -8,13 +8,11 @@ public import FictionetProtoHpack.Groups.hpack_Literal
 public import FictionetProtoHuffman.Groups.huffman_Body
 public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger
 public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_new
-public import FictionetProtoQpack.Groups.U64_Insts_CoreConvertTryFromUsizeTryFromIntError_try_from
-public import FictionetProtoQpack.Groups.core_num_U8_checked_shl
 public import FictionetProtoQpack.Groups.qpack_Error
 public import FictionetProtoQpack.Groups.qpack_Error_Insts_CoreConvertFromError_from
 public import FictionetProtoQpack.Groups.qpack_text_in
 public import FictionetProtoQpack.Groups.qpack_EncoderInstruction
-public import FictionetProtoQpack.Groups.qpack_put_text
+public import FictionetProtoQpack.Groups.qpack_huffman_bit
 public import FictionetProtoQpack.Groups.qpack_Put
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -36,32 +34,6 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_qpack
-/-- [fictionet_proto_qpack::qpack::put_literal::{closure}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.put_literal.closure := Unit
-
-/-- [fictionet_proto_qpack::qpack::put_literal::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::put_literal::{closure}}::call_once]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
-def
-  qpack.put_literal.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
-  (c : qpack.put_literal.closure)
-  (tupled_args : core.num.error.TryFromIntError) :
-  Result qpack.Error
-  := do
-  ok qpack.Error.TooLong
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::put_literal::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::put_literal::{closure}}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def
-  qpack.put_literal.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-  : core.ops.function.FnOnce qpack.put_literal.closure
-  core.num.error.TryFromIntError qpack.Error := {
-  call_once :=
-    qpack.put_literal.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
-}
-
 /-- [fictionet_proto_qpack::qpack::put_literal]:
     Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.put_literal
@@ -78,45 +50,29 @@ def qpack.put_literal
   | core.ops.control_flow.ControlFlow.Continue val =>
     if literal.huffman
     then
-      let i ← lift (core.convert.num.FromU32U8.from «prefix»)
-      let o ← core.num.U8.checked_shl 1#u8 i
-      let r1 ← core.option.Option.ok_or o qpack.Error.Integer
+      let r1 ← qpack.huffman_bit «prefix»
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let i1 ← lift (flags ||| val1)
-        let i2 := Slice.len val
-        let r2 ← U64.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from i2
-        let r3 ←
-          core.result.Result.map_err
-            qpack.put_literal.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-            r2 ()
-        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
+        let i ← lift (flags ||| val1)
+        let i1 := Slice.len val
+        let i2 ← lift (UScalar.cast .U64 i1)
+        let r2 ←
+          fictionet_proto_prefix_int.prefix_int.PutInteger.new «prefix» i i2
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
         match cf2 with
         | core.ops.control_flow.ControlFlow.Continue val2 =>
-          let r4 ←
-            fictionet_proto_prefix_int.prefix_int.PutInteger.new «prefix» i1
-              val2
-          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-          match cf3 with
-          | core.ops.control_flow.ControlFlow.Continue val3 =>
-            let pb ← fictionet_codec.emit.PutBytes.new val
-            let s ←
-              fictionet_codec.parse.Seq.new val3
-                (fictionet_proto_huffman.huffman.Body.Plain pb)
-            ok (core.result.Result.Ok s)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (fictionet_codec.parse.Seq
-              fictionet_proto_prefix_int.prefix_int.PutInteger
-              fictionet_proto_huffman.huffman.Body)
-              qpack.Error.Insts.CoreConvertFromError residual
+          let pb ← fictionet_codec.emit.PutBytes.new val
+          let s ←
+            fictionet_codec.parse.Seq.new val2
+              (fictionet_proto_huffman.huffman.Body.Plain pb)
+          ok (core.result.Result.Ok s)
         | core.ops.control_flow.ControlFlow.Break residual =>
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             (fictionet_codec.parse.Seq
             fictionet_proto_prefix_int.prefix_int.PutInteger
-            fictionet_proto_huffman.huffman.Body) (core.convert.FromSame
-            qpack.Error) residual
+            fictionet_proto_huffman.huffman.Body)
+            qpack.Error.Insts.CoreConvertFromError residual
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           (fictionet_codec.parse.Seq

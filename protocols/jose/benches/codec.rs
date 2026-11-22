@@ -74,6 +74,7 @@ fn jwt_verify(bencher: Bencher<'_, '_>) {
     let mut workspace = Workspace {
         header: &mut [0; 128],
         payload: &mut [0; 256],
+        text: &mut [0; 128],
         json_limits: JsonLimits {
             input_bytes_max: 256,
             object_members_max: 8,

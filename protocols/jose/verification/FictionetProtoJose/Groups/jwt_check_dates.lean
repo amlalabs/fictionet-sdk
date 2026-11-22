@@ -2,14 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoJson.Groups.Order
-public import FictionetProtoJson.Groups.compare_number
 public import FictionetProtoJose.Groups.Error
-public import FictionetProtoJose.Groups.json_Span
 public import FictionetProtoJose.Groups.json_Kind
-public import FictionetProtoJose.Groups.jwt_RegisteredClaims
-public import FictionetProtoJose.Groups.jwt_audience
-public import FictionetProtoJose.Groups.jwt_Recipient
-public import FictionetProtoJose.Groups.jwt_check_audience
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,29 +21,25 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
-/-- [fictionet_proto_jose::jwt::date_order]:
-    Source: 'protocols/jose/src/jwt.rs' -/
-def jwt.date_order
-  (source : Slice Std.U8) (date : json.Span) (now : Std.U64) :
-  Result (core.result.Result fictionet_proto_json.Order Error)
-  := do
-  let r ← fictionet_proto_json.compare_number source date.start now
-  match r with
-  | core.result.Result.Ok order => ok (core.result.Result.Ok order)
-  | core.result.Result.Err _ => ok (core.result.Result.Err Error.Json)
-
 /-- [fictionet_proto_jose::jwt::check_dates]:
     Source: 'protocols/jose/src/jwt.rs' -/
 def jwt.check_dates
-  (source : Slice Std.U8) (claims : jwt.RegisteredClaims) (now : Std.U64) :
+  {J : Type _} (jsonJsonObjectInst : json.JsonObject J) (doc : J)
+  (source : Slice Std.U8) (now : Std.U64) :
   Result (core.result.Result Unit Error)
   := do
-  match claims.exp with
+  let s ←
+    lift (Array.to_slice (Array.make 3#usize [ 101#u8, 120#u8, 112#u8 ]))
+  let o ← jsonJsonObjectInst.member doc source s
+  match o with
   | none =>
-    match claims.nbf with
+    let s1 ←
+      lift (Array.to_slice (Array.make 3#usize [ 110#u8, 98#u8, 102#u8 ]))
+    let o1 ← jsonJsonObjectInst.member doc source s1
+    match o1 with
     | none => ok (core.result.Result.Ok ())
     | some date =>
-      let r ← jwt.date_order source date now
+      let r ← jsonJsonObjectInst.number_order doc source date now
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
       match cf with
       | core.ops.control_flow.ControlFlow.Continue val =>
@@ -65,7 +55,7 @@ def jwt.check_dates
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Unit (core.convert.FromSame Error) residual
   | some date =>
-    let r ← jwt.date_order source date now
+    let r ← jsonJsonObjectInst.number_order doc source date now
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
@@ -76,10 +66,13 @@ def jwt.check_dates
         | fictionet_proto_json.Order.Greater => ok true
       if b
       then
-        match claims.nbf with
+        let s1 ←
+          lift (Array.to_slice (Array.make 3#usize [ 110#u8, 98#u8, 102#u8 ]))
+        let o1 ← jsonJsonObjectInst.member doc source s1
+        match o1 with
         | none => ok (core.result.Result.Ok ())
         | some date1 =>
-          let r1 ← jwt.date_order source date1 now
+          let r1 ← jsonJsonObjectInst.number_order doc source date1 now
           let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf1 with
           | core.ops.control_flow.ControlFlow.Continue val1 =>
@@ -98,37 +91,5 @@ def jwt.check_dates
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Unit (core.convert.FromSame Error) residual
-
-/-- [fictionet_proto_jose::jwt::validate_claims]:
-    Source: 'protocols/jose/src/jwt.rs'
-    Visibility: public -/
-def jwt.validate_claims
-  {J : Type _} (jsonJsonObjectInst : json.JsonObject J) (doc : J)
-  (source : Slice Std.U8) (recipient : jwt.Recipient) :
-  Result (core.result.Result jwt.RegisteredClaims Error)
-  := do
-  let r ← jwt.parse_claims jsonJsonObjectInst doc source
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let r1 ←
-      jwt.check_audience jsonJsonObjectInst doc source recipient.audience
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let r2 ← jwt.check_dates source val recipient.now
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        ok (core.result.Result.Ok val)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          jwt.RegisteredClaims (core.convert.FromSame Error) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        jwt.RegisteredClaims (core.convert.FromSame Error) residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      jwt.RegisteredClaims (core.convert.FromSame Error) residual
 
 end fictionet_proto_jose
