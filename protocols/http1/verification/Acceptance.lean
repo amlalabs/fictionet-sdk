@@ -4,6 +4,7 @@ import Http1RfcEncodeWitness
 import Http1RfcFieldWitness
 import Http1RfcHeadWitness
 import Http1RfcFoldWitness
+import Http1RfcBodyWitness
 
 /-! # HTTP/1.1: the RFC acceptance test
 
@@ -382,6 +383,41 @@ open Http1Spec Http1Rfc
     exact absurd (hiff.mpr Witness.ab_persists) (by simp))
   (pin := 13138058624925618366)
 
+/-! ## Chunk extensions, and closing after a response (RFC 9112 7.1.1, 6.1, 9.3) -/
+
+#rfc_acceptance chunk_ext_rfc
+  (witness := by
+    obtain ⟨s, hs, -⟩ := Witness.fresh 16#u64
+    exact ⟨strictChoices, 16#u64, s, hs, [49], [bSemi, 97], Witness.ext_hex, Witness.ext_head,
+      by decide, by decide, Witness.extL, Witness.extL_map, trivial⟩)
+  (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next :=
+    fun s => ok (some (.Err .Malformed), s))
+  (refutes := fun claim => by
+    obtain ⟨s, hs, -⟩ := Witness.fresh 16#u64
+    obtain ⟨s1, s2, v, -, hn⟩ := (claim strictChoices 16#u64 s hs [49] [bSemi, 97] Witness.ext_hex
+      Witness.ext_head (by decide) (by decide) Witness.extL Witness.extL_map).mpr Witness.ext_exts
+    simp at hn)
+  (pin := 7024171629708426099)
+
+#rfc_acceptance close_required_recv
+  (witness := ⟨Witness.abSec, Witness.abRows, 1#usize, Witness.keepChoices, Witness.keep_lines, rfl,
+    true, [Witness.spec Witness.abL], Witness.oneRows_length _, by decide, rfl,
+    Witness.one_rows Witness.abL Witness.abL_len 3#u32 (by simp [Witness.abL]),
+    Witness.one_fit Witness.abL (by simp [Witness.abL]), Witness.v11Line, 0#usize,
+    http1.head.RequestHead.EMPTY, trivial⟩)
+  (mutant http1.head.request_facts := fun _ _ _ _ _ read => ok { read with close := true })
+  (refutes := fun claim => by
+    obtain ⟨out, rows', -, hall⟩ := claim Witness.abSec Witness.abRows 1#usize Witness.keepChoices
+      Witness.keep_lines rfl true [Witness.spec Witness.abL] (Witness.oneRows_length _) (by decide)
+      rfl (Witness.one_rows Witness.abL Witness.abL_len 3#u32 (by simp [Witness.abL]))
+      (Witness.one_fit Witness.abL (by simp [Witness.abL])) Witness.v11Line 0#usize
+      http1.head.RequestHead.EMPTY
+    obtain ⟨read', hr, hiff⟩ := hall _ Witness.ab_section_keep
+    simp only [ok.injEq] at hr
+    subst hr
+    exact Witness.ab_not_close (hiff.mp rfl))
+  (pin := 6462355643247374022)
+
 /-! ## Coverage of `Http1ProtoSpec`
 
 The rules the codec is responsible for: what a recipient reads (the grammar
@@ -588,8 +624,8 @@ covered either, for these reasons, group by group:
   Http1Spec.parameters => not covered
   Http1Spec.TransferParameter => not covered
   Http1Spec.TransferCodingParseB => not covered
-  Http1Spec.ChunkExtItem => not covered
-  Http1Spec.ChunkExts => not covered
+  Http1Spec.ChunkExtItem => chunk_ext_rfc
+  Http1Spec.ChunkExts => chunk_ext_rfc
   Http1Spec.TEValue => not covered
   Http1Spec.TEMemberParse => not covered
   Http1Spec.TEMemberParseB => not covered
@@ -640,8 +676,8 @@ covered either, for these reasons, group by group:
   Http1Spec.RequestEnd => not covered
   Http1Spec.bodyPending => not covered
   Http1Spec.canFinish => not covered
-  Http1Spec.closeRequired => not covered
-  Http1Spec.framingForbidsReuse => not covered
+  Http1Spec.closeRequired => close_required_recv
+  Http1Spec.framingForbidsReuse => close_required_recv
   Http1Spec.contentFollows => not covered
   Http1Spec.expectsContinue => not covered
   Http1Spec.headPending => not covered
