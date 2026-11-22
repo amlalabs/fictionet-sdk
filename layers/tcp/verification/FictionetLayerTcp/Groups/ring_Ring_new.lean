@@ -136,7 +136,8 @@ def conn.Conn.closed
       idle := conn.Idle.Off,
       resend := conn.Resend.No,
       keep_alive_at := seq.FAR,
-      user_timeout_at := seq.FAR
+      user_timeout_at := seq.FAR,
+      soft_error := none
     }
 
 end fictionet_layer_tcp
