@@ -244,6 +244,12 @@ theorem peerWit_eceTimer : EceTimerOk ecfg.rto peerAgreed peerWit := by
   all_goals obtain ⟨rfl, rfl⟩ := h
   all_goals exact absurd hece (by decide +kernel)
 
+theorem peerWit_ecnResponse : EcnResponseOk peerAgreed peerWit := by
+  intro i x m pc h _ hece
+  peer_at i h
+  all_goals obtain ⟨rfl, rfl⟩ := h
+  all_goals exact absurd hece (by decide +kernel)
+
 theorem peerWit_cwndReduced : CwndReducedOk peerAgreed peerWit := by
   refine ⟨?_, fun i t h => by peer_at i h⟩
   intro i t c pc h hpc
@@ -252,10 +258,10 @@ theorem peerWit_cwndReduced : CwndReducedOk peerAgreed peerWit := by
   exact absurd hpc (ne_some_of_isNone (by decide +kernel) pc)
 
 theorem peerWit_urgentReport : UrgentReportOk peerAgreed peerWit := by
-  intro i x m h _ _ _ _ _ ps _ _ u hu
+  intro i x m h _ _ _ _ _ _ uOff hu
   peer_at i h
   all_goals obtain ⟨rfl, rfl⟩ := h
-  all_goals exact absurd hu (ne_some_of_isNone (by decide +kernel) u)
+  all_goals exact absurd hu (ne_some_of_isNone (by decide +kernel) uOff)
 
 theorem peerWit_sendUrgent : SendUrgentOk peerAgreed peerWit := by
   unfold SendUrgentOk
@@ -263,7 +269,7 @@ theorem peerWit_sendUrgent : SendUrgentOk peerAgreed peerWit := by
   simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
   and_intros
   all_goals (try dsimp only)
-  all_goals (intro _ _ iss _; rfl)
+  all_goals (intro _ _ _ iss _; rfl)
 
 theorem peerWit_windowUpdateBacked : WindowUpdateBackedOk peerAgreed peerWit := by
   intro i x m h _ hba _ h0
@@ -272,6 +278,10 @@ theorem peerWit_windowUpdateBacked : WindowUpdateBackedOk peerAgreed peerWit := 
   all_goals first
     | exact absurd hba (by decide +kernel)
     | exact absurd h0 (by decide +kernel)
+
+theorem peerWit_userCallsState : UserCallsStateOk peerAgreed peerWit := by
+  unfold UserCallsStateOk
+  peer_rule
 
 /-- The passive OPEN names no local address and no remote one; no active
 OPEN is made. -/
@@ -375,18 +385,19 @@ theorem peerWit_closeCall : CloseCallOk peerAgreed peerWit := by
 every MUST rule of the endpoint. -/
 theorem peerWit_valid :
     EndpointTrace peerCfgOf 0 peerNet 0 ecfg peerAgreed peerWit :=
-  ⟨peerWit_shape, peerWit_times, ecfg_valid, proj_peerWit ▸ peerConn_valid, peerWit_rttClear,
+  ⟨peerWit_shape, peerWit_times, ecfg_valid, rfl, proj_peerWit ▸ peerConn_valid, peerWit_rttClear,
    peerWit_retransmitTiming, peerWit_timeoutResend, peerWit_rttSamples, peerWit_rttPerRtt, peerWit_r1,
    peerWit_r2, peerWit_timeoutClose, peerWit_keepAlive, peerWit_congestion, peerWit_caPerRtt,
-   peerWit_cwndBound, peerWit_eceTimer, peerWit_cwndReduced, peerWit_closeReport,
-   peerWit_urgentReport, peerWit_sendUrgent, peerWit_windowUpdateBacked, peerWit_open,
-   peerWit_push, peerWit_icmp, peerWit_ipFields, peerWit_lossRecovery, peerWit_localAddress,
-   peerWit_returnRoute, peerWit_sendData, peerWit_sendAfterClose, peerWit_finAfterClose,
-   peerWit_abortCall, peerWit_receiveData, peerWit_abortClose, peerWit_refused,
-   peerWit_closeCall⟩
+   peerWit_cwndBound, peerWit_eceTimer, peerWit_ecnResponse, peerWit_cwndReduced,
+   peerWit_closeReport, peerWit_urgentReport, peerWit_sendUrgent, peerWit_windowUpdateBacked,
+   peerWit_userCallsState, peerWit_open, peerWit_push, peerWit_icmp, peerWit_ipFields,
+   peerWit_lossRecovery, peerWit_localAddress, peerWit_returnRoute, peerWit_sendData,
+   peerWit_sendAfterClose, peerWit_finAfterClose, peerWit_abortCall, peerWit_receiveData,
+   peerWit_abortClose, peerWit_refused, peerWit_closeCall⟩
 
 theorem peerWit_noPending : NoPendingEndpointObligations ecfg peerAgreed peerWit := by
-  refine ⟨?_, ?_, ?_, fun i t e h => by peer_at i h, ?_, fun i t h => by peer_at i h⟩
+  refine ⟨?_, ?_, ?_, fun i t e h => by peer_at i h, ?_, fun i t h => by peer_at i h,
+    fun i t y h => by peer_at i h, ?_, fun i t y h => by peer_at i h, ?_, fun i t h => by peer_at i h⟩
   · intro i x m h ha
     peer_at i h
     all_goals obtain ⟨rfl, rfl⟩ := h
@@ -395,13 +406,20 @@ theorem peerWit_noPending : NoPendingEndpointObligations ecfg peerAgreed peerWit
     peer_at i h
     obtain ⟨rfl, rfl⟩ := h
     decide
-  · intro i x m h _ _ _ _ ps _ _ u hu
+  · intro i x m h _ _ _ _ _ uOff hu
     peer_at i h
     all_goals obtain ⟨rfl, rfl⟩ := h
-    all_goals exact absurd hu (ne_some_of_isNone (by decide +kernel) u)
+    all_goals exact absurd hu (ne_some_of_isNone (by decide +kernel) uOff)
   · intro i t h _ _ hph
     peer_at i h
     all_goals exact absurd hph (by decide +kernel)
+  · intro i x m h hrep
+    peer_at i h
+    all_goals obtain ⟨rfl, rfl⟩ := h
+    all_goals exact absurd hrep (by decide +kernel)
+  · intro i j s n x m _ _ hx _ _ _ _
+    peer_at j hx
+    all_goals decide
 
 /-- **Satisfiable, passive side, finished.** The connection is complete with
 nothing left to do: its protocol log is finished (the deletion in LAST-ACK

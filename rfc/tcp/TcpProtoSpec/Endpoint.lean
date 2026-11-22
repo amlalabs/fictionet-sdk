@@ -187,16 +187,47 @@ def IcmpError.soft {Message : Type} (e : IcmpError Message) : Bool :=
     For ICMP these include Destination Unreachable -- codes 2-4.
 -/
 
-/-- RFC 9293 §3.9.2.2: "Hard Errors: For ICMP these include Destination
-Unreachable -- codes 2-4." -/
+/- RFC 5927 §5.1, verbatim:
+
+  While [RFC4443] did not exist when [RFC1122] was published, one could
+  extrapolate the concept of "hard errors" to ICMPv6 error messages of
+  type 1 (Destination Unreachable), codes 1 (communication with
+  destination administratively prohibited), and 4 (port unreachable).
+-/
+
+/-- RFC 9293 §3.9.2.2 and RFC 5927 §5.1: IPv4 ICMP Destination Unreachable
+codes 2-4, and ICMPv6 Destination Unreachable codes 1 and 4. -/
 def IcmpError.hard {Message : Type} (e : IcmpError Message) : Bool :=
-  !e.ipv6 && e.type == 3 && (e.code == 2 || e.code == 3 || e.code == 4)
+  if e.ipv6 then e.type == 1 && (e.code == 1 || e.code == 4)
+  else e.type == 3 && (e.code == 2 || e.code == 3 || e.code == 4)
+
+/- RFC 5927 §4.1, verbatim:
+
+  These implementations check that the TCP sequence number contained in
+  the payload of the ICMP error message is within the range
+  SND.UNA =< SEG.SEQ < SND.NXT.  This means that they require that the
+  sequence number be within the range of the data already sent but not
+  yet acknowledged.  If an ICMP error message does not pass this check,
+  it is discarded.
+-/
 
 /-- The quoted TCP sequence number from the ICMP payload (bytes 4..7 of the
 quoted TCP header), when at least 8 octets of the TCP header are present
 (RFC 9293 §3.9.2.2; RFC 5927 §4.1). -/
 def IcmpError.quotedSeq {Message : Type} (e : IcmpError Message) : Option UInt32 :=
   if 8 ≤ e.quoted.length then some (UInt32.ofNat (be32At e.quoted 4)) else none
+
+/-- RFC 5927 §4.1 validation: once an ISS is chosen, the ICMP error must carry
+at least 8 octets of the quoted TCP header and its quoted sequence number must
+lie in `[SND.UNA, SND.NXT)`. -/
+def IcmpError.seqInFlight {Message : Type} (a : Agreed) (p : List Event)
+    (e : IcmpError Message) : Bool :=
+  let st := sndState a p
+  if st.iss.isSome then
+    match e.quotedSeq with
+    | some sq => le32 st.una sq && lt32 sq st.nxt
+    | none => false
+  else true
 
 /- RFC 9293 §3.9.1.1, verbatim:
 
@@ -816,6 +847,7 @@ def EndpointConfig.Valid (c : EndpointConfig) : Prop :=
   0 < c.rto.granularity ∧ 0 < c.rto.initial ∧
   0 ≤ c.rto.floor ∧ c.rto.floor ≤ c.rto.initial ∧
   (∀ cap, c.rto.cap = some cap → 60000 ≤ cap ∧ c.rto.initial ≤ cap ∧ c.rto.floor ≤ cap) ∧
+  (∀ n, c.r1 = .count n → 1 ≤ n) ∧ (∀ n, c.r1Syn = .count n → 1 ≤ n) ∧
   (∀ r2, c.r2 = some r2 → c.r1.lt r2) ∧ (∀ r2, c.r2Syn = some r2 → c.r1Syn.lt r2) ∧
   (∀ ms, c.r2Syn = some (.elapsed ms) → 180000 ≤ ms) ∧
   (∀ n, c.r2Syn = some (.count n) → (180000 : Rat) ≤ rtoBackoffFrom c.rto c.rto.initial n) ∧
@@ -2115,10 +2147,15 @@ def flightSize (a : Agreed) (p : List Event) : Nat :=
   consisting of at most SMSS bytes.
 -/
 
-/-- The SYN or SYN/ACK was lost (RFC 5681 §3.1): this side sent its SYN more
-than once, or the peer's SYN arrived more than once. -/
+/-- The SYN or SYN/ACK was lost (RFC 5681 §3.1): this side sent its initial
+SYN or SYN/ACK more than once, or a processed peer initial SYN or SYN/ACK
+arrived more than once (distinguishing simultaneous open's distinct SYN and
+SYN/ACK and ignoring unaccepted/spoofed SYNs). -/
 def synLost (p : List Event) : Bool :=
-  decide (1 < (ourSyns p).length) || decide (1 < ((rxs p).filter (·.seg.isSyn)).length)
+  decide (1 < ((ourSyns p).filter (·.isInitialSyn)).length) ||
+  decide (1 < ((ourSyns p).filter (·.isSynAck)).length) ||
+  decide (1 < ((rxs p).filter fun r => r.d.action == .process && r.seg.isInitialSyn).length) ||
+  decide (1 < ((rxs p).filter fun r => r.d.action == .process && r.seg.isSynAck).length)
 
 /- RFC 5681 §3.2, verbatim:
 
@@ -2502,10 +2539,22 @@ def CongestionStepOk (a : Agreed) (tr : List (Entry Message)) (pc : Option Conge
      and options.
 -/
 
+/- RFC 5681 §4.3, verbatim:
+
+  The non-SACK algorithms use "partial acknowledgments" (ACKs that
+  cover previously unacknowledged data, but not all the data
+  outstanding when loss was detected) to trigger retransmissions.
+  [...]
+  Finally, after all loss in the given window of segments has been
+  successfully retransmitted, cwnd MUST be set to no more than ssthresh
+  and congestion avoidance MUST be used to further increase cwnd.
+-/
+
 /-- Every congestion record follows the rules, SMSS is no more than SendMSS
-(RFC 5681 §2), and mandatory congestion reductions on timeout (RFC 5681 §3.1)
-and recovery exit (RFC 5681 §3.2 step 6) are recorded before any subsequent
-data segment is sent. -/
+(RFC 5681 §2), and mandatory congestion reductions on timeout (RFC 5681 §3.1,
+including `ssthresh` via equation (4) on the first timeout for a segment) and
+recovery exit outside a multi-loss `lossEpisode` (RFC 5681 §3.2 step 6, §4.3)
+are recorded before any subsequent data segment is sent. -/
 def CongestionRecordsOk (net : Network) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   (∀ pe ∈ prefixes tr, match pe.2 with
     | .congestion _ c => CongestionStepOk a pe.1 (congestionNow pe.1) c ∧
@@ -2515,9 +2564,12 @@ def CongestionRecordsOk (net : Network) (a : Agreed) (tr : List (Entry Message))
     established a (proj (tr.take i)) = true → (congestionNow (tr.take i)).isSome = true →
     ∀ j x m, i < j → tr[j]? = some (.sent x m) →
       streamSend a (proj (tr.take j)) x.seg = true → x.seg.data ≠ [] →
-      ∃ k t' c, i < k ∧ k < j ∧ tr[k]? = some (.congestion t' c) ∧ c.cwnd ≤ c.smss) ∧
+      ∃ k t' c, i < k ∧ k < j ∧ tr[k]? = some (.congestion t' c) ∧ c.cwnd ≤ c.smss ∧
+        (resentByTimer a (tr.take i) = false →
+          c.ssthresh ≤ lossThreshold (flightSize a (proj (tr.take i))) c.smss)) ∧
   (∀ i x m, tr[i]? = some (.received x m) →
     acksNew a (proj (tr.take i)) x = true → inRecovery a (tr.take i) = true →
+    (lossEpisode a (tr.take i)).1.isNone = true →
     ∀ pc, congestionNow (tr.take i) = some pc →
     ∀ j s n, i < j → tr[j]? = some (.sent s n) →
       streamSend a (proj (tr.take j)) s.seg = true → s.seg.data ≠ [] →
@@ -2557,7 +2609,7 @@ def CaPerRttOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
     (((List.range tr.length).filter (fun k => i < k ∧ k ≤ j + 1)).map fun k =>
       match tr[k]?, congestionNow (tr.take k) with
       | some (.congestion _ c), some pc =>
-        if pc.ssthresh ≤ pc.cwnd ∧ inRecovery a (tr.take k) = false then c.cwnd - pc.cwnd else 0
+        if pc.ssthresh < pc.cwnd ∧ inRecovery a (tr.take k) = false then c.cwnd - pc.cwnd else 0
       | _, _ => 0).sum ≤ maxSmssInRange tr i (j + 1)
 
 /- RFC 5681 §3.2, verbatim:
@@ -2629,10 +2681,11 @@ def CwndBoundOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
       let st := sndState a p
       streamSend a p x.seg = true → x.seg.data ≠ [] → established a p = true →
       ∃ c, congestionNow pe.1 = some c ∧ x.seg.data.length ≤ c.smss ∧
-        (firstDataAcked a p = false →
+        (firstDataAcked a p = false → 0 < newOctets a p x.seg →
+          let iwSegs := if synLost p then 1 else initialWindowSegments c.smss
           (((withPrefix p).filter fun q => match q.2 with
-            | .sent t => established a q.1 && streamSend a q.1 t.seg && !t.seg.data.isEmpty
-            | _ => false).length) < initialWindowSegments c.smss) ∧
+            | .sent t => established a q.1 && streamSend a q.1 t.seg && 0 < newOctets a q.1 t.seg
+            | _ => false).length) < iwSegs) ∧
         let sackUsed := (rxs p).any (fun r => !r.seg.sackValues.isEmpty)
         let limited := decide (1 ≤ dupAcks a pe.1 ∧ dupAcks a pe.1 ≤ 2) && !inRecovery a pe.1 &&
           (!sackUsed || newSackInfo p)
@@ -2749,6 +2802,51 @@ def LossRecoveryOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
       c.ssthresh ≤ lossThreshold (flightSize a p) c.smss)
 
 
+/- RFC 3168 §5, verbatim:
+
+  Upon the receipt by an ECN-Capable transport of a single CE packet,
+  the congestion control algorithms followed at the end-systems MUST be
+  essentially the same as the congestion control response to a *single*
+  dropped packet.  For example, for ECN-Capable TCP the source TCP is
+  required to halve its congestion window for any window of data
+  containing either a packet drop or an ECN indication.
+-/
+
+/-- Whether a congestion reduction has already occurred in the current flight
+window (i.e., a `.wire (.cwndReduced _)` occurred at some earlier point whose
+`SND.NXT` has not yet been cumulatively acknowledged by `SND.UNA`, RFC 3168
+§6.1.2 "no more than once per window of data"). -/
+def reducedThisWindow (a : Agreed) (tr : List (Entry Message)) : Bool :=
+  let una := (sndState a (proj tr)).una
+  (prefixes tr).any fun pe => match pe.2 with
+    | .wire (.cwndReduced _) => lt32 una (sndState a (proj pe.1)).nxt
+    | _ => false
+
+/-- Whether the entry immediately before `pre` is a fast-recovery exit ACK
+deflating artificial dupACK inflation rather than a new congestion reduction
+(RFC 5681 §3.2 step 6, §4.3). -/
+def isRecoveryDeflation (a : Agreed) (pre : List (Entry Message)) : Prop :=
+  ∃ x m, pre.getLast? = some (.received x m) ∧
+    acksNew a (proj pre.dropLast) x = true ∧
+    (inRecovery a pre.dropLast = true ∨ repairs a pre.dropLast x = true)
+
+/-- RFC 3168 §5 / §6.1.2: when an ECN-capable sender (`ecnMayMark = true`)
+receives a processed ACK with `ECE = 1` in `ESTABLISHED`, it MUST NOT increase
+`cwnd` on that ACK, and unless a congestion reduction already occurred in the
+current window of data, it MUST reduce `ssthresh` (per equation (4)) and halve
+`cwnd` (down to at least `SMSS`) before sending any subsequent data segment. -/
+def EcnResponseOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
+  (∀ i x m pc, tr[i]? = some (.received x m) → x.d.action = .process →
+    x.seg.header.flags.ece = true → established a (proj (tr.take i)) = true →
+    ecnMayMark (proj (tr.take i)) = true → congestionNow (tr.take i) = some pc →
+    (∀ t' c, tr[i + 1]? = some (.congestion t' c) → c.cwnd ≤ pc.cwnd) ∧
+    (reducedThisWindow a (tr.take i) = false →
+      ∀ j s n, i < j → tr[j]? = some (.sent s n) →
+        streamSend a (proj (tr.take j)) s.seg = true → s.seg.data ≠ [] →
+        ∃ k t' c, i < k ∧ k < j ∧ tr[k]? = some (.congestion t' c) ∧
+          c.ssthresh ≤ lossThreshold (flightSize a (proj (tr.take i))) c.smss ∧
+          c.cwnd ≤ max (pc.cwnd / 2) c.smss))
+
 /- RFC 3168 §6.1.2, verbatim:
 
   When an ECN-Capable TCP sender reduces its congestion window for any
@@ -2759,23 +2857,33 @@ def LossRecoveryOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
 -/
 
 /-- RFC 3168 §§6.1.1, 6.1.2: once ECT has been set on the connection, every
-congestion window reduction (`c.cwnd < pc.cwnd`) emits `.wire (.cwndReduced _)`
+congestion reduction (excluding fast-recovery exit deflation, and including
+timeout or processed ECE at `cwnd ≤ smss`) emits `.wire (.cwndReduced _)`
 before the next new non-probe data segment is sent (so `cwrPending` becomes
-`true` and `SendRules` sets `CWR`), and `.wire (.cwndReduced _)` is only
-emitted after an actual reduction or loss/ECE trigger. -/
+`true` and `SendRules` sets `CWR`), and every `.wire (.cwndReduced _)` must
+be justified by a fresh reduction, timeout, loss, or processed ECE since the
+previous `.wire (.cwndReduced _)` (preventing unbounded fake `CWR = 1`). -/
 def CwndReducedOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   (∀ i t c pc, tr[i]? = some (.congestion t c) → congestionNow (tr.take i) = some pc →
-    c.cwnd < pc.cwnd → ectEver (proj (tr.take i)) = true →
+    ((c.cwnd < pc.cwnd ∧ ¬ isRecoveryDeflation a (tr.take i)) ∨
+     (c.cwnd ≤ c.smss ∧
+       ((∃ t', (tr.take i).getLast? = some (.timerExpired t')) ∨
+        (∃ x m, (tr.take i).getLast? = some (.received x m) ∧
+          x.d.action = .process ∧ x.seg.header.flags.ece = true)))) →
+    ectEver (proj (tr.take i)) = true →
     ∀ j x m, i < j → tr[j]? = some (.sent x m) →
       x.seg.header.flags.syn = false → newData a (proj (tr.take j)) x.seg = true →
       isProbe a (proj (tr.take j)) x.seg = false →
       ∃ k t', i < k ∧ k < j ∧ tr[k]? = some (.wire (.cwndReduced t'))) ∧
   (∀ i t, tr[i]? = some (.wire (.cwndReduced t)) →
     ∃ j < i,
-      (∃ t' c pc, tr[j]? = some (.congestion t' c) ∧ congestionNow (tr.take j) = some pc ∧ c.cwnd < pc.cwnd) ∨
-      (∃ t', tr[j]? = some (.timerExpired t')) ∨
-      (∃ t' y, tr[j]? = some (.lossDetected t' y)) ∨
-      (∃ x m, tr[j]? = some (.received x m) ∧ x.seg.header.flags.ece = true))
+      (∀ k, j < k → k < i → ∀ t', tr[k]? ≠ some (.wire (.cwndReduced t'))) ∧
+      ((∃ t' c pc, tr[j]? = some (.congestion t' c) ∧ congestionNow (tr.take j) = some pc ∧
+          c.cwnd < pc.cwnd ∧ ¬ isRecoveryDeflation a (tr.take j)) ∨
+       (∃ t', tr[j]? = some (.timerExpired t')) ∨
+       (∃ t' y, tr[j]? = some (.lossDetected t' y)) ∨
+       (∃ x m, tr[j]? = some (.received x m) ∧
+          x.d.action = .process ∧ x.seg.header.flags.ece = true)))
 
 /-! ## The application interface -/
 
@@ -2828,14 +2936,53 @@ def rxUrgent (r : Rx) : Option UInt32 :=
      do not signal the user again.
 -/
 
-/-- The receive urgent pointer RCV.UP after the log: the furthest received. -/
-def rcvUp (p : List Event) : Option UInt32 :=
-  (rxs p).foldl (fun up r =>
-    if r.d.action != .process then up
-    else match rxUrgent r, up with
-      | some u, none => some u
-      | some u, some v => if lt32 v u then some u else some v
-      | none, _ => up) none
+/-- The data octets RCV.NXT has advanced over in the log: at each arrival,
+the advance of RCV.NXT, less the FIN when this arrival made it contiguous
+(RFC 9293 §3.10.7.4 seventh and eighth steps). The peer's SYN is not
+counted: the receive state starts just past it. -/
+def rcvdData (a : Agreed) (p : List Event) : Nat :=
+  ((withPrefix p).map fun pe => match pe.2 with
+    | .received r =>
+      match receiveState a pe.1, receiveState a (pe.1 ++ [pe.2]) with
+      | some b, some c => (c.next - b.next).toNat - (if !b.finDone && c.finDone then 1 else 0)
+      | none, some c => (c.next - (r.seg.header.seq + 1)).toNat - (if c.finDone then 1 else 0)
+      | _, none => 0
+    | _ => 0).sum
+
+/-- Unbounded stream offset (from `IRS + 1`) of a received segment's urgent
+pointer relative to the receive window base (`SEG.SEQ + 1` on `<SYN,ACK>` in
+`SYN-SENT`, `RCV.NXT` in synchronized states), avoiding 2 GiB wraparound
+(RFC 9293 §§3.8.5, 3.10.7.3, 3.10.7.4). -/
+def rxUrgentOffset (a : Agreed) (p : List Event) (r : Rx) : Option Nat :=
+  match rxUrgent r with
+  | none => none
+  | some u =>
+    let base := if phase a p == .synSent then r.seg.header.seq + 1 else r.d.rcvNxt
+    if le32 base u then some (rcvdData a p + (u - base).toNat)
+    else some (rcvdData a p - (base - u).toNat)
+
+/-- The receive urgent pointer RCV.UP as an unbounded stream offset after the
+log: the furthest urgent offset received on processed segments while in
+ESTABLISHED, FIN-WAIT-1, or FIN-WAIT-2 (before peer FIN, ignoring post-FIN
+URGs per RFC 9293 §3.10.7.4 Sixth Check). -/
+def rcvUpOffset (a : Agreed) (p : List Event) : Option Nat :=
+  (withPrefix p).foldl (fun up pe => match pe.2 with
+    | .received r =>
+      if r.d.action == .process && established a (pe.1 ++ [.received r]) &&
+          (peerFinSeq a pe.1).isNone then
+        match rxUrgentOffset a pe.1 r, up with
+        | some u, none => some u
+        | some u, some v => some (max v u)
+        | none, _ => up
+      else up
+    | _ => up) none
+
+/- RFC 9293 §3.10.7.3, verbatim:
+
+  If there are other controls or text in the segment, then continue
+  processing at the sixth step under Section 3.10.7.4 where the URG bit
+  is checked; otherwise, return.
+-/
 
 /- RFC 9293 §3.10.7.4, verbatim:
 
@@ -2883,24 +3030,23 @@ def receivedStream (tr : List (Entry Message)) : Bytes :=
     | .user _ (.receive d) => some d
     | _ => none).flatten
 
-/-- RFC 9293 §3.8.5 (MUST-32, MUST-33) and §3.10.7.4 Sixth Check: in
-ESTABLISHED, FIN-WAIT-1, and FIN-WAIT-2 (before a peer FIN is received),
-when a processed segment carries an urgent pointer ahead of the data
-consumed by RECEIVE (`IRS + 1 + (receivedStream ...).length`) and either no
-urgent data was pending or the urgent pointer advances, the next entry
-reports `.urgent n` with `n = (u - consumed).toNat`. In CLOSE-WAIT, CLOSING,
+/-- RFC 9293 §3.8.5 (MUST-32, MUST-33), §3.10.7.3 Fourth Check, and §3.10.7.4
+Sixth Check: on entering or in ESTABLISHED, FIN-WAIT-1, and FIN-WAIT-2 (before
+a peer FIN is received), when a processed segment carries an urgent pointer
+ahead of the data consumed by RECEIVE (`(receivedStream ...).length`) and
+either no urgent data was pending or the urgent pointer advances, the next
+entry reports `.urgent n` with `n = uOff - consumed`. In CLOSE-WAIT, CLOSING,
 LAST-ACK, and TIME-WAIT, URG is ignored. -/
 def UrgentReportOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i x m, tr[i]? = some (.received x m) → i + 1 < tr.length → x.d.action = .process →
     let p := proj (tr.take i)
-    established a p = true → (peerFinSeq a p).isNone = true →
-    ∀ ps, peerSyn p = some ps →
-    let consumed := ps.seg.header.seq + 1 + UInt32.ofNat (receivedStream (tr.take i)).length
-    ∀ u, rxUrgent x = some u → lt32 consumed u = true →
-    (match rcvUp p with
+    established a (p ++ [.received x]) = true → (peerFinSeq a p).isNone = true →
+    let consumed := (receivedStream (tr.take i)).length
+    ∀ uOff, rxUrgentOffset a p x = some uOff → consumed < uOff →
+    (match rcvUpOffset a p with
      | none => true
-     | some v => lt32 v consumed || v == consumed || lt32 v u) = true →
-    ∃ t n, tr[i + 1]? = some (.report t (.urgent n)) ∧ n = (u - consumed).toNat
+     | some v => decide (v ≤ consumed) || decide (v < uOff)) = true →
+    ∃ t n, tr[i + 1]? = some (.report t (.urgent n)) ∧ n = uOff - consumed
 
 /- RFC 9293 §3.10.2, verbatim:
 
@@ -2914,8 +3060,20 @@ def UrgentReportOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   urgent mechanism (MUST-30).
   [...]
   A TCP implementation MUST support a sequence of urgent data of any
-  length (MUST-31).
+  length (MUST-31) [19].
 -/
+
+/-- Unbounded count of sent stream data octets cumulatively acknowledged by
+the peer (excluding the SYN sequence space octet), safe across 4 GiB wraps. -/
+def ackedStreamOffset (a : Agreed) (p : List Event) : Nat :=
+  (withPrefix p).foldl (fun acc pe =>
+    let before := sndState a pe.1
+    let after := sndStep a before pe
+    if before.iss.isSome && lt32 before.una after.una then
+      let delta := (after.una - before.una).toNat
+      let synBytes := if !before.synAcked && after.synAcked then 1 else 0
+      acc + (delta - synBytes)
+    else acc) 0
 
 /-- The stream offset at the end of the latest `SEND` call with the `URGENT`
 flag set, if any (RFC 9293 §3.10.2). -/
@@ -2925,20 +3083,28 @@ def urgentEndOffset (tr : List (Entry Message)) : Option Nat :=
     | _ => acc) none
 
 /-- RFC 9293 §3.8.5 (MUST-30, MUST-31), §3.10.2: `Tx.loc.sndUp` tracks the
-urgent pointer requested by `UserCall.send _ true _`. Whenever urgent data
-is still ahead of `SEG.SEQ`, `loc.sndUp` points to the end of that urgent
-data (so `SendRules` sets `URG` and `SEG.UP` per MUST-62); if no urgent
-`SEND` was made, `loc.sndUp = none`. -/
+urgent pointer requested by `UserCall.send _ true _`. Keep-alive probes are
+exempt (they carry `SEG.SEQ = SND.NXT - 1` after all data is acknowledged and
+must not set `URG`). For non-RST, non-SYN, non-keep-alive segments, `loc.sndUp`
+is `some (iss + 1 + off)` if and only if urgent data up to stream offset `off`
+is not yet completely acknowledged (`ackedStreamOffset < off`) and still ahead
+of `SEG.SEQ`; otherwise `loc.sndUp = none` (preventing both 2 GiB wraparound
+resurrection and forged urgent pointers). -/
 def SendUrgentOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .sent x _ =>
+      let p := proj pe.1
+      let st := sndState a p
       x.seg.header.flags.rst = false → x.seg.header.flags.syn = false →
-      ∀ iss, (sndState a (proj pe.1)).iss = some iss →
+      keepAliveForm st x.seg = false →
+      ∀ iss, st.iss = some iss →
       match urgentEndOffset pe.1 with
       | none => x.loc.sndUp = none
       | some off =>
         let up := iss + 1 + UInt32.ofNat off
-        lt32 x.seg.header.seq up = true → x.loc.sndUp = some up
+        if ackedStreamOffset a p < off ∧ lt32 x.seg.header.seq up = true then
+          x.loc.sndUp = some up
+        else x.loc.sndUp = none
     | _ => True
 
 /- RFC 5681 §4.2, verbatim:
@@ -2950,8 +3116,8 @@ def SendUrgentOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
 
 /-- RFC 5681 §4.2: a bare ACK relying on the window-update exemption (no
 unspent incoming-segment credit remaining in `ackAllowance`) must be backed by
-the application consuming data (`receivedStream` grew) or receive buffer space
-(`rcvBuff - rcvUser`) increasing since the previous ACK. -/
+the receiving application consuming new data (`receivedStream` grew since the
+previous ACK). -/
 def WindowUpdateBackedOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i x m, tr[i]? = some (.sent x m) →
     let p := proj (tr.take i)
@@ -2960,8 +3126,7 @@ def WindowUpdateBackedOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
       t.seg.header.flags.ack = true → t.seg.header.flags.syn = false → t.seg.header.flags.rst = false →
       (∀ k, j < k → k < i → ∀ y o, tr[k]? = some (.sent y o) →
         !(y.seg.header.flags.ack && !y.seg.header.flags.syn && !y.seg.header.flags.rst)) →
-      (receivedStream (tr.take j)).length < (receivedStream (tr.take i)).length ∨
-        n.rcvBuff - n.rcvUser < m.rcvBuff - m.rcvUser
+      (receivedStream (tr.take j)).length < (receivedStream (tr.take i)).length
 
 /-! ### SEND, RECEIVE, CLOSE and ABORT -/
 
@@ -3068,19 +3233,6 @@ broadcast, or unspecified (RFC 9293 §3.9.1.1 MUST-46, RFC 4291 §2.5.2). -/
 def Network.remoteInvalid (net : Network) : Bool :=
   net.remoteGroup || net.remoteUnspecified
 
-/-- The data octets RCV.NXT has advanced over in the log: at each arrival,
-the advance of RCV.NXT, less the FIN when this arrival made it contiguous
-(RFC 9293 §3.10.7.4 seventh and eighth steps). The peer's SYN is not
-counted: the receive state starts just past it. -/
-def rcvdData (a : Agreed) (p : List Event) : Nat :=
-  ((withPrefix p).map fun pe => match pe.2 with
-    | .received r =>
-      match receiveState a pe.1, receiveState a (pe.1 ++ [pe.2]) with
-      | some b, some c => (c.next - b.next).toNat - (if !b.finDone && c.finDone then 1 else 0)
-      | none, some c => (c.next - (r.seg.header.seq + 1)).toNat - (if c.finDone then 1 else 0)
-      | _, none => 0
-    | _ => 0).sum
-
 /-- The connection is in LISTEN: the last OPEN was passive, it has not
 ended, and it has sent and processed no SYN (`phase` `.start`). Its remote
 socket is unspecified: this interface's passive OPEN names no remote
@@ -3172,6 +3324,54 @@ def RefusedOk (net : Network) (a : Agreed) (tr : List (Entry Message)) : Prop :=
       | .remoteSocketUnspecified, .openActive .. => net.remoteUnspecified = true
       | .invalidRemote, .openActive _ b _ => b = true ∨ net.remoteInvalid = true
       | _, _ => False
+    | _ => True
+
+/- RFC 9293 §3.10.1, verbatim:
+
+   ESTABLISHED STATE
+
+   FIN-WAIT-1 STATE
+
+   FIN-WAIT-2 STATE
+
+   CLOSE-WAIT STATE
+
+   CLOSING STATE
+
+   LAST-ACK STATE
+
+   TIME-WAIT STATE
+
+   *  Return "error: connection already exists".
+-/
+
+/- RFC 9293 §3.10.2, verbatim:
+
+   CLOSED STATE (i.e., TCB does not exist)
+
+   *  If the user does not have access to such a connection, then return
+      "error: connection illegal for this process".
+
+   *  Otherwise, return "error: connection does not exist".
+-/
+
+/-- RFC 9293 §§3.10.1–3.10.6: accepted `.user` calls must occur only in states
+where the RFC permits servicing them rather than returning an error (OPEN on a
+non-live connection, or active OPEN on LISTEN; SEND only while live, before
+CLOSE, and not in LISTEN; RECEIVE only while live and not in
+CLOSING/LAST-ACK/TIME-WAIT; CLOSE/ABORT/STATUS only while live). -/
+def UserCallsStateOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
+  ∀ pe ∈ prefixes tr, match pe.2 with
+    | .user _ c =>
+      let live := pe.1.any Entry.openCall = true ∧ ended (proj pe.1) = false
+      let closing := pe.1.any Entry.closeCall = true
+      match c with
+      | .openActive .. => ¬ live ∨ listening pe.1 = true
+      | .openPassive .. => ¬ live
+      | .send .. => live ∧ ¬ closing ∧ listening pe.1 = false
+      | .receive _ => live ∧ ((peerFinSeq a (proj pe.1)).isNone = true ∨ ¬ closing)
+      | .close | .abort | .status => live
+      | _ => True
     | _ => True
 
 /- RFC 9293 §3.10.4, verbatim:
@@ -3464,9 +3664,7 @@ def AbortCloseOk (net : Network) (a : Agreed) (tr : List (Entry Message)) : Prop
       (∀ r ∈ rxs (proj tr), r.seg.header.srcPort = (parseHeader bs).srcPort ∧
         r.seg.header.dstPort = (parseHeader bs).dstPort)) ∨
     (∃ j < i, ∃ t' e, tr[j]? = some (.icmp t' e) ∧ e.hard = true ∧
-      ∀ sq, e.quotedSeq = some sq →
-        let st := sndState a (proj (tr.take j))
-        st.iss.isSome = true → le32 st.una sq = true ∧ lt32 sq st.nxt = true) ∨
+      e.seqInFlight a (proj (tr.take j)) = true) ∨
     (∃ j < i, ∃ t', tr[j]? = some (.user t' .close) ∧
       (receivedStream (tr.take j)).length < rcvdData a (proj (tr.take i))) ∨
     (∃ j < i, ∃ t', tr[j]? = some (.reclaimed t'))
@@ -3863,7 +4061,7 @@ def RetransmittedInRun (a : Agreed) (r : Nat → Entry Message) : Prop :=
 
    CLOSED STATE (i.e., TCB does not exist)
 
-   ...  If active and the remote socket is unspecified, return
+   [...]  If active and the remote socket is unspecified, return
       "error: remote socket unspecified"; if active and the remote
       socket is specified, issue a SYN segment.  An initial send
       sequence number (ISS) is selected.  A SYN segment of the form
@@ -4080,7 +4278,9 @@ def HostOpenOk (agreedOf : Nat → Agreed) (h : List (HostEntry Message)) : Prop
   (∀ (i : Nat) t port, h[i]? = some (HostEntry.refused t port .portInUse) →
     ∃ n, recordPort (h.take i) n = some port ∧ ended (proj (recordLog (h.take i) n)) = false ∧
       phase (agreedOf n) (proj (recordLog (h.take i) n)) ≠ .synSent ∧
-      phase (agreedOf n) (proj (recordLog (h.take i) n)) ≠ .synReceived)
+      phase (agreedOf n) (proj (recordLog (h.take i) n)) ≠ .synReceived ∧
+      (phase (agreedOf n) (proj (recordLog (h.take i) n)) ≠ .start ∨
+        listening (recordLog (h.take i) n) = true))
 
 /-! ## The MUST rules together -/
 
@@ -4097,13 +4297,15 @@ def EndpointTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
     (secret : Secret) (net : Network) (tolPpm : Nat) (cfg : EndpointConfig)
     (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ShapeOk tr ∧ EntryTimesOk tr ∧ cfg.Valid ∧
+  (cfgOf secret).timestampsForNew = cfg.timestampsForNew ∧
   ValidTrace cfgOf secret net tolPpm a (proj tr) ∧
   RttClearOk cfg.rto a tr ∧ RetransmitTimingOk cfg.rto a tr ∧ TimeoutResendOk a tr ∧
   RttSamplesOk a tr ∧ RttPerRttOk a tr ∧
   R1Ok cfg a tr ∧ R2Ok cfg a tr ∧ TimeoutCloseOk cfg a tr ∧ KeepAliveOk cfg a tr ∧
   CongestionRecordsOk net a tr ∧ CaPerRttOk a tr ∧ CwndBoundOk a tr ∧ EceTimerOk cfg.rto a tr ∧
-  CwndReducedOk a tr ∧
+  EcnResponseOk a tr ∧ CwndReducedOk a tr ∧
   CloseReportOk tr ∧ UrgentReportOk a tr ∧ SendUrgentOk a tr ∧ WindowUpdateBackedOk a tr ∧
+  UserCallsStateOk a tr ∧
   OpenOk net tr ∧ PushOk cfg a tr ∧ IcmpOk cfg a tr ∧
   IpFieldsOk cfg tr ∧ LossRecoveryOk a tr ∧ LocalAddressOk tr ∧ ReturnRouteFromOptionOk tr ∧
   SendDataOk a tr ∧ SendAfterCloseOk tr ∧ FinAfterCloseOk a tr ∧ AbortCallOk tr ∧ ReceiveDataOk a tr ∧
@@ -4171,22 +4373,33 @@ def ActiveOpenSentOk (net : Network) (a : Agreed) (tr : List (Entry Message)) : 
     phase a (proj (tr.take i)) = .start →
     (∃ j x m, i < j ∧ tr[j]? = some (.sent x m) ∧ x.seg.isInitialSyn = true) ∨ ended (proj tr) = true
 
-/-- No mandatory next-entry report or deletion is left pending at the end of
-a finished endpoint log (`CloseReportOk` MUST-12, `UrgentReportOk` MUST-32,
-`IcmpOk` MUST-47, `CloseCallOk` §3.10.4, `R2Ok` §3.8.3). -/
+/- RFC 9293 §3.10.8, verbatim:
+
+   USER TIMEOUT
+
+   *  For any state if the user timeout expires, flush all queues,
+      signal the user "error: connection aborted due to user timeout" in
+      general and for any outstanding calls, delete the TCB, enter the
+      CLOSED state, and return.
+-/
+
+/-- No mandatory next-entry report, congestion/RTT record, or deletion is left
+pending at the end of a finished endpoint log (`CloseReportOk` MUST-12,
+`UrgentReportOk` MUST-32, `IcmpOk` MUST-47, `CloseCallOk` §3.10.4, `R2Ok`
+§3.8.3, `LossRecoveryOk` RFC 5681 §4.3, `RttPerRttOk` RFC 6298 §3, and user
+timeout expiry RFC 9293 §3.10.8). -/
 def NoPendingEndpointObligations (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .reset → i + 1 < tr.length) ∧
   (∀ i t c, tr[i]? = some (.wire (.closed t c)) → (c = .finished ∨ c = .timeWaitDone) →
     i + 1 < tr.length) ∧
   (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
     let p := proj (tr.take i)
-    established a p = true → (peerFinSeq a p).isNone = true →
-    ∀ ps, peerSyn p = some ps →
-    let consumed := ps.seg.header.seq + 1 + UInt32.ofNat (receivedStream (tr.take i)).length
-    ∀ u, rxUrgent x = some u → lt32 consumed u = true →
-    (match rcvUp p with
+    established a (p ++ [.received x]) = true → (peerFinSeq a p).isNone = true →
+    let consumed := (receivedStream (tr.take i)).length
+    ∀ uOff, rxUrgentOffset a p x = some uOff → consumed < uOff →
+    (match rcvUpOffset a p with
      | none => true
-     | some v => lt32 v consumed || v == consumed || lt32 v u) = true →
+     | some v => decide (v ≤ consumed) || decide (v < uOff)) = true →
     i + 1 < tr.length) ∧
   (∀ i t e, tr[i]? = some (.icmp t e) → e.soft = true → reportsOn cfg (tr.take i) = true →
     i + 1 < tr.length) ∧
@@ -4198,7 +4411,29 @@ def NoPendingEndpointObligations (cfg : EndpointConfig) (a : Agreed) (tr : List 
     ∀ y, earliestOutstanding a (proj (tr.take i)) = some y →
     ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 → reached a (tr.take i) y t r2 = true →
     probesAnswered a (proj (tr.take i)) = false →
-    i + 1 < tr.length)
+    i + 1 < tr.length) ∧
+  (∀ i t y, tr[i]? = some (.lossDetected t y) →
+    (lossEpisode a (tr.take i)).1 = none → i + 1 < tr.length) ∧
+  (∀ i x m, tr[i]? = some (.received x m) →
+    repairs a (tr.take i) x = true → i + 1 < tr.length) ∧
+  (∀ i t y, tr[i]? = some (.lossDetected t y) →
+    let p := proj (tr.take i)
+    let ep := lossEpisode a (tr.take i)
+    ((ep.1.isSome ∧ 1 < sendCount a p y) ∨
+      (ep.1.isNone ∧ ∀ r, ep.2 = some r → lt32 y r = true)) →
+    i + 1 < tr.length) ∧
+  (∀ i j s n x m, i < j → tr[i]? = some (.sent s n) → tr[j]? = some (.received x m) →
+    streamSend a (proj (tr.take i)) s.seg = true → sentOnce a (tr.take j) i s →
+    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr.take j))) y = true ∧
+      lt32 y (sndState a (proj (tr.take (j + 1)))).una = true) →
+    (∀ k t r, i < k → k ≤ j → tr[k]? = some (.rtt t r) → False) →
+    j + 1 < tr.length) ∧
+  (∀ i t, tr[i]? = some (.timerExpired t) →
+    ∀ ms, userTimeoutNow (tr.take i) = some ms →
+    ∀ y, earliestOutstanding a (proj (tr.take i)) = some y →
+    ∀ f, (transmissions a (tr.take i) y).2 = some f →
+    f + ms ≤ t → probesAnswered a (proj (tr.take i)) = false →
+    ended (proj tr) = true)
 
 /-- A complete endpoint log, with nothing left to do: correct, its protocol
 log finished (`TcpProtoSpec.ValidFinishedTrace`), no mandatory end-of-log
@@ -4955,15 +5190,16 @@ def IpFieldsRecommendedOk (cfg : EndpointConfig) (tr : List (Entry Message)) : P
     abort the connection (SHLD-26).  [35] notes that some
 -/
 
-/-- ICMP (RFC 9293 §3.9.2.2): soft errors, "it SHOULD make the information
-available to the application (SHLD-25)"; hard errors, "TCP implementations
-SHOULD abort the connection (SHLD-26)". After a hard error, the next
-entries are this side's reset where ABORT sends one and the deletion for an
-abort. -/
-def IcmpRecommendedOk (tr : List (Entry Message)) : Prop :=
+/-- ICMP (RFC 9293 §3.9.2.2; RFC 5927 §§4.1, 5.1): soft errors, "it SHOULD
+make the information available to the application (SHLD-25)"; hard errors
+passing RFC 5927 §4.1 sequence validation (`e.seqInFlight`), "TCP
+implementations SHOULD abort the connection (SHLD-26)". After a validated hard
+error, the next entries are this side's reset where ABORT sends one and the
+deletion for an abort. -/
+def IcmpRecommendedOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i t e, tr[i]? = some (.icmp t e) → i + 1 < tr.length →
     (e.soft = true → ∃ t', tr[i + 1]? = some (.report t' (.icmp e.ipv6 e.type e.code))) ∧
-    (e.hard = true →
+    (e.hard = true → e.seqInFlight a (proj (tr.take i)) = true →
       (∃ t', tr[i + 1]? = some (.wire (.closed t' .abort))) ∨
       (∃ x m, tr[i + 1]? = some (.sent x m) ∧ x.seg.header.flags.rst = true))
 
@@ -4979,6 +5215,6 @@ def EndpointRecommended {Secret : Type} (cfgOf : Secret → LocalConfig)
   SenderSwsOk cfg net a tr ∧ ReceiverSwsOk cfg net a tr ∧ ProbeTimingOk cfg a tr ∧
   KeepAliveEmptyOk cfg a tr ∧ DeliveryReportOk cfg tr ∧ FastRetransmitUsedOk a tr ∧
   IdleRestartOk cfg.rto a tr ∧ TimeWaitReuseOk cfg a tr ∧ QuietTimeOk tr ∧
-  IpFieldsRecommendedOk cfg tr ∧ IcmpRecommendedOk tr ∧ MssFromSmallestMtuOk net tr
+  IpFieldsRecommendedOk cfg tr ∧ IcmpRecommendedOk a tr ∧ MssFromSmallestMtuOk net tr
 
 end TcpProtoSpec

@@ -227,9 +227,15 @@ theorem ecfg_valid : ecfg.Valid := by
     by unfold ecfg; decide +kernel, by unfold ecfg; decide +kernel,
     by unfold ecfg; decide +kernel, by unfold ecfg; decide +kernel,
     by unfold ecfg; decide +kernel, by unfold ecfg; decide +kernel,
-    ?_, ?_, ?_, ?_, ?_, by unfold ecfg; decide +kernel⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, by unfold ecfg; decide +kernel⟩
   · intro cap h
     simp [ecfg] at h
+  · intro n h
+    simp only [ecfg, Threshold.count.injEq] at h
+    omega
+  · intro n h
+    simp only [ecfg, Threshold.count.injEq] at h
+    omega
   · intro r2 h
     simp only [ecfg, Option.some.injEq] at h
     subst h
@@ -425,6 +431,12 @@ theorem wit_eceTimer : EceTimerOk ecfg.rto agreed wit := by
   all_goals obtain ⟨rfl, rfl⟩ := h
   all_goals exact absurd hece (by decide +kernel)
 
+theorem wit_ecnResponse : EcnResponseOk agreed wit := by
+  intro i x m pc h _ hece
+  wit_at i h
+  all_goals obtain ⟨rfl, rfl⟩ := h
+  all_goals exact absurd hece (by decide +kernel)
+
 theorem wit_cwndReduced : CwndReducedOk agreed wit := by
   refine ⟨?_, fun i t h => by wit_at i h⟩
   intro i t c pc h hpc
@@ -433,10 +445,10 @@ theorem wit_cwndReduced : CwndReducedOk agreed wit := by
   exact absurd hpc (ne_some_of_isNone (by decide +kernel) pc)
 
 theorem wit_urgentReport : UrgentReportOk agreed wit := by
-  intro i x m h _ _ _ _ _ ps _ _ u hu
+  intro i x m h _ _ _ _ _ _ uOff hu
   wit_at i h
   all_goals obtain ⟨rfl, rfl⟩ := h
-  all_goals exact absurd hu (ne_some_of_isNone (by decide +kernel) u)
+  all_goals exact absurd hu (ne_some_of_isNone (by decide +kernel) uOff)
 
 theorem wit_sendUrgent : SendUrgentOk agreed wit := by
   unfold SendUrgentOk
@@ -444,7 +456,7 @@ theorem wit_sendUrgent : SendUrgentOk agreed wit := by
   simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
   and_intros
   all_goals (try dsimp only)
-  all_goals (intro _ _ iss _; rfl)
+  all_goals (intro _ _ _ iss _; rfl)
 
 theorem wit_windowUpdateBacked : WindowUpdateBackedOk agreed wit := by
   intro i x m h _ hba _ h0
@@ -453,6 +465,10 @@ theorem wit_windowUpdateBacked : WindowUpdateBackedOk agreed wit := by
   all_goals first
     | exact absurd hba (by decide +kernel)
     | exact absurd h0 (by decide +kernel)
+
+theorem wit_userCallsState : UserCallsStateOk agreed wit := by
+  unfold UserCallsStateOk
+  wit_prefix_rule
 
 theorem wit_open : OpenOk exNet wit := by
   refine ⟨?_, fun i t c e h => by wit_at i h⟩
@@ -572,16 +588,17 @@ its protocol log is `TcpProtoSpec.ValidTrace`, and the timers, the
 congestion window, the application interface and the IP fields meet theirs. -/
 theorem wit_valid :
     EndpointTrace exWireCfgOf 0 exNet 0 ecfg agreed wit :=
-  ⟨wit_shape, wit_times, ecfg_valid, proj_wit ▸ conn_valid, wit_rttClear, wit_retransmitTiming,
+  ⟨wit_shape, wit_times, ecfg_valid, rfl, proj_wit ▸ conn_valid, wit_rttClear, wit_retransmitTiming,
    wit_timeoutResend, wit_rttSamples, wit_rttPerRtt, wit_r1, wit_r2, wit_timeoutClose, wit_keepAlive,
-   wit_congestion, wit_caPerRtt, wit_cwndBound, wit_eceTimer, wit_cwndReduced, wit_closeReport,
-   wit_urgentReport, wit_sendUrgent, wit_windowUpdateBacked, wit_open, wit_push, wit_icmp,
-   wit_ipFields, wit_lossRecovery, wit_localAddress, wit_returnRoute, wit_sendData,
-   wit_sendAfterClose, wit_finAfterClose, wit_abortCall, wit_receiveData, wit_abortClose,
-   wit_refused, wit_closeCall⟩
+   wit_congestion, wit_caPerRtt, wit_cwndBound, wit_eceTimer, wit_ecnResponse, wit_cwndReduced,
+   wit_closeReport, wit_urgentReport, wit_sendUrgent, wit_windowUpdateBacked, wit_userCallsState,
+   wit_open, wit_push, wit_icmp, wit_ipFields, wit_lossRecovery, wit_localAddress, wit_returnRoute,
+   wit_sendData, wit_sendAfterClose, wit_finAfterClose, wit_abortCall, wit_receiveData,
+   wit_abortClose, wit_refused, wit_closeCall⟩
 
 theorem wit_noPending : NoPendingEndpointObligations ecfg agreed wit := by
-  refine ⟨?_, ?_, ?_, fun i t e h => by wit_at i h, ?_, fun i t h => by wit_at i h⟩
+  refine ⟨?_, ?_, ?_, fun i t e h => by wit_at i h, ?_, fun i t h => by wit_at i h,
+    fun i t y h => by wit_at i h, ?_, fun i t y h => by wit_at i h, ?_, fun i t h => by wit_at i h⟩
   · intro i x m h ha
     wit_at i h
     all_goals obtain ⟨rfl, rfl⟩ := h
@@ -590,13 +607,20 @@ theorem wit_noPending : NoPendingEndpointObligations ecfg agreed wit := by
     wit_at i h
     obtain ⟨rfl, rfl⟩ := h
     decide
-  · intro i x m h _ _ _ _ ps _ _ u hu
+  · intro i x m h _ _ _ _ _ uOff hu
     wit_at i h
     all_goals obtain ⟨rfl, rfl⟩ := h
-    all_goals exact absurd hu (ne_some_of_isNone (by decide +kernel) u)
+    all_goals exact absurd hu (ne_some_of_isNone (by decide +kernel) uOff)
   · intro i t h _ _ hph
     wit_at i h
     all_goals exact absurd hph (by decide +kernel)
+  · intro i x m h hrep
+    wit_at i h
+    all_goals obtain ⟨rfl, rfl⟩ := h
+    all_goals exact absurd hrep (by decide +kernel)
+  · intro i j s n x m _ _ hx _ _ _ _
+    wit_at j hx
+    all_goals decide
 
 /-- **Satisfiable, finished.** The connection is complete with nothing left
 to do: its protocol log is finished, and the application's CLOSE was
