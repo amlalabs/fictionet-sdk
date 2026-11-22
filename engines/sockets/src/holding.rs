@@ -56,7 +56,7 @@ impl<M: Memory> Sockets<M> {
     pub(crate) fn drain_work(&mut self) -> bool {
         let mut did = false;
         while let Some(connection) = self.draining {
-            if self.up.len() >= QUEUE {
+            if self.owed_len() >= QUEUE {
                 break;
             }
             let Some(first) = self.first_held(connection) else {

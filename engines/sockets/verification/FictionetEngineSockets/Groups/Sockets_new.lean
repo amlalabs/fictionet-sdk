@@ -4,10 +4,12 @@ public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.queue_Queue
 public import FictionetInterfaceDatagramsWithPorts.Groups.ToUdp
+public import FictionetInterfaceSockets.Groups.CallError
+public import FictionetInterfaceSockets.Groups.Command
 public import FictionetInterfaceSockets.Groups.Event
 public import FictionetInterfaceStreams.Groups.Command
 public import FictionetInterfaceStreams.Groups.Opening
-public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.told_Told
 public import FictionetEngineSockets.Groups.Writing
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -44,16 +46,23 @@ def Sockets.new
     Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   := do
   let q ←
+    fictionet_core.queue.Queue.new (told.Told Clause0_Peer Clause0_Buffer
+      Clause0_Info Clause0_Report Clause0_Error) 4#usize
+  let q1 ←
+    fictionet_core.queue.Queue.new ((fictionet_interface_sockets.Command
+      Clause0_Datagram Clause0_Params Clause0_Settings) ×
+      fictionet_interface_sockets.CallError) 4#usize
+  let q2 ←
     fictionet_core.queue.Queue.new (fictionet_interface_sockets.Event
       Clause0_Peer Clause0_Buffer Clause0_Datagram Clause0_Message Clause0_Info
       Clause0_Params Clause0_Settings Clause0_Report Clause0_Error) 4#usize
-  let q1 ←
+  let q3 ←
     fictionet_core.queue.Queue.new (fictionet_interface_streams.Opening
       Clause0_Endpoint Clause0_Buffer) 4#usize
-  let q2 ←
+  let q4 ←
     fictionet_core.queue.Queue.new (fictionet_interface_streams.Command
       fictionet_core.pool.Id Clause0_Params Clause0_Settings) 4#usize
-  let q3 ←
+  let q5 ←
     fictionet_core.queue.Queue.new
       (fictionet_interface_datagrams_with_ports.ToUdp fictionet_core.pool.Id
       Clause0_Datagram) 4#usize
@@ -65,9 +74,12 @@ def Sockets.new
       awaiting := none,
       awaiting_last := none,
       up := q,
-      tcp_open := q1,
-      tcp := q2,
-      udp := q3,
+      refusals := q1,
+      from_udp := q2,
+      order := 0#u8,
+      tcp_open := q3,
+      tcp := q4,
+      udp := q5,
       unbinding := none,
       draining := none
     }
