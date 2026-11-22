@@ -232,6 +232,7 @@ structure Row {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
     (i : Usize) (s : Socket M P) (g : List Udp.Host.SendRequest) : Prop where
   handle : handlePort ups i = if s.port = 0#u16 then nullPort else portOfSock s
   rx : ∃ es met pay, View refM refP s.rx es met pay ∧ c.cap ≤ pay.length ∧
+    (∀ m ∈ es, ∃ sp ch k, m.entry = .Datagram sp ch k ∧ k.val ≤ m.len.val) ∧
     (s.port = 0#u16 → es = []) ∧
     (s.port ≠ 0#u16 →
       q.host.held.filter (fun h => decide (h.port = portOfSock s)) = es.map (heldOfEntry s pay.val))
@@ -261,11 +262,13 @@ structure Sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
     ((List.range n.val).flatMap g).Perm q.sending
   far : ∀ i : Usize, n.val ≤ i.val → handlePort ups i = nullPort
 
-/-- The rows read back what is written back (`RowsLaw`), and a place past
-the count holds no row (core's `Rows`: "a place that holds no row of this
-kind answers `None`"). -/
+/-- The rows read back what is written back (`RowsLaw`); a place past the
+count holds no row (core's `Rows`: "a place that holds no row of this kind
+answers `None`"); and writing back no row where there was none changes
+nothing. -/
 def RowsOk {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P)) : Prop :=
-  RowsLaw rowsI ∧ ∀ t n i, rowsI.count t = ok n → n.val ≤ i.val → rowsI.row t i = ok none
+  RowsLaw rowsI ∧ (∀ t n i, rowsI.count t = ok n → n.val ≤ i.val → rowsI.row t i = ok none) ∧
+    ∀ t i back, rowsI.row_mut t i = ok (none, back) → back none = t
 
 /-! ## Facts about the readings -/
 
@@ -580,5 +583,532 @@ theorem socket_bind_bound {M P : Type} (refM : core.convert.AsRef M (Slice Meta)
       ok (.Bound { address := req.address, port := req.port, remote := req.remote },
         { s with port := req.port, address := req.address, remote := req.remote }) := by
   simp [Socket.bind, Socket.receive_port, h0]
+
+
+/-- A bind the layer admits (some socket is free) is `rfc/udp`'s bind rule
+(`Step` on `.bind`): refused for port zero (RFC 8085 5.1) or for a receive
+port that overlaps one already made, otherwise the receive port asked for,
+made on the first free socket; the answer is the rule's result, and the
+layer's state stands for the host's after it. -/
+theorem bind_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
+    (hRows : RowsOk rowsI) {c : Cfg} {s : Udp X M P R} {q : Udp.Host.Run} {ups : List Up'}
+    {n : Usize} (hs : Sim refM refP rowsI c s q ups n) (now : U64)
+    (req : fictionet_interface_datagrams_with_ports.BindRequest) (out : Slice U8)
+    (hosts : List Udp.Host.Address) (ef : Udp.Ephemeral.Facts)
+    (hfree : ∃ i : Usize, i.val < n.val ∧ Free rowsI s.rows i) :
+    ∃ x s', Udp.call (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R) s now (.Bind req)
+        out = ok (x, s', out) ∧
+      ∃ r host', Udp.Host.Step (Message := Msg) q.host (.bind hosts ef (bindOf req)) (.bind r) host' ∧
+        answerUp (x, out) (.result (.bind r)) ∧
+        Sim refM refP rowsI c s' { q with host := host' } (ups ++ [.answer (x, out)]) n := by
+  have hcall : ∀ x s', Udp.bind (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R) s req =
+      ok (x, s') → Udp.call (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R) s now
+        (.Bind req) out = ok (x, s', out) := by
+    intro x s' h
+    simp [Udp.call, h]
+  have hq : ({ q with host := q.host } : Udp.Host.Run) = q := rfl
+  have hh : ({ q.host with ports := q.host.ports } : Udp.Host.State) = q.host := rfl
+  have hself : ({ s with rows := s.rows } : Udp X M P R) = s := rfl
+  by_cases h0 : req.port = 0#u16
+  · refine ⟨some (.Bound (.Refused .PortZero) none), s, hcall _ _ (by unfold Udp.bind; simp [h0]),
+      .refused .portZero, q.host, ⟨?_, hh.symm⟩, rfl, ?_⟩
+    · show (bindOf req).port = 0
+      simp [bindOf, h0]
+    · rw [hq]
+      exact sim_ups hs (fun hd => by rw [handlePort_append])
+  · obtain ⟨⟨ro, rt⟩, hr, hm⟩ := bind_loop_spec (X := X) refM mutM refP mutP rowsI s.rows req n
+      (hRows.1.1 s.rows) n.val 0#usize core.num.Usize.MAX (by simp) (by simp)
+      (Or.inl ⟨rfl, fun j hj => by simp at hj⟩)
+    have hbind : Udp.bind (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R) s req =
+        ok (ro, { s with rows := rt }) := by
+      unfold Udp.bind
+      simp [h0, hs.count, hr]
+    rcases hm with ⟨j, -, hj, ⟨sj, hsj, hpj, hoj⟩, ⟨⟩⟩ | ⟨hnc, hfin⟩
+    · -- A bound socket overlaps: refused (`inUse`).
+      refine ⟨some (.Bound (.Refused .InUse) none), _, hcall _ _ hbind, .refused .inUse, q.host,
+        ⟨?_, hh.symm⟩, rfl, ?_⟩
+      · exact ⟨portOfSock sj, (hs.ports _).2 ⟨j, sj, hj, hsj, hpj, rfl⟩, hoj⟩
+      · exact sim_ups hs (fun hd => by rw [handlePort_append])
+    · -- None overlaps: the first free socket is the new receive port.
+      obtain ⟨F, hFn, hFree, hfirst⟩ := first_free rowsI s.rows n hfree
+      obtain ⟨s0, back, hrm, o, s1, hb, ⟨⟩⟩ := hfin F hFn hFree hfirst
+      rw [socket_bind_bound refM mutM refP mutP s0 req h0, Result.ok.injEq, Prod.mk.injEq] at hb
+      obtain ⟨rfl, rfl⟩ := hb
+      obtain ⟨s0', hs0, hp0⟩ := hFree
+      obtain ⟨o', back', hro, hrm'⟩ := hRows.1.1 s.rows F
+      rw [hrm, Result.ok.injEq, Prod.mk.injEq] at hrm'
+      obtain ⟨rfl, -⟩ := hrm'
+      rw [hs0, Result.ok.injEq, Option.some.injEq] at hro
+      subst s0'
+      set p := (bindOf req).receivePort with hpdef
+      set s1 : Socket M P :=
+        { s0 with port := req.port, address := req.address, remote := req.remote } with hs1
+      have hp1 : portOfSock s1 = p := rfl
+      have hs1p : s1.port = req.port := rfl
+      obtain ⟨hcnt, hrows⟩ := hRows.1.2 s.rows F s0 back hrm s1
+      have hold : ∀ j : Usize, j.val < n.val → ∀ sj, rowsI.row s.rows j = ok (some sj) →
+          sj.port ≠ 0#u16 → j ≠ F := by
+        intro j _ sj hsj hpj e
+        subst e
+        rw [hs0, Result.ok.injEq, Option.some.injEq] at hsj
+        subst hsj
+        exact hpj hp0
+      have hnotin : p ∉ q.host.ports := by
+        intro hin
+        obtain ⟨j, sj, hj, hsj, hpj, he⟩ := (hs.ports p).1 hin
+        exact hnc j (by simp) hj ⟨sj, hsj, hpj, by rw [← he]; exact overlaps_refl p⟩
+      have hrow' : ∀ j, rowsI.row (back (some s1)) j =
+          if j = F then ok (some s1) else rowsI.row s.rows j := hrows
+      refine ⟨_, _, hcall _ _ hbind, .bound p, { q.host with ports := p :: q.host.ports },
+        ⟨Or.inl ⟨rfl, by simp [p, bindOf, Udp.Host.BindRequest.receivePort]; scalar_tac⟩, rfl⟩,
+        rfl, ?_⟩
+      obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
+      have hupF : handlePort (ups ++ [.answer (some (.Bound (.Bound
+          { address := req.address, port := req.port, remote := req.remote }) (some F)), out)]) F = p := by
+        rw [handlePort_append]
+        simp only [↓reduceIte]
+        rfl
+      have hupj : ∀ j, j ≠ F → handlePort (ups ++ [.answer (some (.Bound (.Bound
+          { address := req.address, port := req.port, remote := req.remote }) (some F)), out)]) j =
+          handlePort ups j := by
+        intro j hj
+        rw [handlePort_append]
+        simp only [show F ≠ j from fun e => hj e.symm, ↓reduceIte]
+      refine ⟨hs.config, by rw [show ({ s with rows := back (some s1) } : Udp X M P R).rows =
+        back (some s1) from rfl, hcnt, hs.count], ?_, ?_, ?_, ?_, ?_, ?_⟩
+      · -- The receive ports: the new one, and the others as before.
+        intro p'
+        show p' ∈ p :: q.host.ports ↔ _
+        rw [List.mem_cons, hs.ports p']
+        constructor
+        · rintro (rfl | ⟨j, sj, hj, hsj, hpj, rfl⟩)
+          · exact ⟨F, s1, hFn, by rw [hrow']; simp, h0, hp1.symm⟩
+          · refine ⟨j, sj, hj, ?_, hpj, rfl⟩
+            rw [hrow', ite_eq_right (hold j hj sj hsj hpj)]
+            exact hsj
+        · rintro ⟨j, sj, hj, hsj, hpj, rfl⟩
+          rw [hrow'] at hsj
+          by_cases e : j = F
+          · rw [ite_eq_left e, Result.ok.injEq, Option.some.injEq] at hsj
+            subst hsj
+            exact Or.inl hp1
+          · rw [ite_eq_right e] at hsj
+            exact Or.inr ⟨j, sj, hj, hsj, hpj, rfl⟩
+      · exact List.nodup_cons.2 ⟨hnotin, hs.nodup⟩
+      · -- No two receive ports overlap.
+        intro i j si sj hi hj hsi hsj hpi hpj hij
+        show ¬ (portOfSock si).Overlaps (portOfSock sj)
+        rw [hrow'] at hsi hsj
+        by_cases ei : i = F
+        · rw [ite_eq_left ei, Result.ok.injEq, Option.some.injEq] at hsi
+          subst hsi
+          have ej : j ≠ F := fun e => hij (by rw [ei, e])
+          rw [ite_eq_right ej] at hsj
+          intro ho
+          exact hnc j (by simp) hj ⟨sj, hsj, hpj, overlaps_symm ho⟩
+        · rw [ite_eq_right ei] at hsi
+          by_cases ej : j = F
+          · rw [ite_eq_left ej, Result.ok.injEq, Option.some.injEq] at hsj
+            subst hsj
+            exact fun ho => hnc i (by simp) hi ⟨si, hsi, hpi, ho⟩
+          · rw [ite_eq_right ej] at hsj
+            exact hs.apart i j si sj hi hj hsi hsj hpi hpj hij
+      · exact fun h hh' => List.mem_cons_of_mem _ (hs.heldPorts h hh')
+      · refine ⟨g, fun j sj hj hsj => ?_, fun j hj hsj => ?_, hperm⟩
+        · show Row refM refP c { q with host := { q.host with ports := p :: q.host.ports } } _ j sj
+            (g j.val)
+          rw [show ({ s with rows := back (some s1) } : Udp X M P R).rows = back (some s1) from rfl,
+            hrow'] at hsj
+          by_cases e : j = F
+          · subst e
+            rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsj
+            subst hsj
+            have h0' := hg j s0 hFn hs0
+            refine ⟨by rw [hupF, hs1p]; simp [h0, hp1], ?_, h0'.tx⟩
+            obtain ⟨es, met, pay, hv, hcap, hdg, hes0, -⟩ := h0'.rx
+            refine ⟨es, met, pay, hv, hcap, hdg, fun e => absurd e h0, fun _ => ?_⟩
+            rw [hes0 hp0, List.map_nil]
+            show q.host.held.filter (fun h => decide (h.port = portOfSock s1)) = []
+            rw [List.filter_eq_nil_iff]
+            intro h hm e
+            have := hs.heldPorts h hm
+            rw [of_decide_eq_true e, hp1] at this
+            exact hnotin this
+          · rw [ite_eq_right e] at hsj
+            exact row_congr (hg j sj hj hsj) rfl (hupj j e)
+        · rw [show ({ s with rows := back (some s1) } : Udp X M P R).rows = back (some s1) from rfl,
+            hrow'] at hsj
+          by_cases e : j = F
+          · rw [ite_eq_left e] at hsj; simp at hsj
+          · rw [ite_eq_right e] at hsj
+            obtain ⟨h1, h2⟩ := hgn j hj hsj
+            exact ⟨h1, by rw [hupj j e]; exact h2⟩
+      · intro i hi
+        have e : i ≠ F := fun e => by rw [e] at hi; omega
+        rw [hupj i e]
+        exact hs.far i hi
+
+
+/-! ## Close -/
+
+theorem handle_closed (ups : List Up') (hd : Usize) (out : Slice U8) (j : Usize) :
+    handlePort (ups ++ [.answer (some (.Closed hd), out)]) j =
+      if hd = j then nullPort else handlePort ups j := by
+  rw [handlePort_append]
+
+/-- Every receive port is on a port other than zero. -/
+theorem port_ne_zero {X M P R : Type} {refM : core.convert.AsRef M (Slice Meta)}
+    {refP : core.convert.AsRef P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)}
+    {c : Cfg} {s : Udp X M P R} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
+    (hs : Sim refM refP rowsI c s q ups n) {p : Udp.Host.ReceivePort} (hp : p ∈ q.host.ports) :
+    p ≠ nullPort := by
+  obtain ⟨i, s', -, -, h0, rfl⟩ := (hs.ports p).1 hp
+  intro e
+  have : s'.port.val = 0 := congrArg Udp.Host.ReceivePort.port e
+  exact h0 (UScalar.eq_of_val_eq this)
+
+/-- Closing what is no receive port changes nothing of the host. -/
+theorem close_null {X M P R : Type} {refM : core.convert.AsRef M (Slice Meta)}
+    {refP : core.convert.AsRef P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)}
+    {c : Cfg} {s : Udp X M P R} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
+    (hs : Sim refM refP rowsI c s q ups n) :
+    ({ ports := q.host.ports.erase nullPort,
+       held := q.host.held.filter (fun h => h.port != nullPort) } : Udp.Host.State) = q.host := by
+  have h1 : q.host.ports.erase nullPort = q.host.ports :=
+    List.erase_of_not_mem (fun h => port_ne_zero hs h rfl)
+  have h2 : q.host.held.filter (fun h => h.port != nullPort) = q.host.held := by
+    rw [List.filter_eq_self]
+    intro h hm
+    simpa using port_ne_zero hs (hs.heldPorts h hm)
+  rw [h1, h2]
+
+/-- A close is `rfc/udp`'s close of the receive port its handle names: the
+port goes, and the datagrams held for it. -/
+theorem close_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
+    (hRows : RowsOk rowsI) {c : Cfg} {s : Udp X M P R} {q : Udp.Host.Run} {ups : List Up'}
+    {n : Usize} (hs : Sim refM refP rowsI c s q ups n) (now : U64) (hd : Usize) (out : Slice U8) :
+    ∃ x s', Udp.call (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R) s now (.Close hd)
+        out = ok (x, s', out) ∧
+      ∃ host', Udp.Host.Step (Message := Msg) q.host (.close (handlePort ups hd)) .closed host' ∧
+        answerUp (x, out) (.result .closed) ∧
+        Sim refM refP rowsI c s' { q with host := host' } (ups ++ [.answer (x, out)]) n := by
+  obtain ⟨o, back, hro, hrm⟩ := hRows.1.1 s.rows hd
+  obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
+  have hupj : ∀ j, j ≠ hd → handlePort (ups ++ [.answer (some (.Closed hd), out)]) j =
+      handlePort ups j := fun j hj => by rw [handle_closed, ite_eq_right (Ne.symm hj)]
+  have hupd : handlePort (ups ++ [.answer (some (.Closed hd), out)]) hd = nullPort := by
+    rw [handle_closed, ite_eq_left rfl]
+  rcases o with _ | s0
+  · -- No row: nothing changes.
+    have hback := hRows.2.2 s.rows hd back hrm
+    have hnull : handlePort ups hd = nullPort := by
+      by_cases hn : hd.val < n.val
+      · exact (hgn hd hn hro).2
+      · exact hs.far hd (by omega)
+    refine ⟨some (.Closed hd), s, by simp [Udp.call, hrm, hback], _, rfl, rfl, ?_⟩
+    rw [hnull, close_null hs]
+    exact sim_ups hs (fun j => by
+      by_cases e : j = hd
+      · subst e; rw [hupd, hnull]
+      · exact hupj j e)
+  · have hn : hd.val < n.val := by
+      by_cases h : hd.val < n.val
+      · exact h
+      · rw [hRows.2.1 s.rows n hd hs.count (by omega)] at hro; simp at hro
+    have hrows := hRows.1.2 s.rows hd s0 back hrm
+    have h0 := hg hd s0 hn hro
+    obtain ⟨es, met, pay, hv, hcap, hdg, hes0, hheld⟩ := h0.rx
+    obtain ⟨hcl, hv'⟩ := clear_view refM mutM refP mutP hv
+    set s1 : Socket M P :=
+      { s0 with port := 0#u16, address := none, remote := none,
+                rx := { s0.rx with start := 0#usize, len := 0#usize, tail := 0#usize } } with hs1
+    have hclose : Socket.close refM mutM refP mutP s0 = ok s1 := by
+      simp [Socket.close, hcl, s1]
+    have hcall : Udp.call (⟨refM, mutM, refP, mutP, rowsI⟩ : memory.Memory X M P R) s now
+        (.Close hd) out = ok (some (.Closed hd), { s with rows := back (some s1) }, out) := by
+      simp [Udp.call, hrm, hclose]
+    have hrow' : ∀ j, rowsI.row (back (some s1)) j =
+        if j = hd then ok (some s1) else rowsI.row s.rows j := (hrows s1).2
+    -- The row is unbound after, its receive queue empty.
+    have hrowd : ∀ q' : Udp.Host.Run,
+        Row refM refP c q' (ups ++ [.answer (some (.Closed hd), out)]) hd s1 (g hd.val) := by
+      intro q'
+      refine ⟨by rw [hupd]; simp [s1], ⟨[], met, pay, hv', hcap, by simp, fun _ => rfl,
+        fun h => absurd rfl h⟩, h0.tx⟩
+    by_cases hp0 : s0.port = 0#u16
+    · -- An unbound socket: the host does not change.
+      have hnull : handlePort ups hd = nullPort := by rw [h0.handle]; simp [hp0]
+      refine ⟨_, _, hcall, _, rfl, rfl, ?_⟩
+      rw [hnull, close_null hs]
+      refine ⟨hs.config, by rw [show ({ s with rows := back (some s1) } : Udp X M P R).rows =
+          back (some s1) from rfl, (hrows s1).1, hs.count], fun p' => ?_, hs.nodup, ?_,
+        hs.heldPorts, ⟨g, fun j sj hj hsj => ?_, fun j hj hsj => ?_, hperm⟩, fun i hi => ?_⟩
+      · rw [hs.ports p']
+        constructor
+        · rintro ⟨j, sj, hj, hsj, hpj, rfl⟩
+          have e : j ≠ hd := by
+            intro e
+            subst e
+            rw [hro, Result.ok.injEq, Option.some.injEq] at hsj
+            subst hsj
+            exact hpj hp0
+          refine ⟨j, sj, hj, ?_, hpj, rfl⟩
+          rw [show ({ s with rows := back (some s1) } : Udp X M P R).rows = back (some s1)
+            from rfl, hrow', ite_eq_right e]
+          exact hsj
+        · rintro ⟨j, sj, hj, hsj, hpj, rfl⟩
+          rw [show ({ s with rows := back (some s1) } : Udp X M P R).rows = back (some s1)
+            from rfl, hrow'] at hsj
+          by_cases e : j = hd
+          · rw [ite_eq_left e, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj; exact absurd rfl hpj
+          · rw [ite_eq_right e] at hsj; exact ⟨j, sj, hj, hsj, hpj, rfl⟩
+      · intro i j si sj hi hj hsi hsj hpi hpj hij
+        rw [show ({ s with rows := back (some s1) } : Udp X M P R).rows = back (some s1)
+          from rfl, hrow'] at hsi hsj
+        by_cases ei : i = hd
+        · rw [ite_eq_left ei, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi; exact absurd rfl hpi
+        · by_cases ej : j = hd
+          · rw [ite_eq_left ej, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj; exact absurd rfl hpj
+          · rw [ite_eq_right ei] at hsi; rw [ite_eq_right ej] at hsj
+            exact hs.apart i j si sj hi hj hsi hsj hpi hpj hij
+      · rw [show ({ s with rows := back (some s1) } : Udp X M P R).rows = back (some s1)
+          from rfl, hrow'] at hsj
+        by_cases e : j = hd
+        · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj
+          exact hrowd _
+        · rw [ite_eq_right e] at hsj
+          exact row_congr (hg j sj hj hsj) rfl (hupj j e)
+      · rw [show ({ s with rows := back (some s1) } : Udp X M P R).rows = back (some s1)
+          from rfl, hrow'] at hsj
+        by_cases e : j = hd
+        · rw [ite_eq_left e] at hsj; simp at hsj
+        · rw [ite_eq_right e] at hsj
+          obtain ⟨h1, h2⟩ := hgn j hj hsj
+          exact ⟨h1, by rw [hupj j e]; exact h2⟩
+      · rw [hupj i (fun e => by rw [e] at hi; omega)]
+        exact hs.far i hi
+    · -- A bound socket: its receive port goes, and what is held for it.
+      set p := portOfSock s0 with hpdef
+      have hpn : handlePort ups hd = p := by rw [h0.handle]; simp [hp0, hpdef]
+      have hpin : p ∈ q.host.ports := (hs.ports p).2 ⟨hd, s0, hn, hro, hp0, rfl⟩
+      have hother : ∀ j sj, j.val < n.val → rowsI.row s.rows j = ok (some sj) → sj.port ≠ 0#u16 →
+          j ≠ hd → portOfSock sj ≠ p := by
+        intro j sj hj hsj hpj e he
+        exact hs.apart j hd sj s0 hj hn hsj hro hpj hp0 e (by rw [he]; exact overlaps_refl p)
+      refine ⟨_, _, hcall, _, rfl, rfl, ?_⟩
+      rw [hpn]
+      refine ⟨hs.config, by rw [show ({ s with rows := back (some s1) } : Udp X M P R).rows =
+          back (some s1) from rfl, (hrows s1).1, hs.count], fun p' => ?_,
+        hs.nodup.erase p, ?_, ?_, ⟨g, fun j sj hj hsj => ?_, fun j hj hsj => ?_, hperm⟩,
+        fun i hi => ?_⟩
+      · show p' ∈ q.host.ports.erase p ↔ _
+        rw [hs.nodup.mem_erase_iff, hs.ports p']
+        constructor
+        · rintro ⟨hne, j, sj, hj, hsj, hpj, rfl⟩
+          have e : j ≠ hd := fun e => by
+            subst e; rw [hro, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj; exact hne rfl
+          refine ⟨j, sj, hj, ?_, hpj, rfl⟩
+          rw [show ({ s with rows := back (some s1) } : Udp X M P R).rows = back (some s1)
+            from rfl, hrow', ite_eq_right e]
+          exact hsj
+        · rintro ⟨j, sj, hj, hsj, hpj, rfl⟩
+          rw [show ({ s with rows := back (some s1) } : Udp X M P R).rows = back (some s1)
+            from rfl, hrow'] at hsj
+          by_cases e : j = hd
+          · rw [ite_eq_left e, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj; exact absurd rfl hpj
+          · rw [ite_eq_right e] at hsj
+            exact ⟨hother j sj hj hsj hpj e, j, sj, hj, hsj, hpj, rfl⟩
+      · intro i j si sj hi hj hsi hsj hpi hpj hij
+        rw [show ({ s with rows := back (some s1) } : Udp X M P R).rows = back (some s1)
+          from rfl, hrow'] at hsi hsj
+        by_cases ei : i = hd
+        · rw [ite_eq_left ei, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi; exact absurd rfl hpi
+        · by_cases ej : j = hd
+          · rw [ite_eq_left ej, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj; exact absurd rfl hpj
+          · rw [ite_eq_right ei] at hsi; rw [ite_eq_right ej] at hsj
+            exact hs.apart i j si sj hi hj hsi hsj hpi hpj hij
+      · intro h hm
+        rw [List.mem_filter] at hm
+        obtain ⟨hm, hne⟩ := hm
+        exact (List.mem_erase_of_ne (by simpa using hne)).2 (hs.heldPorts h hm)
+      · rw [show ({ s with rows := back (some s1) } : Udp X M P R).rows = back (some s1)
+          from rfl, hrow'] at hsj
+        by_cases e : j = hd
+        · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj
+          exact hrowd _
+        · rw [ite_eq_right e] at hsj
+          have hr := hg j sj hj hsj
+          refine ⟨by rw [hupj j e]; exact hr.handle, ?_, hr.tx⟩
+          obtain ⟨es', met', pay', hv'', hcap', hdg', hes0', hheld'⟩ := hr.rx
+          refine ⟨es', met', pay', hv'', hcap', hdg', hes0', fun hpj => ?_⟩
+          show (q.host.held.filter (fun h => h.port != p)).filter
+            (fun h => decide (h.port = portOfSock sj)) = _
+          rw [← hheld' hpj, List.filter_filter]
+          apply List.filter_congr
+          intro h _
+          have hne := hother j sj hj hsj hpj e
+          by_cases ep : h.port = portOfSock sj
+          · simp [ep, hne]
+          · simp [ep]
+      · rw [show ({ s with rows := back (some s1) } : Udp X M P R).rows = back (some s1)
+          from rfl, hrow'] at hsj
+        by_cases e : j = hd
+        · rw [ite_eq_left e] at hsj; simp at hsj
+        · rw [ite_eq_right e] at hsj
+          obtain ⟨h1, h2⟩ := hgn j hj hsj
+          exact ⟨h1, by rw [hupj j e]; exact h2⟩
+      · rw [hupj i (fun e => by rw [e] at hi; omega)]
+        exact hs.far i hi
+
+
+/-! ## Receive -/
+
+theorem front_none {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) {q : Queue M P} {met : Slice Meta} {pay : Slice U8}
+    (v : View refM refP q [] met pay) : Queue.front refM mutM refP mutP q = ok none := by
+  have h0 : q.len = 0#usize := UScalar.eq_of_val_eq (by rw [v.len]; rfl)
+  unfold Queue.front
+  simp [h0]
+
+/-- The data then the options, copied to the front of a buffer at least as
+long, read back. -/
+theorem copy_out (A X Y : List U8) (h : X.length + Y.length ≤ A.length) :
+    ((A.setSlice! 0 X).setSlice! X.length Y).take X.length = X ∧
+      (((A.setSlice! 0 X).setSlice! X.length Y).drop X.length).take Y.length = Y := by
+  have e := setSlice_append A X Y 0 (by omega)
+  simp only [Nat.zero_add] at e
+  rw [e, setSlice_eq A (X ++ Y) 0 (by simp; omega)]
+  simp
+
+/-- The first datagram held for `p`, taken out of the held list: what is
+before it holds none for `p`. -/
+theorem filter_head {α : Type} (P : α → Bool) :
+    ∀ (l : List α) (h : α) (rest : List α), l.filter P = h :: rest →
+      ∃ pre post, l = pre ++ h :: post ∧ (∀ x ∈ pre, P x = false) ∧ P h = true ∧
+        post.filter P = rest
+  | [], _, _, e => by simp at e
+  | x :: xs, h, rest, e => by
+    by_cases hx : P x = true
+    · rw [List.filter_cons_of_pos hx, List.cons.injEq] at e
+      obtain ⟨rfl, e⟩ := e
+      exact ⟨[], xs, rfl, by simp, hx, e⟩
+    · rw [List.filter_cons_of_neg hx] at e
+      obtain ⟨pre, post, rfl, hpre, hh, hpost⟩ := filter_head P xs h rest e
+      refine ⟨x :: pre, post, rfl, ?_, hh, hpost⟩
+      intro y hy
+      rcases List.mem_cons.1 hy with rfl | hy
+      · simpa using hx
+      · exact hpre y hy
+
+/-- A receive operation on a socket whose oldest datagram fits the buffer:
+the datagram's record and its data then options copied out, and the queue
+without it. -/
+theorem receive_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (s : Socket M P) (hd : Usize) (out : Slice U8)
+    {m : Meta} {rest : List Meta} {met : Slice Meta} {pay : Slice U8}
+    (v : View refM refP s.rx (m :: rest) met pay)
+    (hdg : ∃ sp ch k, m.entry = .Datagram sp ch k ∧ k.val ≤ m.len.val)
+    (hout : m.len.val ≤ out.length) :
+    ∃ hl q' out2, Socket.receive refM mutM refP mutP s hd out =
+        ok (some (.Received hd (some hl)), { s with rx := q' }, out2) ∧
+      View refM refP q' rest met pay ∧ heldOf hl out2.val = heldOfEntry s pay.val m := by
+  obtain ⟨sp, ch, k, hent, hk⟩ := hdg
+  have hfront := front_view refM mutM refP mutP v
+  obtain ⟨run, hrun, hrunv⟩ := front_run_view refM mutM refP mutP v
+  obtain ⟨q', hpop, hv'⟩ := pop_view refM mutM refP mutP v
+  have hb : m.offset.val + m.len.val ≤ pay.length :=
+    UdpRing.layout_bounds v.layout (UdpQueue.run m) (List.mem_map.2 ⟨m, List.mem_cons_self, rfl⟩)
+  have hrl : run.length = m.len.val := by
+    show run.val.length = _
+    rw [hrunv, octetsOf, List.length_take, List.length_drop]
+    simp only [Slice.length] at hb
+    omega
+  have hopt : Meta.options m = ok k := by simp [Meta.options, hent]
+  obtain ⟨i, hi, hiv, -⟩ := ok_of_spec (Usize.sub_spec (x := m.len) (y := k) hk)
+  -- The record the answer carries.
+  set hl : fictionet_interface_datagrams_with_ports.Held Usize :=
+    { port := { address := s.address, port := s.port, remote := s.remote },
+      datagram :=
+        { src_port := (if m.port = 0#u16 then none else some m.port),
+          dst_port := s.port, data := i, addrs := { src := m.remote, dst := m.local },
+          checksummed := (match ch with | .Checked => true | .Absent => false),
+          specific_destination := sp },
+      options := k, tos := none } with hhl
+  have hcopied : Socket.copied refM mutM refP mutP s hd m =
+      ok (.Received hd (some hl)) := by
+    unfold Socket.copied
+    rcases ch <;> by_cases hp : m.port = 0#u16 <;>
+      simp [Socket.receive_port, hent, hi, hp, hhl]
+  -- The two copies.
+  have hdl : i.val ≤ out.length := by rw [hiv]; omega
+  obtain ⟨⟨s0, back0⟩, hs0, hs0v, hs0l, hback0⟩ := ok_of_spec
+    (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec
+      ({ «end» := i } : core.ops.range.RangeTo Usize) out hdl)
+  obtain ⟨s1, hs1, hs1v, hs1l⟩ := ok_of_spec
+    (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec
+      ({ start := k } : core.ops.range.RangeFrom Usize) run (by show k.val ≤ run.length; omega))
+  obtain ⟨s2, hs2, hs2e⟩ := ok_of_spec (core.slice.Slice.copy_from_slice.step_spec
+    core.marker.CopyU8 s0 s1 (by rw [hs0l, hs1l, hrl, hiv]))
+  have hout1 : (back0 s2).length = out.length := by
+    show (back0 s2).val.length = out.val.length
+    rw [hback0]; simp
+  obtain ⟨⟨s3, back1⟩, hs3, hs3v, hs3l, hback1⟩ := ok_of_spec
+    (core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec
+      ({ start := i, «end» := Slice.len run } : core.ops.range.Range Usize) (back0 s2)
+      (by show i.val ≤ (Slice.len run).val; rw [slice_len_val]; omega)
+      (by show (Slice.len run).val ≤ _; rw [slice_len_val, hout1]; omega))
+  obtain ⟨s4, hs4, hs4v, hs4l⟩ := ok_of_spec
+    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
+      ({ «end» := k } : core.ops.range.RangeTo Usize) run (by show k.val ≤ run.length; omega))
+  obtain ⟨s5, hs5, hs5e⟩ := ok_of_spec (core.slice.Slice.copy_from_slice.step_spec
+    core.marker.CopyU8 s3 s4 (by
+      rw [hs3l, hs4l]; show (Slice.len run).val - i.val = k.val; rw [slice_len_val, hrl, hiv]; omega))
+  have hnf : ¬ (m.len > Slice.len out) := by
+    simp only [gt_iff_lt, not_lt]; show m.len.val ≤ (Slice.len out).val; rw [slice_len_val]; exact hout
+  have hno : ¬ (k > Slice.len run) := by
+    simp only [gt_iff_lt, not_lt]; show k.val ≤ (Slice.len run).val; rw [slice_len_val]; omega
+  refine ⟨hl, q', back1 s5, ?_, hv', ?_⟩
+  · unfold Socket.receive
+    rw [hfront]
+    simp only [bind_ok, hnf, ↓reduceIte, hcopied, hrun, hopt, hno]
+    have hsub : Slice.len run - k = ok i := by
+      rw [show Slice.len run = m.len from UScalar.eq_of_val_eq (by rw [slice_len_val, hrl])]
+      exact hi
+    simp [hsub, Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hs0,
+      Slice.index_SliceIndexRangeFromUsizeSliceInst, hs1, hs2,
+      Slice.index_mut_SliceIndexRangeUsizeSliceInst, hs3,
+      Slice.index_SliceIndexRangeToUsizeSliceInst, hs4, hs5, hpop]
+  · -- The record read with the buffer is the held datagram.
+    have hX : (run.val.drop k.val).length = i.val := by
+      rw [List.length_drop, hiv]; show run.length - k.val = _; omega
+    have hY : (run.val.take k.val).length = k.val := by
+      rw [List.length_take]; show min k.val run.length = k.val; omega
+    have hval : (back1 s5).val =
+        ((out.val.setSlice! 0 (run.val.drop k.val)).setSlice! (run.val.drop k.val).length
+          (run.val.take k.val)) := by
+      rw [hback1, Slice.setSlice!_val, hs5e, hs4v, hX]
+      have hb0 : (back0 s2).val = out.val.setSlice! 0 (run.val.drop k.val) := by
+        rw [hback0, hs2e, hs1v]
+      rw [hb0]
+      simp [List.slice]
+    obtain ⟨c1, c2⟩ := copy_out out.val (run.val.drop k.val) (run.val.take k.val) (by
+      rw [hX, hY]; show _ ≤ out.val.length; simp only [Slice.length] at hout; omega)
+    rw [hX] at hval c1 c2
+    rw [hY] at c2
+    simp only [heldOf, heldOfEntry, hhl, optLen, hent, portOfRec, portOfSock]
+    rw [hval, c1, c2, hrunv]
+    congr 1
+    congr 1
+    · by_cases hp : m.port = 0#u16
+      · simp [hp]
+      · have : m.port.val ≠ 0 := fun e => hp (UScalar.eq_of_val_eq e)
+        simp [hp, this]
+    · rcases ch <;> simp
 
 end UdpLayerSim
