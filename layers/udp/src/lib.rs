@@ -15,14 +15,15 @@ use core::marker::PhantomData;
 
 use fictionet_core::Address;
 use fictionet_core::layer::Rows;
-use fictionet_core::layer::{Arrival, Header, Layer, NoUnit};
+use fictionet_core::layer::{Arrival, Header, Layer, NoUnit, Takes};
 use fictionet_interface_datagrams::{
     Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, Specific, TransportError, Up, Upward,
 };
 use fictionet_interface_datagrams_with_ports::{FromUdp, RecvError, ToUdp};
 
-/// What IP hands UDP: a datagram, its octets beside it, or an ICMP error.
-pub type FromIp = Up<Datagram<()>, TransportError<(), IcmpMessage>>;
+/// What IP hands UDP: a datagram in the packet it came in, or an ICMP
+/// error.
+pub type FromIp<'a> = Up<Datagram<&'a [u8]>, TransportError<&'a [u8], IcmpMessage>>;
 
 /// UDP's SEND to IP, the datagram written in place behind IP's header.
 pub type ToIp = IpSend<(), ()>;
@@ -30,7 +31,7 @@ pub type ToIp = IpSend<(), ()>;
 /// What UDP gives the layer above (`interfaces/datagrams-with-ports`),
 /// each port named by its row. The rows' calls carry it today; nothing
 /// goes up through the trait.
-pub type ToUser = FromUdp<usize, (), IcmpMessage>;
+pub type ToUser<'a> = FromUdp<usize, &'a [u8], IcmpMessage>;
 
 /// What the layer above asks of UDP (`interfaces/datagrams-with-ports`).
 /// The rows take it as calls today.
@@ -322,7 +323,7 @@ const fn group6(a: u128) -> bool {
 /// 3.2.1.3; RFC 4291 sections 2.5.3 and 2.7): a broadcast or multicast
 /// address, an IPv4 directed broadcast (IP's verdict), or a loopback
 /// address from outside the host. Such a datagram is dropped.
-const fn source_invalid(source: &Address, d: &Datagram<()>) -> bool {
+const fn source_invalid(source: &Address, d: Datagram<&[u8]>) -> bool {
     match *source {
         Address::V4(a) => {
             let n = u32::from_be_bytes(a);
@@ -339,7 +340,7 @@ const fn source_invalid(source: &Address, d: &Datagram<()>) -> bool {
 /// zero address, a loopback address, a broadcast address, a multicast
 /// address, or a Class E address"; RFC 4443 section 2.4 (e.6): the
 /// unspecified address, a multicast address, or an anycast address).
-const fn not_single_host(source: &Address, d: &Datagram<()>) -> bool {
+const fn not_single_host(source: &Address, d: Datagram<&[u8]>) -> bool {
     match *source {
         Address::V4(a) => {
             let n = u32::from_be_bytes(a);
@@ -360,7 +361,7 @@ const fn not_single_host(source: &Address, d: &Datagram<()>) -> bool {
 /// 3.2.2; RFC 4443 section 2.4 (e)): it went to a broadcast or multicast
 /// address, or a directed broadcast, came as a link-layer broadcast or
 /// multicast, or came from an address that names no single host.
-const fn unanswerable(source: &Address, destination: &Address, d: &Datagram<()>) -> bool {
+const fn unanswerable(source: &Address, destination: &Address, d: Datagram<&[u8]>) -> bool {
     let group = match *destination {
         Address::V4(a) => group4(u32::from_be_bytes(a)),
         Address::V6(a) => group6(u128::from_be_bytes(a)),
@@ -373,7 +374,7 @@ const fn unanswerable(source: &Address, destination: &Address, d: &Datagram<()>)
 /// 3.2.1.3): its destination, the host's own IPv4 address for a broadcast
 /// or multicast destination, or `None` when the arrival interface has no
 /// address.
-const fn specific(destination: &Address, d: &Datagram<()>) -> Option<Address> {
+const fn specific(destination: &Address, d: Datagram<&[u8]>) -> Option<Address> {
     match d.specific {
         Specific::Destination => Some(*destination),
         Specific::Own4(a) => Some(Address::V4(a)),
@@ -471,13 +472,12 @@ where
     /// A datagram from IP: checked where it lies in its packet, and its
     /// data queued for the socket bound to its port; refused when there is
     /// none (RFC 1122 4.1.3.1), unless no ICMP error may be sent about it.
-    /// ICMP errors are not yet acted on.
-    pub fn take(&mut self, below: &FromIp, octets: &[u8]) -> Arrival<ToUser, PortUnreachable<()>> {
-        let Up::Upward(Upward::Transport { d, .. }) = below else {
-            return Arrival::Done;
-        };
-        let (source, destination) = d.ends_in(octets);
-        let bytes = d.bytes_in(octets);
+    pub fn take<'a>(
+        &mut self,
+        d: Datagram<&'a [u8]>,
+    ) -> Arrival<ToUser<'a>, PortUnreachable<Datagram<&'a [u8]>>> {
+        let (source, destination) = d.addresses();
+        let bytes = d.datagram();
         let Ok(u) = datagram::read(bytes) else {
             return Arrival::Done;
         };
@@ -494,7 +494,7 @@ where
             if unanswerable(&source, &destination, d) {
                 return Arrival::Done;
             }
-            return Arrival::Refused(PortUnreachable { datagram: () });
+            return Arrival::Refused(PortUnreachable { datagram: d });
         };
         if let Some(s) = self.rows.row_mut(at) {
             let _ =
@@ -550,30 +550,41 @@ where
     }
 }
 
-impl<M, P, R> Layer for Udp<M, P, R>
+impl<'a, M, P, R> Takes<'a> for Udp<M, P, R>
 where
     M: AsRef<[Meta]> + AsMut<[Meta]>,
     P: AsRef<[u8]> + AsMut<[u8]>,
     R: Rows<Socket<M, P>>,
 {
-    type Below = FromIp;
-    type Above = ToUser;
-    type Request = NoUnit;
-    type Requested = ToIp;
-    type Refusal = PortUnreachable<()>;
+    type Below = FromIp<'a>;
+    type Above = ToUser<'a>;
+    type Refusal = PortUnreachable<Datagram<&'a [u8]>>;
     type UpperRefusal = RecvError;
 
     #[inline]
     fn arrive(
         &mut self,
         _now: u64,
-        below: &FromIp,
-        octets: &[u8],
-    ) -> Arrival<ToUser, PortUnreachable<()>> {
-        self.take(below, octets)
+        below: FromIp<'a>,
+    ) -> Arrival<ToUser<'a>, PortUnreachable<Datagram<&'a [u8]>>> {
+        // ICMP errors are not yet acted on.
+        let Up::Upward(Upward::Transport { d, .. }) = below else {
+            return Arrival::Done;
+        };
+        self.take(d)
     }
 
-    fn refused(&mut self, _now: u64, _below: &FromIp, _octets: &[u8], _why: RecvError) {}
+    fn refused(&mut self, _now: u64, _why: RecvError) {}
+}
+
+impl<M, P, R> Layer for Udp<M, P, R>
+where
+    M: AsRef<[Meta]> + AsMut<[Meta]>,
+    P: AsRef<[u8]> + AsMut<[u8]>,
+    R: Rows<Socket<M, P>>,
+{
+    type Request = NoUnit;
+    type Requested = ToIp;
 
     fn header(&self, _request: &NoUnit) -> Option<Header<ToIp>> {
         None

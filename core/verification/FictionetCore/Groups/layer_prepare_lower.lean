@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
-public import FictionetCore.Groups.layer_Range
 public import FictionetCore.Groups.layer_Pending
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,12 +26,9 @@ namespace fictionet_core
 /-- [fictionet_core::layer::prepare_lower]:
     Source: 'core/src/layer.rs' -/
 def layer.prepare_lower
-  {L : Type _} {R : Type _} {Clause0_Below : Type _} {Clause0_Above : Type _}
-  {Clause0_Request : Type _} {Clause0_Requested : Type _} {Clause0_Refusal :
-  Type _} {Clause0_UpperRefusal : Type _} (LayerInst : layer.Layer L
-  Clause0_Below Clause0_Above Clause0_Request Clause0_Requested Clause0_Refusal
-  Clause0_UpperRefusal) (lower : L) (pending : layer.Pending R) (now : Std.U64)
-  :
+  {L : Type _} {R : Type _} {Clause0_Request : Type _} {Clause0_Requested :
+  Type _} (LayerInst : layer.Layer L Clause0_Request Clause0_Requested)
+  (lower : L) (pending : layer.Pending R) (now : Std.U64) :
   Result ((Option (layer.Header Clause0_Requested)) × L × (layer.Pending R))
   := do
   let (o, lower1) ← LayerInst.prepare lower now
@@ -44,16 +40,11 @@ def layer.prepare_lower
     Source: 'core/src/layer.rs'
     Visibility: public -/
 def layer.prepare_through
-  {L : Type _} {U : Type _} {Clause0_Below : Type _} {Clause0_Above : Type _}
-  {Clause0_Request : Type _} {Clause0_Requested : Type _} {Clause0_Refusal :
-  Type _} {Clause0_UpperRefusal : Type _} {Clause1_Below : Type _}
-  {Clause1_Above : Type _} {Clause1_Request : Type _} {Clause1_Refusal :
-  Type _} {Clause1_UpperRefusal : Type _} (LayerInst : layer.Layer L
-  Clause0_Below Clause0_Above Clause0_Request Clause0_Requested Clause0_Refusal
-  Clause0_UpperRefusal) (LayerInst1 : layer.Layer U Clause1_Below Clause1_Above
-  Clause1_Request Clause0_Request Clause1_Refusal Clause1_UpperRefusal)
-  (lower : L) (upper : U) (pending : layer.Pending Clause0_Request)
-  (now : Std.U64) :
+  {L : Type _} {U : Type _} {Clause0_Request : Type _} {Clause0_Requested :
+  Type _} {Clause1_Request : Type _} (LayerInst : layer.Layer L Clause0_Request
+  Clause0_Requested) (LayerInst1 : layer.Layer U Clause1_Request
+  Clause0_Request) (lower : L) (upper : U)
+  (pending : layer.Pending Clause0_Request) (now : Std.U64) :
   Result ((Option (layer.Header Clause0_Requested)) × L × U × (layer.Pending
     Clause0_Request))
   := do
