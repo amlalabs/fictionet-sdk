@@ -5,14 +5,31 @@
 //! end until the table's size fits, an entry's size being its name and
 //! value octets plus 32.
 //!
-//! The storage is two rings allocated once, in `new`, for the largest size
-//! the table may ever have: the entries' octets in one, each entry's place
-//! and lengths in the other. Inserting copies only the new entry's octets;
-//! evicting moves a position.
+//! The storage is two rings the caller provides, sized by [`layout`] for the
+//! largest size the table may ever have: the entries' octets in one, each
+//! entry's place and lengths in the other. Nothing is allocated. Inserting
+//! copies only the new entry's octets; evicting moves a position.
 
 use crate::hpack::ENTRY_OVERHEAD;
-use alloc::vec;
-use alloc::vec::Vec;
+
+/// The memory a table whose size never exceeds `room` octets needs: `room`
+/// octets and `room / 32 + 1` rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Layout {
+    /// The octets of the octet ring.
+    pub octets: usize,
+    /// The rows of the row ring.
+    pub rows: usize,
+}
+
+/// The memory a table whose size never exceeds `room` octets needs.
+#[must_use]
+pub const fn layout(room: usize) -> Layout {
+    Layout {
+        octets: room,
+        rows: room / ENTRY_OVERHEAD + 1,
+    }
+}
 
 /// Where an entry's octets start in the octet ring, and the lengths of its
 /// name and value.
@@ -26,11 +43,12 @@ pub struct Row {
     pub value: usize,
 }
 
-/// The dynamic table.
+/// The dynamic table, on the octets `O` and the rows `R` the caller
+/// provides.
 #[derive(Clone, Debug)]
-pub struct Table {
-    octets: Vec<u8>,
-    rows: Vec<Row>,
+pub struct Table<O, R> {
+    octets: O,
+    rows: R,
     /// The row ring position of the oldest entry.
     oldest: usize,
     /// The number of entries.
@@ -39,30 +57,29 @@ pub struct Table {
     size: usize,
 }
 
-impl Table {
-    /// An empty table whose size will never exceed `room` octets.
+impl<O: AsRef<[u8]> + AsMut<[u8]>, R: AsRef<[Row]> + AsMut<[Row]>> Table<O, R> {
+    /// An empty table on `octets` and `rows`, whose size will never exceed
+    /// the length of `octets`. `None` unless there are as many rows as
+    /// [`layout`] gives for that length.
     #[must_use]
-    pub fn new(room: usize) -> Self {
-        Self {
-            octets: vec![0; room],
-            rows: vec![
-                Row {
-                    start: 0,
-                    name: 0,
-                    value: 0
-                };
-                room / ENTRY_OVERHEAD + 1
-            ],
+    pub fn new(octets: O, rows: R) -> Option<Self> {
+        let room = octets.as_ref().len();
+        if rows.as_ref().len() != layout(room).rows {
+            return None;
+        }
+        Some(Self {
+            octets,
+            rows,
             oldest: 0,
             count: 0,
             size: 0,
-        }
+        })
     }
 
     /// The largest size the table may have.
     #[must_use]
-    pub const fn room(&self) -> usize {
-        self.octets.len()
+    pub fn room(&self) -> usize {
+        self.octets.as_ref().len()
     }
 
     /// The number of entries.
@@ -84,8 +101,8 @@ impl Table {
     }
 
     /// The row ring position of the entry `newer` places after the oldest.
-    const fn slot(&self, newer: usize) -> usize {
-        let room = self.rows.len() - self.oldest;
+    fn slot(&self, newer: usize) -> usize {
+        let room = self.rows.as_ref().len() - self.oldest;
         if newer < room {
             self.oldest + newer
         } else {
@@ -99,12 +116,12 @@ impl Table {
         if index >= self.count {
             return None;
         }
-        Some(self.rows[self.slot(self.count - 1 - index)])
+        Some(self.rows.as_ref()[self.slot(self.count - 1 - index)])
     }
 
     /// The octet ring position `offset` octets after `start`.
-    const fn wrap(&self, start: usize, offset: usize) -> usize {
-        let room = self.octets.len() - start;
+    fn wrap(&self, start: usize, offset: usize) -> usize {
+        let room = self.octets.as_ref().len() - start;
         if offset < room {
             start + offset
         } else {
@@ -118,7 +135,7 @@ impl Table {
         if self.count == 0 {
             return 0;
         }
-        let newest = self.rows[self.slot(self.count - 1)];
+        let newest = self.rows.as_ref()[self.slot(self.count - 1)];
         self.wrap(newest.start, newest.name + newest.value)
     }
 
@@ -127,10 +144,10 @@ impl Table {
         if self.count == 0 {
             return;
         }
-        let entry = self.rows[self.oldest];
+        let entry = self.rows.as_ref()[self.oldest];
         self.size -= entry.name + entry.value + ENTRY_OVERHEAD;
         self.oldest += 1;
-        if self.oldest == self.rows.len() {
+        if self.oldest == self.rows.as_ref().len() {
             self.oldest = 0;
         }
         self.count -= 1;
@@ -164,7 +181,7 @@ impl Table {
         let at = self.tail();
         self.write(at, &source[start..start + length]);
         let slot = self.slot(self.count);
-        self.rows[slot] = Row {
+        self.rows.as_mut()[slot] = Row {
             start: at,
             name,
             value,
@@ -175,31 +192,33 @@ impl Table {
 
     /// Copies `bytes` into the octet ring from position `at`.
     fn write(&mut self, at: usize, bytes: &[u8]) {
-        let room = self.octets.len() - at;
+        let octets = self.octets.as_mut();
+        let room = octets.len() - at;
         let length = bytes.len();
         if length <= room {
-            self.octets[at..at + length].copy_from_slice(bytes);
+            octets[at..at + length].copy_from_slice(bytes);
         } else {
-            self.octets[at..].copy_from_slice(&bytes[..room]);
-            self.octets[..length - room].copy_from_slice(&bytes[room..]);
+            octets[at..].copy_from_slice(&bytes[..room]);
+            octets[..length - room].copy_from_slice(&bytes[room..]);
         }
     }
 
     /// Copies the ring's octets from position `start` into all of `to`.
     pub fn read(&self, start: usize, to: &mut [u8]) {
-        let room = self.octets.len() - start;
+        let octets = self.octets.as_ref();
+        let room = octets.len() - start;
         let length = to.len();
         if length <= room {
-            to.copy_from_slice(&self.octets[start..start + length]);
+            to.copy_from_slice(&octets[start..start + length]);
         } else {
-            to[..room].copy_from_slice(&self.octets[start..]);
-            to[room..].copy_from_slice(&self.octets[..length - room]);
+            to[..room].copy_from_slice(&octets[start..]);
+            to[room..].copy_from_slice(&octets[..length - room]);
         }
     }
 
     /// The octet ring position of `row`'s value.
     #[must_use]
-    pub const fn value_start(&self, row: Row) -> usize {
+    pub fn value_start(&self, row: Row) -> usize {
         self.wrap(row.start, row.name)
     }
 }
