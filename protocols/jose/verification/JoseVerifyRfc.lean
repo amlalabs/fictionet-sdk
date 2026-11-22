@@ -157,13 +157,13 @@ theorem verify_compact_rfc {B P O V : Type} (impl : compact.Base64Url B)
       (signingInput base64url h p) s = true
   · simp only [valid, ↓reduceIte, ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at accepted
     obtain ⟨rfl, rfl, _⟩ := accepted
-    obtain ⟨u, ne, alg, typ, crit, b64⟩ := grammar
+    obtain ⟨u, ne, alg, typ, crit, b64, cty⟩ := grammar
     have payloadMeaning : payload'.val.take decoded.payload_bytes.val = p := by
       rw [pVal, pLen, List.take_left]
     simp only [payloadMeaning]
     refine ⟨base64url h, base64url p, base64url s, h, s, members, members, base64url_no_dot h,
       base64url_no_dot p, base64url_no_dot s, ?_, decode64_base64url h, object,
-      profile_resolves_unique unique, header_refines ⟨u, ne, alg, typ, crit, b64⟩, ?_,
+      profile_resolves_unique unique, header_refines ⟨u, ne, alg, typ, crit, b64, cty⟩, ?_,
       decode64_base64url p, decode64_base64url s, alg, ?_⟩
     · rw [onWire]
       simp [compact, signingInput]

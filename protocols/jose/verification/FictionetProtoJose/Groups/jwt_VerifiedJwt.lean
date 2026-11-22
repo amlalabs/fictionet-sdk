@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetProtoJose.Groups.Error
-public import FictionetProtoJose.Groups.indexed_take_node
-public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_member_loop
+public import FictionetProtoJose.Groups.indexed_JsonBase64
+public import FictionetProtoJose.Groups.json_Kind
+public import FictionetProtoJose.Groups.indexed_IndexedParser_Insts_Fictionet_proto_joseJsonParseObjectIndexedObject_object
 public import FictionetProtoJose.Groups.jwt_Verification
 public import FictionetProtoJose.Groups.jwt_RegisteredClaims
 public import FictionetProtoJose.Groups.jwt_Recipient
@@ -56,20 +57,21 @@ def jwt.VerifiedJwt.Insts.CoreMarkerCopy : core.marker.Copy jwt.VerifiedJwt
   cloneInst := jwt.VerifiedJwt.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_jose::jwt::verify_jwt]:
-    Source: 'protocols/jose/src/jwt.rs'
-    Visibility: public -/
-def jwt.verify_jwt
-  {V : Type _} (VALUES : Std.Usize) (VerifyEd25519Inst : jwt.VerifyEd25519 V)
+/-- [fictionet_proto_jose::jwt::verify_compact_jwt]:
+    Source: 'protocols/jose/src/jwt.rs' -/
+def jwt.verify_compact_jwt
+  {B : Type _} {P : Type _} {V : Type _} {Clause1_Object : Type _}
+  (compactBase64UrlInst : compact.Base64Url B) (jsonParseObjectInst :
+  json.ParseObject P Clause1_Object) (VerifyEd25519Inst : jwt.VerifyEd25519 V)
   (wire : Slice Std.U8) (expected_type : Slice Std.U8)
   (public_key : Array Std.U8 32#usize) (recipient : jwt.Recipient)
   (workspace : jwt.Workspace) :
   Result ((core.result.Result jwt.VerifiedJwt Error) × jwt.Workspace ×
     (jwt.Workspace → jwt.Workspace))
   := do
-  let (r, workspace1, verify_jws_back) ←
-    jwt.verify_jws VALUES VerifyEd25519Inst wire expected_type public_key
-      workspace
+  let (r, workspace1, verify_compact_back) ←
+    jwt.verify_compact compactBase64UrlInst jsonParseObjectInst
+      VerifyEd25519Inst wire expected_type public_key workspace
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
@@ -77,21 +79,20 @@ def jwt.verify_jwt
       core.slice.index.Slice.index
         (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
         workspace1.payload { «end» := val }
-    let r1 ← indexed.object VALUES payload workspace1.json_limits
+    let r1 ← jsonParseObjectInst.object payload workspace1.json_limits
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
       let (r2, s) ←
-        jwt.validate_claims
-          (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject
-          VALUES) val1 payload recipient workspace1.text
+        jwt.validate_claims jsonParseObjectInst.JsonObjectInst val1 payload
+          recipient workspace1.text
       let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf2 with
       | core.ops.control_flow.ControlFlow.Continue val2 =>
         let back :=
           fun workspace2 =>
             {
-              verify_jws_back
+              verify_compact_back
                 { workspace2 with json_limits := workspace1.json_limits }
                 with
                 json_limits := workspace.json_limits
@@ -105,7 +106,7 @@ def jwt.verify_jwt
         let back :=
           fun workspace2 =>
             {
-              verify_jws_back
+              verify_compact_back
                 { workspace2 with json_limits := workspace1.json_limits }
                 with
                 json_limits := workspace.json_limits
@@ -118,7 +119,7 @@ def jwt.verify_jwt
       let back :=
         fun workspace2 =>
           {
-            verify_jws_back
+            verify_compact_back
               { workspace2 with json_limits := workspace1.json_limits }
               with
               json_limits := workspace.json_limits
@@ -130,8 +131,39 @@ def jwt.verify_jwt
         jwt.VerifiedJwt (core.convert.FromSame Error) residual
     let back :=
       fun workspace2 =>
-        { verify_jws_back workspace2 with json_limits := workspace.json_limits
+        {
+          verify_compact_back
+            workspace2
+            with
+            json_limits := workspace.json_limits
         }
     ok (r1, workspace1, back)
+
+/-- [fictionet_proto_jose::jwt::verify_jwt]:
+    Source: 'protocols/jose/src/jwt.rs'
+    Visibility: public -/
+def jwt.verify_jwt
+  {V : Type _} (VALUES : Std.Usize) (VerifyEd25519Inst : jwt.VerifyEd25519 V)
+  (wire : Slice Std.U8) (expected_type : Slice Std.U8)
+  (public_key : Array Std.U8 32#usize) (recipient : jwt.Recipient)
+  (workspace : jwt.Workspace) :
+  Result ((core.result.Result jwt.VerifiedJwt Error) × jwt.Workspace ×
+    (jwt.Workspace → jwt.Workspace))
+  := do
+  let (r, workspace1, verify_compact_jwt_back) ←
+    jwt.verify_compact_jwt
+      indexed.JsonBase64.Insts.Fictionet_proto_joseCompactBase64Url
+      (indexed.IndexedParser.Insts.Fictionet_proto_joseJsonParseObjectIndexedObject
+      VALUES) VerifyEd25519Inst wire expected_type public_key recipient
+      workspace
+  let back :=
+    fun workspace2 =>
+      {
+        verify_compact_jwt_back
+          workspace2
+          with
+          json_limits := workspace.json_limits
+      }
+  ok (r, workspace1, back)
 
 end fictionet_proto_jose
