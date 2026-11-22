@@ -6,6 +6,7 @@ require coreProofs from "../../../core/verification"
 require codecProofs from "../../../codec/verification"
 require pzProofs from "../../../pz/verification"
 require sharedRttSpec from "../../../core/verification/rtt-spec"
+require protoQuicSpec from "../../../rfc/quic"
 
 package protoQuic where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -25,3 +26,25 @@ package protoQuic where
 @[default_target] lean_lib QuicRttAck
 
 @[default_target] lean_lib QuicRttAdapter
+
+-- RFC 9000 sections 12.4, 16 and 19: the codec (`src/quic.rs`,
+-- `src/quic/wire.rs`) against the QUIC RFC spec (`rfc/quic`).
+@[default_target] lean_lib QuicReaderFacts
+
+@[default_target] lean_lib QuicCodecRfc
+
+@[default_target] lean_lib QuicFrameFacts
+
+@[default_target] lean_lib QuicFrameRfc
+
+@[default_target] lean_lib QuicWriterFacts
+
+@[default_target] lean_lib QuicWriterRfc
+
+@[default_target] lean_lib QuicParamFacts
+
+@[default_target] lean_lib QuicParamRfc
+
+@[default_target] lean_lib QuicFrameReject
+
+@[default_target] lean_lib QuicIntegerRfc

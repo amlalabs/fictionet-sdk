@@ -55,4 +55,6 @@ pub enum Error {
     Expired,
     /// The current time is before the `nbf` claim.
     NotYetValid,
+    /// A `StringOrURI` claim contains `:` and is not a URI.
+    Uri,
 }

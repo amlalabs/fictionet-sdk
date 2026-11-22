@@ -36,7 +36,7 @@ fn to(last: u8) -> Vec<u8> {
 }
 
 fn v4(a: u8, b: u8, c: u8, d: u8) -> Address {
-    Address::V4(u32::from_be_bytes([a, b, c, d]))
+    Address::v4(u32::from_be_bytes([a, b, c, d]))
 }
 
 fn prefix(address: Address, length: u8) -> Prefix {
@@ -152,7 +152,7 @@ fn the_destination_is_read_from_the_outer_header_only() {
     extension.extend([0; 16]);
     extension.extend([0; 15]);
     extension.extend([2, 44, 0, 0, 1, 255, 255, 255, 255]);
-    assert_eq!(destination(&extension), Some(Address::V6(2)));
+    assert_eq!(destination(&extension), Some(Address::v6(2)));
     assert_eq!(destination(&extension[..39]), None);
 }
 
@@ -161,7 +161,7 @@ fn the_longest_prefix_wins_and_the_first_among_equals() {
     let config = three();
     assert_eq!(config.port_for(v4(10, 0, 0, 2)), Some(1));
     assert_eq!(config.port_for(v4(10, 0, 0, 3)), Some(2));
-    assert_eq!(config.port_for(Address::V6(167_772_162)), None);
+    assert_eq!(config.port_for(Address::v6(167_772_162)), None);
     let mut equal = empty(2, 2, 0);
     assert_eq!(equal.attach(Link { delay: 0, holds: 1 }), Some(0));
     assert_eq!(equal.attach(Link { delay: 0, holds: 1 }), Some(1));
@@ -473,13 +473,13 @@ fn routes_match_on_prefix_bits_only_in_their_family() {
     // Bits past the prefix length do not matter.
     assert!(config.route(prefix(v4(10, 0, 0, 255), 24), 1));
     assert!(config.route(prefix(v4(10, 0, 0, 128), 25), 2));
-    assert!(config.route(prefix(Address::V6(0), 0), 3));
-    assert!(config.route(prefix(Address::V6(1 << 127), 1), 0));
+    assert!(config.route(prefix(Address::v6(0), 0), 3));
+    assert!(config.route(prefix(Address::v6(1 << 127), 1), 0));
     assert_eq!(config.port_for(v4(10, 0, 0, 7)), Some(1));
     assert_eq!(config.port_for(v4(10, 0, 0, 200)), Some(2));
     assert_eq!(config.port_for(v4(10, 0, 1, 7)), None);
-    assert_eq!(config.port_for(Address::V6(5)), Some(3));
-    assert_eq!(config.port_for(Address::V6(u128::MAX)), Some(0));
+    assert_eq!(config.port_for(Address::v6(5)), Some(3));
+    assert_eq!(config.port_for(Address::v6(u128::MAX)), Some(0));
 }
 
 #[test]

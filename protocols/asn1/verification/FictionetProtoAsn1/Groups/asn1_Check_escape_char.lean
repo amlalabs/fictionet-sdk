@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetProtoAsn1.Groups.asn1_Error
 public import FictionetProtoAsn1.Groups.asn1_Check
-public import FictionetProtoAsn1.Groups.asn1_scalar
+public import FictionetProtoAsn1.Groups.ucs_ASSIGNED
+public import FictionetProtoAsn1.Groups.asn1_utf8_lead
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -65,154 +66,17 @@ def asn1.Check.utf8
   := do
   if self.digits = 0#u8
   then
-    if 0#u8 <= byte
+    if byte < 128#u8
     then
-      if byte <= 127#u8
-      then
-        let i ← lift (core.convert.num.FromU32U8.from byte)
-        asn1.Check.escape_char self i
-      else
-        if 194#u8 <= byte
-        then
-          if byte <= 223#u8
-          then
-            let i ← lift (byte &&& 31#u8)
-            let code ← lift (core.convert.num.FromU32U8.from i)
-            ok (core.result.Result.Ok (),
-              { self with code, digits := 1#u8, minimum := 128#u32 })
-          else
-            if 224#u8 <= byte
-            then
-              if byte <= 239#u8
-              then
-                let i ← lift (byte &&& 15#u8)
-                let code ← lift (core.convert.num.FromU32U8.from i)
-                ok (core.result.Result.Ok (),
-                  { self with code, digits := 2#u8, minimum := 2048#u32 })
-              else
-                if 240#u8 <= byte
-                then
-                  if byte <= 244#u8
-                  then
-                    let i ← lift (byte &&& 7#u8)
-                    let code ← lift (core.convert.num.FromU32U8.from i)
-                    ok (core.result.Result.Ok (),
-                      { self with code, digits := 3#u8, minimum := 65536#u32 })
-                  else ok (core.result.Result.Err asn1.Error.Charset, self)
-                else ok (core.result.Result.Err asn1.Error.Charset, self)
-            else
-              if 240#u8 <= byte
-              then
-                if byte <= 244#u8
-                then
-                  let i ← lift (byte &&& 7#u8)
-                  let code ← lift (core.convert.num.FromU32U8.from i)
-                  ok (core.result.Result.Ok (),
-                    { self with code, digits := 3#u8, minimum := 65536#u32 })
-                else ok (core.result.Result.Err asn1.Error.Charset, self)
-              else ok (core.result.Result.Err asn1.Error.Charset, self)
-        else
-          if 224#u8 <= byte
-          then
-            if byte <= 239#u8
-            then
-              let i ← lift (byte &&& 15#u8)
-              let code ← lift (core.convert.num.FromU32U8.from i)
-              ok (core.result.Result.Ok (),
-                { self with code, digits := 2#u8, minimum := 2048#u32 })
-            else
-              if 240#u8 <= byte
-              then
-                if byte <= 244#u8
-                then
-                  let i ← lift (byte &&& 7#u8)
-                  let code ← lift (core.convert.num.FromU32U8.from i)
-                  ok (core.result.Result.Ok (),
-                    { self with code, digits := 3#u8, minimum := 65536#u32 })
-                else ok (core.result.Result.Err asn1.Error.Charset, self)
-              else ok (core.result.Result.Err asn1.Error.Charset, self)
-          else
-            if 240#u8 <= byte
-            then
-              if byte <= 244#u8
-              then
-                let i ← lift (byte &&& 7#u8)
-                let code ← lift (core.convert.num.FromU32U8.from i)
-                ok (core.result.Result.Ok (),
-                  { self with code, digits := 3#u8, minimum := 65536#u32 })
-              else ok (core.result.Result.Err asn1.Error.Charset, self)
-            else ok (core.result.Result.Err asn1.Error.Charset, self)
+      let i ← lift (core.convert.num.FromU32U8.from byte)
+      asn1.Check.escape_char self i
     else
-      if 194#u8 <= byte
-      then
-        if byte <= 223#u8
-        then
-          let i ← lift (byte &&& 31#u8)
-          let code ← lift (core.convert.num.FromU32U8.from i)
-          ok (core.result.Result.Ok (),
-            { self with code, digits := 1#u8, minimum := 128#u32 })
-        else
-          if 224#u8 <= byte
-          then
-            if byte <= 239#u8
-            then
-              let i ← lift (byte &&& 15#u8)
-              let code ← lift (core.convert.num.FromU32U8.from i)
-              ok (core.result.Result.Ok (),
-                { self with code, digits := 2#u8, minimum := 2048#u32 })
-            else
-              if 240#u8 <= byte
-              then
-                if byte <= 244#u8
-                then
-                  let i ← lift (byte &&& 7#u8)
-                  let code ← lift (core.convert.num.FromU32U8.from i)
-                  ok (core.result.Result.Ok (),
-                    { self with code, digits := 3#u8, minimum := 65536#u32 })
-                else ok (core.result.Result.Err asn1.Error.Charset, self)
-              else ok (core.result.Result.Err asn1.Error.Charset, self)
-          else
-            if 240#u8 <= byte
-            then
-              if byte <= 244#u8
-              then
-                let i ← lift (byte &&& 7#u8)
-                let code ← lift (core.convert.num.FromU32U8.from i)
-                ok (core.result.Result.Ok (),
-                  { self with code, digits := 3#u8, minimum := 65536#u32 })
-              else ok (core.result.Result.Err asn1.Error.Charset, self)
-            else ok (core.result.Result.Err asn1.Error.Charset, self)
-      else
-        if 224#u8 <= byte
-        then
-          if byte <= 239#u8
-          then
-            let i ← lift (byte &&& 15#u8)
-            let code ← lift (core.convert.num.FromU32U8.from i)
-            ok (core.result.Result.Ok (),
-              { self with code, digits := 2#u8, minimum := 2048#u32 })
-          else
-            if 240#u8 <= byte
-            then
-              if byte <= 244#u8
-              then
-                let i ← lift (byte &&& 7#u8)
-                let code ← lift (core.convert.num.FromU32U8.from i)
-                ok (core.result.Result.Ok (),
-                  { self with code, digits := 3#u8, minimum := 65536#u32 })
-              else ok (core.result.Result.Err asn1.Error.Charset, self)
-            else ok (core.result.Result.Err asn1.Error.Charset, self)
-        else
-          if 240#u8 <= byte
-          then
-            if byte <= 244#u8
-            then
-              let i ← lift (byte &&& 7#u8)
-              let code ← lift (core.convert.num.FromU32U8.from i)
-              ok (core.result.Result.Ok (),
-                { self with code, digits := 3#u8, minimum := 65536#u32 })
-            else ok (core.result.Result.Err asn1.Error.Charset, self)
-          else ok (core.result.Result.Err asn1.Error.Charset, self)
+      let o ← asn1.utf8_lead byte
+      match o with
+      | none => ok (core.result.Result.Err asn1.Error.Charset, self)
+      | some t =>
+        let (digits, code, minimum) := t
+        ok (core.result.Result.Ok (), { self with code, digits, minimum })
   else
     let i ← lift (byte &&& 192#u8)
     if i != 128#u8
@@ -243,7 +107,7 @@ def asn1.Check.utf8
                 ok (core.result.Result.Err asn1.Error.Charset,
                   { self with code := code1, digits := val })
               else
-                let b ← asn1.scalar code1
+                let b ← ucs.is_ucs code1
                 if b
                 then
                   asn1.Check.escape_char

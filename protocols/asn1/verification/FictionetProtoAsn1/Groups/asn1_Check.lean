@@ -36,7 +36,7 @@ structure asn1.Check where
   digits : Std.U8
   minimum : Std.U32
   escape : Bool
-  calendar : Array Std.U32 6#usize
+  time_value : Std.U64
   time_digits : Std.Usize
   time_phase : Std.U8
   fraction : Std.Usize
@@ -67,7 +67,6 @@ def asn1.Check.Insts.CoreMarkerCopy : core.marker.Copy asn1.Check := {
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::new]:
     Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Check.new (tag : asn1.Tag) : Result asn1.Check := do
-  let a := Array.repeat 6#usize 0#u32
   ok
     {
       result := (core.result.Result.Ok ()),
@@ -80,7 +79,7 @@ def asn1.Check.new (tag : asn1.Tag) : Result asn1.Check := do
       digits := 0#u8,
       minimum := 0#u32,
       escape := false,
-      calendar := a,
+      time_value := 0#u64,
       time_digits := 0#usize,
       time_phase := 0#u8,
       fraction := 0#usize,

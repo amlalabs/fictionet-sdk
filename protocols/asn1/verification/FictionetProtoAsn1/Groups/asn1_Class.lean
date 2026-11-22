@@ -403,62 +403,65 @@ def asn1.Tag.check
     asn1.Class.Insts.CoreCmpPartialEqClass.eq self.class asn1.Class.Universal
   if b
   then
-    if self.constructed
-    then
-      let b1 ←
-        match self.number with
-        | 1#uscalar => ok true
-        | 2#uscalar => ok true
-        | 5#uscalar => ok true
-        | 6#uscalar => ok true
-        | 10#uscalar => ok true
-        | _ => ok false
-      if b1
-      then ok (core.result.Result.Err asn1.Error.Constructed)
-      else
-        let b2 ←
-          asn1.Rules.Insts.CoreCmpPartialEqRules.eq rules asn1.Rules.Der
-        if b2
-        then
-          let b3 ← asn1.Tag.string self
-          if b3
-          then ok (core.result.Result.Err asn1.Error.Constructed)
+    if (self.number = 15#u32) || (self.number >= 37#u32)
+    then ok (core.result.Result.Err asn1.Error.Tag)
+    else
+      if self.constructed
+      then
+        let b1 ←
+          match self.number with
+          | 1#uscalar => ok true
+          | 2#uscalar => ok true
+          | 5#uscalar => ok true
+          | 6#uscalar => ok true
+          | 10#uscalar => ok true
+          | _ => ok false
+        if b1
+        then ok (core.result.Result.Err asn1.Error.Constructed)
+        else
+          let b2 ←
+            asn1.Rules.Insts.CoreCmpPartialEqRules.eq rules asn1.Rules.Der
+          if b2
+          then
+            let b3 ← asn1.Tag.string self
+            if b3
+            then ok (core.result.Result.Err asn1.Error.Constructed)
+            else
+              if self.constructed
+              then ok (core.result.Result.Ok ())
+              else
+                let b4 ←
+                  match self.number with
+                  | 16#uscalar => ok true
+                  | 17#uscalar => ok true
+                  | _ => ok false
+                if b4
+                then ok (core.result.Result.Err asn1.Error.Primitive)
+                else ok (core.result.Result.Ok ())
           else
             if self.constructed
             then ok (core.result.Result.Ok ())
             else
-              let b4 ←
+              let b3 ←
                 match self.number with
                 | 16#uscalar => ok true
                 | 17#uscalar => ok true
                 | _ => ok false
-              if b4
+              if b3
               then ok (core.result.Result.Err asn1.Error.Primitive)
               else ok (core.result.Result.Ok ())
-        else
-          if self.constructed
-          then ok (core.result.Result.Ok ())
-          else
-            let b3 ←
-              match self.number with
-              | 16#uscalar => ok true
-              | 17#uscalar => ok true
-              | _ => ok false
-            if b3
-            then ok (core.result.Result.Err asn1.Error.Primitive)
-            else ok (core.result.Result.Ok ())
-    else
-      if self.constructed
-      then ok (core.result.Result.Ok ())
       else
-        let b1 ←
-          match self.number with
-          | 16#uscalar => ok true
-          | 17#uscalar => ok true
-          | _ => ok false
-        if b1
-        then ok (core.result.Result.Err asn1.Error.Primitive)
-        else ok (core.result.Result.Ok ())
+        if self.constructed
+        then ok (core.result.Result.Ok ())
+        else
+          let b1 ←
+            match self.number with
+            | 16#uscalar => ok true
+            | 17#uscalar => ok true
+            | _ => ok false
+          if b1
+          then ok (core.result.Result.Err asn1.Error.Primitive)
+          else ok (core.result.Result.Ok ())
   else ok (core.result.Result.Ok ())
 
 /-- [fictionet_proto_asn1::asn1::Header]

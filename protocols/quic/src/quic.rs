@@ -1632,7 +1632,9 @@ impl Numbered {
     fn read(first: u8, reader: &mut Reader<'_>) -> Result<Self, Error> {
         let length = reader.varint()?;
         let number_len = (first & 3) + 1;
-        if length.value < u64::from(number_len) {
+        // RFC 9000 17.2: the Length covers the Packet Number and a Packet
+        // Payload (8..) of at least one octet.
+        if length.value <= u64::from(number_len) {
             return Err(Error::Length);
         }
         if length.value > (MAX_DATAGRAM - reader.at().min(MAX_DATAGRAM)) as u64 {
@@ -1652,6 +1654,10 @@ impl Numbered {
     fn write(&self, bytes: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
         let covered = (self.payload.len() as u64).saturating_add(u64::from(self.number.len));
         if self.length.value != covered {
+            return Err(Error::Length);
+        }
+        // RFC 9000 17.2: Packet Payload (8..), at least one octet.
+        if self.payload.is_empty() {
             return Err(Error::Length);
         }
         writer.varint(self.length)?;
@@ -1696,6 +1702,10 @@ impl Packet {
         let dcid = reader.span(dcid_len)?;
         let number = PacketNumber::read_from(reader, (first & 3) + 1)?;
         let payload = reader.rest();
+        // RFC 9000 17.3.1: Packet Payload (8..), at least one octet.
+        if payload.is_empty() {
+            return Err(Error::Length);
+        }
         Ok(Self::Short {
             spin: first & 0x20 != 0,
             key_phase: first & 4 != 0,
@@ -1897,6 +1907,10 @@ impl Packet {
                 }
                 if !number.valid() {
                     return Err(Error::PacketNumber);
+                }
+                // RFC 9000 17.3.1: Packet Payload (8..), at least one octet.
+                if payload.is_empty() {
+                    return Err(Error::Length);
                 }
                 writer.byte(short_flags(spin, key_phase, number.len))?;
                 writer.span(bytes, dcid)?;
@@ -2846,11 +2860,17 @@ mod tests {
         assert_eq!(Packet::read(&[0x18, 0], 0), Err(Error::FixedBit));
         assert_eq!(Packet::read(&[0x58, 0], 0), Err(Error::ReservedBits));
         assert_eq!(Packet::read(&[0x48, 0], 0), Err(Error::ReservedBits));
-        let wire = [0xe0, 0, 0, 0, 1, 0, 0, 1, 0];
-        assert!(matches!(Packet::read(&wire, 0), Ok((_, 9))));
+        let wire = [0xe0, 0, 0, 0, 1, 0, 0, 2, 0, 0];
+        assert!(matches!(Packet::read(&wire, 0), Ok((_, 10))));
         for end in 1..wire.len() {
             assert!(Packet::read(&wire[..end], 0).is_err());
         }
+        // RFC 9000 17.2 and 17.3.1: Packet Payload (8..) is at least one octet.
+        assert_eq!(
+            Packet::read(&[0xe0, 0, 0, 0, 1, 0, 0, 1, 0], 0),
+            Err(Error::Length)
+        );
+        assert_eq!(Packet::read(&[0x40, 0], 0), Err(Error::Length));
         assert_eq!(
             Packet::read(&[0xe0, 0, 0, 0, 1, 0, 0, 0], 0),
             Err(Error::Length)

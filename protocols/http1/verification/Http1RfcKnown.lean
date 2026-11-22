@@ -166,10 +166,17 @@ theorem section_known (sec : Slice U8) (rows0 rows : Slice http1.lines.Row)
       ((wordAt out.first j).val = 0 ↔ combinedValue fs N = none) ∧
       (∀ v, combinedValue fs N = some v →
         Http1Bridge.Field.Joined sec rows (wordAt out.first j).val v) ∧
-      ∀ x, valuesOf fs N = [x] → ∃ k row, (wordAt out.first j).val = k + 1 ∧
+      (∀ x, valuesOf fs N = [x] → ∃ k row, (wordAt out.first j).val = k + 1 ∧
         rows.val[k]? = some row ∧ row.value_start.val ≤ row.value_end.val ∧
         row.value_end.val ≤ sec.val.length ∧
-        Http1Bridge.Field.seg sec.val row.value_start.val row.value_end.val = x := by
+        Http1Bridge.Field.seg sec.val row.value_start.val row.value_end.val = x) ∧
+      ∃ ks : List Nat, (wordAt out.first j).val = plusOne ks.head? ∧
+        valuesOf fs N = ks.map (fun k => (fs[k]?.map (·.value)).getD []) ∧
+        ∀ i k, ks[i]? = some k → ∃ row, rows.val[k]? = some row ∧
+          row.next.val = plusOne ks[i + 1]? ∧
+          row.value_start.val ≤ row.value_end.val ∧ row.value_end.val ≤ sec.val.length ∧
+          Http1Bridge.Field.seg sec.val row.value_start.val row.value_end.val =
+            (fs[k]?.map (·.value)).getD [] := by
   have hin : ∀ k (h : k < fs.length), InField s r j k = ciEq fs[k].name N := by
     intro k h
     unfold InField
@@ -187,15 +194,11 @@ theorem section_known (sec : Slice U8) (rows0 rows : Slice http1.lines.Row)
     unfold valuesOf group
     exact filter_map_index _ _ fs _ _ fun k h => ⟨(hin k h).symm, by simp [h]⟩
   have hpair : (group s r j fs.length).Pairwise (· < ·) := List.pairwise_lt_range.filter _
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [hsi.lines j hj8, countOf, hvals, List.length_map]
-  · rw [hsi.first j hj8, combined_none, hvals, List.map_eq_nil_iff, Http1Bridge.Head.plusOne_eq_zero,
-      List.head?_eq_none_iff]
-  · intro v hv
-    have hj := combined_join fs N v hv
-    unfold Http1Bridge.Field.Joined
-    rw [hsi.first j hj8, hj, hvals]
-    apply tail_chain
+  have hchain : ∀ i k, (group s r j fs.length)[i]? = some k → ∃ row, rows.val[k]? = some row ∧
+      row.next.val = plusOne (group s r j fs.length)[i + 1]? ∧
+      row.value_start.val ≤ row.value_end.val ∧ row.value_end.val ≤ sec.val.length ∧
+      Http1Bridge.Field.seg sec.val row.value_start.val row.value_end.val =
+        (fs[k]?.map (·.value)).getD [] := by
     intro i k hk
     have hkm : k ∈ group s r j fs.length := List.mem_of_getElem? hk
     obtain ⟨hkn, hkin⟩ := (Http1Bridge.Head.group_mem s r j fs.length k).mp hkm
@@ -218,6 +221,15 @@ theorem section_known (sec : Slice U8) (rows0 rows : Slice http1.lines.Row)
     · rw [hrow]
       simp only [List.getElem?_eq_getElem hkn, Option.map_some, Option.getD_some]
       exact hl.value k hkn
+  refine ⟨?_, ?_, ?_, ?_, ⟨group s r j fs.length, hsi.first j hj8, hvals, hchain⟩⟩
+  · rw [hsi.lines j hj8, countOf, hvals, List.length_map]
+  · rw [hsi.first j hj8, combined_none, hvals, List.map_eq_nil_iff, Http1Bridge.Head.plusOne_eq_zero,
+      List.head?_eq_none_iff]
+  · intro v hv
+    have hj := combined_join fs N v hv
+    unfold Http1Bridge.Field.Joined
+    rw [hsi.first j hj8, hj, hvals]
+    exact tail_chain _ _ _ _ hchain
   · intro x hx
     rw [hvals, List.map_eq_singleton_iff] at hx
     obtain ⟨k, hg, hk⟩ := hx

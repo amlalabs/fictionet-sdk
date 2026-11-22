@@ -145,7 +145,9 @@ def send.Ip.send
       match r.destination with
       | fictionet_core.addresses.Address.V4 d =>
         do
-        let (outcome1, self2) ← send.Ip.send4 engineMemoryInst self r s d
+        let i ← lift (core.num.U32.from_be_bytes s)
+        let i1 ← lift (core.num.U32.from_be_bytes d)
+        let (outcome1, self2) ← send.Ip.send4 engineMemoryInst self r i i1
         ok (self2, outcome1)
       | fictionet_core.addresses.Address.V6 _ =>
         ok (self, core.result.Result.Err
@@ -157,7 +159,9 @@ def send.Ip.send
           fictionet_interface_datagrams.SendRefusal.Arguments)
       | fictionet_core.addresses.Address.V6 d =>
         do
-        let (outcome1, self2) ← send6.Ip.send6 engineMemoryInst self r s d
+        let i ← lift (core.num.U128.from_be_bytes s)
+        let i1 ← lift (core.num.U128.from_be_bytes d)
+        let (outcome1, self2) ← send6.Ip.send6 engineMemoryInst self r i i1
         ok (self2, outcome1)
   let result ←
     match outcome with
