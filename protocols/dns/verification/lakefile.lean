@@ -30,3 +30,9 @@ package protoDns where
 
 -- Character-strings: TXT and HINFO RDATA against decodeRData.
 @[default_target] lean_lib DnsChars
+
+-- A name field through the reader's loop, NameScan::run, against decodeName.
+@[default_target] lean_lib DnsNameRun
+
+-- Character-string RDATA through the reader's loop, ReadMessage::run.
+@[default_target] lean_lib DnsData

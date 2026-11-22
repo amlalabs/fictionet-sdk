@@ -13,7 +13,7 @@ uniformResourceIdentifier (and requires state 3 at its end), and
 theorems below state each fold against the RFC rule it checks:
 `X509Spec.isIA5` (IA5String, RFC 5280 4.2.1.6), `X509Spec.Scheme` with a
 non-empty scheme-specific part (RFC 3986 3.1, RFC 5280 4.2.1.6) and
-`X509Spec.Pem.W` (RFC 7468 3).
+`X509Spec.Pem.W` without the line ends CR and LF (RFC 7468 3).
 -/
 
 open Aeneas Aeneas.Std Result fictionet_proto_x509

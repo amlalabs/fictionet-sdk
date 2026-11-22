@@ -1,0 +1,666 @@
+import ProtoHttp2Read
+
+/-! # The translated frame reader, octet by octet, against RFC 9113
+
+`frame_reader_rfc`: the translated `FrameParser`, fed octet by octet from a
+fresh parser (`CodecMeaning.Parser.MeetsAt`), waits exactly while no
+complete frame starts the octets (`Http2.splitFrame`), gives a complete
+frame as `Http2.DecodeAllowed` allows, and refuses only what the frame
+breaks (`Backed`), whatever octets complete it. -/
+
+open Aeneas Aeneas.Std Result fictionet_proto_http2
+
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unnecessarySeqFocus false
+set_option linter.unreachableTactic false
+
+namespace ProtoHttp2
+
+set_option quotPrecheck false in
+/-- The spec's octets for translated octets. -/
+local notation:max "octs " l:max => List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) l
+
+/-! ## The states the reader reaches -/
+
+/-- What every state the reader reaches from a fresh parser keeps: its
+numbers fit their fields, and the header parser has read at most eight
+octets while the header is read. -/
+def Inv (c : Cfg) : Prop := c.Fits ∧ (c.state = .Header → c.hp.read.val ≤ 8)
+
+theorem inv_c0 : Inv c0 := ⟨fits_c0, fun _ => by simp [c0, hp0]⟩
+
+theorem inv_refusal (e : http2.Error) : Inv (refusal e) :=
+  ⟨fits_refusal e, fun h => by simp [refusal, c0] at h⟩
+
+theorem inv_advance {c c' : Cfg} (h : advanceC c = .ok c') (hc : c.Fits) (hs : c.state ≠ .Header) :
+    Inv c' := by
+  refine ⟨advanceC_fits hc h, fun hh => ?_⟩
+  exact absurd (advanceC_header h hh).1 hs
+
+theorem inv_byte (c : Cfg) (hi : Inv c) (b : U8) : Inv (byteC c b) := by
+  obtain ⟨hc, hh⟩ := hi
+  obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8⟩ := hc
+  have hmb := max_big
+  unfold byteC
+  split
+  · exact ⟨⟨f1, f2, f3, f4, f5, f6, f7, f8⟩, hh⟩
+  cases ha : advByteC c b with
+  | error e => exact inv_refusal e
+  | ok c' =>
+    simp only [settleC]
+    unfold advByteC at ha
+    by_cases hr : Usize.max < c.read + 1
+    · rw [ite_t _ _ hr] at ha; cases ha
+    rw [ite_f _ _ hr] at ha
+    split at ha
+    · -- the header
+      rename_i hs
+      have hk := hh hs
+      split at ha
+      · rename_i hout
+        have hk8 : c.hp.read.val ≠ 8 := by
+          intro h8
+          simp [hpStep, h8] at hout
+        refine ⟨advanceC_fits (c := { c with hp := { hpStep c.hp b with out := none }, read := c.read + 1 })
+          ⟨f1, f2, f3, f4, by simp; omega, f6, f7, f8⟩ ha, fun h' => ?_⟩
+        obtain ⟨-, rfl⟩ := advanceC_header ha h'
+        simp only [hpStep, hk8, ↓reduceIte]
+        simp [u8_val]
+        all_goals omega
+      · cases ha
+      · split at ha
+        · cases ha
+        · rename_i w hw
+          have hw8 := fieldsN_le hw
+          exact inv_advance ha ⟨f1, f2, f3, f4, by simp; omega, by simp; omega, f7, f8⟩ (by simp)
+    · -- the fixed fields
+      rename_i hs
+      split at ha
+      · split at ha
+        · cases ha
+        · split at ha
+          · cases ha
+          · rename_i hfr
+            exact inv_advance ha ⟨f1, by simp; omega, f3, f4, by simp; omega, f6, f7,
+              by simp; have := u8_lt b; omega⟩ (by simp [hs])
+      · split at ha
+        · cases ha
+        · rename_i hfr
+          exact inv_advance ha ⟨by simp; omega, by simp; omega, f3, f4, by simp; omega, f6, f7, f8⟩ (by simp [hs])
+    · -- the content
+      rename_i hs
+      split at ha
+      · split at ha
+        · split at ha
+          · cases ha
+          · split at ha
+            · cases ha
+            · exact inv_advance ha ⟨f1, f2, by simp, by simp, by simp; omega, f6, by simp; omega, f8⟩ (by simp [hs])
+        · split at ha
+          · cases ha
+          · exact inv_advance ha ⟨f1, f2, by simp; omega, by simp, by simp; omega, f6,
+              by simp; omega, f8⟩ (by simp [hs])
+      · split at ha
+        · cases ha
+        · exact inv_advance ha ⟨f1, f2, f3, f4, by simp; omega, f6, by simp; omega, f8⟩ (by simp [hs])
+    · -- the padding
+      rename_i hs
+      split at ha
+      · cases ha
+      · split at ha
+        · cases ha
+        · exact inv_advance ha ⟨f1, f2, f3, f4, by simp; omega, f6, f7, by simp; omega⟩ (by simp [hs])
+    · -- given
+      rename_i hs
+      exact inv_advance ha ⟨f1, f2, f3, f4, by simp; omega, f6, f7, f8⟩ (by simp [hs])
+
+theorem inv_feed (c : Cfg) (hi : Inv c) (l : List U8) : Inv (feedC c l).1 := by
+  induction l generalizing c with
+  | nil => exact hi
+  | cons b l ih =>
+    by_cases hf : fullC c = true
+    · rw [feedC_full _ _ hf]; exact hi
+    · rw [feedC_open _ _ _ (by simpa using hf)]
+      exact ih _ (inv_byte c hi b)
+
+/-! ## The translated reader is the reader on numbers -/
+
+/-- The translated `Bytewise::byte` of the frame reader. -/
+local notation "byteT" => http2.FrameParser.Insts.Fictionet_codecParseBytewise.byte
+
+theorem byteC_full (c : Cfg) (b : U8) (hf : fullC c = true) : byteC c b = c := by
+  simp [byteC, hf]
+
+/-- The translated reader given octets one at a time (`List.foldlM`, which
+goes on past the end of a frame, where `byte` changes nothing) ends where
+`feedC` ends. -/
+theorem fold_eq (c : Cfg) (hi : Inv c) (l : List U8) :
+    l.foldlM byteT c.toP = ok (feedC c l).1.toP := by
+  induction l generalizing c with
+  | nil => rfl
+  | cons b l ih =>
+    simp only [List.foldlM_cons, byte_eq c hi.1 hi.2 b, bind_tc_ok]
+    rw [ih _ (inv_byte c hi b)]
+    by_cases hf : fullC c = true
+    · rw [byteC_full c b hf, feedC_full _ _ hf, feedC_full _ _ hf]
+    · rw [feedC_open _ _ _ (by simpa using hf)]
+
+theorem stop_eq (c : Cfg) (hc : c.Fits) :
+    http2.FrameParser.Insts.Fictionet_codecParseParseFrameError.end c.toP =
+      ok ((if c.read = 0 then .Ok () else if stEq c.state .Given then .Ok () else .Err .Cut), c.toP) := by
+  unfold http2.FrameParser.Insts.Fictionet_codecParseParseFrameError.end
+  have hr : (c.toP.read = 0#usize) ↔ c.read = 0 := uz_zero_iff _ hc.read
+  by_cases h0 : c.read = 0
+  · have h' : c.toP.read = 0#usize := hr.mpr h0
+    simp only [h', ↓reduceIte, h0]
+  · have : ¬ c.toP.read = 0#usize := fun h => h0 (hr.mp h)
+    simp only [this, ↓reduceIte, h0, toP_state, state_eq, bind_ok]
+    cases stEq c.state .Given <;> rfl
+
+/-! ## The octets the reader has taken -/
+
+theorem tailC_read (c : Cfg) : (tailC c).read = c.read := by
+  unfold tailC
+  split
+  · split
+    · split <;> rfl
+    · rfl
+  · split <;> rfl
+  · rfl
+
+theorem advanceC_read {c c' : Cfg} (h : advanceC c = .ok c') : c'.read = c.read := by
+  unfold advanceC at h
+  split at h
+  · split at h
+    · cases hb : beginBodyC c with
+      | error e => rw [hb] at h; cases h
+      | ok c1 =>
+        rw [hb] at h
+        cases h
+        obtain ⟨pl, rfl, -, -⟩ := beginBodyC_spec hb
+        rw [tailC_read]
+    · cases h; rfl
+  · cases h; exact tailC_read c
+
+/-- One octet either refuses the frame or is counted. -/
+theorem byte_count (c : Cfg) (b : U8) (hf : fullC c = false) :
+    (∃ e, byteC c b = refusal e) ∨ (byteC c b).read = c.read + 1 := by
+  unfold byteC
+  rw [hf]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  cases ha : advByteC c b with
+  | error e => exact Or.inl ⟨e, rfl⟩
+  | ok c' =>
+    refine Or.inr ?_
+    simp only [settleC]
+    unfold advByteC at ha
+    split at ha
+    · cases ha
+    split at ha
+    · split at ha
+      · rw [advanceC_read ha]
+      · cases ha
+      · split at ha
+        · cases ha
+        · rw [advanceC_read ha]
+    · split at ha
+      · split at ha
+        · cases ha
+        · split at ha
+          · cases ha
+          · rw [advanceC_read ha]
+      · split at ha
+        · cases ha
+        · rw [advanceC_read ha]
+    · split at ha
+      · split at ha
+        · split at ha
+          · cases ha
+          · split at ha
+            · cases ha
+            · rw [advanceC_read ha]
+        · split at ha
+          · cases ha
+          · rw [advanceC_read ha]
+      · split at ha
+        · cases ha
+        · rw [advanceC_read ha]
+    · split at ha
+      · cases ha
+      · split at ha
+        · cases ha
+        · rw [advanceC_read ha]
+    · rw [advanceC_read ha]
+
+theorem refusal_full (e : http2.Error) (l : List U8) : feedC (refusal e) l = (refusal e, l) :=
+  feedC_full _ _ (fullC_refusal e)
+
+/-- Feeding either ends in a refusal or counts every octet it took. -/
+theorem feed_count (c : Cfg) (l : List U8) :
+    (∃ e, (feedC c l).1 = refusal e) ∨ (feedC c l).1.read + (feedC c l).2.length = c.read + l.length := by
+  induction l generalizing c with
+  | nil => exact Or.inr rfl
+  | cons b l ih =>
+    by_cases hf : fullC c = true
+    · rw [feedC_full _ _ hf]
+      exact Or.inr rfl
+    · rw [feedC_open _ _ _ (by simpa using hf)]
+      rcases byte_count c b (by simpa using hf) with ⟨e, he⟩ | hr
+      · rw [he, refusal_full]
+        exact Or.inl ⟨e, rfl⟩
+      · rcases ih (byteC c b) with h | h
+        · exact Or.inl h
+        · refine Or.inr ?_
+          rw [h, hr, List.length_cons]
+          omega
+
+theorem fullC_out (c : Cfg) (h : fullC c = false) : c.out = none := by
+  unfold fullC at h
+  cases ho : c.out
+  · rfl
+  · rw [ho] at h; simp at h
+
+theorem fullC_state (c : Cfg) (h : fullC c = false) : stEq c.state .Given = false := by
+  unfold fullC at h
+  cases hs : c.state <;> rw [hs] at h <;> simp_all [stEq]
+
+theorem next_none (c : Cfg) (h : c.out = none) : ({ c with out := none } : Cfg) = c := by
+  cases c
+  simp_all
+
+/-! ## Frames at the front of the octets -/
+
+theorem split_of (h9 p rest : List U8) (h9l : h9.length = 9) (hpl : p.length = (hdrOf h9).length.val) :
+    Http2.splitFrame (octs (h9 ++ p ++ rest)) = some (specHdr h9, octs p, octs rest) := by
+  match h9, h9l with
+  | [a0, a1, a2, a3, a4, a5, a6, a7, a8], _ =>
+    unfold Http2.splitFrame
+    rw [List.append_assoc, parse_hdr]
+    simp only [specHdr_length, List.length_map, List.length_append, hpl]
+    simp only [Nat.le_add_right, ↓reduceIte, Option.some.injEq, Prod.mk.injEq, true_and]
+    rw [← hpl, ← List.map_take, ← List.map_drop, List.take_left, List.drop_left]
+    exact ⟨rfl, rfl⟩
+
+theorem split_inv (w : List U8) (H : Http2.FrameHeader) (P R : Http2.Bytes)
+    (h : Http2.splitFrame (octs w) = some (H, P, R)) :
+    ∃ h9 p rest, w = h9 ++ p ++ rest ∧ h9.length = 9 ∧ p.length = (hdrOf h9).length.val ∧
+      H = specHdr h9 ∧ P = octs p ∧ R = octs rest := by
+  match w with
+  | a0 :: a1 :: a2 :: a3 :: a4 :: a5 :: a6 :: a7 :: a8 :: r =>
+    have hp := parse_hdr a0 a1 a2 a3 a4 a5 a6 a7 a8 r
+    have hw : a0 :: a1 :: a2 :: a3 :: a4 :: a5 :: a6 :: a7 :: a8 :: r =
+        [a0, a1, a2, a3, a4, a5, a6, a7, a8] ++ r := rfl
+    rw [hw] at h
+    unfold Http2.splitFrame at h
+    rw [hp] at h
+    simp only at h
+    split at h
+    · rename_i hle
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      simp only [List.length_map, specHdr_length] at hle
+      refine ⟨[a0, a1, a2, a3, a4, a5, a6, a7, a8], r.take (hdrOf [a0, a1, a2, a3, a4, a5, a6, a7, a8]).length.val,
+        r.drop (hdrOf [a0, a1, a2, a3, a4, a5, a6, a7, a8]).length.val, ?_, rfl, ?_, rfl, ?_, ?_⟩
+      · simp
+      · simp; omega
+      · rw [specHdr_length, List.map_take]
+      · rw [specHdr_length, List.map_drop]
+    · cases h
+  | [] | [_] | [_, _] | [_, _, _] | [_, _, _, _] | [_, _, _, _, _] | [_, _, _, _, _, _]
+  | [_, _, _, _, _, _, _] | [_, _, _, _, _, _, _, _] => simp [Http2.splitFrame, Http2.parseHeader] at h
+
+/-- Octets that start no complete frame, made one by octets after them. -/
+theorem complete_of_none (bs : List U8) (h : Http2.splitFrame (octs bs) = none) :
+    ∃ zs h9 p, zs ≠ [] ∧ bs ++ zs = h9 ++ p ∧ h9.length = 9 ∧ p.length = (hdrOf h9).length.val := by
+  by_cases hl : bs.length < 9
+  · let h9 := bs ++ List.replicate (9 - bs.length) 0#u8
+    let L := (hdrOf h9).length.val
+    refine ⟨List.replicate (9 - bs.length) 0#u8 ++ List.replicate L 0#u8, h9, List.replicate L 0#u8,
+      by simp; omega, by simp [h9], by simp [h9]; omega, by simp [L]⟩
+  · obtain ⟨h9, r, rfl, h9l⟩ : ∃ h9 r, bs = h9 ++ r ∧ h9.length = 9 :=
+      ⟨bs.take 9, bs.drop 9, (List.take_append_drop 9 bs).symm, by simp; omega⟩
+    have hlt : r.length < (hdrOf h9).length.val := by
+      by_contra hc
+      have := split_of h9 (r.take (hdrOf h9).length.val) (r.drop (hdrOf h9).length.val) h9l
+        (by simp; omega)
+      rw [List.append_assoc, List.take_append_drop] at this
+      rw [this] at h
+      cases h
+    refine ⟨List.replicate ((hdrOf h9).length.val - r.length) 0#u8, h9,
+      r ++ List.replicate ((hdrOf h9).length.val - r.length) 0#u8, by simp; omega, by simp, h9l,
+      by simp; omega⟩
+
+/-! ## Feeding stops only when the reader is full -/
+
+theorem feed_suffix (c : Cfg) (l : List U8) : ∃ n, (feedC c l).2 = l.drop n := by
+  induction l generalizing c with
+  | nil => exact ⟨0, rfl⟩
+  | cons b l ih =>
+    by_cases hf : fullC c = true
+    · exact ⟨0, by rw [feedC_full _ _ hf]; rfl⟩
+    · rw [feedC_open _ _ _ (by simpa using hf)]
+      obtain ⟨n, hn⟩ := ih (byteC c b)
+      exact ⟨n + 1, by rw [hn]; rfl⟩
+
+theorem feed_left_full (c : Cfg) (l : List U8) (h : (feedC c l).2 ≠ []) : fullC (feedC c l).1 = true := by
+  induction l generalizing c with
+  | nil => exact absurd rfl h
+  | cons b l ih =>
+    by_cases hf : fullC c = true
+    · rw [feedC_full _ _ hf]; exact hf
+    · rw [feedC_open _ _ _ (by simpa using hf)] at h ⊢
+      exact ih _ h
+
+theorem feed_len (c : Cfg) (l : List U8) : (feedC c l).2.length ≤ l.length := by
+  obtain ⟨n, hn⟩ := feed_suffix c l
+  rw [hn]; simp
+
+/-- A full reader that leaves exactly the octets `b` after `a` stopped at the
+end of `a`. -/
+theorem feed_prefix (c t : Cfg) (a b : List U8) (h : feedC c (a ++ b) = (t, b)) (_ht : fullC t = true) :
+    feedC c a = (t, []) := by
+  unfold feedC at h
+  rw [CodecInputProofs.feed_cut] at h
+  split at h
+  · rename_i h0
+    have e : feedC c a = ((feedC c a).1, []) := Prod.ext rfl h0
+    rw [e]
+    congr 1
+    by_cases hf : fullC (feedC c a).1 = true
+    · have := feedC_full _ b hf
+      unfold feedC at this
+      rw [this] at h
+      exact (Prod.mk.inj h).1
+    · cases b with
+      | nil =>
+        have := feedC_nil (feedC c a).1
+        unfold feedC at this
+        rw [this] at h
+        exact (Prod.mk.inj h).1
+      | cons x b' =>
+        have := feedC_open (feedC c a).1 x b' (by simpa using hf)
+        unfold feedC at this
+        rw [this] at h
+        have hl := feed_len (byteC (feedC c a).1 x) b'
+        unfold feedC at hl
+        rw [h] at hl
+        simp at hl
+  · rename_i h0
+    have := congrArg (fun r => r.2.length) h
+    simp only [List.length_append] at this
+    exact absurd (List.length_eq_zero_iff.mp (by omega)) h0
+
+theorem refusal_out (e : http2.Error) : (refusal e).out = some (.Err e) := rfl
+
+theorem refusal_inj {e e' : http2.Error} (h : refusal e = refusal e') : e = e' := by
+  have := congrArg Cfg.out h
+  simpa [refusal_out] using this
+
+/-- A refusal after the first `n` octets is backed whatever octets complete
+them to a frame. -/
+theorem refuse_backed (pre : List U8) (e : http2.Error) (h : feedC c0 pre = (refusal e, []))
+    (w : List U8) (hw : pre <+: w) (H : Http2.FrameHeader) (P R : Http2.Bytes)
+    (hs : Http2.splitFrame (octs w) = some (H, P, R)) : Backed e H P := by
+  obtain ⟨t, rfl⟩ := hw
+  obtain ⟨h9, p, rest, hwe, h9l, hpl, rfl, rfl, rfl⟩ := split_inv _ H P R hs
+  have hop := op_frame h9 p rest h9l hpl
+  rw [← hwe, feedC_append _ _ _ _ h, feedC_full _ _ (fullC_refusal e)] at hop
+  have hrr := read_rfc h9 p h9l hpl
+  cases hr : rustRead h9 p with
+  | frame f =>
+    rw [hr] at hop
+    obtain ⟨-, ho, -⟩ := hop
+    simp [refusal_out] at ho
+  | refused e' k =>
+    rw [hr] at hop hrr
+    obtain ⟨h1, -⟩ := hop
+    have := refusal_inj (Prod.mk.inj h1).1
+    subst this
+    exact hrr
+
+/-! ## The whole reader against RFC 9113
+
+The statement below names nothing of this folder: the map from the reader's
+values to the spec's is written out in these notations. -/
+
+/- A refusal the RFC backs (`Backed`): for every connection state `c`, a
+rule the frame breaks by itself has the refusal's code. The rules are its
+size and layout (`Http2.frameViolations`, at the largest
+SETTINGS_MAX_FRAME_SIZE), its stream identifier
+(`Http2.streamIdViolations`), and the content rules of §6.5.2, §6.6 and
+§6.9 (`Http2.settingsViolations`, `Http2.pushViolations`,
+`Http2.windowUpdateViolations`). -/
+set_option quotPrecheck false in
+local notation "BACKED " e:max H:max P:max =>
+  ∀ c : Http2.Conn, ∃ v ∈ Http2.frameViolations Http2.maxMaxFrameSize H P ++
+      Http2.streamIdViolations H ++
+      (match Http2.decodeFrame H P with
+       | some (.settings false ps) => Http2.settingsViolations c ps
+       | some (.pushPromise _ _ _ promised _) => Http2.pushViolations c promised
+       | some (.windowUpdate s inc) => Http2.windowUpdateViolations c s inc
+       | _ => []),
+    (match (e : http2.Error) with
+     | .Length => some Http2.ErrorCode.frameSizeError
+     | .Stream => some Http2.ErrorCode.protocolError
+     | .Padding => some Http2.ErrorCode.protocolError
+     | .PaddingOctets => some Http2.ErrorCode.protocolError
+     | .Setting => some Http2.ErrorCode.protocolError
+     | .SettingWindow => some Http2.ErrorCode.flowControlError
+     | .Window => some Http2.ErrorCode.protocolError
+     | _ => none) = some v.code
+
+/- The octets a span names in the frame's octets `fr` (`spanOf`). -/
+set_option quotPrecheck false in
+local notation "SPAN " fr:max s:max =>
+  List.map (fun b : U8 => (⟨b.bv⟩ : UInt8))
+    (List.take (UScalar.val (fictionet_codec.parse.Span.end s) - UScalar.val (fictionet_codec.parse.Span.start s))
+      (List.drop (UScalar.val (fictionet_codec.parse.Span.start s)) fr))
+
+/- The priority fields of a `Dependency` (`depMeaning`). -/
+set_option quotPrecheck false in
+local notation "DEP " d:max =>
+  (⟨decide (2 ^ 31 ≤ Wire.beNat (http2.Dependency.node d).val),
+    Wire.beNat (http2.Dependency.node d).val % 2 ^ 31, (http2.Dependency.weight d).val⟩ : Http2.Priority)
+
+/- The spec's frame for a frame the reader gives, from the frame's octets
+`fr` (`meaning`). -/
+set_option quotPrecheck false in
+local notation "MEANING " fr:max f:max =>
+  (match (http2.Frame.payload f : http2.Payload) with
+   | .Data d pad => Http2.Frame.data (http2.Frame.stream f).val (Http2.bit (http2.Frame.flags f).val 0)
+       (pad.map (fun s => SPAN fr s)) (SPAN fr d)
+   | .Headers frag pri pad =>
+     Http2.Frame.headers (http2.Frame.stream f).val (Http2.bit (http2.Frame.flags f).val 0)
+       (Http2.bit (http2.Frame.flags f).val 2) (pad.map (fun s => SPAN fr s)) (pri.map (fun d => DEP d))
+       (SPAN fr frag)
+   | .Priority d => Http2.Frame.priority (http2.Frame.stream f).val (DEP d)
+   | .Reset code => Http2.Frame.rstStream (http2.Frame.stream f).val (Http2.ErrorCode.ofNat code.val)
+   | .Settings l => Http2.Frame.settings (Http2.bit (http2.Frame.flags f).val 0)
+       (Http2.decodeSettings (SPAN fr l.span))
+   | .PushPromise pr frag pad => Http2.Frame.pushPromise (http2.Frame.stream f).val
+       (Http2.bit (http2.Frame.flags f).val 2) (pad.map (fun s => SPAN fr s)) pr.val (SPAN fr frag)
+   | .Ping a => Http2.Frame.ping (Http2.bit (http2.Frame.flags f).val 0)
+       (List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) a.val)
+   | .GoAway last code dbg => Http2.Frame.goaway last.val (Http2.ErrorCode.ofNat code.val) (SPAN fr dbg)
+   | .WindowUpdate inc => Http2.Frame.windowUpdate (http2.Frame.stream f).val inc.val
+   | .Continuation frag => Http2.Frame.continuation (http2.Frame.stream f).val
+       (Http2.bit (http2.Frame.flags f).val 2) (SPAN fr frag)
+   | .Unknown k b => Http2.Frame.unknown k.val (http2.Frame.flags f).val (http2.Frame.stream f).val
+       (SPAN fr b))
+
+theorem backed_eq (e : http2.Error) (H : Http2.FrameHeader) (P : Http2.Bytes) :
+    Backed e H P → BACKED e H P := by
+  intro h c
+  obtain ⟨v, hv, hc⟩ := h c
+  exact ⟨v, hv, hc⟩
+
+theorem meaning_eq (fr : List U8) (f : http2.Frame) : meaning fr f = MEANING fr f := by
+  unfold meaning spanOf depMeaning
+  rcases f with ⟨s, fl, p⟩
+  cases p <;> first | rfl | simp only [bit_eq]
+
+theorem feedC_append_full (c : Cfg) (a b : List U8) (hf : fullC (feedC c a).1 = true) :
+    feedC c (a ++ b) = ((feedC c a).1, (feedC c a).2 ++ b) := by
+  unfold feedC
+  rw [CodecInputProofs.feed_cut]
+  split
+  · rename_i h0
+    have := feedC_full _ b hf
+    unfold feedC at this
+    rw [this, h0, List.nil_append]
+  · rfl
+
+/-- RFC 9113 §4.1, §4.2, §5.4, §6. `Frame::parser()`, given any octets one
+at a time (`Bytewise::byte`), then `next`:
+* while no complete frame starts the octets (`Http2.splitFrame`), it gives
+  no frame; if it gives nothing, ending the input refuses a cut frame (and is
+  fine on no octets); if it refuses, every frame the octets start breaks a
+  rule of its own with the refusal's code (`BACKED`), whatever octets
+  complete it;
+* on a complete frame, it gives the frame and leaves the octets after it, a
+  report `Http2.ReadAllowed` permits at the largest SETTINGS_MAX_FRAME_SIZE
+  (the spec's `Http2.decodeFrame` meaning), on a stream identifier
+  `Http2.streamIdViolations` allows; or it refuses the frame, which then
+  breaks a rule of its own with the refusal's code. -/
+theorem frame_reader_rfc (input : List U8) :
+    ∃ s o s', (do
+        let p ← http2.Frame.parser
+        input.foldlM http2.FrameParser.Insts.Fictionet_codecParseBytewise.byte p) = ok s ∧
+      http2.FrameParser.Insts.Fictionet_coreSourceResultFedFrameError.next s = ok (o, s') ∧
+      match Http2.splitFrame (octs input) with
+      | none =>
+        (∀ v, o ≠ some (.Ok v)) ∧
+        (o = none → ∃ s'', http2.FrameParser.Insts.Fictionet_codecParseParseFrameError.end s =
+            ok ((if input = [] then .Ok () else .Err .Cut), s'')) ∧
+        (∀ e, o = some (.Err e) → ∀ w : List U8, input <+: w → ∀ H P R,
+            Http2.splitFrame (octs w) = some (H, P, R) → BACKED e H P)
+      | some (H, P, _) =>
+        match o with
+        | some (.Ok (.Last f)) =>
+          s.read.val = 9 + P.length ∧
+          Http2.ReadAllowed Http2.maxMaxFrameSize (octs input)
+            (.frame H P (.ok (MEANING (input.take (9 + P.length)) f)) (octs (input.drop s.read.val))) ∧
+          Http2.streamIdViolations H = []
+        | some (.Err e) => BACKED e H P
+        | _ => False := by
+  have hfold : (do
+      let p ← http2.Frame.parser
+      input.foldlM http2.FrameParser.Insts.Fictionet_codecParseBytewise.byte p) =
+      ok (feedC c0 input).1.toP := by
+    rw [parser_eq]
+    simpa using fold_eq c0 inv_c0 input
+  have hinv := inv_feed c0 inv_c0 input
+  refine ⟨_, _, _, hfold, next_eq _, ?_⟩
+  cases hs : Http2.splitFrame (octs input) with
+  | some t =>
+    obtain ⟨H, P, R⟩ := t
+    obtain ⟨h9, p, rest, rfl, h9l, hpl, rfl, rfl, rfl⟩ := split_inv _ H P R hs
+    have hop := op_frame h9 p rest h9l hpl
+    have hrr := read_rfc h9 p h9l hpl
+    simp only [List.length_map]
+    cases hr : rustRead h9 p with
+    | frame f =>
+      rw [hr] at hop hrr
+      obtain ⟨hfull, hout, hrest⟩ := hop
+      rw [hout]
+      dsimp only
+      have hcount : (feedC c0 (h9 ++ p ++ rest)).1.read = 9 + p.length := by
+        rcases feed_count c0 (h9 ++ p ++ rest) with ⟨e, he⟩ | hc
+        · rw [he] at hout; simp [refusal_out] at hout
+        · rw [hrest] at hc
+          simp only [show c0.read = 0 from rfl, List.length_append, h9l] at hc
+          omega
+      have hread : (feedC c0 (h9 ++ p ++ rest)).1.toP.read.val = 9 + p.length := by
+        show (uz _).val = _
+        rw [uz_val_of _ hinv.1.read, hcount]
+      have h9p : 9 + p.length = (h9 ++ p).length := by simp [h9l]
+      have htake : (h9 ++ p ++ rest).take (9 + p.length) = h9 ++ p := by
+        rw [h9p, List.take_left]
+      have hdrop : (h9 ++ p ++ rest).drop (9 + p.length) = rest := by
+        rw [h9p, List.drop_left]
+      refine ⟨hread, ?_, hrr.2⟩
+      simp only [Http2.ReadAllowed]
+      refine ⟨?_, ?_⟩
+      · rw [hs, hread, hdrop]
+      · have hd := hrr.1
+        rw [meaning_eq] at hd
+        rw [htake]
+        exact hd
+    | refused e k =>
+      rw [hr] at hop hrr
+      obtain ⟨h1, -⟩ := hop
+      rw [h1]
+      simp only [refusal_out]
+      exact backed_eq e _ _ hrr
+  | none =>
+    dsimp only
+    by_cases hf : fullC (feedC c0 input).1 = true
+    · obtain ⟨zs, h9, p, hz, hzs, h9l, hpl⟩ := complete_of_none input hs
+      have hop := op_frame h9 p [] h9l hpl
+      rw [List.append_nil, ← hzs, feedC_append_full _ _ _ hf] at hop
+      cases hr : rustRead h9 p with
+      | frame f =>
+        rw [hr] at hop
+        obtain ⟨-, -, hrest⟩ := hop
+        simp only at hrest
+        exact absurd (List.append_eq_nil_iff.mp hrest).2 hz
+      | refused e k =>
+        rw [hr] at hop
+        obtain ⟨h1, -⟩ := hop
+        have hc : (feedC c0 input).1 = refusal e := (Prod.mk.inj h1).1
+        rw [hc, refusal_out]
+        refine ⟨(fun v h => by cases h), (fun h => by cases h), ?_⟩
+        intro e' he' w hw H P R hsw
+        simp only [Option.some.injEq, core.result.Result.Err.injEq] at he'
+        subst he'
+        obtain ⟨n, hn⟩ := feed_suffix c0 input
+        have hpre : feedC c0 (input.take n) = (refusal e, []) := by
+          apply feed_prefix c0 (refusal e) (input.take n) (input.drop n) _ (fullC_refusal e)
+          rw [List.take_append_drop, ← hn, ← hc]
+        exact backed_eq e H P
+          (refuse_backed (input.take n) e hpre w ((List.take_prefix n input).trans hw) H P R hsw)
+    · have hf' : fullC (feedC c0 input).1 = false := by simpa using hf
+      have ho := fullC_out _ hf'
+      rw [ho]
+      refine ⟨(fun v h => by cases h), (fun _ => ?_), (fun e h => by cases h)⟩
+      have hleft : (feedC c0 input).2 = [] := by
+        by_contra hne
+        exact hf (feed_left_full c0 input hne)
+      have hcount : (feedC c0 input).1.read = input.length := by
+        rcases feed_count c0 input with ⟨e, he⟩ | hc
+        · rw [he] at hf'; simp [fullC_refusal] at hf'
+        · rw [hleft] at hc; simpa [show c0.read = 0 from rfl] using hc
+      refine ⟨(feedC c0 input).1.toP, ?_⟩
+      rw [stop_eq _ hinv.1, fullC_state _ hf', hcount]
+      by_cases hi : input = []
+      · subst hi; rfl
+      · simp [hi]
+
+/-- RFC 9113 §4.1, §6.5: input that ends inside a frame identifiable as
+SETTINGS (`Http2.incompleteSettings`) is never taken as a frame: the reader
+gives none, and either it refused the frame already or ending the input
+refuses it. -/
+theorem incomplete_settings_rfc (input : List U8)
+    (h : Http2.incompleteSettings (octs input) = true) :
+    ∃ s o s', (do
+        let p ← http2.Frame.parser
+        input.foldlM http2.FrameParser.Insts.Fictionet_codecParseBytewise.byte p) = ok s ∧
+      http2.FrameParser.Insts.Fictionet_coreSourceResultFedFrameError.next s = ok (o, s') ∧
+      (∀ v, o ≠ some (.Ok v)) ∧
+      (o = none → ∃ e s'', http2.FrameParser.Insts.Fictionet_codecParseParseFrameError.end s =
+        ok (.Err e, s'')) := by
+  unfold Http2.incompleteSettings at h
+  have hs : Http2.splitFrame (octs input) = none := by
+    cases hsp : Http2.splitFrame (octs input) <;> simp_all
+  have hne : input ≠ [] := by
+    rintro rfl; simp at h
+  obtain ⟨s, o, s', hrun, hnext, hm⟩ := frame_reader_rfc input
+  rw [hs] at hm
+  obtain ⟨hv, hend, -⟩ := hm
+  refine ⟨s, o, s', hrun, hnext, hv, fun ho => ?_⟩
+  obtain ⟨s'', he⟩ := hend ho
+  simp only [hne, ↓reduceIte] at he
+  exact ⟨_, s'', he⟩
+
+end ProtoHttp2

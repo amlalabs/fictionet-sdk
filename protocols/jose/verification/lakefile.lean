@@ -31,3 +31,5 @@ package joseProto where
 @[default_target] lean_lib JoseClaimsRfc
 @[default_target] lean_lib JoseJwtRfc
 @[default_target] lean_lib JoseBase64Instance
+@[default_target] lean_lib JoseIndexedText
+@[default_target] lean_lib JoseIndexedObject

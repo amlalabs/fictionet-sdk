@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.queue_Queue
+public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetInterfaceSockets.Groups.Asked
 public import FictionetInterfaceSockets.Groups.CallError
 public import FictionetInterfaceSockets.Groups.Command
@@ -14,7 +15,7 @@ public import FictionetInterfaceStreams.Groups.Command
 public import FictionetInterfaceStreams.Groups.Endpoint
 public import FictionetInterfaceStreams.Groups.Event
 public import FictionetInterfaceStreams.Groups.Opening
-public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.told_Told
 public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Link
 public import FictionetEngineSockets.Groups.Binding
@@ -167,9 +168,57 @@ def names.Sockets.await_name
       let t1 := as_mut_back1 s2
       ok { self with links := t1, awaiting_last := (some record) }
 
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::say]:
-    Source: 'engines/sockets/src/lib.rs' -/
-def Sockets.say
+/-- [fictionet_engine_sockets::told::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::owed_len]:
+    Source: 'engines/sockets/src/told.rs' -/
+def told.Sockets.owed_len
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
+  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
+  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
+  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
+  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links) :
+  Result Std.Usize
+  := do
+  let i ← fictionet_core.queue.Queue.impl.len self.up
+  let i1 ← fictionet_core.queue.Queue.impl.len self.from_udp
+  i + i1
+
+/-- [fictionet_engine_sockets::told::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::say_udp]:
+    Source: 'engines/sockets/src/told.rs' -/
+def told.Sockets.say_udp
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
+  Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
+  Type _} {Clause0_Datagram : Type _} {Clause0_Message : Type _}
+  {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links : Type _}
+  (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+  Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (item : fictionet_interface_datagrams_with_ports.FromUdp
+  fictionet_core.pool.Id Clause0_Datagram Clause0_Message) :
+  Result (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Params
+    Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+    Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  := do
+  let i ← told.Sockets.owed_len MemoryInst self
+  let i1 ← 1#u8 <<< i
+  let i2 ← lift (self.order ||| i1)
+  let (_, q) ←
+    fictionet_core.queue.Queue.push self.from_udp
+      (fictionet_interface_sockets.Event.Udp item)
+  ok { self with from_udp := q, order := i2 }
+
+/-- [fictionet_engine_sockets::told::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::say]:
+    Source: 'engines/sockets/src/told.rs' -/
+def told.Sockets.say
   {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
   {Clause0_Buffer : Type _} {Clause0_Params : Type _} {Clause0_Settings :
   Type _} {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error :
@@ -188,8 +237,68 @@ def Sockets.say
     Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
     Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   := do
-  let (_, q) ← fictionet_core.queue.Queue.push self.up event
-  ok { self with up := q }
+  match event with
+  | fictionet_interface_sockets.Event.Bound binding =>
+    let (_, q) ←
+      fictionet_core.queue.Queue.push self.up (told.Told.Bound binding)
+    ok { self with up := q }
+  | fictionet_interface_sockets.Event.Refused command error =>
+    let (_, q) ←
+      fictionet_core.queue.Queue.push self.refusals (command, error)
+    let (_, q1) ← fictionet_core.queue.Queue.push self.up told.Told.Refused
+    ok { self with up := q1, refusals := q }
+  | fictionet_interface_sockets.Event.RefusedOpening asked receive send error
+    =>
+    let (_, q) ←
+      fictionet_core.queue.Queue.push self.up (told.Told.RefusedOpening asked
+        receive send error)
+    ok { self with up := q }
+  | fictionet_interface_sockets.Event.NewConnection binding peer =>
+    let (_, q) ←
+      fictionet_core.queue.Queue.push self.up (told.Told.NewConnection binding
+        peer)
+    ok { self with up := q }
+  | fictionet_interface_sockets.Event.Accepted binding connection peer =>
+    let (_, q) ←
+      fictionet_core.queue.Queue.push self.up (told.Told.Accepted binding
+        connection peer)
+    ok { self with up := q }
+  | fictionet_interface_sockets.Event.Opening connection =>
+    let (_, q) ←
+      fictionet_core.queue.Queue.push self.up (told.Told.Opening connection)
+    ok { self with up := q }
+  | fictionet_interface_sockets.Event.Opened connection peer =>
+    let (_, q) ←
+      fictionet_core.queue.Queue.push self.up (told.Told.Opened connection
+        peer)
+    ok { self with up := q }
+  | fictionet_interface_sockets.Event.Stream connection notice =>
+    let (_, q) ←
+      fictionet_core.queue.Queue.push self.up (told.Told.Stream connection
+        notice)
+    ok { self with up := q }
+  | fictionet_interface_sockets.Event.Closed connection receive send =>
+    let (_, q) ←
+      fictionet_core.queue.Queue.push self.up (told.Told.Closed connection
+        receive send)
+    ok { self with up := q }
+  | fictionet_interface_sockets.Event.Released binding receive send =>
+    let (_, q) ←
+      fictionet_core.queue.Queue.push self.up (told.Told.Released binding
+        receive send)
+    ok { self with up := q }
+  | fictionet_interface_sockets.Event.Status connection info =>
+    let (_, q) ←
+      fictionet_core.queue.Queue.push self.up (told.Told.Status connection
+        info)
+    ok { self with up := q }
+  | fictionet_interface_sockets.Event.Writable connection room =>
+    let (_, q) ←
+      fictionet_core.queue.Queue.push self.up (told.Told.Writable connection
+        room)
+    ok { self with up := q }
+  | fictionet_interface_sockets.Event.Udp item =>
+    told.Sockets.say_udp MemoryInst self item
 
 /-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::refuse_opening]:
     Source: 'engines/sockets/src/lib.rs' -/
@@ -211,8 +320,8 @@ def Sockets.refuse_opening
     Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
     Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   := do
-  Sockets.say MemoryInst self (fictionet_interface_sockets.Event.RefusedOpening
-    asked receive send error)
+  told.Sockets.say MemoryInst self
+    (fictionet_interface_sockets.Event.RefusedOpening asked receive send error)
 
 /-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::tell_opening]:
     Source: 'engines/sockets/src/lib.rs' -/
@@ -616,8 +725,8 @@ def calls.Sockets.bind
   | some p =>
     let (binding, slot) := p
     let self2 ←
-      Sockets.say MemoryInst self1 (fictionet_interface_sockets.Event.Bound
-        binding)
+      told.Sockets.say MemoryInst self1
+        (fictionet_interface_sockets.Event.Bound binding)
     let self3 ← names.Sockets.await_name MemoryInst self2 slot
     Sockets.tell_opening MemoryInst self3
       (fictionet_interface_streams.Opening.Listen endpoint receive send)
@@ -736,7 +845,7 @@ def Sockets.refuse
     Clause0_Settings Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
     Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   := do
-  Sockets.say MemoryInst self (fictionet_interface_sockets.Event.Refused
+  told.Sockets.say MemoryInst self (fictionet_interface_sockets.Event.Refused
     command error)
 
 /-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::tell]:
@@ -1232,7 +1341,7 @@ def calls.Sockets.accept
       | some p =>
         let (peer, held) := p
         let self5 ←
-          Sockets.say MemoryInst self4
+          told.Sockets.say MemoryInst self4
             (fictionet_interface_sockets.Event.Accepted binding connection
             peer)
         let b1 := core.option.Option.is_some held
