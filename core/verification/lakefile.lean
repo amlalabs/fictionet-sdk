@@ -28,11 +28,9 @@ package coreProofs where
 
 @[default_target] lean_lib Machine
 
-@[default_target] lean_lib Stack
+@[default_target] lean_lib Refinement
 
 @[default_target] lean_lib InPlace
-
-@[default_target] lean_lib Fork
 
 @[default_target] lean_lib Demux
 
@@ -65,10 +63,6 @@ package coreProofs where
 @[default_target] lean_lib ReceiveBufferProofs
 
 @[default_target] lean_lib OctetsProofs
-
-@[default_target] lean_lib Answers
-
-@[default_target] lean_lib AnswersFork
 
 @[default_target] lean_lib Kept
 

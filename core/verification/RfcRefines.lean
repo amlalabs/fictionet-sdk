@@ -1,13 +1,13 @@
 module
 public import FictionetCore
 public import Machine
-public import Stack
+public import Refinement
 @[expose] public section
 
 /-! # An engine spec refines its RFC spec
 
 Each part is proved twice. The Rust refines the engine spec (`Refines`,
-`Stack.lean`). The engine spec refines the RFC spec: everything it does the
+`Refinement.lean`). The engine spec refines the RFC spec: everything it does the
 RFC allows, and everything the RFC requires it does. This file says, once
 for every part, what the second proof is (`Spec.RefinesRfc`), and joins the
 two into one statement about the Rust and the RFC spec (`Layer.RefinesRfc`,

@@ -1,5 +1,5 @@
-//! The engine as one machine of a stack (`fictionet_core::Stack`): IP below,
-//! the applications above, each side made of the stack's shared records.
+//! The engine as one two-way machine: IP below, the applications above,
+//! each side made of the stack's shared records.
 //! From below it takes what IP passes up and the results of its SENDs; it
 //! gives IP its SENDs, its advice, and datagrams handed back for a Port
 //! Unreachable. From above it takes requests; it gives up each request's
