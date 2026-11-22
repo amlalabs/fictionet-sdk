@@ -68,7 +68,11 @@ timed at the call (`Rfc.At (r.clock l now)`).
   at least `hd.len` octets returns a buffer as long, whose octets past
   `hd.len` (the unit the upper layer wrote) are left as they were, and its
   events take that unit with the request as one input from above and make
-  one output down: the whole buffer, with `hd.requested`.
+  one output down: the whole buffer, followed by the zero octets the join
+  pads it with up to the least length the header asks (`hd.least`, a
+  medium's minimum frame: `pad`), with `hd.requested`. The padding is the
+  layer's output, written by the join on its behalf; the layer's RFC reads
+  the padded frame.
 * `want` returns; its events take nothing (it starts what lets this layer
   send, a resolution).
 * `prepare` returns; its events take nothing (timers). When it answers
@@ -76,8 +80,10 @@ timed at the call (`Rfc.At (r.clock l now)`).
   long, and its events make exactly one output down: those octets, with
   `hd.requested`. An event that sends may be logged at `prepare` or at
   `emit`; both run at the same `now` in a poll.
-* The lengths a layer answers (`header`, `prepare`) are at most `bound`, so
-  a join of layers can add them up without overflowing a `usize`.
+* The lengths a layer answers (`header`'s length and least length,
+  `prepare`'s) are at most `bound`, so a join of layers can add them up
+  without overflowing a `usize`. `prepare` answers a whole output, whose
+  length is all of it.
 
 **Required.**
 * Inputs are taken: `arrive`, `refused`, `wrap` and `call` take their input
@@ -370,6 +376,15 @@ def answer : layer.Arrival Ab Rf → List (Ev Bl Ab Rq Ur Rd Rf Q A)
   | .Up a => [.up (.record a)]
   | .Refused f => [.down (.refusal f)]
 
+/-- The octets `o` padded with zero octets up to `n`, as a join pads an
+output shorter than the least length its header asks (RFC 894: "the data
+field should be padded (with octets of zero) to meet the Ethernet minimum
+frame size"). -/
+def pad (n : Nat) (o : List U8) : List U8 := o ++ List.replicate (n - o.length) 0#u8
+
+theorem pad_of_le {n : Nat} {o : List U8} (h : n ≤ o.length) : pad n o = o := by
+  simp [pad, Nat.sub_eq_zero_of_le h]
+
 /-- A `Refused` answer holds the record `b` it refuses. -/
 def Hands (back : Rf → Bl → Prop) (b : Bl) : layer.Arrival Ab Rf → Prop
   | .Refused f => back f b
@@ -458,6 +473,13 @@ answers one. -/
 def Owes (m : layer.Takes S Bl Ab Rf Ur Rq Rd) (s : S) (now : U64) : Prop :=
   ∃ hd s', m.LayerInst.prepare s now = ok (some hd, s')
 
+/-- In the states `P` holds of, every header the layer answers asks no
+least length beyond its own: the join pads nothing behind it. A layer that
+is the upper layer of a chain is one of these (an IP layer, a transport);
+the medium's layer, whose header asks a minimum frame, is the lowest. -/
+def PadsNothing (m : layer.Takes S Bl Ab Rf Ur Rq Rd) (P : S → Prop) : Prop :=
+  ∀ s rq hd, P s → m.LayerInst.header s rq = ok (some hd) → hd.least.val ≤ hd.len.val
+
 /-- The translated layer `m`, with its API `api`, meets the RFC spec `r`,
 its items read by `rd`, on the states `Rel` relates to an RFC log and to
 what crossed, answering lengths of at most `bound`; its refusals hold the
@@ -492,16 +514,16 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd) (api : Api S Q A) (r : 
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
   /-- `header` changes nothing. With `some hd`, `wrap` writes the header in
   front of the unit, leaves the unit as it is, and its events take the unit
-  from above and make the buffer an output down. With `none`, the layer has
-  work after `want`. -/
+  from above and make the buffer, padded to `hd.least`, an output down. With
+  `none`, the layer has work after `want`. -/
   header : ∀ {s l h} (rq : Rq), Rel s l h → ∃ o, m.LayerInst.header s rq = ok o ∧
-    (∀ hd, o = some hd → hd.len.val ≤ bound ∧
+    (∀ hd, o = some hd → hd.len.val ≤ bound ∧ hd.least.val ≤ bound ∧
       ∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
         ∃ s' out' es, m.LayerInst.wrap s now rq out = ok (s', out') ∧
           out'.length = out.length ∧
           out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
           Rel s' (l ++ es) (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
-            .down (.unit hd.requested out'.val)]) ∧
+            .down (.unit hd.requested (pad hd.least.val out'.val))]) ∧
           r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧
     (o = none → ∀ (now : U64) s', m.LayerInst.want s now rq = ok s' → Busy m s' now)
   /-- `want` returns; its events take nothing. -/
@@ -699,7 +721,7 @@ theorem MeetsRfc.reach (hm : MeetsRfc m api r rd bound back backUp Rel) {s₀ s 
     rw [eh] at eh'
     simp only [ok.injEq] at eh'
     subst eh'
-    obtain ⟨-, k⟩ := k _ rfl
+    obtain ⟨-, -, k⟩ := k _ rfl
     obtain ⟨s', out', es, ew', -, -, r', -⟩ := k _ _ hl
     rw [ew] at ew'
     simp only [ok.injEq, Prod.mk.injEq] at ew'
