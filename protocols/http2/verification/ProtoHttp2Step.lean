@@ -9,6 +9,8 @@ translation does exactly that on every `Cfg` whose numbers fit their fields. -/
 open Aeneas Aeneas.Std Result fictionet_proto_http2
 
 set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unnecessarySeqFocus false
 
 namespace ProtoHttp2
 

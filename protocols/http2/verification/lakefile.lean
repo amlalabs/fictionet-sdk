@@ -31,3 +31,9 @@ package protoHttp2 where
 
 -- One octet of the frame reader, on numbers.
 @[default_target] lean_lib ProtoHttp2Step
+
+-- The reader octet by octet, phase by phase.
+@[default_target] lean_lib ProtoHttp2Phases
+
+-- The frame header a sender writes, against RFC 9113 4.1.
+@[default_target] lean_lib ProtoHttp2Emit
