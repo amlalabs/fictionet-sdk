@@ -32,3 +32,7 @@ package protoQuic where
 @[default_target] lean_lib QuicReaderFacts
 
 @[default_target] lean_lib QuicCodecRfc
+
+@[default_target] lean_lib QuicFrameFacts
+
+@[default_target] lean_lib QuicFrameRfc
