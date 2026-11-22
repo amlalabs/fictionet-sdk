@@ -13,4 +13,7 @@ workspace = true
 [dependencies]
 fictionet-codec = { path = "../../codec" }
 fictionet-core = { path = "../../core" }
-fictionet-layer-boundary = { path = "../boundary" }
+fictionet-interface-datagrams = { path = "../../interfaces/datagrams" }
+fictionet-interface-packets = { path = "../../interfaces/packets" }
+
+[dev-dependencies]

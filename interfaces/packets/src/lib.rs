@@ -47,6 +47,15 @@ pub enum LinkCast {
     Broadcast,
 }
 
+/// IP's answer to the link when it takes a packet: IP refuses none.
+///
+/// Every
+/// packet the link hands up is IP's to keep, deliver or discard by its own
+/// rules (RFC 1122 3.2.1: "MUST silently discard"), so nothing goes back
+/// down to the link for it.
+#[derive(Clone, Copy, Debug)]
+pub struct Taken;
+
 /// A transmission failed through this resolved hop,
 /// `StackBoundary.LinkFailure`: the report that a next hop could not be
 /// resolved (RFC 1122 2.3.2.1, RFC 4861 7.3.3).
