@@ -25,16 +25,17 @@ namespace fictionet_interface_sockets
     Source: 'interfaces/sockets/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
-inductive Command (D : Type _) (X : Type _) where
-| Accept : fictionet_core.pool.Id → Command D X
-| Unbind : fictionet_core.pool.Id → Command D X
+inductive Command (D : Type _) (X : Type _) (T : Type _) where
+| Accept : fictionet_core.pool.Id → Command D X T
+| Unbind : fictionet_core.pool.Id → Command D X T
 | Stream :
   fictionet_core.pool.Id →
   fictionet_interface_streams.Call X →
-  Command D X
-| Status : fictionet_core.pool.Id → Command D X
+  Command D X T
+| Status : fictionet_core.pool.Id → Command D X T
+| Set : fictionet_core.pool.Id → T → Command D X T
 | Udp :
   fictionet_interface_datagrams_with_ports.ToUdp fictionet_core.pool.Id D →
-  Command D X
+  Command D X T
 
 end fictionet_interface_sockets

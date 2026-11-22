@@ -2832,3 +2832,40 @@ impl<M: Memory> Wake for Tcp<M> {
         self.next_wake()
     }
 }
+
+/// The many-streams interface's reads in place: a record's received
+/// octets, its send buffer's free room, and STATUS's answer as it stands
+/// (RFC 9293 3.9.1.2, 3.9.1.3, 3.9.1.5).
+impl<M: Memory> streams::InPlace<M::Handle> for Tcp<M> {
+    type Info = Status;
+
+    fn readable(&self, slot: &M::Handle) -> (&[u8], &[u8]) {
+        Self::readable(self, slot)
+    }
+
+    fn readable_front_mut(&mut self, slot: &M::Handle) -> Option<&mut [u8]> {
+        Self::readable_front_mut(self, slot)
+    }
+
+    fn writable_front_mut(&mut self, slot: &M::Handle) -> Option<&mut [u8]> {
+        Self::writable_front_mut(self, slot)
+    }
+
+    fn room(&self, slot: &M::Handle) -> usize {
+        match self.rows.get(slot) {
+            Some(row) => row.engine.send_room() as usize,
+            None => 0,
+        }
+    }
+
+    fn ready(&self, slot: &M::Handle) -> u64 {
+        match self.rows.get(slot) {
+            Some(row) => row.engine.ready(),
+            None => 0,
+        }
+    }
+
+    fn status(&self, slot: &M::Handle) -> Option<Status> {
+        self.status_now(slot)
+    }
+}

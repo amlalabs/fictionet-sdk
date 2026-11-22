@@ -11,6 +11,7 @@ publish = false
 workspace = true
 
 [dependencies]
+fictionet-codec = { path = "../../codec" }
 fictionet-pz = { path = "../../pz" }
 
 [dev-dependencies]

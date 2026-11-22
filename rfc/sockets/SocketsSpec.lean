@@ -182,6 +182,9 @@ inductive Asked where
   (`abort`) (RFC 9293 3.9.1.2, 3.9.1.3, 3.9.1.4, 3.9.1.6) on a connection
   (`ByteStream.Many.Call`).
 * `status connection`: STATUS (RFC 9293 3.9.1.5).
+* `set connection settings`: the connection's settings, `ByteStream.Many`'s
+  `set`: the per-connection settings RFC 9293 requires a way to set
+  (MUST-17, MUST-21, MUST-24, MUST-27, MUST-48, MUST-49, SHLD-20).
 * `udp call`: a call for UDP: create or close a receive port, send, the
   IP/transport calls (RFC 768 User Interface; RFC 1122 4.1.4). -/
 inductive Command where
@@ -189,6 +192,7 @@ inductive Command where
   | unbind (binding : T.Name)
   | stream (connection : T.Name) (call : Many.Call T.Params)
   | status (connection : T.Name)
+  | set (connection : T.Name) (settings : T.Settings)
   | udp (call : T.UdpCall)
 
 /-- What the socket layer gives the user.
@@ -664,6 +668,18 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
   | statusGone {st : State T} {c : T.Name} :
       ¬ st.Live c →
       Step cfg st (.call (.status c) [.refused (.status c) .connectionDoesNotExist] []) st
+  /-- The settings of a connection the user holds: given to its own slot,
+  as STATUS is asked of it. -/
+  | setOk {st : State T} {c : T.Name} {s : T.Slot} {w : Writing} {held : List (Pending T)}
+      {x : T.Settings} :
+      st.Conn c s w held → w ≠ .aborted →
+      Step cfg st (.call (.set c x) [] [.tcp (.set s x)]) st
+  /-- The settings of a connection the user does not hold, or has aborted:
+  "error: connection does not exist" (RFC 9293 3.10.6's answer to a call on
+  a CLOSED connection). -/
+  | setGone {st : State T} {c : T.Name} {x : T.Settings} :
+      ¬ st.Live c →
+      Step cfg st (.call (.set c x) [.refused (.set c x) .connectionDoesNotExist] []) st
   /- RFC 9293 §3.9.1, verbatim:
 
    (a)  general information about a connection (e.g., interrupts, remote

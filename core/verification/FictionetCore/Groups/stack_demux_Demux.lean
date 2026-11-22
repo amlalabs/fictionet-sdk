@@ -147,22 +147,23 @@ def stack.demux.Demux.Insts.Fictionet_coreRoomUp {P : Type _} {R : Type _}
 @[rust_loop_body]
 def stack.demux.Demux.Insts.Fictionet_coreSourceDownOutgoing.next_loop.body
   {T : Type _} {R : Type _} (DescendInst : stack.demux.Descend R T)
-  (count : Std.Usize) (t : R) (found : Option (stack.demux.Outgoing T))
-  («at» : Std.Usize) (tried : Std.Usize) :
-  Result (ControlFlow (R × (Option (stack.demux.Outgoing T)) × Std.Usize ×
-    Std.Usize) (R × (Option (stack.demux.Outgoing T)) × Std.Usize))
+  («at» : Std.Usize) (count : Std.Usize) (t : R) (at1 : Std.Usize)
+  (tried : Std.Usize) :
+  Result (ControlFlow (R × Std.Usize × Std.Usize) ((Option (stack.Down
+    (stack.demux.Outgoing T))) × R × Std.Usize))
   := do
-  let b := core.option.Option.is_none found
-  if (tried < count) && b
+  if tried < count
   then
-    let (found1, t1) ← DescendInst.pull t «at»
-    let i ← «at» + 1#usize
-    let at1 ← if i < count
-                then ok i
-                else ok 0#usize
-    let tried1 ← tried + 1#usize
-    ok (cont (t1, found1, at1, tried1))
-  else ok (done (t, found, «at»))
+    let i ← at1 + 1#usize
+    let after ← if i < count
+                  then ok i
+                  else ok 0#usize
+    let (o, t1) ← DescendInst.pull t at1
+    match o with
+    | none => let tried1 ← tried + 1#usize
+              ok (cont (t1, after, tried1))
+    | some item => ok (done (some item, t1, after))
+  else ok (done (none, t, «at»))
 
 /-- [fictionet_core::stack::demux::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_core::stack::demux::Outgoing<T>>> for fictionet_core::stack::demux::Demux<R>}::next]: loop 0:
     Source: 'core/src/stack/demux.rs'
@@ -170,15 +171,15 @@ def stack.demux.Demux.Insts.Fictionet_coreSourceDownOutgoing.next_loop.body
 @[rust_loop]
 def stack.demux.Demux.Insts.Fictionet_coreSourceDownOutgoing.next_loop
   {T : Type _} {R : Type _} (DescendInst : stack.demux.Descend R T) (t : R)
-  (count : Std.Usize) (found : Option (stack.demux.Outgoing T))
-  («at» : Std.Usize) (tried : Std.Usize) :
-  Result (R × (Option (stack.demux.Outgoing T)) × Std.Usize)
+  («at» : Std.Usize) (count : Std.Usize) (at1 : Std.Usize)
+  (tried : Std.Usize) :
+  Result ((Option (stack.Down (stack.demux.Outgoing T))) × R × Std.Usize)
   := do
   loop
-    (fun (t1, found1, at1, tried1) =>
+    (fun (t1, at2, tried1) =>
       stack.demux.Demux.Insts.Fictionet_coreSourceDownOutgoing.next_loop.body
-      DescendInst count t1 found1 at1 tried1)
-    (t, found, «at», tried)
+      DescendInst «at» count t1 at2 tried1)
+    (t, at1, tried)
 
 /-- [fictionet_core::stack::demux::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_core::stack::demux::Outgoing<T>>> for fictionet_core::stack::demux::Demux<R>}::next]:
     Source: 'core/src/stack/demux.rs'
@@ -192,13 +193,10 @@ def stack.demux.Demux.Insts.Fictionet_coreSourceDownOutgoing.next
   match self.notice with
   | none =>
     let count ← DescendInst.count self.routes
-    let (t, found, «at») ←
+    let (o, t, i) ←
       stack.demux.Demux.Insts.Fictionet_coreSourceDownOutgoing.next_loop
-        DescendInst self.routes count none self.turn 0#usize
-    match found with
-    | none => ok (none, { self with routes := t })
-    | some item =>
-      ok (some item, { routes := t, notice := none, turn := «at» })
+        DescendInst self.routes self.turn count self.turn 0#usize
+    ok (o, { routes := t, notice := none, turn := i })
   | some number =>
     ok (some (stack.demux.Outgoing.Unclaimed number),
       { self with notice := none })
