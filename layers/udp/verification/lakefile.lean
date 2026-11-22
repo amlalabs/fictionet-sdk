@@ -36,3 +36,6 @@ package layerUdp where
 
 -- A translated queue as a list of entries.
 @[default_target] lean_lib UdpQueue
+
+-- The layer's state read as rfc/udp's host.
+@[default_target] lean_lib UdpLayerSim
