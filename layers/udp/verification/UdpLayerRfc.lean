@@ -492,10 +492,46 @@ theorem verdict (ctx : Udp.RecvCtx) (src dst : fictionet_core.addresses.Address)
 
 /-! ## Finding the socket -/
 
-/-- The socket at row `j` takes a datagram to `port` at `dest`. -/
+/-- The host address of a socket's local address. -/
+def toAddress : fictionet_core.addresses.Address → Udp.Host.Address
+  | .V4 x => .v4 (octs x.val) (by simp)
+  | .V6 x => .v6 (octs x.val) (by simp)
+
+theorem toAddress_octets (o : Option fictionet_core.addresses.Address) :
+    (o.map toAddress).map Udp.Host.Address.octets = localOcts o := by
+  rcases o with _ | ⟨_⟩ | ⟨_⟩ <;> rfl
+
+/-- The socket at row `j` takes a datagram to `port` at `dest` from `src`,
+port `sport`. -/
 def Takes {M P : Type} (s : Socket M P) (port : U16)
-    (dest : Option fictionet_core.addresses.Address) : Prop :=
-  s.port = port ∧ port ≠ 0#u16 ∧ takes s.address dest = ok true
+    (dest : Option fictionet_core.addresses.Address) (src : fictionet_core.addresses.Address)
+    (sport : U16) : Prop :=
+  s.port = port ∧ port ≠ 0#u16 ∧ takes s.address dest = ok true ∧
+    from_remote s.remote src sport = ok true
+
+/-- The remote a socket filters on, as the spec's receive port names it. -/
+def remoteOf (r : Option (fictionet_core.addresses.Address × U16)) :
+    Option (Udp.Host.Address × Nat) :=
+  r.map (fun x => (toAddress x.1, x.2.val))
+
+theorem from_remote_spec (r : Option (fictionet_core.addresses.Address × U16))
+    (src : fictionet_core.addresses.Address) (sport : U16) :
+    ∃ b, from_remote r src sport = ok b ∧
+      (b = true ↔ (r = none ∨ ∃ a pt, r = some (a, pt) ∧ pt = sport ∧ sport ≠ 0#u16 ∧
+        addrOcts a = addrOcts src)) := by
+  unfold from_remote
+  rcases r with _ | ⟨a, pt⟩
+  · exact ⟨true, rfl, by simp⟩
+  · obtain ⟨b, hb, hbv⟩ := bound_to_spec (some a) src
+    refine ⟨decide (pt = sport) && sport != 0#u16 && b, by simp [hb], ?_⟩
+    simp only [localOcts, Option.map_some, Option.some.injEq, reduceCtorEq, false_or] at hbv
+    simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq, hbv, reduceCtorEq,
+      false_or, Option.some.injEq, Prod.mk.injEq]
+    constructor
+    · rintro ⟨⟨h1, h2⟩, h3⟩
+      exact ⟨a, pt, ⟨rfl, rfl⟩, h1, h2, h3⟩
+    · rintro ⟨a', pt', ⟨rfl, rfl⟩, h1, h2, h3⟩
+      exact ⟨⟨h1, h2⟩, h3⟩
 
 theorem takes_spec (a o : Option fictionet_core.addresses.Address) :
     ∃ b, takes a o = ok b ∧ (b = true ↔ (a = none ∨ localOcts a = o.map addrOcts)) := by
@@ -508,15 +544,16 @@ theorem takes_spec (a o : Option fictionet_core.addresses.Address) :
       exact ⟨b, hb, by rw [hbv]; simp⟩
 
 theorem find_loop_spec {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P))
-    (t : R) (port : U16) (dest : Option fictionet_core.addresses.Address) (count : Usize)
+    (t : R) (port : U16) (dest : Option fictionet_core.addresses.Address)
+    (src : fictionet_core.addresses.Address) (sport : U16) (count : Usize)
     (hrow : ∀ i, ∃ o, rowsI.row t i = ok o) :
     ∀ (k : Nat) (at' : Usize), count.val - at'.val = k →
-      ∃ r, Udp.find_loop rowsI t port dest count at' = ok r ∧
+      ∃ r, Udp.find_loop rowsI t port dest src sport count at' = ok r ∧
         match r with
         | some j => at'.val ≤ j.val ∧ j.val < count.val ∧
-            ∃ s, rowsI.row t j = ok (some s) ∧ Takes s port dest
+            ∃ s, rowsI.row t j = ok (some s) ∧ Takes s port dest src sport
         | none => ∀ j : Usize, at'.val ≤ j.val → j.val < count.val → ∀ s,
-            rowsI.row t j = ok (some s) → ¬ Takes s port dest := by
+            rowsI.row t j = ok (some s) → ¬ Takes s port dest src sport := by
   intro k
   induction k with
   | zero =>
@@ -536,10 +573,11 @@ theorem find_loop_spec {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Sock
       obtain ⟨v, hv, hvv⟩ := ok_of_spec this
       exact ⟨v, hv, by simpa using hvv⟩
     obtain ⟨r, hr, hm⟩ := ih at1 (by omega)
-    have tail : ∀ s, rowsI.row t at' = ok (some s) → ¬ Takes s port dest →
+    have tail : ∀ s, rowsI.row t at' = ok (some s) → ¬ Takes s port dest src sport →
         ∀ j : Usize, at'.val ≤ j.val → j.val < count.val → ∀ s',
           rowsI.row t j = ok (some s') → (∀ j : Usize, at1.val ≤ j.val → j.val < count.val → ∀ s,
-            rowsI.row t j = ok (some s) → ¬ Takes s port dest) → ¬ Takes s' port dest := by
+            rowsI.row t j = ok (some s) → ¬ Takes s port dest src sport) →
+            ¬ Takes s' port dest src sport := by
       intro s hs hn j hj hj' s' hs' hall
       by_cases e : j.val = at'.val
       · have : j = at' := UScalar.eq_of_val_eq e
@@ -563,22 +601,21 @@ theorem find_loop_spec {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Sock
           · exact hm j (by omega) hj' s' hs'
         · obtain ⟨h1, h2, h3⟩ := hm
           exact ⟨by omega, h2, h3⟩
-    · obtain ⟨b, hb, hbv⟩ := takes_spec s.address dest
-      by_cases hT : Takes s port dest
+    · obtain ⟨b, hb, -⟩ := takes_spec s.address dest
+      obtain ⟨b1, hb1, -⟩ := from_remote_spec s.remote src sport
+      by_cases hT : Takes s port dest src sport
       · refine ⟨some at', ?_, le_refl _, hlt, s, ho, hT⟩
         rw [Udp.find_loop]
-        obtain ⟨h1, h2, h3⟩ := hT
-        rw [h3, Result.ok.injEq] at hb
-        subst hb
-        simp [hlt, ho, h1, h2, h3]
-      · have hcond : ¬ (((s.port = port) && (port != 0#u16)) && b) = true := by
+        obtain ⟨h1, h2, h3, h4⟩ := hT
+        simp [hlt, ho, h1, h2, h3, h4]
+      · have hcond : ¬ ((((s.port = port) && (port != 0#u16)) && b) && b1) = true := by
           intro hc
           simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hc
-          obtain ⟨⟨h1, h2⟩, h3⟩ := hc
-          exact hT ⟨h1, h2, h3 ▸ hb⟩
+          obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := hc
+          exact hT ⟨h1, h2, h3 ▸ hb, h4 ▸ hb1⟩
         refine ⟨r, ?_, ?_⟩
         · rw [Udp.find_loop]
-          simp only [hlt, ↓reduceIte, ho, bind_ok, hb, hcond, hat1, hr]
+          simp only [hlt, ↓reduceIte, ho, bind_ok, hb, hb1, hcond, hat1, hr]
           simp
         · rcases r with _ | j
           · intro j hj hj' s' hs'
@@ -677,95 +714,170 @@ theorem lawful_of {X T : Type} {r : core.convert.AsRef X (Slice T)}
   subst hr0
   exact ⟨back, hm0, hb⟩
 
-theorem push_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
+theorem setSlice_eq {α : Type} (s a : List α) (i : Nat) (h : i + a.length ≤ s.length) :
+    s.setSlice! i a = s.take i ++ a ++ s.drop (i + a.length) := by
+  unfold List.setSlice!
+  have : min a.length (s.length - i) = a.length := by omega
+  simp only [this, List.take_of_length_le (le_refl _)]
+
+theorem setSlice_nil {α : Type} (s : List α) (i : Nat) : s.setSlice! i [] = s := by
+  unfold List.setSlice!
+  simp only [List.length_nil, Nat.zero_le, Nat.min_eq_left, List.take_nil, List.append_nil,
+    Nat.add_zero]
+  exact List.take_append_drop i s
+
+theorem setSlice_append {α : Type} (s a b : List α) (i : Nat)
+    (h : i + a.length + b.length ≤ s.length) :
+    (s.setSlice! i a).setSlice! (i + a.length) b = s.setSlice! i (a ++ b) := by
+  have h1 : i + a.length ≤ s.length := by omega
+  have hl : (s.setSlice! i a).length = s.length := List.length_setSlice! _ _ _
+  rw [setSlice_eq s a i h1, setSlice_eq _ b _ (by rw [← setSlice_eq s a i h1, hl]; omega),
+    setSlice_eq s (a ++ b) i (by simp; omega)]
+  have ht : (s.take i ++ a).length = i + a.length := by simp; omega
+  have hdl : (s.take i ++ a ++ s.drop (i + a.length)).drop (i + a.length) = s.drop (i + a.length) :=
+    List.drop_left' ht
+  rw [List.take_left' ht]
+  have hd2 : (s.take i ++ a ++ s.drop (i + a.length)).drop (i + a.length + b.length) =
+      s.drop (i + a.length + b.length) := by
+    rw [show i + a.length + b.length = (i + a.length) + b.length from rfl, ← List.drop_drop, hdl,
+      List.drop_drop]
+  rw [hd2]
+  simp only [List.append_assoc, List.length_append, Nat.add_assoc]
+
+theorem put_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (hP : Lawful refP mutP)
+    (q : Queue M P) (at' : Usize) (part : Slice U8) (pay : Slice U8)
+    (hp : refP.as_ref q.payload = ok pay) (hfit : at'.val + part.length ≤ pay.length) :
+    ∃ next q', Queue.put refM mutM refP mutP q at' part = ok (next, q') ∧
+      next.val = at'.val + part.length ∧ q'.meta = q.meta ∧ q'.start = q.start ∧
+      q'.len = q.len ∧ q'.tail = q.tail ∧
+      ∃ pay', refP.as_ref q'.payload = ok pay' ∧ pay'.val = pay.val.setSlice! at'.val part.val := by
+  unfold Queue.put
+  by_cases h0 : part.length = 0
+  · refine ⟨at', q, ?_, by omega, rfl, rfl, rfl, rfl, pay, hp, ?_⟩
+    · simp [core.slice.Slice.is_empty, h0]
+    · have : part.val = [] := List.eq_nil_of_length_eq_zero h0
+      rw [this, setSlice_nil]
+  · obtain ⟨backP, hmutP, hbP⟩ := lawful_of hP hp
+    obtain ⟨e, he, hev⟩ := ok_of_spec (Usize.add_spec (x := at') (y := Slice.len part)
+      (by rw [slice_len_val]; have := pay.property; scalar_tac))
+    rw [slice_len_val] at hev
+    obtain ⟨⟨s1, imb⟩, hs1, hs1v, hs1l, himb⟩ := ok_of_spec
+      (core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec
+        ({ start := at', «end» := e } : core.ops.range.Range Usize) pay
+        (by show at'.val ≤ e.val; omega) (by show e.val ≤ pay.length; omega))
+    obtain ⟨s2, hs2, hs2e⟩ := ok_of_spec (core.slice.Slice.copy_from_slice.step_spec
+      core.marker.CopyU8 s1 part (by rw [hs1l]; simp only; omega))
+    rw [hs2e] at hs2
+    refine ⟨e, { q with payload := backP (imb part) }, ?_, hev, rfl, rfl, rfl, rfl, imb part, ?_, ?_⟩
+    · simp [core.slice.Slice.is_empty, h0, he, hmutP, hs1, hs2]
+    · exact hbP _ (by
+        show (imb part).val.length = pay.val.length
+        rw [himb]; simp)
+    · rw [himb, Slice.setSlice!_val]
+
+/-- `push_parts` appends the entry `m` whose run is `first` then `second`
+where `place` finds room for both, or changes nothing. -/
+theorem push_parts_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
     (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
     (mutP : core.convert.AsMut P (Slice U8)) (hM : Lawful refM mutM) (hP : Lawful refP mutP)
-    (q : Queue M P) (loc rem : fictionet_core.addresses.Address) (port : U16)
-    (data : Slice U8) (met : Slice Meta) (pay : Slice U8)
+    (q : Queue M P) (m : Meta) (first second : Slice U8) (met : Slice Meta) (pay : Slice U8)
     (hm : refM.as_ref q.meta = ok met) (hp : refP.as_ref q.payload = ok pay)
     (hl : q.len.val ≤ met.length)
     (hs : q.len.val ≠ 0 → q.start.val < met.length ∧
       ∀ m ∈ met.val[q.start.val]?, m.offset.val ≤ pay.length)
-    (ht : q.tail.val ≤ pay.length) (hover : pay.length + data.length ≤ Usize.max)
+    (ht : q.tail.val ≤ pay.length) (hover : pay.length + pay.length ≤ Usize.max)
     (hdouble : met.length + met.length ≤ Usize.max) :
-    ∃ b q', Queue.push refM mutM refP mutP q loc rem port data = ok (b, q') ∧
-      (b = false → q' = q ∧ (q.len.val ≠ 0 ∨ met.length = 0 ∨ pay.length < data.length)) ∧
-      (b = true → ∃ at' : Usize, at'.val + data.length ≤ pay.length ∧
+    ∃ b q', Queue.push_parts refM mutM refP mutP q m first second = ok (b, q') ∧
+      (b = false → q' = q ∧ (q.len.val ≠ 0 ∨ met.length = 0 ∨
+        pay.length < first.length + second.length)) ∧
+      (b = true → ∃ at' len : Usize, len.val = first.length + second.length ∧
+        at'.val + len.val ≤ pay.length ∧
         refM.as_ref q'.meta = ok (met.set
           ⟨BitVec.ofNat _ ((q.start.val + q.len.val) % met.length)⟩
-          ⟨loc, rem, port, at', Slice.len data⟩) ∧
-        (∃ pay', refP.as_ref q'.payload = ok pay' ∧ pay'.val = pay.val.setSlice! at'.val data.val) ∧
-        q'.start = q.start ∧ q'.len.val = q.len.val + 1 ∧ q'.tail.val = at'.val + data.length) := by
-  have hdl := slice_len_val data
-  obtain ⟨o, ho, hom⟩ := place_spec refM mutM refP mutP q (Slice.len data) met pay hm hp hl hs ht
-    (by rw [hdl]; exact hover)
+          { m with offset := at', len := len }) ∧
+        (∃ pay', refP.as_ref q'.payload = ok pay' ∧
+          pay'.val = pay.val.setSlice! at'.val (first.val ++ second.val)) ∧
+        q'.start = q.start ∧ q'.len.val = q.len.val + 1 ∧ q'.tail.val = at'.val + len.val) := by
+  have hpl := slice_len_val pay
+  have hfl := slice_len_val first
+  have hsl := slice_len_val second
+  by_cases ha : Slice.len first > Slice.len pay
+  · refine ⟨false, q, by unfold Queue.push_parts total; simp only [hp, bind_ok, ha, ↓reduceIte],
+      fun _ => ⟨rfl, Or.inr (Or.inr ?_)⟩, fun h => by simp at h⟩
+    have : (Slice.len first).val > (Slice.len pay).val := ha
+    omega
+  obtain ⟨c, hc, hcv⟩ := ok_of_spec (Usize.sub_spec (x := Slice.len pay) (y := Slice.len first)
+    (by have : ¬ (Slice.len first).val > (Slice.len pay).val := ha; omega))
+  by_cases hb : Slice.len second > c
+  · refine ⟨false, q, by unfold Queue.push_parts total; simp only [hp, bind_ok, ha, ↓reduceIte,
+        hc, hb], fun _ => ⟨rfl, Or.inr (Or.inr ?_)⟩, fun h => by simp at h⟩
+    have : (Slice.len second).val > c.val := hb
+    have : ¬ (Slice.len first).val > (Slice.len pay).val := ha
+    omega
+  have hbn : ¬ (Slice.len second).val > c.val := hb
+  have han : ¬ (Slice.len first).val > (Slice.len pay).val := ha
+  obtain ⟨len, hlen, hlenv⟩ := ok_of_spec (Usize.add_spec (x := Slice.len first)
+    (y := Slice.len second) (by scalar_tac))
+  have htot : total (Slice.len pay) (Slice.len first) (Slice.len second) = ok (some len) := by
+    unfold total; simp only [ha, ↓reduceIte, hc, bind_ok, hb, hlen]
+  have hlenf : len.val = first.length + second.length := by rw [hlenv, hfl, hsl]
+  obtain ⟨o, ho, hom⟩ := place_spec refM mutM refP mutP q len met pay hm hp hl hs ht
+    (by have := hcv; have := hlenv; omega)
   rcases o with _ | at'
-  · refine ⟨false, q, ?_, fun _ => ⟨rfl, by rw [hdl] at hom; exact hom⟩, fun h => by simp at h⟩
-    unfold Queue.push
-    simp [ho]
-  · obtain ⟨hat, hqlt⟩ := hom
-    rw [hdl] at hat
-    obtain ⟨backP, hmutP, hbP⟩ := lawful_of hP hp
-    obtain ⟨backM, hmutM, hbM⟩ := lawful_of hM hm
-    obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.add_spec (x := at') (y := Slice.len data)
-      (by rw [hdl]; have := pay.property; scalar_tac))
-    rw [hdl] at hi2v
-    obtain ⟨⟨s1, imb⟩, hs1, hs1v, hs1l, himb⟩ := ok_of_spec
-      (core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec
-        ({ start := at', «end» := i2 } : core.ops.range.Range Usize) pay
-        (by show at'.val ≤ i2.val; omega) (by show i2.val ≤ pay.length; omega))
-    obtain ⟨s2, hs2, hs2e⟩ := ok_of_spec (core.slice.Slice.copy_from_slice.step_spec
-      core.marker.CopyU8 s1 data (by rw [hs1l]; simp only; omega))
-    rw [hs2e] at hs2
-    have hmlen : met.length ≠ 0 := by omega
-    obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (Usize.add_spec (x := q.start) (y := q.len) (by
-      by_cases h0 : q.len.val = 0
-      · rw [h0]; scalar_tac
-      · have := (hs h0).1; scalar_tac))
-    obtain ⟨slot, hslot, hslotv⟩ := ok_of_spec (Usize.rem_spec (x := i3) (y := Slice.len met)
-      (by rw [slice_len_val]; exact hmlen))
-    have hslotlt : slot.val < met.length := by
-      rw [hslotv, slice_len_val]; exact Nat.mod_lt _ (by omega)
-    obtain ⟨s5, hs5, hs5v⟩ := ok_of_spec (Slice.update_spec met slot
-      ⟨loc, rem, port, at', Slice.len data⟩ hslotlt)
-    obtain ⟨i5, hi5, hi5v⟩ := ok_of_spec (Usize.add_spec (x := q.len) (y := 1#usize) (by scalar_tac))
-    have heq : Queue.push refM mutM refP mutP q loc rem port data =
-        ok (true, ⟨backM s5, backP (imb data), q.start, i5, i2⟩) := by
-      unfold Queue.push
-      simp [ho, hmutP, hi2, hs1, hs2, hm, hi3, hslot, hmutM, hs5, hi5]
-    refine ⟨true, _, heq, fun h => by simp at h, fun _ => ⟨at', hat, ?_, ?_, rfl, ?_, ?_⟩⟩
-    · show refM.as_ref (backM s5) = _
-      rw [hbM s5 (by rw [hs5v]; simp [Slice.length])]
-      rw [hs5v]
-      congr 2
-      apply UScalar.eq_of_val_eq
-      rw [hslotv, hi3v, slice_len_val]
-      simp only [UScalar.val, BitVec.toNat_ofNat]
-      have hlt : (q.start.val + q.len.val) % met.length < 2 ^ UScalarTy.Usize.numBits := by
-        have := met.property
-        have := Nat.mod_lt (q.start.val + q.len.val) (show 0 < met.length by omega)
-        have hmx : Usize.max < 2 ^ UScalarTy.Usize.numBits := by scalar_tac
-        simp only [Slice.length] at *
-        omega
-      exact (Nat.mod_eq_of_lt hlt).symm
-    · refine ⟨imb data, ?_, ?_⟩
-      · exact hbP _ (by
-          show (imb data).val.length = pay.val.length
-          rw [himb]; simp)
-      · rw [himb, Slice.setSlice!_val]
-    · exact hi5v
-    · exact hi2v
+  · refine ⟨false, q, by unfold Queue.push_parts; simp only [hp, bind_ok, htot, ho],
+      fun _ => ⟨rfl, by rw [← hlenf]; exact hom⟩, fun h => by simp at h⟩
+  obtain ⟨hat, hqlt⟩ := hom
+  obtain ⟨n1, q1, hput1, hn1, hq1m, hq1s, hq1l, hq1t, pay1, hp1, hp1v⟩ :=
+    put_spec refM mutM refP mutP hP q at' first pay hp (by omega)
+  have hp1l : pay1.length = pay.length := by
+    simp only [Slice.length]; rw [hp1v]; simp
+  obtain ⟨n2, q2, hput2, hn2, hq2m, hq2s, hq2l, hq2t, pay2, hp2, hp2v⟩ :=
+    put_spec refM mutM refP mutP hP q1 n1 second pay1 hp1 (by omega)
+  have hm2 : refM.as_ref q2.meta = ok met := by rw [hq2m, hq1m]; exact hm
+  obtain ⟨backM, hmutM, hbM⟩ := lawful_of hM hm2
+  have hmlen : met.length ≠ 0 := by omega
+  obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (Usize.add_spec (x := q2.start) (y := q2.len) (by
+    rw [hq2s, hq1s, hq2l, hq1l]
+    by_cases h0 : q.len.val = 0
+    · rw [h0]; scalar_tac
+    · have := (hs h0).1; scalar_tac))
+  obtain ⟨slot, hslot, hslotv⟩ := ok_of_spec (Usize.rem_spec (x := i3) (y := Slice.len met)
+    (by rw [slice_len_val]; exact hmlen))
+  have hslotlt : slot.val < met.length := by
+    rw [hslotv, slice_len_val]; exact Nat.mod_lt _ (by omega)
+  obtain ⟨s5, hs5, hs5v⟩ := ok_of_spec (Slice.update_spec met slot
+    { m with offset := at', len := len } hslotlt)
+  obtain ⟨i5, hi5, hi5v⟩ := ok_of_spec (Usize.add_spec (x := q2.len) (y := 1#usize)
+    (by rw [hq2l, hq1l]; scalar_tac))
+  have heq : Queue.push_parts refM mutM refP mutP q m first second =
+      ok (true, { q2 with «meta» := backM s5, len := i5, tail := n2 }) := by
+    unfold Queue.push_parts
+    simp [hp, htot, ho, hput1, hput2, hm2, hi3, hslot, hmutM, hs5, hi5]
+  refine ⟨true, _, heq, fun h => by simp at h, fun _ => ⟨at', len, hlenf, by omega, ?_, ?_, ?_, ?_, ?_⟩⟩
+  · show refM.as_ref (backM s5) = _
+    rw [hbM s5 (by rw [hs5v]; simp [Slice.length])]
+    rw [hs5v]
+    congr 2
+    apply UScalar.eq_of_val_eq
+    rw [hslotv, hi3v, slice_len_val, hq2s, hq1s, hq2l, hq1l]
+    simp only [UScalar.val, BitVec.toNat_ofNat]
+    have hlt : (q.start.val + q.len.val) % met.length < 2 ^ UScalarTy.Usize.numBits := by
+      have := met.property
+      have := Nat.mod_lt (q.start.val + q.len.val) (show 0 < met.length by omega)
+      have hmx : Usize.max < 2 ^ UScalarTy.Usize.numBits := by scalar_tac
+      simp only [Slice.length] at *
+      omega
+    exact (Nat.mod_eq_of_lt hlt).symm
+  · refine ⟨pay2, hp2, ?_⟩
+    rw [hp2v, hp1v, hn1]
+    exact setSlice_append _ _ _ _ (by simp only [Slice.length] at hat hlenf ⊢; omega)
+  · show q2.start = q.start; rw [hq2s, hq1s]
+  · show i5.val = _; rw [hi5v, hq2l, hq1l]; rfl
+  · show n2.val = _; rw [hn2, hn1, hlenf]; simp only [Slice.length]; omega
 
 /-! ## Receive ports -/
-
-/-- The host address of a socket's local address. -/
-def toAddress : fictionet_core.addresses.Address → Udp.Host.Address
-  | .V4 x => .v4 (octs x.val) (by simp)
-  | .V6 x => .v6 (octs x.val) (by simp)
-
-theorem toAddress_octets (o : Option fictionet_core.addresses.Address) :
-    (o.map toAddress).map Udp.Host.Address.octets = localOcts o := by
-  rcases o with _ | ⟨_⟩ | ⟨_⟩ <;> rfl
 
 theorem localOcts_none {o : Option fictionet_core.addresses.Address} (h : localOcts o = none) :
     o = none := by
@@ -974,34 +1086,70 @@ theorem nsh_v6 (x : Std.Array U8 16#usize) (dg : fictionet_interface_datagrams.D
   simp only [toAddress]
   exact or_assoc
 
+theorem sameIp_src {s d : fictionet_core.addresses.Address} {A : Udp.IpAddrs}
+    (h : SameIp s d A) : A.src = addrOcts s := by
+  match s, d, A, h with
+  | .V4 _, .V4 _, .v4 _ _ _ _, ⟨hs, _⟩ => exact hs.symm
+  | .V6 _, .V6 _, .v6 _ _ _ _, ⟨hs, _⟩ => exact hs.symm
+
+theorem toAddress_addrOcts (a : fictionet_core.addresses.Address) :
+    (toAddress a).octets = addrOcts a := by
+  rcases a with _ | _ <;> rfl
+
 /-- A receive port that stands for a socket takes a datagram exactly when
-`find` takes it for that socket: the port, and the socket's address against
-the specific destination IP hands up. -/
+`find` takes it for that socket: the port, the socket's address against
+the specific destination IP hands up, and the remote it filters on against
+the datagram's source and Source Port. -/
 theorem receives_iff {M P : Type} (ctx : Udp.RecvCtx) (s : Socket M P)
     (sp : Option fictionet_core.addresses.Address)
     (hsd : ctx.specificDestination = sp.map addrOcts)
+    (src : fictionet_core.addresses.Address) (sport : U16)
     (p : Udp.Host.ReceivePort) (port : U16) (D : Udp.Delivered) (hDport : D.dstPort = port.val)
-    (hDsd : D.specificDestination = ctx.specificDestination) (hpp : p.port = s.port.val)
-    (hpr : p.remote = none) (hpa : p.address.map Udp.Host.Address.octets = localOcts s.address)
+    (hDsd : D.specificDestination = ctx.specificDestination)
+    (hDsrc : D.addrs.src = addrOcts src) (hDsp : D.srcPort = Udp.replyPort sport.val)
+    (hpp : p.port = s.port.val)
+    (hpr : p.remote = remoteOf s.remote) (hpa : p.address.map Udp.Host.Address.octets = localOcts s.address)
     (hs0 : s.port ≠ 0#u16) :
-    p.Receives D ↔ Takes s port sp := by
+    p.Receives D ↔ Takes s port sp src sport := by
   obtain ⟨b, hb, hbv⟩ := takes_spec s.address sp
-  unfold Udp.Host.ReceivePort.Receives Udp.Host.ReceivePort.FromRemote Takes
-  rw [hpr, hb, hpp, hDport, hDsd, hsd]
-  simp only [and_true, Result.ok.injEq]
+  obtain ⟨b1, hb1, hb1v⟩ := from_remote_spec s.remote src sport
+  have hfrom : p.FromRemote D ↔ b1 = true := by
+    rw [hb1v]
+    unfold Udp.Host.ReceivePort.FromRemote
+    rw [hpr]
+    rcases hr : s.remote with _ | ⟨a, pt⟩
+    · simp [remoteOf]
+    · simp only [remoteOf, Option.map_some, hDsrc, hDsp, toAddress_addrOcts, reduceCtorEq,
+        false_or, Option.some.injEq, Prod.mk.injEq]
+      constructor
+      · rintro ⟨h1, h2⟩
+        unfold Udp.replyPort at h2
+        have hz : sport.val ≠ 0 := by
+          intro h0; rw [ite_eq_left_of_eq_true _ _ (eq_true h0)] at h2; cases h2
+        rw [ite_eq_right_of_eq_false _ _ (eq_false hz), Option.some.injEq] at h2
+        refine ⟨a, pt, ⟨rfl, rfl⟩, UScalar.eq_of_val_eq h2.symm, ?_, h1⟩
+        intro e; exact hz (by rw [e]; rfl)
+      · rintro ⟨a', pt', ⟨rfl, rfl⟩, h1, h2, h3⟩
+        refine ⟨h3, ?_⟩
+        unfold Udp.replyPort
+        have hz : sport.val ≠ 0 := fun e => h2 (UScalar.eq_of_val_eq e)
+        rw [ite_eq_right_of_eq_false _ _ (eq_false hz), h1]
+  unfold Udp.Host.ReceivePort.Receives Takes
+  rw [hfrom, hb, hb1, hpp, hDport, hDsd, hsd]
+  simp only [Result.ok.injEq]
   have hport : s.port.val = port.val ↔ s.port = port :=
     ⟨fun h => UScalar.eq_of_val_eq h, fun h => h ▸ rfl⟩
   rw [hport]
   constructor
-  · rintro ⟨rfl, ha⟩
-    refine ⟨rfl, hs0, hbv.2 ?_⟩
+  · rintro ⟨rfl, ha, hr⟩
+    refine ⟨rfl, hs0, hbv.2 ?_, hr⟩
     rcases ha with ha | ha
     · rw [ha] at hpa
       exact Or.inl (localOcts_none hpa.symm)
     · rw [hpa] at ha
       exact Or.inr ha
-  · rintro ⟨rfl, -, hbt⟩
-    refine ⟨rfl, ?_⟩
+  · rintro ⟨rfl, -, hbt, hr⟩
+    refine ⟨rfl, ?_, hr⟩
     rcases hbv.1 hbt with ha | ha
     · rw [ha] at hpa
       left
@@ -1141,6 +1289,33 @@ scoped notation:max "lawful " r:max m:max =>
     core.convert.AsMut.as_mut m x = ok (s, back) ∧
     ∀ s', Slice.length s' = Slice.length s → core.convert.AsRef.as_ref r (back s') = ok s'
 
+set_option quotPrecheck false in
+/-- The remote a socket filters on, as a receive port names it. -/
+scoped notation:max "remoteOfN " r:max =>
+  Option.map (fun x : fictionet_core.addresses.Address × U16 =>
+    ((match (generalizing := false) x.1 with
+      | fictionet_core.addresses.Address.V4 y => Udp.Host.Address.v4 (octs y.val) (by simp)
+      | fictionet_core.addresses.Address.V6 y => Udp.Host.Address.v6 (octs y.val) (by simp)),
+      x.2.val)) r
+
+set_option quotPrecheck false in
+/-- The IP options IP handed up with the datagram: the octets of its packet
+after the fixed IPv4 (20 octets) or IPv6 (40 octets) header, up to where the
+datagram starts (RFC 1122 3.4: "The parameter opt contains all the IP options
+received in the datagram"); none when the record's start is not past the
+fixed header. -/
+scoped notation:max "optionsOf " dg:max =>
+  (let fixed := if ((fictionet_interface_datagrams.Datagram.packet dg).val.headD 0#u8).val / 16 = 6
+      then 40 else 20
+   let start := (fictionet_interface_datagrams.Datagram.start dg).val
+   if fixed ≤ start ∧ start ≤ (fictionet_interface_datagrams.Datagram.packet dg).length then
+     octs (((fictionet_interface_datagrams.Datagram.packet dg).val.drop fixed).take (start - fixed))
+   else [])
+
+theorem remoteOf_eq (r : Option (fictionet_core.addresses.Address × U16)) :
+    (remoteOfN r) = remoteOf r := by
+  rcases r with _ | ⟨_ | _, _⟩ <;> rfl
+
 theorem localOf_eq (o : Option fictionet_core.addresses.Address) : (localOf o) = localOcts o := by
   rcases o with _ | ⟨_⟩ | ⟨_⟩ <;> rfl
 
@@ -1149,6 +1324,124 @@ theorem fromIp_eq (src dst : fictionet_core.addresses.Address) (a : Udp.Host.Arr
   rcases src with ⟨_⟩ | ⟨_⟩ <;> rcases dst with ⟨_⟩ | ⟨_⟩ <;> rfl
 
 /-! ## Receive -/
+
+theorem octet0_spec (p : Slice U8) : octet p 0#usize = ok (p.val.headD 0#u8) := by
+  unfold octet
+  by_cases h : (0#usize) < Slice.len p
+  · simp only [h, ↓reduceIte]
+    have h' : 0 < p.length := by have : (0#usize).val < (Slice.len p).val := h; simpa using this
+    obtain ⟨v, hv, hvv⟩ := ok_of_spec' (Slice.index_usize_spec p 0#usize h')
+    rw [hv, hvv]
+    have hh : ∀ (l : List U8) (hl : 0 < l.length), l[0] = l.headD 0#u8 := by
+      intro l hl; cases l with
+      | nil => simp at hl
+      | cons x xs => rfl
+    exact congrArg ok (hh p.val h')
+  · simp only [h, ↓reduceIte]
+    have h0 : p.length = 0 := by
+      have h1 : ¬ (0#usize).val < (Slice.len p).val := h
+      rw [slice_len_val] at h1
+      have : (0#usize).val = 0 := rfl
+      omega
+    have : p.val = [] := List.eq_nil_of_length_eq_zero h0
+    rw [this]; rfl
+
+theorem shr4 (n : U8) : ∃ z : U8, n >>> 4#i32 = ok z ∧ z.val = n.val / 16 := by
+  obtain ⟨z, hz, hzv, -⟩ := ok_of_spec' (U8.ShiftRight_IScalar_spec n 4#i32 (by decide) (by decide))
+  rw [show (4#i32).toNat = 4 from rfl, Nat.shiftRight_eq_div_pow] at hzv
+  exact ⟨z, hz, hzv⟩
+
+/-- `options_in` reads the IP options IP handed up with the datagram
+(`optionsOf`). -/
+theorem options_in_spec (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
+    ∃ o : Slice U8, options_in dg = ok o ∧ octs o.val = (optionsOf dg) := by
+  obtain ⟨z, hz, hzv⟩ := shr4 (dg.packet.val.headD 0#u8)
+  have hst : (UScalar.cast .Usize dg.start).val = dg.start.val := U32.cast_Usize_val_eq _
+  set fixed : Usize := if z = 6#u8 then 40#usize else 20#usize with hfixed
+  have hfv : fixed.val = (if (dg.packet.val.headD 0#u8).val / 16 = 6 then 40 else 20) := by
+    rw [hfixed]
+    by_cases h6 : z = 6#u8
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true h6), ite_eq_left_of_eq_true _ _ (eq_true (by rw [← hzv, h6]; rfl))]; rfl
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false h6), ite_eq_right_of_eq_false _ _ (eq_false (by intro e; exact h6 (UScalar.eq_of_val_eq (by rw [hzv, e]; rfl))))]; rfl
+  have hfx : (if z = 6#u8 then ok 40#usize else ok 20#usize : Result Usize) = ok fixed := by
+    rw [hfixed]; split <;> rfl
+  have hpl := slice_len_val dg.packet
+  by_cases hin : fixed.val ≤ dg.start.val ∧ dg.start.val ≤ dg.packet.length
+  · have hc : ¬ ((fixed > UScalar.cast .Usize dg.start) || (UScalar.cast .Usize dg.start >
+        Slice.len dg.packet)) = true := by
+      simp only [Bool.or_eq_true, decide_eq_true_eq, not_or]
+      constructor
+      · show ¬ (UScalar.cast .Usize dg.start).val < fixed.val; rw [hst]; omega
+      · show ¬ (Slice.len dg.packet).val < (UScalar.cast .Usize dg.start).val; rw [hst, hpl]; omega
+    obtain ⟨o, ho, hov, -⟩ := ok_of_spec'
+      (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
+        ({ start := fixed, «end» := UScalar.cast .Usize dg.start } : core.ops.range.Range Usize)
+        dg.packet (by show fixed.val ≤ _; rw [hst]; exact hin.1)
+        (by show _ ≤ dg.packet.length; rw [hst]; exact hin.2))
+    refine ⟨o, ?_, ?_⟩
+    · unfold options_in
+      simp [octet0_spec, hz, hfx, lift, hc, ho]
+    · rw [hov]
+      simp only []
+      rw [← hfv]
+      simp only [hin.1, hin.2, and_self, ↓reduceIte, List.slice, hst]
+  · have hc : ((fixed > UScalar.cast .Usize dg.start) || (UScalar.cast .Usize dg.start >
+        Slice.len dg.packet)) = true := by
+      simp only [Bool.or_eq_true, decide_eq_true_eq]
+      by_contra hn
+      simp only [not_or] at hn
+      apply hin
+      have h1 : ¬ (UScalar.cast .Usize dg.start).val < fixed.val := hn.1
+      have h2 : ¬ (Slice.len dg.packet).val < (UScalar.cast .Usize dg.start).val := hn.2
+      rw [hst] at h1 h2; rw [hpl] at h2; omega
+    obtain ⟨o, ho, hov, -⟩ := ok_of_spec'
+      (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
+        ({ «end» := 0#usize } : core.ops.range.RangeTo Usize) dg.packet (by simp))
+    refine ⟨o, ?_, ?_⟩
+    · unfold options_in
+      simp [octet0_spec, hz, hfx, lift, hc, ho]
+    · rw [hov]
+      simp only []
+      rw [← hfv]
+      simp only [hin, ↓reduceIte]
+      simp [List.slice]
+
+/-- `checksummed` reads the Checksum field the header parse reads: `Checked`
+exactly when it is not zero. -/
+theorem checksummed_spec (o : Slice U8) (H : Udp.Header)
+    (hp : Udp.parseHeader (octs o.val) = some H) :
+    ∃ c, checksummed o = ok c ∧ (c = .Checked ↔ H.checksum ≠ 0) := by
+  obtain ⟨b0, b1, b2, b3, b4, b5, b6, b7, rest, ho⟩ :
+      ∃ b0 b1 b2 b3 b4 b5 b6 b7 rest, o.val = b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: rest := by
+    rcases hv : o.val with _ | ⟨b0, _ | ⟨b1, _ | ⟨b2, _ | ⟨b3, _ | ⟨b4, _ | ⟨b5, _ | ⟨b6, _ |
+      ⟨b7, rest⟩⟩⟩⟩⟩⟩⟩⟩ <;> rw [hv] at hp <;> simp [Udp.parseHeader] at hp
+    exact ⟨_, _, _, _, _, _, _, _, _, rfl⟩
+  rw [ho] at hp
+  · simp only [List.map_cons, Udp.parseHeader, Option.some.injEq] at hp
+    subst hp
+    have hl : 7 < o.length := by simp [Slice.length, ho]
+    obtain ⟨x6, hx6, hx6v⟩ := ok_of_spec' (Slice.index_usize_spec o 6#usize (by scalar_tac))
+    obtain ⟨x7, hx7, hx7v⟩ := ok_of_spec' (Slice.index_usize_spec o 7#usize (by scalar_tac))
+    simp only [ho] at hx6v hx7v
+    simp only [List.getElem_cons_succ, List.getElem_cons_zero] at hx6v hx7v
+    subst hx6v hx7v
+    have hb : Udp.be16 ⟨b6.bv⟩ ⟨b7.bv⟩ = b6.val * 256 + b7.val := be16_val b6 b7
+    unfold checksummed
+    simp only [hx6, hx7, bind_ok]
+    by_cases hz : b6 = 0#u8 ∧ b7 = 0#u8
+    · obtain ⟨h6, h7⟩ := hz
+      refine ⟨.Absent, by simp [h6, h7], ?_⟩
+      simp only [hb, h6, h7]
+      simp
+    · refine ⟨.Checked, by
+        simp only [Bool.and_eq_true, decide_eq_true_eq]
+        rw [ite_eq_right_of_eq_false _ _ (eq_false hz)], ?_⟩
+      simp only [hb, true_iff]
+      intro e
+      apply hz
+      have h6 : b6.val = 0 := by omega
+      have h7 : b7.val = 0 := by omega
+      exact ⟨UScalar.eq_of_val_eq h6, UScalar.eq_of_val_eq h7⟩
 
 theorem take_rfc {M P R : Type}
     (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
@@ -1163,20 +1456,20 @@ theorem take_rfc {M P R : Type}
     (haddr : fromIp src dst a)
     (hfacts : ipFacts dg a)
     (hdel : ∀ ctx, a.ctx {} = some ctx → Udp.IpDelivery ctx)
-    (hopt : a.options = [])
+    (hopt : a.options = (optionsOf dg))
     (hM : lawful refM mutM) (hP : lawful refP mutP)
     (hR : ∀ i, ∃ o back, rowsI.row self.rows i = ok o ∧ rowsI.row_mut self.rows i = ok (o, back))
     (hn : rowsI.count self.rows = ok n)
     (hports : ∀ p, p ∈ st.ports ↔ ∃ i s, i.val < n.val ∧ rowsI.row self.rows i = ok (some s) ∧
-      s.port ≠ 0#u16 ∧ p.port = s.port.val ∧ p.remote = none ∧
+      s.port ≠ 0#u16 ∧ p.port = s.port.val ∧ p.remote = (remoteOfN s.remote) ∧
       p.address.map Udp.Host.Address.octets = localOf s.address)
     (hwait : ∀ i s p, i.val < n.val → rowsI.row self.rows i = ok (some s) → s.rx.len ≠ 0#usize →
-      p ∈ st.ports → p.port = s.port.val →
+      p ∈ st.ports → p.port = s.port.val → p.remote = (remoteOfN s.remote) →
       p.address.map Udp.Host.Address.octets = localOf s.address → st.Waiting p)
     (hq : ∀ i s, i.val < n.val → rowsI.row self.rows i = ok (some s) → ∀ met pay,
       refM.as_ref s.rx.meta = ok met → refP.as_ref s.rx.payload = ok pay →
-      0 < met.length ∧ Udp.maxLength - Udp.headerLen ≤ pay.length ∧
-      pay.length + Udp.maxLength ≤ Usize.max ∧ met.length + met.length ≤ Usize.max ∧
+      0 < met.length ∧ (optionsOf dg).length + (Udp.maxLength - Udp.headerLen) ≤ pay.length ∧
+      pay.length + pay.length ≤ Usize.max ∧ met.length + met.length ≤ Usize.max ∧
       s.rx.len.val ≤ met.length ∧ s.rx.tail.val ≤ pay.length ∧
       (s.rx.len.val ≠ 0 → s.rx.start.val < met.length ∧
         ∀ m ∈ met.val[s.rx.start.val]?, m.offset.val ≤ pay.length)) :
@@ -1201,15 +1494,20 @@ theorem take_rfc {M P R : Type}
           (∃ i s back p d q, rowsI.row_mut self.rows i = ok (some s, back) ∧
             self' = { self with rows := back (some { s with rx := q }) } ∧
             p.port = s.port.val ∧ p.address.map Udp.Host.Address.octets = localOf s.address ∧
-            Udp.Host.ArrivalAllowed st {} a (.deliver p d [] none) ∧
+            Udp.Host.ArrivalAllowed st {} a (.deliver p d a.options none) ∧
             (∀ e, ¬ Udp.RejectAllowed ctx a.bytes e) ∧
             ∃ (met : Slice Meta) (pay : Slice U8) (at' : Usize) (data : List U8),
               refM.as_ref s.rx.meta = ok met ∧ refP.as_ref s.rx.payload = ok pay ∧
-              octs data = d.data ∧ at'.val + data.length ≤ pay.length ∧
-              (∃ met' m, refM.as_ref q.meta = ok met' ∧
+              octs data = a.options ++ d.data ∧ at'.val + data.length ≤ pay.length ∧
+              (∃ met' m sp c k, refM.as_ref q.meta = ok met' ∧
                 met'.val = met.val.set ((s.rx.start.val + s.rx.len.val) % met.length) m ∧
                 m.local = dst ∧ m.remote = src ∧ m.offset = at' ∧ m.len.val = data.length ∧
-                d.srcPort = (if m.port.val = 0 then none else some m.port.val)) ∧
+                d.srcPort = (if m.port.val = 0 then none else some m.port.val) ∧
+                m.entry = .Datagram sp c k ∧ k.val = a.options.length ∧
+                sp.map (fun x => match (generalizing := false) x with
+                  | fictionet_core.addresses.Address.V4 y => octs y.val
+                  | fictionet_core.addresses.Address.V6 y => octs y.val) = d.specificDestination ∧
+                (c = .Checked ↔ d.checksummed = true)) ∧
               (∃ pay', refP.as_ref q.payload = ok pay' ∧ pay'.val = pay.val.setSlice! at'.val data) ∧
               q.start = s.rx.start ∧ q.len.val = s.rx.len.val + 1 ∧
               q.tail.val = at'.val + data.length) := by
@@ -1292,9 +1590,9 @@ theorem take_rfc {M P R : Type}
       replace hspc : specific dst dg = ok sp := hspc
       clear_value sp
       clear hspdef
-      obtain ⟨fr, hfr, hfm⟩ := find_loop_spec rowsI self.rows port sp n hrow n.val
+      obtain ⟨fr, hfr, hfm⟩ := find_loop_spec rowsI self.rows port sp src sport n hrow n.val
         0#usize (by simp)
-      have hfind : Udp.find refM mutM refP mutP rowsI self port sp = ok fr := by
+      have hfind : Udp.find refM mutM refP mutP rowsI self port sp src sport = ok fr := by
         unfold Udp.find
         simp [hn, hfr]
       let D : Udp.Delivered := ⟨Udp.replyPort H.srcPort, H.dstPort,
@@ -1302,12 +1600,16 @@ theorem take_rfc {M P R : Type}
         if H.checksum = 0 then false else true, ctx.specificDestination⟩
       have hD : Udp.Receive ctx a.bytes (.accept D) :=
         hacc D rfl rfl (by show Udp.datagramData a.bytes H = _; rw [hbytes]) rfl rfl rfl hdel'
+      have hDsrc : D.addrs.src = addrOcts src := sameIp_src hA
+      have hDsp : D.srcPort = Udp.replyPort sport.val := rfl
       rcases fr with _ | j
       · have hun : ∀ p ∈ st.ports, ¬ p.Receives D := by
           intro p hpm hrc
           obtain ⟨i, s, hin, hsi, hs0', hpp, hpr, hpa⟩ := (hports p).1 hpm
           rw [localOf_eq] at hpa
-          have := (receives_iff ctx s sp hsd p port D rfl rfl hpp hpr hpa hs0').1 hrc
+          rw [remoteOf_eq] at hpr
+          have := (receives_iff ctx s sp hsd src sport p port D rfl rfl hDsrc hDsp hpp hpr hpa
+            hs0').1 hrc
           exact hfm i (by simp) hin s hsi this
         obtain ⟨u, hu, huv⟩ := unanswerable_spec src dst dg ctx.addrs hA a fdb flink fsdb fany
         by_cases hut : u = true
@@ -1328,9 +1630,12 @@ theorem take_rfc {M P R : Type}
             have := huv.2 h; cases this
           exact ⟨ctx, hctx, ⟨⟨D, hD, hun⟩, fun _ => hnf⟩, fun _ => rfl⟩
       · have hRI : ∀ (s : Socket M P) (p : Udp.Host.ReceivePort), p.port = s.port.val →
-            p.remote = none → p.address.map Udp.Host.Address.octets = localOcts s.address →
-            s.port ≠ 0#u16 → (p.Receives D ↔ Takes s port sp) :=
-          fun s p h1 h2 h3 h4 => receives_iff ctx s sp hsd p port D rfl rfl h1 h2 h3 h4
+            p.remote = remoteOf s.remote →
+            p.address.map Udp.Host.Address.octets = localOcts s.address →
+            s.port ≠ 0#u16 → (p.Receives D ↔ Takes s port sp src sport) :=
+          fun s p h1 h2 h3 h4 =>
+            receives_iff ctx s sp hsd src sport p port D rfl rfl hDsrc hDsp h1 h2 h3 h4
+        have hDsd : D.specificDestination = sp.map addrOcts := hsd
         clear hsvv hsvctx fspec flink fsdb ffo fany fdb hsd
         obtain ⟨-, hjn, s, hsj, hT⟩ := hfm
         obtain ⟨o', back, hrow', hrm⟩ := hR j
@@ -1368,23 +1673,28 @@ theorem take_rfc {M P R : Type}
           rfl
         have hs2small : s2.length ≤ Udp.maxLength - Udp.headerLen := by
           rw [hs2len]; omega
-        obtain ⟨b, q', hpush, hfalse, htrue⟩ := push_spec refM mutM refP mutP hM hP s.rx
-          dst src sport s2 met pay hmet hpay hlq hsq htq
-          (by have := hpover; simp only [Udp.maxLength, Udp.headerLen] at hs2small this ⊢; omega)
-          hdouble
+        obtain ⟨opts, hopts, hoptsv⟩ := options_in_spec dg
+        rw [← hopt] at hoptsv
+        obtain ⟨c, hcs, hcsv⟩ := checksummed_spec octets H (by rw [← hbytes]; exact hp)
+        let m0 : Meta := ⟨dst, src, sport, 0#usize, 0#usize,
+          .Datagram sp c (Slice.len opts)⟩
+        have hoptl : opts.length = a.options.length := by
+          rw [← hoptsv, octs_length]
+        obtain ⟨b, q', hpush, hfalse, htrue⟩ := push_parts_spec refM mutM refP mutP hM hP s.rx
+          m0 opts s2 met pay hmet hpay hlq hsq htq hpover hdouble
         have hs0' : s.port ≠ 0#u16 := by rw [hT.1]; exact hT.2.1
-        let p : Udp.Host.ReceivePort := ⟨s.address.map toAddress, s.port.val, none⟩
+        let p : Udp.Host.ReceivePort := ⟨s.address.map toAddress, s.port.val, remoteOf s.remote⟩
         have hpa : p.address.map Udp.Host.Address.octets = localOcts s.address :=
           toAddress_octets s.address
         have hpmem : p ∈ st.ports :=
-          (hports p).2 ⟨j, s, hjn, hsj, hs0', rfl, rfl, by rw [localOf_eq]; exact hpa⟩
+          (hports p).2 ⟨j, s, hjn, hsj, hs0', rfl, by rw [remoteOf_eq], by rw [localOf_eq]; exact hpa⟩
         have hrecv : p.Receives D :=
           (hRI s p rfl rfl hpa hs0').2 hT
         have htake : Udp.take refM mutM refP mutP rowsI self dg =
             ok (.Done, { self with rows := back (some { s with rx := q' }) }) := by
           unfold Udp.take
           simp [hends, hbin, hr, hs0, hc, hsv, fictionet_pz.byteorder.U16.get, ← hportdef,
-            ← hsportdef, hspc, hfind, hrm, hs2, hpush]
+            ← hsportdef, hspc, hfind, hrm, hs2, hopts, hcs, hpush]
         refine ⟨.Done, _, htake, ctx, hctx, Or.inr (Or.inr ?_)⟩
         cases b
         · obtain ⟨rfl, hfull⟩ := hfalse rfl
@@ -1393,26 +1703,38 @@ theorem take_rfc {M P R : Type}
             rcases hfull with h | h | h
             · exact h (by rw [h0]; rfl)
             · omega
-            · simp only [Udp.maxLength, Udp.headerLen] at hpbig hs2small; omega
+            · rw [hoptl, hopt] at h
+              simp only [Udp.maxLength, Udp.headerLen] at hpbig hs2small; omega
           refine Or.inl ⟨j, s, back, p, D, hrm, rfl, rfl, by rw [localOf_eq]; exact hpa,
             ⟨ctx, hctx, hD, hpmem, hrecv, ?_⟩, hnorej⟩
-          exact hwait j s p hjn hsj hne hpmem rfl (by rw [localOf_eq]; exact hpa)
-        · obtain ⟨at', hat, hmq, ⟨pay', hpq, hpv⟩, hst, hln, htl⟩ := htrue rfl
+          exact hwait j s p hjn hsj hne hpmem rfl (by rw [remoteOf_eq])
+            (by rw [localOf_eq]; exact hpa)
+        · obtain ⟨at', len, hlenv, hat, hmq, ⟨pay', hpq, hpv⟩, hst, hln, htl⟩ := htrue rfl
           refine Or.inr ⟨j, s, back, p, D, q', hrm, rfl, rfl, by rw [localOf_eq]; exact hpa,
-            ⟨ctx, hctx, hD, hpmem, hrecv, hopt.symm, Or.inl rfl⟩, hnorej, met, pay, at', s2.val,
-            hmet, hpay, hs2data, hat, ?_, ⟨pay', hpq, hpv⟩, hst, hln, htl⟩
-          refine ⟨_, ⟨dst, src, sport, at', Slice.len s2⟩, hmq, ?_, rfl, rfl, rfl,
-            slice_len_val s2, rfl⟩
-          rw [Slice.set_val_eq]
-          congr 1
-          simp only [UScalar.val, BitVec.toNat_ofNat]
-          have hlt : (s.rx.start.val + s.rx.len.val) % met.length < 2 ^ UScalarTy.Usize.numBits := by
-            have := met.property
-            have := Nat.mod_lt (s.rx.start.val + s.rx.len.val) (show 0 < met.length by omega)
-            have hmx : Usize.max < 2 ^ UScalarTy.Usize.numBits := by scalar_tac
-            simp only [Slice.length] at *
-            omega
-          exact Nat.mod_eq_of_lt hlt
+            ⟨ctx, hctx, hD, hpmem, hrecv, rfl, Or.inl rfl⟩, hnorej, met, pay, at',
+            opts.val ++ s2.val, hmet, hpay, ?_, ?_, ?_, ⟨pay', hpq, hpv⟩, hst, hln, ?_⟩
+          · rw [List.map_append, hoptsv, hs2data]
+          · simp only [List.length_append]; simp only [Slice.length] at hlenv hat; omega
+          · refine ⟨_, { m0 with offset := at', len := len }, sp, c, Slice.len opts, hmq, ?_, rfl,
+              rfl, rfl, by simp only [List.length_append]; simp only [Slice.length] at hlenv; omega,
+              rfl, rfl, by rw [slice_len_val, hoptl], ?_, ?_⟩
+            · rw [Slice.set_val_eq]
+              congr 1
+              simp only [UScalar.val, BitVec.toNat_ofNat]
+              have hlt : (s.rx.start.val + s.rx.len.val) % met.length <
+                  2 ^ UScalarTy.Usize.numBits := by
+                have := met.property
+                have := Nat.mod_lt (s.rx.start.val + s.rx.len.val) (show 0 < met.length by omega)
+                have hmx : Usize.max < 2 ^ UScalarTy.Usize.numBits := by scalar_tac
+                simp only [Slice.length] at *
+                omega
+              exact Nat.mod_eq_of_lt hlt
+            · rw [hDsd]
+              rcases sp with _ | ⟨_ | _⟩ <;> rfl
+            · rw [hcsv]
+              show H.checksum ≠ 0 ↔ (if H.checksum = 0 then false else true) = true
+              by_cases h0 : H.checksum = 0 <;> simp [h0]
+          · simp only [Slice.length] at hlenv; omega
   · obtain ⟨hno, e', he'⟩ := hm
     refine ⟨.Done, self, ?_, ctx, hctx, Or.inl ⟨rfl, ⟨e', ctx, hctx, ?_⟩, ?_⟩⟩
     · unfold Udp.take
@@ -1448,7 +1770,8 @@ theorem front_data_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
     (mutP : core.convert.AsMut P (Slice U8)) (q : Queue M P) (met : Slice Meta) (pay : Slice U8)
     (hm : refM.as_ref q.meta = ok met) (hp : refP.as_ref q.payload = ok pay)
     (hne : q.len ≠ 0#usize) (hst : q.start.val < met.length)
-    (hfit : (met.val[q.start.val]'hst).offset.val + (met.val[q.start.val]'hst).len.val ≤ pay.length) :
+    (hfit : (met.val[q.start.val]'hst).offset.val + (met.val[q.start.val]'hst).len.val ≤ pay.length)
+    (hout : Meta.options (met.val[q.start.val]'hst) = ok 0#usize) :
     ∃ d, Queue.front_data refM mutM refP mutP q = ok d ∧
       d.val = (pay.val.drop (met.val[q.start.val]'hst).offset.val).take
         (met.val[q.start.val]'hst).len.val := by
@@ -1456,14 +1779,20 @@ theorem front_data_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
   obtain ⟨m, hmv, hmeq⟩ := ok_of_spec (Slice.index_usize_spec met q.start hst)
   have hmeq' : m = met.val[q.start.val]'hst := hmeq
   subst hmeq'
+  obtain ⟨i0, hi0, hi0v⟩ := ok_of_spec (Usize.add_spec (x := (met.val[q.start.val]'hst).offset)
+    (y := 0#usize) (by have := pay.property; scalar_tac))
   obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := (met.val[q.start.val]'hst).offset)
     (y := (met.val[q.start.val]'hst).len) (by have := pay.property; scalar_tac))
+  have hi0' : i0 = (met.val[q.start.val]'hst).offset := UScalar.eq_of_val_eq (by rw [hi0v]; rfl)
+  subst hi0'
   obtain ⟨d, hd, hdv, -⟩ := ok_of_spec (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
     ({ start := (met.val[q.start.val]'hst).offset, «end» := i } : core.ops.range.Range Usize) pay
     (by show (met.val[q.start.val]'hst).offset.val ≤ i.val; omega)
     (by show i.val ≤ pay.length; omega))
+  have hgt : ¬ (0#usize > (met.val[q.start.val]'hst).len) := by
+    intro h; have : (met.val[q.start.val]'hst).len.val < (0#usize).val := h; simp at this
   refine ⟨d, ?_, ?_⟩
-  · simp [hne, hm, hmv, hp, hi, hd]
+  · simp [hne, hm, hmv, hp, hi, hd, hout, hgt, hi0]
   · rw [hdv]
     simp only [List.slice, hiv]
     congr 1
@@ -1602,7 +1931,7 @@ def TxInv {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
   ∀ met pay, refM.as_ref q.meta = ok met → refP.as_ref q.payload = ok pay →
     q.len.val ≤ met.length ∧ (q.len.val ≠ 0 → q.start.val < met.length) ∧
     ∀ k, k < q.len.val → ∀ m ∈ met.val[(q.start.val + k) % met.length]?,
-      m.offset.val + m.len.val ≤ pay.length
+      m.offset.val + m.len.val ≤ pay.length ∧ Meta.options m = ok 0#usize
 
 theorem pop_spec2 {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
     (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
@@ -2107,7 +2436,7 @@ scoped notation:max "txInv " rm:max rp:max q:max =>
     (Queue.len q).val ≤ Slice.length met ∧
     ((Queue.len q).val ≠ 0 → (Queue.start q).val < Slice.length met) ∧
     ∀ k, k < (Queue.len q).val → ∀ m ∈ met.val[((Queue.start q).val + k) % Slice.length met]?,
-      (Meta.offset m).val + (Meta.len m).val ≤ Slice.length pay
+      (Meta.offset m).val + (Meta.len m).val ≤ Slice.length pay ∧ Meta.options m = ok 0#usize
 
 set_option quotPrecheck false in
 /-- Core's address as `rfc/udp`'s host address. -/
