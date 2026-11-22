@@ -4,3 +4,6 @@ import TcpModel.Host
 import TcpModel.Spec
 import TcpModel.Closed
 import TcpModel.Run
+import TcpModel.LogFacts
+import TcpModel.ReceiveSim
+import TcpModel.Invariant
