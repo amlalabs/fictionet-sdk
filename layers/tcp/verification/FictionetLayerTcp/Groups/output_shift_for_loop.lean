@@ -31,10 +31,13 @@ public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Early_clear
 public import FictionetLayerTcp.Groups.arrive_Conn_sample
 public import FictionetLayerTcp.Groups.arrive_Conn_time_wait_again
+public import FictionetLayerTcp.Groups.Syns
+public import FictionetLayerTcp.Groups.addresses_of
+public import FictionetLayerTcp.Groups.OWED_MAX
 public import FictionetLayerTcp.Groups.Arrived
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.ends_of
-public import FictionetLayerTcp.Groups.addresses_of
+public import FictionetLayerTcp.Groups.ISS_PER_MS
 public import FictionetLayerTcp.Groups.Match
 public import FictionetLayerTcp.Groups.Tcp_owe
 public import FictionetLayerTcp.Groups.output_Conn_retransmit_timeout
@@ -266,45 +269,53 @@ def Tcp.take
   Std.U8)) (fictionet_corelayerRowsRConnInst : fictionet_core.layer.Rows R
   (conn.Conn B)) (self : Tcp B R)
   (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
-  (now : Std.U64) :
+  (syns : Syns) (now : Std.U64) :
   Result (Arrived × (Tcp B R))
   := do
-  let r ← fictionet_proto_tcp.segment.decode network bytes
-  match r with
-  | core.result.Result.Ok decoded =>
-    let i := Slice.len bytes
-    let seg ← arrive.seg_of decoded i
-    let ends ←
-      ends_of network decoded.fields.source_port
-        decoded.fields.destination_port
-    let o ←
-      Tcp.find coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        fictionet_corelayerRowsRConnInst self ends
-    match o with
-    | none =>
-      let r1 ← arrive.reset_for seg
-      let self1 ←
-        Tcp.owe coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          fictionet_corelayerRowsRConnInst self ends r1
-      ok (Arrived.Closed, self1)
-    | some «at» =>
-      let (o1, row_mut_back) ←
-        fictionet_corelayerRowsRConnInst.row_mut self.rows «at»
-      let (t, reply) ←
-        match o1 with
-        | none => let t1 := row_mut_back none
-                  ok (t1, arrive.Reply.None)
-        | some row =>
-          do
-          let (reply1, row1) ←
-            arrive_row coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst row decoded seg bytes ends now
-          let t1 := row_mut_back (some row1)
-          ok (t1, reply1)
-      let self1 ←
-        Tcp.owe coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          fictionet_corelayerRowsRConnInst { self with rows := t } ends reply
-      ok (Arrived.Row «at», self1)
-  | core.result.Result.Err _ => ok (Arrived.Dropped, self)
+  if self.owed_len = OWED_MAX
+  then ok (Arrived.Untaken, self)
+  else
+    let r ← fictionet_proto_tcp.segment.decode network bytes
+    match r with
+    | core.result.Result.Ok decoded =>
+      let i := Slice.len bytes
+      let seg ← arrive.seg_of decoded i
+      let b ← syn_ignored seg.flags syns network
+      if b
+      then ok (Arrived.Ignored, self)
+      else
+        let ends ←
+          ends_of network decoded.fields.source_port
+            decoded.fields.destination_port
+        let o ←
+          Tcp.find coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            fictionet_corelayerRowsRConnInst self ends
+        match o with
+        | none =>
+          let r1 ← arrive.reset_for seg
+          let self1 ←
+            Tcp.owe coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+              fictionet_corelayerRowsRConnInst self ends r1
+          ok (Arrived.Closed, self1)
+        | some «at» =>
+          let (o1, row_mut_back) ←
+            fictionet_corelayerRowsRConnInst.row_mut self.rows «at»
+          let (t, reply) ←
+            match o1 with
+            | none => let t1 := row_mut_back none
+                      ok (t1, arrive.Reply.None)
+            | some row =>
+              do
+              let (reply1, row1) ←
+                arrive_row coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst row decoded seg bytes ends now
+              let t1 := row_mut_back (some row1)
+              ok (t1, reply1)
+          let self1 ←
+            Tcp.owe coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+              fictionet_corelayerRowsRConnInst { self with rows := t } ends
+              reply
+          ok (Arrived.Row «at», self1)
+    | core.result.Result.Err _ => ok (Arrived.Dropped, self)
 
 end fictionet_layer_tcp

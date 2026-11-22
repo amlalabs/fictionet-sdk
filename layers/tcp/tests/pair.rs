@@ -2,7 +2,7 @@
 //! acknowledgments, and the close.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_layer_tcp::{Arrived, Conn, Ends, State, Tcp};
+use fictionet_layer_tcp::{Arrived, Conn, Ends, State, Syns, Tcp};
 use fictionet_proto_tcp::segment::Network;
 
 type Host = Tcp<Vec<u8>, Vec<Conn<Vec<u8>>>>;
@@ -43,6 +43,7 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
                     destination: B,
                 },
                 &out[..w.0],
+                Syns::Taken,
                 now,
             );
             moved = true;
@@ -62,6 +63,7 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
                     destination: A,
                 },
                 &out[..w.0],
+                Syns::Taken,
                 now,
             );
             moved = true;
@@ -159,6 +161,7 @@ fn segment_for_no_connection_is_reset() {
                 destination: B
             },
             &out[..w.0],
+            Syns::Taken,
             1
         ),
         Arrived::Closed
@@ -170,6 +173,7 @@ fn segment_for_no_connection_is_reset() {
             destination: A,
         },
         &out[..w.0],
+        Syns::Taken,
         1,
     );
     assert_eq!(a.rows[0].state, State::Closed);
@@ -203,9 +207,9 @@ fn early_text_is_held_until_the_gap_fills() {
         source: A,
         destination: B,
     };
-    b.take(&up, &out2[..n2], 2);
+    b.take(&up, &out2[..n2], Syns::Taken, 2);
     assert_eq!(b.rows[0].readable().0.len(), 0);
-    b.take(&up, &out1[..n1], 2);
+    b.take(&up, &out1[..n1], Syns::Taken, 2);
     let (x, y) = b.rows[0].readable();
     assert_eq!(x.len() + y.len(), 200);
     assert!(x[..100].iter().all(|&o| o == 1) && x[100..].iter().all(|&o| o == 2));
@@ -223,18 +227,18 @@ fn delayed_ack_waits_for_its_time_or_a_second_segment() {
     let mut out = vec![0u8; 1600];
     a.rows[0].send(&[1; 100]).unwrap();
     let (n, _) = a.pull(&mut out, 2).unwrap();
-    b.take(&up, &out[..n], 2);
+    b.take(&up, &out[..n], Syns::Taken, 2);
     assert!(b.pull(&mut out, 2).is_none(), "the ACK waits");
     a.rows[0].send(&[1; 100]).unwrap();
     let (n, _) = a.pull(&mut out, 3).unwrap();
-    b.take(&up, &out[..n], 3);
+    b.take(&up, &out[..n], Syns::Taken, 3);
     assert!(
         b.pull(&mut out, 3).is_some(),
         "the second segment is acknowledged at once"
     );
     a.rows[0].send(&[1; 100]).unwrap();
     let (n, _) = a.pull(&mut out, 4).unwrap();
-    b.take(&up, &out[..n], 4);
+    b.take(&up, &out[..n], Syns::Taken, 4);
     assert!(b.pull(&mut out, 4).is_none());
     assert!(b.pull(&mut out, 14).is_some(), "the delay ran out");
 }
@@ -273,7 +277,7 @@ fn isn_is_clock_plus_keyed_function() {
         source: A,
         destination: B,
     };
-    let _ = b.take(&net, &out[..len], 9);
+    let _ = b.take(&net, &out[..len], Syns::Taken, 9);
     let (len, _) = b.pull(&mut out, 9).unwrap();
     let back = Ends {
         network: Network::V4 {
@@ -326,11 +330,11 @@ fn window_scale_in_effect_only_if_both_sent_it() {
     let syn = fictionet_proto_tcp::segment::decode(&ends.network, &out[..n]).unwrap();
     let offered = syn.options.window_scale.expect("the SYN offers a shift");
     assert!(offered > 0);
-    let _ = b.take(&ends.network, &out[..n], 1);
+    let _ = b.take(&ends.network, &out[..n], Syns::Taken, 1);
     let (n, _) = b.pull(&mut out, 1).unwrap();
     let syn_ack = fictionet_proto_tcp::segment::decode(&back, &out[..n]).unwrap();
     assert_eq!(syn_ack.options.window_scale, Some(0));
-    let _ = a.take(&back, &out[..n], 1);
+    let _ = a.take(&back, &out[..n], Syns::Taken, 1);
     settle(&mut a, &mut b, 1);
     assert_eq!(b.rows[0].state, State::Established);
     assert_eq!(b.rows[0].agreed.send_shift, offered);
@@ -357,13 +361,13 @@ fn nagle_holds_the_short_rest() {
         source: A,
         destination: B,
     };
-    let _ = b.take(&source, &out[..n], 2);
+    let _ = b.take(&source, &out[..n], Syns::Taken, 2);
     let (n, _) = b.pull(&mut out, 2).unwrap();
     let back = Network::V4 {
         source: B,
         destination: A,
     };
-    let _ = a.take(&back, &out[..n], 2);
+    let _ = a.take(&back, &out[..n], Syns::Taken, 2);
     let (n, _) = a.pull(&mut out, 2).unwrap();
     assert_eq!(n, 32 + 12, "the rest, once the first is acknowledged");
 }
@@ -411,13 +415,13 @@ fn ack_after_timeout_covers_what_was_sent() {
     for _ in 0..3 {
         a.rows[0].send(&[5; 100]).unwrap();
         let (n, _) = a.pull(&mut out, 2).unwrap();
-        b.take(&up, &out[..n], 2);
+        b.take(&up, &out[..n], Syns::Taken, 2);
     }
     let (n, _) = b.pull(&mut out, 2).unwrap();
     let ack = out[..n].to_vec();
     let wake = a.earliest();
     a.tick(wake);
-    a.take(&down, &ack, wake);
+    a.take(&down, &ack, Syns::Taken, wake);
     assert_eq!(a.rows[0].send_queue(), 0, "all 300 octets acknowledged");
     assert_eq!(a.rows[0].send.una, a.rows[0].send.max);
 }
@@ -480,12 +484,12 @@ fn fin_again_restarts_time_wait() {
     let mut out = vec![0u8; 1600];
     let (n, _) = b.pull(&mut out, 4).unwrap();
     let fin = out[..n].to_vec();
-    a.take(&down, &fin, 4);
+    a.take(&down, &fin, Syns::Taken, 4);
     assert_eq!(a.rows[0].state, State::TimeWait);
     let (m, _) = a.pull(&mut out, 4).unwrap();
-    b.take(&up, &out[..m], 4);
+    b.take(&up, &out[..m], Syns::Taken, 4);
     let later = 4 + 200_000;
-    a.take(&down, &fin, later);
+    a.take(&down, &fin, Syns::Taken, later);
     assert!(a.pull(&mut out, later).is_some(), "the FIN is acknowledged");
     a.tick(4 + 2 * 120_000);
     assert_eq!(a.rows[0].state, State::TimeWait, "the timeout restarted");
@@ -576,10 +580,10 @@ fn zero_window_probes_back_off() {
             if n > 32 {
                 probes.push(now);
             }
-            let _ = b.take(&net, &out[..n], now);
+            let _ = b.take(&net, &out[..n], Syns::Taken, now);
             let mut back = vec![0u8; 1600];
             while let Some((m, net2)) = b.pull(&mut back, now) {
-                let _ = a.take(&net2, &back[..m], now);
+                let _ = a.take(&net2, &back[..m], Syns::Taken, now);
             }
         } else {
             now += 1;
@@ -596,4 +600,125 @@ fn zero_window_probes_back_off() {
             "each interval at least twice the last: {probes:?}"
         );
     }
+}
+
+/// While the host holds as many resets as it can, it takes no segment, so
+/// no reset it owes is lost (RFC 9293 section 3.10.7.1): the segment is
+/// left as one lost on the wire, and the next pull makes room.
+#[test]
+fn no_segment_is_taken_while_resets_fill_the_queue() {
+    let (mut a, mut b) = open_pair();
+    let mut c = host(1, 11);
+    let to_closed = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 20000,
+        remote_port: 81,
+    };
+    c.connect(0, to_closed, 2).unwrap();
+    let mut syn = vec![0u8; 1600];
+    let (n, up) = c.pull(&mut syn, 2).unwrap();
+    for _ in 0..fictionet_layer_tcp::OWED_MAX {
+        assert_eq!(b.take(&up, &syn[..n], Syns::Taken, 2), Arrived::Closed);
+    }
+    assert_eq!(b.take(&up, &syn[..n], Syns::Taken, 2), Arrived::Untaken);
+    a.rows[0].set_nagle_off();
+    a.rows[0].send(&[3; 50]).unwrap();
+    let mut text = vec![0u8; 1600];
+    let (m, up2) = a.pull(&mut text, 2).unwrap();
+    assert_eq!(b.take(&up2, &text[..m], Syns::Taken, 2), Arrived::Untaken);
+    assert_eq!(b.rows[0].readable().0.len(), 0, "the row saw nothing");
+    let mut out = vec![0u8; 1600];
+    assert_eq!(b.pull(&mut out, 2).unwrap().0, 20, "a reset goes");
+    assert_eq!(b.take(&up2, &text[..m], Syns::Taken, 2), Arrived::Row(0));
+    assert_eq!(b.rows[0].readable().0.len(), 50);
+}
+
+/// A SYN IP's facts have TCP ignore is dropped before any row sees it, with
+/// no reply (MUST-57, MUST-63); the same SYN taken opens the row in LISTEN.
+#[test]
+fn syn_ignored_by_the_address_rules_changes_nothing() {
+    let mut a = host(1, 1000);
+    let mut b = host(1, 900_000);
+    b.rows[0]
+        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .unwrap();
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 10000,
+        remote_port: 80,
+    };
+    a.connect(0, ends, 1).unwrap();
+    let mut syn = vec![0u8; 1600];
+    let (n, up) = a.pull(&mut syn, 1).unwrap();
+    assert_eq!(b.take(&up, &syn[..n], Syns::Ignored, 1), Arrived::Ignored);
+    assert_eq!(b.rows[0].state, State::Listen);
+    let mut out = vec![0u8; 1600];
+    assert!(b.pull(&mut out, 1).is_none(), "no reply");
+    assert_eq!(b.take(&up, &syn[..n], Syns::Taken, 1), Arrived::Row(0));
+    assert_eq!(b.rows[0].state, State::SynReceived);
+}
+
+/// The facts that have TCP ignore a SYN: IP's verdicts (a directed
+/// broadcast destination, a frame not sent to this host alone, a directed
+/// broadcast or anycast source), and a group address at either end.
+#[test]
+fn syns_follow_ip_facts() {
+    use fictionet_interface_datagrams::{Datagram, LinkCast, Specific};
+    use fictionet_layer_tcp::{ACK, SYN, syn_ignored, syns_of};
+    let mut header = [0u8; 20];
+    header[0] = 0x45;
+    let datagram = |packet| Datagram {
+        packet,
+        start: 20,
+        end: 20,
+        specific: Specific::Destination,
+        link: LinkCast::Unicast,
+        reply_allowed: true,
+        directed_broadcast: false,
+        source_directed_broadcast: false,
+        from_outside: true,
+        source_anycast: false,
+    };
+    let d = datagram(&header[..]);
+    assert_eq!(syns_of(&d), Syns::Taken);
+    let mut bcast = datagram(&header[..]);
+    bcast.directed_broadcast = true;
+    assert_eq!(syns_of(&bcast), Syns::Ignored);
+    let mut frame = datagram(&header[..]);
+    frame.link = LinkCast::Broadcast;
+    assert_eq!(syns_of(&frame), Syns::Ignored);
+    let mut source = datagram(&header[..]);
+    source.source_directed_broadcast = true;
+    assert_eq!(syns_of(&source), Syns::Ignored);
+    let mut anycast = datagram(&header[..]);
+    anycast.source_anycast = true;
+    assert_eq!(syns_of(&anycast), Syns::Ignored);
+    let unicast = Network::V4 {
+        source: A,
+        destination: B,
+    };
+    let to_group = Network::V4 {
+        source: A,
+        destination: 0xe000_0001,
+    };
+    let to_all = Network::V4 {
+        source: A,
+        destination: u32::MAX,
+    };
+    let from_group = Network::V6 {
+        source: 0xff02 << 112,
+        destination: 1,
+    };
+    assert!(!syn_ignored(SYN, Syns::Taken, &unicast));
+    assert!(syn_ignored(SYN, Syns::Ignored, &unicast));
+    assert!(syn_ignored(SYN, Syns::Taken, &to_group));
+    assert!(syn_ignored(SYN | ACK, Syns::Taken, &to_all));
+    assert!(syn_ignored(SYN, Syns::Taken, &from_group));
+    assert!(!syn_ignored(ACK, Syns::Ignored, &to_group), "only a SYN");
 }
