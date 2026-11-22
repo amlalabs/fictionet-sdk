@@ -62,8 +62,8 @@ theorem x_cache_view :
 def allOnes : Std.Array U8 4#usize := Std.Array.make 4#usize [255#u8, 255#u8, 255#u8, 255#u8]
 
 /-- IP's unit to the limited broadcast address. -/
-def toAll : fictionet_interface_packets.Frame Unit :=
-  { next_hop := .V4 allOnes, bytes := (), tos := 0#u8 }
+def toAll : fictionet_interface_packets.Frame Std.Usize :=
+  { next_hop := .V4 allOnes, bytes := 46#usize, tos := 0#u8 }
 
 /-- A buffer of 60 zero octets: the header's 14 and a 46-octet datagram. -/
 def buffer : Slice U8 := Slice.from (List.replicate 60 0#u8) (by simp only [List.length_replicate]; scalar_tac)
@@ -71,11 +71,11 @@ def buffer : Slice U8 := Slice.from (List.replicate 60 0#u8) (by simp only [List
 /-- Station X as RFC 826 sees it. -/
 def xStation : Link.Arp.Station := ⟨Link.Arp.hrdEthernet, xMac.toList, [(Link.Eth.etherTypeIPv4, xIp)]⟩
 
-theorem x_header : Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.header Mem x toAll =
-    ok (some ⟨HEADER, (), MIN_FRAME⟩) := by
+theorem x_header : Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal.header Mem x toAll =
+    ok (.Now ⟨HEADER, (), MIN_FRAME⟩) := by
   rw [LinkStationSend.header_eth _ _ _ rfl]
   rw [show toAll.next_hop = .V4 allOnes from rfl, LinkStationSend.destination_broadcast _ _ _ rfl]
-  simp only [Std.bind_ok]
+  simp [toAll, MTU, core.option.Option.is_some]
 
 theorem x_cache : ∀ n ∈ xCache.val, n.address.val ≠ 0 → x.now.val < n.until.val →
     ∀ b : Std.Array U8 4#usize, core.num.U32.from_be_bytes b = n.address →
@@ -90,7 +90,7 @@ theorem x_cache : ∀ n ∈ xCache.val, n.address.val ≠ 0 → x.now.val < n.un
   (witness := ⟨memory.Arrays, _, _, _, _, _, _, Mem, x, xCache, x_cache_view, 0#u64, toAll, allOnes,
     buffer, xStation, [], ⟨HEADER, (), MIN_FRAME⟩, rfl, rfl, x_header,
     by simp [buffer, HEADER], by simp [buffer], rfl, rfl, by decide, x_cache, trivial⟩)
-  (mutant Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.wrap :=
+  (mutant Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal.wrap :=
     fun {M A N O N6 R6 W} _ s _ _ out => ok (s, out))
   (refutes := fun claim => by
     obtain ⟨out', e, -, -, -, -, -, dst, src, -, how, -, ⟨-, -, -, -, -, -, pad, -, hwire⟩, -⟩ :=
@@ -106,7 +106,7 @@ theorem x_cache : ∀ n ∈ xCache.val, n.address.val ≠ 0 → x.now.val < n.un
     · simp only [allOnes, Std.Array.make, Std.Array.from_val, List.map_cons, List.map_nil, List.cons.injEq] at hab
       rw [← hab.1] at h14
       revert h14; decide)
-  (pin := 14286789684310123909)
+  (pin := 14177889400930000603)
 
 end LinkLayerAcceptance
 

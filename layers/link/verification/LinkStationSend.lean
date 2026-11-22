@@ -329,25 +329,36 @@ section Memory
 
 variable {M A N O N6 R6 W : Type} (mi : memory.Memory M A N O N6 R6 W)
 
-theorem header_eth (s : Link M A N O N6 R6 W) (rq : fictionet_interface_packets.Frame Unit)
+theorem header_eth (s : Link M A N O N6 R6 W) (rq : fictionet_interface_packets.Frame Std.Usize)
     (eth : s.medium = .Ethernet) :
-    Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.header mi s rq =
+    Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal.header mi s rq =
+      if rq.bytes > MTU then
+        ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.TooLarge)
+      else
       (do
         let o ← Link.destination mi s rq.next_hop
-        match o with
-        | none => ok none
-        | some _ => ok (some { len := HEADER, requested := (), least := MIN_FRAME })) := by
+        if core.option.Option.is_some o then
+          ok (fictionet_core.layer.Sending.Now
+            { len := HEADER, requested := (), least := MIN_FRAME })
+        else
+          let b ← match rq.next_hop with
+            | .V4 _ => ok true
+            | .V6 _ => ok false
+          if b && (s.addresses_len = 0#usize) then
+            ok (fictionet_core.layer.Sending.Never
+              fictionet_interface_datagrams.SendRefusal.LocalNetwork)
+          else ok fictionet_core.layer.Sending.Later) := by
   obtain ⟨medium, address, addresses, addresses_len, neighbours, keep_ms, nd, owed, owed_start,
     owed_len, now, due⟩ := s
   simp only at eth
   subst eth
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.header
+  unfold Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal.header
   simp only [Std.bind_tc_ok, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
   rfl
 
-theorem wrap_eth (s : Link M A N O N6 R6 W) (now : U64) (rq : fictionet_interface_packets.Frame Unit)
+theorem wrap_eth (s : Link M A N O N6 R6 W) (now : U64) (rq : fictionet_interface_packets.Frame Std.Usize)
     (out : Slice U8) (a : Std.Array U8 4#usize) (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V4 a) :
-    Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.wrap mi s now rq out =
+    Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal.wrap mi s now rq out =
       (do
         let o ← Link.destination mi s (.V4 a)
         match o with
@@ -360,7 +371,7 @@ theorem wrap_eth (s : Link M A N O N6 R6 W) (now : U64) (rq : fictionet_interfac
     owed_len, now', due⟩ := s
   simp only at eth
   subst eth
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.wrap
+  unfold Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal.wrap
   simp only [hop, Std.bind_tc_ok, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
   rfl
 
@@ -376,29 +387,32 @@ neighbour arena holds, in any memory `mi`. -/
 theorem wrap_sends {M A N O N6 R6 W : Type} (mi : memory.Memory M A N O N6 R6 W)
     (s : Link M A N O N6 R6 W) (v : Slice Neighbour)
     (hv : mi.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok v)
-    (now : U64) (rq : fictionet_interface_packets.Frame Unit)
+    (now : U64) (rq : fictionet_interface_packets.Frame Std.Usize)
     (a : Std.Array U8 4#usize) (out : Slice U8) (st : Link.Arp.Station) (tbl : Link.Arp.Table)
     (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
     (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V4 a)
-    (answered : Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.header mi s rq =
-      ok (some hd))
+    (answered : Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal.header mi s rq =
+      ok (.Now hd))
     (room : hd.len.val ≤ out.length) (fits : out.length ≤ 1514)
     (hrd : st.hrd = Link.Arp.hrdEthernet) (hw : st.hw = s.address.val.map Link.ofWire)
     (individual : (s.address.val.getD 0 0#u8).val % 2 = 0)
     (cache : ∀ n ∈ v.val, n.address.val ≠ 0 → s.now.val < n.until.val →
       ∀ b : Std.Array U8 4#usize, core.num.U32.from_be_bytes b = n.address →
         (⟨Link.Eth.etherTypeIPv4, b.val.map Link.ofWire, n.link.val.map Link.ofWire⟩ : Link.Arp.Entry) ∈ tbl) :
-    ∃ out', Link.Insts.Fictionet_coreLayerLayerFrameTupleDevice.wrap mi s now rq out =
+    ∃ out', Link.Insts.Fictionet_coreLayerLayerFrameUsizeDeviceSendRefusal.wrap mi s now rq out =
         ok (s, out') ∧ hd.len.val = 14 ∧ hd.least.val = 60 ∧ out'.length = out.length ∧
       out'.val.drop 14 = out.val.drop 14 ∧
       Link.Eth.SendsIpv4 st tbl ⟨a.val.map Link.ofWire, (out.val.drop 14).map Link.ofWire, rq.tos.val⟩
         (.frame (out'.val.map Link.ofWire ++ List.replicate (hd.least.val - out.length) 0)) := by
   obtain ⟨r, er, hr⟩ := ok_of_spec (destination_v4_spec mi s v hv a)
   rw [header_eth mi s rq eth, hop, er] at answered
+  split_ifs at answered with big
+  · simp at answered
   cases r with
-  | none => simp at answered
+  | none => simp [core.option.Option.is_some] at answered; split_ifs at answered <;> simp at answered
   | some x =>
-    simp only [Std.bind_tc_ok, Std.bind_ok, Result.ok.injEq, Option.some.injEq] at answered
+    simp only [core.option.Option.is_some, Std.bind_tc_ok, Std.bind_ok, Option.isSome_some,
+      ↓reduceIte, Result.ok.injEq, fictionet_core.layer.Sending.Now.injEq] at answered
     subst answered
     have h14 : (HEADER : Usize).val = 14 := by simp [HEADER]
     have h60 : (MIN_FRAME : Usize).val = 60 := by simp [MIN_FRAME]

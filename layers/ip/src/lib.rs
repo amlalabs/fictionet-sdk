@@ -92,16 +92,18 @@ pub const LENGTH_MAX: usize = 65_535;
 /// The longest payload of an IPv4 and an IPv6 datagram on a link of `mtu`:
 /// the length field's limit, and the MTU less the header.
 #[must_use]
-pub const fn payload_max(mtu: usize) -> (usize, usize) {
-    let v4 = mtu.saturating_sub(v4::HEADER);
-    let v6 = mtu.saturating_sub(v6::HEADER);
+pub const fn payload_limits(mtu: usize) -> (usize, usize) {
+    // Not named `v4` and `v6`: in the Lean translation a local named like
+    // a module hides the module.
+    let four = mtu.saturating_sub(v4::HEADER);
+    let six = mtu.saturating_sub(v6::HEADER);
     (
-        if v4 < LENGTH_MAX - v4::HEADER {
-            v4
+        if four < LENGTH_MAX - v4::HEADER {
+            four
         } else {
             LENGTH_MAX - v4::HEADER
         },
-        if v6 < LENGTH_MAX { v6 } else { LENGTH_MAX },
+        if six < LENGTH_MAX { six } else { LENGTH_MAX },
     )
 }
 
@@ -248,7 +250,7 @@ impl<M: Memory> Host<M> {
             identification: 0,
             limit: Limit::new(),
             icmp: owed,
-            payload_max: payload_max(config.mtu),
+            payload_max: payload_limits(config.mtu),
         };
         host.v4.as_mut().fill(NO_CIDR4);
         host.v6.as_mut().fill(NO_CIDR6);
@@ -507,7 +509,7 @@ impl<M: Memory> Ip<M> {
     /// Forgets the routes looked up, after a change to the configuration.
     pub const fn configured(&mut self) {
         self.host.last4 = (0, None);
-        self.host.payload_max = payload_max(self.host.config.mtu);
+        self.host.payload_max = payload_limits(self.host.config.mtu);
     }
 
     /// Ends every reassembly whose deadline has come by `now` (RFC 1122
