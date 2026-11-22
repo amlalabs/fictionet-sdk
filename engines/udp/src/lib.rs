@@ -1,7 +1,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
-// Aeneas emits axioms for integer TryFrom. The checksum deliberately
-// extracts 16-bit words, and the send path bounds the header length.
+// Aeneas emits axioms for integer TryFrom. The send path bounds the
+// options' length.
 #![allow(clippy::cast_possible_truncation)]
 // Aeneas leaves Option::map_or and Option::map_or_else opaque.
 #![allow(clippy::option_if_let_else)]
@@ -39,7 +39,6 @@
 //! data. A SEND takes its packet when it is recorded, so what the engine
 //! shows IP it can always give.
 
-use fictionet_codec::checksum::internet;
 pub use fictionet_core::Address;
 pub use fictionet_core::endpoints::Ip;
 use fictionet_core::endpoints::{PortRange, Suitable, port_hash, select_port};
@@ -55,6 +54,7 @@ pub use fictionet_interface_datagrams_with_ports::{
     BindOutcome, BindRefusal, BindRequest, Delivered, FromUdp, IpAddrs, ReceivePort, SendOutcome,
     SendRefusal, ToUdp,
 };
+use fictionet_proto_udp::datagram::{self, Addresses, Checksum, Refusal};
 use fictionet_proto_udp::udp::{self, HEADER_LEN};
 
 mod kept;
@@ -122,6 +122,43 @@ fn copied<K: Packets>(packets: &mut K, octets: &[u8]) -> Option<K::Packet> {
 /// Whether `a` and `b` are both IPv4 or both IPv6.
 const fn same_family(a: &Address, b: &Address) -> bool {
     a.is_v4() == b.is_v4()
+}
+
+/// The addresses of the pseudo-header of a datagram from `source` to
+/// `destination`, or `None` when they belong to different IP families.
+const fn pseudo_addresses(source: &Address, destination: &Address) -> Option<Addresses> {
+    match source {
+        Address::V4(s) => match destination {
+            Address::V4(d) => Some(Addresses::V4 {
+                source: *s,
+                destination: *d,
+            }),
+            Address::V6(_) => None,
+        },
+        Address::V6(s) => match destination {
+            Address::V6(d) => Some(Addresses::V6 {
+                source: *s,
+                destination: *d,
+            }),
+            Address::V4(_) => None,
+        },
+    }
+}
+
+/// The source of a datagram between `addresses`.
+const fn source_of(addresses: &Addresses) -> Address {
+    match addresses {
+        Addresses::V4 { source, .. } => Address::V4(*source),
+        Addresses::V6 { source, .. } => Address::V6(*source),
+    }
+}
+
+/// The destination of a datagram between `addresses`.
+const fn destination_of(addresses: &Addresses) -> Address {
+    match addresses {
+        Addresses::V4 { destination, .. } => Address::V4(*destination),
+        Addresses::V6 { destination, .. } => Address::V6(*destination),
+    }
 }
 
 /// Why the engine discarded a datagram, an ICMP error or a send waiting
@@ -235,10 +272,8 @@ pub(crate) enum OwedIp<B> {
         /// The packet the datagram is written into, its length the
         /// datagram's.
         packet: B,
-        /// The source chosen.
-        source: Address,
-        /// The destination.
-        destination: Address,
+        /// The source chosen and the destination, of one family.
+        addresses: Addresses,
         /// The Source Port.
         src_port: u16,
         /// The Destination Port.
@@ -296,38 +331,6 @@ pub struct Udp<M: Memory> {
     drops: [u64; DROP_REASONS],
 }
 
-/// The sum of the 16-bit words of an address, as plain numbers; the
-/// pseudo-header's order does not change a one's complement sum.
-const fn address_words(address: &Address) -> u64 {
-    match address {
-        Address::V4(a) => {
-            let a = u32::from_be_bytes(*a);
-            ((a >> 16) as u64) + ((a & 0xffff) as u64)
-        }
-        Address::V6(a) => {
-            let a = &u128::from_be_bytes(*a);
-            ((*a >> 112) as u64 & 0xffff)
-                + ((*a >> 96) as u64 & 0xffff)
-                + ((*a >> 80) as u64 & 0xffff)
-                + ((*a >> 64) as u64 & 0xffff)
-                + ((*a >> 48) as u64 & 0xffff)
-                + ((*a >> 32) as u64 & 0xffff)
-                + ((*a >> 16) as u64 & 0xffff)
-                + (*a as u64 & 0xffff)
-        }
-    }
-}
-
-/// Folds every carry above 16 bits back in (RFC 1071 4.1). Three folds
-/// take any sum below 2^40 to 16 bits; a sum that is not zero stays not
-/// zero, as with adds with end-around carry.
-const fn fold(sum: u64) -> u16 {
-    let once = (sum & 0xffff) + (sum >> 16);
-    let twice = (once & 0xffff) + (once >> 16);
-    let thrice = (twice & 0xffff) + (twice >> 16);
-    thrice as u16
-}
-
 /// The most octets of options IP takes, all an IPv4 header holds (RFC 791
 /// 3.1).
 const OPTIONS_BYTES_MAX: usize = 40;
@@ -335,33 +338,6 @@ const OPTIONS_BYTES_MAX: usize = 40;
 /// A 16-bit field from its two octets, high first (network order).
 fn word(high: u8, low: u8) -> u16 {
     u16::from(high) * 256 + u16::from(low)
-}
-
-/// The checksum of a datagram from `source` to `destination` with these
-/// header fields and data: the one's complement of the one's complement
-/// sum of the pseudo-header (RFC 768; RFC 8200 8.1, whose 32-bit length
-/// and next header add the same words), the header and the data, padded
-/// at the end.
-fn checksum(
-    source: &Address,
-    destination: &Address,
-    ports: (u16, u16),
-    length: u16,
-    field: u16,
-    data: &[u8],
-) -> u16 {
-    // The data's sum, its odd last octet padded; it starts at an even
-    // place, after the pseudo-header and the header.
-    let data_sum = !internet(data);
-    let words = address_words(source)
-        + address_words(destination)
-        + 17
-        + 2 * u64::from(length)
-        + u64::from(ports.0)
-        + u64::from(ports.1)
-        + u64::from(field)
-        + u64::from(data_sum);
-    !fold(words)
 }
 
 /// A whole header is present and its Checksum field is zero, whatever its
@@ -382,24 +358,6 @@ fn ipv6_zero_checksum(source: &Address, bytes: &[u8]) -> bool {
         return false;
     }
     zero_checksum_field(bytes)
-}
-
-/// The header of a datagram: `Short` below 8 octets, `BadLength` for a
-/// Length below 8 (RFC 768 Fields).
-fn header(bytes: &[u8]) -> Result<udp::Header, DropReason> {
-    if bytes.len() < HEADER_LEN {
-        return Err(DropReason::Short);
-    }
-    let found = udp::Header::new(
-        word(bytes[0], bytes[1]),
-        word(bytes[2], bytes[3]),
-        word(bytes[4], bytes[5]),
-        word(bytes[6], bytes[7]),
-    );
-    if usize::from(found.length.get()) < HEADER_LEN {
-        return Err(DropReason::BadLength);
-    }
-    Ok(found)
 }
 
 /// The IPv4 address in the four octets of `bytes` from `at`.
@@ -533,7 +491,7 @@ impl<M: Memory> Udp<M> {
     pub fn set_ip(&mut self, ip: M::Ip) {
         self.ip = ip;
         let kept = match &self.pending {
-            Some(OwedIp::Send { source, .. }) => self.ip.is_local(source),
+            Some(OwedIp::Send { addresses, .. }) => self.ip.is_local(&source_of(addresses)),
             _ => true,
         };
         if kept {
@@ -571,38 +529,28 @@ impl<M: Memory> Udp<M> {
         destination: &Address,
         bytes: &[u8],
     ) -> Result<udp::Header, DropReason> {
-        if !same_family(source, destination) {
+        let Some(addresses) = pseudo_addresses(source, destination) else {
             return Err(DropReason::FamilyMismatch);
-        }
+        };
         if ipv6_zero_checksum(source, bytes) {
             return Err(DropReason::Ipv6ZeroChecksum);
         }
         if source.is_group() {
             return Err(DropReason::InvalidSource);
         }
-        let found = header(bytes)?;
-        let length = usize::from(found.length.get());
-        if bytes.len() < length {
-            return Err(DropReason::BadLength);
-        }
-        if found.checksum.get() == 0 {
+        let found = match datagram::read(bytes) {
+            Ok(found) => found,
+            Err(Refusal::Short) => return Err(DropReason::Short),
+            Err(Refusal::Length | Refusal::Exceeds) => return Err(DropReason::BadLength),
+        };
+        if found.header.checksum.get() == 0 {
             if self.config.require_checksum {
                 return Err(DropReason::NoChecksum);
             }
-            return Ok(found);
+            return Ok(found.header);
         }
-        let data = &bytes[HEADER_LEN..length];
-        let ports = (found.source.get(), found.destination.get());
-        if checksum(
-            source,
-            destination,
-            ports,
-            found.length.get(),
-            found.checksum.get(),
-            data,
-        ) == 0
-        {
-            Ok(found)
+        if datagram::verify(&addresses, found.octets) {
+            Ok(found.header)
         } else {
             Err(DropReason::BadChecksum)
         }
@@ -1256,31 +1204,26 @@ impl<M: Memory> Udp<M> {
         }
     }
 
-    /// Writes the datagram from `source` to `destination` into `out`: the
-    /// header, the data fitting the Length field, and the checksum. A
-    /// computed zero goes out as all ones; with checksums off, which only
-    /// IPv4 allows, the field is zero (RFC 768, RFC 8200 8.1).
+    /// Writes the datagram between `addresses` into `out`: the data, then
+    /// the header in front of it with the checksum. A computed zero goes
+    /// out as all ones; with checksums off, which only IPv4 allows, the
+    /// field is zero (RFC 768, RFC 8200 8.1). `fits` kept the datagram
+    /// within Length.
     fn write(
-        source: &Address,
-        destination: &Address,
+        addresses: &Addresses,
         ports: (u16, u16),
         checksum_off: bool,
         data: &[u8],
         out: &mut [u8],
     ) {
-        let length = (data.len() + HEADER_LEN) as u16;
-        let field = if checksum_off & destination.is_v4() {
-            0
+        let length = HEADER_LEN + data.len();
+        out[HEADER_LEN..length].copy_from_slice(data);
+        let checksum = if checksum_off & matches!(addresses, Addresses::V4 { .. }) {
+            Checksum::Omitted
         } else {
-            let computed = checksum(source, destination, ports, length, 0, data);
-            if computed == 0 { 0xffff } else { computed }
+            Checksum::Computed
         };
-        let [p0, p1] = ports.0.to_be_bytes();
-        let [p2, p3] = ports.1.to_be_bytes();
-        let [l0, l1] = length.to_be_bytes();
-        let [c0, c1] = field.to_be_bytes();
-        out[..HEADER_LEN].copy_from_slice(&[p0, p1, p2, p3, l0, l1, c0, c1]);
-        out[HEADER_LEN..HEADER_LEN + data.len()].copy_from_slice(data);
+        let _ = datagram::write(addresses, ports.0, ports.1, checksum, &mut out[..length]);
     }
 
     /// What is owed to IP, built as IP pulls it: a SEND is written into
@@ -1303,8 +1246,7 @@ impl<M: Memory> Udp<M> {
             }
             OwedIp::Send {
                 mut packet,
-                source,
-                destination,
+                addresses,
                 src_port,
                 dst_port,
                 data,
@@ -1319,8 +1261,7 @@ impl<M: Memory> Udp<M> {
                 let out = packet.as_mut();
                 out[..n].copy_from_slice(options.as_ref());
                 Self::write(
-                    &source,
-                    &destination,
+                    &addresses,
                     (src_port, dst_port),
                     checksum_off,
                     data.as_ref(),
@@ -1328,8 +1269,8 @@ impl<M: Memory> Udp<M> {
                 );
                 self.verdict_turn = true;
                 Some(Down(datagrams::Request::Send(datagrams::IpSend {
-                    source,
-                    destination,
+                    source: source_of(&addresses),
+                    destination: destination_of(&addresses),
                     protocol: 17,
                     tos,
                     hop_limit: ttl,
@@ -1352,6 +1293,10 @@ impl<M: Memory> Udp<M> {
                 self.answer = Some(Answer::Refused(e));
                 return;
             }
+        };
+        let Some(addresses) = pseudo_addresses(&source, &req.destination) else {
+            self.answer = Some(Answer::Refused(SendRefusal::FamilyMismatch));
+            return;
         };
         // The packet is taken now, so what is owed to IP can always be
         // given when IP pulls it.
@@ -1377,8 +1322,7 @@ impl<M: Memory> Udp<M> {
         });
         self.pending = Some(OwedIp::Send {
             packet,
-            source,
-            destination: req.destination,
+            addresses,
             src_port: req.src_port,
             dst_port: req.dst_port,
             data: req.data,

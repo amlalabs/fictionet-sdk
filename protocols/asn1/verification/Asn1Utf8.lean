@@ -568,7 +568,7 @@ theorem text_finish_eq (a : Bool) :
 /-- A step that keeps what `abs` reads of the state `content_byte` leaves. -/
 theorem step_abs (t : asn1.Tag) (p : List U8) (s : asn1.Check) (b : U8)
     (hb : Base t p s) (hr : s.result = .Ok ()) (hcls : t.class = .Universal)
-    (hlen : p.length < 1048576) (r : core.result.Result Unit asn1.Error) (s1 : asn1.Check)
+    (r : core.result.Result Unit asn1.Error) (s1 : asn1.Check)
     (hc : asn1.Check.content_byte s b .Der = ok (r, s1))
     (htag : s1.tag = s.tag) (hcount : s1.count = s.count) (hfirst : s1.first = s.first)
     (hlast : s1.last = s.last) :
@@ -586,7 +586,7 @@ theorem step_abs (t : asn1.Tag) (p : List U8) (s : asn1.Check) (b : U8)
     have hb1 : Base t p s1 :=
       ⟨by rw [htag, hb.tag], by rw [hcount, hb.count], fun x hx => by rw [hfirst]; exact hb.first x hx,
         fun x hx => by rw [hlast]; exact hb.last x hx⟩
-    obtain ⟨n, hn, hfb⟩ := finish_byte_ok s1 b (by rw [hb1.count]; exact hlen)
+    obtain ⟨n, hn, hfb⟩ := finish_byte_ok s1 b
     simp only [hfb, bind_tc_ok, bind_ok]
     exact ⟨_, rfl, rfl, by refine base_snoc t p s1 b n hb1 hn _ ?_ ?_ ?_ ?_ <;> rfl, rfl⟩
 
@@ -601,21 +601,21 @@ def ubad (p : List U8) (b : U8) : Prop := ∃ st, urun u0 (p.map (·.val)) = som
 def UEnd (c : List U8) : Prop := ∃ st, urun u0 (c.map (·.val)) = some st ∧ st.need = 0
 
 theorem utf8_run (t : asn1.Tag) (hcls : t.class = .Universal) (hn : t.number = 12#u32)
-    (c : List U8) (hc : c.length ≤ 1048576) :
+    (c : List U8) :
     (do let s ← asn1.Check.new t
         let s ← c.foldlM stepF s
         finishF s) =
       ok (if AllGood ubad [] c then (if UEnd c then .Ok () else .Err .Charset)
         else .Err .Charset) := by
-  refine run_eq 1048576 t c hc _ rfl
+  refine run_eq t c _ rfl
     (fun p s => Base t p s ∧ urun u0 (p.map (·.val)) = some (abs s) ∧
       (s.code.val + 1) * 64 ^ s.digits.val ≤ 2 ^ 21 ∧ s.digits.val ≤ 3) ubad .Charset ?_
     ⟨base_init t _ rfl rfl, rfl, by simp, by simp⟩ rfl _ ?_
-  · intro p s b hp ⟨hb, hu, hbd, hd⟩ hr
+  · intro p s b ⟨hb, hu, hbd, hd⟩ hr
     have hc' := content_utf8 s b (by rw [hb.tag]; exact hn)
     obtain ⟨r, s1, he, h1, h2, h3, h4, hnone, hsome⟩ := utf8_eq s b hbd hd
     rw [he] at hc'
-    have hst := step_abs t p s b hb hr hcls hp r s1 hc' h1 h2 h3 h4
+    have hst := step_abs t p s b hb hr hcls r s1 hc' h1 h2 h3 h4
     constructor
     · rintro ⟨st, hst', hbad⟩
       rw [hu] at hst'
@@ -678,7 +678,7 @@ theorem utf8_spec (c : List U8) :
     exact ⟨allGood_of_urun c _ h, _, h, rfl⟩
 
 /-- X.690 8.23.10 and X.680 41, receiver side, for UTF8String contents of a
-primitive DER encoding of up to `MAX_INPUT` (1 MiB) octets. The translated
+primitive DER encoding of any length. The translated
 contents check, run as `Check::step` runs it and closed with `finish`,
 accepts exactly the contents `Asn1Spec.PrimDecodes` gives a value (UTF-8 in
 the fewest octets of characters ISO/IEC 10646:2003 allocates, with no
@@ -686,7 +686,7 @@ escape sequence), and when it refuses them its error names the rule
 `Asn1Spec.PrimError` says they break. -/
 theorem utf8_decode_rfc (k : Asn1Spec.PrimKind) (hk : k = .string .utf8)
     (t : asn1.Tag) (hcls : t.class = .Universal) (hnum : t.number.val = k.tagNumber)
-    (c : List U8) (hc : c.length ≤ 1048576) :
+    (c : List U8) :
     ∃ r, (do let s ← asn1.Check.new t
              let s ← c.foldlM (fun (s : asn1.Check) (b : U8) => match s.result with
                | .Ok () => do
@@ -711,7 +711,7 @@ theorem utf8_decode_rfc (k : Asn1Spec.PrimKind) (hk : k = .string .utf8)
          | _ => False) := by
   subst hk
   exact kind_result _ c _ _ .Charset _ (utf8_spec c) (fun e' he' => he') _
-    (utf8_run t hcls (UScalar.eq_of_val_eq hnum) c hc)
+    (utf8_run t hcls (UScalar.eq_of_val_eq hnum) c)
 
 end
 

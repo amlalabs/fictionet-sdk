@@ -15,10 +15,6 @@ pub const MAX_INPUT: usize = 1_048_576;
 pub const MAX_DEPTH: usize = 32;
 /// Maximum number of octets in the long form of a definite length.
 pub const MAX_LENGTH_OCTETS: usize = 4;
-/// Maximum encoded object identifier length, in bytes.
-pub const MAX_OID_LEN: usize = 255;
-/// Maximum encoded time length, in bytes.
-pub const MAX_TIME_LEN: usize = 64;
 /// Capacity of the header emitter buffer, in bytes.
 pub const HEADER_ROOM: usize = 16;
 pub use fictionet_codec::ber::Extent as Length;
@@ -575,7 +571,8 @@ impl Check {
             return Ok(());
         }
         self.content_byte(byte, rules)?;
-        self.finish_byte(byte)
+        self.finish_byte(byte);
+        Ok(())
     }
 
     /// Checks one contents octet against the rule of the element's universal
@@ -598,21 +595,20 @@ impl Check {
         }
     }
 
-    fn finish_byte(&mut self, byte: u8) -> Result<(), Error> {
+    /// Keeps the first and last octets and counts the octets. The checks
+    /// compare the count only with 0 and 1, so it stops at `usize::MAX`
+    /// instead of refusing longer contents.
+    const fn finish_byte(&mut self, byte: u8) {
         if self.count == 0 {
             self.first = byte;
         }
         self.last = byte;
-        self.count = self.count.checked_add(1).ok_or(Error::TooLong)?;
-        Ok(())
+        self.count = self.count.saturating_add(1);
     }
 
     /// X.690 8.19.2: each subidentifier ends at an octet with bit 8 clear,
     /// and its leading octet is not 80 hex.
     const fn oid_byte(&mut self, byte: u8) -> Result<(), Error> {
-        if self.count >= MAX_OID_LEN {
-            return Err(Error::Oid);
-        }
         if (byte == 128) & !self.continued {
             return Err(Error::Oid);
         }
@@ -709,9 +705,6 @@ impl Check {
     }
 
     fn time_byte(&mut self, byte: u8, rules: Rules) -> Result<(), Error> {
-        if self.count >= MAX_TIME_LEN {
-            return Err(Error::Time);
-        }
         let utc = self.tag.number == 23;
         if (byte >= b'0') & (byte <= b'9') {
             return self.time_digit(byte, utc);
@@ -723,7 +716,10 @@ impl Check {
         match self.time_phase {
             0 => self.date_digit(digit, utc),
             1 => {
-                self.fraction = self.fraction.checked_add(1).ok_or(Error::Time)?;
+                // X.680 46.3: a fraction has any number of digits; only
+                // whether it has one matters, so the count stops at
+                // usize::MAX.
+                self.fraction = self.fraction.saturating_add(1);
                 Ok(())
             }
             2 => self.offset_digit(digit),
@@ -1835,11 +1831,12 @@ mod tests {
         Ok(())
     }
     #[test]
-    fn oid_arcs_are_minimal_complete_and_bounded() -> Result<(), Error> {
+    fn oid_arcs_are_minimal_and_complete() -> Result<(), Error> {
         for bytes in [&[][..], &[128, 0], &[42, 128, 0], &[42, 129], &[255; 20]] {
             refused(element(Tag::OID, bytes), Rules::Ber)?;
         }
-        refused(element(Tag::OID, &[42; MAX_OID_LEN + 1]), Rules::Der)?;
+        // X.690 8.19 sets no limit on the number of subidentifiers.
+        roundtrip(element(Tag::OID, &[42; 4096]), Rules::Der)?;
         let mut largest = emit_in(
             fictionet_codec::ber::PutBase128::new(u128::MAX, u128::MAX).map_err(|_| Error::Oid)?,
             1,
@@ -2024,6 +2021,9 @@ mod tests {
         ] {
             roundtrip(element(Tag::GENERALIZED_TIME, text), Rules::Der)?;
         }
+        // X.680 46.3: a fraction of a second to any degree of accuracy.
+        let long = [&b"20240229120000."[..], &[b'1'; 200], b"Z"].concat();
+        roundtrip(element(Tag::GENERALIZED_TIME, &long), Rules::Der)?;
         Ok(())
     }
     #[test]
