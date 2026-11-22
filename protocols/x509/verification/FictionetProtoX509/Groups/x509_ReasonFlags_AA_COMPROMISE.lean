@@ -18,9 +18,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::ReasonFlags}::AA_COMPROMISE]
     Source: 'protocols/x509/src/x509.rs'
