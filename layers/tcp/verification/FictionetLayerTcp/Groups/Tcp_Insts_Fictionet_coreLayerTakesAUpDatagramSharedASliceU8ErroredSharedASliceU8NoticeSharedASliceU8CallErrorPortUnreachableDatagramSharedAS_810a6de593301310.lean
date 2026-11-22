@@ -3,10 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
 public import FictionetCore.Groups.layer_NoUnit
-public import FictionetInterfaceDatagrams.Groups.Control
 public import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_addresses
 public import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_datagram
-public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetInterfaceDatagrams.Groups.Errored
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
@@ -21,9 +20,9 @@ public import FictionetLayerTcp.Groups.user_Conn_abort_refusal
 public import FictionetLayerTcp.Groups.output_shift_for_loop
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerHoldsTuple_release
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendTupleTuple_header
-public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageNoticeSharedASliceU8CallErrorPortUnreachab_3863e7f74365f7b1
-public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageNoticeSharedASliceU8CallErrorPortUnreachab_640818c902871c06
-public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageNoticeSharedASliceU8CallErrorPortUnreachab_3a1127b24f3ded9b
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedAS_33b0506a356559df
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedAS_2553672f19aba034
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedAS_bba9ae4f8569f611
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,19 +40,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::{impl fictionet_core::layer::Takes<'a, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::TransportError<&'a [u8], fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_streams::Notice<&'a [u8], fictionet_layer_tcp::user::CallError>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>, fictionet_layer_tcp::user::CallError, fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<(), ()>, ()> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::arrive]:
+/-- [fictionet_layer_tcp::{impl fictionet_core::layer::Takes<'a, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::Errored<&'a [u8]>>, fictionet_interface_streams::Notice<&'a [u8], fictionet_layer_tcp::user::CallError>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>, fictionet_layer_tcp::user::CallError, fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<(), ()>, ()> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::arrive]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def
-  Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageNoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendTupleTupleTuple.arrive
+  Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendTupleTupleTuple.arrive
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
   : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
   Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
   (now : Std.U64)
   (below : fictionet_interface_datagrams.Up
   (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-  (fictionet_interface_datagrams.TransportError (Slice Std.U8)
-  fictionet_interface_datagrams.IcmpMessage)) :
+  (fictionet_interface_datagrams.Errored (Slice Std.U8))) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_streams.Notice
     (Slice Std.U8) user.CallError)
     (fictionet_interface_datagrams.PortUnreachable
@@ -74,8 +72,8 @@ def
           fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d
         let (_, self1) ← Tcp.take memoryMemoryInst self network s now
         ok (fictionet_core.layer.Arrival.Done, self1)
-    | fictionet_interface_datagrams.Upward.Error _ te =>
-      let self1 ← Tcp.report memoryMemoryInst self te
+    | fictionet_interface_datagrams.Upward.Error _ e =>
+      let self1 ← Tcp.report memoryMemoryInst self e
       ok (fictionet_core.layer.Arrival.Done, self1)
     | fictionet_interface_datagrams.Upward.None =>
       ok (fictionet_core.layer.Arrival.Done, self)
@@ -90,18 +88,17 @@ def
   | fictionet_interface_datagrams.Up.RefusedSetting _ _ =>
     ok (fictionet_core.layer.Arrival.Done, self)
 
-/-- Trait implementation: [fictionet_layer_tcp::{impl fictionet_core::layer::Takes<'a, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::TransportError<&'a [u8], fictionet_interface_datagrams::IcmpMessage>>, fictionet_interface_streams::Notice<&'a [u8], fictionet_layer_tcp::user::CallError>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>, fictionet_layer_tcp::user::CallError, fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<(), ()>, ()> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}]
+/-- Trait implementation: [fictionet_layer_tcp::{impl fictionet_core::layer::Takes<'a, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::Errored<&'a [u8]>>, fictionet_interface_streams::Notice<&'a [u8], fictionet_layer_tcp::user::CallError>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>, fictionet_layer_tcp::user::CallError, fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<(), ()>, ()> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}]
     Source: 'layers/tcp/src/lib.rs' -/
 @[reducible]
 def
-  Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageNoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendTupleTupleTuple
+  Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendTupleTupleTuple
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
   : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
   Clause0_Owed) : fictionet_core.layer.Takes (Tcp M Clause0_Buffer Clause0_Rows
   Clause0_Owed) (fictionet_interface_datagrams.Up
   (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-  (fictionet_interface_datagrams.TransportError (Slice Std.U8)
-  fictionet_interface_datagrams.IcmpMessage))
+  (fictionet_interface_datagrams.Errored (Slice Std.U8)))
   (fictionet_interface_streams.Notice (Slice Std.U8) user.CallError)
   (fictionet_interface_datagrams.PortUnreachable
   (fictionet_interface_datagrams.Datagram (Slice Std.U8))) user.CallError
@@ -111,16 +108,16 @@ def
     memoryMemoryInst
   HoldsInst := Tcp.Insts.Fictionet_coreLayerHoldsTuple memoryMemoryInst
   arrive :=
-    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageNoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendTupleTupleTuple.arrive
+    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendTupleTupleTuple.arrive
     memoryMemoryInst
   refused :=
-    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageNoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendTupleTupleTuple.refused
+    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendTupleTupleTuple.refused
     memoryMemoryInst
   held :=
-    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageNoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendTupleTupleTuple.held
+    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendTupleTupleTuple.held
     memoryMemoryInst
   held_refused :=
-    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8TransportErrorSharedASliceU8IcmpMessageNoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendTupleTupleTuple.held_refused
+    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendTupleTupleTuple.held_refused
     memoryMemoryInst
 }
 

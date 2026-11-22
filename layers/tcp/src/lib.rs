@@ -47,14 +47,12 @@ use fictionet_core::ChaCha20;
 use fictionet_core::endpoints::isn_hash;
 use fictionet_core::layer::Rows;
 use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Takes};
-use fictionet_interface_datagrams::{
-    Datagram, IcmpMessage, IpSend, PortUnreachable, TransportError, Up, Upward,
-};
+use fictionet_interface_datagrams::{Datagram, Errored, IpSend, PortUnreachable, Up, Upward};
 use fictionet_interface_streams::{Call, Notice};
 
-/// What IP hands TCP: a datagram in the packet it came in, or an ICMP
-/// error.
-pub type FromIp<'a> = Up<Datagram<&'a [u8]>, TransportError<&'a [u8], IcmpMessage>>;
+/// What IP hands TCP: a datagram, or an ICMP error, in the packet it came
+/// in.
+pub type FromIp<'a> = Up<Datagram<&'a [u8]>, Errored<&'a [u8]>>;
 
 /// TCP's SEND to IP, the segment written in place behind IP's header.
 pub type ToIp = IpSend<(), ()>;
@@ -401,8 +399,8 @@ impl<M: Memory> Tcp<M> {
         None
     }
 
-    /// An ICMP error `e` about a segment this host sent, read in `packet`,
-    /// the packet it came in: for the connection that sent it (RFC 1122
+    /// An ICMP error `e` about a segment this host sent, read in the packet
+    /// it came in: for the connection that sent it (RFC 1122
     /// section 4.2.3.9: "TCP MUST act on an ICMP error message passed up
     /// from the IP layer, directing it to the connection that created the
     /// error"), found by the quoted header's addresses and the quoted
@@ -410,12 +408,12 @@ impl<M: Memory> Tcp<M> {
     /// number (RFC 792 quotes eight octets).
     #[cold]
     #[inline(never)]
-    pub fn report(&mut self, e: TransportError<&[u8], IcmpMessage>) {
-        let quoted = e.quoted;
+    pub fn report(&mut self, e: Errored<&[u8]>) {
+        let quoted = e.quoted();
         if quoted.len() < 8 {
             return;
         }
-        let Some((source, destination)) = quoted_ends(e.original_header) else {
+        let Some((source, destination)) = quoted_ends(e.original_header()) else {
             return;
         };
         let Some(network) = network_of(source, destination) else {
@@ -433,9 +431,10 @@ impl<M: Memory> Tcp<M> {
         let Some(at) = self.connection(&ends) else {
             return;
         };
-        let v6 = matches!(e.control.source, Address::V6(_));
+        let message = e.message();
+        let v6 = e.ipv6();
         if let Some(row) = self.rows.row_mut(at)
-            && matches!(row.icmp_error(e.message, v6, quoted_seq), Effect::Abort)
+            && matches!(row.icmp_error(message, v6, quoted_seq), Effect::Abort)
         {
             // A hard error in SYN-SENT: the connection is aborted (RFC 1122
             // section 4.2.3.9); in SYN-SENT ABORT sends nothing.

@@ -1,11 +1,8 @@
 //! IPv4 (RFC 791, RFC 1122 section 3.2) and `ICMPv4` (RFC 792).
 
 use fictionet_codec::checksum::internet;
-use fictionet_core::Address;
 use fictionet_core::layer::Arrival;
-use fictionet_interface_datagrams::{
-    Control, Datagram, IcmpMessage, Specific, TransportError, Up, Upward,
-};
+use fictionet_interface_datagrams::{Datagram, Errored, Specific, Up, Upward};
 use fictionet_interface_packets::{LinkCast, Taken};
 
 use crate::reasm::{Key, Overlaps, Phase, Reasm, Version, ecn_of};
@@ -367,28 +364,17 @@ fn quoted<'a>(h: &V4, fragments: bool, d: &'a [u8]) -> Option<Above<'a>> {
         return None;
     }
     let protocol = quote[9];
-    let message = &d[h.header..h.total];
-    let destination = Address::v4(h.destination);
     Some(Up::Upward(Upward::Error {
         protocol,
-        e: TransportError {
-            control: Control {
-                source: Address::v4(h.source),
-                destination,
-                hop_limit: d[8],
-                fragment_header: fragments,
-                header: &d[..h.header],
-                spec_dest: Some(destination),
-                bytes: message,
-            },
+        e: Errored {
+            packet: &d[..h.total],
+            start: h.header as u32,
+            upper: (h.header + 8 + header) as u32,
+            end: h.total as u32,
             protocol,
-            original_header: &quote[..header],
-            quoted: &quote[header..],
-            message: IcmpMessage {
-                kind: message[0],
-                code: message[1],
-                rest: [message[4], message[5], message[6], message[7]],
-            },
+            hop_limit: d[8],
+            fragment_header: fragments,
+            specific: Specific::Destination,
         },
     }))
 }

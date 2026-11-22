@@ -23,8 +23,8 @@ use fictionet_core::Address;
 use fictionet_core::layer::Rows;
 use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Takes};
 use fictionet_interface_datagrams::{
-    Control, Datagram, IcmpMessage, IpSend, LinkCast, PortUnreachable, Specific, TransportError,
-    Up, Upward,
+    Control, Datagram, Errored, IcmpMessage, IpSend, LinkCast, PortUnreachable, Specific,
+    TransportError, Up, Upward,
 };
 use fictionet_interface_datagrams_with_ports::{
     BindOutcome, BindRefusal, BindRequest, Delivered, FromUdp, Held, IpAddrs, ReceivePort,
@@ -33,7 +33,7 @@ use fictionet_interface_datagrams_with_ports::{
 
 /// What IP hands UDP: a datagram in the packet it came in, or an ICMP
 /// error.
-pub type FromIp<'a> = Up<Datagram<&'a [u8]>, TransportError<&'a [u8], IcmpMessage>>;
+pub type FromIp<'a> = Up<Datagram<&'a [u8]>, Errored<&'a [u8]>>;
 
 /// UDP's SEND to IP, the datagram written in place behind IP's header.
 pub type ToIp = IpSend<(), ()>;
@@ -74,8 +74,9 @@ pub enum Checksummed {
     Absent,
 }
 
-/// An ICMP error queued for a socket: the `TransportError` record IP handed
-/// up (`interfaces/datagrams`).
+/// An ICMP error queued for a socket: the `TransportError` record of the
+/// error IP handed up (`interfaces/datagrams`' `Errored`, read in its
+/// packet).
 ///
 /// Its octets are kept in the entry's run in field order: the ICMP message's IP header (`header` octets), the ICMP message
 /// (`bytes` octets), the quoted original header (`original` octets), then
@@ -976,7 +977,7 @@ impl<M: Memory> Udp<M> {
     }
 
     /// An ICMP error IP handed up about a datagram a socket sent, its
-    /// record carrying its octets (`control.header`, `control.bytes`,
+    /// record read in the packet it came in (`header`, `bytes`,
     /// `original_header`, `quoted`): queued whole for that socket, to go up
     /// through its receive calls (RFC 1122 4.1.3.3: "UDP MUST pass to the
     /// application layer all ICMP error messages that it receives from the
@@ -986,12 +987,12 @@ impl<M: Memory> Udp<M> {
     /// host's (RFC 6936 section 4, item 10).
     #[cold]
     #[inline(never)]
-    pub fn report(&mut self, e: TransportError<&[u8], IcmpMessage>) {
-        let header = e.control.header;
-        let bytes = e.control.bytes;
-        let original = e.original_header;
-        let quoted = e.quoted;
-        let v4 = matches!(e.control.source, Address::V4(_));
+    pub fn report(&mut self, e: Errored<&[u8]>) {
+        let header = e.header();
+        let bytes = e.bytes();
+        let original = e.original_header();
+        let quoted = e.quoted();
+        let v4 = !e.ipv6();
         if v4 & (octet(bytes, 0) == 4) {
             return;
         }
@@ -1009,8 +1010,8 @@ impl<M: Memory> Udp<M> {
             return;
         }
         let m = Meta {
-            local: e.control.destination,
-            remote: e.control.source,
+            local: e.destination(),
+            remote: e.source(),
             port: 0,
             offset: 0,
             len: 0,
@@ -1018,11 +1019,11 @@ impl<M: Memory> Udp<M> {
                 header: header.len(),
                 bytes: bytes.len(),
                 original: original.len(),
-                hop_limit: e.control.hop_limit,
-                fragment_header: e.control.fragment_header,
-                specific: e.control.spec_dest,
+                hop_limit: e.hop_limit,
+                fragment_header: e.fragment_header,
+                specific: e.specific_destination(),
                 protocol: e.protocol,
-                message: e.message,
+                message: e.message(),
             }),
         };
         if let Some(s) = self.rows.row_mut(at) {

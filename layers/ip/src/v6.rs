@@ -2,11 +2,8 @@
 
 use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::Bytewise;
-use fictionet_core::Address;
 use fictionet_core::layer::Arrival;
-use fictionet_interface_datagrams::{
-    Control, Datagram, IcmpMessage, Specific, TransportError, Up, Upward,
-};
+use fictionet_interface_datagrams::{Datagram, Errored, Specific, Up, Upward};
 use fictionet_interface_packets::{LinkCast, Taken};
 
 use crate::reasm::{HEAD, Key, Overlaps, Placed, Reasm, Version, ecn_of};
@@ -490,28 +487,17 @@ fn quoted<'a>(h: &V6, fragments: bool, d: &'a [u8]) -> Option<Above<'a>> {
     if matches!(going, Quote::Lost) {
         return None;
     }
-    let message = &d[h.start..h.end];
-    let destination = Address::v6(h.destination);
     Some(Up::Upward(Upward::Error {
         protocol: next,
-        e: TransportError {
-            control: Control {
-                source: Address::v6(h.source),
-                destination,
-                hop_limit: d[7],
-                fragment_header: fragments,
-                header: &d[..h.start],
-                spec_dest: Some(destination),
-                bytes: message,
-            },
+        e: Errored {
+            packet: &d[..h.end],
+            start: h.start as u32,
+            upper: (h.start + 8 + at) as u32,
+            end: h.end as u32,
             protocol: next,
-            original_header: &q[..at],
-            quoted: &q[at..],
-            message: IcmpMessage {
-                kind: message[0],
-                code: message[1],
-                rest: [message[4], message[5], message[6], message[7]],
-            },
+            hop_limit: d[7],
+            fragment_header: fragments,
+            specific: Specific::Destination,
         },
     }))
 }
