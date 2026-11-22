@@ -7,7 +7,7 @@
 
 use fictionet_core::Routed;
 use fictionet_core::layer::{
-    Arrival, Chain, Either, Header, Layer, Pair, PairRefusal, Takes, arrive_through,
+    Arrival, Chain, Either, Header, Holds, Layer, Pair, PairRefusal, Takes, arrive_through,
 };
 
 /// The frame the lower layer takes.
@@ -54,6 +54,10 @@ impl<'a> Takes<'a> for Lower {
         self.refusals += 1;
         self.owed = true;
     }
+    fn held(&'a self) -> Option<Tagged<'a>> {
+        None
+    }
+    fn held_refused(&self, _: PairRefusal<Tagged<'a>, Tagged<'a>>) {}
 }
 
 impl Layer for Lower {
@@ -92,6 +96,11 @@ impl Layer for Lower {
     }
 }
 
+impl Holds for Lower {
+    type Answer = ();
+    fn release(&mut self, _: u64, _: Option<()>) {}
+}
+
 /// Keeps every unit it gets; owes `owes` one-octet units of `octet`.
 struct Upper {
     number: u8,
@@ -114,6 +123,10 @@ impl<'a> Takes<'a> for Upper {
         Arrival::Done
     }
     fn refused(&mut self, _: u64, _: ()) {}
+    fn held(&'a self) -> Option<()> {
+        None
+    }
+    fn held_refused(&self, _: ()) {}
 }
 
 impl Layer for Upper {
@@ -144,6 +157,11 @@ impl Layer for Upper {
     fn wake(&self) -> u64 {
         if self.owes > 0 { 0 } else { u64::MAX }
     }
+}
+
+impl Holds for Upper {
+    type Answer = ();
+    fn release(&mut self, _: u64, _: Option<()>) {}
 }
 
 fn upper(number: u8, owes: usize, octet: u8) -> Upper {
@@ -233,6 +251,10 @@ impl<'a> Takes<'a> for Pass {
         assert_eq!(handed.bytes, b"no", "the record this layer handed on");
         self.refused += 1;
     }
+    fn held(&'a self) -> Option<Tagged<'a>> {
+        None
+    }
+    fn held_refused(&self, _: Tagged<'a>) {}
 }
 
 impl Layer for Pass {
@@ -255,6 +277,11 @@ impl Layer for Pass {
     fn wake(&self) -> u64 {
         u64::MAX
     }
+}
+
+impl Holds for Pass {
+    type Answer = ();
+    fn release(&mut self, _: u64, _: Option<()>) {}
 }
 
 #[test]
@@ -303,4 +330,132 @@ fn a_chain_header_asks_the_larger_least_length() {
     chain.lower.least = 0;
     let h = chain.header(&()).expect("a header");
     assert_eq!((h.len, h.least), (1, 1));
+}
+
+/// Gathers a unit from two arrivals into its own memory, as reassembly
+/// does: a record `[0, x...]` is the first half, kept; `[1, y...]` the
+/// second, which completes the unit `x... y...` it hands up from there,
+/// under the record's number. Counts the refusals of the unit it held and
+/// the units it let go.
+#[derive(Default)]
+struct Gather {
+    number: u8,
+    memory: Vec<u8>,
+    holds: bool,
+    refusals: usize,
+    released: usize,
+}
+
+impl<'a> Takes<'a> for Gather {
+    type Below = Tagged<'a>;
+    type Above = Tagged<'a>;
+    type Refusal = PairRefusal<Tagged<'a>, Tagged<'a>>;
+    type UpperRefusal = PairRefusal<Tagged<'a>, Tagged<'a>>;
+
+    fn arrive(
+        &mut self,
+        _: u64,
+        below: Tagged<'a>,
+    ) -> Arrival<Tagged<'a>, PairRefusal<Tagged<'a>, Tagged<'a>>> {
+        let Some((&half, rest)) = below.bytes.split_first() else {
+            return Arrival::Done;
+        };
+        self.number = below.number;
+        if half == 0 {
+            self.memory = rest.to_vec();
+            return Arrival::Done;
+        }
+        self.memory.extend_from_slice(rest);
+        self.holds = true;
+        Arrival::Held
+    }
+    fn refused(&mut self, _: u64, _: PairRefusal<Tagged<'a>, Tagged<'a>>) {}
+    fn held(&'a self) -> Option<Tagged<'a>> {
+        if !self.holds {
+            return None;
+        }
+        Some(Tagged {
+            number: self.number,
+            bytes: &self.memory,
+        })
+    }
+    /// The unit refused is the one held: whether it was refused is all
+    /// that is kept.
+    fn held_refused(&self, _: PairRefusal<Tagged<'a>, Tagged<'a>>) {}
+}
+
+impl Layer for Gather {
+    type Request = u8;
+    type Requested = u8;
+
+    fn header(&self, _: &u8) -> Option<Header<u8>> {
+        None
+    }
+    fn want(&mut self, _: u64, _: &u8) {}
+    fn prepare(&mut self, _: u64) -> Option<Header<u8>> {
+        None
+    }
+    fn emit(&mut self, _: u64, _: &mut [u8]) {}
+    fn wrap(&mut self, _: u64, _: &u8, _: &mut [u8]) {}
+    fn wake(&self) -> u64 {
+        u64::MAX
+    }
+}
+
+impl Holds for Gather {
+    type Answer = ();
+    fn release(&mut self, _: u64, refused: Option<()>) {
+        assert!(self.holds, "a release of a unit held");
+        if refused.is_some() {
+            self.refusals += 1;
+        }
+        self.holds = false;
+        self.memory.clear();
+        self.released += 1;
+    }
+}
+
+#[test]
+fn a_unit_a_layer_holds_goes_up_from_its_memory_and_is_let_go() {
+    let mut lower: Chain<Lower, Gather> = Chain::new(Lower::default(), Gather::default());
+    let mut top = Pair::new(upper(6, 0, 0), 6, upper(17, 0, 0), 17);
+    let first = [6, 0, b'a', b'b'];
+    let done = arrive_through(&mut lower, &mut top, 0, Frame(&first));
+    assert!(matches!(done, Arrival::Done));
+    assert!(top.first.got.is_empty(), "half a unit stays below");
+    let second = [6, 1, b'c'];
+    let done = arrive_through(&mut lower, &mut top, 0, Frame(&second));
+    assert!(matches!(done, Arrival::Done));
+    assert_eq!(top.first.got, b"abc", "the whole unit, from the holder");
+    assert_eq!(lower.upper.released, 1);
+    assert_eq!(lower.upper.refusals, 0);
+    assert!(lower.upper.held().is_none());
+}
+
+#[test]
+fn a_refusal_of_a_held_unit_is_answered_by_the_layer_that_holds_it() {
+    let mut lower: Chain<Lower, Gather> = Chain::new(Lower::default(), Gather::default());
+    let mut top = Pair::new(upper(6, 0, 0), 6, upper(17, 0, 0), 17);
+    let _ = arrive_through(&mut lower, &mut top, 0, Frame(&[17, 0, b'n']));
+    let _ = arrive_through(&mut lower, &mut top, 0, Frame(&[17, 1, b'o']));
+    assert!(top.second.got.is_empty(), "\"no\" is refused");
+    assert_eq!(lower.upper.refusals, 1, "the holder answers");
+    assert_eq!(lower.lower.refusals, 0, "not the layer below it");
+    assert_eq!(lower.upper.released, 1);
+}
+
+#[test]
+fn a_unit_held_inside_a_chain_goes_up_in_the_same_call() {
+    let mut chain: Chain<Lower, Chain<Gather, Pair<Upper, Upper>>> = Chain::new(
+        Lower::default(),
+        Chain::new(
+            Gather::default(),
+            Pair::new(upper(6, 0, 0), 6, upper(17, 0, 0), 17),
+        ),
+    );
+    let _ = chain.arrive(0, Frame(&[6, 0, b'x']));
+    let done = chain.arrive(0, Frame(&[6, 1, b'y']));
+    assert!(matches!(done, Arrival::Done));
+    assert_eq!(chain.upper.upper.first.got, b"xy");
+    assert_eq!(chain.upper.lower.released, 1);
 }

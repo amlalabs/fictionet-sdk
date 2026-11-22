@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IpSend
-public import FictionetLayerIp.Groups.Ip
+public import FictionetLayerIp.Groups.reasm_Phase
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,13 +20,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>> for fictionet_layer_ip::Ip}::want]:
+/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>> for fictionet_layer_ip::Ip<B>}::want]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple.want
-  (self : Ip) (_now : Std.U64)
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : Ip B) (_now : Std.U64)
   (_request : fictionet_interface_datagrams.IpSend Unit Unit) :
-  Result Ip
+  Result (Ip B)
   := do
   ok self
 

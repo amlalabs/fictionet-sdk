@@ -5,7 +5,7 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfacePackets.Groups.Frame
-public import FictionetLayerIp.Groups.Ip
+public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v6_HEADER
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -29,11 +29,11 @@ namespace fictionet_layer_ip
     Visibility: public -/
 @[global_simps, irreducible] def v4.HEADER : Std.Usize := 20#usize
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Ip}::header_for]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host}::header_for]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
-def Ip.header_for
-  (self : Ip) (send : fictionet_interface_datagrams.IpSend Unit Unit) :
+def Host.header_for
+  (self : Host) (send : fictionet_interface_datagrams.IpSend Unit Unit) :
   Result (Option (fictionet_core.layer.Header
     (fictionet_interface_packets.Frame Unit)))
   := do
@@ -42,12 +42,12 @@ def Ip.header_for
     | fictionet_core.addresses.Address.V4 d =>
       do
       let i ← lift (core.num.U32.from_be_bytes d)
-      let o ← Ip.route4 self i
+      let o ← Host.route4 self i
       ok (v4.HEADER, o)
     | fictionet_core.addresses.Address.V6 d =>
       do
       let i ← lift (core.num.U128.from_be_bytes d)
-      let o ← Ip.hop6 self send.source i
+      let o ← Host.hop6 self send.source i
       ok (v6.HEADER, o)
   match hop with
   | none => ok none

@@ -4,10 +4,10 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfacePackets.Groups.Frame
-public import FictionetLayerIp.Groups.Ip
 public import FictionetLayerIp.Groups.v4_HEADER
-public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple_wake
-public import FictionetLayerIp.Groups.v4_put16
+public import FictionetLayerIp.Groups.reasm_Phase
+public import FictionetLayerIp.Groups.reasm_Reassembly_wake
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple_wrap
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple_emit
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple_prepare
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple_want
@@ -28,29 +28,39 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>> for fictionet_layer_ip::Ip}::header]:
+/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>> for fictionet_layer_ip::Ip<B>}::header]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple.header
-  (self : Ip) (request : fictionet_interface_datagrams.IpSend Unit Unit) :
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : Ip B) (request : fictionet_interface_datagrams.IpSend Unit Unit) :
   Result (Option (fictionet_core.layer.Header
     (fictionet_interface_packets.Frame Unit)))
   := do
-  Ip.header_for self request
+  Host.header_for self.host request
 
-/-- Trait implementation: [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>> for fictionet_layer_ip::Ip}]
+/-- Trait implementation: [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<(), ()>, fictionet_interface_packets::Frame<()>> for fictionet_layer_ip::Ip<B>}]
     Source: 'layers/ip/src/lib.rs' -/
 @[reducible]
-def Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple :
-  fictionet_core.layer.Layer Ip (fictionet_interface_datagrams.IpSend Unit
+def Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple {B : Type _}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)) :
+  fictionet_core.layer.Layer (Ip B) (fictionet_interface_datagrams.IpSend Unit
   Unit) (fictionet_interface_packets.Frame Unit) := {
   header := Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple.header
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
   want := Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple.want
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
   prepare :=
     Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple.prepare
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
   emit := Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple.emit
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
   wrap := Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple.wrap
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
   wake := Ip.Insts.Fictionet_coreLayerLayerIpSendTupleTupleFrameTuple.wake
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
 }
 
 end fictionet_layer_ip
