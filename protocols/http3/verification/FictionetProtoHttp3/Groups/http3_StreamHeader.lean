@@ -17,7 +17,6 @@ public import FictionetProtoQuic.Groups.quic_varint_VarInt
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_CoreCmpPartialEqVarInt_eq
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_parser
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_size
-public import FictionetProtoHttp3.Groups.core_option_Option_Insts_CoreCmpPartialEqOption_eq
 public import FictionetProtoHttp3.Groups.http3_found
 public import FictionetProtoHttp3.Groups.http3_span_at
 @[expose] public section
@@ -35,9 +34,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::StreamHeader]
@@ -70,26 +66,27 @@ def http3.StreamHeader.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := http3.StreamHeader.Insts.CoreCloneClone
 }
 
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::StructuralPartialEq for fictionet_proto_http3::http3::StreamHeader}]
-    Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def http3.StreamHeader.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq http3.StreamHeader := {
-}
-
 /-- [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::StreamHeader> for fictionet_proto_http3::http3::StreamHeader}::eq]:
     Source: 'protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.StreamHeader.Insts.CoreCmpPartialEqStreamHeader.eq
   (self : http3.StreamHeader) (other : http3.StreamHeader) : Result Bool := do
+  let same_push_id ←
+    match self.push_id with
+    | none => match other.push_id with
+              | none => ok true
+              | some _ => ok false
+    | some a =>
+      match other.push_id with
+      | none => ok false
+      | some b =>
+        fictionet_proto_quic.quic.varint.VarInt.Insts.CoreCmpPartialEqVarInt.eq
+          a b
   let b ←
     fictionet_proto_quic.quic.varint.VarInt.Insts.CoreCmpPartialEqVarInt.eq
       self.kind other.kind
   if b
-  then
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      fictionet_proto_quic.quic.varint.VarInt.Insts.CoreCmpPartialEqVarInt
-      self.push_id other.push_id
+  then ok same_push_id
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::StreamHeader> for fictionet_proto_http3::http3::StreamHeader}]

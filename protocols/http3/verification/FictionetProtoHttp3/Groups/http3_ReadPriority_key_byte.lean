@@ -2,19 +2,19 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ascii_TCHAR
-public import FictionetProtoHttp3.Groups.I64_Insts_CoreConvertFromU8_from
-public import FictionetProtoHttp3.Groups.core_num_U8_is_ascii_digit
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_Site
 public import FictionetProtoHttp3.Groups.http3_Scalar
 public import FictionetProtoHttp3.Groups.http3_DictAt
 public import FictionetProtoHttp3.Groups.http3_key_first
+public import FictionetProtoHttp3.Groups.http3_is_digit
+public import FictionetProtoHttp3.Groups.http3_digit_value
 public import FictionetProtoHttp3.Groups.http3_ReadPriority_scalar
 public import FictionetProtoHttp3.Groups.http3_ReadPriority_impl_key
 public import FictionetProtoHttp3.Groups.http3_ReadPriority_inner_space_byte
 public import FictionetProtoHttp3.Groups.http3_ReadPriority_member_separator
 public import FictionetProtoHttp3.Groups.http3_ReadPriority_binary_byte
-public import FictionetProtoHttp3.Groups.http3_ReadPriority_number_byte_closure
+public import FictionetProtoHttp3.Groups.http3_ReadPriority_number
 public import FictionetProtoHttp3.Groups.http3_ReadPriority_value_byte
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -31,9 +31,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadPriority}::key_byte]:
@@ -135,13 +132,12 @@ def http3.ReadPriority.transition
           Bool (core.convert.FromSame http3.Error) residual
       ok (r1, self1)
   | http3.DictAt.Sign =>
-    let b ← core.num.U8.is_ascii_digit byte
+    let b ← http3.is_digit byte
     if b
     then
-      let i ← byte - 48#u8
-      let i1 ← I64.Insts.CoreConvertFromU8.from i
+      let i ← http3.digit_value byte
       ok (core.result.Result.Ok false,
-        { self with «at» := (http3.DictAt.Number true 1#u8 i1 none) })
+        { self with «at» := (http3.DictAt.Number true 1#u8 i none) })
     else ok (core.result.Result.Err http3.Error.Priority, self)
   | http3.DictAt.Number negative digits whole fraction =>
     http3.ReadPriority.number_byte self byte negative digits whole fraction

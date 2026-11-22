@@ -1396,12 +1396,25 @@ impl Frame {
 
 /// The type of a unidirectional stream, followed by an ID only for push.
 /// Unknown types use exactly the same prefix as known non-push types.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Eq)]
 pub struct StreamHeader {
     /// Wire stream type and its encoded width.
     pub kind: VarInt,
     /// Push identifier, present only for a push stream.
     pub push_id: Option<VarInt>,
+}
+
+/// Written out: the derived `PartialEq` compares the `Option` field with the
+/// standard library's `Option::eq`, which Aeneas translates to an axiom.
+impl PartialEq for StreamHeader {
+    fn eq(&self, other: &Self) -> bool {
+        let same_push_id = match (self.push_id, other.push_id) {
+            (Some(a), Some(b)) => a == b,
+            (None, None) => true,
+            _ => false,
+        };
+        self.kind == other.kind && same_push_id
+    }
 }
 
 /// Incremental reader for a unidirectional stream prefix.
@@ -1583,12 +1596,38 @@ impl StreamHeader {
 
 /// Recognized members of a Priority dictionary. Unknown members and
 /// parameters are parsed and ignored; the last duplicate member wins.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Eq)]
 pub struct Priority {
     /// Urgency between zero and seven, when a recognized member was present.
     pub urgency: Option<u8>,
     /// Whether incremental delivery was requested, when a recognized member was present.
     pub incremental: Option<bool>,
+}
+
+/// Written out: the derived `Default` builds each field with the standard
+/// library's `Option::default`, which Aeneas translates to an axiom.
+impl Default for Priority {
+    fn default() -> Self {
+        Self::EMPTY
+    }
+}
+
+/// Written out: the derived `PartialEq` compares the `Option` fields with the
+/// standard library's `Option::eq`, which Aeneas translates to an axiom.
+impl PartialEq for Priority {
+    fn eq(&self, other: &Self) -> bool {
+        let same_urgency = match (self.urgency, other.urgency) {
+            (Some(a), Some(b)) => a == b,
+            (None, None) => true,
+            _ => false,
+        };
+        let same_incremental = match (self.incremental, other.incremental) {
+            (Some(a), Some(b)) => a == b,
+            (None, None) => true,
+            _ => false,
+        };
+        same_urgency && same_incremental
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1654,7 +1693,35 @@ const fn key_first(byte: u8) -> bool {
     matches!(byte, b'a'..=b'z' | b'*')
 }
 const fn key_rest(byte: u8) -> bool {
-    key_first(byte) || byte.is_ascii_digit() || matches!(byte, b'_' | b'-' | b'.')
+    key_first(byte) || matches!(byte, b'0'..=b'9' | b'_' | b'-' | b'.')
+}
+
+/// Whether `byte` is an ASCII digit.
+#[expect(
+    clippy::manual_is_ascii_check,
+    reason = "u8::is_ascii_digit translates to an axiom."
+)]
+const fn is_digit(byte: u8) -> bool {
+    matches!(byte, b'0'..=b'9')
+}
+
+/// The value of the ASCII digit `byte`. `as` in a `const fn`: Aeneas
+/// translates `i64::from(u8)` to an axiom.
+const fn digit_value(byte: u8) -> i64 {
+    (byte - b'0') as i64
+}
+
+/// `whole` with the ASCII digit `byte` appended, or an error when that
+/// overflows. Written as one check per step: `Option::and_then` translates
+/// to an axiom.
+const fn next_whole(whole: i64, byte: u8) -> Result<i64, Error> {
+    let Some(times_ten) = whole.checked_mul(10) else {
+        return Err(Error::Priority);
+    };
+    match times_ten.checked_add(digit_value(byte)) {
+        Some(next) => Ok(next),
+        None => Err(Error::Priority),
+    }
 }
 
 impl ReadPriority {
@@ -1726,13 +1793,13 @@ impl ReadPriority {
             DictAt::Parameter => self.key(byte)?,
             DictAt::Value => self.value_byte(byte)?,
             DictAt::Sign => {
-                if !byte.is_ascii_digit() {
+                if !is_digit(byte) {
                     return Err(Error::Priority);
                 }
                 self.at = DictAt::Number {
                     negative: true,
                     digits: 1,
-                    whole: i64::from(byte - b'0'),
+                    whole: digit_value(byte),
                     fraction: None,
                 };
             }
@@ -1813,7 +1880,7 @@ impl ReadPriority {
                 self.at = DictAt::Number {
                     negative: false,
                     digits: 1,
-                    whole: i64::from(byte - b'0'),
+                    whole: digit_value(byte),
                     fraction: None,
                 }
             }
@@ -1838,7 +1905,7 @@ impl ReadPriority {
         whole: i64,
         fraction: Option<u8>,
     ) -> Result<bool, Error> {
-        if byte.is_ascii_digit() {
+        if is_digit(byte) {
             let (digits, whole, fraction) = if let Some(fraction) = fraction {
                 if fraction >= 3 {
                     return Err(Error::Priority);
@@ -1848,14 +1915,7 @@ impl ReadPriority {
                 if digits >= 15 {
                     return Err(Error::Priority);
                 }
-                (
-                    digits.saturating_add(1),
-                    whole
-                        .checked_mul(10)
-                        .and_then(|n| n.checked_add(i64::from(byte - b'0')))
-                        .ok_or(Error::Priority)?,
-                    None,
-                )
+                (digits.saturating_add(1), next_whole(whole, byte)?, None)
             };
             self.at = DictAt::Number {
                 negative,
@@ -1894,7 +1954,9 @@ impl ReadPriority {
                 remainder,
                 padding: padding.saturating_add(1),
             };
-        } else if padding == 0 && (byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/')) {
+        } else if padding == 0
+            && matches!(byte, b'0'..=b'9' | b'A'..=b'Z' | b'a'..=b'z' | b'+' | b'/')
+        {
             self.at = DictAt::Binary {
                 remainder: remainder.saturating_add(1) % 4,
                 padding,
@@ -1939,11 +2001,19 @@ impl ReadPriority {
         match fraction {
             Some(0) => return Err(Error::Priority),
             Some(_) => self.scalar(Scalar::Other),
-            None => self.scalar(Scalar::Integer(if negative {
-                whole.checked_neg().ok_or(Error::Priority)?
-            } else {
-                whole
-            })),
+            None => {
+                let value = if negative {
+                    // 0 - whole overflows for exactly the value `checked_neg`
+                    // refuses, `i64::MIN`; `checked_neg` translates to an axiom.
+                    match 0i64.checked_sub(whole) {
+                        Some(value) => value,
+                        None => return Err(Error::Priority),
+                    }
+                } else {
+                    whole
+                };
+                self.scalar(Scalar::Integer(value));
+            }
         }
         Ok(())
     }
@@ -2633,6 +2703,53 @@ mod tests {
         ] {
             assert!(priority(source).is_ok(), "refused {source:?}");
         }
+    }
+
+    /// The written-out `PartialEq`s of `Priority` and `StreamHeader` agree
+    /// with field-by-field equality, read from the derived `Debug`, which
+    /// prints every field; `Priority::default` is the empty dictionary.
+    #[test]
+    fn http3_written_out_equality_compares_every_field() {
+        let mut priorities = Vec::new();
+        for urgency in [None, Some(0), Some(7)] {
+            for incremental in [None, Some(false), Some(true)] {
+                priorities.push(Priority {
+                    urgency,
+                    incremental,
+                });
+            }
+        }
+        let mut headers = Vec::new();
+        for kind in [0, 1, 0x21] {
+            for push_id in [None, Some(0), Some(63)] {
+                headers.push(StreamHeader {
+                    kind: VarInt {
+                        value: kind,
+                        width: 1,
+                    },
+                    push_id: push_id.map(|value| VarInt { value, width: 1 }),
+                });
+            }
+        }
+        headers.push(StreamHeader {
+            kind: VarInt { value: 1, width: 2 },
+            push_id: Some(VarInt { value: 0, width: 2 }),
+        });
+        for a in &priorities {
+            for b in &priorities {
+                assert_eq!(a == b, format!("{a:?}") == format!("{b:?}"));
+            }
+        }
+        for a in &headers {
+            for b in &headers {
+                assert_eq!(a == b, format!("{a:?}") == format!("{b:?}"));
+            }
+        }
+        assert_eq!(Priority::default(), Priority::EMPTY);
+        assert_eq!(
+            format!("{:?}", Priority::default()),
+            format!("{:?}", Priority::EMPTY)
+        );
     }
 
     #[test]

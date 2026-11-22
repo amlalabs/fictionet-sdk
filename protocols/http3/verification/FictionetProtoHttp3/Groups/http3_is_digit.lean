@@ -17,15 +17,14 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_http3
-/-- [core::num::{u8}::is_ascii_alphanumeric]:
-    Source: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u8}::is_ascii_alphanumeric]
-    Visibility: public -/
-@[rust_fun "core::num::{u8}::is_ascii_alphanumeric"]
-axiom core.num.U8.is_ascii_alphanumeric : Std.U8 → Result Bool
+/-- [fictionet_proto_http3::http3::is_digit]:
+    Source: 'protocols/http3/src/http3.rs' -/
+def http3.is_digit (byte : Std.U8) : Result Bool := do
+  if 48#u8 <= byte
+  then if byte <= 57#u8
+       then ok true
+       else ok false
+  else ok false
 
 end fictionet_proto_http3
