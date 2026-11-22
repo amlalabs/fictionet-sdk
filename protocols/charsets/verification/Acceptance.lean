@@ -1,4 +1,5 @@
 import RfcAcceptance
+import Charsets
 import CharsetsRepertoire
 
 /-! # RFC acceptance: character repertoires, preparation, ISO 2022, Punycode and IDNA
@@ -14,83 +15,128 @@ covered, with what does or does not implement them. See
 open Aeneas Aeneas.Std Result fictionet_proto_charsets
 
 #rfc_acceptance CharsetsRepertoire.in_ranges_rfc
-  (witness := ⟨⟨[], by simp⟩, 0#u32, fun i h => by simp at h, fun i j _ hj => by simp at hj,
-    trivial⟩)
+  (witness := ⟨Slice.from [] (by simp), 0#u32, fun i h => by simp at h,
+    fun i j _ hj => by simp at hj, trivial⟩)
   (mutant repertoire.in_ranges := fun _ _ => ok false)
   (refutes := by
     intro h
-    have hc := h ⟨[(0#u32, 0#u32)], by simp⟩ 0#u32
+    have hc := h (Slice.from [(0#u32, 0#u32)] (by scalar_tac)) 0#u32
       (fun i hi => by simp at hi; subst hi; simp)
       (fun i j hij hj => by simp at hj; omega)
+    rw [Result.ok.injEq] at hc
     revert hc
-    decide)
-  (pin := 0)
+    decide +kernel)
+  (pin := 12226026872741305088)
 
 #rfc_acceptance CharsetsRepertoire.is_numeric_spec
   (witness := ⟨0#u32, trivial⟩)
   (mutant repertoire.is_numeric := fun _ => ok false)
-  (refutes := fun h => absurd (h 48#u32) (by decide))
-  (pin := 0)
+  (refutes := fun h => by
+    have hc := h 48#u32
+    rw [Result.ok.injEq] at hc
+    revert hc
+    decide +kernel)
+  (pin := 7904774965745383265)
 
 #rfc_acceptance CharsetsRepertoire.is_printable_spec
   (witness := ⟨0#u32, trivial⟩)
   (mutant repertoire.is_printable := fun _ => ok false)
-  (refutes := fun h => absurd (h 65#u32) (by decide))
-  (pin := 0)
+  (refutes := fun h => by
+    have hc := h 65#u32
+    rw [Result.ok.injEq] at hc
+    revert hc
+    decide +kernel)
+  (pin := 4966983668700912385)
 
 #rfc_acceptance CharsetsRepertoire.is_ia5_spec
   (witness := ⟨0#u32, trivial⟩)
   (mutant repertoire.is_ia5 := fun _ => ok true)
-  (refutes := fun h => absurd (h 128#u32) (by decide))
-  (pin := 0)
+  (refutes := fun h => by
+    have hc := h 128#u32
+    rw [Result.ok.injEq] at hc
+    revert hc
+    decide +kernel)
+  (pin := 15402801175445184979)
 
 #rfc_acceptance CharsetsRepertoire.is_visible_spec
   (witness := ⟨0#u32, trivial⟩)
   (mutant repertoire.is_visible := fun _ => ok true)
-  (refutes := fun h => absurd (h 127#u32) (by decide))
-  (pin := 0)
+  (refutes := fun h => by
+    have hc := h 127#u32
+    rw [Result.ok.injEq] at hc
+    revert hc
+    decide +kernel)
+  (pin := 459193317779794084)
 
 #rfc_acceptance CharsetsRepertoire.is_scalar_spec
   (witness := ⟨0#u32, trivial⟩)
   (mutant repertoire.is_scalar := fun _ => ok true)
-  (refutes := fun h => absurd (h 0xD800#u32) (by decide))
-  (pin := 0)
+  (refutes := fun h => by
+    have hc := h 0xD800#u32
+    rw [Result.ok.injEq] at hc
+    revert hc
+    decide +kernel)
+  (pin := 18366753755599560822)
 
 #rfc_acceptance CharsetsRepertoire.is_noncharacter_spec
   (witness := ⟨0#u32, trivial⟩)
   (mutant repertoire.is_noncharacter := fun _ => ok false)
-  (refutes := fun h => absurd (h 0xFFFE#u32) (by decide))
-  (pin := 0)
+  (refutes := fun h => by
+    have hc := h 0xFFFE#u32
+    rw [Result.ok.injEq] at hc
+    revert hc
+    decide +kernel)
+  (pin := 1656293753025835096)
 
 #rfc_acceptance CharsetsRepertoire.is_ucs_spec
   (witness := ⟨0#u32, trivial⟩)
   (mutant repertoire.is_ucs := fun _ => ok true)
-  (refutes := fun h => absurd (h 0xD800#u32) (by decide +kernel))
-  (pin := 0)
+  (refutes := fun h => by
+    have hc := h 0xD800#u32
+    rw [Result.ok.injEq] at hc
+    revert hc
+    decide +kernel)
+  (pin := 3476566154769306828)
 
 #rfc_acceptance CharsetsRepertoire.is_bmp_spec
   (witness := ⟨0#u32, trivial⟩)
   (mutant repertoire.is_bmp := fun _ => ok true)
-  (refutes := fun h => absurd (h 0x10000#u32) (by decide +kernel))
-  (pin := 0)
+  (refutes := fun h => by
+    have hc := h 0x10000#u32
+    rw [Result.ok.injEq] at hc
+    revert hc
+    decide +kernel)
+  (pin := 11947369524967362111)
 
 #rfc_acceptance CharsetsRepertoire.is_private_use_2000_spec
   (witness := ⟨0#u32, trivial⟩)
   (mutant repertoire.is_private_use_2000 := fun _ => ok false)
-  (refutes := fun h => absurd (h 0xF0000#u32) (by decide))
-  (pin := 0)
+  (refutes := fun h => by
+    have hc := h 0xF0000#u32
+    rw [Result.ok.injEq] at hc
+    revert hc
+    decide +kernel)
+  (pin := 15740310063807305342)
 
 #rfc_acceptance CharsetsRepertoire.is_ucs_2000_spec
   (witness := ⟨0#u32, trivial⟩)
   (mutant repertoire.is_ucs_2000 := fun _ => ok true)
-  (refutes := fun h => absurd (h 0xD800#u32) (by decide +kernel))
-  (pin := 0)
+  (refutes := fun h => by
+    have hc := h 0xD800#u32
+    rw [Result.ok.injEq] at hc
+    revert hc
+    decide +kernel)
+  (pin := 11436595710188204013)
 
 #rfc_acceptance CharsetsRepertoire.is_bmp_2000_spec
   (witness := ⟨0#u32, trivial⟩)
   (mutant repertoire.is_bmp_2000 := fun _ => ok true)
-  (refutes := fun h => absurd (h 0x221#u32) (by decide +kernel))
-  (pin := 0)
+  (refutes := fun h => by
+    have hc := h 0x221#u32
+    rw [Result.ok.injEq] at hc
+    revert hc
+    decide +kernel)
+  (pin := 14557008082846403287)
 
 #rfc_coverage (spec := Charsets.Table, Charsets.Repertoire, Charsets.Data.Ucs,
     Charsets.Data.Normalization, Charsets.Data.NormalizationTest, Charsets.Data.Stringprep,
