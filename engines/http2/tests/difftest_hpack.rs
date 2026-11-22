@@ -16,6 +16,24 @@ use fictionet_engine_http2::hpack::{DecodeError as EngineError, Fields as Engine
 use fictionet_proto_hpack::decoder::{
     DecodeError as ProtoError, Decoder, Fields as ProtoFields, Limits,
 };
+use fictionet_proto_hpack::table::{self, Row};
+
+/// A protocol decoder on rings of the length `table::layout` gives for
+/// `room` octets.
+fn proto_decoder(room: usize, limit: usize, limits: Limits) -> Option<Decoder<Vec<u8>, Vec<Row>>> {
+    let layout = table::layout(room);
+    let empty = Row {
+        start: 0,
+        name: 0,
+        value: 0,
+    };
+    Decoder::new(
+        vec![0; layout.octets],
+        vec![empty; layout.rows],
+        limit,
+        limits,
+    )
+}
 
 /// A decoded field: name, value, and the never-indexed mark.
 type Field = (Vec<u8>, Vec<u8>, bool);
@@ -32,7 +50,7 @@ enum Outcome {
 /// Both decoders on one context each, fed the same blocks.
 struct Both {
     engine: Table,
-    proto: Decoder,
+    proto: Decoder<Vec<u8>, Vec<Row>>,
     engine_out: EngineFields,
     proto_out: ProtoFields,
 }
@@ -45,7 +63,7 @@ impl Both {
     fn with_budget(room: usize, limit: usize, budget: usize) -> Both {
         Both {
             engine: Table::new(room, limit).expect("engine table"),
-            proto: Decoder::new(room, limit, Limits::wide()).expect("protocol decoder"),
+            proto: proto_decoder(room, limit, Limits::wide()).expect("protocol decoder"),
             engine_out: EngineFields::with_budget(budget),
             proto_out: ProtoFields::with_budget(budget),
         }
