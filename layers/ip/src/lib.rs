@@ -352,6 +352,7 @@ impl<M: Memory> Host<M> {
     /// The IPv6 next hop for a datagram from `source` to `destination`:
     /// none from an address the interface does not hold.
     #[must_use]
+    #[cold]
     #[inline(never)]
     pub fn hop6(&self, source: &Address, destination: u128) -> Option<Address> {
         let Address::V6(s) = *source else {

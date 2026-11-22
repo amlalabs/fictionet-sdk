@@ -332,6 +332,7 @@ pub struct TransportError<B, M> {
 /// The payload is a `B`, the options an `O`: the same list of octets in the
 /// Lean record.
 #[derive(Copy, Debug)]
+#[repr(C)]
 pub struct IpSend<B, O = B> {
     /// `source`: src.
     pub source: Address,

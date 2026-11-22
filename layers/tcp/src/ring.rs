@@ -121,6 +121,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
 
     /// The first `count` octets, in the one or two runs they lie in. The
     /// ring holds them.
+    #[inline]
     #[must_use]
     pub fn front(&self, count: usize) -> (&[u8], &[u8]) {
         let capacity = self.storage.as_ref().len();
@@ -139,6 +140,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
 
     /// The `count` octets from `offset` past the first, in the one or two
     /// runs they lie in. The ring holds them.
+    #[inline]
     #[must_use]
     pub fn run_at(&self, offset: usize, count: usize) -> (&[u8], &[u8]) {
         let capacity = self.storage.as_ref().len();

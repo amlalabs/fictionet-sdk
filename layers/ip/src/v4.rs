@@ -43,6 +43,7 @@ fn put64(b: &mut [u8], at: usize, value: u64) {
 
 /// What an IPv4 header says, once its form is checked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(C)]
 pub struct V4 {
     /// The header's length in octets (IHL times four).
     pub header: usize,
@@ -70,29 +71,35 @@ pub fn header_ok4(p: &[u8]) -> Option<V4> {
         return None;
     }
     let first = p[0];
-    let header = if first == 0x45 {
-        let total = be16(p, 2) as usize;
-        if (total < HEADER) | (total > p.len()) {
-            return None;
-        }
-        if internet(&p[..HEADER]) != 0 {
-            return None;
-        }
-        let flags = be16(p, 6);
-        return Some(V4 {
-            header: HEADER,
-            total,
-            fragment: (flags & 0x3fff) != 0,
-            protocol: p[9],
-            source: be32(p, 12),
-            destination: be32(p, 16),
-        });
-    } else {
-        if first >> 4 != 4 {
-            return None;
-        }
-        ((first & 15) as usize) * 4
-    };
+    if first != 0x45 {
+        return header_ok4_options(p, first);
+    }
+    let total = be16(p, 2) as usize;
+    if (total < HEADER) | (total > p.len()) {
+        return None;
+    }
+    if internet(&p[..HEADER]) != 0 {
+        return None;
+    }
+    let flags = be16(p, 6);
+    Some(V4 {
+        header: HEADER,
+        total,
+        fragment: (flags & 0x3fff) != 0,
+        protocol: p[9],
+        source: be32(p, 12),
+        destination: be32(p, 16),
+    })
+}
+
+/// IPv4 header check when the first octet is not `0x45` (version != 4 or IHL != 5).
+#[cold]
+#[inline(never)]
+fn header_ok4_options(p: &[u8], first: u8) -> Option<V4> {
+    if first >> 4 != 4 {
+        return None;
+    }
+    let header = ((first & 15) as usize) * 4;
     if (header < HEADER) | (header > p.len()) {
         return None;
     }

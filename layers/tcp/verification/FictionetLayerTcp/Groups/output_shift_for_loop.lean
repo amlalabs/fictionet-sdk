@@ -34,7 +34,7 @@ public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.ends_of
 public import FictionetLayerTcp.Groups.addresses_of
-public import FictionetLayerTcp.Groups.Match
+public import FictionetLayerTcp.Groups.bound_to_peer
 public import FictionetLayerTcp.Groups.Tcp_owe
 public import FictionetLayerTcp.Groups.output_Conn_retransmit_timeout
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
@@ -205,8 +205,9 @@ def arrive_row
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (row : conn.Conn B) (mss : Option Std.U16) (window_scale : Option Std.U8)
-  (seg : arrive.Seg) (bytes : Slice Std.U8) (ends : conn.Ends) (now : Std.U64)
-  :
+  (seg : arrive.Seg) (bytes : Slice Std.U8)
+  (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
+  (destination_port : Std.U16) (now : Std.U64) :
   Result (arrive.Reply × (conn.Conn B))
   := do
   let i ← if now > row.now
@@ -226,6 +227,7 @@ def arrive_row
   | conn.State.Closed => let r ← arrive.reset_for seg
                          ok (r, row2)
   | conn.State.Listen =>
+    let ends ← ends_of network source_port destination_port
     listen coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst row2 mss
       window_scale seg ends now
   | conn.State.SynSent =>
@@ -273,12 +275,14 @@ def Tcp.take
   | core.result.Result.Ok decoded =>
     let i := Slice.len bytes
     let seg ← arrive.seg_of decoded i
-    let ends ←
-      ends_of network decoded.fields.source_port
+    let o ←
+      Tcp.find_for memoryMemoryInst self network decoded.fields.source_port
         decoded.fields.destination_port
-    let o ← Tcp.find memoryMemoryInst self ends
     match o with
     | none =>
+      let ends ←
+        ends_of network decoded.fields.source_port
+          decoded.fields.destination_port
       let r1 ← arrive.reset_for seg
       let self1 ← Tcp.owe memoryMemoryInst self ends r1
       ok (Arrived.Closed, self1)
@@ -295,8 +299,9 @@ def Tcp.take
           let (reply1, row1) ←
             arrive_row memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row
-              decoded.options.mss decoded.options.window_scale seg bytes ends
-              now
+              decoded.options.mss decoded.options.window_scale seg bytes
+              network decoded.fields.source_port
+              decoded.fields.destination_port now
           let t1 := row_mut_back (some row1)
           ok (t1, reply1)
       let b ←
@@ -307,6 +312,9 @@ def Tcp.take
       if b
       then ok (Arrived.Row «at», { self with rows := t })
       else
+        let ends ←
+          ends_of network decoded.fields.source_port
+            decoded.fields.destination_port
         let self1 ←
           Tcp.owe memoryMemoryInst { self with rows := t } ends reply
         ok (Arrived.Row «at», self1)

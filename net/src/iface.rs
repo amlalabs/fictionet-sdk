@@ -37,7 +37,7 @@ use fictionet_layer_tcp::{
     Arenas as TcpArenas, Config as TcpConfig, Memory as TcpMemory, NO_RESET, Owed as TcpOwed,
     RESETS,
 };
-use fictionet_layer_tcp::{Conn, Tcp, ToIp};
+use fictionet_layer_tcp::{Conn, Tcp};
 use fictionet_layer_udp::{
     Arenas as UdpArenas, Config as UdpConfig, Memory as UdpMemory, Meta, Socket as UdpRow, Udp,
 };
@@ -339,8 +339,6 @@ pub struct Interface {
     inner: Context,
     hardware: HardwareAddress,
     lower: Lower,
-    /// What the last `prepare` chose between the two halves.
-    pending: Pending<ToIp>,
     /// The first address of each family.
     sources: (u32, u128),
     /// IP's `MMS_S` to an IPv4 and an IPv6 destination: the MTU less the
@@ -383,7 +381,6 @@ impl Interface {
             },
             hardware: config.hardware_addr,
             lower: Chain::new(link, ip),
-            pending: Pending::Nothing,
             sources: (0, 0),
             sizes: (0, 0),
             generation: 0,
@@ -449,6 +446,8 @@ impl Interface {
     /// both, IPv6's to the link as `AddressRequest`s (each new one
     /// installed, each dropped one withdrawn), and to IP once the link
     /// reports it assigned (`configure6`).
+    #[cold]
+    #[inline(never)]
     fn configure(&mut self) {
         let now = self.inner.now_ms();
         let host = &mut self.lower.upper.host;
@@ -500,6 +499,8 @@ impl Interface {
     /// Gives IP the IPv6 addresses the link reports assigned (RFC 4862
     /// section 5.4) and the default router: the route set, else one the
     /// link learned from Router Advertisements (RFC 4861 section 6.3.6).
+    #[cold]
+    #[inline(never)]
     fn configure6(&mut self) {
         let link = &self.lower.lower;
         let host = &mut self.lower.upper.host;
@@ -571,11 +572,13 @@ impl Interface {
             self.configure();
         }
         let now = self.inner.now_ms();
-        let (v4, v6) = self.sources;
         let upper = &mut sockets.transports;
-        upper.second.source4 = v4;
-        upper.second.source6 = v6;
-        (upper.second.size4_max, upper.second.size6_max) = self.sizes;
+        if upper.second.rows.count() > 0 {
+            let (v4, v6) = self.sources;
+            upper.second.source4 = v4;
+            upper.second.source6 = v6;
+            (upper.second.size4_max, upper.second.size6_max) = self.sizes;
+        }
         if !sockets.seeded {
             upper.first.key = self.inner.tcp_key;
             sockets.seeded = true;
@@ -607,16 +610,15 @@ impl Interface {
             });
             changed = true;
         }
+        let mut pending = Pending::Nothing;
         loop {
-            while let Some(next) = prepare_through(&mut self.lower, upper, &mut self.pending, now) {
+            while let Some(next) = prepare_through(&mut self.lower, upper, &mut pending, now) {
                 let Some(tx) = device.transmit(timestamp) else {
-                    self.pending = Pending::Nothing;
                     break;
                 };
                 let lower = &mut self.lower;
-                let pending = &mut self.pending;
                 tx.consume(next.len, |buf| {
-                    emit_through(lower, upper, pending, now, buf);
+                    emit_through(lower, upper, &mut pending, now, buf);
                 });
                 changed = true;
             }
