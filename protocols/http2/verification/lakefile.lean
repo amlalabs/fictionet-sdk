@@ -45,3 +45,6 @@ package protoHttp2 where
 
 -- What the reader decides about one frame, against RFC 9113.
 @[default_target] lean_lib ProtoHttp2Read
+
+-- The translated frame reader, octet by octet, against RFC 9113.
+@[default_target] lean_lib ProtoHttp2Top
