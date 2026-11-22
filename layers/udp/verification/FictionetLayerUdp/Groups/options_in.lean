@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.Specific
+public import FictionetLayerUdp.Groups.LENGTH6_MAX
 public import FictionetLayerUdp.Groups.octet
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -32,13 +33,21 @@ def options_in
                 then ok 40#usize
                 else ok 20#usize
   let start ← lift (UScalar.cast .Usize d.start)
+  let «end» ← lift (UScalar.cast .Usize d.end)
   let i2 := Slice.len d.packet
-  if (fixed > start) || (start > i2)
+  if ((fixed > start) || (start > «end»)) || («end» > i2)
   then
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice
       Std.U8) d.packet { «end» := 0#usize }
   else
-    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-      Std.U8) d.packet { start := fixed, «end» := start }
+    let i3 ← «end» - fixed
+    if i3 > LENGTH6_MAX
+    then
+      core.slice.index.Slice.index
+        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d.packet
+        { «end» := 0#usize }
+    else
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+        Std.U8) d.packet { start := fixed, «end» := start }
 
 end fictionet_layer_udp

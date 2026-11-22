@@ -1338,7 +1338,9 @@ scoped notation:max "optionsOf " dg:max =>
   (let fixed := if ((fictionet_interface_datagrams.Datagram.packet dg).val.headD 0#u8).val / 16 = 6
       then 40 else 20
    let start := (fictionet_interface_datagrams.Datagram.start dg).val
-   if fixed ≤ start ∧ start ≤ (fictionet_interface_datagrams.Datagram.packet dg).length then
+   let «end» := (fictionet_interface_datagrams.Datagram.end dg).val
+   if fixed ≤ start ∧ start ≤ «end» ∧ «end» ≤ (fictionet_interface_datagrams.Datagram.packet dg).length ∧
+       «end» - fixed ≤ 65535 then
      octs (((fictionet_interface_datagrams.Datagram.packet dg).val.drop fixed).take (start - fixed))
    else [])
 
@@ -1387,6 +1389,7 @@ theorem options_in_spec (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     ∃ o : Slice U8, options_in dg = ok o ∧ octs o.val = (optionsOf dg) := by
   obtain ⟨z, hz, hzv⟩ := shr4 (dg.packet.val.headD 0#u8)
   have hst : (UScalar.cast .Usize dg.start).val = dg.start.val := U32.cast_Usize_val_eq _
+  have hen : (UScalar.cast .Usize dg.end).val = dg.end.val := U32.cast_Usize_val_eq _
   set fixed : Usize := if z = 6#u8 then 40#usize else 20#usize with hfixed
   have hfv : fixed.val = (if (dg.packet.val.headD 0#u8).val / 16 = 6 then 40 else 20) := by
     rw [hfixed]
@@ -1396,48 +1399,77 @@ theorem options_in_spec (dg : fictionet_interface_datagrams.Datagram (Slice U8))
   have hfx : (if z = 6#u8 then ok 40#usize else ok 20#usize : Result Usize) = ok fixed := by
     rw [hfixed]; split <;> rfl
   have hpl := slice_len_val dg.packet
-  by_cases hin : fixed.val ≤ dg.start.val ∧ dg.start.val ≤ dg.packet.length
-  · have hc : ¬ ((fixed > UScalar.cast .Usize dg.start) || (UScalar.cast .Usize dg.start >
-        Slice.len dg.packet)) = true := by
-      simp only [Bool.or_eq_true, decide_eq_true_eq, not_or]
-      constructor
+  have hL6 : LENGTH6_MAX.val = 65535 := by unfold LENGTH6_MAX; rfl
+  by_cases h1 : fixed.val ≤ dg.start.val ∧ dg.start.val ≤ dg.end.val ∧ dg.end.val ≤ dg.packet.length
+  · have hc1 : (((fixed > UScalar.cast .Usize dg.start) ||
+        (UScalar.cast .Usize dg.start > UScalar.cast .Usize dg.end)) ||
+        (UScalar.cast .Usize dg.end > Slice.len dg.packet)) = false := by
+      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]
+      refine ⟨⟨?_, ?_⟩, ?_⟩
       · show ¬ (UScalar.cast .Usize dg.start).val < fixed.val; rw [hst]; omega
-      · show ¬ (Slice.len dg.packet).val < (UScalar.cast .Usize dg.start).val; rw [hst, hpl]; omega
-    obtain ⟨o, ho, hov, -⟩ := ok_of_spec'
-      (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
-        ({ start := fixed, «end» := UScalar.cast .Usize dg.start } : core.ops.range.Range Usize)
-        dg.packet (by show fixed.val ≤ _; rw [hst]; exact hin.1)
-        (by show _ ≤ dg.packet.length; rw [hst]; exact hin.2))
-    refine ⟨o, ?_, ?_⟩
-    · unfold options_in
-      rw [octet0_spec, bind_ok, hz, bind_ok, hfx, bind_ok]
-      simp only [lift, bind_ok, hc, Bool.false_eq_true, ↓reduceIte]
-      exact ho
-    · rw [hov]
-      simp only []
-      rw [← hfv]
-      simp only [hin.1, hin.2, and_self, ↓reduceIte, List.slice, hst]
-  · have hc : ((fixed > UScalar.cast .Usize dg.start) || (UScalar.cast .Usize dg.start >
-        Slice.len dg.packet)) = true := by
+      · show ¬ (UScalar.cast .Usize dg.end).val < (UScalar.cast .Usize dg.start).val; rw [hst, hen]; omega
+      · show ¬ (Slice.len dg.packet).val < (UScalar.cast .Usize dg.end).val; rw [hen, hpl]; omega
+    obtain ⟨d, hd, hdv, -⟩ := ok_of_spec'
+      (Usize.sub_spec (x := UScalar.cast .Usize dg.end) (y := fixed) (by rw [hen]; omega))
+    rw [hen] at hdv
+    by_cases h2 : dg.end.val - fixed.val ≤ 65535
+    · have hc2 : ¬ (d > LENGTH6_MAX) := by
+        simp only [gt_iff_lt, not_lt]; show d.val ≤ LENGTH6_MAX.val; omega
+      obtain ⟨o, ho, hov, -⟩ := ok_of_spec'
+        (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
+          ({ start := fixed, «end» := UScalar.cast .Usize dg.start } : core.ops.range.Range Usize)
+          dg.packet (by show fixed.val ≤ _; rw [hst]; exact h1.1)
+          (by show _ ≤ dg.packet.length; rw [hst]; omega))
+      refine ⟨o, ?_, ?_⟩
+      · unfold options_in
+        rw [octet0_spec, bind_ok, hz, bind_ok, hfx, bind_ok]
+        simp only [lift, bind_ok, hc1, Bool.false_eq_true, ↓reduceIte, hd, hc2]
+        exact ho
+      · rw [hov]
+        simp only []
+        rw [← hfv]
+        simp only [h1.1, h1.2.1, h1.2.2, h2, and_self, ↓reduceIte, List.slice, hst]
+    · have hc2 : d > LENGTH6_MAX := by
+        show LENGTH6_MAX.val < d.val; omega
+      obtain ⟨o, ho, hov, -⟩ := ok_of_spec'
+        (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
+          ({ «end» := 0#usize } : core.ops.range.RangeTo Usize) dg.packet (by simp))
+      refine ⟨o, ?_, ?_⟩
+      · unfold options_in
+        rw [octet0_spec, bind_ok, hz, bind_ok, hfx, bind_ok]
+        simp only [lift, bind_ok, hc1, Bool.false_eq_true, ↓reduceIte, hd, hc2]
+        exact ho
+      · rw [hov]
+        simp only []
+        rw [← hfv]
+        simp only [h2, and_false, ↓reduceIte]
+        simp [List.slice]
+  · have hc1 : (((fixed > UScalar.cast .Usize dg.start) ||
+        (UScalar.cast .Usize dg.start > UScalar.cast .Usize dg.end)) ||
+        (UScalar.cast .Usize dg.end > Slice.len dg.packet)) = true := by
       simp only [Bool.or_eq_true, decide_eq_true_eq]
       by_contra hn
       simp only [not_or] at hn
-      apply hin
-      have h1 : ¬ (UScalar.cast .Usize dg.start).val < fixed.val := hn.1
-      have h2 : ¬ (Slice.len dg.packet).val < (UScalar.cast .Usize dg.start).val := hn.2
-      rw [hst] at h1 h2; rw [hpl] at h2; omega
+      apply h1
+      have ha : ¬ (UScalar.cast .Usize dg.start).val < fixed.val := hn.1.1
+      have hb : ¬ (UScalar.cast .Usize dg.end).val < (UScalar.cast .Usize dg.start).val := hn.1.2
+      have hc : ¬ (Slice.len dg.packet).val < (UScalar.cast .Usize dg.end).val := hn.2
+      rw [hst] at ha hb; rw [hen] at hb hc; rw [hpl] at hc; omega
     obtain ⟨o, ho, hov, -⟩ := ok_of_spec'
       (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
         ({ «end» := 0#usize } : core.ops.range.RangeTo Usize) dg.packet (by simp))
     refine ⟨o, ?_, ?_⟩
     · unfold options_in
       rw [octet0_spec, bind_ok, hz, bind_ok, hfx, bind_ok]
-      simp only [lift, bind_ok, hc, ↓reduceIte]
+      simp only [lift, bind_ok, hc1, ↓reduceIte]
       exact ho
     · rw [hov]
       simp only []
       rw [← hfv]
-      simp only [hin, ↓reduceIte]
+      have hnot : ¬ (fixed.val ≤ dg.start.val ∧ dg.start.val ≤ dg.end.val ∧
+          dg.end.val ≤ dg.packet.length ∧ dg.end.val - fixed.val ≤ 65535) :=
+        fun ⟨a, b, c, _⟩ => h1 ⟨a, b, c⟩
+      simp only [hnot, ↓reduceIte]
       simp [List.slice]
 
 /-- `checksummed` reads the Checksum field the header parse reads: `Checked`
@@ -1606,28 +1638,78 @@ theorem take_rfc {X M P R : Type}
       set H := spec dd.header with hHdef
       set port := core.num.U16.from_be_bytes dd.header.destination with hportdef
       set sport := core.num.U16.from_be_bytes dd.header.source with hsportdef
-      have hspc : specific dst dg = ok (match dg.specific with
-          | .Destination => some dst
-          | .Own4 x => some (.V4 x)
-          | .Unknown => none) := by
-        unfold specific; rcases dg.specific <;> rfl
-      set sp : Option fictionet_core.addresses.Address := (match dg.specific with
-          | .Destination => some dst
-          | .Own4 x => some (.V4 x)
-          | .Unknown => none) with hspdef
-      have hsd : ctx.specificDestination = sp.map addrOcts := by
-        show a.specificDestination = _
-        rw [fspec, hspdef]
-        rcases dg.specific with _ | x | _
-        · show some a.destination = some (addrOcts dst)
-          rcases src with s1 | s1 <;> rcases dst with d1 | d1 <;> simp only [FromIp] at haddr
-          · rw [haddr.2]; rfl
-          · rw [haddr.2]; rfl
-        · rfl
-        · rfl
-      replace hspc : specific dst dg = ok sp := hspc
-      clear_value sp
-      clear hspdef
+      have hspc_ex : ∃ sp, specific dst dg = ok sp ∧ ctx.specificDestination = sp.map addrOcts := by
+        cases dst with
+        | V6 y =>
+          refine ⟨some (.V6 y), rfl, ?_⟩
+          have hd' : Udp.SpecificDestinationValid ctx := hdel'
+          rcases src with x | x <;> simp only [FromIp] at haddr
+          cases hca : ctx.addrs with
+          | v4 _ _ _ _ => rw [hca] at hA; exact False.elim hA
+          | v6 _ _ _ _ =>
+            rw [hca] at hA
+            simp only [Udp.SpecificDestinationValid, hca] at hd'
+            rw [hd', ← hA.2]
+            rfl
+        | V4 y =>
+          obtain ⟨gb, hgb, hgbv⟩ := group4_spec (core.num.U32.from_be_bytes y)
+          by_cases hgrp : (gb || dg.directed_broadcast) = true
+          · refine ⟨match dg.specific with
+              | .Destination => some (.V4 y)
+              | .Own4 a => some (.V4 a)
+              | .Unknown => none, ?_, ?_⟩
+            · unfold specific
+              simp only [lift, bind_ok, hgb, hgrp, ↓reduceIte]
+              rcases dg.specific <;> rfl
+            · show a.specificDestination = _
+              rw [fspec]
+              rcases dg.specific with _ | x | _
+              · rcases src with s1 | s1 <;> simp only [FromIp] at haddr
+                rw [haddr.2]; rfl
+              · rfl
+              · rfl
+          · have hgrpF : (gb || dg.directed_broadcast) = false := by simpa using hgrp
+            have hgbF : gb = false := by simp at hgrpF; exact hgrpF.1
+            have hdbF : dg.directed_broadcast = false := by simp at hgrpF; exact hgrpF.2
+            refine ⟨some (.V4 y), ?_, ?_⟩
+            · unfold specific
+              simp only [lift, bind_ok, hgb, hgrpF, Bool.false_eq_true, ↓reduceIte]
+            · have hd' : Udp.SpecificDestinationValid ctx := hdel'
+              rcases src with x | x <;> simp only [FromIp] at haddr
+              cases hca : ctx.addrs with
+              | v6 _ _ _ _ => rw [hca] at hA; exact False.elim hA
+              | v4 _ d' _ _ =>
+                rw [hca] at hA
+                have hd2 : octs y.val = d' := hA.2
+                have hnotg : ¬ (ctx.destinationIsBroadcast = true ∨ d' = [255, 255, 255, 255] ∨
+                    (224 ≤ (d'.headD 0).toNat ∧ (d'.headD 0).toNat < 240)) := by
+                  have hdb' : ctx.destinationIsBroadcast = false := by
+                    show a.directedBroadcast = false; rw [fdb]; exact hdbF
+                  rw [← hd2]
+                  obtain ⟨b0, b1, b2, b3, hyl⟩ := v4_list y
+                  have hnum := v4_num y b0 b1 b2 b3 hyl
+                  have hlt : ¬ (core.num.U32.from_be_bytes y).val / 268435456 = 14 ∧
+                      ¬ (core.num.U32.from_be_bytes y).val = 4294967295 :=
+                    ⟨fun h => absurd (hgbv.2 (Or.inl h)) (by simp [hgbF]),
+                     fun h => absurd (hgbv.2 (Or.inr h)) (by simp [hgbF])⟩
+                  have hb0 : b0.val < 256 := b0.bv.isLt
+                  have hb1 : b1.val < 256 := b1.bv.isLt
+                  have hb2 : b2.val < 256 := b2.bv.isLt
+                  have hb3 : b3.val < 256 := b3.bv.isLt
+                  rintro (h | h | ⟨h1, h2⟩)
+                  · rw [hdb'] at h; cases h
+                  · simp only [hyl, List.map_cons, List.map_nil, List.cons.injEq, and_true] at h
+                    have c0 : b0.val = 255 := (ueq b0 255).1 h.1
+                    have c1 : b1.val = 255 := (ueq b1 255).1 h.2.1
+                    have c2 : b2.val = 255 := (ueq b2 255).1 h.2.2.1
+                    have c3 : b3.val = 255 := (ueq b3 255).1 h.2.2.2
+                    exact hlt.2 (by omega)
+                  · simp only [hyl, List.map_cons, List.headD_cons, tn] at h1 h2
+                    exact hlt.1 (by omega)
+                simp only [Udp.SpecificDestinationValid, hca, ite_eq_right hnotg] at hd'
+                rw [hd', ← hd2]
+                rfl
+      obtain ⟨sp, hspc, hsd⟩ := hspc_ex
       obtain ⟨fr, hfr, hfm⟩ := find_loop_spec (X := X) refM mutM refP mutP rowsI self.rows port sp src sport n hrow n.val
         0#usize (by simp)
       have hfind : Udp.find ⟨refM, mutM, refP, mutP, rowsI⟩ self port sp src sport = ok fr := by

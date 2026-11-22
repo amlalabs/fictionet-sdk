@@ -217,7 +217,7 @@ theorem port53_receives (ctx : Udp.RecvCtx) (d : Udp.Delivered)
     obtain ⟨rfl, rfl⟩ := hr
     obtain ⟨-, -, ⟨c, -, ⟨⟨d, hd, hun⟩, -⟩, -⟩, -⟩ := hm
     exact hun port53 (List.mem_singleton.2 rfl) (port53_receives c d hd))
-  (pin := 4465108111453419875)
+  (pin := 12696464016992281822)
 
 /-! ## Send -/
 

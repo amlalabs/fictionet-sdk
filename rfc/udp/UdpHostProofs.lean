@@ -285,6 +285,7 @@ def model (st : State) : Event Message → Result Message × State
   | .receive p => receiveModel st p
   | .pathMtu _ => (.path .postponed, st)
   | .probeDue _ => (.probe .declined, st)
+  | .sendError => (.sendError .dropped, st)
 
 /-- What IP must supply with an event for UDP to have an allowed outcome: the
 addresses of one IP header (RFC 791 3.1; RFC 8200 3), with a specific
@@ -500,6 +501,7 @@ theorem model_step (st : State) (e : Event Message) (hf : e.IpFacts) :
   | receive p => exact model_receive_allowed st p
   | pathMtu _ => rfl
   | probeDue _ => rfl
+  | sendError => rfl
 
 /-! ## Never stuck -/
 
@@ -622,6 +624,7 @@ def idle (st : State) : Event Message → Result Message × State
   | .receive _ => (.received none, st)
   | .pathMtu _ => (.path .postponed, st)
   | .probeDue _ => (.probe .declined, st)
+  | .sendError => (.sendError .dropped, st)
 
 /-! ### The worked events -/
 

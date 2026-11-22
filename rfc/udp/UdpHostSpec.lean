@@ -61,6 +61,7 @@ a `Query`, a bind), and what UDP gives in return (an `ArrivalResult`, an
 | 8085 5 | A datagram may be lost at the destination when the receive buffer overflows | `ArrivalAllowed` (`lost`, `State.Waiting`) |
 | 8085 5, 5.1 | A receive port may filter on the one remote address and port the application names | `ReceivePort.remote`, `ReceivePort.FromRemote` |
 | 1191 3; 8201 4 | Hosts may detect increases in the PMTU | `ProbeResult`, `Step` (`probeDue`) |
+| 1122 3.4, 4.1.1; 768 Introduction | IP reports an error result for a SEND; UDP offers non-guaranteed datagram delivery and drops the unsent datagram | `SendErrorResult`, `Step` (`sendError`) |
 ## Left out, with the reason
 
 * RFC 1122 4.1.3.1, "UDP well-known ports follow the same rules as TCP
@@ -1141,6 +1142,21 @@ application (`ReceiveSettings`, the host's addresses, `SendFacts`, `HostView`,
 the host's facts for selecting ephemeral ports) come with the event. `Message` is the semantic ICMP type of the errors IP hands
 up (`IcmpError`). -/
 
+/-- What UDP does when IP answers a SEND with an error indication.
+
+RFC 1122 3.4: "SEND(src, dst, prot, TOS, TTL, BufPTR, len, Id, DF, opt =>
+result ) where the parameters are defined in RFC-791."
+RFC 768 Introduction: "The protocol is transaction oriented, and delivery
+and duplicate protection are not guaranteed."
+RFC 1122 4.1.1: "The User Datagram Protocol UDP [UDP:1] offers only a
+minimal transport service -- non-guaranteed datagram delivery -- and gives
+applications direct access to the datagram service of the IP layer."
+
+* `dropped`: UDP drops the datagram IP could not send; its receive ports
+  and held datagrams do not change. -/
+inductive SendErrorResult where
+  | dropped
+
 /-- What happens at UDP's two interfaces. -/
 inductive Event (Message : Type) where
   | arrival (s : ReceiveSettings) (a : Arrival)
@@ -1152,6 +1168,7 @@ inductive Event (Message : Type) where
   | receive (p : ReceivePort)
   | pathMtu (n : PathNotice)
   | probeDue (n : PathNotice)
+  | sendError
 
 /-- What UDP gives back for an event. -/
 inductive Result (Message : Type) where
@@ -1164,6 +1181,7 @@ inductive Result (Message : Type) where
   | received (r : Option Held)
   | path (r : PathResult)
   | probe (r : ProbeResult)
+  | sendError (r : SendErrorResult)
 
 /-- The state after an arrival's outcome: a delivered datagram is held for its
 receive port. -/
@@ -1188,6 +1206,7 @@ def Step {Message : Type} (st : State) : Event Message → Result Message → St
       ∃ held', ReceiveAllowed st.held p r held' ∧ st' = { st with held := held' }
   | .pathMtu _, .path .postponed, st' => st' = st
   | .probeDue _, .probe .declined, st' => st' = st
+  | .sendError, .sendError .dropped, st' => st' = st
   | _, _, _ => False
 
 /-! ## Facts about the rules -/
