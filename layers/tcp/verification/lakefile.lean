@@ -19,3 +19,6 @@ package layerTcp where
 
 -- RFC 9293 Table 6: the acceptability test against rfc/tcp.
 @[default_target] lean_lib TcpLayerAcceptable
+
+-- The ISN the layer seats: M + F (RFC 9293 3.4.1, RFC 6528 3).
+@[default_target] lean_lib TcpLayerIsn
