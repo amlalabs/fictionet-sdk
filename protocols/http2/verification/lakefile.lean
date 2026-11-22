@@ -48,3 +48,6 @@ package protoHttp2 where
 
 -- The translated frame reader, octet by octet, against RFC 9113.
 @[default_target] lean_lib ProtoHttp2Top
+
+-- The frame writer, step by step.
+@[default_target] lean_lib ProtoHttp2Write
